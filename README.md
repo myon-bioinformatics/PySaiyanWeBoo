@@ -888,6 +888,11 @@ The rest of an operations page is parts too: `page_heading(title, eyebrow=, lead
 (the dated stamp beside a heading, such as the day the evidence was checked; a showcase section takes `eyebrow`, `links` and `stamp`),
 `download_json(data, id=, filename=)` (the data the page was built from, carried in the page with every `<` escaped, saved by records.js),
 and `row_statuses=` on `table()` / `data_table()` so `status_filter()` narrows table rows as it does runbook cards.
+🏷️ Facets narrow the same list together with the text and the state: items carry `data-facet-KEY` (`facet_value(values)`, or
+`row_facets=[{key: values}]` on `table()` / `data_table()`), `facet_filter(target, key, options, id=, label=)` is a select and
+`facet_toggle(target, key, id=, label=, off=)` a checkbox ("🕰️ show the past too" is `off="now"`). `draft_select(..., status=True)` makes
+a select the state of its card or table row. records.js binds each element once, and a board inside a `views_html` view mounts
+when the view first opens (load records.js before views.js); the parent's 🛰️ audit dashboard is built this way.
 
 <img src="docs/demo/component-operations.gif" width="240" alt="An audit view on a phone: a heading with its stamp, a notice, the table narrowed to failed rows by the state filter and by search, then the green and purple themes without a reload">
 
