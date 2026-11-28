@@ -8337,6 +8337,12 @@ def _view_to_top(page: str, source: str, targets: dict[str, tuple[str, set[str] 
     return "".join(re.sub(r"<a\b[^>]*>", move, piece) if i % 2 == 0 else piece for i, piece in enumerate(pieces))
 
 
+def _view_paused(repository: str, why: str) -> str:
+    """⏸ What stands in for another repository's tool the screen cannot show (``why``), with the way to its repository."""
+    return page_document({"schema": "web-ui-page/1", "title": f"⏸ {repository.rpartition('/')[2]}", "blocks": [
+        {"type": "text", "text": f"⏸ この道具は{why}"}, {"type": "links", "items": [{"label": "🐙 GitHub", "href": f"https://github.com/{repository}"}]}]})
+
+
 _OWN_CSP = re.compile(r'<meta\s[^>]*http-equiv=["\']?Content-Security-Policy', re.IGNORECASE)   # 🔒 an app that owns its document
 
 
@@ -8386,11 +8392,16 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
 
     🆔 One owner per id (``reserved``: the host's own, ``home`` and the names), the site's own views first: a joined view that shares
     one stops the build, unless it names its ``repository``: that one shows ⏸ in its place (another repository's tool must not break
-    the screen)."""
+    the screen). ⏸ also stands for another repository's view with no ``document`` (a build that did not make it)."""
     home = {"title": "🧰", "heading": "", "about": "", **(home or {})}
-    views = [{"name": view_name(view["source"], at), "title": "", "about": "", "repository": None, **view,
-              "framed": view["framed"] if view.get("framed") is not None else bool(_OWN_CSP.search(view["document"].partition("</head>")[0]))}
-             for view in views]
+    views = [{"name": view_name(view["source"], at), "title": "", "about": "", "repository": None, **view} for view in views]
+    for view in views:
+        if not view.get("document"):                                      # ⏸ another repository's tool this build did not make
+            if not view["repository"]:
+                raise ValueError(f"the {view['name']} view has no document")
+            view["document"], view["framed"] = _view_paused(view["repository"], "、このビルドでは作っていない。"), False
+        if view.get("framed") is None:                                    # 🔒 an app that owns its document runs framed
+            view["framed"] = bool(_OWN_CSP.search(view["document"].partition("</head>")[0]))
     names = [view["name"] for view in views]
     if len(set(names)) != len(names) or "home" in names or any(not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name) for name in names):
         raise ValueError(f"views need distinct lowercase names other than home: {names}")
@@ -8410,10 +8421,8 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
         if clash and not view["repository"]:
             raise ValueError(f"🆔 the {name} view shares ids with another part of the page: {clash}")
         if clash:                                                                     # ⏸ rather than a broken screen
-            repository = str(view["repository"])
-            title, markup, classes = _view_join(page_document({"schema": "web-ui-page/1", "title": f"⏸ {repository.rpartition('/')[2]}", "blocks": [
-                {"type": "text", "text": f"⏸ この道具は id がほかとぶつかるので、ここでは開かない（{', '.join(clash)}）。"},
-                {"type": "links", "items": [{"label": "🐙 GitHub", "href": f"https://github.com/{repository}"}]}]}), view["source"], name, at)
+            title, markup, classes = _view_join(_view_paused(view["repository"], f" id がほかとぶつかるので、ここでは開かない（{', '.join(clash)}）。"),
+                                                view["source"], name, at)
             ids = set()
         owners.update(dict.fromkeys(ids, name))
         made[name] = title, markup, classes, set()
