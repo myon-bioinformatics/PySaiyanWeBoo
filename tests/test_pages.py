@@ -9243,3 +9243,94 @@ class FeatureListTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# 🗃️ formatlab: the text functions are Python's and formatlab.js agrees; the page is one component with its CLIs beside it.
+def _formatlab_texts(seed: int, count: int) -> list[str]:
+    """Random texts over the characters that matter: line ends, Markdown marks, escapes, a BOM, wide and combined characters, a lone surrogate."""
+    rng = random.Random(seed)
+    alphabet = ["a", "Z", "0", " ", "\t", "\n", "\r\n", "\r", "#", "# ", "## ", "- ", "* ", "```", "`", "**", "[", "]", "(", ")", "!", "<", ">", "&", '"', "'",
+                "\\", "\x01", "\x7f", "﻿", " ", "あ", "漢", "😀", "é", "http://x.test/a b", "(./a.md)", "javascript:", "mailto:", "ſ", "K"]
+    return ["".join(rng.choice(alphabet) for _ in range(rng.randint(0, 40))) for _ in range(count)] + ["", "\n", "x\n", "\ud800", "a\ud800b\n"]
+
+
+def test_formatlab_text_functions_agree_with_the_module():
+    texts = _formatlab_texts(20261128, 300)
+    pairs = [[a, b] for a, b in zip(texts, texts[1:] + texts[:1])] + [[t, t] for t in texts[:5]]
+    names = ["a.md", "B.JSON", "x.yml", "noext", "a.b.ndjson", ".toml", "ü.ttl", "a.tar.gz"]
+    bad = ["", "=", "QQ", "QQ=", "Q===", "QUJD\n", "QUJ*", "/w==", "gA==", "7aCA"]   # padding, the alphabet, bytes that are not UTF-8 (0xFF, a lone continuation, a surrogate)
+    script = ('import {formatOf,textBase64,textFromBase64,lineDiff,markdownPreview} from "./js/formatlab.js";const d=JSON.parse(process.argv[2]);'
+              'const decode=v=>{try{return [true,textFromBase64(v)]}catch(e){return [false,e.message]}};'
+              'console.log(JSON.stringify({names:d.names.map(formatOf),b64:d.texts.map(textBase64),back:d.texts.map(t=>decode(textBase64(t))),bad:d.bad.map(decode),'
+              'diff:d.pairs.map(([a,b])=>lineDiff(a,b)),md:d.texts.map(markdownPreview)}))')
+    if not node26():
+        pytest.skip("Node 26+ not available")
+    got = json.loads(node_js(script, json.dumps({"names": names, "texts": texts, "pairs": pairs, "bad": bad}, allow_nan=False)).stdout)
+
+    def decode(value):
+        try:
+            return [True, ui.text_from_base64(value)]
+        except ValueError as error:
+            return [False, str(error)]
+    whole = lambda t: t.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+    assert got["names"] == [ui.format_of(n) for n in names] == ["Markdown", "JSON", "YAML", "Text", "JSONL", "TOML", "Turtle", "Text"]
+    assert got["b64"] == [ui.text_base64(t) for t in texts]
+    assert got["back"] == [decode(ui.text_base64(t)) for t in texts] == [[True, whole(t)] for t in texts]   # a lone surrogate comes back as U+FFFD
+    assert got["bad"] == [decode(b) for b in bad] and [ok for ok, _ in got["bad"]] == [True] + [False] * 9
+    plain = [i for i, (a, b) in enumerate(pairs) if "\ud800" not in a + b]             # JSON.stringify writes a lone surrogate as \ud800, json.dumps as itself
+    assert [got["diff"][i] for i in plain] == [ui.line_diff(*pairs[i]) for i in plain] and len(plain) > 300
+    assert got["md"] == [ui.markdown_preview(t) for t in texts]
+
+
+def test_formatlab_markdown_preview_escapes_and_keeps_unsafe_references_as_words():
+    got = ui.markdown_preview('# T <b>\n\n- [ok](https://x.test/a?b=1&c=2)\n* ![img](./a.png) [bad](javascript:alert(1)) [mail](MAILTO:a@x.test)\n\n'
+                              'a `<i>` **"b"** `\n\n```\n<raw> & `\n')
+    assert got["body"] == ('<h1>T &lt;b&gt;</h1>\n<ul>\n<li><a href="https://x.test/a?b=1&amp;c=2">ok</a></li>\n<li><img alt="img" src="./a.png"> [bad](javascript:alert(1)) '
+                           '<a href="MAILTO:a@x.test">mail</a></li>\n</ul>\n<p>a <code>&lt;i&gt;</code> <strong>&quot;b&quot;</strong> `</p>\n<pre><code>&lt;raw&gt; &amp; `\n</code></pre>')
+    assert got["refs"] == [{"url": "https://x.test/a?b=1&c=2", "img": False}, {"url": "./a.png", "img": True}, {"url": "MAILTO:a@x.test", "img": False}]
+    assert ui.markdown_preview("[x](vbscript:1) [y](./ok)")["body"] == '<p>x <a href="./ok">y</a></p>'
+    assert ui.line_diff("a\nb\nc", "a\nB\nc") == '変更開始行 2\n- "b\\n"\n+ "B\\n"' and ui.line_diff("x", "x") == "差分なし"
+    with pytest.raises(ValueError, match="Base64形式"):
+        ui.text_from_base64("QQ")
+
+
+def test_formatlab_is_one_component_with_its_clis_beside_it():
+    files = {"inspect": "inspect_format.py", "bench": "pptx_bench.py", "verify": "verify.py", "bundle": "format-lab.zip"}
+    parts = ui.component_parts("formatlab", files=files)
+    page = ui.formatlab_document(files=files)
+    assert parts["html"] in page and parts["js"] in page and "<title>🗃️ 形式変換・検証</title>" in page and ui.tabs_css() in parts["css"]
+    for name in files.values():
+        assert f'download href="{name}"' in parts["html"]
+    assert not re.search(r'download href=', ui.formatlab_html())                                   # without files, no CLI links
+    assert re.findall(r'<option>([^<]*)</option>', ui.formatlab_html())[:5] == list(ui.FORMATLAB_STATES)
+    assert ' id="' not in parts["html"].replace('id="ui-tabs-format-lab-', "")                      # no ids of its own: it joins any page
+    for bad in ({"inspect": "javascript:alert(1)"}, {"nope": "a.py"}, {"bench": "http://x.test/a.py"}):
+        with pytest.raises(ValueError):
+            ui.formatlab_html(files=bad)
+    js = parts["js"]
+    assert f"FORMATLAB_STATES={json.dumps(list(ui.FORMATLAB_STATES), ensure_ascii=False)}" in js and json.dumps(ui.FORMAT_NAMES, ensure_ascii=False) in js
+
+
+def test_formatlab_workspace_and_pptx_stages_in_node():
+    if not node26():
+        pytest.skip("Node 26+ not available")
+    deck = {"schema": "format-lab-pptx/2", "bytes": 10, "pptx_sha256": "a" * 64, "slides": [1, 2], "exit_code": 0, "elapsed_seconds": 1.5,
+            "generation": {"status": "passed"}, "inspection": {"status": "passed"}, "rendering": {"status": "passed", "requested": True},
+            "preview_pages": [{"file": "slide-1.png", "sha256": "b" * 64}, {"file": "slide-2.png", "sha256": "c" * 64}]}
+    script = ('import {formatlabWorkspace,formatlabDocument,pptxStages,pptxSummary,inspectText} from "./js/formatlab.js";const deck=JSON.parse(process.argv[2]);'
+              'const tryit=f=>{try{return f()}catch(e){return "! "+e.message}};const doc=formatlabDocument("a.md","é");'
+              'const sha=Buffer.from("ok").toString("base64"),hash=require("node:crypto").createHash("sha256").update("ok").digest("hex");'
+              'console.log(JSON.stringify({doc,read:tryit(()=>formatlabWorkspace(JSON.stringify({version:1,documents:[{...doc,state:"完了",evidence:{command:"x",bogus:"y"},checks:{"./a":{state:"保留",note:"n"},"./b":{state:"?",note:""}}}]}))),'
+              'v2:tryit(()=>formatlabWorkspace(JSON.stringify({version:2,documents:[doc]}))),stages:pptxStages(deck),summary:pptxSummary(deck,pptxStages(deck)),'
+              'short:pptxStages({...deck,preview_pages:deck.preview_pages.slice(0,1)}),bad:tryit(()=>pptxStages({...deck,schema:"x"})),'
+              'jsonl:await inspectText(JSON.stringify({id:"a",b64:sha,sha256:hash})+"\\n"+JSON.stringify({id:"b",b64:sha,sha256:"0".repeat(64)})+"\\n","JSONL"),'
+              'json:await inspectText("{}","JSON"),md:await inspectText("```\\nx","Markdown"),py:await inspectText("x","Python"),xml:await inspectText("<a/>","XML / JUnit")}))')
+    got = json.loads(node_js(script, json.dumps(deck)).stdout)
+    assert got["doc"] == {"name": "a.md", "source": "é", "base64": ui.text_base64("é"), "state": "調査中", "evidence": {}, "checks": {}}
+    assert got["read"][0]["state"] == "完了" and got["read"][0]["evidence"] == {"command": "x"} and got["read"][0]["checks"] == {"./a": {"state": "保留", "note": "n"}}
+    assert got["v2"] == "! version 1 のワークスペースJSONを指定してください"
+    assert got["stages"] == {"generation": "passed", "inspection": "passed", "rendering": "passed"} and got["short"]["rendering"] == "page_count_mismatch"
+    assert got["summary"] == "PPTX生成 成功 ／ 構造検査 成功 ／ 最終描画 成功 ／ 2 枚 ／ 10 B ／ 1.5 秒 ／ 終了コード 0" and got["bad"] == "! 計測形式が一致しません"
+    assert got["jsonl"].startswith("JSON解析 2 件 ／ SHA-256 一致 1 件 ／ エラー 1 件\n2 行　SHA-256 不一致　b")
+    assert (got["json"], got["md"]) == ("JSON 構文確認済み", "Markdown 簡易検査　バッククォートのフェンスの終わりを確認してください")
+    assert got["py"].startswith("ブラウザでは構文未検証") and got["xml"] == "構文未検証　この環境では XML を読めません"
