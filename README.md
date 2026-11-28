@@ -640,7 +640,7 @@ puts the way back first (🏠 portfolio · 🐙 GitHub); `add_back_nav(page, "OW
 guide looks and moves like the portfolio's pages: 📟 a board that says what the page is (its description, else a line any page can
 carry) and where the links lead, 🫧 the round face that follows the pointer, 🏠 (the first link) and the other links by their emoji,
 ⭐ ⚙️, ☰ the page's own sections, ⋯, and as the foot 🚪 the links and 📌 this page with 📦 its size. ⭐, 🌐 and 🎨 are kept per origin, so
-the guides and the portfolio share them. `add_back_nav(page, back, chrome=True)` and `add_site_chrome(page, links, title="GUIDE")` give
+the guides and the portfolio share them. `add_back_nav(page, back, chrome=True)` and `add_site_chrome(page, links, title="GUIDE", site=None, views=None)` (a site of its own says its 🏠, emoji, board lines, names, 🚪 and foot in `site`; what the page declares is placed; `board_sentences` reads a description as the board does) give
 them to a page built some other way; a page that has them keeps them, and without `chrome` the page is what it was.
 
 ⚙️ holds what every page shares: ⏯️ stop the board, 🌐 the language (11), 🎨 the colors (the page's own, or one of the themes for
