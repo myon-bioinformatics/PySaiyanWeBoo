@@ -9293,13 +9293,30 @@ def test_formatlab_text_functions_agree_with_the_module():
 def test_formatlab_markdown_preview_escapes_and_keeps_unsafe_references_as_words():
     got = ui.markdown_preview('# T <b>\n\n- [ok](https://x.test/a?b=1&c=2)\n* ![img](./a.png) [bad](javascript:alert(1)) [mail](MAILTO:a@x.test)\n\n'
                               'a `<i>` **"b"** `\n\n```\n<raw> & `\n')
-    assert got["body"] == ('<h1>T &lt;b&gt;</h1>\n<ul>\n<li><a href="https://x.test/a?b=1&amp;c=2">ok</a></li>\n<li><img alt="img" src="./a.png"> [bad](javascript:alert(1)) '
-                           '<a href="MAILTO:a@x.test">mail</a></li>\n</ul>\n<p>a <code>&lt;i&gt;</code> <strong>&quot;b&quot;</strong> `</p>\n<pre><code>&lt;raw&gt; &amp; `\n</code></pre>')
-    assert got["refs"] == [{"url": "https://x.test/a?b=1&c=2", "img": False}, {"url": "./a.png", "img": True}, {"url": "MAILTO:a@x.test", "img": False}]
-    assert ui.markdown_preview("[x](vbscript:1) [y](./ok)")["body"] == '<p>x <a href="./ok">y</a></p>'
+    assert got["body"] == ('<h1>T &lt;b&gt;</h1>\n<ul>\n<li><a href="https://x.test/a?b=1&amp;c=2">ok</a></li>\n<li><img src="./a.png" alt="img" /> bad) '
+                           '<a href="MAILTO:a@x.test">mail</a></li>\n</ul>\n<p>a <code>&lt;i&gt;</code> <strong>"b"</strong> `</p>\n<pre><code>&lt;raw&gt; &amp; `\n</code></pre>\n')
+    assert got["refs"] == [{"url": "https://x.test/a?b=1&c=2", "img": False}, {"url": "./a.png", "img": True}, {"url": "javascript:alert(1", "img": False}, {"url": "MAILTO:a@x.test", "img": False}]
+    assert ui.markdown_preview("[x](vbscript:1) [y](./ok)")["body"] == '<p>x <a href="./ok">y</a></p>\n'
     assert ui.line_diff("a\nb\nc", "a\nB\nc") == '変更開始行 2\n- "b\\n"\n+ "B\\n"' and ui.line_diff("x", "x") == "差分なし"
     with pytest.raises(ValueError, match="Base64形式"):
         ui.text_from_base64("QQ")
+
+
+def test_formatlab_upstream_markdown_contract():
+    cases = json.loads((ROOT / "tests/fixtures/formatlab-markdown.json").read_text(encoding="utf-8"))
+    for case in cases:
+        expected = {key: case[key] for key in ("body", "refs")}
+        assert ui.markdown_preview(case["source"]) == expected, case["name"]
+
+
+def test_formatlab_browser_module_matches_upstream_contract():
+    if not node26():
+        pytest.skip("Node 26+ not available")
+    cases = json.loads((ROOT / "tests/fixtures/formatlab-markdown.json").read_text(encoding="utf-8"))
+    script = ('import {markdownPreview} from "./js/formatlab.js";'
+              'console.log(JSON.stringify(JSON.parse(process.argv[2]).map(markdownPreview)))')
+    results = json.loads(node_js(script, json.dumps([c["source"] for c in cases])).stdout)
+    assert results == [{key: c[key] for key in ("body", "refs")} for c in cases]
 
 
 def test_formatlab_is_one_component_with_its_clis_beside_it():
@@ -9340,7 +9357,7 @@ def test_formatlab_workspace_and_pptx_stages_in_node():
     assert got["stages"] == {"generation": "passed", "inspection": "passed", "rendering": "passed"} and got["short"]["rendering"] == "page_count_mismatch"
     assert got["summary"] == "PPTX生成 成功 ／ 構造検査 成功 ／ 最終描画 成功 ／ 2 枚 ／ 10 B ／ 1.5 秒 ／ 終了コード 0" and got["bad"] == "! 計測形式が一致しません"
     assert got["jsonl"].startswith("JSON解析 2 件 ／ SHA-256 一致 1 件 ／ エラー 1 件\n2 行　SHA-256 不一致　b")
-    assert (got["json"], got["md"]) == ("JSON 構文確認済み", "Markdown 簡易検査　バッククォートのフェンスの終わりを確認してください")
+    assert (got["json"], got["md"]) == ("JSON 構文確認済み", "Markdown 簡易検査　フェンスの終わりを確認してください")
     assert got["py"].startswith("ブラウザでは構文未検証") and got["xml"] == "構文未検証　この環境では XML を読めません"
 
 
