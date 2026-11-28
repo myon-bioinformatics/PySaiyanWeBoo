@@ -1928,25 +1928,18 @@ class ChromeBrowserTests(unittest.TestCase):
 
     @staticmethod
     def screen():
-        """One page of three views, as a screen of #views is: 🏠 a short one, 🎞 one of sections, 🖼 a framed app. Its few lines of
-        script show a view, name the tab after it and tell the chrome (``ui-chrome-view``). A world is on the page too: its sheet
-        (in a layer, as the portfolio's) hides its own ``.ui-world-spots``. 地点 is a heading of the page's own that happens to be a
+        """One page of views (``views``): 🏠 a short one, 🎞 one of sections, 🖼 a framed app. A world is on the page too: its sheet (in
+        a layer, as the portfolio's) hides its own ``.ui-world-spots``. 地点 is a heading of the page's own that happens to be a
         catalogue word (places, in Chinese), and a closed dialog holds a heading nobody sees."""
-        views = ('<section id="home" data-title="🧰 Tools"><h1>🧰 Tools</h1><p>short</p></section>'
-                 '<section id="gif" data-title="🎞 GIF" hidden><template><h1>🎞 GIF</h1><h2>えらぶ</h2><p style="min-height:640px">えらぶ…</p>'
-                 '<h2 id="make">地点</h2><p style="min-height:640px">地点…</p><dialog><h2>とじた見出し</h2></dialog></template></section>'
-                 '<section id="studio" data-title="🖼 Studio" hidden><template><iframe title="studio" srcdoc="&lt;main&gt;&lt;h2&gt;Inside&lt;/h2&gt;&lt;/main&gt;"></iframe></template></section>')
-        script = ("<script>(()=>{const views=[...document.querySelectorAll('main>section')],inert=v=>v.querySelector(':scope>template');let current='';"
-                  "const show=v=>{if(inert(v))v.replaceChildren(inert(v).content);for(const o of views)o.hidden=o!==v;document.title=v.dataset.title;current=v.id;"   # 💤 a view loads when first shown
-                  "const f=v.querySelector('iframe');document.dispatchEvent(new CustomEvent('ui-chrome-view',{detail:{name:v.id,root:f?f.contentDocument:v}}))};"
-                  "const route=()=>{const name=location.hash.slice(1),v=views.find(v=>v.id===name||inert(v)?.content.getElementById(name)||v.contains(document.getElementById(name)));"
-                  "if(v){show(v);document.getElementById(name).scrollIntoView()}else if(!current)show(views[0])};"
-                  "addEventListener('hashchange',route);addEventListener('DOMContentLoaded',route)})()</script>")
+        gif = ('<!doctype html><html><head><title>🎞 GIF</title></head><body><main><h1>🎞 GIF</h1><h2>えらぶ</h2><p style="min-height:640px">えらぶ…</p>'
+               '<h2 id="make">地点</h2><p style="min-height:640px">地点…</p><dialog><h2>とじた見出し</h2></dialog></main></body></html>')
+        studio = '<!doctype html><html><head><title>Studio</title></head><body><main><h2>Inside</h2></main></body></html>'
+        views = [{'source': 'gif.html', 'document': gif}, {'source': 'studio/index.html', 'document': studio, 'framed': True, 'title': '🖼 Studio'}]
         door = {'schema': 'web-ui-door/1', 'current': './screen.html', 'k': 0, 'pages': [
             {'emoji': '🧰', 'label': 'Tools', 'href': './screen.html'}, {'emoji': '🎞', 'label': 'GIF', 'href': './screen.html#gif'}]}
-        built = ui.render_document(trusted_html=f'<main class="ui-page">{views}</main>{script}', title='🧰 Tools',
-                                   css=ui.bundled_css() + '@layer components{.ui-world-spots{display:none}}')
+        built = ui.render_document(trusted_html='', title='🧰 Tools', css=ui.bundled_css() + '@layer components{.ui-world-spots{display:none}}')
         built = ui.add_part(built, ui.component_parts('chrome', {'board': {'title': 'TOOLS', 'items': [{'text': '🎞 GIF'}]}}), at='top', scope='.ui-chrome')
+        built = ui.add_part(built, ui.component_parts('views', views, at='screen.html', home={'title': '🧰 Tools', 'heading': '🧰 Tools', 'about': 'short'}))
         return ui.add_part(built, ui.component_parts('door', door, foot=True, size=True), scope='.ui-door-foot')
 
     def test_the_menu_is_the_view_that_shows_and_the_foot_stays_at_the_windows_foot(self):
@@ -2143,6 +2136,61 @@ class ChromeBrowserTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+
+    def test_one_page_of_views_routes_loads_lazily_frames_apps_and_tells_the_chrome(self):
+        """🧰 views: #name shows a view (its template mounts, its scripts run in the page's order), #section opens the view that holds
+        it, the tab and 📟 the board follow, 🚪 points at it, the chrome hears it; a framed app keeps its #links inside its frame and
+        tells the host when it loads; uiViews.show moves from the host."""
+        import html as html_
+        directory = tempfile.mkdtemp()
+        (Path(directory) / 'app').mkdir()
+        (Path(directory) / 'a.js').write_text("document.body.dataset.order=(document.body.dataset.order||'')+'src;'", encoding='utf-8')
+        joined = ('<!doctype html><html><head><title>🅰️ A</title></head><body><main><p id="a-text">a</p><section id="deep">deep</section></main>'
+                  '<script src="./a.js"></script><script type="module">document.body.dataset.order+="module;"</script></body></html>')
+        app = ('<!doctype html><html><head><title>App</title></head><body><a id="go" href="#part">part</a><section id="part" style="margin-top:2000px">p</section>'
+               '<a id="out" href="../index.html#a">a</a></body></html>')
+        views = [{'source': 'a.html', 'document': joined, 'about': 'A を見る。'}, {'source': 'app/index.html', 'document': app, 'framed': True, 'title': '🖼️ App'}]
+        door = ('<select data-door-select><option value="#">🏠</option><option value="./index.html#a">A</option><option value="./index.html#app">App</option></select>'
+                "<script>document.addEventListener('ui-view-frame',e=>{document.body.dataset.frame=e.detail.name});document.addEventListener('ui-chrome-view',e=>{document.body.dataset.chrome=e.detail.name})</script>")
+        page = ui.render_document(title='🧰', trusted_html=door, css=ui.bundled_css())
+        page = ui.add_part(page, ui.component_parts('chrome', {'board': {'title': 'T', 'items': [{'text': 'card one'}, {'text': 'card two'}]}}), at='top', scope='.ui-chrome')
+        page = ui.add_part(page, ui.component_parts('views', views, at='index.html', home={'title': '🧰 Home', 'heading': 'Home', 'about': 'ここは家。'}))
+        (Path(directory) / 'index.html').write_text(page, encoding='utf-8')
+        server, origin = serve_directory(directory)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    page = browser.new_page()
+                    errors = []
+                    page.on('pageerror', lambda error: errors.append(str(error)))
+                    page.goto(origin + '/index.html')
+                    page.wait_for_function("() => document.title === '🧰 Home'")
+                    board = "() => [...document.querySelectorAll('.ui-board-run > .ui-board-item:not([aria-hidden])')].map(n => n.textContent)"
+                    self.assertTrue(page.is_visible('#home .ui-view-index a[href="#app"]'))
+                    self.assertEqual(page.locator('#a-text').count(), 0)                             # 💤 a view mounts when first opened
+                    page.evaluate("location.hash = 'a'")
+                    page.wait_for_function("() => document.body.dataset.order === 'src;module;'")    # ▶️ its scripts, in the page's order
+                    self.assertEqual((page.title(), page.input_value('[data-door-select]'), page.evaluate(board)[0]), ('🅰️ A', './index.html#a', 'A を見る。'))
+                    self.assertEqual(page.get_attribute('body', 'data-chrome'), 'a')
+                    page.evaluate("location.hash = 'home'")
+                    page.evaluate("location.hash = 'deep'")                                        # a #section opens the view that holds it
+                    page.wait_for_function("() => !document.getElementById('a').hidden")
+                    page.evaluate("uiViews.show(document.getElementById('app'))")
+                    page.wait_for_function("() => document.body.dataset.frame === 'app'")
+                    self.assertEqual((page.title(), page.get_attribute('body', 'data-chrome')), ('🖼️ App', 'app'))
+                    frame, before = page.frame_locator('#app iframe'), page.evaluate('location.hash')
+                    frame.locator('#go').click()
+                    self.assertEqual(page.evaluate('location.hash'), before)                        # 🖼️ its #link stayed in its frame
+                    self.assertEqual(page.frame_locator('#app iframe').locator('body').evaluate('() => location.hash'), '#part')
+                    self.assertEqual(frame.locator('#out').get_attribute('target'), '_top')
+                    self.assertEqual(frame.locator('#out').get_attribute('href'), '/#a')
+                    self.assertEqual(errors, [])
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
 
     def test_each_view_of_a_screen_brings_its_rows_and_its_keys_go_to_it(self):
         """🧰 A screen of two views: a panel of its own and a framed app. Each declares its rows (chrome_rows_script); the chrome places
