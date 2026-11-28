@@ -4,6 +4,7 @@ Controls, layout presets, the route table, the source panel and a jsDelivr Plotl
 
 import atexit
 import base64
+import base64 as base64_module
 import json
 import os
 import random
@@ -372,6 +373,7 @@ def serve_pages(pages):
     """Write ``pages`` (name -> HTML) to a temporary folder and serve it on loopback: ``(server, origin)``."""
     directory = tempfile.mkdtemp()
     for name, html in pages.items():
+        (Path(directory) / name).parent.mkdir(parents=True, exist_ok=True)
         (Path(directory) / name).write_text(html, encoding='utf-8')
     return serve_directory(directory)
 
@@ -1115,6 +1117,136 @@ class StagePagerBrowserTests(unittest.TestCase):
                     self.assertTrue(gif.startswith(b'GIF89a'))
                     if os.environ.get('PSWB_GIFS'):
                         ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-stage-pager'])['component-stage-pager'].write_bytes(gif)
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+
+
+class FacetFilterBrowserTests(unittest.TestCase):
+    """records.js: a select facet and a checkbox facet filter the same rows as the text box and the status, all at once."""
+
+    def test_facets_text_and_status_narrow_one_table_together(self):
+        rows = [("Ironmate", "CI失敗|競合", "now", "todo", "alpha"), ("Ironmate", "", "past", "todo", "beta"), ("PySaiyanWeBoo", "競合", "now", "block", "gamma")]
+        body = "".join(f'<tr data-status="{st}" data-facet-repo="{r}" data-facet-risk="{risk}" data-facet-now="{now}"><td>{name}</td></tr>' for r, risk, now, st, name in rows)
+        page = render_document(trusted_html=ui.records_board(
+            ui.filter_input("rows", id="q", count_id="n") + ui.status_filter("rows", id="st") + ui.facet_filter("rows", "repo", ["Ironmate", "PySaiyanWeBoo"], id="repo", label="📦")
+            + ui.facet_filter("rows", "risk", ["CI失敗", "競合"], id="risk", label="⚠️") + ui.facet_toggle("rows", "now", id="past", label="🕰️", off="now")
+            + f'<output id="n"></output><table id="rows"><tbody>{body}</tbody></table>') + ui.module_script(ui.js_source("records.js")), title="facets")
+        server, origin = serve_pages({"f.html": page})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    p = browser.new_page()
+                    p.goto(origin + "/f.html")
+                    shown = lambda: [t for t in p.locator("#rows tr:not([hidden]) td").all_text_contents()]
+                    expect(p.locator("#n")).to_have_text("2")                      # unchecked: the past row is out
+                    self.assertEqual(shown(), ["alpha", "gamma"])
+                    p.check("#past")
+                    self.assertEqual(shown(), ["alpha", "beta", "gamma"])
+                    p.select_option("#risk", "競合")
+                    self.assertEqual(shown(), ["alpha", "gamma"])
+                    p.select_option("#repo", "Ironmate")
+                    self.assertEqual(shown(), ["alpha"])
+                    p.select_option("#repo", "")
+                    p.select_option("#st", "block")
+                    self.assertEqual(shown(), ["gamma"])
+                    p.fill("#q", "zzz")
+                    expect(p.locator("#n")).to_have_text("0")
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+
+
+class FormatLabBrowserTests(unittest.TestCase):
+    """component_document("formatlab"): the parent repository's format lab as one component. On a phone: the demo's round trip matches byte for byte,
+    a broken Base64 shows where it differs and ↩️ mends it, a JSON document is checked, the references and the record are filled, and the workspace goes
+    out as version 1 JSON and back in. ``PSWB_GIFS`` keeps component-formatlab.gif (pysaiyanweboo.gif_targets_from naming)."""
+
+    def test_a_text_goes_round_and_its_workspace_out_and_back_on_a_phone(self):
+        from PIL import Image
+        from pysaiyanweboo import component_document
+        files = {"inspect": "inspect_format.py", "bench": "pptx_bench.py", "verify": "verify.py"}
+        fake_yaml = "globalThis.jsyaml={CORE_SCHEMA:{},loadAll(text,each){for(const part of text.split(/^---$/m))each(part)}};"
+        server, origin = serve_pages({"lab.html": component_document("formatlab", files=files, document_title="🗃️"), "vendor/js-yaml/js-yaml.min.js": fake_yaml})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    page = browser.new_page(viewport={"width": 392, "height": 800}, accept_downloads=True)
+                    errors = []
+                    page.on("pageerror", lambda error: errors.append(str(error)))
+                    page.on("dialog", lambda dialog: dialog.accept())
+                    page.goto(origin + "/lab.html")
+                    lab = page.locator("[data-ui-formatlab]")
+                    expect(lab.locator("[data-fl-match]")).to_have_text("✅ バイト一致")
+                    expect(lab.locator("[data-fl-stages] li")).to_have_count(3)
+                    expect(lab.locator("[data-fl-preview] h1")).to_have_text("Markdown 検証ノート")
+                    expect(lab.locator(".ui-tab").nth(1)).to_have_text("🔗 参照 1")
+                    self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)   # nothing sideways on a phone
+                    cam = ui.GifCamera(page)
+                    lab.locator("[data-fl-preview]").scroll_into_view_if_needed()
+                    cam.hold(900)
+                    lab.locator("details").nth(1).locator("summary").click()
+                    base64 = lab.locator("[data-fl-base64]")
+                    base64.fill("QQ")                                                               # not Base64
+                    expect(lab.locator("[data-fl-match]")).to_have_text("❌ 復元エラー")
+                    expect(lab.locator("[data-fl-decoded]")).to_have_text("Base64形式を確認してください")
+                    base64.fill(ui.text_base64("# Markdown 検証ノート\n\n別の本文\n"))                     # Base64 of another text
+                    expect(lab.locator("[data-fl-match]")).to_have_text("△ 差分あり")
+                    self.assertTrue(lab.locator("[data-fl-diff]").text_content().startswith("変更開始行 "))
+                    lab.locator("[data-fl-diff]").scroll_into_view_if_needed()
+                    cam.hold(900)
+                    lab.locator("[data-fl-reset]").click()
+                    expect(lab.locator("[data-fl-match]")).to_have_text("✅ バイト一致")
+                    lab.locator("[data-fl-add]").click()                                           # ➕📄 a JSON document, then 🔎
+                    lab.locator("[data-fl-name]").fill("data.json")
+                    lab.locator("[data-fl-new] button[value=ok]").click()
+                    expect(lab.locator("[data-fl-docs]")).to_have_value("1")                         # the new one is shown
+                    lab.locator("[data-fl-source]").fill('{"a": [1, 2]}')
+                    expect(lab.locator("[data-fl-format]")).to_have_value("JSON")
+                    lab.locator("[data-fl-inspect]").click()
+                    expect(lab.locator("[data-fl-report]")).to_have_text("JSON 構文確認済み")
+                    lab.locator("[data-fl-format]").select_option("YAML")
+                    lab.locator("[data-fl-source]").fill("a: 1\n---\nb: 2")
+                    lab.locator("[data-fl-inspect]").click()
+                    expect(lab.locator("[data-fl-report]")).to_have_text("YAML 構文確認済み　2 文書")   # js-yaml from vendor/, loaded when asked
+                    lab.locator("[data-fl-report]").scroll_into_view_if_needed()
+                    cam.hold(900)
+                    lab.locator("[data-fl-docs]").select_option("0")
+                    lab.locator(".ui-tab").nth(1).click()                                           # 🔗 each reference gets a state and a note
+                    lab.locator(".ui-formatlab-ref select").select_option("完了")
+                    lab.locator(".ui-formatlab-ref input").fill("200 OK")
+                    lab.locator(".ui-tab").nth(2).click()                                           # 🧾 the record's fields
+                    lab.locator("[data-fl-fields] input").first.fill("python verify.py markdown-workspace.json")
+                    lab.locator("[data-fl-fields]").scroll_into_view_if_needed()
+                    cam.hold(900)
+                    with page.expect_download() as caught:
+                        lab.locator("[data-fl-export]").click()
+                    saved = json.loads(Path(caught.value.path()).read_text(encoding="utf-8"))
+                    self.assertEqual(caught.value.suggested_filename, "markdown-workspace.json")
+                    self.assertEqual([d["name"] for d in saved["documents"]], ["verification.md", "data.json"])
+                    first = saved["documents"][0]
+                    self.assertEqual(first["checks"], {"./evidence.md": {"state": "完了", "note": "200 OK"}})
+                    self.assertEqual(first["evidence"]["command"], "python verify.py markdown-workspace.json")
+                    self.assertEqual(base64_module.b64decode(first["base64"]).decode("utf-8"), first["source"])
+                    page.evaluate("localStorage.clear()")
+                    page.reload()
+                    expect(lab.locator("[data-fl-docs] option")).to_have_count(1)                   # a fresh browser: the demo alone
+                    lab.locator("[data-fl-import]").set_input_files({"name": "w.json", "mimeType": "application/json",
+                                                                       "buffer": json.dumps(saved, ensure_ascii=False).encode("utf-8")})
+                    expect(lab.locator("[data-fl-docs] option")).to_have_count(2)
+                    expect(lab.locator("[data-ui-status-line]")).to_have_text("📂 読み込みました")
+                    page.evaluate("scrollTo(0, 0)")
+                    cam.hold(900)
+                    self.assertEqual(errors, [])
+                    gif = ui.encode_gif(cam.shots)
+                    frames = Image.open(__import__("io").BytesIO(gif))
+                    self.assertTrue(gif.startswith(b"GIF89a") and getattr(frames, "n_frames", 1) > 1)
+                    if os.environ.get("PSWB_GIFS"):
+                        ui.gif_targets_from(os.environ["PSWB_GIFS"], ["component-formatlab"])["component-formatlab"].write_bytes(gif)
                 finally:
                     browser.close()
         finally:

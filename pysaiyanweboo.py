@@ -46,10 +46,10 @@ function value(field){return field.type==="checkbox"?(field.checked?"1":""):fiel
 function assign(field,text){if(field.type==="checkbox")field.checked=text==="1";else field.value=text;field.dispatchEvent(new Event("input",{bubbles:true}))}
 /** The rows of a table's bodies, or the [data-ui-item] elements of a board. */
 function items(target){return target.tBodies?[...target.tBodies].flatMap(body=>[...body.rows]):[...target.querySelectorAll("[data-ui-item]")]}
-/** Show the items of target (table rows, or its [data-ui-item] elements) whose text contains the query and, when status is given, whose data-status is it; returns the number still shown. */
-export function filterItems(target,query="",status=""){const q=String(query||"").trim().toLowerCase();let shown=0;for(const item of items(target)){const hit=(!q||item.textContent.toLowerCase().includes(q))&&(!status||item.dataset.status===status);item.hidden=!hit;if(hit)shown++}return shown}
-/** input[data-ui-filter="#target"] (text) and select[data-ui-filter-status="#target"] (status) filter one target together; data-ui-filter-count="#out" receives the shown count. One run function per target. */
-export function bindFilter(root=document){const targets=new Map();for(const control of[...root.querySelectorAll("input[data-ui-filter]"),...root.querySelectorAll("select[data-ui-filter-status]")]){const target=root.querySelector(control.dataset.uiFilter||control.dataset.uiFilterStatus);if(!target)continue;const t=targets.get(target)||{text:null,status:null,count:null};targets.set(target,t);if(control.dataset.uiFilterStatus!==undefined)t.status=control;else t.text=control;if(control.dataset.uiFilterCount)t.count=root.querySelector(control.dataset.uiFilterCount)}return[...targets].map(([target,t])=>{const run=()=>{const n=filterItems(target,t.text?t.text.value:"",t.status?t.status.value:"");if(t.count)t.count.textContent=String(n)};if(t.text)t.text.addEventListener("input",run);if(t.status)t.status.addEventListener("change",run);target.addEventListener("ui-status",run);run();return run})}
+/** Show the items of target whose text has the query, whose data-status is status (when given) and, for each facets key with a value, whose data-facet-KEY lists it ("|" between values); returns the number still shown. */
+export function filterItems(target,query="",status="",facets={}){const q=String(query||"").trim().toLowerCase(),wanted=Object.entries(facets).filter(([,v])=>v);let shown=0;for(const item of items(target)){const hit=(!q||item.textContent.toLowerCase().includes(q))&&(!status||item.dataset.status===status)&&wanted.every(([k,v])=>(item.getAttribute("data-facet-"+k)||"").split("|").includes(v));item.hidden=!hit;if(hit)shown++}return shown}
+/** input[data-ui-filter="#target"] (text), select[data-ui-filter-status="#target"] (status) and the facets (select or checkbox[data-ui-filter-facet="#target"][data-ui-facet=KEY]: a select gives its value, a checkbox its value when checked and data-ui-facet-off when not) filter one target together; data-ui-filter-count="#out" receives the shown count. One run function per target. */
+export function bindFilter(root=document){const targets=new Map();for(const control of[...root.querySelectorAll("input[data-ui-filter]"),...root.querySelectorAll("select[data-ui-filter-status]"),...root.querySelectorAll("[data-ui-filter-facet]")]){const target=root.querySelector(control.dataset.uiFilter||control.dataset.uiFilterStatus||control.dataset.uiFilterFacet);if(!target)continue;const t=targets.get(target)||{text:null,status:null,count:null,facets:[]};targets.set(target,t);if(control.dataset.uiFilterFacet!==undefined)t.facets.push(control);else if(control.dataset.uiFilterStatus!==undefined)t.status=control;else t.text=control;if(control.dataset.uiFilterCount)t.count=root.querySelector(control.dataset.uiFilterCount)}const facet=c=>c.type==="checkbox"?(c.checked?c.value:c.dataset.uiFacetOff||""):c.value;return[...targets].map(([target,t])=>{const run=()=>{const n=filterItems(target,t.text?t.text.value:"",t.status?t.status.value:"",Object.fromEntries(t.facets.map(c=>[c.dataset.uiFacet,facet(c)])));if(t.count)t.count.textContent=String(n)};if(t.text)t.text.addEventListener("input",run);if(t.status)t.status.addEventListener("change",run);for(const c of t.facets)c.addEventListener("change",run);target.addEventListener("ui-status",run);run();return run})}
 /** select[data-ui-status] (a step's state) writes its value to the closest [data-ui-item] as data-status and its option's text to that item's [data-ui-status-tag], then tells the filters (event ui-status). */
 export function bindStatus(root=document){const fields=[...root.querySelectorAll("select[data-ui-status]")];for(const field of fields){const item=field.closest?field.closest("[data-ui-item]"):null;if(!item)continue;const tag=item.querySelector("[data-ui-status-tag]");const sync=()=>{item.dataset.status=field.value;const option=field.selectedOptions&&field.selectedOptions[0];if(tag)tag.textContent=option?option.textContent:field.value;item.dispatchEvent(new Event("ui-status",{bubbles:true}))};field.addEventListener("input",sync);field.addEventListener("change",sync);sync()}return fields}
 /** Fields with data-ui-draft="key" restore from and save to localStorage under scope:key. Returns the bound fields. */
@@ -3368,6 +3368,35 @@ def draft_input(*, key: str, id: str, label: str, value: str = "", type: str = "
     return input_field(id=id, label=label, value=value, type=type).replace("<input ", f'<input data-ui-draft="{_draft_key(key)}" ', 1)
 
 
+_FACET_KEY = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
+
+
+def facet_value(values: Sequence[str]) -> str:
+    """An item's ``data-facet-KEY``: its values with "|" between them (records.js ``filterItems`` matches one of them); a value has no "|"."""
+    if any(not isinstance(v, str) or "|" in v for v in values):
+        raise ValueError("a facet value is text without |")
+    return escape("|".join(values), quote=True)
+
+
+def facet_filter(target_id: str, key: str, options: Sequence[str | tuple[str, str]], *, id: str, label: str, all_label: str = STEP_LABELS["all"]) -> str:
+    """🏷️ A select records.js binds to ``#target_id``: only the items whose ``data-facet-KEY`` (``facet_value``) lists the chosen value stay shown,
+    together with the text box, the status and the other facets of the same target. ``options`` are values, or (value, label) pairs."""
+    if not _FACET_KEY.fullmatch(key):
+        raise ValueError("a facet key is 1..40 of a-z, 0-9 and -")
+    pairs = [o if isinstance(o, tuple) else (o, o) for o in options]
+    return (select((("", all_label), *pairs), id=id, label=label)
+            .replace("<select ", f'<select data-ui-filter-facet="#{_element_id(target_id)}" data-ui-facet="{key}" ', 1))
+
+
+def facet_toggle(target_id: str, key: str, *, id: str, label: str, off: str, on: str = "") -> str:
+    """🏷️ A checkbox facet of ``#target_id``: unchecked, only the items whose ``data-facet-KEY`` lists ``off`` stay shown; checked, ``on``
+    (empty: no limit). "Show the past too" is ``off="now"``."""
+    if not _FACET_KEY.fullmatch(key):
+        raise ValueError("a facet key is 1..40 of a-z, 0-9 and -")
+    return (f'<label class="ui-check"><input type="checkbox" id="{_element_id(id)}" data-ui-filter-facet="#{_element_id(target_id)}" data-ui-facet="{key}" '
+            f'value="{escape(on, quote=True)}" data-ui-facet-off="{escape(off, quote=True)}"> {escape(label)}</label>')
+
+
 def status_filter(target_id: str, statuses: Sequence[tuple[str, str]] = STEP_STATUSES, *, id: str = "status-filter",
                   label: str = STEP_LABELS["filter"], all_label: str = STEP_LABELS["all"]) -> str:
     """A select records.js binds to ``#target_id``: only the items (rows or ``[data-ui-item]`` cards) whose ``data-status`` is the chosen one stay shown."""
@@ -6018,6 +6047,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "views": {"html": "views_html", "css": ("views_css",), "js": ("views.js",), "mount": "bindViews();"},
     "playground": {"html": "playground_html", "css": ("playground.css",), "js": ("playground.js",)},
     "report": {"html": "report_html", "css": ("report.css",), "js": ("report.js",)},
+    "formatlab": {"html": "formatlab_html", "css": ("formatlab.css", "tabs_css"), "js": ("formatlab.js",)},
     "mcp": {"html": "mcp_html", "css": ("mcp.css",), "js": ("mcp.js",)},
     "screens": {"html": "screens_html", "css": ("screens.css",), "js": ("screens.js",)},
     "patterns": {"html": "patterns_html", "css": ("patterns.css",), "js": ("patterns.js",)},
@@ -9605,6 +9635,470 @@ def report_html() -> str:
 def report_document(*, theme: str = "modern") -> str:
     """A single-file page for the test report."""
     return render_document(trusted_html='<main class="ui-page">' + report_html() + "</main>" + module_script(_JS["report.js"]), title="Test report", theme=theme, css=bundled_css())
+
+
+# --- Format lab: one text's round trip in the page (its format, a static check, Markdown → HTML with the references it names, UTF-8 Base64 there and back,
+# the line diff of the two) and its verification record; the documents are kept in the browser and go out and in as version 1 JSON. -------------------
+# Absorbs the parent repository's tools/format-lab (its index.html, app.js, formats.js and style.css): the page is this component, its CLIs (inspect_format.py,
+# pptx_bench.py, verify.py) stay there. The text functions are common: ``format_of``, ``text_base64``, ``text_from_base64``, ``line_diff`` and ``markdown_preview``
+# are the reference and formatlab.js's ``formatOf``, ``textBase64``, ``textFromBase64``, ``lineDiff`` and ``markdownPreview`` must agree (a lone surrogate is
+# U+FFFD in both). The static checks of XML and YAML need the browser's DOMParser and js-yaml, so they are the page's only.
+FORMAT_NAMES = {"md": "Markdown", "markdown": "Markdown", "json": "JSON", "yaml": "YAML", "yml": "YAML", "jsonl": "JSONL", "ndjson": "JSONL",
+                "xml": "XML / JUnit", "py": "Python", "toml": "TOML", "mmd": "Mermaid", "mermaid": "Mermaid", "uml": "PlantUML", "puml": "PlantUML",
+                "ttl": "Turtle", "txt": "Text"}
+FORMATLAB_STATES = ("調査中", "着手中", "完了", "保留", "ブロッカー")   # a document's, a reference's and the record's state; the first is where they start
+FORMATLAB_FIELDS = (("command", "検証コマンド"), ("exit", "終了コード"), ("stdout", "標準出力"), ("stderr", "標準エラー出力"), ("pptx", "PPTX計測結果"),
+                    ("artifact", "生成Artifact（ファイル名・バージョン・証跡）"), ("pages", "Pages URL"), ("browser", "実ブラウザ・確認日時・結果"),
+                    ("pageState", "Pages公開後の確認状態"), ("unknown", "未検証事項"), ("next", "次に確認する項目"), ("done", "完了条件"))
+_BASE64_TEXT = re.compile(r"(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?")
+_MD_INLINE = re.compile(r"(!?\[[^\]]*\]\([^ ()]+\)|`[^`]+`|\*\*[^*]+\*\*)")
+_MD_LINK = re.compile(r"(!?)\[([^\]]*)\]\(([^ ()]+)\)")
+_MD_ESCAPE = {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}
+
+
+def format_of(name: str) -> str:
+    """The format a file name says by its extension (``FORMAT_NAMES``), else ``"Text"``."""
+    return FORMAT_NAMES.get(str(name).lower().split(".")[-1], "Text")
+
+
+def _well_formed(text: str) -> str:
+    """``text`` with each lone surrogate as U+FFFD, as the browser's TextEncoder writes it."""
+    return text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+
+
+def text_base64(text: str) -> str:
+    """The standard Base64 of ``text`` as UTF-8."""
+    return base64.b64encode(_well_formed(text).encode("utf-8")).decode("ascii")
+
+
+def text_from_base64(value: str) -> str:
+    """The text a standard, padded Base64 holds as UTF-8 (a BOM is kept); ``ValueError`` when it is not that Base64 or not UTF-8."""
+    if not isinstance(value, str) or not _BASE64_TEXT.fullmatch(value):
+        raise ValueError("Base64形式を確認してください")
+    try:
+        return base64.b64decode(value).decode("utf-8")
+    except UnicodeDecodeError:
+        raise ValueError("UTF-8 として読めません") from None
+
+
+def _diff_lines(text: str) -> list[str]:
+    parts = re.split(r"(?<=\n)", text)
+    return parts[:-1] if len(parts) > 1 and parts[-1] == "" else parts
+
+
+def line_diff(before: str, after: str) -> str:
+    """What changed between two texts, line by line (a line keeps its end): ``差分なし``, or the first line that differs and the lines
+    between the common head and tail, ``- "old"`` then ``+ "new"`` (JSON strings, so an end or a space can be seen)."""
+    if before == after:
+        return "差分なし"
+    x, y, i = _diff_lines(before), _diff_lines(after), 0
+    while i < len(x) and i < len(y) and x[i] == y[i]:
+        i += 1
+    while len(x) > i and len(y) > i and x[-1] == y[-1]:
+        x.pop()
+        y.pop()
+    return f"変更開始行 {i + 1}\n" + "\n".join([*("- " + json.dumps(line, ensure_ascii=False) for line in x[i:]),
+                                             *("+ " + json.dumps(line, ensure_ascii=False) for line in y[i:])])
+
+
+def _md_escape(text: str) -> str:
+    return "".join(_MD_ESCAPE.get(c, c) for c in text)
+
+
+def _md_unsafe(url: str) -> bool:
+    """A reference that is drawn as its words only: a control character, a backslash, a leading space, or a scheme other than http(s) and mailto."""
+    if re.match(r"[\x00-\x20]", url) or re.search(r"[\\\x00-\x1f]", url):
+        return True
+    scheme = re.match(r"([A-Za-z][A-Za-z0-9+.\-]*):", url)
+    return bool(scheme) and scheme[1].lower() not in ("http", "https", "mailto")
+
+
+def markdown_preview(text: str) -> dict[str, Any]:
+    """A small Markdown → HTML for a preview: ``#`` headings, ``-`` / ``*`` lists, paragraphs, ``` fences, links, images, `code` and **bold**;
+    every other character is escaped. ``refs`` are the references in order, ``{"url", "img"}``; an unsafe one keeps only its words."""
+    refs, out, para, block = [], [], [], []
+    state = {"list": False, "fence": False}
+
+    def inline(line: str) -> str:
+        pieces = []
+        for i, token in enumerate(_MD_INLINE.split(line)):
+            if not i % 2:
+                pieces.append(_md_escape(token))
+                continue
+            link = _MD_LINK.fullmatch(token)
+            if link:
+                img, label, url = link.groups()
+                refs.append({"url": url, "img": bool(img)})
+                pieces.append(_md_escape(label) if _md_unsafe(url) else
+                              f'<img alt="{_md_escape(label)}" src="{_md_escape(url)}">' if img else f'<a href="{_md_escape(url)}">{_md_escape(label)}</a>')
+            elif token.startswith("`"):
+                pieces.append("<code>" + _md_escape(token[1:-1]) + "</code>")
+            else:
+                pieces.append("<strong>" + _md_escape(token[2:-2]) + "</strong>")
+        return "".join(pieces)
+
+    def flush():
+        if para:
+            out.append("<p>" + inline("\n".join(para)) + "</p>")
+        para.clear()
+        if state["list"]:
+            out.append("</ul>")
+        state["list"] = False
+
+    for line in re.split(r"\r\n|\r|\n", text):
+        if line.startswith("```"):
+            if state["fence"]:
+                out.append("<pre><code>" + _md_escape("\n".join(block)) + "</code></pre>")
+                block.clear()
+            else:
+                flush()
+            state["fence"] = not state["fence"]
+            continue
+        if state["fence"]:
+            block.append(line)
+            continue
+        heading = re.fullmatch(r"(#{1,6}) (.*)", line, re.S)
+        if heading:
+            flush()
+            n = len(heading[1])
+            out.append(f"<h{n}>{inline(heading[2])}</h{n}>")
+        elif re.match(r"[-*] ", line):
+            if not state["list"]:
+                flush()
+                out.append("<ul>")
+                state["list"] = True
+            out.append("<li>" + inline(line[2:]) + "</li>")
+        elif re.fullmatch(r"[ \t]*", line):
+            flush()
+        else:
+            if state["list"]:
+                flush()
+            para.append(line)
+    flush()
+    if state["fence"]:
+        out.append("<pre><code>" + _md_escape("\n".join(block)) + "</code></pre>")
+    return {"body": "\n".join(out), "refs": refs}
+
+
+def formatlab_html(*, title: str = "🗃️ 形式変換・検証", files: dict[str, str] | None = None) -> str:
+    """🗃️ The format lab as semantic HTML (formatlab.js binds it, ``[data-ui-formatlab]``): 📄 the document picker, ➕ a document (typed or from a
+    UTF-8 file), 💾 / 📂 the workspace as JSON and its state; the round trip's stages; three tabs (🔁 the text: its format, 🔎 a static check, the
+    source and its HTML preview or source, 💾 the HTML with the original inside, Base64 there and back with the line diff; 🔗 its references, each
+    with a state and a note; 🧾 the record: PPTX benchmark results and their rendered pages, checked by SHA-256, and the fields of a verification);
+    and the status line. ``files`` links the CLIs beside the page (each optional, a relative path or HTTPS): ``inspect`` (Python · TOML static
+    check), ``bench`` (Markdown → PPTX benchmark), ``verify`` (the exported JSON) and ``bundle`` (the whole lab as one download)."""
+    files = dict(files or {})
+    if files.keys() - {"inspect", "bench", "verify", "bundle"}:
+        raise ValueError("files has inspect, bench, verify and bundle")
+    href = {key: escape(_spec_href(value), quote=True) for key, value in files.items()}
+    link = lambda key, words: f' <a class="ui-button" download href="{href[key]}">{escape(words)}</a>' if key in href else ""
+    states = "".join(f'<option>{escape(s)}</option>' for s in FORMATLAB_STATES)
+    formats = "".join(f'<option>{escape(f)}</option>' for f in dict.fromkeys(FORMAT_NAMES.values()))
+    editor = ('<div class="ui-formatlab-row"><label>入力形式 <select class="ui-input" data-fl-format>' + formats + '</select></label>'
+              '<button class="ui-button" type="button" data-fl-inspect>🔎 静的検査</button>' + link("inspect", "Python・TOML 用 CLI") + '</div>'
+              '<pre class="ui-output" data-fl-report aria-live="polite" hidden></pre>'
+              '<div class="ui-formatlab-split"><section><h3>Ｍ↓ 入力原本</h3>'
+              '<textarea class="ui-input" data-fl-source spellcheck="false" aria-label="入力原本"></textarea><p class="ui-muted" data-fl-stats></p></section>'
+              '<section><h3>〈/〉 HTML <select class="ui-input" data-fl-mode aria-label="HTML の表示"><option>プレビュー</option><option>ソース</option></select></h3>'
+              '<div class="ui-formatlab-preview" data-fl-preview></div><pre class="ui-output" data-fl-code hidden></pre>'
+              '<p><button class="ui-button" type="button" data-fl-artifact>💾 HTML（原本入り）</button></p></section></div>'
+              '<details data-fl-bench><summary>📽️ Markdown → PPTX ベンチマーク</summary>'
+              '<p class="ui-muted">原稿と計測 CLI を同じフォルダーに置き、Marp CLI と Ironmate のある環境で実行します（成果物は slides.pptx と benchmark.json）。'
+              '<code>--preview</code> で全ページの PDF と PNG（LibreOffice・Poppler）、<code>--table-slide 2</code> で最初の表を PowerPoint の表に。</p>'
+              '<p><button class="ui-button" type="button" data-fl-slides>💾 原稿（slides.md）</button>' + link("bench", "計測 CLI")
+              + ' <a href="https://github.com/myon-bioinformatics/Ironmate/blob/main/docs/pptx-cli-prototype.md">Ironmate の変換手順</a></p>'
+              '<pre class="ui-output">python pptx_bench.py slides.md --ironmate ../Ironmate --out result</pre>'
+              '<label>📥 計測結果（benchmark.json）を記録へ <input class="ui-input" type="file" accept=".json" data-fl-pptx></label></details>'
+              '<details><summary>🔁 Base64・復元・差分</summary><label>Base64（編集して比べる）'
+              '<textarea class="ui-input" data-fl-base64 spellcheck="false"></textarea></label>'
+              '<p>復元した原本</p><pre class="ui-output" data-fl-decoded></pre><p>原本との行差分</p><pre class="ui-output" data-fl-diff></pre>'
+              '<p><button class="ui-button" type="button" data-fl-reset>↩️ 原本から作り直す</button></p>'
+              '<label>📥 保存した HTML から原本を戻す <input class="ui-input" type="file" accept=".html" data-fl-fromhtml></label></details>')
+    links = '<p class="ui-muted">抜き出した参照ごとに、確かめた結果と根拠を残します。</p><div class="ui-formatlab-refs" data-fl-refs></div>'
+    record = ('<p class="ui-muted">書き出した JSON は <code>python verify.py markdown-workspace.json</code> でもう一度確かめられます。' + link("verify", "検証 CLI") + '</p>'
+              '<p data-fl-deck-summary></p><section data-fl-deck hidden><h3>完成 PPTX の各ページ</h3>'
+              '<label>計測と一緒に作った全ページの PNG <input class="ui-input" type="file" multiple accept="image/png" data-fl-deck-images></label>'
+              '<p role="status" data-fl-deck-status></p><div class="ui-formatlab-deck" data-fl-deck-pages></div></section>'
+              '<div class="ui-formatlab-fields" data-fl-fields></div>')
+    return (f'<section class="ui-panel ui-formatlab" data-ui-formatlab><div class="ui-formatlab-row ui-formatlab-bar"><h2>{escape(title)}</h2>'
+            '<select class="ui-input" data-fl-docs aria-label="📄 文書"></select>'
+            '<button class="ui-button" type="button" data-fl-add title="文書を追加" aria-label="文書を追加">➕📄</button>'
+            '<button class="ui-button" type="button" data-fl-export title="JSON に書き出す" aria-label="JSON に書き出す">💾</button>'
+            '<label class="ui-button" title="JSON を読み込む">📂<input type="file" accept=".json,application/json" data-fl-import hidden></label>'
+            + link("bundle", "📦 最小構成") +
+            f'<select class="ui-input" data-fl-state aria-label="進行状態">{states}</select><small data-fl-saved></small></div>'
+            '<ol class="ui-formatlab-stages" data-fl-stages aria-label="変換の段階"></ol><p><b data-fl-match></b></p>'
+            + tabs_html([("🔁 変換", editor), ("🔗 参照", links), ("🧾 記録", record)], id="format-lab")
+            + status_html()
+            + '<dialog class="ui-lightbox" data-fl-new><form method="dialog"><h3>➕📄 文書を追加</h3>'
+            '<label>ファイル名 <input class="ui-input" data-fl-name value="untitled.md" required></label>'
+            '<label>UTF-8 のファイルから <input class="ui-input" type="file" data-fl-file></label>'
+            '<p><button class="ui-button" value="cancel" formnovalidate>✖️</button> <button class="ui-button" value="ok">➕ 追加</button></p></form></dialog></section>')
+
+
+def formatlab_document(*, title: str = "🗃️ 形式変換・検証", files: dict[str, str] | None = None, theme: str = "modern") -> str:
+    """A single-file page for the format lab (``component_document("formatlab", …)``)."""
+    return component_document("formatlab", title=title, files=files, document_title=title, theme=theme)
+
+
+_CSS["formatlab.css"] = '@layer components{.ui-formatlab{display:grid;gap:8px}.ui-formatlab h2,.ui-formatlab h3{margin:0}.ui-formatlab-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.ui-formatlab-bar h2{flex:1 1 auto}.ui-formatlab-stages{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0;padding:0}.ui-formatlab-stages li{border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:0 8px}.ui-formatlab-stages li+li::before{content:"→ "}.ui-formatlab-split{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}.ui-formatlab-split section{display:grid;gap:8px;align-content:start}.ui-formatlab textarea{width:100%;box-sizing:border-box;min-height:240px;font-family:ui-monospace,monospace}.ui-formatlab pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}.ui-formatlab-preview{border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:8px;min-height:240px;overflow:auto}.ui-formatlab-refs{display:grid;gap:8px}.ui-formatlab-ref{display:grid;gap:8px;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center}.ui-formatlab-ref code{overflow-wrap:anywhere}.ui-formatlab-fields{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}.ui-formatlab-fields label{display:grid;gap:8px}.ui-formatlab-deck img{max-width:100%}.ui-formatlab label.ui-button{cursor:pointer}@media(max-width:480px){.ui-formatlab-ref{grid-template-columns:1fr}}}'
+_JS["formatlab.js"] = ("/* web-ui formatlab: one text's round trip in the page (nothing is sent): its format, a static check, Markdown → HTML with the references it names, "
+                       "UTF-8 Base64 there and back and the line diff of the two, and its verification record; the documents are kept in this browser and go out and in as "
+                       "version 1 JSON (the parent repository's verify.py checks it). Python (web_ui.format_of, text_base64, text_from_base64, line_diff, markdown_preview) "
+                       "is the reference; this must agree. */\n"
+                       f"export const FORMATLAB_STATES={json.dumps(list(FORMATLAB_STATES), ensure_ascii=False)},FORMATLAB_FIELDS={json.dumps([list(f) for f in FORMATLAB_FIELDS], ensure_ascii=False)},"
+                       f"FORMAT_NAMES={json.dumps(FORMAT_NAMES, ensure_ascii=False)};\n" + r"""export const formatOf=name=>FORMAT_NAMES[String(name).toLowerCase().split(".").pop()]||"Text";
+const BASE64_TEXT=/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+export function textBase64(text){let raw="";for(const byte of new TextEncoder().encode(text))raw+=String.fromCharCode(byte);return btoa(raw)}
+export function textFromBase64(value){
+ if(typeof value!=="string"||!BASE64_TEXT.test(value))throw new Error("Base64形式を確認してください");
+ try{return new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(Uint8Array.from(atob(value),c=>c.charCodeAt(0)))}catch{throw new Error("UTF-8 として読めません")}
+}
+const diffLines=text=>text.split(/(?<=\n)/);
+export function lineDiff(before,after){
+ if(before===after)return "差分なし";
+ const x=diffLines(before),y=diffLines(after);let i=0;
+ while(i<x.length&&i<y.length&&x[i]===y[i])i++;
+ while(x.length>i&&y.length>i&&x.at(-1)===y.at(-1)){x.pop();y.pop()}
+ return "変更開始行 "+(i+1)+"\n"+[...x.slice(i).map(l=>"- "+JSON.stringify(l)),...y.slice(i).map(l=>"+ "+JSON.stringify(l))].join("\n");
+}
+const ESCAPES={"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"},esc=s=>String(s).replace(/[&<>"']/g,c=>ESCAPES[c]);
+const INLINE=/(!?\[[^\]]*\]\([^ ()]+\)|`[^`]+`|\*\*[^*]+\*\*)/,LINK=/^(!?)\[([^\]]*)\]\(([^ ()]+)\)$/;
+function unsafe(url){if(/^[\u0000- ]/.test(url)||/[\\\u0000-\u001f]/.test(url))return true;const scheme=/^([A-Za-z][A-Za-z0-9+.\-]*):/.exec(url);return !!scheme&&!["http","https","mailto"].includes(scheme[1].toLowerCase())}
+export function markdownPreview(text){
+ const refs=[],out=[],para=[],block=[];let list=false,fence=false;
+ const inline=line=>line.split(INLINE).map((t,i)=>{
+  if(!(i%2))return esc(t);
+  const link=LINK.exec(t);
+  if(link){const [,img,label,url]=link;refs.push({url,img:!!img});return unsafe(url)?esc(label):img?'<img alt="'+esc(label)+'" src="'+esc(url)+'">':'<a href="'+esc(url)+'">'+esc(label)+"</a>"}
+  return t.startsWith("`")?"<code>"+esc(t.slice(1,-1))+"</code>":"<strong>"+esc(t.slice(2,-2))+"</strong>";
+ }).join("");
+ const flush=()=>{if(para.length)out.push("<p>"+inline(para.join("\n"))+"</p>");para.length=0;if(list)out.push("</ul>");list=false};
+ for(const line of text.split(/\r\n|\r|\n/)){
+  if(line.startsWith("```")){if(fence){out.push("<pre><code>"+esc(block.join("\n"))+"</code></pre>");block.length=0}else flush();fence=!fence;continue}
+  if(fence){block.push(line);continue}
+  const heading=/^(#{1,6}) ([\s\S]*)$/.exec(line);
+  if(heading){flush();const n=heading[1].length;out.push("<h"+n+">"+inline(heading[2])+"</h"+n+">")}
+  else if(/^[-*] /.test(line)){if(!list){flush();out.push("<ul>");list=true}out.push("<li>"+inline(line.slice(2))+"</li>")}
+  else if(/^[ \t]*$/.test(line))flush();
+  else{if(list)flush();para.push(line)}
+ }
+ flush();if(fence)out.push("<pre><code>"+esc(block.join("\n"))+"</code></pre>");
+ return {body:out.join("\n"),refs};
+}
+const hex=bytes=>Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,"0")).join("");
+export const sha256Text=async input=>hex(await crypto.subtle.digest("SHA-256",typeof input==="string"?new TextEncoder().encode(input):input));
+// 🔎 the static check the page can make: JSON, JSONL (an asset line's b64 and sha256 must match, as CaChereCyCle writes them), XML / JUnit
+// (DOMParser), YAML (``yaml()`` gives js-yaml, or fails), a Markdown fence count; Python and TOML go to the CLI.
+export async function inspectText(text,format,{yaml}={}){
+ const lines=text.split(/\r\n|\r|\n/);
+ if(format==="YAML"){
+  let parser;try{parser=await yaml()}catch(error){return "構文未検証　"+error.message}
+  try{let documents=0;parser.loadAll(text,()=>{documents++},{schema:parser.CORE_SCHEMA});return "YAML 構文確認済み　"+documents+" 文書"}
+  catch(error){const mark=error.mark;return "YAML 構文エラー　"+(mark?(mark.line+1)+" 行 "+(mark.column+1)+" 列　":"")+(error.reason||error.message)+(mark?.snippet?"\n"+mark.snippet:"")}
+ }
+ if(format==="JSON"){JSON.parse(text);return "JSON 構文確認済み"}
+ if(format==="JSONL"){
+  const messages=[];let records=0,checked=0,errors=0;
+  for(const [i,line] of lines.entries()){
+   if(!line.trim()&&i===lines.length-1)continue;
+   try{const record=JSON.parse(line);records++;
+    if(record&&typeof record==="object"&&("b64" in record||"sha256" in record)){
+     if(typeof record.b64!=="string"||typeof record.sha256!=="string"||!/^[a-f\d]{64}$/i.test(record.sha256))throw new Error("b64 または sha256 の形式が不正");
+     const raw=atob(record.b64);if(btoa(raw)!==record.b64)throw new Error("Base64 が正規形式ではありません");
+     if(await sha256Text(Uint8Array.from(raw,c=>c.charCodeAt(0)))!==record.sha256.toLowerCase())throw new Error("SHA-256 不一致　"+(record.id||""));checked++;
+    }
+   }catch(error){errors++;if(messages.length<25)messages.push((i+1)+" 行　"+error.message)}
+  }
+  return "JSON解析 "+records+" 件 ／ SHA-256 一致 "+checked+" 件 ／ エラー "+errors+" 件\n"+messages.join("\n");
+ }
+ if(format==="XML / JUnit"){
+  if(/<!DOCTYPE/i.test(text))return "構文未検証　DOCTYPE を含む XML は対象外";
+  if(typeof DOMParser==="undefined")return "構文未検証　この環境では XML を読めません";
+  const xml=new DOMParser().parseFromString(text,"application/xml"),broken=xml.querySelector("parsererror");
+  if(broken)return "XML 構文エラー\n"+broken.textContent.trim();
+  if(!["testsuite","testsuites"].includes(xml.documentElement.localName))return "XML 整形式を確認";
+  const cases=Array.from(xml.getElementsByTagName("testcase")),counts={failure:0,error:0,skipped:0},notes=[];
+  for(const c of cases)for(const child of c.children)if(Object.hasOwn(counts,child.localName)){counts[child.localName]++;if(child.localName!=="skipped"&&notes.length<25)notes.push(c.getAttribute("name")+"　"+(child.getAttribute("message")||child.textContent).slice(0,400));break}
+  return "XML 整形式を確認 ／ JUnit を集計\nテスト "+cases.length+" 件　失敗 "+counts.failure+"　エラー "+counts.error+"　スキップ "+counts.skipped+"\n"+notes.join("\n");
+ }
+ if(format==="Python"||format==="TOML")return "ブラウザでは構文未検証。ローカルの静的検査（Python 3.11+）\npython inspect_format.py <ファイル名>";
+ if(format==="Markdown")return "Markdown 簡易検査　"+(lines.filter(l=>/^\s*```/.test(l)).length%2?"バッククォートのフェンスの終わりを確認してください":"バッククォートのフェンスは偶数個");
+ return format+" 原文表示 ／ 構文未検証";
+}
+// 📽️ a Markdown → PPTX benchmark (pptx_bench.py's benchmark.json, format-lab-pptx/1 or /2): each stage passed, failed, not run or (rendering) short of pages
+export const PPTX_STAGES={passed:"成功",failed:"失敗",not_run:"未実施",page_count_mismatch:"ページ数不一致"};
+const SHA256=/^[a-f0-9]{64}$/;
+export function pptxStages(report){
+ const deck=Number.isSafeInteger(report.bytes)&&report.bytes>0&&SHA256.test(report.pptx_sha256),inspected=Array.isArray(report.slides)&&report.slides.length>0,pages=report.preview_pages;
+ let generation,inspection,rendering;
+ if(report.schema==="format-lab-pptx/1"){
+  generation=deck?"passed":report.exit_code?"failed":"not_run";inspection=deck&&inspected?"passed":"not_run";
+  rendering=inspection!=="passed"?"not_run":report.preview_error?"failed":Array.isArray(pages)&&pages.length?"passed":"not_run";
+ }else if(report.schema==="format-lab-pptx/2"){
+  generation=report.generation?.status;inspection=report.inspection?.status;rendering=report.rendering?.status;
+  if(![generation,inspection,rendering].every(s=>Object.hasOwn(PPTX_STAGES,s)))throw new Error("検証段階の状態が不正です");
+ }else throw new Error("計測形式が一致しません");
+ if((generation==="passed"&&!deck)||(inspection==="passed"&&(generation!=="passed"||!inspected)))throw new Error("生成物の計測値が不足しています");
+ if(rendering==="passed"){
+  if(report.exit_code||inspection!=="passed"||(report.schema==="format-lab-pptx/2"&&report.rendering.requested!==true))throw new Error("描画の計測結果が矛盾しています");
+  if(!Array.isArray(pages)||pages.length!==report.slides.length)rendering="page_count_mismatch";
+  else if(!pages.every((entry,index)=>{const page=entry?.file?.match?.(/^slide-(\d+)\.png$/);return page&&Number(page[1])===index+1&&SHA256.test(entry.sha256)}))throw new Error("PNGのページ番号またはSHA-256が不正です");
+ }
+ return {generation,inspection,rendering};
+}
+export const pptxSummary=(report,stages)=>"PPTX生成 "+PPTX_STAGES[stages.generation]+" ／ 構造検査 "+PPTX_STAGES[stages.inspection]+" ／ 最終描画 "+PPTX_STAGES[stages.rendering]
+ +(stages.inspection==="passed"?" ／ "+report.slides.length+" 枚 ／ "+report.bytes+" B":"")+" ／ "+report.elapsed_seconds+" 秒 ／ 終了コード "+report.exit_code;
+// 🗂️ the workspace: version 1 JSON of documents (name, source, its Base64, state, format, the record's fields, each reference's check)
+export function formatlabDocument(name,source){return {name,source,base64:textBase64(source),state:FORMATLAB_STATES[0],evidence:{},checks:{}}}
+export function formatlabWorkspace(text){
+ const data=JSON.parse(text);
+ if(data?.version!==1||!Array.isArray(data.documents)||!data.documents.length)throw new Error("version 1 のワークスペースJSONを指定してください");
+ return data.documents.map(d=>{
+  if(!d||typeof d.name!=="string"||!d.name.trim()||typeof d.source!=="string"||typeof d.base64!=="string"||!FORMATLAB_STATES.includes(d.state))throw new Error("ドキュメント形式が不正です");
+  const doc=Object.assign(formatlabDocument(d.name,d.source),{state:d.state,base64:d.base64});
+  for(const [key] of FORMATLAB_FIELDS)if(typeof d.evidence?.[key]==="string")doc.evidence[key]=d.evidence[key];
+  if(Object.values(FORMAT_NAMES).includes(d.format))doc.format=d.format;
+  if(typeof d.at==="string")doc.at=d.at;
+  doc.checks=Object.create(null);
+  for(const [url,check] of Object.entries(d.checks||{}))if(FORMATLAB_STATES.includes(check?.state)&&typeof check.note==="string")doc.checks[url]={state:check.state,note:check.note};
+  return doc;
+ });
+}
+function save(name,text,type){const a=document.createElement("a"),url=URL.createObjectURL(new Blob([text],{type}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
+const DEMO="# Markdown 検証ノート\n\nMarkdown の原本から、変換と復元の流れを確認します。\n\n## 確認項目\n\n- Base64 から原本を復元\n- HTML の生成結果を確認\n- 相対リンクと画像を [検証記録](./evidence.md) に残す\n";
+export function bindFormatLab(root=document.querySelector("[data-ui-formatlab]"),{storageKey="markdown-lab-v1",yaml="vendor/js-yaml/js-yaml.min.js"}={}){
+ if(!root||root.dataset.flBound)return null;root.dataset.flBound="1";
+ const $=name=>root.querySelector("[data-fl-"+name+"]"),notice=root.querySelector("[data-ui-status-line]"),say=text=>{notice.textContent=text};
+ const tabs=[...root.querySelectorAll(".ui-tab-input")],enc=new TextEncoder();
+ let docs=[formatlabDocument("verification.md",DEMO)],index=0,html="",refs=[],run=0,deckRun=0,previewUrls=[],yamlParser;
+ const loadYaml=()=>yamlParser||(yamlParser=new Promise((resolve,reject)=>{const s=document.createElement("script");s.src=yaml;s.onload=()=>resolve(globalThis.jsyaml);
+  s.onerror=()=>{yamlParser=undefined;s.remove();reject(new Error("YAMLパーサーを読み込めませんでした"))};document.head.append(s)}));
+ const pack=()=>JSON.stringify({version:1,documents:docs},null,2),doc=()=>docs[index];
+ try{const kept=localStorage.getItem(storageKey);if(kept)docs=formatlabWorkspace(kept)}catch{say("保存データを読み込めませんでした")}
+ function keep(){try{localStorage.setItem(storageKey,pack());$("saved").textContent="💾 端末に保存済み"}catch{$("saved").textContent="⚠️ 保存できません（💾 JSON で退避）"}}
+ const choose=(el,value)=>{el.replaceChildren(...FORMATLAB_STATES.map(s=>new Option(s,s)));el.value=value};
+ function convert(){
+  const d=doc(),format=d.format||formatOf(d.name);let restored="",valid=true;
+  try{restored=textFromBase64(d.base64)}catch(error){valid=false;$("decoded").textContent=error.message}
+  if(valid)$("decoded").textContent=restored;
+  $("diff").textContent=valid?lineDiff(d.source,restored):"復元できないため比較保留";
+  $("match").textContent=valid?(restored===d.source?"✅ バイト一致":"△ 差分あり"):"❌ 復元エラー";
+  $("format").value=format;$("bench").hidden=format!=="Markdown";$("report").hidden=true;
+  const r=format==="Markdown"?markdownPreview(restored):{body:"<pre>"+esc(restored)+"</pre>",refs:[]};
+  html=valid?'<!doctype html><html lang="ja"><meta charset="utf-8"><title>'+esc(d.name)+"</title>\n"+r.body+'\n<script type="application/octet-stream" id="markdown-source">'+d.base64+"<\/script></html>":"";
+  $("code").textContent=html;
+  const t=document.createElement("template");t.innerHTML=r.body;
+  for(const img of t.content.querySelectorAll("img"))img.replaceWith(document.createTextNode("▧ "+img.alt));
+  for(const a of t.content.querySelectorAll("a"))a.removeAttribute("href");
+  $("preview").replaceChildren(t.content);$("artifact").disabled=!valid;
+  $("stats").textContent="UTF-8 · "+d.source.split(/\r\n|\r|\n/).length+" 行 · "+enc.encode(d.source).length+" B";
+  $("stages").replaceChildren(...[["≡",format,enc.encode(d.source).length+" B"],["64","Base64",d.base64.length+" chars"],["</>","HTML",enc.encode(html).length+" B"]].map(([icon,name,size])=>{
+   const li=document.createElement("li");li.textContent=icon+" "+name+" · "+size;return li}));
+  refs=r.refs;links();record();
+ }
+ function show(){const d=doc();$("docs").replaceChildren(...docs.map((x,i)=>new Option("📄 "+x.name,String(i))));$("docs").value=String(index);
+  choose($("state"),d.state);$("source").value=d.source;$("base64").value=d.base64;convert()}
+ function links(){
+  const area=$("refs"),seen=new Set(),d=doc();area.replaceChildren();
+  for(const {url,img} of refs){if(seen.has(url))continue;seen.add(url);
+   const row=document.createElement("div"),code=document.createElement("code"),state=document.createElement("select"),note=document.createElement("input"),check=Object.hasOwn(d.checks,url)?d.checks[url]:{};
+   row.className="ui-formatlab-ref";note.className=state.className="ui-input";
+   code.textContent=(img?"🖼️ 画像":/^(?:[a-z]+:|\/\/)/i.test(url)?"🌐 外部リンク":url.startsWith("#")?"🔖 ページ内":"📄 ファイル")+"　"+url;
+   choose(state,check.state||FORMATLAB_STATES[0]);state.setAttribute("aria-label",url+" 確認状態");
+   note.placeholder="解決先・検査結果・証跡";note.setAttribute("aria-label",url+" 検査結果");note.value=check.note||"";
+   state.onchange=note.oninput=()=>{Object.defineProperty(d.checks,url,{value:{state:state.value,note:note.value},enumerable:true,configurable:true});keep()};
+   row.append(code,state,note);area.append(row);
+  }
+  if(!seen.size)area.textContent="参照はありません。";
+  const tab=root.querySelector(".ui-tab[for$='-1']");if(tab)tab.textContent="🔗 参照 "+seen.size;
+ }
+ function clearDeck(){deckRun++;for(const url of previewUrls)URL.revokeObjectURL(url);previewUrls=[];$("deck-pages").replaceChildren();$("deck-images").value="";$("deck-status").textContent=""}
+ function deckReport(){try{const evidence=(doc().evidence.pptx||"").trim();return JSON.parse(evidence.startsWith("{")?evidence:evidence.slice(evidence.indexOf("\n")+1))}catch{return null}}
+ function showDeck(){
+  clearDeck();const report=deckReport();$("deck-summary").textContent="";$("deck").hidden=true;if(!report)return;
+  try{const stages=pptxStages(report);$("deck-summary").textContent=pptxSummary(report,stages);if(stages.rendering==="passed"){$("deck").hidden=false;$("deck-status").textContent="PNG未照合"}}
+  catch(error){$("deck-summary").textContent=error.message}
+ }
+ function record(){
+  showDeck();const area=$("fields"),d=doc();area.replaceChildren();
+  for(const [key,title] of FORMATLAB_FIELDS){
+   const label=document.createElement("label"),field=document.createElement(key==="pageState"?"select":["exit","pages","command"].includes(key)?"input":"textarea");
+   field.className="ui-input";label.textContent=title;
+   if(key==="pageState")choose(field,d.evidence[key]||FORMATLAB_STATES[0]);else field.value=d.evidence[key]||"";
+   field.oninput=()=>{d.evidence[key]=field.value;keep();if(key==="pptx")showDeck()};label.append(field);area.append(label);
+  }
+ }
+ function changed(){
+  const d=doc();
+  if(Object.values(d.evidence).some(Boolean)||Object.keys(d.checks).length||d.state==="完了"){
+   d.state=FORMATLAB_STATES[0];d.evidence.pageState=FORMATLAB_STATES[0];for(const check of Object.values(d.checks))check.state=FORMATLAB_STATES[0];
+   say("変換内容を変えました。前の証跡を確かめ直してください。");choose($("state"),d.state);
+  }
+  convert();keep();
+ }
+ $("deck-images").onchange=async event=>{
+  const files=new Map(Array.from(event.target.files,f=>[f.name,f]));clearDeck();
+  const ticket=deckRun,report=deckReport(),source=doc().source,urls=[];
+  if(!files.size){$("deck-status").textContent="PNG未照合";return}
+  $("deck-status").textContent="PNGを照合中";
+  try{
+   if(!report||pptxStages(report).rendering!=="passed")throw new Error("照合できる描画結果がありません");
+   if(await sha256Text(source)!==report.source_sha256)throw new Error("原稿が計測時と異なります");
+   const figures=[];
+   for(const [i,entry] of report.preview_pages.entries()){
+    const file=files.get(entry.file);if(!file)throw new Error("PNGページ不足　"+entry.file);
+    if(await sha256Text(await file.arrayBuffer())!==entry.sha256)throw new Error("PNGのSHA-256不一致　"+entry.file);
+    const figure=document.createElement("figure"),image=document.createElement("img"),caption=document.createElement("figcaption");
+    image.src=URL.createObjectURL(file);urls.push(image.src);image.alt="スライド "+(i+1);
+    await image.decode().catch(()=>{throw new Error("PNGを表示できません　"+entry.file)});
+    caption.textContent=(i+1)+" / "+report.preview_pages.length;figure.append(caption,image);figures.push(figure);
+   }
+   if(ticket!==deckRun||source!==doc().source)return;
+   previewUrls=urls.splice(0);$("deck-pages").replaceChildren(...figures);$("deck-status").textContent="全"+figures.length+"ページのPNGを照合済み";
+  }catch(error){if(ticket===deckRun)$("deck-status").textContent="PNG照合失敗　"+error.message}
+  finally{for(const url of urls)URL.revokeObjectURL(url)}
+ };
+ $("source").oninput=()=>{const d=doc();d.source=$("source").value;d.base64=textBase64(d.source);$("base64").value=d.base64;changed()};
+ $("base64").oninput=()=>{doc().base64=$("base64").value;changed()};
+ $("reset").onclick=()=>{const d=doc();d.base64=textBase64(d.source);$("base64").value=d.base64;changed()};
+ $("state").onchange=()=>{doc().state=$("state").value;keep()};
+ $("docs").onchange=()=>{index=Number($("docs").value);show()};
+ $("mode").onchange=()=>{$("code").hidden=$("mode").selectedIndex===0;$("preview").hidden=!$("code").hidden};
+ $("artifact").onclick=()=>save(doc().name.replace(/\.md$/i,"")+".html",html,"text/html");
+ $("export").onclick=()=>save("markdown-workspace.json",pack(),"application/json");
+ $("import").onchange=async event=>{try{const incoming=formatlabWorkspace(await event.target.files[0].text());if(!confirm("いまの文書を読み込んだ JSON で置き換えますか？"))return;docs=incoming;index=0;keep();show();say("📂 読み込みました")}
+  catch(error){say(error.message)}finally{event.target.value=""}};
+ $("add").onclick=()=>{$("name").value="untitled.md";$("file").value="";$("new").showModal()};
+ $("file").onchange=event=>{if(event.target.files[0])$("name").value=event.target.files[0].name};
+ $("new").onclose=async()=>{if($("new").returnValue!=="ok")return;
+  try{const file=$("file").files[0];docs.push(formatlabDocument($("name").value.trim()||"untitled.md",file?new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer()):""));
+   index=docs.length-1;if(tabs[0])tabs[0].checked=true;keep();show();$("source").focus()}catch(error){say(error.message)}};
+ $("fromhtml").onchange=async event=>{try{const t=document.createElement("template");t.innerHTML=await event.target.files[0].text();
+  const node=t.content.querySelector('script#markdown-source[type="application/octet-stream"]');if(!node)throw new Error("原本を同梱した HTML を選んでください");
+  textFromBase64(node.textContent);doc().base64=node.textContent;$("base64").value=doc().base64;changed()}catch(error){say(error.message)}finally{event.target.value=""}};
+ $("format").onchange=()=>{doc().format=$("format").value;changed()};
+ $("slides").onclick=()=>save("slides.md",doc().source,"text/markdown;charset=utf-8");
+ $("pptx").onchange=async event=>{
+  const input=event.target,target=doc(),source=target.source;
+  try{const report=JSON.parse(await input.files[0].text());
+   if(report.source_sha256!==await sha256Text(source))throw new Error("原稿が計測時と異なります");
+   if(!Number.isInteger(report.exit_code)||!Number.isFinite(report.elapsed_seconds))throw new Error("計測値が不正です");
+   pptxStages(report);if(target!==doc()||target.source!==source)throw new Error("原稿が変更されました");
+   target.evidence.pptx=JSON.stringify(report,null,2);keep();record();if(tabs[2])tabs[2].checked=true;say("原稿の SHA-256 を照合して計測結果を記録しました");
+  }catch(error){say(error.message)}finally{input.value=""}
+ };
+ $("inspect").onclick=async()=>{
+  const d=doc(),source=d.source,format=$("format").value,ticket=++run;let result;
+  try{result=await inspectText(source,format,{yaml:loadYaml})}catch(error){result="構文エラー　"+error.message}
+  if(ticket===run&&d===doc()&&source===d.source&&format===$("format").value){$("report").textContent=result;$("report").hidden=false}
+ };
+ show();
+ return {get documents(){return JSON.parse(pack()).documents},get html(){return html},show};
+}
+if(typeof document!=="undefined"){const start=()=>{for(const root of document.querySelectorAll("[data-ui-formatlab]"))bindFormatLab(root)};
+ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});else start()}
+""")
 
 
 # --- MCP lab: JSON-RPC, the dual-era Streamable HTTP rules, a session client, OAuth metadata, PKCE and a Bearer audience check --------------------
