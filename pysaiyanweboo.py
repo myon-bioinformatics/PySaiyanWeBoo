@@ -8395,6 +8395,9 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
     the screen). ⏸ also stands for another repository's view with no ``document`` (a build that did not make it)."""
     home = {"title": "🧰", "heading": "", "about": "", **(home or {})}
     views = [{"name": view_name(view["source"], at), "title": "", "about": "", "repository": None, **view} for view in views]
+    names = [view["name"] for view in views]
+    if len(set(names)) != len(names) or "home" in names or any(not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name) for name in names):
+        raise ValueError(f"views need distinct lowercase names other than home: {names}")
     for view in views:
         if not view.get("document"):                                      # ⏸ another repository's tool this build did not make
             if not view["repository"]:
@@ -8402,9 +8405,6 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
             view["document"], view["framed"] = _view_paused(view["repository"], "、このビルドでは作っていない。"), False
         if view.get("framed") is None:                                    # 🔒 an app that owns its document runs framed
             view["framed"] = bool(_OWN_CSP.search(view["document"].partition("</head>")[0]))
-    names = [view["name"] for view in views]
-    if len(set(names)) != len(names) or "home" in names or any(not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name) for name in names):
-        raise ValueError(f"views need distinct lowercase names other than home: {names}")
     owners = {name: name for name in ("home", *names, *reserved)}
     routes = {view["name"]: _view_routes(view["document"]) - set(owners) for view in views if view["framed"]}
     targets = {view["source"]: (view["name"], routes.get(view["name"])) for view in views}
