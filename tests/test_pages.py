@@ -945,8 +945,8 @@ class DoorTests(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 pysaiyanweboo.door_html(DOOR, **bad)
         css = pysaiyanweboo.css_source("door.css")
-        self.assertIn(".ui-door-foot{position:sticky;bottom:0;z-index:32;", css)
-        self.assertEqual([int(px) % 8 for px in re.findall(r"(\d+)px", css[css.index(".ui-door-foot{"):]) if px != "1"], [0] * 5)
+        self.assertIn("body:has(>.ui-door-foot){min-height:100dvh}.ui-door-foot{position:sticky;top:calc(100dvh - 56px - 1px);bottom:0;z-index:32;", css)   # a short page too
+        self.assertEqual([int(px) % 8 for px in re.findall(r"(\d+)px", css[css.index(".ui-door-foot{"):]) if px != "1"], [0] * 6)
 
     def test_the_compact_door_is_the_pulldown_alone(self):
         """🚪 door_html(compact=True): one row for a header or a footer. The same data and options as the panel, none of its words."""
@@ -7089,6 +7089,7 @@ def test_the_coordinate_tool_takes_places_pins_and_share_from_a_spec():
     assert plain.count('type="radio"') == 6 and 'value="100" checked' in plain and 'value="35.681236"' in plain
     full = ui.coordinates_html(COORD_SPEC)
     assert full.startswith('<section class="ui-panel ui-coord" id="map" data-ui-coord data-words=') and '<h2>📍 地点</h2>' in full
+    assert ' translate="no"' in full[:full.index(">")] and "translate" not in plain            # 🌐 its own words stay its own (a chrome would read 地点 as "places")
     assert 'data-pins="site-map-pins/1" data-link>' in full and '<option value="tokyo-station">東京駅 &lt;丸の内&gt;</option>' in full
     assert json.loads(html.unescape(re.search(r"data-places='([^']*)'", full)[1]))[0] == COORD_SPEC["places"][0]
     assert json.loads(html.unescape(re.search(r"data-words='([^']*)'", full)[1])) == COORD_SPEC["words"]
@@ -7188,7 +7189,7 @@ const el=node('div',{id:'tools-chrome',querySelector:s=>s==='.ui-board'?board:s=
  querySelectorAll:s=>s==='.ui-world-menu'?menus:[]});
 const heading=node('h2',{id:''});heading.textContent=' 地点 ';
 const heard=[];
-globalThis.document={title:' 🎞 GIF工房 ',body:{dataset:{}},documentElement:{scrollHeight:4096},querySelectorAll:s=>s==='[data-ui-chrome]'?[el]:s==='main h2'?[heading]:[],addEventListener(){},createElement:t=>node(t),dispatchEvent:e=>heard.push([e.type,e.detail.lang,e.detail.word('in',5)])};
+globalThis.document={title:' 🎞 GIF工房 ',body:{dataset:{}},documentElement:{scrollHeight:4096},querySelectorAll:s=>s==='[data-ui-chrome]'?[el]:s==='main h2'?[heading]:[],addEventListener(){},createElement:t=>node(t),dispatchEvent:e=>heard.push(e.type==='ui-lang'?[e.type,e.detail.lang,e.detail.word('in',5)]:[e.type,e.detail.id])};
 assert.deepEqual(bindChrome(),[el]);assert.equal(el.dataset.js,'');
 assert.match(clock.textContent,/^\d\d:\d\d:\d\d$/);
 assert.deepEqual(menus.map(m=>m.hidden),[false,false,false]);
@@ -7213,7 +7214,7 @@ assert.deepEqual(scrolled,{top:4096,behavior:'smooth'});assert.equal(menus[2].op
 pause.events.click();assert.equal('data-motion-paused' in el.attrs,true);assert.equal(pause.textContent,'▶️');assert.equal(pause.attrs['aria-pressed'],'true');
 pause.events.click();assert.equal('data-motion-paused' in el.attrs,false);assert.equal(pause.textContent,'⏯️');
 assert.deepEqual(Object.keys(JSON.parse(store['ui-chrome:tools-chrome'])),['fav']);                 // ⭐ only; 🌐 was not touched
-assert.deepEqual(heard,[['ui-lang','ja','あと5分']]);                                                // 🌐 told the page its language once, with its words
+assert.deepEqual(heard,[['ui-lang','ja','あと5分'],['ui-chrome-ready','tools-chrome']]);                                                // 🌐 told the page its language once, with its words; then that it is bound (a screen says its view again)
 assert.deepEqual(bindChrome(),[el]);                                                               // bound once
 console.log('ok');
 """
