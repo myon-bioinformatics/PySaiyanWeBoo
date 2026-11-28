@@ -342,6 +342,36 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
             with self.subTest(bad=str(bad)[:20]), self.assertRaisesRegex(ValueError, "links lists 1 to 8"):
                 ui.add_site_chrome(plain, bad)
 
+    def test_a_site_of_its_own_says_its_home_emoji_board_door_and_foot(self):
+        """🧰 add_site_chrome(site=…): one shell for the guides and for a site of its own (the portfolio's front page and its 🧰 screen):
+        no 🏠 on the home itself, its emoji, the board's lines, its names in 🌐's languages, 🚪's pages and the foot's links; what the
+        page declares is placed and a screen's views bring theirs."""
+        words = {"道具": ["Tools", "Outils", "Herramientas", "Ferramentas", "أدوات", "工具", "Инструменты", "Alat", "Werkzeuge", "Zana"]}
+        page = ("<!doctype html><html lang=\"en\"><head><meta name=\"description\" content=\"道具の画面。\"><title>T</title></head><body><main><h1>道具</h1></main>"
+                + ui.chrome_rows_script({"settings": [{"label": "🧾 表示", "key": "mode", "options": [{"label": "A", "value": "a"}, {"label": "B", "value": "b"}]}]}) + "</body></html>")
+        site = {"home": False, "tools": {"🔗": {"label": "リンク", "label_en": "Links", "links": [{"label": "🐙 GitHub", "href": "https://github.com/x"}]}},
+                "items": [{"text": "🧰 道具"}], "words": words, "door": [{"emoji": "🏠", "label": "Tools", "href": "./#tools"}, {"emoji": "🗺️", "label": "地図", "href": "./tools/#maps"}],
+                "foot": [{"emoji": "🐦", "label": "X", "href": "https://twitter.com/x"}]}
+        studio = "<body>" + ui.chrome_rows_script({"screen": [{"label": "📋 シェルフ", "key": "shelf"}]}) + "</body>"
+        built = ui.add_site_chrome(page, [], title="MYON", site=site, views={"studio": studio})
+        body = built[built.index("<body"):]
+        self.assertNotIn('class="ui-world-home"', body)
+        self.assertEqual([html.unescape(t) for t in re.findall(r'<span class="ui-board-item">([^<]*)</span>', body)], ["道具の画面。", "🧰 道具"])
+        self.assertIn('data-menu="tool"', body)
+        self.assertIn("&quot;道具&quot;:[&quot;Tools&quot;", body)                                        # 🌐 the site's names
+        self.assertIn('data-chrome-choice="mode"', body)                                                 # the page's own declaration
+        self.assertIn('<template data-chrome-view="studio">', body)                                       # a screen's view
+        foot = body[body.index('<div class="ui-door-foot">'):]
+        self.assertEqual(re.findall(r'<option value="([^"]*)"', foot), ["./#tools", "./tools/#maps"])     # 🚪 the site's pages, no 📌
+        self.assertIn('href="https://twitter.com/x"', foot)
+        self.assertIn('<html lang="ja">', built)
+        self.assertEqual(ui.board_sentences("一つ目。二つ目！ Third one. markdown.py は切らない。五つ目。"), [{"text": "一つ目。"}, {"text": "二つ目！"}, {"text": "Third one."}])
+        self.assertEqual(ui.board_sentences("x" * 200)[0]["text"], "x" * 119 + "…")
+        with self.assertRaisesRegex(ValueError, "site has"):
+            ui.add_site_chrome(page, [], site={"board": {}})
+        with self.assertRaisesRegex(ValueError, "links lists 1 to 8"):
+            ui.add_site_chrome(page, [], site={"home": False})
+
     def test_page_cli_puts_the_way_back_first_with_repository(self):
         """🏠 --page SPEC --repository OWNER/REPO: the common header owns the nav before <main>; without it, none."""
         with tempfile.TemporaryDirectory() as tmp:

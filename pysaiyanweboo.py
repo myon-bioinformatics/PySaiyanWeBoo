@@ -2316,7 +2316,15 @@ def page_language(page: str) -> str:
     return "ja" if len(re.findall(r"[\u3040-\u30ff\u3400-\u9fff]", text)) * 2 >= len(re.findall(r"[A-Za-z]", text)) else "en"
 
 
-def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", _back_nav: bool = False, _test_id: str | None = None) -> str:
+def board_sentences(text: str, limit: int = 3) -> list[dict[str, str]]:
+    """📟 A description as a board's lines (``chrome_validate``'s items): a sentence each (after 。！？, or . ! ? and a space), ``limit`` at
+    most, 120 characters each (a longer one ends in …). What a page says of itself (its ``<meta name="description">``) reads this way."""
+    parts = (p.strip() for p in re.split(r"(?<=[。！？])|(?<=[.!?])\s+", unescape(text)))
+    return [{"text": part if len(part) <= 120 else part[:119] + "…"} for part in parts if part][:limit]
+
+
+def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = None, views: dict[str, str] | None = None,
+                    _back_nav: bool = False, _test_id: str | None = None) -> str:
     """🧰 The header, side and foot every page of a site carries, on a built page (one that has them keeps them). ``links`` are the
     places it leads to (``[{"label": "🏠 ポートフォリオ", "href": …}, …]``, 1 to 8, each label an emoji and words): the first is 🏠.
 
@@ -2330,24 +2338,36 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", _back_nav: b
     🌐 Every word these parts put on the page follows ⚙️'s language: the chrome's own, 🫧's, the foot's, a link named by a catalogue
     word (the way back's ポートフォリオ and GitHub リポジトリ, found by its words) and the stand-in line of a page that says nothing of
     itself; the page's own words stay as they are. The page's ``<html lang>`` says the language of its own words (``page_language``),
-    and the chrome starts in it. Colors a page does not carry yet (the token-only themes, github-like) come with the chrome."""
+    and the chrome starts in it. Colors a page does not carry yet (the token-only themes, github-like) come with the chrome.
+
+    What the page declares for the header (``chrome_rows_script``) is placed (``chrome_hosting``), and ``views``, a screen's panels
+    (name → document), bring theirs while they show. ``site`` is what a site of its own says instead (all optional, data only):
+    ``home`` (🏠's href, or false: none; default the first link), ``tools`` (the header's emoji, ``_chrome_tools``), ``items`` (the
+    board's lines after the page's own; default the links), ``words`` (its names in 🌐's languages), ``door`` (🚪's pages, each
+    ``{emoji, label, href}``; default the links and 📌 this page) and ``foot`` (links after the pull-down, as ``door_html``'s)."""
     if '<div class="ui-door-foot">' in page:
         return page
-    if not isinstance(links, list) or not 1 <= len(links) <= 8 or any(not isinstance(l, dict) or set(l) != {"label", "href"} for l in links):
-        raise ValueError("links lists 1 to 8 {label, href}")
+    site = {} if site is None else site
+    if not isinstance(site, dict) or set(site) - {"home", "tools", "items", "words", "door", "foot"}:
+        raise ValueError("site has home, tools, items, words, door and foot")
+    least = 0 if "door" in site else 1
+    if not isinstance(links, list) or not least <= len(links) <= 8 or any(not isinstance(l, dict) or set(l) != {"label", "href"} for l in links):
+        raise ValueError(f"links lists {least} to 8 {{label, href}}")
     places = [(mark, words or mark, link["href"]) for link in links for mark, _, words in [str(link["label"]).strip().partition(" ")]]
     heading = re.search(r"<title>(.*?)</title>", page, re.S)
     name = unescape(heading[1]).strip() if heading else ""
     said = re.search(r'<meta name="description" content="([^"]*)"', page) or re.search(r'<h1 class="ui-title">[^<]*</h1><p class="ui-muted">([^<]*)</p>', page)
-    about = unescape(said[1]).strip() if said else ""
-    lines = [{"text": part if len(part) <= 120 else part[:119] + "…"} for part in (p.strip() for p in re.split(r"(?<=[。！？])|(?<=[.!?])\s+", about)) if part][:3]
+    lines = board_sentences(said[1] if said else "")                       # 📟 what the page says of itself
     if not lines:                                                          # the stand-in: this module's words, in every language
         lines = [{"text": row[0].format((name or title)[:60]), "labels": dict(zip(codes[1:], (w.format((name or title)[:60]) for w in row[1:])))}
                  for codes in [[code for code, _ in CHROME_LANGS]] for row in (_CHROME_WORDS["about"], _CHROME_WORDS["about2"])]
     lang = page_language(page)
-    spec = {"lang": lang, "home": places[0][2], "tools": {mark: {"label": words, "href": href} for mark, words, href in places[1:]},
-            "board": {"title": title, "items": (lines + [{"text": f"{mark} {words}"[:120]} for mark, words, _ in places])[:12]}}
-    face, head = component_parts("gaze-avatar", label=_CHROME_WORDS["blink"][0]), component_parts("chrome", spec)
+    home = site.get("home", places[0][2] if places else None)
+    items = site.get("items", [{"text": f"{mark} {words}"[:120]} for mark, words, _ in places])
+    spec = {"lang": lang, **({"home": home} if home else {}),
+            "tools": {**{mark: {"label": words, "href": href} for mark, words, href in places[1:]}, **site.get("tools", {})},
+            "words": site.get("words", {}), "board": {"title": title, "items": (lines + list(items))[:12]}}
+    face, head = component_parts("gaze-avatar", label=_CHROME_WORDS["blink"][0]), component_parts("chrome", chrome_hosting(spec, page, views))
     face["html"] = face["html"].replace(' aria-label="', ' data-t="blink" aria-label="', 1)
     tools_nav = '<nav class="ui-world-tools">'
     guide_nav = tools_nav
@@ -2361,8 +2381,9 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", _back_nav: b
     page = add_part(page, head, at="top")
     if lang == "ja":                                                       # render_document says en; a page in Japanese says so
         page = re.sub(r'<html lang="en"', '<html lang="ja"', page, count=1)
-    pages = [{"emoji": mark, "label": words[:40], "href": href} for mark, words, href in places] + [{"emoji": "📌", "label": name[:40] or title, "href": "./"}]
-    door = component_parts("door", {"schema": DOOR_SCHEMA, "k": 0, "pages": pages, "current": "./"}, foot=True, size=True)
+    pages = site.get("door") or [{"emoji": mark, "label": words[:40], "href": href} for mark, words, href in places] + [{"emoji": "📌", "label": name[:40] or title, "href": "./"}]
+    door = component_parts("door", {"schema": DOOR_SCHEMA, "k": 0, "pages": pages, **({} if "door" in site else {"current": "./"})},
+                           foot=True, size=True, **({"links": site["foot"]} if site.get("foot") else {}))
     return stamp_page_size(add_part(page, door))
 
 
