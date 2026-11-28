@@ -8339,6 +8339,15 @@ def _view_to_top(page: str, source: str, targets: dict[str, tuple[str, set[str] 
     return "".join(re.sub(r"<a\b[^>]*>", move, piece) if i % 2 == 0 else piece for i, piece in enumerate(pieces))
 
 
+def _view_paused(repository: str, why: str) -> str:
+    """⏸ What stands in for another repository's tool the screen cannot show (``why``), with the way to its repository."""
+    return page_document({"schema": "web-ui-page/1", "title": f"⏸ {repository.rpartition('/')[2]}", "blocks": [
+        {"type": "text", "text": f"⏸ この道具は{why}"}, {"type": "links", "items": [{"label": "🐙 GitHub", "href": f"https://github.com/{repository}"}]}]})
+
+
+_OWN_CSP = re.compile(r'<meta\s[^>]*http-equiv=["\']?Content-Security-Policy', re.IGNORECASE)   # 🔒 an app that owns its document
+
+
 def _view_routes(page: str) -> set[str]:
     """The #sections a document links itself to (an ``href="#x"`` with an ``id="x"``): where the screen can open a framed view."""
     page = _VIEW_SCRIPT.sub("", page)
@@ -8378,18 +8387,26 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
     folder is ``tools/#gif``), and names the view (``view_name``) unless ``name`` does; ``title`` names it in 🏠 and the tab (else the
     document's ``<title>``); ``about`` says what it is (📟 the board shows it while it is open). A view stays an inert ``<template>``
     until it is first opened: its styles and scripts load then, its scripts in the page's order. ``framed`` runs an app that owns its
-    document (its CSP, its ids) in an ``<iframe srcdoc>``; else its ``<head>``'s own parts and its ``<body>`` join the page. Links are
+    document (its CSP, its ids) in an ``<iframe srcdoc>``; else its ``<head>``'s own parts and its ``<body>`` join the page. Without
+    ``framed``, a document that carries its own Content-Security-Policy is such an app (a joined one would lose it). Links are
     rebased from ``source`` to ``at`` (the screen's path); a framed app's links to the screen, its views (``site``: this site's
     address, for absolute ones) and their #sections open them on the screen. ``#section`` opens the view that holds it.
 
     🆔 One owner per id (``reserved``: the host's own, ``home`` and the names), the site's own views first: a joined view that shares
     one stops the build, unless it names its ``repository``: that one shows ⏸ in its place (another repository's tool must not break
-    the screen)."""
+    the screen). ⏸ also stands for another repository's view with no ``document`` (a build that did not make it)."""
     home = {"title": "🧰", "heading": "", "about": "", **(home or {})}
-    views = [{"name": view_name(view["source"], at), "title": "", "about": "", "framed": False, "repository": None, **view} for view in views]
+    views = [{"name": view_name(view["source"], at), "title": "", "about": "", "repository": None, **view} for view in views]
     names = [view["name"] for view in views]
     if len(set(names)) != len(names) or "home" in names or any(not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name) for name in names):
         raise ValueError(f"views need distinct lowercase names other than home: {names}")
+    for view in views:
+        if not view.get("document"):                                      # ⏸ another repository's tool this build did not make
+            if not view["repository"]:
+                raise ValueError(f"the {view['name']} view has no document")
+            view["document"], view["framed"] = _view_paused(view["repository"], "、このビルドでは作っていない。"), False
+        if view.get("framed") is None:                                    # 🔒 an app that owns its document runs framed
+            view["framed"] = bool(_OWN_CSP.search(view["document"].partition("</head>")[0]))
     owners = {name: name for name in ("home", *names, *reserved)}
     routes = {view["name"]: _view_routes(view["document"]) - set(owners) for view in views if view["framed"]}
     targets = {view["source"]: (view["name"], routes.get(view["name"])) for view in views}
@@ -8406,10 +8423,8 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
         if clash and not view["repository"]:
             raise ValueError(f"🆔 the {name} view shares ids with another part of the page: {clash}")
         if clash:                                                                     # ⏸ rather than a broken screen
-            repository = str(view["repository"])
-            title, markup, classes = _view_join(page_document({"schema": "web-ui-page/1", "title": f"⏸ {repository.rpartition('/')[2]}", "blocks": [
-                {"type": "text", "text": f"⏸ この道具は id がほかとぶつかるので、ここでは開かない（{', '.join(clash)}）。"},
-                {"type": "links", "items": [{"label": "🐙 GitHub", "href": f"https://github.com/{repository}"}]}]}), view["source"], name, at)
+            title, markup, classes = _view_join(_view_paused(view["repository"], f" id がほかとぶつかるので、ここでは開かない（{', '.join(clash)}）。"),
+                                                view["source"], name, at)
             ids = set()
         owners.update(dict.fromkeys(ids, name))
         made[name] = title, markup, classes, set()
