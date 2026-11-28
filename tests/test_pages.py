@@ -6981,8 +6981,9 @@ def test_a_page_declares_its_rows_once_and_every_host_places_them():
 
 def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
     """🧰 views_html: 🏠 lists the views in order; a joined view brings its <head>'s own parts and its <body> as a template, links rebased
-    to the page (a link to itself: its #name), the shared sheet left to the page; a framed app runs whole in a srcdoc frame whose files
-    load from the root, whose #links stay in it and whose links to the page's views open them there. One owner per id."""
+    to the page (a link to itself: its #name), the shared sheet left to the page; a framed app (one with its own CSP, unless told) runs
+    whole in a srcdoc frame whose files load from the root, whose #links stay in it and whose links to the page's views open them
+    there. One owner per id."""
     from html import unescape
     gif = ('<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>🎞 GIF工房</title><style>' + ui.bundled_css() + '.g{}</style>'
            '<link rel="icon" href="x.png"></head><body class="ui-elements"><main id="gif-main"><a href="./">↺</a><a href="./?w=8">8</a>'
@@ -6991,8 +6992,10 @@ def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
            '<a href="#part">part</a><section id="part">p</section><a href="../#gif">🎞</a><a href="https://me.example/tools/#gif">abs</a>'
            '<a href="https://other.example/">↗</a><a href="./other.html">file</a><script src="app.js"></script></body></html>')
     page = ui.views_html([{"source": "tools/#gif", "document": gif, "about": "画像を並べて GIF に。端末の中で。"},
-                          {"source": "tools/app/index.html", "document": app, "framed": True, "title": "🖼️ 工房"}],
+                          {"source": "tools/app/index.html", "document": app, "title": "🖼️ 工房"}],   # 🔒 its own CSP: framed
                          site="https://me.example/", home={"title": "🧰 Tools", "heading": "🧰 Tools", "about": "ひとつの画面。"}, reserved=("door",))
+    told = ui.views_html([{"source": "tools/app/index.html", "document": app, "framed": False}, {"source": "tools/#gif", "document": gif, "framed": True}])
+    assert "<iframe" in told[told.index('<section id="gif"'):] and "<iframe" not in told[told.index('<section id="app"'):told.index('<section id="gif"')]
     assert page.startswith('<section id="home" data-ui-view data-title="🧰 Tools" data-about="[&quot;ひとつの画面。&quot;]">')
     assert '<ul class="ui-view-index"><li><a href="#gif">🎞 GIF工房</a></li><li><a href="#app">🖼️ 工房</a></li></ul>' in page
     joined = page[page.index('<section id="gif"'):page.index('<section id="app"')]

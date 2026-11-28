@@ -8337,6 +8337,9 @@ def _view_to_top(page: str, source: str, targets: dict[str, tuple[str, set[str] 
     return "".join(re.sub(r"<a\b[^>]*>", move, piece) if i % 2 == 0 else piece for i, piece in enumerate(pieces))
 
 
+_OWN_CSP = re.compile(r'<meta\s[^>]*http-equiv=["\']?Content-Security-Policy', re.IGNORECASE)   # 🔒 an app that owns its document
+
+
 def _view_routes(page: str) -> set[str]:
     """The #sections a document links itself to (an ``href="#x"`` with an ``id="x"``): where the screen can open a framed view."""
     page = _VIEW_SCRIPT.sub("", page)
@@ -8376,7 +8379,8 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
     folder is ``tools/#gif``), and names the view (``view_name``) unless ``name`` does; ``title`` names it in 🏠 and the tab (else the
     document's ``<title>``); ``about`` says what it is (📟 the board shows it while it is open). A view stays an inert ``<template>``
     until it is first opened: its styles and scripts load then, its scripts in the page's order. ``framed`` runs an app that owns its
-    document (its CSP, its ids) in an ``<iframe srcdoc>``; else its ``<head>``'s own parts and its ``<body>`` join the page. Links are
+    document (its CSP, its ids) in an ``<iframe srcdoc>``; else its ``<head>``'s own parts and its ``<body>`` join the page. Without
+    ``framed``, a document that carries its own Content-Security-Policy is such an app (a joined one would lose it). Links are
     rebased from ``source`` to ``at`` (the screen's path); a framed app's links to the screen, its views (``site``: this site's
     address, for absolute ones) and their #sections open them on the screen. ``#section`` opens the view that holds it.
 
@@ -8384,7 +8388,9 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
     one stops the build, unless it names its ``repository``: that one shows ⏸ in its place (another repository's tool must not break
     the screen)."""
     home = {"title": "🧰", "heading": "", "about": "", **(home or {})}
-    views = [{"name": view_name(view["source"], at), "title": "", "about": "", "framed": False, "repository": None, **view} for view in views]
+    views = [{"name": view_name(view["source"], at), "title": "", "about": "", "repository": None, **view,
+              "framed": view["framed"] if view.get("framed") is not None else bool(_OWN_CSP.search(view["document"].partition("</head>")[0]))}
+             for view in views]
     names = [view["name"] for view in views]
     if len(set(names)) != len(names) or "home" in names or any(not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name) for name in names):
         raise ValueError(f"views need distinct lowercase names other than home: {names}")
