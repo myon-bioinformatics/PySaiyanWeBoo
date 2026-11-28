@@ -2683,6 +2683,57 @@ def _features_api(source: str, *, namespaces: bool = False) -> tuple[str, list[l
     return label, rows
 
 
+def feature_modules(name: str, root: Any = ".") -> list[Path]:
+    """🔍 The Python file a repository's 機能全一覧 reads when none is named: ``<name>.py`` (lower case, - as _), else the initials
+    (search_seq_including_spaces → ssis.py, CaChereCyCle → cccc.py), the first that is there under ``root``; none: ``[]``."""
+    words = re.findall(r"[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])", name)
+    for guess in (name.lower().replace("-", "_") + ".py", "".join(w[0] for w in words).lower() + ".py"):
+        if (Path(root) / guess).is_file():
+            return [Path(root) / guess]
+    return []
+
+
+def guide_site(page: Any, site: Any, *, repository: str | None = None, features: Any = None, features_config: Any = None,
+               root: Any = ".", layouts: Any = None, log: Any = None) -> list[Path]:
+    """📘 A repository's guide, the one the Pages workflow publishes, in one call (CLI: ``--page page.json --site DIR``): the page
+    (``index.html``) and its spec (``guide.page.json``) under ``site``, everything decided as CI decides it, so it builds the same
+    on a laptop.
+
+    🧩 the 機能全一覧 reads ``features`` (Python files; ``["-"]``: none), the sources and invocations of ``features_config``, or, when
+    neither is given, the repository's own module (``feature_modules``); 🤖 runbook steps marked ``run: true`` run in ``root`` first;
+    📲 a spec with an ``icon`` gets icon-180/192/512.png, the manifest and its Base64 cache (``home_screen``); ``repository`` puts
+    the way back first (🏠 the owner's portfolio · 🐙 the repository). Returns the files written."""
+    page, site, root = Path(page), Path(site), Path(root)
+    original = page.read_text(encoding="utf-8")
+    spec = json.loads(original)
+    if features and features_config:
+        raise ValueError("give features or features_config, not both")
+    if features_config:
+        spec = _put_features(spec, _feature_config_sections(json.loads(Path(features_config).read_text(encoding="utf-8"))))
+    else:
+        modules = [Path(m) for m in features or []]
+        if not modules:
+            modules = feature_modules((repository or root.resolve().name).rpartition("/")[2], root)
+        for module in modules if modules != [Path("-")] else []:
+            spec = add_features(spec, module)
+    if '"run": true' in json.dumps(spec):
+        spec = run_steps(spec, cwd=root, log=log)
+    site.mkdir(parents=True, exist_ok=True)
+    files = {"guide.page.json": original.encode("utf-8")}
+    icon = spec.get("icon")
+    if isinstance(icon, str) and not (site / _spec_href(icon)).is_file():   # 📲 a laptop without the brand's icon builds the rest
+        if log:
+            print(f"📲 {icon} is not under {site}: no home-screen icons", file=log)
+    elif isinstance(icon, str):
+        spec, made = home_screen(spec, site)
+        files = {**made, "guide.page.json": (json.dumps(spec, ensure_ascii=False, indent=2) + "\n").encode("utf-8")}
+    built = page_document(spec, layouts=layouts)
+    files["index.html"] = (add_back_nav(built, repository, chrome=True) if repository else built).encode("utf-8")
+    for name, data in files.items():
+        (site / name).write_bytes(data)
+    return [site / name for name in files]
+
+
 def add_features(spec: Any, module: str | os.PathLike[str], *, timeout: float = 30) -> dict:
     """🧩 ``spec`` (web-ui-page/1) whose 🧩 機能一覧 tab starts with every feature of the Python file ``module``.
 
@@ -22921,7 +22972,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", type=int, default=PATTERN_BRIDGE_PORT, metavar="N", help="with --pattern-serve: the port (default %(default)s; 0 picks a free one)")
     parser.add_argument("--allow-origin", action="append", default=None, metavar="ORIGIN", help="with --pattern-serve: one more browser origin (scheme://host[:port], no wildcard) that may call the bridge; repeat for more")
     parser.add_argument("--site", type=Path, metavar="DIR",
-                        help="write the example pages, the front page (index.html), js/ and examples/*.json under DIR and exit")
+                        help="write the example pages, the front page (index.html), js/ and examples/*.json under DIR and exit;"
+                             " with --page: 📘 the repository's guide under DIR (index.html, guide.page.json, icons), decided as CI does (see guide_site)")
     parser.add_argument("--theme-wall", type=int, metavar="N",
                         help="print a page showing N seeded random themes side by side and exit")
     parser.add_argument("--css-bundle", action="store_true",
@@ -23002,6 +23054,18 @@ def main(argv: list[str] | None = None) -> int:
                 themes.append(str(brand["name"]))
             sys.stdout.write(parts_document(themes=themes))
         except (OSError, ValueError, KeyError, TypeError) as exc:
+            parser.error(str(exc))
+        return 0
+    if args.page and args.site:                                           # 📘 the whole guide under DIR, as the Pages workflow builds it
+        try:
+            if args.brand:
+                brand = json.loads(args.brand.read_text(encoding="utf-8"))
+                theme_css(str(brand["name"]), dict(brand["tokens"]))
+            for path in guide_site(args.page, args.site, repository=args.repository, features=args.features or None,
+                                   features_config=args.features_config, layouts=json.loads(args.layouts.read_text(encoding="utf-8")) if args.layouts else None,
+                                   log=sys.stderr):
+                print(path)
+        except (OSError, ValueError, KeyError, TypeError, SyntaxError) as exc:
             parser.error(str(exc))
         return 0
     if args.page:

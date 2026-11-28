@@ -2059,3 +2059,33 @@ def test_documented_stdlib_unittest_recipes_still_run(name):
                           cwd=ROOT, capture_output=True, text=True, timeout=120)
     ran = re.search(r"^Ran (\d+) tests?", done.stderr, re.M)
     assert done.returncode == 0 and ran and int(ran.group(1)) > 0, done.stderr[-2000:]
+
+
+def test_guide_site_builds_the_guide_as_the_pages_workflow_does(tmp_path):
+    """📘 guide_site / --page FILE --site DIR: index.html and guide.page.json under DIR, decided as CI decides — the repository's own
+    module for 🧩 (feature_modules: <name>.py, else the initials), 🤖 steps marked run: true run, 📲 icons when the icon is there
+    (a laptop without it still builds), and the way back first."""
+    import subprocess
+    import sys
+    repo, site = tmp_path / "Search-Tool", tmp_path / "site"
+    repo.mkdir()
+    (repo / "st.py").write_text('"""Demo."""\n\ndef find(text: str) -> str:\n    """Find it."""\n    return text\n', encoding="utf-8")
+    spec = {"schema": "web-ui-page/1", "title": "🧪 Demo 利用ガイド", "icon": "./icon.png",
+            "blocks": [{"type": "runbook", "books": [{"label": "📗", "runbook": {"key": "k/b", "steps": [{"id": "a", "title": "echo", "command": "echo found-it", "run": True}]}}]}]}
+    (repo / "page.json").write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+    assert pysaiyanweboo.feature_modules("Search-Tool", repo) == [repo / "st.py"] and pysaiyanweboo.feature_modules("x", repo) == []
+    written = pysaiyanweboo.guide_site(repo / "page.json", site, repository="me/Search-Tool", root=repo)
+    page = (site / "index.html").read_text(encoding="utf-8")
+    assert sorted(p.name for p in written) == ["guide.page.json", "index.html"] and "found-it" in page and "find" in page
+    assert "data-ui-back" in page and json.loads((site / "guide.page.json").read_text(encoding="utf-8")) == spec   # 📲 no icon here: the spec as it was
+    (site / "icon.png").write_bytes(pysaiyanweboo.studio_png_encode(1, 1, b"\xff\x00\x00\xff"))
+    names = sorted(p.name for p in pysaiyanweboo.guide_site(repo / "page.json", site, features=["-"], root=repo))
+    assert names == ["guide.page.json", "icon-180.png", "icon-192.png", "icon-512.png", "index.html", "manifest.webmanifest"]
+    assert "home" in json.loads((site / "guide.page.json").read_text(encoding="utf-8"))
+    assert ">find<" not in (site / "index.html").read_text(encoding="utf-8")                    # 🧩 "-": no module read
+    out = subprocess.run([sys.executable, str(Path(pysaiyanweboo.__file__)), "--page", str(repo / "page.json"), "--site", str(tmp_path / "cli")],
+                         cwd=repo, capture_output=True, text=True, timeout=120)
+    assert out.returncode == 0 and (tmp_path / "cli" / "index.html").is_file(), out.stderr
+    import pytest
+    with pytest.raises(ValueError, match="not both"):
+        pysaiyanweboo.guide_site(repo / "page.json", site, features=["st.py"], features_config=repo / "page.json")
