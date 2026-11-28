@@ -1123,6 +1123,43 @@ class StagePagerBrowserTests(unittest.TestCase):
             server.shutdown()
 
 
+class FacetFilterBrowserTests(unittest.TestCase):
+    """records.js: a select facet and a checkbox facet filter the same rows as the text box and the status, all at once."""
+
+    def test_facets_text_and_status_narrow_one_table_together(self):
+        rows = [("Ironmate", "CI失敗|競合", "now", "todo", "alpha"), ("Ironmate", "", "past", "todo", "beta"), ("PySaiyanWeBoo", "競合", "now", "block", "gamma")]
+        body = "".join(f'<tr data-status="{st}" data-facet-repo="{r}" data-facet-risk="{risk}" data-facet-now="{now}"><td>{name}</td></tr>' for r, risk, now, st, name in rows)
+        page = render_document(trusted_html=ui.records_board(
+            ui.filter_input("rows", id="q", count_id="n") + ui.status_filter("rows", id="st") + ui.facet_filter("rows", "repo", ["Ironmate", "PySaiyanWeBoo"], id="repo", label="📦")
+            + ui.facet_filter("rows", "risk", ["CI失敗", "競合"], id="risk", label="⚠️") + ui.facet_toggle("rows", "now", id="past", label="🕰️", off="now")
+            + f'<output id="n"></output><table id="rows"><tbody>{body}</tbody></table>') + ui.module_script(ui.js_source("records.js")), title="facets")
+        server, origin = serve_pages({"f.html": page})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    p = browser.new_page()
+                    p.goto(origin + "/f.html")
+                    shown = lambda: [t for t in p.locator("#rows tr:not([hidden]) td").all_text_contents()]
+                    expect(p.locator("#n")).to_have_text("2")                      # unchecked: the past row is out
+                    self.assertEqual(shown(), ["alpha", "gamma"])
+                    p.check("#past")
+                    self.assertEqual(shown(), ["alpha", "beta", "gamma"])
+                    p.select_option("#risk", "競合")
+                    self.assertEqual(shown(), ["alpha", "gamma"])
+                    p.select_option("#repo", "Ironmate")
+                    self.assertEqual(shown(), ["alpha"])
+                    p.select_option("#repo", "")
+                    p.select_option("#st", "block")
+                    self.assertEqual(shown(), ["gamma"])
+                    p.fill("#q", "zzz")
+                    expect(p.locator("#n")).to_have_text("0")
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+
+
 class FormatLabBrowserTests(unittest.TestCase):
     """component_document("formatlab"): the parent repository's format lab as one component. On a phone: the demo's round trip matches byte for byte,
     a broken Base64 shows where it differs and ↩️ mends it, a JSON document is checked, the references and the record are filled, and the workspace goes

@@ -46,10 +46,10 @@ function value(field){return field.type==="checkbox"?(field.checked?"1":""):fiel
 function assign(field,text){if(field.type==="checkbox")field.checked=text==="1";else field.value=text;field.dispatchEvent(new Event("input",{bubbles:true}))}
 /** The rows of a table's bodies, or the [data-ui-item] elements of a board. */
 function items(target){return target.tBodies?[...target.tBodies].flatMap(body=>[...body.rows]):[...target.querySelectorAll("[data-ui-item]")]}
-/** Show the items of target (table rows, or its [data-ui-item] elements) whose text contains the query and, when status is given, whose data-status is it; returns the number still shown. */
-export function filterItems(target,query="",status=""){const q=String(query||"").trim().toLowerCase();let shown=0;for(const item of items(target)){const hit=(!q||item.textContent.toLowerCase().includes(q))&&(!status||item.dataset.status===status);item.hidden=!hit;if(hit)shown++}return shown}
-/** input[data-ui-filter="#target"] (text) and select[data-ui-filter-status="#target"] (status) filter one target together; data-ui-filter-count="#out" receives the shown count. One run function per target. */
-export function bindFilter(root=document){const targets=new Map();for(const control of[...root.querySelectorAll("input[data-ui-filter]"),...root.querySelectorAll("select[data-ui-filter-status]")]){const target=root.querySelector(control.dataset.uiFilter||control.dataset.uiFilterStatus);if(!target)continue;const t=targets.get(target)||{text:null,status:null,count:null};targets.set(target,t);if(control.dataset.uiFilterStatus!==undefined)t.status=control;else t.text=control;if(control.dataset.uiFilterCount)t.count=root.querySelector(control.dataset.uiFilterCount)}return[...targets].map(([target,t])=>{const run=()=>{const n=filterItems(target,t.text?t.text.value:"",t.status?t.status.value:"");if(t.count)t.count.textContent=String(n)};if(t.text)t.text.addEventListener("input",run);if(t.status)t.status.addEventListener("change",run);target.addEventListener("ui-status",run);run();return run})}
+/** Show the items of target whose text has the query, whose data-status is status (when given) and, for each facets key with a value, whose data-facet-KEY lists it ("|" between values); returns the number still shown. */
+export function filterItems(target,query="",status="",facets={}){const q=String(query||"").trim().toLowerCase(),wanted=Object.entries(facets).filter(([,v])=>v);let shown=0;for(const item of items(target)){const hit=(!q||item.textContent.toLowerCase().includes(q))&&(!status||item.dataset.status===status)&&wanted.every(([k,v])=>(item.getAttribute("data-facet-"+k)||"").split("|").includes(v));item.hidden=!hit;if(hit)shown++}return shown}
+/** input[data-ui-filter="#target"] (text), select[data-ui-filter-status="#target"] (status) and the facets (select or checkbox[data-ui-filter-facet="#target"][data-ui-facet=KEY]: a select gives its value, a checkbox its value when checked and data-ui-facet-off when not) filter one target together; data-ui-filter-count="#out" receives the shown count. One run function per target. */
+export function bindFilter(root=document){const targets=new Map();for(const control of[...root.querySelectorAll("input[data-ui-filter]"),...root.querySelectorAll("select[data-ui-filter-status]"),...root.querySelectorAll("[data-ui-filter-facet]")]){const target=root.querySelector(control.dataset.uiFilter||control.dataset.uiFilterStatus||control.dataset.uiFilterFacet);if(!target)continue;const t=targets.get(target)||{text:null,status:null,count:null,facets:[]};targets.set(target,t);if(control.dataset.uiFilterFacet!==undefined)t.facets.push(control);else if(control.dataset.uiFilterStatus!==undefined)t.status=control;else t.text=control;if(control.dataset.uiFilterCount)t.count=root.querySelector(control.dataset.uiFilterCount)}const facet=c=>c.type==="checkbox"?(c.checked?c.value:c.dataset.uiFacetOff||""):c.value;return[...targets].map(([target,t])=>{const run=()=>{const n=filterItems(target,t.text?t.text.value:"",t.status?t.status.value:"",Object.fromEntries(t.facets.map(c=>[c.dataset.uiFacet,facet(c)])));if(t.count)t.count.textContent=String(n)};if(t.text)t.text.addEventListener("input",run);if(t.status)t.status.addEventListener("change",run);for(const c of t.facets)c.addEventListener("change",run);target.addEventListener("ui-status",run);run();return run})}
 /** select[data-ui-status] (a step's state) writes its value to the closest [data-ui-item] as data-status and its option's text to that item's [data-ui-status-tag], then tells the filters (event ui-status). */
 export function bindStatus(root=document){const fields=[...root.querySelectorAll("select[data-ui-status]")];for(const field of fields){const item=field.closest?field.closest("[data-ui-item]"):null;if(!item)continue;const tag=item.querySelector("[data-ui-status-tag]");const sync=()=>{item.dataset.status=field.value;const option=field.selectedOptions&&field.selectedOptions[0];if(tag)tag.textContent=option?option.textContent:field.value;item.dispatchEvent(new Event("ui-status",{bubbles:true}))};field.addEventListener("input",sync);field.addEventListener("change",sync);sync()}return fields}
 /** Fields with data-ui-draft="key" restore from and save to localStorage under scope:key. Returns the bound fields. */
@@ -3366,6 +3366,35 @@ def code_block(text: str, *, copy_label: str = STEP_LABELS["copy"], copied_label
 def draft_input(*, key: str, id: str, label: str, value: str = "", type: str = "text") -> str:
     """input_field() whose value records.js keeps as a browser-local draft under ``key`` (a date, a version, a short note)."""
     return input_field(id=id, label=label, value=value, type=type).replace("<input ", f'<input data-ui-draft="{_draft_key(key)}" ', 1)
+
+
+_FACET_KEY = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
+
+
+def facet_value(values: Sequence[str]) -> str:
+    """An item's ``data-facet-KEY``: its values with "|" between them (records.js ``filterItems`` matches one of them); a value has no "|"."""
+    if any(not isinstance(v, str) or "|" in v for v in values):
+        raise ValueError("a facet value is text without |")
+    return escape("|".join(values), quote=True)
+
+
+def facet_filter(target_id: str, key: str, options: Sequence[str | tuple[str, str]], *, id: str, label: str, all_label: str = STEP_LABELS["all"]) -> str:
+    """🏷️ A select records.js binds to ``#target_id``: only the items whose ``data-facet-KEY`` (``facet_value``) lists the chosen value stay shown,
+    together with the text box, the status and the other facets of the same target. ``options`` are values, or (value, label) pairs."""
+    if not _FACET_KEY.fullmatch(key):
+        raise ValueError("a facet key is 1..40 of a-z, 0-9 and -")
+    pairs = [o if isinstance(o, tuple) else (o, o) for o in options]
+    return (select((("", all_label), *pairs), id=id, label=label)
+            .replace("<select ", f'<select data-ui-filter-facet="#{_element_id(target_id)}" data-ui-facet="{key}" ', 1))
+
+
+def facet_toggle(target_id: str, key: str, *, id: str, label: str, off: str, on: str = "") -> str:
+    """🏷️ A checkbox facet of ``#target_id``: unchecked, only the items whose ``data-facet-KEY`` lists ``off`` stay shown; checked, ``on``
+    (empty: no limit). "Show the past too" is ``off="now"``."""
+    if not _FACET_KEY.fullmatch(key):
+        raise ValueError("a facet key is 1..40 of a-z, 0-9 and -")
+    return (f'<label class="ui-check"><input type="checkbox" id="{_element_id(id)}" data-ui-filter-facet="#{_element_id(target_id)}" data-ui-facet="{key}" '
+            f'value="{escape(on, quote=True)}" data-ui-facet-off="{escape(off, quote=True)}"> {escape(label)}</label>')
 
 
 def status_filter(target_id: str, statuses: Sequence[tuple[str, str]] = STEP_STATUSES, *, id: str = "status-filter",

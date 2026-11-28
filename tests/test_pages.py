@@ -9334,3 +9334,14 @@ def test_formatlab_workspace_and_pptx_stages_in_node():
     assert got["jsonl"].startswith("JSON解析 2 件 ／ SHA-256 一致 1 件 ／ エラー 1 件\n2 行　SHA-256 不一致　b")
     assert (got["json"], got["md"]) == ("JSON 構文確認済み", "Markdown 簡易検査　バッククォートのフェンスの終わりを確認してください")
     assert got["py"].startswith("ブラウザでは構文未検証") and got["xml"] == "構文未検証　この環境では XML を読めません"
+
+
+def test_facet_filters_name_their_target_key_and_values():
+    select = ui.facet_filter("queue", "repo", ["Ironmate", ("PySaiyanWeBoo", "PSWB")], id="f-repo", label="📦")
+    assert 'data-ui-filter-facet="#queue" data-ui-facet="repo"' in select and '<option value="PySaiyanWeBoo">PSWB</option>' in select
+    toggle = ui.facet_toggle("queue", "now", id="f-now", label="🕰️", off="now")
+    assert 'type="checkbox"' in toggle and 'value="" data-ui-facet-off="now"' in toggle
+    assert ui.facet_value(["CI失敗", "競合"]) == "CI失敗|競合" and ui.facet_value(['"<x>']) == "&quot;&lt;x&gt;"
+    for bad in (lambda: ui.facet_value(["a|b"]), lambda: ui.facet_filter("q", "Repo", [], id="x", label="x"), lambda: ui.facet_toggle("q", "", id="x", label="x", off="a")):
+        with pytest.raises(ValueError):
+            bad()
