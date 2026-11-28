@@ -1929,10 +1929,11 @@ class ChromeBrowserTests(unittest.TestCase):
     @staticmethod
     def screen():
         """One page of views (``views``): 🏠 a short one, 🎞 one of sections, 🖼 a framed app. A world is on the page too: its sheet (in
-        a layer, as the portfolio's) hides its own ``.ui-world-spots``. 地点 is a heading of the page's own that happens to be a
-        catalogue word (places, in Chinese), and a closed dialog holds a heading nobody sees."""
+        a layer, as the portfolio's) hides its own ``.ui-world-spots``. 地点 is a heading in the tool's own words (translate=no, as
+        the coordinate tool's) that happens to be a catalogue word (places, in Chinese): its row reads as the heading does. A closed
+        dialog holds a heading nobody sees."""
         gif = ('<!doctype html><html><head><title>🎞 GIF</title></head><body><main><h1>🎞 GIF</h1><h2>えらぶ</h2><p style="min-height:640px">えらぶ…</p>'
-               '<h2 id="make">地点</h2><p style="min-height:640px">地点…</p><dialog><h2>とじた見出し</h2></dialog></main></body></html>')
+               '<h2 id="make" translate="no">地点</h2><p style="min-height:640px">地点…</p><dialog><h2>とじた見出し</h2></dialog></main></body></html>')
         studio = '<!doctype html><html><head><title>Studio</title></head><body><main><h2>Inside</h2></main></body></html>'
         views = [{'source': 'gif.html', 'document': gif}, {'source': 'studio/index.html', 'document': studio, 'framed': True, 'title': '🖼 Studio'}]
         door = {'schema': 'web-ui-door/1', 'current': './screen.html', 'k': 0, 'pages': [
@@ -1994,6 +1995,10 @@ class ChromeBrowserTests(unittest.TestCase):
                     page.goto(origin + '/screen.html#gif-part-1')
                     page.wait_for_function("location.hash === '#gif-part-1' && document.title === '🎞 GIF'")
                     page.wait_for_function("document.getElementById('gif-part-1').getBoundingClientRect().top < 240")
+                    page.goto('about:blank')                                                        # a view opened by its own address: the same rows
+                    page.goto(origin + '/screen.html#gif')
+                    page.wait_for_function("document.querySelectorAll('.ui-chrome .ui-world-spots a').length === 3")
+                    self.assertEqual(page.evaluate(rows), [['📍🎞 GIF', '#gif'], ['えらぶ', '#gif-part-1'], ['地点', '#make']])
                     self.assertEqual(errors, [])
                     gif = ui.encode_gif(cam.shots)
                     self.assertTrue(gif.startswith(b'GIF89a'))
