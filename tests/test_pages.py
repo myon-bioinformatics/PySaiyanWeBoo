@@ -367,6 +367,9 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
         self.assertIn('<html lang="ja">', built)
         self.assertEqual(ui.board_sentences("一つ目。二つ目！ Third one. markdown.py は切らない。五つ目。"), [{"text": "一つ目。"}, {"text": "二つ目！"}, {"text": "Third one."}])
         self.assertEqual(ui.board_sentences("x" * 200)[0]["text"], "x" * 119 + "…")
+        sheet = page.replace("<title>T</title>", '<title>T</title><link rel="stylesheet" href="vendor/css/bundle.css">')
+        self.assertNotIn('body[data-ui-theme="green"]', ui.add_site_chrome(sheet, [], site=site))        # 🎨 the bundle it links has them
+        self.assertIn('body[data-ui-theme="green"]', built)
         with self.assertRaisesRegex(ValueError, "site has"):
             ui.add_site_chrome(page, [], site={"board": {}})
         with self.assertRaisesRegex(ValueError, "links lists 1 to 8"):

@@ -2375,7 +2375,8 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
         test = f' data-testid="{escape(_spec_text(_test_id, "test id", limit=80, required=True), quote=True)}"' if _test_id is not None else ""
         guide_nav = f'<nav class="ui-world-tools" aria-label="{_CHROME_WORDS["links"][0]}" data-t="links" data-ui-back{test}>'
     head["html"] = head["html"].replace(tools_nav, face["html"] + guide_nav, 1)                   # 🫧 after the board
-    themes = ("" if 'body[data-ui-theme="green"]' in page else _token_theme_css()) + ("" if 'body[data-ui-theme="github-like"]' in page else
+    linked = re.search(r'<link rel="stylesheet" href="[^"]*bundle\.css"', page)   # 🎨 a page on PySaiyanWeBoo's bundle (write_bundle_css) has them
+    themes = "" if linked else ("" if 'body[data-ui-theme="green"]' in page else _token_theme_css()) + ("" if 'body[data-ui-theme="github-like"]' in page else
               re.search(r'body\[data-ui-theme="github-like"\]\{[^}]*\}', _CSS["themes/github-like.css"])[0])
     page = add_part(page, {"css": face["css"] + ".ui-world-head .ui-gaze{flex:none;margin:0 4px}" + themes, "js": face["js"]})
     page = add_part(page, head, at="top")
