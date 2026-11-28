@@ -1938,8 +1938,9 @@ class ChromeBrowserTests(unittest.TestCase):
         door = {'schema': 'web-ui-door/1', 'current': './screen.html', 'k': 0, 'pages': [
             {'emoji': '🧰', 'label': 'Tools', 'href': './screen.html'}, {'emoji': '🎞', 'label': 'GIF', 'href': './screen.html#gif'}]}
         built = ui.render_document(trusted_html='', title='🧰 Tools', css=ui.bundled_css() + '@layer components{.ui-world-spots{display:none}}')
-        built = ui.add_part(built, ui.component_parts('chrome', {'board': {'title': 'TOOLS', 'items': [{'text': '🎞 GIF'}]}}), at='top', scope='.ui-chrome')
+        # the views first, as the portfolio puts them: their module runs (and shows the first view) before the chrome's binds
         built = ui.add_part(built, ui.component_parts('views', views, at='screen.html', home={'title': '🧰 Tools', 'heading': '🧰 Tools', 'about': 'short'}))
+        built = ui.add_part(built, ui.component_parts('chrome', {'board': {'title': 'TOOLS', 'items': [{'text': '🎞 GIF'}]}}), at='top', scope='.ui-chrome')
         return ui.add_part(built, ui.component_parts('door', door, foot=True, size=True), scope='.ui-door-foot')
 
     def test_the_menu_is_the_view_that_shows_and_the_foot_stays_at_the_windows_foot(self):

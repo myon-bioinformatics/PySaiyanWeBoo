@@ -7189,7 +7189,7 @@ const el=node('div',{id:'tools-chrome',querySelector:s=>s==='.ui-board'?board:s=
  querySelectorAll:s=>s==='.ui-world-menu'?menus:[]});
 const heading=node('h2',{id:''});heading.textContent=' 地点 ';
 const heard=[];
-globalThis.document={title:' 🎞 GIF工房 ',body:{dataset:{}},documentElement:{scrollHeight:4096},querySelectorAll:s=>s==='[data-ui-chrome]'?[el]:s==='main h2'?[heading]:[],addEventListener(){},createElement:t=>node(t),dispatchEvent:e=>heard.push([e.type,e.detail.lang,e.detail.word('in',5)])};
+globalThis.document={title:' 🎞 GIF工房 ',body:{dataset:{}},documentElement:{scrollHeight:4096},querySelectorAll:s=>s==='[data-ui-chrome]'?[el]:s==='main h2'?[heading]:[],addEventListener(){},createElement:t=>node(t),dispatchEvent:e=>heard.push(e.type==='ui-lang'?[e.type,e.detail.lang,e.detail.word('in',5)]:[e.type,e.detail.id])};
 assert.deepEqual(bindChrome(),[el]);assert.equal(el.dataset.js,'');
 assert.match(clock.textContent,/^\d\d:\d\d:\d\d$/);
 assert.deepEqual(menus.map(m=>m.hidden),[false,false,false]);
@@ -7214,7 +7214,7 @@ assert.deepEqual(scrolled,{top:4096,behavior:'smooth'});assert.equal(menus[2].op
 pause.events.click();assert.equal('data-motion-paused' in el.attrs,true);assert.equal(pause.textContent,'▶️');assert.equal(pause.attrs['aria-pressed'],'true');
 pause.events.click();assert.equal('data-motion-paused' in el.attrs,false);assert.equal(pause.textContent,'⏯️');
 assert.deepEqual(Object.keys(JSON.parse(store['ui-chrome:tools-chrome'])),['fav']);                 // ⭐ only; 🌐 was not touched
-assert.deepEqual(heard,[['ui-lang','ja','あと5分']]);                                                // 🌐 told the page its language once, with its words
+assert.deepEqual(heard,[['ui-lang','ja','あと5分'],['ui-chrome-ready','tools-chrome']]);                                                // 🌐 told the page its language once, with its words; then that it is bound (a screen says its view again)
 assert.deepEqual(bindChrome(),[el]);                                                               // bound once
 console.log('ok');
 """
