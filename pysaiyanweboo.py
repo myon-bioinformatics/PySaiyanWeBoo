@@ -3233,6 +3233,32 @@ def stat_tiles(items: tuple[tuple[str, object], ...] | tuple[tuple[str, object, 
     return f'<div class="ui-grid ui-stats">{"".join(tiles)}</div>'
 
 
+def skeleton_html(*, lines: int = 3, media: bool = False, label: str = "読み込み中…", id: str | None = None) -> str:
+    """🦴 A loading placeholder that keeps the outline of what is coming (#269 06): ``lines`` bars of text height (the last one shorter) and,
+    with ``media``, a 16:9 block above them, so the page does not jump when the content lands. The box is ``aria-busy`` and says ``label``
+    (visually hidden) to a screen reader; the bars are ``aria-hidden``. Nothing shimmers, so there is no motion to reduce. The page replaces
+    the box with its content (or empties it and drops ``aria-busy``). CSS only (skeleton.css): no module."""
+    if type(lines) is not int or not 1 <= lines <= 20:
+        raise ValueError("a skeleton has 1 to 20 lines")
+    if type(media) is not bool:
+        raise ValueError("a skeleton's media is a boolean")
+    if not isinstance(label, str) or not label.strip():
+        raise ValueError("a skeleton needs a label")
+    identity = f' id="{_element_id(id)}"' if id is not None else ""
+    block = '<span class="ui-skeleton-media" aria-hidden="true"></span>' if media else ""
+    return (f'<div class="ui-skeleton" aria-busy="true"{identity}><span class="ui-skeleton-label">{escape(label)}</span>{block}'
+            + '<span class="ui-skeleton-line" aria-hidden="true"></span>' * lines + '</div>')
+
+
+_CSS["skeleton.css"] = (
+    # 🦴 skeleton_html: a bar is one text line (1em high, .6em apart: the 1.6 line height of base.css), the last one 60% wide; a faint --ui-muted, no shimmer.
+    "@layer components{.ui-skeleton{position:relative;display:flex;flex-direction:column;gap:.6em;min-width:0;max-width:100%;padding:.3em 0}"
+    ".ui-skeleton-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}"
+    ".ui-skeleton-line{display:block;height:1em;border-radius:4px;background:var(--ui-muted);opacity:.35}.ui-skeleton-line+.ui-skeleton-line:last-child{width:60%}"
+    ".ui-skeleton-media{display:block;width:100%;aspect-ratio:16/9;border-radius:var(--ui-radius);background:var(--ui-muted);opacity:.35}"
+    "@media(forced-colors:active){.ui-skeleton-line,.ui-skeleton-media{border:1px solid GrayText}}}\n")
+
+
 def _row_statuses(row_statuses: Sequence[str | None] | None, count: int) -> list[str]:
     """`` data-status="token"`` (or "") per row; tokens are lowercase (a-z, 0-9, -), up to 32 characters."""
     if row_statuses is None:
@@ -6364,6 +6390,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     # does not bind itself on load, "spec" when the builder wants a checked spec, and "classic" for a classic script (not an ES module).
     # Specs and keyword arguments pass through to the builder.
     "dial": {"html": "dial_html", "css": ("dial.css",), "js": ("dial.js",)},
+    "skeleton": {"html": "skeleton_html", "css": ("skeleton.css",), "js": ()},
     "gaze-avatar": {"html": "gaze_avatar_html", "css": ("gaze_avatar_css",), "js": ("gaze-avatar.js",)},
     "stage": {"html": "stage_html", "css": ("stage.css",), "js": ()},
     "status": {"html": "status_html", "css": ("status.css",), "js": ()},
