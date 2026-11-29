@@ -1394,6 +1394,7 @@ class FormatLabBrowserTests(unittest.TestCase):
                             control("step").select_option("markdown")
                             control("output").select_option("slides")
                             expect(control("preview").locator(".fl-slide h1")).to_have_text(["第1枚", "第2枚"])
+                            expect(control("preview").locator(".fl-slide")).to_have_count(3)
                             expect(control("stages").locator("li")).to_have_count(4)
                             control("output").select_option("text")
                             expect(control("output-title")).to_have_text("Markdown 原稿")
@@ -1403,6 +1404,39 @@ class FormatLabBrowserTests(unittest.TestCase):
                             self.assertEqual(errors, [])
                             self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
                             p.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_slide_html_uses_the_shared_markdown_page_boundaries(self):
+        # Unmodified fixture from markdown@68aee3fec62022f4df8c980a4b799fc8a6e6b35a:
+        # fixtures/contracts/slide-split.json (see markdown #193).
+        fixture = json.loads((ROOT / "tests/fixtures/markdown-slide-split.json").read_text(encoding="utf-8"))
+        self.assertEqual(fixture["schema"], "markdown-slide-split/1")
+        server, origin = serve_pages({"lab.html": ui.formatlab_document()})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    page = browser.new_page(viewport={"width": 390, "height": 800})
+                    page.goto(origin + "/lab.html")
+                    lab = page.locator("[data-ui-formatlab]")
+                    control = lambda name: lab.locator(f"[data-fl-{name}]")
+                    control("step").select_option("markdown")
+                    control("output").select_option("slides")
+                    for case in fixture["cases"]:
+                        with self.subTest(case=case["id"]):
+                            control("source").fill(case["input"])
+                            slides = control("preview").locator(".fl-slide")
+                            expect(slides).to_have_count(len(case["expected"]))
+                            for slide, expected in zip(slides.all(), case["expected"], strict=True):
+                                if not expected["content"]:
+                                    expect(slide).to_have_text("")
+                            if case["id"].startswith("front-matter"):
+                                expect(control("preview")).not_to_contain_text("theme: plain" if case["id"].endswith("dashes") else "title: Sample")
+                    page.close()
                 finally:
                     browser.close()
         finally:

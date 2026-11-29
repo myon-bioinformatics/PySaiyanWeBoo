@@ -10335,22 +10335,31 @@ export function formatlabWorkspace(text){
  });
 }
 const slideStyle='\x3cstyle>body{margin:0 auto;max-width:72rem;padding:1rem;font:1.15rem system-ui}.fl-slide{box-sizing:border-box;min-height:50vh;margin:0 0 1rem;padding:clamp(1rem,5vw,4rem);border:1px solid #888;overflow-wrap:anywhere}.fl-slide img{max-width:100%}.fl-slide pre{white-space:pre-wrap}.fl-slide table{border-collapse:collapse}.fl-slide :is(th,td){border:1px solid #888;padding:.3em .5em}@media print{body{padding:0}.fl-slide{border:0;margin:0}.fl-slide+.fl-slide{break-before:page}}\x3c/style>';
-function formatlabSlides(source){
- const groups=[[]],lines=source.split(/\r\n|\r|\n/);
- let fence="";
- for(let i=0;i<lines.length;i++){
-  const line=lines[i],marker=/^ {0,3}(\x60{3,}|~{3,})(.*)$/.exec(line);
-  if(fence){
-   if(marker&&marker[1][0]===fence[0]&&marker[1].length>=fence.length&&!marker[2].trim())fence="";
-  }else if(marker)fence=marker[1];
-  else if(/^ {0,3}---[ 	]*$/.test(line)&&i>0&&!lines[i-1].trim()&&i+1<lines.length&&!lines[i+1].trim()){
-   if(groups.at(-1).some(part=>part.trim()))groups.push([]);
-   continue;
-  }
-  groups.at(-1).push(line);
+// Deck boundaries follow markdown.split_slides (markdown-slide-split/1).
+// The original Markdown remains separate for clipboard and source export.
+function formatlabSlideSources(source){
+ let lines=source.replace(/^\uFEFF/,"").split(/\r\n|[\n\v\f\r\x1c-\x1e\x85\u2028\u2029]/),fence="";
+ if(lines[0]?.trimEnd()==="---"){
+  const closing=lines.findIndex((line,i)=>i>0&&["---","..."].includes(line.trimEnd()));
+  if(closing>=0&&lines.slice(1,closing).some(line=>/^[A-Za-z_][\p{L}\p{N}_ -]*:(\s|$)/u.test(line)))lines=lines.slice(closing+1);
  }
- if(groups.length>1&&!groups.at(-1).some(line=>line.trim()))groups.pop();
- const slides=groups.map(lines=>markdownPreview(lines.join("\n")));
+ const groups=[[]],hr=/^(?:\s*[-*_]){3,}\s*$/,marker=/^(\x60{3,}|~{3,})(.*)$/;
+ for(const [i,line] of lines.entries()){
+  const mark=marker.exec(line),code=Boolean(fence||mark),previous=lines[i-1]||"";
+  if(fence){if(mark&&line.startsWith(fence))fence=""}
+  else if(mark)fence=mark[1];
+  const underline=line.trim().startsWith("-")&&previous.trim()&&!hr.test(previous)&&!marker.test(previous);
+  if(hr.test(line)&&!code&&!underline)groups.push([]);
+  else groups.at(-1).push(line);
+ }
+ const texts=groups.map(lines=>lines.join("\n").replace(/^\n+|\n+$/g,""));
+ let first=0,last=texts.length;
+ while(first<last&&!texts[first].trim())first++;
+ while(last>first&&!texts[last-1].trim())last--;
+ return texts.slice(first,last);
+}
+function formatlabSlides(source){
+ const slides=formatlabSlideSources(source).map(markdownPreview);
  return {body:slides.map(({body})=>'\x3csection class="fl-slide">'+body+"\x3c/section>").join("\n"),refs:slides.flatMap(slide=>slide.refs)};
 }
 function save(name,text,type){const a=document.createElement("a"),url=URL.createObjectURL(new Blob([text],{type}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
