@@ -175,6 +175,11 @@ it. After the browser's own way back the pull-down shows the current page again,
 `door_html(spec, foot=True, links=[{"emoji", "label", "href"}], size=True)` is that row as the page's foot (`.ui-door-foot`, it stays at the window's
 foot, on a page shorter than the window too): 🚪 and the pull-down, the links as icons (another site's opens apart) and 📦 the page's HTML size, which `stamp_page_size(page)` writes.
 
+🧭 `page_doors(page)` reads the door's pages from a page itself: every place it leads to in one step, each named by the headings it
+stands under (`path`: up to two headings, then its `label`). A page with a `path` is listed under its first heading (an
+`<optgroup>`), its second heading leads its name (`🪐 エリア › 🗼 東京`), and pages under headings may share an emoji. A link
+added to the page is a door: nothing is listed twice by hand.
+
 Clipboard shelf (`examples/clipboard-shelf.html`): paste text, a URL, Markdown or a Base64 image into a shelf that lives in the page only (no storage, no
 requests; a reload empties it). Python is the reference: `shelf_classify`, `markdown_plain`, `looks_like_image`, `decode_image_text` (strict: PNG, JPEG,
 WebP by their first bytes, a declared type must agree, URL-safe Base64, `%3D` and missing padding are refused, 32 MiB cap), `build_prompt` (the prompt

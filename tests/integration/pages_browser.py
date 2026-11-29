@@ -2456,7 +2456,8 @@ class ChromeBrowserTests(unittest.TestCase):
         app = ('<!doctype html><html><head><title>App</title></head><body><a id="go" href="#part">part</a><section id="part" style="margin-top:2000px">p</section>'
                '<a id="out" href="../index.html#a">a</a></body></html>')
         views = [{'source': 'a.html', 'document': joined, 'about': 'A を見る。'}, {'source': 'app/index.html', 'document': app, 'framed': True, 'title': '🖼️ App'}]
-        door = ('<select data-door-select><option value="#">🏠</option><option value="./index.html#a">A</option><option value="./index.html#app">App</option></select>'
+        door = ('<select data-door-select><option value="#">🏠</option><option value="./index.html#a">A</option><option value="./index.html#app">App</option>'
+                '<optgroup label="A"><option value="./index.html#deep">A › deep</option></optgroup></select>'
                 "<script>document.addEventListener('ui-view-frame',e=>{document.body.dataset.frame=e.detail.name});document.addEventListener('ui-chrome-view',e=>{document.body.dataset.chrome=e.detail.name})</script>")
         page = ui.render_document(title='🧰', trusted_html=door, css=ui.bundled_css())
         page = ui.add_part(page, ui.component_parts('chrome', {'board': {'title': 'T', 'items': [{'text': 'card one'}, {'text': 'card two'}]}}), at='top', scope='.ui-chrome')
@@ -2482,6 +2483,7 @@ class ChromeBrowserTests(unittest.TestCase):
                     page.evaluate("location.hash = 'home'")
                     page.evaluate("location.hash = 'deep'")                                        # a #section opens the view that holds it
                     page.wait_for_function("() => !document.getElementById('a').hidden")
+                    self.assertEqual(page.input_value('[data-door-select]'), './index.html#deep')    # 🚪 the place inside the view has a row: that one
                     page.evaluate("uiViews.show(document.getElementById('app'))")
                     page.wait_for_function("() => document.body.dataset.frame === 'app'")
                     self.assertEqual((page.title(), page.get_attribute('body', 'data-chrome')), ('🖼️ App', 'app'))
@@ -2618,6 +2620,39 @@ class DoorBrowserTests(unittest.TestCase):
         finally:
             server.shutdown()
             server.server_close()
+
+    def test_the_door_draws_the_headings_python_wrote_and_says_them_in_the_language(self):
+        """🚪 A door whose pages stand under headings (path): door.js draws the groups and names door_html wrote, and 🌐's words reach
+        the group, the second heading and the name."""
+        import pysaiyanweboo
+        spec = {'schema': 'web-ui-door/1', 'current': './a.html', 'k': 0, 'pages': [
+            {'emoji': '🏠', 'label': 'Home', 'href': './home.html'}, {'emoji': '🅰️', 'label': 'A', 'href': './a.html', 'path': ['🧰 道具']},
+            {'emoji': '🅱️', 'label': '地図', 'href': './b.html', 'path': ['🧰 道具', '🪐 エリア']}, {'emoji': '🅱️', 'label': 'C', 'href': './c.html', 'path': ['🚀 Projects']}]}
+        row = pysaiyanweboo.door_html(spec, compact=True)
+        doc = pysaiyanweboo.render_document(trusted_html='<main class="ui-page"><h1>A</h1></main>' + row
+                                            + pysaiyanweboo.module_script(pysaiyanweboo.js_source('door.js')), title='A', css=pysaiyanweboo.bundled_css())
+        server, origin = serve_pages({'a.html': doc})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    page = browser.new_page(viewport={'width': 392, 'height': 640})
+                    errors = []
+                    page.on('pageerror', lambda error: errors.append(str(error)))
+                    page.goto(origin + '/a.html')
+                    page.wait_for_selector('#door[data-door_ready]')
+                    drawn = page.evaluate("document.querySelector('[data-door-select]').innerHTML")
+                    self.assertEqual(drawn.replace(' selected=""', '').replace(' disabled=""', ''), re.search(r'data-door-select>(.*)</select>', row)[1].replace(' selected disabled', ''))
+                    self.assertEqual(page.evaluate("document.querySelector('[data-door-select]').selectedOptions[0].textContent"), '🅰️ A (current)')
+                    page.evaluate("""() => { const box = document.querySelector('#door'); box.dataset.lang = 'en';
+                        box.dataset.words = JSON.stringify({'道具': 'Tools', 'エリア': 'Areas', '地図': 'Map'}); box.dispatchEvent(new Event('ui-lang')) }""")
+                    said = page.evaluate("[...document.querySelectorAll('[data-door-select] optgroup')].map(g => [g.label, [...g.children].map(o => o.textContent)])")
+                    self.assertEqual(said, [['🧰 Tools', ['🅰️ A (current)', '🪐 Areas › 🅱️ Map']], ['🚀 Projects', ['🅱️ C']]])
+                    self.assertEqual(errors, [])
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
 
     def test_the_compact_pulldown_goes_there_and_the_same_door_opens_after_the_way_back(self):
         """🚪 door_html(compact=True) on two pages: only 🚪 and the pull-down are drawn (one 56px row), a choice goes there, the browser's
