@@ -4727,6 +4727,7 @@ function bindImportPage() {
   const $=id=>document.getElementById(id);
   let loaded=null, result=null, revision=0;
   const sourceLink=globalThis.webUiNavigation.bindSourceLink($('source-url'),$('source-open'));
+  const sampleHTML='<!doctype html>\n<html lang="ja"><head><title>サンプル記事</title></head><body><article><h1>HTML文書取込のサンプル</h1><p>ここから本文と見出しを取り出します。</p><a href="./guide.html">使い方</a></article></body></html>';
   function clearResult(){result=null;setText($('body-result'),'');setText($('headings-result'),'');setText($('links-result'),'');setText($('provenance'),'');$('download').disabled=true;}
   function fail(e){clearResult();setText($('status'),e.message);}
   function apply(){
@@ -4749,6 +4750,14 @@ function bindImportPage() {
     loaded={root,kind,name,snapshot:{schema:'html-snapshot/1',url,html,fetched_at:null,encoding:'utf-8',response_sha256:null,content_sha256:hash}};
     apply();
   }
+  function restoreSample(){
+    ++revision;loaded=null;clearResult();$('file-input').value='';$('profile').value='generic';$('selector').value='';
+    $('source-url').value='https://example.org/page';$('html-input').value=sampleHTML;sourceLink.update();
+    const token=revision;
+    load(sampleHTML,'paste',null,$('source-url').value,token).catch(e=>{if(token===revision)fail(e);});
+  }
+  $('sample').addEventListener('click',restoreSample);
+  restoreSample();
   $('paste-load').addEventListener('click',async()=>{
     const token=++revision;loaded=null;clearResult();
     try{await load($('html-input').value,'paste',null,sourceURL($('source-url').value.trim()),token);}catch(e){if(token===revision)fail(e);}
@@ -4778,15 +4787,15 @@ if (typeof document !== 'undefined' && document.querySelector('script[type="modu
 
 _HTML_IMPORT_BODY = '''<main class="ui-page">
 <h1>📄 HTML文書取込</h1>
-<p>貼り付けたHTMLやローカルファイルから本文・見出し・リンクを取り出します。入力と結果はこのページのメモリ内で処理し、運営者へ自動送信・保存しません。HTML内のスクリプトや画像は実行・取得しません。</p>
+<p>HTMLから本文・見出し・リンクを抽出します。サンプルを入力済みです。</p>
+<details><summary>安全性と使い方</summary><p>入力と結果はこのページのメモリ内で処理し、運営者へ自動送信・保存しません。HTML内のスクリプトや画像は実行・取得しません。</p><p>取得元URLは相対リンクの基準です。URLを指定するだけではアクセスせず、HTMLは貼り付けるかファイルから読み込みます。</p></details>
 <section class="ui-panel" aria-labelledby="input-title"><h2 id="input-title">1. 取り込む</h2>
 <label for="source-url">取得元URL（絶対HTTP(S)、相対リンクの基準）</label>
-<input class="ui-input" id="source-url" type="url" placeholder="https://example.org/page" autocomplete="off">
+<input class="ui-input" id="source-url" type="url" value="https://example.org/page" placeholder="https://example.org/page" autocomplete="off">
 __SOURCE_LINK__
-<p>上のリンクを選んだ時だけ指定サイトへアクセスします。開いたサイトでHTMLを保存するかソースをコピーし、このページへ取り込んでください。サイトの表示内容を自動取得する機能ではありません。</p>
-<p>URLは出典の申告です。取込・抽出処理はアクセスしません。元URLが不明な場合は明示した仮のURLを使用してください。ダウンロード済みの証明にはなりません。</p>
+
 <label for="html-input">HTMLを貼り付ける</label><textarea class="ui-input" id="html-input" rows="8" spellcheck="false" placeholder="&lt;article&gt;&lt;h1&gt;見出し&lt;/h1&gt;&lt;p&gt;本文&lt;/p&gt;&lt;/article&gt;"></textarea>
-<button class="ui-button" id="paste-load" type="button">貼り付けを取り込む</button>
+<button class="ui-button" id="paste-load" type="button">貼り付けを取り込む</button> <button class="ui-button" id="sample" type="button">サンプルに戻す</button>
 <label for="file-input">またはHTMLファイルを選択（UTF-8、2 MiBまで）</label>
 <input class="ui-input" id="file-input" type="file" accept=".html,.htm,text/html">
 </section>
@@ -4796,7 +4805,7 @@ __SOURCE_LINK__
 <p>対応：タグ、#id、.class、子孫、&gt;、:root。CSS・外部参照は読み込みません。条件変更は取込済みデータを使い、ファイルを再読込しません。</p>
 <button class="ui-button" id="apply" type="button">条件を適用</button> <button class="ui-button" id="clear" type="button">入力と結果を消去</button>
 </section>
-<p id="status" role="status" aria-live="polite">まず取得元URLとHTMLを指定してください。</p>
+<p id="status" role="status" aria-live="polite">サンプルを読み込んでいます。</p>
 <section class="ui-panel"><h2>3. 結果</h2><button class="ui-button" id="download" type="button" disabled>結果JSONをダウンロード</button>
 <h3>取得元・取込方法</h3><pre class="ui-output" id="provenance"></pre>
 <h3>本文</h3><pre class="ui-output" id="body-result"></pre>
