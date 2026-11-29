@@ -9950,7 +9950,9 @@ def formatlab_html(*, title: str = "🗃️ 形式変換・検証", files: dict[
               '<label>計測と一緒に作った全ページの PNG <input class="ui-input" type="file" multiple accept="image/png" data-fl-deck-images></label>'
               '<p role="status" data-fl-deck-status></p><div class="ui-formatlab-deck" data-fl-deck-pages></div></section>'
               '<div class="ui-formatlab-fields" data-fl-fields></div>')
-    return (f'<section class="ui-panel ui-formatlab" data-ui-formatlab><div class="ui-formatlab-row ui-formatlab-bar"><h2>{escape(title)}</h2>'
+    # A real href is rebased by views when the lab is mounted in a host document.
+    return ('<section class="ui-panel ui-formatlab" data-ui-formatlab><a hidden data-fl-yaml href="vendor/js-yaml/js-yaml.min.js"></a>'
+            f'<div class="ui-formatlab-row ui-formatlab-bar"><h2>{escape(title)}</h2>'
             '<select class="ui-input" data-fl-docs aria-label="📄 文書"></select>'
             '<button class="ui-button" type="button" data-fl-add title="文書を追加" aria-label="文書を追加">➕📄</button>'
             '<button class="ui-button" type="button" data-fl-export title="JSON に書き出す" aria-label="JSON に書き出す">💾</button>'
@@ -10160,7 +10162,7 @@ export function formatlabWorkspace(text){
 }
 function save(name,text,type){const a=document.createElement("a"),url=URL.createObjectURL(new Blob([text],{type}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
 const DEMO="# Markdown 検証ノート\n\nMarkdown の原本から、変換と復元の流れを確認します。\n\n## 確認項目\n\n- Base64 から原本を復元\n- HTML の生成結果を確認\n- 相対リンクと画像を [検証記録](./evidence.md) に残す\n";
-export function bindFormatLab(root=document.querySelector("[data-ui-formatlab]"),{storageKey="markdown-lab-v1",yaml="vendor/js-yaml/js-yaml.min.js"}={}){
+export function bindFormatLab(root=document.querySelector("[data-ui-formatlab]"),{storageKey="markdown-lab-v1",yaml=root?.querySelector("[data-fl-yaml]")?.href||"vendor/js-yaml/js-yaml.min.js"}={}){
  if(!root||root.dataset.flBound)return null;root.dataset.flBound="1";
  const $=name=>root.querySelector("[data-fl-"+name+"]"),notice=root.querySelector("[data-ui-status-line]"),say=text=>{notice.textContent=text};
  const tabs=[...root.querySelectorAll(".ui-tab-input")],enc=new TextEncoder();
@@ -10179,7 +10181,7 @@ export function bindFormatLab(root=document.querySelector("[data-ui-formatlab]")
   $("match").textContent=valid?(restored===d.source?"✅ バイト一致":"△ 差分あり"):"❌ 復元エラー";
   $("format").value=format;$("bench").hidden=format!=="Markdown";$("report").hidden=true;
   const r=format==="Markdown"?markdownPreview(restored):{body:"<pre>"+esc(restored)+"</pre>",refs:[]};
-  html=valid?'<!doctype html><html lang="ja"><meta charset="utf-8"><title>'+esc(d.name)+"</title>\n"+r.body+'\n<script type="application/octet-stream" id="markdown-source">'+d.base64+"<\/script></html>":"";
+  html=valid?'\x3c!doctype html>\x3chtml lang="ja">\x3cmeta charset="utf-8">\x3ctitle>'+esc(d.name)+"\x3c/title>\n"+r.body+'\n\x3cscript type="application/octet-stream" id="markdown-source">'+d.base64+"<\/script>\x3c/html>":"";
   $("code").textContent=html;
   const t=document.createElement("template");t.innerHTML=r.body;
   for(const img of t.content.querySelectorAll("img"))img.replaceWith(document.createTextNode("▧ "+img.alt));

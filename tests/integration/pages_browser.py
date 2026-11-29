@@ -1219,6 +1219,44 @@ class FormatLabBrowserTests(unittest.TestCase):
     a broken Base64 shows where it differs and ↩️ mends it, a JSON document is checked, the references and the record are filled, and the workspace goes
     out as version 1 JSON and back in. ``PSWB_GIFS`` keeps component-formatlab.gif (pysaiyanweboo.gif_targets_from naming)."""
 
+    def test_mounted_lab_preserves_its_module_and_loads_yaml_beside_the_tool(self):
+        tool = ui.formatlab_document()
+        parts = ui.component_parts("views", [{"source": "tools/format-lab/index.html", "document": tool}], at="tools/index.html")
+        page = render_document(trusted_html=parts["html"] + ui.module_script(parts["js"]),
+                               title="views", css=ui.bundled_css() + parts["css"])
+        parser_path = "/tools/format-lab/vendor/js-yaml/js-yaml.min.js"
+        parser = "globalThis.jsyaml={CORE_SCHEMA:{},loadAll(text,each){each({a:1});each({b:2})}};"
+        server, origin = serve_pages({"tools/index.html": page, parser_path.lstrip("/"): parser})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    p = browser.new_page(accept_downloads=True)
+                    errors, loads = [], []
+                    p.on("pageerror", lambda error: errors.append(str(error)))
+                    p.on("response", lambda response: loads.append((response.url, response.status))
+                         if "js-yaml" in response.url else None)
+                    p.goto(origin + "/tools/index.html#format-lab")
+                    lab = p.locator("[data-ui-formatlab]")
+                    expect(lab.locator("[data-fl-match]")).to_have_text("✅ バイト一致")
+                    lab.locator("[data-fl-source]").fill("| A | B |\n|---|---|\n| one | two |")
+                    expect(lab.locator("[data-fl-preview] td").last).to_have_text("two")
+                    with p.expect_download() as download:
+                        lab.locator("[data-fl-artifact]").click()
+                    self.assertIn('<html lang="ja">', Path(download.value.path()).read_text(encoding="utf-8"))
+                    self.assertEqual(loads, [])
+                    lab.locator("[data-fl-format]").select_option("YAML")
+                    lab.locator("[data-fl-source]").fill("---\na: 1\n---\nb: 2")
+                    lab.locator("[data-fl-inspect]").click()
+                    expect(lab.locator("[data-fl-report]")).to_contain_text("2 文書")
+                    self.assertEqual(loads, [(origin + parser_path, 200)])
+                    self.assertEqual(errors, [])
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
     def test_a_text_goes_round_and_its_workspace_out_and_back_on_a_phone(self):
         from PIL import Image
         from pysaiyanweboo import component_document
