@@ -1739,6 +1739,122 @@ class ShowcaseBrowserTests(unittest.TestCase):
 
 
 
+class SheetBrowserTests(unittest.TestCase):
+    """component_document("sheet", html, id=, title=) (#269 15): on a phone (390x844, taps) and a PC (1440x900, clicks and keys) the button opens
+    a modal sheet held to the bottom edge; Tab and Shift+Tab stay inside it; ✕, Esc and the backdrop close it and the focus goes back to the
+    button. ✕ also closes it with no script (a method=dialog form)."""
+
+    BODY = ('<p class="plain">Pick where to send it. ' + 'long' * 40 + '</p><a href="#mail">✉️ Mail</a> <input aria-label="Note"> '
+            '<button type="button" disabled>Off</button><p>Last line</p><div style="height:1600px"></div><span hidden><button type="button">Hidden</button></span>')
+
+    def test_the_sheet_opens_from_the_bottom_and_closes_by_tap_click_and_keys_at_both_sizes(self):
+        from pysaiyanweboo import component_document
+        page_html = component_document('sheet', self.BODY, id='share', title='Share ' + 'far' * 40, open_label='📤 Share', document_title='Sheet')
+        page_html = page_html.replace('<main class="ui-page">', '<main class="ui-page"><button type="button" id="behind">Behind</button>', 1)
+        parts = ui.component_parts('sheet', '<p>Linked</p>', id='linked', title='Linked')
+        linked = ui.render_document(trusted_html='<main class="ui-page">' + parts['html'] + '</main><script type="module">import {bindSheets, openSheet} from "./sheet.js";'
+                                    'window.sheetApi = {bindSheets, openSheet};</script>', title='Sheet', css=ui.bundled_css() + parts['css'])
+        bare = ui.render_document(trusted_html='<main class="ui-page">' + parts['html'] + '</main>', title='Sheet', css=ui.bundled_css() + parts['css'])
+        server, origin = serve_pages({'sheet.html': page_html, 'linked.html': linked, 'bare.html': bare, 'sheet.js': parts['js']})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for viewport, touch in (({'width': 390, 'height': 844}, True), ({'width': 1440, 'height': 900}, False)):
+                        with self.subTest(viewport=viewport):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/sheet.html')
+                            press = (lambda locator: locator.tap()) if touch else (lambda locator: locator.click())
+                            at = (lambda x, y: page.touchscreen.tap(x, y)) if touch else (lambda x, y: page.mouse.click(x, y))
+                            trigger, sheet = page.locator('[data-ui-sheet-open="share"]'), page.locator('#share')
+                            focused = lambda: page.evaluate("document.activeElement.getAttribute('aria-label') || document.activeElement.textContent")
+                            expect(sheet).not_to_be_visible()
+                            self.assertGreaterEqual(trigger.bounding_box()['height'], 44)
+                            press(trigger)
+                            expect(sheet).to_be_visible()
+                            self.assertTrue(page.evaluate("document.querySelector('#share').matches(':modal')"))
+                            box = sheet.bounding_box()
+                            self.assertAlmostEqual(box['y'] + box['height'], viewport['height'], delta=1)       # held to the bottom edge
+                            width = min(viewport['width'], 640)
+                            self.assertAlmostEqual(box['width'], width, delta=1)
+                            self.assertAlmostEqual(box['x'], (viewport['width'] - width) / 2, delta=1)
+                            self.assertLessEqual(box['height'], viewport['height'] * 0.85 + 1)
+                            self.assertEqual(page.evaluate("getComputedStyle(document.body).overflow"), 'hidden')
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), viewport['width'])
+                            self.assertLessEqual(sheet.evaluate('d => d.scrollWidth - d.clientWidth'), 0)             # a long title wraps inside
+                            close = page.locator('.ui-sheet-close')
+                            self.assertTrue(all(v >= 44 for v in (close.bounding_box()['width'], close.bounding_box()['height'])))
+                            self.assertEqual(focused(), 'Close')                                    # the dialog starts on ✕
+                            page.keyboard.press('Tab'); self.assertEqual(focused(), '✉️ Mail')
+                            page.keyboard.press('Tab'); self.assertEqual(focused(), 'Note')
+                            page.keyboard.type('hi')                                                # other keys are the field's own
+                            self.assertEqual(page.locator('#share input').input_value(), 'hi')
+                            page.keyboard.press('Tab'); self.assertEqual(focused(), 'Close')       # past the last (the disabled one is skipped): round to ✕
+                            page.keyboard.press('Shift+Tab'); self.assertEqual(focused(), 'Note')  # and back
+                            page.keyboard.press('Shift+Tab'); self.assertEqual(focused(), '✉️ Mail')
+                            page.locator('#share p.plain').click()                                 # focus on plain text: Tab to the first, Shift+Tab to the last
+                            page.keyboard.press('Tab'); self.assertEqual(focused(), 'Close')
+                            page.locator('#share p.plain').click()
+                            page.keyboard.press('Shift+Tab'); self.assertEqual(focused(), 'Note')
+                            for _ in range(5):
+                                page.keyboard.press('Tab')
+                                self.assertTrue(page.evaluate("document.querySelector('#share').contains(document.activeElement)"))
+                            at(box['x'] + 4, box['y'] + box['height'] - 20)                        # the sheet's own padding: still open
+                            expect(sheet).to_be_visible()
+                            page.keyboard.press('Escape')
+                            expect(sheet).not_to_be_visible()
+                            expect(trigger).to_be_focused()                                         # back to the button
+                            press(trigger)
+                            press(close)                                                            # ✕
+                            expect(sheet).not_to_be_visible()
+                            self.assertEqual(page.evaluate("document.querySelector('#share').returnValue"), 'close')
+                            expect(trigger).to_be_focused()
+                            press(trigger)
+                            at(viewport['width'] / 2, 20)                                           # the backdrop above the sheet
+                            expect(sheet).not_to_be_visible()
+                            self.assertEqual(page.evaluate("document.querySelector('#share').returnValue"), 'backdrop')
+                            expect(trigger).to_be_focused()
+                            self.assertEqual(page.evaluate("getComputedStyle(document.body).overflow"), 'visible')
+                            self.assertEqual(errors, [])
+                            context.close()
+                    page = browser.new_page(viewport={'width': 390, 'height': 844})            # no script: ✕ still closes it
+                    page.goto(origin + '/bare.html')
+                    page.evaluate("document.querySelector('#linked').showModal()")
+                    page.locator('.ui-sheet-close').click()
+                    expect(page.locator('#linked')).not_to_be_visible()
+                    page.close()
+                    page = browser.new_page(viewport={'width': 390, 'height': 844})            # binding twice, and opening an open sheet
+                    errors = []
+                    page.on('pageerror', lambda error: errors.append(str(error)))
+                    page.goto(origin + '/linked.html')
+                    page.wait_for_function('window.sheetApi')
+                    page.evaluate("""() => { sheetApi.bindSheets(); sheetApi.bindSheets(document); window.calls = [];
+                        for (const name of ['showModal', 'close']) { const own = HTMLDialogElement.prototype[name];
+                            HTMLDialogElement.prototype[name] = function (...a) { calls.push(name); return own.apply(this, a) } } }""")
+                    self.assertGreaterEqual(page.locator('[data-ui-sheet-open="linked"]').bounding_box()['height'], 44)
+                    page.locator('[data-ui-sheet-open="linked"]').click()
+                    expect(page.locator('#linked')).to_be_visible()
+                    self.assertAlmostEqual(page.locator('#linked').bounding_box()['width'], 390, delta=1)      # full width with short content too
+                    self.assertEqual(page.evaluate('calls'), ['showModal'])                     # bound once
+                    page.evaluate("document.dispatchEvent(new MouseEvent('click', {bubbles: true}))")   # a click on the document itself: no opener
+                    page.keyboard.press('Tab')                                                  # one control: Tab stays on it
+                    self.assertEqual(page.evaluate("document.activeElement.className"), 'ui-sheet-close')
+                    page.mouse.click(195, 20)
+                    expect(page.locator('#linked')).not_to_be_visible()
+                    self.assertEqual(page.evaluate('calls'), ['showModal', 'close'])
+                    page.evaluate("const d = document.querySelector('#linked'); d.show(); sheetApi.openSheet(d)")   # already open (not modal): left as it is
+                    self.assertFalse(page.evaluate("document.querySelector('#linked').matches(':modal')"))
+                    self.assertEqual(errors, [])
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
 class ShelfBrowserTests(unittest.TestCase):
     """The clipboard shelf in Chromium: its rules equal Python's, and the shelf works and keeps nothing."""
 

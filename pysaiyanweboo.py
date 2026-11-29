@@ -6238,6 +6238,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "toolbar": {"html": "toolbar_html", "css": ("toolbar.css",), "js": ("ui.js",), "spec": "toolbar_validate"},
     "coordinates": {"html": "coordinates_html", "css": ("coordinates.css",), "js": ("coordinates.js",)},
     "door": {"html": "door_html", "css": ("door.css",), "js": ("door.js",)},
+    "sheet": {"html": "sheet_html", "css": ("sheet.css",), "js": ("sheet.js",)},
     "tabs": {"html": "tabs_html", "css": ("tabs_css",), "js": ()},
     "chrome": {"html": "chrome_html", "css": ("chrome.css",), "js": ("chrome.js",), "mount": "bindChrome();"},
     "views": {"html": "views_html", "css": ("views_css",), "js": ("views.js",), "mount": "bindViews();"},
@@ -6333,6 +6334,71 @@ def component_document(name: str, /, *args: Any, document_title: str | None = No
     script = ("<script>" + parts["js"] + "</script>" if COMPONENTS[name].get("classic") else module_script(parts["js"])) if parts["js"] else ""
     return render_document(trusted_html='<main class="ui-page">' + parts["html"] + "</main>" + script,
                            title=document_title or kwargs.get("title") or name, theme=theme, css=bundled_css() + parts["css"])
+
+
+# --- 🪟 A bottom sheet (#269 15): a modal <dialog> that opens from the bottom edge on a phone and on a PC; ✕, Esc and the backdrop close it ---
+def sheet_html(trusted_html: str, *, id: str, title: str, open_label: str = "Open", close_label: str = "Close") -> str:
+    """🪟 A button and the sheet it opens: a modal ``<dialog>`` held to the bottom edge (full width on a phone, up to 640px in the middle
+    on a PC), with ``title`` as its heading and ``trusted_html`` under it. sheet.js (it binds itself, ``bindSheets()``) opens it with
+    ``showModal()`` and keeps Tab and Shift+Tab inside it; ✕ (a ``<form method="dialog">``, so it closes with no script too), Esc and
+    a tap or click on the backdrop close it, and the focus goes back to the button. ``close_label`` is what ✕ says to screen readers."""
+    if not isinstance(trusted_html, str):
+        raise ValueError("a sheet's content is trusted HTML text")
+    for name, text in (("title", title), ("open_label", open_label), ("close_label", close_label)):
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError(f"a sheet's {name} is some text")
+    key, close = _element_id(id), escape(close_label, quote=True)
+    return (f'<button type="button" class="ui-button ui-sheet-open" data-ui-sheet-open="{key}" aria-haspopup="dialog" aria-controls="{key}">'
+            f'{escape(open_label)}</button><dialog class="ui-sheet" id="{key}" aria-labelledby="{key}-title" data-ui-sheet>'
+            f'<div class="ui-sheet-head"><h2 class="ui-sheet-title" id="{key}-title">{escape(title)}</h2><form method="dialog">'
+            f'<button class="ui-sheet-close" value="close" aria-label="{close}" title="{close}">✕</button></form></div>'
+            f'<div class="ui-sheet-body">{trusted_html}</div></dialog>')
+
+
+_CSS["sheet.css"] = (
+    "@layer components{.ui-sheet{position:fixed;inset:auto 0 0 0;margin:0 auto;box-sizing:border-box;width:100%;max-width:min(100vw,640px);max-height:85vh;max-height:85dvh;"
+    "overflow:auto;overscroll-behavior:contain;padding:0 16px max(16px,env(safe-area-inset-bottom));color:var(--ui-fg);background:var(--ui-panel);"
+    "border:1px solid var(--ui-border);border-bottom:0;border-radius:16px 16px 0 0}.ui-sheet::backdrop{background:rgba(0,0,0,.5)}"
+    ".ui-sheet-head{position:sticky;top:0;display:flex;align-items:center;gap:8px;padding:12px 0 8px;background:var(--ui-panel)}"
+    ".ui-sheet-title{flex:1 1 auto;min-width:0;margin:0;font-size:1.1rem;overflow-wrap:anywhere}.ui-sheet-head form{margin:0}.ui-sheet-body{overflow-wrap:anywhere}"
+    ".ui-sheet-close{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0;font:inherit;font-size:20px;"
+    "line-height:1;color:var(--ui-fg);background:transparent;border:1px solid var(--ui-border);border-radius:var(--ui-radius);cursor:pointer}"
+    ".ui-sheet-close:focus-visible{outline:2px solid var(--ui-accent)}body:has(.ui-sheet[open]){overflow:hidden}}\n")
+
+_JS["sheet.js"] = r"""/* web-ui sheet (#269 15): a button opens its bottom sheet (a modal <dialog>); Tab and Shift+Tab stay inside; ✕, Esc and the backdrop close it and the focus goes back to the button. sheet_html builds it. */
+const FOCUSABLE='a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])';
+export function openSheet(dialog){if(!dialog.open)dialog.showModal()}
+function trap(dialog,event){
+  if(event.key!=="Tab")return;
+  const items=[...dialog.querySelectorAll(FOCUSABLE)].filter(el=>el.getClientRects().length),first=items[0],last=items[items.length-1];
+  const at=document.activeElement,inside=items.includes(at);
+  // From the last control to the first and back, and from a click on plain text to the nearest end: never out to the page or the browser.
+  if(inside&&at!==(event.shiftKey?first:last))return;
+  event.preventDefault();
+  (event.shiftKey?last:first).focus();
+}
+const mounted=new WeakSet();
+/* Bind every sheet under root (its keys and its backdrop); the openers need nothing (one listener on the document). */
+export function bindSheets(root=document){
+  for(const dialog of root.querySelectorAll("dialog[data-ui-sheet]")){
+    if(mounted.has(dialog))continue;
+    mounted.add(dialog);
+    dialog.addEventListener("keydown",event=>trap(dialog,event));
+    dialog.addEventListener("click",event=>{
+      const r=dialog.getBoundingClientRect();
+      if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close("backdrop");
+    });
+  }
+}
+if(typeof document!=="undefined"){
+  // One listener for every opener, now and added later (openSheet does nothing to a sheet already open).
+  document.addEventListener("click",event=>{
+    const button=event.target instanceof Element&&event.target.closest("[data-ui-sheet-open]");
+    if(button)openSheet(document.getElementById(button.dataset.uiSheetOpen));
+  });
+  bindSheets();
+}
+"""
 
 
 def seed_dial_html(*, maximum: int = 99) -> str:
