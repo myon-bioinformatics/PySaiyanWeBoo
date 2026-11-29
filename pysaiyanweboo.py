@@ -1547,6 +1547,7 @@ def shared_modules(page: str, base: str, names: Sequence[str]) -> str:
     is bound once. A script whose rest uses something the module does not export, or declares a name it exports, stays inline."""
     _require_local_script_path(base, label="base")
     base = base.rstrip("/") or "."
+    base = base if base.startswith(("./", "../", "/")) or base in (".", "..") else "./" + base   # a path, not a bare module name
     sources = sorted(((name, js_source(name)) for name in dict.fromkeys(names)), key=lambda item: -len(item[1]))
 
     def share(match: re.Match) -> str:

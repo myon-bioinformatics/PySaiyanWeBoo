@@ -8905,6 +8905,8 @@ class RecordsBoardTests(unittest.TestCase):
             'import {workerClient} from "./vendor/web-ui/js/async-task.js";\nconst client=workerClient;\n', "bindCopy();", ""])
         self.assertLess(len(shared), len(page) // 4)
         self.assertEqual(ui.shared_modules(page, ".", ("records.js",)).count("import "), 1)          # only the modules named
+        self.assertIn('import "./vendor/web-ui/js/records.js";', ui.shared_modules(page, "vendor/web-ui", ("records.js",)))   # a path, not a bare name
+        self.assertIn('import "../js/records.js";', ui.shared_modules(page, "..", ("records.js",)))
         source = ui.js_source("records.js")
         private = re.findall(r"^(?:function|const)\s+([A-Za-z_$][\w$]*)", source, re.M)
         private = next(word for word in private if not re.search(rf"export\s+(?:function|const)\s+{word}\b", source))
