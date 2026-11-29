@@ -6864,6 +6864,7 @@ def args_for(name):
             "table": (({"columns": ["page", "chromium"], "rows": [["index", {"text": "pass", "status": "pass"}]], "row_headers": True},), {}),
             "steps": (({"key": "demo/run", "steps": [{"id": "run", "title": "Run", "command": "python3 -S demo.py", "expect": "42"}]},), {}),
             "tabs": (([("About", "<p>a</p>"), ("Skills", "<p>b</p>")],), {"id": "profile"}),
+            "carousel": (([{"src": "a.svg", "alt": "A"}, {"src": "b.svg", "alt": "B"}],), {"label": "Photos"}),
             "toolbar": ((_TOOLBAR,), {"candidates_id": "cands"}),
             "sheet": (("<p>Pick one</p>",), {"id": "pick", "title": "Pick"}),
             "views": (([{"source": "tools/#a", "document": "<p>a</p>", "about": "A."}],), {"home": {"title": "🧰"}}),
@@ -6977,6 +6978,64 @@ def test_tabs_need_no_script_and_the_page_block_uses_them():
     for bad, kw in (([("A", "")], {"id": "t"}), ([("A", "")] * 9, {"id": "t"}), ([("A", ""), ("B", "")], {"id": "T x"}), ([("", ""), ("B", "")], {"id": "t"})):
         with pytest.raises(ValueError):
             ui.tabs_html(bad, **kw)
+
+
+CAROUSEL_SLIDES = [{"src": "a.svg", "alt": "Red <1>", "caption": "First & red"}, {"src": "https://example.test/b.png", "alt": "Green"}, {"src": "c.svg", "alt": "Blue"}]
+
+
+def test_the_carousel_shows_one_slide_with_arrows_dots_and_its_place():
+    """🎠 carousel_html (#269 12): one slide shown, ⬅️ ➡️ (off at the ends unless wrap), a dot per slide with aria-current, n/N; text escaped."""
+    html = ui.carousel_html(CAROUSEL_SLIDES, label="Photos <x>", id="photos")
+    assert html.startswith('<section class="ui-carousel" aria-roledescription="carousel" aria-label="Photos &lt;x&gt;" tabindex="0" data-ui-carousel id="photos">'
+                           '<div class="ui-carousel-slides"><figure class="ui-carousel-slide" role="group" aria-roledescription="slide" aria-label="1 / 3" data-ui-slide>'
+                           '<img src="a.svg" alt="Red &lt;1&gt;"><figcaption>First &amp; red</figcaption></figure>')
+    assert '<figure class="ui-carousel-slide" role="group" aria-roledescription="slide" aria-label="2 / 3" data-ui-slide hidden><img src="https://example.test/b.png" alt="Green"></figure>' in html
+    assert html.count(" hidden>") == 2 and html.count("<figcaption>") == 1
+    assert ('<button type="button" class="ui-carousel-go" data-ui-carousel-go="prev" aria-label="Previous slide" title="Previous slide" disabled>⬅️</button>'
+            '<span class="ui-carousel-dots" role="group" aria-label="Slides"><button type="button" class="ui-carousel-dot" data-ui-carousel-to="0" aria-label="Slide 1" '
+            'title="Slide 1" aria-current="true">●</button>') in html
+    assert html.endswith('<button type="button" class="ui-carousel-go" data-ui-carousel-go="next" aria-label="Next slide" title="Next slide">➡️</button>'
+                         '<output class="ui-carousel-at" aria-live="polite">1/3</output></div></section>')
+    last = ui.carousel_html(CAROUSEL_SLIDES, label="P", index=2, words={"prev": "前へ", "slide": "写真", "slides": "写真一覧"})
+    assert 'aria-label="前へ" title="前へ">⬅️' in last and 'data-ui-carousel-go="next" aria-label="Next slide" title="Next slide" disabled>➡️' in last
+    assert 'aria-label="写真 3" title="写真 3" aria-current="true">●' in last and last.count("○") == 2 and "3/3</output>" in last and 'aria-label="写真一覧"' in last
+    wrapped = ui.carousel_html(CAROUSEL_SLIDES, label="P", wrap=True)
+    assert " disabled" not in wrapped and "data-ui-carousel data-ui-carousel-wrap>" in wrapped
+    single = ui.carousel_html(CAROUSEL_SLIDES[:1], label="P", wrap=True)
+    assert single.count(" disabled") == 2 and "1/1</output>" in single                  # one slide: nowhere to go, even with wrap
+    parts = ui.component_parts("carousel", CAROUSEL_SLIDES, label="P")
+    assert parts["css"] == ui.css_source("carousel.css") and parts["js"] == ui.js_source("carousel.js") and parts["js"].rstrip().endswith('if(typeof document!=="undefined")bindCarousel();')
+    assert "touch-action:pan-y" in parts["css"] and "min-width:44px;min-height:44px" in parts["css"] and ":hover" not in parts["css"]
+
+
+@pytest.mark.parametrize("slides,kwargs,word", [
+    ([], {}, "at least one slide"), ({"src": "a.svg", "alt": "A"}, {}, "at least one slide"),
+    (CAROUSEL_SLIDES, {"index": 3}, "starts on one"), (CAROUSEL_SLIDES, {"index": -1}, "starts on one"), (CAROUSEL_SLIDES, {"index": True}, "starts on one"),
+    (CAROUSEL_SLIDES, {"label": " "}, "needs a label"), (CAROUSEL_SLIDES, {"label": None}, "needs a label"),
+    (CAROUSEL_SLIDES, {"words": {"first": "x"}}, "words are"), (CAROUSEL_SLIDES, {"words": {"next": ""}}, "words are"), (CAROUSEL_SLIDES, {"words": {"next": 1}}, "words are"),
+    (["a.svg"], {}, "a slide is"), ([{"src": "a.svg"}], {}, "a slide is"), ([{"src": "a.svg", "alt": "A", "title": "x"}], {}, "a slide is"),
+    ([{"src": "a.svg", "alt": "A", "caption": 1}], {}, "a slide is"),
+    ([{"src": "javascript:alert(1)", "alt": "A"}], {}, "href"), ([{"src": "//evil.test/a.png", "alt": "A"}], {}, "href"), ([{"alt": "A"}], {}, "href"),
+    (CAROUSEL_SLIDES, {"id": "a b"}, "element id"),
+])
+def test_the_carousel_refuses(slides, kwargs, word):
+    with pytest.raises(ValueError, match=re.escape(word)):
+        ui.carousel_html(slides, **{"label": "P", **kwargs})
+
+
+CAROUSEL_STEPS = [(index, count, action, wrap) for count in (0, 1, 3) for index in range(max(1, count)) for wrap in (False, True)
+                  for action in ("first", "prev", "next", "last", 0, 2, -1, 9)]
+
+
+@pytest.mark.skipif(not node26(), reason="Node 26+ is required")
+def test_the_carousel_steps_like_the_pager():
+    """carousel.js's carouselIndex gives pager_index's answers (the reference), and refuses an unknown step as it does."""
+    got = json.loads(node_js('import {carouselIndex} from "./js/carousel.js";const cases=' + json.dumps(CAROUSEL_STEPS) + ';'
+                             'let refused=false;try{carouselIndex(0,3,"up")}catch(e){refused=e instanceof RangeError}'
+                             'console.log(JSON.stringify({steps:cases.map(([i,c,a,w])=>carouselIndex(i,c,a,w)),plain:carouselIndex(2,3,"next"),refused}));').stdout)
+    assert got["steps"] == [ui.pager_index(i, c, a, wrap=w) for i, c, a, w in CAROUSEL_STEPS] and got["plain"] == 2 and got["refused"]
+    with pytest.raises(ValueError):
+        ui.pager_index(0, 3, "up")
 
 
 def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():

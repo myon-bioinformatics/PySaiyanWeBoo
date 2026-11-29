@@ -1845,6 +1845,144 @@ class TableBrowserTests(unittest.TestCase):
             server.shutdown()
 
 
+class CarouselBrowserTests(unittest.TestCase):
+    """component_document("carousel", slides, label=...) (#269 12): on a phone (390x844) a tap on ⬅️ ➡️ or a dot and a real touch swipe on the
+    slide change it; on a PC (1440x900) clicks and ←/→/Home/End do. One slide shows at a time, the dots and n/N follow, ⬅️ ➡️ turn off at the
+    ends (unless wrap) without losing the keys, and nothing spills out of the window."""
+
+    SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="{}"/></svg>'
+
+    def shown(self, page):
+        return page.evaluate("""() => { const root = document.querySelector('[data-ui-carousel]'), slides = [...root.querySelectorAll('[data-ui-slide]')];
+            return [slides.filter(s => !s.hidden).map(s => slides.indexOf(s)), [...root.querySelectorAll('[aria-current]')].map(d => +d.dataset.uiCarouselTo),
+                    root.querySelector('.ui-carousel-at').textContent + ' ' + [...root.querySelectorAll('[data-ui-carousel-to]')].map(d => d.textContent).join('')] }""")
+
+    def swipe(self, session, x0, x1, y0, y1=None):
+        y1 = y0 if y1 is None else y1
+        session.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x0, 'y': y0}]})
+        for f in (0.25, 0.5, 0.75, 1):
+            session.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': x0 + (x1 - x0) * f, 'y': y0 + (y1 - y0) * f}]})
+        session.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+
+    def test_the_carousel_moves_by_tap_swipe_click_and_keys_at_both_sizes(self):
+        from pysaiyanweboo import component_document
+        slides = [{'src': 'red.svg', 'alt': 'Red', 'caption': 'A red card ' + 'wide' * 30}, {'src': 'green.svg', 'alt': 'Green'}, {'src': 'blue.svg', 'alt': 'Blue'}]
+        files = {f'{c}.svg': self.SVG.format(c) for c in ('red', 'green', 'blue')}
+        parts = ui.component_parts('carousel', slides, label='Linked', wrap=True)
+        linked = ui.render_document(trusted_html='<main class="ui-page">' + parts['html'] + '</main><script type="module">import {bindCarousel, showSlide} from "./carousel.js";'
+                                    'window.carouselApi = {bindCarousel, showSlide};</script>', title='Carousel', css=ui.bundled_css() + parts['css'])
+        server, origin = serve_pages({'carousel.html': component_document('carousel', slides, label='Cards', document_title='Carousel'),
+                                      'linked.html': linked, 'carousel.js': parts['js'], **files,
+                                      'many.html': component_document('carousel', slides * 3, label='Many', document_title='Carousel')})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for viewport, touch in (({'width': 390, 'height': 844}, True), ({'width': 1440, 'height': 900}, False)):
+                        with self.subTest(viewport=viewport):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/carousel.html')
+                            page.wait_for_function("[...document.images].filter(i => i.offsetParent).every(i => i.complete && i.naturalWidth > 0)")
+                            page.evaluate("window.seen = []; document.addEventListener('ui-carousel', e => seen.push(e.detail))")
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), viewport['width'])
+                            sizes = page.eval_on_selector_all('.ui-carousel-go, .ui-carousel-dot', 'bs => bs.map(b => { const r = b.getBoundingClientRect(); return [r.width, r.height, r.right] })')
+                            self.assertTrue(all(w >= 44 and h >= 44 and right <= viewport['width'] for w, h, right in sizes), sizes)
+                            self.assertEqual(self.shown(page), [[0], [0], '1/3 ●○○'])
+                            prev, nxt = page.locator('[data-ui-carousel-go="prev"]'), page.locator('[data-ui-carousel-go="next"]')
+                            expect(prev).to_be_disabled()
+                            image = page.locator('[data-ui-slide]:not([hidden]) img')
+                            if touch:
+                                session = context.new_cdp_session(page)
+                                nxt.tap()
+                                self.assertEqual(self.shown(page), [[1], [1], '2/3 ○●○'])
+                                box = page.locator('[data-ui-slide]:not([hidden]) img').bounding_box()
+                                y = box['y'] + box['height'] / 2
+                                self.swipe(session, 300, 100, y)                                        # ⬅ a finger to the left: the next slide
+                                self.assertEqual(self.shown(page), [[2], [2], '3/3 ○○●'])
+                                expect(nxt).to_be_disabled()
+                                self.swipe(session, 300, 100, y)                                        # the last slide: no further
+                                self.assertEqual(self.shown(page), [[2], [2], '3/3 ○○●'])
+                                self.swipe(session, 100, 300, y)                                        # ➡ back
+                                self.assertEqual(self.shown(page), [[1], [1], '2/3 ○●○'])
+                                self.swipe(session, 200, 230, y)                                        # too short
+                                self.swipe(session, 200, 260, y, y - 120)                               # mostly up and down: the page's own
+                                self.assertEqual(self.shown(page), [[1], [1], '2/3 ○●○'])
+                                page.locator('[data-ui-carousel-to="0"]').tap()
+                                self.assertEqual(self.shown(page), [[0], [0], '1/3 ●○○'])
+                                self.assertEqual(page.evaluate('seen'), [{'index': i, 'count': 3} for i in (1, 2, 1, 0)])
+                            else:
+                                image.click()                                                           # a mouse press or drag on the slide is not a swipe
+                                box = image.bounding_box()
+                                page.mouse.move(box['x'] + 250, box['y'] + 60)
+                                page.mouse.down()
+                                page.mouse.move(box['x'] + 50, box['y'] + 60, steps=4)
+                                page.mouse.up()
+                                self.assertEqual(self.shown(page), [[0], [0], '1/3 ●○○'])
+                                session = context.new_cdp_session(page)
+                                pen = lambda kind, x, y: session.send('Input.dispatchMouseEvent', {'type': kind, 'x': box['x'] + x, 'y': box['y'] + y, 'button': 'left',
+                                                                                                   'buttons': 0 if kind == 'mouseReleased' else 1, 'clickCount': 1, 'pointerType': 'pen'})
+                                for x0, y0, x1, y1 in ((250, 20, 190, 140), (250, 60, 50, 60)):                 # a pen: mostly down is not a swipe; to the left is
+                                    pen('mousePressed', x0, y0)
+                                    pen('mouseMoved', x1, y1)
+                                    pen('mouseReleased', x1, y1)
+                                self.assertEqual(self.shown(page), [[1], [1], '2/3 ○●○'])
+                                prev.click()
+                                nxt.click()
+                                nxt.click()
+                                self.assertEqual(self.shown(page), [[2], [2], '3/3 ○○●'])
+                                expect(nxt).to_be_disabled()
+                                expect(page.locator('[data-ui-carousel]')).to_be_focused()            # ➡️ went off under the focus: the slider keeps it
+                                page.keyboard.press('ArrowLeft')
+                                self.assertEqual(self.shown(page), [[1], [1], '2/3 ○●○'])
+                                page.keyboard.press('Home')
+                                self.assertEqual(self.shown(page), [[0], [0], '1/3 ●○○'])
+                                page.keyboard.press('End')
+                                page.keyboard.press('ArrowRight')
+                                self.assertEqual(self.shown(page), [[2], [2], '3/3 ○○●'])
+                                page.keyboard.press('Control+Home')                                     # a shortcut with a modifier is the browser's
+                                page.keyboard.press('a')
+                                self.assertEqual(self.shown(page), [[2], [2], '3/3 ○○●'])
+                                page.locator('[data-ui-carousel-to="1"]').focus()
+                                page.keyboard.press('Enter')
+                                self.assertEqual(self.shown(page), [[1], [1], '2/3 ○●○'])
+                                page.keyboard.press('Enter')                                           # the current dot again: nothing new to say
+                                self.assertEqual(page.evaluate('seen'), [{'index': i, 'count': 3} for i in (1, 0, 1, 2, 1, 0, 2, 1)])
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), viewport['width'])
+                            self.assertEqual(errors, [])
+                            context.close()
+                    page = browser.new_page(viewport={'width': 390, 'height': 844})            # nine dots wrap onto a second line on a phone
+                    page.goto(origin + '/many.html')
+                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), 390)
+                    self.assertTrue(all(r <= 390 for r in page.eval_on_selector_all('.ui-carousel-bar button', 'bs => bs.map(b => b.getBoundingClientRect().right)')))
+                    page.close()
+                    page = browser.new_page(viewport={'width': 390, 'height': 844})            # wrap, a text field in a slide, and binding twice
+                    errors = []
+                    page.on('pageerror', lambda error: errors.append(str(error)))
+                    page.goto(origin + '/linked.html')
+                    page.wait_for_function('window.carouselApi')
+                    page.evaluate("carouselApi.bindCarousel(); carouselApi.bindCarousel(document)")
+                    expect(page.locator('[data-ui-carousel-go="prev"]')).to_be_enabled()
+                    page.locator('[data-ui-carousel-go="prev"]').click()                       # bound once: one click is one step, round to the last
+                    self.assertEqual(self.shown(page), [[2], [2], '3/3 ○○●'])
+                    page.locator('[data-ui-carousel-go="next"]').click()
+                    self.assertEqual(self.shown(page), [[0], [0], '1/3 ●○○'])
+                    page.evaluate("document.querySelector('[data-ui-slide]:not([hidden]) figcaption').append(Object.assign(document.createElement('input'), {value: 'abc'}))")
+                    page.locator('[data-ui-carousel] input').focus()
+                    page.keyboard.press('ArrowLeft')                                            # the text field keeps its arrows
+                    self.assertEqual(self.shown(page), [[0], [0], '1/3 ●○○'])
+                    self.assertEqual(page.evaluate("carouselApi.showSlide(document.querySelector('[data-ui-carousel]'), 1)"), 1)
+                    self.assertEqual(self.shown(page), [[1], [1], '2/3 ○●○'])
+                    self.assertEqual(errors, [])
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
 class ShowcaseBrowserTests(unittest.TestCase):
     """The app shell in Chromium: sections switch with no reload, the rail gives way to the bottom bar, nothing overflows, every theme reads."""
 
