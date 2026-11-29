@@ -10653,7 +10653,9 @@ def pylab_html(*, sources: str, module: str, pyodide: str, presets: Sequence[Map
     ``stimulate(item, 1)`` ⚡. ``actions`` chooses the buttons (``run``, ``step``, ``reset``, ``pick``, ``stimulate``, ``dims``). Calls go one at a
     time in the order asked; the section is ``aria-busy`` while any waits and gets ``data-pylab-ready`` once the first load answered. ``presets``
     are ``{"label", "text"}``; the first is loaded. ``sources=""`` draws the desk only (nothing to run yet: the status says so). ``title=""``
-    leaves the heading to the page around it."""
+    leaves the heading to the page around it. If initialization, loading, or worker communication fails (or the page is left), the lab stops,
+    clears ``data-pylab-ready`` and discards queued operations. The user can apply the current definition to start a new experiment; lost
+    operations are not replayed. Stateful controls stay disabled until that load succeeds."""
     if not re.fullmatch(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*", module or ""):
         raise ValueError("module is a dotted Python name")
     if not (pyodide.startswith("https://") and pyodide.endswith("/")) or any(c.isspace() for c in pyodide):
@@ -10720,7 +10722,7 @@ export const pylabError = (error) => "⚠️ " + String(error?.message ?? error)
 export function bindPylab(root, {workerClient, Worker = globalThis.Worker} = {}) {
   const cfg = JSON.parse(root.querySelector("[data-pylab-config]").textContent);
   const $ = (name) => root.querySelector("[data-pylab-" + name + "]");
-  let room = null, booting = null, timer = null, queue = Promise.resolve(), waiting = 0;
+  let room = null, booting = null, timer = null, queue = Promise.resolve(), waiting = 0, ready = false, generation = 0;
   const busy = () => root.setAttribute("aria-busy", String(waiting > 0));
   const plot = (el, figure) => Plotly.react(el, figure.data, {...figure.layout, autosize: true, margin: {t: 48, l: 48, r: 16, b: 40},
     paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)", font: {...figure.layout?.font, color: getComputedStyle(el).color},
@@ -10749,7 +10751,8 @@ export function bindPylab(root, {workerClient, Worker = globalThis.Worker} = {})
       }));
     }
   }
-  function boot() {                                                // 🔁 a stopped room (an error, a timeout) comes up again on the next call
+  function boot() {                                                // 🔁 only an explicit load starts a replacement room
+    if (booting) return booting;
     if (room && !room.closed) return Promise.resolve(room);
     booting ??= Promise.resolve().then(async () => {
       const url = URL.createObjectURL(new Blob([PYLAB_ROOM], {type: "text/javascript"}));
@@ -10757,14 +10760,29 @@ export function bindPylab(root, {workerClient, Worker = globalThis.Worker} = {})
         room = workerClient(new Worker(url, {type: "module"}));
         await room.request(["boot", [cfg.pyodide, new URL(cfg.sources, location.href).href, cfg.module]], {timeoutMs: 180000}).promise;
         return room;
-      } finally { URL.revokeObjectURL(url); booting = null; }
+      } catch (error) { room?.close(error); throw error; }
+      finally { URL.revokeObjectURL(url); booting = null; }
     });
     return booting;
   }
   function act(name, ...args) {                                    // 🧵 one call at a time, in the order asked
+    const turn = generation;
     waiting++; busy();
-    queue = queue.then(async () => show(await (await boot()).request([name, args]).promise))
-      .catch((error) => { stop(); $("status").textContent = pylabError(error); })
+    queue = queue.then(async () => {
+      if (turn !== generation) return;
+      if (name !== "load" && (!ready || room?.closed)) return restart();
+      const client = name === "load" ? await boot() : room;
+      if (turn !== generation) return;
+      const result = await client.request([name, args]).promise;
+      if (turn !== generation) return;
+      show(result);
+      if (name === "load") setReady(true);
+    }).catch((error) => {
+      if (turn !== generation) return;
+      stop();
+      if (room?.closed || !ready || name === "load") restart(room?.closed ? undefined : pylabError(error));
+      else $("status").textContent = pylabError(error);
+    })
       .finally(() => { waiting--; busy(); });
     return queue;
   }
@@ -10772,7 +10790,24 @@ export function bindPylab(root, {workerClient, Worker = globalThis.Worker} = {})
     if (timer !== null) clearInterval(timer);
     timer = null;
     if ($("run")) $("run").textContent = "▶️ 開始";
-    if ($("step")) $("step").disabled = !room;
+    if ($("step")) $("step").disabled = !ready;
+  }
+  function setReady(value) {
+    ready = value;
+    for (const name of ["run", "step", "reset", "pick", "stimulate", "dims", "item"]) if ($(name)) $(name).disabled = !ready;
+    for (const input of $("knobs").querySelectorAll("input")) input.disabled = !ready;
+    if (ready) root.dataset.pylabReady = "true";
+    else delete root.dataset.pylabReady;
+  }
+  function restart(message = "⚠️ 実験が停止しました") {
+    generation++;                                                // old queued actions never reach a new experiment
+    room?.close();
+    setReady(false);
+    stop();
+    if ($("dims")) { $("dims").setAttribute("aria-pressed", "false"); $("dims").textContent = "🧊 3D"; }
+    busy();
+    $("load").disabled = !cfg.sources || !globalThis.Plotly;
+    $("status").textContent = message + "。「適用」で、現在の定義から実験を最初からやり直せます。";
   }
   const shown = () => !document.hidden && (root.checkVisibility?.() ?? true);   // 👀 no ticks while nobody looks
   const on = (name, handler, type = "click") => $(name)?.addEventListener(type, handler);
@@ -10806,20 +10841,20 @@ export function bindPylab(root, {workerClient, Worker = globalThis.Worker} = {})
     if (room) $("load").click();
   }, "change");
   async function start() {
+    const turn = generation;
     if (!cfg.sources) return;                                      // nothing to run: the markup says so
     waiting++; busy();
     try {
       if (!globalThis.Plotly) await new Promise((ok, fail) => document.head.append(Object.assign(document.createElement("script"),
         {src: cfg.plotly, onload: ok, onerror: () => fail(new Error("plotly.js"))})));
-      await boot();
-      for (const button of root.querySelectorAll("button[data-pylab-run],button[data-pylab-step],button[data-pylab-reset],"
-        + "button[data-pylab-pick],button[data-pylab-stimulate],button[data-pylab-dims],button[data-pylab-load]")) button.disabled = false;
+      $("load").disabled = false;
+      if (turn !== generation) return;
       await act("load", $("text").value);
-      root.dataset.pylabReady = "true";
     } catch (error) { $("status").textContent = "⚠️ 🐍 を読み込めない: " + (error?.message ?? error); }
     finally { waiting--; busy(); }
   }
-  addEventListener("pagehide", () => room?.close());
+  setReady(false);
+  addEventListener("pagehide", () => restart("実験を終了しました"));
   start();
   return {act, stop, get room() { return room; }};
 }
