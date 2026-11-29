@@ -20395,8 +20395,8 @@ the host when it loads (ui-view-frame {name, frame}); globalThis.uiViews {mount,
 export function bindViews(){
  const views=[...document.querySelectorAll('[data-ui-view]')],names=views.map(v=>v.id),home=document.getElementById('home')||views[0];let current='',lead=JSON.parse(home?.dataset.about||'[]').length;
  if(!views.length||globalThis.uiViews)return globalThis.uiViews;
- const mark=()=>{const door=document.querySelector('[data-door-select]');if(!door?.options.length)return;   // 🚪 where you are: the place inside the view (#tokyo) if it has a row, else the view (🏠: no row of its own)
-  const at=name=>name&&[...door.options].find(o=>o.value.endsWith('#'+name));let here='';try{here=decodeURIComponent(location.hash.slice(1))}catch(e){}door.value=(at(here)||at(current)||door.options[0]).value};
+ const mark=()=>{const door=document.querySelector('[data-door-select]');if(!door?.options.length)return;   // 🚪 where you are: the place inside the view (#tokyo) if it has a row, else the view, else the page the door marks as this one, else its first (🏠: no row of its own)
+  const at=name=>name&&[...door.options].find(o=>o.value.endsWith('#'+name));let here='';try{here=decodeURIComponent(location.hash.slice(1))}catch(e){}door.value=(at(here)||at(current)||door.querySelector('option:disabled')||door.options[0]).value};
  const inside=(view,target,fragment)=>{const frame=view.querySelector('iframe');if(!frame)return(document.getElementById(target)||view).scrollIntoView();
   const go=()=>{if(location.hash===fragment)frame.contentWindow.location.replace('about:srcdoc'+fragment)};
   if(frame.dataset.ready)go();else frame.addEventListener('load',go,{once:true})};   // 🖼️ a framed app's own #section

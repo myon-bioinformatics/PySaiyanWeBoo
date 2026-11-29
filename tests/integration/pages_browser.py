@@ -3049,6 +3049,34 @@ class ChromeBrowserTests(unittest.TestCase):
         built = ui.add_part(built, ui.component_parts('chrome', {'board': {'title': 'TOOLS', 'items': [{'text': '🎞 GIF'}]}}), at='top', scope='.ui-chrome')
         return ui.add_part(built, ui.component_parts('door', door, foot=True, size=True), scope='.ui-door-foot')
 
+    def test_the_door_of_a_page_of_views_keeps_its_own_page_when_a_view_has_no_row(self):
+        """🚪 On a page of views that is one page of a larger site (the door lists the site's pages, not the views): whichever view shows,
+        the door stays on the page it marks as this one — not on its first row, which is another page."""
+        view = lambda name: {'source': f'{name}.html', 'document': f'<!doctype html><html><head><title>{name}</title></head><body><main><h1>{name}</h1></main></body></html>'}
+        door = {'schema': 'web-ui-door/1', 'current': './screen.html', 'k': 0, 'pages': [
+            {'emoji': '🏠', 'label': 'Home', 'href': './other.html'}, {'emoji': '🛰️', 'label': 'Screen', 'href': './screen.html'}]}
+        built = ui.render_document(trusted_html='', title='🛰️ Screen', css=ui.bundled_css())
+        built = ui.add_part(built, ui.component_parts('views', [view('alpha'), view('beta')], at='screen.html', home={'title': '🛰️ Screen', 'about': 'short'}))
+        built = ui.add_part(built, ui.component_parts('door', door, foot=True, size=True), scope='.ui-door-foot')
+        server, origin = serve_pages({'screen.html': built})
+        chosen = "(s => [s.value, s.options[s.selectedIndex].textContent])(document.querySelector('.ui-door-foot select'))"
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    page = browser.new_page(viewport={'width': 560, 'height': 480})
+                    for address in ('/screen.html', '/screen.html#beta', '/screen.html#alpha'):
+                        page.goto(origin + address)
+                        page.wait_for_function("globalThis.uiViews && uiViews.current")
+                        page.wait_for_timeout(100)
+                        self.assertEqual(page.evaluate(chosen)[0], './screen.html', address)
+                        self.assertTrue(page.evaluate(chosen)[1].startswith('🛰️ Screen'), address)
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
     def test_the_menu_is_the_view_that_shows_and_the_foot_stays_at_the_windows_foot(self):
         """☰ on a screen of views: the open view under its own name and its sections (a framed view: itself alone), ☆ keeps a
         section's address and ⭐ opens its view from anywhere; the rows stay shown beside a world's sheet; and on a short view the
