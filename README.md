@@ -186,11 +186,13 @@ A listener on `ui-door-leave` can cancel a trip (a "really leave?" guard) withou
 it. After the browser's own way back the pull-down shows the current page again, so the same door opens twice.
 `door_html(spec, foot=True, links=[{"emoji", "label", "href"}], size=True)` is that row as the page's foot (`.ui-door-foot`, it stays at the window's
 foot, on a page shorter than the window too): 🚪 and the pull-down, the links as icons (another site's opens apart) and 📦 the page's HTML size, which `stamp_page_size(page)` writes.
+📱 On a narrow window (600px or less) the pull-down takes 📦's room and a longer name ends in `…`.
 
 🧭 `page_doors(page)` reads the door's pages from a page itself: every place it leads to in one step, each named by the headings it
 stands under (`path`: up to two headings, then its `label`). A page with a `path` is listed under its first heading (an
 `<optgroup>`), its second heading leads its name (`🪐 エリア › 🗼 東京`), and pages under headings may share an emoji. A link
-added to the page is a door: nothing is listed twice by hand.
+added to the page is a door: nothing is listed twice by hand. 📱 On a narrow window the heading that leads a name is its emoji
+(`🪐 › 🗼 東京`; the whole name stays the row's `aria-label`), so the closed row shows the name.
 
 Clipboard shelf (`examples/clipboard-shelf.html`): paste text, a URL, Markdown or a Base64 image into a shelf that lives in the page only (no storage, no
 requests; a reload empties it). Python is the reference: `shelf_classify`, `markdown_plain`, `looks_like_image`, `decode_image_text` (strict: PNG, JPEG,
@@ -660,7 +662,7 @@ puts the way back first (🏠 portfolio · 🐙 GitHub); `add_back_nav(page, "OW
 guide looks and moves like the portfolio's pages: 📟 a board that says what the page is (its description, else a line any page can
 carry) and where the links lead, 🫧 the round face that follows the pointer, 🏠 (the first link) and the other links by their emoji,
 ⭐ ⚙️, ☰ the page's own sections, ⋯, and as the foot 🚪 the links and 📌 this page with 📦 its size. ⭐, 🌐 and 🎨 are kept per origin, so
-the guides and the portfolio share them. `add_back_nav(page, back, chrome=True)` and `add_site_chrome(page, links, title="GUIDE", site=None, views=None)` (a site of its own says its 🏠, emoji, board lines, names, 🚪 and foot in `site`; what the page declares is placed; `board_sentences` reads a description as the board does) give
+the guides and the portfolio share them. `add_back_nav(page, back, chrome=True)` and `add_site_chrome(page, links, title="GUIDE", site=None, views=None)` (a site of its own says its 🏠, emoji, board lines, names, 🚪 and foot in `site`, and on each of its pages `here`, which of 🚪's pages it is; what the page declares is placed; `board_sentences` reads a description as the board does) give
 them to a page built some other way; a page that has them keeps them, and without `chrome` the page is what it was.
 
 ⚙️ holds what every page shares: ⏯️ stop the board, 🌐 the language (11), 🎨 the colors (the page's own, or one of the themes for
@@ -673,7 +675,8 @@ own body, found by its words (a format such as `⌨️ x.py · 全 3 コマン�
 join them through the chrome's `words` (`{"GIF工房": ["GIF studio", …]}`, the ten other languages in order): on the board, in ☰ and 🚪,
 on a card, alone or with an emoji or an arrow around them.
 `shell_js(words, page)` is the script a world's shell and the chrome share (the catalogue, 🌐 `addWords` `sayIn` `sayAround`, the
-board, the menus, the cache): `chrome.js` builds on it, and a world's script starts with it, so a word is written once. The page's own words stay as written (the browser's own translate
+board, the menus, the cache): `chrome.js` builds on it, and a world's script starts with it, so a word is written once. A path of
+names (`🌍 村 › 🌲 森`) reads name by name. The page's own words stay as written (the browser's own translate
 reads them) and `<html lang>` says their language (`page_language`). A door relabels its pull-down; a page of its own hears `ui-lang`
 on `document`. The browser tests switch all eleven languages and fail on any word of these parts left behind, on the chrome and on a
 guide with a runbook and the full list.
@@ -842,7 +845,7 @@ waits); ▶️ does not tick while the lab is hidden. The module is the lab (git
 reactions on every bubble. The answer is the page's own: `webUiChat.bindChat(document, {respond})[0]` gives the controller (`say`, `bubble`, `ready`,
 `status`, `react`), and `respond(text, reply)` returns trusted HTML or writes through `reply.text()` / `reply.html()` while it streams.
 ⏳ `status(text, part)` shows a gauge under the line while something loads: `{value, max}` says how far, `{}` only that it is at work (no made-up
-percentage), and `status(text)` takes the gauge away. Reactions stay in
+percentage), and `status(text)` takes the gauge away. The gauge is the shared progress bar (`progress_html`'s look, busy.css); the status line is its label. Reactions stay in
 the page (`chat_react` in Python is the rule, `chatReact` in chat.js its twin) and every change is a `ui-chat-react` event, for a relay to share.
 🔗 `chat_html(share=True)`: your bubbles get 🔗, which puts the link to that message in the address bar and on the clipboard (✅, or 📋 where copying is
 refused) with a `ui-chat-link` event, and a page opened as `chat_link("chat.html", "/onto ギター")` (`chat.html#%2Fonto%20…`, `chatLink` in chat.js) sends
@@ -857,6 +860,7 @@ its scripts or styles without `'unsafe-inline'` gets the two hashes added to tha
 |---|---|
 | 🧰 `chrome` | `chrome_html({"id", "lang", "board", "home", "places", "tools", "settings", "screen"})`: the header and side of a page that is not a world. 📟 a board (title, a scrolling line, the clock `hh:mm:ss`, "in N min"), 🏠, ⭐ starred places of every page that shares the id (a page stars its own places too, a world's spots or a map's pins: `ui-chrome-fav` `{href, label, on, managed?}` adds or drops one, a path on the site or `https://` only. ⭐ shows the latest 32 saved entries. A star button removal emits `ui-chrome-fav-remove` `{id, href}` with the chrome ID and normalized URL. With `managed: true`, removals are remembered across pages and replayed when the owning page next publishes the entry. The owner clears its own favorite and acknowledges with `on: false, managed: true`), ⚙️ (⏯️ stops the board, 🌐 every word the chrome brings in 11 languages, 🎨 the colors), ☰ this page (itself 📍, its `h2`, the rows it gives; on a screen of views, the view that shows — `ui-chrome-view` `{name, root}` — under its own `#name` and its own `h2`, a section without an id becoming `#<view>-part-N`, which ⭐ and links open through `#<view>`; once bound it says `ui-chrome-ready`, and a screen that already showed its view says it again), ⋯ (⬆️ ⬇️) and up to 8 emoji of the page's own (`href`, `links`, `body`, in the head or the side). A row is `{label, href}`, `{label, key}` or `{label, key, options}`: a key row is an action, the chrome sends `ui-chrome-action` (`detail.key`) and the page answers, so one 💾 can offer every format it saves; an `options` row is a pull-down beside 🌐 and 🎨 (`detail.value` too; the page sets `[data-chrome-choice=key]` to what is in effect, such as a notation); a page declares its rows once (`chrome_rows_script`, read by `chrome_rows_of`) and a host places them with `chrome_hosting(spec, page, views)`: its own rows from the start, and on a screen of panels each view's rows while it shows (`ui-chrome-view` with the panel or the framed document, which also gets its keys), hiding what they `replaces`; a view that holds PySaiyanWeBoo's 💻 ⇄ 📱 switch gets its ⋯ row without declaring it, and a framed view follows ⚙️ 🎨; `settings` and `screen` are rows the page adds to ⚙️ (another layout, a mode) and ⋯ (a temporary shelf). ⭐ and 🌐 are kept in this browser; nothing is sent |
 | 🧰 `views` | `views_html([{"source", "document", "name", "title", "about", "framed", "repository"}, …], at="tools/index.html", site=…, home={"title", "heading", "about"}, reserved=…)`: one page of many views. 🏠 `#home` lists them, `#name` shows one, `#section` opens the view that holds it. A view is an inert `<template>` until first opened, then its scripts run in the page's order; links are rebased from where each document was written (`source`) to the page (`at`). `framed` (by default: a document with its own Content-Security-Policy) runs an app that owns its document (its CSP, its ids) in an `<iframe srcdoc>`: its files load from the site's root, its #links stay in it, its links to the page's views open them. The tab shows the view's title, 🚪 points at it, 📟 the board says what it is (`about`), the chrome hears which view shows (`ui-chrome-view`). 🆔 One owner per id: a joined view that shares one stops the build, unless it names its `repository` (⏸ in its place). The host hears `ui-view-frame` {name, frame} when a framed view loads and moves with `uiViews.show(view)`. |
+| 🔗 `shared_modules` | `shared_modules(page, "./vendor/web-ui", ("ui.js", "records.js", "async-task.js"))`: one copy of each shared module on a page that joins self-contained documents. An inline module that starts with the exact text of one of the named modules (served at `base/js/<name>`) imports that file and keeps its own code (`import {bindCopy} from ".../ui.js"; bindCopy();`); one whose code needs the module's inside, or declares a name it exports, stays inline. |
 | 🗂️ `tabs` | `tabs_html([(label, html), …], id="profile")`: 2..8 tabs with no script (radio inputs and labels). A panel's animations start each time it is shown, so a bar can grow on its own when its tab opens. The page spec's `tabs` block is the same markup; a page that links its own sheets adds `tabs_css()` |
 
 ```python
@@ -945,7 +949,7 @@ and `row_statuses=` on `table()` / `data_table()` so `status_filter()` narrows t
 🏷️ Facets narrow the same list together with the text and the state: items carry `data-facet-KEY` (`facet_value(values)`, or
 `row_facets=[{key: values}]` on `table()` / `data_table()`), `facet_filter(target, key, options, id=, label=)` is a select and
 `facet_toggle(target, key, id=, label=, off=)` a checkbox ("🕰️ show the past too" is `off="now"`). `draft_select(..., status=True)` makes
-a select the state of its card or table row. records.js binds each element once, and a board inside a `views_html` view mounts
+a select the state of its card or table row. records.js binds each element once (once per page, even when two copies of the module run), and a board inside a `views_html` view mounts
 when the view first opens (load records.js before views.js); the parent's 🛰️ audit dashboard is built this way.
 
 <img src="docs/demo/component-operations.gif" width="240" alt="An audit view on a phone: a heading with its stamp, a notice, the table narrowed to failed rows by the state filter and by search, then the green and purple themes without a reload">

@@ -49,8 +49,10 @@ function items(target){return target.tBodies?[...target.tBodies].flatMap(body=>[
 /** Show the items of target whose text has the query, whose data-status is status (when given) and, for each facets key with a value, whose data-facet-KEY lists it ("|" between values); returns the number still shown. */
 export function filterItems(target,query="",status="",facets={}){const q=String(query||"").trim().toLowerCase(),wanted=Object.entries(facets).filter(([,v])=>v);let shown=0;for(const item of items(target)){const hit=(!q||item.textContent.toLowerCase().includes(q))&&(!status||item.dataset.status===status)&&wanted.every(([k,v])=>(item.getAttribute("data-facet-"+k)||"").split("|").includes(v));item.hidden=!hit;if(hit)shown++}return shown}
 /** input[data-ui-filter="#target"] (text), select[data-ui-filter-status="#target"] (status) and the facets (select or checkbox[data-ui-filter-facet="#target"][data-ui-facet=KEY]: a select gives its value, a checkbox its value when checked and data-ui-facet-off when not) filter one target together; data-ui-filter-count="#out" receives the shown count. One run function per target. */
-/** 🔁 Each element is bound once, whichever mount() reaches it first: a page may mount the document, then each view as it opens. */
-const bound={};const fresh=(kind,list)=>{const seen=bound[kind]||(bound[kind]=new WeakSet());return[...list].filter(e=>!seen.has(e)&&seen.add(e))};
+/** 🔁 Each element is bound once, whichever mount() reaches it first: a page may mount the document, then each view as it opens; and
+ * whichever copy of this module does it: views joined into one page may inline it and import the file (two module instances), so
+ * the memory of what is bound is the page's, not the copy's. */
+const bound=globalThis[Symbol.for("pysaiyanweboo.records.bound")]||(globalThis[Symbol.for("pysaiyanweboo.records.bound")]={});const fresh=(kind,list)=>{const seen=bound[kind]||(bound[kind]=new WeakSet());return[...list].filter(e=>!seen.has(e)&&seen.add(e))};
 export function bindFilter(root=document){const targets=new Map();for(const control of fresh("filter",[...root.querySelectorAll("input[data-ui-filter]"),...root.querySelectorAll("select[data-ui-filter-status]"),...root.querySelectorAll("[data-ui-filter-facet]")])){const target=root.querySelector(control.dataset.uiFilter||control.dataset.uiFilterStatus||control.dataset.uiFilterFacet);if(!target)continue;const t=targets.get(target)||{text:null,status:null,count:null,facets:[]};targets.set(target,t);if(control.dataset.uiFilterFacet!==undefined)t.facets.push(control);else if(control.dataset.uiFilterStatus!==undefined)t.status=control;else t.text=control;if(control.dataset.uiFilterCount)t.count=root.querySelector(control.dataset.uiFilterCount)}const facet=c=>c.type==="checkbox"?(c.checked?c.value:c.dataset.uiFacetOff||""):c.value;return[...targets].map(([target,t])=>{const run=()=>{const n=filterItems(target,t.text?t.text.value:"",t.status?t.status.value:"",Object.fromEntries(t.facets.map(c=>[c.dataset.uiFacet,facet(c)])));if(t.count)t.count.textContent=String(n)};if(t.text)t.text.addEventListener("input",run);if(t.status)t.status.addEventListener("change",run);for(const c of t.facets)c.addEventListener("change",run);target.addEventListener("ui-status",run);run();return run})}
 /** select[data-ui-status] (a step's state) writes its value to the closest [data-ui-item] (or table row) as data-status and its option's text to that item's [data-ui-status-tag], then tells the filters (event ui-status). */
 export function bindStatus(root=document){const fields=fresh("status",root.querySelectorAll("select[data-ui-status]"));for(const field of fields){const item=field.closest?field.closest("[data-ui-item],tr"):null;if(!item)continue;const tag=item.querySelector("[data-ui-status-tag]");const sync=()=>{item.dataset.status=field.value;const option=field.selectedOptions&&field.selectedOptions[0];if(tag)tag.textContent=option?option.textContent:field.value;item.dispatchEvent(new Event("ui-status",{bubbles:true}))};field.addEventListener("input",sync);field.addEventListener("change",sync);sync()}return fields}
@@ -1537,6 +1539,35 @@ def module_script(source: str, *, mode: str = "inline", nonce: str | None = None
     return _inline_script(source, nonce=nonce, module=True)
 
 
+def shared_modules(page: str, base: str, names: Sequence[str]) -> str:
+    """🔗 One copy of each shared module on a page: an inline ``<script type="module">`` that starts with the exact text of one of
+    ``names`` (``js_modules``, served at ``base/js/<name>``) imports that file instead and keeps the rest of its code, which reads the
+    names it uses from the import. A page that joins self-contained documents (``views_html``: a runbook inlines ui.js and
+    records.js, a pylab inlines async-task.js) then loads each module once — one download, one instance, so what a module binds
+    is bound once. A script whose rest uses something the module does not export, or declares a name it exports, stays inline."""
+    _require_local_script_path(base, label="base")
+    base = base.rstrip("/") or "."
+    base = base if base.startswith(("./", "../", "/")) or base in (".", "..") else "./" + base   # a path, not a bare module name
+    sources = sorted(((name, js_source(name)) for name in dict.fromkeys(names)), key=lambda item: -len(item[1]))
+
+    def share(match: re.Match) -> str:
+        body = match[1]
+        for name, source in sources:
+            if not body.startswith(source):
+                continue
+            rest = body[len(source):]
+            exported = set(re.findall(r"export\s+(?:async\s+)?(?:function\*?|const|let|class)\s+([A-Za-z_$][\w$]*)", source))
+            own = set(re.findall(r"(?:^|;[ \t]*)(?:async\s+)?(?:function\*?|const|let|var|class)\s+([A-Za-z_$][\w$]*)", source, re.M)) - exported
+            said = lambda word: re.search(rf"(?<![\w$.]){re.escape(word)}(?![\w$])", rest)
+            if any(said(word) for word in own) or any(re.search(rf"(?:function|const|let|var|class)\s+{re.escape(word)}(?![\w$])", rest) for word in exported):
+                return match[0]
+            used = sorted(word for word in exported if said(word))
+            target = f"{base}/js/{name}"
+            return _inline_script((f"import {{{','.join(used)}}} from {json.dumps(target)};" if used else f"import {json.dumps(target)};") + rest, nonce=None, module=True)
+        return match[0]
+    return re.sub(r'<script type="module">(.*?)</script>', share, page, flags=re.S)
+
+
 def module_csp_hash(source: str) -> str:
     """CSP sha256 source expression for an inline module's exact UTF-8 body."""
     digest = base64.b64encode(hashlib.sha256(source.encode("utf-8")).digest()).decode("ascii")
@@ -2353,12 +2384,14 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     (name → document), bring theirs while they show. ``site`` is what a site of its own says instead (all optional, data only):
     ``home`` (🏠's href, or false: none; default the first link), ``tools`` (the header's emoji, ``_chrome_tools``), ``items`` (the
     board's lines after the page's own; default the links), ``words`` (its names in 🌐's languages), ``door`` (🚪's pages, each
-    ``{emoji, label, href}``; default the links and 📌 this page) and ``foot`` (links after the pull-down, as ``door_html``'s)."""
+    ``{emoji, label, href}``; default the links and 📌 this page), ``here`` (with ``door``: the href, among them, of the page itself,
+    which 🚪 then shows as the current one — a site of several pages says it on each) and ``foot`` (links after the pull-down, as
+    ``door_html``'s)."""
     if '<div class="ui-door-foot">' in page:
         return page
     site = {} if site is None else site
-    if not isinstance(site, dict) or set(site) - {"home", "tools", "items", "words", "door", "foot"}:
-        raise ValueError("site has home, tools, items, words, door and foot")
+    if not isinstance(site, dict) or set(site) - {"home", "tools", "items", "words", "door", "here", "foot"} or ("here" in site and "door" not in site):
+        raise ValueError("site has home, tools, items, words, door (and here, one of its hrefs) and foot")
     least = 0 if "door" in site else 1
     if not isinstance(links, list) or not least <= len(links) <= 8 or any(not isinstance(l, dict) or set(l) != {"label", "href"} for l in links):
         raise ValueError(f"links lists {least} to 8 {{label, href}}")
@@ -2392,7 +2425,8 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     if lang == "ja":                                                       # render_document says en; a page in Japanese says so
         page = re.sub(r'<html lang="en"', '<html lang="ja"', page, count=1)
     pages = site.get("door") or [{"emoji": mark, "label": words[:40], "href": href} for mark, words, href in places] + [{"emoji": "📌", "label": name[:40] or title, "href": "./"}]
-    door = component_parts("door", {"schema": DOOR_SCHEMA, "k": 0, "pages": pages, **({} if "door" in site else {"current": "./"})},
+    door = component_parts("door", {"schema": DOOR_SCHEMA, "k": 0, "pages": pages,
+                                    **({"current": site["here"]} if "here" in site else {} if "door" in site else {"current": "./"})},
                            foot=True, size=True, **({"links": site["foot"]} if site.get("foot") else {}))
     return stamp_page_size(add_part(page, door))
 
@@ -6748,7 +6782,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "photo": {"html": "photo_html", "css": ("photo.css",), "js": ("photo.js",)},
     "studio": {"html": "studio_html", "css": ("studio.css",), "js": ("composition.js", "studio-audio.js")},
     "source": {"html": "source_panel_html", "css": ("source.css",), "js": ("source.js",)},
-    "chat": {"html": "chat_html", "css": ("chat.css",), "js": ("chat.js",)},
+    "chat": {"html": "chat_html", "css": ("chat.css", "busy.css"), "js": ("chat.js",)},   # busy.css: its gauge is the shared progress bar
     "showcase": {"html": "showcase_html", "css": ("showcase_css",), "js": ("ui.js", "records.js"), "mount": "bindTheme();bindToggles();bindCopy();", "spec": "showcase_validate"},
     "tempclip": {"html": "tempclip_html", "css": ("shelf.css",), "js": ("shelf.js",)},
     "curl": {"html": "curl_panel_html", "css": (), "js": ("curl.js",)},
@@ -6780,7 +6814,7 @@ def component_parts(name: str, /, *args: Any, **kwargs: Any) -> dict[str, str]:
     css = "".join(_COMPONENT_CSS[n](*args) if n in _COMPONENT_CSS else css_source(n) for n in part["css"])
     js = "".join(js_source(n) for n in part["js"])
     if name == "chrome" and "data-ui-chat" in html:                    # 💬 a chat among the header's emoji: its sheet and its script too
-        css, js = css + css_source("chat.css"), js_source("chat.js") + "\n" + js
+        css, js = css + "".join(css_source(n) for n in COMPONENTS["chat"]["css"]), js_source("chat.js") + "\n" + js
     return {"html": html, "css": css, "js": js + ("\n" + part["mount"] + "\n" if part.get("mount") else "")}
 
 
@@ -9459,7 +9493,7 @@ def chat_html(*, chat_id: str = "chat", placeholder: str = "", chips: Sequence[s
             f'<p class="ui-muted" role="status" data-chat-status>{escape(status)}</p></section>')
 
 
-_CSS["chat.css"] = ("@layer components{.ui-chat{display:flex;flex-direction:column;gap:8px}.ui-chat-progress{width:100%;height:8px;accent-color:var(--ui-accent)}"
+_CSS["chat.css"] = ("@layer components{.ui-chat{display:flex;flex-direction:column;gap:8px}"
                     ".ui-chat-log{display:flex;flex-direction:column;gap:8px;height:48vh;min-height:240px;overflow:auto;padding:8px;"
                     "border:1px solid var(--ui-border);border-radius:var(--ui-radius)}"
                     ".ui-chat-msg{max-width:min(100%,720px);padding:8px 16px;border-radius:var(--ui-radius);overflow-wrap:anywhere}"
@@ -9517,8 +9551,9 @@ function makeChat(box){const $=s=>box.querySelector(s),log=$("[data-chat-log]"),
   paint(chat,node);log.append(node);scroll();return node};
  chat.react=(node,emoji,who="me",on=null)=>react(chat,node,emoji,who,on);
  // ⏳ status(text, part): the line says it. With ``part`` a gauge shows under it: {value, max} how far, {} only that it is at work.
+ // The gauge is the shared progress bar (progress_html's, busy.css): the line above it is its label.
  chat.status=(text,part)=>{line.textContent=text;let bar=line.nextElementSibling;if(!bar?.matches("[data-chat-progress]"))bar=null;
-  if(part&&!bar){bar=Object.assign(document.createElement("progress"),{className:"ui-chat-progress"});bar.dataset.chatProgress="";line.after(bar)}
+  if(part&&!bar){bar=Object.assign(document.createElement("progress"),{className:"ui-progress-bar"});bar.dataset.chatProgress="";line.after(bar)}
   if(!bar)return;bar.hidden=!part;bar.setAttribute("aria-label",text);
   if(part?.max>0){bar.max=part.max;bar.value=Math.min(Math.max(part.value||0,0),part.max)}else bar.removeAttribute("value")};
  chat.ready=(on=true)=>{send.disabled=!on;send.textContent=on?"➤":"⏳";box.dataset.chatReady=String(!!on);chat.fromLink()};
@@ -19615,7 +19650,9 @@ _CSS["door.css"] = ("@layer components{.ui-door label{display:block;margin:8px 0
                     "border-radius:var(--ui-radius)}"
                     ".ui-door-extras{display:flex;align-items:center;gap:8px;margin:0;padding:0 8px;font-size:.75rem;white-space:nowrap}"
                     ".ui-door-extras a{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;font-size:1.25rem;"
-                    "text-decoration:none}}")
+                    "text-decoration:none}"
+                    # 📱 a narrow window: the pull-down takes 📦's room (the name it shows is what the row is for), and a longer name ends in …
+                    ".ui-door-foot select{text-overflow:ellipsis}@media(max-width:600px){.ui-door-foot .ui-door-size{display:none}}}")
 
 # 🧰 chrome_html(): the sheet (plain rules: a page's own label{…} or details{…} must not reshape the chrome) and the module.
 # Every rule waits for .ui-chrome (:where adds no specificity): the sheet is in bundled_css(), and a world's own ui-world-* rules
@@ -19742,7 +19779,9 @@ export function addWords(rows,site=false){for(const[k,r]of Object.entries(rows||
 addWords({...CHROME_TEXT});
 const sayWord=(lang,text)=>{const t=text.trim();if(!t)return null;if(WORD.has(t))return text.replace(t,()=>chromeWord(lang,WORD.get(t)));
  const[,lead,core,trail]=t.match(/^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{N}]*)$/su);if(core!==t&&WORD.has(core))return text.replace(t,()=>lead+chromeWord(lang,WORD.get(core))+trail);   // "🎞 GIF工房", "地図へ →"
- for(const[key,at,re]of FORMS){const m=t.match(re);if(m){const a=[];at.forEach((n,i)=>{a[n]=m[i+1]});return text.replace(t,()=>chromeWord(lang,key,...a))}}return null};
+ for(const[key,at,re]of FORMS){const m=t.match(re);if(m){const a=[];at.forEach((n,i)=>{a[n]=m[i+1]});return text.replace(t,()=>chromeWord(lang,key,...a))}}
+ if(t.includes(' › ')){const names=t.split(' › '),said=names.map(n=>sayWord(lang,n));if(said.some(w=>w!==null))return text.replace(t,()=>said.map((w,i)=>w??names[i]).join(' › '))}   // "🌍 村 › 🌲 森": a path of names, name by name
+ return null};
 export const sayIn=(root,lang,mine=()=>true)=>{const pick=m=>m[lang]||m.en||m.ja;for(const n of root.querySelectorAll('[data-t],[data-labels],[data-texts]')){if(!mine(n))continue;
  if(n.dataset.t||n.dataset.labels){const w=n.dataset.labels?pick(JSON.parse(n.dataset.labels)):chromeWord(lang,n.dataset.t);n.setAttribute('aria-label',w);if(n.hasAttribute('title')||n.matches('button'))n.setAttribute('title',w)}
  if(n.dataset.texts){n.textContent=pick(JSON.parse(n.dataset.texts));n.dir='auto'}}
@@ -20407,10 +20446,12 @@ export function doorOptions(door,seed=door.seed){const stable=door.pages.filter(
 const safe=href=>{try{const u=new URL(href,location.href);return u.protocol==="http:"||u.protocol==="https:"}catch(e){return false}};
 export function bindDoor(root=document){return[...root.querySelectorAll("[data-ui-door]")].map(box=>{
  const door=JSON.parse(box.dataset.door),$=s=>box.querySelector(s),select=$("[data-door-select]"),status=$("[data-door-status]")??{};let seed=door.seed;   // a compact door has no status line
+ const narrow=matchMedia("(max-width:600px)"),icon=h=>{const m=h.split(" ")[0];return m!==h&&/^[^\p{L}\p{N}]+$/u.test(m)?m:null};   // 📱 a narrow window: a heading that leads a name is its emoji ("🪐 › 🏫 学校"), so the closed row shows the name
  const fill=()=>{const lang=box.dataset.lang,words=box.dataset.words?JSON.parse(box.dataset.words):{},said=h=>{const[m,...w]=h.split(" ");return words[w.join(" ")]?m+" "+words[w.join(" ")]:h};let group=null,at="";   // 🧭 a page under headings: its first is the group, its second leads its name
-  select.replaceChildren(...doorOptions(door,seed).flatMap(o=>{const[first="",...second]=o.path??[],op=document.createElement("option");op.value=o.href;op.textContent=second.map(h=>said(h)+" › ").join("")+o.emoji+" "+(o.labels?.[lang]||words[o.label]||o.label)+(o.current?box.dataset.here??" (current)":"");if(o.current){op.selected=true;op.disabled=true}
+  select.replaceChildren(...doorOptions(door,seed).flatMap(o=>{const[first="",...second]=o.path??[],op=document.createElement("option"),name=o.emoji+" "+(o.labels?.[lang]||words[o.label]||o.label),lead=f=>second.map(h=>f(h)+" › ").join("");op.value=o.href;op.textContent=lead(h=>narrow.matches&&icon(h)||said(h))+name+(o.current?box.dataset.here??" (current)":"");if(narrow.matches&&second.some(icon))op.setAttribute("aria-label",lead(said)+name);if(o.current){op.selected=true;op.disabled=true}
    if(!first){group=null;at="";return[op]}if(first===at){group.append(op);return[]}at=first;group=document.createElement("optgroup");group.label=said(first);group.append(op);return[group]}))};
- box.addEventListener("ui-lang",fill);   // 🌐 a chrome on the page set data-lang, data-here and data-words (its catalogue there)
+ const again=()=>{const at=select.value;fill();if(at)select.value=at};   // the same rows in other words: the row it showed stays (a view's place, set by views.js)
+ box.addEventListener("ui-lang",again);narrow.addEventListener("change",again);   // 🌐 a chrome on the page set data-lang, data-here and data-words (its catalogue there); 📱 the window got narrow or wide
  select.addEventListener("change",()=>{const href=select.value,page=door.pages.find(p=>p.href===href);if(!page||href===door.current)return;
   const stay=!box.dispatchEvent(new CustomEvent("ui-door-leave",{cancelable:true,bubbles:true,detail:{href,emoji:page.emoji,label:page.label}}));
   if(stay){fill();status.textContent="Staying here.";return}
