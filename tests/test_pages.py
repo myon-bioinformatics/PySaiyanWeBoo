@@ -7066,6 +7066,7 @@ def test_a_bubble_is_a_frame_with_one_slot_for_any_content():
 
 @pytest.mark.parametrize("args,kwargs,word", [
     (("t",), {"trusted_html": "<b>t</b>"}, "not both"), (("t",), {"side": "left"}, "side"), (("t",), {"id": "1x"}, "element id"),
+    (("t",), {"speaker": ""}, "speaker is nonempty"), (("t",), {"speaker": " \t"}, "speaker is nonempty"), (("t",), {"speaker": 3}, "speaker is nonempty"),
 ])
 def test_a_bubble_refuses(args, kwargs, word):
     with pytest.raises(ValueError, match=re.escape(word)):

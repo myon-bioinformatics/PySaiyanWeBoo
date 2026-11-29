@@ -3197,7 +3197,8 @@ def bubble_html(text: str = "", *, trusted_html: str | None = None, speaker: str
                 id: str | None = None) -> str:
     """💬 A speech bubble that stands beside the body text (#269 投稿3-15). It is a frame with one slot (``data-ui-slot``): escaped
     ``text``, or any ``trusted_html`` — a card, an image, a text frame, a list — and ``speaker`` names who says it (escaped). On a PC
-    (≥700px wide) bubble.css floats it to the ``side`` of the text that follows ("end" or "start", about 40% wide) with its tail toward
+    (≥700px wide) bubble.css floats it to the ``side`` of the text that follows ("end" or "start" of the line, so right and left in a
+    left-to-right page and the other way round in a right-to-left one; about 40% wide) with its tail toward
     the text; on a phone it takes the full width between paragraphs with its tail up toward the text above. Wide content (images, tables)
     is scaled or wrapped inside the slot. No script and no motion; anything focusable in the slot stays in the Tab order. Other code
     (for example a face that speaks) writes into ``[data-ui-slot]`` of the bubble by ``id`` without knowing it is a bubble."""
@@ -3205,6 +3206,8 @@ def bubble_html(text: str = "", *, trusted_html: str | None = None, speaker: str
         raise ValueError("pass either text or trusted_html, not both")
     if side not in ("end", "start"):
         raise ValueError('a bubble side is "end" or "start"')
+    if speaker is not None and (not isinstance(speaker, str) or not speaker.strip()):
+        raise ValueError("a bubble speaker is nonempty text (or None)")
     who = "" if speaker is None else f'<p class="ui-bubble-who">{escape(speaker)}</p>'
     body = escape(text) if trusted_html is None else trusted_html
     ident = "" if id is None else f' id="{_element_id(id)}"'
@@ -3213,19 +3216,21 @@ def bubble_html(text: str = "", *, trusted_html: str | None = None, speaker: str
 
 
 _CSS["bubble.css"] = (
-    "@layer components{.ui-bubble{position:relative;background:var(--ui-panel);color:var(--ui-fg);border:1px solid var(--ui-border);"
-    "border-radius:var(--ui-radius);padding:.75rem 1rem;margin:1.25rem 0 1rem;overflow-wrap:anywhere}"
-    ".ui-bubble::before{content:\"\";position:absolute;width:.9rem;height:.9rem;background:inherit;border:1px solid var(--ui-border);"
-    "border-color:var(--ui-border) transparent transparent var(--ui-border);transform:rotate(45deg);top:-.5rem;left:1.5rem}"
+    "@layer components{.ui-bubble{--ui-bubble-edge:var(--ui-border);position:relative;background:var(--ui-panel);color:var(--ui-fg);"
+    "border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:.75rem 1rem;margin:1.25rem 0 1rem;overflow-wrap:anywhere}"
+    ".ui-bubble::before{content:\"\";position:absolute;width:.9rem;height:.9rem;background:inherit;border:1px solid transparent;"
+    "border-block-start-color:var(--ui-bubble-edge);border-inline-start-color:var(--ui-bubble-edge);transform:rotate(45deg);"
+    "top:-.5rem;inset-inline-start:1.5rem}.ui-bubble:dir(rtl)::before{transform:rotate(-45deg)}"
     ".ui-bubble-who{margin:0 0 .25rem;font-weight:600;color:var(--ui-muted)}"
     ".ui-bubble-slot>:first-child{margin-top:0}.ui-bubble-slot>:last-child{margin-bottom:0}"
     ".ui-bubble-slot img,.ui-bubble-slot video,.ui-bubble-slot svg,.ui-bubble-slot canvas{max-width:100%;height:auto}"
     ".ui-bubble-slot table{display:block;max-width:100%;overflow-x:auto}"
-    "@media(min-width:700px){.ui-bubble{float:right;clear:right;width:min(40%,24rem);margin:.25rem 0 1rem 1.5rem}"
-    ".ui-bubble::before{top:1rem;left:-.5rem;border-color:transparent transparent var(--ui-border) var(--ui-border)}"
-    ".ui-bubble[data-ui-side=start]{float:left;clear:left;margin:.25rem 1.5rem 1rem 0}"
-    ".ui-bubble[data-ui-side=start]::before{left:auto;right:-.5rem;border-color:var(--ui-border) var(--ui-border) transparent transparent}}"
-    "@media(forced-colors:active){.ui-bubble::before{forced-color-adjust:none;background:Canvas;border-color:CanvasText transparent transparent CanvasText}}}\n")
+    "@media(min-width:700px){.ui-bubble{float:inline-end;clear:inline-end;width:min(40%,24rem);margin-block:.25rem 1rem;margin-inline:1.5rem 0}"
+    ".ui-bubble::before{top:1rem;inset-inline-start:-.5rem;border-block-start-color:transparent;border-block-end-color:var(--ui-bubble-edge)}"
+    ".ui-bubble[data-ui-side=start]{float:inline-start;clear:inline-start;margin-inline:0 1.5rem}"
+    ".ui-bubble[data-ui-side=start]::before{inset-inline-start:auto;inset-inline-end:-.5rem;border-color:transparent;"
+    "border-block-start-color:var(--ui-bubble-edge);border-inline-end-color:var(--ui-bubble-edge)}}"
+    "@media(forced-colors:active){.ui-bubble{--ui-bubble-edge:CanvasText}.ui-bubble::before{forced-color-adjust:none;background:Canvas}}}\n")
 
 
 def checkbox(label: str, *, id: str, checked: bool = False) -> str:

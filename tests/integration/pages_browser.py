@@ -3916,6 +3916,63 @@ class BubbleBrowserTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+    EDGES = ("b => { const s = getComputedStyle(b, '::before'), t = new DOMMatrix(s.transform), on = c => c !== 'rgba(0, 0, 0, 0)';"
+             " return [[on(s.borderTopColor), on(s.borderRightColor), on(s.borderBottomColor), on(s.borderLeftColor)],"
+             " Math.round(Math.atan2(t.b, t.a) * 180 / Math.PI), s.left, s.right] }")
+
+    def test_the_bubble_follows_the_writing_direction_and_keeps_its_corner_in_forced_colors(self):
+        """side= is logical: in a right-to-left page "end" is on the left and "start" on the right, and every tail still points at the
+        text (the square turns the other way and the coloured edges are logical), also when forced colours paint them CanvasText."""
+        from pysaiyanweboo import component_document
+        words = ' '.join(['The body text goes on and on so that it wraps around the bubble for a few lines on a wide screen.'] * 4)
+        page_html = component_document('bubble', 'A remark.', speaker='Myon', id='b1', document_title='Bubble')
+        page_html = page_html.replace('</main>', f'<p id="p1">{words}</p>{ui.bubble_html("Another.", side="start", id="b2")}<p id="p2">{words}</p></main>', 1)
+        rtl = re.sub(r'<html\b', '<html dir="rtl"', page_html, count=1)
+        server, origin = serve_pages({'ltr.html': page_html, 'rtl.html': rtl})
+        T, R, B, L = range(4)
+        corner = lambda *sides: [i in sides for i in range(4)]  # noqa: E731
+        # (page, width) -> (b1 edges, b1 turn, b2 edges, b2 turn): the coloured edges meet at the corner that points at the text
+        expected = {('ltr', 390): (corner(T, L), 45, corner(T, L), 45), ('rtl', 390): (corner(T, R), -45, corner(T, R), -45),
+                    ('ltr', 1440): (corner(L, B), 45, corner(T, R), 45), ('rtl', 1440): (corner(R, B), -45, corner(T, L), -45)}
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for (name, width), (edges1, turn1, edges2, turn2) in expected.items():
+                        for forced in ('none', 'active'):
+                            with self.subTest(page=name, width=width, forced=forced):
+                                page = browser.new_page(viewport={'width': width, 'height': 900}, forced_colors=forced)
+                                page.goto(f'{origin}/{name}.html')
+                                b1, b2, main = page.locator('#b1'), page.locator('#b2'), page.locator('main').bounding_box()
+                                got1, got2 = b1.evaluate(self.EDGES), b2.evaluate(self.EDGES)
+                                self.assertEqual(got1[:2], [edges1, turn1])
+                                self.assertEqual(got2[:2], [edges2, turn2])
+                                if forced == 'active':
+                                    colour = b1.evaluate("b => getComputedStyle(b, '::before').borderTopColor" if edges1[T] else
+                                                         "b => getComputedStyle(b, '::before').borderBottomColor")
+                                    self.assertEqual(colour, page.evaluate("c => { const e = document.body.appendChild(document.createElement('i'));"
+                                                                           " e.style.color = c; return getComputedStyle(e).color }", 'CanvasText'))
+                                if width == 1440:
+                                    box1, box2 = b1.bounding_box(), b2.bounding_box()
+                                    middle = main['x'] + main['width'] / 2
+                                    end_left = name == 'rtl'
+                                    self.assertEqual(box1['x'] + box1['width'] < middle, end_left)       # "end" follows the direction
+                                    self.assertEqual(box2['x'] + box2['width'] < middle, not end_left)
+                                    for bubble, para in ((b1, '#p1'), (b2, '#p2')):
+                                        lines, clear = bubble.evaluate(self.BESIDE, page.locator(para).element_handle())
+                                        self.assertGreater(lines, 1)
+                                        self.assertTrue(clear)
+                                    self.assertEqual(got1[3 if end_left else 2], '-8px')                  # the tail sticks out toward the text
+                                    self.assertEqual(got2[2 if end_left else 3], '-8px')
+                                else:
+                                    self.assertEqual(got1[3 if name == 'rtl' else 2], '24px')
+                                page.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
 
 class DoorBrowserTests(unittest.TestCase):
     """Door-to-Door in Chromium: the page's seeded draw, notation and pull-down equal Python's, and the pull-down really goes there."""
