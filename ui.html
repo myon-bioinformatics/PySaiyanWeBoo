@@ -499,6 +499,22 @@ for (const face of (typeof document === 'undefined' ? [] : document.querySelecto
   document.documentElement.addEventListener('pointerleave', e => {if (e.pointerType !== 'touch') rest()});
   window.addEventListener('blur', rest);
   reduced.addEventListener('change', rest);
+  const target = face.dataset.uiGazeSpeaks ? document.getElementById(face.dataset.uiGazeSpeaks) : null;
+  if (target) {
+    const slot = target.querySelector('[data-ui-slot]') || target;
+    const lines = JSON.parse(face.dataset.uiGazeLines);
+    let line = -1;
+    if (!slot.hasAttribute('aria-live')) slot.setAttribute('aria-live', 'polite');
+    const say = content => {
+      slot.replaceChildren(content);
+      target.hidden = false;
+      face.dataset.speaking = '';
+    };
+    face.addEventListener('ui-gaze-say', event => say(event.detail));
+    face.addEventListener('click', () => {
+      if (lines.length) say(lines[line = (line + 1) % lines.length]);
+    });
+  }
   face.addEventListener('click', () => {
     if (!reduced.matches) eyes.animate([
       {transform:'scaleY(1)'}, {transform:'scaleY(.12)',offset:.4}, {transform:'scaleY(1)'}

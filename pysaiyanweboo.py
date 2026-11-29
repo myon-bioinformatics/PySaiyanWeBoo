@@ -24363,11 +24363,23 @@ _INDEX_LAYOUT_CANDIDATES = {"schema": "web-ui-layout-candidates/1", "presets": {
 FRONT_RESERVED = "rooms"
 
 
-def gaze_avatar_html(*, label: str = "Blink") -> str:
-    """Button markup for the gaze-avatar component. The label names the blink action."""
+def gaze_avatar_html(*, label: str = "Blink", speaks: str | None = None, lines: Sequence[str] = ()) -> str:
+    """Button markup for the gaze-avatar component. The label names the blink action.
+
+    💬 ``speaks`` (#269 idea A) is the id of any element the face talks through — a bubble, a card, a text frame, a plain ``<p>``: no
+    particular component. Each press of the face (a tap, a click, Enter or Space) writes the next of ``lines`` (plain text, in turn) into
+    the element's ``[data-ui-slot]`` if it has one, or else into the element itself, shows the element if it was ``hidden`` and makes that
+    slot ``aria-live="polite"``. Page code can make it say anything else, text or a DOM node, with
+    ``face.dispatchEvent(new CustomEvent("ui-gaze-say", {detail}))``. The words appear at once, with no motion."""
     if not isinstance(label, str) or not label.strip():
         raise ValueError("the avatar label must be nonempty text")
-    return (f'<button type="button" class="ui-gaze" aria-label="{escape(label, quote=True)}">'
+    if not isinstance(lines, (list, tuple)) or not all(isinstance(line, str) and line.strip() for line in lines):
+        raise ValueError("the avatar lines are a list of nonempty strings")
+    if lines and speaks is None:
+        raise ValueError("lines need speaks=, the id of the element the face talks through")
+    talk = "" if speaks is None else (f' aria-controls="{_element_id(speaks)}" data-ui-gaze-speaks="{speaks}"'
+                                      f' data-ui-gaze-lines="{escape(json.dumps(list(lines), ensure_ascii=False), quote=True)}"')
+    return (f'<button type="button" class="ui-gaze" aria-label="{escape(label, quote=True)}"{talk}>'
             '<span class="ui-gaze-face" aria-hidden="true"><span class="ui-gaze-look">'
             '<span class="ui-gaze-eyes"></span></span></span></button>')
 
@@ -24437,6 +24449,22 @@ for (const face of (typeof document === 'undefined' ? [] : document.querySelecto
   document.documentElement.addEventListener('pointerleave', e => {if (e.pointerType !== 'touch') rest()});
   window.addEventListener('blur', rest);
   reduced.addEventListener('change', rest);
+  const target = face.dataset.uiGazeSpeaks ? document.getElementById(face.dataset.uiGazeSpeaks) : null;
+  if (target) {
+    const slot = target.querySelector('[data-ui-slot]') || target;
+    const lines = JSON.parse(face.dataset.uiGazeLines);
+    let line = -1;
+    if (!slot.hasAttribute('aria-live')) slot.setAttribute('aria-live', 'polite');
+    const say = content => {
+      slot.replaceChildren(content);
+      target.hidden = false;
+      face.dataset.speaking = '';
+    };
+    face.addEventListener('ui-gaze-say', event => say(event.detail));
+    face.addEventListener('click', () => {
+      if (lines.length) say(lines[line = (line + 1) % lines.length]);
+    });
+  }
   face.addEventListener('click', () => {
     if (!reduced.matches) eyes.animate([
       {transform:'scaleY(1)'}, {transform:'scaleY(.12)',offset:.4}, {transform:'scaleY(1)'}

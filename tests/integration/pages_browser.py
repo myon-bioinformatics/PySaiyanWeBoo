@@ -3012,6 +3012,83 @@ class ChatShareBrowserTests(unittest.TestCase):
             server.shutdown()
 
 
+class GazeSpeaksBrowserTests(unittest.TestCase):
+    """gaze_avatar_html(speaks=, lines=) (#269 idea A) in Chromium on a phone (390x844, taps) and a PC (1440x900, clicks, Enter and Space):
+    the face talks through any element by id — a hidden frame with a generic [data-ui-slot] appears and takes the lines in turn, a card
+    without a slot takes them itself, page code can make it say a DOM node, a missing target is harmless; the words appear without motion."""
+
+    def test_the_face_speaks_through_a_slot_a_card_or_page_code_by_tap_click_and_keys(self):
+        from pysaiyanweboo import component_document
+        page_html = component_document('gaze-avatar', label='Ren', speaks='say', lines=['First line', 'Second line'], document_title='Speaks')
+        extra = (ui.gaze_avatar_html(label='Card face', speaks='card', lines=['Card line'])
+                 + ui.gaze_avatar_html(label='Lost face', speaks='nobody', lines=['Nobody hears'])
+                 + ui.gaze_avatar_html(label='Quiet face', speaks='quiet') + ui.gaze_avatar_html(label='Plain face')
+                 + '<p id="quiet">Quiet</p><p id="undefined">Untouched</p>'
+                 + '<div id="say" class="frame" hidden><p>Ren</p><div data-ui-slot></div></div>'
+                 + '<article id="card" class="ui-card" aria-live="assertive">Waiting</article>')
+        page_html = page_html.replace('</main>', extra + '</main>', 1)
+        server, origin = serve_pages({'speaks.html': page_html})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for viewport, touch in (({'width': 390, 'height': 844}, True), ({'width': 1440, 'height': 900}, False)):
+                        with self.subTest(viewport=viewport):
+                            page = browser.new_page(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/speaks.html')
+                            face = page.get_by_role('button', name='Ren', exact=True)
+                            frame, slot, card = page.locator('#say'), page.locator('#say [data-ui-slot]'), page.locator('#card')
+                            expect(face).to_have_attribute('data-gaze-bound', '')
+                            expect(face).to_have_attribute('aria-controls', 'say')
+                            expect(frame).to_be_hidden()
+                            expect(slot).to_have_attribute('aria-live', 'polite')                   # the slot announces what is said ...
+                            expect(card).to_have_attribute('aria-live', 'assertive')                # ... unless the page chose otherwise
+                            self.assertIsNone(face.get_attribute('data-speaking'))
+                            page.add_script_tag(content=ui.js_source('gaze-avatar.js'), type='module')   # loaded twice: still one voice
+                            press = (lambda target: target.tap()) if touch else (lambda target: target.click())
+                            press(face)
+                            expect(frame).to_be_visible()
+                            expect(slot).to_have_text('First line')
+                            expect(frame.locator('p')).to_have_text('Ren')                           # only the slot is replaced
+                            expect(face).to_have_attribute('data-speaking', '')
+                            if touch:
+                                press(face)
+                                expect(slot).to_have_text('Second line')
+                                press(face)
+                            else:
+                                face.focus()
+                                page.keyboard.press('Enter')
+                                expect(slot).to_have_text('Second line')
+                                page.keyboard.press('Space')
+                            expect(slot).to_have_text('First line')                                  # the lines go round
+                            press(page.get_by_role('button', name='Card face'))
+                            expect(card).to_have_text('Card line')                                   # no slot: the element itself
+                            page.get_by_role('button', name='Card face').evaluate("""face => {
+                                const img = Object.assign(document.createElement('img'), {alt: 'a picture', width: 40, height: 40});
+                                face.dispatchEvent(new CustomEvent('ui-gaze-say', {detail: img})) }""")
+                            expect(card.get_by_role('img', name='a picture')).to_have_count(1)        # page code can say a node ...
+                            face.evaluate("face => face.dispatchEvent(new CustomEvent('ui-gaze-say', {detail: '<b>text</b>'}))")
+                            expect(slot).to_have_text('<b>text</b>')                                  # ... or text, never parsed as HTML
+                            press(page.get_by_role('button', name='Lost face'))                     # a missing target is harmless
+                            press(page.get_by_role('button', name='Quiet face'))                    # no lines: a press says nothing
+                            press(page.get_by_role('button', name='Plain face'))                    # no speaks: it talks to no one
+                            expect(page.locator('#quiet')).to_have_text('Quiet')
+                            expect(page.locator('#undefined')).to_have_text('Untouched')
+                            self.assertIsNone(page.locator('#undefined').get_attribute('aria-live'))
+                            self.assertEqual(page.evaluate("document.querySelector('#say').getAnimations({subtree: true}).length"
+                                                           " + document.querySelector('#card').getAnimations({subtree: true}).length"), 0)
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), viewport['width'])
+                            self.assertEqual(errors, [])
+                            page.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
 class ChromeBrowserTests(unittest.TestCase):
     """🧰 The chrome and 🚪 the door's foot on two pages of one site, as add_part puts them: the clock counts seconds, ☰ is this page
     (itself, its sections), ⭐ and 🌐 follow through the door to the next page, ⋯ ⬇️ goes to the end, and a phone or a desktop keeps
