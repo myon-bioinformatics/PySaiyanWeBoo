@@ -7337,6 +7337,24 @@ def test_scroll_regions_are_marked_in_python_and_enhanced_by_one_module():
     assert sheet in ui.bundled_css()
 
 
+def test_toast_region_keeps_its_live_lines_and_the_module_shows_and_closes():
+    """🍞 toast_html (#269 07): a polite status line and an alert line that are always there, an empty list, and the close words for toast.js."""
+    assert ui.toast_html() == (
+        '<section class="ui-toasts" data-ui-toasts aria-label="通知" data-ui-toast-close="閉じる"><p class="ui-toast-live" role="status" aria-live="polite" data-ui-toast-polite></p>'
+        '<p class="ui-toast-live" role="alert" data-ui-toast-alert></p><ol class="ui-toast-list" data-ui-toast-list></ol></section>')
+    assert ui.toast_html(label='"N"', close="<x>", id="news").startswith(
+        '<section class="ui-toasts" data-ui-toasts aria-label="&quot;N&quot;" data-ui-toast-close="&lt;x&gt;" id="news">')
+    for kwargs in ({"label": ""}, {"close": " "}, {"label": 1}, {"id": "a b"}):
+        with pytest.raises(ValueError):
+            ui.toast_html(**kwargs)
+    sheet, module = ui.css_source("toast.css"), ui.js_source("toast.js")
+    assert sheet in ui.bundled_css() and "#" not in sheet and "animation" not in sheet and "transition" not in sheet   # tokens only, nothing moves
+    assert "min-width:44px;min-height:44px" in sheet and "pointer-events:none" in sheet
+    assert "export function showToast(" in module and "export function toastTimeout(" in module and 'addEventListener("ui-toast"' in module
+    assert "MIN_MS=6000,PER_CHARACTER_MS=80,MAX_MS=20000" in module and "textContent" in module and "innerHTML" not in module   # text, never markup
+    assert ui.COMPONENTS["toast"] == {"html": "toast_html", "css": ("toast.css",), "js": ("toast.js",)}
+
+
 def test_the_dial_is_a_registered_component():
     assert ui.css_source("dial.css") == "@layer components{" + ui.DIAL_CSS + "}" and ui.css_source("dial.css") in ui.bundled_css()
     assert ui.js_source("dial.js").rstrip().endswith('if(typeof document!=="undefined")bindDial();')
