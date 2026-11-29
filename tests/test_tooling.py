@@ -2110,6 +2110,7 @@ def test_guide_inputs_read_the_pages_workflow_and_guide_site_places_the_assets(t
         "jobs:\n  pages:\n    uses: o/r/.github/workflows/reusable-pages-static.yml@main\n    with:\n      guide_page: docs/guide.page.json\n"
         "      guide_assets: >-\n        docs/demos=demos\n        favicon.ico=favicon.ico\n      guide_brand: X\n", encoding="utf-8")
     assert pysaiyanweboo.guide_inputs(folded)["assets"] == ["docs/demos=demos", "favicon.ico=favicon.ico"]   # FFSS's >- list
+    assert pysaiyanweboo.guide_inputs(folded)["brand"] == "X"
     (tmp_path / "docs/evidence").mkdir(parents=True)
     (tmp_path / "docs/shots").mkdir()
     (tmp_path / "docs/evidence/browser.gif").write_bytes(b"GIF89a")
@@ -2119,6 +2120,14 @@ def test_guide_inputs_read_the_pages_workflow_and_guide_site_places_the_assets(t
     written = pysaiyanweboo.guide_site(site=tmp_path / "site", root=tmp_path, **pysaiyanweboo.guide_inputs(tmp_path))
     assert (tmp_path / "site/guide/demos/browser.gif").read_bytes() == b"GIF89a" and (tmp_path / "site/guide/shots/a.png").is_file()
     assert tmp_path / "site/guide/index.html" in written
+    store = tmp_path / "cccc/cacherecycle.py"                       # ♻️ guide_brand: CaChereCyCle's sync, as the workflow runs it
+    store.parent.mkdir()
+    store.write_text("import sys, pathlib\nargs = sys.argv[2:]\ncache = pathlib.Path(args[args.index('--cache') + 1])\n"
+                     "for pair in args[:args.index('--cache')]:\n    (cache / pair.split('=')[0]).write_text(pair)\n"
+                     "(cache / '.cacherecycle.json').write_text('{}')\n", encoding="utf-8")
+    pysaiyanweboo.guide_site(tmp_path / "docs/guide.page.json", tmp_path / "branded", root=tmp_path, brand="X", cacherecycle=store)
+    assert (tmp_path / "branded/favicon.png").read_text() == "favicon.png=X.favicon" and (tmp_path / "branded/icon-512.png").is_file()
+    assert not (tmp_path / "branded/.cacherecycle.json").exists()
     import pytest
     for bad in ({"assets": ["nodest"]}, {"dir": "../out"}):
         with pytest.raises(ValueError):

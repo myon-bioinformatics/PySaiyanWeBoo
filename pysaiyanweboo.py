@@ -8,7 +8,7 @@ only as an explicit subprocess helper for pytest/CI one-liners.
 """
 from __future__ import annotations
 
-import argparse, ast, base64, binascii, colorsys, errno, hashlib, heapq, hmac, http.client, http.server, importlib.util, io, json, math, os, posixpath, random, re, shlex, shutil, struct, subprocess, sys, time, unicodedata, urllib.error, urllib.request, xml.etree.ElementTree as ET, zlib
+import argparse, ast, base64, binascii, colorsys, errno, hashlib, heapq, hmac, http.client, http.server, importlib.util, io, json, math, os, posixpath, random, re, shlex, shutil, struct, subprocess, sys, tempfile, time, unicodedata, urllib.error, urllib.request, xml.etree.ElementTree as ET, zlib
 from collections import Counter, defaultdict; from datetime import date, datetime, timezone; from decimal import Decimal; from html import escape, unescape; from pathlib import Path; from typing import Any, Sequence; from urllib.parse import parse_qsl, quote, urlsplit, urlunsplit
 
 THEMES = ("modern", "github-like")
@@ -2693,13 +2693,13 @@ def feature_modules(name: str, root: Any = ".") -> list[Path]:
     return []
 
 
-_GUIDE_INPUT = re.compile(r"^\s+(guide_page|guide_assets|guide_features|guide_features_config|guide_dir):[ \t]*(.*?)[ \t]*(?:#.*)?$", re.M)
+_GUIDE_INPUT = re.compile(r"^\s+(guide_page|guide_assets|guide_brand|guide_features|guide_features_config|guide_dir):[ \t]*(.*?)[ \t]*(?:#.*)?$", re.M)
 
 
 def guide_inputs(root: Any = ".") -> dict[str, Any]:
     """📘 What a repository tells the Pages workflow about its guide: the ``guide_*`` inputs of the job in ``.github/workflows/``
     that calls ``reusable-pages-static.yml`` — ``page``, ``assets`` (``SRC=DEST`` pairs), ``features`` (a list; ``["-"]``: none),
-    ``features_config`` and ``dir`` — so a laptop builds the guide from the same words CI does (``guide_site(**guide_inputs())``).
+    ``features_config``, ``dir`` and ``brand`` (a CaChereCyCle id) — so a laptop builds the guide from the same words CI does (``guide_site(**guide_inputs())``).
     ``{}`` when no workflow builds one."""
     for path in sorted((Path(root) / ".github" / "workflows").glob("*.y*ml")):
         text = path.read_text(encoding="utf-8")
@@ -2724,12 +2724,13 @@ def guide_inputs(root: Any = ".") -> dict[str, Any]:
         return {"page": Path(root) / found["page"], **({"assets": found["assets"].split()} if found.get("assets") else {}),
                 **({"features": found["features"].split()} if found.get("features") else {}),
                 **({"features_config": Path(root) / found["features_config"]} if found.get("features_config") else {}),
-                **({"dir": found["dir"]} if found.get("dir") else {})}
+                **({"dir": found["dir"]} if found.get("dir") else {}), **({"brand": found["brand"]} if found.get("brand") else {})}
     return {}
 
 
 def guide_site(page: Any, site: Any, *, repository: str | None = None, features: Any = None, features_config: Any = None,
-               root: Any = ".", layouts: Any = None, log: Any = None, assets: Any = None, dir: str = "") -> list[Path]:
+               root: Any = ".", layouts: Any = None, log: Any = None, assets: Any = None, dir: str = "", brand: str | None = None,
+               cacherecycle: Any = None) -> list[Path]:
     """📘 A repository's guide, the one the Pages workflow publishes, in one call (CLI: ``--page page.json --site DIR``): the page
     (``index.html``) and its spec (``guide.page.json``) under ``site``, everything decided as CI decides it, so it builds the same
     on a laptop.
@@ -2738,8 +2739,10 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
     neither is given, the repository's own module (``feature_modules``); 🤖 runbook steps marked ``run: true`` run in ``root`` first;
     📲 a spec with an ``icon`` gets icon-180/192/512.png, the manifest and its Base64 cache (``home_screen``); ``repository`` puts
     the way back first (🏠 the owner's portfolio · 🐙 the repository). ``assets`` (``SRC=DEST`` pairs, SRC under ``root``) are copied
-    in first, a folder whole, as the workflow's ``guide_assets``; ``dir`` puts the guide one folder down (``guide_dir``).
-    Returns the files written."""
+    in first, a folder whole, as the workflow's ``guide_assets``; ``dir`` puts the guide one folder down (``guide_dir``);
+    ♻️ ``brand`` (``guide_brand``) writes icon.png, favicon.png and icon-180/192/512.png from CaChereCyCle's store as the workflow
+    does, with ``cacherecycle`` (its ``cacherecycle.py``), else the one in ``root``, ``root/.cacherecycle`` or a ``CaChereCyCle``
+    checkout beside ``root``, else a shallow clone of it. Returns the files written."""
     page, root = Path(page), Path(root)
     site = Path(site) / dir if dir else Path(site)
     if dir and (dir.startswith("/") or ".." in Path(dir).parts):
@@ -2753,6 +2756,8 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
             shutil.copytree(root / source, site / target, dirs_exist_ok=True)
         else:
             shutil.copy2(root / source, site / target)
+    if brand:
+        _brand_icons(brand, site, cacherecycle, root, log)
     original = page.read_text(encoding="utf-8")
     spec = json.loads(original)
     if features and features_config:
@@ -2781,6 +2786,27 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
     for name, data in files.items():
         (site / name).write_bytes(data)
     return [site / name for name in files]
+
+
+def _brand_icons(brand: str, site: Path, cacherecycle: Any, root: Path, log: Any) -> None:
+    """♻️ guide_site's ``brand``: CaChereCyCle's ``sync`` of the icon and favicon into ``site``, the workflow's own command."""
+    near = [Path(cacherecycle)] if cacherecycle else [root / "cacherecycle.py", root / ".cacherecycle" / "cacherecycle.py",
+                                                       root.resolve().parent / "CaChereCyCle" / "cacherecycle.py"]
+    with tempfile.TemporaryDirectory(prefix="pswb-cacherecycle-") as clone:
+        cli = next((path for path in near if path.is_file()), None)
+        if cli is None and not cacherecycle:
+            fetched = subprocess.run(["git", "clone", "-q", "--depth", "1", "https://github.com/myon-bioinformatics/CaChereCyCle", clone],
+                                     capture_output=True)
+            cli = Path(clone) / "cacherecycle.py" if fetched.returncode == 0 else None
+        if cli is None:
+            if log:
+                print(f"♻️ {brand}: no cacherecycle.py: no brand icons", file=log)
+            return
+        site.mkdir(parents=True, exist_ok=True)
+        subprocess.run([sys.executable, "-S", str(cli), "sync", f"icon.png={brand}.icon", f"favicon.png={brand}.favicon",
+                        *(f"icon-{n}.png={brand}.icon@{n}:opaque" for n in (180, 192, 512)), "--cache", str(site)],
+                       check=True, stdout=subprocess.DEVNULL)
+        (site / ".cacherecycle.json").unlink(missing_ok=True)
 
 
 def add_features(spec: Any, module: str | os.PathLike[str], *, timeout: float = 30) -> dict:
