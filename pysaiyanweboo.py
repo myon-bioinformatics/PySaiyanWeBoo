@@ -6773,6 +6773,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "door": {"html": "door_html", "css": ("door.css",), "js": ("door.js",)},
     "toast": {"html": "toast_html", "css": ("toast.css",), "js": ("toast.js",)},
     "sheet": {"html": "sheet_html", "css": ("sheet.css",), "js": ("sheet.js",)},
+    "confirm": {"html": "confirm_html", "css": ("sheet.css", "confirm.css"), "js": ("sheet.js", "confirm.js")},
     "tabs": {"html": "tabs_html", "css": ("tabs_css",), "js": ()},
     "chrome": {"html": "chrome_html", "css": ("chrome.css",), "js": ("chrome.js",), "mount": "bindChrome();"},
     "views": {"html": "views_html", "css": ("views_css",), "js": ("views.js",), "mount": "bindViews();"},
@@ -6936,6 +6937,46 @@ if(typeof document!=="undefined"){
   });
   bindSheets();
 }
+"""
+
+
+def confirm_html(*, id: str, title: str, message: str, open_label: str, confirm_label: str = "確定", cancel_label: str = "やめる") -> str:
+    """✅ A confirm step (#269 投稿 2-06): a button opens a bottom sheet (``sheet_html``) that asks to confirm. Confirm and cancel are
+    buttons in a ``method=dialog`` form (so they close the sheet with no script too); ✕, Esc and the backdrop cancel. There is no swipe.
+    confirm.js (it binds itself, ``bindConfirm()``) sends ``ui-confirm`` with ``detail.confirmed``. Keyboard and a 44px target; no hover-only path."""
+    for name, text in (("title", title), ("message", message), ("open_label", open_label),
+                       ("confirm_label", confirm_label), ("cancel_label", cancel_label)):
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError(f"a confirm's {name} is some text")
+    key = _element_id(id)
+    body = (f'<p class="ui-confirm-message">{escape(message)}</p>'
+            f'<form method="dialog" class="ui-confirm-actions">'
+            f'<button type="submit" class="ui-button" value="confirm" data-ui-confirm-act="ok">{escape(confirm_label)}</button>'
+            f'<button type="submit" class="ui-button" value="cancel" data-ui-confirm-act="cancel">{escape(cancel_label)}</button>'
+            f'</form>')
+    return f'<div class="ui-confirm" data-ui-confirm="{key}">{sheet_html(body, id=key, title=title, open_label=open_label, close_label=cancel_label)}</div>'
+
+
+_CSS["confirm.css"] = (
+    "@layer components{.ui-confirm .ui-sheet-open,.ui-confirm-actions .ui-button{min-width:44px;min-height:44px}"
+    ".ui-confirm-message{margin:0;overflow-wrap:anywhere}"
+    ".ui-confirm-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 8px;align-items:center}"
+    ".ui-confirm-actions .ui-button:focus-visible{outline:2px solid var(--ui-accent)}}\n")
+
+_JS["confirm.js"] = r"""/* ✅ confirm_html (#269 投稿 2-06): a button opens a bottom sheet (sheet.js); confirm and cancel are method=dialog buttons (no swipe).
+   bindConfirm() sends ui-confirm (detail: {confirmed}) when the sheet closes. Nothing stored or sent. */
+const confirmMounted=new WeakSet();
+export function bindConfirm(root=document){
+  for(const box of root.querySelectorAll("[data-ui-confirm]")){
+    if(confirmMounted.has(box))continue;
+    confirmMounted.add(box);
+    const dialog=box.querySelector("dialog[data-ui-sheet]");
+    dialog.addEventListener("close",()=>{
+      box.dispatchEvent(new CustomEvent("ui-confirm",{bubbles:true,detail:{confirmed:dialog.returnValue==="confirm"}}));
+    });
+  }
+}
+if(typeof document!=="undefined")bindConfirm();
 """
 
 
