@@ -8896,7 +8896,7 @@ def chat_html(*, chat_id: str = "chat", placeholder: str = "", chips: Sequence[s
             f'<p class="ui-muted" role="status" data-chat-status>{escape(status)}</p></section>')
 
 
-_CSS["chat.css"] = ("@layer components{.ui-chat{display:flex;flex-direction:column;gap:8px}"
+_CSS["chat.css"] = ("@layer components{.ui-chat{display:flex;flex-direction:column;gap:8px}.ui-chat-progress{width:100%;height:8px;accent-color:var(--ui-accent)}"
                     ".ui-chat-log{display:flex;flex-direction:column;gap:8px;height:48vh;min-height:240px;overflow:auto;padding:8px;"
                     "border:1px solid var(--ui-border);border-radius:var(--ui-radius)}"
                     ".ui-chat-msg{max-width:min(100%,720px);padding:8px 16px;border-radius:var(--ui-radius);overflow-wrap:anywhere}"
@@ -8953,7 +8953,11 @@ function makeChat(box){const $=s=>box.querySelector(s),log=$("[data-chat-log]"),
   if(share&&who==="you"){const link=make("button",{type:"button",className:"ui-chat-link",textContent:"🔗"},{chatLink:""});link.setAttribute("aria-label","copy a link");bar.prepend(link)}
   paint(chat,node);log.append(node);scroll();return node};
  chat.react=(node,emoji,who="me",on=null)=>react(chat,node,emoji,who,on);
- chat.status=text=>{line.textContent=text};
+ // ⏳ status(text, part): the line says it. With ``part`` a gauge shows under it: {value, max} how far, {} only that it is at work.
+ chat.status=(text,part)=>{line.textContent=text;let bar=line.nextElementSibling;if(!bar?.matches("[data-chat-progress]"))bar=null;
+  if(part&&!bar){bar=Object.assign(document.createElement("progress"),{className:"ui-chat-progress"});bar.dataset.chatProgress="";line.after(bar)}
+  if(!bar)return;bar.hidden=!part;bar.setAttribute("aria-label",text);
+  if(part?.max>0){bar.max=part.max;bar.value=Math.min(Math.max(part.value||0,0),part.max)}else bar.removeAttribute("value")};
  chat.ready=(on=true)=>{send.disabled=!on;send.textContent=on?"➤":"⏳";box.dataset.chatReady=String(!!on);chat.fromLink()};
  chat.fromLink=()=>{if(!share||chat.shared||!chat.respond||send.disabled)return;chat.shared=true;   // #message: sent once, when the bot is in
   let text="";try{text=decodeURIComponent(location.hash.slice(1))}catch{return}if(text.trim()&&[...text].length<=2000)chat.say(text)};
@@ -18856,6 +18860,8 @@ _CSS["chrome.css"] = (
     # 💬 the chat's panel: a sheet over the window's foot (above the door's), and from 960px a column that stays beside the page
     ".ui-chrome [data-menu=chat] .ui-world-panel{position:fixed;top:auto;left:8px;right:8px;bottom:64px;display:flex;flex-direction:column;gap:8px;"
     "width:auto;height:min(72dvh,560px);max-height:none;padding:8px}.ui-chrome [data-chat-shut]{align-self:flex-end}"
+    ".ui-chrome [data-menu=chat]>summary{position:relative}"
+    ".ui-chrome [data-menu=chat]>summary[data-mark]:not([data-mark=''])::after{content:attr(data-mark);position:absolute;right:0;bottom:0;font-size:.75rem;line-height:1}"
     ".ui-chrome [data-menu=chat] .ui-chat{flex:1;min-height:0}.ui-chrome [data-menu=chat] .ui-chat-log{flex:1;height:auto;min-height:0}"
     ".ui-chrome [data-menu=chat] .ui-chat-form{position:static;padding:0;background:none}"
     ".ui-chrome .ui-world-side{flex-direction:row;padding:4px 8px 4px 0;border-left:0;background:none}"
@@ -19015,6 +19021,11 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
  const talk=el.querySelector('[data-menu=chat]');
  // It has an address, its box's id (#tools-chat): a link to it on this page opens it where you are, and a page opened at it starts with it open.
  if(talk){const box=talk.querySelector('[data-ui-chat]'),at=()=>{if(location.hash==='#'+box.id)talk.open=true};
+  // Its emoji wears the first sign of the chat's status line (💤 ⏳ ✅ ⚠️): what the chat is doing shows while it is shut, too.
+  const line=box.querySelector('[data-chat-status]'),sign=()=>{const text=line.textContent.trim(),
+    first=text&&(Intl.Segmenter?[...new Intl.Segmenter().segment(text)][0].segment:[...text][0]);
+   talk.firstElementChild.dataset.mark=/\p{Extended_Pictographic}/u.test(first)?first:''};
+  new MutationObserver(sign).observe(line,{childList:true,characterData:true,subtree:true});sign();
   talk.addEventListener('toggle',()=>{if(talk.open&&matchMedia('(pointer:fine)').matches)talk.querySelector('[data-chat-input]').focus();
    document.dispatchEvent(new CustomEvent('ui-chrome-chat',{detail:{open:talk.open,box}}))});
   talk.querySelector('[data-chat-shut]').addEventListener('click',()=>{talk.open=false});

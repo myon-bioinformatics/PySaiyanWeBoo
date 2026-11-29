@@ -2466,13 +2466,15 @@ class ChromeBrowserTests(unittest.TestCase):
 
     @staticmethod
     def talk():
-        """A page whose header holds 💬: the page answers, and starts its answerer (⏳ → ✅) the first time the chat opens."""
+        """A page whose header holds 💬: the page answers, and starts its answerer the first time the chat opens (💤, then ⏳ at
+        work, ⏳ half way with a gauge, ✅)."""
         answer = ("<script>document.addEventListener('ui-chrome-chat',e=>{(window.said??=[]).push(e.detail.open);if(!e.detail.open||window.bot)return;window.bot=1;"
-                  "setTimeout(()=>{const[chat]=webUiChat.bindChat(document,{respond:text=>'🗣 '+text.length+' 文字'});chat.status('✅ 🗣');chat.ready()},300)})</script>")
+                  "const[chat]=webUiChat.bindChat(document,{respond:text=>'🗣 '+text.length+' 文字'});chat.status('⏳ 🗣',{});"
+                  "setTimeout(()=>chat.status('⏳ 🗣 50%',{value:1,max:2}),400);setTimeout(()=>{chat.status('✅ 🗣');chat.ready()},800)})</script>")
         body = '<main class="ui-page"><h1>🎞 GIF</h1><p><a id="ask" href="#tools-chat">💬 やり方を聞く</a></p>' + ''.join(f'<h2>{p}</h2><p style="min-height:480px">{p}…</p>' for p in ('えらぶ', 'つくる')) + '</main>'
         built = ui.render_document(trusted_html=body + answer, title='🎞 GIF', css=ui.bundled_css())
         chrome = {'board': {'title': 'TOOLS', 'items': [{'text': '🎞 GIF'}]}, 'tools': {'💬': {'label': 'チャット', 'label_en': 'Chat', 'slot': 'side', 'chat': {
-            'placeholder': 'やり方を聞く', 'chips': [('❓ 使い方', 'このページの使い方は？')], 'ready': False, 'status': '⏳ 🗣'}}}}
+            'placeholder': 'やり方を聞く', 'chips': [('❓ 使い方', 'このページの使い方は？')], 'ready': False, 'status': '💤 🗣'}}}}
         built = ui.add_part(built, ui.component_parts('chrome', chrome), at='top', scope='.ui-chrome')
         door = {'schema': 'web-ui-door/1', 'current': './gif.html', 'k': 0, 'pages': [{'emoji': '🎞', 'label': 'GIF', 'href': './gif.html'}]}
         return ui.add_part(built, ui.component_parts('door', door, foot=True, size=True), scope='.ui-door-foot')
@@ -2482,7 +2484,9 @@ class ChromeBrowserTests(unittest.TestCase):
         starts its answerer then), and stays open while you work beside it: a click on the page does not shut it; ✕, Escape, its own
         emoji or another menu does, and the conversation is still there when it opens again. On a phone it is a sheet above the door's
         foot; from 960px a column beside the side bar that follows the scroll. Its address is its box's id: a link to ``#tools-chat``
-        opens it where you are, and a page opened at it starts with it open. ``PSWB_GIFS`` keeps component-chrome-chat.gif."""
+        opens it where you are, and a page opened at it starts with it open. ⏳ Its emoji wears the first sign of the status line
+        (💤 → ⏳ → ✅), shut or open, and ``status(text, part)`` shows a gauge under the line: at work ({}), how far ({value, max}),
+        none when done. ``PSWB_GIFS`` keeps component-chrome-chat.gif."""
         server, origin = serve_pages({'gif.html': self.talk()})
         is_open = "document.querySelector('.ui-chrome [data-menu=chat]').open"
         bubbles = "[...document.querySelectorAll('.ui-chrome .ui-chat-msg')].map(n => n.querySelector('.ui-chat-body').textContent)"
@@ -2500,9 +2504,20 @@ class ChromeBrowserTests(unittest.TestCase):
                     cam = ui.GifCamera(page)
                     self.assertFalse(page.evaluate(is_open))
                     self.assertIsNone(page.evaluate('window.bot ?? null'))                          # nothing starts before it is opened
+                    mark = "getComputedStyle(document.querySelector('.ui-chrome [data-menu=chat] > summary'), '::after').content"
+                    gauge = "(b => b && !b.hidden ? [b.hasAttribute('value'), b.value, b.max] : null)(document.querySelector('.ui-chrome [data-chat-progress]'))"
+                    self.assertEqual(page.evaluate(mark), '"💤"')                                   # 💤 its emoji says so while it is shut
+                    self.assertIsNone(page.evaluate(gauge))
                     cam.hold(500)
                     page.click('.ui-chrome [data-menu=chat] > summary')                             # 💬 opens: the page hears it, and starts
+                    page.wait_for_function(f"{mark} === '\"⏳\"'")                                  # ⏳ at work: a gauge with no number yet
+                    self.assertEqual(page.evaluate(gauge), [False, 0, 1])
+                    cam.hold(200)
+                    page.wait_for_function("document.querySelector('.ui-chrome [data-chat-status]').textContent === '⏳ 🗣 50%'")
+                    self.assertEqual(page.evaluate(gauge), [True, 1, 2])                            # … then how far
+                    cam.hold(200)
                     page.wait_for_function("document.querySelector('.ui-chrome [data-chat-status]').textContent === '✅ 🗣'")
+                    self.assertEqual([page.evaluate(mark), page.evaluate(gauge)], ['"✅"', None])    # ✅ done: the sign changes, the gauge goes
                     self.assertEqual(page.evaluate('window.said'), [True])
                     self.assertEqual(page.evaluate('document.activeElement.id'), 'tools-chat-input')
                     cam.hold(600)
@@ -2518,6 +2533,7 @@ class ChromeBrowserTests(unittest.TestCase):
                     self.assertTrue(page.evaluate(is_open))
                     page.click('.ui-chrome [data-menu=more] > summary')                             # another menu: one open at a time
                     page.wait_for_function('!' + is_open)
+                    self.assertEqual(page.evaluate(mark), '"✅"')                                   # shut, its emoji still says it is ready
                     cam.hold(500)
                     page.click('.ui-chrome [data-menu=chat] > summary')                             # … and the conversation is still there
                     self.assertEqual(len(page.evaluate(bubbles)), 4)
