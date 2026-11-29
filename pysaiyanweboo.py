@@ -10652,7 +10652,8 @@ def pylab_html(*, sources: str, module: str, pyodide: str, presets: Sequence[Map
     shown), ``reset()`` 🔄, ``view(dims, focus)`` (🧊 2D / 3D and 🎯 an item; None keeps either), ``retune(index, value)`` 🎛, ``pick(seed)`` 🎲 and
     ``stimulate(item, 1)`` ⚡. ``actions`` chooses the buttons (``run``, ``step``, ``reset``, ``pick``, ``stimulate``, ``dims``). Calls go one at a
     time in the order asked; the section is ``aria-busy`` while any waits and gets ``data-pylab-ready`` once the first load answered. ``presets``
-    are ``{"label", "text"}``; the first is loaded. ``sources=""`` draws the desk only (nothing to run yet: the status says so)."""
+    are ``{"label", "text"}``; the first is loaded. ``sources=""`` draws the desk only (nothing to run yet: the status says so). ``title=""``
+    leaves the heading to the page around it."""
     if not re.fullmatch(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*", module or ""):
         raise ValueError("module is a dotted Python name")
     if not (pyodide.startswith("https://") and pyodide.endswith("/")) or any(c.isspace() for c in pyodide):
@@ -10675,7 +10676,7 @@ def pylab_html(*, sources: str, module: str, pyodide: str, presets: Sequence[Map
     seed = ('<label>🎲 seed <input class="ui-input" type="number" value="1" min="0" max="4294967295" step="1" data-pylab-seed></label>'
             if "pick" in actions else "")
     return (f'<section class="ui-panel ui-pylab" data-ui-pylab aria-busy="{"true" if sources else "false"}">'
-            f'<script type="application/json" data-pylab-config>{config}</script><h2>{escape(title)}</h2>'
+            f'<script type="application/json" data-pylab-config>{config}</script>' + (f'<h2>{escape(title)}</h2>' if title else "") +
             '<div class="ui-pylab-row">' + (f'<label>📚 <select class="ui-input" data-pylab-preset aria-label="プリセット"></select></label>' if rows else "")
             + f'<label>{escape(item_label)} <select class="ui-input" data-pylab-item aria-label="項目"></select></label>{seed}</div>'
             '<div class="ui-pylab-row" data-pylab-knobs></div>'

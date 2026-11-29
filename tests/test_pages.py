@@ -9426,7 +9426,8 @@ def test_pylab_is_one_component_its_config_says_what_to_run():
     lean = ui.pylab_html(actions=("step", "reset"), **PYLAB)
     assert "data-pylab-step" in lean and "data-pylab-run" not in lean and "data-pylab-seed" not in lean and "data-pylab-preset" not in lean
     idle = ui.pylab_html(**{**PYLAB, "sources": ""})
-    assert 'aria-busy="false"' in idle and "⏸" in idle
+    assert 'aria-busy="false"' in idle and "⏸" in idle and "<h2>🐍 Python の実験台</h2>" in idle
+    assert "<h2" not in ui.pylab_html(title="", **PYLAB)                                     # the page around it names the lab
     for bad in ({"module": "flow-lab"}, {"pyodide": "http://x.test/py/"}, {"pyodide": "https://x.test/py"}, {"sources": "javascript:1"},
                 {"actions": ("run", "run")}, {"actions": ("fly",)}, {"interval_ms": 50}, {"presets": [{"label": "", "text": "x"}]},
                 {"presets": [{"label": "a"}]}):
