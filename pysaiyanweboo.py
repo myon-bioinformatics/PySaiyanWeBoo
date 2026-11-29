@@ -10652,11 +10652,12 @@ def pylab_html(*, sources: str, module: str, pyodide: str, presets: Sequence[Map
     shown), ``reset()`` 🔄, ``view(dims, focus)`` (🧊 2D / 3D and 🎯 an item; None keeps either), ``retune(index, value)`` 🎛, ``pick(seed)`` 🎲 and
     ``stimulate(item, 1)`` ⚡. A knob's ``min`` / ``max`` (inclusive, optional) become the input's own; a value the module refuses (an error)
     goes back to the one it holds. ``actions`` chooses the buttons (``run``, ``step``, ``reset``, ``pick``, ``stimulate``, ``dims``). Calls go one at a
-    time in the order asked; the section is ``aria-busy`` while any waits and gets ``data-pylab-ready`` once the first load answered. ``presets``
+    time in the order asked; the section is ``aria-busy`` while any waits and gets ``data-pylab-ready`` after a successful load. ``presets``
     are ``{"label", "text"}``; the first is loaded. ``sources=""`` draws the desk only (nothing to run yet: the status says so). ``title=""``
     leaves the heading to the page around it. If initialization, loading, or worker communication fails (or the page is left), the lab stops,
     clears ``data-pylab-ready`` and discards queued operations. The user can apply the current definition to start a new experiment; lost
-    operations are not replayed. Stateful controls stay disabled until that load succeeds."""
+    operations are not replayed. Stateful controls stay disabled until that load succeeds. Presets and files can prepare
+    the definition while stopped. Only applying it starts a new experiment."""
     if not re.fullmatch(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*", module or ""):
         raise ValueError("module is a dotted Python name")
     if not (pyodide.startswith("https://") and pyodide.endswith("/")) or any(c.isspace() for c in pyodide):
@@ -10723,7 +10724,7 @@ export const pylabError = (error) => "⚠️ " + String(error?.message ?? error)
 export function bindPylab(root, {workerClient, Worker = globalThis.Worker} = {}) {
   const cfg = JSON.parse(root.querySelector("[data-pylab-config]").textContent);
   const $ = (name) => root.querySelector("[data-pylab-" + name + "]");
-  let room = null, booting = null, timer = null, queue = Promise.resolve(), waiting = 0, ready = false, generation = 0, knobValues = [];
+  let room = null, timer = null, queue = Promise.resolve(), waiting = 0, ready = false, generation = 0, knobValues = [];
   const busy = () => root.setAttribute("aria-busy", String(waiting > 0));
   const plot = (el, figure) => Plotly.react(el, figure.data, {...figure.layout, autosize: true, margin: {t: 48, l: 48, r: 16, b: 40},
     paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)", font: {...figure.layout?.font, color: getComputedStyle(el).color},
@@ -10759,21 +10760,24 @@ export function bindPylab(root, {workerClient, Worker = globalThis.Worker} = {})
     });
     knobValues = v.knobs.map(({value}) => value);
   }
-  function boot() {                                                // 🔁 only an explicit load starts a replacement room
-    if (booting) return booting;
-    if (room && !room.closed) return Promise.resolve(room);
-    booting ??= Promise.resolve().then(async () => {
-      const url = URL.createObjectURL(new Blob([PYLAB_ROOM], {type: "text/javascript"}));
-      try {
-        room = workerClient(new Worker(url, {type: "module"}));
-        await room.request(["boot", [cfg.pyodide, new URL(cfg.sources, location.href).href, cfg.module]], {timeoutMs: 180000}).promise;
-        return room;
-      } catch (error) { room?.close(error); throw error; }
-      finally { URL.revokeObjectURL(url); booting = null; }
-    });
-    return booting;
+  async function boot() {                                         // loads are serialized by act()
+    if (room && !room.closed) return room;
+    const url = URL.createObjectURL(new Blob([PYLAB_ROOM], {type: "text/javascript"}));
+    try {
+      const worker = new Worker(url, {type: "module"});
+      const client = room = workerClient(worker);
+      const failed = event => {
+        if (room === client) restart(pylabError(event.message || "Worker communication failed"));
+      };
+      // The client rejects pending calls. Also invalidate the UI when a worker fails between calls.
+      worker.addEventListener("error", failed);
+      worker.addEventListener("messageerror", failed);
+      await client.request(["boot", [cfg.pyodide, new URL(cfg.sources, location.href).href, cfg.module]], {timeoutMs: 180000}).promise;
+      return client;
+    } finally { URL.revokeObjectURL(url); }
   }
   function act(name, ...args) {                                    // 🧵 one call at a time, in the order asked
+    if (name !== "load" && !ready) return Promise.resolve();
     const turn = generation;
     waiting++; busy();
     queue = queue.then(async () => {
@@ -10788,7 +10792,7 @@ export function bindPylab(root, {workerClient, Worker = globalThis.Worker} = {})
     }).catch((error) => {
       if (turn !== generation) return;
       stop();
-      if (room?.closed || !ready || name === "load") restart(room?.closed ? undefined : pylabError(error));
+      if (room?.closed || !ready || name === "load") restart(pylabError(error));
       else {                                                       // 🎛 a refused value: the knobs show what the module still holds
         $("status").textContent = pylabError(error);
         knobValues.forEach((value, i) => { const input = $("knobs").children[i]?.lastChild; if (input) input.value = value; });
@@ -10805,7 +10809,7 @@ export function bindPylab(root, {workerClient, Worker = globalThis.Worker} = {})
   }
   function setReady(value) {
     ready = value;
-    for (const name of ["run", "step", "reset", "pick", "stimulate", "dims", "item"]) if ($(name)) $(name).disabled = !ready;
+    for (const name of ["run", "step", "reset", "pick", "seed", "stimulate", "dims", "item"]) if ($(name)) $(name).disabled = !ready;
     for (const input of $("knobs").querySelectorAll("input")) input.disabled = !ready;
     if (ready) root.dataset.pylabReady = "true";
     else delete root.dataset.pylabReady;
@@ -10813,6 +10817,7 @@ export function bindPylab(root, {workerClient, Worker = globalThis.Worker} = {})
   function restart(message = "⚠️ 実験が停止しました") {
     generation++;                                                // old queued actions never reach a new experiment
     room?.close();
+    room = null;
     setReady(false);
     stop();
     if ($("dims")) { $("dims").setAttribute("aria-pressed", "false"); $("dims").textContent = "🧊 3D"; }
@@ -10843,13 +10848,20 @@ export function bindPylab(root, {workerClient, Worker = globalThis.Worker} = {})
     act("view", deep ? 3 : 2);
   });
   on("load", () => { stop(); act("load", $("text").value); });
-  on("preset", () => { $("text").value = presets[$("preset").selectedIndex].text; if (room) $("load").click(); }, "change");
+  on("preset", () => { $("text").value = presets[$("preset").selectedIndex].text; if (ready) $("load").click(); }, "change");
   on("file", async () => {
     const file = $("file").files[0];
     if (!file) return;
     if (file.size > 100000) { $("status").textContent = "⚠️ 100 KB まで"; return; }
-    $("text").value = await file.text();
-    if (room) $("load").click();
+    const turn = generation;
+    try {
+      const text = await file.text();
+      if (turn !== generation) return;
+      $("text").value = text;
+      if (ready) $("load").click();
+    } catch (error) {
+      if (turn === generation) $("status").textContent = pylabError(error);
+    }
   }, "change");
   async function start() {
     const turn = generation;
@@ -10861,7 +10873,9 @@ export function bindPylab(root, {workerClient, Worker = globalThis.Worker} = {})
       $("load").disabled = false;
       if (turn !== generation) return;
       await act("load", $("text").value);
-    } catch (error) { $("status").textContent = "⚠️ 🐍 を読み込めない: " + (error?.message ?? error); }
+    } catch (error) {
+      if (turn === generation) $("status").textContent = "⚠️ 🐍 を読み込めない: " + (error?.message ?? error);
+    }
     finally { waiting--; busy(); }
   }
   setReady(false);
