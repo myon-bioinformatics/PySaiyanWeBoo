@@ -9207,6 +9207,154 @@ class MockAuthBrowserTests(unittest.TestCase):
             self.assertLessEqual(bounds['x']+bounds['width'],320.5)
 
 
+class GifOrderPointerBrowserTests(unittest.TestCase):
+    """gif_maker_document (#269 idea B) in this engine (PSWB_BROWSER) on a phone (390x844, taps) and a PC (1440x900, keys): reverse and
+    pingpong reorder the picked images, and one pointer overlay — a preset arrow, a callout with words, a finger emoji or the visitor's
+    own picture — lands with its hotspot on X %, Y % of every frame. Pillow decodes what the page made."""
+
+    COLOURS = [(198, 40, 40), (46, 125, 50), (21, 101, 192)]
+
+    def test_order_and_pointer_overlay_reach_the_gif_at_both_sizes(self):
+        import io
+        import tempfile
+        from PIL import Image, ImageSequence
+        from pysaiyanweboo import gif_maker_document
+        near = lambda pixel, rgb, tolerance=40: sum(abs(a - b) for a, b in zip(pixel, rgb)) < tolerance  # noqa: E731
+        with tempfile.TemporaryDirectory() as tmp, sync_playwright() as playwright:
+            pngs = []
+            for name, colour in zip(('red', 'green', 'blue'), self.COLOURS):
+                Image.new('RGB', (320, 240), colour).save(Path(tmp, f'{name}.png'))
+                pngs.append(str(Path(tmp, f'{name}.png')))
+            Image.new('RGB', (30, 30), (255, 0, 255)).save(Path(tmp, 'own.png'))
+            server, origin = serve_pages({'gif.html': gif_maker_document()})
+            browser = photo_engine(playwright).launch()
+            try:
+                for viewport, touch in (({'width': 390, 'height': 844}, True), ({'width': 1440, 'height': 900}, False)):
+                    with self.subTest(viewport=viewport):
+                        page = browser.new_page(viewport=viewport, has_touch=touch)
+                        errors = []
+                        page.on('pageerror', lambda error: errors.append(str(error)))
+                        page.goto(origin + '/gif.html')
+                        page.set_input_files('#gif-files', pngs)
+                        page.select_option('#gif-size', '320x240')
+                        page.select_option('#gif-delay', '200')
+                        self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+
+                        def make(order, pointer, x=50, y=50, label=None, named=False):
+                            page.select_option('#gif-order', order)
+                            page.select_option('#gif-pointer', pointer)
+                            page.fill('#gif-pointer-x', str(x))
+                            page.fill('#gif-pointer-y', str(y))
+                            if label is not None:
+                                page.fill('#gif-pointer-label', label)
+                            page.set_checked('#gif-names', named)
+                            page.evaluate("document.querySelector('#gif-status').textContent = ''")
+                            if touch:
+                                page.locator('#gif-make').tap()
+                            else:
+                                page.locator('#gif-make').focus()
+                                page.keyboard.press('Enter')
+                            expect(page.locator('#gif-status')).to_contain_text('✅ 3枚')
+                            data = base64.b64decode(page.evaluate("""async () => { const r = await fetch(document.querySelector('#gif-preview').src);
+                                const b = new Uint8Array(await r.arrayBuffer()); let s = ''; for (const c of b) s += String.fromCharCode(c); return btoa(s) }"""))
+                            image = Image.open(io.BytesIO(data))
+                            self.assertEqual(image.size, (320, 272 if named else 240))
+                            return [frame.convert('RGB') for frame in ImageSequence.Iterator(image)]
+
+                        def colours(frames, at=(300, 220)):
+                            return [next(i for i, c in enumerate(self.COLOURS) if near(f.getpixel(at), c)) for f in frames]
+
+                        frames = make('reverse', 'none')
+                        self.assertEqual(colours(frames), [2, 1, 0])                                    # ◀ backwards
+                        self.assertTrue(all(near(f.getpixel((80, 60)), self.COLOURS[i]) for f, i in zip(frames, [2, 1, 0])))   # no pointer
+                        frames = make('pingpong', 'arrow', 25, 25)
+                        self.assertEqual(colours(frames), [0, 1, 2, 1])                                 # 🔁 there and back
+                        for frame in frames:                                                             # the arrow's tip on (80, 60) in every frame
+                            self.assertTrue(near(frame.getpixel((94, 74)), (255, 111, 0)), frame.getpixel((94, 74)))
+                            self.assertFalse(near(frame.getpixel((76, 56)), (255, 111, 0)))
+                            self.assertTrue(near(frame.getpixel((116, 76)), self.COLOURS[colours([frame])[0]]))   # a sixth of the picture tall, no more
+                        frames = make('forward', 'callout', 20, 80, label='ここをタップしてね')
+                        self.assertEqual(colours(frames, (300, 20)), [0, 1, 2])
+                        for frame in frames:                                                             # the callout's tail tip on (64, 192), its box above right,
+                            for spot in ((70, 158), (170, 158)):                                         # as wide as its words
+                                self.assertTrue(near(frame.getpixel(spot), (38, 50, 56)), (spot, frame.getpixel(spot)))
+                            self.assertFalse(near(frame.getpixel((60, 158)), (38, 50, 56)))
+                            self.assertFalse(near(frame.getpixel((190, 158)), (38, 50, 56)))
+                        forward, backward = make('forward', 'none', named=True), make('reverse', 'none', named=True)
+                        caption = lambda frame: frame.crop((0, 0, 320, 32)).tobytes()  # noqa: E731
+                        self.assertEqual(caption(backward[0]), caption(forward[2]))                     # each caption names its own picture ...
+                        self.assertNotEqual(caption(backward[0]), caption(forward[0]))                 # ... in the new order too
+                        frames = make('forward', 'finger', 75, 50)
+                        box = [frames[0].getpixel((x, y)) for x in range(236, 276) for y in range(120, 160)]
+                        self.assertGreater(sum(not near(p, self.COLOURS[0]) for p in box), 20)       # something drawn at the hotspot (emoji or fallback)
+                        self.assertTrue(near(frames[0].getpixel((40, 120)), self.COLOURS[0]))
+                        page.select_option('#gif-pointer', 'custom')
+                        page.locator('#gif-make').click()
+                        expect(page.locator('#gif-status')).to_have_text('🖼 指し示す画像を選んでください')   # 🖼 needs a picture first
+                        page.set_input_files('#gif-pointer-file', str(Path(tmp, 'own.png')))
+                        frames = make('forward', 'custom', 50, 50)
+                        for frame, colour in zip(frames, self.COLOURS):                               # the visitor's picture, top left on the centre
+                            self.assertTrue(near(frame.getpixel((175, 135)), (255, 0, 255)), frame.getpixel((175, 135)))
+                            self.assertTrue(near(frame.getpixel((155, 115)), colour))
+                        self.assertEqual(errors, [])
+                        page.close()
+            finally:
+                browser.close()
+                server.shutdown()
+
+    def test_a_pointer_asset_comes_from_a_preset_svg_image_or_text_and_says_what_is_wrong(self):
+        from pysaiyanweboo import gif_recorder_document
+        server, origin = serve_pages({'rec.html': gif_recorder_document()})
+        with sync_playwright() as playwright:
+            browser = photo_engine(playwright).launch()
+            try:
+                page = browser.new_page()
+                page.goto(origin + '/rec.html')
+                got = page.evaluate("""async () => {
+                    const G = UiGif, error = async f => { try { await f(); return null } catch (e) { return e.message } };
+                    const svg = await G.pointerAsset({svg: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10" fill="red"/></svg>', size: 30});
+                    const text = await G.pointerAsset({text: 7});
+                    const c = Object.assign(document.createElement('canvas'), {width: 4, height: 4});
+                    const plain = await G.pointerAsset({image: c, hotspot: [0.5, 0.5], x: 0, y: 0});
+                    const own = await G.pointerAsset({preset: 'arrow', hotspot: [1, 1]}), bare = await G.pointerAsset({text: 'x'});
+                    const red = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10" fill="#f00"/></svg>';
+                    const at = (d, x, y) => Array.from(d.data.slice((y * d.width + x) * 4, (y * d.width + x) * 4 + 3)).join();
+                    const small = new G.Composer({width: 40, height: 20, caption: 0});   // a 4x4 picture sits at (18, 8): ox, oy count
+                    const right = small.frame(c, {pointer: await G.pointerAsset({svg: red, size: 10, hotspot: [1, 0]})});
+                    const wide = small.frame(c, {pointer: await G.pointerAsset({svg: red, size: 6, x: 0, y: 0})});
+                    const captioned = new G.Composer({width: 40, height: 20, caption: 10});
+                    const clipped = captioned.frame(c, {pointer: await G.pointerAsset({svg: red, size: 20, hotspot: [0, 1], x: 0, y: 0})});
+                    const pixels = {left: at(right, 2, 15), beyond: at(right, 25, 15), wide: at(wide, 27, 9), caption: at(clipped, 20, 5)};
+                    const blob = await G.pointerAsset({image: await new Promise(r => c.toBlob(r))});
+                    const again = await G.pointerAsset(plain);
+                    const finger = await G.pointerAsset('finger');
+                    const callouts = [(await G.pointerAsset('callout')).image.width, (await G.pointerAsset({preset: 'callout', label: '<&"x'})).image.width];
+                    const rec = new G.Recorder({width: 40, height: 20, caption: 0});
+                    const png = c.toDataURL('image/png').split(',')[1];
+                    await rec.add([{png, pointer: {svg: '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#00f"/></svg>', size: 8, x: 0.5, y: 0.5}}]);
+                    const comp = rec.composer.frame(c, {pointer: svg});
+                    return {svg: [svg.image.width, svg.text, svg.size, svg.hotspot, svg.x, svg.y], text: text.text, plain: [plain.image === c, plain.hotspot, plain.x, plain.y],
+                            blob: blob.image instanceof ImageBitmap, again: again.image === c, finger: [finger.text, finger.hotspot, finger.image],
+                            stored: rec.encoder.frames.length, wide: comp.width, callouts, pixels, own: own.hotspot, bare: [bare.size, bare.text],
+                            orders: [await error(() => G.frameOrder(-1)), await error(() => G.frameOrder(2, 'x')), G.frameOrder(3, 'pingpong')],
+                            errors: [await error(() => G.pointerAsset('laser')), await error(() => G.pointerAsset({})), await error(() => G.pointerAsset({text: ''})), await error(() => G.pointerAsset({svg: 'not svg'}))]};
+                }""")
+            finally:
+                browser.close()
+                server.shutdown()
+        self.assertEqual(got['svg'], [20, '', 30, [0, 0], 0.5, 0.5])
+        self.assertEqual((got['text'], got['plain'], got['blob'], got['again']), ('7', [True, [0.5, 0.5], 0, 0], True, True))
+        self.assertEqual((got['own'], got['bare']), ([1, 1], [48, 'x']))                       # a preset's hotspot can be moved; 48 px by default
+        self.assertEqual(got['pixels']['left'], '255,0,0')                                       # hotspot [1, 0]: drawn left of (20, 10) ...
+        self.assertNotEqual(got['pixels']['beyond'], '255,0,0')                                  # ... not right of it
+        self.assertEqual(got['pixels']['wide'], '255,0,0')                                       # 20x10 at 6 px tall is 12 px wide, from (18, 8)
+        self.assertNotEqual(got['pixels']['caption'], '255,0,0')                                 # it never covers the caption
+        self.assertEqual(got['finger'], ['👆', [0.4, 0], None])
+        self.assertEqual((got['stored'], got['wide'], got['callouts']), (1, 40, [64, 96]))      # escaped words still load and size the box
+        self.assertEqual(got['orders'], ['frameOrder needs a frame count', 'unknown frame order: x', [0, 1, 2, 1]])
+        self.assertEqual(got['errors'], ['unknown pointer preset: laser', 'a pointer needs an image, an SVG, a text or a preset', 'a pointer needs an image, an SVG, a text or a preset', 'the pointer SVG did not load'])
+
+
 class GifBrowserTests(unittest.TestCase):
     """gif.js in this engine (PSWB_BROWSER): the browser decodes, fits, captions, patches and zooms screenshots on a canvas,
     the encoder writes one GIF89a, and both this browser and Pillow (an independent decoder) read it back."""
