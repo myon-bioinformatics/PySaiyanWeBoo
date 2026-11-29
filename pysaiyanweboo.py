@@ -9,7 +9,7 @@ only as an explicit subprocess helper for pytest/CI one-liners.
 from __future__ import annotations
 
 import argparse, ast, base64, binascii, colorsys, errno, hashlib, heapq, hmac, http.client, http.server, importlib.util, io, json, math, os, posixpath, random, re, shlex, shutil, struct, subprocess, sys, tempfile, time, unicodedata, urllib.error, urllib.request, xml.etree.ElementTree as ET, zlib
-from collections import Counter, defaultdict; from datetime import date, datetime, timezone; from decimal import Decimal; from html import escape, unescape; from pathlib import Path; from typing import Any, Sequence; from urllib.parse import parse_qsl, quote, urlsplit, urlunsplit
+from collections import Counter, defaultdict; from datetime import date, datetime, timezone; from decimal import Decimal; from html import escape, unescape; from html.parser import HTMLParser; from pathlib import Path; from typing import Any, Sequence; from urllib.parse import parse_qsl, quote, urlsplit, urlunsplit
 
 THEMES = ("modern", "github-like")
 # Token-only candidates: their values live in the Python tokens.css source; not in contract v1 yet.
@@ -4720,7 +4720,7 @@ def html_import_files(*, shared_base: str | None = None, docs_href: str | None =
             files["js/" + name] = js_source(name).encode()
         css = core_css() + css
     else:
-        stylesheets = tuple(f"{base}/css/{name}.css" for name in ("tokens", "base", "components", "themes/modern"))
+        stylesheets = (f"{base}/css/core.css",)
     link = ""
     if docs_href is not None:
         link = f'<a href="{escape(_spec_href(docs_href), quote=True)}">抽出契約と検証方法</a>'
@@ -6156,6 +6156,55 @@ export function startTask(run, {timeoutMs} = {}) {
     signal.removeEventListener("abort", onAbort);
   });
   return {promise, cancel() { if (!finished) controller.abort(); }};
+}
+
+/** Match [id, ...payload] requests with [id, error, value] replies. A cancelled or
+ * expired request stops the worker, since its synchronous work cannot observe an
+ * AbortSignal. The caller can create a fresh worker and initialise it explicitly. */
+export function workerClient(worker, {timeoutMs = 60000} = {}) {
+  const pending = new Map();
+  let sequence = 0, stopped = null;
+  const finish = (id, error, value) => {
+    const wait = pending.get(id);
+    if (!wait) return; // late or duplicate reply
+    pending.delete(id);
+    wait.signal.removeEventListener("abort", wait.abort);
+    if (error == null) wait.resolve(value);
+    else wait.reject(error instanceof Error ? error : new Error(String(error)));
+  };
+  const close = (reason = new DOMException("Worker stopped", "AbortError")) => {
+    if (stopped) return;
+    stopped = reason instanceof Error ? reason : new Error(String(reason));
+    worker.removeEventListener("message", message);
+    worker.removeEventListener("error", failure);
+    worker.removeEventListener("messageerror", failure);
+    for (const id of pending.keys()) finish(id, stopped);
+    worker.terminate();
+  };
+  const message = ({data}) => {
+    if (Array.isArray(data)) finish(data[0], data[1], data[2]);
+  };
+  const failure = event => close(new Error(event.message || "Worker communication failed"));
+  worker.addEventListener("message", message);
+  worker.addEventListener("error", failure);
+  worker.addEventListener("messageerror", failure);
+  return {
+    request(payload, options = {}) {
+      if (!Array.isArray(payload)) throw new TypeError("Worker payload must be an array");
+      const id = ++sequence;
+      return startTask(signal => new Promise((resolve, reject) => {
+        if (stopped) { reject(stopped); return; }
+        const abort = () => close(signal.reason);
+        signal.addEventListener("abort", abort, {once: true});
+        pending.set(id, {resolve, reject, signal, abort});
+        try { worker.postMessage([id, ...payload]); }
+        catch (error) { finish(id, error); }
+      }), {timeoutMs: options.timeoutMs ?? timeoutMs});
+    },
+    close,
+    get pending() { return pending.size; },
+    get closed() { return stopped !== null; },
+  };
 }
 """
 
@@ -8030,9 +8079,10 @@ def _door_href(value: Any) -> str:
 
 def door_validate(spec: Any) -> dict[str, Any]:
     """Checked copy of a ``web-ui-door/1`` spec: ``pages`` (``emoji``, ``label``, ``href``, ``group`` of ``stable`` or ``discover``, and
-    ``labels``: language code → the label in that language, which a chrome's 🌐 shows), optional ``current`` href,
-    ``k`` pages drawn from the discoverable ones and the draw ``seed``. Two pages may not share an emoji (variation selectors and spaces do not count),
-    nor an href."""
+    ``labels``: language code → the label in that language, which a chrome's 🌐 shows; ``path``: up to two headings the page stands
+    under, outermost first), optional ``current`` href, ``k`` pages drawn from the discoverable ones and the draw ``seed``. Two pages
+    may not share an href, nor, without a ``path``, an emoji (variation selectors and spaces do not count): the transition notation
+    finds a page by its emoji, the first one that has it."""
     if not isinstance(spec, dict) or spec.get("schema") != DOOR_SCHEMA:
         raise ValueError(f"expected schema {DOOR_SCHEMA}")
     if set(spec) - {"schema", "pages", "current", "k", "seed"}:
@@ -8044,19 +8094,23 @@ def door_validate(spec: Any) -> dict[str, Any]:
     seen_href: set[str] = set()
     pages = []
     for page in pages_in:
-        if not isinstance(page, dict) or set(page) - {"emoji", "label", "href", "group", "labels"}:
-            raise ValueError("a page has emoji, label, href, group and labels")
+        if not isinstance(page, dict) or set(page) - {"emoji", "label", "href", "group", "labels", "path"}:
+            raise ValueError("a page has emoji, label, href, group, labels and path")
+        path = page.get("path", [])
+        if not isinstance(path, (list, tuple)) or len(path) > 2:
+            raise ValueError("path lists up to two headings")
+        path = [_text_field(heading, "heading", 60) for heading in path]
         emoji = _emoji_field(page.get("emoji"))
         key = emoji_key(emoji)
         group = page.get("group", "stable")
         if not key or group not in ("stable", "discover"):
             raise ValueError("a page needs an emoji and a group of stable or discover")
         href = _door_href(page.get("href"))
-        if key in seen_emoji or href in seen_href:
-            raise ValueError(f"two pages share {'an emoji' if key in seen_emoji else 'an href'}: {emoji!r} {href!r}")
-        seen_emoji.add(key)
+        if (not path and key in seen_emoji) or href in seen_href:
+            raise ValueError(f"two pages share {'an href' if href in seen_href else 'an emoji'}: {emoji!r} {href!r}")
+        seen_emoji.update([] if path else [key])
         seen_href.add(href)
-        pages.append({"emoji": emoji, "label": _text_field(page.get("label"), "label", 40), "href": href, "group": group,
+        pages.append({"emoji": emoji, "label": _text_field(page.get("label"), "label", 40), "href": href, "group": group, **({"path": path} if path else {}),
                       **({"labels": _chrome_labels(page["labels"], "labels", 40, [code for code, _ in CHROME_LANGS][1:])} if page.get("labels") else {})})
     if not any(p["group"] == "stable" for p in pages):
         raise ValueError("a door needs at least one stable page (the first is Home)")
@@ -8073,7 +8127,9 @@ def door_validate(spec: Any) -> dict[str, Any]:
 def emoji_path(notation: str, pages: list[dict[str, Any]]) -> list[str]:
     """Hrefs visited by ``A → B`` (go) and ``A ↔ B`` (go and come back), left to right, from the pages' emoji. Spaces and variation selectors are
     ignored; an unknown emoji raises ``ValueError`` and nothing is returned. ``🏠 → 🗺️ → 🌍 ↔ 🕶️`` visits all four pages and returns to 🌍."""
-    by_key = {emoji_key(p["emoji"]): p["href"] for p in pages}
+    by_key: dict[str, str] = {}
+    for p in pages:
+        by_key.setdefault(emoji_key(p["emoji"]), p["href"])              # the first page that has the emoji
     parts = re.split("([→↔])", emoji_key(notation))
     path = [parts[0]]
     for arrow, there in zip(parts[1::2], parts[2::2]):
@@ -8135,8 +8191,15 @@ def door_html(spec: Any, *, compact: bool = False, foot: bool = False, links: An
         extra += '<span class="ui-door-size" data-page-size title="HTML" data-t="size">📦</span>' if size else ""
         return ('<div class="ui-door-foot">' + door_html(spec, compact=True) + (f'<p class="ui-door-extras">{extra}</p>' if extra else "") + '</div>')
     door = door_validate(spec)
-    options = "".join(f'<option value="{escape(o["href"], quote=True)}"{" selected disabled" if o["current"] else ""}>{escape(o["emoji"])} {escape(o["label"])}'
-                      f'{" (current)" if o["current"] else ""}</option>' for o in door_options(door))
+    options, heading = "", ""                                               # 🧭 a page under headings: its first is the group, its second leads its name
+    for o in door_options(door):
+        first, *second = o.get("path", [""])
+        if first != heading:
+            options += ("</optgroup>" if heading else "") + (f'<optgroup label="{escape(first, quote=True)}">' if first else "")
+            heading = first
+        options += (f'<option value="{escape(o["href"], quote=True)}"{" selected disabled" if o["current"] else ""}>{escape("".join(h + " › " for h in second))}'
+                    f'{escape(o["emoji"])} {escape(o["label"])}{" (current)" if o["current"] else ""}</option>')
+    options += "</optgroup>" if heading else ""
     data = escape(json.dumps({"pages": door["pages"], "k": door["k"], "seed": door["seed"], "current": door["current"]}, ensure_ascii=False, separators=(",", ":")), quote=True)
     if compact:
         return ('<div class="ui-door ui-door-compact" id="door" data-ui-door data-door-draws="0" data-door="' + data + '">'
@@ -8150,6 +8213,81 @@ def door_html(spec: Any, *, compact: bool = False, foot: bool = False, links: An
             '<h3>Transitions by emoji</h3><p class="ui-muted"><code>A → B</code> goes, <code>A ↔ B</code> goes and comes back. Spaces and variation selectors are ignored.</p>'
             '<label for="door-notation">Notation</label><input class="ui-input" id="door-notation" data-door-notation value="🏠 ↔ 🧭" autocomplete="off">'
             '<ol class="ui-door-path" data-door-path></ol><p class="ui-muted" role="status" data-door-note></p></section>')
+
+
+class _DoorReader(HTMLParser):
+    """A page read in document order (a ``<template>``'s content where it stands): each link with the headings above it. A heading
+    holds for the element it stands in (a card's ``<h3>`` ends with the card)."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.open: list[str] = []                                          # the elements open now
+        self.headings: dict[int, list] = {}                                # level → [text, depth of the element it stands in]
+        self.found: list[tuple[list, str, str, bool]] = []                 # (headings above, label, href, the heading's own link)
+        self.quiet, self.heading, self.link, self.text = 0, 0, None, ""
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style"):
+            self.quiet += 1
+        elif re.fullmatch(r"h[1-6]", tag):
+            self.heading, self.text = int(tag[1]), ""
+            self.headings = {level: said for level, said in self.headings.items() if level < self.heading}
+            self.headings[self.heading] = ["", len(self.open)]
+        elif tag == "a" and dict(attrs).get("href"):
+            said = dict(attrs)
+            self.link, self.text = [said["href"], said.get("aria-label") or said.get("title") or "", self.text], self.text if self.heading else ""
+        if tag not in ("area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"):
+            self.open.append(tag)
+
+    def handle_endtag(self, tag):
+        if tag in self.open:                                               # an element left open (<p>, <li>) ends with the one around it
+            del self.open[len(self.open) - 1 - self.open[::-1].index(tag):]
+            self.headings = {level: said for level, said in self.headings.items() if said[1] <= len(self.open) or level == self.heading}
+        if tag in ("script", "style"):
+            self.quiet -= 1
+        elif self.heading and tag == f"h{self.heading}":
+            self.headings[self.heading][0] = " ".join(self.text.split())
+            self.heading = 0
+        elif tag == "a" and self.link:
+            href, named, before = self.link
+            self.link = None
+            label = " ".join(self.text.split()) or " ".join(named.split())
+            self.text = self.text if self.heading else before
+            self.found.append(([said for level, said in sorted(self.headings.items()) if level > 1], label, href, bool(self.heading)))
+
+    def handle_data(self, data):
+        if not self.quiet:
+            self.text += data
+
+
+def page_doors(page: str) -> list[dict[str, Any]]:
+    """🚪 Every place a page leads to in one step, as a door's pages (``door_validate``: ``emoji``, ``label``, ``href`` and ``path``),
+    read from the page itself, so a link added to it is a door: in the page's order, each address once (links to the page's own
+    ``#parts`` and other schemes left out). A page is named by the headings it stands under, three names at most: ``path`` holds
+    the first two (``<h2>`` and below, each for the element it stands in; an ``<h1>`` starts anew) and ``label`` the link's words.
+    A link that is its heading's place takes the heading's words, with the headings above as its ``path``: the heading's own link
+    (``<h3><a>``), and one that only says to go (``開く →``: words ending in →, no emoji). An address written out loses its
+    scheme. Its emoji is its label's, else its nearest heading's, else 🔗. ``<template>`` content is read where it stands."""
+    reader = _DoorReader()
+    reader.feed(page)
+    mark = lambda words: next((token for token in words.split(" ")[:1] if token and not any(c.isascii() or c.isalnum() for c in token) and len(token) <= 16), "")
+    pages, seen = [], set()
+    for above, label, href, own in reader.found:
+        above = [said[0] for said in above if said[0]]
+        if above and (own or (label.endswith("→") and not mark(label))):  # the heading's place
+            label = above.pop()
+        label = re.sub(r"^https?://", "", re.sub(r"\s*[→↗]\s*$", "", label)).strip().rstrip("/")
+        try:
+            href = _door_href(href)
+        except ValueError:
+            continue
+        if not label or href.startswith("#") or href in seen or len(pages) == 512:
+            continue
+        seen.add(href)
+        emoji = mark(label) or next((mark(heading) for heading in reversed(above) if mark(heading)), "") or "🔗"
+        pages.append({"emoji": emoji, "label": (label[len(mark(label)):].strip() or label)[:40], "href": href,
+                      **({"path": [heading[:60] for heading in above[:2]]} if above else {})})
+    return pages
 
 
 def stamp_page_size(page: str) -> str:
@@ -9896,12 +10034,8 @@ def line_diff(before: str, after: str) -> str:
                                              *("+ " + json.dumps(line, ensure_ascii=False) for line in y[i:])])
 
 
-def _md_unsafe(url: str) -> bool:
-    """A reference that is drawn as its words only: a control character, a backslash, a leading space, or a scheme other than http(s) and mailto."""
-    if re.match(r"[\x00-\x20]", url) or re.search(r"[\\\x00-\x1f\x7f]", url):
-        return True
-    scheme = re.match(r"([A-Za-z][A-Za-z0-9+.\-]*):", url)
-    return bool(scheme) and scheme[1].lower() not in ("http", "https", "mailto")
+# Both preview renderers use this ASCII-only scheme and control-character policy.
+_MD_UNSAFE_URL = re.compile(r"^ |[\\\x00-\x1f\x7f]|^(?!(?:https?|mailto):)[a-z][a-z0-9+.-]*:", re.ASCII | re.I)
 
 
 def markdown_preview(text: str) -> dict[str, Any]:
@@ -9918,7 +10052,7 @@ def markdown_preview(text: str) -> dict[str, Any]:
                 img, label, url, title = link.groups()
                 refs.append({"url": url, "img": bool(img)})
                 attr = f' title="{escape(title)}"' if title is not None else ""
-                if _md_unsafe(url):
+                if _MD_UNSAFE_URL.search(url):
                     pieces.append(escape(label, quote=False))
                 elif img:
                     pieces.append(f'<img src="{escape(url)}" alt="{escape(label)}"{attr} />')
@@ -9928,7 +10062,7 @@ def markdown_preview(text: str) -> dict[str, Any]:
                 url = auto[1]
                 refs.append({"url": url, "img": False})
                 label = escape(url, quote=False)
-                pieces.append(label if _md_unsafe(url) else f'<a href="{escape(url)}">{label}</a>')
+                pieces.append(label if _MD_UNSAFE_URL.search(url) else f'<a href="{escape(url)}">{label}</a>')
             elif i % 2 and (ref := _MD_PATTERNS["reference"].fullmatch(token)):
                 img, label, key = ref.groups()
                 refs.append({"key": (key or label).strip().lower(), "img": bool(img)})
@@ -10013,7 +10147,7 @@ def markdown_preview(text: str) -> dict[str, Any]:
 
 def formatlab_html(*, title: str = "🗃️ 形式変換・検証", files: dict[str, str] | None = None) -> str:
     """🗃️ The format lab as semantic HTML (formatlab.js binds it, ``[data-ui-formatlab]``): 📄 the document picker, ➕ a document (typed or from a
-    UTF-8 file), 💾 / 📂 the workspace as JSON and its state; the round trip's stages; three tabs (🔁 the text: its format, 🔎 a static check, the
+    UTF-8 file), 💾 / 📂 the workspace as JSON and its state; a selectable input representation, verification step and output; three tabs (🔁 the text: its format, 🔎 a static check, the
     source and its HTML preview or source, 💾 the HTML with the original inside, Base64 there and back with the line diff; 🔗 its references, each
     with a state and a note; 🧾 the record: PPTX benchmark results and their rendered pages, checked by SHA-256, and the fields of a verification);
     and the status line. ``files`` links the CLIs beside the page (each optional, a relative path or HTTPS): ``inspect`` (Python · TOML static
@@ -10027,12 +10161,19 @@ def formatlab_html(*, title: str = "🗃️ 形式変換・検証", files: dict[
     formats = "".join(f'<option>{escape(f)}</option>' for f in dict.fromkeys(FORMAT_NAMES.values()))
     editor = ('<div class="ui-formatlab-row"><label>入力形式 <select class="ui-input" data-fl-format>' + formats + '</select></label>'
               '<button class="ui-button" type="button" data-fl-inspect>🔎 静的検査</button>' + link("inspect", "Python・TOML 用 CLI") + '</div>'
+              '<div class="ui-formatlab-row"><label>入力 <select class="ui-input" data-fl-input><option value="text">UTF-8 テキスト</option><option value="base64">Base64</option></select></label>'
+              '<label>中間処理 <select class="ui-input" data-fl-step><option value="roundtrip">Base64 で往復・照合</option><option value="direct">なし（直接変換）</option><option value="markdown">Markdown として扱う</option></select></label>'
+              '<label>出力 <select class="ui-input" data-fl-output><option value="html">HTML（原本入り）</option><option value="text">UTF-8 原稿</option><option value="base64">Base64</option><option value="slides">スライド HTML</option></select></label></div>'
               '<pre class="ui-output" data-fl-report aria-live="polite" hidden></pre>'
-              '<div class="ui-formatlab-split"><section><h3>Ｍ↓ 入力原本</h3>'
-              '<textarea class="ui-input" data-fl-source spellcheck="false" aria-label="入力原本"></textarea><p class="ui-muted" data-fl-stats></p></section>'
-              '<section><h3>〈/〉 HTML <select class="ui-input" data-fl-mode aria-label="HTML の表示"><option>プレビュー</option><option>ソース</option></select></h3>'
+              '<div class="ui-formatlab-split"><section><h3 data-fl-input-title>Ｍ↓ 入力原本</h3>'
+              '<textarea class="ui-input" data-fl-source spellcheck="false" aria-label="入力原本"></textarea>'
+              '<textarea class="ui-input" data-fl-payload spellcheck="false" aria-label="Base64 入力" hidden></textarea>'
+              '<div><button class="ui-button" type="button" data-fl-use-text hidden>↪ 復元した原稿を編集</button></div>'
+              '<p class="ui-muted" data-fl-stats></p></section>'
+              '<section><h3><span data-fl-output-title>〈/〉 HTML</span> <select class="ui-input" data-fl-mode aria-label="出力の表示"><option>プレビュー</option><option>ソース</option></select></h3>'
               '<div class="ui-formatlab-preview" data-fl-preview></div><pre class="ui-output" data-fl-code hidden></pre>'
-              '<p><button class="ui-button" type="button" data-fl-artifact>💾 HTML（原本入り）</button></p></section></div>'
+              '<p><button class="ui-button" type="button" data-fl-artifact>💾 HTML（原本入り）</button> '
+              '<button class="ui-button" type="button" data-fl-copy-md hidden>📋 MarkdownのBase64をコピー</button></p></section></div>'
               '<details data-fl-bench><summary>📽️ Markdown → PPTX ベンチマーク</summary>'
               '<p class="ui-muted">原稿と計測 CLI を同じフォルダーに置き、Marp CLI と Ironmate のある環境で実行します（成果物は slides.pptx と benchmark.json）。'
               '<code>--preview</code> で全ページの PDF と PNG（LibreOffice・Poppler）、<code>--table-slide 2</code> で最初の表を PowerPoint の表に。</p>'
@@ -10040,11 +10181,11 @@ def formatlab_html(*, title: str = "🗃️ 形式変換・検証", files: dict[
               + ' <a href="https://github.com/myon-bioinformatics/Ironmate/blob/main/docs/pptx-cli-prototype.md">Ironmate の変換手順</a></p>'
               '<pre class="ui-output">python pptx_bench.py slides.md --ironmate ../Ironmate --out result</pre>'
               '<label>📥 計測結果（benchmark.json）を記録へ <input class="ui-input" type="file" accept=".json" data-fl-pptx></label></details>'
-              '<details><summary>🔁 Base64・復元・差分</summary><label>Base64（編集して比べる）'
+              '<details data-fl-roundtrip><summary>🔁 Base64・復元・差分</summary><label>Base64（編集して比べる）'
               '<textarea class="ui-input" data-fl-base64 spellcheck="false"></textarea></label>'
               '<p>復元した原本</p><pre class="ui-output" data-fl-decoded></pre><p>原本との行差分</p><pre class="ui-output" data-fl-diff></pre>'
-              '<p><button class="ui-button" type="button" data-fl-reset>↩️ 原本から作り直す</button></p>'
-              '<label>📥 保存した HTML から原本を戻す <input class="ui-input" type="file" accept=".html" data-fl-fromhtml></label></details>')
+              '<p><button class="ui-button" type="button" data-fl-reset>↩️ 原本から作り直す</button></p></details>'
+              '<label>📥 保存した HTML から原本を戻す <input class="ui-input" type="file" accept=".html" data-fl-fromhtml></label>')
     links = '<p class="ui-muted">抜き出した参照ごとに、確かめた結果と根拠を残します。</p><div class="ui-formatlab-refs" data-fl-refs></div>'
     record = ('<p class="ui-muted">書き出した JSON は <code>python verify.py markdown-workspace.json</code> でもう一度確かめられます。' + link("verify", "検証 CLI") + '</p>'
               '<p data-fl-deck-summary></p><section data-fl-deck hidden><h3>完成 PPTX の各ページ</h3>'
@@ -10074,14 +10215,15 @@ def formatlab_document(*, title: str = "🗃️ 形式変換・検証", files: d
     return component_document("formatlab", title=title, files=files, document_title=title, theme=theme)
 
 
-_CSS["formatlab.css"] = '@layer components{.ui-formatlab{display:grid;gap:8px}.ui-formatlab h2,.ui-formatlab h3{margin:0}.ui-formatlab-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.ui-formatlab-bar h2{flex:1 1 auto}.ui-formatlab-stages{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0;padding:0}.ui-formatlab-stages li{border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:0 8px}.ui-formatlab-stages li+li::before{content:"→ "}.ui-formatlab-split{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}.ui-formatlab-split section{display:grid;gap:8px;align-content:start}.ui-formatlab textarea{width:100%;box-sizing:border-box;min-height:240px;font-family:ui-monospace,monospace}.ui-formatlab pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}.ui-formatlab-preview{border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:8px;min-height:240px;overflow:auto}.ui-formatlab-refs{display:grid;gap:8px}.ui-formatlab-ref{display:grid;gap:8px;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center}.ui-formatlab-ref code{overflow-wrap:anywhere}.ui-formatlab-fields{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}.ui-formatlab-fields label{display:grid;gap:8px}.ui-formatlab-deck img{max-width:100%}.ui-formatlab label.ui-button{cursor:pointer}@media(max-width:480px){.ui-formatlab-ref{grid-template-columns:1fr}}}'
+_CSS["formatlab.css"] = '@layer components{.ui-formatlab{display:grid;gap:8px}.ui-formatlab h2,.ui-formatlab h3{margin:0}.ui-formatlab-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.ui-formatlab-bar h2{flex:1 1 auto}.ui-formatlab-stages{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0;padding:0}.ui-formatlab-stages li{border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:0 8px}.ui-formatlab-stages li+li::before{content:"→ "}.ui-formatlab-split{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}.ui-formatlab-split section{display:grid;gap:8px;align-content:start}.ui-formatlab textarea{width:100%;box-sizing:border-box;min-height:240px;font-family:ui-monospace,monospace}.ui-formatlab .fl-slide{border-bottom:1px solid var(--ui-border);padding:8px 0}.ui-formatlab pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}.ui-formatlab-preview{border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:8px;min-height:240px;overflow:auto}.ui-formatlab-refs{display:grid;gap:8px}.ui-formatlab-ref{display:grid;gap:8px;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center}.ui-formatlab-ref code{overflow-wrap:anywhere}.ui-formatlab-fields{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}.ui-formatlab-fields label{display:grid;gap:8px}.ui-formatlab-deck img{max-width:100%}.ui-formatlab label.ui-button{cursor:pointer}@media(max-width:480px){.ui-formatlab-ref{grid-template-columns:1fr}}}'
 _JS["formatlab.js"] = ("/* web-ui formatlab: one text's round trip in the page (nothing is sent): its format, a static check, Markdown → HTML with the references it names, "
                        "UTF-8 Base64 there and back and the line diff of the two, and its verification record; the documents are kept in this browser and go out and in as "
                        "version 1 JSON (the parent repository's verify.py checks it). Python (web_ui.format_of, text_base64, text_from_base64, line_diff, markdown_preview) "
                        "is the reference; this must agree. */\n"
                        f"export const FORMATLAB_STATES={json.dumps(list(FORMATLAB_STATES), ensure_ascii=False)},FORMATLAB_FIELDS={json.dumps([list(f) for f in FORMATLAB_FIELDS], ensure_ascii=False)},"
-                       f"FORMAT_NAMES={json.dumps(FORMAT_NAMES, ensure_ascii=False)};\n" + r"""export const formatOf=name=>FORMAT_NAMES[String(name).toLowerCase().split(".").pop()]||"Text";
-const BASE64_TEXT=/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+                       f"FORMAT_NAMES={json.dumps(FORMAT_NAMES, ensure_ascii=False)};\n"
+                       f"const BASE64_TEXT=new RegExp({json.dumps('^' + _BASE64_TEXT.pattern + '$')});\n"
+                       f"const unsafeUrl=new RegExp({json.dumps(_MD_UNSAFE_URL.pattern)}, 'i');\n" + r"""export const formatOf=name=>FORMAT_NAMES[String(name).toLowerCase().split(".").pop()]||"Text";
 export function textBase64(text){let raw="";for(const byte of new TextEncoder().encode(text))raw+=String.fromCharCode(byte);return btoa(raw)}
 export function textFromBase64(value){
  if(typeof value!=="string"||!BASE64_TEXT.test(value))throw new Error("Base64形式を確認してください");
@@ -10115,7 +10257,6 @@ function cells(line){
 }
 const textEscape=s=>s.replace(/[&<>]/g,c=>ESCAPES[c]);
 const attrEscape=s=>esc(s).replaceAll("&#39;","&#x27;");
-function unsafe(url){if(/^[\u0000- ]/.test(url)||/[\\\u0000-\u001f\u007f]/.test(url))return true;const scheme=/^([A-Za-z][A-Za-z0-9+.\-]*):/.exec(url);return !!scheme&&!["http","https","mailto"].includes(scheme[1].toLowerCase())}
 export function markdownPreview(text){
  const definitions=new Map(),refs=[],out=[],para=[];let list=false;
  const inline=line=>line.split(pattern.inline).map((t,i)=>{
@@ -10124,7 +10265,7 @@ export function markdownPreview(text){
   if(link){
    const [,img,label,url,title]=link;
    refs.push({url,img:!!img});
-   if(unsafe(url))return textEscape(label);
+   if(unsafeUrl.test(url))return textEscape(label);
    const attr=title===undefined?"":' title="'+attrEscape(title)+'"';
    return img?'<img src="'+attrEscape(url)+'" alt="'+attrEscape(label)+'"'+attr+' />':'<a href="'+attrEscape(url)+'"'+attr+'>'+textEscape(label)+'</a>';
   }
@@ -10132,7 +10273,7 @@ export function markdownPreview(text){
   if(auto){
    const url=auto[1];
    refs.push({url,img:false});
-   return unsafe(url)?textEscape(url):'<a href="'+attrEscape(url)+'">'+textEscape(url)+'</a>';
+   return unsafeUrl.test(url)?textEscape(url):'<a href="'+attrEscape(url)+'">'+textEscape(url)+'</a>';
   }
   const ref=referenceToken.exec(t);
   if(ref){refs.push({key:trim(ref[3]||ref[2]).toLowerCase(),img:!!ref[1]});return textEscape(t)}
@@ -10261,40 +10402,101 @@ export function formatlabWorkspace(text){
   return doc;
  });
 }
+const slideStyle='\x3cstyle>body{margin:0 auto;max-width:72rem;padding:1rem;font:1.15rem system-ui}.fl-slide{box-sizing:border-box;min-height:50vh;margin:0 0 1rem;padding:clamp(1rem,5vw,4rem);border:1px solid #888;overflow-wrap:anywhere}.fl-slide img{max-width:100%}.fl-slide pre{white-space:pre-wrap}.fl-slide table{border-collapse:collapse}.fl-slide :is(th,td){border:1px solid #888;padding:.3em .5em}@media print{body{padding:0}.fl-slide{border:0;margin:0}.fl-slide+.fl-slide{break-before:page}}\x3c/style>';
+function formatlabSlides(source){
+ const groups=[[]],lines=source.split(/\r\n|\r|\n/);
+ let fence="";
+ for(let i=0;i<lines.length;i++){
+  const line=lines[i],marker=/^ {0,3}(\x60{3,}|~{3,})(.*)$/.exec(line);
+  if(fence){
+   if(marker&&marker[1][0]===fence[0]&&marker[1].length>=fence.length&&!marker[2].trim())fence="";
+  }else if(marker)fence=marker[1];
+  else if(/^ {0,3}---[ 	]*$/.test(line)&&i>0&&!lines[i-1].trim()&&i+1<lines.length&&!lines[i+1].trim()){
+   if(groups.at(-1).some(part=>part.trim()))groups.push([]);
+   continue;
+  }
+  groups.at(-1).push(line);
+ }
+ if(groups.length>1&&!groups.at(-1).some(line=>line.trim()))groups.pop();
+ const slides=groups.map(lines=>markdownPreview(lines.join("\n")));
+ return {body:slides.map(({body})=>'\x3csection class="fl-slide">'+body+"\x3c/section>").join("\n"),refs:slides.flatMap(slide=>slide.refs)};
+}
 function save(name,text,type){const a=document.createElement("a"),url=URL.createObjectURL(new Blob([text],{type}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
 const DEMO="# Markdown 検証ノート\n\nMarkdown の原本から、変換と復元の流れを確認します。\n\n## 確認項目\n\n- Base64 から原本を復元\n- HTML の生成結果を確認\n- 相対リンクと画像を [検証記録](./evidence.md) に残す\n";
 export function bindFormatLab(root=document.querySelector("[data-ui-formatlab]"),{storageKey="markdown-lab-v1",yaml=root?.querySelector("[data-fl-yaml]")?.href||"vendor/js-yaml/js-yaml.min.js"}={}){
  if(!root||root.dataset.flBound)return null;root.dataset.flBound="1";
  const $=name=>root.querySelector("[data-fl-"+name+"]"),notice=root.querySelector("[data-ui-status-line]"),say=text=>{notice.textContent=text};
  const tabs=[...root.querySelectorAll(".ui-tab-input")],enc=new TextEncoder();
- let docs=[formatlabDocument("verification.md",DEMO)],index=0,html="",refs=[],run=0,deckRun=0,previewUrls=[],yamlParser;
+ const outputNames={html:"HTML（原本入り）",text:"UTF-8 原稿",base64:"Base64",slides:"スライド HTML"};
+ const inputBase64=()=>$("input").value==="base64",roundtrip=()=>!inputBase64()&&$("step").value==="roundtrip";
+ const decodeInput=value=>textFromBase64(value.trim().replace(/^data:text\/[a-z0-9.+-]+(?:;charset=utf-8)?;base64,/i,"").replace(/[\r\n]/g,""));
+ let docs=[formatlabDocument("verification.md",DEMO)],index=0,html="",result=null,refs=[],run=0,deckRun=0,previewUrls=[],yamlParser;
  const loadYaml=()=>yamlParser||(yamlParser=new Promise((resolve,reject)=>{const s=document.createElement("script");s.src=yaml;s.onload=()=>resolve(globalThis.jsyaml);
   s.onerror=()=>{yamlParser=undefined;s.remove();reject(new Error("YAMLパーサーを読み込めませんでした"))};document.head.append(s)}));
+ const payloads=new WeakMap();
  const pack=()=>JSON.stringify({version:1,documents:docs},null,2),doc=()=>docs[index];
+ const payload=()=>payloads.get(doc())??doc().base64;
  try{const kept=localStorage.getItem(storageKey);if(kept)docs=formatlabWorkspace(kept)}catch{say("保存データを読み込めませんでした")}
  function keep(){try{localStorage.setItem(storageKey,pack());$("saved").textContent="💾 端末に保存済み"}catch{$("saved").textContent="⚠️ 保存できません（💾 JSON で退避）"}}
  const choose=(el,value)=>{el.replaceChildren(...FORMATLAB_STATES.map(s=>new Option(s,s)));el.value=value};
+ function displayOutput(){
+  const rendered=result&&["html","slides"].includes(result.kind);
+  $("mode").hidden=!rendered;$("preview").hidden=!rendered||$("mode").selectedIndex!==0;$("code").hidden=!!rendered&&!$("preview").hidden;
+ }
  function convert(){
-  const d=doc(),format=d.format||formatOf(d.name);let restored="",valid=true;
-  try{restored=textFromBase64(d.base64)}catch(error){valid=false;$("decoded").textContent=error.message}
-  if(valid)$("decoded").textContent=restored;
-  $("diff").textContent=valid?lineDiff(d.source,restored):"復元できないため比較保留";
-  $("match").textContent=valid?(restored===d.source?"✅ バイト一致":"△ 差分あり"):"❌ 復元エラー";
-  $("format").value=format;$("bench").hidden=format!=="Markdown";$("report").hidden=true;
-  const r=format==="Markdown"?markdownPreview(restored):{body:"<pre>"+esc(restored)+"</pre>",refs:[]};
-  html=valid?'\x3c!doctype html>\x3chtml lang="ja">\x3cmeta charset="utf-8">\x3ctitle>'+esc(d.name)+"\x3c/title>\n"+r.body+'\n\x3cscript type="application/octet-stream" id="markdown-source">'+d.base64+"<\/script>\x3c/html>":"";
-  $("code").textContent=html;
+  const d=doc(),format=d.format||formatOf(d.name),encoded=inputBase64();
+  const step=$("step");
+  step.querySelector('[value="roundtrip"]').disabled=encoded;
+  if(encoded&&step.value==="roundtrip")step.value="direct";
+  const verify=roundtrip(),asMarkdown=step.value==="markdown";
+  const outputFormat=asMarkdown?"Markdown":format;
+  let source=d.source,error="";
+  try{if(encoded)source=decodeInput(payload());else if(verify)source=textFromBase64(d.base64)}catch(failure){error=failure.message}
+  const valid=!error,kind=$("output").value==="slides"&&outputFormat!=="Markdown"?"html":$("output").value;
+  $("output").value=kind;$("output").querySelector('[value="slides"]').disabled=outputFormat!=="Markdown";
+  $("format").value=format;$("roundtrip").hidden=!verify;
+  $("source").hidden=encoded;$("payload").hidden=!encoded;
+  $("use-text").hidden=!encoded;$("use-text").disabled=!valid;
+  $("input-title").textContent=encoded?"64 Base64":"Ｍ↓ 入力原本";
+  const outputLabel=kind==="text"&&asMarkdown?"Markdown 原稿":outputNames[kind];
+  $("output-title").textContent=outputLabel;
+  $("decoded").textContent=error||source;
+  $("diff").textContent=valid?lineDiff(d.source,source):"復元できないため比較保留";
+  $("match").textContent=!valid?"❌ 復元エラー":verify?(source===d.source?"✅ バイト一致":"△ 差分あり"):encoded?"✅ UTF-8 に復元":"";
+  $("bench").hidden=format!=="Markdown"||encoded;$("report").hidden=true;
+  const r=valid?(outputFormat==="Markdown"?(kind==="slides"?formatlabSlides(source):markdownPreview(source)):{body:"<pre>"+esc(source)+"</pre>",refs:[]}):{body:"",refs:[]};
+  const canonical=valid?textBase64(source):"";
+  const stem=d.name.replace(/\.[^.]+$/,"")||"document";
+  const ext=d.name.toLowerCase().split(".").pop();
+  const textExt=FORMAT_NAMES[ext]===outputFormat?ext:Object.keys(FORMAT_NAMES).find(key=>FORMAT_NAMES[key]===outputFormat)||"txt";
+  html=valid?'\x3c!doctype html>\x3chtml lang="ja">\x3cmeta charset="utf-8">\x3cmeta name="viewport" content="width=device-width">\x3ctitle>'+esc(d.name)+"\x3c/title>\n"+(kind==="slides"?slideStyle:"")+r.body+'\n\x3cscript type="application/octet-stream" id="markdown-source">'+canonical+"\x3c/script>\x3c/html>":"";
+  result=valid?{
+   kind,source,canonical,
+   value:kind==="text"?source:kind==="base64"?canonical:html,
+   filename:stem+({html:".html",slides:".slides.html",text:"."+textExt,base64:".base64.txt"})[kind],
+   mime:kind==="html"||kind==="slides"?"text/html":outputFormat==="Markdown"&&kind==="text"?"text/markdown;charset=utf-8":"text/plain;charset=utf-8"
+  }:null;
+  $("code").textContent=result?.value??error;
   const t=document.createElement("template");t.innerHTML=r.body;
   for(const img of t.content.querySelectorAll("img"))img.replaceWith(document.createTextNode("▧ "+img.alt));
   for(const a of t.content.querySelectorAll("a"))a.removeAttribute("href");
   $("preview").replaceChildren(t.content);$("artifact").disabled=!valid;
-  $("stats").textContent="UTF-8 · "+d.source.split(/\r\n|\r|\n/).length+" 行 · "+enc.encode(d.source).length+" B";
-  $("stages").replaceChildren(...[["≡",format,enc.encode(d.source).length+" B"],["64","Base64",d.base64.length+" chars"],["</>","HTML",enc.encode(html).length+" B"]].map(([icon,name,size])=>{
-   const li=document.createElement("li");li.textContent=icon+" "+name+" · "+size;return li}));
-  refs=r.refs;links();record();
+  $("artifact").textContent="💾 "+outputLabel;
+  $("copy-md").hidden=outputFormat!=="Markdown";$("copy-md").disabled=!valid;
+  $("inspect").disabled=!valid;run++;
+  const size=enc.encode(d.source).length+" B";
+  $("stats").textContent=encoded?payload().length+" chars":"UTF-8 · "+d.source.split(/\r\n|\r|\n/).length+" 行 · "+size;
+  const stages=[encoded?["64 Base64",payload().length+" chars"]:[format,size]];
+  if(encoded)stages.push(["UTF-8 に復元",valid?enc.encode(source).length+" B":""]);
+  else if(verify)stages.push(["Base64 照合",d.base64.length+" chars"]);
+  if(asMarkdown)stages.push(["Markdown",valid?enc.encode(source).length+" B":""]);
+  stages.push([outputLabel,valid?enc.encode(result.value).length+" B":""]);
+  $("stages").replaceChildren(...stages.map(([name,amount])=>{
+   const li=document.createElement("li");li.textContent=name+(amount?" · "+amount:"");return li}));
+  refs=r.refs;links();record();displayOutput();
  }
  function show(){const d=doc();$("docs").replaceChildren(...docs.map((x,i)=>new Option("📄 "+x.name,String(i))));$("docs").value=String(index);
-  choose($("state"),d.state);$("source").value=d.source;$("base64").value=d.base64;convert()}
+  choose($("state"),d.state);$("source").value=d.source;$("base64").value=d.base64;$("payload").value=payload();convert()}
  function links(){
   const area=$("refs"),seen=new Set(),d=doc();area.replaceChildren();
   for(const {url,img} of refs){if(seen.has(url))continue;seen.add(url);
@@ -10355,13 +10557,35 @@ export function bindFormatLab(root=document.querySelector("[data-ui-formatlab]")
   }catch(error){if(ticket===deckRun)$("deck-status").textContent="PNG照合失敗　"+error.message}
   finally{for(const url of urls)URL.revokeObjectURL(url)}
  };
- $("source").oninput=()=>{const d=doc();d.source=$("source").value;d.base64=textBase64(d.source);$("base64").value=d.base64;changed()};
- $("base64").oninput=()=>{doc().base64=$("base64").value;changed()};
- $("reset").onclick=()=>{const d=doc();d.base64=textBase64(d.source);$("base64").value=d.base64;changed()};
+ const setBase64=value=>{doc().base64=$("base64").value=value;$("payload").value=payload()};
+ $("source").oninput=()=>{doc().source=$("source").value;setBase64(textBase64(doc().source));changed()};
+ $("base64").oninput=()=>{setBase64($("base64").value);changed()};
+ $("payload").oninput=()=>{payloads.set(doc(),$("payload").value);convert()};
+ $("use-text").onclick=()=>{
+  if(!result||!inputBase64())return;
+  if(doc().source&&doc().source!==result.source&&!confirm("今の原稿を復元したテキストで置き換えますか？"))return;
+  doc().source=$("source").value=result.source;setBase64(result.canonical);$("input").value="text";changed();$("source").focus();
+ };
+ $("reset").onclick=()=>{setBase64(textBase64(doc().source));changed()};
+ $("input").onchange=$("step").onchange=$("output").onchange=convert;
  $("state").onchange=()=>{doc().state=$("state").value;keep()};
  $("docs").onchange=()=>{index=Number($("docs").value);show()};
- $("mode").onchange=()=>{$("code").hidden=$("mode").selectedIndex===0;$("preview").hidden=!$("code").hidden};
- $("artifact").onclick=()=>save(doc().name.replace(/\.md$/i,"")+".html",html,"text/html");
+ $("mode").onchange=displayOutput;
+ $("artifact").onclick=()=>{if(result)save(result.filename,result.value,result.mime)};
+ $("copy-md").onclick=async()=>{
+  const d=doc();
+  try{
+   const {source:markdown,canonical}=result??{};
+   if(!markdown?.trim()){say("コピーするMarkdownがありません");return}
+   try{
+    await navigator.clipboard.writeText("data:text/markdown;charset=utf-8;base64,"+canonical);
+    say("📋 コピーしました");
+   }catch{
+    save(d.name.replace(/\.(?:md|markdown)$/i,"")+".md",markdown,"text/markdown;charset=utf-8");
+    say("クリップボードを使えなかったため、Markdownを保存しました。");
+   }
+  }catch(error){say(error.message)}
+ };
  $("export").onclick=()=>save("markdown-workspace.json",pack(),"application/json");
  $("import").onchange=async event=>{try{const incoming=formatlabWorkspace(await event.target.files[0].text());if(!confirm("いまの文書を読み込んだ JSON で置き換えますか？"))return;docs=incoming;index=0;keep();show();say("📂 読み込みました")}
   catch(error){say(error.message)}finally{event.target.value=""}};
@@ -10372,7 +10596,7 @@ export function bindFormatLab(root=document.querySelector("[data-ui-formatlab]")
    index=docs.length-1;if(tabs[0])tabs[0].checked=true;keep();show();$("source").focus()}catch(error){say(error.message)}};
  $("fromhtml").onchange=async event=>{try{const t=document.createElement("template");t.innerHTML=await event.target.files[0].text();
   const node=t.content.querySelector('script#markdown-source[type="application/octet-stream"]');if(!node)throw new Error("原本を同梱した HTML を選んでください");
-  textFromBase64(node.textContent);doc().base64=node.textContent;$("base64").value=doc().base64;changed()}catch(error){say(error.message)}finally{event.target.value=""}};
+  textFromBase64(node.textContent);payloads.set(doc(),node.textContent);$("payload").value=payload();$("input").value="base64";convert()}catch(error){say(error.message)}finally{event.target.value=""}};
  $("format").onchange=()=>{doc().format=$("format").value;changed()};
  $("slides").onclick=()=>save("slides.md",doc().source,"text/markdown;charset=utf-8");
  $("pptx").onchange=async event=>{
@@ -10385,9 +10609,11 @@ export function bindFormatLab(root=document.querySelector("[data-ui-formatlab]")
   }catch(error){say(error.message)}finally{input.value=""}
  };
  $("inspect").onclick=async()=>{
-  const d=doc(),source=d.source,format=$("format").value,ticket=++run;let result;
-  try{result=await inspectText(source,format,{yaml:loadYaml})}catch(error){result="構文エラー　"+error.message}
-  if(ticket===run&&d===doc()&&source===d.source&&format===$("format").value){$("report").textContent=result;$("report").hidden=false}
+  if(!result)return;
+  const d=doc(),format=$("format").value,source=result.source,ticket=++run;
+  let report;
+  try{report=await inspectText(source,format,{yaml:loadYaml})}catch(error){report="構文エラー　"+error.message}
+  if(ticket===run&&d===doc()){$("report").textContent=report;$("report").hidden=false}
  };
  show();
  return {get documents(){return JSON.parse(pack()).documents},get html(){return html},show};
@@ -19258,8 +19484,8 @@ the host when it loads (ui-view-frame {name, frame}); globalThis.uiViews {mount,
 export function bindViews(){
  const views=[...document.querySelectorAll('[data-ui-view]')],names=views.map(v=>v.id),home=document.getElementById('home')||views[0];let current='',lead=JSON.parse(home?.dataset.about||'[]').length;
  if(!views.length||globalThis.uiViews)return globalThis.uiViews;
- const mark=()=>{const door=document.querySelector('[data-door-select]');if(!door?.options.length)return;   // 🚪 where you are (🏠: no row of its own)
-  door.value=([...door.options].find(o=>o.value.endsWith('#'+current))||door.options[0]).value};
+ const mark=()=>{const door=document.querySelector('[data-door-select]');if(!door?.options.length)return;   // 🚪 where you are: the place inside the view (#tokyo) if it has a row, else the view (🏠: no row of its own)
+  const at=name=>name&&[...door.options].find(o=>o.value.endsWith('#'+name));let here='';try{here=decodeURIComponent(location.hash.slice(1))}catch(e){}door.value=(at(here)||at(current)||door.options[0]).value};
  const inside=(view,target,fragment)=>{const frame=view.querySelector('iframe');if(!frame)return(document.getElementById(target)||view).scrollIntoView();
   const go=()=>{if(location.hash===fragment)frame.contentWindow.location.replace('about:srcdoc'+fragment)};
   if(frame.dataset.ready)go();else frame.addEventListener('load',go,{once:true})};   // 🖼️ a framed app's own #section
@@ -19299,7 +19525,7 @@ _JS["door.js"] = r"""/* web-ui door: a Door-to-Door pull-down, emoji transitions
 const DROP="\\ufe0e\\ufe0f \\t\\n\\v\\f\\r\\x1c-\\x1f\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
 export const emojiKey=e=>e.replace(new RegExp("["+DROP+"]","g"),"");
 export function emojiPath(notation,pages){
- const by=new Map(pages.map(p=>[emojiKey(p.emoji),p.href])),parts=emojiKey(notation).split(/([→↔])/),path=[parts[0]];
+ const by=new Map([...pages].reverse().map(p=>[emojiKey(p.emoji),p.href])),parts=emojiKey(notation).split(/([→↔])/),path=[parts[0]];   // the first page that has the emoji
  for(let i=1;i+1<parts.length;i+=2){const there=parts[i+1];if(parts[i]==="→")path.push(there);else path.push(there,path[path.length-1])}
  return path.map(k=>{if(!by.has(k))throw new Error("unknown page emoji: "+JSON.stringify(k));return by.get(k)})}
 """ + _RNG_JS + r"""export function doorDraw(seed,count,k){if(!(k>=0&&k<=count))throw new Error("k must be from 0 to count");const rng=mulberry32(seed),order=Array.from({length:count},(_,i)=>i);
@@ -19309,7 +19535,9 @@ export function doorOptions(door,seed=door.seed){const stable=door.pages.filter(
 const safe=href=>{try{const u=new URL(href,location.href);return u.protocol==="http:"||u.protocol==="https:"}catch(e){return false}};
 export function bindDoor(root=document){return[...root.querySelectorAll("[data-ui-door]")].map(box=>{
  const door=JSON.parse(box.dataset.door),$=s=>box.querySelector(s),select=$("[data-door-select]"),status=$("[data-door-status]")??{};let seed=door.seed;   // a compact door has no status line
- const fill=()=>{const lang=box.dataset.lang,words=box.dataset.words?JSON.parse(box.dataset.words):{};select.replaceChildren(...doorOptions(door,seed).map(o=>{const op=document.createElement("option");op.value=o.href;op.textContent=o.emoji+" "+(o.labels?.[lang]||words[o.label]||o.label)+(o.current?box.dataset.here??" (current)":"");if(o.current){op.selected=true;op.disabled=true}return op}))};
+ const fill=()=>{const lang=box.dataset.lang,words=box.dataset.words?JSON.parse(box.dataset.words):{},said=h=>{const[m,...w]=h.split(" ");return words[w.join(" ")]?m+" "+words[w.join(" ")]:h};let group=null,at="";   // 🧭 a page under headings: its first is the group, its second leads its name
+  select.replaceChildren(...doorOptions(door,seed).flatMap(o=>{const[first="",...second]=o.path??[],op=document.createElement("option");op.value=o.href;op.textContent=second.map(h=>said(h)+" › ").join("")+o.emoji+" "+(o.labels?.[lang]||words[o.label]||o.label)+(o.current?box.dataset.here??" (current)":"");if(o.current){op.selected=true;op.disabled=true}
+   if(!first){group=null;at="";return[op]}if(first===at){group.append(op);return[]}at=first;group=document.createElement("optgroup");group.label=said(first);group.append(op);return[group]}))};
  box.addEventListener("ui-lang",fill);   // 🌐 a chrome on the page set data-lang, data-here and data-words (its catalogue there)
  select.addEventListener("change",()=>{const href=select.value,page=door.pages.find(p=>p.href===href);if(!page||href===door.current)return;
   const stay=!box.dispatchEvent(new CustomEvent("ui-door-leave",{cancelable:true,bubbles:true,detail:{href,emoji:page.emoji,label:page.label}}));
