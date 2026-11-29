@@ -175,6 +175,11 @@ it. After the browser's own way back the pull-down shows the current page again,
 `door_html(spec, foot=True, links=[{"emoji", "label", "href"}], size=True)` is that row as the page's foot (`.ui-door-foot`, it stays at the window's
 foot, on a page shorter than the window too): 🚪 and the pull-down, the links as icons (another site's opens apart) and 📦 the page's HTML size, which `stamp_page_size(page)` writes.
 
+🧭 `page_doors(page)` reads the door's pages from a page itself: every place it leads to in one step, each named by the headings it
+stands under (`path`: up to two headings, then its `label`). A page with a `path` is listed under its first heading (an
+`<optgroup>`), its second heading leads its name (`🪐 エリア › 🗼 東京`), and pages under headings may share an emoji. A link
+added to the page is a door: nothing is listed twice by hand.
+
 Clipboard shelf (`examples/clipboard-shelf.html`): paste text, a URL, Markdown or a Base64 image into a shelf that lives in the page only (no storage, no
 requests; a reload empties it). Python is the reference: `shelf_classify`, `markdown_plain`, `looks_like_image`, `decode_image_text` (strict: PNG, JPEG,
 WebP by their first bytes, a declared type must agree, URL-safe Base64, `%3D` and missing padding are refused, 32 MiB cap), `build_prompt` (the prompt
@@ -629,12 +634,12 @@ Layout is a preset too: the core reads `--ui-text` / `--ui-space` / `--ui-max`, 
 make them switchable without a reload — people and Playwright try each, and the [sweep](docs/layout-presets.md) keeps every
 one that holds as a candidate.
 📄 A whole page from data: `page_document(spec)` renders a `web-ui-page/1` JSON — title, description, icon and blocks
-(`heading`, `text`, `output`, `table`, `card`, `section`, `links`, `image`, `kv`, `badges`, 🗂️ `tabs` — 2..8 `{label, blocks}` switched by radios with no script, e.g. 🎞 GIF demo / 🧩 features — and 🔬 `runbook`, below) — as one self-contained page,
+(`heading`, `text`, `output`, `table`, `card`, `section`, `links`, `image`, `kv`, `badges`, 🗂️ `tabs` — 2..8 `{label, blocks}` switched by radios with no script, e.g. 🎞 GIF demo / 🧩 features — 🔬 `runbook`, below — and 🧾 `journal`) — as one self-contained page,
 every string escaped and every link relative or HTTPS, with a brand theme (`theme_css`) and switchable layouts
 (`layouts=`). `python -S pysaiyanweboo.py --example page` prints a spec; `--page spec.json [--brand brand.json --layouts
 page-layouts.json]` renders it from the shell or Node, so a report script owns only its data. 🏠 `--repository OWNER/REPO`
 puts the way back first (🏠 portfolio · 🐙 GitHub); `add_back_nav(page, "OWNER/REPO")` gives a page built some other way the same nav.
-📘 `--page docs/guide.page.json --site _site [--repository OWNER/REPO]` (`guide_site`) builds a repository's whole guide as the Pages workflow does — `index.html` and `guide.page.json`, the 🧩 機能全一覧 from the repository's own module unless `--features` / `--features-config` name others (`feature_modules`; `--features -` for none), 🤖 the `run: true` steps run, 📲 the home-screen icons when the icon is there — so a laptop builds what CI publishes.
+📘 `--page docs/guide.page.json --site _site [--repository OWNER/REPO]` (`guide_site`) builds a repository's whole guide as the Pages workflow does — `index.html` and `guide.page.json`, the 🧩 機能全一覧 from the repository's own module unless `--features` / `--features-config` name others (`feature_modules`; `--features -` for none), 🤖 the `run: true` steps run, 📲 the home-screen icons when the icon is there — so a laptop builds what CI publishes. `guide_inputs(root)` reads the words the repository gives the Pages workflow (`guide_page`, `guide_assets`, `guide_brand`, `guide_features`, `guide_features_config`, `guide_dir`), so `guide_site(site=…, **guide_inputs())` copies the same assets and ♻️ brand icons (CaChereCyCle's `sync`) in and builds the same guide; BrowserTestKit's `evidence_gif.py --guide` records it.
 📲 `--home-screen DIR` (`home_screen(spec, DIR)`) makes the spec's icon into square, opaque `icon-180/192/512.png` and a `manifest.webmanifest` next to the page, and writes the spec back with `home` — the short name, the source's SHA-256 and each size as Base64 (a cache Python reads without decoding again) — so "Add to Home Screen" and shortcuts show the repository's own icon (iOS: `apple-touch-icon` 180 · Android / desktop: the manifest). No Pillow: nearest-neighbour scaling keeps pixel icons crisp.
 
 🧰 With the way back, `--repository` now gives the page the header, side and foot every page of the site carries, so a repository's
@@ -869,6 +874,14 @@ state (`status_filter`) and saves or loads the records as JSON (`records_io`); t
 from another version comes back with its states reset. States are tokens (`todo`, `pass`, `hold`, `block`) with your labels, coloured by the
 theme. A showcase section takes `steps`, `notice` (`notice(text, tone=)`) and `stats` (`stat_tiles`), so a whole operations page, one view per
 method or tab, is one `showcase_document(spec)`.
+
+🧾 A `journal` block (`journal_html`, also `component_parts("journal", block)`) is a log a person keeps in the page: a form of typed fields
+(`text`, `note`, `choice`, 📍 `state`, `datetime`, `count`, `link`; `required`, `wide`, one `facet`, and `when` to allow a value only for one choice),
+kept in this browser under `ui-journal:ID` beside the page's own 📌 `entries`, with 🏷️ 🔎 ↕️, ratios of two counts (`of/per (xx.xx%)`), a 🆚 `pairs`
+table (the latest entries per `by` key, two columns of a choice side by side), ✏️, 🗑️ (two taps) and ↓↑ JSON. `journal_entry(spec, entry)` and
+journal.js `checkEntry` give the same result and message for the same entry.
+
+<img src="docs/demo/component-journal.gif" width="240" alt="A journal on a phone: an entry refused until its run is done, recorded, the pair table filled, filtered, edited, kept over a reload, saved as JSON, deleted with two taps and read back">
 
 🔬 Any usage guide can have olnm's 検証ガイド: the `runbook` page block (`runbook_html`) is `{"type": "runbook", "books": [{label, intro, runbook}]}`
 — one runbook per environment or way to run it — and with two or more, a pulldown (`choice`, default 実行方法, kept in this browser) shows one

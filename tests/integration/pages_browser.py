@@ -1214,6 +1214,82 @@ class RecordsInViewsBrowserTests(unittest.TestCase):
             server.shutdown()
 
 
+class JournalBrowserTests(unittest.TestCase):
+    """🧾 journal (a web-ui-page/1 block) on a phone: record, filter, edit, delete with two taps, keep over a reload, ↓↑ JSON, the 🆚 pair table."""
+
+    def test_record_filter_edit_delete_reload_and_round_trip(self):
+        block = {"type": "journal", "id": "lab", "title": "🧾 記録", "fields": [
+            {"name": "date", "label": "📅", "kind": "datetime", "required": True},
+            {"name": "type", "label": "🏷️", "kind": "choice", "options": ["測定", "回帰"], "required": True, "facet": True},
+            {"name": "exec", "label": "▶️", "kind": "choice", "options": ["未実行", "完了"]}, {"name": "title", "label": "📝", "kind": "text", "required": True, "wide": True},
+            {"name": "model", "label": "🤖", "kind": "text"}, {"name": "mode", "label": "🔀", "kind": "choice", "options": ["無効", "有効"]},
+            {"name": "correct", "label": "✅", "kind": "count", "when": {"field": "exec", "value": "完了"}}, {"name": "judged", "label": "⚖️", "kind": "count"}],
+            "ratios": [{"label": "🎯", "of": "correct", "per": "judged"}], "pairs": {"by": ["model"], "split": "mode", "columns": ["無効", "有効"], "ratio": "🎯"},
+            "entries": [{"id": "s1", "date": "2026-11-14T10:28", "type": "測定", "title": "📌 seed", "exec": "完了", "model": "m", "mode": "有効", "correct": 3, "judged": 4}]}
+        page = ui.page_document({"schema": "web-ui-page/1", "title": "🧾 journal", "theme": "green", "blocks": [block]})
+        server, origin = serve_pages({"j.html": page})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    p = browser.new_page(viewport={"width": 392, "height": 800}, accept_downloads=True)
+                    errors = []
+                    p.on("pageerror", lambda error: errors.append(str(error)))
+                    p.goto(origin + "/j.html")
+                    cam = ui.GifCamera(p)
+                    entries = p.locator("[data-ui-journal-list] > li")
+                    expect(entries).to_have_count(1)
+                    expect(p.locator("[data-ui-journal-pairs] td").nth(2)).to_have_text("3/4 (75.00%)")
+                    cam.hold(400)
+                    form = p.locator("[data-ui-journal-form]")
+                    form.locator("[name=type]").select_option("回帰")
+                    form.locator("[name=title]").fill("off run")
+                    form.locator("[name=model]").fill("m")
+                    form.locator("[name=mode]").select_option("無効")
+                    form.locator("[name=correct]").fill("2")
+                    form.locator("[name=judged]").fill("4")
+                    p.click("[data-ui-journal-save]")
+                    expect(p.locator("[data-ui-journal-status]")).to_have_text("⚠️ ✅：▶️が「完了」のときだけ")   # the check the Python side shares
+                    form.locator("[name=exec]").select_option("完了")
+                    p.click("[data-ui-journal-save]")
+                    expect(p.locator("[data-ui-journal-status]")).to_have_text("✅ 記録")
+                    expect(entries).to_have_count(2)
+                    expect(p.locator("[data-ui-journal-pairs] td").nth(1)).to_have_text("2/4 (50.00%)")
+                    cam.hold(400)
+                    p.select_option("[data-ui-journal-facet]", "回帰")
+                    expect(entries).to_have_count(1)
+                    p.click("[data-ui-journal-edit]")
+                    form.locator("[name=title]").fill("off run ✏️")
+                    p.click("[data-ui-journal-save]")
+                    expect(entries.first.locator("h3")).to_have_text("off run ✏️")
+                    cam.hold(400)
+                    p.reload()
+                    expect(entries).to_have_count(2)                                    # kept in this browser
+                    with p.expect_download() as saved:
+                        p.click("[data-ui-journal-export]")
+                    exported = Path(saved.value.path()).read_bytes()
+                    self.assertEqual([e["title"] for e in json.loads(exported)["entries"]], ["off run ✏️"])
+                    p.click("[data-ui-journal-delete]")
+                    expect(entries).to_have_count(2)                                    # the first tap only arms it
+                    p.click("[data-ui-journal-delete]")
+                    expect(entries).to_have_count(1)
+                    cam.hold(400)
+                    p.set_input_files("[data-ui-journal-import]", files=[{"name": "lab-journal.json", "mimeType": "application/json", "buffer": exported}])
+                    expect(p.locator("[data-ui-journal-status]")).to_have_text("↑ 1")
+                    expect(entries).to_have_count(2)
+                    self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth"), 392)
+                    cam.hold(400)
+                    self.assertEqual(errors, [])
+                    gif = ui.encode_gif(cam.shots)
+                    self.assertTrue(gif.startswith(b"GIF89a"))
+                    if os.environ.get("PSWB_GIFS"):
+                        ui.gif_targets_from(os.environ["PSWB_GIFS"], ["component-journal"])["component-journal"].write_bytes(gif)
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+
+
 class FormatLabBrowserTests(unittest.TestCase):
     """component_document("formatlab"): the parent repository's format lab as one component. On a phone: the demo's round trip matches byte for byte,
     a broken Base64 shows where it differs and ↩️ mends it, a JSON document is checked, the references and the record are filled, and the workspace goes
@@ -2483,7 +2559,8 @@ class ChromeBrowserTests(unittest.TestCase):
         app = ('<!doctype html><html><head><title>App</title></head><body><a id="go" href="#part">part</a><section id="part" style="margin-top:2000px">p</section>'
                '<a id="out" href="../index.html#a">a</a></body></html>')
         views = [{'source': 'a.html', 'document': joined, 'about': 'A を見る。'}, {'source': 'app/index.html', 'document': app, 'framed': True, 'title': '🖼️ App'}]
-        door = ('<select data-door-select><option value="#">🏠</option><option value="./index.html#a">A</option><option value="./index.html#app">App</option></select>'
+        door = ('<select data-door-select><option value="#">🏠</option><option value="./index.html#a">A</option><option value="./index.html#app">App</option>'
+                '<optgroup label="A"><option value="./index.html#deep">A › deep</option></optgroup></select>'
                 "<script>document.addEventListener('ui-view-frame',e=>{document.body.dataset.frame=e.detail.name});document.addEventListener('ui-chrome-view',e=>{document.body.dataset.chrome=e.detail.name})</script>")
         page = ui.render_document(title='🧰', trusted_html=door, css=ui.bundled_css())
         page = ui.add_part(page, ui.component_parts('chrome', {'board': {'title': 'T', 'items': [{'text': 'card one'}, {'text': 'card two'}]}}), at='top', scope='.ui-chrome')
@@ -2509,6 +2586,7 @@ class ChromeBrowserTests(unittest.TestCase):
                     page.evaluate("location.hash = 'home'")
                     page.evaluate("location.hash = 'deep'")                                        # a #section opens the view that holds it
                     page.wait_for_function("() => !document.getElementById('a').hidden")
+                    self.assertEqual(page.input_value('[data-door-select]'), './index.html#deep')    # 🚪 the place inside the view has a row: that one
                     page.evaluate("uiViews.show(document.getElementById('app'))")
                     page.wait_for_function("() => document.body.dataset.frame === 'app'")
                     self.assertEqual((page.title(), page.get_attribute('body', 'data-chrome')), ('🖼️ App', 'app'))
@@ -2645,6 +2723,39 @@ class DoorBrowserTests(unittest.TestCase):
         finally:
             server.shutdown()
             server.server_close()
+
+    def test_the_door_draws_the_headings_python_wrote_and_says_them_in_the_language(self):
+        """🚪 A door whose pages stand under headings (path): door.js draws the groups and names door_html wrote, and 🌐's words reach
+        the group, the second heading and the name."""
+        import pysaiyanweboo
+        spec = {'schema': 'web-ui-door/1', 'current': './a.html', 'k': 0, 'pages': [
+            {'emoji': '🏠', 'label': 'Home', 'href': './home.html'}, {'emoji': '🅰️', 'label': 'A', 'href': './a.html', 'path': ['🧰 道具']},
+            {'emoji': '🅱️', 'label': '地図', 'href': './b.html', 'path': ['🧰 道具', '🪐 エリア']}, {'emoji': '🅱️', 'label': 'C', 'href': './c.html', 'path': ['🚀 Projects']}]}
+        row = pysaiyanweboo.door_html(spec, compact=True)
+        doc = pysaiyanweboo.render_document(trusted_html='<main class="ui-page"><h1>A</h1></main>' + row
+                                            + pysaiyanweboo.module_script(pysaiyanweboo.js_source('door.js')), title='A', css=pysaiyanweboo.bundled_css())
+        server, origin = serve_pages({'a.html': doc})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    page = browser.new_page(viewport={'width': 392, 'height': 640})
+                    errors = []
+                    page.on('pageerror', lambda error: errors.append(str(error)))
+                    page.goto(origin + '/a.html')
+                    page.wait_for_selector('#door[data-door_ready]')
+                    drawn = page.evaluate("document.querySelector('[data-door-select]').innerHTML")
+                    self.assertEqual(drawn.replace(' selected=""', '').replace(' disabled=""', ''), re.search(r'data-door-select>(.*)</select>', row)[1].replace(' selected disabled', ''))
+                    self.assertEqual(page.evaluate("document.querySelector('[data-door-select]').selectedOptions[0].textContent"), '🅰️ A (current)')
+                    page.evaluate("""() => { const box = document.querySelector('#door'); box.dataset.lang = 'en';
+                        box.dataset.words = JSON.stringify({'道具': 'Tools', 'エリア': 'Areas', '地図': 'Map'}); box.dispatchEvent(new Event('ui-lang')) }""")
+                    said = page.evaluate("[...document.querySelectorAll('[data-door-select] optgroup')].map(g => [g.label, [...g.children].map(o => o.textContent)])")
+                    self.assertEqual(said, [['🧰 Tools', ['🅰️ A (current)', '🪐 Areas › 🅱️ Map']], ['🚀 Projects', ['🅱️ C']]])
+                    self.assertEqual(errors, [])
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
 
     def test_the_compact_pulldown_goes_there_and_the_same_door_opens_after_the_way_back(self):
         """🚪 door_html(compact=True) on two pages: only 🚪 and the pull-down are drawn (one 56px row), a choice goes there, the browser's

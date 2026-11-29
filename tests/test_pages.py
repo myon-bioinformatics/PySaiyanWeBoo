@@ -948,6 +948,42 @@ class DoorTests(unittest.TestCase):
         self.assertIn("body:has(>.ui-door-foot){min-height:100dvh}.ui-door-foot{position:sticky;top:calc(100dvh - 56px - 1px);bottom:0;z-index:32;", css)   # a short page too
         self.assertEqual([int(px) % 8 for px in re.findall(r"(\d+)px", css[css.index(".ui-door-foot{"):]) if px != "1"], [0] * 6)
 
+    def test_a_door_names_its_pages_by_the_headings_above_them(self):
+        """🚪 page_doors reads a page's one-step links with the headings they stand under (three names at most: path's two and the
+        label), and the door groups them: the first heading is the group, the second leads the name. A heading's own link and one
+        that only says to go (開く →) are the heading's place; a heading holds for the element it stands in; a #part of the page,
+        another scheme and a second link to an address are left out."""
+        page = ('<body><h1>Site</h1><a href="https://x.example/me">🐦 X</a><a href="#tools">skip</a><script>var a = "<a href=\'./no\'>";</script>'
+                '<h2>🚀 Projects</h2><div id="root"></div><template><article><h3><a href="https://github.com/me/aoi">Aoi</a></h3>'
+                '<a href="https://me.example/aoi/">🌐 Pages</a></article></template>'
+                '<h2>🧰 Tools</h2><article><h3>🪐 仮想エリア</h3><p>text</p><a href="./tools/#worlds">開く →</a><a href="./tools/#tokyo">🗼 パラレル東京 →</a></article>'
+                '<article><h3>🎞 GIF工房</h3><a href="./tools/#gif">開く →</a><a href="./tools/#gif">again</a><a href="mailto:a@b">m</a>'
+                '<a href="./plain.html">words only</a></article><ul><li><a href="https://me.example/list/">https://me.example/list/</a></ul></body>')
+        doors = pysaiyanweboo.page_doors(page)
+        self.assertEqual(doors, [
+            {"emoji": "🐦", "label": "X", "href": "https://x.example/me"},
+            {"emoji": "🚀", "label": "Aoi", "href": "https://github.com/me/aoi", "path": ["🚀 Projects"]},          # the heading's own link
+            {"emoji": "🌐", "label": "Pages", "href": "https://me.example/aoi/", "path": ["🚀 Projects", "Aoi"]},
+            {"emoji": "🪐", "label": "仮想エリア", "href": "./tools/#worlds", "path": ["🧰 Tools"]},                # 開く →: the card itself
+            {"emoji": "🗼", "label": "パラレル東京", "href": "./tools/#tokyo", "path": ["🧰 Tools", "🪐 仮想エリア"]},
+            {"emoji": "🎞", "label": "GIF工房", "href": "./tools/#gif", "path": ["🧰 Tools"]},
+            {"emoji": "🎞", "label": "words only", "href": "./plain.html", "path": ["🧰 Tools", "🎞 GIF工房"]},      # its heading's emoji
+            {"emoji": "🧰", "label": "me.example/list", "href": "https://me.example/list/", "path": ["🧰 Tools"]}])  # the card ended: its <h3> no longer holds
+        spec = {"schema": pysaiyanweboo.DOOR_SCHEMA, "k": 0, "pages": [{"emoji": "🏠", "label": "Home", "href": "./"}, *doors]}
+        row = pysaiyanweboo.door_html(spec, compact=True)                   # 🎞 twice: pages under headings may share an emoji
+        self.assertIn('<option value="./">🏠 Home</option><option value="https://x.example/me">🐦 X</option><optgroup label="🚀 Projects">'
+                      '<option value="https://github.com/me/aoi">🚀 Aoi</option><option value="https://me.example/aoi/">Aoi › 🌐 Pages</option></optgroup>'
+                      '<optgroup label="🧰 Tools"><option value="./tools/#worlds">🪐 仮想エリア</option>'
+                      '<option value="./tools/#tokyo">🪐 仮想エリア › 🗼 パラレル東京</option>', row)
+        self.assertIn('<option value="./plain.html">🎞 GIF工房 › 🎞 words only</option><option value="https://me.example/list/">🧰 me.example/list</option></optgroup></select></div>', row)
+        self.assertEqual(pysaiyanweboo.emoji_path("🏠 → 🎞", pysaiyanweboo.door_validate(spec)["pages"]), ["./", "./tools/#gif"])   # the first that has it
+        for bad in ([{"emoji": "🅰️", "label": "A", "href": "./a"}, {"emoji": "🅰️", "label": "B", "href": "./b"}],              # no path: one emoji each
+                    [{"emoji": "🅰️", "label": "A", "href": "./a", "path": ["1", "2", "3"]}], [{"emoji": "🅰️", "label": "A", "href": "./a", "path": [""]}],
+                    [{"emoji": "🅰️", "label": "A", "href": "./a", "path": ["H"]}, {"emoji": "🅱️", "label": "B", "href": "./a", "path": ["H"]}]):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                pysaiyanweboo.door_validate({"schema": pysaiyanweboo.DOOR_SCHEMA, "k": 0, "pages": [{"emoji": "🏠", "label": "Home", "href": "./"}, *bad]})
+        self.assertIn('document.createElement("optgroup")', pysaiyanweboo.js_source("door.js"))                 # the page draws the same groups
+
     def test_the_compact_door_is_the_pulldown_alone(self):
         """🚪 door_html(compact=True): one row for a header or a footer. The same data and options as the panel, none of its words."""
         panel, row = pysaiyanweboo.door_html(DOOR), pysaiyanweboo.door_html(DOOR, compact=True)
@@ -6825,7 +6861,8 @@ def args_for(name):
             "steps": (({"key": "demo/run", "steps": [{"id": "run", "title": "Run", "command": "python3 -S demo.py", "expect": "42"}]},), {}),
             "tabs": (([("About", "<p>a</p>"), ("Skills", "<p>b</p>")],), {"id": "profile"}),
             "toolbar": ((_TOOLBAR,), {"candidates_id": "cands"}),
-            "views": (([{"source": "tools/#a", "document": "<p>a</p>", "about": "A."}],), {"home": {"title": "🧰"}})}.get(name, ((), {}))
+            "views": (([{"source": "tools/#a", "document": "<p>a</p>", "about": "A."}],), {"home": {"title": "🧰"}}),
+            "journal": (({"id": "j", "fields": [{"name": "at", "label": "📅", "kind": "datetime"}, {"name": "what", "label": "📝", "kind": "text"}]},), {})}.get(name, ((), {}))
 
 
 @pytest.mark.parametrize("name", sorted(ui.COMPONENTS))
@@ -9383,3 +9420,56 @@ def test_table_rows_carry_facets_and_badges_their_status():
                 lambda: ui.badge("x", status="warn")):
         with pytest.raises(ValueError):
             bad()
+
+
+def _journal_block(**extra):
+    return {"id": "lab", "title": "🧾 記録", "fields": [
+        {"name": "date", "label": "📅", "kind": "datetime", "required": True},
+        {"name": "type", "label": "🏷️", "kind": "choice", "options": ["測定", "回帰"], "required": True, "facet": True},
+        {"name": "state", "label": "📍", "kind": "state"}, {"name": "exec", "label": "▶️", "kind": "choice", "options": ["未実行", "完了"]},
+        {"name": "title", "label": "📝", "kind": "text", "required": True, "wide": True}, {"name": "model", "label": "🤖", "kind": "text"},
+        {"name": "mode", "label": "🔀", "kind": "choice", "options": ["無効", "有効"]},
+        {"name": "correct", "label": "✅", "kind": "count", "when": {"field": "exec", "value": "完了"}}, {"name": "judged", "label": "⚖️", "kind": "count"},
+        {"name": "detail", "label": "🗒️", "kind": "note"}, {"name": "url", "label": "証跡", "kind": "link"}],
+        "ratios": [{"label": "🎯", "of": "correct", "per": "judged"}], "pairs": {"by": ["model"], "split": "mode", "columns": ["無効", "有効"], "ratio": "🎯"},
+        "entries": [{"id": "s1", "date": "2026-11-14T10:28", "type": "測定", "title": "seed </script>", "exec": "完了", "model": "m", "mode": "有効", "correct": 3, "judged": 4}],
+        **extra}
+
+
+def test_journal_entry_agrees_with_journal_js():
+    spec = ui.journal_spec(_journal_block())
+    base = {"id": "a", "date": "2026-11-29T09:00", "type": "測定", "title": "x"}
+    cases = [base, {**base, "id": "a b"}, {**base, "date": "2026-02-30T09:00"}, {**base, "date": "1899-12-31T09:00"}, {**base, "date": "2026-11-29T24:00"},
+             {**base, "type": "その他"}, {**base, "title": "  "}, {**base, "state": "nope"}, {**base, "correct": "3", "judged": "4"},
+             {**base, "exec": "完了", "correct": "5", "judged": "4"}, {**base, "exec": "完了", "correct": "3"}, {**base, "exec": "完了", "correct": "-1", "judged": "4"},
+             {**base, "exec": "完了", "correct": 3, "judged": 9007199254740992}, {**base, "url": "javascript:alert(1)"}, {**base, "url": "https://exa mple.com"},
+             {**base, "url": "https://github.com/x"}, {**base, "title": "😀" * 501}, {**base, "title": "😀" * 500}, {**base, "title": True}, {**base, "judged": 4.5}, [], None]
+
+    def check(entry):
+        try:
+            return {"ok": ui.journal_entry(spec, entry)}
+        except ValueError as error:
+            return {"error": str(error)}
+    expected = [check(c) for c in cases]
+    assert [e.get("error", "ok") for e in expected[:10]] == ["ok", "🆔 記録IDが不正", *["📅：日時は YYYY-MM-DDTHH:MM"] * 3, "🏷️：選択肢にない", "📝：必須",
+                                                              "📍：状態が不正", "✅：▶️が「完了」のときだけ", "🎯：✅ ≤ ⚖️"]
+    assert expected[0]["ok"]["state"] == "todo" and expected[17].get("ok") and expected[16]["error"] == "📝：長すぎる"   # 500 emoji are 1000 UTF-16 units
+    if not node26():
+        pytest.skip("Node 26+ not available")
+    script = ('import {checkEntry} from "./js/journal.js";const d=JSON.parse(process.argv[2]);'
+              'console.log(JSON.stringify(d.cases.map(c=>{try{return{ok:checkEntry(d.spec,c)}}catch(e){return{error:e.message}}})))')
+    assert json.loads(node_js(script, json.dumps({"spec": spec, "cases": cases})).stdout) == expected
+
+
+def test_journal_spec_is_checked_and_the_page_brings_its_script():
+    for bad in ({"id": "Lab"}, {"fields": []}, {"fields": [{"name": "date", "label": "📅", "kind": "datetime"}]},
+                {"ratios": [{"label": "x", "of": "title", "per": "judged"}]}, {"pairs": {"by": ["detail"], "split": "mode", "columns": ["無効", "有効"], "ratio": "🎯"}},
+                {"entries": [{"id": "s1", "date": "2026-11-14T10:28", "type": "測定", "title": "a"}] * 2}, {"file": "../x.json"}, {"extra": 1}):
+        with pytest.raises(ValueError):
+            ui.journal_spec(_journal_block(**bad))
+    html = ui.journal_html(_journal_block(fields=_journal_block()["fields"] + [{"name": "evil", "label": '<b>"x"</b>', "kind": "choice", "options": ['<i>"o"</i>']}]))
+    assert "<b>" not in html and "<i>" not in html and "&lt;b&gt;&quot;x&quot;&lt;/b&gt;" in html
+    assert "seed \\u003c/script>" in html and html.count("</script>") == 1          # the page's own entries cannot close the data
+    page = ui.page_document({"schema": "web-ui-page/1", "title": "🧾", "blocks": [dict(_journal_block(), type="journal")]})
+    assert "export function bindJournal" in page and ".ui-journal-form{" in page and 'data-ui-journal="lab"' in page
+    assert "export function bindJournal" in ui.component_parts("journal", _journal_block())["js"]

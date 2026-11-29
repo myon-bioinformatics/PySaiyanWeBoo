@@ -8,8 +8,8 @@ only as an explicit subprocess helper for pytest/CI one-liners.
 """
 from __future__ import annotations
 
-import argparse, ast, base64, binascii, colorsys, errno, hashlib, heapq, hmac, http.client, http.server, importlib.util, io, json, math, os, posixpath, random, re, shlex, shutil, struct, subprocess, sys, time, unicodedata, urllib.error, urllib.request, xml.etree.ElementTree as ET, zlib
-from collections import Counter, defaultdict; from datetime import date, datetime, timezone; from decimal import Decimal; from html import escape, unescape; from pathlib import Path; from typing import Any, Sequence; from urllib.parse import parse_qsl, quote, urlsplit, urlunsplit
+import argparse, ast, base64, binascii, colorsys, errno, hashlib, heapq, hmac, http.client, http.server, importlib.util, io, json, math, os, posixpath, random, re, shlex, shutil, struct, subprocess, sys, tempfile, time, unicodedata, urllib.error, urllib.request, xml.etree.ElementTree as ET, zlib
+from collections import Counter, defaultdict; from datetime import date, datetime, timezone; from decimal import Decimal; from html import escape, unescape; from html.parser import HTMLParser; from pathlib import Path; from typing import Any, Sequence; from urllib.parse import parse_qsl, quote, urlsplit, urlunsplit
 
 THEMES = ("modern", "github-like")
 # Token-only candidates: their values live in the Python tokens.css source; not in contract v1 yet.
@@ -2136,7 +2136,7 @@ def _spec_href(value: Any) -> str:
 
 
 PAGE_SCHEMA = "web-ui-page/1"
-PAGE_BLOCKS = ("heading", "text", "output", "table", "card", "links", "image", "kv", "badges", "section", "tabs", "runbook")
+PAGE_BLOCKS = ("heading", "text", "output", "table", "card", "links", "image", "kv", "badges", "section", "tabs", "runbook", "journal")
 # 🗂️ tabs: CSS-only radio tabs (no script), up to this many per block; page_document adds the rules below.
 _TABS_MAX = 8
 _TABS_CSS = (".ui-tabs{margin:var(--ui-space) 0}.ui-tab-input{position:absolute;opacity:0;pointer-events:none}"
@@ -2175,7 +2175,8 @@ def _page_block(block: Any, *, depth: int) -> str:
     allowed = {"heading": {"text", "level"}, "text": {"text", "muted"}, "output": {"text"}, "table": {"headers", "rows", "caption"},
                "card": {"title", "text", "blocks"}, "links": {"items"}, "image": {"src", "alt", "width", "height"},
                "kv": {"rows"}, "badges": {"items"}, "section": {"title", "blocks", "_feature_source"}, "tabs": {"tabs", "id"},
-               "runbook": {"books", "choice", "id", "env", "notice", "layout"}}[kind] | {"type"}
+               "runbook": {"books", "choice", "id", "env", "notice", "layout"},
+               "journal": {"id", "title", "fields", "ratios", "pairs", "entries", "file"}}[kind] | {"type"}
     if block.keys() - allowed:
         raise ValueError(f"{kind}: unknown field {sorted(block.keys() - allowed)}")
     if kind == "heading":
@@ -2248,6 +2249,8 @@ def _page_block(block: Any, *, depth: int) -> str:
         return f'<p class="ui-badges">{" ".join(parts)}</p>'
     if kind == "runbook":
         return runbook_html(block)
+    if kind == "journal":
+        return journal_html(block)
     if kind == "tabs":
         tabs = block.get("tabs")
         if not isinstance(tabs, list) or not 2 <= len(tabs) <= _TABS_MAX:
@@ -2494,6 +2497,9 @@ def page_document(spec: Any, *, layouts: Any = None) -> str:
                 ".ui-runbook-side select{width:100%}.ui-runbook-main>.ui-choice-panel>h3:first-child{margin-top:0}"
                 "@media(max-width:704px){.ui-runbook[data-layout=side]{grid-template-columns:1fr}.ui-runbook-side{position:static}}")
         body.insert(-1, module_script(EMBEDDED_UI_JS + "\nbindCopy();\n") + module_script(js_source("records.js")))
+    if "data-ui-journal=" in "".join(body):   # 🧾 a journal: its CSS and journal.js
+        css += css_source("journal.css")
+        body.insert(-1, module_script(js_source("journal.js")))
     page = render_document(trusted_html="".join(body), title=title, theme=theme, css=css,
                            favicon=_spec_href(spec["favicon"]) if "favicon" in spec else None,
                            touch_icon=None if home or "icon" not in spec else _spec_href(spec["icon"]))
@@ -2693,8 +2699,44 @@ def feature_modules(name: str, root: Any = ".") -> list[Path]:
     return []
 
 
+_GUIDE_INPUT = re.compile(r"^\s+(guide_page|guide_assets|guide_brand|guide_features|guide_features_config|guide_dir):[ \t]*(.*?)[ \t]*(?:#.*)?$", re.M)
+
+
+def guide_inputs(root: Any = ".") -> dict[str, Any]:
+    """📘 What a repository tells the Pages workflow about its guide: the ``guide_*`` inputs of the job in ``.github/workflows/``
+    that calls ``reusable-pages-static.yml`` — ``page``, ``assets`` (``SRC=DEST`` pairs), ``features`` (a list; ``["-"]``: none),
+    ``features_config``, ``dir`` and ``brand`` (a CaChereCyCle id) — so a laptop builds the guide from the same words CI does (``guide_site(**guide_inputs())``).
+    ``{}`` when no workflow builds one."""
+    for path in sorted((Path(root) / ".github" / "workflows").glob("*.y*ml")):
+        text = path.read_text(encoding="utf-8")
+        if "reusable-pages-static.yml" not in text:
+            continue
+        found, lines = {}, text.splitlines()
+        for at, line in enumerate(lines):
+            m = _GUIDE_INPUT.match(line)
+            if not m:
+                continue
+            value = m[2]
+            if value in (">", ">-", "|", "|-"):                         # a block scalar: the more-indented lines below it
+                indent, value = len(line) - len(line.lstrip()), []
+                for more in lines[at + 1:]:
+                    if more.strip() and len(more) - len(more.lstrip()) <= indent:
+                        break
+                    value.append(more.split("#", 1)[0].strip() if more.lstrip().startswith("#") else more.strip())
+                value = " ".join(v for v in value if v)
+            found[m[1][6:]] = value.strip("'\"")
+        if "page" not in found:
+            continue
+        return {"page": Path(root) / found["page"], **({"assets": found["assets"].split()} if found.get("assets") else {}),
+                **({"features": found["features"].split()} if found.get("features") else {}),
+                **({"features_config": Path(root) / found["features_config"]} if found.get("features_config") else {}),
+                **({"dir": found["dir"]} if found.get("dir") else {}), **({"brand": found["brand"]} if found.get("brand") else {})}
+    return {}
+
+
 def guide_site(page: Any, site: Any, *, repository: str | None = None, features: Any = None, features_config: Any = None,
-               root: Any = ".", layouts: Any = None, log: Any = None) -> list[Path]:
+               root: Any = ".", layouts: Any = None, log: Any = None, assets: Any = None, dir: str = "", brand: str | None = None,
+               cacherecycle: Any = None) -> list[Path]:
     """📘 A repository's guide, the one the Pages workflow publishes, in one call (CLI: ``--page page.json --site DIR``): the page
     (``index.html``) and its spec (``guide.page.json``) under ``site``, everything decided as CI decides it, so it builds the same
     on a laptop.
@@ -2702,8 +2744,26 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
     🧩 the 機能全一覧 reads ``features`` (Python files; ``["-"]``: none), the sources and invocations of ``features_config``, or, when
     neither is given, the repository's own module (``feature_modules``); 🤖 runbook steps marked ``run: true`` run in ``root`` first;
     📲 a spec with an ``icon`` gets icon-180/192/512.png, the manifest and its Base64 cache (``home_screen``); ``repository`` puts
-    the way back first (🏠 the owner's portfolio · 🐙 the repository). Returns the files written."""
-    page, site, root = Path(page), Path(site), Path(root)
+    the way back first (🏠 the owner's portfolio · 🐙 the repository). ``assets`` (``SRC=DEST`` pairs, SRC under ``root``) are copied
+    in first, a folder whole, as the workflow's ``guide_assets``; ``dir`` puts the guide one folder down (``guide_dir``);
+    ♻️ ``brand`` (``guide_brand``) writes icon.png, favicon.png and icon-180/192/512.png from CaChereCyCle's store as the workflow
+    does, with ``cacherecycle`` (its ``cacherecycle.py``), else the one in ``root``, ``root/.cacherecycle`` or a ``CaChereCyCle``
+    checkout beside ``root``, else a shallow clone of it. Returns the files written."""
+    page, root = Path(page), Path(root)
+    site = Path(site) / dir if dir else Path(site)
+    if dir and (dir.startswith("/") or ".." in Path(dir).parts):
+        raise ValueError("dir is a folder inside the site")
+    for pair in assets or []:
+        source, _, target = str(pair).partition("=")
+        if not target:
+            raise ValueError(f"an asset is SRC=DEST: {pair}")
+        (site / target).parent.mkdir(parents=True, exist_ok=True)
+        if (root / source).is_dir():
+            shutil.copytree(root / source, site / target, dirs_exist_ok=True)
+        else:
+            shutil.copy2(root / source, site / target)
+    if brand:
+        _brand_icons(brand, site, cacherecycle, root, log)
     original = page.read_text(encoding="utf-8")
     spec = json.loads(original)
     if features and features_config:
@@ -2732,6 +2792,27 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
     for name, data in files.items():
         (site / name).write_bytes(data)
     return [site / name for name in files]
+
+
+def _brand_icons(brand: str, site: Path, cacherecycle: Any, root: Path, log: Any) -> None:
+    """♻️ guide_site's ``brand``: CaChereCyCle's ``sync`` of the icon and favicon into ``site``, the workflow's own command."""
+    near = [Path(cacherecycle)] if cacherecycle else [root / "cacherecycle.py", root / ".cacherecycle" / "cacherecycle.py",
+                                                       root.resolve().parent / "CaChereCyCle" / "cacherecycle.py"]
+    with tempfile.TemporaryDirectory(prefix="pswb-cacherecycle-") as clone:
+        cli = next((path for path in near if path.is_file()), None)
+        if cli is None and not cacherecycle:
+            fetched = subprocess.run(["git", "clone", "-q", "--depth", "1", "https://github.com/myon-bioinformatics/CaChereCyCle", clone],
+                                     capture_output=True)
+            cli = Path(clone) / "cacherecycle.py" if fetched.returncode == 0 else None
+        if cli is None:
+            if log:
+                print(f"♻️ {brand}: no cacherecycle.py: no brand icons", file=log)
+            return
+        site.mkdir(parents=True, exist_ok=True)
+        subprocess.run([sys.executable, "-S", str(cli), "sync", f"icon.png={brand}.icon", f"favicon.png={brand}.favicon",
+                        *(f"icon-{n}.png={brand}.icon@{n}:opaque" for n in (180, 192, 512)), "--cache", str(site)],
+                       check=True, stdout=subprocess.DEVNULL)
+        (site / ".cacherecycle.json").unlink(missing_ok=True)
 
 
 def add_features(spec: Any, module: str | os.PathLike[str], *, timeout: float = 30) -> dict:
@@ -6114,6 +6195,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "playground": {"html": "playground_html", "css": ("playground.css",), "js": ("playground.js",)},
     "report": {"html": "report_html", "css": ("report.css",), "js": ("report.js",)},
     "formatlab": {"html": "formatlab_html", "css": ("formatlab.css", "tabs_css"), "js": ("formatlab.js",)},
+    "journal": {"html": "journal_html", "css": ("journal.css",), "js": ("journal.js",)},
     "mcp": {"html": "mcp_html", "css": ("mcp.css",), "js": ("mcp.js",)},
     "screens": {"html": "screens_html", "css": ("screens.css",), "js": ("screens.js",)},
     "patterns": {"html": "patterns_html", "css": ("patterns.css",), "js": ("patterns.js",)},
@@ -7946,9 +8028,10 @@ def _door_href(value: Any) -> str:
 
 def door_validate(spec: Any) -> dict[str, Any]:
     """Checked copy of a ``web-ui-door/1`` spec: ``pages`` (``emoji``, ``label``, ``href``, ``group`` of ``stable`` or ``discover``, and
-    ``labels``: language code → the label in that language, which a chrome's 🌐 shows), optional ``current`` href,
-    ``k`` pages drawn from the discoverable ones and the draw ``seed``. Two pages may not share an emoji (variation selectors and spaces do not count),
-    nor an href."""
+    ``labels``: language code → the label in that language, which a chrome's 🌐 shows; ``path``: up to two headings the page stands
+    under, outermost first), optional ``current`` href, ``k`` pages drawn from the discoverable ones and the draw ``seed``. Two pages
+    may not share an href, nor, without a ``path``, an emoji (variation selectors and spaces do not count): the transition notation
+    finds a page by its emoji, the first one that has it."""
     if not isinstance(spec, dict) or spec.get("schema") != DOOR_SCHEMA:
         raise ValueError(f"expected schema {DOOR_SCHEMA}")
     if set(spec) - {"schema", "pages", "current", "k", "seed"}:
@@ -7960,19 +8043,23 @@ def door_validate(spec: Any) -> dict[str, Any]:
     seen_href: set[str] = set()
     pages = []
     for page in pages_in:
-        if not isinstance(page, dict) or set(page) - {"emoji", "label", "href", "group", "labels"}:
-            raise ValueError("a page has emoji, label, href, group and labels")
+        if not isinstance(page, dict) or set(page) - {"emoji", "label", "href", "group", "labels", "path"}:
+            raise ValueError("a page has emoji, label, href, group, labels and path")
+        path = page.get("path", [])
+        if not isinstance(path, (list, tuple)) or len(path) > 2:
+            raise ValueError("path lists up to two headings")
+        path = [_text_field(heading, "heading", 60) for heading in path]
         emoji = _emoji_field(page.get("emoji"))
         key = emoji_key(emoji)
         group = page.get("group", "stable")
         if not key or group not in ("stable", "discover"):
             raise ValueError("a page needs an emoji and a group of stable or discover")
         href = _door_href(page.get("href"))
-        if key in seen_emoji or href in seen_href:
-            raise ValueError(f"two pages share {'an emoji' if key in seen_emoji else 'an href'}: {emoji!r} {href!r}")
-        seen_emoji.add(key)
+        if (not path and key in seen_emoji) or href in seen_href:
+            raise ValueError(f"two pages share {'an href' if href in seen_href else 'an emoji'}: {emoji!r} {href!r}")
+        seen_emoji.update([] if path else [key])
         seen_href.add(href)
-        pages.append({"emoji": emoji, "label": _text_field(page.get("label"), "label", 40), "href": href, "group": group,
+        pages.append({"emoji": emoji, "label": _text_field(page.get("label"), "label", 40), "href": href, "group": group, **({"path": path} if path else {}),
                       **({"labels": _chrome_labels(page["labels"], "labels", 40, [code for code, _ in CHROME_LANGS][1:])} if page.get("labels") else {})})
     if not any(p["group"] == "stable" for p in pages):
         raise ValueError("a door needs at least one stable page (the first is Home)")
@@ -7989,7 +8076,9 @@ def door_validate(spec: Any) -> dict[str, Any]:
 def emoji_path(notation: str, pages: list[dict[str, Any]]) -> list[str]:
     """Hrefs visited by ``A → B`` (go) and ``A ↔ B`` (go and come back), left to right, from the pages' emoji. Spaces and variation selectors are
     ignored; an unknown emoji raises ``ValueError`` and nothing is returned. ``🏠 → 🗺️ → 🌍 ↔ 🕶️`` visits all four pages and returns to 🌍."""
-    by_key = {emoji_key(p["emoji"]): p["href"] for p in pages}
+    by_key: dict[str, str] = {}
+    for p in pages:
+        by_key.setdefault(emoji_key(p["emoji"]), p["href"])              # the first page that has the emoji
     parts = re.split("([→↔])", emoji_key(notation))
     path = [parts[0]]
     for arrow, there in zip(parts[1::2], parts[2::2]):
@@ -8051,8 +8140,15 @@ def door_html(spec: Any, *, compact: bool = False, foot: bool = False, links: An
         extra += '<span class="ui-door-size" data-page-size title="HTML" data-t="size">📦</span>' if size else ""
         return ('<div class="ui-door-foot">' + door_html(spec, compact=True) + (f'<p class="ui-door-extras">{extra}</p>' if extra else "") + '</div>')
     door = door_validate(spec)
-    options = "".join(f'<option value="{escape(o["href"], quote=True)}"{" selected disabled" if o["current"] else ""}>{escape(o["emoji"])} {escape(o["label"])}'
-                      f'{" (current)" if o["current"] else ""}</option>' for o in door_options(door))
+    options, heading = "", ""                                               # 🧭 a page under headings: its first is the group, its second leads its name
+    for o in door_options(door):
+        first, *second = o.get("path", [""])
+        if first != heading:
+            options += ("</optgroup>" if heading else "") + (f'<optgroup label="{escape(first, quote=True)}">' if first else "")
+            heading = first
+        options += (f'<option value="{escape(o["href"], quote=True)}"{" selected disabled" if o["current"] else ""}>{escape("".join(h + " › " for h in second))}'
+                    f'{escape(o["emoji"])} {escape(o["label"])}{" (current)" if o["current"] else ""}</option>')
+    options += "</optgroup>" if heading else ""
     data = escape(json.dumps({"pages": door["pages"], "k": door["k"], "seed": door["seed"], "current": door["current"]}, ensure_ascii=False, separators=(",", ":")), quote=True)
     if compact:
         return ('<div class="ui-door ui-door-compact" id="door" data-ui-door data-door-draws="0" data-door="' + data + '">'
@@ -8066,6 +8162,81 @@ def door_html(spec: Any, *, compact: bool = False, foot: bool = False, links: An
             '<h3>Transitions by emoji</h3><p class="ui-muted"><code>A → B</code> goes, <code>A ↔ B</code> goes and comes back. Spaces and variation selectors are ignored.</p>'
             '<label for="door-notation">Notation</label><input class="ui-input" id="door-notation" data-door-notation value="🏠 ↔ 🧭" autocomplete="off">'
             '<ol class="ui-door-path" data-door-path></ol><p class="ui-muted" role="status" data-door-note></p></section>')
+
+
+class _DoorReader(HTMLParser):
+    """A page read in document order (a ``<template>``'s content where it stands): each link with the headings above it. A heading
+    holds for the element it stands in (a card's ``<h3>`` ends with the card)."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.open: list[str] = []                                          # the elements open now
+        self.headings: dict[int, list] = {}                                # level → [text, depth of the element it stands in]
+        self.found: list[tuple[list, str, str, bool]] = []                 # (headings above, label, href, the heading's own link)
+        self.quiet, self.heading, self.link, self.text = 0, 0, None, ""
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style"):
+            self.quiet += 1
+        elif re.fullmatch(r"h[1-6]", tag):
+            self.heading, self.text = int(tag[1]), ""
+            self.headings = {level: said for level, said in self.headings.items() if level < self.heading}
+            self.headings[self.heading] = ["", len(self.open)]
+        elif tag == "a" and dict(attrs).get("href"):
+            said = dict(attrs)
+            self.link, self.text = [said["href"], said.get("aria-label") or said.get("title") or "", self.text], self.text if self.heading else ""
+        if tag not in ("area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"):
+            self.open.append(tag)
+
+    def handle_endtag(self, tag):
+        if tag in self.open:                                               # an element left open (<p>, <li>) ends with the one around it
+            del self.open[len(self.open) - 1 - self.open[::-1].index(tag):]
+            self.headings = {level: said for level, said in self.headings.items() if said[1] <= len(self.open) or level == self.heading}
+        if tag in ("script", "style"):
+            self.quiet -= 1
+        elif self.heading and tag == f"h{self.heading}":
+            self.headings[self.heading][0] = " ".join(self.text.split())
+            self.heading = 0
+        elif tag == "a" and self.link:
+            href, named, before = self.link
+            self.link = None
+            label = " ".join(self.text.split()) or " ".join(named.split())
+            self.text = self.text if self.heading else before
+            self.found.append(([said for level, said in sorted(self.headings.items()) if level > 1], label, href, bool(self.heading)))
+
+    def handle_data(self, data):
+        if not self.quiet:
+            self.text += data
+
+
+def page_doors(page: str) -> list[dict[str, Any]]:
+    """🚪 Every place a page leads to in one step, as a door's pages (``door_validate``: ``emoji``, ``label``, ``href`` and ``path``),
+    read from the page itself, so a link added to it is a door: in the page's order, each address once (links to the page's own
+    ``#parts`` and other schemes left out). A page is named by the headings it stands under, three names at most: ``path`` holds
+    the first two (``<h2>`` and below, each for the element it stands in; an ``<h1>`` starts anew) and ``label`` the link's words.
+    A link that is its heading's place takes the heading's words, with the headings above as its ``path``: the heading's own link
+    (``<h3><a>``), and one that only says to go (``開く →``: words ending in →, no emoji). An address written out loses its
+    scheme. Its emoji is its label's, else its nearest heading's, else 🔗. ``<template>`` content is read where it stands."""
+    reader = _DoorReader()
+    reader.feed(page)
+    mark = lambda words: next((token for token in words.split(" ")[:1] if token and not any(c.isascii() or c.isalnum() for c in token) and len(token) <= 16), "")
+    pages, seen = [], set()
+    for above, label, href, own in reader.found:
+        above = [said[0] for said in above if said[0]]
+        if above and (own or (label.endswith("→") and not mark(label))):  # the heading's place
+            label = above.pop()
+        label = re.sub(r"^https?://", "", re.sub(r"\s*[→↗]\s*$", "", label)).strip().rstrip("/")
+        try:
+            href = _door_href(href)
+        except ValueError:
+            continue
+        if not label or href.startswith("#") or href in seen or len(pages) == 512:
+            continue
+        seen.add(href)
+        emoji = mark(label) or next((mark(heading) for heading in reversed(above) if mark(heading)), "") or "🔗"
+        pages.append({"emoji": emoji, "label": (label[len(mark(label)):].strip() or label)[:40], "href": href,
+                      **({"path": [heading[:60] for heading in above[:2]]} if above else {})})
+    return pages
 
 
 def stamp_page_size(page: str) -> str:
@@ -10385,6 +10556,300 @@ export function bindFormatLab(root=document.querySelector("[data-ui-formatlab]")
 }
 if(typeof document!=="undefined"){const start=()=>{for(const root of document.querySelectorAll("[data-ui-formatlab]"))bindFormatLab(root)};
  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});else start()}
+""")
+
+
+# --- 🧾 Journal: entries a person records in the page — a form of typed fields kept in this browser, beside the page's own entries — with a facet,
+# search and order, ratios of two counts, a pair table, ✏️ 🗑️ and ↓↑ JSON. A web-ui-page/1 block; journal.js checkEntry agrees with journal_entry.
+
+def _journal_units(text: str) -> int:
+    """Length as JavaScript counts it (UTF-16 code units), so both sides stop at the same character."""
+    return len(text.encode("utf-16-le")) // 2
+
+
+def _journal_name(value: Any, what: str) -> str:
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,39}", value):
+        raise ValueError(f"{what} is 1..40 of A-Z, a-z, 0-9 and _, a letter first")
+    return value
+
+
+def journal_spec(block: Any) -> dict[str, Any]:
+    """🧾 A ``journal`` block checked and filled in. ``id`` (1..40 of a-z, 0-9, -): the browser keeps the entries under ``ui-journal:ID``.
+    ``fields``: 1..40 ``{name, label, kind, options?, required?, facet?, wide?, when?}``; ``kind`` is ``text``, ``note`` (long text),
+    ``choice`` (one of ``options``), ``state`` (📍 the five work states), ``datetime`` (YYYY-MM-DDTHH:MM), ``count`` (a whole number ≥ 0)
+    or ``link`` (http/https). The first ``datetime`` orders the entries and the first ``text`` titles them; ``facet`` marks the one choice
+    (or state) the list filters by; ``when`` ``{field, value}`` allows a value only while that choice has that value.
+    ``ratios``: up to 8 ``{label, of, per}`` counts, ``of`` ≤ ``per``, shown as ``of/per (xx.xx%)``. ``pairs`` ``{by, split, columns,
+    ratio}``: entries that share every ``by`` value, the latest of each of the two ``columns`` of the ``split`` choice side by side, as that
+    ratio. ``entries``: up to 500 of the page's own (📌 read-only), checked like typed ones. ``file``: the ↓ JSON name; ``title``: a heading."""
+    if not isinstance(block, dict) or block.keys() - {"type", "id", "title", "fields", "ratios", "pairs", "entries", "file"}:
+        raise ValueError("journal has id, fields and optional title, ratios, pairs, entries, file")
+    jid = block.get("id")
+    if not isinstance(jid, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", jid):
+        raise ValueError("journal id is 1..40 of a-z, 0-9 and -")
+    raw = block.get("fields")
+    if not isinstance(raw, list) or not 1 <= len(raw) <= 40:
+        raise ValueError("journal fields lists 1..40 fields")
+    fields = []
+    for f in raw:
+        if not isinstance(f, dict) or f.keys() - {"name", "label", "kind", "options", "required", "facet", "wide", "when"}:
+            raise ValueError("a journal field has name, label, kind and optional options, required, facet, wide, when")
+        kind = f.get("kind")
+        if kind not in ("text", "note", "choice", "state", "datetime", "count", "link"):
+            raise ValueError("a journal field's kind is text, note, choice, state, datetime, count or link")
+        options = f.get("options")
+        if kind == "choice":
+            if (not isinstance(options, list) or not 1 <= len(options) <= 50 or len(set(map(str, options))) != len(options)
+                    or any(not isinstance(o, str) for o in options)):
+                raise ValueError("a choice lists 1..50 distinct options")
+            options = [_spec_text(o, "journal option", limit=100, required=True) for o in options]
+        elif options is not None:
+            raise ValueError("only a choice has options")
+        flags = {k: f.get(k, False) for k in ("required", "facet", "wide")}
+        if any(type(v) is not bool for v in flags.values()):
+            raise ValueError("required, facet and wide are true or false")
+        if flags["facet"] and kind not in ("choice", "state"):
+            raise ValueError("the facet is a choice or a state")
+        fields.append({"name": _journal_name(f.get("name"), "a journal field name"), "label": _spec_text(f.get("label"), "journal label", limit=100, required=True),
+                       "kind": kind, "options": options or [], **flags, "when": f.get("when")})
+    names = {f["name"]: f for f in fields}
+    if len(names) != len(fields) or "id" in names:
+        raise ValueError("journal field names are distinct and not id")
+    if sum(f["facet"] for f in fields) > 1:
+        raise ValueError("a journal has at most one facet")
+    date = next((f["name"] for f in fields if f["kind"] == "datetime"), None)
+    title = next((f["name"] for f in fields if f["kind"] == "text"), None)
+    if not date or not title:
+        raise ValueError("a journal needs a datetime field (its order) and a text field (its titles)")
+    for f in fields:
+        when = f["when"]
+        if when is not None:
+            if (not isinstance(when, dict) or when.keys() != {"field", "value"} or when["field"] not in names
+                    or names[when["field"]]["kind"] != "choice" or when["value"] not in names[when["field"]]["options"]):
+                raise ValueError("when is {field, value}: a choice and one of its options")
+    counts = {n for n, f in names.items() if f["kind"] == "count"}
+    ratios = block.get("ratios", [])
+    if not isinstance(ratios, list) or len(ratios) > 8 or any(not isinstance(r, dict) or r.keys() != {"label", "of", "per"}
+                                                              or r["of"] not in counts or r["per"] not in counts or r["of"] == r["per"] for r in ratios):
+        raise ValueError("ratios lists up to 8 {label, of, per} of two count fields")
+    ratios = [{"label": _spec_text(r["label"], "ratio label", limit=100, required=True), "of": r["of"], "per": r["per"]} for r in ratios]
+    pairs = block.get("pairs")
+    if pairs is not None:
+        if (not isinstance(pairs, dict) or pairs.keys() != {"by", "split", "columns", "ratio"} or not isinstance(pairs["by"], list)
+                or not 1 <= len(pairs["by"]) <= 12 or any(b not in names or names[b]["kind"] == "note" for b in pairs["by"])
+                or pairs["split"] not in names or names[pairs["split"]]["kind"] != "choice" or pairs["split"] in pairs["by"]
+                or not isinstance(pairs["columns"], list) or len(pairs["columns"]) != 2 or len(set(pairs["columns"])) != 2
+                or any(c not in names[pairs["split"]]["options"] for c in pairs["columns"]) or pairs["ratio"] not in [r["label"] for r in ratios]):
+            raise ValueError("pairs is {by: fields, split: a choice, columns: two of its options, ratio: a ratio's label}")
+        pairs = {"by": list(pairs["by"]), "split": pairs["split"], "columns": list(pairs["columns"]), "ratio": pairs["ratio"]}
+    spec = {"id": jid, "title": _spec_text(block["title"], "journal title", limit=200, required=True) if "title" in block else "",
+            "fields": fields, "ratios": ratios, "pairs": pairs, "date": date, "titleField": title,
+            "file": block.get("file", f"{jid}-journal.json"), "entries": []}
+    if not isinstance(spec["file"], str) or not re.fullmatch(r"[A-Za-z0-9_.-]+\.json", spec["file"]):
+        raise ValueError("file is a plain .json name")
+    entries = block.get("entries", [])
+    if not isinstance(entries, list) or len(entries) > 500:
+        raise ValueError("entries lists up to 500 of the page's own")
+    spec["entries"] = [journal_entry(spec, e) for e in entries]
+    if len({e["id"] for e in spec["entries"]}) != len(spec["entries"]):
+        raise ValueError("🆔 重複")
+    return spec
+
+
+def journal_entry(spec: dict[str, Any], entry: Any) -> dict[str, str]:
+    """🧾 One entry as the journal keeps it (``id`` first, every field a string; an empty state is ``todo``), or ValueError with the
+    message the page shows. ``spec`` is ``journal_spec``'s; journal.js ``checkEntry`` gives the same result for the same entry."""
+    if not isinstance(entry, dict):
+        raise ValueError("🧾 記録はオブジェクト")
+    eid = entry.get("id")
+    if not isinstance(eid, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,200}", eid):
+        raise ValueError("🆔 記録IDが不正")
+    out = {"id": eid}
+    states = [token for token, _ in STEP_STATUSES]
+    for f in spec["fields"]:
+        value = entry.get(f["name"])
+        value = "" if value is None else str(value) if type(value) is int else value
+        if not isinstance(value, str):
+            raise ValueError(f"{f['label']}：文字で指定")
+        if f["kind"] == "state" and value == "":
+            value = "todo"
+        if f["required"] and not value.strip():
+            raise ValueError(f"{f['label']}：必須")
+        if value:
+            kind, bad = f["kind"], ""
+            if kind in ("text", "note") and _journal_units(value) > (1000 if kind == "text" else 8000):
+                bad = "長すぎる"
+            elif kind == "choice" and value not in f["options"]:
+                bad = "選択肢にない"
+            elif kind == "state" and value not in states:
+                bad = "状態が不正"
+            elif kind == "datetime":
+                m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})", value)
+                try:
+                    ok = bool(m) and 1900 <= int(m[1]) and datetime(*map(int, m.groups())) is not None
+                except ValueError:
+                    ok = False
+                bad = "" if ok else "日時は YYYY-MM-DDTHH:MM"
+            elif kind == "count" and not (re.fullmatch(r"[0-9]+", value) and int(value) <= 2 ** 53 - 1):
+                bad = "0以上の整数"
+            elif kind == "link":
+                try:
+                    host = urlsplit(value).hostname
+                except ValueError:
+                    host = None
+                if not re.match(r"https?://", value, re.IGNORECASE) or re.search(r"\s", value) or _journal_units(value) > 2000 or not host:
+                    bad = "http(s) の URL"
+            if bad:
+                raise ValueError(f"{f['label']}：{bad}")
+        out[f["name"]] = value
+    labels = {f["name"]: f["label"] for f in spec["fields"]}
+    for f in spec["fields"]:
+        when = f["when"]
+        if when and out[f["name"]] and out[when["field"]] != when["value"]:
+            raise ValueError(f"{f['label']}：{labels[when['field']]}が「{when['value']}」のときだけ")
+    for r in spec["ratios"]:
+        a, b = out[r["of"]], out[r["per"]]
+        if a and (not b or int(a) > int(b)):
+            raise ValueError(f"{r['label']}：{labels[r['of']]} ≤ {labels[r['per']]}")
+    return out
+
+
+def journal_html(block: Any) -> str:
+    """🧾 A journal (``journal_spec``): the form of its fields, the 🏷️ 🔎 ↕️ bar with ↓↑ JSON, the pair table and the list journal.js fills from the
+    page's own entries and the ones kept in this browser. Everything is escaped; without JS it is the form and the page's data."""
+    spec = journal_spec(block)
+    words = dict(STEP_STATUSES)
+    inputs = []
+    for f in spec["fields"]:
+        name, kind, req = escape(f["name"], quote=True), f["kind"], " required" if f["required"] else ""
+        if kind in ("choice", "state"):
+            options = f["options"] if kind == "choice" else [token for token, _ in STEP_STATUSES]
+            blank = "" if f["required"] or kind == "state" else '<option value=""></option>'
+            control = (f'<select class="ui-input" name="{name}"{req}>{blank}'
+                       + "".join(f'<option value="{escape(o, quote=True)}">{escape(words.get(o, o) if kind == "state" else o)}</option>' for o in options) + "</select>")
+        elif kind == "note":
+            control = f'<textarea class="ui-input" name="{name}" maxlength="8000"{req}></textarea>'
+        else:
+            kind_attrs = {"datetime": 'type="datetime-local"', "count": 'type="number" min="0" step="1" inputmode="numeric"',
+                          "link": 'type="url" placeholder="https://"', "text": 'type="text" maxlength="1000"'}[kind]
+            control = f'<input class="ui-input" name="{name}" {kind_attrs}{req}>'
+        wide = ' class="ui-journal-wide"' if f["wide"] or kind == "note" else ""
+        inputs.append(f'<label{wide}><span>{escape(f["label"])}</span>{control}</label>')
+    facet = next((f for f in spec["fields"] if f["facet"]), None)
+    bar = ""
+    if facet:
+        options = facet["options"] if facet["kind"] == "choice" else [token for token, _ in STEP_STATUSES]
+        bar += (f'<label>{escape(facet["label"])} <select class="ui-input" data-ui-journal-facet><option value="">すべて</option>'
+                + "".join(f'<option value="{escape(o, quote=True)}">{escape(words.get(o, o) if facet["kind"] == "state" else o)}</option>' for o in options) + "</select></label>")
+    bar += ('<input class="ui-input" type="search" data-ui-journal-search placeholder="🔎" aria-label="🔎">'
+            '<select class="ui-input" data-ui-journal-order aria-label="↕️"><option value="desc">⬇️ 新しい順</option><option value="asc">⬆️ 古い順</option></select>'
+            '<button class="ui-button" type="button" data-ui-journal-export>↓ JSON</button>'
+            '<label class="ui-button">↑ JSON<input type="file" accept="application/json,.json" data-ui-journal-import hidden></label>'
+            '<output data-ui-journal-count></output>')
+    data = json.dumps(spec, ensure_ascii=False).replace("<", "\\u003c")
+    return (f'<section class="ui-journal" data-ui-journal="{spec["id"]}">' + (f'<h2>{escape(spec["title"])}</h2>' if spec["title"] else "")
+            + f'<script type="application/json" data-ui-journal-data>{data}</script>'
+            + '<form class="ui-journal-form" data-ui-journal-form>' + "".join(inputs)
+            + '<div class="ui-journal-wide ui-shell-controls"><button class="ui-button" type="submit" data-ui-journal-save>➕ 記録</button>'
+              '<button class="ui-button" type="button" data-ui-journal-cancel hidden>↩️ やめる</button></div></form>'
+            + f'<div class="ui-shell-controls">{bar}</div><p class="ui-muted" role="status" data-ui-journal-status></p>'
+            + ('<div data-ui-journal-pairs></div>' if spec["pairs"] else "") + '<ol class="ui-journal-list" data-ui-journal-list></ol></section>')
+
+
+_CSS["journal.css"] = ("@layer components{.ui-journal-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,224px),1fr));gap:8px 16px;margin:8px 0}"
+                       ".ui-journal-form label{display:grid;gap:8px;color:var(--ui-muted)}.ui-journal-form .ui-input{width:100%;box-sizing:border-box}"
+                       ".ui-journal-wide{grid-column:1/-1}.ui-journal-form textarea{min-height:96px}.ui-journal-list{list-style:none;margin:8px 0;padding:0;display:grid;gap:8px}"
+                       ".ui-journal-entry h3{margin:8px 0}.ui-journal-entry[data-seed]{border-style:dashed}.ui-journal-note{white-space:pre-wrap}"
+                       ".ui-journal label.ui-button{cursor:pointer}}")
+_JS["journal.js"] = ("/* web-ui journal: entries recorded in the page and kept in this browser (localStorage ui-journal:ID) beside the page's own (📌), with a facet,"
+                     " search and order, ratios, a pair table, ✏️ 🗑️ and ↓↑ JSON. checkEntry agrees with Python's journal_entry. */\n"
+                     f"export const JOURNAL_STATES={json.dumps([list(s) for s in STEP_STATUSES], ensure_ascii=False)};\n" + r"""
+const units=s=>s.length;
+function validDate(v){const m=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(v);if(!m)return false;const [y,mo,d,h,mi]=m.slice(1).map(Number);const t=new Date(Date.UTC(y,mo-1,d,h,mi));
+ return y>=1900&&t.getUTCFullYear()===y&&t.getUTCMonth()===mo-1&&t.getUTCDate()===d&&h<24&&mi<60}
+function validLink(v){if(!/^https?:\/\//i.test(v)||/\s/.test(v)||units(v)>2000)return false;try{return !!new URL(v).hostname}catch{return false}}
+/** 🧾 One entry as the journal keeps it (id first, every field a string; an empty state is todo), or an Error with the message the page shows. */
+export function checkEntry(spec,raw){
+ if(!raw||typeof raw!=="object"||Array.isArray(raw))throw new Error("🧾 記録はオブジェクト");
+ const id=raw.id;if(typeof id!=="string"||!/^[A-Za-z0-9_.:-]{1,200}$/.test(id))throw new Error("🆔 記録IDが不正");
+ const out={id},states=JOURNAL_STATES.map(s=>s[0]);
+ for(const f of spec.fields){let v=raw[f.name];if(v===undefined||v===null)v="";else if(typeof v==="number"&&Number.isInteger(v))v=String(v);
+  if(typeof v!=="string")throw new Error(f.label+"：文字で指定");
+  if(f.kind==="state"&&v==="")v="todo";
+  if(f.required&&!v.trim())throw new Error(f.label+"：必須");
+  if(v){let bad="";
+   if((f.kind==="text"||f.kind==="note")&&units(v)>(f.kind==="text"?1000:8000))bad="長すぎる";
+   else if(f.kind==="choice"&&!f.options.includes(v))bad="選択肢にない";
+   else if(f.kind==="state"&&!states.includes(v))bad="状態が不正";
+   else if(f.kind==="datetime"&&!validDate(v))bad="日時は YYYY-MM-DDTHH:MM";
+   else if(f.kind==="count"&&!(/^[0-9]+$/.test(v)&&Number(v)<=Number.MAX_SAFE_INTEGER))bad="0以上の整数";
+   else if(f.kind==="link"&&!validLink(v))bad="http(s) の URL";
+   if(bad)throw new Error(f.label+"："+bad)}
+  out[f.name]=v}
+ const label=n=>spec.fields.find(f=>f.name===n).label;
+ for(const f of spec.fields)if(f.when&&out[f.name]&&out[f.when.field]!==f.when.value)throw new Error(f.label+"："+label(f.when.field)+"が「"+f.when.value+"」のときだけ");
+ for(const r of spec.ratios){const a=out[r.of],b=out[r.per];if(a&&(!b||Number(a)>Number(b)))throw new Error(r.label+"："+label(r.of)+" ≤ "+label(r.per))}
+ return out}
+/** of/per (xx.xx%); — when either is empty, 分母ゼロ for a zero per. */
+export function ratioText(a,b){if(a===""||b===""||a==null||b==null)return "—";return Number(b)===0?`${a}/${b} (分母ゼロ)`:`${a}/${b} (${(100*Number(a)/Number(b)).toFixed(2)}%)`}
+/** The pair table's rows: [key values, {column: latest entry}] for the entries that share every `by` value and have a column's split value. */
+export function journalPairs(spec,entries){const p=spec.pairs;if(!p)return[];const groups=new Map;
+ for(const e of [...entries].sort((x,y)=>x[spec.date]<y[spec.date]?-1:x[spec.date]>y[spec.date]?1:0))if(p.by.every(f=>e[f])&&p.columns.includes(e[p.split])){
+  const k=JSON.stringify(p.by.map(f=>e[f]));if(!groups.has(k))groups.set(k,[p.by.map(f=>e[f]),{}]);groups.get(k)[1][e[p.split]]=e}
+ return[...groups.values()]}
+const el=(tag,props={},...kids)=>{const n=document.createElement(tag);for(const[k,v]of Object.entries(props))if(k.startsWith("data-")||k==="role")n.setAttribute(k,v);else n[k]=v;n.append(...kids.filter(k=>k!==null&&k!==""));return n};
+const boundJournals=new WeakSet();
+/** 🧾 Binds every [data-ui-journal] under root once: loads the kept entries, renders the list and wires the form, the bar, ✏️ 🗑️ and ↓↑ JSON. */
+export function bindJournal(root=document){
+ const boards=[...(root.matches&&root.matches("[data-ui-journal]")?[root]:[]),...root.querySelectorAll("[data-ui-journal]")].filter(b=>!boundJournals.has(b)&&boundJournals.add(b));
+ return boards.map(board=>{
+  const q=s=>board.querySelector(s),spec=JSON.parse(q("[data-ui-journal-data]").textContent),key="ui-journal:"+spec.id;
+  const form=q("[data-ui-journal-form]"),list=q("[data-ui-journal-list]"),status=q("[data-ui-journal-status]"),count=q("[data-ui-journal-count]");
+  const facetBox=q("[data-ui-journal-facet]"),search=q("[data-ui-journal-search]"),order=q("[data-ui-journal-order]"),pairsBox=q("[data-ui-journal-pairs]");
+  const facet=spec.fields.find(f=>f.facet),stateField=spec.fields.find(f=>f.kind==="state"),words=Object.fromEntries(JOURNAL_STATES),label=n=>spec.fields.find(f=>f.name===n).label;
+  const say=t=>{status.textContent=t};let saved=[],editing=null;
+  try{const raw=localStorage.getItem(key);if(raw!==null){const d=JSON.parse(raw);if(d.version!==1||!Array.isArray(d.entries))throw new Error();saved=d.entries.map(e=>checkEntry(spec,e))}}
+  catch{say("⚠️ 保存記録を読めない（↑ JSON で戻せる）")}
+  const persist=()=>{try{localStorage.setItem(key,JSON.stringify({version:1,entries:saved}));return true}catch{say("⚠️ ブラウザに保存できない（↓ JSON で残す）");return false}};
+  const now=()=>{const d=new Date(),p=n=>String(n).padStart(2,"0");return`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`};
+  const reset=()=>{form.reset();form.elements[spec.date].value=now();editing=null;q("[data-ui-journal-save]").textContent="➕ 記録";q("[data-ui-journal-cancel]").hidden=true};
+  const item=e=>{
+   const tags=spec.fields.filter(f=>(f.kind==="choice"||f.kind==="state")&&e[f.name]).map(f=>el("span",{className:"ui-tag",textContent:f.kind==="state"?words[e[f.name]]:e[f.name]}));
+   const facts=el("dl",{className:"ui-facts"});for(const f of spec.fields)if((f.kind==="text"||f.kind==="count")&&f.name!==spec.titleField&&e[f.name])facts.append(el("dt",{textContent:f.label}),el("dd",{textContent:e[f.name]}));
+   const ratios=spec.ratios.filter(r=>e[r.of]||e[r.per]).map(r=>el("p",{textContent:r.label+" "+ratioText(e[r.of],e[r.per])}));
+   const notes=spec.fields.filter(f=>f.kind==="note"&&e[f.name]).map(f=>el("p",{className:"ui-journal-note",textContent:e[f.name]}));
+   const links=spec.fields.filter(f=>f.kind==="link"&&e[f.name]&&validLink(e[f.name])).map(f=>el("a",{href:e[f.name],target:"_blank",rel:"noopener",textContent:"🔗 "+f.label}));
+   const tools=e.seed?el("small",{textContent:"📌"}):el("span",{},el("button",{className:"ui-button",type:"button","data-ui-journal-edit":e.id,textContent:"✏️"})," ",el("button",{className:"ui-button",type:"button","data-ui-journal-delete":e.id,textContent:"🗑️"}));
+   const li=el("li",{className:"ui-card ui-journal-entry","data-ui-item":"","data-status":stateField?e[stateField.name]:""},
+    el("p",{},el("small",{textContent:"📅 "+e[spec.date].replace("T"," ")+" "}),...tags),el("h3",{textContent:e[spec.titleField]}),facts.childElementCount?facts:"",...ratios,...notes,...links.length?[el("p",{},...links)]:[],tools);
+   if(e.seed)li.setAttribute("data-seed","");return li};
+  const pairsTable=()=>{const rows=journalPairs(spec,[...spec.entries,...saved]),p=spec.pairs,r=spec.ratios.find(x=>x.label===p.ratio);
+   if(!rows.length)return el("p",{className:"ui-muted",textContent:"🆚 ∅"});
+   const head=el("tr",{},el("th",{textContent:p.by.map(label).join(" · ")}),...p.columns.map(c=>el("th",{textContent:c+" "+r.label})));
+   const body=rows.map(([k,cells])=>el("tr",{},el("td",{textContent:k.join(" · ")}),...p.columns.map(c=>el("td",{textContent:cells[c]?ratioText(cells[c][r.of],cells[c][r.per]):"—"}))));
+   return el("div",{className:"ui-shell-scroll","data-ui-scroll":"table"},el("table",{className:"ui-table"},el("thead",{},head),el("tbody",{},...body)))};
+  const render=()=>{const f=facetBox?facetBox.value:"",text=search.value.trim().toLowerCase(),asc=order.value==="asc";
+   const shown=[...spec.entries.map(e=>({...e,seed:true})),...saved].filter(e=>(!f||e[facet.name]===f)&&(!text||JSON.stringify(e).toLowerCase().includes(text)))
+    .sort((a,b)=>(a[spec.date]<b[spec.date]?-1:a[spec.date]>b[spec.date]?1:0)*(asc?1:-1));
+   list.replaceChildren(...shown.map(item));count.textContent=String(shown.length);if(pairsBox)pairsBox.replaceChildren(pairsTable())};
+  form.addEventListener("submit",event=>{event.preventDefault();const was=editing,raw=Object.fromEntries(new FormData(form));raw.id=was||"j-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
+   try{const e=checkEntry(spec,raw);saved=saved.filter(x=>x.id!==e.id).concat([e]);const ok=persist();reset();render();if(ok)say(was?"💾 更新":"✅ 記録")}catch(error){say("⚠️ "+error.message)}});
+  q("[data-ui-journal-cancel]").addEventListener("click",()=>{reset();say("")});
+  list.addEventListener("click",event=>{const edit=event.target.closest("[data-ui-journal-edit]"),drop=event.target.closest("[data-ui-journal-delete]");
+   if(edit){const e=saved.find(x=>x.id===edit.dataset.uiJournalEdit);if(!e)return;for(const f of spec.fields)form.elements[f.name].value=e[f.name];editing=e.id;
+    q("[data-ui-journal-save]").textContent="💾 更新";q("[data-ui-journal-cancel]").hidden=false;form.elements[spec.titleField].focus()}
+   if(drop){if(drop.dataset.armed!==undefined){saved=saved.filter(x=>x.id!==drop.dataset.uiJournalDelete);persist();render();say("🗑️ 削除")}else{drop.dataset.armed="";drop.textContent="🗑️?"}}});
+  for(const control of[facetBox,order])if(control)control.addEventListener("change",render);search.addEventListener("input",render);
+  q("[data-ui-journal-export]").addEventListener("click",()=>{const blob=new Blob([JSON.stringify({kind:"ui-journal",id:spec.id,version:1,exported_at:new Date().toISOString(),entries:saved},null,2)],{type:"application/json"});
+   const a=el("a",{href:URL.createObjectURL(blob),download:spec.file});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);say("↓ "+saved.length)});
+  q("[data-ui-journal-import]").addEventListener("change",async event=>{const file=event.target.files[0];event.target.value="";if(!file)return;
+   try{if(file.size>2e6)throw new Error("↑ 2MB まで");const d=JSON.parse(await file.text());if(!d||d.version!==1||!Array.isArray(d.entries)||d.entries.length>2000)throw new Error("↑ ui-journal の JSON（version 1）");
+    const incoming=d.entries.map(e=>checkEntry(spec,e)),ids=new Set(incoming.map(e=>e.id));if(ids.size!==incoming.length)throw new Error("🆔 重複");
+    if(spec.entries.some(e=>ids.has(e.id)))throw new Error("📌 ページの記録と同じID");
+    saved=[...new Map([...saved,...incoming].map(e=>[e.id,e])).values()];persist();render();say("↑ "+incoming.length)}catch(error){say("⚠️ "+error.message)}});
+  reset();render();return{render,get entries(){return saved}}})}
+if(typeof document!=="undefined"){const start=()=>bindJournal(document);if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});else start();
+ document.addEventListener("ui-chrome-view",event=>{const root=event.detail&&event.detail.root;if(root&&root.nodeType===1&&root.ownerDocument===document)bindJournal(root)})}
 """)
 
 
@@ -18942,8 +19407,8 @@ the host when it loads (ui-view-frame {name, frame}); globalThis.uiViews {mount,
 export function bindViews(){
  const views=[...document.querySelectorAll('[data-ui-view]')],names=views.map(v=>v.id),home=document.getElementById('home')||views[0];let current='',lead=JSON.parse(home?.dataset.about||'[]').length;
  if(!views.length||globalThis.uiViews)return globalThis.uiViews;
- const mark=()=>{const door=document.querySelector('[data-door-select]');if(!door?.options.length)return;   // 🚪 where you are (🏠: no row of its own)
-  door.value=([...door.options].find(o=>o.value.endsWith('#'+current))||door.options[0]).value};
+ const mark=()=>{const door=document.querySelector('[data-door-select]');if(!door?.options.length)return;   // 🚪 where you are: the place inside the view (#tokyo) if it has a row, else the view (🏠: no row of its own)
+  const at=name=>name&&[...door.options].find(o=>o.value.endsWith('#'+name));let here='';try{here=decodeURIComponent(location.hash.slice(1))}catch(e){}door.value=(at(here)||at(current)||door.options[0]).value};
  const inside=(view,target,fragment)=>{const frame=view.querySelector('iframe');if(!frame)return(document.getElementById(target)||view).scrollIntoView();
   const go=()=>{if(location.hash===fragment)frame.contentWindow.location.replace('about:srcdoc'+fragment)};
   if(frame.dataset.ready)go();else frame.addEventListener('load',go,{once:true})};   // 🖼️ a framed app's own #section
@@ -18983,7 +19448,7 @@ _JS["door.js"] = r"""/* web-ui door: a Door-to-Door pull-down, emoji transitions
 const DROP="\\ufe0e\\ufe0f \\t\\n\\v\\f\\r\\x1c-\\x1f\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
 export const emojiKey=e=>e.replace(new RegExp("["+DROP+"]","g"),"");
 export function emojiPath(notation,pages){
- const by=new Map(pages.map(p=>[emojiKey(p.emoji),p.href])),parts=emojiKey(notation).split(/([→↔])/),path=[parts[0]];
+ const by=new Map([...pages].reverse().map(p=>[emojiKey(p.emoji),p.href])),parts=emojiKey(notation).split(/([→↔])/),path=[parts[0]];   // the first page that has the emoji
  for(let i=1;i+1<parts.length;i+=2){const there=parts[i+1];if(parts[i]==="→")path.push(there);else path.push(there,path[path.length-1])}
  return path.map(k=>{if(!by.has(k))throw new Error("unknown page emoji: "+JSON.stringify(k));return by.get(k)})}
 """ + _RNG_JS + r"""export function doorDraw(seed,count,k){if(!(k>=0&&k<=count))throw new Error("k must be from 0 to count");const rng=mulberry32(seed),order=Array.from({length:count},(_,i)=>i);
@@ -18993,7 +19458,9 @@ export function doorOptions(door,seed=door.seed){const stable=door.pages.filter(
 const safe=href=>{try{const u=new URL(href,location.href);return u.protocol==="http:"||u.protocol==="https:"}catch(e){return false}};
 export function bindDoor(root=document){return[...root.querySelectorAll("[data-ui-door]")].map(box=>{
  const door=JSON.parse(box.dataset.door),$=s=>box.querySelector(s),select=$("[data-door-select]"),status=$("[data-door-status]")??{};let seed=door.seed;   // a compact door has no status line
- const fill=()=>{const lang=box.dataset.lang,words=box.dataset.words?JSON.parse(box.dataset.words):{};select.replaceChildren(...doorOptions(door,seed).map(o=>{const op=document.createElement("option");op.value=o.href;op.textContent=o.emoji+" "+(o.labels?.[lang]||words[o.label]||o.label)+(o.current?box.dataset.here??" (current)":"");if(o.current){op.selected=true;op.disabled=true}return op}))};
+ const fill=()=>{const lang=box.dataset.lang,words=box.dataset.words?JSON.parse(box.dataset.words):{},said=h=>{const[m,...w]=h.split(" ");return words[w.join(" ")]?m+" "+words[w.join(" ")]:h};let group=null,at="";   // 🧭 a page under headings: its first is the group, its second leads its name
+  select.replaceChildren(...doorOptions(door,seed).flatMap(o=>{const[first="",...second]=o.path??[],op=document.createElement("option");op.value=o.href;op.textContent=second.map(h=>said(h)+" › ").join("")+o.emoji+" "+(o.labels?.[lang]||words[o.label]||o.label)+(o.current?box.dataset.here??" (current)":"");if(o.current){op.selected=true;op.disabled=true}
+   if(!first){group=null;at="";return[op]}if(first===at){group.append(op);return[]}at=first;group=document.createElement("optgroup");group.label=said(first);group.append(op);return[group]}))};
  box.addEventListener("ui-lang",fill);   // 🌐 a chrome on the page set data-lang, data-here and data-words (its catalogue there)
  select.addEventListener("change",()=>{const href=select.value,page=door.pages.find(p=>p.href===href);if(!page||href===door.current)return;
   const stay=!box.dispatchEvent(new CustomEvent("ui-door-leave",{cancelable:true,bubbles:true,detail:{href,emoji:page.emoji,label:page.label}}));
