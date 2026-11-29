@@ -9927,7 +9927,7 @@ def formatlab_html(*, title: str = "🗃️ 形式変換・検証", files: dict[
     editor = ('<div class="ui-formatlab-row"><label>入力形式 <select class="ui-input" data-fl-format>' + formats + '</select></label>'
               '<button class="ui-button" type="button" data-fl-inspect>🔎 静的検査</button>' + link("inspect", "Python・TOML 用 CLI") + '</div>'
               '<div class="ui-formatlab-row"><label>入力 <select class="ui-input" data-fl-input><option value="text">UTF-8 テキスト</option><option value="base64">Base64</option></select></label>'
-              '<label>中間処理 <select class="ui-input" data-fl-step><option value="roundtrip">Base64 で往復・照合</option><option value="direct">なし（直接変換）</option></select></label>'
+              '<label>中間処理 <select class="ui-input" data-fl-step><option value="roundtrip">Base64 で往復・照合</option><option value="direct">なし（直接変換）</option><option value="markdown">Markdown として扱う</option></select></label>'
               '<label>出力 <select class="ui-input" data-fl-output><option value="html">HTML（原本入り）</option><option value="text">UTF-8 原稿</option><option value="base64">Base64</option><option value="slides">スライド HTML</option></select></label></div>'
               '<pre class="ui-output" data-fl-report aria-live="polite" hidden></pre>'
               '<div class="ui-formatlab-split"><section><h3 data-fl-input-title>Ｍ↓ 入力原本</h3>'
@@ -10209,46 +10209,53 @@ export function bindFormatLab(root=document.querySelector("[data-ui-formatlab]")
   $("mode").hidden=!rendered;$("preview").hidden=!rendered||$("mode").selectedIndex!==0;$("code").hidden=!!rendered&&!$("preview").hidden;
  }
  function convert(){
-  const d=doc(),format=d.format||formatOf(d.name),encoded=inputBase64(),verify=roundtrip();
+  const d=doc(),format=d.format||formatOf(d.name),encoded=inputBase64();
+  const step=$("step");
+  step.querySelector('[value="roundtrip"]').disabled=encoded;
+  if(encoded&&step.value==="roundtrip")step.value="direct";
+  const verify=roundtrip(),asMarkdown=step.value==="markdown";
+  const outputFormat=asMarkdown?"Markdown":format;
   let source=d.source,error="";
   try{if(encoded)source=decodeInput(payload());else if(verify)source=textFromBase64(d.base64)}catch(failure){error=failure.message}
-  const valid=!error,kind=$("output").value==="slides"&&format!=="Markdown"?"html":$("output").value;
-  $("output").value=kind;$("output").querySelector('[value="slides"]').disabled=format!=="Markdown";
-  $("format").value=format;$("step").disabled=encoded;$("roundtrip").hidden=!verify;
+  const valid=!error,kind=$("output").value==="slides"&&outputFormat!=="Markdown"?"html":$("output").value;
+  $("output").value=kind;$("output").querySelector('[value="slides"]').disabled=outputFormat!=="Markdown";
+  $("format").value=format;$("roundtrip").hidden=!verify;
   $("source").hidden=encoded;$("payload").hidden=!encoded;
   $("use-text").hidden=!encoded;$("use-text").disabled=!valid;
   $("input-title").textContent=encoded?"64 Base64":"Ｍ↓ 入力原本";
-  $("output-title").textContent=outputNames[kind];
+  const outputLabel=kind==="text"&&asMarkdown?"Markdown 原稿":outputNames[kind];
+  $("output-title").textContent=outputLabel;
   $("decoded").textContent=error||source;
   $("diff").textContent=valid?lineDiff(d.source,source):"復元できないため比較保留";
   $("match").textContent=!valid?"❌ 復元エラー":verify?(source===d.source?"✅ バイト一致":"△ 差分あり"):encoded?"✅ UTF-8 に復元":"";
   $("bench").hidden=format!=="Markdown"||encoded;$("report").hidden=true;
-  const r=valid?(format==="Markdown"?(kind==="slides"?formatlabSlides(source):markdownPreview(source)):{body:"<pre>"+esc(source)+"</pre>",refs:[]}):{body:"",refs:[]};
+  const r=valid?(outputFormat==="Markdown"?(kind==="slides"?formatlabSlides(source):markdownPreview(source)):{body:"<pre>"+esc(source)+"</pre>",refs:[]}):{body:"",refs:[]};
   const canonical=valid?textBase64(source):"";
   const stem=d.name.replace(/\.[^.]+$/,"")||"document";
   const ext=d.name.toLowerCase().split(".").pop();
-  const textExt=FORMAT_NAMES[ext]===format?ext:Object.keys(FORMAT_NAMES).find(key=>FORMAT_NAMES[key]===format)||"txt";
+  const textExt=FORMAT_NAMES[ext]===outputFormat?ext:Object.keys(FORMAT_NAMES).find(key=>FORMAT_NAMES[key]===outputFormat)||"txt";
   html=valid?'\x3c!doctype html>\x3chtml lang="ja">\x3cmeta charset="utf-8">\x3cmeta name="viewport" content="width=device-width">\x3ctitle>'+esc(d.name)+"\x3c/title>\n"+(kind==="slides"?slideStyle:"")+r.body+'\n\x3cscript type="application/octet-stream" id="markdown-source">'+canonical+"\x3c/script>\x3c/html>":"";
   result=valid?{
    kind,source,canonical,
    value:kind==="text"?source:kind==="base64"?canonical:html,
    filename:stem+({html:".html",slides:".slides.html",text:"."+textExt,base64:".base64.txt"})[kind],
-   mime:kind==="html"||kind==="slides"?"text/html":format==="Markdown"&&kind==="text"?"text/markdown;charset=utf-8":"text/plain;charset=utf-8"
+   mime:kind==="html"||kind==="slides"?"text/html":outputFormat==="Markdown"&&kind==="text"?"text/markdown;charset=utf-8":"text/plain;charset=utf-8"
   }:null;
   $("code").textContent=result?.value??error;
   const t=document.createElement("template");t.innerHTML=r.body;
   for(const img of t.content.querySelectorAll("img"))img.replaceWith(document.createTextNode("▧ "+img.alt));
   for(const a of t.content.querySelectorAll("a"))a.removeAttribute("href");
   $("preview").replaceChildren(t.content);$("artifact").disabled=!valid;
-  $("artifact").textContent="💾 "+outputNames[kind];
-  $("copy-md").hidden=format!=="Markdown";$("copy-md").disabled=!valid;
+  $("artifact").textContent="💾 "+outputLabel;
+  $("copy-md").hidden=outputFormat!=="Markdown";$("copy-md").disabled=!valid;
   $("inspect").disabled=!valid;run++;
   const size=enc.encode(d.source).length+" B";
   $("stats").textContent=encoded?payload().length+" chars":"UTF-8 · "+d.source.split(/\r\n|\r|\n/).length+" 行 · "+size;
   const stages=[encoded?["64 Base64",payload().length+" chars"]:[format,size]];
   if(encoded)stages.push(["UTF-8 に復元",valid?enc.encode(source).length+" B":""]);
   else if(verify)stages.push(["Base64 照合",d.base64.length+" chars"]);
-  stages.push([outputNames[kind],valid?enc.encode(result.value).length+" B":""]);
+  if(asMarkdown)stages.push(["Markdown",valid?enc.encode(source).length+" B":""]);
+  stages.push([outputLabel,valid?enc.encode(result.value).length+" B":""]);
   $("stages").replaceChildren(...stages.map(([name,amount])=>{
    const li=document.createElement("li");li.textContent=name+(amount?" · "+amount:"");return li}));
   refs=r.refs;links();record();displayOutput();
