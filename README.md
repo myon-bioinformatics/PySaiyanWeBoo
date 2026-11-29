@@ -100,6 +100,8 @@ Place the button wherever needed and include the CSS and module once per page.
 
 `scroll_html(trusted_html, label=, kind="row"|"table")` marks a region that scrolls sideways; `scroll.js` (it binds itself, `bindScroll()`) adds ‹ › buttons, edge fades and, for tables, a second scrollbar on top, and `scroll.css` draws them from the tokens. It came from the parent repository's observatory, so pages do not keep their own copy: `component_parts("scroll", html, label=...)` gives the HTML, the stylesheet and the module from Python.
 
+🎠 `carousel_html(slides, label=, index=0, wrap=False)` is an image slider: one slide (`{"src", "alt", "caption"?}`) at a time, ⬅️ ➡️ and a dot per slide under it, and n/N (#269 12). `carousel.js` (it binds itself, `bindCarousel()`) also takes a 48px horizontal swipe on the slide (finger or pen; the page still scrolls up and down) and ←/→/Home/End while the focus is in the slider, turns ⬅️ ➡️ off at the ends unless `wrap`, and sends `ui-carousel` (`{index, count}`); its `carouselIndex` follows `pager_index`. `component_parts("carousel", slides, label=...)` gives the HTML, `carousel.css` and the module.
+
 App shell: `showcase_document(spec)` (`web-ui-showcase/1`, example in `EXAMPLES["showcase"]`, generated as `examples/showcase.html`) builds a header, a
 rail (256 px at 1200+, 80 px from 900) or bottom bar (narrower) and sections that switch through radio buttons: no reload, and no script for
 switching. Classes `ui-shell*`, `ui-rail*`, `ui-bottom-*`, `ui-icon-button`; the optional favorite button uses `bindToggles` from ui.js (memory only)
