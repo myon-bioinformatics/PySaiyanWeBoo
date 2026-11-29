@@ -14,6 +14,8 @@ nonzero exit results, and `subprocess.TimeoutExpired` with raw byte output.
 | Helper | Native behavior / use |
 | --- | --- |
 | `button("実行")` | `type=button` by default; use `type="submit"` inside a form |
+| `busy_html("読み込み中…", trusted_html=region)` | Busy indicator for any region: a `role="status"` line beside an `aria-busy` region (a still ⏳, no spin); `busy.js` `setBusy(box, on, text?)` or a `ui-busy` event (`detail: {busy, text}`) |
+| `progress_html("書き出し", id="export", value=3, maximum=8)` | Labelled native `<progress>` (`role="progressbar"`); `value=None` is indeterminate; "3 / 8" beside it as given, never rounded; `busy.js` `setProgress(box, value, max?)` or a `ui-progress` event (`detail: {value, max}`) |
 | `select((("a", "項目A"),), id="choice", label="選択")` | Native keyboard-accessible dropdown |
 | `input_field(id="query", label="検索", type="search")` | Labeled input |
 | `textarea(id="source", label="原文")` | Multiline text |
