@@ -6399,6 +6399,120 @@ _CSS["status.css"] = "@layer components{" + STATUS_CSS + "}"
 _CSS["pager.css"] = "@layer components{" + PAGER_CSS + "}"
 
 
+# --- 🎠 An image slider (#269 12): ⬅️ ➡️ and one dot per slide, a swipe on a touch screen and ←/→/Home/End; pager_index is the reference ---
+CAROUSEL_WORDS = {"prev": "Previous slide", "next": "Next slide", "slide": "Slide", "slides": "Slides"}
+
+
+def carousel_html(slides: Any, *, label: str, index: int = 0, wrap: bool = False, words: dict[str, str] | None = None,
+                  id: str | None = None) -> str:
+    """🎠 An image slider: one slide shown at a time, ⬅️ ➡️ and a dot per slide (●, the current one with ``aria-current``) under it,
+    and ``n/N``. ``slides`` are ``{"src", "alt", "caption"?}`` (``src`` a relative path or an http(s) address); ``index`` is the first
+    one shown and ``wrap`` lets ⬅️ on the first go to the last. carousel.js (it binds itself) also takes a horizontal swipe of 48px on the
+    slide (a finger or a pen; the page still scrolls up and down) and ←/→/Home/End while the focus is in the slider, and sends
+    ``ui-carousel`` (detail: {index, count}). The steps are pager_index's. ``words`` (prev, next, slide, slides) are what screen
+    readers and the tooltips say. No motion: a slide replaces the last one."""
+    if not isinstance(slides, (list, tuple)) or not slides:
+        raise ValueError("a carousel has at least one slide")
+    if type(index) is not int or not 0 <= index < len(slides):
+        raise ValueError("a carousel starts on one of its slides")
+    if not isinstance(label, str) or not label.strip():
+        raise ValueError("a carousel needs a label")
+    say = {**CAROUSEL_WORDS, **(words or {})}
+    if len(say) != len(CAROUSEL_WORDS) or not all(isinstance(v, str) and v.strip() for v in say.values()):
+        raise ValueError("a carousel's words are prev, next, slide and slides, each some text")
+    count, figures = len(slides), []
+    for i, slide in enumerate(slides):
+        if not isinstance(slide, dict) or set(slide) - {"src", "alt", "caption"} or not isinstance(slide.get("alt"), str) \
+                or not isinstance(slide.get("caption", ""), str):
+            raise ValueError(f"a slide is {{src, alt, caption?}} with text alt and caption: {slide!r}")
+        caption = f'<figcaption>{escape(slide["caption"])}</figcaption>' if slide.get("caption") else ""
+        figures.append(f'<figure class="ui-carousel-slide" role="group" aria-roledescription="slide" aria-label="{i + 1} / {count}" data-ui-slide'
+                       f'{"" if i == index else " hidden"}><img src="{escape(_door_href(slide.get("src")), quote=True)}" alt="{escape(slide["alt"], quote=True)}">'
+                       f"{caption}</figure>")
+    slide_word = escape(say["slide"], quote=True)
+
+    def go(action: str, glyph: str) -> str:
+        word, still = escape(say[action], quote=True), pager_index(index, count, action, wrap=wrap) == index
+        return (f'<button type="button" class="ui-carousel-go" data-ui-carousel-go="{action}" aria-label="{word}" title="{word}"'
+                f'{" disabled" if still else ""}>{glyph}</button>')
+
+    dots = "".join(f'<button type="button" class="ui-carousel-dot" data-ui-carousel-to="{i}" aria-label="{slide_word} {i + 1}" title="{slide_word} {i + 1}"'
+                   + (' aria-current="true">●' if i == index else ">○") + "</button>" for i in range(count))
+    identity = f' id="{_element_id(id)}"' if id is not None else ""
+    return (f'<section class="ui-carousel" aria-roledescription="carousel" aria-label="{escape(label, quote=True)}" tabindex="0" data-ui-carousel'
+            f'{" data-ui-carousel-wrap" if wrap else ""}{identity}><div class="ui-carousel-slides">{"".join(figures)}</div>'
+            f'<div class="ui-carousel-bar">{go("prev", "⬅️")}<span class="ui-carousel-dots" role="group" aria-label="{escape(say["slides"], quote=True)}">{dots}</span>'
+            f'{go("next", "➡️")}<output class="ui-carousel-at" aria-live="polite">{index + 1}/{count}</output></div></section>')
+
+
+_CSS["carousel.css"] = (
+    "@layer components{.ui-carousel{max-width:100%;margin:var(--ui-space) 0}.ui-carousel:focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}"
+    ".ui-carousel-slides{touch-action:pan-y;user-select:none}.ui-carousel-slide{margin:0}.ui-carousel-slide[hidden]{display:none}"
+    ".ui-carousel-slide img{display:block;width:100%;max-height:70vh;max-height:70dvh;object-fit:contain;-webkit-user-drag:none}"
+    ".ui-carousel-slide figcaption{margin-top:.25rem;color:var(--ui-muted);overflow-wrap:anywhere}"
+    ".ui-carousel-bar{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:8px}"
+    ".ui-carousel-dots{display:flex;flex-wrap:wrap;justify-content:center;gap:0}"
+    ".ui-carousel-go,.ui-carousel-dot{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:44px;min-height:44px;"
+    "padding:0 6px;font:inherit;line-height:1;color:var(--ui-fg);background:transparent;border:1px solid transparent;border-radius:var(--ui-radius);"
+    "cursor:pointer;touch-action:manipulation}.ui-carousel-go{font-size:22px;background:var(--ui-panel);border-color:var(--ui-border)}"
+    ".ui-carousel-dot{font-size:16px;color:var(--ui-muted)}.ui-carousel-dot[aria-current]{color:var(--ui-accent)}"
+    ".ui-carousel-go:disabled{opacity:.35;cursor:default}.ui-carousel-go:focus-visible,.ui-carousel-dot:focus-visible{outline:2px solid var(--ui-accent)}"
+    ".ui-carousel-at{min-width:3em;text-align:center;color:var(--ui-muted)}}\n")
+
+_JS["carousel.js"] = r"""/* web-ui carousel (#269 12): ⬅️ ➡️, a dot per slide, a 48px horizontal swipe (finger or pen) and ←/→/Home/End in the slider; one slide shown, no motion. carousel_html builds it; Python's pager_index is the reference for carouselIndex. */
+export function carouselIndex(index,count,action,wrap=false){
+  const last=Math.max(0,count-1);
+  if(Number.isInteger(action))return Math.min(last,Math.max(0,action));
+  if(action==="first"||action==="last")return action==="first"?0:last;
+  if(action!=="prev"&&action!=="next")throw new RangeError(`unknown carousel action: ${action}`);
+  const target=index+(action==="next"?1:-1);
+  return wrap&&count>0?((target%count)+count)%count:Math.min(last,Math.max(0,target));
+}
+/* Show slide `to` of root (a step word or a number from 0): the dots, ⬅️ ➡️, n/N and ui-carousel follow. Returns the slide shown. */
+export function showSlide(root,to){
+  const slides=[...root.querySelectorAll("[data-ui-slide]")],dots=[...root.querySelectorAll("[data-ui-carousel-to]")],count=slides.length;
+  const wrap=root.hasAttribute("data-ui-carousel-wrap"),from=slides.findIndex(s=>!s.hidden),at=carouselIndex(from,count,to,wrap);
+  slides.forEach((s,i)=>{s.hidden=i!==at});
+  dots.forEach((d,i)=>{d.textContent=i===at?"●":"○";if(i===at)d.setAttribute("aria-current","true");else d.removeAttribute("aria-current")});
+  for(const b of root.querySelectorAll("[data-ui-carousel-go]"))b.disabled=carouselIndex(at,count,b.dataset.uiCarouselGo,wrap)===at;
+  root.querySelector(".ui-carousel-at").textContent=`${at+1}/${count}`;
+  if(at!==from)root.dispatchEvent(new CustomEvent("ui-carousel",{bubbles:true,detail:{index:at,count}}));
+  return at;
+}
+const KEYS={ArrowLeft:"prev",ArrowRight:"next",Home:"first",End:"last"};
+const mounted=new WeakSet();
+export function bindCarousel(root=document){
+  for(const el of root.querySelectorAll("[data-ui-carousel]")){
+    if(mounted.has(el))continue;
+    mounted.add(el);
+    el.addEventListener("click",event=>{
+      const button=event.target.closest("[data-ui-carousel-go],[data-ui-carousel-to]");
+      if(!button)return;
+      showSlide(el,button.dataset.uiCarouselGo||Number(button.dataset.uiCarouselTo));
+      if(button.disabled)el.focus();                     // ⬅️ or ➡️ turned off under the focus: the slider keeps it, so the keys still work
+    });
+    el.addEventListener("keydown",event=>{
+      const step=KEYS[event.key];
+      if(!step||event.altKey||event.ctrlKey||event.metaKey||event.target.closest("input,select,textarea,[contenteditable]"))return;
+      event.preventDefault();
+      showSlide(el,step);
+    });
+    const area=el.querySelector(".ui-carousel-slides");
+    let start=null;
+    area.addEventListener("pointerdown",event=>{start=event.isPrimary&&event.pointerType!=="mouse"?[event.clientX,event.clientY]:null});
+    area.addEventListener("pointercancel",()=>{start=null});
+    area.addEventListener("pointerup",event=>{
+      if(!start)return;
+      const dx=event.clientX-start[0],dy=event.clientY-start[1];
+      start=null;
+      if(Math.abs(dx)>=48&&Math.abs(dx)>Math.abs(dy))showSlide(el,dx<0?"next":"prev");
+    });
+  }
+}
+if(typeof document!=="undefined")bindCarousel();
+"""
+
+
 # --- Repository diagnostics: the page ascii_artist, markdown and mcp-toolcall-lab each wrote by hand, as one builder ----------------------
 # --- Components as a Python wrapper: one name gives the HTML builder, the stylesheet and the module, for pages here and in other repositories ---
 def current_items_html(items: list[str] | tuple[str, ...], *, index: int | None = None,
@@ -6636,6 +6750,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "busy": {"html": "busy_html", "css": ("busy.css",), "js": ("busy.js",)},
     "progress": {"html": "progress_html", "css": ("busy.css",), "js": ("busy.js",)},
     "pager": {"html": "pager_html", "css": ("pager.css", "dial.css"), "js": ("dial.js", "pager.js")},
+    "carousel": {"html": "carousel_html", "css": ("carousel.css",), "js": ("carousel.js",)},
     "scroll": {"html": "scroll_html", "css": ("scroll.css",), "js": ("scroll.js",)},
     "seed-dial": {"html": "seed_dial_html", "css": (), "js": ("theme.js",), "mount": "bindSeed();"},
     "theme-switch": {"html": "theme_switch_html", "css": (), "js": ("theme.js",), "mount": "bindTheme();"},
@@ -6645,6 +6760,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "coordinates": {"html": "coordinates_html", "css": ("coordinates.css",), "js": ("coordinates.js",)},
     "door": {"html": "door_html", "css": ("door.css",), "js": ("door.js",)},
     "toast": {"html": "toast_html", "css": ("toast.css",), "js": ("toast.js",)},
+    "sheet": {"html": "sheet_html", "css": ("sheet.css",), "js": ("sheet.js",)},
     "tabs": {"html": "tabs_html", "css": ("tabs_css",), "js": ()},
     "chrome": {"html": "chrome_html", "css": ("chrome.css",), "js": ("chrome.js",), "mount": "bindChrome();"},
     "views": {"html": "views_html", "css": ("views_css",), "js": ("views.js",), "mount": "bindViews();"},
@@ -6741,6 +6857,74 @@ def component_document(name: str, /, *args: Any, document_title: str | None = No
     script = ("<script>" + parts["js"] + "</script>" if COMPONENTS[name].get("classic") else module_script(parts["js"])) if parts["js"] else ""
     return render_document(trusted_html='<main class="ui-page">' + parts["html"] + "</main>" + script,
                            title=document_title or kwargs.get("title") or name, theme=theme, css=bundled_css() + parts["css"])
+
+
+# --- 🪟 A bottom sheet (#269 15): a modal <dialog> that opens from the bottom edge on a phone and on a PC; ✕, Esc and the backdrop close it ---
+def sheet_html(trusted_html: str, *, id: str, title: str, open_label: str = "Open", close_label: str = "Close") -> str:
+    """🪟 A button and the sheet it opens: a modal ``<dialog>`` held to the bottom edge (full width on a phone, up to 640px in the middle
+    on a PC), with ``title`` as its heading and ``trusted_html`` under it. sheet.js (it binds itself, ``bindSheets()``) opens it with
+    ``showModal()`` and keeps Tab and Shift+Tab inside it; ✕ (a ``<form method="dialog">``, so it closes with no script too), Esc and
+    a tap or click on the backdrop close it, and the focus goes back to the button. ``close_label`` is what ✕ says to screen readers."""
+    if not isinstance(trusted_html, str):
+        raise ValueError("a sheet's content is trusted HTML text")
+    for name, text in (("title", title), ("open_label", open_label), ("close_label", close_label)):
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError(f"a sheet's {name} is some text")
+    key, close = _element_id(id), escape(close_label, quote=True)
+    return (f'<button type="button" class="ui-button ui-sheet-open" data-ui-sheet-open="{key}" aria-haspopup="dialog" aria-controls="{key}">'
+            f'{escape(open_label)}</button><dialog class="ui-sheet" id="{key}" aria-labelledby="{key}-title" data-ui-sheet>'
+            f'<div class="ui-sheet-head"><h2 class="ui-sheet-title" id="{key}-title">{escape(title)}</h2><form method="dialog">'
+            f'<button class="ui-sheet-close" value="close" aria-label="{close}" title="{close}">✕</button></form></div>'
+            f'<div class="ui-sheet-body">{trusted_html}</div></dialog>')
+
+
+_CSS["sheet.css"] = (
+    "@layer components{.ui-sheet{position:fixed;inset:auto 0 0 0;margin:0 auto;box-sizing:border-box;width:100%;max-width:min(100vw,640px);max-height:85vh;max-height:85dvh;"
+    "overflow:auto;overscroll-behavior:contain;padding:0 16px max(16px,env(safe-area-inset-bottom));color:var(--ui-fg);background:var(--ui-panel);"
+    "border:1px solid var(--ui-border);border-bottom:0;border-radius:16px 16px 0 0}.ui-sheet::backdrop{background:rgba(0,0,0,.5)}"
+    ".ui-sheet-head{position:sticky;top:0;display:flex;align-items:center;gap:8px;padding:12px 0 8px;background:var(--ui-panel)}"
+    ".ui-sheet-title{flex:1 1 auto;min-width:0;margin:0;font-size:1.1rem;overflow-wrap:anywhere}.ui-sheet-head form{margin:0}.ui-sheet-body{overflow-wrap:anywhere}"
+    ".ui-sheet-close{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0;font:inherit;font-size:20px;"
+    "line-height:1;color:var(--ui-fg);background:transparent;border:1px solid var(--ui-border);border-radius:var(--ui-radius);cursor:pointer}"
+    ".ui-sheet-close:focus-visible{outline:2px solid var(--ui-accent)}body:has(.ui-sheet[open]){overflow:hidden}}\n")
+
+_JS["sheet.js"] = r"""/* web-ui sheet (#269 15): a button opens its bottom sheet (a modal <dialog>); Tab and Shift+Tab stay inside; ✕, Esc and the backdrop close it and the focus goes back to the button. sheet_html builds it. */
+const FOCUSABLE='a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])';
+export function openSheet(dialog){if(!dialog.open)dialog.showModal()}
+function trap(dialog,event){
+  if(event.key!=="Tab")return;
+  const items=[...dialog.querySelectorAll(FOCUSABLE)].filter(el=>el.getClientRects().length),first=items[0],last=items[items.length-1];
+  const at=document.activeElement,inside=items.includes(at);
+  // From the last control to the first and back, and from a click on plain text to the nearest end: never out to the page or the browser.
+  if(inside&&at!==(event.shiftKey?first:last))return;
+  event.preventDefault();
+  (event.shiftKey?last:first).focus();
+}
+const mounted=new WeakSet();
+/* Bind every sheet under root (its keys and its backdrop); the openers need nothing (one listener on the document). */
+export function bindSheets(root=document){
+  for(const dialog of root.querySelectorAll("dialog[data-ui-sheet]")){
+    if(mounted.has(dialog))continue;
+    mounted.add(dialog);
+    dialog.addEventListener("keydown",event=>trap(dialog,event));
+    dialog.addEventListener("click",event=>{
+      // Only a click on the dialog box itself can be the backdrop: Enter or Space on a button or link inside sends a click at 0,0, and
+      // that must never close the sheet. The sheet's own padding is the dialog too, so the point must also be outside its box.
+      if(event.target!==dialog)return;
+      const r=dialog.getBoundingClientRect();
+      if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close("backdrop");
+    });
+  }
+}
+if(typeof document!=="undefined"){
+  // One listener for every opener, now and added later (openSheet does nothing to a sheet already open).
+  document.addEventListener("click",event=>{
+    const button=event.target instanceof Element&&event.target.closest("[data-ui-sheet-open]");
+    if(button)openSheet(document.getElementById(button.dataset.uiSheetOpen));
+  });
+  bindSheets();
+}
+"""
 
 
 def seed_dial_html(*, maximum: int = 99) -> str:

@@ -1845,6 +1845,144 @@ class TableBrowserTests(unittest.TestCase):
             server.shutdown()
 
 
+class CarouselBrowserTests(unittest.TestCase):
+    """component_document("carousel", slides, label=...) (#269 12): on a phone (390x844) a tap on ⬅️ ➡️ or a dot and a real touch swipe on the
+    slide change it; on a PC (1440x900) clicks and ←/→/Home/End do. One slide shows at a time, the dots and n/N follow, ⬅️ ➡️ turn off at the
+    ends (unless wrap) without losing the keys, and nothing spills out of the window."""
+
+    SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="{}"/></svg>'
+
+    def shown(self, page):
+        return page.evaluate("""() => { const root = document.querySelector('[data-ui-carousel]'), slides = [...root.querySelectorAll('[data-ui-slide]')];
+            return [slides.filter(s => !s.hidden).map(s => slides.indexOf(s)), [...root.querySelectorAll('[aria-current]')].map(d => +d.dataset.uiCarouselTo),
+                    root.querySelector('.ui-carousel-at').textContent + ' ' + [...root.querySelectorAll('[data-ui-carousel-to]')].map(d => d.textContent).join('')] }""")
+
+    def swipe(self, session, x0, x1, y0, y1=None):
+        y1 = y0 if y1 is None else y1
+        session.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x0, 'y': y0}]})
+        for f in (0.25, 0.5, 0.75, 1):
+            session.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': x0 + (x1 - x0) * f, 'y': y0 + (y1 - y0) * f}]})
+        session.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+
+    def test_the_carousel_moves_by_tap_swipe_click_and_keys_at_both_sizes(self):
+        from pysaiyanweboo import component_document
+        slides = [{'src': 'red.svg', 'alt': 'Red', 'caption': 'A red card ' + 'wide' * 30}, {'src': 'green.svg', 'alt': 'Green'}, {'src': 'blue.svg', 'alt': 'Blue'}]
+        files = {f'{c}.svg': self.SVG.format(c) for c in ('red', 'green', 'blue')}
+        parts = ui.component_parts('carousel', slides, label='Linked', wrap=True)
+        linked = ui.render_document(trusted_html='<main class="ui-page">' + parts['html'] + '</main><script type="module">import {bindCarousel, showSlide} from "./carousel.js";'
+                                    'window.carouselApi = {bindCarousel, showSlide};</script>', title='Carousel', css=ui.bundled_css() + parts['css'])
+        server, origin = serve_pages({'carousel.html': component_document('carousel', slides, label='Cards', document_title='Carousel'),
+                                      'linked.html': linked, 'carousel.js': parts['js'], **files,
+                                      'many.html': component_document('carousel', slides * 3, label='Many', document_title='Carousel')})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for viewport, touch in (({'width': 390, 'height': 844}, True), ({'width': 1440, 'height': 900}, False)):
+                        with self.subTest(viewport=viewport):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/carousel.html')
+                            page.wait_for_function("[...document.images].filter(i => i.offsetParent).every(i => i.complete && i.naturalWidth > 0)")
+                            page.evaluate("window.seen = []; document.addEventListener('ui-carousel', e => seen.push(e.detail))")
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), viewport['width'])
+                            sizes = page.eval_on_selector_all('.ui-carousel-go, .ui-carousel-dot', 'bs => bs.map(b => { const r = b.getBoundingClientRect(); return [r.width, r.height, r.right] })')
+                            self.assertTrue(all(w >= 44 and h >= 44 and right <= viewport['width'] for w, h, right in sizes), sizes)
+                            self.assertEqual(self.shown(page), [[0], [0], '1/3 ●○○'])
+                            prev, nxt = page.locator('[data-ui-carousel-go="prev"]'), page.locator('[data-ui-carousel-go="next"]')
+                            expect(prev).to_be_disabled()
+                            image = page.locator('[data-ui-slide]:not([hidden]) img')
+                            if touch:
+                                session = context.new_cdp_session(page)
+                                nxt.tap()
+                                self.assertEqual(self.shown(page), [[1], [1], '2/3 ○●○'])
+                                box = page.locator('[data-ui-slide]:not([hidden]) img').bounding_box()
+                                y = box['y'] + box['height'] / 2
+                                self.swipe(session, 300, 100, y)                                        # ⬅ a finger to the left: the next slide
+                                self.assertEqual(self.shown(page), [[2], [2], '3/3 ○○●'])
+                                expect(nxt).to_be_disabled()
+                                self.swipe(session, 300, 100, y)                                        # the last slide: no further
+                                self.assertEqual(self.shown(page), [[2], [2], '3/3 ○○●'])
+                                self.swipe(session, 100, 300, y)                                        # ➡ back
+                                self.assertEqual(self.shown(page), [[1], [1], '2/3 ○●○'])
+                                self.swipe(session, 200, 230, y)                                        # too short
+                                self.swipe(session, 200, 260, y, y - 120)                               # mostly up and down: the page's own
+                                self.assertEqual(self.shown(page), [[1], [1], '2/3 ○●○'])
+                                page.locator('[data-ui-carousel-to="0"]').tap()
+                                self.assertEqual(self.shown(page), [[0], [0], '1/3 ●○○'])
+                                self.assertEqual(page.evaluate('seen'), [{'index': i, 'count': 3} for i in (1, 2, 1, 0)])
+                            else:
+                                image.click()                                                           # a mouse press or drag on the slide is not a swipe
+                                box = image.bounding_box()
+                                page.mouse.move(box['x'] + 250, box['y'] + 60)
+                                page.mouse.down()
+                                page.mouse.move(box['x'] + 50, box['y'] + 60, steps=4)
+                                page.mouse.up()
+                                self.assertEqual(self.shown(page), [[0], [0], '1/3 ●○○'])
+                                session = context.new_cdp_session(page)
+                                pen = lambda kind, x, y: session.send('Input.dispatchMouseEvent', {'type': kind, 'x': box['x'] + x, 'y': box['y'] + y, 'button': 'left',
+                                                                                                   'buttons': 0 if kind == 'mouseReleased' else 1, 'clickCount': 1, 'pointerType': 'pen'})
+                                for x0, y0, x1, y1 in ((250, 20, 190, 140), (250, 60, 50, 60)):                 # a pen: mostly down is not a swipe; to the left is
+                                    pen('mousePressed', x0, y0)
+                                    pen('mouseMoved', x1, y1)
+                                    pen('mouseReleased', x1, y1)
+                                self.assertEqual(self.shown(page), [[1], [1], '2/3 ○●○'])
+                                prev.click()
+                                nxt.click()
+                                nxt.click()
+                                self.assertEqual(self.shown(page), [[2], [2], '3/3 ○○●'])
+                                expect(nxt).to_be_disabled()
+                                expect(page.locator('[data-ui-carousel]')).to_be_focused()            # ➡️ went off under the focus: the slider keeps it
+                                page.keyboard.press('ArrowLeft')
+                                self.assertEqual(self.shown(page), [[1], [1], '2/3 ○●○'])
+                                page.keyboard.press('Home')
+                                self.assertEqual(self.shown(page), [[0], [0], '1/3 ●○○'])
+                                page.keyboard.press('End')
+                                page.keyboard.press('ArrowRight')
+                                self.assertEqual(self.shown(page), [[2], [2], '3/3 ○○●'])
+                                page.keyboard.press('Control+Home')                                     # a shortcut with a modifier is the browser's
+                                page.keyboard.press('a')
+                                self.assertEqual(self.shown(page), [[2], [2], '3/3 ○○●'])
+                                page.locator('[data-ui-carousel-to="1"]').focus()
+                                page.keyboard.press('Enter')
+                                self.assertEqual(self.shown(page), [[1], [1], '2/3 ○●○'])
+                                page.keyboard.press('Enter')                                           # the current dot again: nothing new to say
+                                self.assertEqual(page.evaluate('seen'), [{'index': i, 'count': 3} for i in (1, 0, 1, 2, 1, 0, 2, 1)])
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), viewport['width'])
+                            self.assertEqual(errors, [])
+                            context.close()
+                    page = browser.new_page(viewport={'width': 390, 'height': 844})            # nine dots wrap onto a second line on a phone
+                    page.goto(origin + '/many.html')
+                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), 390)
+                    self.assertTrue(all(r <= 390 for r in page.eval_on_selector_all('.ui-carousel-bar button', 'bs => bs.map(b => b.getBoundingClientRect().right)')))
+                    page.close()
+                    page = browser.new_page(viewport={'width': 390, 'height': 844})            # wrap, a text field in a slide, and binding twice
+                    errors = []
+                    page.on('pageerror', lambda error: errors.append(str(error)))
+                    page.goto(origin + '/linked.html')
+                    page.wait_for_function('window.carouselApi')
+                    page.evaluate("carouselApi.bindCarousel(); carouselApi.bindCarousel(document)")
+                    expect(page.locator('[data-ui-carousel-go="prev"]')).to_be_enabled()
+                    page.locator('[data-ui-carousel-go="prev"]').click()                       # bound once: one click is one step, round to the last
+                    self.assertEqual(self.shown(page), [[2], [2], '3/3 ○○●'])
+                    page.locator('[data-ui-carousel-go="next"]').click()
+                    self.assertEqual(self.shown(page), [[0], [0], '1/3 ●○○'])
+                    page.evaluate("document.querySelector('[data-ui-slide]:not([hidden]) figcaption').append(Object.assign(document.createElement('input'), {value: 'abc'}))")
+                    page.locator('[data-ui-carousel] input').focus()
+                    page.keyboard.press('ArrowLeft')                                            # the text field keeps its arrows
+                    self.assertEqual(self.shown(page), [[0], [0], '1/3 ●○○'])
+                    self.assertEqual(page.evaluate("carouselApi.showSlide(document.querySelector('[data-ui-carousel]'), 1)"), 1)
+                    self.assertEqual(self.shown(page), [[1], [1], '2/3 ○●○'])
+                    self.assertEqual(errors, [])
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
 class ShowcaseBrowserTests(unittest.TestCase):
     """The app shell in Chromium: sections switch with no reload, the rail gives way to the bottom bar, nothing overflows, every theme reads."""
 
@@ -2018,6 +2156,138 @@ class SkeletonBrowserTests(unittest.TestCase):
                     browser.close()
         finally:
             server.shutdown()
+
+
+class SheetBrowserTests(unittest.TestCase):
+    """component_document("sheet", html, id=, title=) (#269 15): on a phone (390x844, taps) and a PC (1440x900, clicks and keys) the button opens
+    a modal sheet held to the bottom edge; Tab and Shift+Tab stay inside it; ✕, Esc and the backdrop close it and the focus goes back to the
+    button. ✕ also closes it with no script (a method=dialog form)."""
+
+    BODY = ('<p class="plain">Pick where to send it. ' + 'long' * 40 + '</p><a href="#mail">✉️ Mail</a> <input aria-label="Note"> <button type="button" id="act">Do</button> '
+            '<button type="button" disabled>Off</button><p>Last line</p><div style="height:1600px"></div><span hidden><button type="button">Hidden</button></span>')
+
+    def test_the_sheet_opens_from_the_bottom_and_closes_by_tap_click_and_keys_at_both_sizes(self):
+        from pysaiyanweboo import component_document
+        page_html = component_document('sheet', self.BODY, id='share', title='Share ' + 'far' * 40, open_label='📤 Share', document_title='Sheet')
+        page_html = page_html.replace('<main class="ui-page">', '<main class="ui-page"><button type="button" id="behind">Behind</button>', 1)
+        parts = ui.component_parts('sheet', '<p>Linked</p>', id='linked', title='Linked')
+        linked = ui.render_document(trusted_html='<main class="ui-page">' + parts['html'] + '</main><script type="module">import {bindSheets, openSheet} from "./sheet.js";'
+                                    'window.sheetApi = {bindSheets, openSheet};</script>', title='Sheet', css=ui.bundled_css() + parts['css'])
+        bare = ui.render_document(trusted_html='<main class="ui-page">' + parts['html'] + '</main>', title='Sheet', css=ui.bundled_css() + parts['css'])
+        server, origin = serve_pages({'sheet.html': page_html, 'linked.html': linked, 'bare.html': bare, 'sheet.js': parts['js']})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for viewport, touch in (({'width': 390, 'height': 844}, True), ({'width': 1440, 'height': 900}, False)):
+                        with self.subTest(viewport=viewport):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/sheet.html')
+                            press = (lambda locator: locator.tap()) if touch else (lambda locator: locator.click())
+                            at = (lambda x, y: page.touchscreen.tap(x, y)) if touch else (lambda x, y: page.mouse.click(x, y))
+                            trigger, sheet = page.locator('[data-ui-sheet-open="share"]'), page.locator('#share')
+                            focused = lambda: page.evaluate("document.activeElement.getAttribute('aria-label') || document.activeElement.textContent")
+                            expect(sheet).not_to_be_visible()
+                            self.assertGreaterEqual(trigger.bounding_box()['height'], 44)
+                            press(trigger)
+                            expect(sheet).to_be_visible()
+                            self.assertTrue(page.evaluate("document.querySelector('#share').matches(':modal')"))
+                            box = sheet.bounding_box()
+                            self.assertAlmostEqual(box['y'] + box['height'], viewport['height'], delta=1)       # held to the bottom edge
+                            width = min(viewport['width'], 640)
+                            self.assertAlmostEqual(box['width'], width, delta=1)
+                            self.assertAlmostEqual(box['x'], (viewport['width'] - width) / 2, delta=1)
+                            self.assertLessEqual(box['height'], viewport['height'] * 0.85 + 1)
+                            self.assertEqual(page.evaluate("getComputedStyle(document.body).overflow"), 'hidden')
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), viewport['width'])
+                            self.assertLessEqual(sheet.evaluate('d => d.scrollWidth - d.clientWidth'), 0)             # a long title wraps inside
+                            close = page.locator('.ui-sheet-close')
+                            self.assertTrue(all(v >= 44 for v in (close.bounding_box()['width'], close.bounding_box()['height'])))
+                            self.assertEqual(focused(), 'Close')                                    # the dialog starts on ✕
+                            page.keyboard.press('Tab'); self.assertEqual(focused(), '✉️ Mail')
+                            page.keyboard.press('Tab'); self.assertEqual(focused(), 'Note')
+                            page.keyboard.type('hi')                                                # other keys are the field's own
+                            self.assertEqual(page.locator('#share input').input_value(), 'hi')
+                            page.keyboard.press('Tab'); self.assertEqual(focused(), 'Do')
+                            page.keyboard.press('Tab'); self.assertEqual(focused(), 'Close')       # past the last (the disabled one is skipped): round to ✕
+                            page.keyboard.press('Shift+Tab'); self.assertEqual(focused(), 'Do')    # and back
+                            page.keyboard.press('Shift+Tab'); self.assertEqual(focused(), 'Note')
+                            page.keyboard.press('Shift+Tab'); self.assertEqual(focused(), '✉️ Mail')
+                            page.locator('#share p.plain').click()                                 # focus on plain text: Tab to the first, Shift+Tab to the last
+                            page.keyboard.press('Tab'); self.assertEqual(focused(), 'Close')
+                            page.locator('#share p.plain').click()
+                            page.keyboard.press('Shift+Tab'); self.assertEqual(focused(), 'Do')
+                            for _ in range(5):
+                                page.keyboard.press('Tab')
+                                self.assertTrue(page.evaluate("document.querySelector('#share').contains(document.activeElement)"))
+                            page.evaluate("window.done = 0; document.querySelector('#act').addEventListener('click', () => done++)")
+                            page.locator('#act').focus()                                            # Enter and Space on a button inside: its click runs, the sheet stays
+                            page.keyboard.press('Enter')
+                            expect(sheet).to_be_visible()
+                            page.keyboard.press('Space')
+                            expect(sheet).to_be_visible()
+                            self.assertEqual(page.evaluate('done'), 2)
+                            page.locator('#share a[href="#mail"]').focus()                         # Enter on a link inside: it is followed, the sheet stays
+                            page.keyboard.press('Enter')
+                            expect(sheet).to_be_visible()
+                            self.assertEqual(page.evaluate('location.hash'), '#mail')
+                            page.keyboard.press('Space')
+                            expect(sheet).to_be_visible()
+                            self.assertEqual(page.evaluate("document.querySelector('#share').returnValue"), '')
+                            at(box['x'] + 4, box['y'] + box['height'] - 20)                        # the sheet's own padding: still open
+                            expect(sheet).to_be_visible()
+                            page.keyboard.press('Escape')
+                            expect(sheet).not_to_be_visible()
+                            expect(trigger).to_be_focused()                                         # back to the button
+                            press(trigger)
+                            press(close)                                                            # ✕
+                            expect(sheet).not_to_be_visible()
+                            self.assertEqual(page.evaluate("document.querySelector('#share').returnValue"), 'close')
+                            expect(trigger).to_be_focused()
+                            press(trigger)
+                            at(viewport['width'] / 2, 20)                                           # the backdrop above the sheet
+                            expect(sheet).not_to_be_visible()
+                            self.assertEqual(page.evaluate("document.querySelector('#share').returnValue"), 'backdrop')
+                            expect(trigger).to_be_focused()
+                            self.assertEqual(page.evaluate("getComputedStyle(document.body).overflow"), 'visible')
+                            self.assertEqual(errors, [])
+                            context.close()
+                    page = browser.new_page(viewport={'width': 390, 'height': 844})            # no script: ✕ still closes it
+                    page.goto(origin + '/bare.html')
+                    page.evaluate("document.querySelector('#linked').showModal()")
+                    page.locator('.ui-sheet-close').click()
+                    expect(page.locator('#linked')).not_to_be_visible()
+                    page.close()
+                    page = browser.new_page(viewport={'width': 390, 'height': 844})            # binding twice, and opening an open sheet
+                    errors = []
+                    page.on('pageerror', lambda error: errors.append(str(error)))
+                    page.goto(origin + '/linked.html')
+                    page.wait_for_function('window.sheetApi')
+                    page.evaluate("""() => { sheetApi.bindSheets(); sheetApi.bindSheets(document); window.calls = [];
+                        for (const name of ['showModal', 'close']) { const own = HTMLDialogElement.prototype[name];
+                            HTMLDialogElement.prototype[name] = function (...a) { calls.push(name); return own.apply(this, a) } } }""")
+                    self.assertGreaterEqual(page.locator('[data-ui-sheet-open="linked"]').bounding_box()['height'], 44)
+                    page.locator('[data-ui-sheet-open="linked"]').click()
+                    expect(page.locator('#linked')).to_be_visible()
+                    self.assertAlmostEqual(page.locator('#linked').bounding_box()['width'], 390, delta=1)      # full width with short content too
+                    self.assertEqual(page.evaluate('calls'), ['showModal'])                     # bound once
+                    page.evaluate("document.dispatchEvent(new MouseEvent('click', {bubbles: true}))")   # a click on the document itself: no opener
+                    page.keyboard.press('Tab')                                                  # one control: Tab stays on it
+                    self.assertEqual(page.evaluate("document.activeElement.className"), 'ui-sheet-close')
+                    page.mouse.click(195, 20)
+                    expect(page.locator('#linked')).not_to_be_visible()
+                    self.assertEqual(page.evaluate('calls'), ['showModal', 'close'])
+                    page.evaluate("const d = document.querySelector('#linked'); d.show(); sheetApi.openSheet(d)")   # already open (not modal): left as it is
+                    self.assertFalse(page.evaluate("document.querySelector('#linked').matches(':modal')"))
+                    self.assertEqual(errors, [])
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
 
 
 class ShelfBrowserTests(unittest.TestCase):
