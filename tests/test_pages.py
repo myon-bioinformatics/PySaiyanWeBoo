@@ -7157,6 +7157,29 @@ def test_the_chrome_takes_actions_and_rows_for_settings_and_this_screen():
     assert "send(act,{key:act.dataset.chromeAction})" in module and "new win.CustomEvent('ui-chrome-action',{bubbles:true,detail})" in module
 
 
+def test_the_face_can_speak_through_any_element_by_id():
+    """💬 gaze_avatar_html(speaks=, lines=) (#269 idea A): the face names the element it talks through (aria-controls) and carries its lines
+    as JSON; without speaks the button is unchanged. The module finds the slot by the generic [data-ui-slot], never by a bubble class."""
+    plain = ui.gaze_avatar_html()
+    assert plain.startswith('<button type="button" class="ui-gaze" aria-label="Blink"><span')
+    talking = ui.gaze_avatar_html(label="Ren", speaks="say", lines=['Hi "you" <b>', "こんにちは"])
+    assert talking.startswith('<button type="button" class="ui-gaze" aria-label="Ren" aria-controls="say" data-ui-gaze-speaks="say"'
+                              ' data-ui-gaze-lines="[&quot;Hi \\&quot;you\\&quot; &lt;b&gt;&quot;, &quot;こんにちは&quot;]"><span')
+    assert talking.endswith(plain[plain.index("><span") + 1:])
+    assert ui.gaze_avatar_html(speaks="say").count('data-ui-gaze-lines="[]"') == 1          # page code may still make it say things
+    js = ui.js_source("gaze-avatar.js")
+    assert "[data-ui-slot]" in js and "ui-bubble" not in js and "ui-gaze-say" in js
+
+
+@pytest.mark.parametrize("kwargs,word", [
+    ({"label": " "}, "nonempty text"), ({"lines": ["a"]}, "need speaks"), ({"speaks": "s", "lines": "ab"}, "list of nonempty"), ({"speaks": "s", "lines": [" "]}, "list of nonempty"),
+    ({"speaks": "s", "lines": [1]}, "list of nonempty"), ({"speaks": "1s"}, "element id"),
+])
+def test_the_speaking_face_refuses(kwargs, word):
+    with pytest.raises(ValueError, match=re.escape(word)):
+        ui.gaze_avatar_html(**kwargs)
+
+
 def test_a_settings_row_can_be_a_choice_beside_the_language_and_the_colors():
     """🧾 a row with options is a pull-down in ⚙️, drawn as 🌐 and 🎨 are (its emoji, the words said by the pull-down); picking one sends
     the key and the value, and the page sets what is in effect."""
