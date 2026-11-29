@@ -7063,7 +7063,7 @@ def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
     assert '<li><a href="#export"><span class="ui-world-arrow" aria-hidden="true"></span>🧾 出力のしかた</a><button type="button" class="ui-world-star"' in side
     for waits in ('data-menu="favorites" hidden', 'data-menu="settings" hidden', 'data-menu="more" hidden'):
         assert waits in html
-    assert 'data-pause="⏯️" data-resume="▶️"' in html and html.count('<option value="') - html.count("<option value=\"\"") == len(ui.CHROME_LANGS) + len(ui.THEMES) + len(ui.CANDIDATE_THEMES) + 3 == 21   # + 📜 漢 ア あ
+    assert 'data-pause="⏯️" data-resume="▶️"' in html and html.count('<option value="') - html.count("<option value=\"\"") == len(ui.CHROME_LANGS) + len(ui.THEMES) + len(ui.CANDIDATE_THEMES) == 18   # no spell controls without explicit registration
     assert '<select data-ui-theme-switch aria-label="配色" title="配色" data-t="theme"><option value="">このページの色</option><option value="modern">⬛ modern</option>' in html
     assert side.count("data-scroll=") == 2 and 'data-labels="{&quot;ja&quot;:&quot;パラレル都市&quot;,&quot;en&quot;:&quot;Parallel cities&quot;}"' in head
     bare = ui.chrome_html()
@@ -7177,17 +7177,23 @@ def test_a_settings_row_can_be_a_choice_beside_the_language_and_the_colors():
 
 def test_settings_ends_with_the_restore_spell_in_eleven_languages():
     """📜 ⚙️ ends with 復活の呪文 (after the page's own rows): the box, 漢 ア あ, 📜 and 🔮, each said in the catalogue's eleven
-    languages; chrome.js carries records.js's spell lines once (the same text) and reads every key of this browser, not a list."""
-    html = ui.chrome_html({"settings": [{"label": "📱 スマホ版", "href": "./phone/"}]})
+    languages; no control is offered until a site registers its scope and keys."""
+    assert "data-spell-config" not in ui.chrome_html()
+    spell = {"scope": "world-test", "keys": ["ui-world:village", "ui-chrome:tools-chrome"]}
+    for bad in ({"scope": "", "keys": ["a"]}, {"scope": "a", "keys": []}, {"scope": "a", "keys": ["a", "a"]}, {"scope": "a", "keys": [0]}):
+        with pytest.raises(ValueError, match="spell requires"):
+            ui.chrome_validate({"spell": bad})
+    html = ui.chrome_html({"settings": [{"label": "📱 スマホ版", "href": "./phone/"}], "spell": spell})
+    assert 'data-spell-config="{&quot;scope&quot;:&quot;world-test&quot;,' in html
     settings = html[html.index("⚙️"):html.index("☰")]
     assert settings.index('<a href="./phone/">') < settings.index('class="ui-chrome-spell"') and settings.count("data-spell=") == 2
     assert '<option value="4096">漢</option><option value="128">ア</option><option value="64">あ</option>' in settings
-    assert all(len(ui._CHROME_WORDS[k]) == len(ui.CHROME_LANGS) for k in ("spell", "spell-write", "spell-cast", "spell-kinds", "spell-wrong"))
+    assert all(len(ui._CHROME_WORDS[k]) == len(ui.CHROME_LANGS) for k in ("spell", "spell-write", "spell-cast", "spell-kinds", "spell-wrong", "spell-failed", "spell-partial"))
     module, records = ui.js_source("chrome.js"), ui.js_source("records.js")
     for name in ("saveText", "saveState", "spellText", "spellBytes"):
         assert module.count(f"function {name}(") == 1 and f"export function {name}(" in records
     lines = records[records.index("const KANA="):records.index("function layoutBits")].replace("export function ", "function ")
-    assert lines in module and "for(let i=0;i<localStorage.length;i++)" in module and "new CustomEvent('ui-spell'" in module
+    assert lines in module and "localStorage.length" not in module and "new CustomEvent('ui-spell'" in module
 
 
 def test_a_page_declares_its_rows_once_and_every_host_places_them():
@@ -7399,7 +7405,7 @@ def test_the_chrome_sheet_is_plain_and_its_module_asks_the_network_for_nothing()
     for word in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "sessionStorage", "indexedDB", "cookie", "import("):
         assert word not in js, word
     assert sorted(set(re.findall(r"save\(\{(\w+)", js))) == ["fav", "lang"] and "'ui-chrome:'+el.id" in js      # ⭐ and 🌐,
-    assert re.findall(r"localStorage\.(?:set|remove)Item\((\w+)", js) == ["slot", "key", "key", "k"] and 'key="web-ui-theme"' in js   # the shell's slot, 🎨 bindTheme's, then 🔮 the spell's keys
+    assert re.findall(r"localStorage\.(?:set|remove)Item\((\w+)", js) == ["slot", "key", "key", "key", "key", "key"] and 'key="web-ui-theme"' in js   # shell, theme, scoped restore and rollback
     assert js.startswith('const CHROME_LANGS=["ja","en",') and "export function bindChrome" in js
     page = ui.add_part(ui.render_document(trusted_html="<main><h1>t</h1></main>", title="t", css=ui.bundled_css()),
                        ui.component_parts("chrome", CHROME), at="top", scope=".ui-chrome")

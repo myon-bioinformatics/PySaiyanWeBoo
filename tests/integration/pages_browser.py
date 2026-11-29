@@ -3405,14 +3405,16 @@ class ChromeBrowserTests(unittest.TestCase):
             server.server_close()
 
 
-    def test_the_restore_spell_carries_every_setting_of_the_site_and_hands_others_to_the_page(self):
-        """📜 ⚙️'s 復活の呪文: 📜 writes everything this site keeps in this browser (🌐 🎨 ⭐ and the pages' own keys) as one spell — in
-        あ (hiragana) or 漢 (kanji) — that Python's save_state reads too; 🔮 on an emptied browser sets every key again and reloads (🎨 🌐
-        are back); a spell that is no one's says so, and one the site cannot read goes to the page (ui-spell), which takes it."""
+    def test_restore_spell_only_transfers_registered_keys_and_hands_other_spells_to_the_page(self):
+        """An opted-in site restores its settings and World saves, but never another project's data."""
         listen = ("<script>document.addEventListener('ui-spell',e=>{if(e.detail.text.startsWith('ぼうけん'))"
                   "e.detail.take(Promise.resolve(document.body.dataset.took=e.detail.text))})</script>")
         built = ui.render_document(trusted_html='<main class="ui-page"><h1>P</h1></main>' + listen, title='P', css=ui.bundled_css())
-        server, origin = serve_pages({'top.html': ui.add_part(built, ui.component_parts('chrome', {}), at='top', scope='.ui-chrome')})
+        keys = ['web-ui-theme', 'ui-chrome:tools-chrome', 'ui-world:village', 'ui-world:school']
+        scope = 'spell-test'
+        spec = {'spell': {'scope': scope, 'keys': keys}}
+        foreign = 'other-project:draft'
+        server, origin = serve_pages({'top.html': ui.add_part(built, ui.component_parts('chrome', spec), at='top', scope='.ui-chrome')})
         settings, spell = '.ui-chrome [data-menu="settings"] > summary', '.ui-chrome .ui-chrome-spell'
         stored = "() => Object.fromEntries(Object.keys(localStorage).map(k => [k, localStorage.getItem(k)]))"
         try:
@@ -3428,7 +3430,8 @@ class ChromeBrowserTests(unittest.TestCase):
                     page.select_option('.ui-chrome [data-ui-theme-switch]', 'green')                    # 🎨 and 🌐: the chrome's own keys
                     page.select_option('.ui-chrome [data-lang]', 'fr')
                     page.evaluate("localStorage.setItem('ui-world:village', JSON.stringify({gold: 65, bag: ['やくそう']}))")   # a page's own
-                    kept = page.evaluate(stored)
+                    page.evaluate("key => localStorage.setItem(key,'foreign draft')", foreign)
+                    kept = {k: v for k, v in page.evaluate(stored).items() if k in keys}
                     self.assertEqual(set(kept) >= {'web-ui-theme', 'ui-world:village'}, True)
                     page.click(spell + ' > summary')
                     texts = {}
@@ -3437,26 +3440,56 @@ class ChromeBrowserTests(unittest.TestCase):
                         page.click('.ui-chrome [data-spell="write"]')
                         page.wait_for_function("document.querySelector('.ui-chrome [data-spell-text]').value !== ''")
                         texts[kinds] = page.input_value('.ui-chrome [data-spell-text]')
-                        self.assertEqual(ui.save_state(texts[kinds], kinds), {'📜': kept})        # Python reads the browser's spell
+                        self.assertEqual(ui.save_state(texts[kinds], kinds), {'📜': kept, 'scope': scope})        # Python reads the browser's spell
                         self.assertEqual(page.text_content('.ui-chrome [data-spell-said]'), f'📜 {len(kept)}')
                         page.fill('.ui-chrome [data-spell-text]', '')
                     self.assertTrue(set(texts[64]) <= set('あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわがぎぐげござじずぜぞだぢづでどばびぶべぼ \n'))
                     self.assertLess(len(texts[4096]), len(texts[64]))                                   # 漢: the shortest, to paste
                     for kinds in (64, 4096):                                                             # 🔮 on an emptied browser
-                        page.evaluate('localStorage.clear()')
+                        page.evaluate("keys => keys.forEach(key => localStorage.removeItem(key))", keys)
                         page.reload()
                         page.wait_for_selector('.ui-chrome[data-js]')
-                        self.assertEqual(page.evaluate(stored), {})
+                        self.assertEqual(page.evaluate(stored), {foreign: 'foreign draft'})
                         page.click(settings)
                         page.click(spell + ' > summary')
                         page.fill('.ui-chrome [data-spell-text]', texts[kinds])
                         with page.expect_navigation():
                             page.click('.ui-chrome [data-spell="cast"]')
                         page.wait_for_selector('.ui-chrome[data-js]')
-                        self.assertEqual(page.evaluate(stored), kept)
+                        self.assertEqual(page.evaluate(stored), {**kept, foreign: 'foreign draft'})
                         self.assertEqual(page.evaluate('[document.body.dataset.uiTheme, document.querySelector(".ui-chrome").lang]'), ['green', 'fr'])
                     page.click(settings)
                     page.click(spell + ' > summary')
+                    box = '.ui-chrome [data-spell-text]'
+                    cast = '.ui-chrome [data-spell="cast"]'
+                    status = page.locator('.ui-chrome [data-spell-said]')
+                    for wrong_scope, values in (
+                        ('another-site', {'web-ui-theme': 'modern'}),
+                        (scope, {'web-ui-theme': 'modern', foreign: 'not mine'}),
+                        (scope, {'web-ui-theme': 'modern', 'ui-world:village': []}),
+                    ):
+                        page.fill(box, ui.save_text({'📜': values, 'scope': wrong_scope}, 4096))
+                        page.click(cast)
+                        expect(status).to_have_text("⚠️ Cette formule n'est pas la bonne")
+                        self.assertEqual(page.evaluate(stored), {**kept, foreign: 'foreign draft'})
+                    page.evaluate("""() => {
+                        const set = Storage.prototype.setItem;
+                        Storage.prototype.setItem = function(key, value) {
+                            if (key === 'ui-world:school' && value === 'too large')
+                                throw new DOMException('test quota', 'QuotaExceededError');
+                            return set.call(this, key, value);
+                        };
+                    }""")
+                    # An overwritten key and a newly created key are both rolled back.
+                    page.evaluate("localStorage.removeItem('ui-world:village')")
+                    before_failure = page.evaluate(stored)
+                    page.fill(box, ui.save_text({'scope': scope, '📜': {
+                        'web-ui-theme': 'modern', 'ui-world:village': 'new', 'ui-world:school': 'too large',
+                    }}, 4096))
+                    page.click(cast)
+                    expect(status).to_have_text("🔮 ⚠️ Restauration impossible. Les données d’origine sont conservées")
+                    self.assertEqual(page.evaluate(stored), before_failure)
+                    page.evaluate("value => localStorage.setItem('ui-world:village', value)", kept['ui-world:village'])
                     page.fill('.ui-chrome [data-spell-text]', 'ふっかつ')                               # no one's: it says so, in French
                     page.click('.ui-chrome [data-spell="cast"]')
                     page.wait_for_function("document.querySelector('.ui-chrome [data-spell-said]').textContent.startsWith('⚠️')")
@@ -3465,7 +3498,7 @@ class ChromeBrowserTests(unittest.TestCase):
                     page.click('.ui-chrome [data-spell="cast"]')
                     page.wait_for_function("document.querySelector('.ui-chrome [data-spell-said]').textContent === '🔮 ✅'")
                     self.assertEqual(page.evaluate('document.body.dataset.took'), 'ぼうけんの しるし')
-                    self.assertEqual(page.evaluate(stored), kept)                                        # nothing else was touched
+                    self.assertEqual(page.evaluate(stored), {**kept, foreign: 'foreign draft'})                                        # nothing else was touched
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()

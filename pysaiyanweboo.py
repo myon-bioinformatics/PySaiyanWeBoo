@@ -2386,12 +2386,12 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     board's lines after the page's own; default the links), ``words`` (its names in 🌐's languages), ``door`` (🚪's pages, each
     ``{emoji, label, href}``; default the links and 📌 this page), ``here`` (with ``door``: the href, among them, of the page itself,
     which 🚪 then shows as the current one — a site of several pages says it on each) and ``foot`` (links after the pull-down, as
-    ``door_html``'s)."""
+    ``door_html``'s), and ``spell`` (the site’s explicit recovery scope and storage keys, see ``chrome_validate``)."""
     if '<div class="ui-door-foot">' in page:
         return page
     site = {} if site is None else site
-    if not isinstance(site, dict) or set(site) - {"home", "tools", "items", "words", "door", "here", "foot"} or ("here" in site and "door" not in site):
-        raise ValueError("site has home, tools, items, words, door (and here, one of its hrefs) and foot")
+    if not isinstance(site, dict) or set(site) - {"home", "tools", "items", "words", "door", "here", "foot", "spell"} or ("here" in site and "door" not in site):
+        raise ValueError("site has home, tools, items, words, door (and here, one of its hrefs) foot and spell")
     least = 0 if "door" in site else 1
     if not isinstance(links, list) or not least <= len(links) <= 8 or any(not isinstance(l, dict) or set(l) != {"label", "href"} for l in links):
         raise ValueError(f"links lists {least} to 8 {{label, href}}")
@@ -2408,7 +2408,7 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     items = site.get("items", [{"text": f"{mark} {words}"[:120]} for mark, words, _ in places])
     spec = {"lang": lang, **({"home": home} if home else {}),
             "tools": {**{mark: {"label": words, "href": href} for mark, words, href in places[1:]}, **site.get("tools", {})},
-            "words": site.get("words", {}), "board": {"title": title, "items": (lines + list(items))[:12]}}
+            "words": site.get("words", {}), "spell": site.get("spell"), "board": {"title": title, "items": (lines + list(items))[:12]}}
     face, head = component_parts("gaze-avatar", label=_CHROME_WORDS["blink"][0]), component_parts("chrome", chrome_hosting(spec, page, views))
     face["html"] = face["html"].replace(' aria-label="', ' data-t="blink" aria-label="', 1)
     tools_nav = '<nav class="ui-world-tools">'
@@ -8928,6 +8928,8 @@ _CHROME_WORDS = {
     "spell-cast": ("呪文を唱えて戻す", "Cast it to restore", "Lancer pour restaurer", "Lanzarlo para restaurar", "Lançar para restaurar", "ألقِها للاستعادة", "念咒恢复", "Произнести и восстановить", "Rapalkan untuk memulihkan", "Sprechen und wiederherstellen", "Tamka ili kurejesha"),
     "spell-kinds": ("呪文の文字", "Spell characters", "Caractères de la formule", "Caracteres del hechizo", "Caracteres do feitiço", "حروف التعويذة", "咒语的字符", "Символы заклинания", "Huruf mantra", "Zeichen der Formel", "Herufi za uchawi"),
     "spell-wrong": ("じゅもんが ちがいます", "That spell is not right", "Cette formule n'est pas la bonne", "Ese hechizo no es correcto", "Esse feitiço não está certo", "هذه التعويذة غير صحيحة", "咒语不对", "Заклинание неверное", "Mantra itu salah", "Die Formel stimmt nicht", "Uchawi huo si sahihi"),
+    "spell-failed": ("復元できませんでした。元のデータは残っています", "Restore failed. Original data was kept", "Restauration impossible. Les données d’origine sont conservées", "No se pudo restaurar. Se conservaron los datos originales", "Não foi possível restaurar. Os dados originais foram mantidos", "تعذرت الاستعادة. تم الاحتفاظ بالبيانات الأصلية", "恢复失败。原有数据已保留", "Не удалось восстановить. Исходные данные сохранены", "Pemulihan gagal. Data asli tetap tersimpan", "Wiederherstellung fehlgeschlagen. Die ursprünglichen Daten blieben erhalten", "Urejeshaji umeshindwa. Data ya awali imehifadhiwa"),
+    "spell-partial": ("一部の値を元に戻せませんでした", "Some values could not be rolled back", "Certaines valeurs n’ont pas pu être rétablies", "No se pudieron revertir algunos valores", "Alguns valores não puderam ser revertidos", "تعذّر التراجع عن بعض القيم", "部分值无法回滚", "Не удалось откатить некоторые значения", "Beberapa nilai tidak dapat dikembalikan", "Einige Werte konnten nicht zurückgesetzt werden", "Baadhi ya thamani hazikuweza kurejeshwa"),
     "about2": ("🚪 でほかの場所へ、🏠 で戻れます。", "🚪 takes you elsewhere, 🏠 back home.", "🚪 mène ailleurs, 🏠 ramène à l'accueil.", "🚪 lleva a otro lugar, 🏠 vuelve al inicio.", "🚪 leva a outro lugar, 🏠 volta ao início.", "🚪 إلى مكان آخر، و🏠 للعودة.", "🚪 前往别处，🏠 返回首页。", "🚪 — в другое место, 🏠 — обратно.", "🚪 ke tempat lain, 🏠 kembali ke beranda.", "🚪 führt woandershin, 🏠 zurück.", "🚪 kwenda kwingine, 🏠 kurudi mwanzo."),
 }
 def chrome_word(key: str, lang: str = "ja", *args: Any) -> str:
@@ -9078,7 +9080,7 @@ def _chrome_tool(emoji: str, tool: dict[str, Any], chrome_id: str = "tools") -> 
 
 
 def chrome_validate(spec: Any = None) -> dict[str, Any]:
-    """``{"id", "lang", "words", "board", "home", "places", "tools", "settings", "screen"}``, all optional.
+    """``{"id", "lang", "words", "board", "home", "places", "tools", "settings", "screen", "spell"}``, all optional.
 
     ``id``      names the chrome; ⭐ and 🌐 are kept under it in this browser, so pages sharing an id share them (default ``tools``)
     ``lang``    the language the chrome starts in, one of CHROME_LANGS (default ``ja``; a visitor's 🌐 choice wins)
@@ -9094,14 +9096,15 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
     ``tools``   emoji of the page's own (``_chrome_tools``)
     ``settings`` rows the page adds to ⚙️ (up to 8, ``_chrome_rows``): another layout of the same page, a mode
     ``screen``  rows the page adds to ⋯ (up to 8): what belongs to this screen but not to its main buttons, such as a temporary shelf
+    ``spell``   opt-in ``{"scope": "project-id", "keys": ["one-exact-key", …]}``; only these keys are exported and restored.
     ``replaces`` ``"#id,#id"``: the page's own controls these rows stand in for, hidden once the script runs (without it they stay)
     ``views``   ``{name: {"settings", "screen", "replaces", "words"}}`` (up to 32): the rows of each view of a screen (a panel, a framed
                 app), in ⚙️ and ⋯ while that view shows; the screen tells the chrome which (``ui-chrome-view``), and a view's keys go
                 to it. ``chrome_rows_of(page)`` reads what a page declares; ``chrome_hosting`` joins it in
     """
     spec = {} if spec is None else spec
-    if not isinstance(spec, dict) or set(spec) - {"id", "lang", "words", "board", "home", "places", "tools", "settings", "screen", "replaces", "views"}:
-        raise ValueError("a chrome has id, lang, words, board, home, places, tools, settings, screen, replaces and views")
+    if not isinstance(spec, dict) or set(spec) - {"id", "lang", "words", "board", "home", "places", "tools", "settings", "screen", "replaces", "views", "spell"}:
+        raise ValueError("a chrome has id, lang, words, board, home, places, tools, settings, screen, replaces, views and spell")
     codes = [code for code, _ in CHROME_LANGS]
     if spec.get("lang", "ja") not in codes:
         raise ValueError(f"lang is one of {', '.join(codes)}")
@@ -9127,7 +9130,16 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
     chrome_id = spec.get("id", "tools")
     if not isinstance(chrome_id, str) or not _CHROME_TOKEN.fullmatch(chrome_id):
         raise ValueError(f"chrome id must be a lowercase token: {chrome_id!r}")
-    return {"id": chrome_id, "lang": spec.get("lang", "ja"), "words": words, "board": board, "home": None if spec.get("home") is None else _chrome_href(spec["home"]),
+    spell = spec.get("spell")
+    if spell is not None:
+        if (not isinstance(spell, dict) or set(spell) != {"scope", "keys"}
+                or not isinstance(spell["scope"], str) or not _CHROME_TOKEN.fullmatch(spell["scope"])
+                or not isinstance(spell["keys"], (list, tuple)) or not 1 <= len(spell["keys"]) <= 256
+                or any(not isinstance(key, str) or not key or len(key) > 256 for key in spell["keys"])
+                or len(set(spell["keys"])) != len(spell["keys"])):
+            raise ValueError("spell requires a scope token and 1..256 distinct storage keys")
+        spell = {"scope": spell["scope"], "keys": list(spell["keys"])}
+    return {"id": chrome_id, "spell": spell, "lang": spec.get("lang", "ja"), "words": words, "board": board, "home": None if spec.get("home") is None else _chrome_href(spec["home"]),
             "places": [{"label": _chrome_text(p["label"], "label", 40), "href": _chrome_href(p["href"])} for p in places],
             "tools": _chrome_tools(spec.get("tools", {})),
             "settings": _chrome_rows(spec.get("settings", []), "settings", 8, 0), "screen": _chrome_rows(spec.get("screen", []), "screen", 8, 0),
@@ -9379,11 +9391,12 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
             f'<main class="ui-page">{heading}<ul class="ui-view-index">{"".join(index)}</ul></main></section>' + "".join(sections))
 
 
-def _chrome_spell_html() -> str:
+def _chrome_spell_html(spell: dict[str, Any]) -> str:
     """📜 ⚙️'s 復活の呪文: a box, 📜 (everything this site keeps in this browser, as a spell) and 🔮 (a spell back), and which characters
     it is written in: 漢 (JIS kanji, the shortest: to paste), ア (kana and A–Z) or あ (hiragana: to write down and type back)."""
     kinds = "".join(f'<option value="{n}">{mark}</option>' for n, mark in ((4096, "漢"), (128, "ア"), (64, "あ")))
-    return (f'<details class="ui-chrome-spell"><summary>📜 {_CHROME_WORDS["spell"][0]}</summary>'
+    config = escape(json.dumps(spell, separators=(",", ":")), quote=True)
+    return (f'<details class="ui-chrome-spell" data-spell-config="{config}"><summary>📜 {_CHROME_WORDS["spell"][0]}</summary>'
             f'<textarea class="ui-input" rows="4" data-spell-text spellcheck="false" autocomplete="off" {_chrome_said("spell")}></textarea>'
             f'<p><select data-spell-kinds {_chrome_said("spell-kinds")}>{kinds}</select>'
             f'<button type="button" data-spell="write" {_chrome_said("spell-write")}>📜</button>'
@@ -9409,7 +9422,7 @@ def chrome_html(spec: Any = None) -> str:
                 f'</select></label><label class="ui-world-lang">🎨 <select data-ui-theme-switch {_chrome_said("theme")}>'
                 f'<option value="">{_CHROME_WORDS["own"][0]}</option>' +
                 "".join(f'<option value="{name}">{marks.get(name, "🎨")} {name}</option>' for name in (*THEMES, *CANDIDATE_THEMES)) +
-                '</select></label>' + _chrome_rows_html(chrome["settings"]) + _chrome_spell_html())
+                '</select></label>' + _chrome_rows_html(chrome["settings"]) + (_chrome_spell_html(chrome["spell"]) if chrome["spell"] else ""))
     head = ((f'<a class="ui-world-home" href="{escape(chrome["home"], quote=True)}" {_chrome_said("home")}>🏠</a>' if chrome["home"] else "") +
             "".join(_chrome_tool(e, t, chrome["id"]) for e, t in tools.items() if t["slot"] == "head") +
             _chrome_menu("favorites", "⭐", _chrome_said("favorites"), '<p class="ui-world-empty" aria-hidden="true">☆</p><ul class="ui-world-rows ui-world-favs"></ul>', hidden=True) +
@@ -19834,19 +19847,39 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
    for(const a of el.querySelectorAll('[data-head]')){const h=document.getElementById(a.dataset.head);if(h)a.lastChild.textContent=h.textContent.trim().slice(0,40)}   // ☰ says the sections as they read now
    sayAround(to,mine)};
  bindTheme(el);   // 🎨 its controls are in ⚙️
- // 📜 復活の呪文: everything this site keeps in this browser (every page of this origin: 🌐 🎨 ⭐, a world's progress, a tool's drafts) as one
- // spell, and back. 🔮 a spell of the site's own sets those keys again and reloads; one it cannot read goes to the page (ui-spell,
- // detail {text, take(promise)}): a world that knows its own spell takes it.
- const spellBox=el.querySelector('[data-spell-text]');
- if(spellBox){const said=el.querySelector('[data-spell-said]'),kinds=el.querySelector('[data-spell-kinds]'),tell=t=>{said.textContent=t};
-  el.addEventListener('click',async e=>{const b=e.target.closest('[data-spell]');if(!b)return;tell('');
-   try{if(b.dataset.spell==='write'){const all={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);all[k]=localStorage.getItem(k)}
-     spellBox.value=await saveText({'📜':all},Number(kinds.value));tell('📜 '+Object.keys(all).length);return}
-    const text=spellBox.value;let got=null;
-    for(const n of/[\u4e00-\u9fff]/.test(text)?[4096]:[64,128,4096]){try{got=await saveState(text,n);break}catch{}}   // 漢 is 4096's alone; あ ア try in turn
-    if(got&&typeof got==='object'&&got['📜']&&typeof got['📜']==='object'){for(const[k,v]of Object.entries(got['📜']))if(typeof v==='string')localStorage.setItem(k,v);location.reload();return}
+ // 📜 Only a host's explicitly registered keys are portable, even when other sites share its origin.
+ const spell=el.querySelector('[data-spell-config]');
+ if(spell){const {scope,keys}=JSON.parse(spell.dataset.spellConfig),allowed=new Set(keys),
+  box=spell.querySelector('[data-spell-text]'),said=spell.querySelector('[data-spell-said]'),
+  kinds=spell.querySelector('[data-spell-kinds]'),tell=t=>{said.textContent=t};
+  let busy=false;
+  const restore=entries=>{
+   const old=new Map(entries.map(([key])=>[key,localStorage.getItem(key)])),written=[];
+   try{for(const [key,value] of entries){localStorage.setItem(key,value);written.push(key)}}
+   catch(error){
+    // Free up space first (an over-quota write may have failed), then put back the originals.
+    let complete=true;
+    for(const key of written)try{localStorage.removeItem(key)}catch{complete=false}
+    for(const key of written){const value=old.get(key);if(value!==null)try{localStorage.setItem(key,value)}catch{complete=false}}
+    tell('🔮 ⚠️ '+chromeWord(lang,complete?'spell-failed':'spell-partial'));return false;
+   }
+   return true;
+  };
+  spell.addEventListener('click',async e=>{const b=e.target.closest('[data-spell]');if(!b||busy)return;busy=true;tell('');
+   try{if(b.dataset.spell==='write'){const values=Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)]).filter(([,v])=>v!==null));
+     box.value=await saveText({'📜':values,scope},Number(kinds.value));tell('📜 '+Object.keys(values).length);return}
+    const text=box.value;let got=null;
+    for(const n of/[\u4e00-\u9fff]/.test(text)?[4096]:[64,128,4096]){try{got=await saveState(text,n);break}catch{}}
+    if(got&&typeof got==='object'&&Object.hasOwn(got,'📜')){
+     const values=got['📜'];
+     if(got.scope!==scope||!values||typeof values!=='object'||Array.isArray(values))throw new Error('spell scope or shape');
+     const entries=Object.entries(values);
+     if(entries.some(([key,value])=>!allowed.has(key)||typeof value!=='string'))throw new Error('unregistered spell data');
+     if(restore(entries))location.reload();return;
+    }
     const taken=[];document.dispatchEvent(new CustomEvent('ui-spell',{detail:{text,take:p=>taken.push(Promise.resolve(p))}}));
-    await Promise.any(taken);tell('🔮 ✅')}catch{tell('⚠️ '+chromeWord(lang,'spell-wrong'))}})}
+    await Promise.any(taken);tell('🔮 ✅');
+   }catch{tell('⚠️ '+chromeWord(lang,'spell-wrong'))}finally{busy=false}})}
  // 🧰 What the rows stand in for hides once this runs (data-replaces). A view of a screen (a panel, a framed app) brings its own rows:
  // in ⚙️ and ⋯ while it shows, its keys go to it, and what they replace hides there. The screen says which (ui-chrome-view: {name, root}).
  // A part of PySaiyanWeBoo's found in the view (💻 ⇄ 📱) brings its row on its own (data-chrome-auto), and a framed view takes 🎨 too.
