@@ -18,6 +18,7 @@ nonzero exit results, and `subprocess.TimeoutExpired` with raw byte output.
 | `input_field(id="query", label="検索", type="search")` | Labeled input |
 | `textarea(id="source", label="原文")` | Multiline text |
 | `checkbox("有効", id="enabled")` | Native checked state |
+| `switch_html("通知", id="notify")` | On/off switch: a native checkbox with `role="switch"` (its checked state is the `aria-checked`), on/off words beside it; tap, click and Space work without JS, `switch.js` adds Enter (`component_parts("switch", ...)`) |
 | `badge("新着")` | Tag / badge element (`.ui-tag`) |
 | `card("本文", title="見出し", heading_level=2)` | Card container element (`.ui-card`); `heading_level` 1-6 sets the title tag; `text` and `trusted_html` are mutually exclusive |
 | `details("詳細", "本文")` | Expand/collapse without JS |

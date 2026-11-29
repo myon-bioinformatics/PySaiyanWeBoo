@@ -1123,6 +1123,78 @@ class StagePagerBrowserTests(unittest.TestCase):
             server.shutdown()
 
 
+class SwitchBrowserTests(unittest.TestCase):
+    """🔘 switch_html (#269 02) on a phone (mobile-390x844, touch) and a PC (desktop-1440x900): a tap or a click on the track or the words,
+    Space and Enter toggle it, the role is switch and the state its aria-checked, a disabled one stays put, and without scripts it is still a checkbox."""
+
+    def test_the_switch_toggles_by_touch_click_and_keys_on_both_sizes(self):
+        parts = ui.component_parts('switch', '通知', id='notify')
+        locked = ui.switch_html('機内モード', id='locked', checked=True, disabled=True, on='ON', off='OFF')
+        body = ('<main class="ui-page"><form id="form">' + parts['html'] + '<br>' + locked + '</form></main>'
+                + ui.module_script(parts['js'] + 'window.changes=0;document.getElementById("notify").addEventListener("change",()=>changes++);'))
+        server, origin = serve_pages({'switch.html': render_document(trusted_html=body, title='Switch', css=bundled_css()),
+                                      'plain.html': render_document(trusted_html='<main class="ui-page">' + parts['html'] + '</main>', title='Switch', css=bundled_css())})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for name, viewport, touch in (('mobile-390x844', {'width': 390, 'height': 844}, True), ('desktop-1440x900', {'width': 1440, 'height': 900}, False)):
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/switch.html')
+                            switch = page.get_by_role('switch', name='通知')
+                            word = lambda: page.locator('#notify ~ .ui-switch-state').evaluate('e => getComputedStyle(e, "::before").content')
+                            press = (lambda target: target.tap()) if touch else (lambda target: target.click())
+                            expect(switch).not_to_be_checked()
+                            self.assertEqual(word(), '"オフ"')                                   # the state in words, not colour alone
+                            press(switch)
+                            expect(switch).to_be_checked()
+                            self.assertEqual(word(), '"オン"')
+                            press(page.locator('label[for=notify] > span').first)                 # the label is the target too
+                            expect(switch).not_to_be_checked()
+                            switch.focus()
+                            page.keyboard.press('Space')
+                            expect(switch).to_be_checked()
+                            page.keyboard.press('Enter')                                          # switch.js: Enter as well
+                            expect(switch).not_to_be_checked()
+                            page.keyboard.press('Control+Enter')                                  # a shortcut is left to the page
+                            expect(switch).not_to_be_checked()
+                            page.keyboard.down('Enter')
+                            page.keyboard.down('Enter')                                           # held: one toggle, not a flicker
+                            page.keyboard.up('Enter')
+                            expect(switch).to_be_checked()
+                            self.assertEqual(page.evaluate('changes'), 5)
+                            self.assertEqual(page.locator('#form').evaluate('f => [...new FormData(f).keys()]'), ['notify'])   # a form sends it
+                            frozen = page.get_by_role('switch', name='機内モード')
+                            expect(frozen).to_be_checked()
+                            expect(frozen).to_be_disabled()
+                            frozen.focus()
+                            page.keyboard.press('Enter')
+                            expect(frozen).to_be_checked()
+                            row = page.locator('label[for=notify]').bounding_box()
+                            self.assertGreaterEqual(row['height'], 44)                            # a finger's target
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+                            self.assertEqual(errors, [])
+                            context.close()
+                    context = browser.new_context(java_script_enabled=False, viewport={'width': 390, 'height': 844})
+                    page = context.new_page()
+                    page.goto(origin + '/plain.html')
+                    switch = page.get_by_role('switch', name='通知')
+                    switch.click()
+                    expect(switch).to_be_checked()                                                # no script: still a checkbox
+                    switch.focus()
+                    page.keyboard.press('Space')
+                    expect(switch).not_to_be_checked()
+                    context.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+
+
 class FacetFilterBrowserTests(unittest.TestCase):
     """records.js: a select facet and a checkbox facet filter the same rows as the text box and the status, all at once."""
 
