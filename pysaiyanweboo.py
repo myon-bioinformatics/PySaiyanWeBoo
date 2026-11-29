@@ -19433,7 +19433,7 @@ _CSS["door.css"] = ("@layer components{.ui-door label{display:block;margin:8px 0
                     ".ui-door-extras a{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;font-size:1.25rem;"
                     "text-decoration:none}"
                     # 📱 a narrow window: the pull-down takes 📦's room (the name it shows is what the row is for), and a longer name ends in …
-                    ".ui-door-foot select{text-overflow:ellipsis}@media(max-width:480px){.ui-door-foot .ui-door-size{display:none}}}")
+                    ".ui-door-foot select{text-overflow:ellipsis}@media(max-width:600px){.ui-door-foot .ui-door-size{display:none}}}")
 
 # 🧰 chrome_html(): the sheet (plain rules: a page's own label{…} or details{…} must not reshape the chrome) and the module.
 # Every rule waits for .ui-chrome (:where adds no specificity): the sheet is in bundled_css(), and a world's own ui-world-* rules
@@ -20227,7 +20227,7 @@ export function doorOptions(door,seed=door.seed){const stable=door.pages.filter(
 const safe=href=>{try{const u=new URL(href,location.href);return u.protocol==="http:"||u.protocol==="https:"}catch(e){return false}};
 export function bindDoor(root=document){return[...root.querySelectorAll("[data-ui-door]")].map(box=>{
  const door=JSON.parse(box.dataset.door),$=s=>box.querySelector(s),select=$("[data-door-select]"),status=$("[data-door-status]")??{};let seed=door.seed;   // a compact door has no status line
- const narrow=matchMedia("(max-width:480px)"),icon=h=>{const m=h.split(" ")[0];return m!==h&&/^[^\p{L}\p{N}]+$/u.test(m)?m:null};   // 📱 a narrow window: a heading that leads a name is its emoji ("🪐 › 🏫 学校"), so the closed row shows the name
+ const narrow=matchMedia("(max-width:600px)"),icon=h=>{const m=h.split(" ")[0];return m!==h&&/^[^\p{L}\p{N}]+$/u.test(m)?m:null};   // 📱 a narrow window: a heading that leads a name is its emoji ("🪐 › 🏫 学校"), so the closed row shows the name
  const fill=()=>{const lang=box.dataset.lang,words=box.dataset.words?JSON.parse(box.dataset.words):{},said=h=>{const[m,...w]=h.split(" ");return words[w.join(" ")]?m+" "+words[w.join(" ")]:h};let group=null,at="";   // 🧭 a page under headings: its first is the group, its second leads its name
   select.replaceChildren(...doorOptions(door,seed).flatMap(o=>{const[first="",...second]=o.path??[],op=document.createElement("option"),name=o.emoji+" "+(o.labels?.[lang]||words[o.label]||o.label),lead=f=>second.map(h=>f(h)+" › ").join("");op.value=o.href;op.textContent=lead(h=>narrow.matches&&icon(h)||said(h))+name+(o.current?box.dataset.here??" (current)":"");if(narrow.matches&&second.some(icon))op.setAttribute("aria-label",lead(said)+name);if(o.current){op.selected=true;op.disabled=true}
    if(!first){group=null;at="";return[op]}if(first===at){group.append(op);return[]}at=first;group=document.createElement("optgroup");group.label=said(first);group.append(op);return[group]}))};

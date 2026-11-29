@@ -182,7 +182,7 @@ A listener on `ui-door-leave` can cancel a trip (a "really leave?" guard) withou
 it. After the browser's own way back the pull-down shows the current page again, so the same door opens twice.
 `door_html(spec, foot=True, links=[{"emoji", "label", "href"}], size=True)` is that row as the page's foot (`.ui-door-foot`, it stays at the window's
 foot, on a page shorter than the window too): 🚪 and the pull-down, the links as icons (another site's opens apart) and 📦 the page's HTML size, which `stamp_page_size(page)` writes.
-📱 On a narrow window (480px or less) the pull-down takes 📦's room and a longer name ends in `…`.
+📱 On a narrow window (600px or less) the pull-down takes 📦's room and a longer name ends in `…`.
 
 🧭 `page_doors(page)` reads the door's pages from a page itself: every place it leads to in one step, each named by the headings it
 stands under (`path`: up to two headings, then its `label`). A page with a `path` is listed under its first heading (an
