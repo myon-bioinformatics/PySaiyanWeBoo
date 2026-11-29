@@ -1,7 +1,7 @@
 """Refresh the offline preview fixtures from a local myon-bioinformatics/markdown checkout.
 
 Run: python scripts/formatlab_markdown_contract.py ../markdown [--check]
-Baseline: myon-bioinformatics/markdown@12196a25f624ae2caa6094a1d93a7133d4258d0a.
+Baseline: myon-bioinformatics/markdown@029feafac8719912778c32262f797cc1fe4f03d7.
 Slide splitting: the provider's fixtures/contracts/slide-split.json (markdown-slide-split/1).
 Only refresh for an intentional change to the upstream contract.
 """
@@ -35,7 +35,7 @@ def main():
         "reference_in_code": "~~~\n[guide]: /ignored\n~~~\n[read][guide]\n\n[guide]: ./manual",
         "unclosed": '```js\n<open>',
         "unsafe": '[x](JaVaScRiPt:1) [y](./safe "note") ![u](data:text/plain,x)',
-        "table_refs": '| a | b |\n| --- | --- |\n| `literal` | [ok](#here) |',
+        "table_refs": '| a | b |\n| --- | --- |\n| `[x](./a) ![p](./p) <tag>` | [ok](#here) |',
     })
     data = []
     for name, source in cases.items():

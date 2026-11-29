@@ -120,8 +120,8 @@
   },
   {
     "name": "table_refs",
-    "source": "| a | b |\n| --- | --- |\n| `literal` | [ok](#here) |",
-    "body": "<table>\n<thead>\n<tr><th>a</th><th>b</th></tr>\n</thead>\n<tbody>\n<tr><td><code>literal</code></td><td><a href=\"#here\">ok</a></td></tr>\n</tbody>\n</table>\n",
+    "source": "| a | b |\n| --- | --- |\n| `[x](./a) ![p](./p) <tag>` | [ok](#here) |",
+    "body": "<table>\n<thead>\n<tr><th>a</th><th>b</th></tr>\n</thead>\n<tbody>\n<tr><td><code>[x](./a) ![p](./p) &lt;tag&gt;</code></td><td><a href=\"#here\">ok</a></td></tr>\n</tbody>\n</table>\n",
     "refs": [
       {
         "url": "#here",
