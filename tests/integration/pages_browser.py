@@ -1852,11 +1852,21 @@ class ProgressRingBrowserTests(unittest.TestCase):
                             self.assertEqual(arc.get_attribute('pathLength'), '1')
                             self.assertEqual(arc.get_attribute('stroke-dasharray'), '0.30000000000000004 1')
                             fire({'value': None})
-                            expect(text).to_have_text('')
+                            expect(text).to_have_text('不定')
                             self.assertTrue(page.locator('#export').evaluate('e => e.matches(":indeterminate") && !e.hasAttribute("value")'))
                             self.assertIsNone(ax()[0]['value'])
-                            self.assertEqual(arc.get_attribute('pathLength'), '4')
-                            self.assertEqual(arc.get_attribute('stroke-dasharray'), '1 3')
+                            self.assertEqual(arc.get_attribute('pathLength'), '24')
+                            self.assertEqual(arc.get_attribute('stroke-dasharray'), '1 1')
+                            # A 25% solid arc would be pathLength 4 / dash 1 3; the dashed ring must not match that.
+                            self.assertNotEqual((arc.get_attribute('pathLength'), arc.get_attribute('stroke-dasharray')), ('4', '1 3'))
+                            page.emulate_media(forced_colors='active')
+                            strokes = page.evaluate("""() => {
+                                const stroke = sel => getComputedStyle(document.querySelector(sel)).stroke;
+                                return [stroke('.ui-progress-ring-track'), stroke('.ui-progress-ring-value')];
+                            }""")
+                            self.assertTrue(strokes[0] and strokes[1], strokes)
+                            self.assertNotEqual(strokes[0], strokes[1], strokes)
+                            page.emulate_media(forced_colors='none')
                             self.assertEqual(page.evaluate(
                                 "() => { const box = document.querySelector('[data-ui-progress]'), out = []; "
                                 "for (const args of [[2, 0], [Number.NaN], [-1], [9]]) { try { setProgress(box, ...args) } catch (e) { out.push(e.name) } } return out }"),

@@ -7691,7 +7691,7 @@ def test_progress_bar_is_a_labelled_native_progress_written_as_given():
 
 def test_progress_ring_is_the_same_numbers_drawn_as_a_circle():
     """⭕ progress_html(..., shape="ring") (#269 投稿 2-04): the native progress stays for the accessibility tree; a still SVG circle
-    uses the same value / maximum as given (pathLength is the maximum, never a rounded percentage); indeterminate is a still arc."""
+    uses the same value / maximum as given (pathLength is the maximum, never a rounded percentage); indeterminate is a still dashed ring with the word 不定."""
     assert ui.progress_html("コピー", id="copy", value=3, maximum=10, shape="bar") == ui.progress_html("コピー", id="copy", value=3, maximum=10)
     html = ui.progress_html("書き出し", id="export", value=3, maximum=10, shape="ring")
     assert html == (
@@ -7707,7 +7707,8 @@ def test_progress_ring_is_the_same_numbers_drawn_as_a_circle():
     assert 'value="0.30000000000000004">0.30000000000000004 / 1<' in float_ring
     waiting = ui.progress_html("<i>待ち</i>", id="wait", shape="ring")
     assert waiting.startswith('<div class="ui-progress" data-ui-progress data-ui-progress-shape="ring"><label for="wait">&lt;i&gt;待ち&lt;/i&gt;</label>')
-    assert 'pathLength="4" stroke-dasharray="1 3"' in waiting
+    assert 'pathLength="24" stroke-dasharray="1 1"' in waiting
+    assert ">不定</output>" in waiting
     assert "value=" not in waiting.split("<progress", 1)[1].split(">", 1)[0]
     for kwargs in ({"shape": "circle"}, {"shape": ""}, {"shape": None}, {"shape": "BAR"}):
         with pytest.raises(ValueError, match="shape"):
@@ -7715,7 +7716,10 @@ def test_progress_ring_is_the_same_numbers_drawn_as_a_circle():
     sheet, module = ui.css_source("busy.css"), ui.js_source("busy.js")
     assert "ui-progress-ring-value" in sheet and "data-ui-progress-shape=ring" in sheet
     assert "animation" not in sheet.replace("animation:none", "") and "transition" not in sheet
+    assert ".ui-progress-ring-track{stroke:GrayText}" in sheet and ".ui-progress-ring-value{stroke:Highlight}" in sheet
     assert "function paintRing(" in module and 'setAttribute("pathLength",String(top))' in module
+    assert 'setAttribute("pathLength","24")' in module and 'stroke-dasharray","1 1"' in module
+    assert '"不定"' in module
 
 
 def test_pager_index_is_one_rule_for_every_variant():
