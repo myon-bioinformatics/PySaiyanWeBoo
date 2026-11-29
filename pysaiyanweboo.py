@@ -9966,12 +9966,8 @@ def line_diff(before: str, after: str) -> str:
                                              *("+ " + json.dumps(line, ensure_ascii=False) for line in y[i:])])
 
 
-def _md_unsafe(url: str) -> bool:
-    """A reference that is drawn as its words only: a control character, a backslash, a leading space, or a scheme other than http(s) and mailto."""
-    if re.match(r"[\x00-\x20]", url) or re.search(r"[\\\x00-\x1f\x7f]", url):
-        return True
-    scheme = re.match(r"([A-Za-z][A-Za-z0-9+.\-]*):", url)
-    return bool(scheme) and scheme[1].lower() not in ("http", "https", "mailto")
+# Both preview renderers use this ASCII-only scheme and control-character policy.
+_MD_UNSAFE_URL = re.compile(r"^ |[\\\x00-\x1f\x7f]|^(?!(?:https?|mailto):)[a-z][a-z0-9+.-]*:", re.ASCII | re.I)
 
 
 def markdown_preview(text: str) -> dict[str, Any]:
@@ -9988,7 +9984,7 @@ def markdown_preview(text: str) -> dict[str, Any]:
                 img, label, url, title = link.groups()
                 refs.append({"url": url, "img": bool(img)})
                 attr = f' title="{escape(title)}"' if title is not None else ""
-                if _md_unsafe(url):
+                if _MD_UNSAFE_URL.search(url):
                     pieces.append(escape(label, quote=False))
                 elif img:
                     pieces.append(f'<img src="{escape(url)}" alt="{escape(label)}"{attr} />')
@@ -9998,7 +9994,7 @@ def markdown_preview(text: str) -> dict[str, Any]:
                 url = auto[1]
                 refs.append({"url": url, "img": False})
                 label = escape(url, quote=False)
-                pieces.append(label if _md_unsafe(url) else f'<a href="{escape(url)}">{label}</a>')
+                pieces.append(label if _MD_UNSAFE_URL.search(url) else f'<a href="{escape(url)}">{label}</a>')
             elif i % 2 and (ref := _MD_PATTERNS["reference"].fullmatch(token)):
                 img, label, key = ref.groups()
                 refs.append({"key": (key or label).strip().lower(), "img": bool(img)})
@@ -10157,8 +10153,9 @@ _JS["formatlab.js"] = ("/* web-ui formatlab: one text's round trip in the page (
                        "version 1 JSON (the parent repository's verify.py checks it). Python (web_ui.format_of, text_base64, text_from_base64, line_diff, markdown_preview) "
                        "is the reference; this must agree. */\n"
                        f"export const FORMATLAB_STATES={json.dumps(list(FORMATLAB_STATES), ensure_ascii=False)},FORMATLAB_FIELDS={json.dumps([list(f) for f in FORMATLAB_FIELDS], ensure_ascii=False)},"
-                       f"FORMAT_NAMES={json.dumps(FORMAT_NAMES, ensure_ascii=False)};\n" + r"""export const formatOf=name=>FORMAT_NAMES[String(name).toLowerCase().split(".").pop()]||"Text";
-const BASE64_TEXT=/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+                       f"FORMAT_NAMES={json.dumps(FORMAT_NAMES, ensure_ascii=False)};\n"
+                       f"const BASE64_TEXT=new RegExp({json.dumps('^' + _BASE64_TEXT.pattern + '$')});\n"
+                       f"const unsafeUrl=new RegExp({json.dumps(_MD_UNSAFE_URL.pattern)}, 'i');\n" + r"""export const formatOf=name=>FORMAT_NAMES[String(name).toLowerCase().split(".").pop()]||"Text";
 export function textBase64(text){let raw="";for(const byte of new TextEncoder().encode(text))raw+=String.fromCharCode(byte);return btoa(raw)}
 export function textFromBase64(value){
  if(typeof value!=="string"||!BASE64_TEXT.test(value))throw new Error("Base64形式を確認してください");
@@ -10192,7 +10189,6 @@ function cells(line){
 }
 const textEscape=s=>s.replace(/[&<>]/g,c=>ESCAPES[c]);
 const attrEscape=s=>esc(s).replaceAll("&#39;","&#x27;");
-function unsafe(url){if(/^[\u0000- ]/.test(url)||/[\\\u0000-\u001f\u007f]/.test(url))return true;const scheme=/^([A-Za-z][A-Za-z0-9+.\-]*):/.exec(url);return !!scheme&&!["http","https","mailto"].includes(scheme[1].toLowerCase())}
 export function markdownPreview(text){
  const definitions=new Map(),refs=[],out=[],para=[];let list=false;
  const inline=line=>line.split(pattern.inline).map((t,i)=>{
@@ -10201,7 +10197,7 @@ export function markdownPreview(text){
   if(link){
    const [,img,label,url,title]=link;
    refs.push({url,img:!!img});
-   if(unsafe(url))return textEscape(label);
+   if(unsafeUrl.test(url))return textEscape(label);
    const attr=title===undefined?"":' title="'+attrEscape(title)+'"';
    return img?'<img src="'+attrEscape(url)+'" alt="'+attrEscape(label)+'"'+attr+' />':'<a href="'+attrEscape(url)+'"'+attr+'>'+textEscape(label)+'</a>';
   }
@@ -10209,7 +10205,7 @@ export function markdownPreview(text){
   if(auto){
    const url=auto[1];
    refs.push({url,img:false});
-   return unsafe(url)?textEscape(url):'<a href="'+attrEscape(url)+'">'+textEscape(url)+'</a>';
+   return unsafeUrl.test(url)?textEscape(url):'<a href="'+attrEscape(url)+'">'+textEscape(url)+'</a>';
   }
   const ref=referenceToken.exec(t);
   if(ref){refs.push({key:trim(ref[3]||ref[2]).toLowerCase(),img:!!ref[1]});return textEscape(t)}
