@@ -3193,6 +3193,41 @@ def textarea(*, id: str, label: str, value: str = "", rows: int = 8) -> str:
             f'<textarea class="ui-input" id="{identity}" name="{identity}" rows="{rows}">{escape(value)}</textarea>')
 
 
+def bubble_html(text: str = "", *, trusted_html: str | None = None, speaker: str | None = None, side: str = "end",
+                id: str | None = None) -> str:
+    """💬 A speech bubble that stands beside the body text (#269 投稿3-15). It is a frame with one slot (``data-ui-slot``): escaped
+    ``text``, or any ``trusted_html`` — a card, an image, a text frame, a list — and ``speaker`` names who says it (escaped). On a PC
+    (≥700px wide) bubble.css floats it to the ``side`` of the text that follows ("end" or "start", about 40% wide) with its tail toward
+    the text; on a phone it takes the full width between paragraphs with its tail up toward the text above. Wide content (images, tables)
+    is scaled or wrapped inside the slot. No script and no motion; anything focusable in the slot stays in the Tab order. Other code
+    (for example a face that speaks) writes into ``[data-ui-slot]`` of the bubble by ``id`` without knowing it is a bubble."""
+    if trusted_html is not None and text:
+        raise ValueError("pass either text or trusted_html, not both")
+    if side not in ("end", "start"):
+        raise ValueError('a bubble side is "end" or "start"')
+    who = "" if speaker is None else f'<p class="ui-bubble-who">{escape(speaker)}</p>'
+    body = escape(text) if trusted_html is None else trusted_html
+    ident = "" if id is None else f' id="{_element_id(id)}"'
+    label = "" if speaker is None else f' aria-label="{escape(speaker, quote=True)}"'
+    return f'<div class="ui-bubble" role="note" data-ui-side="{side}"{ident}{label}>{who}<div class="ui-bubble-slot" data-ui-slot>{body}</div></div>'
+
+
+_CSS["bubble.css"] = (
+    "@layer components{.ui-bubble{position:relative;background:var(--ui-panel);color:var(--ui-fg);border:1px solid var(--ui-border);"
+    "border-radius:var(--ui-radius);padding:.75rem 1rem;margin:1.25rem 0 1rem;overflow-wrap:anywhere}"
+    ".ui-bubble::before{content:\"\";position:absolute;width:.9rem;height:.9rem;background:inherit;border:1px solid var(--ui-border);"
+    "border-color:var(--ui-border) transparent transparent var(--ui-border);transform:rotate(45deg);top:-.5rem;left:1.5rem}"
+    ".ui-bubble-who{margin:0 0 .25rem;font-weight:600;color:var(--ui-muted)}"
+    ".ui-bubble-slot>:first-child{margin-top:0}.ui-bubble-slot>:last-child{margin-bottom:0}"
+    ".ui-bubble-slot img,.ui-bubble-slot video,.ui-bubble-slot svg,.ui-bubble-slot canvas{max-width:100%;height:auto}"
+    ".ui-bubble-slot table{display:block;max-width:100%;overflow-x:auto}"
+    "@media(min-width:700px){.ui-bubble{float:right;clear:right;width:min(40%,24rem);margin:.25rem 0 1rem 1.5rem}"
+    ".ui-bubble::before{top:1rem;left:-.5rem;border-color:transparent transparent var(--ui-border) var(--ui-border)}"
+    ".ui-bubble[data-ui-side=start]{float:left;clear:left;margin:.25rem 1.5rem 1rem 0}"
+    ".ui-bubble[data-ui-side=start]::before{left:auto;right:-.5rem;border-color:var(--ui-border) var(--ui-border) transparent transparent}}"
+    "@media(forced-colors:active){.ui-bubble::before{forced-color-adjust:none;background:Canvas;border-color:CanvasText transparent transparent CanvasText}}}\n")
+
+
 def checkbox(label: str, *, id: str, checked: bool = False) -> str:
     """Native checkbox with an associated text label."""
     identity = _element_id(id)
@@ -6777,6 +6812,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "chrome": {"html": "chrome_html", "css": ("chrome.css",), "js": ("chrome.js",), "mount": "bindChrome();"},
     "views": {"html": "views_html", "css": ("views_css",), "js": ("views.js",), "mount": "bindViews();"},
     "playground": {"html": "playground_html", "css": ("playground.css",), "js": ("playground.js",)},
+    "bubble": {"html": "bubble_html", "css": ("bubble.css",), "js": ()},
     "report": {"html": "report_html", "css": ("report.css",), "js": ("report.js",)},
     "formatlab": {"html": "formatlab_html", "css": ("formatlab.css", "tabs_css"), "js": ("formatlab.js",)},
     "pylab": {"html": "pylab_html", "css": ("pylab.css",), "js": ("async-task.js", "pylab.js"),
