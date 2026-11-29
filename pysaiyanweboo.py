@@ -8923,6 +8923,11 @@ _CHROME_WORDS = {
     "now": ("いま", "now", "maintenant", "ahora", "agora", "الآن", "现在", "сейчас", "sekarang", "jetzt", "sasa"),
     "in": ("あと{0}分", "in {0} min", "dans {0} min", "en {0} min", "em {0} min", "بعد {0} د", "{0} 分钟后", "через {0} мин", "{0} mnt lagi", "in {0} Min.", "baada ya dak. {0}"),
     "about": ("{0}：このページの案内。", "{0}: a guide to this page.", "{0} : le guide de cette page.", "{0}: la guía de esta página.", "{0}: o guia desta página.", "{0}: دليل هذه الصفحة.", "{0}：本页指南。", "{0}: путеводитель по этой странице.", "{0}: panduan halaman ini.", "{0}: Wegweiser dieser Seite.", "{0}: mwongozo wa ukurasa huu."),
+    "spell": ("復活の呪文", "Restore spell", "Formule de reprise", "Hechizo de reanudación", "Feitiço de retomada", "تعويذة الاستئناف", "复活咒语", "Заклинание возврата", "Mantra pemulihan", "Wiederherstellungsformel", "Uchawi wa kurejesha"),
+    "spell-write": ("いまの状態を呪文に", "Spell out this browser's state", "Écrire l'état de ce navigateur", "Escribir el estado de este navegador", "Escrever o estado deste navegador", "اكتب حالة هذا المتصفح", "把当前状态写成咒语", "Записать состояние браузера", "Tulis keadaan peramban ini", "Zustand dieses Browsers aufschreiben", "Andika hali ya kivinjari hiki"),
+    "spell-cast": ("呪文を唱えて戻す", "Cast it to restore", "Lancer pour restaurer", "Lanzarlo para restaurar", "Lançar para restaurar", "ألقِها للاستعادة", "念咒恢复", "Произнести и восстановить", "Rapalkan untuk memulihkan", "Sprechen und wiederherstellen", "Tamka ili kurejesha"),
+    "spell-kinds": ("呪文の文字", "Spell characters", "Caractères de la formule", "Caracteres del hechizo", "Caracteres do feitiço", "حروف التعويذة", "咒语的字符", "Символы заклинания", "Huruf mantra", "Zeichen der Formel", "Herufi za uchawi"),
+    "spell-wrong": ("じゅもんが ちがいます", "That spell is not right", "Cette formule n'est pas la bonne", "Ese hechizo no es correcto", "Esse feitiço não está certo", "هذه التعويذة غير صحيحة", "咒语不对", "Заклинание неверное", "Mantra itu salah", "Die Formel stimmt nicht", "Uchawi huo si sahihi"),
     "about2": ("🚪 でほかの場所へ、🏠 で戻れます。", "🚪 takes you elsewhere, 🏠 back home.", "🚪 mène ailleurs, 🏠 ramène à l'accueil.", "🚪 lleva a otro lugar, 🏠 vuelve al inicio.", "🚪 leva a outro lugar, 🏠 volta ao início.", "🚪 إلى مكان آخر، و🏠 للعودة.", "🚪 前往别处，🏠 返回首页。", "🚪 — в другое место, 🏠 — обратно.", "🚪 ke tempat lain, 🏠 kembali ke beranda.", "🚪 führt woandershin, 🏠 zurück.", "🚪 kwenda kwingine, 🏠 kurudi mwanzo."),
 }
 def chrome_word(key: str, lang: str = "ja", *args: Any) -> str:
@@ -9374,6 +9379,17 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
             f'<main class="ui-page">{heading}<ul class="ui-view-index">{"".join(index)}</ul></main></section>' + "".join(sections))
 
 
+def _chrome_spell_html() -> str:
+    """📜 ⚙️'s 復活の呪文: a box, 📜 (everything this site keeps in this browser, as a spell) and 🔮 (a spell back), and which characters
+    it is written in: 漢 (JIS kanji, the shortest: to paste), ア (kana and A–Z) or あ (hiragana: to write down and type back)."""
+    kinds = "".join(f'<option value="{n}">{mark}</option>' for n, mark in ((4096, "漢"), (128, "ア"), (64, "あ")))
+    return (f'<details class="ui-chrome-spell"><summary>📜 {_CHROME_WORDS["spell"][0]}</summary>'
+            f'<textarea class="ui-input" rows="4" data-spell-text spellcheck="false" autocomplete="off" {_chrome_said("spell")}></textarea>'
+            f'<p><select data-spell-kinds {_chrome_said("spell-kinds")}>{kinds}</select>'
+            f'<button type="button" data-spell="write" {_chrome_said("spell-write")}>📜</button>'
+            f'<button type="button" data-spell="cast" {_chrome_said("spell-cast")}>🔮</button><output data-spell-said aria-live="polite"></output></p></details>')
+
+
 def chrome_html(spec: Any = None) -> str:
     """🧰 The chrome as one ``<div>`` (the page's own ``<header>`` stays the page's): the board, then 🏠, the page's header emoji, ⭐
     and ⚙️; the side holds ☰, the page's side emoji and ⋯. ``component_parts("chrome", spec)`` gives it with chrome.css and
@@ -9393,7 +9409,7 @@ def chrome_html(spec: Any = None) -> str:
                 f'</select></label><label class="ui-world-lang">🎨 <select data-ui-theme-switch {_chrome_said("theme")}>'
                 f'<option value="">{_CHROME_WORDS["own"][0]}</option>' +
                 "".join(f'<option value="{name}">{marks.get(name, "🎨")} {name}</option>' for name in (*THEMES, *CANDIDATE_THEMES)) +
-                '</select></label>' + _chrome_rows_html(chrome["settings"]))
+                '</select></label>' + _chrome_rows_html(chrome["settings"]) + _chrome_spell_html())
     head = ((f'<a class="ui-world-home" href="{escape(chrome["home"], quote=True)}" {_chrome_said("home")}>🏠</a>' if chrome["home"] else "") +
             "".join(_chrome_tool(e, t, chrome["id"]) for e, t in tools.items() if t["slot"] == "head") +
             _chrome_menu("favorites", "⭐", _chrome_said("favorites"), '<p class="ui-world-empty" aria-hidden="true">☆</p><ul class="ui-world-rows ui-world-favs"></ul>', hidden=True) +
@@ -19683,6 +19699,9 @@ _CSS["chrome.css"] = (
     "@media(max-width:600px){:where(.ui-chrome).ui-world-head{flex-wrap:wrap}:where(.ui-chrome).ui-world-head .ui-board{flex-basis:100%;box-sizing:border-box}"
     ":where(.ui-chrome).ui-world-head .ui-world-tools{width:100%;box-sizing:border-box}}:where(.ui-chrome) .ui-world-panel p{margin:0}:where(.ui-chrome) .ui-world-panel>button{min-width:48px}"
     ":where(.ui-chrome) .ui-world-panel button[aria-pressed=true]{background:var(--ui-accent);color:var(--ui-bg)}"
+    ":where(.ui-chrome) .ui-chrome-spell{width:100%}:where(.ui-chrome) .ui-chrome-spell>summary{cursor:pointer;min-height:40px;display:flex;align-items:center}"
+    ":where(.ui-chrome) .ui-chrome-spell textarea{width:100%;min-height:96px;font-family:var(--ui-font);line-height:1.5}"
+    ":where(.ui-chrome) .ui-chrome-spell p{display:flex;flex-wrap:wrap;align-items:center;gap:8px}"
     ":where(.ui-chrome) .ui-world-tools .ui-world-panel{top:100%;right:8px;width:min(320px,calc(100% - 16px));max-height:min(60vh,384px)}"
     ":where(.ui-chrome) .ui-world-settings,:where(.ui-chrome) .ui-world-tools .ui-world-panel{display:flex;flex-wrap:wrap;gap:8px}:where(.ui-chrome) .ui-world-tools .ui-world-panel[hidden]{display:none}"
     ":where(.ui-chrome) .ui-world-star,:where(.ui-chrome) .ui-world-bag-rm{flex:none;min-width:40px;min-height:40px;border:0;background:none;color:var(--ui-accent);font-size:1.25rem;line-height:1;cursor:pointer;display:none}"
@@ -19800,7 +19819,9 @@ export function sayAround(lang,mine=()=>true){for(const f of document.querySelec
 
 _JS["chrome.js"] = (shell_js() +
                     "// 🎨 ⚙️'s colors: ui.js's bindTheme, the same lines (one choice, web-ui-theme, for every page of this origin)\n" +
-                    re.search(r"^export function bindTheme\(.*$", _JS["ui.js"], re.M)[0] + "\n" + r"""// 🧰 The chrome of a tool page: the board, the menus and 🌐 of a world's shell, with no map.
+                    re.search(r"^export function bindTheme\(.*$", _JS["ui.js"], re.M)[0] + "\n" +
+                    "// 📜 ⚙️'s spell: records.js's saveText / saveState and what they stand on, the same lines\n" +
+                    re.search(r"^const KANA=.*?(?=^function layoutBits)", _JS["records.js"], re.M | re.S)[0].replace("export function ", "function ") + r"""// 🧰 The chrome of a tool page: the board, the menus and 🌐 of a world's shell, with no map.
 // ☰ is this page — on a screen of views, the view that shows: itself (📍), its sections (the h2 of <main>) and the rows it gave, each with a ☆. ⭐ lists the starred places of
 // every page sharing the chrome's id (a place is its path and fragment on this site), so they follow you from tool to tool, as 🌐
 // does. ⏯️ stops the board; ⋯ moves this screen to its top or its end. Nothing else is kept, and this module asks the network for nothing.
@@ -19813,6 +19834,19 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
    for(const a of el.querySelectorAll('[data-head]')){const h=document.getElementById(a.dataset.head);if(h)a.lastChild.textContent=h.textContent.trim().slice(0,40)}   // ☰ says the sections as they read now
    sayAround(to,mine)};
  bindTheme(el);   // 🎨 its controls are in ⚙️
+ // 📜 復活の呪文: everything this site keeps in this browser (every page of this origin: 🌐 🎨 ⭐, a world's progress, a tool's drafts) as one
+ // spell, and back. 🔮 a spell of the site's own sets those keys again and reloads; one it cannot read goes to the page (ui-spell,
+ // detail {text, take(promise)}): a world that knows its own spell takes it.
+ const spellBox=el.querySelector('[data-spell-text]');
+ if(spellBox){const said=el.querySelector('[data-spell-said]'),kinds=el.querySelector('[data-spell-kinds]'),tell=t=>{said.textContent=t};
+  el.addEventListener('click',async e=>{const b=e.target.closest('[data-spell]');if(!b)return;tell('');
+   try{if(b.dataset.spell==='write'){const all={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);all[k]=localStorage.getItem(k)}
+     spellBox.value=await saveText({'📜':all},Number(kinds.value));tell('📜 '+Object.keys(all).length);return}
+    const text=spellBox.value;let got=null;
+    for(const n of/[\u4e00-\u9fff]/.test(text)?[4096]:[64,128,4096]){try{got=await saveState(text,n);break}catch{}}   // 漢 is 4096's alone; あ ア try in turn
+    if(got&&typeof got==='object'&&got['📜']&&typeof got['📜']==='object'){for(const[k,v]of Object.entries(got['📜']))if(typeof v==='string')localStorage.setItem(k,v);location.reload();return}
+    const taken=[];document.dispatchEvent(new CustomEvent('ui-spell',{detail:{text,take:p=>taken.push(Promise.resolve(p))}}));
+    await Promise.any(taken);tell('🔮 ✅')}catch{tell('⚠️ '+chromeWord(lang,'spell-wrong'))}})}
  // 🧰 What the rows stand in for hides once this runs (data-replaces). A view of a screen (a panel, a framed app) brings its own rows:
  // in ⚙️ and ⋯ while it shows, its keys go to it, and what they replace hides there. The screen says which (ui-chrome-view: {name, root}).
  // A part of PySaiyanWeBoo's found in the view (💻 ⇄ 📱) brings its row on its own (data-chrome-auto), and a framed view takes 🎨 too.

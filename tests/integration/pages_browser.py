@@ -3377,6 +3377,74 @@ class ChromeBrowserTests(unittest.TestCase):
             server.server_close()
 
 
+    def test_the_restore_spell_carries_every_setting_of_the_site_and_hands_others_to_the_page(self):
+        """📜 ⚙️'s 復活の呪文: 📜 writes everything this site keeps in this browser (🌐 🎨 ⭐ and the pages' own keys) as one spell — in
+        あ (hiragana) or 漢 (kanji) — that Python's save_state reads too; 🔮 on an emptied browser sets every key again and reloads (🎨 🌐
+        are back); a spell that is no one's says so, and one the site cannot read goes to the page (ui-spell), which takes it."""
+        listen = ("<script>document.addEventListener('ui-spell',e=>{if(e.detail.text.startsWith('ぼうけん'))"
+                  "e.detail.take(Promise.resolve(document.body.dataset.took=e.detail.text))})</script>")
+        built = ui.render_document(trusted_html='<main class="ui-page"><h1>P</h1></main>' + listen, title='P', css=ui.bundled_css())
+        server, origin = serve_pages({'top.html': ui.add_part(built, ui.component_parts('chrome', {}), at='top', scope='.ui-chrome')})
+        settings, spell = '.ui-chrome [data-menu="settings"] > summary', '.ui-chrome .ui-chrome-spell'
+        stored = "() => Object.fromEntries(Object.keys(localStorage).map(k => [k, localStorage.getItem(k)]))"
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    page = browser.new_page()
+                    errors = []
+                    page.on('pageerror', lambda error: errors.append(str(error)))
+                    page.goto(origin + '/top.html')
+                    page.wait_for_selector('.ui-chrome[data-js]')
+                    page.click(settings)
+                    page.select_option('.ui-chrome [data-ui-theme-switch]', 'green')                    # 🎨 and 🌐: the chrome's own keys
+                    page.select_option('.ui-chrome [data-lang]', 'fr')
+                    page.evaluate("localStorage.setItem('ui-world:village', JSON.stringify({gold: 65, bag: ['やくそう']}))")   # a page's own
+                    kept = page.evaluate(stored)
+                    self.assertEqual(set(kept) >= {'web-ui-theme', 'ui-world:village'}, True)
+                    page.click(spell + ' > summary')
+                    texts = {}
+                    for kinds, mark in ((64, 'あ'), (4096, '漢')):
+                        page.select_option('.ui-chrome [data-spell-kinds]', str(kinds))
+                        page.click('.ui-chrome [data-spell="write"]')
+                        page.wait_for_function("document.querySelector('.ui-chrome [data-spell-text]').value !== ''")
+                        texts[kinds] = page.input_value('.ui-chrome [data-spell-text]')
+                        self.assertEqual(ui.save_state(texts[kinds], kinds), {'📜': kept})        # Python reads the browser's spell
+                        self.assertEqual(page.text_content('.ui-chrome [data-spell-said]'), f'📜 {len(kept)}')
+                        page.fill('.ui-chrome [data-spell-text]', '')
+                    self.assertTrue(set(texts[64]) <= set('あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわがぎぐげござじずぜぞだぢづでどばびぶべぼ \n'))
+                    self.assertLess(len(texts[4096]), len(texts[64]))                                   # 漢: the shortest, to paste
+                    for kinds in (64, 4096):                                                             # 🔮 on an emptied browser
+                        page.evaluate('localStorage.clear()')
+                        page.reload()
+                        page.wait_for_selector('.ui-chrome[data-js]')
+                        self.assertEqual(page.evaluate(stored), {})
+                        page.click(settings)
+                        page.click(spell + ' > summary')
+                        page.fill('.ui-chrome [data-spell-text]', texts[kinds])
+                        with page.expect_navigation():
+                            page.click('.ui-chrome [data-spell="cast"]')
+                        page.wait_for_selector('.ui-chrome[data-js]')
+                        self.assertEqual(page.evaluate(stored), kept)
+                        self.assertEqual(page.evaluate('[document.body.dataset.uiTheme, document.querySelector(".ui-chrome").lang]'), ['green', 'fr'])
+                    page.click(settings)
+                    page.click(spell + ' > summary')
+                    page.fill('.ui-chrome [data-spell-text]', 'ふっかつ')                               # no one's: it says so, in French
+                    page.click('.ui-chrome [data-spell="cast"]')
+                    page.wait_for_function("document.querySelector('.ui-chrome [data-spell-said]').textContent.startsWith('⚠️')")
+                    self.assertEqual(page.text_content('.ui-chrome [data-spell-said]'), "⚠️ Cette formule n'est pas la bonne")
+                    page.fill('.ui-chrome [data-spell-text]', 'ぼうけんの しるし')                       # the page's own: it takes it
+                    page.click('.ui-chrome [data-spell="cast"]')
+                    page.wait_for_function("document.querySelector('.ui-chrome [data-spell-said]').textContent === '🔮 ✅'")
+                    self.assertEqual(page.evaluate('document.body.dataset.took'), 'ぼうけんの しるし')
+                    self.assertEqual(page.evaluate(stored), kept)                                        # nothing else was touched
+                    self.assertEqual(errors, [])
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
     def test_one_page_of_views_routes_loads_lazily_frames_apps_and_tells_the_chrome(self):
         """🧰 views: #name shows a view (its template mounts, its scripts run in the page's order), #section opens the view that holds
         it, the tab and 📟 the board follow, 🚪 points at it, the chrome hears it; a framed app keeps its #links inside its frame and
