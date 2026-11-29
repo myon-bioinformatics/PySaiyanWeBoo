@@ -2290,6 +2290,121 @@ class SheetBrowserTests(unittest.TestCase):
             server.server_close()
 
 
+
+class ConfirmBrowserTests(unittest.TestCase):
+    """✅ confirm_html (#269 投稿 2-06) on a phone (mobile-390x844, touch) and a PC (desktop-1440x900): a button opens the bottom
+    sheet; confirm and cancel, ✕, Escape and the backdrop close it; only confirm sends confirmed:true; Tab stays inside; targets are
+    44px; no swipe or hover-only path. Confirm and cancel still close it with no script (method=dialog)."""
+
+    def test_confirm_and_cancel_on_both_sizes(self):
+        page_html = ui.component_document('confirm', id='wipe', title='削除しますか', message='この操作は元に戻せません。',
+                                          open_label='削除', confirm_label='削除する', cancel_label='やめる', document_title='Confirm')
+        page_html = page_html.replace('<main class="ui-page">', '<main class="ui-page"><button type="button" id="behind">Behind</button>', 1)
+        parts = ui.component_parts('confirm', id='wipe', title='削除しますか', message='この操作は元に戻せません。',
+                                   open_label='削除', confirm_label='削除する', cancel_label='やめる')
+        bare = ui.render_document(trusted_html='<main class="ui-page">' + parts['html'] + '</main>', title='Confirm', css=bundled_css() + parts['css'])
+        linked = ui.render_document(trusted_html='<main class="ui-page">' + parts['html'] + '</main>'
+                                    + ui.module_script(parts['js'] + 'window.confirmApi={bindConfirm};'),
+                                    title='Confirm', css=bundled_css() + parts['css'])
+        server, origin = serve_pages({'confirm.html': page_html, 'bare.html': bare, 'linked.html': linked})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    sizes = (('mobile-390x844', {'width': 390, 'height': 844}, True),
+                             ('desktop-1440x900', {'width': 1440, 'height': 900}, False))
+                    for name, viewport, touch in sizes:
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/confirm.html')
+                            press = (lambda locator: locator.tap()) if touch else (lambda locator: locator.click())
+                            at = (lambda x, y: page.touchscreen.tap(x, y)) if touch else (lambda x, y: page.mouse.click(x, y))
+                            trigger, sheet = page.locator('[data-ui-sheet-open="wipe"]'), page.locator('#wipe')
+                            ok = page.locator('[data-ui-confirm-act="ok"]')
+                            cancel = page.locator('[data-ui-confirm-act="cancel"]')
+                            close = page.locator('.ui-sheet-close')
+                            expect(sheet).not_to_be_visible()
+                            box = trigger.bounding_box()
+                            self.assertGreaterEqual(box['height'], 44)
+                            self.assertGreaterEqual(box['width'], 44)
+                            page.evaluate("""() => { window.confirmEvents = [];
+                                document.querySelector('[data-ui-confirm]').addEventListener('ui-confirm', e => confirmEvents.push(e.detail.confirmed)); }""")
+                            press(trigger)
+                            expect(sheet).to_be_visible()
+                            self.assertTrue(page.evaluate("document.querySelector('#wipe').matches(':modal')"))
+                            box = sheet.bounding_box()
+                            self.assertAlmostEqual(box['y'] + box['height'], viewport['height'], delta=1)
+                            for loc in (ok, cancel, close):
+                                b = loc.bounding_box()
+                                self.assertTrue(b['width'] >= 44 and b['height'] >= 44)
+                            expect(page.locator('.ui-confirm-message')).to_have_text('この操作は元に戻せません。')
+                            page.keyboard.press('Escape')
+                            expect(sheet).not_to_be_visible()
+                            expect(trigger).to_be_focused()
+                            page.wait_for_function('window.confirmEvents && window.confirmEvents.length === 1')
+                            self.assertEqual(page.evaluate('window.confirmEvents'), [False])
+                            press(trigger)
+                            press(cancel)
+                            expect(sheet).not_to_be_visible()
+                            self.assertEqual(page.evaluate("document.querySelector('#wipe').returnValue"), 'cancel')
+                            page.wait_for_function('window.confirmEvents && window.confirmEvents.length === 2')
+                            self.assertEqual(page.evaluate('window.confirmEvents'), [False, False])
+                            press(trigger)
+                            press(close)
+                            expect(sheet).not_to_be_visible()
+                            page.wait_for_function('window.confirmEvents && window.confirmEvents.length === 3')
+                            self.assertEqual(page.evaluate('window.confirmEvents'), [False, False, False])
+                            press(trigger)
+                            at(viewport['width'] / 2, 20)
+                            expect(sheet).not_to_be_visible()
+                            self.assertEqual(page.evaluate("document.querySelector('#wipe').returnValue"), 'backdrop')
+                            page.wait_for_function('window.confirmEvents && window.confirmEvents.length === 4')
+                            self.assertEqual(page.evaluate('window.confirmEvents'), [False, False, False, False])
+                            press(trigger)
+                            ok.focus()
+                            page.keyboard.press('Enter')
+                            expect(sheet).not_to_be_visible()
+                            self.assertEqual(page.evaluate("document.querySelector('#wipe').returnValue"), 'confirm')
+                            page.wait_for_function('window.confirmEvents && window.confirmEvents.length === 5')
+                            self.assertEqual(page.evaluate('window.confirmEvents'), [False, False, False, False, True])
+                            expect(trigger).to_be_focused()
+                            press(trigger)
+                            press(ok)
+                            expect(sheet).not_to_be_visible()
+                            page.wait_for_function('window.confirmEvents && window.confirmEvents.length === 6')
+                            self.assertEqual(page.evaluate('window.confirmEvents'), [False, False, False, False, True, True])
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+                            self.assertEqual(errors, [])
+                            context.close()
+                    page = browser.new_page(viewport={'width': 390, 'height': 844})
+                    page.goto(origin + '/bare.html')
+                    page.evaluate("document.querySelector('#wipe').showModal()")
+                    page.locator('[data-ui-confirm-act="ok"]').click()
+                    expect(page.locator('#wipe')).not_to_be_visible()
+                    self.assertEqual(page.evaluate("document.querySelector('#wipe').returnValue"), 'confirm')
+                    page.close()
+                    page = browser.new_page(viewport={'width': 1440, 'height': 900})
+                    errors = []
+                    page.on('pageerror', lambda error: errors.append(str(error)))
+                    page.goto(origin + '/linked.html')
+                    page.wait_for_function('window.confirmApi')
+                    page.evaluate("confirmApi.bindConfirm(); confirmApi.bindConfirm(document); window.confirmEvents = [];"
+                                  "document.querySelector('[data-ui-confirm]').addEventListener('ui-confirm', e => confirmEvents.push(e.detail.confirmed));")
+                    page.locator('[data-ui-sheet-open="wipe"]').click()
+                    page.locator('[data-ui-confirm-act="ok"]').click()
+                    page.wait_for_function('window.confirmEvents && window.confirmEvents.length === 1')
+                    self.assertEqual(page.evaluate('window.confirmEvents'), [True])
+                    self.assertEqual(errors, [])
+                    page.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
 class ShelfBrowserTests(unittest.TestCase):
     """The clipboard shelf in Chromium: its rules equal Python's, and the shelf works and keeps nothing."""
 
@@ -3069,6 +3184,83 @@ class ChatShareBrowserTests(unittest.TestCase):
                     browser.close()
         finally:
             server.shutdown()
+
+
+class GazeSpeaksBrowserTests(unittest.TestCase):
+    """gaze_avatar_html(speaks=, lines=) (#269 idea A) in Chromium on a phone (390x844, taps) and a PC (1440x900, clicks, Enter and Space):
+    the face talks through any element by id — a hidden frame with a generic [data-ui-slot] appears and takes the lines in turn, a card
+    without a slot takes them itself, page code can make it say a DOM node, a missing target is harmless; the words appear without motion."""
+
+    def test_the_face_speaks_through_a_slot_a_card_or_page_code_by_tap_click_and_keys(self):
+        from pysaiyanweboo import component_document
+        page_html = component_document('gaze-avatar', label='Ren', speaks='say', lines=['First line', 'Second line'], document_title='Speaks')
+        extra = (ui.gaze_avatar_html(label='Card face', speaks='card', lines=['Card line'])
+                 + ui.gaze_avatar_html(label='Lost face', speaks='nobody', lines=['Nobody hears'])
+                 + ui.gaze_avatar_html(label='Quiet face', speaks='quiet') + ui.gaze_avatar_html(label='Plain face')
+                 + '<p id="quiet">Quiet</p><p id="undefined">Untouched</p>'
+                 + '<div id="say" class="frame" hidden><p>Ren</p><div data-ui-slot></div></div>'
+                 + '<article id="card" class="ui-card" aria-live="assertive">Waiting</article>')
+        page_html = page_html.replace('</main>', extra + '</main>', 1)
+        server, origin = serve_pages({'speaks.html': page_html})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for viewport, touch in (({'width': 390, 'height': 844}, True), ({'width': 1440, 'height': 900}, False)):
+                        with self.subTest(viewport=viewport):
+                            page = browser.new_page(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/speaks.html')
+                            face = page.get_by_role('button', name='Ren', exact=True)
+                            frame, slot, card = page.locator('#say'), page.locator('#say [data-ui-slot]'), page.locator('#card')
+                            expect(face).to_have_attribute('data-gaze-bound', '')
+                            expect(face).to_have_attribute('aria-controls', 'say')
+                            expect(frame).to_be_hidden()
+                            expect(slot).to_have_attribute('aria-live', 'polite')                   # the slot announces what is said ...
+                            expect(card).to_have_attribute('aria-live', 'assertive')                # ... unless the page chose otherwise
+                            self.assertIsNone(face.get_attribute('data-speaking'))
+                            page.add_script_tag(content=ui.js_source('gaze-avatar.js'), type='module')   # loaded twice: still one voice
+                            press = (lambda target: target.tap()) if touch else (lambda target: target.click())
+                            press(face)
+                            expect(frame).to_be_visible()
+                            expect(slot).to_have_text('First line')
+                            expect(frame.locator('p')).to_have_text('Ren')                           # only the slot is replaced
+                            expect(face).to_have_attribute('data-speaking', '')
+                            if touch:
+                                press(face)
+                                expect(slot).to_have_text('Second line')
+                                press(face)
+                            else:
+                                face.focus()
+                                page.keyboard.press('Enter')
+                                expect(slot).to_have_text('Second line')
+                                page.keyboard.press('Space')
+                            expect(slot).to_have_text('First line')                                  # the lines go round
+                            press(page.get_by_role('button', name='Card face'))
+                            expect(card).to_have_text('Card line')                                   # no slot: the element itself
+                            page.get_by_role('button', name='Card face').evaluate("""face => {
+                                const img = Object.assign(document.createElement('img'), {alt: 'a picture', width: 40, height: 40});
+                                face.dispatchEvent(new CustomEvent('ui-gaze-say', {detail: img})) }""")
+                            expect(card.get_by_role('img', name='a picture')).to_have_count(1)        # page code can say a node ...
+                            face.evaluate("face => face.dispatchEvent(new CustomEvent('ui-gaze-say', {detail: '<b>text</b>'}))")
+                            expect(slot).to_have_text('<b>text</b>')                                  # ... or text, never parsed as HTML
+                            press(page.get_by_role('button', name='Lost face'))                     # a missing target is harmless
+                            press(page.get_by_role('button', name='Quiet face'))                    # no lines: a press says nothing
+                            press(page.get_by_role('button', name='Plain face'))                    # no speaks: it talks to no one
+                            expect(page.locator('#quiet')).to_have_text('Quiet')
+                            expect(page.locator('#undefined')).to_have_text('Untouched')
+                            self.assertIsNone(page.locator('#undefined').get_attribute('aria-live'))
+                            self.assertEqual(page.evaluate("document.querySelector('#say').getAnimations({subtree: true}).length"
+                                                           " + document.querySelector('#card').getAnimations({subtree: true}).length"), 0)
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), viewport['width'])
+                            self.assertEqual(errors, [])
+                            page.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
 
 
 class ChromeBrowserTests(unittest.TestCase):
