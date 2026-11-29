@@ -104,6 +104,8 @@ Place the button wherever needed and include the CSS and module once per page.
 
 🎠 `carousel_html(slides, label=, index=0, wrap=False)` is an image slider: one slide (`{"src", "alt", "caption"?}`) at a time, ⬅️ ➡️ and a dot per slide under it, and n/N (#269 12). `carousel.js` (it binds itself, `bindCarousel()`) also takes a 48px horizontal swipe on the slide (finger or pen; the page still scrolls up and down) and ←/→/Home/End while the focus is in the slider, turns ⬅️ ➡️ off at the ends unless `wrap`, and sends `ui-carousel` (`{index, count}`); its `carouselIndex` follows `pager_index`. `component_parts("carousel", slides, label=...)` gives the HTML, `carousel.css` and the module.
 
+🪟 `sheet_html(trusted_html, id=, title=, open_label="Open", close_label="Close")` is a button and the bottom sheet it opens: a modal `<dialog>` held to the bottom edge, full width on a phone and up to 640px in the middle on a PC (#269 15). `sheet.js` (it binds itself, `bindSheets()`; `openSheet(dialog)` opens one from a script) keeps Tab and Shift+Tab inside it; ✕ (a `method="dialog"` form, so it works with no script too), Esc and a tap or click on the backdrop close it, and the focus goes back to the button. `component_parts("sheet", html, id=..., title=...)` gives the HTML, `sheet.css` and the module.
+
 App shell: `showcase_document(spec)` (`web-ui-showcase/1`, example in `EXAMPLES["showcase"]`, generated as `examples/showcase.html`) builds a header, a
 rail (256 px at 1200+, 80 px from 900) or bottom bar (narrower) and sections that switch through radio buttons: no reload, and no script for
 switching. Classes `ui-shell*`, `ui-rail*`, `ui-bottom-*`, `ui-icon-button`; the optional favorite button uses `bindToggles` from ui.js (memory only)

@@ -6866,6 +6866,7 @@ def args_for(name):
             "tabs": (([("About", "<p>a</p>"), ("Skills", "<p>b</p>")],), {"id": "profile"}),
             "carousel": (([{"src": "a.svg", "alt": "A"}, {"src": "b.svg", "alt": "B"}],), {"label": "Photos"}),
             "toolbar": ((_TOOLBAR,), {"candidates_id": "cands"}),
+            "sheet": (("<p>Pick one</p>",), {"id": "pick", "title": "Pick"}),
             "views": (([{"source": "tools/#a", "document": "<p>a</p>", "about": "A."}],), {"home": {"title": "🧰"}}),
             "journal": (({"id": "j", "fields": [{"name": "at", "label": "📅", "kind": "datetime"}, {"name": "what", "label": "📝", "kind": "text"}]},), {}),
             "rows": ((["Alpha", "Beta"],), {"label": "Layers"}),
@@ -7078,6 +7079,30 @@ def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
 def test_the_chrome_refuses(spec, word):
     with pytest.raises(ValueError, match=re.escape(word)):
         ui.chrome_validate(spec)
+
+
+def test_the_bottom_sheet_is_a_button_and_a_modal_dialog_that_closes_without_a_script():
+    """🪟 sheet_html (#269 15): a button with aria-haspopup/aria-controls, a <dialog> named by its heading, ✕ in a method=dialog form."""
+    html = ui.sheet_html('<p>Share <b>now</b></p>', id="share", title="Share <it>", open_label="📤 Share", close_label="閉じる")
+    assert html == ('<button type="button" class="ui-button ui-sheet-open" data-ui-sheet-open="share" aria-haspopup="dialog" aria-controls="share">📤 Share</button>'
+                    '<dialog class="ui-sheet" id="share" aria-labelledby="share-title" data-ui-sheet><div class="ui-sheet-head">'
+                    '<h2 class="ui-sheet-title" id="share-title">Share &lt;it&gt;</h2><form method="dialog">'
+                    '<button class="ui-sheet-close" value="close" aria-label="閉じる" title="閉じる">✕</button></form></div>'
+                    '<div class="ui-sheet-body"><p>Share <b>now</b></p></div></dialog>')
+    plain = ui.sheet_html("", id="s", title="T")
+    assert ">Open</button>" in plain and 'aria-label="Close" title="Close">✕' in plain and '<div class="ui-sheet-body"></div>' in plain
+    parts = ui.component_parts("sheet", "<p>x</p>", id="s", title="T")
+    assert parts["css"] == ui.css_source("sheet.css") and parts["js"] == ui.js_source("sheet.js") and parts["js"].rstrip().endswith("bindSheets();\n}")
+    assert "inset:auto 0 0 0" in parts["css"] and "min-width:44px;min-height:44px" in parts["css"] and ":hover" not in parts["css"]
+
+
+@pytest.mark.parametrize("args,kwargs,word", [
+    ((None,), {}, "trusted HTML"), (("",), {"title": " "}, "title is"), (("",), {"title": 1}, "title is"),
+    (("",), {"open_label": ""}, "open_label is"), (("",), {"close_label": None}, "close_label is"), (("",), {"id": "1x"}, "element id"),
+])
+def test_the_bottom_sheet_refuses(args, kwargs, word):
+    with pytest.raises(ValueError, match=re.escape(word)):
+        ui.sheet_html(*args, **{"id": "s", "title": "T", **kwargs})
 
 
 def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
