@@ -1557,7 +1557,7 @@ def shared_modules(page: str, base: str, names: Sequence[str]) -> str:
                 continue
             rest = body[len(source):]
             exported = set(re.findall(r"export\s+(?:async\s+)?(?:function\*?|const|let|class)\s+([A-Za-z_$][\w$]*)", source))
-            own = set(re.findall(r"^(?:async\s+)?(?:function\*?|const|let|var|class)\s+([A-Za-z_$][\w$]*)", source, re.M)) - exported
+            own = set(re.findall(r"(?:^|;[ \t]*)(?:async\s+)?(?:function\*?|const|let|var|class)\s+([A-Za-z_$][\w$]*)", source, re.M)) - exported
             said = lambda word: re.search(rf"(?<![\w$.]){re.escape(word)}(?![\w$])", rest)
             if any(said(word) for word in own) or any(re.search(rf"(?:function|const|let|var|class)\s+{re.escape(word)}(?![\w$])", rest) for word in exported):
                 return match[0]
@@ -2384,12 +2384,14 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     (name → document), bring theirs while they show. ``site`` is what a site of its own says instead (all optional, data only):
     ``home`` (🏠's href, or false: none; default the first link), ``tools`` (the header's emoji, ``_chrome_tools``), ``items`` (the
     board's lines after the page's own; default the links), ``words`` (its names in 🌐's languages), ``door`` (🚪's pages, each
-    ``{emoji, label, href}``; default the links and 📌 this page) and ``foot`` (links after the pull-down, as ``door_html``'s)."""
+    ``{emoji, label, href}``; default the links and 📌 this page), ``here`` (with ``door``: the href, among them, of the page itself,
+    which 🚪 then shows as the current one — a site of several pages says it on each) and ``foot`` (links after the pull-down, as
+    ``door_html``'s)."""
     if '<div class="ui-door-foot">' in page:
         return page
     site = {} if site is None else site
-    if not isinstance(site, dict) or set(site) - {"home", "tools", "items", "words", "door", "foot"}:
-        raise ValueError("site has home, tools, items, words, door and foot")
+    if not isinstance(site, dict) or set(site) - {"home", "tools", "items", "words", "door", "here", "foot"} or ("here" in site and "door" not in site):
+        raise ValueError("site has home, tools, items, words, door (and here, one of its hrefs) and foot")
     least = 0 if "door" in site else 1
     if not isinstance(links, list) or not least <= len(links) <= 8 or any(not isinstance(l, dict) or set(l) != {"label", "href"} for l in links):
         raise ValueError(f"links lists {least} to 8 {{label, href}}")
@@ -2423,7 +2425,8 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     if lang == "ja":                                                       # render_document says en; a page in Japanese says so
         page = re.sub(r'<html lang="en"', '<html lang="ja"', page, count=1)
     pages = site.get("door") or [{"emoji": mark, "label": words[:40], "href": href} for mark, words, href in places] + [{"emoji": "📌", "label": name[:40] or title, "href": "./"}]
-    door = component_parts("door", {"schema": DOOR_SCHEMA, "k": 0, "pages": pages, **({} if "door" in site else {"current": "./"})},
+    door = component_parts("door", {"schema": DOOR_SCHEMA, "k": 0, "pages": pages,
+                                    **({"current": site["here"]} if "here" in site else {} if "door" in site else {"current": "./"})},
                            foot=True, size=True, **({"links": site["foot"]} if site.get("foot") else {}))
     return stamp_page_size(add_part(page, door))
 
@@ -6779,7 +6782,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "photo": {"html": "photo_html", "css": ("photo.css",), "js": ("photo.js",)},
     "studio": {"html": "studio_html", "css": ("studio.css",), "js": ("composition.js", "studio-audio.js")},
     "source": {"html": "source_panel_html", "css": ("source.css",), "js": ("source.js",)},
-    "chat": {"html": "chat_html", "css": ("chat.css",), "js": ("chat.js",)},
+    "chat": {"html": "chat_html", "css": ("chat.css", "busy.css"), "js": ("chat.js",)},   # busy.css: its gauge is the shared progress bar
     "showcase": {"html": "showcase_html", "css": ("showcase_css",), "js": ("ui.js", "records.js"), "mount": "bindTheme();bindToggles();bindCopy();", "spec": "showcase_validate"},
     "tempclip": {"html": "tempclip_html", "css": ("shelf.css",), "js": ("shelf.js",)},
     "curl": {"html": "curl_panel_html", "css": (), "js": ("curl.js",)},
@@ -6811,7 +6814,7 @@ def component_parts(name: str, /, *args: Any, **kwargs: Any) -> dict[str, str]:
     css = "".join(_COMPONENT_CSS[n](*args) if n in _COMPONENT_CSS else css_source(n) for n in part["css"])
     js = "".join(js_source(n) for n in part["js"])
     if name == "chrome" and "data-ui-chat" in html:                    # 💬 a chat among the header's emoji: its sheet and its script too
-        css, js = css + css_source("chat.css"), js_source("chat.js") + "\n" + js
+        css, js = css + "".join(css_source(n) for n in COMPONENTS["chat"]["css"]), js_source("chat.js") + "\n" + js
     return {"html": html, "css": css, "js": js + ("\n" + part["mount"] + "\n" if part.get("mount") else "")}
 
 
@@ -9490,7 +9493,7 @@ def chat_html(*, chat_id: str = "chat", placeholder: str = "", chips: Sequence[s
             f'<p class="ui-muted" role="status" data-chat-status>{escape(status)}</p></section>')
 
 
-_CSS["chat.css"] = ("@layer components{.ui-chat{display:flex;flex-direction:column;gap:8px}.ui-chat-progress{width:100%;height:8px;accent-color:var(--ui-accent)}"
+_CSS["chat.css"] = ("@layer components{.ui-chat{display:flex;flex-direction:column;gap:8px}"
                     ".ui-chat-log{display:flex;flex-direction:column;gap:8px;height:48vh;min-height:240px;overflow:auto;padding:8px;"
                     "border:1px solid var(--ui-border);border-radius:var(--ui-radius)}"
                     ".ui-chat-msg{max-width:min(100%,720px);padding:8px 16px;border-radius:var(--ui-radius);overflow-wrap:anywhere}"
@@ -9548,8 +9551,9 @@ function makeChat(box){const $=s=>box.querySelector(s),log=$("[data-chat-log]"),
   paint(chat,node);log.append(node);scroll();return node};
  chat.react=(node,emoji,who="me",on=null)=>react(chat,node,emoji,who,on);
  // ⏳ status(text, part): the line says it. With ``part`` a gauge shows under it: {value, max} how far, {} only that it is at work.
+ // The gauge is the shared progress bar (progress_html's, busy.css): the line above it is its label.
  chat.status=(text,part)=>{line.textContent=text;let bar=line.nextElementSibling;if(!bar?.matches("[data-chat-progress]"))bar=null;
-  if(part&&!bar){bar=Object.assign(document.createElement("progress"),{className:"ui-chat-progress"});bar.dataset.chatProgress="";line.after(bar)}
+  if(part&&!bar){bar=Object.assign(document.createElement("progress"),{className:"ui-progress-bar"});bar.dataset.chatProgress="";line.after(bar)}
   if(!bar)return;bar.hidden=!part;bar.setAttribute("aria-label",text);
   if(part?.max>0){bar.max=part.max;bar.value=Math.min(Math.max(part.value||0,0),part.max)}else bar.removeAttribute("value")};
  chat.ready=(on=true)=>{send.disabled=!on;send.textContent=on?"➤":"⏳";box.dataset.chatReady=String(!!on);chat.fromLink()};
@@ -19646,7 +19650,9 @@ _CSS["door.css"] = ("@layer components{.ui-door label{display:block;margin:8px 0
                     "border-radius:var(--ui-radius)}"
                     ".ui-door-extras{display:flex;align-items:center;gap:8px;margin:0;padding:0 8px;font-size:.75rem;white-space:nowrap}"
                     ".ui-door-extras a{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;font-size:1.25rem;"
-                    "text-decoration:none}}")
+                    "text-decoration:none}"
+                    # 📱 a narrow window: the pull-down takes 📦's room (the name it shows is what the row is for), and a longer name ends in …
+                    ".ui-door-foot select{text-overflow:ellipsis}@media(max-width:600px){.ui-door-foot .ui-door-size{display:none}}}")
 
 # 🧰 chrome_html(): the sheet (plain rules: a page's own label{…} or details{…} must not reshape the chrome) and the module.
 # Every rule waits for .ui-chrome (:where adds no specificity): the sheet is in bundled_css(), and a world's own ui-world-* rules
@@ -19773,7 +19779,9 @@ export function addWords(rows,site=false){for(const[k,r]of Object.entries(rows||
 addWords({...CHROME_TEXT});
 const sayWord=(lang,text)=>{const t=text.trim();if(!t)return null;if(WORD.has(t))return text.replace(t,()=>chromeWord(lang,WORD.get(t)));
  const[,lead,core,trail]=t.match(/^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{N}]*)$/su);if(core!==t&&WORD.has(core))return text.replace(t,()=>lead+chromeWord(lang,WORD.get(core))+trail);   // "🎞 GIF工房", "地図へ →"
- for(const[key,at,re]of FORMS){const m=t.match(re);if(m){const a=[];at.forEach((n,i)=>{a[n]=m[i+1]});return text.replace(t,()=>chromeWord(lang,key,...a))}}return null};
+ for(const[key,at,re]of FORMS){const m=t.match(re);if(m){const a=[];at.forEach((n,i)=>{a[n]=m[i+1]});return text.replace(t,()=>chromeWord(lang,key,...a))}}
+ if(t.includes(' › ')){const names=t.split(' › '),said=names.map(n=>sayWord(lang,n));if(said.some(w=>w!==null))return text.replace(t,()=>said.map((w,i)=>w??names[i]).join(' › '))}   // "🌍 村 › 🌲 森": a path of names, name by name
+ return null};
 export const sayIn=(root,lang,mine=()=>true)=>{const pick=m=>m[lang]||m.en||m.ja;for(const n of root.querySelectorAll('[data-t],[data-labels],[data-texts]')){if(!mine(n))continue;
  if(n.dataset.t||n.dataset.labels){const w=n.dataset.labels?pick(JSON.parse(n.dataset.labels)):chromeWord(lang,n.dataset.t);n.setAttribute('aria-label',w);if(n.hasAttribute('title')||n.matches('button'))n.setAttribute('title',w)}
  if(n.dataset.texts){n.textContent=pick(JSON.parse(n.dataset.texts));n.dir='auto'}}
@@ -20438,10 +20446,12 @@ export function doorOptions(door,seed=door.seed){const stable=door.pages.filter(
 const safe=href=>{try{const u=new URL(href,location.href);return u.protocol==="http:"||u.protocol==="https:"}catch(e){return false}};
 export function bindDoor(root=document){return[...root.querySelectorAll("[data-ui-door]")].map(box=>{
  const door=JSON.parse(box.dataset.door),$=s=>box.querySelector(s),select=$("[data-door-select]"),status=$("[data-door-status]")??{};let seed=door.seed;   // a compact door has no status line
+ const narrow=matchMedia("(max-width:600px)"),icon=h=>{const m=h.split(" ")[0];return m!==h&&/^[^\p{L}\p{N}]+$/u.test(m)?m:null};   // 📱 a narrow window: a heading that leads a name is its emoji ("🪐 › 🏫 学校"), so the closed row shows the name
  const fill=()=>{const lang=box.dataset.lang,words=box.dataset.words?JSON.parse(box.dataset.words):{},said=h=>{const[m,...w]=h.split(" ");return words[w.join(" ")]?m+" "+words[w.join(" ")]:h};let group=null,at="";   // 🧭 a page under headings: its first is the group, its second leads its name
-  select.replaceChildren(...doorOptions(door,seed).flatMap(o=>{const[first="",...second]=o.path??[],op=document.createElement("option");op.value=o.href;op.textContent=second.map(h=>said(h)+" › ").join("")+o.emoji+" "+(o.labels?.[lang]||words[o.label]||o.label)+(o.current?box.dataset.here??" (current)":"");if(o.current){op.selected=true;op.disabled=true}
+  select.replaceChildren(...doorOptions(door,seed).flatMap(o=>{const[first="",...second]=o.path??[],op=document.createElement("option"),name=o.emoji+" "+(o.labels?.[lang]||words[o.label]||o.label),lead=f=>second.map(h=>f(h)+" › ").join("");op.value=o.href;op.textContent=lead(h=>narrow.matches&&icon(h)||said(h))+name+(o.current?box.dataset.here??" (current)":"");if(narrow.matches&&second.some(icon))op.setAttribute("aria-label",lead(said)+name);if(o.current){op.selected=true;op.disabled=true}
    if(!first){group=null;at="";return[op]}if(first===at){group.append(op);return[]}at=first;group=document.createElement("optgroup");group.label=said(first);group.append(op);return[group]}))};
- box.addEventListener("ui-lang",fill);   // 🌐 a chrome on the page set data-lang, data-here and data-words (its catalogue there)
+ const again=()=>{const at=select.value;fill();if(at)select.value=at};   // the same rows in other words: the row it showed stays (a view's place, set by views.js)
+ box.addEventListener("ui-lang",again);narrow.addEventListener("change",again);   // 🌐 a chrome on the page set data-lang, data-here and data-words (its catalogue there); 📱 the window got narrow or wide
  select.addEventListener("change",()=>{const href=select.value,page=door.pages.find(p=>p.href===href);if(!page||href===door.current)return;
   const stay=!box.dispatchEvent(new CustomEvent("ui-door-leave",{cancelable:true,bubbles:true,detail:{href,emoji:page.emoji,label:page.label}}));
   if(stay){fill();status.textContent="Staying here.";return}

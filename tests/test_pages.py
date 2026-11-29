@@ -364,6 +364,13 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
         foot = body[body.index('<div class="ui-door-foot">'):]
         self.assertEqual(re.findall(r'<option value="([^"]*)"', foot), ["./#tools", "./tools/#maps"])     # 🚪 the site's pages, no 📌
         self.assertIn('href="https://twitter.com/x"', foot)
+        self.assertNotIn(" selected disabled", foot)                                                     # … and none is the page itself, unless it says so:
+        here = ui.add_site_chrome(page, [], title="MYON", site={**site, "here": "./tools/#maps"})         # 📍 a site of several pages, on each of them
+        self.assertIn('<option value="./tools/#maps" selected disabled>🗺️ 地図 (current)</option>', here[here.index('<div class="ui-door-foot">'):])
+        with self.assertRaisesRegex(ValueError, "current must be the href of one of the pages"):
+            ui.add_site_chrome(page, [], site={**site, "here": "./elsewhere.html"})
+        with self.assertRaisesRegex(ValueError, "site has"):
+            ui.add_site_chrome(page, [{"label": "🏠 Home", "href": "./"}], site={"here": "./"})          # here names one of ``door``'s
         self.assertIn('<html lang="ja">', built)
         self.assertEqual(ui.board_sentences("一つ目。二つ目！ Third one. markdown.py は切らない。五つ目。"), [{"text": "一つ目。"}, {"text": "二つ目！"}, {"text": "Third one."}])
         self.assertEqual(ui.board_sentences("x" * 200)[0]["text"], "x" * 119 + "…")
@@ -843,7 +850,7 @@ class ChatTests(unittest.TestCase):
                     {"reactions": ()}, {"reactions": ("👍", "👍")}, {"reactions": ("",)}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 pysaiyanweboo.chat_html(**bad)
-        self.assertEqual(pysaiyanweboo.components()["chat"], {"html": "chat_html", "css": ["chat.css"], "js": ["chat.js"], "mount": "", "classic": False})
+        self.assertEqual(pysaiyanweboo.components()["chat"], {"html": "chat_html", "css": ["chat.css", "busy.css"], "js": ["chat.js"], "mount": "", "classic": False})   # busy.css: the status gauge is the shared progress bar
         page = pysaiyanweboo.component_document("chat", chips=("/help",))
         self.assertIn("globalThis.webUiChat", page)
         self.assertIn(".ui-chat-reaction[aria-pressed=true]", page)
@@ -948,7 +955,11 @@ class DoorTests(unittest.TestCase):
                 pysaiyanweboo.door_html(DOOR, **bad)
         css = pysaiyanweboo.css_source("door.css")
         self.assertIn("body:has(>.ui-door-foot){min-height:100dvh}.ui-door-foot{position:sticky;top:calc(100dvh - 56px - 1px);bottom:0;z-index:32;", css)   # a short page too
-        self.assertEqual([int(px) % 8 for px in re.findall(r"(\d+)px", css[css.index(".ui-door-foot{"):]) if px != "1"], [0] * 6)
+        self.assertEqual([int(px) % 8 for px in re.findall(r"(\d+)px", css[css.index(".ui-door-foot{"):]) if px != "1"], [0] * 7)
+        self.assertIn(".ui-door-foot select{text-overflow:ellipsis}@media(max-width:600px){.ui-door-foot .ui-door-size{display:none}}", css)   # 📱 the name has 📦's room
+        door = pysaiyanweboo.js_source("door.js")                           # 📱 and there a heading that leads a name is its emoji; the row it showed stays
+        self.assertIn('narrow=matchMedia("(max-width:600px)")', door)
+        self.assertIn('box.addEventListener("ui-lang",again);narrow.addEventListener("change",again)', door)
 
     def test_a_door_names_its_pages_by_the_headings_above_them(self):
         """🚪 page_doors reads a page's one-step links with the headings they stand under (three names at most: path's two and the
@@ -7116,13 +7127,14 @@ def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
     assert '<button type="button" data-chat-shut aria-label="閉じる" title="閉じる" data-t="close">✕</button><section class="ui-chat" id="site-chat" data-ui-chat' in side
     assert 'placeholder="やり方を聞く"' in side and 'data-chat-say="このページの使い方は？">❓ 使い方</button>' in side
     assert 'data-chat-send disabled>⏳</button>' in side and '<p class="ui-muted" role="status" data-chat-status>⏳</p>' in side
-    assert ui.css_source("chat.css") in parts["css"] and "globalThis.webUiChat=" in parts["js"] and parts["js"].rstrip().endswith("bindChrome();")
+    assert ui.css_source("chat.css") + ui.css_source("busy.css") in parts["css"] and "globalThis.webUiChat=" in parts["js"] and parts["js"].rstrip().endswith("bindChrome();")
     plain = ui.component_parts("chrome", {"tools": {"🗼": {"body": "x"}}})
     assert ".ui-chat-log" not in plain["css"].replace("[data-menu=chat] .ui-chat-log", "") and "webUiChat" not in plain["js"]
     assert ui.chrome_validate({"tools": {"💬": {"chat": {}}}})["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": []}
     # ⏳ the chat's emoji wears the status line's first sign, and status(text, part) puts a gauge under the line
-    assert "summary[data-mark]:not([data-mark=''])::after{content:attr(data-mark)" in parts["css"] and ".ui-chat-progress{width:100%;height:8px" in parts["css"]
+    assert "summary[data-mark]:not([data-mark=''])::after{content:attr(data-mark)" in parts["css"] and ".ui-progress-bar{" in parts["css"] and ".ui-chat-progress" not in parts["css"]   # (the shared progress bar)
     assert "talk.firstElementChild.dataset.mark=" in parts["js"] and 'chat.status=(text,part)=>' in parts["js"]
+    assert 'className:"ui-progress-bar"' in parts["js"] and ui.component_parts("chat")["css"] == ui.css_source("chat.css") + ui.css_source("busy.css")
 
 
 def test_the_chrome_takes_actions_and_rows_for_settings_and_this_screen():
@@ -8994,7 +9006,7 @@ class RecordsBoardTests(unittest.TestCase):
         source = ui.js_source("records.js")
         private = re.findall(r"^(?:function|const)\s+([A-Za-z_$][\w$]*)", source, re.M)
         private = next(word for word in private if not re.search(rf"export\s+(?:function|const)\s+{word}\b", source))
-        for rest in (f"\n{private}();\n", "\nfunction mount(){}\n"):                              # needs its inside, or shadows it
+        for rest in (f"\n{private}();\n", '\nfresh("draft", []);\n', "\nfunction mount(){}\n"):
             self.assertEqual(ui.shared_modules(copy("records.js", rest), ".", ("records.js",)), copy("records.js", rest))
         for base in ("https://cdn.test", "//cdn.test", "./a b", "javascript:x"):
             with self.assertRaises(ValueError):

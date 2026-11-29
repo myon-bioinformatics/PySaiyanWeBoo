@@ -186,11 +186,13 @@ A listener on `ui-door-leave` can cancel a trip (a "really leave?" guard) withou
 it. After the browser's own way back the pull-down shows the current page again, so the same door opens twice.
 `door_html(spec, foot=True, links=[{"emoji", "label", "href"}], size=True)` is that row as the page's foot (`.ui-door-foot`, it stays at the window's
 foot, on a page shorter than the window too): 🚪 and the pull-down, the links as icons (another site's opens apart) and 📦 the page's HTML size, which `stamp_page_size(page)` writes.
+📱 On a narrow window (600px or less) the pull-down takes 📦's room and a longer name ends in `…`.
 
 🧭 `page_doors(page)` reads the door's pages from a page itself: every place it leads to in one step, each named by the headings it
 stands under (`path`: up to two headings, then its `label`). A page with a `path` is listed under its first heading (an
 `<optgroup>`), its second heading leads its name (`🪐 エリア › 🗼 東京`), and pages under headings may share an emoji. A link
-added to the page is a door: nothing is listed twice by hand.
+added to the page is a door: nothing is listed twice by hand. 📱 On a narrow window the heading that leads a name is its emoji
+(`🪐 › 🗼 東京`; the whole name stays the row's `aria-label`), so the closed row shows the name.
 
 Clipboard shelf (`examples/clipboard-shelf.html`): paste text, a URL, Markdown or a Base64 image into a shelf that lives in the page only (no storage, no
 requests; a reload empties it). Python is the reference: `shelf_classify`, `markdown_plain`, `looks_like_image`, `decode_image_text` (strict: PNG, JPEG,
@@ -660,7 +662,7 @@ puts the way back first (🏠 portfolio · 🐙 GitHub); `add_back_nav(page, "OW
 guide looks and moves like the portfolio's pages: 📟 a board that says what the page is (its description, else a line any page can
 carry) and where the links lead, 🫧 the round face that follows the pointer, 🏠 (the first link) and the other links by their emoji,
 ⭐ ⚙️, ☰ the page's own sections, ⋯, and as the foot 🚪 the links and 📌 this page with 📦 its size. ⭐, 🌐 and 🎨 are kept per origin, so
-the guides and the portfolio share them. `add_back_nav(page, back, chrome=True)` and `add_site_chrome(page, links, title="GUIDE", site=None, views=None)` (a site of its own says its 🏠, emoji, board lines, names, 🚪 and foot in `site`; what the page declares is placed; `board_sentences` reads a description as the board does) give
+the guides and the portfolio share them. `add_back_nav(page, back, chrome=True)` and `add_site_chrome(page, links, title="GUIDE", site=None, views=None)` (a site of its own says its 🏠, emoji, board lines, names, 🚪 and foot in `site`, and on each of its pages `here`, which of 🚪's pages it is; what the page declares is placed; `board_sentences` reads a description as the board does) give
 them to a page built some other way; a page that has them keeps them, and without `chrome` the page is what it was.
 
 ⚙️ holds what every page shares: ⏯️ stop the board, 🌐 the language (11), 🎨 the colors (the page's own, or one of the themes for
@@ -673,7 +675,8 @@ own body, found by its words (a format such as `⌨️ x.py · 全 3 コマン�
 join them through the chrome's `words` (`{"GIF工房": ["GIF studio", …]}`, the ten other languages in order): on the board, in ☰ and 🚪,
 on a card, alone or with an emoji or an arrow around them.
 `shell_js(words, page)` is the script a world's shell and the chrome share (the catalogue, 🌐 `addWords` `sayIn` `sayAround`, the
-board, the menus, the cache): `chrome.js` builds on it, and a world's script starts with it, so a word is written once. The page's own words stay as written (the browser's own translate
+board, the menus, the cache): `chrome.js` builds on it, and a world's script starts with it, so a word is written once. A path of
+names (`🌍 村 › 🌲 森`) reads name by name. The page's own words stay as written (the browser's own translate
 reads them) and `<html lang>` says their language (`page_language`). A door relabels its pull-down; a page of its own hears `ui-lang`
 on `document`. The browser tests switch all eleven languages and fail on any word of these parts left behind, on the chrome and on a
 guide with a runbook and the full list.
@@ -842,7 +845,7 @@ waits); ▶️ does not tick while the lab is hidden. The module is the lab (git
 reactions on every bubble. The answer is the page's own: `webUiChat.bindChat(document, {respond})[0]` gives the controller (`say`, `bubble`, `ready`,
 `status`, `react`), and `respond(text, reply)` returns trusted HTML or writes through `reply.text()` / `reply.html()` while it streams.
 ⏳ `status(text, part)` shows a gauge under the line while something loads: `{value, max}` says how far, `{}` only that it is at work (no made-up
-percentage), and `status(text)` takes the gauge away. Reactions stay in
+percentage), and `status(text)` takes the gauge away. The gauge is the shared progress bar (`progress_html`'s look, busy.css); the status line is its label. Reactions stay in
 the page (`chat_react` in Python is the rule, `chatReact` in chat.js its twin) and every change is a `ui-chat-react` event, for a relay to share.
 🔗 `chat_html(share=True)`: your bubbles get 🔗, which puts the link to that message in the address bar and on the clipboard (✅, or 📋 where copying is
 refused) with a `ui-chat-link` event, and a page opened as `chat_link("chat.html", "/onto ギター")` (`chat.html#%2Fonto%20…`, `chatLink` in chat.js) sends
