@@ -1550,7 +1550,8 @@ def test_core_css_is_the_small_bundle():
     core = pysaiyanweboo.core_css()
     assert core.startswith("@layer base,components,theme;") and "/* css/themes/modern.css */" in core
     assert ".ui-table,.ui-elements table{" in core and ".ui-pass{" in core and "/* css/shell.css */" not in core
-    assert len(core) < 6000 < len(pysaiyanweboo.bundled_css())
+    # 6100 keeps the small-bundle cap after modern's --ui-danger token (4.5:1 on the dark ground).
+    assert len(core) < 6100 < len(pysaiyanweboo.bundled_css())
     assert 'body[data-ui-theme="terminal"]' in pysaiyanweboo.core_css("terminal") and 'body[data-ui-theme="green"]' in pysaiyanweboo.core_css("green")
     with pytest.raises(ValueError):
         pysaiyanweboo.core_css("nope")
