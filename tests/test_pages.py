@@ -6871,6 +6871,7 @@ def args_for(name):
             "current-item": ((["Prepare", "Verify"],), {"index": 0}),
             "switch": (("Wi-Fi",), {"id": "wifi"}),
             "stage": (('<svg viewBox="0 0 16 9"></svg>',), {"label": "Slide"}), "pager": ((5,), {"variant": "dpad"}),
+            "revision": (("100", "120"), {}),
             "progress": (("Copy",), {"id": "copy", "value": 3, "maximum": 10}),
             "table": (({"columns": ["page", "chromium"], "rows": [["index", {"text": "pass", "status": "pass"}]], "row_headers": True},), {}),
             "steps": (({"key": "demo/run", "steps": [{"id": "run", "title": "Run", "command": "python3 -S demo.py", "expect": "42"}]},), {}),
@@ -9840,6 +9841,34 @@ def test_table_rows_carry_facets_and_badges_their_status():
                 lambda: ui.badge("x", status="warn")):
         with pytest.raises(ValueError):
             bad()
+
+def test_revision_strikes_the_old_value_and_says_old_and_new():
+    """✏️ revision_html (#269 投稿 3-17): a del and an ins, with visually hidden labels so a screen reader tells old from new."""
+    assert ui.revision_html("100", "120") == (
+        '<span class="ui-revision"><del><span class="ui-revision-label">旧: </span>100</del>'
+        '<ins><span class="ui-revision-label">新: </span>120</ins></span>')
+    hostile = ui.revision_html("<b>10</b>", "20 &", old_label='"<old>"', new_label="<new>", id="price")
+    assert hostile == (
+        '<span class="ui-revision" id="price"><del><span class="ui-revision-label">&quot;&lt;old&gt;&quot;: </span>&lt;b&gt;10&lt;/b&gt;</del>'
+        '<ins><span class="ui-revision-label">&lt;new&gt;: </span>20 &amp;</ins></span>')
+    assert ui.revision_html("", "1") == (
+        '<span class="ui-revision"><del><span class="ui-revision-label">旧: </span></del>'
+        '<ins><span class="ui-revision-label">新: </span>1</ins></span>')
+    with pytest.raises(ValueError):
+        ui.revision_html(1, "2")
+    with pytest.raises(ValueError):
+        ui.revision_html("1", None)
+    with pytest.raises(ValueError):
+        ui.revision_html("1", "2", old_label="")
+    with pytest.raises(ValueError):
+        ui.revision_html("1", "2", new_label=" ")
+    with pytest.raises(ValueError):
+        ui.revision_html("1", "2", id="a b")
+    sheet = ui.css_source("revision.css")
+    assert sheet in ui.bundled_css() and "#" not in sheet.replace("#{", "") and "animation" not in sheet and "transition" not in sheet
+    assert "line-through" in sheet and "clip-path:inset(50%)" in sheet
+    assert ui.COMPONENTS["revision"] == {"html": "revision_html", "css": ("revision.css",), "js": ()}
+
 
 
 def _journal_block(**extra):

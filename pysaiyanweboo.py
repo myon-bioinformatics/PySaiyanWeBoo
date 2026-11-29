@@ -2118,6 +2118,30 @@ def badge(text: str, *, status: str | None = None) -> str:
     return f'<span class="ui-tag{" ui-" + status if status else ""}">{escape(text)}</span>'
 
 
+def revision_html(old: str, new: str, *, old_label: str = "旧", new_label: str = "新", id: str | None = None) -> str:
+    """✏️ The old value struck through and the new value beside it (#269 投稿 3-17): a ``<del>`` and an ``<ins>``. A visually hidden
+    label on each so a screen reader tells them apart (browsers often do not announce del/ins themselves). Text is escaped. CSS only."""
+    if not isinstance(old, str) or not isinstance(new, str):
+        raise ValueError("a revision's old and new values are text")
+    for name, text in (("old_label", old_label), ("new_label", new_label)):
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError(f"a revision's {name} is some text")
+    identity = f' id="{_element_id(id)}"' if id is not None else ""
+    return (f'<span class="ui-revision"{identity}>'
+            f'<del><span class="ui-revision-label">{escape(old_label)}: </span>{escape(old)}</del>'
+            f'<ins><span class="ui-revision-label">{escape(new_label)}: </span>{escape(new)}</ins></span>')
+
+
+_CSS["revision.css"] = (
+    "@layer components{.ui-revision{display:inline;overflow-wrap:anywhere}"
+    ".ui-revision-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}"
+    ".ui-revision del,.ui-revision ins{position:relative}"
+    ".ui-revision del{text-decoration:line-through;color:var(--ui-muted)}"
+    ".ui-revision ins{text-decoration:none;font-weight:600;margin-inline-start:.4em}"
+    "@media(forced-colors:active){.ui-revision del,.ui-revision ins{color:CanvasText}}}\n")
+
+
+
 def card(
     text: str = "", *, title: str | None = None, trusted_html: str | None = None, heading_level: int = 2
 ) -> str:
@@ -6756,6 +6780,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     # Specs and keyword arguments pass through to the builder.
     "dial": {"html": "dial_html", "css": ("dial.css",), "js": ("dial.js",)},
     "skeleton": {"html": "skeleton_html", "css": ("skeleton.css",), "js": ()},
+    "revision": {"html": "revision_html", "css": ("revision.css",), "js": ()},
     "gaze-avatar": {"html": "gaze_avatar_html", "css": ("gaze_avatar_css",), "js": ("gaze-avatar.js",)},
     "stage": {"html": "stage_html", "css": ("stage.css",), "js": ()},
     "status": {"html": "status_html", "css": ("status.css",), "js": ()},

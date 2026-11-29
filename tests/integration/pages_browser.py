@@ -2113,6 +2113,50 @@ class ShowcaseBrowserTests(unittest.TestCase):
 
 
 
+
+class RevisionBrowserTests(unittest.TestCase):
+    """✏️ revision_html (#269 投稿 3-17) on a phone (mobile-390x844) and a PC (desktop-1440x900): the old value is struck through,
+    the new value stands beside it, and the accessible name tells old from new."""
+
+    def test_old_and_new_are_distinct_on_both_sizes(self):
+        part = ui.component_parts('revision', '100', '120', id='price')
+        body = '<main class="ui-page"><p>価格は ' + part['html'] + ' です。</p></main>'
+        server, origin = serve_pages({'revision.html': render_document(trusted_html=body, title='Revision', css=bundled_css())})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    sizes = (('mobile-390x844', {'width': 390, 'height': 844}, True),
+                             ('desktop-1440x900', {'width': 1440, 'height': 900}, False))
+                    for name, viewport, touch in sizes:
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/revision.html')
+                            deleted, inserted = page.locator('#price del'), page.locator('#price ins')
+                            expect(deleted).to_contain_text('100')
+                            expect(inserted).to_contain_text('120')
+                            self.assertTrue(deleted.is_visible() and inserted.is_visible())
+                            self.assertEqual(deleted.evaluate('e => getComputedStyle(e).textDecorationLine'), 'line-through')
+                            self.assertNotEqual(inserted.evaluate('e => getComputedStyle(e).textDecorationLine'), 'line-through')
+                            label_style = page.locator('#price .ui-revision-label').first.evaluate(
+                                "e => { const s = getComputedStyle(e); return [s.width, s.height, s.clipPath] }")
+                            self.assertEqual(label_style[0], '1px')
+                            self.assertEqual(label_style[1], '1px')
+                            self.assertIn('inset(50%)', label_style[2])
+                            spoken = page.evaluate("() => document.querySelector('#price').textContent")
+                            self.assertEqual(spoken, '旧: 100新: 120')
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+                            self.assertEqual(errors, [])
+                            context.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
 class SkeletonBrowserTests(unittest.TestCase):
     """🦴 skeleton_html (#269 06) on a phone (mobile-390x844) and a PC (desktop-1440x900): the box is busy and says only its label, the bars keep
     text lines' pitch and stay inside the box, the media block keeps 16:9, the last bar is shorter, nothing moves, and the content takes its place."""
