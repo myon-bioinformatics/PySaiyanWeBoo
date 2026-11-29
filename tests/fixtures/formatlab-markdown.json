@@ -1,0 +1,132 @@
+[
+  {
+    "name": "table",
+    "source": "| a | b |\n| --- | --- |\n| 1 | 2 |\n",
+    "body": "<table>\n<thead>\n<tr><th>a</th><th>b</th></tr>\n</thead>\n<tbody>\n<tr><td>1</td><td>2</td></tr>\n</tbody>\n</table>\n",
+    "refs": []
+  },
+  {
+    "name": "links_images",
+    "source": "[docs](https://example.com) ![pic](/img.png)\n",
+    "body": "<p><a href=\"https://example.com\">docs</a> <img src=\"/img.png\" alt=\"pic\" /></p>\n",
+    "refs": [
+      {
+        "url": "https://example.com",
+        "img": false
+      },
+      {
+        "url": "/img.png",
+        "img": true
+      }
+    ]
+  },
+  {
+    "name": "basic_blocks",
+    "source": "# Title\n\nHello **world**.\n",
+    "body": "<h1>Title</h1>\n<p>Hello <strong>world</strong>.</p>\n",
+    "refs": []
+  },
+  {
+    "name": "unicode",
+    "source": "日本語 **世界** café\n",
+    "body": "<p>日本語 <strong>世界</strong> café</p>\n",
+    "refs": []
+  },
+  {
+    "name": "empty",
+    "source": "",
+    "body": "",
+    "refs": []
+  },
+  {
+    "name": "ragged",
+    "source": "a | b\n:--- | ---:\n1\\|2 | **three** | extra\n|short|",
+    "body": "<table>\n<thead>\n<tr><th>a</th><th>b</th></tr>\n</thead>\n<tbody>\n<tr><td>1|2</td><td><strong>three</strong></td></tr>\n<tr><td>short</td><td></td></tr>\n</tbody>\n</table>\n",
+    "refs": []
+  },
+  {
+    "name": "missing_separator",
+    "source": "a|b\n1|2",
+    "body": "<p>a|b 1|2</p>\n",
+    "refs": []
+  },
+  {
+    "name": "references",
+    "source": "[a][id] ![b][pic]\n\n[id]: ./one\n[pic]: ./two",
+    "body": "<p>[a][id] ![b][pic]</p>\n<p>[id]: ./one [pic]: ./two</p>\n",
+    "refs": [
+      {
+        "url": "./one",
+        "img": false
+      },
+      {
+        "url": "./two",
+        "img": true
+      }
+    ]
+  },
+  {
+    "name": "code",
+    "source": "~~~~python flags\n[x](./hidden)\n~~~\n<raw>\n~~~~",
+    "body": "<pre><code class=\"language-python\">[x](./hidden)\n~~~\n&lt;raw&gt;\n</code></pre>\n",
+    "refs": []
+  },
+  {
+    "name": "autolink",
+    "source": "<https://example.com/?a=1&b=2>",
+    "body": "<p><a href=\"https://example.com/?a=1&amp;b=2\">https://example.com/?a=1&amp;b=2</a></p>\n",
+    "refs": [
+      {
+        "url": "https://example.com/?a=1&b=2",
+        "img": false
+      }
+    ]
+  },
+  {
+    "name": "reference_in_code",
+    "source": "~~~\n[guide]: /ignored\n~~~\n[read][guide]\n\n[guide]: ./manual",
+    "body": "<pre><code>[guide]: /ignored\n</code></pre>\n<p>[read][guide]</p>\n<p>[guide]: ./manual</p>\n",
+    "refs": [
+      {
+        "url": "./manual",
+        "img": false
+      }
+    ]
+  },
+  {
+    "name": "unclosed",
+    "source": "```js\n<open>",
+    "body": "<pre><code class=\"language-js\">&lt;open&gt;\n</code></pre>\n",
+    "refs": []
+  },
+  {
+    "name": "unsafe",
+    "source": "[x](JaVaScRiPt:1) [y](./safe \"note\") ![u](data:text/plain,x)",
+    "body": "<p>x <a href=\"./safe\" title=\"note\">y</a> u</p>\n",
+    "refs": [
+      {
+        "url": "JaVaScRiPt:1",
+        "img": false
+      },
+      {
+        "url": "./safe",
+        "img": false
+      },
+      {
+        "url": "data:text/plain,x",
+        "img": true
+      }
+    ]
+  },
+  {
+    "name": "table_refs",
+    "source": "| a | b |\n| --- | --- |\n| `literal` | [ok](#here) |",
+    "body": "<table>\n<thead>\n<tr><th>a</th><th>b</th></tr>\n</thead>\n<tbody>\n<tr><td><code>literal</code></td><td><a href=\"#here\">ok</a></td></tr>\n</tbody>\n</table>\n",
+    "refs": [
+      {
+        "url": "#here",
+        "img": false
+      }
+    ]
+  }
+]
