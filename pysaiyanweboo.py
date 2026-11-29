@@ -8898,7 +8898,7 @@ def chat_html(*, chat_id: str = "chat", placeholder: str = "", chips: Sequence[s
             f'<p class="ui-muted" role="status" data-chat-status>{escape(status)}</p></section>')
 
 
-_CSS["chat.css"] = ("@layer components{.ui-chat{display:flex;flex-direction:column;gap:8px}"
+_CSS["chat.css"] = ("@layer components{.ui-chat{display:flex;flex-direction:column;gap:8px}.ui-chat-progress{width:100%;height:8px;accent-color:var(--ui-accent)}"
                     ".ui-chat-log{display:flex;flex-direction:column;gap:8px;height:48vh;min-height:240px;overflow:auto;padding:8px;"
                     "border:1px solid var(--ui-border);border-radius:var(--ui-radius)}"
                     ".ui-chat-msg{max-width:min(100%,720px);padding:8px 16px;border-radius:var(--ui-radius);overflow-wrap:anywhere}"
@@ -8955,7 +8955,11 @@ function makeChat(box){const $=s=>box.querySelector(s),log=$("[data-chat-log]"),
   if(share&&who==="you"){const link=make("button",{type:"button",className:"ui-chat-link",textContent:"🔗"},{chatLink:""});link.setAttribute("aria-label","copy a link");bar.prepend(link)}
   paint(chat,node);log.append(node);scroll();return node};
  chat.react=(node,emoji,who="me",on=null)=>react(chat,node,emoji,who,on);
- chat.status=text=>{line.textContent=text};
+ // ⏳ status(text, part): the line says it. With ``part`` a gauge shows under it: {value, max} how far, {} only that it is at work.
+ chat.status=(text,part)=>{line.textContent=text;let bar=line.nextElementSibling;if(!bar?.matches("[data-chat-progress]"))bar=null;
+  if(part&&!bar){bar=Object.assign(document.createElement("progress"),{className:"ui-chat-progress"});bar.dataset.chatProgress="";line.after(bar)}
+  if(!bar)return;bar.hidden=!part;bar.setAttribute("aria-label",text);
+  if(part?.max>0){bar.max=part.max;bar.value=Math.min(Math.max(part.value||0,0),part.max)}else bar.removeAttribute("value")};
  chat.ready=(on=true)=>{send.disabled=!on;send.textContent=on?"➤":"⏳";box.dataset.chatReady=String(!!on);chat.fromLink()};
  chat.fromLink=()=>{if(!share||chat.shared||!chat.respond||send.disabled)return;chat.shared=true;   // #message: sent once, when the bot is in
   let text="";try{text=decodeURIComponent(location.hash.slice(1))}catch{return}if(text.trim()&&[...text].length<=2000)chat.say(text)};
@@ -19107,6 +19111,8 @@ _CSS["chrome.css"] = (
     # 💬 the chat's panel: a sheet over the window's foot (above the door's), and from 960px a column that stays beside the page
     ".ui-chrome [data-menu=chat] .ui-world-panel{position:fixed;top:auto;left:8px;right:8px;bottom:64px;display:flex;flex-direction:column;gap:8px;"
     "width:auto;height:min(72dvh,560px);max-height:none;padding:8px}.ui-chrome [data-chat-shut]{align-self:flex-end}"
+    ".ui-chrome [data-menu=chat]>summary{position:relative}"
+    ".ui-chrome [data-menu=chat]>summary[data-mark]:not([data-mark=''])::after{content:attr(data-mark);position:absolute;right:0;bottom:0;font-size:.75rem;line-height:1}"
     ".ui-chrome [data-menu=chat] .ui-chat{flex:1;min-height:0}.ui-chrome [data-menu=chat] .ui-chat-log{flex:1;height:auto;min-height:0}"
     ".ui-chrome [data-menu=chat] .ui-chat-form{position:static;padding:0;background:none}"
     ".ui-chrome .ui-world-side{flex-direction:row;padding:4px 8px 4px 0;border-left:0;background:none}"
@@ -19248,11 +19254,19 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
    const m=/^(.+)-part-\d+$/.exec(want),at=m&&document.getElementById(want);
    if(at)at.scrollIntoView();else if(m&&m[1]!==name&&m[1]!==el.id&&document.getElementById(m[1])){pend=want;location.replace('#'+m[1])}};
  place();
- let fav=(Array.isArray(kept.fav)?kept.fav:[]).filter(f=>f&&typeof f.label==='string'&&typeof f.href==='string'&&/^(\/(?!\/)|https:\/\/)/.test(f.href)).slice(-32);
+ let fav=(Array.isArray(kept.fav)?kept.fav:[]).filter(f=>f&&typeof f.label==='string'&&typeof f.href==='string'&&/^(\/(?!\/)|https:\/\/)/.test(f.href));
+ const removed=new Set(Array.isArray(kept.favRemoved)?kept.favRemoved:[]);
+ const notifyRemoval=href=>document.dispatchEvent(new CustomEvent('ui-chrome-fav-remove',{detail:{id:el.id,href}}));
  const words=a=>a.lastChild.textContent,show=()=>{for(const a of spots.querySelectorAll('a')){const on=fav.some(f=>f.href===key(a)),b=a.parentElement.querySelector('.ui-world-star');b.setAttribute('aria-pressed',String(on));b.textContent=on?'★':'☆'}
-  favs.replaceChildren(...fav.map(f=>{const li=row(f.href,f.label.slice(0,80),f.href===here?'📍':''),b=li.querySelector('button');b.setAttribute('aria-pressed','true');b.textContent='★';return li}));say(el)};
+  favs.replaceChildren(...fav.slice(-32).map(f=>{const li=row(f.href,f.label.slice(0,80),f.href===here?'📍':''),b=li.querySelector('button');b.setAttribute('aria-pressed','true');b.textContent='★';return li}));say(el)};
  el.addEventListener('click',e=>{const b=e.target.closest('.ui-world-star'),s=e.target.closest('[data-scroll]');
-  if(b){const a=b.parentElement.querySelector('a'),k=key(a);fav=fav.some(f=>f.href===k)?fav.filter(f=>f.href!==k):[...fav,{href:k,label:k===here?title:title+' › '+words(a)}].slice(-32);show();save({fav})}
+  if(b){const a=b.parentElement.querySelector('a'),k=key(a),item=fav.find(f=>f.href===k);
+   if(item){
+    fav=fav.filter(f=>f.href!==k);
+    if(item.managed){removed.add(k);save({fav,favRemoved:[...removed]})}else save({fav});
+    show();notifyRemoval(k);
+   }else{fav=[...fav,{href:k,label:k===here?title:title+' › '+words(a)}];save({fav});show()}
+  }
   if(s){shut();scrollTo({top:s.dataset.scroll==='top'?0:document.documentElement.scrollHeight,behavior:'smooth'})}
   const act=e.target.closest('[data-chrome-action]');
   if(act){e.preventDefault();send(act,{key:act.dataset.chromeAction})}
@@ -19262,8 +19276,22 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
  document.addEventListener('ui-chrome-fav',e=>{const d=e.detail||{},a=document.createElement('a');if(typeof d.href!=='string'||typeof d.label!=='string')return;
   const href=d.href.trim(),external=/^https:\/\//i.test(href);if(!external&&!/^(#|\/(?!\/))/.test(href))return;
   a.href=href;if(!external&&a.origin!==location.origin)return;
-  const k=key(a),has=fav.some(f=>f.href===k);if(!/^(\/(?!\/)|https:\/\/)/.test(k)||!!d.on===has)return;
-  fav=d.on?[...fav,{href:k,label:d.label.slice(0,80)}].slice(-32):fav.filter(f=>f.href!==k);show();save({fav})});
+  const k=key(a);if(!/^(\/(?!\/)|https:\/\/)/.test(k))return;
+  const item=fav.find(f=>f.href===k),managed=d.managed===true,label=d.label.slice(0,80);
+  if(d.on){
+   // A removal on another page is delivered when the owner next publishes this favorite.
+   if(managed&&removed.has(k)){notifyRemoval(k);return}
+   if(item){
+    if(!managed||(item.managed&&item.label===label))return;
+    item.managed=true;item.label=label;
+   }else fav=[...fav,{href:k,label,...(managed?{managed:true}:{})}];
+  }else{
+   const acknowledged=managed&&removed.delete(k);
+   if(!item&&!acknowledged)return;
+   if(item)fav=fav.filter(f=>f.href!==k);
+   if(acknowledged){save({fav,favRemoved:[...removed]});show();return}
+  }
+  save({fav});show()});
  show();setLang(CHROME_LANGS.includes(kept.lang)?kept.lang:CHROME_LANGS.includes(lang)?lang:'ja');part();
  document.addEventListener('ui-chrome-view',e=>{place(e.detail?.name,e.detail?.root);show();part(e.detail?.name)});
  document.dispatchEvent(new CustomEvent('ui-chrome-ready',{detail:{id:el.id}}));   // a screen that showed its view before this ran says it again
@@ -19273,6 +19301,11 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
  const talk=el.querySelector('[data-menu=chat]');
  // It has an address, its box's id (#tools-chat): a link to it on this page opens it where you are, and a page opened at it starts with it open.
  if(talk){const box=talk.querySelector('[data-ui-chat]'),at=()=>{if(location.hash==='#'+box.id)talk.open=true};
+  // Its emoji wears the first sign of the chat's status line (💤 ⏳ ✅ ⚠️): what the chat is doing shows while it is shut, too.
+  const line=box.querySelector('[data-chat-status]'),sign=()=>{const text=line.textContent.trim(),
+    first=text&&(Intl.Segmenter?[...new Intl.Segmenter().segment(text)][0].segment:[...text][0]);
+   talk.firstElementChild.dataset.mark=/\p{Extended_Pictographic}/u.test(first)?first:''};
+  new MutationObserver(sign).observe(line,{childList:true,characterData:true,subtree:true});sign();
   talk.addEventListener('toggle',()=>{if(talk.open&&matchMedia('(pointer:fine)').matches)talk.querySelector('[data-chat-input]').focus();
    document.dispatchEvent(new CustomEvent('ui-chrome-chat',{detail:{open:talk.open,box}}))});
   talk.querySelector('[data-chat-shut]').addEventListener('click',()=>{talk.open=false});

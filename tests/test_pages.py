@@ -6970,6 +6970,9 @@ def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
     plain = ui.component_parts("chrome", {"tools": {"🗼": {"body": "x"}}})
     assert ".ui-chat-log" not in plain["css"].replace("[data-menu=chat] .ui-chat-log", "") and "webUiChat" not in plain["js"]
     assert ui.chrome_validate({"tools": {"💬": {"chat": {}}}})["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": []}
+    # ⏳ the chat's emoji wears the status line's first sign, and status(text, part) puts a gauge under the line
+    assert "summary[data-mark]:not([data-mark=''])::after{content:attr(data-mark)" in parts["css"] and ".ui-chat-progress{width:100%;height:8px" in parts["css"]
+    assert "talk.firstElementChild.dataset.mark=" in parts["js"] and 'chat.status=(text,part)=>' in parts["js"]
 
 
 def test_the_chrome_takes_actions_and_rows_for_settings_and_this_screen():
@@ -7256,7 +7259,7 @@ const el=node('div',{id:'tools-chrome',querySelector:s=>s==='.ui-board'?board:s=
  querySelectorAll:s=>s==='.ui-world-menu'?menus:[]});
 const heading=node('h2',{id:''});heading.textContent=' 地点 ';
 const heard=[],docOn={};
-globalThis.document={title:' 🎞 GIF工房 ',body:{dataset:{}},documentElement:{scrollHeight:4096},querySelectorAll:s=>s==='[data-ui-chrome]'?[el]:s==='main h2'?[heading]:[],addEventListener(t,f){docOn[t]=f},createElement:t=>node(t),dispatchEvent:e=>heard.push(e.type==='ui-lang'?[e.type,e.detail.lang,e.detail.word('in',5)]:[e.type,e.detail.id])};
+globalThis.document={title:' 🎞 GIF工房 ',body:{dataset:{}},documentElement:{scrollHeight:4096},querySelectorAll:s=>s==='[data-ui-chrome]'?[el]:s==='main h2'?[heading]:[],addEventListener(t,f){docOn[t]=f},createElement:t=>node(t),dispatchEvent:e=>heard.push(e.type==='ui-lang'?[e.type,e.detail.lang,e.detail.word('in',5)]:[e.type,e.detail.id,...(e.type==='ui-chrome-fav-remove'?[e.detail.href]:[])])};
 assert.deepEqual(bindChrome(),[el]);assert.equal(el.dataset.js,'');
 assert.match(clock.textContent,/^\d\d:\d\d:\d\d$/);
 assert.deepEqual(menus.map(m=>m.hidden),[false,false,false]);
@@ -7289,8 +7292,26 @@ assert.deepEqual(scrolled,{top:4096,behavior:'smooth'});assert.equal(menus[2].op
 pause.events.click();assert.equal('data-motion-paused' in el.attrs,true);assert.equal(pause.textContent,'▶️');assert.equal(pause.attrs['aria-pressed'],'true');
 pause.events.click();assert.equal('data-motion-paused' in el.attrs,false);assert.equal(pause.textContent,'⏯️');
 assert.deepEqual(Object.keys(JSON.parse(store['ui-chrome:tools-chrome'])),['fav']);                 // ⭐ only; 🌐 was not touched
-assert.deepEqual(heard,[['ui-lang','ja','あと5分'],['ui-chrome-ready','tools-chrome']]);                                                // 🌐 told the page its language once, with its words; then that it is bound (a screen says its view again)
-assert.deepEqual(bindChrome(),[el]);                                                               // bound once
+assert.deepEqual(heard,[['ui-lang','ja','あと5分'],['ui-chrome-ready','tools-chrome'],['ui-chrome-fav-remove','tools-chrome','/tools/flow/#part']]);                                                // 🌐 told the page its language once, with its words; then that it is bound (a screen says its view again)
+const managed=(href,on)=>docOn['ui-chrome-fav']({detail:{href,label:'Owned favorite',on,managed:true}});
+const owned='/tools/gif/#owned';
+managed(owned,true);
+for(let n=4;n<=33;n++){
+ starred('/other/#part-'+n,'Place '+n,true);
+ if(n>=31){assert.equal(hrefs().length,n);assert.equal(favs.querySelectorAll('a').length,Math.min(32,n))}
+}
+assert.equal(heard.length,3);  // a hidden row never reports a removal
+press(favs.querySelectorAll('a').find(a=>a.pathname+a.hash===owned).parentElement.querySelector('button'));
+assert.equal(heard.at(-1)[2],owned);
+assert.deepEqual(JSON.parse(store['ui-chrome:tools-chrome']).favRemoved,[owned]);
+managed(owned,true);  // the owner republishes a removed favorite
+assert.equal(heard.at(-1)[2],owned);
+assert.equal(hrefs().includes(owned),false);
+managed(owned,false);  // the owner acknowledges
+assert.deepEqual(JSON.parse(store['ui-chrome:tools-chrome']).favRemoved,[]);
+managed(owned,true);
+assert.equal(hrefs().at(-1),owned);
+assert.deepEqual(bindChrome(),[el]);  // bound once
 console.log('ok');
 """
     cases = [[0, 0, "00:00:00"], [86399, 540, "08:59:59"], [1800000000.7, -210, "04:30:00"], [59, 0, "00:00:59"]]
