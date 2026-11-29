@@ -643,7 +643,7 @@ def _assert_contract(workflow):
         assert upload["with"]["retention-days"] == 14
     collector = workflow["jobs"]["failure-identity"]
     assert collector["needs"] == ["changes", "tooling"]
-    assert collector["if"] == "(always()) && needs.changes.outputs.product_changed == 'true'"
+    assert collector["if"] == "${{ !cancelled() && needs.changes.outputs.product_changed == 'true' }}"
     assert collector.get("continue-on-error", False) is False
     assert collector["uses"] == ("myon-bioinformatics/myon-bioinformatics/.github/workflows/"
                                  "reusable-junit-identity.yml@main")
