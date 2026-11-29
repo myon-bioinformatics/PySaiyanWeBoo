@@ -6723,9 +6723,10 @@ def test_text_tokens_meet_wcag_aa_in_every_theme():
                              ("accent", "bg"), ("accent", "panel")]:
             ratio = _contrast_ratio(t[f"--ui-{text}"], t[f"--ui-{ground}"])
             assert ratio >= 4.5, f"{theme}: --ui-{text} on --ui-{ground} is {ratio:.2f}:1"
-        # Non-text marks such as the fail outline need 3:1.
+        # Error text and count badges use --ui-danger as text, so it also needs 4.5:1 on both grounds.
         for ground in ("bg", "panel"):
-            assert _contrast_ratio(t["--ui-danger"], t[f"--ui-{ground}"]) >= 3, f"{theme}: --ui-danger on --ui-{ground}"
+            ratio = _contrast_ratio(t["--ui-danger"], t[f"--ui-{ground}"])
+            assert ratio >= 4.5, f"{theme}: --ui-danger on --ui-{ground} is {ratio}:1"
 
 
 # ═══ 🔁 generation regressions ════════════════════════════════════════════════════════════════════════════
