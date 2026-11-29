@@ -3166,6 +3166,54 @@ def checkbox(label: str, *, id: str, checked: bool = False) -> str:
             f'{" checked" if checked else ""}> {escape(label)}</label>')
 
 
+def switch_html(label: str, *, id: str, checked: bool = False, disabled: bool = False, on: str = "オン", off: str = "オフ") -> str:
+    """🔘 An on/off switch (#269 02): a native checkbox with ``role="switch"``, so a click, a tap and Space toggle it and a form sends it
+    with no script, and the browser reports its state as ``aria-checked`` (ARIA in HTML leaves that to the checkbox: no attribute is written).
+    The whole label is the touch target; ``on`` / ``off`` are the words shown beside the track, so the state is not colour alone.
+    switch.js (it binds itself) adds Enter, which a checkbox ignores; switch.css draws the track. Text is escaped."""
+    identity = _element_id(id)
+    if not all(isinstance(text, str) and text.strip() for text in (label, on, off)):
+        raise ValueError("a switch needs a label and on/off words")
+    if type(checked) is not bool or type(disabled) is not bool:
+        raise ValueError("a switch's checked and disabled are booleans")
+    return (f'<label class="ui-switch" for="{identity}"><input class="ui-switch-input" type="checkbox" role="switch" id="{identity}" name="{identity}"'
+            f'{" checked" if checked else ""}{" disabled" if disabled else ""}><span>{escape(label)}</span>'
+            f'<span class="ui-switch-state" aria-hidden="true" data-on="{escape(on, quote=True)}" data-off="{escape(off, quote=True)}"></span></label>')
+
+
+_CSS["switch.css"] = (
+    # 🔘 switch_html: the checkbox itself is the track (appearance:none) and its ::before the knob; nothing moves over time, so there is no motion
+    # to reduce. The label row is at least 44px high for a finger; the on/off word comes from data-on / data-off.
+    "@layer components{.ui-switch{display:inline-flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;touch-action:manipulation}"
+    ".ui-switch-input{appearance:none;-webkit-appearance:none;flex:0 0 auto;position:relative;box-sizing:border-box;width:44px;height:24px;margin:0;"
+    "border:2px solid var(--ui-muted);border-radius:12px;background:var(--ui-panel);cursor:pointer}"
+    '.ui-switch-input::before{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--ui-muted)}'
+    ".ui-switch-input:checked{border-color:var(--ui-accent);background:var(--ui-accent)}.ui-switch-input:checked::before{left:22px;background:var(--ui-bg)}"
+    ".ui-switch-input:focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}"
+    ".ui-switch:has(.ui-switch-input:disabled){opacity:.5;cursor:default}.ui-switch-input:disabled{cursor:default}"
+    ".ui-switch-state{min-width:2em;color:var(--ui-muted);font-size:.875em}.ui-switch-state::before{content:attr(data-off)}"
+    ".ui-switch-input:checked~.ui-switch-state::before{content:attr(data-on)}"
+    "@media(forced-colors:active){.ui-switch-input{border-color:CanvasText}.ui-switch-input::before{background:CanvasText}"
+    ".ui-switch-input:checked{background:Highlight}}}\n")
+
+_JS["switch.js"] = r"""/* 🔘 switch_html (#269 02): the switch is a native checkbox with role="switch", so a click, a tap and Space already toggle it without this
+   module, and the browser reports its state as aria-checked. This adds Enter, which a checkbox ignores; a held key toggles once. Nothing stored or sent. */
+const bound=new WeakSet();
+export function bindSwitchKeys(root=document){
+  if(bound.has(root))return root;
+  bound.add(root);
+  root.addEventListener("keydown",event=>{
+    const target=event.target;
+    if(event.key!=="Enter"||event.repeat||event.altKey||event.ctrlKey||event.metaKey||!target.matches('input[type="checkbox"][role="switch"]')||target.disabled)return;
+    event.preventDefault();
+    target.click();
+  });
+  return root;
+}
+if(typeof document!=="undefined")bindSwitchKeys();
+"""
+
+
 def details(summary: str, text: str = "", *, open: bool = False, trusted_html: str | None = None) -> str:
     """Native disclosure, without JS. Pass renderer output via trusted_html explicitly."""
     body = f'<pre class="ui-output">{escape(text)}</pre>' if trusted_html is None else trusted_html
@@ -3183,6 +3231,32 @@ def stat_tiles(items: tuple[tuple[str, object], ...] | tuple[tuple[str, object, 
         tiles.append(f'<article class="ui-card ui-stat"><b class="ui-stat-value">{escape(str(value))}</b>'
                      f'<span class="ui-stat-label">{escape(label)}</span>{hint}</article>')
     return f'<div class="ui-grid ui-stats">{"".join(tiles)}</div>'
+
+
+def skeleton_html(*, lines: int = 3, media: bool = False, label: str = "読み込み中…", id: str | None = None) -> str:
+    """🦴 A loading placeholder that keeps the outline of what is coming (#269 06): ``lines`` bars of text height (the last one shorter) and,
+    with ``media``, a 16:9 block above them, so the page does not jump when the content lands. The box is ``aria-busy`` and says ``label``
+    (visually hidden) to a screen reader; the bars are ``aria-hidden``. Nothing shimmers, so there is no motion to reduce. The page replaces
+    the box with its content (or empties it and drops ``aria-busy``). CSS only (skeleton.css): no module."""
+    if type(lines) is not int or not 1 <= lines <= 20:
+        raise ValueError("a skeleton has 1 to 20 lines")
+    if type(media) is not bool:
+        raise ValueError("a skeleton's media is a boolean")
+    if not isinstance(label, str) or not label.strip():
+        raise ValueError("a skeleton needs a label")
+    identity = f' id="{_element_id(id)}"' if id is not None else ""
+    block = '<span class="ui-skeleton-media" aria-hidden="true"></span>' if media else ""
+    return (f'<div class="ui-skeleton" aria-busy="true"{identity}><span class="ui-skeleton-label">{escape(label)}</span>{block}'
+            + '<span class="ui-skeleton-line" aria-hidden="true"></span>' * lines + '</div>')
+
+
+_CSS["skeleton.css"] = (
+    # 🦴 skeleton_html: a bar is one text line (1em high, .6em apart: the 1.6 line height of base.css), the last one 60% wide; a faint --ui-muted, no shimmer.
+    "@layer components{.ui-skeleton{position:relative;display:flex;flex-direction:column;gap:.6em;min-width:0;max-width:100%;padding:.3em 0}"
+    ".ui-skeleton-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}"
+    ".ui-skeleton-line{display:block;height:1em;border-radius:4px;background:var(--ui-muted);opacity:.35}.ui-skeleton-line+.ui-skeleton-line:last-child{width:60%}"
+    ".ui-skeleton-media{display:block;width:100%;aspect-ratio:16/9;border-radius:var(--ui-radius);background:var(--ui-muted);opacity:.35}"
+    "@media(forced-colors:active){.ui-skeleton-line,.ui-skeleton-media{border:1px solid GrayText}}}\n")
 
 
 def _row_statuses(row_statuses: Sequence[str | None] | None, count: int) -> list[str]:
@@ -5961,6 +6035,95 @@ def status_html(text: str = "", *, tone: str = "info", id: str | None = None) ->
     return f'<p class="ui-status" role="status" aria-live="polite" data-ui-status-line{identity}>{escape(text)}</p>'
 
 
+def busy_html(label: str = "読み込み中…", *, trusted_html: str = "", busy: bool = True, done: str = "", id: str | None = None) -> str:
+    """⏳ A busy indicator for any part of a page (#269 04), not only the chat: a polite status line (``role="status"``) that says ``label`` while
+    the work runs, beside the region it is about (``trusted_html``, optional), which carries ``aria-busy`` so a screen reader waits for it.
+    The status line stands outside that region, so its words are still read. Nothing spins: the mark is a still ⏳, so there is no motion
+    to reduce. busy.js turns it off and on: ``setBusy(box, on, text?)``, or a ``ui-busy`` event (``detail: {busy, text}``) on the box or inside
+    it; off says ``done`` (or nothing). Text is escaped; ``trusted_html`` is the caller's markup."""
+    if not all(isinstance(text, str) for text in (label, done, trusted_html)) or not label.strip():
+        raise ValueError("a busy indicator needs a label, and its done text and trusted_html are strings")
+    if type(busy) is not bool:
+        raise ValueError("busy is a boolean")
+    identity = f' id="{_element_id(id)}"' if id is not None else ""
+    return (f'<div class="ui-busy" data-ui-busy="{"on" if busy else "off"}" data-ui-busy-label="{escape(label, quote=True)}" '
+            f'data-ui-busy-done="{escape(done, quote=True)}"{identity}><p class="ui-busy-status" role="status" aria-live="polite">'
+            f'<span class="ui-busy-mark" aria-hidden="true"{"" if busy else " hidden"}>⏳</span><span data-ui-busy-text>{escape(label if busy else done)}</span></p>'
+            f'<div class="ui-busy-body" aria-busy="{"true" if busy else "false"}" data-ui-busy-body>{trusted_html}</div></div>')
+
+
+def _progress_number(value: float | int, what: str) -> str:
+    """A progress number as it was given (``str``: never rounded); booleans, NaN and infinities are refused."""
+    if type(value) not in (int, float) or not math.isfinite(value):
+        raise ValueError(f"a progress {what} is a finite number")
+    return str(value)
+
+
+def progress_html(label: str, *, id: str, value: float | None = None, maximum: float = 1) -> str:
+    """📊 A progress bar for any part of a page (#269 05): a labelled native ``<progress>`` (``role="progressbar"``, whose value, 0 and
+    maximum the browser reports as aria-valuenow / aria-valuemin / aria-valuemax). ``value=None`` is indeterminate (no value: the work has no
+    known end); otherwise 0 <= value <= maximum, and "value / maximum" is written beside the bar exactly as given (never rounded or turned into
+    a percentage), so the amount is not the bar's length alone. Nothing moves over time (an indeterminate bar is still stripes).
+    busy.js updates it: ``setProgress(box, value, maximum?)``, or a ``ui-progress`` event (``detail: {value, max}``)."""
+    identity = _element_id(id)
+    if not isinstance(label, str) or not label.strip():
+        raise ValueError("a progress bar needs a label")
+    top = _progress_number(maximum, "maximum")
+    if maximum <= 0:
+        raise ValueError("a progress maximum is above 0")
+    shown = "" if value is None else _progress_number(value, "value")
+    if value is not None and not 0 <= value <= maximum:
+        raise ValueError("a progress value is between 0 and the maximum")
+    text = f"{shown} / {top}" if shown else ""
+    attrs = f' max="{top}"' + (f' value="{shown}"' if shown else "")
+    return (f'<div class="ui-progress" data-ui-progress><label for="{identity}">{escape(label)}</label>'
+            f'<progress class="ui-progress-bar" id="{identity}"{attrs}>{text}</progress>'
+            f'<output class="ui-progress-text" for="{identity}" aria-hidden="true">{text}</output></div>')
+
+
+_CSS["busy.css"] = (
+    # ⏳ busy_html and 📊 progress_html: still marks only (no spin, no moving stripes), so there is nothing for prefers-reduced-motion to stop.
+    "@layer components{.ui-busy-status{display:flex;align-items:center;gap:.5em;min-height:1.5em;margin:.5rem 0;color:var(--ui-fg)}"
+    ".ui-busy-mark[hidden]{display:none}"
+    ".ui-progress{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 8px;margin:.5rem 0;max-width:100%}"
+    ".ui-progress>label{grid-column:1/-1}.ui-progress-text{min-width:3em;text-align:end;color:var(--ui-muted);font-variant-numeric:tabular-nums}"
+    ".ui-progress-bar{appearance:none;-webkit-appearance:none;width:100%;min-width:0;height:12px;margin:0;border:1px solid var(--ui-muted);"
+    "border-radius:6px;background:var(--ui-panel);color:var(--ui-accent);overflow:hidden}"
+    ".ui-progress-bar::-webkit-progress-bar{background:transparent}.ui-progress-bar::-webkit-progress-value{background:var(--ui-accent)}"
+    ".ui-progress-bar::-moz-progress-bar{background:var(--ui-accent)}"
+    ".ui-progress-bar:indeterminate{background:repeating-linear-gradient(135deg,var(--ui-panel) 0 6px,var(--ui-muted) 6px 9px)}"
+    ".ui-progress-bar:indeterminate::-moz-progress-bar{animation:none;background:transparent}"
+    "@media(forced-colors:active){.ui-progress-bar{border-color:CanvasText}}}\n")
+
+_JS["busy.js"] = r"""/* ⏳ busy_html and 📊 progress_html (#269 04/05): setBusy and setProgress, and the ui-busy / ui-progress events for pages that do not import
+   this module (dispatch one on the box or inside it). Numbers are written as given, never rounded. Nothing stored or sent. */
+export function setBusy(box,on,text){
+  const body=box.querySelector("[data-ui-busy-body]"),line=box.querySelector("[data-ui-busy-text]"),mark=box.querySelector(".ui-busy-mark");
+  box.dataset.uiBusy=on?"on":"off";
+  body.setAttribute("aria-busy",on?"true":"false");
+  mark.hidden=!on;
+  line.textContent=typeof text==="string"?text:(on?box.dataset.uiBusyLabel:box.dataset.uiBusyDone);
+  return box;
+}
+export function setProgress(box,value,max){
+  const bar=box.querySelector("progress"),out=box.querySelector("output");
+  if(max!==undefined){
+    if(!Number.isFinite(max)||max<=0)throw new RangeError("a progress maximum is a finite number above 0");
+    bar.max=max;
+  }
+  if(value===null||value===undefined){bar.removeAttribute("value");out.textContent="";bar.textContent="";return box}
+  if(!Number.isFinite(value)||value<0||value>bar.max)throw new RangeError("a progress value is between 0 and the maximum");
+  bar.value=value;
+  out.textContent=bar.textContent=`${value} / ${bar.max}`;
+  return box;
+}
+if(typeof document!=="undefined"){
+  document.addEventListener("ui-busy",event=>{const box=event.target.closest("[data-ui-busy]");if(box)setBusy(box,Boolean(event.detail&&event.detail.busy),event.detail&&event.detail.text)});
+  document.addEventListener("ui-progress",event=>{const box=event.target.closest("[data-ui-progress]");if(box)setProgress(box,event.detail&&event.detail.value,event.detail&&event.detail.max)});
+}
+"""
+
+
 # One row per part of a pager: (part, emoji, action, the variants that show it), in the order they stand. Every variant is in the markup and the
 # stylesheet shows one, so setting data-ui-pager switches it with no reload: ⬅️ 1/N ➡️ (arrows), ⏮️ ⬅️ 1/N ➡️ ⏭️ (ends), a cross-key with
 # ⬆️ first and ⬇️ last around 1/N (dpad), one ● per page (dots), a range (slider) or a rotary dial (dial, turned by dial.js). A new variant is a word.
@@ -6311,14 +6474,18 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     # does not bind itself on load, "spec" when the builder wants a checked spec, and "classic" for a classic script (not an ES module).
     # Specs and keyword arguments pass through to the builder.
     "dial": {"html": "dial_html", "css": ("dial.css",), "js": ("dial.js",)},
+    "skeleton": {"html": "skeleton_html", "css": ("skeleton.css",), "js": ()},
     "gaze-avatar": {"html": "gaze_avatar_html", "css": ("gaze_avatar_css",), "js": ("gaze-avatar.js",)},
     "stage": {"html": "stage_html", "css": ("stage.css",), "js": ()},
     "status": {"html": "status_html", "css": ("status.css",), "js": ()},
+    "busy": {"html": "busy_html", "css": ("busy.css",), "js": ("busy.js",)},
+    "progress": {"html": "progress_html", "css": ("busy.css",), "js": ("busy.js",)},
     "pager": {"html": "pager_html", "css": ("pager.css", "dial.css"), "js": ("dial.js", "pager.js")},
     "scroll": {"html": "scroll_html", "css": ("scroll.css",), "js": ("scroll.js",)},
     "seed-dial": {"html": "seed_dial_html", "css": (), "js": ("theme.js",), "mount": "bindSeed();"},
     "theme-switch": {"html": "theme_switch_html", "css": (), "js": ("theme.js",), "mount": "bindTheme();"},
     "labels-switch": {"html": "labels_switch_html", "css": (), "js": ("ui.js",), "mount": "bindLabels();"},
+    "switch": {"html": "switch_html", "css": ("switch.css",), "js": ("switch.js",)},
     "toolbar": {"html": "toolbar_html", "css": ("toolbar.css",), "js": ("ui.js",), "spec": "toolbar_validate"},
     "coordinates": {"html": "coordinates_html", "css": ("coordinates.css",), "js": ("coordinates.js",)},
     "door": {"html": "door_html", "css": ("door.css",), "js": ("door.js",)},

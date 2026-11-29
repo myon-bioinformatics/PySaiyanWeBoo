@@ -1123,6 +1123,78 @@ class StagePagerBrowserTests(unittest.TestCase):
             server.shutdown()
 
 
+class SwitchBrowserTests(unittest.TestCase):
+    """🔘 switch_html (#269 02) on a phone (mobile-390x844, touch) and a PC (desktop-1440x900): a tap or a click on the track or the words,
+    Space and Enter toggle it, the role is switch and the state its aria-checked, a disabled one stays put, and without scripts it is still a checkbox."""
+
+    def test_the_switch_toggles_by_touch_click_and_keys_on_both_sizes(self):
+        parts = ui.component_parts('switch', '通知', id='notify')
+        locked = ui.switch_html('機内モード', id='locked', checked=True, disabled=True, on='ON', off='OFF')
+        body = ('<main class="ui-page"><form id="form">' + parts['html'] + '<br>' + locked + '</form></main>'
+                + ui.module_script(parts['js'] + 'window.changes=0;document.getElementById("notify").addEventListener("change",()=>changes++);'))
+        server, origin = serve_pages({'switch.html': render_document(trusted_html=body, title='Switch', css=bundled_css()),
+                                      'plain.html': render_document(trusted_html='<main class="ui-page">' + parts['html'] + '</main>', title='Switch', css=bundled_css())})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for name, viewport, touch in (('mobile-390x844', {'width': 390, 'height': 844}, True), ('desktop-1440x900', {'width': 1440, 'height': 900}, False)):
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/switch.html')
+                            switch = page.get_by_role('switch', name='通知')
+                            word = lambda: page.locator('#notify ~ .ui-switch-state').evaluate('e => getComputedStyle(e, "::before").content')
+                            press = (lambda target: target.tap()) if touch else (lambda target: target.click())
+                            expect(switch).not_to_be_checked()
+                            self.assertEqual(word(), '"オフ"')                                   # the state in words, not colour alone
+                            press(switch)
+                            expect(switch).to_be_checked()
+                            self.assertEqual(word(), '"オン"')
+                            press(page.locator('label[for=notify] > span').first)                 # the label is the target too
+                            expect(switch).not_to_be_checked()
+                            switch.focus()
+                            page.keyboard.press('Space')
+                            expect(switch).to_be_checked()
+                            page.keyboard.press('Enter')                                          # switch.js: Enter as well
+                            expect(switch).not_to_be_checked()
+                            page.keyboard.press('Control+Enter')                                  # a shortcut is left to the page
+                            expect(switch).not_to_be_checked()
+                            page.keyboard.down('Enter')
+                            page.keyboard.down('Enter')                                           # held: one toggle, not a flicker
+                            page.keyboard.up('Enter')
+                            expect(switch).to_be_checked()
+                            self.assertEqual(page.evaluate('changes'), 5)
+                            self.assertEqual(page.locator('#form').evaluate('f => [...new FormData(f).keys()]'), ['notify'])   # a form sends it
+                            frozen = page.get_by_role('switch', name='機内モード')
+                            expect(frozen).to_be_checked()
+                            expect(frozen).to_be_disabled()
+                            frozen.focus()
+                            page.keyboard.press('Enter')
+                            expect(frozen).to_be_checked()
+                            row = page.locator('label[for=notify]').bounding_box()
+                            self.assertGreaterEqual(row['height'], 44)                            # a finger's target
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+                            self.assertEqual(errors, [])
+                            context.close()
+                    context = browser.new_context(java_script_enabled=False, viewport={'width': 390, 'height': 844})
+                    page = context.new_page()
+                    page.goto(origin + '/plain.html')
+                    switch = page.get_by_role('switch', name='通知')
+                    switch.click()
+                    expect(switch).to_be_checked()                                                # no script: still a checkbox
+                    switch.focus()
+                    page.keyboard.press('Space')
+                    expect(switch).not_to_be_checked()
+                    context.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+
+
 class FacetFilterBrowserTests(unittest.TestCase):
     """records.js: a select facet and a checkbox facet filter the same rows as the text box and the status, all at once."""
 
@@ -1558,6 +1630,73 @@ class FormatLabBrowserTests(unittest.TestCase):
             server.shutdown()
 
 
+class BusyProgressBrowserTests(unittest.TestCase):
+    """⏳ busy_html (#269 04) and 📊 progress_html (#269 05) outside the chat, on a phone (mobile-390x844) and a PC (desktop-1440x900): the status line
+    is read while the region is aria-busy and says the done text after, the bar is a progressbar whose value, 0 and maximum reach the accessibility
+    tree, value / maximum is written beside it as given, and indeterminate drops the value. Pages without an import use the ui-busy / ui-progress events."""
+
+    def test_busy_and_progress_on_both_sizes(self):
+        busy = ui.component_parts('busy', '写真を読み込み中…', trusted_html='<ul id="photos"><li>1</li></ul>', done='読み込みました', id='photos-busy')
+        progress = ui.component_parts('progress', '書き出し', id='export', value=0, maximum=8)
+        body = ('<main class="ui-page">' + busy['html'] + progress['html'] + '</main>'
+                + ui.module_script(busy['js'] + 'window.setProgress=setProgress;'))
+        server, origin = serve_pages({'busy.html': render_document(trusted_html=body, title='Busy and progress', css=bundled_css())})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for name, viewport, touch in (('mobile-390x844', {'width': 390, 'height': 844}, True), ('desktop-1440x900', {'width': 1440, 'height': 900}, False)):
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/busy.html')
+                            cdp = context.new_cdp_session(page)
+                            def ax(role):
+                                nodes = [n for n in cdp.send('Accessibility.getFullAXTree')['nodes'] if n.get('role', {}).get('value') == role and not n.get('ignored')]
+                                return [{'name': n.get('name', {}).get('value'), 'value': n.get('value', {}).get('value'),
+                                         **{p['name']: p['value'].get('value') for p in n.get('properties', []) if p['name'] in ('valuemin', 'valuemax', 'busy')}} for n in nodes]
+                            fire = lambda selector, kind, detail: page.locator(selector).evaluate(
+                                '(e, [kind, detail]) => e.dispatchEvent(new CustomEvent(kind, {bubbles: true, detail}))', [kind, detail])
+                            status = page.get_by_role('status')
+                            expect(status).to_match_aria_snapshot('- status: 写真を読み込み中…')            # the mark is aria-hidden
+                            expect(page.locator('#photos-busy [data-ui-busy-body]')).to_have_attribute('aria-busy', 'true')
+                            self.assertTrue(page.locator('.ui-busy-mark').is_visible())
+                            fire('#photos', 'ui-busy', {'busy': False})   # an event from inside the region
+                            expect(status).to_match_aria_snapshot('- status: 読み込みました')
+                            expect(page.locator('#photos-busy [data-ui-busy-body]')).to_have_attribute('aria-busy', 'false')
+                            self.assertFalse(page.locator('.ui-busy-mark').is_visible())
+                            fire('#photos-busy', 'ui-busy', {'busy': True, 'text': 'もう一度…'})
+                            expect(status).to_match_aria_snapshot('- status: もう一度…')
+                            bar = page.get_by_role('progressbar', name='書き出し')
+                            expect(bar).to_have_count(1)
+                            text = page.locator('.ui-progress-text')
+                            expect(text).to_have_text('0 / 8')
+                            self.assertEqual(ax('progressbar'), [{'name': '書き出し', 'value': 0, 'valuemin': 0, 'valuemax': 8}])
+                            fire('#export', 'ui-progress', {'value': 3})
+                            expect(text).to_have_text('3 / 8')
+                            self.assertEqual(ax('progressbar')[0]['value'], 3)
+                            page.evaluate('setProgress(document.querySelector("[data-ui-progress]"), 0.1 + 0.2, 1)')
+                            expect(text).to_have_text('0.30000000000000004 / 1')                     # as given, never rounded
+                            fire('#export', 'ui-progress', {'value': None})
+                            expect(text).to_have_text('')
+                            self.assertTrue(page.locator('#export').evaluate('e => e.matches(":indeterminate") && !e.hasAttribute("value")'))
+                            self.assertIsNone(ax('progressbar')[0]['value'])                        # indeterminate: no aria-valuenow
+                            self.assertEqual(page.evaluate("() => { const box = document.querySelector('[data-ui-progress]'), out = []; "
+                                "for (const args of [[2, 0], [Number.NaN], [-1], [9]]) { try { setProgress(box, ...args) } catch (e) { out.push(e.name) } } return out }"), ['RangeError'] * 4)
+                            self.assertEqual(page.evaluate('getComputedStyle(document.querySelector("#export")).animationName'), 'none')
+                            width = page.locator('#export').bounding_box()['width']
+                            self.assertGreater(width, viewport['width'] / 2 if touch else 400)
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+                            self.assertEqual(errors, [])
+                            context.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+
+
 class TableBrowserTests(unittest.TestCase):
     """component_document("table", spec): an escaped table in its own scroller, styled by shell.css under every theme, no script.
     The GIF walks the themes and scrolls the table sideways on a phone; ``PSWB_GIFS="DIR [--prefix P] [--suffix S] [--timestamp] [--git-commit] [--force]"``
@@ -1737,6 +1876,51 @@ class ShowcaseBrowserTests(unittest.TestCase):
             server.server_close()
 
 
+
+
+class SkeletonBrowserTests(unittest.TestCase):
+    """🦴 skeleton_html (#269 06) on a phone (mobile-390x844) and a PC (desktop-1440x900): the box is busy and says only its label, the bars keep
+    text lines' pitch and stay inside the box, the media block keeps 16:9, the last bar is shorter, nothing moves, and the content takes its place."""
+
+    def test_the_placeholder_keeps_its_outline_on_both_sizes(self):
+        parts = ui.component_parts('skeleton', lines=3, media=True, label='記事を読み込み中…', id='post')
+        self.assertEqual(parts['js'], '')
+        body = '<main class="ui-page"><article class="ui-card" id="card">' + parts['html'] + '</article><p id="after">後ろの段落</p></main>'
+        server, origin = serve_pages({'skeleton.html': render_document(trusted_html=body, title='Skeleton', css=bundled_css())})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for name, viewport in (('mobile-390x844', {'width': 390, 'height': 844}), ('desktop-1440x900', {'width': 1440, 'height': 900})):
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=viewport['width'] < 400)
+                            page = context.new_page()
+                            page.goto(origin + '/skeleton.html')
+                            box = page.locator('#post')
+                            expect(box).to_have_attribute('aria-busy', 'true')
+                            expect(page.locator('#card')).to_match_aria_snapshot('- article: 記事を読み込み中…')   # the bars are hidden from AT
+                            outer = box.bounding_box()
+                            media = page.locator('.ui-skeleton-media').bounding_box()
+                            self.assertAlmostEqual(media['width'] / media['height'], 16 / 9, delta=0.02)
+                            bars = [b.bounding_box() for b in page.locator('.ui-skeleton-line').all()]
+                            size = page.evaluate('parseFloat(getComputedStyle(document.querySelector(".ui-skeleton-line")).height)')
+                            self.assertEqual([round(b['height'], 1) for b in bars], [round(size, 1)] * 3)
+                            pitch = [bars[i + 1]['y'] - bars[i]['y'] for i in range(2)]
+                            self.assertAlmostEqual(pitch[0], size * 1.6, delta=1)                 # one text line of base.css's 1.6
+                            self.assertAlmostEqual(pitch[1], pitch[0], delta=0.5)
+                            self.assertTrue(all(outer['x'] <= b['x'] and b['x'] + b['width'] <= outer['x'] + outer['width'] + 0.5 for b in bars + [media]))
+                            self.assertAlmostEqual(bars[2]['width'], bars[0]['width'] * 0.6, delta=1)
+                            self.assertEqual(page.evaluate('[...document.querySelectorAll(".ui-skeleton *")].map(e => getComputedStyle(e).animationName)'), ['none'] * 5)
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+                            before = page.locator('#after').bounding_box()['y']
+                            page.locator('#card').evaluate('e => e.innerHTML = `<p>${"本文".repeat(2)}</p>`')   # the content lands in its place
+                            expect(page.locator('#post')).to_have_count(0)
+                            self.assertLess(page.locator('#after').bounding_box()['y'], before)
+                            context.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
 
 
 class ShelfBrowserTests(unittest.TestCase):
