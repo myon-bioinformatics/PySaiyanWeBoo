@@ -106,6 +106,8 @@ Place the button wherever needed and include the CSS and module once per page.
 
 🪟 `sheet_html(trusted_html, id=, title=, open_label="Open", close_label="Close")` is a button and the bottom sheet it opens: a modal `<dialog>` held to the bottom edge, full width on a phone and up to 640px in the middle on a PC (#269 15). `sheet.js` (it binds itself, `bindSheets()`; `openSheet(dialog)` opens one from a script) keeps Tab and Shift+Tab inside it; ✕ (a `method="dialog"` form, so it works with no script too), Esc and a tap or click on the backdrop close it, and the focus goes back to the button. `component_parts("sheet", html, id=..., title=...)` gives the HTML, `sheet.css` and the module.
 
+📣 `notice_html(text, label="Notice", tone="info", href=, link_label="Details", pinned=False, id=)` is a notice band (#269 投稿3-19): a bold label, the text and, with `href` (a relative path or an http(s) address), a link at least 44px to tap, click or reach with Tab and Enter. It stands still (no marquee, no scrolling text) and wraps onto more lines on a phone; `tone="warn"` uses the danger colour, `pinned` keeps it at the bottom of the window while the page scrolls. A region named by its label; CSS only.
+
 App shell: `showcase_document(spec)` (`web-ui-showcase/1`, example in `EXAMPLES["showcase"]`, generated as `examples/showcase.html`) builds a header, a
 rail (256 px at 1200+, 80 px from 900) or bottom bar (narrower) and sections that switch through radio buttons: no reload, and no script for
 switching. Classes `ui-shell*`, `ui-rail*`, `ui-bottom-*`, `ui-icon-button`; the optional favorite button uses `bindToggles` from ui.js (memory only)

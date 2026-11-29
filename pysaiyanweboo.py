@@ -6291,6 +6291,29 @@ if(typeof document!=="undefined"){
 """
 
 
+def notice_html(text: str, *, label: str = "Notice", tone: str = "info", href: str | None = None, link_label: str = "Details",
+                pinned: bool = False, id: str | None = None) -> str:
+    """📣 A notice band (#269 投稿3-19): a bold ``label``, the ``text`` and, with ``href`` (a relative path or an http(s) address), a link
+    ``link_label`` at least 44px tall to tap. It stands still — no marquee, no scrolling text: the text wraps onto more lines on a narrow
+    screen. ``tone="warn"`` takes the danger colour instead of the accent; ``pinned`` keeps the band at the bottom of the window while the
+    page scrolls. A ``region`` named by the label; everything is escaped. CSS only (notice.css)."""
+    if tone not in ("info", "warn"):
+        raise ValueError('a notice tone is "info" or "warn"')
+    link = "" if href is None else f'<a class="ui-notice-link" href="{escape(_door_href(href), quote=True)}">{escape(link_label)}</a>'
+    attrs = ("" if id is None else f' id="{_element_id(id)}"') + (' data-ui-tone="warn"' if tone == "warn" else "") + (" data-ui-pinned" if pinned else "")
+    return (f'<section class="ui-notice" role="region" aria-label="{escape(label, quote=True)}"{attrs}>'
+            f'<strong class="ui-notice-label">{escape(label)}</strong><span class="ui-notice-text">{escape(text)}</span>{link}</section>')
+
+
+_CSS["notice.css"] = (
+    "@layer components{.ui-notice{--ui-notice:var(--ui-accent);display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;"
+    "background:color-mix(in srgb,var(--ui-notice) 14%,var(--ui-bg));border:solid var(--ui-notice);border-width:2px 0;padding:.5rem 1rem;"
+    "margin:1rem 0;overflow-wrap:anywhere}.ui-notice[data-ui-tone=warn]{--ui-notice:var(--ui-danger)}"
+    ".ui-notice[data-ui-pinned]{position:sticky;bottom:0}.ui-notice-text{flex:1 1 12rem;min-width:0}"
+    ".ui-notice-link{display:inline-flex;align-items:center;min-height:44px;min-width:44px;padding:0 .5rem;font-weight:600}"
+    ".ui-notice-link:focus-visible{outline:3px solid var(--ui-fg);outline-offset:2px}}\n")
+
+
 # One row per part of a pager: (part, emoji, action, the variants that show it), in the order they stand. Every variant is in the markup and the
 # stylesheet shows one, so setting data-ui-pager switches it with no reload: ⬅️ 1/N ➡️ (arrows), ⏮️ ⬅️ 1/N ➡️ ⏭️ (ends), a cross-key with
 # ⬆️ first and ⬇️ last around 1/N (dpad), one ● per page (dots), a range (slider) or a rotary dial (dial, turned by dial.js). A new variant is a word.
@@ -6789,6 +6812,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "imagestudio": {"html": "imagestudio_html", "css": ("imagestudio.css",), "js": ("imagestudio.js",)},
     "shelf": {"html": "shelf_html", "css": ("shelf.css",), "js": ("shelf.js",)},
     "photo": {"html": "photo_html", "css": ("photo.css",), "js": ("photo.js",)},
+    "notice": {"html": "notice_html", "css": ("notice.css",), "js": ()},
     "studio": {"html": "studio_html", "css": ("studio.css",), "js": ("composition.js", "studio-audio.js")},
     "source": {"html": "source_panel_html", "css": ("source.css",), "js": ("source.js",)},
     "chat": {"html": "chat_html", "css": ("chat.css", "busy.css"), "js": ("chat.js",)},   # busy.css: its gauge is the shared progress bar

@@ -6879,6 +6879,7 @@ def args_for(name):
             "toolbar": ((_TOOLBAR,), {"candidates_id": "cands"}),
             "sheet": (("<p>Pick one</p>",), {"id": "pick", "title": "Pick"}),
             "views": (([{"source": "tools/#a", "document": "<p>a</p>", "about": "A."}],), {"home": {"title": "🧰"}}),
+            "notice": (("Maintenance tonight.",), {"href": "news/"}),
             "journal": (({"id": "j", "fields": [{"name": "at", "label": "📅", "kind": "datetime"}, {"name": "what", "label": "📝", "kind": "text"}]},), {}),
             "rows": ((["Alpha", "Beta"],), {"label": "Layers"}),
             "pylab": ((), {"sources": "python.json", "module": "lab", "pyodide": "https://cdn.jsdelivr.net/npm/pyodide@314.0.8/full/"})}.get(name, ((), {}))
@@ -6905,6 +6906,26 @@ def test_every_component_gives_html_css_and_a_module_that_mounts(name):
         assert "export function setCurrentItem(" in parts["js"]
     else:                                                                                           # the module binds itself when a page loads it
         assert any(sign in parts["js"] for sign in ('if(typeof document!=="undefined")', "DOMContentLoaded", "if(rootNode)mount(rootNode)", "addEventListener("))
+
+
+def test_a_notice_band_has_a_label_text_and_an_optional_link():
+    """📣 notice_html (#269 投稿3-19): a region named by its label, escaped text, a link only with a safe href; warn and pinned are attributes."""
+    assert ui.notice_html("Maintenance <tonight>") == (
+        '<section class="ui-notice" role="region" aria-label="Notice"><strong class="ui-notice-label">Notice</strong>'
+        '<span class="ui-notice-text">Maintenance &lt;tonight&gt;</span></section>')
+    assert ui.notice_html("t", label='お知らせ "1"', tone="warn", href="news/?a=1&b=2", link_label="<詳細>", pinned=True, id="n1") == (
+        '<section class="ui-notice" role="region" aria-label="お知らせ &quot;1&quot;" id="n1" data-ui-tone="warn" data-ui-pinned>'
+        '<strong class="ui-notice-label">お知らせ &quot;1&quot;</strong><span class="ui-notice-text">t</span>'
+        '<a class="ui-notice-link" href="news/?a=1&amp;b=2">&lt;詳細&gt;</a></section>')
+    parts = ui.component_parts("notice", "x")
+    assert parts["css"] == ui.css_source("notice.css") and parts["js"] == ""
+    assert not re.search(r"animation|marquee|transition|@keyframes", parts["css"])                        # it never moves
+
+
+@pytest.mark.parametrize("kwargs,word", [({"tone": "alert"}, "tone"), ({"href": "javascript:alert(1)"}, "href"), ({"id": "1"}, "element id")])
+def test_a_notice_band_refuses(kwargs, word):
+    with pytest.raises(ValueError, match=re.escape(word)):
+        ui.notice_html("t", **kwargs)
 
 
 CHROME = {"board": {"title": "TOOLS", "items": [{"text": "🎞 GIF工房"}, {"text": "🚌 次の便", "at": "09:30"}]}, "home": "../../index.html#tools",
