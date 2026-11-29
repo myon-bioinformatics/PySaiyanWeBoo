@@ -96,6 +96,7 @@ Pass `gaze_label="Blink"` to an existing `front_document(...)` call to add the f
 The component defaults to the accessible name `Blink`. For a standalone HTML page, call `component_document("gaze-avatar")` or run
 `python -S pysaiyanweboo.py --component gaze-avatar > avatar.html`.
 For a custom layout, `component_parts("gaze-avatar")` returns the button HTML, CSS and JavaScript as strings.
+💬 `gaze_avatar_html(speaks="id", lines=[...])` lets the face talk through any element (#269 idea A): a bubble, a card, a text frame or a plain paragraph, with no dependency on a bubble component. Each tap, click, Enter or Space writes the next line into the element's `[data-ui-slot]` (or the element itself), shows it if it was `hidden` and makes it `aria-live="polite"`. Page code can say anything else, text or a DOM node, with `face.dispatchEvent(new CustomEvent("ui-gaze-say", {detail}))`. The words appear at once, without motion.
 Place the button wherever needed and include the CSS and module once per page.
 
 `scroll_html(trusted_html, label=, kind="row"|"table")` marks a region that scrolls sideways; `scroll.js` (it binds itself, `bindScroll()`) adds ‹ › buttons, edge fades and, for tables, a second scrollbar on top, and `scroll.css` draws them from the tokens. It came from the parent repository's observatory, so pages do not keep their own copy: `component_parts("scroll", html, label=...)` gives the HTML, the stylesheet and the module from Python.
