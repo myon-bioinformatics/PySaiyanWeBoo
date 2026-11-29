@@ -2116,8 +2116,8 @@ def highlight_html(text: str, phrases: Sequence[str] = (), *, tone: str = "accen
     first, never overlapping) becomes ``<mark class="ui-highlight">``; with no phrases the whole text is marked. The text is escaped.
     highlight.css mixes the theme's accent (``tone="warn"``: ``--ui-danger``) into the background, so the words keep the theme's
     text colour and contrast, a marker broken over two lines is drawn on both, and forced-colors mode uses Mark/MarkText. No script, no motion."""
-    if not isinstance(text, str):
-        raise ValueError("highlighted text is a string")
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("highlighted text is a nonempty string")
     if tone not in ("accent", "warn"):
         raise ValueError('a highlight tone is "accent" or "warn"')
     if not isinstance(phrases, (list, tuple)) or not all(isinstance(p, str) and p for p in phrases):

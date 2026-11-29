@@ -6985,14 +6985,14 @@ def test_a_highlight_marks_each_phrase_with_the_themes_marker():
     assert ui.highlight_html("abcab", ("ab", "abc")) == '<mark class="ui-highlight">abc</mark><mark class="ui-highlight">ab</mark>'   # longest first
     assert ui.highlight_html("a.b a+b", ["a.b"]) == '<mark class="ui-highlight">a.b</mark> a+b'                                     # phrases are literal
     assert ui.highlight_html("Deadline <b>", tone="warn") == '<mark class="ui-highlight" data-ui-tone="warn">Deadline &lt;b&gt;</mark>'
-    assert ui.highlight_html("none here", ["x", "x"]) == "none here" and ui.highlight_html("", []) == '<mark class="ui-highlight"></mark>'
+    assert ui.highlight_html("none here", ["x", "x"]) == "none here"
     parts = ui.component_parts("highlight", "Key", ["Key"])
     assert parts == {"html": '<mark class="ui-highlight">Key</mark>', "css": ui.css_source("highlight.css"), "js": ""}
     assert "box-decoration-break:clone" in parts["css"] and "forced-colors:active" in parts["css"] and "animation" not in parts["css"]
 
 
 @pytest.mark.parametrize("args,kwargs,word", [
-    ((None,), {}, "a string"), (("t", "phrase"), {}, "list of non-empty"), (("t", [""]), {}, "list of non-empty"), (("t", [1]), {}, "list of non-empty"),
+    ((None,), {}, "a nonempty string"), (("",), {}, "a nonempty string"), ((" \n",), {}, "a nonempty string"), (("", ["a"]), {}, "a nonempty string"), (("t", "phrase"), {}, "list of non-empty"), (("t", [""]), {}, "list of non-empty"), (("t", [1]), {}, "list of non-empty"),
     (("t", {"a"}), {}, "list of non-empty"), (("t",), {"tone": "red"}, "tone"),
 ])
 def test_a_highlight_refuses(args, kwargs, word):
