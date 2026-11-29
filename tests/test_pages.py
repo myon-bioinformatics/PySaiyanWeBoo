@@ -7129,7 +7129,10 @@ def test_a_conclusion_box_has_a_title_and_a_body():
     assert parts["css"] == ui.css_source("conclusion.css") and parts["js"] == "" and "animation" not in parts["css"]
 
 
-@pytest.mark.parametrize("args,kwargs,word", [(("t",), {"trusted_html": "<b>t</b>"}, "not both"), (("t",), {"tone": "info"}, "tone")])
+@pytest.mark.parametrize("args,kwargs,word", [
+    (("t",), {"trusted_html": "<b>t</b>"}, "not both"), (("t",), {"tone": "info"}, "tone"), ((), {}, "needs text"), (("",), {"trusted_html": ""}, "needs text"),
+    (("t",), {"title": ""}, "title is nonempty"), (("t",), {"title": "  "}, "title is nonempty"), (("t",), {"title": None}, "title is nonempty"),
+])
 def test_a_conclusion_box_refuses(args, kwargs, word):
     with pytest.raises(ValueError, match=re.escape(word)):
         ui.conclusion_html(*args, **kwargs)

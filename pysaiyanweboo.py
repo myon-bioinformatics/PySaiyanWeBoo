@@ -3255,6 +3255,10 @@ def conclusion_html(text: str = "", *, trusted_html: str | None = None, title: s
     CSS only, nothing moves."""
     if trusted_html is not None and text:
         raise ValueError("pass either text or trusted_html, not both")
+    if not text and not trusted_html:
+        raise ValueError("a conclusion needs text or trusted_html")
+    if not isinstance(title, str) or not title.strip():
+        raise ValueError("a conclusion title is nonempty text")
     if tone not in ("accent", "warn"):
         raise ValueError('a conclusion tone is "accent" or "warn"')
     body = f"<p>{escape(text)}</p>" if trusted_html is None else trusted_html
@@ -3265,7 +3269,7 @@ def conclusion_html(text: str = "", *, trusted_html: str | None = None, title: s
 
 _CSS["conclusion.css"] = (
     "@layer components{.ui-conclusion{--ui-conclusion:var(--ui-accent);background:color-mix(in srgb,var(--ui-conclusion) 10%,var(--ui-bg));"
-    "border:1px solid var(--ui-conclusion);border-left-width:.4rem;border-radius:var(--ui-radius);padding:.75rem 1rem;margin:1.5rem 0;overflow-wrap:anywhere}"
+    "border:1px solid var(--ui-conclusion);border-inline-start-width:.4rem;border-radius:var(--ui-radius);padding:.75rem 1rem;margin:1.5rem 0;overflow-wrap:anywhere}"
     ".ui-conclusion[data-ui-tone=warn]{--ui-conclusion:var(--ui-danger)}"
     ".ui-conclusion-title{margin:0 0 .35rem;font-size:1.05em}.ui-conclusion>:last-child{margin-bottom:0}}\n")
 

@@ -3892,6 +3892,9 @@ class ConclusionBrowserTests(unittest.TestCase):
                                                           " b.firstElementChild.getBoundingClientRect().top - b.getBoundingClientRect().top,"
                                                           " parseFloat(getComputedStyle(b.firstElementChild).fontSize) / parseFloat(getComputedStyle(b.lastElementChild).fontSize)] }")
                             self.assertEqual(style[:2], ['6px', '1px'])
+                            page.evaluate("document.documentElement.dir = 'rtl'")                      # the bar is on the starting edge
+                            self.assertEqual(boxes.nth(0).evaluate("b => [getComputedStyle(b).borderRightWidth, getComputedStyle(b).borderLeftWidth]"), ['6px', '1px'])
+                            page.evaluate("document.documentElement.dir = 'ltr'")
                             self.assertGreaterEqual(int(style[2]), 700)
                             self.assertLess(abs(style[3] + 1 + 12), 1)                                    # no stray margin under the body ...
                             self.assertLess(abs(style[4] - 1 - 12), 1)                                    # ... or over the title
