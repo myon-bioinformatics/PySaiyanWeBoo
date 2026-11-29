@@ -948,7 +948,11 @@ class DoorTests(unittest.TestCase):
                 pysaiyanweboo.door_html(DOOR, **bad)
         css = pysaiyanweboo.css_source("door.css")
         self.assertIn("body:has(>.ui-door-foot){min-height:100dvh}.ui-door-foot{position:sticky;top:calc(100dvh - 56px - 1px);bottom:0;z-index:32;", css)   # a short page too
-        self.assertEqual([int(px) % 8 for px in re.findall(r"(\d+)px", css[css.index(".ui-door-foot{"):]) if px != "1"], [0] * 6)
+        self.assertEqual([int(px) % 8 for px in re.findall(r"(\d+)px", css[css.index(".ui-door-foot{"):]) if px != "1"], [0] * 7)
+        self.assertIn(".ui-door-foot select{text-overflow:ellipsis}@media(max-width:480px){.ui-door-foot .ui-door-size{display:none}}", css)   # 📱 the name has 📦's room
+        door = pysaiyanweboo.js_source("door.js")                           # 📱 and there a heading that leads a name is its emoji; the row it showed stays
+        self.assertIn('narrow=matchMedia("(max-width:480px)")', door)
+        self.assertIn('box.addEventListener("ui-lang",again);narrow.addEventListener("change",again)', door)
 
     def test_a_door_names_its_pages_by_the_headings_above_them(self):
         """🚪 page_doors reads a page's one-step links with the headings they stand under (three names at most: path's two and the
