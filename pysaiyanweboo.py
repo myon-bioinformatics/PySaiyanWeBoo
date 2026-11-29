@@ -19234,11 +19234,19 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
    const m=/^(.+)-part-\d+$/.exec(want),at=m&&document.getElementById(want);
    if(at)at.scrollIntoView();else if(m&&m[1]!==name&&m[1]!==el.id&&document.getElementById(m[1])){pend=want;location.replace('#'+m[1])}};
  place();
- let fav=(Array.isArray(kept.fav)?kept.fav:[]).filter(f=>f&&typeof f.label==='string'&&typeof f.href==='string'&&/^(\/(?!\/)|https:\/\/)/.test(f.href)).slice(-32);
+ let fav=(Array.isArray(kept.fav)?kept.fav:[]).filter(f=>f&&typeof f.label==='string'&&typeof f.href==='string'&&/^(\/(?!\/)|https:\/\/)/.test(f.href));
+ const removed=new Set(Array.isArray(kept.favRemoved)?kept.favRemoved:[]);
+ const notifyRemoval=href=>document.dispatchEvent(new CustomEvent('ui-chrome-fav-remove',{detail:{id:el.id,href}}));
  const words=a=>a.lastChild.textContent,show=()=>{for(const a of spots.querySelectorAll('a')){const on=fav.some(f=>f.href===key(a)),b=a.parentElement.querySelector('.ui-world-star');b.setAttribute('aria-pressed',String(on));b.textContent=on?'★':'☆'}
-  favs.replaceChildren(...fav.map(f=>{const li=row(f.href,f.label.slice(0,80),f.href===here?'📍':''),b=li.querySelector('button');b.setAttribute('aria-pressed','true');b.textContent='★';return li}));say(el)};
+  favs.replaceChildren(...fav.slice(-32).map(f=>{const li=row(f.href,f.label.slice(0,80),f.href===here?'📍':''),b=li.querySelector('button');b.setAttribute('aria-pressed','true');b.textContent='★';return li}));say(el)};
  el.addEventListener('click',e=>{const b=e.target.closest('.ui-world-star'),s=e.target.closest('[data-scroll]');
-  if(b){const a=b.parentElement.querySelector('a'),k=key(a);fav=fav.some(f=>f.href===k)?fav.filter(f=>f.href!==k):[...fav,{href:k,label:k===here?title:title+' › '+words(a)}].slice(-32);show();save({fav})}
+  if(b){const a=b.parentElement.querySelector('a'),k=key(a),item=fav.find(f=>f.href===k);
+   if(item){
+    fav=fav.filter(f=>f.href!==k);
+    if(item.managed){removed.add(k);save({fav,favRemoved:[...removed]})}else save({fav});
+    show();notifyRemoval(k);
+   }else{fav=[...fav,{href:k,label:k===here?title:title+' › '+words(a)}];save({fav});show()}
+  }
   if(s){shut();scrollTo({top:s.dataset.scroll==='top'?0:document.documentElement.scrollHeight,behavior:'smooth'})}
   const act=e.target.closest('[data-chrome-action]');
   if(act){e.preventDefault();send(act,{key:act.dataset.chromeAction})}
@@ -19248,8 +19256,22 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
  document.addEventListener('ui-chrome-fav',e=>{const d=e.detail||{},a=document.createElement('a');if(typeof d.href!=='string'||typeof d.label!=='string')return;
   const href=d.href.trim(),external=/^https:\/\//i.test(href);if(!external&&!/^(#|\/(?!\/))/.test(href))return;
   a.href=href;if(!external&&a.origin!==location.origin)return;
-  const k=key(a),has=fav.some(f=>f.href===k);if(!/^(\/(?!\/)|https:\/\/)/.test(k)||!!d.on===has)return;
-  fav=d.on?[...fav,{href:k,label:d.label.slice(0,80)}].slice(-32):fav.filter(f=>f.href!==k);show();save({fav})});
+  const k=key(a);if(!/^(\/(?!\/)|https:\/\/)/.test(k))return;
+  const item=fav.find(f=>f.href===k),managed=d.managed===true,label=d.label.slice(0,80);
+  if(d.on){
+   // A removal on another page is delivered when the owner next publishes this favorite.
+   if(managed&&removed.has(k)){notifyRemoval(k);return}
+   if(item){
+    if(!managed||(item.managed&&item.label===label))return;
+    item.managed=true;item.label=label;
+   }else fav=[...fav,{href:k,label,...(managed?{managed:true}:{})}];
+  }else{
+   const acknowledged=managed&&removed.delete(k);
+   if(!item&&!acknowledged)return;
+   if(item)fav=fav.filter(f=>f.href!==k);
+   if(acknowledged){save({fav,favRemoved:[...removed]});show();return}
+  }
+  save({fav});show()});
  show();setLang(CHROME_LANGS.includes(kept.lang)?kept.lang:CHROME_LANGS.includes(lang)?lang:'ja');part();
  document.addEventListener('ui-chrome-view',e=>{place(e.detail?.name,e.detail?.root);show();part(e.detail?.name)});
  document.dispatchEvent(new CustomEvent('ui-chrome-ready',{detail:{id:el.id}}));   // a screen that showed its view before this ran says it again
