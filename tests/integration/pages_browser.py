@@ -2595,6 +2595,10 @@ class ChromeBrowserTests(unittest.TestCase):
                     rows = page.locator('.ui-chrome .ui-world-spots')
                     self.assertEqual([t.replace('\n', '') for t in rows.locator('a').all_inner_texts()], ['📍🎞 GIF', 'えらぶ', 'ならべる', 'つくる'])
                     rows.locator('li', has_text='つくる').locator('.ui-world-star').click()
+                    page.evaluate("for (const on of [true, false, true]) document.dispatchEvent(new CustomEvent('ui-chrome-fav', "
+                                  "{detail: {href: '#gif-spot-demo', label: '🎞 GIF › 見本', on}}))")   # ⭐ a place the page stars itself
+                    self.assertEqual(page.locator('.ui-chrome .ui-world-favs a').all_text_contents(), ['🎞 GIF › つくる', '🎞 GIF › 見本'])
+                    page.evaluate("document.dispatchEvent(new CustomEvent('ui-chrome-fav', {detail: {href: '#gif-spot-demo', label: '', on: false}}))")
                     cam.hold(700)
                     page.click('.ui-chrome [data-menu="settings"] > summary')
                     page.select_option('.ui-chrome [data-lang]', 'en')

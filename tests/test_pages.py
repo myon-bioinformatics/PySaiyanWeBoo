@@ -7254,8 +7254,8 @@ const board=node('div',{isConnected:true,querySelector:s=>s==='[data-clock]'?clo
 const el=node('div',{id:'tools-chrome',querySelector:s=>s==='.ui-board'?board:s==='.ui-world-pause'?pause:s==='.ui-world-spots'?spots:s==='.ui-world-favs'?favs:null,
  querySelectorAll:s=>s==='.ui-world-menu'?menus:[]});
 const heading=node('h2',{id:''});heading.textContent=' 地点 ';
-const heard=[];
-globalThis.document={title:' 🎞 GIF工房 ',body:{dataset:{}},documentElement:{scrollHeight:4096},querySelectorAll:s=>s==='[data-ui-chrome]'?[el]:s==='main h2'?[heading]:[],addEventListener(){},createElement:t=>node(t),dispatchEvent:e=>heard.push(e.type==='ui-lang'?[e.type,e.detail.lang,e.detail.word('in',5)]:[e.type,e.detail.id])};
+const heard=[],docOn={};
+globalThis.document={title:' 🎞 GIF工房 ',body:{dataset:{}},documentElement:{scrollHeight:4096},querySelectorAll:s=>s==='[data-ui-chrome]'?[el]:s==='main h2'?[heading]:[],addEventListener(t,f){docOn[t]=f},createElement:t=>node(t),dispatchEvent:e=>heard.push(e.type==='ui-lang'?[e.type,e.detail.lang,e.detail.word('in',5)]:[e.type,e.detail.id])};
 assert.deepEqual(bindChrome(),[el]);assert.equal(el.dataset.js,'');
 assert.match(clock.textContent,/^\d\d:\d\d:\d\d$/);
 assert.deepEqual(menus.map(m=>m.hidden),[false,false,false]);
@@ -7275,6 +7275,12 @@ assert.deepEqual(JSON.parse(store['ui-chrome:tools-chrome']).fav,[{href:'/tools/
 assert.deepEqual(favs.querySelectorAll('a').map(a=>a.textContent),['流れ › 部品','🎞 GIF工房 › 地点','📍🎞 GIF工房']);
 press(favs.querySelectorAll('.ui-world-star')[0]);                                                 // ★ in the ⭐ panel: gone, here and in ☰
 assert.deepEqual(JSON.parse(store['ui-chrome:tools-chrome']).fav.map(f=>f.href),['/tools/gif/#tools-chrome-part-1','/tools/gif/']);
+const starred=(href,label,on)=>docOn['ui-chrome-fav']({detail:{href,label,on}}),hrefs=()=>JSON.parse(store['ui-chrome:tools-chrome']).fav.map(f=>f.href);
+starred('#village-spot-gate','🌍 村 › 🚪 門',true);starred('#village-spot-gate','again',true);   // ⭐ a place the page stars itself, once
+starred('javascript:alert(1)','x',true);starred('//evil.test/','y',true);starred(5,'z',true);       // not a place: ignored
+assert.deepEqual(hrefs(),['/tools/gif/#tools-chrome-part-1','/tools/gif/','/tools/gif/#village-spot-gate']);
+assert.equal(favs.querySelectorAll('a').at(-1).textContent,'🌍 村 › 🚪 門');
+starred('#village-spot-gate','🌍 村 › 🚪 門',false);assert.deepEqual(hrefs(),['/tools/gif/#tools-chrome-part-1','/tools/gif/']);   // and drops it
 menus[2].open=true;el.events.click({target:node('button',{dataset:{scroll:'bottom'},closest(s){return s==='[data-scroll]'?this:null}})});
 assert.deepEqual(scrolled,{top:4096,behavior:'smooth'});assert.equal(menus[2].open,false);         // ⋯ ⬇️
 pause.events.click();assert.equal('data-motion-paused' in el.attrs,true);assert.equal(pause.textContent,'▶️');assert.equal(pause.attrs['aria-pressed'],'true');
