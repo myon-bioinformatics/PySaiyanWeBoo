@@ -1214,6 +1214,82 @@ class RecordsInViewsBrowserTests(unittest.TestCase):
             server.shutdown()
 
 
+class JournalBrowserTests(unittest.TestCase):
+    """🧾 journal (a web-ui-page/1 block) on a phone: record, filter, edit, delete with two taps, keep over a reload, ↓↑ JSON, the 🆚 pair table."""
+
+    def test_record_filter_edit_delete_reload_and_round_trip(self):
+        block = {"type": "journal", "id": "lab", "title": "🧾 記録", "fields": [
+            {"name": "date", "label": "📅", "kind": "datetime", "required": True},
+            {"name": "type", "label": "🏷️", "kind": "choice", "options": ["測定", "回帰"], "required": True, "facet": True},
+            {"name": "exec", "label": "▶️", "kind": "choice", "options": ["未実行", "完了"]}, {"name": "title", "label": "📝", "kind": "text", "required": True, "wide": True},
+            {"name": "model", "label": "🤖", "kind": "text"}, {"name": "mode", "label": "🔀", "kind": "choice", "options": ["無効", "有効"]},
+            {"name": "correct", "label": "✅", "kind": "count", "when": {"field": "exec", "value": "完了"}}, {"name": "judged", "label": "⚖️", "kind": "count"}],
+            "ratios": [{"label": "🎯", "of": "correct", "per": "judged"}], "pairs": {"by": ["model"], "split": "mode", "columns": ["無効", "有効"], "ratio": "🎯"},
+            "entries": [{"id": "s1", "date": "2026-11-14T10:28", "type": "測定", "title": "📌 seed", "exec": "完了", "model": "m", "mode": "有効", "correct": 3, "judged": 4}]}
+        page = ui.page_document({"schema": "web-ui-page/1", "title": "🧾 journal", "theme": "green", "blocks": [block]})
+        server, origin = serve_pages({"j.html": page})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    p = browser.new_page(viewport={"width": 392, "height": 800}, accept_downloads=True)
+                    errors = []
+                    p.on("pageerror", lambda error: errors.append(str(error)))
+                    p.goto(origin + "/j.html")
+                    cam = ui.GifCamera(p)
+                    entries = p.locator("[data-ui-journal-list] > li")
+                    expect(entries).to_have_count(1)
+                    expect(p.locator("[data-ui-journal-pairs] td").nth(2)).to_have_text("3/4 (75.00%)")
+                    cam.hold(400)
+                    form = p.locator("[data-ui-journal-form]")
+                    form.locator("[name=type]").select_option("回帰")
+                    form.locator("[name=title]").fill("off run")
+                    form.locator("[name=model]").fill("m")
+                    form.locator("[name=mode]").select_option("無効")
+                    form.locator("[name=correct]").fill("2")
+                    form.locator("[name=judged]").fill("4")
+                    p.click("[data-ui-journal-save]")
+                    expect(p.locator("[data-ui-journal-status]")).to_have_text("⚠️ ✅：▶️が「完了」のときだけ")   # the check the Python side shares
+                    form.locator("[name=exec]").select_option("完了")
+                    p.click("[data-ui-journal-save]")
+                    expect(p.locator("[data-ui-journal-status]")).to_have_text("✅ 記録")
+                    expect(entries).to_have_count(2)
+                    expect(p.locator("[data-ui-journal-pairs] td").nth(1)).to_have_text("2/4 (50.00%)")
+                    cam.hold(400)
+                    p.select_option("[data-ui-journal-facet]", "回帰")
+                    expect(entries).to_have_count(1)
+                    p.click("[data-ui-journal-edit]")
+                    form.locator("[name=title]").fill("off run ✏️")
+                    p.click("[data-ui-journal-save]")
+                    expect(entries.first.locator("h3")).to_have_text("off run ✏️")
+                    cam.hold(400)
+                    p.reload()
+                    expect(entries).to_have_count(2)                                    # kept in this browser
+                    with p.expect_download() as saved:
+                        p.click("[data-ui-journal-export]")
+                    exported = Path(saved.value.path()).read_bytes()
+                    self.assertEqual([e["title"] for e in json.loads(exported)["entries"]], ["off run ✏️"])
+                    p.click("[data-ui-journal-delete]")
+                    expect(entries).to_have_count(2)                                    # the first tap only arms it
+                    p.click("[data-ui-journal-delete]")
+                    expect(entries).to_have_count(1)
+                    cam.hold(400)
+                    p.set_input_files("[data-ui-journal-import]", files=[{"name": "lab-journal.json", "mimeType": "application/json", "buffer": exported}])
+                    expect(p.locator("[data-ui-journal-status]")).to_have_text("↑ 1")
+                    expect(entries).to_have_count(2)
+                    self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth"), 392)
+                    cam.hold(400)
+                    self.assertEqual(errors, [])
+                    gif = ui.encode_gif(cam.shots)
+                    self.assertTrue(gif.startswith(b"GIF89a"))
+                    if os.environ.get("PSWB_GIFS"):
+                        ui.gif_targets_from(os.environ["PSWB_GIFS"], ["component-journal"])["component-journal"].write_bytes(gif)
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+
+
 class FormatLabBrowserTests(unittest.TestCase):
     """component_document("formatlab"): the parent repository's format lab as one component. On a phone: the demo's round trip matches byte for byte,
     a broken Base64 shows where it differs and ↩️ mends it, a JSON document is checked, the references and the record are filled, and the workspace goes
