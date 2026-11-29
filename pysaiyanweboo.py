@@ -6226,15 +6226,18 @@ def _progress_number(value: float | int, what: str) -> str:
     return str(value)
 
 
-def progress_html(label: str, *, id: str, value: float | None = None, maximum: float = 1) -> str:
-    """📊 A progress bar for any part of a page (#269 05): a labelled native ``<progress>`` (``role="progressbar"``, whose value, 0 and
-    maximum the browser reports as aria-valuenow / aria-valuemin / aria-valuemax). ``value=None`` is indeterminate (no value: the work has no
-    known end); otherwise 0 <= value <= maximum, and "value / maximum" is written beside the bar exactly as given (never rounded or turned into
-    a percentage), so the amount is not the bar's length alone. Nothing moves over time (an indeterminate bar is still stripes).
+def progress_html(label: str, *, id: str, value: float | None = None, maximum: float = 1, shape: str = "bar") -> str:
+    """📊 A progress display for any part of a page (#269 05, 投稿 2-04): a labelled native ``<progress>`` (``role="progressbar"``, whose
+    value, 0 and maximum the browser reports as aria-valuenow / aria-valuemin / aria-valuemax). ``shape`` is ``bar`` (the default, a bar) or
+    ``ring`` (a circle). ``value=None`` is indeterminate (no value: the work has no known end); otherwise 0 <= value <= maximum, and
+    "value / maximum" is written beside it exactly as given (never rounded or turned into a percentage), so the amount is not the bar's
+    length or the ring's arc alone. Nothing moves over time (an indeterminate bar is still stripes; an indeterminate ring is a still arc).
     busy.js updates it: ``setProgress(box, value, maximum?)``, or a ``ui-progress`` event (``detail: {value, max}``)."""
     identity = _element_id(id)
     if not isinstance(label, str) or not label.strip():
         raise ValueError("a progress bar needs a label")
+    if shape not in ("bar", "ring"):
+        raise ValueError("a progress shape is bar or ring")
     top = _progress_number(maximum, "maximum")
     if maximum <= 0:
         raise ValueError("a progress maximum is above 0")
@@ -6243,9 +6246,19 @@ def progress_html(label: str, *, id: str, value: float | None = None, maximum: f
         raise ValueError("a progress value is between 0 and the maximum")
     text = f"{shown} / {top}" if shown else ""
     attrs = f' max="{top}"' + (f' value="{shown}"' if shown else "")
-    return (f'<div class="ui-progress" data-ui-progress><label for="{identity}">{escape(label)}</label>'
-            f'<progress class="ui-progress-bar" id="{identity}"{attrs}>{text}</progress>'
-            f'<output class="ui-progress-text" for="{identity}" aria-hidden="true">{text}</output></div>')
+    bar = f'<progress class="ui-progress-bar" id="{identity}"{attrs}>{text}</progress>'
+    out = f'<output class="ui-progress-text" for="{identity}" aria-hidden="true">{text}</output>'
+    if shape == "ring":
+        # pathLength is the maximum as given, so the arc uses the same numbers and is never turned into a percentage.
+        length, dash = ("4", "1 3") if value is None else (top, f"{shown} {top}")
+        ring = (f'<div class="ui-progress-ring-face">{bar}'
+                f'<svg class="ui-progress-ring-svg" viewBox="0 0 36 36" aria-hidden="true" focusable="false">'
+                f'<circle class="ui-progress-ring-track" cx="18" cy="18" r="14"/>'
+                f'<circle class="ui-progress-ring-value" cx="18" cy="18" r="14" pathLength="{length}" '
+                f'stroke-dasharray="{dash}" transform="rotate(-90 18 18)"/></svg></div>')
+        return (f'<div class="ui-progress" data-ui-progress data-ui-progress-shape="ring">'
+                f'<label for="{identity}">{escape(label)}</label>{ring}{out}</div>')
+    return (f'<div class="ui-progress" data-ui-progress><label for="{identity}">{escape(label)}</label>{bar}{out}</div>')
 
 
 _CSS["busy.css"] = (
@@ -6260,10 +6273,12 @@ _CSS["busy.css"] = (
     ".ui-progress-bar::-moz-progress-bar{background:var(--ui-accent)}"
     ".ui-progress-bar:indeterminate{background:repeating-linear-gradient(135deg,var(--ui-panel) 0 6px,var(--ui-muted) 6px 9px)}"
     ".ui-progress-bar:indeterminate::-moz-progress-bar{animation:none;background:transparent}"
-    "@media(forced-colors:active){.ui-progress-bar{border-color:CanvasText}}}\n")
+    ".ui-progress-ring-face{position:relative;width:48px;height:48px;justify-self:start}.ui-progress[data-ui-progress-shape=ring] .ui-progress-bar{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0;appearance:none;-webkit-appearance:none}.ui-progress-ring-svg{display:block;width:48px;height:48px}.ui-progress-ring-track,.ui-progress-ring-value{fill:none;stroke-width:4}.ui-progress-ring-track{stroke:var(--ui-border)}.ui-progress-ring-value{stroke:var(--ui-accent)}"
+    "@media(forced-colors:active){.ui-progress-bar{border-color:CanvasText}.ui-progress-ring-track,.ui-progress-ring-value{stroke:CanvasText}}}\n")
 
-_JS["busy.js"] = r"""/* ⏳ busy_html and 📊 progress_html (#269 04/05): setBusy and setProgress, and the ui-busy / ui-progress events for pages that do not import
-   this module (dispatch one on the box or inside it). Numbers are written as given, never rounded. Nothing stored or sent. */
+_JS["busy.js"] = r"""/* ⏳ busy_html and 📊 progress_html (#269 04/05, 投稿 2-04): setBusy and setProgress, and the ui-busy / ui-progress events for pages that do not import
+   this module (dispatch one on the box or inside it). Numbers are written as given, never rounded. A ring (data-ui-progress-shape=ring) keeps the
+   same numbers on its arc (pathLength is the maximum). Nothing stored or sent. */
 export function setBusy(box,on,text){
   const body=box.querySelector("[data-ui-busy-body]"),line=box.querySelector("[data-ui-busy-text]"),mark=box.querySelector(".ui-busy-mark");
   box.dataset.uiBusy=on?"on":"off";
@@ -6272,18 +6287,29 @@ export function setBusy(box,on,text){
   line.textContent=typeof text==="string"?text:(on?box.dataset.uiBusyLabel:box.dataset.uiBusyDone);
   return box;
 }
+function paintRing(box){
+  const arc=box.querySelector(".ui-progress-ring-value");
+  if(!arc)return;
+  const bar=box.querySelector("progress");
+  if(!bar.hasAttribute("value")){arc.setAttribute("pathLength","4");arc.setAttribute("stroke-dasharray","1 3");return}
+  const top=bar.max;
+  arc.setAttribute("pathLength",String(top));
+  arc.setAttribute("stroke-dasharray",`${bar.value} ${top}`);
+}
 export function setProgress(box,value,max){
   const bar=box.querySelector("progress"),out=box.querySelector("output");
   if(max!==undefined){
     if(!Number.isFinite(max)||max<=0)throw new RangeError("a progress maximum is a finite number above 0");
     bar.max=max;
   }
-  if(value===null||value===undefined){bar.removeAttribute("value");out.textContent="";bar.textContent="";return box}
+  if(value===null||value===undefined){bar.removeAttribute("value");out.textContent="";bar.textContent="";paintRing(box);return box}
   if(!Number.isFinite(value)||value<0||value>bar.max)throw new RangeError("a progress value is between 0 and the maximum");
   bar.value=value;
   out.textContent=bar.textContent=`${value} / ${bar.max}`;
+  paintRing(box);
   return box;
 }
+
 if(typeof document!=="undefined"){
   document.addEventListener("ui-busy",event=>{const box=event.target.closest("[data-ui-busy]");if(box)setBusy(box,Boolean(event.detail&&event.detail.busy),event.detail&&event.detail.text)});
   document.addEventListener("ui-progress",event=>{const box=event.target.closest("[data-ui-progress]");if(box)setProgress(box,event.detail&&event.detail.value,event.detail&&event.detail.max)});
