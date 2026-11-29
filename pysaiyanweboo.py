@@ -5982,6 +5982,130 @@ def dial_html(name: str, *, minimum: float = 0, maximum: float = 100, step: floa
     return (f'<span class="ui-dial" data-ui-dial><input type="range" name="{name}" min="{minimum:g}" max="{maximum:g}" step="{step:g}" value="{value:g}"{aria}></span>')
 
 
+# --- 🗂️ Rows a person deletes (🗑️) and reorders (⬆️ ⬇️) with buttons (#269 09, 20): no swipe or drag needed, keys and taps reach every action ---
+ROWS_WORDS = {"up": "Move up", "down": "Move down", "delete": "Delete", "moved": "Moved", "deleted": "Deleted"}
+_ROW_KEY = re.compile(r"[A-Za-z0-9_-]+")
+
+
+def rows_step(order: Any, action: str, index: int) -> list[Any]:
+    """The rows' keys after one button, the steps of rows.js's ``rowsStep``: ``action`` "up", "down" or "delete" on the row at ``index``
+    (from 0, top to bottom). ⬆️ on the first row and ⬇️ on the last change nothing (rows_html disables them)."""
+    if not isinstance(order, (list, tuple)) or type(index) is not int or not 0 <= index < len(order):
+        raise ValueError("a row step acts on one of the rows")
+    out = list(order)
+    if action == "delete":
+        del out[index]
+    elif action in ("up", "down"):
+        to = index + (1 if action == "down" else -1)
+        if 0 <= to < len(out):
+            out[index], out[to] = out[to], out[index]
+    else:
+        raise ValueError('a row action is "up", "down" or "delete"')
+    return out
+
+
+def rows_html(items: Any, *, label: str, delete: bool = True, reorder: bool = True, words: dict[str, str] | None = None,
+              id: str | None = None) -> str:
+    """🗂️ A list whose rows a person deletes (🗑️, ``delete``) and moves (⬆️ ⬇️, ``reorder``) with buttons: a tap, a click or Tab and
+    Enter/Space, never a swipe, a drag or a hover. ``items`` are text (escaped), or ``(key, text)`` with a ``[A-Za-z0-9_-]+`` key
+    (default: the row's place from 0) that ``data-ui-row`` keeps when the row moves. ``words`` (up, down, delete, moved, deleted) are what
+    the buttons say to screen readers and the tooltips, and what the live line under the list says after a change. rows.js (it binds
+    itself) sends a cancelable ``ui-rows`` event (detail: {action, key, from, to, order}) before it changes anything, keeps the focus on
+    the row's button (or the next row after a delete) and disables ⬆️ on the first row and ⬇️ on the last."""
+    if not isinstance(items, (list, tuple)):
+        raise ValueError("rows are a list of text or (key, text)")
+    if not isinstance(label, str) or not label.strip():
+        raise ValueError("a row list needs a label")
+    if not (delete or reorder):
+        raise ValueError("a row list deletes, reorders or both")
+    say = {**ROWS_WORDS, **(words or {})}
+    if len(say) != len(ROWS_WORDS) or not all(isinstance(v, str) and v.strip() for v in say.values()):
+        raise ValueError("a row list's words are up, down, delete, moved and deleted, each some text")
+    rows, keys = [], set()
+    for place, item in enumerate(items):
+        key, text = (str(place), item) if isinstance(item, str) else (item if isinstance(item, (list, tuple)) and len(item) == 2 else (None, None))
+        if not isinstance(key, str) or not _ROW_KEY.fullmatch(key) or not isinstance(text, str) or key in keys:
+            raise ValueError(f"a row is text or (key, text) with a unique [A-Za-z0-9_-]+ key: {item!r}")
+        keys.add(key)
+        rows.append((key, text))
+    acts = (("up", "⬆️"), ("down", "⬇️")) * bool(reorder) + (("delete", "🗑️"),) * bool(delete)
+
+    def button(act: str, glyph: str, text: str, still: bool) -> str:
+        word = escape(say[act], quote=True)
+        return (f'<button type="button" class="ui-row-act" data-ui-row-act="{act}" aria-label="{word}: {escape(text, quote=True)}" '
+                f'title="{word}"{" disabled" if still else ""}>{glyph}</button>')
+
+    last = len(rows) - 1
+    body = "".join(f'<li class="ui-row" data-ui-row="{key}"><span class="ui-row-text">{escape(text)}</span><span class="ui-row-acts">'
+                   + "".join(button(act, glyph, text, (act, i) in (("up", 0), ("down", last))) for act, glyph in acts) + "</span></li>"
+                   for i, (key, text) in enumerate(rows))
+    identity = f' id="{_element_id(id)}"' if id is not None else ""
+    return (f'<div class="ui-rows" data-ui-rows data-moved="{escape(say["moved"], quote=True)}" data-deleted="{escape(say["deleted"], quote=True)}"{identity}>'
+            f'<ul class="ui-rows-list" aria-label="{escape(label, quote=True)}" tabindex="-1">{body}</ul>'
+            '<p class="ui-rows-news" role="status" aria-live="polite" data-ui-rows-news></p></div>')
+
+
+_CSS["rows.css"] = (
+    "@layer components{.ui-rows-list{list-style:none;margin:0;padding:0;border:1px solid var(--ui-border);border-radius:var(--ui-radius)}"
+    ".ui-row{display:flex;align-items:center;gap:8px;min-width:0;padding:4px 4px 4px 12px;border-top:1px solid var(--ui-border)}.ui-row:first-child{border-top:0}"
+    ".ui-row-text{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}.ui-row-acts{display:flex;flex:0 0 auto;gap:4px}"
+    ".ui-row-act{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:48px;min-height:48px;padding:0 8px;"
+    "font:inherit;font-size:20px;line-height:1;color:var(--ui-fg);background:var(--ui-panel);border:1px solid var(--ui-border);border-radius:var(--ui-radius);"
+    "cursor:pointer;touch-action:manipulation}.ui-row-act:disabled{opacity:.35;cursor:default}"
+    ".ui-row-act:focus-visible,.ui-rows-list:focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}"
+    ".ui-rows-news{min-height:1.5em;margin:.25rem 0;color:var(--ui-muted)}}\n")
+
+_JS["rows.js"] = r"""/* web-ui rows (#269 09, 20): 🗑️ deletes a row, ⬆️ ⬇️ move it, all buttons (tap, click, Tab + Enter/Space), no swipe, drag or hover. rows_html builds the list; Python's rows_step is the reference for rowsStep. */
+export function rowsStep(order,action,index){
+  if(!Array.isArray(order)||!Number.isInteger(index)||index<0||index>=order.length)throw new RangeError("a row step acts on one of the rows");
+  const out=[...order];
+  if(action==="delete")out.splice(index,1);
+  else if(action==="up"||action==="down"){const to=index+(action==="down"?1:-1);if(to>=0&&to<out.length)[out[index],out[to]]=[out[to],out[index]]}
+  else throw new RangeError('a row action is "up", "down" or "delete"');
+  return out;
+}
+/* ⬆️ off on the first row, ⬇️ off on the last: after a change, or after the page added or removed rows itself. */
+export function refreshRows(root){
+  const rows=[...root.querySelector(".ui-rows-list").children];
+  rows.forEach((row,i)=>{
+    for(const b of row.querySelectorAll('[data-ui-row-act="up"]'))b.disabled=i===0;
+    for(const b of row.querySelectorAll('[data-ui-row-act="down"]'))b.disabled=i===rows.length-1;
+  });
+}
+function act(root,button){
+  const list=root.querySelector(".ui-rows-list"),row=button.closest("[data-ui-row]"),rows=[...list.children];
+  const action=button.dataset.uiRowAct,key=row.dataset.uiRow,from=rows.indexOf(row),order=rowsStep(rows.map(r=>r.dataset.uiRow),action,from);
+  const to=order.indexOf(key);
+  // The page can say no (a confirm, a locked row) before anything moves: event.preventDefault().
+  if(!root.dispatchEvent(new CustomEvent("ui-rows",{bubbles:true,cancelable:true,detail:{action,key,from,to,order}})))return;
+  const text=row.querySelector(".ui-row-text").textContent,news=root.querySelector("[data-ui-rows-news]");
+  if(action==="delete"){
+    const near=rows[from+1]||rows[from-1];
+    row.remove();
+    (near?near.querySelector('[data-ui-row-act="delete"]'):list).focus();
+    news.textContent=`${root.dataset.deleted}: ${text}`;
+  }else{
+    if(action==="up")row.previousElementSibling.before(row);else row.nextElementSibling.after(row);
+    refreshRows(root);
+    // Moving the row drops the focus: give it back, to the other arrow when this one is now at its end.
+    (button.disabled?row.querySelector(`[data-ui-row-act="${action==="up"?"down":"up"}"]`):button).focus();
+    news.textContent=`${root.dataset.moved}: ${text} (${to+1}/${rows.length})`;
+  }
+  refreshRows(root);
+}
+const mounted=new WeakSet();
+export function bindRows(root=document){
+  for(const list of root.querySelectorAll("[data-ui-rows]")){
+    if(mounted.has(list))continue;
+    mounted.add(list);
+    list.addEventListener("click",event=>{const button=event.target.closest("[data-ui-row-act]");if(button)act(list,button)});
+    refreshRows(list);
+  }
+}
+if(typeof document!=="undefined")bindRows();
+"""
+
+
 # --- 🖼️ A fixed display area and 🧭 page controls in variants: the slide-on-a-phone parts Ironmate's slide editor drew by hand ----------------
 STAGE_CSS = (
     # A stage keeps its ratio (--ui-stage-w / --ui-stage-h, which stage_html sets) and is never taller than --ui-stage-room, so the controls under
@@ -6499,6 +6623,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "pylab": {"html": "pylab_html", "css": ("pylab.css",), "js": ("async-task.js", "pylab.js"),
               "mount": 'for (const root of document.querySelectorAll("[data-ui-pylab]")) bindPylab(root, {workerClient});'},
     "journal": {"html": "journal_html", "css": ("journal.css",), "js": ("journal.js",)},
+    "rows": {"html": "rows_html", "css": ("rows.css",), "js": ("rows.js",)},
     "mcp": {"html": "mcp_html", "css": ("mcp.css",), "js": ("mcp.js",)},
     "screens": {"html": "screens_html", "css": ("screens.css",), "js": ("screens.js",)},
     "patterns": {"html": "patterns_html", "css": ("patterns.css",), "js": ("patterns.js",)},
