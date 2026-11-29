@@ -1744,7 +1744,7 @@ class SheetBrowserTests(unittest.TestCase):
     a modal sheet held to the bottom edge; Tab and Shift+Tab stay inside it; ✕, Esc and the backdrop close it and the focus goes back to the
     button. ✕ also closes it with no script (a method=dialog form)."""
 
-    BODY = ('<p class="plain">Pick where to send it. ' + 'long' * 40 + '</p><a href="#mail">✉️ Mail</a> <input aria-label="Note"> '
+    BODY = ('<p class="plain">Pick where to send it. ' + 'long' * 40 + '</p><a href="#mail">✉️ Mail</a> <input aria-label="Note"> <button type="button" id="act">Do</button> '
             '<button type="button" disabled>Off</button><p>Last line</p><div style="height:1600px"></div><span hidden><button type="button">Hidden</button></span>')
 
     def test_the_sheet_opens_from_the_bottom_and_closes_by_tap_click_and_keys_at_both_sizes(self):
@@ -1792,16 +1792,32 @@ class SheetBrowserTests(unittest.TestCase):
                             page.keyboard.press('Tab'); self.assertEqual(focused(), 'Note')
                             page.keyboard.type('hi')                                                # other keys are the field's own
                             self.assertEqual(page.locator('#share input').input_value(), 'hi')
+                            page.keyboard.press('Tab'); self.assertEqual(focused(), 'Do')
                             page.keyboard.press('Tab'); self.assertEqual(focused(), 'Close')       # past the last (the disabled one is skipped): round to ✕
-                            page.keyboard.press('Shift+Tab'); self.assertEqual(focused(), 'Note')  # and back
+                            page.keyboard.press('Shift+Tab'); self.assertEqual(focused(), 'Do')    # and back
+                            page.keyboard.press('Shift+Tab'); self.assertEqual(focused(), 'Note')
                             page.keyboard.press('Shift+Tab'); self.assertEqual(focused(), '✉️ Mail')
                             page.locator('#share p.plain').click()                                 # focus on plain text: Tab to the first, Shift+Tab to the last
                             page.keyboard.press('Tab'); self.assertEqual(focused(), 'Close')
                             page.locator('#share p.plain').click()
-                            page.keyboard.press('Shift+Tab'); self.assertEqual(focused(), 'Note')
+                            page.keyboard.press('Shift+Tab'); self.assertEqual(focused(), 'Do')
                             for _ in range(5):
                                 page.keyboard.press('Tab')
                                 self.assertTrue(page.evaluate("document.querySelector('#share').contains(document.activeElement)"))
+                            page.evaluate("window.done = 0; document.querySelector('#act').addEventListener('click', () => done++)")
+                            page.locator('#act').focus()                                            # Enter and Space on a button inside: its click runs, the sheet stays
+                            page.keyboard.press('Enter')
+                            expect(sheet).to_be_visible()
+                            page.keyboard.press('Space')
+                            expect(sheet).to_be_visible()
+                            self.assertEqual(page.evaluate('done'), 2)
+                            page.locator('#share a[href="#mail"]').focus()                         # Enter on a link inside: it is followed, the sheet stays
+                            page.keyboard.press('Enter')
+                            expect(sheet).to_be_visible()
+                            self.assertEqual(page.evaluate('location.hash'), '#mail')
+                            page.keyboard.press('Space')
+                            expect(sheet).to_be_visible()
+                            self.assertEqual(page.evaluate("document.querySelector('#share').returnValue"), '')
                             at(box['x'] + 4, box['y'] + box['height'] - 20)                        # the sheet's own padding: still open
                             expect(sheet).to_be_visible()
                             page.keyboard.press('Escape')

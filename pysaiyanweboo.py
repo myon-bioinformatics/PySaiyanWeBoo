@@ -6385,6 +6385,9 @@ export function bindSheets(root=document){
     mounted.add(dialog);
     dialog.addEventListener("keydown",event=>trap(dialog,event));
     dialog.addEventListener("click",event=>{
+      // Only a click on the dialog box itself can be the backdrop: Enter or Space on a button or link inside sends a click at 0,0, and
+      // that must never close the sheet. The sheet's own padding is the dialog too, so the point must also be outside its box.
+      if(event.target!==dialog)return;
       const r=dialog.getBoundingClientRect();
       if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close("backdrop");
     });
