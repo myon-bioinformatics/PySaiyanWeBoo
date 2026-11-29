@@ -10646,11 +10646,12 @@ def pylab_html(*, sources: str, module: str, pyodide: str, presets: Sequence[Map
     a JSON ``{file: text}``, relative to the page; a package's file as ``folder/file``), and every call answers the same JSON, which the page draws::
 
         {"figures": [Plotly figure, …], "status": str, "details": str, "items": [[value, label], …], "focus": value,
-         "knobs": [{"index": int, "label": str, "value": number}, …], "text": str}
+         "knobs": [{"index": int, "label": str, "value": number, "min"?: number, "max"?: number}, …], "text": str}
 
     The module's functions: ``load(text)`` (📜 the definition: a preset, typed, or a file), ``tick(n)`` (⏭; ▶️ every ``interval_ms`` while the lab is
     shown), ``reset()`` 🔄, ``view(dims, focus)`` (🧊 2D / 3D and 🎯 an item; None keeps either), ``retune(index, value)`` 🎛, ``pick(seed)`` 🎲 and
-    ``stimulate(item, 1)`` ⚡. ``actions`` chooses the buttons (``run``, ``step``, ``reset``, ``pick``, ``stimulate``, ``dims``). Calls go one at a
+    ``stimulate(item, 1)`` ⚡. A knob's ``min`` / ``max`` (inclusive, optional) become the input's own; a value the module refuses (an error)
+    goes back to the one it holds. ``actions`` chooses the buttons (``run``, ``step``, ``reset``, ``pick``, ``stimulate``, ``dims``). Calls go one at a
     time in the order asked; the section is ``aria-busy`` while any waits and gets ``data-pylab-ready`` once the first load answered. ``presets``
     are ``{"label", "text"}``; the first is loaded. ``sources=""`` draws the desk only (nothing to run yet: the status says so). ``title=""``
     leaves the heading to the page around it."""
@@ -10720,7 +10721,7 @@ export const pylabError = (error) => "⚠️ " + String(error?.message ?? error)
 export function bindPylab(root, {workerClient, Worker = globalThis.Worker} = {}) {
   const cfg = JSON.parse(root.querySelector("[data-pylab-config]").textContent);
   const $ = (name) => root.querySelector("[data-pylab-" + name + "]");
-  let room = null, booting = null, timer = null, queue = Promise.resolve(), waiting = 0;
+  let room = null, booting = null, timer = null, queue = Promise.resolve(), waiting = 0, knobValues = [];
   const busy = () => root.setAttribute("aria-busy", String(waiting > 0));
   const plot = (el, figure) => Plotly.react(el, figure.data, {...figure.layout, autosize: true, margin: {t: 48, l: 48, r: 16, b: 40},
     paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)", font: {...figure.layout?.font, color: getComputedStyle(el).color},
@@ -10737,17 +10738,24 @@ export function bindPylab(root, {workerClient, Worker = globalThis.Worker} = {})
     const items = JSON.stringify(v.items);
     if (item.dataset.key !== items) { item.dataset.key = items; item.replaceChildren(...v.items.map(([value, label]) => new Option(label, value))); }
     item.value = v.focus ?? "";
-    const key = JSON.stringify(v.knobs.map(({index, label}) => [index, label]));
+    const key = JSON.stringify(v.knobs.map(({index, label, min, max}) => [index, label, min, max]));
     if (knobs.dataset.key !== key) {                               // 🎛 one input per coefficient the module offers
       knobs.dataset.key = key;
-      knobs.replaceChildren(...v.knobs.map(({index, label, value}) => {
+      knobs.replaceChildren(...v.knobs.map(({index, label, min, max}) => {
         const field = document.createElement("label"), input = Object.assign(document.createElement("input"),
-          {className: "ui-input", type: "number", step: "any", value});
-        input.onchange = () => { if (Number.isFinite(input.valueAsNumber)) act("retune", index, input.valueAsNumber); };
+          {className: "ui-input", type: "number", step: "any"});
+        if (Number.isFinite(min)) input.min = min;                 // 🎚 a knob with a range: the browser says so before Python does
+        if (Number.isFinite(max)) input.max = max;
+        input.onchange = () => { if (input.reportValidity() && Number.isFinite(input.valueAsNumber)) act("retune", index, input.valueAsNumber); };
         field.append("🎛 " + label, input);
         return field;
       }));
     }
+    v.knobs.forEach(({value}, i) => {                              // the module's value is the truth (a refused one goes back)
+      const input = knobs.children[i].lastChild;
+      if (input !== document.activeElement || !input.checkValidity()) input.value = value;
+    });
+    knobValues = v.knobs.map(({value}) => value);
   }
   function boot() {                                                // 🔁 a stopped room (an error, a timeout) comes up again on the next call
     if (room && !room.closed) return Promise.resolve(room);
@@ -10764,7 +10772,10 @@ export function bindPylab(root, {workerClient, Worker = globalThis.Worker} = {})
   function act(name, ...args) {                                    // 🧵 one call at a time, in the order asked
     waiting++; busy();
     queue = queue.then(async () => show(await (await boot()).request([name, args]).promise))
-      .catch((error) => { stop(); $("status").textContent = pylabError(error); })
+      .catch((error) => {                                          // 🎛 a refused value: the knobs show what the module still holds
+        stop(); $("status").textContent = pylabError(error);
+        knobValues.forEach((value, i) => { const input = $("knobs").children[i]?.lastChild; if (input) input.value = value; });
+      })
       .finally(() => { waiting--; busy(); });
     return queue;
   }
