@@ -463,9 +463,9 @@ The first phase intentionally treats screenshots as observable test evidence rat
 
 ## 🎞️ Browser evidence
 
-![All 20 built pages at 1280×800 plus four at 392×848 in Chromium](docs/evidence/browser.gif)
+![All 20 built pages at 1280×800 plus 5 at 392×848 in Chromium](docs/evidence/browser.gif)
 
-🗓️ 2026-11-07 · 🧭 Chromium 153 · 🐧 Linux · receipt [`docs/evidence/browser.json`](docs/evidence/browser.json) · tested commit is in the receipt
+🗓️ 2026-11-07 · 🧭 Chromium 153 · 🐧 Linux · 🎞️ 2026-11-29 (Chromium 158) · receipt [`docs/evidence/browser.json`](docs/evidence/browser.json) · tested commit is in the receipt
 
 | 🧪 Suite | ✅ | 📝 |
 | --- | ---: | --- |
@@ -476,7 +476,7 @@ The first phase intentionally treats screenshots as observable test evidence rat
 | `successor_browser.py` | 3 | audio built; PulseAudio null sink |
 | `tests/integration/test_gradio_dom.py` | 1 | BrowserTestKit main instead of the pinned commit |
 | BrowserTestKit `platform_probe` × 17 adapters | 34 | Chromium desktop + Pixel |
-| 🎞️ evidence GIF shots | 24 | |
+| 🎞️ evidence GIF shots | 25 | |
 
 🗂️ Since 2026-11-13 these suites live in `tests/integration/pages_browser.py` (controls, layout presets, route table, source, plotly) and `flutter_browser.py` (successor); the school suite moved to the portfolio with the world (`tests/world_browser.py`).
 
@@ -486,7 +486,9 @@ The first phase intentionally treats screenshots as observable test evidence rat
 
 ```sh
 python3 -S pysaiyanweboo.py --site build/site
-uv run --project ../BrowserTestKit --group pages --group browser python ../BrowserTestKit/tools/evidence_gif.py docs/evidence/browser.gif --serve build/site --plan docs/evidence/browser.json
+cp -R docs/demo docs/evidence build/site/docs/   # 🎞 the guide's GIFs (Pages serves the whole repository)
+python3 -S -c "import pysaiyanweboo as p; p.guide_site(site='build/site', repository='myon-bioinformatics/PySaiyanWeBoo', **p.guide_inputs())"   # 📘 index.html, as Pages
+uvx --from git+https://github.com/myon-bioinformatics/BrowserTestKit evidence-gif docs/evidence/browser.gif --serve build/site --force   # 🧾 plan: browser.json
 ```
 
 ## Visual regression
