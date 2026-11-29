@@ -1,31 +1,40 @@
 {
   "schema": "btk-evidence-gif/2",
   "gif": "browser.gif",
-  "bytes": 552533,
-  "sha256": "0f8b03740e0cbff6f4b6f81548eb25bdb976bd90d81de8a7f110a74c9400dae6",
-  "frames": 27,
+  "bytes": 545245,
+  "sha256": "17799dc37238c8d6c6f63d792d06f20c08e6945735bea057fec62e1e9a2275bc",
+  "frames": 26,
   "canvas": "720x512",
-  "browser": "chromium 153.0.8010.12",
-  "recorded": "2026-11-08",
-  "commit": "d55e14fcf3f088522259295e4a8cf9564beb5721",
+  "browser": "chromium 158.0.8127.36",
+  "executable": {
+    "source": "revision",
+    "path": "/tmp/pwb/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell",
+    "revision": 1248
+  },
+  "recorded": "2026-11-29",
+  "commit": null,
+  "stills": {
+    "dir": null,
+    "files": []
+  },
   "encoder": {
-    "module": "PySaiyanWeBoo web_ui gif.js",
-    "web_ui": "d55e14fcf3f088522259295e4a8cf9564beb5721",
-    "bytes": 552533,
-    "frames": 27,
+    "module": "PySaiyanWeBoo gif.js",
+    "web_ui": "a17a8be45d40b4796fbe5fdad57dffe2e19a211f",
+    "bytes": 545245,
+    "frames": 26,
     "colors": 255,
     "thin": 0,
     "attempts": 1,
-    "stored": 27,
+    "stored": 26,
     "merged": 0,
-    "buckets": 8551,
+    "buckets": 8329,
     "overBudget": false,
-    "encodeMs": 268,
-    "images": 27,
+    "encodeMs": 362,
+    "images": 26,
     "reused": 0,
     "patches": 0,
     "synthesized": 0,
-    "capture_s": 21.3
+    "capture_s": 21.0
   },
   "limits": {
     "colors": 255,
@@ -34,17 +43,17 @@
     "last_hold_ms": 2000
   },
   "transfer": {
-    "screenshots": 27,
-    "png_bytes": 1675888,
+    "screenshots": 26,
+    "png_bytes": 1666120,
     "identical": 0,
     "patches": 0,
-    "calls": 26,
-    "sent_bytes": 2234560,
-    "gif_bytes": 552533
+    "calls": 25,
+    "sent_bytes": 2221540,
+    "gif_bytes": 545245
   },
   "mapped": [],
   "summary": {
-    "pass": 26,
+    "pass": 25,
     "fail": 0
   },
   "shots": [
@@ -260,19 +269,8 @@
       "generator": "web_ui checkout"
     },
     {
-      "label": "🔌 mcp-stub",
-      "url": "/examples/mcp-stub.html",
-      "viewport": "1280x800",
-      "steps": [],
-      "status": "pass",
-      "errors": [],
-      "allowed": [],
-      "external": [],
-      "generator": "web_ui checkout"
-    },
-    {
-      "label": "🔗 api-stub",
-      "url": "/examples/api-stub.html",
+      "label": "📍 current-item",
+      "url": "/examples/current-item.html",
       "viewport": "1280x800",
       "steps": [],
       "status": "pass",
@@ -439,13 +437,8 @@
       "viewport": "1280x800"
     },
     {
-      "label": "🔌 mcp-stub",
-      "url": "/examples/mcp-stub.html",
-      "viewport": "1280x800"
-    },
-    {
-      "label": "🔗 api-stub",
-      "url": "/examples/api-stub.html",
+      "label": "📍 current-item",
+      "url": "/examples/current-item.html",
       "viewport": "1280x800"
     },
     {
