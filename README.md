@@ -825,6 +825,13 @@ From Node or a shell, the same calls by name: `python -S pysaiyanweboo.py --comp
 JSON (`--part page|html|css|js|json`, `--spec FILE` or `--spec -` for a spec, `--set KEY=VALUE` with JSON values, `--component list` for the table);
 from Node, `require("./vendor/py_launch.cjs").run("vendor/pysaiyanweboo.py", ["--component", ...], {noSite: true}).stdout`.
 
+🐍 `pylab` is the desk of a Python lab: Pyodide runs a module in a worker (`async-task.js`'s `workerClient`) beside the files of a JSON
+`{file: text}` (`sources`), and each call — `load(text)`, `tick(n)`, `reset()`, `view(dims, focus)`, `retune(index, value)`, `pick(seed)`,
+`stimulate(item, 1)` — answers one JSON (`figures` for Plotly, `status`, `details`, `items`, `focus`, `knobs`, `text`) that the page draws: 📚 presets,
+📜 the definition (typed or 📂 a file), ▶️ ⏭ 🔄 🎲 ⚡ 🧊 (`actions` picks them), 🎛 one input per knob. Calls go one at a time (`aria-busy` while any
+waits); ▶️ does not tick while the lab is hidden. The module is the lab (github.io's 🌊 flow lab: FFSS's engine with DRAgoWing's figures):
+`component_parts("pylab", sources="python.json", module="flow_lab", pyodide="https://cdn.jsdelivr.net/npm/pyodide@…/full/", presets=[…])`.
+
 💬 `chat` is a log of bubbles, a box that sends on Enter (Shift+Enter: a new line; never while an IME composes), chips that send their text and 😀＋ emoji
 reactions on every bubble. The answer is the page's own: `webUiChat.bindChat(document, {respond})[0]` gives the controller (`say`, `bubble`, `ready`,
 `status`, `react`), and `respond(text, reply)` returns trusted HTML or writes through `reply.text()` / `reply.html()` while it streams. Reactions stay in

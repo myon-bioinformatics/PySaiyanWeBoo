@@ -6244,6 +6244,8 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "playground": {"html": "playground_html", "css": ("playground.css",), "js": ("playground.js",)},
     "report": {"html": "report_html", "css": ("report.css",), "js": ("report.js",)},
     "formatlab": {"html": "formatlab_html", "css": ("formatlab.css", "tabs_css"), "js": ("formatlab.js",)},
+    "pylab": {"html": "pylab_html", "css": ("pylab.css",), "js": ("async-task.js", "pylab.js"),
+              "mount": 'for (const root of document.querySelectorAll("[data-ui-pylab]")) bindPylab(root, {workerClient});'},
     "journal": {"html": "journal_html", "css": ("journal.css",), "js": ("journal.js",)},
     "mcp": {"html": "mcp_html", "css": ("mcp.css",), "js": ("mcp.js",)},
     "screens": {"html": "screens_html", "css": ("screens.css",), "js": ("screens.js",)},
@@ -10633,6 +10635,195 @@ export function bindFormatLab(root=document.querySelector("[data-ui-formatlab]")
 if(typeof document!=="undefined"){const start=()=>{for(const root of document.querySelectorAll("[data-ui-formatlab]"))bindFormatLab(root)};
  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});else start()}
 """)
+
+
+# --- 🐍 Python lab: a Python module that Pyodide runs in a worker answers the page as JSON (Plotly figures, a status, items, knobs, the definition
+# text), and the page draws it. One part for every lab of the fleet (FFSS's 🌊 flow lab first); the module is the lab, this is only its desk.
+def pylab_html(*, sources: str, module: str, pyodide: str, presets: Sequence[Mapping[str, str]] = (), title: str = "🐍 Python の実験台",
+               plotly: str = PLOTLY_JS_URL, text_label: str = "📜 定義", item_label: str = "🎯", accept: str = "", interval_ms: int = 1000,
+               actions: Sequence[str] = ("run", "step", "reset", "pick", "stimulate", "dims")) -> str:
+    """🐍 A Python lab as semantic HTML (pylab.js binds it, ``[data-ui-pylab]``). Pyodide runs ``module`` in a worker beside ``sources`` (the URL of
+    a JSON ``{file: text}``, relative to the page; a package's file as ``folder/file``), and every call answers the same JSON, which the page draws::
+
+        {"figures": [Plotly figure, …], "status": str, "details": str, "items": [[value, label], …], "focus": value,
+         "knobs": [{"index": int, "label": str, "value": number}, …], "text": str}
+
+    The module's functions: ``load(text)`` (📜 the definition: a preset, typed, or a file), ``tick(n)`` (⏭; ▶️ every ``interval_ms`` while the lab is
+    shown), ``reset()`` 🔄, ``view(dims, focus)`` (🧊 2D / 3D and 🎯 an item; None keeps either), ``retune(index, value)`` 🎛, ``pick(seed)`` 🎲 and
+    ``stimulate(item, 1)`` ⚡. ``actions`` chooses the buttons (``run``, ``step``, ``reset``, ``pick``, ``stimulate``, ``dims``). Calls go one at a
+    time in the order asked; the section is ``aria-busy`` while any waits and gets ``data-pylab-ready`` once the first load answered. ``presets``
+    are ``{"label", "text"}``; the first is loaded. ``sources=""`` draws the desk only (nothing to run yet: the status says so). ``title=""``
+    leaves the heading to the page around it."""
+    if not re.fullmatch(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*", module or ""):
+        raise ValueError("module is a dotted Python name")
+    if not (pyodide.startswith("https://") and pyodide.endswith("/")) or any(c.isspace() for c in pyodide):
+        raise ValueError("pyodide is the HTTPS folder of pyodide.mjs, ending in /")
+    plotly = _spec_href(plotly)
+    sources = _spec_href(sources) if sources else ""
+    known = ("run", "step", "reset", "pick", "stimulate", "dims")
+    if len(set(actions)) != len(actions) or not set(actions) <= set(known):
+        raise ValueError(f"actions are distinct ones of {', '.join(known)}")
+    if type(interval_ms) is not int or not 100 <= interval_ms <= 60000:
+        raise ValueError("interval_ms is an integer from 100 to 60000")
+    rows = [dict(p) for p in presets]
+    if not all(set(p) == {"label", "text"} and all(isinstance(v, str) for v in p.values()) and p["label"] for p in rows):
+        raise ValueError("a preset is {'label': str, 'text': str}")
+    config = json.dumps({"sources": sources, "module": module, "pyodide": pyodide, "plotly": plotly, "presets": rows,
+                         "interval": interval_ms}, ensure_ascii=False).replace("<", "\\u003c")
+    button = {"run": "▶️ 開始", "step": "⏭ 1 進める", "reset": "🔄 初期化", "pick": "🎲 選ぶ", "stimulate": "⚡ 刺激", "dims": "🧊 3D"}
+    buttons = "".join(f'<button class="ui-button" type="button" data-pylab-{a}' + (' aria-pressed="false"' if a == "dims" else "")
+                      + f' disabled>{button[a]}</button>' for a in known if a in actions)
+    seed = ('<label>🎲 seed <input class="ui-input" type="number" value="1" min="0" max="4294967295" step="1" data-pylab-seed></label>'
+            if "pick" in actions else "")
+    return (f'<section class="ui-panel ui-pylab" data-ui-pylab aria-busy="{"true" if sources else "false"}">'
+            f'<script type="application/json" data-pylab-config>{config}</script>' + (f'<h2>{escape(title)}</h2>' if title else "") +
+            '<div class="ui-pylab-row">' + (f'<label>📚 <select class="ui-input" data-pylab-preset aria-label="プリセット"></select></label>' if rows else "")
+            + f'<label>{escape(item_label)} <select class="ui-input" data-pylab-item aria-label="項目"></select></label>{seed}</div>'
+            '<div class="ui-pylab-row" data-pylab-knobs></div>'
+            f'<div class="ui-pylab-row">{buttons}</div>'
+            '<noscript><p>⚙️ 動かすには JavaScript と Pyodide が要ります。</p></noscript>'
+            '<p class="ui-muted" role="status" aria-live="polite" data-pylab-status>'
+            + ("⏳ 🐍 Python（Pyodide）を読み込み中…" if sources else "⏸ 動かす Python がまだない") + '</p>'
+            '<div class="ui-pylab-figures" data-pylab-figures></div><pre class="ui-output" data-pylab-details></pre>'
+            f'<details><summary>{escape(text_label)}</summary><textarea class="ui-input" rows="12" spellcheck="false" data-pylab-text'
+            f' aria-label="{escape(text_label, quote=True)}"></textarea><div class="ui-pylab-row">'
+            f'<label>📂 <input class="ui-input" type="file" accept="{escape(accept, quote=True)}" data-pylab-file></label>'
+            '<button class="ui-button" type="button" data-pylab-load disabled>✅ 適用</button></div></details></section>')
+
+
+def pylab_document(*, title: str = "🐍 Python の実験台", theme: str = "modern", **kwargs: Any) -> str:
+    """A single-file page for a Python lab (``component_document("pylab", …)``)."""
+    return component_document("pylab", title=title, document_title=title, theme=theme, **kwargs)
+
+
+_CSS["pylab.css"] = ("@layer components{.ui-pylab{display:grid;gap:8px}.ui-pylab h2{margin:0}"
+                     ".ui-pylab-row{display:flex;flex-wrap:wrap;gap:8px;align-items:end}.ui-pylab-row label{display:grid;gap:8px}"
+                     ".ui-pylab [data-pylab-knobs] input{width:8em}.ui-pylab textarea{width:100%;box-sizing:border-box;font-family:ui-monospace,monospace}"
+                     ".ui-pylab-figures{display:grid;gap:8px}.ui-pylab-figures>div{width:100%;min-height:320px}"
+                     ".ui-pylab pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}}")
+_JS["pylab.js"] = r"""/* web-ui pylab: 🐍 a Python module that Pyodide runs in a worker answers the page as JSON — Plotly figures, a status, details, items, knobs
+and the definition text — and the page draws it (pylab_html is the markup and the contract). The worker client comes from async-task.js. */
+// The room is sent as it is written; a call is a message [n, name, args], its answer [n, error, value].
+export const PYLAB_ROOM = "(" + (() => { let lab; onmessage = async ({data: [n, name, args]}) => { try {
+  if (name !== "boot") return postMessage([n, null, lab[name](...args)]);
+  const [runtime, sources, module] = args, {loadPyodide} = await import(runtime + "pyodide.mjs"), py = await loadPyodide({indexURL: runtime});
+  py.FS.mkdirTree("/pylab");
+  for (const [file, text] of Object.entries(await (await fetch(sources)).json())) {     // 📦 a package's modules under its folder
+    if (file.includes("/")) py.FS.mkdirTree("/pylab/" + file.split("/").slice(0, -1).join("/"));
+    py.FS.writeFile("/pylab/" + file, text);
+  }
+  py.runPython("import sys; sys.path.insert(0, '/pylab')");
+  lab = py.pyimport(module);
+  postMessage([n, null, py.runPython("import sys; sys.version.split()[0]")]);
+} catch (error) { postMessage([n, String(error?.message ?? error)]); } }; }) + ")()";
+export const pylabError = (error) => "⚠️ " + String(error?.message ?? error).trim().split("\n").pop();   // a Python traceback's last line
+export function bindPylab(root, {workerClient, Worker = globalThis.Worker} = {}) {
+  const cfg = JSON.parse(root.querySelector("[data-pylab-config]").textContent);
+  const $ = (name) => root.querySelector("[data-pylab-" + name + "]");
+  let room = null, booting = null, timer = null, queue = Promise.resolve(), waiting = 0;
+  const busy = () => root.setAttribute("aria-busy", String(waiting > 0));
+  const plot = (el, figure) => Plotly.react(el, figure.data, {...figure.layout, autosize: true, margin: {t: 48, l: 48, r: 16, b: 40},
+    paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)", font: {...figure.layout?.font, color: getComputedStyle(el).color},
+    xaxis: {...figure.layout?.xaxis, gridcolor: "rgba(128,128,128,.3)"}, yaxis: {...figure.layout?.yaxis, gridcolor: "rgba(128,128,128,.3)"}},
+    {responsive: true, displaylogo: false});                     // 🎨 the page's own ink on a clear ground (light and dark themes)
+  function show(json) {                                            // 🐍 every call answers the same JSON
+    const v = JSON.parse(json), figures = $("figures"), item = $("item"), knobs = $("knobs");
+    while (figures.children.length < v.figures.length) figures.append(Object.assign(document.createElement("div"), {role: "img"}));
+    while (figures.children.length > v.figures.length) figures.lastChild.remove();
+    v.figures.forEach((figure, i) => { figures.children[i].ariaLabel = figure.layout?.title?.text || "figure " + (i + 1); plot(figures.children[i], figure); });
+    $("status").textContent = v.status;
+    $("details").textContent = v.details ?? "";
+    if (typeof v.text === "string") $("text").value = v.text;
+    const items = JSON.stringify(v.items);
+    if (item.dataset.key !== items) { item.dataset.key = items; item.replaceChildren(...v.items.map(([value, label]) => new Option(label, value))); }
+    item.value = v.focus ?? "";
+    const key = JSON.stringify(v.knobs.map(({index, label}) => [index, label]));
+    if (knobs.dataset.key !== key) {                               // 🎛 one input per coefficient the module offers
+      knobs.dataset.key = key;
+      knobs.replaceChildren(...v.knobs.map(({index, label, value}) => {
+        const field = document.createElement("label"), input = Object.assign(document.createElement("input"),
+          {className: "ui-input", type: "number", step: "any", value});
+        input.onchange = () => { if (Number.isFinite(input.valueAsNumber)) act("retune", index, input.valueAsNumber); };
+        field.append("🎛 " + label, input);
+        return field;
+      }));
+    }
+  }
+  function boot() {                                                // 🔁 a stopped room (an error, a timeout) comes up again on the next call
+    if (room && !room.closed) return Promise.resolve(room);
+    booting ??= Promise.resolve().then(async () => {
+      const url = URL.createObjectURL(new Blob([PYLAB_ROOM], {type: "text/javascript"}));
+      try {
+        room = workerClient(new Worker(url, {type: "module"}));
+        await room.request(["boot", [cfg.pyodide, new URL(cfg.sources, location.href).href, cfg.module]], {timeoutMs: 180000}).promise;
+        return room;
+      } finally { URL.revokeObjectURL(url); booting = null; }
+    });
+    return booting;
+  }
+  function act(name, ...args) {                                    // 🧵 one call at a time, in the order asked
+    waiting++; busy();
+    queue = queue.then(async () => show(await (await boot()).request([name, args]).promise))
+      .catch((error) => { stop(); $("status").textContent = pylabError(error); })
+      .finally(() => { waiting--; busy(); });
+    return queue;
+  }
+  function stop() {
+    if (timer !== null) clearInterval(timer);
+    timer = null;
+    if ($("run")) $("run").textContent = "▶️ 開始";
+    if ($("step")) $("step").disabled = !room;
+  }
+  const shown = () => !document.hidden && (root.checkVisibility?.() ?? true);   // 👀 no ticks while nobody looks
+  const on = (name, handler, type = "click") => $(name)?.addEventListener(type, handler);
+  const presets = cfg.presets ?? [];
+  if ($("preset")) $("preset").replaceChildren(...presets.map(({label}) => new Option(label)));
+  if (presets.length) $("text").value = presets[0].text;
+  on("run", () => {
+    if (timer !== null) return stop();
+    timer = setInterval(() => { if (!waiting && shown()) act("tick", 1); }, cfg.interval ?? 1000);
+    $("run").textContent = "⏯ 一時停止";
+    if ($("step")) $("step").disabled = true;
+  });
+  on("step", () => act("tick", 1));
+  on("reset", () => { stop(); act("reset"); });
+  on("pick", () => { if ($("seed").reportValidity()) act("pick", $("seed").valueAsNumber); });
+  on("stimulate", () => act("stimulate", $("item").value, 1));
+  on("item", () => act("view", null, $("item").value), "change");
+  on("dims", () => {
+    const deep = $("dims").getAttribute("aria-pressed") !== "true";
+    $("dims").setAttribute("aria-pressed", String(deep));
+    $("dims").textContent = deep ? "🗺 2D" : "🧊 3D";
+    act("view", deep ? 3 : 2);
+  });
+  on("load", () => { stop(); act("load", $("text").value); });
+  on("preset", () => { $("text").value = presets[$("preset").selectedIndex].text; if (room) $("load").click(); }, "change");
+  on("file", async () => {
+    const file = $("file").files[0];
+    if (!file) return;
+    if (file.size > 100000) { $("status").textContent = "⚠️ 100 KB まで"; return; }
+    $("text").value = await file.text();
+    if (room) $("load").click();
+  }, "change");
+  async function start() {
+    if (!cfg.sources) return;                                      // nothing to run: the markup says so
+    waiting++; busy();
+    try {
+      if (!globalThis.Plotly) await new Promise((ok, fail) => document.head.append(Object.assign(document.createElement("script"),
+        {src: cfg.plotly, onload: ok, onerror: () => fail(new Error("plotly.js"))})));
+      await boot();
+      for (const button of root.querySelectorAll("button[data-pylab-run],button[data-pylab-step],button[data-pylab-reset],"
+        + "button[data-pylab-pick],button[data-pylab-stimulate],button[data-pylab-dims],button[data-pylab-load]")) button.disabled = false;
+      await act("load", $("text").value);
+      root.dataset.pylabReady = "true";
+    } catch (error) { $("status").textContent = "⚠️ 🐍 を読み込めない: " + (error?.message ?? error); }
+    finally { waiting--; busy(); }
+  }
+  addEventListener("pagehide", () => room?.close());
+  start();
+  return {act, stop, get room() { return room; }};
+}
+"""
 
 
 # --- 🧾 Journal: entries a person records in the page — a form of typed fields kept in this browser, beside the page's own entries — with a facet,
