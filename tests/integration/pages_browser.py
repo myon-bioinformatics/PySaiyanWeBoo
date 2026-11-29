@@ -2147,7 +2147,7 @@ class RevisionBrowserTests(unittest.TestCase):
                             self.assertEqual(label_style[1], '1px')
                             self.assertIn('inset(50%)', label_style[2])
                             spoken = page.evaluate("() => document.querySelector('#price').textContent")
-                            self.assertEqual(spoken, '旧: 100新: 120')
+                            self.assertEqual(spoken, '旧: 100 新: 120')
                             self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
                             self.assertEqual(errors, [])
                             context.close()

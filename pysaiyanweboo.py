@@ -2129,7 +2129,7 @@ def revision_html(old: str, new: str, *, old_label: str = "旧", new_label: str 
     identity = f' id="{_element_id(id)}"' if id is not None else ""
     return (f'<span class="ui-revision"{identity}>'
             f'<del><span class="ui-revision-label">{escape(old_label)}: </span>{escape(old)}</del>'
-            f'<ins><span class="ui-revision-label">{escape(new_label)}: </span>{escape(new)}</ins></span>')
+            f' <ins><span class="ui-revision-label">{escape(new_label)}: </span>{escape(new)}</ins></span>')
 
 
 _CSS["revision.css"] = (

@@ -9904,14 +9904,14 @@ def test_revision_strikes_the_old_value_and_says_old_and_new():
     """✏️ revision_html (#269 投稿 3-17): a del and an ins, with visually hidden labels so a screen reader tells old from new."""
     assert ui.revision_html("100", "120") == (
         '<span class="ui-revision"><del><span class="ui-revision-label">旧: </span>100</del>'
-        '<ins><span class="ui-revision-label">新: </span>120</ins></span>')
+        ' <ins><span class="ui-revision-label">新: </span>120</ins></span>')
     hostile = ui.revision_html("<b>10</b>", "20 &", old_label='"<old>"', new_label="<new>", id="price")
     assert hostile == (
         '<span class="ui-revision" id="price"><del><span class="ui-revision-label">&quot;&lt;old&gt;&quot;: </span>&lt;b&gt;10&lt;/b&gt;</del>'
-        '<ins><span class="ui-revision-label">&lt;new&gt;: </span>20 &amp;</ins></span>')
+        ' <ins><span class="ui-revision-label">&lt;new&gt;: </span>20 &amp;</ins></span>')
     assert ui.revision_html("", "1") == (
         '<span class="ui-revision"><del><span class="ui-revision-label">旧: </span></del>'
-        '<ins><span class="ui-revision-label">新: </span>1</ins></span>')
+        ' <ins><span class="ui-revision-label">新: </span>1</ins></span>')
     with pytest.raises(ValueError):
         ui.revision_html(1, "2")
     with pytest.raises(ValueError):
