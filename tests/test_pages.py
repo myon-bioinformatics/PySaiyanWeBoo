@@ -7260,7 +7260,7 @@ const el=node('div',{id:'tools-chrome',querySelector:s=>s==='.ui-board'?board:s=
 const heading=node('h2',{id:''});heading.textContent=' 地点 ';
 const heard=[],docOn={};
 globalThis.document={title:' 🎞 GIF工房 ',body:{dataset:{}},documentElement:{scrollHeight:4096},querySelectorAll:s=>s==='[data-ui-chrome]'?[el]:s==='main h2'?[heading]:[],addEventListener(t,f){docOn[t]=f},createElement:t=>node(t),dispatchEvent:e=>heard.push(e.type==='ui-lang'?[e.type,e.detail.lang,e.detail.word('in',5)]:[e.type,e.detail.id,...(e.type==='ui-chrome-fav-remove'?[e.detail.href]:[])])};
-assert.deepEqual(bindChrome(),[el]);assert.equal(el.dataset.js,'');
+assert.deepEqual(bindChrome(),[el]);assert.equal(el.dataset.js,'');assert.equal(el.dataset.favRemove,'');
 assert.match(clock.textContent,/^\d\d:\d\d:\d\d$/);
 assert.deepEqual(menus.map(m=>m.hidden),[false,false,false]);
 menus[0].open=true;menus[1].open=true;menus[1].events.toggle();assert.deepEqual(menus.map(m=>m.open),[false,true,false]);   // one at a time
@@ -7280,10 +7280,10 @@ assert.deepEqual(favs.querySelectorAll('a').map(a=>a.textContent),['流れ › �
 press(favs.querySelectorAll('.ui-world-star')[0]);                                                 // ★ in the ⭐ panel: gone, here and in ☰
 assert.deepEqual(JSON.parse(store['ui-chrome:tools-chrome']).fav.map(f=>f.href),['/tools/gif/#tools-chrome-part-1','/tools/gif/']);
 const starred=(href,label,on)=>docOn['ui-chrome-fav']({detail:{href,label,on}}),hrefs=()=>JSON.parse(store['ui-chrome:tools-chrome']).fav.map(f=>f.href);
-starred('#village-spot-gate','🌍 村 › 🚪 門',true);starred('#village-spot-gate','again',true);   // ⭐ a place the page stars itself, once
+starred('#village-spot-gate','🌍 村 › 🚪 門',true);starred('#village-spot-gate','🌍 Village › 🚪 Gate',true);   // update the label without duplicating the entry
 starred('javascript:alert(1)','x',true);starred('//example.test/','y',true);starred(5,'z',true);       // not a place: ignored
 assert.deepEqual(hrefs(),['/tools/gif/#tools-chrome-part-1','/tools/gif/','/tools/gif/#village-spot-gate']);
-assert.equal(favs.querySelectorAll('a').at(-1).textContent,'🌍 村 › 🚪 門');
+assert.equal(favs.querySelectorAll('a').at(-1).textContent,'🌍 Village › 🚪 Gate');
 starred('#village-spot-gate','🌍 村 › 🚪 門',false);assert.deepEqual(hrefs(),['/tools/gif/#tools-chrome-part-1','/tools/gif/']);   // and drops it
 starred('https://example.test/guide','HTTPS',true);assert.equal(hrefs().at(-1),'https://example.test/guide');
 starred('https://example.test/guide','',false);
@@ -7311,6 +7311,9 @@ managed(owned,false);  // the owner acknowledges
 assert.deepEqual(JSON.parse(store['ui-chrome:tools-chrome']).favRemoved,[]);
 managed(owned,true);
 assert.equal(hrefs().at(-1),owned);
+const ownerLabel=favs.querySelectorAll('a').at(-1).textContent;
+starred(owned,'not the owner',true);
+assert.equal(favs.querySelectorAll('a').at(-1).textContent,ownerLabel);
 assert.deepEqual(bindChrome(),[el]);  // bound once
 console.log('ok');
 """

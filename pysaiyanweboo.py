@@ -19256,6 +19256,8 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
  place();
  let fav=(Array.isArray(kept.fav)?kept.fav:[]).filter(f=>f&&typeof f.label==='string'&&typeof f.href==='string'&&/^(\/(?!\/)|https:\/\/)/.test(f.href));
  const removed=new Set(Array.isArray(kept.favRemoved)?kept.favRemoved:[]);
+ // Let callers detect the explicit favorite removal event.
+ el.dataset.favRemove='';
  const notifyRemoval=href=>document.dispatchEvent(new CustomEvent('ui-chrome-fav-remove',{detail:{id:el.id,href}}));
  const words=a=>a.lastChild.textContent,show=()=>{for(const a of spots.querySelectorAll('a')){const on=fav.some(f=>f.href===key(a)),b=a.parentElement.querySelector('.ui-world-star');b.setAttribute('aria-pressed',String(on));b.textContent=on?'★':'☆'}
   favs.replaceChildren(...fav.slice(-32).map(f=>{const li=row(f.href,f.label.slice(0,80),f.href===here?'📍':''),b=li.querySelector('button');b.setAttribute('aria-pressed','true');b.textContent='★';return li}));say(el)};
@@ -19282,8 +19284,9 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
    // A removal on another page is delivered when the owner next publishes this favorite.
    if(managed&&removed.has(k)){notifyRemoval(k);return}
    if(item){
-    if(!managed||(item.managed&&item.label===label))return;
-    item.managed=true;item.label=label;
+    if((item.managed&&!managed)||((item.managed===true)===managed&&item.label===label))return;
+    if(managed)item.managed=true;
+    item.label=label;
    }else fav=[...fav,{href:k,label,...(managed?{managed:true}:{})}];
   }else{
    const acknowledged=managed&&removed.delete(k);
