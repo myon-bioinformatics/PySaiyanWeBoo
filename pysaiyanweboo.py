@@ -23,7 +23,22 @@ export function prettyJson(value){return JSON.stringify(value,null,2)}
 /** Copy a value as text; falls back to a hidden textarea where the async clipboard is missing (plain http, old WebViews). */
 export async function copyText(value){const text=String(value);try{await navigator.clipboard.writeText(text)}catch(error){const box=document.createElement("textarea");box.value=text;box.setAttribute("readonly","");box.style.cssText="position:fixed;opacity:0";try{document.body.append(box);box.select();if(typeof document.execCommand!=="function"||!document.execCommand("copy"))throw error}finally{box.remove()}}}
 /** [data-ui-copy] copies the <pre> of its .ui-code box with copyText; the button shows data-ui-copied (or data-ui-copy-failed) for a moment. Returns the buttons. */
-export function bindCopy(root=document){const buttons=[...root.querySelectorAll("[data-ui-copy]")];for(const button of buttons){const box=button.closest(".ui-code"),pre=box&&box.querySelector("pre");if(!pre)continue;const label=button.textContent;button.addEventListener("click",async()=>{let ok=true;try{await copyText(pre.textContent)}catch{ok=false}button.textContent=(ok?button.dataset.uiCopied:button.dataset.uiCopyFailed)||label;setTimeout(()=>{button.textContent=label},1600)})}return buttons}
+export function bindCopy(root=document){
+ const buttons=[...root.querySelectorAll("[data-ui-copy]")],bound=globalThis[Symbol.for("pysaiyanweboo.ui.copyBound")]??=new WeakSet();
+ const source=button=>button.closest(".ui-code")?.querySelector("pre");
+ for(const button of buttons){
+  if(bound.has(button)||!source(button))continue;
+  bound.add(button);
+  const label=button.textContent;
+  button.addEventListener("click",async()=>{
+   const pre=source(button);if(!pre)return;
+   let ok=true;try{await copyText(pre.textContent)}catch{ok=false}
+   button.textContent=(ok?button.dataset.uiCopied:button.dataset.uiCopyFailed)||label;
+   setTimeout(()=>{button.textContent=label},1600);
+  });
+ }
+ return buttons;
+}
 /** Buttons with data-ui-toggle flip aria-pressed on click (memory only: nothing is saved); data-label-on / data-label-off, when present, rename the button. */
 export function bindToggles(root=document){return[...root.querySelectorAll("[data-ui-toggle]")].map(b=>{const sync=()=>{const label=b.getAttribute("aria-pressed")==="true"?b.dataset.labelOn:b.dataset.labelOff;if(label){b.setAttribute("aria-label",label);b.title=label}};b.addEventListener("click",()=>{b.setAttribute("aria-pressed",String(b.getAttribute("aria-pressed")!=="true"));sync()});sync();return b})}
 /** Switch data-ui-theme on <body> with no reload: controls are <select data-ui-theme-switch> or radios named ui-theme. The choice is remembered (localStorage, best effort) and marked on <body> as data-ui-theme-chosen. An empty-valued option means "the page's own theme" (data-ui-theme-page, by default the theme at bind time; see pageTheme): choosing it forgets the choice. Returns the theme in effect. */
@@ -1539,33 +1554,15 @@ def module_script(source: str, *, mode: str = "inline", nonce: str | None = None
     return _inline_script(source, nonce=nonce, module=True)
 
 
-def shared_modules(page: str, base: str, names: Sequence[str]) -> str:
-    """🔗 One copy of each shared module on a page: an inline ``<script type="module">`` that starts with the exact text of one of
-    ``names`` (``js_modules``, served at ``base/js/<name>``) imports that file instead and keeps the rest of its code, which reads the
-    names it uses from the import. A page that joins self-contained documents (``views_html``: a runbook inlines ui.js and
-    records.js, a pylab inlines async-task.js) then loads each module once — one download, one instance, so what a module binds
-    is bound once. A script whose rest uses something the module does not export, or declares a name it exports, stays inline."""
-    _require_local_script_path(base, label="base")
-    base = base.rstrip("/") or "."
-    base = base if base.startswith(("./", "../", "/")) or base in (".", "..") else "./" + base   # a path, not a bare module name
-    sources = sorted(((name, js_source(name)) for name in dict.fromkeys(names)), key=lambda item: -len(item[1]))
+_RUNBOOK_IMPORTS = {"ui.js": ("bindCopy",), "records.js": ("mount",)}
 
-    def share(match: re.Match) -> str:
-        body = match[1]
-        for name, source in sources:
-            if not body.startswith(source):
-                continue
-            rest = body[len(source):]
-            exported = set(re.findall(r"export\s+(?:async\s+)?(?:function\*?|const|let|class)\s+([A-Za-z_$][\w$]*)", source))
-            own = set(re.findall(r"(?:^|;[ \t]*)(?:async\s+)?(?:function\*?|const|let|var|class)\s+([A-Za-z_$][\w$]*)", source, re.M)) - exported
-            said = lambda word: re.search(rf"(?<![\w$.]){re.escape(word)}(?![\w$])", rest)
-            if any(said(word) for word in own) or any(re.search(rf"(?:function|const|let|var|class)\s+{re.escape(word)}(?![\w$])", rest) for word in exported):
-                return match[0]
-            used = sorted(word for word in exported if said(word))
-            target = f"{base}/js/{name}"
-            return _inline_script((f"import {{{','.join(used)}}} from {json.dumps(target)};" if used else f"import {json.dumps(target)};") + rest, nonce=None, module=True)
-        return match[0]
-    return re.sub(r'<script type="module">(.*?)</script>', share, page, flags=re.S)
+
+def _shared_module_import(base: str, name: str, bindings: Sequence[str]) -> str:
+    _require_local_script_path(base, label="module_base")
+    target = f"{base.rstrip('/')}/js/{name}"
+    if not target.startswith(("./", "../", "/")):
+        target = "./" + target
+    return f"import {{{', '.join(bindings)}}} from {json.dumps(target)};\n"
 
 
 def module_csp_hash(source: str) -> str:
@@ -2486,8 +2483,11 @@ def add_part(page: str, part: dict[str, str], *, at: str = "bottom", scope: str 
     return page
 
 
-def page_document(spec: Any, *, layouts: Any = None) -> str:
-    """One self-contained page from a ``web-ui-page/1`` spec — the consumer owns the data, web_ui the HTML and CSS.
+def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = None) -> str:
+    """Render one page from a ``web-ui-page/1`` spec. The consumer supplies the data.
+
+    Runbooks embed their scripts by default. With ``module_base`` (relative to the final document or site-root relative),
+    the host serves the matching ``js/ui.js`` and ``js/records.js`` and the runbook imports them.
 
     ``{"schema", "title", "theme"?, "description"?, "icon"?, "favicon"?, "blocks": [...]}``. Blocks are ``heading``,
     ``text`` (paragraphs; ``muted``), ``output`` (preformatted), ``table`` (headers, rows, caption), ``card`` /
@@ -2530,7 +2530,14 @@ def page_document(spec: Any, *, layouts: Any = None) -> str:
                 ".ui-runbook-side{position:sticky;top:16px}.ui-runbook-side .ui-card{margin:0}.ui-runbook-side label{display:block;margin-top:8px}"
                 ".ui-runbook-side select{width:100%}.ui-runbook-main>.ui-choice-panel>h3:first-child{margin-top:0}"
                 "@media(max-width:704px){.ui-runbook[data-layout=side]{grid-template-columns:1fr}.ui-runbook-side{position:static}}")
-        body.insert(-1, module_script(EMBEDDED_UI_JS + "\nbindCopy();\n") + module_script(js_source("records.js")))
+        if module_base is None:
+            script = module_script(EMBEDDED_UI_JS + "\nbindCopy();\n") + module_script(js_source("records.js"))
+        else:
+            # A joined view can mount after records.js has already run, or after its first view event.
+            imports = "".join(_shared_module_import(module_base, name, bindings)
+                              for name, bindings in _RUNBOOK_IMPORTS.items())
+            script = module_script(imports + "bindCopy();\nmount();\n")
+        body.insert(-1, script)
     if "data-ui-journal=" in "".join(body):   # 🧾 a journal: its CSS and journal.js
         css += css_source("journal.css")
         body.insert(-1, module_script(js_source("journal.js")))
@@ -2733,13 +2740,13 @@ def feature_modules(name: str, root: Any = ".") -> list[Path]:
     return []
 
 
-_GUIDE_INPUT = re.compile(r"^\s+(guide_page|guide_assets|guide_brand|guide_features|guide_features_config|guide_dir):[ \t]*(.*?)[ \t]*(?:#.*)?$", re.M)
+_GUIDE_INPUT = re.compile(r"^\s+(guide_page|guide_assets|guide_brand|guide_features|guide_features_config|guide_dir|guide_hosted_modules):[ \t]*(.*?)[ \t]*(?:#.*)?$", re.M)
 
 
 def guide_inputs(root: Any = ".") -> dict[str, Any]:
     """📘 What a repository tells the Pages workflow about its guide: the ``guide_*`` inputs of the job in ``.github/workflows/``
     that calls ``reusable-pages-static.yml`` — ``page``, ``assets`` (``SRC=DEST`` pairs), ``features`` (a list; ``["-"]``: none),
-    ``features_config``, ``dir`` and ``brand`` (a CaChereCyCle id) — so a laptop builds the guide from the same words CI does (``guide_site(**guide_inputs())``).
+    ``features_config``, ``dir``, ``hosted_modules`` and ``brand`` (a CaChereCyCle id) — so a laptop builds the guide from the same words CI does (``guide_site(**guide_inputs())``).
     ``{}`` when no workflow builds one."""
     for path in sorted((Path(root) / ".github" / "workflows").glob("*.y*ml")):
         text = path.read_text(encoding="utf-8")
@@ -2764,13 +2771,14 @@ def guide_inputs(root: Any = ".") -> dict[str, Any]:
         return {"page": Path(root) / found["page"], **({"assets": found["assets"].split()} if found.get("assets") else {}),
                 **({"features": found["features"].split()} if found.get("features") else {}),
                 **({"features_config": Path(root) / found["features_config"]} if found.get("features_config") else {}),
+                **({"hosted_modules": True} if found.get("hosted_modules") == "true" else {}),
                 **({"dir": found["dir"]} if found.get("dir") else {}), **({"brand": found["brand"]} if found.get("brand") else {})}
     return {}
 
 
 def guide_site(page: Any, site: Any, *, repository: str | None = None, features: Any = None, features_config: Any = None,
                root: Any = ".", layouts: Any = None, log: Any = None, assets: Any = None, dir: str = "", brand: str | None = None,
-               cacherecycle: Any = None) -> list[Path]:
+               cacherecycle: Any = None, hosted_modules: bool = False) -> list[Path]:
     """📘 A repository's guide, the one the Pages workflow publishes, in one call (CLI: ``--page page.json --site DIR``): the page
     (``index.html``) and its spec (``guide.page.json``) under ``site``, everything decided as CI decides it, so it builds the same
     on a laptop.
@@ -2782,7 +2790,8 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
     in first, a folder whole, as the workflow's ``guide_assets``; ``dir`` puts the guide one folder down (``guide_dir``);
     ♻️ ``brand`` (``guide_brand``) writes icon.png, favicon.png and icon-180/192/512.png from CaChereCyCle's store as the workflow
     does, with ``cacherecycle`` (its ``cacherecycle.py``), else the one in ``root``, ``root/.cacherecycle`` or a ``CaChereCyCle``
-    checkout beside ``root``, else a shallow clone of it. Returns the files written."""
+    checkout beside ``root``, else a shallow clone of it. With ``hosted_modules``, publish the runbook modules under
+    ``vendor/web-ui/js/`` next to the guide and import them from there. Returns the files written."""
     page, root = Path(page), Path(root)
     site = Path(site) / dir if dir else Path(site)
     if dir and (dir.startswith("/") or ".." in Path(dir).parts):
@@ -2821,7 +2830,12 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
     elif isinstance(icon, str):
         spec, made = home_screen(spec, site)
         files = {**made, "guide.page.json": (json.dumps(spec, ensure_ascii=False, indent=2) + "\n").encode("utf-8")}
-    built = page_document(spec, layouts=layouts)
+    module_base = "./vendor/web-ui" if hosted_modules else None
+    built = page_document(spec, layouts=layouts, module_base=module_base)
+    if module_base is not None:
+        js_dir = f"{module_base}/js"
+        (site / js_dir).mkdir(parents=True, exist_ok=True)
+        files.update((f"{js_dir}/{name}", js_source(name).encode("utf-8")) for name in _RUNBOOK_IMPORTS)
     files["index.html"] = (add_back_nav(built, repository, chrome=True) if repository else built).encode("utf-8")
     for name, data in files.items():
         (site / name).write_bytes(data)
@@ -6771,7 +6785,9 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "report": {"html": "report_html", "css": ("report.css",), "js": ("report.js",)},
     "formatlab": {"html": "formatlab_html", "css": ("formatlab.css", "tabs_css"), "js": ("formatlab.js",)},
     "pylab": {"html": "pylab_html", "css": ("pylab.css",), "js": ("async-task.js", "pylab.js"),
-              "mount": 'for (const root of document.querySelectorAll("[data-ui-pylab]")) bindPylab(root, {workerClient});'},
+              "imports": {"async-task.js": ("workerClient",)},
+              "mount": 'for (const root of document.querySelectorAll("[data-ui-pylab]:not([data-pylab-mounted])")) {'
+                       'bindPylab(root, {workerClient}); root.dataset.pylabMounted = "";}'},
     "journal": {"html": "journal_html", "css": ("journal.css",), "js": ("journal.js",)},
     "rows": {"html": "rows_html", "css": ("rows.css",), "js": ("rows.js",)},
     "mcp": {"html": "mcp_html", "css": ("mcp.css",), "js": ("mcp.js",)},
@@ -6800,10 +6816,12 @@ _COMPONENT_CSS = {"showcase_css": lambda *a: showcase_css(showcase_validate(a[0]
                                                ".ui-view-frame{display:block;width:100%;height:calc(100dvh - 72px);border:0}"}
 
 
-def component_parts(name: str, /, *args: Any, **kwargs: Any) -> dict[str, str]:
+def component_parts(name: str, /, *args: Any, module_base: str | None = None, **kwargs: Any) -> dict[str, str]:
     """``{"html", "css", "js"}`` of one component of COMPONENTS: the HTML its builder makes from ``args``/``kwargs`` (a spec, a dial's numbers),
     the stylesheet text it needs beyond bundled_css(), and the module source that binds it (it mounts itself when the page loads).
-    Another repository that vendors pysaiyanweboo.py calls this from Python and places the three where its page wants them."""
+    Another repository that vendors pysaiyanweboo.py calls this from Python and places the three where its page wants them.
+    With ``module_base`` (relative to the final document or site-root relative), import the component's declared dependencies
+    from ``module_base/js/``. The host serves the matching files. Other component source stays inline."""
     try:
         part = COMPONENTS[name]
     except KeyError:
@@ -6812,7 +6830,9 @@ def component_parts(name: str, /, *args: Any, **kwargs: Any) -> dict[str, str]:
         args = (globals()[part["spec"]](args[0]), *args[1:])
     html = globals()[part["html"]](*args, **kwargs)
     css = "".join(_COMPONENT_CSS[n](*args) if n in _COMPONENT_CSS else css_source(n) for n in part["css"])
-    js = "".join(js_source(n) for n in part["js"])
+    imports = part.get("imports", {})
+    js = "".join(_shared_module_import(module_base, n, imports[n]) if module_base is not None and n in imports
+                 else js_source(n) for n in part["js"])
     if name == "chrome" and "data-ui-chat" in html:                    # 💬 a chat among the header's emoji: its sheet and its script too
         css, js = css + "".join(css_source(n) for n in COMPONENTS["chat"]["css"]), js_source("chat.js") + "\n" + js
     return {"html": html, "css": css, "js": js + ("\n" + part["mount"] + "\n" if part.get("mount") else "")}
@@ -6854,7 +6874,8 @@ def _component_main(args: Any) -> str:
 
 
 def component_document(name: str, /, *args: Any, document_title: str | None = None, theme: str = "modern", **kwargs: Any) -> str:
-    """One single-file page around a component: bundled_css() plus its stylesheet, its HTML in ``<main class="ui-page">``, its module inline.
+    """One page around a component: bundled_css() plus its stylesheet, its HTML in ``<main class="ui-page">``, its module inline
+    by default. Pass ``module_base`` as for component_parts() to load declared dependencies from local assets.
     ``document_title`` is the tab's title (default: the builder's ``title`` keyword, else the component's name)."""
     parts = component_parts(name, *args, **kwargs)
     script = ("<script>" + parts["js"] + "</script>" if COMPONENTS[name].get("classic") else module_script(parts["js"])) if parts["js"] else ""
@@ -24635,6 +24656,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--features", type=Path, action="append", default=[], metavar="FILE", help="with --page: 🧩 add every CLI command and public name of this Python file to the 機能一覧 tab (repeatable; see add_features)")
     parser.add_argument("--features-config", type=Path, metavar="FILE",
                         help="with --page: JSON list of Python sources and required CLI invocations")
+    parser.add_argument("--hosted-modules", action="store_true", help="with --page and --site: publish and import the guide's runbook modules")
     parser.add_argument("--run-steps", action="store_true", help="with --page: 🤖 run the runbook steps marked run: true here first and show what came out (see run_steps)")
     parser.add_argument("--component", metavar="NAME", help="print one component of COMPONENTS (a page by default; --part html, css, js or json)."
                         " A spec comes from --spec FILE (- for stdin), keyword arguments from --set KEY=VALUE (JSON values, else text); --component list names them")
@@ -24734,6 +24756,8 @@ def main(argv: list[str] | None = None) -> int:
         except (OSError, ValueError, KeyError, TypeError) as exc:
             parser.error(str(exc))
         return 0
+    if args.hosted_modules and not (args.page and args.site):
+        parser.error("--hosted-modules requires --page and --site")
     if args.page and args.site:                                           # 📘 the whole guide under DIR, as the Pages workflow builds it
         try:
             if args.brand:
@@ -24741,7 +24765,7 @@ def main(argv: list[str] | None = None) -> int:
                 theme_css(str(brand["name"]), dict(brand["tokens"]))
             for path in guide_site(args.page, args.site, repository=args.repository, features=args.features or None,
                                    features_config=args.features_config, layouts=json.loads(args.layouts.read_text(encoding="utf-8")) if args.layouts else None,
-                                   log=sys.stderr):
+                                   log=sys.stderr, hosted_modules=args.hosted_modules):
                 print(path)
         except (OSError, ValueError, KeyError, TypeError, SyntaxError) as exc:
             parser.error(str(exc))

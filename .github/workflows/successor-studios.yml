@@ -47,8 +47,16 @@ jobs:
           python -S tools/build/studio-audio/build.py build/repeat/vendor
           cmp build/site/vendor/tone-studio.min.js build/repeat/vendor/tone-studio.min.js
           cmp build/site/vendor/tone-studio.LICENSE.txt build/repeat/vendor/tone-studio.LICENSE.txt
-      # ⏱ Chromium's libraries are already on the runner image (it ships Chrome); apt only for Firefox / WebKit (9 min on a slow mirror)
-      - run: uv run --locked --only-group world-test python -m playwright install ${{ matrix.browser != 'chromium' && '--with-deps' || '' }} ${{ matrix.browser }}
+      - name: Install Chromium
+        if: matrix.browser == 'chromium'
+        uses: myon-bioinformatics/myon-bioinformatics/.github/actions/setup-chromium@105f14c58285757b8e70d849a15c8ecbe4108261
+        with:
+          cli: uv run --locked --only-group world-test python -m playwright
+          install-deps: "false"
+          cache: "true"
+      - name: Install Firefox or WebKit and their system libraries
+        if: matrix.browser != 'chromium'
+        run: uv run --locked --only-group world-test python -m playwright install --with-deps "${{ matrix.browser }}"
       - name: Start a virtual audio output for headless browser signal tests
         env:
           NEEDRESTART_SUSPEND: "1"
