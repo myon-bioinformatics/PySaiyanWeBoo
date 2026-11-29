@@ -7117,19 +7117,31 @@ def test_the_bottom_sheet_refuses(args, kwargs, word):
 
 
 def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
-    """💬 a tool of kind ``chat``: its panel holds chat_html (named after the chrome), with ✕; the parts bring chat.css and chat.js then,
-    and only then."""
+    """💬 a tool of kind ``chat``: its panel holds the shared sheet (sheet_html's dialog: the tool's emoji and name as its heading, ✕) with
+    chat_html in it (named after the chrome); the parts bring the chat's and the sheet's styles and scripts then, and only then."""
     spec = {"id": "site", "tools": {"💬": {"label": "チャット", "label_en": "Chat", "slot": "side", "chat": {
         "placeholder": "やり方を聞く", "chips": ["/help", ["❓ 使い方", "このページの使い方は？"]], "ready": False, "status": "⏳"}}}}
     parts = ui.component_parts("chrome", spec)
     side = parts["html"].split('<div class="ui-world-side">', 1)[1]
     assert '<details class="ui-world-menu" data-menu="chat"><summary aria-label="チャット"' in side
-    assert '<button type="button" data-chat-shut aria-label="閉じる" title="閉じる" data-t="close">✕</button><section class="ui-chat" id="site-chat" data-ui-chat' in side
+    assert ('<div class="ui-world-panel"><dialog class="ui-sheet" id="site-chat-sheet" aria-labelledby="site-chat-sheet-title" data-ui-sheet><div class="ui-sheet-head">'
+            '<h2 class="ui-sheet-title" id="site-chat-sheet-title">💬 <span data-texts="{&quot;ja&quot;:&quot;チャット&quot;,&quot;en&quot;:&quot;Chat&quot;}">チャット</span></h2>'
+            '<form method="dialog"><button class="ui-sheet-close" value="close" data-chat-shut aria-label="閉じる" title="閉じる" data-t="close">✕</button></form></div>'
+            '<div class="ui-sheet-body"><section class="ui-chat" id="site-chat" data-ui-chat') in side
+    assert ui.sheet_html("<p>x</p>", id="s", title="T").endswith(side[side.index("<dialog"):side.index("<h2")].replace("site-chat-sheet", "s") +
+                                                                 '<h2 class="ui-sheet-title" id="s-title">T</h2><form method="dialog"><button class="ui-sheet-close" value="close" '
+                                                                 'aria-label="Close" title="Close">✕</button></form></div><div class="ui-sheet-body"><p>x</p></div></dialog>')   # one dialog, two users
+    assert '<h2 class="ui-sheet-title" id="tools-chat-sheet-title">🗨 Talk</h2>' in ui.chrome_html({"tools": {"🗨": {"label": "Talk", "chat": {}}}})   # one name: just said
     assert 'placeholder="やり方を聞く"' in side and 'data-chat-say="このページの使い方は？">❓ 使い方</button>' in side
     assert 'data-chat-send disabled>⏳</button>' in side and '<p class="ui-muted" role="status" data-chat-status>⏳</p>' in side
-    assert ui.css_source("chat.css") + ui.css_source("busy.css") in parts["css"] and "globalThis.webUiChat=" in parts["js"] and parts["js"].rstrip().endswith("bindChrome();")
+    assert ui.css_source("chat.css") + ui.css_source("busy.css") + ui.css_source("sheet.css") in parts["css"] and "globalThis.webUiChat=" in parts["js"]
+    assert ui.js_source("chat.js") + "\n" + ui.js_source("sheet.js") + "\n" + ui.js_source("chrome.js") in parts["js"] and parts["js"].rstrip().endswith("bindChrome();")
     plain = ui.component_parts("chrome", {"tools": {"🗼": {"body": "x"}}})
     assert ".ui-chat-log" not in plain["css"].replace("[data-menu=chat] .ui-chat-log", "") and "webUiChat" not in plain["js"]
+    assert ".ui-sheet{" not in plain["css"] and "bindSheets" not in plain["js"]
+    # 📱 a modal sheet on a phone, shown beside the page from 960px: the scroll lock and the Tab trap are a modal sheet's only
+    assert "wide.matches?sheet.show():sheet.showModal()" in parts["js"] and 'if(event.key!=="Tab"||!dialog.matches(":modal"))return' in parts["js"]
+    assert "body:has(.ui-sheet:modal){overflow:hidden}" in parts["css"] and ".ui-chrome [data-menu=chat] .ui-world-panel{display:contents}" in parts["css"]
     assert ui.chrome_validate({"tools": {"💬": {"chat": {}}}})["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": []}
     # ⏳ the chat's emoji wears the status line's first sign, and status(text, part) puts a gauge under the line
     assert "summary[data-mark]:not([data-mark=''])::after{content:attr(data-mark)" in parts["css"] and ".ui-progress-bar{" in parts["css"] and ".ui-chat-progress" not in parts["css"]   # (the shared progress bar)

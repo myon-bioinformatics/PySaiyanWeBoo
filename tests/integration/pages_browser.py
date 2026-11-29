@@ -3176,15 +3176,21 @@ class ChromeBrowserTests(unittest.TestCase):
         return ui.add_part(built, ui.component_parts('door', door, foot=True, size=True), scope='.ui-door-foot')
 
     def test_a_chat_among_the_emoji_stays_open_beside_the_page(self):
-        """💬 in the header (a tool of kind ``chat``): it opens a conversation the page answers, says so once (ui-chrome-chat — the page
-        starts its answerer then), and stays open while you work beside it: a click on the page does not shut it; ✕, Escape, its own
-        emoji or another menu does, and the conversation is still there when it opens again. On a phone it is a sheet above the door's
-        foot; from 960px a column beside the side bar that follows the scroll. Its address is its box's id: a link to ``#tools-chat``
-        opens it where you are, and a page opened at it starts with it open. ⏳ Its emoji wears the first sign of the status line
+        """💬 in the header (a tool of kind ``chat``): it opens a conversation the page answers and says so once (ui-chrome-chat — the page
+        starts its answerer then). It sits in the shared bottom sheet (sheet_html's dialog). On a phone that is a modal sheet at the
+        window's foot: Tab stays in it, the page behind does not scroll, and ✕, Escape or a tap beside it shuts it. From 960px it is a
+        column beside the side bar that follows the scroll and stays open while you work beside it: a click on the page does not shut
+        it; ✕, Escape, its own emoji or another menu does. The conversation is still there when it opens again, and a window that
+        grows or shrinks across 960px keeps it open, the other way. Its address is its box's id: a link to ``#tools-chat`` opens it
+        where you are, and a page opened at it starts with it open. ⏳ Its emoji wears the first sign of the status line
         (💤 → ⏳ → ✅), shut or open, and ``status(text, part)`` shows a gauge under the line: at work ({}), how far ({value, max}),
         none when done. ``PSWB_GIFS`` keeps component-chrome-chat.gif."""
         server, origin = serve_pages({'gif.html': self.talk()})
         is_open = "document.querySelector('.ui-chrome [data-menu=chat]').open"
+        modal = "(d => d.open && d.matches(':modal'))(document.querySelector('.ui-chrome [data-menu=chat] dialog'))"
+        beside = "(d => d.open && !d.matches(':modal'))(document.querySelector('.ui-chrome [data-menu=chat] dialog'))"
+        locked = "getComputedStyle(document.body).overflow === 'hidden'"
+        held = "document.activeElement.closest('.ui-chrome [data-menu=chat] dialog') !== null"
         bubbles = "[...document.querySelectorAll('.ui-chrome .ui-chat-msg')].map(n => n.querySelector('.ui-chat-body').textContent)"
         hit = ("s => { const n = document.querySelector(s), r = n.getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);"
                " return n === t || n.contains(t) }")
@@ -3225,13 +3231,17 @@ class ChromeBrowserTests(unittest.TestCase):
                     page.wait_for_function(f"{bubbles}.includes('🗣 11 文字')")
                     self.assertEqual(page.evaluate(bubbles), ['こんにちは', '🗣 5 文字', 'このページの使い方は？', '🗣 11 文字'])
                     cam.hold(700)
-                    page.click('main h1')                                                           # work beside it: it stays
-                    self.assertTrue(page.evaluate(is_open))
-                    page.click('.ui-chrome [data-menu=more] > summary')                             # another menu: one open at a time
+                    self.assertEqual([page.evaluate(modal), page.evaluate(locked)], [True, True])    # 📱 a modal sheet: the page waits behind it
+                    self.assertEqual(page.evaluate("document.querySelector('.ui-chrome .ui-sheet-title').textContent"), '💬 チャット')
+                    for _ in range(12):                                                             # Tab goes round inside it
+                        page.keyboard.press('Tab')
+                        self.assertTrue(page.evaluate(held))
+                    page.mouse.click(280, 24)                                                       # a tap beside it (the backdrop) shuts it
                     page.wait_for_function('!' + is_open)
-                    self.assertEqual(page.evaluate(mark), '"✅"')                                   # shut, its emoji still says it is ready
+                    self.assertEqual([page.evaluate(mark), page.evaluate(locked)], ['"✅"', False])   # shut, its emoji still says it is ready
                     cam.hold(500)
                     page.click('.ui-chrome [data-menu=chat] > summary')                             # … and the conversation is still there
+                    page.wait_for_function(modal)
                     self.assertEqual(len(page.evaluate(bubbles)), 4)
                     page.click('.ui-chrome [data-chat-shut]')                                       # ✕
                     self.assertFalse(page.evaluate(is_open))
@@ -3259,21 +3269,42 @@ class ChromeBrowserTests(unittest.TestCase):
                         page.set_viewport_size({'width': width, 'height': height})
                         page.evaluate('scrollTo(0, 0)')
                         page.click('.ui-chrome [data-menu=chat] > summary')
-                        page.evaluate('scrollTo(0, 400)')                                           # it follows the scroll
-                        box, foot = page.locator('.ui-chrome [data-menu=chat] .ui-world-panel').bounding_box(), page.locator('.ui-door-foot').bounding_box()
+                        page.wait_for_function(modal if width < 960 else beside)
+                        page.evaluate(f'{width} < 960 || scrollTo(0, 400)')                         # from 960px it follows the scroll
+                        box = page.locator('.ui-chrome [data-menu=chat] ' + ('.ui-sheet' if width < 960 else '.ui-world-panel')).bounding_box()
                         self.assertTrue(box['x'] >= 0 and box['y'] >= 0 and box['x'] + box['width'] <= width and box['y'] + box['height'] <= height, (width, height, box))
                         self.assertGreaterEqual(box['height'], 320, (width, height))
                         for part in ('[data-chat-input]', '[data-chat-send]', '[data-chat-shut]'):   # its box, ➤ and ✕ can be reached
                             self.assertTrue(page.evaluate(hit, '.ui-chrome ' + part), (width, height, part))
-                        if width < 960:                                                             # a sheet above the door's foot
-                            self.assertLessEqual(box['y'] + box['height'], foot['y'], (width, height))
+                        log = page.locator('.ui-chrome .ui-chat-log').bounding_box()                # the log takes the room that is left
+                        self.assertGreaterEqual(log['height'], 96, (width, height))
+                        if width < 960:                                                             # 📱 the shared sheet, at the window's foot
+                            self.assertEqual([box['x'], box['width'], round(box['y'] + box['height'])], [0, width, height], (width, height))
+                            self.assertTrue(page.evaluate(locked), (width, height))
+                            cam.hold(900)
                         else:                                                                       # a column beside the side bar
                             side = page.locator('.ui-chrome .ui-world-side').bounding_box()
                             self.assertLessEqual(box['x'] + box['width'], side['x'], (width, height))
-                            page.click('main h2')
+                            self.assertEqual([page.evaluate(locked), page.evaluate('scrollY')], [False, 400])
+                            page.click('main h2')                                                   # work beside it: it stays
                             self.assertTrue(page.evaluate(is_open))
+                            page.focus('.ui-chrome [data-chat-send]')                               # … and Tab leaves it for the page
+                            for _ in range(4):
+                                page.keyboard.press('Tab')
+                            self.assertFalse(page.evaluate(held))
                             cam.hold(900)
+                            page.click('.ui-chrome [data-menu=more] > summary')                     # another menu: one open at a time
+                            page.wait_for_function(f'!{is_open} && !{beside}')
+                            page.click('.ui-chrome [data-menu=chat] > summary')
+                            page.wait_for_function(beside)
+                            page.set_viewport_size({'width': 390, 'height': 844})                   # the window shrinks: still open, a sheet now
+                            page.wait_for_function(modal)
+                            self.assertEqual(len(page.evaluate(bubbles)), 4)
+                            page.set_viewport_size({'width': width, 'height': height})              # … and grows: beside the page again
+                            page.wait_for_function(beside)
+                            self.assertTrue(page.evaluate(is_open))
                         page.click('.ui-chrome [data-chat-shut]')
+                        page.wait_for_function(f'!{is_open}')
                     self.assertEqual(errors, [])
                     gif = ui.encode_gif(cam.shots)
                     self.assertTrue(gif.startswith(b'GIF89a'))
