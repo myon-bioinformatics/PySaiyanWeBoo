@@ -2418,7 +2418,8 @@ class ChromeBrowserTests(unittest.TestCase):
         app = ('<!doctype html><html><head><title>App</title></head><body><a id="go" href="#part">part</a><section id="part" style="margin-top:2000px">p</section>'
                '<a id="out" href="../index.html#a">a</a></body></html>')
         views = [{'source': 'a.html', 'document': joined, 'about': 'A を見る。'}, {'source': 'app/index.html', 'document': app, 'framed': True, 'title': '🖼️ App'}]
-        door = ('<select data-door-select><option value="#">🏠</option><option value="./index.html#a">A</option><option value="./index.html#app">App</option></select>'
+        door = ('<select data-door-select><option value="#">🏠</option><option value="./index.html#a">A</option><option value="./index.html#app">App</option>'
+                '<optgroup label="A"><option value="./index.html#deep">A › deep</option></optgroup></select>'
                 "<script>document.addEventListener('ui-view-frame',e=>{document.body.dataset.frame=e.detail.name});document.addEventListener('ui-chrome-view',e=>{document.body.dataset.chrome=e.detail.name})</script>")
         page = ui.render_document(title='🧰', trusted_html=door, css=ui.bundled_css())
         page = ui.add_part(page, ui.component_parts('chrome', {'board': {'title': 'T', 'items': [{'text': 'card one'}, {'text': 'card two'}]}}), at='top', scope='.ui-chrome')
@@ -2444,6 +2445,7 @@ class ChromeBrowserTests(unittest.TestCase):
                     page.evaluate("location.hash = 'home'")
                     page.evaluate("location.hash = 'deep'")                                        # a #section opens the view that holds it
                     page.wait_for_function("() => !document.getElementById('a').hidden")
+                    self.assertEqual(page.input_value('[data-door-select]'), './index.html#deep')    # 🚪 the place inside the view has a row: that one
                     page.evaluate("uiViews.show(document.getElementById('app'))")
                     page.wait_for_function("() => document.body.dataset.frame === 'app'")
                     self.assertEqual((page.title(), page.get_attribute('body', 'data-chrome')), ('🖼️ App', 'app'))
