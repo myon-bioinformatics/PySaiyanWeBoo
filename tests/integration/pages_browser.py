@@ -1739,6 +1739,51 @@ class ShowcaseBrowserTests(unittest.TestCase):
 
 
 
+class SkeletonBrowserTests(unittest.TestCase):
+    """🦴 skeleton_html (#269 06) on a phone (mobile-390x844) and a PC (desktop-1440x900): the box is busy and says only its label, the bars keep
+    text lines' pitch and stay inside the box, the media block keeps 16:9, the last bar is shorter, nothing moves, and the content takes its place."""
+
+    def test_the_placeholder_keeps_its_outline_on_both_sizes(self):
+        parts = ui.component_parts('skeleton', lines=3, media=True, label='記事を読み込み中…', id='post')
+        self.assertEqual(parts['js'], '')
+        body = '<main class="ui-page"><article class="ui-card" id="card">' + parts['html'] + '</article><p id="after">後ろの段落</p></main>'
+        server, origin = serve_pages({'skeleton.html': render_document(trusted_html=body, title='Skeleton', css=bundled_css())})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for name, viewport in (('mobile-390x844', {'width': 390, 'height': 844}), ('desktop-1440x900', {'width': 1440, 'height': 900})):
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=viewport['width'] < 400)
+                            page = context.new_page()
+                            page.goto(origin + '/skeleton.html')
+                            box = page.locator('#post')
+                            expect(box).to_have_attribute('aria-busy', 'true')
+                            expect(page.locator('#card')).to_match_aria_snapshot('- article: 記事を読み込み中…')   # the bars are hidden from AT
+                            outer = box.bounding_box()
+                            media = page.locator('.ui-skeleton-media').bounding_box()
+                            self.assertAlmostEqual(media['width'] / media['height'], 16 / 9, delta=0.02)
+                            bars = [b.bounding_box() for b in page.locator('.ui-skeleton-line').all()]
+                            size = page.evaluate('parseFloat(getComputedStyle(document.querySelector(".ui-skeleton-line")).height)')
+                            self.assertEqual([round(b['height'], 1) for b in bars], [round(size, 1)] * 3)
+                            pitch = [bars[i + 1]['y'] - bars[i]['y'] for i in range(2)]
+                            self.assertAlmostEqual(pitch[0], size * 1.6, delta=1)                 # one text line of base.css's 1.6
+                            self.assertAlmostEqual(pitch[1], pitch[0], delta=0.5)
+                            self.assertTrue(all(outer['x'] <= b['x'] and b['x'] + b['width'] <= outer['x'] + outer['width'] + 0.5 for b in bars + [media]))
+                            self.assertAlmostEqual(bars[2]['width'], bars[0]['width'] * 0.6, delta=1)
+                            self.assertEqual(page.evaluate('[...document.querySelectorAll(".ui-skeleton *")].map(e => getComputedStyle(e).animationName)'), ['none'] * 5)
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+                            before = page.locator('#after').bounding_box()['y']
+                            page.locator('#card').evaluate('e => e.innerHTML = `<p>${"本文".repeat(2)}</p>`')   # the content lands in its place
+                            expect(page.locator('#post')).to_have_count(0)
+                            self.assertLess(page.locator('#after').bounding_box()['y'], before)
+                            context.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+
+
 class ShelfBrowserTests(unittest.TestCase):
     """The clipboard shelf in Chromium: its rules equal Python's, and the shelf works and keeps nothing."""
 

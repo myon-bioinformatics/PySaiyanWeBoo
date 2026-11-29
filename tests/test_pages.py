@@ -7357,6 +7357,23 @@ def test_the_stage_keeps_its_ratio_and_pins_with_css_alone():
     assert "position:sticky" in sheet and "aspect-ratio:var(--ui-stage-w)/var(--ui-stage-h)" in sheet and "#" not in sheet   # colours are tokens only
 
 
+def test_skeleton_keeps_the_outline_of_what_is_coming():
+    """🦴 skeleton_html (#269 06): an aria-busy box that says its label, aria-hidden bars of text height, an optional 16:9 block; CSS only."""
+    assert ui.skeleton_html() == (
+        '<div class="ui-skeleton" aria-busy="true"><span class="ui-skeleton-label">読み込み中…</span>'
+        + '<span class="ui-skeleton-line" aria-hidden="true"></span>' * 3 + '</div>')
+    card = ui.skeleton_html(lines=1, media=True, label="<b>写真</b>", id="photo")
+    assert card == ('<div class="ui-skeleton" aria-busy="true" id="photo"><span class="ui-skeleton-label">&lt;b&gt;写真&lt;/b&gt;</span>'
+                    '<span class="ui-skeleton-media" aria-hidden="true"></span><span class="ui-skeleton-line" aria-hidden="true"></span></div>')
+    assert ui.skeleton_html(lines=20).count("ui-skeleton-line") == 20
+    for kwargs in ({"lines": 0}, {"lines": 21}, {"lines": True}, {"lines": 2.0}, {"media": 1}, {"label": " "}, {"label": None}, {"id": "a b"}):
+        with pytest.raises(ValueError):
+            ui.skeleton_html(**kwargs)
+    sheet = ui.css_source("skeleton.css")
+    assert sheet in ui.bundled_css() and "#" not in sheet and "animation" not in sheet and "aspect-ratio:16/9" in sheet   # tokens only, nothing moves
+    assert ui.COMPONENTS["skeleton"] == {"html": "skeleton_html", "css": ("skeleton.css",), "js": ()}
+
+
 def test_the_status_line_is_a_live_region_that_keeps_its_height():
     """📣 status_html: one line of news (what the page just did, or what went wrong), text never markup; CSS only, no module."""
     assert ui.status_html() == '<p class="ui-status" role="status" aria-live="polite" data-ui-status-line></p>'

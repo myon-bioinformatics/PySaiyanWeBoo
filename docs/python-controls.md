@@ -20,6 +20,7 @@ nonzero exit results, and `subprocess.TimeoutExpired` with raw byte output.
 | `checkbox("有効", id="enabled")` | Native checked state |
 | `badge("新着")` | Tag / badge element (`.ui-tag`) |
 | `card("本文", title="見出し", heading_level=2)` | Card container element (`.ui-card`); `heading_level` 1-6 sets the title tag; `text` and `trusted_html` are mutually exclusive |
+| `skeleton_html(lines=3, media=True)` | Loading placeholder that keeps the outline (text-line bars, an optional 16:9 block): `aria-busy`, a visually hidden label, `aria-hidden` bars, no shimmer; replace it with the content. CSS only |
 | `details("詳細", "本文")` | Expand/collapse without JS |
 | `section_browser((("概要", "本文"),), full_text="全文")` | Heading selector and text output; pair with local `controls.js` |
 
