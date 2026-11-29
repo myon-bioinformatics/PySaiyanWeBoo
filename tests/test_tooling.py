@@ -2089,3 +2089,37 @@ def test_guide_site_builds_the_guide_as_the_pages_workflow_does(tmp_path):
     import pytest
     with pytest.raises(ValueError, match="not both"):
         pysaiyanweboo.guide_site(repo / "page.json", site, features=["st.py"], features_config=repo / "page.json")
+
+
+def test_guide_inputs_read_the_pages_workflow_and_guide_site_places_the_assets(tmp_path):
+    """📘 guide_inputs: the guide_* words of the job that calls reusable-pages-static.yml (page, assets, features, features_config, dir),
+    so guide_site(site, **guide_inputs()) builds what CI builds; assets are copied in first (a folder whole), dir puts it one down."""
+    (tmp_path / ".github/workflows").mkdir(parents=True)
+    (tmp_path / ".github/workflows/ci.yml").write_text("on: push\njobs: {}\n", encoding="utf-8")
+    (tmp_path / ".github/workflows/pages.yml").write_text(
+        "jobs:\n  pages:\n    uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-pages-static.yml@main\n    with:\n"
+        "      artifact_path: _site\n      guide_page: docs/guide.page.json\n"
+        "      guide_assets: docs/evidence/browser.gif=demos/browser.gif docs/shots=shots   # 🎞 the GIF tab\n"
+        "      guide_features: \"-\"\n      guide_dir: guide\n", encoding="utf-8")
+    assert pysaiyanweboo.guide_inputs(tmp_path) == {"page": tmp_path / "docs/guide.page.json", "assets": ["docs/evidence/browser.gif=demos/browser.gif", "docs/shots=shots"],
+                                                    "features": ["-"], "dir": "guide"}
+    assert pysaiyanweboo.guide_inputs(tmp_path / "nowhere") == {}
+    folded = tmp_path / "folded"
+    (folded / ".github/workflows").mkdir(parents=True)
+    (folded / ".github/workflows/pages.yml").write_text(
+        "jobs:\n  pages:\n    uses: o/r/.github/workflows/reusable-pages-static.yml@main\n    with:\n      guide_page: docs/guide.page.json\n"
+        "      guide_assets: >-\n        docs/demos=demos\n        favicon.ico=favicon.ico\n      guide_brand: X\n", encoding="utf-8")
+    assert pysaiyanweboo.guide_inputs(folded)["assets"] == ["docs/demos=demos", "favicon.ico=favicon.ico"]   # FFSS's >- list
+    (tmp_path / "docs/evidence").mkdir(parents=True)
+    (tmp_path / "docs/shots").mkdir()
+    (tmp_path / "docs/evidence/browser.gif").write_bytes(b"GIF89a")
+    (tmp_path / "docs/shots/a.png").write_bytes(b"png")
+    (tmp_path / "docs/guide.page.json").write_text(json.dumps({"schema": "web-ui-page/1", "title": "W",
+                                                                "blocks": [{"type": "image", "src": "./demos/browser.gif", "alt": "demo"}]}), encoding="utf-8")
+    written = pysaiyanweboo.guide_site(site=tmp_path / "site", root=tmp_path, **pysaiyanweboo.guide_inputs(tmp_path))
+    assert (tmp_path / "site/guide/demos/browser.gif").read_bytes() == b"GIF89a" and (tmp_path / "site/guide/shots/a.png").is_file()
+    assert tmp_path / "site/guide/index.html" in written
+    import pytest
+    for bad in ({"assets": ["nodest"]}, {"dir": "../out"}):
+        with pytest.raises(ValueError):
+            pysaiyanweboo.guide_site(tmp_path / "docs/guide.page.json", tmp_path / "site", root=tmp_path, **bad)
