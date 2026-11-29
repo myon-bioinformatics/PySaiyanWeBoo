@@ -2353,12 +2353,14 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     (name → document), bring theirs while they show. ``site`` is what a site of its own says instead (all optional, data only):
     ``home`` (🏠's href, or false: none; default the first link), ``tools`` (the header's emoji, ``_chrome_tools``), ``items`` (the
     board's lines after the page's own; default the links), ``words`` (its names in 🌐's languages), ``door`` (🚪's pages, each
-    ``{emoji, label, href}``; default the links and 📌 this page) and ``foot`` (links after the pull-down, as ``door_html``'s)."""
+    ``{emoji, label, href}``; default the links and 📌 this page), ``here`` (with ``door``: the href, among them, of the page itself,
+    which 🚪 then shows as the current one — a site of several pages says it on each) and ``foot`` (links after the pull-down, as
+    ``door_html``'s)."""
     if '<div class="ui-door-foot">' in page:
         return page
     site = {} if site is None else site
-    if not isinstance(site, dict) or set(site) - {"home", "tools", "items", "words", "door", "foot"}:
-        raise ValueError("site has home, tools, items, words, door and foot")
+    if not isinstance(site, dict) or set(site) - {"home", "tools", "items", "words", "door", "here", "foot"} or ("here" in site and "door" not in site):
+        raise ValueError("site has home, tools, items, words, door (and here, one of its hrefs) and foot")
     least = 0 if "door" in site else 1
     if not isinstance(links, list) or not least <= len(links) <= 8 or any(not isinstance(l, dict) or set(l) != {"label", "href"} for l in links):
         raise ValueError(f"links lists {least} to 8 {{label, href}}")
@@ -2392,7 +2394,8 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     if lang == "ja":                                                       # render_document says en; a page in Japanese says so
         page = re.sub(r'<html lang="en"', '<html lang="ja"', page, count=1)
     pages = site.get("door") or [{"emoji": mark, "label": words[:40], "href": href} for mark, words, href in places] + [{"emoji": "📌", "label": name[:40] or title, "href": "./"}]
-    door = component_parts("door", {"schema": DOOR_SCHEMA, "k": 0, "pages": pages, **({} if "door" in site else {"current": "./"})},
+    door = component_parts("door", {"schema": DOOR_SCHEMA, "k": 0, "pages": pages,
+                                    **({"current": site["here"]} if "here" in site else {} if "door" in site else {"current": "./"})},
                            foot=True, size=True, **({"links": site["foot"]} if site.get("foot") else {}))
     return stamp_page_size(add_part(page, door))
 

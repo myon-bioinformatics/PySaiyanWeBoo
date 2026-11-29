@@ -364,6 +364,13 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
         foot = body[body.index('<div class="ui-door-foot">'):]
         self.assertEqual(re.findall(r'<option value="([^"]*)"', foot), ["./#tools", "./tools/#maps"])     # 🚪 the site's pages, no 📌
         self.assertIn('href="https://twitter.com/x"', foot)
+        self.assertNotIn(" selected disabled", foot)                                                     # … and none is the page itself, unless it says so:
+        here = ui.add_site_chrome(page, [], title="MYON", site={**site, "here": "./tools/#maps"})         # 📍 a site of several pages, on each of them
+        self.assertIn('<option value="./tools/#maps" selected disabled>🗺️ 地図 (current)</option>', here[here.index('<div class="ui-door-foot">'):])
+        with self.assertRaisesRegex(ValueError, "current must be the href of one of the pages"):
+            ui.add_site_chrome(page, [], site={**site, "here": "./elsewhere.html"})
+        with self.assertRaisesRegex(ValueError, "site has"):
+            ui.add_site_chrome(page, [{"label": "🏠 Home", "href": "./"}], site={"here": "./"})          # here names one of ``door``'s
         self.assertIn('<html lang="ja">', built)
         self.assertEqual(ui.board_sentences("一つ目。二つ目！ Third one. markdown.py は切らない。五つ目。"), [{"text": "一つ目。"}, {"text": "二つ目！"}, {"text": "Third one."}])
         self.assertEqual(ui.board_sentences("x" * 200)[0]["text"], "x" * 119 + "…")
