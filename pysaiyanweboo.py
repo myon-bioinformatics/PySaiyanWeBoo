@@ -1125,7 +1125,7 @@ body[data-ui-theme="github-like"] .ui-tag{
 """,
     "themes/terminal.css": r"""/* terminal: glyphs for the token-only terminal palette in tokens.css (# titles, [tags], > buttons, dark output). */
 @layer theme{body[data-ui-theme="terminal"] .ui-title::before{content:"# ";color:var(--ui-accent)}body[data-ui-theme="terminal"] .ui-tag:not(.ui-pass,.ui-fail)::before{content:"["}body[data-ui-theme="terminal"] .ui-tag:not(.ui-pass,.ui-fail)::after{content:"]"}body[data-ui-theme="terminal"] .ui-button::before{content:"> ";color:var(--ui-accent)}body[data-ui-theme="terminal"] .ui-button:hover{border-color:var(--ui-accent)}body[data-ui-theme="terminal"] .ui-output{background:#05080a;color:var(--ui-fg);border:1px solid var(--ui-border);border-radius:0}body[data-ui-theme="terminal"] .ui-panel,body[data-ui-theme="terminal"] .ui-card{box-shadow:none}}""",
-    "themes/modern.css": r"""@layer theme{body[data-ui-theme="modern"]{color-scheme:dark}body[data-ui-theme="modern"] .ui-title::before,body[data-ui-theme="modern"] .ui-card>h2::before{content:"> ";color:var(--ui-accent)}body[data-ui-theme="modern"] .ui-panel,body[data-ui-theme="modern"] .ui-card{background:var(--ui-panel);box-shadow:4px 4px 0 rgba(88,166,255,.16)}body[data-ui-theme="modern"] .ui-tag:not(.ui-pass,.ui-fail)::before{content:"#";color:var(--ui-accent)}}""",
+    "themes/modern.css": r"""@layer theme{body[data-ui-theme="modern"]{color-scheme:dark;--ui-danger:#f85149}body[data-ui-theme="modern"] .ui-title::before,body[data-ui-theme="modern"] .ui-card>h2::before{content:"> ";color:var(--ui-accent)}body[data-ui-theme="modern"] .ui-panel,body[data-ui-theme="modern"] .ui-card{background:var(--ui-panel);box-shadow:4px 4px 0 rgba(88,166,255,.16)}body[data-ui-theme="modern"] .ui-tag:not(.ui-pass,.ui-fail)::before{content:"#";color:var(--ui-accent)}}""",
 }
 _CSS["records.css"] = ("@layer components{.ui-records table.ui-table{margin:8px 0}.ui-records .ui-table th,.ui-records .ui-table td{border:thin solid var(--ui-border);padding:8px}"
                        ".ui-records .ui-table caption{font-weight:600;padding:8px 0}.ui-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin:8px 0}"
@@ -2118,17 +2118,20 @@ def badge(text: str, *, status: str | None = None) -> str:
     return f'<span class="ui-tag{" ui-" + status if status else ""}">{escape(text)}</span>'
 
 
-def count_badge_html(icon: str, count: int, *, label: str, id: str | None = None) -> str:
+def count_badge_html(icon: str, count: int, *, label: str, id: str | None = None, name: str = "{label}、{count}件") -> str:
     """🔔 An icon with a count on it (#269 投稿 2-13): the count is written as given (never rounded or capped). The accessible
-    name is the ``label`` and the count, so a screen reader hears how many; the icon is aria-hidden. CSS only."""
+    name comes from ``name`` (default ``{label}、{count}件``), so a screen reader hears how many; the icon is aria-hidden. CSS only."""
     if type(count) is not int or count < 0:
         raise ValueError("a count is an integer of 0 or more")
     if not all(isinstance(text, str) and text.strip() for text in (icon, label)):
         raise ValueError("a count badge needs an icon and a label")
+    if not isinstance(name, str) or "{label}" not in name or "{count}" not in name or not name.strip():
+        raise ValueError("a count badge name is a pattern with {label} and {count}")
     identity = f' id="{_element_id(id)}"' if id is not None else ""
+    spoken = escape(name).replace("{count}", str(count)).replace("{label}", escape(label))
     return (f'<span class="ui-count-badge"{identity}>'
             f'<span class="ui-count-badge-icon" aria-hidden="true">{escape(icon)}</span>'
-            f'<span class="ui-count-badge-name">{escape(label)}、{count}件</span>'
+            f'<span class="ui-count-badge-name">{spoken}</span>'
             f'<span class="ui-count-badge-count" aria-hidden="true">{count}</span></span>')
 
 

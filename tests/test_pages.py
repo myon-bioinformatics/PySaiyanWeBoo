@@ -9912,9 +9912,16 @@ def test_count_badge_puts_the_count_on_the_icon_and_says_how_many():
     assert '<span class="ui-count-badge-name">&quot;&lt;x&gt;&quot;、0件</span>' in hostile
     assert '<span class="ui-count-badge-count" aria-hidden="true">0</span>' in hostile
     assert ui.count_badge_html("📬", 1000, label="メール").count(">1000<") == 1          # not capped at 99+
+    assert ui.count_badge_html("🔔", 3, label="Alerts", name="{label}, {count}") == (
+        '<span class="ui-count-badge"><span class="ui-count-badge-icon" aria-hidden="true">🔔</span>'
+        '<span class="ui-count-badge-name">Alerts, 3</span>'
+        '<span class="ui-count-badge-count" aria-hidden="true">3</span></span>')
+    assert "<b>" not in ui.count_badge_html("🔔", 1, label="x", name="<b>{label}、{count}件</b>")
     for args, kwargs in ((("🔔", -1), {"label": "x"}), (("🔔", True), {"label": "x"}), (("🔔", 1.5), {"label": "x"}),
                          (("🔔", 0), {"label": ""}), ((" ", 0), {"label": "x"}), (("🔔", 0), {"label": "x", "id": "a b"}),
-                         (("", 0), {"label": "x"}), (("🔔", 0), {"label": 1})):
+                         (("", 0), {"label": "x"}), (("🔔", 0), {"label": 1}),
+                         (("🔔", 0), {"label": "x", "name": ""}), (("🔔", 0), {"label": "x", "name": "{label}"}),
+                         (("🔔", 0), {"label": "x", "name": "{count}件"}), (("🔔", 0), {"label": "x", "name": 1})):
         with pytest.raises(ValueError):
             ui.count_badge_html(*args, **kwargs)
     sheet = ui.css_source("count-badge.css")
