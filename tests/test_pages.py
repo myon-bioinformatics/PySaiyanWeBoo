@@ -6935,6 +6935,12 @@ def test_a_notice_band_refuses(kwargs, word):
         ui.notice_html("t", **kwargs)
 
 
+@pytest.mark.parametrize("text", ["", " ", "\n\t", None, 3])
+def test_a_notice_band_refuses_an_empty_text(text):
+    with pytest.raises(ValueError, match="notice text is nonempty"):
+        ui.notice_html(text)
+
+
 CHROME = {"board": {"title": "TOOLS", "items": [{"text": "🎞 GIF工房"}, {"text": "🚌 次の便", "at": "09:30"}]}, "home": "../../index.html#tools",
           "places": [{"label": "🧾 出力のしかた", "href": "#export"}],
           "tools": {"🗼": {"label": "パラレル都市", "label_en": "Parallel cities", "links": [{"label": "🗼 パラレル東京", "href": "../maps/tokyo.html"}]},

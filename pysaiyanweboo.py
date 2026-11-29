@@ -6299,6 +6299,8 @@ def notice_html(text: str, *, label: str = "Notice", tone: str = "info", href: s
     page scrolls. A ``region`` named by the label; everything is escaped. CSS only (notice.css)."""
     if tone not in ("info", "warn"):
         raise ValueError('a notice tone is "info" or "warn"')
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("a notice text is nonempty text")
     if not isinstance(label, str) or not label.strip():
         raise ValueError("a notice label is nonempty text")
     if href is not None and (not isinstance(link_label, str) or not link_label.strip()):
