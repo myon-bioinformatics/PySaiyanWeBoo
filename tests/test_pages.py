@@ -6878,6 +6878,7 @@ def args_for(name):
             "carousel": (([{"src": "a.svg", "alt": "A"}, {"src": "b.svg", "alt": "B"}],), {"label": "Photos"}),
             "toolbar": ((_TOOLBAR,), {"candidates_id": "cands"}),
             "sheet": (("<p>Pick one</p>",), {"id": "pick", "title": "Pick"}),
+            "confirm": ((), {"id": "wipe", "title": "削除しますか", "message": "元に戻せません", "open_label": "削除"}),
             "views": (([{"source": "tools/#a", "document": "<p>a</p>", "about": "A."}],), {"home": {"title": "🧰"}}),
             "journal": (({"id": "j", "fields": [{"name": "at", "label": "📅", "kind": "datetime"}, {"name": "what", "label": "📝", "kind": "text"}]},), {}),
             "rows": ((["Alpha", "Beta"],), {"label": "Layers"}),
@@ -7114,6 +7115,40 @@ def test_the_bottom_sheet_is_a_button_and_a_modal_dialog_that_closes_without_a_s
 def test_the_bottom_sheet_refuses(args, kwargs, word):
     with pytest.raises(ValueError, match=re.escape(word)):
         ui.sheet_html(*args, **{"id": "s", "title": "T", **kwargs})
+
+def test_confirm_is_a_button_and_a_sheet_with_confirm_and_cancel():
+    """✅ confirm_html (#269 投稿 2-06): a button opens sheet_html; confirm and cancel are method=dialog buttons (no swipe); text is escaped."""
+    html = ui.confirm_html(id="wipe", title="削除しますか <x>", message="元に戻せません <b>", open_label="削除 <y>",
+                           confirm_label="削除する", cancel_label="やめる")
+    assert html.startswith('<div class="ui-confirm" data-ui-confirm="wipe">') and html.endswith("</div>")
+    inner = ui.sheet_html(
+        '<p class="ui-confirm-message">元に戻せません &lt;b&gt;</p>'
+        '<form method="dialog" class="ui-confirm-actions">'
+        '<button type="submit" class="ui-button" value="confirm" data-ui-confirm-act="ok">削除する</button>'
+        '<button type="submit" class="ui-button" value="cancel" data-ui-confirm-act="cancel">やめる</button></form>',
+        id="wipe", title="削除しますか <x>", open_label="削除 <y>", close_label="やめる")
+    assert html == f'<div class="ui-confirm" data-ui-confirm="wipe">{inner}</div>'
+    assert "swipe" not in html.lower()
+    plain = ui.confirm_html(id="c", title="T", message="M", open_label="Go")
+    assert 'value="confirm" data-ui-confirm-act="ok">確定</button>' in plain
+    assert 'value="cancel" data-ui-confirm-act="cancel">やめる</button>' in plain
+    base = {"id": "c", "title": "T", "message": "M", "open_label": "Go"}
+    for kwargs in ({"title": " "}, {"message": ""}, {"open_label": "\t"}, {"confirm_label": ""}, {"cancel_label": " "}, {"id": "a b"},
+                   {"title": 1}, {"message": None}):
+        with pytest.raises(ValueError):
+            ui.confirm_html(**{**base, **kwargs})
+    parts = ui.component_parts("confirm", id="c", title="T", message="M", open_label="Go")
+    assert parts["css"] == ui.css_source("sheet.css") + ui.css_source("confirm.css")
+    assert parts["js"] == ui.js_source("sheet.js") + ui.js_source("confirm.js")
+    sheet, module = ui.css_source("confirm.css"), ui.js_source("confirm.js")
+    assert sheet in ui.bundled_css() and "#" not in sheet and "animation" not in sheet and "transition" not in sheet and ":hover" not in sheet
+    assert "min-width:44px;min-height:44px" in sheet
+    assert "export function bindConfirm(" in module and "ui-confirm" in module and 'returnValue==="confirm"' in module
+    assert "const confirmMounted" in module and "const mounted" not in module   # sheet.js also has mounted; they are concatenated
+    assert module.rstrip().endswith("bindConfirm();")
+    assert "innerHTML" not in module
+    assert ui.COMPONENTS["confirm"] == {"html": "confirm_html", "css": ("sheet.css", "confirm.css"), "js": ("sheet.js", "confirm.js")}
+
 
 
 def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
