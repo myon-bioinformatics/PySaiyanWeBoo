@@ -1539,6 +1539,34 @@ def module_script(source: str, *, mode: str = "inline", nonce: str | None = None
     return _inline_script(source, nonce=nonce, module=True)
 
 
+def shared_modules(page: str, base: str, names: Sequence[str]) -> str:
+    """🔗 One copy of each shared module on a page: an inline ``<script type="module">`` that starts with the exact text of one of
+    ``names`` (``js_modules``, served at ``base/js/<name>``) imports that file instead and keeps the rest of its code, which reads the
+    names it uses from the import. A page that joins self-contained documents (``views_html``: a runbook inlines ui.js and
+    records.js, a pylab inlines async-task.js) then loads each module once — one download, one instance, so what a module binds
+    is bound once. A script whose rest uses something the module does not export, or declares a name it exports, stays inline."""
+    _require_local_script_path(base, label="base")
+    base = base.rstrip("/") or "."
+    sources = sorted(((name, js_source(name)) for name in dict.fromkeys(names)), key=lambda item: -len(item[1]))
+
+    def share(match: re.Match) -> str:
+        body = match[1]
+        for name, source in sources:
+            if not body.startswith(source):
+                continue
+            rest = body[len(source):]
+            exported = set(re.findall(r"export\s+(?:async\s+)?(?:function\*?|const|let|class)\s+([A-Za-z_$][\w$]*)", source))
+            own = set(re.findall(r"^(?:async\s+)?(?:function\*?|const|let|var|class)\s+([A-Za-z_$][\w$]*)", source, re.M)) - exported
+            said = lambda word: re.search(rf"(?<![\w$.]){re.escape(word)}(?![\w$])", rest)
+            if any(said(word) for word in own) or any(re.search(rf"(?:function|const|let|var|class)\s+{re.escape(word)}(?![\w$])", rest) for word in exported):
+                return match[0]
+            used = sorted(word for word in exported if said(word))
+            target = f"{base}/js/{name}"
+            return _inline_script((f"import {{{','.join(used)}}} from {json.dumps(target)};" if used else f"import {json.dumps(target)};") + rest, nonce=None, module=True)
+        return match[0]
+    return re.sub(r'<script type="module">(.*?)</script>', share, page, flags=re.S)
+
+
 def module_csp_hash(source: str) -> str:
     """CSP sha256 source expression for an inline module's exact UTF-8 body."""
     digest = base64.b64encode(hashlib.sha256(source.encode("utf-8")).digest()).decode("ascii")

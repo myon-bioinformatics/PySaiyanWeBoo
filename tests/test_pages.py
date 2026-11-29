@@ -8893,6 +8893,29 @@ class RecordsBoardTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ui.records_io(filename="../x.json")
 
+    def test_shared_modules_import_the_served_file_instead_of_an_inline_copy(self):
+        """🔗 A page that joins self-contained documents keeps one copy of each shared module: an inline copy (plus the code after
+        it) imports the file and keeps its own code; what the module does not export, or a name it exports declared again, stays."""
+        copy = lambda name, rest="": ui.module_script(ui.js_source(name) + rest)
+        page = (copy("ui.js", "\nbindCopy();\n") + copy("records.js") + copy("async-task.js", "\nconst client=workerClient;\n")
+                + ui.module_script("bindCopy();") + '<script type="module" src="./x.js"></script>')
+        shared = ui.shared_modules(page, "./vendor/web-ui/", ("ui.js", "records.js", "async-task.js"))
+        self.assertEqual(re.findall(r"<script[^>]*>(.*?)</script>", shared, re.S), [
+            'import {bindCopy} from "./vendor/web-ui/js/ui.js";\nbindCopy();\n', 'import "./vendor/web-ui/js/records.js";',
+            'import {workerClient} from "./vendor/web-ui/js/async-task.js";\nconst client=workerClient;\n', "bindCopy();", ""])
+        self.assertLess(len(shared), len(page) // 4)
+        self.assertEqual(ui.shared_modules(page, ".", ("records.js",)).count("import "), 1)          # only the modules named
+        source = ui.js_source("records.js")
+        private = re.findall(r"^(?:function|const)\s+([A-Za-z_$][\w$]*)", source, re.M)
+        private = next(word for word in private if not re.search(rf"export\s+(?:function|const)\s+{word}\b", source))
+        for rest in (f"\n{private}();\n", "\nfunction mount(){}\n"):                              # needs its inside, or shadows it
+            self.assertEqual(ui.shared_modules(copy("records.js", rest), ".", ("records.js",)), copy("records.js", rest))
+        for base in ("https://cdn.test", "//cdn.test", "./a b", "javascript:x"):
+            with self.assertRaises(ValueError):
+                ui.shared_modules(page, base, ("ui.js",))
+        with self.assertRaises(ValueError):
+            ui.shared_modules(page, ".", ("nope.js",))
+
     def test_records_module_is_shared_opt_in_and_valid(self):
         self.assertIn("records.js", ui.SHARED_SCRIPT_NAMES)
         self.assertIn("records.js", ui.js_modules())
