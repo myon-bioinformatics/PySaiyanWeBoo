@@ -9,7 +9,7 @@ only as an explicit subprocess helper for pytest/CI one-liners.
 from __future__ import annotations
 
 import argparse, ast, base64, binascii, colorsys, errno, hashlib, heapq, hmac, http.client, http.server, importlib.util, io, json, math, os, posixpath, random, re, shlex, shutil, struct, subprocess, sys, time, unicodedata, urllib.error, urllib.request, xml.etree.ElementTree as ET, zlib
-from collections import Counter, defaultdict; from datetime import date, datetime, timezone; from decimal import Decimal; from html import escape, unescape; from pathlib import Path; from typing import Any, Sequence; from urllib.parse import parse_qsl, quote, urlsplit, urlunsplit
+from collections import Counter, defaultdict; from datetime import date, datetime, timezone; from decimal import Decimal; from html import escape, unescape; from html.parser import HTMLParser; from pathlib import Path; from typing import Any, Sequence; from urllib.parse import parse_qsl, quote, urlsplit, urlunsplit
 
 THEMES = ("modern", "github-like")
 # Token-only candidates: their values live in the Python tokens.css source; not in contract v1 yet.
@@ -7953,9 +7953,10 @@ def _door_href(value: Any) -> str:
 
 def door_validate(spec: Any) -> dict[str, Any]:
     """Checked copy of a ``web-ui-door/1`` spec: ``pages`` (``emoji``, ``label``, ``href``, ``group`` of ``stable`` or ``discover``, and
-    ``labels``: language code → the label in that language, which a chrome's 🌐 shows), optional ``current`` href,
-    ``k`` pages drawn from the discoverable ones and the draw ``seed``. Two pages may not share an emoji (variation selectors and spaces do not count),
-    nor an href."""
+    ``labels``: language code → the label in that language, which a chrome's 🌐 shows; ``path``: up to two headings the page stands
+    under, outermost first), optional ``current`` href, ``k`` pages drawn from the discoverable ones and the draw ``seed``. Two pages
+    may not share an href, nor, without a ``path``, an emoji (variation selectors and spaces do not count): the transition notation
+    finds a page by its emoji, the first one that has it."""
     if not isinstance(spec, dict) or spec.get("schema") != DOOR_SCHEMA:
         raise ValueError(f"expected schema {DOOR_SCHEMA}")
     if set(spec) - {"schema", "pages", "current", "k", "seed"}:
@@ -7967,19 +7968,23 @@ def door_validate(spec: Any) -> dict[str, Any]:
     seen_href: set[str] = set()
     pages = []
     for page in pages_in:
-        if not isinstance(page, dict) or set(page) - {"emoji", "label", "href", "group", "labels"}:
-            raise ValueError("a page has emoji, label, href, group and labels")
+        if not isinstance(page, dict) or set(page) - {"emoji", "label", "href", "group", "labels", "path"}:
+            raise ValueError("a page has emoji, label, href, group, labels and path")
+        path = page.get("path", [])
+        if not isinstance(path, (list, tuple)) or len(path) > 2:
+            raise ValueError("path lists up to two headings")
+        path = [_text_field(heading, "heading", 60) for heading in path]
         emoji = _emoji_field(page.get("emoji"))
         key = emoji_key(emoji)
         group = page.get("group", "stable")
         if not key or group not in ("stable", "discover"):
             raise ValueError("a page needs an emoji and a group of stable or discover")
         href = _door_href(page.get("href"))
-        if key in seen_emoji or href in seen_href:
-            raise ValueError(f"two pages share {'an emoji' if key in seen_emoji else 'an href'}: {emoji!r} {href!r}")
-        seen_emoji.add(key)
+        if (not path and key in seen_emoji) or href in seen_href:
+            raise ValueError(f"two pages share {'an href' if href in seen_href else 'an emoji'}: {emoji!r} {href!r}")
+        seen_emoji.update([] if path else [key])
         seen_href.add(href)
-        pages.append({"emoji": emoji, "label": _text_field(page.get("label"), "label", 40), "href": href, "group": group,
+        pages.append({"emoji": emoji, "label": _text_field(page.get("label"), "label", 40), "href": href, "group": group, **({"path": path} if path else {}),
                       **({"labels": _chrome_labels(page["labels"], "labels", 40, [code for code, _ in CHROME_LANGS][1:])} if page.get("labels") else {})})
     if not any(p["group"] == "stable" for p in pages):
         raise ValueError("a door needs at least one stable page (the first is Home)")
@@ -7996,7 +8001,9 @@ def door_validate(spec: Any) -> dict[str, Any]:
 def emoji_path(notation: str, pages: list[dict[str, Any]]) -> list[str]:
     """Hrefs visited by ``A → B`` (go) and ``A ↔ B`` (go and come back), left to right, from the pages' emoji. Spaces and variation selectors are
     ignored; an unknown emoji raises ``ValueError`` and nothing is returned. ``🏠 → 🗺️ → 🌍 ↔ 🕶️`` visits all four pages and returns to 🌍."""
-    by_key = {emoji_key(p["emoji"]): p["href"] for p in pages}
+    by_key: dict[str, str] = {}
+    for p in pages:
+        by_key.setdefault(emoji_key(p["emoji"]), p["href"])              # the first page that has the emoji
     parts = re.split("([→↔])", emoji_key(notation))
     path = [parts[0]]
     for arrow, there in zip(parts[1::2], parts[2::2]):
@@ -8058,8 +8065,15 @@ def door_html(spec: Any, *, compact: bool = False, foot: bool = False, links: An
         extra += '<span class="ui-door-size" data-page-size title="HTML" data-t="size">📦</span>' if size else ""
         return ('<div class="ui-door-foot">' + door_html(spec, compact=True) + (f'<p class="ui-door-extras">{extra}</p>' if extra else "") + '</div>')
     door = door_validate(spec)
-    options = "".join(f'<option value="{escape(o["href"], quote=True)}"{" selected disabled" if o["current"] else ""}>{escape(o["emoji"])} {escape(o["label"])}'
-                      f'{" (current)" if o["current"] else ""}</option>' for o in door_options(door))
+    options, heading = "", ""                                               # 🧭 a page under headings: its first is the group, its second leads its name
+    for o in door_options(door):
+        first, *second = o.get("path", [""])
+        if first != heading:
+            options += ("</optgroup>" if heading else "") + (f'<optgroup label="{escape(first, quote=True)}">' if first else "")
+            heading = first
+        options += (f'<option value="{escape(o["href"], quote=True)}"{" selected disabled" if o["current"] else ""}>{escape("".join(h + " › " for h in second))}'
+                    f'{escape(o["emoji"])} {escape(o["label"])}{" (current)" if o["current"] else ""}</option>')
+    options += "</optgroup>" if heading else ""
     data = escape(json.dumps({"pages": door["pages"], "k": door["k"], "seed": door["seed"], "current": door["current"]}, ensure_ascii=False, separators=(",", ":")), quote=True)
     if compact:
         return ('<div class="ui-door ui-door-compact" id="door" data-ui-door data-door-draws="0" data-door="' + data + '">'
@@ -8073,6 +8087,76 @@ def door_html(spec: Any, *, compact: bool = False, foot: bool = False, links: An
             '<h3>Transitions by emoji</h3><p class="ui-muted"><code>A → B</code> goes, <code>A ↔ B</code> goes and comes back. Spaces and variation selectors are ignored.</p>'
             '<label for="door-notation">Notation</label><input class="ui-input" id="door-notation" data-door-notation value="🏠 ↔ 🧭" autocomplete="off">'
             '<ol class="ui-door-path" data-door-path></ol><p class="ui-muted" role="status" data-door-note></p></section>')
+
+
+class _DoorReader(HTMLParser):
+    """A page read in document order (a ``<template>``'s content where it stands): each link with the headings above it."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.headings: dict[int, list] = {}                                # level → [text, a link stands for it]
+        self.found: list[tuple[list[str], str, str]] = []                  # (headings above, label, href)
+        self.quiet, self.heading, self.link, self.text = 0, 0, None, ""
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style"):
+            self.quiet += 1
+        elif re.fullmatch(r"h[1-6]", tag):
+            self.heading, self.text = int(tag[1]), ""
+            self.headings = {level: said for level, said in self.headings.items() if level < self.heading}
+            self.headings[self.heading] = ["", False]
+        elif tag == "a" and dict(attrs).get("href"):
+            said = dict(attrs)
+            self.link, self.text = [said["href"], said.get("aria-label") or said.get("title") or "", self.text], "" if not self.heading else self.text
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style"):
+            self.quiet -= 1
+        elif self.heading and tag == f"h{self.heading}":
+            self.headings[self.heading][0] = " ".join(self.text.split())
+            self.heading = 0
+        elif tag == "a" and self.link:
+            href, named, before = self.link
+            self.link = None
+            above = [said for level, said in sorted(self.headings.items()) if level > 1]
+            label = " ".join(self.text.split()) or " ".join(named.split())
+            self.text = self.text if self.heading else before
+            if above and (self.heading or not above[-1][1]):               # the heading's own link, or the first under it: a card's first link is the card
+                above[-1][1] = True
+                self.found.append(([said[0] for said in above[:-1]], above[-1], href))
+            else:
+                self.found.append(([said[0] for said in above], label, href))
+
+    def handle_data(self, data):
+        if not self.quiet:
+            self.text += data
+
+
+def page_doors(page: str) -> list[dict[str, Any]]:
+    """🚪 Every place a page leads to in one step, as a door's pages (``door_validate``: ``emoji``, ``label``, ``href`` and ``path``),
+    read from the page itself, so a link added to it is a door: in the page's order, each address once (links to the page's own
+    ``#parts`` and other schemes left out). A page is named by the headings it stands under, three at most: ``path`` holds the
+    first two (``<h2>`` and below; an ``<h1>`` starts anew), and its ``label`` is the link's words, or the heading's when the link is
+    the heading's own or the first under it (a card's first link is the card). Its emoji is its label's, else its nearest heading's,
+    else 🔗. ``<template>`` content is read where it stands."""
+    reader = _DoorReader()
+    reader.feed(page)
+    mark = lambda words: next((token for token in words.split(" ")[:1] if token and not any(c.isascii() or c.isalnum() for c in token) and len(token) <= 16), "")
+    pages, seen = [], set()
+    for above, label, href in reader.found:
+        label = label[0] if isinstance(label, list) else label             # the heading's own words
+        label = re.sub(r"\s*[→↗]\s*$", "", label or "").strip()
+        try:
+            href = _door_href(href)
+        except ValueError:
+            continue
+        if not label or href.startswith("#") or href in seen or len(pages) == 512:
+            continue
+        seen.add(href)
+        emoji = mark(label) or next((mark(heading) for heading in reversed(above) if mark(heading)), "") or "🔗"
+        words = label[len(mark(label)):].strip() or label
+        pages.append({"emoji": emoji, "label": words[:40], "href": href, **({"path": [heading[:60] for heading in above[:2]]} if above else {})})
+    return pages
 
 
 def stamp_page_size(page: str) -> str:
@@ -19190,7 +19274,7 @@ _JS["door.js"] = r"""/* web-ui door: a Door-to-Door pull-down, emoji transitions
 const DROP="\\ufe0e\\ufe0f \\t\\n\\v\\f\\r\\x1c-\\x1f\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
 export const emojiKey=e=>e.replace(new RegExp("["+DROP+"]","g"),"");
 export function emojiPath(notation,pages){
- const by=new Map(pages.map(p=>[emojiKey(p.emoji),p.href])),parts=emojiKey(notation).split(/([→↔])/),path=[parts[0]];
+ const by=new Map([...pages].reverse().map(p=>[emojiKey(p.emoji),p.href])),parts=emojiKey(notation).split(/([→↔])/),path=[parts[0]];   // the first page that has the emoji
  for(let i=1;i+1<parts.length;i+=2){const there=parts[i+1];if(parts[i]==="→")path.push(there);else path.push(there,path[path.length-1])}
  return path.map(k=>{if(!by.has(k))throw new Error("unknown page emoji: "+JSON.stringify(k));return by.get(k)})}
 """ + _RNG_JS + r"""export function doorDraw(seed,count,k){if(!(k>=0&&k<=count))throw new Error("k must be from 0 to count");const rng=mulberry32(seed),order=Array.from({length:count},(_,i)=>i);
@@ -19200,7 +19284,9 @@ export function doorOptions(door,seed=door.seed){const stable=door.pages.filter(
 const safe=href=>{try{const u=new URL(href,location.href);return u.protocol==="http:"||u.protocol==="https:"}catch(e){return false}};
 export function bindDoor(root=document){return[...root.querySelectorAll("[data-ui-door]")].map(box=>{
  const door=JSON.parse(box.dataset.door),$=s=>box.querySelector(s),select=$("[data-door-select]"),status=$("[data-door-status]")??{};let seed=door.seed;   // a compact door has no status line
- const fill=()=>{const lang=box.dataset.lang,words=box.dataset.words?JSON.parse(box.dataset.words):{};select.replaceChildren(...doorOptions(door,seed).map(o=>{const op=document.createElement("option");op.value=o.href;op.textContent=o.emoji+" "+(o.labels?.[lang]||words[o.label]||o.label)+(o.current?box.dataset.here??" (current)":"");if(o.current){op.selected=true;op.disabled=true}return op}))};
+ const fill=()=>{const lang=box.dataset.lang,words=box.dataset.words?JSON.parse(box.dataset.words):{},said=h=>{const[m,...w]=h.split(" ");return words[w.join(" ")]?m+" "+words[w.join(" ")]:h};let group=null,at="";   // 🧭 a page under headings: its first is the group, its second leads its name
+  select.replaceChildren(...doorOptions(door,seed).flatMap(o=>{const[first="",...second]=o.path??[],op=document.createElement("option");op.value=o.href;op.textContent=second.map(h=>said(h)+" › ").join("")+o.emoji+" "+(o.labels?.[lang]||words[o.label]||o.label)+(o.current?box.dataset.here??" (current)":"");if(o.current){op.selected=true;op.disabled=true}
+   if(!first){group=null;at="";return[op]}if(first===at){group.append(op);return[]}at=first;group=document.createElement("optgroup");group.label=said(first);group.append(op);return[group]}))};
  box.addEventListener("ui-lang",fill);   // 🌐 a chrome on the page set data-lang, data-here and data-words (its catalogue there)
  select.addEventListener("change",()=>{const href=select.value,page=door.pages.find(p=>p.href===href);if(!page||href===door.current)return;
   const stay=!box.dispatchEvent(new CustomEvent("ui-door-leave",{cancelable:true,bubbles:true,detail:{href,emoji:page.emoji,label:page.label}}));
