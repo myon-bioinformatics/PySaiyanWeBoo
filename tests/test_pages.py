@@ -7256,7 +7256,7 @@ const el=node('div',{id:'tools-chrome',querySelector:s=>s==='.ui-board'?board:s=
  querySelectorAll:s=>s==='.ui-world-menu'?menus:[]});
 const heading=node('h2',{id:''});heading.textContent=' 地点 ';
 const heard=[],docOn={};
-globalThis.document={title:' 🎞 GIF工房 ',body:{dataset:{}},documentElement:{scrollHeight:4096},querySelectorAll:s=>s==='[data-ui-chrome]'?[el]:s==='main h2'?[heading]:[],addEventListener(t,f){docOn[t]=f},createElement:t=>node(t),dispatchEvent:e=>heard.push(e.type==='ui-lang'?[e.type,e.detail.lang,e.detail.word('in',5)]:[e.type,e.detail.id])};
+globalThis.document={title:' 🎞 GIF工房 ',body:{dataset:{}},documentElement:{scrollHeight:4096},querySelectorAll:s=>s==='[data-ui-chrome]'?[el]:s==='main h2'?[heading]:[],addEventListener(t,f){docOn[t]=f},createElement:t=>node(t),dispatchEvent:e=>heard.push(e.type==='ui-lang'?[e.type,e.detail.lang,e.detail.word('in',5)]:[e.type,e.detail.id,e.detail.href].filter(v=>v!==undefined))};
 assert.deepEqual(bindChrome(),[el]);assert.equal(el.dataset.js,'');
 assert.match(clock.textContent,/^\d\d:\d\d:\d\d$/);
 assert.deepEqual(menus.map(m=>m.hidden),[false,false,false]);
@@ -7277,10 +7277,10 @@ assert.deepEqual(favs.querySelectorAll('a').map(a=>a.textContent),['流れ › �
 press(favs.querySelectorAll('.ui-world-star')[0]);                                                 // ★ in the ⭐ panel: gone, here and in ☰
 assert.deepEqual(JSON.parse(store['ui-chrome:tools-chrome']).fav.map(f=>f.href),['/tools/gif/#tools-chrome-part-1','/tools/gif/']);
 const starred=(href,label,on)=>docOn['ui-chrome-fav']({detail:{href,label,on}}),hrefs=()=>JSON.parse(store['ui-chrome:tools-chrome']).fav.map(f=>f.href);
-starred('#village-spot-gate','🌍 村 › 🚪 門',true);starred('#village-spot-gate','again',true);   // ⭐ a place the page stars itself, once
+starred('#village-spot-gate','🌍 村 › 🚪 門',true);starred('#village-spot-gate','🌍 Village › 🚪 Gate',true);   // a new label for the same favorite
 starred('javascript:alert(1)','x',true);starred('//example.test/','y',true);starred(5,'z',true);       // not a place: ignored
 assert.deepEqual(hrefs(),['/tools/gif/#tools-chrome-part-1','/tools/gif/','/tools/gif/#village-spot-gate']);
-assert.equal(favs.querySelectorAll('a').at(-1).textContent,'🌍 村 › 🚪 門');
+assert.equal(favs.querySelectorAll('a').at(-1).textContent,'🌍 Village › 🚪 Gate');
 starred('#village-spot-gate','🌍 村 › 🚪 門',false);assert.deepEqual(hrefs(),['/tools/gif/#tools-chrome-part-1','/tools/gif/']);   // and drops it
 starred('https://example.test/guide','HTTPS',true);assert.equal(hrefs().at(-1),'https://example.test/guide');
 starred('https://example.test/guide','',false);
@@ -7289,7 +7289,20 @@ assert.deepEqual(scrolled,{top:4096,behavior:'smooth'});assert.equal(menus[2].op
 pause.events.click();assert.equal('data-motion-paused' in el.attrs,true);assert.equal(pause.textContent,'▶️');assert.equal(pause.attrs['aria-pressed'],'true');
 pause.events.click();assert.equal('data-motion-paused' in el.attrs,false);assert.equal(pause.textContent,'⏯️');
 assert.deepEqual(Object.keys(JSON.parse(store['ui-chrome:tools-chrome'])),['fav']);                 // ⭐ only; 🌐 was not touched
-assert.deepEqual(heard,[['ui-lang','ja','あと5分'],['ui-chrome-ready','tools-chrome']]);                                                // 🌐 told the page its language once, with its words; then that it is bound (a screen says its view again)
+assert.deepEqual(heard,[['ui-lang','ja','あと5分'],['ui-chrome-ready','tools-chrome'],['ui-chrome-fav-remove','tools-chrome','/tools/flow/#part']]);
+for(let i=0;i<29;i++)starred('#pin-'+i,'Pin '+i,true);
+assert.equal(hrefs().length,31);assert.equal(favs.querySelectorAll('a').length,31);
+starred('#pin-29','Pin 29',true);
+assert.equal(hrefs().length,32);assert.equal(favs.querySelectorAll('a').length,32);
+starred('/other/#pin-29','Other pin',true);
+assert.equal(hrefs().length,33);assert.equal(favs.querySelectorAll('a').length,32);
+assert.equal(hrefs()[0],'/tools/gif/#tools-chrome-part-1');
+assert.equal(stars(),'★★☆');
+assert.equal(heard.filter(([type])=>type==='ui-chrome-fav-remove').length,1);
+press(favs.querySelectorAll('.ui-world-star').at(-1));
+assert.deepEqual(heard.at(-1),['ui-chrome-fav-remove','tools-chrome','/other/#pin-29']);
+assert.equal(hrefs().length,32);assert.equal(hrefs().at(-1),'/tools/gif/#pin-29');
+assert.equal(favs.querySelectorAll('a')[0].hash,'#tools-chrome-part-1');
 assert.deepEqual(bindChrome(),[el]);                                                               // bound once
 console.log('ok');
 """

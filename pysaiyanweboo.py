@@ -19234,11 +19234,22 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
    const m=/^(.+)-part-\d+$/.exec(want),at=m&&document.getElementById(want);
    if(at)at.scrollIntoView();else if(m&&m[1]!==name&&m[1]!==el.id&&document.getElementById(m[1])){pend=want;location.replace('#'+m[1])}};
  place();
- let fav=(Array.isArray(kept.fav)?kept.fav:[]).filter(f=>f&&typeof f.label==='string'&&typeof f.href==='string'&&/^(\/(?!\/)|https:\/\/)/.test(f.href)).slice(-32);
- const words=a=>a.lastChild.textContent,show=()=>{for(const a of spots.querySelectorAll('a')){const on=fav.some(f=>f.href===key(a)),b=a.parentElement.querySelector('.ui-world-star');b.setAttribute('aria-pressed',String(on));b.textContent=on?'★':'☆'}
-  favs.replaceChildren(...fav.map(f=>{const li=row(f.href,f.label.slice(0,80),f.href===here?'📍':''),b=li.querySelector('button');b.setAttribute('aria-pressed','true');b.textContent='★';return li}));say(el)};
+ const fav=new Map((Array.isArray(kept.fav)?kept.fav:[])
+  .filter(f=>f&&typeof f.label==='string'&&typeof f.href==='string'&&/^(\/(?!\/)|https:\/\/)/.test(f.href))
+  .map(f=>[f.href,f.label]));
+ const words=a=>a.lastChild.textContent,show=()=>{for(const a of spots.querySelectorAll('a')){const on=fav.has(key(a)),b=a.parentElement.querySelector('.ui-world-star');b.setAttribute('aria-pressed',String(on));b.textContent=on?'★':'☆'}
+  favs.replaceChildren(...[...fav].slice(-32).map(([href,label])=>{const li=row(href,label.slice(0,80),href===here?'📍':''),b=li.querySelector('button');b.setAttribute('aria-pressed','true');b.textContent='★';return li}));say(el)};
+ function setFavorite(href,label,on){
+  if(on){label=label.slice(0,80);if(fav.get(href)===label)return;fav.set(href,label)}
+  else if(!fav.delete(href))return;
+  save({fav:[...fav].map(([href,label])=>({href,label}))});show();
+ }
+ // Consumers of the explicit removal event can detect support when using an older chrome.
+ el.dataset.favRemove='';
  el.addEventListener('click',e=>{const b=e.target.closest('.ui-world-star'),s=e.target.closest('[data-scroll]');
-  if(b){const a=b.parentElement.querySelector('a'),k=key(a);fav=fav.some(f=>f.href===k)?fav.filter(f=>f.href!==k):[...fav,{href:k,label:k===here?title:title+' › '+words(a)}].slice(-32);show();save({fav})}
+  if(b){const a=b.parentElement.querySelector('a'),href=key(a),on=!fav.has(href);
+   setFavorite(href,href===here?title:title+' › '+words(a),on);
+   if(!on)document.dispatchEvent(new CustomEvent('ui-chrome-fav-remove',{detail:{href,id:el.id}}))}
   if(s){shut();scrollTo({top:s.dataset.scroll==='top'?0:document.documentElement.scrollHeight,behavior:'smooth'})}
   const act=e.target.closest('[data-chrome-action]');
   if(act){e.preventDefault();send(act,{key:act.dataset.chromeAction})}
@@ -19248,8 +19259,7 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
  document.addEventListener('ui-chrome-fav',e=>{const d=e.detail||{},a=document.createElement('a');if(typeof d.href!=='string'||typeof d.label!=='string')return;
   const href=d.href.trim(),external=/^https:\/\//i.test(href);if(!external&&!/^(#|\/(?!\/))/.test(href))return;
   a.href=href;if(!external&&a.origin!==location.origin)return;
-  const k=key(a),has=fav.some(f=>f.href===k);if(!/^(\/(?!\/)|https:\/\/)/.test(k)||!!d.on===has)return;
-  fav=d.on?[...fav,{href:k,label:d.label.slice(0,80)}].slice(-32):fav.filter(f=>f.href!==k);show();save({fav})});
+  const k=key(a);if(/^(\/(?!\/)|https:\/\/)/.test(k))setFavorite(k,d.label,!!d.on)});
  show();setLang(CHROME_LANGS.includes(kept.lang)?kept.lang:CHROME_LANGS.includes(lang)?lang:'ja');part();
  document.addEventListener('ui-chrome-view',e=>{place(e.detail?.name,e.detail?.root);show();part(e.detail?.name)});
  document.dispatchEvent(new CustomEvent('ui-chrome-ready',{detail:{id:el.id}}));   // a screen that showed its view before this ran says it again
