@@ -1129,6 +1129,8 @@ class InputErrorBrowserTests(unittest.TestCase):
     invalid, the message sits next to it and is the describedby, the keyboard can reach the field and hear the message, setInputError
     and the ui-input-error event set or clear it, and nothing shakes."""
 
+    RGB = ("c => { const g = Object.assign(document.createElement('canvas'), {width: 1, height: 1}).getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 1, 1); return '#' + [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('') }")
+
     def test_the_error_is_on_the_field_on_both_sizes(self):
         parts = ui.component_parts('input', id='mail', label='メール', value='ng', type='email', error='形式が違います')
         clear = ui.input_field(id='name', label='名前', value='a')
@@ -1179,6 +1181,19 @@ class InputErrorBrowserTests(unittest.TestCase):
                             self.assertEqual(page.evaluate("() => { const out = []; try { setInputError(document.querySelector('#name'), 1) } catch (e) { out.push(e.name) }"
                                                            " try { setInputError(document.body, 'x') } catch (e) { out.push(e.name) } return out }"),
                                              ['TypeError', 'TypeError'])
+                            page.evaluate('setInputError(document.querySelector("#mail"), "形式が違います")')
+                            from pysaiyanweboo import CANDIDATE_THEMES, THEMES
+                            for theme in (*THEMES, *CANDIDATE_THEMES):
+                                page.evaluate('t => document.body.dataset.uiTheme = t', theme)
+                                fg, bg = page.evaluate(
+                                    """() => { const rgb = RGB_FN;
+                                    const msg = document.querySelector('#mail-error');
+                                    const color = getComputedStyle(msg).color;
+                                    let e = msg, fill = 'transparent';
+                                    while (e) { const b = getComputedStyle(e).backgroundColor;
+                                    if (b && b !== 'transparent' && !b.endsWith(', 0)')) { fill = b; break } e = e.parentElement }
+                                    return [rgb(color), rgb(fill)] }""".replace("RGB_FN", self.RGB))
+                                self.assertGreaterEqual(contrast_ratio(fg, bg), 4.5, (theme, fg, bg))
                             self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
                             self.assertEqual(errors, [])
                             context.close()
