@@ -1273,7 +1273,7 @@ def test_timeout_expired_keeps_raw_output_and_stderr_bytes(tmp_path, monkeypatch
 def _pytest_on_mutated_web_ui(replacements: list[tuple[str, str]], test_id: str) -> int:
     with tempfile.TemporaryDirectory() as directory:
         overlay = Path(directory)
-        shutil.copytree(ROOT / "vendor", overlay / "vendor")
+        (ROOT / "vendor").copy_into(overlay)
         source = (ROOT / "pysaiyanweboo.py").read_text(encoding="utf-8")
         for old, new in replacements:
             if source.count(old) != 1:
@@ -1281,10 +1281,10 @@ def _pytest_on_mutated_web_ui(replacements: list[tuple[str, str]], test_id: str)
             source = source.replace(old, new, 1)
         (overlay / "pysaiyanweboo.py").write_text(source, encoding="utf-8")
         env = os.environ.copy()
-        env["PYTHONPATH"] = str(overlay) + os.pathsep + env.get("PYTHONPATH", "")
+        env["PYTHONPATH"] = os.pathsep.join(filter(None, (str(ROOT), env.get("PYTHONPATH"))))
         completed = subprocess.run(
-            [sys.executable, "-m", "pytest", test_id, "-q", "--tb=no"],
-            cwd=ROOT,
+            [sys.executable, "-m", "pytest", f"{__file__}::{test_id}", "-q", "--tb=no"],
+            cwd=overlay,
             env=env,
             check=False,
         )
@@ -1300,9 +1300,9 @@ def test_mutation_subprocess_broken_decode_fails_line_ending_test():
                 "    return text",
             )
         ],
-        f"{__name__}::test_run_node_normalizes_stdout_line_endings",
+        "test_run_node_normalizes_stdout_line_endings",
     )
-    assert rc != 0
+    assert rc == pytest.ExitCode.TESTS_FAILED
 
 
 @pytest.mark.usefixtures("_njs_launch_process_layer_stub")
@@ -1314,9 +1314,9 @@ def test_mutation_subprocess_broken_raise_fails_v20_path_test():
                 "                pass  # mutation: skip PATH version reprobe",
             )
         ],
-        f"{__name__}::test_node_v20_on_path_names_found_version",
+        "test_node_v20_on_path_names_found_version",
     )
-    assert rc != 0
+    assert rc == pytest.ExitCode.TESTS_FAILED
 
 
 @pytest.mark.usefixtures("_njs_launch_process_layer_stub")
@@ -1328,9 +1328,9 @@ def test_mutation_subprocess_broken_run_fails_normal_parity_test():
                 "            completed = subprocess.CompletedProcess(command, 0, b\"mutated\", b\"\")  # mutation\n            if False: njs_launch.run(",
             )
         ],
-        f"{__name__}::test_normal_run_matches_legacy",
+        "test_normal_run_matches_legacy",
     )
-    assert rc != 0
+    assert rc == pytest.ExitCode.TESTS_FAILED
 
 
 @pytest.mark.usefixtures("_njs_launch_process_layer_stub")
