@@ -2104,6 +2104,118 @@ class ShelfBrowserTests(unittest.TestCase):
             server.server_close()
 
 
+class ToastBrowserTests(unittest.TestCase):
+    """🍞 toast_html (#269 07) on a phone (mobile-390x844, touch) and a PC (desktop-1440x900), on Playwright's clock: a notice is read from the live
+    line and shown with a ✕ that a tap or a click, Enter and Escape take away; info stays its whole time (paused under the pointer, with the focus,
+    on a hidden page), an error stays until closed, the ui-toast event shows one too, and the region never takes the page's clicks."""
+
+    def test_notices_show_wait_and_close_without_hover_on_both_sizes(self):
+        parts = ui.component_parts('toast')
+        body = ('<main class="ui-page"><button class="ui-button" type="button" id="save">保存</button></main>' + parts['html']
+                + ui.module_script(parts['js'] + 'window.showToast=showToast;window.toastTimeout=toastTimeout;window.gone=[];'
+                                   'document.addEventListener("ui-toast-close",e=>gone.push(e.detail.message));'
+                                   'document.getElementById("save").addEventListener("click",()=>showToast("保存しました"));'))
+        server, origin = serve_pages({'toast.html': render_document(trusted_html=body, title='Toast', css=bundled_css())})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for name, viewport, touch in (('mobile-390x844', {'width': 390, 'height': 844}, True), ('desktop-1440x900', {'width': 1440, 'height': 900}, False)):
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.clock.install()
+                            page.goto(origin + '/toast.html')
+                            press = (lambda target: target.tap()) if touch else (lambda target: target.click())
+                            toasts = page.locator('.ui-toast')
+                            self.assertEqual(page.evaluate('[toastTimeout("保存しました"), toastTimeout("あ".repeat(100)), toastTimeout("あ".repeat(400)), toastTimeout("x", "error")]'),
+                                             [6000, 8000, 20000, 0])                               # longer words, longer time; errors stay
+                            press(page.locator('#save'))
+                            expect(page.locator('.ui-toast-text')).to_have_text(['保存しました'])
+                            expect(page.get_by_role('status')).to_have_text('保存しました')       # read from the live line
+                            close = page.get_by_role('button', name='閉じる: 保存しました')
+                            b, v = close.bounding_box(), toasts.first.bounding_box()
+                            self.assertGreaterEqual(min(b['width'], b['height']), 44)              # a finger's target
+                            self.assertTrue(8 <= v['x'] and v['x'] + v['width'] <= viewport['width'] - 8 and v['y'] + v['height'] <= viewport['height'])
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+                            if not touch:
+                                page.mouse.move(5, 5)
+                            page.clock.run_for(5900)
+                            expect(toasts).to_have_count(1)                                        # not gone before its time
+                            page.clock.run_for(200)
+                            expect(toasts).to_have_count(0)
+                            press(page.locator('#save'))
+                            press(page.locator('#save'))
+                            expect(toasts).to_have_count(2)
+                            self.assertEqual(page.locator('[data-ui-toast-polite]').evaluate('e => e.children.length'), 1)   # a new node: read again
+                            press(close.first)                                                     # no hover needed: a tap or a click
+                            expect(toasts).to_have_count(1)
+                            expect(close).to_be_focused() if not touch else None                   # the focus goes to the next notice
+                            close.focus()
+                            page.clock.run_for(30000)
+                            expect(toasts).to_have_count(1)                                        # paused while it has the focus
+                            page.keyboard.press('Enter')
+                            expect(toasts).to_have_count(0)
+                            page.evaluate('showToast("Esc で閉じる")')
+                            page.get_by_role('button', name='閉じる: Esc で閉じる').focus()
+                            page.keyboard.press('Escape')
+                            expect(toasts).to_have_count(0)
+                            if not touch:
+                                page.evaluate('showToast("上に乗せる")')
+                                toasts.first.hover()
+                                page.clock.run_for(30000)
+                                expect(toasts).to_have_count(1)                                    # paused under the pointer
+                                page.mouse.move(5, 5)
+                                page.clock.run_for(6100)
+                                expect(toasts).to_have_count(0)
+                            page.evaluate('showToast("隠れている間")')
+                            page.clock.run_for(3000)
+                            page.evaluate('''Object.defineProperty(document, "visibilityState", {value: "hidden", configurable: true});
+                                             document.dispatchEvent(new Event("visibilitychange"))''')
+                            page.clock.run_for(60000)
+                            expect(toasts).to_have_count(1)                                        # the page was hidden: still there
+                            page.evaluate('''Object.defineProperty(document, "visibilityState", {value: "visible", configurable: true});
+                                             document.dispatchEvent(new Event("visibilitychange"))''')
+                            page.clock.run_for(2900)
+                            expect(toasts).to_have_count(1)                                        # the rest of its time, not a new start
+                            page.clock.run_for(200)
+                            expect(toasts).to_have_count(0)
+                            page.evaluate('document.dispatchEvent(new CustomEvent("ui-toast", {detail: {message: "保存できません", tone: "error"}}))')
+                            expect(page.get_by_role('alert')).to_have_text('保存できません')
+                            expect(page.locator('.ui-toast-text')).to_have_text(['保存できません'])
+                            self.assertEqual(toasts.first.locator('.ui-toast-text').evaluate('e => getComputedStyle(e, "::before").content'), '"⛔ "')
+                            page.clock.run_for(120000)
+                            expect(toasts).to_have_count(1)                                        # an error stays until closed
+                            press(page.get_by_role('button', name='閉じる: 保存できません'))
+                            expect(toasts).to_have_count(0)
+                            page.evaluate('showToast("<b>x</b>", {timeout: 0})')
+                            expect(toasts.locator('b')).to_have_count(0)                           # text, never markup
+                            page.clock.run_for(120000)
+                            expect(toasts).to_have_count(1)
+                            page.get_by_role('button', name='閉じる: <b>x</b>').focus()
+                            page.keyboard.press('Space')
+                            expect(toasts).to_have_count(0)
+                            self.assertEqual(page.evaluate('gone'), ['保存しました', '保存しました', '保存しました', 'Esc で閉じる', *([] if touch else ['上に乗せる']),
+                                                                       '隠れている間', '保存できません', '<b>x</b>'])
+                            self.assertEqual(page.evaluate('''() => { const out = [];
+                                for (const options of [{tone: "warn"}, {timeout: -1}, {timeout: "5"}, {timeout: Infinity}]) { try { showToast("x", options) } catch (e) { out.push(e.name) } }
+                                return out }'''), ['RangeError'] * 4)
+                            page.evaluate('showToast("x", {timeout: 0})')
+                            self.assertEqual(page.locator('[data-ui-toasts]').evaluate('e => getComputedStyle(e).pointerEvents'), 'none')
+                            press(page.locator('#save'))                                           # the page's own button still takes a click
+                            expect(toasts).to_have_count(2)
+                            page.evaluate('document.querySelector("[data-ui-toasts]").remove()')
+                            self.assertEqual(page.evaluate('() => { try { showToast("x") } catch (e) { return e.message } }'), 'the page has no toast_html region')
+                            self.assertEqual(errors, [])
+                            context.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+
+
 class ChatBrowserTests(unittest.TestCase):
     """💬 chat_html() + chat.js in Chromium on a phone: Enter sends (Shift+Enter and an IME's Enter do not), chips send, the page's responder
     answers (streamed, then HTML; an error becomes ⚠️), and 😀＋ reactions toggle like Python's chat_react with a ui-chat-react event for each

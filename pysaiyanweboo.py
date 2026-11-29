@@ -5886,6 +5886,90 @@ def scroll_html(trusted_html: str, *, label: str, kind: str = "row", id: str | N
     return f'<div class="ui-shell-scroll" data-ui-scroll="{kind}" data-scroll-label="{escape(label, quote=True)}"{identity}>{trusted_html}</div>'
 
 
+def toast_html(*, label: str = "通知", close: str = "閉じる", id: str | None = None) -> str:
+    """🍞 The place for transient notices (#269 07): one per page, near the end of ``<body>``. toast.js shows a notice with
+    ``showToast(message, {tone, timeout})`` or a ``ui-toast`` event (``detail: {message, tone, timeout}``), and takes it away again.
+    A notice is read from a live region that is always there (polite ``role="status"``, or ``role="alert"`` for ``tone: "error"``), and is
+    shown in a list with a ✕ button (``close``: its words, read with the message) that a tap, a click, Enter, Space or Escape takes away;
+    nothing needs a hover. Info notices go after a time that grows with their length (6 to 20 s), paused while the pointer or the focus is
+    on them or the page is hidden; errors stay until closed. Nothing slides or fades. Text is escaped."""
+    if not all(isinstance(text, str) and text.strip() for text in (label, close)):
+        raise ValueError("a toast region needs a label and the words of its close button")
+    identity = f' id="{_element_id(id)}"' if id is not None else ""
+    return (f'<section class="ui-toasts" data-ui-toasts aria-label="{escape(label, quote=True)}" data-ui-toast-close="{escape(close, quote=True)}"{identity}>'
+            '<p class="ui-toast-live" role="status" aria-live="polite" data-ui-toast-polite></p><p class="ui-toast-live" role="alert" data-ui-toast-alert></p>'
+            '<ol class="ui-toast-list" data-ui-toast-list></ol></section>')
+
+
+_CSS["toast.css"] = (
+    # 🍞 toast_html: the notices stand at the foot (centred on a phone, at the right on a wide screen) and never take a click meant for the
+    # page (only the notices themselves catch the pointer). The live regions are visually hidden; nothing moves, so nothing to reduce.
+    "@layer components{.ui-toasts{position:fixed;z-index:50;left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));display:flex;"
+    "flex-direction:column;align-items:center;pointer-events:none}"
+    ".ui-toast-live{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}"
+    ".ui-toast-list{display:flex;flex-direction:column;gap:8px;width:min(28rem,100%);margin:0;padding:0;list-style:none}.ui-toast-list:empty{display:none}"
+    ".ui-toast{pointer-events:auto;display:flex;align-items:center;gap:8px;padding:4px 4px 4px 12px;color:var(--ui-fg);background:var(--ui-panel);"
+    "border:1px solid var(--ui-muted);border-left:4px solid var(--ui-accent);border-radius:var(--ui-radius);box-shadow:0 4px 12px rgb(0 0 0/.25)}"
+    '.ui-toast[data-ui-tone=error]{border-left-color:var(--ui-danger)}.ui-toast[data-ui-tone=error] .ui-toast-text::before{content:"⛔ "}'
+    ".ui-toast-text{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}"
+    ".ui-toast-close{flex:0 0 auto;min-width:44px;min-height:44px;padding:0;font-size:20px;line-height:1;color:inherit;background:transparent;border:0;"
+    "border-radius:var(--ui-radius);cursor:pointer;touch-action:manipulation}.ui-toast-close:focus-visible{outline:2px solid var(--ui-accent);outline-offset:-2px}"
+    "@media(min-width:700px){.ui-toasts{left:auto;right:16px;bottom:16px;align-items:flex-end}}"
+    "@media(forced-colors:active){.ui-toast{border-color:CanvasText}}}\n")
+
+_JS["toast.js"] = r"""/* 🍞 toast_html (#269 07): showToast(message, {tone, timeout, root}) and the ui-toast event (detail: {message, tone, timeout}) for pages that do not
+   import this module. The message is read from the region's live line (a new node each time, so the same words are read again) and shown with a ✕
+   button. Info goes after toastTimeout(message) ms, paused while the pointer or the focus is on it or the page is hidden; an error, or timeout 0,
+   stays until closed. Escape on a notice closes it. Each close sends ui-toast-close from the region. Nothing stored or sent. */
+const MIN_MS=6000,PER_CHARACTER_MS=80,MAX_MS=20000,open=new Set();
+export function toastTimeout(message,tone="info"){return tone==="error"?0:Math.min(MAX_MS,Math.max(MIN_MS,PER_CHARACTER_MS*[...String(message)].length))}
+export function showToast(message,{tone="info",timeout,root}={}){
+  const box=root&&root.matches&&root.matches("[data-ui-toasts]")?root:document.querySelector("[data-ui-toasts]");
+  if(!box)throw new Error("the page has no toast_html region");
+  if(tone!=="info"&&tone!=="error")throw new RangeError('a toast\'s tone is "info" or "error"');
+  const text=String(message),wait=timeout===undefined?toastTimeout(text,tone):timeout;
+  if(typeof wait!=="number"||!Number.isFinite(wait)||wait<0)throw new RangeError("a toast's timeout is 0 (until closed) or more milliseconds");
+  const item=document.createElement("li"),words=document.createElement("span"),shut=document.createElement("button"),said=document.createElement("span");
+  item.className="ui-toast";item.dataset.uiTone=tone;
+  words.className="ui-toast-text";words.textContent=text;
+  shut.type="button";shut.className="ui-toast-close";shut.textContent="✕";shut.setAttribute("aria-label",`${box.dataset.uiToastClose}: ${text}`);
+  item.append(words,shut);
+  box.querySelector("[data-ui-toast-list]").append(item);
+  said.textContent=text;
+  box.querySelector(tone==="error"?"[data-ui-toast-alert]":"[data-ui-toast-polite]").replaceChildren(said);
+  let timer=0,left=wait,started=0,closed=false,hovered=false,focused=false;
+  const pause=()=>{if(timer){clearTimeout(timer);timer=0;left-=Date.now()-started}};
+  const resume=()=>{if(closed||wait===0||timer||hovered||focused||document.visibilityState==="hidden")return;started=Date.now();timer=setTimeout(close,Math.max(0,left))};
+  const close=()=>{
+    if(closed)return;
+    closed=true;clearTimeout(timer);open.delete(control);
+    const next=item.contains(document.activeElement)?(item.nextElementSibling||item.previousElementSibling):null;
+    item.remove();
+    if(said.isConnected)said.remove();
+    if(next)next.querySelector("button").focus();
+    box.dispatchEvent(new CustomEvent("ui-toast-close",{bubbles:true,detail:{message:text,tone}}));
+  };
+  const control={element:item,close,pause,resume};
+  item.addEventListener("pointerenter",()=>{hovered=true;pause()});
+  item.addEventListener("pointerleave",()=>{hovered=false;resume()});
+  item.addEventListener("focusin",()=>{focused=true;pause()});
+  item.addEventListener("focusout",event=>{if(!item.contains(event.relatedTarget)){focused=false;resume()}});
+  item.addEventListener("keydown",event=>{if(event.key==="Escape"){event.preventDefault();close()}});
+  shut.addEventListener("click",close);
+  open.add(control);
+  resume();
+  return control;
+}
+if(typeof document!=="undefined"){
+  document.addEventListener("visibilitychange",()=>{for(const toast of open)document.visibilityState==="hidden"?toast.pause():toast.resume()});
+  document.addEventListener("ui-toast",event=>{
+    const detail=event.detail||{},root=event.target instanceof Element?event.target.closest("[data-ui-toasts]"):null;
+    showToast(detail.message,{tone:detail.tone,timeout:detail.timeout,root});
+  });
+}
+"""
+
+
 def dial_html(name: str, *, minimum: float = 0, maximum: float = 100, step: float = 1, value: float = 0, label: str = "", attrs: str = "") -> str:
     """A rotary dial (``bindDial()`` from dial.js turns it) over a range input named ``name``; DIAL_CSS draws it. The input is what forms, keys and screen
     readers see: ``label`` is its aria-label, ``attrs`` any further attributes (already escaped) for it."""
@@ -6405,6 +6489,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "toolbar": {"html": "toolbar_html", "css": ("toolbar.css",), "js": ("ui.js",), "spec": "toolbar_validate"},
     "coordinates": {"html": "coordinates_html", "css": ("coordinates.css",), "js": ("coordinates.js",)},
     "door": {"html": "door_html", "css": ("door.css",), "js": ("door.js",)},
+    "toast": {"html": "toast_html", "css": ("toast.css",), "js": ("toast.js",)},
     "tabs": {"html": "tabs_html", "css": ("tabs_css",), "js": ()},
     "chrome": {"html": "chrome_html", "css": ("chrome.css",), "js": ("chrome.js",), "mount": "bindChrome();"},
     "views": {"html": "views_html", "css": ("views_css",), "js": ("views.js",), "mount": "bindViews();"},
