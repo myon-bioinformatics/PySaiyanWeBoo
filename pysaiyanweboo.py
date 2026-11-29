@@ -19434,7 +19434,9 @@ _CSS["door.css"] = ("@layer components{.ui-door label{display:block;margin:8px 0
                     "border-radius:var(--ui-radius)}"
                     ".ui-door-extras{display:flex;align-items:center;gap:8px;margin:0;padding:0 8px;font-size:.75rem;white-space:nowrap}"
                     ".ui-door-extras a{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;font-size:1.25rem;"
-                    "text-decoration:none}}")
+                    "text-decoration:none}"
+                    # 📱 a narrow window: the pull-down takes 📦's room (the name it shows is what the row is for), and a longer name ends in …
+                    ".ui-door-foot select{text-overflow:ellipsis}@media(max-width:600px){.ui-door-foot .ui-door-size{display:none}}}")
 
 # 🧰 chrome_html(): the sheet (plain rules: a page's own label{…} or details{…} must not reshape the chrome) and the module.
 # Every rule waits for .ui-chrome (:where adds no specificity): the sheet is in bundled_css(), and a world's own ui-world-* rules
@@ -19561,7 +19563,9 @@ export function addWords(rows,site=false){for(const[k,r]of Object.entries(rows||
 addWords({...CHROME_TEXT});
 const sayWord=(lang,text)=>{const t=text.trim();if(!t)return null;if(WORD.has(t))return text.replace(t,()=>chromeWord(lang,WORD.get(t)));
  const[,lead,core,trail]=t.match(/^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{N}]*)$/su);if(core!==t&&WORD.has(core))return text.replace(t,()=>lead+chromeWord(lang,WORD.get(core))+trail);   // "🎞 GIF工房", "地図へ →"
- for(const[key,at,re]of FORMS){const m=t.match(re);if(m){const a=[];at.forEach((n,i)=>{a[n]=m[i+1]});return text.replace(t,()=>chromeWord(lang,key,...a))}}return null};
+ for(const[key,at,re]of FORMS){const m=t.match(re);if(m){const a=[];at.forEach((n,i)=>{a[n]=m[i+1]});return text.replace(t,()=>chromeWord(lang,key,...a))}}
+ if(t.includes(' › ')){const names=t.split(' › '),said=names.map(n=>sayWord(lang,n));if(said.some(w=>w!==null))return text.replace(t,()=>said.map((w,i)=>w??names[i]).join(' › '))}   // "🌍 村 › 🌲 森": a path of names, name by name
+ return null};
 export const sayIn=(root,lang,mine=()=>true)=>{const pick=m=>m[lang]||m.en||m.ja;for(const n of root.querySelectorAll('[data-t],[data-labels],[data-texts]')){if(!mine(n))continue;
  if(n.dataset.t||n.dataset.labels){const w=n.dataset.labels?pick(JSON.parse(n.dataset.labels)):chromeWord(lang,n.dataset.t);n.setAttribute('aria-label',w);if(n.hasAttribute('title')||n.matches('button'))n.setAttribute('title',w)}
  if(n.dataset.texts){n.textContent=pick(JSON.parse(n.dataset.texts));n.dir='auto'}}
@@ -20226,10 +20230,12 @@ export function doorOptions(door,seed=door.seed){const stable=door.pages.filter(
 const safe=href=>{try{const u=new URL(href,location.href);return u.protocol==="http:"||u.protocol==="https:"}catch(e){return false}};
 export function bindDoor(root=document){return[...root.querySelectorAll("[data-ui-door]")].map(box=>{
  const door=JSON.parse(box.dataset.door),$=s=>box.querySelector(s),select=$("[data-door-select]"),status=$("[data-door-status]")??{};let seed=door.seed;   // a compact door has no status line
+ const narrow=matchMedia("(max-width:600px)"),icon=h=>{const m=h.split(" ")[0];return m!==h&&/^[^\p{L}\p{N}]+$/u.test(m)?m:null};   // 📱 a narrow window: a heading that leads a name is its emoji ("🪐 › 🏫 学校"), so the closed row shows the name
  const fill=()=>{const lang=box.dataset.lang,words=box.dataset.words?JSON.parse(box.dataset.words):{},said=h=>{const[m,...w]=h.split(" ");return words[w.join(" ")]?m+" "+words[w.join(" ")]:h};let group=null,at="";   // 🧭 a page under headings: its first is the group, its second leads its name
-  select.replaceChildren(...doorOptions(door,seed).flatMap(o=>{const[first="",...second]=o.path??[],op=document.createElement("option");op.value=o.href;op.textContent=second.map(h=>said(h)+" › ").join("")+o.emoji+" "+(o.labels?.[lang]||words[o.label]||o.label)+(o.current?box.dataset.here??" (current)":"");if(o.current){op.selected=true;op.disabled=true}
+  select.replaceChildren(...doorOptions(door,seed).flatMap(o=>{const[first="",...second]=o.path??[],op=document.createElement("option"),name=o.emoji+" "+(o.labels?.[lang]||words[o.label]||o.label),lead=f=>second.map(h=>f(h)+" › ").join("");op.value=o.href;op.textContent=lead(h=>narrow.matches&&icon(h)||said(h))+name+(o.current?box.dataset.here??" (current)":"");if(narrow.matches&&second.some(icon))op.setAttribute("aria-label",lead(said)+name);if(o.current){op.selected=true;op.disabled=true}
    if(!first){group=null;at="";return[op]}if(first===at){group.append(op);return[]}at=first;group=document.createElement("optgroup");group.label=said(first);group.append(op);return[group]}))};
- box.addEventListener("ui-lang",fill);   // 🌐 a chrome on the page set data-lang, data-here and data-words (its catalogue there)
+ const again=()=>{const at=select.value;fill();if(at)select.value=at};   // the same rows in other words: the row it showed stays (a view's place, set by views.js)
+ box.addEventListener("ui-lang",again);narrow.addEventListener("change",again);   // 🌐 a chrome on the page set data-lang, data-here and data-words (its catalogue there); 📱 the window got narrow or wide
  select.addEventListener("change",()=>{const href=select.value,page=door.pages.find(p=>p.href===href);if(!page||href===door.current)return;
   const stay=!box.dispatchEvent(new CustomEvent("ui-door-leave",{cancelable:true,bubbles:true,detail:{href,emoji:page.emoji,label:page.label}}));
   if(stay){fill();status.textContent="Staying here.";return}

@@ -2623,16 +2623,19 @@ class SiteChromeBrowserTests(unittest.TestCase):
 
     def test_the_sites_own_names_follow_the_language(self):
         """🌐 ``words``: the site's own names (a tool's) switch wherever they show — on the board with an emoji, on a card with an
-        arrow, in 🚪's pull-down — and come back in Japanese."""
+        arrow, in 🚪's pull-down, in a path of names (``🧰 道具箱 › 🎞 GIF工房``: name by name, one it has no words for stays) — and
+        come back in Japanese."""
         from pysaiyanweboo import add_part, component_parts
         gif = ['GIF studio', 'Atelier GIF', 'Taller GIF', 'Oficina GIF', 'استوديو GIF', 'GIF 工坊', 'Студия GIF', 'Studio GIF', 'GIF-Werkstatt', 'Studio ya GIF']
         door = {'schema': ui.DOOR_SCHEMA, 'k': 0, 'pages': [{'emoji': '🏠', 'label': 'Tools', 'href': './'}, {'emoji': '🎞', 'label': 'GIF工房', 'href': './gif.html'}], 'current': './'}
-        built = render_document(trusted_html='<main><h1>t</h1><p><a href="./gif.html">GIF工房 →</a></p></main>', title='t', css=bundled_css())
+        built = render_document(trusted_html='<main><h1>t</h1><p><a href="./gif.html">GIF工房 →</a></p>'
+                                '<select id="lift"><option>🧰 道具箱 › 🎞 GIF工房</option><option>知らない › 名前</option></select></main>', title='t', css=bundled_css())
         built = add_part(built, component_parts('chrome', {'words': {'GIF工房': gif}, 'board': {'title': 'T', 'items': [{'text': '🎞 GIF工房'}]}}), at='top', scope='.ui-chrome')
         built = add_part(built, component_parts('door', door, foot=True))
         self.assertNotIn('"state-todo"', built)                                                   # no runbook here: none of its words
         server, origin = serve_pages({'index.html': built})
         said = "() => [document.querySelector('.ui-board-item').textContent, document.querySelector('main a').textContent, [...document.querySelectorAll('.ui-door-foot option')].map(o => o.textContent)[1]]"
+        path = "[...document.querySelectorAll('#lift option')].map(o => o.textContent)"
         try:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -2644,8 +2647,10 @@ class SiteChromeBrowserTests(unittest.TestCase):
                     for code, word in (('en', gif[0]), ('ar', gif[4]), ('sw', gif[9])):
                         page.evaluate("c => { const s = document.querySelector('.ui-chrome [data-lang]'); s.value = c; s.dispatchEvent(new Event('change')) }", code)
                         self.assertEqual(page.evaluate(said), ['🎞 ' + word, word + ' →', '🎞 ' + word], code)
+                        self.assertEqual(page.evaluate(path), ['🧰 道具箱 › 🎞 ' + word, '知らない › 名前'], code)
                     page.evaluate("() => { const s = document.querySelector('.ui-chrome [data-lang]'); s.value = 'ja'; s.dispatchEvent(new Event('change')) }")
                     self.assertEqual(page.evaluate(said), ['🎞 GIF工房', 'GIF工房 →', '🎞 GIF工房'])
+                    self.assertEqual(page.evaluate(path), ['🧰 道具箱 › 🎞 GIF工房', '知らない › 名前'])
                 finally:
                     browser.close()
         finally:
@@ -3282,7 +3287,8 @@ class DoorBrowserTests(unittest.TestCase):
 
     def test_the_door_draws_the_headings_python_wrote_and_says_them_in_the_language(self):
         """🚪 A door whose pages stand under headings (path): door.js draws the groups and names door_html wrote, and 🌐's words reach
-        the group, the second heading and the name."""
+        the group, the second heading and the name. 📱 On a narrow window a heading that leads a name is its emoji, the row it showed
+        stays, and as the page's foot the pull-down takes 📦's room."""
         import pysaiyanweboo
         spec = {'schema': 'web-ui-door/1', 'current': './a.html', 'k': 0, 'pages': [
             {'emoji': '🏠', 'label': 'Home', 'href': './home.html'}, {'emoji': '🅰️', 'label': 'A', 'href': './a.html', 'path': ['🧰 道具']},
@@ -3290,12 +3296,16 @@ class DoorBrowserTests(unittest.TestCase):
         row = pysaiyanweboo.door_html(spec, compact=True)
         doc = pysaiyanweboo.render_document(trusted_html='<main class="ui-page"><h1>A</h1></main>' + row
                                             + pysaiyanweboo.module_script(pysaiyanweboo.js_source('door.js')), title='A', css=pysaiyanweboo.bundled_css())
-        server, origin = serve_pages({'a.html': doc})
+        foot = pysaiyanweboo.stamp_page_size(pysaiyanweboo.render_document(      # the same door as the page's foot, with a link and 📦
+            trusted_html='<main class="ui-page"><h1>A</h1></main>'
+            + pysaiyanweboo.door_html(spec, foot=True, links=[{'emoji': '🐦', 'label': 'X', 'href': 'https://example.com/'}], size=True)
+            + pysaiyanweboo.module_script(pysaiyanweboo.js_source('door.js')), title='A', css=pysaiyanweboo.bundled_css()))
+        server, origin = serve_pages({'a.html': doc, 'foot.html': foot})
         try:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
-                    page = browser.new_page(viewport={'width': 392, 'height': 640})
+                    page = browser.new_page(viewport={'width': 768, 'height': 640})
                     errors = []
                     page.on('pageerror', lambda error: errors.append(str(error)))
                     page.goto(origin + '/a.html')
@@ -3307,6 +3317,23 @@ class DoorBrowserTests(unittest.TestCase):
                         box.dataset.words = JSON.stringify({'道具': 'Tools', 'エリア': 'Areas', '地図': 'Map'}); box.dispatchEvent(new Event('ui-lang')) }""")
                     said = page.evaluate("[...document.querySelectorAll('[data-door-select] optgroup')].map(g => [g.label, [...g.children].map(o => o.textContent)])")
                     self.assertEqual(said, [['🧰 Tools', ['🅰️ A (current)', '🪐 Areas › 🅱️ Map']], ['🚀 Projects', ['🅱️ C']]])
+                    rows = "[...document.querySelectorAll('[data-door-select] option')].map(o => [o.textContent, o.getAttribute('aria-label')])"
+                    page.evaluate("document.querySelector('[data-door-select]').value = './b.html'")            # a place a page set (a view's)
+                    page.set_viewport_size({'width': 392, 'height': 640})                                        # 📱 narrow: the heading is its emoji,
+                    page.wait_for_function("document.querySelector('[data-door-select]').selectedOptions[0].textContent === '🪐 › 🅱️ Map'")   # and the row stays
+                    self.assertEqual(page.evaluate(rows), [['🏠 Home', None], ['🅰️ A (current)', None], ['🪐 › 🅱️ Map', '🪐 Areas › 🅱️ Map'], ['🅱️ C', None]])
+                    page.set_viewport_size({'width': 768, 'height': 640})
+                    page.wait_for_function("document.querySelector('[data-door-select]').selectedOptions[0].textContent === '🪐 Areas › 🅱️ Map'")
+                    self.assertEqual(page.evaluate(rows)[2], ['🪐 Areas › 🅱️ Map', None])
+                    fits = """() => { const foot = document.querySelector('.ui-door-foot'), select = foot.querySelector('select');
+                        return [getComputedStyle(foot.querySelector('.ui-door-size')).display, Math.round(select.getBoundingClientRect().width), foot.getBoundingClientRect().height,
+                                getComputedStyle(select).textOverflow, document.documentElement.scrollWidth <= innerWidth] }"""
+                    page.goto(origin + '/foot.html')
+                    page.wait_for_selector('#door[data-door_ready]')
+                    shown, wide, tall, cut, inside = page.evaluate(fits)
+                    self.assertEqual((shown, cut, inside), ('block', 'ellipsis', True))
+                    page.set_viewport_size({'width': 392, 'height': 640})                                        # 📱 the foot: 📦 leaves its room to the name
+                    self.assertEqual(page.evaluate(fits), ['none', 392 - 8 - 25 - 8 - 8 - 56, tall, 'ellipsis', True])   # the same row: 🚪, the pull-down, 🐦
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()

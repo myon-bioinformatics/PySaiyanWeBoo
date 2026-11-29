@@ -182,11 +182,13 @@ A listener on `ui-door-leave` can cancel a trip (a "really leave?" guard) withou
 it. After the browser's own way back the pull-down shows the current page again, so the same door opens twice.
 `door_html(spec, foot=True, links=[{"emoji", "label", "href"}], size=True)` is that row as the page's foot (`.ui-door-foot`, it stays at the window's
 foot, on a page shorter than the window too): 🚪 and the pull-down, the links as icons (another site's opens apart) and 📦 the page's HTML size, which `stamp_page_size(page)` writes.
+📱 On a narrow window (600px or less) the pull-down takes 📦's room and a longer name ends in `…`.
 
 🧭 `page_doors(page)` reads the door's pages from a page itself: every place it leads to in one step, each named by the headings it
 stands under (`path`: up to two headings, then its `label`). A page with a `path` is listed under its first heading (an
 `<optgroup>`), its second heading leads its name (`🪐 エリア › 🗼 東京`), and pages under headings may share an emoji. A link
-added to the page is a door: nothing is listed twice by hand.
+added to the page is a door: nothing is listed twice by hand. 📱 On a narrow window the heading that leads a name is its emoji
+(`🪐 › 🗼 東京`; the whole name stays the row's `aria-label`), so the closed row shows the name.
 
 Clipboard shelf (`examples/clipboard-shelf.html`): paste text, a URL, Markdown or a Base64 image into a shelf that lives in the page only (no storage, no
 requests; a reload empties it). Python is the reference: `shelf_classify`, `markdown_plain`, `looks_like_image`, `decode_image_text` (strict: PNG, JPEG,
@@ -669,7 +671,8 @@ own body, found by its words (a format such as `⌨️ x.py · 全 3 コマン�
 join them through the chrome's `words` (`{"GIF工房": ["GIF studio", …]}`, the ten other languages in order): on the board, in ☰ and 🚪,
 on a card, alone or with an emoji or an arrow around them.
 `shell_js(words, page)` is the script a world's shell and the chrome share (the catalogue, 🌐 `addWords` `sayIn` `sayAround`, the
-board, the menus, the cache): `chrome.js` builds on it, and a world's script starts with it, so a word is written once. The page's own words stay as written (the browser's own translate
+board, the menus, the cache): `chrome.js` builds on it, and a world's script starts with it, so a word is written once. A path of
+names (`🌍 村 › 🌲 森`) reads name by name. The page's own words stay as written (the browser's own translate
 reads them) and `<html lang>` says their language (`page_language`). A door relabels its pull-down; a page of its own hears `ui-lang`
 on `document`. The browser tests switch all eleven languages and fail on any word of these parts left behind, on the chrome and on a
 guide with a runbook and the full list.
