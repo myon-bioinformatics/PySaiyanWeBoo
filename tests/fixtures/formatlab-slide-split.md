@@ -1,9 +1,9 @@
 # Markdown slide contract
 
 `formatlab-slide-split.json` is an unchanged copy of the provider-owned
-[`markdown.split_slides` fixture](https://github.com/myon-bioinformatics/markdown/blob/002831e81e6f96121829993a956e7b24fe4ee9a7/fixtures/contracts/slide-split.json).
+[`markdown.split_slides` fixture](https://github.com/myon-bioinformatics/markdown/blob/68aee3fec62022f4df8c980a4b799fc8a6e6b35a/fixtures/contracts/slide-split.json).
 
-- Provider commit: `002831e81e6f96121829993a956e7b24fe4ee9a7`
+- Provider commit: `68aee3fec62022f4df8c980a4b799fc8a6e6b35a`
 - Schema: `markdown-slide-split/1`
 - SHA-256: `16b4f7c65a87289b5f8887c1cafe53019e4b5ffae41e3d98b93f967b1492fa46`
 
