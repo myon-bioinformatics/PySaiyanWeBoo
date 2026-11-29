@@ -6970,6 +6970,9 @@ def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
     plain = ui.component_parts("chrome", {"tools": {"🗼": {"body": "x"}}})
     assert ".ui-chat-log" not in plain["css"].replace("[data-menu=chat] .ui-chat-log", "") and "webUiChat" not in plain["js"]
     assert ui.chrome_validate({"tools": {"💬": {"chat": {}}}})["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": []}
+    # ⏳ the chat's emoji wears the status line's first sign, and status(text, part) puts a gauge under the line
+    assert "summary[data-mark]:not([data-mark=''])::after{content:attr(data-mark)" in parts["css"] and ".ui-chat-progress{width:100%;height:8px" in parts["css"]
+    assert "talk.firstElementChild.dataset.mark=" in parts["js"] and 'chat.status=(text,part)=>' in parts["js"]
 
 
 def test_the_chrome_takes_actions_and_rows_for_settings_and_this_screen():

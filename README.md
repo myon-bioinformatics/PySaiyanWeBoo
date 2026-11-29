@@ -834,7 +834,9 @@ waits); ▶️ does not tick while the lab is hidden. The module is the lab (git
 
 💬 `chat` is a log of bubbles, a box that sends on Enter (Shift+Enter: a new line; never while an IME composes), chips that send their text and 😀＋ emoji
 reactions on every bubble. The answer is the page's own: `webUiChat.bindChat(document, {respond})[0]` gives the controller (`say`, `bubble`, `ready`,
-`status`, `react`), and `respond(text, reply)` returns trusted HTML or writes through `reply.text()` / `reply.html()` while it streams. Reactions stay in
+`status`, `react`), and `respond(text, reply)` returns trusted HTML or writes through `reply.text()` / `reply.html()` while it streams.
+⏳ `status(text, part)` shows a gauge under the line while something loads: `{value, max}` says how far, `{}` only that it is at work (no made-up
+percentage), and `status(text)` takes the gauge away. Reactions stay in
 the page (`chat_react` in Python is the rule, `chatReact` in chat.js its twin) and every change is a `ui-chat-react` event, for a relay to share.
 🔗 `chat_html(share=True)`: your bubbles get 🔗, which puts the link to that message in the address bar and on the clipboard (✅, or 📋 where copying is
 refused) with a `ui-chat-link` event, and a page opened as `chat_link("chat.html", "/onto ギター")` (`chat.html#%2Fonto%20…`, `chatLink` in chat.js) sends
@@ -867,6 +869,8 @@ is still there when it opens again. On a phone it is a sheet above the door's fo
 brings chat.css and chat.js with it, and the page answers as any chat's does. `ui-chrome-chat` (`{open, box}`) says when it opens or shuts, so a page
 starts a heavy answerer (a Python in a worker, a model) only then. Its address is its box's id, `#<chrome id>-chat` (`#tools-chat`): a link to it on
 the page opens it where you are (the address does not change, so a screen of views keeps its view), and a page opened at it starts with it open.
+Its emoji wears the first sign of the chat's status line (💤 → ⏳ → ✅, ⚠️), so what the chat is doing shows while it is shut, too: start the status
+with the sign.
 
 ```python
 chrome = {"tools": {"💬": {"label": "チャット", "label_en": "Chat", "slot": "side", "chat": {"placeholder": "やり方を聞く", "ready": False, "status": "⏳"}}}}
@@ -874,7 +878,7 @@ page = pysaiyanweboo.add_part(page, pysaiyanweboo.component_parts("chrome", chro
 # in the page: document.addEventListener("ui-chrome-chat", e => { if (e.detail.open) start() })   // start(): webUiChat.bindChat(document, {respond})[0].ready()
 ```
 
-![💬 chat in the header: it opens and the page starts its answerer, Enter and a chip send, a click on the page leaves it open, ⋯ shuts it and the conversation is still there; a column beside the side bar on a desktop](docs/evidence/component-chrome-chat.gif)
+![💬 chat in the header: 💤 on its emoji, it opens and the page starts its answerer (⏳ a gauge, then ✅), Enter and a chip send, a click on the page leaves it open, ⋯ shuts it and the conversation is still there; a column beside the side bar on a desktop](docs/evidence/component-chrome-chat.gif)
 
 ![💬 chat: Enter sends, the answer streams, 😀＋ reactions toggle](docs/evidence/component-chat.gif)
 ![🔗 chat share: #message waits for the bot, then 🔗 copies a link](docs/evidence/component-chat-share.gif)
