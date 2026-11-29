@@ -4720,7 +4720,7 @@ def html_import_files(*, shared_base: str | None = None, docs_href: str | None =
             files["js/" + name] = js_source(name).encode()
         css = core_css() + css
     else:
-        stylesheets = tuple(f"{base}/css/{name}.css" for name in ("tokens", "base", "components", "themes/modern"))
+        stylesheets = (f"{base}/css/core.css",)
     link = ""
     if docs_href is not None:
         link = f'<a href="{escape(_spec_href(docs_href), quote=True)}">抽出契約と検証方法</a>'
@@ -6157,6 +6157,55 @@ export function startTask(run, {timeoutMs} = {}) {
   });
   return {promise, cancel() { if (!finished) controller.abort(); }};
 }
+
+/** Match [id, ...payload] requests with [id, error, value] replies. A cancelled or
+ * expired request stops the worker, since its synchronous work cannot observe an
+ * AbortSignal. The caller can create a fresh worker and initialise it explicitly. */
+export function workerClient(worker, {timeoutMs = 60000} = {}) {
+  const pending = new Map();
+  let sequence = 0, stopped = null;
+  const finish = (id, error, value) => {
+    const wait = pending.get(id);
+    if (!wait) return; // late or duplicate reply
+    pending.delete(id);
+    wait.signal.removeEventListener("abort", wait.abort);
+    if (error == null) wait.resolve(value);
+    else wait.reject(error instanceof Error ? error : new Error(String(error)));
+  };
+  const close = (reason = new DOMException("Worker stopped", "AbortError")) => {
+    if (stopped) return;
+    stopped = reason instanceof Error ? reason : new Error(String(reason));
+    worker.removeEventListener("message", message);
+    worker.removeEventListener("error", failure);
+    worker.removeEventListener("messageerror", failure);
+    for (const id of pending.keys()) finish(id, stopped);
+    worker.terminate();
+  };
+  const message = ({data}) => {
+    if (Array.isArray(data)) finish(data[0], data[1], data[2]);
+  };
+  const failure = event => close(new Error(event.message || "Worker communication failed"));
+  worker.addEventListener("message", message);
+  worker.addEventListener("error", failure);
+  worker.addEventListener("messageerror", failure);
+  return {
+    request(payload, options = {}) {
+      if (!Array.isArray(payload)) throw new TypeError("Worker payload must be an array");
+      const id = ++sequence;
+      return startTask(signal => new Promise((resolve, reject) => {
+        if (stopped) { reject(stopped); return; }
+        const abort = () => close(signal.reason);
+        signal.addEventListener("abort", abort, {once: true});
+        pending.set(id, {resolve, reject, signal, abort});
+        try { worker.postMessage([id, ...payload]); }
+        catch (error) { finish(id, error); }
+      }), {timeoutMs: options.timeoutMs ?? timeoutMs});
+    },
+    close,
+    get pending() { return pending.size; },
+    get closed() { return stopped !== null; },
+  };
+}
 """
 
 _JS["current-item.js"] = """export function setCurrentItem(list, index) {
@@ -6235,6 +6284,8 @@ def component_parts(name: str, /, *args: Any, **kwargs: Any) -> dict[str, str]:
     html = globals()[part["html"]](*args, **kwargs)
     css = "".join(_COMPONENT_CSS[n](*args) if n in _COMPONENT_CSS else css_source(n) for n in part["css"])
     js = "".join(js_source(n) for n in part["js"])
+    if name == "chrome" and "data-ui-chat" in html:                    # 💬 a chat among the header's emoji: its sheet and its script too
+        css, js = css + css_source("chat.css"), js_source("chat.js") + "\n" + js
     return {"html": html, "css": css, "js": js + ("\n" + part["mount"] + "\n" if part.get("mount") else "")}
 
 
@@ -8262,6 +8313,7 @@ _CHROME_WORDS = {
     "star": ("お気に入り", "Favorite", "Favori", "Favorito", "Favorito", "مفضلة", "收藏", "В избранное", "Favorit", "Favorit", "Pendwa"),
     "up": ("上へ", "Up", "Haut", "Arriba", "Cima", "أعلى", "上", "Вверх", "Atas", "Hoch", "Juu"),
     "down": ("下へ", "Down", "Bas", "Abajo", "Baixo", "أسفل", "下", "Вниз", "Bawah", "Runter", "Chini"),
+    "close": ("閉じる", "Close", "Fermer", "Cerrar", "Fechar", "إغلاق", "关闭", "Закрыть", "Tutup", "Schließen", "Funga"),
     "theme": ("配色", "Colors", "Couleurs", "Colores", "Cores", "الألوان", "颜色", "Цвета", "Warna", "Farben", "Rangi"),
     "own": ("このページの色", "This page's own", "Couleurs de la page", "Colores de la página", "Cores da página", "ألوان الصفحة", "页面自带的颜色", "Цвета страницы", "Warna halaman ini", "Farben der Seite", "Rangi za ukurasa"),
     "blink": ("まばたき", "Blink", "Cligner des yeux", "Parpadear", "Piscar", "رمش", "眨眼", "Моргнуть", "Berkedip", "Blinzeln", "Pepesa"),
@@ -8363,7 +8415,10 @@ def _chrome_rows_html(rows: list[dict[str, Any]]) -> str:
 
 def _chrome_tools(tools_in: Any) -> dict[str, dict[str, Any]]:
     """Up to 8 emoji of a page's own, key → one feature: ``href`` (the button is a link), ``links`` (a panel of up to 16 rows,
-    ``_chrome_rows``: links, or actions the page answers, such as the formats a 💾 saves) or ``body`` (a panel of words); ``label``,
+    ``_chrome_rows``: links, or actions the page answers, such as the formats a 💾 saves), ``body`` (a panel of words) or ``chat``
+    (💬 a conversation in the panel: ``chat_html``'s ``placeholder``, ``chips``, ``status`` and ``ready``; one per chrome. It stays
+    open beside the page while you work there, the page answers: ``webUiChat.bindChat(document, {respond})``, and its address is its
+    box's id, ``#<chrome id>-chat``: a link to it opens it); ``label``,
     ``label_en``, ``labels`` (other languages) and ``slot`` (head | side)."""
     if not isinstance(tools_in, dict) or len(tools_in) > 8:
         raise ValueError("tools maps up to 8 emoji to a feature")
@@ -8374,9 +8429,9 @@ def _chrome_tools(tools_in: Any) -> dict[str, dict[str, Any]]:
             raise ValueError("emoji must be 1..16 non-ASCII characters")
         if emoji.replace("\ufe0e", "").replace("\ufe0f", "") in plain or emoji in tools:
             raise ValueError(f"{emoji} is already used by the page itself; tools take other emoji")
-        kinds = ("href", "links", "body")
+        kinds = ("href", "links", "body", "chat")
         if not isinstance(tool, dict) or set(tool) - {"label", "label_en", "labels", "slot", *kinds} or sum(k in tool for k in kinds) != 1:
-            raise ValueError("a tool has label, label_en, labels, slot and exactly one of href, links, body")
+            raise ValueError("a tool has label, label_en, labels, slot and exactly one of href, links, body, chat")
         slot = tool.get("slot", "head")
         if slot not in ("head", "side"):
             raise ValueError("slot is head or side")
@@ -8389,14 +8444,28 @@ def _chrome_tools(tools_in: Any) -> dict[str, dict[str, Any]]:
             built["href"] = _chrome_href(tool["href"])
         elif "links" in tool:
             built["links"] = _chrome_rows(tool["links"], "tool links")
+        elif "chat" in tool:
+            chat = tool["chat"]
+            if not isinstance(chat, dict) or set(chat) - {"placeholder", "chips", "status", "ready"} or any("chat" in other for other in tools.values()):
+                raise ValueError("a chrome has one chat, with placeholder, chips, status and ready")
+            chips = chat.get("chips", [])
+            if not isinstance(chips, list) or len(chips) > 8 or not isinstance(chat.get("ready", True), bool):
+                raise ValueError("a chat has up to 8 chips, and ready is true or false")
+            built["chat"] = {"placeholder": _chrome_text(chat.get("placeholder", emoji), "placeholder", 80), "ready": chat.get("ready", True),
+                             "chips": [chip if isinstance(chip, str) else tuple(chip) for chip in chips],
+                             **({"status": _chrome_text(chat["status"], "status", 120)} if chat.get("status") else {})}
+            chat_html(**built["chat"])                                 # 💬 a chip's own checks
         else:
             built["body"] = _chrome_text(tool["body"], "body", 400)
         tools[emoji] = built
     return tools
 
 
-def _chrome_tool(emoji: str, tool: dict[str, Any]) -> str:
+def _chrome_tool(emoji: str, tool: dict[str, Any], chrome_id: str = "tools") -> str:
     attrs = _chrome_said("", {"ja": tool["label"], "en": tool["label_en"], **tool.get("labels", {})})
+    if "chat" in tool:                                                 # 💬 ✕ shuts it: a click beside it does not (bindChrome)
+        return _chrome_menu("chat", escape(emoji), attrs, f'<button type="button" data-chat-shut {_chrome_said("close")}>✕</button>' +
+                            chat_html(chat_id=f"{chrome_id}-chat", **tool["chat"]))
     if "href" in tool:
         return f'<a class="ui-world-tool" href="{escape(tool["href"], quote=True)}" {attrs}>{escape(emoji)}</a>'
     if "links" in tool:
@@ -8729,11 +8798,11 @@ def chrome_html(spec: Any = None) -> str:
                 "".join(f'<option value="{name}">{marks.get(name, "🎨")} {name}</option>' for name in (*THEMES, *CANDIDATE_THEMES)) +
                 '</select></label>' + _chrome_rows_html(chrome["settings"]))
     head = ((f'<a class="ui-world-home" href="{escape(chrome["home"], quote=True)}" {_chrome_said("home")}>🏠</a>' if chrome["home"] else "") +
-            "".join(_chrome_tool(e, t) for e, t in tools.items() if t["slot"] == "head") +
+            "".join(_chrome_tool(e, t, chrome["id"]) for e, t in tools.items() if t["slot"] == "head") +
             _chrome_menu("favorites", "⭐", _chrome_said("favorites"), '<p class="ui-world-empty" aria-hidden="true">☆</p><ul class="ui-world-rows ui-world-favs"></ul>', hidden=True) +
             _chrome_menu("settings", "⚙️", _chrome_said("settings"), settings, hidden=True))
     side = (_chrome_menu("spots", "☰", _chrome_said("places"), f'<ul class="ui-world-rows ui-world-spots">{rows}</ul>', hidden=not rows) +
-            "".join(_chrome_tool(e, t) for e, t in tools.items() if t["slot"] == "side") +
+            "".join(_chrome_tool(e, t, chrome["id"]) for e, t in tools.items() if t["slot"] == "side") +
             _chrome_menu("more", "⋯", _chrome_said("screen"), move + _chrome_rows_html(chrome["screen"]), hidden=True))
     shown = ""
     if board:
@@ -10335,22 +10404,33 @@ export function formatlabWorkspace(text){
  });
 }
 const slideStyle='\x3cstyle>body{margin:0 auto;max-width:72rem;padding:1rem;font:1.15rem system-ui}.fl-slide{box-sizing:border-box;min-height:50vh;margin:0 0 1rem;padding:clamp(1rem,5vw,4rem);border:1px solid #888;overflow-wrap:anywhere}.fl-slide img{max-width:100%}.fl-slide pre{white-space:pre-wrap}.fl-slide table{border-collapse:collapse}.fl-slide :is(th,td){border:1px solid #888;padding:.3em .5em}@media print{body{padding:0}.fl-slide{border:0;margin:0}.fl-slide+.fl-slide{break-before:page}}\x3c/style>';
-function formatlabSlides(source){
- const groups=[[]],lines=source.split(/\r\n|\r|\n/);
- let fence="";
- for(let i=0;i<lines.length;i++){
-  const line=lines[i],marker=/^ {0,3}(\x60{3,}|~{3,})(.*)$/.exec(line);
-  if(fence){
-   if(marker&&marker[1][0]===fence[0]&&marker[1].length>=fence.length&&!marker[2].trim())fence="";
-  }else if(marker)fence=marker[1];
-  else if(/^ {0,3}---[ 	]*$/.test(line)&&i>0&&!lines[i-1].trim()&&i+1<lines.length&&!lines[i+1].trim()){
-   if(groups.at(-1).some(part=>part.trim()))groups.push([]);
-   continue;
-  }
-  groups.at(-1).push(line);
+// markdown.split_slides is the source contract; the provider-owned fixture also
+// checks Ironmate's importer. Keep its lexical fence and setext behaviour here.
+export function markdownSlides(source){
+ const hr=new RegExp("^(?:"+rules.space+"*[-*_]){3,}"+rules.space+"*$"),heading=new RegExp("^(#{1,6})"+rules.space+"+(.*)$");
+ const rightSpace=new RegExp(rules.space+"+$"),setting=new RegExp("^[A-Za-z_][\\p{L}\\p{N}_ -]*:(?:"+rules.space+"|$)","u");
+ let lines=source.split(/\r\n|[\n\v\f\r\x1c-\x1e\x85\u2028\u2029]/);
+ if(lines[0]?.replace(rightSpace,"")==="---"){
+  const end=lines.findIndex((line,i)=>i>0&&["---","..."].includes(line.replace(rightSpace,"")));
+  if(end>=0&&lines.slice(1,end).some(line=>setting.test(line)))lines=lines.slice(end+1);
  }
- if(groups.length>1&&!groups.at(-1).some(line=>line.trim()))groups.pop();
- const slides=groups.map(lines=>markdownPreview(lines.join("\n")));
+ const groups=[[]];let fence="";
+ for(let i=0;i<lines.length;i++){
+  const line=lines[i],above=lines[i-1]||"",marker=pattern.fence.exec(line),inCode=!!fence||!!marker;
+  if(fence){if(line.startsWith(fence))fence=""}else if(marker)fence=marker[1];
+  const underline=trim(line).startsWith("-")&&!!trim(above)&&!hr.test(above)&&!pattern.fence.test(above);
+  if(hr.test(line)&&!inCode&&!underline)groups.push([]);else groups.at(-1).push(line);
+ }
+ const strip=text=>text.replace(/^\n+|\n+$/g,""),texts=groups.map(lines=>strip(lines.join("\n")));
+ while(texts.length&&!trim(texts[0]))texts.shift();
+ while(texts.length&&!trim(texts.at(-1)))texts.pop();
+ return texts.map(content=>{
+  const newline=content.indexOf("\n"),first=newline<0?content:content.slice(0,newline),match=heading.exec(first);
+  return {level:match?match[1].length:0,title:match?trim(match[2]):"",body:match?strip(newline<0?"":content.slice(newline+1)):content,content};
+ });
+}
+function formatlabSlides(source){
+ const slides=markdownSlides(source).map(({content})=>markdownPreview(content));
  return {body:slides.map(({body})=>'\x3csection class="fl-slide">'+body+"\x3c/section>").join("\n"),refs:slides.flatMap(slide=>slide.refs)};
 }
 function save(name,text,type){const a=document.createElement("a"),url=URL.createObjectURL(new Blob([text],{type}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
@@ -18773,12 +18853,19 @@ _CSS["chrome.css"] = (
     ".ui-chrome .ui-world-panel>button{min-width:48px;border:1px solid var(--ui-border);border-radius:var(--ui-radius);background:var(--ui-bg);color:var(--ui-fg);font-size:1.25rem;line-height:1;cursor:pointer}"
     ".ui-chrome .ui-world-panel>button[aria-pressed=true]{background:var(--ui-accent);color:var(--ui-bg)}"
     ".ui-chrome [data-menu=more] .ui-world-panel{display:flex;flex-wrap:wrap;gap:8px}"
+    # 💬 the chat's panel: a sheet over the window's foot (above the door's), and from 960px a column that stays beside the page
+    ".ui-chrome [data-menu=chat] .ui-world-panel{position:fixed;top:auto;left:8px;right:8px;bottom:64px;display:flex;flex-direction:column;gap:8px;"
+    "width:auto;height:min(72dvh,560px);max-height:none;padding:8px}.ui-chrome [data-chat-shut]{align-self:flex-end}"
+    ".ui-chrome [data-menu=chat] .ui-chat{flex:1;min-height:0}.ui-chrome [data-menu=chat] .ui-chat-log{flex:1;height:auto;min-height:0}"
+    ".ui-chrome [data-menu=chat] .ui-chat-form{position:static;padding:0;background:none}"
     ".ui-chrome .ui-world-side{flex-direction:row;padding:4px 8px 4px 0;border-left:0;background:none}"
     ".ui-chrome .ui-world-side .ui-world-menu>summary,.ui-chrome .ui-world-side .ui-world-tool{width:40px;height:40px}"
     "@media(max-width:600px){.ui-chrome .ui-world-tools{width:auto;flex:1}}"
     "@media(min-width:960px){.ui-chrome .ui-world-side{position:fixed;right:0;top:50%;transform:translateY(-50%);flex-direction:column;padding:8px;border:1px solid var(--ui-border);border-right:0;background:var(--ui-panel)}"
     ".ui-chrome .ui-world-side .ui-world-menu>summary,.ui-chrome .ui-world-side .ui-world-tool{width:48px;height:48px}"
     ".ui-chrome .ui-world-side .ui-world-panel{top:50%;right:72px;transform:translateY(-50%);width:min(320px,calc(100vw - 88px));max-height:min(80vh,480px)}"
+    ".ui-chrome [data-menu=chat] .ui-world-panel{left:auto;right:72px;bottom:8px;width:min(384px,calc(100vw - 88px));height:min(80dvh,640px)}"
+    ".ui-chrome .ui-world-side [data-menu=chat] .ui-world-panel{position:absolute;top:50%;bottom:auto;max-height:none}"
     "}"
 )
 def _chrome_catalogue(page: str | None = None) -> str:
@@ -18820,8 +18907,8 @@ export function utcOffsetLabel(offset){if(offset===0)return"UTC";const a=Math.ab
 export function bindBoard(board){const hm=t=>{const[h,m]=t.split(":").map(Number);return h*60+m},clockNow=()=>{const d=new Date(),off=board.dataset.offset===""?(-Math.round(d.getTimezoneOffset())||0):Number(board.dataset.offset);return{...boardClock(d.getTime()/1000,off),off}},chips=[...board.querySelectorAll("[data-zone-id]")].map(z=>({id:z.dataset.zoneId,rows:JSON.parse(z.dataset.rows),out:z.querySelector("[data-zone-clock]")})),tick=()=>{const clock=clockNow(),t=new Date().getTime()/1000,zones=new Map(chips.map(z=>{const c=boardClock(t,zoneOffset(z.rows,t));z.out.textContent=c.clock.slice(0,5);return[z.id,c]})),at=m=>(m.dataset.zone?zones.get(m.dataset.zone):clock).minutes,c=board.querySelector("[data-clock]");c.textContent=clock.clock+(board.dataset.offsetLabel!==undefined?" "+utcOffsetLabel(clock.off):"");for(const m of board.querySelectorAll("[data-at]")){const left=minutesUntil(at(m),hm(m.dataset.at));const lang=board.closest('[lang]')?.lang;m.textContent=left===0?chromeWord(lang,"now"):chromeWord(lang,"in",left)}for(const g of board.querySelectorAll(".ui-board-gauge")){const cells=Number(g.dataset.cells),[filled,pct]=gaugeState(Math.floor(at(g)),hm(g.dataset.from),hm(g.dataset.to),cells);g.querySelector(".ui-board-cells").textContent=gaugeCells(filled,cells,g.dataset.done,g.dataset.todo);g.querySelector(".ui-board-pct").textContent=pct+"%"}};
 const run=board.querySelector(".ui-board-run");if(run)run.style.animationDuration=boardSeconds(Number(board.dataset.chars))+"s";   // also where a strict CSP drops the style attribute
 tick();const timer=setInterval(()=>{if(board.isConnected)tick();else clearInterval(timer)},1000);return{tick,clockNow}}
-// ☰ ⋯ ⭐ ⚙️ and the emoji of your own: the menus show once the script runs, one open at a time; the returned shut() closes them all.
-function bindMenus(el){const menus=[...el.querySelectorAll('.ui-world-menu')];for(const m of menus){m.hidden=false;m.addEventListener('toggle',()=>{if(m.open)for(const o of menus)if(o!==m)o.open=false})}return()=>{for(const m of menus)m.open=false}}
+// ☰ ⋯ ⭐ ⚙️ and the emoji of your own: the menus show once the script runs, one open at a time; the returned shut(keep) closes them all, but ``keep``.
+function bindMenus(el){const menus=[...el.querySelectorAll('.ui-world-menu')];for(const m of menus){m.hidden=false;m.addEventListener('toggle',()=>{if(m.open)for(const o of menus)if(o!==m)o.open=false})}return keep=>{for(const m of menus)if(m!==keep)m.open=false}}
 // A small cache in this browser, one key per world or chrome: [load, save(part)]. Nothing else is written.
 const stored=slot=>{const load=()=>{try{const v=JSON.parse(localStorage.getItem(slot));return v&&typeof v==='object'?v:{}}catch(e){return{}}};return[load,part=>{try{localStorage.setItem(slot,JSON.stringify({...load(),...part}))}catch(e){}}]};
 // 🌐 The words in one of eleven languages: aria-labels and tooltips (data-t names a catalogue word, data-labels carries a part's own
@@ -18923,8 +19010,19 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
  document.addEventListener('ui-chrome-view',e=>{place(e.detail?.name,e.detail?.root);show();part(e.detail?.name)});
  document.dispatchEvent(new CustomEvent('ui-chrome-ready',{detail:{id:el.id}}));   // a screen that showed its view before this ran says it again
  const pause=el.querySelector('.ui-world-pause');pause?.addEventListener('click',()=>{const on=el.toggleAttribute('data-motion-paused');pause.setAttribute('aria-pressed',String(on));pause.textContent=on?pause.dataset.resume:pause.dataset.pause});
- el.addEventListener('keydown',e=>{if(e.key==='Escape')shut()});
- document.addEventListener('pointerdown',e=>{if(!el.contains(e.target))shut()});
+ // 💬 a chat among the emoji stays open while you work beside it: ✕, its own emoji, Escape or another menu shuts it. It says when
+ // it opens or shuts (ui-chrome-chat {open, box}), so the page that answers can start what it needs then.
+ const talk=el.querySelector('[data-menu=chat]');
+ // It has an address, its box's id (#tools-chat): a link to it on this page opens it where you are, and a page opened at it starts with it open.
+ if(talk){const box=talk.querySelector('[data-ui-chat]'),at=()=>{if(location.hash==='#'+box.id)talk.open=true};
+  talk.addEventListener('toggle',()=>{if(talk.open&&matchMedia('(pointer:fine)').matches)talk.querySelector('[data-chat-input]').focus();
+   document.dispatchEvent(new CustomEvent('ui-chrome-chat',{detail:{open:talk.open,box}}))});
+  talk.querySelector('[data-chat-shut]').addEventListener('click',()=>{talk.open=false});
+  document.addEventListener('click',e=>{const a=e.target.closest?.('a[href]');
+   if(a&&a.hash==='#'+box.id&&a.origin===location.origin&&page(a.pathname)===page(location.pathname)){e.preventDefault();talk.open=true}});
+  addEventListener('hashchange',at);at()}
+ el.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.isComposing)shut()});
+ document.addEventListener('pointerdown',e=>{if(!el.contains(e.target))shut(talk)});
  const board=el.querySelector('.ui-board');if(board)bindBoard(board);return el})}
 """)
 
