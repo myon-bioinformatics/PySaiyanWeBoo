@@ -6907,10 +6907,30 @@ def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
     ({"tools": {"🗼": {"links": [{"label": "x", "key": "Save As"}]}}}, "a key is"), ({"tools": {"🗼": {"links": [{"label": "x", "key": "a", "href": "./"}]}}}, "tool links"),
     ({"settings": [{"label": "x"}]}, "settings lists"), ({"settings": [{"label": "x", "href": "./"}] * 9}, "settings lists"),
     ({"screen": [{"label": "x", "href": "javascript:1"}]}, "href"), ({"screen": {"label": "x", "key": "a"}}, "screen lists"),
+    ({"tools": {"💬": {"chat": {"log": "x"}}}}, "one chat"), ({"tools": {"💬": {"chat": {}}, "🗨": {"chat": {}}}}, "one chat"),
+    ({"tools": {"💬": {"chat": {"chips": ["x"] * 9}}}}, "up to 8 chips"), ({"tools": {"💬": {"chat": {"ready": "no"}}}}, "ready is"),
+    ({"tools": {"💬": {"chat": {"chips": [["only a label"]]}}}}, "a chip is"), ({"tools": {"💬": {"chat": {}, "body": "x"}}}, "exactly one of"),
 ])
 def test_the_chrome_refuses(spec, word):
     with pytest.raises(ValueError, match=re.escape(word)):
         ui.chrome_validate(spec)
+
+
+def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
+    """💬 a tool of kind ``chat``: its panel holds chat_html (named after the chrome), with ✕; the parts bring chat.css and chat.js then,
+    and only then."""
+    spec = {"id": "site", "tools": {"💬": {"label": "チャット", "label_en": "Chat", "slot": "side", "chat": {
+        "placeholder": "やり方を聞く", "chips": ["/help", ["❓ 使い方", "このページの使い方は？"]], "ready": False, "status": "⏳"}}}}
+    parts = ui.component_parts("chrome", spec)
+    side = parts["html"].split('<div class="ui-world-side">', 1)[1]
+    assert '<details class="ui-world-menu" data-menu="chat"><summary aria-label="チャット"' in side
+    assert '<button type="button" data-chat-shut aria-label="閉じる" title="閉じる" data-t="close">✕</button><section class="ui-chat" id="site-chat" data-ui-chat' in side
+    assert 'placeholder="やり方を聞く"' in side and 'data-chat-say="このページの使い方は？">❓ 使い方</button>' in side
+    assert 'data-chat-send disabled>⏳</button>' in side and '<p class="ui-muted" role="status" data-chat-status>⏳</p>' in side
+    assert ui.css_source("chat.css") in parts["css"] and "globalThis.webUiChat=" in parts["js"] and parts["js"].rstrip().endswith("bindChrome();")
+    plain = ui.component_parts("chrome", {"tools": {"🗼": {"body": "x"}}})
+    assert ".ui-chat-log" not in plain["css"].replace("[data-menu=chat] .ui-chat-log", "") and "webUiChat" not in plain["js"]
+    assert ui.chrome_validate({"tools": {"💬": {"chat": {}}}})["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": []}
 
 
 def test_the_chrome_takes_actions_and_rows_for_settings_and_this_screen():

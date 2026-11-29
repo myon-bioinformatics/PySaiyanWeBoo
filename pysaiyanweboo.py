@@ -6235,6 +6235,8 @@ def component_parts(name: str, /, *args: Any, **kwargs: Any) -> dict[str, str]:
     html = globals()[part["html"]](*args, **kwargs)
     css = "".join(_COMPONENT_CSS[n](*args) if n in _COMPONENT_CSS else css_source(n) for n in part["css"])
     js = "".join(js_source(n) for n in part["js"])
+    if name == "chrome" and "data-ui-chat" in html:                    # 💬 a chat among the header's emoji: its sheet and its script too
+        css, js = css + css_source("chat.css"), js_source("chat.js") + "\n" + js
     return {"html": html, "css": css, "js": js + ("\n" + part["mount"] + "\n" if part.get("mount") else "")}
 
 
@@ -8173,6 +8175,7 @@ _CHROME_WORDS = {
     "star": ("お気に入り", "Favorite", "Favori", "Favorito", "Favorito", "مفضلة", "收藏", "В избранное", "Favorit", "Favorit", "Pendwa"),
     "up": ("上へ", "Up", "Haut", "Arriba", "Cima", "أعلى", "上", "Вверх", "Atas", "Hoch", "Juu"),
     "down": ("下へ", "Down", "Bas", "Abajo", "Baixo", "أسفل", "下", "Вниз", "Bawah", "Runter", "Chini"),
+    "close": ("閉じる", "Close", "Fermer", "Cerrar", "Fechar", "إغلاق", "关闭", "Закрыть", "Tutup", "Schließen", "Funga"),
     "theme": ("配色", "Colors", "Couleurs", "Colores", "Cores", "الألوان", "颜色", "Цвета", "Warna", "Farben", "Rangi"),
     "own": ("このページの色", "This page's own", "Couleurs de la page", "Colores de la página", "Cores da página", "ألوان الصفحة", "页面自带的颜色", "Цвета страницы", "Warna halaman ini", "Farben der Seite", "Rangi za ukurasa"),
     "blink": ("まばたき", "Blink", "Cligner des yeux", "Parpadear", "Piscar", "رمش", "眨眼", "Моргнуть", "Berkedip", "Blinzeln", "Pepesa"),
@@ -8274,7 +8277,9 @@ def _chrome_rows_html(rows: list[dict[str, Any]]) -> str:
 
 def _chrome_tools(tools_in: Any) -> dict[str, dict[str, Any]]:
     """Up to 8 emoji of a page's own, key → one feature: ``href`` (the button is a link), ``links`` (a panel of up to 16 rows,
-    ``_chrome_rows``: links, or actions the page answers, such as the formats a 💾 saves) or ``body`` (a panel of words); ``label``,
+    ``_chrome_rows``: links, or actions the page answers, such as the formats a 💾 saves), ``body`` (a panel of words) or ``chat``
+    (💬 a conversation in the panel: ``chat_html``'s ``placeholder``, ``chips``, ``status`` and ``ready``; one per chrome. It stays
+    open beside the page while you work there, and the page answers: ``webUiChat.bindChat(document, {respond})``); ``label``,
     ``label_en``, ``labels`` (other languages) and ``slot`` (head | side)."""
     if not isinstance(tools_in, dict) or len(tools_in) > 8:
         raise ValueError("tools maps up to 8 emoji to a feature")
@@ -8285,9 +8290,9 @@ def _chrome_tools(tools_in: Any) -> dict[str, dict[str, Any]]:
             raise ValueError("emoji must be 1..16 non-ASCII characters")
         if emoji.replace("\ufe0e", "").replace("\ufe0f", "") in plain or emoji in tools:
             raise ValueError(f"{emoji} is already used by the page itself; tools take other emoji")
-        kinds = ("href", "links", "body")
+        kinds = ("href", "links", "body", "chat")
         if not isinstance(tool, dict) or set(tool) - {"label", "label_en", "labels", "slot", *kinds} or sum(k in tool for k in kinds) != 1:
-            raise ValueError("a tool has label, label_en, labels, slot and exactly one of href, links, body")
+            raise ValueError("a tool has label, label_en, labels, slot and exactly one of href, links, body, chat")
         slot = tool.get("slot", "head")
         if slot not in ("head", "side"):
             raise ValueError("slot is head or side")
@@ -8300,14 +8305,28 @@ def _chrome_tools(tools_in: Any) -> dict[str, dict[str, Any]]:
             built["href"] = _chrome_href(tool["href"])
         elif "links" in tool:
             built["links"] = _chrome_rows(tool["links"], "tool links")
+        elif "chat" in tool:
+            chat = tool["chat"]
+            if not isinstance(chat, dict) or set(chat) - {"placeholder", "chips", "status", "ready"} or any("chat" in other for other in tools.values()):
+                raise ValueError("a chrome has one chat, with placeholder, chips, status and ready")
+            chips = chat.get("chips", [])
+            if not isinstance(chips, list) or len(chips) > 8 or not isinstance(chat.get("ready", True), bool):
+                raise ValueError("a chat has up to 8 chips, and ready is true or false")
+            built["chat"] = {"placeholder": _chrome_text(chat.get("placeholder", emoji), "placeholder", 80), "ready": chat.get("ready", True),
+                             "chips": [chip if isinstance(chip, str) else tuple(chip) for chip in chips],
+                             **({"status": _chrome_text(chat["status"], "status", 120)} if chat.get("status") else {})}
+            chat_html(**built["chat"])                                 # 💬 a chip's own checks
         else:
             built["body"] = _chrome_text(tool["body"], "body", 400)
         tools[emoji] = built
     return tools
 
 
-def _chrome_tool(emoji: str, tool: dict[str, Any]) -> str:
+def _chrome_tool(emoji: str, tool: dict[str, Any], chrome_id: str = "tools") -> str:
     attrs = _chrome_said("", {"ja": tool["label"], "en": tool["label_en"], **tool.get("labels", {})})
+    if "chat" in tool:                                                 # 💬 ✕ shuts it: a click beside it does not (bindChrome)
+        return _chrome_menu("chat", escape(emoji), attrs, f'<button type="button" data-chat-shut {_chrome_said("close")}>✕</button>' +
+                            chat_html(chat_id=f"{chrome_id}-chat", **tool["chat"]))
     if "href" in tool:
         return f'<a class="ui-world-tool" href="{escape(tool["href"], quote=True)}" {attrs}>{escape(emoji)}</a>'
     if "links" in tool:
@@ -8640,11 +8659,11 @@ def chrome_html(spec: Any = None) -> str:
                 "".join(f'<option value="{name}">{marks.get(name, "🎨")} {name}</option>' for name in (*THEMES, *CANDIDATE_THEMES)) +
                 '</select></label>' + _chrome_rows_html(chrome["settings"]))
     head = ((f'<a class="ui-world-home" href="{escape(chrome["home"], quote=True)}" {_chrome_said("home")}>🏠</a>' if chrome["home"] else "") +
-            "".join(_chrome_tool(e, t) for e, t in tools.items() if t["slot"] == "head") +
+            "".join(_chrome_tool(e, t, chrome["id"]) for e, t in tools.items() if t["slot"] == "head") +
             _chrome_menu("favorites", "⭐", _chrome_said("favorites"), '<p class="ui-world-empty" aria-hidden="true">☆</p><ul class="ui-world-rows ui-world-favs"></ul>', hidden=True) +
             _chrome_menu("settings", "⚙️", _chrome_said("settings"), settings, hidden=True))
     side = (_chrome_menu("spots", "☰", _chrome_said("places"), f'<ul class="ui-world-rows ui-world-spots">{rows}</ul>', hidden=not rows) +
-            "".join(_chrome_tool(e, t) for e, t in tools.items() if t["slot"] == "side") +
+            "".join(_chrome_tool(e, t, chrome["id"]) for e, t in tools.items() if t["slot"] == "side") +
             _chrome_menu("more", "⋯", _chrome_said("screen"), move + _chrome_rows_html(chrome["screen"]), hidden=True))
     shown = ""
     if board:
@@ -18596,12 +18615,19 @@ _CSS["chrome.css"] = (
     ".ui-chrome .ui-world-panel>button{min-width:48px;border:1px solid var(--ui-border);border-radius:var(--ui-radius);background:var(--ui-bg);color:var(--ui-fg);font-size:1.25rem;line-height:1;cursor:pointer}"
     ".ui-chrome .ui-world-panel>button[aria-pressed=true]{background:var(--ui-accent);color:var(--ui-bg)}"
     ".ui-chrome [data-menu=more] .ui-world-panel{display:flex;flex-wrap:wrap;gap:8px}"
+    # 💬 the chat's panel: a sheet over the window's foot (above the door's), and from 960px a column that stays beside the page
+    ".ui-chrome [data-menu=chat] .ui-world-panel{position:fixed;top:auto;left:8px;right:8px;bottom:64px;display:flex;flex-direction:column;gap:8px;"
+    "width:auto;height:min(72dvh,560px);max-height:none;padding:8px}.ui-chrome [data-chat-shut]{align-self:flex-end}"
+    ".ui-chrome [data-menu=chat] .ui-chat{flex:1;min-height:0}.ui-chrome [data-menu=chat] .ui-chat-log{flex:1;height:auto;min-height:0}"
+    ".ui-chrome [data-menu=chat] .ui-chat-form{position:static;padding:0;background:none}"
     ".ui-chrome .ui-world-side{flex-direction:row;padding:4px 8px 4px 0;border-left:0;background:none}"
     ".ui-chrome .ui-world-side .ui-world-menu>summary,.ui-chrome .ui-world-side .ui-world-tool{width:40px;height:40px}"
     "@media(max-width:600px){.ui-chrome .ui-world-tools{width:auto;flex:1}}"
     "@media(min-width:960px){.ui-chrome .ui-world-side{position:fixed;right:0;top:50%;transform:translateY(-50%);flex-direction:column;padding:8px;border:1px solid var(--ui-border);border-right:0;background:var(--ui-panel)}"
     ".ui-chrome .ui-world-side .ui-world-menu>summary,.ui-chrome .ui-world-side .ui-world-tool{width:48px;height:48px}"
     ".ui-chrome .ui-world-side .ui-world-panel{top:50%;right:72px;transform:translateY(-50%);width:min(320px,calc(100vw - 88px));max-height:min(80vh,480px)}"
+    ".ui-chrome [data-menu=chat] .ui-world-panel{left:auto;right:72px;bottom:8px;width:min(384px,calc(100vw - 88px));height:min(80dvh,640px)}"
+    ".ui-chrome .ui-world-side [data-menu=chat] .ui-world-panel{position:absolute;top:50%;bottom:auto;max-height:none}"
     "}"
 )
 def _chrome_catalogue(page: str | None = None) -> str:
@@ -18643,8 +18669,8 @@ export function utcOffsetLabel(offset){if(offset===0)return"UTC";const a=Math.ab
 export function bindBoard(board){const hm=t=>{const[h,m]=t.split(":").map(Number);return h*60+m},clockNow=()=>{const d=new Date(),off=board.dataset.offset===""?(-Math.round(d.getTimezoneOffset())||0):Number(board.dataset.offset);return{...boardClock(d.getTime()/1000,off),off}},chips=[...board.querySelectorAll("[data-zone-id]")].map(z=>({id:z.dataset.zoneId,rows:JSON.parse(z.dataset.rows),out:z.querySelector("[data-zone-clock]")})),tick=()=>{const clock=clockNow(),t=new Date().getTime()/1000,zones=new Map(chips.map(z=>{const c=boardClock(t,zoneOffset(z.rows,t));z.out.textContent=c.clock.slice(0,5);return[z.id,c]})),at=m=>(m.dataset.zone?zones.get(m.dataset.zone):clock).minutes,c=board.querySelector("[data-clock]");c.textContent=clock.clock+(board.dataset.offsetLabel!==undefined?" "+utcOffsetLabel(clock.off):"");for(const m of board.querySelectorAll("[data-at]")){const left=minutesUntil(at(m),hm(m.dataset.at));const lang=board.closest('[lang]')?.lang;m.textContent=left===0?chromeWord(lang,"now"):chromeWord(lang,"in",left)}for(const g of board.querySelectorAll(".ui-board-gauge")){const cells=Number(g.dataset.cells),[filled,pct]=gaugeState(Math.floor(at(g)),hm(g.dataset.from),hm(g.dataset.to),cells);g.querySelector(".ui-board-cells").textContent=gaugeCells(filled,cells,g.dataset.done,g.dataset.todo);g.querySelector(".ui-board-pct").textContent=pct+"%"}};
 const run=board.querySelector(".ui-board-run");if(run)run.style.animationDuration=boardSeconds(Number(board.dataset.chars))+"s";   // also where a strict CSP drops the style attribute
 tick();const timer=setInterval(()=>{if(board.isConnected)tick();else clearInterval(timer)},1000);return{tick,clockNow}}
-// ☰ ⋯ ⭐ ⚙️ and the emoji of your own: the menus show once the script runs, one open at a time; the returned shut() closes them all.
-function bindMenus(el){const menus=[...el.querySelectorAll('.ui-world-menu')];for(const m of menus){m.hidden=false;m.addEventListener('toggle',()=>{if(m.open)for(const o of menus)if(o!==m)o.open=false})}return()=>{for(const m of menus)m.open=false}}
+// ☰ ⋯ ⭐ ⚙️ and the emoji of your own: the menus show once the script runs, one open at a time; the returned shut(keep) closes them all, but ``keep``.
+function bindMenus(el){const menus=[...el.querySelectorAll('.ui-world-menu')];for(const m of menus){m.hidden=false;m.addEventListener('toggle',()=>{if(m.open)for(const o of menus)if(o!==m)o.open=false})}return keep=>{for(const m of menus)if(m!==keep)m.open=false}}
 // A small cache in this browser, one key per world or chrome: [load, save(part)]. Nothing else is written.
 const stored=slot=>{const load=()=>{try{const v=JSON.parse(localStorage.getItem(slot));return v&&typeof v==='object'?v:{}}catch(e){return{}}};return[load,part=>{try{localStorage.setItem(slot,JSON.stringify({...load(),...part}))}catch(e){}}]};
 // 🌐 The words in one of eleven languages: aria-labels and tooltips (data-t names a catalogue word, data-labels carries a part's own
@@ -18746,8 +18772,14 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
  document.addEventListener('ui-chrome-view',e=>{place(e.detail?.name,e.detail?.root);show();part(e.detail?.name)});
  document.dispatchEvent(new CustomEvent('ui-chrome-ready',{detail:{id:el.id}}));   // a screen that showed its view before this ran says it again
  const pause=el.querySelector('.ui-world-pause');pause?.addEventListener('click',()=>{const on=el.toggleAttribute('data-motion-paused');pause.setAttribute('aria-pressed',String(on));pause.textContent=on?pause.dataset.resume:pause.dataset.pause});
- el.addEventListener('keydown',e=>{if(e.key==='Escape')shut()});
- document.addEventListener('pointerdown',e=>{if(!el.contains(e.target))shut()});
+ // 💬 a chat among the emoji stays open while you work beside it: ✕, its own emoji, Escape or another menu shuts it. It says when
+ // it opens or shuts (ui-chrome-chat {open, box}), so the page that answers can start what it needs then.
+ const talk=el.querySelector('[data-menu=chat]');
+ if(talk){talk.addEventListener('toggle',()=>{if(talk.open&&matchMedia('(pointer:fine)').matches)talk.querySelector('[data-chat-input]').focus();
+   document.dispatchEvent(new CustomEvent('ui-chrome-chat',{detail:{open:talk.open,box:talk.querySelector('[data-ui-chat]')}}))});
+  talk.querySelector('[data-chat-shut]').addEventListener('click',()=>{talk.open=false})}
+ el.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.isComposing)shut()});
+ document.addEventListener('pointerdown',e=>{if(!el.contains(e.target))shut(talk)});
  const board=el.querySelector('.ui-board');if(board)bindBoard(board);return el})}
 """)
 

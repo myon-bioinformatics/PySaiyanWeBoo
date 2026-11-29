@@ -841,6 +841,20 @@ page = pysaiyanweboo.stamp_page_size(page)
 
 ![🧰 chrome on a screen of views: ☰ is the view that shows and its sections, ☆ keeps a section and ⭐ opens its view from a framed one; a short view keeps the foot at the window's foot](docs/evidence/component-chrome-views.gif)
 
+💬 A chat among the header's emoji: a tool of kind `chat` (`chat_html`'s `placeholder`, `chips`, `status`, `ready`; one per chrome) opens a conversation
+that stays open while you work beside it. A click on the page does not shut it; ✕, Escape, its own emoji or another menu does, and the conversation
+is still there when it opens again. On a phone it is a sheet above the door's foot; from 960px a column beside the side bar. `component_parts("chrome", spec)`
+brings chat.css and chat.js with it, and the page answers as any chat's does. `ui-chrome-chat` (`{open, box}`) says when it opens or shuts, so a page
+starts a heavy answerer (a Python in a worker, a model) only then.
+
+```python
+chrome = {"tools": {"💬": {"label": "チャット", "label_en": "Chat", "slot": "side", "chat": {"placeholder": "やり方を聞く", "ready": False, "status": "⏳"}}}}
+page = pysaiyanweboo.add_part(page, pysaiyanweboo.component_parts("chrome", chrome), at="top", scope=".ui-chrome")
+# in the page: document.addEventListener("ui-chrome-chat", e => { if (e.detail.open) start() })   // start(): webUiChat.bindChat(document, {respond})[0].ready()
+```
+
+![💬 chat in the header: it opens and the page starts its answerer, Enter and a chip send, a click on the page leaves it open, ⋯ shuts it and the conversation is still there; a column beside the side bar on a desktop](docs/evidence/component-chrome-chat.gif)
+
 ![💬 chat: Enter sends, the answer streams, 😀＋ reactions toggle](docs/evidence/component-chat.gif)
 ![🔗 chat share: #message waits for the bot, then 🔗 copies a link](docs/evidence/component-chat-share.gif)
 `css_source(name)` and `js_source(name)` stay the raw sources by file name; `write_js()` still writes the modules out for pages that link files (`python -S pysaiyanweboo.py --css-bundle` the stylesheets).

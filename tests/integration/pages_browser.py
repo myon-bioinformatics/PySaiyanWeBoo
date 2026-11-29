@@ -2327,6 +2327,101 @@ class ChromeBrowserTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+    @staticmethod
+    def talk():
+        """A page whose header holds 💬: the page answers, and starts its answerer (⏳ → ✅) the first time the chat opens."""
+        answer = ("<script>document.addEventListener('ui-chrome-chat',e=>{(window.said??=[]).push(e.detail.open);if(!e.detail.open||window.bot)return;window.bot=1;"
+                  "setTimeout(()=>{const[chat]=webUiChat.bindChat(document,{respond:text=>'🗣 '+text.length+' 文字'});chat.status('✅ 🗣');chat.ready()},300)})</script>")
+        body = '<main class="ui-page"><h1>🎞 GIF</h1>' + ''.join(f'<h2>{p}</h2><p style="min-height:480px">{p}…</p>' for p in ('えらぶ', 'つくる')) + '</main>'
+        built = ui.render_document(trusted_html=body + answer, title='🎞 GIF', css=ui.bundled_css())
+        chrome = {'board': {'title': 'TOOLS', 'items': [{'text': '🎞 GIF'}]}, 'tools': {'💬': {'label': 'チャット', 'label_en': 'Chat', 'slot': 'side', 'chat': {
+            'placeholder': 'やり方を聞く', 'chips': [('❓ 使い方', 'このページの使い方は？')], 'ready': False, 'status': '⏳ 🗣'}}}}
+        built = ui.add_part(built, ui.component_parts('chrome', chrome), at='top', scope='.ui-chrome')
+        door = {'schema': 'web-ui-door/1', 'current': './gif.html', 'k': 0, 'pages': [{'emoji': '🎞', 'label': 'GIF', 'href': './gif.html'}]}
+        return ui.add_part(built, ui.component_parts('door', door, foot=True, size=True), scope='.ui-door-foot')
+
+    def test_a_chat_among_the_emoji_stays_open_beside_the_page(self):
+        """💬 in the header (a tool of kind ``chat``): it opens a conversation the page answers, says so once (ui-chrome-chat — the page
+        starts its answerer then), and stays open while you work beside it: a click on the page does not shut it; ✕, Escape, its own
+        emoji or another menu does, and the conversation is still there when it opens again. On a phone it is a sheet above the door's
+        foot; from 960px a column beside the side bar that follows the scroll. ``PSWB_GIFS`` keeps component-chrome-chat.gif."""
+        server, origin = serve_pages({'gif.html': self.talk()})
+        is_open = "document.querySelector('.ui-chrome [data-menu=chat]').open"
+        bubbles = "[...document.querySelectorAll('.ui-chrome .ui-chat-msg')].map(n => n.querySelector('.ui-chat-body').textContent)"
+        hit = ("s => { const n = document.querySelector(s), r = n.getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);"
+               " return n === t || n.contains(t) }")
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    page = browser.new_page(viewport={'width': 560, 'height': 640})
+                    errors = []
+                    page.on('pageerror', lambda error: errors.append(str(error)))
+                    page.goto(origin + '/gif.html')
+                    page.wait_for_selector('.ui-chrome[data-js]')
+                    cam = ui.GifCamera(page)
+                    self.assertFalse(page.evaluate(is_open))
+                    self.assertIsNone(page.evaluate('window.bot ?? null'))                          # nothing starts before it is opened
+                    cam.hold(500)
+                    page.click('.ui-chrome [data-menu=chat] > summary')                             # 💬 opens: the page hears it, and starts
+                    page.wait_for_function("document.querySelector('.ui-chrome [data-chat-status]').textContent === '✅ 🗣'")
+                    self.assertEqual(page.evaluate('window.said'), [True])
+                    self.assertEqual(page.evaluate('document.activeElement.id'), 'tools-chat-input')
+                    cam.hold(600)
+                    page.keyboard.type('こんにちは')
+                    page.keyboard.press('Enter')
+                    page.wait_for_function(f"{bubbles}.includes('🗣 5 文字')")
+                    cam.hold(600)
+                    page.click('.ui-chrome [data-chat-say]')                                        # a chip sends its text
+                    page.wait_for_function(f"{bubbles}.includes('🗣 11 文字')")
+                    self.assertEqual(page.evaluate(bubbles), ['こんにちは', '🗣 5 文字', 'このページの使い方は？', '🗣 11 文字'])
+                    cam.hold(700)
+                    page.click('main h1')                                                           # work beside it: it stays
+                    self.assertTrue(page.evaluate(is_open))
+                    page.click('.ui-chrome [data-menu=more] > summary')                             # another menu: one open at a time
+                    page.wait_for_function('!' + is_open)
+                    cam.hold(500)
+                    page.click('.ui-chrome [data-menu=chat] > summary')                             # … and the conversation is still there
+                    self.assertEqual(len(page.evaluate(bubbles)), 4)
+                    page.click('.ui-chrome [data-chat-shut]')                                       # ✕
+                    self.assertFalse(page.evaluate(is_open))
+                    page.click('.ui-chrome [data-menu=chat] > summary')
+                    page.wait_for_function("document.activeElement.id === 'tools-chat-input'")
+                    page.keyboard.press('Escape')                                                   # Escape, from its box
+                    self.assertFalse(page.evaluate(is_open))
+                    page.wait_for_function('window.said.length === 6')
+                    self.assertEqual(page.evaluate('window.said'), [True, False, True, False, True, False])
+                    cam.hold(500)
+                    for width, height in ((320, 568), (390, 844), (1280, 800)):
+                        page.set_viewport_size({'width': width, 'height': height})
+                        page.evaluate('scrollTo(0, 0)')
+                        page.click('.ui-chrome [data-menu=chat] > summary')
+                        page.evaluate('scrollTo(0, 400)')                                           # it follows the scroll
+                        box, foot = page.locator('.ui-chrome [data-menu=chat] .ui-world-panel').bounding_box(), page.locator('.ui-door-foot').bounding_box()
+                        self.assertTrue(box['x'] >= 0 and box['y'] >= 0 and box['x'] + box['width'] <= width and box['y'] + box['height'] <= height, (width, height, box))
+                        self.assertGreaterEqual(box['height'], 320, (width, height))
+                        for part in ('[data-chat-input]', '[data-chat-send]', '[data-chat-shut]'):   # its box, ➤ and ✕ can be reached
+                            self.assertTrue(page.evaluate(hit, '.ui-chrome ' + part), (width, height, part))
+                        if width < 960:                                                             # a sheet above the door's foot
+                            self.assertLessEqual(box['y'] + box['height'], foot['y'], (width, height))
+                        else:                                                                       # a column beside the side bar
+                            side = page.locator('.ui-chrome .ui-world-side').bounding_box()
+                            self.assertLessEqual(box['x'] + box['width'], side['x'], (width, height))
+                            page.click('main h2')
+                            self.assertTrue(page.evaluate(is_open))
+                            cam.hold(900)
+                        page.click('.ui-chrome [data-chat-shut]')
+                    self.assertEqual(errors, [])
+                    gif = ui.encode_gif(cam.shots)
+                    self.assertTrue(gif.startswith(b'GIF89a'))
+                    if os.environ.get('PSWB_GIFS'):
+                        ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-chrome-chat'])['component-chrome-chat'].write_bytes(gif)
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
     def test_the_chrome_and_the_doors_foot_follow_from_page_to_page(self):
         server, origin = serve_pages(self.pages())
         try:
