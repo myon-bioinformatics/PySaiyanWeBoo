@@ -6917,12 +6917,18 @@ def test_a_notice_band_has_a_label_text_and_an_optional_link():
         '<section class="ui-notice" role="region" aria-label="お知らせ &quot;1&quot;" id="n1" data-ui-tone="warn" data-ui-pinned>'
         '<strong class="ui-notice-label">お知らせ &quot;1&quot;</strong><span class="ui-notice-text">t</span>'
         '<a class="ui-notice-link" href="news/?a=1&amp;b=2">&lt;詳細&gt;</a></section>')
+    assert ui.notice_html("t", link_label="").endswith('<span class="ui-notice-text">t</span></section>')   # no link, no name needed
     parts = ui.component_parts("notice", "x")
     assert parts["css"] == ui.css_source("notice.css") and parts["js"] == ""
     assert not re.search(r"animation|marquee|transition|@keyframes", parts["css"])                        # it never moves
 
 
-@pytest.mark.parametrize("kwargs,word", [({"tone": "alert"}, "tone"), ({"href": "javascript:alert(1)"}, "href"), ({"id": "1"}, "element id")])
+@pytest.mark.parametrize("kwargs,word", [
+    ({"tone": "alert"}, "tone"), ({"href": "javascript:alert(1)"}, "href"), ({"id": "1"}, "element id"), ({"label": ""}, "label is nonempty"),
+    ({"label": " \t"}, "label is nonempty"), ({"label": None}, "label is nonempty"), ({"href": "news/", "link_label": ""}, "nonempty link_label"),
+    ({"href": "news/", "link_label": "  "}, "nonempty link_label"), ({"href": "news/", "link_label": None}, "nonempty link_label"),
+    ({"pinned": 1}, "pinned"), ({"pinned": 0}, "pinned"), ({"pinned": "yes"}, "pinned"), ({"pinned": None}, "pinned"),
+])
 def test_a_notice_band_refuses(kwargs, word):
     with pytest.raises(ValueError, match=re.escape(word)):
         ui.notice_html("t", **kwargs)

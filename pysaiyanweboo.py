@@ -6299,6 +6299,12 @@ def notice_html(text: str, *, label: str = "Notice", tone: str = "info", href: s
     page scrolls. A ``region`` named by the label; everything is escaped. CSS only (notice.css)."""
     if tone not in ("info", "warn"):
         raise ValueError('a notice tone is "info" or "warn"')
+    if not isinstance(label, str) or not label.strip():
+        raise ValueError("a notice label is nonempty text")
+    if href is not None and (not isinstance(link_label, str) or not link_label.strip()):
+        raise ValueError("a notice link needs a nonempty link_label")
+    if type(pinned) is not bool:
+        raise ValueError("pinned is True or False")
     link = "" if href is None else f'<a class="ui-notice-link" href="{escape(_door_href(href), quote=True)}">{escape(link_label)}</a>'
     attrs = ("" if id is None else f' id="{_element_id(id)}"') + (' data-ui-tone="warn"' if tone == "warn" else "") + (" data-ui-pinned" if pinned else "")
     return (f'<section class="ui-notice" role="region" aria-label="{escape(label, quote=True)}"{attrs}>'
