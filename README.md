@@ -629,7 +629,7 @@ Layout is a preset too: the core reads `--ui-text` / `--ui-space` / `--ui-max`, 
 make them switchable without a reload — people and Playwright try each, and the [sweep](docs/layout-presets.md) keeps every
 one that holds as a candidate.
 📄 A whole page from data: `page_document(spec)` renders a `web-ui-page/1` JSON — title, description, icon and blocks
-(`heading`, `text`, `output`, `table`, `card`, `section`, `links`, `image`, `kv`, `badges`, 🗂️ `tabs` — 2..8 `{label, blocks}` switched by radios with no script, e.g. 🎞 GIF demo / 🧩 features — and 🔬 `runbook`, below) — as one self-contained page,
+(`heading`, `text`, `output`, `table`, `card`, `section`, `links`, `image`, `kv`, `badges`, 🗂️ `tabs` — 2..8 `{label, blocks}` switched by radios with no script, e.g. 🎞 GIF demo / 🧩 features — 🔬 `runbook`, below — and 🧾 `journal`) — as one self-contained page,
 every string escaped and every link relative or HTTPS, with a brand theme (`theme_css`) and switchable layouts
 (`layouts=`). `python -S pysaiyanweboo.py --example page` prints a spec; `--page spec.json [--brand brand.json --layouts
 page-layouts.json]` renders it from the shell or Node, so a report script owns only its data. 🏠 `--repository OWNER/REPO`
@@ -869,6 +869,14 @@ state (`status_filter`) and saves or loads the records as JSON (`records_io`); t
 from another version comes back with its states reset. States are tokens (`todo`, `pass`, `hold`, `block`) with your labels, coloured by the
 theme. A showcase section takes `steps`, `notice` (`notice(text, tone=)`) and `stats` (`stat_tiles`), so a whole operations page, one view per
 method or tab, is one `showcase_document(spec)`.
+
+🧾 A `journal` block (`journal_html`, also `component_parts("journal", block)`) is a log a person keeps in the page: a form of typed fields
+(`text`, `note`, `choice`, 📍 `state`, `datetime`, `count`, `link`; `required`, `wide`, one `facet`, and `when` to allow a value only for one choice),
+kept in this browser under `ui-journal:ID` beside the page's own 📌 `entries`, with 🏷️ 🔎 ↕️, ratios of two counts (`of/per (xx.xx%)`), a 🆚 `pairs`
+table (the latest entries per `by` key, two columns of a choice side by side), ✏️, 🗑️ (two taps) and ↓↑ JSON. `journal_entry(spec, entry)` and
+journal.js `checkEntry` give the same result and message for the same entry.
+
+<img src="docs/demo/component-journal.gif" width="240" alt="A journal on a phone: an entry refused until its run is done, recorded, the pair table filled, filtered, edited, kept over a reload, saved as JSON, deleted with two taps and read back">
 
 🔬 Any usage guide can have olnm's 検証ガイド: the `runbook` page block (`runbook_html`) is `{"type": "runbook", "books": [{label, intro, runbook}]}`
 — one runbook per environment or way to run it — and with two or more, a pulldown (`choice`, default 実行方法, kept in this browser) shows one
