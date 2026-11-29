@@ -4754,7 +4754,7 @@ function bindImportPage() {
     ++revision;loaded=null;clearResult();$('file-input').value='';$('profile').value='generic';$('selector').value='';
     $('source-url').value='https://example.org/page';$('html-input').value=sampleHTML;sourceLink.update();
     const token=revision;
-    load(sampleHTML,'paste',null,$('source-url').value,token).catch(e=>{if(token===revision)fail(e);});
+    load(sampleHTML,'sample',null,$('source-url').value,token).catch(e=>{if(token===revision)fail(e);});
   }
   $('sample').addEventListener('click',restoreSample);
   restoreSample();

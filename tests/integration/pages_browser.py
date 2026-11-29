@@ -9325,5 +9325,45 @@ class PlotlyBrowserTests(unittest.TestCase):
         self.assertEqual(page.locator('#plot svg').count(), 0)
 
 
+class HTMLImportSampleBrowserTests(unittest.TestCase):
+    def test_download_distinguishes_sample_paste_and_file(self):
+        with tempfile.TemporaryDirectory() as tmp, sync_playwright() as playwright:
+            root = Path(tmp)
+            for name, data in ui.html_import_files().items():
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+            server, origin = serve_directory(root)
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+            browser = photo_engine(playwright).launch()
+            self.addCleanup(browser.close)
+            page = browser.new_page(accept_downloads=True, viewport={"width": 390, "height": 840})
+            page.goto(origin)
+
+            def downloaded_input():
+                button = page.locator("#download")
+                expect(button).to_be_enabled()
+                with page.expect_download() as info:
+                    button.click()
+                payload = json.loads(info.value.path().read_text(encoding="utf-8"))
+                self.assertEqual(json.loads(page.locator("#provenance").inner_text())["input"], payload["input"])
+                if payload["input"]["kind"] == "sample":
+                    self.assertIn("HTML文書取込のサンプル", payload["extraction"]["text"])
+                    self.assertIsNone(payload["snapshot"]["fetched_at"])
+                return payload["input"]
+
+            self.assertEqual(downloaded_input(), {"kind": "sample", "name": None})
+            page.locator("#html-input").fill("<article><h1>Pasted</h1></article>")
+            page.locator("#paste-load").click()
+            self.assertEqual(downloaded_input(), {"kind": "paste", "name": None})
+            page.locator("#file-input").set_input_files({
+                "name": "local.html", "mimeType": "text/html", "buffer": b"<article><h1>Local</h1></article>",
+            })
+            self.assertEqual(downloaded_input(), {"kind": "file", "name": "local.html"})
+            page.locator("#sample").click()
+            self.assertEqual(downloaded_input(), {"kind": "sample", "name": None})
+
+
 if __name__ == "__main__":
     unittest.main()
