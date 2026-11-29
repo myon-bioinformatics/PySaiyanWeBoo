@@ -1630,6 +1630,103 @@ class FormatLabBrowserTests(unittest.TestCase):
             server.shutdown()
 
 
+class RowsBrowserTests(unittest.TestCase):
+    """component_document("rows", items, label=...) (#269 09, 20): on a phone (390x844, taps) and a PC (1440x900, clicks and keys) the same
+    buttons delete and move rows; the focus stays on the row's button, the ends turn off, the live line says what changed and the page
+    can refuse a change through the cancelable ``ui-rows`` event."""
+
+    def order(self, page):
+        return page.eval_on_selector_all('[data-ui-row]', 'rows => rows.map(r => r.dataset.uiRow)')
+
+    def test_rows_delete_and_move_by_tap_click_and_keys_at_both_sizes(self):
+        from pysaiyanweboo import component_document
+        html = component_document('rows', ['Alpha', 'Beta <b>', 'Gamma', 'Delta' + 'wide' * 40], label='Layers', document_title='Rows')
+        parts = ui.component_parts('rows', ['One', 'Two'], label='Linked')
+        linked = ui.render_document(trusted_html='<main class="ui-page">' + parts['html'] + '</main><script type="module">import {bindRows, refreshRows} from "./rows.js";'
+                                    'window.rowsApi = {bindRows, refreshRows};</script>', title='Rows', css=ui.bundled_css() + parts['css'])
+        server, origin = serve_pages({'rows.html': html, 'linked.html': linked, 'rows.js': parts['js']})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for viewport, touch in (({'width': 390, 'height': 844}, True), ({'width': 1440, 'height': 900}, False)):
+                        with self.subTest(viewport=viewport):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors, seen = [], []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/rows.html')
+                            page.evaluate("document.addEventListener('ui-rows', e => window.seen = [...(window.seen || []), e.detail])")
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), viewport['width'])
+                            sizes = page.eval_on_selector_all('.ui-row-act', 'bs => bs.map(b => { const r = b.getBoundingClientRect(); return [r.width, r.height] })')
+                            self.assertEqual(len(sizes), 12)
+                            self.assertTrue(all(w >= 44 and h >= 44 for w, h in sizes), sizes)
+                            press = (lambda locator: locator.tap()) if touch else (lambda locator: locator.click())
+                            row = lambda key: page.locator(f'[data-ui-row="{key}"]')
+                            expect(row('0').locator('[data-ui-row-act="up"]')).to_be_disabled()
+                            expect(row('3').locator('[data-ui-row-act="down"]')).to_be_disabled()
+                            press(row('0').locator('[data-ui-row-act="down"]'))                         # ⬇️ Alpha: one place down
+                            self.assertEqual(self.order(page), ['1', '0', '2', '3'])
+                            expect(row('0').locator('[data-ui-row-act="down"]')).to_be_focused()
+                            expect(row('0').locator('[data-ui-row-act="up"]')).to_be_enabled()
+                            expect(row('1').locator('[data-ui-row-act="up"]')).to_be_disabled()
+                            expect(page.locator('[data-ui-rows-news]')).to_have_text('Moved: Alpha (2/4)')
+                            page.keyboard.press('Shift+Tab')                                            # keys: back to ⬆️ Alpha, Enter, then Space
+                            expect(row('0').locator('[data-ui-row-act="up"]')).to_be_focused()
+                            page.keyboard.press('Enter')
+                            self.assertEqual(self.order(page), ['0', '1', '2', '3'])
+                            expect(row('0').locator('[data-ui-row-act="down"]')).to_be_focused()           # ⬆️ is off at the top: the focus goes to ⬇️
+                            page.keyboard.press('Space')
+                            self.assertEqual(self.order(page), ['1', '0', '2', '3'])
+                            press(row('2').locator('[data-ui-row-act="down"]'))
+                            self.assertEqual(self.order(page), ['1', '0', '3', '2'])
+                            expect(row('2').locator('[data-ui-row-act="up"]')).to_be_focused()           # ⬇️ is off at the bottom: the focus goes to ⬆️
+                            expect(page.locator('[data-ui-rows-news]')).to_have_text('Moved: Gamma (4/4)')
+                            page.evaluate("document.addEventListener('ui-rows', e => { if (e.detail.key === '3') e.preventDefault() }, {once: true})")
+                            press(row('3').locator('[data-ui-row-act="delete"]'))                       # the page says no: nothing changes
+                            self.assertEqual(self.order(page), ['1', '0', '3', '2'])
+                            press(row('0').locator('[data-ui-row-act="delete"]'))                       # 🗑️ Alpha: the next row's 🗑️ takes the focus
+                            self.assertEqual(self.order(page), ['1', '3', '2'])
+                            expect(row('3').locator('[data-ui-row-act="delete"]')).to_be_focused()
+                            expect(page.locator('[data-ui-rows-news]')).to_have_text('Deleted: Alpha')
+                            page.keyboard.press('Enter')                                                # 🗑️ by key
+                            press(row('2').locator('[data-ui-row-act="delete"]'))                       # the last row: the row above takes the focus
+                            self.assertEqual(self.order(page), ['1'])
+                            expect(row('1').locator('[data-ui-row-act="delete"]')).to_be_focused()
+                            expect(row('1').locator('[data-ui-row-act="up"]')).to_be_disabled()
+                            expect(row('1').locator('[data-ui-row-act="down"]')).to_be_disabled()
+                            expect(page.locator('[data-ui-rows-news]')).to_have_text('Deleted: Gamma')
+                            press(row('1').locator('[data-ui-row-act="delete"]'))                       # none left: the list keeps the focus
+                            self.assertEqual(self.order(page), [])
+                            expect(page.locator('.ui-rows-list')).to_be_focused()
+                            expect(page.locator('[data-ui-rows-news]')).to_have_text('Deleted: Beta <b>')
+                            seen = page.evaluate('window.seen')
+                            self.assertEqual([(d['action'], d['key'], d['from'], d['to']) for d in seen],
+                                             [('down', '0', 0, 1), ('up', '0', 1, 0), ('down', '0', 0, 1), ('down', '2', 2, 3), ('delete', '3', 2, -1),
+                                              ('delete', '0', 1, -1), ('delete', '3', 1, -1), ('delete', '2', 1, -1), ('delete', '1', 0, -1)])
+                            self.assertEqual(seen[0]['order'], ['1', '0', '2', '3'])
+                            self.assertEqual(errors, [])
+                            context.close()
+                    page = browser.new_page(viewport={'width': 390, 'height': 844})          # a page that links rows.js and adds a row itself
+                    errors = []
+                    page.on('pageerror', lambda error: errors.append(str(error)))
+                    page.goto(origin + '/linked.html')
+                    page.wait_for_function('window.rowsApi')
+                    page.evaluate("""() => { const list = document.querySelector('.ui-rows-list'), row = list.lastElementChild.cloneNode(true);
+                                             row.dataset.uiRow = 'new'; row.querySelector('.ui-row-text').textContent = 'Three'; list.append(row);
+                                             rowsApi.refreshRows(document.querySelector('[data-ui-rows]')); rowsApi.bindRows(); rowsApi.bindRows(document); }""")
+                    expect(page.locator('[data-ui-row="1"] [data-ui-row-act="down"]')).to_be_enabled()
+                    expect(page.locator('[data-ui-row="new"] [data-ui-row-act="down"]')).to_be_disabled()
+                    page.locator('[data-ui-row="0"] [data-ui-row-act="down"]').click()               # bound once: one click is one place
+                    self.assertEqual(self.order(page), ['1', '0', 'new'])
+                    self.assertEqual(errors, [])
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
 class BusyProgressBrowserTests(unittest.TestCase):
     """⏳ busy_html (#269 04) and 📊 progress_html (#269 05) outside the chat, on a phone (mobile-390x844) and a PC (desktop-1440x900): the status line
     is read while the region is aria-busy and says the done text after, the bar is a progressbar whose value, 0 and maximum reach the accessibility
@@ -2234,6 +2331,118 @@ class ShelfBrowserTests(unittest.TestCase):
         finally:
             server.shutdown()
             server.server_close()
+
+
+class ToastBrowserTests(unittest.TestCase):
+    """🍞 toast_html (#269 07) on a phone (mobile-390x844, touch) and a PC (desktop-1440x900), on Playwright's clock: a notice is read from the live
+    line and shown with a ✕ that a tap or a click, Enter and Escape take away; info stays its whole time (paused under the pointer, with the focus,
+    on a hidden page), an error stays until closed, the ui-toast event shows one too, and the region never takes the page's clicks."""
+
+    def test_notices_show_wait_and_close_without_hover_on_both_sizes(self):
+        parts = ui.component_parts('toast')
+        body = ('<main class="ui-page"><button class="ui-button" type="button" id="save">保存</button></main>' + parts['html']
+                + ui.module_script(parts['js'] + 'window.showToast=showToast;window.toastTimeout=toastTimeout;window.gone=[];'
+                                   'document.addEventListener("ui-toast-close",e=>gone.push(e.detail.message));'
+                                   'document.getElementById("save").addEventListener("click",()=>showToast("保存しました"));'))
+        server, origin = serve_pages({'toast.html': render_document(trusted_html=body, title='Toast', css=bundled_css())})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for name, viewport, touch in (('mobile-390x844', {'width': 390, 'height': 844}, True), ('desktop-1440x900', {'width': 1440, 'height': 900}, False)):
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.clock.install()
+                            page.goto(origin + '/toast.html')
+                            press = (lambda target: target.tap()) if touch else (lambda target: target.click())
+                            toasts = page.locator('.ui-toast')
+                            self.assertEqual(page.evaluate('[toastTimeout("保存しました"), toastTimeout("あ".repeat(100)), toastTimeout("あ".repeat(400)), toastTimeout("x", "error")]'),
+                                             [6000, 8000, 20000, 0])                               # longer words, longer time; errors stay
+                            press(page.locator('#save'))
+                            expect(page.locator('.ui-toast-text')).to_have_text(['保存しました'])
+                            expect(page.get_by_role('status')).to_have_text('保存しました')       # read from the live line
+                            close = page.get_by_role('button', name='閉じる: 保存しました')
+                            b, v = close.bounding_box(), toasts.first.bounding_box()
+                            self.assertGreaterEqual(min(b['width'], b['height']), 44)              # a finger's target
+                            self.assertTrue(8 <= v['x'] and v['x'] + v['width'] <= viewport['width'] - 8 and v['y'] + v['height'] <= viewport['height'])
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+                            if not touch:
+                                page.mouse.move(5, 5)
+                            page.clock.run_for(5900)
+                            expect(toasts).to_have_count(1)                                        # not gone before its time
+                            page.clock.run_for(200)
+                            expect(toasts).to_have_count(0)
+                            press(page.locator('#save'))
+                            press(page.locator('#save'))
+                            expect(toasts).to_have_count(2)
+                            self.assertEqual(page.locator('[data-ui-toast-polite]').evaluate('e => e.children.length'), 1)   # a new node: read again
+                            press(close.first)                                                     # no hover needed: a tap or a click
+                            expect(toasts).to_have_count(1)
+                            expect(close).to_be_focused() if not touch else None                   # the focus goes to the next notice
+                            close.focus()
+                            page.clock.run_for(30000)
+                            expect(toasts).to_have_count(1)                                        # paused while it has the focus
+                            page.keyboard.press('Enter')
+                            expect(toasts).to_have_count(0)
+                            page.evaluate('showToast("Esc で閉じる")')
+                            page.get_by_role('button', name='閉じる: Esc で閉じる').focus()
+                            page.keyboard.press('Escape')
+                            expect(toasts).to_have_count(0)
+                            if not touch:
+                                page.evaluate('showToast("上に乗せる")')
+                                toasts.first.hover()
+                                page.clock.run_for(30000)
+                                expect(toasts).to_have_count(1)                                    # paused under the pointer
+                                page.mouse.move(5, 5)
+                                page.clock.run_for(6100)
+                                expect(toasts).to_have_count(0)
+                            page.evaluate('showToast("隠れている間")')
+                            page.clock.run_for(3000)
+                            page.evaluate('''Object.defineProperty(document, "visibilityState", {value: "hidden", configurable: true});
+                                             document.dispatchEvent(new Event("visibilitychange"))''')
+                            page.clock.run_for(60000)
+                            expect(toasts).to_have_count(1)                                        # the page was hidden: still there
+                            page.evaluate('''Object.defineProperty(document, "visibilityState", {value: "visible", configurable: true});
+                                             document.dispatchEvent(new Event("visibilitychange"))''')
+                            page.clock.run_for(2900)
+                            expect(toasts).to_have_count(1)                                        # the rest of its time, not a new start
+                            page.clock.run_for(200)
+                            expect(toasts).to_have_count(0)
+                            page.evaluate('document.dispatchEvent(new CustomEvent("ui-toast", {detail: {message: "保存できません", tone: "error"}}))')
+                            expect(page.get_by_role('alert')).to_have_text('保存できません')
+                            expect(page.locator('.ui-toast-text')).to_have_text(['保存できません'])
+                            self.assertEqual(toasts.first.locator('.ui-toast-text').evaluate('e => getComputedStyle(e, "::before").content'), '"⛔ "')
+                            page.clock.run_for(120000)
+                            expect(toasts).to_have_count(1)                                        # an error stays until closed
+                            press(page.get_by_role('button', name='閉じる: 保存できません'))
+                            expect(toasts).to_have_count(0)
+                            page.evaluate('showToast("<b>x</b>", {timeout: 0})')
+                            expect(toasts.locator('b')).to_have_count(0)                           # text, never markup
+                            page.clock.run_for(120000)
+                            expect(toasts).to_have_count(1)
+                            page.get_by_role('button', name='閉じる: <b>x</b>').focus()
+                            page.keyboard.press('Space')
+                            expect(toasts).to_have_count(0)
+                            self.assertEqual(page.evaluate('gone'), ['保存しました', '保存しました', '保存しました', 'Esc で閉じる', *([] if touch else ['上に乗せる']),
+                                                                       '隠れている間', '保存できません', '<b>x</b>'])
+                            self.assertEqual(page.evaluate('''() => { const out = [];
+                                for (const options of [{tone: "warn"}, {timeout: -1}, {timeout: "5"}, {timeout: Infinity}]) { try { showToast("x", options) } catch (e) { out.push(e.name) } }
+                                return out }'''), ['RangeError'] * 4)
+                            page.evaluate('showToast("x", {timeout: 0})')
+                            self.assertEqual(page.locator('[data-ui-toasts]').evaluate('e => getComputedStyle(e).pointerEvents'), 'none')
+                            press(page.locator('#save'))                                           # the page's own button still takes a click
+                            expect(toasts).to_have_count(2)
+                            page.evaluate('document.querySelector("[data-ui-toasts]").remove()')
+                            self.assertEqual(page.evaluate('() => { try { showToast("x") } catch (e) { return e.message } }'), 'the page has no toast_html region')
+                            self.assertEqual(errors, [])
+                            context.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
 
 
 class ChatBrowserTests(unittest.TestCase):

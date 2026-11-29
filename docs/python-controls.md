@@ -26,6 +26,7 @@ nonzero exit results, and `subprocess.TimeoutExpired` with raw byte output.
 | `skeleton_html(lines=3, media=True)` | Loading placeholder that keeps the outline (text-line bars, an optional 16:9 block): `aria-busy`, a visually hidden label, `aria-hidden` bars, no shimmer; replace it with the content. CSS only |
 | `details("詳細", "本文")` | Expand/collapse without JS |
 | `section_browser((("概要", "本文"),), full_text="全文")` | Heading selector and text output; pair with local `controls.js` |
+| `toast_html()` | Transient notices: always-present live lines (`role="status"`, `role="alert"` for errors) and a list; `toast.js` `showToast(message, {tone, timeout})` or a `ui-toast` event shows one with a ✕ (tap, click, Enter, Space, Escape); info goes after 6-20 s (paused on pointer, focus or a hidden page), errors stay until closed |
 
 ```sh
 python -S -c 'from pysaiyanweboo import *; print(render_document(trusted_html=select((("a","項目A"),("b","項目B")),id="choice",label="選択")+button("実行")))' > controls.html
