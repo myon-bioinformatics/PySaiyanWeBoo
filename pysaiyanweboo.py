@@ -19009,7 +19009,9 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
  // ⭐ a page stars its own places too (a world's spots, a map's pins): ui-chrome-fav {href, label, on} adds (on true) or drops one,
  // kept as a section's is (a path on this site or https://; anything else is ignored), and ⭐ lists it.
  document.addEventListener('ui-chrome-fav',e=>{const d=e.detail||{},a=document.createElement('a');if(typeof d.href!=='string'||typeof d.label!=='string')return;
-  a.href=d.href;const k=key(a),has=fav.some(f=>f.href===k);if(!/^(\/(?!\/)|https:\/\/)/.test(k)||!!d.on===has)return;
+  const href=d.href.trim(),external=/^https:\/\//i.test(href);if(!external&&!/^(#|\/(?!\/))/.test(href))return;
+  a.href=href;if(!external&&a.origin!==location.origin)return;
+  const k=key(a),has=fav.some(f=>f.href===k);if(!/^(\/(?!\/)|https:\/\/)/.test(k)||!!d.on===has)return;
   fav=d.on?[...fav,{href:k,label:d.label.slice(0,80)}].slice(-32):fav.filter(f=>f.href!==k);show();save({fav})});
  show();setLang(CHROME_LANGS.includes(kept.lang)?kept.lang:CHROME_LANGS.includes(lang)?lang:'ja');part();
  document.addEventListener('ui-chrome-view',e=>{place(e.detail?.name,e.detail?.root);show();part(e.detail?.name)});

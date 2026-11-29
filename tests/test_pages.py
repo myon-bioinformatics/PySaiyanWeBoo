@@ -7243,7 +7243,7 @@ const node=(tag='div',extra={})=>{const n={tag,dataset:{},attrs:{},events:{},kid
  querySelector(s){return find(this,is(s))[0]??null},querySelectorAll(s){return find(this,is(s))},contains(){return false},
  closest(s){for(let p=this;p;p=p.parentElement)if((s==='.ui-world-star'&&p.className==='ui-world-star')||(s==='.ui-world-rows a'&&p.tag==='a'))return p;return null},
  get lastChild(){return this.kids.at(-1)},get textContent(){return this.text??this.kids.map(k=>k.textContent).join('')},set textContent(v){this.text=v;this.kids=[]},
- set href(v){const u=new URL(v,location.origin+location.pathname);this.url=v;this.origin=u.origin;this.pathname=u.pathname;this.hash=u.hash},get href(){return this.url},...extra};return n};
+ set href(v){const u=new URL(v,location.origin+location.pathname);this.url=u.href;this.origin=u.origin;this.pathname=u.pathname;this.hash=u.hash},get href(){return this.url},...extra};return n};
 const store={'ui-chrome:tools-chrome':JSON.stringify({fav:[{href:'/tools/flow/#part',label:'流れ › 部品'},{href:'javascript:alert(1)',label:'x'},{href:'//evil.test/',label:'y'},{href:'/tools/gif/',label:5}]})};
 globalThis.localStorage={getItem:k=>store[k]??null,setItem:(k,v)=>{store[k]=v}};
 globalThis.location={origin:'https://x.test',pathname:'/tools/gif/index.html'};
@@ -7263,10 +7263,10 @@ menus[0].open=true;menus[1].open=true;menus[1].events.toggle();assert.deepEqual(
 el.events.keydown({key:'Escape'});assert.deepEqual(menus.map(m=>m.open),[false,false,false]);
 // ☰ this page: itself (📍), its sections, then the row the page gave
 const rows=spots.querySelectorAll('a');
-assert.deepEqual(rows.map(a=>[a.href,a.textContent]),[['#','📍🎞 GIF工房'],['#tools-chrome-part-1','地点'],['#export','🧾 出力のしかた']]);
+assert.deepEqual(rows.map(a=>[a.href,a.textContent]),[['#','📍🎞 GIF工房'],['#tools-chrome-part-1','地点'],['#export','🧾 出力のしかた']].map(([h,t])=>[new URL(h,location.origin+location.pathname).href,t]));
 assert.equal(rows[0].attrs['aria-current'],'page');assert.equal(heading.id,'tools-chrome-part-1');
 // ⭐ what was kept: a place of another tool page; the unsafe and the broken entries are dropped
-assert.deepEqual(favs.querySelectorAll('a').map(a=>[a.href,a.textContent]),[['/tools/flow/#part','流れ › 部品']]);
+assert.deepEqual(favs.querySelectorAll('a').map(a=>[a.href,a.textContent]),[[location.origin+'/tools/flow/#part','流れ › 部品']]);
 const press=b=>el.events.click({target:b}),stars=()=>spots.querySelectorAll('.ui-world-star').map(b=>b.textContent).join('');
 assert.equal(stars(),'☆☆☆');
 press(spots.querySelectorAll('.ui-world-star')[1]);assert.equal(stars(),'☆★☆');                    // a section: "page › section", at its path on the site
@@ -7277,10 +7277,12 @@ press(favs.querySelectorAll('.ui-world-star')[0]);                              
 assert.deepEqual(JSON.parse(store['ui-chrome:tools-chrome']).fav.map(f=>f.href),['/tools/gif/#tools-chrome-part-1','/tools/gif/']);
 const starred=(href,label,on)=>docOn['ui-chrome-fav']({detail:{href,label,on}}),hrefs=()=>JSON.parse(store['ui-chrome:tools-chrome']).fav.map(f=>f.href);
 starred('#village-spot-gate','🌍 村 › 🚪 門',true);starred('#village-spot-gate','again',true);   // ⭐ a place the page stars itself, once
-starred('javascript:alert(1)','x',true);starred('//evil.test/','y',true);starred(5,'z',true);       // not a place: ignored
+starred('javascript:alert(1)','x',true);starred('//example.test/','y',true);starred(5,'z',true);       // not a place: ignored
 assert.deepEqual(hrefs(),['/tools/gif/#tools-chrome-part-1','/tools/gif/','/tools/gif/#village-spot-gate']);
 assert.equal(favs.querySelectorAll('a').at(-1).textContent,'🌍 村 › 🚪 門');
 starred('#village-spot-gate','🌍 村 › 🚪 門',false);assert.deepEqual(hrefs(),['/tools/gif/#tools-chrome-part-1','/tools/gif/']);   // and drops it
+starred('https://example.test/guide','HTTPS',true);assert.equal(hrefs().at(-1),'https://example.test/guide');
+starred('https://example.test/guide','',false);
 menus[2].open=true;el.events.click({target:node('button',{dataset:{scroll:'bottom'},closest(s){return s==='[data-scroll]'?this:null}})});
 assert.deepEqual(scrolled,{top:4096,behavior:'smooth'});assert.equal(menus[2].open,false);         // ⋯ ⬇️
 pause.events.click();assert.equal('data-motion-paused' in el.attrs,true);assert.equal(pause.textContent,'▶️');assert.equal(pause.attrs['aria-pressed'],'true');
