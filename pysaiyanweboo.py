@@ -10083,7 +10083,7 @@ def markdown_preview(text: str) -> dict[str, Any]:
 
 def formatlab_html(*, title: str = "🗃️ 形式変換・検証", files: dict[str, str] | None = None) -> str:
     """🗃️ The format lab as semantic HTML (formatlab.js binds it, ``[data-ui-formatlab]``): 📄 the document picker, ➕ a document (typed or from a
-    UTF-8 file), 💾 / 📂 the workspace as JSON and its state; the round trip's stages; three tabs (🔁 the text: its format, 🔎 a static check, the
+    UTF-8 file), 💾 / 📂 the workspace as JSON and its state; a selectable input representation, verification step and output; three tabs (🔁 the text: its format, 🔎 a static check, the
     source and its HTML preview or source, 💾 the HTML with the original inside, Base64 there and back with the line diff; 🔗 its references, each
     with a state and a note; 🧾 the record: PPTX benchmark results and their rendered pages, checked by SHA-256, and the fields of a verification);
     and the status line. ``files`` links the CLIs beside the page (each optional, a relative path or HTTPS): ``inspect`` (Python · TOML static
@@ -10097,12 +10097,19 @@ def formatlab_html(*, title: str = "🗃️ 形式変換・検証", files: dict[
     formats = "".join(f'<option>{escape(f)}</option>' for f in dict.fromkeys(FORMAT_NAMES.values()))
     editor = ('<div class="ui-formatlab-row"><label>入力形式 <select class="ui-input" data-fl-format>' + formats + '</select></label>'
               '<button class="ui-button" type="button" data-fl-inspect>🔎 静的検査</button>' + link("inspect", "Python・TOML 用 CLI") + '</div>'
+              '<div class="ui-formatlab-row"><label>入力 <select class="ui-input" data-fl-input><option value="text">UTF-8 テキスト</option><option value="base64">Base64</option></select></label>'
+              '<label>中間処理 <select class="ui-input" data-fl-step><option value="roundtrip">Base64 で往復・照合</option><option value="direct">なし（直接変換）</option><option value="markdown">Markdown として扱う</option></select></label>'
+              '<label>出力 <select class="ui-input" data-fl-output><option value="html">HTML（原本入り）</option><option value="text">UTF-8 原稿</option><option value="base64">Base64</option><option value="slides">スライド HTML</option></select></label></div>'
               '<pre class="ui-output" data-fl-report aria-live="polite" hidden></pre>'
-              '<div class="ui-formatlab-split"><section><h3>Ｍ↓ 入力原本</h3>'
-              '<textarea class="ui-input" data-fl-source spellcheck="false" aria-label="入力原本"></textarea><p class="ui-muted" data-fl-stats></p></section>'
-              '<section><h3>〈/〉 HTML <select class="ui-input" data-fl-mode aria-label="HTML の表示"><option>プレビュー</option><option>ソース</option></select></h3>'
+              '<div class="ui-formatlab-split"><section><h3 data-fl-input-title>Ｍ↓ 入力原本</h3>'
+              '<textarea class="ui-input" data-fl-source spellcheck="false" aria-label="入力原本"></textarea>'
+              '<textarea class="ui-input" data-fl-payload spellcheck="false" aria-label="Base64 入力" hidden></textarea>'
+              '<div><button class="ui-button" type="button" data-fl-use-text hidden>↪ 復元した原稿を編集</button></div>'
+              '<p class="ui-muted" data-fl-stats></p></section>'
+              '<section><h3><span data-fl-output-title>〈/〉 HTML</span> <select class="ui-input" data-fl-mode aria-label="出力の表示"><option>プレビュー</option><option>ソース</option></select></h3>'
               '<div class="ui-formatlab-preview" data-fl-preview></div><pre class="ui-output" data-fl-code hidden></pre>'
-              '<p><button class="ui-button" type="button" data-fl-artifact>💾 HTML（原本入り）</button></p></section></div>'
+              '<p><button class="ui-button" type="button" data-fl-artifact>💾 HTML（原本入り）</button> '
+              '<button class="ui-button" type="button" data-fl-copy-md hidden>📋 MarkdownのBase64をコピー</button></p></section></div>'
               '<details data-fl-bench><summary>📽️ Markdown → PPTX ベンチマーク</summary>'
               '<p class="ui-muted">原稿と計測 CLI を同じフォルダーに置き、Marp CLI と Ironmate のある環境で実行します（成果物は slides.pptx と benchmark.json）。'
               '<code>--preview</code> で全ページの PDF と PNG（LibreOffice・Poppler）、<code>--table-slide 2</code> で最初の表を PowerPoint の表に。</p>'
@@ -10110,11 +10117,11 @@ def formatlab_html(*, title: str = "🗃️ 形式変換・検証", files: dict[
               + ' <a href="https://github.com/myon-bioinformatics/Ironmate/blob/main/docs/pptx-cli-prototype.md">Ironmate の変換手順</a></p>'
               '<pre class="ui-output">python pptx_bench.py slides.md --ironmate ../Ironmate --out result</pre>'
               '<label>📥 計測結果（benchmark.json）を記録へ <input class="ui-input" type="file" accept=".json" data-fl-pptx></label></details>'
-              '<details><summary>🔁 Base64・復元・差分</summary><label>Base64（編集して比べる）'
+              '<details data-fl-roundtrip><summary>🔁 Base64・復元・差分</summary><label>Base64（編集して比べる）'
               '<textarea class="ui-input" data-fl-base64 spellcheck="false"></textarea></label>'
               '<p>復元した原本</p><pre class="ui-output" data-fl-decoded></pre><p>原本との行差分</p><pre class="ui-output" data-fl-diff></pre>'
-              '<p><button class="ui-button" type="button" data-fl-reset>↩️ 原本から作り直す</button></p>'
-              '<label>📥 保存した HTML から原本を戻す <input class="ui-input" type="file" accept=".html" data-fl-fromhtml></label></details>')
+              '<p><button class="ui-button" type="button" data-fl-reset>↩️ 原本から作り直す</button></p></details>'
+              '<label>📥 保存した HTML から原本を戻す <input class="ui-input" type="file" accept=".html" data-fl-fromhtml></label>')
     links = '<p class="ui-muted">抜き出した参照ごとに、確かめた結果と根拠を残します。</p><div class="ui-formatlab-refs" data-fl-refs></div>'
     record = ('<p class="ui-muted">書き出した JSON は <code>python verify.py markdown-workspace.json</code> でもう一度確かめられます。' + link("verify", "検証 CLI") + '</p>'
               '<p data-fl-deck-summary></p><section data-fl-deck hidden><h3>完成 PPTX の各ページ</h3>'
@@ -10144,7 +10151,7 @@ def formatlab_document(*, title: str = "🗃️ 形式変換・検証", files: d
     return component_document("formatlab", title=title, files=files, document_title=title, theme=theme)
 
 
-_CSS["formatlab.css"] = '@layer components{.ui-formatlab{display:grid;gap:8px}.ui-formatlab h2,.ui-formatlab h3{margin:0}.ui-formatlab-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.ui-formatlab-bar h2{flex:1 1 auto}.ui-formatlab-stages{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0;padding:0}.ui-formatlab-stages li{border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:0 8px}.ui-formatlab-stages li+li::before{content:"→ "}.ui-formatlab-split{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}.ui-formatlab-split section{display:grid;gap:8px;align-content:start}.ui-formatlab textarea{width:100%;box-sizing:border-box;min-height:240px;font-family:ui-monospace,monospace}.ui-formatlab pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}.ui-formatlab-preview{border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:8px;min-height:240px;overflow:auto}.ui-formatlab-refs{display:grid;gap:8px}.ui-formatlab-ref{display:grid;gap:8px;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center}.ui-formatlab-ref code{overflow-wrap:anywhere}.ui-formatlab-fields{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}.ui-formatlab-fields label{display:grid;gap:8px}.ui-formatlab-deck img{max-width:100%}.ui-formatlab label.ui-button{cursor:pointer}@media(max-width:480px){.ui-formatlab-ref{grid-template-columns:1fr}}}'
+_CSS["formatlab.css"] = '@layer components{.ui-formatlab{display:grid;gap:8px}.ui-formatlab h2,.ui-formatlab h3{margin:0}.ui-formatlab-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.ui-formatlab-bar h2{flex:1 1 auto}.ui-formatlab-stages{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0;padding:0}.ui-formatlab-stages li{border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:0 8px}.ui-formatlab-stages li+li::before{content:"→ "}.ui-formatlab-split{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}.ui-formatlab-split section{display:grid;gap:8px;align-content:start}.ui-formatlab textarea{width:100%;box-sizing:border-box;min-height:240px;font-family:ui-monospace,monospace}.ui-formatlab .fl-slide{border-bottom:1px solid var(--ui-border);padding:8px 0}.ui-formatlab pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}.ui-formatlab-preview{border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:8px;min-height:240px;overflow:auto}.ui-formatlab-refs{display:grid;gap:8px}.ui-formatlab-ref{display:grid;gap:8px;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center}.ui-formatlab-ref code{overflow-wrap:anywhere}.ui-formatlab-fields{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}.ui-formatlab-fields label{display:grid;gap:8px}.ui-formatlab-deck img{max-width:100%}.ui-formatlab label.ui-button{cursor:pointer}@media(max-width:480px){.ui-formatlab-ref{grid-template-columns:1fr}}}'
 _JS["formatlab.js"] = ("/* web-ui formatlab: one text's round trip in the page (nothing is sent): its format, a static check, Markdown → HTML with the references it names, "
                        "UTF-8 Base64 there and back and the line diff of the two, and its verification record; the documents are kept in this browser and go out and in as "
                        "version 1 JSON (the parent repository's verify.py checks it). Python (web_ui.format_of, text_base64, text_from_base64, line_diff, markdown_preview) "
@@ -10331,40 +10338,101 @@ export function formatlabWorkspace(text){
   return doc;
  });
 }
+const slideStyle='\x3cstyle>body{margin:0 auto;max-width:72rem;padding:1rem;font:1.15rem system-ui}.fl-slide{box-sizing:border-box;min-height:50vh;margin:0 0 1rem;padding:clamp(1rem,5vw,4rem);border:1px solid #888;overflow-wrap:anywhere}.fl-slide img{max-width:100%}.fl-slide pre{white-space:pre-wrap}.fl-slide table{border-collapse:collapse}.fl-slide :is(th,td){border:1px solid #888;padding:.3em .5em}@media print{body{padding:0}.fl-slide{border:0;margin:0}.fl-slide+.fl-slide{break-before:page}}\x3c/style>';
+function formatlabSlides(source){
+ const groups=[[]],lines=source.split(/\r\n|\r|\n/);
+ let fence="";
+ for(let i=0;i<lines.length;i++){
+  const line=lines[i],marker=/^ {0,3}(\x60{3,}|~{3,})(.*)$/.exec(line);
+  if(fence){
+   if(marker&&marker[1][0]===fence[0]&&marker[1].length>=fence.length&&!marker[2].trim())fence="";
+  }else if(marker)fence=marker[1];
+  else if(/^ {0,3}---[ 	]*$/.test(line)&&i>0&&!lines[i-1].trim()&&i+1<lines.length&&!lines[i+1].trim()){
+   if(groups.at(-1).some(part=>part.trim()))groups.push([]);
+   continue;
+  }
+  groups.at(-1).push(line);
+ }
+ if(groups.length>1&&!groups.at(-1).some(line=>line.trim()))groups.pop();
+ const slides=groups.map(lines=>markdownPreview(lines.join("\n")));
+ return {body:slides.map(({body})=>'\x3csection class="fl-slide">'+body+"\x3c/section>").join("\n"),refs:slides.flatMap(slide=>slide.refs)};
+}
 function save(name,text,type){const a=document.createElement("a"),url=URL.createObjectURL(new Blob([text],{type}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
 const DEMO="# Markdown 検証ノート\n\nMarkdown の原本から、変換と復元の流れを確認します。\n\n## 確認項目\n\n- Base64 から原本を復元\n- HTML の生成結果を確認\n- 相対リンクと画像を [検証記録](./evidence.md) に残す\n";
 export function bindFormatLab(root=document.querySelector("[data-ui-formatlab]"),{storageKey="markdown-lab-v1",yaml=root?.querySelector("[data-fl-yaml]")?.href||"vendor/js-yaml/js-yaml.min.js"}={}){
  if(!root||root.dataset.flBound)return null;root.dataset.flBound="1";
  const $=name=>root.querySelector("[data-fl-"+name+"]"),notice=root.querySelector("[data-ui-status-line]"),say=text=>{notice.textContent=text};
  const tabs=[...root.querySelectorAll(".ui-tab-input")],enc=new TextEncoder();
- let docs=[formatlabDocument("verification.md",DEMO)],index=0,html="",refs=[],run=0,deckRun=0,previewUrls=[],yamlParser;
+ const outputNames={html:"HTML（原本入り）",text:"UTF-8 原稿",base64:"Base64",slides:"スライド HTML"};
+ const inputBase64=()=>$("input").value==="base64",roundtrip=()=>!inputBase64()&&$("step").value==="roundtrip";
+ const decodeInput=value=>textFromBase64(value.trim().replace(/^data:text\/[a-z0-9.+-]+(?:;charset=utf-8)?;base64,/i,"").replace(/[\r\n]/g,""));
+ let docs=[formatlabDocument("verification.md",DEMO)],index=0,html="",result=null,refs=[],run=0,deckRun=0,previewUrls=[],yamlParser;
  const loadYaml=()=>yamlParser||(yamlParser=new Promise((resolve,reject)=>{const s=document.createElement("script");s.src=yaml;s.onload=()=>resolve(globalThis.jsyaml);
   s.onerror=()=>{yamlParser=undefined;s.remove();reject(new Error("YAMLパーサーを読み込めませんでした"))};document.head.append(s)}));
+ const payloads=new WeakMap();
  const pack=()=>JSON.stringify({version:1,documents:docs},null,2),doc=()=>docs[index];
+ const payload=()=>payloads.get(doc())??doc().base64;
  try{const kept=localStorage.getItem(storageKey);if(kept)docs=formatlabWorkspace(kept)}catch{say("保存データを読み込めませんでした")}
  function keep(){try{localStorage.setItem(storageKey,pack());$("saved").textContent="💾 端末に保存済み"}catch{$("saved").textContent="⚠️ 保存できません（💾 JSON で退避）"}}
  const choose=(el,value)=>{el.replaceChildren(...FORMATLAB_STATES.map(s=>new Option(s,s)));el.value=value};
+ function displayOutput(){
+  const rendered=result&&["html","slides"].includes(result.kind);
+  $("mode").hidden=!rendered;$("preview").hidden=!rendered||$("mode").selectedIndex!==0;$("code").hidden=!!rendered&&!$("preview").hidden;
+ }
  function convert(){
-  const d=doc(),format=d.format||formatOf(d.name);let restored="",valid=true;
-  try{restored=textFromBase64(d.base64)}catch(error){valid=false;$("decoded").textContent=error.message}
-  if(valid)$("decoded").textContent=restored;
-  $("diff").textContent=valid?lineDiff(d.source,restored):"復元できないため比較保留";
-  $("match").textContent=valid?(restored===d.source?"✅ バイト一致":"△ 差分あり"):"❌ 復元エラー";
-  $("format").value=format;$("bench").hidden=format!=="Markdown";$("report").hidden=true;
-  const r=format==="Markdown"?markdownPreview(restored):{body:"<pre>"+esc(restored)+"</pre>",refs:[]};
-  html=valid?'\x3c!doctype html>\x3chtml lang="ja">\x3cmeta charset="utf-8">\x3ctitle>'+esc(d.name)+"\x3c/title>\n"+r.body+'\n\x3cscript type="application/octet-stream" id="markdown-source">'+d.base64+"<\/script>\x3c/html>":"";
-  $("code").textContent=html;
+  const d=doc(),format=d.format||formatOf(d.name),encoded=inputBase64();
+  const step=$("step");
+  step.querySelector('[value="roundtrip"]').disabled=encoded;
+  if(encoded&&step.value==="roundtrip")step.value="direct";
+  const verify=roundtrip(),asMarkdown=step.value==="markdown";
+  const outputFormat=asMarkdown?"Markdown":format;
+  let source=d.source,error="";
+  try{if(encoded)source=decodeInput(payload());else if(verify)source=textFromBase64(d.base64)}catch(failure){error=failure.message}
+  const valid=!error,kind=$("output").value==="slides"&&outputFormat!=="Markdown"?"html":$("output").value;
+  $("output").value=kind;$("output").querySelector('[value="slides"]').disabled=outputFormat!=="Markdown";
+  $("format").value=format;$("roundtrip").hidden=!verify;
+  $("source").hidden=encoded;$("payload").hidden=!encoded;
+  $("use-text").hidden=!encoded;$("use-text").disabled=!valid;
+  $("input-title").textContent=encoded?"64 Base64":"Ｍ↓ 入力原本";
+  const outputLabel=kind==="text"&&asMarkdown?"Markdown 原稿":outputNames[kind];
+  $("output-title").textContent=outputLabel;
+  $("decoded").textContent=error||source;
+  $("diff").textContent=valid?lineDiff(d.source,source):"復元できないため比較保留";
+  $("match").textContent=!valid?"❌ 復元エラー":verify?(source===d.source?"✅ バイト一致":"△ 差分あり"):encoded?"✅ UTF-8 に復元":"";
+  $("bench").hidden=format!=="Markdown"||encoded;$("report").hidden=true;
+  const r=valid?(outputFormat==="Markdown"?(kind==="slides"?formatlabSlides(source):markdownPreview(source)):{body:"<pre>"+esc(source)+"</pre>",refs:[]}):{body:"",refs:[]};
+  const canonical=valid?textBase64(source):"";
+  const stem=d.name.replace(/\.[^.]+$/,"")||"document";
+  const ext=d.name.toLowerCase().split(".").pop();
+  const textExt=FORMAT_NAMES[ext]===outputFormat?ext:Object.keys(FORMAT_NAMES).find(key=>FORMAT_NAMES[key]===outputFormat)||"txt";
+  html=valid?'\x3c!doctype html>\x3chtml lang="ja">\x3cmeta charset="utf-8">\x3cmeta name="viewport" content="width=device-width">\x3ctitle>'+esc(d.name)+"\x3c/title>\n"+(kind==="slides"?slideStyle:"")+r.body+'\n\x3cscript type="application/octet-stream" id="markdown-source">'+canonical+"\x3c/script>\x3c/html>":"";
+  result=valid?{
+   kind,source,canonical,
+   value:kind==="text"?source:kind==="base64"?canonical:html,
+   filename:stem+({html:".html",slides:".slides.html",text:"."+textExt,base64:".base64.txt"})[kind],
+   mime:kind==="html"||kind==="slides"?"text/html":outputFormat==="Markdown"&&kind==="text"?"text/markdown;charset=utf-8":"text/plain;charset=utf-8"
+  }:null;
+  $("code").textContent=result?.value??error;
   const t=document.createElement("template");t.innerHTML=r.body;
   for(const img of t.content.querySelectorAll("img"))img.replaceWith(document.createTextNode("▧ "+img.alt));
   for(const a of t.content.querySelectorAll("a"))a.removeAttribute("href");
   $("preview").replaceChildren(t.content);$("artifact").disabled=!valid;
-  $("stats").textContent="UTF-8 · "+d.source.split(/\r\n|\r|\n/).length+" 行 · "+enc.encode(d.source).length+" B";
-  $("stages").replaceChildren(...[["≡",format,enc.encode(d.source).length+" B"],["64","Base64",d.base64.length+" chars"],["</>","HTML",enc.encode(html).length+" B"]].map(([icon,name,size])=>{
-   const li=document.createElement("li");li.textContent=icon+" "+name+" · "+size;return li}));
-  refs=r.refs;links();record();
+  $("artifact").textContent="💾 "+outputLabel;
+  $("copy-md").hidden=outputFormat!=="Markdown";$("copy-md").disabled=!valid;
+  $("inspect").disabled=!valid;run++;
+  const size=enc.encode(d.source).length+" B";
+  $("stats").textContent=encoded?payload().length+" chars":"UTF-8 · "+d.source.split(/\r\n|\r|\n/).length+" 行 · "+size;
+  const stages=[encoded?["64 Base64",payload().length+" chars"]:[format,size]];
+  if(encoded)stages.push(["UTF-8 に復元",valid?enc.encode(source).length+" B":""]);
+  else if(verify)stages.push(["Base64 照合",d.base64.length+" chars"]);
+  if(asMarkdown)stages.push(["Markdown",valid?enc.encode(source).length+" B":""]);
+  stages.push([outputLabel,valid?enc.encode(result.value).length+" B":""]);
+  $("stages").replaceChildren(...stages.map(([name,amount])=>{
+   const li=document.createElement("li");li.textContent=name+(amount?" · "+amount:"");return li}));
+  refs=r.refs;links();record();displayOutput();
  }
  function show(){const d=doc();$("docs").replaceChildren(...docs.map((x,i)=>new Option("📄 "+x.name,String(i))));$("docs").value=String(index);
-  choose($("state"),d.state);$("source").value=d.source;$("base64").value=d.base64;convert()}
+  choose($("state"),d.state);$("source").value=d.source;$("base64").value=d.base64;$("payload").value=payload();convert()}
  function links(){
   const area=$("refs"),seen=new Set(),d=doc();area.replaceChildren();
   for(const {url,img} of refs){if(seen.has(url))continue;seen.add(url);
@@ -10425,13 +10493,35 @@ export function bindFormatLab(root=document.querySelector("[data-ui-formatlab]")
   }catch(error){if(ticket===deckRun)$("deck-status").textContent="PNG照合失敗　"+error.message}
   finally{for(const url of urls)URL.revokeObjectURL(url)}
  };
- $("source").oninput=()=>{const d=doc();d.source=$("source").value;d.base64=textBase64(d.source);$("base64").value=d.base64;changed()};
- $("base64").oninput=()=>{doc().base64=$("base64").value;changed()};
- $("reset").onclick=()=>{const d=doc();d.base64=textBase64(d.source);$("base64").value=d.base64;changed()};
+ const setBase64=value=>{doc().base64=$("base64").value=value;$("payload").value=payload()};
+ $("source").oninput=()=>{doc().source=$("source").value;setBase64(textBase64(doc().source));changed()};
+ $("base64").oninput=()=>{setBase64($("base64").value);changed()};
+ $("payload").oninput=()=>{payloads.set(doc(),$("payload").value);convert()};
+ $("use-text").onclick=()=>{
+  if(!result||!inputBase64())return;
+  if(doc().source&&doc().source!==result.source&&!confirm("今の原稿を復元したテキストで置き換えますか？"))return;
+  doc().source=$("source").value=result.source;setBase64(result.canonical);$("input").value="text";changed();$("source").focus();
+ };
+ $("reset").onclick=()=>{setBase64(textBase64(doc().source));changed()};
+ $("input").onchange=$("step").onchange=$("output").onchange=convert;
  $("state").onchange=()=>{doc().state=$("state").value;keep()};
  $("docs").onchange=()=>{index=Number($("docs").value);show()};
- $("mode").onchange=()=>{$("code").hidden=$("mode").selectedIndex===0;$("preview").hidden=!$("code").hidden};
- $("artifact").onclick=()=>save(doc().name.replace(/\.md$/i,"")+".html",html,"text/html");
+ $("mode").onchange=displayOutput;
+ $("artifact").onclick=()=>{if(result)save(result.filename,result.value,result.mime)};
+ $("copy-md").onclick=async()=>{
+  const d=doc();
+  try{
+   const {source:markdown,canonical}=result??{};
+   if(!markdown?.trim()){say("コピーするMarkdownがありません");return}
+   try{
+    await navigator.clipboard.writeText("data:text/markdown;charset=utf-8;base64,"+canonical);
+    say("📋 コピーしました");
+   }catch{
+    save(d.name.replace(/\.(?:md|markdown)$/i,"")+".md",markdown,"text/markdown;charset=utf-8");
+    say("クリップボードを使えなかったため、Markdownを保存しました。");
+   }
+  }catch(error){say(error.message)}
+ };
  $("export").onclick=()=>save("markdown-workspace.json",pack(),"application/json");
  $("import").onchange=async event=>{try{const incoming=formatlabWorkspace(await event.target.files[0].text());if(!confirm("いまの文書を読み込んだ JSON で置き換えますか？"))return;docs=incoming;index=0;keep();show();say("📂 読み込みました")}
   catch(error){say(error.message)}finally{event.target.value=""}};
@@ -10442,7 +10532,7 @@ export function bindFormatLab(root=document.querySelector("[data-ui-formatlab]")
    index=docs.length-1;if(tabs[0])tabs[0].checked=true;keep();show();$("source").focus()}catch(error){say(error.message)}};
  $("fromhtml").onchange=async event=>{try{const t=document.createElement("template");t.innerHTML=await event.target.files[0].text();
   const node=t.content.querySelector('script#markdown-source[type="application/octet-stream"]');if(!node)throw new Error("原本を同梱した HTML を選んでください");
-  textFromBase64(node.textContent);doc().base64=node.textContent;$("base64").value=doc().base64;changed()}catch(error){say(error.message)}finally{event.target.value=""}};
+  textFromBase64(node.textContent);payloads.set(doc(),node.textContent);$("payload").value=payload();$("input").value="base64";convert()}catch(error){say(error.message)}finally{event.target.value=""}};
  $("format").onchange=()=>{doc().format=$("format").value;changed()};
  $("slides").onclick=()=>save("slides.md",doc().source,"text/markdown;charset=utf-8");
  $("pptx").onchange=async event=>{
@@ -10455,9 +10545,11 @@ export function bindFormatLab(root=document.querySelector("[data-ui-formatlab]")
   }catch(error){say(error.message)}finally{input.value=""}
  };
  $("inspect").onclick=async()=>{
-  const d=doc(),source=d.source,format=$("format").value,ticket=++run;let result;
-  try{result=await inspectText(source,format,{yaml:loadYaml})}catch(error){result="構文エラー　"+error.message}
-  if(ticket===run&&d===doc()&&source===d.source&&format===$("format").value){$("report").textContent=result;$("report").hidden=false}
+  if(!result)return;
+  const d=doc(),format=$("format").value,source=result.source,ticket=++run;
+  let report;
+  try{report=await inspectText(source,format,{yaml:loadYaml})}catch(error){report="構文エラー　"+error.message}
+  if(ticket===run&&d===doc()){$("report").textContent=report;$("report").hidden=false}
  };
  show();
  return {get documents(){return JSON.parse(pack()).documents},get html(){return html},show};

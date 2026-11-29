@@ -1333,6 +1333,109 @@ class FormatLabBrowserTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+    def test_switches_input_middle_and_output_without_leaving_mounted_lab(self):
+        tool = ui.formatlab_document()
+        parts = ui.component_parts("views", [{"source": "tools/format-lab/index.html", "document": tool}], at="tools/index.html")
+        page = render_document(trusted_html=parts["html"] + ui.module_script(parts["js"]),
+                               title="views", css=ui.bundled_css() + parts["css"])
+        server, origin = serve_pages({"tools/index.html": page})
+        original = "# 東京 🧪\n\n```text\n\n---\n\n```\n\n---\n\n## 2枚目\n\n| A | B |\n|---|---|\n| one | two |"
+        encoded = ui.text_base64(original)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for width in (390, 1280):
+                        with self.subTest(width=width):
+                            p = browser.new_page(viewport={"width": width, "height": 800}, accept_downloads=True)
+                            errors = []
+                            p.on("pageerror", lambda error: errors.append(str(error)))
+                            p.goto(origin + "/tools/index.html#format-lab")
+                            lab = p.locator("[data-ui-formatlab]")
+                            control = lambda name: lab.locator(f"[data-fl-{name}]")
+                            control("source").fill(original)
+                            expect(control("match")).to_have_text("✅ バイト一致")
+                            control("step").select_option("direct")
+                            expect(control("stages").locator("li")).to_have_count(2)
+                            control("output").select_option("slides")
+                            expect(control("preview").locator(".fl-slide")).to_have_count(2)
+                            expect(control("preview").locator(".fl-slide").first.locator("code")).to_contain_text("---")
+                            expect(control("preview").locator(".fl-slide").last.locator("td").last).to_have_text("two")
+                            with p.expect_download() as downloaded:
+                                control("artifact").click()
+                            self.assertEqual(downloaded.value.suggested_filename, "verification.slides.html")
+                            content = Path(downloaded.value.path()).read_text(encoding="utf-8")
+                            self.assertIn("break-before:page", content)
+                            self.assertIn(encoded, content)
+                            control("input").select_option("base64")
+                            self.assertTrue(control("step").locator('option[value="roundtrip"]').evaluate("option => option.disabled"))
+                            control("payload").fill("data:text/markdown;charset=utf-8;base64," + ui.text_base64("# 京都 🗾"))
+                            control("output").select_option("text")
+                            expect(control("code")).to_have_text("# 京都 🗾")
+                            with p.expect_download() as downloaded:
+                                control("artifact").click()
+                            self.assertEqual(downloaded.value.suggested_filename, "verification.md")
+                            self.assertEqual(Path(downloaded.value.path()).read_text(encoding="utf-8"), "# 京都 🗾")
+                            control("payload").fill("/w==")
+                            expect(control("artifact")).to_be_disabled()
+                            expect(control("code")).to_have_text("UTF-8 として読めません")
+                            control("input").select_option("text")
+                            expect(control("source")).to_have_value(original)
+                            control("output").select_option("base64")
+                            expect(control("code")).to_have_text(encoded)
+                            expect(control("artifact")).to_be_enabled()
+                            control("step").select_option("roundtrip")
+                            expect(control("match")).to_have_text("✅ バイト一致")
+                            control("format").select_option("YAML")
+                            self.assertTrue(control("output").locator('option[value="slides"]').evaluate("option => option.disabled"))
+                            control("format").select_option("Text")
+                            control("input").select_option("base64")
+                            control("payload").fill(ui.text_base64("# 第1枚\n\n ---\n\n---\n\n# 第2枚"))
+                            control("step").select_option("markdown")
+                            control("output").select_option("slides")
+                            expect(control("preview").locator(".fl-slide h1")).to_have_text(["第1枚", "第2枚"])
+                            expect(control("stages").locator("li")).to_have_count(4)
+                            control("output").select_option("text")
+                            expect(control("output-title")).to_have_text("Markdown 原稿")
+                            with p.expect_download() as md:
+                                control("artifact").click()
+                            self.assertEqual(md.value.suggested_filename, "verification.md")
+                            self.assertEqual(errors, [])
+                            self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+                            p.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_markdown_clipboard_uses_standard_utf8_data_url(self):
+        import base64
+
+        server, origin = serve_pages({"lab.html": ui.formatlab_document()})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    p = browser.new_page(permissions=["clipboard-read", "clipboard-write"], accept_downloads=True)
+                    p.goto(origin + "/lab.html")
+                    lab = p.locator("[data-ui-formatlab]")
+                    original = "# 東京 🧪\n\n本文\n\n---\n\n## 次のページ"
+                    lab.locator("[data-fl-source]").fill(original)
+                    lab.locator("[data-fl-copy-md]").click()
+                    expect(lab.locator("[data-ui-status-line]")).to_contain_text("コピーしました")
+                    value = p.evaluate("navigator.clipboard.readText()")
+                    header, encoded = value.split(",", 1)
+                    self.assertEqual(header, "data:text/markdown;charset=utf-8;base64")
+                    self.assertEqual(base64.b64decode(encoded).decode("utf-8"), original)
+                    lab.locator("[data-fl-format]").select_option("YAML")
+                    expect(lab.locator("[data-fl-copy-md]")).to_be_hidden()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
     def test_a_text_goes_round_and_its_workspace_out_and_back_on_a_phone(self):
         from PIL import Image
         from pysaiyanweboo import component_document
