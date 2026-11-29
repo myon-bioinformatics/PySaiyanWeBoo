@@ -6870,6 +6870,7 @@ def args_for(name):
             "front": (("<p>main</p>", [room]), {"title": "Front"}), "scroll": (("<button>a</button>",), {"label": "Views"}), "repository-diagnostics": (("myon-bioinformatics/web-ui",), {}),
             "current-item": ((["Prepare", "Verify"],), {"index": 0}),
             "switch": (("Wi-Fi",), {"id": "wifi"}),
+            "input": ((), {"id": "mail", "label": "メール"}),
             "stage": (('<svg viewBox="0 0 16 9"></svg>',), {"label": "Slide"}), "pager": ((5,), {"variant": "dpad"}),
             "progress": (("Copy",), {"id": "copy", "value": 3, "maximum": 10}),
             "table": (({"columns": ["page", "chromium"], "rows": [["index", {"text": "pass", "status": "pass"}]], "row_headers": True},), {}),
@@ -7795,6 +7796,34 @@ class ControlsTests(unittest.TestCase):
             lambda: ui.textarea(id='x', label='x', rows=0), lambda: ui.checkbox('x', id='x" onclick="x'),
         ):
             with self.assertRaises(ValueError): operation()
+
+    def test_input_field_error_is_on_the_field_and_described_by_the_message(self):
+        """⚠️ input_field(..., error=) (#269 投稿 2-12): aria-invalid and a message next to the field, linked with aria-describedby; no shake."""
+        self.assertEqual(ui.input_field(id="query", label="検索"), (
+            '<label for="query">検索</label> <input class="ui-input" id="query" name="query" type="text" value="">'))
+        html = ui.input_field(id="mail", label="メール <x>", value="ng", type="email", error="形式が違います <b>")
+        self.assertEqual(html, (
+            '<div class="ui-field"><label for="mail">メール &lt;x&gt;</label> '
+            '<input class="ui-input" id="mail" name="mail" type="email" value="ng" aria-invalid="true" aria-describedby="mail-error">'
+            '<p class="ui-field-error" id="mail-error">形式が違います &lt;b&gt;</p></div>'))
+        self.assertNotIn("aria-invalid", ui.input_field(id="x", label="x", required=True))
+        self.assertIn(" required>", ui.input_field(id="x", label="x", required=True))
+        self.assertIn(' required aria-invalid="true"', ui.input_field(id="x", label="x", required=True, error="必須です"))
+        for kwargs in ({"error": ""}, {"error": " "}, {"error": 1}, {"error": True}):
+            with self.assertRaises(ValueError):
+                ui.input_field(id="x", label="x", **kwargs)
+        sheet, module = ui.css_source("input.css"), ui.js_source("input.js")
+        self.assertIn(sheet, ui.bundled_css())
+        self.assertNotIn("#", sheet)
+        self.assertNotIn("animation", sheet)
+        self.assertNotIn("transition", sheet)
+        self.assertIn("ui-field-error", sheet)
+        self.assertIn("export function setInputError(", module)
+        self.assertIn("textContent", module)
+        self.assertNotIn("innerHTML", module)
+        self.assertIn('addEventListener("ui-input-error"', module)
+        self.assertEqual(ui.COMPONENTS["input"], {"html": "input_field", "css": ("input.css",), "js": ("input.js",)})
+
 
     def test_switch_is_a_native_checkbox_with_the_switch_role(self):
         """🔘 switch_html (#269 02): role="switch" on a native checkbox (its checked state is the aria-checked), on/off words beside it, Enter from switch.js."""

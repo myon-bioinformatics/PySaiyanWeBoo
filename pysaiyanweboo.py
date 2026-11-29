@@ -3174,14 +3174,71 @@ def select(options: tuple[tuple[str, str], ...], *, id: str, label: str,
 
 
 def input_field(*, id: str, label: str, value: str = "", type: str = "text",
-                required: bool = False) -> str:
-    """Labeled native text/search/email/URL/number/date/password input."""
+                required: bool = False, error: str | None = None) -> str:
+    """Labeled native text/search/email/URL/number/date/password input.
+
+    ``error`` (optional) is the message shown next to the field (#269 投稿 2-12): the input gets ``aria-invalid="true"`` and
+    ``aria-describedby`` pointing at that message. There is no shake. input.js ``setInputError(input, message)`` (or a
+    ``ui-input-error`` event, ``detail: {message}``) sets or clears it on a live page.
+    """
     if type not in ("text", "search", "email", "url", "number", "date", "password"):
         raise ValueError("unknown input type")
+    if error is not None and (not isinstance(error, str) or not error.strip()):
+        raise ValueError("an input error is some text")
     identity = _element_id(id)
-    return (f'<label for="{identity}">{escape(label)}</label> '
-            f'<input class="ui-input" id="{identity}" name="{identity}" type="{type}" '
-            f'value="{escape(value, quote=True)}"{" required" if required else ""}>')
+    field = (f'<label for="{identity}">{escape(label)}</label> '
+             f'<input class="ui-input" id="{identity}" name="{identity}" type="{type}" '
+             f'value="{escape(value, quote=True)}"{" required" if required else ""}')
+    if error is None:
+        return field + ">"
+    key = f"{identity}-error"
+    return (f'<div class="ui-field">{field} aria-invalid="true" aria-describedby="{key}">'
+            f'<p class="ui-field-error" id="{key}">{escape(error)}</p></div>')
+
+
+_CSS["input.css"] = (
+    # ⚠️ input_field error (#269 投稿 2-12): a message next to the field, no shake.
+    "@layer components{.ui-field{display:grid;gap:4px;margin:.5rem 0;max-width:100%}"
+    ".ui-field-error{margin:0;color:var(--ui-danger);overflow-wrap:anywhere}"
+    '.ui-input[aria-invalid="true"]{border-color:var(--ui-danger)}'
+    "@media(forced-colors:active){.ui-input[aria-invalid=true]{border-color:Mark}.ui-field-error{color:Mark}}}\n")
+
+_JS["input.js"] = r"""/* ⚠️ input_field (#269 投稿 2-12): setInputError(input, message) and the ui-input-error event (detail: {message}) for pages that do not
+   import this module (dispatch one on the input or a parent). An empty or null message clears the error. The message is textContent, never markup. No shake. */
+export function setInputError(input,message){
+  if(!(input instanceof Element)||input.tagName!=="INPUT")throw new TypeError("setInputError needs an input");
+  if(!input.id)throw new Error("the input needs an id");
+  const errId=input.id+"-error";
+  const described=(input.getAttribute("aria-describedby")||"").split(/\s+/).filter(token=>token&&token!==errId);
+  if(message==null||message===""){
+    input.removeAttribute("aria-invalid");
+    if(described.length)input.setAttribute("aria-describedby",described.join(" "));
+    else input.removeAttribute("aria-describedby");
+    const node=document.getElementById(errId);
+    if(node)node.remove();
+    return input;
+  }
+  if(typeof message!=="string")throw new TypeError("the error message is text");
+  input.setAttribute("aria-invalid","true");
+  described.push(errId);
+  input.setAttribute("aria-describedby",described.join(" "));
+  let node=document.getElementById(errId);
+  if(!node){
+    node=document.createElement("p");
+    node.className="ui-field-error";
+    node.id=errId;
+    input.insertAdjacentElement("afterend",node);
+  }
+  node.textContent=message;
+  return input;
+}
+if(typeof document!=="undefined"){
+  document.addEventListener("ui-input-error",event=>{
+    const input=event.target instanceof Element&&(event.target.closest("input")||event.target.querySelector("input"));
+    if(input)setInputError(input,event.detail&&event.detail.message);
+  });
+}
+"""
 
 
 def textarea(*, id: str, label: str, value: str = "", rows: int = 8) -> str:
@@ -6768,6 +6825,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "theme-switch": {"html": "theme_switch_html", "css": (), "js": ("theme.js",), "mount": "bindTheme();"},
     "labels-switch": {"html": "labels_switch_html", "css": (), "js": ("ui.js",), "mount": "bindLabels();"},
     "switch": {"html": "switch_html", "css": ("switch.css",), "js": ("switch.js",)},
+    "input": {"html": "input_field", "css": ("input.css",), "js": ("input.js",)},
     "toolbar": {"html": "toolbar_html", "css": ("toolbar.css",), "js": ("ui.js",), "spec": "toolbar_validate"},
     "coordinates": {"html": "coordinates_html", "css": ("coordinates.css",), "js": ("coordinates.js",)},
     "door": {"html": "door_html", "css": ("door.css",), "js": ("door.js",)},
