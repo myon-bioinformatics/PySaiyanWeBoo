@@ -40,7 +40,7 @@ jobs:
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'gradio') || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'module-diff')
         with:
           repository: myon-bioinformatics/BrowserTestKit
-          ref: a2fb212c27ec9fe122505aad5355fde22adcca06
+          ref: main
           path: .browser-test-kit-dom
           persist-credentials: false
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
@@ -53,7 +53,7 @@ jobs:
           prune-cache: true
       # ⏱ Chromium's libraries are already on the runner image (it ships Chrome), so no apt (5 min on a slow mirror)
       - name: Install Chromium
-        uses: myon-bioinformatics/myon-bioinformatics/.github/actions/setup-chromium@105f14c58285757b8e70d849a15c8ecbe4108261
+        uses: myon-bioinformatics/myon-bioinformatics/.github/actions/setup-chromium@main
         with:
           cli: uv run --locked ${{ env.PSWB_BROWSER_DEPS }} python -m playwright
           install-deps: "false"

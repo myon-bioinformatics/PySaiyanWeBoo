@@ -130,7 +130,7 @@ jobs:
           echo "📦 $(wc -l < "$RUNNER_TEMP/debs-before.txt") packages from the cache"
       - name: Install Chromium
         if: matrix.browser == 'chromium'
-        uses: myon-bioinformatics/myon-bioinformatics/.github/actions/setup-chromium@105f14c58285757b8e70d849a15c8ecbe4108261
+        uses: myon-bioinformatics/myon-bioinformatics/.github/actions/setup-chromium@main
         with:
           cli: uv run --locked --group gradio python -m playwright
           install-deps: "false"

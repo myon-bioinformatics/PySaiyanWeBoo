@@ -38,7 +38,7 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       # ⏱ Chromium's libraries are already on the runner image (it ships Chrome), so no apt (5 min on a slow mirror)
       - name: Install Chromium
-        uses: myon-bioinformatics/myon-bioinformatics/.github/actions/setup-chromium@105f14c58285757b8e70d849a15c8ecbe4108261
+        uses: myon-bioinformatics/myon-bioinformatics/.github/actions/setup-chromium@main
         with:
           cli: npx --no-install playwright
           install-deps: "false"
