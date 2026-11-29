@@ -8705,6 +8705,11 @@ const bad = new Node({ "data-ui-draft": "<bad key>" }); bad.tag = "input"; doc.c
 const later = new Node({ "data-ui-draft": "r2:notes" }); later.tag = "input"; doc.children.push(later);
 assert.deepEqual(records.bindDrafts(doc), [later], "🔁 each field is bound once; keys outside the allowed charset are ignored");
 assert.equal(records.mount(doc), doc);   // mounting again binds nothing twice
+const copy = await import("./js/records.js?another-copy");   // 🔁 a second copy (one view inlines the module, another imports the file)
+const heard = input.listeners.input.length;
+assert.notEqual(copy, records);
+assert.equal(copy.mount(doc), doc);
+assert.equal(input.listeners.input.length, heard, "a second copy of the module binds nothing the first one bound");
 // Cards as well as rows: [data-ui-item] children filtered by text and by data-status.
 const list = new Node({ id: "l" });
 const card = (text, status) => { const c = new Node({ "data-ui-item": "" }); c.textContent = text; c.attrs["data-status"] = status; return c; };
