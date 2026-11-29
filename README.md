@@ -160,6 +160,12 @@ The returned `promise` settles on completion, cancellation (`AbortError`) or exp
 Call `cancel()` when replacing a request or leaving the page. The operation can check its signal
 between steps when the browser API it calls cannot itself be interrupted.
 
+`workerClient(worker, {timeoutMs})` uses the same task contract for `[id, ...payload]`
+requests and `[id, error, value]` replies. `request(payload)` returns `{promise, cancel}`;
+completed requests leave its pending map. `close()`, a worker error, cancellation or a
+deadline settles every outstanding request and terminates the worker. Initialise a new
+worker explicitly to retry; calls are never replayed automatically.
+
 `studio_document()` and the original Flutter music APIs remain available to existing callers and the
 migration regression suite. The public example gallery uses the current-item demo.
 The [standalone metronome and composition demo](https://myon-bioinformatics.github.io/PySaiyanWeBoo/examples/composition-studio.html)
@@ -845,6 +851,21 @@ page = pysaiyanweboo.stamp_page_size(page)
 ![🧰 chrome and 🚪 the door's foot: ☆ a section, 🌐 English, the door to the next page keeps both, ⭐ leads back, ⋯ ⬇️](docs/evidence/component-chrome.gif)
 
 ![🧰 chrome on a screen of views: ☰ is the view that shows and its sections, ☆ keeps a section and ⭐ opens its view from a framed one; a short view keeps the foot at the window's foot](docs/evidence/component-chrome-views.gif)
+
+💬 A chat among the header's emoji: a tool of kind `chat` (`chat_html`'s `placeholder`, `chips`, `status`, `ready`; one per chrome) opens a conversation
+that stays open while you work beside it. A click on the page does not shut it; ✕, Escape, its own emoji or another menu does, and the conversation
+is still there when it opens again. On a phone it is a sheet above the door's foot; from 960px a column beside the side bar. `component_parts("chrome", spec)`
+brings chat.css and chat.js with it, and the page answers as any chat's does. `ui-chrome-chat` (`{open, box}`) says when it opens or shuts, so a page
+starts a heavy answerer (a Python in a worker, a model) only then. Its address is its box's id, `#<chrome id>-chat` (`#tools-chat`): a link to it on
+the page opens it where you are (the address does not change, so a screen of views keeps its view), and a page opened at it starts with it open.
+
+```python
+chrome = {"tools": {"💬": {"label": "チャット", "label_en": "Chat", "slot": "side", "chat": {"placeholder": "やり方を聞く", "ready": False, "status": "⏳"}}}}
+page = pysaiyanweboo.add_part(page, pysaiyanweboo.component_parts("chrome", chrome), at="top", scope=".ui-chrome")
+# in the page: document.addEventListener("ui-chrome-chat", e => { if (e.detail.open) start() })   // start(): webUiChat.bindChat(document, {respond})[0].ready()
+```
+
+![💬 chat in the header: it opens and the page starts its answerer, Enter and a chip send, a click on the page leaves it open, ⋯ shuts it and the conversation is still there; a column beside the side bar on a desktop](docs/evidence/component-chrome-chat.gif)
 
 ![💬 chat: Enter sends, the answer streams, 😀＋ reactions toggle](docs/evidence/component-chat.gif)
 ![🔗 chat share: #message waits for the bot, then 🔗 copies a link](docs/evidence/component-chat-share.gif)

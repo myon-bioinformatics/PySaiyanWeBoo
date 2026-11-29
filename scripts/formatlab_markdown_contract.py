@@ -2,6 +2,7 @@
 
 Run: python scripts/formatlab_markdown_contract.py ../markdown [--check]
 Baseline: myon-bioinformatics/markdown@12196a25f624ae2caa6094a1d93a7133d4258d0a.
+Slide splitting: the provider's fixtures/contracts/slide-split.json (markdown-slide-split/1).
 Only refresh for an intentional change to the upstream contract.
 """
 import argparse
@@ -10,6 +11,7 @@ import sys
 from pathlib import Path
 
 FIXTURE = Path(__file__).resolve().parents[1] / "tests/fixtures/formatlab-markdown.json"
+SLIDES = FIXTURE.with_name("formatlab-slide-split.json")
 
 
 def main():
@@ -43,11 +45,13 @@ def main():
         refs = links + images
         data.append(dict(name=name, source=source, body=md.markdown_to_html(source), refs=refs))
     expected = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
-    if args.check:
-        if FIXTURE.read_text(encoding="utf-8") != expected:
-            raise SystemExit("preview contract differs from supplied checkout")
-    else:
-        FIXTURE.write_text(expected, encoding="utf-8")
+    fixtures = {FIXTURE: expected, SLIDES: (root / "fixtures/contracts/slide-split.json").read_text(encoding="utf-8")}
+    for path, text in fixtures.items():
+        if args.check:
+            if path.read_text(encoding="utf-8") != text:
+                raise SystemExit(f"{path.name} differs from supplied checkout")
+        else:
+            path.write_text(text, encoding="utf-8")
 
 
 if __name__ == "__main__":
