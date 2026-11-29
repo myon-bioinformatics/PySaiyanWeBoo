@@ -6864,7 +6864,8 @@ def args_for(name):
             "tabs": (([("About", "<p>a</p>"), ("Skills", "<p>b</p>")],), {"id": "profile"}),
             "toolbar": ((_TOOLBAR,), {"candidates_id": "cands"}),
             "views": (([{"source": "tools/#a", "document": "<p>a</p>", "about": "A."}],), {"home": {"title": "🧰"}}),
-            "journal": (({"id": "j", "fields": [{"name": "at", "label": "📅", "kind": "datetime"}, {"name": "what", "label": "📝", "kind": "text"}]},), {})}.get(name, ((), {}))
+            "journal": (({"id": "j", "fields": [{"name": "at", "label": "📅", "kind": "datetime"}, {"name": "what", "label": "📝", "kind": "text"}]},), {}),
+            "pylab": ((), {"sources": "python.json", "module": "lab", "pyodide": "https://cdn.jsdelivr.net/npm/pyodide@314.0.8/full/"})}.get(name, ((), {}))
 
 
 @pytest.mark.parametrize("name", sorted(ui.COMPONENTS))
@@ -9404,6 +9405,46 @@ def test_formatlab_is_one_component_with_its_clis_beside_it():
             ui.formatlab_html(files=bad)
     js = parts["js"]
     assert f"FORMATLAB_STATES={json.dumps(list(ui.FORMATLAB_STATES), ensure_ascii=False)}" in js and json.dumps(ui.FORMAT_NAMES, ensure_ascii=False) in js
+
+
+PYLAB = {"sources": "../media/flow/python.json", "module": "flow_lab", "pyodide": "https://cdn.jsdelivr.net/npm/pyodide@314.0.8/full/"}
+
+
+def test_pylab_is_one_component_its_config_says_what_to_run():
+    """🐍 One desk for every Python lab: the config (data, ``<`` escaped) names the module, its sources and Pyodide; the buttons follow ``actions``."""
+    presets = [{"label": "💧 水", "text": "<urn:x> </script> ."}, {"label": "🧠 概念", "text": "ex:a ex:b ex:c ."}]
+    parts = ui.component_parts("pylab", presets=presets, accept=".ttl,text/turtle", **PYLAB)
+    page = ui.pylab_document(presets=presets, accept=".ttl,text/turtle", **PYLAB)
+    assert parts["html"] in page and parts["js"] in page and "<title>🐍 Python の実験台</title>" in page and parts["css"] == ui.css_source("pylab.css")
+    assert "export function workerClient" in parts["js"] and "export function bindPylab" in parts["js"]
+    assert parts["js"].rstrip().endswith("bindPylab(root, {workerClient});")
+    raw = re.search(r'<script type="application/json" data-pylab-config>(.*?)</script>', parts["html"], re.S).group(1)
+    assert "</script> ." not in raw and json.loads(raw) == {**PYLAB, "plotly": ui.PLOTLY_JS_URL, "presets": presets, "interval": 1000}
+    assert 'aria-busy="true"' in parts["html"] and 'accept=".ttl,text/turtle"' in parts["html"] and ' id="' not in parts["html"]
+    for action in ("run", "step", "reset", "pick", "stimulate", "dims", "load"):
+        assert f"data-pylab-{action} disabled" in parts["html"].replace(' aria-pressed="false"', "")   # ⏳ until the module answered
+    lean = ui.pylab_html(actions=("step", "reset"), **PYLAB)
+    assert "data-pylab-step" in lean and "data-pylab-run" not in lean and "data-pylab-seed" not in lean and "data-pylab-preset" not in lean
+    idle = ui.pylab_html(**{**PYLAB, "sources": ""})
+    assert 'aria-busy="false"' in idle and "⏸" in idle
+    for bad in ({"module": "flow-lab"}, {"pyodide": "http://x.test/py/"}, {"pyodide": "https://x.test/py"}, {"sources": "javascript:1"},
+                {"actions": ("run", "run")}, {"actions": ("fly",)}, {"interval_ms": 50}, {"presets": [{"label": "", "text": "x"}]},
+                {"presets": [{"label": "a"}]}):
+        with pytest.raises(ValueError):
+            ui.pylab_html(**{**PYLAB, **bad})
+
+
+def test_pylab_module_loads_and_reads_a_traceback_in_node():
+    if not node26():
+        pytest.skip("Node 26+ not available")
+    node_js("""
+import assert from "node:assert/strict";
+import {PYLAB_ROOM, pylabError, bindPylab} from "./js/pylab.js";
+new Function(PYLAB_ROOM);                                          // the worker's source parses as it is sent
+assert.equal(typeof bindPylab, "function");
+assert.equal(pylabError(new Error("Traceback (most recent call last):\\n  File x\\nValueError: TTL: 未定義の接頭辞 ex:\\n")), "⚠️ ValueError: TTL: 未定義の接頭辞 ex:");
+assert.equal(pylabError("plain"), "⚠️ plain");
+""")
 
 
 def test_formatlab_workspace_and_pptx_stages_in_node():
