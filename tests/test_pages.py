@@ -6867,6 +6867,7 @@ def args_for(name):
             "toolbar": ((_TOOLBAR,), {"candidates_id": "cands"}),
             "views": (([{"source": "tools/#a", "document": "<p>a</p>", "about": "A."}],), {"home": {"title": "🧰"}}),
             "journal": (({"id": "j", "fields": [{"name": "at", "label": "📅", "kind": "datetime"}, {"name": "what", "label": "📝", "kind": "text"}]},), {}),
+            "rows": ((["Alpha", "Beta"],), {"label": "Layers"}),
             "pylab": ((), {"sources": "python.json", "module": "lab", "pyodide": "https://cdn.jsdelivr.net/npm/pyodide@314.0.8/full/"})}.get(name, ((), {}))
 
 
@@ -6897,6 +6898,69 @@ CHROME = {"board": {"title": "TOOLS", "items": [{"text": "🎞 GIF工房"}, {"te
           "places": [{"label": "🧾 出力のしかた", "href": "#export"}],
           "tools": {"🗼": {"label": "パラレル都市", "label_en": "Parallel cities", "links": [{"label": "🗼 パラレル東京", "href": "../maps/tokyo.html"}]},
                     "🧭": {"label": "統合運用", "slot": "side", "href": "https://myon-bioinformatics.github.io/myon-bioinformatics/"}}}
+
+
+def test_rows_delete_and_reorder_with_buttons_and_say_which_row():
+    """🗂️ rows_html (#269 09, 20): one 🗑️ and ⬆️ ⬇️ per row, buttons only (no swipe, drag or hover), text escaped, keys kept, the ends disabled."""
+    html = ui.rows_html(["Alpha", ("k-2", "Beta <b>"), "Gamma"], label="Layers <x>", id="layers")
+    assert html.startswith('<div class="ui-rows" data-ui-rows data-moved="Moved" data-deleted="Deleted" id="layers">'
+                           '<ul class="ui-rows-list" aria-label="Layers &lt;x&gt;" tabindex="-1"><li class="ui-row" data-ui-row="0">')
+    assert html.endswith('</ul><p class="ui-rows-news" role="status" aria-live="polite" data-ui-rows-news></p></div>')
+    assert [m for m in re.findall(r'data-ui-row="([^"]+)"', html)] == ["0", "k-2", "2"]
+    assert ('<li class="ui-row" data-ui-row="k-2"><span class="ui-row-text">Beta &lt;b&gt;</span><span class="ui-row-acts">'
+            '<button type="button" class="ui-row-act" data-ui-row-act="up" aria-label="Move up: Beta &lt;b&gt;" title="Move up">⬆️</button>'
+            '<button type="button" class="ui-row-act" data-ui-row-act="down" aria-label="Move down: Beta &lt;b&gt;" title="Move down">⬇️</button>'
+            '<button type="button" class="ui-row-act" data-ui-row-act="delete" aria-label="Delete: Beta &lt;b&gt;" title="Delete">🗑️</button></span></li>') in html
+    assert re.findall(r'data-ui-row-act="(\w+)"[^>]*? disabled', html) == ["up", "down"]          # ⬆️ on the first row, ⬇️ on the last
+    assert 'aria-label="Move up: Alpha" title="Move up" disabled>' in html and 'aria-label="Move down: Gamma" title="Move down" disabled>' in html
+    only_delete = ui.rows_html(["A"], label="L", reorder=False)
+    assert 'data-ui-row-act="delete"' in only_delete and "⬆️" not in only_delete and "⬇️" not in only_delete and " disabled" not in only_delete
+    only_move = ui.rows_html(["A", "B"], label="L", delete=False, words={"up": "上へ", "down": "下へ", "moved": "移動"})
+    assert "🗑️" not in only_move and 'aria-label="上へ: B" title="上へ">⬆️' in only_move and 'data-moved="移動" data-deleted="Deleted"' in only_move
+    assert ui.rows_html([], label="L").count("<li") == 0 and ui.rows_html(("A",), label="L").count("<li") == 1
+    one = ui.rows_html(["A"], label="L")
+    assert 'data-ui-row-act="up" aria-label="Move up: A" title="Move up" disabled' in one and 'aria-label="Move down: A" title="Move down" disabled' in one
+    parts = ui.component_parts("rows", ["A", "B"], label="L")
+    assert parts["css"] == ui.css_source("rows.css") and parts["js"] == ui.js_source("rows.js") and "if(typeof document!==\"undefined\")bindRows();" in parts["js"]
+    assert "min-width:48px;min-height:48px" in parts["css"] and ":hover" not in parts["css"]       # finger-sized, nothing behind a hover
+
+
+@pytest.mark.parametrize("args,kwargs,word", [
+    (("A",), {"label": "L"}, "a list of text"), ({"A": 1},  {"label": "L"}, "a list of text"),
+    ((["A"],), {"label": " "}, "needs a label"), ((["A"],), {"label": 3}, "needs a label"),
+    ((["A"],), {"label": "L", "delete": False, "reorder": False}, "deletes, reorders or both"),
+    ((["A"],), {"label": "L", "words": {"left": "x"}}, "words are"), ((["A"],), {"label": "L", "words": {"up": " "}}, "words are"),
+    ((["A"],), {"label": "L", "words": {"up": 1}}, "words are"),
+    (([3],), {"label": "L"}, "unique"), (([("a b", "A")],), {"label": "L"}, "unique"), (([("a", 1)],), {"label": "L"}, "unique"),
+    (([("a", "A", "x")],), {"label": "L"}, "unique"), (([(1, "A")],), {"label": "L"}, "unique"), ((["A", ("0", "B")],), {"label": "L"}, "unique"),
+    ((["A"],), {"label": "L", "id": "1x"}, "element id"),
+])
+def test_rows_refuse(args, kwargs, word):
+    with pytest.raises(ValueError, match=re.escape(word)):
+        ui.rows_html(*(args if isinstance(args, tuple) else (args,)), **kwargs)
+
+
+ROWS_STEPS = [(["a", "b", "c"], action, index) for action in ("up", "down", "delete") for index in range(3)] + [(["a"], "up", 0), (["a"], "down", 0), (["a"], "delete", 0)]
+
+
+def test_rows_step_moves_one_place_and_deletes_one_row():
+    """rows_step: the reference rows.js's rowsStep follows; the ends do not move and anything else is refused."""
+    assert [ui.rows_step(order, action, index) for order, action, index in ROWS_STEPS] == [
+        ["a", "b", "c"], ["b", "a", "c"], ["a", "c", "b"], ["b", "a", "c"], ["a", "c", "b"], ["a", "b", "c"], ["b", "c"], ["a", "c"], ["a", "b"], ["a"], ["a"], []]
+    assert ui.rows_step(("x", "y"), "down", 0) == ["y", "x"]
+    for order, action, index in ((["a"], "up", 1), (["a"], "up", -1), ([], "delete", 0), ("ab", "up", 0), (["a"], "up", True), (["a"], "left", 0)):
+        with pytest.raises(ValueError):
+            ui.rows_step(order, action, index)
+
+
+@pytest.mark.skipif(not node26(), reason="Node 26+ is required")
+def test_rows_js_steps_like_python():
+    """rows.js's rowsStep gives rows_step's answers, and refuses what it refuses."""
+    got = json.loads(node_js('import {rowsStep} from "./js/rows.js";const cases=' + json.dumps(ROWS_STEPS) + ';'
+                             'const bad=[[["a"],"up",1],[["a"],"up",-1],[[],"delete",0],["ab","up",0],[["a"],"up",1.5],[["a"],"left",0]];'
+                             'const refused=bad.map(([o,a,i])=>{try{rowsStep(o,a,i);return false}catch(e){return e instanceof RangeError}});'
+                             'console.log(JSON.stringify({steps:cases.map(([o,a,i])=>rowsStep(o,a,i)),refused}));').stdout)
+    assert got["steps"] == [ui.rows_step(*case) for case in ROWS_STEPS] and got["refused"] == [True] * 6
 
 
 def test_tabs_need_no_script_and_the_page_block_uses_them():
@@ -7337,6 +7401,24 @@ def test_scroll_regions_are_marked_in_python_and_enhanced_by_one_module():
         assert name in module and "." + name in sheet                                     # every class the module sets has a rule
     assert "#" not in sheet.replace("#{", "")                                             # colours are tokens only
     assert sheet in ui.bundled_css()
+
+
+def test_toast_region_keeps_its_live_lines_and_the_module_shows_and_closes():
+    """🍞 toast_html (#269 07): a polite status line and an alert line that are always there, an empty list, and the close words for toast.js."""
+    assert ui.toast_html() == (
+        '<section class="ui-toasts" data-ui-toasts aria-label="通知" data-ui-toast-close="閉じる"><p class="ui-toast-live" role="status" aria-live="polite" data-ui-toast-polite></p>'
+        '<p class="ui-toast-live" role="alert" data-ui-toast-alert></p><ol class="ui-toast-list" data-ui-toast-list></ol></section>')
+    assert ui.toast_html(label='"N"', close="<x>", id="news").startswith(
+        '<section class="ui-toasts" data-ui-toasts aria-label="&quot;N&quot;" data-ui-toast-close="&lt;x&gt;" id="news">')
+    for kwargs in ({"label": ""}, {"close": " "}, {"label": 1}, {"id": "a b"}):
+        with pytest.raises(ValueError):
+            ui.toast_html(**kwargs)
+    sheet, module = ui.css_source("toast.css"), ui.js_source("toast.js")
+    assert sheet in ui.bundled_css() and "#" not in sheet and "animation" not in sheet and "transition" not in sheet   # tokens only, nothing moves
+    assert "min-width:44px;min-height:44px" in sheet and "pointer-events:none" in sheet
+    assert "export function showToast(" in module and "export function toastTimeout(" in module and 'addEventListener("ui-toast"' in module
+    assert "MIN_MS=6000,PER_CHARACTER_MS=80,MAX_MS=20000" in module and "textContent" in module and "innerHTML" not in module   # text, never markup
+    assert ui.COMPONENTS["toast"] == {"html": "toast_html", "css": ("toast.css",), "js": ("toast.js",)}
 
 
 def test_the_dial_is_a_registered_component():
