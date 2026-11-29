@@ -1257,6 +1257,33 @@ class FormatLabBrowserTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+    def test_markdown_clipboard_uses_standard_utf8_data_url(self):
+        import base64
+
+        server, origin = serve_pages({"lab.html": ui.formatlab_document()})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    p = browser.new_page(permissions=["clipboard-read", "clipboard-write"], accept_downloads=True)
+                    p.goto(origin + "/lab.html")
+                    lab = p.locator("[data-ui-formatlab]")
+                    original = "# 東京 🧪\n\n本文\n\n---\n\n## 次のページ"
+                    lab.locator("[data-fl-source]").fill(original)
+                    lab.locator("[data-fl-copy-md]").click()
+                    expect(lab.locator("[data-ui-status-line]")).to_contain_text("コピーしました")
+                    value = p.evaluate("navigator.clipboard.readText()")
+                    header, encoded = value.split(",", 1)
+                    self.assertEqual(header, "data:text/markdown;charset=utf-8;base64")
+                    self.assertEqual(base64.b64decode(encoded).decode("utf-8"), original)
+                    lab.locator("[data-fl-format]").select_option("YAML")
+                    expect(lab.locator("[data-fl-copy-md]")).to_be_hidden()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
     def test_a_text_goes_round_and_its_workspace_out_and_back_on_a_phone(self):
         from PIL import Image
         from pysaiyanweboo import component_document

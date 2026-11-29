@@ -9931,7 +9931,8 @@ def formatlab_html(*, title: str = "🗃️ 形式変換・検証", files: dict[
               '<textarea class="ui-input" data-fl-source spellcheck="false" aria-label="入力原本"></textarea><p class="ui-muted" data-fl-stats></p></section>'
               '<section><h3>〈/〉 HTML <select class="ui-input" data-fl-mode aria-label="HTML の表示"><option>プレビュー</option><option>ソース</option></select></h3>'
               '<div class="ui-formatlab-preview" data-fl-preview></div><pre class="ui-output" data-fl-code hidden></pre>'
-              '<p><button class="ui-button" type="button" data-fl-artifact>💾 HTML（原本入り）</button></p></section></div>'
+              '<p><button class="ui-button" type="button" data-fl-artifact>💾 HTML（原本入り）</button> '
+              '<button class="ui-button" type="button" data-fl-copy-md hidden>📋 MarkdownのBase64をコピー</button></p></section></div>'
               '<details data-fl-bench><summary>📽️ Markdown → PPTX ベンチマーク</summary>'
               '<p class="ui-muted">原稿と計測 CLI を同じフォルダーに置き、Marp CLI と Ironmate のある環境で実行します（成果物は slides.pptx と benchmark.json）。'
               '<code>--preview</code> で全ページの PDF と PNG（LibreOffice・Poppler）、<code>--table-slide 2</code> で最初の表を PowerPoint の表に。</p>'
@@ -10187,6 +10188,7 @@ export function bindFormatLab(root=document.querySelector("[data-ui-formatlab]")
   for(const img of t.content.querySelectorAll("img"))img.replaceWith(document.createTextNode("▧ "+img.alt));
   for(const a of t.content.querySelectorAll("a"))a.removeAttribute("href");
   $("preview").replaceChildren(t.content);$("artifact").disabled=!valid;
+  $("copy-md").hidden=format!=="Markdown";$("copy-md").disabled=!valid;
   $("stats").textContent="UTF-8 · "+d.source.split(/\r\n|\r|\n/).length+" 行 · "+enc.encode(d.source).length+" B";
   $("stages").replaceChildren(...[["≡",format,enc.encode(d.source).length+" B"],["64","Base64",d.base64.length+" chars"],["</>","HTML",enc.encode(html).length+" B"]].map(([icon,name,size])=>{
    const li=document.createElement("li");li.textContent=icon+" "+name+" · "+size;return li}));
@@ -10261,6 +10263,20 @@ export function bindFormatLab(root=document.querySelector("[data-ui-formatlab]")
  $("docs").onchange=()=>{index=Number($("docs").value);show()};
  $("mode").onchange=()=>{$("code").hidden=$("mode").selectedIndex===0;$("preview").hidden=!$("code").hidden};
  $("artifact").onclick=()=>save(doc().name.replace(/\.md$/i,"")+".html",html,"text/html");
+ $("copy-md").onclick=async()=>{
+  const d=doc();
+  try{
+   const markdown=textFromBase64(d.base64);
+   if(!markdown.trim()){say("コピーするMarkdownがありません");return}
+   try{
+    await navigator.clipboard.writeText("data:text/markdown;charset=utf-8;base64,"+d.base64);
+    say("📋 コピーしました");
+   }catch{
+    save(d.name.replace(/\.(?:md|markdown)$/i,"")+".md",markdown,"text/markdown;charset=utf-8");
+    say("クリップボードを使えなかったため、Markdownを保存しました。");
+   }
+  }catch(error){say(error.message)}
+ };
  $("export").onclick=()=>save("markdown-workspace.json",pack(),"application/json");
  $("import").onchange=async event=>{try{const incoming=formatlabWorkspace(await event.target.files[0].text());if(!confirm("いまの文書を読み込んだ JSON で置き換えますか？"))return;docs=incoming;index=0;keep();show();say("📂 読み込みました")}
   catch(error){say(error.message)}finally{event.target.value=""}};
