@@ -2435,7 +2435,7 @@ class ChromeBrowserTests(unittest.TestCase):
         """A page whose header holds 💬: the page answers, and starts its answerer (⏳ → ✅) the first time the chat opens."""
         answer = ("<script>document.addEventListener('ui-chrome-chat',e=>{(window.said??=[]).push(e.detail.open);if(!e.detail.open||window.bot)return;window.bot=1;"
                   "setTimeout(()=>{const[chat]=webUiChat.bindChat(document,{respond:text=>'🗣 '+text.length+' 文字'});chat.status('✅ 🗣');chat.ready()},300)})</script>")
-        body = '<main class="ui-page"><h1>🎞 GIF</h1>' + ''.join(f'<h2>{p}</h2><p style="min-height:480px">{p}…</p>' for p in ('えらぶ', 'つくる')) + '</main>'
+        body = '<main class="ui-page"><h1>🎞 GIF</h1><p><a id="ask" href="#tools-chat">💬 やり方を聞く</a></p>' + ''.join(f'<h2>{p}</h2><p style="min-height:480px">{p}…</p>' for p in ('えらぶ', 'つくる')) + '</main>'
         built = ui.render_document(trusted_html=body + answer, title='🎞 GIF', css=ui.bundled_css())
         chrome = {'board': {'title': 'TOOLS', 'items': [{'text': '🎞 GIF'}]}, 'tools': {'💬': {'label': 'チャット', 'label_en': 'Chat', 'slot': 'side', 'chat': {
             'placeholder': 'やり方を聞く', 'chips': [('❓ 使い方', 'このページの使い方は？')], 'ready': False, 'status': '⏳ 🗣'}}}}
@@ -2447,7 +2447,8 @@ class ChromeBrowserTests(unittest.TestCase):
         """💬 in the header (a tool of kind ``chat``): it opens a conversation the page answers, says so once (ui-chrome-chat — the page
         starts its answerer then), and stays open while you work beside it: a click on the page does not shut it; ✕, Escape, its own
         emoji or another menu does, and the conversation is still there when it opens again. On a phone it is a sheet above the door's
-        foot; from 960px a column beside the side bar that follows the scroll. ``PSWB_GIFS`` keeps component-chrome-chat.gif."""
+        foot; from 960px a column beside the side bar that follows the scroll. Its address is its box's id: a link to ``#tools-chat``
+        opens it where you are, and a page opened at it starts with it open. ``PSWB_GIFS`` keeps component-chrome-chat.gif."""
         server, origin = serve_pages({'gif.html': self.talk()})
         is_open = "document.querySelector('.ui-chrome [data-menu=chat]').open"
         bubbles = "[...document.querySelectorAll('.ui-chrome .ui-chat-msg')].map(n => n.querySelector('.ui-chat-body').textContent)"
@@ -2495,6 +2496,19 @@ class ChromeBrowserTests(unittest.TestCase):
                     page.wait_for_function('window.said.length === 6')
                     self.assertEqual(page.evaluate('window.said'), [True, False, True, False, True, False])
                     cam.hold(500)
+                    page.click('#ask')                                                              # 🔗 a link to its address opens it, here
+                    page.wait_for_function(is_open)
+                    self.assertEqual(page.evaluate('location.hash'), '')
+                    cam.hold(600)
+                    page.click('.ui-chrome [data-chat-shut]')
+                    page.click('#ask')                                                              # … every time
+                    page.wait_for_function(is_open)
+                    page.click('.ui-chrome [data-chat-shut]')
+                    arrived = browser.new_page(viewport={'width': 560, 'height': 640})              # … and a page opened at it starts with it open
+                    arrived.goto(origin + '/gif.html#tools-chat')
+                    arrived.wait_for_function("document.querySelector('.ui-chrome [data-chat-status]').textContent === '✅ 🗣'")
+                    self.assertTrue(arrived.evaluate(is_open))
+                    arrived.close()
                     for width, height in ((320, 568), (390, 844), (1280, 800)):
                         page.set_viewport_size({'width': width, 'height': height})
                         page.evaluate('scrollTo(0, 0)')

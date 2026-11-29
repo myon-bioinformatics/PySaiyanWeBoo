@@ -856,7 +856,8 @@ page = pysaiyanweboo.stamp_page_size(page)
 that stays open while you work beside it. A click on the page does not shut it; ✕, Escape, its own emoji or another menu does, and the conversation
 is still there when it opens again. On a phone it is a sheet above the door's foot; from 960px a column beside the side bar. `component_parts("chrome", spec)`
 brings chat.css and chat.js with it, and the page answers as any chat's does. `ui-chrome-chat` (`{open, box}`) says when it opens or shuts, so a page
-starts a heavy answerer (a Python in a worker, a model) only then.
+starts a heavy answerer (a Python in a worker, a model) only then. Its address is its box's id, `#<chrome id>-chat` (`#tools-chat`): a link to it on
+the page opens it where you are (the address does not change, so a screen of views keeps its view), and a page opened at it starts with it open.
 
 ```python
 chrome = {"tools": {"💬": {"label": "チャット", "label_en": "Chat", "slot": "side", "chat": {"placeholder": "やり方を聞く", "ready": False, "status": "⏳"}}}}

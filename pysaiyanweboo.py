@@ -8417,7 +8417,8 @@ def _chrome_tools(tools_in: Any) -> dict[str, dict[str, Any]]:
     """Up to 8 emoji of a page's own, key → one feature: ``href`` (the button is a link), ``links`` (a panel of up to 16 rows,
     ``_chrome_rows``: links, or actions the page answers, such as the formats a 💾 saves), ``body`` (a panel of words) or ``chat``
     (💬 a conversation in the panel: ``chat_html``'s ``placeholder``, ``chips``, ``status`` and ``ready``; one per chrome. It stays
-    open beside the page while you work there, and the page answers: ``webUiChat.bindChat(document, {respond})``); ``label``,
+    open beside the page while you work there, the page answers: ``webUiChat.bindChat(document, {respond})``, and its address is its
+    box's id, ``#<chrome id>-chat``: a link to it opens it); ``label``,
     ``label_en``, ``labels`` (other languages) and ``slot`` (head | side)."""
     if not isinstance(tools_in, dict) or len(tools_in) > 8:
         raise ValueError("tools maps up to 8 emoji to a feature")
@@ -19012,9 +19013,14 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
  // 💬 a chat among the emoji stays open while you work beside it: ✕, its own emoji, Escape or another menu shuts it. It says when
  // it opens or shuts (ui-chrome-chat {open, box}), so the page that answers can start what it needs then.
  const talk=el.querySelector('[data-menu=chat]');
- if(talk){talk.addEventListener('toggle',()=>{if(talk.open&&matchMedia('(pointer:fine)').matches)talk.querySelector('[data-chat-input]').focus();
-   document.dispatchEvent(new CustomEvent('ui-chrome-chat',{detail:{open:talk.open,box:talk.querySelector('[data-ui-chat]')}}))});
-  talk.querySelector('[data-chat-shut]').addEventListener('click',()=>{talk.open=false})}
+ // It has an address, its box's id (#tools-chat): a link to it on this page opens it where you are, and a page opened at it starts with it open.
+ if(talk){const box=talk.querySelector('[data-ui-chat]'),at=()=>{if(location.hash==='#'+box.id)talk.open=true};
+  talk.addEventListener('toggle',()=>{if(talk.open&&matchMedia('(pointer:fine)').matches)talk.querySelector('[data-chat-input]').focus();
+   document.dispatchEvent(new CustomEvent('ui-chrome-chat',{detail:{open:talk.open,box}}))});
+  talk.querySelector('[data-chat-shut]').addEventListener('click',()=>{talk.open=false});
+  document.addEventListener('click',e=>{const a=e.target.closest?.('a[href]');
+   if(a&&a.hash==='#'+box.id&&a.origin===location.origin&&page(a.pathname)===page(location.pathname)){e.preventDefault();talk.open=true}});
+  addEventListener('hashchange',at);at()}
  el.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.isComposing)shut()});
  document.addEventListener('pointerdown',e=>{if(!el.contains(e.target))shut(talk)});
  const board=el.querySelector('.ui-board');if(board)bindBoard(board);return el})}
