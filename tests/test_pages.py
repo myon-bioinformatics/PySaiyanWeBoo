@@ -6858,7 +6858,9 @@ def args_for(name):
     return {"dial": (("level",), {"maximum": 11, "label": "Level"}), "door": ((ui.example_data("door"),), {}), "source": ((source_spec,), {}), "showcase": ((ui.example_data("showcase"),), {}),
             "front": (("<p>main</p>", [room]), {"title": "Front"}), "scroll": (("<button>a</button>",), {"label": "Views"}), "repository-diagnostics": (("myon-bioinformatics/web-ui",), {}),
             "current-item": ((["Prepare", "Verify"],), {"index": 0}),
+            "switch": (("Wi-Fi",), {"id": "wifi"}),
             "stage": (('<svg viewBox="0 0 16 9"></svg>',), {"label": "Slide"}), "pager": ((5,), {"variant": "dpad"}),
+            "progress": (("Copy",), {"id": "copy", "value": 3, "maximum": 10}),
             "table": (({"columns": ["page", "chromium"], "rows": [["index", {"text": "pass", "status": "pass"}]], "row_headers": True},), {}),
             "steps": (({"key": "demo/run", "steps": [{"id": "run", "title": "Run", "command": "python3 -S demo.py", "expect": "42"}]},), {}),
             "tabs": (([("About", "<p>a</p>"), ("Skills", "<p>b</p>")],), {"id": "profile"}),
@@ -7416,6 +7418,23 @@ def test_the_stage_keeps_its_ratio_and_pins_with_css_alone():
     assert "position:sticky" in sheet and "aspect-ratio:var(--ui-stage-w)/var(--ui-stage-h)" in sheet and "#" not in sheet   # colours are tokens only
 
 
+def test_skeleton_keeps_the_outline_of_what_is_coming():
+    """🦴 skeleton_html (#269 06): an aria-busy box that says its label, aria-hidden bars of text height, an optional 16:9 block; CSS only."""
+    assert ui.skeleton_html() == (
+        '<div class="ui-skeleton" aria-busy="true"><span class="ui-skeleton-label">読み込み中…</span>'
+        + '<span class="ui-skeleton-line" aria-hidden="true"></span>' * 3 + '</div>')
+    card = ui.skeleton_html(lines=1, media=True, label="<b>写真</b>", id="photo")
+    assert card == ('<div class="ui-skeleton" aria-busy="true" id="photo"><span class="ui-skeleton-label">&lt;b&gt;写真&lt;/b&gt;</span>'
+                    '<span class="ui-skeleton-media" aria-hidden="true"></span><span class="ui-skeleton-line" aria-hidden="true"></span></div>')
+    assert ui.skeleton_html(lines=20).count("ui-skeleton-line") == 20
+    for kwargs in ({"lines": 0}, {"lines": 21}, {"lines": True}, {"lines": 2.0}, {"media": 1}, {"label": " "}, {"label": None}, {"id": "a b"}):
+        with pytest.raises(ValueError):
+            ui.skeleton_html(**kwargs)
+    sheet = ui.css_source("skeleton.css")
+    assert sheet in ui.bundled_css() and "#" not in sheet and "animation" not in sheet and "aspect-ratio:16/9" in sheet   # tokens only, nothing moves
+    assert ui.COMPONENTS["skeleton"] == {"html": "skeleton_html", "css": ("skeleton.css",), "js": ()}
+
+
 def test_the_status_line_is_a_live_region_that_keeps_its_height():
     """📣 status_html: one line of news (what the page just did, or what went wrong), text never markup; CSS only, no module."""
     assert ui.status_html() == '<p class="ui-status" role="status" aria-live="polite" data-ui-status-line></p>'
@@ -7431,6 +7450,45 @@ def test_the_status_line_is_a_live_region_that_keeps_its_height():
     sheet = ui.css_source("status.css")
     assert sheet == "@layer components{" + ui.STATUS_CSS + "}" and sheet in ui.bundled_css() and ui.COMPONENTS["status"]["js"] == ()
     assert "min-height:1.5em" in sheet and "var(--ui-danger)" in sheet and "#" not in sheet   # colours are tokens only
+
+
+def test_busy_indicator_is_a_status_line_beside_an_aria_busy_region():
+    """⏳ busy_html (#269 04): the status line stands outside the aria-busy region, so its words are read; off says the done text; a still mark."""
+    assert ui.busy_html() == (
+        '<div class="ui-busy" data-ui-busy="on" data-ui-busy-label="読み込み中…" data-ui-busy-done=""><p class="ui-busy-status" role="status" aria-live="polite">'
+        '<span class="ui-busy-mark" aria-hidden="true">⏳</span><span data-ui-busy-text>読み込み中…</span></p>'
+        '<div class="ui-busy-body" aria-busy="true" data-ui-busy-body></div></div>')
+    off = ui.busy_html("<b>保存中</b>", trusted_html="<ul><li>a</li></ul>", busy=False, done="保存しました", id="save")
+    assert off == (
+        '<div class="ui-busy" data-ui-busy="off" data-ui-busy-label="&lt;b&gt;保存中&lt;/b&gt;" data-ui-busy-done="保存しました" id="save">'
+        '<p class="ui-busy-status" role="status" aria-live="polite"><span class="ui-busy-mark" aria-hidden="true" hidden>⏳</span>'
+        '<span data-ui-busy-text>保存しました</span></p><div class="ui-busy-body" aria-busy="false" data-ui-busy-body><ul><li>a</li></ul></div></div>')
+    for args, kwargs in (((" ",), {}), ((1,), {}), ((), {"done": None}), ((), {"trusted_html": 1}), ((), {"busy": 1}), ((), {"id": "a b"})):
+        with pytest.raises(ValueError):
+            ui.busy_html(*args, **kwargs)
+    sheet, module = ui.css_source("busy.css"), ui.js_source("busy.js")
+    assert sheet in ui.bundled_css() and "#" not in sheet and "animation:none" in sheet and "@keyframes" not in sheet   # tokens only, nothing moves
+    assert "export function setBusy(" in module and 'addEventListener("ui-busy"' in module
+    assert ui.COMPONENTS["busy"] == {"html": "busy_html", "css": ("busy.css",), "js": ("busy.js",)}
+
+
+def test_progress_bar_is_a_labelled_native_progress_written_as_given():
+    """📊 progress_html (#269 05): value / maximum as given (never rounded), indeterminate without a value, and the checks on both numbers."""
+    assert ui.progress_html("コピー", id="copy", value=3, maximum=10) == (
+        '<div class="ui-progress" data-ui-progress><label for="copy">コピー</label><progress class="ui-progress-bar" id="copy" max="10" value="3">3 / 10</progress>'
+        '<output class="ui-progress-text" for="copy" aria-hidden="true">3 / 10</output></div>')
+    assert 'max="1" value="0.30000000000000004">0.30000000000000004 / 1<' in ui.progress_html("x", id="x", value=0.1 + 0.2)   # not rounded
+    assert 'value="0">0 / 1<' in ui.progress_html("x", id="x", value=0)
+    assert ui.progress_html("<i>待ち</i>", id="wait") == (
+        '<div class="ui-progress" data-ui-progress><label for="wait">&lt;i&gt;待ち&lt;/i&gt;</label><progress class="ui-progress-bar" id="wait" max="1"></progress>'
+        '<output class="ui-progress-text" for="wait" aria-hidden="true"></output></div>')                       # indeterminate: no value
+    for args, kwargs in ((("",), {"id": "x"}), ((1,), {"id": "x"}), (("x",), {"id": "a b"}), (("x",), {"id": "x", "value": True}),
+                         (("x",), {"id": "x", "value": float("nan")}), (("x",), {"id": "x", "maximum": float("inf")}), (("x",), {"id": "x", "maximum": 0}),
+                         (("x",), {"id": "x", "value": -1}), (("x",), {"id": "x", "value": 2, "maximum": 1}), (("x",), {"id": "x", "value": "1"})):
+        with pytest.raises(ValueError):
+            ui.progress_html(*args, **kwargs)
+    assert "export function setProgress(" in ui.js_source("busy.js") and ".ui-progress-bar:indeterminate{" in ui.css_source("busy.css")
+    assert ui.COMPONENTS["progress"] == {"html": "progress_html", "css": ("busy.css",), "js": ("busy.js",)}
 
 
 def test_pager_index_is_one_rule_for_every_variant():
@@ -7597,6 +7655,33 @@ class ControlsTests(unittest.TestCase):
             lambda: ui.textarea(id='x', label='x', rows=0), lambda: ui.checkbox('x', id='x" onclick="x'),
         ):
             with self.assertRaises(ValueError): operation()
+
+    def test_switch_is_a_native_checkbox_with_the_switch_role(self):
+        """🔘 switch_html (#269 02): role="switch" on a native checkbox (its checked state is the aria-checked), on/off words beside it, Enter from switch.js."""
+        self.assertEqual(ui.switch_html('通知', id='notify'), (
+            '<label class="ui-switch" for="notify"><input class="ui-switch-input" type="checkbox" role="switch" id="notify" name="notify">'
+            '<span>通知</span><span class="ui-switch-state" aria-hidden="true" data-on="オン" data-off="オフ"></span></label>'))
+        hostile = '"><script>x</script>'
+        source = ui.switch_html(hostile, id='dark', checked=True, disabled=True, on=hostile, off='Off')
+        elements = Elements(source)
+        self.assertNotIn('script', [tag for tag, _ in elements.tags])
+        self.assertEqual([attrs for tag, attrs in elements.tags if tag == 'input'], [
+            {'class': 'ui-switch-input', 'type': 'checkbox', 'role': 'switch', 'id': 'dark', 'name': 'dark', 'checked': None, 'disabled': None}])
+        self.assertNotIn('aria-checked', source)                                     # the checkbox's own state; ARIA in HTML forbids repeating it
+        self.assertEqual(elements.tags[-1][1]['data-on'], hostile)
+        for kwargs in ({'id': 'a b'}, {'id': 'x', 'checked': 1}, {'id': 'x', 'disabled': 'yes'}, {'id': 'x', 'on': ''}, {'id': 'x', 'off': ' '}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                ui.switch_html('x', **kwargs)
+        with self.assertRaises(ValueError):
+            ui.switch_html('', id='x')
+        sheet, module = ui.css_source('switch.css'), ui.js_source('switch.js')
+        self.assertIn(sheet, ui.bundled_css())
+        self.assertNotIn('#', sheet)                                                 # colours are tokens only
+        self.assertIn('min-height:44px', sheet)                                      # a finger's target
+        self.assertIn('content:attr(data-on)', sheet)
+        self.assertIn('export function bindSwitchKeys(', module)
+        self.assertIn('if(typeof document!=="undefined")bindSwitchKeys();', module)
+        self.assertEqual(ui.COMPONENTS['switch'], {'html': 'switch_html', 'css': ('switch.css',), 'js': ('switch.js',)})
 
     def test_section_data_is_inert_and_duplicate_labels_have_distinct_values(self):
         body = '</script><script>danger()</script>&\u2028'
