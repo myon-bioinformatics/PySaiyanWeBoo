@@ -9724,9 +9724,37 @@ FORMATLAB_FIELDS = (("command", "検証コマンド"), ("exit", "終了コード
                     ("artifact", "生成Artifact（ファイル名・バージョン・証跡）"), ("pages", "Pages URL"), ("browser", "実ブラウザ・確認日時・結果"),
                     ("pageState", "Pages公開後の確認状態"), ("unknown", "未検証事項"), ("next", "次に確認する項目"), ("done", "完了条件"))
 _BASE64_TEXT = re.compile(r"(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?")
-_MD_INLINE = re.compile(r"(!?\[[^\]]*\]\([^ ()]+\)|`[^`]+`|\*\*[^*]+\*\*)")
-_MD_LINK = re.compile(r"(!?)\[([^\]]*)\]\(([^ ()]+)\)")
-_MD_ESCAPE = {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}
+# Portable regexes shared by markdown_preview and the emitted browser module.
+_MD_RULES = {
+    "link": r'(!?)\[([^\]\n]*)\]\(([^\x00-\x20)]+)(?: +"([^"\n]*)")?\)',
+    "fence": r"^(`{3,}|~{3,})([\s\S]*)",
+    "autolink": r"<(https?://[^>\s]+)>",
+    "reference": r"(!?)\[([^\]\n]*)\]\[([^\]\n]*)\]",
+    "definition": r'^ *\[([^\]]+)\]: *([^ \t]+)(?: +"[^"]*")? *$',
+    "space": r"[\x09-\x0d\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]",
+    "separator": r"^:?-{3,}:?$",
+    "rowToken": r"\\[\\|]|\||[^|\\]+|\\",
+    "block": r"^ *(?:#{1,6} +|[-*+] +|[0-9]+\. +|>|:::|`{3,}|~{3,})",
+}
+# split() must return the whole token, not its individual attributes.
+_MD_RULES["inline"] = "(" + "|".join([
+    *(re.sub(r"(?<!\\)\((?!\?)", "(?:", _MD_RULES[key]) for key in ("link", "reference", "autolink")),
+    r"`[^`]+`", r"\*\*[^*]+\*\*",
+]) + ")"
+_MD_PATTERNS = {key: re.compile(pattern) for key, pattern in _MD_RULES.items()}
+
+
+def _md_cells(line: str) -> list[str]:
+    tokens = _MD_PATTERNS["rowToken"].findall(line.strip().removeprefix("|"))
+    if tokens and tokens[-1] == "|":
+        tokens.pop()
+    cells = [""]
+    for token in tokens:
+        if token == "|":
+            cells.append("")
+        else:
+            cells[-1] += token[1:] if len(token) == 2 and token.startswith("\\") else token
+    return [cell.strip() for cell in cells]
 
 
 def format_of(name: str) -> str:
@@ -9774,61 +9802,96 @@ def line_diff(before: str, after: str) -> str:
                                              *("+ " + json.dumps(line, ensure_ascii=False) for line in y[i:])])
 
 
-def _md_escape(text: str) -> str:
-    return "".join(_MD_ESCAPE.get(c, c) for c in text)
-
-
 def _md_unsafe(url: str) -> bool:
     """A reference that is drawn as its words only: a control character, a backslash, a leading space, or a scheme other than http(s) and mailto."""
-    if re.match(r"[\x00-\x20]", url) or re.search(r"[\\\x00-\x1f]", url):
+    if re.match(r"[\x00-\x20]", url) or re.search(r"[\\\x00-\x1f\x7f]", url):
         return True
     scheme = re.match(r"([A-Za-z][A-Za-z0-9+.\-]*):", url)
     return bool(scheme) and scheme[1].lower() not in ("http", "https", "mailto")
 
 
 def markdown_preview(text: str) -> dict[str, Any]:
-    """A small Markdown → HTML for a preview: ``#`` headings, ``-`` / ``*`` lists, paragraphs, ``` fences, links, images, `code` and **bold**;
-    every other character is escaped. ``refs`` are the references in order, ``{"url", "img"}``; an unsafe one keeps only its words."""
-    refs, out, para, block = [], [], [], []
-    state = {"list": False, "fence": False}
+    """Render the tested Markdown preview subset and collect original link/image targets in order."""
+    refs, out, para = [], [], []
+    in_list = False
+    definitions = {}
 
     def inline(line: str) -> str:
         pieces = []
-        for i, token in enumerate(_MD_INLINE.split(line)):
-            if not i % 2:
-                pieces.append(_md_escape(token))
-                continue
-            link = _MD_LINK.fullmatch(token)
+        for i, token in enumerate(_MD_PATTERNS["inline"].split(line)):
+            link = _MD_PATTERNS["link"].fullmatch(token) if i % 2 else None
             if link:
-                img, label, url = link.groups()
+                img, label, url, title = link.groups()
                 refs.append({"url": url, "img": bool(img)})
-                pieces.append(_md_escape(label) if _md_unsafe(url) else
-                              f'<img alt="{_md_escape(label)}" src="{_md_escape(url)}">' if img else f'<a href="{_md_escape(url)}">{_md_escape(label)}</a>')
-            elif token.startswith("`"):
-                pieces.append("<code>" + _md_escape(token[1:-1]) + "</code>")
+                attr = f' title="{escape(title)}"' if title is not None else ""
+                if _md_unsafe(url):
+                    pieces.append(escape(label, quote=False))
+                elif img:
+                    pieces.append(f'<img src="{escape(url)}" alt="{escape(label)}"{attr} />')
+                else:
+                    pieces.append(f'<a href="{escape(url)}"{attr}>{escape(label, quote=False)}</a>')
+            elif i % 2 and (auto := _MD_PATTERNS["autolink"].fullmatch(token)):
+                url = auto[1]
+                refs.append({"url": url, "img": False})
+                label = escape(url, quote=False)
+                pieces.append(label if _md_unsafe(url) else f'<a href="{escape(url)}">{label}</a>')
+            elif i % 2 and (ref := _MD_PATTERNS["reference"].fullmatch(token)):
+                img, label, key = ref.groups()
+                refs.append({"key": (key or label).strip().lower(), "img": bool(img)})
+                pieces.append(escape(token, quote=False))
+            elif i % 2:
+                tag, size = ("code", 1) if token.startswith("`") else ("strong", 2)
+                pieces.append(f"<{tag}>{escape(token[size:-size], quote=False)}</{tag}>")
             else:
-                pieces.append("<strong>" + _md_escape(token[2:-2]) + "</strong>")
+                pieces.append(escape(token, quote=False))
         return "".join(pieces)
 
     def flush():
+        nonlocal in_list
         if para:
-            out.append("<p>" + inline("\n".join(para)) + "</p>")
-        para.clear()
-        if state["list"]:
+            out.append("<p>" + inline(" ".join(para)) + "</p>")
+            para.clear()
+        if in_list:
             out.append("</ul>")
-        state["list"] = False
+            in_list = False
 
-    for line in re.split(r"\r\n|\r|\n", text):
-        if line.startswith("```"):
-            if state["fence"]:
-                out.append("<pre><code>" + _md_escape("\n".join(block)) + "</code></pre>")
-                block.clear()
-            else:
-                flush()
-            state["fence"] = not state["fence"]
+    lines = re.split(r"\r\n|\r|\n", text)
+    if lines[-1] == "":
+        lines.pop()
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        i += 1
+        fence = _MD_PATTERNS["fence"].match(line)
+        if fence:
+            flush()
+            marker, info = fence.groups()
+            start = i
+            while i < len(lines) and not lines[i].startswith(marker):
+                i += 1
+            language = info.split()
+            attr = f' class="language-{escape(language[0])}"' if language else ""
+            body = escape("\n".join(lines[start:i]), quote=False)
+            out.append(f"<pre><code{attr}>{body}\n</code></pre>")
+            i += 1
             continue
-        if state["fence"]:
-            block.append(line)
+        definition = _MD_PATTERNS["definition"].fullmatch(line)
+        if definition:
+            definitions[definition[1].strip().lower()] = definition[2].strip("<>")
+        if ("|" in line and not _MD_PATTERNS["block"].match(line) and i < len(lines)
+                and "|" in lines[i] and all(_MD_PATTERNS["separator"].fullmatch(cell.replace(" ", ""))
+                                             for cell in _md_cells(lines[i]))):
+            flush()
+            headers = _md_cells(line)
+            def row(tag, cells):
+                return "<tr>" + "".join(f"<{tag}>{inline(cell)}</{tag}>" for cell in cells) + "</tr>"
+            out.extend(["<table>", "<thead>", row("th", headers), "</thead>", "<tbody>"])
+            i += 1
+            while i < len(lines) and "|" in lines[i] and not _MD_PATTERNS["block"].match(lines[i]):
+                cells = _md_cells(lines[i])
+                out.append(row("td", (cells + [""] * len(headers))[:len(headers)]))
+                i += 1
+            out.extend(["</tbody>", "</table>"])
             continue
         heading = re.fullmatch(r"(#{1,6}) (.*)", line, re.S)
         if heading:
@@ -9836,21 +9899,22 @@ def markdown_preview(text: str) -> dict[str, Any]:
             n = len(heading[1])
             out.append(f"<h{n}>{inline(heading[2])}</h{n}>")
         elif re.match(r"[-*] ", line):
-            if not state["list"]:
+            if not in_list:
                 flush()
                 out.append("<ul>")
-                state["list"] = True
+                in_list = True
             out.append("<li>" + inline(line[2:]) + "</li>")
         elif re.fullmatch(r"[ \t]*", line):
             flush()
         else:
-            if state["list"]:
+            if in_list:
                 flush()
-            para.append(line)
+            para.append(line.strip())
     flush()
-    if state["fence"]:
-        out.append("<pre><code>" + _md_escape("\n".join(block)) + "</code></pre>")
-    return {"body": "\n".join(out), "refs": refs}
+    for ref in refs:
+        if "key" in ref:
+            ref["url"] = definitions.get(ref.pop("key"), "")
+    return {"body": "\n".join(out) + ("\n" if out else ""), "refs": refs}
 
 
 def formatlab_html(*, title: str = "🗃️ 形式変換・検証", files: dict[str, str] | None = None) -> str:
@@ -9936,28 +10000,84 @@ export function lineDiff(before,after){
  return "変更開始行 "+(i+1)+"\n"+[...x.slice(i).map(l=>"- "+JSON.stringify(l)),...y.slice(i).map(l=>"+ "+JSON.stringify(l))].join("\n");
 }
 const ESCAPES={"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"},esc=s=>String(s).replace(/[&<>"']/g,c=>ESCAPES[c]);
-const INLINE=/(!?\[[^\]]*\]\([^ ()]+\)|`[^`]+`|\*\*[^*]+\*\*)/,LINK=/^(!?)\[([^\]]*)\]\(([^ ()]+)\)$/;
-function unsafe(url){if(/^[\u0000- ]/.test(url)||/[\\\u0000-\u001f]/.test(url))return true;const scheme=/^([A-Za-z][A-Za-z0-9+.\-]*):/.exec(url);return !!scheme&&!["http","https","mailto"].includes(scheme[1].toLowerCase())}
+""" + "const rules=" + json.dumps(_MD_RULES) + ";\n" + r"""
+const pattern=Object.fromEntries(Object.entries(rules).map(([key,value])=>[key,new RegExp(value)]));
+const edgeSpace=new RegExp("^"+rules.space+"+|"+rules.space+"+$","g"), spaces=new RegExp(rules.space+"+");
+const trim=s=>s.replace(edgeSpace,"");
+const whole=key=>new RegExp("^(?:"+rules[key]+")$");
+const linkToken=whole("link"),referenceToken=whole("reference"),autoToken=whole("autolink");
+const rowTokens=new RegExp(rules.rowToken,"g");
+function cells(line){
+ const tokens=trim(line).replace(/^\|/,"").match(rowTokens)||[];
+ if(tokens.at(-1)==="|")tokens.pop();
+ const result=[""];
+ for(const t of tokens){
+  if(t==="|")result.push("");
+  else result[result.length-1]+=t.length===2&&t.startsWith("\\")?t.slice(1):t;
+ }
+ return result.map(cell=>trim(cell));
+}
+const textEscape=s=>s.replace(/[&<>]/g,c=>ESCAPES[c]);
+const attrEscape=s=>esc(s).replaceAll("&#39;","&#x27;");
+function unsafe(url){if(/^[\u0000- ]/.test(url)||/[\\\u0000-\u001f\u007f]/.test(url))return true;const scheme=/^([A-Za-z][A-Za-z0-9+.\-]*):/.exec(url);return !!scheme&&!["http","https","mailto"].includes(scheme[1].toLowerCase())}
 export function markdownPreview(text){
- const refs=[],out=[],para=[],block=[];let list=false,fence=false;
- const inline=line=>line.split(INLINE).map((t,i)=>{
-  if(!(i%2))return esc(t);
-  const link=LINK.exec(t);
-  if(link){const [,img,label,url]=link;refs.push({url,img:!!img});return unsafe(url)?esc(label):img?'<img alt="'+esc(label)+'" src="'+esc(url)+'">':'<a href="'+esc(url)+'">'+esc(label)+"</a>"}
-  return t.startsWith("`")?"<code>"+esc(t.slice(1,-1))+"</code>":"<strong>"+esc(t.slice(2,-2))+"</strong>";
+ const definitions=new Map(),refs=[],out=[],para=[];let list=false;
+ const inline=line=>line.split(pattern.inline).map((t,i)=>{
+  if(!(i%2))return textEscape(t);
+  const link=linkToken.exec(t);
+  if(link){
+   const [,img,label,url,title]=link;
+   refs.push({url,img:!!img});
+   if(unsafe(url))return textEscape(label);
+   const attr=title===undefined?"":' title="'+attrEscape(title)+'"';
+   return img?'<img src="'+attrEscape(url)+'" alt="'+attrEscape(label)+'"'+attr+' />':'<a href="'+attrEscape(url)+'"'+attr+'>'+textEscape(label)+'</a>';
+  }
+  const auto=autoToken.exec(t);
+  if(auto){
+   const url=auto[1];
+   refs.push({url,img:false});
+   return unsafe(url)?textEscape(url):'<a href="'+attrEscape(url)+'">'+textEscape(url)+'</a>';
+  }
+  const ref=referenceToken.exec(t);
+  if(ref){refs.push({key:trim(ref[3]||ref[2]).toLowerCase(),img:!!ref[1]});return textEscape(t)}
+  return t.startsWith("`")?"<code>"+textEscape(t.slice(1,-1))+"</code>":"<strong>"+textEscape(t.slice(2,-2))+"</strong>";
  }).join("");
- const flush=()=>{if(para.length)out.push("<p>"+inline(para.join("\n"))+"</p>");para.length=0;if(list)out.push("</ul>");list=false};
- for(const line of text.split(/\r\n|\r|\n/)){
-  if(line.startsWith("```")){if(fence){out.push("<pre><code>"+esc(block.join("\n"))+"</code></pre>");block.length=0}else flush();fence=!fence;continue}
-  if(fence){block.push(line);continue}
+ const flush=()=>{if(para.length)out.push("<p>"+inline(para.join(" "))+"</p>");para.length=0;if(list)out.push("</ul>");list=false};
+ const lines=text.split(/\r\n|\r|\n/);
+ if(lines.at(-1)==="")lines.pop();
+ for(let i=0;i<lines.length;){
+  const line=lines[i++], fence=pattern.fence.exec(line);
+  if(fence){
+   flush();
+   const start=i,lang=trim(fence[2]).split(spaces)[0];
+   while(i<lines.length&&!lines[i].startsWith(fence[1]))i++;
+   const attr=lang?' class="language-'+attrEscape(lang)+'"':"";
+   out.push("<pre><code"+attr+">"+textEscape(lines.slice(start,i).join("\n"))+"\n</code></pre>");
+   i++;continue;
+  }
+  const definition=pattern.definition.exec(line);
+  if(definition)definitions.set(trim(definition[1]).toLowerCase(),definition[2].replace(/^<+|>+$/g,""));
+  if(line.includes("|")&&!pattern.block.test(line)&&lines[i]?.includes("|")&&cells(lines[i]).every(c=>pattern.separator.test(c.replaceAll(" ","")))){
+   flush();
+   const headers=cells(line);
+   const row=(tag,values)=>"<tr>"+values.map(v=>"<"+tag+">"+inline(v)+"</"+tag+">").join("")+"</tr>";
+   out.push("<table>","<thead>",row("th",headers),"</thead>","<tbody>");
+   i++;
+   while(i<lines.length&&lines[i].includes("|")&&!pattern.block.test(lines[i])){
+    const values=cells(lines[i++]);
+    out.push(row("td",headers.map((_,n)=>values[n]??"")));
+   }
+   out.push("</tbody>","</table>");continue;
+  }
   const heading=/^(#{1,6}) ([\s\S]*)$/.exec(line);
   if(heading){flush();const n=heading[1].length;out.push("<h"+n+">"+inline(heading[2])+"</h"+n+">")}
   else if(/^[-*] /.test(line)){if(!list){flush();out.push("<ul>");list=true}out.push("<li>"+inline(line.slice(2))+"</li>")}
   else if(/^[ \t]*$/.test(line))flush();
-  else{if(list)flush();para.push(line)}
+  else{if(list)flush();para.push(trim(line))}
  }
- flush();if(fence)out.push("<pre><code>"+esc(block.join("\n"))+"</code></pre>");
- return {body:out.join("\n"),refs};
+ flush();
+ for(const ref of refs)if("key" in ref){ref.url=definitions.get(ref.key)||"";delete ref.key}
+ return {body:out.join("\n")+(out.length?"\n":""),refs};
 }
 const hex=bytes=>Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,"0")).join("");
 export const sha256Text=async input=>hex(await crypto.subtle.digest("SHA-256",typeof input==="string"?new TextEncoder().encode(input):input));
@@ -9996,7 +10116,14 @@ export async function inspectText(text,format,{yaml}={}){
   return "XML 整形式を確認 ／ JUnit を集計\nテスト "+cases.length+" 件　失敗 "+counts.failure+"　エラー "+counts.error+"　スキップ "+counts.skipped+"\n"+notes.join("\n");
  }
  if(format==="Python"||format==="TOML")return "ブラウザでは構文未検証。ローカルの静的検査（Python 3.11+）\npython inspect_format.py <ファイル名>";
- if(format==="Markdown")return "Markdown 簡易検査　"+(lines.filter(l=>/^\s*```/.test(l)).length%2?"バッククォートのフェンスの終わりを確認してください":"バッククォートのフェンスは偶数個");
+ if(format==="Markdown"){
+  let marker="";
+  for(const line of lines){
+   if(marker){if(line.startsWith(marker))marker=""}
+   else marker=pattern.fence.exec(line)?.[1]||"";
+  }
+  return "Markdown 簡易検査　"+(marker?"フェンスの終わりを確認してください":"未閉鎖のフェンスはありません");
+ }
  return format+" 原文表示 ／ 構文未検証";
 }
 // 📽️ a Markdown → PPTX benchmark (pptx_bench.py's benchmark.json, format-lab-pptx/1 or /2): each stage passed, failed, not run or (rendering) short of pages
