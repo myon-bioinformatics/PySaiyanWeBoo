@@ -6799,6 +6799,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "door": {"html": "door_html", "css": ("door.css",), "js": ("door.js",)},
     "toast": {"html": "toast_html", "css": ("toast.css",), "js": ("toast.js",)},
     "sheet": {"html": "sheet_html", "css": ("sheet.css",), "js": ("sheet.js",)},
+    "confirm": {"html": "confirm_html", "css": ("sheet.css", "confirm.css"), "js": ("sheet.js", "confirm.js")},
     "tabs": {"html": "tabs_html", "css": ("tabs_css",), "js": ()},
     "chrome": {"html": "chrome_html", "css": ("chrome.css",), "js": ("chrome.js",), "mount": "bindChrome();"},
     "views": {"html": "views_html", "css": ("views_css",), "js": ("views.js",), "mount": "bindViews();"},
@@ -6962,6 +6963,46 @@ if(typeof document!=="undefined"){
   });
   bindSheets();
 }
+"""
+
+
+def confirm_html(*, id: str, title: str, message: str, open_label: str, confirm_label: str = "確定", cancel_label: str = "やめる") -> str:
+    """✅ A confirm step (#269 投稿 2-06): a button opens a bottom sheet (``sheet_html``) that asks to confirm. Confirm and cancel are
+    buttons in a ``method=dialog`` form (so they close the sheet with no script too); ✕, Esc and the backdrop cancel. There is no swipe.
+    confirm.js (it binds itself, ``bindConfirm()``) sends ``ui-confirm`` with ``detail.confirmed``. Keyboard and a 44px target; no hover-only path."""
+    for name, text in (("title", title), ("message", message), ("open_label", open_label),
+                       ("confirm_label", confirm_label), ("cancel_label", cancel_label)):
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError(f"a confirm's {name} is some text")
+    key = _element_id(id)
+    body = (f'<p class="ui-confirm-message">{escape(message)}</p>'
+            f'<form method="dialog" class="ui-confirm-actions">'
+            f'<button type="submit" class="ui-button" value="confirm" data-ui-confirm-act="ok">{escape(confirm_label)}</button>'
+            f'<button type="submit" class="ui-button" value="cancel" data-ui-confirm-act="cancel">{escape(cancel_label)}</button>'
+            f'</form>')
+    return f'<div class="ui-confirm" data-ui-confirm="{key}">{sheet_html(body, id=key, title=title, open_label=open_label, close_label=cancel_label)}</div>'
+
+
+_CSS["confirm.css"] = (
+    "@layer components{.ui-confirm .ui-sheet-open,.ui-confirm-actions .ui-button{min-width:44px;min-height:44px}"
+    ".ui-confirm-message{margin:0;overflow-wrap:anywhere}"
+    ".ui-confirm-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 8px;align-items:center}"
+    ".ui-confirm-actions .ui-button:focus-visible{outline:2px solid var(--ui-accent)}}\n")
+
+_JS["confirm.js"] = r"""/* ✅ confirm_html (#269 投稿 2-06): a button opens a bottom sheet (sheet.js); confirm and cancel are method=dialog buttons (no swipe).
+   bindConfirm() sends ui-confirm (detail: {confirmed}) when the sheet closes. Nothing stored or sent. */
+const confirmMounted=new WeakSet();
+export function bindConfirm(root=document){
+  for(const box of root.querySelectorAll("[data-ui-confirm]")){
+    if(confirmMounted.has(box))continue;
+    confirmMounted.add(box);
+    const dialog=box.querySelector("dialog[data-ui-sheet]");
+    dialog.addEventListener("close",()=>{
+      box.dispatchEvent(new CustomEvent("ui-confirm",{bubbles:true,detail:{confirmed:dialog.returnValue==="confirm"}}));
+    });
+  }
+}
+if(typeof document!=="undefined")bindConfirm();
 """
 
 
@@ -24389,11 +24430,23 @@ _INDEX_LAYOUT_CANDIDATES = {"schema": "web-ui-layout-candidates/1", "presets": {
 FRONT_RESERVED = "rooms"
 
 
-def gaze_avatar_html(*, label: str = "Blink") -> str:
-    """Button markup for the gaze-avatar component. The label names the blink action."""
+def gaze_avatar_html(*, label: str = "Blink", speaks: str | None = None, lines: Sequence[str] = ()) -> str:
+    """Button markup for the gaze-avatar component. The label names the blink action.
+
+    💬 ``speaks`` (#269 idea A) is the id of any element the face talks through — a bubble, a card, a text frame, a plain ``<p>``: no
+    particular component. Each press of the face (a tap, a click, Enter or Space) writes the next of ``lines`` (plain text, in turn) into
+    the element's ``[data-ui-slot]`` if it has one, or else into the element itself, shows the element if it was ``hidden`` and makes that
+    slot ``aria-live="polite"``. Page code can make it say anything else, text or a DOM node, with
+    ``face.dispatchEvent(new CustomEvent("ui-gaze-say", {detail}))``. The words appear at once, with no motion."""
     if not isinstance(label, str) or not label.strip():
         raise ValueError("the avatar label must be nonempty text")
-    return (f'<button type="button" class="ui-gaze" aria-label="{escape(label, quote=True)}">'
+    if not isinstance(lines, (list, tuple)) or not all(isinstance(line, str) and line.strip() for line in lines):
+        raise ValueError("the avatar lines are a list of nonempty strings")
+    if lines and speaks is None:
+        raise ValueError("lines need speaks=, the id of the element the face talks through")
+    talk = "" if speaks is None else (f' aria-controls="{_element_id(speaks)}" data-ui-gaze-speaks="{speaks}"'
+                                      f' data-ui-gaze-lines="{escape(json.dumps(list(lines), ensure_ascii=False), quote=True)}"')
+    return (f'<button type="button" class="ui-gaze" aria-label="{escape(label, quote=True)}"{talk}>'
             '<span class="ui-gaze-face" aria-hidden="true"><span class="ui-gaze-look">'
             '<span class="ui-gaze-eyes"></span></span></span></button>')
 
@@ -24463,6 +24516,22 @@ for (const face of (typeof document === 'undefined' ? [] : document.querySelecto
   document.documentElement.addEventListener('pointerleave', e => {if (e.pointerType !== 'touch') rest()});
   window.addEventListener('blur', rest);
   reduced.addEventListener('change', rest);
+  const target = face.dataset.uiGazeSpeaks ? document.getElementById(face.dataset.uiGazeSpeaks) : null;
+  if (target) {
+    const slot = target.querySelector('[data-ui-slot]') || target;
+    const lines = JSON.parse(face.dataset.uiGazeLines);
+    let line = -1;
+    if (!slot.hasAttribute('aria-live')) slot.setAttribute('aria-live', 'polite');
+    const say = content => {
+      slot.replaceChildren(content);
+      target.hidden = false;
+      face.dataset.speaking = '';
+    };
+    face.addEventListener('ui-gaze-say', event => say(event.detail));
+    face.addEventListener('click', () => {
+      if (lines.length) say(lines[line = (line + 1) % lines.length]);
+    });
+  }
   face.addEventListener('click', () => {
     if (!reduced.matches) eyes.animate([
       {transform:'scaleY(1)'}, {transform:'scaleY(.12)',offset:.4}, {transform:'scaleY(1)'}
