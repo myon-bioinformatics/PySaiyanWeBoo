@@ -950,30 +950,32 @@ class DoorTests(unittest.TestCase):
 
     def test_a_door_names_its_pages_by_the_headings_above_them(self):
         """🚪 page_doors reads a page's one-step links with the headings they stand under (three names at most: path's two and the
-        label), and the door groups them: the first heading is the group, the second leads the name. A card's first link is the card;
-        a heading's own link is the heading; a #part of the page, another scheme and a second link to an address are left out."""
+        label), and the door groups them: the first heading is the group, the second leads the name. A heading's own link and one
+        that only says to go (開く →) are the heading's place; a heading holds for the element it stands in; a #part of the page,
+        another scheme and a second link to an address are left out."""
         page = ('<body><h1>Site</h1><a href="https://x.example/me">🐦 X</a><a href="#tools">skip</a><script>var a = "<a href=\'./no\'>";</script>'
                 '<h2>🚀 Projects</h2><div id="root"></div><template><article><h3><a href="https://github.com/me/aoi">Aoi</a></h3>'
                 '<a href="https://me.example/aoi/">🌐 Pages</a></article></template>'
                 '<h2>🧰 Tools</h2><article><h3>🪐 仮想エリア</h3><p>text</p><a href="./tools/#worlds">開く →</a><a href="./tools/#tokyo">🗼 パラレル東京 →</a></article>'
                 '<article><h3>🎞 GIF工房</h3><a href="./tools/#gif">開く →</a><a href="./tools/#gif">again</a><a href="mailto:a@b">m</a>'
-                '<a href="./plain.html">words only</a></article></body>')
+                '<a href="./plain.html">words only</a></article><ul><li><a href="https://me.example/list/">https://me.example/list/</a></ul></body>')
         doors = pysaiyanweboo.page_doors(page)
         self.assertEqual(doors, [
             {"emoji": "🐦", "label": "X", "href": "https://x.example/me"},
             {"emoji": "🚀", "label": "Aoi", "href": "https://github.com/me/aoi", "path": ["🚀 Projects"]},          # the heading's own link
             {"emoji": "🌐", "label": "Pages", "href": "https://me.example/aoi/", "path": ["🚀 Projects", "Aoi"]},
-            {"emoji": "🪐", "label": "仮想エリア", "href": "./tools/#worlds", "path": ["🧰 Tools"]},                # a card's first link is the card
+            {"emoji": "🪐", "label": "仮想エリア", "href": "./tools/#worlds", "path": ["🧰 Tools"]},                # 開く →: the card itself
             {"emoji": "🗼", "label": "パラレル東京", "href": "./tools/#tokyo", "path": ["🧰 Tools", "🪐 仮想エリア"]},
             {"emoji": "🎞", "label": "GIF工房", "href": "./tools/#gif", "path": ["🧰 Tools"]},
-            {"emoji": "🎞", "label": "words only", "href": "./plain.html", "path": ["🧰 Tools", "🎞 GIF工房"]}])     # its heading's emoji
+            {"emoji": "🎞", "label": "words only", "href": "./plain.html", "path": ["🧰 Tools", "🎞 GIF工房"]},      # its heading's emoji
+            {"emoji": "🧰", "label": "me.example/list", "href": "https://me.example/list/", "path": ["🧰 Tools"]}])  # the card ended: its <h3> no longer holds
         spec = {"schema": pysaiyanweboo.DOOR_SCHEMA, "k": 0, "pages": [{"emoji": "🏠", "label": "Home", "href": "./"}, *doors]}
         row = pysaiyanweboo.door_html(spec, compact=True)                   # 🎞 twice: pages under headings may share an emoji
         self.assertIn('<option value="./">🏠 Home</option><option value="https://x.example/me">🐦 X</option><optgroup label="🚀 Projects">'
                       '<option value="https://github.com/me/aoi">🚀 Aoi</option><option value="https://me.example/aoi/">Aoi › 🌐 Pages</option></optgroup>'
                       '<optgroup label="🧰 Tools"><option value="./tools/#worlds">🪐 仮想エリア</option>'
                       '<option value="./tools/#tokyo">🪐 仮想エリア › 🗼 パラレル東京</option>', row)
-        self.assertTrue(row.endswith('<option value="./plain.html">🎞 GIF工房 › 🎞 words only</option></optgroup></select></div>'))
+        self.assertIn('<option value="./plain.html">🎞 GIF工房 › 🎞 words only</option><option value="https://me.example/list/">🧰 me.example/list</option></optgroup></select></div>', row)
         self.assertEqual(pysaiyanweboo.emoji_path("🏠 → 🎞", pysaiyanweboo.door_validate(spec)["pages"]), ["./", "./tools/#gif"])   # the first that has it
         for bad in ([{"emoji": "🅰️", "label": "A", "href": "./a"}, {"emoji": "🅰️", "label": "B", "href": "./b"}],              # no path: one emoji each
                     [{"emoji": "🅰️", "label": "A", "href": "./a", "path": ["1", "2", "3"]}], [{"emoji": "🅰️", "label": "A", "href": "./a", "path": [""]}],

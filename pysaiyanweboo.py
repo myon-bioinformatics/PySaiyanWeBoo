@@ -8090,12 +8090,14 @@ def door_html(spec: Any, *, compact: bool = False, foot: bool = False, links: An
 
 
 class _DoorReader(HTMLParser):
-    """A page read in document order (a ``<template>``'s content where it stands): each link with the headings above it."""
+    """A page read in document order (a ``<template>``'s content where it stands): each link with the headings above it. A heading
+    holds for the element it stands in (a card's ``<h3>`` ends with the card)."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
-        self.headings: dict[int, list] = {}                                # level → [text, a link stands for it]
-        self.found: list[tuple[list[str], str, str]] = []                  # (headings above, label, href)
+        self.open: list[str] = []                                          # the elements open now
+        self.headings: dict[int, list] = {}                                # level → [text, depth of the element it stands in]
+        self.found: list[tuple[list, str, str, bool]] = []                 # (headings above, label, href, the heading's own link)
         self.quiet, self.heading, self.link, self.text = 0, 0, None, ""
 
     def handle_starttag(self, tag, attrs):
@@ -8104,12 +8106,17 @@ class _DoorReader(HTMLParser):
         elif re.fullmatch(r"h[1-6]", tag):
             self.heading, self.text = int(tag[1]), ""
             self.headings = {level: said for level, said in self.headings.items() if level < self.heading}
-            self.headings[self.heading] = ["", False]
+            self.headings[self.heading] = ["", len(self.open)]
         elif tag == "a" and dict(attrs).get("href"):
             said = dict(attrs)
-            self.link, self.text = [said["href"], said.get("aria-label") or said.get("title") or "", self.text], "" if not self.heading else self.text
+            self.link, self.text = [said["href"], said.get("aria-label") or said.get("title") or "", self.text], self.text if self.heading else ""
+        if tag not in ("area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"):
+            self.open.append(tag)
 
     def handle_endtag(self, tag):
+        if tag in self.open:                                               # an element left open (<p>, <li>) ends with the one around it
+            del self.open[len(self.open) - 1 - self.open[::-1].index(tag):]
+            self.headings = {level: said for level, said in self.headings.items() if said[1] <= len(self.open) or level == self.heading}
         if tag in ("script", "style"):
             self.quiet -= 1
         elif self.heading and tag == f"h{self.heading}":
@@ -8118,14 +8125,9 @@ class _DoorReader(HTMLParser):
         elif tag == "a" and self.link:
             href, named, before = self.link
             self.link = None
-            above = [said for level, said in sorted(self.headings.items()) if level > 1]
             label = " ".join(self.text.split()) or " ".join(named.split())
             self.text = self.text if self.heading else before
-            if above and (self.heading or not above[-1][1]):               # the heading's own link, or the first under it: a card's first link is the card
-                above[-1][1] = True
-                self.found.append(([said[0] for said in above[:-1]], above[-1], href))
-            else:
-                self.found.append(([said[0] for said in above], label, href))
+            self.found.append(([said for level, said in sorted(self.headings.items()) if level > 1], label, href, bool(self.heading)))
 
     def handle_data(self, data):
         if not self.quiet:
@@ -8135,17 +8137,20 @@ class _DoorReader(HTMLParser):
 def page_doors(page: str) -> list[dict[str, Any]]:
     """🚪 Every place a page leads to in one step, as a door's pages (``door_validate``: ``emoji``, ``label``, ``href`` and ``path``),
     read from the page itself, so a link added to it is a door: in the page's order, each address once (links to the page's own
-    ``#parts`` and other schemes left out). A page is named by the headings it stands under, three at most: ``path`` holds the
-    first two (``<h2>`` and below; an ``<h1>`` starts anew), and its ``label`` is the link's words, or the heading's when the link is
-    the heading's own or the first under it (a card's first link is the card). Its emoji is its label's, else its nearest heading's,
-    else 🔗. ``<template>`` content is read where it stands."""
+    ``#parts`` and other schemes left out). A page is named by the headings it stands under, three names at most: ``path`` holds
+    the first two (``<h2>`` and below, each for the element it stands in; an ``<h1>`` starts anew) and ``label`` the link's words.
+    A link that is its heading's place takes the heading's words, with the headings above as its ``path``: the heading's own link
+    (``<h3><a>``), and one that only says to go (``開く →``: words ending in →, no emoji). An address written out loses its
+    scheme. Its emoji is its label's, else its nearest heading's, else 🔗. ``<template>`` content is read where it stands."""
     reader = _DoorReader()
     reader.feed(page)
     mark = lambda words: next((token for token in words.split(" ")[:1] if token and not any(c.isascii() or c.isalnum() for c in token) and len(token) <= 16), "")
     pages, seen = [], set()
-    for above, label, href in reader.found:
-        label = label[0] if isinstance(label, list) else label             # the heading's own words
-        label = re.sub(r"\s*[→↗]\s*$", "", label or "").strip()
+    for above, label, href, own in reader.found:
+        above = [said[0] for said in above if said[0]]
+        if above and (own or (label.endswith("→") and not mark(label))):  # the heading's place
+            label = above.pop()
+        label = re.sub(r"^https?://", "", re.sub(r"\s*[→↗]\s*$", "", label)).strip().rstrip("/")
         try:
             href = _door_href(href)
         except ValueError:
@@ -8154,8 +8159,8 @@ def page_doors(page: str) -> list[dict[str, Any]]:
             continue
         seen.add(href)
         emoji = mark(label) or next((mark(heading) for heading in reversed(above) if mark(heading)), "") or "🔗"
-        words = label[len(mark(label)):].strip() or label
-        pages.append({"emoji": emoji, "label": words[:40], "href": href, **({"path": [heading[:60] for heading in above[:2]]} if above else {})})
+        pages.append({"emoji": emoji, "label": (label[len(mark(label)):].strip() or label)[:40], "href": href,
+                      **({"path": [heading[:60] for heading in above[:2]]} if above else {})})
     return pages
 
 
