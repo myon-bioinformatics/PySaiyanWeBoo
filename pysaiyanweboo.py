@@ -10403,22 +10403,33 @@ export function formatlabWorkspace(text){
  });
 }
 const slideStyle='\x3cstyle>body{margin:0 auto;max-width:72rem;padding:1rem;font:1.15rem system-ui}.fl-slide{box-sizing:border-box;min-height:50vh;margin:0 0 1rem;padding:clamp(1rem,5vw,4rem);border:1px solid #888;overflow-wrap:anywhere}.fl-slide img{max-width:100%}.fl-slide pre{white-space:pre-wrap}.fl-slide table{border-collapse:collapse}.fl-slide :is(th,td){border:1px solid #888;padding:.3em .5em}@media print{body{padding:0}.fl-slide{border:0;margin:0}.fl-slide+.fl-slide{break-before:page}}\x3c/style>';
-function formatlabSlides(source){
- const groups=[[]],lines=source.split(/\r\n|\r|\n/);
- let fence="";
- for(let i=0;i<lines.length;i++){
-  const line=lines[i],marker=/^ {0,3}(\x60{3,}|~{3,})(.*)$/.exec(line);
-  if(fence){
-   if(marker&&marker[1][0]===fence[0]&&marker[1].length>=fence.length&&!marker[2].trim())fence="";
-  }else if(marker)fence=marker[1];
-  else if(/^ {0,3}---[ 	]*$/.test(line)&&i>0&&!lines[i-1].trim()&&i+1<lines.length&&!lines[i+1].trim()){
-   if(groups.at(-1).some(part=>part.trim()))groups.push([]);
-   continue;
-  }
-  groups.at(-1).push(line);
+// markdown.split_slides is the source contract; the provider-owned fixture also
+// checks Ironmate's importer. Keep its lexical fence and setext behaviour here.
+export function markdownSlides(source){
+ const hr=new RegExp("^(?:"+rules.space+"*[-*_]){3,}"+rules.space+"*$"),heading=new RegExp("^(#{1,6})"+rules.space+"+(.*)$");
+ const rightSpace=new RegExp(rules.space+"+$"),setting=new RegExp("^[A-Za-z_][\\p{L}\\p{N}_ -]*:(?:"+rules.space+"|$)","u");
+ let lines=source.split(/\r\n|[\n\v\f\r\x1c-\x1e\x85\u2028\u2029]/);
+ if(lines[0]?.replace(rightSpace,"")==="---"){
+  const end=lines.findIndex((line,i)=>i>0&&["---","..."].includes(line.replace(rightSpace,"")));
+  if(end>=0&&lines.slice(1,end).some(line=>setting.test(line)))lines=lines.slice(end+1);
  }
- if(groups.length>1&&!groups.at(-1).some(line=>line.trim()))groups.pop();
- const slides=groups.map(lines=>markdownPreview(lines.join("\n")));
+ const groups=[[]];let fence="";
+ for(let i=0;i<lines.length;i++){
+  const line=lines[i],above=lines[i-1]||"",marker=pattern.fence.exec(line),inCode=!!fence||!!marker;
+  if(fence){if(line.startsWith(fence))fence=""}else if(marker)fence=marker[1];
+  const underline=trim(line).startsWith("-")&&!!trim(above)&&!hr.test(above)&&!pattern.fence.test(above);
+  if(hr.test(line)&&!inCode&&!underline)groups.push([]);else groups.at(-1).push(line);
+ }
+ const strip=text=>text.replace(/^\n+|\n+$/g,""),texts=groups.map(lines=>strip(lines.join("\n")));
+ while(texts.length&&!trim(texts[0]))texts.shift();
+ while(texts.length&&!trim(texts.at(-1)))texts.pop();
+ return texts.map(content=>{
+  const newline=content.indexOf("\n"),first=newline<0?content:content.slice(0,newline),match=heading.exec(first);
+  return {level:match?match[1].length:0,title:match?trim(match[2]):"",body:match?strip(newline<0?"":content.slice(newline+1)):content,content};
+ });
+}
+function formatlabSlides(source){
+ const slides=markdownSlides(source).map(({content})=>markdownPreview(content));
  return {body:slides.map(({body})=>'\x3csection class="fl-slide">'+body+"\x3c/section>").join("\n"),refs:slides.flatMap(slide=>slide.refs)};
 }
 function save(name,text,type){const a=document.createElement("a"),url=URL.createObjectURL(new Blob([text],{type}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}

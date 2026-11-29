@@ -9380,6 +9380,15 @@ def test_formatlab_browser_module_matches_upstream_contract():
     assert results == [{key: c[key] for key in ("body", "refs")} for c in cases]
 
 
+def test_formatlab_slide_boundaries_match_the_published_markdown_contract():
+    cases = json.loads((ROOT / "tests/fixtures/formatlab-slide-split.json").read_text(encoding="utf-8"))["cases"]
+    script = ('import {markdownSlides} from "./js/formatlab.js";'
+              'console.log(JSON.stringify(JSON.parse(process.argv[2]).map(markdownSlides)))')
+    results = json.loads(node_js(script, json.dumps([case["input"] for case in cases])).stdout)
+    for case, result in zip(cases, results, strict=True):
+        assert result == case["expected"], case["id"]
+
+
 def test_formatlab_is_one_component_with_its_clis_beside_it():
     files = {"inspect": "inspect_format.py", "bench": "pptx_bench.py", "verify": "verify.py", "bundle": "format-lab.zip"}
     parts = ui.component_parts("formatlab", files=files)
