@@ -6858,6 +6858,7 @@ def args_for(name):
     return {"dial": (("level",), {"maximum": 11, "label": "Level"}), "door": ((ui.example_data("door"),), {}), "source": ((source_spec,), {}), "showcase": ((ui.example_data("showcase"),), {}),
             "front": (("<p>main</p>", [room]), {"title": "Front"}), "scroll": (("<button>a</button>",), {"label": "Views"}), "repository-diagnostics": (("myon-bioinformatics/web-ui",), {}),
             "current-item": ((["Prepare", "Verify"],), {"index": 0}),
+            "switch": (("Wi-Fi",), {"id": "wifi"}),
             "stage": (('<svg viewBox="0 0 16 9"></svg>',), {"label": "Slide"}), "pager": ((5,), {"variant": "dpad"}),
             "table": (({"columns": ["page", "chromium"], "rows": [["index", {"text": "pass", "status": "pass"}]], "row_headers": True},), {}),
             "steps": (({"key": "demo/run", "steps": [{"id": "run", "title": "Run", "command": "python3 -S demo.py", "expect": "42"}]},), {}),
@@ -7538,6 +7539,33 @@ class ControlsTests(unittest.TestCase):
             lambda: ui.textarea(id='x', label='x', rows=0), lambda: ui.checkbox('x', id='x" onclick="x'),
         ):
             with self.assertRaises(ValueError): operation()
+
+    def test_switch_is_a_native_checkbox_with_the_switch_role(self):
+        """🔘 switch_html (#269 02): role="switch" on a native checkbox (its checked state is the aria-checked), on/off words beside it, Enter from switch.js."""
+        self.assertEqual(ui.switch_html('通知', id='notify'), (
+            '<label class="ui-switch" for="notify"><input class="ui-switch-input" type="checkbox" role="switch" id="notify" name="notify">'
+            '<span>通知</span><span class="ui-switch-state" aria-hidden="true" data-on="オン" data-off="オフ"></span></label>'))
+        hostile = '"><script>x</script>'
+        source = ui.switch_html(hostile, id='dark', checked=True, disabled=True, on=hostile, off='Off')
+        elements = Elements(source)
+        self.assertNotIn('script', [tag for tag, _ in elements.tags])
+        self.assertEqual([attrs for tag, attrs in elements.tags if tag == 'input'], [
+            {'class': 'ui-switch-input', 'type': 'checkbox', 'role': 'switch', 'id': 'dark', 'name': 'dark', 'checked': None, 'disabled': None}])
+        self.assertNotIn('aria-checked', source)                                     # the checkbox's own state; ARIA in HTML forbids repeating it
+        self.assertEqual(elements.tags[-1][1]['data-on'], hostile)
+        for kwargs in ({'id': 'a b'}, {'id': 'x', 'checked': 1}, {'id': 'x', 'disabled': 'yes'}, {'id': 'x', 'on': ''}, {'id': 'x', 'off': ' '}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                ui.switch_html('x', **kwargs)
+        with self.assertRaises(ValueError):
+            ui.switch_html('', id='x')
+        sheet, module = ui.css_source('switch.css'), ui.js_source('switch.js')
+        self.assertIn(sheet, ui.bundled_css())
+        self.assertNotIn('#', sheet)                                                 # colours are tokens only
+        self.assertIn('min-height:44px', sheet)                                      # a finger's target
+        self.assertIn('content:attr(data-on)', sheet)
+        self.assertIn('export function bindSwitchKeys(', module)
+        self.assertIn('if(typeof document!=="undefined")bindSwitchKeys();', module)
+        self.assertEqual(ui.COMPONENTS['switch'], {'html': 'switch_html', 'css': ('switch.css',), 'js': ('switch.js',)})
 
     def test_section_data_is_inert_and_duplicate_labels_have_distinct_values(self):
         body = '</script><script>danger()</script>&\u2028'

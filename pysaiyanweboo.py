@@ -3166,6 +3166,54 @@ def checkbox(label: str, *, id: str, checked: bool = False) -> str:
             f'{" checked" if checked else ""}> {escape(label)}</label>')
 
 
+def switch_html(label: str, *, id: str, checked: bool = False, disabled: bool = False, on: str = "オン", off: str = "オフ") -> str:
+    """🔘 An on/off switch (#269 02): a native checkbox with ``role="switch"``, so a click, a tap and Space toggle it and a form sends it
+    with no script, and the browser reports its state as ``aria-checked`` (ARIA in HTML leaves that to the checkbox: no attribute is written).
+    The whole label is the touch target; ``on`` / ``off`` are the words shown beside the track, so the state is not colour alone.
+    switch.js (it binds itself) adds Enter, which a checkbox ignores; switch.css draws the track. Text is escaped."""
+    identity = _element_id(id)
+    if not all(isinstance(text, str) and text.strip() for text in (label, on, off)):
+        raise ValueError("a switch needs a label and on/off words")
+    if type(checked) is not bool or type(disabled) is not bool:
+        raise ValueError("a switch's checked and disabled are booleans")
+    return (f'<label class="ui-switch" for="{identity}"><input class="ui-switch-input" type="checkbox" role="switch" id="{identity}" name="{identity}"'
+            f'{" checked" if checked else ""}{" disabled" if disabled else ""}><span>{escape(label)}</span>'
+            f'<span class="ui-switch-state" aria-hidden="true" data-on="{escape(on, quote=True)}" data-off="{escape(off, quote=True)}"></span></label>')
+
+
+_CSS["switch.css"] = (
+    # 🔘 switch_html: the checkbox itself is the track (appearance:none) and its ::before the knob; nothing moves over time, so there is no motion
+    # to reduce. The label row is at least 44px high for a finger; the on/off word comes from data-on / data-off.
+    "@layer components{.ui-switch{display:inline-flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;touch-action:manipulation}"
+    ".ui-switch-input{appearance:none;-webkit-appearance:none;flex:0 0 auto;position:relative;box-sizing:border-box;width:44px;height:24px;margin:0;"
+    "border:2px solid var(--ui-muted);border-radius:12px;background:var(--ui-panel);cursor:pointer}"
+    '.ui-switch-input::before{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--ui-muted)}'
+    ".ui-switch-input:checked{border-color:var(--ui-accent);background:var(--ui-accent)}.ui-switch-input:checked::before{left:22px;background:var(--ui-bg)}"
+    ".ui-switch-input:focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}"
+    ".ui-switch:has(.ui-switch-input:disabled){opacity:.5;cursor:default}.ui-switch-input:disabled{cursor:default}"
+    ".ui-switch-state{min-width:2em;color:var(--ui-muted);font-size:.875em}.ui-switch-state::before{content:attr(data-off)}"
+    ".ui-switch-input:checked~.ui-switch-state::before{content:attr(data-on)}"
+    "@media(forced-colors:active){.ui-switch-input{border-color:CanvasText}.ui-switch-input::before{background:CanvasText}"
+    ".ui-switch-input:checked{background:Highlight}}}\n")
+
+_JS["switch.js"] = r"""/* 🔘 switch_html (#269 02): the switch is a native checkbox with role="switch", so a click, a tap and Space already toggle it without this
+   module, and the browser reports its state as aria-checked. This adds Enter, which a checkbox ignores; a held key toggles once. Nothing stored or sent. */
+const bound=new WeakSet();
+export function bindSwitchKeys(root=document){
+  if(bound.has(root))return root;
+  bound.add(root);
+  root.addEventListener("keydown",event=>{
+    const target=event.target;
+    if(event.key!=="Enter"||event.repeat||event.altKey||event.ctrlKey||event.metaKey||!target.matches('input[type="checkbox"][role="switch"]')||target.disabled)return;
+    event.preventDefault();
+    target.click();
+  });
+  return root;
+}
+if(typeof document!=="undefined")bindSwitchKeys();
+"""
+
+
 def details(summary: str, text: str = "", *, open: bool = False, trusted_html: str | None = None) -> str:
     """Native disclosure, without JS. Pass renderer output via trusted_html explicitly."""
     body = f'<pre class="ui-output">{escape(text)}</pre>' if trusted_html is None else trusted_html
@@ -6235,6 +6283,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "seed-dial": {"html": "seed_dial_html", "css": (), "js": ("theme.js",), "mount": "bindSeed();"},
     "theme-switch": {"html": "theme_switch_html", "css": (), "js": ("theme.js",), "mount": "bindTheme();"},
     "labels-switch": {"html": "labels_switch_html", "css": (), "js": ("ui.js",), "mount": "bindLabels();"},
+    "switch": {"html": "switch_html", "css": ("switch.css",), "js": ("switch.js",)},
     "toolbar": {"html": "toolbar_html", "css": ("toolbar.css",), "js": ("ui.js",), "spec": "toolbar_validate"},
     "coordinates": {"html": "coordinates_html", "css": ("coordinates.css",), "js": ("coordinates.js",)},
     "door": {"html": "door_html", "css": ("door.css",), "js": ("door.js",)},
