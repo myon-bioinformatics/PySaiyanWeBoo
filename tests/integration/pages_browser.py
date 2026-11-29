@@ -2113,6 +2113,57 @@ class ShowcaseBrowserTests(unittest.TestCase):
 
 
 
+
+class CountBadgeBrowserTests(unittest.TestCase):
+    """🔔 count_badge_html (#269 投稿 2-13) on a phone (mobile-390x844) and a PC (desktop-1440x900): the accessible name includes
+    the count, the number is visible on the icon, and a keyboard user can reach a control that holds it."""
+
+    def test_the_count_is_read_on_both_sizes(self):
+        badge = ui.component_parts('count-badge', '🔔', 3, label='通知', id='news')
+        empty = ui.count_badge_html('📬', 0, label='メール')
+        huge = ui.count_badge_html('✉️', 1000, label='未読')
+        body = ('<main class="ui-page"><button type="button" class="ui-button" aria-labelledby="news">' + badge['html']
+                + '</button>' + empty + huge + '</main>')
+        server, origin = serve_pages({'badge.html': render_document(trusted_html=body, title='Count badge', css=bundled_css())})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    sizes = (('mobile-390x844', {'width': 390, 'height': 844}, True),
+                             ('desktop-1440x900', {'width': 1440, 'height': 900}, False))
+                    for name, viewport, touch in sizes:
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/badge.html')
+                            button = page.get_by_role('button', name='通知、3件')
+                            expect(button).to_have_count(1)
+                            expect(page.locator('#news .ui-count-badge-count')).to_have_text('3')
+                            self.assertTrue(page.locator('#news .ui-count-badge-count').is_visible())
+                            name_style = page.locator('#news .ui-count-badge-name').evaluate(
+                                "e => { const s = getComputedStyle(e); return [s.width, s.height, s.clipPath] }")
+                            self.assertEqual(name_style[0], '1px')
+                            self.assertEqual(name_style[1], '1px')
+                            self.assertIn('inset(50%)', name_style[2])
+                            names = page.evaluate("() => [...document.querySelectorAll('.ui-count-badge-name')].map(el => el.textContent)")
+                            self.assertEqual(names, ['通知、3件', 'メール、0件', '未読、1000件'])
+                            expect(page.locator('.ui-count-badge-count').nth(2)).to_have_text('1000')
+                            box = page.locator('#news').bounding_box()
+                            self.assertGreaterEqual(box['width'], 44)
+                            self.assertGreaterEqual(box['height'], 44)
+                            button.focus()
+                            self.assertTrue(page.evaluate("document.activeElement === document.querySelector('button')"))
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+                            self.assertEqual(errors, [])
+                            context.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
 class SkeletonBrowserTests(unittest.TestCase):
     """🦴 skeleton_html (#269 06) on a phone (mobile-390x844) and a PC (desktop-1440x900): the box is busy and says only its label, the bars keep
     text lines' pitch and stay inside the box, the media block keeps 16:9, the last bar is shorter, nothing moves, and the content takes its place."""
