@@ -1630,6 +1630,73 @@ class FormatLabBrowserTests(unittest.TestCase):
             server.shutdown()
 
 
+class BusyProgressBrowserTests(unittest.TestCase):
+    """⏳ busy_html (#269 04) and 📊 progress_html (#269 05) outside the chat, on a phone (mobile-390x844) and a PC (desktop-1440x900): the status line
+    is read while the region is aria-busy and says the done text after, the bar is a progressbar whose value, 0 and maximum reach the accessibility
+    tree, value / maximum is written beside it as given, and indeterminate drops the value. Pages without an import use the ui-busy / ui-progress events."""
+
+    def test_busy_and_progress_on_both_sizes(self):
+        busy = ui.component_parts('busy', '写真を読み込み中…', trusted_html='<ul id="photos"><li>1</li></ul>', done='読み込みました', id='photos-busy')
+        progress = ui.component_parts('progress', '書き出し', id='export', value=0, maximum=8)
+        body = ('<main class="ui-page">' + busy['html'] + progress['html'] + '</main>'
+                + ui.module_script(busy['js'] + 'window.setProgress=setProgress;'))
+        server, origin = serve_pages({'busy.html': render_document(trusted_html=body, title='Busy and progress', css=bundled_css())})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for name, viewport, touch in (('mobile-390x844', {'width': 390, 'height': 844}, True), ('desktop-1440x900', {'width': 1440, 'height': 900}, False)):
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/busy.html')
+                            cdp = context.new_cdp_session(page)
+                            def ax(role):
+                                nodes = [n for n in cdp.send('Accessibility.getFullAXTree')['nodes'] if n.get('role', {}).get('value') == role and not n.get('ignored')]
+                                return [{'name': n.get('name', {}).get('value'), 'value': n.get('value', {}).get('value'),
+                                         **{p['name']: p['value'].get('value') for p in n.get('properties', []) if p['name'] in ('valuemin', 'valuemax', 'busy')}} for n in nodes]
+                            fire = lambda selector, kind, detail: page.locator(selector).evaluate(
+                                '(e, [kind, detail]) => e.dispatchEvent(new CustomEvent(kind, {bubbles: true, detail}))', [kind, detail])
+                            status = page.get_by_role('status')
+                            expect(status).to_match_aria_snapshot('- status: 写真を読み込み中…')            # the mark is aria-hidden
+                            expect(page.locator('#photos-busy [data-ui-busy-body]')).to_have_attribute('aria-busy', 'true')
+                            self.assertTrue(page.locator('.ui-busy-mark').is_visible())
+                            fire('#photos', 'ui-busy', {'busy': False})   # an event from inside the region
+                            expect(status).to_match_aria_snapshot('- status: 読み込みました')
+                            expect(page.locator('#photos-busy [data-ui-busy-body]')).to_have_attribute('aria-busy', 'false')
+                            self.assertFalse(page.locator('.ui-busy-mark').is_visible())
+                            fire('#photos-busy', 'ui-busy', {'busy': True, 'text': 'もう一度…'})
+                            expect(status).to_match_aria_snapshot('- status: もう一度…')
+                            bar = page.get_by_role('progressbar', name='書き出し')
+                            expect(bar).to_have_count(1)
+                            text = page.locator('.ui-progress-text')
+                            expect(text).to_have_text('0 / 8')
+                            self.assertEqual(ax('progressbar'), [{'name': '書き出し', 'value': 0, 'valuemin': 0, 'valuemax': 8}])
+                            fire('#export', 'ui-progress', {'value': 3})
+                            expect(text).to_have_text('3 / 8')
+                            self.assertEqual(ax('progressbar')[0]['value'], 3)
+                            page.evaluate('setProgress(document.querySelector("[data-ui-progress]"), 0.1 + 0.2, 1)')
+                            expect(text).to_have_text('0.30000000000000004 / 1')                     # as given, never rounded
+                            fire('#export', 'ui-progress', {'value': None})
+                            expect(text).to_have_text('')
+                            self.assertTrue(page.locator('#export').evaluate('e => e.matches(":indeterminate") && !e.hasAttribute("value")'))
+                            self.assertIsNone(ax('progressbar')[0]['value'])                        # indeterminate: no aria-valuenow
+                            self.assertEqual(page.evaluate("() => { const box = document.querySelector('[data-ui-progress]'), out = []; "
+                                "for (const args of [[2, 0], [Number.NaN], [-1], [9]]) { try { setProgress(box, ...args) } catch (e) { out.push(e.name) } } return out }"), ['RangeError'] * 4)
+                            self.assertEqual(page.evaluate('getComputedStyle(document.querySelector("#export")).animationName'), 'none')
+                            width = page.locator('#export').bounding_box()['width']
+                            self.assertGreater(width, viewport['width'] / 2 if touch else 400)
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+                            self.assertEqual(errors, [])
+                            context.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+
+
 class TableBrowserTests(unittest.TestCase):
     """component_document("table", spec): an escaped table in its own scroller, styled by shell.css under every theme, no script.
     The GIF walks the themes and scrolls the table sideways on a phone; ``PSWB_GIFS="DIR [--prefix P] [--suffix S] [--timestamp] [--git-commit] [--force]"``
