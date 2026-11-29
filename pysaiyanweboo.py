@@ -10806,7 +10806,7 @@ export function bindPylab(root, {workerClient, Worker = globalThis.Worker} = {})
     if (room) $("load").click();
   }, "change");
   async function start() {
-    if (!cfg.sources) return;                                      // ⏸ nothing to run: the markup says so
+    if (!cfg.sources) return;                                      // nothing to run: the markup says so
     waiting++; busy();
     try {
       if (!globalThis.Plotly) await new Promise((ok, fail) => document.head.append(Object.assign(document.createElement("script"),
