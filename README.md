@@ -100,6 +100,8 @@ Place the button wherever needed and include the CSS and module once per page.
 
 `scroll_html(trusted_html, label=, kind="row"|"table")` marks a region that scrolls sideways; `scroll.js` (it binds itself, `bindScroll()`) adds ‹ › buttons, edge fades and, for tables, a second scrollbar on top, and `scroll.css` draws them from the tokens. It came from the parent repository's observatory, so pages do not keep their own copy: `component_parts("scroll", html, label=...)` gives the HTML, the stylesheet and the module from Python.
 
+🗂️ `rows_html(items, label=, delete=True, reorder=True)` is a list whose rows are deleted (🗑️) and moved one place (⬆️ ⬇️) with buttons: a tap, a click or Tab and Enter/Space, no swipe, drag or hover (#269 09, 20). `rows.js` (it binds itself, `bindRows()`) keeps the focus on the row, turns ⬆️ off on the first row and ⬇️ on the last, says the change in a live line and first sends a cancelable `ui-rows` event (`{action, key, from, to, order}`); `rows_step(order, action, index)` is the Python reference for its `rowsStep`. `component_parts("rows", items, label=...)` gives the HTML, `rows.css` and the module.
+
 App shell: `showcase_document(spec)` (`web-ui-showcase/1`, example in `EXAMPLES["showcase"]`, generated as `examples/showcase.html`) builds a header, a
 rail (256 px at 1200+, 80 px from 900) or bottom bar (narrower) and sections that switch through radio buttons: no reload, and no script for
 switching. Classes `ui-shell*`, `ui-rail*`, `ui-bottom-*`, `ui-icon-button`; the optional favorite button uses `bindToggles` from ui.js (memory only)

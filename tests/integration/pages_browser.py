@@ -1558,6 +1558,103 @@ class FormatLabBrowserTests(unittest.TestCase):
             server.shutdown()
 
 
+class RowsBrowserTests(unittest.TestCase):
+    """component_document("rows", items, label=...) (#269 09, 20): on a phone (390x844, taps) and a PC (1440x900, clicks and keys) the same
+    buttons delete and move rows; the focus stays on the row's button, the ends turn off, the live line says what changed and the page
+    can refuse a change through the cancelable ``ui-rows`` event."""
+
+    def order(self, page):
+        return page.eval_on_selector_all('[data-ui-row]', 'rows => rows.map(r => r.dataset.uiRow)')
+
+    def test_rows_delete_and_move_by_tap_click_and_keys_at_both_sizes(self):
+        from pysaiyanweboo import component_document
+        html = component_document('rows', ['Alpha', 'Beta <b>', 'Gamma', 'Delta' + 'wide' * 40], label='Layers', document_title='Rows')
+        parts = ui.component_parts('rows', ['One', 'Two'], label='Linked')
+        linked = ui.render_document(trusted_html='<main class="ui-page">' + parts['html'] + '</main><script type="module">import {bindRows, refreshRows} from "./rows.js";'
+                                    'window.rowsApi = {bindRows, refreshRows};</script>', title='Rows', css=ui.bundled_css() + parts['css'])
+        server, origin = serve_pages({'rows.html': html, 'linked.html': linked, 'rows.js': parts['js']})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for viewport, touch in (({'width': 390, 'height': 844}, True), ({'width': 1440, 'height': 900}, False)):
+                        with self.subTest(viewport=viewport):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors, seen = [], []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/rows.html')
+                            page.evaluate("document.addEventListener('ui-rows', e => window.seen = [...(window.seen || []), e.detail])")
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), viewport['width'])
+                            sizes = page.eval_on_selector_all('.ui-row-act', 'bs => bs.map(b => { const r = b.getBoundingClientRect(); return [r.width, r.height] })')
+                            self.assertEqual(len(sizes), 12)
+                            self.assertTrue(all(w >= 44 and h >= 44 for w, h in sizes), sizes)
+                            press = (lambda locator: locator.tap()) if touch else (lambda locator: locator.click())
+                            row = lambda key: page.locator(f'[data-ui-row="{key}"]')
+                            expect(row('0').locator('[data-ui-row-act="up"]')).to_be_disabled()
+                            expect(row('3').locator('[data-ui-row-act="down"]')).to_be_disabled()
+                            press(row('0').locator('[data-ui-row-act="down"]'))                         # ⬇️ Alpha: one place down
+                            self.assertEqual(self.order(page), ['1', '0', '2', '3'])
+                            expect(row('0').locator('[data-ui-row-act="down"]')).to_be_focused()
+                            expect(row('0').locator('[data-ui-row-act="up"]')).to_be_enabled()
+                            expect(row('1').locator('[data-ui-row-act="up"]')).to_be_disabled()
+                            expect(page.locator('[data-ui-rows-news]')).to_have_text('Moved: Alpha (2/4)')
+                            page.keyboard.press('Shift+Tab')                                            # keys: back to ⬆️ Alpha, Enter, then Space
+                            expect(row('0').locator('[data-ui-row-act="up"]')).to_be_focused()
+                            page.keyboard.press('Enter')
+                            self.assertEqual(self.order(page), ['0', '1', '2', '3'])
+                            expect(row('0').locator('[data-ui-row-act="down"]')).to_be_focused()           # ⬆️ is off at the top: the focus goes to ⬇️
+                            page.keyboard.press('Space')
+                            self.assertEqual(self.order(page), ['1', '0', '2', '3'])
+                            press(row('2').locator('[data-ui-row-act="down"]'))
+                            self.assertEqual(self.order(page), ['1', '0', '3', '2'])
+                            expect(row('2').locator('[data-ui-row-act="up"]')).to_be_focused()           # ⬇️ is off at the bottom: the focus goes to ⬆️
+                            expect(page.locator('[data-ui-rows-news]')).to_have_text('Moved: Gamma (4/4)')
+                            page.evaluate("document.addEventListener('ui-rows', e => { if (e.detail.key === '3') e.preventDefault() }, {once: true})")
+                            press(row('3').locator('[data-ui-row-act="delete"]'))                       # the page says no: nothing changes
+                            self.assertEqual(self.order(page), ['1', '0', '3', '2'])
+                            press(row('0').locator('[data-ui-row-act="delete"]'))                       # 🗑️ Alpha: the next row's 🗑️ takes the focus
+                            self.assertEqual(self.order(page), ['1', '3', '2'])
+                            expect(row('3').locator('[data-ui-row-act="delete"]')).to_be_focused()
+                            expect(page.locator('[data-ui-rows-news]')).to_have_text('Deleted: Alpha')
+                            page.keyboard.press('Enter')                                                # 🗑️ by key
+                            press(row('2').locator('[data-ui-row-act="delete"]'))                       # the last row: the row above takes the focus
+                            self.assertEqual(self.order(page), ['1'])
+                            expect(row('1').locator('[data-ui-row-act="delete"]')).to_be_focused()
+                            expect(row('1').locator('[data-ui-row-act="up"]')).to_be_disabled()
+                            expect(row('1').locator('[data-ui-row-act="down"]')).to_be_disabled()
+                            expect(page.locator('[data-ui-rows-news]')).to_have_text('Deleted: Gamma')
+                            press(row('1').locator('[data-ui-row-act="delete"]'))                       # none left: the list keeps the focus
+                            self.assertEqual(self.order(page), [])
+                            expect(page.locator('.ui-rows-list')).to_be_focused()
+                            expect(page.locator('[data-ui-rows-news]')).to_have_text('Deleted: Beta <b>')
+                            seen = page.evaluate('window.seen')
+                            self.assertEqual([(d['action'], d['key'], d['from'], d['to']) for d in seen],
+                                             [('down', '0', 0, 1), ('up', '0', 1, 0), ('down', '0', 0, 1), ('down', '2', 2, 3), ('delete', '3', 2, -1),
+                                              ('delete', '0', 1, -1), ('delete', '3', 1, -1), ('delete', '2', 1, -1), ('delete', '1', 0, -1)])
+                            self.assertEqual(seen[0]['order'], ['1', '0', '2', '3'])
+                            self.assertEqual(errors, [])
+                            context.close()
+                    page = browser.new_page(viewport={'width': 390, 'height': 844})          # a page that links rows.js and adds a row itself
+                    errors = []
+                    page.on('pageerror', lambda error: errors.append(str(error)))
+                    page.goto(origin + '/linked.html')
+                    page.wait_for_function('window.rowsApi')
+                    page.evaluate("""() => { const list = document.querySelector('.ui-rows-list'), row = list.lastElementChild.cloneNode(true);
+                                             row.dataset.uiRow = 'new'; row.querySelector('.ui-row-text').textContent = 'Three'; list.append(row);
+                                             rowsApi.refreshRows(document.querySelector('[data-ui-rows]')); rowsApi.bindRows(); rowsApi.bindRows(document); }""")
+                    expect(page.locator('[data-ui-row="1"] [data-ui-row-act="down"]')).to_be_enabled()
+                    expect(page.locator('[data-ui-row="new"] [data-ui-row-act="down"]')).to_be_disabled()
+                    page.locator('[data-ui-row="0"] [data-ui-row-act="down"]').click()               # bound once: one click is one place
+                    self.assertEqual(self.order(page), ['1', '0', 'new'])
+                    self.assertEqual(errors, [])
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
 class TableBrowserTests(unittest.TestCase):
     """component_document("table", spec): an escaped table in its own scroller, styled by shell.css under every theme, no script.
     The GIF walks the themes and scrolls the table sideways on a phone; ``PSWB_GIFS="DIR [--prefix P] [--suffix S] [--timestamp] [--git-commit] [--force]"``
