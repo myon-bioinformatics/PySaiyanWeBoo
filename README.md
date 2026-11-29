@@ -102,6 +102,8 @@ Place the button wherever needed and include the CSS and module once per page.
 
 🗂️ `rows_html(items, label=, delete=True, reorder=True)` is a list whose rows are deleted (🗑️) and moved one place (⬆️ ⬇️) with buttons: a tap, a click or Tab and Enter/Space, no swipe, drag or hover (#269 09, 20). `rows.js` (it binds itself, `bindRows()`) keeps the focus on the row, turns ⬆️ off on the first row and ⬇️ on the last, says the change in a live line and first sends a cancelable `ui-rows` event (`{action, key, from, to, order}`); `rows_step(order, action, index)` is the Python reference for its `rowsStep`. `component_parts("rows", items, label=...)` gives the HTML, `rows.css` and the module.
 
+🪟 `sheet_html(trusted_html, id=, title=, open_label="Open", close_label="Close")` is a button and the bottom sheet it opens: a modal `<dialog>` held to the bottom edge, full width on a phone and up to 640px in the middle on a PC (#269 15). `sheet.js` (it binds itself, `bindSheets()`; `openSheet(dialog)` opens one from a script) keeps Tab and Shift+Tab inside it; ✕ (a `method="dialog"` form, so it works with no script too), Esc and a tap or click on the backdrop close it, and the focus goes back to the button. `component_parts("sheet", html, id=..., title=...)` gives the HTML, `sheet.css` and the module.
+
 App shell: `showcase_document(spec)` (`web-ui-showcase/1`, example in `EXAMPLES["showcase"]`, generated as `examples/showcase.html`) builds a header, a
 rail (256 px at 1200+, 80 px from 900) or bottom bar (narrower) and sections that switch through radio buttons: no reload, and no script for
 switching. Classes `ui-shell*`, `ui-rail*`, `ui-bottom-*`, `ui-icon-button`; the optional favorite button uses `bindToggles` from ui.js (memory only)
@@ -841,7 +843,7 @@ waits); ▶️ does not tick while the lab is hidden. The module is the lab (git
 reactions on every bubble. The answer is the page's own: `webUiChat.bindChat(document, {respond})[0]` gives the controller (`say`, `bubble`, `ready`,
 `status`, `react`), and `respond(text, reply)` returns trusted HTML or writes through `reply.text()` / `reply.html()` while it streams.
 ⏳ `status(text, part)` shows a gauge under the line while something loads: `{value, max}` says how far, `{}` only that it is at work (no made-up
-percentage), and `status(text)` takes the gauge away. Reactions stay in
+percentage), and `status(text)` takes the gauge away. The gauge is the shared progress bar (`progress_html`'s look, busy.css); the status line is its label. Reactions stay in
 the page (`chat_react` in Python is the rule, `chatReact` in chat.js its twin) and every change is a `ui-chat-react` event, for a relay to share.
 🔗 `chat_html(share=True)`: your bubbles get 🔗, which puts the link to that message in the address bar and on the clipboard (✅, or 📋 where copying is
 refused) with a `ui-chat-link` event, and a page opened as `chat_link("chat.html", "/onto ギター")` (`chat.html#%2Fonto%20…`, `chatLink` in chat.js) sends

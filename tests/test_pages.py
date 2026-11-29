@@ -850,7 +850,7 @@ class ChatTests(unittest.TestCase):
                     {"reactions": ()}, {"reactions": ("👍", "👍")}, {"reactions": ("",)}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 pysaiyanweboo.chat_html(**bad)
-        self.assertEqual(pysaiyanweboo.components()["chat"], {"html": "chat_html", "css": ["chat.css"], "js": ["chat.js"], "mount": "", "classic": False})
+        self.assertEqual(pysaiyanweboo.components()["chat"], {"html": "chat_html", "css": ["chat.css", "busy.css"], "js": ["chat.js"], "mount": "", "classic": False})   # busy.css: the status gauge is the shared progress bar
         page = pysaiyanweboo.component_document("chat", chips=("/help",))
         self.assertIn("globalThis.webUiChat", page)
         self.assertIn(".ui-chat-reaction[aria-pressed=true]", page)
@@ -6876,6 +6876,7 @@ def args_for(name):
             "steps": (({"key": "demo/run", "steps": [{"id": "run", "title": "Run", "command": "python3 -S demo.py", "expect": "42"}]},), {}),
             "tabs": (([("About", "<p>a</p>"), ("Skills", "<p>b</p>")],), {"id": "profile"}),
             "toolbar": ((_TOOLBAR,), {"candidates_id": "cands"}),
+            "sheet": (("<p>Pick one</p>",), {"id": "pick", "title": "Pick"}),
             "views": (([{"source": "tools/#a", "document": "<p>a</p>", "about": "A."}],), {"home": {"title": "🧰"}}),
             "journal": (({"id": "j", "fields": [{"name": "at", "label": "📅", "kind": "datetime"}, {"name": "what", "label": "📝", "kind": "text"}]},), {}),
             "rows": ((["Alpha", "Beta"],), {"label": "Layers"}),
@@ -7032,6 +7033,30 @@ def test_the_chrome_refuses(spec, word):
         ui.chrome_validate(spec)
 
 
+def test_the_bottom_sheet_is_a_button_and_a_modal_dialog_that_closes_without_a_script():
+    """🪟 sheet_html (#269 15): a button with aria-haspopup/aria-controls, a <dialog> named by its heading, ✕ in a method=dialog form."""
+    html = ui.sheet_html('<p>Share <b>now</b></p>', id="share", title="Share <it>", open_label="📤 Share", close_label="閉じる")
+    assert html == ('<button type="button" class="ui-button ui-sheet-open" data-ui-sheet-open="share" aria-haspopup="dialog" aria-controls="share">📤 Share</button>'
+                    '<dialog class="ui-sheet" id="share" aria-labelledby="share-title" data-ui-sheet><div class="ui-sheet-head">'
+                    '<h2 class="ui-sheet-title" id="share-title">Share &lt;it&gt;</h2><form method="dialog">'
+                    '<button class="ui-sheet-close" value="close" aria-label="閉じる" title="閉じる">✕</button></form></div>'
+                    '<div class="ui-sheet-body"><p>Share <b>now</b></p></div></dialog>')
+    plain = ui.sheet_html("", id="s", title="T")
+    assert ">Open</button>" in plain and 'aria-label="Close" title="Close">✕' in plain and '<div class="ui-sheet-body"></div>' in plain
+    parts = ui.component_parts("sheet", "<p>x</p>", id="s", title="T")
+    assert parts["css"] == ui.css_source("sheet.css") and parts["js"] == ui.js_source("sheet.js") and parts["js"].rstrip().endswith("bindSheets();\n}")
+    assert "inset:auto 0 0 0" in parts["css"] and "min-width:44px;min-height:44px" in parts["css"] and ":hover" not in parts["css"]
+
+
+@pytest.mark.parametrize("args,kwargs,word", [
+    ((None,), {}, "trusted HTML"), (("",), {"title": " "}, "title is"), (("",), {"title": 1}, "title is"),
+    (("",), {"open_label": ""}, "open_label is"), (("",), {"close_label": None}, "close_label is"), (("",), {"id": "1x"}, "element id"),
+])
+def test_the_bottom_sheet_refuses(args, kwargs, word):
+    with pytest.raises(ValueError, match=re.escape(word)):
+        ui.sheet_html(*args, **{"id": "s", "title": "T", **kwargs})
+
+
 def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
     """💬 a tool of kind ``chat``: its panel holds chat_html (named after the chrome), with ✕; the parts bring chat.css and chat.js then,
     and only then."""
@@ -7043,13 +7068,14 @@ def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
     assert '<button type="button" data-chat-shut aria-label="閉じる" title="閉じる" data-t="close">✕</button><section class="ui-chat" id="site-chat" data-ui-chat' in side
     assert 'placeholder="やり方を聞く"' in side and 'data-chat-say="このページの使い方は？">❓ 使い方</button>' in side
     assert 'data-chat-send disabled>⏳</button>' in side and '<p class="ui-muted" role="status" data-chat-status>⏳</p>' in side
-    assert ui.css_source("chat.css") in parts["css"] and "globalThis.webUiChat=" in parts["js"] and parts["js"].rstrip().endswith("bindChrome();")
+    assert ui.css_source("chat.css") + ui.css_source("busy.css") in parts["css"] and "globalThis.webUiChat=" in parts["js"] and parts["js"].rstrip().endswith("bindChrome();")
     plain = ui.component_parts("chrome", {"tools": {"🗼": {"body": "x"}}})
     assert ".ui-chat-log" not in plain["css"].replace("[data-menu=chat] .ui-chat-log", "") and "webUiChat" not in plain["js"]
     assert ui.chrome_validate({"tools": {"💬": {"chat": {}}}})["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": []}
     # ⏳ the chat's emoji wears the status line's first sign, and status(text, part) puts a gauge under the line
-    assert "summary[data-mark]:not([data-mark=''])::after{content:attr(data-mark)" in parts["css"] and ".ui-chat-progress{width:100%;height:8px" in parts["css"]
+    assert "summary[data-mark]:not([data-mark=''])::after{content:attr(data-mark)" in parts["css"] and ".ui-progress-bar{" in parts["css"] and ".ui-chat-progress" not in parts["css"]   # (the shared progress bar)
     assert "talk.firstElementChild.dataset.mark=" in parts["js"] and 'chat.status=(text,part)=>' in parts["js"]
+    assert 'className:"ui-progress-bar"' in parts["js"] and ui.component_parts("chat")["css"] == ui.css_source("chat.css") + ui.css_source("busy.css")
 
 
 def test_the_chrome_takes_actions_and_rows_for_settings_and_this_screen():

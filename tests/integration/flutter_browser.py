@@ -13,21 +13,21 @@ from support import serve_directory
 class SuccessorBrowser(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.tmp=tempfile.TemporaryDirectory()
-        u.write_site(cls.tmp.name)
-        fixture = Path(cls.tmp.name) / 'examples' / '_composition-fixture.html'
+        site = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
+        u.write_site(site)
+        fixture = site / 'examples' / '_composition-fixture.html'
         fixture.write_text(u.studio_document(), encoding='utf-8')
         assets=ROOT/'build/site/vendor'  # successor-studios.yml builds it there
         if not (assets/'tone-studio.min.js').is_file():
             raise RuntimeError('Build the optional audio asset before this acceptance suite')
-        shutil.copytree(assets,Path(cls.tmp.name)/'vendor',dirs_exist_ok=True)
-        cls.server,cls.origin=serve_directory(cls.tmp.name)
-        cls.pw=sync_playwright().start()
-        cls.browser=getattr(cls.pw,os.environ.get('PSWB_BROWSER','chromium')).launch(headless=True)
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.browser.close();cls.pw.stop();cls.server.shutdown();cls.server.server_close();cls.tmp.cleanup()
+        shutil.copytree(assets, site / 'vendor', dirs_exist_ok=True)
+        server, cls.origin = serve_directory(site)
+        cls.addClassCleanup(server.server_close)
+        cls.addClassCleanup(server.shutdown)
+        playwright = cls.enterClassContext(sync_playwright())
+        engine = getattr(playwright, os.environ.get('PSWB_BROWSER', 'chromium'))
+        cls.browser = engine.launch(headless=True)
+        cls.addClassCleanup(cls.browser.close)
 
     def test_garden_rewards_replay_undo_and_irony_on_phones(self):
         for width in (320,390,1280):

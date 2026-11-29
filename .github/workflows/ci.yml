@@ -33,6 +33,20 @@ jobs:
       - name: Verify minimum Python page syntax and rendering
         run: python -S -m unittest discover -s tests -p test_pages.py -v -k PageHeadingCompatibilityTests
 
+      - name: Compare guide HTML with Python 3.15
+        shell: bash
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          page_dir=$(mktemp -d "${RUNNER_TEMP}/pswb-guide.XXXXXX")
+          trap 'rm -rf -- "$page_dir"' EXIT
+          args=(pysaiyanweboo.py --page docs/guide.page.json --repository "$GITHUB_REPOSITORY")
+          uv run --no-project --python 3.15 python -S "${args[@]}" > "$page_dir/python-3.15.html"
+          uv run --no-project --python 3.12 python -S "${args[@]}" > "$page_dir/python-3.12.html"
+          python -S "${args[@]}" > "$page_dir/python-3.11.html"
+          diff -u "$page_dir/python-3.15.html" "$page_dir/python-3.12.html"
+          diff -u "$page_dir/python-3.15.html" "$page_dir/python-3.11.html"
+
   resolve-vendor:
     if: needs.changes.outputs.product_changed == 'true'
     needs: changes
