@@ -1160,6 +1160,60 @@ class FacetFilterBrowserTests(unittest.TestCase):
             server.shutdown()
 
 
+class RecordsInViewsBrowserTests(unittest.TestCase):
+    """records.js mounts a board when its view first opens (ui-chrome-view), binds each element once, and a state select sets its row's status."""
+
+    def test_a_board_in_a_view_filters_and_its_row_states_follow_the_select(self):
+        rows = [("a", "todo", "Ironmate"), ("b", "block", "Aoi")]
+        cells = [(name, ui.draft_select(ui.STEP_STATUSES, key=f"v:{name}", id=f"s-{name}", label="📍", selected=st, status=True))
+                 for name, st, _ in rows]
+        board = ui.records_board(ui.facet_filter("t", "repo", ["Ironmate", "Aoi"], id="repo", label="📦") + ui.status_filter("t", id="st")
+                                 + ui.records_io(filename="v.json") + ui.table(("name", "state"), cells, id="t", trusted_html=True,
+                                 row_statuses=[st for _, st, _ in rows], row_facets=[{"repo": [r]} for *_, r in rows]), id="b")
+        view = render_document(trusted_html=board, title="📋 board")
+        parts = ui.component_parts("views", [{"source": "index.html#board", "document": view}], at="index.html")
+        page = render_document(trusted_html=parts["html"] + '<script type="module" src="r.js"></script>' + ui.module_script(parts["js"]) +
+                               ui.module_script('import {mount} from "./r.js";mount(document);mount(document);'), title="views", css=ui.bundled_css() + parts["css"])
+        server, origin = serve_pages({"index.html": page, "r.js": ui.js_source("records.js")})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    p = browser.new_page(viewport={"width": 392, "height": 800}, accept_downloads=True)
+                    errors = []
+                    p.on("pageerror", lambda error: errors.append(str(error)))
+                    p.goto(origin + "/index.html")
+                    cam = ui.GifCamera(p)
+                    cam.hold(400)
+                    p.goto(origin + "/index.html#board")
+                    expect(p.locator("#t")).to_be_visible()
+                    cam.hold(400)
+                    p.select_option("#st", "block")
+                    expect(p.locator("#t tbody tr:not([hidden])")).to_have_count(1)
+                    p.select_option("#s-b", "pass")                                   # the row's state moves: it leaves the block filter
+                    expect(p.locator("#t tbody tr:not([hidden])")).to_have_count(0)
+                    p.select_option("#st", "")
+                    p.select_option("#repo", "Aoi")
+                    expect(p.locator('#t tbody tr[data-status="pass"]:not([hidden])')).to_have_count(1)
+                    cam.hold(400)
+                    downloads = []
+                    p.on("download", lambda d: downloads.append(d))
+                    with p.expect_download() as first:
+                        p.click("[data-ui-export]")
+                    self.assertEqual(json.loads(Path(first.value.path()).read_text(encoding="utf-8"))["drafts"]["v:b"], "pass")
+                    p.wait_for_timeout(500)
+                    self.assertEqual(len(downloads), 1)                               # 🔁 mounted three times, bound once
+                    self.assertEqual(errors, [])
+                    gif = ui.encode_gif(cam.shots)
+                    self.assertTrue(gif.startswith(b"GIF89a"))
+                    if os.environ.get("PSWB_GIFS"):
+                        ui.gif_targets_from(os.environ["PSWB_GIFS"], ["component-records-views"])["component-records-views"].write_bytes(gif)
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+
+
 class FormatLabBrowserTests(unittest.TestCase):
     """component_document("formatlab"): the parent repository's format lab as one component. On a phone: the demo's round trip matches byte for byte,
     a broken Base64 shows where it differs and ↩️ mends it, a JSON document is checked, the references and the record are filled, and the workspace goes

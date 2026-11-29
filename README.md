@@ -634,6 +634,7 @@ every string escaped and every link relative or HTTPS, with a brand theme (`them
 (`layouts=`). `python -S pysaiyanweboo.py --example page` prints a spec; `--page spec.json [--brand brand.json --layouts
 page-layouts.json]` renders it from the shell or Node, so a report script owns only its data. 🏠 `--repository OWNER/REPO`
 puts the way back first (🏠 portfolio · 🐙 GitHub); `add_back_nav(page, "OWNER/REPO")` gives a page built some other way the same nav.
+📘 `--page docs/guide.page.json --site _site [--repository OWNER/REPO]` (`guide_site`) builds a repository's whole guide as the Pages workflow does — `index.html` and `guide.page.json`, the 🧩 機能全一覧 from the repository's own module unless `--features` / `--features-config` name others (`feature_modules`; `--features -` for none), 🤖 the `run: true` steps run, 📲 the home-screen icons when the icon is there — so a laptop builds what CI publishes.
 📲 `--home-screen DIR` (`home_screen(spec, DIR)`) makes the spec's icon into square, opaque `icon-180/192/512.png` and a `manifest.webmanifest` next to the page, and writes the spec back with `home` — the short name, the source's SHA-256 and each size as Base64 (a cache Python reads without decoding again) — so "Add to Home Screen" and shortcuts show the repository's own icon (iOS: `apple-touch-icon` 180 · Android / desktop: the manifest). No Pillow: nearest-neighbour scaling keeps pixel icons crisp.
 
 🧰 With the way back, `--repository` now gives the page the header, side and foot every page of the site carries, so a repository's
@@ -888,6 +889,11 @@ The rest of an operations page is parts too: `page_heading(title, eyebrow=, lead
 (the dated stamp beside a heading, such as the day the evidence was checked; a showcase section takes `eyebrow`, `links` and `stamp`),
 `download_json(data, id=, filename=)` (the data the page was built from, carried in the page with every `<` escaped, saved by records.js),
 and `row_statuses=` on `table()` / `data_table()` so `status_filter()` narrows table rows as it does runbook cards.
+🏷️ Facets narrow the same list together with the text and the state: items carry `data-facet-KEY` (`facet_value(values)`, or
+`row_facets=[{key: values}]` on `table()` / `data_table()`), `facet_filter(target, key, options, id=, label=)` is a select and
+`facet_toggle(target, key, id=, label=, off=)` a checkbox ("🕰️ show the past too" is `off="now"`). `draft_select(..., status=True)` makes
+a select the state of its card or table row. records.js binds each element once, and a board inside a `views_html` view mounts
+when the view first opens (load records.js before views.js); the parent's 🛰️ audit dashboard is built this way.
 
 <img src="docs/demo/component-operations.gif" width="240" alt="An audit view on a phone: a heading with its stamp, a notice, the table narrowed to failed rows by the state filter and by search, then the green and purple themes without a reload">
 

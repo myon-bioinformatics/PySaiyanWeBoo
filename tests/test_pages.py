@@ -8525,7 +8525,9 @@ assert.equal(records.applyDrafts(doc, { "r1:notes": "imported", unknown: "x" }),
 assert.equal(notes.value, "imported");
 assert.equal(memory.get("web-ui-drafts:r1:notes"), "imported");
 const bad = new Node({ "data-ui-draft": "<bad key>" }); bad.tag = "input"; doc.children.push(bad);
-assert.equal(records.bindDrafts(doc).length, 1, "keys outside the allowed charset are ignored");
+const later = new Node({ "data-ui-draft": "r2:notes" }); later.tag = "input"; doc.children.push(later);
+assert.deepEqual(records.bindDrafts(doc), [later], "🔁 each field is bound once; keys outside the allowed charset are ignored");
+assert.equal(records.mount(doc), doc);   // mounting again binds nothing twice
 // Cards as well as rows: [data-ui-item] children filtered by text and by data-status.
 const list = new Node({ id: "l" });
 const card = (text, status) => { const c = new Node({ "data-ui-item": "" }); c.textContent = text; c.attrs["data-status"] = status; return c; };
@@ -9368,5 +9370,16 @@ def test_facet_filters_name_their_target_key_and_values():
     assert 'type="checkbox"' in toggle and 'value="" data-ui-facet-off="now"' in toggle
     assert ui.facet_value(["CI失敗", "競合"]) == "CI失敗|競合" and ui.facet_value(['"<x>']) == "&quot;&lt;x&gt;"
     for bad in (lambda: ui.facet_value(["a|b"]), lambda: ui.facet_filter("q", "Repo", [], id="x", label="x"), lambda: ui.facet_toggle("q", "", id="x", label="x", off="a")):
+        with pytest.raises(ValueError):
+            bad()
+
+
+def test_table_rows_carry_facets_and_badges_their_status():
+    html = ui.table(("a",), [("x",), ("y",)], row_statuses=("todo", None), row_facets=({"repo": ["Ironmate"], "risk": ["CI失敗", "競合"]}, {}))
+    assert '<tr data-status="todo" data-facet-repo="Ironmate" data-facet-risk="CI失敗|競合"><td>x</td>' in html and "<tr><td>y</td>" in html
+    assert 'data-facet-repo' in ui.data_table(("a",), [("x",)], id="t", row_facets=({"repo": ["r"]},))
+    assert ui.badge("失敗", status="fail") == '<span class="ui-tag ui-fail">失敗</span>' and ui.badge("<b>") == '<span class="ui-tag">&lt;b&gt;</span>'
+    for bad in (lambda: ui.table(("a",), [("x",)], row_facets=()), lambda: ui.table(("a",), [("x",)], row_facets=({"Bad": ["v"]},)),
+                lambda: ui.badge("x", status="warn")):
         with pytest.raises(ValueError):
             bad()

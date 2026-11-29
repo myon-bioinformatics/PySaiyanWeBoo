@@ -49,11 +49,13 @@ function items(target){return target.tBodies?[...target.tBodies].flatMap(body=>[
 /** Show the items of target whose text has the query, whose data-status is status (when given) and, for each facets key with a value, whose data-facet-KEY lists it ("|" between values); returns the number still shown. */
 export function filterItems(target,query="",status="",facets={}){const q=String(query||"").trim().toLowerCase(),wanted=Object.entries(facets).filter(([,v])=>v);let shown=0;for(const item of items(target)){const hit=(!q||item.textContent.toLowerCase().includes(q))&&(!status||item.dataset.status===status)&&wanted.every(([k,v])=>(item.getAttribute("data-facet-"+k)||"").split("|").includes(v));item.hidden=!hit;if(hit)shown++}return shown}
 /** input[data-ui-filter="#target"] (text), select[data-ui-filter-status="#target"] (status) and the facets (select or checkbox[data-ui-filter-facet="#target"][data-ui-facet=KEY]: a select gives its value, a checkbox its value when checked and data-ui-facet-off when not) filter one target together; data-ui-filter-count="#out" receives the shown count. One run function per target. */
-export function bindFilter(root=document){const targets=new Map();for(const control of[...root.querySelectorAll("input[data-ui-filter]"),...root.querySelectorAll("select[data-ui-filter-status]"),...root.querySelectorAll("[data-ui-filter-facet]")]){const target=root.querySelector(control.dataset.uiFilter||control.dataset.uiFilterStatus||control.dataset.uiFilterFacet);if(!target)continue;const t=targets.get(target)||{text:null,status:null,count:null,facets:[]};targets.set(target,t);if(control.dataset.uiFilterFacet!==undefined)t.facets.push(control);else if(control.dataset.uiFilterStatus!==undefined)t.status=control;else t.text=control;if(control.dataset.uiFilterCount)t.count=root.querySelector(control.dataset.uiFilterCount)}const facet=c=>c.type==="checkbox"?(c.checked?c.value:c.dataset.uiFacetOff||""):c.value;return[...targets].map(([target,t])=>{const run=()=>{const n=filterItems(target,t.text?t.text.value:"",t.status?t.status.value:"",Object.fromEntries(t.facets.map(c=>[c.dataset.uiFacet,facet(c)])));if(t.count)t.count.textContent=String(n)};if(t.text)t.text.addEventListener("input",run);if(t.status)t.status.addEventListener("change",run);for(const c of t.facets)c.addEventListener("change",run);target.addEventListener("ui-status",run);run();return run})}
-/** select[data-ui-status] (a step's state) writes its value to the closest [data-ui-item] as data-status and its option's text to that item's [data-ui-status-tag], then tells the filters (event ui-status). */
-export function bindStatus(root=document){const fields=[...root.querySelectorAll("select[data-ui-status]")];for(const field of fields){const item=field.closest?field.closest("[data-ui-item]"):null;if(!item)continue;const tag=item.querySelector("[data-ui-status-tag]");const sync=()=>{item.dataset.status=field.value;const option=field.selectedOptions&&field.selectedOptions[0];if(tag)tag.textContent=option?option.textContent:field.value;item.dispatchEvent(new Event("ui-status",{bubbles:true}))};field.addEventListener("input",sync);field.addEventListener("change",sync);sync()}return fields}
+/** 🔁 Each element is bound once, whichever mount() reaches it first: a page may mount the document, then each view as it opens. */
+const bound={};const fresh=(kind,list)=>{const seen=bound[kind]||(bound[kind]=new WeakSet());return[...list].filter(e=>!seen.has(e)&&seen.add(e))};
+export function bindFilter(root=document){const targets=new Map();for(const control of fresh("filter",[...root.querySelectorAll("input[data-ui-filter]"),...root.querySelectorAll("select[data-ui-filter-status]"),...root.querySelectorAll("[data-ui-filter-facet]")])){const target=root.querySelector(control.dataset.uiFilter||control.dataset.uiFilterStatus||control.dataset.uiFilterFacet);if(!target)continue;const t=targets.get(target)||{text:null,status:null,count:null,facets:[]};targets.set(target,t);if(control.dataset.uiFilterFacet!==undefined)t.facets.push(control);else if(control.dataset.uiFilterStatus!==undefined)t.status=control;else t.text=control;if(control.dataset.uiFilterCount)t.count=root.querySelector(control.dataset.uiFilterCount)}const facet=c=>c.type==="checkbox"?(c.checked?c.value:c.dataset.uiFacetOff||""):c.value;return[...targets].map(([target,t])=>{const run=()=>{const n=filterItems(target,t.text?t.text.value:"",t.status?t.status.value:"",Object.fromEntries(t.facets.map(c=>[c.dataset.uiFacet,facet(c)])));if(t.count)t.count.textContent=String(n)};if(t.text)t.text.addEventListener("input",run);if(t.status)t.status.addEventListener("change",run);for(const c of t.facets)c.addEventListener("change",run);target.addEventListener("ui-status",run);run();return run})}
+/** select[data-ui-status] (a step's state) writes its value to the closest [data-ui-item] (or table row) as data-status and its option's text to that item's [data-ui-status-tag], then tells the filters (event ui-status). */
+export function bindStatus(root=document){const fields=fresh("status",root.querySelectorAll("select[data-ui-status]"));for(const field of fields){const item=field.closest?field.closest("[data-ui-item],tr"):null;if(!item)continue;const tag=item.querySelector("[data-ui-status-tag]");const sync=()=>{item.dataset.status=field.value;const option=field.selectedOptions&&field.selectedOptions[0];if(tag)tag.textContent=option?option.textContent:field.value;item.dispatchEvent(new Event("ui-status",{bubbles:true}))};field.addEventListener("input",sync);field.addEventListener("change",sync);sync()}return fields}
 /** Fields with data-ui-draft="key" restore from and save to localStorage under scope:key. Returns the bound fields. */
-export function bindDrafts(root=document,{scope="web-ui-drafts"}={}){const store=storage();const fields=[...root.querySelectorAll("[data-ui-draft]")].filter(f=>KEY.test(f.dataset.uiDraft));for(const field of fields){const key=scope+":"+field.dataset.uiDraft;const saved=store?store.getItem(key):null;if(saved!==null)assign(field,saved);field.addEventListener("input",()=>{try{if(store)store.setItem(key,value(field))}catch{}})}return fields}
+export function bindDrafts(root=document,{scope="web-ui-drafts"}={}){const store=storage();const fields=fresh("draft",root.querySelectorAll("[data-ui-draft]")).filter(f=>KEY.test(f.dataset.uiDraft));for(const field of fields){const key=scope+":"+field.dataset.uiDraft;const saved=store?store.getItem(key):null;if(saved!==null)assign(field,saved);field.addEventListener("input",()=>{try{if(store)store.setItem(key,value(field))}catch{}})}return fields}
 /** Non-empty draft values keyed by their data-ui-draft name. */
 export function collectDrafts(root=document){const out={};for(const field of root.querySelectorAll("[data-ui-draft]")){const text=value(field);if(text!=="")out[field.dataset.uiDraft]=text}return out}
 /** Apply {key: text} to the matching draft fields; unknown keys are ignored. Returns the number applied. */
@@ -61,13 +63,13 @@ export function applyDrafts(root,drafts){let n=0;if(!drafts||typeof drafts!=="ob
 /** Apply a file's drafts. When the board names its source (data-ui-records-source, a commit) and the file names another, the states (select[data-ui-status]) go back to their first option: records of another version are to be checked again. Returns "loaded", "stale" or "bad". */
 export function importDrafts(root,data){if(!data||typeof data!=="object"||Array.isArray(data))return"bad";const drafts=data.drafts&&typeof data.drafts==="object"?data.drafts:data;const board=root.matches&&root.matches("[data-ui-records-source]")?root:root.querySelector("[data-ui-records-source]");const source=board?board.dataset.uiRecordsSource:"";if(!applyDrafts(root,drafts))return"bad";if(!source||data.source===source)return"loaded";for(const field of root.querySelectorAll("select[data-ui-status][data-ui-draft]"))if(field.options&&field.options.length)assign(field,field.options[0].value);return"stale"}
 /** [data-ui-export] downloads the drafts as JSON (with the board's source when it names one); input[type=file][data-ui-import] reads such a file back; [data-ui-records-message] says how it went. */
-export function bindRecordsIO(root=document,{filename="records.json"}={}){const board=root.matches&&root.matches("[data-ui-records-source]")?root:root.querySelector("[data-ui-records-source]");const source=board?board.dataset.uiRecordsSource:undefined;const say=state=>{for(const out of root.querySelectorAll("[data-ui-records-message]")){const text=out.getAttribute("data-ui-msg-"+state);if(text!==null)out.textContent=text}};for(const button of root.querySelectorAll("[data-ui-export]"))button.addEventListener("click",()=>downloadText(button.dataset.uiExport||filename,JSON.stringify({schema:"web-ui-drafts/1",exported:new Date().toISOString(),...(source?{source}:{}),drafts:collectDrafts(root)},null,2)));for(const input of root.querySelectorAll("input[type=file][data-ui-import]"))input.addEventListener("change",async()=>{const file=input.files&&input.files[0];if(!file)return;let state="bad";try{state=importDrafts(root,JSON.parse(await file.text()))}catch{}say(state);input.value=""})}
+export function bindRecordsIO(root=document,{filename="records.json"}={}){const board=root.matches&&root.matches("[data-ui-records-source]")?root:root.querySelector("[data-ui-records-source]");const source=board?board.dataset.uiRecordsSource:undefined;const say=state=>{for(const out of root.querySelectorAll("[data-ui-records-message]")){const text=out.getAttribute("data-ui-msg-"+state);if(text!==null)out.textContent=text}};for(const button of fresh("export",root.querySelectorAll("[data-ui-export]")))button.addEventListener("click",()=>downloadText(button.dataset.uiExport||filename,JSON.stringify({schema:"web-ui-drafts/1",exported:new Date().toISOString(),...(source?{source}:{}),drafts:collectDrafts(root)},null,2)));for(const input of fresh("import",root.querySelectorAll("input[type=file][data-ui-import]")))input.addEventListener("change",async()=>{const file=input.files&&input.files[0];if(!file)return;let state="bad";try{state=importDrafts(root,JSON.parse(await file.text()))}catch{}say(state);input.value=""})}
 /** Save text as a file in the browser (a Blob link, revoked after the click). */
 export function downloadText(filename,text,type="application/json"){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 /** [data-ui-download="name.json"] saves the text of its data-ui-download-source (a <script type="application/json">) as that file. Returns the buttons. */
-export function bindDownloads(root=document){const buttons=[...root.querySelectorAll("[data-ui-download]")];for(const button of buttons){const source=root.querySelector(button.dataset.uiDownloadSource||"#none");if(source)button.addEventListener("click",()=>downloadText(button.dataset.uiDownload,source.textContent))}return buttons}
+export function bindDownloads(root=document){const buttons=fresh("download",root.querySelectorAll("[data-ui-download]"));for(const button of buttons){const source=root.querySelector(button.dataset.uiDownloadSource||"#none");if(source)button.addEventListener("click",()=>downloadText(button.dataset.uiDownload,source.textContent))}return buttons}
 /** select[data-ui-choice="name"] shows the [data-ui-choice-panel="name"] whose data-ui-choice-value is its value and hides the others (without JS every panel shows). With data-ui-draft the choice is kept like any draft. Returns the bound selects. */
-export function bindChoice(root=document){const fields=[...root.querySelectorAll("select[data-ui-choice]")];for(const field of fields){const panels=[...root.querySelectorAll("[data-ui-choice-panel]")].filter(p=>p.dataset.uiChoicePanel===field.dataset.uiChoice);const sync=()=>{for(const p of panels)p.hidden=p.dataset.uiChoiceValue!==field.value};field.addEventListener("change",sync);field.addEventListener("input",sync);sync()}return fields}
+export function bindChoice(root=document){const fields=fresh("choice",root.querySelectorAll("select[data-ui-choice]"));for(const field of fields){const panels=[...root.querySelectorAll("[data-ui-choice-panel]")].filter(p=>p.dataset.uiChoicePanel===field.dataset.uiChoice);const sync=()=>{for(const p of panels)p.hidden=p.dataset.uiChoiceValue!==field.value};field.addEventListener("change",sync);field.addEventListener("input",sync);sync()}return fields}
 /* 📦📜 A saved state as text, so a page can go on where it stopped on another device or after its storage is gone (no DOM, no storage: the
    page decides what its state is). saveText / saveState: portable JSON as one base64url line (copy it, keep it in a file) — or, with
    kinds, deflated when that is shorter and written as a spell (a Promise then: browsers deflate asynchronously). spellText / spellBytes:
@@ -123,6 +125,8 @@ export function bitsUnpack(layout,data){const total=layoutBits(layout),bits=[...
 /** Bind everything inside root; pages mark the board with data-ui-records (or carry a data download) so loading the module is enough. */
 export function mount(root=document,options={}){bindDrafts(root,options);bindChoice(root);bindStatus(root);bindFilter(root);bindRecordsIO(root,options);bindDownloads(root);return root}
 if(typeof document!=="undefined"&&(document.querySelector("[data-ui-records]")||document.querySelector("[data-ui-download]"))){const start=()=>mount(document);if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});else start()}
+/** 🧰 A view of views_html joins the page when it first opens (views.js says so with ui-chrome-view): its boards mount then. Load this module before views.js. */
+if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",event=>{const root=event.detail&&event.detail.root;if(root&&root.nodeType===1&&root.ownerDocument===document)mount(root)})
 """,
     "controls.js": r"""/* Provider-independent, text-only dropdown binding. No fetches or HTML input. */
 (function (root, factory) {
@@ -1063,8 +1067,8 @@ _CSS = {
     ),
     "tokens.css": r""":root{--ui-bg:#0d1117;--ui-panel:#101820;--ui-fg:#d1f7c4;--ui-muted:#8b949e;--ui-border:#58a6ff;--ui-accent:#7ee787;--ui-danger:#cf222e;--ui-radius:0;--ui-text:16px;--ui-space:1rem;--ui-max:960px;--ui-font:Meiryo,メイリオ,sans-serif;--ui-font-mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace}
 """,
-    "base.css": r"""@layer base{*{box-sizing:border-box}body{margin:0;background:var(--ui-bg);color:var(--ui-fg);font:var(--ui-text)/1.6 var(--ui-font)}pre,code,kbd,samp{font-family:var(--ui-font-mono)!important}.ui-page{max-width:var(--ui-max);margin:auto;padding:var(--ui-space)}.ui-title{overflow-wrap:anywhere}a{color:inherit}.ui-print-only{display:none}@media print{body{background:#fff;color:#000}.ui-page{max-width:none;padding:0}.ui-no-print{display:none}.ui-print-only{display:block}a{text-decoration:none}}@media(prefers-reduced-motion:reduce){*,::before,::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}}""",
-    "components.css": r"""@layer components{.ui-panel,.ui-card{background:var(--ui-panel);border:1px solid var(--ui-border);padding:var(--ui-space);margin:var(--ui-space) 0;border-radius:var(--ui-radius)}.ui-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.75rem}.ui-tag{display:inline-block;border:1px solid var(--ui-border);padding:.1rem .4rem}.ui-button,.ui-input,.ui-elements button,.ui-elements select,.ui-elements textarea,.ui-elements input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]){font:inherit;background:var(--ui-panel);color:var(--ui-fg);border:1px solid var(--ui-border);padding:.6rem;border-radius:var(--ui-radius)}.ui-button,.ui-elements button{cursor:pointer}.ui-button:hover,.ui-elements button:hover{border-color:var(--ui-accent)}.ui-button:disabled,.ui-elements button:disabled{opacity:.4;cursor:default}.ui-elements input[type=range],.ui-elements input[type=checkbox],.ui-elements input[type=radio]{accent-color:var(--ui-accent)}.ui-elements label{color:var(--ui-muted)}.ui-muted{color:var(--ui-muted)}.ui-back{margin:0 0 8px;font-size:.875rem}.ui-back .ui-links{margin:0}.ui-back a{color:var(--ui-muted);text-decoration:none}.ui-back a:hover,.ui-back a:focus-visible{color:var(--ui-accent);text-decoration:underline}.ui-output{font:inherit;white-space:pre-wrap;overflow:auto;background:#d8dee4;color:#161b22;border:1px solid #8c959f;border-radius:4px;padding:.75rem}pre code,.ui-output code{font-family:inherit;color:inherit}pre.ui-output code{background:transparent}@media(max-width:480px){.ui-page{padding:.75rem}.ui-grid{grid-template-columns:1fr}.ui-card,.ui-panel{margin:.75rem 0;padding:.75rem}}.ui-lightbox{border:1px solid var(--ui-border);background:var(--ui-panel);color:var(--ui-fg);padding:1rem;max-width:min(96vw,960px);max-height:96vh;border-radius:var(--ui-radius)}.ui-lightbox::backdrop{background:rgba(0,0,0,.72)}.ui-lightbox img{display:block;max-width:100%;max-height:calc(96vh - 8rem);margin:auto}.ui-lightbox-bar{display:flex;gap:.5rem;justify-content:space-between;margin-top:.75rem}body:has(.ui-lightbox[open]){overflow:hidden}.ui-table,.ui-elements table{border-collapse:collapse;width:100%}.ui-table th,.ui-table td,.ui-elements th,.ui-elements td{border-bottom:1px solid var(--ui-border);padding:.25rem .5rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}.ui-table th,.ui-elements th{color:var(--ui-muted);font-weight:500}.ui-table caption,.ui-elements caption{text-align:left;color:var(--ui-muted);padding:.25rem 0}.ui-pass{color:var(--ui-accent)}.ui-fail{color:var(--ui-danger)}.ui-changed{background:color-mix(in srgb,var(--ui-accent) 18%,transparent)}.ui-tag.ui-pass{border-color:var(--ui-accent)}.ui-tag.ui-fail{border-color:var(--ui-danger)}}
+    "base.css": r"""@layer base{*{box-sizing:border-box}body{margin:0;background:var(--ui-bg);color:var(--ui-fg);font:var(--ui-text)/1.6 var(--ui-font)}pre,code,kbd,samp{font-family:var(--ui-font-mono)!important}.ui-page{max-width:var(--ui-max);margin:auto;padding:var(--ui-space)}.ui-title,.ui-card{overflow-wrap:anywhere}a{color:inherit}.ui-print-only{display:none}@media print{body{background:#fff;color:#000}.ui-page{max-width:none;padding:0}.ui-no-print{display:none}.ui-print-only{display:block}a{text-decoration:none}}@media(prefers-reduced-motion:reduce){*,::before,::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}}""",
+    "components.css": r"""@layer components{.ui-panel,.ui-card{background:var(--ui-panel);border:1px solid var(--ui-border);padding:var(--ui-space);margin:var(--ui-space) 0;border-radius:var(--ui-radius)}.ui-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.75rem}.ui-tag{display:inline-block;border:1px solid var(--ui-border);padding:.1rem .4rem}.ui-button,.ui-input,.ui-elements button,.ui-elements select,.ui-elements textarea,.ui-elements input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]){font:inherit;background:var(--ui-panel);color:var(--ui-fg);border:1px solid var(--ui-border);padding:.6rem;border-radius:var(--ui-radius)}.ui-button,.ui-elements button{cursor:pointer}.ui-button:hover,.ui-elements button:hover{border-color:var(--ui-accent)}.ui-button:disabled,.ui-elements button:disabled{opacity:.4;cursor:default}.ui-elements input[type=range],.ui-elements input[type=checkbox],.ui-elements input[type=radio]{accent-color:var(--ui-accent)}.ui-elements label{color:var(--ui-muted)}.ui-muted{color:var(--ui-muted)}.ui-back{margin:0 0 8px;font-size:.875rem}.ui-back .ui-links{margin:0}.ui-back a{color:var(--ui-muted);text-decoration:none}.ui-back a:hover,.ui-back a:focus-visible{color:var(--ui-accent);text-decoration:underline}.ui-output{font:inherit;white-space:pre-wrap;overflow:auto;background:#d8dee4;color:#161b22;border:1px solid #8c959f;border-radius:4px;padding:.75rem}pre code,.ui-output code{font-family:inherit;color:inherit}pre.ui-output code{background:transparent}@media(max-width:480px){.ui-page{padding:.75rem}.ui-grid{grid-template-columns:minmax(0,1fr)}.ui-card,.ui-panel{margin:.75rem 0;padding:.75rem}}.ui-lightbox{border:1px solid var(--ui-border);background:var(--ui-panel);color:var(--ui-fg);padding:1rem;max-width:min(96vw,960px);max-height:96vh;border-radius:var(--ui-radius)}.ui-lightbox::backdrop{background:rgba(0,0,0,.72)}.ui-lightbox img{display:block;max-width:100%;max-height:calc(96vh - 8rem);margin:auto}.ui-lightbox-bar{display:flex;gap:.5rem;justify-content:space-between;margin-top:.75rem}body:has(.ui-lightbox[open]){overflow:hidden}.ui-table,.ui-elements table{border-collapse:collapse;width:100%}.ui-table th,.ui-table td,.ui-elements th,.ui-elements td{border-bottom:1px solid var(--ui-border);padding:.25rem .5rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}.ui-table th,.ui-elements th{color:var(--ui-muted);font-weight:500}.ui-table caption,.ui-elements caption{text-align:left;color:var(--ui-muted);padding:.25rem 0}.ui-pass{color:var(--ui-accent)}.ui-fail{color:var(--ui-danger)}.ui-changed{background:color-mix(in srgb,var(--ui-accent) 18%,transparent)}.ui-tag.ui-pass{border-color:var(--ui-accent)}.ui-tag.ui-fail{border-color:var(--ui-danger)}}
 body[data-ui-labels=words] [data-ui-word]{font-size:0}[data-ui-labels=words] [data-ui-word]::after{content:attr(data-ui-word);font-size:14px}[data-ui-group]~[data-ui-group]{border-top:1px dashed var(--ui-border);padding-top:8px}""",
     "matrix.css": r"""@layer components{.ui-matrix:has(>section:target)>section:not(:target){display:none}.ui-matrix>section{scroll-margin-top:16px}.ui-matrix-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--ui-matrix-col,160px),1fr));gap:var(--ui-matrix-gap,8px);padding:0;list-style:none}.ui-matrix-tiles li{border:1px solid var(--ui-border);padding:var(--ui-matrix-pad,8px);font-size:.8rem;overflow-wrap:anywhere}.ui-matrix-tiles img{display:block;width:100%;height:auto;margin:var(--ui-matrix-pad,8px) 0;background:#fff}.ui-matrix-tiles .is-missing{border-style:dashed;color:var(--ui-muted)}.ui-matrix-tiles .is-fail{outline:2px solid var(--ui-danger)}.ui-matrix-tiles .is-reference{outline:2px solid var(--ui-accent)}.ui-matrix-page>nav{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}.ui-matrix-page>nav .ui-button{white-space:nowrap;text-decoration:none}.ui-matrix a{overflow-wrap:anywhere}}
 """,
@@ -1129,7 +1133,7 @@ _CSS["records.css"] = ("@layer components{.ui-records table.ui-table{margin:8px 
                        ".ui-code{position:relative;margin:8px 0}.ui-code pre{margin:0;padding:16px;padding-right:112px;white-space:pre-wrap;overflow-wrap:anywhere}.ui-code [data-ui-copy]{position:absolute;top:8px;right:8px}"
                        ".ui-steps{display:grid;gap:16px}.ui-step[hidden]{display:none}.ui-step-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}.ui-step-head h3{margin:0}"
                        ".ui-step[data-status=doing] [data-ui-status-tag]{border-style:dashed;color:var(--ui-accent)}.ui-step[data-status=pass] [data-ui-status-tag]{color:var(--ui-accent)}.ui-step[data-status=block] [data-ui-status-tag]{color:var(--ui-danger)}.ui-step[data-status=todo] [data-ui-status-tag]{color:var(--ui-muted)}.ui-step[data-status=hold] [data-ui-status-tag]{border-style:dashed}"
-                       ".ui-facts{display:grid;grid-template-columns:minmax(96px,max-content) 1fr;gap:8px 16px;margin:8px 0}.ui-facts dt{color:var(--ui-muted)}.ui-facts dd{margin:0;white-space:pre-line}"
+                       ".ui-facts{display:grid;grid-template-columns:minmax(96px,max-content) minmax(0,1fr);gap:8px 16px;margin:8px 0}.ui-facts dt{color:var(--ui-muted)}.ui-facts dd{margin:0;white-space:pre-line;overflow-wrap:anywhere}"
                        ".ui-step-record{display:grid;gap:8px;margin-top:8px}.ui-step-record h4{margin:0}"
                        ".ui-heading{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start;justify-content:space-between;margin:8px 0 16px}.ui-heading h1{margin:0}.ui-eyebrow{color:var(--ui-muted);font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;margin:0 0 8px}.ui-heading-lead{margin:8px 0 0;color:var(--ui-muted)}.ui-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.ui-chips>*{border:thin solid var(--ui-border);border-radius:var(--ui-radius);padding:0 8px;color:var(--ui-fg);text-decoration:none}.ui-chips>a:hover{border-color:var(--ui-accent)}.ui-stamp{display:grid;gap:8px;min-width:160px;border:thin dashed var(--ui-border);border-radius:var(--ui-radius);padding:8px 16px;background:var(--ui-panel)}.ui-stamp b{font-size:1.25rem;color:var(--ui-accent)}.ui-stamp small{color:var(--ui-muted);white-space:pre-line}.ui-table tr[hidden]{display:none}"
                        "@media(max-width:640px){.ui-facts{grid-template-columns:1fr}.ui-code pre{padding-right:16px;padding-top:56px}}}")
@@ -2076,9 +2080,11 @@ def _element_id(value: str) -> str:
     return value
 
 
-def badge(text: str) -> str:
-    """Escaped badge/tag using the stable v1 .ui-tag class."""
-    return f'<span class="ui-tag">{escape(text)}</span>'
+def badge(text: str, *, status: str | None = None) -> str:
+    """Escaped badge/tag using the stable v1 .ui-tag class; ``status`` (``pass``, ``fail`` or ``changed``) adds its ``ui-*`` colour."""
+    if status not in (None, "pass", "fail", "changed"):
+        raise ValueError("a badge status is pass, fail or changed")
+    return f'<span class="ui-tag{" ui-" + status if status else ""}">{escape(text)}</span>'
 
 
 def card(
@@ -2677,6 +2683,57 @@ def _features_api(source: str, *, namespaces: bool = False) -> tuple[str, list[l
     return label, rows
 
 
+def feature_modules(name: str, root: Any = ".") -> list[Path]:
+    """🔍 The Python file a repository's 機能全一覧 reads when none is named: ``<name>.py`` (lower case, - as _), else the initials
+    (search_seq_including_spaces → ssis.py, CaChereCyCle → cccc.py), the first that is there under ``root``; none: ``[]``."""
+    words = re.findall(r"[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])", name)
+    for guess in (name.lower().replace("-", "_") + ".py", "".join(w[0] for w in words).lower() + ".py"):
+        if (Path(root) / guess).is_file():
+            return [Path(root) / guess]
+    return []
+
+
+def guide_site(page: Any, site: Any, *, repository: str | None = None, features: Any = None, features_config: Any = None,
+               root: Any = ".", layouts: Any = None, log: Any = None) -> list[Path]:
+    """📘 A repository's guide, the one the Pages workflow publishes, in one call (CLI: ``--page page.json --site DIR``): the page
+    (``index.html``) and its spec (``guide.page.json``) under ``site``, everything decided as CI decides it, so it builds the same
+    on a laptop.
+
+    🧩 the 機能全一覧 reads ``features`` (Python files; ``["-"]``: none), the sources and invocations of ``features_config``, or, when
+    neither is given, the repository's own module (``feature_modules``); 🤖 runbook steps marked ``run: true`` run in ``root`` first;
+    📲 a spec with an ``icon`` gets icon-180/192/512.png, the manifest and its Base64 cache (``home_screen``); ``repository`` puts
+    the way back first (🏠 the owner's portfolio · 🐙 the repository). Returns the files written."""
+    page, site, root = Path(page), Path(site), Path(root)
+    original = page.read_text(encoding="utf-8")
+    spec = json.loads(original)
+    if features and features_config:
+        raise ValueError("give features or features_config, not both")
+    if features_config:
+        spec = _put_features(spec, _feature_config_sections(json.loads(Path(features_config).read_text(encoding="utf-8"))))
+    else:
+        modules = [Path(m) for m in features or []]
+        if not modules:
+            modules = feature_modules((repository or root.resolve().name).rpartition("/")[2], root)
+        for module in modules if modules != [Path("-")] else []:
+            spec = add_features(spec, module)
+    if '"run": true' in json.dumps(spec):
+        spec = run_steps(spec, cwd=root, log=log)
+    site.mkdir(parents=True, exist_ok=True)
+    files = {"guide.page.json": original.encode("utf-8")}
+    icon = spec.get("icon")
+    if isinstance(icon, str) and not (site / _spec_href(icon)).is_file():   # 📲 a laptop without the brand's icon builds the rest
+        if log:
+            print(f"📲 {icon} is not under {site}: no home-screen icons", file=log)
+    elif isinstance(icon, str):
+        spec, made = home_screen(spec, site)
+        files = {**made, "guide.page.json": (json.dumps(spec, ensure_ascii=False, indent=2) + "\n").encode("utf-8")}
+    built = page_document(spec, layouts=layouts)
+    files["index.html"] = (add_back_nav(built, repository, chrome=True) if repository else built).encode("utf-8")
+    for name, data in files.items():
+        (site / name).write_bytes(data)
+    return [site / name for name in files]
+
+
 def add_features(spec: Any, module: str | os.PathLike[str], *, timeout: float = 30) -> dict:
     """🧩 ``spec`` (web-ui-page/1) whose 🧩 機能一覧 tab starts with every feature of the Python file ``module``.
 
@@ -2925,7 +2982,7 @@ def catalog_document(spec: Any, *, theme: str = "modern") -> str:
 def table(headers: Sequence[str], rows: Sequence[Sequence[Any]], *, caption: str | None = None, id: str | None = None,
           trusted_html: bool = False, row_classes: Sequence[str | None] | None = None, row_headers: bool = False,
           missing: str | None = None, row_statuses: Sequence[str | None] | None = None,
-          row_ids: Sequence[str] | None = None) -> str:
+          row_ids: Sequence[str] | None = None, row_facets: Sequence[dict[str, Sequence[str]]] | None = None) -> str:
     """A ``.ui-table``: header cells and rows, every cell escaped unless ``trusted_html`` (then cells are HTML the
     caller already built, e.g. an ``<img>``). ``row_classes`` gives one class (or None) per row, such as ``ui-pass`` /
     ``ui-fail``; the status classes ``ui-changed`` / ``ui-pass`` / ``ui-fail`` are styled by components.css on any element (a cell, a row, a ``.ui-tag`` badge).
@@ -2934,13 +2991,17 @@ def table(headers: Sequence[str], rows: Sequence[Sequence[Any]], *, caption: str
     the text of a ``None`` cell (marked ``data-missing``, muted; without it a ``None`` cell stays empty); and a cell may be
     ``{text, href, image: {src, alt, width, height}, status, num}`` (``href`` and ``src`` relative or http(s), ``status`` a token written as
     ``data-status``, ``num`` right-aligns it). ``row_statuses`` gives each row a state token (``data-status`` on its ``<tr>``) for
-    ``status_filter()``, and ``row_ids`` sets ``data-ui-row`` on each body row so a script can address one record.
+    ``status_filter()``, ``row_ids`` sets ``data-ui-row`` on each body row so a script can address one record, and ``row_facets`` gives
+    each row ``{key: values}`` written as ``data-facet-KEY`` (``facet_value``) for ``facet_filter()`` / ``facet_toggle()``.
     ``table_html(spec)`` is the same table from a JSON spec."""
     if row_classes is not None and len(row_classes) != len(rows):
         raise ValueError("row_classes must have one entry per row")
     if row_ids is not None and len(row_ids) != len(rows):
         raise ValueError("row_ids must have one entry per row")
+    if row_facets is not None and len(row_facets) != len(rows):
+        raise ValueError("row_facets must have one entry per row")
     marks = [(f' data-ui-row="{escape(row_ids[i], quote=True)}"' if row_ids is not None else "") + mark
+             + ("".join(f' data-facet-{_facet_key(k)}="{facet_value(v)}"' for k, v in row_facets[i].items()) if row_facets is not None else "")
              for i, mark in enumerate(_row_statuses(row_statuses, len(rows)))]
 
     def cell(value: Any, header: bool = False) -> str:
@@ -3056,14 +3117,14 @@ def _row_statuses(row_statuses: Sequence[str | None] | None, count: int) -> list
 
 def data_table(columns: tuple[str, ...], rows, *, id: str, caption: str | None = None,
                trusted_cells: bool = False, row_ids: tuple[str, ...] | None = None,
-               row_statuses: Sequence[str | None] | None = None) -> str:
+               row_statuses: Sequence[str | None] | None = None, row_facets: Sequence[dict[str, Sequence[str]]] | None = None) -> str:
     """``table()`` for records.js filtering: an ``id`` is required, ``rows`` may be any iterable and
     Cells retain their legacy ``str()`` representation, including None and dictionaries.
     ``trusted_cells`` is ``trusted_html`` (caller-audited HTML such as ``badge()`` output)."""
     if not columns:
         raise ValueError("columns must not be empty")
     return table(columns, [tuple(str(cell) for cell in row) for row in rows], id=_element_id(id), caption=caption, trusted_html=trusted_cells,
-                 row_ids=row_ids, row_statuses=row_statuses)
+                 row_ids=row_ids, row_statuses=row_statuses, row_facets=row_facets)
 
 
 # 🌐 The words this module writes into a page's own body (a runbook's labels and states, the 🧩 full list's titles and headers, the
@@ -3150,10 +3211,11 @@ def draft_textarea(*, key: str, id: str, label: str, value: str = "", rows: int 
 
 
 def draft_select(options: tuple[tuple[str, str], ...], *, key: str, id: str, label: str,
-                 selected: str | None = None) -> str:
-    """select() whose choice records.js keeps as a browser-local draft under ``key``."""
+                 selected: str | None = None, status: bool = False) -> str:
+    """select() whose choice records.js keeps as a browser-local draft under ``key``; ``status`` makes it the state of its card or table row
+    (``data-ui-status``: the item's ``data-status`` follows it, so ``status_filter()`` sees the change)."""
     return select(options, id=id, label=label, selected=selected).replace(
-        "<select ", f'<select data-ui-draft="{_draft_key(key)}" ', 1)
+        "<select ", f'<select{" data-ui-status" if status else ""} data-ui-draft="{_draft_key(key)}" ', 1)
 
 
 def _load_portable_save(raw: bytes) -> Any:
@@ -3371,6 +3433,12 @@ def draft_input(*, key: str, id: str, label: str, value: str = "", type: str = "
 _FACET_KEY = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 
 
+def _facet_key(key: str) -> str:
+    if not isinstance(key, str) or not _FACET_KEY.fullmatch(key):
+        raise ValueError("a facet key is 1..40 of a-z, 0-9 and -")
+    return key
+
+
 def facet_value(values: Sequence[str]) -> str:
     """An item's ``data-facet-KEY``: its values with "|" between them (records.js ``filterItems`` matches one of them); a value has no "|"."""
     if any(not isinstance(v, str) or "|" in v for v in values):
@@ -3381,8 +3449,7 @@ def facet_value(values: Sequence[str]) -> str:
 def facet_filter(target_id: str, key: str, options: Sequence[str | tuple[str, str]], *, id: str, label: str, all_label: str = STEP_LABELS["all"]) -> str:
     """🏷️ A select records.js binds to ``#target_id``: only the items whose ``data-facet-KEY`` (``facet_value``) lists the chosen value stay shown,
     together with the text box, the status and the other facets of the same target. ``options`` are values, or (value, label) pairs."""
-    if not _FACET_KEY.fullmatch(key):
-        raise ValueError("a facet key is 1..40 of a-z, 0-9 and -")
+    _facet_key(key)
     pairs = [o if isinstance(o, tuple) else (o, o) for o in options]
     return (select((("", all_label), *pairs), id=id, label=label)
             .replace("<select ", f'<select data-ui-filter-facet="#{_element_id(target_id)}" data-ui-facet="{key}" ', 1))
@@ -3391,8 +3458,7 @@ def facet_filter(target_id: str, key: str, options: Sequence[str | tuple[str, st
 def facet_toggle(target_id: str, key: str, *, id: str, label: str, off: str, on: str = "") -> str:
     """🏷️ A checkbox facet of ``#target_id``: unchecked, only the items whose ``data-facet-KEY`` lists ``off`` stay shown; checked, ``on``
     (empty: no limit). "Show the past too" is ``off="now"``."""
-    if not _FACET_KEY.fullmatch(key):
-        raise ValueError("a facet key is 1..40 of a-z, 0-9 and -")
+    _facet_key(key)
     return (f'<label class="ui-check"><input type="checkbox" id="{_element_id(id)}" data-ui-filter-facet="#{_element_id(target_id)}" data-ui-facet="{key}" '
             f'value="{escape(on, quote=True)}" data-ui-facet-off="{escape(off, quote=True)}"> {escape(label)}</label>')
 
@@ -3520,7 +3586,7 @@ def steps_html(spec: Any) -> str:
         record = ""
         if book["record"]:
             record = (f'<div class="ui-step-record"><h4>{escape(text["record"])}</h4>'
-                      + draft_select(tuple(book["statuses"]), key=f"{key}:{sid}:status", id=f"{base}-status", label=text["status"]).replace("<select ", "<select data-ui-status ", 1)
+                      + draft_select(tuple(book["statuses"]), key=f"{key}:{sid}:status", id=f"{base}-status", label=text["status"], status=True)
                       + draft_input(key=f"{key}:{sid}:date", id=f"{base}-date", label=text["date"], type="date")
                       + draft_textarea(key=f"{key}:{sid}:actual", id=f"{base}-actual", label=text["actual"], rows=2)
                       + draft_textarea(key=f"{key}:{sid}:note", id=f"{base}-note", label=text["note"], rows=2) + "</div>")
@@ -5381,7 +5447,7 @@ def _auto_theme_css() -> str:
     source = _CSS["themes/github-like.css"]
     block = re.search(r'body\[data-ui-theme="github-like"\]\{([^}]*)\}', source).group(1)
     tokens = ";".join(line.strip().rstrip(";") for line in block.strip().splitlines() if line.strip())
-    return ('/* auto: dark (the :root palette) unless the browser prefers light, then the github-like palette. */\n'
+    return ('/* auto: dark, or the github-like palette when the browser prefers light. */\n'
             'body[data-ui-theme="auto"]{color-scheme:dark light}'
             f'@media(prefers-color-scheme:light){{body[data-ui-theme="auto"]{{{tokens}}}}}\n')
 
@@ -23033,7 +23099,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", type=int, default=PATTERN_BRIDGE_PORT, metavar="N", help="with --pattern-serve: the port (default %(default)s; 0 picks a free one)")
     parser.add_argument("--allow-origin", action="append", default=None, metavar="ORIGIN", help="with --pattern-serve: one more browser origin (scheme://host[:port], no wildcard) that may call the bridge; repeat for more")
     parser.add_argument("--site", type=Path, metavar="DIR",
-                        help="write the example pages, the front page (index.html), js/ and examples/*.json under DIR and exit")
+                        help="write the example pages, the front page (index.html), js/ and examples/*.json under DIR and exit;"
+                             " with --page: 📘 the repository's guide under DIR (index.html, guide.page.json, icons), decided as CI does (see guide_site)")
     parser.add_argument("--theme-wall", type=int, metavar="N",
                         help="print a page showing N seeded random themes side by side and exit")
     parser.add_argument("--css-bundle", action="store_true",
@@ -23114,6 +23181,18 @@ def main(argv: list[str] | None = None) -> int:
                 themes.append(str(brand["name"]))
             sys.stdout.write(parts_document(themes=themes))
         except (OSError, ValueError, KeyError, TypeError) as exc:
+            parser.error(str(exc))
+        return 0
+    if args.page and args.site:                                           # 📘 the whole guide under DIR, as the Pages workflow builds it
+        try:
+            if args.brand:
+                brand = json.loads(args.brand.read_text(encoding="utf-8"))
+                theme_css(str(brand["name"]), dict(brand["tokens"]))
+            for path in guide_site(args.page, args.site, repository=args.repository, features=args.features or None,
+                                   features_config=args.features_config, layouts=json.loads(args.layouts.read_text(encoding="utf-8")) if args.layouts else None,
+                                   log=sys.stderr):
+                print(path)
+        except (OSError, ValueError, KeyError, TypeError, SyntaxError) as exc:
             parser.error(str(exc))
         return 0
     if args.page:
