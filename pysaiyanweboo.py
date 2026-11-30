@@ -2964,7 +2964,8 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
     (``guide_model``) over the page just built (``page_overlay``) and writes ``overlay-<width>.png`` and ``overlay.md`` (a line
     ``- …`` each place they do not lie on each other, or ⚠️ why they could not be laid) there. Returns the files written."""
     page, root = Path(page), Path(root)
-    site = Path(site) / dir if dir else Path(site)
+    publish_root = Path(site)
+    site = publish_root / dir
     if dir and (dir.startswith("/") or ".." in Path(dir).parts):
         raise ValueError("dir is a folder inside the site")
     for pair in assets or []:
@@ -3024,7 +3025,8 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
     written = [site / name for name in files]
     if overlay is not None:                                             # 🧪 the 型 over the page just built; not laid is a finding too
         try:
-            found = page_overlay(guide_model(spec, repository), files["index.html"].decode("utf-8"), pictures=overlay)
+            found = page_overlay(guide_model(spec, repository, module_base=module_base), site / "index.html",
+                                 site_root=publish_root, pictures=overlay)
         except Exception as exc:                                        # no Playwright, no Chromium: say so where the findings go
             Path(overlay).mkdir(parents=True, exist_ok=True)
             found = [f"⚠️ 重ねられない: {type(exc).__name__}: {str(exc).splitlines()[0] if str(exc) else ''}"]
@@ -3039,7 +3041,7 @@ def _guide_rank(tab: dict) -> int:
     return {"🧩 機能一覧": 0, "📚 機能全一覧": 0, "🔬 検証ガイド": 1, "🎞 GIF デモ": 2}.get(tab["label"], 3)
 
 
-def guide_model(spec: Any, repository: str | None = None) -> str:
+def guide_model(spec: Any, repository: str | None = None, *, module_base: str | None = None) -> str:
     """🧱 The 型 of a guide: what PSWB places for ``spec`` the same way for every repository — the icon, title, description and badges
     (what the guide says of itself), the tabs in the guide's order (``_guide_rank``; labels only, a tab's content is the repository's),
     then what stands below the tabs (the links; a page without the guide's tabs keeps its blocks, the badges first), with the way
@@ -3056,7 +3058,7 @@ def guide_model(spec: Any, repository: str | None = None) -> str:
         placed += blocks[blocks.index(tabs) + 1:]
     else:                                                               # no guide tabs: the page is its blocks, the badges first
         placed += [b for b in blocks if b not in placed]
-    page = page_document({**{k: spec[k] for k in ("schema", "title", "theme", "description", "icon", "favicon") if k in spec}, "blocks": placed})
+    page = page_document({**{k: spec[k] for k in ("schema", "title", "theme", "description", "icon", "favicon") if k in spec}, "blocks": placed}, module_base=module_base)
     return add_back_nav(page, repository, chrome=True) if repository else page
 
 
@@ -3076,7 +3078,39 @@ def name_overlay(name: str, page: str) -> list[str]:
     return found
 
 
-def page_overlay(model: str, actual: str, *, widths: Sequence[int] = (360, 1280), pictures: Path | str | None = None) -> list[str]:
+def _overlay_server(root: Path):
+    """Use BrowserTestKit's local evidence server when available, including in an installed tools environment."""
+    try:
+        from evidence_gif import serve
+    except ModuleNotFoundError as exc:
+        if exc.name != "evidence_gif":
+            raise
+    else:
+        return serve(root)
+
+    # The standalone guide CLI ships as one module with no runtime dependencies.
+    from contextlib import contextmanager
+    from functools import partial
+    from threading import Thread
+
+    @contextmanager
+    def standalone():
+        class Quiet(http.server.SimpleHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+        with http.server.ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=str(root))) as server:
+            thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+            thread.start()
+            try:
+                yield f"http://127.0.0.1:{server.server_port}"
+            finally:
+                server.shutdown()
+                thread.join()
+    return standalone()
+
+
+def page_overlay(model: str, actual: str | Path, *, site_root: Path | None = None, widths: Sequence[int] = (360, 1280), pictures: Path | str | None = None) -> list[str]:
     """🧪 Lay the 型 ``model`` (the page PSWB places for the definition, e.g. ``guide_model``) over the 実物 ``actual`` (the page as built)
     in Chromium (``launch_chromium``) at each width, each page in its own browser context (nothing kept between them), and say where they do not lie on each other: 🌐 the
     language, 🧱 the order of the parts (the header, the icon, the heading, the description, the badges, each tab, what stands below,
@@ -3111,17 +3145,48 @@ def page_overlay(model: str, actual: str, *, widths: Sequence[int] = (360, 1280)
       return {lang: document.documentElement.lang, title: document.title, panel, slots};
     }"""
     found = []
-    with tempfile.TemporaryDirectory(prefix="pswb-overlay-") as tmp, sync_playwright() as pw:
+    from contextlib import ExitStack
+    with ExitStack() as stack:
+        if isinstance(actual, Path):
+            root = (site_root or actual.parent).resolve()
+            entry = actual.resolve().relative_to(root)
+        else:
+            root = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="pswb-overlay-")))
+            entry = Path("index.html")
+            (root / entry).write_text(actual, encoding="utf-8")
+        origin = stack.enter_context(_overlay_server(root))
+        url = f"{origin}/{quote(entry.as_posix())}"
+        pw = stack.enter_context(sync_playwright())
         browser = launch_chromium(pw)
         try:
             for width in widths:
                 frames, last = [], None
-                for name, html in (("model", model), ("actual", actual)):
-                    (Path(tmp) / f"{name}.html").write_text(html, encoding="utf-8")
+                for name in ("model", "actual"):
                     context = browser.new_context(viewport={"width": width, "height": 800})
                     last = context.new_page()
-                    last.goto((Path(tmp) / f"{name}.html").as_uri(), wait_until="load")
-                    last.evaluate("document.fonts.ready.then(() => 0)")
+                    errors = set()
+
+                    def response_seen(response):
+                        if response.status >= 400:
+                            errors.add(f"HTTP {response.status} {response.url}")
+
+                    last.on("response", response_seen)
+                    last.on("requestfailed", lambda request: errors.add(f"{request.failure} {request.url}"))
+                    last.on("pageerror", lambda error: errors.add(str(error)))
+                    if name == "model":
+                        last.route(url, lambda route: route.fulfill(content_type="text/html; charset=utf-8", body=model),
+                                   times=1)
+                    last.goto(url, wait_until="load")
+                    last.evaluate("""() => {
+                      Promise.all([document.fonts.ready, ...Array.from(document.images, img => {
+                        if (!img.hasAttribute("src") && !img.hasAttribute("srcset") && !img.currentSrc) return null;
+                        img.loading = "eager";
+                        return img.decode().then(() => null, () => img.currentSrc || img.src);
+                      })]).then(([, ...urls]) => { window.__pswbOverlayBroken = urls.filter(Boolean); });
+                    }""")
+                    last.wait_for_function("Array.isArray(window.__pswbOverlayBroken)", timeout=15000)
+                    errors.update(f"image decode {src}" for src in last.evaluate("window.__pswbOverlayBroken"))
+                    found.extend(f"{width}px {name} {error.replace(origin, '')}" for error in sorted(errors))
                     frames.append(last.evaluate(read))
                     if name == "model":
                         context.close()
@@ -25484,6 +25549,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--features", type=Path, action="append", default=[], metavar="FILE", help="with --page: 🧩 add every CLI command and public name of this Python file to the 機能一覧 tab (repeatable; see add_features)")
     parser.add_argument("--features-config", type=Path, metavar="FILE",
                         help="with --page: JSON list of Python sources and required CLI invocations")
+    parser.add_argument("--guide-dir", default="", help="guide subdirectory inside --site")
     parser.add_argument("--hosted-modules", action="store_true", help="with --page and --site: publish and import the guide's runbook modules")
     parser.add_argument("--run-steps", action="store_true", help="with --page: 🤖 run the runbook steps marked run: true here first and show what came out (see run_steps)")
     parser.add_argument("--overlay", choices=("report", "strict"), help="with --page, --site and --output-dir: 🧪 lay the guide's 型 over the built guide (see guide_model, page_overlay) and write overlay-<width>.png and overlay.md there; strict exits 1 where they do not lie on each other, report only says so")
@@ -25594,7 +25660,7 @@ def main(argv: list[str] | None = None) -> int:
                 theme_css(str(brand["name"]), dict(brand["tokens"]))
             if args.overlay and not args.output_dir:
                 parser.error("--overlay needs --output-dir")
-            for path in guide_site(args.page, args.site, repository=args.repository, features=args.features or None,
+            for path in guide_site(args.page, args.site, dir=args.guide_dir, repository=args.repository, features=args.features or None,
                                    features_config=args.features_config, layouts=json.loads(args.layouts.read_text(encoding="utf-8")) if args.layouts else None,
                                    log=sys.stderr, hosted_modules=args.hosted_modules, overlay=args.output_dir if args.overlay else None):
                 print(path)
