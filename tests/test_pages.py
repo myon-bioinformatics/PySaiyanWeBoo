@@ -7245,6 +7245,24 @@ process.stdout.write(JSON.stringify(out));
                                        [True, None, True, None, True, True, None], [True, "a", True, "", True, True, None]]
 
 
+def test_a_part_of_several_modules_is_one_script_node_reads(tmp_path):
+    """🔗 A part whose modules are joined (showcase: ui.js and records.js) declares each helper once: a later module's copy of a helper an
+    earlier one declares (keeper in ui.js and records.js) is dropped, the same lines, and every joined part reads as a module in Node."""
+    take = ui._js_take("ui.js", "keeper")
+    joined = ui._js_join([ui.js_source("ui.js"), ui.js_source("records.js")])
+    assert joined.count("function keeper(") == 1 and joined == ui.js_source("ui.js") + ui.js_source("records.js").replace(take, "", 1)
+    assert ui._js_join(["function a(){}\n", "function a(){}\nfunction b(){}\n"]) == "function a(){}\nfunction b(){}\n"
+    assert ui._js_join(["function a(){}\n", "function a(){ }\n"]) == "function a(){}\nfunction a(){ }\n"   # not the same lines: kept (and Node says so)
+    if not node26():
+        return
+    for name, part in ui.COMPONENTS.items():
+        if len(part["js"]) > 1:
+            module = tmp_path / f"{name}.mjs"
+            module.write_text(ui._js_join([ui.js_source(n) for n in part["js"]]), encoding="utf-8")
+            done = subprocess.run([node26(), "--check", str(module)], capture_output=True, text=True, timeout=60)
+            assert done.returncode == 0, (name, done.stderr[-400:])
+
+
 def test_confirm_is_a_button_and_a_sheet_with_confirm_and_cancel():
     """✅ confirm_html (#269 投稿 2-06): a button opens sheet_html; confirm and cancel are method=dialog buttons (no swipe); text is escaped."""
     html = ui.confirm_html(id="wipe", title="削除しますか <x>", message="元に戻せません <b>", open_label="削除 <y>",

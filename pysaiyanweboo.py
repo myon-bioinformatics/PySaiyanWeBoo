@@ -7218,6 +7218,18 @@ def component_parts(name: str, /, *args: Any, module_base: str | None = None, **
     return _component_parts(name, args, kwargs, module_base=module_base, bundled=False)
 
 
+def _js_join(sources: Sequence[str]) -> str:
+    """🔗 Modules as one script (a part's modules, joined): a helper a later one carries (``_js_take``'s lines) that an earlier one already
+    declares, the same lines, exported or not, is said once, so the module reads (a module running alone still carries its own)."""
+    out = ""
+    for code in sources:
+        for block in re.findall(r"^(?:async )?function \w+\(.*(?:\n[ \t].*)*(?:\n\})?\n", code, re.M):
+            if block in out or "export " + block in out:
+                code = code.replace(block, "", 1)
+        out += code
+    return out
+
+
 def _component_parts(name: str, args: tuple[Any, ...], kwargs: dict[str, Any], *, module_base: str | None, bundled: bool) -> dict[str, str]:
     """component_parts(); with ``bundled`` the page already holds bundled_css(), so only the sheets a builder makes are added."""
     try:
@@ -7229,11 +7241,11 @@ def _component_parts(name: str, args: tuple[Any, ...], kwargs: dict[str, Any], *
     html = globals()[part["html"]](*args, **kwargs)
     css = "".join(_COMPONENT_CSS[n](*args) if n in _COMPONENT_CSS else "" if bundled else css_source(n) for n in part["css"])
     imports = part.get("imports", {})
-    js = "".join(_shared_module_import(module_base, n, imports[n]) if module_base is not None and n in imports
-                 else js_source(n) for n in part["js"])
+    js = _js_join([_shared_module_import(module_base, n, imports[n]) if module_base is not None and n in imports
+                   else js_source(n) for n in part["js"]])
     if name == "chrome" and "data-ui-chat" in html:                    # 💬 a chat among the header's emoji: the chat's and the sheet's styles and scripts too
         css = css + ("" if bundled else "".join(css_source(n) for n in (*COMPONENTS["chat"]["css"], *COMPONENTS["sheet"]["css"])))
-        js = js_source("chat.js") + "\n" + js_source("sheet.js") + "\n" + js
+        js = _js_join([js_source("chat.js") + "\n", js_source("sheet.js") + "\n", js])
     return {"html": html, "css": css, "js": js + ("\n" + part["mount"] + "\n" if part.get("mount") else "")}
 
 
