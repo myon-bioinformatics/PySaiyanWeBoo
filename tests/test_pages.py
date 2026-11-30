@@ -6878,6 +6878,7 @@ def args_for(name):
             "carousel": (([{"src": "a.svg", "alt": "A"}, {"src": "b.svg", "alt": "B"}],), {"label": "Photos"}),
             "toolbar": ((_TOOLBAR,), {"candidates_id": "cands"}),
             "sheet": (("<p>Pick one</p>",), {"id": "pick", "title": "Pick"}),
+            "confirm": ((), {"id": "wipe", "title": "削除しますか", "message": "元に戻せません", "open_label": "削除"}),
             "views": (([{"source": "tools/#a", "document": "<p>a</p>", "about": "A."}],), {"home": {"title": "🧰"}}),
             "journal": (({"id": "j", "fields": [{"name": "at", "label": "📅", "kind": "datetime"}, {"name": "what", "label": "📝", "kind": "text"}]},), {}),
             "rows": ((["Alpha", "Beta"],), {"label": "Layers"}),
@@ -7115,6 +7116,40 @@ def test_the_bottom_sheet_refuses(args, kwargs, word):
     with pytest.raises(ValueError, match=re.escape(word)):
         ui.sheet_html(*args, **{"id": "s", "title": "T", **kwargs})
 
+def test_confirm_is_a_button_and_a_sheet_with_confirm_and_cancel():
+    """✅ confirm_html (#269 投稿 2-06): a button opens sheet_html; confirm and cancel are method=dialog buttons (no swipe); text is escaped."""
+    html = ui.confirm_html(id="wipe", title="削除しますか <x>", message="元に戻せません <b>", open_label="削除 <y>",
+                           confirm_label="削除する", cancel_label="やめる")
+    assert html.startswith('<div class="ui-confirm" data-ui-confirm="wipe">') and html.endswith("</div>")
+    inner = ui.sheet_html(
+        '<p class="ui-confirm-message">元に戻せません &lt;b&gt;</p>'
+        '<form method="dialog" class="ui-confirm-actions">'
+        '<button type="submit" class="ui-button" value="confirm" data-ui-confirm-act="ok">削除する</button>'
+        '<button type="submit" class="ui-button" value="cancel" data-ui-confirm-act="cancel">やめる</button></form>',
+        id="wipe", title="削除しますか <x>", open_label="削除 <y>", close_label="やめる")
+    assert html == f'<div class="ui-confirm" data-ui-confirm="wipe">{inner}</div>'
+    assert "swipe" not in html.lower()
+    plain = ui.confirm_html(id="c", title="T", message="M", open_label="Go")
+    assert 'value="confirm" data-ui-confirm-act="ok">確定</button>' in plain
+    assert 'value="cancel" data-ui-confirm-act="cancel">やめる</button>' in plain
+    base = {"id": "c", "title": "T", "message": "M", "open_label": "Go"}
+    for kwargs in ({"title": " "}, {"message": ""}, {"open_label": "\t"}, {"confirm_label": ""}, {"cancel_label": " "}, {"id": "a b"},
+                   {"title": 1}, {"message": None}):
+        with pytest.raises(ValueError):
+            ui.confirm_html(**{**base, **kwargs})
+    parts = ui.component_parts("confirm", id="c", title="T", message="M", open_label="Go")
+    assert parts["css"] == ui.css_source("sheet.css") + ui.css_source("confirm.css")
+    assert parts["js"] == ui.js_source("sheet.js") + ui.js_source("confirm.js")
+    sheet, module = ui.css_source("confirm.css"), ui.js_source("confirm.js")
+    assert sheet in ui.bundled_css() and "#" not in sheet and "animation" not in sheet and "transition" not in sheet and ":hover" not in sheet
+    assert "min-width:44px;min-height:44px" in sheet
+    assert "export function bindConfirm(" in module and "ui-confirm" in module and 'returnValue==="confirm"' in module
+    assert "const confirmMounted" in module and "const mounted" not in module   # sheet.js also has mounted; they are concatenated
+    assert module.rstrip().endswith("bindConfirm();")
+    assert "innerHTML" not in module
+    assert ui.COMPONENTS["confirm"] == {"html": "confirm_html", "css": ("sheet.css", "confirm.css"), "js": ("sheet.js", "confirm.js")}
+
+
 
 def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
     """💬 a tool of kind ``chat``: its panel holds the shared sheet (sheet_html's dialog: the tool's emoji and name as its heading, ✕) with
@@ -7167,6 +7202,29 @@ def test_the_chrome_takes_actions_and_rows_for_settings_and_this_screen():
     assert (plain["settings"], plain["screen"]) == ([], []) and "data-chrome-action" not in re.sub(r"<template\b.*?</template>", "", ui.chrome_html({}), flags=re.S)
     module = ui.js_source("chrome.js")                                     # the page hears the key; the chrome does nothing else with it
     assert "send(act,{key:act.dataset.chromeAction})" in module and "new win.CustomEvent('ui-chrome-action',{bubbles:true,detail})" in module
+
+
+def test_the_face_can_speak_through_any_element_by_id():
+    """💬 gaze_avatar_html(speaks=, lines=) (#269 idea A): the face names the element it talks through (aria-controls) and carries its lines
+    as JSON; without speaks the button is unchanged. The module finds the slot by the generic [data-ui-slot], never by a bubble class."""
+    plain = ui.gaze_avatar_html()
+    assert plain.startswith('<button type="button" class="ui-gaze" aria-label="Blink"><span')
+    talking = ui.gaze_avatar_html(label="Ren", speaks="say", lines=['Hi "you" <b>', "こんにちは"])
+    assert talking.startswith('<button type="button" class="ui-gaze" aria-label="Ren" aria-controls="say" data-ui-gaze-speaks="say"'
+                              ' data-ui-gaze-lines="[&quot;Hi \\&quot;you\\&quot; &lt;b&gt;&quot;, &quot;こんにちは&quot;]"><span')
+    assert talking.endswith(plain[plain.index("><span") + 1:])
+    assert ui.gaze_avatar_html(speaks="say").count('data-ui-gaze-lines="[]"') == 1          # page code may still make it say things
+    js = ui.js_source("gaze-avatar.js")
+    assert "[data-ui-slot]" in js and "ui-bubble" not in js and "ui-gaze-say" in js
+
+
+@pytest.mark.parametrize("kwargs,word", [
+    ({"label": " "}, "nonempty text"), ({"lines": ["a"]}, "need speaks"), ({"speaks": "s", "lines": "ab"}, "list of nonempty"), ({"speaks": "s", "lines": [" "]}, "list of nonempty"),
+    ({"speaks": "s", "lines": [1]}, "list of nonempty"), ({"speaks": "1s"}, "element id"),
+])
+def test_the_speaking_face_refuses(kwargs, word):
+    with pytest.raises(ValueError, match=re.escape(word)):
+        ui.gaze_avatar_html(**kwargs)
 
 
 def test_a_settings_row_can_be_a_choice_beside_the_language_and_the_colors():
