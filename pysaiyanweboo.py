@@ -25694,7 +25694,7 @@ _WORKBENCH_CSS = """#pixel-editor .workspace{display:block;padding:0}
 #slides-grid .ui-stage,#slides-grid button{width:100%;max-width:100%;margin:0;position:relative;top:auto}
 #slides-grid .ui-stage{outline:2px solid var(--ui-accent)}
 #slides-grid button{padding:0;display:block}
-@media(min-width:960px){#slides-grid:not([hidden]){width:calc(100vw - 376px);max-height:100dvh;overflow:auto}}"""
+@media not all and (max-width:960px){#slides-grid:not([hidden]){width:calc(100vw - 376px);max-height:100dvh;overflow:auto}}"""
 
 WORKBENCH_TEXT = {"size": 32, "scale": (0.5, 0.75, 1, 1.25, 1.5, 2, 2.5)}
 def workbench_rows() -> dict:
