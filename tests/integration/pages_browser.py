@@ -2757,6 +2757,11 @@ class CaptureOverlayBrowserTests(unittest.TestCase):
     PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
     SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 9"><rect width="16" height="9" fill="#246"/></svg>'
 
+    FIELDS = ('<input id="f-input" aria-label="Input"><textarea id="f-area" aria-label="Area"></textarea><select id="f-select" aria-label="Pick">'
+              '<option>a</option></select><div id="f-edit" contenteditable="true"><p><b id="f-edit-b" tabindex="-1">Edit</b></p></div>'
+              '<div id="f-island" contenteditable="true"><span id="f-fixed" contenteditable="false" tabindex="-1">Fixed</span></div>'
+              '<button type="button" id="f-button">Button</button><div id="f-host"></div>')
+
     def state(self, page):
         return page.evaluate("""() => { const box = document.querySelector('[data-ui-capture]'), q = s => box.querySelector(s);
             return {hidden: box.hidden, step: q('[data-ui-capture-step]').textContent, elapsed: q('[data-ui-capture-elapsed]').textContent,
@@ -2767,7 +2772,7 @@ class CaptureOverlayBrowserTests(unittest.TestCase):
     def test_the_overlay_on_both_sizes(self):
         from pysaiyanweboo import CANDIDATE_THEMES
         images = [(self.PNG, "Phone"), ("shot.svg", "PC"), (self.PNG, "Theme A"), (self.PNG, "Theme B")]
-        page_html = ui.capture_overlay_document('<h1 id="under">Page under capture</h1><p>' + "Body text. " * 80 + "</p>", title="Capture",
+        page_html = ui.capture_overlay_document('<h1 id="under">Page under capture</h1>' + self.FIELDS + '<p>' + "Body text. " * 80 + "</p>", title="Capture",
                                                 step=1, steps=4, elapsed_ms=1234, images=images)
         server, origin = serve_pages({"capture.html": page_html, "shot.svg": self.SVG})
         try:
@@ -2838,6 +2843,33 @@ class CaptureOverlayBrowserTests(unittest.TestCase):
                             page.keyboard.press("Alt+KeyH")
                             expect(box).to_be_visible()
                             self.assertEqual(page.evaluate("window.prevented"), [True, True, False, False, False, True])
+                            # 🔤 Never while typing: Option+H types ˙ on a Mac, so in a field (an open shadow root too) Alt+H passes through untouched.
+                            page.evaluate("""() => { const root = document.querySelector('#f-host').attachShadow({mode: 'open'});
+                                root.innerHTML = '<input id="f-shadow" aria-label="Shadow">'; window.typed = [];
+                                addEventListener('keydown', e => { if (e.code === 'KeyH') typed.push([e.defaultPrevented, e.repeat]) }) }""")
+                            fields = ("#f-input", "#f-area", "#f-select", "#f-edit", "#f-edit-b", "#f-island")
+                            for field in fields:
+                                page.locator(field).focus()
+                                page.keyboard.press("Alt+KeyH")
+                                self.assertFalse(self.state(page)["hidden"], field)
+                            page.locator("#f-host").evaluate("host => host.shadowRoot.querySelector('input').focus()")
+                            page.keyboard.press("Alt+KeyH")
+                            self.assertFalse(self.state(page)["hidden"], "shadow input")
+                            for field, hidden in (("#f-fixed", True), ("#f-button", False)):      # not editable: Alt+H works there
+                                page.locator(field).focus()
+                                page.keyboard.press("Alt+KeyH")
+                                self.assertEqual(self.state(page)["hidden"], hidden, field)
+                            self.assertEqual(page.evaluate("window.typed"), [[False, False]] * 7 + [[True, False]] * 2)
+                            page.evaluate("document.activeElement.blur(); window.typed = []")
+                            page.keyboard.down("Alt")                                                  # held down: one toggle, the repeats ignored
+                            for _ in range(4):
+                                page.keyboard.down("KeyH")
+                            page.keyboard.up("KeyH")
+                            page.keyboard.up("Alt")
+                            self.assertTrue(self.state(page)["hidden"])
+                            self.assertEqual(page.evaluate("window.typed"), [[True, False]] + [[False, True]] * 3)
+                            page.keyboard.press("Alt+KeyH")
+                            self.assertFalse(self.state(page)["hidden"])
                             send = lambda detail: page.evaluate("d => document.querySelector('[data-ui-capture]').dispatchEvent(new CustomEvent('ui-capture', {detail: d}))", detail)
                             for action, hidden in (("hide", True), ("hide", True), ("show", False), ("show", False), ("toggle", True), ("toggle", False)):
                                 send({"action": action})
