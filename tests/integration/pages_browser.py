@@ -1025,7 +1025,7 @@ class RunbookBrowserTests(unittest.TestCase):
         def answer(tanks, pipes):
             return json.dumps({"figures": [], "status": f"{tanks} 槽 · {pipes} 管", "details": "", "focus": "t0", "text": "",
                                "items": [[f"t{i}", f"槽{i}", f"{i * 1.5:g} L"] for i in range(tanks)],
-                               "knobs": [{"index": i, "label": f"管{i}→{i + 1} rate", "value": i + 1} for i in range(pipes)]}, ensure_ascii=False)
+                               "knobs": [{"index": i, "label": f"管{i}→{i + 1} rate" + (" と長い名前の管" * (i % 3)), "value": i + 1} for i in range(pipes)]}, ensure_ascii=False)
         cases = {"small": answer(3, 2), "large": answer(8, 13)}
         stand_in = ("const cases = " + json.dumps(cases, ensure_ascii=False) + """; let last = null;
             globalThis.Plotly = {react(el, data) { el.data = data; }};
@@ -1037,7 +1037,8 @@ class RunbookBrowserTests(unittest.TestCase):
                                           presets=[{"label": "🧪 small", "text": "small"}, {"label": "🧪 large", "text": "large"}])
         server, origin = serve_pages({'lab.html': page_html})
         read = """() => Object.fromEntries(["gauges", "knobs"].map(k => [k, [...document.querySelectorAll(`[data-pylab-${k}] > *`)]
-            .map(e => { const r = e.getBoundingClientRect(); return [r.left, r.width, e.innerText.replace(/\\s+/g, " ")]; })]))"""
+            .map(e => { const r = e.getBoundingClientRect(); return [r.left, r.width, e.innerText.replace(/\\s+/g, " "), r.top,
+              e.lastElementChild.getBoundingClientRect().top]; })]))"""
         try:
             with sync_playwright() as playwright:
                 browser = ui.launch_chromium(playwright)
@@ -1051,17 +1052,20 @@ class RunbookBrowserTests(unittest.TestCase):
                         page.goto(origin + '/lab.html')
                         page.wait_for_selector('[data-ui-pylab][data-pylab-ready]', state='attached')
                         small = page.evaluate(read)
-                        self.assertEqual([t for _, _, t in small["gauges"]], ["📊 槽0 0 L", "📊 槽1 1.5 L", "📊 槽2 3 L"])
+                        self.assertEqual([t for _, _, t, *_ in small["gauges"]], ["📊 槽0 0 L", "📊 槽1 1.5 L", "📊 槽2 3 L"])
                         self.assertEqual(len(small["knobs"]), 2)
                         page.select_option('[data-pylab-preset]', label='🧪 large')
                         page.wait_for_function("document.querySelectorAll('[data-pylab-knobs] > *').length === 13")
                         large = page.evaluate(read)
                         self.assertEqual((len(large["gauges"]), len(large["knobs"])), (8, 13))
                         cell = small["gauges"][0][1]
-                        columns = {round(left) for left, _, _ in large["gauges"] + large["knobs"]}
-                        for left, w, _ in small["gauges"] + small["knobs"] + large["gauges"] + large["knobs"]:
+                        columns = {round(left) for left, *_ in large["gauges"] + large["knobs"]}
+                        for left, w, *_ in small["gauges"] + small["knobs"] + large["gauges"] + large["knobs"]:
                             self.assertLess(abs(w - cell), 1, width)                                     # 📐 equal cells
                             self.assertIn(round(left), columns)                                          # 📐 on the same columns
+                        for row in (large["gauges"], large["knobs"]):                                    # 📐 one row's fields at one height
+                            for top in {round(t) for *_, t, _ in row}:
+                                self.assertEqual(len({round(f) for *_, t, f in row if round(t) == top}), 1, (width, top))
                         self.assertGreaterEqual(len(columns), 2)                                       # 📱 two columns even at 360 px
                         self.assertEqual(ui.overlay_collisions(ui.overlay_frame(page)["groups"]), ([], []), width)   # 💥 nothing lies on anything
                         self.assertEqual(errors, [])
