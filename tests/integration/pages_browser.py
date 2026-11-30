@@ -423,14 +423,22 @@ class DangerTokenBrowserTests(unittest.TestCase):
                 try:
                     page = browser.new_page(viewport={'width': 800, 'height': 600})
                     page.goto(origin + '/danger.html')
-                    for theme in (*THEMES, *CANDIDATE_THEMES):
-                        page.evaluate('t => document.body.dataset.uiTheme = t', theme)
-                        danger, bg, panel = page.evaluate(
+                    def colours():
+                        return page.evaluate(
                             f"() => {{ const rgb = {self.RGB}, s = getComputedStyle(document.body);"
                             " return [rgb(s.getPropertyValue('--ui-danger')), rgb(s.backgroundColor),"
                             " rgb(getComputedStyle(document.getElementById('panel')).backgroundColor)] }")
+                    for theme in (*THEMES, *CANDIDATE_THEMES):
+                        page.evaluate('t => document.body.dataset.uiTheme = t', theme)
+                        danger, bg, panel = colours()
                         self.assertGreaterEqual(contrast_ratio(danger, bg), 4.5, (theme, 'bg', danger, bg))
                         self.assertGreaterEqual(contrast_ratio(danger, panel), 4.5, (theme, 'panel', danger, panel))
+                    for scheme in ("dark", "light"):
+                        page.emulate_media(color_scheme=scheme)
+                        page.evaluate('t => document.body.dataset.uiTheme = t', "auto")
+                        danger, bg, panel = colours()
+                        self.assertGreaterEqual(contrast_ratio(danger, bg), 4.5, ("auto", scheme, "bg", danger, bg))
+                        self.assertGreaterEqual(contrast_ratio(danger, panel), 4.5, ("auto", scheme, "panel", danger, panel))
                 finally:
                     browser.close()
         finally:
