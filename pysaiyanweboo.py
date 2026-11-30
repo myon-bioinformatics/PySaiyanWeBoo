@@ -1067,7 +1067,7 @@ _CSS = {
         "@media(prefers-reduced-motion:reduce){.ui-shell-main{scroll-behavior:auto}}"
         "}"
     ),
-    "tokens.css": r""":root{--ui-bg:#0d1117;--ui-panel:#101820;--ui-fg:#d1f7c4;--ui-muted:#8b949e;--ui-border:#58a6ff;--ui-accent:#7ee787;--ui-danger:#cf222e;--ui-radius:0;--ui-text:16px;--ui-space:1rem;--ui-max:960px;--ui-font:Meiryo,メイリオ,sans-serif;--ui-font-mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace}
+    "tokens.css": r""":root{--ui-bg:#0d1117;--ui-panel:#101820;--ui-fg:#d1f7c4;--ui-muted:#8b949e;--ui-border:#58a6ff;--ui-accent:#7ee787;--ui-danger:#f85149;--ui-radius:0;--ui-text:16px;--ui-space:1rem;--ui-max:960px;--ui-font:Meiryo,メイリオ,sans-serif;--ui-font-mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace}
 """,
     "base.css": r"""@layer base{*{box-sizing:border-box}body{margin:0;background:var(--ui-bg);color:var(--ui-fg);font:var(--ui-text)/1.6 var(--ui-font)}pre,code,kbd,samp{font-family:var(--ui-font-mono)!important}.ui-page{max-width:var(--ui-max);margin:auto;padding:var(--ui-space)}.ui-title,.ui-card{overflow-wrap:anywhere}a{color:inherit}.ui-print-only{display:none}@media print{body{background:#fff;color:#000}.ui-page{max-width:none;padding:0}.ui-no-print{display:none}.ui-print-only{display:block}a{text-decoration:none}}@media(prefers-reduced-motion:reduce){*,::before,::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}}""",
     "components.css": r"""@layer components{.ui-panel,.ui-card{background:var(--ui-panel);border:1px solid var(--ui-border);padding:var(--ui-space);margin:var(--ui-space) 0;border-radius:var(--ui-radius)}.ui-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.75rem}.ui-tag{display:inline-block;border:1px solid var(--ui-border);padding:.1rem .4rem}.ui-button,.ui-input,.ui-elements button,.ui-elements select,.ui-elements textarea,.ui-elements input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]){font:inherit;background:var(--ui-panel);color:var(--ui-fg);border:1px solid var(--ui-border);padding:.6rem;border-radius:var(--ui-radius)}.ui-button,.ui-elements button{cursor:pointer}.ui-button:hover,.ui-elements button:hover{border-color:var(--ui-accent)}.ui-button:disabled,.ui-elements button:disabled{opacity:.4;cursor:default}.ui-elements input[type=range],.ui-elements input[type=checkbox],.ui-elements input[type=radio]{accent-color:var(--ui-accent)}.ui-elements label{color:var(--ui-muted)}.ui-muted{color:var(--ui-muted)}.ui-back{margin:0 0 8px;font-size:.875rem}.ui-back .ui-links{margin:0}.ui-back a{color:var(--ui-muted);text-decoration:none}.ui-back a:hover,.ui-back a:focus-visible{color:var(--ui-accent);text-decoration:underline}.ui-output{font:inherit;white-space:pre-wrap;overflow:auto;background:#d8dee4;color:#161b22;border:1px solid #8c959f;border-radius:4px;padding:.75rem}pre code,.ui-output code{font-family:inherit;color:inherit}pre.ui-output code{background:transparent}@media(max-width:480px){.ui-page{padding:.75rem}.ui-grid{grid-template-columns:minmax(0,1fr)}.ui-card,.ui-panel{margin:.75rem 0;padding:.75rem}}.ui-lightbox{border:1px solid var(--ui-border);background:var(--ui-panel);color:var(--ui-fg);padding:1rem;max-width:min(96vw,960px);max-height:96vh;border-radius:var(--ui-radius)}.ui-lightbox::backdrop{background:rgba(0,0,0,.72)}.ui-lightbox img{display:block;max-width:100%;max-height:calc(96vh - 8rem);margin:auto}.ui-lightbox-bar{display:flex;gap:.5rem;justify-content:space-between;margin-top:.75rem}body:has(.ui-lightbox[open]){overflow:hidden}.ui-table,.ui-elements table{border-collapse:collapse;width:100%}.ui-table th,.ui-table td,.ui-elements th,.ui-elements td{border-bottom:1px solid var(--ui-border);padding:.25rem .5rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}.ui-table th,.ui-elements th{color:var(--ui-muted);font-weight:500}.ui-table caption,.ui-elements caption{text-align:left;color:var(--ui-muted);padding:.25rem 0}.ui-pass{color:var(--ui-accent)}.ui-fail{color:var(--ui-danger)}.ui-changed{background:color-mix(in srgb,var(--ui-accent) 18%,transparent)}.ui-tag.ui-pass{border-color:var(--ui-accent)}.ui-tag.ui-fail{border-color:var(--ui-danger)}}
@@ -1102,6 +1102,7 @@ body[data-ui-theme="github-like"]{
   --ui-muted:#59636e;
   --ui-border:#d0d7de;
   --ui-accent:#0969da;
+  --ui-danger:#cf222e;
 }
 body[data-ui-theme="github-like"] .ui-panel,
 body[data-ui-theme="github-like"] .ui-card{
@@ -1125,7 +1126,7 @@ body[data-ui-theme="github-like"] .ui-tag{
 """,
     "themes/terminal.css": r"""/* terminal: glyphs for the token-only terminal palette in tokens.css (# titles, [tags], > buttons, dark output). */
 @layer theme{body[data-ui-theme="terminal"] .ui-title::before{content:"# ";color:var(--ui-accent)}body[data-ui-theme="terminal"] .ui-tag:not(.ui-pass,.ui-fail)::before{content:"["}body[data-ui-theme="terminal"] .ui-tag:not(.ui-pass,.ui-fail)::after{content:"]"}body[data-ui-theme="terminal"] .ui-button::before{content:"> ";color:var(--ui-accent)}body[data-ui-theme="terminal"] .ui-button:hover{border-color:var(--ui-accent)}body[data-ui-theme="terminal"] .ui-output{background:#05080a;color:var(--ui-fg);border:1px solid var(--ui-border);border-radius:0}body[data-ui-theme="terminal"] .ui-panel,body[data-ui-theme="terminal"] .ui-card{box-shadow:none}}""",
-    "themes/modern.css": r"""@layer theme{body[data-ui-theme="modern"]{color-scheme:dark}body[data-ui-theme="modern"] .ui-title::before,body[data-ui-theme="modern"] .ui-card>h2::before{content:"> ";color:var(--ui-accent)}body[data-ui-theme="modern"] .ui-panel,body[data-ui-theme="modern"] .ui-card{background:var(--ui-panel);box-shadow:4px 4px 0 rgba(88,166,255,.16)}body[data-ui-theme="modern"] .ui-tag:not(.ui-pass,.ui-fail)::before{content:"#";color:var(--ui-accent)}}""",
+    "themes/modern.css": r"""@layer theme{body[data-ui-theme="modern"]{color-scheme:dark;--ui-danger:#f85149}body[data-ui-theme="modern"] .ui-title::before,body[data-ui-theme="modern"] .ui-card>h2::before{content:"> ";color:var(--ui-accent)}body[data-ui-theme="modern"] .ui-panel,body[data-ui-theme="modern"] .ui-card{background:var(--ui-panel);box-shadow:4px 4px 0 rgba(88,166,255,.16)}body[data-ui-theme="modern"] .ui-tag:not(.ui-pass,.ui-fail)::before{content:"#";color:var(--ui-accent)}}""",
 }
 _CSS["records.css"] = ("@layer components{.ui-records table.ui-table{margin:8px 0}.ui-records .ui-table th,.ui-records .ui-table td{border:thin solid var(--ui-border);padding:8px}"
                        ".ui-records .ui-table caption{font-weight:600;padding:8px 0}.ui-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin:8px 0}"
@@ -3223,14 +3224,71 @@ def select(options: tuple[tuple[str, str], ...], *, id: str, label: str,
 
 
 def input_field(*, id: str, label: str, value: str = "", type: str = "text",
-                required: bool = False) -> str:
-    """Labeled native text/search/email/URL/number/date/password input."""
+                required: bool = False, error: str | None = None) -> str:
+    """Labeled native text/search/email/URL/number/date/password input.
+
+    ``error`` (optional) is the message shown next to the field (#269 投稿 2-12): the input gets ``aria-invalid="true"`` and
+    ``aria-describedby`` pointing at that message. There is no shake. input.js ``setInputError(input, message)`` (or a
+    ``ui-input-error`` event, ``detail: {message}``) sets or clears it on a live page.
+    """
     if type not in ("text", "search", "email", "url", "number", "date", "password"):
         raise ValueError("unknown input type")
+    if error is not None and (not isinstance(error, str) or not error.strip()):
+        raise ValueError("an input error is some text")
     identity = _element_id(id)
-    return (f'<label for="{identity}">{escape(label)}</label> '
-            f'<input class="ui-input" id="{identity}" name="{identity}" type="{type}" '
-            f'value="{escape(value, quote=True)}"{" required" if required else ""}>')
+    field = (f'<label for="{identity}">{escape(label)}</label> '
+             f'<input class="ui-input" id="{identity}" name="{identity}" type="{type}" '
+             f'value="{escape(value, quote=True)}"{" required" if required else ""}')
+    if error is None:
+        return field + ">"
+    key = f"{identity}-error"
+    return (f'<div class="ui-field">{field} aria-invalid="true" aria-describedby="{key}">'
+            f'<p class="ui-field-error" id="{key}">{escape(error)}</p></div>')
+
+
+_CSS["input.css"] = (
+    # ⚠️ input_field error (#269 投稿 2-12): a message next to the field, no shake.
+    "@layer components{.ui-field{display:grid;gap:4px;margin:.5rem 0;max-width:100%}"
+    ".ui-field-error{margin:0;color:var(--ui-danger);overflow-wrap:anywhere}"
+    '.ui-input[aria-invalid="true"]{border-color:var(--ui-danger)}'
+    "@media(forced-colors:active){.ui-input[aria-invalid=true]{border-color:Mark}.ui-field-error{color:Mark}}}\n")
+
+_JS["input.js"] = r"""/* ⚠️ input_field (#269 投稿 2-12): setInputError(input, message) and the ui-input-error event (detail: {message}) for pages that do not
+   import this module (dispatch one on the input or a parent). An empty or null message clears the error. The message is textContent, never markup. No shake. */
+export function setInputError(input,message){
+  if(!(input instanceof Element)||input.tagName!=="INPUT")throw new TypeError("setInputError needs an input");
+  if(!input.id)throw new Error("the input needs an id");
+  const errId=input.id+"-error";
+  const described=(input.getAttribute("aria-describedby")||"").split(/\s+/).filter(token=>token&&token!==errId);
+  if(message==null||message===""){
+    input.removeAttribute("aria-invalid");
+    if(described.length)input.setAttribute("aria-describedby",described.join(" "));
+    else input.removeAttribute("aria-describedby");
+    const node=document.getElementById(errId);
+    if(node)node.remove();
+    return input;
+  }
+  if(typeof message!=="string")throw new TypeError("the error message is text");
+  input.setAttribute("aria-invalid","true");
+  described.push(errId);
+  input.setAttribute("aria-describedby",described.join(" "));
+  let node=document.getElementById(errId);
+  if(!node){
+    node=document.createElement("p");
+    node.className="ui-field-error";
+    node.id=errId;
+    input.insertAdjacentElement("afterend",node);
+  }
+  node.textContent=message;
+  return input;
+}
+if(typeof document!=="undefined"){
+  document.addEventListener("ui-input-error",event=>{
+    const input=event.target instanceof Element&&(event.target.closest("input")||event.target.querySelector("input"));
+    if(input)setInputError(input,event.detail&&event.detail.message);
+  });
+}
+"""
 
 
 def textarea(*, id: str, label: str, value: str = "", rows: int = 8) -> str:
@@ -6916,6 +6974,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "theme-switch": {"html": "theme_switch_html", "css": (), "js": ("theme.js",), "mount": "bindTheme();"},
     "labels-switch": {"html": "labels_switch_html", "css": (), "js": ("ui.js",), "mount": "bindLabels();"},
     "switch": {"html": "switch_html", "css": ("switch.css",), "js": ("switch.js",)},
+    "input": {"html": "input_field", "css": ("input.css",), "js": ("input.js",)},
     "toolbar": {"html": "toolbar_html", "css": ("toolbar.css",), "js": ("ui.js",), "spec": "toolbar_validate"},
     "coordinates": {"html": "coordinates_html", "css": ("coordinates.css",), "js": ("coordinates.js",)},
     "door": {"html": "door_html", "css": ("door.css",), "js": ("door.js",)},

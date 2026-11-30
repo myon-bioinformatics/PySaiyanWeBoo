@@ -1123,6 +1123,94 @@ class StagePagerBrowserTests(unittest.TestCase):
             server.shutdown()
 
 
+
+class InputErrorBrowserTests(unittest.TestCase):
+    """⚠️ input_field(..., error=) (#269 投稿 2-12) on a phone (mobile-390x844, touch) and a PC (desktop-1440x900): the field is
+    invalid, the message sits next to it and is the describedby, the keyboard can reach the field and hear the message, setInputError
+    and the ui-input-error event set or clear it, and nothing shakes."""
+
+    RGB = ("c => { const g = Object.assign(document.createElement('canvas'), {width: 1, height: 1}).getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 1, 1); return '#' + [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('') }")
+
+    def test_the_error_is_on_the_field_on_both_sizes(self):
+        parts = ui.component_parts('input', id='mail', label='メール', value='ng', type='email', error='形式が違います')
+        clear = ui.input_field(id='name', label='名前', value='a')
+        body = ('<main class="ui-page">' + parts['html'] + clear + '</main>'
+                + ui.module_script(parts['js'] + 'window.setInputError=setInputError;'))
+        server, origin = serve_pages({'input.html': render_document(trusted_html=body, title='Input error', css=bundled_css())})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    sizes = (('mobile-390x844', {'width': 390, 'height': 844}, True),
+                             ('desktop-1440x900', {'width': 1440, 'height': 900}, False))
+                    for name, viewport, touch in sizes:
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/input.html')
+                            field, message = page.locator('#mail'), page.locator('#mail-error')
+                            expect(field).to_have_attribute('aria-invalid', 'true')
+                            expect(field).to_have_attribute('aria-describedby', 'mail-error')
+                            expect(message).to_have_text('形式が違います')
+                            self.assertTrue(message.is_visible())
+                            mail_box, msg_box = field.bounding_box(), message.bounding_box()
+                            self.assertLess(abs(msg_box['x'] - mail_box['x']), 24)
+                            self.assertGreater(msg_box['y'], mail_box['y'] - 1)
+                            field.focus()
+                            self.assertEqual(page.evaluate('document.activeElement.id'), 'mail')
+                            page.keyboard.press('Tab')
+                            self.assertEqual(page.evaluate('document.activeElement.id'), 'name')
+                            self.assertEqual(page.evaluate('getComputedStyle(document.querySelector("#mail-error")).animationName'), 'none')
+                            self.assertEqual(page.evaluate('getComputedStyle(document.querySelector("#mail")).animationName'), 'none')
+                            page.evaluate('setInputError(document.querySelector("#name"), "短すぎます")')
+                            expect(page.locator('#name')).to_have_attribute('aria-invalid', 'true')
+                            expect(page.locator('#name')).to_have_attribute('aria-describedby', 'name-error')
+                            expect(page.locator('#name-error')).to_have_text('短すぎます')
+                            page.evaluate('setInputError(document.querySelector("#mail"), "もう一度")')
+                            expect(page.locator('#mail-error')).to_have_text('もう一度')
+                            page.evaluate('setInputError(document.querySelector("#mail"), "<b>x</b>")')
+                            expect(page.locator('#mail-error')).to_have_text('<b>x</b>')
+                            self.assertEqual(page.locator('#mail-error').evaluate('e => e.childElementCount'), 0)
+                            page.evaluate('setInputError(document.querySelector("#mail"), "")')
+                            expect(page.locator('#mail')).not_to_have_attribute('aria-invalid', 'true')
+                            expect(page.locator('#mail-error')).to_have_count(0)
+                            page.locator('#name').evaluate('(e) => e.dispatchEvent(new CustomEvent("ui-input-error", {bubbles: true, detail: {message: null}}))')
+                            expect(page.locator('#name-error')).to_have_count(0)
+                            self.assertEqual(page.evaluate("() => { const out = []; try { setInputError(document.querySelector('#name'), 1) } catch (e) { out.push(e.name) }"
+                                                           " try { setInputError(document.body, 'x') } catch (e) { out.push(e.name) } return out }"),
+                                             ['TypeError', 'TypeError'])
+                            page.evaluate('setInputError(document.querySelector("#mail"), "形式が違います")')
+                            from pysaiyanweboo import CANDIDATE_THEMES, THEMES
+                            def error_colours():
+                                return page.evaluate(
+                                    """() => { const rgb = RGB_FN;
+                                    const msg = document.querySelector('#mail-error');
+                                    const color = getComputedStyle(msg).color;
+                                    let e = msg, fill = 'transparent';
+                                    while (e) { const b = getComputedStyle(e).backgroundColor;
+                                    if (b && b !== 'transparent' && !b.endsWith(', 0)')) { fill = b; break } e = e.parentElement }
+                                    return [rgb(color), rgb(fill)] }""".replace("RGB_FN", self.RGB))
+                            for theme in (*THEMES, *CANDIDATE_THEMES):
+                                page.evaluate('t => document.body.dataset.uiTheme = t', theme)
+                                fg, bg = error_colours()
+                                self.assertGreaterEqual(contrast_ratio(fg, bg), 4.5, (theme, fg, bg))
+                            for scheme in ("dark", "light"):
+                                page.emulate_media(color_scheme=scheme)
+                                page.evaluate('t => document.body.dataset.uiTheme = t', "auto")
+                                fg, bg = error_colours()
+                                self.assertGreaterEqual(contrast_ratio(fg, bg), 4.5, ("auto", scheme, fg, bg))
+                            page.emulate_media(color_scheme="no-preference")
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+                            self.assertEqual(errors, [])
+                            context.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
 class SwitchBrowserTests(unittest.TestCase):
     """🔘 switch_html (#269 02) on a phone (mobile-390x844, touch) and a PC (desktop-1440x900): a tap or a click on the track or the words,
     Space and Enter toggle it, the role is switch and the state its aria-checked, a disabled one stays put, and without scripts it is still a checkbox."""
