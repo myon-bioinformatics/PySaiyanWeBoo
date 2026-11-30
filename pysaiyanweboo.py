@@ -3081,11 +3081,52 @@ def page_overlay(model: str, actual: str, *, widths: Sequence[int] = (360, 1280)
     in Chromium (``launch_chromium``) at each width, each page in its own browser context (nothing kept between them), and say where they do not lie on each other: 🌐 the
     language, 🧱 the order of the parts (the header, the icon, the heading, the description, the badges, each tab, what stands below,
     the foot), 🏷 each part's words as shown (a tab, the door's current page), 📐 each part's box beyond 8 px (above the open tab and
-    the fixed parts whole, the rest by their left and right edges) and 🏷 a ``<title>`` that does not hold the heading (``name_overlay``).
-    [] when they coincide. ``pictures``: a folder for ``overlay-<width>.png``, the 実物 with the 型's boxes on it (🟩 dashed lies on
+    the fixed parts whole, the rest by their left and right edges) and 🏷 a ``<title>`` that does not hold the heading (``name_overlay``),
+    and 💥 where the 実物 lays two parts on each other (``overlay_collisions``: the children of one parent in the flow). [] when they
+    coincide. ``pictures``: a folder for ``overlay-<width>.png``, the 実物 with the 型's boxes on it (🟩 dashed lies on
     it, 🟥 off) and the 実物's own extra parts (🟥)."""
     from playwright.sync_api import sync_playwright
-    read = r"""() => {
+    found = []
+    with tempfile.TemporaryDirectory(prefix="pswb-overlay-") as tmp, sync_playwright() as pw:
+        browser = launch_chromium(pw)
+        try:
+            for width in widths:
+                frames, last = [], None
+                for name, html in (("model", model), ("actual", actual)):
+                    (Path(tmp) / f"{name}.html").write_text(html, encoding="utf-8")
+                    context = browser.new_context(viewport={"width": width, "height": 800})
+                    last = context.new_page()
+                    last.goto((Path(tmp) / f"{name}.html").as_uri(), wait_until="load")
+                    last.evaluate("document.fonts.ready.then(() => 0)")
+                    frames.append(overlay_frame(last))
+                    if name == "model":
+                        context.close()
+                said, marks = _overlay_compare(*frames)
+                bumped, crashes = overlay_collisions(frames[1]["groups"])
+                found += [f"{width}px {line}" for line in said + bumped]
+                marks += [[box, True] for box in crashes]
+                if pictures is not None:
+                    Path(pictures).mkdir(parents=True, exist_ok=True)
+                    last.evaluate("""marks => { for (const [[x, y, w, h, fixed], bad] of marks) { const d = document.createElement("div");
+                      Object.assign(d.style, {position: fixed ? "fixed" : "absolute", left: x + "px", top: y + "px", width: w + "px", height: h + "px",
+                        boxSizing: "border-box", border: bad ? "3px solid #d32f2f" : "2px dashed #2e7d32", pointerEvents: "none", zIndex: 2147483647});
+                      document.documentElement.append(d); } }""", marks)
+                    last.screenshot(path=str(Path(pictures) / f"overlay-{width}.png"))
+                last.context.close()
+        finally:
+            browser.close()
+    return found
+
+
+def overlay_frame(page: Any) -> dict:
+    """📐 What ``page_overlay`` reads from a page open in Playwright (``page``, as it stands: a page that needs its Python answered or a
+    case chosen first is read after that): ``lang``, ``title``, the top of the open tab (``panel``), the ``slots`` it lays the 型 by
+    (``[{key, name, box}]``, box ``[x, y, w, h, fixed]`` in page pixels) and the ``groups`` of boxes that sit beside each other
+    (``[[name, box], …]``: one parent's children in the flow) that ``overlay_collisions`` looks at."""
+    return page.evaluate(_OVERLAY_READ)
+
+
+_OVERLAY_READ = r"""() => {
       const shown = e => e && getComputedStyle(e).display !== "none" && e.getClientRects().length > 0;
       const said = e => e ? (e.innerText || e.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80) : "";
       const box = e => { const r = e.getBoundingClientRect(), fixed = ["fixed", "sticky"].includes(getComputedStyle(e).position);
@@ -3108,36 +3149,33 @@ def page_overlay(model: str, actual: str, *, widths: Sequence[int] = (360, 1280)
       }
       const foot = document.querySelector(".ui-door-foot");
       add("foot", foot, said(foot?.querySelector("select option:checked")));
-      return {lang: document.documentElement.lang, title: document.title, panel, slots};
+      // 💥 every box that sits beside others: the children of one parent in the flow (block, flex and grid items; not inline text, not
+      // what a page places over the rest itself: position absolute, fixed or sticky — a bar that floats over the page is #321's hit test)
+      const name = e => e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (e.classList[0] ? "." + e.classList[0] : "")
+        + (said(e) ? " 「" + said(e).slice(0, 24) + "」" : "");
+      const flow = e => { const c = getComputedStyle(e); return shown(e) && !["absolute", "fixed", "sticky"].includes(c.position)
+        && !["inline", "contents", "none"].includes(c.display) && !["SCRIPT", "STYLE", "TEMPLATE"].includes(e.tagName); };
+      const groups = [];
+      for (const parent of [document.body, ...document.body.querySelectorAll("*")]) {
+        const kids = [...parent.children].filter(flow).map(e => [name(e), box(e)]).filter(([, b]) => b[2] > 0 && b[3] > 0);
+        if (kids.length > 1) groups.push(kids);
+      }
+      return {lang: document.documentElement.lang, title: document.title, panel, slots, groups};
     }"""
-    found = []
-    with tempfile.TemporaryDirectory(prefix="pswb-overlay-") as tmp, sync_playwright() as pw:
-        browser = launch_chromium(pw)
-        try:
-            for width in widths:
-                frames, last = [], None
-                for name, html in (("model", model), ("actual", actual)):
-                    (Path(tmp) / f"{name}.html").write_text(html, encoding="utf-8")
-                    context = browser.new_context(viewport={"width": width, "height": 800})
-                    last = context.new_page()
-                    last.goto((Path(tmp) / f"{name}.html").as_uri(), wait_until="load")
-                    last.evaluate("document.fonts.ready.then(() => 0)")
-                    frames.append(last.evaluate(read))
-                    if name == "model":
-                        context.close()
-                said, marks = _overlay_compare(*frames)
-                found += [f"{width}px {line}" for line in said]
-                if pictures is not None:
-                    Path(pictures).mkdir(parents=True, exist_ok=True)
-                    last.evaluate("""marks => { for (const [[x, y, w, h, fixed], bad] of marks) { const d = document.createElement("div");
-                      Object.assign(d.style, {position: fixed ? "fixed" : "absolute", left: x + "px", top: y + "px", width: w + "px", height: h + "px",
-                        boxSizing: "border-box", border: bad ? "3px solid #d32f2f" : "2px dashed #2e7d32", pointerEvents: "none", zIndex: 2147483647});
-                      document.documentElement.append(d); } }""", marks)
-                    last.screenshot(path=str(Path(pictures) / f"overlay-{width}.png"))
-                last.context.close()
-        finally:
-            browser.close()
-    return found
+
+
+def overlay_collisions(groups: Sequence[Sequence[Sequence[Any]]], *, slack: float = 1) -> tuple[list[str], list]:
+    """💥 ``page_overlay``'s ① on the 実物: in each group (the boxes ``[name, [x, y, w, h, fixed]]`` of one parent's children in the
+    flow) two boxes that overlap by more than ``slack`` px both ways. Its lines and the boxes to draw; ([], []) when nothing lies on
+    anything."""
+    said, marks = [], []
+    for group in groups:
+        for i, (a, (ax, ay, aw, ah, _)) in enumerate(group):
+            for b, (bx, by, bw, bh, _) in group[i + 1:]:
+                if min(ax + aw, bx + bw) - max(ax, bx) > slack and min(ay + ah, by + bh) - max(ay, by) > slack:
+                    said.append(f"💥 ぶつかる {a} × {b}")
+                    marks += [[group[i][1], True]] + [[box, True] for n, box in group[i + 1:] if n == b][:1]
+    return said, marks
 
 
 def _overlay_compare(model: dict, actual: dict) -> tuple[list[str], list]:
@@ -12267,6 +12305,9 @@ def pylab_html(*, sources: str, module: str, pyodide: str, presets: Sequence[Map
         {"figures": [Plotly figure, …], "status": str, "details": str, "items": [[value, label], …], "focus": value,
          "knobs": [{"index": int, "label": str, "value": number, "min"?: number, "max"?: number}, …], "text": str}
 
+    📊 an item with a third element (``[value, label, shown]``: what it holds now) gets one display, 🎛 a knob one input; both rows are one
+    grid of equal cells, so a case with more tanks or pipes adds cells, not a new layout.
+
     The module's functions: ``load(text)`` (📜 the definition: a preset, typed, or a file), ``tick(n)`` (⏭; ▶️ every ``interval_ms`` while the lab is
     shown), ``reset()`` 🔄, ``view(dims, focus)`` (🧊 2D / 3D and 🎯 an item; None keeps either), ``retune(index, value)`` 🎛, ``pick(seed)`` 🎲 and
     ``stimulate(item, 1)`` ⚡. A knob's ``min`` / ``max`` (inclusive, optional) become the input's own; a value the module refuses (an error)
@@ -12302,7 +12343,7 @@ def pylab_html(*, sources: str, module: str, pyodide: str, presets: Sequence[Map
             f'<script type="application/json" data-pylab-config>{config}</script>' + (f'<h2>{escape(title)}</h2>' if title else "") +
             '<div class="ui-pylab-row">' + (f'<label>📚 <select class="ui-input" data-pylab-preset aria-label="プリセット"></select></label>' if rows else "")
             + f'<label>{escape(item_label)} <select class="ui-input" data-pylab-item aria-label="項目"></select></label>{seed}</div>'
-            '<div class="ui-pylab-row" data-pylab-knobs></div>'
+            '<div class="ui-pylab-grid" data-pylab-gauges aria-label="📊"></div><div class="ui-pylab-grid" data-pylab-knobs aria-label="🎛"></div>'
             f'<div class="ui-pylab-row">{buttons}</div>'
             '<noscript><p>⚙️ 動かすには JavaScript と Pyodide が要ります。</p></noscript>'
             '<p class="ui-muted" role="status" aria-live="polite" data-pylab-status>'
@@ -12316,7 +12357,9 @@ def pylab_html(*, sources: str, module: str, pyodide: str, presets: Sequence[Map
 
 _CSS["pylab.css"] = ("@layer components{.ui-pylab{display:grid;gap:8px}.ui-pylab h2{margin:0}"
                      ".ui-pylab-row{display:flex;flex-wrap:wrap;gap:8px;align-items:end}.ui-pylab-row label{display:grid;gap:8px}"
-                     ".ui-pylab [data-pylab-knobs] input{width:8em}.ui-pylab textarea{width:100%;box-sizing:border-box;font-family:ui-monospace,monospace}"
+                     ".ui-pylab-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(144px,1fr));gap:8px}.ui-pylab-grid:empty{display:none}"
+                     ".ui-pylab-grid>*{display:grid;gap:8px;min-width:0;overflow-wrap:anywhere}.ui-pylab [data-pylab-knobs] input{width:100%;box-sizing:border-box}"
+                     ".ui-pylab [data-pylab-gauges] b{font-variant-numeric:tabular-nums}.ui-pylab textarea{width:100%;box-sizing:border-box;font-family:ui-monospace,monospace}"
                      ".ui-pylab-figures{display:grid;gap:8px}.ui-pylab-figures>div{width:100%;min-height:320px}"
                      ".ui-pylab pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}}")
 _JS["pylab.js"] = r"""/* PSWB pylab: 🐍 a Python module that Pyodide runs in a worker answers the page as JSON — Plotly figures, a status, details, items, knobs
@@ -12334,7 +12377,7 @@ export function bindPylab(root, {pythonRoom, Worker = globalThis.Worker} = {}) {
     xaxis: {...figure.layout?.xaxis, gridcolor: "rgba(128,128,128,.3)"}, yaxis: {...figure.layout?.yaxis, gridcolor: "rgba(128,128,128,.3)"}},
     {responsive: true, displaylogo: false});                     // 🎨 the page's own ink on a clear ground (light and dark themes)
   function show(json) {                                            // 🐍 every call answers the same JSON
-    const v = JSON.parse(json), figures = $("figures"), item = $("item"), knobs = $("knobs");
+    const v = JSON.parse(json), figures = $("figures"), item = $("item"), knobs = $("knobs"), gauges = $("gauges");
     while (figures.children.length < v.figures.length) figures.append(Object.assign(document.createElement("div"), {role: "img"}));
     while (figures.children.length > v.figures.length) figures.lastChild.remove();
     v.figures.forEach((figure, i) => { figures.children[i].ariaLabel = figure.layout?.title?.text || "figure " + (i + 1); plot(figures.children[i], figure); });
@@ -12343,6 +12386,12 @@ export function bindPylab(root, {pythonRoom, Worker = globalThis.Worker} = {}) {
     if (typeof v.text === "string") $("text").value = v.text;
     const items = JSON.stringify(v.items);
     if (item.dataset.key !== items) { item.dataset.key = items; item.replaceChildren(...v.items.map(([value, label]) => new Option(label, value))); }
+    const held = v.items.filter(row => row.length > 2), shownKey = JSON.stringify(held.map(([value, label]) => [value, label]));
+    if (gauges.dataset.key !== shownKey) {                          // 📊 one display per item that says what it holds
+      gauges.dataset.key = shownKey;
+      gauges.replaceChildren(...held.map(([, label]) => { const out = document.createElement("output"); out.append("📊 " + label, document.createElement("b")); return out; }));
+    }
+    held.forEach(([, , now], i) => { gauges.children[i].lastChild.textContent = String(now); });
     item.value = v.focus ?? "";
     const key = JSON.stringify(v.knobs.map(({index, label, min, max}) => [index, label, min, max]));
     if (knobs.dataset.key !== key) {                               // 🎛 one input per coefficient the module offers

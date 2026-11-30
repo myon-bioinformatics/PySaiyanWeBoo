@@ -1018,6 +1018,60 @@ class RunbookBrowserTests(unittest.TestCase):
             self.assertGreater(red, 200)
 
 
+    def test_the_lab_draws_one_display_per_tank_and_one_knob_per_pipe_on_one_grid(self):
+        """🐍 pylab without Pyodide (a stand-in Worker answers the module's JSON): 📊 one per item that says what it holds and 🎛 one per
+        knob, both on one grid of equal cells. A case with 8 tanks and 13 pipes adds cells on the same columns, and at 360 and 1280 px
+        nothing lies on anything (overlay_frame → overlay_collisions)."""
+        def answer(tanks, pipes):
+            return json.dumps({"figures": [], "status": f"{tanks} 槽 · {pipes} 管", "details": "", "focus": "t0", "text": "",
+                               "items": [[f"t{i}", f"槽{i}", f"{i * 1.5:g} L"] for i in range(tanks)],
+                               "knobs": [{"index": i, "label": f"管{i}→{i + 1} rate", "value": i + 1} for i in range(pipes)]}, ensure_ascii=False)
+        cases = {"small": answer(3, 2), "large": answer(8, 13)}
+        stand_in = ("const cases = " + json.dumps(cases, ensure_ascii=False) + """; let last = null;
+            globalThis.Plotly = {react(el, data) { el.data = data; }};
+            globalThis.Worker = class { constructor() { this.l = {}; } addEventListener(t, f) { (this.l[t] ??= []).push(f); }
+              removeEventListener() {} terminate() {}
+              postMessage([n, name, args]) { const reply = name === "boot" ? "ok" : name === "load" ? (last = cases[args[0]]) : last;
+                setTimeout(() => (this.l.message || []).forEach(f => f({data: [n, null, reply]})), 0); } };""")
+        page_html = ui.component_document("pylab", sources="python.json", module="lab", pyodide="https://cdn.jsdelivr.net/pyodide/",
+                                          presets=[{"label": "🧪 small", "text": "small"}, {"label": "🧪 large", "text": "large"}])
+        server, origin = serve_pages({'lab.html': page_html})
+        read = """() => Object.fromEntries(["gauges", "knobs"].map(k => [k, [...document.querySelectorAll(`[data-pylab-${k}] > *`)]
+            .map(e => { const r = e.getBoundingClientRect(); return [r.left, r.width, e.innerText.replace(/\\s+/g, " ")]; })]))"""
+        try:
+            with sync_playwright() as playwright:
+                browser = ui.launch_chromium(playwright)
+                try:
+                    for width in (360, 1280):
+                        context = browser.new_context(viewport={"width": width, "height": 800})
+                        context.add_init_script(stand_in)
+                        page = context.new_page()
+                        errors = []
+                        page.on('pageerror', lambda error: errors.append(str(error)))
+                        page.goto(origin + '/lab.html')
+                        page.wait_for_selector('[data-ui-pylab][data-pylab-ready]', state='attached')
+                        small = page.evaluate(read)
+                        self.assertEqual([t for _, _, t in small["gauges"]], ["📊 槽0 0 L", "📊 槽1 1.5 L", "📊 槽2 3 L"])
+                        self.assertEqual(len(small["knobs"]), 2)
+                        page.select_option('[data-pylab-preset]', label='🧪 large')
+                        page.wait_for_function("document.querySelectorAll('[data-pylab-knobs] > *').length === 13")
+                        large = page.evaluate(read)
+                        self.assertEqual((len(large["gauges"]), len(large["knobs"])), (8, 13))
+                        cell = small["gauges"][0][1]
+                        columns = {round(left) for left, _, _ in large["gauges"] + large["knobs"]}
+                        for left, w, _ in small["gauges"] + small["knobs"] + large["gauges"] + large["knobs"]:
+                            self.assertLess(abs(w - cell), 1, width)                                     # 📐 equal cells
+                            self.assertIn(round(left), columns)                                          # 📐 on the same columns
+                        self.assertGreaterEqual(len(columns), 2)                                       # 📱 two columns even at 360 px
+                        self.assertEqual(ui.overlay_collisions(ui.overlay_frame(page)["groups"]), ([], []), width)   # 💥 nothing lies on anything
+                        self.assertEqual(errors, [])
+                        context.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
 AUDIT_ROWS = [('Aoi', '失敗', 'pins'), ('Ironmate', '成功', '—'), ('markdown', '実行中', 'pages'), ('olnm', '成功', 'guide'), ('xprobe', '失敗', 'lock')]
 AUDIT_STATES = (('fail', '失敗'), ('pass', '成功'), ('running', '実行中'))
 
