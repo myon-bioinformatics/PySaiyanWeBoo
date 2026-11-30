@@ -2956,7 +2956,9 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
     neither is given, the repository's own module (``feature_modules``); 🤖 runbook steps marked ``run: true`` run in ``root`` first;
     📲 a spec with an ``icon`` gets icon-180/192/512.png, the manifest and its Base64 cache (``home_screen``); ``repository`` puts
     the way back first (🏠 the owner's portfolio · 🐙 the repository). ``assets`` (``SRC=DEST`` pairs, SRC under ``root``) are copied
-    in first, a folder whole, as the workflow's ``guide_assets``; ``dir`` puts the guide one folder down (``guide_dir``);
+    in first, a folder whole, as the workflow's ``guide_assets``; the guide's tabs come in one order (``_guide_rank``) with 🔬 a link to
+    CI when it has ``ci.yml`` and 🎞 always — ``demos/browser.gif`` when it is there, else words that wait for it; ``dir`` puts the guide
+    one folder down (``guide_dir``);
     ♻️ ``brand`` (``guide_brand``) writes icon.png, favicon.png and icon-180/192/512.png from CaChereCyCle's store as the workflow
     does, with ``cacherecycle`` (its ``cacherecycle.py``), else the one in ``root``, ``root/.cacherecycle`` or a ``CaChereCyCle``
     checkout beside ``root``, else a shallow clone of it. With ``hosted_modules``, publish the runbook modules under
@@ -2998,8 +3000,15 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
         if repository and workflow.is_file() and "🔬 検証ガイド" not in labels and len(tabs) < _TABS_MAX:
             tabs.append({"label": "🔬 検証ガイド", "blocks": [{"type": "links", "items": [
                 {"label": "CI の検証結果", "href": f"https://github.com/{repository}/actions/workflows/ci.yml"}]}]})
-        if (site / "demos/browser.gif").is_file() and "🎞 GIF デモ" not in labels and len(tabs) < _TABS_MAX:
-            tabs.append({"label": "🎞 GIF デモ", "blocks": [{"type": "image", "src": "./demos/browser.gif", "alt": "ブラウザの操作例"}]})
+        # 🎞 every guide has the tab: the GIF when there is one, else PSWB's words that wait for it (a spec that still carries
+        # those words gets the GIF in their place; a tab of the repository's own words stays as written)
+        demo = next((tab for tab in tabs if tab["label"] == "🎞 GIF デモ"), None)
+        wait = [{"type": "text", "text": "🎞 まだ GIF はありません。ブラウザテストや実行の様子を GIF にしたら、ここに並びます。"}]
+        shown = [{"type": "image", "src": "./demos/browser.gif", "alt": "ブラウザの操作例"}] if (site / "demos/browser.gif").is_file() else wait
+        if demo is None and len(tabs) < _TABS_MAX:
+            tabs.append({"label": "🎞 GIF デモ", "blocks": shown})
+        elif demo is not None and demo["blocks"] == wait:
+            demo["blocks"] = shown
         tabs.sort(key=_guide_rank)
     if '"run": true' in json.dumps(spec):
         spec = run_steps(spec, cwd=root, log=log)
