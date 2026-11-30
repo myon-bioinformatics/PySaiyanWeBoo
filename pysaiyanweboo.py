@@ -753,6 +753,54 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
     const c = document.createElement("canvas"); c.width = w; c.height = h; return c;
   }
 
+  /** Frame indices for a playback order: "forward" 0…n−1, "reverse" n−1…0, "pingpong" 0…n−1 and back n−2…1, so the loop never shows
+   *  an end twice in a row. Python's gif_frame_order is the reference. */
+  function frameOrder(n, order) {
+    if (!Number.isInteger(n) || n < 0) throw new Error("frameOrder needs a frame count");
+    const forward = Array.from({length: n}, (_, i) => i);
+    if (order === undefined || order === "forward") return forward;
+    if (order === "reverse") return forward.reverse();
+    if (order === "pingpong") return forward.concat(forward.slice(1, -1).reverse());
+    throw new Error(`unknown frame order: ${order}`);
+  }
+
+  // ---- pointer overlay: any picture, SVG or text (emoji) drawn over the frames; the presets are only data ------------------------------
+  const xml = text => String(text).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
+  const POINTERS = {
+    finger: {asset: () => ({text: "👆", hotspot: [0.4, 0]})},
+    arrow: {asset: () => ({svg: '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><path d="M3 3 L44 20 L26 26 L20 44 Z"'
+      + ' fill="#ff6f00" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg>', hotspot: [0.0625, 0.0625]})},
+    callout: {asset: label => {
+      const text = Array.from(String(label || "")).slice(0, 40).join(""), w = Math.max(64, 24 + 18 * Array.from(text).length);
+      return {hotspot: [2 / w, 62 / 64], svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="64" viewBox="0 0 ${w} 64"><path d="M2 2 H${w - 2} V44 H26 L2 62 L12 44 H2 Z"`
+        + ` fill="#263238" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><text x="12" y="30" font-size="18" fill="#fff"`
+        + ` font-family="${xml(FONT)}">${xml(text)}</text></svg>`};
+    }},
+  };
+  const svgImage = svg => new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img); img.onerror = () => reject(new Error("the pointer SVG did not load"));
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  });
+
+  /** A pointer ready to draw from {preset: "finger"|"arrow"|"callout", label} (or the preset name), {svg: "<svg…>"}, {image: a Blob,
+   *  File, ImageBitmap, canvas or <img>} or {text: "👆"}; also hotspot [hx, hy] (0..1 of the asset: the point that touches x, y),
+   *  size (its height in px, default 48), x and y (0..1 of the picture, default its centre). An already resolved pointer passes through. */
+  async function pointerAsset(spec) {
+    const s = typeof spec === "string" ? {preset: spec} : {...spec};
+    if (s.preset) {
+      const p = POINTERS[s.preset];
+      if (!p) throw new Error(`unknown pointer preset: ${s.preset}`);
+      const made = p.asset(s.label);
+      Object.assign(s, made, {hotspot: s.hotspot || made.hotspot});
+    }
+    if (s.svg) s.image = await svgImage(s.svg);
+    else if (typeof Blob === "function" && s.image instanceof Blob) s.image = await createImageBitmap(s.image);
+    if (!s.image && !s.text) throw new Error("a pointer needs an image, an SVG, a text or a preset");
+    return {image: s.image || null, text: s.image ? "" : String(s.text), hotspot: s.hotspot || [0, 0], size: s.size || 48,
+            x: s.x === undefined ? 0.5 : s.x, y: s.y === undefined ? 0.5 : s.y};
+  }
+
   /** Frames of width x (caption + height): an image (or a rectangle of it) fitted under a caption bar. */
   class Composer {
     constructor(opts) {
@@ -787,7 +835,7 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
     }
 
     /** ImageData of one frame: rect of img (default all of it) fitted into the area — enlarged only up to maxScale —
-     *  centred on the background under the caption; outline (image px) drawn as a 2 px frame. */
+     *  centred on the background under the caption; outline (image px) drawn as a 2 px frame; pointer (a pointerAsset) on top. */
     frame(img, opts) {
       const o = opts || {}, W = this.width, H = this.height, C = this.caption, g = this.ctx;
       const rect = o.rect || {x: 0, y: 0, w: img.width, h: img.height};
@@ -815,6 +863,15 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
         g.strokeRect(ox + (b.x - rect.x) * k - 1, oy + (b.y - rect.y) * k - 1, b.w * k + 2, b.h * k + 2);
         g.restore();
       }
+      if (o.pointer) {   // its hotspot on (x, y) of the picture; it may stick out of the picture but not into the caption
+        const p = o.pointer, h = p.size;
+        g.save(); g.beginPath(); g.rect(0, C, W, H); g.clip();
+        g.font = `${h}px ${FONT}`; g.textBaseline = "top"; g.fillStyle = this.outline;
+        const w = p.image ? h * p.image.width / p.image.height : g.measureText(p.text).width;
+        const x = ox + p.x * dw - p.hotspot[0] * w, y = oy + p.y * dh - p.hotspot[1] * h;
+        if (p.image) g.drawImage(p.image, x, y, w, h); else g.fillText(p.text, x, y);
+        g.restore();
+      }
       return g.getImageData(0, 0, W, H + C);
     }
 
@@ -835,7 +892,7 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
   }
 
   /** Composer + Encoder behind one call per batch: items are
-   *   {png?, cssWidth?, patch?: {png, x, y}, caption, ok, delay, group}            a frame (no png: the last image again)
+   *   {png?, cssWidth?, patch?: {png, x, y}, caption, ok, delay, group, pointer?}  a frame (no png: the last image again; pointer: pointerAsset's spec)
    *   {zoom: {x, y, w, h} or {x, y, width, height}, png?, cssWidth?, steps, ms, hold, pad, maxScale, caption, ok}   a zoom onto a CSS-px rectangle
    * so a caller that saw an identical screenshot sends no image at all. */
   class Recorder {
@@ -859,7 +916,8 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
           img = this.composer.patched(this.base, await this.composer.image(it.patch.png), Math.round(it.patch.x * dpr), Math.round(it.patch.y * dpr));
           this.stats.patches++;
         }
-        this.encoder.add(this.composer.frame(img, {caption: it.caption, ok: it.ok}), it.delay || 0, {group: it.group || 0});
+        const pointer = it.pointer ? await pointerAsset(it.pointer) : null;
+        this.encoder.add(this.composer.frame(img, {caption: it.caption, ok: it.ok, pointer}), it.delay || 0, {group: it.group || 0});
       }
       return {stored: this.encoder.frames.length, merged: this.encoder.merged, ...this.stats};
     }
@@ -884,7 +942,8 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
   }
 
   /** 🎞 gif_maker_html's [data-ui-gif-maker]: the images the visitor picks become one looping GIF, made and kept in the page
-   *  (nothing is sent or stored); the size, the delay and an optional file-name caption come from its controls. */
+   *  (nothing is sent or stored); the size, the delay, an optional file-name caption, the playback order (forward, reverse,
+   *  pingpong) and an optional pointer (a preset or the visitor's own picture, at X%, Y% of every frame) come from its controls. */
   function bindMaker(scope) {
     const doc = scope || (typeof document === "object" ? document : null);
     if (!doc) return [];
@@ -901,10 +960,15 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
         const picked = [...files.files], unit = box.dataset.uiGifUnit || "";
         if (!picked.length) { say(box.dataset.uiGifEmpty || "📂"); return; }
         const [width, height] = $("size").value.split("x").map(Number), delay = Number($("delay").value), named = $("names").checked;
+        const kind = $("pointer").value, own = $("pointer-file").files[0];
+        if (kind === "custom" && !own) { say(box.dataset.uiGifPointerEmpty); return; }
         say(`⏳ ${picked.length}${unit}…`);
         try {
-          const recorder = new Recorder({width, height, caption: named ? 32 : 0}), frames = [];
-          for (const file of picked) frames.push({png: await png(file), caption: named ? file.name : "", ok: true, delay});
+          const recorder = new Recorder({width, height, caption: named ? 32 : 0}), frames = [], pngs = [];
+          const pointer = kind === "none" ? null : await pointerAsset({...(kind === "custom" ? {image: own} : {preset: kind, label: $("pointer-label").value}),
+            size: Math.round(Math.min(width, height) / 6), x: Number($("pointer-x").value) / 100, y: Number($("pointer-y").value) / 100});
+          for (const file of picked) pngs.push(await png(file));
+          for (const i of frameOrder(picked.length, $("order").value)) frames.push({png: pngs[i], caption: named ? picked[i].name : "", ok: true, delay, pointer});
           await recorder.add(frames);
           const bytes = fromBase64(recorder.encodeBase64({}).gif);
           if (url) URL.revokeObjectURL(url);
@@ -917,7 +981,7 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
     });
   }
 
-  const api = {MIN_DELAY_CS, FONT, Encoder, Composer, Recorder, palette, lzw, assemble, bitsFor, fromBase64, toBase64, bindMaker};
+  const api = {MIN_DELAY_CS, FONT, POINTERS, Encoder, Composer, Recorder, palette, lzw, assemble, bitsFor, fromBase64, toBase64, bindMaker, frameOrder, pointerAsset};
   if (typeof module === "object" && module.exports) module.exports = api;
   root.UiGif = api;
   if (typeof document === "object" && document.querySelector) {   // a page with a maker binds it once the markup is there
@@ -1448,24 +1512,51 @@ def gif_recorder_document(*, title: str = "web_ui GIF recorder") -> str:
     return render_document(trusted_html="<main></main>" + classic_script(js_source("gif.js")), title=title, css="")
 
 
+GIF_ORDERS = {"forward": "▶ 順再生", "reverse": "◀ 逆再生", "pingpong": "🔁 往復"}
+
+
+def gif_frame_order(n: int, order: str = "forward") -> list[int]:
+    """🔁 Frame indices for a playback order (#269 idea B): ``forward`` 0…n−1, ``reverse`` n−1…0, ``pingpong`` 0…n−1 and back n−2…1, so a
+    looping GIF never shows an end twice in a row. gif.js's ``frameOrder`` gives the same."""
+    if type(n) is not int or n < 0:
+        raise ValueError("a frame count is a non-negative integer")
+    if order not in GIF_ORDERS:
+        raise ValueError(f"a GIF order is one of {', '.join(GIF_ORDERS)}")
+    forward = list(range(n))
+    return forward[::-1] if order == "reverse" else forward + forward[-2:0:-1] if order == "pingpong" else forward
+
+
 def gif_maker_html(*, id: str = "gif", sizes: Sequence[str] = ("240x432", "320x240", "480x360", "640x480", "392x704"),
                    size: str = "480x360", delays: Sequence[int] = (200, 400, 600, 1000, 1500), delay: int = 600,
-                   filename: str = "gif.gif") -> str:
+                   filename: str = "gif.gif", order: str = "forward") -> str:
     """🎞 Images → one looping GIF in the page: 📂 pick images, 📐 a canvas size (``WxH``, the default ones multiples of 8),
-    ⏱ a delay in ms, 🏷 the file name as a caption, ▶ make, ⬇ save (``filename``). gif.js's ``UiGif.bindMaker`` binds it (on
+    ⏱ a delay in ms, 🏷 the file name as a caption, 🔁 the playback ``order`` (▶ forward, ◀ reverse, 🔁 pingpong — #269 idea B),
+    👆 a pointer over every frame (none, a finger emoji, an arrow or a callout with its 💬 words — presets of one overlay — or 🖼 the
+    visitor's own picture) at X %, Y % of the picture, ▶ make, ⬇ save (``filename``). gif.js's ``UiGif.bindMaker`` binds it (on
     load, when the page carries gif.js — ``gif_maker_document`` does); nothing leaves the browser. Ids are ``{id}-files``,
-    ``{id}-size``, ``{id}-delay``, ``{id}-names``, ``{id}-make``, ``{id}-save``, ``{id}-status`` and ``{id}-preview``."""
+    ``{id}-size``, ``{id}-delay``, ``{id}-names``, ``{id}-order``, ``{id}-pointer``, ``{id}-pointer-x``, ``{id}-pointer-y``,
+    ``{id}-pointer-label``, ``{id}-pointer-file``, ``{id}-make``, ``{id}-save``, ``{id}-status`` and ``{id}-preview``."""
     key = _element_id(id)
+    if order not in GIF_ORDERS:
+        raise ValueError(f"a GIF order is one of {', '.join(GIF_ORDERS)}")
     if size not in sizes or delay not in delays or not all(re.fullmatch(r"[1-9]\d{1,3}x[1-9]\d{1,3}", s) for s in sizes):
         raise ValueError("sizes are WxH, delays ms, and the defaults are among them")
     if not all(type(d) is int and 20 <= d <= 60000 for d in delays):
         raise ValueError("a delay is 20..60000 ms")
     option = lambda value, label, chosen: f'<option value="{value}"{" selected" if chosen else ""}>{escape(label)}</option>'
-    return (f'<div class="ui-gif-maker" data-ui-gif-maker data-ui-gif-unit="枚" data-ui-gif-empty="📂 画像を選んでください">'
+    return (f'<div class="ui-gif-maker" data-ui-gif-maker data-ui-gif-unit="枚" data-ui-gif-empty="📂 画像を選んでください"'
+            ' data-ui-gif-pointer-empty="🖼 指し示す画像を選んでください">'
             f'<p><label>📂 <input id="{key}-files" data-ui-gif="files" type="file" accept="image/*" multiple></label></p>'
             f'<p><label>📐 <select id="{key}-size" data-ui-gif="size">' + "".join(option(s, s.replace("x", "×"), s == size) for s in sizes)
             + f'</select></label> <label>⏱ <select id="{key}-delay" data-ui-gif="delay">' + "".join(option(d, f"{d} ms", d == delay) for d in delays)
             + f'</select></label> <label>🏷 <input id="{key}-names" data-ui-gif="names" type="checkbox"> ファイル名</label></p>'
+            f'<p><label>🔁 <select id="{key}-order" data-ui-gif="order">' + "".join(option(o, GIF_ORDERS[o], o == order) for o in GIF_ORDERS)
+            + f'</select></label> <label>👆 <select id="{key}-pointer" data-ui-gif="pointer">'
+            + "".join(option(k, v, k == "none") for k, v in (("none", "なし"), ("finger", "👆 指"), ("arrow", "↖ 矢印"), ("callout", "💬 吹き出し"), ("custom", "🖼 画像")))
+            + f'</select></label> <label>X <input id="{key}-pointer-x" data-ui-gif="pointer-x" type="number" min="0" max="100" value="50" style="width:5em"> %</label>'
+            f' <label>Y <input id="{key}-pointer-y" data-ui-gif="pointer-y" type="number" min="0" max="100" value="50" style="width:5em"> %</label>'
+            f' <label>💬 <input id="{key}-pointer-label" data-ui-gif="pointer-label" type="text" maxlength="40" value="ここ" style="width:8em"></label>'
+            f' <label>🖼 <input id="{key}-pointer-file" data-ui-gif="pointer-file" type="file" accept="image/*"></label></p>'
             f'<p><button id="{key}-make" data-ui-gif="make" type="button" class="ui-button">▶ つくる</button> '
             f'<a id="{key}-save" data-ui-gif="save" class="ui-button" download="{escape(filename, quote=True)}" hidden>⬇ 保存</a> '
             f'<span id="{key}-status" data-ui-gif="status" role="status"></span></p>'
@@ -2029,10 +2120,16 @@ def zoom_shots(png, *, anchors=("center",), factor=3.0, steps=16, frame_ms=60, h
     return shots
 
 
-def encode_gif(shots, *, width=None, tail_ms=1500, min_ms=20, max_ms=2000):
+def encode_gif(shots, *, width=None, tail_ms=1500, min_ms=20, max_ms=2000, order="forward"):
     """One GIF from (time, png) shots: one shared palette (no dither, so frames never flicker), delays in 10 ms units within
-    ``min_ms``..``max_ms`` (browsers stretch shorter ones), the last frame held ``tail_ms``, looping forever, unchanged pixels as deltas."""
+    ``min_ms``..``max_ms`` (browsers stretch shorter ones), the last frame held ``tail_ms``, looping forever, unchanged pixels as deltas.
+    ``order`` (``gif_frame_order``: forward, reverse or pingpong) plays the shots in that order, each gap as long as it was. ``tail_ms``
+    holds the n-th frame shown (n shots): forward and pingpong the original last shot — for pingpong the turnaround, after which the way
+    back runs at the real gaps and its last frame lasts as long as the gap back to the first shot, where the loop starts again —
+    and reverse the original first shot, the last one it shows."""
     from PIL import Image
+    hold = len(shots) - 1                                       # the turnaround (or the end) in every order
+    shots = [shots[i] for i in gif_frame_order(len(shots), order)]
     frames = [Image.open(io.BytesIO(png)).convert("RGB") for _, png in shots]
     if width and width != frames[0].width:
         frames = [f.resize((width, round(f.height * width / f.width)), Image.Resampling.LANCZOS) for f in frames]
@@ -2043,7 +2140,8 @@ def encode_gif(shots, *, width=None, tail_ms=1500, min_ms=20, max_ms=2000):
     palette = sheet.quantize(colors=255)                        # one slot stays free for Pillow's "unchanged pixel" transparency
     encoded = [f.quantize(palette=palette, dither=Image.Dither.NONE) for f in frames]
     times = [t for t, _ in shots]
-    delays = [min(max_ms, max(min_ms, round((b - a) * 100) * 10)) for a, b in zip(times, times[1:])] + [tail_ms]
+    delays = [min(max_ms, max(min_ms, round(abs(b - a) * 100) * 10)) for a, b in zip(times, times[1:] + times[:1])]
+    delays[hold] = tail_ms
     out = io.BytesIO()
     encoded[0].save(out, format="GIF", save_all=True, append_images=encoded[1:], duration=delays, loop=0, optimize=True)
     return out.getvalue()
