@@ -2902,6 +2902,45 @@ class CaptureOverlayBrowserTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+    def test_the_live_badge_has_no_tag_glyph_in_any_theme_and_tags_keep_theirs(self):
+        """● LIVE is not a .ui-tag: no theme puts "#" (modern) or "[ ]" (terminal) around it, and it stays white on red; a .ui-tag on the same
+        page keeps its glyphs exactly as before. On a phone (390x844) and a PC (1440x900)."""
+        from pysaiyanweboo import CANDIDATE_THEMES, THEMES
+        page_html = ui.capture_overlay_document('<p><span class="ui-tag" id="plain">tag</span> <span class="ui-tag ui-pass" id="pass">ok</span></p>')
+        server, origin = serve_pages({"live.html": page_html})
+        glyphs = f"""theme => {{ document.body.dataset.uiTheme = theme; const rgb = {self.RGB}, look = (e, p) => getComputedStyle(document.querySelector(e), p);
+            return {{live: [look('[data-ui-capture-live]', '::before').content, look('[data-ui-capture-live]', '::after').content,
+                           rgb(look('[data-ui-capture-live]').color), rgb(look('[data-ui-capture-live]').backgroundColor),
+                           document.querySelector('[data-ui-capture-live]').textContent, look('[data-ui-capture-live]').display,
+                           look('[data-ui-capture-live]').paddingLeft !== '0px', look('[data-ui-capture-live]').borderTopWidth,
+                           rgb(look('[data-ui-capture-live]').borderTopColor)],
+                     plain: [look('#plain', '::before').content, look('#plain', '::after').content],
+                     pass: [look('#pass', '::before').content, look('#pass', '::after').content]}} }}"""
+        want = {"modern": ['"#"', "none"], "terminal": ['"["', '"]"']}
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for name, viewport, touch in (("mobile-390x844", {"width": 390, "height": 844}, True),
+                                                  ("desktop-1440x900", {"width": 1440, "height": 900}, False)):
+                        with self.subTest(name):
+                            page = browser.new_page(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page.goto(origin + "/live.html")
+                            for theme in (*THEMES, *CANDIDATE_THEMES):
+                                got = page.evaluate(glyphs, theme)
+                                self.assertEqual(got["live"], ["none", "none", "#ffffff", "#b71c1c", "● LIVE", "block", True, "1px", "#b71c1c"], theme)
+                                self.assertEqual(got["plain"], want.get(theme, ["none", "none"]), theme)   # a tag's glyphs as before
+                                self.assertEqual(got["pass"], ["none", "none"], theme)                      # status tags never had them
+                            box = page.locator("[data-ui-capture-live]").bounding_box()
+                            self.assertGreater(box["width"], 0)
+                            self.assertGreater(box["height"], 0)
+                            page.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
     def test_bind_capture_gives_controls_that_check_before_they_write(self):
         overlay = ui.capture_overlay_html(id="cap", step=1, steps=4, maximum=9)
         bare = ui.capture_overlay_html(id="bare", seed=False)
