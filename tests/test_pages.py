@@ -7236,7 +7236,7 @@ def test_confirm_is_a_button_and_a_sheet_with_confirm_and_cancel():
 
 def test_the_capture_overlay_shows_live_step_time_detection_progress_seed_and_a_grid():
     """🎬 capture_overlay_html (#269): ● LIVE, "Step n/m · m:ss.t", the detection state, 🙈 Hide (Alt+H), progress n/m, 🎲 seed, 2x2 images."""
-    bar = ('<div class="ui-capture-bar"><span class="ui-tag ui-capture-live" data-ui-capture-live{live}>● LIVE</span>'
+    bar = ('<div class="ui-capture-bar"><span class="ui-capture-live" data-ui-capture-live{live}>● LIVE</span>'
            '<span class="ui-capture-status" role="status">Step <b data-ui-capture-step>{step}</b> · <b data-ui-capture-elapsed>{clock}</b></span>'
            '<span class="ui-capture-detect" data-ui-capture-detect data-state="{state}">{shown}</span>'
            '<button type="button" class="ui-button ui-capture-hide" data-ui-capture-hide aria-keyshortcuts="Alt+H">🙈 Hide</button></div>')
@@ -7253,6 +7253,7 @@ def test_the_capture_overlay_shows_live_step_time_detection_progress_seed_and_a_
         + '<div class="ui-capture-grid"><figure class="ui-capture-cell"><img src="a.png" alt="Phone &lt;1&gt;"><figcaption>Phone &lt;1&gt;</figcaption></figure>'
         '<figure class="ui-capture-cell"><img src="data:image/png;base64,iVBO=" alt="PC"><figcaption>PC</figcaption></figure></div></aside>')
     assert ui.seed_dial_html() in ui.capture_overlay_html()
+    assert "ui-tag" not in ui.capture_overlay_html()                     # ● LIVE is its own badge: no theme's tag glyphs ("#", "[ ]")
     four = ui.capture_overlay_html(step=1, images=[[f"{n}.png", str(n)] for n in range(4)], detection="missing")
     assert four.count('<figure class="ui-capture-cell">') == 4 and 'data-state="missing">⚠️ 未検出<' in four and ">1/1<" in four
     assert ui.CAPTURE_DETECTION == {"waiting": "⏳ 待機中", "found": "🎯 要素を検出", "missing": "⚠️ 未検出"}
