@@ -6852,7 +6852,9 @@ def test_every_component_gives_html_css_and_a_module_that_mounts(name):
     for sheet in ui.COMPONENTS[name]["css"]:
         assert (ui.css_source(sheet) if sheet.endswith(".css") else ui._COMPONENT_CSS[sheet](*args)) in parts["css"]
     page = ui.component_document(name, *args, document_title=f"{name} demo", **kwargs)
-    assert page.startswith("<!doctype html>") and parts["html"] in page and parts["js"] in page and f"<title>{name} demo</title>" in page
+    own = ui.COMPONENTS[name].get("title")
+    shown = re.sub(rf"(<h[12][^>]*>){re.escape(html.escape(own))}(</h[12]>)", rf"\g<1>{name} demo\g<2>", parts["html"], count=1) if own else parts["html"]
+    assert page.startswith("<!doctype html>") and shown in page and parts["js"] in page and f"<title>{name} demo</title>" in page   # 🏷 one name
     assert ("<script>" + parts["js"] + "</script>" in page) == bool(ui.COMPONENTS[name].get("classic"))      # a classic script, or a module
     assert ui.bundled_css().split("\n")[0] in page                                              # the shared tokens, base and components come first
     mount = ui.COMPONENTS[name].get("mount")
@@ -7176,7 +7178,7 @@ def test_one_look_for_hidden_words_the_focus_ring_and_a_tools_headings():
 
 def test_one_name_for_each_page_from_one_definition():
     """🏷 A page's names come from one definition: every component page that carries a heading has a COMPONENTS title, its <title>
-    holds it and its heading is it (name_overlay, emoji and marks aside). A page named three ways — the 🧰 card 🎨 ブラウザ道具, the tab
+    holds it and its heading is it (name_overlay, emoji and marks aside), and a host's document_title renames both at once. A page named three ways — the 🧰 card 🎨 ブラウザ道具, the tab
     ブラウザツール and the heading 画像ツール — is caught twice; a site's prefix in the <title> is fine."""
     for name, part in ui.COMPONENTS.items():
         try:
@@ -7185,11 +7187,14 @@ def test_one_name_for_each_page_from_one_definition():
             continue
         if re.search(r"<h[12]\b", page):
             assert part.get("title") and ui.name_overlay(part["title"], page) == [], name
+            assert ui.name_overlay("🧪 別の名前", ui.component_document(name, document_title="🧪 別の名前")) == [], name   # a host names it once
     three = "<title>Ironmate — ブラウザツール</title><main><h1>画像ツール</h1></main>"
     assert ui.name_overlay("🎨 ブラウザ道具", three) == ["🏷 <title>「Ironmate — ブラウザツール」≠「🎨 ブラウザ道具」",
                                                          "🏷 見出し「画像ツール」≠「🎨 ブラウザ道具」"]
     assert ui.name_overlay("ブラウザツール", three.replace("画像ツール", "🧰 ブラウザ・ツール")) == []
     assert ui.name_overlay("x", "<h2>x</h2>") == ["🏷 <title>「」≠「x」"]
+    assert ui.name_overlay("x", "<title>x</title><section class=\"ui-panel ui-tool\"><h2>y</h2><h2>z</h2></section>") == ["🏷 見出し「y」≠「x」"]
+    assert ui.name_overlay("x", "<title>x</title><dialog><h2>help</h2></dialog>") == []           # a section's heading is not the page's
 
 
 def test_the_guide_model_places_every_guide_the_same_way():

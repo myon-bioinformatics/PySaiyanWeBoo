@@ -3059,10 +3059,11 @@ def guide_model(spec: Any, repository: str | None = None) -> str:
 
 def name_overlay(name: str, page: str) -> list[str]:
     """🏷 Where a page's names do not lie on ``name``, the one definition (a ``COMPONENTS`` title, a guide's title, a 🧰 card): its
-    ``<title>`` holds it and its own heading (the first h1, else h2) is it, each read without emoji, marks and spaces. [] when they agree."""
+    ``<title>`` holds it and its own heading (the first h1, else the h2 a tool's panel opens with) is it, each read without emoji, marks
+    and spaces. [] when they agree."""
     bare = lambda text: re.sub(r"[\W_]+", "", unescape(re.sub(r"<[^>]+>", "", text)))
     title = re.search(r"<title>(.*?)</title>", page, re.S)
-    heading = re.search(r"<h1\b[^>]*>(.*?)</h1>", page, re.S) or re.search(r"<h2\b[^>]*>(.*?)</h2>", page, re.S)
+    heading = re.search(r"<h1\b[^>]*>(.*?)</h1>", page, re.S) or re.search(r'class="ui-panel\b[^"]*"[^>]*>\s*<h2\b[^>]*>(.*?)</h2>', page, re.S)
     said = lambda m: " ".join(unescape(re.sub(r"<[^>]+>", "", m[1])).split()) if m else ""
     found = []
     if not title or bare(name) not in bare(title[1]):
@@ -7482,12 +7483,16 @@ def component_document(name: str, /, *args: Any, document_title: str | None = No
                        **kwargs: Any) -> str:
     """📄 The one way to make a page of one component: bundled_css() (plus any sheet its builder makes), its HTML in
     ``<main class="ui-page">``, its module inline by default (``module_base`` as for component_parts(): declared dependencies from local
-    assets). ``document_title`` is the tab's title (default: the builder's ``title`` keyword, else the component's ``title``, else its name).
+    assets). ``document_title`` names the page (default: the builder's ``title`` keyword, else the component's ``title``, else its name):
+    🏷 the tab's title and the tool's own heading, which is its ``COMPONENTS`` title unless the page is named so (one name, ``name_overlay``).
     ``component_document("photo")``, ``component_document("door", spec)``, ``component_document("patterns", bridge=…)``."""
     parts = _component_parts(name, args, kwargs, module_base=module_base, bundled=True)
     script = ("<script>" + parts["js"] + "</script>" if COMPONENTS[name].get("classic") else module_script(parts["js"])) if parts["js"] else ""
-    return render_document(trusted_html='<main class="ui-page">' + parts["html"] + "</main>" + script,
-                           title=document_title or kwargs.get("title") or COMPONENTS[name].get("title") or name, theme=theme, css=bundled_css() + parts["css"])
+    own = COMPONENTS[name].get("title")
+    html = re.sub(rf"(<h[12][^>]*>){re.escape(escape(own))}(</h[12]>)", lambda m: m[1] + escape(document_title) + m[2], parts["html"], count=1) \
+        if document_title and own else parts["html"]
+    return render_document(trusted_html='<main class="ui-page">' + html + "</main>" + script,
+                           title=document_title or kwargs.get("title") or own or name, theme=theme, css=bundled_css() + parts["css"])
 
 
 # --- 🎬 A capture overlay (#269): what a recorder shows over the page while it shoots GIF demos and screenshots ---------------------------
@@ -11547,7 +11552,7 @@ _CSS["report.css"] = ("@layer components{.ui-report label{display:block;margin:8
 
 def report_html() -> str:
     """The test report tool as semantic HTML: paste or drop JUnit XML (or Flutter JSON events), optionally compare with the previous run; the page script fills in the rest."""
-    return ('<section class="ui-panel ui-tool ui-report" id="report" data-ui-report><h2>Test report</h2>'
+    return (f'<section class="ui-panel ui-tool ui-report" id="report" data-ui-report><h2>{escape(COMPONENTS["report"]["title"])}</h2>'
             '<p class="ui-muted">Paste or open JUnit XML or Flutter JSONL (one event per line). Nothing is sent.</p>'
             '<label for="report-input">Current run</label><textarea class="ui-input" id="report-input" data-report-input spellcheck="false" autocomplete="off" rows="4"></textarea>'
             '<p><button class="ui-button" type="button" data-report-run>Read the report</button> <button class="ui-button" type="button" data-report-copy>Copy summary</button> '
