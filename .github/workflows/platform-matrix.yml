@@ -257,4 +257,7 @@ jobs:
     with:
       node-version: "26"
       check: |
+        # the test-only JUnit importer, as ci.yml fetches it (tests/test_tooling.py needs it in Actions)
+        [ -f .junit-tools/xprobe.py ] || { git clone --quiet --depth 1 --filter=blob:none --sparse https://github.com/myon-bioinformatics/xprobe .junit-tools \
+          && git -C .junit-tools sparse-checkout set --no-cone /xprobe.py; }
         uv run --locked pytest -q

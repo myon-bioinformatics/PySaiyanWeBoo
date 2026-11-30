@@ -28,8 +28,8 @@ The generator rejects modified tracked files of the directories it reads and per
 
 | Source | Successor | Remaining / deliberate difference |
 |---|---|---|
-| `features/photo_studio`, `shared/clipboard/base64_image_bridge.dart` | `photo_document`, `PhotoStudio` | Native camera, clipboard, HEIC, real-device share/export remain platform-specific |
-| `features/composition_generator`, `data/composer.dart` | `studio_document`, `progression_notes`, `studio_audio_plan` | Same music rules; versioned seeded generator intentionally differs from Dart Random |
+| `features/photo_studio`, `shared/clipboard/base64_image_bridge.dart` | `photo_html`, `PhotoStudio` | Native camera, clipboard, HEIC, real-device share/export remain platform-specific |
+| `features/composition_generator`, `data/composer.dart` | `studio_html`, `progression_notes`, `studio_audio_plan` | Same music rules; versioned seeded generator intentionally differs from Dart Random |
 | `features/now_timeline` | Board zone clocks; `timeline_events`, `timeline_wall_to_utc`, `timeline_document` | Dated events added; stored SharedPreferences entries, recurrence, notifications and actual booking not migrated |
 | `features/counter_playground` | `counter_garden`, `play_document` | +/-1/5/10, clamp +/-100, 8-value history; new seeded garden/reward model; native hold-repeat not copied |
 | `features/irony_generator`, `data/ironies.dart` | `irony_round`, Play studio | New six-card authored quiz, without copying the old text corpus |
@@ -83,7 +83,7 @@ not been claimed equivalent.
 
 ## Legacy composition audio fixture
 
-The browser suite renders `studio_document()` into its temporary site for this check. The public gallery demonstrates the shared current-item display in a review workflow and a preview queue.
+The browser suite renders `component_document("studio")` into its temporary site for this check. The public gallery demonstrates the shared current-item display in a review workflow and a preview queue.
 
 The existing key/mode/progression is converted to explicit arpeggiated notes by
 **Use progression as notes**. **Play notes** uses the current notes, BPM and note

@@ -932,8 +932,8 @@ class DoorTests(unittest.TestCase):
         self.assertNotIn("<b>", html)
         self.assertEqual(html.count("selected disabled"), 1)
         self.assertIn("(current)", html)
-        self.assertEqual(pysaiyanweboo.door_document(DOOR).count("<script"), 1)
-        self.assertNotIn("<link", pysaiyanweboo.door_document(DOOR))
+        self.assertEqual(pysaiyanweboo.component_document("door", DOOR).count("<script"), 1)
+        self.assertNotIn("<link", pysaiyanweboo.component_document("door", DOOR))
 
     def test_the_door_as_a_pages_foot_carries_its_links_and_size(self):
         """🚪 door_html(foot=True): the compact row as the page's foot, its links (another site's opens apart) and 📦 the page's size."""
@@ -1107,7 +1107,7 @@ class ShelfTests(unittest.TestCase):
         css = pysaiyanweboo.css_source("shelf.css")
         for kind in pysaiyanweboo.SHELF_KINDS:
             self.assertIn(f'#shelf-kind-{kind}:checked) .ui-shelf-item:not([data-kind="{kind}"]){{display:none}}', css)
-        page = pysaiyanweboo.shelf_document()
+        page = pysaiyanweboo.component_document("shelf")
         self.assertEqual(page.count("<script"), 1)
         for needle in ("data-shelf-add", "shelf-sort-manual", "data-shelf-prompt"):
             self.assertIn(needle, page)
@@ -2546,7 +2546,7 @@ class PlaygroundTests(unittest.TestCase):
                 self.assertTrue(pysaiyanweboo.rect_inside(moved, pysaiyanweboo.rect_deflate((0, 0, width, height), 8 - 1e-9)), (result, moved, width, height))
 
     def test_the_page_is_semantic_and_self_contained(self):
-        html = pysaiyanweboo.playground_document()
+        html = pysaiyanweboo.component_document("playground")
         for needle in ('data-ui-play', 'data-counter-increment', 'data-counter-decrement', 'data-counter-reset', 'data-counter-undo', 'data-counter-history', 'data-irony-arena',
                        'data-irony-handle', 'aria-label="Drag to move message"', 'data-irony-next', 'aria-live="polite"', 'name="counter-step"'):
             self.assertIn(needle, html)
@@ -3523,7 +3523,7 @@ class McpTests(unittest.TestCase):
                 pysaiyanweboo.mcp_exchange(routes, bad)
 
     def test_the_page_is_self_contained_and_in_the_index(self):
-        html = pysaiyanweboo.mcp_document()
+        html = pysaiyanweboo.component_document("mcp")
         for needle in ("data-ui-mcp", "data-mcp-send", "data-mcp-template=\"toolsCall\"", "data-mcp-demo-legacy", "data-mcp-codec-in", "data-mcp-verifier", "data-mcp-auth", "data-mcp-meta", "aria-live=\"polite\""):
             self.assertIn(needle, html)
         self.assertEqual(html.count("<script"), 1)
@@ -4213,7 +4213,7 @@ class PatternTests(unittest.TestCase):
             self.assertNotIn("1.0", json.dumps(pysaiyanweboo.PATTERN_EXAMPLES[family]), "a page reads 1.0 as 1")
 
     def test_the_page_is_one_self_contained_document(self):
-        page = pysaiyanweboo.patterns_document()
+        page = pysaiyanweboo.component_document("patterns")
         self.assertEqual(page.count('<script type="module">'), 1)
         self.assertEqual(page.count('id="patterns"'), 1)
         self.assertNotRegex(page, r"https?://(?!github\.com/myon-bioinformatics/flutter_navigation_basic/blob/[0-9a-f]{40}/\")", "the only address in the page is the pinned source of the screen family's links answer, as data")
@@ -5382,7 +5382,7 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
 
     # --- the page ------------------------------------------------------------------------------------------------------------------------------
     def test_the_page_is_one_self_contained_document_with_every_control_the_script_uses(self):
-        page = pysaiyanweboo.imagestudio_document()
+        page = pysaiyanweboo.component_document("imagestudio")
         self.assertEqual(page.count('<script type="module">'), 1)
         self.assertEqual(page.count('id="imagestudio"'), 1)
         self.assertNotRegex(page, r"https?://(?!www\.w3\.org/2000/svg)")
@@ -6222,9 +6222,9 @@ class PatternBridgeTests(unittest.TestCase):
         for path in ("/", "/patterns.html", "/?x=1"):
             status, headers, body = self.ask("GET", path)
             self.assertEqual((status, headers["content-type"]), (200, "text/html; charset=utf-8"), path)
-            self.assertEqual(body.decode("utf-8"), pysaiyanweboo.patterns_document(bridge="/pattern/"))
+            self.assertEqual(body.decode("utf-8"), pysaiyanweboo.component_document("patterns", bridge="/pattern/"))
         self.assertIn('data-patterns-bridge="/pattern/"', body.decode("utf-8"))
-        self.assertNotIn("data-patterns-bridge", pysaiyanweboo.patterns_document(), "a page that is not served by the bridge has no way to reach it")
+        self.assertNotIn("data-patterns-bridge", pysaiyanweboo.component_document("patterns"), "a page that is not served by the bridge has no way to reach it")
         self.assertEqual((headers["cache-control"], headers["x-content-type-options"], headers["referrer-policy"], headers["x-frame-options"]), ("no-store", "nosniff", "no-referrer", "DENY"))
 
     def test_the_marker_is_only_the_bridges_own_prefix(self):
@@ -6438,7 +6438,7 @@ class PatternBridgeTests(unittest.TestCase):
             self.assertIsNotNone(match, line)
             port = int(match.group(1))
             status, _, body = self.ask("GET", "/", port=port)
-            self.assertEqual((status, body.decode("utf-8")), (200, pysaiyanweboo.patterns_document(bridge="/pattern/")))
+            self.assertEqual((status, body.decode("utf-8")), (200, pysaiyanweboo.component_document("patterns", bridge="/pattern/")))
             status, headers, _ = self.ask("OPTIONS", "/pattern/search", headers={"Origin": "http://localhost:8080"}, port=port)
             self.assertEqual((status, headers["access-control-allow-origin"]), (204, "http://localhost:8080"))
         finally:
@@ -6587,7 +6587,7 @@ class StaticContractTest(unittest.TestCase):
 
     def test_composition_keeps_its_direct_url_without_a_gallery_card(self):
         path = "examples/composition-studio.html"
-        self.assertEqual(PAGES[path], pysaiyanweboo.studio_document())
+        self.assertEqual(PAGES[path], pysaiyanweboo.component_document("studio"))
         self.assertIn("Metronome", PAGES[path])
         for gallery in ("ui.html", "examples/index.html"):
             self.assertNotIn("composition-studio.html", self.parsed_text(PAGES[gallery]).hrefs)
@@ -7215,6 +7215,14 @@ def test_one_way_to_copy_and_one_way_to_ask():
     assert {name for name, source in ui._JS.items() if "function askConfirm(" in source} == {"confirm.js", "formatlab.js", "imagestudio.js"}
     with pytest.raises(KeyError):
         ui._js_take("ui.js", "noSuchThing")
+    written = (ROOT / "pysaiyanweboo.py").read_text(encoding="utf-8")      # 🔗 the lines several modules share (_JS_LINES): written once,
+    for part, lines in ui._JS_LINES.items():                                # carried by every module that uses them, right after its comment
+        carriers = {name for name, source in ui._JS.items() if lines in source}
+        assert written.count(lines) == 1 and len(carriers) >= 2, (part, carriers)
+        top = len(copy) + len(ask) + sum(map(len, ui._JS_LINES.values()))   # nothing of the module's own comes before them
+        assert all(ui._JS[name].index(lines) <= ui._JS[name].index("*/") + 3 + top for name in carriers), part
+    assert ui._JS_LINES["pyStrip"].startswith("export const pyStrip=")
+    assert sum(source.count('new RegExp("^["+SPACE+"]+|["+SPACE+"]+$","g")') for source in ui._JS_LINES.values()) == 1   # one Python strip
 
 
 def test_confirm_is_a_button_and_a_sheet_with_confirm_and_cancel():
@@ -7641,7 +7649,7 @@ def test_the_coordinate_tool_takes_places_pins_and_share_from_a_spec():
         assert part in only and sum(word in only for word in ("data-place>", "data-pins-list", "data-share-text")) == 1, part
     assert "data-name" not in ui.coordinates_html({"places": COORD_SPEC["places"]}) and "data-link" not in ui.coordinates_html({"words": {"title": "T"}})
     assert ui.coordinates_validate(None)["point"] == {"lat": 35.681236, "lon": 139.767125, "label": ""} and "pins" not in ui.coordinates_validate({})
-    assert "bindCoordinates" in ui.coordinates_document(COORD_SPEC) and 'id="map-share"' in ui.coordinates_document(COORD_SPEC)
+    assert "bindCoordinates" in ui.component_document("coordinates", COORD_SPEC) and 'id="map-share"' in ui.component_document("coordinates", COORD_SPEC)
     for bad in ([], {"extra": 1}, {"id": "Map"}, {"words": {"a": ""}}, {"words": {"a": "x" * 121}}, {"radius": 50}, {"radius": True}, {"share": 1}, {"pins": "My Pins"},
                 {"point": {"lat": 91, "lon": 0}}, {"point": {"lat": "35", "lon": 139}}, {"point": {"lat": 35, "lon": 139, "zoom": 1}}, {"places": {}},
                 {"places": [{"id": "a", "label": "", "lat": 0, "lon": 0}]}, {"places": [{"id": "a", "label": "A", "lat": 0, "lon": 181}]},
@@ -10084,7 +10092,7 @@ def test_formatlab_slide_boundaries_match_the_published_markdown_contract():
 def test_formatlab_is_one_component_with_its_clis_beside_it():
     files = {"inspect": "inspect_format.py", "bench": "pptx_bench.py", "verify": "verify.py", "bundle": "format-lab.zip"}
     parts = ui.component_parts("formatlab", files=files)
-    page = ui.formatlab_document(files=files)
+    page = ui.component_document("formatlab", files=files)
     assert parts["html"] in page and parts["js"] in page and "<title>🗃️ 形式変換・検証</title>" in page and ui.tabs_css() in parts["css"]
     for name in files.values():
         assert f'download href="{name}"' in parts["html"]
@@ -10105,7 +10113,7 @@ def test_pylab_is_one_component_its_config_says_what_to_run():
     """🐍 One desk for every Python lab: the config (data, ``<`` escaped) names the module, its sources and Pyodide; the buttons follow ``actions``."""
     presets = [{"label": "💧 水", "text": "<urn:x> </script> ."}, {"label": "🧠 概念", "text": "ex:a ex:b ex:c ."}]
     parts = ui.component_parts("pylab", presets=presets, accept=".ttl,text/turtle", **PYLAB)
-    page = ui.pylab_document(presets=presets, accept=".ttl,text/turtle", **PYLAB)
+    page = ui.component_document("pylab", presets=presets, accept=".ttl,text/turtle", **PYLAB)
     assert parts["html"] in page and parts["js"] in page and "<title>🐍 Python の実験台</title>" in page and parts["css"] == ui.css_source("pylab.css")
     assert "export function workerClient" in parts["js"] and "export function bindPylab" in parts["js"]
     assert "bindPylab(root, {workerClient});" in parts["js"]

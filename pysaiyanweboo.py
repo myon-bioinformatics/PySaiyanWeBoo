@@ -7134,7 +7134,8 @@ _JS["current-item.js"] = """export function setCurrentItem(list, index) {
 COMPONENTS: dict[str, dict[str, Any]] = {
     "current-item": {"html": "current_items_html", "css": ("current-item.css",), "js": ("current-item.js",)},
     # name: html builder, stylesheets (a css_source name, or a builder in _COMPONENT_CSS), module names (js_source), "mount" when the module
-    # does not bind itself on load, "spec" when the builder wants a checked spec, and "classic" for a classic script (not an ES module).
+    # does not bind itself on load, "spec" when the builder wants a checked spec, "classic" for a classic script (not an ES module), and "title" for
+    # the tab of component_document()'s page (else the component's name).
     # Specs and keyword arguments pass through to the builder.
     "dial": {"html": "dial_html", "css": ("dial.css",), "js": ("dial.js",)},
     "skeleton": {"html": "skeleton_html", "css": ("skeleton.css",), "js": ()},
@@ -7156,33 +7157,33 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "switch": {"html": "switch_html", "css": ("switch.css",), "js": ("switch.js",)},
     "input": {"html": "input_field", "css": ("input.css",), "js": ("input.js",)},
     "toolbar": {"html": "toolbar_html", "css": ("toolbar.css",), "js": ("ui.js",), "spec": "toolbar_validate"},
-    "coordinates": {"html": "coordinates_html", "css": ("coordinates.css",), "js": ("coordinates.js",)},
-    "door": {"html": "door_html", "css": ("door.css",), "js": ("door.js",)},
+    "coordinates": {"html": "coordinates_html", "title": "Coordinates", "css": ("coordinates.css",), "js": ("coordinates.js",)},
+    "door": {"html": "door_html", "title": "Door-to-Door", "css": ("door.css",), "js": ("door.js",)},
     "toast": {"html": "toast_html", "css": ("toast.css",), "js": ("toast.js",)},
     "sheet": {"html": "sheet_html", "css": ("sheet.css",), "js": ("sheet.js",)},
     "confirm": {"html": "confirm_html", "css": ("sheet.css", "confirm.css"), "js": ("sheet.js", "confirm.js")},
     "tabs": {"html": "tabs_html", "css": ("tabs_css",), "js": ()},
     "chrome": {"html": "chrome_html", "css": ("chrome.css",), "js": ("chrome.js",), "mount": "bindChrome();"},
     "views": {"html": "views_html", "css": ("views_css",), "js": ("views.js",), "mount": "bindViews();"},
-    "playground": {"html": "playground_html", "css": ("playground.css",), "js": ("playground.js",)},
+    "playground": {"html": "playground_html", "title": "Playground", "css": ("playground.css",), "js": ("playground.js",)},
     "bubble": {"html": "bubble_html", "css": ("bubble.css",), "js": ()},
-    "report": {"html": "report_html", "css": ("report.css",), "js": ("report.js",)},
-    "formatlab": {"html": "formatlab_html", "css": ("formatlab.css", "tabs_css"), "js": ("formatlab.js",)},
-    "pylab": {"html": "pylab_html", "css": ("pylab.css",), "js": ("async-task.js", "pylab.js"),
+    "report": {"html": "report_html", "title": "Test report", "css": ("report.css",), "js": ("report.js",)},
+    "formatlab": {"html": "formatlab_html", "title": "🗃️ 形式変換・検証", "css": ("formatlab.css", "tabs_css"), "js": ("formatlab.js",)},
+    "pylab": {"html": "pylab_html", "title": "🐍 Python の実験台", "css": ("pylab.css",), "js": ("async-task.js", "pylab.js"),
               "imports": {"async-task.js": ("workerClient",)},
               "mount": 'for (const root of document.querySelectorAll("[data-ui-pylab]:not([data-pylab-mounted])")) {'
                        'bindPylab(root, {workerClient}); root.dataset.pylabMounted = "";}'},
     "journal": {"html": "journal_html", "css": ("journal.css",), "js": ("journal.js",)},
     "rows": {"html": "rows_html", "css": ("rows.css",), "js": ("rows.js",)},
-    "mcp": {"html": "mcp_html", "css": ("mcp.css",), "js": ("mcp.js",)},
+    "mcp": {"html": "mcp_html", "title": "MCP lab", "css": ("mcp.css",), "js": ("mcp.js",)},
     "conclusion": {"html": "conclusion_html", "css": ("conclusion.css",), "js": ()},
-    "screens": {"html": "screens_html", "css": ("screens.css",), "js": ("screens.js",)},
-    "patterns": {"html": "patterns_html", "css": ("patterns.css",), "js": ("patterns.js",)},
-    "imagestudio": {"html": "imagestudio_html", "css": ("imagestudio.css",), "js": ("imagestudio.js",)},
-    "shelf": {"html": "shelf_html", "css": ("shelf.css",), "js": ("shelf.js",)},
-    "photo": {"html": "photo_html", "css": ("photo.css",), "js": ("photo.js",)},
+    "screens": {"html": "screens_html", "title": "198 screens", "css": ("screens.css",), "js": ("screens.js",)},
+    "patterns": {"html": "patterns_html", "title": "792 patterns", "css": ("patterns.css",), "js": ("patterns.js",)},
+    "imagestudio": {"html": "imagestudio_html", "title": "Image studio", "css": ("imagestudio.css",), "js": ("imagestudio.js",)},
+    "shelf": {"html": "shelf_html", "title": "Clipboard shelf", "css": ("shelf.css",), "js": ("shelf.js",)},
+    "photo": {"html": "photo_html", "title": "Photo studio", "css": ("photo.css",), "js": ("photo.js",)},
     "notice": {"html": "notice_html", "css": ("notice.css",), "js": ()},
-    "studio": {"html": "studio_html", "css": ("studio.css",), "js": ("composition.js", "studio-audio.js")},
+    "studio": {"html": "studio_html", "title": "Composition studio", "css": ("studio.css",), "js": ("composition.js", "studio-audio.js")},
     "source": {"html": "source_panel_html", "css": ("source.css",), "js": ("source.js",)},
     "chat": {"html": "chat_html", "css": ("chat.css", "busy.css"), "js": ("chat.js",)},   # busy.css: its gauge is the shared progress bar
     "showcase": {"html": "showcase_html", "css": ("showcase_css",), "js": ("ui.js", "records.js"), "mount": "bindTheme();bindToggles();bindCopy();", "spec": "showcase_validate"},
@@ -7204,10 +7205,15 @@ _COMPONENT_CSS = {"showcase_css": lambda *a: showcase_css(showcase_validate(a[0]
 
 def component_parts(name: str, /, *args: Any, module_base: str | None = None, **kwargs: Any) -> dict[str, str]:
     """``{"html", "css", "js"}`` of one component of COMPONENTS: the HTML its builder makes from ``args``/``kwargs`` (a spec, a dial's numbers),
-    the stylesheet text it needs beyond bundled_css(), and the module source that binds it (it mounts itself when the page loads).
-    Another repository that vendors pysaiyanweboo.py calls this from Python and places the three where its page wants them.
-    With ``module_base`` (relative to the final document or site-root relative), import the component's declared dependencies
-    from ``module_base/js/``. The host serves the matching files. Other component source stays inline."""
+    every stylesheet it needs (its own sheets too, though bundled_css() holds them: add_part() puts it on a page without the bundle), and the
+    module source that binds it (it mounts itself when the page loads). Another repository calls this from Python and places the three where
+    its page wants them. With ``module_base`` (relative to the final document or site-root relative), import the component's declared
+    dependencies from ``module_base/js/``. The host serves the matching files. Other component source stays inline."""
+    return _component_parts(name, args, kwargs, module_base=module_base, bundled=False)
+
+
+def _component_parts(name: str, args: tuple[Any, ...], kwargs: dict[str, Any], *, module_base: str | None, bundled: bool) -> dict[str, str]:
+    """component_parts(); with ``bundled`` the page already holds bundled_css(), so only the sheets a builder makes are added."""
     try:
         part = COMPONENTS[name]
     except KeyError:
@@ -7215,12 +7221,12 @@ def component_parts(name: str, /, *args: Any, module_base: str | None = None, **
     if part.get("spec") and args:
         args = (globals()[part["spec"]](args[0]), *args[1:])
     html = globals()[part["html"]](*args, **kwargs)
-    css = "".join(_COMPONENT_CSS[n](*args) if n in _COMPONENT_CSS else css_source(n) for n in part["css"])
+    css = "".join(_COMPONENT_CSS[n](*args) if n in _COMPONENT_CSS else "" if bundled else css_source(n) for n in part["css"])
     imports = part.get("imports", {})
     js = "".join(_shared_module_import(module_base, n, imports[n]) if module_base is not None and n in imports
                  else js_source(n) for n in part["js"])
     if name == "chrome" and "data-ui-chat" in html:                    # 💬 a chat among the header's emoji: the chat's and the sheet's styles and scripts too
-        css = css + "".join(css_source(n) for n in (*COMPONENTS["chat"]["css"], *COMPONENTS["sheet"]["css"]))
+        css = css + ("" if bundled else "".join(css_source(n) for n in (*COMPONENTS["chat"]["css"], *COMPONENTS["sheet"]["css"])))
         js = js_source("chat.js") + "\n" + js_source("sheet.js") + "\n" + js
     return {"html": html, "css": css, "js": js + ("\n" + part["mount"] + "\n" if part.get("mount") else "")}
 
@@ -7260,14 +7266,16 @@ def _component_main(args: Any) -> str:
     return json.dumps(parts, ensure_ascii=False) + "\n" if args.part == "json" else parts[args.part]
 
 
-def component_document(name: str, /, *args: Any, document_title: str | None = None, theme: str = "modern", **kwargs: Any) -> str:
-    """One page around a component: bundled_css() plus its stylesheet, its HTML in ``<main class="ui-page">``, its module inline
-    by default. Pass ``module_base`` as for component_parts() to load declared dependencies from local assets.
-    ``document_title`` is the tab's title (default: the builder's ``title`` keyword, else the component's name)."""
-    parts = component_parts(name, *args, **kwargs)
+def component_document(name: str, /, *args: Any, document_title: str | None = None, theme: str = "modern", module_base: str | None = None,
+                       **kwargs: Any) -> str:
+    """📄 The one way to make a page of one component: bundled_css() (plus any sheet its builder makes), its HTML in
+    ``<main class="ui-page">``, its module inline by default (``module_base`` as for component_parts(): declared dependencies from local
+    assets). ``document_title`` is the tab's title (default: the builder's ``title`` keyword, else the component's ``title``, else its name).
+    ``component_document("photo")``, ``component_document("door", spec)``, ``component_document("patterns", bridge=…)``."""
+    parts = _component_parts(name, args, kwargs, module_base=module_base, bundled=True)
     script = ("<script>" + parts["js"] + "</script>" if COMPONENTS[name].get("classic") else module_script(parts["js"])) if parts["js"] else ""
     return render_document(trusted_html='<main class="ui-page">' + parts["html"] + "</main>" + script,
-                           title=document_title or kwargs.get("title") or name, theme=theme, css=bundled_css() + parts["css"])
+                           title=document_title or kwargs.get("title") or COMPONENTS[name].get("title") or name, theme=theme, css=bundled_css() + parts["css"])
 
 
 # --- 🎬 A capture overlay (#269): what a recorder shows over the page while it shoots GIF demos and screenshots ---------------------------
@@ -7865,12 +7873,6 @@ def coordinates_html(spec: Any = None) -> str:
             f'<label for="{key}-radius">{w("custom_radius")}</label><input class="ui-input" id="{key}-radius" data-radius type="number" min="1" step="any" value="500">'
             f'<label for="{key}-zoom">{w("zoom")}</label><input class="ui-input" id="{key}-zoom" data-zoom type="number" min="0" max="22" step="1" value="16">'
             f'{opens}{acts}{text}{note}{near}{pins}{out}</section>')
-
-
-def coordinates_document(spec: Any = None, *, theme: str = "modern") -> str:
-    """A single-file page for the coordinate tool (``spec``: ``coordinates_validate``)."""
-    return render_document(trusted_html='<main class="ui-page">' + coordinates_html(spec) + "</main>" + module_script(_JS["coordinates.js"]), title="Coordinates",
-                           theme=theme, css=bundled_css())
 
 
 # --- Photo studio: import rules, image format sniffing, EXIF orientation, frame and stamp geometry, undo history ------------------------------
@@ -8890,11 +8892,6 @@ def photo_html() -> str:
             '<pre class="ui-output" data-check-out></pre></details></section>')
 
 
-def photo_document(*, theme: str = "modern") -> str:
-    """A single-file page for the photo studio."""
-    return render_document(trusted_html='<main class="ui-page">' + photo_html() + "</main>" + module_script(_JS["photo.js"]), title="Photo studio", theme=theme, css=bundled_css())
-
-
 # --- Platform adapters: where each page is checked on a real browser (browser-test-kit's btk-platform-adapter/1) --------------------------------
 # browser-test-kit's platform_probe.py opens a page in an OS x browser x device environment, checks that its key elements fit the screen without overflow, overlap
 # or clipping at several widths, and that a real click (a tap on touch profiles) changes one thing the page promises. The adapter says only what is app-owned:
@@ -9243,12 +9240,6 @@ def studio_html() -> str:
             '<textarea class="ui-input" id="studio-notes" rows="2" data-notes>C3 D3 C3 D3 G3 A3 G3 C4</textarea><ol class="ui-studio-bars" data-bars></ol>'
             '<h3>Song seed</h3><div class="ui-studio-row"><button class="ui-button" type="button" data-new-seed>New song seed</button></div>'
             '<p class="ui-studio-chords" data-seed-out>Press the button for a key, tempo, time signature and progression.</p></section>')
-
-
-def studio_document(*, theme: str = "modern") -> str:
-    """A single-file page for the composition studio."""
-    return render_document(trusted_html='<main class="ui-page">' + studio_html() + "</main>" + module_script(_JS["composition.js"]) + module_script(_JS["studio-audio.js"]), title="Composition studio",
-                           theme=theme, css=bundled_css())
 
 
 # --- Door-to-Door and emoji transitions: one emoji per page, a go/return notation, a seeded draw, a pull-down ----------------------------
@@ -10059,12 +10050,6 @@ def chrome_html(spec: Any = None) -> str:
             f'<nav class="ui-world-tools">{head}</nav><div class="ui-world-side">{side}</div>{views}{auto}</div>')
 
 
-def door_document(spec: Any, *, theme: str = "modern") -> str:
-    """A single-file page for a door."""
-    return render_document(trusted_html='<main class="ui-page">' + door_html(spec) + "</main>" + module_script(_JS["door.js"]), title="Door-to-Door",
-                           theme=theme, css=bundled_css())
-
-
 # --- 💬 Chat: bubbles in a log, a box that sends on Enter, chips that send their text, and emoji reactions on every bubble ----------------------
 # The answer is the page's own (a bot, a relay, a model): ``pswbChat.bindChat(document, {respond})``. Reactions stay in the page (a reload clears
 # them, nothing is sent); each change is a ``ui-chat-react`` event, so a relay can share it and call ``chatReact`` back with another ``who``.
@@ -10144,6 +10129,79 @@ _CSS["chat.css"] = ("@layer components{.ui-chat{display:flex;flex-direction:colu
                     ".ui-chat-form{display:flex;gap:8px;position:sticky;bottom:0;padding:8px 0;background:var(--ui-bg)}"
                     ".ui-chat-form textarea{flex:1;min-height:48px;font:inherit}"
                     ".ui-chat-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0}.ui-chat-chips:empty{display:none}}")
+
+
+_JS["nli-judge.js"] = r"""/* Optional local entailment judge. Importing this module does not fetch a model. */
+import {workerClient} from "./async-task.js";
+
+const TRANSFORMERS = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js";
+const WASM = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0-dev.20250409-89f8206ba4/dist/";
+const MODEL = "MoritzLaurer/multilingual-MiniLMv2-L6-mnli-xnli";
+const REVISION = "0a71e92a985b6e1ad1828cf67ce9c459639c1dca";
+
+export function createNliJudge() {
+    let client;
+    return {
+        async score(question, hypotheses) {
+            if (!Object.keys(hypotheses).length) return {};
+            if (!client || client.closed) {
+                client = workerClient(new Worker(import.meta.url, {type: "module"}), {timeoutMs: 180000});
+            }
+            const current = client;
+            try {
+                return await current.request([question, hypotheses]).promise;
+            } catch (error) {
+                current.close(error);
+                throw error;
+            }
+        },
+        close() { client?.close(); },
+    };
+}
+
+async function loadJudge() {
+    const {AutoTokenizer, AutoModelForSequenceClassification, env} = await import(TRANSFORMERS);
+    env.allowLocalModels = false;
+    // The ONNX export's bundled config and tokenizer are the ones used by TalkCompress.
+    env.remotePathTemplate = "{model}/resolve/{revision}/onnx/";
+    const wasm = env.backends.onnx.wasm;
+    wasm.numThreads = 1;
+    wasm.wasmPaths = WASM;
+    const [tokenizer, model] = await Promise.all([
+        AutoTokenizer.from_pretrained(MODEL, {revision: REVISION}),
+        AutoModelForSequenceClassification.from_pretrained(MODEL, {revision: REVISION, subfolder: "", dtype: "fp32", device: "wasm"}),
+    ]);
+    const entailment = Object.entries(model.config.id2label).find(([, label]) => label.toLowerCase() === "entailment");
+    if (!entailment) throw new Error("The judge has no entailment label");
+    const index = Number(entailment[0]);
+    return async (question, hypotheses) => {
+        const pairs = Object.entries(hypotheses);
+        const input = tokenizer(pairs.map(() => question), {
+            text_pair: pairs.map(([, hypothesis]) => hypothesis),
+            padding: true, truncation: true, max_length: 256,
+        });
+        const rows = (await model(input)).logits.tolist();
+        return Object.fromEntries(pairs.map(([family], row) => {
+            const logits = rows[row];
+            const max = Math.max(...logits);
+            const weights = logits.map(logit => Math.exp(logit - max));
+            return [family, weights[index] / weights.reduce((sum, weight) => sum + weight, 0)];
+        }));
+    };
+}
+
+if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScope) {
+    let judge;
+    self.onmessage = async ({data: [id, question, hypotheses]}) => {
+        try {
+            const score = await (judge ??= loadJudge());
+            self.postMessage([id, null, await score(question, hypotheses)]);
+        } catch (error) {
+            self.postMessage([id, String(error?.message ?? error)]);
+        }
+    };
+}
+"""
 
 
 _JS["chat.js"] = r"""/* 💬 PSWB chat: bubbles in a log, a box that sends on Enter (Shift+Enter: a new line; never while an IME composes), chips that send
@@ -10488,12 +10546,6 @@ def playground_html() -> str:
             '<button class="ui-irony-handle" type="button" data-irony-handle aria-label="Drag to move message" title="Drag to move message">⠿</button>'
             '<p class="ui-irony-text" data-irony-text></p><p class="ui-irony-tone ui-muted" data-irony-tone></p></div></div>'
             '<p><button class="ui-button" type="button" data-irony-next>New irony</button></p></section>')
-
-
-def playground_document(*, theme: str = "modern") -> str:
-    """A single-file page for the playground."""
-    return render_document(trusted_html='<main class="ui-page">' + playground_html() + "</main>" + module_script(_JS["playground.js"]), title="Playground",
-                           theme=theme, css=bundled_css())
 
 
 # --- Test reports: JUnit evidence, Flutter machine events, outcome tallies, failure history and the allowlisted runners -----------------
@@ -11173,11 +11225,6 @@ def report_html() -> str:
             '<div data-report-out></div></section>')
 
 
-def report_document(*, theme: str = "modern") -> str:
-    """A single-file page for the test report."""
-    return render_document(trusted_html='<main class="ui-page">' + report_html() + "</main>" + module_script(_JS["report.js"]), title="Test report", theme=theme, css=bundled_css())
-
-
 # --- Format lab: one text's round trip in the page (its format, a static check, Markdown → HTML with the references it names, UTF-8 Base64 there and back,
 # the line diff of the two) and its verification record; the documents are kept in the browser and go out and in as version 1 JSON. -------------------
 # Absorbs the parent repository's tools/format-lab (its index.html, app.js, formats.js and style.css): the page is this component, its CLIs (inspect_format.py,
@@ -11444,11 +11491,6 @@ def formatlab_html(*, title: str = "🗃️ 形式変換・検証", files: dict[
             '<label>ファイル名 <input class="ui-input" data-fl-name value="untitled.md" required></label>'
             '<label>UTF-8 のファイルから <input class="ui-input" type="file" data-fl-file></label>'
             '<p><button class="ui-button" value="cancel" formnovalidate>✖️</button> <button class="ui-button" value="ok">➕ 追加</button></p></form></dialog></section>')
-
-
-def formatlab_document(*, title: str = "🗃️ 形式変換・検証", files: dict[str, str] | None = None, theme: str = "modern") -> str:
-    """A single-file page for the format lab (``component_document("formatlab", …)``)."""
-    return component_document("formatlab", title=title, files=files, document_title=title, theme=theme)
 
 
 _CSS["formatlab.css"] = '@layer components{.ui-formatlab{display:grid;gap:8px}.ui-formatlab h2,.ui-formatlab h3{margin:0}.ui-formatlab-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.ui-formatlab-bar h2{flex:1 1 auto}.ui-formatlab-stages{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0;padding:0}.ui-formatlab-stages li{border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:0 8px}.ui-formatlab-stages li+li::before{content:"→ "}.ui-formatlab-split{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}.ui-formatlab-split section{display:grid;gap:8px;align-content:start}.ui-formatlab textarea{width:100%;box-sizing:border-box;min-height:240px;font-family:ui-monospace,monospace}.ui-formatlab .fl-slide{border-bottom:1px solid var(--ui-border);padding:8px 0}.ui-formatlab pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}.ui-formatlab-preview{border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:8px;min-height:240px;overflow:auto}.ui-formatlab-refs{display:grid;gap:8px}.ui-formatlab-ref{display:grid;gap:8px;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center}.ui-formatlab-ref code{overflow-wrap:anywhere}.ui-formatlab-fields{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}.ui-formatlab-fields label{display:grid;gap:8px}.ui-formatlab-deck img{max-width:100%}.ui-formatlab label.ui-button{cursor:pointer}@media(max-width:480px){.ui-formatlab-ref{grid-template-columns:1fr}}}'
@@ -11926,11 +11968,6 @@ def pylab_html(*, sources: str, module: str, pyodide: str, presets: Sequence[Map
             f' aria-label="{escape(text_label, quote=True)}"></textarea><div class="ui-pylab-row">'
             f'<label>📂 <input class="ui-input" type="file" accept="{escape(accept, quote=True)}" data-pylab-file></label>'
             '<button class="ui-button" type="button" data-pylab-load disabled>✅ 適用</button></div></details></section>')
-
-
-def pylab_document(*, title: str = "🐍 Python の実験台", theme: str = "modern", **kwargs: Any) -> str:
-    """A single-file page for a Python lab (``component_document("pylab", …)``)."""
-    return component_document("pylab", title=title, document_title=title, theme=theme, **kwargs)
 
 
 _CSS["pylab.css"] = ("@layer components{.ui-pylab{display:grid;gap:8px}.ui-pylab h2{margin:0}"
@@ -13164,11 +13201,6 @@ def mcp_html() -> str:
             '<h3>OAuth metadata</h3><fieldset class="ui-mcp-kind"><legend>Document</legend><label><input type="radio" name="mcp-meta-kind" value="server" checked> Authorization server</label>'
             '<label><input type="radio" name="mcp-meta-kind" value="resource"> Protected resource</label></fieldset>'
             f'<label for="mcp-meta">JSON</label><textarea class="ui-input" id="mcp-meta" data-mcp-meta spellcheck="false" rows="8">{sample}</textarea><pre data-mcp-meta-out></pre></section>')
-
-
-def mcp_document(*, theme: str = "modern") -> str:
-    """A single-file page for the MCP lab."""
-    return render_document(trusted_html='<main class="ui-page">' + mcp_html() + "</main>" + module_script(_JS["mcp.js"]), title="MCP lab", theme=theme, css=bundled_css())
 
 
 # --- Pattern references: the portable processing behind flutter_navigation_basic's 792-pattern catalogue ---------------------------------------
@@ -17011,11 +17043,6 @@ def screens_html() -> str:
             '<div class="ui-screens-gallery" data-screens-native></div></section>')
 
 
-def screens_document(*, theme: str = "modern") -> str:
-    """A single-file page for the screens."""
-    return render_document(trusted_html='<main class="ui-page">' + screens_html() + "</main>" + module_script(_JS["screens.js"]), title="198 screens", theme=theme, css=bundled_css())
-
-
 _SCREENS_PAGE_SRC = r"""export const {ScreenError,screenLocale,screenText,screenRow,screensCatalogue,screenTemplate,screenSearch,screenRoute,screenInitial,screenStep,screenTemplateView,screenCatalogView,screenView,screenHub,screenLinksView,nativeInitial,nativeStep,nativeView,nativeParallel,screensRun,LOCALES,BCP47,RTL_LOCALES,NATIVE_NUMBERS,PARALLEL_NUMBERS,INTERACTIVE_NUMBERS,SCREEN_COUNT}=pswbScreensCore;
 const el=(tag,props={},...kids)=>{const e=document.createElement(tag);for(const[k,v]of Object.entries(props)){if(v===false||v===null||v===undefined)continue;if(k==="text")e.textContent=v;else e.setAttribute(k,v===true?"":v)}e.append(...kids);return e};
 const WORKER_SOURCE='onmessage=e=>{let t=0;for(const x of e.data)t+=x*x;postMessage({total:t,off:typeof WorkerGlobalScope!=="undefined"&&self instanceof WorkerGlobalScope})}';
@@ -17349,11 +17376,6 @@ def patterns_html(bridge: str | None = None) -> str:
             '<div class="ui-patterns-bar"><button class="ui-button" type="button" data-patterns-run>Run</button> <button class="ui-button" type="button" data-patterns-example>Example</button></div>'
             '<p class="ui-patterns-status" role="status" aria-live="polite" data-patterns-status></p><pre data-patterns-result></pre>'
             + note + '</section>')
-
-
-def patterns_document(*, theme: str = "modern", bridge: str | None = None) -> str:
-    """A single-file page for the patterns; with ``bridge`` it talks to the Python bridge of ``--pattern-serve`` for the families that stay in Python."""
-    return render_document(trusted_html='<main class="ui-page">' + patterns_html(bridge) + "</main>" + module_script(_JS["patterns.js"]), title="792 patterns", theme=theme, css=bundled_css())
 
 
 # --- The pattern bridge: the references over loopback HTTP, for the pages that cannot run them -------------------------------------------------------------------
@@ -17784,7 +17806,7 @@ def pattern_bridge(port: int = PATTERN_BRIDGE_PORT, allow_origins: Any = ()) -> 
     server.daemon_threads = True
     server.allowed_origins = origins
     server.mock_auth = MockAuthHandler()
-    server.page = patterns_document(bridge=PATTERN_BRIDGE_PREFIX).encode("utf-8")
+    server.page = component_document("patterns", bridge=PATTERN_BRIDGE_PREFIX).encode("utf-8")
     return server
 
 
@@ -19926,11 +19948,6 @@ def imagestudio_html() -> str:
             + '<p class="ui-muted">A history file can hold your images. Check it before you share it.</p></details></section>')
 
 
-def imagestudio_document(*, theme: str = "modern") -> str:
-    """A single-file page for the image studio."""
-    return render_document(trusted_html='<main class="ui-page">' + imagestudio_html() + "</main>" + module_script(_JS["imagestudio.js"]), title="Image studio", theme=theme, css=bundled_css())
-
-
 # --- Clipboard shelf: classify what was pasted, read image text strictly, build a prompt or a bundle -----------------------------------
 # Absorbs flutter_navigation_basic's Clipboard Shelf and prompt workbench (lib/shared/widgets/clipboard_shelf.dart, clipboard_prompt_workbench.dart,
 # lib/shared/clipboard/base64_image_bridge.dart). The image rules are checked against Ironmate's 19 Base64 cases
@@ -20603,7 +20620,8 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
 
 
 def shelf_html() -> str:
-    """The shelf and prompt workbench as semantic HTML: one text box, radio filters and order, a list the page fills, a prompt preview."""
+    """The shelf and prompt workbench as semantic HTML: one text box, radio filters and order, a list the page fills, a prompt preview;
+    then the temporary clipboard (tempclip_html()), which shelf.js binds too."""
     radio = lambda group, name, label, checked=False: (f'<input class="ui-shelf-radio" type="radio" name="shelf-{group}" id="shelf-{group}-{name}" value="{name}"'
                                                        f'{" checked" if checked else ""}><label for="shelf-{group}-{name}">{label}</label>')
     kinds = radio("kind", "all", "All", True) + "".join(radio("kind", k, label) for k, label in zip(SHELF_KINDS, ("Text", "URL", "Markdown", "Image")))
@@ -20625,7 +20643,7 @@ def shelf_html() -> str:
             f'<details class="ui-shelf-workbench"><summary>Prompt workbench</summary>{fields}'
             '<div class="ui-shelf-actions"><button class="ui-button" type="button" data-shelf-attach>Attach an image from the shelf</button>'
             '<button class="ui-button" type="button" data-shelf-copy-prompt>Copy prompt</button></div>'
-            '<pre class="ui-output" data-shelf-prompt aria-live="polite"></pre></details></section>')
+            '<pre class="ui-output" data-shelf-prompt aria-live="polite"></pre></details></section>' + tempclip_html())
 
 
 def tempclip_html() -> str:
@@ -20636,12 +20654,6 @@ def tempclip_html() -> str:
             '<button class="ui-button" type="button" data-tc-clear disabled>Clear</button></div><label for="tempclip-input">Or type or paste text to save</label>'
             '<textarea class="ui-input" id="tempclip-input" rows="2" data-tc-input></textarea><p><button class="ui-button" type="button" data-tc-save-text>Save this text</button></p>'
             '<p class="ui-muted" role="status" aria-live="polite" data-tc-status></p><p class="ui-muted" data-tc-empty>' + m["empty"] + '</p><ol class="ui-tempclip-list" data-tc-list></ol></section>')
-
-
-def shelf_document(*, theme: str = "modern") -> str:
-    """A single-file page for the clipboard shelf and the temporary clipboard."""
-    return render_document(trusted_html='<main class="ui-page">' + shelf_html() + tempclip_html() + "</main>" + module_script(_JS["shelf.js"]), title="Clipboard shelf",
-                           theme=theme, css=bundled_css())
 
 
 # --- curl import: the editor's curl subset, parsed without running curl or touching the network ---------------------------
@@ -20867,17 +20879,10 @@ def mask_curl(result: dict[str, Any]) -> dict[str, Any]:
 
 
 
-# Lines several modules share, spliced in like _RNG_JS and _SHA_JS: the Python str.strip whitespace, full-width ASCII folding, and a DOM element builder.
-_SPACE_JS = r"""const SPACE="\\t\\n\\v\\f\\r\\x1c-\\x1f \\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
-"""
-_ASCII_JS = r"""const ascii=s=>{let o="";for(const c of s){const n=c.codePointAt(0);o+=n>=0xFF01&&n<=0xFF5E?String.fromCodePoint(n-0xFEE0):n===0x3000?" ":n===0x2212?"-":c}return o};
-"""
-_EL_JS = r"""const el=(tag,props={},...kids)=>{const e=document.createElement(tag);for(const[k,v]of Object.entries(props))if(k==="text")e.textContent=v;else e.setAttribute(k,v);e.append(...kids);return e};
-"""
 
 _JS["coordinates.js"] = r"""/* PSWB coordinates: validate and format a point, read it from a Maps URL, frame a tolerance area, find its XYZ tile. Python (pysaiyanweboo.parse_coordinate, tolerance_area, ...) is the reference. */
-""" + _SPACE_JS + r"""const strip=s=>(s.startsWith("﻿")?s.slice(1):s).replace(new RegExp("^["+SPACE+"]+|["+SPACE+"]+$","g"),"");
-""" + _ASCII_JS + r"""const NUMBER=/^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/,WS="[ \\t\\r\\n\\f\\v]",N="(-?[0-9]+(?:\\.[0-9]+)?)";
+const strip=s=>pyStrip(s.startsWith("\ufeff")?s.slice(1):s);
+const NUMBER=/^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/,WS="[ \\t\\r\\n\\f\\v]",N="(-?[0-9]+(?:\\.[0-9]+)?)";
 const PATTERNS=[new RegExp("[?&#]ll="+N+WS+"*,"+WS+"*"+N,"i"),new RegExp("[?&#](?:query|q)="+N+WS+"*,"+WS+"*"+N,"i"),new RegExp("!3d"+N+"!4d"+N),new RegExp("@"+N+WS+"*,"+WS+"*"+N+"(?:,|/|z|\\?|#|$)")];
 export const fixed=(v,n)=>v.toFixed(n);
 export function parseCoordinate(latitude,longitude){const v=[];for(const raw of[latitude,longitude]){const t=strip(ascii(String(raw)));
@@ -20989,8 +20994,6 @@ globalThis.pswbCoordinates={fixed,parseCoordinate,tryParseMapsUrl,toDms,coordina
 if(typeof document!=="undefined")bindCoordinates();
 """
 
-_RNG_JS = r"""export function mulberry32(seed){let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)>>>0;let t=Math.imul(a^a>>>15,a|1);t=((t+Math.imul(t^t>>>7,t|61))^t)>>>0;return((t^t>>>14)>>>0)/4294967296}}
-"""
 _JS["composition.js"] = r"""/* PSWB composition: chord theory, metronome timing, tap tempo, note sequences and a seeded song seed. Python (pysaiyanweboo.chord_with_inversion, metronome_position, ...) is the reference. */
 export const FLAT_KEYS=["C","D♭","D","E♭","E","F","G♭","G","A♭","A","B♭","B"],SHARP_KEYS=["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"];
 export const SELECTABLE_KEYS=["C","C♯","D♭","D","D♯","E♭","E","F","F♯","G♭","G","G♯","A♭","A","A♯","B♭","B"];
@@ -21028,7 +21031,7 @@ export function tapTempo(taps,tap,resetGap=2000000,maxIntervals=5){const kept=ta
 export function parseNotes(text){const out=[];for(const token of text.split(/[ \t\r\n\f\v,]+/)){if(!token)continue;const m=/^([A-Ga-g])([#b♯♭]?)(-?[0-9])$/.exec(token);if(!m)throw new Error("invalid note: "+token);out.push(m[1].toUpperCase()+({"#":"♯",b:"♭"}[m[2]]??m[2])+m[3])}return out}
 export function notesPerBar(beats,unit,noteUnit){if(noteUnit!==4&&noteUnit!==8)throw new Error("only quarter and eighth notes are supported");const v=beats*noteUnit/unit;if(!Number.isInteger(v)||v<=0)throw new Error("the selected note value does not divide this bar evenly");return v}
 export function noteBars(notes,beats,unit,noteUnit){const size=notesPerBar(beats,unit,noteUnit),out=[];for(let i=0;i<notes.length;i+=size)out.push(notes.slice(i,i+size));return out}
-""" + _RNG_JS + r"""export const SEED_KEYS=["B♭","B","C","D♭","D","E♭","E","F","G♭","G","A♭","A"],SEED_MODES=["Major","Minor"],SEED_TIMES=["4/4","3/4","6/8"];
+export const SEED_KEYS=["B♭","B","C","D♭","D","E♭","E","F","G♭","G","A♭","A"],SEED_MODES=["Major","Minor"],SEED_TIMES=["4/4","3/4","6/8"];
 export const SEED_PROGRESSIONS={Major:["I – V – vi – IV","I – vi – IV – V","ii – V – I – vi","I – IV – V – IV"],Minor:["i – VI – III – VII","i – iv – VII – III","i – VII – VI – VII","i – iv – v – i"]};
 export function songSeed(seed,avoid=null){const rng=mulberry32(seed),pick=o=>o[Math.floor(rng()*o.length)];let result;
  for(let i=0;i<8;i++){const mode=pick(SEED_MODES);result={tonic:pick(SEED_KEYS),mode,bpm:80+Math.floor(rng()*81),time:pick(SEED_TIMES),progression:pick(SEED_PROGRESSIONS[mode])};
@@ -21119,7 +21122,7 @@ export function emojiPath(notation,pages){
  const by=new Map([...pages].reverse().map(p=>[emojiKey(p.emoji),p.href])),parts=emojiKey(notation).split(/([→↔])/),path=[parts[0]];   // the first page that has the emoji
  for(let i=1;i+1<parts.length;i+=2){const there=parts[i+1];if(parts[i]==="→")path.push(there);else path.push(there,path[path.length-1])}
  return path.map(k=>{if(!by.has(k))throw new Error("unknown page emoji: "+JSON.stringify(k));return by.get(k)})}
-""" + _RNG_JS + r"""export function doorDraw(seed,count,k){if(!(k>=0&&k<=count))throw new Error("k must be from 0 to count");const rng=mulberry32(seed),order=Array.from({length:count},(_,i)=>i);
+export function doorDraw(seed,count,k){if(!(k>=0&&k<=count))throw new Error("k must be from 0 to count");const rng=mulberry32(seed),order=Array.from({length:count},(_,i)=>i);
  for(let i=0;i<k;i++){const j=i+Math.floor(rng()*(count-i));[order[i],order[j]]=[order[j],order[i]]}return order.slice(0,k)}
 export function doorOptions(door,seed=door.seed){const stable=door.pages.filter(p=>p.group==="stable"),found=door.pages.filter(p=>p.group==="discover"),drawn=doorDraw(seed,found.length,door.k).map(i=>found[i]);
  return[stable[0],...drawn,...stable.slice(1)].map(p=>({...p,current:p.href===door.current,drawn:drawn.includes(p)}))}
@@ -21148,7 +21151,7 @@ if(typeof document!=="undefined")bindDoor();
 """
 
 _JS["playground.js"] = r"""/* PSWB playground: the Counter Playground, the hold-to-repeat button and the Irony generator in the page. Python (pysaiyanweboo.counter_apply, hold_repeat_count, irony_drop, ...) is the reference; this must agree. */
-""" + _RNG_JS + r"""export const COUNTER_MIN=-100,COUNTER_MAX=100,COUNTER_STEPS=[1,5,10],COUNTER_HISTORY=8,HOLD_DELAY=350,HOLD_INTERVAL=70,IRONY_PADDING=8;
+export const COUNTER_MIN=-100,COUNTER_MAX=100,COUNTER_STEPS=[1,5,10],COUNTER_HISTORY=8,HOLD_DELAY=350,HOLD_INTERVAL=70,IRONY_PADDING=8;
 const ATTACK=["🔥","💧","🌳","💡","🔮"],HEAL=["❤️","💚","✨"],MAX_ORBS=6,ACTIONS=["step","increment","decrement","change","restore","undo","reset"];
 const int=(v,n)=>{if(!Number.isInteger(v))throw new Error(n+" must be an integer");return v};
 export function counterEffect(counter){int(counter,"counter");if(counter===0)return{counter:0,amount:0,heal:false,idle:true,orbs:[]};
@@ -21233,26 +21236,8 @@ globalThis.pswbPlayground={COUNTER_MIN,COUNTER_MAX,COUNTER_STEPS,HOLD_DELAY,HOLD
 if(typeof document!=="undefined")bindPlayground();
 """
 
-_TEXT_JS = _SPACE_JS + r"""export const pyStrip=s=>s.replace(new RegExp("^["+SPACE+"]+|["+SPACE+"]+$","g"),"");
-"""
-_SHA_JS = r"""const SHA_K=new Uint32Array([0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
- 0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
- 0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
- 0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]);
-export function sha256Bytes(input){const data=typeof input==="string"?new TextEncoder().encode(input):input,len=data.length,padded=new Uint8Array(((len+9+63)>>6)<<6);
- padded.set(data);padded[len]=0x80;const view=new DataView(padded.buffer),bits=len*8;view.setUint32(padded.length-8,Math.floor(bits/4294967296));view.setUint32(padded.length-4,bits>>>0);
- const H=new Uint32Array([0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]),W=new Uint32Array(64),rotr=(x,n)=>(x>>>n)|(x<<(32-n));
- for(let off=0;off<padded.length;off+=64){for(let i=0;i<16;i++)W[i]=view.getUint32(off+i*4);
-  for(let i=16;i<64;i++){const a=W[i-15],b=W[i-2],s0=rotr(a,7)^rotr(a,18)^(a>>>3),s1=rotr(b,17)^rotr(b,19)^(b>>>10);W[i]=(W[i-16]+s0+W[i-7]+s1)>>>0}
-  let a=H[0],b=H[1],c=H[2],d=H[3],e=H[4],f=H[5],g=H[6],h=H[7];
-  for(let i=0;i<64;i++){const S1=rotr(e,6)^rotr(e,11)^rotr(e,25),ch=(e&f)^(~e&g),t1=(h+S1+ch+SHA_K[i]+W[i])>>>0,S0=rotr(a,2)^rotr(a,13)^rotr(a,22),maj=(a&b)^(a&c)^(b&c),t2=(S0+maj)>>>0;
-   h=g;g=f;f=e;e=(d+t1)>>>0;d=c;c=b;b=a;a=(t1+t2)>>>0}
-  H[0]+=a;H[1]+=b;H[2]+=c;H[3]+=d;H[4]+=e;H[5]+=f;H[6]+=g;H[7]+=h}
- const out=new Uint8Array(32),o=new DataView(out.buffer);H.forEach((x,i)=>o.setUint32(i*4,x));return out}
-export const sha256Hex=input=>Array.from(sha256Bytes(input),x=>x.toString(16).padStart(2,"0")).join("");
-"""
 _JS["report.js"] = r"""/* PSWB report: read a JUnit XML report or Flutter test events in the page (nothing is sent). Python (pysaiyanweboo.junit_report, flutter_outcomes, flutter_machine_junit, junit_history, report_read, ...) is the reference; this must agree. */
-""" + _TEXT_JS + _SHA_JS + r"""export const OUTCOME_KEYS=["passed","failed","skipped","xfailed","xpassed","error"],JUNIT_MAX_BYTES=1000000,JUNIT_MAX_IDENTITIES=1000,FLUTTER_RESULTS=["success","failure","error"];
+export const OUTCOME_KEYS=["passed","failed","skipped","xfailed","xpassed","error"],JUNIT_MAX_BYTES=1000000,JUNIT_MAX_IDENTITIES=1000,FLUTTER_RESULTS=["success","failure","error"];
 const isInt=v=>typeof v==="number"&&Number.isInteger(v),isObj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v),onlyDict=v=>isObj(v)?v:{},onlyStr=v=>typeof v==="string"?v:"";
 const textLines=t=>t.split(/\r\n|\r|\n/),clip=(s,n)=>Array.from(s).slice(0,n).join(""),has=(o,k)=>Object.prototype.hasOwnProperty.call(o,k),get=(o,k)=>has(o,k)?o[k]:undefined;
 export const outcomeCounts=()=>Object.fromEntries(OUTCOME_KEYS.map(k=>[k,0]));
@@ -21350,7 +21335,7 @@ export function reportRead(text,previous=null,messages=false){const kind=reportK
  out.line=countsLine(out.counts)+" total="+out.total+" ok="+(out.ok?"true":"false");
  if(previous!==null&&pyStrip(previous)){if(kind!=="junit")throw new Error("Comparing with a previous run needs JUnit XML for both.");out.diff=junitDiff(text,previous)}
  return out}
-""" + _EL_JS + r"""export function bindReport(root=document){return[...root.querySelectorAll("[data-ui-report]")].map(box=>{
+export function bindReport(root=document){return[...root.querySelectorAll("[data-ui-report]")].map(box=>{
  const $=s=>box.querySelector(s),input=$("[data-report-input]"),previous=$("[data-report-previous]"),file=$("[data-report-file]"),messages=$("[data-report-messages]"),status=$("[data-report-status]"),line=$("[data-report-line]"),out=$("[data-report-out]"),convert=$("[data-report-convert]");
  let last=null;
  const clear=()=>{line.textContent="";out.replaceChildren();convert.hidden=true;last=null};
@@ -21376,7 +21361,7 @@ if(typeof document!=="undefined")bindReport();
 
 
 _JS["mcp.js"] = r"""/* PSWB mcp: JSON-RPC, the dual-era MCP Streamable HTTP rules, an in-page server, a session client, OAuth metadata, PKCE and a Bearer audience check (nothing is sent). Python (pysaiyanweboo.McpFoundation, McpRoutes, McpClient, ...) is the reference; this must agree. */
-""" + _SHA_JS + _RNG_JS + r"""export const MCP_LEGACY_VERSION="2025-03-26",MCP_CURRENT_VERSION="2026-07-28",MCP_META_VERSION="io.modelcontextprotocol/protocolVersion",MCP_META_CLIENT_INFO="io.modelcontextprotocol/clientInfo",MCP_META_CLIENT_CAPS="io.modelcontextprotocol/clientCapabilities";
+export const MCP_LEGACY_VERSION="2025-03-26",MCP_CURRENT_VERSION="2026-07-28",MCP_META_VERSION="io.modelcontextprotocol/protocolVersion",MCP_META_CLIENT_INFO="io.modelcontextprotocol/clientInfo",MCP_META_CLIENT_CAPS="io.modelcontextprotocol/clientCapabilities";
 export const RPC={PARSE_ERROR:-32700,INVALID_REQUEST:-32600,METHOD_NOT_FOUND:-32601,INVALID_PARAMS:-32602,INTERNAL_ERROR:-32603,UNAUTHORIZED:-32001,FORBIDDEN:-32003,SESSION_REQUIRED:-32010,SESSION_INVALID:-32011,HEADER_MISMATCH:-32020,UNSUPPORTED_VERSION:-32022};
 export const MCP_HEADERS={protocol:"mcp-protocol-version",session:"mcp-session-id",method:"mcp-method",name:"mcp-name"};
 const isDict=v=>v!==null&&typeof v==="object"&&!Array.isArray(v),has=(o,k)=>Object.prototype.hasOwnProperty.call(o,k),compact=v=>JSON.stringify(v),nul=v=>v===undefined?null:v;
@@ -21551,7 +21536,7 @@ export function mcpExchange(routes,request){const method=has(request,"method")?r
 const api={mcpSupportMatrix,rpcFailure,rpcResult,rpcRequest,rpcRequestParse,rpcIsNotification,rpcResponseParse,mcpHeaderNeedsEncoding,mcpHeaderEncode,mcpHeaderDecode,mcpStreamableHeaders,mcpSessionId,pkceChallengeS256,pkcePair,oauthServerMetadata,oauthResourceMetadata,
  bearerInspect,demoBearerToken,mcpMetaVersion,mcpLooksModern,mcpValidateModern,McpFoundation,mcpHeader,mcpOriginAllows,mcpOriginsForPort,McpRoutes,McpClient,mcpInProcess,mcpFoundationTransport,mcpExchange,sha256Hex,mulberry32};
 globalThis.pswbMcp=api;
-""" + _EL_JS + r"""const pretty=v=>JSON.stringify(v,null,2);
+const pretty=v=>JSON.stringify(v,null,2);
 export function bindMcp(root=document){return[...root.querySelectorAll("[data-ui-mcp]")].map(box=>{
  const $=s=>box.querySelector(s),$$=s=>[...box.querySelectorAll(s)];let routes=new McpRoutes(null,{clock:()=>Date.now()/1000}),lastSession="";
  const sessionsNote=$("[data-mcp-sessions]"),refresh=()=>{sessionsNote.textContent=routes.handler.sessions.size+" session(s) open on the in-page server."+(routes.handler.sessions.size?" Last: "+lastSession:"");box.dataset.sessions=String(routes.handler.sessions.size)};
@@ -21593,7 +21578,7 @@ def _patterns_js_constants() -> str:
     return "".join(f"export const {name}=" + json.dumps(value, ensure_ascii=False, separators=(",", ":")).replace("<", chr(92) + "u003c") + ";\n" for name, value in data.items())
 
 
-_JS["patterns.js"] = "/* PSWB patterns: the pattern references of flutter_navigation_basic in the page (query, page, score's min-heap, reduce, workflow, transform, select, order, text, window, collection, structure) and the 792-pattern catalogue. Python (pysaiyanweboo.pattern_*) is the reference; this must agree on every request, with the same refusal text. Three families (search, convert, validate) stay in Python: they lean on CPython's Unicode case folding, int parsing and urlsplit. JSON cannot tell 1 from 1.0 here: an integral number is an int, so a float written 1.0 reads as 1. */\n" + _SHA_JS + _TEXT_JS + _patterns_js_constants() + _screens_core_js() + r"""export class PatternError extends Error{}
+_JS["patterns.js"] = "/* PSWB patterns: the pattern references of flutter_navigation_basic in the page (query, page, score's min-heap, reduce, workflow, transform, select, order, text, window, collection, structure) and the 792-pattern catalogue. Python (pysaiyanweboo.pattern_*) is the reference; this must agree on every request, with the same refusal text. Three families (search, convert, validate) stay in Python: they lean on CPython's Unicode case folding, int parsing and urlsplit. JSON cannot tell 1 from 1.0 here: an integral number is an int, so a float written 1.0 reads as 1. */\n" + _patterns_js_constants() + _screens_core_js() + r"""export class PatternError extends Error{}
 const need=(c,m)=>{if(!c)throw new PatternError(m)};
 const has=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const isObj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
@@ -22232,7 +22217,7 @@ export function patternFind(rows,query="",category="",family=""){
  patternWindowInitial,patternWindowStep,patternWindowRender,patternCollectionInitial,patternCollectionStep,patternCollectionRender,patternStructure,patternFuture,patternStream,patternConcurrency,patternEventLoop,patternInteraction,virtualWindow,debounce,patternRun,patternTheme,patternFamily,patternOwner,patternCatalogue,patternFind,
  PATTERN_RUNNERS,PATTERN_TWINS,PATTERN_FAMILIES,PATTERN_EXAMPLES,PATTERN_ORDER_EXAMPLES,PATTERN_TEXT_DOCUMENTS,PATTERN_WINDOW_MODES,PATTERN_COLLECTION_MODES,PATTERN_WINDOW_ITEMS,sha256Hex};
 globalThis.pswbPatterns=api;
-""" + _EL_JS + r"""const pretty=v=>JSON.stringify(v,null,2);
+const pretty=v=>JSON.stringify(v,null,2);
 const PAGE=48;
 export function bindPatterns(root=document){return[...root.querySelectorAll("[data-ui-patterns]")].map(box=>{
  if(box.hasAttribute("data-patterns-ready"))return box;
@@ -22280,57 +22265,8 @@ if(typeof document!=="undefined")bindPatterns();
 """
 
 
-_CLIPBOARD_JS = r"""const MAX_IMAGE=32*1024*1024,IMAGE_TYPES=["image/png","image/jpeg","image/webp"];
-""" + _TEXT_JS + r"""export const strip=s=>pyStrip(s.startsWith("\ufeff")?s.slice(1):s);
-const B64=/^[A-Za-z0-9+/]*={0,2}$/,DATA=/^data:([a-z0-9.+-]+\/[a-z0-9.+-]+)?((?:;[a-z0-9.+-]+=[a-z0-9.+-]+)*);base64,/i;
-export const shelfMaxChars=n=>4*Math.floor((n+2)/3);
-export function sniffImageMime(b){return b.length>=8&&b[0]===0x89&&b[1]===0x50&&b[2]===0x4e&&b[3]===0x47&&b[4]===0x0d&&b[5]===0x0a&&b[6]===0x1a&&b[7]===0x0a?"image/png":b.length>=3&&b[0]===0xff&&b[1]===0xd8&&b[2]===0xff?"image/jpeg":
- b.length>=12&&b[0]===0x52&&b[1]===0x49&&b[2]===0x46&&b[3]===0x46&&b[8]===0x57&&b[9]===0x45&&b[10]===0x42&&b[11]===0x50?"image/webp":null}
-export function decodeImageText(input,maxBytes=MAX_IMAGE){
- const fail=category=>({ok:false,category});let text=strip(input);if(!text)return fail("empty");
- let declared=null;const m=DATA.exec(text);
- if(m){declared=(m[1]||"").toLowerCase()||null;if(declared==="image/jpg")declared="image/jpeg";text=text.slice(m[0].length)}
- else if(text.slice(0,5).toLowerCase()==="data:")return fail("bad_data_uri");
- if(declared!==null&&!IMAGE_TYPES.includes(declared))return fail("unsupported_type");
- const encoded=text.replace(/[ \t\r\n\f\v]+/g,"");if(!encoded)return fail("empty");
- if(encoded.length>shelfMaxChars(maxBytes))return fail("too_large");
- if(encoded.length%4||!B64.test(encoded))return fail("bad_base64");
- const pad=encoded.endsWith("==")?2:encoded.endsWith("=")?1:0,n=encoded.length/4*3-pad;
- if(n<=0)return fail("empty");if(n>maxBytes)return fail("too_large");
- const head=atob(encoded.slice(0,16)),mime=sniffImageMime(Uint8Array.from(head,c=>c.charCodeAt(0)));
- if(mime===null)return fail("unsupported_format");if(declared!==null&&declared!==mime)return fail("mismatch");
- return{ok:true,format:mime.slice(6),mime,bytes:n,data:encoded}}
-class ClipErr extends Error{constructor(code,category=null){super(code);this.code=code;this.category=category}}
-const clipError=(code,category=null)=>new ClipErr(code,category);
-const fromBase64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-export function toBase64(bytes){let out="";for(let i=0;i<bytes.length;i+=0x8000)out+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));return btoa(out)}
-export function clipboardTextImage(text,maxBytes=MAX_IMAGE){const value=strip(text),explicit=/^data:image(?:\/|[;,]|$)/i.test(value),prefix=value.replace(/[ \t\r\n\f\v]+/g,"").slice(0,16);
- const recognised=/^[A-Za-z0-9+/]{16}$/.test(prefix)&&sniffImageMime(fromBase64(prefix))!==null,r=decodeImageText(value,maxBytes);
- if(r.ok)return r;if(explicit||recognised)throw clipError("clipboard-invalid-image",r.category);return null}
-export async function clipboardPick(clip,importer,mode="import",maxBytes=MAX_IMAGE){
- const hasText=!!clip&&typeof clip.readText==="function",hasRead=!!clip&&typeof clip.read==="function";
- if(!(hasText||hasRead))return{ok:false,code:"clipboard-unsupported"};
- const failures=[],REFUSED=["NotAllowedError","SecurityError","NotSupportedError"];let text="";
- const take=async(data,mime,source)=>{try{return{ok:true,source,mime,size:data.length,imported:await importer(data,mime)}}catch(e){return{ok:false,code:"clipboard-invalid-image",category:"rejected"}}};
- if(hasText){try{text=await clip.readText()}catch(e){failures.push([e.name,null])}
-  let payload;try{payload=clipboardTextImage(text,maxBytes)}catch(e){if(mode==="shelf")return{ok:true,source:"plain",text:strip(text),refused:e.category};return{ok:false,code:e.code,category:e.category}}
-  if(payload)return take(fromBase64(payload.data),payload.mime,"text")}
- if(hasRead){let items=[];try{items=await clip.read()}catch(e){failures.push([e.name,null])}
-  for(const item of items)for(const kind of item.types.filter(t=>IMAGE_TYPES.includes(t))){let data;
-   try{const blob=await item.getType(kind);if(blob.size>maxBytes)throw clipError("clipboard-invalid-image","too_large");data=new Uint8Array(await blob.arrayBuffer())}
-   catch(e){failures.push(e instanceof ClipErr?[e.code,e.category]:REFUSED.includes(e.name)?[e.name,null]:["clipboard-invalid-image","unreadable"]);continue}
-   const done=await take(data,kind,"item");if(done.ok)return done;failures.push([done.code,done.category])}}
- if(mode==="shelf"&&strip(text)&&!failures.some(f=>f[0]==="clipboard-invalid-image"))return{ok:true,source:"plain",text:strip(text),refused:null};
- if(failures.some(f=>f[0]==="NotAllowedError"||f[0]==="SecurityError"))return{ok:false,code:"clipboard-denied"};
- const bad=failures.find(f=>f[0]==="clipboard-invalid-image");if(bad)return{ok:false,code:"clipboard-invalid-image",category:bad[1]};
- if(failures.length)return{ok:false,code:failures.every(f=>f[0]==="NotSupportedError")?"clipboard-unsupported":"clipboard-read-failed"};
- return{ok:false,code:"clipboard-no-image"}}
-export const CLIPBOARD_MESSAGES={"clipboard-unsupported":"This browser cannot read the clipboard here. Use the file picker or paste into the box.","clipboard-denied":"Reading the clipboard is not allowed. Check the permission, or use the file picker or paste into the box.",
- "clipboard-invalid-image":"The image on the clipboard is not valid.","clipboard-read-failed":"Could not read the clipboard. Try again, or use the file picker.","clipboard-no-image":"The clipboard has no PNG, JPEG or WebP image, or image text."};
-export function pngBase64Text(bytes,dataUri=true){if(!(bytes.length>=8&&sniffImageMime(bytes)==="image/png"))throw new Error("not a PNG");if(bytes.length>MAX_IMAGE)throw new Error("over 32 MiB");const text=toBase64(bytes);return dataUri?"data:image/png;base64,"+text:text}
-"""
 _JS["shelf.js"] = r"""/* PSWB shelf: a clipboard shelf in the page (memory only). The rules are Python's (pysaiyanweboo.shelf_classify, decode_image_text, ...); this must agree. */
-""" + _CLIPBOARD_JS + r"""const lines=t=>t.replace(/\r\n/g,"\n").replace(/\r/g,"\n").split("\n");
+const lines=t=>t.replace(/\r\n/g,"\n").replace(/\r/g,"\n").split("\n");
 const URLRE=/^https?:\/\/[^ \t\r\n\f\v<>"]+$/i,LINE_MD=/^[ \t]{0,3}(?:#{1,6}[ \t]|[-*+][ \t]|>[ \t]|```)/,LINK_MD=/\[[^\]]+\]\([^)]+\)/;
 export function shelfClassify(text){if(URLRE.test(strip(text)))return"url";return lines(text).some(l=>LINE_MD.test(l))||LINK_MD.test(text)?"markdown":"text"}
 export function markdownPlain(text){
@@ -22435,8 +22371,8 @@ const OPTIONS=new Map(Object.entries({"-X":"method","--request":"method","--url"
 const IGNORED=new Set(["-s","-S","-i","-v","-k","--silent","--show-error","--include","--verbose","--insecure"]),METHODS=new Set(["GET","POST","PUT","PATCH","DELETE","HEAD","OPTIONS"]);
 const SECRET_NAMES=new Set(["authorization","proxy-authorization","cookie","set-cookie","x-api-key","api-key","x-auth-token","key","sig","sas"]);
 const SECRET_PARTS=["api-key","api_key","token","secret","password","signature","credential","access_key","access-key","sharedaccesssignature"];
-""" + _SPACE_JS + r"""const strip=s=>s.replace(new RegExp("^["+SPACE+"]+|["+SPACE+"]+$","g"),""),lstrip=s=>s.replace(new RegExp("^["+SPACE+"]+"),"");
-""" + _ASCII_JS + r"""export function curlTokenize(raw){
+const strip=pyStrip,lstrip=s=>s.replace(new RegExp("^["+SPACE+"]+"),"");
+export function curlTokenize(raw){
  if(typeof raw!=="string")fail("inputType");
  if(!raw.isWellFormed())fail("encoding");
  if(new TextEncoder().encode(raw).length>MAX_BYTES)fail("inputTooLarge");
@@ -22810,7 +22746,7 @@ _JS["source.js"] = r"""/** PSWB source: read a name (one GET per press, never re
 
 _JS["photo.js"] = r"""/* PSWB photo: the photo studio in the page (memory only). Format hints, header sizes, EXIF orientation, import rules, frame and stamp geometry, undo history and the editing state machine.
    The rules are Python's (pysaiyanweboo.photo_sniff, photo_decide, PhotoStudio, ...); this must agree. Nothing is stored or sent. */
-""" + _CLIPBOARD_JS + r"""const MAX_BYTES=32*1024*1024,MAX_PIXELS=40000000,MAX_EDGE=4096,DOWNSCALE=2/3,MIN_SIZE=0.04,HISTORY_LIMIT=20,HANDLE_SLOP=18,STAMP_MIN_HIT=18;
+const MAX_BYTES=32*1024*1024,MAX_PIXELS=40000000,MAX_EDGE=4096,DOWNSCALE=2/3,MIN_SIZE=0.04,HISTORY_LIMIT=20,HANDLE_SLOP=18,STAMP_MIN_HIT=18;
 export const EXPORT_NAME="photo-studio.png";
 export const LABELS={empty:"empty",png:"PNG",jpeg:"JPEG",webp:"WebP",gif:"GIF",avif:"AVIF",heic:"HEIC",unknown:"unknown"};
 const HEIC=["heic","heif","mif1","msf1","heix"];
@@ -23926,7 +23862,7 @@ _JS["slide-deck.js"] = '/* PSWB slide-deck: several scenes of the image studio a
 }
 """
 
-_JS["imagestudio.js"] = "/* PSWB imagestudio: the Ironmate image studio in the page (memory only). Scene checks, SVG, history, workspace files and the layers a click places are the functions of pysaiyanweboo.py (studio_*) and give the same text; the editor on top is the page's. Python is the reference; this must agree. Differences: text is measured with the installed fonts here (a fixed 0.65 em / 1 em estimate in Python), words and graphemes follow the same rules as Python (Latin, Hangul, kana and Han; the Japanese dictionary of Intl.Segmenter is not used, so every engine gives the same lines), and the clock hands use fdlibm's sin and cos written out here and in Python (V8's of Node 22), not the engine's Math.sin and Math.cos, which differ in the last bit between engines and versions. */\n" + _CLIPBOARD_JS + _studio_js_constants() + _JS["heatmap-color.js"] + r"""export class StudioError extends Error{}
+_JS["imagestudio.js"] = "/* PSWB imagestudio: the Ironmate image studio in the page (memory only). Scene checks, SVG, history, workspace files and the layers a click places are the functions of pysaiyanweboo.py (studio_*) and give the same text; the editor on top is the page's. Python is the reference; this must agree. Differences: text is measured with the installed fonts here (a fixed 0.65 em / 1 em estimate in Python), words and graphemes follow the same rules as Python (Latin, Hangul, kana and Han; the Japanese dictionary of Intl.Segmenter is not used, so every engine gives the same lines), and the clock hands use fdlibm's sin and cos written out here and in Python (V8's of Node 22), not the engine's Math.sin and Math.cos, which differ in the last bit between engines and versions. */\n" + _studio_js_constants() + _JS["heatmap-color.js"] + r"""export class StudioError extends Error{}
 const fail=message=>{throw new StudioError(message)};
 export const clone=x=>JSON.parse(JSON.stringify(x));
 export const escape=x=>String(x).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"})[c]);
@@ -24412,6 +24348,92 @@ globalThis.pswbImageStudio=api;
 if(rootNode)mount(rootNode);
 """
 
+# 🔗 Lines several modules share, written once. Each module runs alone on its page, so it carries its own copy right after its first
+# comment, in the order its row names them (a part that needs another comes after it): the Python str.strip whitespace and pyStrip,
+# full-width ASCII folding, a DOM element builder, the seeded mulberry32, SHA-256, and the clipboard's image text and shelf parts.
+_JS_LINES = {"space": r"""const SPACE="\\t\\n\\v\\f\\r\\x1c-\\x1f \\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
+""",
+             "pyStrip": r"""export const pyStrip=s=>s.replace(new RegExp("^["+SPACE+"]+|["+SPACE+"]+$","g"),"");
+""",
+             "ascii": r"""const ascii=s=>{let o="";for(const c of s){const n=c.codePointAt(0);o+=n>=0xFF01&&n<=0xFF5E?String.fromCodePoint(n-0xFEE0):n===0x3000?" ":n===0x2212?"-":c}return o};
+""",
+             "el": r"""const el=(tag,props={},...kids)=>{const e=document.createElement(tag);for(const[k,v]of Object.entries(props))if(k==="text")e.textContent=v;else e.setAttribute(k,v);e.append(...kids);return e};
+""",
+             "mulberry32": r"""export function mulberry32(seed){let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)>>>0;let t=Math.imul(a^a>>>15,a|1);t=((t+Math.imul(t^t>>>7,t|61))^t)>>>0;return((t^t>>>14)>>>0)/4294967296}}
+""",
+             "sha256": r"""const SHA_K=new Uint32Array([0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+ 0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+ 0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+ 0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]);
+export function sha256Bytes(input){const data=typeof input==="string"?new TextEncoder().encode(input):input,len=data.length,padded=new Uint8Array(((len+9+63)>>6)<<6);
+ padded.set(data);padded[len]=0x80;const view=new DataView(padded.buffer),bits=len*8;view.setUint32(padded.length-8,Math.floor(bits/4294967296));view.setUint32(padded.length-4,bits>>>0);
+ const H=new Uint32Array([0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]),W=new Uint32Array(64),rotr=(x,n)=>(x>>>n)|(x<<(32-n));
+ for(let off=0;off<padded.length;off+=64){for(let i=0;i<16;i++)W[i]=view.getUint32(off+i*4);
+  for(let i=16;i<64;i++){const a=W[i-15],b=W[i-2],s0=rotr(a,7)^rotr(a,18)^(a>>>3),s1=rotr(b,17)^rotr(b,19)^(b>>>10);W[i]=(W[i-16]+s0+W[i-7]+s1)>>>0}
+  let a=H[0],b=H[1],c=H[2],d=H[3],e=H[4],f=H[5],g=H[6],h=H[7];
+  for(let i=0;i<64;i++){const S1=rotr(e,6)^rotr(e,11)^rotr(e,25),ch=(e&f)^(~e&g),t1=(h+S1+ch+SHA_K[i]+W[i])>>>0,S0=rotr(a,2)^rotr(a,13)^rotr(a,22),maj=(a&b)^(a&c)^(b&c),t2=(S0+maj)>>>0;
+   h=g;g=f;f=e;e=(d+t1)>>>0;d=c;c=b;b=a;a=(t1+t2)>>>0}
+  H[0]+=a;H[1]+=b;H[2]+=c;H[3]+=d;H[4]+=e;H[5]+=f;H[6]+=g;H[7]+=h}
+ const out=new Uint8Array(32),o=new DataView(out.buffer);H.forEach((x,i)=>o.setUint32(i*4,x));return out}
+export const sha256Hex=input=>Array.from(sha256Bytes(input),x=>x.toString(16).padStart(2,"0")).join("");
+""",
+             "clipboard": r"""const MAX_IMAGE=32*1024*1024,IMAGE_TYPES=["image/png","image/jpeg","image/webp"];
+export const strip=s=>pyStrip(s.startsWith("\ufeff")?s.slice(1):s);
+const B64=/^[A-Za-z0-9+/]*={0,2}$/,DATA=/^data:([a-z0-9.+-]+\/[a-z0-9.+-]+)?((?:;[a-z0-9.+-]+=[a-z0-9.+-]+)*);base64,/i;
+export const shelfMaxChars=n=>4*Math.floor((n+2)/3);
+export function sniffImageMime(b){return b.length>=8&&b[0]===0x89&&b[1]===0x50&&b[2]===0x4e&&b[3]===0x47&&b[4]===0x0d&&b[5]===0x0a&&b[6]===0x1a&&b[7]===0x0a?"image/png":b.length>=3&&b[0]===0xff&&b[1]===0xd8&&b[2]===0xff?"image/jpeg":
+ b.length>=12&&b[0]===0x52&&b[1]===0x49&&b[2]===0x46&&b[3]===0x46&&b[8]===0x57&&b[9]===0x45&&b[10]===0x42&&b[11]===0x50?"image/webp":null}
+export function decodeImageText(input,maxBytes=MAX_IMAGE){
+ const fail=category=>({ok:false,category});let text=strip(input);if(!text)return fail("empty");
+ let declared=null;const m=DATA.exec(text);
+ if(m){declared=(m[1]||"").toLowerCase()||null;if(declared==="image/jpg")declared="image/jpeg";text=text.slice(m[0].length)}
+ else if(text.slice(0,5).toLowerCase()==="data:")return fail("bad_data_uri");
+ if(declared!==null&&!IMAGE_TYPES.includes(declared))return fail("unsupported_type");
+ const encoded=text.replace(/[ \t\r\n\f\v]+/g,"");if(!encoded)return fail("empty");
+ if(encoded.length>shelfMaxChars(maxBytes))return fail("too_large");
+ if(encoded.length%4||!B64.test(encoded))return fail("bad_base64");
+ const pad=encoded.endsWith("==")?2:encoded.endsWith("=")?1:0,n=encoded.length/4*3-pad;
+ if(n<=0)return fail("empty");if(n>maxBytes)return fail("too_large");
+ const head=atob(encoded.slice(0,16)),mime=sniffImageMime(Uint8Array.from(head,c=>c.charCodeAt(0)));
+ if(mime===null)return fail("unsupported_format");if(declared!==null&&declared!==mime)return fail("mismatch");
+ return{ok:true,format:mime.slice(6),mime,bytes:n,data:encoded}}
+class ClipErr extends Error{constructor(code,category=null){super(code);this.code=code;this.category=category}}
+const clipError=(code,category=null)=>new ClipErr(code,category);
+const fromBase64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+export function toBase64(bytes){let out="";for(let i=0;i<bytes.length;i+=0x8000)out+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));return btoa(out)}
+export function clipboardTextImage(text,maxBytes=MAX_IMAGE){const value=strip(text),explicit=/^data:image(?:\/|[;,]|$)/i.test(value),prefix=value.replace(/[ \t\r\n\f\v]+/g,"").slice(0,16);
+ const recognised=/^[A-Za-z0-9+/]{16}$/.test(prefix)&&sniffImageMime(fromBase64(prefix))!==null,r=decodeImageText(value,maxBytes);
+ if(r.ok)return r;if(explicit||recognised)throw clipError("clipboard-invalid-image",r.category);return null}
+export async function clipboardPick(clip,importer,mode="import",maxBytes=MAX_IMAGE){
+ const hasText=!!clip&&typeof clip.readText==="function",hasRead=!!clip&&typeof clip.read==="function";
+ if(!(hasText||hasRead))return{ok:false,code:"clipboard-unsupported"};
+ const failures=[],REFUSED=["NotAllowedError","SecurityError","NotSupportedError"];let text="";
+ const take=async(data,mime,source)=>{try{return{ok:true,source,mime,size:data.length,imported:await importer(data,mime)}}catch(e){return{ok:false,code:"clipboard-invalid-image",category:"rejected"}}};
+ if(hasText){try{text=await clip.readText()}catch(e){failures.push([e.name,null])}
+  let payload;try{payload=clipboardTextImage(text,maxBytes)}catch(e){if(mode==="shelf")return{ok:true,source:"plain",text:strip(text),refused:e.category};return{ok:false,code:e.code,category:e.category}}
+  if(payload)return take(fromBase64(payload.data),payload.mime,"text")}
+ if(hasRead){let items=[];try{items=await clip.read()}catch(e){failures.push([e.name,null])}
+  for(const item of items)for(const kind of item.types.filter(t=>IMAGE_TYPES.includes(t))){let data;
+   try{const blob=await item.getType(kind);if(blob.size>maxBytes)throw clipError("clipboard-invalid-image","too_large");data=new Uint8Array(await blob.arrayBuffer())}
+   catch(e){failures.push(e instanceof ClipErr?[e.code,e.category]:REFUSED.includes(e.name)?[e.name,null]:["clipboard-invalid-image","unreadable"]);continue}
+   const done=await take(data,kind,"item");if(done.ok)return done;failures.push([done.code,done.category])}}
+ if(mode==="shelf"&&strip(text)&&!failures.some(f=>f[0]==="clipboard-invalid-image"))return{ok:true,source:"plain",text:strip(text),refused:null};
+ if(failures.some(f=>f[0]==="NotAllowedError"||f[0]==="SecurityError"))return{ok:false,code:"clipboard-denied"};
+ const bad=failures.find(f=>f[0]==="clipboard-invalid-image");if(bad)return{ok:false,code:"clipboard-invalid-image",category:bad[1]};
+ if(failures.length)return{ok:false,code:failures.every(f=>f[0]==="NotSupportedError")?"clipboard-unsupported":"clipboard-read-failed"};
+ return{ok:false,code:"clipboard-no-image"}}
+export const CLIPBOARD_MESSAGES={"clipboard-unsupported":"This browser cannot read the clipboard here. Use the file picker or paste into the box.","clipboard-denied":"Reading the clipboard is not allowed. Check the permission, or use the file picker or paste into the box.",
+ "clipboard-invalid-image":"The image on the clipboard is not valid.","clipboard-read-failed":"Could not read the clipboard. Try again, or use the file picker.","clipboard-no-image":"The clipboard has no PNG, JPEG or WebP image, or image text."};
+export function pngBase64Text(bytes,dataUri=true){if(!(bytes.length>=8&&sniffImageMime(bytes)==="image/png"))throw new Error("not a PNG");if(bytes.length>MAX_IMAGE)throw new Error("over 32 MiB");const text=toBase64(bytes);return dataUri?"data:image/png;base64,"+text:text}
+"""}
+for _module, _parts in {"coordinates.js": ("space", "pyStrip", "ascii"), "curl.js": ("space", "pyStrip", "ascii"),
+                        "composition.js": ("mulberry32",), "door.js": ("mulberry32",), "playground.js": ("mulberry32",),
+                        "report.js": ("space", "pyStrip", "sha256", "el"), "mcp.js": ("sha256", "mulberry32", "el"),
+                        "patterns.js": ("sha256", "space", "pyStrip", "el"),
+                        "shelf.js": ("space", "pyStrip", "clipboard"), "photo.js": ("space", "pyStrip", "clipboard"),
+                        "imagestudio.js": ("space", "pyStrip", "clipboard")}.items():
+    _JS[_module] = _js_after_header(_JS[_module], "".join(_JS_LINES[_part] for _part in _parts))
+
 # 🔗 One way to copy and one way to ask: ui.js's copyText (with its fallback for plain http and old WebViews) in every module that copies,
 # and confirm.js's askConfirm (the shared sheet) where a task asks before it replaces your work. Each module still runs alone on its page.
 for (_from, _name), _into in {("ui.js", "copyText"): ("chat.js", "coordinates.js", "formatlab.js", "report.js", "shelf.js", "photo.js", "imagestudio.js"),
@@ -24742,21 +24764,21 @@ def example_pages() -> dict[str, str]:
                                     'myon-bioinformatics projects.</p>' + _example_cards() + "</main>", "PSWB examples"),
         "examples/github-like.html": page(github_like, "PSWB GitHub-like theme", "github-like"),
         "examples/showcase.html": showcase_document(EXAMPLES["showcase"]),
-        "examples/clipboard-shelf.html": shelf_document(),
-        "examples/coordinates.html": coordinates_document(),
-        "examples/photo-studio.html": photo_document(),
+        "examples/clipboard-shelf.html": component_document("shelf"),
+        "examples/coordinates.html": component_document("coordinates"),
+        "examples/photo-studio.html": component_document("photo"),
         # Keep direct access to the standalone metronome; it is not a gallery card.
-        "examples/composition-studio.html": studio_document(),
+        "examples/composition-studio.html": component_document("studio"),
         "examples/current-item.html": current_item_document(),
         "examples/play-studio.html": play_document(),
         "examples/timeline.html": timeline_document(),
-        "examples/door.html": door_document(EXAMPLES["door"]),
-        "examples/playground.html": playground_document(),
-        "examples/test-report.html": report_document(),
-        "examples/mcp-lab.html": mcp_document(),
-        "examples/patterns.html": patterns_document(),
-        "examples/screens.html": screens_document(),
-        "examples/image-studio.html": imagestudio_document(),
+        "examples/door.html": component_document("door", EXAMPLES["door"]),
+        "examples/playground.html": component_document("playground"),
+        "examples/test-report.html": component_document("report"),
+        "examples/mcp-lab.html": component_document("mcp"),
+        "examples/patterns.html": component_document("patterns"),
+        "examples/screens.html": component_document("screens"),
+        "examples/image-studio.html": component_document("imagestudio"),
         "examples/parts.html": parts_document(),
         "contract/v1/example.html": page(contract, "PSWB HTML contract v1 fixture"),
         "ui.html": _index_page(),         # 🎛️ the front (Try it, the theme wall, rooms); the usage guide is index.html
