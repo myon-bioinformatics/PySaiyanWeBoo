@@ -850,7 +850,8 @@ class ChatTests(unittest.TestCase):
                     {"reactions": ()}, {"reactions": ("👍", "👍")}, {"reactions": ("",)}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 pysaiyanweboo.chat_html(**bad)
-        self.assertEqual(pysaiyanweboo.components()["chat"], {"html": "chat_html", "css": ["chat.css", "busy.css"], "js": ["chat.js"], "mount": "", "classic": False})   # busy.css: the status gauge is the shared progress bar
+        self.assertEqual(pysaiyanweboo.components()["chat"], {"html": "chat_html", "css": ["chat.css", "busy.css"], "js": ["async-task.js", "chat.js"],
+                                                              "mount": "", "classic": False})   # busy.css: the gauge; async-task.js: 🐍 the shared room
         page = pysaiyanweboo.component_document("chat", chips=("/help",))
         self.assertIn("globalThis.pswbChat", page)
         self.assertIn(".ui-chat-reaction[aria-pressed=true]", page)
@@ -7239,6 +7240,82 @@ def test_one_way_to_copy_and_one_way_to_ask():
     assert {name for name, source in ui._JS.items() if "function askConfirm(" in source} == {"confirm.js", "formatlab.js", "imagestudio.js"}
     with pytest.raises(KeyError):
         ui._js_take("ui.js", "noSuchThing")
+    written = (ROOT / "pysaiyanweboo.py").read_text(encoding="utf-8")      # 🔗 the lines several modules share (_JS_LINES): written once,
+    for part, lines in ui._JS_LINES.items():                                # carried by every module that uses them, right after its comment
+        carriers = {name for name, source in ui._JS.items() if lines in source}
+        assert written.count(lines) == 1 and len(carriers) >= 2, (part, carriers)
+        top = len(copy) + len(ask) + sum(map(len, ui._JS_LINES.values()))   # nothing of the module's own comes before them
+        assert all(ui._JS[name].index(lines) <= ui._JS[name].index("*/") + 3 + top for name in carriers), part
+    assert ui._JS_LINES["pyStrip"].startswith("export const pyStrip=")
+    assert sum(source.count('new RegExp("^["+SPACE+"]+|["+SPACE+"]+$","g")') for source in ui._JS_LINES.values()) == 1   # one Python strip
+
+
+def test_one_way_to_keep_in_this_browser(tmp_path):
+    """💾 ui.js's keeper is the one door to this browser's storage: every module that keeps something (🎨 💻⇄📱 🌱 📝 📓 📍 🧪, the
+    shell's cache that a world and the chrome share, ⚙️ 📜) carries its lines once, and no other line names localStorage. Off,
+    throwing or full storage keeps nothing and throws nothing; null lets a value go ("" is a value: a cleared draft stays cleared)."""
+    take = ui._js_take("ui.js", "keeper")
+    assert take.startswith("function keeper(key){")
+    keeps = {name for name, source in ui._JS.items() if "function keeper(" in source}
+    assert keeps == {"ui.js", "theme.js", "records.js", "journal.js", "coordinates.js", "formatlab.js", "chrome.js"}
+    for name, source in ui._JS.items():
+        assert source.count("localStorage") == source.count("function keeper("), name
+        assert name == "ui.js" or name not in keeps or take in source, name
+    assert ui.shell_js().count("function keeper(") == 1 and "localStorage" not in ui.shell_js().replace(take, "")
+    if not node26():
+        return
+    script = tmp_path / "keeper.mjs"
+    script.write_text(take + r"""
+const out=[],box=(get,set)=>{const m=new Map();return{getItem:k=>{get?.();return m.has(k)?m.get(k):null},setItem:(k,v)=>{set?.();m.set(k,String(v))},removeItem:k=>m.delete(k)}};
+const run=storage=>{Object.defineProperty(globalThis,"localStorage",{configurable:true,get:()=>{if(storage==="throws")throw new Error("off");return storage}});
+ const[read,write]=keeper("k");out.push([write("a"),read(),write(""),read(),write("b"),write(null),read()])};
+run(undefined);run("throws");run(box(null,()=>{throw new Error("QuotaExceededError")}));run(box(()=>{throw new Error("blocked")}));run(box());
+process.stdout.write(JSON.stringify(out));
+""", encoding="utf-8")
+    done = subprocess.run([node26(), str(script)], capture_output=True, text=True, timeout=60, check=True)
+    off = [False, None, False, None, False, False, None]
+    assert json.loads(done.stdout) == [off, off, [False, None, False, None, False, True, None],
+                                       [True, None, True, None, True, True, None], [True, "a", True, "", True, True, None]]
+
+
+def test_one_way_to_bind_once(tmp_path):
+    """🔗 ui.js's once(kind, el) is the one guard against binding an element twice: 📋 🎠 🧾 🪟 ✅ 🎛️ 📜 🔀 📓 and records.js's fresh
+    carry its lines, no module keeps a WeakSet of its own, and the registry is one per page, so two copies of a module bind once."""
+    take = ui._js_take("ui.js", "once")
+    assert take.startswith("function once(kind,el){")
+    holds = {name for name, source in ui._JS.items() if "function once(" in source}
+    assert holds == {"ui.js", "records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "controls.js", "scroll.js", "switch.js"}
+    for name, source in ui._JS.items():
+        assert source.count("new WeakSet()") == source.count("function once("), name
+        assert source.count("Symbol.for(") == source.count("function once("), name
+        assert name == "ui.js" or name not in holds or take in source, name
+    if not node26():
+        return
+    script = tmp_path / "once.mjs"
+    script.write_text(f"const a=(()=>{{{take}return once}})(),b=(()=>{{{take}return once}})(),x={{}},y={{}};\n"
+                      "process.stdout.write(JSON.stringify([a('sheet',x),a('sheet',x),b('sheet',x),a('rows',x),b('sheet',y),a('sheet',y)]));\n",
+                      encoding="utf-8")
+    done = subprocess.run([node26(), str(script)], capture_output=True, text=True, timeout=60, check=True)
+    assert json.loads(done.stdout) == [True, False, False, True, True, False]       # a second copy (b) knows what the first bound
+
+
+def test_a_part_of_several_modules_is_one_script_node_reads(tmp_path):
+    """🔗 A part whose modules are joined (showcase: ui.js and records.js) declares each helper once: a later module's copy of a helper an
+    earlier one declares (keeper in ui.js and records.js) is dropped, the same lines, and every joined part reads as a module in Node."""
+    take = ui._js_take("ui.js", "keeper")
+    joined = ui._js_join([ui.js_source("ui.js"), ui.js_source("records.js")])
+    records = ui.js_source("records.js").replace(take, "", 1).replace(ui._js_take("ui.js", "once"), "", 1)      # 💾 keeper and 🔗 once: ui.js's
+    assert joined.count("function keeper(") == joined.count("function once(") == 1 and joined == ui.js_source("ui.js") + records
+    assert ui._js_join(["function a(){}\n", "function a(){}\nfunction b(){}\n"]) == "function a(){}\nfunction b(){}\n"
+    assert ui._js_join(["function a(){}\n", "function a(){ }\n"]) == "function a(){}\nfunction a(){ }\n"   # not the same lines: kept (and Node says so)
+    if not node26():
+        return
+    for name, part in ui.COMPONENTS.items():
+        if len(part["js"]) > 1:
+            module = tmp_path / f"{name}.mjs"
+            module.write_text(ui._js_join([ui.js_source(n) for n in part["js"]]), encoding="utf-8")
+            done = subprocess.run([node26(), "--check", str(module)], capture_output=True, text=True, timeout=60)
+            assert done.returncode == 0, (name, done.stderr[-400:])
 
 
 def test_confirm_is_a_button_and_a_sheet_with_confirm_and_cancel():
@@ -7264,12 +7341,12 @@ def test_confirm_is_a_button_and_a_sheet_with_confirm_and_cancel():
             ui.confirm_html(**{**base, **kwargs})
     parts = ui.component_parts("confirm", id="c", title="T", message="M", open_label="Go")
     assert parts["css"] == ui.css_source("shared.css") + ui.css_source("sheet.css") + ui.css_source("confirm.css")
-    assert parts["js"] == ui.js_source("sheet.js") + ui.js_source("confirm.js")
+    assert parts["js"] == ui.js_source("sheet.js") + ui.js_source("confirm.js").replace(ui._js_take("ui.js", "once"), "", 1)   # once: sheet.js's
     sheet, module = ui.css_source("confirm.css"), ui.js_source("confirm.js")
     assert sheet in ui.bundled_css() and "#" not in sheet and "animation" not in sheet and "transition" not in sheet and ":hover" not in sheet
     assert "min-width:44px;min-height:44px" in sheet
     assert "export function bindConfirm(" in module and "ui-confirm" in module and 'returnValue==="confirm"' in module
-    assert "const confirmMounted" in module and "const mounted" not in module   # sheet.js also has mounted; they are concatenated
+    assert 'once("confirm",box)' in module and "WeakSet" not in module.replace(ui._js_take("ui.js", "once"), "")   # 🔗 ui.js's once, no guard of its own
     assert module.rstrip().endswith("bindConfirm();")
     assert "innerHTML" not in module
     assert ui.COMPONENTS["confirm"] == {"html": "confirm_html", "css": ("shared.css", "sheet.css", "confirm.css"), "js": ("sheet.js", "confirm.js")}
@@ -7375,6 +7452,81 @@ def test_a_conclusion_box_has_a_title_and_a_body():
 def test_a_conclusion_box_refuses(args, kwargs, word):
     with pytest.raises(ValueError, match=re.escape(word)):
         ui.conclusion_html(*args, **kwargs)
+
+
+def test_a_chat_that_python_answers_carries_its_room_and_the_header_brings_it_only_then():
+    """🐍 ``python``: the room's spec on the chat box (checked; {"url"} setup arguments, the defaults reply and hover filled in), ➤ waiting
+    for Python whatever ``ready`` says, and the shared room (async-task.js) with the part — inline, or imported from ``module_base``."""
+    room = {"runtime": "https://cdn.test/pyodide/", "sources": "bot.json", "module": "bot.main", "setup": ["configure", {"url": "index.json"}, 3]}
+    box = ui.chat_html(python=room, ready=True, status="💤 🐍")
+    spec = lambda markup: json.loads(html.unescape(re.search(r'data-chat-python="([^"]*)"', markup)[1]))
+    assert spec(box) == {**room, "reply": "reply", "warm": "hover"} and 'data-chat-send disabled>⏳</button>' in box
+    assert spec(ui.chat_html(python={**room, "reply": None, "warm": "now"}))["reply"] is None
+    for bad in ({**room, "runtime": "https://cdn.test/pyodide"}, {**room, "module": "a-b"}, {**room, "setup": []}, {**room, "setup": ["1x"]},
+                {**room, "setup": ["f", {"url": ""}]}, {**room, "setup": ["f", {"href": "x"}]}, {**room, "reply": "a b"}, {**room, "warm": "later"},
+                {**room, "pyodide": "x"}, {"runtime": "x/", "sources": "s"}, [room]):
+        with pytest.raises((ValueError, TypeError)):
+            ui.chat_html(python=bad)
+    assert "data-chat-python" not in ui.chat_html() and 'data-chat-send>➤</button>' in ui.chat_html()
+    part = ui.component_parts("chat", python=room)
+    assert part["js"].startswith(ui.js_source("async-task.js")) and "export function pythonRoom" in part["js"] and "pythonAnswers(chat," in part["js"]
+    hosted = ui.component_parts("chat", python=room, module_base="./vendor/pswb")
+    assert hosted["js"].startswith('import {pythonRoom} from "./vendor/pswb/js/async-task.js";\n') and "export function workerClient" not in hosted["js"]
+    tool = lambda **chat: {"tools": {"💬": {"label": "チャット", "label_en": "Chat", "slot": "side", "chat": chat}}}
+    answered = ui.component_parts("chrome", tool(python=room))                           # 💬 the header's chat: the room only when Python answers
+    assert "data-chat-python" in answered["html"] and answered["js"].startswith(ui.js_source("async-task.js"))
+    assert ui.component_parts("chrome", tool(python=room), module_base="../v")["js"].startswith('import {pythonRoom} from "../v/js/async-task.js";\n')
+    plain = ui.component_parts("chrome", tool())
+    assert "data-chat-python" not in plain["html"] and "export function pythonRoom" not in plain["js"] and plain["js"].startswith(ui.js_source("chat.js"))
+    with pytest.raises(ValueError):
+        ui.chrome_html(tool(python={**room, "warm": "later"}))
+
+
+def test_the_shared_python_room_boots_once_calls_with_keywords_and_starts_again_only_when_asked():
+    """🐍 pythonRoom in Node with a stand-in worker: one worker however many ask; a call before boot rejects; kwargs go as the fourth
+    item; a lost worker says so once (onLost) and the next boot makes a new one; close() is not a loss."""
+    if not node26():
+        pytest.skip("Node 26+ not available")
+    node_js(r"""
+import assert from "node:assert/strict";
+import {pythonRoom, PYTHON_ROOM} from "./js/async-task.js";
+new Function(PYTHON_ROOM);
+const workers = [], urls = new Set(), lost = [];
+globalThis.location = {href: "https://site.test/tools/"};
+URL.createObjectURL = () => { const url = "blob:" + workers.length; urls.add(url); return url; };
+URL.revokeObjectURL = url => urls.delete(url);
+class Worker extends EventTarget {
+  messages = []; terminated = 0;
+  constructor() { super(); workers.push(this); }
+  postMessage(data) { this.messages.push(data); const [id, name, args, kwargs] = data;
+    if (name === "hang") return;
+    const value = name === "boot" ? {python: "3.test", setup: args[3] ? args[3].join("|") : null} : JSON.stringify({args, kwargs: kwargs ?? null});
+    queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", {data: [id, name === "bad" ? "ValueError: no" : null, value]}))); }
+  terminate() { this.terminated++; }
+}
+const room = pythonRoom({runtime: "https://cdn.test/py/", sources: "../bot.json", module: "bot", setup: ["configure", "https://site.test/i.json"],
+                         Worker, onLost: error => lost.push(error.message)});
+await assert.rejects(room.call("reply", ["hi"]), /not started/);
+const [a, b] = await Promise.all([room.boot(), room.boot()]);
+assert.deepEqual(a, {python: "3.test", setup: "configure|https://site.test/i.json"}); assert.equal(a, b);
+assert.equal(workers.length, 1); assert.equal(urls.size, 0); assert.equal(room.ready, true);
+assert.deepEqual(workers[0].messages[0].slice(1), ["boot", ["https://cdn.test/py/", "https://site.test/bot.json", "bot", ["configure", "https://site.test/i.json"]]]);
+await pythonRoom({runtime: "./py/", sources: "b.json", module: "m", Worker}).boot();
+assert.deepEqual(workers[1].messages[0][2].slice(0, 2), ["https://site.test/tools/py/", "https://site.test/tools/b.json"]);   // relative: to the page
+workers.splice(1); urls.clear();
+assert.deepEqual(JSON.parse(await room.call("reply", ["hi"], {place: "home"})), {args: ["hi"], kwargs: {place: "home"}});
+assert.equal(workers[0].messages.at(-1).length, 4);
+assert.deepEqual(JSON.parse(await room.call("reply", ["hi"])), {args: ["hi"], kwargs: null}); assert.equal(workers[0].messages.at(-1).length, 3);
+await assert.rejects(room.call("bad"), /ValueError/); assert.equal(room.ready, true);      // Python refused: the room lives on
+await room.boot(); assert.equal(workers.length, 1);
+workers[0].dispatchEvent(new Event("messageerror"));                                        // lost between calls: said at once
+assert.deepEqual(lost, ["Worker communication failed"]); assert.equal(room.ready, false); assert.equal(workers[0].terminated, 1);
+await assert.rejects(room.call("reply", ["x"]), /not started/); assert.equal(workers.length, 1);   // a call never starts it again
+await room.boot(); assert.equal(workers.length, 2); assert.equal(room.ready, true);
+await assert.rejects(room.call("hang", [], undefined, {timeoutMs: 5}), /timed out/);        // past its deadline: lost, once
+assert.equal(lost.length, 2); assert.equal(workers[1].terminated, 1);
+await room.boot(); room.close(); assert.equal(lost.length, 2); assert.equal(workers[2].terminated, 1); assert.equal(room.ready, false);
+""")
 
 
 def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
@@ -7715,7 +7867,7 @@ def test_the_chrome_sheet_is_plain_and_its_module_asks_the_network_for_nothing()
     for word in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "sessionStorage", "indexedDB", "cookie", "import("):
         assert word not in js, word
     assert sorted(set(re.findall(r"save\(\{(\w+)", js))) == ["fav", "lang"] and "'ui-chrome:'+el.id" in js      # ⭐ and 🌐,
-    assert re.findall(r"localStorage\.(?:set|remove)Item\((\w+)", js) == ["slot", "key", "key", "key", "key", "key"] and 'key="pswb-theme"' in js   # shell, theme, scoped restore and rollback
+    assert re.findall(r"keeper\((\w+)\)", js) == ["key", "slot", "key", "key", "k"] and 'key="pswb-theme"' in js   # 💾 keeper: itself, the shell, 🎨, 📜 restore and write
     assert js.startswith('const CHROME_LANGS=["ja","en",') and "export function bindChrome" in js
     page = ui.add_part(ui.render_document(trusted_html="<main><h1>t</h1></main>", title="t", css=ui.bundled_css()),
                        ui.component_parts("chrome", CHROME), at="top", scope=".ui-chrome")
@@ -9173,10 +9325,10 @@ def test_the_labels_switch_flips_emoji_faces_and_short_words_on_one_page():
         "html": "labels_switch_html", "css": (), "js": ("ui.js",), "mount": "bindLabels();"}
     js = ui.js_source("ui.js")
     line = next(l for l in js.splitlines() if l.startswith("export function bindLabels("))
-    for part in ('dataset.uiLabels=v==="words"?"words":"emoji"', 'localStorage.getItem(key)', 'localStorage.setItem(key,v)',
+    for part in ('dataset.uiLabels=v==="words"?"words":"emoji"', 'const[read,write]=keeper(key);show(read()||body.dataset.uiLabels)', 'const flip=()=>write(show(',
                  '"ui-chrome-action"', 'e.detail.key==="labels"', '"aria-pressed"'):
         assert part in line, part
-    assert line.index("localStorage.setItem") > line.index("const flip")              # only a flip is remembered, not the default
+    assert line.count("write(") == 1 and line.index("write(") > line.index("const flip")   # only a flip is remembered, not the default
     core = ui.core_css()
     for rule in ("body[data-ui-labels=words] [data-ui-word]{font-size:0}", "[data-ui-word]::after{content:attr(data-ui-word);font-size:14px}",
                  "[data-ui-group]~[data-ui-group]{border-top:1px dashed var(--ui-border);padding-top:8px}"):
@@ -10133,7 +10285,7 @@ def test_pylab_is_one_component_its_config_says_what_to_run():
     page = ui.component_document("pylab", presets=presets, accept=".ttl,text/turtle", **PYLAB)
     assert parts["html"] in page and parts["js"] in page and "<title>🐍 Python の実験台</title>" in page and parts["css"] == ui.css_source("pylab.css")
     assert "export function workerClient" in parts["js"] and "export function bindPylab" in parts["js"]
-    assert "bindPylab(root, {workerClient});" in parts["js"]
+    assert "bindPylab(root, {pythonRoom});" in parts["js"] and "PYLAB_ROOM" not in parts["js"]   # 🐍 the shared room
     assert "input.min = min" in parts["js"] and "input.max = max" in parts["js"] and "reportValidity()" in parts["js"]   # 🎚 a knob's range
     raw = re.search(r'<script type="application/json" data-pylab-config>(.*?)</script>', parts["html"], re.S).group(1)
     assert "</script> ." not in raw and json.loads(raw) == {**PYLAB, "plotly": ui.PLOTLY_JS_URL, "presets": presets, "interval": 1000}
@@ -10159,7 +10311,7 @@ def test_pylab_can_import_its_worker_client():
     assert hosted["html"] == inline["html"]
     assert hosted["css"] == inline["css"]
     assert inline["js"].startswith(ui.js_source("async-task.js"))
-    assert hosted["js"] == ('import {workerClient} from "./vendor/ui/js/async-task.js";\n'
+    assert hosted["js"] == ('import {pythonRoom} from "./vendor/ui/js/async-task.js";\n'
                             + inline["js"][len(ui.js_source("async-task.js")):])
     assert ui.component_parts("coordinates", module_base="./vendor/ui") == ui.component_parts("coordinates")
 
@@ -10169,8 +10321,9 @@ def test_pylab_module_loads_and_reads_a_traceback_in_node():
         pytest.skip("Node 26+ not available")
     node_js("""
 import assert from "node:assert/strict";
-import {PYLAB_ROOM, pylabError, bindPylab} from "./js/pylab.js";
-new Function(PYLAB_ROOM);                                          // the worker's source parses as it is sent
+import {PYTHON_ROOM} from "./js/async-task.js";
+import {pylabError, bindPylab} from "./js/pylab.js";
+new Function(PYTHON_ROOM);                                         // the shared room's source parses as it is sent
 assert.equal(typeof bindPylab, "function");
 assert.equal(pylabError(new Error("Traceback (most recent call last):\\n  File x\\nValueError: TTL: 未定義の接頭辞 ex:\\n")), "⚠️ ValueError: TTL: 未定義の接頭辞 ex:");
 assert.equal(pylabError("plain"), "⚠️ plain");
