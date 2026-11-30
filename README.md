@@ -99,6 +99,10 @@ For a custom layout, `component_parts("gaze-avatar")` returns the button HTML, C
 💬 `gaze_avatar_html(speaks="id", lines=[...])` lets the face talk through any element (#269 idea A): a bubble, a card, a text frame or a plain paragraph, with no dependency on a bubble component. Each tap, click, Enter or Space writes the next line into the element's `[data-ui-slot]` (or the element itself), shows it if it was `hidden` and makes it `aria-live="polite"`. Page code can say anything else, text or a DOM node, with `face.dispatchEvent(new CustomEvent("ui-gaze-say", {detail}))`. The words appear at once, without motion.
 Place the button wherever needed and include the CSS and module once per page.
 
+📐 Every part changes its layout at one of three widths, all multiples of 8: 📱 600px (a phone), 💻 960px (a tablet), 🖥 1200px
+(a desktop). The narrow side is `@media(max-width:N)` and the wide side its other half, `@media not all and (max-width:N)`, so the
+two never meet or miss at a pixel; a script asks `matchMedia` the same words (a test keeps every part to these three).
+
 `scroll_html(trusted_html, label=, kind="row"|"table")` marks a region that scrolls sideways; `scroll.js` (it binds itself, `bindScroll()`) adds ‹ › buttons, edge fades and, for tables, a second scrollbar on top, and `scroll.css` draws them from the tokens. It came from the parent repository's observatory, so pages do not keep their own copy: `component_parts("scroll", html, label=...)` gives the HTML, the stylesheet and the module from Python.
 
 🖍️ `highlight_html(text, phrases)` puts a marker pen under each phrase in the text (the whole text when no phrases are given; `tone="warn"` for a red marker). The marker is the theme's accent mixed into the page background, so the words keep their colour and readable contrast in every theme, a marked phrase broken over two lines is marked on both, and forced-colors mode uses the system Mark colour. CSS only, nothing moves.
