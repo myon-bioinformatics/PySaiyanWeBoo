@@ -6870,17 +6870,22 @@ def args_for(name):
     return {"dial": (("level",), {"maximum": 11, "label": "Level"}), "door": ((ui.example_data("door"),), {}), "source": ((source_spec,), {}), "showcase": ((ui.example_data("showcase"),), {}),
             "front": (("<p>main</p>", [room]), {"title": "Front"}), "scroll": (("<button>a</button>",), {"label": "Views"}), "repository-diagnostics": (("myon-bioinformatics/web-ui",), {}),
             "current-item": ((["Prepare", "Verify"],), {"index": 0}),
+            "highlight": (("Key words",), {}),
             "switch": (("Wi-Fi",), {"id": "wifi"}),
             "stage": (('<svg viewBox="0 0 16 9"></svg>',), {"label": "Slide"}), "pager": ((5,), {"variant": "dpad"}),
+            "revision": (("100", "120"), {}),
             "progress": (("Copy",), {"id": "copy", "value": 3, "maximum": 10}),
             "table": (({"columns": ["page", "chromium"], "rows": [["index", {"text": "pass", "status": "pass"}]], "row_headers": True},), {}),
+            "bubble": (("Say this",), {"speaker": "Ren"}),
             "steps": (({"key": "demo/run", "steps": [{"id": "run", "title": "Run", "command": "python3 -S demo.py", "expect": "42"}]},), {}),
+            "conclusion": (("Ship it.",), {}),
             "tabs": (([("About", "<p>a</p>"), ("Skills", "<p>b</p>")],), {"id": "profile"}),
             "carousel": (([{"src": "a.svg", "alt": "A"}, {"src": "b.svg", "alt": "B"}],), {"label": "Photos"}),
             "toolbar": ((_TOOLBAR,), {"candidates_id": "cands"}),
             "sheet": (("<p>Pick one</p>",), {"id": "pick", "title": "Pick"}),
             "confirm": ((), {"id": "wipe", "title": "削除しますか", "message": "元に戻せません", "open_label": "削除"}),
             "views": (([{"source": "tools/#a", "document": "<p>a</p>", "about": "A."}],), {"home": {"title": "🧰"}}),
+            "notice": (("Maintenance tonight.",), {"href": "news/"}),
             "journal": (({"id": "j", "fields": [{"name": "at", "label": "📅", "kind": "datetime"}, {"name": "what", "label": "📝", "kind": "text"}]},), {}),
             "rows": ((["Alpha", "Beta"],), {"label": "Layers"}),
             "pylab": ((), {"sources": "python.json", "module": "lab", "pyodide": "https://cdn.jsdelivr.net/npm/pyodide@314.0.8/full/"})}.get(name, ((), {}))
@@ -6907,6 +6912,38 @@ def test_every_component_gives_html_css_and_a_module_that_mounts(name):
         assert "export function setCurrentItem(" in parts["js"]
     else:                                                                                           # the module binds itself when a page loads it
         assert any(sign in parts["js"] for sign in ('if(typeof document!=="undefined")', "DOMContentLoaded", "if(rootNode)mount(rootNode)", "addEventListener("))
+
+
+def test_a_notice_band_has_a_label_text_and_an_optional_link():
+    """📣 notice_html (#269 投稿3-19): a region named by its label, escaped text, a link only with a safe href; warn and pinned are attributes."""
+    assert ui.notice_html("Maintenance <tonight>") == (
+        '<section class="ui-notice" role="region" aria-label="Notice"><strong class="ui-notice-label">Notice</strong>'
+        '<span class="ui-notice-text">Maintenance &lt;tonight&gt;</span></section>')
+    assert ui.notice_html("t", label='お知らせ "1"', tone="warn", href="news/?a=1&b=2", link_label="<詳細>", pinned=True, id="n1") == (
+        '<section class="ui-notice" role="region" aria-label="お知らせ &quot;1&quot;" id="n1" data-ui-tone="warn" data-ui-pinned>'
+        '<strong class="ui-notice-label">お知らせ &quot;1&quot;</strong><span class="ui-notice-text">t</span>'
+        '<a class="ui-notice-link" href="news/?a=1&amp;b=2">&lt;詳細&gt;</a></section>')
+    assert ui.notice_html("t", link_label="").endswith('<span class="ui-notice-text">t</span></section>')   # no link, no name needed
+    parts = ui.component_parts("notice", "x")
+    assert parts["css"] == ui.css_source("notice.css") and parts["js"] == ""
+    assert not re.search(r"animation|marquee|transition|@keyframes", parts["css"])                        # it never moves
+
+
+@pytest.mark.parametrize("kwargs,word", [
+    ({"tone": "alert"}, "tone"), ({"href": "javascript:alert(1)"}, "href"), ({"id": "1"}, "element id"), ({"label": ""}, "label is nonempty"),
+    ({"label": " \t"}, "label is nonempty"), ({"label": None}, "label is nonempty"), ({"href": "news/", "link_label": ""}, "nonempty link_label"),
+    ({"href": "news/", "link_label": "  "}, "nonempty link_label"), ({"href": "news/", "link_label": None}, "nonempty link_label"),
+    ({"pinned": 1}, "pinned"), ({"pinned": 0}, "pinned"), ({"pinned": "yes"}, "pinned"), ({"pinned": None}, "pinned"),
+])
+def test_a_notice_band_refuses(kwargs, word):
+    with pytest.raises(ValueError, match=re.escape(word)):
+        ui.notice_html("t", **kwargs)
+
+
+@pytest.mark.parametrize("text", ["", " ", "\n\t", None, 3])
+def test_a_notice_band_refuses_an_empty_text(text):
+    with pytest.raises(ValueError, match="notice text is nonempty"):
+        ui.notice_html(text)
 
 
 CHROME = {"board": {"title": "TOOLS", "items": [{"text": "🎞 GIF工房"}, {"text": "🚌 次の便", "at": "09:30"}]}, "home": "../../index.html#tools",
@@ -6976,6 +7013,28 @@ def test_rows_js_steps_like_python():
                              'const refused=bad.map(([o,a,i])=>{try{rowsStep(o,a,i);return false}catch(e){return e instanceof RangeError}});'
                              'console.log(JSON.stringify({steps:cases.map(([o,a,i])=>rowsStep(o,a,i)),refused}));').stdout)
     assert got["steps"] == [ui.rows_step(*case) for case in ROWS_STEPS] and got["refused"] == [True] * 6
+
+
+def test_a_highlight_marks_each_phrase_with_the_themes_marker():
+    """🖍️ highlight_html (#269 投稿3-12): every occurrence of each phrase in a <mark>, the longest first, no overlaps; the text is escaped."""
+    assert ui.highlight_html("Save <now> and save again; Save it", ["Save", "save again"]) == (
+        '<mark class="ui-highlight">Save</mark> &lt;now&gt; and <mark class="ui-highlight">save again</mark>; <mark class="ui-highlight">Save</mark> it')
+    assert ui.highlight_html("abcab", ("ab", "abc")) == '<mark class="ui-highlight">abc</mark><mark class="ui-highlight">ab</mark>'   # longest first
+    assert ui.highlight_html("a.b a+b", ["a.b"]) == '<mark class="ui-highlight">a.b</mark> a+b'                                     # phrases are literal
+    assert ui.highlight_html("Deadline <b>", tone="warn") == '<mark class="ui-highlight" data-ui-tone="warn">Deadline &lt;b&gt;</mark>'
+    assert ui.highlight_html("none here", ["x", "x"]) == "none here"
+    parts = ui.component_parts("highlight", "Key", ["Key"])
+    assert parts == {"html": '<mark class="ui-highlight">Key</mark>', "css": ui.css_source("highlight.css"), "js": ""}
+    assert "box-decoration-break:clone" in parts["css"] and "forced-colors:active" in parts["css"] and "animation" not in parts["css"]
+
+
+@pytest.mark.parametrize("args,kwargs,word", [
+    ((None,), {}, "a nonempty string"), (("",), {}, "a nonempty string"), ((" \n",), {}, "a nonempty string"), (("", ["a"]), {}, "a nonempty string"), (("t", "phrase"), {}, "list of non-empty"), (("t", [""]), {}, "list of non-empty"), (("t", [1]), {}, "list of non-empty"),
+    (("t", {"a"}), {}, "list of non-empty"), (("t",), {"tone": "red"}, "tone"),
+])
+def test_a_highlight_refuses(args, kwargs, word):
+    with pytest.raises(ValueError, match=re.escape(word)):
+        ui.highlight_html(*args, **kwargs)
 
 
 def test_tabs_need_no_script_and_the_page_block_uses_them():
@@ -7049,6 +7108,28 @@ def test_the_carousel_steps_like_the_pager():
     assert got["steps"] == [ui.pager_index(i, c, a, wrap=w) for i, c, a, w in CAROUSEL_STEPS] and got["plain"] == 2 and got["refused"]
     with pytest.raises(ValueError):
         ui.pager_index(0, 3, "up")
+
+
+def test_a_bubble_is_a_frame_with_one_slot_for_any_content():
+    """💬 bubble_html (#269 投稿3-15): escaped text or trusted HTML (a card, an image ...) in one ``data-ui-slot``; the speaker is escaped."""
+    assert ui.bubble_html("Hi <you>") == (
+        '<div class="ui-bubble" role="note" data-ui-side="end"><div class="ui-bubble-slot" data-ui-slot>Hi &lt;you&gt;</div></div>')
+    card = ui.card("Inside", title="Card")
+    assert ui.bubble_html(trusted_html=card, speaker='Ren "R" <3', side="start", id="say") == (
+        '<div class="ui-bubble" role="note" data-ui-side="start" id="say" aria-label="Ren &quot;R&quot; &lt;3">'
+        f'<p class="ui-bubble-who">Ren &quot;R&quot; &lt;3</p><div class="ui-bubble-slot" data-ui-slot>{card}</div></div>')
+    assert ui.bubble_html(trusted_html="").endswith("data-ui-slot></div></div>")
+    parts = ui.component_parts("bubble", "x")
+    assert parts["css"] == ui.css_source("bubble.css") and parts["js"] == "" and "animation" not in parts["css"] and "transition" not in parts["css"]
+
+
+@pytest.mark.parametrize("args,kwargs,word", [
+    (("t",), {"trusted_html": "<b>t</b>"}, "not both"), (("t",), {"side": "left"}, "side"), (("t",), {"id": "1x"}, "element id"),
+    (("t",), {"speaker": ""}, "speaker is nonempty"), (("t",), {"speaker": " \t"}, "speaker is nonempty"), (("t",), {"speaker": 3}, "speaker is nonempty"),
+])
+def test_a_bubble_refuses(args, kwargs, word):
+    with pytest.raises(ValueError, match=re.escape(word)):
+        ui.bubble_html(*args, **kwargs)
 
 
 def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
@@ -7150,6 +7231,27 @@ def test_confirm_is_a_button_and_a_sheet_with_confirm_and_cancel():
     assert "innerHTML" not in module
     assert ui.COMPONENTS["confirm"] == {"html": "confirm_html", "css": ("sheet.css", "confirm.css"), "js": ("sheet.js", "confirm.js")}
 
+
+
+def test_a_conclusion_box_has_a_title_and_a_body():
+    """📌 conclusion_html (#269 投稿3-16): a bold title line and an escaped paragraph or trusted HTML, a note named by its title."""
+    assert ui.conclusion_html("Ship <it>.") == (
+        '<div class="ui-conclusion" role="note" aria-label="Conclusion"><p class="ui-conclusion-title"><strong>Conclusion</strong></p>'
+        '<p>Ship &lt;it&gt;.</p></div>')
+    assert ui.conclusion_html(trusted_html="<ul><li>a</li></ul>", title='まとめ "1" <b>', tone="warn") == (
+        '<div class="ui-conclusion" role="note" aria-label="まとめ &quot;1&quot; &lt;b&gt;" data-ui-tone="warn">'
+        '<p class="ui-conclusion-title"><strong>まとめ &quot;1&quot; &lt;b&gt;</strong></p><ul><li>a</li></ul></div>')
+    parts = ui.component_parts("conclusion", "x")
+    assert parts["css"] == ui.css_source("conclusion.css") and parts["js"] == "" and "animation" not in parts["css"]
+
+
+@pytest.mark.parametrize("args,kwargs,word", [
+    (("t",), {"trusted_html": "<b>t</b>"}, "not both"), (("t",), {"tone": "info"}, "tone"), ((), {}, "needs text"), (("",), {"trusted_html": ""}, "needs text"),
+    (("t",), {"title": ""}, "title is nonempty"), (("t",), {"title": "  "}, "title is nonempty"), (("t",), {"title": None}, "title is nonempty"),
+])
+def test_a_conclusion_box_refuses(args, kwargs, word):
+    with pytest.raises(ValueError, match=re.escape(word)):
+        ui.conclusion_html(*args, **kwargs)
 
 
 def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
@@ -9899,6 +10001,34 @@ def test_table_rows_carry_facets_and_badges_their_status():
                 lambda: ui.badge("x", status="warn")):
         with pytest.raises(ValueError):
             bad()
+
+def test_revision_strikes_the_old_value_and_says_old_and_new():
+    """✏️ revision_html (#269 投稿 3-17): a del and an ins, with visually hidden labels so a screen reader tells old from new."""
+    assert ui.revision_html("100", "120") == (
+        '<span class="ui-revision"><del><span class="ui-revision-label">旧: </span>100</del>'
+        ' <ins><span class="ui-revision-label">新: </span>120</ins></span>')
+    hostile = ui.revision_html("<b>10</b>", "20 &", old_label='"<old>"', new_label="<new>", id="price")
+    assert hostile == (
+        '<span class="ui-revision" id="price"><del><span class="ui-revision-label">&quot;&lt;old&gt;&quot;: </span>&lt;b&gt;10&lt;/b&gt;</del>'
+        ' <ins><span class="ui-revision-label">&lt;new&gt;: </span>20 &amp;</ins></span>')
+    assert ui.revision_html("", "1") == (
+        '<span class="ui-revision"><del><span class="ui-revision-label">旧: </span></del>'
+        ' <ins><span class="ui-revision-label">新: </span>1</ins></span>')
+    with pytest.raises(ValueError):
+        ui.revision_html(1, "2")
+    with pytest.raises(ValueError):
+        ui.revision_html("1", None)
+    with pytest.raises(ValueError):
+        ui.revision_html("1", "2", old_label="")
+    with pytest.raises(ValueError):
+        ui.revision_html("1", "2", new_label=" ")
+    with pytest.raises(ValueError):
+        ui.revision_html("1", "2", id="a b")
+    sheet = ui.css_source("revision.css")
+    assert sheet in ui.bundled_css() and "#" not in sheet.replace("#{", "") and "animation" not in sheet and "transition" not in sheet
+    assert "line-through" in sheet and "clip-path:inset(50%)" in sheet
+    assert ui.COMPONENTS["revision"] == {"html": "revision_html", "css": ("revision.css",), "js": ()}
+
 
 
 def _journal_block(**extra):

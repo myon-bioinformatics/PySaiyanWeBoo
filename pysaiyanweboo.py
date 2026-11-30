@@ -2111,11 +2111,60 @@ def _element_id(value: str) -> str:
     return value
 
 
+def highlight_html(text: str, phrases: Sequence[str] = (), *, tone: str = "accent") -> str:
+    """🖍️ Text with its key phrases under a marker pen (#269 投稿3-12): each occurrence of each phrase (case as written, the longest
+    first, never overlapping) becomes ``<mark class="ui-highlight">``; with no phrases the whole text is marked. The text is escaped.
+    highlight.css mixes the theme's accent (``tone="warn"``: ``--ui-danger``) into the background, so the words keep the theme's
+    text colour and contrast, a marker broken over two lines is drawn on both, and forced-colors mode uses Mark/MarkText. No script, no motion."""
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("highlighted text is a nonempty string")
+    if tone not in ("accent", "warn"):
+        raise ValueError('a highlight tone is "accent" or "warn"')
+    if not isinstance(phrases, (list, tuple)) or not all(isinstance(p, str) and p for p in phrases):
+        raise ValueError("phrases are a list of non-empty strings")
+    tag = '<mark class="ui-highlight">' if tone == "accent" else '<mark class="ui-highlight" data-ui-tone="warn">'
+    if not phrases:
+        return f"{tag}{escape(text)}</mark>"
+    pattern = re.compile("(" + "|".join(re.escape(p) for p in sorted(set(phrases), key=len, reverse=True)) + ")")
+    return "".join(f"{tag}{escape(part)}</mark>" if i % 2 else escape(part) for i, part in enumerate(pattern.split(text)))
+
+
+_CSS["highlight.css"] = (
+    "@layer components{.ui-highlight{color:var(--ui-fg);background:color-mix(in srgb,var(--ui-accent) 25%,var(--ui-bg));padding:0 .15em;"
+    "border-radius:.2em;-webkit-box-decoration-break:clone;box-decoration-break:clone}"
+    ".ui-highlight[data-ui-tone=warn]{background:color-mix(in srgb,var(--ui-danger) 25%,var(--ui-bg))}"
+    "@media(forced-colors:active){.ui-highlight{background:Mark;color:MarkText}}}\n")
+
+
 def badge(text: str, *, status: str | None = None) -> str:
     """Escaped badge/tag using the stable v1 .ui-tag class; ``status`` (``pass``, ``fail`` or ``changed``) adds its ``ui-*`` colour."""
     if status not in (None, "pass", "fail", "changed"):
         raise ValueError("a badge status is pass, fail or changed")
     return f'<span class="ui-tag{" ui-" + status if status else ""}">{escape(text)}</span>'
+
+
+def revision_html(old: str, new: str, *, old_label: str = "旧", new_label: str = "新", id: str | None = None) -> str:
+    """✏️ The old value struck through and the new value beside it (#269 投稿 3-17): a ``<del>`` and an ``<ins>``. A visually hidden
+    label on each so a screen reader tells them apart (browsers often do not announce del/ins themselves). Text is escaped. CSS only."""
+    if not isinstance(old, str) or not isinstance(new, str):
+        raise ValueError("a revision's old and new values are text")
+    for name, text in (("old_label", old_label), ("new_label", new_label)):
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError(f"a revision's {name} is some text")
+    identity = f' id="{_element_id(id)}"' if id is not None else ""
+    return (f'<span class="ui-revision"{identity}>'
+            f'<del><span class="ui-revision-label">{escape(old_label)}: </span>{escape(old)}</del>'
+            f' <ins><span class="ui-revision-label">{escape(new_label)}: </span>{escape(new)}</ins></span>')
+
+
+_CSS["revision.css"] = (
+    "@layer components{.ui-revision{display:inline;overflow-wrap:anywhere}"
+    ".ui-revision-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}"
+    ".ui-revision del,.ui-revision ins{position:relative}"
+    ".ui-revision del{text-decoration:line-through;color:var(--ui-muted)}"
+    ".ui-revision ins{text-decoration:none;font-weight:600;margin-inline-start:.4em}"
+    "@media(forced-colors:active){.ui-revision del,.ui-revision ins{color:CanvasText}}}\n")
+
 
 
 def card(
@@ -3193,6 +3242,46 @@ def textarea(*, id: str, label: str, value: str = "", rows: int = 8) -> str:
             f'<textarea class="ui-input" id="{identity}" name="{identity}" rows="{rows}">{escape(value)}</textarea>')
 
 
+def bubble_html(text: str = "", *, trusted_html: str | None = None, speaker: str | None = None, side: str = "end",
+                id: str | None = None) -> str:
+    """💬 A speech bubble that stands beside the body text (#269 投稿3-15). It is a frame with one slot (``data-ui-slot``): escaped
+    ``text``, or any ``trusted_html`` — a card, an image, a text frame, a list — and ``speaker`` names who says it (escaped). On a PC
+    (≥700px wide) bubble.css floats it to the ``side`` of the text that follows ("end" or "start" of the line, so right and left in a
+    left-to-right page and the other way round in a right-to-left one; about 40% wide) with its tail toward
+    the text; on a phone it takes the full width between paragraphs with its tail up toward the text above. Wide content (images, tables)
+    is scaled or wrapped inside the slot. No script and no motion; anything focusable in the slot stays in the Tab order. Other code
+    (for example a face that speaks) writes into ``[data-ui-slot]`` of the bubble by ``id`` without knowing it is a bubble."""
+    if trusted_html is not None and text:
+        raise ValueError("pass either text or trusted_html, not both")
+    if side not in ("end", "start"):
+        raise ValueError('a bubble side is "end" or "start"')
+    if speaker is not None and (not isinstance(speaker, str) or not speaker.strip()):
+        raise ValueError("a bubble speaker is nonempty text (or None)")
+    who = "" if speaker is None else f'<p class="ui-bubble-who">{escape(speaker)}</p>'
+    body = escape(text) if trusted_html is None else trusted_html
+    ident = "" if id is None else f' id="{_element_id(id)}"'
+    label = "" if speaker is None else f' aria-label="{escape(speaker, quote=True)}"'
+    return f'<div class="ui-bubble" role="note" data-ui-side="{side}"{ident}{label}>{who}<div class="ui-bubble-slot" data-ui-slot>{body}</div></div>'
+
+
+_CSS["bubble.css"] = (
+    "@layer components{.ui-bubble{--ui-bubble-edge:var(--ui-border);position:relative;background:var(--ui-panel);color:var(--ui-fg);"
+    "border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:.75rem 1rem;margin:1.25rem 0 1rem;overflow-wrap:anywhere}"
+    ".ui-bubble::before{content:\"\";position:absolute;width:.9rem;height:.9rem;background:inherit;border:1px solid transparent;"
+    "border-block-start-color:var(--ui-bubble-edge);border-inline-start-color:var(--ui-bubble-edge);transform:rotate(45deg);"
+    "top:-.5rem;inset-inline-start:1.5rem}.ui-bubble:dir(rtl)::before{transform:rotate(-45deg)}"
+    ".ui-bubble-who{margin:0 0 .25rem;font-weight:600;color:var(--ui-muted)}"
+    ".ui-bubble-slot>:first-child{margin-top:0}.ui-bubble-slot>:last-child{margin-bottom:0}"
+    ".ui-bubble-slot img,.ui-bubble-slot video,.ui-bubble-slot svg,.ui-bubble-slot canvas{max-width:100%;height:auto}"
+    ".ui-bubble-slot table{display:block;max-width:100%;overflow-x:auto}"
+    "@media(min-width:700px){.ui-bubble{float:inline-end;clear:inline-end;width:min(40%,24rem);margin-block:.25rem 1rem;margin-inline:1.5rem 0}"
+    ".ui-bubble::before{top:1rem;inset-inline-start:-.5rem;border-block-start-color:transparent;border-block-end-color:var(--ui-bubble-edge)}"
+    ".ui-bubble[data-ui-side=start]{float:inline-start;clear:inline-start;margin-inline:0 1.5rem}"
+    ".ui-bubble[data-ui-side=start]::before{inset-inline-start:auto;inset-inline-end:-.5rem;border-color:transparent;"
+    "border-block-start-color:var(--ui-bubble-edge);border-inline-end-color:var(--ui-bubble-edge)}}"
+    "@media(forced-colors:active){.ui-bubble{--ui-bubble-edge:CanvasText}.ui-bubble::before{forced-color-adjust:none;background:Canvas}}}\n")
+
+
 def checkbox(label: str, *, id: str, checked: bool = False) -> str:
     """Native checkbox with an associated text label."""
     identity = _element_id(id)
@@ -3246,6 +3335,32 @@ export function bindSwitchKeys(root=document){
 }
 if(typeof document!=="undefined")bindSwitchKeys();
 """
+
+
+def conclusion_html(text: str = "", *, trusted_html: str | None = None, title: str = "Conclusion", tone: str = "accent") -> str:
+    """📌 A conclusion box that closes a post (#269 投稿3-16): a bold ``title`` line and the body — escaped ``text`` or ``trusted_html``
+    (a list, a card, a link). conclusion.css draws a thick bar on the starting edge and a light wash of the theme's accent (``tone="warn"``:
+    ``--ui-danger``) behind readable text in every theme; it takes the full width on a phone and a PC. ``role="note"`` named by the title.
+    CSS only, nothing moves."""
+    if trusted_html is not None and text:
+        raise ValueError("pass either text or trusted_html, not both")
+    if not text and not trusted_html:
+        raise ValueError("a conclusion needs text or trusted_html")
+    if not isinstance(title, str) or not title.strip():
+        raise ValueError("a conclusion title is nonempty text")
+    if tone not in ("accent", "warn"):
+        raise ValueError('a conclusion tone is "accent" or "warn"')
+    body = f"<p>{escape(text)}</p>" if trusted_html is None else trusted_html
+    warn = ' data-ui-tone="warn"' if tone == "warn" else ""
+    return (f'<div class="ui-conclusion" role="note" aria-label="{escape(title, quote=True)}"{warn}>'
+            f'<p class="ui-conclusion-title"><strong>{escape(title)}</strong></p>{body}</div>')
+
+
+_CSS["conclusion.css"] = (
+    "@layer components{.ui-conclusion{--ui-conclusion:var(--ui-accent);background:color-mix(in srgb,var(--ui-conclusion) 10%,var(--ui-bg));"
+    "border:1px solid var(--ui-conclusion);border-inline-start-width:.4rem;border-radius:var(--ui-radius);padding:.75rem 1rem;margin:1.5rem 0;overflow-wrap:anywhere}"
+    ".ui-conclusion[data-ui-tone=warn]{--ui-conclusion:var(--ui-danger)}"
+    ".ui-conclusion-title{margin:0 0 .35rem;font-size:1.05em}.ui-conclusion>:last-child{margin-bottom:0}}\n")
 
 
 def details(summary: str, text: str = "", *, open: bool = False, trusted_html: str | None = None) -> str:
@@ -6291,6 +6406,37 @@ if(typeof document!=="undefined"){
 """
 
 
+def notice_html(text: str, *, label: str = "Notice", tone: str = "info", href: str | None = None, link_label: str = "Details",
+                pinned: bool = False, id: str | None = None) -> str:
+    """📣 A notice band (#269 投稿3-19): a bold ``label``, the ``text`` and, with ``href`` (a relative path or an http(s) address), a link
+    ``link_label`` at least 44px tall to tap. It stands still — no marquee, no scrolling text: the text wraps onto more lines on a narrow
+    screen. ``tone="warn"`` takes the danger colour instead of the accent; ``pinned`` keeps the band at the bottom of the window while the
+    page scrolls. A ``region`` named by the label; everything is escaped. CSS only (notice.css)."""
+    if tone not in ("info", "warn"):
+        raise ValueError('a notice tone is "info" or "warn"')
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("a notice text is nonempty text")
+    if not isinstance(label, str) or not label.strip():
+        raise ValueError("a notice label is nonempty text")
+    if href is not None and (not isinstance(link_label, str) or not link_label.strip()):
+        raise ValueError("a notice link needs a nonempty link_label")
+    if type(pinned) is not bool:
+        raise ValueError("pinned is True or False")
+    link = "" if href is None else f'<a class="ui-notice-link" href="{escape(_door_href(href), quote=True)}">{escape(link_label)}</a>'
+    attrs = ("" if id is None else f' id="{_element_id(id)}"') + (' data-ui-tone="warn"' if tone == "warn" else "") + (" data-ui-pinned" if pinned else "")
+    return (f'<section class="ui-notice" role="region" aria-label="{escape(label, quote=True)}"{attrs}>'
+            f'<strong class="ui-notice-label">{escape(label)}</strong><span class="ui-notice-text">{escape(text)}</span>{link}</section>')
+
+
+_CSS["notice.css"] = (
+    "@layer components{.ui-notice{--ui-notice:var(--ui-accent);display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;"
+    "background:color-mix(in srgb,var(--ui-notice) 14%,var(--ui-bg));border:solid var(--ui-notice);border-width:2px 0;padding:.5rem 1rem;"
+    "margin:1rem 0;overflow-wrap:anywhere}.ui-notice[data-ui-tone=warn]{--ui-notice:var(--ui-danger)}"
+    ".ui-notice[data-ui-pinned]{position:sticky;bottom:0}.ui-notice-text{flex:1 1 12rem;min-width:0}"
+    ".ui-notice-link{display:inline-flex;align-items:center;min-height:44px;min-width:44px;padding:0 .5rem;font-weight:600}"
+    ".ui-notice-link:focus-visible{outline:3px solid var(--ui-fg);outline-offset:2px}}\n")
+
+
 # One row per part of a pager: (part, emoji, action, the variants that show it), in the order they stand. Every variant is in the markup and the
 # stylesheet shows one, so setting data-ui-pager switches it with no reload: ⬅️ 1/N ➡️ (arrows), ⏮️ ⬅️ 1/N ➡️ ⏭️ (ends), a cross-key with
 # ⬆️ first and ⬇️ last around 1/N (dpad), one ● per page (dots), a range (slider) or a rotary dial (dial, turned by dial.js). A new variant is a word.
@@ -6756,6 +6902,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     # Specs and keyword arguments pass through to the builder.
     "dial": {"html": "dial_html", "css": ("dial.css",), "js": ("dial.js",)},
     "skeleton": {"html": "skeleton_html", "css": ("skeleton.css",), "js": ()},
+    "revision": {"html": "revision_html", "css": ("revision.css",), "js": ()},
     "gaze-avatar": {"html": "gaze_avatar_html", "css": ("gaze_avatar_css",), "js": ("gaze-avatar.js",)},
     "stage": {"html": "stage_html", "css": ("stage.css",), "js": ()},
     "status": {"html": "status_html", "css": ("status.css",), "js": ()},
@@ -6764,6 +6911,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "pager": {"html": "pager_html", "css": ("pager.css", "dial.css"), "js": ("dial.js", "pager.js")},
     "carousel": {"html": "carousel_html", "css": ("carousel.css",), "js": ("carousel.js",)},
     "scroll": {"html": "scroll_html", "css": ("scroll.css",), "js": ("scroll.js",)},
+    "highlight": {"html": "highlight_html", "css": ("highlight.css",), "js": ()},
     "seed-dial": {"html": "seed_dial_html", "css": (), "js": ("theme.js",), "mount": "bindSeed();"},
     "theme-switch": {"html": "theme_switch_html", "css": (), "js": ("theme.js",), "mount": "bindTheme();"},
     "labels-switch": {"html": "labels_switch_html", "css": (), "js": ("ui.js",), "mount": "bindLabels();"},
@@ -6778,6 +6926,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "chrome": {"html": "chrome_html", "css": ("chrome.css",), "js": ("chrome.js",), "mount": "bindChrome();"},
     "views": {"html": "views_html", "css": ("views_css",), "js": ("views.js",), "mount": "bindViews();"},
     "playground": {"html": "playground_html", "css": ("playground.css",), "js": ("playground.js",)},
+    "bubble": {"html": "bubble_html", "css": ("bubble.css",), "js": ()},
     "report": {"html": "report_html", "css": ("report.css",), "js": ("report.js",)},
     "formatlab": {"html": "formatlab_html", "css": ("formatlab.css", "tabs_css"), "js": ("formatlab.js",)},
     "pylab": {"html": "pylab_html", "css": ("pylab.css",), "js": ("async-task.js", "pylab.js"),
@@ -6785,11 +6934,13 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "journal": {"html": "journal_html", "css": ("journal.css",), "js": ("journal.js",)},
     "rows": {"html": "rows_html", "css": ("rows.css",), "js": ("rows.js",)},
     "mcp": {"html": "mcp_html", "css": ("mcp.css",), "js": ("mcp.js",)},
+    "conclusion": {"html": "conclusion_html", "css": ("conclusion.css",), "js": ()},
     "screens": {"html": "screens_html", "css": ("screens.css",), "js": ("screens.js",)},
     "patterns": {"html": "patterns_html", "css": ("patterns.css",), "js": ("patterns.js",)},
     "imagestudio": {"html": "imagestudio_html", "css": ("imagestudio.css",), "js": ("imagestudio.js",)},
     "shelf": {"html": "shelf_html", "css": ("shelf.css",), "js": ("shelf.js",)},
     "photo": {"html": "photo_html", "css": ("photo.css",), "js": ("photo.js",)},
+    "notice": {"html": "notice_html", "css": ("notice.css",), "js": ()},
     "studio": {"html": "studio_html", "css": ("studio.css",), "js": ("composition.js", "studio-audio.js")},
     "source": {"html": "source_panel_html", "css": ("source.css",), "js": ("source.js",)},
     "chat": {"html": "chat_html", "css": ("chat.css", "busy.css"), "js": ("chat.js",)},   # busy.css: its gauge is the shared progress bar
