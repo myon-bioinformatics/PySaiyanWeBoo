@@ -25681,6 +25681,1353 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+
+
+# Ironmate workbench views. The consumer supplies its model, Open XML shell and preset data.
+_WORKBENCH_CSS = """#pixel-editor .workspace{display:block;padding:0}
+#pixel-editor #grid{width:min(100%,320px);height:auto;image-rendering:pixelated;cursor:crosshair}
+#slides-inspector:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
+#slides-inspector label:not([hidden]){display:flex;align-items:center;gap:6px}
+#slides-inspector input:not([type=checkbox]),#slides-inspector select{min-width:0;width:100%;font-size:16px}
+#slides-grid:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:6px;flex:0 0 auto;width:100%}
+#slides-grid>div{min-width:0}
+#slides-grid .ui-stage,#slides-grid button{width:100%;max-width:100%;margin:0;position:relative;top:auto}
+#slides-grid .ui-stage{outline:2px solid var(--ui-accent)}
+#slides-grid button{padding:0;display:block}
+@media(min-width:960px){#slides-grid:not([hidden]){width:calc(100vw - 376px);max-height:100dvh;overflow:auto}}"""
+
+WORKBENCH_TEXT = {"size": 32, "scale": (0.5, 0.75, 1, 1.25, 1.5, 2, 2.5)}
+def workbench_rows() -> dict:
+    """🧰 What the editor declares for a host's header (PySaiyanWeBoo's ``chrome_rows_script``; the portfolio's screen places it while the
+    editor's panel is open): ⋯ 💻 To textual ⇄ 📱 To iconic (``labels``, answered by ``bindLabels``). The host hides what it replaces:
+    the page's own 💻."""
+    return {"screen": [{"label": "💻 To textual ⇄ 📱 To iconic", "key": "labels"}], "replaces": "#labels-switch"}
+
+
+def workbench_toolbar() -> tuple[list, dict[str, str], dict[str, str]]:
+    """🧰 The editor's toolbar as PySaiyanWeBoo's ``toolbar_html`` data, ``(groups, inside, after)``, from one table: an act has one
+    face, one word (💻 To textual) and one tip, so a face never means two things (⬆️ ⬇️ one step, ⏫ ⏬ all the way; ⧉ a copy of the
+    selected, 📑 of the page). The rows: make / ↩️ / change / order / pages / file / detail, at most 6 a row (390 px: 6 × 48 + 5 × 8 =
+    328 of 358) so none wraps on a phone. 🔷 😊 (^^) 🎨 ↻ open candidates under their row; 📥 どの形式から？ 📤 どの形式に？ name the
+    formats in words and hide after a pick (a host's header rows are ``studio_rows``). A format read from a file (📥 画像 カメラ JSON) has
+    ``accept``: the toolbar holds its chooser. ``after`` places the 📚 layers, 🗂️ pages and the 🎛️ inspector; 💻 ⇄ 📱 ends the file row
+    (workbench_parts adds it to the file row)."""
+    from html import escape
+
+    # act: (face, word, tip[, candidate faces, their acts, their words "|"]); a candidate without acts passes its face
+    tools = {
+        "text": ("🔤", "文字", "文字を置く"),
+        "shape": ("🔷", "図形", "図形（四角・丸・三角・矢印）", "▭ ◯ △ →", "rect ellipse triangle arrow", "四角|丸|三角|矢印"),
+        "emoji": ("😊", "絵文字", "絵文字", "❤️ 😊 🌱 📊 ✨ 📌 🔰"),
+        "kaomoji": ("(^^)", "顔文字", "顔文字", "(・∀・) (｡•̀ᴗ-)✧ ٩(๑❛ᴗ❛๑)۶"),
+        "clock": ("🕒", "時計", "いまの時刻の時計"),
+        "smaller": ("🔽", "小さく", "文字をすべて小さく"),
+        "reset": ("🔄", "元の大きさ", "文字をすべて元の大きさに"),
+        "bigger": ("🔼", "大きく", "文字をすべて大きく"),
+        "undo-2": ("⏪", "2つ戻す", "2つ戻す"),
+        "undo": ("↩️", "戻す", "戻す"),
+        "redo": ("↪️", "やり直す", "やり直す"),
+        "redo-2": ("⏩", "2つやり直す", "2つやり直す"),
+        "edit": ("✏️", "編集", "選んだ文字・時計を編集（選んだものをもう一度タップしても編集。時計は 14:30 のように）"),
+        "look": ("🎨", "見た目", "選んだものの見た目（塗り・線の色・不透明度・太字・等幅）", "🎨 🖌 🌗 🅱️ 🔠", "fill stroke fade bold font",
+                 "塗りを次の色へ|線を次の色へ|不透明度（1 → ¾ → ½ → ¼）|太字|等幅 ⇄ ふつう"),
+        "turn": ("↻", "回転", "選んだものを回す", "↻ ↺ ⏹", "cw ccw upright", "右へ 15°|左へ 15°|まっすぐに戻す"),
+        "duplicate": ("⧉", "複製", "選んだものを複製"),
+        "forward": ("⬆️", "前へ", "選んだものをひとつ手前へ"),
+        "backward": ("⬇️", "後ろへ", "選んだものをひとつ奥へ"),
+        "front": ("⏫", "手前へ", "選んだものをいちばん手前へ"),
+        "back": ("⏬", "奥へ", "選んだものをいちばん奥へ"),
+        "delete": ("🗑️", "削除", "選んだものを削除"),
+        "slide-add": ("➕📄", "ページ追加", "白紙のページを追加"),
+        "slide-copy": ("📑", "ページ複製", "ページを複製"),
+        "slide-delete": ("✖️📄", "ページ削除", "ページを削除"),
+        "pages": ("🗂️", "一覧", "ページの一覧（タップでそのページへ）"),
+        "new": ("🆕", "新規", "最初から（白紙 1 枚）"),
+        # 📥 📤 then the format, in words (a file one has its chooser: PySaiyanWeBoo's accept / capture)
+        "import": ("📥", "インポート", "インポート（どの形式から？ 候補から選ぶ）", "画像 カメラ クリップボード Markdown JSON", "image camera clipboard markdown open",
+                   "画像（PNG・JPEG・WebP をこのページに）|カメラ（撮った写真をこのページに）|クリップボード（画像・画像Base64、またはFormat LabのMarkdown）"
+                   "|Markdown（.md を編集できるテキストのスライドに）|JSON（全スライド、またはシーン 1 枚：画像工房・DRAgoWing のヒートマップ）"),
+        "export": ("📤", "エクスポート", "エクスポート（どの形式に？ 候補から選ぶ）", "PPTX JSON Markdown HTML PNG SVG Base64", "pptx json save-md save-html png svg base64",
+                   "PPTX（全スライド、PowerPoint で編集できる）|JSON（全スライド、また開ける）|Markdown（全スライドの文字）|HTML（全スライドの見た目、オフラインで閲覧）|PNG（このページ）|SVG（このページ）"
+                   "|Base64（このページの PNG を data URI でコピー、Flutter などへ）"),
+        "inspect": ("🎛️", "詳細", "詳細（選んだものの位置・大きさ・種類別の設定。何も選んでいなければページの大きさ・背景）"),
+        "grid": ("⊞", "4枚表示", "4枚表示（その場で編集）"),
+    }
+    picture = "image/png,image/jpeg,image/webp"
+    choosers = {"image": picture, "camera": picture + " environment", "open": ".json,application/json", "markdown": ".md,.markdown,text/markdown"}
+    rows = (("create", "text shape emoji kaomoji clock"), ("adjust", "undo-2 undo redo redo-2"),
+            ("update", "edit look turn duplicate delete"), ("order", "forward backward front back"),
+            ("pages", "slide-add slide-copy slide-delete pages"), ("file", "new import export"),
+            ("detail", "smaller reset bigger inspect grid"))
+
+    def control(act: str) -> dict:
+        face, word, tip, faces, acts, said = (*tools[act], "", "", "")[:6]
+        named, picks = said.split("|") if said else [], acts.split()
+        return {"act": act, "face": face, "word": word, "words": tip,
+                "candidates": [{"face": f, **({"act": picks[i]} if picks else {}), **({"words": named[i]} if named else {}),
+                                **(dict(zip(("accept", "capture"), choosers[picks[i]].split())) if picks and picks[i] in choosers else {})}
+                               for i, f in enumerate(faces.split())], "close": act in ("import", "export")}
+
+    groups = [(group, [control(act) for act in listed.split()]) for group, listed in rows]
+    numbers = (  # 🎛️ with nothing selected, the page: 幅・高さ for every page (the deck has one size), 背景 for this one
+        ("width", "📄 幅", 64, 4096, 1, "page"), ("height", "📄 高さ", 64, 4096, 1, "page"),
+        ("x", "横の位置", -8192, 8192, "any", ""), ("y", "縦の位置", -8192, 8192, "any", ""),
+        ("w", "幅", 1, 8192, "any", ""), ("h", "高さ", 1, 8192, "any", ""),
+        ("rotation", "角度", -360, 360, "any", ""), ("opacity", "不透明度", 0, 1, "any", ""),
+        ("fontSize", "文字の大きさ", 4, 512, "any", "text"),
+        ("strokeWidth", "線幅", 0, 64, "any", "rect ellipse triangle arrow clock"),
+        ("cell", "モザイクの幅", 1, 512, 1, "image"), ("levels", "色の段階", 2, 256, 1, "image"),
+        ("levels", "色の段階（0 で連続）", 0, 256, 1, "heatmap"),
+    )
+    choices = (  # a select's first option is what a layer without the field draws
+        ("headPlacement", "矢印の先端", "arrow", (("tip", "端"), ("middle", "中央"))),
+        ("headStyle", "矢印の形", "arrow", (("triangle", "三角"), ("beginner", "初心者マーク"))),
+        ("sampling", "拡大", "image", (("pixelated", "くっきり"), ("smooth", "なめらか"))),
+    )
+    inspector = ('<fieldset id="slides-inspector" hidden><legend>詳細設定</legend>' + "".join(
+        f'<label>{escape(label)}<input type="number" data-property="{key}" data-kinds="{kinds}" min="{lo}" max="{hi}" step="{step}"></label>'
+        for key, label, lo, hi, step, kinds in numbers)
+        + '<label>📄 背景<input type="color" data-property="background" data-kinds="page"></label>'
+        + '<label><input type="checkbox" data-property="transparent" data-kinds="page">透明</label>'
+        + '<label><input type="checkbox" data-property="italic" data-kinds="text">斜体</label>'
+        + '<label><input type="checkbox" data-property="mono" data-kinds="text image">単色（🎨 の色）</label>'
+        + '<label><input type="checkbox" data-property="labels" data-kinds="heatmap">値を表示</label>'
+        + "".join(f'<label>{escape(label)}<select data-property="{key}" data-kinds="{kinds}">'
+                  + "".join(f'<option value="{value}">{escape(word)}</option>' for value, word in options) + '</select></label>'
+                  for key, label, kinds, options in choices) + '</fieldset>')
+    after = {"order": '<div id="slides-layers" class="ui-toolbar-row ui-current-items" role="group" aria-label="レイヤー（奥から手前）" hidden></div>',
+             "pages": '<div id="slides-pages" class="ui-toolbar-row ui-current-items" role="group" aria-label="ページの一覧" hidden></div>',
+             "detail": inspector}
+    return groups, {}, after
+
+
+def workbench_slides_html(parts) -> str:
+    pixel_panel = r"""        <details id="pixel-editor">
+              <summary>▦ ドット絵</summary>
+    """ + pixel_editor_html() + r"""
+              <button id="place-grid">画像にレイヤーとして追加</button>
+              <p id="pixel-status" role="status"></p>
+            </details>"""
+    slide = ('<div id="slides-svg" class="slides-svg" data-ui-fill></div>'
+             '<div id="slides-pick" class="slides-pick" hidden><span class="slides-grip" data-grip aria-hidden="true">↘</span></div>')
+    head = r'''<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; manifest-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'"
+    />
+    <link rel="manifest" href="brand/manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="brand/apple-touch-icon.png" />
+    <meta name="theme-color" content="#003D32" />
+    <meta name="apple-mobile-web-app-title" content="Ironmate" />
+    <title>Ironmate</title>
+    <link rel="icon" href="brand/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" type="image/svg+xml" href="brand/icon.svg" sizes="any" />
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="studio.js"></script>
+  '''
+    scale = " ".join(f"{v:g}" for v in WORKBENCH_TEXT["scale"])
+    return (head + "</head>\n"
+            f'  <body class="ui-elements" data-ui-theme="green" data-page="slides" data-text-size="{WORKBENCH_TEXT["size"]}" data-text-scale="{scale}">\n'
+            f'    {parts.get("slides-rows", "")}\n'                     # 🧰 its rows for a host's header (studio_rows)
+            '    <main class="slides">\n'
+            f'      {parts["stage"].replace("{slide}", slide)}\n'
+            '      <div id="slides-grid" role="group" aria-label="4枚表示" hidden></div>\n'
+            '      <div class="slides-deck"><textarea id="slides-edit" class="slides-edit" hidden aria-label="文字" rows="3" spellcheck="false"></textarea>'
+            f'{parts["pager"]}'
+            '<p id="slides-status" class="slides-status" role="status"></p>'
+            f'<div class="slides-tools">{parts.get("slides-toolbar", "")}</div>\n'
+            '<dialog id="slides-paste" aria-label="クリップボードから貼り付け"><form id="slides-paste-form">'
+            '<label>Format LabのMarkdown、または画像のBase64を貼り付け<textarea id="slides-paste-text" rows="4"></textarea></label>'
+            '<button type="submit" value="apply">読み込む</button><button type="submit" value="cancel">キャンセル</button>'
+            '<p id="slides-paste-status" role="status"></p></form></dialog>'
+            f'{pixel_panel}</div>\n'                                       # ▦ the dot-art editor; its ➕ puts the art on this page
+            "    </main>\n  </body>\n</html>\n")
+
+
+WORKBENCH_TOOLS_HTML = r"""<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; manifest-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'"
+    />
+    <link rel="manifest" href="../brand/manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="../brand/apple-touch-icon.png" />
+    <meta name="theme-color" content="#003D32" />
+    <meta name="apple-mobile-web-app-title" content="Ironmate" />
+    <title>Ironmate — ブラウザツール</title>
+    <link rel="icon" href="../brand/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" type="image/svg+xml" href="../brand/icon.svg" sizes="any" />
+    <link rel="stylesheet" href="../style.css" />
+    <script defer src="../studio.js"></script>
+  </head>
+  <body class="ui-elements" data-ui-theme="green" data-page="tools">
+    <header>
+      <a class="brand" href="../"><img src="../brand/heatmap.svg" width="48" height="48" alt="I’m — 🔰がアポストロフィのIronmateロゴ" /> IRONMATE</a>
+      <nav aria-label="サイト">
+        <a href="#brand">ロゴ素材</a><a href="https://myon-bioinformatics.github.io/#projects"
+          >🏠 ポートフォリオ ↗</a
+        ><a href="https://github.com/myon-bioinformatics/Ironmate">🐙 GitHub リポジトリ ↗</a>
+      </nav>
+    </header>
+    <main>
+      <h1>画像ツール</h1>
+      <p class="lead">
+        画像とJSONは端末内で処理します。
+      </p>
+      <div class="jump">
+        <a href="#digest">画像一覧</a
+        ><a href="#composition">🎵 音楽工房</a><a href="#features">CLI対応表</a>
+      </div>
+      <p id="message" role="status" aria-live="polite"></p>
+      <section id="digest">
+        <div class="section-heading">
+          <h2>画像一覧</h2>
+        </div>
+        <p>
+          最大20枚のPNG / JPEG /
+          WebPを選び、並べたPNGと、画像を埋め込んだHTMLを保存できます。
+        </p>
+        <div class="digest-options">
+          <label class="file"
+            >画像を選ぶ<input
+              id="images"
+              type="file"
+              multiple
+              accept="image/png,image/jpeg,image/webp" /></label
+          ><label
+            >列数<select id="columns">
+              <option>2</option>
+              <option selected>3</option>
+              <option>4</option>
+              <option>5</option>
+            </select></label
+          ><button id="images-cancel" type="button" hidden>読み込みを中止</button><button id="digest-png" disabled>一覧PNG</button
+          ><button id="digest-html" disabled>一覧HTML</button>
+        </div>
+        <p class="hint">
+          1枚8 MiB・4 MP、合計32 MiBまで。一覧では長辺512 px以下に縮小します。
+        </p>
+        <div id="image-list" class="image-list"></div>
+      </section>
+      <section id="composition" data-ironmate-composition>
+        <a href="https://myon-bioinformatics.github.io/tools/#listen">🎵 音楽工房を開く</a>
+      </section>
+      <details id="features" class="ui-panel">
+        <summary>ブラウザとCLIの対応表</summary>
+        <div class="table-wrap"><table>
+          <thead><tr><th>操作</th><th>ブラウザ</th><th>CLI</th></tr></thead>
+          <tbody>
+            <tr><td>画像・レイヤー編集</td><td>画像編集</td><td>image_studio.py / studio_ingress.py</td></tr>
+            <tr><td>ドット絵</td><td>Image Studio のグリッド編集</td><td>pixel_grid.py / grid_tools.py</td></tr>
+            <tr><td>画像一覧・比較</td><td><a href="#digest">一覧作成</a></td><td>image_digest.py / browser_matrix.py</td></tr>
+            <tr><td>Base64容量</td><td><a href="https://myon-bioinformatics.github.io/CaChereCyCle/#capacity">CCCCで計算</a></td><td>ironlib/size_estimate.py</td></tr>
+            <tr><td>PPTX</td><td>スライド編集</td><td>pptx_pipeline.py / pptx_replace.py / ironlib/pptx_preview.py</td></tr>
+          </tbody>
+        </table></div>
+      </details>
+      <section id="brand">
+        <h2>ロゴ素材</h2>
+        <p>選択すると保存します。</p>
+        <div class="exports">""" + "\n".join(
+            f'<a href="../brand/{asset}" download><img src="../brand/{preview}.svg" width="48" height="48" alt=""> {label}</a>'
+            for preview, asset, label in (
+                ("mono", "mono.svg", "Pixel Mono"), ("dark-green", "dark-green.svg", "Dark Green"),
+                ("famicom", "famicom.svg", "Famicom Retro"), ("gameboy", "gameboy.svg", "GameBoy Style"),
+                ("heatmap", "heatmap.svg", "Heatmap Pixel"), ("pixel-3d", "app-512.png", "Pixel 3D (PNG)"),
+            )
+        ) + r"""</div>
+        <p>ホーム画面への追加はAndroidのブラウザメニュー、iPhoneの共有メニューから。</p>
+      </section>
+    </main>
+    <footer>
+      IRONMATE /
+      ブラウザ内の作業は自動保存されません。持ち出すときはダウンロードしてください。
+    </footer>
+  </body>
+</html>
+"""
+
+
+_WORKBENCH_COMPONENTS = ("stage", "pager", "labels-switch", "toolbar")
+
+
+def workbench_parts():
+    groups, inside, after = workbench_toolbar()
+    inside["file"] = inside.get("file", "") + labels_switch_html(id="labels-switch")
+    return {
+        "stage": stage_html("{slide}", label="スライド", id="slides-stage"),
+        "pager": pager_html(1, label="ページ移動", words={"first": "最初のページ", "prev": "前のページ",
+                           "next": "次のページ", "last": "最後のページ", "page": "ページ"}, keys=True, id="slides-pager"),
+        "slides-toolbar": toolbar_html(groups, label="道具", id="slides-toolbar", candidates_id="slides-candidates",
+                                     inside=inside, after=after),
+        "slides-rows": chrome_rows_script(workbench_rows()),
+    }
+
+
+def workbench_css():
+    sheets = dict.fromkeys(sheet for name in _WORKBENCH_COMPONENTS for sheet in COMPONENTS[name]["css"])
+    extra = [css_source(sheet) for sheet in (*sheets, "current-item.css", "studio-pages.css")]
+    return bundle_css(theme="green", extra_css="\n".join([*extra, _WORKBENCH_CSS]))
+
+
+def _workbench_classic(name):
+    script = re.sub(r"^export (?=(?:async )?function |const )", "", js_source(name), flags=re.M)
+    if re.search(r"^\s*(?:import|export)\b", script, re.M):
+        raise ValueError(f"{name} requires module loading")
+    return script
+
+
+def workbench_pages(slide_shell, presets):
+    """Render HTML using inert JSON and the workbench's separately distributed static assets."""
+    def script_data(name, value):
+        payload = json.dumps(value, separators=(",", ":")).replace("<", "\\u003c")
+        return f'<script type="application/json" id="{name}">{payload}</script>'
+
+    pages = {"index.html": workbench_slides_html(workbench_parts()), "tools/index.html": WORKBENCH_TOOLS_HTML}
+    for path, page in pages.items():
+        prefix = "../" if path.startswith("tools/") else ""
+        tag = f'<script defer src="{prefix}studio.js"></script>'
+        data = script_data("workbench-shell", slide_shell)
+        if not prefix:
+            data += script_data("workbench-presets", presets)
+        pages[path] = page.replace(tag, data + f'<script defer src="{prefix}model.js"></script>' + tag, 1).encode()
+    return pages
+
+
+def workbench_static_assets():
+    """Build the distributable CSS and JavaScript in the provider repository."""
+    modules = dict.fromkeys(module for name in _WORKBENCH_COMPONENTS for module in COMPONENTS[name]["js"])
+    controls = "".join(_workbench_classic(name) for name in modules)
+    runtime = ("/* ⬇️ pysaiyanweboo */\n(() => {\n" + controls
+               + "globalThis.PySaiyanWeBoo = { pagerSet, pagerIndex, bindLabels, bindToolbar };\n})();\n/* ⬆️ pysaiyanweboo */\n")
+    script = "\n".join((_workbench_classic("pixel-editor.js"), _WORKBENCH_TOOLS_JS, runtime, _WORKBENCH_SLIDES_JS))
+    return {"studio.js": script.encode(), "style.css": workbench_css().encode(),
+            "async-task.js": js_source("async-task.js").encode()}
+
+
+_WORKBENCH_TOOLS_JS = r"""function buildIronmateCatalog() {
+  const [rows, catalog] = JSON.parse(document.getElementById("workbench-presets").textContent);
+  for (const key of Object.keys(catalog.grids)) {
+    catalog.grids[key] = catalog.grids[key].map(index => rows[index]);
+  }
+  return catalog;
+}
+function save(name, data, type) {
+  const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type })),
+    a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+/* ▦ the dot-art editor (the editor's page) and the Tools page (data-page~="tools"): browser only. */
+if (typeof document !== "undefined" && (document.getElementById("pixel-editor") || document.getElementById("digest"))) (function () {
+"use strict";
+  const $ = (id) => document.getElementById(id);
+  const C = IronmateTools;
+  const status = (text, error = false) => {
+    const output = $("pixel-status") || $("message");
+    output.textContent = text;
+    output.dataset.error = error;
+  };
+  const action = (id, fn) =>
+    $(id).addEventListener("click", () =>
+      Promise.resolve()
+        .then(fn)
+        .catch((e) => status(e.message, true)),
+    );
+  const { picture } = StudioCore;
+  const editor = $("pixel-editor");
+  if (editor) {
+    editor.addEventListener("toggle", function start() {
+      if (!editor.open) return;
+      editor.removeEventListener("toggle", start);
+      const workbench = bindPixelEditor({
+        root: $("pixels"), catalog: buildIronmateCatalog(), gridTools: C, save,
+        pngPayload: StudioCore.pngPayload, status,
+      });
+      window.IronmateWorkbench = workbench;
+      action("place-grid", async () => {
+        const art = new File([await workbench.png()], "ドット絵.png", { type: "image/png" });
+        if (await window.IronmateSlideStudio.act("pixels", art)) editor.open = false; // ▦ → this page, crisp
+      });
+    });
+    return;
+  }
+  let images = [];
+  let imageGeneration = 0;
+  let imageLoad;
+  $("images-cancel").onclick = () => imageLoad?.cancel();
+  window.addEventListener("pagehide", () => imageLoad?.cancel());
+  $("images").addEventListener("change", async (e) => {
+    const files = Array.from(e.target.files);
+    if (!files.length) return;
+    e.target.value = "";
+    const generation = ++imageGeneration;
+    imageLoad?.cancel();
+    $("images-cancel").hidden = true;
+    $("digest-png").disabled = true;
+    $("digest-html").disabled = true;
+    try {
+      if (
+        files.length > 20 ||
+        files.some((f) => f.size > 8 * 1024 * 1024) ||
+        files.reduce((s, f) => s + f.size, 0) > 32 * 1024 * 1024
+      )
+        throw Error("画像は20枚、1枚8MiB、合計32MiB以下です。");
+      const {startTask} = await import(new URL("./async-task.js", document.baseURI));
+      if (generation !== imageGeneration) return;
+      imageLoad = startTask(async signal => {
+        const thumbnails = [];
+        for (const file of files) {
+          signal.throwIfAborted();
+          const {src, canvas} = await picture(file, 512, signal); // checks the type from the bytes
+          thumbnails.push({name: file.name, src, canvas});
+        }
+        return thumbnails;
+      }, {timeoutMs: 30000});
+      $("images-cancel").hidden = false;
+      const next = await imageLoad.promise;
+      if (generation !== imageGeneration) return;
+      images = next;
+      $("image-list").replaceChildren(
+        ...images.map((item) => {
+          const figure = document.createElement("figure"),
+            image = new Image(),
+            caption = document.createElement("figcaption");
+          image.src = item.src;
+          image.alt = item.name;
+          caption.textContent = item.name;
+          figure.append(image, caption);
+          return figure;
+        }),
+      );
+      status(
+        `${images.length}枚を読み込みました。表示用サムネイルに縮小しています。`,
+      );
+    } catch (err) {
+      if (generation === imageGeneration) {
+        if (err.name === "AbortError") status("画像の読み込みを中止しました。");
+        else if (err.name === "TimeoutError") status("画像の読み込みがタイムアウトしました。", true);
+        else status(err.message, true);
+      }
+    } finally {
+      if (generation === imageGeneration) {
+        imageLoad = undefined;
+        $("images-cancel").hidden = true;
+        $("digest-png").disabled = !images.length;
+        $("digest-html").disabled = !images.length;
+      }
+    }
+  });
+  action("digest-png", async () => {
+    const columns = Number($("columns").value),
+      canvas = document.createElement("canvas");
+    canvas.width = columns * 288;
+    canvas.height = Math.ceil(images.length / columns) * 260;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#f2f6f3";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.font = "14px sans-serif";
+    images.forEach((item, i) => {
+      const x = (i % columns) * 288,
+        y = Math.floor(i / columns) * 260,
+        ratio = Math.min(256 / item.canvas.width, 210 / item.canvas.height);
+      ctx.drawImage(
+        item.canvas,
+        x + 16 + (256 - item.canvas.width * ratio) / 2,
+        y + 12 + (210 - item.canvas.height * ratio) / 2,
+        item.canvas.width * ratio,
+        item.canvas.height * ratio,
+      );
+      ctx.fillStyle = "#183d42";
+      ctx.fillText(item.name, x + 16, y + 244, 256);
+    });
+    const blob = await new Promise((resolve) =>
+      canvas.toBlob(resolve, "image/png"),
+    );
+    if (!blob) throw Error("一覧PNGを生成できませんでした。");
+    save("ironmate-digest.png", blob, "image/png");
+  });
+  action("digest-html", () => {
+    const columns = Number($("columns").value),
+      html = `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'"><title>Ironmate Image Digest</title><style>body{font:14px system-ui;background:#f2f6f3;color:#183d42;margin:24px}.grid{display:grid;grid-template-columns:repeat(${columns},minmax(0,1fr));gap:16px}figure{margin:0;padding:16px;background:white;overflow-wrap:anywhere}img{width:100%;height:210px;object-fit:contain}@media(max-width:600px){.grid{grid-template-columns:1fr}}</style><h1>Ironmate Image Digest</h1><div class="grid">${images.map((i) => `<figure><img src="${i.src}" alt="${C.esc(i.name)}"><figcaption>${C.esc(i.name)}</figcaption></figure>`).join("")}</div></html>`;
+    save("ironmate-digest.html", html, "text/html");
+  });
+})();
+
+"""
+
+_WORKBENCH_SLIDES_JS = r"""/* Slides UI (data-page~="slides"): browser only. The slide stays pinned on top (PySaiyanWeBoo's 🖼️ stage), every control is
+   an emoji (its words are in aria-label/title), PySaiyanWeBoo's pager (⬅️ 1/N ➡️) turns pages, and the deck is the same
+   JSON / PPTX as Slide Studio. */
+if (typeof document !== "undefined" && document.body && (document.body.dataset.page || "").split(" ").includes("slides")) (function () {
+"use strict";
+const C = window.StudioCore,
+  D = window.IronmateSlides,
+  $ = (id) => document.getElementById(id),
+  stage = $("slides-stage"),
+  edit = $("slides-edit"),
+  pages = $("slides-pager"), // PySaiyanWeBoo's pager, as ⬅️ 1/N ➡️ (🗂️ shows every page)
+  STORE = "ironmate-slides-deck",
+  textSize = Number(document.body.dataset.textSize),
+  scales = document.body.dataset.textScale.split(" ").map(Number),
+  plain = scales.indexOf(1);
+const blank = (w = 1280, h = 720) => ({ schema: C.SCHEMA, width: w, height: h, background: "#FFFFFF", layers: [] });
+let deck = { schema: D.SCHEMA, title: "Ironmate", slides: [blank()] },
+  active = 0,
+  level = plain,
+  textFactor = 1,
+  selected = null,
+  editing = null,
+  editBefore = null,
+  drag = null,
+  frame = 0,
+  serial = 0,
+  past = [],
+  future = [];
+const slide = () => deck.slides[active],
+  picked = () => slide().layers.find((l) => l.id === selected),
+  uid = (kind) => `${kind}-${Date.now().toString(36)}-${++serial}`,
+  pct = (v, of) => `${(v / of) * 100}%`,
+  state = () => JSON.stringify({ deck, active, level, textFactor });
+let status = { text: "", error: false, code: "" }, saveFailed = false;
+function note(text, error = false, code = "") {
+  // 💬 one line under the slide: a new text replaces the last (not an error unless said so; an error keeps its code, e.g.
+  // clipboard-denied), note() alone redraws it with ⚠️ 💾 when the device could not keep the deck
+  if (text !== undefined) status = { text, error, code: error ? code || "" : "" };
+  const s = $("slides-status");
+  s.textContent = [status.text, saveFailed && "⚠️ 💾"].filter(Boolean).join(" ");
+  s.dataset.error = status.error || saveFailed;
+  s.dataset.code = status.code;
+}
+function restore(text) {
+  const saved = JSON.parse(text);
+  deck = D.validate(saved.deck);
+  active = Math.min(Math.max(0, saved.active | 0), deck.slides.length - 1);
+  level = scales[saved.level] ? saved.level : plain;
+  textFactor = Number.isFinite(saved.textFactor) && saved.textFactor >= Math.min(...scales)
+    && saved.textFactor <= Math.max(...scales) ? saved.textFactor : scales[level];
+}
+function keep() {
+  try {
+    localStorage.setItem(STORE, state());
+    saveFailed = false;
+  } catch {
+    saveFailed = true; // 端末の自動保存がいっぱい（画像が大きいとき）。📤 で JSON に保存できる
+  }
+  saves += 1;
+  note();
+}
+function record(before) {
+  if (before === state()) return;
+  past.push(before);
+  if (past.length > 64) past.shift();
+  future = [];
+  keep();
+}
+function validatedEdit(fn) {
+  const before = state(), previousSelection = selected;
+  try {
+    fn();
+    D.validate(deck);
+  } catch (e) {
+    restore(before);
+    selected = previousSelection;
+    throw e;
+  }
+  return before;
+}
+function change(fn) {
+  record(validatedEdit(fn));
+  render();
+}
+function fit(l, least = 0) {
+  // 📏 文字は箱の幅で折り返し、高さは行数に合わせて伸ばす（書き出しと同じ 1.3 行送り）
+  if (l.kind === "text") l.h = Math.max(least, Math.ceil(C.textLayout(l).flat().length * l.fontSize * 1.3));
+}
+const mosaics = new Map(),
+  mosaicKey = (l) => l.src + ":" + l.cell + ":" + l.levels,
+  needsMosaic = (l) => l.kind === "image" && (l.cell !== 1 || l.levels !== 256);
+function mosaic(l) {
+  const key = mosaicKey(l);
+  if (mosaics.has(key)) return mosaics.get(key);
+  const img = new Image(), { cell, levels } = l;
+  img.src = l.src;
+  const entry = { src: l.src };
+  entry.ready = img.decode().then(() => { entry.src = C.mosaicSource(img, cell, levels); });
+  mosaics.set(key, entry);
+  if (mosaics.size > 16) mosaics.delete(mosaics.keys().next().value);
+  return entry;
+}
+function slideImages(s) {
+  const entries = new Map();
+  for (const l of s.layers) if (needsMosaic(l)) {
+    const key = mosaicKey(l);
+    if (!entries.has(key)) entries.set(key, mosaic(l));
+  }
+  return { source: (l) => needsMosaic(l) ? entries.get(mosaicKey(l)).src : l.src, pending: [...entries.values()] };
+}
+async function slideSource(s) {
+  const { source, pending } = slideImages(s);
+  await Promise.all(pending.map((e) => e.ready));
+  return source;
+}
+const pagePng = async (s = slide()) => C.scenePng(s, await slideSource(s)); // 🖼️ このページ（📤 PNG・Base64）
+const paintVersions = new WeakMap();
+function paint(node, s, format = () => {}) {
+  const token = {};
+  paintVersions.set(node, token);
+  const draw = (source) => {
+    if (paintVersions.get(node) !== token) return;
+    node.innerHTML = C.svg(s, source);
+    format(node.firstElementChild);
+  };
+  const { source, pending } = slideImages(s);
+  draw(source);
+  if (pending.length) Promise.all(pending.map((e) => e.ready)).then(() => draw(source)).catch((e) => {
+    if (paintVersions.get(node) === token && (node.isConnected || node.host?.isConnected)) note(e.message, true);
+  });
+}
+function render() {
+  const s = slide();
+  stage.style.setProperty("--ui-stage-w", s.width); // 🖼️ PySaiyanWeBoo's stage takes the page's own shape
+  stage.style.setProperty("--ui-stage-h", s.height);
+  $("slides-svg").style.background = s.background === "none" ? "repeating-conic-gradient(#e4e9e2 0 25%,#f7f9f4 0 50%) 0 0/16px 16px" : "";
+  paint($("slides-svg"), s); // 👀 打っている文字もそのままスライドに出る
+  renderGrid();
+  renderInspector();
+  PySaiyanWeBoo.pagerSet(pages, active, deck.slides.length);
+  const box = $("slides-pick"),
+    l = picked();
+  box.hidden = !l;
+  if (l)
+    Object.assign(box.style, { left: pct(l.x, s.width), top: pct(l.y, s.height), width: pct(l.w, s.width), height: pct(l.h, s.height),
+      transform: `rotate(${l.rotation}deg)` });
+  layerList(s);
+  pageList();
+  const top = !l || s.layers.at(-1) === l, bottom = !l || s.layers[0] === l,
+    off = { edit: !["text", "clock"].includes(l?.kind), look: !l, turn: !l, duplicate: !l || s.layers.length >= 100,
+    forward: top, front: top, backward: bottom, back: bottom,
+    delete: !l, undo: !past.length, "undo-2": !past.length, redo: !future.length, "redo-2": !future.length,
+    "slide-delete": deck.slides.length < 2, smaller: level === 0, bigger: level === scales.length - 1, reset: level === plain };
+  for (const [act, disabled] of Object.entries(off)) document.querySelector(`[data-act="${act}"]`).disabled = disabled;
+}
+let pagesOpen = false,
+  saves = 0; // 🗂️ 一覧の絵は保存のたびに描き直す（ドラッグ中は描かない）
+function pageList() {
+  const row = $("slides-pages"),
+    key = pagesOpen && `${saves} ${active} ${deck.slides.length}`;
+  if (row.dataset.key === String(key)) return;
+  row.dataset.key = key;
+  row.hidden = !pagesOpen;
+  row.replaceChildren(...(pagesOpen ? deck.slides : []).map((s, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    const label = document.createElement("span");
+    paint(label, s, (picture) => {
+      picture.setAttribute("width", 80);
+      picture.setAttribute("height", Math.round((80 * s.height) / s.width));
+      picture.setAttribute("aria-hidden", "true");
+    });
+    b.append(label);
+    b.append(String(i + 1)); // 番号に今のページの下線が付く
+    b.setAttribute("aria-label", `${i + 1}/${deck.slides.length}`);
+    if (i === active) b.setAttribute("aria-current", "step");
+    b.addEventListener("pointerdown", (e) => e.preventDefault());
+    b.addEventListener("click", () => {
+      finishEdit();
+      active = i;
+      selected = null;
+      keep();
+      render();
+    });
+    return b;
+  }));
+}
+let gridOpen = false, inspectorOpen = false;
+const grid = $("slides-grid"), inspector = $("slides-inspector");
+stage.tabIndex = -1;
+function renderGrid() {
+  const first = active - active % 4, key = gridOpen ? `${saves} ${active} ${deck.slides.length}` : "";
+  if (grid.dataset.key === key) return;
+  grid.dataset.key = key;
+  grid.hidden = !gridOpen;
+  document.querySelector('[data-act="grid"]').setAttribute("aria-pressed", String(gridOpen));
+  if (!gridOpen) {
+    grid.before(stage);
+    grid.replaceChildren();
+    return;
+  }
+  const slots = deck.slides.slice(first, first + 4).map((s, i) => {
+    const index = first + i, slot = document.createElement("div");
+    if (index === active) return slot;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("aria-label", `${index + 1} 枚目を編集`);
+    const drawing = document.createElement("span").attachShadow({mode: "open"});
+    paint(drawing, s, (svg) => {
+      svg.setAttribute("width", "100%");
+      svg.removeAttribute("height");
+      svg.setAttribute("aria-hidden", "true");
+    });
+    button.append(drawing.host);
+    button.addEventListener("click", () => {
+      finishEdit();
+      active = index;
+      selected = null;
+      keep();
+      render();
+      stage.focus({ preventScroll: true });
+    });
+    slot.append(button);
+    return slot;
+  });
+  const editorSlot = slots[active - first];
+  // During a save keep the focused stage in place, including an open text editor.
+  if (stage.parentElement?.parentElement === grid && grid.children[active - first] === stage.parentElement) {
+    slots[active - first] = stage.parentElement;
+    for (const [i, slot] of slots.entries()) if (i !== active - first) {
+      if (grid.children[i]) grid.children[i].replaceWith(slot);
+      else grid.append(slot);
+    }
+    while (grid.children.length > slots.length) grid.lastElementChild.remove();
+  } else {
+    editorSlot.append(stage);
+    grid.replaceChildren(...slots);
+  }
+}
+// 🎛️ a field belongs to a kind of layer (data-kinds; none: every layer) or to the page ("page": nothing is selected)
+const fieldFor = (input, l) => (input.dataset.kinds ? input.dataset.kinds.split(" ").includes(l ? l.kind : "page") : !!l);
+function renderInspector() {
+  const l = picked(), s = slide();
+  inspector.hidden = !inspectorOpen;
+  document.querySelector('[data-act="inspect"]').setAttribute("aria-expanded", String(!inspector.hidden));
+  for (const input of inspector.querySelectorAll("[data-property]")) {
+    const key = input.dataset.property;
+    input.closest("label").hidden = !fieldFor(input, l);
+    if (input.closest("label").hidden || document.activeElement === input) continue;
+    if (!l) {
+      if (key === "transparent") input.checked = s.background === "none";
+      else input.value = key === "background" ? (s.background === "none" ? "#ffffff" : s.background.toLowerCase()) : s[key];
+    } else if (input.type === "checkbox") input.checked = Boolean(l[key]);
+    else input.value = l[key] ?? (input.tagName === "SELECT" ? input.options[0].value : "");
+  }
+}
+function setPage(key, input) {
+  // 🖼️ 幅・高さはすべてのページ（PNG・PPTX もこの大きさ。置いたものはそのまま）、背景・透明はこのページ
+  const s = slide();
+  if (key === "width" || key === "height") for (const x of deck.slides) x[key] = input.valueAsNumber;
+  else if (key === "transparent")
+    s.background = input.checked ? "none" : inspector.querySelector('[data-property="background"]').value.toUpperCase();
+  else s.background = input.value.toUpperCase();
+}
+inspector.addEventListener("change", (e) => {
+  const input = e.target, key = input.dataset.property, l = picked();
+  if (!key || !fieldFor(input, l)) return;
+  if (input.type === "number" && (!input.value || !input.checkValidity())) {
+    input.value = (l || slide())[key];
+    return;
+  }
+  run(() => change(() => {
+    if (!l) return setPage(key, input);
+    l[key] = input.type === "number" ? input.valueAsNumber : input.type === "checkbox" ? input.checked : input.value;
+    if (key === "mono" && l.mono && !/^#/.test(l.fill ?? "")) l.fill = "#000000"; // 単色は 🎨 の塗りで（画像はまず黒）
+    if (l.kind === "text" && ["italic", "w", "fontSize"].includes(key)) fit(l);
+  }));
+});
+function layerList(s) {
+  // 📚 奥 → 手前。2 つ以上あるときだけ出し、重なって触れないものもここから選べる（文字は先頭 3 字、ほかは形の記号）
+  const row = $("slides-layers"),
+    faces = s.layers.map((l) => (l.kind === "text" && [...new Intl.Segmenter().segment(l.text.trim())].slice(0, 3).map((g) => g.segment).join(""))
+      || { text: "🔤", rect: "▭", ellipse: "◯", triangle: "△", arrow: "→", clock: "🕒", image: "🖼️" }[l.kind] || "▫️"),
+    key = JSON.stringify([faces, s.layers.map((l) => l.id), selected]);
+  if (row.dataset.key === key) return;
+  row.dataset.key = key;
+  row.hidden = s.layers.length < 2;
+  row.replaceChildren(...(row.hidden ? [] : s.layers).map((l, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = faces[i];
+    b.setAttribute("aria-label", `${i + 1} ${faces[i]}`);
+    if (l.id === selected) b.setAttribute("aria-current", "step");
+    b.addEventListener("pointerdown", (e) => e.preventDefault());
+    b.addEventListener("click", () => {
+      finishEdit();
+      selected = l.id;
+      render();
+    });
+    return b;
+  }));
+}
+function later() {
+  if (!frame) frame = requestAnimationFrame(() => ((frame = 0), render()));
+}
+const clockText = (l) => `${String(l.hour).padStart(2, "0")}:${String(l.minute).padStart(2, "0")}`;
+function clockSet(l, text) {
+  // 🕒 14:30 / 9:05（時 0–23、分 0–59）。読めないうちは前の時刻のまま
+  const m = /^\s*(\d{1,2})\s*[:：]\s*(\d{2})\s*$/.exec(text);
+  if (m && +m[1] < 24 && +m[2] < 60) [l.hour, l.minute] = [+m[1], +m[2]];
+}
+function startEdit(before = state()) {
+  const l = picked();
+  if (!l || !["text", "clock"].includes(l.kind)) return;
+  editing = l.id;
+  editBefore = before;
+  edit.value = l.kind === "clock" ? clockText(l) : l.text;
+  edit.hidden = false; // ⌨️ 固定したスライドのすぐ下で打つ（16 px なのでスマホが拡大しない）
+  edit.dataset.least = l.h;
+  render();
+  edit.focus();
+}
+function finishEdit() {
+  if (!editing) return;
+  const s = slide(),
+    l = s.layers.find((x) => x.id === editing);
+  editing = null;
+  edit.hidden = true;
+  if (l?.kind === "clock") clockSet(l, edit.value);
+  else if (l) {
+    l.text = edit.value.slice(0, 2000);
+    if (l.text.trim()) fit(l, Number(edit.dataset.least));
+    else {
+      s.layers = s.layers.filter((x) => x !== l); // 空のまま閉じた箱は残さない
+      selected = null;
+    }
+  }
+  record(editBefore);
+  render();
+}
+edit.addEventListener("input", () => {
+  const l = slide().layers.find((x) => x.id === editing);
+  if (!l) return;
+  if (l.kind === "clock") clockSet(l, edit.value);
+  else {
+    l.text = edit.value.slice(0, 2000);
+    fit(l, Number(edit.dataset.least));
+  }
+  later();
+});
+edit.addEventListener("blur", finishEdit);
+new ResizeObserver(() => stage.style.setProperty("--k", stage.clientWidth / slide().width)).observe(stage);
+
+/* 👆 選ぶ・動かす・↘ で大きさ。選んだ文字をもう一度タップすると編集（後からいつでも直せる） */
+function point(e) {
+  const r = stage.getBoundingClientRect(),
+    s = slide();
+  return { x: ((e.clientX - r.left) / r.width) * s.width, y: ((e.clientY - r.top) / r.height) * s.height };
+}
+function hit(p) {
+  const layers = slide().layers;
+  for (let i = layers.length - 1; i >= 0; i--) {
+    const l = layers[i];
+    if (p.x >= l.x && p.x <= l.x + l.w && p.y >= l.y && p.y <= l.y + l.h) return l;
+  }
+  return null;
+}
+stage.addEventListener("pointerdown", (e) => {
+  if (drag || !e.isPrimary || e.button !== 0 || e.target === edit) return;
+  const p = point(e),
+    grip = !!e.target.closest("[data-grip]"),
+    l = grip ? picked() : hit(p),
+    before = state(),
+    again = !!l && l.id === selected;
+  finishEdit();
+  selected = l ? l.id : null;
+  if (l) {
+    drag = { pointerId: e.pointerId, id: l.id, grip, again, before, start: p, x: l.x, y: l.y, w: l.w, h: l.h, moved: false };
+    stage.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  }
+  render();
+});
+stage.addEventListener("pointermove", (e) => {
+  if (drag?.pointerId !== e.pointerId) return;
+  const l = picked();
+  if (l?.id !== drag.id) return;
+  const p = point(e),
+    dx = p.x - drag.start.x,
+    dy = p.y - drag.start.y;
+  if (!drag.moved && Math.hypot(dx, dy) < slide().width / 160) return; // 指のぶれ（1280 なら 8）は動かさない
+  drag.moved = true;
+  if (drag.grip) {
+    l.w = Math.max(16, drag.w + dx);
+    l.h = Math.max(16, drag.h + dy);
+    fit(l, l.h);
+  } else {
+    l.x = drag.x + dx;
+    l.y = drag.y + dy;
+  }
+  later();
+});
+stage.addEventListener("pointerup", (e) => {
+  if (drag?.pointerId !== e.pointerId) return;
+  const d = drag;
+  drag = null;
+  if (d.moved) record(d.before);
+  else if (d.again && ["text", "clock"].includes(picked()?.kind)) startEdit();
+  render();
+});
+stage.addEventListener("pointercancel", (e) => {
+  if (drag?.pointerId !== e.pointerId) return;
+  if (drag.moved) record(drag.before);
+  drag = null;
+});
+
+/* ➕ 置くもの（白紙に足すだけ。図形・矢印・画像は Slide Studio と同じ形） */
+function place(make) {
+  return validatedEdit(() => {
+    const s = slide();
+    if (s.layers.length >= 100) throw Error("⚠️ 100");
+    const l = make(s);
+    s.layers.push(l);
+    selected = l.id;
+  });
+}
+function shape(kind) {
+  return (s) => ({ id: uid(kind), kind, name: kind, x: s.width * 0.375, y: s.height * 0.375, w: s.width * 0.25, h: s.height * 0.25,
+    rotation: 0, opacity: 1, fill: "#18A7A1", stroke: "#183C42", strokeWidth: 4 });
+}
+  /* 🔷 😊 (^^) 候補から置く（Image Studio と同じ候補）。🕒 はいまの時刻。選んだものは 🅱️ 太字・🎨 色・⏫ 手前へ */
+function stamp(text) {
+  const size = textSize * textFactor * 2;
+  return place((s) => {
+    const l = { id: uid("text"), kind: "text", name: "text", x: 0, y: 0, w: Math.min(s.width * 0.9, ([...text].length + 1) * size),
+      h: Math.ceil(size * 1.3), rotation: 0, opacity: 1, text, fill: "#000000", fontSize: size, font: "sans", mono: false, bold: false,
+      wrap: true };
+    fit(l);
+    l.x = (s.width - l.w) / 2;
+    l.y = (s.height - l.h) / 2;
+    return l;
+  });
+}
+const COLORS = ["#000000", "#18A7A1", "#D7263D", "#1B6EF3", "#F5B700", "#FFFFFF"], // 🎨 🖌 黒・青緑・赤・青・黄・白
+  nextColor = (c) => COLORS[(COLORS.indexOf(String(c).toUpperCase()) + 1) % COLORS.length];
+function restyle(fn) {
+  const l = picked();
+  if (l) change(() => fn(l));
+}
+function order(to) {
+  // ⬆️ ⬇️ ひとつ、⏫ ⏬ いちばん端まで: 選んだものを 📚 の to(今の位置, 手前の端) へ（奥が 0）
+  const l = picked();
+  if (l) change(() => {
+    const s = slide(), rest = s.layers.filter((x) => x !== l), i = s.layers.indexOf(l);
+    rest.splice(Math.max(0, Math.min(rest.length, to(i, rest.length))), 0, l);
+    s.layers = rest;
+  });
+}
+function travel(from, to, steps) {
+  // ↩️ ↪️ ひとつ、⏪ ⏩ ふたつ（端で止まる）
+  if (!from.length) return;
+  for (let n = 0; n < steps && from.length; n++) {
+    to.push(state());
+    restore(from.pop());
+  }
+  selected = null;
+  keep();
+}
+function scaleText(next) {
+  // 🔽 🔄 🔼 すべてのページの文字を同じ倍率で（タイトルと本文の比は保つ）
+  if (!scales[next] || next === level) return;
+  change(() => {
+    const layers = deck.slides.flatMap((s) => s.layers.filter((l) => l.kind === "text"));
+    // Restrict the shared multiplier, not individual sizes, so reset can reverse it.
+    let r = scales[next] / textFactor;
+    for (const l of layers)
+      r = r > 1 ? Math.min(r, 512 / l.fontSize) : Math.max(r, 4 / l.fontSize);
+    for (const l of layers) {
+      l.fontSize = Math.min(512, Math.max(4, l.fontSize * r)); // absorb float error at the bounds
+      fit(l);
+    }
+    textFactor = Math.min(Math.max(...scales), Math.max(Math.min(...scales), textFactor * r));
+    level = next;
+  });
+}
+pages.addEventListener("ui-pager", (e) => {
+  finishEdit();
+  active = e.detail.index;
+  selected = null;
+  keep();
+  render();
+});
+// Standard Markdown arrives as a .md file or a typed clipboard data URL. Do not guess from arbitrary raw Base64.
+const markdownData = /^data:text\/markdown(?:;charset=utf-8)?;base64,/i;
+function readMarkdownData(value) {
+  const encoded = value.trim().replace(markdownData, "");
+  if (!encoded || encoded.length > 350000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) throw Error("MarkdownのBase64が不正です。");
+  try {
+    const data = atob(encoded);
+    if (btoa(data) !== encoded) throw Error();
+    return new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(data, c => c.charCodeAt(0)));
+  } catch {
+    throw Error("MarkdownのBase64またはUTF-8が不正です。");
+  }
+}
+function replaceDeck(next) {
+  const before = state();
+  deck = D.validate(next);
+  active = 0;
+  level = plain;
+  textFactor = 1;
+  selected = null;
+  record(before);
+}
+function openMarkdown(text) {
+  const pages = splitMarkdownSlides(text.replace(/^\uFEFF/, ""));
+  if (!pages.length || pages.length > 20 || pages.some(page => page.content.length > 2000))
+    throw Error("Markdownは1〜20ページ、1ページ2000文字までです。");
+  const slides = pages.map(({title, body}) => {
+    const scene = blank();
+    let top = 48;
+    for (const [headingLayer, value] of [[true, title], [false, body]]) {
+      if (!value) continue;
+      const layer = { id: uid("text"), kind: "text", name: headingLayer ? "md-title" : "text", x: 64, y: top,
+        w: 1152, h: 1, rotation: 0, opacity: 1, text: value, fill: "#000000", fontSize: headingLayer ? 48 : 32,
+        font: "sans", bold: headingLayer, wrap: true };
+      fit(layer);
+      while (top + layer.h > 674 && layer.fontSize > 12) { layer.fontSize--; fit(layer); }
+      if (top + layer.h > 674) throw Error("1ページに収まりません。空行で囲んだ --- で分けてください。");
+      scene.layers.push(layer);
+      top += layer.h + 18;
+    }
+    return scene;
+  });
+  replaceDeck({ schema: D.SCHEMA, title: "Markdown", slides });
+}
+async function importClipboard(clipboard = navigator.clipboard) {
+  let text;
+  try { text = await clipboard?.readText?.(); } catch { /* keep existing image clipboard fallback */ }
+  if (typeof text === "string" && markdownData.test(text.trim())) { openMarkdown(readMarkdownData(text)); return; }
+  const input = typeof text === "string" ? { readText: async () => text, read: clipboard.read?.bind(clipboard) } : clipboard;
+  try {
+    return await C.clipboardImage((bytes, mime) => files.image(new Blob([bytes], { type: mime })), input);
+  } catch (error) {
+    if (typeof text === "string" && text.trim() && !["clipboard-denied", "clipboard-read-failed"].includes(error.code)) throw error;
+    if (!["clipboard-denied", "clipboard-unsupported", "clipboard-read-failed", "clipboard-no-image"].includes(error.code)) throw error;
+    const box = $("slides-paste-text");
+    box.value = "";
+    $("slides-paste-status").textContent = "";
+    $("slides-paste").showModal();
+    box.focus();
+  }
+}
+const acts = {
+  text() {
+    const size = textSize * textFactor,
+      before = place((s) => ({ id: uid("text"), kind: "text", name: "text", x: s.width * 0.1,
+        y: Math.min(s.height - size * 1.3, s.height * 0.08 + s.layers.filter((l) => l.kind === "text").length * size * 2),
+        w: s.width * 0.8, h: Math.ceil(size * 1.3), rotation: 0, opacity: 1, text: "", fill: "#000000",
+        fontSize: size, font: "sans", mono: false, bold: false, wrap: true }));
+    startEdit(before); // ⌨️ そのまま打てる
+  },
+  rect: () => record(place(shape("rect"))),
+  ellipse: () => record(place(shape("ellipse"))),
+  triangle: () => record(place(shape("triangle"))),
+  arrow: () => record(place((s) => ({ id: uid("arrow"), kind: "arrow", name: "arrow", x: s.width * 0.25, y: s.height * 0.45,
+    w: s.width * 0.5, h: s.height * 0.1, rotation: 0, opacity: 1, fill: "#000000", stroke: "#000000", strokeWidth: 4,
+    headSize: 28, headPlacement: "tip", headStyle: "triangle" }))),
+  clock() {
+    const now = new Date();
+    record(place((s) => ({ id: uid("clock"), kind: "clock", name: "clock", x: s.width * 0.5 - s.height * 0.15, y: s.height * 0.35,
+      w: s.height * 0.3, h: s.height * 0.3, rotation: 0, opacity: 1, hour: now.getHours(), minute: now.getMinutes(),
+      fill: "#FFFFFF", stroke: "#183C42", strokeWidth: 4 })));
+  },
+  edit: () => startEdit(),
+  fill: () => restyle((l) => {
+    l.fill = nextColor(l.fill);
+    if (l.kind === "arrow") l.stroke = l.fill;
+  }),
+  stroke: () => restyle((l) => {
+    if (!("stroke" in l)) return;
+    l.stroke = nextColor(l.stroke);
+    if (l.kind === "arrow") l.fill = l.stroke;
+  }),
+  fade: () => restyle((l) => {
+    const steps = [1, 0.75, 0.5, 0.25];
+    l.opacity = steps[(steps.indexOf(steps.reduce((a, b) => (Math.abs(b - l.opacity) < Math.abs(a - l.opacity) ? b : a))) + 1) % steps.length];
+  }),
+  bold: () => restyle((l) => l.kind === "text" && ((l.bold = !l.bold), fit(l))),
+  font: () => restyle((l) => l.kind === "text" && ((l.font = l.font === "mono" ? "sans" : "mono"), fit(l))),
+  cw: () => restyle((l) => (l.rotation = (l.rotation + 15) % 360)),
+  ccw: () => restyle((l) => (l.rotation = (l.rotation - 15) % 360)),
+  upright: () => restyle((l) => (l.rotation = 0)),
+  inspect() { inspectorOpen = !inspectorOpen; },
+  grid() { gridOpen = !gridOpen; },
+  pages() {
+    pagesOpen = !pagesOpen; // 🗂️ 見るためのもの: ↩️ にも資料にも入らない
+  },
+  duplicate: () => record(place((s) => {
+    const l = C.clone(picked()), step = s.width / 40; // ⧉ 少しずらして手前に（1280 なら 32）
+    return Object.assign(l, { id: uid(l.kind), x: l.x + step, y: l.y + step });
+  })),
+  forward: () => order((i) => i + 1),
+  backward: () => order((i) => i - 1),
+  front: () => order((i, last) => last),
+  back: () => order(() => 0),
+  delete: () => change(() => {
+    slide().layers = slide().layers.filter((l) => l.id !== selected);
+    selected = null;
+  }),
+  undo: () => travel(past, future, 1),
+  "undo-2": () => travel(past, future, 2),
+  redo: () => travel(future, past, 1),
+  "redo-2": () => travel(future, past, 2),
+  smaller: () => scaleText(level - 1),
+  reset: () => scaleText(plain),
+  bigger: () => scaleText(level + 1),
+  "slide-add": () => change(() => {
+    if (deck.slides.length >= 20) throw Error("⚠️ 20");
+    deck.slides.splice(active + 1, 0, blank(slide().width, slide().height));
+    active += 1;
+    selected = null;
+  }),
+  "slide-copy": () => change(() => {
+    if (deck.slides.length >= 20) throw Error("⚠️ 20");
+    deck.slides.splice(active + 1, 0, C.clone(slide()));
+    active += 1;
+  }),
+  "slide-delete": () => change(() => {
+    if (deck.slides.length < 2) return;
+    deck.slides.splice(active, 1);
+    active = Math.min(active, deck.slides.length - 1);
+    selected = null;
+  }),
+  new: () => change(() => {
+    deck = { schema: D.SCHEMA, title: "Ironmate", slides: [blank()] };
+    active = 0;
+    level = plain;
+    textFactor = 1;
+    selected = null;
+  }),
+  open: () => toolbar.choose("open"), // 📥 a host or IronmateSlideStudio.act without a file: the toolbar's chooser
+  image: () => toolbar.choose("image"),
+  camera: () => toolbar.choose("camera"),
+  clipboard: () => importClipboard(),
+  markdown: () => toolbar.choose("markdown"),
+  "save-md"() {
+    const text = deck.slides.map(scene => scene.layers.filter(l => l.kind === "text")
+      .map(l => (l.name === "md-title" ? "# " : "") + l.text).join("\n\n")).join("\n\n---\n\n");
+    save("ironmate-slides.md", text + "\n", "text/markdown;charset=utf-8");
+  },
+  async "save-html"() {
+    const pages = [];
+    for (const [i, scene] of deck.slides.entries()) {
+      const svg = C.svg(scene, await slideSource(scene));
+      pages.push('<section><img alt="Slide ' + (i + 1) + '" src="data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) + '"></section>');
+    }
+    save("ironmate-slides.html", '<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+      + '<title>Ironmate Slides</title><style>body{margin:0;background:#ddd}main{max-width:1280px;margin:auto}section{margin:1em;break-after:page}section:last-child{break-after:auto}img{display:block;width:100%;height:auto}</style><main>'
+      + pages.join("\n") + "</main></html>", "text/html;charset=utf-8");
+  },
+  json: () => save("ironmate-slides.json", D.deckText(deck), "application/json"),
+  async svg() {
+    const s = slide();
+    save(`ironmate-slide-${active + 1}.svg`, C.svg(s, await slideSource(s)), "image/svg+xml");
+  },
+  async png() {
+    save(`ironmate-slide-${active + 1}.png`, await pagePng(), "image/png");
+  },
+  async base64() {
+    // 📋 このページの PNG を data URI で（Flutter など、📥 クリップボードにも）。コピーできない端末では .txt に保存
+    const { dataUri } = C.pngPayload(new Uint8Array(await (await pagePng()).arrayBuffer()));
+    try {
+      await navigator.clipboard.writeText(dataUri);
+      note("📤 ✅ 📋");
+    } catch {
+      save(`ironmate-slide-${active + 1}.base64.txt`, dataUri, "text/plain");
+      note("📤 ✅ 💾");
+    }
+  },
+  async pptx() {
+    note("📤 …");
+    const sources = new Map();
+    for (const s of deck.slides) {
+      const source = await slideSource(s);
+      for (const l of s.layers) if (needsMosaic(l)) sources.set(mosaicKey(l), source(l));
+    }
+    const result = await D.exportPptx(deck, (l) => D.layerPng(l, (x) => (needsMosaic(x) ? sources.get(mosaicKey(x)) : x.src)));
+    save("ironmate-slides.pptx", result.data, "application/vnd.openxmlformats-officedocument.presentationml.presentation");
+    note(`📤 ✅ ${result.slides}📄`);
+  },
+};
+const files = {
+  async image(file, destination = slide(), sampling = "smooth") {
+    const p = await C.picture(file, 1920); // 🖼️ 写真は 4MP・長辺 1920 まで縮めて PNG に（画像工房と同じ取り込み）
+    if (slide() !== destination) throw Error("スライドが切り替わりました。追加したいページで画像を選び直してください。");
+    const before = place((s) => {
+      const k = Math.min((s.width * 0.6) / p.w, (s.height * 0.6) / p.h);
+      return { id: uid("image"), kind: "image", name: "image", x: (s.width - p.w * k) / 2, y: (s.height - p.h * k) / 2,
+        w: p.w * k, h: p.h * k, rotation: 0, opacity: 1, src: p.src, cell: 1, levels: 256, sampling };
+    });
+    record(before);
+  },
+  pixels: (file) => files.image(file, slide(), "pixelated"), // ▦ ドット絵はくっきり拡大
+  async markdown(file) {
+    if (file.size > 256 * 1024) throw Error("Markdownは256 KiB以下です。");
+    openMarkdown(new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer()));
+  },
+  async open(file) {
+    // 📥 JSON: 全スライド、またはシーン 1 枚（画像工房・DRAgoWing のヒートマップ）を 1 ページの資料として。↩️ で前の資料へ
+    if (file.size > 32 * 1024 * 1024) throw Error("全スライドJSONは32MiB以下です。");
+    const data = JSON.parse(await file.text());
+    replaceDeck(data?.schema === C.SCHEMA ? { schema: D.SCHEMA, title: "Ironmate", slides: [data] } : data);
+  },
+};
+let busy = false;
+async function run(fn) {
+  if (busy) return false;
+  busy = true;
+  try {
+    await fn();
+    if (!/^📤/.test(status.text)) note("");
+    return true;
+  } catch (e) {
+    note(e.message, true, e.code);
+    return false;
+  } finally {
+    busy = false;
+    render();
+  }
+}
+function press(name, value) {
+  // 🧰 the one way in: a toolbar press (PySaiyanWeBoo's bindToolbar; 🔷 🎨 ↻ 📥 📤 open their candidates themselves), a picked
+  // 😊 (^^) (its face), a file 📥's chooser (the toolbar's) chose (its File: 画像 カメラ JSON) and IronmateSlideStudio.act — the same act
+  if (name !== "edit") finishEdit();
+  if (value instanceof Blob) return run(() => files[name === "camera" ? "image" : name](value)); // 📷 a photo is an image
+  if (value !== undefined) return run(() => record(stamp(value)));
+  if (acts[name]) return run(acts[name]);
+}
+const toolbar = PySaiyanWeBoo.bindToolbar($("slides-toolbar"), press);
+const pasteBox = $("slides-paste-text"), pasteDialog = $("slides-paste");
+async function acceptPaste(value) {
+  const ok = await run(async () => {
+    if (markdownData.test(value.trim())) openMarkdown(readMarkdownData(value));
+    else {
+      const {bytes, mime} = C.imageText(value);
+      await files.image(new Blob([bytes], {type: mime}));
+    }
+  });
+  if (ok) { pasteBox.value = ""; pasteDialog.close(); }
+  else $("slides-paste-status").textContent = $("slides-status").textContent;
+}
+pasteBox.addEventListener("paste", (event) => {
+  const value = event.clipboardData?.getData("text/plain");
+  if (!value) return;
+  event.preventDefault();
+  pasteBox.value = value;
+  acceptPaste(value);
+});
+$("slides-paste-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (event.submitter?.value === "cancel") { pasteBox.value = ""; pasteDialog.close(); }
+  else acceptPaste(pasteBox.value);
+});
+// A previous close event may be delivered after a new paste dialog is already open.
+pasteDialog.addEventListener("close", () => { if (!pasteDialog.open) pasteBox.value = ""; });
+// 🖱️ ファイルをスライドに落とす: JSON は 📥 JSON、ほかは 📥 画像（1 つ目だけ）
+stage.addEventListener("dragover", (e) => e.dataTransfer?.types.includes("Files") && e.preventDefault());
+stage.addEventListener("drop", (e) => {
+  const [file] = e.dataTransfer?.files ?? [];
+  if (!file) return;
+  e.preventDefault();
+  press(/json/i.test(file.type) || /\.json$/i.test(file.name) ? "open" : /\.(?:md|markdown)$/i.test(file.name) ? "markdown" : "image", file);
+});
+document.addEventListener("keydown", (e) => {
+  if (editing || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return; // ← → Home End: the pager's own keys
+  if ((e.key === "Delete" || e.key === "Backspace") && selected) run(acts.delete);
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") run(e.shiftKey ? acts.redo : acts.undo);
+});
+try {
+  const saved = localStorage.getItem(STORE);
+  if (saved) restore(saved);
+} catch {
+  deck = { schema: D.SCHEMA, title: "Ironmate", slides: [blank()] };
+}
+stage.style.setProperty("--k", stage.clientWidth / slide().width);
+PySaiyanWeBoo.bindLabels(); // 💻 To textual ⇄ 📱 To iconic: 絵文字（既定）と短い言葉を、同じページで切り替え（覚えておく）
+render();
+window.IronmateSlideStudio = {
+  get deck() {
+    return C.clone(deck);
+  },
+  get active() {
+    return active;
+  },
+  get selected() {
+    return selected;
+  },
+  get level() {
+    return level;
+  },
+  // 🧰 what a toolbar press runs, awaitable from Node or a host: act("undo"), act("emoji", "🌱"), act("image", file) (a File or Blob)
+  act: (name, value) => press(name, value),
+};
+})();"""
+
+
+def browser_matrix_html(report):
+    head = ''.join(f'<th scope="col">{escape(e)}</th>' for e in report['envs'])
+    cells = {(c['page'], c['env']): c for c in report['cells']}
+    body = []
+    for page in report['pages']:
+        row = [f'<th scope="row">{escape(page)}</th>']
+        for env in report['envs']:
+            cell = cells.get((page, env))
+            if cell is None:
+                row.append('<td class="missing">no screenshot</td>')
+                continue
+            diff = cell['difference']
+            note = 'reference' if env == report['reference'] else (
+                'no reference' if diff is None else f"MAE {diff['rgb_mae']:.1f}")
+            row.append(f'<td><img src="tiles/{escape(page)}/{escape(env)}.png" alt="{escape(page)} on '
+                       f'{escape(env)}" width="{report["tile"]["width"]}"><br>{note}<br>'
+                       f'{cell["width"]}x{cell["height"]}</td>')
+        body.append('<tr>' + ''.join(row) + '</tr>')
+    return ('<!doctype html><meta charset="utf-8"><title>Browser matrix</title><style>'
+            'body{font:13px system-ui,sans-serif;margin:16px}table{border-collapse:collapse}'
+            'th,td{border:1px solid #ccc;padding:4px;vertical-align:top;text-align:center}'
+            '.missing{background:#eee;color:#666}</style>'
+            f'<p>Reference: {escape(report["reference"])}. Differences are tile-level hints.</p>'
+            f'<table><tr><th></th>{head}</tr>{"".join(body)}</table>\n')
+
+
+
+def studio_quality_html(report):
+    rows=report['cases']; metrics_=['IoU','Aligned_IoU','Dice','Energy_Dice','Symmetric_Near_Field']
+    body=['<!doctype html><meta charset="utf-8"><title>Studio quality experiment</title><style>body{font:15px system-ui;margin:24px;color:#173b3b}table{border-collapse:collapse;font-size:12px}td,th{padding:5px;border:1px solid #ccd}img{width:110px;image-rendering:pixelated}svg{border:1px solid #ccd}button{margin:8px}</style><h1>Studio quality / compute observations</h1><p>Exploratory, no perceptual quality winner. Foreground: RGB distance from white >32 after alpha compositing. Alpha mask remains separate. null = undefined. Alignment radius = 2; shifts can clip. CPU timing excludes tracing; memory is traced Python allocations, not RSS. Images link to exact pixels.</p>']
+    # Separate scatter panels, never combine different metrics into one winner score.
+    for metric in ['IoU','Aligned_IoU','RGBA','Symmetric_Near_Field']:
+        xmax=max(c['cost']['foreground_alignment']['cpu_ms_median'] for c in rows)
+        dots=[]
+        for c in rows:
+            v=c['rgba_similarity'] if metric=='RGBA' else c['foreground'][metric]
+            x=45+400*c['cost']['foreground_alignment']['cpu_ms_median']/max(xmax,1e-9); y=225-180*v
+            memory=c['cost']['foreground_alignment']['python_peak_allocated_bytes']
+            color = "#c44867" if c["width"] == 128 else "#087d79"
+            dots.append(f'<circle cx="{x:.2f}" cy="{y:.2f}" r="{2+min(memory/300000,5):.2f}" fill="{color}" opacity=".65"><title>{escape(c["id"])}: {v:.6f}; {memory} allocated bytes; {c["png_bytes"]} PNG bytes</title></circle>')
+        body.append(f'<h2>{metric}</h2><svg viewBox="0 0 500 270" width="500" role="img" aria-label="{metric} versus foreground alignment CPU"><path d="M45 30V225H460" fill="none" stroke="#456"/><text x="4" y="35">1.0</text><text x="4" y="225">0.0</text>{"".join(dots)}<text x="45" y="252">CPU ms: 0 → {xmax:.2f}; red=128px, teal=64px</text></svg>')
+    body.append('<h2>Scores, cost and exact image pairs</h2><p>Click headers to sort. Size is compressed PNG bytes; raw bytes = width × height × 4. Boundary tolerance is not perceptual similarity.</p><table id="data"><thead><tr>'+''.join(f'<th onclick="sortTable({i})">{h}</th>' for i,h in enumerate(['case','reference','candidate','alpha IoU',*metrics_,'RGBA','dx,dy','clip','CPU ms¹','peak KiB¹','PNG bytes']))+'</tr></thead><tbody>')
+    for c in rows:
+        fg=c['foreground']; values=[escape(c['id']),f'<a href="{escape(c["reference_png"])}"><img src="{escape(c["reference_png"])}" alt="reference"></a>',f'<a href="{escape(c["candidate_png"])}"><img src="{escape(c["candidate_png"])}" alt="candidate"></a>',c['alpha']['IoU'],*[fg[m] for m in metrics_],c['rgba_similarity'],f'{fg["Alignment_dx"]},{fg["Alignment_dy"]}',c['recipe']['clipped_nonfill'],c['cost']['foreground_alignment']['cpu_ms_median'],c['cost']['foreground_alignment']['python_peak_allocated_bytes']/1024,c['png_bytes']]
+        body.append('<tr>'+''.join(f'<td>{v:.6f}</td>' if isinstance(v,float) else f'<td>{v if v is not None else "null"}</td>' for v in values)+'</tr>')
+    body.append('</tbody></table><p>¹ Foreground alignment API group, including mask scoring and proxy RGBA. Not the cost of Aligned IoU alone. All three measured API groups and CPU samples are in results.json.</p><script>function sortTable(n){let b=document.querySelector("tbody"),r=[...b.rows];r.sort((a,c)=>{let x=a.cells[n].textContent,y=c.cells[n].textContent;return x!==""&&y!==""&&Number.isFinite(+x)&&Number.isFinite(+y)?+x-+y:x.localeCompare(y)});r.forEach(x=>b.appendChild(x))}</script>')
+    return '\n'.join(body)
+
+
+
+
+def svg_raster_document(svg: bytes) -> bytes:
+    """Wrap trusted SVG bytes for viewport-sized browser rasterization."""
+    return b'<!doctype html><meta charset="utf-8"><style>html,body{margin:0;padding:0;overflow:hidden}svg{display:block}</style>' + svg
+
+
 if __name__ == "__main__":
     raise SystemExit(main())
 
