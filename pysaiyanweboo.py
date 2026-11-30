@@ -3173,6 +3173,12 @@ def page_overlay(model: str, actual: str | Path, *, site_root: Path | None = Non
                     last.on("response", response_seen)
                     last.on("requestfailed", lambda request: errors.add(f"{request.failure} {request.url}"))
                     last.on("pageerror", lambda error: errors.add(str(error)))
+                    last.add_init_script("""window.__pswbLoadErrors = [];
+                      addEventListener("error", event => {
+                        const el = event.target;
+                        if (el instanceof HTMLScriptElement || el instanceof HTMLLinkElement)
+                          window.__pswbLoadErrors.push(el.src || el.href);
+                      }, true);""")
                     if name == "model":
                         last.route(url, lambda route: route.fulfill(content_type="text/html; charset=utf-8", body=model),
                                    times=1)
@@ -3186,6 +3192,7 @@ def page_overlay(model: str, actual: str | Path, *, site_root: Path | None = Non
                     }""")
                     last.wait_for_function("Array.isArray(window.__pswbOverlayBroken)", timeout=15000)
                     errors.update(f"image decode {src}" for src in last.evaluate("window.__pswbOverlayBroken"))
+                    errors.update(f"resource load {src}" for src in last.evaluate("window.__pswbLoadErrors"))
                     found.extend(f"{width}px {name} {error.replace(origin, '')}" for error in sorted(errors))
                     frames.append(last.evaluate(read))
                     if name == "model":
