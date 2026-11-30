@@ -7603,7 +7603,7 @@ def test_settings_ends_with_the_restore_spell_in_eleven_languages():
     for name in ("saveText", "saveState", "spellText", "spellBytes"):
         assert module.count(f"function {name}(") == 1 and f"export function {name}(" in records
     lines = records[records.index("const KANA="):records.index("function layoutBits")].replace("export function ", "function ")
-    assert lines in module and "localStorage.length" not in module and "new CustomEvent('ui-spell'" in module
+    assert lines in module and "localStorage.length" not in module and "ui-spell" not in module   # 📜 a spell it cannot read goes nowhere
 
 
 def test_a_spell_restores_only_registered_keys_and_a_page_reads_only_its_schema():
