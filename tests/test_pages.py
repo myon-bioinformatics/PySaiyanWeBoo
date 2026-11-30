@@ -7215,6 +7215,14 @@ def test_one_way_to_copy_and_one_way_to_ask():
     assert {name for name, source in ui._JS.items() if "function askConfirm(" in source} == {"confirm.js", "formatlab.js", "imagestudio.js"}
     with pytest.raises(KeyError):
         ui._js_take("ui.js", "noSuchThing")
+    written = (ROOT / "pysaiyanweboo.py").read_text(encoding="utf-8")      # 🔗 the lines several modules share (_JS_LINES): written once,
+    for part, lines in ui._JS_LINES.items():                                # carried by every module that uses them, right after its comment
+        carriers = {name for name, source in ui._JS.items() if lines in source}
+        assert written.count(lines) == 1 and len(carriers) >= 2, (part, carriers)
+        top = len(copy) + len(ask) + sum(map(len, ui._JS_LINES.values()))   # nothing of the module's own comes before them
+        assert all(ui._JS[name].index(lines) <= ui._JS[name].index("*/") + 3 + top for name in carriers), part
+    assert ui._JS_LINES["pyStrip"].startswith("export const pyStrip=")
+    assert sum(source.count('new RegExp("^["+SPACE+"]+|["+SPACE+"]+$","g")') for source in ui._JS_LINES.values()) == 1   # one Python strip
 
 
 def test_confirm_is_a_button_and_a_sheet_with_confirm_and_cancel():
