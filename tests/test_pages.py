@@ -6873,6 +6873,7 @@ def args_for(name):
             "switch": (("Wi-Fi",), {"id": "wifi"}),
             "input": ((), {"id": "mail", "label": "メール"}),
             "stage": (('<svg viewBox="0 0 16 9"></svg>',), {"label": "Slide"}), "pager": ((5,), {"variant": "dpad"}),
+            "count-badge": (("🔔", 3), {"label": "通知"}),
             "revision": (("100", "120"), {}),
             "progress": (("Copy",), {"id": "copy", "value": 3, "maximum": 10}),
             "table": (({"columns": ["page", "chromium"], "rows": [["index", {"text": "pass", "status": "pass"}]], "row_headers": True},), {}),
@@ -10029,6 +10030,35 @@ def test_table_rows_carry_facets_and_badges_their_status():
                 lambda: ui.badge("x", status="warn")):
         with pytest.raises(ValueError):
             bad()
+
+def test_count_badge_puts_the_count_on_the_icon_and_says_how_many():
+    """🔔 count_badge_html (#269 投稿 2-13): the count as given (never rounded or capped); the accessible name is the label plus the count."""
+    assert ui.count_badge_html("🔔", 3, label="通知") == (
+        '<span class="ui-count-badge"><span class="ui-count-badge-icon" aria-hidden="true">🔔</span>'
+        '<span class="ui-count-badge-name">通知、3件</span>'
+        '<span class="ui-count-badge-count" aria-hidden="true">3</span></span>')
+    hostile = ui.count_badge_html("<b>", 0, label='"<x>"', id="news")
+    assert hostile.startswith('<span class="ui-count-badge" id="news">')
+    assert 'aria-hidden="true">&lt;b&gt;</span>' in hostile
+    assert '<span class="ui-count-badge-name">&quot;&lt;x&gt;&quot;、0件</span>' in hostile
+    assert '<span class="ui-count-badge-count" aria-hidden="true">0</span>' in hostile
+    assert ui.count_badge_html("📬", 1000, label="メール").count(">1000<") == 1          # not capped at 99+
+    assert ui.count_badge_html("🔔", 3, label="Alerts", name="{label}, {count}") == (
+        '<span class="ui-count-badge"><span class="ui-count-badge-icon" aria-hidden="true">🔔</span>'
+        '<span class="ui-count-badge-name">Alerts, 3</span>'
+        '<span class="ui-count-badge-count" aria-hidden="true">3</span></span>')
+    assert "<b>" not in ui.count_badge_html("🔔", 1, label="x", name="<b>{label}、{count}件</b>")
+    for args, kwargs in ((("🔔", -1), {"label": "x"}), (("🔔", True), {"label": "x"}), (("🔔", 1.5), {"label": "x"}),
+                         (("🔔", 0), {"label": ""}), ((" ", 0), {"label": "x"}), (("🔔", 0), {"label": "x", "id": "a b"}),
+                         (("", 0), {"label": "x"}), (("🔔", 0), {"label": 1}),
+                         (("🔔", 0), {"label": "x", "name": ""}), (("🔔", 0), {"label": "x", "name": "{label}"}),
+                         (("🔔", 0), {"label": "x", "name": "{count}件"}), (("🔔", 0), {"label": "x", "name": 1})):
+        with pytest.raises(ValueError):
+            ui.count_badge_html(*args, **kwargs)
+    sheet = ui.css_source("count-badge.css")
+    assert sheet in ui.bundled_css() and "#" not in sheet.replace("#{", "") and "animation" not in sheet and "transition" not in sheet
+    assert "clip-path:inset(50%)" in sheet and "min-width:44px;min-height:44px" in sheet
+    assert ui.COMPONENTS["count-badge"] == {"html": "count_badge_html", "css": ("count-badge.css",), "js": ()}
 
 def test_revision_strikes_the_old_value_and_says_old_and_new():
     """✏️ revision_html (#269 投稿 3-17): a del and an ins, with visually hidden labels so a screen reader tells old from new."""

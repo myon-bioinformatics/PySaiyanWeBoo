@@ -2144,6 +2144,32 @@ def badge(text: str, *, status: str | None = None) -> str:
     return f'<span class="ui-tag{" ui-" + status if status else ""}">{escape(text)}</span>'
 
 
+def count_badge_html(icon: str, count: int, *, label: str, id: str | None = None, name: str = "{label}、{count}件") -> str:
+    """🔔 An icon with a count on it (#269 投稿 2-13): the count is written as given (never rounded or capped). The accessible
+    name comes from ``name`` (default ``{label}、{count}件``), so a screen reader hears how many; the icon is aria-hidden. CSS only."""
+    if type(count) is not int or count < 0:
+        raise ValueError("a count is an integer of 0 or more")
+    if not all(isinstance(text, str) and text.strip() for text in (icon, label)):
+        raise ValueError("a count badge needs an icon and a label")
+    if not isinstance(name, str) or "{label}" not in name or "{count}" not in name or not name.strip():
+        raise ValueError("a count badge name is a pattern with {label} and {count}")
+    identity = f' id="{_element_id(id)}"' if id is not None else ""
+    spoken = escape(name).replace("{count}", str(count)).replace("{label}", escape(label))
+    return (f'<span class="ui-count-badge"{identity}>'
+            f'<span class="ui-count-badge-icon" aria-hidden="true">{escape(icon)}</span>'
+            f'<span class="ui-count-badge-name">{spoken}</span>'
+            f'<span class="ui-count-badge-count" aria-hidden="true">{count}</span></span>')
+
+
+_CSS["count-badge.css"] = (
+    "@layer components{.ui-count-badge{position:relative;display:inline-flex;align-items:center;justify-content:center;"
+    "min-width:44px;min-height:44px;padding:4px;vertical-align:middle}"
+    ".ui-count-badge-icon{font-size:1.5rem;line-height:1}"
+    ".ui-count-badge-count{position:absolute;top:0;right:0;min-width:1.25em;padding:.1em .35em;border-radius:999px;"
+    "background:var(--ui-danger);color:var(--ui-panel);font-size:.75rem;font-variant-numeric:tabular-nums;line-height:1.2;text-align:center}"
+    ".ui-count-badge-name{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}"
+    "@media(forced-colors:active){.ui-count-badge-count{background:Mark;color:Canvas;border:1px solid CanvasText}}}\n")
+
 def revision_html(old: str, new: str, *, old_label: str = "旧", new_label: str = "新", id: str | None = None) -> str:
     """✏️ The old value struck through and the new value beside it (#269 投稿 3-17): a ``<del>`` and an ``<ins>``. A visually hidden
     label on each so a screen reader tells them apart (browsers often do not announce del/ins themselves). Text is escaped. CSS only."""
@@ -6960,6 +6986,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     # Specs and keyword arguments pass through to the builder.
     "dial": {"html": "dial_html", "css": ("dial.css",), "js": ("dial.js",)},
     "skeleton": {"html": "skeleton_html", "css": ("skeleton.css",), "js": ()},
+    "count-badge": {"html": "count_badge_html", "css": ("count-badge.css",), "js": ()},
     "revision": {"html": "revision_html", "css": ("revision.css",), "js": ()},
     "gaze-avatar": {"html": "gaze_avatar_html", "css": ("gaze_avatar_css",), "js": ("gaze-avatar.js",)},
     "stage": {"html": "stage_html", "css": ("stage.css",), "js": ()},
