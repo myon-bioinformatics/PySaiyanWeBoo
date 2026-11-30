@@ -7134,7 +7134,8 @@ _JS["current-item.js"] = """export function setCurrentItem(list, index) {
 COMPONENTS: dict[str, dict[str, Any]] = {
     "current-item": {"html": "current_items_html", "css": ("current-item.css",), "js": ("current-item.js",)},
     # name: html builder, stylesheets (a css_source name, or a builder in _COMPONENT_CSS), module names (js_source), "mount" when the module
-    # does not bind itself on load, "spec" when the builder wants a checked spec, and "classic" for a classic script (not an ES module).
+    # does not bind itself on load, "spec" when the builder wants a checked spec, "classic" for a classic script (not an ES module), and "title" for
+    # the tab of component_document()'s page (else the component's name).
     # Specs and keyword arguments pass through to the builder.
     "dial": {"html": "dial_html", "css": ("dial.css",), "js": ("dial.js",)},
     "skeleton": {"html": "skeleton_html", "css": ("skeleton.css",), "js": ()},
@@ -7156,33 +7157,33 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "switch": {"html": "switch_html", "css": ("switch.css",), "js": ("switch.js",)},
     "input": {"html": "input_field", "css": ("input.css",), "js": ("input.js",)},
     "toolbar": {"html": "toolbar_html", "css": ("toolbar.css",), "js": ("ui.js",), "spec": "toolbar_validate"},
-    "coordinates": {"html": "coordinates_html", "css": ("coordinates.css",), "js": ("coordinates.js",)},
-    "door": {"html": "door_html", "css": ("door.css",), "js": ("door.js",)},
+    "coordinates": {"html": "coordinates_html", "title": "Coordinates", "css": ("coordinates.css",), "js": ("coordinates.js",)},
+    "door": {"html": "door_html", "title": "Door-to-Door", "css": ("door.css",), "js": ("door.js",)},
     "toast": {"html": "toast_html", "css": ("toast.css",), "js": ("toast.js",)},
     "sheet": {"html": "sheet_html", "css": ("sheet.css",), "js": ("sheet.js",)},
     "confirm": {"html": "confirm_html", "css": ("sheet.css", "confirm.css"), "js": ("sheet.js", "confirm.js")},
     "tabs": {"html": "tabs_html", "css": ("tabs_css",), "js": ()},
     "chrome": {"html": "chrome_html", "css": ("chrome.css",), "js": ("chrome.js",), "mount": "bindChrome();"},
     "views": {"html": "views_html", "css": ("views_css",), "js": ("views.js",), "mount": "bindViews();"},
-    "playground": {"html": "playground_html", "css": ("playground.css",), "js": ("playground.js",)},
+    "playground": {"html": "playground_html", "title": "Playground", "css": ("playground.css",), "js": ("playground.js",)},
     "bubble": {"html": "bubble_html", "css": ("bubble.css",), "js": ()},
-    "report": {"html": "report_html", "css": ("report.css",), "js": ("report.js",)},
-    "formatlab": {"html": "formatlab_html", "css": ("formatlab.css", "tabs_css"), "js": ("formatlab.js",)},
-    "pylab": {"html": "pylab_html", "css": ("pylab.css",), "js": ("async-task.js", "pylab.js"),
+    "report": {"html": "report_html", "title": "Test report", "css": ("report.css",), "js": ("report.js",)},
+    "formatlab": {"html": "formatlab_html", "title": "🗃️ 形式変換・検証", "css": ("formatlab.css", "tabs_css"), "js": ("formatlab.js",)},
+    "pylab": {"html": "pylab_html", "title": "🐍 Python の実験台", "css": ("pylab.css",), "js": ("async-task.js", "pylab.js"),
               "imports": {"async-task.js": ("workerClient",)},
               "mount": 'for (const root of document.querySelectorAll("[data-ui-pylab]:not([data-pylab-mounted])")) {'
                        'bindPylab(root, {workerClient}); root.dataset.pylabMounted = "";}'},
     "journal": {"html": "journal_html", "css": ("journal.css",), "js": ("journal.js",)},
     "rows": {"html": "rows_html", "css": ("rows.css",), "js": ("rows.js",)},
-    "mcp": {"html": "mcp_html", "css": ("mcp.css",), "js": ("mcp.js",)},
+    "mcp": {"html": "mcp_html", "title": "MCP lab", "css": ("mcp.css",), "js": ("mcp.js",)},
     "conclusion": {"html": "conclusion_html", "css": ("conclusion.css",), "js": ()},
-    "screens": {"html": "screens_html", "css": ("screens.css",), "js": ("screens.js",)},
-    "patterns": {"html": "patterns_html", "css": ("patterns.css",), "js": ("patterns.js",)},
-    "imagestudio": {"html": "imagestudio_html", "css": ("imagestudio.css",), "js": ("imagestudio.js",)},
-    "shelf": {"html": "shelf_html", "css": ("shelf.css",), "js": ("shelf.js",)},
-    "photo": {"html": "photo_html", "css": ("photo.css",), "js": ("photo.js",)},
+    "screens": {"html": "screens_html", "title": "198 screens", "css": ("screens.css",), "js": ("screens.js",)},
+    "patterns": {"html": "patterns_html", "title": "792 patterns", "css": ("patterns.css",), "js": ("patterns.js",)},
+    "imagestudio": {"html": "imagestudio_html", "title": "Image studio", "css": ("imagestudio.css",), "js": ("imagestudio.js",)},
+    "shelf": {"html": "shelf_html", "title": "Clipboard shelf", "css": ("shelf.css",), "js": ("shelf.js",)},
+    "photo": {"html": "photo_html", "title": "Photo studio", "css": ("photo.css",), "js": ("photo.js",)},
     "notice": {"html": "notice_html", "css": ("notice.css",), "js": ()},
-    "studio": {"html": "studio_html", "css": ("studio.css",), "js": ("composition.js", "studio-audio.js")},
+    "studio": {"html": "studio_html", "title": "Composition studio", "css": ("studio.css",), "js": ("composition.js", "studio-audio.js")},
     "source": {"html": "source_panel_html", "css": ("source.css",), "js": ("source.js",)},
     "chat": {"html": "chat_html", "css": ("chat.css", "busy.css"), "js": ("chat.js",)},   # busy.css: its gauge is the shared progress bar
     "showcase": {"html": "showcase_html", "css": ("showcase_css",), "js": ("ui.js", "records.js"), "mount": "bindTheme();bindToggles();bindCopy();", "spec": "showcase_validate"},
@@ -7204,10 +7205,15 @@ _COMPONENT_CSS = {"showcase_css": lambda *a: showcase_css(showcase_validate(a[0]
 
 def component_parts(name: str, /, *args: Any, module_base: str | None = None, **kwargs: Any) -> dict[str, str]:
     """``{"html", "css", "js"}`` of one component of COMPONENTS: the HTML its builder makes from ``args``/``kwargs`` (a spec, a dial's numbers),
-    the stylesheet text it needs beyond bundled_css(), and the module source that binds it (it mounts itself when the page loads).
-    Another repository that vendors pysaiyanweboo.py calls this from Python and places the three where its page wants them.
-    With ``module_base`` (relative to the final document or site-root relative), import the component's declared dependencies
-    from ``module_base/js/``. The host serves the matching files. Other component source stays inline."""
+    every stylesheet it needs (its own sheets too, though bundled_css() holds them: add_part() puts it on a page without the bundle), and the
+    module source that binds it (it mounts itself when the page loads). Another repository calls this from Python and places the three where
+    its page wants them. With ``module_base`` (relative to the final document or site-root relative), import the component's declared
+    dependencies from ``module_base/js/``. The host serves the matching files. Other component source stays inline."""
+    return _component_parts(name, args, kwargs, module_base=module_base, bundled=False)
+
+
+def _component_parts(name: str, args: tuple[Any, ...], kwargs: dict[str, Any], *, module_base: str | None, bundled: bool) -> dict[str, str]:
+    """component_parts(); with ``bundled`` the page already holds bundled_css(), so only the sheets a builder makes are added."""
     try:
         part = COMPONENTS[name]
     except KeyError:
@@ -7215,12 +7221,12 @@ def component_parts(name: str, /, *args: Any, module_base: str | None = None, **
     if part.get("spec") and args:
         args = (globals()[part["spec"]](args[0]), *args[1:])
     html = globals()[part["html"]](*args, **kwargs)
-    css = "".join(_COMPONENT_CSS[n](*args) if n in _COMPONENT_CSS else css_source(n) for n in part["css"])
+    css = "".join(_COMPONENT_CSS[n](*args) if n in _COMPONENT_CSS else "" if bundled else css_source(n) for n in part["css"])
     imports = part.get("imports", {})
     js = "".join(_shared_module_import(module_base, n, imports[n]) if module_base is not None and n in imports
                  else js_source(n) for n in part["js"])
     if name == "chrome" and "data-ui-chat" in html:                    # 💬 a chat among the header's emoji: the chat's and the sheet's styles and scripts too
-        css = css + "".join(css_source(n) for n in (*COMPONENTS["chat"]["css"], *COMPONENTS["sheet"]["css"]))
+        css = css + ("" if bundled else "".join(css_source(n) for n in (*COMPONENTS["chat"]["css"], *COMPONENTS["sheet"]["css"])))
         js = js_source("chat.js") + "\n" + js_source("sheet.js") + "\n" + js
     return {"html": html, "css": css, "js": js + ("\n" + part["mount"] + "\n" if part.get("mount") else "")}
 
@@ -7260,14 +7266,16 @@ def _component_main(args: Any) -> str:
     return json.dumps(parts, ensure_ascii=False) + "\n" if args.part == "json" else parts[args.part]
 
 
-def component_document(name: str, /, *args: Any, document_title: str | None = None, theme: str = "modern", **kwargs: Any) -> str:
-    """One page around a component: bundled_css() plus its stylesheet, its HTML in ``<main class="ui-page">``, its module inline
-    by default. Pass ``module_base`` as for component_parts() to load declared dependencies from local assets.
-    ``document_title`` is the tab's title (default: the builder's ``title`` keyword, else the component's name)."""
-    parts = component_parts(name, *args, **kwargs)
+def component_document(name: str, /, *args: Any, document_title: str | None = None, theme: str = "modern", module_base: str | None = None,
+                       **kwargs: Any) -> str:
+    """📄 The one way to make a page of one component: bundled_css() (plus any sheet its builder makes), its HTML in
+    ``<main class="ui-page">``, its module inline by default (``module_base`` as for component_parts(): declared dependencies from local
+    assets). ``document_title`` is the tab's title (default: the builder's ``title`` keyword, else the component's ``title``, else its name).
+    ``component_document("photo")``, ``component_document("door", spec)``, ``component_document("patterns", bridge=…)``."""
+    parts = _component_parts(name, args, kwargs, module_base=module_base, bundled=True)
     script = ("<script>" + parts["js"] + "</script>" if COMPONENTS[name].get("classic") else module_script(parts["js"])) if parts["js"] else ""
     return render_document(trusted_html='<main class="ui-page">' + parts["html"] + "</main>" + script,
-                           title=document_title or kwargs.get("title") or name, theme=theme, css=bundled_css() + parts["css"])
+                           title=document_title or kwargs.get("title") or COMPONENTS[name].get("title") or name, theme=theme, css=bundled_css() + parts["css"])
 
 
 # --- 🎬 A capture overlay (#269): what a recorder shows over the page while it shoots GIF demos and screenshots ---------------------------
@@ -7314,7 +7322,7 @@ def capture_overlay_html(*, id: str = "capture", step: int = 0, steps: int = 1, 
     grid = f'<div class="ui-capture-grid">{"".join(cells)}</div>' if cells else ""
     clock = capture_elapsed(elapsed_ms)
     return (f'<aside class="ui-capture" id="{key}" aria-label="{escape(label, quote=True)}" data-ui-capture>'
-            f'<div class="ui-capture-bar"><span class="ui-tag ui-capture-live" data-ui-capture-live{"" if live else " hidden"}>● LIVE</span>'
+            f'<div class="ui-capture-bar"><span class="ui-capture-live" data-ui-capture-live{"" if live else " hidden"}>● LIVE</span>'
             f'<span class="ui-capture-status" role="status">Step <b data-ui-capture-step>{step}/{steps}</b> · '
             f'<b data-ui-capture-elapsed>{clock}</b></span>'
             f'<span class="ui-capture-detect" data-ui-capture-detect data-state="{detection}">{CAPTURE_DETECTION[detection]}</span>'
@@ -7337,7 +7345,7 @@ _CSS["capture.css"] = (
     "@layer components{.ui-capture{position:fixed;z-index:50;inset:auto 0 0 0;max-height:60vh;overflow:auto;background:var(--ui-panel);color:var(--ui-fg);"
     "border-top:2px solid var(--ui-accent);padding:8px 12px;box-shadow:0 -2px 8px #0003}"
     ".ui-capture-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}.ui-capture-status{font-variant-numeric:tabular-nums}"
-    ".ui-capture-live{background:#b71c1c;color:#fff;border-color:#b71c1c;font-weight:700}.ui-capture-live[hidden]{display:none}"
+    ".ui-capture-live{padding:.1rem .4rem;border:1px solid #b71c1c;background:#b71c1c;color:#fff;font-weight:700}"
     ".ui-capture-detect{font-weight:600;padding-inline-start:6px;border-inline-start:4px solid var(--ui-border)}"
     ".ui-capture-detect[data-state=found]{border-inline-start-color:var(--ui-accent)}.ui-capture-detect[data-state=missing]{border-inline-start-color:var(--ui-danger)}"
     ".ui-capture-hide{margin-inline-start:auto;min-height:44px;min-width:44px}"
@@ -7865,12 +7873,6 @@ def coordinates_html(spec: Any = None) -> str:
             f'<label for="{key}-radius">{w("custom_radius")}</label><input class="ui-input" id="{key}-radius" data-radius type="number" min="1" step="any" value="500">'
             f'<label for="{key}-zoom">{w("zoom")}</label><input class="ui-input" id="{key}-zoom" data-zoom type="number" min="0" max="22" step="1" value="16">'
             f'{opens}{acts}{text}{note}{near}{pins}{out}</section>')
-
-
-def coordinates_document(spec: Any = None, *, theme: str = "modern") -> str:
-    """A single-file page for the coordinate tool (``spec``: ``coordinates_validate``)."""
-    return render_document(trusted_html='<main class="ui-page">' + coordinates_html(spec) + "</main>" + module_script(_JS["coordinates.js"]), title="Coordinates",
-                           theme=theme, css=bundled_css())
 
 
 # --- Photo studio: import rules, image format sniffing, EXIF orientation, frame and stamp geometry, undo history ------------------------------
@@ -8890,11 +8892,6 @@ def photo_html() -> str:
             '<pre class="ui-output" data-check-out></pre></details></section>')
 
 
-def photo_document(*, theme: str = "modern") -> str:
-    """A single-file page for the photo studio."""
-    return render_document(trusted_html='<main class="ui-page">' + photo_html() + "</main>" + module_script(_JS["photo.js"]), title="Photo studio", theme=theme, css=bundled_css())
-
-
 # --- Platform adapters: where each page is checked on a real browser (browser-test-kit's btk-platform-adapter/1) --------------------------------
 # browser-test-kit's platform_probe.py opens a page in an OS x browser x device environment, checks that its key elements fit the screen without overflow, overlap
 # or clipping at several widths, and that a real click (a tap on touch profiles) changes one thing the page promises. The adapter says only what is app-owned:
@@ -9243,12 +9240,6 @@ def studio_html() -> str:
             '<textarea class="ui-input" id="studio-notes" rows="2" data-notes>C3 D3 C3 D3 G3 A3 G3 C4</textarea><ol class="ui-studio-bars" data-bars></ol>'
             '<h3>Song seed</h3><div class="ui-studio-row"><button class="ui-button" type="button" data-new-seed>New song seed</button></div>'
             '<p class="ui-studio-chords" data-seed-out>Press the button for a key, tempo, time signature and progression.</p></section>')
-
-
-def studio_document(*, theme: str = "modern") -> str:
-    """A single-file page for the composition studio."""
-    return render_document(trusted_html='<main class="ui-page">' + studio_html() + "</main>" + module_script(_JS["composition.js"]) + module_script(_JS["studio-audio.js"]), title="Composition studio",
-                           theme=theme, css=bundled_css())
 
 
 # --- Door-to-Door and emoji transitions: one emoji per page, a go/return notation, a seeded draw, a pull-down ----------------------------
@@ -9743,7 +9734,6 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
                 or any(not isinstance(key, str) or not key or len(key) > 256 for key in spell["keys"])
                 or len(set(spell["keys"])) != len(spell["keys"])):
             raise ValueError("spell requires a scope token and 1..256 distinct storage keys")
-        spell = {"scope": spell["scope"], "keys": list(spell["keys"])}
     return {"id": chrome_id, "spell": spell, "lang": spec.get("lang", "ja"), "words": words, "board": board, "home": None if spec.get("home") is None else _chrome_href(spec["home"]),
             "places": [{"label": _chrome_text(p["label"], "label", 40), "href": _chrome_href(p["href"])} for p in places],
             "tools": _chrome_tools(spec.get("tools", {})),
@@ -10058,12 +10048,6 @@ def chrome_html(spec: Any = None) -> str:
                     f'<div data-chrome-slot="more">{_chrome_rows_html(view["screen"])}</div></template>' for name, view in chrome["views"].items())
     return (f'<div class="ui-chrome ui-world-head" id="{chrome["id"]}-chrome" data-ui-chrome lang="{chrome["lang"]}"{words}{hides(chrome["replaces"])}>{shown}'
             f'<nav class="ui-world-tools">{head}</nav><div class="ui-world-side">{side}</div>{views}{auto}</div>')
-
-
-def door_document(spec: Any, *, theme: str = "modern") -> str:
-    """A single-file page for a door."""
-    return render_document(trusted_html='<main class="ui-page">' + door_html(spec) + "</main>" + module_script(_JS["door.js"]), title="Door-to-Door",
-                           theme=theme, css=bundled_css())
 
 
 # --- 💬 Chat: bubbles in a log, a box that sends on Enter, chips that send their text, and emoji reactions on every bubble ----------------------
@@ -10562,12 +10546,6 @@ def playground_html() -> str:
             '<button class="ui-irony-handle" type="button" data-irony-handle aria-label="Drag to move message" title="Drag to move message">⠿</button>'
             '<p class="ui-irony-text" data-irony-text></p><p class="ui-irony-tone ui-muted" data-irony-tone></p></div></div>'
             '<p><button class="ui-button" type="button" data-irony-next>New irony</button></p></section>')
-
-
-def playground_document(*, theme: str = "modern") -> str:
-    """A single-file page for the playground."""
-    return render_document(trusted_html='<main class="ui-page">' + playground_html() + "</main>" + module_script(_JS["playground.js"]), title="Playground",
-                           theme=theme, css=bundled_css())
 
 
 # --- Test reports: JUnit evidence, Flutter machine events, outcome tallies, failure history and the allowlisted runners -----------------
@@ -11247,11 +11225,6 @@ def report_html() -> str:
             '<div data-report-out></div></section>')
 
 
-def report_document(*, theme: str = "modern") -> str:
-    """A single-file page for the test report."""
-    return render_document(trusted_html='<main class="ui-page">' + report_html() + "</main>" + module_script(_JS["report.js"]), title="Test report", theme=theme, css=bundled_css())
-
-
 # --- Format lab: one text's round trip in the page (its format, a static check, Markdown → HTML with the references it names, UTF-8 Base64 there and back,
 # the line diff of the two) and its verification record; the documents are kept in the browser and go out and in as version 1 JSON. -------------------
 # Absorbs the parent repository's tools/format-lab (its index.html, app.js, formats.js and style.css): the page is this component, its CLIs (inspect_format.py,
@@ -11518,11 +11491,6 @@ def formatlab_html(*, title: str = "🗃️ 形式変換・検証", files: dict[
             '<label>ファイル名 <input class="ui-input" data-fl-name value="untitled.md" required></label>'
             '<label>UTF-8 のファイルから <input class="ui-input" type="file" data-fl-file></label>'
             '<p><button class="ui-button" value="cancel" formnovalidate>✖️</button> <button class="ui-button" value="ok">➕ 追加</button></p></form></dialog></section>')
-
-
-def formatlab_document(*, title: str = "🗃️ 形式変換・検証", files: dict[str, str] | None = None, theme: str = "modern") -> str:
-    """A single-file page for the format lab (``component_document("formatlab", …)``)."""
-    return component_document("formatlab", title=title, files=files, document_title=title, theme=theme)
 
 
 _CSS["formatlab.css"] = '@layer components{.ui-formatlab{display:grid;gap:8px}.ui-formatlab h2,.ui-formatlab h3{margin:0}.ui-formatlab-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.ui-formatlab-bar h2{flex:1 1 auto}.ui-formatlab-stages{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0;padding:0}.ui-formatlab-stages li{border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:0 8px}.ui-formatlab-stages li+li::before{content:"→ "}.ui-formatlab-split{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}.ui-formatlab-split section{display:grid;gap:8px;align-content:start}.ui-formatlab textarea{width:100%;box-sizing:border-box;min-height:240px;font-family:ui-monospace,monospace}.ui-formatlab .fl-slide{border-bottom:1px solid var(--ui-border);padding:8px 0}.ui-formatlab pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}.ui-formatlab-preview{border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:8px;min-height:240px;overflow:auto}.ui-formatlab-refs{display:grid;gap:8px}.ui-formatlab-ref{display:grid;gap:8px;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center}.ui-formatlab-ref code{overflow-wrap:anywhere}.ui-formatlab-fields{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}.ui-formatlab-fields label{display:grid;gap:8px}.ui-formatlab-deck img{max-width:100%}.ui-formatlab label.ui-button{cursor:pointer}@media(max-width:480px){.ui-formatlab-ref{grid-template-columns:1fr}}}'
@@ -12000,11 +11968,6 @@ def pylab_html(*, sources: str, module: str, pyodide: str, presets: Sequence[Map
             f' aria-label="{escape(text_label, quote=True)}"></textarea><div class="ui-pylab-row">'
             f'<label>📂 <input class="ui-input" type="file" accept="{escape(accept, quote=True)}" data-pylab-file></label>'
             '<button class="ui-button" type="button" data-pylab-load disabled>✅ 適用</button></div></details></section>')
-
-
-def pylab_document(*, title: str = "🐍 Python の実験台", theme: str = "modern", **kwargs: Any) -> str:
-    """A single-file page for a Python lab (``component_document("pylab", …)``)."""
-    return component_document("pylab", title=title, document_title=title, theme=theme, **kwargs)
 
 
 _CSS["pylab.css"] = ("@layer components{.ui-pylab{display:grid;gap:8px}.ui-pylab h2{margin:0}"
@@ -13238,11 +13201,6 @@ def mcp_html() -> str:
             '<h3>OAuth metadata</h3><fieldset class="ui-mcp-kind"><legend>Document</legend><label><input type="radio" name="mcp-meta-kind" value="server" checked> Authorization server</label>'
             '<label><input type="radio" name="mcp-meta-kind" value="resource"> Protected resource</label></fieldset>'
             f'<label for="mcp-meta">JSON</label><textarea class="ui-input" id="mcp-meta" data-mcp-meta spellcheck="false" rows="8">{sample}</textarea><pre data-mcp-meta-out></pre></section>')
-
-
-def mcp_document(*, theme: str = "modern") -> str:
-    """A single-file page for the MCP lab."""
-    return render_document(trusted_html='<main class="ui-page">' + mcp_html() + "</main>" + module_script(_JS["mcp.js"]), title="MCP lab", theme=theme, css=bundled_css())
 
 
 # --- Pattern references: the portable processing behind flutter_navigation_basic's 792-pattern catalogue ---------------------------------------
@@ -17085,11 +17043,6 @@ def screens_html() -> str:
             '<div class="ui-screens-gallery" data-screens-native></div></section>')
 
 
-def screens_document(*, theme: str = "modern") -> str:
-    """A single-file page for the screens."""
-    return render_document(trusted_html='<main class="ui-page">' + screens_html() + "</main>" + module_script(_JS["screens.js"]), title="198 screens", theme=theme, css=bundled_css())
-
-
 _SCREENS_PAGE_SRC = r"""export const {ScreenError,screenLocale,screenText,screenRow,screensCatalogue,screenTemplate,screenSearch,screenRoute,screenInitial,screenStep,screenTemplateView,screenCatalogView,screenView,screenHub,screenLinksView,nativeInitial,nativeStep,nativeView,nativeParallel,screensRun,LOCALES,BCP47,RTL_LOCALES,NATIVE_NUMBERS,PARALLEL_NUMBERS,INTERACTIVE_NUMBERS,SCREEN_COUNT}=pswbScreensCore;
 const el=(tag,props={},...kids)=>{const e=document.createElement(tag);for(const[k,v]of Object.entries(props)){if(v===false||v===null||v===undefined)continue;if(k==="text")e.textContent=v;else e.setAttribute(k,v===true?"":v)}e.append(...kids);return e};
 const WORKER_SOURCE='onmessage=e=>{let t=0;for(const x of e.data)t+=x*x;postMessage({total:t,off:typeof WorkerGlobalScope!=="undefined"&&self instanceof WorkerGlobalScope})}';
@@ -17423,11 +17376,6 @@ def patterns_html(bridge: str | None = None) -> str:
             '<div class="ui-patterns-bar"><button class="ui-button" type="button" data-patterns-run>Run</button> <button class="ui-button" type="button" data-patterns-example>Example</button></div>'
             '<p class="ui-patterns-status" role="status" aria-live="polite" data-patterns-status></p><pre data-patterns-result></pre>'
             + note + '</section>')
-
-
-def patterns_document(*, theme: str = "modern", bridge: str | None = None) -> str:
-    """A single-file page for the patterns; with ``bridge`` it talks to the Python bridge of ``--pattern-serve`` for the families that stay in Python."""
-    return render_document(trusted_html='<main class="ui-page">' + patterns_html(bridge) + "</main>" + module_script(_JS["patterns.js"]), title="792 patterns", theme=theme, css=bundled_css())
 
 
 # --- The pattern bridge: the references over loopback HTTP, for the pages that cannot run them -------------------------------------------------------------------
@@ -17858,7 +17806,7 @@ def pattern_bridge(port: int = PATTERN_BRIDGE_PORT, allow_origins: Any = ()) -> 
     server.daemon_threads = True
     server.allowed_origins = origins
     server.mock_auth = MockAuthHandler()
-    server.page = patterns_document(bridge=PATTERN_BRIDGE_PREFIX).encode("utf-8")
+    server.page = component_document("patterns", bridge=PATTERN_BRIDGE_PREFIX).encode("utf-8")
     return server
 
 
@@ -20000,11 +19948,6 @@ def imagestudio_html() -> str:
             + '<p class="ui-muted">A history file can hold your images. Check it before you share it.</p></details></section>')
 
 
-def imagestudio_document(*, theme: str = "modern") -> str:
-    """A single-file page for the image studio."""
-    return render_document(trusted_html='<main class="ui-page">' + imagestudio_html() + "</main>" + module_script(_JS["imagestudio.js"]), title="Image studio", theme=theme, css=bundled_css())
-
-
 # --- Clipboard shelf: classify what was pasted, read image text strictly, build a prompt or a bundle -----------------------------------
 # Absorbs flutter_navigation_basic's Clipboard Shelf and prompt workbench (lib/shared/widgets/clipboard_shelf.dart, clipboard_prompt_workbench.dart,
 # lib/shared/clipboard/base64_image_bridge.dart). The image rules are checked against Ironmate's 19 Base64 cases
@@ -20677,7 +20620,8 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
 
 
 def shelf_html() -> str:
-    """The shelf and prompt workbench as semantic HTML: one text box, radio filters and order, a list the page fills, a prompt preview."""
+    """The shelf and prompt workbench as semantic HTML: one text box, radio filters and order, a list the page fills, a prompt preview;
+    then the temporary clipboard (tempclip_html()), which shelf.js binds too."""
     radio = lambda group, name, label, checked=False: (f'<input class="ui-shelf-radio" type="radio" name="shelf-{group}" id="shelf-{group}-{name}" value="{name}"'
                                                        f'{" checked" if checked else ""}><label for="shelf-{group}-{name}">{label}</label>')
     kinds = radio("kind", "all", "All", True) + "".join(radio("kind", k, label) for k, label in zip(SHELF_KINDS, ("Text", "URL", "Markdown", "Image")))
@@ -20699,7 +20643,7 @@ def shelf_html() -> str:
             f'<details class="ui-shelf-workbench"><summary>Prompt workbench</summary>{fields}'
             '<div class="ui-shelf-actions"><button class="ui-button" type="button" data-shelf-attach>Attach an image from the shelf</button>'
             '<button class="ui-button" type="button" data-shelf-copy-prompt>Copy prompt</button></div>'
-            '<pre class="ui-output" data-shelf-prompt aria-live="polite"></pre></details></section>')
+            '<pre class="ui-output" data-shelf-prompt aria-live="polite"></pre></details></section>' + tempclip_html())
 
 
 def tempclip_html() -> str:
@@ -20710,12 +20654,6 @@ def tempclip_html() -> str:
             '<button class="ui-button" type="button" data-tc-clear disabled>Clear</button></div><label for="tempclip-input">Or type or paste text to save</label>'
             '<textarea class="ui-input" id="tempclip-input" rows="2" data-tc-input></textarea><p><button class="ui-button" type="button" data-tc-save-text>Save this text</button></p>'
             '<p class="ui-muted" role="status" aria-live="polite" data-tc-status></p><p class="ui-muted" data-tc-empty>' + m["empty"] + '</p><ol class="ui-tempclip-list" data-tc-list></ol></section>')
-
-
-def shelf_document(*, theme: str = "modern") -> str:
-    """A single-file page for the clipboard shelf and the temporary clipboard."""
-    return render_document(trusted_html='<main class="ui-page">' + shelf_html() + tempclip_html() + "</main>" + module_script(_JS["shelf.js"]), title="Clipboard shelf",
-                           theme=theme, css=bundled_css())
 
 
 # --- curl import: the editor's curl subset, parsed without running curl or touching the network ---------------------------
@@ -24816,21 +24754,21 @@ def example_pages() -> dict[str, str]:
                                     'myon-bioinformatics projects.</p>' + _example_cards() + "</main>", "PSWB examples"),
         "examples/github-like.html": page(github_like, "PSWB GitHub-like theme", "github-like"),
         "examples/showcase.html": showcase_document(EXAMPLES["showcase"]),
-        "examples/clipboard-shelf.html": shelf_document(),
-        "examples/coordinates.html": coordinates_document(),
-        "examples/photo-studio.html": photo_document(),
+        "examples/clipboard-shelf.html": component_document("shelf"),
+        "examples/coordinates.html": component_document("coordinates"),
+        "examples/photo-studio.html": component_document("photo"),
         # Keep direct access to the standalone metronome; it is not a gallery card.
-        "examples/composition-studio.html": studio_document(),
+        "examples/composition-studio.html": component_document("studio"),
         "examples/current-item.html": current_item_document(),
         "examples/play-studio.html": play_document(),
         "examples/timeline.html": timeline_document(),
-        "examples/door.html": door_document(EXAMPLES["door"]),
-        "examples/playground.html": playground_document(),
-        "examples/test-report.html": report_document(),
-        "examples/mcp-lab.html": mcp_document(),
-        "examples/patterns.html": patterns_document(),
-        "examples/screens.html": screens_document(),
-        "examples/image-studio.html": imagestudio_document(),
+        "examples/door.html": component_document("door", EXAMPLES["door"]),
+        "examples/playground.html": component_document("playground"),
+        "examples/test-report.html": component_document("report"),
+        "examples/mcp-lab.html": component_document("mcp"),
+        "examples/patterns.html": component_document("patterns"),
+        "examples/screens.html": component_document("screens"),
+        "examples/image-studio.html": component_document("imagestudio"),
         "examples/parts.html": parts_document(),
         "contract/v1/example.html": page(contract, "PSWB HTML contract v1 fixture"),
         "ui.html": _index_page(),         # 🎛️ the front (Try it, the theme wall, rooms); the usage guide is index.html

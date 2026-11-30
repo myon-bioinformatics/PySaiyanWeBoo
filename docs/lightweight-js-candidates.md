@@ -73,7 +73,7 @@ Resolve the general hidden-node/line-boundary contract in the shared page-text
 reader with saved evidence. This catalogue introduces no duplicate parser.
 
 Capture ownership stays with
-[browser-test-kit PR #54](https://github.com/myon-bioinformatics/browser-test-kit/pull/54).
+[BrowserTestKit PR #54](https://github.com/myon-bioinformatics/BrowserTestKit/pull/54).
 Consumers can reuse the pinned evidence offline. GHI need not acquire a browser
 or take ownership of generic documentation probes.
 

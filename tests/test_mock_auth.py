@@ -203,7 +203,7 @@ class AuthBridgeTests(unittest.TestCase):
         self.assertIn('credentials:"omit"',page)
 
     def test_auth_navigation_is_only_on_the_live_bridge(self):
-        for page in (ui.patterns_html(), ui.patterns_document(),
+        for page in (ui.patterns_html(), ui.component_document("patterns"),
                      ui.example_pages()['examples/patterns.html']):
             self.assertNotIn('href="/auth.html"',page)
             self.assertIn('python3 pysaiyanweboo.py --pattern-serve',page)

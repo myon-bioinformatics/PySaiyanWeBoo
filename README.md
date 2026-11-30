@@ -136,7 +136,7 @@ spec = {"id": "map", "point": {"lat": 35.68134, "lon": 139.7665, "label": "東�
         "pins": "site-map-pins/1",      # 📌 up to 100 points with their names and radii, kept in this browser under this key
         "share": True,                  # open / copy the Maps addresses, the link to this point (?lat=&lon=&name=&radius_m=, read on load), a text to share
         "words": {"title": "📍 地図URL・座標ピン留め", "pin": "📌 ピン留め", "radius": "半径: {n} m"}}   # any word of the markup or of coordinates.js; the rest stays English
-page = pysaiyanweboo.coordinates_document(spec)          # or component_parts("coordinates", spec) with add_part
+page = pysaiyanweboo.component_document("coordinates", spec)          # or component_parts("coordinates", spec) with add_part
 ```
 
 A place's `href` that is a `#fragment` of this page keeps the point in its address, so the page it opens can read it back. `coordinates.js` also exports
@@ -183,7 +183,7 @@ completed requests leave its pending map. `close()`, a worker error, cancellatio
 deadline settles every outstanding request and terminates the worker. Initialise a new
 worker explicitly to retry; calls are never replayed automatically.
 
-`studio_document()` and the original Flutter music APIs remain available to existing callers and the
+`component_document("studio")` and the original Flutter music APIs stay for the
 migration regression suite. The public example gallery uses the current-item demo.
 The [standalone metronome and composition demo](https://myon-bioinformatics.github.io/PySaiyanWeBoo/examples/composition-studio.html)
 is still available by direct link.
