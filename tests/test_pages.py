@@ -7217,6 +7217,34 @@ def test_one_way_to_copy_and_one_way_to_ask():
         ui._js_take("ui.js", "noSuchThing")
 
 
+def test_one_way_to_keep_in_this_browser(tmp_path):
+    """💾 ui.js's keeper is the one door to this browser's storage: every module that keeps something (🎨 💻⇄📱 🌱 📝 📓 📍 🧪, the
+    shell's cache that a world and the chrome share, ⚙️ 📜) carries its lines once, and no other line names localStorage. Off,
+    throwing or full storage keeps nothing and throws nothing; null lets a value go ("" is a value: a cleared draft stays cleared)."""
+    take = ui._js_take("ui.js", "keeper")
+    assert take.startswith("function keeper(key){")
+    keeps = {name for name, source in ui._JS.items() if "function keeper(" in source}
+    assert keeps == {"ui.js", "theme.js", "records.js", "journal.js", "coordinates.js", "formatlab.js", "chrome.js"}
+    for name, source in ui._JS.items():
+        assert source.count("localStorage") == source.count("function keeper("), name
+        assert name == "ui.js" or name not in keeps or take in source, name
+    assert ui.shell_js().count("function keeper(") == 1 and "localStorage" not in ui.shell_js().replace(take, "")
+    if not node26():
+        return
+    script = tmp_path / "keeper.mjs"
+    script.write_text(take + r"""
+const out=[],box=(get,set)=>{const m=new Map();return{getItem:k=>{get?.();return m.has(k)?m.get(k):null},setItem:(k,v)=>{set?.();m.set(k,String(v))},removeItem:k=>m.delete(k)}};
+const run=storage=>{Object.defineProperty(globalThis,"localStorage",{configurable:true,get:()=>{if(storage==="throws")throw new Error("off");return storage}});
+ const[read,write]=keeper("k");out.push([write("a"),read(),write(""),read(),write("b"),write(null),read()])};
+run(undefined);run("throws");run(box(null,()=>{throw new Error("QuotaExceededError")}));run(box(()=>{throw new Error("blocked")}));run(box());
+process.stdout.write(JSON.stringify(out));
+""", encoding="utf-8")
+    done = subprocess.run([node26(), str(script)], capture_output=True, text=True, timeout=60, check=True)
+    off = [False, None, False, None, False, False, None]
+    assert json.loads(done.stdout) == [off, off, [False, None, False, None, False, True, None],
+                                       [True, None, True, None, True, True, None], [True, "a", True, "", True, True, None]]
+
+
 def test_confirm_is_a_button_and_a_sheet_with_confirm_and_cancel():
     """✅ confirm_html (#269 投稿 2-06): a button opens sheet_html; confirm and cancel are method=dialog buttons (no swipe); text is escaped."""
     html = ui.confirm_html(id="wipe", title="削除しますか <x>", message="元に戻せません <b>", open_label="削除 <y>",
@@ -7690,7 +7718,7 @@ def test_the_chrome_sheet_is_plain_and_its_module_asks_the_network_for_nothing()
     for word in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "sessionStorage", "indexedDB", "cookie", "import("):
         assert word not in js, word
     assert sorted(set(re.findall(r"save\(\{(\w+)", js))) == ["fav", "lang"] and "'ui-chrome:'+el.id" in js      # ⭐ and 🌐,
-    assert re.findall(r"localStorage\.(?:set|remove)Item\((\w+)", js) == ["slot", "key", "key", "key", "key", "key"] and 'key="pswb-theme"' in js   # shell, theme, scoped restore and rollback
+    assert re.findall(r"keeper\((\w+)\)", js) == ["key", "slot", "key", "key", "k"] and 'key="pswb-theme"' in js   # 💾 keeper: itself, the shell, 🎨, 📜 restore and write
     assert js.startswith('const CHROME_LANGS=["ja","en",') and "export function bindChrome" in js
     page = ui.add_part(ui.render_document(trusted_html="<main><h1>t</h1></main>", title="t", css=ui.bundled_css()),
                        ui.component_parts("chrome", CHROME), at="top", scope=".ui-chrome")
@@ -9148,10 +9176,10 @@ def test_the_labels_switch_flips_emoji_faces_and_short_words_on_one_page():
         "html": "labels_switch_html", "css": (), "js": ("ui.js",), "mount": "bindLabels();"}
     js = ui.js_source("ui.js")
     line = next(l for l in js.splitlines() if l.startswith("export function bindLabels("))
-    for part in ('dataset.uiLabels=v==="words"?"words":"emoji"', 'localStorage.getItem(key)', 'localStorage.setItem(key,v)',
+    for part in ('dataset.uiLabels=v==="words"?"words":"emoji"', 'const[read,write]=keeper(key);show(read()||body.dataset.uiLabels)', 'const flip=()=>write(show(',
                  '"ui-chrome-action"', 'e.detail.key==="labels"', '"aria-pressed"'):
         assert part in line, part
-    assert line.index("localStorage.setItem") > line.index("const flip")              # only a flip is remembered, not the default
+    assert line.count("write(") == 1 and line.index("write(") > line.index("const flip")   # only a flip is remembered, not the default
     core = ui.core_css()
     for rule in ("body[data-ui-labels=words] [data-ui-word]{font-size:0}", "[data-ui-word]::after{content:attr(data-ui-word);font-size:14px}",
                  "[data-ui-group]~[data-ui-group]{border-top:1px dashed var(--ui-border);padding-top:8px}"):
