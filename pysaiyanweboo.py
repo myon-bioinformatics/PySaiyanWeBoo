@@ -22,13 +22,23 @@ export function setText(target,value){const node=typeof target==="string"?docume
 export function prettyJson(value){return JSON.stringify(value,null,2)}
 /** Copy a value as text; falls back to a hidden textarea where the async clipboard is missing (plain http, old WebViews). */
 export async function copyText(value){const text=String(value);try{await navigator.clipboard.writeText(text)}catch(error){const box=document.createElement("textarea");box.value=text;box.setAttribute("readonly","");box.style.cssText="position:fixed;opacity:0";try{document.body.append(box);box.select();if(typeof document.execCommand!=="function"||!document.execCommand("copy"))throw error}finally{box.remove()}}}
+/** 💾 One value this page keeps in this browser, best effort: storage that is off, full or private keeps nothing and throws nothing.
+ keeper(key) is [read, write]: read() is the text kept (null when none), write(text) keeps it (null lets it go) and says whether it held. */
+export function keeper(key){
+ const box=()=>{try{return globalThis.localStorage??null}catch{return null}};
+ return[()=>{try{return box()?.getItem(key)??null}catch{return null}},
+  text=>{try{const b=box();if(!b)return false;if(text==null)b.removeItem(key);else b.setItem(key,String(text));return true}catch{return false}}]}
+/** 🔗 Whether a part binds el for the first time on this page: once("sheet", dialog). One registry per page, so every copy of a module
+ (a view's inline one and the file) binds an element once. */
+export function once(kind,el){
+ const seen=(globalThis[Symbol.for("pysaiyanweboo.once")]??={})[kind]??=new WeakSet();
+ return!seen.has(el)&&!!seen.add(el)}
 /** [data-ui-copy] copies the <pre> of its .ui-code box with copyText; the button shows data-ui-copied (or data-ui-copy-failed) for a moment. Returns the buttons. */
 export function bindCopy(root=document){
- const buttons=[...root.querySelectorAll("[data-ui-copy]")],bound=globalThis[Symbol.for("pysaiyanweboo.ui.copyBound")]??=new WeakSet();
+ const buttons=[...root.querySelectorAll("[data-ui-copy]")];
  const source=button=>button.closest(".ui-code")?.querySelector("pre");
  for(const button of buttons){
-  if(bound.has(button)||!source(button))continue;
-  bound.add(button);
+  if(!source(button)||!once("copy",button))continue;
   const label=button.textContent;
   button.addEventListener("click",async()=>{
    const pre=source(button);if(!pre)return;
@@ -41,10 +51,10 @@ export function bindCopy(root=document){
 }
 /** Buttons with data-ui-toggle flip aria-pressed on click (memory only: nothing is saved); data-label-on / data-label-off, when present, rename the button. */
 export function bindToggles(root=document){return[...root.querySelectorAll("[data-ui-toggle]")].map(b=>{const sync=()=>{const label=b.getAttribute("aria-pressed")==="true"?b.dataset.labelOn:b.dataset.labelOff;if(label){b.setAttribute("aria-label",label);b.title=label}};b.addEventListener("click",()=>{b.setAttribute("aria-pressed",String(b.getAttribute("aria-pressed")!=="true"));sync()});sync();return b})}
-/** Switch data-ui-theme on <body> with no reload: controls are <select data-ui-theme-switch> or radios named ui-theme. The choice is remembered (localStorage, best effort) and marked on <body> as data-ui-theme-chosen. An empty-valued option means "the page's own theme" (data-ui-theme-page, by default the theme at bind time; see pageTheme): choosing it forgets the choice. Returns the theme in effect. */
-export function bindTheme(root=document,{key="pswb-theme"}={}){const body=document.body,controls=[...root.querySelectorAll("[data-ui-theme-switch],input[name=ui-theme]")];const known=name=>controls.some(c=>c.tagName==="SELECT"?[...c.options].some(o=>o.value===name):c.value===name);if(body.dataset.uiThemePage===undefined)body.dataset.uiThemePage=body.dataset.uiTheme||"";const sync=()=>{const chosen=body.dataset.uiThemeChosen;for(const c of controls){if(c.tagName==="SELECT")c.value=chosen===undefined&&[...c.options].some(o=>o.value==="")?"":body.dataset.uiTheme;else c.checked=c.value===body.dataset.uiTheme}};const choose=name=>{if(name){body.dataset.uiThemeChosen=name;body.dataset.uiTheme=name}else{delete body.dataset.uiThemeChosen;body.dataset.uiTheme=body.dataset.uiThemePage}};let saved=null;try{saved=localStorage.getItem(key)}catch{}if(saved&&known(saved))choose(saved);sync();for(const c of controls)c.addEventListener("change",()=>{if(!known(c.value))return;choose(c.value);sync();try{if(c.value)localStorage.setItem(key,c.value);else localStorage.removeItem(key)}catch{}});return body.dataset.uiTheme}
-/** Switch data-ui-labels on <body> with no reload: "emoji" (the default: icon faces) or "words" (as on a PC: every [data-ui-word] shows its short word instead of its face; CSS in components.css). Buttons with data-ui-labels-switch flip it (aria-pressed is true while words show), and so does a header row whose key is "labels" (the ui-chrome-action event). A flip is remembered (localStorage, best effort). Returns the labels in effect. */
-export function bindLabels(root=document,{key="pswb-labels"}={}){const body=document.body,buttons=[...root.querySelectorAll("[data-ui-labels-switch]")];const show=v=>{body.dataset.uiLabels=v==="words"?"words":"emoji";for(const b of buttons)b.setAttribute("aria-pressed",String(body.dataset.uiLabels==="words"));return body.dataset.uiLabels};let saved=null;try{saved=localStorage.getItem(key)}catch{}show(saved||body.dataset.uiLabels);const flip=()=>{const v=show(body.dataset.uiLabels==="words"?"emoji":"words");try{localStorage.setItem(key,v)}catch{}};for(const b of buttons)b.addEventListener("click",flip);document.addEventListener("ui-chrome-action",e=>{if(e.detail&&e.detail.key==="labels")flip()});return body.dataset.uiLabels}
+/** Switch data-ui-theme on <body> with no reload: controls are <select data-ui-theme-switch> or radios named ui-theme. The choice is remembered (keeper: this browser, best effort) and marked on <body> as data-ui-theme-chosen. An empty-valued option means "the page's own theme" (data-ui-theme-page, by default the theme at bind time; see pageTheme): choosing it forgets the choice. Returns the theme in effect. */
+export function bindTheme(root=document,{key="pswb-theme"}={}){const body=document.body,controls=[...root.querySelectorAll("[data-ui-theme-switch],input[name=ui-theme]")];const known=name=>controls.some(c=>c.tagName==="SELECT"?[...c.options].some(o=>o.value===name):c.value===name);if(body.dataset.uiThemePage===undefined)body.dataset.uiThemePage=body.dataset.uiTheme||"";const sync=()=>{const chosen=body.dataset.uiThemeChosen;for(const c of controls){if(c.tagName==="SELECT")c.value=chosen===undefined&&[...c.options].some(o=>o.value==="")?"":body.dataset.uiTheme;else c.checked=c.value===body.dataset.uiTheme}};const choose=name=>{if(name){body.dataset.uiThemeChosen=name;body.dataset.uiTheme=name}else{delete body.dataset.uiThemeChosen;body.dataset.uiTheme=body.dataset.uiThemePage}};const[read,write]=keeper(key),saved=read();if(saved&&known(saved))choose(saved);sync();for(const c of controls)c.addEventListener("change",()=>{if(!known(c.value))return;choose(c.value);sync();write(c.value||null)});return body.dataset.uiTheme}
+/** Switch data-ui-labels on <body> with no reload: "emoji" (the default: icon faces) or "words" (as on a PC: every [data-ui-word] shows its short word instead of its face; CSS in components.css). Buttons with data-ui-labels-switch flip it (aria-pressed is true while words show), and so does a header row whose key is "labels" (the ui-chrome-action event). A flip is remembered (keeper). Returns the labels in effect. */
+export function bindLabels(root=document,{key="pswb-labels"}={}){const body=document.body,buttons=[...root.querySelectorAll("[data-ui-labels-switch]")];const show=v=>{body.dataset.uiLabels=v==="words"?"words":"emoji";for(const b of buttons)b.setAttribute("aria-pressed",String(body.dataset.uiLabels==="words"));return body.dataset.uiLabels};const[read,write]=keeper(key);show(read()||body.dataset.uiLabels);const flip=()=>write(show(body.dataset.uiLabels==="words"?"emoji":"words"));for(const b of buttons)b.addEventListener("click",flip);document.addEventListener("ui-chrome-action",e=>{if(e.detail&&e.detail.key==="labels")flip()});return body.dataset.uiLabels}
 /** A toolbar from toolbar_html(): a click on a [data-act] control calls run(act), a button with candidates too (a mode such as 🔷 on a canvas becomes the tool as its row opens; a page with nothing to do for it ignores the name). A button with data-candidates opens its candidates in the toolbar's one candidate row ([data-ui-candidates]), right under its own row; pressing it again closes them. A candidate calls run(its data-acts entry) or, when it names no action, run(the button's act, the candidate's face), and data-close hides the row after the pick. Each candidate's words (data-words, "|"-separated) are its title, aria-label and, up to "（", its data-ui-word. Pressing a control keeps the focus where it was, so a text being typed stays open. A candidate whose act has a chooser ([data-ui-file], from a candidate with accept) opens it instead, and the chosen File runs run(act, file). Returns {offer(button), close(), choose(act)}: choose opens an act's chooser from the page (a host's key). */
 export function bindToolbar(root,run){const row=root.querySelector("[data-ui-candidates]"),files={};for(const f of root.querySelectorAll("[data-ui-file]")){files[f.dataset.uiFile]=f;f.addEventListener("change",()=>{const x=f.files&&f.files[0];f.value="";if(x)run(f.dataset.uiFile,x)})}const close=()=>{if(!row)return;row.hidden=true;row.dataset.tool="";row.replaceChildren()};const offer=b=>{if(!row)return;if(row.dataset.tool===b.dataset.act&&!row.hidden)return close();const faces=b.dataset.candidates.split(" "),acts=(b.dataset.acts||"").split(" "),words=(b.dataset.words||"").split("|");row.dataset.tool=b.dataset.act;b.closest(".ui-toolbar-row").after(row);row.hidden=false;row.replaceChildren(...faces.map((face,i)=>{const c=document.createElement("button");c.type="button";c.textContent=face;const said=words[i]||face;c.title=said;c.setAttribute("aria-label",said);if(words[i])c.dataset.uiWord=said.split("（")[0];c.addEventListener("click",()=>{if(files[acts[i]])files[acts[i]].click();else if(acts[i])run(acts[i]);else run(b.dataset.act,face);if("close"in b.dataset)close()});return c}))};root.addEventListener("pointerdown",e=>{if(e.target.closest("button,a"))e.preventDefault()});root.addEventListener("click",e=>{const b=e.target.closest("[data-act]");if(!b||!root.contains(b)||b.disabled)return;if(b.dataset.candidates)offer(b);run(b.dataset.act)});return{offer,close,choose:a=>files[a]&&files[a].click()}}
 /** Tell bindTheme which theme is the page's own (a page whose own look changes, such as display modes): it shows unless the visitor chose one. Returns the theme in effect. */
@@ -54,9 +64,8 @@ export function observeLit(targets,{threshold=0.4,root=null}={}){const nodes=typ
 /** Click-to-enlarge for <a href="full.png"><img alt="..."></a> items inside [data-ui-lightbox]: one <dialog>; Esc, the backdrop and the close button shut it, arrows, buttons and a 48px swipe step through. Returns {open, close, dialog}, or null without items or <dialog>. */
 export function bindLightbox(root=document){const items=[...root.querySelectorAll("[data-ui-lightbox] a[href]")];if(!items.length||typeof HTMLDialogElement==="undefined")return null;const dialog=document.createElement("dialog");dialog.className="ui-lightbox";dialog.setAttribute("aria-label","Image viewer");dialog.innerHTML='<img alt=""><p class="ui-muted"></p><div class="ui-lightbox-bar"><button class="ui-button" type="button" data-step="-1" aria-label="Previous">\u2190</button><button class="ui-button" type="button" data-step="1" aria-label="Next">\u2192</button><button class="ui-button" type="button" data-step="0" aria-label="Close">\u00d7</button></div>';const img=dialog.querySelector("img"),note=dialog.querySelector("p");let at=0,x=null;const show=i=>{at=(i+items.length)%items.length;const a=items[at],t=a.querySelector("img");img.src=a.href;img.alt=note.textContent=t?t.alt:""};const open=i=>{show(i);if(!dialog.open)dialog.showModal()};items.forEach((a,i)=>a.addEventListener("click",e=>{e.preventDefault();open(i)}));dialog.addEventListener("click",e=>{const b=e.target.closest("[data-step]");if(b){const s=Number(b.dataset.step);if(s)show(at+s);else dialog.close()}else if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close()}});dialog.addEventListener("keydown",e=>{if(e.key==="ArrowLeft")show(at-1);if(e.key==="ArrowRight")show(at+1)});dialog.addEventListener("pointerdown",e=>{x=e.clientX});dialog.addEventListener("pointerup",e=>{if(x!==null&&Math.abs(e.clientX-x)>=48)show(at+(e.clientX<x?1:-1));x=null});document.body.append(dialog);return{open,close:()=>dialog.close(),dialog}}
 """,
-    "records.js": r"""/** Record boards: a text and a status filter over table rows or cards, per-field drafts kept in localStorage (best effort), each step's state on its card, and JSON export/import of those drafts (tied to a source version when the board names one). No fetch; values are text, never HTML. */
+    "records.js": r"""/** Record boards: a text and a status filter over table rows or cards, per-field drafts kept in this browser (keeper, best effort), each step's state on its card, and JSON export/import of those drafts (tied to a source version when the board names one). No fetch; values are text, never HTML. */
 const KEY=/^[A-Za-z0-9_.:/#@-]{1,200}$/;
-function storage(){try{const s=globalThis.localStorage;s.getItem("");return s}catch{return null}}
 function value(field){return field.type==="checkbox"?(field.checked?"1":""):field.value}
 function assign(field,text){if(field.type==="checkbox")field.checked=text==="1";else field.value=text;field.dispatchEvent(new Event("input",{bubbles:true}))}
 /** The rows of a table's bodies, or the [data-ui-item] elements of a board. */
@@ -67,12 +76,12 @@ export function filterItems(target,query="",status="",facets={}){const q=String(
 /** 🔁 Each element is bound once, whichever mount() reaches it first: a page may mount the document, then each view as it opens; and
  * whichever copy of this module does it: views joined into one page may inline it and import the file (two module instances), so
  * the memory of what is bound is the page's, not the copy's. */
-const bound=globalThis[Symbol.for("pysaiyanweboo.records.bound")]||(globalThis[Symbol.for("pysaiyanweboo.records.bound")]={});const fresh=(kind,list)=>{const seen=bound[kind]||(bound[kind]=new WeakSet());return[...list].filter(e=>!seen.has(e)&&seen.add(e))};
+const fresh=(kind,list)=>[...list].filter(e=>once(kind,e));
 export function bindFilter(root=document){const targets=new Map();for(const control of fresh("filter",[...root.querySelectorAll("input[data-ui-filter]"),...root.querySelectorAll("select[data-ui-filter-status]"),...root.querySelectorAll("[data-ui-filter-facet]")])){const target=root.querySelector(control.dataset.uiFilter||control.dataset.uiFilterStatus||control.dataset.uiFilterFacet);if(!target)continue;const t=targets.get(target)||{text:null,status:null,count:null,facets:[]};targets.set(target,t);if(control.dataset.uiFilterFacet!==undefined)t.facets.push(control);else if(control.dataset.uiFilterStatus!==undefined)t.status=control;else t.text=control;if(control.dataset.uiFilterCount)t.count=root.querySelector(control.dataset.uiFilterCount)}const facet=c=>c.type==="checkbox"?(c.checked?c.value:c.dataset.uiFacetOff||""):c.value;return[...targets].map(([target,t])=>{const run=()=>{const n=filterItems(target,t.text?t.text.value:"",t.status?t.status.value:"",Object.fromEntries(t.facets.map(c=>[c.dataset.uiFacet,facet(c)])));if(t.count)t.count.textContent=String(n)};if(t.text)t.text.addEventListener("input",run);if(t.status)t.status.addEventListener("change",run);for(const c of t.facets)c.addEventListener("change",run);target.addEventListener("ui-status",run);run();return run})}
 /** select[data-ui-status] (a step's state) writes its value to the closest [data-ui-item] (or table row) as data-status and its option's text to that item's [data-ui-status-tag], then tells the filters (event ui-status). */
 export function bindStatus(root=document){const fields=fresh("status",root.querySelectorAll("select[data-ui-status]"));for(const field of fields){const item=field.closest?field.closest("[data-ui-item],tr"):null;if(!item)continue;const tag=item.querySelector("[data-ui-status-tag]");const sync=()=>{item.dataset.status=field.value;const option=field.selectedOptions&&field.selectedOptions[0];if(tag)tag.textContent=option?option.textContent:field.value;item.dispatchEvent(new Event("ui-status",{bubbles:true}))};field.addEventListener("input",sync);field.addEventListener("change",sync);sync()}return fields}
-/** Fields with data-ui-draft="key" restore from and save to localStorage under scope:key. Returns the bound fields. */
-export function bindDrafts(root=document,{scope="pswb-drafts"}={}){const store=storage();const fields=fresh("draft",root.querySelectorAll("[data-ui-draft]")).filter(f=>KEY.test(f.dataset.uiDraft));for(const field of fields){const key=scope+":"+field.dataset.uiDraft;const saved=store?store.getItem(key):null;if(saved!==null)assign(field,saved);field.addEventListener("input",()=>{try{if(store)store.setItem(key,value(field))}catch{}})}return fields}
+/** Fields with data-ui-draft="key" restore from and save to this browser (keeper) under scope:key. Returns the bound fields. */
+export function bindDrafts(root=document,{scope="pswb-drafts"}={}){const fields=fresh("draft",root.querySelectorAll("[data-ui-draft]")).filter(f=>KEY.test(f.dataset.uiDraft));for(const field of fields){const[read,write]=keeper(scope+":"+field.dataset.uiDraft),saved=read();if(saved!==null)assign(field,saved);field.addEventListener("input",()=>write(value(field)))}return fields}
 /** Non-empty draft values keyed by their data-ui-draft name. */
 export function collectDrafts(root=document){const out={};for(const field of root.querySelectorAll("[data-ui-draft]")){const text=value(field);if(text!=="")out[field.dataset.uiDraft]=text}return out}
 /** Apply {key: text} to the matching draft fields; unknown keys are ignored. Returns the number applied. */
@@ -192,14 +201,12 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
       destroy() { select.removeEventListener("change", change); }
     };
   }
-  const mounted = new WeakSet();
-  function mount(root) {
+    function mount(root) {
     root.querySelectorAll("[data-ui-section-browser]").forEach(panel => {
-      if (mounted.has(panel)) return;
+      if (!once("controls", panel)) return;
       const data = JSON.parse(panel.querySelector("[data-ui-section-data]").textContent);
       const control = bindSelect(panel.querySelector("select"), panel.querySelector("[data-ui-section-output]"));
       control.update(data.items, data.fullText, data.fullLabel);
-      mounted.add(panel);
     });
   }
   return {bindSelect, mount};
@@ -3504,10 +3511,8 @@ _CSS["switch.css"] = (
 
 _JS["switch.js"] = r"""/* 🔘 switch_html (#269 02): the switch is a native checkbox with role="switch", so a click, a tap and Space already toggle it without this
    module, and the browser reports its state as aria-checked. This adds Enter, which a checkbox ignores; a held key toggles once. Nothing stored or sent. */
-const bound=new WeakSet();
 export function bindSwitchKeys(root=document){
-  if(bound.has(root))return root;
-  bound.add(root);
+  if(!once("switch",root))return root;
   root.addEventListener("keydown",event=>{
     const target=event.target;
     if(event.key!=="Enter"||event.repeat||event.altKey||event.ctrlKey||event.metaKey||!target.matches('input[type="checkbox"][role="switch"]')||target.disabled)return;
@@ -6029,20 +6034,21 @@ export function applySeed(seed,target=document.body){const tokens=randomTheme(se
  target.style.colorScheme=luminance(tokens["--ui-bg"])<0.18?"dark":"light";target.dataset.uiSeeded=String(seed);return tokens}
 export function clearSeed(target=document.body){for(const name of Object.keys(randomTheme(0)))target.style.removeProperty(name);target.style.removeProperty("color-scheme");delete target.dataset.uiSeeded}
 /** The seed dial: [data-ui-seed] inputs (range or number), [data-ui-seed-roll], [data-ui-seed-off], [data-ui-seed-out], and any [data-seed] element to pick by tap.
-    A named theme (bindTheme's controls) takes over again. The seed is remembered in this browser (localStorage, best effort). Returns the seed in effect or null. */
+    A named theme (bindTheme's controls) takes over again. The seed is remembered in this browser (keeper). Returns the seed in effect or null. */
 export function bindSeed(root=document,{key="pswb-seed",target=document.body}={}){
  const dials=[...root.querySelectorAll("[data-ui-seed]")],outs=[...root.querySelectorAll("[data-ui-seed-out]")],picks=[...root.querySelectorAll("[data-seed]")];
  const top=Math.max(1,...dials.map(d=>Number(d.max)||0)),show=seed=>{for(const d of dials)d.value=seed===null?d.min||"0":String(seed);for(const o of outs)o.textContent=seed===null?"–":String(seed);
   for(const p of picks)p.toggleAttribute("data-picked",seed!==null&&Number(p.dataset.seed)===seed)};
- const use=seed=>{applySeed(seed,target);show(seed);try{localStorage.setItem(key,String(seed))}catch{}return seed};
- const off=()=>{clearSeed(target);show(null);try{localStorage.removeItem(key)}catch{}return null};
+ const[read,write]=keeper(key);
+ const use=seed=>{applySeed(seed,target);show(seed);write(seed);return seed};
+ const off=()=>{clearSeed(target);show(null);write(null);return null};
  const valid=text=>/^\d{1,10}$/.test(text)&&Number(text)<=2147483647;
  for(const d of dials)d.addEventListener("input",()=>valid(d.value)&&use(Number(d.value)));
  for(const b of root.querySelectorAll("[data-ui-seed-roll]"))b.addEventListener("click",()=>use(Math.floor(Math.random()*(top+1))));
  for(const b of root.querySelectorAll("[data-ui-seed-off]"))b.addEventListener("click",off);
  for(const p of picks)p.addEventListener("click",()=>use(Number(p.dataset.seed)));
  for(const c of root.querySelectorAll("[data-ui-theme-switch],input[name=ui-theme]"))c.addEventListener("change",off);
- let saved=null;try{saved=localStorage.getItem(key)}catch{}
+ const saved=read();
  return valid(saved)?use(Number(saved)):off()}
 """
 
@@ -6113,7 +6119,7 @@ _CSS["scroll.css"] = (
     "@media(prefers-reduced-motion:reduce){[data-ui-scroll],.ui-scroll-top{scroll-behavior:auto}}}")
 
 _JS["scroll.js"] = r"""/* PSWB scroll: ‹ › buttons, edge fades and (tables) a top scrollbar for every [data-ui-scroll="row"|"table"] (scroll_html). No dependencies, nothing stored or sent; scroll.css draws it. */
-const mounted=new WeakSet(),states=new Set();
+const states=new Set();
 let identity=0,scheduled=false,watching=false;
 const LABELS={row:"横スクロール",table:"表",suffix:"（横スクロール）",hint:"表を横に移動",top:"表ヘッダーの横スクロール",left:"を左へスクロール",right:"を右へスクロール"};
 export function refreshScroll(){
@@ -6152,8 +6158,7 @@ function bindKeys(control,viewport){
   });
 }
 function enhance(viewport,labels){
-  if(mounted.has(viewport))return;
-  mounted.add(viewport);
+  if(!once("scroll",viewport))return;
   const table=viewport.dataset.uiScroll==="table",label=viewport.dataset.scrollLabel||(table?labels.table:labels.row);
   const shell=document.createElement("div");
   shell.className=table?"ui-scroll ui-scroll-table":"ui-scroll ui-scroll-row";
@@ -6435,11 +6440,9 @@ function act(root,button){
   }
   refreshRows(root);
 }
-const mounted=new WeakSet();
 export function bindRows(root=document){
   for(const list of root.querySelectorAll("[data-ui-rows]")){
-    if(mounted.has(list))continue;
-    mounted.add(list);
+    if(!once("rows",list))continue;
     list.addEventListener("click",event=>{const button=event.target.closest("[data-ui-row-act]");if(button)act(list,button)});
     refreshRows(list);
   }
@@ -6853,11 +6856,9 @@ export function showSlide(root,to){
   return at;
 }
 const KEYS={ArrowLeft:"prev",ArrowRight:"next",Home:"first",End:"last"};
-const mounted=new WeakSet();
 export function bindCarousel(root=document){
   for(const el of root.querySelectorAll("[data-ui-carousel]")){
-    if(mounted.has(el))continue;
-    mounted.add(el);
+    if(!once("carousel",el))continue;
     el.addEventListener("click",event=>{
       const button=event.target.closest("[data-ui-carousel-go],[data-ui-carousel-to]");
       if(!button)return;
@@ -7191,6 +7192,18 @@ def component_parts(name: str, /, *args: Any, module_base: str | None = None, **
     return _component_parts(name, args, kwargs, module_base=module_base, bundled=False)
 
 
+def _js_join(sources: Sequence[str]) -> str:
+    """🔗 Modules as one script (a part's modules, joined): a helper a later one carries (``_js_take``'s lines) that an earlier one already
+    declares, the same lines, exported or not, is said once, so the module reads (a module running alone still carries its own)."""
+    out = ""
+    for code in sources:
+        for block in re.findall(r"^(?:async )?function \w+\(.*(?:\n[ \t].*)*(?:\n\})?\n", code, re.M):
+            if block in out or "export " + block in out:
+                code = code.replace(block, "", 1)
+        out += code
+    return out
+
+
 def _component_parts(name: str, args: tuple[Any, ...], kwargs: dict[str, Any], *, module_base: str | None, bundled: bool) -> dict[str, str]:
     """component_parts(); with ``bundled`` the page already holds bundled_css(), so only the sheets a builder makes are added."""
     try:
@@ -7202,11 +7215,11 @@ def _component_parts(name: str, args: tuple[Any, ...], kwargs: dict[str, Any], *
     html = globals()[part["html"]](*args, **kwargs)
     css = "".join(_COMPONENT_CSS[n](*args) if n in _COMPONENT_CSS else "" if bundled else css_source(n) for n in part["css"])
     imports = part.get("imports", {})
-    js = "".join(_shared_module_import(module_base, n, imports[n]) if module_base is not None and n in imports
-                 else js_source(n) for n in part["js"])
+    js = _js_join([_shared_module_import(module_base, n, imports[n]) if module_base is not None and n in imports
+                   else js_source(n) for n in part["js"]])
     if name == "chrome" and "data-ui-chat" in html:                    # 💬 a chat among the header's emoji: the chat's and the sheet's styles and scripts too
         css = css + ("" if bundled else "".join(css_source(n) for n in (*COMPONENTS["chat"]["css"], *COMPONENTS["sheet"]["css"])))
-        js = js_source("chat.js") + "\n" + js_source("sheet.js") + "\n" + js
+        js = _js_join([js_source("chat.js") + "\n", js_source("sheet.js") + "\n", js])
     return {"html": html, "css": css, "js": js + ("\n" + part["mount"] + "\n" if part.get("mount") else "")}
 
 
@@ -7435,12 +7448,10 @@ function trap(dialog,event){
   event.preventDefault();
   (event.shiftKey?last:first).focus();
 }
-const mounted=new WeakSet();
 /* Bind every sheet under root (its keys and its backdrop); the openers need nothing (one listener on the document). */
 export function bindSheets(root=document){
   for(const dialog of root.querySelectorAll("dialog[data-ui-sheet]")){
-    if(mounted.has(dialog))continue;
-    mounted.add(dialog);
+    if(!once("sheet",dialog))continue;
     dialog.addEventListener("keydown",event=>trap(dialog,event));
     dialog.addEventListener("click",event=>{
       // Only a click on the dialog box itself can be the backdrop: Enter or Space on a button or link inside sends a click at 0,0, and
@@ -7487,11 +7498,9 @@ _CSS["confirm.css"] = (
 
 _JS["confirm.js"] = r"""/* ✅ confirm_html (#269 投稿 2-06): a button opens a bottom sheet (sheet.js); confirm and cancel are method=dialog buttons (no swipe).
    bindConfirm() sends ui-confirm (detail: {confirmed}) when the sheet closes. Nothing stored or sent. */
-const confirmMounted=new WeakSet();
 export function bindConfirm(root=document){
   for(const box of root.querySelectorAll("[data-ui-confirm]")){
-    if(confirmMounted.has(box))continue;
-    confirmMounted.add(box);
+    if(!once("confirm",box))continue;
     const dialog=box.querySelector("dialog[data-ui-sheet]");
     dialog.addEventListener("close",()=>{
       box.dispatchEvent(new CustomEvent("ui-confirm",{bubbles:true,detail:{confirmed:dialog.returnValue==="confirm"}}));
@@ -10110,6 +10119,79 @@ _CSS["chat.css"] = ("@layer components{.ui-chat{display:flex;flex-direction:colu
                     ".ui-chat-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0}.ui-chat-chips:empty{display:none}}")
 
 
+_JS["nli-judge.js"] = r"""/* Optional local entailment judge. Importing this module does not fetch a model. */
+import {workerClient} from "./async-task.js";
+
+const TRANSFORMERS = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js";
+const WASM = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0-dev.20250409-89f8206ba4/dist/";
+const MODEL = "MoritzLaurer/multilingual-MiniLMv2-L6-mnli-xnli";
+const REVISION = "0a71e92a985b6e1ad1828cf67ce9c459639c1dca";
+
+export function createNliJudge() {
+    let client;
+    return {
+        async score(question, hypotheses) {
+            if (!Object.keys(hypotheses).length) return {};
+            if (!client || client.closed) {
+                client = workerClient(new Worker(import.meta.url, {type: "module"}), {timeoutMs: 180000});
+            }
+            const current = client;
+            try {
+                return await current.request([question, hypotheses]).promise;
+            } catch (error) {
+                current.close(error);
+                throw error;
+            }
+        },
+        close() { client?.close(); },
+    };
+}
+
+async function loadJudge() {
+    const {AutoTokenizer, AutoModelForSequenceClassification, env} = await import(TRANSFORMERS);
+    env.allowLocalModels = false;
+    // The ONNX export's bundled config and tokenizer are the ones used by TalkCompress.
+    env.remotePathTemplate = "{model}/resolve/{revision}/onnx/";
+    const wasm = env.backends.onnx.wasm;
+    wasm.numThreads = 1;
+    wasm.wasmPaths = WASM;
+    const [tokenizer, model] = await Promise.all([
+        AutoTokenizer.from_pretrained(MODEL, {revision: REVISION}),
+        AutoModelForSequenceClassification.from_pretrained(MODEL, {revision: REVISION, subfolder: "", dtype: "fp32", device: "wasm"}),
+    ]);
+    const entailment = Object.entries(model.config.id2label).find(([, label]) => label.toLowerCase() === "entailment");
+    if (!entailment) throw new Error("The judge has no entailment label");
+    const index = Number(entailment[0]);
+    return async (question, hypotheses) => {
+        const pairs = Object.entries(hypotheses);
+        const input = tokenizer(pairs.map(() => question), {
+            text_pair: pairs.map(([, hypothesis]) => hypothesis),
+            padding: true, truncation: true, max_length: 256,
+        });
+        const rows = (await model(input)).logits.tolist();
+        return Object.fromEntries(pairs.map(([family], row) => {
+            const logits = rows[row];
+            const max = Math.max(...logits);
+            const weights = logits.map(logit => Math.exp(logit - max));
+            return [family, weights[index] / weights.reduce((sum, weight) => sum + weight, 0)];
+        }));
+    };
+}
+
+if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScope) {
+    let judge;
+    self.onmessage = async ({data: [id, question, hypotheses]}) => {
+        try {
+            const score = await (judge ??= loadJudge());
+            self.postMessage([id, null, await score(question, hypotheses)]);
+        } catch (error) {
+            self.postMessage([id, String(error?.message ?? error)]);
+        }
+    };
+}
+"""
+
+
 _JS["chat.js"] = r"""/* 💬 PSWB chat: bubbles in a log, a box that sends on Enter (Shift+Enter: a new line; never while an IME composes), chips that send
    their text, emoji reactions on every bubble (memory only; each change is a ui-chat-react event). The answer is the page's:
    bindChat(root, {respond}) where respond(text, reply) returns trusted HTML (or a Promise of it), or writes through reply.text / reply.html.
@@ -11631,8 +11713,9 @@ export function bindFormatLab(root=document.querySelector("[data-ui-formatlab]")
  const payloads=new WeakMap();
  const pack=()=>JSON.stringify({version:1,documents:docs},null,2),doc=()=>docs[index];
  const payload=()=>payloads.get(doc())??doc().base64;
- try{const kept=localStorage.getItem(storageKey);if(kept)docs=formatlabWorkspace(kept)}catch{say("保存データを読み込めませんでした")}
- function keep(){try{localStorage.setItem(storageKey,pack());$("saved").textContent="💾 端末に保存済み"}catch{$("saved").textContent="⚠️ 保存できません（💾 JSON で退避）"}}
+ const[read,write]=keeper(storageKey);
+ try{const kept=read();if(kept)docs=formatlabWorkspace(kept)}catch{say("保存データを読み込めませんでした")}
+ function keep(){$("saved").textContent=write(pack())?"💾 端末に保存済み":"⚠️ 保存できません（💾 JSON で退避）"}
  const choose=(el,value)=>{el.replaceChildren(...FORMATLAB_STATES.map(s=>new Option(s,s)));el.value=value};
  function displayOutput(){
   const rendered=result&&["html","slides"].includes(result.kind);
@@ -12264,7 +12347,7 @@ _CSS["journal.css"] = ("@layer components{.ui-journal-form{display:grid;grid-tem
                        ".ui-journal-wide{grid-column:1/-1}.ui-journal-form textarea{min-height:96px}.ui-journal-list{list-style:none;margin:8px 0;padding:0;display:grid;gap:8px}"
                        ".ui-journal-entry h3{margin:8px 0}.ui-journal-entry[data-seed]{border-style:dashed}.ui-journal-note{white-space:pre-wrap}"
                        ".ui-journal label.ui-button{cursor:pointer}}")
-_JS["journal.js"] = ("/* PSWB journal: entries recorded in the page and kept in this browser (localStorage ui-journal:ID) beside the page's own (📌), with a facet,"
+_JS["journal.js"] = ("/* PSWB journal: entries recorded in the page and kept in this browser (keeper: ui-journal:ID) beside the page's own (📌), with a facet,"
                      " search and order, ratios, a pair table, ✏️ 🗑️ and ↓↑ JSON. checkEntry agrees with Python's journal_entry. */\n"
                      f"export const JOURNAL_STATES={json.dumps([list(s) for s in STEP_STATUSES], ensure_ascii=False)};\n" + r"""
 const units=s=>s.length;
@@ -12301,19 +12384,19 @@ export function journalPairs(spec,entries){const p=spec.pairs;if(!p)return[];con
   const k=JSON.stringify(p.by.map(f=>e[f]));if(!groups.has(k))groups.set(k,[p.by.map(f=>e[f]),{}]);groups.get(k)[1][e[p.split]]=e}
  return[...groups.values()]}
 const el=(tag,props={},...kids)=>{const n=document.createElement(tag);for(const[k,v]of Object.entries(props))if(k.startsWith("data-")||k==="role")n.setAttribute(k,v);else n[k]=v;n.append(...kids.filter(k=>k!==null&&k!==""));return n};
-const boundJournals=new WeakSet();
 /** 🧾 Binds every [data-ui-journal] under root once: loads the kept entries, renders the list and wires the form, the bar, ✏️ 🗑️ and ↓↑ JSON. */
 export function bindJournal(root=document){
- const boards=[...(root.matches&&root.matches("[data-ui-journal]")?[root]:[]),...root.querySelectorAll("[data-ui-journal]")].filter(b=>!boundJournals.has(b)&&boundJournals.add(b));
+ const boards=[...(root.matches&&root.matches("[data-ui-journal]")?[root]:[]),...root.querySelectorAll("[data-ui-journal]")].filter(b=>once("journal",b));
  return boards.map(board=>{
   const q=s=>board.querySelector(s),spec=JSON.parse(q("[data-ui-journal-data]").textContent),key="ui-journal:"+spec.id;
   const form=q("[data-ui-journal-form]"),list=q("[data-ui-journal-list]"),status=q("[data-ui-journal-status]"),count=q("[data-ui-journal-count]");
   const facetBox=q("[data-ui-journal-facet]"),search=q("[data-ui-journal-search]"),order=q("[data-ui-journal-order]"),pairsBox=q("[data-ui-journal-pairs]");
   const facet=spec.fields.find(f=>f.facet),stateField=spec.fields.find(f=>f.kind==="state"),words=Object.fromEntries(JOURNAL_STATES),label=n=>spec.fields.find(f=>f.name===n).label;
   const say=t=>{status.textContent=t};let saved=[],editing=null;
-  try{const raw=localStorage.getItem(key);if(raw!==null){const d=JSON.parse(raw);if(d.version!==1||!Array.isArray(d.entries))throw new Error();saved=d.entries.map(e=>checkEntry(spec,e))}}
+  const[read,write]=keeper(key);
+  try{const raw=read();if(raw!==null){const d=JSON.parse(raw);if(d.version!==1||!Array.isArray(d.entries))throw new Error();saved=d.entries.map(e=>checkEntry(spec,e))}}
   catch{say("⚠️ 保存記録を読めない（↑ JSON で戻せる）")}
-  const persist=()=>{try{localStorage.setItem(key,JSON.stringify({version:1,entries:saved}));return true}catch{say("⚠️ ブラウザに保存できない（↓ JSON で残す）");return false}};
+  const persist=()=>write(JSON.stringify({version:1,entries:saved}))||(say("⚠️ ブラウザに保存できない（↓ JSON で残す）"),false);
   const now=()=>{const d=new Date(),p=n=>String(n).padStart(2,"0");return`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`};
   const reset=()=>{form.reset();form.elements[spec.date].value=now();editing=null;q("[data-ui-journal-save]").textContent="➕ 記録";q("[data-ui-journal-cancel]").hidden=true};
   const item=e=>{
@@ -20328,8 +20411,8 @@ const run=board.querySelector(".ui-board-run");if(run)run.style.animationDuratio
 tick();const timer=setInterval(()=>{if(board.isConnected)tick();else clearInterval(timer)},1000);return{tick,clockNow}}
 // ☰ ⋯ ⭐ ⚙️ and the emoji of your own: the menus show once the script runs, one open at a time; the returned shut(keep) closes them all, but ``keep``.
 function bindMenus(el){const menus=[...el.querySelectorAll('.ui-world-menu')];for(const m of menus){m.hidden=false;m.addEventListener('toggle',()=>{if(m.open)for(const o of menus)if(o!==m)o.open=false})}return keep=>{for(const m of menus)if(m!==keep)m.open=false}}
-// A small cache in this browser, one key per world or chrome: [load, save(part)]. Nothing else is written.
-const stored=slot=>{const load=()=>{try{const v=JSON.parse(localStorage.getItem(slot));return v&&typeof v==='object'?v:{}}catch(e){return{}}};return[load,part=>{try{localStorage.setItem(slot,JSON.stringify({...load(),...part}))}catch(e){}}]};
+// A small cache in this browser, one key per world or chrome: [load, save(part)], kept by ui.js's keeper (its lines). Nothing else is written.
+""" + _js_take("ui.js", "keeper") + r"""const stored=slot=>{const[read,write]=keeper(slot),load=()=>{try{const v=JSON.parse(read());return v&&typeof v==='object'?v:{}}catch{return{}}};return[load,part=>write(JSON.stringify({...load(),...part}))]};
 // 🌐 The words in one of eleven languages: aria-labels and tooltips (data-t names a catalogue word, data-labels carries a part's own
 // words) and a text in its own languages (data-texts; dir=auto, so Arabic reads right to left in its place). ``mine`` keeps a node of
 // another chrome or a world out. Then every other text and label (over several lines too) that is a catalogue word in any language,
@@ -20386,19 +20469,17 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
   kinds=spell.querySelector('[data-spell-kinds]'),tell=t=>{said.textContent=t};
   let busy=false;
   const restore=entries=>{
-   const old=new Map(entries.map(([key])=>[key,localStorage.getItem(key)])),written=[];
-   try{for(const [key,value] of entries){localStorage.setItem(key,value);written.push(key)}}
-   catch(error){
-    // Free up space first (an over-quota write may have failed), then put back the originals.
-    let complete=true;
-    for(const key of written)try{localStorage.removeItem(key)}catch{complete=false}
-    for(const key of written){const value=old.get(key);if(value!==null)try{localStorage.setItem(key,value)}catch{complete=false}}
-    tell('🔮 ⚠️ '+chromeWord(lang,complete?'spell-failed':'spell-partial'));return false;
-   }
-   return true;
+   const slots=entries.map(([key,value])=>[keeper(key),value]),old=slots.map(([[read]])=>read()),written=[];
+   for(const [[,write],value] of slots){if(!write(value))break;written.push(write)}
+   if(written.length===slots.length)return true;
+   // Free up space first (an over-quota write may have failed), then put back the originals.
+   let complete=true;
+   for(const write of written)complete=write(null)&&complete;
+   written.forEach((write,i)=>{if(old[i]!==null)complete=write(old[i])&&complete});
+   tell('🔮 ⚠️ '+chromeWord(lang,complete?'spell-failed':'spell-partial'));return false;
   };
   spell.addEventListener('click',async e=>{const b=e.target.closest('[data-spell]');if(!b||busy)return;busy=true;tell('');
-   try{if(b.dataset.spell==='write'){const values=Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)]).filter(([,v])=>v!==null));
+   try{if(b.dataset.spell==='write'){const values=Object.fromEntries(keys.map(k=>[k,keeper(k)[0]()]).filter(([,v])=>v!==null));
      box.value=await saveText({'📜':values,scope},Number(kinds.value));tell('📜 '+Object.keys(values).length);return}
     const text=box.value;let got=null;
     for(const n of/[\u4e00-\u9fff]/.test(text)?[4096]:[64,128,4096]){try{got=await saveState(text,n);break}catch{}}
@@ -20885,7 +20966,7 @@ export function bindCoordinates(root=document){return[...root.querySelectorAll("
   }catch(e){status.textContent=said.bad_point??e.message}extras()};
  const setRadius=r=>{const hit=radios.find(x=>x.value===String(r));(hit||radios.find(x=>x.value==="custom")).checked=true;if(!hit)radius.value=String(r)};
  const setPoint=p=>{lat.value=fixed(p.lat,6);lon.value=fixed(p.lon,6);if(name)name.value=p.label||"";if(p.radius_m!==undefined)setRadius(p.radius_m);show()};
- const save=()=>{try{localStorage.setItem(key,JSON.stringify(pins));store.textContent=w("saved")}catch{store.textContent=w("unsaved")}};
+ const[read,write]=keeper(key),save=()=>{store.textContent=w(write(JSON.stringify(pins))?"saved":"unsaved")};
  const drawPins=()=>{list.replaceChildren();if(!pins.length){const li=document.createElement("li");li.textContent=w("no_pins");list.append(li)}
   for(const p of pins){const li=document.createElement("li"),open=document.createElement("button"),range=document.createElement("span"),remove=document.createElement("button");open.type=remove.type="button";open.className=remove.className="ui-button";
    open.textContent=label(p);open.addEventListener("click",()=>setPoint(p));range.textContent=p.radius_m>0?w("radius",p.radius_m):w("point_only");remove.textContent=w("unpin");remove.setAttribute("aria-label",w("unpin")+": "+label(p));
@@ -20895,7 +20976,7 @@ export function bindCoordinates(root=document){return[...root.querySelectorAll("
  for(const el of[lat,lon,radius,zoom,...(name?[name]:[])])el.addEventListener("input",show);for(const r of radios)r.addEventListener("change",show);
  $("[data-use-url]").addEventListener("click",()=>{const p=tryParseMapsUrl(url.value);if(!p){status.textContent=w("bad_url");return}setPoint({lat:p[0],lon:p[1],label:""})});
  if(place)place.addEventListener("change",()=>{const p=places.find(p=>p.id===place.value);if(p)setPoint({lat:p.lat,lon:p.lon,label:p.label})});
- if(key&&list){try{const saved=JSON.parse(localStorage.getItem(key)||"[]");if(!Array.isArray(saved))throw new Error("pins");for(const item of saved.slice(0,100)){try{const p=checkedPin(item);if(!pins.some(v=>same(v,p)))pins.push(p)}catch{}}}catch{store.textContent=w("unreadable")}
+ if(key&&list){try{const saved=JSON.parse(read()||"[]");if(!Array.isArray(saved))throw new Error("pins");for(const item of saved.slice(0,100)){try{const p=checkedPin(item);if(!pins.some(v=>same(v,p)))pins.push(p)}catch{}}}catch{store.textContent=w("unreadable")}
   $("[data-pin]").addEventListener("click",()=>{if(!current)return;const i=pins.findIndex(p=>same(p,current));if(i<0){if(pins.length>=100){note.textContent=w("full");return}pins.push({...current})}else pins[i]={...current};save();drawPins();show();note.textContent=w("pinned")})}
  for(const b of box.querySelectorAll("[data-copy]"))b.addEventListener("click",()=>{if(current)copy(b.dataset.copy==="link"?pointLink(current,location.href):mapsUrls(current.lat,current.lon)[b.dataset.copy])});
  const share=$("[data-share]");if(share)share.addEventListener("click",async()=>{if(!current)return;const t=text(current);if(!navigator.share)return copy(t);
@@ -24337,6 +24418,9 @@ if(rootNode)mount(rootNode);
 # 🔗 One way to copy and one way to ask: ui.js's copyText (with its fallback for plain http and old WebViews) in every module that copies,
 # and confirm.js's askConfirm (the shared sheet) where a task asks before it replaces your work. Each module still runs alone on its page.
 for (_from, _name), _into in {("ui.js", "copyText"): ("chat.js", "coordinates.js", "formatlab.js", "report.js", "shelf.js", "photo.js", "imagestudio.js"),
+                              ("ui.js", "keeper"): ("theme.js", "records.js", "journal.js", "coordinates.js", "formatlab.js"),
+                              ("ui.js", "once"): ("records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "controls.js",
+                                                  "scroll.js", "switch.js"),
                               ("confirm.js", "askConfirm"): ("formatlab.js", "imagestudio.js")}.items():
     for _module in _into:
         _JS[_module] = _js_after_header(_JS[_module], _js_take(_from, _name))
