@@ -94,6 +94,7 @@ function portableNumber(_,value){
  if(typeof value==="number"&&!(value>=-Number.MAX_SAFE_INTEGER&&value<=Number.MAX_SAFE_INTEGER))throw new Error("use text for numbers outside the portable JSON range");
  return value
 }
+
 async function through(bytes,stream){return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer())}
 /** Portable JSON as one base64url line: a 16-bit check, then its compact UTF-8 JSON. With kinds (64, 128 or 4096) a Promise of a spell instead: 0 and the JSON, or 1 and it deflated when that is shorter. */
 export function saveText(state,kinds){const bytes=()=>{const json=JSON.stringify(state,portableNumber);if(typeof json!=="string")throw new Error("a save must be a JSON value");return new TextEncoder().encode(json)};
@@ -919,6 +920,21 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
 })(typeof globalThis === "object" ? globalThis : this);
 """,
 }
+
+
+def _js_take(module: str, name: str) -> str:
+    """🔗 One function of another module, its own lines (``export`` dropped), for a module that runs alone on its page: the first line,
+    the indented lines under it and a closing ``}``. One source, so the copies never drift (the loop after the last module says where each goes)."""
+    found = re.search(rf"^export (?:async )?function {re.escape(name)}\(.*(?:\n[ \t].*)*(?:\n\}})?", _JS[module], re.M)
+    if not found:
+        raise KeyError(f"{module} exports no function {name}")
+    return found[0].replace("export ", "", 1) + "\n"
+
+
+def _js_after_header(source: str, code: str) -> str:
+    """``code`` after a module's first comment (what it is), before its own lines."""
+    end = source.index("*/") + 2 if source.lstrip().startswith("/*") else 0
+    return source[:end] + "\n" + code + source[end:].lstrip("\n")
 EMBEDDED_UI_JS = _JS["ui.js"]
 
 SHARED_SCRIPT_NAMES = ("ui.js", "repository-diagnostics.js", "navigation.js", "controls.js", "records.js")
@@ -7237,6 +7253,23 @@ export function bindConfirm(root=document){
     });
   }
 }
+/* askConfirm(message,{title,confirmLabel,cancelLabel}): the same sheet, asked by a script in the middle of a task (built here, so a page needs
+   only the bundle's sheet styles); resolves true for confirm, false for cancel, ✕, Esc or the backdrop. */
+export function askConfirm(message,{title="",confirmLabel="確定",cancelLabel="やめる"}={}){
+  const make=(tag,props={},...kids)=>{const node=Object.assign(document.createElement(tag),props);node.append(...kids);return node};
+  const words=String(message),dialog=make("dialog",{className:"ui-sheet"});
+  const pick=(value,label,act)=>{const b=make("button",{type:"submit",className:"ui-button",value},label);b.dataset.uiConfirmAct=act;return b};
+  const shut=make("button",{className:"ui-sheet-close",value:"close",title:cancelLabel},"✕");shut.setAttribute("aria-label",cancelLabel);
+  dialog.dataset.uiSheet="";dialog.setAttribute("aria-label",title||words);
+  dialog.append(make("div",{className:"ui-sheet-head"},...(title?[make("h2",{className:"ui-sheet-title"},title)]:[]),make("form",{method:"dialog"},shut)),
+   make("div",{className:"ui-sheet-body"},make("p",{className:"ui-confirm-message"},words),
+    make("form",{method:"dialog",className:"ui-confirm-actions"},pick("confirm",confirmLabel,"ok"),pick("cancel",cancelLabel,"cancel"))));
+  dialog.addEventListener("click",e=>{   // the backdrop: the dialog itself, outside its box (as sheet.js)
+   const r=dialog.getBoundingClientRect();
+   if(e.target===dialog&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))dialog.close("cancel")});
+  return new Promise(resolve=>{dialog.addEventListener("close",()=>{dialog.remove();resolve(dialog.returnValue==="confirm")},{once:true});
+   document.body.append(dialog);dialog.showModal()});
+}
 if(typeof document!=="undefined")bindConfirm();
 """
 
@@ -9917,7 +9950,7 @@ function makeChat(box){const $=s=>box.querySelector(s),log=$("[data-chat-log]"),
   if(link){const text=node.querySelector(".ui-chat-body").textContent,url=chatLink(location.href,text);
    try{history.replaceState(null,"",url)}catch{}                  // the address bar holds the link even where copying is refused
    const done=mark=>{link.textContent=mark;setTimeout(()=>{link.textContent="🔗"},1200)};
-   (navigator.clipboard?navigator.clipboard.writeText(url):Promise.reject()).then(()=>done("✅"),()=>done("📋"));
+   copyText(url).then(()=>done("✅"),()=>done("📋"));
    box.dispatchEvent(new CustomEvent("ui-chat-link",{bubbles:true,detail:{text,url}}));return}
   if(has)react(chat,node,has.dataset.chatReaction)});
  box.dataset.chatBound="";if(!send.disabled)box.dataset.chatReady="true";return chat}
@@ -11515,9 +11548,9 @@ export function bindFormatLab(root=document.querySelector("[data-ui-formatlab]")
  $("source").oninput=()=>{doc().source=$("source").value;setBase64(textBase64(doc().source));changed()};
  $("base64").oninput=()=>{setBase64($("base64").value);changed()};
  $("payload").oninput=()=>{payloads.set(doc(),$("payload").value);convert()};
- $("use-text").onclick=()=>{
+ $("use-text").onclick=async()=>{
   if(!result||!inputBase64())return;
-  if(doc().source&&doc().source!==result.source&&!confirm("今の原稿を復元したテキストで置き換えますか？"))return;
+  if(doc().source&&doc().source!==result.source&&!await askConfirm("今の原稿を復元したテキストで置き換えますか？",{confirmLabel:"置き換える"}))return;
   doc().source=$("source").value=result.source;setBase64(result.canonical);$("input").value="text";changed();$("source").focus();
  };
  $("reset").onclick=()=>{setBase64(textBase64(doc().source));changed()};
@@ -11532,7 +11565,7 @@ export function bindFormatLab(root=document.querySelector("[data-ui-formatlab]")
    const {source:markdown,canonical}=result??{};
    if(!markdown?.trim()){say("コピーするMarkdownがありません");return}
    try{
-    await navigator.clipboard.writeText("data:text/markdown;charset=utf-8;base64,"+canonical);
+    await copyText("data:text/markdown;charset=utf-8;base64,"+canonical);
     say("📋 コピーしました");
    }catch{
     save(d.name.replace(/\.(?:md|markdown)$/i,"")+".md",markdown,"text/markdown;charset=utf-8");
@@ -11541,7 +11574,7 @@ export function bindFormatLab(root=document.querySelector("[data-ui-formatlab]")
   }catch(error){say(error.message)}
  };
  $("export").onclick=()=>save("markdown-workspace.json",pack(),"application/json");
- $("import").onchange=async event=>{try{const incoming=formatlabWorkspace(await event.target.files[0].text());if(!confirm("いまの文書を読み込んだ JSON で置き換えますか？"))return;docs=incoming;index=0;keep();show();say("📂 読み込みました")}
+ $("import").onchange=async event=>{try{const incoming=formatlabWorkspace(await event.target.files[0].text());if(!await askConfirm("いまの文書を読み込んだ JSON で置き換えますか？",{confirmLabel:"置き換える"}))return;docs=incoming;index=0;keep();show();say("📂 読み込みました")}
   catch(error){say(error.message)}finally{event.target.value=""}};
  $("add").onclick=()=>{$("name").value="untitled.md";$("file").value="";$("new").showModal()};
  $("file").onchange=event=>{if(event.target.files[0])$("name").value=event.target.files[0].name};
@@ -20670,8 +20703,7 @@ export function bindCoordinates(root=document){return[...root.querySelectorAll("
    open.textContent=label(p);open.addEventListener("click",()=>setPoint(p));range.textContent=p.radius_m>0?w("radius",p.radius_m):w("point_only");remove.textContent=w("unpin");remove.setAttribute("aria-label",w("unpin")+": "+label(p));
    remove.addEventListener("click",()=>{pins=pins.filter(v=>!same(v,p));save();drawPins();show()});li.append(open,range,remove);list.append(li)}};
  // Copy: the clipboard, else the old way (a selected field and execCommand); when neither works the text is left selected for the reader to copy.
- const copy=async t=>{try{await navigator.clipboard.writeText(t)}catch{const f=document.createElement("textarea");f.value=t;f.readOnly=true;f.style.cssText="position:fixed;opacity:0";document.body.append(f);f.select();
-   let ok=false;try{ok=document.execCommand("copy")}catch{}f.remove();if(!ok){if(shareText){shareText.value=t;shareText.focus();shareText.select()}note.textContent=w("uncopied");return}}note.textContent=w("copied")};
+ const copy=async t=>{try{await copyText(t)}catch{if(shareText){shareText.value=t;shareText.focus();shareText.select()}note.textContent=w("uncopied");return}note.textContent=w("copied")};
  for(const el of[lat,lon,radius,zoom,...(name?[name]:[])])el.addEventListener("input",show);for(const r of radios)r.addEventListener("change",show);
  $("[data-use-url]").addEventListener("click",()=>{const p=tryParseMapsUrl(url.value);if(!p){status.textContent=w("bad_url");return}setPoint({lat:p[0],lon:p[1],label:""})});
  if(place)place.addEventListener("change",()=>{const p=places.find(p=>p.id===place.value);if(p)setPoint({lat:p.lat,lon:p.lon,label:p.label})});
@@ -21060,7 +21092,7 @@ export function reportRead(text,previous=null,messages=false){const kind=reportK
   if(r.diff){const s=r.diff.summary;out.append(el("h3",{text:"Compared with the previous run"}),el("p",{text:"new="+s.new+" recurring="+s.recurring+" resolved="+s.resolved}));
    if(r.diff.findings.length)out.append(el("ul",{},...r.diff.findings.map(f=>el("li",{text:f.status+": "+f.identity.class+" · "+f.identity.test+" ("+f.identity.kind+") ×"+f.current_count+" now, ×"+f.previous_count+" before"}))))}
   if(r.convert_error)out.append(el("p",{class:"ui-muted",text:"Not converted to JUnit: "+r.convert_error+"."}));convert.hidden=!r.junit};
- const copy=async text=>{try{await navigator.clipboard.writeText(text);status.textContent="Copied."}catch(e){status.textContent="Copying was refused; select the text and copy it yourself."}};
+ const copy=async text=>{try{await copyText(text);status.textContent="Copied."}catch(e){status.textContent="Copying was refused; select the text and copy it yourself."}};
  const summaryText=()=>{if(!last)return"";const lines=[last.line];for(const f of last.failures)lines.push("- "+f.class+" · "+f.name+" ("+f.kind+") "+(f.message!==undefined?f.message:f.message_sha256));if(last.diff)lines.push("new="+last.diff.summary.new+" recurring="+last.diff.summary.recurring+" resolved="+last.diff.summary.resolved);return lines.join("\n")};
  $("[data-report-run]").addEventListener("click",run);$("[data-report-copy]").addEventListener("click",()=>{if(!last)run();if(last)copy(summaryText())});convert.addEventListener("click",()=>{if(last&&last.junit)copy(last.junit)});
  const load=async f=>{if(!f)return;if(f.size>JUNIT_MAX_BYTES){status.textContent="That file is over 1 MB.";return}input.value=await f.text();run()};
@@ -22077,7 +22109,7 @@ export function bindShelf(root=document){return[...root.querySelectorAll("[data-
    return addPlain(text,"Added as text: it looked like an image but was refused ("+r.category+").")}
   return addPlain(text,"Added.")};
  const addBytes=(bytes,mime,msgOk)=>{const r={format:mime.slice(6),mime,bytes:bytes.length,data:toBase64(bytes)};return addImage(r,msgOk||"Image added ("+r.format+", "+r.bytes+" bytes).")};
- const copy=async t=>{try{await navigator.clipboard.writeText(t);return true}catch(e){return false}};
+ const copy=t=>copyText(t).then(()=>true,()=>false);
  const cleared=gen=>{if(gen!==generation){say("The shelf was cleared while that was being read.");return true}return false};
  const busy=async f=>{box.dataset.busy="1";try{return await f()}finally{delete box.dataset.busy}};
  const takeFile=f=>busy(async()=>{const gen=generation;if(!f.size){say("The image is empty.");return}if(f.size>remaining()){say(roomText("budget"));return}
@@ -22120,7 +22152,7 @@ export function bindTempClip(root=document){return[...root.querySelectorAll("[da
  $("[data-tc-save]").addEventListener("click",async()=>{let text;try{text=await navigator.clipboard.readText()}catch(e){say("readFailed");return}save(text)});
  $("[data-tc-save-text]").addEventListener("click",()=>{const el=$("[data-tc-input]");if(save(el.value)==="saved")el.value=""});
  $("[data-tc-clear]").addEventListener("click",()=>{entries=[];say("cleared");draw()});
- list.addEventListener("click",async e=>{const b=e.target.closest("button[data-tc-copy]");if(!b)return;try{await navigator.clipboard.writeText(entries[Number(b.dataset.tcCopy)]);say("copied")}catch(x){say("copyFailed")}});
+ list.addEventListener("click",async e=>{const b=e.target.closest("button[data-tc-copy]");if(!b)return;try{await copyText(entries[Number(b.dataset.tcCopy)]);say("copied")}catch(x){say("copyFailed")}});
  draw();box.tempclip={get entries(){return[...entries]},save};return box})}
 globalThis.webUiShelf={shelfClassify,markdownPlain,looksLikeImage,decodeImageText,buildPrompt,shelfBundle,shelfMaxChars,sessionClipSave,shelfTextSize,shelfRoom,clipboardTextImage,clipboardPick,sniffImageMime,pngBase64Text,CLIPBOARD_MESSAGES,SESSION_CLIP_MESSAGES,bindShelf,bindTempClip};
 if(typeof document!=="undefined"){bindShelf();bindTempClip()}
@@ -22788,13 +22820,13 @@ export function bindPhoto(root=document){return[...root.querySelectorAll("[data-
  for(const b of $$("[data-stamp]"))b.addEventListener("click",()=>{studio.armStamp(b.dataset.stamp);after()});
  $("[data-arm]").addEventListener("click",()=>{studio.armStamp(custom.value);after()});
  scaleIn.addEventListener("input",()=>{studio.setStampScale(Number(scaleIn.value));after()});
- const copyText=async t=>{try{await navigator.clipboard.writeText(t);return true}catch(e){const ta=document.createElement("textarea");ta.value=t;ta.style.position="fixed";ta.style.opacity="0";document.body.append(ta);ta.select();let ok=false;try{ok=document.execCommand("copy")}catch(x){}ta.remove();return ok}};
- const copyRect=async f=>{const sel=studio.state.frames.find(q=>q.id===studio.state.selected_frame);if(!sel){say("No frame selected.");return}say((await copyText(f(sel.rect)))?"Copied.":"Could not copy.")};
+ const copied=t=>copyText(t).then(()=>true,()=>false);
+ const copyRect=async f=>{const sel=studio.state.frames.find(q=>q.id===studio.state.selected_frame);if(!sel){say("No frame selected.");return}say((await copied(f(sel.rect)))?"Copied.":"Could not copy.")};
  $("[data-copy-rect]").addEventListener("click",()=>copyRect(rectText));$("[data-copy-csv]").addEventListener("click",()=>copyRect(rectCsv));
  async function exportBlob(){const[ew,eh]=exportSize(studio.width,studio.height,2),c=document.createElement("canvas");c.width=ew;c.height=eh;const x=c.getContext("2d");x.scale(ew/studio.width,eh/studio.height);
   paint(x,studio.width,studio.height,studio.state,doc(),{selection:false});const blob=await new Promise(r=>c.toBlob(r,"image/png"));box.dataset.exportSize=ew+"x"+eh;return blob}
  for(const[sel,uri]of[["[data-copy-b64-uri]",true],["[data-copy-b64]",false]])$(sel).addEventListener("click",async()=>{try{const blob=await exportBlob();if(!blob){say("Could not save the photo.");return}
-   const text=pngBase64Text(new Uint8Array(await blob.arrayBuffer()),uri);box.dataset.b64Length=String(text.length);say((await copyText(text))?"Copied the PNG as Base64 ("+text.length+" characters).":"Could not copy.")}
+   const text=pngBase64Text(new Uint8Array(await blob.arrayBuffer()),uri);box.dataset.b64Length=String(text.length);say((await copied(text))?"Copied the PNG as Base64 ("+text.length+" characters).":"Could not copy.")}
   catch(e){say(e.message==="over 32 MiB"?"The PNG is over 32 MiB: too large to hand off as text.":"Could not save the photo.")}});
  $("[data-export]").addEventListener("click",async()=>{try{const blob=await exportBlob();if(!blob){say("Could not save the photo.");return}box.dataset.exportBytes=String(blob.size);
    const url=URL.createObjectURL(blob),a=document.createElement("a");if(!("download" in a)){window.open(url,"_blank");say("Opened the PNG in a new tab: press and hold it to save.");return}
@@ -24063,7 +24095,7 @@ function mount(root){
  let payload=null;const showB64=()=>{if(payload)el.b64text.value=payload[el.b64mode.value]};
  el.base64.onclick=guarded(async()=>{payload=pngPayload(new Uint8Array(await(await pngBlob()).arrayBuffer()));showB64();el.b64status.textContent=`PNG ${payload.bytes.toLocaleString("en-US")} bytes · 32 MiB or less`;el.b64panel.open=true;say("PNG as Base64 is below")});
  el.b64mode.onchange=showB64;
- el.b64copy.onclick=async()=>{try{await navigator.clipboard.writeText(el.b64text.value);el.b64status.textContent="Copied."}catch{el.b64text.focus();el.b64text.select();el.b64status.textContent="Could not copy by itself: the text is selected, copy it by hand."}};
+ el.b64copy.onclick=async()=>{try{await copyText(el.b64text.value);el.b64status.textContent="Copied."}catch{el.b64text.focus();el.b64text.select();el.b64status.textContent="Could not copy by itself: the text is selected, copy it by hand."}};
  el.b64save.onclick=()=>download("ironmate-image.base64.txt",el.b64text.value,"text/plain");
  el.jsonsave.onclick=guarded(()=>{download("ironmate-scene.json",JSON.stringify(validate(scene),null,2),"application/json");dirty=false;say("Saved the scene as JSON")});
  el.jsonopen.onchange=guarded(async()=>{
@@ -24079,7 +24111,7 @@ function mount(root){
    for(const src of new Set(next.items.flatMap(state=>state.layers.filter(l=>l.kind==="image").map(l=>l.src))))await decoded(src);
    history=next;scene=next.current;selected=null;dirty=true;await render();say("Restored the history")}
   finally{el.wsopen.value=""}});
- el.trim.onclick=guarded(async()=>{if(!window.confirm("Keep only the current state and drop the older history?"))return;history=new History(scene);dirty=true;await render();say("Kept the current state only")});
+ el.trim.onclick=guarded(async()=>{if(!await askConfirm("Keep only the current state and drop the older history?",{confirmLabel:"Keep",cancelLabel:"Cancel"}))return;history=new History(scene);dirty=true;await render();say("Kept the current state only")});
  async function importBytes(bytes,declared,name="取り込み画像"){
   if(!(bytes instanceof Uint8Array)||!bytes.length||bytes.length>MAX_IMAGE)throw new StudioError("画像は32MiB以下にしてください");
   const mime=sniffImageMime(bytes);
@@ -24109,6 +24141,13 @@ const api={SCHEMA,WORKSPACE_SCHEMA,WORKSPACE_MAX_BYTES,PALETTE,FILL,STROKE,BACKG
 globalThis.webUiImageStudio=api;
 if(rootNode)mount(rootNode);
 """
+
+# 🔗 One way to copy and one way to ask: ui.js's copyText (with its fallback for plain http and old WebViews) in every module that copies,
+# and confirm.js's askConfirm (the shared sheet) where a task asks before it replaces your work. Each module still runs alone on its page.
+for (_from, _name), _into in {("ui.js", "copyText"): ("chat.js", "coordinates.js", "formatlab.js", "report.js", "shelf.js", "photo.js", "imagestudio.js"),
+                              ("confirm.js", "askConfirm"): ("formatlab.js", "imagestudio.js")}.items():
+    for _module in _into:
+        _JS[_module] = _js_after_header(_JS[_module], _js_take(_from, _name))
 
 
 # Successor tools: portable, versioned replay data; no storage or network in the models.

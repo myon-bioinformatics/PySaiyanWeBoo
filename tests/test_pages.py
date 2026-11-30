@@ -7200,6 +7200,23 @@ def test_the_bottom_sheet_refuses(args, kwargs, word):
     with pytest.raises(ValueError, match=re.escape(word)):
         ui.sheet_html(*args, **{"id": "s", "title": "T", **kwargs})
 
+def test_one_way_to_copy_and_one_way_to_ask():
+    """🔗 Every module that copies text carries ui.js's own copyText (its fallback for plain http and old WebViews), and nothing else
+    writes text to the clipboard; nothing asks with the browser's confirm(), alert() or prompt(): a task asks with confirm.js's
+    askConfirm (the shared sheet), carried by the modules that ask. One source each (_js_take), right after a module's first comment."""
+    copy, ask = ui._js_take("ui.js", "copyText"), ui._js_take("confirm.js", "askConfirm")
+    assert copy.startswith("async function copyText(") and ask.startswith("function askConfirm(") and ask.endswith("\n}\n")
+    for name, source in ui._JS.items():
+        writes = source.count("navigator.clipboard.writeText(")
+        assert writes == (1 if "async function copyText(" in source else 0), name
+        assert not re.search(r"(?<![\w.$])(?:window\.)?(?:confirm|alert|prompt)\(", source), name
+    for name in ("chat.js", "coordinates.js", "formatlab.js", "report.js", "shelf.js", "photo.js", "imagestudio.js"):
+        assert copy in ui._JS[name] and ui._JS[name].startswith("/*"), name
+    assert {name for name, source in ui._JS.items() if "function askConfirm(" in source} == {"confirm.js", "formatlab.js", "imagestudio.js"}
+    with pytest.raises(KeyError):
+        ui._js_take("ui.js", "noSuchThing")
+
+
 def test_confirm_is_a_button_and_a_sheet_with_confirm_and_cancel():
     """✅ confirm_html (#269 投稿 2-06): a button opens sheet_html; confirm and cancel are method=dialog buttons (no swipe); text is escaped."""
     html = ui.confirm_html(id="wipe", title="削除しますか <x>", message="元に戻せません <b>", open_label="削除 <y>",

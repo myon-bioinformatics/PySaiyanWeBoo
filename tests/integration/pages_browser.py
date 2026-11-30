@@ -1250,6 +1250,70 @@ class InputErrorBrowserTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+class AskConfirmBrowserTests(unittest.TestCase):
+    """✅ askConfirm (confirm.js, carried by Format Lab and the image studio) on a phone (mobile-390x844, touch) and a PC (desktop-1440x900): the shared
+    sheet asks, its confirm says yes, cancel, ✕, Esc and the backdrop say no, and each answer takes the sheet away. ``PSWB_GIFS`` keeps ask-confirm.gif."""
+
+    def test_the_shared_sheet_asks_and_every_way_out_answers(self):
+        body = ('<main class="ui-page"><button id="go" class="ui-button" type="button">go</button><output id="said"></output></main>'
+                + ui.module_script('import{askConfirm}from"./js/confirm.js";const said=document.getElementById("said");'
+                                   'document.getElementById("go").onclick=async()=>{said.textContent="…";'
+                                   'said.textContent=String(await askConfirm("置き換えますか？",{confirmLabel:"置き換える"}))};'))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'index.html').write_text(render_document(trusted_html=body, title='Ask', css=bundled_css()), encoding='utf-8')
+            write_js(root)
+            server, origin = serve_directory(directory)
+            try:
+                with sync_playwright() as playwright:
+                    browser = playwright.chromium.launch()
+                    try:
+                        for name, viewport, touch in (('mobile-390x844', {'width': 390, 'height': 844}, True), ('desktop-1440x900', {'width': 1440, 'height': 900}, False)):
+                            with self.subTest(name):
+                                context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                                page = context.new_page()
+                                errors = []
+                                page.on('pageerror', lambda error: errors.append(str(error)))
+                                page.goto(origin + '/index.html')
+                                cam = ui.GifCamera(page)
+                                press = (lambda target: target.tap()) if touch else (lambda target: target.click())
+                                sheet = page.locator('dialog.ui-sheet[open]')
+                                for way, answer in (('[data-ui-confirm-act=ok]', 'true'), ('[data-ui-confirm-act=cancel]', 'false'), ('.ui-sheet-close', 'false'),
+                                                    ('Escape', 'false'), ('backdrop', 'false')):
+                                    press(page.locator('#go'))
+                                    expect(sheet).to_have_count(1)
+                                    self.assertEqual(sheet.get_attribute('aria-label'), '置き換えますか？')
+                                    self.assertEqual(sheet.locator('.ui-confirm-message').text_content(), '置き換えますか？')
+                                    self.assertEqual(sheet.locator('button').all_text_contents(), ['✕', '置き換える', 'やめる'])
+                                    cam.hold(400)
+                                    if way == 'Escape':
+                                        page.keyboard.press('Escape')
+                                    elif way == 'backdrop':
+                                        box = sheet.bounding_box()
+                                        page.mouse.click(box['x'] + box['width'] / 2, max(2, box['y'] / 2))   # above the sheet
+                                    else:
+                                        press(sheet.locator(way))
+                                    expect(page.locator('#said')).to_have_text(answer)
+                                    expect(page.locator('dialog.ui-sheet')).to_have_count(0)             # each answer takes it away
+                                press(page.locator('#go'))
+                                width = sheet.evaluate('d => Math.round(d.getBoundingClientRect().width)')
+                                self.assertEqual(width, 390 if touch else 640)                        # the sheet's own widths
+                                sheet.locator('[data-ui-confirm-act=ok]').focus()
+                                page.keyboard.press('Enter')                                          # the keyboard answers too
+                                expect(page.locator('#said')).to_have_text('true')
+                                cam.hold(400)
+                                self.assertEqual(errors, [])
+                                gif = ui.encode_gif(cam.shots)
+                                self.assertTrue(gif.startswith(b'GIF89a'))
+                                if os.environ.get('PSWB_GIFS'):
+                                    ui.gif_targets_from(os.environ['PSWB_GIFS'], [f'ask-confirm-{name}'])[f'ask-confirm-{name}'].write_bytes(gif)
+                                context.close()
+                    finally:
+                        browser.close()
+            finally:
+                server.shutdown()
+
+
 class SwitchBrowserTests(unittest.TestCase):
     """🔘 switch_html (#269 02) on a phone (mobile-390x844, touch) and a PC (desktop-1440x900): a tap or a click on the track or the words,
     Space and Enter toggle it, the role is switch and the state its aria-checked, a disabled one stays put, and without scripts it is still a checkbox."""
