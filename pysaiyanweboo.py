@@ -3042,7 +3042,8 @@ def _guide_rank(tab: dict) -> int:
 def guide_model(spec: Any, repository: str | None = None) -> str:
     """🧱 The 型 of a guide: what PSWB places for ``spec`` the same way for every repository — the icon, title, description and badges
     (what the guide says of itself), the tabs in the guide's order (``_guide_rank``; labels only, a tab's content is the repository's),
-    then what stands below the tabs (the links), with the way back for ``repository``. ``page_overlay`` lays it over the guide
+    then what stands below the tabs (the links; a page without the guide's tabs keeps its blocks, the badges first), with the way
+    back for ``repository``. ``page_overlay`` lays it over the guide
     ``guide_site`` built from the same spec (its ``guide.page.json``)."""
     if not isinstance(spec, dict) or spec.get("schema") != PAGE_SCHEMA or not isinstance(spec.get("blocks"), list):
         raise ValueError(f"expected schema {PAGE_SCHEMA} with blocks")
@@ -3053,6 +3054,8 @@ def guide_model(spec: Any, repository: str | None = None) -> str:
         placed.append({"type": "tabs", "id": "guide", "tabs": [{"label": tab["label"], "blocks": [{"type": "text", "text": "…"}]}
                                                                for tab in sorted(tabs["tabs"], key=_guide_rank)]})
         placed += blocks[blocks.index(tabs) + 1:]
+    else:                                                               # no guide tabs: the page is its blocks, the badges first
+        placed += [b for b in blocks if b not in placed]
     page = page_document({**{k: spec[k] for k in ("schema", "title", "theme", "description", "icon", "favicon") if k in spec}, "blocks": placed})
     return add_back_nav(page, repository, chrome=True) if repository else page
 

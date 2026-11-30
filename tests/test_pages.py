@@ -7212,6 +7212,8 @@ def test_the_guide_model_places_every_guide_the_same_way():
     assert main.index('class="ui-title"') < main.index("ui-muted") < main.index("ui-badges") < main.index("ui-tabs") < main.index("🔗 リンク")
     assert "data-ui-back" in model and '<html lang="ja"' in model and "data-ui-back" not in ui.guide_model(spec)
     assert sorted(spec["blocks"][2]["tabs"], key=ui._guide_rank) == [spec["blocks"][2]["tabs"][i] for i in (3, 2, 1, 0)]
+    plain = {"schema": ui.PAGE_SCHEMA, "title": "W", "blocks": [{"type": "text", "text": "本文"}, {"type": "badges", "items": ["🐍"]}]}
+    assert re.search(r"ui-badges.*本文", ui.guide_model(plain), re.S)                 # no guide tabs: its blocks stay, the badges first
     with pytest.raises(ValueError, match="pswb-page/1"):
         ui.guide_model({"schema": "x", "blocks": []})
 
