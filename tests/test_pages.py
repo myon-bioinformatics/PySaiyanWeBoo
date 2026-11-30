@@ -1007,13 +1007,14 @@ class DoorTests(unittest.TestCase):
         self.assertEqual(data.search(row)[1], data.search(panel)[1])
         self.assertEqual(options.search(row)[1], options.search(panel)[1])
         self.assertEqual(row.count("selected disabled"), 1)
-        self.assertIn('<label for="door-select" title="Door-to-Door" data-t="door"><span aria-hidden="true">🚪</span><span class="ui-door-name">Door-to-Door</span></label>', row)
+        self.assertIn('<label for="door-select" title="Door-to-Door" data-t="door"><span aria-hidden="true">🚪</span><span class="ui-visually-hidden">Door-to-Door</span></label>', row)
         for panel_only in ("<h2", "<h3", "<p", "data-door-draw>", "data-door-status", "data-door-notation", "data-door-path", "ui-panel"):
             self.assertIn(panel_only, panel)
             self.assertNotIn(panel_only, row)
         css, js = pysaiyanweboo.css_source("door.css"), pysaiyanweboo.js_source("door.js")
         self.assertIn(".ui-door-compact{display:flex;align-items:center;gap:8px;box-sizing:border-box;min-height:56px;padding:8px}", css)
-        self.assertIn(".ui-door-name{position:absolute;width:1px;height:1px;overflow:hidden", css)                # read, not drawn
+        self.assertIn(".ui-visually-hidden{position:absolute;width:1px;height:1px;", pysaiyanweboo.css_source("shared.css"))   # read, not drawn
+        self.assertEqual(pysaiyanweboo.COMPONENTS["door"]["css"], ("shared.css", "door.css"))   # 🙈 the shared sheet comes with the door
         self.assertEqual([int(px) % 8 for px in re.findall(r"(\d+)px", css[css.index(".ui-door-compact{"):css.index(".ui-door-foot{")]) if px != "1"], [0, 0, 0, 0, 0])
         self.assertIn('addEventListener("pageshow",fill)', js)                                                   # the way back shows the current page again
         self.assertIn('$("[data-door-draw]")?.addEventListener', js)                                             # the panel's parts are optional
@@ -6975,7 +6976,7 @@ def test_rows_delete_and_reorder_with_buttons_and_say_which_row():
     one = ui.rows_html(["A"], label="L")
     assert 'data-ui-row-act="up" aria-label="Move up: A" title="Move up" disabled' in one and 'aria-label="Move down: A" title="Move down" disabled' in one
     parts = ui.component_parts("rows", ["A", "B"], label="L")
-    assert parts["css"] == ui.css_source("rows.css") and parts["js"] == ui.js_source("rows.js") and "if(typeof document!==\"undefined\")bindRows();" in parts["js"]
+    assert parts["css"] == ui.css_source("shared.css") + ui.css_source("rows.css") and parts["js"] == ui.js_source("rows.js") and "if(typeof document!==\"undefined\")bindRows();" in parts["js"]
     assert "min-width:48px;min-height:48px" in parts["css"] and ":hover" not in parts["css"]       # finger-sized, nothing behind a hover
 
 
@@ -7078,7 +7079,7 @@ def test_the_carousel_shows_one_slide_with_arrows_dots_and_its_place():
     single = ui.carousel_html(CAROUSEL_SLIDES[:1], label="P", wrap=True)
     assert single.count(" disabled") == 2 and "1/1</output>" in single                  # one slide: nowhere to go, even with wrap
     parts = ui.component_parts("carousel", CAROUSEL_SLIDES, label="P")
-    assert parts["css"] == ui.css_source("carousel.css") and parts["js"] == ui.js_source("carousel.js") and parts["js"].rstrip().endswith('if(typeof document!=="undefined")bindCarousel();')
+    assert parts["css"] == ui.css_source("shared.css") + ui.css_source("carousel.css") and parts["js"] == ui.js_source("carousel.js") and parts["js"].rstrip().endswith('if(typeof document!=="undefined")bindCarousel();')
     assert "touch-action:pan-y" in parts["css"] and "min-width:44px;min-height:44px" in parts["css"] and ":hover" not in parts["css"]
 
 
@@ -7188,7 +7189,7 @@ def test_the_bottom_sheet_is_a_button_and_a_modal_dialog_that_closes_without_a_s
     plain = ui.sheet_html("", id="s", title="T")
     assert ">Open</button>" in plain and 'aria-label="Close" title="Close">✕' in plain and '<div class="ui-sheet-body"></div>' in plain
     parts = ui.component_parts("sheet", "<p>x</p>", id="s", title="T")
-    assert parts["css"] == ui.css_source("sheet.css") and parts["js"] == ui.js_source("sheet.js") and parts["js"].rstrip().endswith("bindSheets();\n}")
+    assert parts["css"] == ui.css_source("shared.css") + ui.css_source("sheet.css") and parts["js"] == ui.js_source("sheet.js") and parts["js"].rstrip().endswith("bindSheets();\n}")
     assert "inset:auto 0 0 0" in parts["css"] and "min-width:44px;min-height:44px" in parts["css"] and ":hover" not in parts["css"]
 
 
@@ -7199,6 +7200,29 @@ def test_the_bottom_sheet_is_a_button_and_a_modal_dialog_that_closes_without_a_s
 def test_the_bottom_sheet_refuses(args, kwargs, word):
     with pytest.raises(ValueError, match=re.escape(word)):
         ui.sheet_html(*args, **{"id": "s", "title": "T", **kwargs})
+
+def test_one_look_for_hidden_words_the_focus_ring_and_a_tools_headings():
+    """🎨 Looks several components share are written once, in shared.css: text that is read but not drawn (.ui-visually-hidden), the
+    keyboard focus ring, and the sub-headings of a tool panel (.ui-tool). A component whose markup stands on them lists shared.css first,
+    so component_parts() still gives a page without the bundle everything it needs; a sheet keeps only a ring that differs on purpose."""
+    import inspect
+    shared = ui.css_source("shared.css")
+    assert ".ui-visually-hidden{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}" in shared
+    assert ":focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}" in shared and ".ui-tool h3{margin:24px 0 8px}" in shared
+    assert ui.bundled_css().count(shared) == 1 and shared not in ui.core_css()          # 📦 once in the bundle; the small core stays small
+    for name, text in ui._CSS.items():
+        if name == "shared.css":
+            continue
+        rules = re.findall(r"([^{}@]+)\{([^{}]*)\}", re.sub(r"@media[^{]*\{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}", "", text))   # what always applies
+        for selector, body in rules:
+            assert not (selector.strip().endswith(":focus-visible") and body in ("outline:2px solid var(--ui-accent);outline-offset:2px",
+                                                                               "outline:2px solid var(--ui-accent)")), (name, selector)
+            assert not selector.strip().endswith(" h3") or body != "margin:24px 0 8px", (name, selector)
+    for name, part in ui.COMPONENTS.items():
+        builder = inspect.getsource(getattr(ui, part["html"]))
+        if "ui-visually-hidden" in builder or "ui-tool " in builder:
+            assert part["css"][:1] == ("shared.css",), name
+
 
 def test_one_way_to_copy_and_one_way_to_ask():
     """🔗 Every module that copies text carries ui.js's own copyText (its fallback for plain http and old WebViews), and nothing else
@@ -7239,7 +7263,7 @@ def test_confirm_is_a_button_and_a_sheet_with_confirm_and_cancel():
         with pytest.raises(ValueError):
             ui.confirm_html(**{**base, **kwargs})
     parts = ui.component_parts("confirm", id="c", title="T", message="M", open_label="Go")
-    assert parts["css"] == ui.css_source("sheet.css") + ui.css_source("confirm.css")
+    assert parts["css"] == ui.css_source("shared.css") + ui.css_source("sheet.css") + ui.css_source("confirm.css")
     assert parts["js"] == ui.js_source("sheet.js") + ui.js_source("confirm.js")
     sheet, module = ui.css_source("confirm.css"), ui.js_source("confirm.js")
     assert sheet in ui.bundled_css() and "#" not in sheet and "animation" not in sheet and "transition" not in sheet and ":hover" not in sheet
@@ -7248,7 +7272,7 @@ def test_confirm_is_a_button_and_a_sheet_with_confirm_and_cancel():
     assert "const confirmMounted" in module and "const mounted" not in module   # sheet.js also has mounted; they are concatenated
     assert module.rstrip().endswith("bindConfirm();")
     assert "innerHTML" not in module
-    assert ui.COMPONENTS["confirm"] == {"html": "confirm_html", "css": ("sheet.css", "confirm.css"), "js": ("sheet.js", "confirm.js")}
+    assert ui.COMPONENTS["confirm"] == {"html": "confirm_html", "css": ("shared.css", "sheet.css", "confirm.css"), "js": ("sheet.js", "confirm.js")}
 
 
 def test_the_capture_overlay_shows_live_step_time_detection_progress_seed_and_a_grid():
@@ -7371,7 +7395,7 @@ def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
     assert '<h2 class="ui-sheet-title" id="tools-chat-sheet-title">🗨 Talk</h2>' in ui.chrome_html({"tools": {"🗨": {"label": "Talk", "chat": {}}}})   # one name: just said
     assert 'placeholder="やり方を聞く"' in side and 'data-chat-say="このページの使い方は？">❓ 使い方</button>' in side
     assert 'data-chat-send disabled>⏳</button>' in side and '<p class="ui-muted" role="status" data-chat-status>⏳</p>' in side
-    assert ui.css_source("chat.css") + ui.css_source("busy.css") + ui.css_source("sheet.css") in parts["css"] and "globalThis.pswbChat=" in parts["js"]
+    assert ui.css_source("chat.css") + ui.css_source("busy.css") + ui.css_source("shared.css") + ui.css_source("sheet.css") in parts["css"] and "globalThis.pswbChat=" in parts["js"]
     assert ui.js_source("chat.js") + "\n" + ui.js_source("sheet.js") + "\n" + ui.js_source("chrome.js") in parts["js"] and parts["js"].rstrip().endswith("bindChrome();")
     plain = ui.component_parts("chrome", {"tools": {"🗼": {"body": "x"}}})
     assert ".ui-chat-log" not in plain["css"].replace("[data-menu=chat] .ui-chat-log", "") and "pswbChat" not in plain["js"]
@@ -7809,8 +7833,8 @@ def test_scroll_regions_are_marked_in_python_and_enhanced_by_one_module():
 def test_toast_region_keeps_its_live_lines_and_the_module_shows_and_closes():
     """🍞 toast_html (#269 07): a polite status line and an alert line that are always there, an empty list, and the close words for toast.js."""
     assert ui.toast_html() == (
-        '<section class="ui-toasts" data-ui-toasts aria-label="通知" data-ui-toast-close="閉じる"><p class="ui-toast-live" role="status" aria-live="polite" data-ui-toast-polite></p>'
-        '<p class="ui-toast-live" role="alert" data-ui-toast-alert></p><ol class="ui-toast-list" data-ui-toast-list></ol></section>')
+        '<section class="ui-toasts" data-ui-toasts aria-label="通知" data-ui-toast-close="閉じる"><p class="ui-visually-hidden" role="status" aria-live="polite" data-ui-toast-polite></p>'
+        '<p class="ui-visually-hidden" role="alert" data-ui-toast-alert></p><ol class="ui-toast-list" data-ui-toast-list></ol></section>')
     assert ui.toast_html(label='"N"', close="<x>", id="news").startswith(
         '<section class="ui-toasts" data-ui-toasts aria-label="&quot;N&quot;" data-ui-toast-close="&lt;x&gt;" id="news">')
     for kwargs in ({"label": ""}, {"close": " "}, {"label": 1}, {"id": "a b"}):
@@ -7821,7 +7845,7 @@ def test_toast_region_keeps_its_live_lines_and_the_module_shows_and_closes():
     assert "min-width:44px;min-height:44px" in sheet and "pointer-events:none" in sheet
     assert "export function showToast(" in module and "export function toastTimeout(" in module and 'addEventListener("ui-toast"' in module
     assert "MIN_MS=6000,PER_CHARACTER_MS=80,MAX_MS=20000" in module and "textContent" in module and "innerHTML" not in module   # text, never markup
-    assert ui.COMPONENTS["toast"] == {"html": "toast_html", "css": ("toast.css",), "js": ("toast.js",)}
+    assert ui.COMPONENTS["toast"] == {"html": "toast_html", "css": ("shared.css", "toast.css"), "js": ("toast.js",)}
 
 
 def test_the_dial_is_a_registered_component():
@@ -7847,10 +7871,10 @@ def test_the_stage_keeps_its_ratio_and_pins_with_css_alone():
 def test_skeleton_keeps_the_outline_of_what_is_coming():
     """🦴 skeleton_html (#269 06): an aria-busy box that says its label, aria-hidden bars of text height, an optional 16:9 block; CSS only."""
     assert ui.skeleton_html() == (
-        '<div class="ui-skeleton" aria-busy="true"><span class="ui-skeleton-label">読み込み中…</span>'
+        '<div class="ui-skeleton" aria-busy="true"><span class="ui-visually-hidden">読み込み中…</span>'
         + '<span class="ui-skeleton-line" aria-hidden="true"></span>' * 3 + '</div>')
     card = ui.skeleton_html(lines=1, media=True, label="<b>写真</b>", id="photo")
-    assert card == ('<div class="ui-skeleton" aria-busy="true" id="photo"><span class="ui-skeleton-label">&lt;b&gt;写真&lt;/b&gt;</span>'
+    assert card == ('<div class="ui-skeleton" aria-busy="true" id="photo"><span class="ui-visually-hidden">&lt;b&gt;写真&lt;/b&gt;</span>'
                     '<span class="ui-skeleton-media" aria-hidden="true"></span><span class="ui-skeleton-line" aria-hidden="true"></span></div>')
     assert ui.skeleton_html(lines=20).count("ui-skeleton-line") == 20
     for kwargs in ({"lines": 0}, {"lines": 21}, {"lines": True}, {"lines": 2.0}, {"media": 1}, {"label": " "}, {"label": None}, {"id": "a b"}):
@@ -7858,7 +7882,7 @@ def test_skeleton_keeps_the_outline_of_what_is_coming():
             ui.skeleton_html(**kwargs)
     sheet = ui.css_source("skeleton.css")
     assert sheet in ui.bundled_css() and "#" not in sheet and "animation" not in sheet and "aspect-ratio:16/9" in sheet   # tokens only, nothing moves
-    assert ui.COMPONENTS["skeleton"] == {"html": "skeleton_html", "css": ("skeleton.css",), "js": ()}
+    assert ui.COMPONENTS["skeleton"] == {"html": "skeleton_html", "css": ("shared.css", "skeleton.css"), "js": ()}
 
 
 def test_the_status_line_is_a_live_region_that_keeps_its_height():
@@ -8177,7 +8201,7 @@ class ControlsTests(unittest.TestCase):
         self.assertIn('content:attr(data-on)', sheet)
         self.assertIn('export function bindSwitchKeys(', module)
         self.assertIn('if(typeof document!=="undefined")bindSwitchKeys();', module)
-        self.assertEqual(ui.COMPONENTS['switch'], {'html': 'switch_html', 'css': ('switch.css',), 'js': ('switch.js',)})
+        self.assertEqual(ui.COMPONENTS['switch'], {'html': 'switch_html', 'css': ('shared.css', 'switch.css'), 'js': ('switch.js',)})
 
     def test_section_data_is_inert_and_duplicate_labels_have_distinct_values(self):
         body = '</script><script>danger()</script>&\u2028'
@@ -10203,17 +10227,17 @@ def test_count_badge_puts_the_count_on_the_icon_and_says_how_many():
     """🔔 count_badge_html (#269 投稿 2-13): the count as given (never rounded or capped); the accessible name is the label plus the count."""
     assert ui.count_badge_html("🔔", 3, label="通知") == (
         '<span class="ui-count-badge"><span class="ui-count-badge-icon" aria-hidden="true">🔔</span>'
-        '<span class="ui-count-badge-name">通知、3件</span>'
+        '<span class="ui-visually-hidden">通知、3件</span>'
         '<span class="ui-count-badge-count" aria-hidden="true">3</span></span>')
     hostile = ui.count_badge_html("<b>", 0, label='"<x>"', id="news")
     assert hostile.startswith('<span class="ui-count-badge" id="news">')
     assert 'aria-hidden="true">&lt;b&gt;</span>' in hostile
-    assert '<span class="ui-count-badge-name">&quot;&lt;x&gt;&quot;、0件</span>' in hostile
+    assert '<span class="ui-visually-hidden">&quot;&lt;x&gt;&quot;、0件</span>' in hostile
     assert '<span class="ui-count-badge-count" aria-hidden="true">0</span>' in hostile
     assert ui.count_badge_html("📬", 1000, label="メール").count(">1000<") == 1          # not capped at 99+
     assert ui.count_badge_html("🔔", 3, label="Alerts", name="{label}, {count}") == (
         '<span class="ui-count-badge"><span class="ui-count-badge-icon" aria-hidden="true">🔔</span>'
-        '<span class="ui-count-badge-name">Alerts, 3</span>'
+        '<span class="ui-visually-hidden">Alerts, 3</span>'
         '<span class="ui-count-badge-count" aria-hidden="true">3</span></span>')
     assert "<b>" not in ui.count_badge_html("🔔", 1, label="x", name="<b>{label}、{count}件</b>")
     for args, kwargs in ((("🔔", -1), {"label": "x"}), (("🔔", True), {"label": "x"}), (("🔔", 1.5), {"label": "x"}),
@@ -10225,21 +10249,21 @@ def test_count_badge_puts_the_count_on_the_icon_and_says_how_many():
             ui.count_badge_html(*args, **kwargs)
     sheet = ui.css_source("count-badge.css")
     assert sheet in ui.bundled_css() and "#" not in sheet.replace("#{", "") and "animation" not in sheet and "transition" not in sheet
-    assert "clip-path:inset(50%)" in sheet and "min-width:44px;min-height:44px" in sheet
-    assert ui.COMPONENTS["count-badge"] == {"html": "count_badge_html", "css": ("count-badge.css",), "js": ()}
+    assert "clip-path:inset(50%)" in ui.css_source("shared.css") and "min-width:44px;min-height:44px" in sheet   # 🙈 the spoken name: the shared sheet hides it
+    assert ui.COMPONENTS["count-badge"] == {"html": "count_badge_html", "css": ("shared.css", "count-badge.css"), "js": ()}
 
 def test_revision_strikes_the_old_value_and_says_old_and_new():
     """✏️ revision_html (#269 投稿 3-17): a del and an ins, with visually hidden labels so a screen reader tells old from new."""
     assert ui.revision_html("100", "120") == (
-        '<span class="ui-revision"><del><span class="ui-revision-label">旧: </span>100</del>'
-        ' <ins><span class="ui-revision-label">新: </span>120</ins></span>')
+        '<span class="ui-revision"><del><span class="ui-visually-hidden">旧: </span>100</del>'
+        ' <ins><span class="ui-visually-hidden">新: </span>120</ins></span>')
     hostile = ui.revision_html("<b>10</b>", "20 &", old_label='"<old>"', new_label="<new>", id="price")
     assert hostile == (
-        '<span class="ui-revision" id="price"><del><span class="ui-revision-label">&quot;&lt;old&gt;&quot;: </span>&lt;b&gt;10&lt;/b&gt;</del>'
-        ' <ins><span class="ui-revision-label">&lt;new&gt;: </span>20 &amp;</ins></span>')
+        '<span class="ui-revision" id="price"><del><span class="ui-visually-hidden">&quot;&lt;old&gt;&quot;: </span>&lt;b&gt;10&lt;/b&gt;</del>'
+        ' <ins><span class="ui-visually-hidden">&lt;new&gt;: </span>20 &amp;</ins></span>')
     assert ui.revision_html("", "1") == (
-        '<span class="ui-revision"><del><span class="ui-revision-label">旧: </span></del>'
-        ' <ins><span class="ui-revision-label">新: </span>1</ins></span>')
+        '<span class="ui-revision"><del><span class="ui-visually-hidden">旧: </span></del>'
+        ' <ins><span class="ui-visually-hidden">新: </span>1</ins></span>')
     with pytest.raises(ValueError):
         ui.revision_html(1, "2")
     with pytest.raises(ValueError):
@@ -10252,8 +10276,8 @@ def test_revision_strikes_the_old_value_and_says_old_and_new():
         ui.revision_html("1", "2", id="a b")
     sheet = ui.css_source("revision.css")
     assert sheet in ui.bundled_css() and "#" not in sheet.replace("#{", "") and "animation" not in sheet and "transition" not in sheet
-    assert "line-through" in sheet and "clip-path:inset(50%)" in sheet
-    assert ui.COMPONENTS["revision"] == {"html": "revision_html", "css": ("revision.css",), "js": ()}
+    assert "line-through" in sheet and "clip-path:inset(50%)" in ui.css_source("shared.css")
+    assert ui.COMPONENTS["revision"] == {"html": "revision_html", "css": ("shared.css", "revision.css"), "js": ()}
 
 
 

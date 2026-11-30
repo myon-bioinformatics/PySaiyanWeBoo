@@ -1103,7 +1103,7 @@ _CSS = {
     "shell.css": (
         "@layer components{"
         ".ui-shell{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;height:100vh;height:100dvh;min-width:0;background:var(--ui-bg);color:var(--ui-fg)}"
-        ".ui-shell-radio{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}"
+        ""
         ".ui-shell-icons{position:absolute;width:0;height:0;overflow:hidden}"
         ".ui-shell svg{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}"
         ".ui-shell-header{display:flex;align-items:center;gap:8px;min-height:56px;padding:0 8px;background:var(--ui-panel);border-bottom:1px solid var(--ui-border)}"
@@ -1138,6 +1138,7 @@ _CSS = {
     "base.css": r"""@layer base{*{box-sizing:border-box}body{margin:0;background:var(--ui-bg);color:var(--ui-fg);font:var(--ui-text)/1.6 var(--ui-font)}pre,code,kbd,samp{font-family:var(--ui-font-mono)!important}.ui-page{max-width:var(--ui-max);margin:auto;padding:var(--ui-space)}.ui-title,.ui-card{overflow-wrap:anywhere}a{color:inherit}.ui-print-only{display:none}@media print{body{background:#fff;color:#000}.ui-page{max-width:none;padding:0}.ui-no-print{display:none}.ui-print-only{display:block}a{text-decoration:none}}@media(prefers-reduced-motion:reduce){*,::before,::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}}""",
     "components.css": r"""@layer components{.ui-panel,.ui-card{background:var(--ui-panel);border:1px solid var(--ui-border);padding:var(--ui-space);margin:var(--ui-space) 0;border-radius:var(--ui-radius)}.ui-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.75rem}.ui-tag{display:inline-block;border:1px solid var(--ui-border);padding:.1rem .4rem}.ui-button,.ui-input,.ui-elements button,.ui-elements select,.ui-elements textarea,.ui-elements input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]){font:inherit;background:var(--ui-panel);color:var(--ui-fg);border:1px solid var(--ui-border);padding:.6rem;border-radius:var(--ui-radius)}.ui-button,.ui-elements button{cursor:pointer}.ui-button[aria-current=page]{border-color:var(--ui-accent);font-weight:700}.ui-button:hover,.ui-elements button:hover{border-color:var(--ui-accent)}.ui-button:disabled,.ui-elements button:disabled{opacity:.4;cursor:default}.ui-elements input[type=range],.ui-elements input[type=checkbox],.ui-elements input[type=radio]{accent-color:var(--ui-accent)}.ui-elements label{color:var(--ui-muted)}.ui-muted{color:var(--ui-muted)}.ui-back{margin:0 0 8px;font-size:.875rem}.ui-back .ui-links{margin:0}.ui-back a{color:var(--ui-muted);text-decoration:none}.ui-back a:hover,.ui-back a:focus-visible{color:var(--ui-accent);text-decoration:underline}.ui-output{font:inherit;white-space:pre-wrap;overflow:auto;background:#d8dee4;color:#161b22;border:1px solid #8c959f;border-radius:4px;padding:.75rem}pre code,.ui-output code{font-family:inherit;color:inherit}pre.ui-output code{background:transparent}@media(max-width:480px){.ui-page{padding:.75rem}.ui-grid{grid-template-columns:minmax(0,1fr)}.ui-card,.ui-panel{margin:.75rem 0;padding:.75rem}}.ui-lightbox{border:1px solid var(--ui-border);background:var(--ui-panel);color:var(--ui-fg);padding:1rem;max-width:min(96vw,960px);max-height:96vh;border-radius:var(--ui-radius)}.ui-lightbox::backdrop{background:rgba(0,0,0,.72)}.ui-lightbox img{display:block;max-width:100%;max-height:calc(96vh - 8rem);margin:auto}.ui-lightbox-bar{display:flex;gap:.5rem;justify-content:space-between;margin-top:.75rem}body:has(.ui-lightbox[open]){overflow:hidden}.ui-table,.ui-elements table{border-collapse:collapse;width:100%}.ui-table th,.ui-table td,.ui-elements th,.ui-elements td{border-bottom:1px solid var(--ui-border);padding:.25rem .5rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}.ui-table th,.ui-elements th{color:var(--ui-muted);font-weight:500}.ui-table caption,.ui-elements caption{text-align:left;color:var(--ui-muted);padding:.25rem 0}.ui-pass{color:var(--ui-accent)}.ui-fail{color:var(--ui-danger)}.ui-changed{background:color-mix(in srgb,var(--ui-accent) 18%,transparent)}.ui-tag.ui-pass{border-color:var(--ui-accent)}.ui-tag.ui-fail{border-color:var(--ui-danger)}}
 body[data-ui-labels=words] [data-ui-word]{font-size:0}[data-ui-labels=words] [data-ui-word]::after{content:attr(data-ui-word);font-size:14px}[data-ui-group]~[data-ui-group]{border-top:1px dashed var(--ui-border);padding-top:8px}""",
+    "shared.css": r"""@layer components{.ui-visually-hidden{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}:where([class^="ui-"],[class*=" ui-"],[class^="ui-"] *,[class*=" ui-"] *):focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}.ui-tool h3{margin:24px 0 8px}}""",
     "matrix.css": r"""@layer components{.ui-matrix:has(>section:target)>section:not(:target){display:none}.ui-matrix>section{scroll-margin-top:16px}.ui-matrix-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--ui-matrix-col,160px),1fr));gap:var(--ui-matrix-gap,8px);padding:0;list-style:none}.ui-matrix-tiles li{border:1px solid var(--ui-border);padding:var(--ui-matrix-pad,8px);font-size:.8rem;overflow-wrap:anywhere}.ui-matrix-tiles img{display:block;width:100%;height:auto;margin:var(--ui-matrix-pad,8px) 0;background:#fff}.ui-matrix-tiles .is-missing{border-style:dashed;color:var(--ui-muted)}.ui-matrix-tiles .is-fail{outline:2px solid var(--ui-danger)}.ui-matrix-tiles .is-reference{outline:2px solid var(--ui-accent)}.ui-matrix-page>nav{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}.ui-matrix-page>nav .ui-button{white-space:nowrap;text-decoration:none}.ui-matrix a{overflow-wrap:anywhere}}
 """,
     "repository-diagnostics.css": r""".repo-diagnostics{box-sizing:border-box;border:1px solid var(--ui-border,#c9c9cf);border-radius:1rem;padding:1.25rem;background:var(--ui-panel,#fff);color:var(--ui-fg,#222)}.repo-diagnostics h2{margin:0 0 .75rem;font-size:1.25rem}.repo-diagnostics__commit{overflow-wrap:anywhere}.repo-diagnostics__measurements{display:grid;grid-template-columns:minmax(8rem,1fr) 1fr;gap:.45rem 1rem;margin:1rem 0 0}.repo-diagnostics__measurements dt,.repo-diagnostics__measurements dd{margin:0}.repo-diagnostics__measurements dd{font-variant-numeric:tabular-nums}@media(max-width:30rem){.repo-diagnostics__measurements{grid-template-columns:1fr}.repo-diagnostics__measurements dd{margin-bottom:.35rem}}
@@ -2132,8 +2133,8 @@ def encode_gif(shots, *, width=None, tail_ms=1500, min_ms=20, max_ms=2000, order
 
 
 def launch_chromium(pw, chrome=None, extra=()):
-    """Chromium for recorders and browser tests: ``WEB_UI_CHROME`` (or ``chrome``) names an installed Chrome (then run without its sandbox); ``extra`` are more flags."""
-    chrome = chrome or os.environ.get("WEB_UI_CHROME")
+    """Chromium for recorders and browser tests: ``PSWB_CHROME`` (or ``chrome``) names an installed Chrome (then run without its sandbox); ``extra`` are more flags."""
+    chrome = chrome or os.environ.get("PSWB_CHROME")
     args = ["--no-sandbox", *extra] if chrome else list(extra)
     return pw.chromium.launch(executable_path=chrome, args=args) if chrome else pw.chromium.launch(args=args)
 
@@ -2239,7 +2240,7 @@ def count_badge_html(icon: str, count: int, *, label: str, id: str | None = None
     spoken = escape(name).replace("{count}", str(count)).replace("{label}", escape(label))
     return (f'<span class="ui-count-badge"{identity}>'
             f'<span class="ui-count-badge-icon" aria-hidden="true">{escape(icon)}</span>'
-            f'<span class="ui-count-badge-name">{spoken}</span>'
+            f'<span class="ui-visually-hidden">{spoken}</span>'
             f'<span class="ui-count-badge-count" aria-hidden="true">{count}</span></span>')
 
 
@@ -2249,7 +2250,7 @@ _CSS["count-badge.css"] = (
     ".ui-count-badge-icon{font-size:1.5rem;line-height:1}"
     ".ui-count-badge-count{position:absolute;top:0;right:0;min-width:1.25em;padding:.1em .35em;border-radius:999px;"
     "background:var(--ui-danger);color:var(--ui-panel);font-size:.75rem;font-variant-numeric:tabular-nums;line-height:1.2;text-align:center}"
-    ".ui-count-badge-name{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}"
+    ""
     "@media(forced-colors:active){.ui-count-badge-count{background:Mark;color:Canvas;border:1px solid CanvasText}}}\n")
 
 def revision_html(old: str, new: str, *, old_label: str = "旧", new_label: str = "新", id: str | None = None) -> str:
@@ -2262,13 +2263,13 @@ def revision_html(old: str, new: str, *, old_label: str = "旧", new_label: str 
             raise ValueError(f"a revision's {name} is some text")
     identity = f' id="{_element_id(id)}"' if id is not None else ""
     return (f'<span class="ui-revision"{identity}>'
-            f'<del><span class="ui-revision-label">{escape(old_label)}: </span>{escape(old)}</del>'
-            f' <ins><span class="ui-revision-label">{escape(new_label)}: </span>{escape(new)}</ins></span>')
+            f'<del><span class="ui-visually-hidden">{escape(old_label)}: </span>{escape(old)}</del>'
+            f' <ins><span class="ui-visually-hidden">{escape(new_label)}: </span>{escape(new)}</ins></span>')
 
 
 _CSS["revision.css"] = (
     "@layer components{.ui-revision{display:inline;overflow-wrap:anywhere}"
-    ".ui-revision-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}"
+    ""
     ".ui-revision del,.ui-revision ins{position:relative}"
     ".ui-revision del{text-decoration:line-through;color:var(--ui-muted)}"
     ".ui-revision ins{text-decoration:none;font-weight:600;margin-inline-start:.4em}"
@@ -3495,7 +3496,7 @@ _CSS["switch.css"] = (
     "border:2px solid var(--ui-muted);border-radius:12px;background:var(--ui-panel);cursor:pointer}"
     '.ui-switch-input::before{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--ui-muted)}'
     ".ui-switch-input:checked{border-color:var(--ui-accent);background:var(--ui-accent)}.ui-switch-input:checked::before{left:22px;background:var(--ui-bg)}"
-    ".ui-switch-input:focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}"
+    ""
     ".ui-switch:has(.ui-switch-input:disabled){opacity:.5;cursor:default}.ui-switch-input:disabled{cursor:default}"
     ".ui-switch-state{min-width:2em;color:var(--ui-muted);font-size:.875em}.ui-switch-state::before{content:attr(data-off)}"
     ".ui-switch-input:checked~.ui-switch-state::before{content:attr(data-on)}"
@@ -3578,14 +3579,14 @@ def skeleton_html(*, lines: int = 3, media: bool = False, label: str = "読み�
         raise ValueError("a skeleton needs a label")
     identity = f' id="{_element_id(id)}"' if id is not None else ""
     block = '<span class="ui-skeleton-media" aria-hidden="true"></span>' if media else ""
-    return (f'<div class="ui-skeleton" aria-busy="true"{identity}><span class="ui-skeleton-label">{escape(label)}</span>{block}'
+    return (f'<div class="ui-skeleton" aria-busy="true"{identity}><span class="ui-visually-hidden">{escape(label)}</span>{block}'
             + '<span class="ui-skeleton-line" aria-hidden="true"></span>' * lines + '</div>')
 
 
 _CSS["skeleton.css"] = (
     # 🦴 skeleton_html: a bar is one text line (1em high, .6em apart: the 1.6 line height of base.css), the last one 60% wide; a faint --ui-muted, no shimmer.
     "@layer components{.ui-skeleton{position:relative;display:flex;flex-direction:column;gap:.6em;min-width:0;max-width:100%;padding:.3em 0}"
-    ".ui-skeleton-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}"
+    ""
     ".ui-skeleton-line{display:block;height:1em;border-radius:4px;background:var(--ui-muted);opacity:.35}.ui-skeleton-line+.ui-skeleton-line:last-child{width:60%}"
     ".ui-skeleton-media{display:block;width:100%;aspect-ratio:16/9;border-radius:var(--ui-radius);background:var(--ui-muted);opacity:.35}"
     "@media(forced-colors:active){.ui-skeleton-line,.ui-skeleton-media{border:1px solid GrayText}}}\n")
@@ -5688,7 +5689,7 @@ def showcase_html(spec: Any) -> str:
     used = sorted({s["icon"] for s in sections} | {c["icon"] for s in sections for c in s["cards"]} | ({"star"} if show["favorite"] else set()))
     sprite = "".join(f'<symbol id="{sid}-icon-{name}" viewBox="0 0 24 24"><path d="{SHOWCASE_ICONS[name]}"/></symbol>' for name in used)
     icon = lambda name: f'<svg aria-hidden="true"><use href="#{sid}-icon-{name}"/></svg>'
-    radios = "".join(f'<input class="ui-shell-radio" type="radio" name="{sid}-section" id="{sid}-sec-{s["id"]}" value="{s["id"]}"{" checked" if i == 0 else ""}>'
+    radios = "".join(f'<input class="ui-visually-hidden" type="radio" name="{sid}-section" id="{sid}-sec-{s["id"]}" value="{s["id"]}"{" checked" if i == 0 else ""}>'
                      for i, s in enumerate(sections))
     nav = lambda css, label_css: "".join(f'<label class="{css}" for="{sid}-sec-{s["id"]}">{icon(s["icon"])}<span class="{label_css}">{escape(s["label"])}</span></label>'
                                          for s in sections)
@@ -6239,7 +6240,7 @@ def toast_html(*, label: str = "通知", close: str = "閉じる", id: str | Non
         raise ValueError("a toast region needs a label and the words of its close button")
     identity = f' id="{_element_id(id)}"' if id is not None else ""
     return (f'<section class="ui-toasts" data-ui-toasts aria-label="{escape(label, quote=True)}" data-ui-toast-close="{escape(close, quote=True)}"{identity}>'
-            '<p class="ui-toast-live" role="status" aria-live="polite" data-ui-toast-polite></p><p class="ui-toast-live" role="alert" data-ui-toast-alert></p>'
+            '<p class="ui-visually-hidden" role="status" aria-live="polite" data-ui-toast-polite></p><p class="ui-visually-hidden" role="alert" data-ui-toast-alert></p>'
             '<ol class="ui-toast-list" data-ui-toast-list></ol></section>')
 
 
@@ -6248,7 +6249,7 @@ _CSS["toast.css"] = (
     # page (only the notices themselves catch the pointer). The live regions are visually hidden; nothing moves, so nothing to reduce.
     "@layer components{.ui-toasts{position:fixed;z-index:50;left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));display:flex;"
     "flex-direction:column;align-items:center;pointer-events:none}"
-    ".ui-toast-live{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}"
+    ""
     ".ui-toast-list{display:flex;flex-direction:column;gap:8px;width:min(28rem,100%);margin:0;padding:0;list-style:none}.ui-toast-list:empty{display:none}"
     ".ui-toast{pointer-events:auto;display:flex;align-items:center;gap:8px;padding:4px 4px 4px 12px;color:var(--ui-fg);background:var(--ui-panel);"
     "border:1px solid var(--ui-muted);border-left:4px solid var(--ui-accent);border-radius:var(--ui-radius);box-shadow:0 4px 12px rgb(0 0 0/.25)}"
@@ -6394,7 +6395,7 @@ _CSS["rows.css"] = (
     ".ui-row-act{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:48px;min-height:48px;padding:0 8px;"
     "font:inherit;font-size:20px;line-height:1;color:var(--ui-fg);background:var(--ui-panel);border:1px solid var(--ui-border);border-radius:var(--ui-radius);"
     "cursor:pointer;touch-action:manipulation}.ui-row-act:disabled{opacity:.35;cursor:default}"
-    ".ui-row-act:focus-visible,.ui-rows-list:focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}"
+    ""
     ".ui-rows-news{min-height:1.5em;margin:.25rem 0;color:var(--ui-muted)}}\n")
 
 _JS["rows.js"] = r"""/* PSWB rows (#269 09, 20): 🗑️ deletes a row, ⬆️ ⬇️ move it, all buttons (tap, click, Tab + Enter/Space), no swipe, drag or hover. rows_html builds the list; Python's rows_step is the reference for rowsStep. */
@@ -6724,7 +6725,7 @@ PAGER_CSS = (
     ".ui-pager{display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;max-width:100%}"
     ".ui-pager button{box-sizing:border-box;min-width:48px;min-height:48px;padding:0 8px;font-size:24px;line-height:1;color:var(--ui-fg);"
     "background:var(--ui-panel);border:1px solid var(--ui-border);border-radius:var(--ui-radius);cursor:pointer;touch-action:manipulation}"
-    ".ui-pager button:disabled{opacity:.32;cursor:default}.ui-pager button:focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}"
+    ".ui-pager button:disabled{opacity:.32;cursor:default}"
     ".ui-pager output{min-width:48px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}"
     ".ui-pager>[data-ui-pager-part=dots]{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:100%}"
     ".ui-pager>[data-ui-pager-part=dots] button{min-width:32px;min-height:32px;padding:0;font-size:16px;color:var(--ui-accent)}"
@@ -6819,7 +6820,7 @@ def carousel_html(slides: Any, *, label: str, index: int = 0, wrap: bool = False
 
 
 _CSS["carousel.css"] = (
-    "@layer components{.ui-carousel{max-width:100%;margin:var(--ui-space) 0}.ui-carousel:focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}"
+    "@layer components{.ui-carousel{max-width:100%;margin:var(--ui-space) 0}"
     ".ui-carousel-slides{touch-action:pan-y;user-select:none}.ui-carousel-slide{margin:0}.ui-carousel-slide[hidden]{display:none}"
     ".ui-carousel-slide img{display:block;width:100%;max-height:70vh;max-height:70dvh;object-fit:contain;-webkit-user-drag:none}"
     ".ui-carousel-slide figcaption{margin-top:.25rem;color:var(--ui-muted);overflow-wrap:anywhere}"
@@ -6829,7 +6830,7 @@ _CSS["carousel.css"] = (
     "padding:0 6px;font:inherit;line-height:1;color:var(--ui-fg);background:transparent;border:1px solid transparent;border-radius:var(--ui-radius);"
     "cursor:pointer;touch-action:manipulation}.ui-carousel-go{font-size:22px;background:var(--ui-panel);border-color:var(--ui-border)}"
     ".ui-carousel-dot{font-size:16px;color:var(--ui-muted)}.ui-carousel-dot[aria-current]{color:var(--ui-accent)}"
-    ".ui-carousel-go:disabled{opacity:.35;cursor:default}.ui-carousel-go:focus-visible,.ui-carousel-dot:focus-visible{outline:2px solid var(--ui-accent)}"
+    ".ui-carousel-go:disabled{opacity:.35;cursor:default}"
     ".ui-carousel-at{min-width:3em;text-align:center;color:var(--ui-muted)}}\n")
 
 _JS["carousel.js"] = r"""/* PSWB carousel (#269 12): ⬅️ ➡️, a dot per slide, a 48px horizontal swipe (finger or pen) and ←/→/Home/End in the slider; one slide shown, no motion. carousel_html builds it; Python's pager_index is the reference for carouselIndex. */
@@ -7117,56 +7118,56 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     # the tab of component_document()'s page (else the component's name).
     # Specs and keyword arguments pass through to the builder.
     "dial": {"html": "dial_html", "css": ("dial.css",), "js": ("dial.js",)},
-    "skeleton": {"html": "skeleton_html", "css": ("skeleton.css",), "js": ()},
-    "count-badge": {"html": "count_badge_html", "css": ("count-badge.css",), "js": ()},
-    "revision": {"html": "revision_html", "css": ("revision.css",), "js": ()},
+    "skeleton": {"html": "skeleton_html", "css": ("shared.css", "skeleton.css",), "js": ()},
+    "count-badge": {"html": "count_badge_html", "css": ("shared.css", "count-badge.css",), "js": ()},
+    "revision": {"html": "revision_html", "css": ("shared.css", "revision.css",), "js": ()},
     "gaze-avatar": {"html": "gaze_avatar_html", "css": ("gaze_avatar_css",), "js": ("gaze-avatar.js",)},
     "stage": {"html": "stage_html", "css": ("stage.css",), "js": ()},
     "status": {"html": "status_html", "css": ("status.css",), "js": ()},
     "busy": {"html": "busy_html", "css": ("busy.css",), "js": ("busy.js",)},
     "progress": {"html": "progress_html", "css": ("busy.css",), "js": ("busy.js",)},
-    "pager": {"html": "pager_html", "css": ("pager.css", "dial.css"), "js": ("dial.js", "pager.js")},
-    "carousel": {"html": "carousel_html", "css": ("carousel.css",), "js": ("carousel.js",)},
+    "pager": {"html": "pager_html", "css": ("shared.css", "pager.css", "dial.css"), "js": ("dial.js", "pager.js")},
+    "carousel": {"html": "carousel_html", "css": ("shared.css", "carousel.css",), "js": ("carousel.js",)},
     "scroll": {"html": "scroll_html", "css": ("scroll.css",), "js": ("scroll.js",)},
     "highlight": {"html": "highlight_html", "css": ("highlight.css",), "js": ()},
     "seed-dial": {"html": "seed_dial_html", "css": (), "js": ("theme.js",), "mount": "bindSeed();"},
     "capture-overlay": {"html": "capture_overlay_html", "css": ("busy.css", "capture.css"), "js": ("theme.js", "capture.js"), "mount": "bindSeed(); bindCapture();"},
     "theme-switch": {"html": "theme_switch_html", "css": (), "js": ("theme.js",), "mount": "bindTheme();"},
     "labels-switch": {"html": "labels_switch_html", "css": (), "js": ("ui.js",), "mount": "bindLabels();"},
-    "switch": {"html": "switch_html", "css": ("switch.css",), "js": ("switch.js",)},
+    "switch": {"html": "switch_html", "css": ("shared.css", "switch.css",), "js": ("switch.js",)},
     "input": {"html": "input_field", "css": ("input.css",), "js": ("input.js",)},
     "toolbar": {"html": "toolbar_html", "css": ("toolbar.css",), "js": ("ui.js",), "spec": "toolbar_validate"},
     "coordinates": {"html": "coordinates_html", "title": "Coordinates", "css": ("coordinates.css",), "js": ("coordinates.js",)},
-    "door": {"html": "door_html", "title": "Door-to-Door", "css": ("door.css",), "js": ("door.js",)},
-    "toast": {"html": "toast_html", "css": ("toast.css",), "js": ("toast.js",)},
-    "sheet": {"html": "sheet_html", "css": ("sheet.css",), "js": ("sheet.js",)},
-    "confirm": {"html": "confirm_html", "css": ("sheet.css", "confirm.css"), "js": ("sheet.js", "confirm.js")},
+    "door": {"html": "door_html", "title": "Door-to-Door", "css": ("shared.css", "door.css",), "js": ("door.js",)},
+    "toast": {"html": "toast_html", "css": ("shared.css", "toast.css",), "js": ("toast.js",)},
+    "sheet": {"html": "sheet_html", "css": ("shared.css", "sheet.css",), "js": ("sheet.js",)},
+    "confirm": {"html": "confirm_html", "css": ("shared.css", "sheet.css", "confirm.css"), "js": ("sheet.js", "confirm.js")},
     "tabs": {"html": "tabs_html", "css": ("tabs_css",), "js": ()},
     "chrome": {"html": "chrome_html", "css": ("chrome.css",), "js": ("chrome.js",), "mount": "bindChrome();"},
     "views": {"html": "views_html", "css": ("views_css",), "js": ("views.js",)},   # views.js binds the page when it loads
-    "playground": {"html": "playground_html", "title": "Playground", "css": ("playground.css",), "js": ("playground.js",)},
+    "playground": {"html": "playground_html", "title": "Playground", "css": ("shared.css", "playground.css",), "js": ("playground.js",)},
     "bubble": {"html": "bubble_html", "css": ("bubble.css",), "js": ()},
-    "report": {"html": "report_html", "title": "Test report", "css": ("report.css",), "js": ("report.js",)},
+    "report": {"html": "report_html", "title": "Test report", "css": ("shared.css", "report.css",), "js": ("report.js",)},
     "formatlab": {"html": "formatlab_html", "title": "🗃️ 形式変換・検証", "css": ("formatlab.css", "tabs_css"), "js": ("formatlab.js",)},
     "pylab": {"html": "pylab_html", "title": "🐍 Python の実験台", "css": ("pylab.css",), "js": ("async-task.js", "pylab.js"),
               "imports": {"async-task.js": ("workerClient",)},
               "mount": 'for (const root of document.querySelectorAll("[data-ui-pylab]:not([data-pylab-mounted])")) {'
                        'bindPylab(root, {workerClient}); root.dataset.pylabMounted = "";}'},
     "journal": {"html": "journal_html", "css": ("journal.css",), "js": ("journal.js",)},
-    "rows": {"html": "rows_html", "css": ("rows.css",), "js": ("rows.js",)},
-    "mcp": {"html": "mcp_html", "title": "MCP lab", "css": ("mcp.css",), "js": ("mcp.js",)},
+    "rows": {"html": "rows_html", "css": ("shared.css", "rows.css",), "js": ("rows.js",)},
+    "mcp": {"html": "mcp_html", "title": "MCP lab", "css": ("shared.css", "mcp.css",), "js": ("mcp.js",)},
     "conclusion": {"html": "conclusion_html", "css": ("conclusion.css",), "js": ()},
-    "screens": {"html": "screens_html", "title": "198 screens", "css": ("screens.css",), "js": ("screens.js",)},
-    "patterns": {"html": "patterns_html", "title": "792 patterns", "css": ("patterns.css",), "js": ("patterns.js",)},
-    "imagestudio": {"html": "imagestudio_html", "title": "Image studio", "css": ("imagestudio.css",), "js": ("imagestudio.js",)},
-    "shelf": {"html": "shelf_html", "title": "Clipboard shelf", "css": ("shelf.css",), "js": ("shelf.js",)},
-    "photo": {"html": "photo_html", "title": "Photo studio", "css": ("photo.css",), "js": ("photo.js",)},
+    "screens": {"html": "screens_html", "title": "198 screens", "css": ("shared.css", "screens.css",), "js": ("screens.js",)},
+    "patterns": {"html": "patterns_html", "title": "792 patterns", "css": ("shared.css", "patterns.css",), "js": ("patterns.js",)},
+    "imagestudio": {"html": "imagestudio_html", "title": "Image studio", "css": ("shared.css", "imagestudio.css",), "js": ("imagestudio.js",)},
+    "shelf": {"html": "shelf_html", "title": "Clipboard shelf", "css": ("shared.css", "shelf.css",), "js": ("shelf.js",)},
+    "photo": {"html": "photo_html", "title": "Photo studio", "css": ("shared.css", "photo.css",), "js": ("photo.js",)},
     "notice": {"html": "notice_html", "css": ("notice.css",), "js": ()},
-    "studio": {"html": "studio_html", "title": "Composition studio", "css": ("studio.css",), "js": ("composition.js", "studio-audio.js")},
+    "studio": {"html": "studio_html", "title": "Composition studio", "css": ("shared.css", "studio.css",), "js": ("composition.js", "studio-audio.js")},
     "source": {"html": "source_panel_html", "css": ("source.css",), "js": ("source.js",)},
     "chat": {"html": "chat_html", "css": ("chat.css", "busy.css"), "js": ("chat.js",)},   # busy.css: its gauge is the shared progress bar
-    "showcase": {"html": "showcase_html", "css": ("showcase_css",), "js": ("ui.js", "records.js"), "mount": "bindTheme();bindToggles();bindCopy();", "spec": "showcase_validate"},
-    "tempclip": {"html": "tempclip_html", "css": ("shelf.css",), "js": ("shelf.js",)},
+    "showcase": {"html": "showcase_html", "css": ("shared.css", "showcase_css"), "js": ("ui.js", "records.js"), "mount": "bindTheme();bindToggles();bindCopy();", "spec": "showcase_validate"},
+    "tempclip": {"html": "tempclip_html", "css": ("shared.css", "shelf.css",), "js": ("shelf.js",)},
     "curl": {"html": "curl_panel_html", "css": (), "js": ("curl.js",)},
     "repository-diagnostics": {"html": "repository_diagnostics_body", "css": ("repository-diagnostics.css",), "js": ("repository-diagnostics.js",),
                                "mount": 'RepositoryDiagnostics.mount(document, "./repository-diagnostics.json");', "classic": True},
@@ -7421,7 +7422,7 @@ _CSS["sheet.css"] = (
     ".ui-sheet-title{flex:1 1 auto;min-width:0;margin:0;font-size:1.1rem;overflow-wrap:anywhere}.ui-sheet-head form{margin:0}.ui-sheet-body{overflow-wrap:anywhere}"
     ".ui-sheet-close{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0;font:inherit;font-size:20px;"
     "line-height:1;color:var(--ui-fg);background:transparent;border:1px solid var(--ui-border);border-radius:var(--ui-radius);cursor:pointer}"
-    ".ui-sheet-close:focus-visible{outline:2px solid var(--ui-accent)}body:has(.ui-sheet:modal){overflow:hidden}}\n")
+    "body:has(.ui-sheet:modal){overflow:hidden}}\n")
 
 _JS["sheet.js"] = r"""/* PSWB sheet (#269 15): a button opens its bottom sheet (a modal <dialog>); Tab and Shift+Tab stay inside; ✕, Esc and the backdrop close it and the focus goes back to the button. sheet_html builds it. */
 const FOCUSABLE='a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])';
@@ -7483,7 +7484,7 @@ _CSS["confirm.css"] = (
     "@layer components{.ui-confirm .ui-sheet-open,.ui-confirm-actions .ui-button{min-width:44px;min-height:44px}"
     ".ui-confirm-message{margin:0;overflow-wrap:anywhere}"
     ".ui-confirm-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 8px;align-items:center}"
-    ".ui-confirm-actions .ui-button:focus-visible{outline:2px solid var(--ui-accent)}}\n")
+    "}\n")
 
 _JS["confirm.js"] = r"""/* ✅ confirm_html (#269 投稿 2-06): a button opens a bottom sheet (sheet.js); confirm and cancel are method=dialog buttons (no swipe).
    bindConfirm() sends ui-confirm (detail: {confirmed}) when the sheet closes. Nothing stored or sent. */
@@ -8821,32 +8822,32 @@ def photo_evidence(user_agent: str = "", outcomes: dict[str, str] | None = None,
             "outcomes": {key: {"loader_browser_canvas_adapter": value} for key, value in outcomes.items()}, "features": features or {}}
 
 
-_CSS["photo.css"] = ("@layer components{.ui-photo h3{margin:24px 0 8px}.ui-photo-status{margin:8px 0 0;font-weight:600}.ui-photo-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0;padding:0;border:0}"
-                     ".ui-photo-bar legend{padding:0 0 4px}.ui-photo-radio,.ui-photo-file{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}"
+_CSS["photo.css"] = ("@layer components{.ui-photo-status{margin:8px 0 0;font-weight:600}.ui-photo-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0;padding:0;border:0}"
+                     ".ui-photo-bar legend{padding:0 0 4px}"
                      ".ui-photo-choice label{display:inline-flex;align-items:center;gap:8px;padding:4px 16px;border:1px solid var(--ui-border);border-radius:var(--ui-radius);cursor:pointer}.ui-photo-bar label.ui-button{cursor:pointer}"
                      ".ui-photo-radio:checked+label{background:var(--ui-accent);color:var(--ui-bg)}.ui-photo-radio:focus-visible+label,.ui-photo-file:focus-visible+label{outline:2px solid var(--ui-fg);outline-offset:2px}"
                      ".ui-photo-dot{display:inline-block;width:16px;height:16px;border:1px solid var(--ui-fg);border-radius:50%;background:var(--dot)}"
                      + "".join(f".ui-photo-c-{name.lower()}{{--dot:{value}}}" for name, value in PHOTO_COLORS) +
                      ".ui-photo-stagewrap{margin:16px 0}.ui-photo-stage{display:block;max-width:100%;border:1px solid var(--ui-border);border-radius:var(--ui-radius);touch-action:none;"
-                     "-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:crosshair}.ui-photo-stage:focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}"
+                     "-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:crosshair}"
                      ".ui-photo-stamps{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}.ui-photo-stamps .ui-input{flex:1 1 128px;min-width:0}"
                      ".ui-photo [aria-pressed=\"true\"]{background:var(--ui-accent);color:var(--ui-bg)}.ui-photo pre{white-space:pre-wrap;overflow-wrap:anywhere}"
-                     ".ui-photo-live{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%)}.ui-photo details{margin:16px 0}.ui-photo summary{cursor:pointer;padding:8px 0}}") 
+                     ".ui-photo details{margin:16px 0}.ui-photo summary{cursor:pointer;padding:8px 0}}") 
 
 
 def photo_html() -> str:
     """The photo studio as semantic HTML: import, a canvas for frames and stamps, tools, history, geometry text, export and a check of what this browser can do."""
     probes = escape(json.dumps(photo_probes(), separators=(",", ":")), quote=True)
     choice = lambda name, value, label, checked=False, extra="": (
-        f'<span class="ui-photo-choice"><input class="ui-photo-radio" type="radio" id="photo-{name}-{value}" name="photo-{name}" value="{value}"{" checked" if checked else ""}>'
+        f'<span class="ui-photo-choice"><input class="ui-photo-radio ui-visually-hidden" type="radio" id="photo-{name}-{value}" name="photo-{name}" value="{value}"{" checked" if checked else ""}>'
         f'<label for="photo-{name}-{value}">{extra}{escape(label)}</label></span>')
     shapes = choice("shape", "none", "None", True) + "".join(choice("shape", s, s.capitalize()) for s in PHOTO_SHAPES)
     colors = "".join(choice("color", value, name, i == 0, f'<span class="ui-photo-dot ui-photo-c-{name.lower()}"></span>') for i, (name, value) in enumerate(PHOTO_COLORS))
     stamps = "".join(f'<button class="ui-button" type="button" data-stamp="{escape(s, quote=True)}" aria-pressed="false" aria-label="Stamp {escape(s)}">{escape(s)}</button>' for s in PHOTO_STAMPS)
-    return (f'<section class="ui-panel ui-photo" id="photo" data-ui-photo data-probes="{probes}"><h2>Photo studio</h2>'
+    return (f'<section class="ui-panel ui-tool ui-photo" id="photo" data-ui-photo data-probes="{probes}"><h2>Photo studio</h2>'
             '<p class="ui-muted">Frames and marks on a photo. The photo stays in this page: nothing is saved or sent. Export is PNG only.</p>'
             '<p class="ui-photo-status" role="status" aria-live="polite" data-status>Select an image or paste here</p><p class="ui-muted" data-meta></p>'
-            '<div class="ui-photo-bar"><input class="ui-photo-file" type="file" id="photo-file" accept="image/*" data-file><label class="ui-button" for="photo-file">Import image</label>'
+            '<div class="ui-photo-bar"><input class="ui-photo-file ui-visually-hidden" type="file" id="photo-file" accept="image/*" data-file><label class="ui-button" for="photo-file">Import image</label>'
             '<button class="ui-button" type="button" data-paste>Paste photo</button><button class="ui-button" type="button" data-retry hidden>Retry</button>'
             '<button class="ui-button" type="button" data-clear disabled>Clear photo</button></div>'
             '<details class="ui-photo-help"><summary>How to edit</summary><p class="ui-muted">You can paste (Ctrl/Cmd+V) or drop an image anywhere on this panel. Choose a frame tool, then drag '
@@ -8865,7 +8866,7 @@ def photo_html() -> str:
             '<div class="ui-photo-bar"><button class="ui-button" type="button" data-copy-rect>Copy rectangle</button><button class="ui-button" type="button" data-copy-csv>Copy as CSV</button></div>'
             '<div class="ui-photo-bar"><button class="ui-button" type="button" data-export>Save PNG</button><button class="ui-button" type="button" data-copy-b64-uri>Copy as Base64 (data URL)</button>'
             '<button class="ui-button" type="button" data-copy-b64>Copy as Base64</button><button class="ui-button" type="button" data-share hidden>Share PNG</button></div>'
-            '<p class="ui-photo-live" role="status" aria-live="polite" data-live></p>'
+            '<p class="ui-visually-hidden" role="status" aria-live="polite" data-live></p>'
             '<details class="ui-photo-check"><summary>This browser</summary><p class="ui-muted">Tries to decode a few tiny pictures and reports what this browser can do, as JSON in the same shape as the Flutter app\'s import evidence. '
             'It measures this browser only; it is not a test of any other device.</p><button class="ui-button" type="button" data-check>Check this browser</button>'
             '<pre class="ui-output" data-check-out></pre></details></section>')
@@ -9176,7 +9177,7 @@ def song_seed_text(seed: dict[str, Any]) -> str:
     return f"Key: {seed['tonic']} {seed['mode']} · BPM: {seed['bpm']} · Time: {seed['time']} · Progression: {seed['progression']}"
 
 
-_CSS["studio.css"] = ("@layer components{.ui-studio h3{margin:24px 0 8px}.ui-studio label{display:inline-block;margin:8px 8px 4px 0}"
+_CSS["studio.css"] = ("@layer components{.ui-studio label{display:inline-block;margin:8px 8px 4px 0}"
                       ".ui-studio-bar{display:flex;flex-wrap:wrap;gap:8px 16px;margin:8px 0;padding:0;border:0}.ui-studio-bar legend{padding:0 0 4px}"
                       ".ui-studio-bar label{margin:0}.ui-studio-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}"
                       ".ui-studio-row .ui-input{flex:1 1 192px;min-width:0}.ui-studio textarea.ui-input{width:100%;box-sizing:border-box}"
@@ -9193,7 +9194,7 @@ def studio_html() -> str:
     keys = "".join(f'<option value="{k}">{k}</option>' for k in SELECTABLE_KEYS)
     mods = "".join(f'<option value="{escape(m, quote=True)}">{escape(m)}</option>' for m in CHORD_MODIFIERS)
     degrees = "".join(f'<option value="{i}">Degree {i}</option>' for i in range(1, 8))
-    return ('<section class="ui-panel ui-studio" id="studio" data-ui-studio><h2>Composition studio</h2>'
+    return ('<section class="ui-panel ui-tool ui-studio" id="studio" data-ui-studio><h2>Composition studio</h2>'
             '<p class="ui-muted">Theory is computed from music rules, not stored. Python is the reference and this page gives the same answers.</p>'
             '<h3>Metronome</h3><div class="ui-studio-row"><label for="studio-bpm">Tempo</label>'
             '<input type="range" id="studio-bpm" min="30" max="300" value="120" data-bpm> <output data-bpm-out>120 BPM</output></div>'
@@ -9372,7 +9373,7 @@ def door_html(spec: Any, *, compact: bool = False, foot: bool = False, links: An
     data = escape(json.dumps({"pages": door["pages"], "k": door["k"], "seed": door["seed"], "current": door["current"]}, ensure_ascii=False, separators=(",", ":")), quote=True)
     if compact:
         return ('<div class="ui-door ui-door-compact" id="door" data-ui-door data-door-draws="0" data-door="' + data + '">'
-                '<label for="door-select" title="Door-to-Door" data-t="door"><span aria-hidden="true">🚪</span><span class="ui-door-name">Door-to-Door</span></label>'
+                '<label for="door-select" title="Door-to-Door" data-t="door"><span aria-hidden="true">🚪</span><span class="ui-visually-hidden">Door-to-Door</span></label>'
                 f'<select class="ui-input" id="door-select" data-door-select>{options}</select></div>')
     return ('<section class="ui-panel ui-door" id="door" data-ui-door data-door-draws="0" data-door="' + data + '"><h2>Door-to-Door</h2>'
             '<p class="ui-muted">Jump to another tool without going Home first. Some entries are drawn at random; the same seed draws the same ones in Python and here.</p>'
@@ -10411,7 +10412,7 @@ def irony_drop(arena: Any, card: Any, handle: Any) -> dict[str, Any]:
 
 
 _CSS["playground.css"] = (
-    "@layer components{.ui-play h3{margin:24px 0 8px}.ui-counter-value{font-size:3rem;line-height:1.1;margin:8px 0;font-variant-numeric:tabular-nums}"
+    "@layer components{.ui-counter-value{font-size:3rem;line-height:1.1;margin:8px 0;font-variant-numeric:tabular-nums}"
     ".ui-counter-orbs{min-height:56px;font-size:28px;line-height:1.2;margin:8px 0;overflow-wrap:anywhere}"
     ".ui-counter-bar{display:flex;flex-wrap:wrap;gap:8px 16px;margin:8px 0;padding:0;border:0}.ui-counter-bar label{display:inline-block;margin:0}"
     ".ui-counter-actions{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}.ui-counter-history{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;padding:0;list-style:none}"
@@ -10435,7 +10436,7 @@ def playground_html() -> str:
     """The Counter Playground and the Irony generator as semantic HTML; the page script fills in the numbers, the orbs and the message."""
     steps = "".join(f'<label><input type="radio" name="counter-step" value="{s}"{" checked" if s == 1 else ""}> Step {s}</label>' for s in COUNTER_STEPS)
     data = escape(json.dumps({"ironies": [{"text": t, "tone": tone} for t, tone in IRONIES], "status": COUNTER_STATUS}, ensure_ascii=False, separators=(",", ":")), quote=True)
-    return (f'<section class="ui-panel ui-play" id="playground" data-ui-play data-play="{data}">'
+    return (f'<section class="ui-panel ui-tool ui-play" id="playground" data-ui-play data-play="{data}">'
             '<h2>Counter Playground</h2><p class="ui-muted">Count -100 to 100; step 1, 5 or 10; eight recent values; damage or heal. '
             'Hold a button to keep stepping. Everything stays in this page.</p>'
             '<div data-counter><p>Current value</p><p class="ui-counter-value" data-counter-value aria-live="polite">0</p>'
@@ -11110,7 +11111,7 @@ def report_read(text: str, previous: str | None = None, *, messages: bool = Fals
     return out
 
 
-_CSS["report.css"] = ("@layer components{.ui-report h3{margin:24px 0 8px}.ui-report label{display:block;margin:8px 0 4px}.ui-report .ui-input{width:100%;box-sizing:border-box}.ui-report textarea{min-height:96px;"
+_CSS["report.css"] = ("@layer components{.ui-report label{display:block;margin:8px 0 4px}.ui-report .ui-input{width:100%;box-sizing:border-box}.ui-report textarea{min-height:96px;"
                       "font-family:var(--ui-font-mono,monospace)}.ui-report-line{margin:8px 0;font-weight:600;overflow-wrap:anywhere}.ui-report-check{display:inline-block!important;margin:0 0 0 8px!important}"
                       ".ui-report table{border-collapse:collapse;width:100%}.ui-report th,.ui-report td{border:1px solid var(--ui-border);padding:4px 8px;text-align:left;vertical-align:top;overflow-wrap:anywhere}"
                       ".ui-report-status{margin:8px 0}.ui-report code{overflow-wrap:anywhere}.ui-report-more{margin:8px 0}}")
@@ -11118,7 +11119,7 @@ _CSS["report.css"] = ("@layer components{.ui-report h3{margin:24px 0 8px}.ui-rep
 
 def report_html() -> str:
     """The test report tool as semantic HTML: paste or drop JUnit XML (or Flutter JSON events), optionally compare with the previous run; the page script fills in the rest."""
-    return ('<section class="ui-panel ui-report" id="report" data-ui-report><h2>Test report</h2>'
+    return ('<section class="ui-panel ui-tool ui-report" id="report" data-ui-report><h2>Test report</h2>'
             '<p class="ui-muted">Paste or open JUnit XML or Flutter JSONL (one event per line). Nothing is sent.</p>'
             '<label for="report-input">Current run</label><textarea class="ui-input" id="report-input" data-report-input spellcheck="false" autocomplete="off" rows="4"></textarea>'
             '<p><button class="ui-button" type="button" data-report-run>Read the report</button> <button class="ui-button" type="button" data-report-copy>Copy summary</button> '
@@ -13064,7 +13065,7 @@ def mcp_exchange(routes: McpRoutes, request: dict[str, Any]) -> dict[str, Any]:
     return {"status": 404, "headers": {}, "body": {"error": "not_found"}} if out is None else out
 
 
-_CSS["mcp.css"] = ("@layer components{.ui-mcp h3{margin:24px 0 8px}.ui-mcp label{display:block;margin:8px 0 4px}.ui-mcp .ui-input{width:100%;box-sizing:border-box}.ui-mcp textarea{min-height:96px;"
+_CSS["mcp.css"] = ("@layer components{.ui-mcp label{display:block;margin:8px 0 4px}.ui-mcp .ui-input{width:100%;box-sizing:border-box}.ui-mcp textarea{min-height:96px;"
                    "font-family:var(--ui-font-mono,monospace)}.ui-mcp-row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.ui-mcp pre{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere;"
                    "max-height:320px;overflow:auto}.ui-mcp code{overflow-wrap:anywhere}.ui-mcp-status{margin:8px 0;font-weight:600}.ui-mcp-kind{display:flex;flex-wrap:wrap;gap:8px 16px;border:0;padding:0;margin:8px 0}"
                    ".ui-mcp-kind label{display:inline-block;margin:0}}")
@@ -13079,7 +13080,7 @@ def mcp_html() -> str:
                  ("discover", "server/discover (2026-07-28)"), ("modernCall", "tools/call (2026-07-28)"))
     buttons = "".join(f'<button class="ui-button" type="button" data-mcp-template="{key}">{escape(label)}</button> ' for key, label in templates)
     sample = escape(json.dumps(_MCP_SAMPLE_SERVER_DOC, indent=2), quote=False)
-    return ('<section class="ui-panel ui-mcp" id="mcp" data-ui-mcp><h2>MCP lab</h2>'
+    return ('<section class="ui-panel ui-tool ui-mcp" id="mcp" data-ui-mcp><h2>MCP lab</h2>'
             '<p class="ui-muted">In-page MCP server; nothing is sent. Legacy 2025-03-26 '
             'protocol (initialize and Mcp-Session-Id) and the current 2026-07-28 one (server/discover and per-request _meta).</p>'
             '<p class="ui-muted" role="status" aria-live="polite" data-mcp-sessions></p>'
@@ -16915,7 +16916,7 @@ def _screens_core_js() -> str:
 
 
 _CSS["screens.css"] = (
-    "@layer components{.ui-screens h3{margin:24px 0 8px}.ui-screens-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:8px 0}"
+    "@layer components{.ui-screens-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:8px 0}"
     ".ui-screens .ui-button,.ui-screens select,.ui-screens .ui-input{min-height:48px;box-sizing:border-box;max-width:100%}.ui-screens-bar .ui-input{width:auto;min-width:0}"
     "@media(max-width:480px){.ui-screens-bar{gap:4px 8px}}"
     ".ui-screens-stage{min-width:0;margin:16px 0}.ui-screens-stage input[type=search],.ui-screens-stage #screens-field{width:100%}"
@@ -16938,7 +16939,7 @@ _CSS["screens.css"] = (
 def screens_html() -> str:
     """The screens page as semantic HTML: the Hub of the 198 screens, a language switch, the screen the address names, and the native examples below."""
     options = "".join(f'<option value="{code}"{" selected" if code == "eng" else ""}>{code} · {SCREEN_BCP47[code]}</option>' for code in SCREEN_LOCALES)
-    return ('<section class="ui-panel ui-screens" id="screens" data-ui-screens><h2>198 screens</h2>'
+    return ('<section class="ui-panel ui-tool ui-screens" id="screens" data-ui-screens><h2>198 screens</h2>'
             '<p class="ui-muted">flutter_navigation_basic\'s Hub and its numbered screens, in eleven languages. Open one at <code>#screenN</code>; the texts are the original\'s display catalogue.</p>'
             '<div class="ui-screens-bar"><label for="screens-locale">Language</label><select class="ui-input" id="screens-locale" data-screens-locale>' + options + '</select>'
             '<span class="ui-muted" role="status" aria-live="polite" data-screens-status></span></div>'
@@ -17249,7 +17250,7 @@ def pattern_examples() -> dict[str, dict[str, Any]]:
     return {family: {"request": PATTERN_EXAMPLES[family], "result": pattern_run(family, PATTERN_EXAMPLES[family])} for family in sorted(PATTERN_RUNNERS)}
 
 
-_CSS["patterns.css"] = ("@layer components{.ui-patterns h3{margin:24px 0 8px}.ui-patterns label{display:block;margin:8px 0}.ui-patterns .ui-input{width:100%;box-sizing:border-box}"
+_CSS["patterns.css"] = ("@layer components{.ui-patterns label{display:block;margin:8px 0}.ui-patterns .ui-input{width:100%;box-sizing:border-box}"
                         ".ui-patterns textarea{min-height:160px;font-family:var(--ui-font-mono,monospace)}.ui-patterns-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:8px 0}.ui-patterns-bar label{display:inline-block;margin:0}.ui-patterns-bar .ui-input{width:auto;min-width:0;flex:1 1 128px}"
                         ".ui-patterns-list{margin:8px 0;padding-left:24px;max-height:480px;overflow:auto}.ui-patterns-list li{margin:8px 0;overflow-wrap:anywhere}"
                         ".ui-patterns pre{margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto}.ui-patterns-status{margin:8px 0;font-weight:600;overflow-wrap:anywhere}}")
@@ -17268,7 +17269,7 @@ def patterns_html(bridge: str | None = None) -> str:
     families = "".join(f'<option value="{name}">{name}</option>' for name in sorted(PATTERN_RUNNERS))
     run_families = "".join(f'<option value="{name}"{" selected" if name == "query" else ""}>{name}</option>' for name in sorted(PATTERN_RUNNERS))
     auth_link = '<p><a href="/auth.html">Local authentication mock (loopback server)</a></p>' if bridge else ''
-    return ('<section class="ui-panel ui-patterns" id="patterns" data-ui-patterns' + (f' data-patterns-bridge="{bridge}"' if bridge else "") + '><h2>792 patterns</h2>'
+    return ('<section class="ui-panel ui-tool ui-patterns" id="patterns" data-ui-patterns' + (f' data-patterns-bridge="{bridge}"' if bridge else "") + '><h2>792 patterns</h2>'
             '<p class="ui-muted">flutter_navigation_basic\'s catalogue, and the references behind its data-processing patterns.</p>'
             '<label for="patterns-query">Search (id, title or theme)</label>'
             '<input class="ui-input" id="patterns-query" data-patterns-query type="search" autocomplete="off" placeholder="filter, D003, ページング">'
@@ -18823,7 +18824,7 @@ STUDIO_EMOJI = ("❤️", "😊", "🌱", "📊", "✨", "📌", "🔰")
 STUDIO_KAOMOJI = ("(・∀・)", "(｡•̀ᴗ-)✧", "٩(๑❛ᴗ❛๑)۶")
 STUDIO_TOOLS = (("select", "↖ Select"), ("rect", "▭ Rectangle"), ("ellipse", "◯ Ellipse"), ("triangle", "△ Triangle"), ("text", "T Text"), ("stamp", "✦ Stamp"), ("arrow", "→ Arrow"), ("clock", "◷ Clock"))
 
-_CSS["imagestudio.css"] = ("@layer components{.ui-imagestudio h3{margin:24px 0 8px}.ui-imagestudio label{display:block;margin:8px 0}.ui-imagestudio textarea{width:100%;box-sizing:border-box;font-family:var(--ui-font-mono,monospace)}"
+_CSS["imagestudio.css"] = ("@layer components{.ui-imagestudio label{display:block;margin:8px 0}.ui-imagestudio textarea{width:100%;box-sizing:border-box;font-family:var(--ui-font-mono,monospace)}"
                            ".ui-imagestudio .ui-input{max-width:100%;box-sizing:border-box}.ui-is-status{margin:8px 0;font-weight:600;overflow-wrap:anywhere}.ui-imagestudio[data-error] .ui-is-status{color:var(--ui-danger)}"
                            ".ui-is-board{position:relative;width:100%;max-width:1280px;overflow:hidden;line-height:0;border:thin solid var(--ui-border);touch-action:pan-y;"
                            "background:conic-gradient(#fff 25%,#d8d8d8 0 50%,#fff 0 75%,#d8d8d8 0) 0 0/16px 16px}.ui-is-board[data-capture]{touch-action:none}"
@@ -19805,7 +19806,7 @@ def imagestudio_html() -> str:
     button = lambda name, label, disabled=False: f'<button class="ui-button" type="button" data-is="{name}"{" disabled" if disabled else ""}>{label}</button>'
     tools = "".join(f'<label><input type="radio" name="is-tool" value="{value}"{" checked" if value == "select" else ""}> {escape(label)}</label>' for value, label in STUDIO_TOOLS)
     stamps = "".join(f'<button class="ui-button" type="button" data-stamp="{escape(s, quote=True)}">{escape(s)}</button>' for s in (*STUDIO_EMOJI, *STUDIO_KAOMOJI))
-    return ('<section class="ui-panel ui-imagestudio" id="imagestudio" data-ui-imagestudio><h2>Image studio</h2>'
+    return ('<section class="ui-panel ui-tool ui-imagestudio" id="imagestudio" data-ui-imagestudio><h2>Image studio</h2>'
             '<p class="ui-muted">Layer shapes, text, photos and heatmaps. The scene stays in this page.</p>'
             '<p class="ui-is-status" role="status" aria-live="polite" data-is="status">Starting.</p>'
             '<div class="ui-is-board" data-is="board" tabindex="0" role="group" aria-label="Canvas: press to place or select, drag to move, arrow keys nudge"></div>'
@@ -20163,7 +20164,7 @@ def png_base64_text(data: bytes, data_uri: bool = True) -> str:
 
 def _shelf_css() -> str:
     """Filter and order are radio buttons, so the rules are CSS: which kind shows, how items are ordered, which control looks selected."""
-    rules = [".ui-shelf-radio{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}",
+    rules = ["",
              ".ui-shelf-bar{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;padding:0;border:0}.ui-shelf-bar legend{padding:0 0 4px}",
              ".ui-shelf-bar label{padding:4px 16px;border:1px solid var(--ui-border);border-radius:var(--ui-radius);cursor:pointer}",
              ".ui-shelf-actions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.ui-shelf textarea{width:100%;box-sizing:border-box}",
@@ -20195,7 +20196,7 @@ _CSS["door.css"] = ("@layer components{.ui-door label{display:block;margin:8px 0
                     ".ui-door-compact{display:flex;align-items:center;gap:8px;box-sizing:border-box;min-height:56px;padding:8px}"
                     ".ui-door.ui-door-compact label{display:inline-flex;margin:0;font-size:1.25rem;line-height:1}"
                     ".ui-door-compact .ui-input{flex:1 1 auto;min-width:0;max-width:384px;min-height:40px;box-sizing:border-box}"
-                    ".ui-door-name{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}"
+                    ""
                     # door_html(foot=True): that row as the page's foot, then its links and 📦 the page's size
                     # a short page: the body reaches the window's foot and top keeps the row (56px + its line) there, off the chrome's ☰ ⋯
                     "body:has(>.ui-door-foot){min-height:100dvh}"
@@ -20528,7 +20529,7 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
 def shelf_html() -> str:
     """The shelf and prompt workbench as semantic HTML: one text box, radio filters and order, a list the page fills, a prompt preview;
     then the temporary clipboard (tempclip_html()), which shelf.js binds too."""
-    radio = lambda group, name, label, checked=False: (f'<input class="ui-shelf-radio" type="radio" name="shelf-{group}" id="shelf-{group}-{name}" value="{name}"'
+    radio = lambda group, name, label, checked=False: (f'<input class="ui-visually-hidden" type="radio" name="shelf-{group}" id="shelf-{group}-{name}" value="{name}"'
                                                        f'{" checked" if checked else ""}><label for="shelf-{group}-{name}">{label}</label>')
     kinds = radio("kind", "all", "All", True) + "".join(radio("kind", k, label) for k, label in zip(SHELF_KINDS, ("Text", "URL", "Markdown", "Image")))
     sorts = radio("sort", "newest", "Newest first", True) + radio("sort", "oldest", "Oldest first") + radio("sort", "manual", "Manual")
