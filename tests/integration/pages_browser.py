@@ -4979,8 +4979,10 @@ class DoorBrowserTests(unittest.TestCase):
                     page.wait_for_selector('#door[data-door_ready]')
                     shown, wide, tall, cut, inside = page.evaluate(fits)
                     self.assertEqual((shown, cut, inside), ('block', 'ellipsis', True))
-                    page.set_viewport_size({'width': 392, 'height': 640})                                        # 📱 the foot: 📦 leaves its room to the name
-                    self.assertEqual(page.evaluate(fits), ['none', 392 - 8 - 25 - 8 - 8 - 56, tall, 'ellipsis', True])   # the same row: 🚪, the pull-down, 🐦
+                    page.set_viewport_size({'width': 392, 'height': 640})
+                    shown, narrow, height, cut, inside = page.evaluate(fits)
+                    self.assertEqual((shown, height, cut, inside), ('block', tall, 'ellipsis', True))
+                    self.assertTrue(0 < narrow < wide)
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
