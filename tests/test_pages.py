@@ -7231,6 +7231,85 @@ def test_confirm_is_a_button_and_a_sheet_with_confirm_and_cancel():
     assert ui.COMPONENTS["confirm"] == {"html": "confirm_html", "css": ("sheet.css", "confirm.css"), "js": ("sheet.js", "confirm.js")}
 
 
+def test_the_capture_overlay_shows_live_step_time_detection_progress_seed_and_a_grid():
+    """🎬 capture_overlay_html (#269): ● LIVE, "Step n/m · m:ss.t", the detection state, 🙈 Hide (Alt+H), progress n/m, 🎲 seed, 2x2 images."""
+    bar = ('<div class="ui-capture-bar"><span class="ui-tag ui-capture-live" data-ui-capture-live{live}>● LIVE</span>'
+           '<span class="ui-capture-status" role="status">Step <b data-ui-capture-step>{step}</b> · <b data-ui-capture-elapsed>{clock}</b></span>'
+           '<span class="ui-capture-detect" data-ui-capture-detect data-state="{state}">{shown}</span>'
+           '<button type="button" class="ui-button ui-capture-hide" data-ui-capture-hide aria-keyshortcuts="Alt+H">🙈 Hide</button></div>')
+    assert ui.capture_overlay_html(seed=False) == (
+        '<aside class="ui-capture" id="capture" aria-label="Capture" data-ui-capture>'
+        + bar.format(live="", step="0/1", clock="0:00.0", state="waiting", shown="⏳ 待機中")
+        + ui.progress_html("Progress", id="capture-progress", value=0, maximum=1) + "</aside>")
+    html = ui.capture_overlay_html(id="cap", step=2, steps=5, elapsed_ms=65432, detection="found", live=False, maximum=7, label='録画 "1"',
+                                   images=[("a.png", "Phone <1>"), ("data:image/png;base64,iVBO=", "PC")])
+    assert html == (
+        '<aside class="ui-capture" id="cap" aria-label="録画 &quot;1&quot;" data-ui-capture>'
+        + bar.format(live=" hidden", step="2/5", clock="1:05.4", state="found", shown="🎯 要素を検出")
+        + ui.progress_html("Progress", id="cap-progress", value=2, maximum=5) + ui.seed_dial_html(maximum=7)
+        + '<div class="ui-capture-grid"><figure class="ui-capture-cell"><img src="a.png" alt="Phone &lt;1&gt;"><figcaption>Phone &lt;1&gt;</figcaption></figure>'
+        '<figure class="ui-capture-cell"><img src="data:image/png;base64,iVBO=" alt="PC"><figcaption>PC</figcaption></figure></div></aside>')
+    assert ui.seed_dial_html() in ui.capture_overlay_html()
+    four = ui.capture_overlay_html(step=1, images=[[f"{n}.png", str(n)] for n in range(4)], detection="missing")
+    assert four.count('<figure class="ui-capture-cell">') == 4 and 'data-state="missing">⚠️ 未検出<' in four and ">1/1<" in four
+    assert ui.CAPTURE_DETECTION == {"waiting": "⏳ 待機中", "found": "🎯 要素を検出", "missing": "⚠️ 未検出"}
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"steps": 0}, {"steps": 1.0}, {"steps": True}, {"step": -1}, {"step": 2}, {"step": 1.0}, {"step": "1"}, {"detection": "seen"},
+    {"live": 1}, {"seed": None}, {"label": " "}, {"label": 3}, {"images": "a.png"}, {"images": [("a.png", "x")] * 5},
+    {"images": ["a.png"]}, {"images": [("a.png",)]}, {"images": [("a.png", " ")]}, {"images": [("a.png", 1)]},
+    {"images": [("javascript:alert(1)", "x")]}, {"images": [("data:text/html;base64,PGI+", "x")]},
+    {"images": [("data:image/png;base64,iVBO= x", "x")]}, {"images": [(1, "x")]}, {"elapsed_ms": -1}, {"elapsed_ms": 1.5},
+    {"maximum": 0}, {"id": "a b"},
+])
+def test_the_capture_overlay_refuses(kwargs):
+    with pytest.raises(ValueError):
+        ui.capture_overlay_html(**kwargs)
+
+
+@pytest.mark.parametrize("kwargs", [{"steps": 0}, {"step": 2}, {"step": 3, "steps": 2}, {"step": -1, "steps": 0}])
+def test_the_capture_overlay_names_a_step_out_of_range(kwargs):
+    with pytest.raises(ValueError, match=re.escape("a capture step is an integer from 0 to steps (steps >= 1)")):
+        ui.capture_overlay_html(**kwargs)
+
+
+def test_capture_time_is_minutes_seconds_and_tenths_in_python_and_javascript():
+    """⏱ capture_elapsed and capture.js's captureElapsed write m:ss.t alike (tenths cut, not rounded) and refuse what is not a whole ms count."""
+    cases = [0, 99, 100, 999, 1000, 59999, 60000, 65432, 600000, 3599999, 3600000]
+    want = ["0:00.0", "0:00.0", "0:00.1", "0:00.9", "0:01.0", "0:59.9", "1:00.0", "1:05.4", "10:00.0", "59:59.9", "60:00.0"]
+    assert [ui.capture_elapsed(ms) for ms in cases] == want
+    for bad in (-1, 1.0, True, "5", None):
+        with pytest.raises(ValueError):
+            ui.capture_elapsed(bad)
+    if not node26():
+        pytest.skip("Node 26+ not available")
+    script = ("import {captureElapsed, CAPTURE_DETECTION} from './js/capture.js';const cases=JSON.parse(process.argv[2]);"
+              "const refused=[-1,1.5,'5',null,true].map(v=>{try{captureElapsed(v);return false}catch{return true}});"
+              "console.log(JSON.stringify({clock:cases.map(captureElapsed),refused,states:CAPTURE_DETECTION}))")
+    got = json.loads(node_js(script, json.dumps(cases)).stdout)
+    assert got == {"clock": want, "refused": [True] * 5, "states": ui.CAPTURE_DETECTION}
+
+
+def test_the_capture_overlay_is_a_component_and_a_page():
+    """🎬 COMPONENTS["capture-overlay"]: busy.css (the progress bar) and capture.css, theme.js (bindSeed) and capture.js, both bound on load."""
+    assert ui.COMPONENTS["capture-overlay"] == {"html": "capture_overlay_html", "css": ("busy.css", "capture.css"),
+                                                "js": ("theme.js", "capture.js"), "mount": "bindSeed(); bindCapture();"}
+    parts = ui.component_parts("capture-overlay", step=1, steps=3)
+    assert parts == {"html": ui.capture_overlay_html(step=1, steps=3), "css": ui.css_source("busy.css") + ui.css_source("capture.css"),
+                     "js": ui.js_source("theme.js") + ui.js_source("capture.js") + "\nbindSeed(); bindCapture();\n"}
+    page = ui.capture_overlay_document("<h1>Demo <b>page</b></h1>", title="Shoot", step=1, steps=3)
+    assert page == ui.render_document(trusted_html='<main class="ui-page"><h1>Demo <b>page</b></h1></main>' + parts["html"]
+                                      + ui.module_script(parts["js"]), title="Shoot", css=ui.bundled_css() + parts["css"])
+    assert "<title>Capture</title>" in ui.capture_overlay_document() and '<body data-ui-theme="red">' in ui.capture_overlay_document(theme="red")
+    with pytest.raises(ValueError):
+        ui.capture_overlay_document(None)
+    sheet, module = ui.css_source("capture.css"), ui.js_source("capture.js")
+    assert not re.search(r"animation|transition|@keyframes|:hover|marquee", sheet + module)               # it never moves; no hover-only path
+    assert "min-height:44px;min-width:44px" in sheet and "@media(min-width:700px)" in sheet
+    assert "innerHTML" not in module and "export function bindCapture(" in module
+
+
 
 def test_a_conclusion_box_has_a_title_and_a_body():
     """📌 conclusion_html (#269 投稿3-16): a bold title line and an escaped paragraph or trusted HTML, a note named by its title."""

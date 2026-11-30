@@ -2449,6 +2449,174 @@ class ConfirmBrowserTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+class CaptureOverlayBrowserTests(unittest.TestCase):
+    """🎬 capture_overlay_document (#269) on a phone (mobile-390x844, touch) and a PC (desktop-1440x900): a sheet at the bottom on the phone and
+    a box at the top right on the PC, ● LIVE in white on red, "Step n/m · m:ss.t", the detection state readable in every theme, a 2x2 grid of
+    the supplied images, 🙈 Hide (a tap or a click, 44px), Alt+H and the ui-capture event (hide, show, toggle, remove, set); nothing moves."""
+
+    RGB = ("c => { const g = Object.assign(document.createElement('canvas'), {width: 1, height: 1}).getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 1, 1);"
+           " return '#' + [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('') }")
+    PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 9"><rect width="16" height="9" fill="#246"/></svg>'
+
+    def state(self, page):
+        return page.evaluate("""() => { const box = document.querySelector('[data-ui-capture]'), q = s => box.querySelector(s);
+            return {hidden: box.hidden, step: q('[data-ui-capture-step]').textContent, elapsed: q('[data-ui-capture-elapsed]').textContent,
+                    detect: [q('[data-ui-capture-detect]').dataset.state, q('[data-ui-capture-detect]').textContent], live: q('[data-ui-capture-live]').hidden,
+                    bar: [q('.ui-progress-bar').value, q('.ui-progress-bar').max, q('.ui-progress-bar').textContent, q('.ui-progress-text').textContent],
+                    seed: q('[data-ui-seed]') && [q('[data-ui-seed]').value, q('[data-ui-seed-out]').textContent]} }""")
+
+    def test_the_overlay_on_both_sizes(self):
+        from pysaiyanweboo import CANDIDATE_THEMES
+        images = [(self.PNG, "Phone"), ("shot.svg", "PC"), (self.PNG, "Theme A"), (self.PNG, "Theme B")]
+        page_html = ui.capture_overlay_document('<h1 id="under">Page under capture</h1><p>' + "Body text. " * 80 + "</p>", title="Capture",
+                                                step=1, steps=4, elapsed_ms=1234, images=images)
+        server, origin = serve_pages({"capture.html": page_html, "shot.svg": self.SVG})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for name, viewport, touch in (("mobile-390x844", {"width": 390, "height": 844}, True),
+                                                  ("desktop-1440x900", {"width": 1440, "height": 900}, False)):
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors = []
+                            page.on("pageerror", lambda error: errors.append(str(error)))
+                            page.goto(origin + "/capture.html")
+                            box, hide = page.locator("[data-ui-capture]"), page.locator("[data-ui-capture-hide]")
+                            page.wait_for_function("document.querySelector('[data-ui-capture]').hasAttribute('data-ui-capture-bound')")
+                            expect(box).to_be_visible()
+                            self.assertEqual(self.state(page), {"hidden": False, "step": "1/4", "elapsed": "0:01.2", "detect": ["waiting", "⏳ 待機中"],
+                                                                "live": False, "bar": [1, 4, "1 / 4", "1 / 4"], "seed": ["0", "–"]})
+                            expect(page.locator(".ui-capture-status")).to_have_text("Step 1/4 · 0:01.2")
+                            b = box.bounding_box()
+                            if touch:                                                   # a sheet along the bottom, at most 60% of the screen
+                                self.assertAlmostEqual(b["y"] + b["height"], viewport["height"], delta=1)
+                                self.assertEqual((b["x"], b["width"]), (0, viewport["width"]))
+                                self.assertLessEqual(b["height"], viewport["height"] * 0.6 + 1)
+                            else:                                                       # a box at the top right
+                                self.assertEqual((b["y"], b["x"] + b["width"], b["width"]), (12, viewport["width"] - 12, 380))
+                            h = hide.bounding_box()
+                            self.assertTrue(h["width"] >= 44 and h["height"] >= 44 and h["x"] + h["width"] <= b["x"] + b["width"] + 1)
+                            cells = page.evaluate("""() => [...document.querySelectorAll('.ui-capture-cell')].map(f => { const r = f.getBoundingClientRect(),
+                                img = f.querySelector('img'); return [Math.round(r.x), Math.round(r.y), r.width, img.complete && img.naturalWidth > 0,
+                                f.querySelector('figcaption').textContent] })""")
+                            self.assertEqual([c[4] for c in cells], ["Phone", "PC", "Theme A", "Theme B"])
+                            self.assertTrue(all(c[3] for c in cells), cells)                                       # every image loaded
+                            self.assertTrue(cells[0][1] == cells[1][1] < cells[2][1] == cells[3][1], cells)         # two rows
+                            self.assertTrue(cells[0][0] == cells[2][0] < cells[1][0] == cells[3][0], cells)         # of two columns
+                            self.assertTrue(all(b["x"] <= c[0] and c[0] + c[2] <= b["x"] + b["width"] + 1 for c in cells), cells)
+                            colours = page.evaluate(f"""() => {{ const rgb = {self.RGB}, s = e => getComputedStyle(document.querySelector(e));
+                                return {{live: [rgb(s('[data-ui-capture-live]').color), rgb(s('[data-ui-capture-live]').backgroundColor)],
+                                        motion: [...document.querySelectorAll('[data-ui-capture] *, [data-ui-capture]')].filter(e => {{ const c = getComputedStyle(e);
+                                          return c.animationName !== 'none' || c.transitionDuration.split(',').some(d => parseFloat(d) > 0) }}).length,
+                                        animations: document.getAnimations().length}} }}""")
+                            self.assertEqual(colours["live"], ["#ffffff", "#b71c1c"])
+                            self.assertGreaterEqual(contrast_ratio(*colours["live"]), 4.5)
+                            self.assertEqual((colours["motion"], colours["animations"]), (0, 0))                   # nothing moves
+                            marks = {}
+                            for theme in ("", *CANDIDATE_THEMES):
+                                for state in ("waiting", "found", "missing"):
+                                    pair = page.evaluate(f"""([theme, state]) => {{ const rgb = {self.RGB}; theme ? document.body.dataset.uiTheme = theme : delete document.body.dataset.uiTheme;
+                                        const d = document.querySelector('[data-ui-capture-detect]'); d.dataset.state = state;
+                                        return [rgb(getComputedStyle(d).color), rgb(getComputedStyle(document.querySelector('[data-ui-capture]')).backgroundColor),
+                                                rgb(getComputedStyle(d).borderInlineStartColor), getComputedStyle(d).borderInlineStartWidth] }}""", [theme, state])
+                                    self.assertGreaterEqual(contrast_ratio(*pair[:2]), 4.5, (theme, state, pair))
+                                    marks[state] = pair[2:]
+                                self.assertEqual(len({tuple(m) for m in marks.values()}), 3, (theme, marks))      # each state has its own mark
+                                self.assertTrue(all(m[1] == "4px" for m in marks.values()), marks)
+                            page.evaluate("delete document.body.dataset.uiTheme; document.querySelector('[data-ui-capture-detect]').dataset.state = 'waiting'")
+                            page.evaluate("addEventListener('keydown', e => { if (e.code === 'KeyH') (window.prevented ||= []).push(e.defaultPrevented) })")
+                            (hide.tap if touch else hide.click)()
+                            expect(box).to_be_hidden()
+                            page.keyboard.press("Alt+KeyH")
+                            expect(box).to_be_visible()
+                            page.keyboard.press("Alt+KeyH")
+                            expect(box).to_be_hidden()
+                            for keys in ("KeyH", "Control+Alt+KeyH", "Meta+Alt+KeyH", "Alt+KeyJ"):                  # only Alt+H (no Ctrl, no ⌘)
+                                page.keyboard.press(keys)
+                                expect(box).to_be_hidden()
+                            page.keyboard.press("Alt+KeyH")
+                            expect(box).to_be_visible()
+                            self.assertEqual(page.evaluate("window.prevented"), [True, True, False, False, False, True])
+                            send = lambda detail: page.evaluate("d => document.querySelector('[data-ui-capture]').dispatchEvent(new CustomEvent('ui-capture', {detail: d}))", detail)
+                            for action, hidden in (("hide", True), ("hide", True), ("show", False), ("show", False), ("toggle", True), ("toggle", False)):
+                                send({"action": action})
+                                self.assertEqual(self.state(page)["hidden"], hidden, action)
+                            send({"step": 3, "elapsed": 65432, "detection": "found", "live": False, "seed": 5})
+                            self.assertEqual(self.state(page), {"hidden": False, "step": "3/4", "elapsed": "1:05.4", "detect": ["found", "🎯 要素を検出"],
+                                                                "live": True, "bar": [3, 4, "3 / 4", "3 / 4"], "seed": ["5", "5"]})
+                            expect(page.locator("[data-ui-capture-live]")).to_be_hidden()
+                            send({"steps": 10, "live": True, "detection": "missing"})
+                            self.assertEqual(self.state(page), {"hidden": False, "step": "3/10", "elapsed": "1:05.4", "detect": ["missing", "⚠️ 未検出"],
+                                                                "live": False, "bar": [3, 10, "3 / 10", "3 / 10"], "seed": ["5", "5"]})
+                            expect(page.locator(".ui-capture-status")).to_have_text("Step 3/10 · 1:05.4")
+                            self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+                            self.assertEqual(errors, [])
+                            send({"action": "set"})
+                            send({"step": 11})
+                            page.wait_for_function("1", timeout=1000)
+                            self.assertEqual(len(errors), 2, errors)
+                            self.assertIn("unknown capture action: set", errors[0])
+                            self.assertIn("a capture step is an integer", errors[1])
+                            self.assertEqual(self.state(page)["step"], "3/10")
+                            send({"action": "remove"})
+                            self.assertEqual(page.locator("[data-ui-capture]").count(), 0)
+                            page.keyboard.press("Alt+KeyH")
+                            self.assertEqual(len(errors), 2, errors)
+                            context.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_bind_capture_gives_controls_that_check_before_they_write(self):
+        overlay = ui.capture_overlay_html(id="cap", step=1, steps=4, maximum=9)
+        bare = ui.capture_overlay_html(id="bare", seed=False)
+        js = ui.js_source("theme.js") + ui.js_source("capture.js") + "window.captureApi = {bindCapture, bindSeed};"
+        page_html = ui.render_document(trusted_html='<main class="ui-page"></main>' + overlay + bare + ui.module_script(js), title="Capture",
+                                       css=bundled_css() + ui.css_source("busy.css") + ui.css_source("capture.css"))
+        server, origin = serve_pages({"api.html": page_html})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    page = browser.new_page(viewport={"width": 1440, "height": 900})
+                    errors = []
+                    page.on("pageerror", lambda error: errors.append(str(error)))
+                    page.goto(origin + "/api.html")
+                    page.wait_for_function("window.captureApi")
+                    got = page.evaluate("""() => { captureApi.bindSeed(); const [c, b] = captureApi.bindCapture(), again = captureApi.bindCapture(document);
+                        const box = document.querySelector('#cap'), snap = () => [box.querySelector('[data-ui-capture-step]').textContent,
+                          box.querySelector('[data-ui-capture-elapsed]').textContent, box.querySelector('[data-ui-capture-detect]').dataset.state,
+                          box.querySelector('.ui-progress-bar').max, box.querySelector('[data-ui-seed]').value];
+                        const refused = [{step: 5}, {steps: 0}, {step: 1.5}, {steps: 2, step: 3}, {step: 0, steps: 0}, {step: -1}, {steps: 4.5}, {detection: 'seen'}, {seed: 10}, {seed: -1}, {seed: 1.5},
+                                         {elapsed: -1}, {elapsed: 2.5}, {step: 2, elapsed: -1}, {step: 2, seed: 99}, {step: 2, detection: 'x'}].map(s => {
+                          try { c.set(s); return 'written' } catch (e) { return e.message } });
+                        const before = snap(); let bareSeed; try { b.set({seed: 1}); bareSeed = 'written' } catch (e) { bareSeed = e.message }
+                        c.set({step: 4}); const four = snap(); c.set({step: 0, elapsed: 0}); const zero = snap(); c.set({seed: 9}); const nine = snap();
+                        c.hide(); const hidden = box.hidden; c.toggle(); const shown = !box.hidden; c.toggle(); c.show();
+                        c.remove(); document.body.append(box); document.dispatchEvent(new KeyboardEvent('keydown', {code: 'KeyH', altKey: true}));
+                        const bareHidden = document.querySelector('#bare').hidden;
+                        return {count: [again.length], refused, before, bareSeed, four, zero, nine, flags: [hidden, shown, box.hidden, bareHidden]} }""")
+                    step, seed = "a capture step is an integer from 0 to steps (steps >= 1)", "a seed is an integer on this overlay's dial"
+                    clock = "elapsed time is a non-negative integer of milliseconds"
+                    self.assertEqual(got, {"count": [0], "refused": [step, step, step, step, step, step, step, "unknown detection state: seen", seed, seed, seed, clock, clock,
+                                                                     clock, seed, "unknown detection state: x"],
+                                           "before": ["1/4", "0:00.0", "waiting", 4, "0"], "bareSeed": seed, "four": ["4/4", "0:00.0", "waiting", 4, "0"],
+                                           "zero": ["0/4", "0:00.0", "waiting", 4, "0"], "nine": ["0/4", "0:00.0", "waiting", 4, "9"],
+                                           "flags": [True, True, False, True]})
+                    self.assertEqual(errors, [])
+                    page.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
 class ShelfBrowserTests(unittest.TestCase):
     """The clipboard shelf in Chromium: its rules equal Python's, and the shelf works and keeps nothing."""
 

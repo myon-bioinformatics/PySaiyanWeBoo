@@ -6913,6 +6913,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "scroll": {"html": "scroll_html", "css": ("scroll.css",), "js": ("scroll.js",)},
     "highlight": {"html": "highlight_html", "css": ("highlight.css",), "js": ()},
     "seed-dial": {"html": "seed_dial_html", "css": (), "js": ("theme.js",), "mount": "bindSeed();"},
+    "capture-overlay": {"html": "capture_overlay_html", "css": ("busy.css", "capture.css"), "js": ("theme.js", "capture.js"), "mount": "bindSeed(); bindCapture();"},
     "theme-switch": {"html": "theme_switch_html", "css": (), "js": ("theme.js",), "mount": "bindTheme();"},
     "labels-switch": {"html": "labels_switch_html", "css": (), "js": ("ui.js",), "mount": "bindLabels();"},
     "switch": {"html": "switch_html", "css": ("switch.css",), "js": ("switch.js",)},
@@ -7021,6 +7022,133 @@ def component_document(name: str, /, *args: Any, document_title: str | None = No
     script = ("<script>" + parts["js"] + "</script>" if COMPONENTS[name].get("classic") else module_script(parts["js"])) if parts["js"] else ""
     return render_document(trusted_html='<main class="ui-page">' + parts["html"] + "</main>" + script,
                            title=document_title or kwargs.get("title") or name, theme=theme, css=bundled_css() + parts["css"])
+
+
+# --- 🎬 A capture overlay (#269): what a recorder shows over the page while it shoots GIF demos and screenshots ---------------------------
+CAPTURE_DETECTION = {"waiting": "⏳ 待機中", "found": "🎯 要素を検出", "missing": "⚠️ 未検出"}
+_CAPTURE_DATA = re.compile(r"data:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}")
+
+
+def capture_elapsed(ms: int) -> str:
+    """⏱ Elapsed milliseconds as the capture overlay writes them: ``m:ss.t`` (tenths cut, not rounded); capture.js's ``captureElapsed`` agrees."""
+    if type(ms) is not int or ms < 0:
+        raise ValueError("elapsed time is a non-negative integer of milliseconds")
+    return f"{ms // 60000}:{ms // 1000 % 60:02d}.{ms // 100 % 10}"
+
+
+def capture_overlay_html(*, id: str = "capture", step: int = 0, steps: int = 1, elapsed_ms: int = 0, detection: str = "waiting",
+                         live: bool = True, seed: bool = True, maximum: int = 99, images: Sequence[Sequence[str]] = (),
+                         label: str = "Capture") -> str:
+    """🎬 The overlay a recorder shows over the page under capture (#269), made of the library's own parts: 🎲 the seed dial
+    (``seed_dial_html``, so a state can be shot again from its seed), a 2x2 grid of up to four supplied ``images`` (``(src, caption)``:
+    a relative path, an http(s) address or a base64 ``data:image/…`` screenshot — phone vs PC, one theme vs another), a status line
+    "step n/m · elapsed" (``capture_elapsed``), a progress bar n/m (``progress_html``) with a ● LIVE badge while ``live``, and the
+    detection state (``CAPTURE_DETECTION``: waiting, found, missing). Nothing moves. 🙈 Hide (a tap or a click), Alt+H (on a PC) and page
+    code hide it; Alt+H or page code shows it again. capture.js (``bindCapture()``) answers a ``ui-capture`` event on the overlay:
+    ``detail`` is ``{action: "hide" | "show" | "toggle" | "remove"}`` or any of ``{step, steps, elapsed, detection, live, seed}``."""
+    key = _element_id(id)
+    if type(steps) is not int or steps < 1 or type(step) is not int or not 0 <= step <= steps:
+        raise ValueError("a capture step is an integer from 0 to steps (steps >= 1)")
+    if detection not in CAPTURE_DETECTION:
+        raise ValueError(f"a detection state is one of {', '.join(CAPTURE_DETECTION)}")
+    if type(live) is not bool or type(seed) is not bool:
+        raise ValueError("live and seed are True or False")
+    if not isinstance(label, str) or not label.strip():
+        raise ValueError("a capture overlay label is nonempty text")
+    if not isinstance(images, (list, tuple)) or len(images) > 4:
+        raise ValueError("a capture grid holds up to four (src, caption) images")
+    cells = []
+    for item in images:
+        if not isinstance(item, (list, tuple)) or len(item) != 2 or not isinstance(item[1], str) or not item[1].strip():
+            raise ValueError("a capture image is (src, caption) with a nonempty caption")
+        src = item[0] if isinstance(item[0], str) and _CAPTURE_DATA.fullmatch(item[0]) else _door_href(item[0])
+        cells.append(f'<figure class="ui-capture-cell"><img src="{escape(src, quote=True)}" alt="{escape(item[1], quote=True)}">'
+                     f'<figcaption>{escape(item[1])}</figcaption></figure>')
+    grid = f'<div class="ui-capture-grid">{"".join(cells)}</div>' if cells else ""
+    clock = capture_elapsed(elapsed_ms)
+    return (f'<aside class="ui-capture" id="{key}" aria-label="{escape(label, quote=True)}" data-ui-capture>'
+            f'<div class="ui-capture-bar"><span class="ui-tag ui-capture-live" data-ui-capture-live{"" if live else " hidden"}>● LIVE</span>'
+            f'<span class="ui-capture-status" role="status">Step <b data-ui-capture-step>{step}/{steps}</b> · '
+            f'<b data-ui-capture-elapsed>{clock}</b></span>'
+            f'<span class="ui-capture-detect" data-ui-capture-detect data-state="{detection}">{CAPTURE_DETECTION[detection]}</span>'
+            f'<button type="button" class="ui-button ui-capture-hide" data-ui-capture-hide aria-keyshortcuts="Alt+H">🙈 Hide</button></div>'
+            + progress_html("Progress", id=f"{key}-progress", value=step, maximum=steps)
+            + (seed_dial_html(maximum=maximum) if seed else "") + grid + "</aside>")
+
+
+def capture_overlay_document(page_html: str = "", *, title: str = "Capture", theme: str = "modern", **overlay: Any) -> str:
+    """🎬 A single-file page: ``page_html`` (trusted) in ``<main class="ui-page">`` and the capture overlay (``overlay`` are
+    ``capture_overlay_html``'s options) over it, with its styles and module inline — a stage for a recorder to drive and shoot."""
+    if not isinstance(page_html, str):
+        raise ValueError("the page under the overlay is trusted HTML text")
+    parts = component_parts("capture-overlay", **overlay)
+    return render_document(trusted_html='<main class="ui-page">' + page_html + "</main>" + parts["html"] + module_script(parts["js"]),
+                           title=title, theme=theme, css=bundled_css() + parts["css"])
+
+
+_CSS["capture.css"] = (
+    "@layer components{.ui-capture{position:fixed;z-index:50;inset:auto 0 0 0;max-height:60vh;overflow:auto;background:var(--ui-panel);color:var(--ui-fg);"
+    "border-top:2px solid var(--ui-accent);padding:8px 12px;box-shadow:0 -2px 8px #0003}"
+    ".ui-capture-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}.ui-capture-status{font-variant-numeric:tabular-nums}"
+    ".ui-capture-live{background:#b71c1c;color:#fff;border-color:#b71c1c;font-weight:700}.ui-capture-live[hidden]{display:none}"
+    ".ui-capture-detect{font-weight:600;padding-inline-start:6px;border-inline-start:4px solid var(--ui-border)}"
+    ".ui-capture-detect[data-state=found]{border-inline-start-color:var(--ui-accent)}.ui-capture-detect[data-state=missing]{border-inline-start-color:var(--ui-danger)}"
+    ".ui-capture-hide{margin-inline-start:auto;min-height:44px;min-width:44px}"
+    ".ui-capture .ui-seed{margin:4px 0}.ui-capture-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:6px}"
+    ".ui-capture-cell{margin:0;min-width:0}.ui-capture-cell img{display:block;width:100%;height:auto;max-height:20vh;object-fit:contain;"
+    "background:var(--ui-bg);border:1px solid var(--ui-border)}.ui-capture-cell figcaption{font-size:.8rem;color:var(--ui-muted);overflow-wrap:anywhere}"
+    "@media(min-width:700px){.ui-capture{inset:12px 12px auto auto;width:min(380px,40vw);border:2px solid var(--ui-accent);border-radius:var(--ui-radius)}}}\n")
+
+_JS["capture.js"] = r"""// 🎬 capture.js: the capture overlay (capture_overlay_html). No motion: every change is written at once.
+export const CAPTURE_DETECTION = {waiting: "⏳ 待機中", found: "🎯 要素を検出", missing: "⚠️ 未検出"};
+export function captureElapsed(ms) {
+  if (!Number.isInteger(ms) || ms < 0) throw new Error("elapsed time is a non-negative integer of milliseconds");
+  return `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}.${Math.floor(ms / 100) % 10}`;
+}
+export function bindCapture(root = document) {
+  return [...root.querySelectorAll("[data-ui-capture]")].filter(box => !box.hasAttribute("data-ui-capture-bound")).map(box => {
+    box.setAttribute("data-ui-capture-bound", "");
+    const $ = name => box.querySelector(`[data-ui-capture-${name}]`), bar = box.querySelector(".ui-progress-bar");
+    const texts = box.querySelectorAll(".ui-progress-bar, .ui-progress-text"), dial = box.querySelector("[data-ui-seed]");
+    let step = Number(bar.value), steps = Number(bar.max);
+    const control = {
+      hide() { box.hidden = true; },
+      show() { box.hidden = false; },
+      toggle() { box.hidden = !box.hidden; },
+      remove() { document.removeEventListener("keydown", key); box.remove(); },
+      set(state) {
+        const next = {step, steps, ...state};
+        if (!Number.isInteger(next.steps) || next.steps < 1 || !Number.isInteger(next.step) || next.step < 0 || next.step > next.steps)
+          throw new Error("a capture step is an integer from 0 to steps (steps >= 1)");
+        if (state.detection !== undefined && !(state.detection in CAPTURE_DETECTION)) throw new Error(`unknown detection state: ${state.detection}`);
+        if (state.seed !== undefined && !(dial && Number.isInteger(state.seed) && state.seed >= 0 && state.seed <= Number(dial.max)))
+          throw new Error("a seed is an integer on this overlay's dial");
+        if (state.elapsed !== undefined) captureElapsed(state.elapsed);
+        step = next.step; steps = next.steps;
+        $("step").textContent = `${step}/${steps}`;
+        bar.max = steps; bar.value = step;
+        for (const t of texts) t.textContent = `${step} / ${steps}`;
+        if (state.elapsed !== undefined) $("elapsed").textContent = captureElapsed(state.elapsed);
+        if (state.detection !== undefined) { $("detect").dataset.state = state.detection; $("detect").textContent = CAPTURE_DETECTION[state.detection]; }
+        if (state.live !== undefined) $("live").hidden = !state.live;
+        if (state.seed !== undefined) { dial.value = String(state.seed); dial.dispatchEvent(new Event("input", {bubbles: true})); }
+      },
+    };
+    const key = event => {
+      if (event.altKey && event.code === "KeyH" && !event.ctrlKey && !event.metaKey) { event.preventDefault(); control.toggle(); }
+    };
+    document.addEventListener("keydown", key);
+    $("hide").addEventListener("click", control.hide);
+    box.addEventListener("ui-capture", event => {
+      const detail = event.detail;
+      if (detail.action === undefined) control.set(detail);
+      else if (["hide", "show", "toggle", "remove"].includes(detail.action)) control[detail.action]();
+      else throw new Error(`unknown capture action: ${detail.action}`);
+    });
+    return control;
+  });
+}
+"""
 
 
 # --- 🪟 A bottom sheet (#269 15): a modal <dialog> that opens from the bottom edge on a phone and on a PC; ✕, Esc and the backdrop close it ---
