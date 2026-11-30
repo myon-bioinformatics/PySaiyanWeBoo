@@ -2445,12 +2445,12 @@ class CountBadgeBrowserTests(unittest.TestCase):
                             expect(button).to_have_count(1)
                             expect(page.locator('#news .ui-count-badge-count')).to_have_text('3')
                             self.assertTrue(page.locator('#news .ui-count-badge-count').is_visible())
-                            name_style = page.locator('#news .ui-count-badge-name').evaluate(
+                            name_style = page.locator('#news .ui-visually-hidden').evaluate(
                                 "e => { const s = getComputedStyle(e); return [s.width, s.height, s.clipPath] }")
                             self.assertEqual(name_style[0], '1px')
                             self.assertEqual(name_style[1], '1px')
                             self.assertIn('inset(50%)', name_style[2])
-                            names = page.evaluate("() => [...document.querySelectorAll('.ui-count-badge-name')].map(el => el.textContent)")
+                            names = page.evaluate("() => [...document.querySelectorAll('.ui-count-badge .ui-visually-hidden')].map(el => el.textContent)")
                             self.assertEqual(names, ['通知、3件', 'Alerts, 3', 'メール、0件', '未読、1000件'])
                             expect(page.get_by_role('button', name='Alerts, 3')).to_have_count(1)
                             expect(page.locator('.ui-count-badge-count').nth(3)).to_have_text('1000')
@@ -2512,7 +2512,7 @@ class RevisionBrowserTests(unittest.TestCase):
                             self.assertTrue(deleted.is_visible() and inserted.is_visible())
                             self.assertEqual(deleted.evaluate('e => getComputedStyle(e).textDecorationLine'), 'line-through')
                             self.assertNotEqual(inserted.evaluate('e => getComputedStyle(e).textDecorationLine'), 'line-through')
-                            label_style = page.locator('#price .ui-revision-label').first.evaluate(
+                            label_style = page.locator('#price .ui-visually-hidden').first.evaluate(
                                 "e => { const s = getComputedStyle(e); return [s.width, s.height, s.clipPath] }")
                             self.assertEqual(label_style[0], '1px')
                             self.assertEqual(label_style[1], '1px')
