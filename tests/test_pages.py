@@ -7245,12 +7245,34 @@ process.stdout.write(JSON.stringify(out));
                                        [True, None, True, None, True, True, None], [True, "a", True, "", True, True, None]]
 
 
+def test_one_way_to_bind_once(tmp_path):
+    """🔗 ui.js's once(kind, el) is the one guard against binding an element twice: 📋 🎠 🧾 🪟 ✅ 🎛️ 📜 🔀 📓 and records.js's fresh
+    carry its lines, no module keeps a WeakSet of its own, and the registry is one per page, so two copies of a module bind once."""
+    take = ui._js_take("ui.js", "once")
+    assert take.startswith("function once(kind,el){")
+    holds = {name for name, source in ui._JS.items() if "function once(" in source}
+    assert holds == {"ui.js", "records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "controls.js", "scroll.js", "switch.js"}
+    for name, source in ui._JS.items():
+        assert source.count("new WeakSet()") == source.count("function once("), name
+        assert source.count("Symbol.for(") == source.count("function once("), name
+        assert name == "ui.js" or name not in holds or take in source, name
+    if not node26():
+        return
+    script = tmp_path / "once.mjs"
+    script.write_text(f"const a=(()=>{{{take}return once}})(),b=(()=>{{{take}return once}})(),x={{}},y={{}};\n"
+                      "process.stdout.write(JSON.stringify([a('sheet',x),a('sheet',x),b('sheet',x),a('rows',x),b('sheet',y),a('sheet',y)]));\n",
+                      encoding="utf-8")
+    done = subprocess.run([node26(), str(script)], capture_output=True, text=True, timeout=60, check=True)
+    assert json.loads(done.stdout) == [True, False, False, True, True, False]       # a second copy (b) knows what the first bound
+
+
 def test_a_part_of_several_modules_is_one_script_node_reads(tmp_path):
     """🔗 A part whose modules are joined (showcase: ui.js and records.js) declares each helper once: a later module's copy of a helper an
     earlier one declares (keeper in ui.js and records.js) is dropped, the same lines, and every joined part reads as a module in Node."""
     take = ui._js_take("ui.js", "keeper")
     joined = ui._js_join([ui.js_source("ui.js"), ui.js_source("records.js")])
-    assert joined.count("function keeper(") == 1 and joined == ui.js_source("ui.js") + ui.js_source("records.js").replace(take, "", 1)
+    records = ui.js_source("records.js").replace(take, "", 1).replace(ui._js_take("ui.js", "once"), "", 1)      # 💾 keeper and 🔗 once: ui.js's
+    assert joined.count("function keeper(") == joined.count("function once(") == 1 and joined == ui.js_source("ui.js") + records
     assert ui._js_join(["function a(){}\n", "function a(){}\nfunction b(){}\n"]) == "function a(){}\nfunction b(){}\n"
     assert ui._js_join(["function a(){}\n", "function a(){ }\n"]) == "function a(){}\nfunction a(){ }\n"   # not the same lines: kept (and Node says so)
     if not node26():
@@ -7286,12 +7308,12 @@ def test_confirm_is_a_button_and_a_sheet_with_confirm_and_cancel():
             ui.confirm_html(**{**base, **kwargs})
     parts = ui.component_parts("confirm", id="c", title="T", message="M", open_label="Go")
     assert parts["css"] == ui.css_source("sheet.css") + ui.css_source("confirm.css")
-    assert parts["js"] == ui.js_source("sheet.js") + ui.js_source("confirm.js")
+    assert parts["js"] == ui.js_source("sheet.js") + ui.js_source("confirm.js").replace(ui._js_take("ui.js", "once"), "", 1)   # once: sheet.js's
     sheet, module = ui.css_source("confirm.css"), ui.js_source("confirm.js")
     assert sheet in ui.bundled_css() and "#" not in sheet and "animation" not in sheet and "transition" not in sheet and ":hover" not in sheet
     assert "min-width:44px;min-height:44px" in sheet
     assert "export function bindConfirm(" in module and "ui-confirm" in module and 'returnValue==="confirm"' in module
-    assert "const confirmMounted" in module and "const mounted" not in module   # sheet.js also has mounted; they are concatenated
+    assert 'once("confirm",box)' in module and "WeakSet" not in module.replace(ui._js_take("ui.js", "once"), "")   # 🔗 ui.js's once, no guard of its own
     assert module.rstrip().endswith("bindConfirm();")
     assert "innerHTML" not in module
     assert ui.COMPONENTS["confirm"] == {"html": "confirm_html", "css": ("sheet.css", "confirm.css"), "js": ("sheet.js", "confirm.js")}

@@ -340,13 +340,17 @@ export function keeper(key){
  const box=()=>{try{return globalThis.localStorage??null}catch{return null}};
  return[()=>{try{return box()?.getItem(key)??null}catch{return null}},
   text=>{try{const b=box();if(!b)return false;if(text==null)b.removeItem(key);else b.setItem(key,String(text));return true}catch{return false}}]}
+/** 🔗 Whether a part binds el for the first time on this page: once("sheet", dialog). One registry per page, so every copy of a module
+ (a view's inline one and the file) binds an element once. */
+export function once(kind,el){
+ const seen=(globalThis[Symbol.for("pysaiyanweboo.once")]??={})[kind]??=new WeakSet();
+ return!seen.has(el)&&!!seen.add(el)}
 /** [data-ui-copy] copies the <pre> of its .ui-code box with copyText; the button shows data-ui-copied (or data-ui-copy-failed) for a moment. Returns the buttons. */
 export function bindCopy(root=document){
- const buttons=[...root.querySelectorAll("[data-ui-copy]")],bound=globalThis[Symbol.for("pysaiyanweboo.ui.copyBound")]??=new WeakSet();
+ const buttons=[...root.querySelectorAll("[data-ui-copy]")];
  const source=button=>button.closest(".ui-code")?.querySelector("pre");
  for(const button of buttons){
-  if(bound.has(button)||!source(button))continue;
-  bound.add(button);
+  if(!source(button)||!once("copy",button))continue;
   const label=button.textContent;
   button.addEventListener("click",async()=>{
    const pre=source(button);if(!pre)return;

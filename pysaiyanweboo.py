@@ -28,13 +28,17 @@ export function keeper(key){
  const box=()=>{try{return globalThis.localStorage??null}catch{return null}};
  return[()=>{try{return box()?.getItem(key)??null}catch{return null}},
   text=>{try{const b=box();if(!b)return false;if(text==null)b.removeItem(key);else b.setItem(key,String(text));return true}catch{return false}}]}
+/** 🔗 Whether a part binds el for the first time on this page: once("sheet", dialog). One registry per page, so every copy of a module
+ (a view's inline one and the file) binds an element once. */
+export function once(kind,el){
+ const seen=(globalThis[Symbol.for("pysaiyanweboo.once")]??={})[kind]??=new WeakSet();
+ return!seen.has(el)&&!!seen.add(el)}
 /** [data-ui-copy] copies the <pre> of its .ui-code box with copyText; the button shows data-ui-copied (or data-ui-copy-failed) for a moment. Returns the buttons. */
 export function bindCopy(root=document){
- const buttons=[...root.querySelectorAll("[data-ui-copy]")],bound=globalThis[Symbol.for("pysaiyanweboo.ui.copyBound")]??=new WeakSet();
+ const buttons=[...root.querySelectorAll("[data-ui-copy]")];
  const source=button=>button.closest(".ui-code")?.querySelector("pre");
  for(const button of buttons){
-  if(bound.has(button)||!source(button))continue;
-  bound.add(button);
+  if(!source(button)||!once("copy",button))continue;
   const label=button.textContent;
   button.addEventListener("click",async()=>{
    const pre=source(button);if(!pre)return;
@@ -72,7 +76,7 @@ export function filterItems(target,query="",status="",facets={}){const q=String(
 /** 🔁 Each element is bound once, whichever mount() reaches it first: a page may mount the document, then each view as it opens; and
  * whichever copy of this module does it: views joined into one page may inline it and import the file (two module instances), so
  * the memory of what is bound is the page's, not the copy's. */
-const bound=globalThis[Symbol.for("pysaiyanweboo.records.bound")]||(globalThis[Symbol.for("pysaiyanweboo.records.bound")]={});const fresh=(kind,list)=>{const seen=bound[kind]||(bound[kind]=new WeakSet());return[...list].filter(e=>!seen.has(e)&&seen.add(e))};
+const fresh=(kind,list)=>[...list].filter(e=>once(kind,e));
 export function bindFilter(root=document){const targets=new Map();for(const control of fresh("filter",[...root.querySelectorAll("input[data-ui-filter]"),...root.querySelectorAll("select[data-ui-filter-status]"),...root.querySelectorAll("[data-ui-filter-facet]")])){const target=root.querySelector(control.dataset.uiFilter||control.dataset.uiFilterStatus||control.dataset.uiFilterFacet);if(!target)continue;const t=targets.get(target)||{text:null,status:null,count:null,facets:[]};targets.set(target,t);if(control.dataset.uiFilterFacet!==undefined)t.facets.push(control);else if(control.dataset.uiFilterStatus!==undefined)t.status=control;else t.text=control;if(control.dataset.uiFilterCount)t.count=root.querySelector(control.dataset.uiFilterCount)}const facet=c=>c.type==="checkbox"?(c.checked?c.value:c.dataset.uiFacetOff||""):c.value;return[...targets].map(([target,t])=>{const run=()=>{const n=filterItems(target,t.text?t.text.value:"",t.status?t.status.value:"",Object.fromEntries(t.facets.map(c=>[c.dataset.uiFacet,facet(c)])));if(t.count)t.count.textContent=String(n)};if(t.text)t.text.addEventListener("input",run);if(t.status)t.status.addEventListener("change",run);for(const c of t.facets)c.addEventListener("change",run);target.addEventListener("ui-status",run);run();return run})}
 /** select[data-ui-status] (a step's state) writes its value to the closest [data-ui-item] (or table row) as data-status and its option's text to that item's [data-ui-status-tag], then tells the filters (event ui-status). */
 export function bindStatus(root=document){const fields=fresh("status",root.querySelectorAll("select[data-ui-status]"));for(const field of fields){const item=field.closest?field.closest("[data-ui-item],tr"):null;if(!item)continue;const tag=item.querySelector("[data-ui-status-tag]");const sync=()=>{item.dataset.status=field.value;const option=field.selectedOptions&&field.selectedOptions[0];if(tag)tag.textContent=option?option.textContent:field.value;item.dispatchEvent(new Event("ui-status",{bubbles:true}))};field.addEventListener("input",sync);field.addEventListener("change",sync);sync()}return fields}
@@ -197,14 +201,12 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
       destroy() { select.removeEventListener("change", change); }
     };
   }
-  const mounted = new WeakSet();
-  function mount(root) {
+    function mount(root) {
     root.querySelectorAll("[data-ui-section-browser]").forEach(panel => {
-      if (mounted.has(panel)) return;
+      if (!once("controls", panel)) return;
       const data = JSON.parse(panel.querySelector("[data-ui-section-data]").textContent);
       const control = bindSelect(panel.querySelector("select"), panel.querySelector("[data-ui-section-output]"));
       control.update(data.items, data.fullText, data.fullLabel);
-      mounted.add(panel);
     });
   }
   return {bindSelect, mount};
@@ -3531,10 +3533,8 @@ _CSS["switch.css"] = (
 
 _JS["switch.js"] = r"""/* 🔘 switch_html (#269 02): the switch is a native checkbox with role="switch", so a click, a tap and Space already toggle it without this
    module, and the browser reports its state as aria-checked. This adds Enter, which a checkbox ignores; a held key toggles once. Nothing stored or sent. */
-const bound=new WeakSet();
 export function bindSwitchKeys(root=document){
-  if(bound.has(root))return root;
-  bound.add(root);
+  if(!once("switch",root))return root;
   root.addEventListener("keydown",event=>{
     const target=event.target;
     if(event.key!=="Enter"||event.repeat||event.altKey||event.ctrlKey||event.metaKey||!target.matches('input[type="checkbox"][role="switch"]')||target.disabled)return;
@@ -6140,7 +6140,7 @@ _CSS["scroll.css"] = (
     "@media(prefers-reduced-motion:reduce){[data-ui-scroll],.ui-scroll-top{scroll-behavior:auto}}}")
 
 _JS["scroll.js"] = r"""/* PSWB scroll: ‹ › buttons, edge fades and (tables) a top scrollbar for every [data-ui-scroll="row"|"table"] (scroll_html). No dependencies, nothing stored or sent; scroll.css draws it. */
-const mounted=new WeakSet(),states=new Set();
+const states=new Set();
 let identity=0,scheduled=false,watching=false;
 const LABELS={row:"横スクロール",table:"表",suffix:"（横スクロール）",hint:"表を横に移動",top:"表ヘッダーの横スクロール",left:"を左へスクロール",right:"を右へスクロール"};
 export function refreshScroll(){
@@ -6179,8 +6179,7 @@ function bindKeys(control,viewport){
   });
 }
 function enhance(viewport,labels){
-  if(mounted.has(viewport))return;
-  mounted.add(viewport);
+  if(!once("scroll",viewport))return;
   const table=viewport.dataset.uiScroll==="table",label=viewport.dataset.scrollLabel||(table?labels.table:labels.row);
   const shell=document.createElement("div");
   shell.className=table?"ui-scroll ui-scroll-table":"ui-scroll ui-scroll-row";
@@ -6462,11 +6461,9 @@ function act(root,button){
   }
   refreshRows(root);
 }
-const mounted=new WeakSet();
 export function bindRows(root=document){
   for(const list of root.querySelectorAll("[data-ui-rows]")){
-    if(mounted.has(list))continue;
-    mounted.add(list);
+    if(!once("rows",list))continue;
     list.addEventListener("click",event=>{const button=event.target.closest("[data-ui-row-act]");if(button)act(list,button)});
     refreshRows(list);
   }
@@ -6880,11 +6877,9 @@ export function showSlide(root,to){
   return at;
 }
 const KEYS={ArrowLeft:"prev",ArrowRight:"next",Home:"first",End:"last"};
-const mounted=new WeakSet();
 export function bindCarousel(root=document){
   for(const el of root.querySelectorAll("[data-ui-carousel]")){
-    if(mounted.has(el))continue;
-    mounted.add(el);
+    if(!once("carousel",el))continue;
     el.addEventListener("click",event=>{
       const button=event.target.closest("[data-ui-carousel-go],[data-ui-carousel-to]");
       if(!button)return;
@@ -7474,12 +7469,10 @@ function trap(dialog,event){
   event.preventDefault();
   (event.shiftKey?last:first).focus();
 }
-const mounted=new WeakSet();
 /* Bind every sheet under root (its keys and its backdrop); the openers need nothing (one listener on the document). */
 export function bindSheets(root=document){
   for(const dialog of root.querySelectorAll("dialog[data-ui-sheet]")){
-    if(mounted.has(dialog))continue;
-    mounted.add(dialog);
+    if(!once("sheet",dialog))continue;
     dialog.addEventListener("keydown",event=>trap(dialog,event));
     dialog.addEventListener("click",event=>{
       // Only a click on the dialog box itself can be the backdrop: Enter or Space on a button or link inside sends a click at 0,0, and
@@ -7526,11 +7519,9 @@ _CSS["confirm.css"] = (
 
 _JS["confirm.js"] = r"""/* ✅ confirm_html (#269 投稿 2-06): a button opens a bottom sheet (sheet.js); confirm and cancel are method=dialog buttons (no swipe).
    bindConfirm() sends ui-confirm (detail: {confirmed}) when the sheet closes. Nothing stored or sent. */
-const confirmMounted=new WeakSet();
 export function bindConfirm(root=document){
   for(const box of root.querySelectorAll("[data-ui-confirm]")){
-    if(confirmMounted.has(box))continue;
-    confirmMounted.add(box);
+    if(!once("confirm",box))continue;
     const dialog=box.querySelector("dialog[data-ui-sheet]");
     dialog.addEventListener("close",()=>{
       box.dispatchEvent(new CustomEvent("ui-confirm",{bubbles:true,detail:{confirmed:dialog.returnValue==="confirm"}}));
@@ -12414,10 +12405,9 @@ export function journalPairs(spec,entries){const p=spec.pairs;if(!p)return[];con
   const k=JSON.stringify(p.by.map(f=>e[f]));if(!groups.has(k))groups.set(k,[p.by.map(f=>e[f]),{}]);groups.get(k)[1][e[p.split]]=e}
  return[...groups.values()]}
 const el=(tag,props={},...kids)=>{const n=document.createElement(tag);for(const[k,v]of Object.entries(props))if(k.startsWith("data-")||k==="role")n.setAttribute(k,v);else n[k]=v;n.append(...kids.filter(k=>k!==null&&k!==""));return n};
-const boundJournals=new WeakSet();
 /** 🧾 Binds every [data-ui-journal] under root once: loads the kept entries, renders the list and wires the form, the bar, ✏️ 🗑️ and ↓↑ JSON. */
 export function bindJournal(root=document){
- const boards=[...(root.matches&&root.matches("[data-ui-journal]")?[root]:[]),...root.querySelectorAll("[data-ui-journal]")].filter(b=>!boundJournals.has(b)&&boundJournals.add(b));
+ const boards=[...(root.matches&&root.matches("[data-ui-journal]")?[root]:[]),...root.querySelectorAll("[data-ui-journal]")].filter(b=>once("journal",b));
  return boards.map(board=>{
   const q=s=>board.querySelector(s),spec=JSON.parse(q("[data-ui-journal-data]").textContent),key="ui-journal:"+spec.id;
   const form=q("[data-ui-journal-form]"),list=q("[data-ui-journal-list]"),status=q("[data-ui-journal-status]"),count=q("[data-ui-journal-count]");
@@ -24446,6 +24436,8 @@ if(rootNode)mount(rootNode);
 # and confirm.js's askConfirm (the shared sheet) where a task asks before it replaces your work. Each module still runs alone on its page.
 for (_from, _name), _into in {("ui.js", "copyText"): ("chat.js", "coordinates.js", "formatlab.js", "report.js", "shelf.js", "photo.js", "imagestudio.js"),
                               ("ui.js", "keeper"): ("theme.js", "records.js", "journal.js", "coordinates.js", "formatlab.js"),
+                              ("ui.js", "once"): ("records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "controls.js",
+                                                  "scroll.js", "switch.js"),
                               ("confirm.js", "askConfirm"): ("formatlab.js", "imagestudio.js")}.items():
     for _module in _into:
         _JS[_module] = _js_after_header(_JS[_module], _js_take(_from, _name))
