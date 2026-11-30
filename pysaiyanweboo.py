@@ -20364,7 +20364,9 @@ _CSS["door.css"] = ("@layer components{.ui-door label{display:block;margin:8px 0
                     ".ui-door-extras{display:flex;align-items:center;gap:8px;margin:0;padding:0 8px;font-size:.75rem;white-space:nowrap}"
                     ".ui-door-extras a{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;font-size:1.25rem;"
                     "text-decoration:none}"
-                    ".ui-door-foot select{text-overflow:ellipsis}}")
+                    ".ui-door-foot select{text-overflow:ellipsis}"
+                    "@media(max-width:600px){.ui-door-extras:has(a):has(.ui-door-size){position:relative;padding-bottom:1em;min-inline-size:10ch}"
+                    ".ui-door-extras:has(a) .ui-door-size{position:absolute;bottom:0;inset-inline-end:0;inline-size:max-content;min-inline-size:100%;text-align:center;line-height:1}}}")
 
 # 🧰 chrome_html(): the sheet (plain rules: a page's own label{…} or details{…} must not reshape the chrome) and the module.
 # Every rule waits for .ui-chrome (:where adds no specificity): the sheet is in bundled_css(), and a world's own ui-world-* rules
