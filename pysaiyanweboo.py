@@ -1125,9 +1125,9 @@ _CSS = {
         ".ui-shell-scroll{overflow-x:auto}.ui-shell-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}"
         ".ui-bottom-nav{display:flex;border-top:1px solid var(--ui-border);background:var(--ui-panel)}"
         ".ui-bottom-item{flex:1;flex-direction:column;justify-content:center;gap:0;min-height:64px;padding:8px 0;text-align:center}"
-        "@media(min-width:900px){.ui-rail{display:flex}.ui-bottom-nav{display:none}.ui-rail-item{justify-content:center;padding:0}"
+        "@media not all and (max-width:960px){.ui-rail{display:flex}.ui-bottom-nav{display:none}.ui-rail-item{justify-content:center;padding:0}"
         ".ui-rail-label{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}"
-        "@media(min-width:1200px){.ui-rail{width:256px}.ui-rail-item{justify-content:flex-start;padding:0 16px}"
+        "@media not all and (max-width:1200px){.ui-rail{width:256px}.ui-rail-item{justify-content:flex-start;padding:0 16px}"
         ".ui-rail-label{position:static;width:auto;height:auto;margin:0;overflow:visible;clip-path:none;white-space:normal}}"
         "@media(max-height:480px){.ui-shell{height:auto;min-height:100dvh}.ui-shell-body{min-height:240px}.ui-shell-main{overflow:visible}}"
         "@media(prefers-reduced-motion:reduce){.ui-shell-main{scroll-behavior:auto}}"
@@ -1136,11 +1136,11 @@ _CSS = {
     "tokens.css": r""":root{--ui-bg:#0d1117;--ui-panel:#101820;--ui-fg:#d1f7c4;--ui-muted:#8b949e;--ui-border:#58a6ff;--ui-accent:#7ee787;--ui-danger:#f85149;--ui-radius:0;--ui-text:16px;--ui-space:1rem;--ui-max:960px;--ui-font:Meiryo,メイリオ,sans-serif;--ui-font-mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace}
 """,
     "base.css": r"""@layer base{*{box-sizing:border-box}body{margin:0;background:var(--ui-bg);color:var(--ui-fg);font:var(--ui-text)/1.6 var(--ui-font)}pre,code,kbd,samp{font-family:var(--ui-font-mono)!important}.ui-page{max-width:var(--ui-max);margin:auto;padding:var(--ui-space)}.ui-title,.ui-card{overflow-wrap:anywhere}a{color:inherit}.ui-print-only{display:none}@media print{body{background:#fff;color:#000}.ui-page{max-width:none;padding:0}.ui-no-print{display:none}.ui-print-only{display:block}a{text-decoration:none}}@media(prefers-reduced-motion:reduce){*,::before,::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}}""",
-    "components.css": r"""@layer components{.ui-panel,.ui-card{background:var(--ui-panel);border:1px solid var(--ui-border);padding:var(--ui-space);margin:var(--ui-space) 0;border-radius:var(--ui-radius)}.ui-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.75rem}.ui-tag{display:inline-block;border:1px solid var(--ui-border);padding:.1rem .4rem}.ui-button,.ui-input,.ui-elements button,.ui-elements select,.ui-elements textarea,.ui-elements input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]){font:inherit;background:var(--ui-panel);color:var(--ui-fg);border:1px solid var(--ui-border);padding:.6rem;border-radius:var(--ui-radius)}.ui-button,.ui-elements button{cursor:pointer}.ui-button[aria-current=page]{border-color:var(--ui-accent);font-weight:700}.ui-button:hover,.ui-elements button:hover{border-color:var(--ui-accent)}.ui-button:disabled,.ui-elements button:disabled{opacity:.4;cursor:default}.ui-elements input[type=range],.ui-elements input[type=checkbox],.ui-elements input[type=radio]{accent-color:var(--ui-accent)}.ui-elements label{color:var(--ui-muted)}.ui-muted{color:var(--ui-muted)}.ui-back{margin:0 0 8px;font-size:.875rem}.ui-back .ui-links{margin:0}.ui-back a{color:var(--ui-muted);text-decoration:none}.ui-back a:hover,.ui-back a:focus-visible{color:var(--ui-accent);text-decoration:underline}.ui-output{font:inherit;white-space:pre-wrap;overflow:auto;background:#d8dee4;color:#161b22;border:1px solid #8c959f;border-radius:4px;padding:.75rem}pre code,.ui-output code{font-family:inherit;color:inherit}pre.ui-output code{background:transparent}@media(max-width:480px){.ui-page{padding:.75rem}.ui-grid{grid-template-columns:minmax(0,1fr)}.ui-card,.ui-panel{margin:.75rem 0;padding:.75rem}}.ui-lightbox{border:1px solid var(--ui-border);background:var(--ui-panel);color:var(--ui-fg);padding:1rem;max-width:min(96vw,960px);max-height:96vh;border-radius:var(--ui-radius)}.ui-lightbox::backdrop{background:rgba(0,0,0,.72)}.ui-lightbox img{display:block;max-width:100%;max-height:calc(96vh - 8rem);margin:auto}.ui-lightbox-bar{display:flex;gap:.5rem;justify-content:space-between;margin-top:.75rem}body:has(.ui-lightbox[open]){overflow:hidden}.ui-table,.ui-elements table{border-collapse:collapse;width:100%}.ui-table th,.ui-table td,.ui-elements th,.ui-elements td{border-bottom:1px solid var(--ui-border);padding:.25rem .5rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}.ui-table th,.ui-elements th{color:var(--ui-muted);font-weight:500}.ui-table caption,.ui-elements caption{text-align:left;color:var(--ui-muted);padding:.25rem 0}.ui-pass{color:var(--ui-accent)}.ui-fail{color:var(--ui-danger)}.ui-changed{background:color-mix(in srgb,var(--ui-accent) 18%,transparent)}.ui-tag.ui-pass{border-color:var(--ui-accent)}.ui-tag.ui-fail{border-color:var(--ui-danger)}}
+    "components.css": r"""@layer components{.ui-panel,.ui-card{background:var(--ui-panel);border:1px solid var(--ui-border);padding:var(--ui-space);margin:var(--ui-space) 0;border-radius:var(--ui-radius)}.ui-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.75rem}.ui-tag{display:inline-block;border:1px solid var(--ui-border);padding:.1rem .4rem}.ui-button,.ui-input,.ui-elements button,.ui-elements select,.ui-elements textarea,.ui-elements input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]){font:inherit;background:var(--ui-panel);color:var(--ui-fg);border:1px solid var(--ui-border);padding:.6rem;border-radius:var(--ui-radius)}.ui-button,.ui-elements button{cursor:pointer}.ui-button[aria-current=page]{border-color:var(--ui-accent);font-weight:700}.ui-button:hover,.ui-elements button:hover{border-color:var(--ui-accent)}.ui-button:disabled,.ui-elements button:disabled{opacity:.4;cursor:default}.ui-elements input[type=range],.ui-elements input[type=checkbox],.ui-elements input[type=radio]{accent-color:var(--ui-accent)}.ui-elements label{color:var(--ui-muted)}.ui-muted{color:var(--ui-muted)}.ui-back{margin:0 0 8px;font-size:.875rem}.ui-back .ui-links{margin:0}.ui-back a{color:var(--ui-muted);text-decoration:none}.ui-back a:hover,.ui-back a:focus-visible{color:var(--ui-accent);text-decoration:underline}.ui-output{font:inherit;white-space:pre-wrap;overflow:auto;background:#d8dee4;color:#161b22;border:1px solid #8c959f;border-radius:4px;padding:.75rem}pre code,.ui-output code{font-family:inherit;color:inherit}pre.ui-output code{background:transparent}@media(max-width:600px){.ui-page{padding:.75rem}.ui-grid{grid-template-columns:minmax(0,1fr)}.ui-card,.ui-panel{margin:.75rem 0;padding:.75rem}}.ui-lightbox{border:1px solid var(--ui-border);background:var(--ui-panel);color:var(--ui-fg);padding:1rem;max-width:min(96vw,960px);max-height:96vh;border-radius:var(--ui-radius)}.ui-lightbox::backdrop{background:rgba(0,0,0,.72)}.ui-lightbox img{display:block;max-width:100%;max-height:calc(96vh - 8rem);margin:auto}.ui-lightbox-bar{display:flex;gap:.5rem;justify-content:space-between;margin-top:.75rem}body:has(.ui-lightbox[open]){overflow:hidden}.ui-table,.ui-elements table{border-collapse:collapse;width:100%}.ui-table th,.ui-table td,.ui-elements th,.ui-elements td{border-bottom:1px solid var(--ui-border);padding:.25rem .5rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}.ui-table th,.ui-elements th{color:var(--ui-muted);font-weight:500}.ui-table caption,.ui-elements caption{text-align:left;color:var(--ui-muted);padding:.25rem 0}.ui-pass{color:var(--ui-accent)}.ui-fail{color:var(--ui-danger)}.ui-changed{background:color-mix(in srgb,var(--ui-accent) 18%,transparent)}.ui-tag.ui-pass{border-color:var(--ui-accent)}.ui-tag.ui-fail{border-color:var(--ui-danger)}}
 body[data-ui-labels=words] [data-ui-word]{font-size:0}[data-ui-labels=words] [data-ui-word]::after{content:attr(data-ui-word);font-size:14px}[data-ui-group]~[data-ui-group]{border-top:1px dashed var(--ui-border);padding-top:8px}""",
     "matrix.css": r"""@layer components{.ui-matrix:has(>section:target)>section:not(:target){display:none}.ui-matrix>section{scroll-margin-top:16px}.ui-matrix-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--ui-matrix-col,160px),1fr));gap:var(--ui-matrix-gap,8px);padding:0;list-style:none}.ui-matrix-tiles li{border:1px solid var(--ui-border);padding:var(--ui-matrix-pad,8px);font-size:.8rem;overflow-wrap:anywhere}.ui-matrix-tiles img{display:block;width:100%;height:auto;margin:var(--ui-matrix-pad,8px) 0;background:#fff}.ui-matrix-tiles .is-missing{border-style:dashed;color:var(--ui-muted)}.ui-matrix-tiles .is-fail{outline:2px solid var(--ui-danger)}.ui-matrix-tiles .is-reference{outline:2px solid var(--ui-accent)}.ui-matrix-page>nav{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}.ui-matrix-page>nav .ui-button{white-space:nowrap;text-decoration:none}.ui-matrix a{overflow-wrap:anywhere}}
 """,
-    "repository-diagnostics.css": r""".repo-diagnostics{box-sizing:border-box;border:1px solid var(--ui-border,#c9c9cf);border-radius:1rem;padding:1.25rem;background:var(--ui-panel,#fff);color:var(--ui-fg,#222)}.repo-diagnostics h2{margin:0 0 .75rem;font-size:1.25rem}.repo-diagnostics__commit{overflow-wrap:anywhere}.repo-diagnostics__measurements{display:grid;grid-template-columns:minmax(8rem,1fr) 1fr;gap:.45rem 1rem;margin:1rem 0 0}.repo-diagnostics__measurements dt,.repo-diagnostics__measurements dd{margin:0}.repo-diagnostics__measurements dd{font-variant-numeric:tabular-nums}@media(max-width:30rem){.repo-diagnostics__measurements{grid-template-columns:1fr}.repo-diagnostics__measurements dd{margin-bottom:.35rem}}
+    "repository-diagnostics.css": r""".repo-diagnostics{box-sizing:border-box;border:1px solid var(--ui-border,#c9c9cf);border-radius:1rem;padding:1.25rem;background:var(--ui-panel,#fff);color:var(--ui-fg,#222)}.repo-diagnostics h2{margin:0 0 .75rem;font-size:1.25rem}.repo-diagnostics__commit{overflow-wrap:anywhere}.repo-diagnostics__measurements{display:grid;grid-template-columns:minmax(8rem,1fr) 1fr;gap:.45rem 1rem;margin:1rem 0 0}.repo-diagnostics__measurements dt,.repo-diagnostics__measurements dd{margin:0}.repo-diagnostics__measurements dd{font-variant-numeric:tabular-nums}@media(max-width:600px){.repo-diagnostics__measurements{grid-template-columns:1fr}.repo-diagnostics__measurements dd{margin-bottom:.35rem}}
 """,
     "stub.css": r"""@layer components{
 .stub-shell{display:grid;gap:1rem}
@@ -1157,7 +1157,7 @@ body[data-ui-labels=words] [data-ui-word]{font-size:0}[data-ui-labels=words] [da
 .stub-result,.stub-evidence,.stub-history{min-width:0}
 .stub-actions{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.75rem;padding-top:.75rem;border-top:1px solid var(--ui-border)}
 .stub-endpoint{overflow-wrap:anywhere}
-@media(max-width:720px){.stub-workspace{grid-template-columns:1fr}.stub-header{display:block}}
+@media(max-width:960px){.stub-workspace{grid-template-columns:1fr}.stub-header{display:block}}
 }""",
     "themes/github-like.css": r"""/* GitHub-like prioritizes familiar light GitHub visual cues while remaining a generic light theme. */
 @layer theme{
@@ -1205,7 +1205,7 @@ _CSS["records.css"] = ("@layer components{.ui-records table.ui-table{margin:8px 
                        ".ui-facts{display:grid;grid-template-columns:minmax(96px,max-content) minmax(0,1fr);gap:8px 16px;margin:8px 0}.ui-facts dt{color:var(--ui-muted)}.ui-facts dd{margin:0;white-space:pre-line;overflow-wrap:anywhere}"
                        ".ui-step-record{display:grid;gap:8px;margin-top:8px}.ui-step-record h4{margin:0}"
                        ".ui-heading{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start;justify-content:space-between;margin:8px 0 16px}.ui-heading h1{margin:0}.ui-eyebrow{color:var(--ui-muted);font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;margin:0 0 8px}.ui-heading-lead{margin:8px 0 0;color:var(--ui-muted)}.ui-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.ui-chips>*{border:thin solid var(--ui-border);border-radius:var(--ui-radius);padding:0 8px;color:var(--ui-fg);text-decoration:none}.ui-chips>a:hover{border-color:var(--ui-accent)}.ui-stamp{display:grid;gap:8px;min-width:160px;border:thin dashed var(--ui-border);border-radius:var(--ui-radius);padding:8px 16px;background:var(--ui-panel)}.ui-stamp b{font-size:1.25rem;color:var(--ui-accent)}.ui-stamp small{color:var(--ui-muted);white-space:pre-line}.ui-table tr[hidden]{display:none}"
-                       "@media(max-width:640px){.ui-facts{grid-template-columns:1fr}.ui-code pre{padding-right:16px;padding-top:56px}}}")
+                       "@media(max-width:600px){.ui-facts{grid-template-columns:1fr}.ui-code pre{padding-right:16px;padding-top:56px}}}")
 
 
 _CSS_CORE = ("tokens.css", "base.css", "components.css")
@@ -2690,7 +2690,7 @@ def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = N
                 ".ui-runbook[data-layout=side]{display:grid;grid-template-columns:272px minmax(0,1fr);gap:24px;align-items:start}"
                 ".ui-runbook-side{position:sticky;top:16px}.ui-runbook-side .ui-card{margin:0}.ui-runbook-side label{display:block;margin-top:8px}"
                 ".ui-runbook-side select{width:100%}.ui-runbook-main>.ui-choice-panel>h3:first-child{margin-top:0}"
-                "@media(max-width:704px){.ui-runbook[data-layout=side]{grid-template-columns:1fr}.ui-runbook-side{position:static}}")
+                "@media(max-width:960px){.ui-runbook[data-layout=side]{grid-template-columns:1fr}.ui-runbook-side{position:static}}")
         if module_base is None:
             script = module_script(EMBEDDED_UI_JS + "\nbindCopy();\n") + module_script(js_source("records.js"))
         else:
@@ -3429,7 +3429,7 @@ def bubble_html(text: str = "", *, trusted_html: str | None = None, speaker: str
                 id: str | None = None) -> str:
     """💬 A speech bubble that stands beside the body text (#269 投稿3-15). It is a frame with one slot (``data-ui-slot``): escaped
     ``text``, or any ``trusted_html`` — a card, an image, a text frame, a list — and ``speaker`` names who says it (escaped). On a PC
-    (≥700px wide) bubble.css floats it to the ``side`` of the text that follows ("end" or "start" of the line, so right and left in a
+    (wider than 600px) bubble.css floats it to the ``side`` of the text that follows ("end" or "start" of the line, so right and left in a
     left-to-right page and the other way round in a right-to-left one; about 40% wide) with its tail toward
     the text; on a phone it takes the full width between paragraphs with its tail up toward the text above. Wide content (images, tables)
     is scaled or wrapped inside the slot. No script and no motion; anything focusable in the slot stays in the Tab order. Other code
@@ -3457,7 +3457,7 @@ _CSS["bubble.css"] = (
     ".ui-bubble-slot>:first-child{margin-top:0}.ui-bubble-slot>:last-child{margin-bottom:0}"
     ".ui-bubble-slot img,.ui-bubble-slot video,.ui-bubble-slot svg,.ui-bubble-slot canvas{max-width:100%;height:auto}"
     ".ui-bubble-slot table{display:block;max-width:100%;overflow-x:auto}"
-    "@media(min-width:700px){.ui-bubble{float:inline-end;clear:inline-end;width:min(40%,24rem);margin-block:.25rem 1rem;margin-inline:1.5rem 0}"
+    "@media not all and (max-width:600px){.ui-bubble{float:inline-end;clear:inline-end;width:min(40%,24rem);margin-block:.25rem 1rem;margin-inline:1.5rem 0}"
     ".ui-bubble::before{top:1rem;inset-inline-start:-.5rem;border-block-start-color:transparent;border-block-end-color:var(--ui-bubble-edge)}"
     ".ui-bubble[data-ui-side=start]{float:inline-start;clear:inline-start;margin-inline:0 1.5rem}"
     ".ui-bubble[data-ui-side=start]::before{inset-inline-start:auto;inset-inline-end:-.5rem;border-color:transparent;"
@@ -6109,7 +6109,7 @@ _CSS["scroll.css"] = (
     ".ui-scroll-bar .ui-scroll-arrow{height:32px;min-height:32px}.ui-scroll-hint{font-size:.75rem;white-space:nowrap;color:var(--ui-muted)}"
     ".ui-scroll-top{flex:1 1 auto;min-width:0;height:24px;overflow-x:scroll;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-color:var(--ui-muted) var(--ui-bg)}"
     ".ui-scroll-spacer{height:1px}.ui-scroll :focus-visible{outline:2px solid var(--ui-accent);outline-offset:-2px}"
-    "@media(max-width:700px){.ui-scroll-hint{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}"
+    "@media(max-width:600px){.ui-scroll-hint{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}"
     "@media(prefers-reduced-motion:reduce){[data-ui-scroll],.ui-scroll-top{scroll-behavior:auto}}}")
 
 _JS["scroll.js"] = r"""/* PSWB scroll: ‹ › buttons, edge fades and (tables) a top scrollbar for every [data-ui-scroll="row"|"table"] (scroll_html). No dependencies, nothing stored or sent; scroll.css draws it. */
@@ -6256,7 +6256,7 @@ _CSS["toast.css"] = (
     ".ui-toast-text{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}"
     ".ui-toast-close{flex:0 0 auto;min-width:44px;min-height:44px;padding:0;font-size:20px;line-height:1;color:inherit;background:transparent;border:0;"
     "border-radius:var(--ui-radius);cursor:pointer;touch-action:manipulation}.ui-toast-close:focus-visible{outline:2px solid var(--ui-accent);outline-offset:-2px}"
-    "@media(min-width:700px){.ui-toasts{left:auto;right:16px;bottom:16px;align-items:flex-end}}"
+    "@media not all and (max-width:600px){.ui-toasts{left:auto;right:16px;bottom:16px;align-items:flex-end}}"
     "@media(forced-colors:active){.ui-toast{border-color:CanvasText}}}\n")
 
 _JS["toast.js"] = r"""/* 🍞 toast_html (#269 07): showToast(message, {tone, timeout, root}) and the ui-toast event (detail: {message, tone, timeout}) for pages that do not
@@ -7331,7 +7331,7 @@ _CSS["capture.css"] = (
     ".ui-capture .ui-seed{margin:4px 0}.ui-capture-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:6px}"
     ".ui-capture-cell{margin:0;min-width:0}.ui-capture-cell img{display:block;width:100%;height:auto;max-height:20vh;object-fit:contain;"
     "background:var(--ui-bg);border:1px solid var(--ui-border)}.ui-capture-cell figcaption{font-size:.8rem;color:var(--ui-muted);overflow-wrap:anywhere}"
-    "@media(min-width:700px){.ui-capture{inset:12px 12px auto auto;width:min(380px,40vw);border:2px solid var(--ui-accent);border-radius:var(--ui-radius)}}}\n")
+    "@media not all and (max-width:600px){.ui-capture{inset:12px 12px auto auto;width:min(380px,40vw);border:2px solid var(--ui-accent);border-radius:var(--ui-radius)}}}\n")
 
 _JS["capture.js"] = r"""// 🎬 capture.js: the capture overlay (capture_overlay_html). No motion: every change is written at once.
 export const CAPTURE_DETECTION = {waiting: "⏳ 待機中", found: "🎯 要素を検出", missing: "⚠️ 未検出"};
@@ -11399,7 +11399,7 @@ def formatlab_html(*, title: str = "🗃️ 形式変換・検証", files: dict[
             '<p><button class="ui-button" value="cancel" formnovalidate>✖️</button> <button class="ui-button" value="ok">➕ 追加</button></p></form></dialog></section>')
 
 
-_CSS["formatlab.css"] = '@layer components{.ui-formatlab{display:grid;gap:8px}.ui-formatlab h2,.ui-formatlab h3{margin:0}.ui-formatlab-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.ui-formatlab-bar h2{flex:1 1 auto}.ui-formatlab-stages{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0;padding:0}.ui-formatlab-stages li{border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:0 8px}.ui-formatlab-stages li+li::before{content:"→ "}.ui-formatlab-split{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}.ui-formatlab-split section{display:grid;gap:8px;align-content:start}.ui-formatlab textarea{width:100%;box-sizing:border-box;min-height:240px;font-family:ui-monospace,monospace}.ui-formatlab .fl-slide{border-bottom:1px solid var(--ui-border);padding:8px 0}.ui-formatlab pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}.ui-formatlab-preview{border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:8px;min-height:240px;overflow:auto}.ui-formatlab-refs{display:grid;gap:8px}.ui-formatlab-ref{display:grid;gap:8px;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center}.ui-formatlab-ref code{overflow-wrap:anywhere}.ui-formatlab-fields{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}.ui-formatlab-fields label{display:grid;gap:8px}.ui-formatlab-deck img{max-width:100%}.ui-formatlab label.ui-button{cursor:pointer}@media(max-width:480px){.ui-formatlab-ref{grid-template-columns:1fr}}}'
+_CSS["formatlab.css"] = '@layer components{.ui-formatlab{display:grid;gap:8px}.ui-formatlab h2,.ui-formatlab h3{margin:0}.ui-formatlab-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.ui-formatlab-bar h2{flex:1 1 auto}.ui-formatlab-stages{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0;padding:0}.ui-formatlab-stages li{border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:0 8px}.ui-formatlab-stages li+li::before{content:"→ "}.ui-formatlab-split{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}.ui-formatlab-split section{display:grid;gap:8px;align-content:start}.ui-formatlab textarea{width:100%;box-sizing:border-box;min-height:240px;font-family:ui-monospace,monospace}.ui-formatlab .fl-slide{border-bottom:1px solid var(--ui-border);padding:8px 0}.ui-formatlab pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}.ui-formatlab-preview{border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:8px;min-height:240px;overflow:auto}.ui-formatlab-refs{display:grid;gap:8px}.ui-formatlab-ref{display:grid;gap:8px;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center}.ui-formatlab-ref code{overflow-wrap:anywhere}.ui-formatlab-fields{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}.ui-formatlab-fields label{display:grid;gap:8px}.ui-formatlab-deck img{max-width:100%}.ui-formatlab label.ui-button{cursor:pointer}@media(max-width:600px){.ui-formatlab-ref{grid-template-columns:1fr}}}'
 _JS["formatlab.js"] = ("/* PSWB formatlab: one text's round trip in the page (nothing is sent): its format, a static check, Markdown → HTML with the references it names, "
                        "UTF-8 Base64 there and back and the line diff of the two, and its verification record; the documents are kept in this browser and go out and in as "
                        "version 1 JSON (the parent repository's verify.py checks it). Python (pysaiyanweboo.format_of, text_base64, text_from_base64, line_diff, markdown_preview) "
@@ -16917,7 +16917,7 @@ def _screens_core_js() -> str:
 _CSS["screens.css"] = (
     "@layer components{.ui-screens h3{margin:24px 0 8px}.ui-screens-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:8px 0}"
     ".ui-screens .ui-button,.ui-screens select,.ui-screens .ui-input{min-height:48px;box-sizing:border-box;max-width:100%}.ui-screens-bar .ui-input{width:auto;min-width:0}"
-    "@media(max-width:480px){.ui-screens-bar{gap:4px 8px}}"
+    "@media(max-width:600px){.ui-screens-bar{gap:4px 8px}}"
     ".ui-screens-stage{min-width:0;margin:16px 0}.ui-screens-stage input[type=search],.ui-screens-stage #screens-field{width:100%}"
     ".ui-screens-items,.ui-screens-list,.ui-screens-checks,.ui-screens-chips,.ui-screens-links,.ui-screens-grid,.ui-screens-reorder,.ui-screens-swap,.ui-screens-animated{list-style:none;margin:8px 0;padding:0}"
     ".ui-screens-items{display:grid;gap:8px}.ui-screens-items[data-mode=grid]{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}"
@@ -19722,9 +19722,9 @@ body:where([data-page~="studio"]){font-size:13px;line-height:1.5;margin:0}
 :where([data-page~="studio"]) #base64-text{font:11px var(--ui-font-mono);resize:vertical}
 :where([data-page~="studio"]) #base64-dialog form{display:inline}
 :where([data-page~="studio"]) #base64-dialog p{font-size:12px;line-height:1.8}
-@media(min-width:1600px){:where([data-page~="studio"]) .workspace{padding:44px}}
-@media(max-width:1150px){:where([data-page~="studio"]) main{grid-template-columns:210px minmax(0,1fr)}:where([data-page~="studio"]) .inspector{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px}:where([data-page~="studio"]) .inspector>.eyebrow{display:none}:where([data-page~="studio"]) .inspector>.section{margin:0;border:0;padding:0}:where([data-page~="studio"]) .workspace{padding:22px}}
-@media(max-width:680px){:where([data-page~="studio"]) main{display:flex;flex-direction:column}:where([data-page~="studio"]) .workspace{order:-1;padding:18px}:where([data-page~="studio"]) .canvas-heading h2{font-size:17px}:where([data-page~="studio"]) .canvas-heading{margin-bottom:16px}:where([data-page~="studio"]) .canvas-footer{display:block}:where([data-page~="studio"]) .canvas-footer span{display:block;margin:5px 0}:where([data-page~="studio"]) .tools{display:block}:where([data-page~="studio"]) .tools h1,:where([data-page~="studio"]) .tools>.hint{display:none}:where([data-page~="studio"]) .tools>.ui-toolbar{margin:8px 0}:where([data-page~="studio"]) .inspector{display:block}:where([data-page~="studio"]) .inspector>.section{margin-top:20px}:where([data-page~="studio"]) .canvas-settings{margin-top:20px;padding-top:15px}:where([data-page~="studio"]) .board{width:100%}:where([data-page~="studio"]) aside{padding:18px}:where([data-page~="studio"]) .tools>.section{margin-top:15px}}
+@media not all and (max-width:1200px){:where([data-page~="studio"]) .workspace{padding:44px}}
+@media(max-width:1200px){:where([data-page~="studio"]) main{grid-template-columns:210px minmax(0,1fr)}:where([data-page~="studio"]) .inspector{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px}:where([data-page~="studio"]) .inspector>.eyebrow{display:none}:where([data-page~="studio"]) .inspector>.section{margin:0;border:0;padding:0}:where([data-page~="studio"]) .workspace{padding:22px}}
+@media(max-width:600px){:where([data-page~="studio"]) main{display:flex;flex-direction:column}:where([data-page~="studio"]) .workspace{order:-1;padding:18px}:where([data-page~="studio"]) .canvas-heading h2{font-size:17px}:where([data-page~="studio"]) .canvas-heading{margin-bottom:16px}:where([data-page~="studio"]) .canvas-footer{display:block}:where([data-page~="studio"]) .canvas-footer span{display:block;margin:5px 0}:where([data-page~="studio"]) .tools{display:block}:where([data-page~="studio"]) .tools h1,:where([data-page~="studio"]) .tools>.hint{display:none}:where([data-page~="studio"]) .tools>.ui-toolbar{margin:8px 0}:where([data-page~="studio"]) .inspector{display:block}:where([data-page~="studio"]) .inspector>.section{margin-top:20px}:where([data-page~="studio"]) .canvas-settings{margin-top:20px;padding-top:15px}:where([data-page~="studio"]) .board{width:100%}:where([data-page~="studio"]) aside{padding:18px}:where([data-page~="studio"]) .tools>.section{margin-top:15px}}
 
 /* tools page layout */
 body:where([data-page~="tools"]){font-size:15px;line-height:1.65;margin:0}
@@ -19774,7 +19774,7 @@ body:where([data-page~="tools"]){font-size:15px;line-height:1.65;margin:0}
 :where([data-page~="tools"]) th,:where([data-page~="tools"]) td{padding:16px;min-width:180px}
 :where([data-page~="tools"]) th{background:color-mix(in srgb,var(--ui-accent) 10%,var(--ui-panel))}
 :where([data-page~="tools"]) footer{padding:30px;text-align:center;color:var(--ui-muted);font-size:12px;border-top:1px solid var(--ui-border)}
-@media(max-width:760px){:where([data-page~="tools"]) main{padding:30px 16px}:where([data-page~="tools"]) .workspace{grid-template-columns:1fr}:where([data-page~="tools"]) .controls,:where([data-page~="tools"]) .preview{padding:18px}:where([data-page~="tools"]) header{padding:18px}:where([data-page~="tools"]) h2{font-size:25px}:where([data-page~="tools"]) .exports{gap:8px}}
+@media(max-width:960px){:where([data-page~="tools"]) main{padding:30px 16px}:where([data-page~="tools"]) .workspace{grid-template-columns:1fr}:where([data-page~="tools"]) .controls,:where([data-page~="tools"]) .preview{padding:18px}:where([data-page~="tools"]) header{padding:18px}:where([data-page~="tools"]) h2{font-size:25px}:where([data-page~="tools"]) .exports{gap:8px}}
 
 /* 💻 ⇄ 📱 an emoji face (a control with data-ui-word) is read at 20 px, not at the studio's small text size; a toolbar's are its own (toolbar.css) */
 :where([data-page~="studio"]) button[data-ui-word]:where(:not(.ui-toolbar-row>*)),:where([data-page~="studio"]) summary[data-ui-word],:where([data-page~="studio"]) label[data-ui-word]{font-size:20px;line-height:1}
@@ -19794,8 +19794,8 @@ body:where([data-page~="slides"]){margin:0;background:var(--ui-bg)}
 :where([data-page~="slides"]) .slides-tools{flex:1 1 328px;min-width:0}
 :where([data-page~="slides"]) .slides-status{flex:1 1 128px;margin:0;align-self:center;min-height:24px;font-size:16px;overflow-wrap:anywhere}
 :where([data-page~="slides"]) .slides-status[data-error=true]{color:var(--ui-danger)}
-@media(orientation:landscape) and (max-height:560px),(min-width:960px){:where([data-page~="slides"]) .slides{flex-direction:row;max-width:none}:where([data-page~="slides"]) .ui-stage{max-width:72vw;--ui-stage-room:100dvh}:where([data-page~="slides"]) .slides-deck{flex-direction:column;flex-wrap:nowrap}:where([data-page~="slides"]) .slides-tools,:where([data-page~="slides"]) .slides-status{flex:none}}
-@media(min-width:960px){:where([data-page~="slides"]) .ui-stage{max-width:calc(100vw - 376px)}}
+@media(orientation:landscape) and (max-height:560px),not all and (max-width:960px){:where([data-page~="slides"]) .slides{flex-direction:row;max-width:none}:where([data-page~="slides"]) .ui-stage{max-width:72vw;--ui-stage-room:100dvh}:where([data-page~="slides"]) .slides-deck{flex-direction:column;flex-wrap:nowrap}:where([data-page~="slides"]) .slides-tools,:where([data-page~="slides"]) .slides-status{flex:none}}
+@media not all and (max-width:960px){:where([data-page~="slides"]) .ui-stage{max-width:calc(100vw - 376px)}}
 """
 
 def imagestudio_html() -> str:
@@ -20277,7 +20277,7 @@ _CSS["chrome.css"] = (
     ".ui-chrome .ui-world-side{flex-direction:row;padding:4px 8px 4px 0;border-left:0;background:none}"
     ".ui-chrome .ui-world-side .ui-world-menu>summary,.ui-chrome .ui-world-side .ui-world-tool{width:40px;height:40px}"
     "@media(max-width:600px){.ui-chrome .ui-world-tools{width:auto;flex:1}}"
-    "@media(min-width:960px){.ui-chrome .ui-world-side{position:fixed;right:0;top:50%;transform:translateY(-50%);flex-direction:column;padding:8px;border:1px solid var(--ui-border);border-right:0;background:var(--ui-panel)}"
+    "@media not all and (max-width:960px){.ui-chrome .ui-world-side{position:fixed;right:0;top:50%;transform:translateY(-50%);flex-direction:column;padding:8px;border:1px solid var(--ui-border);border-right:0;background:var(--ui-panel)}"
     ".ui-chrome .ui-world-side .ui-world-menu>summary,.ui-chrome .ui-world-side .ui-world-tool{width:48px;height:48px}"
     ".ui-chrome .ui-world-side .ui-world-panel{top:50%;right:72px;transform:translateY(-50%);width:min(320px,calc(100vw - 88px));max-height:min(80vh,480px)}"
     ".ui-chrome [data-menu=chat] .ui-world-panel{display:flex;flex-direction:column;position:fixed;top:auto;left:auto;right:72px;bottom:8px;"
@@ -20510,8 +20510,8 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
    talk.firstElementChild.dataset.mark=/\p{Extended_Pictographic}/u.test(first)?first:''};
   new MutationObserver(sign).observe(line,{childList:true,characterData:true,subtree:true});sign();
   // It sits in the shared sheet (sheet_html's dialog; sheet.js keeps Tab in it and hears its backdrop): a modal sheet at the window's foot on a phone,
-  // and from 960px a column shown beside the page (show(): the page stays yours). The <details> is what is open or shut: the sheet follows it, and tells it.
-  const sheet=talk.querySelector('dialog'),wide=matchMedia('(min-width:960px)'),lay=()=>{if(sheet.open)sheet.close();if(!talk.open)return;
+  // and wider than 960px a column shown beside the page (show(): the page stays yours). The <details> is what is open or shut: the sheet follows it, and tells it.
+  const sheet=talk.querySelector('dialog'),wide=matchMedia('not all and (max-width:960px)'),lay=()=>{if(sheet.open)sheet.close();if(!talk.open)return;
    wide.matches?sheet.show():sheet.showModal();if(matchMedia('(pointer:fine)').matches)talk.querySelector('[data-chat-input]').focus()};
   sheet.addEventListener('close',()=>{if(!sheet.open)talk.open=false});wide.addEventListener('change',lay);
   talk.addEventListener('toggle',()=>{if(talk.open!==sheet.open)lay();document.dispatchEvent(new CustomEvent('ui-chrome-chat',{detail:{open:talk.open,box}}))});

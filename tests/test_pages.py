@@ -7217,6 +7217,19 @@ def test_one_way_to_copy_and_one_way_to_ask():
         ui._js_take("ui.js", "noSuchThing")
 
 
+def test_one_way_to_say_narrow():
+    """📐 Every part changes its layout at one of three widths: 📱 600px (a phone), 💻 960px (a tablet), 🖥 1200px (a desktop), all
+    multiples of 8. A rule for the narrow side reads (max-width:N) and one for the wide side its other half, not all and (max-width:N),
+    so the two never meet or miss at a pixel; a script asks matchMedia the same words."""
+    written = (ROOT / "pysaiyanweboo.py").read_text(encoding="utf-8")
+    widths = re.findall(r"(?:@media|matchMedia\(['\"])[^{'\"]*?\((?:max|min)-width:[^)]*\)[^{'\"]*", written)
+    assert len(widths) >= 20
+    for query in widths:
+        assert "min-width" not in query, query
+        assert {int(n) for n in re.findall(r"max-width:(\d+)px\)", query)} <= {600, 960, 1200} and not re.search(r"max-width:[\d.]+(?:rem|em)", query), query
+    css = ui.bundled_css()
+    assert "@media(max-width:600px){.ui-page{padding:.75rem}" in css and "@media not all and (max-width:960px){.ui-rail{display:flex}" in css
+
 def test_confirm_is_a_button_and_a_sheet_with_confirm_and_cancel():
     """✅ confirm_html (#269 投稿 2-06): a button opens sheet_html; confirm and cancel are method=dialog buttons (no swipe); text is escaped."""
     html = ui.confirm_html(id="wipe", title="削除しますか <x>", message="元に戻せません <b>", open_label="削除 <y>",
@@ -7327,7 +7340,7 @@ def test_the_capture_overlay_is_a_component_and_a_page():
         ui.capture_overlay_document(None)
     sheet, module = ui.css_source("capture.css"), ui.js_source("capture.js")
     assert not re.search(r"animation|transition|@keyframes|:hover|marquee", sheet + module)               # it never moves; no hover-only path
-    assert "min-height:44px;min-width:44px" in sheet and "@media(min-width:700px)" in sheet
+    assert "min-height:44px;min-width:44px" in sheet and "@media not all and (max-width:600px)" in sheet
     assert "innerHTML" not in module and "export function bindCapture(" in module
 
 
