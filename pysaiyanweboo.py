@@ -2569,7 +2569,7 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     if not lines:                                                          # the stand-in: this module's words, in every language
         lines = [{"text": row[0].format((name or title)[:60]), "labels": dict(zip(codes[1:], (w.format((name or title)[:60]) for w in row[1:])))}
                  for codes in [[code for code, _ in CHROME_LANGS]] for row in (_CHROME_WORDS["about"], _CHROME_WORDS["about2"])]
-    lang = page_language(page)
+    lang = page_language(f"<body>{escape(name)} {said[1]}</body>" if said else page)   # 🌐 what the page says of itself, not its tables
     home = site.get("home", places[0][2] if places else None)
     items = site.get("items", [{"text": f"{mark} {words}"[:120]} for mark, words, _ in places])
     spec = {"lang": lang, **({"home": home} if home else {}),
@@ -2947,7 +2947,7 @@ def guide_inputs(root: Any = ".") -> dict[str, Any]:
 
 def guide_site(page: Any, site: Any, *, repository: str | None = None, features: Any = None, features_config: Any = None,
                root: Any = ".", layouts: Any = None, log: Any = None, assets: Any = None, dir: str = "", brand: str | None = None,
-               cacherecycle: Any = None, hosted_modules: bool = False) -> list[Path]:
+               cacherecycle: Any = None, hosted_modules: bool = False, overlay: Path | str | None = None) -> list[Path]:
     """📘 A repository's guide, the one the Pages workflow publishes, in one call (CLI: ``--page page.json --site DIR``): the page
     (``index.html``) and its spec (``guide.page.json``) under ``site``, everything decided as CI decides it, so it builds the same
     on a laptop.
@@ -2956,11 +2956,15 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
     neither is given, the repository's own module (``feature_modules``); 🤖 runbook steps marked ``run: true`` run in ``root`` first;
     📲 a spec with an ``icon`` gets icon-180/192/512.png, the manifest and its Base64 cache (``home_screen``); ``repository`` puts
     the way back first (🏠 the owner's portfolio · 🐙 the repository). ``assets`` (``SRC=DEST`` pairs, SRC under ``root``) are copied
-    in first, a folder whole, as the workflow's ``guide_assets``; ``dir`` puts the guide one folder down (``guide_dir``);
+    in first, a folder whole, as the workflow's ``guide_assets``; the guide's tabs come in one order (``_guide_rank``) with 🔬 a link to
+    CI when it has ``ci.yml`` and 🎞 always — ``demos/browser.gif`` when it is there, else words that wait for it; ``dir`` puts the guide
+    one folder down (``guide_dir``);
     ♻️ ``brand`` (``guide_brand``) writes icon.png, favicon.png and icon-180/192/512.png from CaChereCyCle's store as the workflow
     does, with ``cacherecycle`` (its ``cacherecycle.py``), else the one in ``root``, ``root/.cacherecycle`` or a ``CaChereCyCle``
     checkout beside ``root``, else a shallow clone of it. With ``hosted_modules``, publish the runbook modules under
-    ``vendor/pswb/js/`` next to the guide and import them from there. Returns the files written."""
+    ``vendor/pswb/js/`` next to the guide and import them from there. 🧪 ``overlay`` (a folder, not the site's) lays the guide's 型
+    (``guide_model``) over the page just built (``page_overlay``) and writes ``overlay-<width>.png`` and ``overlay.md`` (a line
+    ``- …`` each place they do not lie on each other, or ⚠️ why they could not be laid) there. Returns the files written."""
     page, root = Path(page), Path(root)
     site = Path(site) / dir if dir else Path(site)
     if dir and (dir.startswith("/") or ".." in Path(dir).parts):
@@ -2996,10 +3000,16 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
         if repository and workflow.is_file() and "🔬 検証ガイド" not in labels and len(tabs) < _TABS_MAX:
             tabs.append({"label": "🔬 検証ガイド", "blocks": [{"type": "links", "items": [
                 {"label": "CI の検証結果", "href": f"https://github.com/{repository}/actions/workflows/ci.yml"}]}]})
-        if (site / "demos/browser.gif").is_file() and "🎞 GIF デモ" not in labels and len(tabs) < _TABS_MAX:
-            tabs.append({"label": "🎞 GIF デモ", "blocks": [{"type": "image", "src": "./demos/browser.gif", "alt": "ブラウザの操作例"}]})
-        order = {"🧩 機能一覧": 0, "📚 機能全一覧": 0, "🔬 検証ガイド": 1, "🎞 GIF デモ": 2}
-        tabs.sort(key=lambda tab: order.get(tab["label"], 3))
+        # 🎞 every guide has the tab: the GIF when there is one, else PSWB's words that wait for it (a spec that still carries
+        # those words gets the GIF in their place; a tab of the repository's own words stays as written)
+        demo = next((tab for tab in tabs if tab["label"] == "🎞 GIF デモ"), None)
+        wait = [{"type": "text", "text": "🎞 まだ GIF はありません。ブラウザテストや実行の様子を GIF にしたら、ここに並びます。"}]
+        shown = [{"type": "image", "src": "./demos/browser.gif", "alt": "ブラウザの操作例"}] if (site / "demos/browser.gif").is_file() else wait
+        if demo is None and len(tabs) < _TABS_MAX:
+            tabs.append({"label": "🎞 GIF デモ", "blocks": shown})
+        elif demo is not None and demo["blocks"] == wait:
+            demo["blocks"] = shown
+        tabs.sort(key=_guide_rank)
     if '"run": true' in json.dumps(spec):
         spec = run_steps(spec, cwd=root, log=log)
     site.mkdir(parents=True, exist_ok=True)
@@ -3020,7 +3030,198 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
     files["index.html"] = (add_back_nav(built, repository, chrome=True) if repository else built).encode("utf-8")
     for name, data in files.items():
         (site / name).write_bytes(data)
-    return [site / name for name in files]
+    written = [site / name for name in files]
+    if overlay is not None:                                             # 🧪 the 型 over the page just built; not laid is a finding too
+        try:
+            found = page_overlay(guide_model(spec, repository), files["index.html"].decode("utf-8"), pictures=overlay)
+        except Exception as exc:                                        # no Playwright, no Chromium: say so where the findings go
+            Path(overlay).mkdir(parents=True, exist_ok=True)
+            found = [f"⚠️ 重ねられない: {type(exc).__name__}: {str(exc).splitlines()[0] if str(exc) else ''}"]
+        report = Path(overlay) / "overlay.md"
+        report.write_text(f"## 🧪 型 × 実物: {spec['title']}\n\n" + ("".join(f"- {line}\n" for line in found) or "✅ 重なる\n"), encoding="utf-8")
+        written += sorted(Path(overlay).glob("overlay-*.png")) + [report]
+    return written
+
+
+def _guide_rank(tab: dict) -> int:
+    """🗂 Where a guide's tab stands: 🧩 機能一覧 (or 📚 機能全一覧) · 🔬 検証ガイド · 🎞 GIF デモ, then the repository's own."""
+    return {"🧩 機能一覧": 0, "📚 機能全一覧": 0, "🔬 検証ガイド": 1, "🎞 GIF デモ": 2}.get(tab["label"], 3)
+
+
+def guide_model(spec: Any, repository: str | None = None) -> str:
+    """🧱 The 型 of a guide: what PSWB places for ``spec`` the same way for every repository — the icon, title, description and badges
+    (what the guide says of itself), the tabs in the guide's order (``_guide_rank``; labels only, a tab's content is the repository's),
+    then what stands below the tabs (the links; a page without the guide's tabs keeps its blocks, the badges first), with the way
+    back for ``repository``. ``page_overlay`` lays it over the guide
+    ``guide_site`` built from the same spec (its ``guide.page.json``)."""
+    if not isinstance(spec, dict) or spec.get("schema") != PAGE_SCHEMA or not isinstance(spec.get("blocks"), list):
+        raise ValueError(f"expected schema {PAGE_SCHEMA} with blocks")
+    blocks = spec["blocks"]
+    tabs = next((b for b in blocks if isinstance(b, dict) and b.get("type") == "tabs" and b.get("id") == "guide"), None)
+    placed = [b for b in blocks if isinstance(b, dict) and b.get("type") == "badges"][:1]
+    if tabs:
+        placed.append({"type": "tabs", "id": "guide", "tabs": [{"label": tab["label"], "blocks": [{"type": "text", "text": "…"}]}
+                                                               for tab in sorted(tabs["tabs"], key=_guide_rank)]})
+        placed += blocks[blocks.index(tabs) + 1:]
+    else:                                                               # no guide tabs: the page is its blocks, the badges first
+        placed += [b for b in blocks if b not in placed]
+    page = page_document({**{k: spec[k] for k in ("schema", "title", "theme", "description", "icon", "favicon") if k in spec}, "blocks": placed})
+    return add_back_nav(page, repository, chrome=True) if repository else page
+
+
+def name_overlay(name: str, page: str) -> list[str]:
+    """🏷 Where a page's names do not lie on ``name``, the one definition (a ``COMPONENTS`` title, a guide's title, a 🧰 card): its
+    ``<title>`` holds it and its own heading (the first h1, else the h2 a tool's panel opens with) is it, each read without emoji, marks
+    and spaces. [] when they agree."""
+    bare = lambda text: re.sub(r"[\W_]+", "", unescape(re.sub(r"<[^>]+>", "", text)))
+    title = re.search(r"<title>(.*?)</title>", page, re.S)
+    heading = re.search(r"<h1\b[^>]*>(.*?)</h1>", page, re.S) or re.search(r'class="ui-panel\b[^"]*"[^>]*>\s*<h2\b[^>]*>(.*?)</h2>', page, re.S)
+    said = lambda m: " ".join(unescape(re.sub(r"<[^>]+>", "", m[1])).split()) if m else ""
+    found = []
+    if not title or bare(name) not in bare(title[1]):
+        found.append(f"🏷 <title>「{said(title)}」≠「{name}」")
+    if heading and bare(heading[1]) != bare(name):
+        found.append(f"🏷 見出し「{said(heading)}」≠「{name}」")
+    return found
+
+
+def page_overlay(model: str, actual: str, *, widths: Sequence[int] = (360, 1280), pictures: Path | str | None = None) -> list[str]:
+    """🧪 Lay the 型 ``model`` (the page PSWB places for the definition, e.g. ``guide_model``) over the 実物 ``actual`` (the page as built)
+    in Chromium (``launch_chromium``) at each width, each page in its own browser context (nothing kept between them), and say where they do not lie on each other: 🌐 the
+    language, 🧱 the order of the parts (the header, the icon, the heading, the description, the badges, each tab, what stands below,
+    the foot), 🏷 each part's words as shown (a tab, the door's current page), 📐 each part's box beyond 8 px (above the open tab and
+    the fixed parts whole, the rest by their left and right edges) and 🏷 a ``<title>`` that does not hold the heading (``name_overlay``),
+    and 💥 where the 実物 lays two parts on each other (``overlay_collisions``: the children of one parent in the flow). [] when they
+    coincide. ``pictures``: a folder for ``overlay-<width>.png``, the 実物 with the 型's boxes on it (🟩 dashed lies on
+    it, 🟥 off) and the 実物's own extra parts (🟥)."""
+    from playwright.sync_api import sync_playwright
+    found = []
+    with tempfile.TemporaryDirectory(prefix="pswb-overlay-") as tmp, sync_playwright() as pw:
+        browser = launch_chromium(pw)
+        try:
+            for width in widths:
+                frames, last = [], None
+                for name, html in (("model", model), ("actual", actual)):
+                    (Path(tmp) / f"{name}.html").write_text(html, encoding="utf-8")
+                    context = browser.new_context(viewport={"width": width, "height": 800})
+                    last = context.new_page()
+                    last.goto((Path(tmp) / f"{name}.html").as_uri(), wait_until="load")
+                    last.evaluate("document.fonts.ready.then(() => 0)")
+                    frames.append(overlay_frame(last))
+                    if name == "model":
+                        context.close()
+                said, marks = _overlay_compare(*frames)
+                bumped, crashes = overlay_collisions(frames[1]["groups"])
+                found += [f"{width}px {line}" for line in said + bumped]
+                marks += [[box, True] for box in crashes]
+                if pictures is not None:
+                    Path(pictures).mkdir(parents=True, exist_ok=True)
+                    last.evaluate("""marks => { for (const [[x, y, w, h, fixed], bad] of marks) { const d = document.createElement("div");
+                      Object.assign(d.style, {position: fixed ? "fixed" : "absolute", left: x + "px", top: y + "px", width: w + "px", height: h + "px",
+                        boxSizing: "border-box", border: bad ? "3px solid #d32f2f" : "2px dashed #2e7d32", pointerEvents: "none", zIndex: 2147483647});
+                      document.documentElement.append(d); } }""", marks)
+                    last.screenshot(path=str(Path(pictures) / f"overlay-{width}.png"))
+                last.context.close()
+        finally:
+            browser.close()
+    return found
+
+
+def overlay_frame(page: Any) -> dict:
+    """📐 What ``page_overlay`` reads from a page open in Playwright (``page``, as it stands: a page that needs its Python answered or a
+    case chosen first is read after that): ``lang``, ``title``, the top of the open tab (``panel``), the ``slots`` it lays the 型 by
+    (``[{key, name, box}]``, box ``[x, y, w, h, fixed]`` in page pixels) and the ``groups`` of boxes that sit beside each other
+    (``[[name, box], …]``: one parent's children in the flow) that ``overlay_collisions`` looks at."""
+    return page.evaluate(_OVERLAY_READ)
+
+
+_OVERLAY_READ = r"""() => {
+      const shown = e => e && getComputedStyle(e).display !== "none" && e.getClientRects().length > 0;
+      const said = e => e ? (e.innerText || e.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80) : "";
+      const box = e => { const r = e.getBoundingClientRect(), fixed = ["fixed", "sticky"].includes(getComputedStyle(e).position);
+        return [r.left, r.top + (fixed ? 0 : scrollY), r.width, r.height, fixed]; };
+      const slots = [], add = (key, e, name = "") => { if (shown(e)) slots.push({key, name, box: box(e)}); };
+      add("header", document.querySelector("body > [data-ui-chrome]"));
+      let panel = null;
+      for (const e of document.querySelector("main")?.children || []) {
+        const tag = e.tagName.toLowerCase();
+        if (["script", "style", "template", "input"].includes(tag) || !shown(e)) continue;
+        if (e.matches(".ui-tabs")) {
+          for (const label of e.querySelectorAll(":scope > .ui-tab")) add("tab", label, said(label));
+          const open = [...e.querySelectorAll(":scope > .ui-tab-panel")].find(shown);
+          if (open && panel === null) panel = open.getBoundingClientRect().top + scrollY;
+          continue;
+        }
+        const key = tag === "img" ? "icon" : tag === "h1" ? "heading" : e.matches(".ui-badges") ? "badges" : e.matches(".ui-links") ? "links"
+          : e.matches(".ui-muted") && e.previousElementSibling?.tagName === "H1" ? "description" : tag + (e.classList[0] ? "." + e.classList[0] : "");
+        add(key, e, ["heading", "description", "badges"].includes(key) ? said(e) : said(e.querySelector("h2")));
+      }
+      const foot = document.querySelector(".ui-door-foot");
+      add("foot", foot, said(foot?.querySelector("select option:checked")));
+      // 💥 every box that sits beside others: the children of one parent in the flow (block, flex and grid items; not inline text, not
+      // what a page places over the rest itself: position absolute, fixed or sticky — a bar that floats over the page is #321's hit test)
+      const name = e => e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (e.classList[0] ? "." + e.classList[0] : "")
+        + (said(e) ? " 「" + said(e).slice(0, 24) + "」" : "");
+      const flow = e => { const c = getComputedStyle(e); return shown(e) && !["absolute", "fixed", "sticky"].includes(c.position)
+        && !["inline", "contents", "none"].includes(c.display) && !["SCRIPT", "STYLE", "TEMPLATE"].includes(e.tagName); };
+      const groups = [];
+      for (const parent of [document.body, ...document.body.querySelectorAll("*")]) {
+        const kids = [...parent.children].filter(flow).map(e => [name(e), box(e)]).filter(([, b]) => b[2] > 0 && b[3] > 0);
+        if (kids.length > 1) groups.push(kids);
+      }
+      return {lang: document.documentElement.lang, title: document.title, panel, slots, groups};
+    }"""
+
+
+def overlay_collisions(groups: Sequence[Sequence[Sequence[Any]]], *, slack: float = 1) -> tuple[list[str], list]:
+    """💥 ``page_overlay``'s ① on the 実物: in each group (the boxes ``[name, [x, y, w, h, fixed]]`` of one parent's children in the
+    flow) two boxes that overlap by more than ``slack`` px both ways. Its lines and the boxes to draw; ([], []) when nothing lies on
+    anything."""
+    said, marks = [], []
+    for group in groups:
+        for i, (a, (ax, ay, aw, ah, _)) in enumerate(group):
+            for b, (bx, by, bw, bh, _) in group[i + 1:]:
+                if min(ax + aw, bx + bw) - max(ax, bx) > slack and min(ay + ah, by + bh) - max(ay, by) > slack:
+                    said.append(f"💥 ぶつかる {a} × {b}")
+                    marks += [[group[i][1], True]] + [[box, True] for n, box in group[i + 1:] if n == b][:1]
+    return said, marks
+
+
+def _overlay_compare(model: dict, actual: dict) -> tuple[list[str], list]:
+    """``page_overlay``'s reading of two frames: its lines, and the boxes to draw on the 実物 — each of the 型's parts with whether it is
+    off (one below the open tab at the 実物's height: only its edges are the 型's) and each of the 実物's own parts the 型 has not (off)."""
+    said, marks = [], []
+    if model["lang"] != actual["lang"]:
+        said.append(f"🌐 言語 型 {model['lang']} · 実物 {actual['lang']}")
+    keys = [[slot["key"] for slot in frame["slots"]] for frame in (model, actual)]
+    if keys[0] != keys[1]:
+        said.append(f"🧱 並び 型 {' › '.join(keys[0])} · 実物 {' › '.join(keys[1])}")
+    seen, pairs = {}, {}
+    for j, slot in enumerate(actual["slots"]):
+        seen[slot["key"]] = seen.get(slot["key"], -1) + 1
+        pairs[(slot["key"], seen[slot["key"]])] = j
+    seen, used = {}, set()
+    for slot in model["slots"]:
+        seen[slot["key"]] = seen.get(slot["key"], -1) + 1
+        j = pairs.get((slot["key"], seen[slot["key"]]))
+        if j is None:
+            marks.append([slot["box"], True])
+            continue
+        used.add(j)
+        other, bad = actual["slots"][j], False
+        if slot["name"] != other["name"]:
+            bad = True
+            said.append(f"🏷 {slot['key']} 型「{slot['name']}」· 実物「{other['name']}」")
+        (x, y, w, h, fixed), (ox, oy, ow, oh, _) = slot["box"], other["box"]
+        whole = fixed or model["panel"] is None or y + h <= model["panel"]
+        if any(abs(a - b) > 8 for a, b in [(x, ox), (x + w, ox + ow)] + ([(y, oy), (y + h, oy + oh)] if whole else [])):
+            bad = True
+            said.append(f"📐 {slot['key']}{' ' + slot['name'] if slot['name'] else ''} 型 {[round(v) for v in (x, y, w, h)]} · 実物 {[round(v) for v in (ox, oy, ow, oh)]}")
+        marks.append([slot["box"] if whole else [x, oy, w, oh, fixed], bad])
+    heading = next((slot["name"] for slot in actual["slots"] if slot["key"] == "heading"), None)
+    if heading:
+        said += [line for line in name_overlay(heading, f"<title>{escape(actual['title'])}</title>") if line.startswith("🏷 <title>")]
+    return said, marks + [[slot["box"], True] for j, slot in enumerate(actual["slots"]) if j not in used]
 
 
 def _brand_icons(brand: str, site: Path, cacherecycle: Any, root: Path, log: Any) -> None:
@@ -7213,7 +7414,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "tabs": {"html": "tabs_html", "css": ("tabs_css",), "js": ()},
     "chrome": {"html": "chrome_html", "css": ("chrome.css",), "js": ("chrome.js",), "mount": "bindChrome();"},
     "views": {"html": "views_html", "css": ("views_css",), "js": ("views.js",)},   # views.js binds the page when it loads
-    "playground": {"html": "playground_html", "title": "Playground", "css": ("shared.css", "playground.css",), "js": ("playground.js",)},
+    "playground": {"html": "playground_html", "title": "Counter Playground", "css": ("shared.css", "playground.css",), "js": ("playground.js",)},
     "bubble": {"html": "bubble_html", "css": ("bubble.css",), "js": ()},
     "report": {"html": "report_html", "title": "Test report", "css": ("shared.css", "report.css",), "js": ("report.js",)},
     "formatlab": {"html": "formatlab_html", "title": "🗃️ 形式変換・検証", "css": ("formatlab.css", "tabs_css"), "js": ("formatlab.js",)},
@@ -7235,8 +7436,8 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "source": {"html": "source_panel_html", "css": ("source.css",), "js": ("source.js",)},
     "chat": {"html": "chat_html", "css": ("chat.css", "busy.css"), "js": ("async-task.js", "chat.js"), "imports": {"async-task.js": ("pythonRoom",)}},   # busy.css: its gauge is the shared progress bar
     "showcase": {"html": "showcase_html", "css": ("shared.css", "showcase_css"), "js": ("ui.js", "records.js"), "mount": "bindTheme();bindToggles();bindCopy();", "spec": "showcase_validate"},
-    "tempclip": {"html": "tempclip_html", "css": ("shared.css", "shelf.css"), "js": ("shelf.js",)},
-    "curl": {"html": "curl_panel_html", "css": (), "js": ("curl.js",)},
+    "tempclip": {"html": "tempclip_html", "title": "Temporary clipboard", "css": ("shared.css", "shelf.css"), "js": ("shelf.js",)},
+    "curl": {"html": "curl_panel_html", "title": "📋 Request draft (curl)", "css": (), "js": ("curl.js",)},
     "repository-diagnostics": {"html": "repository_diagnostics_body", "css": ("repository-diagnostics.css",), "js": ("repository-diagnostics.js",),
                                "mount": 'RepositoryDiagnostics.mount(document, "./repository-diagnostics.json");', "classic": True},
     "front": {"html": "front_html", "css": ("front_css",), "js": ()},
@@ -7332,12 +7533,16 @@ def component_document(name: str, /, *args: Any, document_title: str | None = No
                        **kwargs: Any) -> str:
     """📄 The one way to make a page of one component: bundled_css() (plus any sheet its builder makes), its HTML in
     ``<main class="ui-page">``, its module inline by default (``module_base`` as for component_parts(): declared dependencies from local
-    assets). ``document_title`` is the tab's title (default: the builder's ``title`` keyword, else the component's ``title``, else its name).
+    assets). ``document_title`` names the page (default: the builder's ``title`` keyword, else the component's ``title``, else its name):
+    🏷 the tab's title and the tool's own heading, which is its ``COMPONENTS`` title unless the page is named so (one name, ``name_overlay``).
     ``component_document("photo")``, ``component_document("door", spec)``, ``component_document("patterns", bridge=…)``."""
     parts = _component_parts(name, args, kwargs, module_base=module_base, bundled=True)
     script = ("<script>" + parts["js"] + "</script>" if COMPONENTS[name].get("classic") else module_script(parts["js"])) if parts["js"] else ""
-    return render_document(trusted_html='<main class="ui-page">' + parts["html"] + "</main>" + script,
-                           title=document_title or kwargs.get("title") or COMPONENTS[name].get("title") or name, theme=theme, css=bundled_css() + parts["css"])
+    own = COMPONENTS[name].get("title")
+    html = re.sub(rf"(<h[12][^>]*>){re.escape(escape(own))}(</h[12]>)", lambda m: m[1] + escape(document_title) + m[2], parts["html"], count=1) \
+        if document_title and own else parts["html"]
+    return render_document(trusted_html='<main class="ui-page">' + html + "</main>" + script,
+                           title=document_title or kwargs.get("title") or own or name, theme=theme, css=bundled_css() + parts["css"])
 
 
 # --- 🎬 A capture overlay (#269): what a recorder shows over the page while it shoots GIF demos and screenshots ---------------------------
@@ -10715,7 +10920,7 @@ def playground_html() -> str:
     steps = "".join(f'<label><input type="radio" name="counter-step" value="{s}"{" checked" if s == 1 else ""}> Step {s}</label>' for s in COUNTER_STEPS)
     data = escape(json.dumps({"ironies": [{"text": t, "tone": tone} for t, tone in IRONIES], "status": COUNTER_STATUS}, ensure_ascii=False, separators=(",", ":")), quote=True)
     return (f'<section class="ui-panel ui-tool ui-play" id="playground" data-ui-play data-play="{data}">'
-            '<h2>Counter Playground</h2><p class="ui-muted">Count -100 to 100; step 1, 5 or 10; eight recent values; damage or heal. '
+            f'<h2>{escape(COMPONENTS["playground"]["title"])}</h2><p class="ui-muted">Count -100 to 100; step 1, 5 or 10; eight recent values; damage or heal. '
             'Hold a button to keep stepping. Everything stays in this page.</p>'
             '<div data-counter><p>Current value</p><p class="ui-counter-value" data-counter-value aria-live="polite">0</p>'
             '<p class="ui-counter-orbs" data-counter-orbs aria-hidden="true"></p><p class="ui-counter-label" data-counter-label>Orbs ready…</p>'
@@ -11182,7 +11387,7 @@ CLI_ICONS = {
     "pattern_serve": "🛰️", "port": "🔢", "allow_origin": "🌐", "site": "🏗️", "theme_wall": "🎭", "css_bundle": "📦", "asset_base": "📁",
     "with_scripts": "📜", "with_remote_scripts": "📡", "embed_ui": "🧱", "module_mode": "⚙️", "trusted_html": "🔓", "sri": "🔐",
     "junit": "🧾", "previous": "⏮️", "flutter_events": "🐦", "to": "➡️", "run_tests": "▶️", "test_file": "📄", "report": "📋", "history": "🕘",
-    "receipt": "🧷", "ledger": "📒", "retry_failed": "🔁", "name_pattern": "🔎", "timeout": "⏱️", "expect_exit": "🚦", "output_dir": "📂",
+    "receipt": "🧷", "ledger": "📒", "overlay": "🧪", "retry_failed": "🔁", "name_pattern": "🔎", "timeout": "⏱️", "expect_exit": "🚦", "output_dir": "📂",
     "studio_render": "🖌️", "studio_heatmap": "🌡️", "studio_base64": "🔡", "format": "📐", "scale": "🔍", "data_uri": "📎", "output": "💾", "force": "♻️",
 }
 
@@ -11397,7 +11602,7 @@ _CSS["report.css"] = ("@layer components{.ui-report label{display:block;margin:8
 
 def report_html() -> str:
     """The test report tool as semantic HTML: paste or drop JUnit XML (or Flutter JSON events), optionally compare with the previous run; the page script fills in the rest."""
-    return ('<section class="ui-panel ui-tool ui-report" id="report" data-ui-report><h2>Test report</h2>'
+    return (f'<section class="ui-panel ui-tool ui-report" id="report" data-ui-report><h2>{escape(COMPONENTS["report"]["title"])}</h2>'
             '<p class="ui-muted">Paste or open JUnit XML or Flutter JSONL (one event per line). Nothing is sent.</p>'
             '<label for="report-input">Current run</label><textarea class="ui-input" id="report-input" data-report-input spellcheck="false" autocomplete="off" rows="4"></textarea>'
             '<p><button class="ui-button" type="button" data-report-run>Read the report</button> <button class="ui-button" type="button" data-report-copy>Copy summary</button> '
@@ -12109,6 +12314,10 @@ def pylab_html(*, sources: str, module: str, pyodide: str, presets: Sequence[Map
         {"figures": [Plotly figure, …], "status": str, "details": str, "items": [[value, label], …], "focus": value,
          "knobs": [{"index": int, "label": str, "value": number, "min"?: number, "max"?: number}, …], "text": str}
 
+    📊 an item with a third element (``[value, label, shown]``: what it holds now) gets one display, 🎛 a knob one input; both rows are one
+    grid of equal cells (its value or input at the foot of its cell, so one row's fields line up however its names wrap), so a case
+    with more tanks or pipes adds cells, not a new layout.
+
     The module's functions: ``load(text)`` (📜 the definition: a preset, typed, or a file), ``tick(n)`` (⏭; ▶️ every ``interval_ms`` while the lab is
     shown), ``reset()`` 🔄, ``view(dims, focus)`` (🧊 2D / 3D and 🎯 an item; None keeps either), ``retune(index, value)`` 🎛, ``pick(seed)`` 🎲 and
     ``stimulate(item, 1)`` ⚡. A knob's ``min`` / ``max`` (inclusive, optional) become the input's own; a value the module refuses (an error)
@@ -12144,7 +12353,7 @@ def pylab_html(*, sources: str, module: str, pyodide: str, presets: Sequence[Map
             f'<script type="application/json" data-pylab-config>{config}</script>' + (f'<h2>{escape(title)}</h2>' if title else "") +
             '<div class="ui-pylab-row">' + (f'<label>📚 <select class="ui-input" data-pylab-preset aria-label="プリセット"></select></label>' if rows else "")
             + f'<label>{escape(item_label)} <select class="ui-input" data-pylab-item aria-label="項目"></select></label>{seed}</div>'
-            '<div class="ui-pylab-row" data-pylab-knobs></div>'
+            '<div class="ui-pylab-grid" data-pylab-gauges aria-label="📊"></div><div class="ui-pylab-grid" data-pylab-knobs aria-label="🎛"></div>'
             f'<div class="ui-pylab-row">{buttons}</div>'
             '<noscript><p>⚙️ 動かすには JavaScript と Pyodide が要ります。</p></noscript>'
             '<p class="ui-muted" role="status" aria-live="polite" data-pylab-status>'
@@ -12158,7 +12367,9 @@ def pylab_html(*, sources: str, module: str, pyodide: str, presets: Sequence[Map
 
 _CSS["pylab.css"] = ("@layer components{.ui-pylab{display:grid;gap:8px}.ui-pylab h2{margin:0}"
                      ".ui-pylab-row{display:flex;flex-wrap:wrap;gap:8px;align-items:end}.ui-pylab-row label{display:grid;gap:8px}"
-                     ".ui-pylab [data-pylab-knobs] input{width:8em}.ui-pylab textarea{width:100%;box-sizing:border-box;font-family:ui-monospace,monospace}"
+                     ".ui-pylab-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(144px,1fr));gap:8px}.ui-pylab-grid:empty{display:none}"
+                     ".ui-pylab-grid>*{display:grid;grid-template-rows:1fr auto;gap:8px;min-width:0;overflow-wrap:anywhere}.ui-pylab [data-pylab-knobs] input{width:100%;box-sizing:border-box}"
+                     ".ui-pylab [data-pylab-gauges] b{font-variant-numeric:tabular-nums}.ui-pylab textarea{width:100%;box-sizing:border-box;font-family:ui-monospace,monospace}"
                      ".ui-pylab-figures{display:grid;gap:8px}.ui-pylab-figures>div{width:100%;min-height:320px}"
                      ".ui-pylab pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}}")
 _JS["pylab.js"] = r"""/* PSWB pylab: 🐍 a Python module that Pyodide runs in a worker answers the page as JSON — Plotly figures, a status, details, items, knobs
@@ -12176,7 +12387,7 @@ export function bindPylab(root, {pythonRoom, Worker = globalThis.Worker} = {}) {
     xaxis: {...figure.layout?.xaxis, gridcolor: "rgba(128,128,128,.3)"}, yaxis: {...figure.layout?.yaxis, gridcolor: "rgba(128,128,128,.3)"}},
     {responsive: true, displaylogo: false});                     // 🎨 the page's own ink on a clear ground (light and dark themes)
   function show(json) {                                            // 🐍 every call answers the same JSON
-    const v = JSON.parse(json), figures = $("figures"), item = $("item"), knobs = $("knobs");
+    const v = JSON.parse(json), figures = $("figures"), item = $("item"), knobs = $("knobs"), gauges = $("gauges");
     while (figures.children.length < v.figures.length) figures.append(Object.assign(document.createElement("div"), {role: "img"}));
     while (figures.children.length > v.figures.length) figures.lastChild.remove();
     v.figures.forEach((figure, i) => { figures.children[i].ariaLabel = figure.layout?.title?.text || "figure " + (i + 1); plot(figures.children[i], figure); });
@@ -12185,6 +12396,12 @@ export function bindPylab(root, {pythonRoom, Worker = globalThis.Worker} = {}) {
     if (typeof v.text === "string") $("text").value = v.text;
     const items = JSON.stringify(v.items);
     if (item.dataset.key !== items) { item.dataset.key = items; item.replaceChildren(...v.items.map(([value, label]) => new Option(label, value))); }
+    const held = v.items.filter(row => row.length > 2), shownKey = JSON.stringify(held.map(([value, label]) => [value, label]));
+    if (gauges.dataset.key !== shownKey) {                          // 📊 one display per item that says what it holds
+      gauges.dataset.key = shownKey;
+      gauges.replaceChildren(...held.map(([, label]) => { const out = document.createElement("output"); out.append("📊 " + label, document.createElement("b")); return out; }));
+    }
+    held.forEach(([, , now], i) => { gauges.children[i].lastChild.textContent = String(now); });
     item.value = v.focus ?? "";
     const key = JSON.stringify(v.knobs.map(({index, label, min, max}) => [index, label, min, max]));
     if (knobs.dataset.key !== key) {                               // 🎛 one input per coefficient the module offers
@@ -22494,7 +22711,7 @@ def curl_panel_html(sample: str = CURL_SAMPLE, *, heading_level: int = 2) -> str
     if not isinstance(sample, str) or len(sample) > 2000:
         raise ValueError("the sample is a curl command of at most 2000 characters")
     level = heading_level if type(heading_level) is int and 1 <= heading_level <= 6 else 2
-    return (f'<section class="ui-panel" id="curl" data-ui-curl><h{level}>📋 Request draft (curl)</h{level}><p class="ui-muted">Paste a curl command: it is read in this '
+    return (f'<section class="ui-panel" id="curl" data-ui-curl><h{level}>{escape(COMPONENTS["curl"]["title"])}</h{level}><p class="ui-muted">Paste a curl command: it is read in this '
             'page and never run or sent. Credentials show as <code>***</code>; the body is shown as written, so do not paste real secrets. '
             'Python reads it the same way (<code>pysaiyanweboo.parse_curl</code>).</p>'
             f'<textarea class="ui-input" data-curl-input rows="4" aria-label="curl command">{escape(sample)}</textarea> '
@@ -25328,6 +25545,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="with --page: JSON list of Python sources and required CLI invocations")
     parser.add_argument("--hosted-modules", action="store_true", help="with --page and --site: publish and import the guide's runbook modules")
     parser.add_argument("--run-steps", action="store_true", help="with --page: 🤖 run the runbook steps marked run: true here first and show what came out (see run_steps)")
+    parser.add_argument("--overlay", choices=("report", "strict"), help="with --page, --site and --output-dir: 🧪 lay the guide's 型 over the built guide (see guide_model, page_overlay) and write overlay-<width>.png and overlay.md there; strict exits 1 where they do not lie on each other, report only says so")
     parser.add_argument("--component", metavar="NAME", help="print one component of COMPONENTS (a page by default; --part html, css, js or json)."
                         " A spec comes from --spec FILE (- for stdin), keyword arguments from --set KEY=VALUE (JSON values, else text); --component list names them")
     parser.add_argument("--spec", type=Path, metavar="FILE", help="with --component: the spec, the builder's first argument (- reads stdin)")
@@ -25389,7 +25607,7 @@ def main(argv: list[str] | None = None) -> int:
     reports.add_argument("--name-pattern", metavar="REGEX", help="with --run-tests node: Node's --test-name-pattern")
     reports.add_argument("--timeout", type=float, default=300, metavar="SECONDS", help="with --run-tests or --expect-exit: stop the child after this long")
     reports.add_argument("--expect-exit", type=int, action="append", metavar="CODE", help="run the command after -- that is meant to fail, expecting this nonzero exit code (repeat); keep its output in --output-dir")
-    reports.add_argument("--output-dir", type=Path, metavar="DIR", help="with --expect-exit: where stdout.bin, stderr.bin and receipt.json go")
+    reports.add_argument("--output-dir", type=Path, metavar="DIR", help="with --expect-exit: where stdout.bin, stderr.bin and receipt.json go; with --overlay: where its pictures and overlay.md go")
     studio = parser.add_argument_group("🖌️ image studio (see studio_render, studio_heatmap_scene, studio_png_payload)")
     studio.add_argument("--studio-render", type=Path, metavar="FILE", help="check an ironmate-image-studio/1 scene and print it as SVG (or --format json); exit 2 on an invalid scene")
     studio.add_argument("--studio-heatmap", type=Path, metavar="FILE", help="turn a matrix JSON (rows, or a Plotly heatmap) into an editable scene and print it")
@@ -25433,13 +25651,18 @@ def main(argv: list[str] | None = None) -> int:
             if args.brand:
                 brand = json.loads(args.brand.read_text(encoding="utf-8"))
                 theme_css(str(brand["name"]), dict(brand["tokens"]))
+            if args.overlay and not args.output_dir:
+                parser.error("--overlay needs --output-dir")
             for path in guide_site(args.page, args.site, repository=args.repository, features=args.features or None,
                                    features_config=args.features_config, layouts=json.loads(args.layouts.read_text(encoding="utf-8")) if args.layouts else None,
-                                   log=sys.stderr, hosted_modules=args.hosted_modules):
+                                   log=sys.stderr, hosted_modules=args.hosted_modules, overlay=args.output_dir if args.overlay else None):
                 print(path)
         except (OSError, ValueError, KeyError, TypeError, SyntaxError) as exc:
             parser.error(str(exc))
-        return 0
+        off = [line for line in (args.output_dir / "overlay.md").read_text(encoding="utf-8").splitlines() if line.startswith("- ")] if args.overlay else []
+        for line in off:
+            _say("🧪", line[2:])
+        return 1 if off and args.overlay == "strict" else 0
     if args.page:
         try:
             spec = json.loads(args.page.read_text(encoding="utf-8"))

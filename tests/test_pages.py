@@ -6852,7 +6852,9 @@ def test_every_component_gives_html_css_and_a_module_that_mounts(name):
     for sheet in ui.COMPONENTS[name]["css"]:
         assert (ui.css_source(sheet) if sheet.endswith(".css") else ui._COMPONENT_CSS[sheet](*args)) in parts["css"]
     page = ui.component_document(name, *args, document_title=f"{name} demo", **kwargs)
-    assert page.startswith("<!doctype html>") and parts["html"] in page and parts["js"] in page and f"<title>{name} demo</title>" in page
+    own = ui.COMPONENTS[name].get("title")
+    shown = re.sub(rf"(<h[12][^>]*>){re.escape(html.escape(own))}(</h[12]>)", rf"\g<1>{name} demo\g<2>", parts["html"], count=1) if own else parts["html"]
+    assert page.startswith("<!doctype html>") and shown in page and parts["js"] in page and f"<title>{name} demo</title>" in page   # 🏷 one name
     assert ("<script>" + parts["js"] + "</script>" in page) == bool(ui.COMPONENTS[name].get("classic"))      # a classic script, or a module
     assert ui.bundled_css().split("\n")[0] in page                                              # the shared tokens, base and components come first
     mount = ui.COMPONENTS[name].get("mount")
@@ -7172,6 +7174,115 @@ def test_one_look_for_hidden_words_the_focus_ring_and_a_tools_headings():
         builder = inspect.getsource(getattr(ui, part["html"]))
         if "ui-visually-hidden" in builder or "ui-tool " in builder:
             assert part["css"][:1] == ("shared.css",), name
+
+
+def test_one_name_for_each_page_from_one_definition():
+    """🏷 A page's names come from one definition: every component page that carries a heading has a COMPONENTS title, its <title>
+    holds it and its heading is it (name_overlay, emoji and marks aside), and a host's document_title renames both at once. A page named three ways — the 🧰 card 🎨 ブラウザ道具, the tab
+    ブラウザツール and the heading 画像ツール — is caught twice; a site's prefix in the <title> is fine."""
+    for name, part in ui.COMPONENTS.items():
+        try:
+            page = ui.component_document(name)
+        except (TypeError, ValueError):                                      # a part that needs its data is no page of its own
+            continue
+        if re.search(r"<h[12]\b", page):
+            assert part.get("title") and ui.name_overlay(part["title"], page) == [], name
+            assert ui.name_overlay("🧪 別の名前", ui.component_document(name, document_title="🧪 別の名前")) == [], name   # a host names it once
+    three = "<title>Ironmate — ブラウザツール</title><main><h1>画像ツール</h1></main>"
+    assert ui.name_overlay("🎨 ブラウザ道具", three) == ["🏷 <title>「Ironmate — ブラウザツール」≠「🎨 ブラウザ道具」",
+                                                         "🏷 見出し「画像ツール」≠「🎨 ブラウザ道具」"]
+    assert ui.name_overlay("ブラウザツール", three.replace("画像ツール", "🧰 ブラウザ・ツール")) == []
+    assert ui.name_overlay("x", "<h2>x</h2>") == ["🏷 <title>「」≠「x」"]
+    assert ui.name_overlay("x", "<title>x</title><section class=\"ui-panel ui-tool\"><h2>y</h2><h2>z</h2></section>") == ["🏷 見出し「y」≠「x」"]
+    assert ui.name_overlay("x", "<title>x</title><dialog><h2>help</h2></dialog>") == []           # a section's heading is not the page's
+
+
+def test_the_guide_model_places_every_guide_the_same_way():
+    """🧱 guide_model: the guide's own icon, title, description and badges, the tabs in the guide's order (🧩 · 🔬 · 🎞, then the rest;
+    labels only), what stands below them, and nothing that stood above them but the badges; guide_site sorts the tabs the same way."""
+    tab = lambda label: {"label": label, "blocks": [{"type": "text", "text": f"{label} の中身"}]}
+    spec = {"schema": ui.PAGE_SCHEMA, "title": "W 利用ガイド", "description": "説明。", "blocks": [
+        {"type": "text", "text": "上に置いた段落"}, {"type": "badges", "items": ["🐍 3.12+"]},
+        {"type": "tabs", "id": "guide", "tabs": [tab("▶️ はじめに"), tab("🎞 GIF デモ"), tab("🔬 検証ガイド"), tab("📚 機能全一覧")]},
+        {"type": "section", "title": "🔗 リンク", "blocks": [{"type": "links", "items": [{"label": "📖 README", "href": "https://example.com/"}]}]}]}
+    model = ui.guide_model(spec, "example/w")
+    labels = re.findall(r'<label class="ui-tab"[^>]*>([^<]+)</label>', model)
+    assert labels == ["📚 機能全一覧", "🔬 検証ガイド", "🎞 GIF デモ", "▶️ はじめに"] and "の中身" not in model and "上に置いた段落" not in model
+    main = model[model.index('<main class="ui-page">'):]
+    assert main.index('class="ui-title"') < main.index("ui-muted") < main.index("ui-badges") < main.index("ui-tabs") < main.index("🔗 リンク")
+    assert "data-ui-back" in model and '<html lang="ja"' in model and "data-ui-back" not in ui.guide_model(spec)
+    assert sorted(spec["blocks"][2]["tabs"], key=ui._guide_rank) == [spec["blocks"][2]["tabs"][i] for i in (3, 2, 1, 0)]
+    plain = {"schema": ui.PAGE_SCHEMA, "title": "W", "blocks": [{"type": "text", "text": "本文"}, {"type": "badges", "items": ["🐍"]}]}
+    assert re.search(r"ui-badges.*本文", ui.guide_model(plain), re.S)                 # no guide tabs: its blocks stay, the badges first
+    with pytest.raises(ValueError, match="pswb-page/1"):
+        ui.guide_model({"schema": "x", "blocks": []})
+
+
+def test_a_guide_speaks_what_it_says_of_itself_not_its_tables():
+    """🌐 The chrome speaks the language of the page's name and description (what the board reads), not of a table of English
+    docstrings in its 機能全一覧, so a Japanese guide stays Japanese however large its English reference grows."""
+    rows = [[f"🔧 thing_{i}()", "Return the thing with a rather long English explanation of what it does."] for i in range(40)]
+    spec = {"schema": ui.PAGE_SCHEMA, "title": "W 利用ガイド", "description": "道具の使い方。", "blocks": [
+        {"type": "table", "headers": ["name", "doc"], "rows": rows}]}
+    assert '<html lang="ja"' in ui.add_back_nav(ui.page_document(spec), "example/w", chrome=True)
+    english = {**spec, "title": "W guide", "description": "How to use it."}
+    assert '<html lang="en"' in ui.add_back_nav(ui.page_document(english), "example/w", chrome=True)
+
+
+def test_the_overlay_reads_two_frames_part_by_part():
+    """🧪 page_overlay's comparison (no browser): 🌐 the language, 🧱 the order, 🏷 each part's words, 📐 each box within 8 px — whole
+    above the open tab and for the fixed foot, by its left and right edges below it — and a <title> that holds the heading. Shifts of
+    A×10^-N px (random A and N) are no shift; 9 px is; each red box is drawn where the 実物 has the part."""
+    rng = random.Random(8)
+    slot = lambda key, name, box: {"key": key, "name": name, "box": [*box, key == "foot"]}
+    frame = lambda *slots, lang="ja", title="W 利用ガイド", panel=320: {"lang": lang, "title": title, "panel": panel, "slots": list(slots)}
+    model = frame(slot("header", "", (0, 0, 1280, 48)), slot("heading", "W 利用ガイド", (176, 160, 928, 48)),
+                  slot("tab", "🧩 機能一覧", (176, 280, 115, 40)), slot("section.ui-panel", "🔗 リンク", (176, 400, 928, 96)),
+                  slot("foot", "📌 W", (0, 752, 1280, 48)))
+    nudge = lambda box: [v + rng.randint(1, 9) * 10 ** -rng.randint(1, 3) * rng.choice((-1, 1)) for v in box[:4]] + box[4:]
+    same = {**model, "slots": [{**s, "box": nudge(s["box"])} for s in model["slots"]]}
+    assert ui._overlay_compare(model, same)[0] == [] and not any(bad for _, bad in ui._overlay_compare(model, same)[1])
+    below = {**model, "slots": [*model["slots"][:3], {**model["slots"][3], "box": [176, 4000, 928, 640, False]}, model["slots"][4]]}
+    said, marks = ui._overlay_compare(model, below)
+    assert said == [] and marks[3] == [[176, 4000, 928, 640, False], False]       # below the open tab: drawn where the 実物 has it
+    off = frame(slot("header", "", (0, 0, 1280, 48)), slot("badges", "#🐍", (176, 120, 928, 32)), slot("heading", "W 利用ガイド", (176, 169, 928, 48)),
+                slot("tab", "🧩 Features", (176, 280, 115, 40)), slot("section.ui-panel", "🔗 リンク", (185, 900, 928, 96)),
+                slot("foot", "📌 W", (0, 752, 1280, 48)), lang="en", title="W")
+    said, marks = ui._overlay_compare(model, off)
+    assert said == ["🌐 言語 型 ja · 実物 en",
+                    "🧱 並び 型 header › heading › tab › section.ui-panel › foot · 実物 header › badges › heading › tab › section.ui-panel › foot",
+                    "📐 heading W 利用ガイド 型 [176, 160, 928, 48] · 実物 [176, 169, 928, 48]",
+                    "🏷 tab 型「🧩 機能一覧」· 実物「🧩 Features」",
+                    "📐 section.ui-panel 🔗 リンク 型 [176, 400, 928, 96] · 実物 [185, 900, 928, 96]",
+                    "🏷 <title>「W」≠「W 利用ガイド」"]
+    assert [bad for _, bad in marks] == [False, True, True, True, False, True]     # the 型's five, then the 実物's own badges
+    assert ui._overlay_compare(model, frame(*model["slots"][:4]))[1][4] == [model["slots"][4]["box"], True]   # a part the 実物 lacks
+
+
+def test_the_overlay_needs_a_folder_and_reports_or_stops(tmp_path):
+    """🧪 --overlay with --page and --site: it needs --output-dir; report says where the 型 and the guide part and exits 0, strict exits 1."""
+    spec = tmp_path / "guide.page.json"
+    spec.write_text(json.dumps({"schema": ui.PAGE_SCHEMA, "title": "W", "blocks": []}), encoding="utf-8")
+    with pytest.raises(SystemExit) as stop, contextlib.redirect_stderr(io.StringIO()) as err:
+        ui.main(["--page", str(spec), "--site", str(tmp_path / "site"), "--overlay", "report"])
+    assert stop.value.code == 2 and "--overlay needs --output-dir" in err.getvalue()
+
+    def lay(found):
+        def site(*args, overlay=None, **kwargs):
+            Path(overlay).mkdir(parents=True, exist_ok=True)
+            (Path(overlay) / "overlay.md").write_text("## 🧪\n\n" + "".join(f"- {line}\n" for line in found), encoding="utf-8")
+            return [Path(overlay) / "overlay.md"]
+        return site
+    argv = ["--page", str(spec), "--site", str(tmp_path / "site"), "--output-dir", str(tmp_path / "ov"), "--overlay"]
+    for found, mode, code in (([], "strict", 0), (["360px 🌐 言語 型 ja · 実物 en"], "report", 0), (["360px 🌐 言語 型 ja · 実物 en"], "strict", 1)):
+        with mock.patch.object(ui, "guide_site", lay(found)), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+            assert ui.main([*argv, mode]) == code
+        assert ("🌐 言語 型 ja · 実物 en" in err.getvalue()) == bool(found)
+    gone = mock.patch.object(ui, "page_overlay", side_effect=ModuleNotFoundError("No module named 'playwright'"))
+    with gone:                                                                # ⚠️ not laid at all is a finding: strict stops on it
+        written = ui.guide_site(spec, tmp_path / "site", root=tmp_path, features=["-"], overlay=tmp_path / "none")
+    assert written[-1] == tmp_path / "none/overlay.md" and (tmp_path / "site/index.html").is_file()
+    assert "- ⚠️ 重ねられない: ModuleNotFoundError: No module named 'playwright'\n" in written[-1].read_text(encoding="utf-8")
 
 
 def test_one_way_to_copy_and_one_way_to_ask():
@@ -10264,6 +10375,25 @@ def test_pylab_is_one_component_its_config_says_what_to_run():
                 {"presets": [{"label": "a"}]}):
         with pytest.raises(ValueError):
             ui.pylab_html(**{**PYLAB, **bad})
+
+
+def test_overlay_collisions_say_which_parts_lie_on_each_other():
+    """💥 overlay_collisions: two boxes of one group that overlap by more than 1 px both ways are said (and drawn), boxes that only touch,
+    or sit in different groups, are not."""
+    box = lambda x, y, w=100, h=20: [x, y, w, h, False]
+    assert ui.overlay_collisions([[["a", box(0, 0)], ["b", box(0, 20)], ["c", box(100, 0)]]]) == ([], [])       # touching is not lying on
+    said, marks = ui.overlay_collisions([[["a", box(0, 0)], ["b", box(0, 10)], ["c", box(0, 40)]], [["d", box(0, 0)], ["e", box(50, 0)]]])
+    assert said == ["💥 ぶつかる a × b", "💥 ぶつかる d × e"] and marks == [[box(0, 0), True], [box(0, 10), True], [box(0, 0), True], [box(50, 0), True]]
+    assert ui.overlay_collisions([[["a", box(0, 0)], ["b", box(0, 19.5)]]]) == ([], [])                       # within the slack
+
+
+def test_pylab_draws_its_displays_and_knobs_on_one_grid():
+    """📊 🎛 pylab: the displays (one per item that says what it holds) and the knobs (one per coefficient) are one grid of equal cells."""
+    html = ui.pylab_html(**PYLAB)
+    assert '<div class="ui-pylab-grid" data-pylab-gauges aria-label="📊"></div><div class="ui-pylab-grid" data-pylab-knobs aria-label="🎛"></div>' in html
+    css, js = ui.css_source("pylab.css"), ui.js_source("pylab.js")
+    assert "grid-template-columns:repeat(auto-fill,minmax(144px,1fr))" in css and ".ui-pylab-grid:empty{display:none}" in css
+    assert 'v.items.filter(row => row.length > 2)' in js and '"📊 " + label' in js
 
 
 def test_pylab_can_import_its_worker_client():

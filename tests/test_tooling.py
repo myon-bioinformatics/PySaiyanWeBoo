@@ -2160,3 +2160,20 @@ def test_guide_site_fills_missing_tabs_from_published_assets_and_ci(tmp_path):
     labels = re.findall(r'<label class="ui-tab"[^>]*>(.*?)</label>', page)
     assert labels == ["🧩 機能一覧", "🔬 検証ガイド", "🎞 GIF デモ", "Notes"]
     assert 'href="https://github.com/example/Aoi/actions/workflows/ci.yml"' in page
+    # 🎞 every guide has the tab: words that wait for the GIF when there is none, and the GIF in their place once it is there
+    wait = "🎞 まだ GIF はありません。ブラウザテストや実行の様子を GIF にしたら、ここに並びます。"
+    (tmp_path / "demo.gif").unlink()
+    pysaiyanweboo.guide_site(source, tmp_path / "bare", repository="example/Aoi", root=tmp_path)
+    assert wait in (tmp_path / "bare/index.html").read_text(encoding="utf-8")
+    spec = json.loads(source.read_text(encoding="utf-8"))
+    spec["blocks"][0]["tabs"].append({"label": "🎞 GIF デモ", "blocks": [{"type": "text", "text": wait}]})
+    source.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+    (tmp_path / "demo.gif").touch()
+    pysaiyanweboo.guide_site(source, tmp_path / "now", repository="example/Aoi", root=tmp_path, assets=["demo.gif=demos/browser.gif"])
+    now = (tmp_path / "now/index.html").read_text(encoding="utf-8")
+    assert 'src="./demos/browser.gif"' in now and wait not in now
+    spec["blocks"][0]["tabs"][-1]["blocks"] = [{"type": "text", "text": "🎞 動く様子はポートフォリオにあります。"}]
+    source.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+    pysaiyanweboo.guide_site(source, tmp_path / "own", repository="example/Aoi", root=tmp_path, assets=["demo.gif=demos/browser.gif"])
+    own = (tmp_path / "own/index.html").read_text(encoding="utf-8")
+    assert "ポートフォリオにあります" in own and 'src="./demos/browser.gif"' not in own   # the repository's own words stay
