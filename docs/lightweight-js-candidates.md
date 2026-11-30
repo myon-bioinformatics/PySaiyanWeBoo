@@ -5,7 +5,7 @@ Decision recorded 2026-10-09 for the Python wrapper work in PR #43.
 ## What we are adding
 
 Add this maintained reference catalogue and reusable documentation DOM evidence
-to web-ui. Keep first-party ES modules as the default. Third-party entries below
+to PSWB. Keep first-party ES modules as the default. Third-party entries below
 are declared evaluation candidates, not adopted runtime dependencies. No CDN
 script, package, import map or vendor lock is added by this documentation change.
 
@@ -20,7 +20,7 @@ These are alternatives for an explicit need, not a stack to load together.
 No size claim is used as an acceptance result: measure the selected distribution,
 its complete import graph and transfer bytes when preparing an actual adoption.
 
-## Compatibility with web-ui
+## Compatibility with PSWB
 
 The existing wrapper emits opt-in local module links, not remote script URLs or
 inline initialization. Alpine's documented classic defer CDN snippet is therefore
@@ -102,6 +102,6 @@ The Alpine mismatch above describes the original main snapshot, not the current
 PR reader. browser-test-kit #54 commit
 `2d4da483c30907bd7a392b009b73366421ee0c8d` excludes explicit hidden copy targets
 and preserves preformatted whitespace. The saved Alpine fragment now matches
-its recorded innerText. web-ui #43 runs it in a real local Gradio/Chromium iframe
+its recorded innerText. PSWB #43 runs it in a real local Gradio/Chromium iframe
 and uses the shared reader at an exact commit; the original evidence is retained.
 This does not certify arbitrary stylesheet visibility or whole-page equivalence.

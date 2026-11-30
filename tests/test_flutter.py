@@ -129,7 +129,7 @@ def inventory_rows(data):
 def test_the_migration_inventory_is_pinned_complete_and_honest():
     inventory_statuses = {'successor', 'partial', 'not_absorbed', 'pending', 'proposed_retirement', 'unreviewed'}
     data = json.loads(INVENTORY.read_text(encoding='utf-8'))
-    assert data['schema'] == 'web-ui-flutter-migration/2' and len(data['source_commit']) == 40
+    assert data['schema'] == 'pswb-flutter-migration/2' and len(data['source_commit']) == 40
     assert data['repository'] == 'myon-bioinformatics/flutter_navigation_basic'
     rows = list(inventory_rows(data))
     assert {row['status'] for row in rows} | {group['status'] for group in data['catalogues'].values()} <= inventory_statuses
@@ -313,7 +313,7 @@ def report(**extra):
 
 
 def test_page_table_is_the_btk_page_set_and_a_valid_route_table():
-    assert PAGES["schema"] == "web-ui-flutter-pages/1"
+    assert PAGES["schema"] == "pswb-flutter-pages/1"
     rows = pysaiyanweboo.route_table(PAGES["pages"])
     assert {p["adapter"]: p["route"] for p in PAGES["pages"]} == BTK_ADAPTERS
     assert [r["identity"] for r in rows][:3] == ["\U0001F3E0", "\U0001F5FA", "\U0001F4CB"]
@@ -410,7 +410,7 @@ def test_cli_writes_a_page_or_exits_2(tmp_path):
     (tmp_path / "bad.json").write_text('{"schema": "x"}', encoding="utf-8")
     bad = cli_args.run_cli(ROOT / "tools/capture_matrix.py", "--pages", tmp_path / "bad.json", "--report", tmp_path / "report.json",
                            python_options=("-S",))
-    assert bad.returncode == 2 and "expected schema web-ui-flutter-pages/1" in bad.stderr
+    assert bad.returncode == 2 and "expected schema pswb-flutter-pages/1" in bad.stderr
 
 
 def test_viewer_has_a_live_layout_switch_labelled_by_sweep_candidates():
@@ -418,7 +418,7 @@ def test_viewer_has_a_live_layout_switch_labelled_by_sweep_candidates():
     assert '<fieldset class="ui-layout-switch"><legend>Tile layout</legend>' in page
     assert 'name="ui-layout" value="grid8" checked' in page and 'value="compact"' in page
     assert 'body:has(input[name="ui-layout"][value="wide"]:checked){--ui-matrix-col:240px' in page
-    candidates = {"schema": "web-ui-layout-candidates/1",
+    candidates = {"schema": "pswb-layout-candidates/1",
                   "presets": {"grid8": {"passed": [320, 1280], "failed": []}, "wide": {"passed": [1280], "failed": [320]}}}
     labelled = cm.viewer(PAGES, report(), candidates=candidates)
     assert "ok at 320px, 1280px" in labelled and "ok at 1280px; check at 320px" in labelled and "not checked" in labelled

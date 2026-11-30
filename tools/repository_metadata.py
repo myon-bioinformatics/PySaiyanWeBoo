@@ -177,7 +177,7 @@ def write_repository_metadata(record: dict, output_dir: str | Path) -> dict[str,
     return {"json": "repository-metadata.json", "jsonl": "repository-metadata.jsonl"}
 
 
-# --- 🧰 tooling versions (was tools/web_ui_tooling_meta.py) ---
+# --- 🧰 tooling versions (was tools/pswb_tooling_meta.py) ---
 
 RUNTIME_KEYS = ("python",)
 COMMANDS = ("git", "gh", "node", "npx")

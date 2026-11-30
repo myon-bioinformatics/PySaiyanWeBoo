@@ -119,6 +119,14 @@ def photo_device(playwright):
     return options
 
 
+def answer_sheets(page, accept=True):
+    """✅ askConfirm's sheet (confirm.js) answered as soon as it opens, as a person would: its confirm, or its cancel. What
+    ``page.on('dialog')`` did for the browser's confirm(), which no part uses any more."""
+    act = 'ok' if accept else 'cancel'
+    page.add_init_script("new MutationObserver(()=>document.querySelector('dialog.ui-sheet[open] [data-ui-confirm-act=%s]')?.click())"
+                         ".observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:['open']})" % act)
+
+
 class PageCase(unittest.TestCase):
     """A browser test whose ``setUp`` leaves ``self.browser``, ``self.playwright_manager``, ``self.server``, ``self.errors`` (page errors) and ``self.external`` (requests
     beyond the page's own origin) behind; the tearDown that closes them in that order and requires both lists to be empty is shared."""
@@ -185,7 +193,7 @@ class ControlsBrowserTests(unittest.TestCase):
                         self.assertIsNone(page.evaluate('globalThis.pwned'))
                         select.select_option('')
                         expect(output).to_have_text(full)
-                        page.evaluate('webUiControls.mount(document)')
+                        page.evaluate('pswbControls.mount(document)')
                         expect(select.locator('option')).to_have_count(3)
                         # A separate generated panel tests the public controller
                         # without leaving an auto-mounted listener behind.
@@ -193,7 +201,7 @@ class ControlsBrowserTests(unittest.TestCase):
                             const select = document.querySelector('#manual');
                             const panel = select.closest('section');
                             const data = JSON.parse(panel.querySelector('[data-ui-section-data]').textContent);
-                            globalThis.binding = webUiControls.bindSelect(select, panel.querySelector('[data-ui-section-output]'));
+                            globalThis.binding = pswbControls.bindSelect(select, panel.querySelector('[data-ui-section-output]'));
                             globalThis.testData = data;
                             binding.update(data.items, data.fullText, data.fullLabel);
                         }''')
@@ -277,7 +285,7 @@ class UiHelpersBrowserTests(unittest.TestCase):
                         page.select_option(pick, '')                                          # back to the page's own theme, choice forgotten
                         expect(body).to_have_attribute('data-ui-theme', 'modern')
                         self.assertIsNone(body.get_attribute('data-ui-theme-chosen'))
-                        self.assertIsNone(page.evaluate('localStorage.getItem("web-ui-theme")'))
+                        self.assertIsNone(page.evaluate('localStorage.getItem("pswb-theme")'))
                         self.assertEqual(errors, [])
                     finally:
                         browser.close()
@@ -467,20 +475,20 @@ class CurlBrowserTests(unittest.TestCase):
                     # The flutter editor's 47 golden cases, then 1500 seeded inputs (odd whitespace, bad escapes, shell characters ...):
                     # the page's answer equals Python's, errors included.
                     golden = [case['input'] for case in CURL_CASES]
-                    got = page.evaluate('inputs => inputs.map(t => webUiCurl.parseCurl(t))', golden)
+                    got = page.evaluate('inputs => inputs.map(t => pswbCurl.parseCurl(t))', golden)
                     self.assertEqual(got, [case['expected'] for case in CURL_CASES])
                     fuzz = curl_fuzz_inputs()
-                    got = page.evaluate('inputs => inputs.map(t => webUiCurl.parseCurl(t))', fuzz)
+                    got = page.evaluate('inputs => inputs.map(t => pswbCurl.parseCurl(t))', fuzz)
                     for text, result in zip(fuzz, got):
                         self.assertEqual(result, parse_curl(text), repr(text))
-                    masked = page.evaluate('inputs => inputs.map(t => webUiCurl.maskCurl(webUiCurl.parseCurl(t)))', fuzz[:300])
+                    masked = page.evaluate('inputs => inputs.map(t => pswbCurl.maskCurl(pswbCurl.parseCurl(t)))', fuzz[:300])
                     self.assertEqual(masked, [mask_curl(parse_curl(t)) for t in fuzz[:300]])
                     # Limits and unusual text agree as well.
                     edge = ['curl http://x/' + 'a' * 65522, 'curl http://x/' + 'a' * 65523, 'curl http://x/' + '\u3042' * 65536, 'curl http://x/\u0000',
                             'curl http://x/\ud800', 'curl ' + ' '.join(['-s'] * 4095) + ' http://x', 'curl ' + ' '.join(['-s'] * 4096) + ' http://x',
                             '\u0085curl\u0085http://x\u0085', '\ufeffcurl http://x', 'curl http://x -d a=%F0%9F%98%80&b=%ED%A0%80', 'curl -G -d "a=%E3%81" http://x',
                             'curl http://x -H "X-Api-Key:"', 'curl -H "constructor: 1" -H "__proto__: 2" http://x']
-                    got = page.evaluate('inputs => inputs.map(t => webUiCurl.parseCurl(t))', edge)
+                    got = page.evaluate('inputs => inputs.map(t => pswbCurl.parseCurl(t))', edge)
                     self.assertEqual(got, [parse_curl(t) for t in edge])
                     # The card on the front page: typing parses live, credentials are shown as ***, and nothing is sent.
                     box = page.locator('[data-ui-curl]')
@@ -636,7 +644,7 @@ class FrontPageBrowserTests(unittest.TestCase):
         page.check('input[name="ui-theme"][value="green"]')                                                                 # a named theme takes over
         self.assertEqual(self.tokens(page), {name: '' for name in self.TOKENS})
         expect(page.locator('[data-ui-seed-out]')).to_have_text('–')
-        self.assertIsNone(page.evaluate('localStorage.getItem("web-ui-seed")'))
+        self.assertIsNone(page.evaluate('localStorage.getItem("pswb-seed")'))
         expect(page.locator('body')).not_to_have_attribute('data-ui-seeded', re.compile('.'))
         page.locator('[data-ui-seed]').fill('12')
         page.click('[data-ui-seed-off]')                                                                                    # ✖️
@@ -879,7 +887,7 @@ class RunbookBrowserTests(unittest.TestCase):
                     with page.expect_download() as info:
                         page.locator('#steps-guide-uvfile [data-ui-export]').click()
                     saved = json.loads(Path(info.value.path()).read_text(encoding='utf-8'))
-                    self.assertEqual((saved['schema'], saved['source'], saved['drafts']['guide/uvfile:file:status']), ('web-ui-drafts/1', 'abc1234', 'pass'))
+                    self.assertEqual((saved['schema'], saved['source'], saved['drafts']['guide/uvfile:file:status']), ('pswb-drafts/1', 'abc1234', 'pass'))
                     other = Path(tempfile.mkdtemp()) / 'other.json'
                     other.write_text(json.dumps({**saved, 'source': 'fff0000'}), encoding='utf-8')
                     page.locator('#steps-guide-uvfile input[type=file][data-ui-import]').set_input_files(str(other))
@@ -1478,7 +1486,7 @@ class RecordsInViewsBrowserTests(unittest.TestCase):
 
 
 class JournalBrowserTests(unittest.TestCase):
-    """🧾 journal (a web-ui-page/1 block) on a phone: record, filter, edit, delete with two taps, keep over a reload, ↓↑ JSON, the 🆚 pair table."""
+    """🧾 journal (a pswb-page/1 block) on a phone: record, filter, edit, delete with two taps, keep over a reload, ↓↑ JSON, the 🆚 pair table."""
 
     def test_record_filter_edit_delete_reload_and_round_trip(self):
         block = {"type": "journal", "id": "lab", "title": "🧾 記録", "fields": [
@@ -1489,7 +1497,7 @@ class JournalBrowserTests(unittest.TestCase):
             {"name": "correct", "label": "✅", "kind": "count", "when": {"field": "exec", "value": "完了"}}, {"name": "judged", "label": "⚖️", "kind": "count"}],
             "ratios": [{"label": "🎯", "of": "correct", "per": "judged"}], "pairs": {"by": ["model"], "split": "mode", "columns": ["無効", "有効"], "ratio": "🎯"},
             "entries": [{"id": "s1", "date": "2026-11-14T10:28", "type": "測定", "title": "📌 seed", "exec": "完了", "model": "m", "mode": "有効", "correct": 3, "judged": 4}]}
-        page = ui.page_document({"schema": "web-ui-page/1", "title": "🧾 journal", "theme": "green", "blocks": [block]})
+        page = ui.page_document({"schema": "pswb-page/1", "title": "🧾 journal", "theme": "green", "blocks": [block]})
         server, origin = serve_pages({"j.html": page})
         try:
             with sync_playwright() as playwright:
@@ -1746,7 +1754,8 @@ class FormatLabBrowserTests(unittest.TestCase):
                     page = browser.new_page(viewport={"width": 392, "height": 800}, accept_downloads=True)
                     errors = []
                     page.on("pageerror", lambda error: errors.append(str(error)))
-                    page.on("dialog", lambda dialog: dialog.accept())
+                    page.on("dialog", lambda dialog: errors.append("a browser dialog: " + dialog.message))   # it asks with the shared sheet
+                    answer_sheets(page)
                     page.goto(origin + "/lab.html")
                     lab = page.locator("[data-ui-formatlab]")
                     expect(lab.locator("[data-fl-match]")).to_have_text("✅ バイト一致")
@@ -2834,31 +2843,31 @@ class ShelfBrowserTests(unittest.TestCase):
                     page.goto(origin + '/shelf.html')
                     limit = BASE64_CASES['limits']['maxInputBytes']
                     texts = [c['text'] for c in BASE64_CASES['cases']]
-                    got = page.evaluate('([texts, limit]) => texts.map(t => webUiShelf.decodeImageText(t, limit))', [texts, limit])
+                    got = page.evaluate('([texts, limit]) => texts.map(t => pswbShelf.decodeImageText(t, limit))', [texts, limit])
                     self.assertEqual(got, [pysaiyanweboo.decode_image_text(t, limit) for t in texts])
                     fuzz = shelf_fuzz_texts()
                     for name, py in (('shelfClassify', pysaiyanweboo.shelf_classify), ('markdownPlain', pysaiyanweboo.markdown_plain), ('looksLikeImage', pysaiyanweboo.looks_like_image),
                                      ('decodeImageText', pysaiyanweboo.decode_image_text)):
-                        got = page.evaluate(f'texts => texts.map(t => webUiShelf.{name}(t))', fuzz)
+                        got = page.evaluate(f'texts => texts.map(t => pswbShelf.{name}(t))', fuzz)
                         for text, result in zip(fuzz, got):
                             self.assertEqual(result, py(text), (name, text))
                     # Byte limits: the same answer at every limit around the PNG's size, and for text that only looks like an image.
                     size = len(__import__('base64').b64decode(PNG_B64))
                     limits = [1, size - 1, size, size + 1, 3, 4, 5]
-                    got = page.evaluate('([t, limits]) => limits.map(n => webUiShelf.decodeImageText(t, n))', [PNG_B64, limits])
+                    got = page.evaluate('([t, limits]) => limits.map(n => pswbShelf.decodeImageText(t, n))', [PNG_B64, limits])
                     self.assertEqual(got, [pysaiyanweboo.decode_image_text(PNG_B64, n) for n in limits])
                     # Prompts and bundles from random fields and items.
                     rng = random.Random(7)
                     pool = ['', ' ', 'Goal \u3000', '\ufeffx', 'line1\nline2', '  pad  ', '\t\n', 'あ', '## h']
                     fields = [{k: rng.choice(pool) for k in ('goal', 'context', 'must', 'avoid', 'format', 'raw') if rng.random() < 0.7} for _ in range(300)]
                     images = [None if rng.random() < 0.5 else {'mime': rng.choice(['image/png', '', 'image/webp']), 'bytes': rng.randint(1, 10 ** 6)} for _ in fields]
-                    got = page.evaluate('pairs => pairs.map(([f, i]) => webUiShelf.buildPrompt(f, i))', [[f, i] for f, i in zip(fields, images)])
+                    got = page.evaluate('pairs => pairs.map(([f, i]) => pswbShelf.buildPrompt(f, i))', [[f, i] for f, i in zip(fields, images)])
                     self.assertEqual(got, [pysaiyanweboo.build_prompt(f, i) for f, i in zip(fields, images)])
                     bundles = [[rng.choice([{'kind': 'text', 'text': 'a\nb'}, {'kind': 'url', 'text': 'https://x/'}, {'kind': 'markdown', 'text': '# h'},
                                             {'kind': 'image', 'mime': 'image/png', 'data': 'QQ=='}]) for _ in range(rng.randint(0, 4))] for _ in range(100)]
-                    got = page.evaluate('lists => lists.map(l => webUiShelf.shelfBundle(l))', bundles)
+                    got = page.evaluate('lists => lists.map(l => pswbShelf.shelfBundle(l))', bundles)
                     self.assertEqual(got, [pysaiyanweboo.shelf_bundle(b) for b in bundles])
-                    self.assertEqual(page.evaluate('webUiShelf.shelfMaxChars(33554432)'), pysaiyanweboo.shelf_max_chars(33554432))
+                    self.assertEqual(page.evaluate('pswbShelf.shelfMaxChars(33554432)'), pysaiyanweboo.shelf_max_chars(33554432))
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
@@ -3190,7 +3199,7 @@ class ChatBrowserTests(unittest.TestCase):
                     page.evaluate("""() => {
                       window.reacted = [];
                       document.addEventListener('ui-chat-react', e => window.reacted.push([e.detail.id, e.detail.emoji, e.detail.who, e.detail.on]));
-                      const [chat] = webUiChat.bindChat(document, {respond: async (text, reply) => {
+                      const [chat] = pswbChat.bindChat(document, {respond: async (text, reply) => {
                         if (text === '/boom') throw new Error('boom');
                         if (text === '/hold') { reply.text('…'); await new Promise(r => { window.release = r; }); return '<b>released</b>'; }
                         if (text === '/stream') { reply.text('…1'); await new Promise(r => setTimeout(r, 50)); reply.text('…12'); return '<b>done</b>'; }
@@ -3198,7 +3207,7 @@ class ChatBrowserTests(unittest.TestCase):
                       }});
                       chat.status('✅ bot'); chat.ready();
                     }""")
-                    self.assertEqual(page.evaluate('webUiChat.bindChat(document).length'), 1)    # bound once, the same controller back
+                    self.assertEqual(page.evaluate('pswbChat.bindChat(document).length'), 1)    # bound once, the same controller back
                     expect(send).to_have_text('➤')
                     box.fill('hello')
                     box.press('Enter')
@@ -3258,7 +3267,7 @@ class ChatBrowserTests(unittest.TestCase):
                     expect(first.locator('[data-chat-reaction]')).to_have_text(['👍 1', '🎉 1'])
                     expect(first.locator('[data-chat-reaction="👍"]')).to_have_attribute('aria-pressed', 'true')
                     cam.hold(400)
-                    page.evaluate("() => { const node = document.querySelector('.ui-chat-bot'); document.querySelector('[data-ui-chat]').webUiChat.react(node, '👍', 'alice'); }")
+                    page.evaluate("() => { const node = document.querySelector('.ui-chat-bot'); document.querySelector('[data-ui-chat]').pswbChat.react(node, '👍', 'alice'); }")
                     expect(first.locator('[data-chat-reaction="👍"]')).to_have_text('👍 2')
                     first.locator('[data-chat-reaction="👍"]').click()
                     expect(first.locator('[data-chat-reaction]')).to_have_text(['👍 1', '🎉 1'])
@@ -3287,7 +3296,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
 
     def test_a_guide_page_carries_the_header_side_and_foot(self):
         from pysaiyanweboo import add_back_nav, page_document
-        spec = {"schema": "web-ui-page/1", "title": "xprobe ガイド", "description": "単一ファイルのテスト支援。まずは 1 行で。",
+        spec = {"schema": "pswb-page/1", "title": "xprobe ガイド", "description": "単一ファイルのテスト支援。まずは 1 行で。",
                 "blocks": [{"type": "heading", "text": "はじめに"}, {"type": "text", "text": "pip も設定もいりません。"},
                            {"type": "heading", "text": "使い方"}, {"type": "output", "text": "python xprobe.py --help"}]}
         server, origin = serve_pages({'index.html': add_back_nav(page_document(spec), "myon-bioinformatics/xprobe", chrome=True)})
@@ -3352,7 +3361,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
         "in N min" in the language, and the page says ja in <html lang> while the chrome and the foot say the visitor's.
         ``PSWB_GIFS`` keeps site-chrome-languages.gif (⚙️ open, language by language)."""
         from pysaiyanweboo import CHROME_LANGS, add_back_nav, add_part, component_parts, page_document
-        spec = {"schema": "web-ui-page/1", "title": "xprobe ガイド", "description": "単一ファイルのテスト支援。まずは 1 行で。",
+        spec = {"schema": "pswb-page/1", "title": "xprobe ガイド", "description": "単一ファイルのテスト支援。まずは 1 行で。",
                 "blocks": [{"type": "heading", "text": "使い方"}, {"type": "text", "text": "pip も設定もいりません。"}]}
         own = {"xprobe ガイド", "単一ファイルのテスト支援。", "まずは 1 行で。", "GUIDE", "📌 xprobe ガイド", "使い方"}   # the page's own words (☰ lists its headings)
         timed = add_part(render_document(trusted_html='<main><h1>t</h1></main>', title='t', css=bundled_css()),
@@ -3418,7 +3427,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
                           'if __name__ == "__main__":\n    p = argparse.ArgumentParser(description="あいさつ")\n    p.add_argument("--name", help="名前")\n    p.parse_args()\n', encoding='utf-8')
         step = {"id": "help", "title": "❓ ヘルプ", "command": "python tiny.py --help", "expect": "usage: が出る", "needs": "🐍 Python",
                 "trouble": {"seen": "見つからない", "check": "場所", "fix": "置き直す"}, "run": True}
-        spec = {"schema": "web-ui-page/1", "title": "tiny ガイド", "description": "小さな道具の使い方。",
+        spec = {"schema": "pswb-page/1", "title": "tiny ガイド", "description": "小さな道具の使い方。",
                 "blocks": [{"type": "tabs", "id": "guide", "tabs": [
                     {"label": "🧩 機能一覧", "blocks": [{"type": "section", "title": "▶️ 実行", "blocks": [{"type": "output", "text": "python tiny.py"}]}]},
                     {"label": "🔬 検証ガイド", "blocks": [{"type": "runbook", "id": "verify", "books": [{"label": "🐍 python", "runbook": {"key": "tiny/python", "steps": [step]}}]}]},
@@ -3510,7 +3519,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
         """🎨 ⚙️'s colors: a theme recolours the page (its tokens on <body>), the next page of the origin opens in it, and "this page's
         own" gives the page back its theme (a guide's is auto)."""
         from pysaiyanweboo import add_back_nav, page_document, theme_palettes
-        spec = lambda title: {"schema": "web-ui-page/1", "title": title, "theme": "auto", "description": "色の見本。", "blocks": [{"type": "heading", "text": "見出し"}]}
+        spec = lambda title: {"schema": "pswb-page/1", "title": title, "theme": "auto", "description": "色の見本。", "blocks": [{"type": "heading", "text": "見出し"}]}
         server, origin = serve_pages({'index.html': add_back_nav(page_document(spec("一")), "myon-bioinformatics/xprobe", chrome=True),
                                       'two.html': add_back_nav(page_document(spec("二")), "myon-bioinformatics/xprobe", chrome=True)})
         bg = "getComputedStyle(document.body).getPropertyValue('--ui-bg').trim()"
@@ -3534,7 +3543,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
                     self.assertEqual(page.evaluate('document.body.dataset.uiTheme'), 'github-like')
                     self.assertNotEqual(page.evaluate(bg), theme_palettes()['green']['--ui-bg'])
                     page.select_option('.ui-chrome [data-ui-theme-switch]', '')
-                    self.assertEqual(page.evaluate('[document.body.dataset.uiTheme, localStorage.getItem("web-ui-theme")]'), ['auto', None])
+                    self.assertEqual(page.evaluate('[document.body.dataset.uiTheme, localStorage.getItem("pswb-theme")]'), ['auto', None])
                 finally:
                     browser.close()
         finally:
@@ -3560,14 +3569,14 @@ class ChatShareBrowserTests(unittest.TestCase):
                     page.goto(chat_link(origin + '/chat.html', '/onto ギター'))
                     cam = ui.GifCamera(page)
                     expect(page.locator('[data-chat-send]')).to_be_disabled()
-                    page.evaluate("() => webUiChat.bindChat(document, {respond: t => '<b>' + t.replace(/[<&]/g, '') + '</b>'})")
+                    page.evaluate("() => pswbChat.bindChat(document, {respond: t => '<b>' + t.replace(/[<&]/g, '') + '</b>'})")
                     expect(page.locator('.ui-chat-you')).to_have_count(0)            # not before the bot is in
                     cam.hold(300)
                     page.evaluate("() => { window.links = []; document.addEventListener('ui-chat-link', e => window.links.push(e.detail.url));"
-                                  " document.querySelector('[data-ui-chat]').webUiChat.ready(); }")
+                                  " document.querySelector('[data-ui-chat]').pswbChat.ready(); }")
                     expect(page.locator('.ui-chat-you .ui-chat-body')).to_have_text(['/onto ギター'])
                     expect(page.locator('.ui-chat-bot .ui-chat-body b')).to_have_text(['/onto ギター'])
-                    page.evaluate("() => document.querySelector('[data-ui-chat]').webUiChat.ready()")   # once, not again
+                    page.evaluate("() => document.querySelector('[data-ui-chat]').pswbChat.ready()")   # once, not again
                     expect(page.locator('.ui-chat-you')).to_have_count(1)
                     expect(page.locator('.ui-chat-bot [data-chat-link]')).to_have_count(0)           # 🔗 only on yours
                     cam.hold(300)
@@ -3677,7 +3686,7 @@ class ChromeBrowserTests(unittest.TestCase):
     @staticmethod
     def pages():
         def page(name, title, parts):
-            door = {'schema': 'web-ui-door/1', 'current': f'./{name}', 'k': 0, 'pages': [
+            door = {'schema': 'pswb-door/1', 'current': f'./{name}', 'k': 0, 'pages': [
                 {'emoji': '🎞', 'label': 'GIF', 'href': './gif.html'}, {'emoji': '🌊', 'label': 'Flow', 'href': './flow.html'}]}
             body = f'<main class="ui-page"><h1>{title}</h1>' + ''.join(f'<h2>{p}</h2><p style="min-height:480px">{p}…</p>' for p in parts) + '</main>'
             built = ui.render_document(trusted_html=body, title=title, css=ui.bundled_css())
@@ -3698,7 +3707,7 @@ class ChromeBrowserTests(unittest.TestCase):
                '<h2 id="make" translate="no">地点</h2><p style="min-height:640px">地点…</p><dialog><h2>とじた見出し</h2></dialog></main></body></html>')
         studio = '<!doctype html><html><head><title>Studio</title></head><body><main><h2>Inside</h2></main></body></html>'
         views = [{'source': 'gif.html', 'document': gif}, {'source': 'studio/index.html', 'document': studio, 'framed': True, 'title': '🖼 Studio'}]
-        door = {'schema': 'web-ui-door/1', 'current': './screen.html', 'k': 0, 'pages': [
+        door = {'schema': 'pswb-door/1', 'current': './screen.html', 'k': 0, 'pages': [
             {'emoji': '🧰', 'label': 'Tools', 'href': './screen.html'}, {'emoji': '🎞', 'label': 'GIF', 'href': './screen.html#gif'}]}
         built = ui.render_document(trusted_html='', title='🧰 Tools', css=ui.bundled_css() + '@layer components{.ui-world-spots{display:none}}')
         # the views first, as the portfolio puts them: their module runs (and shows the first view) before the chrome's binds
@@ -3710,7 +3719,7 @@ class ChromeBrowserTests(unittest.TestCase):
         """🚪 On a page of views that is one page of a larger site (the door lists the site's pages, not the views): whichever view shows,
         the door stays on the page it marks as this one — not on its first row, which is another page."""
         view = lambda name: {'source': f'{name}.html', 'document': f'<!doctype html><html><head><title>{name}</title></head><body><main><h1>{name}</h1></main></body></html>'}
-        door = {'schema': 'web-ui-door/1', 'current': './screen.html', 'k': 0, 'pages': [
+        door = {'schema': 'pswb-door/1', 'current': './screen.html', 'k': 0, 'pages': [
             {'emoji': '🏠', 'label': 'Home', 'href': './other.html'}, {'emoji': '🛰️', 'label': 'Screen', 'href': './screen.html'}]}
         built = ui.render_document(trusted_html='', title='🛰️ Screen', css=ui.bundled_css())
         built = ui.add_part(built, ui.component_parts('views', [view('alpha'), view('beta')], at='screen.html', home={'title': '🛰️ Screen', 'about': 'short'}))
@@ -3822,14 +3831,14 @@ class ChromeBrowserTests(unittest.TestCase):
         """A page whose header holds 💬: the page answers, and starts its answerer the first time the chat opens (💤, then ⏳ at
         work, ⏳ half way with a gauge, ✅)."""
         answer = ("<script>document.addEventListener('ui-chrome-chat',e=>{(window.said??=[]).push(e.detail.open);if(!e.detail.open||window.bot)return;window.bot=1;"
-                  "const[chat]=webUiChat.bindChat(document,{respond:text=>'🗣 '+text.length+' 文字'});chat.status('⏳ 🗣',{});"
+                  "const[chat]=pswbChat.bindChat(document,{respond:text=>'🗣 '+text.length+' 文字'});chat.status('⏳ 🗣',{});"
                   "setTimeout(()=>chat.status('⏳ 🗣 50%',{value:1,max:2}),400);setTimeout(()=>{chat.status('✅ 🗣');chat.ready()},800)})</script>")
         body = '<main class="ui-page"><h1>🎞 GIF</h1><p><a id="ask" href="#tools-chat">💬 やり方を聞く</a></p>' + ''.join(f'<h2>{p}</h2><p style="min-height:480px">{p}…</p>' for p in ('えらぶ', 'つくる')) + '</main>'
         built = ui.render_document(trusted_html=body + answer, title='🎞 GIF', css=ui.bundled_css())
         chrome = {'board': {'title': 'TOOLS', 'items': [{'text': '🎞 GIF'}]}, 'tools': {'💬': {'label': 'チャット', 'label_en': 'Chat', 'slot': 'side', 'chat': {
             'placeholder': 'やり方を聞く', 'chips': [('❓ 使い方', 'このページの使い方は？')], 'ready': False, 'status': '💤 🗣'}}}}
         built = ui.add_part(built, ui.component_parts('chrome', chrome), at='top', scope='.ui-chrome')
-        door = {'schema': 'web-ui-door/1', 'current': './gif.html', 'k': 0, 'pages': [{'emoji': '🎞', 'label': 'GIF', 'href': './gif.html'}]}
+        door = {'schema': 'pswb-door/1', 'current': './gif.html', 'k': 0, 'pages': [{'emoji': '🎞', 'label': 'GIF', 'href': './gif.html'}]}
         return ui.add_part(built, ui.component_parts('door', door, foot=True, size=True), scope='.ui-door-foot')
 
     def test_a_chat_among_the_emoji_stays_open_beside_the_page(self):
@@ -4067,7 +4076,7 @@ class ChromeBrowserTests(unittest.TestCase):
         listen = ("<script>document.addEventListener('ui-spell',e=>{if(e.detail.text.startsWith('ぼうけん'))"
                   "e.detail.take(Promise.resolve(document.body.dataset.took=e.detail.text))})</script>")
         built = ui.render_document(trusted_html='<main class="ui-page"><h1>P</h1></main>' + listen, title='P', css=ui.bundled_css())
-        keys = ['web-ui-theme', 'ui-chrome:tools-chrome', 'ui-world:village', 'ui-world:school']
+        keys = ['pswb-theme', 'ui-chrome:tools-chrome', 'ui-world:village', 'ui-world:school']
         scope = 'spell-test'
         spec = {'spell': {'scope': scope, 'keys': keys}}
         foreign = 'other-project:draft'
@@ -4089,7 +4098,7 @@ class ChromeBrowserTests(unittest.TestCase):
                     page.evaluate("localStorage.setItem('ui-world:village', JSON.stringify({gold: 65, bag: ['やくそう']}))")   # a page's own
                     page.evaluate("key => localStorage.setItem(key,'foreign draft')", foreign)
                     kept = {k: v for k, v in page.evaluate(stored).items() if k in keys}
-                    self.assertEqual(set(kept) >= {'web-ui-theme', 'ui-world:village'}, True)
+                    self.assertEqual(set(kept) >= {'pswb-theme', 'ui-world:village'}, True)
                     page.click(spell + ' > summary')
                     texts = {}
                     for kinds, mark in ((64, 'あ'), (4096, '漢')):
@@ -4121,9 +4130,9 @@ class ChromeBrowserTests(unittest.TestCase):
                     cast = '.ui-chrome [data-spell="cast"]'
                     status = page.locator('.ui-chrome [data-spell-said]')
                     for wrong_scope, values in (
-                        ('another-site', {'web-ui-theme': 'modern'}),
-                        (scope, {'web-ui-theme': 'modern', foreign: 'not mine'}),
-                        (scope, {'web-ui-theme': 'modern', 'ui-world:village': []}),
+                        ('another-site', {'pswb-theme': 'modern'}),
+                        (scope, {'pswb-theme': 'modern', foreign: 'not mine'}),
+                        (scope, {'pswb-theme': 'modern', 'ui-world:village': []}),
                     ):
                         page.fill(box, ui.save_text({'📜': values, 'scope': wrong_scope}, 4096))
                         page.click(cast)
@@ -4141,7 +4150,7 @@ class ChromeBrowserTests(unittest.TestCase):
                     page.evaluate("localStorage.removeItem('ui-world:village')")
                     before_failure = page.evaluate(stored)
                     page.fill(box, ui.save_text({'scope': scope, '📜': {
-                        'web-ui-theme': 'modern', 'ui-world:village': 'new', 'ui-world:school': 'too large',
+                        'pswb-theme': 'modern', 'ui-world:village': 'new', 'ui-world:school': 'too large',
                     }}, 4096))
                     page.click(cast)
                     expect(status).to_have_text("🔮 ⚠️ Restauration impossible. Les données d’origine sont conservées")
@@ -4457,15 +4466,15 @@ class DoorBrowserTests(unittest.TestCase):
                     page.on('pageerror', lambda error: errors.append(str(error)))
                     page.goto(origin + '/door.html')
                     seeds = [0, 1, 2, 7, 2 ** 31, 2 ** 32 - 1, 20261103, 4294967295 - 12345] + [random.Random(11).randrange(2 ** 32) for _ in range(200)]
-                    got = page.evaluate('seeds => seeds.map(s => { const g = webUiDoor.mulberry32(s); return Array.from({length: 12}, () => g()) })', seeds)
+                    got = page.evaluate('seeds => seeds.map(s => { const g = pswbDoor.mulberry32(s); return Array.from({length: 12}, () => g()) })', seeds)
                     for seed, row in zip(seeds, got):
                         gen = mulberry32(seed)
                         self.assertEqual(row, [next(gen) for _ in range(12)], seed)                    # the same floats, bit for bit
                     shapes = [(1, 1), (5, 0), (5, 5), (6, 3), (14, 3), (64, 8), (193, 3)]
                     cases = [[seed, count, k] for seed in seeds for count, k in shapes]
-                    got = page.evaluate('cases => cases.map(c => webUiDoor.doorDraw(...c))', cases)
+                    got = page.evaluate('cases => cases.map(c => pswbDoor.doorDraw(...c))', cases)
                     self.assertEqual(got, [door_draw(*c) for c in cases])
-                    got = page.evaluate('([door, seeds]) => seeds.map(s => webUiDoor.doorOptions(door, s).map(o => [o.href, o.current, o.drawn]))', [door, seeds[:60]])
+                    got = page.evaluate('([door, seeds]) => seeds.map(s => pswbDoor.doorOptions(door, s).map(o => [o.href, o.current, o.drawn]))', [door, seeds[:60]])
                     self.assertEqual(got, [[[o['href'], o['current'], o['drawn']] for o in door_options(door, s)] for s in seeds[:60]])
                     # Notation: random mixes of known and unknown emoji, arrows, spaces and variation selectors.
                     rng = random.Random(5)
@@ -4473,7 +4482,7 @@ class DoorBrowserTests(unittest.TestCase):
                     bits = known + ['🦄', '→', '↔', '→', '↔', ' ', '\u3000', '\n', '\ufe0f', '', '-', 'a']
                     notations = [''.join(rng.choice(bits) + rng.choice(['', ' ']) for _ in range(rng.randint(0, 7))) for _ in range(600)]
                     notations += ['🏠 ↔︎ 🧭', '🏠 → 🧭 → 🎨 ↔ 📋', '→', '🏠 →', '🌐 ↔ 🌐']
-                    got = page.evaluate("""([notes, pages]) => notes.map(n => { try { return {ok: webUiDoor.emojiPath(n, pages)} } catch (e) { return {error: true} } })""", [notations, door['pages']])
+                    got = page.evaluate("""([notes, pages]) => notes.map(n => { try { return {ok: pswbDoor.emojiPath(n, pages)} } catch (e) { return {error: true} } })""", [notations, door['pages']])
                     for note, result in zip(notations, got):
                         try:
                             expected = {'ok': emoji_path(note, door['pages'])}
@@ -4482,7 +4491,7 @@ class DoorBrowserTests(unittest.TestCase):
                         self.assertEqual(result, expected, repr(note))
                     self.assertGreater(sum('ok' in r for r in got), 50)
                     self.assertGreater(sum('error' in r for r in got), 50)
-                    self.assertEqual(page.evaluate('webUiDoor.emojiKey("🗺\ufe0f\u3000 \ufe0e")'), pysaiyanweboo.emoji_key('🗺\ufe0f\u3000 \ufe0e'))
+                    self.assertEqual(page.evaluate('pswbDoor.emojiKey("🗺\ufe0f\u3000 \ufe0e")'), pysaiyanweboo.emoji_key('🗺\ufe0f\u3000 \ufe0e'))
                     # The page's first render equals the Python-rendered options.
                     html = door_document(door)
                     import re
@@ -4501,7 +4510,7 @@ class DoorBrowserTests(unittest.TestCase):
         the group, the second heading and the name. 📱 On a narrow window a heading that leads a name is its emoji, the row it showed
         stays, and as the page's foot the pull-down takes 📦's room."""
         import pysaiyanweboo
-        spec = {'schema': 'web-ui-door/1', 'current': './a.html', 'k': 0, 'pages': [
+        spec = {'schema': 'pswb-door/1', 'current': './a.html', 'k': 0, 'pages': [
             {'emoji': '🏠', 'label': 'Home', 'href': './home.html'}, {'emoji': '🅰️', 'label': 'A', 'href': './a.html', 'path': ['🧰 道具']},
             {'emoji': '🅱️', 'label': '地図', 'href': './b.html', 'path': ['🧰 道具', '🪐 エリア']}, {'emoji': '🅱️', 'label': 'C', 'href': './c.html', 'path': ['🚀 Projects']}]}
         row = pysaiyanweboo.door_html(spec, compact=True)
@@ -4556,7 +4565,7 @@ class DoorBrowserTests(unittest.TestCase):
         own way back shows the current page again, the same door opens a second time, and a guard can still stop a trip."""
         import pysaiyanweboo
         from pysaiyanweboo import door_html
-        pages_of = lambda current: {'schema': 'web-ui-door/1', 'current': current, 'k': 0, 'pages': [
+        pages_of = lambda current: {'schema': 'pswb-door/1', 'current': current, 'k': 0, 'pages': [
             {'emoji': '🏠', 'label': 'Home', 'href': './home.html'}, {'emoji': '🅰️', 'label': 'A', 'href': './a.html'},
             {'emoji': '🅱️', 'label': 'B', 'href': './b.html'}]}
         doc = lambda current, words: pysaiyanweboo.render_document(
@@ -4612,7 +4621,7 @@ class DoorBrowserTests(unittest.TestCase):
     def test_the_pulldown_goes_there_can_be_stopped_and_draws_again(self):
         import json
         from pysaiyanweboo import door_document, door_options, door_validate
-        spec = {'schema': 'web-ui-door/1', 'current': './door.html', 'k': 2, 'seed': 3, 'pages': [
+        spec = {'schema': 'pswb-door/1', 'current': './door.html', 'k': 2, 'seed': 3, 'pages': [
             {'emoji': '🏠', 'label': 'Home', 'href': './home.html'}, {'emoji': '🚪', 'label': 'Door', 'href': './door.html'},
             {'emoji': '🅰️', 'label': 'A', 'href': './a.html', 'group': 'discover'}, {'emoji': '🅱️', 'label': 'B', 'href': './b.html', 'group': 'discover'},
             {'emoji': '🆎', 'label': 'C', 'href': './c.html', 'group': 'discover'}, {'emoji': '🆑', 'label': 'D', 'href': './d.html#frag', 'group': 'discover'}]}
@@ -4758,7 +4767,7 @@ class StudioBrowserTests(unittest.TestCase):
                     page.goto(origin + '/studio.html')
                     # Run a Python function and the page's on the same arguments; an error must be an error on both sides.
                     def agree(name, py, calls):
-                        got = page.evaluate(f"""calls => calls.map(a => {{ try {{ return {{ok: webUiStudio.{name}(...a)}} }} catch (e) {{ return {{error: true}} }} }})""", calls)
+                        got = page.evaluate(f"""calls => calls.map(a => {{ try {{ return {{ok: pswbStudio.{name}(...a)}} }} catch (e) {{ return {{error: true}} }} }})""", calls)
                         for call, result in zip(calls, got):
                             try:
                                 expected = {'ok': py(*call)}
@@ -4796,7 +4805,7 @@ class StudioBrowserTests(unittest.TestCase):
                     # Tap tempo: random tap trains, with long gaps, repeats and zero intervals.
                     for _ in range(300):
                         train = sorted(rng.choice([0, 100_000, 250_000, 500_000, 900_000, 2_000_001, 5_000_000]) + 7_000_000 * j for j in range(rng.randint(1, 9)))
-                        got = page.evaluate("""train => { let taps = []; return train.map(t => { const [k, b] = webUiStudio.tapTempo(taps, t); taps = k; return [k, b] }) }""", train)
+                        got = page.evaluate("""train => { let taps = []; return train.map(t => { const [k, b] = pswbStudio.tapTempo(taps, t); taps = k; return [k, b] }) }""", train)
                         taps, expected = [], []
                         for t in train:
                             taps, bpm = w.tap_tempo(taps, t)
@@ -5076,7 +5085,7 @@ class CoordinatesBrowserTests(unittest.TestCase):
                     page.on('pageerror', lambda error: errors.append(str(error)))
                     page.goto(origin + '/map.html')
                     box = page.locator('#map[data-ui-coord][data-js]')
-                    self.assertEqual(page.evaluate('webUiCoordinates.bindCoordinates().length'), 0)              # bound once: a second call finds nothing new
+                    self.assertEqual(page.evaluate('pswbCoordinates.bindCoordinates().length'), 0)              # bound once: a second call finds nothing new
                     cam = ui.GifCamera(page)
                     self.assertEqual(box.locator('h2').inner_text(), '📍 地図URL・座標ピン留め')
                     self.assertEqual(box.locator('[data-status]').inner_text(), '有効です。')
@@ -5176,7 +5185,7 @@ class CoordinatesBrowserTests(unittest.TestCase):
                     page.on('pageerror', lambda error: errors.append(str(error)))
                     page.goto(origin + '/coord.html')
                     def agree(name, py, calls, close=False):
-                        got = page.evaluate(f"""calls => calls.map(a => {{ try {{ return {{ok: webUiCoordinates.{name}(...a)}} }} catch (e) {{ return {{error: true}} }} }})""", calls)
+                        got = page.evaluate(f"""calls => calls.map(a => {{ try {{ return {{ok: pswbCoordinates.{name}(...a)}} }} catch (e) {{ return {{error: true}} }} }})""", calls)
                         for call, result in zip(calls, got):
                             try:
                                 expected = {'ok': py(*call)}
@@ -5211,7 +5220,7 @@ class CoordinatesBrowserTests(unittest.TestCase):
                     points += [(la, lo, r) for la in (0, 89.9999, -89.9999, 90, -90, 80, 85, 35.681236) for lo in (0, 179.999, -179.999, 180, -180, 20) for r in (1, 100, 1000, 1e6)]
                     points += [(case['latitude'], case['longitude'], case['radius_m']) for case in AREA_CASES]
                     agree('toleranceArea', w.tolerance_area, [list(p) for p in points], close=True)
-                    texts_got = page.evaluate('points => points.map(p => webUiCoordinates.areaTexts(webUiCoordinates.toleranceArea(...p)))', [list(p) for p in points])
+                    texts_got = page.evaluate('points => points.map(p => pswbCoordinates.areaTexts(pswbCoordinates.toleranceArea(...p)))', [list(p) for p in points])
                     for point, got in zip(points, texts_got):
                         self.assertEqual(got, w.area_texts(w.tolerance_area(*point)), point)                 # every copyable text, byte for byte
                     zooms = [(r, lat) for r in (1, 3, 10, 25, 100, 350, 1000, 3000, 1e5, 1e7, 0, -5, float('nan')) for lat in (0, 35.681236, 60, 80, 85, 89.9999, 90, -45)] + [(rng.uniform(1, 3e5), rng.uniform(-90, 90)) for _ in range(500)]
@@ -5343,7 +5352,7 @@ class PhotoBrowserTests(unittest.TestCase):
                     blobs = self.corpus()
                     lists = [list(b) for b in blobs]
                     self.assertGreater(len(lists), 1500)
-                    got = page.evaluate('lists => lists.map(a => { const b = Uint8Array.from(a); return [webUiPhoto.sniff(b), webUiPhoto.headerSize(b), Array.from(webUiPhoto.neutralizeOrientation(b)), webUiPhoto.pngComplete(b)] })', lists)
+                    got = page.evaluate('lists => lists.map(a => { const b = Uint8Array.from(a); return [pswbPhoto.sniff(b), pswbPhoto.headerSize(b), Array.from(pswbPhoto.neutralizeOrientation(b)), pswbPhoto.pngComplete(b)] })', lists)
                     for blob, (sniffed, header, neutral, complete) in zip(blobs, got):
                         self.assertEqual(sniffed, w.photo_sniff(blob))
                         self.assertEqual(complete, w.photo_png_complete(blob))
@@ -5355,26 +5364,26 @@ class PhotoBrowserTests(unittest.TestCase):
                     rng = random.Random(4)
                     jobs = [[rng.randrange(len(lists)), rng.choice(declared), rng.choice(answers)] for _ in range(1500)]
                     got = page.evaluate("""([lists, jobs]) => Promise.all(jobs.map(([i, mime, answer]) =>
-                        webUiPhoto.decide(Uint8Array.from(lists[i]), answer === null ? null : async () => answer, mime === null ? undefined : mime)))""", [lists, jobs])
+                        pswbPhoto.decide(Uint8Array.from(lists[i]), answer === null ? null : async () => answer, mime === null ? undefined : mime)))""", [lists, jobs])
                     for (index, mime, answer), result in zip(jobs, got):
                         expected = w.photo_decide(blobs[index], (lambda data, a=answer: tuple(a)) if answer else None, mime)
                         expected = {**expected, **({"document": list(expected["document"])} if "document" in expected else {})}
                         self.assertEqual(result, expected, (index, mime, answer))
-                    self.assertEqual(page.evaluate('n => webUiPhoto.decide(new Uint8Array(0), null, undefined)', 0), w.photo_decide(b''))
+                    self.assertEqual(page.evaluate('n => pswbPhoto.decide(new Uint8Array(0), null, undefined)', 0), w.photo_decide(b''))
                     # Limits, orientation and sizes.
                     lengths = [-1, 0, 1, 33554431, 33554432, 33554433, 10 ** 9]
-                    self.assertEqual(page.evaluate('v => v.map(n => webUiPhoto.rejectBytes(n))', lengths), [w.photo_reject_bytes(n) for n in lengths])
+                    self.assertEqual(page.evaluate('v => v.map(n => pswbPhoto.rejectBytes(n))', lengths), [w.photo_reject_bytes(n) for n in lengths])
                     sizes = [[a, b] for a in (-3, 0, 1, 64, 8000, 10000, 40000000, 40000001) for b in (-1, 0, 1, 5, 5000, 5001, 10000)]
-                    self.assertEqual(page.evaluate('v => v.map(s => webUiPhoto.rejectSize(...s))', sizes), [w.photo_reject_size(*s) for s in sizes])
+                    self.assertEqual(page.evaluate('v => v.map(s => pswbPhoto.rejectSize(...s))', sizes), [w.photo_reject_size(*s) for s in sizes])
                     rng = random.Random(6)
                     docs = [[a, b] for a in (1, 2, 3, 4, 63, 64, 4095, 4096, 4097, 6144, 24576, 36864) for b in (1, 2, 3, 5, 64, 6144)] + [[rng.randint(1, 12000), rng.randint(1, 12000)] for _ in range(1500)]
-                    self.assertEqual(page.evaluate('v => v.map(s => webUiPhoto.documentSize(...s))', docs), [list(w.photo_document_size(*s)) for s in docs])
+                    self.assertEqual(page.evaluate('v => v.map(s => pswbPhoto.documentSize(...s))', docs), [list(w.photo_document_size(*s)) for s in docs])
                     cases = [[o, a, b] for o in range(0, 10) for a, b in ((64, 32), (5, 3), (1, 1), (7, 2))]
-                    self.assertEqual(page.evaluate('v => v.map(([o, a, b]) => [webUiPhoto.orientationMatrix(o, a, b), webUiPhoto.orientedSize(a, b, o)])', cases),
+                    self.assertEqual(page.evaluate('v => v.map(([o, a, b]) => [pswbPhoto.orientationMatrix(o, a, b), pswbPhoto.orientedSize(a, b, o)])', cases),
                                      [[list(w.photo_orientation_matrix(o, a, b)), list(w.photo_oriented_size(a, b, o))] for o, a, b in cases])
-                    self.assertEqual(page.evaluate('v => v.map(o => webUiPhoto.orientationOp(o))', list(range(-1, 11))), [w.photo_orientation_op(o) for o in range(-1, 11)])
+                    self.assertEqual(page.evaluate('v => v.map(o => pswbPhoto.orientationOp(o))', list(range(-1, 11))), [w.photo_orientation_op(o) for o in range(-1, 11)])
                     for rejection in ('empty', 'tooLargeBytes', 'tooManyPixels', 'undecodable', 'heicConversionFailed'):
-                        self.assertEqual(page.evaluate('r => webUiPhoto.failure(r)', rejection), w.photo_failure(rejection))
+                        self.assertEqual(page.evaluate('r => pswbPhoto.failure(r)', rejection), w.photo_failure(rejection))
                     # Rectangles and shapes: the same arithmetic in the same order, so exactly the same numbers.
                     rng = random.Random(12)
                     unit = lambda: rng.choice([0, 1, 0.04, 0.5, 0.2, 0.8, rng.random(), rng.uniform(-0.5, 1.5), rng.uniform(0, 1)])
@@ -5385,11 +5394,11 @@ class PhotoBrowserTests(unittest.TestCase):
                     slops = [rng.choice([0, 0, 0.01, 0.0133, 0.05]) for _ in rects]
                     points = [[unit(), unit()] for _ in rects]
                     got = page.evaluate("""([rects, moves, handles, shapes, slops, points]) => rects.map((r, i) => ({
-                        sanitized: webUiPhoto.rectSanitized(r), moved: webUiPhoto.rectTranslated(r, ...moves[i]), resized: webUiPhoto.rectResized(r, handles[i], ...moves[i]),
-                        diagonal: webUiPhoto.rectFromDiagonal(r.left, r.top, r.right, r.bottom), text: webUiPhoto.rectText(r), csv: webUiPhoto.rectCsv(r),
-                        edges: webUiPhoto.rectEdgeMidpoints(r), circle: webUiPhoto.circle(r), triangle: webUiPhoto.triangle(r), trimids: webUiPhoto.triangleMidpoints(r),
-                        contains: webUiPhoto.shapeContains(r, shapes[i], ...points[i], slops[i]), describe: webUiPhoto.describe(r, shapes[i]),
-                        cross: webUiPhoto.segmentIntersection(r.left, r.top, r.right, r.bottom, r.left, r.bottom, r.right, r.top)}))""", [rects, moves, handles, shapes, slops, points])
+                        sanitized: pswbPhoto.rectSanitized(r), moved: pswbPhoto.rectTranslated(r, ...moves[i]), resized: pswbPhoto.rectResized(r, handles[i], ...moves[i]),
+                        diagonal: pswbPhoto.rectFromDiagonal(r.left, r.top, r.right, r.bottom), text: pswbPhoto.rectText(r), csv: pswbPhoto.rectCsv(r),
+                        edges: pswbPhoto.rectEdgeMidpoints(r), circle: pswbPhoto.circle(r), triangle: pswbPhoto.triangle(r), trimids: pswbPhoto.triangleMidpoints(r),
+                        contains: pswbPhoto.shapeContains(r, shapes[i], ...points[i], slops[i]), describe: pswbPhoto.describe(r, shapes[i]),
+                        cross: pswbPhoto.segmentIntersection(r.left, r.top, r.right, r.bottom, r.left, r.bottom, r.right, r.top)}))""", [rects, moves, handles, shapes, slops, points])
                     for i, r in enumerate(rects):
                         expected = {'sanitized': w.photo_rect_sanitized(r), 'moved': w.photo_rect_translated(r, *moves[i]), 'resized': w.photo_rect_resized(r, handles[i], *moves[i]),
                                     'diagonal': w.photo_rect_from_diagonal(r['left'], r['top'], r['right'], r['bottom']), 'text': w.photo_rect_text(r), 'csv': w.photo_rect_csv(r),
@@ -5404,13 +5413,13 @@ class PhotoBrowserTests(unittest.TestCase):
                         frames = [{'id': f'f{k}', 'rect': {'left': unit(), 'top': unit(), 'right': unit(), 'bottom': unit()}, 'shape': rng.choice(w.PHOTO_SHAPES)} for k in range(rng.randint(0, 3))]
                         stamps = [{'id': f's{k}', 'x': unit(), 'y': unit(), 'scale': rng.choice([0.4, 1, 3, rng.uniform(0.4, 3)])} for k in range(rng.randint(0, 3))]
                         jobs.append([width, height, frames, stamps, rng.uniform(-20, width + 20), rng.uniform(-20, height + 20)])
-                    got = page.evaluate("""jobs => jobs.map(([w, h, frames, stamps, x, y]) => [webUiPhoto.hitFrame(frames, w, h, x, y), webUiPhoto.hitStamp(stamps, w, h, x, y),
-                        frames.map(f => webUiPhoto.hitHandle(f.rect, w, h, x, y))])""", jobs)
+                    got = page.evaluate("""jobs => jobs.map(([w, h, frames, stamps, x, y]) => [pswbPhoto.hitFrame(frames, w, h, x, y), pswbPhoto.hitStamp(stamps, w, h, x, y),
+                        frames.map(f => pswbPhoto.hitHandle(f.rect, w, h, x, y))])""", jobs)
                     for (width, height, frames, stamps, x, y), result in zip(jobs, got):
                         self.assertEqual(result, [w.photo_hit_frame(frames, width, height, x, y), w.photo_hit_stamp(stamps, width, height, x, y),
                                                   [w.photo_hit_handle(f['rect'], width, height, x, y) for f in frames]], (width, height, x, y))
                     sizes = [[rng.uniform(0.1, 5000), rng.uniform(0.1, 5000)] for _ in range(300)] + [[760, 280], [400.25, 300.2], [0.1, 0.1], [3000, 100], [1, 1]]
-                    self.assertEqual(page.evaluate('v => v.map(([a, b]) => [webUiPhoto.exportSize(a, b), webUiPhoto.exportSize(a, b, 1.5), webUiPhoto.stampPx(a, b, 2.5), webUiPhoto.containRect(a, b, 300, 200), webUiPhoto.containRect(b, a, 300, 200)])', sizes),
+                    self.assertEqual(page.evaluate('v => v.map(([a, b]) => [pswbPhoto.exportSize(a, b), pswbPhoto.exportSize(a, b, 1.5), pswbPhoto.stampPx(a, b, 2.5), pswbPhoto.containRect(a, b, 300, 200), pswbPhoto.containRect(b, a, 300, 200)])', sizes),
                                      [[list(w.photo_export_size(a, b)), list(w.photo_export_size(a, b, 1.5)), w.photo_stamp_px(a, b, 2.5), list(w.photo_contain_rect(a, b, 300, 200)), list(w.photo_contain_rect(b, a, 300, 200))] for a, b in sizes])
                     self.assertEqual(errors, [])
                 finally:
@@ -5459,7 +5468,7 @@ class PhotoBrowserTests(unittest.TestCase):
                                 args = [ops[-1][1][0], ops[-1][1][1] + rng.uniform(-60, 60), ops[-1][1][2] + rng.uniform(-60, 60)] if len(ops[-1][1]) == 3 else args
                             ops.append([kind, args])
                         scripts.append([width, height, ops])
-                    got = page.evaluate("""scripts => scripts.map(([w, h, ops]) => { const s = new webUiPhoto.PhotoStudio(w, h), trace = [];
+                    got = page.evaluate("""scripts => scripts.map(([w, h, ops]) => { const s = new pswbPhoto.PhotoStudio(w, h), trace = [];
                         for (const [op, args] of ops) { try { s[op](...args) } catch (e) { trace.push('error'); continue }
                           trace.push([s.state, s.history.depth, s.history.canUndo, s.history.canRedo, s.pendingEmoji]) } return trace })""", scripts)
                     steps = 0
@@ -5503,9 +5512,9 @@ class PhotoBrowserTests(unittest.TestCase):
                     page = browser.new_page()
                     page.goto(origin + '/photo.html')
                     for applied in (None, True, False):
-                        got = page.evaluate('([o, f, a]) => webUiPhoto.evidence({userAgent: "UA", outcomes: o, features: f, verifiedAt: "2026-11-03", exifAppliedByEngine: a})', [outcomes, features, applied])
+                        got = page.evaluate('([o, f, a]) => pswbPhoto.evidence({userAgent: "UA", outcomes: o, features: f, verifiedAt: "2026-11-03", exifAppliedByEngine: a})', [outcomes, features, applied])
                         self.assertEqual(got, w.photo_evidence('UA', outcomes, features, '2026-11-03', applied))
-                    self.assertEqual(page.evaluate('() => webUiPhoto.evidence({})'), w.photo_evidence())
+                    self.assertEqual(page.evaluate('() => pswbPhoto.evidence({})'), w.photo_evidence())
                 finally:
                     browser.close()
         finally:
@@ -5630,7 +5639,7 @@ class PhotoPageBrowserTests(PageCase):
         with open(evidence / (name + '.json'), 'w', encoding='utf-8') as out:
             json.dump({**report, 'environmentId': name, 'emulation': bool(os.environ.get('PSWB_DEVICE'))}, out, indent=2, ensure_ascii=False)
         shown = json.loads(self.page.inner_text('[data-check-out]'))
-        self.assertEqual((shown['schemaVersion'], shown['environmentId'], shown['entryPoint']), (2, 'web_ui_photo_studio', 'loader_browser_canvas_adapter'))
+        self.assertEqual((shown['schemaVersion'], shown['environmentId'], shown['entryPoint']), (2, 'pswb_photo_studio', 'loader_browser_canvas_adapter'))
         self.assertEqual(shown, report)
         import pysaiyanweboo as w
         self.assertEqual(set(shown), set(w.photo_evidence()))
@@ -5902,7 +5911,7 @@ class ClipboardBrowserTests(PageCase):
               const blob = new Blob([Uint8Array.from(atob(f.base64 || ''), c => c.charCodeAt(0))], {type}); if (f.oversized) Object.defineProperty(blob, 'size', {value: 32 * 1024 * 1024 + 1});
               const read = blob.arrayBuffer.bind(blob); blob.arrayBuffer = () => { calls.arrayBuffer++; return read() }; return blob }})) };
           return {clip, calls} };
-        const importer = async (bytes, mime) => { if (webUiShelf.sniffImageMime(bytes) !== mime) throw new Error('mime'); const url = URL.createObjectURL(new Blob([bytes], {type: mime}));
+        const importer = async (bytes, mime) => { if (pswbShelf.sniffImageMime(bytes) !== mime) throw new Error('mime'); const url = URL.createObjectURL(new Blob([bytes], {type: mime}));
           try { const img = new Image(); img.src = url; await img.decode(); if (img.naturalWidth * img.naturalHeight > 4 * 1024 * 1024) throw new Error('4mp'); return true } finally { URL.revokeObjectURL(url) } };
     """
 
@@ -5929,11 +5938,11 @@ class ClipboardBrowserTests(PageCase):
         page = self.page('shelf.html')
         scenarios = t.clip_scenarios()
         script = "async ([scenarios, png]) => { " + (self.DOUBLE % json.dumps(t.CLIP_IMAGE)) + """
-            const out = []; for (const [name, raw] of scenarios) { const config = resolve(raw), {clip, calls} = makeClip(config), result = await webUiShelf.clipboardPick(clip, importer); out.push([name, result, calls]) } return out }"""
+            const out = []; for (const [name, raw] of scenarios) { const config = resolve(raw), {clip, calls} = makeClip(config), result = await pswbShelf.clipboardPick(clip, importer); out.push([name, result, calls]) } return out }"""
         got = page.evaluate(script, [[[name, config] for name, config, _ in scenarios], t.CLIP_IMAGE])
         for (name, config, code), (seen_name, result, calls) in zip(scenarios, got):
             python_clip = None if config.get('absent') else t.ClipDouble(t.clip_resolve(config))
-            expected = web_ui_module().clipboard_pick(python_clip, t.clip_importer)
+            expected = pswb_module().clipboard_pick(python_clip, t.clip_importer)
             expected = {k: v for k, v in expected.items()}
             self.assertEqual(seen_name, name)
             self.assertEqual({k: result[k] for k in expected}, expected, name)
@@ -5945,13 +5954,13 @@ class ClipboardBrowserTests(PageCase):
 
     def test_shelf_mode_and_limits_equal_pythons(self):
         t = self.t
-        w = web_ui_module()
+        w = pswb_module()
         page = self.page('shelf.html')
         configs = [{"text": "  a memo \n"}, {"text": "data:image/png;base64,!!!", "items": [t.clip_binary()]}, {"text": t.CLIP_URI}, {"text": "memo", "items": [t.clip_binary()]}, {"textError": "NotAllowedError", "items": [t.clip_binary()]},
                    {"text": "memo", "readError": "NotAllowedError"}, {"text": "memo", "items": [t.clip_binary(t.CLIP_IMAGE, "image/jpeg")]}, {"textError": "NotAllowedError", "readError": "NotAllowedError"}, {}, {"noText": True, "noRead": True},
                    {"text": "memo", "noRead": True}, {"noText": True, "items": [t.clip_binary()]}]
         script = "async ([configs, png, limits]) => { " + (self.DOUBLE % json.dumps(t.CLIP_IMAGE)) + """
-            const out = []; for (const config of configs) for (const limit of limits) { const {clip} = makeClip(config); out.push(await webUiShelf.clipboardPick(clip, importer, 'shelf', limit)) } return out }"""
+            const out = []; for (const config of configs) for (const limit of limits) { const {clip} = makeClip(config); out.push(await pswbShelf.clipboardPick(clip, importer, 'shelf', limit)) } return out }"""
         limits = [32 * 1024 * 1024, 0, 60, len(base64.b64decode(t.CLIP_IMAGE))]
         got = page.evaluate(script, [configs, t.CLIP_IMAGE, limits])
         index = 0
@@ -5965,14 +5974,14 @@ class ClipboardBrowserTests(PageCase):
     def test_text_rules_equal_pythons(self):
         import random
         import re
-        w = web_ui_module()
+        w = pswb_module()
         t = self.t
         page = self.page('shelf.html')
         rng = random.Random(14)
         texts = ['', ' ', 'memo', t.CLIP_IMAGE, t.CLIP_URI, t.CLIP_IMAGE + '=', ' \ufeff' + t.CLIP_URI + '\n', 'DATA:IMAGE/PNG;charset=utf-8;BASE64,' + t.CLIP_IMAGE, 'data:image/png;base64,!!!', 'data:image/gif;base64,R0lGODlh', 'data:text/plain;base64,aGk=',
                  'data:image/png,abc', 'data:image', 'data:imagex', base64.b64encode(b'ordinary text, not an image at all, just long enough').decode(), 'iVBORw0KGgo' * 3, '/9j/' * 8, 'UklGRg' * 4,
                  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'x' * 100] + t.shelf_fuzz_texts()[:200]
-        got = page.evaluate("texts => texts.map(t => { try { return {ok: webUiShelf.clipboardTextImage(t)} } catch (e) { return {error: e.code, category: e.category} } })", texts)
+        got = page.evaluate("texts => texts.map(t => { try { return {ok: pswbShelf.clipboardTextImage(t)} } catch (e) { return {error: e.code, category: e.category} } })", texts)
         for text, result in zip(texts, got):
             try:
                 expected = {'ok': w.clipboard_text_image(text)}
@@ -5985,7 +5994,7 @@ class ClipboardBrowserTests(PageCase):
         runs.append([f'entry {i}' for i in range(45)] + ['entry 20', 'entry 44', 'entry 3', 'entry 30'])        # past the 30-entry limit, then repeats from inside and outside it
         expand = lambda s: re.sub(r"@rep:(.):(\d+)", lambda m: m.group(1) * int(m.group(2)), s)
         got = page.evaluate("""runs => runs.map(run => { let entries = [], trace = []; for (const raw of run) { const text = raw.replace(/@rep:(.|..):(\\d+)/gu, (m, u, n) => u.repeat(+n));
-            const [next, outcome] = webUiShelf.sessionClipSave(entries, text); entries = next; trace.push([outcome, entries.length, entries[0] === undefined ? null : entries[0].length]) } return trace })""", runs)
+            const [next, outcome] = pswbShelf.sessionClipSave(entries, text); entries = next; trace.push([outcome, entries.length, entries[0] === undefined ? null : entries[0].length]) } return trace })""", runs)
         for run, trace in zip(runs, got):
             entries, expected = [], []
             for text in map(expand, run):
@@ -5994,10 +6003,10 @@ class ClipboardBrowserTests(PageCase):
             self.assertEqual(trace, expected)
         units = lambda s: list(__import__('struct').unpack('<%dH' % (len(s.encode('utf-16-le', 'surrogatepass')) // 2), s.encode('utf-16-le', 'surrogatepass')))
         samples = ['', 'a', 'é', 'あ', '😀', '\ud800', 'x\udc00y', 'aé あ😀', '\ud83d', '😀\ud83d']
-        got = page.evaluate("samples => samples.map(u => webUiShelf.shelfTextSize(String.fromCharCode(...u)))", [units(s) for s in samples])
+        got = page.evaluate("samples => samples.map(u => pswbShelf.shelfTextSize(String.fromCharCode(...u)))", [units(s) for s in samples])
         self.assertEqual(got, [w.shelf_text_size(s) for s in samples])
         rooms = [[c, u, s] for c in (0, 19, 20, 25) for u in (0, 100, w.SHELF_MAX_TOTAL_BYTES - 5, w.SHELF_MAX_TOTAL_BYTES) for s in (0, 5, 6, w.SHELF_MAX_TOTAL_BYTES)]
-        self.assertEqual(page.evaluate("v => v.map(a => webUiShelf.shelfRoom(...a))", rooms), [w.shelf_room(*a) for a in rooms])
+        self.assertEqual(page.evaluate("v => v.map(a => pswbShelf.shelfRoom(...a))", rooms), [w.shelf_room(*a) for a in rooms])
         blobs = [w.photo_png(3, 2, bytes(range(24))), w.photo_png(1, 1), b'\x89PNG\r\n\x1a\n' + bytes(range(256)) * 8, b'GIF89a', b'', b'\x89PNG\r\n\x1a\n']
         for data in blobs:
             for as_uri in (True, False):
@@ -6005,7 +6014,7 @@ class ClipboardBrowserTests(PageCase):
                     expected = w.png_base64_text(data, as_uri)
                 except ValueError:
                     expected = 'error'
-                self.assertEqual(page.evaluate("([d, u]) => { try { return webUiShelf.pngBase64Text(Uint8Array.from(d), u) } catch (e) { return 'error' } }", [list(data), as_uri]), expected)
+                self.assertEqual(page.evaluate("([d, u]) => { try { return pswbShelf.pngBase64Text(Uint8Array.from(d), u) } catch (e) { return 'error' } }", [list(data), as_uri]), expected)
 
     @staticmethod
     def press(page, selector, root='[data-ui-shelf]'):
@@ -6044,6 +6053,9 @@ class ClipboardBrowserTests(PageCase):
         self.assertEqual(status(), 'Cannot read system clipboard')
         page.evaluate("() => { Object.defineProperty(navigator, 'clipboard', {configurable: true, value: {writeText: async () => { throw new DOMException('no', 'NotAllowedError') }}}) }")
         page.click('[data-tc-list] li:first-child button')
+        self.assertEqual(status(), 'Copied to system clipboard')                               # copyText's fallback copies
+        page.evaluate("() => { document.execCommand = () => false }")                         # and when that is refused too
+        page.click('[data-tc-list] li:first-child button')
         self.assertEqual(status(), 'Cannot copy to system clipboard')
         for number in range(35):
             page.fill('#tempclip-input', f'entry {number}')
@@ -6056,7 +6068,7 @@ class ClipboardBrowserTests(PageCase):
 
     def test_the_shelf_reads_the_clipboard_and_keeps_its_item_limit(self):
         t = self.t
-        w = web_ui_module()
+        w = pswb_module()
         page = self.page('shelf.html')
         status = lambda: page.inner_text('[data-shelf-status]')
         count = lambda: int(page.get_attribute('[data-ui-shelf]', 'data-items'))
@@ -6138,7 +6150,7 @@ class ClipboardBrowserTests(PageCase):
     def test_the_photo_page_reads_the_clipboard_and_hands_a_png_back_as_base64(self):
         import io
         t = self.t
-        w = web_ui_module()
+        w = pswb_module()
         from PIL import Image
         photo = self.page('photo.html')
         status = lambda p: p.inner_text('[data-status]')
@@ -6204,7 +6216,7 @@ class ClipboardBrowserTests(PageCase):
         self.assertEqual(phase(photo), 'success')
 
 
-def web_ui_module():
+def pswb_module():
     import pysaiyanweboo
     return pysaiyanweboo
 
@@ -6235,7 +6247,7 @@ class PlaygroundBrowserTests(PageCase):
         return page
 
     def test_the_pages_rules_equal_pythons(self):
-        w = web_ui_module()
+        w = pswb_module()
         rng = random.Random(20261103)
         page = self.page()
         actions = []
@@ -6245,8 +6257,8 @@ class PlaygroundBrowserTests(PageCase):
                 kind = rng.choice(['increment', 'decrement', 'change', 'restore', 'undo', 'reset', 'step', 'step'])
                 run.append([kind, rng.choice([1, 5, 10, 2, 0, -3]) if kind == 'step' else rng.randint(-150, 150) if kind in ('change', 'restore') else None])
             actions.append(run)
-        got = page.evaluate("""runs => runs.map(run => { let s = webUiPlayground.counterState(); const seen = [s];
-            for (const [kind, value] of run) { s = webUiPlayground.counterApply(s, kind, value === null ? undefined : value); seen.push(s) } return seen })""", actions)
+        got = page.evaluate("""runs => runs.map(run => { let s = pswbPlayground.counterState(); const seen = [s];
+            for (const [kind, value] of run) { s = pswbPlayground.counterApply(s, kind, value === null ? undefined : value); seen.push(s) } return seen })""", actions)
         for run, seen in zip(actions, got):
             state, expected = w.counter_state(), [w.counter_state()]
             for kind, value in run:
@@ -6254,14 +6266,14 @@ class PlaygroundBrowserTests(PageCase):
                 expected.append(state)
             self.assertEqual(seen, expected)
         counters = list(range(-105, 106))
-        self.assertEqual(page.evaluate("c => c.map(n => [webUiPlayground.counterEffect(n), webUiPlayground.counterLabel(n), webUiPlayground.counterStatusKey(n)])", counters),
+        self.assertEqual(page.evaluate("c => c.map(n => [pswbPlayground.counterEffect(n), pswbPlayground.counterLabel(n), pswbPlayground.counterStatusKey(n)])", counters),
                          [[w.counter_effect(n), w.counter_label(n), w.counter_status_key(n)] for n in counters])
         held = [0, 1, 349, 349.5, 350, 419, 419.5, 420, 489, 490, 1000, 1049.5, 5000, 123456]
-        self.assertEqual(page.evaluate("h => h.flatMap(ms => [1, 2, 4, 0].map(b => [webUiPlayground.holdRepeatCount(ms, b), webUiPlayground.holdSwallowsClick(ms, b)]))", held),
+        self.assertEqual(page.evaluate("h => h.flatMap(ms => [1, 2, 4, 0].map(b => [pswbPlayground.holdRepeatCount(ms, b), pswbPlayground.holdSwallowsClick(ms, b)]))", held),
                          [[w.hold_repeat_count(ms, buttons=b), w.hold_swallows_click(ms, buttons=b)] for ms in held for b in (1, 2, 4, 0)])
         seeds = [0, 1, 7, 11, 13, 17, 4294967295, 123456789] + [rng.randrange(2 ** 32) for _ in range(30)]
-        self.assertEqual(page.evaluate("(seeds) => seeds.map(s => webUiPlayground.ironySequence(s, 300, 20))", seeds), [w.irony_sequence(s, 300) for s in seeds])
-        self.assertEqual(page.evaluate("() => [[2, 0.7, 1], [20, 0.123, 19], [20, 0.9999, 0]].map(([n, u, c]) => [webUiPlayground.ironyNext(n, c, u), webUiPlayground.ironyNext(1, 0, u), webUiPlayground.ironyNext(n, null, u)])"),
+        self.assertEqual(page.evaluate("(seeds) => seeds.map(s => pswbPlayground.ironySequence(s, 300, 20))", seeds), [w.irony_sequence(s, 300) for s in seeds])
+        self.assertEqual(page.evaluate("() => [[2, 0.7, 1], [20, 0.123, 19], [20, 0.9999, 0]].map(([n, u, c]) => [pswbPlayground.ironyNext(n, c, u), pswbPlayground.ironyNext(1, 0, u), pswbPlayground.ironyNext(n, null, u)])"),
                          [[w.irony_next(n, c, u), w.irony_next(1, 0, u), w.irony_next(n, None, u)] for n, u, c in ((2, 0.7, 1), (20, 0.123, 19), (20, 0.9999, 0))])
         drops = []
         for _ in range(3000):
@@ -6271,13 +6283,13 @@ class PlaygroundBrowserTests(PageCase):
             hx, hy = left + rng.uniform(0, max(cw - hw, 0)), top + rng.uniform(0, max(ch - hh, 0))
             drops.append([[width, height], [left, top, left + cw, top + ch], [hx, hy, hx + hw, hy + hh] if rng.random() > 0.05 else None])
         drops += [[[800, 544], [140, 172, 660, 372], [376, 180, 424, 212]], [[800, 544], None, None], [[100, 100], [-20, -20, 100, 100], [-30, -30, 90, 90]], [[100, 100], [100, 0, 200, 50], [100, 0, 148, 32]]]
-        got = page.evaluate("d => d.map(([a, c, h]) => webUiPlayground.ironyDrop(a, c, h))", drops)
+        got = page.evaluate("d => d.map(([a, c, h]) => pswbPlayground.ironyDrop(a, c, h))", drops)
         self.assertEqual(got, [w.irony_drop(a, c, h) for a, c, h in drops])
         self.assertGreater(sum(g['action'] == 'snap' for g in got), 200)
         self.assertGreater(sum(g['action'] == 'spawn' for g in got), 200)
 
     def test_the_counter_page_follows_the_controller(self):
-        w = web_ui_module()
+        w = pswb_module()
         page = self.page()
         value, label, status = page.locator('[data-counter-value]'), page.locator('[data-counter-label]'), page.locator('[data-counter-status]')
         increase, decrease, reset, undo = (page.locator(f'[data-counter-{n}]') for n in ('increment', 'decrement', 'reset', 'undo'))
@@ -6395,7 +6407,7 @@ class PlaygroundBrowserTests(PageCase):
         self.fail(f'never settled: {self.card_state(page)}')
 
     def test_the_irony_card_keeps_its_message_and_its_dragged_position(self):
-        w = web_ui_module()
+        w = pswb_module()
         sequence = w.irony_sequence(self.SEED, 3)
         page = self.page()
         first = self.card_state(page)
@@ -6407,7 +6419,7 @@ class PlaygroundBrowserTests(PageCase):
         self.assertEqual((moved['text'], moved['index']), (first['text'], first['index']))
 
     def test_moving_the_card_fully_outside_spawns_a_different_message(self):
-        w = web_ui_module()
+        w = pswb_module()
         sequence = w.irony_sequence(self.SEED, 3)
         page = self.page()
         first = self.card_state(page)
@@ -6431,7 +6443,7 @@ class PlaygroundBrowserTests(PageCase):
             page.close()
 
     def test_the_new_irony_button_walks_the_same_sequence(self):
-        w = web_ui_module()
+        w = pswb_module()
         sequence = w.irony_sequence(self.SEED, 6)
         page = self.page()
         seen = [self.card_state(page)['index']]
@@ -6466,10 +6478,10 @@ class ReportBrowserTests(PageCase):
         page = self.page()
         strings = ['', 'abc', 'a' * 55, 'a' * 56, 'a' * 57, 'a' * 63, 'a' * 64, 'a' * 65, 'a' * 119, 'a' * 120, 'é' * 100, '😀' * 70, 'The quick brown fox jumps over the lazy dog', 'x' * 70000]
         strings += [''.join(rng.choice('abcXYZ 0123é😀\n<>&"') for _ in range(rng.randint(0, 400))) for _ in range(300)]
-        got = page.evaluate("s => s.map(x => webUiReport.sha256Hex(x))", strings)
+        got = page.evaluate("s => s.map(x => pswbReport.sha256Hex(x))", strings)
         self.assertEqual(got, [hashlib.sha256(s.encode()).hexdigest() for s in strings])
         raw = [bytes(rng.randrange(256) for _ in range(n)) for n in (0, 1, 55, 56, 64, 200, 1000)]
-        self.assertEqual(page.evaluate("b => b.map(x => webUiReport.sha256Hex(Uint8Array.from(x)))", [list(b) for b in raw]), [hashlib.sha256(b).hexdigest() for b in raw])
+        self.assertEqual(page.evaluate("b => b.map(x => pswbReport.sha256Hex(Uint8Array.from(x)))", [list(b) for b in raw]), [hashlib.sha256(b).hexdigest() for b in raw])
 
     def flutter_streams(self, rng):
         names = ['ok', 'works', 'loading test/a_test.dart', 'x < y & "z"', 'ünï 😀', 'known gap', 'multi\nline', 'cr\rname', 'tab\tname', '']
@@ -6521,11 +6533,11 @@ class ReportBrowserTests(PageCase):
         return streams
 
     def test_the_flutter_tally_and_the_conversion_equal_python(self):
-        w = web_ui_module()
+        w = pswb_module()
         rng = random.Random(20261103)
         streams = self.flutter_streams(rng)
         page = self.page()
-        got = page.evaluate(self.JS_TRY + "streams => streams.map(s => [webUiReport.flutterOutcomes(s), tryit(() => webUiReport.flutterMachineJunit(s)), tryit(() => webUiReport.reportRead(s))])", streams)
+        got = page.evaluate(self.JS_TRY + "streams => streams.map(s => [pswbReport.flutterOutcomes(s), tryit(() => pswbReport.flutterMachineJunit(s)), tryit(() => pswbReport.reportRead(s))])", streams)
         converted = 0
         for text, (counts, junit, read) in zip(streams, got):
             self.assertEqual(counts, w.flutter_outcomes(text), text)
@@ -6616,12 +6628,12 @@ class ReportBrowserTests(PageCase):
         return docs + broken + fixed
 
     def test_junit_reading_equals_python(self):
-        w = web_ui_module()
+        w = pswb_module()
         rng = random.Random(20261103)
         docs = self.junit_documents(rng)
         page = self.page()
-        got = page.evaluate(self.JS_TRY + """docs => docs.map(d => [tryit(() => webUiReport.junitCases(d)), tryit(() => webUiReport.junitReport(d, true)), tryit(() => webUiReport.junitReport(d, false)),
-            tryit(() => webUiReport.junitInspect(d)), tryit(() => webUiReport.junitFailureRecords(d, 'o/n', 4)), tryit(() => webUiReport.reportRead(d, null, true))])""", docs)
+        got = page.evaluate(self.JS_TRY + """docs => docs.map(d => [tryit(() => pswbReport.junitCases(d)), tryit(() => pswbReport.junitReport(d, true)), tryit(() => pswbReport.junitReport(d, false)),
+            tryit(() => pswbReport.junitInspect(d)), tryit(() => pswbReport.junitFailureRecords(d, 'o/n', 4)), tryit(() => pswbReport.reportRead(d, null, true))])""", docs)
         parsed = 0
         for doc, (cases, report_m, report, inspect, records, read) in zip(docs, got):
             self.assertEqual(cases, self.attempt(w.junit_cases, doc), doc[:300])
@@ -6635,7 +6647,7 @@ class ReportBrowserTests(PageCase):
         self.assertGreater(len(docs) - parsed, 100, 'the malformed and rejected documents are covered too')
 
     def test_history_ledger_and_attempts_equal_python(self):
-        w = web_ui_module()
+        w = pswb_module()
         rng = random.Random(7)
         page = self.page()
         def rec(i):
@@ -6647,8 +6659,8 @@ class ReportBrowserTests(PageCase):
         jsonl = ['\n'.join(json.dumps(r) for r in s) for s in sets[:40]] + ['{broken', json.dumps(sets[1][0] if sets[1] else {}) + '\n\n   \n{x', '']
         options = [dict(commit_sha='a' * 40, run_id='42'), dict(commit_sha='A' * 40, run_id='7', previous_commit_sha='b' * 40, previous_run_id='6'), dict(commit_sha='zz', run_id='1'), dict(commit_sha='a' * 40, run_id='x'),
                    dict(commit_sha='a' * 40, run_id='1', previous_commit_sha='short'), dict(commit_sha='a' * 40, run_id='1', previous_run_id='-')]
-        got = page.evaluate(self.JS_TRY + """([sets, bad, jsonl, options]) => ({load: [...sets, ...bad].map(s => tryit(() => webUiReport.junitHistoryLoad(s))), jsonl: jsonl.map(s => tryit(() => webUiReport.junitHistoryLoad(s))),
-            compare: sets.slice(0, 120).map((s, i) => tryit(() => webUiReport.junitHistory(webUiReport.junitHistoryLoad(s), webUiReport.junitHistoryLoad(sets[(i * 7 + 1) % sets.length]), options[i % options.length])))})""",
+        got = page.evaluate(self.JS_TRY + """([sets, bad, jsonl, options]) => ({load: [...sets, ...bad].map(s => tryit(() => pswbReport.junitHistoryLoad(s))), jsonl: jsonl.map(s => tryit(() => pswbReport.junitHistoryLoad(s))),
+            compare: sets.slice(0, 120).map((s, i) => tryit(() => pswbReport.junitHistory(pswbReport.junitHistoryLoad(s), pswbReport.junitHistoryLoad(sets[(i * 7 + 1) % sets.length]), options[i % options.length])))})""",
                            [sets, bad, jsonl, options])
         for s, g in zip(sets + bad, got['load']):
             self.assertEqual(g, self.attempt(w.junit_history_load, s))
@@ -6663,14 +6675,14 @@ class ReportBrowserTests(PageCase):
         attempts = [[{'exit_code': a, 'failures': [{'kind': rng.choice(['failure', 'error']), 'message_sha256': rng.choice(['a' * 64, 'b' * 64, 'c' * 64])} for _ in range(rng.randint(0, 3))]} for a in rng.choice([[1], [0], [1, 0], [1, 1], [0, 0]])]
                     for _ in range(80)]
         ledgers = [None, {'schema': 'failure-patterns/1', 'patterns': {}}, {'schema': 'x', 'patterns': {}}, {'schema': 'failure-patterns/1', 'patterns': []}, [], {'schema': 'failure-patterns/1', 'patterns': {'node:failure:' + 'a' * 64: {'runner': 'node', 'kind': 'failure', 'message_sha256': 'a' * 64, 'occurrences': 3}}}]
-        got = page.evaluate(self.JS_TRY + """([attempts, ledgers]) => ({ledger: attempts.map((a, i) => tryit(() => webUiReport.failureLedgerUpdate(ledgers[i % ledgers.length], 'node', a))),
-            history: attempts.map(a => webUiReport.attemptHistory('deno', ['a.ts'], a))})""", [attempts, ledgers])
+        got = page.evaluate(self.JS_TRY + """([attempts, ledgers]) => ({ledger: attempts.map((a, i) => tryit(() => pswbReport.failureLedgerUpdate(ledgers[i % ledgers.length], 'node', a))),
+            history: attempts.map(a => pswbReport.attemptHistory('deno', ['a.ts'], a))})""", [attempts, ledgers])
         for i, (a, g) in enumerate(zip(attempts, got['ledger'])):
             self.assertEqual(g, self.attempt(w.failure_ledger_update, ledgers[i % len(ledgers)], 'node', a))
         for a, g in zip(attempts, got['history']):
             self.assertEqual(g, w.attempt_history('deno', ['a.ts'], a))
         many = [{'failures': [{'kind': 'failure', 'message_sha256': f'{i:064x}'} for i in range(501)]}]
-        self.assertEqual(page.evaluate(self.JS_TRY + "m => tryit(() => webUiReport.failureLedgerUpdate(null, 'node', m))", many), self.attempt(w.failure_ledger_update, None, 'node', many))
+        self.assertEqual(page.evaluate(self.JS_TRY + "m => tryit(() => pswbReport.failureLedgerUpdate(null, 'node', m))", many), self.attempt(w.failure_ledger_update, None, 'node', many))
 
     JUNIT = '<testsuite><testcase classname="tests.A" name="test_ok"/><testcase classname="tests.A" name="test_bad[1]"><failure message="SECRET_TOKEN">trace</failure></testcase><testcase name="gap"><skipped message="known: x"/></testcase></testsuite>'
 
@@ -6768,7 +6780,7 @@ class McpBrowserTests(PageCase):
         return {self.META: version or self.CURRENT, 'io.modelcontextprotocol/clientInfo': {'name': 'test', 'version': '0'}, 'io.modelcontextprotocol/clientCapabilities': {}}
 
     def modern(self, rng, rid):
-        w = web_ui_module()
+        w = pswb_module()
         method = rng.choice(['server/discover', 'tools/list', 'tools/call', 'tools/call', 'resources/list', 'resources/read', 'prompts/list', 'prompts/get', 'ping', 'totally/unknown', 'notifications/initialized'])
         name = {'tools/call': rng.choice(['echo', 'echo', 'other', 'エコー', ' echo ', '=?base64?YQ==?=']), 'prompts/get': rng.choice(['greet', 'nope']), 'resources/read': rng.choice(['demo://readme', 'demo://x'])}.get(method)
         params = {'_meta': self.meta(rng)}
@@ -6849,7 +6861,7 @@ class McpBrowserTests(PageCase):
         return headers, body
 
     def script(self, rng, size, sessions):
-        w = web_ui_module()
+        w = pswb_module()
         requests = []
         for rid in range(1, size + 1):
             kind = rng.random()
@@ -6872,11 +6884,11 @@ class McpBrowserTests(PageCase):
         return requests
 
     def test_every_request_gets_the_same_answer_as_pythons_server(self):
-        w = web_ui_module()
+        w = pswb_module()
         rng = random.Random(20261103)
         page = self.page()
         scripts = [self.script(rng, 70, [f'sess-{i}' for i in range(1, 6)]) for _ in range(120)]
-        got = page.evaluate("""scripts => scripts.map(script => { let n = 0; const routes = new webUiMcp.McpRoutes(new webUiMcp.McpFoundation(() => 'sess-' + (++n)), {clock: () => 1789387200});
+        got = page.evaluate("""scripts => scripts.map(script => { let n = 0; const routes = new pswbMcp.McpRoutes(new pswbMcp.McpFoundation(() => 'sess-' + (++n)), {clock: () => 1789387200});
             return script.map(r => routes.handle(r.method, r.path, r.headers, r.body)) })""", scripts)
         statuses, nonempty = {}, 0
         for script, answers in zip(scripts, got):
@@ -6893,11 +6905,11 @@ class McpBrowserTests(PageCase):
         self.assertGreater(nonempty, 2000, 'sessions get opened often enough for the legacy paths to be reached')
 
     def test_the_in_process_transport_and_the_client_demos_agree(self):
-        w = web_ui_module()
+        w = pswb_module()
         page = self.page()
         got = page.evaluate("""() => { const out = {}; for (const which of ['legacy', 'modern']) for (const kind of ['routes', 'foundation']) { let n = 0;
-            const handler = new webUiMcp.McpFoundation(() => 'sess-' + (++n)), transport = kind === 'routes' ? webUiMcp.mcpInProcess(new webUiMcp.McpRoutes(handler)) : webUiMcp.mcpFoundationTransport(handler),
-            client = new webUiMcp.McpClient(transport, 'cn', 'cv'); out[which + ':' + kind] = which === 'legacy' ? client.runEchoDemo('ünï 😀') : client.runModernEchoDemo('ünï 😀') } return out }""")
+            const handler = new pswbMcp.McpFoundation(() => 'sess-' + (++n)), transport = kind === 'routes' ? pswbMcp.mcpInProcess(new pswbMcp.McpRoutes(handler)) : pswbMcp.mcpFoundationTransport(handler),
+            client = new pswbMcp.McpClient(transport, 'cn', 'cv'); out[which + ':' + kind] = which === 'legacy' ? client.runEchoDemo('ünï 😀') : client.runModernEchoDemo('ünï 😀') } return out }""")
         for which in ('legacy', 'modern'):
             for kind in ('routes', 'foundation'):
                 counter = iter(range(1, 100))
@@ -6920,9 +6932,9 @@ class McpBrowserTests(PageCase):
     ]
 
     def test_the_client_checks_what_a_server_sends_the_same_way(self):
-        w = web_ui_module()
+        w = pswb_module()
         page = self.page()
-        got = page.evaluate("""canned => canned.map(([status, headers, body]) => { const client = new webUiMcp.McpClient(() => ({status_code: status, headers, body}));
+        got = page.evaluate("""canned => canned.map(([status, headers, body]) => { const client = new pswbMcp.McpClient(() => ({status_code: status, headers, body}));
             const init = client.initialize(), s1 = client.sessionId, pv = client.protocolVersion, second = client.listTools(), note = client.notifyInitialized(); return [init, s1, pv, second, note, client.sessionId] })""", self.CANNED)
         for (status, headers, body), seen in zip(self.CANNED, got):
             client = w.McpClient(lambda h, b, status=status, headers=headers, body=body: {'status_code': status, 'headers': headers, 'body': body})
@@ -6931,20 +6943,20 @@ class McpBrowserTests(PageCase):
             self.assertEqual(seen, expected, (status, headers, body))
 
     def test_header_names_pkce_session_ids_and_oauth_documents_equal_python(self):
-        w = web_ui_module()
+        w = pswb_module()
         rng = random.Random(77)
         page = self.page()
         pieces = ['a', 'echo', 'demo://readme', ' ', '  x ', '=?', '?=', '=?base64?', 'YQ==', '!!!', '/w==', 'エコー', '😀', '\t', '\x7f', 'é', '=?base64?YQ==?=', '=?notbase64?YQ==?=', '=?base64?YQ?=', '=?base64?Y=Q=?=', '4pyT', '﻿']
         names = [''.join(rng.choice(pieces) for _ in range(rng.randint(0, 5))) for _ in range(800)] + pieces
-        got = page.evaluate(self.JS_TRY + "names => names.map(n => { const e = webUiMcp.mcpHeaderEncode(n); return [webUiMcp.mcpHeaderNeedsEncoding(n), e, webUiMcp.mcpHeaderDecode(e), webUiMcp.mcpHeaderDecode(n), tryit(() => webUiMcp.mcpStreamableHeaders({name: n, method: 'm'}))] })", names)
+        got = page.evaluate(self.JS_TRY + "names => names.map(n => { const e = pswbMcp.mcpHeaderEncode(n); return [pswbMcp.mcpHeaderNeedsEncoding(n), e, pswbMcp.mcpHeaderDecode(e), pswbMcp.mcpHeaderDecode(n), tryit(() => pswbMcp.mcpStreamableHeaders({name: n, method: 'm'}))] })", names)
         for name, seen in zip(names, got):
             encoded = w.mcp_header_encode(name)
             self.assertEqual(seen, [w.mcp_header_needs_encoding(name), encoded, w.mcp_header_decode(encoded), w.mcp_header_decode(name),
                                     {'ok': w.mcp_streamable_headers(name=name, method='m')}], name)
         verifiers = ['dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk', '', 'a', 'ü' * 40] + [''.join(rng.choice('abcXYZ019-._~') for _ in range(rng.randint(43, 128))) for _ in range(60)]
-        self.assertEqual(page.evaluate("v => v.map(x => webUiMcp.pkceChallengeS256(x))", verifiers), [w.pkce_challenge_s256(x) for x in verifiers])
+        self.assertEqual(page.evaluate("v => v.map(x => pswbMcp.pkceChallengeS256(x))", verifiers), [w.pkce_challenge_s256(x) for x in verifiers])
         seeds = [0, 1, 42, 4294967295] + [rng.randrange(2 ** 32) for _ in range(20)]
-        self.assertEqual(page.evaluate(self.JS_TRY + "s => s.map(seed => [webUiMcp.mcpSessionId(webUiMcp.mulberry32(seed)), webUiMcp.mcpSessionId(webUiMcp.mulberry32(seed), 5), tryit(() => webUiMcp.pkcePair(webUiMcp.mulberry32(seed), 43 + seed % 86)), tryit(() => webUiMcp.pkcePair(webUiMcp.mulberry32(seed), 42))])", seeds),
+        self.assertEqual(page.evaluate(self.JS_TRY + "s => s.map(seed => [pswbMcp.mcpSessionId(pswbMcp.mulberry32(seed)), pswbMcp.mcpSessionId(pswbMcp.mulberry32(seed), 5), tryit(() => pswbMcp.pkcePair(pswbMcp.mulberry32(seed), 43 + seed % 86)), tryit(() => pswbMcp.pkcePair(pswbMcp.mulberry32(seed), 42))])", seeds),
                          [[w.mcp_session_id(w.mulberry32(s).__next__), w.mcp_session_id(w.mulberry32(s).__next__, 5), {'ok': w.pkce_pair(w.mulberry32(s).__next__, 43 + s % 86)}, {'error': 'verifier_length must be 43..128'}] for s in seeds])
 
         def tokens():
@@ -6962,7 +6974,7 @@ class McpBrowserTests(PageCase):
                 out.append([header, rng.choice(['x', 'y', 'http://a', 'ü'])])
             return out
         cases = tokens()
-        self.assertEqual(page.evaluate("c => c.map(([h, a]) => webUiMcp.bearerInspect(h, a, 1789387200))", cases), [w.bearer_inspect(h, a, self.NOW) for h, a in cases])
+        self.assertEqual(page.evaluate("c => c.map(([h, a]) => pswbMcp.bearerInspect(h, a, 1789387200))", cases), [w.bearer_inspect(h, a, self.NOW) for h, a in cases])
         statuses = {w.bearer_inspect(h, a, self.NOW)['status'] for h, a in cases}
         self.assertEqual(statuses, {'missing', 'malformed', 'expired', 'wrong_audience', 'ok'})
 
@@ -6983,7 +6995,7 @@ class McpBrowserTests(PageCase):
                 out.append(doc)
             return out
         servers, resources = documents('server'), documents('resource')
-        got = page.evaluate(self.JS_TRY + "([s, r]) => [s.map(d => tryit(() => webUiMcp.oauthServerMetadata(d))), r.map(d => tryit(() => webUiMcp.oauthResourceMetadata(d)))]", [servers, resources])
+        got = page.evaluate(self.JS_TRY + "([s, r]) => [s.map(d => tryit(() => pswbMcp.oauthServerMetadata(d))), r.map(d => tryit(() => pswbMcp.oauthResourceMetadata(d)))]", [servers, resources])
         self.assertEqual(got[0], [self.attempt(w.oauth_server_metadata, d) for d in servers])
         self.assertEqual(got[1], [self.attempt(w.oauth_resource_metadata, d) for d in resources])
         self.assertGreater(sum('ok' in g for g in got[0]), 80)
@@ -6992,7 +7004,7 @@ class McpBrowserTests(PageCase):
         self.assertGreater(sum('error' in g for g in got[1]), 80)
 
     def test_json_rpc_parsing_equals_python(self):
-        w = web_ui_module()
+        w = pswb_module()
         rng = random.Random(5)
         page = self.page()
         values = [None, 1, 'a', True, [], {}, {'code': -1, 'message': 'm'}, {'code': '1', 'message': 'm'}, {'code': 1}, {'message': 'm'}, {'code': 1, 'message': 'm', 'data': {'k': [1]}}, {'x': 1}]
@@ -7009,7 +7021,7 @@ class McpBrowserTests(PageCase):
                 if rng.random() < 0.55 or key == 'jsonrpc':
                     r[key] = rng.choice(options)
             responses.append([r if rng.random() > 0.05 else rng.choice([[], 'x', None, 5]), rng.choice([None, 1, 2, 'a'])])
-        got = page.evaluate(self.JS_TRY + "c => c.map(([r, id]) => tryit(() => webUiMcp.rpcResponseParse(r, id)))", responses)
+        got = page.evaluate(self.JS_TRY + "c => c.map(([r, id]) => tryit(() => pswbMcp.rpcResponseParse(r, id)))", responses)
         self.assertEqual(got, [self.attempt(w.rpc_response_parse, r, i) for r, i in responses])
         self.assertGreater(sum('ok' in g for g in got), 60)
         requests = []
@@ -7021,7 +7033,7 @@ class McpBrowserTests(PageCase):
             requests.append(json.dumps(r))
         raws = requests + ['{"jsonrpc":"2.0","method":"a"}', '{"jsonrpc":"2.0","id":3,"method":"a","params":[1]}', '{broken', '', '[]', 'null', '"s"', '{"jsonrpc":"2.0","method":"a","x":NaN}',
                                                            '{"jsonrpc":"2.0","method":"","id":1}', '{"jsonrpc":"2.0","id":null,"method":"a"}'] + [r for r, _ in responses[200:300] if isinstance(r, dict)]
-        got = page.evaluate("c => c.map(r => webUiMcp.rpcRequestParse(r))", raws)
+        got = page.evaluate("c => c.map(r => pswbMcp.rpcRequestParse(r))", raws)
         self.assertEqual(got, [w.rpc_request_parse(r) for r in raws])
         self.assertGreater(sum(g is not None for g in got), 40)
 
@@ -7087,7 +7099,7 @@ class McpBrowserTests(PageCase):
         self.assertEqual(page.locator('[data-ui-mcp]').get_attribute('data-demo'), 'modern:ok')
 
     def test_the_helpers_on_the_page(self):
-        w = web_ui_module()
+        w = pswb_module()
         page = self.page()
         out = page.locator('[data-mcp-codec-out]')
         self.assertIn('Encoded: ' + w.mcp_header_encode('エコー'), out.inner_text())
@@ -7655,7 +7667,7 @@ class PatternBrowserTests(PageCase):
         page.wait_for_selector('[data-patterns-ready]')
         return page
 
-    START = """jobs => { window.__out = jobs.map(() => null); jobs.forEach(([family, request], i) => { try { Promise.resolve(webUiPatterns.patternRun(family, request)).then(ok => { window.__out[i] = {ok} },
+    START = """jobs => { window.__out = jobs.map(() => null); jobs.forEach(([family, request], i) => { try { Promise.resolve(pswbPatterns.patternRun(family, request)).then(ok => { window.__out[i] = {ok} },
         e => { window.__out[i] = {error: e.message} }) } catch (e) { window.__out[i] = {error: e.message} } }) }"""
 
     def clock_page(self):
@@ -7678,7 +7690,7 @@ class PatternBrowserTests(PageCase):
             self.fail('requests never finished')
         return page.evaluate('() => window.__out')
 
-    RUN = """jobs => jobs.map(([family, request]) => { try { return {ok: webUiPatterns.patternRun(family, request)} } catch (e) { return {error: e.message, kind: e.constructor.name} } })"""
+    RUN = """jobs => jobs.map(([family, request]) => { try { return {ok: pswbPatterns.patternRun(family, request)} } catch (e) { return {error: e.message, kind: e.constructor.name} } })"""
 
     @staticmethod
     def python_outcome(family, request):
@@ -7829,7 +7841,7 @@ class PatternBrowserTests(PageCase):
         got = page.evaluate(self.RUN, [list(x) for x in pairs])
         for (family, request), outcome in zip(pairs, got):
             self.same(family, request, self.python_outcome(family, request), outcome)
-        got = page.evaluate("""w => w.map(([s, cmd]) => { try { return {ok: webUiPatterns.patternWindowRender(webUiPatterns.patternWindowStep(s, cmd))} } catch (e) { return {error: e.message} } })""", windows)
+        got = page.evaluate("""w => w.map(([s, cmd]) => { try { return {ok: pswbPatterns.patternWindowRender(pswbPatterns.patternWindowStep(s, cmd))} } catch (e) { return {error: e.message} } })""", windows)
         for (state, command), outcome in zip(windows, got):
             try:
                 python = {'ok': pysaiyanweboo.pattern_window_render(pysaiyanweboo.pattern_window_step(state, command))}
@@ -7845,11 +7857,11 @@ class PatternBrowserTests(PageCase):
 
     def test_the_debounce_function_takes_the_timers_it_is_given(self):
         got = self.page().evaluate("""() => { const calls = new Map(); let id = 0; const seen = [];
-            const trigger = webUiPatterns.debounce(v => seen.push(v), 20, {setTimeoutFn: fn => { calls.set(++id, fn); return id }, clearTimeoutFn: key => calls.delete(key)});
+            const trigger = pswbPatterns.debounce(v => seen.push(v), 20, {setTimeoutFn: fn => { calls.set(++id, fn); return id }, clearTimeoutFn: key => calls.delete(key)});
             trigger('first'); trigger('last'); const size = calls.size; const [key, fn] = [...calls.entries()][0]; calls.delete(key); fn(); const afterFire = [...seen];
             trigger('cancelled'); trigger.cancel(); const errors = [];
-            for (const args of [[null, 1], [() => {}, -1], [() => {}, NaN]]) { try { webUiPatterns.debounce(...args) } catch (e) { errors.push(e.constructor.name + ': ' + e.message) } }
-            return {size, afterFire, left: calls.size, errors, window: webUiPatterns.virtualWindow({count: 100, itemHeight: 20, scrollTop: 200, viewportHeight: 100, overscan: 1})} }""")
+            for (const args of [[null, 1], [() => {}, -1], [() => {}, NaN]]) { try { pswbPatterns.debounce(...args) } catch (e) { errors.push(e.constructor.name + ': ' + e.message) } }
+            return {size, afterFire, left: calls.size, errors, window: pswbPatterns.virtualWindow({count: 100, itemHeight: 20, scrollTop: 200, viewportHeight: 100, overscan: 1})} }""")
         self.assertEqual(got, {'size': 1, 'afterFire': ['last'], 'left': 0, 'errors': ['TypeError: invalid debounce arguments'] * 3, 'window': {'start': 9, 'end': 16, 'topPadding': 180, 'bottomPadding': 1680}})
 
     def test_the_states_of_windows_and_collections_agree_on_every_command(self):
@@ -7864,8 +7876,8 @@ class PatternBrowserTests(PageCase):
             collections.append([{'mode': rng.choice(pysaiyanweboo.PATTERN_COLLECTION_MODES), 'items': rng.choice([['a', 'b'], ['a', 'a'], [], ['a', 1], ['a', 'b', 'c', 'd']]), 'selected': rng.choice([[], ['a'], ['z'], ['a', 'a']])},
                                 rng.choice(['select', 'toggle', 'delete', 'move-first', 'x']), rng.choice(['a', 'b', 'z'])])
         page = self.page()
-        got = page.evaluate("""([w, c]) => [w.map(([s, cmd]) => { try { return {ok: webUiPatterns.patternWindowRender(webUiPatterns.patternWindowStep(s, cmd))} } catch (e) { return {error: e.message} } }),
-            c.map(([s, cmd, item]) => { try { return {ok: webUiPatterns.patternCollectionRender(webUiPatterns.patternCollectionStep(s, cmd, item))} } catch (e) { return {error: e.message} } })]""", [windows, collections])
+        got = page.evaluate("""([w, c]) => [w.map(([s, cmd]) => { try { return {ok: pswbPatterns.patternWindowRender(pswbPatterns.patternWindowStep(s, cmd))} } catch (e) { return {error: e.message} } }),
+            c.map(([s, cmd, item]) => { try { return {ok: pswbPatterns.patternCollectionRender(pswbPatterns.patternCollectionStep(s, cmd, item))} } catch (e) { return {error: e.message} } })]""", [windows, collections])
         okay = 0
         for (state, command), outcome in zip(windows, got[0]):
             try:
@@ -7889,8 +7901,8 @@ class PatternBrowserTests(PageCase):
         words = ['Flutter', 'portable', 'search', 'the', 'And', 'a', 'x_1', 'Ａ', 'cat', 'Dog', '123', 'indexes']
         queries = [' '.join(rng.choice(words) for _ in range(rng.randint(0, 4))) + rng.choice(['', '!', '  ']) for _ in range(400)]
         docs = [[{'id': rng.choice(['d1', 'd2', 'd3']), 'text': ' '.join(rng.choice(words) for _ in range(rng.randint(0, 5)))} for _ in range(rng.randint(0, 4))] for _ in range(400)]
-        got = self.page().evaluate("""([queries, docs]) => queries.map((q, i) => [webUiPatterns.patternTokens(q), webUiPatterns.patternWithoutStopWords(webUiPatterns.patternTokens(q)), webUiPatterns.patternTextSearch(docs[i], q),
-            webUiPatterns.patternInvertedIndex(docs[i])])""", [queries, docs])
+        got = self.page().evaluate("""([queries, docs]) => queries.map((q, i) => [pswbPatterns.patternTokens(q), pswbPatterns.patternWithoutStopWords(pswbPatterns.patternTokens(q)), pswbPatterns.patternTextSearch(docs[i], q),
+            pswbPatterns.patternInvertedIndex(docs[i])])""", [queries, docs])
         for query, documents, outcome in zip(queries, docs, got):
             tokens = pysaiyanweboo.pattern_tokens(query)
             index = pysaiyanweboo.pattern_inverted_index(documents)
@@ -7912,7 +7924,7 @@ class PatternBrowserTests(PageCase):
                 return {text(): value(depth + 1) for _ in range(rng.randint(0, 4))}
             return rng.choice([None, True, False, text(), number(), number(), text()])
         values = [value() for _ in range(1500)]
-        got = self.page().evaluate("values => values.map(v => webUiPatterns.pyJson(v))", values)
+        got = self.page().evaluate("values => values.map(v => pswbPatterns.pyJson(v))", values)
         for item, text_out in zip(values, got):
             self.assertEqual(text_out, pat_canon(item), item)
 
@@ -7920,11 +7932,11 @@ class PatternBrowserTests(PageCase):
         rng = random.Random('patterns-eq')
         pool = [None, True, False, 0, 1, 2, 0.5, 2.5, '', 'a', '1', 'true', [], [1], [True], [1, 'a'], {}, {'a': 1}, {'a': True}, {'b': 1}, {'a': [1]}, {'a': [True]}, [[0]], [[False]]]
         pairs = [[rng.choice(pool), rng.choice(pool)] for _ in range(1500)]
-        got = self.page().evaluate("pairs => pairs.map(([a, b]) => webUiPatterns.pyEq(a, b))", pairs)
+        got = self.page().evaluate("pairs => pairs.map(([a, b]) => pswbPatterns.pyEq(a, b))", pairs)
         self.assertEqual(got, [a == b for a, b in pairs])
         alphabet = ['a', 'b', 'é', '日', '😀', chr(0xFFFF), chr(0x10000), chr(0xD7FF), chr(0xE000), 'Z']
         strings = [[''.join(rng.choice(alphabet) for _ in range(rng.randint(0, 4))), ''.join(rng.choice(alphabet) for _ in range(rng.randint(0, 4)))] for _ in range(1500)]
-        got = self.page().evaluate("pairs => pairs.map(([a, b]) => webUiPatterns.cmpStr(a, b))", strings)
+        got = self.page().evaluate("pairs => pairs.map(([a, b]) => pswbPatterns.cmpStr(a, b))", strings)
         self.assertEqual(got, [(a > b) - (a < b) for a, b in strings])
 
     def test_unknown_families_are_named_as_python_names_them(self):
@@ -7940,9 +7952,9 @@ class PatternBrowserTests(PageCase):
     def test_the_catalogue_is_python_catalogue(self):
         import pysaiyanweboo
         page = self.page()
-        self.assertEqual(page.evaluate("webUiPatterns.patternCatalogue()"), pysaiyanweboo.pattern_catalogue())
+        self.assertEqual(page.evaluate("pswbPatterns.patternCatalogue()"), pysaiyanweboo.pattern_catalogue())
         numbers = list(range(-2, 203))
-        got = page.evaluate("""n => n.map(x => { const out = [webUiPatterns.patternFamily(x), webUiPatterns.patternOwner(x)]; for (const c of ['navigation', 'api', 'ui', 'data']) { try { out.push(webUiPatterns.patternTheme(c, x)) } catch (e) { out.push(e.message) } } return out })""", numbers)
+        got = page.evaluate("""n => n.map(x => { const out = [pswbPatterns.patternFamily(x), pswbPatterns.patternOwner(x)]; for (const c of ['navigation', 'api', 'ui', 'data']) { try { out.push(pswbPatterns.patternTheme(c, x)) } catch (e) { out.push(e.message) } } return out })""", numbers)
         for number, outcome in zip(numbers, got):
             themes = []
             for category in ('navigation', 'api', 'ui', 'data'):
@@ -7959,7 +7971,7 @@ class PatternBrowserTests(PageCase):
         words = ['filter', 'FILTER', 'ＦＩＬＴＥＲ', 'd003', 'push', 'pop', 'ページング', 'Navigation', ' ', 'theme', 'Cupertino', 'ａｐｉ', '001', 'フィルタ', 'Json', 'a', 'の', 'xyzzy', 'Material', 'ダーク']
         queries = [[' '.join(rng.choice(words) for _ in range(rng.randint(0, 3))), rng.choice(['', '', 'navigation', 'api', 'ui', 'data', 'nope']), rng.choice(['', '', '', 'select', 'workflow', 'query', 'nope'])]
                    for _ in range(600)]
-        got = self.page().evaluate("""qs => { const rows = webUiPatterns.patternCatalogue(); return qs.map(([q, c, f]) => webUiPatterns.patternFind(rows, q, c, f).map(r => r.id)) }""", queries)
+        got = self.page().evaluate("""qs => { const rows = pswbPatterns.patternCatalogue(); return qs.map(([q, c, f]) => pswbPatterns.patternFind(rows, q, c, f).map(r => r.id)) }""", queries)
         counts = set()
         for (query, category, family), outcome in zip(queries, got):
             expected = [r['id'] for r in pysaiyanweboo.pattern_find(rows, query, category, family)]
@@ -8915,7 +8927,8 @@ class ImageStudioBrowserTests(PageCase):
         if size:
             page.set_viewport_size(size)
         self.watch(page)
-        page.on('dialog', lambda dialog: dialog.accept() if accept else dialog.dismiss())
+        page.on('dialog', lambda dialog: self.errors.append('a browser dialog: ' + dialog.message))   # it asks with the shared sheet
+        answer_sheets(page, accept)
         page.goto(self.origin + '/image-studio.html')
         page.wait_for_selector('[data-ui-imagestudio][data-ready]')
         return page
@@ -8929,7 +8942,7 @@ class ImageStudioBrowserTests(PageCase):
         page.set_input_files(selector, files=[str(folder / name)])
 
     def scene(self, page):
-        return page.evaluate('() => webUiImageStudio.app.scene')
+        return page.evaluate('() => pswbImageStudio.app.scene')
 
     def data(self, page, name):
         return page.get_attribute('#imagestudio', 'data-' + name)
@@ -8970,7 +8983,7 @@ class ImageStudioBrowserTests(PageCase):
         self.assertEqual(self.data(page, 'layers'), '0')
 
     def call(self, page, jobs):
-        studio_call = """jobs => { const S = webUiImageStudio; S.useCanvasMetrics(false); const expand = v => Array.isArray(v) ? v.map(expand) : v && typeof v === 'object' ? ('__repeat' in v ? v.__repeat[0] + v.__repeat[1].repeat(v.__repeat[2]) : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, expand(x)]))) : v;\n  return jobs.map(([fn, arg0]) => { const arg = expand(arg0); try { return {ok: (() => { switch (fn) {
+        studio_call = """jobs => { const S = pswbImageStudio; S.useCanvasMetrics(false); const expand = v => Array.isArray(v) ? v.map(expand) : v && typeof v === 'object' ? ('__repeat' in v ? v.__repeat[0] + v.__repeat[1].repeat(v.__repeat[2]) : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, expand(x)]))) : v;\n  return jobs.map(([fn, arg0]) => { const arg = expand(arg0); try { return {ok: (() => { switch (fn) {
   case 'jsnum': return String(arg); case 'jsjson': return JSON.stringify(arg); case 'heatColor': return S.heatColor(...arg); case 'matrix': return S.matrix(arg); case 'validate': return S.validate(arg);
   case 'mosaic': return [...S.mosaicRGBA(arg[0], ...arg.slice(1))]; case 'arrow': return S.arrowGeometry(...arg); case 'outputSize': return S.outputSize(...arg); case 'pngPayload': return S.pngPayload(arg);
   case 'textLayout': return S.textLayout(arg); case 'layerSVG': return S.layerSVG(arg); case 'svg': return S.svg(arg[0], undefined, arg[1]); case 'words': return S.words(arg); case 'graphemes': return S.graphemes(arg);
@@ -9136,11 +9149,11 @@ class ImageStudioBrowserTests(PageCase):
         page = self.page()
         r = random.Random('studio-sincos')
         xs = [r.uniform(-8, 8) for _ in range(4000)] + [r.uniform(0, 0.8) for _ in range(300)] + [i * math.pi / 6 for i in range(-12, 13)] + [0, 1e-9, math.pi / 2, -math.pi / 2, math.pi, 2 * math.pi, 8, -8, 2.5, -2.5]
-        got = page.evaluate('xs => xs.map(x => [webUiImageStudio.sin(x), webUiImageStudio.cos(x)])', xs)
+        got = page.evaluate('xs => xs.map(x => [pswbImageStudio.sin(x), pswbImageStudio.cos(x)])', xs)
         self.assertEqual([[w.studio_sin(x), w.studio_cos(x)] for x in xs], got)
         for x in (8.5, -9, 100, 1e6):
-            self.assertEqual(page.evaluate('x => { try { webUiImageStudio.sin(x) } catch (e) { return e.message } }', x), '角度が大きすぎます')
-            self.assertEqual(page.evaluate('x => { try { webUiImageStudio.cos(x) } catch (e) { return e.message } }', x), '角度が大きすぎます')
+            self.assertEqual(page.evaluate('x => { try { pswbImageStudio.sin(x) } catch (e) { return e.message } }', x), '角度が大きすぎます')
+            self.assertEqual(page.evaluate('x => { try { pswbImageStudio.cos(x) } catch (e) { return e.message } }', x), '角度が大きすぎます')
             with self.assertRaises(w.StudioError):
                 w.studio_sin(x)
 
@@ -9216,7 +9229,7 @@ class ImageStudioBrowserTests(PageCase):
         self.assertGreater(sum('error' in e for e in expect), 40)
         self.assertGreater(sum('ok' in e for e in expect), 40)
         # the sizes of the hand-off, the history and the workspace file, built in the page
-        heavy = page.evaluate("""() => { const S = webUiImageStudio, limit = 32 * 1024 * 1024, out = {}, sig = [137, 80, 78, 71, 13, 10, 26, 10], tried = f => { try { return {ok: f()} } catch (e) { return {error: e.message} } };
+        heavy = page.evaluate("""() => { const S = pswbImageStudio, limit = 32 * 1024 * 1024, out = {}, sig = [137, 80, 78, 71, 13, 10, 26, 10], tried = f => { try { return {ok: f()} } catch (e) { return {error: e.message} } };
             const png = n => { const a = new Uint8Array(n); a.set(sig); return a };
             out.payload = [limit, limit + 1, 8, 7].map(n => { const r = tried(() => S.pngPayload(n === 7 ? png(8).subarray(0, 7) : png(n))); return r.ok ? r.ok.bytes : r.error });
             const blank = {schema: S.SCHEMA, width: 64, height: 64, background: 'none', layers: []};
@@ -9384,7 +9397,7 @@ class ImageStudioBrowserTests(PageCase):
         page.mouse.move((sx + ex) / 2, (sy + ey) / 2)
         page.mouse.move(ex, ey)
         page.mouse.up()
-        page.wait_for_function('() => webUiImageStudio.app.history.index === 3')
+        page.wait_for_function('() => pswbImageStudio.app.history.index === 3')
         moved = self.scene(page)['layers'][0]
         self.assertAlmostEqual(moved['x'] - rect['x'], 120, delta=2)
         self.assertAlmostEqual(moved['y'] - rect['y'], 80, delta=2)
@@ -9396,7 +9409,7 @@ class ImageStudioBrowserTests(PageCase):
         page.mouse.move(hx + 40, hy + 24)
         page.mouse.move(hx + 80, hy + 48)
         page.mouse.up()
-        page.wait_for_function('() => webUiImageStudio.app.history.index === 4')
+        page.wait_for_function('() => pswbImageStudio.app.history.index === 4')
         bigger = self.scene(page)['layers'][0]
         scale = self.at(page, 1, 0)[0] - self.at(page, 0, 0)[0]
         self.assertAlmostEqual(bigger['w'] - moved['w'], 80 / scale, delta=2)
@@ -9426,7 +9439,7 @@ class ImageStudioBrowserTests(PageCase):
             hx = layer['x'] + layer['w'] / 2 + math.cos(math.radians(angle)) * (handle[0] / 2) - math.sin(math.radians(angle)) * (handle[1] / 2)
             hy = layer['y'] + layer['h'] / 2 + math.sin(math.radians(angle)) * (handle[0] / 2) + math.cos(math.radians(angle)) * (handle[1] / 2)
             self.drag_handle(page, (hx, hy), (hx + 60, hy + 36))
-            page.wait_for_function('l => webUiImageStudio.app.scene.layers[0].w !== l', arg=layer['w'])
+            page.wait_for_function('l => pswbImageStudio.app.scene.layers[0].w !== l', arg=layer['w'])
             after = self.scene(page)['layers'][0]
             self.assertNotEqual((after['w'], after['h']), (layer['w'], layer['h']), angle)
             before_corner, after_corner = corner(layer), corner(after)
@@ -9439,7 +9452,7 @@ class ImageStudioBrowserTests(PageCase):
         self.tool(page, 'select')
         text = self.scene(page)['layers'][0]
         self.drag_handle(page, (text['x'] + text['w'], text['y'] + text['h']), (text['x'] + text['w'] - 120, text['y'] + text['h'] - 60))
-        page.wait_for_function('s => webUiImageStudio.app.scene.layers[0].fontSize !== s', arg=text['fontSize'])
+        page.wait_for_function('s => pswbImageStudio.app.scene.layers[0].fontSize !== s', arg=text['fontSize'])
         grown = self.scene(page)['layers'][0]
         ratio = min(grown['w'] / text['w'], grown['h'] / text['h'])
         self.assertAlmostEqual(grown['fontSize'], max(4, min(512, text['fontSize'] * ratio)), places=6)
@@ -9453,18 +9466,18 @@ class ImageStudioBrowserTests(PageCase):
         self.press(page, 200, 200)
         self.tool(page, 'select')
         start = self.scene(page)['layers'][0]
-        before = page.evaluate('() => webUiImageStudio.app.history.items.length')
+        before = page.evaluate('() => pswbImageStudio.app.history.items.length')
         sx, sy = self.at(page, 260, 250)
         page.mouse.move(sx, sy)
         page.mouse.down()
         page.mouse.move(sx + 40, sy + 30)
         page.mouse.move(sx + 80, sy + 60)
-        page.wait_for_function('x => webUiImageStudio.app.scene.layers[0].x !== x', arg=start['x'])
+        page.wait_for_function('x => pswbImageStudio.app.scene.layers[0].x !== x', arg=start['x'])
         page.evaluate('() => document.querySelector("[data-is=board]").dispatchEvent(new PointerEvent("pointercancel", {bubbles: true}))')
-        page.wait_for_function('x => webUiImageStudio.app.scene.layers[0].x === x', arg=start['x'])
+        page.wait_for_function('x => pswbImageStudio.app.scene.layers[0].x === x', arg=start['x'])
         page.mouse.up()
         self.assertEqual((self.scene(page)['layers'][0]['x'], self.scene(page)['layers'][0]['y']), (start['x'], start['y']))
-        self.assertEqual(page.evaluate('() => webUiImageStudio.app.history.items.length'), before, 'nothing was recorded')
+        self.assertEqual(page.evaluate('() => pswbImageStudio.app.history.items.length'), before, 'nothing was recorded')
         self.tool(page, 'text')
         page.fill('[data-is="text"]', 'First words')
         self.press(page, 500, 400)
@@ -9524,7 +9537,7 @@ class ImageStudioBrowserTests(PageCase):
         self.assertEqual(len({l['id'] for l in scene['layers']}), 4)
         self.paint(page, lambda: page.click('[data-is="delete"]'))
         self.assertEqual(self.data(page, 'layers'), '3')
-        page.evaluate('''async () => { const s = webUiImageStudio.blank(); for (let i = 0; i < 100; i++) s.layers.push(webUiImageStudio.place('rect', 'r' + i, i, i)); await webUiImageStudio.app.replaceScene(s) }''')
+        page.evaluate('''async () => { const s = pswbImageStudio.blank(); for (let i = 0; i < 100; i++) s.layers.push(pswbImageStudio.place('rect', 'r' + i, i, i)); await pswbImageStudio.app.replaceScene(s) }''')
         self.assertEqual(self.data(page, 'layers'), '100')
         self.tool(page, 'rect')
         sx, sy = self.at(page, 10, 10)
@@ -9583,7 +9596,7 @@ class ImageStudioBrowserTests(PageCase):
         self.assertEqual(page.inner_text('[data-is="levelsout"]'), 'continuous')
         self.assertEqual(page.input_value('[data-is="levels"]'), '256', 'a continuous heatmap shows the slider at its far end')
         page.evaluate('() => { const l = document.querySelector("[data-is=levels]"); l.value = 4; l.dispatchEvent(new Event("change")) }')
-        page.wait_for_function('() => webUiImageStudio.app.scene.layers.at(-1).levels === 4')
+        page.wait_for_function('() => pswbImageStudio.app.scene.layers.at(-1).levels === 4')
         self.paint(page, lambda: page.uncheck('[data-is="labels"]'))
         self.assertFalse(self.scene(page)['layers'][-1]['labels'])
         self.paint(page, lambda: page.click('[data-is="continuous"]'))
@@ -9636,13 +9649,13 @@ class ImageStudioBrowserTests(PageCase):
         self.assertEqual(decoded.tobytes(), rgba, 'the page keeps every pixel')
         for cell, levels in ((4, 256), (3, 4), (128, 2)):
             page.evaluate('([cell, levels]) => { for (const [name, v] of [["cell", cell], ["levels", levels]]) { const e = document.querySelector(`[data-is=${name}]`); e.value = v; e.dispatchEvent(new Event("change")) } }', [cell, levels])
-            page.wait_for_function('([cell, levels]) => { const l = webUiImageStudio.app.scene.layers[0]; return l.cell === cell && l.levels === levels }', arg=[cell, levels])
-            source = page.evaluate('async () => { const s = webUiImageStudio.app.scene; return (await webUiImageStudio.app.imageSource(s))(s.layers[0]) }')
+            page.wait_for_function('([cell, levels]) => { const l = pswbImageStudio.app.scene.layers[0]; return l.cell === cell && l.levels === levels }', arg=[cell, levels])
+            source = page.evaluate('async () => { const s = pswbImageStudio.app.scene; return (await pswbImageStudio.app.imageSource(s))(s.layers[0]) }')
             got = self.pixels(base64.b64decode(source.split(',', 1)[1])).tobytes()
             self.assertEqual(got, bytes(w.studio_mosaic_rgba(rgba, 16, 12, cell, levels)), (cell, levels))
             self.assertEqual(w.studio_png_decode(base64.b64decode(source.split(',', 1)[1]))[2], got, 'the Python decoder reads what the browser wrote')
         self.assertEqual(self.scene(page)['layers'][0]['src'], layer['src'], 'the original is never rewritten')
-        plain = page.evaluate('async src => { const s = webUiImageStudio.app.scene; s.layers[0].cell = 1; s.layers[0].levels = 256; return (await webUiImageStudio.app.imageSource(s))(s.layers[0]) }', layer['src'])
+        plain = page.evaluate('async src => { const s = pswbImageStudio.app.scene; s.layers[0].cell = 1; s.layers[0].levels = 256; return (await pswbImageStudio.app.imageSource(s))(s.layers[0]) }', layer['src'])
         self.assertEqual(plain, layer['src'], 'a layer that keeps every pixel passes its own image through')
         self.paint(page, lambda: page.select_option('[data-is="sampling"]', 'smooth'))
         self.assertEqual(self.scene(page)['layers'][0]['sampling'], 'smooth')
@@ -9694,7 +9707,7 @@ class ImageStudioBrowserTests(PageCase):
         scene = w.studio_blank()
         scene.update(width=128, height=96, background='#FFFFFF')
         scene['layers'] = [{**w.studio_base_layer('rect', 'red', 0, 0, 64, 48), 'fill': '#FF0000', 'stroke': 'none', 'strokeWidth': 0}, {**w.studio_base_layer('rect', 'blue', 64, 48, 64, 48), 'fill': '#0000FF', 'stroke': 'none', 'strokeWidth': 0}]
-        page.evaluate('async s => { await webUiImageStudio.app.replaceScene(s) }', scene)
+        page.evaluate('async s => { await pswbImageStudio.app.replaceScene(s) }', scene)
         near = lambda a, b: all(abs(x - y) <= 2 for x, y in zip(a, b))
         for scale in (1, 2, 4):
             page.select_option('[data-is="scale"]', str(scale))
@@ -9707,15 +9720,15 @@ class ImageStudioBrowserTests(PageCase):
             self.assertTrue(near(image.getpixel((100 * scale, 10 * scale)), (255, 255, 255, 255)))
         page.select_option('[data-is="scale"]', '2')
         scene['background'] = 'none'
-        page.evaluate('async s => { await webUiImageStudio.app.replaceScene(s) }', scene)
+        page.evaluate('async s => { await pswbImageStudio.app.replaceScene(s) }', scene)
         scene['background'] = '#FFFFFF'
-        page.evaluate('async s => { await webUiImageStudio.app.replaceScene(s) }', scene)
+        page.evaluate('async s => { await pswbImageStudio.app.replaceScene(s) }', scene)
         edge = self.pixels(self.download(page, '[data-is="png"]')[1])
         for point, colour in (((0, 0), (255, 0, 0, 255)), ((127, 95), (255, 0, 0, 255)), ((128, 95), (255, 255, 255, 255)), ((127, 96), (255, 255, 255, 255)), ((128, 96), (0, 0, 255, 255)),
                               ((255, 191), (0, 0, 255, 255)), ((254, 190), (0, 0, 255, 255)), ((255, 0), (255, 255, 255, 255)), ((0, 191), (255, 255, 255, 255))):
             self.assertTrue(near(edge.getpixel(point), colour), (point, edge.getpixel(point), colour))
         scene['background'] = 'none'
-        page.evaluate('async s => { await webUiImageStudio.app.replaceScene(s) }', scene)
+        page.evaluate('async s => { await pswbImageStudio.app.replaceScene(s) }', scene)
         self.assertEqual(self.pixels(self.download(page, '[data-is="png"]')[1]).getpixel((200, 20)), (0, 0, 0, 0), 'a transparent background stays transparent')
         page.click('[data-is="base64"]')
         page.wait_for_function('() => document.querySelector("[data-is=b64panel]").open')
@@ -9741,7 +9754,7 @@ class ImageStudioBrowserTests(PageCase):
         download, data = self.download(page, '[data-is="jsonsave"]')
         self.assertEqual(download.suggested_filename, 'ironmate-scene.json')
         self.assertEqual(data.decode('utf-8'), w.js_json(w.studio_validate(scene), 2), 'the same text as the command line')
-        self.assertEqual(page.evaluate('() => webUiImageStudio.app.dirty'), False)
+        self.assertEqual(page.evaluate('() => pswbImageStudio.app.dirty'), False)
         _, workspace = self.download(page, '[data-is="wssave"]')
         restored = w.studio_workspace_history(workspace.decode('utf-8'))
         self.assertEqual((restored.index, len(restored.items), restored.current), (4, 5, scene))
@@ -9756,7 +9769,7 @@ class ImageStudioBrowserTests(PageCase):
         history = w.StudioHistory(other)
         history.commit(scene)
         self.paint(page, lambda: page.set_input_files('[data-is="wsopen"]', files=[{'name': 'w.json', 'mimeType': 'application/json', 'buffer': w.studio_workspace_text(history).encode()}]))
-        self.assertEqual((self.scene(page), page.evaluate('() => [webUiImageStudio.app.history.index, webUiImageStudio.app.history.items.length]')), (scene, [1, 2]))
+        self.assertEqual((self.scene(page), page.evaluate('() => [pswbImageStudio.app.history.index, pswbImageStudio.app.history.items.length]')), (scene, [1, 2]))
         before = self.scene(page)
         for field, content, message in (('jsonopen', b'{"schema": "x"}', 'シーンの形式・サイズが不正です（最大100レイヤー、4MP）'), ('jsonopen', b'{nope', None), ('wsopen', b'{"schema": "ironmate-studio-workspace/1", "items": [], "index": 0}', '作業履歴の形式が不正です'),
                                         ('wsopen', b'not json', None)):
@@ -9769,23 +9782,23 @@ class ImageStudioBrowserTests(PageCase):
         page.evaluate('() => { document.querySelector("#imagestudio").dataset.error = "" }')
         page.click('details:has([data-is="history"]) > summary')
         self.paint(page, lambda: page.click('[data-is="trim"]'))
-        self.assertEqual(page.evaluate('() => webUiImageStudio.app.history.items.length'), 1)
-        self.assertTrue(page.evaluate('() => webUiImageStudio.app.dirty'), 'trimming is an edit of the history')
+        self.assertEqual(page.evaluate('() => pswbImageStudio.app.history.items.length'), 1)
+        self.assertTrue(page.evaluate('() => pswbImageStudio.app.dirty'), 'trimming is an edit of the history')
         self.assertEqual(self.scene(page), before)
 
     def test_unsaved_work_is_flagged_for_leaving_the_page(self):
         page = self.page()
-        self.assertFalse(page.evaluate('() => webUiImageStudio.app.dirty'))
+        self.assertFalse(page.evaluate('() => pswbImageStudio.app.dirty'))
         flagged = page.evaluate('() => { const e = new Event("beforeunload", {cancelable: true}); window.dispatchEvent(e); return e.defaultPrevented }')
         self.assertFalse(flagged)
         self.paint(page, lambda: page.click('[data-is="blank"]'))
-        self.assertTrue(page.evaluate('() => webUiImageStudio.app.dirty'))
+        self.assertTrue(page.evaluate('() => pswbImageStudio.app.dirty'))
         flagged = page.evaluate('() => { const e = new Event("beforeunload", {cancelable: true}); window.dispatchEvent(e); return e.defaultPrevented }')
         self.assertTrue(flagged)
 
     def test_every_edit_marks_the_work_unsaved_and_saving_clears_it(self):
         page = self.page()
-        dirty = lambda: page.evaluate('() => webUiImageStudio.app.dirty')
+        dirty = lambda: page.evaluate('() => pswbImageStudio.app.dirty')
         self.assertFalse(dirty())
         self.blank(page)
         self.tool(page, 'rect')
@@ -9804,14 +9817,14 @@ class ImageStudioBrowserTests(PageCase):
         page.mouse.down()
         page.mouse.move(sx + 30, sy + 20)
         page.mouse.up()
-        page.wait_for_function('() => webUiImageStudio.app.dirty')
+        page.wait_for_function('() => pswbImageStudio.app.dirty')
         page.click('[data-is="jsonsave"]')
         self.assertFalse(dirty())
         page.click('details:has([data-is="history"]) > summary')
         self.paint(page, lambda: page.click('[data-is="history"] li button'))
         self.assertTrue(dirty(), 'going to an older state is an edit too')
         page.click('[data-is="jsonsave"]')
-        page.evaluate('async s => { await webUiImageStudio.app.replaceScene(s) }', self.scene(page))
+        page.evaluate('async s => { await pswbImageStudio.app.replaceScene(s) }', self.scene(page))
         self.assertTrue(dirty())
 
     def test_a_layer_moves_one_place_backward_and_forward(self):
@@ -9842,7 +9855,7 @@ class ImageStudioBrowserTests(PageCase):
             src = 'data:image/png;base64,' + base64.b64encode(png).decode('ascii')
             scene = w.studio_blank()
             scene['layers'] = [w.studio_image_layer(src, 1, 1, 'img', 1280)]
-            page.evaluate('async s => { await webUiImageStudio.app.replaceScene(s) }', scene)
+            page.evaluate('async s => { await pswbImageStudio.app.replaceScene(s) }', scene)
             self.paint(page, lambda: page.mouse.click(*self.at(page, 100, 100)))
             page.evaluate('() => { document.querySelector("#imagestudio").dataset.error = "" }')
             page.evaluate('c => { const e = document.querySelector("[data-is=cell]"); e.value = c; e.dispatchEvent(new Event("change")) }', cell)
@@ -9852,7 +9865,7 @@ class ImageStudioBrowserTests(PageCase):
         self.assertEqual(self.status(page), '画像は4MP以下にしてください')
         fits = w.studio_png_encode(2048, 2048, bytes(2048 * 2048 * 4))
         attempt(fits, 2)
-        page.wait_for_function('() => webUiImageStudio.app.scene.layers[0].cell === 2')
+        page.wait_for_function('() => pswbImageStudio.app.scene.layers[0].cell === 2')
         page.wait_for_timeout(300)
         self.assertEqual(self.data(page, 'error'), '', '4 MP exactly is drawn')
 
@@ -9896,16 +9909,16 @@ class ImageStudioBrowserTests(PageCase):
         self.press(page, 200, 200)
         self.assertEqual(page.inner_text('[data-is="selection"]'), '四角')
         self.assertTrue(page.is_checked('[data-is="labels"]'), 'the number labels box stays ticked for a layer without labels')
-        before = page.evaluate('() => webUiImageStudio.app.history.items.length')
+        before = page.evaluate('() => pswbImageStudio.app.history.items.length')
         page.click('details:has([data-is="history"]) > summary')
         page.click('[data-is="trim"]')
         page.wait_for_timeout(200)
-        self.assertEqual(page.evaluate('() => webUiImageStudio.app.history.items.length'), before, 'a dismissed question keeps the history')
+        self.assertEqual(page.evaluate('() => pswbImageStudio.app.history.items.length'), before, 'a dismissed question keeps the history')
         accepting = self.page()
         self.blank(accepting)
         accepting.click('details:has([data-is="history"]) > summary')
         self.paint(accepting, lambda: accepting.click('[data-is="trim"]'))
-        self.assertEqual(accepting.evaluate('() => webUiImageStudio.app.history.items.length'), 1)
+        self.assertEqual(accepting.evaluate('() => pswbImageStudio.app.history.items.length'), 1)
 
     def test_the_examples_and_text_measuring(self):
         import pysaiyanweboo as w
@@ -9913,16 +9926,16 @@ class ImageStudioBrowserTests(PageCase):
         self.paint(page, lambda: page.click('[data-is="stampdemo"]'))
         scene = self.scene(page)
         self.assertEqual(scene, json.loads(w.js_json(w.studio_stamp_demo_scene())))
-        self.assertEqual(page.evaluate('() => webUiImageStudio.app.history.items.length'), 2)
+        self.assertEqual(page.evaluate('() => pswbImageStudio.app.history.items.length'), 2)
         download, data = self.download(page, '[data-is="svg"]')
         self.assertTrue(self.same(data.decode('utf-8'), w.studio_svg(w.studio_stamp_demo_scene())))
         # wrapped text is measured with the installed fonts in the page and with an estimate in Python: both fit the box
         layer = {**w.studio_text_layer('a very long line of ordinary words that should wrap', 't', 0, 0, wrap=True), 'w': 200, 'fontSize': 24}
-        page.evaluate('() => webUiImageStudio.useCanvasMetrics(true)')
-        lines = page.evaluate('l => webUiImageStudio.textLayout(l)[0]', layer)
+        page.evaluate('() => pswbImageStudio.useCanvasMetrics(true)')
+        lines = page.evaluate('l => pswbImageStudio.textLayout(l)[0]', layer)
         self.assertGreater(len(lines), 1)
         self.assertEqual(''.join(lines).replace(' ', ''), layer['text'].replace(' ', ''))
-        self.assertTrue(all(page.evaluate('([t, l]) => webUiImageStudio.measureText(t, l)', [line, layer]) <= 200 for line in lines))
+        self.assertTrue(all(page.evaluate('([t, l]) => pswbImageStudio.measureText(t, l)', [line, layer]) <= 200 for line in lines))
 
     def test_the_page_fits_a_phone(self):
         page = self.page({'width': 320, 'height': 700})
@@ -10086,7 +10099,7 @@ class GifBrowserTests(unittest.TestCase):
                        {'png': b64(second), 'cssWidth': 400, 'caption': '✅ two', 'delay': 400},
                        {'patch': {'png': b64(patch), 'x': 240, 'y': 160}, 'caption': '⏺ patch', 'delay': 100, 'group': 1},
                        {'zoom': box, 'caption': '🔍 #a', 'steps': 4, 'ms': 400, 'hold': 800, 'ok': False}])
-                result = page.evaluate("() => rec.encodeBase64({comment: 'web_ui gif.js browser test'})")
+                result = page.evaluate("() => rec.encodeBase64({comment: 'pysaiyanweboo gif.js browser test'})")
                 gif = base64.b64decode(result['gif'])
                 evidence = ROOT / 'build' / 'platform' / 'photo-evidence'                   # platform-matrix.yml uploads it
                 evidence.mkdir(parents=True, exist_ok=True)
@@ -10163,7 +10176,7 @@ class LayoutPresetTests(unittest.TestCase):
 
     def test_sweep_keeps_every_passing_preset_and_catches_the_broken_one(self):
         result = layout_presets.sweep(self.page.as_uri(), BROKEN, [320, 384, 1280], items=".ui-matrix-tiles li")
-        self.assertEqual(result["schema"], "web-ui-layout-candidates/1")
+        self.assertEqual(result["schema"], "pswb-layout-candidates/1")
         self.assertTrue(result["every_width_has_a_candidate"])
         self.assertGreaterEqual(len(result["by_width"]["1280"]), 2)  # several presets may pass
         self.assertIn("poster", result["by_width"]["1280"])
@@ -10239,7 +10252,7 @@ class RouteTableBrowserTests(unittest.TestCase):
         page.get_by_role('button', name='go shades').click()
         expect(page).to_have_url(url.split('#')[0] + '#/shades')
         # Both spellings of the map emoji resolve to one route.
-        self.assertEqual(page.evaluate("k => webUiNavigation.bindRouteTable(window, {}).go(k)", '\U0001F5FA'), '/map')
+        self.assertEqual(page.evaluate("k => pswbNavigation.bindRouteTable(window, {}).go(k)", '\U0001F5FA'), '/map')
         expect(page).to_have_url(url.split('#')[0] + '#/map')
         page.go_back()
         expect(page).to_have_url(url.split('#')[0] + '#/shades')

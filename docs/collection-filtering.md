@@ -3,11 +3,11 @@
 The `collection.js` module (Python data in `pysaiyanweboo.py`; `python -S pysaiyanweboo.py --site DIR` writes `DIR/js/collection.js`) is a dependency-free UMD module for browsers and Node.
 It does not fetch data, access DOM/storage, or define domain-specific fields.
 
-Browser: `<script src="collection.js"></script>` exposes `WebUICollections`.
+Browser: `<script src="collection.js"></script>` exposes `pswbCollections`.
 Node: `const { filterItems } = require('./js/collection.js');` (from the written copy)
 
 ```js
-const visible = WebUICollections.filterItems(projects, {
+const visible = pswbCollections.filterItems(projects, {
   query: searchInput.value,
   text: p => [p.name, p.desc, ...(p.topics || [])],
   facets: { archived: false, topic: 'python' },

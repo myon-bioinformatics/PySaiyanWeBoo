@@ -6,7 +6,7 @@ The root README previews the project icon and links to both PNG assets. A README
 
 ## GitHub Pages wiring
 
-The repository-owned `icon.png` is used for the visible page identity and Apple touch icon, and `favicon.png` for the browser tab. Both come from this directory. Like Ironmate, the published HTML references same-origin assets shipped with the site, rather than README image links. Generated report sites copy both PNGs to their output directory; web-ui serves these canonical files directly. Generic library-generated consumer documents remain unbranded.
+The repository-owned `icon.png` is used for the visible page identity and Apple touch icon, and `favicon.png` for the browser tab. Both come from this directory. Like Ironmate, the published HTML references same-origin assets shipped with the site, rather than README image links. Generated report sites copy both PNGs to their output directory; PSWB serves these canonical files directly. Generic library-generated consumer documents remain unbranded.
 
 ## Ecosystem concept sheet
 

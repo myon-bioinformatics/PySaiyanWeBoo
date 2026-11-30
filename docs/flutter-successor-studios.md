@@ -20,7 +20,7 @@ The inventory lists SHA-256 and a disposition for 178 non-catalogue Dart files, 
 18 workflows, and per group for the four catalogues (2,578 further Dart files; for each kind of file, how many distinct shapes it has once comments,
 plain string values, numeric literals and whitespace are ignored, and Pattern-number identifiers are normalized.
 Single/double/triple and raw strings are recognized; interpolation expressions are retained as nested shapes.
-These are heuristic groups, not proof of equivalent behavior or completed migration. All 594 navigation, API and UI `view.dart` files share one shape). A status says what web-ui did, not that the original was
+These are heuristic groups, not proof of equivalent behavior or completed migration. All 594 navigation, API and UI `view.dart` files share one shape). A status says what PSWB did, not that the original was
 reviewed line by line: `successor`, `partial`, `not_absorbed` (with the reason), `pending` (asked for, not done), `proposed_retirement` (Flutter runtime with no counterpart on the web; needs the
 owner's approval) and `unreviewed`. Outside the catalogues: 9 not_absorbed, 96 partial, 3 pending, 64 proposed_retirement, 74 successor, 14 unreviewed. `archive_ready` stays false while anything is pending, unreviewed or an unapproved retirement.
 `tests/test_flutter.py` checks the file's invariants and that every function it names exists; `python -S tools/flutter_migration_inventory.py CHECKOUT --output docs/flutter-migration-inventory.json --check` confirms the tool writes exactly this file.
@@ -61,7 +61,7 @@ server, recurrence engine, notification service, or persistent calendar.
 ## Play, rewards and reproducibility
 
 `examples/play-studio.html` has Counter garden and Irony quest. Seed is uint32;
-`web-ui-play/1` fixes xorshift32, palettes, action rules and quiz cards. Changing
+`pswb-play/1` fixes xorshift32, palettes, action rules and quiz cards. Changing
 these semantics requires a new schema/version. Zero seed has a defined nonzero
 initial state. +/- steps are logged; saturating steps are no-ops. Undo removes the
 last logged step; Reset empties the counter action list. Neither resets the quiz.

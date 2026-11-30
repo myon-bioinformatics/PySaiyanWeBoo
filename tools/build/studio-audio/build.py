@@ -53,7 +53,7 @@ def build(out):
                                          ".gzipSync(require('fs').readFileSync(f)).length)])", *files))
     subset, full_umd = ({"bytes": len(data), "gzip_bytes": size, "sha256": hashlib.sha256(data).hexdigest()}
                         for data, size in zip((f.read_bytes() for f in files), gzip_bytes))
-    report = {"schema": "web-ui-audio-build/1", "node": node, "tone": pins["dependencies"]["tone"], "esbuild": pins["devDependencies"]["esbuild"],
+    report = {"schema": "pswb-audio-build/1", "node": node, "tone": pins["dependencies"]["tone"], "esbuild": pins["devDependencies"]["esbuild"],
               "exports": exports, "packages": packages, "subset": subset, "full_umd": full_umd,
               "lock_sha256": hashlib.sha256((HERE / "package-lock.json").read_bytes()).hexdigest()}
     (out / "tone-studio.build.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

@@ -2,7 +2,7 @@
 
 Decision clarified 2026-10-09: Python remains the default for acquisition,
 saved-data processing and CLI orchestration. Deno is an optional candidate when
-running/reusing a JS/TS module or preparing managed web-ui assets has a concrete
+running/reusing a JS/TS module or preparing managed PSWB assets has a concrete
 benefit. A Python subprocess wrapper is acceptable if that need arises; do not
 duplicate an existing Python reader simply to introduce Deno.
 
@@ -61,11 +61,11 @@ one must follow the caller's extraction contract.
 This evidence complements the Alpine hidden copy-target case in
 [lightweight-js-candidates.md](lightweight-js-candidates.md). Future reader
 regressions should consume saved fragments through browser-test-kit, with no
-site-specific parser copied into web-ui or GHI.
+site-specific parser copied into PSWB or GHI.
 
 ## Adoption boundary
 
-Deno stays a candidate. Existing web-ui pages retain the opt-in local ES module
+Deno stays a candidate. Existing PSWB pages retain the opt-in local ES module
 contract. If Deno later prepares those assets, the result must still be a managed,
 pinned browser-compatible module graph; Deno-specific APIs cannot be assumed to
 run in a browser. Declare the concrete reuse benefit, dependencies and cache/build
@@ -77,6 +77,6 @@ are made here.
 The terminal-LF mismatch above is the original observation at main `54d30b1`.
 It is corrected by browser-test-kit #54 commit
 `2d4da483c30907bd7a392b009b73366421ee0c8d`. The same saved pre now matches the
-recorded innerText exactly, and web-ui #43 also exercises it through a real
+recorded innerText exactly, and PSWB #43 also exercises it through a real
 local Gradio/Chromium iframe. Source evidence is unchanged. This reader fix
 does not establish HTML/Markdown round-trip fidelity; that has its own probe.

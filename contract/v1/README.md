@@ -1,4 +1,4 @@
-# web-ui HTML contract v1
+# PSWB HTML contract v1
 
 Status: **stable**
 
@@ -53,14 +53,14 @@ These names and their broad semantic purpose are stable for v1.
 
 ## Consumer ownership
 
-Consumers MUST keep protocol/domain semantics outside web-ui. In particular,
+Consumers MUST keep protocol/domain semantics outside PSWB. In particular,
 MCP methods, API authorization, validation rules, repository search semantics,
 and business-specific result interpretation remain consumer-owned.
 
 User-controlled values MUST be rendered as text, not interpreted as HTML.
 
 Consumers MAY add their own classes and `data-*` attributes. New `ui-*` or
-`stub-*` classes may be added by web-ui without breaking v1.
+`stub-*` classes may be added by PSWB without breaking v1.
 
 ## Not part of the v1 compatibility promise
 
@@ -76,6 +76,6 @@ CI structurally validates the declared classes/themes and browser smoke captures
 the rendered fixture. This is intentionally not a complete proof of the CSS
 cascade or every possible consumer override.
 
-Downstream consumers SHOULD pin a specific web-ui commit when reading
+Downstream consumers SHOULD pin a specific PSWB commit when reading
 `contract/v1/contract.json` or shared assets. They do not need to copy the
 manifest into their own repository unless they intentionally vendor it.

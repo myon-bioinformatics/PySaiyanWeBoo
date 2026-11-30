@@ -1,14 +1,14 @@
 """Static viewer for multi-browser captures of representative pages: one section per page, opened by emoji.
 
-Inputs are JSON produced elsewhere; this tool only presents them with web-ui styles:
+Inputs are JSON produced elsewhere; this tool only presents them with PSWB styles:
 
-- ``--pages``: ``web-ui-flutter-pages/1`` (``python -S pysaiyanweboo.py --example flutter-pages``): route, emoji key,
+- ``--pages``: ``pswb-flutter-pages/1`` (``python -S pysaiyanweboo.py --example flutter-pages``): route, emoji key,
   label, published URL and the browser-test-kit adapter id of each representative page;
 - ``--report``: Ironmate ``ironmate-browser-matrix/1`` (tiles and differences per page x environment);
 - ``--dataset`` (optional): browser-test-kit ``btk-platform-matrix/1``, for pass/fail and the
   deployed build commit each environment saw.
 
-The page links are a web-ui route table (``#/hub`` style), so the viewer works from
+The page links are a PSWB route table (``#/hub`` style), so the viewer works from
 ``file://`` and needs no JavaScript: CSS ``:target`` shows the chosen page.
 
     python -S tools/capture_matrix.py --pages flutter-pages.json --report matrix/report.json \
@@ -158,15 +158,15 @@ def main(argv=None):
     parser.add_argument("--dataset")
     parser.add_argument("--tiles-base", default=".", help="directory holding Ironmate's tiles/, relative to the output")
     parser.add_argument("--theme", choices=THEMES, default="github-like")
-    parser.add_argument("--layouts", help="web-ui-layout-presets/1 (default: the layout-presets example)")
-    parser.add_argument("--candidates", help="web-ui-layout-candidates/1 from layout_presets.py sweep, to label presets")
+    parser.add_argument("--layouts", help="pswb-layout-presets/1 (default: the layout-presets example)")
+    parser.add_argument("--candidates", help="pswb-layout-candidates/1 from layout_presets.py sweep, to label presets")
     args = parser.parse_args(argv)
     try:
-        output = viewer(_load(args.pages, "web-ui-flutter-pages/1"), _load(args.report, "ironmate-browser-matrix/1"),
+        output = viewer(_load(args.pages, "pswb-flutter-pages/1"), _load(args.report, "ironmate-browser-matrix/1"),
                         _load(args.dataset, "btk-platform-matrix/1") if args.dataset else None,
                         tiles_base=args.tiles_base, theme=args.theme,
-                        layouts=_load(args.layouts, "web-ui-layout-presets/1") if args.layouts else None,
-                        candidates=_load(args.candidates, "web-ui-layout-candidates/1") if args.candidates else None)
+                        layouts=_load(args.layouts, "pswb-layout-presets/1") if args.layouts else None,
+                        candidates=_load(args.candidates, "pswb-layout-candidates/1") if args.candidates else None)
     except (UnicodeError, ValueError, OSError, KeyError) as exc:
         parser.exit(2, f"capture matrix: {exc}\n")
     sys.stdout.write(output)

@@ -1,5 +1,5 @@
 {
- "schema": "web-ui-page/1",
+ "schema": "pswb-page/1",
  "title": "PySaiyanWeBoo 機能一覧",
  "theme": "auto",
  "description": "HTML・CSS・JS を Python から組む共通の部品とテーマ。表紙（UI の見本）とは別に、機能をコードから全部並べる。",
@@ -48,7 +48,7 @@
         {
          "type": "card",
          "title": "📄 ページを描く",
-         "text": "web-ui-page/1（データだけの JSON）から 1 枚の HTML。各リポジトリの利用ガイドもこれ。",
+         "text": "pswb-page/1（データだけの JSON）から 1 枚の HTML。各リポジトリの利用ガイドもこれ。",
          "blocks": [
           {
            "type": "output",
@@ -96,7 +96,7 @@
          "blocks": [
           {
            "type": "output",
-           "text": "$ python -S pysaiyanweboo.py --example layout-presets\n{\n  \"schema\": \"web-ui-layout-presets/1\",\n  \"default\": \"grid8\",\n  …"
+           "text": "$ python -S pysaiyanweboo.py --example layout-presets\n{\n  \"schema\": \"pswb-layout-presets/1\",\n  \"default\": \"grid8\",\n  …"
           }
          ]
         },
@@ -146,8 +146,8 @@
             "id": "presets",
             "title": "📐 レイアウトの候補",
             "command": "python3 -S pysaiyanweboo.py --example layout-presets | sed -n '1,12p'",
-            "expect": "{\n  \"schema\": \"web-ui-layout-presets/1\",\n  \"default\": \"grid8\",\n…",
-            "expect_stdout_contains": "{\n  \"schema\": \"web-ui-layout-presets/1\",\n  \"default\": \"grid8\",",
+            "expect": "{\n  \"schema\": \"pswb-layout-presets/1\",\n  \"default\": \"grid8\",\n…",
+            "expect_stdout_contains": "{\n  \"schema\": \"pswb-layout-presets/1\",\n  \"default\": \"grid8\",",
             "run": true
            },
            {
@@ -161,7 +161,7 @@
             "id": "page",
             "title": "📄 JSON → ページ",
             "run": true,
-            "command": "printf '%s' '{\"schema\": \"web-ui-page/1\", \"title\": \"👋\", \"blocks\": [{\"type\": \"text\", \"text\": \"hello\"}]}' > /tmp/pswb-page.json\npython3 -S pysaiyanweboo.py --page /tmp/pswb-page.json | grep -o '<title>[^<]*</title>'",
+            "command": "printf '%s' '{\"schema\": \"pswb-page/1\", \"title\": \"👋\", \"blocks\": [{\"type\": \"text\", \"text\": \"hello\"}]}' > /tmp/pswb-page.json\npython3 -S pysaiyanweboo.py --page /tmp/pswb-page.json | grep -o '<title>[^<]*</title>'",
             "expect": "<title>👋</title>"
            }
           ]

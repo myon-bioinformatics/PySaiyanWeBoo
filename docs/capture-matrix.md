@@ -2,10 +2,10 @@
 
 ## Page table (`pysaiyanweboo.EXAMPLES["flutter-pages"]`)
 
-`web-ui-flutter-pages/1` lists the representative flutter_navigation_basic pages that
+`pswb-flutter-pages/1` lists the representative flutter_navigation_basic pages that
 browser-test-kit captures (`adapters/flutter-*.json`): route, emoji key, label, the
 published URL and the browser-test-kit adapter id. Routes and emojis follow
-flutter_navigation_basic's generated page identities. The `pages` rows are a web-ui
+flutter_navigation_basic's generated page identities. The `pages` rows are a PSWB
 route table, so `pysaiyanweboo.route_table` / `navigation.js` `routeTable` validate them and
 `go("🗺️")` resolves by emoji. The adapter ids are the join key with the captures; the
 set is checked against browser-test-kit's list by fixture, not by import.
@@ -13,7 +13,7 @@ set is checked against browser-test-kit's list by fixture, not by import.
 ## Viewer (`tools/capture_matrix.py`)
 
 ```sh
-# browser-test-kit platform-apps artifacts -> Ironmate sheet -> web-ui viewer
+# browser-test-kit platform-apps artifacts -> Ironmate sheet -> PSWB viewer
 python -S ../Ironmate/browser_matrix.py app-results --out matrix   # default shot width-384
 python -S tools/capture_matrix.py --pages flutter-pages.json \
   --report matrix/report.json [--dataset app-matrix/dataset.json] > matrix/viewer.html

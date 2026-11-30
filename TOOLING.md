@@ -1,12 +1,12 @@
 # Tooling reference
 
 This repository keeps runtime UI assets build-free. Python packages below are
-**development / verification tools only** and are not web-ui runtime dependencies.
+**development / verification tools only** and are not PSWB runtime dependencies.
 
 ## Browser automation
 
 Stagehand v4 is available as a Python SDK (`stagehand`) as well as
-TypeScript and Go SDKs. web-ui treats it as an optional browser-agent lane next
+TypeScript and Go SDKs. PSWB treats it as an optional browser-agent lane next
 to deterministic Playwright smoke tests, not as a replacement for Playwright.
 
 Reference baseline when this integration was introduced:
@@ -113,7 +113,7 @@ producer, not a promise of full compatibility with GHI's optional Python API.
 
 ## Reuse in other repositories
 
-This repository defines the web-ui verification pattern only. Other repositories may copy or adapt the deterministic smoke, advisory metadata, pytest, or Stagehand pieces independently. References to `flutter_navigation_basic`, Ironmate, `mcp-toolcall-lab`, or future projects are examples, not requirements or cross-repository contracts.
+This repository defines the PSWB verification pattern only. Other repositories may copy or adapt the deterministic smoke, advisory metadata, pytest, or Stagehand pieces independently. References to `flutter_navigation_basic`, Ironmate, `mcp-toolcall-lab`, or future projects are examples, not requirements or cross-repository contracts.
 
 
 ## Feature-specific dependency environments
@@ -132,7 +132,7 @@ Use separate `UV_PROJECT_ENVIRONMENT` directories when comparing lanes. Count in
 
 The PR author measured Linux x86_64, Python 3.14, fresh uv caches, one sync per condition. These are recorded observations, not a repeated performance benchmark.
 
-| Lane | Packages before → after (including web-ui) | Apparent venv bytes before → after | Sync seconds before → after |
+| Lane | Packages before → after (including PSWB) | Apparent venv bytes before → after | Sync seconds before → after |
 | --- | --- | --- | --- |
 | Default | 24 → 7 | 23,020,089 → 9,468,459 (58.9% reduction) | 4.47 → 1.40 |
 | Gradio | 65 → 60 | 390,345,641 → 386,265,151 (1.0% reduction) | 11.97 → 11.52 |
