@@ -2156,14 +2156,22 @@ class CountBadgeBrowserTests(unittest.TestCase):
                             expect(page.get_by_role('button', name='Alerts, 3')).to_have_count(1)
                             expect(page.locator('.ui-count-badge-count').nth(3)).to_have_text('1000')
                             from pysaiyanweboo import CANDIDATE_THEMES, THEMES
-                            for theme in (*THEMES, *CANDIDATE_THEMES):
-                                page.evaluate('t => document.body.dataset.uiTheme = t', theme)
-                                fg, bg = page.evaluate(
+                            def count_colours():
+                                return page.evaluate(
                                     """() => { const rgb = RGB_FN;
                                     const n = document.querySelector('#news .ui-count-badge-count');
                                     const s = getComputedStyle(n);
                                     return [rgb(s.color), rgb(s.backgroundColor)] }""".replace("RGB_FN", self.RGB))
+                            for theme in (*THEMES, *CANDIDATE_THEMES):
+                                page.evaluate('t => document.body.dataset.uiTheme = t', theme)
+                                fg, bg = count_colours()
                                 self.assertGreaterEqual(contrast_ratio(fg, bg), 4.5, (theme, fg, bg))
+                            for scheme in ("dark", "light"):
+                                page.emulate_media(color_scheme=scheme)
+                                page.evaluate('t => document.body.dataset.uiTheme = t', "auto")
+                                fg, bg = count_colours()
+                                self.assertGreaterEqual(contrast_ratio(fg, bg), 4.5, ("auto", scheme, fg, bg))
+                            page.emulate_media(color_scheme="no-preference")
                             box = page.locator('#news').bounding_box()
                             self.assertGreaterEqual(box['width'], 44)
                             self.assertGreaterEqual(box['height'], 44)
