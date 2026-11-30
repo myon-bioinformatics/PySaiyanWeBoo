@@ -7096,6 +7096,61 @@ export function workerClient(worker, {timeoutMs = 60000} = {}) {
     get closed() { return stopped !== null; },
   };
 }
+""" + r"""
+/** 🐍 One Pyodide room for every page that runs Python (the chat, the Python lab). A module worker loads Pyodide from ``runtime`` (the
+ * folder of pyodide.mjs; it and ``sources`` may be relative to the page), writes ``sources`` (the URL of a JSON {file: text}; a package's file as folder/file) under /py, imports
+ * ``module`` and, with ``setup`` [name, ...args], calls that once; the boot answers {python: version, setup: what it returned}. Then a
+ * call is the message [n, name, args, kwargs] (kwargs: keyword arguments), its answer [n, error, value]. A function answers what a
+ * worker can post (str, number, bool, None): JSON text for anything larger. */
+export const PYTHON_ROOM = "(" + (() => { let mod; onmessage = async ({data: [n, name, args, kwargs]}) => { try {
+  if (name !== "boot") return postMessage([n, null, kwargs ? mod[name].callKwargs(...args, kwargs) : mod[name](...args)]);
+  const [runtime, sources, module, setup] = args, {loadPyodide} = await import(runtime + "pyodide.mjs"), py = await loadPyodide({indexURL: runtime});
+  py.FS.mkdirTree("/py");
+  for (const [file, text] of Object.entries(await (await fetch(sources)).json())) {     // 📦 a package's modules under its folder
+    if (file.includes("/")) py.FS.mkdirTree("/py/" + file.split("/").slice(0, -1).join("/"));
+    py.FS.writeFile("/py/" + file, text);
+  }
+  py.runPython("import sys; sys.path.insert(0, '/py')");
+  mod = py.pyimport(module);
+  const done = setup ? mod[setup[0]](...setup.slice(1)) : null;
+  postMessage([n, null, {python: py.runPython("import sys; sys.version.split()[0]"), setup: done ?? null}]);
+} catch (error) { postMessage([n, String(error?.message ?? error)]); } }; }) + ")()";
+
+/** The page's side of PYTHON_ROOM. ``boot()`` starts the worker once (again after it was lost or closed) and answers the boot's
+ * {python, setup}; ``call(name, args, kwargs)`` never starts it (it rejects until boot() has answered). ``onLost(error)``: the live
+ * worker died (an error, an unreadable message, a call past its deadline) — not when the page closes it. ``ready``: booted and alive. */
+export function pythonRoom({runtime, sources, module, setup = null, Worker = globalThis.Worker, bootMs = 180000, onLost} = {}) {
+  let client = null, booted = null, booting = null;
+  const lose = (lost, error) => { if (lost !== client) return; client = null; booted = null; onLost?.(error); };
+  return {
+    boot() {
+      if (booted && client && !client.closed) return Promise.resolve(booted);
+      if (booting) return booting;
+      const url = URL.createObjectURL(new Blob([PYTHON_ROOM], {type: "text/javascript"}));
+      let mine = null;
+      booting = Promise.resolve().then(() => {
+        const worker = new Worker(url, {type: "module"});
+        mine = client = workerClient(worker);
+        const failed = event => lose(mine, new Error(event.message || "Worker communication failed"));
+        worker.addEventListener("error", failed);                 // between calls too: the page hears it at once
+        worker.addEventListener("messageerror", failed);
+        const here = (path) => new URL(path, location.href).href;    // a blob worker has no base: it gets absolute addresses
+        return mine.request(["boot", [here(runtime), here(sources), module, setup]], {timeoutMs: bootMs}).promise;
+      }).then(value => { if (mine === client) booted = value; return value; },
+        error => { if (mine?.closed) lose(mine, error); else if (mine === client) { client = null; mine?.close(error); } throw error; })
+        .finally(() => { URL.revokeObjectURL(url); booting = null; });
+      return booting;
+    },
+    call(name, args = [], kwargs, options) {
+      const mine = client;
+      if (!booted || !mine || mine.closed) return Promise.reject(new Error("🐍 not started"));
+      return mine.request(kwargs ? [name, args, kwargs] : [name, args], options).promise
+        .catch(error => { if (mine.closed) lose(mine, error); throw error; });
+    },
+    close(reason) { const mine = client; client = null; booted = null; mine?.close(reason); },
+    get ready() { return !!booted && !!client && !client.closed; },
+  };
+}
 """
 
 _JS["current-item.js"] = """export function setCurrentItem(list, index) {
@@ -7150,9 +7205,9 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "report": {"html": "report_html", "title": "Test report", "css": ("report.css",), "js": ("report.js",)},
     "formatlab": {"html": "formatlab_html", "title": "🗃️ 形式変換・検証", "css": ("formatlab.css", "tabs_css"), "js": ("formatlab.js",)},
     "pylab": {"html": "pylab_html", "title": "🐍 Python の実験台", "css": ("pylab.css",), "js": ("async-task.js", "pylab.js"),
-              "imports": {"async-task.js": ("workerClient",)},
+              "imports": {"async-task.js": ("pythonRoom",)},
               "mount": 'for (const root of document.querySelectorAll("[data-ui-pylab]:not([data-pylab-mounted])")) {'
-                       'bindPylab(root, {workerClient}); root.dataset.pylabMounted = "";}'},
+                       'bindPylab(root, {pythonRoom}); root.dataset.pylabMounted = "";}'},
     "journal": {"html": "journal_html", "css": ("journal.css",), "js": ("journal.js",)},
     "rows": {"html": "rows_html", "css": ("rows.css",), "js": ("rows.js",)},
     "mcp": {"html": "mcp_html", "title": "MCP lab", "css": ("mcp.css",), "js": ("mcp.js",)},
@@ -7165,7 +7220,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "notice": {"html": "notice_html", "css": ("notice.css",), "js": ()},
     "studio": {"html": "studio_html", "title": "Composition studio", "css": ("studio.css",), "js": ("composition.js", "studio-audio.js")},
     "source": {"html": "source_panel_html", "css": ("source.css",), "js": ("source.js",)},
-    "chat": {"html": "chat_html", "css": ("chat.css", "busy.css"), "js": ("chat.js",)},   # busy.css: its gauge is the shared progress bar
+    "chat": {"html": "chat_html", "css": ("chat.css", "busy.css"), "js": ("async-task.js", "chat.js"), "imports": {"async-task.js": ("pythonRoom",)}},   # busy.css: its gauge is the shared progress bar
     "showcase": {"html": "showcase_html", "css": ("showcase_css",), "js": ("ui.js", "records.js"), "mount": "bindTheme();bindToggles();bindCopy();", "spec": "showcase_validate"},
     "tempclip": {"html": "tempclip_html", "css": ("shelf.css",), "js": ("shelf.js",)},
     "curl": {"html": "curl_panel_html", "css": (), "js": ("curl.js",)},
@@ -7219,7 +7274,9 @@ def _component_parts(name: str, args: tuple[Any, ...], kwargs: dict[str, Any], *
                    else js_source(n) for n in part["js"]])
     if name == "chrome" and "data-ui-chat" in html:                    # 💬 a chat among the header's emoji: the chat's and the sheet's styles and scripts too
         css = css + ("" if bundled else "".join(css_source(n) for n in (*COMPONENTS["chat"]["css"], *COMPONENTS["sheet"]["css"])))
-        js = _js_join([js_source("chat.js") + "\n", js_source("sheet.js") + "\n", js])
+        room = (_shared_module_import(module_base, "async-task.js", COMPONENTS["chat"]["imports"]["async-task.js"]) if module_base is not None
+                else js_source("async-task.js") + "\n") if "data-chat-python" in html else ""   # 🐍 only a chat that Python answers needs the room
+        js = _js_join([room, js_source("chat.js") + "\n", js_source("sheet.js") + "\n", js])
     return {"html": html, "css": css, "js": js + ("\n" + part["mount"] + "\n" if part.get("mount") else "")}
 
 
@@ -9601,7 +9658,7 @@ def _chrome_rows_html(rows: list[dict[str, Any]]) -> str:
 def _chrome_tools(tools_in: Any) -> dict[str, dict[str, Any]]:
     """Up to 8 emoji of a page's own, key → one feature: ``href`` (the button is a link), ``links`` (a panel of up to 16 rows,
     ``_chrome_rows``: links, or actions the page answers, such as the formats a 💾 saves), ``body`` (a panel of words) or ``chat``
-    (💬 a conversation in the shared sheet, ``sheet_html``'s dialog: ``chat_html``'s ``placeholder``, ``chips``, ``status`` and ``ready``;
+    (💬 a conversation in the shared sheet, ``sheet_html``'s dialog: ``chat_html``'s ``placeholder``, ``chips``, ``status``, ``ready`` and ``python``;
     one per chrome. A modal sheet on a phone; from 960px it stays open beside the page while you work there. The page answers:
     ``pswbChat.bindChat(document, {respond})``, and its address is its box's id, ``#<chrome id>-chat``: a link to it opens it); ``label``,
     ``label_en``, ``labels`` (other languages) and ``slot`` (head | side)."""
@@ -9631,14 +9688,15 @@ def _chrome_tools(tools_in: Any) -> dict[str, dict[str, Any]]:
             built["links"] = _chrome_rows(tool["links"], "tool links")
         elif "chat" in tool:
             chat = tool["chat"]
-            if not isinstance(chat, dict) or set(chat) - {"placeholder", "chips", "status", "ready"} or any("chat" in other for other in tools.values()):
-                raise ValueError("a chrome has one chat, with placeholder, chips, status and ready")
+            if not isinstance(chat, dict) or set(chat) - {"placeholder", "chips", "status", "ready", "python"} or any("chat" in other for other in tools.values()):
+                raise ValueError("a chrome has one chat, with placeholder, chips, status, ready and python")
             chips = chat.get("chips", [])
             if not isinstance(chips, list) or len(chips) > 8 or not isinstance(chat.get("ready", True), bool):
                 raise ValueError("a chat has up to 8 chips, and ready is true or false")
             built["chat"] = {"placeholder": _chrome_text(chat.get("placeholder", emoji), "placeholder", 80), "ready": chat.get("ready", True),
                              "chips": [chip if isinstance(chip, str) else tuple(chip) for chip in chips],
-                             **({"status": _chrome_text(chat["status"], "status", 120)} if chat.get("status") else {})}
+                             **({"status": _chrome_text(chat["status"], "status", 120)} if chat.get("status") else {}),
+                             **({"python": _chat_python(chat["python"])} if chat.get("python") is not None else {})}
             chat_html(**built["chat"])                                 # 💬 a chip's own checks
         else:
             built["body"] = _chrome_text(tool["body"], "body", 400)
@@ -10071,14 +10129,55 @@ def chat_link(href: str, text: str) -> str:
     return href.split("#", 1)[0] + "#" + quote(text, safe="-_.!~*'()")
 
 
+def _chat_python(spec: dict[str, Any]) -> dict:
+    """🐍 ``chat_html``'s ``python``, checked: what chat.js reads from ``data-chat-python``."""
+    if not isinstance(spec, dict) or set(spec) - {"runtime", "sources", "module", "setup", "reply", "warm"}:
+        raise ValueError("python has runtime, sources, module, and optionally setup, reply and warm")
+    room = {key: spec.get(key) for key in ("runtime", "sources", "module")}
+    if not all(isinstance(v, str) and v for v in room.values()) or not room["runtime"].endswith("/"):
+        raise ValueError("python needs runtime (a folder, ending in /), sources and module")
+    if not re.fullmatch(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*", room["module"]):
+        raise ValueError("python's module is a dotted Python name")
+    name = r"[A-Za-z_]\w*"
+    setup = spec.get("setup")
+    if setup is not None:
+        if not isinstance(setup, (list, tuple)) or not setup or not isinstance(setup[0], str) or not re.fullmatch(name, setup[0]):
+            raise ValueError("python's setup is [function name, *args]")
+        for arg in setup[1:]:
+            if isinstance(arg, dict) and (set(arg) != {"url"} or not isinstance(arg["url"], str) or not arg["url"]):
+                raise ValueError('a setup argument that is an object is {"url": address}')
+        json.dumps(list(setup))                                    # JSON values only
+        room["setup"] = list(setup)
+    reply = spec.get("reply", "reply")
+    if reply is not None and not (isinstance(reply, str) and re.fullmatch(name, reply)):
+        raise ValueError("python's reply is a function name, or None (the page answers)")
+    room["reply"] = reply
+    warm = spec.get("warm", "hover")
+    if warm not in ("open", "hover", "idle", "now"):
+        raise ValueError("python's warm is open, hover, idle or now")
+    room["warm"] = warm
+    return room
+
+
 def chat_html(*, chat_id: str = "chat", placeholder: str = "", chips: Sequence[str | tuple[str, str]] = (),
               reactions: Sequence[str] = ("👍", "❤️", "😂", "🎉", "🤔", "👀"), ready: bool = True, status: str = "",
-              share: bool = False) -> str:
+              share: bool = False, python: dict[str, Any] | None = None) -> str:
     """💬 A chat as semantic HTML for chat.js: a log (``role=log``), chips that send their text (``"text"`` or ``("label", "text")``),
     a box that sends on Enter (Shift+Enter: a new line; never while an IME composes) and a status line. ``reactions`` are the emojis
     😀＋ offers on each bubble. ``ready=False`` keeps ➤ off (⏳) until the page calls ``ready()`` (a bot still loading). ``share``:
     🔗 on your bubbles copies a link to the message (``chat_link``), and a page opened with ``#message`` sends it once the bot is
-    ready. Everything is escaped."""
+    ready. Everything is escaped.
+
+    ``python``: 🐍 a Python module answers, run by Pyodide in the shared room (async-task.js's ``pythonRoom``, as ``pylab_html``'s)::
+
+        {"runtime": "…/pyodide/", "sources": "chat.json", "module": "bot", "setup": ["configure", {"url": "index.json"}, 3],
+         "reply": "reply", "warm": "hover"}
+
+    ``runtime`` is the folder of pyodide.mjs, ``sources`` the URL of a JSON ``{file: text}`` (relative to the page). ``setup`` is called once
+    after the import (``{"url": …}`` arrives as an absolute URL); a str it returns is shown after the version. ``reply`` (default
+    ``"reply"``; None: the page sets ``respond`` itself) answers each message, with ``chat.context()`` as keyword arguments when the page
+    sets one. A page calls any other function with ``chat.python(name, args, kwargs)``. ``warm``: how early the room starts —
+    ``"open"``, ``"hover"`` (default), ``"idle"`` or ``"now"`` (chat.js says what each waits for). ➤ waits until Python is in."""
     if not re.fullmatch(r"[A-Za-z][\w-]{0,63}", chat_id):
         raise ValueError("chat_id is a letter, then up to 63 letters, digits, _ or -")
     picks = [chat_react({}, e) and e for e in reactions]      # each one a valid reaction
@@ -10089,8 +10188,11 @@ def chat_html(*, chat_id: str = "chat", placeholder: str = "", chips: Sequence[s
         raise ValueError("a chip is a text, or a (label, text) pair")
     chip_html = "".join(f'<button class="ui-button" type="button" data-chat-say="{escape(text, quote=True)}">{escape(label)}</button>' for label, text in pairs)
     data = escape(json.dumps(picks, ensure_ascii=False), quote=True)
+    room = _chat_python(python) if python is not None else None
+    ready = ready and room is None                              # 🐍 ➤ waits for Python
     off = "" if ready else " disabled"
-    return (f'<section class="ui-chat" id="{chat_id}" data-ui-chat data-chat-reactions="{data}"{" data-chat-share" if share else ""}>'
+    py = f' data-chat-python="{escape(json.dumps(room, ensure_ascii=False, separators=(",", ":")), quote=True)}"' if room else ""
+    return (f'<section class="ui-chat" id="{chat_id}" data-ui-chat data-chat-reactions="{data}"{" data-chat-share" if share else ""}{py}>'
             f'<div class="ui-chat-log" id="{chat_id}-log" role="log" aria-live="polite" data-chat-log></div>'
             f'<p class="ui-chat-chips" data-chat-chips>{chip_html}</p>'
             f'<form class="ui-chat-form" data-chat-form><textarea class="ui-input" id="{chat_id}-input" rows="2" aria-label="💬 message"'
@@ -10196,6 +10298,7 @@ _JS["chat.js"] = r"""/* 💬 PSWB chat: bubbles in a log, a box that sends on En
    their text, emoji reactions on every bubble (memory only; each change is a ui-chat-react event). The answer is the page's:
    bindChat(root, {respond}) where respond(text, reply) returns trusted HTML (or a Promise of it), or writes through reply.text / reply.html.
    With data-chat-share: 🔗 on your bubbles copies a link to the message (a ui-chat-link event), and #message sends it once the bot is in.
+   With data-chat-python: a Python module answers, in the shared room (pythonAnswers, below).
    chatReact and chatLink are pysaiyanweboo.chat_react's and chat_link's twins. */
 export function chatLink(href,text){text=String(text??"");if(!text.trim()||[...text].length>2000)throw new Error("a shared message is 1 to 2000 characters");
  return String(href).split("#")[0]+"#"+encodeURIComponent(text)}
@@ -10259,7 +10362,36 @@ function makeChat(box){const $=s=>box.querySelector(s),log=$("[data-chat-log]"),
    copyText(url).then(()=>done("✅"),()=>done("📋"));
    box.dispatchEvent(new CustomEvent("ui-chat-link",{bubbles:true,detail:{text,url}}));return}
   if(has)react(chat,node,has.dataset.chatReaction)});
- box.dataset.chatBound="";if(!send.disabled)box.dataset.chatReady="true";return chat}
+ box.dataset.chatBound="";if(!send.disabled)box.dataset.chatReady="true";
+ if(box.dataset.chatPython&&typeof pythonRoom==="function")pythonAnswers(chat,JSON.parse(box.dataset.chatPython));return chat}
+// 🐍 data-chat-python (chat_html's python): a Python module answers, in the shared room (async-task.js's pythonRoom). chat.python(name,
+// args, kwargs) starts the room when it must and calls it; the default respond calls the module's ``reply`` with the text, and with
+// chat.context() (the page's, if any) as keyword arguments. ``warm`` says how early the room starts: "open" (the chat opens or its box is
+// touched), "hover" (also a hand near 💬, its box or a link to it), "idle" (also when the page is idle), "now" (at once). hover and idle
+// wait on a data saver or a 2G line. The status line says ⏳ 🐍 (with an indefinite gauge), ✅ 🐍 3.x, or ⚠️ 🐍 … — ➤ then starts it again.
+function pythonAnswers(chat,cfg){
+ const at=v=>v&&typeof v==="object"&&typeof v.url==="string"?new URL(v.url,location.href).href:v,level=["open","hover","idle","now"].indexOf(cfg.warm??"hover");
+ const lost=error=>{booting=null;chat.status("⚠️ 🐍 "+String(error?.message??error).trim().split("\n").pop());chat.ready()};
+ const room=pythonRoom({runtime:cfg.runtime,sources:cfg.sources,module:cfg.module,setup:cfg.setup?cfg.setup.map(at):null,onLost:lost});
+ let booting=null,started=false;
+ const boot=()=>{if(room.ready)return Promise.resolve();if(booting)return booting;started=true;chat.ready(false);chat.status("⏳ 🐍 Pyodide …",{});
+  return booting=room.boot().then(({python,setup})=>{booting=null;chat.status("✅ 🐍 "+python+(typeof setup==="string"&&setup?" · "+setup:""));chat.ready()},
+   error=>{lost(error);throw error})};
+ const frugal=()=>{const c=navigator.connection;return!!(c?.saveData||/(^|-)2g$/.test(c?.effectiveType??""))};
+ const ahead=()=>{if(!frugal())boot().catch(()=>{})};
+ chat.python=async(name,args=[],kwargs)=>{await boot();return room.call(name,args,kwargs)};
+ Object.assign(chat.python,{boot,room});
+ if(cfg.reply)chat.respond=text=>chat.python(cfg.reply,[text],chat.context?.());
+ const menu=chat.box.closest("[data-menu=chat]"),near=e=>e.target.closest?.("a[href$='#"+chat.box.id+"']")||(menu&&menu.firstElementChild.contains(e.target))||chat.box.contains(e.target);
+ for(const type of["focusin","pointerdown"])chat.box.addEventListener(type,()=>boot().catch(()=>{}));
+ document.addEventListener("ui-chrome-chat",e=>{if(e.detail?.box===chat.box&&e.detail.open)boot().catch(()=>{})});
+ if(menu?.open)boot().catch(()=>{});
+ if(level>=1)for(const type of["pointerover","focusin","touchstart"])document.addEventListener(type,e=>{if(near(e))ahead()},{passive:true});
+ if(level===2){const idle=()=>(globalThis.requestIdleCallback||setTimeout)(ahead);if(document.readyState==="complete")idle();else addEventListener("load",idle)}
+ if(level===3)boot().catch(()=>{});
+ addEventListener("pagehide",()=>{booting=null;room.close()});
+ addEventListener("pageshow",e=>{if(e.persisted&&started)boot().catch(()=>{})});
+}
 export function bindChat(root=document,{respond,reactions}={}){return[...root.querySelectorAll("[data-ui-chat]")].map(box=>{
  const chat=box.pswbChat||(box.pswbChat=makeChat(box));if(respond)chat.respond=respond;if(reactions)chat.reactions=[...reactions];chat.fromLink();return chat})}
 globalThis.pswbChat={chatReact,chatLink,bindChat};
@@ -11965,25 +12097,14 @@ _CSS["pylab.css"] = ("@layer components{.ui-pylab{display:grid;gap:8px}.ui-pylab
                      ".ui-pylab-figures{display:grid;gap:8px}.ui-pylab-figures>div{width:100%;min-height:320px}"
                      ".ui-pylab pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}}")
 _JS["pylab.js"] = r"""/* PSWB pylab: 🐍 a Python module that Pyodide runs in a worker answers the page as JSON — Plotly figures, a status, details, items, knobs
-and the definition text — and the page draws it (pylab_html is the markup and the contract). The worker client comes from async-task.js. */
-// The room is sent as it is written; a call is a message [n, name, args], its answer [n, error, value].
-export const PYLAB_ROOM = "(" + (() => { let lab; onmessage = async ({data: [n, name, args]}) => { try {
-  if (name !== "boot") return postMessage([n, null, lab[name](...args)]);
-  const [runtime, sources, module] = args, {loadPyodide} = await import(runtime + "pyodide.mjs"), py = await loadPyodide({indexURL: runtime});
-  py.FS.mkdirTree("/pylab");
-  for (const [file, text] of Object.entries(await (await fetch(sources)).json())) {     // 📦 a package's modules under its folder
-    if (file.includes("/")) py.FS.mkdirTree("/pylab/" + file.split("/").slice(0, -1).join("/"));
-    py.FS.writeFile("/pylab/" + file, text);
-  }
-  py.runPython("import sys; sys.path.insert(0, '/pylab')");
-  lab = py.pyimport(module);
-  postMessage([n, null, py.runPython("import sys; sys.version.split()[0]")]);
-} catch (error) { postMessage([n, String(error?.message ?? error)]); } }; }) + ")()";
+and the definition text — and the page draws it (pylab_html is the markup and the contract). Its Python room is async-task.js's pythonRoom. */
 export const pylabError = (error) => "⚠️ " + String(error?.message ?? error).trim().split("\n").pop();   // a Python traceback's last line
-export function bindPylab(root, {workerClient, Worker = globalThis.Worker} = {}) {
+export function bindPylab(root, {pythonRoom, Worker = globalThis.Worker} = {}) {
   const cfg = JSON.parse(root.querySelector("[data-pylab-config]").textContent);
   const $ = (name) => root.querySelector("[data-pylab-" + name + "]");
-  let room = null, timer = null, queue = Promise.resolve(), waiting = 0, ready = false, generation = 0, knobValues = [];
+  // 🐍 the shared room: started by a load (📜 「適用」) only; lost between calls, the lab stops at once
+  const room = pythonRoom({runtime: cfg.pyodide, sources: cfg.sources, module: cfg.module, Worker, onLost: (error) => restart(pylabError(error))});
+  let timer = null, queue = Promise.resolve(), waiting = 0, ready = false, generation = 0, knobValues = [];
   const busy = () => root.setAttribute("aria-busy", String(waiting > 0));
   const plot = (el, figure) => Plotly.react(el, figure.data, {...figure.layout, autosize: true, margin: {t: 48, l: 48, r: 16, b: 40},
     paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)", font: {...figure.layout?.font, color: getComputedStyle(el).color},
@@ -12019,39 +12140,23 @@ export function bindPylab(root, {workerClient, Worker = globalThis.Worker} = {})
     });
     knobValues = v.knobs.map(({value}) => value);
   }
-  async function boot() {                                         // loads are serialized by act()
-    if (room && !room.closed) return room;
-    const url = URL.createObjectURL(new Blob([PYLAB_ROOM], {type: "text/javascript"}));
-    try {
-      const worker = new Worker(url, {type: "module"});
-      const client = room = workerClient(worker);
-      const failed = event => {
-        if (room === client) restart(pylabError(event.message || "Worker communication failed"));
-      };
-      // The client rejects pending calls. Also invalidate the UI when a worker fails between calls.
-      worker.addEventListener("error", failed);
-      worker.addEventListener("messageerror", failed);
-      await client.request(["boot", [cfg.pyodide, new URL(cfg.sources, location.href).href, cfg.module]], {timeoutMs: 180000}).promise;
-      return client;
-    } finally { URL.revokeObjectURL(url); }
-  }
   function act(name, ...args) {                                    // 🧵 one call at a time, in the order asked
     if (name !== "load" && !ready) return Promise.resolve();
     const turn = generation;
     waiting++; busy();
     queue = queue.then(async () => {
       if (turn !== generation) return;
-      if (name !== "load" && (!ready || room?.closed)) return restart();
-      const client = name === "load" ? await boot() : room;
+      if (name !== "load" && (!ready || !room.ready)) return restart();
+      if (name === "load") await room.boot();                       // loads are serialized here
       if (turn !== generation) return;
-      const result = await client.request([name, args]).promise;
+      const result = await room.call(name, args);
       if (turn !== generation) return;
       show(result);
       if (name === "load") setReady(true);
     }).catch((error) => {
       if (turn !== generation) return;
       stop();
-      if (room?.closed || !ready || name === "load") restart(pylabError(error));
+      if (!room.ready || !ready || name === "load") restart(pylabError(error));
       else {                                                       // 🎛 a refused value: the knobs show what the module still holds
         $("status").textContent = pylabError(error);
         knobValues.forEach((value, i) => { const input = $("knobs").children[i]?.lastChild; if (input) input.value = value; });
@@ -12075,8 +12180,7 @@ export function bindPylab(root, {workerClient, Worker = globalThis.Worker} = {})
   }
   function restart(message = "⚠️ 実験が停止しました") {
     generation++;                                                // old queued actions never reach a new experiment
-    room?.close();
-    room = null;
+    room.close();
     setReady(false);
     stop();
     if ($("dims")) { $("dims").setAttribute("aria-pressed", "false"); $("dims").textContent = "🧊 3D"; }
@@ -12140,7 +12244,7 @@ export function bindPylab(root, {workerClient, Worker = globalThis.Worker} = {})
   setReady(false);
   addEventListener("pagehide", () => restart("実験を終了しました"));
   start();
-  return {act, stop, get room() { return room; }};
+  return {act, stop, room};
 }
 """
 

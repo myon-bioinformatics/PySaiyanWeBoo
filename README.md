@@ -187,6 +187,12 @@ completed requests leave its pending map. `close()`, a worker error, cancellatio
 deadline settles every outstanding request and terminates the worker. Initialise a new
 worker explicitly to retry; calls are never replayed automatically.
 
+🐍 `pythonRoom({runtime, sources, module, setup, onLost})` from the same module is the one Pyodide room every page that runs Python
+uses (the chat, the Python lab): a module worker loads `pyodide.mjs` from `runtime`, writes the JSON `{file: text}` at `sources` (a
+package's file as `folder/file`), imports `module` and calls `setup` (`[name, ...args]`) once. `boot()` starts it once and answers
+`{python, setup}`; `call(name, args, kwargs)` calls a function (keyword arguments too) and never starts it; `onLost(error)` says the
+live worker died, and the next `boot()` makes a new one. A function answers a str, a number, a bool or None (JSON text for more).
+
 `component_document("studio")` and the original Flutter music APIs stay for the
 migration regression suite. The public example gallery uses the current-item demo.
 The [standalone metronome and composition demo](https://myon-bioinformatics.github.io/PySaiyanWeBoo/examples/composition-studio.html)
@@ -859,7 +865,7 @@ From Node or a shell, the same calls by name: `python -S pysaiyanweboo.py --comp
 JSON (`--part page|html|css|js|json`, `--spec FILE` or `--spec -` for a spec, `--set KEY=VALUE` with JSON values, `--component list` for the table);
 from Node, `require("./vendor/py_launch.cjs").run("vendor/pysaiyanweboo.py", ["--component", ...], {noSite: true}).stdout`.
 
-🐍 `pylab` is the desk of a Python lab: Pyodide runs a module in a worker (`async-task.js`'s `workerClient`) beside the files of a JSON
+🐍 `pylab` is the desk of a Python lab: Pyodide runs a module in the shared room (`async-task.js`'s `pythonRoom`) beside the files of a JSON
 `{file: text}` (`sources`), and each call — `load(text)`, `tick(n)`, `reset()`, `view(dims, focus)`, `retune(index, value)`, `pick(seed)`,
 `stimulate(item, 1)` — answers one JSON (`figures` for Plotly, `status`, `details`, `items`, `focus`, `knobs`, `text`) that the page draws: 📚 presets,
 📜 the definition (typed or 📂 a file), ▶️ ⏭ 🔄 🎲 ⚡ 🧊 (`actions` picks them), 🎛 one input per knob. Calls go one at a time (`aria-busy` while any
@@ -876,6 +882,15 @@ the page (`chat_react` in Python is the rule, `chatReact` in chat.js its twin) a
 refused) with a `ui-chat-link` event, and a page opened as `chat_link("chat.html", "/onto ギター")` (`chat.html#%2Fonto%20…`, `chatLink` in chat.js) sends
 the message once, when the bot is in (`ready()` with a `respond`).
 
+🐍 `chat_html(python={"runtime", "sources", "module", "setup", "reply", "warm"})`: a Python module answers, in the shared room, with no script
+on the page. Each message goes to `reply` (default `"reply"`), with `chat.context()` as keyword arguments when the page sets one; `chat.python(name,
+args, kwargs)` calls any other function (a page with its own `respond`, `reply: None`, routes with it). `setup` runs once after the import, a
+`{"url": …}` in it arrives absolute, and a str it returns follows the version on the status line: ⏳ 🐍 (a gauge with no number), ✅ 🐍 3.x · …, or
+⚠️ 🐍 … when the worker is lost — then ➤ starts a new one. `warm` is how early it starts: `"open"` (the chat opens or its box is touched),
+`"hover"` (default: also a hand near 💬, the box or a link to it), `"idle"` (also when the page is idle) or `"now"`; hover and idle wait on a
+data saver or a 2G line. ➤ waits until Python is in.
+
+![🐍 a chat that Python answers: nothing loads until a hand comes near, then ⏳ 🐍 and ✅ 🐍; a message with the page's context; a lost worker says ⚠️ and ➤ starts it again; the header's 💬 starts it when it opens](docs/evidence/component-chat-python.gif)
 Publish `nli-judge.js` alongside `async-task.js` for opt-in local entailment scoring in chat.
 `createNliJudge().score(question, hypotheses)` accepts a map of family names to hypothesis text and returns entailment probabilities.
 The first nonempty request loads the pinned multilingual MiniLMv2-L6 model in a worker. Call `close()` when the page is released.
@@ -903,7 +918,7 @@ page = pysaiyanweboo.stamp_page_size(page)
 
 ![🧰 chrome on a screen of views: ☰ is the view that shows and its sections, ☆ keeps a section and ⭐ opens its view from a framed one; a short view keeps the foot at the window's foot](docs/evidence/component-chrome-views.gif)
 
-💬 A chat among the header's emoji: a tool of kind `chat` (`chat_html`'s `placeholder`, `chips`, `status`, `ready`; one per chrome) opens a conversation
+💬 A chat among the header's emoji: a tool of kind `chat` (`chat_html`'s `placeholder`, `chips`, `status`, `ready`, `python`; one per chrome) opens a conversation
 in the shared bottom sheet (`sheet_html`'s dialog, the tool's emoji and name as its heading). On a phone that is the sheet as it is: modal, at the
 window's foot; ✕, Escape or a tap beside it shuts it. From 960px it is a column beside the side bar that stays open while you work beside it: a click on
 the page does not shut it; ✕, Escape, its own emoji or another menu does. The conversation is still there when it opens again. `component_parts("chrome", spec)`
