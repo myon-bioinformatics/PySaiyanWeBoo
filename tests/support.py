@@ -65,7 +65,7 @@ def node_js(source: str, *argv: str, timeout: float = 60) -> subprocess.Complete
     script under ``./js/``; ``require`` (for the UMD modules: ``require("./js/gif.js")``) and ``REPO`` (this repository, for fixtures) are bound
     first, and ``argv`` follows the script in ``process.argv``."""
     import pysaiyanweboo
-    with tempfile.TemporaryDirectory(prefix="web-ui-node-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="pswb-node-") as tmp:
         pysaiyanweboo.write_js(tmp)
         script = Path(tmp) / "check.mjs"
         script.write_text('import {createRequire} from "node:module";const require=createRequire(import.meta.url);'

@@ -1,15 +1,15 @@
-"""Read-only, stdlib inventory of a flutter_navigation_basic checkout, with what web-ui did about each file. No network; no archive action.
+"""Read-only, stdlib inventory of a flutter_navigation_basic checkout, with what PSWB did about each file. No network; no archive action.
 
     python -S tools/flutter_migration_inventory.py /path/to/flutter_navigation_basic --output docs/flutter-migration-inventory.json
     python -S tools/flutter_migration_inventory.py /path/to/flutter_navigation_basic --output docs/flutter-migration-inventory.json --check
 
 ``--check`` rebuilds the inventory and exits 1 if the file on disk differs (it writes nothing).
 
-A status says what web-ui did, not that the original was reviewed line by line:
+A status says what PSWB did, not that the original was reviewed line by line:
 
-* ``successor``: web-ui has an implementation with tests whose golden values come from the original (or, for Flutter widgets, a page that does the same job);
+* ``successor``: PSWB has an implementation with tests whose golden values come from the original (or, for Flutter widgets, a page that does the same job);
 * ``partial``: a successor exists but ``remaining`` names what is deliberately not carried over;
-* ``not_absorbed``: web-ui decided not to take it, and ``remaining`` says why;
+* ``not_absorbed``: PSWB decided not to take it, and ``remaining`` says why;
 * ``pending``: asked for, not done yet;
 * ``proposed_retirement``: Flutter runtime that has no counterpart on the web; retiring it needs the owner's approval;
 * ``unreviewed``: nobody has decided.
@@ -31,9 +31,9 @@ TARGETS = {
     'irony_generator': ('successor', 'irony_round, play_document', 'New authored quiz deck; the original text corpus stays at the source'),
     'coordinate_tool': ('partial', 'coordinates_document', 'Network short-link expansion is excluded on purpose'),
     'clipboard_shelf': ('partial', 'shelf_document', 'Native clipboard platform behaviour is not equivalent'),
-    'http_request_draft': ('partial', 'parse_curl, the portfolio stub_document', 'External HTTP execution is not absorbed; local fixture authentication is available via MockAuthHandler (web-ui sends nothing)'),
+    'http_request_draft': ('partial', 'parse_curl, the portfolio stub_document', 'External HTTP execution is not absorbed; local fixture authentication is available via MockAuthHandler (PSWB sends nothing)'),
     'screen5': ('partial', 'screen_view (screen 5 as its generic screen, with a note)', "The URL-parameter tool's dedicated GetX controller is not absorbed"),
-    'home': ('partial', 'door_document, page identities', 'Home cards are Flutter widgets; the Door selector and page identities are the web-ui pages'),
+    'home': ('partial', 'door_document, page identities', 'Home cards are Flutter widgets; the Door selector and page identities are the PSWB pages'),
 }
 
 RETIRE = 'Flutter runtime with no counterpart on the web (routes, bootstrap, GetX services, platform shims, theme constants, widgets)'
@@ -59,9 +59,9 @@ PATH_RULES = (
     ('lib/shared/http/auth_matrix.dart', 'partial', 'auth_matrix, auth_prepare, auth_document (/auth.html)', 'All eleven local presets; RequestDraft sensitive-field metadata and Flutter draft UI are not migrated'),
     ('lib/shared/http/digest_nc.dart', 'successor', 'digest_nc_parse, digest_nc_format', ''),
     ('lib/shared/http/mock_auth.dart', 'successor', 'MockAuthHandler, auth_digest_response, auth_hmac_signature, auth_query_pairs', 'Local fixture router only; /mock-auth accepts simulated requests; no external authentication'),
-    ('lib/shared/http/live_request_executor', 'not_absorbed', None, 'Sends real HTTP requests; web-ui tools send nothing'),
-    ('lib/shared/http/request_executor.dart', 'not_absorbed', None, 'Sends real HTTP requests; web-ui tools send nothing'),
-    ('lib/shared/http/curl_runtime_transport', 'not_absorbed', None, 'Sends real HTTP requests; web-ui tools send nothing'),
+    ('lib/shared/http/live_request_executor', 'not_absorbed', None, 'Sends real HTTP requests; PSWB tools send nothing'),
+    ('lib/shared/http/request_executor.dart', 'not_absorbed', None, 'Sends real HTTP requests; PSWB tools send nothing'),
+    ('lib/shared/http/curl_runtime_transport', 'not_absorbed', None, 'Sends real HTTP requests; PSWB tools send nothing'),
     ('lib/shared/http/', 'partial', 'parse_curl, mask_curl, the portfolio stub_document', "The editor's subset of curl; nothing is executed"),
     ('lib/screens/clipboard_shelf_screen.dart', 'partial', 'shelf_document', 'Native clipboard platform behaviour is not equivalent'),
     ('lib/shared/clipboard/', 'partial', 'photo_document, shelf_document', 'Native clipboard platform behaviour is not equivalent'),
@@ -74,12 +74,12 @@ PATH_RULES = (
     ('lib/shared/widgets/hold_repeating_button.dart', 'successor', 'counter_garden, hold_repeat_count, play_document', 'Native hold-repeat timing is not copied'),
     ('lib/shared/widgets/tool_door_selector.dart', 'successor', 'door_document', ''),
     ('lib/shared/widgets/home_overview_panel.dart', 'partial', 'door_document', 'Home cards are Flutter widgets'),
-    ('lib/shared/navigation/page_identities.g.dart', 'successor', 'page identities (door_document)', 'Generated by python/generate_page_identities.py, which web-ui absorbed'),
+    ('lib/shared/navigation/page_identities.g.dart', 'successor', 'page identities (door_document)', 'Generated by python/generate_page_identities.py, which PSWB absorbed'),
     ('lib/core/navigation/app_tools.dart', 'partial', 'door_document', 'One route/label identity for Home and the Door footer'),
     ('lib/screens/', 'partial', 'the successor page of the same tool (see the feature rows)', 'Flutter screen widget'),
-    ('lib/shared/widgets/standard_page_', 'proposed_retirement', None, 'Flutter page chrome; web-ui pages have their own'),
+    ('lib/shared/widgets/standard_page_', 'proposed_retirement', None, 'Flutter page chrome; PSWB pages have their own'),
     ('lib/shared/widgets/', 'proposed_retirement', None, RETIRE),
-    ('lib/shared/themes/', 'proposed_retirement', None, 'Flutter theme constants; web-ui themes are token files'),
+    ('lib/shared/themes/', 'proposed_retirement', None, 'Flutter theme constants; PSWB themes are token files'),
     ('lib/shared/diagnostics/', 'proposed_retirement', None, 'Flutter build diagnostics overlay, route observer and weight badge'),
     ('lib/shared/bootstrap/', 'proposed_retirement', None, RETIRE),
     ('lib/shared/platform/', 'proposed_retirement', None, RETIRE),
@@ -117,7 +117,7 @@ PYTHON_TOOLS = {
     'image_diff.py': ('successor', 'pattern_run("contract") operation swap', 'Exact RGBA comparison'),
     'validation_http.py': ('successor', 'python3 pysaiyanweboo.py --pattern-serve', 'A loopback bridge for every family, with the same Host/Origin/size/media-type rules'),
     'curl_request.py': ('successor', 'parse_curl, mask_curl', 'Golden: tests/fixtures/curl_request_cases.json'),
-    'curl_runtime_server.py': ('not_absorbed', None, 'Executes real HTTP requests; web-ui tools send nothing'),
+    'curl_runtime_server.py': ('not_absorbed', None, 'Executes real HTTP requests; PSWB tools send nothing'),
     'outcomes.py': ('successor', 'junit_report, flutter_outcomes', ''),
     'flutter_machine_junit.py': ('successor', 'flutter_machine_junit', ''),
     'validate_runner_junit.py': ('successor', 'junit_inspect', ''),
@@ -129,7 +129,7 @@ PYTHON_TOOLS = {
     'generate_page_identities.py': ('successor', 'page identities (door_document)', ''),
     'home_discovery.py': ('successor', 'door_document', ''),
     'generate_zone_table.py': ('successor', 'the portfolio zone_rows and zone_offset', 'The scan and bisection are followed'),
-    'oracle_selection.py': ('proposed_retirement', None, 'A CI job-ownership rule: selects the Python fallback only when the Non-Dart job does not own the full pytest run; web-ui runs its suites whole'),
+    'oracle_selection.py': ('proposed_retirement', None, 'A CI job-ownership rule: selects the Python fallback only when the Non-Dart job does not own the full pytest run; PSWB runs its suites whole'),
     'dart_contracts.py': ('proposed_retirement', None, 'Executes production Dart contracts with the Dart SDK and checks the output in Python; the Dart sources are not carried over'),
     'generate_pattern_contracts.py': ('proposed_retirement', None, 'Generates the single Dart producer that replaced 594 duplicated Flutter test suites'),
     'pattern_contracts.py': ('proposed_retirement', None, 'Validates real Dart output (per-case JUnit failures)'),
@@ -154,10 +154,10 @@ BUILD_TOOLS = {
 }
 WORKFLOWS = {
     'actionlint.yml': ('successor', '.github/workflows/actionlint.yml', ''),
-    'non-dart.yml': ('successor', 'the Python and Node test jobs of web-ui (tests/, platform-matrix.yml)', 'The oracles now run as golden fixtures plus web-ui tests'),
+    'non-dart.yml': ('successor', 'the Python and Node test jobs of PSWB (tests/, platform-matrix.yml)', 'The oracles now run as golden fixtures plus PSWB tests'),
     'screen6-responsive.yml': ('successor', 'ScreensBrowserTests (the Hub search stays inside the stage and keeps its text and count across resizes)', 'Chromium; the platform matrix adds Firefox and WebKit'),
     'ui-showcase-comparison.yml': ('successor', 'showcase page and its visual baseline tests', ''),
-    'curl-runtime.yml': ('not_absorbed', None, 'Tests real HTTP execution, which web-ui does not do'),
+    'curl-runtime.yml': ('not_absorbed', None, 'Tests real HTTP execution, which PSWB does not do'),
     'dart.yml': ('proposed_retirement', None, 'Flutter analyze and test'),
     'flutter-pages.yml': ('proposed_retirement', None, 'Publishes the Flutter web build'),
     'flutter-pages-audit.yml': ('proposed_retirement', None, 'Audits the published Flutter build'),
@@ -301,7 +301,7 @@ def _group_file_kinds(root: Path, names: list[str]) -> dict:
 CATALOGUE_GROUPS = {
     'navigation_patterns': ('partial', 'pattern_catalogue (198 rows), 198 screens', 'Per-pattern Flutter views and controllers: see file_kinds; shapes are heuristic groups, not proof of equivalent behavior'),
     'api_patterns': ('partial', 'pattern_catalogue (198 rows), 198 screens', 'As navigation_patterns; service.dart and model.dart have three shapes'),
-    'ui_theme_patterns': ('partial', 'pattern_catalogue (198 rows), 198 screens (and the web-ui themes)', 'As navigation_patterns'),
+    'ui_theme_patterns': ('partial', 'pattern_catalogue (198 rows), 198 screens (and the PSWB themes)', 'As navigation_patterns'),
     'data_processing_patterns': ('partial', '14 Python and 5 JavaScript references as pattern_run families; native examples; screens', 'The Flutter views of the data-processing patterns are shown as screens; the view shapes in file_kinds are not reviewed one by one'),
 }
 
@@ -344,8 +344,8 @@ def inventory(root: Path) -> dict:
     blockers = ['Approve the retirement of every proposed_retirement file, or absorb it', 'Resolve every pending and unreviewed file, group and tool',
                 'Record retained/replaced/dropped behavior with tests', 'Validate real-device media/clipboard behavior', 'Export or deliberately retire stored entries',
                 'Merge and publish successor pages, then obtain archive approval']
-    return {'schema': 'web-ui-flutter-migration/2', 'repository': REPOSITORY, 'source_commit': sha, 'archive_ready': False,
-            'scope': 'File inventory and what web-ui did about each file; a status is not a claim that every Dart implementation was reviewed line by line',
+    return {'schema': 'pswb-flutter-migration/2', 'repository': REPOSITORY, 'source_commit': sha, 'archive_ready': False,
+            'scope': 'File inventory and what PSWB did about each file; a status is not a claim that every Dart implementation was reviewed line by line',
             'dart_files': len(files) + sum(c['files'] for c in catalogues.values()), 'navigation_api_ui_view_files': shared_views, 'navigation_api_ui_view_shapes': len(shared), 'status_counts_outside_catalogues': dict(sorted(counts.items())),
             'non_catalogue_files': files, 'catalogues': catalogues, 'other_sources': other_sources, 'archive_blockers': blockers}
 

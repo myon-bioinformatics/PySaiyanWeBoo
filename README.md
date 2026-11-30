@@ -14,7 +14,7 @@ Shared CSS themes, semantic UI components, and small browser modules for static 
 
 ## Name origin
 
-PySaiyanWeBoo combines Py (Python), Saiyan, Web, and Boo. Like Majin Buu in Dragon Ball Z, it absorbs work from many other repositories and makes it its own. And like a Saiyan, who grows stronger through every battle and every round of training, it keeps getting better with each change and test. It serves all of this together as web pages. It was formerly named web-ui.
+PySaiyanWeBoo combines Py (Python), Saiyan, Web, and Boo. Like Majin Buu in Dragon Ball Z, it absorbs work from many other repositories and makes it its own. And like a Saiyan, who grows stronger through every battle and every round of training, it keeps getting better with each change and test. It serves all of this together as web pages. It was formerly named PSWB.
 
 ## Ecosystem concept
 
@@ -74,7 +74,7 @@ checked by `toolbar_validate`), each control an emoji face with its short word, 
 `run`; the page decides.
 From Node, run `node vendor/py_launch.cjs -- pysaiyanweboo.py --css-bundle`.
 
-🌍 The world (`web-ui-world/1`: [🌍 the travel world](https://myon-bioinformatics.github.io/tools/demos/world.html), 🏫 the school, 🗼 the parallel cities, 🎬 the camera page, the catalogue map) and 🤖🔁 the MCP / API stubs
+🌍 The world (`pswb-world/1`: [🌍 the travel world](https://myon-bioinformatics.github.io/tools/demos/world.html), 🏫 the school, 🗼 the parallel cities, 🎬 the camera page, the catalogue map) and 🤖🔁 the MCP / API stubs
 moved to the portfolio (`scripts/world.py` and `scripts/project_pages.py` in myon-bioinformatics.github.io; the stubs are in its [🧰 Tools](https://myon-bioinformatics.github.io/#tools)): they are
 built on these parts and themes, which stay here. `random_theme(seed)` and `--theme-wall N` show seeded random themes side by side.
 
@@ -89,7 +89,7 @@ Front page layout: `front_document(main, rooms, title=...)` is one view that fil
 requires every one of their outputs to be in it. `render_document` takes optional `favicon` / `touch_icon` PNG links for such pages.
 Generate a browser-only HTML import tool with `html_import_files()`. Write its returned path-to-bytes mapping under a static site directory.
 The tool accepts pasted HTML and UTF-8 files, extracts text, headings and links, and downloads JSON. To reuse an existing PSWB asset directory,
-pass `shared_base="../vendor/web-ui"`. This emits only `index.html` and `extract.mjs`.
+pass `shared_base="../vendor/pswb"`. This emits only `index.html` and `extract.mjs`.
 
 The small face in the center of the header looks toward the pointer or a tap, wanders after 1.5 seconds of inactivity, and blinks when pressed.
 Pass `gaze_label="Blink"` to an existing `front_document(...)` call to add the face, its styles and its behavior. With reduced motion enabled it stays still.
@@ -117,7 +117,7 @@ Place the button wherever needed and include the CSS and module once per page.
 
 🎬 `capture_overlay_html(id="capture", step=0, steps=1, elapsed_ms=0, detection="waiting", live=True, seed=True, maximum=99, images=(), label="Capture")` is what a recorder shows over the page while it shoots GIF demos and screenshots (#269): ● LIVE, a status line "Step n/m · m:ss.t" (`capture_elapsed`), the detection state (`CAPTURE_DETECTION`: waiting, found, missing; a coloured mark beside the text), 🙈 Hide, a progress bar n/m (`progress_html`), the 🎲 seed dial (`seed_dial_html`) and a 2x2 grid of up to four supplied `(src, caption)` images (a relative path, an http(s) address or a base64 `data:image/…`). It sits along the bottom on a phone and at the top right on a PC; nothing moves. 🙈 (a tap or a click), Alt+H and page code hide it; Alt+H or page code shows it again. Alt+H means the physical H key (`event.code === "KeyH"`), because on a Mac Option+H types ˙ and `event.key` never says "h": on a Dvorak layout it is the key labelled D. It does nothing while the focus is in an input, a textarea, a select or editable text (`contenteditable` on it or an ancestor, but not a `contenteditable="false"` island; inside open shadow roots too), so Option+H still types ˙ there, and a held key (`event.repeat`) is ignored. `capture.js` (`bindCapture()`, bound on load) answers a `ui-capture` event on the overlay — `detail` is `{action: "hide" | "show" | "toggle" | "remove"}` or any of `{step, steps, elapsed, detection, live, seed}`, checked before anything is written — and `bindCapture()` returns the same controls (`hide`, `show`, `toggle`, `remove`, `set`). `capture_overlay_document(page_html, **options)` puts it over a page in one file; `component_parts("capture-overlay", ...)` gives the HTML, `busy.css` + `capture.css` and the module.
 
-App shell: `showcase_document(spec)` (`web-ui-showcase/1`, example in `EXAMPLES["showcase"]`, generated as `examples/showcase.html`) builds a header, a
+App shell: `showcase_document(spec)` (`pswb-showcase/1`, example in `EXAMPLES["showcase"]`, generated as `examples/showcase.html`) builds a header, a
 rail (256 px at 1200+, 80 px from 900) or bottom bar (narrower) and sections that switch through radio buttons: no reload, and no script for
 switching. Classes `ui-shell*`, `ui-rail*`, `ui-bottom-*`, `ui-icon-button`; the optional favorite button uses `bindToggles` from ui.js (memory only)
 and the theme list uses `bindTheme`. It replaces the pinned CSS copy in flutter_navigation_basic's `experiments/ui-showcase-html`.
@@ -231,7 +231,7 @@ then every 70 ms, primary button only, and the click after a hold is swallowed o
 do not count as inside) spawns the next message, otherwise the whole handle plus 8 px of padding must be inside or the card moves by the least that brings it in (a handle as large
 as the arena is centred). The Dart tests are the golden values; `playground.js` equals Python on seeded action runs, 3,000 random drops and every counter from -105 to 105, and
 Chromium drives the page (mouse, a fake clock for the hold). Deliberate differences: the random pick uses the Door's seeded `mulberry32` (Dart's `Random(7)` cannot be reproduced),
-and a "New irony" button gives keyboard users what only the drag gave. The probe's two adapters are `web-ui-playground` (the counter) and `web-ui-irony`; the second opens at its
+and a "New irony" button gives keyboard users what only the drag gave. The probe's two adapters are `pswb-playground` (the counter) and `pswb-irony`; the second opens at its
 heading because the probe wants everything on the first screen.
 
 Test reports (`examples/test-report.html`): the JUnit and test-runner tools of flutter_navigation_basic (`outcomes`, `flutter_machine_junit`, `validate_runner_junit`, `junit_history`,
@@ -249,7 +249,7 @@ The Python tests of those eight tools are the golden values (ported case by case
 (no `crypto.subtle`, which needs a secure context) and equals `hashlib`. Deliberate differences: a failed, non-hidden `loading <file>` test is an `error` (the tally used to skip
 every loading test, so a compile error looked like zero tests); `ok` needs a passed test (nothing ran is not green); a boolean is never an ID and only JSON `true` is a flag (the page
 cannot tell `1.0` from `1`); only strings are names, reasons and error text; messages never contain the input; characters XML 1.0 cannot carry are written as U+FFFD; a missing class is
-`(none)` in an identity (the originals refused the whole report). The BTK adapter is `web-ui-test-report`.
+`(none)` in an identity (the originals refused the whole report). The BTK adapter is `pswb-test-report`.
 
 MCP lab (`examples/mcp-lab.html`): flutter_navigation_basic's `lib/shared/mcp` and the mock server's routes (`build_tools/src/mock_mcp.dart`), as an MCP server that lives in the page
 (nothing is sent). `McpFoundation` is the dual-era demo server as a state machine: legacy `2025-03-26` (`initialize` opens a session, `Mcp-Session-Id` after it) and current-official
@@ -263,7 +263,7 @@ is not checked), `rpc_response_parse`. The Dart tests are the golden values (por
 envelopes, headers, Origins and Bearers) exactly as Python's server does, and equals it on the client's handling of 26 canned replies, 800 header names, PKCE, session ids, Bearer
 tokens and OAuth documents. Deliberate differences: ids and verifiers come from an injected random source (Dart's `Random(42)` cannot be reproduced; the default is the OS's), the
 Bearer clock is in seconds and `Authorization` splits on ASCII whitespace, and the page cannot tell `-32603.0` from `-32603`. The in-process transport of the Dart repo (session errors as
-400 and 404, no Origin, no Authorization) is `mcp_foundation_transport`. The Digest/HMAC auth matrix is a separate mock and is not part of this. BTK adapters: `web-ui-mcp-lab`, `web-ui-mcp-send`.
+400 and 404, no Origin, no Authorization) is `mcp_foundation_transport`. The Digest/HMAC auth matrix is a separate mock and is not part of this. BTK adapters: `pswb-mcp-lab`, `pswb-mcp-send`.
 
 Patterns (`examples/patterns.html`): flutter_navigation_basic's 792 patterns and the processing behind its data-processing ones. The catalogue (`pattern_catalogue()`, 198 patterns in each of
 navigation, API, UI/theme and data processing: id `A001`...`D198`, title from the pattern's README, theme from `PATTERNS.md`) can be searched (`pattern_find`: NFKC, case-folded words in the id,
@@ -290,7 +290,7 @@ and `urlsplit`, and so does TF-IDF (the min-heap runs in the page), and so does 
 `python3 pysaiyanweboo.py --pattern-serve` serves runs them in Python (see the bridge below). Limits of a page: JSON cannot tell `1` from `1.0` (an integral number
 is an int), integers beyond 2^53 are not exact, and the catalogue search lower-cases where Python case-folds. The Flutter-native patterns (136-137, 151-175, 183-184) and the screens of every pattern are the next section. Not absorbed: the 594
 `view.dart` files of the navigation, API and UI patterns (the inventory detects one shared heuristic shape across all three categories; this does not prove behavioral equivalence or completed migration) and the Digest/HMAC auth matrix mock (not yet).
-BTK adapters: `web-ui-patterns`, `web-ui-pattern-run`.
+BTK adapters: `pswb-patterns`, `pswb-pattern-run`.
 
 Screens (`examples/screens.html`): the 198 numbered screens of flutter_navigation_basic, its Hub and the native examples. A screen is data (`screen_row(n)`; `tests/fixtures/screens_asset.json` is
 assets/screens.json byte for byte): one pattern from each of the four categories, a domain (18, in blocks of eighteen), a use case, and for the 22 integration and auth screens a design note (purpose,
@@ -302,7 +302,7 @@ assets/display/app_text.json), and `screen_view(n, locale, state)` returns the w
 answers (`screen` and `native` are families of `pattern_run` and run in the page); Chromium checks the Hub, every template in several locales, the native examples with real mouse drags and a long
 press, the search text and count across resizes from 1180 to 320 px (the original's Screen6 specs), and tap targets of 40 px (24 px for checkboxes). Deliberate differences: Flutter widgets are semantic HTML,
 the screens' data and texts are embedded in the page (no load-error state), screen 5 (the URL-parameter tool) is its generic screen with a note, and the native examples count notifications and rebuilds,
-which the Dart ones do not display. BTK adapters: `web-ui-screens`, `web-ui-native-patterns`.
+which the Dart ones do not display. BTK adapters: `pswb-screens`, `pswb-native-patterns`.
 
 Contracts (`pattern_run("contract", ...)`, `python3 pysaiyanweboo.py --pattern contract`): flutter_navigation_basic's `metadata_contracts.py` (the 198 screens and the eleven locale tables),
 `header_contracts.py` (measured box geometry: inside the viewport, aligned on one row, stacked with a minimum height) and `gesture_paint.py` (a swap of two cards judged on saved PNGs: exact RGBA
@@ -343,7 +343,7 @@ differences from the originals: wrapped text breaks at the same places in every 
 together; Latin, Hangul, emoji and the rest follow ICU, checked against it on every assigned code point and on 120,000 random strings); text is measured with the installed fonts in the page and with a fixed width estimate
 (0.65 em for printable ASCII, 1 em otherwise) in Python and the command line; the clock's hands use fdlibm's sine and cosine written out in both languages, so the SVG text does not depend on the engine; a text stamp's
 name takes twelve characters, not twelve UTF-16 units; JSON is read as JavaScript reads it (every number a double). Not absorbed: the slides and PPTX tools, the pixel-art tools and Ironmate's own shelf dialog (the clipboard
-shelf is `examples/clipboard-shelf.html`). BTK adapters: `web-ui-image-studio`, `web-ui-image-stamp`.
+shelf is `examples/clipboard-shelf.html`). BTK adapters: `pswb-image-studio`, `pswb-image-stamp`.
 
 curl import: `parse_curl(text)` reads a curl command (the editor's subset: `-X -H -d --data-urlencode -u -G -I -A -e --url`, quoting, line continuations,
 full-width characters) into method, URL, headers, query, body mode and form fields, with credentials marked `sensitive`; `mask_curl` shows them
@@ -469,7 +469,7 @@ uv run pytest -v
 
 Stagehand is an opt-in dependency group, so the default sync does not install it. The Stagehand tests run in the CI lane (`ci.yml`, job `tooling`) with `uv run --group stagehand pytest -v`.
 
-The `-v` output identifies the failing contract by test name. If a browser screenshot fails in CI, inspect the `UI smoke` job first; successful screenshot runs publish the `web-ui-screenshots` artifact.
+The `-v` output identifies the failing contract by test name. If a browser screenshot fails in CI, inspect the `UI smoke` job first; successful screenshot runs publish the `pswb-screenshots` artifact.
 
 GitHub Actions captures Chromium screenshots at two explicit v1 viewports:
 
@@ -580,7 +580,7 @@ Python and JavaScript run everywhere; what differs is the engine, the device and
   is **not verified** until the page's JSON is kept from a device. Nothing here says otherwise.
 
 Running the probe against the local pages: `python -S pysaiyanweboo.py --site build/site`, serve it on port 8000, then
-`python -S pysaiyanweboo.py --btk-adapter web-ui-photo-studio > adapter.json` and `python BrowserTestKit/tools/platform_probe.py collect --browser chromium --profile pixel --adapter adapter.json
+`python -S pysaiyanweboo.py --btk-adapter pswb-photo-studio > adapter.json` and `python BrowserTestKit/tools/platform_probe.py collect --browser chromium --profile pixel --adapter adapter.json
 --widths 320 384 --out out`. It found a real defect while this was written: the showcase title was clipped at 320 px (it now wraps). The examples are generated, not published, so the probe
 uses `http://127.0.0.1:8000/examples/...` (`--url` overrides it); the page viewer for multi-browser captures needs https pages and stays Flutter-only for now.
 
@@ -626,7 +626,7 @@ and imports; the wrapper checks path syntax, not file identity. Authored
 ```python
 from pysaiyanweboo import bundled_css, render_document, run_node, shared_scripts
 print(render_document("Hello", title="Demo", css=bundled_css()))
-print(render_document("Hello", scripts=shared_scripts("./vendor/web-ui")))
+print(render_document("Hello", scripts=shared_scripts("./vendor/pswb")))
 assert run_node("-e", "console.log(1 + 1)").stdout == "2\n"   # Node 26+; a test keeps its Node side as a Python string
 # Caller-supplied CSS can also be passed directly: render_document("Hello", css="body {color:#000}")
 ```
@@ -647,20 +647,20 @@ built by its own script) opts them into the component look with `class="ui-eleme
 
 📦 A consumer ships one committed stylesheet: `pysaiyanweboo.write_bundle("static/site.css", theme="terminal", brand=("acme", tokens),
 extra_css=LAYOUT)` writes `core_css` + the brand palette + the consumer's own layout rules under a one-line provenance header
-(`web-ui-bundle/1 commit=… sha256=…`), and `check_bundle(...)` with the same arguments lists why it is stale (moved pin, hand
+(`pswb-bundle/1 commit=… sha256=…`), and `check_bundle(...)` with the same arguments lists why it is stale (moved pin, hand
 edit, changed layout) — a two-line test per repository. The same from the shell or Node: `python -S pysaiyanweboo.py --bundle FILE
 --theme terminal --brand brand.json --extra-css layout.css` / `--bundle-check FILE`. `source_commit()` is the commit the
 installed module came from (pip's install record, or the checkout's HEAD).
 Before a brand palette ships, `check_theme(tokens)` lists every text token that misses WCAG AA (4.5) on `--ui-bg` or
 `--ui-panel` and a border that would vanish; `theme_palette(hue, dark=…)` builds a palette from one hue that passes by
 construction. CLI: `python -S pysaiyanweboo.py --check-theme brand.json`.
-Every rendered page carries `<meta name="generator" content="web_ui <commit>">` (`generator_meta()`; the installed commit, `checkout` in a checkout), so a screenshot or a
+Every rendered page carries `<meta name="generator" content="pysaiyanweboo <commit>">` (`generator_meta()`; the installed commit, `checkout` in a checkout), so a screenshot or a
 GIF receipt says which PySaiyanWeBoo commit drew it; BrowserTestKit's `evidence_gif.py` records it as `generator`.
 Layout is a preset too: the core reads `--ui-text` / `--ui-space` / `--ui-max`, `EXAMPLES["page-layouts"]` names four
 (comfortable, compact, wide, device; 8 px spacing grid) and `write_bundle(..., layouts=spec)` + `layout_switch_html(spec)`
 make them switchable without a reload — people and Playwright try each, and the [sweep](docs/layout-presets.md) keeps every
 one that holds as a candidate.
-📄 A whole page from data: `page_document(spec)` renders a `web-ui-page/1` JSON — title, description, icon and blocks
+📄 A whole page from data: `page_document(spec)` renders a `pswb-page/1` JSON — title, description, icon and blocks
 (`heading`, `text`, `output`, `table`, `card`, `section`, `links`, `image`, `kv`, `badges`, 🗂️ `tabs` — 2..8 `{label, blocks}` switched by radios with no script, e.g. 🎞 GIF demo / 🧩 features — 🔬 `runbook`, below — and 🧾 `journal`) — as one self-contained page,
 every string escaped and every link relative or HTTPS, with a brand theme (`theme_css`) and switchable layouts
 (`layouts=`). `python -S pysaiyanweboo.py --example page` prints a spec; `--page spec.json [--brand brand.json --layouts
@@ -668,7 +668,7 @@ page-layouts.json]` renders it from the shell or Node, so a report script owns o
 puts the way back first (🏠 portfolio · 🐙 GitHub); `add_back_nav(page, "OWNER/REPO")` gives a page built some other way the same nav.
 📘 `--page docs/guide.page.json --site _site [--repository OWNER/REPO]` (`guide_site`) builds a repository's whole guide as the Pages workflow does — `index.html` and `guide.page.json`, the 🧩 機能全一覧 from the repository's own module unless `--features` / `--features-config` name others (`feature_modules`; `--features -` for none), 🤖 the `run: true` steps run, 📲 the home-screen icons when the icon is there — so a laptop builds what CI publishes. `guide_inputs(root)` reads the words the repository gives the Pages workflow (`guide_page`, `guide_assets`, `guide_brand`, `guide_features`, `guide_features_config`, `guide_dir`, `guide_hosted_modules`), so `guide_site(site=…, **guide_inputs())` copies the same assets and ♻️ brand icons (CaChereCyCle's `sync`) in and builds the same guide; BrowserTestKit's `evidence_gif.py --guide` records it.
 
-For a hosted guide, `--hosted-modules` publishes the runbook modules under `vendor/web-ui/js/` next to the HTML and imports them from there. Set `guide_hosted_modules: true` on the shared Pages workflow for the same output in CI.
+For a hosted guide, `--hosted-modules` publishes the runbook modules under `vendor/pswb/js/` next to the HTML and imports them from there. Set `guide_hosted_modules: true` on the shared Pages workflow for the same output in CI.
 📲 `--home-screen DIR` (`home_screen(spec, DIR)`) makes the spec's icon into square, opaque `icon-180/192/512.png` and a `manifest.webmanifest` next to the page, and writes the spec back with `home` — the short name, the source's SHA-256 and each size as Base64 (a cache Python reads without decoding again) — so "Add to Home Screen" and shortcuts show the repository's own icon (iOS: `apple-touch-icon` 180 · Android / desktop: the manifest). No Pillow: nearest-neighbour scaling keeps pixel icons crisp.
 
 🧰 With the way back, `--repository` now gives the page the header, side and foot every page of the site carries, so a repository's
@@ -861,7 +861,7 @@ waits); ▶️ does not tick while the lab is hidden. The module is the lab (git
 `component_parts("pylab", sources="python.json", module="flow_lab", pyodide="https://cdn.jsdelivr.net/npm/pyodide@…/full/", presets=[…])`.
 
 💬 `chat` is a log of bubbles, a box that sends on Enter (Shift+Enter: a new line; never while an IME composes), chips that send their text and 😀＋ emoji
-reactions on every bubble. The answer is the page's own: `webUiChat.bindChat(document, {respond})[0]` gives the controller (`say`, `bubble`, `ready`,
+reactions on every bubble. The answer is the page's own: `pswbChat.bindChat(document, {respond})[0]` gives the controller (`say`, `bubble`, `ready`,
 `status`, `react`), and `respond(text, reply)` returns trusted HTML or writes through `reply.text()` / `reply.html()` while it streams.
 ⏳ `status(text, part)` shows a gauge under the line while something loads: `{value, max}` says how far, `{}` only that it is at work (no made-up
 percentage), and `status(text)` takes the gauge away. The gauge is the shared progress bar (`progress_html`'s look, busy.css); the status line is its label. Reactions stay in
@@ -879,7 +879,7 @@ its scripts or styles without `'unsafe-inline'` gets the two hashes added to tha
 |---|---|
 | 🧰 `chrome` | `chrome_html({"id", "lang", "board", "home", "places", "tools", "settings", "screen"})`: the header and side of a page that is not a world. 📟 a board (title, a scrolling line, the clock `hh:mm:ss`, "in N min"), 🏠, ⭐ starred places of every page that shares the id (a page stars its own places too, a world's spots or a map's pins: `ui-chrome-fav` `{href, label, on, managed?}` adds or drops one, a path on the site or `https://` only. ⭐ shows the latest 32 saved entries. A star button removal emits `ui-chrome-fav-remove` `{id, href}` with the chrome ID and normalized URL. With `managed: true`, removals are remembered across pages and replayed when the owning page next publishes the entry. The owner clears its own favorite and acknowledges with `on: false, managed: true`), ⚙️ (⏯️ stops the board, 🌐 every word the chrome brings in 11 languages, 🎨 the colors, opt-in 📜 復活の呪文 of keys registered by this site, a spell it cannot read going to the page as `ui-spell` `{text, take}`), ☰ this page (itself 📍, its `h2`, the rows it gives; on a screen of views, the view that shows — `ui-chrome-view` `{name, root}` — under its own `#name` and its own `h2`, a section without an id becoming `#<view>-part-N`, which ⭐ and links open through `#<view>`; once bound it says `ui-chrome-ready`, and a screen that already showed its view says it again), ⋯ (⬆️ ⬇️) and up to 8 emoji of the page's own (`href`, `links`, `body`, in the head or the side). A row is `{label, href}`, `{label, key}` or `{label, key, options}`: a key row is an action, the chrome sends `ui-chrome-action` (`detail.key`) and the page answers, so one 💾 can offer every format it saves; an `options` row is a pull-down beside 🌐 and 🎨 (`detail.value` too; the page sets `[data-chrome-choice=key]` to what is in effect, such as a notation); a page declares its rows once (`chrome_rows_script`, read by `chrome_rows_of`) and a host places them with `chrome_hosting(spec, page, views)`: its own rows from the start, and on a screen of panels each view's rows while it shows (`ui-chrome-view` with the panel or the framed document, which also gets its keys), hiding what they `replaces`; a view that holds PySaiyanWeBoo's 💻 ⇄ 📱 switch gets its ⋯ row without declaring it, and a framed view follows ⚙️ 🎨; `settings` and `screen` are rows the page adds to ⚙️ (another layout, a mode) and ⋯ (a temporary shelf). ⭐ and 🌐 are kept in this browser; nothing is sent |
 | 🧰 `views` | `views_html([{"source", "document", "name", "title", "about", "framed", "repository"}, …], at="tools/index.html", site=…, home={"title", "heading", "about"}, reserved=…)`: one page of many views. 🏠 `#home` lists them, `#name` shows one, `#section` opens the view that holds it. A view is an inert `<template>` until first opened, then its scripts run in the page's order; links are rebased from where each document was written (`source`) to the page (`at`). `framed` (by default: a document with its own Content-Security-Policy) runs an app that owns its document (its CSP, its ids) in an `<iframe srcdoc>`: its files load from the site's root, its #links stay in it, its links to the page's views open them. The tab shows the view's title, 🚪 points at it, 📟 the board says what it is (`about`), the chrome hears which view shows (`ui-chrome-view`). 🆔 One owner per id: a joined view that shares one stops the build, unless it names its `repository` (⏸ in its place). The host hears `ui-view-frame` {name, frame} when a framed view loads and moves with `uiViews.show(view)`. |
-| 🔗 Hosted modules | Use `page_document(spec, module_base="./vendor/web-ui")` for runbooks or `component_parts("pylab", ..., module_base="./vendor/web-ui")` for Python labs. Publish the matching `ui.js`, `records.js` and `async-task.js` under `<module_base>/js/` for the features you use. Resolve the base from the final page, including when `views_html` joins documents. Omit `module_base` to embed the scripts. |
+| 🔗 Hosted modules | Use `page_document(spec, module_base="./vendor/pswb")` for runbooks or `component_parts("pylab", ..., module_base="./vendor/pswb")` for Python labs. Publish the matching `ui.js`, `records.js` and `async-task.js` under `<module_base>/js/` for the features you use. Resolve the base from the final page, including when `views_html` joins documents. Omit `module_base` to embed the scripts. |
 | 🗂️ `tabs` | `tabs_html([(label, html), …], id="profile")`: 2..8 tabs with no script (radio inputs and labels). A panel's animations start each time it is shown, so a bar can grow on its own when its tab opens. The page spec's `tabs` block is the same markup; a page that links its own sheets adds `tabs_css()` |
 
 ```python
@@ -905,7 +905,7 @@ with the sign.
 ```python
 chrome = {"tools": {"💬": {"label": "チャット", "label_en": "Chat", "slot": "side", "chat": {"placeholder": "やり方を聞く", "ready": False, "status": "⏳"}}}}
 page = pysaiyanweboo.add_part(page, pysaiyanweboo.component_parts("chrome", chrome), at="top", scope=".ui-chrome")
-# in the page: document.addEventListener("ui-chrome-chat", e => { if (e.detail.open) start() })   // start(): webUiChat.bindChat(document, {respond})[0].ready()
+# in the page: document.addEventListener("ui-chrome-chat", e => { if (e.detail.open) start() })   // start(): pswbChat.bindChat(document, {respond})[0].ready()
 ```
 
 ![💬 chat in the header: 💤 on its emoji, it opens and the page starts its answerer (⏳ a gauge, then ✅), Enter and a chip send; the shared bottom sheet on a phone (a tap beside it shuts it, and the conversation is still there), a column beside the side bar on a desktop, where a click on the page leaves it open](docs/evidence/component-chrome-chat.gif)

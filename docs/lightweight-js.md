@@ -3,7 +3,7 @@
 ## Acceptance bar for lightweight JS
 
 Pages UIs may use CSS, GIF, and lightweight JavaScript. Heavy frameworks and npm
-runtime dependencies are out of scope for shared web-ui assets. See
+runtime dependencies are out of scope for shared PSWB assets. See
 [pages-ownership.md](./pages-ownership.md) for GitHub Pages static hosting boundaries.
 
 Acceptable lightweight JS meets all of:
@@ -14,7 +14,7 @@ Acceptable lightweight JS meets all of:
 3. Little prerequisite tooling and a small persistent cache/build environment;
    source KB/MB and network transfer size alone do not define lightweight
 
-web-ui’s first-party ES modules (`ui.js`, `stub.js`,
+PSWB’s first-party ES modules (`ui.js`, `stub.js`,
 `repository-diagnostics.js`, Python data in `pysaiyanweboo.py`, written by `--site`) already sit inside this bar. Execution JS must
 be owned and version-pinned by the project. Do not execute arbitrary JavaScript
 found inside API responses.
@@ -110,7 +110,7 @@ renderers do not download packages or assemble Office XML.
 
 ## Node wrapping for pytest
 
-Browser protocol behavior stays outside web-ui. There are no .js test files: like the
+Browser protocol behavior stays outside PSWB. There are no .js test files: like the
 modules in pysaiyanweboo.py, the Node side of a test is a Python string, and `node_js()` in
 `tests/support.py` writes pysaiyanweboo's modules beside it and runs it through `run_node`:
 
@@ -138,7 +138,7 @@ nodeRepl.write(await tab.playwright.domSnapshot());
 ```
 
 That lane verifies a live published surface. It is not a Pages runtime
-dependency, not a substitute for offline pytest, and not vendored into web-ui.
+dependency, not a substitute for offline pytest, and not vendored into PSWB.
 CI continues to use Python layout generation plus explicit Node wrappers and the
 existing screenshot evidence jobs.
 
@@ -165,7 +165,7 @@ python -S -c 'from pysaiyanweboo import view_tabs; print(view_tabs((("home","Hom
 ```
 
 Pair `source_link()` with a caller-authored input whose id matches `input_id`.
-`shared_scripts("./vendor/web-ui", names=("navigation.js",))` emits the local
+`shared_scripts("./vendor/pswb", names=("navigation.js",))` emits the local
 module link; `render_document` remains JS-free by default. Loading the module
 binds declared `data-ui-source-for` links and `data-ui-view`/`data-ui-nav` panels.
 Only an explicit link click navigates. Empty, credentialed, non-HTTP(S), whitespace
@@ -173,15 +173,13 @@ and backslash-containing URLs are rejected. New tabs use noopener/noreferrer.
 Normal remote navigation is distinct from browser fetch, proxying, raw source
 capture, and same-input extraction reuse.
 
-For existing markup, `webUiNavigation.bindSourceLink(input, anchor)` and
-`webUiNavigation.bindViews(window, {viewAttribute: "data-pages-view",
-navAttribute: "data-pages-nav", queryAliases: {wiki: "wiki"}})` are single-call
+For existing markup, `pswbNavigation.bindSourceLink(input, anchor)` and
+`pswbNavigation.bindViews(window, {viewAttribute: "data-pages-view",
+navAttribute: "data-pages-nav"})` are single-call
 JS bindings. Duplicate binding returns the existing handle; `destroy()` removes
 its event listeners. View names come from declared panels; unknown hashes fall
-back to home. Optional explicit legacy `?view=wiki` aliases retain query priority
-and canonicalize to `#wiki`, preserving other query fields. No alias is enabled
-by default. `openExternalURL(url, window)` supplies the same HTTP(S) validation
-and new-tab policy to legacy consumers' existing buttons.
+back to home (the hash is the only address of a view). `openExternalURL(url, window)` supplies the same HTTP(S) validation
+and new-tab policy to existing buttons.
 
 ### Route tables: move by emoji or name, offline and online
 
@@ -194,7 +192,7 @@ shape of browser-test-kit `route_trail.py`, or `[{"route", "key", "label"}]`) an
 emits escaped links plus the table as inert JSON (`<script type="application/json"
 id="ui-route-table">`). `navigation.js` binds it automatically: links get `href`, the
 current page gets `aria-current`, `[data-ui-go=KEY]` buttons navigate, and
-`webUiNavigation.bindRouteTable(window, {}).go(KEY)` moves by emoji, name or route.
+`pswbNavigation.bindRouteTable(window, {}).go(KEY)` moves by emoji, name or route.
 Keys compare without U+FE0F, so both spellings of a heading emoji name one route; a key
 naming two routes, a repeated route, or a relative/`//`/`#` route is rejected (the same
 cases in `tests/fixtures/route_table_cases.json` run against Python and JS).
@@ -224,7 +222,7 @@ plotly.js` on the CLI) so plotly.js loads before the initializer runs.
 
 `pptx_presentation()` is the generic browser download helper for PptxGenJS.
 Python validates a JSON slide spec and emits a button plus an inline classic
-script. The browser constructs the `.pptx` with `writeFile`. web-ui does not
+script. The browser constructs the `.pptx` with `writeFile`. PSWB does not
 unzip the package, post-process OOXML, or patch PowerPoint-app compatibility
 markup; that stays in the consumer repository (Ironmate, for example). Diagram
 layouts and visual styles also stay in the consumer spec. This repository only
@@ -284,7 +282,7 @@ are enough).
 without HTML, for a consumer that wants to place the line and triangle itself.
 
 For an existing **trusted static export**, Python can reuse presentation in one
-call instead of cloning the theme: `adopt_document(page, asset_base="./vendor",
+call instead of cloning the theme: `adopt_document(page,
 class_aliases={"old-page":"ui-page"}, remove_stylesheets=("legacy.css",))`.
 It requires audited double-quoted export markup, preserves IDs/scripts/report
 contents and adds shared control classes. It is not an HTML sanitizer or an

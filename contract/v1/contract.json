@@ -36,7 +36,7 @@
   "guarantees": [
     "stable classes are not removed or semantically repurposed within v1",
     "themes may change presentation but must not require consumer markup changes",
-    "consumer-owned content, protocol semantics, validation, and domain behavior stay outside web-ui",
+    "consumer-owned content, protocol semantics, validation, and domain behavior stay outside PSWB",
     "user-controlled values are rendered as text rather than interpreted as HTML"
   ],
   "extensions": {

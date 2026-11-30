@@ -1161,7 +1161,7 @@ def test_timeout_matches_legacy(monkeypatch, tmp_path):
         raise subprocess.TimeoutExpired(cmd=cmd, timeout=timeout)
 
     def new():
-        return ui._web_ui_node_run(entry, node=script, timeout=timeout, check=False)
+        return ui._pswb_node_run(entry, node=script, timeout=timeout, check=False)
 
     _assert_same_outcome(old, new)
 
@@ -1176,7 +1176,7 @@ def test_stdin_closed_nonzero_returns_legacy_stderr(tmp_path):
         return _legacy_run_node(entry, input=_STDIN_CLOSED_PAYLOAD, node=script, timeout=30)
 
     def new():
-        return ui._web_ui_node_run(
+        return ui._pswb_node_run(
             entry, input=_STDIN_CLOSED_PAYLOAD, node=script, timeout=30, check=False
         )
 
@@ -1202,7 +1202,7 @@ def test_stdin_closed_zero_exit_returns_stdout(tmp_path):
         return _legacy_run_node(entry, input=_STDIN_CLOSED_PAYLOAD, node=script, timeout=30)
 
     def new():
-        return ui._web_ui_node_run(
+        return ui._pswb_node_run(
             entry, input=_STDIN_CLOSED_PAYLOAD, node=script, timeout=30, check=False
         )
 
@@ -1270,7 +1270,7 @@ def test_timeout_expired_keeps_raw_output_and_stderr_bytes(tmp_path, monkeypatch
     assert info.value.stderr == b"err\r\n"
 
 
-def _pytest_on_mutated_web_ui(replacements: list[tuple[str, str]], test_id: str) -> int:
+def _pytest_on_mutated_pswb(replacements: list[tuple[str, str]], test_id: str) -> int:
     with tempfile.TemporaryDirectory() as directory:
         overlay = Path(directory)
         (ROOT / "vendor").copy_into(overlay)
@@ -1293,7 +1293,7 @@ def _pytest_on_mutated_web_ui(replacements: list[tuple[str, str]], test_id: str)
 
 @pytest.mark.usefixtures("_njs_launch_process_layer_stub")
 def test_mutation_subprocess_broken_decode_fails_line_ending_test():
-    rc = _pytest_on_mutated_web_ui(
+    rc = _pytest_on_mutated_pswb(
         [
             (
                 '    return text.replace("\\r\\n", "\\n").replace("\\r", "\\n")',
@@ -1307,7 +1307,7 @@ def test_mutation_subprocess_broken_decode_fails_line_ending_test():
 
 @pytest.mark.usefixtures("_njs_launch_process_layer_stub")
 def test_mutation_subprocess_broken_raise_fails_v20_path_test():
-    rc = _pytest_on_mutated_web_ui(
+    rc = _pytest_on_mutated_pswb(
         [
             (
                 "                njs_launch._probe_node_once(discovered, njs_launch.DEFAULT_PROBE_TIMEOUT)",
@@ -1321,7 +1321,7 @@ def test_mutation_subprocess_broken_raise_fails_v20_path_test():
 
 @pytest.mark.usefixtures("_njs_launch_process_layer_stub")
 def test_mutation_subprocess_broken_run_fails_normal_parity_test():
-    rc = _pytest_on_mutated_web_ui(
+    rc = _pytest_on_mutated_pswb(
         [
             (
                 "            completed = njs_launch.run(",
@@ -1587,7 +1587,7 @@ def test_write_bundle_and_check_bundle_round_trip(tmp_path):
     fields = pysaiyanweboo.write_bundle(target, theme="terminal", brand=brand, extra_css=".x{}", note="scripts/x.py")
     text = target.read_text(encoding="utf-8")
     head, body = text.split("\n", 1)
-    assert head == f"/* web-ui-bundle/1 commit={fields['commit']} sha256={hashlib.sha256(body.encode()).hexdigest()} scripts/x.py*/"
+    assert head == f"/* pswb-bundle/1 commit={fields['commit']} sha256={hashlib.sha256(body.encode()).hexdigest()} scripts/x.py*/"
     assert fields["commit"] == (pysaiyanweboo.source_commit() or "unknown")
     assert body == pysaiyanweboo.core_css("terminal") + pysaiyanweboo.theme_css(*brand) + ".x{}"
     assert pysaiyanweboo.check_bundle(target, theme="terminal", brand=brand, extra_css=".x{}") == []
@@ -1633,7 +1633,7 @@ def test_check_theme_reads_every_palette_we_ship_and_names_what_fails():
     assert pysaiyanweboo.check_theme({"--ui-bg": "#fff"})[0] == "--ui-bg: '#fff' is not #rrggbb"
 
 
-def test_every_page_says_which_web_ui_drew_it():
+def test_every_page_says_which_pswb_drew_it():
     page = pysaiyanweboo.render_document("x")
     match = pysaiyanweboo.GENERATOR_META.search(page)
     assert match and match.group(1) == (pysaiyanweboo.installed_commit() or "checkout")  # never the checkout's HEAD: it moves
@@ -1656,20 +1656,20 @@ def test_page_document_tabs_switch_without_a_script():
     import pytest
     tabs = {"type": "tabs", "tabs": [{"label": "🎞 <GIF>", "blocks": [{"type": "image", "src": "demo.gif", "alt": "demo"}]},
                                      {"label": "🧩 機能一覧", "blocks": [{"type": "table", "headers": ["機能"], "rows": [["検索"]]}]}]}
-    page = pysaiyanweboo.page_document({"schema": "web-ui-page/1", "title": "Guide", "blocks": [tabs]})
+    page = pysaiyanweboo.page_document({"schema": "pswb-page/1", "title": "Guide", "blocks": [tabs]})
     name = re.search(r'name="(ui-tabs-[0-9a-f]{8})"', page).group(1)
     assert page.count(f'name="{name}"') == 2 and f'id="{name}-0" checked>' in page and f'id="{name}-1">' in page
     assert f'<label class="ui-tab" for="{name}-0">🎞 &lt;GIF&gt;</label>' in page and page.count('<div class="ui-tab-panel">') == 2
     assert "<script" not in page and ".ui-tabs>.ui-tab-input:nth-of-type(2):checked~.ui-tab-panel:nth-of-type(2){display:block}" in page
-    assert f'name="{name}"' in pysaiyanweboo.page_document({"schema": "web-ui-page/1", "title": "Guide", "blocks": [tabs]})   # stable
-    named = pysaiyanweboo.page_document({"schema": "web-ui-page/1", "title": "Guide", "blocks": [{**tabs, "id": "demo"}]})
+    assert f'name="{name}"' in pysaiyanweboo.page_document({"schema": "pswb-page/1", "title": "Guide", "blocks": [tabs]})   # stable
+    named = pysaiyanweboo.page_document({"schema": "pswb-page/1", "title": "Guide", "blocks": [{**tabs, "id": "demo"}]})
     assert 'name="ui-tabs-demo"' in named
-    plain = pysaiyanweboo.page_document({"schema": "web-ui-page/1", "title": "Guide", "blocks": [{"type": "text", "text": "x"}]})
+    plain = pysaiyanweboo.page_document({"schema": "pswb-page/1", "title": "Guide", "blocks": [{"type": "text", "text": "x"}]})
     assert ".ui-tab-panel" not in plain   # the rules come only with a tabs block
     for bad in ({**tabs, "tabs": tabs["tabs"][:1]}, {**tabs, "tabs": tabs["tabs"] * 5}, {**tabs, "id": "Bad id"},
                 {**tabs, "tabs": [{"label": "x", "blocks": [], "extra": 1}, tabs["tabs"][1]]}, {**tabs, "extra": 1}):
         with pytest.raises(ValueError):
-            pysaiyanweboo.page_document({"schema": "web-ui-page/1", "title": "Guide", "blocks": [bad]})
+            pysaiyanweboo.page_document({"schema": "pswb-page/1", "title": "Guide", "blocks": [bad]})
 
 
 def test_home_screen_icons_manifest_and_base64_cache(tmp_path):
@@ -1682,7 +1682,7 @@ def test_home_screen_icons_manifest_and_base64_cache(tmp_path):
     w, h = 3, 2                                            # top-left see-through, one opaque red pixel
     rgba = bytes([0, 0, 0, 0] * 5 + [255, 0, 0, 255])
     (tmp_path / "icon.png").write_bytes(pysaiyanweboo.studio_png_encode(w, h, rgba))
-    spec = {"schema": "web-ui-page/1", "title": "🧪 Demo 利用ガイド", "icon": "./icon.png", "blocks": [{"type": "text", "text": "x"}]}
+    spec = {"schema": "pswb-page/1", "title": "🧪 Demo 利用ガイド", "icon": "./icon.png", "blocks": [{"type": "text", "text": "x"}]}
     cached, files = pysaiyanweboo.home_screen(spec, tmp_path)
     assert sorted(files) == ["icon-180.png", "icon-192.png", "icon-512.png", "manifest.webmanifest"]
     for size in pysaiyanweboo.HOME_SIZES:
@@ -1724,7 +1724,7 @@ def test_page_document_builds_a_page_from_a_spec(tmp_path):
     assert '<caption>per environment</caption>' in page and '<section class="ui-panel"><h2>Detail</h2><p class="ui-muted">Two paragraphs,</p><p class="ui-muted">separated' in page
     assert '<pre class="ui-output">$ run\nok</pre>' in page and '<a href="./receipt.json">receipt</a>' in page
     assert 'name="ui-layout"' in page and ":root{--ui-text:16px" in page and "/* css/components.css */" in page
-    hostile = {"schema": "web-ui-page/1", "title": "<b>", "blocks": [{"type": "text", "text": "<script>"}, {"type": "table", "headers": ["<h>", "n"], "rows": [["<c>", 1]]}]}
+    hostile = {"schema": "pswb-page/1", "title": "<b>", "blocks": [{"type": "text", "text": "<script>"}, {"type": "table", "headers": ["<h>", "n"], "rows": [["<c>", 1]]}]}
     out = pysaiyanweboo.page_document(hostile)
     assert "<script>" not in out and "&lt;b&gt;" in out and "&lt;h&gt;" in out and "<td>1</td>" in out
     for bad in ({"schema": "nope"}, {**spec, "extra": 1}, {**spec, "theme": "never"},
@@ -2071,7 +2071,7 @@ def test_guide_site_builds_the_guide_as_the_pages_workflow_does(tmp_path):
     repo, site = tmp_path / "Search-Tool", tmp_path / "site"
     repo.mkdir()
     (repo / "st.py").write_text('"""Demo."""\n\ndef find(text: str) -> str:\n    """Find it."""\n    return text\n', encoding="utf-8")
-    spec = {"schema": "web-ui-page/1", "title": "🧪 Demo 利用ガイド", "icon": "./icon.png",
+    spec = {"schema": "pswb-page/1", "title": "🧪 Demo 利用ガイド", "icon": "./icon.png",
             "blocks": [{"type": "runbook", "books": [{"label": "📗", "runbook": {"key": "k/b", "steps": [{"id": "a", "title": "echo", "command": "echo found-it", "run": True}]}}]}]}
     (repo / "page.json").write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
     assert pysaiyanweboo.feature_modules("Search-Tool", repo) == [repo / "st.py"] and pysaiyanweboo.feature_modules("x", repo) == []
@@ -2093,8 +2093,8 @@ def test_guide_site_builds_the_guide_as_the_pages_workflow_does(tmp_path):
     assert out.returncode == 0, out.stderr
     hosted_page = (hosted / "index.html").read_text(encoding="utf-8")
     for name in ("ui.js", "records.js"):
-        assert f'from "./vendor/web-ui/js/{name}"' in hosted_page
-        assert (hosted / "vendor/web-ui/js" / name).read_text(encoding="utf-8") == pysaiyanweboo.js_source(name)
+        assert f'from "./vendor/pswb/js/{name}"' in hosted_page
+        assert (hosted / "vendor/pswb/js" / name).read_text(encoding="utf-8") == pysaiyanweboo.js_source(name)
     import pytest
     with pytest.raises(ValueError, match="not both"):
         pysaiyanweboo.guide_site(repo / "page.json", site, features=["st.py"], features_config=repo / "page.json")
@@ -2124,7 +2124,7 @@ def test_guide_inputs_read_the_pages_workflow_and_guide_site_places_the_assets(t
     (tmp_path / "docs/shots").mkdir()
     (tmp_path / "docs/evidence/browser.gif").write_bytes(b"GIF89a")
     (tmp_path / "docs/shots/a.png").write_bytes(b"png")
-    (tmp_path / "docs/guide.page.json").write_text(json.dumps({"schema": "web-ui-page/1", "title": "W",
+    (tmp_path / "docs/guide.page.json").write_text(json.dumps({"schema": "pswb-page/1", "title": "W",
                                                                 "blocks": [{"type": "image", "src": "./demos/browser.gif", "alt": "demo"}]}), encoding="utf-8")
     written = pysaiyanweboo.guide_site(site=tmp_path / "site", root=tmp_path, **pysaiyanweboo.guide_inputs(tmp_path))
     assert (tmp_path / "site/guide/demos/browser.gif").read_bytes() == b"GIF89a" and (tmp_path / "site/guide/shots/a.png").is_file()

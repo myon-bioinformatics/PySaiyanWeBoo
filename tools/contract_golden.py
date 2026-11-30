@@ -5,7 +5,7 @@ Run it against a checkout of the original (read only)::
     python3 tools/contract_golden.py /path/to/flutter_navigation_basic --output tests/fixtures/contract_golden.json
 
 The originals are python/metadata_contracts.py (``validate_screens``, ``validate_locales``), python/header_contracts.py (``validate``) and python/gesture_paint.py
-(``check_swap`` on the vendored Pillow subset). Every case is a seeded mutation of a base document that web-ui keeps next to the fixture (the screens asset, the screen texts) or that
+(``check_swap`` on the vendored Pillow subset). Every case is a seeded mutation of a base document that PSWB keeps next to the fixture (the screens asset, the screen texts) or that
 this file builds (a header snapshot, synthetic screenshots); the fixture records the mutation, the SHA-256 of the mutated document (so a test that applies the mutation itself can prove it
 built the same one) and what the original said. ``--check`` rebuilds the fixture and exits 1 if the file on disk differs.
 """
@@ -293,7 +293,7 @@ def build(checkout: Path) -> dict:
     snapshot = header_snapshot()
     commit = subprocess.check_output(["git", "-C", str(checkout), "rev-parse", "HEAD"], text=True).strip()
     sources = {name: hashlib.sha256((checkout / "python" / name).read_bytes()).hexdigest() for name in ("metadata_contracts.py", "header_contracts.py", "gesture_paint.py")}
-    return {"schema": "web-ui-contract-golden/1", "source": {"repository": "myon-bioinformatics/flutter_navigation_basic", "commit": commit, "sha256": sources},
+    return {"schema": "pswb-contract-golden/1", "source": {"repository": "myon-bioinformatics/flutter_navigation_basic", "commit": commit, "sha256": sources},
             "screens": screens_cases(rng, rows, metadata.validate_screens),
             "locales": locales_cases(rng, base_locales, metadata.validate_locales),
             "layout": {"snapshot": snapshot, "cases": layout_cases(rng, snapshot, header.validate)},

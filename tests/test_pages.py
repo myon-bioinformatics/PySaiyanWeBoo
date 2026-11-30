@@ -99,7 +99,7 @@ class PythonWrapperTests(unittest.TestCase):
                 render_document(scripts=(value,))
 
     def test_local_module_paths_remain_supported(self):
-        for base in ('.', './vendor/web-ui', '../vendor/web-ui', '/assets/web-ui', '/'):
+        for base in ('.', './vendor/pswb', '../vendor/pswb', '/assets/PSWB', '/'):
             with self.subTest(base=base):
                 scripts = shared_scripts(base)
                 self.assertEqual(scripts, (base.rstrip('/') + '/js/ui.js',))
@@ -216,7 +216,7 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
             with self.subTest(level=level):
                 classes = ' class="ui-title"' if level == 1 else ''
                 document = pysaiyanweboo.page_document({
-                    'schema': 'web-ui-page/1', 'title': 'Test',
+                    'schema': 'pswb-page/1', 'title': 'Test',
                     'blocks': [{'type': 'heading', 'level': level,
                                 'text': '<日本語 & "title">'}],
                 })
@@ -226,7 +226,7 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
     def test_invalid_heading_levels_still_fail(self):
         for level in (0, 7, True, '1'):
             with self.subTest(level=level), self.assertRaises(ValueError):
-                pysaiyanweboo.page_document({'schema': 'web-ui-page/1', 'title': 'Test',
+                pysaiyanweboo.page_document({'schema': 'pswb-page/1', 'title': 'Test',
                                       'blocks': [{'type': 'heading', 'level': level, 'text': 'x'}]})
 
     def test_the_way_back_from_a_repository_is_the_portfolio_then_github(self):
@@ -297,7 +297,7 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
         lead, 🫧 follows it, 🏠 is the first link and each other link its emoji, 🚪 lists the links and 📌 this page with 📦 its size."""
         ui = pysaiyanweboo
         links = [{"label": "🏠 ポートフォリオ", "href": "https://myon-bioinformatics.github.io/"}, {"label": "🐙 GitHub リポジトリ", "href": "https://github.com/myon-bioinformatics/xprobe"}]
-        spec = {"schema": "web-ui-page/1", "title": "xprobe ガイド", "description": "単一ファイルのテスト支援。まずは 1 行で。", "blocks": [{"type": "heading", "text": "使い方"}]}
+        spec = {"schema": "pswb-page/1", "title": "xprobe ガイド", "description": "単一ファイルのテスト支援。まずは 1 行で。", "blocks": [{"type": "heading", "text": "使い方"}]}
         plain = ui.page_document(spec)
         page = ui.add_back_nav(plain, "myon-bioinformatics/xprobe", chrome=True)
         self.assertEqual(page, ui.add_back_nav(plain, links, chrome=True))
@@ -386,7 +386,7 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
         """🏠 --page SPEC --repository OWNER/REPO: the common header owns the nav before <main>; without it, none."""
         with tempfile.TemporaryDirectory() as tmp:
             spec = Path(tmp) / "guide.page.json"
-            spec.write_text(json.dumps({"schema": "web-ui-page/1", "title": "Guide", "blocks": []}), encoding="utf-8")
+            spec.write_text(json.dumps({"schema": "pswb-page/1", "title": "Guide", "blocks": []}), encoding="utf-8")
             for argv, expect in ((["--page", str(spec), "--repository", "myon-bioinformatics/xprobe"], True),
                                  (["--page", str(spec)], False)):
                 out = io.StringIO()
@@ -852,7 +852,7 @@ class ChatTests(unittest.TestCase):
                 pysaiyanweboo.chat_html(**bad)
         self.assertEqual(pysaiyanweboo.components()["chat"], {"html": "chat_html", "css": ["chat.css", "busy.css"], "js": ["chat.js"], "mount": "", "classic": False})   # busy.css: the status gauge is the shared progress bar
         page = pysaiyanweboo.component_document("chat", chips=("/help",))
-        self.assertIn("globalThis.webUiChat", page)
+        self.assertIn("globalThis.pswbChat", page)
         self.assertIn(".ui-chat-reaction[aria-pressed=true]", page)
         self.assertIn("chat.js", pysaiyanweboo.js_modules())
 
@@ -2022,7 +2022,7 @@ class BtkAdapterTests(unittest.TestCase):
     def test_adapters_meet_the_contract_and_name_real_pages(self):
         w = pysaiyanweboo
         pages = w.example_pages()
-        self.assertEqual(sorted(w.BTK_ADAPTERS), ["web-ui-clipboard-shelf", "web-ui-coordinates", "web-ui-current-item", "web-ui-door", "web-ui-image-stamp", "web-ui-image-studio", "web-ui-irony", "web-ui-mcp-lab", "web-ui-mcp-send", "web-ui-native-patterns", "web-ui-pattern-run", "web-ui-patterns", "web-ui-photo-studio", "web-ui-playground", "web-ui-screens", "web-ui-showcase", "web-ui-test-report"])
+        self.assertEqual(sorted(w.BTK_ADAPTERS), ["pswb-clipboard-shelf", "pswb-coordinates", "pswb-current-item", "pswb-door", "pswb-image-stamp", "pswb-image-studio", "pswb-irony", "pswb-mcp-lab", "pswb-mcp-send", "pswb-native-patterns", "pswb-pattern-run", "pswb-patterns", "pswb-photo-studio", "pswb-playground", "pswb-screens", "pswb-showcase", "pswb-test-report"])
         for adapter_id in w.BTK_ADAPTERS:
             config = w.btk_adapter(adapter_id)
             with self.subTest(adapter_id):
@@ -2031,14 +2031,14 @@ class BtkAdapterTests(unittest.TestCase):
                 self.assertIn("examples/" + w.BTK_ADAPTERS[adapter_id]["page"], pages)
                 self.assertEqual(config["url"], w.btk_adapter_url(w.BTK_ADAPTERS[adapter_id]))
                 self.assertStartsWith(config["url"], "http://127.0.0.1:8000/examples/" + w.BTK_ADAPTERS[adapter_id]["page"])
-        self.assertEqual(w.btk_adapter("web-ui-door", "http://localhost:9/x.html")["url"], "http://localhost:9/x.html")
-        self.assertEqual(w.btk_adapter("web-ui-irony")["url"], "http://127.0.0.1:8000/examples/playground.html#irony-title")
-        self.assertEqual(w.btk_adapter("web-ui-door")["url"], "http://127.0.0.1:8000/examples/door.html")
-        self.assertIsNot(w.btk_adapter("web-ui-door")["elements"], w.BTK_ADAPTERS["web-ui-door"]["elements"])      # a copy: callers cannot change the table
+        self.assertEqual(w.btk_adapter("pswb-door", "http://localhost:9/x.html")["url"], "http://localhost:9/x.html")
+        self.assertEqual(w.btk_adapter("pswb-irony")["url"], "http://127.0.0.1:8000/examples/playground.html#irony-title")
+        self.assertEqual(w.btk_adapter("pswb-door")["url"], "http://127.0.0.1:8000/examples/door.html")
+        self.assertIsNot(w.btk_adapter("pswb-door")["elements"], w.BTK_ADAPTERS["pswb-door"]["elements"])      # a copy: callers cannot change the table
         with self.assertRaises(ValueError):
             w.btk_adapter("flutter-home")
-        self.assertEqual(self.contract_errors({**w.btk_adapter("web-ui-door"), "url": "file:///x.html"}), ["url"])
-        self.assertEqual(self.contract_errors({**w.btk_adapter("web-ui-door"), "click": {**w.BTK_ADAPTERS["web-ui-door"]["click"], "after": "0"}}), ["distinct states"])
+        self.assertEqual(self.contract_errors({**w.btk_adapter("pswb-door"), "url": "file:///x.html"}), ["url"])
+        self.assertEqual(self.contract_errors({**w.btk_adapter("pswb-door"), "click": {**w.BTK_ADAPTERS["pswb-door"]["click"], "after": "0"}}), ["distinct states"])
         if shutil.which("python3") and (ROOT.parent / "browser-test-kit" / "tools" / "platform_adapter.py").exists():           # the real validator, when a clone is next to this one
             import importlib.util
             spec = importlib.util.spec_from_file_location("btk_platform_adapter", ROOT.parent / "browser-test-kit" / "tools" / "platform_adapter.py")
@@ -2053,8 +2053,8 @@ class BtkAdapterTests(unittest.TestCase):
     def test_the_command_line_prints_them(self):
         listed = pswb_cli("--btk-adapter", "list", cwd=ROOT, timeout=30)
         self.assertEqual((listed.returncode, listed.stdout.split()), (0, sorted(pysaiyanweboo.BTK_ADAPTERS)))
-        one = pswb_cli("--btk-adapter", "web-ui-photo-studio", "--url", "http://127.0.0.1:9/p.html", cwd=ROOT, timeout=30)
-        self.assertEqual((one.returncode, json.loads(one.stdout)), (0, pysaiyanweboo.btk_adapter("web-ui-photo-studio", "http://127.0.0.1:9/p.html")))
+        one = pswb_cli("--btk-adapter", "pswb-photo-studio", "--url", "http://127.0.0.1:9/p.html", cwd=ROOT, timeout=30)
+        self.assertEqual((one.returncode, json.loads(one.stdout)), (0, pysaiyanweboo.btk_adapter("pswb-photo-studio", "http://127.0.0.1:9/p.html")))
         bad = pswb_cli("--btk-adapter", "nope", cwd=ROOT, timeout=30)
         self.assertEqual(bad.returncode, 2)
         self.assertIn("unknown adapter", bad.stderr)
@@ -4223,7 +4223,7 @@ class PatternTests(unittest.TestCase):
         self.assertEqual(len(re.findall(r'<option value="(?:%s)"' % "|".join(pysaiyanweboo.PATTERN_RUNNERS), page)), 2 * len(pysaiyanweboo.PATTERN_RUNNERS))
         self.assertIn('<option value="query" selected>', page)
         self.assertEqual(len(re.findall(r'<option value="(?:navigation|api|ui|data)">', page)), 4)
-        self.assertIn("globalThis.webUiPatterns=api", page)
+        self.assertIn("globalThis.pswbPatterns=api", page)
         self.assertIn(".ui-patterns", pysaiyanweboo.bundled_css())
         self.assertTrue(all(int(px) % 8 == 0 for px in re.findall(r"(\d+)px", pysaiyanweboo._CSS["patterns.css"])), "pixel sizes are multiples of 8")
         self.assertIn("examples/patterns.html", pysaiyanweboo.example_pages())
@@ -4643,12 +4643,12 @@ console.log(JSON.stringify(out));
         self.assertNotIn("@layer", css)                                   # unlayered, like the page CSS it was
 
     def test_the_platform_adapters_check_the_page(self):
-        for name, fragment in (("web-ui-patterns", None), ("web-ui-pattern-run", "patterns-run-title")):
+        for name, fragment in (("pswb-patterns", None), ("pswb-pattern-run", "patterns-run-title")):
             adapter = pysaiyanweboo.btk_adapter(name)
             self.assertEqual(adapter["url"], "http://127.0.0.1:8000/examples/patterns.html" + ("" if fragment is None else "#" + fragment))
             self.assertNotEqual(adapter["click"]["before"], adapter["click"]["after"])
             self.assertTrue(all(selector.startswith("#patterns") for selector in adapter["elements"]))
-        self.assertEqual((pysaiyanweboo.BTK_ADAPTERS["web-ui-patterns"]["click"]["before"], pysaiyanweboo.BTK_ADAPTERS["web-ui-patterns"]["click"]["after"]), ("48", "96"))
+        self.assertEqual((pysaiyanweboo.BTK_ADAPTERS["pswb-patterns"]["click"]["before"], pysaiyanweboo.BTK_ADAPTERS["pswb-patterns"]["click"]["after"]), ("48", "96"))
 
     # --- invariants on random input --------------------------------------------------------------------------------------------------------------
     def test_random_invariants(self):
@@ -5395,7 +5395,7 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
         self.assertEqual(set(names) - used, set(), "every control is used by the script")
         self.assertEqual(len(re.findall(r'name="is-tool"', html)), len(pysaiyanweboo.STUDIO_TOOLS))
         self.assertEqual(len(re.findall(r"data-stamp=", html)), len(pysaiyanweboo.STUDIO_EMOJI) + len(pysaiyanweboo.STUDIO_KAOMOJI))
-        self.assertIn("globalThis.webUiImageStudio=api", page)
+        self.assertIn("globalThis.pswbImageStudio=api", page)
         self.assertIn(".ui-imagestudio", pysaiyanweboo.bundled_css())
         self.assertTrue(all(int(px) % 8 == 0 for px in re.findall(r"(\d+)px", pysaiyanweboo._CSS["imagestudio.css"])), "pixel sizes are multiples of 8")
         self.assertIn("examples/image-studio.html", pysaiyanweboo.example_pages())
@@ -5425,13 +5425,13 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
         self.assertEqual(found, want)
 
     def test_the_platform_adapters_check_the_page(self):
-        for name, fragment in (("web-ui-image-studio", None), ("web-ui-image-stamp", "is-tools-title")):
+        for name, fragment in (("pswb-image-studio", None), ("pswb-image-stamp", "is-tools-title")):
             adapter = pysaiyanweboo.btk_adapter(name)
             self.assertEqual(adapter["url"], "http://127.0.0.1:8000/examples/image-studio.html" + ("" if fragment is None else "#" + fragment))
             self.assertNotEqual(adapter["click"]["before"], adapter["click"]["after"])
             self.assertTrue(all("imagestudio" in selector or selector.startswith("#is-") for selector in adapter["elements"]))
             self.assertFalse(any(selector.startswith("select") or "[data-is=\"scale\"]" in selector for selector in adapter["elements"]), "a select is covered through its label")
-        self.assertEqual(len(pysaiyanweboo.studio_demo_scene()["layers"]), int(pysaiyanweboo.BTK_ADAPTERS["web-ui-image-studio"]["click"]["before"]))
+        self.assertEqual(len(pysaiyanweboo.studio_demo_scene()["layers"]), int(pysaiyanweboo.BTK_ADAPTERS["pswb-image-studio"]["click"]["before"]))
 
     def test_random_scenes_survive_validation_and_a_workspace_round_trip(self):
         rng = random.Random(2026)
@@ -5878,7 +5878,7 @@ class ContractTests(unittest.TestCase):
             return False
 
     def test_the_golden_names_its_source_and_has_every_kind_of_verdict(self):
-        self.assertEqual(CONTRACT_GOLDEN["schema"], "web-ui-contract-golden/1")
+        self.assertEqual(CONTRACT_GOLDEN["schema"], "pswb-contract-golden/1")
         self.assertRegex(CONTRACT_GOLDEN["source"]["commit"], r"^[0-9a-f]{40}$")
         for name in ("screens", "locales"):
             self.assertEqual({case["valid"] for case in CONTRACT_GOLDEN[name]}, {True, False}, name)
@@ -6868,7 +6868,7 @@ def args_for(name):
     source_spec = {"id": "t", "label": "Name", "name": "[a-z]+", "url": "https://example.test/{name}", "title": "T", "tables": [{"headers": ["a"], "rows": [[{"key": "a"}]]}]}
     room = {"id": "notes", "emoji": "📝", "title": "Notes", "html": '<div id="notes"><p>notes</p></div>'}
     return {"dial": (("level",), {"maximum": 11, "label": "Level"}), "door": ((ui.example_data("door"),), {}), "source": ((source_spec,), {}), "showcase": ((ui.example_data("showcase"),), {}),
-            "front": (("<p>main</p>", [room]), {"title": "Front"}), "scroll": (("<button>a</button>",), {"label": "Views"}), "repository-diagnostics": (("myon-bioinformatics/web-ui",), {}),
+            "front": (("<p>main</p>", [room]), {"title": "Front"}), "scroll": (("<button>a</button>",), {"label": "Views"}), "repository-diagnostics": (("myon-bioinformatics/PySaiyanWeBoo",), {}),
             "current-item": ((["Prepare", "Verify"],), {"index": 0}),
             "highlight": (("Key words",), {}),
             "switch": (("Wi-Fi",), {"id": "wifi"}),
@@ -7200,6 +7200,23 @@ def test_the_bottom_sheet_refuses(args, kwargs, word):
     with pytest.raises(ValueError, match=re.escape(word)):
         ui.sheet_html(*args, **{"id": "s", "title": "T", **kwargs})
 
+def test_one_way_to_copy_and_one_way_to_ask():
+    """🔗 Every module that copies text carries ui.js's own copyText (its fallback for plain http and old WebViews), and nothing else
+    writes text to the clipboard; nothing asks with the browser's confirm(), alert() or prompt(): a task asks with confirm.js's
+    askConfirm (the shared sheet), carried by the modules that ask. One source each (_js_take), right after a module's first comment."""
+    copy, ask = ui._js_take("ui.js", "copyText"), ui._js_take("confirm.js", "askConfirm")
+    assert copy.startswith("async function copyText(") and ask.startswith("function askConfirm(") and ask.endswith("\n}\n")
+    for name, source in ui._JS.items():
+        writes = source.count("navigator.clipboard.writeText(")
+        assert writes == (1 if "async function copyText(" in source else 0), name
+        assert not re.search(r"(?<![\w.$])(?:window\.)?(?:confirm|alert|prompt)\(", source), name
+    for name in ("chat.js", "coordinates.js", "formatlab.js", "report.js", "shelf.js", "photo.js", "imagestudio.js"):
+        assert copy in ui._JS[name] and ui._JS[name].startswith("/*"), name
+    assert {name for name, source in ui._JS.items() if "function askConfirm(" in source} == {"confirm.js", "formatlab.js", "imagestudio.js"}
+    with pytest.raises(KeyError):
+        ui._js_take("ui.js", "noSuchThing")
+
+
 def test_confirm_is_a_button_and_a_sheet_with_confirm_and_cancel():
     """✅ confirm_html (#269 投稿 2-06): a button opens sheet_html; confirm and cancel are method=dialog buttons (no swipe); text is escaped."""
     html = ui.confirm_html(id="wipe", title="削除しますか <x>", message="元に戻せません <b>", open_label="削除 <y>",
@@ -7354,10 +7371,10 @@ def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
     assert '<h2 class="ui-sheet-title" id="tools-chat-sheet-title">🗨 Talk</h2>' in ui.chrome_html({"tools": {"🗨": {"label": "Talk", "chat": {}}}})   # one name: just said
     assert 'placeholder="やり方を聞く"' in side and 'data-chat-say="このページの使い方は？">❓ 使い方</button>' in side
     assert 'data-chat-send disabled>⏳</button>' in side and '<p class="ui-muted" role="status" data-chat-status>⏳</p>' in side
-    assert ui.css_source("chat.css") + ui.css_source("busy.css") + ui.css_source("sheet.css") in parts["css"] and "globalThis.webUiChat=" in parts["js"]
+    assert ui.css_source("chat.css") + ui.css_source("busy.css") + ui.css_source("sheet.css") in parts["css"] and "globalThis.pswbChat=" in parts["js"]
     assert ui.js_source("chat.js") + "\n" + ui.js_source("sheet.js") + "\n" + ui.js_source("chrome.js") in parts["js"] and parts["js"].rstrip().endswith("bindChrome();")
     plain = ui.component_parts("chrome", {"tools": {"🗼": {"body": "x"}}})
-    assert ".ui-chat-log" not in plain["css"].replace("[data-menu=chat] .ui-chat-log", "") and "webUiChat" not in plain["js"]
+    assert ".ui-chat-log" not in plain["css"].replace("[data-menu=chat] .ui-chat-log", "") and "pswbChat" not in plain["js"]
     assert ".ui-sheet{" not in plain["css"] and "bindSheets" not in plain["js"]
     # 📱 a modal sheet on a phone, shown beside the page from 960px: the scroll lock and the Tab trap are a modal sheet's only
     assert "wide.matches?sheet.show():sheet.showModal()" in parts["js"] and 'if(event.key!=="Tab"||!dialog.matches(":modal"))return' in parts["js"]
@@ -7451,6 +7468,19 @@ def test_settings_ends_with_the_restore_spell_in_eleven_languages():
     assert lines in module and "localStorage.length" not in module and "new CustomEvent('ui-spell'" in module
 
 
+def test_a_spell_restores_only_registered_keys_and_a_page_reads_only_its_schema():
+    """🧹 No old name on the way in: a spell spec is exactly {scope, keys} (no aliases from former keys), and a page spec is only
+    pswb-page/1 (the web-ui page schema is not read). No one keeps anything under the old names (no players yet)."""
+    spell = {"scope": "world-test", "keys": ["theme", "pins"]}
+    assert ui.chrome_validate({"spell": spell})["spell"] == spell
+    with pytest.raises(ValueError):
+        ui.chrome_validate({"spell": {**spell, "aliases": {"former-theme": "theme"}}})
+    for schema in ("web-ui-page/1", "pswb-page/2"):
+        with pytest.raises(ValueError, match="expected schema pswb-page/1"):
+            ui.page_document({"schema": schema, "title": "利用ガイド", "blocks": [{"type": "text", "text": "移行中"}]})
+    assert "aliases" not in ui.js_source("chrome.js")
+
+
 def test_a_page_declares_its_rows_once_and_every_host_places_them():
     """🧰 chrome_rows_script / chrome_rows_of: what a page asks a host's header for (Ironmate's studios: 📋 the shelf, 💻 ⇄ 📱);
     chrome_hosting joins the page's own rows in and gives each view of a screen its rows, drawn as templates the script swaps in."""
@@ -7535,7 +7565,7 @@ def test_every_word_the_chrome_brings_is_in_eleven_languages():
     assert all(len(row) == len(codes) == 11 and all(w.strip() for w in row) for row in ui._CHROME_WORDS.values())
     for key in ("in", "about"):
         assert all("{0}" in w for w in ui._CHROME_WORDS[key]), key
-    spec = {"schema": "web-ui-page/1", "title": "ガイド", "description": "説明。", "blocks": [{"type": "heading", "text": "見出し"}]}
+    spec = {"schema": "pswb-page/1", "title": "ガイド", "description": "説明。", "blocks": [{"type": "heading", "text": "見出し"}]}
     page = ui.add_back_nav(ui.page_document(spec), "myon-bioinformatics/xprobe", chrome=True)
     stand_in = ui.add_site_chrome("<!doctype html><html><head><title>T</title></head><body><main></main></body></html>", [{"label": "🏠 ポートフォリオ", "href": "https://x.test/"}])
     keys = set(re.findall(r'data-t="(\w+)"', page + stand_in))
@@ -7660,7 +7690,7 @@ def test_the_chrome_sheet_is_plain_and_its_module_asks_the_network_for_nothing()
     for word in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "sessionStorage", "indexedDB", "cookie", "import("):
         assert word not in js, word
     assert sorted(set(re.findall(r"save\(\{(\w+)", js))) == ["fav", "lang"] and "'ui-chrome:'+el.id" in js      # ⭐ and 🌐,
-    assert re.findall(r"localStorage\.(?:set|remove)Item\((\w+)", js) == ["slot", "key", "key", "key", "key", "key"] and 'key="web-ui-theme"' in js   # shell, theme, scoped restore and rollback
+    assert re.findall(r"localStorage\.(?:set|remove)Item\((\w+)", js) == ["slot", "key", "key", "key", "key", "key"] and 'key="pswb-theme"' in js   # shell, theme, scoped restore and rollback
     assert js.startswith('const CHROME_LANGS=["ja","en",') and "export function bindChrome" in js
     page = ui.add_part(ui.render_document(trusted_html="<main><h1>t</h1></main>", title="t", css=ui.bundled_css()),
                        ui.component_parts("chrome", CHROME), at="top", scope=".ui-chrome")
@@ -8204,11 +8234,9 @@ assert.equal(ui.sourceURL('https://example.test/a'),'https://example.test/a');
 for(const value of ['javascript:alert(1)','data:text/html,x','ftp://example.test/','https://u:p@example.test/','https://example.test/ bad','https://example.test\\bad','//example.test/',''])assert.throws(()=>ui.sourceURL(value));
 let opened;const win={open:(...args)=>opened=args};ui.openExternalURL('https://example.test/',win);assert.deepEqual(opened,['https://example.test/','_blank','noopener,noreferrer']);
 const views=['home','wiki','pixiv'];
-assert.equal(ui.viewFromLocation('#pixiv','',views,'home'),'pixiv');
-assert.equal(ui.viewFromLocation('#wiki?title=A','',views,'home'),'wiki');
-assert.equal(ui.viewFromLocation('#bad','',views,'home'),'home');
-assert.equal(ui.viewFromLocation('#pixiv','?view=wiki',views,'home',{wiki:'wiki'}),'wiki');
-assert.equal(ui.viewFromLocation('#pixiv','?view=unlisted',views,'home',{wiki:'wiki'}),'pixiv');
+assert.equal(ui.viewFromLocation('#pixiv',views,'home'),'pixiv');
+assert.equal(ui.viewFromLocation('#wiki?title=A',views,'home'),'wiki');
+assert.equal(ui.viewFromLocation('#bad',views,'home'),'home');
 
 // Route table: shared cases with pysaiyanweboo.route_table (tests/fixtures/route_table_cases.json).
 const cases=require(REPO+'/tests/fixtures/route_table_cases.json');
@@ -8253,13 +8281,13 @@ def test_navigation_module_remains_opt_in():
     assert ui.shared_scripts('.',names=('navigation.js',))==('./js/navigation.js',)
 def test_adopt_static_export_preserves_data_and_script_bodies():
     source='<html><head><link rel="stylesheet" href="legacy.css?v=1"><style>pre, code { font-family: monospace; }</style></head><body><main class="old-page"><button id="go">Go</button><pre>{"snapshot":"old"}</pre><script>const s="<button>unchanged</button>pre, code { font-family: original; }";</script></main></body></html>'
-    adapted=ui.adopt_document(source,asset_base='./vendor',class_aliases={'old-page':'ui-page'},remove_stylesheets=('legacy.css',))
+    adapted=ui.adopt_document(source,class_aliases={'old-page':'ui-page'},remove_stylesheets=('legacy.css',))
     assert 'legacy.css' not in adapted and 'class="ui-page"' in adapted
     assert '<button id="go" class="ui-button">Go</button>' in adapted
     assert '{"snapshot":"old"}' in adapted
     assert '<script>const s="<button>unchanged</button>pre, code { font-family: original; }";</script>' in adapted
     assert 'font-family: inherit;' in adapted
-    assert adapted==ui.adopt_document(adapted,asset_base='./vendor')
+    assert adapted==ui.adopt_document(adapted)
 
 
 ROUTE_CASES = __import__('json').loads((ROOT / 'tests/fixtures/route_table_cases.json').read_text(encoding='utf-8'))
@@ -8366,7 +8394,7 @@ def test_front_page_demo_matches_the_presets():
     assert page.count('name="ui-theme"') == 2 + len(pysaiyanweboo.CANDIDATE_THEMES) and 'class="ui-matrix-tiles"' in page
 
 
-def test_page_layouts_drive_the_core_and_live_in_web_ui():
+def test_page_layouts_drive_the_core_and_live_in_pswb():
     import pysaiyanweboo
     spec = pysaiyanweboo.EXAMPLES["page-layouts"]
     data = pysaiyanweboo.validate_layout_presets(spec)
@@ -8490,7 +8518,7 @@ class CatalogTests(unittest.TestCase):
                     ui.catalog_document(spec)
 
     def test_empty_catalog_and_all_themes(self):
-        spec = {'schema': 'web-ui-catalog/1', 'title': 'Empty', 'items': []}
+        spec = {'schema': 'pswb-catalog/1', 'title': 'Empty', 'items': []}
         for theme in ui.THEMES + ui.CANDIDATE_THEMES:
             self.assertIn(f'data-ui-theme="{theme}"', ui.catalog_document(spec, theme=theme))
         with self.assertRaises(ValueError):
@@ -8748,7 +8776,7 @@ def test_css_and_js_are_python_data_and_ship_with_the_bundle():
     css = ui.bundled_css()
     assert ".ui-source-row" in css and ".ui-source-error" in css and "var(--ui-danger)" in css
     assert ui._CSS["source.css"].startswith("@layer components{")
-    assert "source.js" in ui.js_modules() and "webUiSource" in ui.js_modules()["source.js"]
+    assert "source.js" in ui.js_modules() and "pswbSource" in ui.js_modules()["source.js"]
     # No module ships a network address of its own: the spec names it.
     assert "https://" not in ui.js_modules()["source.js"]
 
@@ -9215,16 +9243,16 @@ assert.equal(count.textContent, "1");
 assert.equal(table.tBodies[0].rows[1].hidden, true);
 assert.equal(records.filterItems(table, ""), 2);
 
-memory.set("web-ui-drafts:r1:notes", "restored");
+memory.set("pswb-drafts:r1:notes", "restored");
 const bound = records.bindDrafts(doc);
 assert.equal(bound.length, 1);
 assert.equal(notes.value, "restored");
 notes.value = "edited"; notes.dispatchEvent(new Event("input"));
-assert.equal(memory.get("web-ui-drafts:r1:notes"), "edited");
+assert.equal(memory.get("pswb-drafts:r1:notes"), "edited");
 assert.deepEqual(records.collectDrafts(doc), { "r1:notes": "edited" });
 assert.equal(records.applyDrafts(doc, { "r1:notes": "imported", unknown: "x" }), 1);
 assert.equal(notes.value, "imported");
-assert.equal(memory.get("web-ui-drafts:r1:notes"), "imported");
+assert.equal(memory.get("pswb-drafts:r1:notes"), "imported");
 const bad = new Node({ "data-ui-draft": "<bad key>" }); bad.tag = "input"; doc.children.push(bad);
 const later = new Node({ "data-ui-draft": "r2:notes" }); later.tag = "input"; doc.children.push(later);
 assert.deepEqual(records.bindDrafts(doc), [later], "🔁 each field is bound once; keys outside the allowed charset are ignored");
@@ -9806,7 +9834,7 @@ class FeatureListTests(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.dir)
-        self.spec = {"schema": "web-ui-page/1", "title": "Guide", "blocks": [{"type": "tabs", "tabs": [
+        self.spec = {"schema": "pswb-page/1", "title": "Guide", "blocks": [{"type": "tabs", "tabs": [
             {"label": "🎞 GIF デモ", "blocks": []}, {"label": "🧩 機能一覧", "blocks": [{"type": "text", "text": "hand-written"}]}]}]}
 
     def module(self, text, name="demo.py"):
@@ -9852,7 +9880,7 @@ class FeatureListTests(unittest.TestCase):
         spec = {**self.spec, "blocks": [{"type": "tabs", "tabs": [{"label": "🎞 GIF デモ", "blocks": []}]}]}
         tabs = ui.add_features(spec, self.module(self.MODULE))["blocks"][0]["tabs"]
         self.assertEqual([t["label"] for t in tabs], ["🎞 GIF デモ", "🧩 機能一覧"])
-        flat = ui.add_features({"schema": "web-ui-page/1", "title": "t", "blocks": []}, self.module(self.MODULE))
+        flat = ui.add_features({"schema": "pswb-page/1", "title": "t", "blocks": []}, self.module(self.MODULE))
         self.assertEqual([b["title"] for b in flat["blocks"]],
                          ["🧩 機能一覧 · ⌨️ demo.py · 全 2 コマンド", "🧩 機能一覧 · 🐍 demo.py · 全 4 個（__all__）"])
         with self.assertRaises(ValueError):
@@ -9883,7 +9911,7 @@ class FeatureListTests(unittest.TestCase):
         again = ui.add_features(both, self.dir / "demo.py")              # 🔁 demo.py's sections are replaced in place, tools.py's stay
         self.assertEqual([s["title"] for s in self.full_list(again)],
                          ["⌨️ demo.py · 全 2 コマンド", "🐍 demo.py · 全 3 個（__all__）", "🐍 tools.py · 全 1 個（_ 以外の公開名）"])
-        flat = {"schema": "web-ui-page/1", "title": "t", "blocks": []}
+        flat = {"schema": "pswb-page/1", "title": "t", "blocks": []}
         flat = ui.add_features(ui.add_features(ui.add_features(flat, self.dir / "demo.py"), other), self.dir / "demo.py")
         self.assertEqual(len(flat["blocks"]), 3)
 
@@ -10276,6 +10304,6 @@ def test_journal_spec_is_checked_and_the_page_brings_its_script():
     html = ui.journal_html(_journal_block(fields=_journal_block()["fields"] + [{"name": "evil", "label": '<b>"x"</b>', "kind": "choice", "options": ['<i>"o"</i>']}]))
     assert "<b>" not in html and "<i>" not in html and "&lt;b&gt;&quot;x&quot;&lt;/b&gt;" in html
     assert "seed \\u003c/script>" in html and html.count("</script>") == 1          # the page's own entries cannot close the data
-    page = ui.page_document({"schema": "web-ui-page/1", "title": "🧾", "blocks": [dict(_journal_block(), type="journal")]})
+    page = ui.page_document({"schema": "pswb-page/1", "title": "🧾", "blocks": [dict(_journal_block(), type="journal")]})
     assert "export function bindJournal" in page and ".ui-journal-form{" in page and 'data-ui-journal="lab"' in page
     assert "export function bindJournal" in ui.component_parts("journal", _journal_block())["js"]

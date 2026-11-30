@@ -1,5 +1,5 @@
 {
-  "name": "web-ui-studio-audio-build",
+  "name": "pswb-studio-audio-build",
   "private": true,
   "type": "module",
   "engines": {"node": ">=26"},

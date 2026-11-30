@@ -139,7 +139,7 @@ class HostedModulesBrowserTests(unittest.TestCase):
                 # Both the initial navigation and the reload request the modules.
                 self._compare_delivery(
                     origin + "/inline/preview/", origin + "/hosted/preview/",
-                    self._check_guide, "/vendor/web-ui/js/", ["records.js", "ui.js"] * 2,
+                    self._check_guide, "/vendor/pswb/js/", ["records.js", "ui.js"] * 2,
                 )
 
     def _compare_delivery(self, inline, hosted, exercise, module_path, expected_modules):

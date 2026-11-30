@@ -1,7 +1,7 @@
 # Switchable layout presets
 
-Pixel values in a layout are choices, not facts. web-ui keeps them as **presets**: named
-sets of CSS custom properties in one JSON file (`web-ui-layout-presets/1`, for example
+Pixel values in a layout are choices, not facts. PSWB keeps them as **presets**: named
+sets of CSS custom properties in one JSON file (`pswb-layout-presets/1`, for example
 `pysaiyanweboo.EXAMPLES["layout-presets"]`; `python -S pysaiyanweboo.py --example layout-presets` prints it). Any preset may be the right one for a screen; the page
 lets people switch, and tests try them all.
 
@@ -42,7 +42,7 @@ python tools/layout_presets.py sweep viewer.html --presets layout-presets.json \
 
 For each width the sweep clicks each preset's radio like a person would, then checks the
 layout: no horizontal overflow, and the `--items` boxes neither overlap nor leave the
-viewport. The result (`web-ui-layout-candidates/1`) lists, per preset, the widths where it
+viewport. The result (`pswb-layout-candidates/1`) lists, per preset, the widths where it
 held or needs a look, and per width every preset that held. Several passing presets are
 expected; the command fails only when some width has no preset that holds. A selector
 that matches no rendered boxes fails with `no_items`, including when all matching

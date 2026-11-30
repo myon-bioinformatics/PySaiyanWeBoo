@@ -729,8 +729,8 @@ out.lzw=[['noise',8,Array.from({length:150000},()=>rand()*256|0)],['run',8,new A
  const c=a.slice();for(let y=12;y<17;y++)for(let x=25;x<30;x++){const p=(y*W+x)*4;c[p]=200;c[p+1]=20;c[p+2]=24}
  const e=new G.Encoder({width:W,height:H}),added=[e.add({data:a},1000),e.add({data:a.slice()},500)];
  e.add({data:c},33);e.add({data:a},33);e.add({data:c},1034);
- const r=e.encode({comment:'web_ui gif.js test'});
- out.timeline={added,...gif(r),again:b64(e.encode({comment:'web_ui gif.js test'}).bytes)===b64(r.bytes)}}
+ const r=e.encode({comment:'pysaiyanweboo gif.js test'});
+ out.timeline={added,...gif(r),again:b64(e.encode({comment:'pysaiyanweboo gif.js test'}).bytes)===b64(r.bytes)}}
 // More colours than a palette holds.
 {const W=64,H=64,a=new Uint8Array(W*H*4);
  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const p=(y*W+x)*4;if(y<16){a[p]=250;a[p+1]=250;a[p+2]=250}else{a[p]=x*4;a[p+1]=y*4;a[p+2]=(x*y)&255}a[p+3]=255}
@@ -784,7 +784,7 @@ def test_exact_colours_merged_repeats_delta_frames_and_the_timeline(encoded):
     a = paint(rgb(40, 30, (236, 240, 244)), 40, range(20), range(10), (28, 92, 32))
     c = paint(bytearray(a), 40, range(25, 30), range(12, 17), (200, 20, 24))
     assert t["added"] == [True, False]                                    # looks the same: the first frame lasts longer
-    assert (g["W"], g["H"], g["loop"], g["comment"]) == (40, 30, 0, "web_ui gif.js test")
+    assert (g["W"], g["H"], g["loop"], g["comment"]) == (40, 30, 0, "pysaiyanweboo gif.js test")
     assert [f["delay"] for f in g["frames"]] == [150, 3, 4, 103]          # rounded on the timeline: 1533 → 153, 1566 → 157
     assert sum(f["delay"] for f in g["frames"]) == round((1000 + 500 + 33 + 33 + 1034) / 10)
     assert frames == [bytes(a), bytes(c), bytes(a), bytes(c)]

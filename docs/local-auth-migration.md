@@ -67,7 +67,7 @@ Authoring environment: 16 new stdlib tests pass normally and with `-O`.
 Flutter-checkout check skips). OpenSSL also agrees with the fixed HMAC vector.
 Dart is unavailable locally, but automatic PR CI passed the complete Dart/Python
 comparison: 84 requests and 20 helper vectors, Dart 3.13.7 / crypto 3.0.7,
-[run 41977145216](https://github.com/myon-bioinformatics/web-ui/actions/runs/41977145216).
+[run 41977145216](https://github.com/myon-bioinformatics/PySaiyanWeBoo/actions/runs/41977145216).
 This caught and corrected Basic authentication padding rejection: Dart rejects
 unpadded Base64. Browser download returned a truncated archive locally; browser
 execution remains pending the existing Platform matrix CI. An attempted wider wrapper suite was

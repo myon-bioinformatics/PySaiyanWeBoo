@@ -76,7 +76,7 @@ def sweep(url, spec, widths, *, items, height=800, browser=None):
 
 
 def candidates(data, rows):
-    """``web-ui-layout-candidates/1``: per preset, the widths that passed and failed; per width, the passing presets."""
+    """``pswb-layout-candidates/1``: per preset, the widths that passed and failed; per width, the passing presets."""
     presets = {p["id"]: {"passed": [], "failed": []} for p in data["presets"]}
     by_width = {}
     for row in rows:

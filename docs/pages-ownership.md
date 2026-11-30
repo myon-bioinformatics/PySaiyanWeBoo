@@ -1,6 +1,6 @@
 # GitHub Pages static hosting and ownership architecture
 
-This document defines the static hosting boundary, repository ownership responsibilities, evidence publishing policy, and execution boundaries for GitHub Pages deployments across `web-ui` and consuming repositories.
+This document defines the static hosting boundary, repository ownership responsibilities, evidence publishing policy, and execution boundaries for GitHub Pages deployments across `PSWB` and consuming repositories.
 
 ## Static hosting vs. execution boundary
 
@@ -16,7 +16,7 @@ To prevent duplicate discovery interfaces and maintain clear boundaries, respons
 | Repository / Layer | Primary Responsibility |
 | --- | --- |
 | **Portfolio (`myon-bioinformatics.github.io`)** | Top-level project metadata, portfolio-wide navigation (e.g., `#ironmate`), and centralized discovery. |
-| **`web-ui`** | Reusable presentation primitives (`ui-*` / `stub-*`), CSS themes, lightweight browser utilities, and stdlib Python static wrapper (`pysaiyanweboo.py`). |
+| **`PSWB`** | Reusable presentation primitives (`ui-*` / `stub-*`), CSS themes, lightweight browser utilities, and stdlib Python static wrapper (`pysaiyanweboo.py`). |
 | **Domain Consumers** (Ironmate, MCP toolcall lab, Flutter navigation, etc.) | Domain protocol operations, transformations, authorization, protocol semantics, and backend test execution. |
 
 *Note on consolidation:* Ironmate metadata-only discovery transfers to the portfolio ([portfolio PR #31](https://github.com/myon-bioinformatics/myon-bioinformatics.github.io/pull/31)), and Ironmate retires its legacy stub and Pages deployment source ([Ironmate PR #81](https://github.com/myon-bioinformatics/Ironmate/pull/81)). Flutter navigation and MCP toolcall lab search interfaces retain their specific responsibilities.
@@ -24,8 +24,8 @@ To prevent duplicate discovery interfaces and maintain clear boundaries, respons
 ## Per-repository site settings: `site.config.json`
 
 One fixed name at the repository root, so every Pages repository is configured the same way. It is JSON because
-web-ui and its callers are stdlib-only and Python has no YAML parser. The portfolio already ships it with
-`defaultViewMode`; that key stays valid. Draft keys, all optional: `schema` (`web-ui-site/1`, the version lives in
+PSWB and its callers are stdlib-only and Python has no YAML parser. The portfolio already ships it with
+`defaultViewMode`; that key stays valid. Draft keys, all optional: `schema` (`pswb-site/1`, the version lives in
 the file and never in its name), `theme` (a theme name above) and `layout` (a preset id from
 [layout-presets.md](./layout-presets.md)). Facts about the site stay in their own sources (see the portfolio's `SSOT.md`).
 

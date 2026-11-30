@@ -42,9 +42,9 @@ export function bindCopy(root=document){
 /** Buttons with data-ui-toggle flip aria-pressed on click (memory only: nothing is saved); data-label-on / data-label-off, when present, rename the button. */
 export function bindToggles(root=document){return[...root.querySelectorAll("[data-ui-toggle]")].map(b=>{const sync=()=>{const label=b.getAttribute("aria-pressed")==="true"?b.dataset.labelOn:b.dataset.labelOff;if(label){b.setAttribute("aria-label",label);b.title=label}};b.addEventListener("click",()=>{b.setAttribute("aria-pressed",String(b.getAttribute("aria-pressed")!=="true"));sync()});sync();return b})}
 /** Switch data-ui-theme on <body> with no reload: controls are <select data-ui-theme-switch> or radios named ui-theme. The choice is remembered (localStorage, best effort) and marked on <body> as data-ui-theme-chosen. An empty-valued option means "the page's own theme" (data-ui-theme-page, by default the theme at bind time; see pageTheme): choosing it forgets the choice. Returns the theme in effect. */
-export function bindTheme(root=document,{key="web-ui-theme"}={}){const body=document.body,controls=[...root.querySelectorAll("[data-ui-theme-switch],input[name=ui-theme]")];const known=name=>controls.some(c=>c.tagName==="SELECT"?[...c.options].some(o=>o.value===name):c.value===name);if(body.dataset.uiThemePage===undefined)body.dataset.uiThemePage=body.dataset.uiTheme||"";const sync=()=>{const chosen=body.dataset.uiThemeChosen;for(const c of controls){if(c.tagName==="SELECT")c.value=chosen===undefined&&[...c.options].some(o=>o.value==="")?"":body.dataset.uiTheme;else c.checked=c.value===body.dataset.uiTheme}};const choose=name=>{if(name){body.dataset.uiThemeChosen=name;body.dataset.uiTheme=name}else{delete body.dataset.uiThemeChosen;body.dataset.uiTheme=body.dataset.uiThemePage}};let saved=null;try{saved=localStorage.getItem(key)}catch{}if(saved&&known(saved))choose(saved);sync();for(const c of controls)c.addEventListener("change",()=>{if(!known(c.value))return;choose(c.value);sync();try{if(c.value)localStorage.setItem(key,c.value);else localStorage.removeItem(key)}catch{}});return body.dataset.uiTheme}
+export function bindTheme(root=document,{key="pswb-theme"}={}){const body=document.body,controls=[...root.querySelectorAll("[data-ui-theme-switch],input[name=ui-theme]")];const known=name=>controls.some(c=>c.tagName==="SELECT"?[...c.options].some(o=>o.value===name):c.value===name);if(body.dataset.uiThemePage===undefined)body.dataset.uiThemePage=body.dataset.uiTheme||"";const sync=()=>{const chosen=body.dataset.uiThemeChosen;for(const c of controls){if(c.tagName==="SELECT")c.value=chosen===undefined&&[...c.options].some(o=>o.value==="")?"":body.dataset.uiTheme;else c.checked=c.value===body.dataset.uiTheme}};const choose=name=>{if(name){body.dataset.uiThemeChosen=name;body.dataset.uiTheme=name}else{delete body.dataset.uiThemeChosen;body.dataset.uiTheme=body.dataset.uiThemePage}};let saved=null;try{saved=localStorage.getItem(key)}catch{}if(saved&&known(saved))choose(saved);sync();for(const c of controls)c.addEventListener("change",()=>{if(!known(c.value))return;choose(c.value);sync();try{if(c.value)localStorage.setItem(key,c.value);else localStorage.removeItem(key)}catch{}});return body.dataset.uiTheme}
 /** Switch data-ui-labels on <body> with no reload: "emoji" (the default: icon faces) or "words" (as on a PC: every [data-ui-word] shows its short word instead of its face; CSS in components.css). Buttons with data-ui-labels-switch flip it (aria-pressed is true while words show), and so does a header row whose key is "labels" (the ui-chrome-action event). A flip is remembered (localStorage, best effort). Returns the labels in effect. */
-export function bindLabels(root=document,{key="web-ui-labels"}={}){const body=document.body,buttons=[...root.querySelectorAll("[data-ui-labels-switch]")];const show=v=>{body.dataset.uiLabels=v==="words"?"words":"emoji";for(const b of buttons)b.setAttribute("aria-pressed",String(body.dataset.uiLabels==="words"));return body.dataset.uiLabels};let saved=null;try{saved=localStorage.getItem(key)}catch{}show(saved||body.dataset.uiLabels);const flip=()=>{const v=show(body.dataset.uiLabels==="words"?"emoji":"words");try{localStorage.setItem(key,v)}catch{}};for(const b of buttons)b.addEventListener("click",flip);document.addEventListener("ui-chrome-action",e=>{if(e.detail&&e.detail.key==="labels")flip()});return body.dataset.uiLabels}
+export function bindLabels(root=document,{key="pswb-labels"}={}){const body=document.body,buttons=[...root.querySelectorAll("[data-ui-labels-switch]")];const show=v=>{body.dataset.uiLabels=v==="words"?"words":"emoji";for(const b of buttons)b.setAttribute("aria-pressed",String(body.dataset.uiLabels==="words"));return body.dataset.uiLabels};let saved=null;try{saved=localStorage.getItem(key)}catch{}show(saved||body.dataset.uiLabels);const flip=()=>{const v=show(body.dataset.uiLabels==="words"?"emoji":"words");try{localStorage.setItem(key,v)}catch{}};for(const b of buttons)b.addEventListener("click",flip);document.addEventListener("ui-chrome-action",e=>{if(e.detail&&e.detail.key==="labels")flip()});return body.dataset.uiLabels}
 /** A toolbar from toolbar_html(): a click on a [data-act] control calls run(act), a button with candidates too (a mode such as 🔷 on a canvas becomes the tool as its row opens; a page with nothing to do for it ignores the name). A button with data-candidates opens its candidates in the toolbar's one candidate row ([data-ui-candidates]), right under its own row; pressing it again closes them. A candidate calls run(its data-acts entry) or, when it names no action, run(the button's act, the candidate's face), and data-close hides the row after the pick. Each candidate's words (data-words, "|"-separated) are its title, aria-label and, up to "（", its data-ui-word. Pressing a control keeps the focus where it was, so a text being typed stays open. A candidate whose act has a chooser ([data-ui-file], from a candidate with accept) opens it instead, and the chosen File runs run(act, file). Returns {offer(button), close(), choose(act)}: choose opens an act's chooser from the page (a host's key). */
 export function bindToolbar(root,run){const row=root.querySelector("[data-ui-candidates]"),files={};for(const f of root.querySelectorAll("[data-ui-file]")){files[f.dataset.uiFile]=f;f.addEventListener("change",()=>{const x=f.files&&f.files[0];f.value="";if(x)run(f.dataset.uiFile,x)})}const close=()=>{if(!row)return;row.hidden=true;row.dataset.tool="";row.replaceChildren()};const offer=b=>{if(!row)return;if(row.dataset.tool===b.dataset.act&&!row.hidden)return close();const faces=b.dataset.candidates.split(" "),acts=(b.dataset.acts||"").split(" "),words=(b.dataset.words||"").split("|");row.dataset.tool=b.dataset.act;b.closest(".ui-toolbar-row").after(row);row.hidden=false;row.replaceChildren(...faces.map((face,i)=>{const c=document.createElement("button");c.type="button";c.textContent=face;const said=words[i]||face;c.title=said;c.setAttribute("aria-label",said);if(words[i])c.dataset.uiWord=said.split("（")[0];c.addEventListener("click",()=>{if(files[acts[i]])files[acts[i]].click();else if(acts[i])run(acts[i]);else run(b.dataset.act,face);if("close"in b.dataset)close()});return c}))};root.addEventListener("pointerdown",e=>{if(e.target.closest("button,a"))e.preventDefault()});root.addEventListener("click",e=>{const b=e.target.closest("[data-act]");if(!b||!root.contains(b)||b.disabled)return;if(b.dataset.candidates)offer(b);run(b.dataset.act)});return{offer,close,choose:a=>files[a]&&files[a].click()}}
 /** Tell bindTheme which theme is the page's own (a page whose own look changes, such as display modes): it shows unless the visitor chose one. Returns the theme in effect. */
@@ -72,7 +72,7 @@ export function bindFilter(root=document){const targets=new Map();for(const cont
 /** select[data-ui-status] (a step's state) writes its value to the closest [data-ui-item] (or table row) as data-status and its option's text to that item's [data-ui-status-tag], then tells the filters (event ui-status). */
 export function bindStatus(root=document){const fields=fresh("status",root.querySelectorAll("select[data-ui-status]"));for(const field of fields){const item=field.closest?field.closest("[data-ui-item],tr"):null;if(!item)continue;const tag=item.querySelector("[data-ui-status-tag]");const sync=()=>{item.dataset.status=field.value;const option=field.selectedOptions&&field.selectedOptions[0];if(tag)tag.textContent=option?option.textContent:field.value;item.dispatchEvent(new Event("ui-status",{bubbles:true}))};field.addEventListener("input",sync);field.addEventListener("change",sync);sync()}return fields}
 /** Fields with data-ui-draft="key" restore from and save to localStorage under scope:key. Returns the bound fields. */
-export function bindDrafts(root=document,{scope="web-ui-drafts"}={}){const store=storage();const fields=fresh("draft",root.querySelectorAll("[data-ui-draft]")).filter(f=>KEY.test(f.dataset.uiDraft));for(const field of fields){const key=scope+":"+field.dataset.uiDraft;const saved=store?store.getItem(key):null;if(saved!==null)assign(field,saved);field.addEventListener("input",()=>{try{if(store)store.setItem(key,value(field))}catch{}})}return fields}
+export function bindDrafts(root=document,{scope="pswb-drafts"}={}){const store=storage();const fields=fresh("draft",root.querySelectorAll("[data-ui-draft]")).filter(f=>KEY.test(f.dataset.uiDraft));for(const field of fields){const key=scope+":"+field.dataset.uiDraft;const saved=store?store.getItem(key):null;if(saved!==null)assign(field,saved);field.addEventListener("input",()=>{try{if(store)store.setItem(key,value(field))}catch{}})}return fields}
 /** Non-empty draft values keyed by their data-ui-draft name. */
 export function collectDrafts(root=document){const out={};for(const field of root.querySelectorAll("[data-ui-draft]")){const text=value(field);if(text!=="")out[field.dataset.uiDraft]=text}return out}
 /** Apply {key: text} to the matching draft fields; unknown keys are ignored. Returns the number applied. */
@@ -80,7 +80,7 @@ export function applyDrafts(root,drafts){let n=0;if(!drafts||typeof drafts!=="ob
 /** Apply a file's drafts. When the board names its source (data-ui-records-source, a commit) and the file names another, the states (select[data-ui-status]) go back to their first option: records of another version are to be checked again. Returns "loaded", "stale" or "bad". */
 export function importDrafts(root,data){if(!data||typeof data!=="object"||Array.isArray(data))return"bad";const drafts=data.drafts&&typeof data.drafts==="object"?data.drafts:data;const board=root.matches&&root.matches("[data-ui-records-source]")?root:root.querySelector("[data-ui-records-source]");const source=board?board.dataset.uiRecordsSource:"";if(!applyDrafts(root,drafts))return"bad";if(!source||data.source===source)return"loaded";for(const field of root.querySelectorAll("select[data-ui-status][data-ui-draft]"))if(field.options&&field.options.length)assign(field,field.options[0].value);return"stale"}
 /** [data-ui-export] downloads the drafts as JSON (with the board's source when it names one); input[type=file][data-ui-import] reads such a file back; [data-ui-records-message] says how it went. */
-export function bindRecordsIO(root=document,{filename="records.json"}={}){const board=root.matches&&root.matches("[data-ui-records-source]")?root:root.querySelector("[data-ui-records-source]");const source=board?board.dataset.uiRecordsSource:undefined;const say=state=>{for(const out of root.querySelectorAll("[data-ui-records-message]")){const text=out.getAttribute("data-ui-msg-"+state);if(text!==null)out.textContent=text}};for(const button of fresh("export",root.querySelectorAll("[data-ui-export]")))button.addEventListener("click",()=>downloadText(button.dataset.uiExport||filename,JSON.stringify({schema:"web-ui-drafts/1",exported:new Date().toISOString(),...(source?{source}:{}),drafts:collectDrafts(root)},null,2)));for(const input of fresh("import",root.querySelectorAll("input[type=file][data-ui-import]")))input.addEventListener("change",async()=>{const file=input.files&&input.files[0];if(!file)return;let state="bad";try{state=importDrafts(root,JSON.parse(await file.text()))}catch{}say(state);input.value=""})}
+export function bindRecordsIO(root=document,{filename="records.json"}={}){const board=root.matches&&root.matches("[data-ui-records-source]")?root:root.querySelector("[data-ui-records-source]");const source=board?board.dataset.uiRecordsSource:undefined;const say=state=>{for(const out of root.querySelectorAll("[data-ui-records-message]")){const text=out.getAttribute("data-ui-msg-"+state);if(text!==null)out.textContent=text}};for(const button of fresh("export",root.querySelectorAll("[data-ui-export]")))button.addEventListener("click",()=>downloadText(button.dataset.uiExport||filename,JSON.stringify({schema:"pswb-drafts/1",exported:new Date().toISOString(),...(source?{source}:{}),drafts:collectDrafts(root)},null,2)));for(const input of fresh("import",root.querySelectorAll("input[type=file][data-ui-import]")))input.addEventListener("change",async()=>{const file=input.files&&input.files[0];if(!file)return;let state="bad";try{state=importDrafts(root,JSON.parse(await file.text()))}catch{}say(state);input.value=""})}
 /** Save text as a file in the browser (a Blob link, revoked after the click). */
 export function downloadText(filename,text,type="application/json"){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 /** [data-ui-download="name.json"] saves the text of its data-ui-download-source (a <script type="application/json">) as that file. Returns the buttons. */
@@ -109,6 +109,7 @@ function portableNumber(_,value){
  if(typeof value==="number"&&!(value>=-Number.MAX_SAFE_INTEGER&&value<=Number.MAX_SAFE_INTEGER))throw new Error("use text for numbers outside the portable JSON range");
  return value
 }
+
 async function through(bytes,stream){return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer())}
 /** Portable JSON as one base64url line: a 16-bit check, then its compact UTF-8 JSON. With kinds (64, 128 or 4096) a Promise of a spell instead: 0 and the JSON, or 1 and it deflated when that is shorter. */
 export function saveText(state,kinds){const bytes=()=>{const json=JSON.stringify(state,portableNumber);if(typeof json!=="string")throw new Error("a save must be a JSON value");return new TextEncoder().encode(json)};
@@ -150,7 +151,7 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
   const api = factory();
   if (typeof module === "object" && module.exports) module.exports = api;
   else {
-    root.webUiControls = api;
+    root.pswbControls = api;
     if (typeof document !== "undefined") {
       if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => api.mount(document));
       else api.mount(document);
@@ -209,7 +210,7 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
   'use strict';
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
-  else root.WebUICollections = api;
+  else root.pswbCollections = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
@@ -264,12 +265,12 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
 });
 """,
     "navigation.js": r"""/** Shared declarative source links and view switching; no fetch or storage.
- * UMD for legacy consumers, also usable as a side-effect ES module.
+ * UMD: a classic script, an ES module (side effect) or Node's require.
  */
 (function(root,factory){
   const api=factory();
   if(typeof module==='object' && module.exports) module.exports=api;
-  else {root.webUiNavigation=api; if(root.document){const start=()=>api.bindNavigation(root);if(root.document.readyState==='loading')root.document.addEventListener('DOMContentLoaded',start,{once:true});else start();}}
+  else {root.pswbNavigation=api; if(root.document){const start=()=>api.bindNavigation(root);if(root.document.readyState==='loading')root.document.addEventListener('DOMContentLoaded',start,{once:true});else start();}}
 })(typeof globalThis==='undefined'?this:globalThis,function(){
   'use strict';
   function sourceURL(value){
@@ -294,14 +295,11 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
     const handle={update,destroy(){input.removeEventListener('input',update);input.removeEventListener('change',update);link.removeEventListener('click',check);sourceBindings.delete(link);}};
     sourceBindings.set(link,handle);update();return handle;
   }
-  function viewFromLocation(hash,search,views,defaultView,queryAliases={}){
+  function viewFromLocation(hash,views,defaultView){
     const fragment=String(hash||'').replace(/^#/,'').split('?')[0];
-    const query=new URLSearchParams(String(search||'')).get('view');
-    // A declared legacy query alias may retain precedence over an old hash.
-    if(query && Object.prototype.hasOwnProperty.call(queryAliases,query) && views.includes(queryAliases[query]))return queryAliases[query];
     return views.includes(fragment)?fragment:defaultView;
   }
-  function bindViews(win,{viewAttribute='data-ui-view',navAttribute='data-ui-nav',defaultView='home',queryAliases={}}={}){
+  function bindViews(win,{viewAttribute='data-ui-view',navAttribute='data-ui-nav',defaultView='home'}={}){
     const doc=win.document;
     if(!/^data-[a-z][a-z0-9-]*$/.test(viewAttribute) || !/^data-[a-z][a-z0-9-]*$/.test(navAttribute))throw Error('view attributes must be data-* names');
     if(viewBindings.has(doc))return viewBindings.get(doc);
@@ -309,13 +307,9 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
     const views=panels.map(p=>p.getAttribute(viewAttribute));
     if(new Set(views).size!==views.length || !views.includes(defaultView))throw Error('views require unique names and an existing default');
     const sync=()=>{
-      const view=viewFromLocation(win.location.hash,win.location.search,views,defaultView,queryAliases);
+      const view=viewFromLocation(win.location.hash,views,defaultView);
       panels.forEach(p=>p.hidden=p.getAttribute(viewAttribute)!==view);
       navs.forEach(n=>{if(n.getAttribute(navAttribute)===view)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');});
-      const params=new URLSearchParams(win.location.search),alias=params.get('view');
-      if(alias && Object.prototype.hasOwnProperty.call(queryAliases,alias) && queryAliases[alias]===view && win.history?.replaceState){
-        const url=new URL(win.location.href);url.hash=view;url.searchParams.delete('view');win.history.replaceState(null,'',url.pathname+url.search+url.hash);
-      }
       return view;
     };
     win.addEventListener('hashchange',sync);win.addEventListener('popstate',sync);
@@ -460,7 +454,7 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
   global.RepositoryDiagnostics = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
 """,
-    "gif.js": r"""/* gif.js — animated GIF from canvas frames, for pages and tools built with web_ui. No dependencies.
+    "gif.js": r"""/* gif.js — animated GIF from canvas frames, for pages and tools built with pysaiyanweboo. No dependencies.
  * Browser: classic script, sets window.UiGif. Node: require() the file `pysaiyanweboo.py --site DIR` writes (the encoder needs
  * no DOM; Composer and Recorder need a canvas).
  *
@@ -1005,6 +999,21 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
 })(typeof globalThis === "object" ? globalThis : this);
 """,
 }
+
+
+def _js_take(module: str, name: str) -> str:
+    """🔗 One function of another module, its own lines (``export`` dropped), for a module that runs alone on its page: the first line,
+    the indented lines under it and a closing ``}``. One source, so the copies never drift (the loop after the last module says where each goes)."""
+    found = re.search(rf"^export (?:async )?function {re.escape(name)}\(.*(?:\n[ \t].*)*(?:\n\}})?", _JS[module], re.M)
+    if not found:
+        raise KeyError(f"{module} exports no function {name}")
+    return found[0].replace("export ", "", 1) + "\n"
+
+
+def _js_after_header(source: str, code: str) -> str:
+    """``code`` after a module's first comment (what it is), before its own lines."""
+    end = source.index("*/") + 2 if source.lstrip().startswith("/*") else 0
+    return source[:end] + "\n" + code + source[end:].lstrip("\n")
 EMBEDDED_UI_JS = _JS["ui.js"]
 
 SHARED_SCRIPT_NAMES = ("ui.js", "repository-diagnostics.js", "navigation.js", "controls.js", "records.js")
@@ -1300,8 +1309,8 @@ def source_commit() -> str | None:
         return None
 
 
-BUNDLE_SCHEMA = "web-ui-bundle/1"
-_BUNDLE_HEADER = re.compile(r"^/\* (web-ui-bundle/\d+) commit=([0-9a-f]{40}|unknown) sha256=([0-9a-f]{64}) ([^\n]*)\*/\n")
+BUNDLE_SCHEMA = "pswb-bundle/1"
+_BUNDLE_HEADER = re.compile(r"^/\* (pswb-bundle/\d+) commit=([0-9a-f]{40}|unknown) sha256=([0-9a-f]{64}) ([^\n]*)\*/\n")
 
 
 def bundle_css(*, theme: str | None = "modern", brand: tuple[str, dict[str, str]] | None = None, extra_css: str = "",
@@ -1322,7 +1331,7 @@ def write_bundle(path: Path | str, *, theme: str | None = "modern", brand: tuple
                  extra_css: str = "", layouts: Any = None, note: str = "") -> dict[str, str]:
     """Write ``bundle_css(...)`` to ``path`` under a one-line provenance header (schema, this module's commit, the
     sha256 of the body, ``note``). The file is meant to be committed, so stdlib-only consumers can serve it without
-    web_ui installed; ``check_bundle`` with the same arguments says when it is stale. Returns the header fields."""
+    pysaiyanweboo installed; ``check_bundle`` with the same arguments says when it is stale. Returns the header fields."""
     body = bundle_css(theme=theme, brand=brand, extra_css=extra_css, layouts=layouts)
     if "*/" in note or "\n" in note:
         raise ValueError("note must be one line without */")
@@ -1350,7 +1359,7 @@ def check_bundle(path: Path | str, *, theme: str | None = "modern", brand: tuple
     if hashlib.sha256(body.encode("utf-8")).hexdigest() != match.group(3):
         problems.append(f"{path}: body does not match its sha256 (edited by hand?)")
     if body != bundle_css(theme=theme, brand=brand, extra_css=extra_css, layouts=layouts):
-        problems.append(f"{path}: stale against web_ui {(source_commit() or 'unknown')[:8]} (header commit {match.group(2)[:8]}); run write_bundle")
+        problems.append(f"{path}: stale against pysaiyanweboo {(source_commit() or 'unknown')[:8]} (header commit {match.group(2)[:8]}); run write_bundle")
     return problems
 
 
@@ -1464,7 +1473,7 @@ def fetch_pinned_asset(url: str, integrity: str, *, max_bytes: int = PLOTLY_JS_M
         raise ValueError("url must be https")
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("timeout must be finite and positive")
-    request = urllib.request.Request(url, headers={"User-Agent": "web-ui/1.0 (verified asset)"})
+    request = urllib.request.Request(url, headers={"User-Agent": "PySaiyanWeBoo/1.0 (verified asset)"})
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             status = response.status if hasattr(response, "status") else response.getcode()
@@ -1492,7 +1501,7 @@ def verify_remote_script(name: str, raw: bytes) -> bytes:
 
 def fetch_plotly_js(*, timeout: float = 60.0) -> bytes:
     """Explicit bounded download. Consumers own successful-byte caching."""
-    return _fetch_plotly_bytes(timeout=timeout, user_agent="web-ui/1.0 (verified Plotly embed)")
+    return _fetch_plotly_bytes(timeout=timeout, user_agent="PySaiyanWeBoo/1.0 (verified Plotly embed)")
 
 
 def shared_scripts(asset_base: str, *, names: tuple[str, ...] = ("ui.js",)) -> tuple[str, ...]:
@@ -1517,7 +1526,7 @@ def module_asset(name: str = "ui.js") -> tuple[bytes, str]:
     return EMBEDDED_UI_JS.encode("utf-8"), "text/javascript; charset=utf-8"
 
 
-def gif_recorder_document(*, title: str = "web_ui GIF recorder") -> str:
+def gif_recorder_document(*, title: str = "pysaiyanweboo GIF recorder") -> str:
     """A blank page carrying ``gif.js`` (``window.UiGif``) for a browser driver to build animated GIFs in.
 
     The driver opens it in a context of its own (no routes, no network), creates ``new UiGif.Recorder({width, height,
@@ -1731,15 +1740,15 @@ def render_document(
     )
 
 
-GENERATOR_META = re.compile(r'<meta name="generator" content="web_ui ([0-9a-f]{40}|checkout)">')
+GENERATOR_META = re.compile(r'<meta name="generator" content="pysaiyanweboo ([0-9a-f]{40}|checkout)">')
 
 
 def generator_meta() -> str:
-    """The ``<meta name="generator">`` every rendered page carries: which web_ui commit drew it, so a screenshot or
+    """The ``<meta name="generator">`` every rendered page carries: which pysaiyanweboo commit drew it, so a screenshot or
     a GIF receipt (BrowserTestKit's evidence_gif reads it as ``generator``) says what it is evidence of. The commit
     is the installed module's (pip's install record); a checkout says ``checkout``, because a page committed from a
     checkout cannot name the commit that will contain it."""
-    return f'<meta name="generator" content="web_ui {installed_commit() or "checkout"}">'
+    return f'<meta name="generator" content="pysaiyanweboo {installed_commit() or "checkout"}">'
 
 
 def installed_commit() -> str | None:
@@ -2337,7 +2346,7 @@ def _spec_href(value: Any) -> str:
     return value
 
 
-PAGE_SCHEMA = "web-ui-page/1"
+PAGE_SCHEMA = "pswb-page/1"
 PAGE_BLOCKS = ("heading", "text", "output", "table", "card", "links", "image", "kv", "badges", "section", "tabs", "runbook", "journal")
 # 🗂️ tabs: CSS-only radio tabs (no script), up to this many per block; page_document adds the rules below.
 _TABS_MAX = 8
@@ -2370,7 +2379,7 @@ def tabs_html(tabs: Any, *, id: str) -> str:
 
 
 def _page_block(block: Any, *, depth: int) -> str:
-    """One block of a ``web-ui-page/1`` spec as HTML; every string is escaped, links go through ``_spec_href``."""
+    """One block of a ``pswb-page/1`` spec as HTML; every string is escaped, links go through ``_spec_href``."""
     if not isinstance(block, dict) or block.get("type") not in PAGE_BLOCKS:
         raise ValueError(f"a block is an object with type in {', '.join(PAGE_BLOCKS)}")
     kind = block["type"]
@@ -2658,7 +2667,7 @@ def add_part(page: str, part: dict[str, str], *, at: str = "bottom", scope: str 
 
 
 def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = None) -> str:
-    """Render one page from a ``web-ui-page/1`` spec. The consumer supplies the data.
+    """Render one page from a ``pswb-page/1`` spec. The consumer supplies the data.
 
     Runbooks embed their scripts by default. With ``module_base`` (relative to the final document or site-root relative),
     the host serves the matching ``js/ui.js`` and ``js/records.js`` and the runbook imports them.
@@ -2765,7 +2774,7 @@ def home_screen_icon(png: bytes, size: int) -> bytes:
 
 
 def home_screen(spec: Any, root: Path | str) -> tuple[dict[str, Any], dict[str, bytes]]:
-    """🏠 For a ``web-ui-page/1`` spec whose ``icon`` is a local PNG under ``root``: the spec with ``home`` filled in
+    """🏠 For a ``pswb-page/1`` spec whose ``icon`` is a local PNG under ``root``: the spec with ``home`` filled in
     (short name, the source's SHA-256 and each size as Base64 — a cache Python can read back without decoding again;
     kept when the source is unchanged) and the files to write next to the page: ``icon-180/192/512.png`` and the manifest.
     An ``icon-<size>.png`` already under ``root`` (e.g. made by CaChereCyCle's ``sync``, which averages when shrinking)
@@ -2965,7 +2974,7 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
     ♻️ ``brand`` (``guide_brand``) writes icon.png, favicon.png and icon-180/192/512.png from CaChereCyCle's store as the workflow
     does, with ``cacherecycle`` (its ``cacherecycle.py``), else the one in ``root``, ``root/.cacherecycle`` or a ``CaChereCyCle``
     checkout beside ``root``, else a shallow clone of it. With ``hosted_modules``, publish the runbook modules under
-    ``vendor/web-ui/js/`` next to the guide and import them from there. Returns the files written."""
+    ``vendor/pswb/js/`` next to the guide and import them from there. Returns the files written."""
     page, root = Path(page), Path(root)
     site = Path(site) / dir if dir else Path(site)
     if dir and (dir.startswith("/") or ".." in Path(dir).parts):
@@ -3004,7 +3013,7 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
     elif isinstance(icon, str):
         spec, made = home_screen(spec, site)
         files = {**made, "guide.page.json": (json.dumps(spec, ensure_ascii=False, indent=2) + "\n").encode("utf-8")}
-    module_base = "./vendor/web-ui" if hosted_modules else None
+    module_base = "./vendor/pswb" if hosted_modules else None
     built = page_document(spec, layouts=layouts, module_base=module_base)
     if module_base is not None:
         js_dir = f"{module_base}/js"
@@ -3038,7 +3047,7 @@ def _brand_icons(brand: str, site: Path, cacherecycle: Any, root: Path, log: Any
 
 
 def add_features(spec: Any, module: str | os.PathLike[str], *, timeout: float = 30) -> dict:
-    """🧩 ``spec`` (web-ui-page/1) whose 🧩 機能一覧 tab starts with every feature of the Python file ``module``.
+    """🧩 ``spec`` (pswb-page/1) whose 🧩 機能一覧 tab starts with every feature of the Python file ``module``.
 
     ⌨️ CLI: each argparse command with its help and options, read by running the file only up to its first
     ``parse_args`` (nothing after it runs; no CLI → no section). 🐍 Python: every name in ``__all__`` (or, without it,
@@ -3124,7 +3133,7 @@ def _put_features(spec: Any, sections: list[dict], *, names: list[str] | None = 
                   source_key: str | None = None) -> dict:
     spec = json.loads(json.dumps(spec))
     if not isinstance(spec, dict) or not isinstance(spec.get("blocks"), list):
-        raise ValueError("add_features: spec is a web-ui-page/1 object with blocks")
+        raise ValueError("add_features: spec is a pswb-page/1 object with blocks")
     if not sections:
         return spec
     if source_key is not None:
@@ -3197,7 +3206,7 @@ PARTS_THEMES = (*THEMES, *CANDIDATE_THEMES, AUTO_THEME)
 
 
 def parts_document(*, spec: Any = None, layouts: Any = None, themes: Sequence[str] = PARTS_THEMES) -> str:
-    """The visual-regression baseline: one page showing every block of a ``web-ui-page/1`` spec (default: the ``page``
+    """The visual-regression baseline: one page showing every block of a ``pswb-page/1`` spec (default: the ``page``
     example, which uses every block kind) under every theme, each in its own sandboxed ``srcdoc`` frame with the
     layout presets (default: ``page-layouts``) switchable inside. BrowserTestKit screenshots it per commit and a
     consumer compares its own page against the frame that uses its theme. No network, no scripts."""
@@ -3213,7 +3222,7 @@ def parts_document(*, spec: Any = None, layouts: Any = None, themes: Sequence[st
                       f'srcdoc="{escape(inner, quote=True)}"></iframe></section>')
     nav = " · ".join(f'<a href="#theme-{escape(theme, quote=True)}">{escape(theme)}</a>' for theme in themes)
     body = ('<main class="ui-page ui-parts"><h1 class="ui-title">Parts × themes × layouts</h1>'
-            f'<p class="ui-muted">Every block of <code>web-ui-page/1</code> under every theme; the layout radios inside each frame '
+            f'<p class="ui-muted">Every block of <code>pswb-page/1</code> under every theme; the layout radios inside each frame '
             f'switch its presets. Screenshot this page to see a change before it reaches a consumer.</p><p>{nav}</p>'
             + "".join(frames) + "</main>")
     css = (bundled_css() + ".ui-parts{--ui-max:1280px}.ui-parts-frame{margin:var(--ui-space) 0}.ui-parts-frame h2{margin:0 0 .25rem}"
@@ -3224,7 +3233,7 @@ def parts_document(*, spec: Any = None, layouts: Any = None, themes: Sequence[st
 def catalog_document(spec: Any, *, theme: str = "modern") -> str:
     """Build a self-contained, script-free catalog from consumer-owned data.
 
-    ``web-ui-catalog/1`` accepts title, optional description and items. Each
+    ``pswb-catalog/1`` accepts title, optional description and items. Each
     item has id/title and optional summary/category/details/links. Links have
     label/href. Text is never HTML; links are relative paths or HTTPS URLs.
     File writing, data collection and publication remain consumer-owned.
@@ -3237,8 +3246,8 @@ def catalog_document(spec: Any, *, theme: str = "modern") -> str:
     text, href = _spec_text, _spec_href
 
     mapping(spec, {"schema", "title", "items"}, {"description"}, "catalog")
-    if spec["schema"] != "web-ui-catalog/1":
-        raise ValueError("expected web-ui-catalog/1")
+    if spec["schema"] != "pswb-catalog/1":
+        raise ValueError("expected pswb-catalog/1")
     title = text(spec["title"], "title", limit=200, required=True)
     description = text(spec.get("description", ""), "description")
     items = spec["items"]
@@ -4110,7 +4119,7 @@ def runbook_html(block: Any) -> str:
     With two or more a pulldown (``choice``, default 実行方法; kept as a draft) shows one book at a time — without JS they all show, one after another.
     ``env`` (``{label?, options: [{label, note?}]}``, 2..8; label default 環境) adds a second pulldown whose option shows its note, ``notice``
     a note next to them, and ``layout: "side"`` puts the pulldowns in a sticky side column on a wide screen (olnm's guide; one column on a
-    phone). Colours come from the theme. In a ``web-ui-page/1`` spec it is the ``runbook`` block (``page_document`` then carries ui.js's copy
+    phone). Colours come from the theme. In a ``pswb-page/1`` spec it is the ``runbook`` block (``page_document`` then carries ui.js's copy
     buttons and records.js)."""
     books = block.get("books") if isinstance(block, dict) else None
     if not isinstance(books, list) or not 1 <= len(books) <= 8:
@@ -4961,7 +4970,7 @@ _HTML_IMPORT_JS = r"""import {setText,prettyJson} from __UI_MODULE__;
 const excluded = new Set(['script', 'style', 'template', 'noscript']);
 export const MAX_BYTES = 2 * 1024 * 1024;
 import __NAV_MODULE__;
-export const sourceURL = globalThis.webUiNavigation.sourceURL;
+export const sourceURL = globalThis.pswbNavigation.sourceURL;
 export function parseHTML(html) {
   if (typeof html !== 'string' || new TextEncoder().encode(html).length > MAX_BYTES) throw Error('HTMLの上限は2 MiBです。');
   const template = document.createElement('template');
@@ -5037,7 +5046,7 @@ export function extract(root, url, profile='generic', selector=null) {
 function bindImportPage() {
   const $=id=>document.getElementById(id);
   let loaded=null, result=null, revision=0;
-  const sourceLink=globalThis.webUiNavigation.bindSourceLink($('source-url'),$('source-open'));
+  const sourceLink=globalThis.pswbNavigation.bindSourceLink($('source-url'),$('source-open'));
   const sampleHTML='<!doctype html>\n<html lang="ja"><head><title>サンプル記事</title></head><body><article><h1>HTML文書取込のサンプル</h1><p>ここから本文と見出しを取り出します。</p><a href="./guide.html">使い方</a></article></body></html>';
   function clearResult(){result=null;setText($('body-result'),'');setText($('headings-result'),'');setText($('links-result'),'');setText($('provenance'),'');$('download').disabled=true;}
   function fail(e){clearResult();setText($('status'),e.message);}
@@ -5226,7 +5235,7 @@ def route_links(registry, *, routing: str = "hash", label: str = "Pages") -> str
 
     ``routing="hash"`` (``#/route``) works from ``file://`` and static hosting;
     ``"path"`` needs a server that serves each path. Each link carries
-    ``data-ui-go`` with its key, so ``webUiNavigation.bindRouteTable`` (bound
+    ``data-ui-go`` with its key, so ``pswbNavigation.bindRouteTable`` (bound
     automatically by ``bindNavigation``) marks the current page and
     ``go("<key>")`` navigates by emoji or name. Without JavaScript the
     ``href`` still navigates.
@@ -5244,14 +5253,14 @@ def route_links(registry, *, routing: str = "hash", label: str = "Pages") -> str
             f'<script type="application/json" id="ui-route-table" data-ui-routing="{routing}">{payload}</script>')
 
 
-def adopt_document(page: str, *, asset_base: str | None = None, class_aliases: dict[str, str] | None = None,
+def adopt_document(page: str, *, class_aliases: dict[str, str] | None = None,
                    remove_stylesheets: tuple[str, ...] = (), theme: str = "modern") -> str:
     """Apply shared presentation to an audited, double-quoted static export.
 
     Preserve IDs, routes, script bodies and report content. This is not a
     visitor-input sanitizer or a general HTML parser. Consumers keep original
     hashes and label the transformed publication separately. The shared CSS is
-    embedded (bundled_css()); ``asset_base`` is accepted for old callers and unused.
+    embedded (bundled_css()).
     """
     if not _theme_name(theme):
         raise ValueError("unknown theme")
@@ -5287,8 +5296,8 @@ def adopt_document(page: str, *, asset_base: str | None = None, class_aliases: d
         chunks[index] = re.sub(r'<(body|main|header|div|section|span|p|h[1-6]|pre|input|select|textarea|button)\b([^>]*)>',
                                transform, chunks[index])
     page = ''.join(chunks)
-    style = '<style data-shared-ui="web-ui">' + bundled_css() + '</style>'
-    if 'data-shared-ui="web-ui"' not in page:
+    style = '<style data-shared-ui="pysaiyanweboo">' + bundled_css() + '</style>'
+    if 'data-shared-ui="pysaiyanweboo"' not in page:
         if '</head>' not in page:
             raise ValueError("shared presentation requires a document head")
         page = page.replace('</head>', style + '</head>', 1)
@@ -5384,7 +5393,7 @@ def _map_njs_launch_error(
     raise exc
 
 
-def _web_ui_node_run(
+def _pswb_node_run(
     *argv: str | Path,
     timeout: float | None = 30,
     **kwargs: Any,
@@ -5439,7 +5448,7 @@ def run_node(*argv: str | Path, timeout: float | None = 30, **kwargs: Any) -> su
     """Wrap Node 26+ for pytest/CI one-liners. Does not start a browser or fetch URLs."""
     run_kwargs = dict(kwargs)
     run_kwargs.setdefault("check", False)
-    return _web_ui_node_run(*argv, timeout=timeout, **run_kwargs)
+    return _pswb_node_run(*argv, timeout=timeout, **run_kwargs)
 
 
 # --- Shared field checks (ids, tokens, text, emoji, bounded ints), WCAG contrast, the rotary dial and the theme wall --------------------
@@ -5515,7 +5524,7 @@ _WALL_CSS = (
 # --- App shell showcase: a header, a rail (wide) or bottom bar (narrow), sections that switch with no reload and no script ------------
 # Absorbs flutter_navigation_basic's UI Showcase layout (the HTML comparison experiment) as a theme-aware, data-driven component.
 
-SHOWCASE_SCHEMA = "web-ui-showcase/1"
+SHOWCASE_SCHEMA = "pswb-showcase/1"
 SHOWCASE_ICONS: dict[str, str] = {
     "star": "m12 3 2.8 6 6.5.8-4.8 4.5 1.3 6.5-5.8-3.3-5.8 3.3 1.3-6.5L2.7 9.8 9.2 9Z",
     "overview": "M3 3h7v9H3ZM14 3h7v5h-7ZM3 16h7v5H3ZM14 12h7v9h-7Z",
@@ -5531,7 +5540,7 @@ SHOWCASE_ICONS: dict[str, str] = {
 
 
 def showcase_validate(spec: Any) -> dict[str, Any]:
-    """Checked copy of a ``web-ui-showcase/1`` spec: ``title``, optional ``emoji``, ``favorite`` and ``themes`` flags, and 2..6 sections, each with
+    """Checked copy of a ``pswb-showcase/1`` spec: ``title``, optional ``emoji``, ``favorite`` and ``themes`` flags, and 2..6 sections, each with
     ``id``, ``label``, ``icon`` (a ``SHOWCASE_ICONS`` name), ``heading`` and any of ``eyebrow``, ``lead``, ``links`` (``[label, href]`` chips),
     ``stamp`` (``{label, value, note}``, see ``page_heading``), ``notice`` (``{text, tone, title}``), ``stats``
     (up to 8 ``[label, value]`` or ``[label, value, hint]``), ``tags``, ``cards``, ``table``, ``steps`` (a ``steps_validate`` runbook) and ``controls``.
@@ -5857,8 +5866,8 @@ def check_theme(tokens: dict[str, str], *, minimum: float = 4.5, border_minimum:
     return problems
 
 
-LAYOUT_PRESETS_SCHEMA = "web-ui-layout-presets/1"
-LAYOUT_CANDIDATES_SCHEMA = "web-ui-layout-candidates/1"
+LAYOUT_PRESETS_SCHEMA = "pswb-layout-presets/1"
+LAYOUT_CANDIDATES_SCHEMA = "pswb-layout-candidates/1"
 _LAYOUT_ID = re.compile(r"[a-z][a-z0-9-]{0,31}")
 _LAYOUT_VAR = re.compile(r"--ui-[a-z][a-z0-9-]{0,47}")
 _LAYOUT_VALUE = re.compile(r"(?:0|\d{1,4}(?:\.\d{1,3})?(?:px|rem|em|%|vw|fr))")
@@ -5866,7 +5875,7 @@ MAX_LAYOUT_PRESETS = 12
 
 
 def validate_layout_presets(spec: Any) -> dict[str, Any]:
-    """Checked ``web-ui-layout-presets/1``: ``{"default", "presets": [{"id", "label", "vars", "note"?}]}``; every preset
+    """Checked ``pswb-layout-presets/1``: ``{"default", "presets": [{"id", "label", "vars", "note"?}]}``; every preset
     sets the same ``--ui-*`` variables and values are plain lengths only (the core reads ``--ui-text``, ``--ui-space``
     and ``--ui-max``; see ``EXAMPLES["page-layouts"]``)."""
     if not isinstance(spec, dict) or spec.get("schema") != LAYOUT_PRESETS_SCHEMA:
@@ -5936,7 +5945,7 @@ def _layout_note(preset: dict[str, Any], candidates: dict[str, Any] | None) -> s
 
 
 def layout_switch_html(spec: Any, candidates: dict[str, Any] | None = None, *, legend: str = "Layout") -> str:
-    """Radio buttons, one per preset, the default checked; with a ``web-ui-layout-candidates/1`` sweep result
+    """Radio buttons, one per preset, the default checked; with a ``pswb-layout-candidates/1`` sweep result
     (tools/layout_presets.py sweep) each is labelled with the widths where it held — none is disabled."""
     data = validate_layout_presets(spec)
     if candidates is not None and (not isinstance(candidates, dict) or candidates.get("schema") != LAYOUT_CANDIDATES_SCHEMA):
@@ -6009,7 +6018,7 @@ def theme_wall_document(count: int) -> str:
 
 # The seed dial: random_theme() is the reference, theme.js is Python's own generator written out for the page (CPython's Mersenne Twister, seeded the way
 # random.Random(int) seeds it, then the same steps in the same order), so one seed gives the same tokens here and there (checked on thousands of seeds).
-_JS["theme.js"] = r"""/* web-ui theme: a seeded palette in the page. Python (web_ui.random_theme) is the reference: the same Mersenne Twister as random.Random(seed) and the same steps, so a seed gives the same tokens. */
+_JS["theme.js"] = r"""/* PSWB theme: a seeded palette in the page. Python (pysaiyanweboo.random_theme) is the reference: the same Mersenne Twister as random.Random(seed) and the same steps, so a seed gives the same tokens. */
 const N=624;
 function mersenne(seed){if(!Number.isSafeInteger(seed))throw new RangeError("seed must be a safe integer");const s=new Uint32Array(N),key=[];let n=Math.abs(seed),i,j,k;
  do{key.push(n%4294967296);n=Math.floor(n/4294967296)}while(n>0);
@@ -6030,7 +6039,7 @@ export function luminance(color){const lin=[1,3,5].map(i=>{const c=parseInt(colo
 export function contrast(a,b){const x=luminance(a),y=luminance(b);return(Math.max(x,y)+0.05)/(Math.min(x,y)+0.05)}
 function readable(hue,sat,grounds,minimum){const step=grounds.reduce((t,g)=>t+luminance(g),0)/grounds.length>0.18?-0.02:0.02;let light=0.5;
  for(let i=0;i<50;i++){const c=hsl(hue,sat,light);if(grounds.every(g=>contrast(c,g)>=minimum))return c;light+=step}return step<0?"#000000":"#ffffff"}
-/** The --ui-* tokens of a seed: the same object, in the same order, as web_ui.random_theme(seed). Every text pair meets WCAG AA by construction. */
+/** The --ui-* tokens of a seed: the same object, in the same order, as pysaiyanweboo.random_theme(seed). Every text pair meets WCAG AA by construction. */
 export function randomTheme(seed){const r=mersenne(seed),hue=r(),dark=r()<0.5,sat=0.15+r()*0.35,bgL=dark?0.07+r()*0.07:0.92+r()*0.06;
  const bg=hsl(hue,sat,bgL),panel=hsl(hue,sat,Math.min(1,bgL+(dark?0.05:0.04))),grounds=[bg,panel];
  const fg=readable(hue+(r()-0.5)*0.1,0.25,grounds,7),muted=readable(hue,0.12,grounds,4.5),border=hsl(hue,0.2,bgL+(dark?0.16:-0.16));
@@ -6042,7 +6051,7 @@ export function applySeed(seed,target=document.body){const tokens=randomTheme(se
 export function clearSeed(target=document.body){for(const name of Object.keys(randomTheme(0)))target.style.removeProperty(name);target.style.removeProperty("color-scheme");delete target.dataset.uiSeeded}
 /** The seed dial: [data-ui-seed] inputs (range or number), [data-ui-seed-roll], [data-ui-seed-off], [data-ui-seed-out], and any [data-seed] element to pick by tap.
     A named theme (bindTheme's controls) takes over again. The seed is remembered in this browser (localStorage, best effort). Returns the seed in effect or null. */
-export function bindSeed(root=document,{key="web-ui-seed",target=document.body}={}){
+export function bindSeed(root=document,{key="pswb-seed",target=document.body}={}){
  const dials=[...root.querySelectorAll("[data-ui-seed]")],outs=[...root.querySelectorAll("[data-ui-seed-out]")],picks=[...root.querySelectorAll("[data-seed]")];
  const top=Math.max(1,...dials.map(d=>Number(d.max)||0)),show=seed=>{for(const d of dials)d.value=seed===null?d.min||"0":String(seed);for(const o of outs)o.textContent=seed===null?"–":String(seed);
   for(const p of picks)p.toggleAttribute("data-picked",seed!==null&&Number(p.dataset.seed)===seed)};
@@ -6124,7 +6133,7 @@ _CSS["scroll.css"] = (
     "@media(max-width:700px){.ui-scroll-hint{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}"
     "@media(prefers-reduced-motion:reduce){[data-ui-scroll],.ui-scroll-top{scroll-behavior:auto}}}")
 
-_JS["scroll.js"] = r"""/* web-ui scroll: ‹ › buttons, edge fades and (tables) a top scrollbar for every [data-ui-scroll="row"|"table"] (scroll_html). No dependencies, nothing stored or sent; scroll.css draws it. */
+_JS["scroll.js"] = r"""/* PSWB scroll: ‹ › buttons, edge fades and (tables) a top scrollbar for every [data-ui-scroll="row"|"table"] (scroll_html). No dependencies, nothing stored or sent; scroll.css draws it. */
 const mounted=new WeakSet(),states=new Set();
 let identity=0,scheduled=false,watching=false;
 const LABELS={row:"横スクロール",table:"表",suffix:"（横スクロール）",hint:"表を横に移動",top:"表ヘッダーの横スクロール",left:"を左へスクロール",right:"を右へスクロール"};
@@ -6409,7 +6418,7 @@ _CSS["rows.css"] = (
     ".ui-row-act:focus-visible,.ui-rows-list:focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}"
     ".ui-rows-news{min-height:1.5em;margin:.25rem 0;color:var(--ui-muted)}}\n")
 
-_JS["rows.js"] = r"""/* web-ui rows (#269 09, 20): 🗑️ deletes a row, ⬆️ ⬇️ move it, all buttons (tap, click, Tab + Enter/Space), no swipe, drag or hover. rows_html builds the list; Python's rows_step is the reference for rowsStep. */
+_JS["rows.js"] = r"""/* PSWB rows (#269 09, 20): 🗑️ deletes a row, ⬆️ ⬇️ move it, all buttons (tap, click, Tab + Enter/Space), no swipe, drag or hover. rows_html builds the list; Python's rows_step is the reference for rowsStep. */
 export function rowsStep(order,action,index){
   if(!Array.isArray(order)||!Number.isInteger(index)||index<0||index>=order.length)throw new RangeError("a row step acts on one of the rows");
   const out=[...order];
@@ -6844,7 +6853,7 @@ _CSS["carousel.css"] = (
     ".ui-carousel-go:disabled{opacity:.35;cursor:default}.ui-carousel-go:focus-visible,.ui-carousel-dot:focus-visible{outline:2px solid var(--ui-accent)}"
     ".ui-carousel-at{min-width:3em;text-align:center;color:var(--ui-muted)}}\n")
 
-_JS["carousel.js"] = r"""/* web-ui carousel (#269 12): ⬅️ ➡️, a dot per slide, a 48px horizontal swipe (finger or pen) and ←/→/Home/End in the slider; one slide shown, no motion. carousel_html builds it; Python's pager_index is the reference for carouselIndex. */
+_JS["carousel.js"] = r"""/* PSWB carousel (#269 12): ⬅️ ➡️, a dot per slide, a 48px horizontal swipe (finger or pen) and ←/→/Home/End in the slider; one slide shown, no motion. carousel_html builds it; Python's pager_index is the reference for carouselIndex. */
 export function carouselIndex(index,count,action,wrap=false){
   const last=Math.max(0,count-1);
   if(Number.isInteger(action))return Math.min(last,Math.max(0,action));
@@ -7427,7 +7436,7 @@ _CSS["sheet.css"] = (
     "line-height:1;color:var(--ui-fg);background:transparent;border:1px solid var(--ui-border);border-radius:var(--ui-radius);cursor:pointer}"
     ".ui-sheet-close:focus-visible{outline:2px solid var(--ui-accent)}body:has(.ui-sheet:modal){overflow:hidden}}\n")
 
-_JS["sheet.js"] = r"""/* web-ui sheet (#269 15): a button opens its bottom sheet (a modal <dialog>); Tab and Shift+Tab stay inside; ✕, Esc and the backdrop close it and the focus goes back to the button. sheet_html builds it. */
+_JS["sheet.js"] = r"""/* PSWB sheet (#269 15): a button opens its bottom sheet (a modal <dialog>); Tab and Shift+Tab stay inside; ✕, Esc and the backdrop close it and the focus goes back to the button. sheet_html builds it. */
 const FOCUSABLE='a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])';
 export function openSheet(dialog){if(!dialog.open)dialog.showModal()}
 function trap(dialog,event){
@@ -7501,6 +7510,23 @@ export function bindConfirm(root=document){
       box.dispatchEvent(new CustomEvent("ui-confirm",{bubbles:true,detail:{confirmed:dialog.returnValue==="confirm"}}));
     });
   }
+}
+/* askConfirm(message,{title,confirmLabel,cancelLabel}): the same sheet, asked by a script in the middle of a task (built here, so a page needs
+   only the bundle's sheet styles); resolves true for confirm, false for cancel, ✕, Esc or the backdrop. */
+export function askConfirm(message,{title="",confirmLabel="確定",cancelLabel="やめる"}={}){
+  const make=(tag,props={},...kids)=>{const node=Object.assign(document.createElement(tag),props);node.append(...kids);return node};
+  const words=String(message),dialog=make("dialog",{className:"ui-sheet"});
+  const pick=(value,label,act)=>{const b=make("button",{type:"submit",className:"ui-button",value},label);b.dataset.uiConfirmAct=act;return b};
+  const shut=make("button",{className:"ui-sheet-close",value:"close",title:cancelLabel},"✕");shut.setAttribute("aria-label",cancelLabel);
+  dialog.dataset.uiSheet="";dialog.setAttribute("aria-label",title||words);
+  dialog.append(make("div",{className:"ui-sheet-head"},...(title?[make("h2",{className:"ui-sheet-title"},title)]:[]),make("form",{method:"dialog"},shut)),
+   make("div",{className:"ui-sheet-body"},make("p",{className:"ui-confirm-message"},words),
+    make("form",{method:"dialog",className:"ui-confirm-actions"},pick("confirm",confirmLabel,"ok"),pick("cancel",cancelLabel,"cancel"))));
+  dialog.addEventListener("click",e=>{   // the backdrop: the dialog itself, outside its box (as sheet.js)
+   const r=dialog.getBoundingClientRect();
+   if(e.target===dialog&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))dialog.close("cancel")});
+  return new Promise(resolve=>{dialog.addEventListener("close",()=>{dialog.remove();resolve(dialog.returnValue==="confirm")},{once:true});
+   document.body.append(dialog);dialog.showModal()});
 }
 if(typeof document!=="undefined")bindConfirm();
 """
@@ -8807,9 +8833,9 @@ def photo_evidence(user_agent: str = "", outcomes: dict[str, str] | None = None,
     for outcome in outcomes.values():
         if outcome not in PHOTO_OUTCOMES:
             raise ValueError(f"unknown outcome: {outcome!r}")
-    return {"schemaVersion": 2, "environmentId": "web_ui_photo_studio", "runtime": "browser", "userAgent": user_agent, "verifiedAt": verified_at,
+    return {"schemaVersion": 2, "environmentId": "pswb_photo_studio", "runtime": "browser", "userAgent": user_agent, "verifiedAt": verified_at,
             "entryPoint": "loader_browser_canvas_adapter", "exifOrientationAppliedByEngine": exif_applied_by_engine,
-            "notes": "Measured by the web-ui Photo Studio page (Check this browser). Only loader_browser_canvas_adapter is measured; every other entry point stays "
+            "notes": "Measured by the PSWB Photo Studio page (Check this browser). Only loader_browser_canvas_adapter is measured; every other entry point stays "
                      "not_verified. A browser emulation is not a device.",
             "outcomes": {key: {"loader_browser_canvas_adapter": value} for key, value in outcomes.items()}, "features": features or {}}
 
@@ -8879,49 +8905,49 @@ def photo_document(*, theme: str = "modern") -> str:
 
 BTK_ADAPTER_BASE = "http://127.0.0.1:8000/examples/"
 BTK_ADAPTERS: dict[str, dict[str, Any]] = {
-    "web-ui-showcase": {"page": "showcase.html", "elements": ["#showcase .ui-shell-title", "#showcase [data-ui-theme-switch]", "#showcase [data-ui-toggle]"],
+    "pswb-showcase": {"page": "showcase.html", "elements": ["#showcase .ui-shell-title", "#showcase [data-ui-theme-switch]", "#showcase [data-ui-toggle]"],
                         "click": {"target": "#showcase [data-ui-toggle]", "observe": "#showcase [data-ui-toggle]", "attribute": "aria-label", "before": "Favorite this page", "after": "Remove from favorites"}},
-    "web-ui-clipboard-shelf": {"page": "clipboard-shelf.html", "elements": ["#shelf h2", "#shelf-input", "#shelf [data-shelf-add]", "#shelf [data-shelf-status]"],
+    "pswb-clipboard-shelf": {"page": "clipboard-shelf.html", "elements": ["#shelf h2", "#shelf-input", "#shelf [data-shelf-add]", "#shelf [data-shelf-status]"],
                                "click": {"target": "#shelf [data-shelf-add]", "observe": "#shelf [data-shelf-status]", "attribute": "textContent", "before": "Nothing on the shelf yet.", "after": "Nothing to add."}},
-    "web-ui-door": {"page": "door.html", "elements": ["#door h2", "#door label[for=\"door-select\"]", "#door [data-door-draw]"],
+    "pswb-door": {"page": "door.html", "elements": ["#door h2", "#door label[for=\"door-select\"]", "#door [data-door-draw]"],
                     "click": {"target": "#door [data-door-draw]", "observe": "#door", "attribute": "data-door-draws", "before": "0", "after": "1"}},
-    "web-ui-current-item": {"page": "current-item.html", "elements": ["#process-steps", "#next-step", "#clear-step"],
+    "pswb-current-item": {"page": "current-item.html", "elements": ["#process-steps", "#next-step", "#clear-step"],
                             "click": {"target": "#next-step", "observe": "#process-steps > li:nth-child(2)",
                                       "attribute": "aria-current", "before": None, "after": "step"}},
-    "web-ui-coordinates": {"page": "coordinates.html", "elements": ["#coord h2", "#coord-lat", "#coord-lon", "#coord-url", "#coord [data-use-url]"],
+    "pswb-coordinates": {"page": "coordinates.html", "elements": ["#coord h2", "#coord-lat", "#coord-lon", "#coord-url", "#coord [data-use-url]"],
                            "click": {"target": "#coord [data-use-url]", "observe": "#coord [data-status]", "attribute": "textContent", "before": "Valid.",
                                      "after": "Could not find latitude/longitude in that Maps URL."}},
-    "web-ui-playground": {"page": "playground.html", "elements": ["#playground > h2:first-child", "#playground [data-counter-value]", "#playground [data-counter-decrement]", "#playground [data-counter-increment]",
+    "pswb-playground": {"page": "playground.html", "elements": ["#playground > h2:first-child", "#playground [data-counter-value]", "#playground [data-counter-decrement]", "#playground [data-counter-increment]",
                                                                    "#playground [data-counter-reset]"],
                           "click": {"target": "#playground [data-counter-increment]", "observe": "#playground", "attribute": "data-value", "before": "0", "after": "1"}},
     # The irony part is lower on the page: the probe wants every element inside the first screen, so this one opens at its heading (#irony-title).
-    "web-ui-irony": {"page": "playground.html", "fragment": "irony-title", "elements": ["#irony-title", "#playground [data-irony-handle]", "#playground [data-irony-next]"],
+    "pswb-irony": {"page": "playground.html", "fragment": "irony-title", "elements": ["#irony-title", "#playground [data-irony-handle]", "#playground [data-irony-next]"],
                      "click": {"target": "#playground [data-irony-next]", "observe": "#playground [data-irony-arena]", "attribute": "data-spawn", "before": None, "after": ""}},
-    "web-ui-mcp-lab": {"page": "mcp-lab.html", "elements": ["#mcp h2", "#mcp [data-mcp-sessions]", "#mcp [data-mcp-template=\"initialize\"]"],
+    "pswb-mcp-lab": {"page": "mcp-lab.html", "elements": ["#mcp h2", "#mcp [data-mcp-sessions]", "#mcp [data-mcp-template=\"initialize\"]"],
                        "click": {"target": "#mcp [data-mcp-template=\"initialize\"]", "observe": "#mcp", "attribute": "data-template", "before": None, "after": "initialize"}},
     # The request form is lower on the page, so this one opens at its label (#mcp-method-label) to keep everything on the first screen.
-    "web-ui-mcp-send": {"page": "mcp-lab.html", "fragment": "mcp-method-label", "elements": ["#mcp-method-label", "#mcp-path", "#mcp-headers", "#mcp-body", "#mcp [data-mcp-send]"],
+    "pswb-mcp-send": {"page": "mcp-lab.html", "fragment": "mcp-method-label", "elements": ["#mcp-method-label", "#mcp-path", "#mcp-headers", "#mcp-body", "#mcp [data-mcp-send]"],
                         "click": {"target": "#mcp [data-mcp-send]", "observe": "#mcp", "attribute": "data-http-status", "before": None, "after": "400"}},
-    "web-ui-patterns": {"page": "patterns.html", "elements": ["#patterns h2", "#patterns [data-patterns-query]", "#patterns [data-patterns-count]", "#patterns [data-patterns-more]"],
+    "pswb-patterns": {"page": "patterns.html", "elements": ["#patterns h2", "#patterns [data-patterns-query]", "#patterns [data-patterns-count]", "#patterns [data-patterns-more]"],
                         "click": {"target": "#patterns [data-patterns-more]", "observe": "#patterns", "attribute": "data-shown", "before": "48", "after": "96"}},
     # The runner is lower on the page, so this one opens at its heading (#patterns-run-title) to keep everything on the first screen.
-    "web-ui-pattern-run": {"page": "patterns.html", "fragment": "patterns-run-title",
+    "pswb-pattern-run": {"page": "patterns.html", "fragment": "patterns-run-title",
                            "elements": ["#patterns-run-title", "#patterns [data-patterns-request]", "#patterns [data-patterns-run]", "#patterns [data-patterns-example]"],
                            "click": {"target": "#patterns [data-patterns-run]", "observe": "#patterns", "attribute": "data-runs", "before": "1", "after": "2"}},
-    "web-ui-screens": {"page": "screens.html", "elements": ["#screens h2", "#screens [data-screens-locale]", "#screens [data-screens-query]", "#screens [data-screens-count]", "#screens [data-screens-mode=\"list\"]"],
+    "pswb-screens": {"page": "screens.html", "elements": ["#screens h2", "#screens [data-screens-locale]", "#screens [data-screens-query]", "#screens [data-screens-count]", "#screens [data-screens-mode=\"list\"]"],
                        "click": {"target": "#screens [data-screens-mode=\"list\"]", "observe": "#screens", "attribute": "data-mode", "before": "grid", "after": "list"}},
     # The native examples are below the hub, so this one opens at pattern 151's card (#native-151, a card id the browser scrolls to) to keep everything on the first screen.
-    "web-ui-native-patterns": {"page": "screens.html", "fragment": "native-151", "elements": ["#screens [data-native=\"151\"] h4", "#screens [data-native=\"151\"] [data-native-action=\"increment\"]"],
+    "pswb-native-patterns": {"page": "screens.html", "fragment": "native-151", "elements": ["#screens [data-native=\"151\"] h4", "#screens [data-native=\"151\"] [data-native-action=\"increment\"]"],
                                "click": {"target": "#screens [data-native=\"151\"] [data-native-action=\"increment\"]", "observe": "#screens [data-native=\"151\"]", "attribute": "data-count", "before": "0", "after": "1"}},
-    "web-ui-image-studio": {"page": "image-studio.html", "elements": ["#imagestudio h2", "#imagestudio [data-is=\"board\"]", "#imagestudio [data-is=\"undo\"]", "#imagestudio [data-is=\"blank\"]"],
+    "pswb-image-studio": {"page": "image-studio.html", "elements": ["#imagestudio h2", "#imagestudio [data-is=\"board\"]", "#imagestudio [data-is=\"undo\"]", "#imagestudio [data-is=\"blank\"]"],
                             "click": {"target": "#imagestudio [data-is=\"blank\"]", "observe": "#imagestudio", "attribute": "data-layers", "before": "8", "after": "0"}},
     # The tools are lower on the page, so this one opens at their heading (#is-tools-title) to keep everything on the first screen.
-    "web-ui-image-stamp": {"page": "image-studio.html", "fragment": "is-tools-title", "elements": ["#is-tools-title", "#imagestudio [data-is=\"text\"]", "#imagestudio [data-stamp=\"🌱\"]"],
+    "pswb-image-stamp": {"page": "image-studio.html", "fragment": "is-tools-title", "elements": ["#is-tools-title", "#imagestudio [data-is=\"text\"]", "#imagestudio [data-stamp=\"🌱\"]"],
                            "click": {"target": "#imagestudio [data-stamp=\"🌱\"]", "observe": "#imagestudio", "attribute": "data-tool", "before": "select", "after": "stamp"}},
-    "web-ui-test-report": {"page": "test-report.html", "elements": ["#report h2", "#report-input", "#report [data-report-run]", "#report [data-report-status]"],
+    "pswb-test-report": {"page": "test-report.html", "elements": ["#report h2", "#report-input", "#report [data-report-run]", "#report [data-report-status]"],
                            "click": {"target": "#report [data-report-run]", "observe": "#report [data-report-status]", "attribute": "textContent", "before": "Nothing read yet.",
                                      "after": "Nothing to read: paste a report first."}},
-    "web-ui-photo-studio": {"page": "photo-studio.html", "elements": ["#photo h2", "#photo [data-status]", "#photo label[for=\"photo-file\"]", "#photo [data-paste]", "#photo .ui-photo-help summary"],
+    "pswb-photo-studio": {"page": "photo-studio.html", "elements": ["#photo h2", "#photo [data-status]", "#photo label[for=\"photo-file\"]", "#photo [data-paste]", "#photo .ui-photo-help summary"],
                             "click": {"target": "#photo .ui-photo-help summary", "observe": "#photo .ui-photo-help", "attribute": "open", "before": None, "after": ""}},
 }
 
@@ -9230,7 +9256,7 @@ def studio_document(*, theme: str = "modern") -> str:
 # transition notation, Home discovery (python/home_discovery.py) and the Door-to-Door selector (tool_door_selector.dart, HomeDoorCatalog).
 # Python is the reference; the page's ``door.js`` must agree, including the seeded draw.
 
-DOOR_SCHEMA = "web-ui-door/1"
+DOOR_SCHEMA = "pswb-door/1"
 _DOOR_DROP = "︎️ \t\n\v\f\r\x1c\x1d\x1e\x1f\x85\xa0                　"
 _DOOR_DROP_RE = re.compile("[" + _DOOR_DROP + "]")
 
@@ -9251,7 +9277,7 @@ def _door_href(value: Any) -> str:
 
 
 def door_validate(spec: Any) -> dict[str, Any]:
-    """Checked copy of a ``web-ui-door/1`` spec: ``pages`` (``emoji``, ``label``, ``href``, ``group`` of ``stable`` or ``discover``, and
+    """Checked copy of a ``pswb-door/1`` spec: ``pages`` (``emoji``, ``label``, ``href``, ``group`` of ``stable`` or ``discover``, and
     ``labels``: language code → the label in that language, which a chrome's 🌐 shows; ``path``: up to two headings the page stands
     under, outermost first), optional ``current`` href, ``k`` pages drawn from the discoverable ones and the draw ``seed``. Two pages
     may not share an href, nor, without a ``path``, an emoji (variation selectors and spaces do not count): the transition notation
@@ -9598,7 +9624,7 @@ def _chrome_tools(tools_in: Any) -> dict[str, dict[str, Any]]:
     ``_chrome_rows``: links, or actions the page answers, such as the formats a 💾 saves), ``body`` (a panel of words) or ``chat``
     (💬 a conversation in the shared sheet, ``sheet_html``'s dialog: ``chat_html``'s ``placeholder``, ``chips``, ``status`` and ``ready``;
     one per chrome. A modal sheet on a phone; from 960px it stays open beside the page while you work there. The page answers:
-    ``webUiChat.bindChat(document, {respond})``, and its address is its box's id, ``#<chrome id>-chat``: a link to it opens it); ``label``,
+    ``pswbChat.bindChat(document, {respond})``, and its address is its box's id, ``#<chrome id>-chat``: a link to it opens it); ``label``,
     ``label_en``, ``labels`` (other languages) and ``slot`` (head | side)."""
     if not isinstance(tools_in, dict) or len(tools_in) > 8:
         raise ValueError("tools maps up to 8 emoji to a feature")
@@ -9717,7 +9743,6 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
                 or any(not isinstance(key, str) or not key or len(key) > 256 for key in spell["keys"])
                 or len(set(spell["keys"])) != len(spell["keys"])):
             raise ValueError("spell requires a scope token and 1..256 distinct storage keys")
-        spell = {"scope": spell["scope"], "keys": list(spell["keys"])}
     return {"id": chrome_id, "spell": spell, "lang": spec.get("lang", "ja"), "words": words, "board": board, "home": None if spec.get("home") is None else _chrome_href(spec["home"]),
             "places": [{"label": _chrome_text(p["label"], "label", 40), "href": _chrome_href(p["href"])} for p in places],
             "tools": _chrome_tools(spec.get("tools", {})),
@@ -9870,7 +9895,7 @@ def _view_to_top(page: str, source: str, targets: dict[str, tuple[str, set[str] 
 
 def _view_paused(repository: str, why: str) -> str:
     """⏸ What stands in for another repository's tool the screen cannot show (``why``), with the way to its repository."""
-    return page_document({"schema": "web-ui-page/1", "title": f"⏸ {repository.rpartition('/')[2]}", "blocks": [
+    return page_document({"schema": "pswb-page/1", "title": f"⏸ {repository.rpartition('/')[2]}", "blocks": [
         {"type": "text", "text": f"⏸ この道具は{why}"}, {"type": "links", "items": [{"label": "🐙 GitHub", "href": f"https://github.com/{repository}"}]}]})
 
 
@@ -10041,7 +10066,7 @@ def door_document(spec: Any, *, theme: str = "modern") -> str:
 
 
 # --- 💬 Chat: bubbles in a log, a box that sends on Enter, chips that send their text, and emoji reactions on every bubble ----------------------
-# The answer is the page's own (a bot, a relay, a model): ``webUiChat.bindChat(document, {respond})``. Reactions stay in the page (a reload clears
+# The answer is the page's own (a bot, a relay, a model): ``pswbChat.bindChat(document, {respond})``. Reactions stay in the page (a reload clears
 # them, nothing is sent); each change is a ``ui-chat-react`` event, so a relay can share it and call ``chatReact`` back with another ``who``.
 # ``chat_react`` is the reference; chat.js's ``chatReact`` must agree.
 def chat_react(state: dict[str, list[str]] | None, emoji: str, who: str = "me", on: bool | None = None) -> dict[str, list[str]]:
@@ -10121,7 +10146,7 @@ _CSS["chat.css"] = ("@layer components{.ui-chat{display:flex;flex-direction:colu
                     ".ui-chat-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0}.ui-chat-chips:empty{display:none}}")
 
 
-_JS["chat.js"] = r"""/* 💬 web-ui chat: bubbles in a log, a box that sends on Enter (Shift+Enter: a new line; never while an IME composes), chips that send
+_JS["chat.js"] = r"""/* 💬 PSWB chat: bubbles in a log, a box that sends on Enter (Shift+Enter: a new line; never while an IME composes), chips that send
    their text, emoji reactions on every bubble (memory only; each change is a ui-chat-react event). The answer is the page's:
    bindChat(root, {respond}) where respond(text, reply) returns trusted HTML (or a Promise of it), or writes through reply.text / reply.html.
    With data-chat-share: 🔗 on your bubbles copies a link to the message (a ui-chat-link event), and #message sends it once the bot is in.
@@ -10185,13 +10210,13 @@ function makeChat(box){const $=s=>box.querySelector(s),log=$("[data-chat-log]"),
   if(link){const text=node.querySelector(".ui-chat-body").textContent,url=chatLink(location.href,text);
    try{history.replaceState(null,"",url)}catch{}                  // the address bar holds the link even where copying is refused
    const done=mark=>{link.textContent=mark;setTimeout(()=>{link.textContent="🔗"},1200)};
-   (navigator.clipboard?navigator.clipboard.writeText(url):Promise.reject()).then(()=>done("✅"),()=>done("📋"));
+   copyText(url).then(()=>done("✅"),()=>done("📋"));
    box.dispatchEvent(new CustomEvent("ui-chat-link",{bubbles:true,detail:{text,url}}));return}
   if(has)react(chat,node,has.dataset.chatReaction)});
  box.dataset.chatBound="";if(!send.disabled)box.dataset.chatReady="true";return chat}
 export function bindChat(root=document,{respond,reactions}={}){return[...root.querySelectorAll("[data-ui-chat]")].map(box=>{
- const chat=box.webUiChat||(box.webUiChat=makeChat(box));if(respond)chat.respond=respond;if(reactions)chat.reactions=[...reactions];chat.fromLink();return chat})}
-globalThis.webUiChat={chatReact,chatLink,bindChat};
+ const chat=box.pswbChat||(box.pswbChat=makeChat(box));if(respond)chat.respond=respond;if(reactions)chat.reactions=[...reactions];chat.fromLink();return chat})}
+globalThis.pswbChat={chatReact,chatLink,bindChat};
 if(typeof document!=="undefined")bindChat();
 """
 
@@ -11427,9 +11452,9 @@ def formatlab_document(*, title: str = "🗃️ 形式変換・検証", files: d
 
 
 _CSS["formatlab.css"] = '@layer components{.ui-formatlab{display:grid;gap:8px}.ui-formatlab h2,.ui-formatlab h3{margin:0}.ui-formatlab-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.ui-formatlab-bar h2{flex:1 1 auto}.ui-formatlab-stages{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0;padding:0}.ui-formatlab-stages li{border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:0 8px}.ui-formatlab-stages li+li::before{content:"→ "}.ui-formatlab-split{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}.ui-formatlab-split section{display:grid;gap:8px;align-content:start}.ui-formatlab textarea{width:100%;box-sizing:border-box;min-height:240px;font-family:ui-monospace,monospace}.ui-formatlab .fl-slide{border-bottom:1px solid var(--ui-border);padding:8px 0}.ui-formatlab pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}.ui-formatlab-preview{border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:8px;min-height:240px;overflow:auto}.ui-formatlab-refs{display:grid;gap:8px}.ui-formatlab-ref{display:grid;gap:8px;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center}.ui-formatlab-ref code{overflow-wrap:anywhere}.ui-formatlab-fields{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}.ui-formatlab-fields label{display:grid;gap:8px}.ui-formatlab-deck img{max-width:100%}.ui-formatlab label.ui-button{cursor:pointer}@media(max-width:480px){.ui-formatlab-ref{grid-template-columns:1fr}}}'
-_JS["formatlab.js"] = ("/* web-ui formatlab: one text's round trip in the page (nothing is sent): its format, a static check, Markdown → HTML with the references it names, "
+_JS["formatlab.js"] = ("/* PSWB formatlab: one text's round trip in the page (nothing is sent): its format, a static check, Markdown → HTML with the references it names, "
                        "UTF-8 Base64 there and back and the line diff of the two, and its verification record; the documents are kept in this browser and go out and in as "
-                       "version 1 JSON (the parent repository's verify.py checks it). Python (web_ui.format_of, text_base64, text_from_base64, line_diff, markdown_preview) "
+                       "version 1 JSON (the parent repository's verify.py checks it). Python (pysaiyanweboo.format_of, text_base64, text_from_base64, line_diff, markdown_preview) "
                        "is the reference; this must agree. */\n"
                        f"export const FORMATLAB_STATES={json.dumps(list(FORMATLAB_STATES), ensure_ascii=False)},FORMATLAB_FIELDS={json.dumps([list(f) for f in FORMATLAB_FIELDS], ensure_ascii=False)},"
                        f"FORMAT_NAMES={json.dumps(FORMAT_NAMES, ensure_ascii=False)};\n"
@@ -11783,9 +11808,9 @@ export function bindFormatLab(root=document.querySelector("[data-ui-formatlab]")
  $("source").oninput=()=>{doc().source=$("source").value;setBase64(textBase64(doc().source));changed()};
  $("base64").oninput=()=>{setBase64($("base64").value);changed()};
  $("payload").oninput=()=>{payloads.set(doc(),$("payload").value);convert()};
- $("use-text").onclick=()=>{
+ $("use-text").onclick=async()=>{
   if(!result||!inputBase64())return;
-  if(doc().source&&doc().source!==result.source&&!confirm("今の原稿を復元したテキストで置き換えますか？"))return;
+  if(doc().source&&doc().source!==result.source&&!await askConfirm("今の原稿を復元したテキストで置き換えますか？",{confirmLabel:"置き換える"}))return;
   doc().source=$("source").value=result.source;setBase64(result.canonical);$("input").value="text";changed();$("source").focus();
  };
  $("reset").onclick=()=>{setBase64(textBase64(doc().source));changed()};
@@ -11800,7 +11825,7 @@ export function bindFormatLab(root=document.querySelector("[data-ui-formatlab]")
    const {source:markdown,canonical}=result??{};
    if(!markdown?.trim()){say("コピーするMarkdownがありません");return}
    try{
-    await navigator.clipboard.writeText("data:text/markdown;charset=utf-8;base64,"+canonical);
+    await copyText("data:text/markdown;charset=utf-8;base64,"+canonical);
     say("📋 コピーしました");
    }catch{
     save(d.name.replace(/\.(?:md|markdown)$/i,"")+".md",markdown,"text/markdown;charset=utf-8");
@@ -11809,7 +11834,7 @@ export function bindFormatLab(root=document.querySelector("[data-ui-formatlab]")
   }catch(error){say(error.message)}
  };
  $("export").onclick=()=>save("markdown-workspace.json",pack(),"application/json");
- $("import").onchange=async event=>{try{const incoming=formatlabWorkspace(await event.target.files[0].text());if(!confirm("いまの文書を読み込んだ JSON で置き換えますか？"))return;docs=incoming;index=0;keep();show();say("📂 読み込みました")}
+ $("import").onchange=async event=>{try{const incoming=formatlabWorkspace(await event.target.files[0].text());if(!await askConfirm("いまの文書を読み込んだ JSON で置き換えますか？",{confirmLabel:"置き換える"}))return;docs=incoming;index=0;keep();show();say("📂 読み込みました")}
   catch(error){say(error.message)}finally{event.target.value=""}};
  $("add").onclick=()=>{$("name").value="untitled.md";$("file").value="";$("new").showModal()};
  $("file").onchange=event=>{if(event.target.files[0])$("name").value=event.target.files[0].name};
@@ -11913,7 +11938,7 @@ _CSS["pylab.css"] = ("@layer components{.ui-pylab{display:grid;gap:8px}.ui-pylab
                      ".ui-pylab [data-pylab-knobs] input{width:8em}.ui-pylab textarea{width:100%;box-sizing:border-box;font-family:ui-monospace,monospace}"
                      ".ui-pylab-figures{display:grid;gap:8px}.ui-pylab-figures>div{width:100%;min-height:320px}"
                      ".ui-pylab pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}}")
-_JS["pylab.js"] = r"""/* web-ui pylab: 🐍 a Python module that Pyodide runs in a worker answers the page as JSON — Plotly figures, a status, details, items, knobs
+_JS["pylab.js"] = r"""/* PSWB pylab: 🐍 a Python module that Pyodide runs in a worker answers the page as JSON — Plotly figures, a status, details, items, knobs
 and the definition text — and the page draws it (pylab_html is the markup and the contract). The worker client comes from async-task.js. */
 // The room is sent as it is written; a call is a message [n, name, args], its answer [n, error, value].
 export const PYLAB_ROOM = "(" + (() => { let lab; onmessage = async ({data: [n, name, args]}) => { try {
@@ -12095,7 +12120,7 @@ export function bindPylab(root, {workerClient, Worker = globalThis.Worker} = {})
 
 
 # --- 🧾 Journal: entries a person records in the page — a form of typed fields kept in this browser, beside the page's own entries — with a facet,
-# search and order, ratios of two counts, a pair table, ✏️ 🗑️ and ↓↑ JSON. A web-ui-page/1 block; journal.js checkEntry agrees with journal_entry.
+# search and order, ratios of two counts, a pair table, ✏️ 🗑️ and ↓↑ JSON. A pswb-page/1 block; journal.js checkEntry agrees with journal_entry.
 
 def _journal_units(text: str) -> int:
     """Length as JavaScript counts it (UTF-16 code units), so both sides stop at the same character."""
@@ -12296,7 +12321,7 @@ _CSS["journal.css"] = ("@layer components{.ui-journal-form{display:grid;grid-tem
                        ".ui-journal-wide{grid-column:1/-1}.ui-journal-form textarea{min-height:96px}.ui-journal-list{list-style:none;margin:8px 0;padding:0;display:grid;gap:8px}"
                        ".ui-journal-entry h3{margin:8px 0}.ui-journal-entry[data-seed]{border-style:dashed}.ui-journal-note{white-space:pre-wrap}"
                        ".ui-journal label.ui-button{cursor:pointer}}")
-_JS["journal.js"] = ("/* web-ui journal: entries recorded in the page and kept in this browser (localStorage ui-journal:ID) beside the page's own (📌), with a facet,"
+_JS["journal.js"] = ("/* PSWB journal: entries recorded in the page and kept in this browser (localStorage ui-journal:ID) beside the page's own (📌), with a facet,"
                      " search and order, ratios, a pair table, ✏️ 🗑️ and ↓↑ JSON. checkEntry agrees with Python's journal_entry. */\n"
                      f"export const JOURNAL_STATES={json.dumps([list(s) for s in STEP_STATUSES], ensure_ascii=False)};\n" + r"""
 const units=s=>s.length;
@@ -16933,7 +16958,7 @@ _SCREENS_API = ("ScreenError,screenLocale,screenText,screenRow,screensCatalogue,
 
 
 def _screens_core_js() -> str:
-    """The reference logic of the screens as a closure ``webUiScreensCore``: its tables are the Python values (JSON), its functions the ones above, written once more for the browser."""
+    """The reference logic of the screens as a closure ``pswbScreensCore``: its tables are the Python values (JSON), its functions the ones above, written once more for the browser."""
     data = {
         "WS_CHARS": "".join(sorted(_SCR_WS)), "TEXT": {locale: list(values) for locale, values in SCREEN_TEXT.items()}, "TEXT_INDEX": SCREEN_TEXT_INDEX, "LEGACY": SCREEN_LEGACY_LOCALES,
         "BCP47": SCREEN_BCP47, "RTL": sorted(SCREEN_RTL_LOCALES), "PATTERNS": {key: list(titles) for key, titles in _SCR_PATTERNS.items()}, "COUNT": SCREEN_COUNT, "ROWS": list(SCREEN_ROWS),
@@ -16947,7 +16972,7 @@ def _screens_core_js() -> str:
         "COUNTER_KINDS": sorted(_NAT_COUNTER_KINDS), "NOTIFY_ON_EQUAL": sorted(_NAT_NOTIFY_ON_EQUAL), "LOCALES": list(SCREEN_LOCALES)}
     constants = "".join(f"const {name}=" + json.dumps(value, ensure_ascii=False, separators=(",", ":")).replace("<", chr(92) + "u003c") + ";\n" for name, value in data.items())
     body = re.sub(r"(?m)^export ", "", _SCREENS_CORE_SRC)
-    return ("const webUiScreensCore=(()=>{\n" + constants + body + "\nreturn{" + _SCREENS_API + ",LOCALES,BCP47,RTL_LOCALES:RTL,NATIVE_NUMBERS,PARALLEL_NUMBERS:PARALLEL,"
+    return ("const pswbScreensCore=(()=>{\n" + constants + body + "\nreturn{" + _SCREENS_API + ",LOCALES,BCP47,RTL_LOCALES:RTL,NATIVE_NUMBERS,PARALLEL_NUMBERS:PARALLEL,"
             "INTERACTIVE_NUMBERS:INTERACTIVE,SCREEN_COUNT:COUNT};\n})();\n")
 
 
@@ -16991,7 +17016,7 @@ def screens_document(*, theme: str = "modern") -> str:
     return render_document(trusted_html='<main class="ui-page">' + screens_html() + "</main>" + module_script(_JS["screens.js"]), title="198 screens", theme=theme, css=bundled_css())
 
 
-_SCREENS_PAGE_SRC = r"""export const {ScreenError,screenLocale,screenText,screenRow,screensCatalogue,screenTemplate,screenSearch,screenRoute,screenInitial,screenStep,screenTemplateView,screenCatalogView,screenView,screenHub,screenLinksView,nativeInitial,nativeStep,nativeView,nativeParallel,screensRun,LOCALES,BCP47,RTL_LOCALES,NATIVE_NUMBERS,PARALLEL_NUMBERS,INTERACTIVE_NUMBERS,SCREEN_COUNT}=webUiScreensCore;
+_SCREENS_PAGE_SRC = r"""export const {ScreenError,screenLocale,screenText,screenRow,screensCatalogue,screenTemplate,screenSearch,screenRoute,screenInitial,screenStep,screenTemplateView,screenCatalogView,screenView,screenHub,screenLinksView,nativeInitial,nativeStep,nativeView,nativeParallel,screensRun,LOCALES,BCP47,RTL_LOCALES,NATIVE_NUMBERS,PARALLEL_NUMBERS,INTERACTIVE_NUMBERS,SCREEN_COUNT}=pswbScreensCore;
 const el=(tag,props={},...kids)=>{const e=document.createElement(tag);for(const[k,v]of Object.entries(props)){if(v===false||v===null||v===undefined)continue;if(k==="text")e.textContent=v;else e.setAttribute(k,v===true?"":v)}e.append(...kids);return e};
 const WORKER_SOURCE='onmessage=e=>{let t=0;for(const x of e.data)t+=x*x;postMessage({total:t,off:typeof WorkerGlobalScope!=="undefined"&&self instanceof WorkerGlobalScope})}';
 export function runInWorker(values,timeoutMs=5000){
@@ -17243,12 +17268,12 @@ export function bindScreens(root=document){
   gallery.replaceChildren(...NATIVE_NUMBERS.map(n=>{const card=nativeCard(n);card.id="native-"+n;return card}));
   gallery.dataset.count=String(NATIVE_NUMBERS.length);
   show();box.dataset.screens_ready="";return box})}
-globalThis.webUiScreens={run:screensRun,screenView,screenHub,screenStep,screenInitial,screenRoute,screenText,screenLocale,screenSearch,screensCatalogue,screenRow,nativeInitial,nativeStep,nativeView,nativeParallel,parseValues,runInWorker,bindScreens,nativeCard,LOCALES,NATIVE_NUMBERS,SCREEN_COUNT,ScreenError};
+globalThis.pswbScreens={run:screensRun,screenView,screenHub,screenStep,screenInitial,screenRoute,screenText,screenLocale,screenSearch,screensCatalogue,screenRow,nativeInitial,nativeStep,nativeView,nativeParallel,parseValues,runInWorker,bindScreens,nativeCard,LOCALES,NATIVE_NUMBERS,SCREEN_COUNT,ScreenError};
 if(typeof document!=="undefined")bindScreens();
 """
 
-_JS["screens.js"] = ("/* web-ui screens: the Hub, the 198 numbered screens and the native examples of flutter_navigation_basic in the page (memory only; nothing is sent). The rules are Python's "
-                     "(web_ui.screen_*, native_*); this must agree on every request, with the same refusal text. The page on top is the browser's: routes in the address, a Web Worker for patterns 136-137, "
+_JS["screens.js"] = ("/* PSWB screens: the Hub, the 198 numbered screens and the native examples of flutter_navigation_basic in the page (memory only; nothing is sent). The rules are Python's "
+                     "(pysaiyanweboo.screen_*, native_*); this must agree on every request, with the same refusal text. The page on top is the browser's: routes in the address, a Web Worker for patterns 136-137, "
                      "pointer drags with a half-second hold for 173 and 184 and a button for every drag. */\n" + _screens_core_js() + _SCREENS_PAGE_SRC)
 
 
@@ -17631,7 +17656,7 @@ select.value="bearer";document.getElementById("auth-prepare").click();'''
 
 
 class _PatternBridgeHandler(http.server.BaseHTTPRequestHandler):
-    server_version = "web-ui-pattern-bridge"
+    server_version = "pswb-pattern-bridge"
     sys_version = ""
     timeout = PATTERN_BRIDGE_TIMEOUT          # a body that never arrives is answered 408 below; otherwise the socket would just close
 
@@ -20415,7 +20440,7 @@ export function sayAround(lang,mine=()=>true){for(const f of document.querySelec
 
 
 _JS["chrome.js"] = (shell_js() +
-                    "// 🎨 ⚙️'s colors: ui.js's bindTheme, the same lines (one choice, web-ui-theme, for every page of this origin)\n" +
+                    "// 🎨 ⚙️'s colors: ui.js's bindTheme, the same lines (one choice, pswb-theme, for every page of this origin)\n" +
                     re.search(r"^export function bindTheme\(.*$", _JS["ui.js"], re.M)[0] + "\n" +
                     "// 📜 ⚙️'s spell: records.js's saveText / saveState and what they stand on, the same lines\n" +
                     re.search(r"^const KANA=.*?(?=^function layoutBits)", _JS["records.js"], re.M | re.S)[0].replace("export function ", "function ") + r"""// 🧰 The chrome of a tool page: the board, the menus and 🌐 of a world's shell, with no map.
@@ -20850,7 +20875,7 @@ _ASCII_JS = r"""const ascii=s=>{let o="";for(const c of s){const n=c.codePointAt
 _EL_JS = r"""const el=(tag,props={},...kids)=>{const e=document.createElement(tag);for(const[k,v]of Object.entries(props))if(k==="text")e.textContent=v;else e.setAttribute(k,v);e.append(...kids);return e};
 """
 
-_JS["coordinates.js"] = r"""/* web-ui coordinates: validate and format a point, read it from a Maps URL, frame a tolerance area, find its XYZ tile. Python (web_ui.parse_coordinate, tolerance_area, ...) is the reference. */
+_JS["coordinates.js"] = r"""/* PSWB coordinates: validate and format a point, read it from a Maps URL, frame a tolerance area, find its XYZ tile. Python (pysaiyanweboo.parse_coordinate, tolerance_area, ...) is the reference. */
 """ + _SPACE_JS + r"""const strip=s=>(s.startsWith("﻿")?s.slice(1):s).replace(new RegExp("^["+SPACE+"]+|["+SPACE+"]+$","g"),"");
 """ + _ASCII_JS + r"""const NUMBER=/^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/,WS="[ \\t\\r\\n\\f\\v]",N="(-?[0-9]+(?:\\.[0-9]+)?)";
 const PATTERNS=[new RegExp("[?&#]ll="+N+WS+"*,"+WS+"*"+N,"i"),new RegExp("[?&#](?:query|q)="+N+WS+"*,"+WS+"*"+N,"i"),new RegExp("!3d"+N+"!4d"+N),new RegExp("@"+N+WS+"*,"+WS+"*"+N+"(?:,|/|z|\\?|#|$)")];
@@ -20948,8 +20973,7 @@ export function bindCoordinates(root=document){return[...root.querySelectorAll("
    open.textContent=label(p);open.addEventListener("click",()=>setPoint(p));range.textContent=p.radius_m>0?w("radius",p.radius_m):w("point_only");remove.textContent=w("unpin");remove.setAttribute("aria-label",w("unpin")+": "+label(p));
    remove.addEventListener("click",()=>{pins=pins.filter(v=>!same(v,p));save();drawPins();show()});li.append(open,range,remove);list.append(li)}};
  // Copy: the clipboard, else the old way (a selected field and execCommand); when neither works the text is left selected for the reader to copy.
- const copy=async t=>{try{await navigator.clipboard.writeText(t)}catch{const f=document.createElement("textarea");f.value=t;f.readOnly=true;f.style.cssText="position:fixed;opacity:0";document.body.append(f);f.select();
-   let ok=false;try{ok=document.execCommand("copy")}catch{}f.remove();if(!ok){if(shareText){shareText.value=t;shareText.focus();shareText.select()}note.textContent=w("uncopied");return}}note.textContent=w("copied")};
+ const copy=async t=>{try{await copyText(t)}catch{if(shareText){shareText.value=t;shareText.focus();shareText.select()}note.textContent=w("uncopied");return}note.textContent=w("copied")};
  for(const el of[lat,lon,radius,zoom,...(name?[name]:[])])el.addEventListener("input",show);for(const r of radios)r.addEventListener("change",show);
  $("[data-use-url]").addEventListener("click",()=>{const p=tryParseMapsUrl(url.value);if(!p){status.textContent=w("bad_url");return}setPoint({lat:p[0],lon:p[1],label:""})});
  if(place)place.addEventListener("change",()=>{const p=places.find(p=>p.id===place.value);if(p)setPoint({lat:p.lat,lon:p.lon,label:p.label})});
@@ -20961,13 +20985,13 @@ export function bindCoordinates(root=document){return[...root.querySelectorAll("
  if(box.hasAttribute("data-link")){const q=new URLSearchParams(location.search);if(q.has("lat")||q.has("lon")){lat.value=q.get("lat")||"";lon.value=q.get("lon")||"";if(name)name.value=(q.get("name")||"").slice(0,80);
   const r=Number(q.get("radius_m"));if(q.has("radius_m")&&q.get("radius_m").trim()!==""&&Number.isFinite(r)&&r>=0)setRadius(r)}}
  if(list)drawPins();show();return box})}
-globalThis.webUiCoordinates={fixed,parseCoordinate,tryParseMapsUrl,toDms,coordinateText,dmsText,toleranceArea,zoomForRadius,xyzTile,mapsUrls,areaTexts,distanceMeters,checkedPin,pointLink,bindCoordinates};
+globalThis.pswbCoordinates={fixed,parseCoordinate,tryParseMapsUrl,toDms,coordinateText,dmsText,toleranceArea,zoomForRadius,xyzTile,mapsUrls,areaTexts,distanceMeters,checkedPin,pointLink,bindCoordinates};
 if(typeof document!=="undefined")bindCoordinates();
 """
 
 _RNG_JS = r"""export function mulberry32(seed){let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)>>>0;let t=Math.imul(a^a>>>15,a|1);t=((t+Math.imul(t^t>>>7,t|61))^t)>>>0;return((t^t>>>14)>>>0)/4294967296}}
 """
-_JS["composition.js"] = r"""/* web-ui composition: chord theory, metronome timing, tap tempo, note sequences and a seeded song seed. Python (web_ui.chord_with_inversion, metronome_position, ...) is the reference. */
+_JS["composition.js"] = r"""/* PSWB composition: chord theory, metronome timing, tap tempo, note sequences and a seeded song seed. Python (pysaiyanweboo.chord_with_inversion, metronome_position, ...) is the reference. */
 export const FLAT_KEYS=["C","D♭","D","E♭","E","F","G♭","G","A♭","A","B♭","B"],SHARP_KEYS=["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"];
 export const SELECTABLE_KEYS=["C","C♯","D♭","D","D♯","E♭","E","F","F♯","G♭","G","G♯","A♭","A","A♯","B♭","B"];
 export const CHORD_MODIFIERS=["triad","6","m6","7","maj7","m7","m7♭5","sus2","sus4","add9","add11","dim","aug"];
@@ -21040,11 +21064,11 @@ export function bindStudio(root=document){return[...root.querySelectorAll("[data
  $("[data-new-seed]").addEventListener("click",()=>{const seed=Math.floor(Math.random()*4294967296),r=songSeed(seed);text(el.seed,songSeedText(r)+" (seed "+seed+")");
   el.key.value=r.tonic;box.querySelector('input[name="studio-mode"][value="'+r.mode+'"]').checked=true;el.bpm.value=r.bpm;box.querySelector('input[name="studio-sig"][value="'+r.time+'"]').checked=true;el.prog.value=r.progression;drawBeats();restart();theory();notes()});
  drawBeats();idle();theory();notes();return box})}
-globalThis.webUiStudio={pitchClass,transposeKey,fifthNeighbor,scale,diatonicChord,convertProgression,convertRomanToken,applyModifier,chordTones,normalizedInversion,chordWithInversion,beatMicros,subdivisionMicros,barMicros,metronomePosition,durationLabel,tapTempo,parseNotes,notesPerBar,noteBars,mulberry32,songSeed,songSeedText,bindStudio};
+globalThis.pswbStudio={pitchClass,transposeKey,fifthNeighbor,scale,diatonicChord,convertProgression,convertRomanToken,applyModifier,chordTones,normalizedInversion,chordWithInversion,beatMicros,subdivisionMicros,barMicros,metronomePosition,durationLabel,tapTempo,parseNotes,notesPerBar,noteBars,mulberry32,songSeed,songSeedText,bindStudio};
 if(typeof document!=="undefined")bindStudio();
 """
 
-_JS["views.js"] = r"""/* web-ui views: one page of many #views (views_html). 🏠 #home lists them; #name shows one, #section opens the view that holds it.
+_JS["views.js"] = r"""/* PSWB views: one page of many #views (views_html). 🏠 #home lists them; #name shows one, #section opens the view that holds it.
 A view is an inert <template> until first opened, then its scripts run in the page's order. The page's title is the view's, 🚪 (a door's
 select) points at it, 📟 the board says what it is, and the chrome hears which view shows (ui-chrome-view). A framed view's frame tells
 the host when it loads (ui-view-frame {name, frame}); globalThis.uiViews {mount, show, current} lets the host move between views. */
@@ -21088,7 +21112,7 @@ export function bindViews(){
 """
 
 
-_JS["door.js"] = r"""/* web-ui door: a Door-to-Door pull-down, emoji transitions ("A → B", "A ↔ B") and a seeded draw. Python (web_ui.door_options, emoji_path, door_draw) is the reference. */
+_JS["door.js"] = r"""/* PSWB door: a Door-to-Door pull-down, emoji transitions ("A → B", "A ↔ B") and a seeded draw. Python (pysaiyanweboo.door_options, emoji_path, door_draw) is the reference. */
 const DROP="\\ufe0e\\ufe0f \\t\\n\\v\\f\\r\\x1c-\\x1f\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
 export const emojiKey=e=>e.replace(new RegExp("["+DROP+"]","g"),"");
 export function emojiPath(notation,pages){
@@ -21119,11 +21143,11 @@ export function bindDoor(root=document){return[...root.querySelectorAll("[data-u
  input?.addEventListener("input",show);fill();if(input)show();
  // The browser's own way back restores the page as it was left (the destination still chosen): show the current page again, or the same door would not open twice.
  addEventListener("pageshow",fill);box.dataset.door_ready="";return box})}
-globalThis.webUiDoor={emojiKey,emojiPath,mulberry32,doorDraw,doorOptions,bindDoor};
+globalThis.pswbDoor={emojiKey,emojiPath,mulberry32,doorDraw,doorOptions,bindDoor};
 if(typeof document!=="undefined")bindDoor();
 """
 
-_JS["playground.js"] = r"""/* web-ui playground: the Counter Playground, the hold-to-repeat button and the Irony generator in the page. Python (web_ui.counter_apply, hold_repeat_count, irony_drop, ...) is the reference; this must agree. */
+_JS["playground.js"] = r"""/* PSWB playground: the Counter Playground, the hold-to-repeat button and the Irony generator in the page. Python (pysaiyanweboo.counter_apply, hold_repeat_count, irony_drop, ...) is the reference; this must agree. */
 """ + _RNG_JS + r"""export const COUNTER_MIN=-100,COUNTER_MAX=100,COUNTER_STEPS=[1,5,10],COUNTER_HISTORY=8,HOLD_DELAY=350,HOLD_INTERVAL=70,IRONY_PADDING=8;
 const ATTACK=["🔥","💧","🌳","💡","🔮"],HEAL=["❤️","💚","✨"],MAX_ORBS=6,ACTIONS=["step","increment","decrement","change","restore","undo","reset"];
 const int=(v,n)=>{if(!Number.isInteger(v))throw new Error(n+" must be an integer");return v};
@@ -21204,7 +21228,7 @@ export function bindPlayground(root=document){return[...root.querySelectorAll("[
   box.dispatchEvent(new CustomEvent("ui-irony-drop",{bubbles:true,detail:r}))};
  handle.addEventListener("pointerup",finish);handle.addEventListener("pointercancel",finish);
  next.addEventListener("click",spawn);show();box.dataset.play_ready="";return box})}
-globalThis.webUiPlayground={COUNTER_MIN,COUNTER_MAX,COUNTER_STEPS,HOLD_DELAY,HOLD_INTERVAL,IRONY_PADDING,mulberry32,counterEffect,counterLabel,counterStatusKey,counterState,counterApply,holdRepeatCount,holdSwallowsClick,
+globalThis.pswbPlayground={COUNTER_MIN,COUNTER_MAX,COUNTER_STEPS,HOLD_DELAY,HOLD_INTERVAL,IRONY_PADDING,mulberry32,counterEffect,counterLabel,counterStatusKey,counterState,counterApply,holdRepeatCount,holdSwallowsClick,
  ironyFirst,ironyNext,ironySequence,rectOverlaps,rectInside,rectDeflate,rectClampInside,ironyDrop,holdRepeat,bindPlayground};
 if(typeof document!=="undefined")bindPlayground();
 """
@@ -21227,7 +21251,7 @@ export function sha256Bytes(input){const data=typeof input==="string"?new TextEn
  const out=new Uint8Array(32),o=new DataView(out.buffer);H.forEach((x,i)=>o.setUint32(i*4,x));return out}
 export const sha256Hex=input=>Array.from(sha256Bytes(input),x=>x.toString(16).padStart(2,"0")).join("");
 """
-_JS["report.js"] = r"""/* web-ui report: read a JUnit XML report or Flutter test events in the page (nothing is sent). Python (web_ui.junit_report, flutter_outcomes, flutter_machine_junit, junit_history, report_read, ...) is the reference; this must agree. */
+_JS["report.js"] = r"""/* PSWB report: read a JUnit XML report or Flutter test events in the page (nothing is sent). Python (pysaiyanweboo.junit_report, flutter_outcomes, flutter_machine_junit, junit_history, report_read, ...) is the reference; this must agree. */
 """ + _TEXT_JS + _SHA_JS + r"""export const OUTCOME_KEYS=["passed","failed","skipped","xfailed","xpassed","error"],JUNIT_MAX_BYTES=1000000,JUNIT_MAX_IDENTITIES=1000,FLUTTER_RESULTS=["success","failure","error"];
 const isInt=v=>typeof v==="number"&&Number.isInteger(v),isObj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v),onlyDict=v=>isObj(v)?v:{},onlyStr=v=>typeof v==="string"?v:"";
 const textLines=t=>t.split(/\r\n|\r|\n/),clip=(s,n)=>Array.from(s).slice(0,n).join(""),has=(o,k)=>Object.prototype.hasOwnProperty.call(o,k),get=(o,k)=>has(o,k)?o[k]:undefined;
@@ -21338,20 +21362,20 @@ export function reportRead(text,previous=null,messages=false){const kind=reportK
   if(r.diff){const s=r.diff.summary;out.append(el("h3",{text:"Compared with the previous run"}),el("p",{text:"new="+s.new+" recurring="+s.recurring+" resolved="+s.resolved}));
    if(r.diff.findings.length)out.append(el("ul",{},...r.diff.findings.map(f=>el("li",{text:f.status+": "+f.identity.class+" · "+f.identity.test+" ("+f.identity.kind+") ×"+f.current_count+" now, ×"+f.previous_count+" before"}))))}
   if(r.convert_error)out.append(el("p",{class:"ui-muted",text:"Not converted to JUnit: "+r.convert_error+"."}));convert.hidden=!r.junit};
- const copy=async text=>{try{await navigator.clipboard.writeText(text);status.textContent="Copied."}catch(e){status.textContent="Copying was refused; select the text and copy it yourself."}};
+ const copy=async text=>{try{await copyText(text);status.textContent="Copied."}catch(e){status.textContent="Copying was refused; select the text and copy it yourself."}};
  const summaryText=()=>{if(!last)return"";const lines=[last.line];for(const f of last.failures)lines.push("- "+f.class+" · "+f.name+" ("+f.kind+") "+(f.message!==undefined?f.message:f.message_sha256));if(last.diff)lines.push("new="+last.diff.summary.new+" recurring="+last.diff.summary.recurring+" resolved="+last.diff.summary.resolved);return lines.join("\n")};
  $("[data-report-run]").addEventListener("click",run);$("[data-report-copy]").addEventListener("click",()=>{if(!last)run();if(last)copy(summaryText())});convert.addEventListener("click",()=>{if(last&&last.junit)copy(last.junit)});
  const load=async f=>{if(!f)return;if(f.size>JUNIT_MAX_BYTES){status.textContent="That file is over 1 MB.";return}input.value=await f.text();run()};
  file.addEventListener("change",()=>load(file.files[0]));
  input.addEventListener("dragover",e=>e.preventDefault());input.addEventListener("drop",e=>{e.preventDefault();load(e.dataTransfer&&e.dataTransfer.files[0])});
  messages.addEventListener("change",()=>{if(last)run()});box.dataset.report_ready="";return box})}
-globalThis.webUiReport={sha256Hex,sha256Bytes,pyStrip,outcomeCounts,countsLine,countsSummary,flutterOutcomes,flutterMachineJunit,junitCases,junitInspect,junitReport,junitFailureRecords,junitHistoryLoad,junitHistory,junitDiff,
+globalThis.pswbReport={sha256Hex,sha256Bytes,pyStrip,outcomeCounts,countsLine,countsSummary,flutterOutcomes,flutterMachineJunit,junitCases,junitInspect,junitReport,junitFailureRecords,junitHistoryLoad,junitHistory,junitDiff,
  attemptHistory,failureLedgerUpdate,reportKind,reportRead,bindReport};
 if(typeof document!=="undefined")bindReport();
 """
 
 
-_JS["mcp.js"] = r"""/* web-ui mcp: JSON-RPC, the dual-era MCP Streamable HTTP rules, an in-page server, a session client, OAuth metadata, PKCE and a Bearer audience check (nothing is sent). Python (web_ui.McpFoundation, McpRoutes, McpClient, ...) is the reference; this must agree. */
+_JS["mcp.js"] = r"""/* PSWB mcp: JSON-RPC, the dual-era MCP Streamable HTTP rules, an in-page server, a session client, OAuth metadata, PKCE and a Bearer audience check (nothing is sent). Python (pysaiyanweboo.McpFoundation, McpRoutes, McpClient, ...) is the reference; this must agree. */
 """ + _SHA_JS + _RNG_JS + r"""export const MCP_LEGACY_VERSION="2025-03-26",MCP_CURRENT_VERSION="2026-07-28",MCP_META_VERSION="io.modelcontextprotocol/protocolVersion",MCP_META_CLIENT_INFO="io.modelcontextprotocol/clientInfo",MCP_META_CLIENT_CAPS="io.modelcontextprotocol/clientCapabilities";
 export const RPC={PARSE_ERROR:-32700,INVALID_REQUEST:-32600,METHOD_NOT_FOUND:-32601,INVALID_PARAMS:-32602,INTERNAL_ERROR:-32603,UNAUTHORIZED:-32001,FORBIDDEN:-32003,SESSION_REQUIRED:-32010,SESSION_INVALID:-32011,HEADER_MISMATCH:-32020,UNSUPPORTED_VERSION:-32022};
 export const MCP_HEADERS={protocol:"mcp-protocol-version",session:"mcp-session-id",method:"mcp-method",name:"mcp-name"};
@@ -21526,7 +21550,7 @@ export function mcpExchange(routes,request){const method=has(request,"method")?r
  const out=routes.handle(method,path,headers,body);return out===null?{status:404,headers:{},body:{error:"not_found"}}:out}
 const api={mcpSupportMatrix,rpcFailure,rpcResult,rpcRequest,rpcRequestParse,rpcIsNotification,rpcResponseParse,mcpHeaderNeedsEncoding,mcpHeaderEncode,mcpHeaderDecode,mcpStreamableHeaders,mcpSessionId,pkceChallengeS256,pkcePair,oauthServerMetadata,oauthResourceMetadata,
  bearerInspect,demoBearerToken,mcpMetaVersion,mcpLooksModern,mcpValidateModern,McpFoundation,mcpHeader,mcpOriginAllows,mcpOriginsForPort,McpRoutes,McpClient,mcpInProcess,mcpFoundationTransport,mcpExchange,sha256Hex,mulberry32};
-globalThis.webUiMcp=api;
+globalThis.pswbMcp=api;
 """ + _EL_JS + r"""const pretty=v=>JSON.stringify(v,null,2);
 export function bindMcp(root=document){return[...root.querySelectorAll("[data-ui-mcp]")].map(box=>{
  const $=s=>box.querySelector(s),$$=s=>[...box.querySelectorAll(s)];let routes=new McpRoutes(null,{clock:()=>Date.now()/1000}),lastSession="";
@@ -21536,8 +21560,8 @@ export function bindMcp(root=document){return[...root.querySelectorAll("[data-ui
  const send=()=>{try{const result=mcpExchange(routes,{method:method.value,path:path.value,headers:parseHeaders(headersBox.value),body:body.value===""?null:body.value});
    statusLine.textContent="HTTP "+result.status;outHeaders.textContent=Object.entries(result.headers).map(([k,v])=>k+": "+v).join("\n")||"(no headers)";outBody.textContent=result.body===null?"(empty)":pretty(result.body);box.dataset.httpStatus=String(result.status);
    const session=mcpHeader(result.headers,MCP_HEADERS.session);if(session&&result.status>=200&&result.status<300)lastSession=session;refresh()}catch(e){statusLine.textContent=e.message;outHeaders.textContent="";outBody.textContent="";box.dataset.httpStatus="error"}};
- const meta={[MCP_META_VERSION]:MCP_CURRENT_VERSION,[MCP_META_CLIENT_INFO]:{name:"web-ui",version:"0"},[MCP_META_CLIENT_CAPS]:{}};
- const templates={initialize:()=>({h:"",b:{jsonrpc:"2.0",id:1,method:"initialize",params:{protocolVersion:MCP_LEGACY_VERSION,capabilities:{},clientInfo:{name:"web-ui",version:"0"}}}}),
+ const meta={[MCP_META_VERSION]:MCP_CURRENT_VERSION,[MCP_META_CLIENT_INFO]:{name:"pysaiyanweboo",version:"0"},[MCP_META_CLIENT_CAPS]:{}};
+ const templates={initialize:()=>({h:"",b:{jsonrpc:"2.0",id:1,method:"initialize",params:{protocolVersion:MCP_LEGACY_VERSION,capabilities:{},clientInfo:{name:"pysaiyanweboo",version:"0"}}}}),
   initialized:()=>({h:lastSession?MCP_HEADERS.session+": "+lastSession:"",b:{jsonrpc:"2.0",method:"notifications/initialized"}}),
   toolsList:()=>({h:lastSession?MCP_HEADERS.session+": "+lastSession:"",b:{jsonrpc:"2.0",id:2,method:"tools/list"}}),
   toolsCall:()=>({h:lastSession?MCP_HEADERS.session+": "+lastSession:"",b:{jsonrpc:"2.0",id:3,method:"tools/call",params:{name:"echo",arguments:{text:"hello"}}}}),
@@ -21569,7 +21593,7 @@ def _patterns_js_constants() -> str:
     return "".join(f"export const {name}=" + json.dumps(value, ensure_ascii=False, separators=(",", ":")).replace("<", chr(92) + "u003c") + ";\n" for name, value in data.items())
 
 
-_JS["patterns.js"] = "/* web-ui patterns: the pattern references of flutter_navigation_basic in the page (query, page, score's min-heap, reduce, workflow, transform, select, order, text, window, collection, structure) and the 792-pattern catalogue. Python (web_ui.pattern_*) is the reference; this must agree on every request, with the same refusal text. Three families (search, convert, validate) stay in Python: they lean on CPython's Unicode case folding, int parsing and urlsplit. JSON cannot tell 1 from 1.0 here: an integral number is an int, so a float written 1.0 reads as 1. */\n" + _SHA_JS + _TEXT_JS + _patterns_js_constants() + _screens_core_js() + r"""export class PatternError extends Error{}
+_JS["patterns.js"] = "/* PSWB patterns: the pattern references of flutter_navigation_basic in the page (query, page, score's min-heap, reduce, workflow, transform, select, order, text, window, collection, structure) and the 792-pattern catalogue. Python (pysaiyanweboo.pattern_*) is the reference; this must agree on every request, with the same refusal text. Three families (search, convert, validate) stay in Python: they lean on CPython's Unicode case folding, int parsing and urlsplit. JSON cannot tell 1 from 1.0 here: an integral number is an int, so a float written 1.0 reads as 1. */\n" + _SHA_JS + _TEXT_JS + _patterns_js_constants() + _screens_core_js() + r"""export class PatternError extends Error{}
 const need=(c,m)=>{if(!c)throw new PatternError(m)};
 const has=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const isObj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
@@ -22167,7 +22191,7 @@ const runCollection=r=>{
  need(isObj(r)&&typeof r.mode==="string","mode required");const commands=has(r,"commands")?r.commands:[];
  need(Array.isArray(commands)&&commands.length<=1000&&commands.every(c=>Array.isArray(c)&&(c.length===1||c.length===2)&&c.every(p=>typeof p==="string")),"commands must be [command] or [command, item]");
  let state=patternCollectionInitial(r.mode);for(const c of commands)state=patternCollectionStep(state,...c);return patternCollectionRender(state)};
-const viaScreens=(family,r)=>{try{return webUiScreensCore.screensRun(family,r)}catch(e){throw e instanceof webUiScreensCore.ScreenError?new PatternError(e.message):e}};
+const viaScreens=(family,r)=>{try{return pswbScreensCore.screensRun(family,r)}catch(e){throw e instanceof pswbScreensCore.ScreenError?new PatternError(e.message):e}};
 export const PATTERN_RUNNERS={query:patternQuery,native:r=>viaScreens("native",r),screen:r=>viaScreens("screen",r),page:patternPage,score:patternScore,reduce:patternReduce,workflow:patternWorkflow,transform:patternTransform,select:patternSelect,order:runOrder,
  text:r=>patternText(isObj(r)?r.mode:null),window:runWindow,collection:runCollection,structure:r=>patternStructure(isObj(r)?r.mode:null),future:patternFuture,stream:patternStream,concurrency:patternConcurrency,event_loop:patternEventLoop,interaction:patternInteraction};
 const pyRepr=s=>s.includes("'")&&!s.includes('"')?'"'+s.replace(/\\/g,"\\\\")+'"':"'"+s.replace(/\\/g,"\\\\").replace(/'/g,"\\'")+"'";
@@ -22207,7 +22231,7 @@ export function patternFind(rows,query="",category="",family=""){
 """ + r"""const api={PatternError,cmpStr,pyEq,pyJson,patternQuery,patternPage,patternScore,patternReduce,patternWorkflow,patternTransform,patternSelect,patternOrder,patternTokens,patternWithoutStopWords,patternInvertedIndex,patternTextSearch,patternText,
  patternWindowInitial,patternWindowStep,patternWindowRender,patternCollectionInitial,patternCollectionStep,patternCollectionRender,patternStructure,patternFuture,patternStream,patternConcurrency,patternEventLoop,patternInteraction,virtualWindow,debounce,patternRun,patternTheme,patternFamily,patternOwner,patternCatalogue,patternFind,
  PATTERN_RUNNERS,PATTERN_TWINS,PATTERN_FAMILIES,PATTERN_EXAMPLES,PATTERN_ORDER_EXAMPLES,PATTERN_TEXT_DOCUMENTS,PATTERN_WINDOW_MODES,PATTERN_COLLECTION_MODES,PATTERN_WINDOW_ITEMS,sha256Hex};
-globalThis.webUiPatterns=api;
+globalThis.pswbPatterns=api;
 """ + _EL_JS + r"""const pretty=v=>JSON.stringify(v,null,2);
 const PAGE=48;
 export function bindPatterns(root=document){return[...root.querySelectorAll("[data-ui-patterns]")].map(box=>{
@@ -22305,7 +22329,7 @@ export const CLIPBOARD_MESSAGES={"clipboard-unsupported":"This browser cannot re
  "clipboard-invalid-image":"The image on the clipboard is not valid.","clipboard-read-failed":"Could not read the clipboard. Try again, or use the file picker.","clipboard-no-image":"The clipboard has no PNG, JPEG or WebP image, or image text."};
 export function pngBase64Text(bytes,dataUri=true){if(!(bytes.length>=8&&sniffImageMime(bytes)==="image/png"))throw new Error("not a PNG");if(bytes.length>MAX_IMAGE)throw new Error("over 32 MiB");const text=toBase64(bytes);return dataUri?"data:image/png;base64,"+text:text}
 """
-_JS["shelf.js"] = r"""/* web-ui shelf: a clipboard shelf in the page (memory only). The rules are Python's (web_ui.shelf_classify, decode_image_text, ...); this must agree. */
+_JS["shelf.js"] = r"""/* PSWB shelf: a clipboard shelf in the page (memory only). The rules are Python's (pysaiyanweboo.shelf_classify, decode_image_text, ...); this must agree. */
 """ + _CLIPBOARD_JS + r"""const lines=t=>t.replace(/\r\n/g,"\n").replace(/\r/g,"\n").split("\n");
 const URLRE=/^https?:\/\/[^ \t\r\n\f\v<>"]+$/i,LINE_MD=/^[ \t]{0,3}(?:#{1,6}[ \t]|[-*+][ \t]|>[ \t]|```)/,LINK_MD=/\[[^\]]+\]\([^)]+\)/;
 export function shelfClassify(text){if(URLRE.test(strip(text)))return"url";return lines(text).some(l=>LINE_MD.test(l))||LINK_MD.test(text)?"markdown":"text"}
@@ -22355,7 +22379,7 @@ export function bindShelf(root=document){return[...root.querySelectorAll("[data-
    return addPlain(text,"Added as text: it looked like an image but was refused ("+r.category+").")}
   return addPlain(text,"Added.")};
  const addBytes=(bytes,mime,msgOk)=>{const r={format:mime.slice(6),mime,bytes:bytes.length,data:toBase64(bytes)};return addImage(r,msgOk||"Image added ("+r.format+", "+r.bytes+" bytes).")};
- const copy=async t=>{try{await navigator.clipboard.writeText(t);return true}catch(e){return false}};
+ const copy=t=>copyText(t).then(()=>true,()=>false);
  const cleared=gen=>{if(gen!==generation){say("The shelf was cleared while that was being read.");return true}return false};
  const busy=async f=>{box.dataset.busy="1";try{return await f()}finally{delete box.dataset.busy}};
  const takeFile=f=>busy(async()=>{const gen=generation;if(!f.size){say("The image is empty.");return}if(f.size>remaining()){say(roomText("budget"));return}
@@ -22398,13 +22422,13 @@ export function bindTempClip(root=document){return[...root.querySelectorAll("[da
  $("[data-tc-save]").addEventListener("click",async()=>{let text;try{text=await navigator.clipboard.readText()}catch(e){say("readFailed");return}save(text)});
  $("[data-tc-save-text]").addEventListener("click",()=>{const el=$("[data-tc-input]");if(save(el.value)==="saved")el.value=""});
  $("[data-tc-clear]").addEventListener("click",()=>{entries=[];say("cleared");draw()});
- list.addEventListener("click",async e=>{const b=e.target.closest("button[data-tc-copy]");if(!b)return;try{await navigator.clipboard.writeText(entries[Number(b.dataset.tcCopy)]);say("copied")}catch(x){say("copyFailed")}});
+ list.addEventListener("click",async e=>{const b=e.target.closest("button[data-tc-copy]");if(!b)return;try{await copyText(entries[Number(b.dataset.tcCopy)]);say("copied")}catch(x){say("copyFailed")}});
  draw();box.tempclip={get entries(){return[...entries]},save};return box})}
-globalThis.webUiShelf={shelfClassify,markdownPlain,looksLikeImage,decodeImageText,buildPrompt,shelfBundle,shelfMaxChars,sessionClipSave,shelfTextSize,shelfRoom,clipboardTextImage,clipboardPick,sniffImageMime,pngBase64Text,CLIPBOARD_MESSAGES,SESSION_CLIP_MESSAGES,bindShelf,bindTempClip};
+globalThis.pswbShelf={shelfClassify,markdownPlain,looksLikeImage,decodeImageText,buildPrompt,shelfBundle,shelfMaxChars,sessionClipSave,shelfTextSize,shelfRoom,clipboardTextImage,clipboardPick,sniffImageMime,pngBase64Text,CLIPBOARD_MESSAGES,SESSION_CLIP_MESSAGES,bindShelf,bindTempClip};
 if(typeof document!=="undefined"){bindShelf();bindTempClip()}
 """
 
-_JS["curl.js"] = r"""/* web-ui curl: the editor's curl subset, read in the page and never run or sent. Python (web_ui.parse_curl) is the reference; this must agree with it. */
+_JS["curl.js"] = r"""/* PSWB curl: the editor's curl subset, read in the page and never run or sent. Python (pysaiyanweboo.parse_curl) is the reference; this must agree with it. */
 const P="httpDraft.curl.",MAX_BYTES=65536,MAX_TOKENS=4096;
 const fail=n=>{throw new Error(P+"error."+n)};
 const OPTIONS=new Map(Object.entries({"-X":"method","--request":"method","--url":"url","-H":"header","--header":"header","-d":"data","--data":"data","--data-raw":"data","--data-binary":"data","--data-urlencode":"urlencode","-u":"user","--user":"user","-A":"agent","--user-agent":"agent","-e":"referer","--referer":"referer"}));
@@ -22482,7 +22506,7 @@ export function maskCurl(result){const out=JSON.parse(JSON.stringify(result));fo
 export function bindCurl(root=document){return[...root.querySelectorAll("[data-ui-curl]")].map(box=>{
  const input=box.querySelector("[data-curl-input]"),output=box.querySelector("[data-curl-output]"),run=()=>{output.textContent=JSON.stringify(maskCurl(parseCurl(input.value)),null,2)};
  box.querySelector("[data-curl-run]").addEventListener("click",run);input.addEventListener("input",run);run();return box})}
-globalThis.webUiCurl={curlTokenize,parseCurl,maskCurl,bindCurl};
+globalThis.pswbCurl={curlTokenize,parseCurl,maskCurl,bindCurl};
 if(typeof document!=="undefined")bindCurl();
 """
 CURL_SAMPLE = ('curl -X POST https://api.example.com/items -H "Authorization: Bearer abc" -H "Content-Type: application/json" '
@@ -22496,7 +22520,7 @@ def curl_panel_html(sample: str = CURL_SAMPLE, *, heading_level: int = 2) -> str
     level = heading_level if type(heading_level) is int and 1 <= heading_level <= 6 else 2
     return (f'<section class="ui-panel" id="curl" data-ui-curl><h{level}>📋 Request draft (curl)</h{level}><p class="ui-muted">Paste a curl command: it is read in this '
             'page and never run or sent. Credentials show as <code>***</code>; the body is shown as written, so do not paste real secrets. '
-            'Python reads it the same way (<code>web_ui.parse_curl</code>).</p>'
+            'Python reads it the same way (<code>pysaiyanweboo.parse_curl</code>).</p>'
             f'<textarea class="ui-input" data-curl-input rows="4" aria-label="curl command">{escape(sample)}</textarea> '
             '<button class="ui-button" type="button" data-curl-run>Parse</button><pre class="ui-output" data-curl-output aria-live="polite"></pre></section>')
 
@@ -22679,11 +22703,11 @@ _CSS["source.css"] = ("@layer components{.ui-source label{display:block;margin:8
                       ".ui-source-row .ui-input{flex:1 1 192px;min-width:0}.ui-source>textarea.ui-input{width:100%;box-sizing:border-box;margin-bottom:8px}"
                       ".ui-source-error{margin:8px 0;color:var(--ui-danger);font-weight:600;overflow-wrap:anywhere}.ui-source-error[hidden],.ui-source .ui-output[hidden]{display:none}}")
 
-_JS["source.js"] = r"""/** web-ui source: read a name (one GET per press, never retried) or JSON you pasted, through a consumer's declarative spec, in the page. Nothing is stored. Python (web_ui.source_*) is the reference; this must agree. */
+_JS["source.js"] = r"""/** PSWB source: read a name (one GET per press, never retried) or JSON you pasted, through a consumer's declarative spec, in the page. Nothing is stored. Python (pysaiyanweboo.source_*) is the reference; this must agree. */
 (function(root,factory){
   const api=factory();
   if(typeof module==='object' && module.exports) module.exports=api;
-  else {root.webUiSource=api; if(root.document){const start=()=>api.bindSources(root);if(root.document.readyState==='loading')root.document.addEventListener('DOMContentLoaded',start,{once:true});else start();}}
+  else {root.pswbSource=api; if(root.document){const start=()=>api.bindSources(root);if(root.document.readyState==='loading')root.document.addEventListener('DOMContentLoaded',start,{once:true});else start();}}
 })(typeof globalThis==='undefined'?this:globalThis,function(){
   'use strict';
   const LIMIT=2*1024*1024,fail=m=>{throw Error(m);};
@@ -22784,8 +22808,8 @@ _JS["source.js"] = r"""/** web-ui source: read a name (one GET per press, never 
 
 
 
-_JS["photo.js"] = r"""/* web-ui photo: the photo studio in the page (memory only). Format hints, header sizes, EXIF orientation, import rules, frame and stamp geometry, undo history and the editing state machine.
-   The rules are Python's (web_ui.photo_sniff, photo_decide, PhotoStudio, ...); this must agree. Nothing is stored or sent. */
+_JS["photo.js"] = r"""/* PSWB photo: the photo studio in the page (memory only). Format hints, header sizes, EXIF orientation, import rules, frame and stamp geometry, undo history and the editing state machine.
+   The rules are Python's (pysaiyanweboo.photo_sniff, photo_decide, PhotoStudio, ...); this must agree. Nothing is stored or sent. */
 """ + _CLIPBOARD_JS + r"""const MAX_BYTES=32*1024*1024,MAX_PIXELS=40000000,MAX_EDGE=4096,DOWNSCALE=2/3,MIN_SIZE=0.04,HISTORY_LIMIT=20,HANDLE_SLOP=18,STAMP_MIN_HIT=18;
 export const EXPORT_NAME="photo-studio.png";
 export const LABELS={empty:"empty",png:"PNG",jpeg:"JPEG",webp:"WebP",gif:"GIF",avif:"AVIF",heic:"HEIC",unknown:"unknown"};
@@ -22979,8 +23003,8 @@ export function loadImage(bytes,{raw=false}={}){const info=sniff(bytes),blob=new
   image.src=url})}
 export function evidence({userAgent="",outcomes={},features={},verifiedAt="",exifAppliedByEngine=null}={}){
  const out={};for(const id of Object.keys(outcomes))out[id]={loader_browser_canvas_adapter:outcomes[id]};
- return{schemaVersion:2,environmentId:"web_ui_photo_studio",runtime:"browser",userAgent,verifiedAt,entryPoint:"loader_browser_canvas_adapter",exifOrientationAppliedByEngine:exifAppliedByEngine,
-  notes:"Measured by the web-ui Photo Studio page (Check this browser). Only loader_browser_canvas_adapter is measured; every other entry point stays not_verified. A browser emulation is not a device.",outcomes:out,features}}
+ return{schemaVersion:2,environmentId:"pswb_photo_studio",runtime:"browser",userAgent,verifiedAt,entryPoint:"loader_browser_canvas_adapter",exifOrientationAppliedByEngine:exifAppliedByEngine,
+  notes:"Measured by the PSWB Photo Studio page (Check this browser). Only loader_browser_canvas_adapter is measured; every other entry point stays not_verified. A browser emulation is not a device.",outcomes:out,features}}
 const FAMILY='"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
 function frameShape(g,shape,x0,y0,x1,y1){g.beginPath();
  if(shape==="rectangle")g.rect(x0,y0,x1-x0,y1-y0);else if(shape==="circle")g.arc((x0+x1)/2,(y0+y1)/2,Math.min(x1-x0,y1-y0)/2,0,Math.PI*2);
@@ -23066,13 +23090,13 @@ export function bindPhoto(root=document){return[...root.querySelectorAll("[data-
  for(const b of $$("[data-stamp]"))b.addEventListener("click",()=>{studio.armStamp(b.dataset.stamp);after()});
  $("[data-arm]").addEventListener("click",()=>{studio.armStamp(custom.value);after()});
  scaleIn.addEventListener("input",()=>{studio.setStampScale(Number(scaleIn.value));after()});
- const copyText=async t=>{try{await navigator.clipboard.writeText(t);return true}catch(e){const ta=document.createElement("textarea");ta.value=t;ta.style.position="fixed";ta.style.opacity="0";document.body.append(ta);ta.select();let ok=false;try{ok=document.execCommand("copy")}catch(x){}ta.remove();return ok}};
- const copyRect=async f=>{const sel=studio.state.frames.find(q=>q.id===studio.state.selected_frame);if(!sel){say("No frame selected.");return}say((await copyText(f(sel.rect)))?"Copied.":"Could not copy.")};
+ const copied=t=>copyText(t).then(()=>true,()=>false);
+ const copyRect=async f=>{const sel=studio.state.frames.find(q=>q.id===studio.state.selected_frame);if(!sel){say("No frame selected.");return}say((await copied(f(sel.rect)))?"Copied.":"Could not copy.")};
  $("[data-copy-rect]").addEventListener("click",()=>copyRect(rectText));$("[data-copy-csv]").addEventListener("click",()=>copyRect(rectCsv));
  async function exportBlob(){const[ew,eh]=exportSize(studio.width,studio.height,2),c=document.createElement("canvas");c.width=ew;c.height=eh;const x=c.getContext("2d");x.scale(ew/studio.width,eh/studio.height);
   paint(x,studio.width,studio.height,studio.state,doc(),{selection:false});const blob=await new Promise(r=>c.toBlob(r,"image/png"));box.dataset.exportSize=ew+"x"+eh;return blob}
  for(const[sel,uri]of[["[data-copy-b64-uri]",true],["[data-copy-b64]",false]])$(sel).addEventListener("click",async()=>{try{const blob=await exportBlob();if(!blob){say("Could not save the photo.");return}
-   const text=pngBase64Text(new Uint8Array(await blob.arrayBuffer()),uri);box.dataset.b64Length=String(text.length);say((await copyText(text))?"Copied the PNG as Base64 ("+text.length+" characters).":"Could not copy.")}
+   const text=pngBase64Text(new Uint8Array(await blob.arrayBuffer()),uri);box.dataset.b64Length=String(text.length);say((await copied(text))?"Copied the PNG as Base64 ("+text.length+" characters).":"Could not copy.")}
   catch(e){say(e.message==="over 32 MiB"?"The PNG is over 32 MiB: too large to hand off as text.":"Could not save the photo.")}});
  $("[data-export]").addEventListener("click",async()=>{try{const blob=await exportBlob();if(!blob){say("Could not save the photo.");return}box.dataset.exportBytes=String(blob.size);
    const url=URL.createObjectURL(blob),a=document.createElement("a");if(!("download" in a)){window.open(url,"_blank");say("Opened the PNG in a new tab: press and hold it to save.");return}
@@ -23096,7 +23120,7 @@ export function bindPhoto(root=document){return[...root.querySelectorAll("[data-
  if(typeof ResizeObserver==="function"){const probe=document.createElement("span");probe.setAttribute("aria-hidden","true");probe.style.cssText="display:block;height:0;overflow:hidden;pointer-events:none";stage.parentElement.prepend(probe);new ResizeObserver(entries=>{if(Math.round(entries[0].contentRect.width)===seenWidth||queued)return;queued=true;requestAnimationFrame(refit)}).observe(probe)}else window.addEventListener("resize",refit);
  const reward=new URLSearchParams(location.hash.slice(1)).get("stamp");if(["⭐","🎵","🎨","🏆","🌈","💎","🚀","👑"].includes(reward)){custom.value=reward;studio.armStamp(reward)}
  box.photo={studio,docs,importBytes,check,fit,render,sync};fit();setStatus("idle",MESSAGES.idle);after();return box})}
-globalThis.webUiPhoto={fixed,sniff,pngComplete,neutralizeOrientation,headerSize,orientationOp,orientedSize,orientationMatrix,rejectBytes,rejectSize,documentSize,failure,decide,rect,rectFromDiagonal,rectSanitized,rectTranslated,rectResized,rectText,rectCsv,
+globalThis.pswbPhoto={fixed,sniff,pngComplete,neutralizeOrientation,headerSize,orientationOp,orientedSize,orientationMatrix,rejectBytes,rejectSize,documentSize,failure,decide,rect,rectFromDiagonal,rectSanitized,rectTranslated,rectResized,rectText,rectCsv,
  rectEdgeMidpoints,circle,triangle,triangleMidpoints,shapeContains,segmentIntersection,describe,hitHandle,hitFrame,hitStamp,exportSize,containRect,stampPx,same,PhotoHistory,PhotoStudio,loadImage,evidence,paint,bindPhoto,MESSAGES,OUTCOMES,STAMPS,COLORS,clipboardPick,clipboardTextImage,decodeImageText,pngBase64Text,sniffImageMime,CLIPBOARD_MESSAGES};
 if(typeof document!=="undefined")bindPhoto();
 """
@@ -23126,7 +23150,7 @@ _JS["heatmap-color.js"] = f"const heatmapDefaultPalette={json.dumps(STUDIO_PALET
 
 
 # 🟦 The pixel grid for a page (Ironmate's browser tools): the functions of pixel_grid_* and base64_length, the same values.
-_JS["pixel-grid.js"] = "/* web-ui pixel-grid: a dot-art grid checked, resized, drawn as SVG and described for a PNG; Base64 length; PNG chunks. pysaiyanweboo.py (pixel_grid_*, base64_length) is the reference; this must agree. */\n" + f"export const PIXEL_GRID_SCHEMA={json.dumps(PIXEL_GRID_SCHEMA)};\n" + r"""export function pixelGridValidate(value){
+_JS["pixel-grid.js"] = "/* PSWB pixel-grid: a dot-art grid checked, resized, drawn as SVG and described for a PNG; Base64 length; PNG chunks. pysaiyanweboo.py (pixel_grid_*, base64_length) is the reference; this must agree. */\n" + f"export const PIXEL_GRID_SCHEMA={json.dumps(PIXEL_GRID_SCHEMA)};\n" + r"""export function pixelGridValidate(value){
  const g=JSON.parse(JSON.stringify(value));
  if(!g||typeof g!=="object"||Array.isArray(g)||g.schema!==PIXEL_GRID_SCHEMA||![g.width,g.height].every(n=>Number.isInteger(n)&&n>=1&&n<=256))throw new Error("グリッドは1〜256セル／辺です。");
  if(!Array.isArray(g.colors)||!g.colors.length||g.colors.length>65536||g.colors.some(c=>typeof c!=="string"||!/^#[0-9a-f]{8}$/i.test(c)))throw new Error("色表は#RRGGBBAAで指定してください。");
@@ -23475,7 +23499,7 @@ _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gr
 
 
 # 📽️ The slide deck for a page (Ironmate's one slide editor): the functions of slide_deck_*, the same values.
-_JS["slide-deck.js"] = '/* web-ui slide-deck: several scenes of the image studio as one deck (checked, kept as JSON, pages added, copied, deleted and moved) and written as a PPTX in the page: text, rectangles, ellipses, triangles and arrows stay editable, anything else is a picture. slideDeck(core, shell): core is js/imagestudio.js (or the same functions), shell the empty package the slides go into (part name to text). pysaiyanweboo.py (slide_deck_*) is the reference; this must agree. */\n' + r"""export function slideDeck(C, shell) {
+_JS["slide-deck.js"] = '/* PSWB slide-deck: several scenes of the image studio as one deck (checked, kept as JSON, pages added, copied, deleted and moved) and written as a PPTX in the page: text, rectangles, ellipses, triangles and arrows stay editable, anything else is a picture. slideDeck(core, shell): core is js/imagestudio.js (or the same functions), shell the empty package the slides go into (part name to text). pysaiyanweboo.py (slide_deck_*) is the reference; this must agree. */\n' + r"""export function slideDeck(C, shell) {
   const SCHEMA = "ironmate-slide-deck/1",
     LIMIT = 32 * 1024 * 1024;
   const encoder = new TextEncoder(),
@@ -23902,7 +23926,7 @@ _JS["slide-deck.js"] = '/* web-ui slide-deck: several scenes of the image studio
 }
 """
 
-_JS["imagestudio.js"] = "/* web-ui imagestudio: the Ironmate image studio in the page (memory only). Scene checks, SVG, history, workspace files and the layers a click places are the functions of pysaiyanweboo.py (studio_*) and give the same text; the editor on top is the page's. Python is the reference; this must agree. Differences: text is measured with the installed fonts here (a fixed 0.65 em / 1 em estimate in Python), words and graphemes follow the same rules as Python (Latin, Hangul, kana and Han; the Japanese dictionary of Intl.Segmenter is not used, so every engine gives the same lines), and the clock hands use fdlibm's sin and cos written out here and in Python (V8's of Node 22), not the engine's Math.sin and Math.cos, which differ in the last bit between engines and versions. */\n" + _CLIPBOARD_JS + _studio_js_constants() + _JS["heatmap-color.js"] + r"""export class StudioError extends Error{}
+_JS["imagestudio.js"] = "/* PSWB imagestudio: the Ironmate image studio in the page (memory only). Scene checks, SVG, history, workspace files and the layers a click places are the functions of pysaiyanweboo.py (studio_*) and give the same text; the editor on top is the page's. Python is the reference; this must agree. Differences: text is measured with the installed fonts here (a fixed 0.65 em / 1 em estimate in Python), words and graphemes follow the same rules as Python (Latin, Hangul, kana and Han; the Japanese dictionary of Intl.Segmenter is not used, so every engine gives the same lines), and the clock hands use fdlibm's sin and cos written out here and in Python (V8's of Node 22), not the engine's Math.sin and Math.cos, which differ in the last bit between engines and versions. */\n" + _CLIPBOARD_JS + _studio_js_constants() + _JS["heatmap-color.js"] + r"""export class StudioError extends Error{}
 const fail=message=>{throw new StudioError(message)};
 export const clone=x=>JSON.parse(JSON.stringify(x));
 export const escape=x=>String(x).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"})[c]);
@@ -24341,7 +24365,7 @@ function mount(root){
  let payload=null;const showB64=()=>{if(payload)el.b64text.value=payload[el.b64mode.value]};
  el.base64.onclick=guarded(async()=>{payload=pngPayload(new Uint8Array(await(await pngBlob()).arrayBuffer()));showB64();el.b64status.textContent=`PNG ${payload.bytes.toLocaleString("en-US")} bytes · 32 MiB or less`;el.b64panel.open=true;say("PNG as Base64 is below")});
  el.b64mode.onchange=showB64;
- el.b64copy.onclick=async()=>{try{await navigator.clipboard.writeText(el.b64text.value);el.b64status.textContent="Copied."}catch{el.b64text.focus();el.b64text.select();el.b64status.textContent="Could not copy by itself: the text is selected, copy it by hand."}};
+ el.b64copy.onclick=async()=>{try{await copyText(el.b64text.value);el.b64status.textContent="Copied."}catch{el.b64text.focus();el.b64text.select();el.b64status.textContent="Could not copy by itself: the text is selected, copy it by hand."}};
  el.b64save.onclick=()=>download("ironmate-image.base64.txt",el.b64text.value,"text/plain");
  el.jsonsave.onclick=guarded(()=>{download("ironmate-scene.json",JSON.stringify(validate(scene),null,2),"application/json");dirty=false;say("Saved the scene as JSON")});
  el.jsonopen.onchange=guarded(async()=>{
@@ -24357,7 +24381,7 @@ function mount(root){
    for(const src of new Set(next.items.flatMap(state=>state.layers.filter(l=>l.kind==="image").map(l=>l.src))))await decoded(src);
    history=next;scene=next.current;selected=null;dirty=true;await render();say("Restored the history")}
   finally{el.wsopen.value=""}});
- el.trim.onclick=guarded(async()=>{if(!window.confirm("Keep only the current state and drop the older history?"))return;history=new History(scene);dirty=true;await render();say("Kept the current state only")});
+ el.trim.onclick=guarded(async()=>{if(!await askConfirm("Keep only the current state and drop the older history?",{confirmLabel:"Keep",cancelLabel:"Cancel"}))return;history=new History(scene);dirty=true;await render();say("Kept the current state only")});
  async function importBytes(bytes,declared,name="取り込み画像"){
   if(!(bytes instanceof Uint8Array)||!bytes.length||bytes.length>MAX_IMAGE)throw new StudioError("画像は32MiB以下にしてください");
   const mime=sniffImageMime(bytes);
@@ -24384,13 +24408,20 @@ function mount(root){
  render().then(()=>{root.dataset.ready="1";say("Ready.")},report)}
 const rootNode=document.querySelector("[data-ui-imagestudio]");
 const api={SCHEMA,WORKSPACE_SCHEMA,WORKSPACE_MAX_BYTES,PALETTE,FILL,STROKE,BACKGROUND,StudioError,clone,escape,heatColor,matrix,validate,mosaicRGBA,arrowGeometry,outputSize,pngPayload,textFont,useCanvasMetrics,measureText,words,graphemes,sin,cos,textLayout,layerSVG,svg,History,workspaceText,workspaceHistory,blank,baseLayer,textLayer,place,matrixLayer,imageLayer,demoScene,stampDemoScene,heatmapScene};
-globalThis.webUiImageStudio=api;
+globalThis.pswbImageStudio=api;
 if(rootNode)mount(rootNode);
 """
 
+# 🔗 One way to copy and one way to ask: ui.js's copyText (with its fallback for plain http and old WebViews) in every module that copies,
+# and confirm.js's askConfirm (the shared sheet) where a task asks before it replaces your work. Each module still runs alone on its page.
+for (_from, _name), _into in {("ui.js", "copyText"): ("chat.js", "coordinates.js", "formatlab.js", "report.js", "shelf.js", "photo.js", "imagestudio.js"),
+                              ("confirm.js", "askConfirm"): ("formatlab.js", "imagestudio.js")}.items():
+    for _module in _into:
+        _JS[_module] = _js_after_header(_JS[_module], _js_take(_from, _name))
+
 
 # Successor tools: portable, versioned replay data; no storage or network in the models.
-PLAY_SCHEMA = "web-ui-play/1"
+PLAY_SCHEMA = "pswb-play/1"
 GARDEN_GLYPHS = ("🌱", "🌷", "🌳", "🍄", "🌻", "🪨")
 GARDEN_REWARDS = ("⭐", "🎵", "🎨", "🏆", "🌈", "💎", "🚀", "👑")
 IRONY_CARDS = (
@@ -24599,7 +24630,7 @@ def timeline_document(entries: list[dict[str, Any]] | None = None) -> str:
 
 
 _JS["play.js"] = r"""
-export const SCHEMA="web-ui-play/1",GLYPHS=["🌱","🌷","🌳","🍄","🌻","🪨"],REWARDS=["⭐","🎵","🎨","🏆","🌈","💎","🚀","👑"];
+export const SCHEMA="pswb-play/1",GLYPHS=["🌱","🌷","🌳","🍄","🌻","🪨"],REWARDS=["⭐","🎵","🎨","🏆","🌈","💎","🚀","👑"];
 export function integer(v,label,lo,hi){if(!Number.isInteger(v)||v<lo||v>hi)throw new Error(label+" out of range");return v}
 export function randomWord(s){let x=s||0x6d2b79f5;x^=x<<13;x^=x>>>17;x^=x<<5;return x>>>0}
 export function counterGarden(seed,actions){integer(seed,"seed",0,0xffffffff);if(!Array.isArray(actions)||actions.length>4096)throw new Error("actions limit");let state=seed,value=0,history=[0];const cells=new Map();for(const d of actions){if(![-10,-5,-1,1,5,10].includes(d))throw new Error("invalid step");const n=Math.max(-100,Math.min(100,value+d));if(n===value)continue;value=n;history=[value,...history].slice(0,8);state=randomWord(state);const cell=state%64;state=randomWord(state);cells.set(cell,GLYPHS[state%GLYPHS.length])}let mask=0n;for(const c of cells.keys())mask|=1n<<BigInt(c);return{schema:SCHEMA,seed,value,history,cells:[...cells].sort((a,b)=>a[0]-b[0]),mask:mask.toString(16).padStart(16,"0"),rewards:REWARDS.slice(0,Math.floor(cells.size/8)),actions:[...actions]}}
@@ -24613,7 +24644,7 @@ $("[data-seed]").onchange=()=>{try{seed=integer(Number($("[data-seed]").value),"
 for(const b of box.querySelectorAll("[data-delta]"))b.onclick=()=>{try{if(actions.length>=4096)throw new Error("4096 actions maximum");actions.push(Number(b.dataset.delta)*Number($("[data-step]").value));render()}catch(e){status(e.message)}};
 $("[data-undo]").onclick=()=>{actions.pop();render()};$("[data-reset]").onclick=()=>{actions=[];render()};
 $("[data-next]").onclick=()=>{if(!answered||answers.length>=4095)return;answered=false;$("[data-explanation]").textContent="";quest()};
-$("[data-generated-export]").onclick=()=>{$("[data-generated]").textContent=JSON.stringify({schema:"web-ui-generated-input/1",replay:{schema:SCHEMA,seed,actions,answers},specimen:counterGarden(seed,actions)},null,2)};
+$("[data-generated-export]").onclick=()=>{$("[data-generated]").textContent=JSON.stringify({schema:"pswb-generated-input/1",replay:{schema:SCHEMA,seed,actions,answers},specimen:counterGarden(seed,actions)},null,2)};
 $("[data-export]").onclick=()=>{$("[data-replay]").value=JSON.stringify({schema:SCHEMA,seed,actions,answers});status("Replay ready")};
 $("[data-import]").onclick=()=>{try{const text=$("[data-replay]").value;if(text.length>100000)throw new Error("replay too large");const r=validateReplay(JSON.parse(text));seed=r.seed;actions=r.actions;answers=r.answers;answered=false;cards.clear();$("[data-seed]").value=seed;$("[data-explanation]").textContent="";render();status("Replayed")}catch(e){status("Invalid replay: "+e.message)}};render()}}
 if(typeof document!=="undefined")bindPlay();
@@ -24629,7 +24660,7 @@ if(typeof document!=="undefined")bindTimeline();
 
 _JS["studio-audio.js"] = r"""
 export function audioPlan(text,bpm=120,unit=8){if(typeof text!=="string"||text.length>8192||!Number.isInteger(bpm)||bpm<30||bpm>300||![4,8].includes(unit))throw new Error("invalid notes or tempo");const tokens=text.split(/[ \t\r\n\f\v,]+/).filter(Boolean);if(!tokens.length||tokens.length>256)throw new Error("provide 1..256 notes");const duration=Math.floor((240000000+Math.floor(bpm*unit/2))/(bpm*unit)),natural={C:0,D:2,E:4,F:5,G:7,A:9,B:11};return tokens.map((s,i)=>{const m=/^([A-Ga-g])([#b♯♭]?)(-?[0-9])$/.exec(s);if(!m)throw new Error("invalid note");const letter=m[1].toUpperCase(),a=m[2],midi=(Number(m[3])+1)*12+natural[letter]+(["#","♯"].includes(a)?1:["b","♭"].includes(a)?-1:0);if(midi<0||midi>127)throw new Error("MIDI range");return{note:letter+a.replace("♯","#").replace("♭","b")+m[3],midi,start_us:i*duration,duration_us:duration}})}
-export function progressionNotes(key,progression,minor=false,octave=4){if(typeof progression!=="string"||progression.length>1024||!Number.isInteger(octave)||octave<0||octave>7)throw new Error("invalid progression");const music=globalThis.webUiStudio,chords=music.convertProgression(key,progression,minor),intervals={"triad":[0,4,7],m:[0,3,7],"6":[0,4,7,9],m6:[0,3,7,9],"7":[0,4,7,10],maj7:[0,4,7,11],m7:[0,3,7,10],"m7♭5":[0,3,6,10],sus2:[0,2,7],sus4:[0,5,7],add9:[0,4,7,14],add11:[0,4,7,17],dim:[0,3,6],dim7:[0,3,6,9],aug:[0,4,8]};if(!chords.length||chords.length>32)throw new Error("provide 1..32 chords");return chords.flatMap(c=>{const m=/^([A-G][♯♭]*)(.*)$/.exec(c);if(!m||!Object.hasOwn(intervals,m[2]||"triad"))throw new Error("unsupported chord");return intervals[m[2]||"triad"].map(i=>{const midi=(octave+1)*12+music.pitchClass(m[1])+i;if(midi>127)throw new Error("MIDI range");return music.noteForPitchClass?music.noteForPitchClass(midi,true)+String(Math.floor(midi/12)-1):["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"][midi%12]+String(Math.floor(midi/12)-1)})})}
+export function progressionNotes(key,progression,minor=false,octave=4){if(typeof progression!=="string"||progression.length>1024||!Number.isInteger(octave)||octave<0||octave>7)throw new Error("invalid progression");const music=globalThis.pswbStudio,chords=music.convertProgression(key,progression,minor),intervals={"triad":[0,4,7],m:[0,3,7],"6":[0,4,7,9],m6:[0,3,7,9],"7":[0,4,7,10],maj7:[0,4,7,11],m7:[0,3,7,10],"m7♭5":[0,3,6,10],sus2:[0,2,7],sus4:[0,5,7],add9:[0,4,7,14],add11:[0,4,7,17],dim:[0,3,6],dim7:[0,3,6,9],aug:[0,4,8]};if(!chords.length||chords.length>32)throw new Error("provide 1..32 chords");return chords.flatMap(c=>{const m=/^([A-G][♯♭]*)(.*)$/.exec(c);if(!m||!Object.hasOwn(intervals,m[2]||"triad"))throw new Error("unsupported chord");return intervals[m[2]||"triad"].map(i=>{const midi=(octave+1)*12+music.pitchClass(m[1])+i;if(midi>127)throw new Error("MIDI range");return music.noteForPitchClass?music.noteForPitchClass(midi,true)+String(Math.floor(midi/12)-1):["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"][midi%12]+String(Math.floor(midi/12)-1)})})}
 export function createAudioPlayer(load,prepare=()=>{},startTimeout=4000){let synth=null,token=0,cancel=()=>{};const stop=()=>{token++;cancel();cancel=()=>{};if(synth){synth.dispose();synth=null}};return{stop,async play(plan){stop();const mine=token,cancelled=new Promise(resolve=>{cancel=()=>resolve(null)});prepare();const operation=(async()=>{const tone=await load();if(mine!==token)return null;let timer;try{await Promise.race([tone.start(),cancelled,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error("audio start timeout")),startTimeout)})])}finally{clearTimeout(timer)}if(mine!==token)return null;synth=new tone.Synth({volume:-18,oscillator:{type:"sine"}}).toDestination();const now=tone.now()+0.05;for(const e of plan)synth.triggerAttackRelease(e.note,e.duration_us/1e6*0.85,now+e.start_us/1e6);return plan.length})();return Promise.race([operation,cancelled])}}}
 export function bindAudio(root=document){for(const box of root.querySelectorAll("[data-ui-studio]")){const row=document.createElement("div");row.className="ui-studio-row";const play=document.createElement("button"),stop=document.createElement("button"),status=document.createElement("p");play.className=stop.className="ui-button";play.textContent="Play notes";stop.textContent="Stop audio";play.type=stop.type="button";play.dataset.audioPlay="";stop.dataset.audioStop="";status.setAttribute("role","status");status.dataset.audioStatus="";let engine=null;const player=createAudioPlayer(async()=>{engine=await import(new URL("../vendor/tone-studio.min.js",document.baseURI).href);return engine});play.onclick=async()=>{let plan;try{plan=audioPlan(box.querySelector("[data-notes]").value,Number(box.querySelector("[data-bpm]").value),Number(box.querySelector("[data-note-unit]").value))}catch(e){player.stop();if(engine)engine.getContext().rawContext.suspend().catch(()=>{});status.textContent="Check notes: "+e.message;return}play.disabled=true;try{const count=await player.play(plan);status.textContent=count?"Scheduled "+count+" notes":"Stopped"}catch(e){box.dataset.audioError=e.name+": "+e.message;box.dataset.audioState=engine?engine.getContext().state:"none";player.stop();if(engine)engine.getContext().rawContext.suspend().catch(()=>{});status.textContent="Audio is unavailable on this page."}finally{play.disabled=false}};stop.onclick=()=>{player.stop();if(engine)engine.getContext().rawContext.suspend().catch(()=>{});status.textContent="Stopped"};window.addEventListener("pagehide",()=>{player.stop();if(engine)engine.getContext().dispose()});const derive=document.createElement("button");derive.className="ui-button";derive.type="button";derive.textContent="Use progression as notes";derive.dataset.progressionNotes="";derive.onclick=()=>{try{box.querySelector("[data-notes]").value=progressionNotes(box.querySelector("[data-key]").value,box.querySelector("[data-prog]").value,box.querySelector('input[name="studio-mode"]:checked').value==="Minor").join(" ");box.querySelector("[data-notes]").dispatchEvent(new Event("input"));status.textContent="Progression converted to notes"}catch(e){status.textContent=e.message}};row.append(derive,play,stop);box.append(row,status)}}
 if(typeof document!=="undefined")bindAudio();
@@ -24692,7 +24723,7 @@ def example_pages() -> dict[str, str]:
     css = bundled_css()
     page = lambda body, title, theme="modern": render_document(trusted_html=body, title=title, theme=theme, css=css)
     github_like = (
-        '<main class="ui-page"><h1 class="ui-title">web-ui · GitHub-like</h1>'
+        '<main class="ui-page"><h1 class="ui-title">PSWB · GitHub-like</h1>'
         '<p class="ui-muted">The same semantic component contract with a different theme.</p><section class="ui-grid">'
         '<article class="ui-card"><h2>Repository card</h2><p>Theme files change presentation without changing semantic classes.</p>'
         '<span class="ui-tag">theme</span> <span class="ui-tag">contract-v1</span></article>'
@@ -24708,8 +24739,8 @@ def example_pages() -> dict[str, str]:
         '<pre class="ui-output">text-safe output</pre></main>')
     return {
         "examples/index.html": page('<main class="ui-page"><h1 class="ui-title">PySaiyanWeBoo</h1><p class="ui-muted">Shared static UI contract for '
-                                    'myon-bioinformatics projects.</p>' + _example_cards() + "</main>", "web-ui examples"),
-        "examples/github-like.html": page(github_like, "web-ui GitHub-like theme", "github-like"),
+                                    'myon-bioinformatics projects.</p>' + _example_cards() + "</main>", "PSWB examples"),
+        "examples/github-like.html": page(github_like, "PSWB GitHub-like theme", "github-like"),
         "examples/showcase.html": showcase_document(EXAMPLES["showcase"]),
         "examples/clipboard-shelf.html": shelf_document(),
         "examples/coordinates.html": coordinates_document(),
@@ -24727,14 +24758,14 @@ def example_pages() -> dict[str, str]:
         "examples/screens.html": screens_document(),
         "examples/image-studio.html": imagestudio_document(),
         "examples/parts.html": parts_document(),
-        "contract/v1/example.html": page(contract, "web-ui HTML contract v1 fixture"),
+        "contract/v1/example.html": page(contract, "PSWB HTML contract v1 fixture"),
         "ui.html": _index_page(),         # 🎛️ the front (Try it, the theme wall, rooms); the usage guide is index.html
     }
 
 
 # --- Example data as Python (no examples/ files): specs the tools and pages use; `--example NAME` prints one as JSON ----------
 
-EXAMPLES: dict[str, Any] = {'flutter-pages': {'schema': 'web-ui-flutter-pages/1',
+EXAMPLES: dict[str, Any] = {'flutter-pages': {'schema': 'pswb-flutter-pages/1',
                    'base_url': 'https://myon-bioinformatics.github.io/flutter_navigation_basic/',
                    'source': 'flutter_navigation_basic lib/shared/navigation/page_identities.g.dart',
                    'pages': [{'route': '/',
@@ -24782,9 +24813,9 @@ EXAMPLES: dict[str, Any] = {'flutter-pages': {'schema': 'web-ui-flutter-pages/1'
                               'label': 'Screen 1',
                               'adapter': 'flutter-screen1',
                               'url': 'https://myon-bioinformatics.github.io/flutter_navigation_basic/#/screen1'}]},
- 'page': {'schema': 'web-ui-page/1',
+ 'page': {'schema': 'pswb-page/1',
           'title': 'Run report',
-          'description': 'A page built from data: the consumer owns the JSON, web_ui the HTML and CSS.',
+          'description': 'A page built from data: the consumer owns the JSON, pysaiyanweboo the HTML and CSS.',
           'blocks': [{'type': 'badges', 'items': ['chromium', {'text': '12 pass', 'status': 'pass'}, {'text': '1 fail', 'status': 'fail'}]},
                      {'type': 'kv', 'rows': [['commit', 'abc1234'], ['recorded', '2026-11-08']]},
                      {'type': 'table', 'headers': ['environment', 'verdict'], 'caption': 'per environment',
@@ -24796,7 +24827,7 @@ EXAMPLES: dict[str, Any] = {'flutter-pages': {'schema': 'web-ui-flutter-pages/1'
                      {'type': 'tabs', 'tabs': [{'label': '🎞 Demo', 'blocks': [{'type': 'text', 'text': 'A GIF or image goes here.'}]},
                                                {'label': '🧩 Features', 'blocks': [{'type': 'table', 'headers': ['feature', 'how'],
                                                                                     'rows': [['report', 'one page from JSON']]}]}]}]},
- 'page-layouts': {'schema': 'web-ui-layout-presets/1',
+ 'page-layouts': {'schema': 'pswb-layout-presets/1',
                   'default': 'comfortable',
                   'presets': [{'id': 'comfortable', 'label': 'Comfortable', 'note': 'default: 16px text, 16px spacing, 960px page',
                                'vars': {'--ui-text': '16px', '--ui-space': '16px', '--ui-max': '960px'}},
@@ -24806,7 +24837,7 @@ EXAMPLES: dict[str, Any] = {'flutter-pages': {'schema': 'web-ui-flutter-pages/1'
                                'vars': {'--ui-text': '16px', '--ui-space': '16px', '--ui-max': '1280px'}},
                               {'id': 'device', 'label': 'Device width', 'note': 'full width, 8px spacing: phones and embedded frames',
                                'vars': {'--ui-text': '15px', '--ui-space': '8px', '--ui-max': '100%'}}]},
- 'layout-presets': {'schema': 'web-ui-layout-presets/1',
+ 'layout-presets': {'schema': 'pswb-layout-presets/1',
                     'default': 'grid8',
                     'presets': [{'id': 'grid8',
                                  'label': '8px grid',
@@ -24833,7 +24864,7 @@ EXAMPLES: dict[str, Any] = {'flutter-pages': {'schema': 'web-ui-flutter-pages/1'
                                           '--ui-matrix-gap': '16px',
                                           '--ui-matrix-pad': '8px'}}]},
 
- 'door': {'schema': 'web-ui-door/1',
+ 'door': {'schema': 'pswb-door/1',
           'current': './door.html',
           'k': 3,
           'seed': 20261103,
@@ -24850,7 +24881,7 @@ EXAMPLES: dict[str, Any] = {'flutter-pages': {'schema': 'web-ui-flutter-pages/1'
                     {'emoji': '🌈', 'label': 'Random themes', 'href': '../index.html#wall', 'group': 'discover'},
                     {'emoji': '🎛️', 'label': 'Try it', 'href': '../index.html#try', 'group': 'discover'},
                     {'emoji': '🧪', 'label': 'MCP on the front page', 'href': '../index.html#mcp', 'group': 'discover'},
-                    {'emoji': '📡', 'label': 'API on the front page', 'href': '../index.html#api', 'group': 'discover'}]}, 'showcase': {'schema': 'web-ui-showcase/1',
+                    {'emoji': '📡', 'label': 'API on the front page', 'href': '../index.html#api', 'group': 'discover'}]}, 'showcase': {'schema': 'pswb-showcase/1',
               'id': 'showcase',
               'title': 'UI Showcase',
               'emoji': '🎨',
@@ -24897,7 +24928,7 @@ EXAMPLES: dict[str, Any] = {'flutter-pages': {'schema': 'web-ui-flutter-pages/1'
 # repository metadata. Consumers adapt their existing source of truth to this.
 EXAMPLES.update({
     "catalog-report": {
-        "schema": "web-ui-catalog/1", "title": "Analysis report",
+        "schema": "pswb-catalog/1", "title": "Analysis report",
         "description": "Synthetic example: compare observations and inspect their evidence.",
         "items": [
             {"id": "comparison", "title": "Output comparison", "category": "Verification",
@@ -24909,7 +24940,7 @@ EXAMPLES.update({
         ],
     },
     "catalog-projects": {
-        "schema": "web-ui-catalog/1", "title": "Project directory",
+        "schema": "pswb-catalog/1", "title": "Project directory",
         "description": "Synthetic example: repository-owned metadata, shared presentation.",
         "items": [
             {"id": "viewer", "title": "資料ビューア 📚", "category": "Tools",
@@ -24932,7 +24963,7 @@ def example_data(name: str) -> Any:
 
 
 # Sweep result for the layout switch on the front page (python tools/layout_presets.py sweep ... --out candidates.json).
-_INDEX_LAYOUT_CANDIDATES = {"schema": "web-ui-layout-candidates/1", "presets": {
+_INDEX_LAYOUT_CANDIDATES = {"schema": "pswb-layout-candidates/1", "presets": {
     name: {"passed": [320, 384, 768, 1280], "failed": []} for name in ("grid8", "compact", "device", "wide")}}
 
 
@@ -25154,7 +25185,7 @@ def _index_page() -> str:
     tiles = "".join(f"<li>tile {i}</li>" for i in range(1, 9))
     main = ('<div class="ui-front-view"><div class="ui-page"><section class="ui-panel" id="try"><h2>🎛️ Try it</h2><p class="ui-muted">The switches act at once: '
             'no reload. The theme and the seed are saved in this browser; the layout is plain CSS. The seed is the same palette Python draws '
-            f'(<code>web_ui.random_theme</code>).</p>{theme_switch_html()}{seed_dial_html()}{layout_presets.controls_html(presets, _INDEX_LAYOUT_CANDIDATES)}'
+            f'(<code>pysaiyanweboo.random_theme</code>).</p>{theme_switch_html()}{seed_dial_html()}{layout_presets.controls_html(presets, _INDEX_LAYOUT_CANDIDATES)}'
             f'<ul class="ui-matrix-tiles">{tiles}</ul></section><section class="ui-panel" id="wall"><h2>🎲 Random themes, side by side</h2>'
             f'<p class="ui-muted">Twelve seeded palettes at once; tap one to wear it. Every text pair meets WCAG AA by construction.</p>{theme_wall(range(12))}'
             '</section></div></div>')
@@ -25310,10 +25341,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--theme", choices=THEMES + CANDIDATE_THEMES, default="modern", help="theme (default %(default)s)")
     parser.add_argument("--css", type=Path, help="trusted CSS file to embed")
     parser.add_argument("--catalog", type=Path, metavar="FILE",
-                        help="print a script-free page for a web-ui-catalog/1 JSON spec and exit")
+                        help="print a script-free page for a pswb-catalog/1 JSON spec and exit")
     parser.add_argument("--parts", action="store_true", help="print the parts × themes × layouts page (see parts_document; --brand adds a registered theme) and exit")
     parser.add_argument("--page", type=Path, metavar="FILE",
-                        help="print a self-contained page for a web-ui-page/1 JSON spec (see page_document; --brand registers its theme, --layouts adds presets) and exit")
+                        help="print a self-contained page for a pswb-page/1 JSON spec (see page_document; --brand registers its theme, --layouts adds presets) and exit")
     parser.add_argument("--repository", metavar="OWNER/REPO", help="with --page: put the way back first — 🏠 the owner's portfolio · 🐙 the repository (see back_nav_html)")
     parser.add_argument("--home-screen", type=Path, metavar="DIR", help="with --page: 🏠 read the spec's icon under DIR and write icon-180/192/512.png, the manifest and the spec with home (Base64 cache) there (see home_screen)")
     parser.add_argument("--features", type=Path, action="append", default=[], metavar="FILE", help="with --page: 🧩 add every CLI command and public name of this Python file to the 機能一覧 tab (repeatable; see add_features)")
@@ -25340,13 +25371,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--theme-wall", type=int, metavar="N",
                         help="print a page showing N seeded random themes side by side and exit")
     parser.add_argument("--css-bundle", action="store_true",
-                        help="embed every web-ui stylesheet and theme (see bundled_css) in the page")
+                        help="embed every PSWB stylesheet and theme (see bundled_css) in the page")
     bundle = parser.add_argument_group("📦 consumer stylesheet (see write_bundle, check_bundle)")
     bundle.add_argument("--bundle", type=Path, metavar="FILE", help="write core_css(--theme) + --brand + --extra-css to FILE under a provenance header and exit")
     bundle.add_argument("--bundle-check", type=Path, metavar="FILE", help="exit 1 if FILE is not what --bundle would write now")
     bundle.add_argument("--brand", type=Path, metavar="FILE", help="with --bundle: a JSON {\"name\": ..., \"tokens\": {\"--ui-bg\": ...}} palette appended as theme_css")
     bundle.add_argument("--extra-css", type=Path, metavar="FILE", help="with --bundle: the consumer's own rules appended after the theme")
-    bundle.add_argument("--layouts", type=Path, metavar="FILE", help="with --bundle: a web-ui-layout-presets/1 JSON (python -S pysaiyanweboo.py --example page-layouts) made switchable in the sheet")
+    bundle.add_argument("--layouts", type=Path, metavar="FILE", help="with --bundle: a pswb-layout-presets/1 JSON (python -S pysaiyanweboo.py --example page-layouts) made switchable in the sheet")
     bundle.add_argument("--note", default="", help="with --bundle: one line kept in the header (who generated it)")
     bundle.add_argument("--check-theme", type=Path, metavar="FILE", help="exit 1 listing why the --brand-shaped JSON palette in FILE would not read (see check_theme)")
     parser.add_argument("--asset-base", help="local or pinned HTTPS shared asset directory")
@@ -25512,7 +25543,7 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as exc:
             parser.error(str(exc))
         return 0
-    if args.collection:                                               # the former collection_filter.py's exact output and exit codes
+    if args.collection:                                               # filter_request: one JSON line out, exit 2 on a bad request
         try:
             request = json.load(sys.stdin, parse_constant=_collection_reject_non_json)
             sys.stdout.write(json.dumps(filter_request(request), ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n")

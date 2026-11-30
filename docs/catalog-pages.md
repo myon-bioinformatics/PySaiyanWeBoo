@@ -8,7 +8,7 @@ provenance, transformations, output paths, tests and publication.
 
 ## Input and output
 
-The `web-ui-catalog/1` object has these fields; unknown fields are rejected:
+The `pswb-catalog/1` object has these fields; unknown fields are rejected:
 
 - Required `schema`, `title` (nonempty text, at most 200 characters), `items`.
 - Optional `description` (text, at most 4,000 characters).
@@ -36,7 +36,7 @@ external destinations appropriately. Links open in the same tab.
 There is no base URL rewriting: `./evidence/result.json` stays beside the generated
 page under `/repo-a/` or `/repo-b/nested/`. Consumers must emit the referenced
 files at the corresponding paths. A copied `pysaiyanweboo.py` is sufficient; the output
-embeds only core CSS and its selected theme, and requires no web-ui gallery,
+embeds only core CSS and its selected theme, and requires no PSWB gallery,
 brand image, CDN, JavaScript, Python server or storage at runtime.
 
 ## Two examples, one entry
@@ -61,7 +61,7 @@ python -S pysaiyanweboo.py --example catalog-report > report.json
 python -S pysaiyanweboo.py --catalog report.json > report.html
 ```
 
-`--site` retains its existing role and page set: it writes web-ui's own gallery.
+`--site` retains its existing role and page set: it writes PSWB's own gallery.
 Render these consumer examples explicitly through `catalog_document` or `--catalog`.
 `--site` is **not** a consumer site-config reader. The `site.config.json` proposal in
 `pages-ownership.md` remains a draft and is not silently implemented here.
