@@ -7467,6 +7467,17 @@ def test_settings_ends_with_the_restore_spell_in_eleven_languages():
     assert lines in module and "localStorage.length" not in module and "new CustomEvent('ui-spell'" in module
 
 
+def test_spell_aliases_are_opt_in_and_target_only_registered_keys():
+    spell = {"scope": "world-test", "keys": ["theme", "pins"]}
+    assert ui.chrome_validate({"spell": spell})["spell"] == spell
+    aliases = {"former-theme": "theme", "former-pins": "pins"}
+    assert ui.chrome_validate({"spell": {**spell, "aliases": aliases}})["spell"] == {**spell, "aliases": aliases}
+    assert '&quot;former-theme&quot;:&quot;theme&quot;' in ui.chrome_html({"spell": {**spell, "aliases": aliases}})
+    for bad in ({"theme": "pins"}, {"former-theme": "foreign"}, {"former-theme": []}, {"": "theme"}, ["theme"]):
+        with pytest.raises(ValueError, match="spell aliases"):
+            ui.chrome_validate({"spell": {**spell, "aliases": bad}})
+
+
 def test_a_page_declares_its_rows_once_and_every_host_places_them():
     """🧰 chrome_rows_script / chrome_rows_of: what a page asks a host's header for (Ironmate's studios: 📋 the shelf, 💻 ⇄ 📱);
     chrome_hosting joins the page's own rows in and gives each view of a screen its rows, drawn as templates the script swaps in."""
