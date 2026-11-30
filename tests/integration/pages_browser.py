@@ -4434,10 +4434,10 @@ class ChromeBrowserTests(unittest.TestCase):
             server.server_close()
 
 
-    def test_restore_spell_only_transfers_registered_keys_and_hands_other_spells_to_the_page(self):
-        """An opted-in site restores its settings and World saves, but never another project's data."""
-        listen = ("<script>document.addEventListener('ui-spell',e=>{if(e.detail.text.startsWith('ぼうけん'))"
-                  "e.detail.take(Promise.resolve(document.body.dataset.took=e.detail.text))})</script>")
+    def test_restore_spell_only_transfers_registered_keys_and_refuses_every_other_spell(self):
+        """An opted-in site restores its settings and World saves, but never another project's data; a spell that is not the site's is
+        refused, and nothing passes it on to the page (a page that still listens for it hears nothing)."""
+        listen = ("<script>document.addEventListener('ui-spell',e=>{document.body.dataset.took=e.detail.text})</script>")
         built = ui.render_document(trusted_html='<main class="ui-page"><h1>P</h1></main>' + listen, title='P', css=ui.bundled_css())
         keys = ['pswb-theme', 'ui-chrome:tools-chrome', 'ui-world:village', 'ui-world:school']
         scope = 'spell-test'
@@ -4523,10 +4523,12 @@ class ChromeBrowserTests(unittest.TestCase):
                     page.click('.ui-chrome [data-spell="cast"]')
                     page.wait_for_function("document.querySelector('.ui-chrome [data-spell-said]').textContent.startsWith('⚠️')")
                     self.assertEqual(page.text_content('.ui-chrome [data-spell-said]'), "⚠️ Cette formule n'est pas la bonne")
-                    page.fill('.ui-chrome [data-spell-text]', 'ぼうけんの しるし')                       # the page's own: it takes it
+                    page.fill('.ui-chrome [data-spell-text]', '')
+                    page.fill('.ui-chrome [data-spell-text]', 'ぼうけんの しるし')                       # the page's own: refused all the same
+                    page.evaluate("document.querySelector('.ui-chrome [data-spell-said]').textContent = ''")
                     page.click('.ui-chrome [data-spell="cast"]')
-                    page.wait_for_function("document.querySelector('.ui-chrome [data-spell-said]').textContent === '🔮 ✅'")
-                    self.assertEqual(page.evaluate('document.body.dataset.took'), 'ぼうけんの しるし')
+                    page.wait_for_function("document.querySelector('.ui-chrome [data-spell-said]').textContent.startsWith('⚠️')")
+                    self.assertIsNone(page.evaluate('document.body.dataset.took ?? null'))
                     self.assertEqual(page.evaluate(stored), {**kept, foreign: 'foreign draft'})                                        # nothing else was touched
                     self.assertEqual(errors, [])
                 finally:

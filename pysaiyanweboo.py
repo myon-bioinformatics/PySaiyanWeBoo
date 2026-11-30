@@ -20493,15 +20493,12 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
      box.value=await saveText({'📜':values,scope},Number(kinds.value));tell('📜 '+Object.keys(values).length);return}
     const text=box.value;let got=null;
     for(const n of/[\u4e00-\u9fff]/.test(text)?[4096]:[64,128,4096]){try{got=await saveState(text,n);break}catch{}}
-    if(got&&typeof got==='object'&&Object.hasOwn(got,'📜')){
-     const values=got['📜'];
-     if(got.scope!==scope||!values||typeof values!=='object'||Array.isArray(values))throw new Error('spell scope or shape');
-     const entries=Object.entries(values);
-     if(entries.some(([key,value])=>!allowed.has(key)||typeof value!=='string'))throw new Error('unregistered spell data');
-     if(restore(entries))location.reload();return;
-    }
-    const taken=[];document.dispatchEvent(new CustomEvent('ui-spell',{detail:{text,take:p=>taken.push(Promise.resolve(p))}}));
-    await Promise.any(taken);tell('🔮 ✅');
+    if(!got||typeof got!=='object'||!Object.hasOwn(got,'📜'))throw new Error('not a spell of this site');   // 📜 the one way, nothing passed on
+    const values=got['📜'];
+    if(got.scope!==scope||!values||typeof values!=='object'||Array.isArray(values))throw new Error('spell scope or shape');
+    const entries=Object.entries(values);
+    if(entries.some(([key,value])=>!allowed.has(key)||typeof value!=='string'))throw new Error('unregistered spell data');
+    if(restore(entries))location.reload();
    }catch{tell('⚠️ '+chromeWord(lang,'spell-wrong'))}finally{busy=false}})}
  // 🧰 What the rows stand in for hides once this runs (data-replaces). A view of a screen (a panel, a framed app) brings its own rows:
  // in ⚙️ and ⋯ while it shows, its keys go to it, and what they replace hides there. The screen says which (ui-chrome-view: {name, root}).
