@@ -7468,15 +7468,17 @@ def test_settings_ends_with_the_restore_spell_in_eleven_languages():
     assert lines in module and "localStorage.length" not in module and "new CustomEvent('ui-spell'" in module
 
 
-def test_spell_aliases_are_opt_in_and_target_only_registered_keys():
+def test_a_spell_restores_only_registered_keys_and_a_page_reads_only_its_schema():
+    """🧹 No old name on the way in: a spell spec is exactly {scope, keys} (no aliases from former keys), and a page spec is only
+    pswb-page/1 (the web-ui page schema is not read). No one keeps anything under the old names (no players yet)."""
     spell = {"scope": "world-test", "keys": ["theme", "pins"]}
     assert ui.chrome_validate({"spell": spell})["spell"] == spell
-    aliases = {"former-theme": "theme", "former-pins": "pins"}
-    assert ui.chrome_validate({"spell": {**spell, "aliases": aliases}})["spell"] == {**spell, "aliases": aliases}
-    assert '&quot;former-theme&quot;:&quot;theme&quot;' in ui.chrome_html({"spell": {**spell, "aliases": aliases}})
-    for bad in ({"theme": "pins"}, {"former-theme": "foreign"}, {"former-theme": []}, {"": "theme"}, ["theme"]):
-        with pytest.raises(ValueError, match="spell aliases"):
-            ui.chrome_validate({"spell": {**spell, "aliases": bad}})
+    with pytest.raises(ValueError):
+        ui.chrome_validate({"spell": {**spell, "aliases": {"former-theme": "theme"}}})
+    for schema in ("web-ui-page/1", "pswb-page/2"):
+        with pytest.raises(ValueError, match="expected schema pswb-page/1"):
+            ui.page_document({"schema": schema, "title": "利用ガイド", "blocks": [{"type": "text", "text": "移行中"}]})
+    assert "aliases" not in ui.js_source("chrome.js")
 
 
 def test_a_page_declares_its_rows_once_and_every_host_places_them():
@@ -10305,14 +10307,3 @@ def test_journal_spec_is_checked_and_the_page_brings_its_script():
     page = ui.page_document({"schema": "pswb-page/1", "title": "🧾", "blocks": [dict(_journal_block(), type="journal")]})
     assert "export function bindJournal" in page and ".ui-journal-form{" in page and 'data-ui-journal="lab"' in page
     assert "export function bindJournal" in ui.component_parts("journal", _journal_block())["js"]
-
-
-def test_legacy_guide_schema_is_read_only_and_matches_the_current_schema():
-    page = {"schema": ui.PAGE_SCHEMA, "title": "利用ガイド",
-            "blocks": [{"type": "text", "text": "移行中"}]}
-    legacy = {**page, "schema": "web-ui-page/1"}
-    assert ui.PAGE_SCHEMA == "pswb-page/1"
-    assert ui.page_document(legacy) == ui.page_document(page)
-    assert legacy["schema"] == "web-ui-page/1"
-    with pytest.raises(ValueError, match="expected schema pswb-page/1"):
-        ui.page_document({**page, "schema": "web-ui-page/2"})
