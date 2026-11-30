@@ -29,6 +29,7 @@ nonzero exit results, and `subprocess.TimeoutExpired` with raw byte output.
 | `section_browser((("概要", "本文"),), full_text="全文")` | Heading selector and text output; pair with local `controls.js` |
 | `toast_html()` | Transient notices: always-present live lines (`role="status"`, `role="alert"` for errors) and a list; `toast.js` `showToast(message, {tone, timeout})` or a `ui-toast` event shows one with a ✕ (tap, click, Enter, Space, Escape); info goes after 6-20 s (paused on pointer, focus or a hidden page), errors stay until closed |
 | `confirm_html(id="wipe", title="削除しますか", message="元に戻せません", open_label="削除")` | Confirm step: a button opens a bottom sheet (`sheet_html`) with confirm and cancel buttons (no swipe); ✕, Esc and the backdrop cancel; `confirm.js` sends `ui-confirm` (`detail.confirmed`) |
+| `capture_overlay_html(step=1, steps=4, elapsed_ms=1234, images=[("phone.png", "Phone"), ("pc.png", "PC")])` | Capture overlay: ● LIVE, "Step n/m · m:ss.t", detection state, progress, 🎲 seed dial and a 2x2 image grid; 🙈 Hide, Alt+H or a `ui-capture` event (`hide`/`show`/`toggle`/`remove`, or `{step, steps, elapsed, detection, live, seed}`); no motion |
 
 ```sh
 python -S -c 'from pysaiyanweboo import *; print(render_document(trusted_html=select((("a","項目A"),("b","項目B")),id="choice",label="選択")+button("実行")))' > controls.html
