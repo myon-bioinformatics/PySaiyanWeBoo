@@ -2111,6 +2111,31 @@ def _element_id(value: str) -> str:
     return value
 
 
+def highlight_html(text: str, phrases: Sequence[str] = (), *, tone: str = "accent") -> str:
+    """🖍️ Text with its key phrases under a marker pen (#269 投稿3-12): each occurrence of each phrase (case as written, the longest
+    first, never overlapping) becomes ``<mark class="ui-highlight">``; with no phrases the whole text is marked. The text is escaped.
+    highlight.css mixes the theme's accent (``tone="warn"``: ``--ui-danger``) into the background, so the words keep the theme's
+    text colour and contrast, a marker broken over two lines is drawn on both, and forced-colors mode uses Mark/MarkText. No script, no motion."""
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("highlighted text is a nonempty string")
+    if tone not in ("accent", "warn"):
+        raise ValueError('a highlight tone is "accent" or "warn"')
+    if not isinstance(phrases, (list, tuple)) or not all(isinstance(p, str) and p for p in phrases):
+        raise ValueError("phrases are a list of non-empty strings")
+    tag = '<mark class="ui-highlight">' if tone == "accent" else '<mark class="ui-highlight" data-ui-tone="warn">'
+    if not phrases:
+        return f"{tag}{escape(text)}</mark>"
+    pattern = re.compile("(" + "|".join(re.escape(p) for p in sorted(set(phrases), key=len, reverse=True)) + ")")
+    return "".join(f"{tag}{escape(part)}</mark>" if i % 2 else escape(part) for i, part in enumerate(pattern.split(text)))
+
+
+_CSS["highlight.css"] = (
+    "@layer components{.ui-highlight{color:var(--ui-fg);background:color-mix(in srgb,var(--ui-accent) 25%,var(--ui-bg));padding:0 .15em;"
+    "border-radius:.2em;-webkit-box-decoration-break:clone;box-decoration-break:clone}"
+    ".ui-highlight[data-ui-tone=warn]{background:color-mix(in srgb,var(--ui-danger) 25%,var(--ui-bg))}"
+    "@media(forced-colors:active){.ui-highlight{background:Mark;color:MarkText}}}\n")
+
+
 def badge(text: str, *, status: str | None = None) -> str:
     """Escaped badge/tag using the stable v1 .ui-tag class; ``status`` (``pass``, ``fail`` or ``changed``) adds its ``ui-*`` colour."""
     if status not in (None, "pass", "fail", "changed"):
@@ -6821,6 +6846,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "pager": {"html": "pager_html", "css": ("pager.css", "dial.css"), "js": ("dial.js", "pager.js")},
     "carousel": {"html": "carousel_html", "css": ("carousel.css",), "js": ("carousel.js",)},
     "scroll": {"html": "scroll_html", "css": ("scroll.css",), "js": ("scroll.js",)},
+    "highlight": {"html": "highlight_html", "css": ("highlight.css",), "js": ()},
     "seed-dial": {"html": "seed_dial_html", "css": (), "js": ("theme.js",), "mount": "bindSeed();"},
     "theme-switch": {"html": "theme_switch_html", "css": (), "js": ("theme.js",), "mount": "bindTheme();"},
     "labels-switch": {"html": "labels_switch_html", "css": (), "js": ("ui.js",), "mount": "bindLabels();"},

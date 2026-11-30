@@ -6869,6 +6869,7 @@ def args_for(name):
     return {"dial": (("level",), {"maximum": 11, "label": "Level"}), "door": ((ui.example_data("door"),), {}), "source": ((source_spec,), {}), "showcase": ((ui.example_data("showcase"),), {}),
             "front": (("<p>main</p>", [room]), {"title": "Front"}), "scroll": (("<button>a</button>",), {"label": "Views"}), "repository-diagnostics": (("myon-bioinformatics/web-ui",), {}),
             "current-item": ((["Prepare", "Verify"],), {"index": 0}),
+            "highlight": (("Key words",), {}),
             "switch": (("Wi-Fi",), {"id": "wifi"}),
             "stage": (('<svg viewBox="0 0 16 9"></svg>',), {"label": "Slide"}), "pager": ((5,), {"variant": "dpad"}),
             "progress": (("Copy",), {"id": "copy", "value": 3, "maximum": 10}),
@@ -7009,6 +7010,28 @@ def test_rows_js_steps_like_python():
                              'const refused=bad.map(([o,a,i])=>{try{rowsStep(o,a,i);return false}catch(e){return e instanceof RangeError}});'
                              'console.log(JSON.stringify({steps:cases.map(([o,a,i])=>rowsStep(o,a,i)),refused}));').stdout)
     assert got["steps"] == [ui.rows_step(*case) for case in ROWS_STEPS] and got["refused"] == [True] * 6
+
+
+def test_a_highlight_marks_each_phrase_with_the_themes_marker():
+    """🖍️ highlight_html (#269 投稿3-12): every occurrence of each phrase in a <mark>, the longest first, no overlaps; the text is escaped."""
+    assert ui.highlight_html("Save <now> and save again; Save it", ["Save", "save again"]) == (
+        '<mark class="ui-highlight">Save</mark> &lt;now&gt; and <mark class="ui-highlight">save again</mark>; <mark class="ui-highlight">Save</mark> it')
+    assert ui.highlight_html("abcab", ("ab", "abc")) == '<mark class="ui-highlight">abc</mark><mark class="ui-highlight">ab</mark>'   # longest first
+    assert ui.highlight_html("a.b a+b", ["a.b"]) == '<mark class="ui-highlight">a.b</mark> a+b'                                     # phrases are literal
+    assert ui.highlight_html("Deadline <b>", tone="warn") == '<mark class="ui-highlight" data-ui-tone="warn">Deadline &lt;b&gt;</mark>'
+    assert ui.highlight_html("none here", ["x", "x"]) == "none here"
+    parts = ui.component_parts("highlight", "Key", ["Key"])
+    assert parts == {"html": '<mark class="ui-highlight">Key</mark>', "css": ui.css_source("highlight.css"), "js": ""}
+    assert "box-decoration-break:clone" in parts["css"] and "forced-colors:active" in parts["css"] and "animation" not in parts["css"]
+
+
+@pytest.mark.parametrize("args,kwargs,word", [
+    ((None,), {}, "a nonempty string"), (("",), {}, "a nonempty string"), ((" \n",), {}, "a nonempty string"), (("", ["a"]), {}, "a nonempty string"), (("t", "phrase"), {}, "list of non-empty"), (("t", [""]), {}, "list of non-empty"), (("t", [1]), {}, "list of non-empty"),
+    (("t", {"a"}), {}, "list of non-empty"), (("t",), {"tone": "red"}, "tone"),
+])
+def test_a_highlight_refuses(args, kwargs, word):
+    with pytest.raises(ValueError, match=re.escape(word)):
+        ui.highlight_html(*args, **kwargs)
 
 
 def test_tabs_need_no_script_and_the_page_block_uses_them():

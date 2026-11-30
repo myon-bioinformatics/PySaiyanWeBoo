@@ -2698,6 +2698,65 @@ class ToastBrowserTests(unittest.TestCase):
             server.shutdown()
 
 
+class HighlightBrowserTests(unittest.TestCase):
+    """highlight_html (#269 投稿3-12) in Chromium on a phone (390x844) and a PC (1440x900): the marker follows every theme with readable text
+    (WCAG 4.5:1 against the marker), a phrase broken over two lines is marked on both, nothing moves and nothing spills out of the window."""
+
+    RGB = ("c => { const g = Object.assign(document.createElement('canvas'), {width: 1, height: 1}).getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 1, 1);"
+           " return '#' + [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('') }")
+
+    def test_the_marker_is_readable_in_every_theme_and_wraps_at_both_sizes(self):
+        from pysaiyanweboo import CANDIDATE_THEMES, THEMES, component_document
+        text = 'Plain words, then a key phrase that is long enough to break over two lines on a narrow phone screen, and a deadline at the end.'
+        page_html = component_document('highlight', text, ['a key phrase that is long enough to break over two lines on a narrow phone screen', 'words'],
+                                       document_title='Highlight')
+        warn = ui.highlight_html('deadline', tone='warn')
+        page_html = page_html.replace('</main>', f'<p>{warn}</p></main>', 1)
+        server, origin = serve_pages({'highlight.html': page_html})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for viewport in ({'width': 390, 'height': 844}, {'width': 1440, 'height': 900}):
+                        with self.subTest(viewport=viewport):
+                            page = browser.new_page(viewport=viewport)
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/highlight.html')
+                            marks = page.locator('mark.ui-highlight')
+                            expect(marks).to_have_count(3)
+                            self.assertEqual(page.evaluate("[...document.querySelectorAll('mark')].map(m => m.textContent)"),
+                                             ['words', 'a key phrase that is long enough to break over two lines on a narrow phone screen', 'deadline'])
+                            lines = marks.nth(1).evaluate('m => m.getClientRects().length')
+                            if viewport['width'] == 390:
+                                self.assertGreater(lines, 1)                                       # broken over lines on a phone ...
+                                self.assertEqual(marks.nth(1).evaluate("m => getComputedStyle(m).boxDecorationBreak"), 'clone')   # ... and drawn on each
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), viewport['width'])
+                            self.assertEqual(page.evaluate('document.getAnimations().length'), 0)
+                            seen = set()
+                            for theme in (*THEMES, *CANDIDATE_THEMES):
+                                page.evaluate('t => document.body.dataset.uiTheme = t', theme)
+                                for i in (0, 2):
+                                    fg, bg = marks.nth(i).evaluate(f"m => {{ const rgb = {self.RGB}, s = getComputedStyle(m); return [rgb(s.color), rgb(s.backgroundColor)] }}")
+                                    page_bg = page.evaluate(f"(rgb => rgb(getComputedStyle(document.body).backgroundColor))({self.RGB})")
+                                    self.assertNotEqual(bg, page_bg, (theme, i))                  # the marker shows ...
+                                    self.assertGreaterEqual(contrast_ratio(fg, bg), 4.5, (theme, i, fg, bg))   # ... and the words stay readable
+                                    seen.add((i, bg))
+                            self.assertGreater(len({bg for i, bg in seen if i == 0}), 1)          # it follows the theme
+                            self.assertNotEqual({bg for i, bg in seen if i == 0}, {bg for i, bg in seen if i == 2})   # warn is its own colour
+                            self.assertEqual(errors, [])
+                            page.close()
+                    page = browser.new_page(viewport={'width': 390, 'height': 844}, forced_colors='active')
+                    page.goto(origin + '/highlight.html')
+                    self.assertEqual(page.locator('mark').first.evaluate(f"m => ({self.RGB})(getComputedStyle(m).backgroundColor)"),
+                                     page.evaluate(f"({self.RGB})('Mark')"))
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
 class ChatBrowserTests(unittest.TestCase):
     """💬 chat_html() + chat.js in Chromium on a phone: Enter sends (Shift+Enter and an IME's Enter do not), chips send, the page's responder
     answers (streamed, then HTML; an error becomes ⚠️), and 😀＋ reactions toggle like Python's chat_react with a ui-chat-react event for each
