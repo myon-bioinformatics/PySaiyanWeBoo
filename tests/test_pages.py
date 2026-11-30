@@ -6874,6 +6874,7 @@ def args_for(name):
             "stage": (('<svg viewBox="0 0 16 9"></svg>',), {"label": "Slide"}), "pager": ((5,), {"variant": "dpad"}),
             "progress": (("Copy",), {"id": "copy", "value": 3, "maximum": 10}),
             "table": (({"columns": ["page", "chromium"], "rows": [["index", {"text": "pass", "status": "pass"}]], "row_headers": True},), {}),
+            "bubble": (("Say this",), {"speaker": "Ren"}),
             "steps": (({"key": "demo/run", "steps": [{"id": "run", "title": "Run", "command": "python3 -S demo.py", "expect": "42"}]},), {}),
             "conclusion": (("Ship it.",), {}),
             "tabs": (([("About", "<p>a</p>"), ("Skills", "<p>b</p>")],), {"id": "profile"}),
@@ -7105,6 +7106,28 @@ def test_the_carousel_steps_like_the_pager():
     assert got["steps"] == [ui.pager_index(i, c, a, wrap=w) for i, c, a, w in CAROUSEL_STEPS] and got["plain"] == 2 and got["refused"]
     with pytest.raises(ValueError):
         ui.pager_index(0, 3, "up")
+
+
+def test_a_bubble_is_a_frame_with_one_slot_for_any_content():
+    """💬 bubble_html (#269 投稿3-15): escaped text or trusted HTML (a card, an image ...) in one ``data-ui-slot``; the speaker is escaped."""
+    assert ui.bubble_html("Hi <you>") == (
+        '<div class="ui-bubble" role="note" data-ui-side="end"><div class="ui-bubble-slot" data-ui-slot>Hi &lt;you&gt;</div></div>')
+    card = ui.card("Inside", title="Card")
+    assert ui.bubble_html(trusted_html=card, speaker='Ren "R" <3', side="start", id="say") == (
+        '<div class="ui-bubble" role="note" data-ui-side="start" id="say" aria-label="Ren &quot;R&quot; &lt;3">'
+        f'<p class="ui-bubble-who">Ren &quot;R&quot; &lt;3</p><div class="ui-bubble-slot" data-ui-slot>{card}</div></div>')
+    assert ui.bubble_html(trusted_html="").endswith("data-ui-slot></div></div>")
+    parts = ui.component_parts("bubble", "x")
+    assert parts["css"] == ui.css_source("bubble.css") and parts["js"] == "" and "animation" not in parts["css"] and "transition" not in parts["css"]
+
+
+@pytest.mark.parametrize("args,kwargs,word", [
+    (("t",), {"trusted_html": "<b>t</b>"}, "not both"), (("t",), {"side": "left"}, "side"), (("t",), {"id": "1x"}, "element id"),
+    (("t",), {"speaker": ""}, "speaker is nonempty"), (("t",), {"speaker": " \t"}, "speaker is nonempty"), (("t",), {"speaker": 3}, "speaker is nonempty"),
+])
+def test_a_bubble_refuses(args, kwargs, word):
+    with pytest.raises(ValueError, match=re.escape(word)):
+        ui.bubble_html(*args, **kwargs)
 
 
 def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
