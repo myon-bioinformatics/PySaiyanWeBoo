@@ -2087,6 +2087,14 @@ def test_guide_site_builds_the_guide_as_the_pages_workflow_does(tmp_path):
     out = subprocess.run([sys.executable, str(Path(pysaiyanweboo.__file__)), "--page", str(repo / "page.json"), "--site", str(tmp_path / "cli")],
                          cwd=repo, capture_output=True, text=True, timeout=120)
     assert out.returncode == 0 and (tmp_path / "cli" / "index.html").is_file(), out.stderr
+    hosted = tmp_path / "hosted"
+    out = subprocess.run([sys.executable, str(Path(pysaiyanweboo.__file__)), "--page", str(repo / "page.json"),
+                          "--site", str(hosted), "--hosted-modules"], cwd=repo, capture_output=True, text=True, timeout=120)
+    assert out.returncode == 0, out.stderr
+    hosted_page = (hosted / "index.html").read_text(encoding="utf-8")
+    for name in ("ui.js", "records.js"):
+        assert f'from "./vendor/pswb/js/{name}"' in hosted_page
+        assert (hosted / "vendor/pswb/js" / name).read_text(encoding="utf-8") == pysaiyanweboo.js_source(name)
     import pytest
     with pytest.raises(ValueError, match="not both"):
         pysaiyanweboo.guide_site(repo / "page.json", site, features=["st.py"], features_config=repo / "page.json")
@@ -2101,9 +2109,9 @@ def test_guide_inputs_read_the_pages_workflow_and_guide_site_places_the_assets(t
         "jobs:\n  pages:\n    uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-pages-static.yml@main\n    with:\n"
         "      artifact_path: _site\n      guide_page: docs/guide.page.json\n"
         "      guide_assets: docs/evidence/browser.gif=demos/browser.gif docs/shots=shots   # 🎞 the GIF tab\n"
-        "      guide_features: \"-\"\n      guide_dir: guide\n", encoding="utf-8")
+        "      guide_features: \"-\"\n      guide_dir: guide\n      guide_hosted_modules: true\n", encoding="utf-8")
     assert pysaiyanweboo.guide_inputs(tmp_path) == {"page": tmp_path / "docs/guide.page.json", "assets": ["docs/evidence/browser.gif=demos/browser.gif", "docs/shots=shots"],
-                                                    "features": ["-"], "dir": "guide"}
+                                                    "features": ["-"], "dir": "guide", "hosted_modules": True}
     assert pysaiyanweboo.guide_inputs(tmp_path / "nowhere") == {}
     folded = tmp_path / "folded"
     (folded / ".github/workflows").mkdir(parents=True)

@@ -13,18 +13,31 @@ jobs:
     permissions:
       contents: read
     uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-change-detection.yml@main
+    with:
+      force_heavy_paths: |-
+        docs/guide.page.json
+        docs/brand
+        docs/evidence/alpine-code-dom.json
+        docs/evidence/deno-doc-dom.json
+      suite_paths: >-
+        {"pages":["tests/integration/pages_browser.py"],
+         "module-diff":["tests/integration/hosted_modules_browser.py"],
+         "gradio":["tests/integration/test_gradio_dom.py","tools/dom_lab.py"]}
 
   gradio-dom:
     if: needs.changes.outputs.product_changed == 'true'
     needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      PSWB_BROWSER_DEPS: ${{ needs.changes.outputs.run_all == 'false' && needs.changes.outputs.selected_suites == '["module-diff"]' && '--only-group world-test' || '--group gradio' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'gradio') || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'module-diff')
         with:
           repository: myon-bioinformatics/BrowserTestKit
           ref: main
@@ -39,13 +52,23 @@ jobs:
           save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           prune-cache: true
       # ⏱ Chromium's libraries are already on the runner image (it ships Chrome), so no apt (5 min on a slow mirror)
-      - run: uv run --locked --group gradio python -m playwright install --only-shell chromium
+      - name: Install Chromium
+        uses: myon-bioinformatics/myon-bioinformatics/.github/actions/setup-chromium@main
+        with:
+          cli: uv run --locked ${{ env.PSWB_BROWSER_DEPS }} python -m playwright
+          install-deps: "false"
+          cache: "true"
       - name: Pages in Chromium (controls, layout presets, route table and source panel offline and over HTTP, jsDelivr Plotly)
+        if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
         run: uv run --locked --group gradio python tests/integration/pages_browser.py -v
+      - name: Compare inline and hosted modules in Chromium
+        if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'module-diff')
+        run: uv run --locked ${{ env.PSWB_BROWSER_DEPS }} python tests/integration/hosted_modules_browser.py -v
       - name: Compare Gradio DOM with shared extraction (the test finds .browser-test-kit-dom and writes build/gradio-dom)
+        if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'gradio')
         run: uv run --group gradio pytest -v tests/integration/test_gradio_dom.py --junitxml=build/gradio-dom/junit.xml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        if: always() && (needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'gradio'))
         with:
           name: gradio-dom-evidence
           path: build/gradio-dom

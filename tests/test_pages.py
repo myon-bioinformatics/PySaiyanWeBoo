@@ -7251,6 +7251,85 @@ def test_confirm_is_a_button_and_a_sheet_with_confirm_and_cancel():
     assert ui.COMPONENTS["confirm"] == {"html": "confirm_html", "css": ("sheet.css", "confirm.css"), "js": ("sheet.js", "confirm.js")}
 
 
+def test_the_capture_overlay_shows_live_step_time_detection_progress_seed_and_a_grid():
+    """🎬 capture_overlay_html (#269): ● LIVE, "Step n/m · m:ss.t", the detection state, 🙈 Hide (Alt+H), progress n/m, 🎲 seed, 2x2 images."""
+    bar = ('<div class="ui-capture-bar"><span class="ui-tag ui-capture-live" data-ui-capture-live{live}>● LIVE</span>'
+           '<span class="ui-capture-status" role="status">Step <b data-ui-capture-step>{step}</b> · <b data-ui-capture-elapsed>{clock}</b></span>'
+           '<span class="ui-capture-detect" data-ui-capture-detect data-state="{state}">{shown}</span>'
+           '<button type="button" class="ui-button ui-capture-hide" data-ui-capture-hide aria-keyshortcuts="Alt+H">🙈 Hide</button></div>')
+    assert ui.capture_overlay_html(seed=False) == (
+        '<aside class="ui-capture" id="capture" aria-label="Capture" data-ui-capture>'
+        + bar.format(live="", step="0/1", clock="0:00.0", state="waiting", shown="⏳ 待機中")
+        + ui.progress_html("Progress", id="capture-progress", value=0, maximum=1) + "</aside>")
+    html = ui.capture_overlay_html(id="cap", step=2, steps=5, elapsed_ms=65432, detection="found", live=False, maximum=7, label='録画 "1"',
+                                   images=[("a.png", "Phone <1>"), ("data:image/png;base64,iVBO=", "PC")])
+    assert html == (
+        '<aside class="ui-capture" id="cap" aria-label="録画 &quot;1&quot;" data-ui-capture>'
+        + bar.format(live=" hidden", step="2/5", clock="1:05.4", state="found", shown="🎯 要素を検出")
+        + ui.progress_html("Progress", id="cap-progress", value=2, maximum=5) + ui.seed_dial_html(maximum=7)
+        + '<div class="ui-capture-grid"><figure class="ui-capture-cell"><img src="a.png" alt="Phone &lt;1&gt;"><figcaption>Phone &lt;1&gt;</figcaption></figure>'
+        '<figure class="ui-capture-cell"><img src="data:image/png;base64,iVBO=" alt="PC"><figcaption>PC</figcaption></figure></div></aside>')
+    assert ui.seed_dial_html() in ui.capture_overlay_html()
+    four = ui.capture_overlay_html(step=1, images=[[f"{n}.png", str(n)] for n in range(4)], detection="missing")
+    assert four.count('<figure class="ui-capture-cell">') == 4 and 'data-state="missing">⚠️ 未検出<' in four and ">1/1<" in four
+    assert ui.CAPTURE_DETECTION == {"waiting": "⏳ 待機中", "found": "🎯 要素を検出", "missing": "⚠️ 未検出"}
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"steps": 0}, {"steps": 1.0}, {"steps": True}, {"step": -1}, {"step": 2}, {"step": 1.0}, {"step": "1"}, {"detection": "seen"},
+    {"live": 1}, {"seed": None}, {"label": " "}, {"label": 3}, {"images": "a.png"}, {"images": [("a.png", "x")] * 5},
+    {"images": ["a.png"]}, {"images": [("a.png",)]}, {"images": [("a.png", " ")]}, {"images": [("a.png", 1)]},
+    {"images": [("javascript:alert(1)", "x")]}, {"images": [("data:text/html;base64,PGI+", "x")]},
+    {"images": [("data:image/png;base64,iVBO= x", "x")]}, {"images": [(1, "x")]}, {"elapsed_ms": -1}, {"elapsed_ms": 1.5},
+    {"maximum": 0}, {"id": "a b"},
+])
+def test_the_capture_overlay_refuses(kwargs):
+    with pytest.raises(ValueError):
+        ui.capture_overlay_html(**kwargs)
+
+
+@pytest.mark.parametrize("kwargs", [{"steps": 0}, {"step": 2}, {"step": 3, "steps": 2}, {"step": -1, "steps": 0}])
+def test_the_capture_overlay_names_a_step_out_of_range(kwargs):
+    with pytest.raises(ValueError, match=re.escape("a capture step is an integer from 0 to steps (steps >= 1)")):
+        ui.capture_overlay_html(**kwargs)
+
+
+def test_capture_time_is_minutes_seconds_and_tenths_in_python_and_javascript():
+    """⏱ capture_elapsed and capture.js's captureElapsed write m:ss.t alike (tenths cut, not rounded) and refuse what is not a whole ms count."""
+    cases = [0, 99, 100, 999, 1000, 59999, 60000, 65432, 600000, 3599999, 3600000]
+    want = ["0:00.0", "0:00.0", "0:00.1", "0:00.9", "0:01.0", "0:59.9", "1:00.0", "1:05.4", "10:00.0", "59:59.9", "60:00.0"]
+    assert [ui.capture_elapsed(ms) for ms in cases] == want
+    for bad in (-1, 1.0, True, "5", None):
+        with pytest.raises(ValueError):
+            ui.capture_elapsed(bad)
+    if not node26():
+        pytest.skip("Node 26+ not available")
+    script = ("import {captureElapsed, CAPTURE_DETECTION} from './js/capture.js';const cases=JSON.parse(process.argv[2]);"
+              "const refused=[-1,1.5,'5',null,true].map(v=>{try{captureElapsed(v);return false}catch{return true}});"
+              "console.log(JSON.stringify({clock:cases.map(captureElapsed),refused,states:CAPTURE_DETECTION}))")
+    got = json.loads(node_js(script, json.dumps(cases)).stdout)
+    assert got == {"clock": want, "refused": [True] * 5, "states": ui.CAPTURE_DETECTION}
+
+
+def test_the_capture_overlay_is_a_component_and_a_page():
+    """🎬 COMPONENTS["capture-overlay"]: busy.css (the progress bar) and capture.css, theme.js (bindSeed) and capture.js, both bound on load."""
+    assert ui.COMPONENTS["capture-overlay"] == {"html": "capture_overlay_html", "css": ("busy.css", "capture.css"),
+                                                "js": ("theme.js", "capture.js"), "mount": "bindSeed(); bindCapture();"}
+    parts = ui.component_parts("capture-overlay", step=1, steps=3)
+    assert parts == {"html": ui.capture_overlay_html(step=1, steps=3), "css": ui.css_source("busy.css") + ui.css_source("capture.css"),
+                     "js": ui.js_source("theme.js") + ui.js_source("capture.js") + "\nbindSeed(); bindCapture();\n"}
+    page = ui.capture_overlay_document("<h1>Demo <b>page</b></h1>", title="Shoot", step=1, steps=3)
+    assert page == ui.render_document(trusted_html='<main class="ui-page"><h1>Demo <b>page</b></h1></main>' + parts["html"]
+                                      + ui.module_script(parts["js"]), title="Shoot", css=ui.bundled_css() + parts["css"])
+    assert "<title>Capture</title>" in ui.capture_overlay_document() and '<body data-ui-theme="red">' in ui.capture_overlay_document(theme="red")
+    with pytest.raises(ValueError):
+        ui.capture_overlay_document(None)
+    sheet, module = ui.css_source("capture.css"), ui.js_source("capture.js")
+    assert not re.search(r"animation|transition|@keyframes|:hover|marquee", sheet + module)               # it never moves; no hover-only path
+    assert "min-height:44px;min-width:44px" in sheet and "@media(min-width:700px)" in sheet
+    assert "innerHTML" not in module and "export function bindCapture(" in module
+
+
 
 def test_a_conclusion_box_has_a_title_and_a_body():
     """📌 conclusion_html (#269 投稿3-16): a bold title line and an escaped paragraph or trusted HTML, a note named by its title."""
@@ -7274,19 +7353,31 @@ def test_a_conclusion_box_refuses(args, kwargs, word):
 
 
 def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
-    """💬 a tool of kind ``chat``: its panel holds chat_html (named after the chrome), with ✕; the parts bring chat.css and chat.js then,
-    and only then."""
+    """💬 a tool of kind ``chat``: its panel holds the shared sheet (sheet_html's dialog: the tool's emoji and name as its heading, ✕) with
+    chat_html in it (named after the chrome); the parts bring the chat's and the sheet's styles and scripts then, and only then."""
     spec = {"id": "site", "tools": {"💬": {"label": "チャット", "label_en": "Chat", "slot": "side", "chat": {
         "placeholder": "やり方を聞く", "chips": ["/help", ["❓ 使い方", "このページの使い方は？"]], "ready": False, "status": "⏳"}}}}
     parts = ui.component_parts("chrome", spec)
     side = parts["html"].split('<div class="ui-world-side">', 1)[1]
     assert '<details class="ui-world-menu" data-menu="chat"><summary aria-label="チャット"' in side
-    assert '<button type="button" data-chat-shut aria-label="閉じる" title="閉じる" data-t="close">✕</button><section class="ui-chat" id="site-chat" data-ui-chat' in side
+    assert ('<div class="ui-world-panel"><dialog class="ui-sheet" id="site-chat-sheet" aria-labelledby="site-chat-sheet-title" data-ui-sheet><div class="ui-sheet-head">'
+            '<h2 class="ui-sheet-title" id="site-chat-sheet-title">💬 <span data-texts="{&quot;ja&quot;:&quot;チャット&quot;,&quot;en&quot;:&quot;Chat&quot;}">チャット</span></h2>'
+            '<form method="dialog"><button class="ui-sheet-close" value="close" data-chat-shut aria-label="閉じる" title="閉じる" data-t="close">✕</button></form></div>'
+            '<div class="ui-sheet-body"><section class="ui-chat" id="site-chat" data-ui-chat') in side
+    assert ui.sheet_html("<p>x</p>", id="s", title="T").endswith(side[side.index("<dialog"):side.index("<h2")].replace("site-chat-sheet", "s") +
+                                                                 '<h2 class="ui-sheet-title" id="s-title">T</h2><form method="dialog"><button class="ui-sheet-close" value="close" '
+                                                                 'aria-label="Close" title="Close">✕</button></form></div><div class="ui-sheet-body"><p>x</p></div></dialog>')   # one dialog, two users
+    assert '<h2 class="ui-sheet-title" id="tools-chat-sheet-title">🗨 Talk</h2>' in ui.chrome_html({"tools": {"🗨": {"label": "Talk", "chat": {}}}})   # one name: just said
     assert 'placeholder="やり方を聞く"' in side and 'data-chat-say="このページの使い方は？">❓ 使い方</button>' in side
     assert 'data-chat-send disabled>⏳</button>' in side and '<p class="ui-muted" role="status" data-chat-status>⏳</p>' in side
-    assert ui.css_source("chat.css") + ui.css_source("busy.css") in parts["css"] and "globalThis.pswbChat=" in parts["js"] and parts["js"].rstrip().endswith("bindChrome();")
+    assert ui.css_source("chat.css") + ui.css_source("busy.css") + ui.css_source("sheet.css") in parts["css"] and "globalThis.pswbChat=" in parts["js"]
+    assert ui.js_source("chat.js") + "\n" + ui.js_source("sheet.js") + "\n" + ui.js_source("chrome.js") in parts["js"] and parts["js"].rstrip().endswith("bindChrome();")
     plain = ui.component_parts("chrome", {"tools": {"🗼": {"body": "x"}}})
     assert ".ui-chat-log" not in plain["css"].replace("[data-menu=chat] .ui-chat-log", "") and "pswbChat" not in plain["js"]
+    assert ".ui-sheet{" not in plain["css"] and "bindSheets" not in plain["js"]
+    # 📱 a modal sheet on a phone, shown beside the page from 960px: the scroll lock and the Tab trap are a modal sheet's only
+    assert "wide.matches?sheet.show():sheet.showModal()" in parts["js"] and 'if(event.key!=="Tab"||!dialog.matches(":modal"))return' in parts["js"]
+    assert "body:has(.ui-sheet:modal){overflow:hidden}" in parts["css"] and ".ui-chrome [data-menu=chat] .ui-world-panel{display:contents}" in parts["css"]
     assert ui.chrome_validate({"tools": {"💬": {"chat": {}}}})["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": []}
     # ⏳ the chat's emoji wears the status line's first sign, and status(text, part) puts a gauge under the line
     assert "summary[data-mark]:not([data-mark=''])::after{content:attr(data-mark)" in parts["css"] and ".ui-progress-bar{" in parts["css"] and ".ui-chat-progress" not in parts["css"]   # (the shared progress bar)
@@ -9258,31 +9349,6 @@ class RecordsBoardTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ui.records_io(filename="../x.json")
 
-    def test_shared_modules_import_the_served_file_instead_of_an_inline_copy(self):
-        """🔗 A page that joins self-contained documents keeps one copy of each shared module: an inline copy (plus the code after
-        it) imports the file and keeps its own code; what the module does not export, or a name it exports declared again, stays."""
-        copy = lambda name, rest="": ui.module_script(ui.js_source(name) + rest)
-        page = (copy("ui.js", "\nbindCopy();\n") + copy("records.js") + copy("async-task.js", "\nconst client=workerClient;\n")
-                + ui.module_script("bindCopy();") + '<script type="module" src="./x.js"></script>')
-        shared = ui.shared_modules(page, "./vendor/pswb/", ("ui.js", "records.js", "async-task.js"))
-        self.assertEqual(re.findall(r"<script[^>]*>(.*?)</script>", shared, re.S), [
-            'import {bindCopy} from "./vendor/pswb/js/ui.js";\nbindCopy();\n', 'import "./vendor/pswb/js/records.js";',
-            'import {workerClient} from "./vendor/pswb/js/async-task.js";\nconst client=workerClient;\n', "bindCopy();", ""])
-        self.assertLess(len(shared), len(page) // 4)
-        self.assertEqual(ui.shared_modules(page, ".", ("records.js",)).count("import "), 1)          # only the modules named
-        self.assertIn('import "./vendor/pswb/js/records.js";', ui.shared_modules(page, "vendor/pswb", ("records.js",)))   # a path, not a bare name
-        self.assertIn('import "../js/records.js";', ui.shared_modules(page, "..", ("records.js",)))
-        source = ui.js_source("records.js")
-        private = re.findall(r"^(?:function|const)\s+([A-Za-z_$][\w$]*)", source, re.M)
-        private = next(word for word in private if not re.search(rf"export\s+(?:function|const)\s+{word}\b", source))
-        for rest in (f"\n{private}();\n", '\nfresh("draft", []);\n', "\nfunction mount(){}\n"):
-            self.assertEqual(ui.shared_modules(copy("records.js", rest), ".", ("records.js",)), copy("records.js", rest))
-        for base in ("https://cdn.test", "//cdn.test", "./a b", "javascript:x"):
-            with self.assertRaises(ValueError):
-                ui.shared_modules(page, base, ("ui.js",))
-        with self.assertRaises(ValueError):
-            ui.shared_modules(page, ".", ("nope.js",))
-
     def test_records_module_is_shared_opt_in_and_valid(self):
         self.assertIn("records.js", ui.SHARED_SCRIPT_NAMES)
         self.assertIn("records.js", ui.js_modules())
@@ -9569,6 +9635,23 @@ class RunbookBlockTests(unittest.TestCase):
         self.assertNotIn("export function bindChoice", ui.page_document({**self.page(), "blocks": [{"type": "text", "text": "x"}]}))
         single = ui.page_document(self.page(books=self.page()["blocks"][0]["tabs"][1]["blocks"][0]["books"][:1]))
         self.assertNotIn("<select data-ui-choice", single)                             # one book needs no pulldown
+
+    def test_runbook_can_import_its_declared_dependencies(self):
+        standalone = ui.page_document(self.page())
+        for base, path in (("vendor/ui/", "./vendor/ui"), ("..", ".."), ("/", "")):
+            with self.subTest(base=base):
+                hosted = ui.page_document(self.page(), module_base=base)
+                self.assertIn(
+                    f'<script type="module">import {{bindCopy}} from "{path}/js/ui.js";\n'
+                    f'import {{mount}} from "{path}/js/records.js";\nbindCopy();\nmount();\n</script>',
+                    hosted,
+                )
+                self.assertNotIn(ui.js_source("records.js"), hosted)
+                self.assertNotIn(ui.js_source("ui.js"), hosted)
+                self.assertLess(len(hosted.encode()), len(standalone.encode()) - 28_000)
+        for base in ("https://cdn.test", "//cdn.test", "./a b", "javascript:x"):
+            with self.subTest(base=base), self.assertRaises(ValueError):
+                ui.page_document(self.page(), module_base=base)
 
     def test_olnm_layout_a_side_column_with_an_env_pulldown_and_its_notes(self):
         spec = self.page(layout="side", notice="ブラウザからは実行しません。",
@@ -10011,7 +10094,7 @@ def test_pylab_is_one_component_its_config_says_what_to_run():
     page = ui.pylab_document(presets=presets, accept=".ttl,text/turtle", **PYLAB)
     assert parts["html"] in page and parts["js"] in page and "<title>🐍 Python の実験台</title>" in page and parts["css"] == ui.css_source("pylab.css")
     assert "export function workerClient" in parts["js"] and "export function bindPylab" in parts["js"]
-    assert parts["js"].rstrip().endswith("bindPylab(root, {workerClient});")
+    assert "bindPylab(root, {workerClient});" in parts["js"]
     assert "input.min = min" in parts["js"] and "input.max = max" in parts["js"] and "reportValidity()" in parts["js"]   # 🎚 a knob's range
     raw = re.search(r'<script type="application/json" data-pylab-config>(.*?)</script>', parts["html"], re.S).group(1)
     assert "</script> ." not in raw and json.loads(raw) == {**PYLAB, "plotly": ui.PLOTLY_JS_URL, "presets": presets, "interval": 1000}
@@ -10028,6 +10111,18 @@ def test_pylab_is_one_component_its_config_says_what_to_run():
                 {"presets": [{"label": "a"}]}):
         with pytest.raises(ValueError):
             ui.pylab_html(**{**PYLAB, **bad})
+
+
+def test_pylab_can_import_its_worker_client():
+    args = {"sources": "python.json", "module": "lab", "pyodide": "https://cdn.jsdelivr.net/pyodide/"}
+    inline = ui.component_parts("pylab", **args)
+    hosted = ui.component_parts("pylab", module_base="./vendor/ui", **args)
+    assert hosted["html"] == inline["html"]
+    assert hosted["css"] == inline["css"]
+    assert inline["js"].startswith(ui.js_source("async-task.js"))
+    assert hosted["js"] == ('import {workerClient} from "./vendor/ui/js/async-task.js";\n'
+                            + inline["js"][len(ui.js_source("async-task.js")):])
+    assert ui.component_parts("coordinates", module_base="./vendor/ui") == ui.component_parts("coordinates")
 
 
 def test_pylab_module_loads_and_reads_a_traceback_in_node():

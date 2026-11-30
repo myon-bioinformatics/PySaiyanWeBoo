@@ -855,15 +855,44 @@ def test_recorder_page_is_one_blank_self_contained_page():
     assert "MIN_DELAY_CS = 2" in source and "createImageBitmap" in source and "NETSCAPE2.0" in source
 
 
+def test_gif_frame_order_plays_forward_backward_or_there_and_back_and_gif_js_agrees():
+    """🔁 gif_frame_order (#269 idea B) and gif.js's frameOrder give the same indices; pingpong never shows an end twice in a row."""
+    assert pysaiyanweboo.gif_frame_order(4) == [0, 1, 2, 3] and pysaiyanweboo.gif_frame_order(4, "reverse") == [3, 2, 1, 0]
+    assert pysaiyanweboo.gif_frame_order(4, "pingpong") == [0, 1, 2, 3, 2, 1]
+    assert [pysaiyanweboo.gif_frame_order(n, "pingpong") for n in (0, 1, 2, 3)] == [[], [0], [0, 1], [0, 1, 2, 1]]
+    for bad in ((-1, "forward"), (2.0, "forward"), (True, "forward"), (2, "backward")):
+        with pytest.raises(ValueError):
+            pysaiyanweboo.gif_frame_order(*bad)
+    cases = [[n, order] for n in range(6) for order in pysaiyanweboo.GIF_ORDERS]
+    script = r"""const G=require('./js/gif.js');const cases=JSON.parse(process.argv[2]);
+const error=f=>{try{f();return null}catch(e){return e.message}};
+console.log(JSON.stringify({got:cases.map(([n,o])=>G.frameOrder(n,o)),plain:G.frameOrder(3),
+ errors:[error(()=>G.frameOrder(-1)),error(()=>G.frameOrder(1.5)),error(()=>G.frameOrder(2,'backward'))],
+ presets:Object.keys(G.POINTERS),callout:G.POINTERS.callout.asset('<a&"b>').svg,tip:G.POINTERS.callout.asset('<a&"b>').hotspot,wide:G.POINTERS.callout.asset('x'.repeat(50)).svg,empty:G.POINTERS.callout.asset().svg,
+ finger:G.POINTERS.finger.asset(),arrow:G.POINTERS.arrow.asset().svg.slice(0,63)}))"""
+    node26() or pytest.skip("run_node requires Node 26+")
+    out = json.loads(node_js(script, json.dumps(cases)).stdout)
+    assert out["got"] == [pysaiyanweboo.gif_frame_order(n, order) for n, order in cases] and out["plain"] == [0, 1, 2]
+    assert out["errors"] == ["frameOrder needs a frame count", "frameOrder needs a frame count", "unknown frame order: backward"]
+    assert out["presets"] == ["finger", "arrow", "callout"]                                  # presets are data of one overlay
+    assert '>&lt;a&amp;&quot;b&gt;</text>' in out["callout"] and 'width="132"' in out["callout"]   # the words are escaped and size the box
+    assert out["finger"] == {"text": "👆", "hotspot": [0.4, 0]} and out["arrow"] == '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" '
+    assert out["tip"] == [2 / 132, 62 / 64]                                                  # the tail's tip, however wide the box
+    assert 'width="744"' in out["wide"] and out["empty"].startswith('<svg xmlns="http://www.w3.org/2000/svg" width="64"')   # 40 characters at most
+
+
 def test_gif_maker_is_markup_gif_js_binds_and_its_options_are_checked():
     html = pysaiyanweboo.gif_maker_html(id="k", sizes=("320x240", "480x360"), delays=(400, 600), filename="a.gif")
-    for role in ("files", "size", "delay", "names", "make", "save", "status", "preview"):
+    for role in ("files", "size", "delay", "names", "order", "pointer", "pointer-x", "pointer-y", "pointer-label", "pointer-file", "make", "save", "status", "preview"):
         assert f'id="k-{role}" data-ui-gif="{role}"' in html
+    assert '<option value="forward" selected>▶ 順再生</option><option value="reverse">◀ 逆再生</option><option value="pingpong">🔁 往復</option>' in html
+    assert '<option value="none" selected>なし</option><option value="finger">👆 指</option>' in html and 'data-ui-gif-pointer-empty="🖼' in html
+    assert '<option value="pingpong" selected>' in pysaiyanweboo.gif_maker_html(order="pingpong")
     assert '<option value="480x360" selected>480×360</option>' in html and 'download="a.gif"' in html
     assert "<script" not in html                                                        # the page brings gif.js once
     page = pysaiyanweboo.gif_maker_document(title="🎞 T")
     assert "function bindMaker" in page and page.count("<div class=\"ui-gif-maker\" data-ui-gif-maker") == 1 and "<h1 class=\"ui-title\">🎞 T</h1>" in page
-    for bad in ({"size": "100x100"}, {"sizes": ("4x4x4",), "size": "4x4x4"}, {"delay": 5}, {"delays": (5,), "delay": 5}):
+    for bad in ({"size": "100x100"}, {"sizes": ("4x4x4",), "size": "4x4x4"}, {"delay": 5}, {"delays": (5,), "delay": 5}, {"order": "backward"}):
         with pytest.raises(ValueError):
             pysaiyanweboo.gif_maker_html(**bad)
 
@@ -1118,6 +1147,30 @@ def test_gif_keeps_real_timing_and_decodes_to_the_same_pictures():
     for index, (_, png) in enumerate(shots):                   # delta frames still show exactly what was on screen
         image.seek(index)
         assert ImageChops.difference(image.convert("RGB"), Image.open(io.BytesIO(png)).convert("RGB")).getbbox() is None
+
+
+def test_gif_plays_the_shots_backwards_or_there_and_back_with_their_own_gaps():
+    """🔁 encode_gif(order=) (#269 idea B): reverse and pingpong reorder the shots; each gap keeps its real length; the tail holds the last
+    shot (pingpong: the turnaround) or, reversed, the first shot (the last one shown)."""
+    pytest.importorskip("PIL")
+    from PIL import Image
+    colours = [(200, 0, 0), (0, 200, 0), (0, 0, 200), (200, 200, 0)]
+    shots = [(t, _gif_png(c)) for t, c in zip((0.0, 0.1, 0.4, 1.0), colours)]
+
+    def played(order):
+        image = Image.open(io.BytesIO(pysaiyanweboo.encode_gif(shots, tail_ms=900, order=order)))
+        seen = []
+        for index in range(image.n_frames):
+            image.seek(index)
+            seen.append((colours.index(image.convert("RGB").getpixel((1, 1))), image.info["duration"]))
+        return seen
+    assert played("forward") == [(0, 100), (1, 300), (2, 600), (3, 900)]
+    assert played("reverse") == [(3, 600), (2, 300), (1, 100), (0, 900)]
+    assert played("pingpong") == [(0, 100), (1, 300), (2, 600), (3, 900), (2, 300), (1, 100)]   # the turnaround holds; back to 0 at the real gap
+    one = Image.open(io.BytesIO(pysaiyanweboo.encode_gif(shots[:1], tail_ms=900, order="pingpong")))
+    assert one.n_frames == 1 and one.info["duration"] == 900
+    with pytest.raises(ValueError):
+        pysaiyanweboo.encode_gif(shots, order="sideways")
 
 
 def test_gif_merges_still_frames_and_can_shrink():

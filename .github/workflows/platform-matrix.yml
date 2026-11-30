@@ -128,10 +128,17 @@ jobs:
           find ~/debs -maxdepth 1 -name '*.deb' -exec sudo cp -t /var/cache/apt/archives/ {} +
           find /var/cache/apt/archives -maxdepth 1 -name '*.deb' -printf '%f\n' | sort > "$RUNNER_TEMP/debs-before.txt"
           echo "📦 $(wc -l < "$RUNNER_TEMP/debs-before.txt") packages from the cache"
-      - name: System libraries and the browser (bounded; WebKit needs many packages)
+      - name: Install Chromium
+        if: matrix.browser == 'chromium'
+        uses: myon-bioinformatics/myon-bioinformatics/.github/actions/setup-chromium@main
+        with:
+          cli: uv run --locked --group gradio python -m playwright
+          install-deps: "false"
+          cache: "true"
+      - name: Install Firefox or WebKit and their system libraries
+        if: matrix.browser != 'chromium'
         timeout-minutes: 20
-        # ⏱ Chromium's libraries are already on the runner image (it ships Chrome): apt only for Firefox / WebKit
-        run: uv run --locked --group gradio python -m playwright install ${{ matrix.browser != 'chromium' && '--with-deps' || '' }} --only-shell "${{ matrix.browser }}"
+        run: uv run --locked --group gradio python -m playwright install --with-deps --only-shell "${{ matrix.browser }}"
       - name: Keep the packages for the next run (only when apt downloaded something new)
         id: newdebs
         if: matrix.browser != 'chromium' && github.event_name != 'pull_request'
