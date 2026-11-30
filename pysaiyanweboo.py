@@ -249,7 +249,7 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
 });
 """,
     "navigation.js": r"""/** Shared declarative source links and view switching; no fetch or storage.
- * UMD for legacy consumers, also usable as a side-effect ES module.
+ * UMD: a classic script, an ES module (side effect) or Node's require.
  */
 (function(root,factory){
   const api=factory();
@@ -279,14 +279,11 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
     const handle={update,destroy(){input.removeEventListener('input',update);input.removeEventListener('change',update);link.removeEventListener('click',check);sourceBindings.delete(link);}};
     sourceBindings.set(link,handle);update();return handle;
   }
-  function viewFromLocation(hash,search,views,defaultView,queryAliases={}){
+  function viewFromLocation(hash,views,defaultView){
     const fragment=String(hash||'').replace(/^#/,'').split('?')[0];
-    const query=new URLSearchParams(String(search||'')).get('view');
-    // A declared legacy query alias may retain precedence over an old hash.
-    if(query && Object.prototype.hasOwnProperty.call(queryAliases,query) && views.includes(queryAliases[query]))return queryAliases[query];
     return views.includes(fragment)?fragment:defaultView;
   }
-  function bindViews(win,{viewAttribute='data-ui-view',navAttribute='data-ui-nav',defaultView='home',queryAliases={}}={}){
+  function bindViews(win,{viewAttribute='data-ui-view',navAttribute='data-ui-nav',defaultView='home'}={}){
     const doc=win.document;
     if(!/^data-[a-z][a-z0-9-]*$/.test(viewAttribute) || !/^data-[a-z][a-z0-9-]*$/.test(navAttribute))throw Error('view attributes must be data-* names');
     if(viewBindings.has(doc))return viewBindings.get(doc);
@@ -294,13 +291,9 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
     const views=panels.map(p=>p.getAttribute(viewAttribute));
     if(new Set(views).size!==views.length || !views.includes(defaultView))throw Error('views require unique names and an existing default');
     const sync=()=>{
-      const view=viewFromLocation(win.location.hash,win.location.search,views,defaultView,queryAliases);
+      const view=viewFromLocation(win.location.hash,views,defaultView);
       panels.forEach(p=>p.hidden=p.getAttribute(viewAttribute)!==view);
       navs.forEach(n=>{if(n.getAttribute(navAttribute)===view)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');});
-      const params=new URLSearchParams(win.location.search),alias=params.get('view');
-      if(alias && Object.prototype.hasOwnProperty.call(queryAliases,alias) && queryAliases[alias]===view && win.history?.replaceState){
-        const url=new URL(win.location.href);url.hash=view;url.searchParams.delete('view');win.history.replaceState(null,'',url.pathname+url.search+url.hash);
-      }
       return view;
     };
     win.addEventListener('hashchange',sync);win.addEventListener('popstate',sync);
@@ -5132,14 +5125,14 @@ def route_links(registry, *, routing: str = "hash", label: str = "Pages") -> str
             f'<script type="application/json" id="ui-route-table" data-ui-routing="{routing}">{payload}</script>')
 
 
-def adopt_document(page: str, *, asset_base: str | None = None, class_aliases: dict[str, str] | None = None,
+def adopt_document(page: str, *, class_aliases: dict[str, str] | None = None,
                    remove_stylesheets: tuple[str, ...] = (), theme: str = "modern") -> str:
     """Apply shared presentation to an audited, double-quoted static export.
 
     Preserve IDs, routes, script bodies and report content. This is not a
     visitor-input sanitizer or a general HTML parser. Consumers keep original
     hashes and label the transformed publication separately. The shared CSS is
-    embedded (bundled_css()); ``asset_base`` is accepted for old callers and unused.
+    embedded (bundled_css()).
     """
     if not _theme_name(theme):
         raise ValueError("unknown theme")
@@ -25238,7 +25231,7 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as exc:
             parser.error(str(exc))
         return 0
-    if args.collection:                                               # the former collection_filter.py's exact output and exit codes
+    if args.collection:                                               # filter_request: one JSON line out, exit 2 on a bad request
         try:
             request = json.load(sys.stdin, parse_constant=_collection_reject_non_json)
             sys.stdout.write(json.dumps(filter_request(request), ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n")

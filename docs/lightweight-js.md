@@ -175,13 +175,11 @@ capture, and same-input extraction reuse.
 
 For existing markup, `webUiNavigation.bindSourceLink(input, anchor)` and
 `webUiNavigation.bindViews(window, {viewAttribute: "data-pages-view",
-navAttribute: "data-pages-nav", queryAliases: {wiki: "wiki"}})` are single-call
+navAttribute: "data-pages-nav"})` are single-call
 JS bindings. Duplicate binding returns the existing handle; `destroy()` removes
 its event listeners. View names come from declared panels; unknown hashes fall
-back to home. Optional explicit legacy `?view=wiki` aliases retain query priority
-and canonicalize to `#wiki`, preserving other query fields. No alias is enabled
-by default. `openExternalURL(url, window)` supplies the same HTTP(S) validation
-and new-tab policy to legacy consumers' existing buttons.
+back to home (the hash is the only address of a view). `openExternalURL(url, window)` supplies the same HTTP(S) validation
+and new-tab policy to existing buttons.
 
 ### Route tables: move by emoji or name, offline and online
 
@@ -284,7 +282,7 @@ are enough).
 without HTML, for a consumer that wants to place the line and triangle itself.
 
 For an existing **trusted static export**, Python can reuse presentation in one
-call instead of cloning the theme: `adopt_document(page, asset_base="./vendor",
+call instead of cloning the theme: `adopt_document(page,
 class_aliases={"old-page":"ui-page"}, remove_stylesheets=("legacy.css",))`.
 It requires audited double-quoted export markup, preserves IDs/scripts/report
 contents and adds shared control classes. It is not an HTML sanitizer or an

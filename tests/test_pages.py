@@ -8112,11 +8112,9 @@ assert.equal(ui.sourceURL('https://example.test/a'),'https://example.test/a');
 for(const value of ['javascript:alert(1)','data:text/html,x','ftp://example.test/','https://u:p@example.test/','https://example.test/ bad','https://example.test\\bad','//example.test/',''])assert.throws(()=>ui.sourceURL(value));
 let opened;const win={open:(...args)=>opened=args};ui.openExternalURL('https://example.test/',win);assert.deepEqual(opened,['https://example.test/','_blank','noopener,noreferrer']);
 const views=['home','wiki','pixiv'];
-assert.equal(ui.viewFromLocation('#pixiv','',views,'home'),'pixiv');
-assert.equal(ui.viewFromLocation('#wiki?title=A','',views,'home'),'wiki');
-assert.equal(ui.viewFromLocation('#bad','',views,'home'),'home');
-assert.equal(ui.viewFromLocation('#pixiv','?view=wiki',views,'home',{wiki:'wiki'}),'wiki');
-assert.equal(ui.viewFromLocation('#pixiv','?view=unlisted',views,'home',{wiki:'wiki'}),'pixiv');
+assert.equal(ui.viewFromLocation('#pixiv',views,'home'),'pixiv');
+assert.equal(ui.viewFromLocation('#wiki?title=A',views,'home'),'wiki');
+assert.equal(ui.viewFromLocation('#bad',views,'home'),'home');
 
 // Route table: shared cases with pysaiyanweboo.route_table (tests/fixtures/route_table_cases.json).
 const cases=require(REPO+'/tests/fixtures/route_table_cases.json');
@@ -8161,13 +8159,13 @@ def test_navigation_module_remains_opt_in():
     assert ui.shared_scripts('.',names=('navigation.js',))==('./js/navigation.js',)
 def test_adopt_static_export_preserves_data_and_script_bodies():
     source='<html><head><link rel="stylesheet" href="legacy.css?v=1"><style>pre, code { font-family: monospace; }</style></head><body><main class="old-page"><button id="go">Go</button><pre>{"snapshot":"old"}</pre><script>const s="<button>unchanged</button>pre, code { font-family: original; }";</script></main></body></html>'
-    adapted=ui.adopt_document(source,asset_base='./vendor',class_aliases={'old-page':'ui-page'},remove_stylesheets=('legacy.css',))
+    adapted=ui.adopt_document(source,class_aliases={'old-page':'ui-page'},remove_stylesheets=('legacy.css',))
     assert 'legacy.css' not in adapted and 'class="ui-page"' in adapted
     assert '<button id="go" class="ui-button">Go</button>' in adapted
     assert '{"snapshot":"old"}' in adapted
     assert '<script>const s="<button>unchanged</button>pre, code { font-family: original; }";</script>' in adapted
     assert 'font-family: inherit;' in adapted
-    assert adapted==ui.adopt_document(adapted,asset_base='./vendor')
+    assert adapted==ui.adopt_document(adapted)
 
 
 ROUTE_CASES = __import__('json').loads((ROOT / 'tests/fixtures/route_table_cases.json').read_text(encoding='utf-8'))
