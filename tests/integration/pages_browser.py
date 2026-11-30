@@ -3529,6 +3529,99 @@ class ChatBrowserTests(unittest.TestCase):
             server.shutdown()
 
 
+    def test_a_chat_that_python_answers_boots_its_room_when_a_hand_comes_near(self):
+        """🐍 chat_html(python=...) in Chromium: nothing starts until a hand comes near (warm "hover"); then the shared room (a module
+        worker) loads ``pyodide.mjs`` from the runtime, writes the sources, imports the module and runs setup (a {"url"} arrives
+        absolute); ⏳ 🐍 with a gauge, then ✅ 🐍 with what setup said. Each message goes to ``reply`` with chat.context() as keyword
+        arguments; chat.python calls any function. A worker that dies says ⚠️ 🐍, and the next ➤ starts a new one. A stand-in Pyodide
+        (the same loadPyodide, FS, runPython, pyimport and callKwargs) answers here: the real one is the portfolio's test. ``PSWB_GIFS``
+        keeps component-chat-python.gif."""
+        from pysaiyanweboo import component_document
+        pyodide = r"""export async function loadPyodide({indexURL}) {
+  const files = {};
+  const bot = {configure: (url, n) => `${n} 🔎 ${url.split("/").pop()}`,
+    reply: (text) => `<p>🐍 ${text.replace(/[<&]/g, "")}</p>`, files: () => JSON.stringify(Object.keys(files).sort()),
+    die: () => { setTimeout(() => { throw new Error("💥 gone"); }); return new Promise(() => {}); }};   // an uncaught error: the worker is lost
+  bot.reply.callKwargs = (text, kwargs) => `<p>🐍 ${text.replace(/[<&]/g, "")} @ ${kwargs.place}</p>`;
+  return {FS: {mkdirTree() {}, writeFile(path, text) { files[path] = text; }},
+          runPython: (code) => code.includes("sys.version") ? "3.fake" : undefined,
+          pyimport: (name) => { if (name !== "bot" || !("/py/bot.py" in files) || !("/py/pkg/data.py" in files)) throw new Error("ModuleNotFoundError: " + name); return bot; }};
+}
+"""
+        room = {'runtime': './pyodide/', 'sources': 'bot.json', 'module': 'bot', 'setup': ['configure', {'url': 'data/index.json'}, 2]}
+        page_html = component_document('chat', chips=('/help',), placeholder='💬', status='💤 🐍', python=room, document_title='🐍 chat')
+        header = ui.component_parts('chrome', {'tools': {'💬': {'label': 'チャット', 'label_en': 'Chat', 'slot': 'side',
+                                                         'chat': {'status': '💤 🐍', 'python': {**room, 'warm': 'open'}}}}})
+        header_html = ui.render_document(trusted_html=header['html'] + '<main class="ui-page"><h1>🐍</h1></main>', title='🐍 header',
+                                         css=ui.bundled_css() + header['css'])
+        header_html = header_html.replace('</body>', f'<script type="module">{header["js"]}</script></body>')
+        server, origin = serve_pages({'chat.html': page_html, 'header.html': header_html, 'pyodide/pyodide.mjs': pyodide,
+                                      'bot.json': json.dumps({'bot.py': 'def reply(text): ...', 'pkg/data.py': ''})})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    page = browser.new_page(viewport={'width': 392, 'height': 760})
+                    errors, asked = [], []
+                    page.on('pageerror', lambda error: errors.append(str(error)))
+                    page.on('request', lambda request: asked.append(request.url.removeprefix(origin)))
+                    page.goto(origin + '/chat.html')
+                    cam = ui.GifCamera(page)
+                    send, box, line = page.locator('[data-chat-send]'), page.locator('[data-chat-input]'), page.locator('[data-chat-status]')
+                    expect(send).to_have_text('⏳')
+                    page.wait_for_timeout(300)
+                    self.assertNotIn('/pyodide/pyodide.mjs', asked)                              # 💤 no hand yet: nothing loads
+                    expect(line).to_have_text('💤 🐍')
+                    cam.hold(400)
+                    page.locator('[data-chat-chips]').hover()                                   # ✋ near: the room starts
+                    expect(line).to_have_text('✅ 🐍 3.fake · 2 🔎 index.json')
+                    expect(send).to_have_text('➤')
+                    self.assertTrue({'/pyodide/pyodide.mjs', '/bot.json'} <= set(asked))
+                    self.assertEqual(json.loads(page.evaluate("pswbChat.bindChat(document)[0].python('files')")), ['/py/bot.py', '/py/pkg/data.py'])
+                    cam.hold(400)
+                    box.fill('hello')
+                    box.press('Enter')
+                    expect(page.locator('.ui-chat-bot .ui-chat-body p')).to_have_text(['🐍 hello'])
+                    page.evaluate("pswbChat.bindChat(document)[0].context = () => ({place: 'home'})")
+                    box.fill('again')
+                    box.press('Enter')
+                    expect(page.locator('.ui-chat-bot .ui-chat-body p').last).to_have_text('🐍 again @ home')   # chat.context(): keyword arguments
+                    cam.hold(500)
+                    page.evaluate("pswbChat.bindChat(document)[0].python('die').catch(() => {})")   # 💥 the worker goes
+                    expect(line).to_contain_text('⚠️ 🐍')
+                    expect(send).to_have_text('➤')                                              # ➤ starts it again
+                    cam.hold(500)
+                    box.fill('back')
+                    box.press('Enter')
+                    expect(page.locator('.ui-chat-bot .ui-chat-body p').last).to_have_text('🐍 back @ home')
+                    expect(line).to_have_text('✅ 🐍 3.fake · 2 🔎 index.json')
+                    self.assertEqual(asked.count('/pyodide/pyodide.mjs'), 2)
+                    cam.hold(600)
+                    # 💬 the header's chat with warm "open": a hand near 💬 starts nothing; opening it does
+                    page.goto(origin + '/header.html')
+                    asked.clear()
+                    page.locator('.ui-chrome [data-menu=chat] > summary').hover()
+                    page.wait_for_timeout(300)
+                    self.assertNotIn('/pyodide/pyodide.mjs', asked)
+                    page.locator('.ui-chrome [data-menu=chat] > summary').click()
+                    expect(page.locator('.ui-chrome [data-chat-status]')).to_have_text('✅ 🐍 3.fake · 2 🔎 index.json')
+                    page.locator('.ui-chrome [data-chat-input]').fill('hi')
+                    page.locator('.ui-chrome [data-chat-input]').press('Enter')
+                    expect(page.locator('.ui-chrome .ui-chat-bot .ui-chat-body p')).to_have_text(['🐍 hi'])
+                    expect(page.locator('.ui-chrome [data-menu=chat] > summary')).to_have_attribute('data-mark', '✅')
+                    cam.hold(600)
+                    self.assertEqual(errors, [])
+                    gif = ui.encode_gif(cam.shots)
+                    self.assertTrue(gif.startswith(b'GIF89a'))
+                    if os.environ.get('PSWB_GIFS'):
+                        ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-chat-python'])['component-chat-python'].write_bytes(gif)
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
 class SiteChromeBrowserTests(unittest.TestCase):
     """🧰 add_back_nav(chrome=True) on a guide page (what --page --repository writes): the board runs its clock, 🫧 follows the pointer,
     ☰ lists the page's own sections, 🚪 leads to the links, and nothing scrolls sideways on a phone. ``PSWB_GIFS`` keeps site-chrome.gif."""
