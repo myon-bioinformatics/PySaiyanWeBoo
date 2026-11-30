@@ -4046,6 +4046,77 @@ class DoorBrowserTests(unittest.TestCase):
             server.server_close()
 
 
+class ConclusionBrowserTests(unittest.TestCase):
+    """conclusion_html (#269 投稿3-16) in Chromium on a phone (390x844) and a PC (1440x900): a full-width box with a thick starting bar in
+    the theme's colour, a bold title, readable text and title in every theme (warn in its own colour), no overflow, nothing moves."""
+
+    RGB = ("c => { const g = Object.assign(document.createElement('canvas'), {width: 1, height: 1}).getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 1, 1);"
+           " return '#' + [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('') }")
+
+    def test_the_box_is_full_width_and_readable_in_every_theme(self):
+        from pysaiyanweboo import CANDIDATE_THEMES, THEMES, component_document
+        page_html = component_document('conclusion', 'A_conclusion_with_a_long_unbroken_word_' * 4, document_title='Conclusion')
+        warn = ui.conclusion_html(trusted_html='<ul><li>Check the deadline.</li></ul>', title='Caution', tone='warn')
+        page_html = page_html.replace('</main>', f'<p id="before">Body text.</p>{warn}</main>', 1)
+        server, origin = serve_pages({'conclusion.html': page_html})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for viewport, touch in (({'width': 390, 'height': 844}, True), ({'width': 1440, 'height': 900}, False)):
+                        with self.subTest(viewport=viewport):
+                            page = browser.new_page(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/conclusion.html')
+                            boxes = page.locator('.ui-conclusion')
+                            expect(boxes).to_have_count(2)
+                            expect(page.get_by_role('note', name='Caution')).to_have_count(1)
+                            main = page.locator('#before').bounding_box()
+                            for i in (0, 1):
+                                box = boxes.nth(i).bounding_box()
+                                self.assertAlmostEqual(box['width'], main['width'], delta=1)              # full width of the text column
+                            gap = boxes.nth(1).bounding_box()['y'] - main['y'] - main['height']
+                            self.assertGreaterEqual(gap, 23)                                              # set apart from the body text
+                            style = boxes.nth(0).evaluate("b => { const s = getComputedStyle(b); return [s.borderLeftWidth, s.borderTopWidth,"
+                                                          " getComputedStyle(b.querySelector('strong')).fontWeight,"
+                                                          " b.lastElementChild.getBoundingClientRect().bottom - b.getBoundingClientRect().bottom,"
+                                                          " b.firstElementChild.getBoundingClientRect().top - b.getBoundingClientRect().top,"
+                                                          " parseFloat(getComputedStyle(b.firstElementChild).fontSize) / parseFloat(getComputedStyle(b.lastElementChild).fontSize)] }")
+                            self.assertEqual(style[:2], ['6px', '1px'])
+                            page.evaluate("document.documentElement.dir = 'rtl'")                      # the bar is on the starting edge
+                            self.assertEqual(boxes.nth(0).evaluate("b => [getComputedStyle(b).borderRightWidth, getComputedStyle(b).borderLeftWidth]"), ['6px', '1px'])
+                            page.evaluate("document.documentElement.dir = 'ltr'")
+                            self.assertGreaterEqual(int(style[2]), 700)
+                            self.assertLess(abs(style[3] + 1 + 12), 1)                                    # no stray margin under the body ...
+                            self.assertLess(abs(style[4] - 1 - 12), 1)                                    # ... or over the title
+                            self.assertAlmostEqual(style[5], 1.05, places=2)                              # the title a little larger
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), viewport['width'])
+                            self.assertEqual(page.evaluate('document.getAnimations().length'), 0)
+                            for theme in (*THEMES, *CANDIDATE_THEMES):
+                                page.evaluate('t => document.body.dataset.uiTheme = t', theme)
+                                seen = []
+                                for i in (0, 1):
+                                    fg, title, bg, bar, accent, page_bg = boxes.nth(i).evaluate(
+                                        f"b => {{ const rgb = {self.RGB}, s = getComputedStyle(b), d = getComputedStyle(document.body);"
+                                        " return [rgb(s.color), rgb(getComputedStyle(b.querySelector('strong')).color), rgb(s.backgroundColor),"
+                                        " rgb(s.borderLeftColor), rgb(d.getPropertyValue(b.dataset.uiTone ? '--ui-danger' : '--ui-accent')),"
+                                        " rgb(d.backgroundColor)] }")
+                                    self.assertGreaterEqual(contrast_ratio(fg, bg), 4.5, (theme, i, fg, bg))
+                                    self.assertGreaterEqual(contrast_ratio(title, bg), 4.5, (theme, i, title, bg))
+                                    self.assertEqual(bar, accent, (theme, i))                             # the bar is the theme's colour
+                                    self.assertNotEqual(bg, page_bg, (theme, i))                         # with a wash behind the text
+                                    seen.append(bar)
+                                self.assertNotEqual(seen[0], seen[1], theme)                              # warn has its own colour
+                            self.assertEqual(errors, [])
+                            page.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
 class StudioBrowserTests(unittest.TestCase):
     """The composition studio in Chromium: every rule equals Python's, and the controls drive them."""
 

@@ -6874,6 +6874,7 @@ def args_for(name):
             "progress": (("Copy",), {"id": "copy", "value": 3, "maximum": 10}),
             "table": (({"columns": ["page", "chromium"], "rows": [["index", {"text": "pass", "status": "pass"}]], "row_headers": True},), {}),
             "steps": (({"key": "demo/run", "steps": [{"id": "run", "title": "Run", "command": "python3 -S demo.py", "expect": "42"}]},), {}),
+            "conclusion": (("Ship it.",), {}),
             "tabs": (([("About", "<p>a</p>"), ("Skills", "<p>b</p>")],), {"id": "profile"}),
             "carousel": (([{"src": "a.svg", "alt": "A"}, {"src": "b.svg", "alt": "B"}],), {"label": "Photos"}),
             "toolbar": ((_TOOLBAR,), {"candidates_id": "cands"}),
@@ -7149,6 +7150,27 @@ def test_confirm_is_a_button_and_a_sheet_with_confirm_and_cancel():
     assert "innerHTML" not in module
     assert ui.COMPONENTS["confirm"] == {"html": "confirm_html", "css": ("sheet.css", "confirm.css"), "js": ("sheet.js", "confirm.js")}
 
+
+
+def test_a_conclusion_box_has_a_title_and_a_body():
+    """📌 conclusion_html (#269 投稿3-16): a bold title line and an escaped paragraph or trusted HTML, a note named by its title."""
+    assert ui.conclusion_html("Ship <it>.") == (
+        '<div class="ui-conclusion" role="note" aria-label="Conclusion"><p class="ui-conclusion-title"><strong>Conclusion</strong></p>'
+        '<p>Ship &lt;it&gt;.</p></div>')
+    assert ui.conclusion_html(trusted_html="<ul><li>a</li></ul>", title='まとめ "1" <b>', tone="warn") == (
+        '<div class="ui-conclusion" role="note" aria-label="まとめ &quot;1&quot; &lt;b&gt;" data-ui-tone="warn">'
+        '<p class="ui-conclusion-title"><strong>まとめ &quot;1&quot; &lt;b&gt;</strong></p><ul><li>a</li></ul></div>')
+    parts = ui.component_parts("conclusion", "x")
+    assert parts["css"] == ui.css_source("conclusion.css") and parts["js"] == "" and "animation" not in parts["css"]
+
+
+@pytest.mark.parametrize("args,kwargs,word", [
+    (("t",), {"trusted_html": "<b>t</b>"}, "not both"), (("t",), {"tone": "info"}, "tone"), ((), {}, "needs text"), (("",), {"trusted_html": ""}, "needs text"),
+    (("t",), {"title": ""}, "title is nonempty"), (("t",), {"title": "  "}, "title is nonempty"), (("t",), {"title": None}, "title is nonempty"),
+])
+def test_a_conclusion_box_refuses(args, kwargs, word):
+    with pytest.raises(ValueError, match=re.escape(word)):
+        ui.conclusion_html(*args, **kwargs)
 
 
 def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():

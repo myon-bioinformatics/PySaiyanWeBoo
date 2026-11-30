@@ -3248,6 +3248,32 @@ if(typeof document!=="undefined")bindSwitchKeys();
 """
 
 
+def conclusion_html(text: str = "", *, trusted_html: str | None = None, title: str = "Conclusion", tone: str = "accent") -> str:
+    """📌 A conclusion box that closes a post (#269 投稿3-16): a bold ``title`` line and the body — escaped ``text`` or ``trusted_html``
+    (a list, a card, a link). conclusion.css draws a thick bar on the starting edge and a light wash of the theme's accent (``tone="warn"``:
+    ``--ui-danger``) behind readable text in every theme; it takes the full width on a phone and a PC. ``role="note"`` named by the title.
+    CSS only, nothing moves."""
+    if trusted_html is not None and text:
+        raise ValueError("pass either text or trusted_html, not both")
+    if not text and not trusted_html:
+        raise ValueError("a conclusion needs text or trusted_html")
+    if not isinstance(title, str) or not title.strip():
+        raise ValueError("a conclusion title is nonempty text")
+    if tone not in ("accent", "warn"):
+        raise ValueError('a conclusion tone is "accent" or "warn"')
+    body = f"<p>{escape(text)}</p>" if trusted_html is None else trusted_html
+    warn = ' data-ui-tone="warn"' if tone == "warn" else ""
+    return (f'<div class="ui-conclusion" role="note" aria-label="{escape(title, quote=True)}"{warn}>'
+            f'<p class="ui-conclusion-title"><strong>{escape(title)}</strong></p>{body}</div>')
+
+
+_CSS["conclusion.css"] = (
+    "@layer components{.ui-conclusion{--ui-conclusion:var(--ui-accent);background:color-mix(in srgb,var(--ui-conclusion) 10%,var(--ui-bg));"
+    "border:1px solid var(--ui-conclusion);border-inline-start-width:.4rem;border-radius:var(--ui-radius);padding:.75rem 1rem;margin:1.5rem 0;overflow-wrap:anywhere}"
+    ".ui-conclusion[data-ui-tone=warn]{--ui-conclusion:var(--ui-danger)}"
+    ".ui-conclusion-title{margin:0 0 .35rem;font-size:1.05em}.ui-conclusion>:last-child{margin-bottom:0}}\n")
+
+
 def details(summary: str, text: str = "", *, open: bool = False, trusted_html: str | None = None) -> str:
     """Native disclosure, without JS. Pass renderer output via trusted_html explicitly."""
     body = f'<pre class="ui-output">{escape(text)}</pre>' if trusted_html is None else trusted_html
@@ -6785,6 +6811,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "journal": {"html": "journal_html", "css": ("journal.css",), "js": ("journal.js",)},
     "rows": {"html": "rows_html", "css": ("rows.css",), "js": ("rows.js",)},
     "mcp": {"html": "mcp_html", "css": ("mcp.css",), "js": ("mcp.js",)},
+    "conclusion": {"html": "conclusion_html", "css": ("conclusion.css",), "js": ()},
     "screens": {"html": "screens_html", "css": ("screens.css",), "js": ("screens.js",)},
     "patterns": {"html": "patterns_html", "css": ("patterns.css",), "js": ("patterns.js",)},
     "imagestudio": {"html": "imagestudio_html", "css": ("imagestudio.css",), "js": ("imagestudio.js",)},
