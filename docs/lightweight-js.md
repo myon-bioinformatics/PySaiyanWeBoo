@@ -153,7 +153,7 @@ Python remains the default. Deno is a candidate for concrete JS/TS reuse or asse
 preparation needs, not a required browser launcher or a duplicate HTML reader.
 See [Deno scope and real HTML/DOM evidence](deno-tooling-candidate.md).
 
-## Shared source links and view switching
+## Shared source links
 
 `navigation.js` is a dependency-free first-party UMD module (also usable as a
 side-effect ES module). It never fetches URLs or writes storage. Python emits
@@ -161,25 +161,37 @@ escaped controls in one call; the consumer pins/copies the module and opts in:
 
 ```sh
 python -S -c 'from pysaiyanweboo import source_link; print(source_link("source-url"))'
-python -S -c 'from pysaiyanweboo import view_tabs; print(view_tabs((("home","Home"),("wiki","Wiki"))))'
 ```
 
 Pair `source_link()` with a caller-authored input whose id matches `input_id`.
 `shared_scripts("./vendor/pswb", names=("navigation.js",))` emits the local
 module link; `render_document` remains JS-free by default. Loading the module
-binds declared `data-ui-source-for` links and `data-ui-view`/`data-ui-nav` panels.
+binds declared `data-ui-source-for` links (and a route table, below).
 Only an explicit link click navigates. Empty, credentialed, non-HTTP(S), whitespace
 and backslash-containing URLs are rejected. New tabs use noopener/noreferrer.
 Normal remote navigation is distinct from browser fetch, proxying, raw source
 capture, and same-input extraction reuse.
 
-For existing markup, `pswbNavigation.bindSourceLink(input, anchor)` and
-`pswbNavigation.bindViews(window, {viewAttribute: "data-pages-view",
-navAttribute: "data-pages-nav"})` are single-call
-JS bindings. Duplicate binding returns the existing handle; `destroy()` removes
-its event listeners. View names come from declared panels; unknown hashes fall
-back to home (the hash is the only address of a view). `openExternalURL(url, window)` supplies the same HTTP(S) validation
+For existing markup, `pswbNavigation.bindSourceLink(input, anchor)` is a single-call
+JS binding. Duplicate binding returns the existing handle; `destroy()` removes
+its event listeners. `openExternalURL(url, window)` supplies the same HTTP(S) validation
 and new-tab policy to existing buttons.
+
+### 🗂️ Views: one way to switch
+
+`views.js` is the one view switcher, for `views_html` pages and for plain sections alike:
+
+```sh
+python -S -c 'from pysaiyanweboo import view_tabs; print(view_tabs((("queue","📥 Queue"),("done","✅ Done"))))'
+```
+
+Pair `view_tabs()` with `<section id="queue" data-ui-view>` panels and load `views.js`
+(`shared_scripts(base, names=("views.js",))`, a module): it binds the page once. The hash is the only
+address of a view; the first section (or `#home`) shows by default (also for a page opened at an unknown hash;
+later, an unknown hash keeps the open view), a `#section` inside a view opens that view, and the open view's tab gets `aria-current="page"`.
+A section's `data-title` becomes the page title while it is open.
+
+![🗂️ view_tabs + sections + views.js on a phone: Queue, Done, Rules, a #section and an unknown hash](demo/component-view-tabs.gif)
 
 ### Route tables: move by emoji or name, offline and online
 

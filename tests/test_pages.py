@@ -7553,7 +7553,8 @@ def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
         ui.views_html([{"source": "tools/#a", "document": ""}, {"source": "tools/#a", "document": ""}])
     assert ui.view_name("tools/a/b/index.html") == "a-b" and ui.view_name("guide/x.html", at="guide/index.html") == "x"
     parts = ui.component_parts("views", [{"source": "tools/#a", "document": "<p>a</p>"}])
-    assert ".ui-view-frame{" in parts["css"] and parts["js"].rstrip().endswith("bindViews();") and "export function bindViews()" in parts["js"]
+    assert ".ui-view-frame{" in parts["css"] and "export function bindViews()" in parts["js"]
+    assert parts["js"].rstrip().endswith('if(typeof document==="object"&&document.querySelector("[data-ui-view]"))bindViews();')   # 🔁 binds on load
     assert "document.dispatchEvent(new CustomEvent('ui-chrome-view'" in parts["js"] and "'ui-view-frame'" in parts["js"]
 
 
@@ -8227,16 +8228,13 @@ class ControlsTests(unittest.TestCase):
 
 @pytest.mark.skipif(not node26(), reason="run_node requires Node 26+")
 def test_node_navigation_contract():
-    # navigation.js in Node: URL checks, views, the route table (the same cases as pysaiyanweboo.route_table) and bindRouteTable on a fake window.
+    # navigation.js in Node: URL checks, the route table (the same cases as pysaiyanweboo.route_table) and bindRouteTable on a fake window.
     navigation_js = r"""const assert=require('node:assert/strict');
 const ui=require('./js/navigation.js');
 assert.equal(ui.sourceURL('https://example.test/a'),'https://example.test/a');
 for(const value of ['javascript:alert(1)','data:text/html,x','ftp://example.test/','https://u:p@example.test/','https://example.test/ bad','https://example.test\\bad','//example.test/',''])assert.throws(()=>ui.sourceURL(value));
 let opened;const win={open:(...args)=>opened=args};ui.openExternalURL('https://example.test/',win);assert.deepEqual(opened,['https://example.test/','_blank','noopener,noreferrer']);
-const views=['home','wiki','pixiv'];
-assert.equal(ui.viewFromLocation('#pixiv',views,'home'),'pixiv');
-assert.equal(ui.viewFromLocation('#wiki?title=A',views,'home'),'wiki');
-assert.equal(ui.viewFromLocation('#bad',views,'home'),'home');
+assert.equal(ui.bindViews,undefined);assert.equal(ui.viewFromLocation,undefined);   // 🗂️ views switch with views.js only
 
 // Route table: shared cases with pysaiyanweboo.route_table (tests/fixtures/route_table_cases.json).
 const cases=require(REPO+'/tests/fixtures/route_table_cases.json');
@@ -8272,10 +8270,13 @@ def test_source_link_is_escaped_and_explicit():
     assert '&lt;script&gt;bad&lt;/script&gt;' in html
     with pytest.raises(ValueError):ui.source_link('bad" onclick="bad')
 def test_view_tabs_escape_labels_and_reject_ambiguous_views():
-    html=ui.view_tabs((('home','Home'),('wiki','<Wiki>')))
-    assert 'data-ui-nav="wiki"' in html and '&lt;Wiki&gt;' in html
+    html=ui.view_tabs((('queue','Queue'),('wiki','<Wiki>')))
+    assert html.startswith('<nav aria-label="Views"><a class="ui-button" href="#queue" data-ui-nav="queue">')
+    assert 'data-ui-nav="wiki"' in html and '&lt;Wiki&gt;' in html and 'data-ui-default-view' not in html
     with pytest.raises(ValueError):ui.view_tabs((('home','A'),('home','B')))
-    with pytest.raises(ValueError):ui.view_tabs((('wiki','A'),))
+    with pytest.raises(ValueError):ui.view_tabs(())
+    with pytest.raises(TypeError):ui.view_tabs((('home','A'),),default_view='home')   # 🗑️ the first section (or #home) is the default
+    assert ui.shared_scripts('.',names=('views.js',))==('./js/views.js',)
 def test_navigation_module_remains_opt_in():
     assert 'navigation.js' not in ui.render_document('A')
     assert ui.shared_scripts('.',names=('navigation.js',))==('./js/navigation.js',)
