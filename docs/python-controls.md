@@ -15,13 +15,14 @@ nonzero exit results, and `subprocess.TimeoutExpired` with raw byte output.
 | --- | --- |
 | `button("実行")` | `type=button` by default; use `type="submit"` inside a form |
 | `busy_html("読み込み中…", trusted_html=region)` | Busy indicator for any region: a `role="status"` line beside an `aria-busy` region (a still ⏳, no spin); `busy.js` `setBusy(box, on, text?)` or a `ui-busy` event (`detail: {busy, text}`) |
-| `progress_html("書き出し", id="export", value=3, maximum=8)` | Labelled native `<progress>` (`role="progressbar"`); `value=None` is indeterminate; "3 / 8" beside it as given, never rounded; `busy.js` `setProgress(box, value, max?)` or a `ui-progress` event (`detail: {value, max}`) |
+| `progress_html("書き出し", id="export", value=3, maximum=8)` | Labelled native `<progress>` (`role="progressbar"`); `shape="bar"` (default) or `shape="ring"` (a circle); `value=None` is indeterminate (a still dashed ring plus `indeterminate`, default 不定, not a partial arc); "3 / 8" beside it as given, never rounded; `busy.js` `setProgress(box, value, max?)` or a `ui-progress` event (`detail: {value, max}`) |
 | `select((("a", "項目A"),), id="choice", label="選択")` | Native keyboard-accessible dropdown |
-| `input_field(id="query", label="検索", type="search")` | Labeled input |
+| `input_field(id="query", label="検索", type="search", error="形式が違います")` | Labeled input; `error` sets `aria-invalid` and a message next to the field, linked with `aria-describedby` (no shake); `input.js` `setInputError(input, message)` or a `ui-input-error` event (`detail: {message}`) |
 | `textarea(id="source", label="原文")` | Multiline text |
 | `checkbox("有効", id="enabled")` | Native checked state |
 | `switch_html("通知", id="notify")` | On/off switch: a native checkbox with `role="switch"` (its checked state is the `aria-checked`), on/off words beside it; tap, click and Space work without JS, `switch.js` adds Enter (`component_parts("switch", ...)`) |
 | `badge("新着")` | Tag / badge element (`.ui-tag`) |
+| `count_badge_html("🔔", 3, label="通知")` | Icon with a count badge: the count as given (never rounded or capped); the accessible name is `name` (default `{label}、{count}件`) |
 | `revision_html("100", "120")` | Old value struck through (`<del>`) and the new value (`<ins>`); visually hidden 旧/新 labels so a screen reader tells them apart (a space between del and ins) |
 | `card("本文", title="見出し", heading_level=2)` | Card container element (`.ui-card`); `heading_level` 1-6 sets the title tag; `text` and `trusted_html` are mutually exclusive |
 | `skeleton_html(lines=3, media=True)` | Loading placeholder that keeps the outline (text-line bars, an optional 16:9 block): `aria-busy`, a visually hidden label, `aria-hidden` bars, no shimmer; replace it with the content. CSS only |

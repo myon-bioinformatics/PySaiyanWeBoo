@@ -753,6 +753,54 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
     const c = document.createElement("canvas"); c.width = w; c.height = h; return c;
   }
 
+  /** Frame indices for a playback order: "forward" 0…n−1, "reverse" n−1…0, "pingpong" 0…n−1 and back n−2…1, so the loop never shows
+   *  an end twice in a row. Python's gif_frame_order is the reference. */
+  function frameOrder(n, order) {
+    if (!Number.isInteger(n) || n < 0) throw new Error("frameOrder needs a frame count");
+    const forward = Array.from({length: n}, (_, i) => i);
+    if (order === undefined || order === "forward") return forward;
+    if (order === "reverse") return forward.reverse();
+    if (order === "pingpong") return forward.concat(forward.slice(1, -1).reverse());
+    throw new Error(`unknown frame order: ${order}`);
+  }
+
+  // ---- pointer overlay: any picture, SVG or text (emoji) drawn over the frames; the presets are only data ------------------------------
+  const xml = text => String(text).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
+  const POINTERS = {
+    finger: {asset: () => ({text: "👆", hotspot: [0.4, 0]})},
+    arrow: {asset: () => ({svg: '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><path d="M3 3 L44 20 L26 26 L20 44 Z"'
+      + ' fill="#ff6f00" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg>', hotspot: [0.0625, 0.0625]})},
+    callout: {asset: label => {
+      const text = Array.from(String(label || "")).slice(0, 40).join(""), w = Math.max(64, 24 + 18 * Array.from(text).length);
+      return {hotspot: [2 / w, 62 / 64], svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="64" viewBox="0 0 ${w} 64"><path d="M2 2 H${w - 2} V44 H26 L2 62 L12 44 H2 Z"`
+        + ` fill="#263238" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><text x="12" y="30" font-size="18" fill="#fff"`
+        + ` font-family="${xml(FONT)}">${xml(text)}</text></svg>`};
+    }},
+  };
+  const svgImage = svg => new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img); img.onerror = () => reject(new Error("the pointer SVG did not load"));
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  });
+
+  /** A pointer ready to draw from {preset: "finger"|"arrow"|"callout", label} (or the preset name), {svg: "<svg…>"}, {image: a Blob,
+   *  File, ImageBitmap, canvas or <img>} or {text: "👆"}; also hotspot [hx, hy] (0..1 of the asset: the point that touches x, y),
+   *  size (its height in px, default 48), x and y (0..1 of the picture, default its centre). An already resolved pointer passes through. */
+  async function pointerAsset(spec) {
+    const s = typeof spec === "string" ? {preset: spec} : {...spec};
+    if (s.preset) {
+      const p = POINTERS[s.preset];
+      if (!p) throw new Error(`unknown pointer preset: ${s.preset}`);
+      const made = p.asset(s.label);
+      Object.assign(s, made, {hotspot: s.hotspot || made.hotspot});
+    }
+    if (s.svg) s.image = await svgImage(s.svg);
+    else if (typeof Blob === "function" && s.image instanceof Blob) s.image = await createImageBitmap(s.image);
+    if (!s.image && !s.text) throw new Error("a pointer needs an image, an SVG, a text or a preset");
+    return {image: s.image || null, text: s.image ? "" : String(s.text), hotspot: s.hotspot || [0, 0], size: s.size || 48,
+            x: s.x === undefined ? 0.5 : s.x, y: s.y === undefined ? 0.5 : s.y};
+  }
+
   /** Frames of width x (caption + height): an image (or a rectangle of it) fitted under a caption bar. */
   class Composer {
     constructor(opts) {
@@ -787,7 +835,7 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
     }
 
     /** ImageData of one frame: rect of img (default all of it) fitted into the area — enlarged only up to maxScale —
-     *  centred on the background under the caption; outline (image px) drawn as a 2 px frame. */
+     *  centred on the background under the caption; outline (image px) drawn as a 2 px frame; pointer (a pointerAsset) on top. */
     frame(img, opts) {
       const o = opts || {}, W = this.width, H = this.height, C = this.caption, g = this.ctx;
       const rect = o.rect || {x: 0, y: 0, w: img.width, h: img.height};
@@ -815,6 +863,15 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
         g.strokeRect(ox + (b.x - rect.x) * k - 1, oy + (b.y - rect.y) * k - 1, b.w * k + 2, b.h * k + 2);
         g.restore();
       }
+      if (o.pointer) {   // its hotspot on (x, y) of the picture; it may stick out of the picture but not into the caption
+        const p = o.pointer, h = p.size;
+        g.save(); g.beginPath(); g.rect(0, C, W, H); g.clip();
+        g.font = `${h}px ${FONT}`; g.textBaseline = "top"; g.fillStyle = this.outline;
+        const w = p.image ? h * p.image.width / p.image.height : g.measureText(p.text).width;
+        const x = ox + p.x * dw - p.hotspot[0] * w, y = oy + p.y * dh - p.hotspot[1] * h;
+        if (p.image) g.drawImage(p.image, x, y, w, h); else g.fillText(p.text, x, y);
+        g.restore();
+      }
       return g.getImageData(0, 0, W, H + C);
     }
 
@@ -835,7 +892,7 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
   }
 
   /** Composer + Encoder behind one call per batch: items are
-   *   {png?, cssWidth?, patch?: {png, x, y}, caption, ok, delay, group}            a frame (no png: the last image again)
+   *   {png?, cssWidth?, patch?: {png, x, y}, caption, ok, delay, group, pointer?}  a frame (no png: the last image again; pointer: pointerAsset's spec)
    *   {zoom: {x, y, w, h} or {x, y, width, height}, png?, cssWidth?, steps, ms, hold, pad, maxScale, caption, ok}   a zoom onto a CSS-px rectangle
    * so a caller that saw an identical screenshot sends no image at all. */
   class Recorder {
@@ -859,7 +916,8 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
           img = this.composer.patched(this.base, await this.composer.image(it.patch.png), Math.round(it.patch.x * dpr), Math.round(it.patch.y * dpr));
           this.stats.patches++;
         }
-        this.encoder.add(this.composer.frame(img, {caption: it.caption, ok: it.ok}), it.delay || 0, {group: it.group || 0});
+        const pointer = it.pointer ? await pointerAsset(it.pointer) : null;
+        this.encoder.add(this.composer.frame(img, {caption: it.caption, ok: it.ok, pointer}), it.delay || 0, {group: it.group || 0});
       }
       return {stored: this.encoder.frames.length, merged: this.encoder.merged, ...this.stats};
     }
@@ -884,7 +942,8 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
   }
 
   /** 🎞 gif_maker_html's [data-ui-gif-maker]: the images the visitor picks become one looping GIF, made and kept in the page
-   *  (nothing is sent or stored); the size, the delay and an optional file-name caption come from its controls. */
+   *  (nothing is sent or stored); the size, the delay, an optional file-name caption, the playback order (forward, reverse,
+   *  pingpong) and an optional pointer (a preset or the visitor's own picture, at X%, Y% of every frame) come from its controls. */
   function bindMaker(scope) {
     const doc = scope || (typeof document === "object" ? document : null);
     if (!doc) return [];
@@ -901,10 +960,15 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
         const picked = [...files.files], unit = box.dataset.uiGifUnit || "";
         if (!picked.length) { say(box.dataset.uiGifEmpty || "📂"); return; }
         const [width, height] = $("size").value.split("x").map(Number), delay = Number($("delay").value), named = $("names").checked;
+        const kind = $("pointer").value, own = $("pointer-file").files[0];
+        if (kind === "custom" && !own) { say(box.dataset.uiGifPointerEmpty); return; }
         say(`⏳ ${picked.length}${unit}…`);
         try {
-          const recorder = new Recorder({width, height, caption: named ? 32 : 0}), frames = [];
-          for (const file of picked) frames.push({png: await png(file), caption: named ? file.name : "", ok: true, delay});
+          const recorder = new Recorder({width, height, caption: named ? 32 : 0}), frames = [], pngs = [];
+          const pointer = kind === "none" ? null : await pointerAsset({...(kind === "custom" ? {image: own} : {preset: kind, label: $("pointer-label").value}),
+            size: Math.round(Math.min(width, height) / 6), x: Number($("pointer-x").value) / 100, y: Number($("pointer-y").value) / 100});
+          for (const file of picked) pngs.push(await png(file));
+          for (const i of frameOrder(picked.length, $("order").value)) frames.push({png: pngs[i], caption: named ? picked[i].name : "", ok: true, delay, pointer});
           await recorder.add(frames);
           const bytes = fromBase64(recorder.encodeBase64({}).gif);
           if (url) URL.revokeObjectURL(url);
@@ -917,7 +981,7 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
     });
   }
 
-  const api = {MIN_DELAY_CS, FONT, Encoder, Composer, Recorder, palette, lzw, assemble, bitsFor, fromBase64, toBase64, bindMaker};
+  const api = {MIN_DELAY_CS, FONT, POINTERS, Encoder, Composer, Recorder, palette, lzw, assemble, bitsFor, fromBase64, toBase64, bindMaker, frameOrder, pointerAsset};
   if (typeof module === "object" && module.exports) module.exports = api;
   root.UiGif = api;
   if (typeof document === "object" && document.querySelector) {   // a page with a maker binds it once the markup is there
@@ -1067,7 +1131,7 @@ _CSS = {
         "@media(prefers-reduced-motion:reduce){.ui-shell-main{scroll-behavior:auto}}"
         "}"
     ),
-    "tokens.css": r""":root{--ui-bg:#0d1117;--ui-panel:#101820;--ui-fg:#d1f7c4;--ui-muted:#8b949e;--ui-border:#58a6ff;--ui-accent:#7ee787;--ui-danger:#cf222e;--ui-radius:0;--ui-text:16px;--ui-space:1rem;--ui-max:960px;--ui-font:Meiryo,メイリオ,sans-serif;--ui-font-mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace}
+    "tokens.css": r""":root{--ui-bg:#0d1117;--ui-panel:#101820;--ui-fg:#d1f7c4;--ui-muted:#8b949e;--ui-border:#58a6ff;--ui-accent:#7ee787;--ui-danger:#f85149;--ui-radius:0;--ui-text:16px;--ui-space:1rem;--ui-max:960px;--ui-font:Meiryo,メイリオ,sans-serif;--ui-font-mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace}
 """,
     "base.css": r"""@layer base{*{box-sizing:border-box}body{margin:0;background:var(--ui-bg);color:var(--ui-fg);font:var(--ui-text)/1.6 var(--ui-font)}pre,code,kbd,samp{font-family:var(--ui-font-mono)!important}.ui-page{max-width:var(--ui-max);margin:auto;padding:var(--ui-space)}.ui-title,.ui-card{overflow-wrap:anywhere}a{color:inherit}.ui-print-only{display:none}@media print{body{background:#fff;color:#000}.ui-page{max-width:none;padding:0}.ui-no-print{display:none}.ui-print-only{display:block}a{text-decoration:none}}@media(prefers-reduced-motion:reduce){*,::before,::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}}""",
     "components.css": r"""@layer components{.ui-panel,.ui-card{background:var(--ui-panel);border:1px solid var(--ui-border);padding:var(--ui-space);margin:var(--ui-space) 0;border-radius:var(--ui-radius)}.ui-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.75rem}.ui-tag{display:inline-block;border:1px solid var(--ui-border);padding:.1rem .4rem}.ui-button,.ui-input,.ui-elements button,.ui-elements select,.ui-elements textarea,.ui-elements input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]){font:inherit;background:var(--ui-panel);color:var(--ui-fg);border:1px solid var(--ui-border);padding:.6rem;border-radius:var(--ui-radius)}.ui-button,.ui-elements button{cursor:pointer}.ui-button:hover,.ui-elements button:hover{border-color:var(--ui-accent)}.ui-button:disabled,.ui-elements button:disabled{opacity:.4;cursor:default}.ui-elements input[type=range],.ui-elements input[type=checkbox],.ui-elements input[type=radio]{accent-color:var(--ui-accent)}.ui-elements label{color:var(--ui-muted)}.ui-muted{color:var(--ui-muted)}.ui-back{margin:0 0 8px;font-size:.875rem}.ui-back .ui-links{margin:0}.ui-back a{color:var(--ui-muted);text-decoration:none}.ui-back a:hover,.ui-back a:focus-visible{color:var(--ui-accent);text-decoration:underline}.ui-output{font:inherit;white-space:pre-wrap;overflow:auto;background:#d8dee4;color:#161b22;border:1px solid #8c959f;border-radius:4px;padding:.75rem}pre code,.ui-output code{font-family:inherit;color:inherit}pre.ui-output code{background:transparent}@media(max-width:480px){.ui-page{padding:.75rem}.ui-grid{grid-template-columns:minmax(0,1fr)}.ui-card,.ui-panel{margin:.75rem 0;padding:.75rem}}.ui-lightbox{border:1px solid var(--ui-border);background:var(--ui-panel);color:var(--ui-fg);padding:1rem;max-width:min(96vw,960px);max-height:96vh;border-radius:var(--ui-radius)}.ui-lightbox::backdrop{background:rgba(0,0,0,.72)}.ui-lightbox img{display:block;max-width:100%;max-height:calc(96vh - 8rem);margin:auto}.ui-lightbox-bar{display:flex;gap:.5rem;justify-content:space-between;margin-top:.75rem}body:has(.ui-lightbox[open]){overflow:hidden}.ui-table,.ui-elements table{border-collapse:collapse;width:100%}.ui-table th,.ui-table td,.ui-elements th,.ui-elements td{border-bottom:1px solid var(--ui-border);padding:.25rem .5rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}.ui-table th,.ui-elements th{color:var(--ui-muted);font-weight:500}.ui-table caption,.ui-elements caption{text-align:left;color:var(--ui-muted);padding:.25rem 0}.ui-pass{color:var(--ui-accent)}.ui-fail{color:var(--ui-danger)}.ui-changed{background:color-mix(in srgb,var(--ui-accent) 18%,transparent)}.ui-tag.ui-pass{border-color:var(--ui-accent)}.ui-tag.ui-fail{border-color:var(--ui-danger)}}
@@ -1102,6 +1166,7 @@ body[data-ui-theme="github-like"]{
   --ui-muted:#59636e;
   --ui-border:#d0d7de;
   --ui-accent:#0969da;
+  --ui-danger:#cf222e;
 }
 body[data-ui-theme="github-like"] .ui-panel,
 body[data-ui-theme="github-like"] .ui-card{
@@ -1125,7 +1190,7 @@ body[data-ui-theme="github-like"] .ui-tag{
 """,
     "themes/terminal.css": r"""/* terminal: glyphs for the token-only terminal palette in tokens.css (# titles, [tags], > buttons, dark output). */
 @layer theme{body[data-ui-theme="terminal"] .ui-title::before{content:"# ";color:var(--ui-accent)}body[data-ui-theme="terminal"] .ui-tag:not(.ui-pass,.ui-fail)::before{content:"["}body[data-ui-theme="terminal"] .ui-tag:not(.ui-pass,.ui-fail)::after{content:"]"}body[data-ui-theme="terminal"] .ui-button::before{content:"> ";color:var(--ui-accent)}body[data-ui-theme="terminal"] .ui-button:hover{border-color:var(--ui-accent)}body[data-ui-theme="terminal"] .ui-output{background:#05080a;color:var(--ui-fg);border:1px solid var(--ui-border);border-radius:0}body[data-ui-theme="terminal"] .ui-panel,body[data-ui-theme="terminal"] .ui-card{box-shadow:none}}""",
-    "themes/modern.css": r"""@layer theme{body[data-ui-theme="modern"]{color-scheme:dark}body[data-ui-theme="modern"] .ui-title::before,body[data-ui-theme="modern"] .ui-card>h2::before{content:"> ";color:var(--ui-accent)}body[data-ui-theme="modern"] .ui-panel,body[data-ui-theme="modern"] .ui-card{background:var(--ui-panel);box-shadow:4px 4px 0 rgba(88,166,255,.16)}body[data-ui-theme="modern"] .ui-tag:not(.ui-pass,.ui-fail)::before{content:"#";color:var(--ui-accent)}}""",
+    "themes/modern.css": r"""@layer theme{body[data-ui-theme="modern"]{color-scheme:dark;--ui-danger:#f85149}body[data-ui-theme="modern"] .ui-title::before,body[data-ui-theme="modern"] .ui-card>h2::before{content:"> ";color:var(--ui-accent)}body[data-ui-theme="modern"] .ui-panel,body[data-ui-theme="modern"] .ui-card{background:var(--ui-panel);box-shadow:4px 4px 0 rgba(88,166,255,.16)}body[data-ui-theme="modern"] .ui-tag:not(.ui-pass,.ui-fail)::before{content:"#";color:var(--ui-accent)}}""",
 }
 _CSS["records.css"] = ("@layer components{.ui-records table.ui-table{margin:8px 0}.ui-records .ui-table th,.ui-records .ui-table td{border:thin solid var(--ui-border);padding:8px}"
                        ".ui-records .ui-table caption{font-weight:600;padding:8px 0}.ui-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin:8px 0}"
@@ -1447,24 +1512,51 @@ def gif_recorder_document(*, title: str = "web_ui GIF recorder") -> str:
     return render_document(trusted_html="<main></main>" + classic_script(js_source("gif.js")), title=title, css="")
 
 
+GIF_ORDERS = {"forward": "▶ 順再生", "reverse": "◀ 逆再生", "pingpong": "🔁 往復"}
+
+
+def gif_frame_order(n: int, order: str = "forward") -> list[int]:
+    """🔁 Frame indices for a playback order (#269 idea B): ``forward`` 0…n−1, ``reverse`` n−1…0, ``pingpong`` 0…n−1 and back n−2…1, so a
+    looping GIF never shows an end twice in a row. gif.js's ``frameOrder`` gives the same."""
+    if type(n) is not int or n < 0:
+        raise ValueError("a frame count is a non-negative integer")
+    if order not in GIF_ORDERS:
+        raise ValueError(f"a GIF order is one of {', '.join(GIF_ORDERS)}")
+    forward = list(range(n))
+    return forward[::-1] if order == "reverse" else forward + forward[-2:0:-1] if order == "pingpong" else forward
+
+
 def gif_maker_html(*, id: str = "gif", sizes: Sequence[str] = ("240x432", "320x240", "480x360", "640x480", "392x704"),
                    size: str = "480x360", delays: Sequence[int] = (200, 400, 600, 1000, 1500), delay: int = 600,
-                   filename: str = "gif.gif") -> str:
+                   filename: str = "gif.gif", order: str = "forward") -> str:
     """🎞 Images → one looping GIF in the page: 📂 pick images, 📐 a canvas size (``WxH``, the default ones multiples of 8),
-    ⏱ a delay in ms, 🏷 the file name as a caption, ▶ make, ⬇ save (``filename``). gif.js's ``UiGif.bindMaker`` binds it (on
+    ⏱ a delay in ms, 🏷 the file name as a caption, 🔁 the playback ``order`` (▶ forward, ◀ reverse, 🔁 pingpong — #269 idea B),
+    👆 a pointer over every frame (none, a finger emoji, an arrow or a callout with its 💬 words — presets of one overlay — or 🖼 the
+    visitor's own picture) at X %, Y % of the picture, ▶ make, ⬇ save (``filename``). gif.js's ``UiGif.bindMaker`` binds it (on
     load, when the page carries gif.js — ``gif_maker_document`` does); nothing leaves the browser. Ids are ``{id}-files``,
-    ``{id}-size``, ``{id}-delay``, ``{id}-names``, ``{id}-make``, ``{id}-save``, ``{id}-status`` and ``{id}-preview``."""
+    ``{id}-size``, ``{id}-delay``, ``{id}-names``, ``{id}-order``, ``{id}-pointer``, ``{id}-pointer-x``, ``{id}-pointer-y``,
+    ``{id}-pointer-label``, ``{id}-pointer-file``, ``{id}-make``, ``{id}-save``, ``{id}-status`` and ``{id}-preview``."""
     key = _element_id(id)
+    if order not in GIF_ORDERS:
+        raise ValueError(f"a GIF order is one of {', '.join(GIF_ORDERS)}")
     if size not in sizes or delay not in delays or not all(re.fullmatch(r"[1-9]\d{1,3}x[1-9]\d{1,3}", s) for s in sizes):
         raise ValueError("sizes are WxH, delays ms, and the defaults are among them")
     if not all(type(d) is int and 20 <= d <= 60000 for d in delays):
         raise ValueError("a delay is 20..60000 ms")
     option = lambda value, label, chosen: f'<option value="{value}"{" selected" if chosen else ""}>{escape(label)}</option>'
-    return (f'<div class="ui-gif-maker" data-ui-gif-maker data-ui-gif-unit="枚" data-ui-gif-empty="📂 画像を選んでください">'
+    return (f'<div class="ui-gif-maker" data-ui-gif-maker data-ui-gif-unit="枚" data-ui-gif-empty="📂 画像を選んでください"'
+            ' data-ui-gif-pointer-empty="🖼 指し示す画像を選んでください">'
             f'<p><label>📂 <input id="{key}-files" data-ui-gif="files" type="file" accept="image/*" multiple></label></p>'
             f'<p><label>📐 <select id="{key}-size" data-ui-gif="size">' + "".join(option(s, s.replace("x", "×"), s == size) for s in sizes)
             + f'</select></label> <label>⏱ <select id="{key}-delay" data-ui-gif="delay">' + "".join(option(d, f"{d} ms", d == delay) for d in delays)
             + f'</select></label> <label>🏷 <input id="{key}-names" data-ui-gif="names" type="checkbox"> ファイル名</label></p>'
+            f'<p><label>🔁 <select id="{key}-order" data-ui-gif="order">' + "".join(option(o, GIF_ORDERS[o], o == order) for o in GIF_ORDERS)
+            + f'</select></label> <label>👆 <select id="{key}-pointer" data-ui-gif="pointer">'
+            + "".join(option(k, v, k == "none") for k, v in (("none", "なし"), ("finger", "👆 指"), ("arrow", "↖ 矢印"), ("callout", "💬 吹き出し"), ("custom", "🖼 画像")))
+            + f'</select></label> <label>X <input id="{key}-pointer-x" data-ui-gif="pointer-x" type="number" min="0" max="100" value="50" style="width:5em"> %</label>'
+            f' <label>Y <input id="{key}-pointer-y" data-ui-gif="pointer-y" type="number" min="0" max="100" value="50" style="width:5em"> %</label>'
+            f' <label>💬 <input id="{key}-pointer-label" data-ui-gif="pointer-label" type="text" maxlength="40" value="ここ" style="width:8em"></label>'
+            f' <label>🖼 <input id="{key}-pointer-file" data-ui-gif="pointer-file" type="file" accept="image/*"></label></p>'
             f'<p><button id="{key}-make" data-ui-gif="make" type="button" class="ui-button">▶ つくる</button> '
             f'<a id="{key}-save" data-ui-gif="save" class="ui-button" download="{escape(filename, quote=True)}" hidden>⬇ 保存</a> '
             f'<span id="{key}-status" data-ui-gif="status" role="status"></span></p>'
@@ -2028,10 +2120,16 @@ def zoom_shots(png, *, anchors=("center",), factor=3.0, steps=16, frame_ms=60, h
     return shots
 
 
-def encode_gif(shots, *, width=None, tail_ms=1500, min_ms=20, max_ms=2000):
+def encode_gif(shots, *, width=None, tail_ms=1500, min_ms=20, max_ms=2000, order="forward"):
     """One GIF from (time, png) shots: one shared palette (no dither, so frames never flicker), delays in 10 ms units within
-    ``min_ms``..``max_ms`` (browsers stretch shorter ones), the last frame held ``tail_ms``, looping forever, unchanged pixels as deltas."""
+    ``min_ms``..``max_ms`` (browsers stretch shorter ones), the last frame held ``tail_ms``, looping forever, unchanged pixels as deltas.
+    ``order`` (``gif_frame_order``: forward, reverse or pingpong) plays the shots in that order, each gap as long as it was. ``tail_ms``
+    holds the n-th frame shown (n shots): forward and pingpong the original last shot — for pingpong the turnaround, after which the way
+    back runs at the real gaps and its last frame lasts as long as the gap back to the first shot, where the loop starts again —
+    and reverse the original first shot, the last one it shows."""
     from PIL import Image
+    hold = len(shots) - 1                                       # the turnaround (or the end) in every order
+    shots = [shots[i] for i in gif_frame_order(len(shots), order)]
     frames = [Image.open(io.BytesIO(png)).convert("RGB") for _, png in shots]
     if width and width != frames[0].width:
         frames = [f.resize((width, round(f.height * width / f.width)), Image.Resampling.LANCZOS) for f in frames]
@@ -2042,7 +2140,8 @@ def encode_gif(shots, *, width=None, tail_ms=1500, min_ms=20, max_ms=2000):
     palette = sheet.quantize(colors=255)                        # one slot stays free for Pillow's "unchanged pixel" transparency
     encoded = [f.quantize(palette=palette, dither=Image.Dither.NONE) for f in frames]
     times = [t for t, _ in shots]
-    delays = [min(max_ms, max(min_ms, round((b - a) * 100) * 10)) for a, b in zip(times, times[1:])] + [tail_ms]
+    delays = [min(max_ms, max(min_ms, round(abs(b - a) * 100) * 10)) for a, b in zip(times, times[1:] + times[:1])]
+    delays[hold] = tail_ms
     out = io.BytesIO()
     encoded[0].save(out, format="GIF", save_all=True, append_images=encoded[1:], duration=delays, loop=0, optimize=True)
     return out.getvalue()
@@ -2142,6 +2241,32 @@ def badge(text: str, *, status: str | None = None) -> str:
         raise ValueError("a badge status is pass, fail or changed")
     return f'<span class="ui-tag{" ui-" + status if status else ""}">{escape(text)}</span>'
 
+
+def count_badge_html(icon: str, count: int, *, label: str, id: str | None = None, name: str = "{label}、{count}件") -> str:
+    """🔔 An icon with a count on it (#269 投稿 2-13): the count is written as given (never rounded or capped). The accessible
+    name comes from ``name`` (default ``{label}、{count}件``), so a screen reader hears how many; the icon is aria-hidden. CSS only."""
+    if type(count) is not int or count < 0:
+        raise ValueError("a count is an integer of 0 or more")
+    if not all(isinstance(text, str) and text.strip() for text in (icon, label)):
+        raise ValueError("a count badge needs an icon and a label")
+    if not isinstance(name, str) or "{label}" not in name or "{count}" not in name or not name.strip():
+        raise ValueError("a count badge name is a pattern with {label} and {count}")
+    identity = f' id="{_element_id(id)}"' if id is not None else ""
+    spoken = escape(name).replace("{count}", str(count)).replace("{label}", escape(label))
+    return (f'<span class="ui-count-badge"{identity}>'
+            f'<span class="ui-count-badge-icon" aria-hidden="true">{escape(icon)}</span>'
+            f'<span class="ui-count-badge-name">{spoken}</span>'
+            f'<span class="ui-count-badge-count" aria-hidden="true">{count}</span></span>')
+
+
+_CSS["count-badge.css"] = (
+    "@layer components{.ui-count-badge{position:relative;display:inline-flex;align-items:center;justify-content:center;"
+    "min-width:44px;min-height:44px;padding:4px;vertical-align:middle}"
+    ".ui-count-badge-icon{font-size:1.5rem;line-height:1}"
+    ".ui-count-badge-count{position:absolute;top:0;right:0;min-width:1.25em;padding:.1em .35em;border-radius:999px;"
+    "background:var(--ui-danger);color:var(--ui-panel);font-size:.75rem;font-variant-numeric:tabular-nums;line-height:1.2;text-align:center}"
+    ".ui-count-badge-name{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}"
+    "@media(forced-colors:active){.ui-count-badge-count{background:Mark;color:Canvas;border:1px solid CanvasText}}}\n")
 
 def revision_html(old: str, new: str, *, old_label: str = "旧", new_label: str = "新", id: str | None = None) -> str:
     """✏️ The old value struck through and the new value beside it (#269 投稿 3-17): a ``<del>`` and an ``<ins>``. A visually hidden
@@ -3223,14 +3348,71 @@ def select(options: tuple[tuple[str, str], ...], *, id: str, label: str,
 
 
 def input_field(*, id: str, label: str, value: str = "", type: str = "text",
-                required: bool = False) -> str:
-    """Labeled native text/search/email/URL/number/date/password input."""
+                required: bool = False, error: str | None = None) -> str:
+    """Labeled native text/search/email/URL/number/date/password input.
+
+    ``error`` (optional) is the message shown next to the field (#269 投稿 2-12): the input gets ``aria-invalid="true"`` and
+    ``aria-describedby`` pointing at that message. There is no shake. input.js ``setInputError(input, message)`` (or a
+    ``ui-input-error`` event, ``detail: {message}``) sets or clears it on a live page.
+    """
     if type not in ("text", "search", "email", "url", "number", "date", "password"):
         raise ValueError("unknown input type")
+    if error is not None and (not isinstance(error, str) or not error.strip()):
+        raise ValueError("an input error is some text")
     identity = _element_id(id)
-    return (f'<label for="{identity}">{escape(label)}</label> '
-            f'<input class="ui-input" id="{identity}" name="{identity}" type="{type}" '
-            f'value="{escape(value, quote=True)}"{" required" if required else ""}>')
+    field = (f'<label for="{identity}">{escape(label)}</label> '
+             f'<input class="ui-input" id="{identity}" name="{identity}" type="{type}" '
+             f'value="{escape(value, quote=True)}"{" required" if required else ""}')
+    if error is None:
+        return field + ">"
+    key = f"{identity}-error"
+    return (f'<div class="ui-field">{field} aria-invalid="true" aria-describedby="{key}">'
+            f'<p class="ui-field-error" id="{key}">{escape(error)}</p></div>')
+
+
+_CSS["input.css"] = (
+    # ⚠️ input_field error (#269 投稿 2-12): a message next to the field, no shake.
+    "@layer components{.ui-field{display:grid;gap:4px;margin:.5rem 0;max-width:100%}"
+    ".ui-field-error{margin:0;color:var(--ui-danger);overflow-wrap:anywhere}"
+    '.ui-input[aria-invalid="true"]{border-color:var(--ui-danger)}'
+    "@media(forced-colors:active){.ui-input[aria-invalid=true]{border-color:Mark}.ui-field-error{color:Mark}}}\n")
+
+_JS["input.js"] = r"""/* ⚠️ input_field (#269 投稿 2-12): setInputError(input, message) and the ui-input-error event (detail: {message}) for pages that do not
+   import this module (dispatch one on the input or a parent). An empty or null message clears the error. The message is textContent, never markup. No shake. */
+export function setInputError(input,message){
+  if(!(input instanceof Element)||input.tagName!=="INPUT")throw new TypeError("setInputError needs an input");
+  if(!input.id)throw new Error("the input needs an id");
+  const errId=input.id+"-error";
+  const described=(input.getAttribute("aria-describedby")||"").split(/\s+/).filter(token=>token&&token!==errId);
+  if(message==null||message===""){
+    input.removeAttribute("aria-invalid");
+    if(described.length)input.setAttribute("aria-describedby",described.join(" "));
+    else input.removeAttribute("aria-describedby");
+    const node=document.getElementById(errId);
+    if(node)node.remove();
+    return input;
+  }
+  if(typeof message!=="string")throw new TypeError("the error message is text");
+  input.setAttribute("aria-invalid","true");
+  described.push(errId);
+  input.setAttribute("aria-describedby",described.join(" "));
+  let node=document.getElementById(errId);
+  if(!node){
+    node=document.createElement("p");
+    node.className="ui-field-error";
+    node.id=errId;
+    input.insertAdjacentElement("afterend",node);
+  }
+  node.textContent=message;
+  return input;
+}
+if(typeof document!=="undefined"){
+  document.addEventListener("ui-input-error",event=>{
+    const input=event.target instanceof Element&&(event.target.closest("input")||event.target.querySelector("input"));
+    if(input)setInputError(input,event.detail&&event.detail.message);
+  });
+}
+"""
 
 
 def textarea(*, id: str, label: str, value: str = "", rows: int = 8) -> str:
@@ -6341,15 +6523,20 @@ def _progress_number(value: float | int, what: str) -> str:
     return str(value)
 
 
-def progress_html(label: str, *, id: str, value: float | None = None, maximum: float = 1) -> str:
-    """📊 A progress bar for any part of a page (#269 05): a labelled native ``<progress>`` (``role="progressbar"``, whose value, 0 and
-    maximum the browser reports as aria-valuenow / aria-valuemin / aria-valuemax). ``value=None`` is indeterminate (no value: the work has no
-    known end); otherwise 0 <= value <= maximum, and "value / maximum" is written beside the bar exactly as given (never rounded or turned into
-    a percentage), so the amount is not the bar's length alone. Nothing moves over time (an indeterminate bar is still stripes).
+def progress_html(label: str, *, id: str, value: float | None = None, maximum: float = 1, shape: str = "bar", indeterminate: str = "不定") -> str:
+    """📊 A progress display for any part of a page (#269 05, 投稿 2-04): a labelled native ``<progress>`` (``role="progressbar"``, whose
+    value, 0 and maximum the browser reports as aria-valuenow / aria-valuemin / aria-valuemax). ``shape`` is ``bar`` (the default, a bar) or
+    ``ring`` (a circle). ``value=None`` is indeterminate (no value: the work has no known end); otherwise 0 <= value <= maximum, and
+    "value / maximum" is written beside it exactly as given (never rounded or turned into a percentage), so the amount is not the bar's
+    length or the ring's arc alone. Nothing moves over time (an indeterminate bar is still stripes; an indeterminate ring is a still dashed ring with ``indeterminate`` (default 不定) beside it, not a partial arc).
     busy.js updates it: ``setProgress(box, value, maximum?)``, or a ``ui-progress`` event (``detail: {value, max}``)."""
     identity = _element_id(id)
     if not isinstance(label, str) or not label.strip():
         raise ValueError("a progress bar needs a label")
+    if shape not in ("bar", "ring"):
+        raise ValueError("a progress shape is bar or ring")
+    if not isinstance(indeterminate, str) or not indeterminate.strip():
+        raise ValueError("an indeterminate label is some text")
     top = _progress_number(maximum, "maximum")
     if maximum <= 0:
         raise ValueError("a progress maximum is above 0")
@@ -6358,9 +6545,22 @@ def progress_html(label: str, *, id: str, value: float | None = None, maximum: f
         raise ValueError("a progress value is between 0 and the maximum")
     text = f"{shown} / {top}" if shown else ""
     attrs = f' max="{top}"' + (f' value="{shown}"' if shown else "")
-    return (f'<div class="ui-progress" data-ui-progress><label for="{identity}">{escape(label)}</label>'
-            f'<progress class="ui-progress-bar" id="{identity}"{attrs}>{text}</progress>'
-            f'<output class="ui-progress-text" for="{identity}" aria-hidden="true">{text}</output></div>')
+    bar = f'<progress class="ui-progress-bar" id="{identity}"{attrs}>{text}</progress>'
+    out = f'<output class="ui-progress-text" for="{identity}" aria-hidden="true">{text}</output>'
+    if shape == "ring":
+        # pathLength is the maximum as given, so the arc uses the same numbers and is never turned into a percentage.
+        length, dash = ("24", "1 1") if value is None else (top, f"{shown} {top}")
+        ring = (f'<div class="ui-progress-ring-face">{bar}'
+                f'<svg class="ui-progress-ring-svg" viewBox="0 0 36 36" aria-hidden="true" focusable="false">'
+                f'<circle class="ui-progress-ring-track" cx="18" cy="18" r="14"/>'
+                f'<circle class="ui-progress-ring-value" cx="18" cy="18" r="14" pathLength="{length}" '
+                f'stroke-dasharray="{dash}" transform="rotate(-90 18 18)"/></svg></div>')
+        waiting = escape(indeterminate, quote=True)
+        ring_out = f'<output class="ui-progress-text" for="{identity}" aria-hidden="true">{text if shown else waiting}</output>'
+        return (f'<div class="ui-progress" data-ui-progress data-ui-progress-shape="ring" '
+                f'data-ui-progress-indeterminate="{escape(indeterminate, quote=True)}">'
+                f'<label for="{identity}">{escape(label)}</label>{ring}{ring_out}</div>')
+    return (f'<div class="ui-progress" data-ui-progress><label for="{identity}">{escape(label)}</label>{bar}{out}</div>')
 
 
 _CSS["busy.css"] = (
@@ -6375,10 +6575,12 @@ _CSS["busy.css"] = (
     ".ui-progress-bar::-moz-progress-bar{background:var(--ui-accent)}"
     ".ui-progress-bar:indeterminate{background:repeating-linear-gradient(135deg,var(--ui-panel) 0 6px,var(--ui-muted) 6px 9px)}"
     ".ui-progress-bar:indeterminate::-moz-progress-bar{animation:none;background:transparent}"
-    "@media(forced-colors:active){.ui-progress-bar{border-color:CanvasText}}}\n")
+    ".ui-progress-ring-face{position:relative;width:48px;height:48px;justify-self:start}.ui-progress[data-ui-progress-shape=ring] .ui-progress-bar{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0;appearance:none;-webkit-appearance:none}.ui-progress-ring-svg{display:block;width:48px;height:48px}.ui-progress-ring-track,.ui-progress-ring-value{fill:none;stroke-width:4}.ui-progress-ring-track{stroke:var(--ui-border)}.ui-progress-ring-value{stroke:var(--ui-accent)}"
+    "@media(forced-colors:active){.ui-progress-bar{border-color:CanvasText}.ui-progress-ring-track{stroke:GrayText}.ui-progress-ring-value{stroke:Highlight}}}\n")
 
-_JS["busy.js"] = r"""/* ⏳ busy_html and 📊 progress_html (#269 04/05): setBusy and setProgress, and the ui-busy / ui-progress events for pages that do not import
-   this module (dispatch one on the box or inside it). Numbers are written as given, never rounded. Nothing stored or sent. */
+_JS["busy.js"] = r"""/* ⏳ busy_html and 📊 progress_html (#269 04/05, 投稿 2-04): setBusy and setProgress, and the ui-busy / ui-progress events for pages that do not import
+   this module (dispatch one on the box or inside it). Numbers are written as given, never rounded. A ring (data-ui-progress-shape=ring) keeps the
+   same numbers on its arc (pathLength is the maximum). Nothing stored or sent. */
 export function setBusy(box,on,text){
   const body=box.querySelector("[data-ui-busy-body]"),line=box.querySelector("[data-ui-busy-text]"),mark=box.querySelector(".ui-busy-mark");
   box.dataset.uiBusy=on?"on":"off";
@@ -6387,18 +6589,29 @@ export function setBusy(box,on,text){
   line.textContent=typeof text==="string"?text:(on?box.dataset.uiBusyLabel:box.dataset.uiBusyDone);
   return box;
 }
+function paintRing(box){
+  const arc=box.querySelector(".ui-progress-ring-value");
+  if(!arc)return;
+  const bar=box.querySelector("progress");
+  if(!bar.hasAttribute("value")){arc.setAttribute("pathLength","24");arc.setAttribute("stroke-dasharray","1 1");return}
+  const top=bar.max;
+  arc.setAttribute("pathLength",String(top));
+  arc.setAttribute("stroke-dasharray",`${bar.value} ${top}`);
+}
 export function setProgress(box,value,max){
   const bar=box.querySelector("progress"),out=box.querySelector("output");
   if(max!==undefined){
     if(!Number.isFinite(max)||max<=0)throw new RangeError("a progress maximum is a finite number above 0");
     bar.max=max;
   }
-  if(value===null||value===undefined){bar.removeAttribute("value");out.textContent="";bar.textContent="";return box}
+  if(value===null||value===undefined){bar.removeAttribute("value");bar.textContent="";out.textContent=box.getAttribute("data-ui-progress-shape")==="ring"?(box.getAttribute("data-ui-progress-indeterminate")||""):"";paintRing(box);return box}
   if(!Number.isFinite(value)||value<0||value>bar.max)throw new RangeError("a progress value is between 0 and the maximum");
   bar.value=value;
   out.textContent=bar.textContent=`${value} / ${bar.max}`;
+  paintRing(box);
   return box;
 }
+
 if(typeof document!=="undefined"){
   document.addEventListener("ui-busy",event=>{const box=event.target.closest("[data-ui-busy]");if(box)setBusy(box,Boolean(event.detail&&event.detail.busy),event.detail&&event.detail.text)});
   document.addEventListener("ui-progress",event=>{const box=event.target.closest("[data-ui-progress]");if(box)setProgress(box,event.detail&&event.detail.value,event.detail&&event.detail.max)});
@@ -6902,6 +7115,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     # Specs and keyword arguments pass through to the builder.
     "dial": {"html": "dial_html", "css": ("dial.css",), "js": ("dial.js",)},
     "skeleton": {"html": "skeleton_html", "css": ("skeleton.css",), "js": ()},
+    "count-badge": {"html": "count_badge_html", "css": ("count-badge.css",), "js": ()},
     "revision": {"html": "revision_html", "css": ("revision.css",), "js": ()},
     "gaze-avatar": {"html": "gaze_avatar_html", "css": ("gaze_avatar_css",), "js": ("gaze-avatar.js",)},
     "stage": {"html": "stage_html", "css": ("stage.css",), "js": ()},
@@ -6917,6 +7131,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "theme-switch": {"html": "theme_switch_html", "css": (), "js": ("theme.js",), "mount": "bindTheme();"},
     "labels-switch": {"html": "labels_switch_html", "css": (), "js": ("ui.js",), "mount": "bindLabels();"},
     "switch": {"html": "switch_html", "css": ("switch.css",), "js": ("switch.js",)},
+    "input": {"html": "input_field", "css": ("input.css",), "js": ("input.js",)},
     "toolbar": {"html": "toolbar_html", "css": ("toolbar.css",), "js": ("ui.js",), "spec": "toolbar_validate"},
     "coordinates": {"html": "coordinates_html", "css": ("coordinates.css",), "js": ("coordinates.js",)},
     "door": {"html": "door_html", "css": ("door.css",), "js": ("door.js",)},

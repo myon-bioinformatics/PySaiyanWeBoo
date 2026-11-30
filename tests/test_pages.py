@@ -6723,9 +6723,10 @@ def test_text_tokens_meet_wcag_aa_in_every_theme():
                              ("accent", "bg"), ("accent", "panel")]:
             ratio = _contrast_ratio(t[f"--ui-{text}"], t[f"--ui-{ground}"])
             assert ratio >= 4.5, f"{theme}: --ui-{text} on --ui-{ground} is {ratio:.2f}:1"
-        # Non-text marks such as the fail outline need 3:1.
+        # Error text and count badges use --ui-danger as text, so it also needs 4.5:1 on both grounds.
         for ground in ("bg", "panel"):
-            assert _contrast_ratio(t["--ui-danger"], t[f"--ui-{ground}"]) >= 3, f"{theme}: --ui-danger on --ui-{ground}"
+            ratio = _contrast_ratio(t["--ui-danger"], t[f"--ui-{ground}"])
+            assert ratio >= 4.5, f"{theme}: --ui-danger on --ui-{ground} is {ratio}:1"
 
 
 # ═══ 🔁 generation regressions ════════════════════════════════════════════════════════════════════════════
@@ -6871,7 +6872,9 @@ def args_for(name):
             "current-item": ((["Prepare", "Verify"],), {"index": 0}),
             "highlight": (("Key words",), {}),
             "switch": (("Wi-Fi",), {"id": "wifi"}),
+            "input": ((), {"id": "mail", "label": "メール"}),
             "stage": (('<svg viewBox="0 0 16 9"></svg>',), {"label": "Slide"}), "pager": ((5,), {"variant": "dpad"}),
+            "count-badge": (("🔔", 3), {"label": "通知"}),
             "revision": (("100", "120"), {}),
             "progress": (("Copy",), {"id": "copy", "value": 3, "maximum": 10}),
             "table": (({"columns": ["page", "chromium"], "rows": [["index", {"text": "pass", "status": "pass"}]], "row_headers": True},), {}),
@@ -7870,6 +7873,48 @@ def test_progress_bar_is_a_labelled_native_progress_written_as_given():
     assert ui.COMPONENTS["progress"] == {"html": "progress_html", "css": ("busy.css",), "js": ("busy.js",)}
 
 
+def test_progress_ring_is_the_same_numbers_drawn_as_a_circle():
+    """⭕ progress_html(..., shape="ring") (#269 投稿 2-04): the native progress stays for the accessibility tree; a still SVG circle
+    uses the same value / maximum as given (pathLength is the maximum, never a rounded percentage); indeterminate is a still dashed ring with the word from the indeterminate argument (default 不定)."""
+    assert ui.progress_html("コピー", id="copy", value=3, maximum=10, shape="bar") == ui.progress_html("コピー", id="copy", value=3, maximum=10)
+    html = ui.progress_html("書き出し", id="export", value=3, maximum=10, shape="ring")
+    assert html == (
+        '<div class="ui-progress" data-ui-progress data-ui-progress-shape="ring" data-ui-progress-indeterminate="不定"><label for="export">書き出し</label>'
+        '<div class="ui-progress-ring-face"><progress class="ui-progress-bar" id="export" max="10" value="3">3 / 10</progress>'
+        '<svg class="ui-progress-ring-svg" viewBox="0 0 36 36" aria-hidden="true" focusable="false">'
+        '<circle class="ui-progress-ring-track" cx="18" cy="18" r="14"/>'
+        '<circle class="ui-progress-ring-value" cx="18" cy="18" r="14" pathLength="10" stroke-dasharray="3 10" '
+        'transform="rotate(-90 18 18)"/></svg></div>'
+        '<output class="ui-progress-text" for="export" aria-hidden="true">3 / 10</output></div>')
+    float_ring = ui.progress_html("x", id="x", value=0.1 + 0.2, shape="ring")
+    assert 'pathLength="1" stroke-dasharray="0.30000000000000004 1"' in float_ring          # not rounded
+    assert 'value="0.30000000000000004">0.30000000000000004 / 1<' in float_ring
+    waiting = ui.progress_html("<i>待ち</i>", id="wait", shape="ring")
+    assert waiting.startswith('<div class="ui-progress" data-ui-progress data-ui-progress-shape="ring" data-ui-progress-indeterminate="不定"><label for="wait">&lt;i&gt;待ち&lt;/i&gt;</label>')
+    assert 'pathLength="24" stroke-dasharray="1 1"' in waiting
+    assert ">不定</output>" in waiting
+    assert "value=" not in waiting.split("<progress", 1)[1].split(">", 1)[0]
+    english = ui.progress_html("Export", id="exp", shape="ring", indeterminate="Waiting")
+    assert 'data-ui-progress-indeterminate="Waiting"' in english
+    assert ">Waiting</output>" in english
+    hostile = ui.progress_html("x", id="y", shape="ring", indeterminate='hold "on" <b>')
+    assert 'data-ui-progress-indeterminate="hold &quot;on&quot; &lt;b&gt;"' in hostile
+    assert ">hold &quot;on&quot; &lt;b&gt;</output>" in hostile
+    for kwargs in ({"shape": "circle"}, {"shape": ""}, {"shape": None}, {"shape": "BAR"}):
+        with pytest.raises(ValueError, match="shape"):
+            ui.progress_html("x", id="x", **kwargs)
+    for kwargs in ({"indeterminate": ""}, {"indeterminate": " "}, {"indeterminate": 1}, {"indeterminate": None}):
+        with pytest.raises(ValueError, match="indeterminate"):
+            ui.progress_html("x", id="x", shape="ring", **kwargs)
+    sheet, module = ui.css_source("busy.css"), ui.js_source("busy.js")
+    assert "ui-progress-ring-value" in sheet and "data-ui-progress-shape=ring" in sheet
+    assert "animation" not in sheet.replace("animation:none", "") and "transition" not in sheet
+    assert ".ui-progress-ring-track{stroke:GrayText}" in sheet and ".ui-progress-ring-value{stroke:Highlight}" in sheet
+    assert "function paintRing(" in module and 'setAttribute("pathLength",String(top))' in module
+    assert 'setAttribute("pathLength","24")' in module and 'stroke-dasharray","1 1"' in module
+    assert "data-ui-progress-indeterminate" in module and '"不定"' not in module
+
+
 def test_pager_index_is_one_rule_for_every_variant():
     """🧭 pager_index: first/prev/next/last or a page number, kept within the pages; wrap turns the ends around."""
     cases = [((0, 5, "prev"), 0), ((0, 5, "next"), 1), ((4, 5, "next"), 4), ((2, 5, "first"), 0), ((2, 5, "last"), 4), ((2, 5, 9), 4), ((2, 5, -3), 0),
@@ -8034,6 +8079,34 @@ class ControlsTests(unittest.TestCase):
             lambda: ui.textarea(id='x', label='x', rows=0), lambda: ui.checkbox('x', id='x" onclick="x'),
         ):
             with self.assertRaises(ValueError): operation()
+
+    def test_input_field_error_is_on_the_field_and_described_by_the_message(self):
+        """⚠️ input_field(..., error=) (#269 投稿 2-12): aria-invalid and a message next to the field, linked with aria-describedby; no shake."""
+        self.assertEqual(ui.input_field(id="query", label="検索"), (
+            '<label for="query">検索</label> <input class="ui-input" id="query" name="query" type="text" value="">'))
+        html = ui.input_field(id="mail", label="メール <x>", value="ng", type="email", error="形式が違います <b>")
+        self.assertEqual(html, (
+            '<div class="ui-field"><label for="mail">メール &lt;x&gt;</label> '
+            '<input class="ui-input" id="mail" name="mail" type="email" value="ng" aria-invalid="true" aria-describedby="mail-error">'
+            '<p class="ui-field-error" id="mail-error">形式が違います &lt;b&gt;</p></div>'))
+        self.assertNotIn("aria-invalid", ui.input_field(id="x", label="x", required=True))
+        self.assertIn(" required>", ui.input_field(id="x", label="x", required=True))
+        self.assertIn(' required aria-invalid="true"', ui.input_field(id="x", label="x", required=True, error="必須です"))
+        for kwargs in ({"error": ""}, {"error": " "}, {"error": 1}, {"error": True}):
+            with self.assertRaises(ValueError):
+                ui.input_field(id="x", label="x", **kwargs)
+        sheet, module = ui.css_source("input.css"), ui.js_source("input.js")
+        self.assertIn(sheet, ui.bundled_css())
+        self.assertNotIn("#", sheet)
+        self.assertNotIn("animation", sheet)
+        self.assertNotIn("transition", sheet)
+        self.assertIn("ui-field-error", sheet)
+        self.assertIn("export function setInputError(", module)
+        self.assertIn("textContent", module)
+        self.assertNotIn("innerHTML", module)
+        self.assertIn('addEventListener("ui-input-error"', module)
+        self.assertEqual(ui.COMPONENTS["input"], {"html": "input_field", "css": ("input.css",), "js": ("input.js",)})
+
 
     def test_switch_is_a_native_checkbox_with_the_switch_role(self):
         """🔘 switch_html (#269 02): role="switch" on a native checkbox (its checked state is the aria-checked), on/off words beside it, Enter from switch.js."""
@@ -10079,6 +10152,35 @@ def test_table_rows_carry_facets_and_badges_their_status():
                 lambda: ui.badge("x", status="warn")):
         with pytest.raises(ValueError):
             bad()
+
+def test_count_badge_puts_the_count_on_the_icon_and_says_how_many():
+    """🔔 count_badge_html (#269 投稿 2-13): the count as given (never rounded or capped); the accessible name is the label plus the count."""
+    assert ui.count_badge_html("🔔", 3, label="通知") == (
+        '<span class="ui-count-badge"><span class="ui-count-badge-icon" aria-hidden="true">🔔</span>'
+        '<span class="ui-count-badge-name">通知、3件</span>'
+        '<span class="ui-count-badge-count" aria-hidden="true">3</span></span>')
+    hostile = ui.count_badge_html("<b>", 0, label='"<x>"', id="news")
+    assert hostile.startswith('<span class="ui-count-badge" id="news">')
+    assert 'aria-hidden="true">&lt;b&gt;</span>' in hostile
+    assert '<span class="ui-count-badge-name">&quot;&lt;x&gt;&quot;、0件</span>' in hostile
+    assert '<span class="ui-count-badge-count" aria-hidden="true">0</span>' in hostile
+    assert ui.count_badge_html("📬", 1000, label="メール").count(">1000<") == 1          # not capped at 99+
+    assert ui.count_badge_html("🔔", 3, label="Alerts", name="{label}, {count}") == (
+        '<span class="ui-count-badge"><span class="ui-count-badge-icon" aria-hidden="true">🔔</span>'
+        '<span class="ui-count-badge-name">Alerts, 3</span>'
+        '<span class="ui-count-badge-count" aria-hidden="true">3</span></span>')
+    assert "<b>" not in ui.count_badge_html("🔔", 1, label="x", name="<b>{label}、{count}件</b>")
+    for args, kwargs in ((("🔔", -1), {"label": "x"}), (("🔔", True), {"label": "x"}), (("🔔", 1.5), {"label": "x"}),
+                         (("🔔", 0), {"label": ""}), ((" ", 0), {"label": "x"}), (("🔔", 0), {"label": "x", "id": "a b"}),
+                         (("", 0), {"label": "x"}), (("🔔", 0), {"label": 1}),
+                         (("🔔", 0), {"label": "x", "name": ""}), (("🔔", 0), {"label": "x", "name": "{label}"}),
+                         (("🔔", 0), {"label": "x", "name": "{count}件"}), (("🔔", 0), {"label": "x", "name": 1})):
+        with pytest.raises(ValueError):
+            ui.count_badge_html(*args, **kwargs)
+    sheet = ui.css_source("count-badge.css")
+    assert sheet in ui.bundled_css() and "#" not in sheet.replace("#{", "") and "animation" not in sheet and "transition" not in sheet
+    assert "clip-path:inset(50%)" in sheet and "min-width:44px;min-height:44px" in sheet
+    assert ui.COMPONENTS["count-badge"] == {"html": "count_badge_html", "css": ("count-badge.css",), "js": ()}
 
 def test_revision_strikes_the_old_value_and_says_old_and_new():
     """✏️ revision_html (#269 投稿 3-17): a del and an ins, with visually hidden labels so a screen reader tells old from new."""

@@ -407,6 +407,45 @@ class ThemeWallBrowserTests(unittest.TestCase):
             server.server_close()
 
 
+class DangerTokenBrowserTests(unittest.TestCase):
+    """modern's --ui-danger is text (error messages, count badges), so it reads at 4.5:1 on the page and panel in every theme."""
+
+    RGB = ("c => { const g = Object.assign(document.createElement('canvas'), {width: 1, height: 1}).getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 1, 1);"
+           " return '#' + [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('') }")
+
+    def test_danger_reads_on_the_page_and_the_panel_in_every_theme(self):
+        from pysaiyanweboo import CANDIDATE_THEMES, THEMES
+        body = '<main class="ui-page"><div class="ui-panel" id="panel">panel</div></main>'
+        server, origin = serve_pages({'danger.html': render_document(trusted_html=body, title='Danger token', css=bundled_css())})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    page = browser.new_page(viewport={'width': 800, 'height': 600})
+                    page.goto(origin + '/danger.html')
+                    def colours():
+                        return page.evaluate(
+                            f"() => {{ const rgb = {self.RGB}, s = getComputedStyle(document.body);"
+                            " return [rgb(s.getPropertyValue('--ui-danger')), rgb(s.backgroundColor),"
+                            " rgb(getComputedStyle(document.getElementById('panel')).backgroundColor)] }")
+                    for theme in (*THEMES, *CANDIDATE_THEMES):
+                        page.evaluate('t => document.body.dataset.uiTheme = t', theme)
+                        danger, bg, panel = colours()
+                        self.assertGreaterEqual(contrast_ratio(danger, bg), 4.5, (theme, 'bg', danger, bg))
+                        self.assertGreaterEqual(contrast_ratio(danger, panel), 4.5, (theme, 'panel', danger, panel))
+                    for scheme in ("dark", "light"):
+                        page.emulate_media(color_scheme=scheme)
+                        page.evaluate('t => document.body.dataset.uiTheme = t', "auto")
+                        danger, bg, panel = colours()
+                        self.assertGreaterEqual(contrast_ratio(danger, bg), 4.5, ("auto", scheme, "bg", danger, bg))
+                        self.assertGreaterEqual(contrast_ratio(danger, panel), 4.5, ("auto", scheme, "panel", danger, panel))
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
 class CurlBrowserTests(unittest.TestCase):
     """📋 The request draft on the front page reads curl exactly like Python and never sends it."""
 
@@ -1123,6 +1162,94 @@ class StagePagerBrowserTests(unittest.TestCase):
             server.shutdown()
 
 
+
+class InputErrorBrowserTests(unittest.TestCase):
+    """⚠️ input_field(..., error=) (#269 投稿 2-12) on a phone (mobile-390x844, touch) and a PC (desktop-1440x900): the field is
+    invalid, the message sits next to it and is the describedby, the keyboard can reach the field and hear the message, setInputError
+    and the ui-input-error event set or clear it, and nothing shakes."""
+
+    RGB = ("c => { const g = Object.assign(document.createElement('canvas'), {width: 1, height: 1}).getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 1, 1); return '#' + [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('') }")
+
+    def test_the_error_is_on_the_field_on_both_sizes(self):
+        parts = ui.component_parts('input', id='mail', label='メール', value='ng', type='email', error='形式が違います')
+        clear = ui.input_field(id='name', label='名前', value='a')
+        body = ('<main class="ui-page">' + parts['html'] + clear + '</main>'
+                + ui.module_script(parts['js'] + 'window.setInputError=setInputError;'))
+        server, origin = serve_pages({'input.html': render_document(trusted_html=body, title='Input error', css=bundled_css())})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    sizes = (('mobile-390x844', {'width': 390, 'height': 844}, True),
+                             ('desktop-1440x900', {'width': 1440, 'height': 900}, False))
+                    for name, viewport, touch in sizes:
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/input.html')
+                            field, message = page.locator('#mail'), page.locator('#mail-error')
+                            expect(field).to_have_attribute('aria-invalid', 'true')
+                            expect(field).to_have_attribute('aria-describedby', 'mail-error')
+                            expect(message).to_have_text('形式が違います')
+                            self.assertTrue(message.is_visible())
+                            mail_box, msg_box = field.bounding_box(), message.bounding_box()
+                            self.assertLess(abs(msg_box['x'] - mail_box['x']), 24)
+                            self.assertGreater(msg_box['y'], mail_box['y'] - 1)
+                            field.focus()
+                            self.assertEqual(page.evaluate('document.activeElement.id'), 'mail')
+                            page.keyboard.press('Tab')
+                            self.assertEqual(page.evaluate('document.activeElement.id'), 'name')
+                            self.assertEqual(page.evaluate('getComputedStyle(document.querySelector("#mail-error")).animationName'), 'none')
+                            self.assertEqual(page.evaluate('getComputedStyle(document.querySelector("#mail")).animationName'), 'none')
+                            page.evaluate('setInputError(document.querySelector("#name"), "短すぎます")')
+                            expect(page.locator('#name')).to_have_attribute('aria-invalid', 'true')
+                            expect(page.locator('#name')).to_have_attribute('aria-describedby', 'name-error')
+                            expect(page.locator('#name-error')).to_have_text('短すぎます')
+                            page.evaluate('setInputError(document.querySelector("#mail"), "もう一度")')
+                            expect(page.locator('#mail-error')).to_have_text('もう一度')
+                            page.evaluate('setInputError(document.querySelector("#mail"), "<b>x</b>")')
+                            expect(page.locator('#mail-error')).to_have_text('<b>x</b>')
+                            self.assertEqual(page.locator('#mail-error').evaluate('e => e.childElementCount'), 0)
+                            page.evaluate('setInputError(document.querySelector("#mail"), "")')
+                            expect(page.locator('#mail')).not_to_have_attribute('aria-invalid', 'true')
+                            expect(page.locator('#mail-error')).to_have_count(0)
+                            page.locator('#name').evaluate('(e) => e.dispatchEvent(new CustomEvent("ui-input-error", {bubbles: true, detail: {message: null}}))')
+                            expect(page.locator('#name-error')).to_have_count(0)
+                            self.assertEqual(page.evaluate("() => { const out = []; try { setInputError(document.querySelector('#name'), 1) } catch (e) { out.push(e.name) }"
+                                                           " try { setInputError(document.body, 'x') } catch (e) { out.push(e.name) } return out }"),
+                                             ['TypeError', 'TypeError'])
+                            page.evaluate('setInputError(document.querySelector("#mail"), "形式が違います")')
+                            from pysaiyanweboo import CANDIDATE_THEMES, THEMES
+                            def error_colours():
+                                return page.evaluate(
+                                    """() => { const rgb = RGB_FN;
+                                    const msg = document.querySelector('#mail-error');
+                                    const color = getComputedStyle(msg).color;
+                                    let e = msg, fill = 'transparent';
+                                    while (e) { const b = getComputedStyle(e).backgroundColor;
+                                    if (b && b !== 'transparent' && !b.endsWith(', 0)')) { fill = b; break } e = e.parentElement }
+                                    return [rgb(color), rgb(fill)] }""".replace("RGB_FN", self.RGB))
+                            for theme in (*THEMES, *CANDIDATE_THEMES):
+                                page.evaluate('t => document.body.dataset.uiTheme = t', theme)
+                                fg, bg = error_colours()
+                                self.assertGreaterEqual(contrast_ratio(fg, bg), 4.5, (theme, fg, bg))
+                            for scheme in ("dark", "light"):
+                                page.emulate_media(color_scheme=scheme)
+                                page.evaluate('t => document.body.dataset.uiTheme = t', "auto")
+                                fg, bg = error_colours()
+                                self.assertGreaterEqual(contrast_ratio(fg, bg), 4.5, ("auto", scheme, fg, bg))
+                            page.emulate_media(color_scheme="no-preference")
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+                            self.assertEqual(errors, [])
+                            context.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
 class SwitchBrowserTests(unittest.TestCase):
     """🔘 switch_html (#269 02) on a phone (mobile-390x844, touch) and a PC (desktop-1440x900): a tap or a click on the track or the words,
     Space and Enter toggle it, the role is switch and the state its aria-checked, a disabled one stays put, and without scripts it is still a checkbox."""
@@ -1794,6 +1921,105 @@ class BusyProgressBrowserTests(unittest.TestCase):
             server.shutdown()
 
 
+
+class ProgressRingBrowserTests(unittest.TestCase):
+    """⭕ progress_html(..., shape="ring") (#269 投稿 2-04) on a phone (mobile-390x844) and a PC (desktop-1440x900): the circle is a
+    progressbar whose value, 0 and maximum reach the accessibility tree, value / maximum is written as given, the arc uses those same
+    numbers (never rounded), and indeterminate drops the value. Pages without an import use the ui-progress event. Nothing moves."""
+
+    def test_the_ring_reports_the_same_numbers_on_both_sizes(self):
+        progress = ui.component_parts('progress', '書き出し', id='export', value=0, maximum=8, shape='ring')
+        waiting = ui.progress_html('Export', id='exp', shape='ring', indeterminate='Waiting')
+        body = ('<main class="ui-page">' + progress['html'] + waiting + '</main>'
+                + ui.module_script(progress['js'] + 'window.setProgress=setProgress;'))
+        server, origin = serve_pages({'ring.html': render_document(trusted_html=body, title='Progress ring', css=bundled_css())})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    sizes = (('mobile-390x844', {'width': 390, 'height': 844}, True),
+                             ('desktop-1440x900', {'width': 1440, 'height': 900}, False))
+                    for name, viewport, touch in sizes:
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/ring.html')
+                            cdp = context.new_cdp_session(page)
+                            def ax():
+                                nodes = [n for n in cdp.send('Accessibility.getFullAXTree')['nodes']
+                                         if n.get('role', {}).get('value') == 'progressbar' and not n.get('ignored')]
+                                return [{'name': n.get('name', {}).get('value'), 'value': n.get('value', {}).get('value'),
+                                         **{p['name']: p['value'].get('value') for p in n.get('properties', [])
+                                            if p['name'] in ('valuemin', 'valuemax')}} for n in nodes]
+                            fire = lambda detail: page.locator('#export').evaluate(
+                                '(e, detail) => e.dispatchEvent(new CustomEvent("ui-progress", {bubbles: true, detail}))', detail)
+                            expect(page.get_by_role('progressbar', name='書き出し')).to_have_count(1)
+                            expect(page.get_by_role('progressbar', name='Export')).to_have_count(1)
+                            box = page.locator('[data-ui-progress]').filter(has=page.locator('#export'))
+                            face = box.locator('.ui-progress-ring-face')
+                            arc = box.locator('.ui-progress-ring-value')
+                            text = box.locator('.ui-progress-text')
+                            export_ax = lambda: next(row for row in ax() if row['name'] == '書き出し')
+                            expect(text).to_have_text('0 / 8')
+                            self.assertEqual(export_ax(), {'name': '書き出し', 'value': 0, 'valuemin': 0, 'valuemax': 8})
+                            self.assertEqual(arc.get_attribute('pathLength'), '8')
+                            self.assertEqual(arc.get_attribute('stroke-dasharray'), '0 8')
+                            self.assertTrue(face.is_visible())
+                            self.assertGreaterEqual(face.bounding_box()['width'], 48)
+                            hidden = page.locator('#export').evaluate(
+                                "e => { const s = getComputedStyle(e); return [s.width, s.height, s.clipPath, s.position] }")
+                            self.assertEqual(hidden[0], '1px')
+                            self.assertEqual(hidden[1], '1px')
+                            self.assertIn('inset(50%)', hidden[2])
+                            self.assertEqual(hidden[3], 'absolute')
+                            fire({'value': 3})
+                            expect(text).to_have_text('3 / 8')
+                            self.assertEqual(export_ax()['value'], 3)
+                            self.assertEqual(arc.get_attribute('stroke-dasharray'), '3 8')
+                            page.evaluate('setProgress(document.querySelector("[data-ui-progress]"), 0.1 + 0.2, 1)')
+                            expect(text).to_have_text('0.30000000000000004 / 1')
+                            self.assertEqual(arc.get_attribute('pathLength'), '1')
+                            self.assertEqual(arc.get_attribute('stroke-dasharray'), '0.30000000000000004 1')
+                            fire({'value': None})
+                            expect(text).to_have_text('不定')
+                            wait_box = page.locator('[data-ui-progress-indeterminate="Waiting"]')
+                            wait_text = wait_box.locator('.ui-progress-text')
+                            expect(wait_text).to_have_text('Waiting')
+                            wait_box.evaluate('e => setProgress(e, 1, 4)')
+                            expect(wait_text).to_have_text('1 / 4')
+                            wait_box.evaluate('e => setProgress(e, null)')
+                            expect(wait_text).to_have_text('Waiting')
+                            self.assertTrue(page.locator('#export').evaluate('e => e.matches(":indeterminate") && !e.hasAttribute("value")'))
+                            self.assertIsNone(export_ax()['value'])
+                            self.assertEqual(arc.get_attribute('pathLength'), '24')
+                            self.assertEqual(arc.get_attribute('stroke-dasharray'), '1 1')
+                            # A 25% solid arc would be pathLength 4 / dash 1 3; the dashed ring must not match that.
+                            self.assertNotEqual((arc.get_attribute('pathLength'), arc.get_attribute('stroke-dasharray')), ('4', '1 3'))
+                            page.emulate_media(forced_colors='active')
+                            strokes = box.evaluate("""e => {
+                                const stroke = sel => getComputedStyle(e.querySelector(sel)).stroke;
+                                return [stroke('.ui-progress-ring-track'), stroke('.ui-progress-ring-value')];
+                            }""")
+                            self.assertTrue(strokes[0] and strokes[1], strokes)
+                            self.assertNotEqual(strokes[0], strokes[1], strokes)
+                            page.emulate_media(forced_colors='none')
+                            self.assertEqual(page.evaluate(
+                                "() => { const box = document.querySelector('[data-ui-progress]'), out = []; "
+                                "for (const args of [[2, 0], [Number.NaN], [-1], [9]]) { try { setProgress(box, ...args) } catch (e) { out.push(e.name) } } return out }"),
+                                ['RangeError'] * 4)
+                            self.assertEqual(page.evaluate('getComputedStyle(document.querySelector(".ui-progress-ring-value")).animationName'), 'none')
+                            self.assertEqual(page.evaluate('getComputedStyle(document.querySelector(".ui-progress-ring-svg")).transitionDuration'), '0s')
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+                            self.assertEqual(errors, [])
+                            context.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
 class TableBrowserTests(unittest.TestCase):
     """component_document("table", spec): an escaped table in its own scroller, styled by shell.css under every theme, no script.
     The GIF walks the themes and scrolls the table sideways on a phone; ``PSWB_GIFS="DIR [--prefix P] [--suffix S] [--timestamp] [--git-commit] [--force]"``
@@ -2113,6 +2339,78 @@ class ShowcaseBrowserTests(unittest.TestCase):
 
 
 
+
+class CountBadgeBrowserTests(unittest.TestCase):
+    """🔔 count_badge_html (#269 投稿 2-13) on a phone (mobile-390x844) and a PC (desktop-1440x900): the accessible name includes
+    the count, the number is visible on the icon, and a keyboard user can reach a control that holds it."""
+
+    RGB = ("c => { const g = Object.assign(document.createElement('canvas'), {width: 1, height: 1}).getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 1, 1); return '#' + [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('') }")
+
+    def test_the_count_is_read_on_both_sizes(self):
+        badge = ui.component_parts('count-badge', '🔔', 3, label='通知', id='news')
+        empty = ui.count_badge_html('📬', 0, label='メール')
+        huge = ui.count_badge_html('✉️', 1000, label='未読')
+        english = ui.count_badge_html('📌', 3, label='Alerts', id='alerts', name='{label}, {count}')
+        body = ('<main class="ui-page"><button type="button" class="ui-button" aria-labelledby="news">' + badge['html']
+                + '</button><button type="button" class="ui-button" aria-labelledby="alerts">' + english
+                + '</button>' + empty + huge + '</main>')
+        server, origin = serve_pages({'badge.html': render_document(trusted_html=body, title='Count badge', css=bundled_css())})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    sizes = (('mobile-390x844', {'width': 390, 'height': 844}, True),
+                             ('desktop-1440x900', {'width': 1440, 'height': 900}, False))
+                    for name, viewport, touch in sizes:
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/badge.html')
+                            button = page.get_by_role('button', name='通知、3件')
+                            expect(button).to_have_count(1)
+                            expect(page.locator('#news .ui-count-badge-count')).to_have_text('3')
+                            self.assertTrue(page.locator('#news .ui-count-badge-count').is_visible())
+                            name_style = page.locator('#news .ui-count-badge-name').evaluate(
+                                "e => { const s = getComputedStyle(e); return [s.width, s.height, s.clipPath] }")
+                            self.assertEqual(name_style[0], '1px')
+                            self.assertEqual(name_style[1], '1px')
+                            self.assertIn('inset(50%)', name_style[2])
+                            names = page.evaluate("() => [...document.querySelectorAll('.ui-count-badge-name')].map(el => el.textContent)")
+                            self.assertEqual(names, ['通知、3件', 'Alerts, 3', 'メール、0件', '未読、1000件'])
+                            expect(page.get_by_role('button', name='Alerts, 3')).to_have_count(1)
+                            expect(page.locator('.ui-count-badge-count').nth(3)).to_have_text('1000')
+                            from pysaiyanweboo import CANDIDATE_THEMES, THEMES
+                            def count_colours():
+                                return page.evaluate(
+                                    """() => { const rgb = RGB_FN;
+                                    const n = document.querySelector('#news .ui-count-badge-count');
+                                    const s = getComputedStyle(n);
+                                    return [rgb(s.color), rgb(s.backgroundColor)] }""".replace("RGB_FN", self.RGB))
+                            for theme in (*THEMES, *CANDIDATE_THEMES):
+                                page.evaluate('t => document.body.dataset.uiTheme = t', theme)
+                                fg, bg = count_colours()
+                                self.assertGreaterEqual(contrast_ratio(fg, bg), 4.5, (theme, fg, bg))
+                            for scheme in ("dark", "light"):
+                                page.emulate_media(color_scheme=scheme)
+                                page.evaluate('t => document.body.dataset.uiTheme = t', "auto")
+                                fg, bg = count_colours()
+                                self.assertGreaterEqual(contrast_ratio(fg, bg), 4.5, ("auto", scheme, fg, bg))
+                            page.emulate_media(color_scheme="no-preference")
+                            box = page.locator('#news').bounding_box()
+                            self.assertGreaterEqual(box['width'], 44)
+                            self.assertGreaterEqual(box['height'], 44)
+                            button.focus()
+                            self.assertTrue(page.evaluate("document.activeElement === document.querySelector('button')"))
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+                            self.assertEqual(errors, [])
+                            context.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
 
 class RevisionBrowserTests(unittest.TestCase):
     """✏️ revision_html (#269 投稿 3-17) on a phone (mobile-390x844) and a PC (desktop-1440x900): the old value is struck through,
@@ -9806,6 +10104,154 @@ class MockAuthBrowserTests(unittest.TestCase):
             bounds=page.locator(selector).bounding_box()
             self.assertGreaterEqual(bounds['x'],-0.5)
             self.assertLessEqual(bounds['x']+bounds['width'],320.5)
+
+
+class GifOrderPointerBrowserTests(unittest.TestCase):
+    """gif_maker_document (#269 idea B) in this engine (PSWB_BROWSER) on a phone (390x844, taps) and a PC (1440x900, keys): reverse and
+    pingpong reorder the picked images, and one pointer overlay — a preset arrow, a callout with words, a finger emoji or the visitor's
+    own picture — lands with its hotspot on X %, Y % of every frame. Pillow decodes what the page made."""
+
+    COLOURS = [(198, 40, 40), (46, 125, 50), (21, 101, 192)]
+
+    def test_order_and_pointer_overlay_reach_the_gif_at_both_sizes(self):
+        import io
+        import tempfile
+        from PIL import Image, ImageSequence
+        from pysaiyanweboo import gif_maker_document
+        near = lambda pixel, rgb, tolerance=40: sum(abs(a - b) for a, b in zip(pixel, rgb)) < tolerance  # noqa: E731
+        with tempfile.TemporaryDirectory() as tmp, sync_playwright() as playwright:
+            pngs = []
+            for name, colour in zip(('red', 'green', 'blue'), self.COLOURS):
+                Image.new('RGB', (320, 240), colour).save(Path(tmp, f'{name}.png'))
+                pngs.append(str(Path(tmp, f'{name}.png')))
+            Image.new('RGB', (30, 30), (255, 0, 255)).save(Path(tmp, 'own.png'))
+            server, origin = serve_pages({'gif.html': gif_maker_document()})
+            browser = photo_engine(playwright).launch()
+            try:
+                for viewport, touch in (({'width': 390, 'height': 844}, True), ({'width': 1440, 'height': 900}, False)):
+                    with self.subTest(viewport=viewport):
+                        page = browser.new_page(viewport=viewport, has_touch=touch)
+                        errors = []
+                        page.on('pageerror', lambda error: errors.append(str(error)))
+                        page.goto(origin + '/gif.html')
+                        page.set_input_files('#gif-files', pngs)
+                        page.select_option('#gif-size', '320x240')
+                        page.select_option('#gif-delay', '200')
+                        self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+
+                        def make(order, pointer, x=50, y=50, label=None, named=False):
+                            page.select_option('#gif-order', order)
+                            page.select_option('#gif-pointer', pointer)
+                            page.fill('#gif-pointer-x', str(x))
+                            page.fill('#gif-pointer-y', str(y))
+                            if label is not None:
+                                page.fill('#gif-pointer-label', label)
+                            page.set_checked('#gif-names', named)
+                            page.evaluate("document.querySelector('#gif-status').textContent = ''")
+                            if touch:
+                                page.locator('#gif-make').tap()
+                            else:
+                                page.locator('#gif-make').focus()
+                                page.keyboard.press('Enter')
+                            expect(page.locator('#gif-status')).to_contain_text('✅ 3枚')
+                            data = base64.b64decode(page.evaluate("""async () => { const r = await fetch(document.querySelector('#gif-preview').src);
+                                const b = new Uint8Array(await r.arrayBuffer()); let s = ''; for (const c of b) s += String.fromCharCode(c); return btoa(s) }"""))
+                            image = Image.open(io.BytesIO(data))
+                            self.assertEqual(image.size, (320, 272 if named else 240))
+                            return [frame.convert('RGB') for frame in ImageSequence.Iterator(image)]
+
+                        def colours(frames, at=(300, 220)):
+                            return [next(i for i, c in enumerate(self.COLOURS) if near(f.getpixel(at), c)) for f in frames]
+
+                        frames = make('reverse', 'none')
+                        self.assertEqual(colours(frames), [2, 1, 0])                                    # ◀ backwards
+                        self.assertTrue(all(near(f.getpixel((80, 60)), self.COLOURS[i]) for f, i in zip(frames, [2, 1, 0])))   # no pointer
+                        frames = make('pingpong', 'arrow', 25, 25)
+                        self.assertEqual(colours(frames), [0, 1, 2, 1])                                 # 🔁 there and back
+                        for frame in frames:                                                             # the arrow's tip on (80, 60) in every frame
+                            self.assertTrue(near(frame.getpixel((94, 74)), (255, 111, 0)), frame.getpixel((94, 74)))
+                            self.assertFalse(near(frame.getpixel((76, 56)), (255, 111, 0)))
+                            self.assertTrue(near(frame.getpixel((116, 76)), self.COLOURS[colours([frame])[0]]))   # a sixth of the picture tall, no more
+                        frames = make('forward', 'callout', 20, 80, label='ここをタップしてね')
+                        self.assertEqual(colours(frames, (300, 20)), [0, 1, 2])
+                        for frame in frames:                                                             # the callout's tail tip on (64, 192), its box above right,
+                            for spot in ((70, 158), (170, 158)):                                         # as wide as its words
+                                self.assertTrue(near(frame.getpixel(spot), (38, 50, 56)), (spot, frame.getpixel(spot)))
+                            self.assertFalse(near(frame.getpixel((60, 158)), (38, 50, 56)))
+                            self.assertFalse(near(frame.getpixel((190, 158)), (38, 50, 56)))
+                        forward, backward = make('forward', 'none', named=True), make('reverse', 'none', named=True)
+                        caption = lambda frame: frame.crop((0, 0, 320, 32)).tobytes()  # noqa: E731
+                        self.assertEqual(caption(backward[0]), caption(forward[2]))                     # each caption names its own picture ...
+                        self.assertNotEqual(caption(backward[0]), caption(forward[0]))                 # ... in the new order too
+                        frames = make('forward', 'finger', 75, 50)
+                        box = [frames[0].getpixel((x, y)) for x in range(236, 276) for y in range(120, 160)]
+                        self.assertGreater(sum(not near(p, self.COLOURS[0]) for p in box), 20)       # something drawn at the hotspot (emoji or fallback)
+                        self.assertTrue(near(frames[0].getpixel((40, 120)), self.COLOURS[0]))
+                        page.select_option('#gif-pointer', 'custom')
+                        page.locator('#gif-make').click()
+                        expect(page.locator('#gif-status')).to_have_text('🖼 指し示す画像を選んでください')   # 🖼 needs a picture first
+                        page.set_input_files('#gif-pointer-file', str(Path(tmp, 'own.png')))
+                        frames = make('forward', 'custom', 50, 50)
+                        for frame, colour in zip(frames, self.COLOURS):                               # the visitor's picture, top left on the centre
+                            self.assertTrue(near(frame.getpixel((175, 135)), (255, 0, 255)), frame.getpixel((175, 135)))
+                            self.assertTrue(near(frame.getpixel((155, 115)), colour))
+                        self.assertEqual(errors, [])
+                        page.close()
+            finally:
+                browser.close()
+                server.shutdown()
+
+    def test_a_pointer_asset_comes_from_a_preset_svg_image_or_text_and_says_what_is_wrong(self):
+        from pysaiyanweboo import gif_recorder_document
+        server, origin = serve_pages({'rec.html': gif_recorder_document()})
+        with sync_playwright() as playwright:
+            browser = photo_engine(playwright).launch()
+            try:
+                page = browser.new_page()
+                page.goto(origin + '/rec.html')
+                got = page.evaluate("""async () => {
+                    const G = UiGif, error = async f => { try { await f(); return null } catch (e) { return e.message } };
+                    const svg = await G.pointerAsset({svg: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10" fill="red"/></svg>', size: 30});
+                    const text = await G.pointerAsset({text: 7});
+                    const c = Object.assign(document.createElement('canvas'), {width: 4, height: 4});
+                    const plain = await G.pointerAsset({image: c, hotspot: [0.5, 0.5], x: 0, y: 0});
+                    const own = await G.pointerAsset({preset: 'arrow', hotspot: [1, 1]}), bare = await G.pointerAsset({text: 'x'});
+                    const red = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10" fill="#f00"/></svg>';
+                    const at = (d, x, y) => Array.from(d.data.slice((y * d.width + x) * 4, (y * d.width + x) * 4 + 3)).join();
+                    const small = new G.Composer({width: 40, height: 20, caption: 0});   // a 4x4 picture sits at (18, 8): ox, oy count
+                    const right = small.frame(c, {pointer: await G.pointerAsset({svg: red, size: 10, hotspot: [1, 0]})});
+                    const wide = small.frame(c, {pointer: await G.pointerAsset({svg: red, size: 6, x: 0, y: 0})});
+                    const captioned = new G.Composer({width: 40, height: 20, caption: 10});
+                    const clipped = captioned.frame(c, {pointer: await G.pointerAsset({svg: red, size: 20, hotspot: [0, 1], x: 0, y: 0})});
+                    const pixels = {left: at(right, 2, 15), beyond: at(right, 25, 15), wide: at(wide, 27, 9), caption: at(clipped, 20, 5)};
+                    const blob = await G.pointerAsset({image: await new Promise(r => c.toBlob(r))});
+                    const again = await G.pointerAsset(plain);
+                    const finger = await G.pointerAsset('finger');
+                    const callouts = [(await G.pointerAsset('callout')).image.width, (await G.pointerAsset({preset: 'callout', label: '<&"x'})).image.width];
+                    const rec = new G.Recorder({width: 40, height: 20, caption: 0});
+                    const png = c.toDataURL('image/png').split(',')[1];
+                    await rec.add([{png, pointer: {svg: '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#00f"/></svg>', size: 8, x: 0.5, y: 0.5}}]);
+                    const comp = rec.composer.frame(c, {pointer: svg});
+                    return {svg: [svg.image.width, svg.text, svg.size, svg.hotspot, svg.x, svg.y], text: text.text, plain: [plain.image === c, plain.hotspot, plain.x, plain.y],
+                            blob: blob.image instanceof ImageBitmap, again: again.image === c, finger: [finger.text, finger.hotspot, finger.image],
+                            stored: rec.encoder.frames.length, wide: comp.width, callouts, pixels, own: own.hotspot, bare: [bare.size, bare.text],
+                            orders: [await error(() => G.frameOrder(-1)), await error(() => G.frameOrder(2, 'x')), G.frameOrder(3, 'pingpong')],
+                            errors: [await error(() => G.pointerAsset('laser')), await error(() => G.pointerAsset({})), await error(() => G.pointerAsset({text: ''})), await error(() => G.pointerAsset({svg: 'not svg'}))]};
+                }""")
+            finally:
+                browser.close()
+                server.shutdown()
+        self.assertEqual(got['svg'], [20, '', 30, [0, 0], 0.5, 0.5])
+        self.assertEqual((got['text'], got['plain'], got['blob'], got['again']), ('7', [True, [0.5, 0.5], 0, 0], True, True))
+        self.assertEqual((got['own'], got['bare']), ([1, 1], [48, 'x']))                       # a preset's hotspot can be moved; 48 px by default
+        self.assertEqual(got['pixels']['left'], '255,0,0')                                       # hotspot [1, 0]: drawn left of (20, 10) ...
+        self.assertNotEqual(got['pixels']['beyond'], '255,0,0')                                  # ... not right of it
+        self.assertEqual(got['pixels']['wide'], '255,0,0')                                       # 20x10 at 6 px tall is 12 px wide, from (18, 8)
+        self.assertNotEqual(got['pixels']['caption'], '255,0,0')                                 # it never covers the caption
+        self.assertEqual(got['finger'], ['👆', [0.4, 0], None])
+        self.assertEqual((got['stored'], got['wide'], got['callouts']), (1, 40, [64, 96]))      # escaped words still load and size the box
+        self.assertEqual(got['orders'], ['frameOrder needs a frame count', 'unknown frame order: x', [0, 1, 2, 1]])
+        self.assertEqual(got['errors'], ['unknown pointer preset: laser', 'a pointer needs an image, an SVG, a text or a preset', 'a pointer needs an image, an SVG, a text or a preset', 'the pointer SVG did not load'])
 
 
 class GifBrowserTests(unittest.TestCase):
