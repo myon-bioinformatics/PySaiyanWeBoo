@@ -1183,9 +1183,8 @@ class InputErrorBrowserTests(unittest.TestCase):
                                              ['TypeError', 'TypeError'])
                             page.evaluate('setInputError(document.querySelector("#mail"), "形式が違います")')
                             from pysaiyanweboo import CANDIDATE_THEMES, THEMES
-                            for theme in (*THEMES, *CANDIDATE_THEMES):
-                                page.evaluate('t => document.body.dataset.uiTheme = t', theme)
-                                fg, bg = page.evaluate(
+                            def error_colours():
+                                return page.evaluate(
                                     """() => { const rgb = RGB_FN;
                                     const msg = document.querySelector('#mail-error');
                                     const color = getComputedStyle(msg).color;
@@ -1193,7 +1192,16 @@ class InputErrorBrowserTests(unittest.TestCase):
                                     while (e) { const b = getComputedStyle(e).backgroundColor;
                                     if (b && b !== 'transparent' && !b.endsWith(', 0)')) { fill = b; break } e = e.parentElement }
                                     return [rgb(color), rgb(fill)] }""".replace("RGB_FN", self.RGB))
+                            for theme in (*THEMES, *CANDIDATE_THEMES):
+                                page.evaluate('t => document.body.dataset.uiTheme = t', theme)
+                                fg, bg = error_colours()
                                 self.assertGreaterEqual(contrast_ratio(fg, bg), 4.5, (theme, fg, bg))
+                            for scheme in ("dark", "light"):
+                                page.emulate_media(color_scheme=scheme)
+                                page.evaluate('t => document.body.dataset.uiTheme = t', "auto")
+                                fg, bg = error_colours()
+                                self.assertGreaterEqual(contrast_ratio(fg, bg), 4.5, ("auto", scheme, fg, bg))
+                            page.emulate_media(color_scheme="no-preference")
                             self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
                             self.assertEqual(errors, [])
                             context.close()
