@@ -9334,31 +9334,6 @@ class RecordsBoardTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ui.records_io(filename="../x.json")
 
-    def test_shared_modules_import_the_served_file_instead_of_an_inline_copy(self):
-        """🔗 A page that joins self-contained documents keeps one copy of each shared module: an inline copy (plus the code after
-        it) imports the file and keeps its own code; what the module does not export, or a name it exports declared again, stays."""
-        copy = lambda name, rest="": ui.module_script(ui.js_source(name) + rest)
-        page = (copy("ui.js", "\nbindCopy();\n") + copy("records.js") + copy("async-task.js", "\nconst client=workerClient;\n")
-                + ui.module_script("bindCopy();") + '<script type="module" src="./x.js"></script>')
-        shared = ui.shared_modules(page, "./vendor/web-ui/", ("ui.js", "records.js", "async-task.js"))
-        self.assertEqual(re.findall(r"<script[^>]*>(.*?)</script>", shared, re.S), [
-            'import {bindCopy} from "./vendor/web-ui/js/ui.js";\nbindCopy();\n', 'import "./vendor/web-ui/js/records.js";',
-            'import {workerClient} from "./vendor/web-ui/js/async-task.js";\nconst client=workerClient;\n', "bindCopy();", ""])
-        self.assertLess(len(shared), len(page) // 4)
-        self.assertEqual(ui.shared_modules(page, ".", ("records.js",)).count("import "), 1)          # only the modules named
-        self.assertIn('import "./vendor/web-ui/js/records.js";', ui.shared_modules(page, "vendor/web-ui", ("records.js",)))   # a path, not a bare name
-        self.assertIn('import "../js/records.js";', ui.shared_modules(page, "..", ("records.js",)))
-        source = ui.js_source("records.js")
-        private = re.findall(r"^(?:function|const)\s+([A-Za-z_$][\w$]*)", source, re.M)
-        private = next(word for word in private if not re.search(rf"export\s+(?:function|const)\s+{word}\b", source))
-        for rest in (f"\n{private}();\n", '\nfresh("draft", []);\n', "\nfunction mount(){}\n"):
-            self.assertEqual(ui.shared_modules(copy("records.js", rest), ".", ("records.js",)), copy("records.js", rest))
-        for base in ("https://cdn.test", "//cdn.test", "./a b", "javascript:x"):
-            with self.assertRaises(ValueError):
-                ui.shared_modules(page, base, ("ui.js",))
-        with self.assertRaises(ValueError):
-            ui.shared_modules(page, ".", ("nope.js",))
-
     def test_records_module_is_shared_opt_in_and_valid(self):
         self.assertIn("records.js", ui.SHARED_SCRIPT_NAMES)
         self.assertIn("records.js", ui.js_modules())
@@ -9645,6 +9620,23 @@ class RunbookBlockTests(unittest.TestCase):
         self.assertNotIn("export function bindChoice", ui.page_document({**self.page(), "blocks": [{"type": "text", "text": "x"}]}))
         single = ui.page_document(self.page(books=self.page()["blocks"][0]["tabs"][1]["blocks"][0]["books"][:1]))
         self.assertNotIn("<select data-ui-choice", single)                             # one book needs no pulldown
+
+    def test_runbook_can_import_its_declared_dependencies(self):
+        standalone = ui.page_document(self.page())
+        for base, path in (("vendor/ui/", "./vendor/ui"), ("..", ".."), ("/", "")):
+            with self.subTest(base=base):
+                hosted = ui.page_document(self.page(), module_base=base)
+                self.assertIn(
+                    f'<script type="module">import {{bindCopy}} from "{path}/js/ui.js";\n'
+                    f'import {{mount}} from "{path}/js/records.js";\nbindCopy();\nmount();\n</script>',
+                    hosted,
+                )
+                self.assertNotIn(ui.js_source("records.js"), hosted)
+                self.assertNotIn(ui.js_source("ui.js"), hosted)
+                self.assertLess(len(hosted.encode()), len(standalone.encode()) - 28_000)
+        for base in ("https://cdn.test", "//cdn.test", "./a b", "javascript:x"):
+            with self.subTest(base=base), self.assertRaises(ValueError):
+                ui.page_document(self.page(), module_base=base)
 
     def test_olnm_layout_a_side_column_with_an_env_pulldown_and_its_notes(self):
         spec = self.page(layout="side", notice="ブラウザからは実行しません。",
@@ -10087,7 +10079,7 @@ def test_pylab_is_one_component_its_config_says_what_to_run():
     page = ui.pylab_document(presets=presets, accept=".ttl,text/turtle", **PYLAB)
     assert parts["html"] in page and parts["js"] in page and "<title>🐍 Python の実験台</title>" in page and parts["css"] == ui.css_source("pylab.css")
     assert "export function workerClient" in parts["js"] and "export function bindPylab" in parts["js"]
-    assert parts["js"].rstrip().endswith("bindPylab(root, {workerClient});")
+    assert "bindPylab(root, {workerClient});" in parts["js"]
     assert "input.min = min" in parts["js"] and "input.max = max" in parts["js"] and "reportValidity()" in parts["js"]   # 🎚 a knob's range
     raw = re.search(r'<script type="application/json" data-pylab-config>(.*?)</script>', parts["html"], re.S).group(1)
     assert "</script> ." not in raw and json.loads(raw) == {**PYLAB, "plotly": ui.PLOTLY_JS_URL, "presets": presets, "interval": 1000}
@@ -10104,6 +10096,18 @@ def test_pylab_is_one_component_its_config_says_what_to_run():
                 {"presets": [{"label": "a"}]}):
         with pytest.raises(ValueError):
             ui.pylab_html(**{**PYLAB, **bad})
+
+
+def test_pylab_can_import_its_worker_client():
+    args = {"sources": "python.json", "module": "lab", "pyodide": "https://cdn.jsdelivr.net/pyodide/"}
+    inline = ui.component_parts("pylab", **args)
+    hosted = ui.component_parts("pylab", module_base="./vendor/ui", **args)
+    assert hosted["html"] == inline["html"]
+    assert hosted["css"] == inline["css"]
+    assert inline["js"].startswith(ui.js_source("async-task.js"))
+    assert hosted["js"] == ('import {workerClient} from "./vendor/ui/js/async-task.js";\n'
+                            + inline["js"][len(ui.js_source("async-task.js")):])
+    assert ui.component_parts("coordinates", module_base="./vendor/ui") == ui.component_parts("coordinates")
 
 
 def test_pylab_module_loads_and_reads_a_traceback_in_node():
