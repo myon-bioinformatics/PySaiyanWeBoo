@@ -7259,7 +7259,8 @@ def capture_overlay_html(*, id: str = "capture", step: int = 0, steps: int = 1, 
     a relative path, an http(s) address or a base64 ``data:image/…`` screenshot — phone vs PC, one theme vs another), a status line
     "step n/m · elapsed" (``capture_elapsed``), a progress bar n/m (``progress_html``) with a ● LIVE badge while ``live``, and the
     detection state (``CAPTURE_DETECTION``: waiting, found, missing). Nothing moves. 🙈 Hide (a tap or a click), Alt+H (on a PC) and page
-    code hide it; Alt+H or page code shows it again. capture.js (``bindCapture()``) answers a ``ui-capture`` event on the overlay:
+    code hide it; Alt+H or page code shows it again (Alt+H is the physical H key, whatever the layout says — on Dvorak the key
+    labelled D; it does nothing while the focus is in a field or editable text, or while the key is held down). capture.js (``bindCapture()``) answers a ``ui-capture`` event on the overlay:
     ``detail`` is ``{action: "hide" | "show" | "toggle" | "remove"}`` or any of ``{step, steps, elapsed, detection, live, seed}``."""
     key = _element_id(id)
     if type(steps) is not int or steps < 1 or type(step) is not int or not 0 <= step <= steps:
@@ -7320,6 +7321,9 @@ export function captureElapsed(ms) {
   if (!Number.isInteger(ms) || ms < 0) throw new Error("elapsed time is a non-negative integer of milliseconds");
   return `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}.${Math.floor(ms / 100) % 10}`;
 }
+// Focus in a field: an input, a textarea, a select or editable text (isContentEditable: contenteditable on it or an ancestor, not a
+// contenteditable="false" island). composedPath()[0] is the focused element itself, inside an open shadow root too (or the document, for a script's event).
+const typing = event => { const node = event.composedPath()[0]; return node instanceof Element && (node.matches("input, textarea, select") || node.isContentEditable); };
 export function bindCapture(root = document) {
   return [...root.querySelectorAll("[data-ui-capture]")].filter(box => !box.hasAttribute("data-ui-capture-bound")).map(box => {
     box.setAttribute("data-ui-capture-bound", "");
@@ -7349,8 +7353,9 @@ export function bindCapture(root = document) {
         if (state.seed !== undefined) { dial.value = String(state.seed); dial.dispatchEvent(new Event("input", {bubbles: true})); }
       },
     };
-    const key = event => {
-      if (event.altKey && event.code === "KeyH" && !event.ctrlKey && !event.metaKey) { event.preventDefault(); control.toggle(); }
+    const key = event => {      // the physical H key (event.code: Option+H on a Mac types ˙, so event.key is no use); never while typing or held down
+      if (event.repeat || !event.altKey || event.code !== "KeyH" || event.ctrlKey || event.metaKey || typing(event)) return;
+      event.preventDefault(); control.toggle();
     };
     document.addEventListener("keydown", key);
     $("hide").addEventListener("click", control.hide);
