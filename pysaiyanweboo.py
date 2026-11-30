@@ -264,7 +264,7 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
   return { filterItems, normalizeText };
 });
 """,
-    "navigation.js": r"""/** Shared declarative source links and view switching; no fetch or storage.
+    "navigation.js": r"""/** Shared declarative source links and route tables; no fetch or storage. Views switch with views.js (one way).
  * UMD: a classic script, an ES module (side effect) or Node's require.
  */
 (function(root,factory){
@@ -281,7 +281,7 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
   function openExternalURL(value,win){
     const url=sourceURL(value);return win.open(url,'_blank','noopener,noreferrer');
   }
-  const sourceBindings=new WeakMap(),viewBindings=new WeakMap();
+  const sourceBindings=new WeakMap();
   function bindSourceLink(input,link){
     if(!input || !link || link.tagName.toLowerCase()!=='a')throw Error('source link requires an input and anchor');
     if(sourceBindings.has(link))return sourceBindings.get(link);
@@ -294,27 +294,6 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
     input.addEventListener('input',update);input.addEventListener('change',update);link.addEventListener('click',check);
     const handle={update,destroy(){input.removeEventListener('input',update);input.removeEventListener('change',update);link.removeEventListener('click',check);sourceBindings.delete(link);}};
     sourceBindings.set(link,handle);update();return handle;
-  }
-  function viewFromLocation(hash,views,defaultView){
-    const fragment=String(hash||'').replace(/^#/,'').split('?')[0];
-    return views.includes(fragment)?fragment:defaultView;
-  }
-  function bindViews(win,{viewAttribute='data-ui-view',navAttribute='data-ui-nav',defaultView='home'}={}){
-    const doc=win.document;
-    if(!/^data-[a-z][a-z0-9-]*$/.test(viewAttribute) || !/^data-[a-z][a-z0-9-]*$/.test(navAttribute))throw Error('view attributes must be data-* names');
-    if(viewBindings.has(doc))return viewBindings.get(doc);
-    const panels=[...doc.querySelectorAll('['+viewAttribute+']')],navs=[...doc.querySelectorAll('['+navAttribute+']')];
-    const views=panels.map(p=>p.getAttribute(viewAttribute));
-    if(new Set(views).size!==views.length || !views.includes(defaultView))throw Error('views require unique names and an existing default');
-    const sync=()=>{
-      const view=viewFromLocation(win.location.hash,views,defaultView);
-      panels.forEach(p=>p.hidden=p.getAttribute(viewAttribute)!==view);
-      navs.forEach(n=>{if(n.getAttribute(navAttribute)===view)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');});
-      return view;
-    };
-    win.addEventListener('hashchange',sync);win.addEventListener('popstate',sync);
-    const handle={sync,destroy(){win.removeEventListener('hashchange',sync);win.removeEventListener('popstate',sync);viewBindings.delete(doc);}};
-    viewBindings.set(doc,handle);sync();return handle;
   }
   // Route table: a visible identity (emoji or short name) -> app route, as in
   // browser-test-kit route_trail.py registries ({"/route": "\u{1F3E0}"}). Identity
@@ -363,12 +342,11 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
   function bindNavigation(win){
     const doc=win.document;
     const links=[...doc.querySelectorAll('[data-ui-source-for]')].map(link=>bindSourceLink(doc.getElementById(link.getAttribute('data-ui-source-for')),link));
-    const views=doc.querySelectorAll('[data-ui-view]').length?bindViews(win,{defaultView:doc.querySelector('[data-ui-default-view]')?.getAttribute('data-ui-default-view')||'home'}):null;
     const tableScript=doc.getElementById('ui-route-table');
     const routes=tableScript?bindRouteTable(win,JSON.parse(tableScript.textContent),{routing:tableScript.getAttribute('data-ui-routing')||'hash'}):null;
-    return {links,views,routes};
+    return {links,routes};
   }
-  return {sourceURL,openExternalURL,bindSourceLink,viewFromLocation,bindViews,emojiIdentity,routeTable,routeHref,bindRouteTable,bindNavigation};
+  return {sourceURL,openExternalURL,bindSourceLink,emojiIdentity,routeTable,routeHref,bindRouteTable,bindNavigation};
 });
 """,
     "repository-diagnostics.js": r"""(function (global) {
@@ -1016,7 +994,7 @@ def _js_after_header(source: str, code: str) -> str:
     return source[:end] + "\n" + code + source[end:].lstrip("\n")
 EMBEDDED_UI_JS = _JS["ui.js"]
 
-SHARED_SCRIPT_NAMES = ("ui.js", "repository-diagnostics.js", "navigation.js", "controls.js", "records.js")
+SHARED_SCRIPT_NAMES = ("ui.js", "repository-diagnostics.js", "navigation.js", "controls.js", "records.js", "views.js")
 # Pinned browser bundle for PptxGenJS 4.0.1, including its JSZip dependency.
 # sha384 covers the exact bytes of that jsDelivr URL (immutable npm version).
 _PPTXGENJS_URL = "https://cdn.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js"
@@ -1158,7 +1136,7 @@ _CSS = {
     "tokens.css": r""":root{--ui-bg:#0d1117;--ui-panel:#101820;--ui-fg:#d1f7c4;--ui-muted:#8b949e;--ui-border:#58a6ff;--ui-accent:#7ee787;--ui-danger:#f85149;--ui-radius:0;--ui-text:16px;--ui-space:1rem;--ui-max:960px;--ui-font:Meiryo,メイリオ,sans-serif;--ui-font-mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace}
 """,
     "base.css": r"""@layer base{*{box-sizing:border-box}body{margin:0;background:var(--ui-bg);color:var(--ui-fg);font:var(--ui-text)/1.6 var(--ui-font)}pre,code,kbd,samp{font-family:var(--ui-font-mono)!important}.ui-page{max-width:var(--ui-max);margin:auto;padding:var(--ui-space)}.ui-title,.ui-card{overflow-wrap:anywhere}a{color:inherit}.ui-print-only{display:none}@media print{body{background:#fff;color:#000}.ui-page{max-width:none;padding:0}.ui-no-print{display:none}.ui-print-only{display:block}a{text-decoration:none}}@media(prefers-reduced-motion:reduce){*,::before,::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}}""",
-    "components.css": r"""@layer components{.ui-panel,.ui-card{background:var(--ui-panel);border:1px solid var(--ui-border);padding:var(--ui-space);margin:var(--ui-space) 0;border-radius:var(--ui-radius)}.ui-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.75rem}.ui-tag{display:inline-block;border:1px solid var(--ui-border);padding:.1rem .4rem}.ui-button,.ui-input,.ui-elements button,.ui-elements select,.ui-elements textarea,.ui-elements input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]){font:inherit;background:var(--ui-panel);color:var(--ui-fg);border:1px solid var(--ui-border);padding:.6rem;border-radius:var(--ui-radius)}.ui-button,.ui-elements button{cursor:pointer}.ui-button:hover,.ui-elements button:hover{border-color:var(--ui-accent)}.ui-button:disabled,.ui-elements button:disabled{opacity:.4;cursor:default}.ui-elements input[type=range],.ui-elements input[type=checkbox],.ui-elements input[type=radio]{accent-color:var(--ui-accent)}.ui-elements label{color:var(--ui-muted)}.ui-muted{color:var(--ui-muted)}.ui-back{margin:0 0 8px;font-size:.875rem}.ui-back .ui-links{margin:0}.ui-back a{color:var(--ui-muted);text-decoration:none}.ui-back a:hover,.ui-back a:focus-visible{color:var(--ui-accent);text-decoration:underline}.ui-output{font:inherit;white-space:pre-wrap;overflow:auto;background:#d8dee4;color:#161b22;border:1px solid #8c959f;border-radius:4px;padding:.75rem}pre code,.ui-output code{font-family:inherit;color:inherit}pre.ui-output code{background:transparent}@media(max-width:480px){.ui-page{padding:.75rem}.ui-grid{grid-template-columns:minmax(0,1fr)}.ui-card,.ui-panel{margin:.75rem 0;padding:.75rem}}.ui-lightbox{border:1px solid var(--ui-border);background:var(--ui-panel);color:var(--ui-fg);padding:1rem;max-width:min(96vw,960px);max-height:96vh;border-radius:var(--ui-radius)}.ui-lightbox::backdrop{background:rgba(0,0,0,.72)}.ui-lightbox img{display:block;max-width:100%;max-height:calc(96vh - 8rem);margin:auto}.ui-lightbox-bar{display:flex;gap:.5rem;justify-content:space-between;margin-top:.75rem}body:has(.ui-lightbox[open]){overflow:hidden}.ui-table,.ui-elements table{border-collapse:collapse;width:100%}.ui-table th,.ui-table td,.ui-elements th,.ui-elements td{border-bottom:1px solid var(--ui-border);padding:.25rem .5rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}.ui-table th,.ui-elements th{color:var(--ui-muted);font-weight:500}.ui-table caption,.ui-elements caption{text-align:left;color:var(--ui-muted);padding:.25rem 0}.ui-pass{color:var(--ui-accent)}.ui-fail{color:var(--ui-danger)}.ui-changed{background:color-mix(in srgb,var(--ui-accent) 18%,transparent)}.ui-tag.ui-pass{border-color:var(--ui-accent)}.ui-tag.ui-fail{border-color:var(--ui-danger)}}
+    "components.css": r"""@layer components{.ui-panel,.ui-card{background:var(--ui-panel);border:1px solid var(--ui-border);padding:var(--ui-space);margin:var(--ui-space) 0;border-radius:var(--ui-radius)}.ui-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.75rem}.ui-tag{display:inline-block;border:1px solid var(--ui-border);padding:.1rem .4rem}.ui-button,.ui-input,.ui-elements button,.ui-elements select,.ui-elements textarea,.ui-elements input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]){font:inherit;background:var(--ui-panel);color:var(--ui-fg);border:1px solid var(--ui-border);padding:.6rem;border-radius:var(--ui-radius)}.ui-button,.ui-elements button{cursor:pointer}.ui-button[aria-current=page]{border-color:var(--ui-accent);font-weight:700}.ui-button:hover,.ui-elements button:hover{border-color:var(--ui-accent)}.ui-button:disabled,.ui-elements button:disabled{opacity:.4;cursor:default}.ui-elements input[type=range],.ui-elements input[type=checkbox],.ui-elements input[type=radio]{accent-color:var(--ui-accent)}.ui-elements label{color:var(--ui-muted)}.ui-muted{color:var(--ui-muted)}.ui-back{margin:0 0 8px;font-size:.875rem}.ui-back .ui-links{margin:0}.ui-back a{color:var(--ui-muted);text-decoration:none}.ui-back a:hover,.ui-back a:focus-visible{color:var(--ui-accent);text-decoration:underline}.ui-output{font:inherit;white-space:pre-wrap;overflow:auto;background:#d8dee4;color:#161b22;border:1px solid #8c959f;border-radius:4px;padding:.75rem}pre code,.ui-output code{font-family:inherit;color:inherit}pre.ui-output code{background:transparent}@media(max-width:480px){.ui-page{padding:.75rem}.ui-grid{grid-template-columns:minmax(0,1fr)}.ui-card,.ui-panel{margin:.75rem 0;padding:.75rem}}.ui-lightbox{border:1px solid var(--ui-border);background:var(--ui-panel);color:var(--ui-fg);padding:1rem;max-width:min(96vw,960px);max-height:96vh;border-radius:var(--ui-radius)}.ui-lightbox::backdrop{background:rgba(0,0,0,.72)}.ui-lightbox img{display:block;max-width:100%;max-height:calc(96vh - 8rem);margin:auto}.ui-lightbox-bar{display:flex;gap:.5rem;justify-content:space-between;margin-top:.75rem}body:has(.ui-lightbox[open]){overflow:hidden}.ui-table,.ui-elements table{border-collapse:collapse;width:100%}.ui-table th,.ui-table td,.ui-elements th,.ui-elements td{border-bottom:1px solid var(--ui-border);padding:.25rem .5rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}.ui-table th,.ui-elements th{color:var(--ui-muted);font-weight:500}.ui-table caption,.ui-elements caption{text-align:left;color:var(--ui-muted);padding:.25rem 0}.ui-pass{color:var(--ui-accent)}.ui-fail{color:var(--ui-danger)}.ui-changed{background:color-mix(in srgb,var(--ui-accent) 18%,transparent)}.ui-tag.ui-pass{border-color:var(--ui-accent)}.ui-tag.ui-fail{border-color:var(--ui-danger)}}
 body[data-ui-labels=words] [data-ui-word]{font-size:0}[data-ui-labels=words] [data-ui-word]::after{content:attr(data-ui-word);font-size:14px}[data-ui-group]~[data-ui-group]{border-top:1px dashed var(--ui-border);padding-top:8px}""",
     "matrix.css": r"""@layer components{.ui-matrix:has(>section:target)>section:not(:target){display:none}.ui-matrix>section{scroll-margin-top:16px}.ui-matrix-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--ui-matrix-col,160px),1fr));gap:var(--ui-matrix-gap,8px);padding:0;list-style:none}.ui-matrix-tiles li{border:1px solid var(--ui-border);padding:var(--ui-matrix-pad,8px);font-size:.8rem;overflow-wrap:anywhere}.ui-matrix-tiles img{display:block;width:100%;height:auto;margin:var(--ui-matrix-pad,8px) 0;background:#fff}.ui-matrix-tiles .is-missing{border-style:dashed;color:var(--ui-muted)}.ui-matrix-tiles .is-fail{outline:2px solid var(--ui-danger)}.ui-matrix-tiles .is-reference{outline:2px solid var(--ui-accent)}.ui-matrix-page>nav{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}.ui-matrix-page>nav .ui-button{white-space:nowrap;text-decoration:none}.ui-matrix a{overflow-wrap:anywhere}}
 """,
@@ -5189,12 +5167,13 @@ def source_link(input_id: str, *, link_id: str = "source-open", label: str = "�
             f'{escape(label)}</a>')
 
 
-def view_tabs(views: tuple[tuple[str, str], ...], *, default_view: str = "home") -> str:
-    """Escaped hash navigation; pair with declared data-ui-view panels and navigation.js."""
+def view_tabs(views: tuple[tuple[str, str], ...]) -> str:
+    """🗂️ Escaped tabs for views.js: pair with ``<section id="name" data-ui-view>`` panels (the first, or ``#home``, shows by default);
+    the open view's tab is marked ``aria-current``."""
     names = [_element_id(name) for name, _ in views]
-    if len(set(names)) != len(names) or default_view not in names:
-        raise ValueError("views require unique names and an existing default")
-    return f'<nav aria-label="Views" data-ui-default-view="{_element_id(default_view)}">' + ' '.join(
+    if not names or len(set(names)) != len(names):
+        raise ValueError("views require unique names")
+    return '<nav aria-label="Views">' + ' '.join(
         f'<a class="ui-button" href="#{escape(name)}" data-ui-nav="{escape(name)}">{escape(label)}</a>'
         for name, label in views) + '</nav>'
 
@@ -7165,7 +7144,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "confirm": {"html": "confirm_html", "css": ("sheet.css", "confirm.css"), "js": ("sheet.js", "confirm.js")},
     "tabs": {"html": "tabs_html", "css": ("tabs_css",), "js": ()},
     "chrome": {"html": "chrome_html", "css": ("chrome.css",), "js": ("chrome.js",), "mount": "bindChrome();"},
-    "views": {"html": "views_html", "css": ("views_css",), "js": ("views.js",), "mount": "bindViews();"},
+    "views": {"html": "views_html", "css": ("views_css",), "js": ("views.js",)},   # views.js binds the page when it loads
     "playground": {"html": "playground_html", "css": ("playground.css",), "js": ("playground.js",)},
     "bubble": {"html": "bubble_html", "css": ("bubble.css",), "js": ()},
     "report": {"html": "report_html", "css": ("report.css",), "js": ("report.js",)},
@@ -9946,7 +9925,7 @@ def _view_about(text: Any) -> list[str]:
 def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html", site: str = "", home: dict[str, Any] | None = None,
                reserved: Sequence[str] = ()) -> str:
     """🧰 One page of many views: 🏠 ``#home`` lists them, ``#name`` shows one. ``component_parts("views", views, …)`` gives it with its
-    styles and ``bindViews()`` (views.js); the page around it (a chrome, a door) is the host's.
+    styles and views.js (it binds the page when it loads); the page around it (a chrome, a door) is the host's.
 
     ``views``, in the order 🏠 lists them: each ``{"source", "document", "name", "title", "about", "framed", "repository"}``. ``source``
     is the path the document was written for, under the site's root (``tools/heatmap/index.html``; one written for the screen's own
@@ -21084,7 +21063,9 @@ if(typeof document!=="undefined")bindStudio();
 _JS["views.js"] = r"""/* PSWB views: one page of many #views (views_html). 🏠 #home lists them; #name shows one, #section opens the view that holds it.
 A view is an inert <template> until first opened, then its scripts run in the page's order. The page's title is the view's, 🚪 (a door's
 select) points at it, 📟 the board says what it is, and the chrome hears which view shows (ui-chrome-view). A framed view's frame tells
-the host when it loads (ui-view-frame {name, frame}); globalThis.uiViews {mount, show, current} lets the host move between views. */
+the host when it loads (ui-view-frame {name, frame}); globalThis.uiViews {mount, show, current} lets the host move between views.
+🗂️ Plain sections switch the same way: each <section id=name data-ui-view>, the first (or #home) by default, view_tabs' [data-ui-nav]
+links marked aria-current. Loading the module binds the page (once). */
 export function bindViews(){
  const views=[...document.querySelectorAll('[data-ui-view]')],names=views.map(v=>v.id),home=document.getElementById('home')||views[0];let current='',lead=JSON.parse(home?.dataset.about||'[]').length;
  if(!views.length||globalThis.uiViews)return globalThis.uiViews;
@@ -21111,7 +21092,8 @@ export function bindViews(){
  const host=view=>{const frame=view.querySelector('iframe'),say=()=>document.dispatchEvent(new CustomEvent('ui-chrome-view',{detail:{name:view.id,root:frame?frame.contentDocument:view}}));
   if(frame&&!frame.dataset.ready)frame.addEventListener('load',()=>{if(current===view.id)say()},{once:true});else say()};   // ⚙️ ⋯ the view's own rows
  document.addEventListener('ui-chrome-ready',()=>{const view=current&&document.getElementById(current);if(view)host(view)});   // a chrome bound after the first view showed
- const show=(view,target,fragment)=>{mount(view);for(const v of views)v.hidden=v!==view;document.title=view.dataset.title;tell(view);
+ const show=(view,target,fragment)=>{mount(view);for(const v of views)v.hidden=v!==view;if(view.dataset.title)document.title=view.dataset.title;tell(view);
+  for(const n of document.querySelectorAll('[data-ui-nav]'))if(n.dataset.uiNav===view.id)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');
   if(target)inside(view,target,fragment);else if(current&&current!==view.id)scrollTo(0,0);current=view.id;mark();host(view)};
  const route=()=>{const fragment=location.hash;let name='';
   try{name=decodeURIComponent(fragment.slice(1).split('?',1)[0])}catch{}
@@ -21122,6 +21104,7 @@ export function bindViews(){
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',route);else route();
  return globalThis.uiViews={mount,show,get current(){return current}};
 }
+if(typeof document==="object"&&document.querySelector("[data-ui-view]"))bindViews();
 """
 
 
