@@ -7225,6 +7225,74 @@ def test_one_way_to_copy_and_one_way_to_ask():
     assert sum(source.count('new RegExp("^["+SPACE+"]+|["+SPACE+"]+$","g")') for source in ui._JS_LINES.values()) == 1   # one Python strip
 
 
+def test_one_way_to_keep_in_this_browser(tmp_path):
+    """💾 ui.js's keeper is the one door to this browser's storage: every module that keeps something (🎨 💻⇄📱 🌱 📝 📓 📍 🧪, the
+    shell's cache that a world and the chrome share, ⚙️ 📜) carries its lines once, and no other line names localStorage. Off,
+    throwing or full storage keeps nothing and throws nothing; null lets a value go ("" is a value: a cleared draft stays cleared)."""
+    take = ui._js_take("ui.js", "keeper")
+    assert take.startswith("function keeper(key){")
+    keeps = {name for name, source in ui._JS.items() if "function keeper(" in source}
+    assert keeps == {"ui.js", "theme.js", "records.js", "journal.js", "coordinates.js", "formatlab.js", "chrome.js"}
+    for name, source in ui._JS.items():
+        assert source.count("localStorage") == source.count("function keeper("), name
+        assert name == "ui.js" or name not in keeps or take in source, name
+    assert ui.shell_js().count("function keeper(") == 1 and "localStorage" not in ui.shell_js().replace(take, "")
+    if not node26():
+        return
+    script = tmp_path / "keeper.mjs"
+    script.write_text(take + r"""
+const out=[],box=(get,set)=>{const m=new Map();return{getItem:k=>{get?.();return m.has(k)?m.get(k):null},setItem:(k,v)=>{set?.();m.set(k,String(v))},removeItem:k=>m.delete(k)}};
+const run=storage=>{Object.defineProperty(globalThis,"localStorage",{configurable:true,get:()=>{if(storage==="throws")throw new Error("off");return storage}});
+ const[read,write]=keeper("k");out.push([write("a"),read(),write(""),read(),write("b"),write(null),read()])};
+run(undefined);run("throws");run(box(null,()=>{throw new Error("QuotaExceededError")}));run(box(()=>{throw new Error("blocked")}));run(box());
+process.stdout.write(JSON.stringify(out));
+""", encoding="utf-8")
+    done = subprocess.run([node26(), str(script)], capture_output=True, text=True, timeout=60, check=True)
+    off = [False, None, False, None, False, False, None]
+    assert json.loads(done.stdout) == [off, off, [False, None, False, None, False, True, None],
+                                       [True, None, True, None, True, True, None], [True, "a", True, "", True, True, None]]
+
+
+def test_one_way_to_bind_once(tmp_path):
+    """🔗 ui.js's once(kind, el) is the one guard against binding an element twice: 📋 🎠 🧾 🪟 ✅ 🎛️ 📜 🔀 📓 and records.js's fresh
+    carry its lines, no module keeps a WeakSet of its own, and the registry is one per page, so two copies of a module bind once."""
+    take = ui._js_take("ui.js", "once")
+    assert take.startswith("function once(kind,el){")
+    holds = {name for name, source in ui._JS.items() if "function once(" in source}
+    assert holds == {"ui.js", "records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "controls.js", "scroll.js", "switch.js"}
+    for name, source in ui._JS.items():
+        assert source.count("new WeakSet()") == source.count("function once("), name
+        assert source.count("Symbol.for(") == source.count("function once("), name
+        assert name == "ui.js" or name not in holds or take in source, name
+    if not node26():
+        return
+    script = tmp_path / "once.mjs"
+    script.write_text(f"const a=(()=>{{{take}return once}})(),b=(()=>{{{take}return once}})(),x={{}},y={{}};\n"
+                      "process.stdout.write(JSON.stringify([a('sheet',x),a('sheet',x),b('sheet',x),a('rows',x),b('sheet',y),a('sheet',y)]));\n",
+                      encoding="utf-8")
+    done = subprocess.run([node26(), str(script)], capture_output=True, text=True, timeout=60, check=True)
+    assert json.loads(done.stdout) == [True, False, False, True, True, False]       # a second copy (b) knows what the first bound
+
+
+def test_a_part_of_several_modules_is_one_script_node_reads(tmp_path):
+    """🔗 A part whose modules are joined (showcase: ui.js and records.js) declares each helper once: a later module's copy of a helper an
+    earlier one declares (keeper in ui.js and records.js) is dropped, the same lines, and every joined part reads as a module in Node."""
+    take = ui._js_take("ui.js", "keeper")
+    joined = ui._js_join([ui.js_source("ui.js"), ui.js_source("records.js")])
+    records = ui.js_source("records.js").replace(take, "", 1).replace(ui._js_take("ui.js", "once"), "", 1)      # 💾 keeper and 🔗 once: ui.js's
+    assert joined.count("function keeper(") == joined.count("function once(") == 1 and joined == ui.js_source("ui.js") + records
+    assert ui._js_join(["function a(){}\n", "function a(){}\nfunction b(){}\n"]) == "function a(){}\nfunction b(){}\n"
+    assert ui._js_join(["function a(){}\n", "function a(){ }\n"]) == "function a(){}\nfunction a(){ }\n"   # not the same lines: kept (and Node says so)
+    if not node26():
+        return
+    for name, part in ui.COMPONENTS.items():
+        if len(part["js"]) > 1:
+            module = tmp_path / f"{name}.mjs"
+            module.write_text(ui._js_join([ui.js_source(n) for n in part["js"]]), encoding="utf-8")
+            done = subprocess.run([node26(), "--check", str(module)], capture_output=True, text=True, timeout=60)
+            assert done.returncode == 0, (name, done.stderr[-400:])
+
+
 def test_confirm_is_a_button_and_a_sheet_with_confirm_and_cancel():
     """✅ confirm_html (#269 投稿 2-06): a button opens sheet_html; confirm and cancel are method=dialog buttons (no swipe); text is escaped."""
     html = ui.confirm_html(id="wipe", title="削除しますか <x>", message="元に戻せません <b>", open_label="削除 <y>",
@@ -7248,12 +7316,12 @@ def test_confirm_is_a_button_and_a_sheet_with_confirm_and_cancel():
             ui.confirm_html(**{**base, **kwargs})
     parts = ui.component_parts("confirm", id="c", title="T", message="M", open_label="Go")
     assert parts["css"] == ui.css_source("sheet.css") + ui.css_source("confirm.css")
-    assert parts["js"] == ui.js_source("sheet.js") + ui.js_source("confirm.js")
+    assert parts["js"] == ui.js_source("sheet.js") + ui.js_source("confirm.js").replace(ui._js_take("ui.js", "once"), "", 1)   # once: sheet.js's
     sheet, module = ui.css_source("confirm.css"), ui.js_source("confirm.js")
     assert sheet in ui.bundled_css() and "#" not in sheet and "animation" not in sheet and "transition" not in sheet and ":hover" not in sheet
     assert "min-width:44px;min-height:44px" in sheet
     assert "export function bindConfirm(" in module and "ui-confirm" in module and 'returnValue==="confirm"' in module
-    assert "const confirmMounted" in module and "const mounted" not in module   # sheet.js also has mounted; they are concatenated
+    assert 'once("confirm",box)' in module and "WeakSet" not in module.replace(ui._js_take("ui.js", "once"), "")   # 🔗 ui.js's once, no guard of its own
     assert module.rstrip().endswith("bindConfirm();")
     assert "innerHTML" not in module
     assert ui.COMPONENTS["confirm"] == {"html": "confirm_html", "css": ("sheet.css", "confirm.css"), "js": ("sheet.js", "confirm.js")}
@@ -7561,7 +7629,8 @@ def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
         ui.views_html([{"source": "tools/#a", "document": ""}, {"source": "tools/#a", "document": ""}])
     assert ui.view_name("tools/a/b/index.html") == "a-b" and ui.view_name("guide/x.html", at="guide/index.html") == "x"
     parts = ui.component_parts("views", [{"source": "tools/#a", "document": "<p>a</p>"}])
-    assert ".ui-view-frame{" in parts["css"] and parts["js"].rstrip().endswith("bindViews();") and "export function bindViews()" in parts["js"]
+    assert ".ui-view-frame{" in parts["css"] and "export function bindViews()" in parts["js"]
+    assert parts["js"].rstrip().endswith('if(typeof document==="object"&&document.querySelector("[data-ui-view]"))bindViews();')   # 🔁 binds on load
     assert "document.dispatchEvent(new CustomEvent('ui-chrome-view'" in parts["js"] and "'ui-view-frame'" in parts["js"]
 
 
@@ -7698,7 +7767,7 @@ def test_the_chrome_sheet_is_plain_and_its_module_asks_the_network_for_nothing()
     for word in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "sessionStorage", "indexedDB", "cookie", "import("):
         assert word not in js, word
     assert sorted(set(re.findall(r"save\(\{(\w+)", js))) == ["fav", "lang"] and "'ui-chrome:'+el.id" in js      # ⭐ and 🌐,
-    assert re.findall(r"localStorage\.(?:set|remove)Item\((\w+)", js) == ["slot", "key", "key", "key", "key", "key"] and 'key="pswb-theme"' in js   # shell, theme, scoped restore and rollback
+    assert re.findall(r"keeper\((\w+)\)", js) == ["key", "slot", "key", "key", "k"] and 'key="pswb-theme"' in js   # 💾 keeper: itself, the shell, 🎨, 📜 restore and write
     assert js.startswith('const CHROME_LANGS=["ja","en",') and "export function bindChrome" in js
     page = ui.add_part(ui.render_document(trusted_html="<main><h1>t</h1></main>", title="t", css=ui.bundled_css()),
                        ui.component_parts("chrome", CHROME), at="top", scope=".ui-chrome")
@@ -8235,16 +8304,13 @@ class ControlsTests(unittest.TestCase):
 
 @pytest.mark.skipif(not node26(), reason="run_node requires Node 26+")
 def test_node_navigation_contract():
-    # navigation.js in Node: URL checks, views, the route table (the same cases as pysaiyanweboo.route_table) and bindRouteTable on a fake window.
+    # navigation.js in Node: URL checks, the route table (the same cases as pysaiyanweboo.route_table) and bindRouteTable on a fake window.
     navigation_js = r"""const assert=require('node:assert/strict');
 const ui=require('./js/navigation.js');
 assert.equal(ui.sourceURL('https://example.test/a'),'https://example.test/a');
 for(const value of ['javascript:alert(1)','data:text/html,x','ftp://example.test/','https://u:p@example.test/','https://example.test/ bad','https://example.test\\bad','//example.test/',''])assert.throws(()=>ui.sourceURL(value));
 let opened;const win={open:(...args)=>opened=args};ui.openExternalURL('https://example.test/',win);assert.deepEqual(opened,['https://example.test/','_blank','noopener,noreferrer']);
-const views=['home','wiki','pixiv'];
-assert.equal(ui.viewFromLocation('#pixiv',views,'home'),'pixiv');
-assert.equal(ui.viewFromLocation('#wiki?title=A',views,'home'),'wiki');
-assert.equal(ui.viewFromLocation('#bad',views,'home'),'home');
+assert.equal(ui.bindViews,undefined);assert.equal(ui.viewFromLocation,undefined);   // 🗂️ views switch with views.js only
 
 // Route table: shared cases with pysaiyanweboo.route_table (tests/fixtures/route_table_cases.json).
 const cases=require(REPO+'/tests/fixtures/route_table_cases.json');
@@ -8280,10 +8346,13 @@ def test_source_link_is_escaped_and_explicit():
     assert '&lt;script&gt;bad&lt;/script&gt;' in html
     with pytest.raises(ValueError):ui.source_link('bad" onclick="bad')
 def test_view_tabs_escape_labels_and_reject_ambiguous_views():
-    html=ui.view_tabs((('home','Home'),('wiki','<Wiki>')))
-    assert 'data-ui-nav="wiki"' in html and '&lt;Wiki&gt;' in html
+    html=ui.view_tabs((('queue','Queue'),('wiki','<Wiki>')))
+    assert html.startswith('<nav aria-label="Views"><a class="ui-button" href="#queue" data-ui-nav="queue">')
+    assert 'data-ui-nav="wiki"' in html and '&lt;Wiki&gt;' in html and 'data-ui-default-view' not in html
     with pytest.raises(ValueError):ui.view_tabs((('home','A'),('home','B')))
-    with pytest.raises(ValueError):ui.view_tabs((('wiki','A'),))
+    with pytest.raises(ValueError):ui.view_tabs(())
+    with pytest.raises(TypeError):ui.view_tabs((('home','A'),),default_view='home')   # 🗑️ the first section (or #home) is the default
+    assert ui.shared_scripts('.',names=('views.js',))==('./js/views.js',)
 def test_navigation_module_remains_opt_in():
     assert 'navigation.js' not in ui.render_document('A')
     assert ui.shared_scripts('.',names=('navigation.js',))==('./js/navigation.js',)
@@ -9156,10 +9225,10 @@ def test_the_labels_switch_flips_emoji_faces_and_short_words_on_one_page():
         "html": "labels_switch_html", "css": (), "js": ("ui.js",), "mount": "bindLabels();"}
     js = ui.js_source("ui.js")
     line = next(l for l in js.splitlines() if l.startswith("export function bindLabels("))
-    for part in ('dataset.uiLabels=v==="words"?"words":"emoji"', 'localStorage.getItem(key)', 'localStorage.setItem(key,v)',
+    for part in ('dataset.uiLabels=v==="words"?"words":"emoji"', 'const[read,write]=keeper(key);show(read()||body.dataset.uiLabels)', 'const flip=()=>write(show(',
                  '"ui-chrome-action"', 'e.detail.key==="labels"', '"aria-pressed"'):
         assert part in line, part
-    assert line.index("localStorage.setItem") > line.index("const flip")              # only a flip is remembered, not the default
+    assert line.count("write(") == 1 and line.index("write(") > line.index("const flip")   # only a flip is remembered, not the default
     core = ui.core_css()
     for rule in ("body[data-ui-labels=words] [data-ui-word]{font-size:0}", "[data-ui-word]::after{content:attr(data-ui-word);font-size:14px}",
                  "[data-ui-group]~[data-ui-group]{border-top:1px dashed var(--ui-border);padding-top:8px}"):
