@@ -25804,7 +25804,91 @@ def workbench_toolbar() -> tuple[list, dict[str, str], dict[str, str]]:
 def workbench_slides_html(parts) -> str:
     pixel_panel = r"""        <details id="pixel-editor">
               <summary>▦ ドット絵</summary>
-    """ + pixel_editor_html() + r"""
+          <section id="pixels">
+        <div class="section-heading">
+          <h2>ドット絵</h2>
+        </div>
+        <div class="workspace">
+          <div class="controls">
+            <label>形<select id="mask"></select></label>
+            <div class="pair">
+              <label>元サイズ<select id="size"></select></label
+              ><label>加工<select id="effect"></select></label>
+            </div>
+            <label>配色ID<select id="palette"></select></label
+            ><button id="generate" class="primary">プリセットから生成</button>
+            <p class="hint">
+              形・サイズ・加工・配色を選んで生成します。
+            </p>
+            <label class="file"
+              >グリッドJSONを開く<input
+                id="grid-file"
+                type="file"
+                accept=".json,application/json"
+            /></label>
+            <div class="pair">
+              <label
+                >幅<input
+                  id="width"
+                  type="number"
+                  min="1"
+                  max="256"
+                  value="32" /></label
+              ><label
+                >高さ<input
+                  id="height"
+                  type="number"
+                  min="1"
+                  max="256"
+                  value="32"
+              /></label>
+            </div>
+            <button id="resize">最近傍でサイズ変更</button>
+            <p class="hint">
+              縮小では細部が失われます。配色変更は5役割のグリッドのみ。
+            </p>
+            <button id="recolor">選択した配色IDを適用</button>
+            <div class="pair">
+              <label>描く色番号<select id="ink"></select></label
+              ><label
+                >出力倍率<select id="scale">
+                  <option>1</option>
+                  <option>2</option>
+                  <option selected>8</option>
+                  <option>16</option>
+                </select></label
+              >
+            </div>
+            <button id="undo-grid">ひとつ戻す</button>
+          </div>
+          <div class="preview">
+            <canvas
+              id="grid"
+              width="32"
+              height="32"
+              aria-label="ドット絵。クリックすると選択した色番号で描画"
+              tabindex="0"
+            ></canvas>
+            <p id="grid-info"></p>
+            <div class="exports">
+              <button id="grid-json">JSON保存</button
+              ><button id="grid-svg">SVG</button
+              ><button id="grid-png">PNG</button
+              ><button id="grid-base64">Base64</button>
+            </div>
+            <label
+              >PNG data URI<textarea
+                id="base64-output"
+                rows="3"
+                readonly
+              ></textarea>
+            </label>
+            <p class="hint">
+              JSONは色番号を、PNGは色表と寸法を保持します。
+            </p>
+          </div>
+        </div>
+      </section>
               <button id="place-grid">画像にレイヤーとして追加</button>
               <p id="pixel-status" role="status"></p>
             </details>"""
