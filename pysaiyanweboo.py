@@ -6341,18 +6341,20 @@ def _progress_number(value: float | int, what: str) -> str:
     return str(value)
 
 
-def progress_html(label: str, *, id: str, value: float | None = None, maximum: float = 1, shape: str = "bar") -> str:
+def progress_html(label: str, *, id: str, value: float | None = None, maximum: float = 1, shape: str = "bar", indeterminate: str = "不定") -> str:
     """📊 A progress display for any part of a page (#269 05, 投稿 2-04): a labelled native ``<progress>`` (``role="progressbar"``, whose
     value, 0 and maximum the browser reports as aria-valuenow / aria-valuemin / aria-valuemax). ``shape`` is ``bar`` (the default, a bar) or
     ``ring`` (a circle). ``value=None`` is indeterminate (no value: the work has no known end); otherwise 0 <= value <= maximum, and
     "value / maximum" is written beside it exactly as given (never rounded or turned into a percentage), so the amount is not the bar's
-    length or the ring's arc alone. Nothing moves over time (an indeterminate bar is still stripes; an indeterminate ring is a still dashed ring with the word 不定, not a partial arc).
+    length or the ring's arc alone. Nothing moves over time (an indeterminate bar is still stripes; an indeterminate ring is a still dashed ring with ``indeterminate`` (default 不定) beside it, not a partial arc).
     busy.js updates it: ``setProgress(box, value, maximum?)``, or a ``ui-progress`` event (``detail: {value, max}``)."""
     identity = _element_id(id)
     if not isinstance(label, str) or not label.strip():
         raise ValueError("a progress bar needs a label")
     if shape not in ("bar", "ring"):
         raise ValueError("a progress shape is bar or ring")
+    if not isinstance(indeterminate, str) or not indeterminate.strip():
+        raise ValueError("an indeterminate label is some text")
     top = _progress_number(maximum, "maximum")
     if maximum <= 0:
         raise ValueError("a progress maximum is above 0")
@@ -6371,8 +6373,10 @@ def progress_html(label: str, *, id: str, value: float | None = None, maximum: f
                 f'<circle class="ui-progress-ring-track" cx="18" cy="18" r="14"/>'
                 f'<circle class="ui-progress-ring-value" cx="18" cy="18" r="14" pathLength="{length}" '
                 f'stroke-dasharray="{dash}" transform="rotate(-90 18 18)"/></svg></div>')
-        ring_out = f'<output class="ui-progress-text" for="{identity}" aria-hidden="true">{text if shown else "不定"}</output>'
-        return (f'<div class="ui-progress" data-ui-progress data-ui-progress-shape="ring">'
+        waiting = escape(indeterminate, quote=True)
+        ring_out = f'<output class="ui-progress-text" for="{identity}" aria-hidden="true">{text if shown else waiting}</output>'
+        return (f'<div class="ui-progress" data-ui-progress data-ui-progress-shape="ring" '
+                f'data-ui-progress-indeterminate="{escape(indeterminate, quote=True)}">'
                 f'<label for="{identity}">{escape(label)}</label>{ring}{ring_out}</div>')
     return (f'<div class="ui-progress" data-ui-progress><label for="{identity}">{escape(label)}</label>{bar}{out}</div>')
 
@@ -6418,7 +6422,7 @@ export function setProgress(box,value,max){
     if(!Number.isFinite(max)||max<=0)throw new RangeError("a progress maximum is a finite number above 0");
     bar.max=max;
   }
-  if(value===null||value===undefined){bar.removeAttribute("value");bar.textContent="";out.textContent=box.getAttribute("data-ui-progress-shape")==="ring"?"不定":"";paintRing(box);return box}
+  if(value===null||value===undefined){bar.removeAttribute("value");bar.textContent="";out.textContent=box.getAttribute("data-ui-progress-shape")==="ring"?(box.getAttribute("data-ui-progress-indeterminate")||""):"";paintRing(box);return box}
   if(!Number.isFinite(value)||value<0||value>bar.max)throw new RangeError("a progress value is between 0 and the maximum");
   bar.value=value;
   out.textContent=bar.textContent=`${value} / ${bar.max}`;

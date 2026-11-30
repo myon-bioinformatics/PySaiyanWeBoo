@@ -7793,11 +7793,11 @@ def test_progress_bar_is_a_labelled_native_progress_written_as_given():
 
 def test_progress_ring_is_the_same_numbers_drawn_as_a_circle():
     """⭕ progress_html(..., shape="ring") (#269 投稿 2-04): the native progress stays for the accessibility tree; a still SVG circle
-    uses the same value / maximum as given (pathLength is the maximum, never a rounded percentage); indeterminate is a still dashed ring with the word 不定."""
+    uses the same value / maximum as given (pathLength is the maximum, never a rounded percentage); indeterminate is a still dashed ring with the word from the indeterminate argument (default 不定)."""
     assert ui.progress_html("コピー", id="copy", value=3, maximum=10, shape="bar") == ui.progress_html("コピー", id="copy", value=3, maximum=10)
     html = ui.progress_html("書き出し", id="export", value=3, maximum=10, shape="ring")
     assert html == (
-        '<div class="ui-progress" data-ui-progress data-ui-progress-shape="ring"><label for="export">書き出し</label>'
+        '<div class="ui-progress" data-ui-progress data-ui-progress-shape="ring" data-ui-progress-indeterminate="不定"><label for="export">書き出し</label>'
         '<div class="ui-progress-ring-face"><progress class="ui-progress-bar" id="export" max="10" value="3">3 / 10</progress>'
         '<svg class="ui-progress-ring-svg" viewBox="0 0 36 36" aria-hidden="true" focusable="false">'
         '<circle class="ui-progress-ring-track" cx="18" cy="18" r="14"/>'
@@ -7808,20 +7808,29 @@ def test_progress_ring_is_the_same_numbers_drawn_as_a_circle():
     assert 'pathLength="1" stroke-dasharray="0.30000000000000004 1"' in float_ring          # not rounded
     assert 'value="0.30000000000000004">0.30000000000000004 / 1<' in float_ring
     waiting = ui.progress_html("<i>待ち</i>", id="wait", shape="ring")
-    assert waiting.startswith('<div class="ui-progress" data-ui-progress data-ui-progress-shape="ring"><label for="wait">&lt;i&gt;待ち&lt;/i&gt;</label>')
+    assert waiting.startswith('<div class="ui-progress" data-ui-progress data-ui-progress-shape="ring" data-ui-progress-indeterminate="不定"><label for="wait">&lt;i&gt;待ち&lt;/i&gt;</label>')
     assert 'pathLength="24" stroke-dasharray="1 1"' in waiting
     assert ">不定</output>" in waiting
     assert "value=" not in waiting.split("<progress", 1)[1].split(">", 1)[0]
+    english = ui.progress_html("Export", id="exp", shape="ring", indeterminate="Waiting")
+    assert 'data-ui-progress-indeterminate="Waiting"' in english
+    assert ">Waiting</output>" in english
+    hostile = ui.progress_html("x", id="y", shape="ring", indeterminate='hold "on" <b>')
+    assert 'data-ui-progress-indeterminate="hold &quot;on&quot; &lt;b&gt;"' in hostile
+    assert ">hold &quot;on&quot; &lt;b&gt;</output>" in hostile
     for kwargs in ({"shape": "circle"}, {"shape": ""}, {"shape": None}, {"shape": "BAR"}):
         with pytest.raises(ValueError, match="shape"):
             ui.progress_html("x", id="x", **kwargs)
+    for kwargs in ({"indeterminate": ""}, {"indeterminate": " "}, {"indeterminate": 1}, {"indeterminate": None}):
+        with pytest.raises(ValueError, match="indeterminate"):
+            ui.progress_html("x", id="x", shape="ring", **kwargs)
     sheet, module = ui.css_source("busy.css"), ui.js_source("busy.js")
     assert "ui-progress-ring-value" in sheet and "data-ui-progress-shape=ring" in sheet
     assert "animation" not in sheet.replace("animation:none", "") and "transition" not in sheet
     assert ".ui-progress-ring-track{stroke:GrayText}" in sheet and ".ui-progress-ring-value{stroke:Highlight}" in sheet
     assert "function paintRing(" in module and 'setAttribute("pathLength",String(top))' in module
     assert 'setAttribute("pathLength","24")' in module and 'stroke-dasharray","1 1"' in module
-    assert '"不定"' in module
+    assert "data-ui-progress-indeterminate" in module and '"不定"' not in module
 
 
 def test_pager_index_is_one_rule_for_every_variant():

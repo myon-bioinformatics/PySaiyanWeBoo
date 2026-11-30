@@ -1802,7 +1802,8 @@ class ProgressRingBrowserTests(unittest.TestCase):
 
     def test_the_ring_reports_the_same_numbers_on_both_sizes(self):
         progress = ui.component_parts('progress', '書き出し', id='export', value=0, maximum=8, shape='ring')
-        body = ('<main class="ui-page">' + progress['html'] + '</main>'
+        waiting = ui.progress_html('Export', id='exp', shape='ring', indeterminate='Waiting')
+        body = ('<main class="ui-page">' + progress['html'] + waiting + '</main>'
                 + ui.module_script(progress['js'] + 'window.setProgress=setProgress;'))
         server, origin = serve_pages({'ring.html': render_document(trusted_html=body, title='Progress ring', css=bundled_css())})
         try:
@@ -1828,11 +1829,14 @@ class ProgressRingBrowserTests(unittest.TestCase):
                             fire = lambda detail: page.locator('#export').evaluate(
                                 '(e, detail) => e.dispatchEvent(new CustomEvent("ui-progress", {bubbles: true, detail}))', detail)
                             expect(page.get_by_role('progressbar', name='書き出し')).to_have_count(1)
-                            face = page.locator('.ui-progress-ring-face')
-                            arc = page.locator('.ui-progress-ring-value')
-                            text = page.locator('.ui-progress-text')
+                            expect(page.get_by_role('progressbar', name='Export')).to_have_count(1)
+                            box = page.locator('[data-ui-progress]').filter(has=page.locator('#export'))
+                            face = box.locator('.ui-progress-ring-face')
+                            arc = box.locator('.ui-progress-ring-value')
+                            text = box.locator('.ui-progress-text')
+                            export_ax = lambda: next(row for row in ax() if row['name'] == '書き出し')
                             expect(text).to_have_text('0 / 8')
-                            self.assertEqual(ax(), [{'name': '書き出し', 'value': 0, 'valuemin': 0, 'valuemax': 8}])
+                            self.assertEqual(export_ax(), {'name': '書き出し', 'value': 0, 'valuemin': 0, 'valuemax': 8})
                             self.assertEqual(arc.get_attribute('pathLength'), '8')
                             self.assertEqual(arc.get_attribute('stroke-dasharray'), '0 8')
                             self.assertTrue(face.is_visible())
@@ -1845,7 +1849,7 @@ class ProgressRingBrowserTests(unittest.TestCase):
                             self.assertEqual(hidden[3], 'absolute')
                             fire({'value': 3})
                             expect(text).to_have_text('3 / 8')
-                            self.assertEqual(ax()[0]['value'], 3)
+                            self.assertEqual(export_ax()['value'], 3)
                             self.assertEqual(arc.get_attribute('stroke-dasharray'), '3 8')
                             page.evaluate('setProgress(document.querySelector("[data-ui-progress]"), 0.1 + 0.2, 1)')
                             expect(text).to_have_text('0.30000000000000004 / 1')
@@ -1853,15 +1857,22 @@ class ProgressRingBrowserTests(unittest.TestCase):
                             self.assertEqual(arc.get_attribute('stroke-dasharray'), '0.30000000000000004 1')
                             fire({'value': None})
                             expect(text).to_have_text('不定')
+                            wait_box = page.locator('[data-ui-progress-indeterminate="Waiting"]')
+                            wait_text = wait_box.locator('.ui-progress-text')
+                            expect(wait_text).to_have_text('Waiting')
+                            wait_box.evaluate('e => setProgress(e, 1, 4)')
+                            expect(wait_text).to_have_text('1 / 4')
+                            wait_box.evaluate('e => setProgress(e, null)')
+                            expect(wait_text).to_have_text('Waiting')
                             self.assertTrue(page.locator('#export').evaluate('e => e.matches(":indeterminate") && !e.hasAttribute("value")'))
-                            self.assertIsNone(ax()[0]['value'])
+                            self.assertIsNone(export_ax()['value'])
                             self.assertEqual(arc.get_attribute('pathLength'), '24')
                             self.assertEqual(arc.get_attribute('stroke-dasharray'), '1 1')
                             # A 25% solid arc would be pathLength 4 / dash 1 3; the dashed ring must not match that.
                             self.assertNotEqual((arc.get_attribute('pathLength'), arc.get_attribute('stroke-dasharray')), ('4', '1 3'))
                             page.emulate_media(forced_colors='active')
-                            strokes = page.evaluate("""() => {
-                                const stroke = sel => getComputedStyle(document.querySelector(sel)).stroke;
+                            strokes = box.evaluate("""e => {
+                                const stroke = sel => getComputedStyle(e.querySelector(sel)).stroke;
                                 return [stroke('.ui-progress-ring-track'), stroke('.ui-progress-ring-value')];
                             }""")
                             self.assertTrue(strokes[0] and strokes[1], strokes)
