@@ -407,6 +407,45 @@ class ThemeWallBrowserTests(unittest.TestCase):
             server.server_close()
 
 
+class DangerTokenBrowserTests(unittest.TestCase):
+    """modern's --ui-danger is text (error messages, count badges), so it reads at 4.5:1 on the page and panel in every theme."""
+
+    RGB = ("c => { const g = Object.assign(document.createElement('canvas'), {width: 1, height: 1}).getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 1, 1);"
+           " return '#' + [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('') }")
+
+    def test_danger_reads_on_the_page_and_the_panel_in_every_theme(self):
+        from pysaiyanweboo import CANDIDATE_THEMES, THEMES
+        body = '<main class="ui-page"><div class="ui-panel" id="panel">panel</div></main>'
+        server, origin = serve_pages({'danger.html': render_document(trusted_html=body, title='Danger token', css=bundled_css())})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    page = browser.new_page(viewport={'width': 800, 'height': 600})
+                    page.goto(origin + '/danger.html')
+                    def colours():
+                        return page.evaluate(
+                            f"() => {{ const rgb = {self.RGB}, s = getComputedStyle(document.body);"
+                            " return [rgb(s.getPropertyValue('--ui-danger')), rgb(s.backgroundColor),"
+                            " rgb(getComputedStyle(document.getElementById('panel')).backgroundColor)] }")
+                    for theme in (*THEMES, *CANDIDATE_THEMES):
+                        page.evaluate('t => document.body.dataset.uiTheme = t', theme)
+                        danger, bg, panel = colours()
+                        self.assertGreaterEqual(contrast_ratio(danger, bg), 4.5, (theme, 'bg', danger, bg))
+                        self.assertGreaterEqual(contrast_ratio(danger, panel), 4.5, (theme, 'panel', danger, panel))
+                    for scheme in ("dark", "light"):
+                        page.emulate_media(color_scheme=scheme)
+                        page.evaluate('t => document.body.dataset.uiTheme = t', "auto")
+                        danger, bg, panel = colours()
+                        self.assertGreaterEqual(contrast_ratio(danger, bg), 4.5, ("auto", scheme, "bg", danger, bg))
+                        self.assertGreaterEqual(contrast_ratio(danger, panel), 4.5, ("auto", scheme, "panel", danger, panel))
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
 class CurlBrowserTests(unittest.TestCase):
     """📋 The request draft on the front page reads curl exactly like Python and never sends it."""
 
