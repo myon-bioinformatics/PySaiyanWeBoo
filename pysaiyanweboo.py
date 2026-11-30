@@ -23,7 +23,22 @@ export function prettyJson(value){return JSON.stringify(value,null,2)}
 /** Copy a value as text; falls back to a hidden textarea where the async clipboard is missing (plain http, old WebViews). */
 export async function copyText(value){const text=String(value);try{await navigator.clipboard.writeText(text)}catch(error){const box=document.createElement("textarea");box.value=text;box.setAttribute("readonly","");box.style.cssText="position:fixed;opacity:0";try{document.body.append(box);box.select();if(typeof document.execCommand!=="function"||!document.execCommand("copy"))throw error}finally{box.remove()}}}
 /** [data-ui-copy] copies the <pre> of its .ui-code box with copyText; the button shows data-ui-copied (or data-ui-copy-failed) for a moment. Returns the buttons. */
-export function bindCopy(root=document){const buttons=[...root.querySelectorAll("[data-ui-copy]")];for(const button of buttons){const box=button.closest(".ui-code"),pre=box&&box.querySelector("pre");if(!pre)continue;const label=button.textContent;button.addEventListener("click",async()=>{let ok=true;try{await copyText(pre.textContent)}catch{ok=false}button.textContent=(ok?button.dataset.uiCopied:button.dataset.uiCopyFailed)||label;setTimeout(()=>{button.textContent=label},1600)})}return buttons}
+export function bindCopy(root=document){
+ const buttons=[...root.querySelectorAll("[data-ui-copy]")],bound=globalThis[Symbol.for("pysaiyanweboo.ui.copyBound")]??=new WeakSet();
+ const source=button=>button.closest(".ui-code")?.querySelector("pre");
+ for(const button of buttons){
+  if(bound.has(button)||!source(button))continue;
+  bound.add(button);
+  const label=button.textContent;
+  button.addEventListener("click",async()=>{
+   const pre=source(button);if(!pre)return;
+   let ok=true;try{await copyText(pre.textContent)}catch{ok=false}
+   button.textContent=(ok?button.dataset.uiCopied:button.dataset.uiCopyFailed)||label;
+   setTimeout(()=>{button.textContent=label},1600);
+  });
+ }
+ return buttons;
+}
 /** Buttons with data-ui-toggle flip aria-pressed on click (memory only: nothing is saved); data-label-on / data-label-off, when present, rename the button. */
 export function bindToggles(root=document){return[...root.querySelectorAll("[data-ui-toggle]")].map(b=>{const sync=()=>{const label=b.getAttribute("aria-pressed")==="true"?b.dataset.labelOn:b.dataset.labelOff;if(label){b.setAttribute("aria-label",label);b.title=label}};b.addEventListener("click",()=>{b.setAttribute("aria-pressed",String(b.getAttribute("aria-pressed")!=="true"));sync()});sync();return b})}
 /** Switch data-ui-theme on <body> with no reload: controls are <select data-ui-theme-switch> or radios named ui-theme. The choice is remembered (localStorage, best effort) and marked on <body> as data-ui-theme-chosen. An empty-valued option means "the page's own theme" (data-ui-theme-page, by default the theme at bind time; see pageTheme): choosing it forgets the choice. Returns the theme in effect. */
@@ -1631,33 +1646,15 @@ def module_script(source: str, *, mode: str = "inline", nonce: str | None = None
     return _inline_script(source, nonce=nonce, module=True)
 
 
-def shared_modules(page: str, base: str, names: Sequence[str]) -> str:
-    """🔗 One copy of each shared module on a page: an inline ``<script type="module">`` that starts with the exact text of one of
-    ``names`` (``js_modules``, served at ``base/js/<name>``) imports that file instead and keeps the rest of its code, which reads the
-    names it uses from the import. A page that joins self-contained documents (``views_html``: a runbook inlines ui.js and
-    records.js, a pylab inlines async-task.js) then loads each module once — one download, one instance, so what a module binds
-    is bound once. A script whose rest uses something the module does not export, or declares a name it exports, stays inline."""
-    _require_local_script_path(base, label="base")
-    base = base.rstrip("/") or "."
-    base = base if base.startswith(("./", "../", "/")) or base in (".", "..") else "./" + base   # a path, not a bare module name
-    sources = sorted(((name, js_source(name)) for name in dict.fromkeys(names)), key=lambda item: -len(item[1]))
+_RUNBOOK_IMPORTS = {"ui.js": ("bindCopy",), "records.js": ("mount",)}
 
-    def share(match: re.Match) -> str:
-        body = match[1]
-        for name, source in sources:
-            if not body.startswith(source):
-                continue
-            rest = body[len(source):]
-            exported = set(re.findall(r"export\s+(?:async\s+)?(?:function\*?|const|let|class)\s+([A-Za-z_$][\w$]*)", source))
-            own = set(re.findall(r"(?:^|;[ \t]*)(?:async\s+)?(?:function\*?|const|let|var|class)\s+([A-Za-z_$][\w$]*)", source, re.M)) - exported
-            said = lambda word: re.search(rf"(?<![\w$.]){re.escape(word)}(?![\w$])", rest)
-            if any(said(word) for word in own) or any(re.search(rf"(?:function|const|let|var|class)\s+{re.escape(word)}(?![\w$])", rest) for word in exported):
-                return match[0]
-            used = sorted(word for word in exported if said(word))
-            target = f"{base}/js/{name}"
-            return _inline_script((f"import {{{','.join(used)}}} from {json.dumps(target)};" if used else f"import {json.dumps(target)};") + rest, nonce=None, module=True)
-        return match[0]
-    return re.sub(r'<script type="module">(.*?)</script>', share, page, flags=re.S)
+
+def _shared_module_import(base: str, name: str, bindings: Sequence[str]) -> str:
+    _require_local_script_path(base, label="module_base")
+    target = f"{base.rstrip('/')}/js/{name}"
+    if not target.startswith(("./", "../", "/")):
+        target = "./" + target
+    return f"import {{{', '.join(bindings)}}} from {json.dumps(target)};\n"
 
 
 def module_csp_hash(source: str) -> str:
@@ -2660,8 +2657,11 @@ def add_part(page: str, part: dict[str, str], *, at: str = "bottom", scope: str 
     return page
 
 
-def page_document(spec: Any, *, layouts: Any = None) -> str:
-    """One self-contained page from a ``web-ui-page/1`` spec — the consumer owns the data, web_ui the HTML and CSS.
+def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = None) -> str:
+    """Render one page from a ``web-ui-page/1`` spec. The consumer supplies the data.
+
+    Runbooks embed their scripts by default. With ``module_base`` (relative to the final document or site-root relative),
+    the host serves the matching ``js/ui.js`` and ``js/records.js`` and the runbook imports them.
 
     ``{"schema", "title", "theme"?, "description"?, "icon"?, "favicon"?, "blocks": [...]}``. Blocks are ``heading``,
     ``text`` (paragraphs; ``muted``), ``output`` (preformatted), ``table`` (headers, rows, caption), ``card`` /
@@ -2704,7 +2704,14 @@ def page_document(spec: Any, *, layouts: Any = None) -> str:
                 ".ui-runbook-side{position:sticky;top:16px}.ui-runbook-side .ui-card{margin:0}.ui-runbook-side label{display:block;margin-top:8px}"
                 ".ui-runbook-side select{width:100%}.ui-runbook-main>.ui-choice-panel>h3:first-child{margin-top:0}"
                 "@media(max-width:704px){.ui-runbook[data-layout=side]{grid-template-columns:1fr}.ui-runbook-side{position:static}}")
-        body.insert(-1, module_script(EMBEDDED_UI_JS + "\nbindCopy();\n") + module_script(js_source("records.js")))
+        if module_base is None:
+            script = module_script(EMBEDDED_UI_JS + "\nbindCopy();\n") + module_script(js_source("records.js"))
+        else:
+            # A joined view can mount after records.js has already run, or after its first view event.
+            imports = "".join(_shared_module_import(module_base, name, bindings)
+                              for name, bindings in _RUNBOOK_IMPORTS.items())
+            script = module_script(imports + "bindCopy();\nmount();\n")
+        body.insert(-1, script)
     if "data-ui-journal=" in "".join(body):   # 🧾 a journal: its CSS and journal.js
         css += css_source("journal.css")
         body.insert(-1, module_script(js_source("journal.js")))
@@ -2907,13 +2914,13 @@ def feature_modules(name: str, root: Any = ".") -> list[Path]:
     return []
 
 
-_GUIDE_INPUT = re.compile(r"^\s+(guide_page|guide_assets|guide_brand|guide_features|guide_features_config|guide_dir):[ \t]*(.*?)[ \t]*(?:#.*)?$", re.M)
+_GUIDE_INPUT = re.compile(r"^\s+(guide_page|guide_assets|guide_brand|guide_features|guide_features_config|guide_dir|guide_hosted_modules):[ \t]*(.*?)[ \t]*(?:#.*)?$", re.M)
 
 
 def guide_inputs(root: Any = ".") -> dict[str, Any]:
     """📘 What a repository tells the Pages workflow about its guide: the ``guide_*`` inputs of the job in ``.github/workflows/``
     that calls ``reusable-pages-static.yml`` — ``page``, ``assets`` (``SRC=DEST`` pairs), ``features`` (a list; ``["-"]``: none),
-    ``features_config``, ``dir`` and ``brand`` (a CaChereCyCle id) — so a laptop builds the guide from the same words CI does (``guide_site(**guide_inputs())``).
+    ``features_config``, ``dir``, ``hosted_modules`` and ``brand`` (a CaChereCyCle id) — so a laptop builds the guide from the same words CI does (``guide_site(**guide_inputs())``).
     ``{}`` when no workflow builds one."""
     for path in sorted((Path(root) / ".github" / "workflows").glob("*.y*ml")):
         text = path.read_text(encoding="utf-8")
@@ -2938,13 +2945,14 @@ def guide_inputs(root: Any = ".") -> dict[str, Any]:
         return {"page": Path(root) / found["page"], **({"assets": found["assets"].split()} if found.get("assets") else {}),
                 **({"features": found["features"].split()} if found.get("features") else {}),
                 **({"features_config": Path(root) / found["features_config"]} if found.get("features_config") else {}),
+                **({"hosted_modules": True} if found.get("hosted_modules") == "true" else {}),
                 **({"dir": found["dir"]} if found.get("dir") else {}), **({"brand": found["brand"]} if found.get("brand") else {})}
     return {}
 
 
 def guide_site(page: Any, site: Any, *, repository: str | None = None, features: Any = None, features_config: Any = None,
                root: Any = ".", layouts: Any = None, log: Any = None, assets: Any = None, dir: str = "", brand: str | None = None,
-               cacherecycle: Any = None) -> list[Path]:
+               cacherecycle: Any = None, hosted_modules: bool = False) -> list[Path]:
     """📘 A repository's guide, the one the Pages workflow publishes, in one call (CLI: ``--page page.json --site DIR``): the page
     (``index.html``) and its spec (``guide.page.json``) under ``site``, everything decided as CI decides it, so it builds the same
     on a laptop.
@@ -2956,7 +2964,8 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
     in first, a folder whole, as the workflow's ``guide_assets``; ``dir`` puts the guide one folder down (``guide_dir``);
     ♻️ ``brand`` (``guide_brand``) writes icon.png, favicon.png and icon-180/192/512.png from CaChereCyCle's store as the workflow
     does, with ``cacherecycle`` (its ``cacherecycle.py``), else the one in ``root``, ``root/.cacherecycle`` or a ``CaChereCyCle``
-    checkout beside ``root``, else a shallow clone of it. Returns the files written."""
+    checkout beside ``root``, else a shallow clone of it. With ``hosted_modules``, publish the runbook modules under
+    ``vendor/web-ui/js/`` next to the guide and import them from there. Returns the files written."""
     page, root = Path(page), Path(root)
     site = Path(site) / dir if dir else Path(site)
     if dir and (dir.startswith("/") or ".." in Path(dir).parts):
@@ -2995,7 +3004,12 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
     elif isinstance(icon, str):
         spec, made = home_screen(spec, site)
         files = {**made, "guide.page.json": (json.dumps(spec, ensure_ascii=False, indent=2) + "\n").encode("utf-8")}
-    built = page_document(spec, layouts=layouts)
+    module_base = "./vendor/web-ui" if hosted_modules else None
+    built = page_document(spec, layouts=layouts, module_base=module_base)
+    if module_base is not None:
+        js_dir = f"{module_base}/js"
+        (site / js_dir).mkdir(parents=True, exist_ok=True)
+        files.update((f"{js_dir}/{name}", js_source(name).encode("utf-8")) for name in _RUNBOOK_IMPORTS)
     files["index.html"] = (add_back_nav(built, repository, chrome=True) if repository else built).encode("utf-8")
     for name, data in files.items():
         (site / name).write_bytes(data)
@@ -7127,6 +7141,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "scroll": {"html": "scroll_html", "css": ("scroll.css",), "js": ("scroll.js",)},
     "highlight": {"html": "highlight_html", "css": ("highlight.css",), "js": ()},
     "seed-dial": {"html": "seed_dial_html", "css": (), "js": ("theme.js",), "mount": "bindSeed();"},
+    "capture-overlay": {"html": "capture_overlay_html", "css": ("busy.css", "capture.css"), "js": ("theme.js", "capture.js"), "mount": "bindSeed(); bindCapture();"},
     "theme-switch": {"html": "theme_switch_html", "css": (), "js": ("theme.js",), "mount": "bindTheme();"},
     "labels-switch": {"html": "labels_switch_html", "css": (), "js": ("ui.js",), "mount": "bindLabels();"},
     "switch": {"html": "switch_html", "css": ("switch.css",), "js": ("switch.js",)},
@@ -7145,7 +7160,9 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "report": {"html": "report_html", "css": ("report.css",), "js": ("report.js",)},
     "formatlab": {"html": "formatlab_html", "css": ("formatlab.css", "tabs_css"), "js": ("formatlab.js",)},
     "pylab": {"html": "pylab_html", "css": ("pylab.css",), "js": ("async-task.js", "pylab.js"),
-              "mount": 'for (const root of document.querySelectorAll("[data-ui-pylab]")) bindPylab(root, {workerClient});'},
+              "imports": {"async-task.js": ("workerClient",)},
+              "mount": 'for (const root of document.querySelectorAll("[data-ui-pylab]:not([data-pylab-mounted])")) {'
+                       'bindPylab(root, {workerClient}); root.dataset.pylabMounted = "";}'},
     "journal": {"html": "journal_html", "css": ("journal.css",), "js": ("journal.js",)},
     "rows": {"html": "rows_html", "css": ("rows.css",), "js": ("rows.js",)},
     "mcp": {"html": "mcp_html", "css": ("mcp.css",), "js": ("mcp.js",)},
@@ -7176,10 +7193,12 @@ _COMPONENT_CSS = {"showcase_css": lambda *a: showcase_css(showcase_validate(a[0]
                                                ".ui-view-frame{display:block;width:100%;height:calc(100dvh - 72px);border:0}"}
 
 
-def component_parts(name: str, /, *args: Any, **kwargs: Any) -> dict[str, str]:
+def component_parts(name: str, /, *args: Any, module_base: str | None = None, **kwargs: Any) -> dict[str, str]:
     """``{"html", "css", "js"}`` of one component of COMPONENTS: the HTML its builder makes from ``args``/``kwargs`` (a spec, a dial's numbers),
     the stylesheet text it needs beyond bundled_css(), and the module source that binds it (it mounts itself when the page loads).
-    Another repository that vendors pysaiyanweboo.py calls this from Python and places the three where its page wants them."""
+    Another repository that vendors pysaiyanweboo.py calls this from Python and places the three where its page wants them.
+    With ``module_base`` (relative to the final document or site-root relative), import the component's declared dependencies
+    from ``module_base/js/``. The host serves the matching files. Other component source stays inline."""
     try:
         part = COMPONENTS[name]
     except KeyError:
@@ -7188,9 +7207,12 @@ def component_parts(name: str, /, *args: Any, **kwargs: Any) -> dict[str, str]:
         args = (globals()[part["spec"]](args[0]), *args[1:])
     html = globals()[part["html"]](*args, **kwargs)
     css = "".join(_COMPONENT_CSS[n](*args) if n in _COMPONENT_CSS else css_source(n) for n in part["css"])
-    js = "".join(js_source(n) for n in part["js"])
-    if name == "chrome" and "data-ui-chat" in html:                    # 💬 a chat among the header's emoji: its sheet and its script too
-        css, js = css + "".join(css_source(n) for n in COMPONENTS["chat"]["css"]), js_source("chat.js") + "\n" + js
+    imports = part.get("imports", {})
+    js = "".join(_shared_module_import(module_base, n, imports[n]) if module_base is not None and n in imports
+                 else js_source(n) for n in part["js"])
+    if name == "chrome" and "data-ui-chat" in html:                    # 💬 a chat among the header's emoji: the chat's and the sheet's styles and scripts too
+        css = css + "".join(css_source(n) for n in (*COMPONENTS["chat"]["css"], *COMPONENTS["sheet"]["css"]))
+        js = js_source("chat.js") + "\n" + js_source("sheet.js") + "\n" + js
     return {"html": html, "css": css, "js": js + ("\n" + part["mount"] + "\n" if part.get("mount") else "")}
 
 
@@ -7230,12 +7252,145 @@ def _component_main(args: Any) -> str:
 
 
 def component_document(name: str, /, *args: Any, document_title: str | None = None, theme: str = "modern", **kwargs: Any) -> str:
-    """One single-file page around a component: bundled_css() plus its stylesheet, its HTML in ``<main class="ui-page">``, its module inline.
+    """One page around a component: bundled_css() plus its stylesheet, its HTML in ``<main class="ui-page">``, its module inline
+    by default. Pass ``module_base`` as for component_parts() to load declared dependencies from local assets.
     ``document_title`` is the tab's title (default: the builder's ``title`` keyword, else the component's name)."""
     parts = component_parts(name, *args, **kwargs)
     script = ("<script>" + parts["js"] + "</script>" if COMPONENTS[name].get("classic") else module_script(parts["js"])) if parts["js"] else ""
     return render_document(trusted_html='<main class="ui-page">' + parts["html"] + "</main>" + script,
                            title=document_title or kwargs.get("title") or name, theme=theme, css=bundled_css() + parts["css"])
+
+
+# --- 🎬 A capture overlay (#269): what a recorder shows over the page while it shoots GIF demos and screenshots ---------------------------
+CAPTURE_DETECTION = {"waiting": "⏳ 待機中", "found": "🎯 要素を検出", "missing": "⚠️ 未検出"}
+_CAPTURE_DATA = re.compile(r"data:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}")
+
+
+def capture_elapsed(ms: int) -> str:
+    """⏱ Elapsed milliseconds as the capture overlay writes them: ``m:ss.t`` (tenths cut, not rounded); capture.js's ``captureElapsed`` agrees."""
+    if type(ms) is not int or ms < 0:
+        raise ValueError("elapsed time is a non-negative integer of milliseconds")
+    return f"{ms // 60000}:{ms // 1000 % 60:02d}.{ms // 100 % 10}"
+
+
+def capture_overlay_html(*, id: str = "capture", step: int = 0, steps: int = 1, elapsed_ms: int = 0, detection: str = "waiting",
+                         live: bool = True, seed: bool = True, maximum: int = 99, images: Sequence[Sequence[str]] = (),
+                         label: str = "Capture") -> str:
+    """🎬 The overlay a recorder shows over the page under capture (#269), made of the library's own parts: 🎲 the seed dial
+    (``seed_dial_html``, so a state can be shot again from its seed), a 2x2 grid of up to four supplied ``images`` (``(src, caption)``:
+    a relative path, an http(s) address or a base64 ``data:image/…`` screenshot — phone vs PC, one theme vs another), a status line
+    "step n/m · elapsed" (``capture_elapsed``), a progress bar n/m (``progress_html``) with a ● LIVE badge while ``live``, and the
+    detection state (``CAPTURE_DETECTION``: waiting, found, missing). Nothing moves. 🙈 Hide (a tap or a click), Alt+H (on a PC) and page
+    code hide it; Alt+H or page code shows it again (Alt+H is the physical H key, whatever the layout says — on Dvorak the key
+    labelled D; it does nothing while the focus is in a field or editable text, or while the key is held down). capture.js (``bindCapture()``) answers a ``ui-capture`` event on the overlay:
+    ``detail`` is ``{action: "hide" | "show" | "toggle" | "remove"}`` or any of ``{step, steps, elapsed, detection, live, seed}``."""
+    key = _element_id(id)
+    if type(steps) is not int or steps < 1 or type(step) is not int or not 0 <= step <= steps:
+        raise ValueError("a capture step is an integer from 0 to steps (steps >= 1)")
+    if detection not in CAPTURE_DETECTION:
+        raise ValueError(f"a detection state is one of {', '.join(CAPTURE_DETECTION)}")
+    if type(live) is not bool or type(seed) is not bool:
+        raise ValueError("live and seed are True or False")
+    if not isinstance(label, str) or not label.strip():
+        raise ValueError("a capture overlay label is nonempty text")
+    if not isinstance(images, (list, tuple)) or len(images) > 4:
+        raise ValueError("a capture grid holds up to four (src, caption) images")
+    cells = []
+    for item in images:
+        if not isinstance(item, (list, tuple)) or len(item) != 2 or not isinstance(item[1], str) or not item[1].strip():
+            raise ValueError("a capture image is (src, caption) with a nonempty caption")
+        src = item[0] if isinstance(item[0], str) and _CAPTURE_DATA.fullmatch(item[0]) else _door_href(item[0])
+        cells.append(f'<figure class="ui-capture-cell"><img src="{escape(src, quote=True)}" alt="{escape(item[1], quote=True)}">'
+                     f'<figcaption>{escape(item[1])}</figcaption></figure>')
+    grid = f'<div class="ui-capture-grid">{"".join(cells)}</div>' if cells else ""
+    clock = capture_elapsed(elapsed_ms)
+    return (f'<aside class="ui-capture" id="{key}" aria-label="{escape(label, quote=True)}" data-ui-capture>'
+            f'<div class="ui-capture-bar"><span class="ui-tag ui-capture-live" data-ui-capture-live{"" if live else " hidden"}>● LIVE</span>'
+            f'<span class="ui-capture-status" role="status">Step <b data-ui-capture-step>{step}/{steps}</b> · '
+            f'<b data-ui-capture-elapsed>{clock}</b></span>'
+            f'<span class="ui-capture-detect" data-ui-capture-detect data-state="{detection}">{CAPTURE_DETECTION[detection]}</span>'
+            f'<button type="button" class="ui-button ui-capture-hide" data-ui-capture-hide aria-keyshortcuts="Alt+H">🙈 Hide</button></div>'
+            + progress_html("Progress", id=f"{key}-progress", value=step, maximum=steps)
+            + (seed_dial_html(maximum=maximum) if seed else "") + grid + "</aside>")
+
+
+def capture_overlay_document(page_html: str = "", *, title: str = "Capture", theme: str = "modern", **overlay: Any) -> str:
+    """🎬 A single-file page: ``page_html`` (trusted) in ``<main class="ui-page">`` and the capture overlay (``overlay`` are
+    ``capture_overlay_html``'s options) over it, with its styles and module inline — a stage for a recorder to drive and shoot."""
+    if not isinstance(page_html, str):
+        raise ValueError("the page under the overlay is trusted HTML text")
+    parts = component_parts("capture-overlay", **overlay)
+    return render_document(trusted_html='<main class="ui-page">' + page_html + "</main>" + parts["html"] + module_script(parts["js"]),
+                           title=title, theme=theme, css=bundled_css() + parts["css"])
+
+
+_CSS["capture.css"] = (
+    "@layer components{.ui-capture{position:fixed;z-index:50;inset:auto 0 0 0;max-height:60vh;overflow:auto;background:var(--ui-panel);color:var(--ui-fg);"
+    "border-top:2px solid var(--ui-accent);padding:8px 12px;box-shadow:0 -2px 8px #0003}"
+    ".ui-capture-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}.ui-capture-status{font-variant-numeric:tabular-nums}"
+    ".ui-capture-live{background:#b71c1c;color:#fff;border-color:#b71c1c;font-weight:700}.ui-capture-live[hidden]{display:none}"
+    ".ui-capture-detect{font-weight:600;padding-inline-start:6px;border-inline-start:4px solid var(--ui-border)}"
+    ".ui-capture-detect[data-state=found]{border-inline-start-color:var(--ui-accent)}.ui-capture-detect[data-state=missing]{border-inline-start-color:var(--ui-danger)}"
+    ".ui-capture-hide{margin-inline-start:auto;min-height:44px;min-width:44px}"
+    ".ui-capture .ui-seed{margin:4px 0}.ui-capture-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:6px}"
+    ".ui-capture-cell{margin:0;min-width:0}.ui-capture-cell img{display:block;width:100%;height:auto;max-height:20vh;object-fit:contain;"
+    "background:var(--ui-bg);border:1px solid var(--ui-border)}.ui-capture-cell figcaption{font-size:.8rem;color:var(--ui-muted);overflow-wrap:anywhere}"
+    "@media(min-width:700px){.ui-capture{inset:12px 12px auto auto;width:min(380px,40vw);border:2px solid var(--ui-accent);border-radius:var(--ui-radius)}}}\n")
+
+_JS["capture.js"] = r"""// 🎬 capture.js: the capture overlay (capture_overlay_html). No motion: every change is written at once.
+export const CAPTURE_DETECTION = {waiting: "⏳ 待機中", found: "🎯 要素を検出", missing: "⚠️ 未検出"};
+export function captureElapsed(ms) {
+  if (!Number.isInteger(ms) || ms < 0) throw new Error("elapsed time is a non-negative integer of milliseconds");
+  return `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}.${Math.floor(ms / 100) % 10}`;
+}
+// Focus in a field: an input, a textarea, a select or editable text (isContentEditable: contenteditable on it or an ancestor, not a
+// contenteditable="false" island). composedPath()[0] is the focused element itself, inside an open shadow root too (or the document, for a script's event).
+const typing = event => { const node = event.composedPath()[0]; return node instanceof Element && (node.matches("input, textarea, select") || node.isContentEditable); };
+export function bindCapture(root = document) {
+  return [...root.querySelectorAll("[data-ui-capture]")].filter(box => !box.hasAttribute("data-ui-capture-bound")).map(box => {
+    box.setAttribute("data-ui-capture-bound", "");
+    const $ = name => box.querySelector(`[data-ui-capture-${name}]`), bar = box.querySelector(".ui-progress-bar");
+    const texts = box.querySelectorAll(".ui-progress-bar, .ui-progress-text"), dial = box.querySelector("[data-ui-seed]");
+    let step = Number(bar.value), steps = Number(bar.max);
+    const control = {
+      hide() { box.hidden = true; },
+      show() { box.hidden = false; },
+      toggle() { box.hidden = !box.hidden; },
+      remove() { document.removeEventListener("keydown", key); box.remove(); },
+      set(state) {
+        const next = {step, steps, ...state};
+        if (!Number.isInteger(next.steps) || next.steps < 1 || !Number.isInteger(next.step) || next.step < 0 || next.step > next.steps)
+          throw new Error("a capture step is an integer from 0 to steps (steps >= 1)");
+        if (state.detection !== undefined && !(state.detection in CAPTURE_DETECTION)) throw new Error(`unknown detection state: ${state.detection}`);
+        if (state.seed !== undefined && !(dial && Number.isInteger(state.seed) && state.seed >= 0 && state.seed <= Number(dial.max)))
+          throw new Error("a seed is an integer on this overlay's dial");
+        if (state.elapsed !== undefined) captureElapsed(state.elapsed);
+        step = next.step; steps = next.steps;
+        $("step").textContent = `${step}/${steps}`;
+        bar.max = steps; bar.value = step;
+        for (const t of texts) t.textContent = `${step} / ${steps}`;
+        if (state.elapsed !== undefined) $("elapsed").textContent = captureElapsed(state.elapsed);
+        if (state.detection !== undefined) { $("detect").dataset.state = state.detection; $("detect").textContent = CAPTURE_DETECTION[state.detection]; }
+        if (state.live !== undefined) $("live").hidden = !state.live;
+        if (state.seed !== undefined) { dial.value = String(state.seed); dial.dispatchEvent(new Event("input", {bubbles: true})); }
+      },
+    };
+    const key = event => {      // the physical H key (event.code: Option+H on a Mac types ˙, so event.key is no use); never while typing or held down
+      if (event.repeat || !event.altKey || event.code !== "KeyH" || event.ctrlKey || event.metaKey || typing(event)) return;
+      event.preventDefault(); control.toggle();
+    };
+    document.addEventListener("keydown", key);
+    $("hide").addEventListener("click", control.hide);
+    box.addEventListener("ui-capture", event => {
+      const detail = event.detail;
+      if (detail.action === undefined) control.set(detail);
+      else if (["hide", "show", "toggle", "remove"].includes(detail.action)) control[detail.action]();
+      else throw new Error(`unknown capture action: ${detail.action}`);
+    });
+    return control;
+  });
+}
+"""
 
 
 # --- 🪟 A bottom sheet (#269 15): a modal <dialog> that opens from the bottom edge on a phone and on a PC; ✕, Esc and the backdrop close it ---
@@ -7251,9 +7406,14 @@ def sheet_html(trusted_html: str, *, id: str, title: str, open_label: str = "Ope
             raise ValueError(f"a sheet's {name} is some text")
     key, close = _element_id(id), escape(close_label, quote=True)
     return (f'<button type="button" class="ui-button ui-sheet-open" data-ui-sheet-open="{key}" aria-haspopup="dialog" aria-controls="{key}">'
-            f'{escape(open_label)}</button><dialog class="ui-sheet" id="{key}" aria-labelledby="{key}-title" data-ui-sheet>'
-            f'<div class="ui-sheet-head"><h2 class="ui-sheet-title" id="{key}-title">{escape(title)}</h2><form method="dialog">'
-            f'<button class="ui-sheet-close" value="close" aria-label="{close}" title="{close}">✕</button></form></div>'
+            f'{escape(open_label)}</button>' + _sheet_dialog(trusted_html, key, escape(title), f'aria-label="{close}" title="{close}"'))
+
+
+def _sheet_dialog(trusted_html: str, key: str, title_html: str, close: str) -> str:
+    """🪟 The sheet itself, with no button: sheet_html's, and the one a header's 💬 opens (``_chrome_tool``). ``close`` is ✕'s attributes."""
+    return (f'<dialog class="ui-sheet" id="{key}" aria-labelledby="{key}-title" data-ui-sheet>'
+            f'<div class="ui-sheet-head"><h2 class="ui-sheet-title" id="{key}-title">{title_html}</h2><form method="dialog">'
+            f'<button class="ui-sheet-close" value="close" {close}>✕</button></form></div>'
             f'<div class="ui-sheet-body">{trusted_html}</div></dialog>')
 
 
@@ -7265,13 +7425,13 @@ _CSS["sheet.css"] = (
     ".ui-sheet-title{flex:1 1 auto;min-width:0;margin:0;font-size:1.1rem;overflow-wrap:anywhere}.ui-sheet-head form{margin:0}.ui-sheet-body{overflow-wrap:anywhere}"
     ".ui-sheet-close{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0;font:inherit;font-size:20px;"
     "line-height:1;color:var(--ui-fg);background:transparent;border:1px solid var(--ui-border);border-radius:var(--ui-radius);cursor:pointer}"
-    ".ui-sheet-close:focus-visible{outline:2px solid var(--ui-accent)}body:has(.ui-sheet[open]){overflow:hidden}}\n")
+    ".ui-sheet-close:focus-visible{outline:2px solid var(--ui-accent)}body:has(.ui-sheet:modal){overflow:hidden}}\n")
 
 _JS["sheet.js"] = r"""/* web-ui sheet (#269 15): a button opens its bottom sheet (a modal <dialog>); Tab and Shift+Tab stay inside; ✕, Esc and the backdrop close it and the focus goes back to the button. sheet_html builds it. */
 const FOCUSABLE='a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])';
 export function openSheet(dialog){if(!dialog.open)dialog.showModal()}
 function trap(dialog,event){
-  if(event.key!=="Tab")return;
+  if(event.key!=="Tab"||!dialog.matches(":modal"))return;                       // a sheet shown beside the page (show()) lets Tab leave it
   const items=[...dialog.querySelectorAll(FOCUSABLE)].filter(el=>el.getClientRects().length),first=items[0],last=items[items.length-1];
   const at=document.activeElement,inside=items.includes(at);
   // From the last control to the first and back, and from a click on plain text to the nearest end: never out to the page or the browser.
@@ -9436,9 +9596,9 @@ def _chrome_rows_html(rows: list[dict[str, Any]]) -> str:
 def _chrome_tools(tools_in: Any) -> dict[str, dict[str, Any]]:
     """Up to 8 emoji of a page's own, key → one feature: ``href`` (the button is a link), ``links`` (a panel of up to 16 rows,
     ``_chrome_rows``: links, or actions the page answers, such as the formats a 💾 saves), ``body`` (a panel of words) or ``chat``
-    (💬 a conversation in the panel: ``chat_html``'s ``placeholder``, ``chips``, ``status`` and ``ready``; one per chrome. It stays
-    open beside the page while you work there, the page answers: ``webUiChat.bindChat(document, {respond})``, and its address is its
-    box's id, ``#<chrome id>-chat``: a link to it opens it); ``label``,
+    (💬 a conversation in the shared sheet, ``sheet_html``'s dialog: ``chat_html``'s ``placeholder``, ``chips``, ``status`` and ``ready``;
+    one per chrome. A modal sheet on a phone; from 960px it stays open beside the page while you work there. The page answers:
+    ``webUiChat.bindChat(document, {respond})``, and its address is its box's id, ``#<chrome id>-chat``: a link to it opens it); ``label``,
     ``label_en``, ``labels`` (other languages) and ``slot`` (head | side)."""
     if not isinstance(tools_in, dict) or len(tools_in) > 8:
         raise ValueError("tools maps up to 8 emoji to a feature")
@@ -9483,9 +9643,12 @@ def _chrome_tools(tools_in: Any) -> dict[str, dict[str, Any]]:
 
 def _chrome_tool(emoji: str, tool: dict[str, Any], chrome_id: str = "tools") -> str:
     attrs = _chrome_said("", {"ja": tool["label"], "en": tool["label_en"], **tool.get("labels", {})})
-    if "chat" in tool:                                                 # 💬 ✕ shuts it: a click beside it does not (bindChrome)
-        return _chrome_menu("chat", escape(emoji), attrs, f'<button type="button" data-chat-shut {_chrome_said("close")}>✕</button>' +
-                            chat_html(chat_id=f"{chrome_id}-chat", **tool["chat"]))
+    if "chat" in tool:                                                 # 💬 in the shared sheet (sheet_html's): bindChrome opens it as one, or beside the page
+        words = {"ja": tool["label"], "en": tool["label_en"], **tool.get("labels", {})}
+        name = escape(tool["label"]) if set(words.values()) == {tool["label"]} else (
+            f'<span data-texts="{escape(json.dumps(words, ensure_ascii=False, separators=(",", ":")), quote=True)}">{escape(tool["label"])}</span>')
+        return _chrome_menu("chat", escape(emoji), attrs, _sheet_dialog(chat_html(chat_id=f"{chrome_id}-chat", **tool["chat"]), f"{chrome_id}-chat-sheet",
+                                                                        f"{escape(emoji)} {name}", f'data-chat-shut {_chrome_said("close")}'))
     if "href" in tool:
         return f'<a class="ui-world-tool" href="{escape(tool["href"], quote=True)}" {attrs}>{escape(emoji)}</a>'
     if "links" in tool:
@@ -20154,9 +20317,11 @@ _CSS["chrome.css"] = (
     ".ui-chrome .ui-world-panel>button{min-width:48px;border:1px solid var(--ui-border);border-radius:var(--ui-radius);background:var(--ui-bg);color:var(--ui-fg);font-size:1.25rem;line-height:1;cursor:pointer}"
     ".ui-chrome .ui-world-panel>button[aria-pressed=true]{background:var(--ui-accent);color:var(--ui-bg)}"
     ".ui-chrome [data-menu=more] .ui-world-panel{display:flex;flex-wrap:wrap;gap:8px}"
-    # 💬 the chat's panel: a sheet over the window's foot (above the door's), and from 960px a column that stays beside the page
-    ".ui-chrome [data-menu=chat] .ui-world-panel{position:fixed;top:auto;left:8px;right:8px;bottom:64px;display:flex;flex-direction:column;gap:8px;"
-    "width:auto;height:min(72dvh,560px);max-height:none;padding:8px}.ui-chrome [data-chat-shut]{align-self:flex-end}"
+    # 💬 the chat: the shared bottom sheet (sheet.css) on a phone, its panel no box of its own; from 960px the panel is a column that stays
+    # beside the page and the sheet lies flat in it
+    ".ui-chrome [data-menu=chat] .ui-world-panel{display:contents}"
+    ".ui-chrome [data-menu=chat] .ui-sheet[open]{display:flex;flex-direction:column;height:min(85vh,640px);height:min(85dvh,640px);overflow:hidden}"
+    ".ui-chrome [data-menu=chat] .ui-sheet-body{flex:1;min-height:0;display:flex;flex-direction:column}"
     ".ui-chrome [data-menu=chat]>summary{position:relative}"
     ".ui-chrome [data-menu=chat]>summary[data-mark]:not([data-mark=''])::after{content:attr(data-mark);position:absolute;right:0;bottom:0;font-size:.75rem;line-height:1}"
     ".ui-chrome [data-menu=chat] .ui-chat{flex:1;min-height:0}.ui-chrome [data-menu=chat] .ui-chat-log{flex:1;height:auto;min-height:0}"
@@ -20167,7 +20332,10 @@ _CSS["chrome.css"] = (
     "@media(min-width:960px){.ui-chrome .ui-world-side{position:fixed;right:0;top:50%;transform:translateY(-50%);flex-direction:column;padding:8px;border:1px solid var(--ui-border);border-right:0;background:var(--ui-panel)}"
     ".ui-chrome .ui-world-side .ui-world-menu>summary,.ui-chrome .ui-world-side .ui-world-tool{width:48px;height:48px}"
     ".ui-chrome .ui-world-side .ui-world-panel{top:50%;right:72px;transform:translateY(-50%);width:min(320px,calc(100vw - 88px));max-height:min(80vh,480px)}"
-    ".ui-chrome [data-menu=chat] .ui-world-panel{left:auto;right:72px;bottom:8px;width:min(384px,calc(100vw - 88px));height:min(80dvh,640px)}"
+    ".ui-chrome [data-menu=chat] .ui-world-panel{display:flex;flex-direction:column;position:fixed;top:auto;left:auto;right:72px;bottom:8px;"
+    "width:min(384px,calc(100vw - 88px));height:min(80dvh,640px);max-height:none;padding:0 8px 8px}"
+    ".ui-chrome [data-menu=chat] .ui-sheet[open]{position:static;flex:1;min-height:0;width:auto;max-width:none;height:auto;max-height:none;margin:0;padding:0;"
+    "border:0;border-radius:0;background:none;color:inherit}"
     ".ui-chrome .ui-world-side [data-menu=chat] .ui-world-panel{position:absolute;top:50%;bottom:auto;max-height:none}"
     "}"
 )
@@ -20382,8 +20550,9 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
  document.addEventListener('ui-chrome-view',e=>{place(e.detail?.name,e.detail?.root);show();part(e.detail?.name)});
  document.dispatchEvent(new CustomEvent('ui-chrome-ready',{detail:{id:el.id}}));   // a screen that showed its view before this ran says it again
  const pause=el.querySelector('.ui-world-pause');pause?.addEventListener('click',()=>{const on=el.toggleAttribute('data-motion-paused');pause.setAttribute('aria-pressed',String(on));pause.textContent=on?pause.dataset.resume:pause.dataset.pause});
- // 💬 a chat among the emoji stays open while you work beside it: ✕, its own emoji, Escape or another menu shuts it. It says when
- // it opens or shuts (ui-chrome-chat {open, box}), so the page that answers can start what it needs then.
+ // 💬 a chat among the emoji: ✕ or Escape shuts it (on a phone a tap beside it too; from 960px it stays open while you work beside it,
+ // and its own emoji or another menu shuts it). It says when it opens or shuts (ui-chrome-chat {open, box}), so the page that answers
+ // can start what it needs then.
  const talk=el.querySelector('[data-menu=chat]');
  // It has an address, its box's id (#tools-chat): a link to it on this page opens it where you are, and a page opened at it starts with it open.
  if(talk){const box=talk.querySelector('[data-ui-chat]'),at=()=>{if(location.hash==='#'+box.id)talk.open=true};
@@ -20392,8 +20561,12 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
     first=text&&(Intl.Segmenter?[...new Intl.Segmenter().segment(text)][0].segment:[...text][0]);
    talk.firstElementChild.dataset.mark=/\p{Extended_Pictographic}/u.test(first)?first:''};
   new MutationObserver(sign).observe(line,{childList:true,characterData:true,subtree:true});sign();
-  talk.addEventListener('toggle',()=>{if(talk.open&&matchMedia('(pointer:fine)').matches)talk.querySelector('[data-chat-input]').focus();
-   document.dispatchEvent(new CustomEvent('ui-chrome-chat',{detail:{open:talk.open,box}}))});
+  // It sits in the shared sheet (sheet_html's dialog; sheet.js keeps Tab in it and hears its backdrop): a modal sheet at the window's foot on a phone,
+  // and from 960px a column shown beside the page (show(): the page stays yours). The <details> is what is open or shut: the sheet follows it, and tells it.
+  const sheet=talk.querySelector('dialog'),wide=matchMedia('(min-width:960px)'),lay=()=>{if(sheet.open)sheet.close();if(!talk.open)return;
+   wide.matches?sheet.show():sheet.showModal();if(matchMedia('(pointer:fine)').matches)talk.querySelector('[data-chat-input]').focus()};
+  sheet.addEventListener('close',()=>{if(!sheet.open)talk.open=false});wide.addEventListener('change',lay);
+  talk.addEventListener('toggle',()=>{if(talk.open!==sheet.open)lay();document.dispatchEvent(new CustomEvent('ui-chrome-chat',{detail:{open:talk.open,box}}))});
   talk.querySelector('[data-chat-shut]').addEventListener('click',()=>{talk.open=false});
   document.addEventListener('click',e=>{const a=e.target.closest?.('a[href]');
    if(a&&a.hash==='#'+box.id&&a.origin===location.origin&&page(a.pathname)===page(location.pathname)){e.preventDefault();talk.open=true}});
@@ -25146,6 +25319,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--features", type=Path, action="append", default=[], metavar="FILE", help="with --page: 🧩 add every CLI command and public name of this Python file to the 機能一覧 tab (repeatable; see add_features)")
     parser.add_argument("--features-config", type=Path, metavar="FILE",
                         help="with --page: JSON list of Python sources and required CLI invocations")
+    parser.add_argument("--hosted-modules", action="store_true", help="with --page and --site: publish and import the guide's runbook modules")
     parser.add_argument("--run-steps", action="store_true", help="with --page: 🤖 run the runbook steps marked run: true here first and show what came out (see run_steps)")
     parser.add_argument("--component", metavar="NAME", help="print one component of COMPONENTS (a page by default; --part html, css, js or json)."
                         " A spec comes from --spec FILE (- for stdin), keyword arguments from --set KEY=VALUE (JSON values, else text); --component list names them")
@@ -25245,6 +25419,8 @@ def main(argv: list[str] | None = None) -> int:
         except (OSError, ValueError, KeyError, TypeError) as exc:
             parser.error(str(exc))
         return 0
+    if args.hosted_modules and not (args.page and args.site):
+        parser.error("--hosted-modules requires --page and --site")
     if args.page and args.site:                                           # 📘 the whole guide under DIR, as the Pages workflow builds it
         try:
             if args.brand:
@@ -25252,7 +25428,7 @@ def main(argv: list[str] | None = None) -> int:
                 theme_css(str(brand["name"]), dict(brand["tokens"]))
             for path in guide_site(args.page, args.site, repository=args.repository, features=args.features or None,
                                    features_config=args.features_config, layouts=json.loads(args.layouts.read_text(encoding="utf-8")) if args.layouts else None,
-                                   log=sys.stderr):
+                                   log=sys.stderr, hosted_modules=args.hosted_modules):
                 print(path)
         except (OSError, ValueError, KeyError, TypeError, SyntaxError) as exc:
             parser.error(str(exc))

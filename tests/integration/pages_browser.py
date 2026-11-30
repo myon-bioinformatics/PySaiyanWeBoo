@@ -2747,6 +2747,206 @@ class ConfirmBrowserTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+class CaptureOverlayBrowserTests(unittest.TestCase):
+    """🎬 capture_overlay_document (#269) on a phone (mobile-390x844, touch) and a PC (desktop-1440x900): a sheet at the bottom on the phone and
+    a box at the top right on the PC, ● LIVE in white on red, "Step n/m · m:ss.t", the detection state readable in every theme, a 2x2 grid of
+    the supplied images, 🙈 Hide (a tap or a click, 44px), Alt+H and the ui-capture event (hide, show, toggle, remove, set); nothing moves."""
+
+    RGB = ("c => { const g = Object.assign(document.createElement('canvas'), {width: 1, height: 1}).getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 1, 1);"
+           " return '#' + [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('') }")
+    PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 9"><rect width="16" height="9" fill="#246"/></svg>'
+
+    FIELDS = ('<input id="f-input" aria-label="Input"><textarea id="f-area" aria-label="Area"></textarea><select id="f-select" aria-label="Pick">'
+              '<option>a</option></select><div id="f-edit" contenteditable="true"><p><b id="f-edit-b" tabindex="-1">Edit</b></p></div>'
+              '<div id="f-island" contenteditable="true"><span id="f-fixed" contenteditable="false" tabindex="-1">Fixed</span></div>'
+              '<button type="button" id="f-button">Button</button><div id="f-host"></div>')
+
+    def state(self, page):
+        return page.evaluate("""() => { const box = document.querySelector('[data-ui-capture]'), q = s => box.querySelector(s);
+            return {hidden: box.hidden, step: q('[data-ui-capture-step]').textContent, elapsed: q('[data-ui-capture-elapsed]').textContent,
+                    detect: [q('[data-ui-capture-detect]').dataset.state, q('[data-ui-capture-detect]').textContent], live: q('[data-ui-capture-live]').hidden,
+                    bar: [q('.ui-progress-bar').value, q('.ui-progress-bar').max, q('.ui-progress-bar').textContent, q('.ui-progress-text').textContent],
+                    seed: q('[data-ui-seed]') && [q('[data-ui-seed]').value, q('[data-ui-seed-out]').textContent]} }""")
+
+    def test_the_overlay_on_both_sizes(self):
+        from pysaiyanweboo import CANDIDATE_THEMES
+        images = [(self.PNG, "Phone"), ("shot.svg", "PC"), (self.PNG, "Theme A"), (self.PNG, "Theme B")]
+        page_html = ui.capture_overlay_document('<h1 id="under">Page under capture</h1>' + self.FIELDS + '<p>' + "Body text. " * 80 + "</p>", title="Capture",
+                                                step=1, steps=4, elapsed_ms=1234, images=images)
+        server, origin = serve_pages({"capture.html": page_html, "shot.svg": self.SVG})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for name, viewport, touch in (("mobile-390x844", {"width": 390, "height": 844}, True),
+                                                  ("desktop-1440x900", {"width": 1440, "height": 900}, False)):
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors = []
+                            page.on("pageerror", lambda error: errors.append(str(error)))
+                            page.goto(origin + "/capture.html")
+                            box, hide = page.locator("[data-ui-capture]"), page.locator("[data-ui-capture-hide]")
+                            page.wait_for_function("document.querySelector('[data-ui-capture]').hasAttribute('data-ui-capture-bound')")
+                            expect(box).to_be_visible()
+                            self.assertEqual(self.state(page), {"hidden": False, "step": "1/4", "elapsed": "0:01.2", "detect": ["waiting", "⏳ 待機中"],
+                                                                "live": False, "bar": [1, 4, "1 / 4", "1 / 4"], "seed": ["0", "–"]})
+                            expect(page.locator(".ui-capture-status")).to_have_text("Step 1/4 · 0:01.2")
+                            b = box.bounding_box()
+                            if touch:                                                   # a sheet along the bottom, at most 60% of the screen
+                                self.assertAlmostEqual(b["y"] + b["height"], viewport["height"], delta=1)
+                                self.assertEqual((b["x"], b["width"]), (0, viewport["width"]))
+                                self.assertLessEqual(b["height"], viewport["height"] * 0.6 + 1)
+                            else:                                                       # a box at the top right
+                                self.assertEqual((b["y"], b["x"] + b["width"], b["width"]), (12, viewport["width"] - 12, 380))
+                            h = hide.bounding_box()
+                            self.assertTrue(h["width"] >= 44 and h["height"] >= 44 and h["x"] + h["width"] <= b["x"] + b["width"] + 1)
+                            cells = page.evaluate("""() => [...document.querySelectorAll('.ui-capture-cell')].map(f => { const r = f.getBoundingClientRect(),
+                                img = f.querySelector('img'); return [Math.round(r.x), Math.round(r.y), r.width, img.complete && img.naturalWidth > 0,
+                                f.querySelector('figcaption').textContent] })""")
+                            self.assertEqual([c[4] for c in cells], ["Phone", "PC", "Theme A", "Theme B"])
+                            self.assertTrue(all(c[3] for c in cells), cells)                                       # every image loaded
+                            self.assertTrue(cells[0][1] == cells[1][1] < cells[2][1] == cells[3][1], cells)         # two rows
+                            self.assertTrue(cells[0][0] == cells[2][0] < cells[1][0] == cells[3][0], cells)         # of two columns
+                            self.assertTrue(all(b["x"] <= c[0] and c[0] + c[2] <= b["x"] + b["width"] + 1 for c in cells), cells)
+                            colours = page.evaluate(f"""() => {{ const rgb = {self.RGB}, s = e => getComputedStyle(document.querySelector(e));
+                                return {{live: [rgb(s('[data-ui-capture-live]').color), rgb(s('[data-ui-capture-live]').backgroundColor)],
+                                        motion: [...document.querySelectorAll('[data-ui-capture] *, [data-ui-capture]')].filter(e => {{ const c = getComputedStyle(e);
+                                          return c.animationName !== 'none' || c.transitionDuration.split(',').some(d => parseFloat(d) > 0) }}).length,
+                                        animations: document.getAnimations().length}} }}""")
+                            self.assertEqual(colours["live"], ["#ffffff", "#b71c1c"])
+                            self.assertGreaterEqual(contrast_ratio(*colours["live"]), 4.5)
+                            self.assertEqual((colours["motion"], colours["animations"]), (0, 0))                   # nothing moves
+                            marks = {}
+                            for theme in ("", *CANDIDATE_THEMES):
+                                for state in ("waiting", "found", "missing"):
+                                    pair = page.evaluate(f"""([theme, state]) => {{ const rgb = {self.RGB}; theme ? document.body.dataset.uiTheme = theme : delete document.body.dataset.uiTheme;
+                                        const d = document.querySelector('[data-ui-capture-detect]'); d.dataset.state = state;
+                                        return [rgb(getComputedStyle(d).color), rgb(getComputedStyle(document.querySelector('[data-ui-capture]')).backgroundColor),
+                                                rgb(getComputedStyle(d).borderInlineStartColor), getComputedStyle(d).borderInlineStartWidth] }}""", [theme, state])
+                                    self.assertGreaterEqual(contrast_ratio(*pair[:2]), 4.5, (theme, state, pair))
+                                    marks[state] = pair[2:]
+                                self.assertEqual(len({tuple(m) for m in marks.values()}), 3, (theme, marks))      # each state has its own mark
+                                self.assertTrue(all(m[1] == "4px" for m in marks.values()), marks)
+                            page.evaluate("delete document.body.dataset.uiTheme; document.querySelector('[data-ui-capture-detect]').dataset.state = 'waiting'")
+                            page.evaluate("addEventListener('keydown', e => { if (e.code === 'KeyH') (window.prevented ||= []).push(e.defaultPrevented) })")
+                            (hide.tap if touch else hide.click)()
+                            expect(box).to_be_hidden()
+                            page.keyboard.press("Alt+KeyH")
+                            expect(box).to_be_visible()
+                            page.keyboard.press("Alt+KeyH")
+                            expect(box).to_be_hidden()
+                            for keys in ("KeyH", "Control+Alt+KeyH", "Meta+Alt+KeyH", "Alt+KeyJ"):                  # only Alt+H (no Ctrl, no ⌘)
+                                page.keyboard.press(keys)
+                                expect(box).to_be_hidden()
+                            page.keyboard.press("Alt+KeyH")
+                            expect(box).to_be_visible()
+                            self.assertEqual(page.evaluate("window.prevented"), [True, True, False, False, False, True])
+                            # 🔤 Never while typing: Option+H types ˙ on a Mac, so in a field (an open shadow root too) Alt+H passes through untouched.
+                            page.evaluate("""() => { const root = document.querySelector('#f-host').attachShadow({mode: 'open'});
+                                root.innerHTML = '<input id="f-shadow" aria-label="Shadow">'; window.typed = [];
+                                addEventListener('keydown', e => { if (e.code === 'KeyH') typed.push([e.defaultPrevented, e.repeat]) }) }""")
+                            fields = ("#f-input", "#f-area", "#f-select", "#f-edit", "#f-edit-b", "#f-island")
+                            for field in fields:
+                                page.locator(field).focus()
+                                page.keyboard.press("Alt+KeyH")
+                                self.assertFalse(self.state(page)["hidden"], field)
+                            page.locator("#f-host").evaluate("host => host.shadowRoot.querySelector('input').focus()")
+                            page.keyboard.press("Alt+KeyH")
+                            self.assertFalse(self.state(page)["hidden"], "shadow input")
+                            for field, hidden in (("#f-fixed", True), ("#f-button", False)):      # not editable: Alt+H works there
+                                page.locator(field).focus()
+                                page.keyboard.press("Alt+KeyH")
+                                self.assertEqual(self.state(page)["hidden"], hidden, field)
+                            self.assertEqual(page.evaluate("window.typed"), [[False, False]] * 7 + [[True, False]] * 2)
+                            page.evaluate("document.activeElement.blur(); window.typed = []")
+                            page.keyboard.down("Alt")                                                  # held down: one toggle, the repeats ignored
+                            for _ in range(4):
+                                page.keyboard.down("KeyH")
+                            page.keyboard.up("KeyH")
+                            page.keyboard.up("Alt")
+                            self.assertTrue(self.state(page)["hidden"])
+                            self.assertEqual(page.evaluate("window.typed"), [[True, False]] + [[False, True]] * 3)
+                            page.keyboard.press("Alt+KeyH")
+                            self.assertFalse(self.state(page)["hidden"])
+                            send = lambda detail: page.evaluate("d => document.querySelector('[data-ui-capture]').dispatchEvent(new CustomEvent('ui-capture', {detail: d}))", detail)
+                            for action, hidden in (("hide", True), ("hide", True), ("show", False), ("show", False), ("toggle", True), ("toggle", False)):
+                                send({"action": action})
+                                self.assertEqual(self.state(page)["hidden"], hidden, action)
+                            send({"step": 3, "elapsed": 65432, "detection": "found", "live": False, "seed": 5})
+                            self.assertEqual(self.state(page), {"hidden": False, "step": "3/4", "elapsed": "1:05.4", "detect": ["found", "🎯 要素を検出"],
+                                                                "live": True, "bar": [3, 4, "3 / 4", "3 / 4"], "seed": ["5", "5"]})
+                            expect(page.locator("[data-ui-capture-live]")).to_be_hidden()
+                            send({"steps": 10, "live": True, "detection": "missing"})
+                            self.assertEqual(self.state(page), {"hidden": False, "step": "3/10", "elapsed": "1:05.4", "detect": ["missing", "⚠️ 未検出"],
+                                                                "live": False, "bar": [3, 10, "3 / 10", "3 / 10"], "seed": ["5", "5"]})
+                            expect(page.locator(".ui-capture-status")).to_have_text("Step 3/10 · 1:05.4")
+                            self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+                            self.assertEqual(errors, [])
+                            send({"action": "set"})
+                            send({"step": 11})
+                            page.wait_for_function("1", timeout=1000)
+                            self.assertEqual(len(errors), 2, errors)
+                            self.assertIn("unknown capture action: set", errors[0])
+                            self.assertIn("a capture step is an integer", errors[1])
+                            self.assertEqual(self.state(page)["step"], "3/10")
+                            send({"action": "remove"})
+                            self.assertEqual(page.locator("[data-ui-capture]").count(), 0)
+                            page.keyboard.press("Alt+KeyH")
+                            self.assertEqual(len(errors), 2, errors)
+                            context.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_bind_capture_gives_controls_that_check_before_they_write(self):
+        overlay = ui.capture_overlay_html(id="cap", step=1, steps=4, maximum=9)
+        bare = ui.capture_overlay_html(id="bare", seed=False)
+        js = ui.js_source("theme.js") + ui.js_source("capture.js") + "window.captureApi = {bindCapture, bindSeed};"
+        page_html = ui.render_document(trusted_html='<main class="ui-page"></main>' + overlay + bare + ui.module_script(js), title="Capture",
+                                       css=bundled_css() + ui.css_source("busy.css") + ui.css_source("capture.css"))
+        server, origin = serve_pages({"api.html": page_html})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    page = browser.new_page(viewport={"width": 1440, "height": 900})
+                    errors = []
+                    page.on("pageerror", lambda error: errors.append(str(error)))
+                    page.goto(origin + "/api.html")
+                    page.wait_for_function("window.captureApi")
+                    got = page.evaluate("""() => { captureApi.bindSeed(); const [c, b] = captureApi.bindCapture(), again = captureApi.bindCapture(document);
+                        const box = document.querySelector('#cap'), snap = () => [box.querySelector('[data-ui-capture-step]').textContent,
+                          box.querySelector('[data-ui-capture-elapsed]').textContent, box.querySelector('[data-ui-capture-detect]').dataset.state,
+                          box.querySelector('.ui-progress-bar').max, box.querySelector('[data-ui-seed]').value];
+                        const refused = [{step: 5}, {steps: 0}, {step: 1.5}, {steps: 2, step: 3}, {step: 0, steps: 0}, {step: -1}, {steps: 4.5}, {detection: 'seen'}, {seed: 10}, {seed: -1}, {seed: 1.5},
+                                         {elapsed: -1}, {elapsed: 2.5}, {step: 2, elapsed: -1}, {step: 2, seed: 99}, {step: 2, detection: 'x'}].map(s => {
+                          try { c.set(s); return 'written' } catch (e) { return e.message } });
+                        const before = snap(); let bareSeed; try { b.set({seed: 1}); bareSeed = 'written' } catch (e) { bareSeed = e.message }
+                        c.set({step: 4}); const four = snap(); c.set({step: 0, elapsed: 0}); const zero = snap(); c.set({seed: 9}); const nine = snap();
+                        c.hide(); const hidden = box.hidden; c.toggle(); const shown = !box.hidden; c.toggle(); c.show();
+                        c.remove(); document.body.append(box); document.dispatchEvent(new KeyboardEvent('keydown', {code: 'KeyH', altKey: true}));
+                        const bareHidden = document.querySelector('#bare').hidden;
+                        return {count: [again.length], refused, before, bareSeed, four, zero, nine, flags: [hidden, shown, box.hidden, bareHidden]} }""")
+                    step, seed = "a capture step is an integer from 0 to steps (steps >= 1)", "a seed is an integer on this overlay's dial"
+                    clock = "elapsed time is a non-negative integer of milliseconds"
+                    self.assertEqual(got, {"count": [0], "refused": [step, step, step, step, step, step, step, "unknown detection state: seen", seed, seed, seed, clock, clock,
+                                                                     clock, seed, "unknown detection state: x"],
+                                           "before": ["1/4", "0:00.0", "waiting", 4, "0"], "bareSeed": seed, "four": ["4/4", "0:00.0", "waiting", 4, "0"],
+                                           "zero": ["0/4", "0:00.0", "waiting", 4, "0"], "nine": ["0/4", "0:00.0", "waiting", 4, "9"],
+                                           "flags": [True, True, False, True]})
+                    self.assertEqual(errors, [])
+                    page.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
 class ShelfBrowserTests(unittest.TestCase):
     """The clipboard shelf in Chromium: its rules equal Python's, and the shelf works and keeps nothing."""
 
@@ -3769,15 +3969,21 @@ class ChromeBrowserTests(unittest.TestCase):
         return ui.add_part(built, ui.component_parts('door', door, foot=True, size=True), scope='.ui-door-foot')
 
     def test_a_chat_among_the_emoji_stays_open_beside_the_page(self):
-        """💬 in the header (a tool of kind ``chat``): it opens a conversation the page answers, says so once (ui-chrome-chat — the page
-        starts its answerer then), and stays open while you work beside it: a click on the page does not shut it; ✕, Escape, its own
-        emoji or another menu does, and the conversation is still there when it opens again. On a phone it is a sheet above the door's
-        foot; from 960px a column beside the side bar that follows the scroll. Its address is its box's id: a link to ``#tools-chat``
-        opens it where you are, and a page opened at it starts with it open. ⏳ Its emoji wears the first sign of the status line
+        """💬 in the header (a tool of kind ``chat``): it opens a conversation the page answers and says so once (ui-chrome-chat — the page
+        starts its answerer then). It sits in the shared bottom sheet (sheet_html's dialog). On a phone that is a modal sheet at the
+        window's foot: Tab stays in it, the page behind does not scroll, and ✕, Escape or a tap beside it shuts it. From 960px it is a
+        column beside the side bar that follows the scroll and stays open while you work beside it: a click on the page does not shut
+        it; ✕, Escape, its own emoji or another menu does. The conversation is still there when it opens again, and a window that
+        grows or shrinks across 960px keeps it open, the other way. Its address is its box's id: a link to ``#tools-chat`` opens it
+        where you are, and a page opened at it starts with it open. ⏳ Its emoji wears the first sign of the status line
         (💤 → ⏳ → ✅), shut or open, and ``status(text, part)`` shows a gauge under the line: at work ({}), how far ({value, max}),
         none when done. ``PSWB_GIFS`` keeps component-chrome-chat.gif."""
         server, origin = serve_pages({'gif.html': self.talk()})
         is_open = "document.querySelector('.ui-chrome [data-menu=chat]').open"
+        modal = "(d => d.open && d.matches(':modal'))(document.querySelector('.ui-chrome [data-menu=chat] dialog'))"
+        beside = "(d => d.open && !d.matches(':modal'))(document.querySelector('.ui-chrome [data-menu=chat] dialog'))"
+        locked = "getComputedStyle(document.body).overflow === 'hidden'"
+        held = "document.activeElement.closest('.ui-chrome [data-menu=chat] dialog') !== null"
         bubbles = "[...document.querySelectorAll('.ui-chrome .ui-chat-msg')].map(n => n.querySelector('.ui-chat-body').textContent)"
         hit = ("s => { const n = document.querySelector(s), r = n.getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);"
                " return n === t || n.contains(t) }")
@@ -3818,13 +4024,17 @@ class ChromeBrowserTests(unittest.TestCase):
                     page.wait_for_function(f"{bubbles}.includes('🗣 11 文字')")
                     self.assertEqual(page.evaluate(bubbles), ['こんにちは', '🗣 5 文字', 'このページの使い方は？', '🗣 11 文字'])
                     cam.hold(700)
-                    page.click('main h1')                                                           # work beside it: it stays
-                    self.assertTrue(page.evaluate(is_open))
-                    page.click('.ui-chrome [data-menu=more] > summary')                             # another menu: one open at a time
+                    self.assertEqual([page.evaluate(modal), page.evaluate(locked)], [True, True])    # 📱 a modal sheet: the page waits behind it
+                    self.assertEqual(page.evaluate("document.querySelector('.ui-chrome .ui-sheet-title').textContent"), '💬 チャット')
+                    for _ in range(12):                                                             # Tab goes round inside it
+                        page.keyboard.press('Tab')
+                        self.assertTrue(page.evaluate(held))
+                    page.mouse.click(280, 24)                                                       # a tap beside it (the backdrop) shuts it
                     page.wait_for_function('!' + is_open)
-                    self.assertEqual(page.evaluate(mark), '"✅"')                                   # shut, its emoji still says it is ready
+                    self.assertEqual([page.evaluate(mark), page.evaluate(locked)], ['"✅"', False])   # shut, its emoji still says it is ready
                     cam.hold(500)
                     page.click('.ui-chrome [data-menu=chat] > summary')                             # … and the conversation is still there
+                    page.wait_for_function(modal)
                     self.assertEqual(len(page.evaluate(bubbles)), 4)
                     page.click('.ui-chrome [data-chat-shut]')                                       # ✕
                     self.assertFalse(page.evaluate(is_open))
@@ -3852,21 +4062,42 @@ class ChromeBrowserTests(unittest.TestCase):
                         page.set_viewport_size({'width': width, 'height': height})
                         page.evaluate('scrollTo(0, 0)')
                         page.click('.ui-chrome [data-menu=chat] > summary')
-                        page.evaluate('scrollTo(0, 400)')                                           # it follows the scroll
-                        box, foot = page.locator('.ui-chrome [data-menu=chat] .ui-world-panel').bounding_box(), page.locator('.ui-door-foot').bounding_box()
+                        page.wait_for_function(modal if width < 960 else beside)
+                        page.evaluate(f'{width} < 960 || scrollTo(0, 400)')                         # from 960px it follows the scroll
+                        box = page.locator('.ui-chrome [data-menu=chat] ' + ('.ui-sheet' if width < 960 else '.ui-world-panel')).bounding_box()
                         self.assertTrue(box['x'] >= 0 and box['y'] >= 0 and box['x'] + box['width'] <= width and box['y'] + box['height'] <= height, (width, height, box))
                         self.assertGreaterEqual(box['height'], 320, (width, height))
                         for part in ('[data-chat-input]', '[data-chat-send]', '[data-chat-shut]'):   # its box, ➤ and ✕ can be reached
                             self.assertTrue(page.evaluate(hit, '.ui-chrome ' + part), (width, height, part))
-                        if width < 960:                                                             # a sheet above the door's foot
-                            self.assertLessEqual(box['y'] + box['height'], foot['y'], (width, height))
+                        log = page.locator('.ui-chrome .ui-chat-log').bounding_box()                # the log takes the room that is left
+                        self.assertGreaterEqual(log['height'], 96, (width, height))
+                        if width < 960:                                                             # 📱 the shared sheet, at the window's foot
+                            self.assertEqual([box['x'], box['width'], round(box['y'] + box['height'])], [0, width, height], (width, height))
+                            self.assertTrue(page.evaluate(locked), (width, height))
+                            cam.hold(900)
                         else:                                                                       # a column beside the side bar
                             side = page.locator('.ui-chrome .ui-world-side').bounding_box()
                             self.assertLessEqual(box['x'] + box['width'], side['x'], (width, height))
-                            page.click('main h2')
+                            self.assertEqual([page.evaluate(locked), page.evaluate('scrollY')], [False, 400])
+                            page.click('main h2')                                                   # work beside it: it stays
                             self.assertTrue(page.evaluate(is_open))
+                            page.focus('.ui-chrome [data-chat-send]')                               # … and Tab leaves it for the page
+                            for _ in range(4):
+                                page.keyboard.press('Tab')
+                            self.assertFalse(page.evaluate(held))
                             cam.hold(900)
+                            page.click('.ui-chrome [data-menu=more] > summary')                     # another menu: one open at a time
+                            page.wait_for_function(f'!{is_open} && !{beside}')
+                            page.click('.ui-chrome [data-menu=chat] > summary')
+                            page.wait_for_function(beside)
+                            page.set_viewport_size({'width': 390, 'height': 844})                   # the window shrinks: still open, a sheet now
+                            page.wait_for_function(modal)
+                            self.assertEqual(len(page.evaluate(bubbles)), 4)
+                            page.set_viewport_size({'width': width, 'height': height})              # … and grows: beside the page again
+                            page.wait_for_function(beside)
+                            self.assertTrue(page.evaluate(is_open))
                         page.click('.ui-chrome [data-chat-shut]')
+                        page.wait_for_function(f'!{is_open}')
                     self.assertEqual(errors, [])
                     gif = ui.encode_gif(cam.shots)
                     self.assertTrue(gif.startswith(b'GIF89a'))
