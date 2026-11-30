@@ -1921,6 +1921,105 @@ class BusyProgressBrowserTests(unittest.TestCase):
             server.shutdown()
 
 
+
+class ProgressRingBrowserTests(unittest.TestCase):
+    """⭕ progress_html(..., shape="ring") (#269 投稿 2-04) on a phone (mobile-390x844) and a PC (desktop-1440x900): the circle is a
+    progressbar whose value, 0 and maximum reach the accessibility tree, value / maximum is written as given, the arc uses those same
+    numbers (never rounded), and indeterminate drops the value. Pages without an import use the ui-progress event. Nothing moves."""
+
+    def test_the_ring_reports_the_same_numbers_on_both_sizes(self):
+        progress = ui.component_parts('progress', '書き出し', id='export', value=0, maximum=8, shape='ring')
+        waiting = ui.progress_html('Export', id='exp', shape='ring', indeterminate='Waiting')
+        body = ('<main class="ui-page">' + progress['html'] + waiting + '</main>'
+                + ui.module_script(progress['js'] + 'window.setProgress=setProgress;'))
+        server, origin = serve_pages({'ring.html': render_document(trusted_html=body, title='Progress ring', css=bundled_css())})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    sizes = (('mobile-390x844', {'width': 390, 'height': 844}, True),
+                             ('desktop-1440x900', {'width': 1440, 'height': 900}, False))
+                    for name, viewport, touch in sizes:
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/ring.html')
+                            cdp = context.new_cdp_session(page)
+                            def ax():
+                                nodes = [n for n in cdp.send('Accessibility.getFullAXTree')['nodes']
+                                         if n.get('role', {}).get('value') == 'progressbar' and not n.get('ignored')]
+                                return [{'name': n.get('name', {}).get('value'), 'value': n.get('value', {}).get('value'),
+                                         **{p['name']: p['value'].get('value') for p in n.get('properties', [])
+                                            if p['name'] in ('valuemin', 'valuemax')}} for n in nodes]
+                            fire = lambda detail: page.locator('#export').evaluate(
+                                '(e, detail) => e.dispatchEvent(new CustomEvent("ui-progress", {bubbles: true, detail}))', detail)
+                            expect(page.get_by_role('progressbar', name='書き出し')).to_have_count(1)
+                            expect(page.get_by_role('progressbar', name='Export')).to_have_count(1)
+                            box = page.locator('[data-ui-progress]').filter(has=page.locator('#export'))
+                            face = box.locator('.ui-progress-ring-face')
+                            arc = box.locator('.ui-progress-ring-value')
+                            text = box.locator('.ui-progress-text')
+                            export_ax = lambda: next(row for row in ax() if row['name'] == '書き出し')
+                            expect(text).to_have_text('0 / 8')
+                            self.assertEqual(export_ax(), {'name': '書き出し', 'value': 0, 'valuemin': 0, 'valuemax': 8})
+                            self.assertEqual(arc.get_attribute('pathLength'), '8')
+                            self.assertEqual(arc.get_attribute('stroke-dasharray'), '0 8')
+                            self.assertTrue(face.is_visible())
+                            self.assertGreaterEqual(face.bounding_box()['width'], 48)
+                            hidden = page.locator('#export').evaluate(
+                                "e => { const s = getComputedStyle(e); return [s.width, s.height, s.clipPath, s.position] }")
+                            self.assertEqual(hidden[0], '1px')
+                            self.assertEqual(hidden[1], '1px')
+                            self.assertIn('inset(50%)', hidden[2])
+                            self.assertEqual(hidden[3], 'absolute')
+                            fire({'value': 3})
+                            expect(text).to_have_text('3 / 8')
+                            self.assertEqual(export_ax()['value'], 3)
+                            self.assertEqual(arc.get_attribute('stroke-dasharray'), '3 8')
+                            page.evaluate('setProgress(document.querySelector("[data-ui-progress]"), 0.1 + 0.2, 1)')
+                            expect(text).to_have_text('0.30000000000000004 / 1')
+                            self.assertEqual(arc.get_attribute('pathLength'), '1')
+                            self.assertEqual(arc.get_attribute('stroke-dasharray'), '0.30000000000000004 1')
+                            fire({'value': None})
+                            expect(text).to_have_text('不定')
+                            wait_box = page.locator('[data-ui-progress-indeterminate="Waiting"]')
+                            wait_text = wait_box.locator('.ui-progress-text')
+                            expect(wait_text).to_have_text('Waiting')
+                            wait_box.evaluate('e => setProgress(e, 1, 4)')
+                            expect(wait_text).to_have_text('1 / 4')
+                            wait_box.evaluate('e => setProgress(e, null)')
+                            expect(wait_text).to_have_text('Waiting')
+                            self.assertTrue(page.locator('#export').evaluate('e => e.matches(":indeterminate") && !e.hasAttribute("value")'))
+                            self.assertIsNone(export_ax()['value'])
+                            self.assertEqual(arc.get_attribute('pathLength'), '24')
+                            self.assertEqual(arc.get_attribute('stroke-dasharray'), '1 1')
+                            # A 25% solid arc would be pathLength 4 / dash 1 3; the dashed ring must not match that.
+                            self.assertNotEqual((arc.get_attribute('pathLength'), arc.get_attribute('stroke-dasharray')), ('4', '1 3'))
+                            page.emulate_media(forced_colors='active')
+                            strokes = box.evaluate("""e => {
+                                const stroke = sel => getComputedStyle(e.querySelector(sel)).stroke;
+                                return [stroke('.ui-progress-ring-track'), stroke('.ui-progress-ring-value')];
+                            }""")
+                            self.assertTrue(strokes[0] and strokes[1], strokes)
+                            self.assertNotEqual(strokes[0], strokes[1], strokes)
+                            page.emulate_media(forced_colors='none')
+                            self.assertEqual(page.evaluate(
+                                "() => { const box = document.querySelector('[data-ui-progress]'), out = []; "
+                                "for (const args of [[2, 0], [Number.NaN], [-1], [9]]) { try { setProgress(box, ...args) } catch (e) { out.push(e.name) } } return out }"),
+                                ['RangeError'] * 4)
+                            self.assertEqual(page.evaluate('getComputedStyle(document.querySelector(".ui-progress-ring-value")).animationName'), 'none')
+                            self.assertEqual(page.evaluate('getComputedStyle(document.querySelector(".ui-progress-ring-svg")).transitionDuration'), '0s')
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+                            self.assertEqual(errors, [])
+                            context.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
 class TableBrowserTests(unittest.TestCase):
     """component_document("table", spec): an escaped table in its own scroller, styled by shell.css under every theme, no script.
     The GIF walks the themes and scrolls the table sideways on a phone; ``PSWB_GIFS="DIR [--prefix P] [--suffix S] [--timestamp] [--git-commit] [--force]"``
