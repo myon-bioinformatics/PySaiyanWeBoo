@@ -1015,7 +1015,8 @@ class RunbookBrowserTests(unittest.TestCase):
             findings = "\n".join(ui.page_overlay(model, page, site_root=root, widths=(360,)))
             for expected in ("model HTTP 404 /assets/icon.svg", "actual HTTP 404 /assets/icon.svg",
                              "actual HTTP 404 /assets/guide.css", "actual HTTP 404 /assets/title.mjs",
-                             "actual image decode /assets/broken.png", "actual guide startup failed"):
+                             "actual image decode /assets/broken.png", "actual resource load /assets/bad.txt",
+                             "actual guide startup failed"):
                 self.assertIn(expected, findings)
 
     def test_the_guide_lies_on_its_model_and_a_moved_part_does_not(self):
