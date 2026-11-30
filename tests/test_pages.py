@@ -957,7 +957,7 @@ class DoorTests(unittest.TestCase):
         css = pysaiyanweboo.css_source("door.css")
         self.assertIn("body:has(>.ui-door-foot){min-height:100dvh}.ui-door-foot{position:sticky;top:calc(100dvh - 56px - 1px);bottom:0;z-index:32;", css)   # a short page too
         self.assertEqual([int(px) % 8 for px in re.findall(r"(\d+)px", css[css.index(".ui-door-foot{"):]) if px != "1"], [0] * 7)
-        self.assertIn(".ui-door-foot select{text-overflow:ellipsis}@media(max-width:600px){.ui-door-foot .ui-door-size{display:none}}", css)   # 📱 the name has 📦's room
+        self.assertNotIn(".ui-door-size{display:none}", css)
         door = pysaiyanweboo.js_source("door.js")                           # 📱 and there a heading that leads a name is its emoji; the row it showed stays
         self.assertIn('narrow=matchMedia("(max-width:600px)")', door)
         self.assertIn('box.addEventListener("ui-lang",again);narrow.addEventListener("change",again)', door)

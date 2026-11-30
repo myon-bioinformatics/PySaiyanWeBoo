@@ -2141,3 +2141,22 @@ def test_guide_inputs_read_the_pages_workflow_and_guide_site_places_the_assets(t
     for bad in ({"assets": ["nodest"]}, {"dir": "../out"}):
         with pytest.raises(ValueError):
             pysaiyanweboo.guide_site(tmp_path / "docs/guide.page.json", tmp_path / "site", root=tmp_path, **bad)
+
+
+def test_guide_site_fills_missing_tabs_from_published_assets_and_ci(tmp_path):
+    source = tmp_path / "guide.json"
+    source.write_text(json.dumps({"schema": "pswb-page/1", "title": "Guide", "blocks": [
+        {"type": "tabs", "id": "guide", "tabs": [
+            {"label": name, "blocks": [{"type": "text", "text": name}]}
+            for name in ("Notes", "🧩 機能一覧")]}]}), encoding="utf-8")
+    workflow = tmp_path / ".github/workflows/ci.yml"
+    workflow.parent.mkdir(parents=True)
+    workflow.touch()
+    (tmp_path / "demo.gif").touch()
+    site = tmp_path / "site"
+    pysaiyanweboo.guide_site(source, site, repository="example/Aoi", root=tmp_path,
+                             assets=["demo.gif=demos/browser.gif"])
+    page = (site / "index.html").read_text(encoding="utf-8")
+    labels = re.findall(r'<label class="ui-tab"[^>]*>(.*?)</label>', page)
+    assert labels == ["🧩 機能一覧", "🔬 検証ガイド", "🎞 GIF デモ", "Notes"]
+    assert 'href="https://github.com/example/Aoi/actions/workflows/ci.yml"' in page
