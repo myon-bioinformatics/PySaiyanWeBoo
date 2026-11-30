@@ -7253,7 +7253,7 @@ def test_confirm_is_a_button_and_a_sheet_with_confirm_and_cancel():
 
 def test_the_capture_overlay_shows_live_step_time_detection_progress_seed_and_a_grid():
     """🎬 capture_overlay_html (#269): ● LIVE, "Step n/m · m:ss.t", the detection state, 🙈 Hide (Alt+H), progress n/m, 🎲 seed, 2x2 images."""
-    bar = ('<div class="ui-capture-bar"><span class="ui-tag ui-capture-live" data-ui-capture-live{live}>● LIVE</span>'
+    bar = ('<div class="ui-capture-bar"><span class="ui-capture-live" data-ui-capture-live{live}>● LIVE</span>'
            '<span class="ui-capture-status" role="status">Step <b data-ui-capture-step>{step}</b> · <b data-ui-capture-elapsed>{clock}</b></span>'
            '<span class="ui-capture-detect" data-ui-capture-detect data-state="{state}">{shown}</span>'
            '<button type="button" class="ui-button ui-capture-hide" data-ui-capture-hide aria-keyshortcuts="Alt+H">🙈 Hide</button></div>')
@@ -7270,6 +7270,7 @@ def test_the_capture_overlay_shows_live_step_time_detection_progress_seed_and_a_
         + '<div class="ui-capture-grid"><figure class="ui-capture-cell"><img src="a.png" alt="Phone &lt;1&gt;"><figcaption>Phone &lt;1&gt;</figcaption></figure>'
         '<figure class="ui-capture-cell"><img src="data:image/png;base64,iVBO=" alt="PC"><figcaption>PC</figcaption></figure></div></aside>')
     assert ui.seed_dial_html() in ui.capture_overlay_html()
+    assert "ui-tag" not in ui.capture_overlay_html()                     # ● LIVE is its own badge: no theme's tag glyphs ("#", "[ ]")
     four = ui.capture_overlay_html(step=1, images=[[f"{n}.png", str(n)] for n in range(4)], detection="missing")
     assert four.count('<figure class="ui-capture-cell">') == 4 and 'data-state="missing">⚠️ 未検出<' in four and ">1/1<" in four
     assert ui.CAPTURE_DETECTION == {"waiting": "⏳ 待機中", "found": "🎯 要素を検出", "missing": "⚠️ 未検出"}
@@ -7465,6 +7466,17 @@ def test_settings_ends_with_the_restore_spell_in_eleven_languages():
         assert module.count(f"function {name}(") == 1 and f"export function {name}(" in records
     lines = records[records.index("const KANA="):records.index("function layoutBits")].replace("export function ", "function ")
     assert lines in module and "localStorage.length" not in module and "new CustomEvent('ui-spell'" in module
+
+
+def test_spell_aliases_are_opt_in_and_target_only_registered_keys():
+    spell = {"scope": "world-test", "keys": ["theme", "pins"]}
+    assert ui.chrome_validate({"spell": spell})["spell"] == spell
+    aliases = {"former-theme": "theme", "former-pins": "pins"}
+    assert ui.chrome_validate({"spell": {**spell, "aliases": aliases}})["spell"] == {**spell, "aliases": aliases}
+    assert '&quot;former-theme&quot;:&quot;theme&quot;' in ui.chrome_html({"spell": {**spell, "aliases": aliases}})
+    for bad in ({"theme": "pins"}, {"former-theme": "foreign"}, {"former-theme": []}, {"": "theme"}, ["theme"]):
+        with pytest.raises(ValueError, match="spell aliases"):
+            ui.chrome_validate({"spell": {**spell, "aliases": bad}})
 
 
 def test_a_page_declares_its_rows_once_and_every_host_places_them():
@@ -10293,3 +10305,14 @@ def test_journal_spec_is_checked_and_the_page_brings_its_script():
     page = ui.page_document({"schema": "pswb-page/1", "title": "🧾", "blocks": [dict(_journal_block(), type="journal")]})
     assert "export function bindJournal" in page and ".ui-journal-form{" in page and 'data-ui-journal="lab"' in page
     assert "export function bindJournal" in ui.component_parts("journal", _journal_block())["js"]
+
+
+def test_legacy_guide_schema_is_read_only_and_matches_the_current_schema():
+    page = {"schema": ui.PAGE_SCHEMA, "title": "利用ガイド",
+            "blocks": [{"type": "text", "text": "移行中"}]}
+    legacy = {**page, "schema": "web-ui-page/1"}
+    assert ui.PAGE_SCHEMA == "pswb-page/1"
+    assert ui.page_document(legacy) == ui.page_document(page)
+    assert legacy["schema"] == "web-ui-page/1"
+    with pytest.raises(ValueError, match="expected schema pswb-page/1"):
+        ui.page_document({**page, "schema": "web-ui-page/2"})

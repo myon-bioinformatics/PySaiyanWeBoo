@@ -2683,7 +2683,9 @@ def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = N
     🏠 ``home`` (written by ``home_screen``) links the square icons and the manifest next to the page, so "Add to Home
     Screen" and shortcuts show the repository's own icon and short name.
     """
-    if not isinstance(spec, dict) or spec.get("schema") != PAGE_SCHEMA:
+    # Shared Pages builds may still read guide documents from unmigrated consumers.
+    # Keep one canonical schema for new documents; this is an input-only alias.
+    if not isinstance(spec, dict) or spec.get("schema") not in (PAGE_SCHEMA, "web-ui-page/1"):
         raise ValueError(f"expected schema {PAGE_SCHEMA}")
     if spec.keys() - {"schema", "title", "theme", "description", "icon", "favicon", "home", "blocks"}:
         raise ValueError("page has schema, title, blocks and optional theme, description, icon, favicon, home")
@@ -7314,7 +7316,7 @@ def capture_overlay_html(*, id: str = "capture", step: int = 0, steps: int = 1, 
     grid = f'<div class="ui-capture-grid">{"".join(cells)}</div>' if cells else ""
     clock = capture_elapsed(elapsed_ms)
     return (f'<aside class="ui-capture" id="{key}" aria-label="{escape(label, quote=True)}" data-ui-capture>'
-            f'<div class="ui-capture-bar"><span class="ui-tag ui-capture-live" data-ui-capture-live{"" if live else " hidden"}>● LIVE</span>'
+            f'<div class="ui-capture-bar"><span class="ui-capture-live" data-ui-capture-live{"" if live else " hidden"}>● LIVE</span>'
             f'<span class="ui-capture-status" role="status">Step <b data-ui-capture-step>{step}/{steps}</b> · '
             f'<b data-ui-capture-elapsed>{clock}</b></span>'
             f'<span class="ui-capture-detect" data-ui-capture-detect data-state="{detection}">{CAPTURE_DETECTION[detection]}</span>'
@@ -7337,7 +7339,7 @@ _CSS["capture.css"] = (
     "@layer components{.ui-capture{position:fixed;z-index:50;inset:auto 0 0 0;max-height:60vh;overflow:auto;background:var(--ui-panel);color:var(--ui-fg);"
     "border-top:2px solid var(--ui-accent);padding:8px 12px;box-shadow:0 -2px 8px #0003}"
     ".ui-capture-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}.ui-capture-status{font-variant-numeric:tabular-nums}"
-    ".ui-capture-live{background:#b71c1c;color:#fff;border-color:#b71c1c;font-weight:700}.ui-capture-live[hidden]{display:none}"
+    ".ui-capture-live{padding:.1rem .4rem;border:1px solid #b71c1c;background:#b71c1c;color:#fff;font-weight:700}"
     ".ui-capture-detect{font-weight:600;padding-inline-start:6px;border-inline-start:4px solid var(--ui-border)}"
     ".ui-capture-detect[data-state=found]{border-inline-start-color:var(--ui-accent)}.ui-capture-detect[data-state=missing]{border-inline-start-color:var(--ui-danger)}"
     ".ui-capture-hide{margin-inline-start:auto;min-height:44px;min-width:44px}"
@@ -9701,7 +9703,8 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
     ``tools``   emoji of the page's own (``_chrome_tools``)
     ``settings`` rows the page adds to ⚙️ (up to 8, ``_chrome_rows``): another layout of the same page, a mode
     ``screen``  rows the page adds to ⋯ (up to 8): what belongs to this screen but not to its main buttons, such as a temporary shelf
-    ``spell``   opt-in ``{"scope": "project-id", "keys": ["one-exact-key", …]}``; only these keys are exported and restored.
+    ``spell``   opt-in ``{"scope": "project-id", "keys": ["one-exact-key", …]}``; only these keys are exported.
+                Optional ``aliases`` maps exact former keys to registered keys on restore only.
     ``replaces`` ``"#id,#id"``: the page's own controls these rows stand in for, hidden once the script runs (without it they stay)
     ``views``   ``{name: {"settings", "screen", "replaces", "words"}}`` (up to 32): the rows of each view of a screen (a panel, a framed
                 app), in ⚙️ and ⋯ while that view shows; the screen tells the chrome which (``ui-chrome-view``), and a view's keys go
@@ -9737,13 +9740,21 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
         raise ValueError(f"chrome id must be a lowercase token: {chrome_id!r}")
     spell = spec.get("spell")
     if spell is not None:
-        if (not isinstance(spell, dict) or set(spell) != {"scope", "keys"}
+        if (not isinstance(spell, dict) or set(spell) - {"scope", "keys", "aliases"} or not {"scope", "keys"} <= set(spell)
                 or not isinstance(spell["scope"], str) or not _CHROME_TOKEN.fullmatch(spell["scope"])
                 or not isinstance(spell["keys"], (list, tuple)) or not 1 <= len(spell["keys"]) <= 256
                 or any(not isinstance(key, str) or not key or len(key) > 256 for key in spell["keys"])
                 or len(set(spell["keys"])) != len(spell["keys"])):
             raise ValueError("spell requires a scope token and 1..256 distinct storage keys")
+        keys = set(spell["keys"])
+        aliases = spell.get("aliases", {})
+        if (not isinstance(aliases, dict) or len(aliases) > 256
+                or any(not isinstance(old, str) or not old or len(old) > 256 or old in keys
+                       or not isinstance(new, str) or new not in keys for old, new in aliases.items())):
+            raise ValueError("spell aliases must map former storage keys to registered keys")
         spell = {"scope": spell["scope"], "keys": list(spell["keys"])}
+        if aliases:
+            spell["aliases"] = dict(aliases)
     return {"id": chrome_id, "spell": spell, "lang": spec.get("lang", "ja"), "words": words, "board": board, "home": None if spec.get("home") is None else _chrome_href(spec["home"]),
             "places": [{"label": _chrome_text(p["label"], "label", 40), "href": _chrome_href(p["href"])} for p in places],
             "tools": _chrome_tools(spec.get("tools", {})),
@@ -20459,7 +20470,7 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
  bindTheme(el);   // 🎨 its controls are in ⚙️
  // 📜 Only a host's explicitly registered keys are portable, even when other sites share its origin.
  const spell=el.querySelector('[data-spell-config]');
- if(spell){const {scope,keys}=JSON.parse(spell.dataset.spellConfig),allowed=new Set(keys),
+ if(spell){const {scope,keys,aliases={}}=JSON.parse(spell.dataset.spellConfig),allowed=new Set(keys),
   box=spell.querySelector('[data-spell-text]'),said=spell.querySelector('[data-spell-said]'),
   kinds=spell.querySelector('[data-spell-kinds]'),tell=t=>{said.textContent=t};
   let busy=false;
@@ -20483,8 +20494,9 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
     if(got&&typeof got==='object'&&Object.hasOwn(got,'📜')){
      const values=got['📜'];
      if(got.scope!==scope||!values||typeof values!=='object'||Array.isArray(values))throw new Error('spell scope or shape');
-     const entries=Object.entries(values);
-     if(entries.some(([key,value])=>!allowed.has(key)||typeof value!=='string'))throw new Error('unregistered spell data');
+     const entries=Object.entries(values).map(([key,value])=>[Object.hasOwn(aliases,key)?aliases[key]:key,value]);
+     if(entries.some(([key,value])=>!allowed.has(key)||typeof value!=='string')
+        ||new Set(entries.map(([key])=>key)).size!==entries.length)throw new Error('unregistered or duplicate spell data');
      if(restore(entries))location.reload();return;
     }
     const taken=[];document.dispatchEvent(new CustomEvent('ui-spell',{detail:{text,take:p=>taken.push(Promise.resolve(p))}}));
