@@ -4592,6 +4592,70 @@ class ChromeBrowserTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+    def test_plain_sections_switch_with_views_js_and_their_tabs_follow(self):
+        """🗂️ One way to switch views: view_tabs + <section id data-ui-view> + views.js (no navigation.js). The first section shows,
+        a tab opens its view and is marked aria-current, a #section inside a view opens it, an unknown hash keeps the open view (a page
+        opened at one shows the first), data-title
+        names the page only where a section has one. mobile-392x800 and desktop-1440x904; PSWB_GIFS keeps component-view-tabs.gif (the phone)."""
+        directory = tempfile.mkdtemp()
+        (Path(directory) / 'js').mkdir()
+        (Path(directory) / 'js' / 'views.js').write_text(ui.js_source('views.js'), encoding='utf-8')
+        body = (ui.view_tabs((('queue', '📥 Queue'), ('done', '✅ Done'), ('rules', '📏 Rules')))
+                + '<section id="queue" data-ui-view><h2>📥</h2><p id="queue-text">open items</p></section>'
+                + '<section id="done" data-ui-view hidden><h2>✅</h2><p id="deep">finished</p></section>'
+                + '<section id="rules" data-ui-view data-title="📏 Rules" hidden><h2>📏</h2></section>')
+        page_html = ui.render_document(title='📋 Board', trusted_html=body, css=ui.bundled_css(), scripts=ui.shared_scripts('.', names=('views.js',)))
+        self.assertNotIn('navigation.js', page_html)
+        (Path(directory) / 'index.html').write_text(page_html, encoding='utf-8')
+        server, origin = serve_directory(directory)
+        shown = "() => [...document.querySelectorAll('[data-ui-view]')].filter(v => !v.hidden).map(v => v.id)"
+        current = "() => [...document.querySelectorAll('[aria-current=page]')].map(n => n.dataset.uiNav)"
+        frames = []
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for label, size in (('mobile-392x800', {'width': 392, 'height': 800}), ('desktop-1440x904', {'width': 1440, 'height': 904})):
+                        page = browser.new_page(viewport=size)
+                        errors = []
+                        page.on('pageerror', lambda error: errors.append(str(error)))
+                        page.goto(origin + '/index.html')
+                        page.wait_for_function("() => globalThis.uiViews")
+                        cam = ui.GifCamera(page)
+                        self.assertEqual((page.evaluate(shown), page.evaluate(current), page.title()), (['queue'], ['queue'], '📋 Board'), label)
+                        cam.hold(240)
+                        page.get_by_role('link', name='✅ Done').click()
+                        page.wait_for_function("() => !document.getElementById('done').hidden")
+                        self.assertEqual((page.evaluate(shown), page.evaluate(current), page.title()), (['done'], ['done'], '📋 Board'), label)
+                        cam.hold(240)
+                        page.get_by_role('link', name='📏 Rules').click()
+                        page.wait_for_function("() => document.title === '📏 Rules'")      # 🏷️ data-title names the page
+                        self.assertEqual(page.evaluate(current), ['rules'], label)
+                        cam.hold(240)
+                        page.evaluate("location.hash = 'deep'")                           # a #section opens the view that holds it
+                        page.wait_for_function("() => !document.getElementById('done').hidden")
+                        self.assertEqual(page.evaluate(current), ['done'], label)
+                        page.evaluate("location.hash = 'nowhere'")                        # an unknown hash keeps the open view
+                        self.assertEqual(page.evaluate(shown), ['done'], label)
+                        page.goto('about:blank')
+                        page.goto(origin + '/index.html#nowhere')                          # ↩️ opened at an unknown hash: the first section
+                        page.wait_for_function("() => globalThis.uiViews")
+                        self.assertEqual(page.evaluate(shown), ['queue'], label)
+                        cam.hold(240)
+                        self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), size['width'], label)
+                        self.assertEqual(errors, [], label)
+                        frames = frames or cam.shots                                       # 🎞️ the phone's run
+                        page.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+        gif = ui.encode_gif(frames)
+        self.assertTrue(gif.startswith(b'GIF89a'))
+        if os.environ.get('PSWB_GIFS'):
+            ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-view-tabs'])['component-view-tabs'].write_bytes(gif)
+
     def test_each_view_of_a_screen_brings_its_rows_and_its_keys_go_to_it(self):
         """🧰 A screen of two views: a panel of its own and a framed app. Each declares its rows (chrome_rows_script); the chrome places
         the shown one's in ⚙️ and ⋯ (chrome_hosting), sends its keys to that view (the frame's document for the app), and hides what

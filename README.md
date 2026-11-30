@@ -364,7 +364,9 @@ writes no JavaScript or CSS of its own. Fetch sends one GET per press and never 
 and over HTTP (`tests/integration/pages_browser.py`); `tests/fixtures/source/cases.json` runs through both languages.
 
 `ui.js` (`js_source("ui.js")`) is the shared helper module: `setText`, `prettyJson`, `copyText` (with a fallback where the async
-clipboard is missing), `bindTheme`, `bindLabels`, `observeLit` (marks on-screen elements with `data-lit`) and `bindLightbox`
+clipboard is missing), 💾 `keeper(key)` (`[read, write]`: the one way a part keeps a value in this browser, best effort — storage that
+is off, full or private keeps nothing and throws nothing, `null` lets a value go; 🎨 🌱 💻⇄📱, the drafts, 📓, 📍, 🧪, the shell's cache
+and ⚙️ 📜 all keep through it, each module carrying its lines), `bindTheme`, `bindLabels`, `observeLit` (marks on-screen elements with `data-lit`) and `bindLightbox`
 (click-to-enlarge in a `<dialog>`). Import only what a page needs.
 
 Theme files are presentation-only. Consumers keep the same semantic HTML and
@@ -1019,7 +1021,7 @@ writes `runs/component-table-chromium-20261108T113412Z-288cbed.gif` (the suffix 
 `stat_tiles`, `data_table`, `filter_input`, `draft_textarea`, `draft_select`, `records_io` and
 `records_board` build a read-only record board (PR / Issue queues, audit tables) from Python
 data (`data_table` is `table()` with a required `id`; `row_ids=` puts `data-ui-row` on each row); the optional `records.js` module adds a text filter, browser-local drafts
-(`data-ui-draft`, localStorage, best effort) and JSON export/import of those drafts. No fetch
+(`data-ui-draft`, kept by `keeper`) and JSON export/import of those drafts. No fetch
 and no HTML from data: GitHub or other observations are gathered by the Python producer.
 
 ```bash
