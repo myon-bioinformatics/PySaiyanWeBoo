@@ -4323,6 +4323,110 @@ class StudioBrowserTests(unittest.TestCase):
             server.server_close()
 
 
+class NoticeBrowserTests(unittest.TestCase):
+    """notice_html (#269 投稿3-19) in Chromium on a phone (390x844, touch) and a PC (1440x900, mouse and keys): the band stands still and
+    wraps, its link is at least 44px and is reached by a tap, a click or Tab and Enter, it is readable in every theme, and a pinned band
+    stays at the bottom of the window while the page scrolls."""
+
+    RGB = ("c => { const g = Object.assign(document.createElement('canvas'), {width: 1, height: 1}).getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 1, 1);"
+           " return '#' + [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('') }")
+
+    def test_the_band_stands_still_wraps_and_its_link_works_by_tap_click_and_keys(self):
+        from pysaiyanweboo import CANDIDATE_THEMES, THEMES, component_document
+        text = 'Scheduled maintenance tonight from 22:00 to 23:00; saving may fail during that hour, so please save your work first.'
+        page_html = component_document('notice', text, href='#news', link_label='Read more', id='n1', document_title='Notice')
+        pinned = ui.notice_html('Pinned_band_with_an_unbroken_word_' * 3, label='Warning', tone='warn', pinned=True, id='n2', href='#end', link_label='›')
+        filler = '<p>Filler.</p>' * 80
+        page_html = page_html.replace('</main>', f'{filler}<h2 id="news">News</h2>{filler}{pinned}<p id="end">End.</p></main>', 1)
+        server, origin = serve_pages({'notice.html': page_html})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for viewport, touch in (({'width': 390, 'height': 844}, True), ({'width': 1440, 'height': 900}, False)):
+                        with self.subTest(viewport=viewport):
+                            page = browser.new_page(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/notice.html')
+                            band = page.get_by_role('region', name='Notice')
+                            link = band.get_by_role('link', name='Read more')
+                            text_box = band.locator('.ui-notice-text').bounding_box()
+                            line = band.locator('.ui-notice-text').evaluate('t => parseFloat(getComputedStyle(t).lineHeight)')
+                            if touch:
+                                self.assertGreater(text_box['height'], line * 1.5)                      # it wraps instead of scrolling
+                            else:
+                                self.assertLess(text_box['height'], line * 2.5)                         # at most two lines on a PC
+                                label, lbox = band.locator('.ui-notice-label').bounding_box(), link.bounding_box()
+                                self.assertLess(abs(label['y'] + label['height'] / 2 - lbox['y'] - lbox['height'] / 2), 2)   # label, text, link in a row
+                            geometry = band.evaluate("""b => { const r = e => e.getBoundingClientRect(), a = b.querySelector('a'), t = document.createRange();
+                                t.selectNodeContents(a); const word = t.getBoundingClientRect();
+                                return {band: r(b), label: r(b.firstElementChild), text: r(b.children[1]), link: r(a), word} }""")
+                            g = geometry
+                            self.assertGreaterEqual(g['label']['left'] - g['band']['left'], 16)       # padding inside the band
+                            self.assertLess(g['label']['height'], 30)                                   # the label is not stretched
+                            self.assertLess(abs(g['word']['left'] - g['link']['left'] - 8), 1)          # the link has room around its word ...
+                            self.assertLess(abs((g['word']['top'] + g['word']['bottom']) / 2 - (g['link']['top'] + g['link']['bottom']) / 2), 1)   # ... centred
+                            if touch:
+                                self.assertGreaterEqual(g['link']['top'], g['text']['bottom'] - 1)     # the link wraps onto its own line
+                            else:
+                                self.assertGreaterEqual(g['text']['left'] - g['label']['right'], 12)   # a gap between label and text
+                            for target in (link, page.get_by_role('link', name='›')):
+                                box = target.bounding_box()
+                                self.assertGreaterEqual(box['height'], 44)
+                                self.assertGreaterEqual(box['width'], 44)
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), viewport['width'])
+                            still = page.evaluate("[...document.querySelectorAll('.ui-notice, .ui-notice *')].map(e => { const s = getComputedStyle(e);"
+                                                  " return [s.animationName, s.transform, s.whiteSpace, s.overflowX] })")
+                            self.assertEqual({tuple(s) for s in still}, {('none', 'none', 'normal', 'visible')})   # nothing moves or scrolls
+                            self.assertEqual(page.evaluate('document.getAnimations().length'), 0)
+                            for theme in (*THEMES, *CANDIDATE_THEMES):
+                                page.evaluate('t => document.body.dataset.uiTheme = t', theme)
+                                bars = []
+                                for name in ('Notice', 'Warning'):
+                                    fg, label, linkc, bg, bar, page_bg = page.get_by_role('region', name=name).evaluate(
+                                        f"b => {{ const rgb = {self.RGB}, s = getComputedStyle(b), a = b.querySelector('a') || b;"
+                                        " return [rgb(s.color), rgb(getComputedStyle(b.firstElementChild).color), rgb(getComputedStyle(a).color),"
+                                        " rgb(s.backgroundColor), rgb(s.borderTopColor), rgb(getComputedStyle(document.body).backgroundColor)] }")
+                                    for colour in (fg, label, linkc):
+                                        self.assertGreaterEqual(contrast_ratio(colour, bg), 4.5, (theme, name, colour, bg))
+                                    self.assertNotEqual(bg, page_bg, (theme, name))
+                                    bars.append(bar)
+                                self.assertNotEqual(bars[0], bars[1], theme)                             # warn has its own colour
+                            pin = page.get_by_role('region', name='Warning')
+                            page.evaluate('window.scrollTo(0, 0)')
+                            pbox = pin.bounding_box()
+                            self.assertLess(abs(pbox['y'] + pbox['height'] - viewport['height']), 1)   # pinned to the bottom at the top ...
+                            page.evaluate('window.scrollTo(0, document.body.scrollHeight / 3)')
+                            pbox = pin.bounding_box()
+                            self.assertLess(abs(pbox['y'] + pbox['height'] - viewport['height']), 1)   # ... and while scrolling
+                            first = band.bounding_box()
+                            page.evaluate('window.scrollTo(0, 0)')
+                            self.assertGreater(band.bounding_box()['y'], first['y'])                   # the plain band scrolls away with the page
+                            if touch:
+                                link.tap()
+                            else:
+                                link.click()
+                            page.wait_for_function("location.hash === '#news'")
+                            page.goto(origin + '/notice.html')
+                            if not touch:
+                                for _ in range(10):                                                     # keyboard: Tab to the link, Enter
+                                    page.keyboard.press('Tab')
+                                    if page.evaluate("document.activeElement.classList.contains('ui-notice-link')"):
+                                        break
+                                outline = page.evaluate("[getComputedStyle(document.activeElement).outlineStyle, getComputedStyle(document.activeElement).outlineWidth]")
+                                self.assertEqual(outline, ['solid', '3px'])
+                                page.keyboard.press('Enter')
+                                page.wait_for_function("location.hash === '#news'")
+                            self.assertEqual(errors, [])
+                            page.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
 class CoordinatesBrowserTests(unittest.TestCase):
     """The coordinate tool in Chromium: every rule equals Python's (and so the Dart tests'), and the page works."""
 
