@@ -16,7 +16,7 @@ class SuccessorBrowser(unittest.TestCase):
         site = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
         u.write_site(site)
         fixture = site / 'examples' / '_composition-fixture.html'
-        fixture.write_text(u.studio_document(), encoding='utf-8')
+        fixture.write_text(u.component_document("studio"), encoding='utf-8')
         assets=ROOT/'build/site/vendor'  # successor-studios.yml builds it there
         if not (assets/'tone-studio.min.js').is_file():
             raise RuntimeError('Build the optional audio asset before this acceptance suite')

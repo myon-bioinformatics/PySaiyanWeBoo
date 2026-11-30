@@ -1567,7 +1567,7 @@ class FormatLabBrowserTests(unittest.TestCase):
     out as version 1 JSON and back in. ``PSWB_GIFS`` keeps component-formatlab.gif (pysaiyanweboo.gif_targets_from naming)."""
 
     def test_mounted_lab_preserves_its_module_and_loads_yaml_beside_the_tool(self):
-        tool = ui.formatlab_document()
+        tool = ui.component_document("formatlab")
         parts = ui.component_parts("views", [{"source": "tools/format-lab/index.html", "document": tool}], at="tools/index.html")
         page = render_document(trusted_html=parts["html"] + ui.module_script(parts["js"]),
                                title="views", css=ui.bundled_css() + parts["css"])
@@ -1605,7 +1605,7 @@ class FormatLabBrowserTests(unittest.TestCase):
             server.server_close()
 
     def test_switches_input_middle_and_output_without_leaving_mounted_lab(self):
-        tool = ui.formatlab_document()
+        tool = ui.component_document("formatlab")
         parts = ui.component_parts("views", [{"source": "tools/format-lab/index.html", "document": tool}], at="tools/index.html")
         page = render_document(trusted_html=parts["html"] + ui.module_script(parts["js"]),
                                title="views", css=ui.bundled_css() + parts["css"])
@@ -1686,7 +1686,7 @@ class FormatLabBrowserTests(unittest.TestCase):
         # Source commit and checksum: tests/fixtures/formatlab-slide-split.md.
         fixture = json.loads((ROOT / "tests/fixtures/formatlab-slide-split.json").read_text(encoding="utf-8"))
         self.assertEqual(fixture["schema"], "markdown-slide-split/1")
-        server, origin = serve_pages({"lab.html": ui.formatlab_document()})
+        server, origin = serve_pages({"lab.html": ui.component_document("formatlab")})
         try:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -1717,7 +1717,7 @@ class FormatLabBrowserTests(unittest.TestCase):
     def test_markdown_clipboard_uses_standard_utf8_data_url(self):
         import base64
 
-        server, origin = serve_pages({"lab.html": ui.formatlab_document()})
+        server, origin = serve_pages({"lab.html": ui.component_document("formatlab")})
         try:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -3063,8 +3063,8 @@ class ShelfBrowserTests(unittest.TestCase):
     """The clipboard shelf in Chromium: its rules equal Python's, and the shelf works and keeps nothing."""
 
     def serve_page(self):
-        from pysaiyanweboo import shelf_document
-        return serve_pages({'shelf.html': shelf_document()})
+        from pysaiyanweboo import component_document
+        return serve_pages({'shelf.html': component_document("shelf")})
 
     def test_the_pages_rules_equal_pythons_on_ironmates_cases_and_a_seeded_fuzz(self):
         sys.path.insert(0, str(ROOT / 'tests'))
@@ -4724,9 +4724,9 @@ class DoorBrowserTests(unittest.TestCase):
     def test_the_seeded_draw_the_options_and_the_notation_equal_pythons(self):
         import random
         import pysaiyanweboo
-        from pysaiyanweboo import door_document, door_draw, door_options, door_validate, emoji_path, example_data, mulberry32
+        from pysaiyanweboo import component_document, door_draw, door_options, door_validate, emoji_path, example_data, mulberry32
         door = door_validate(example_data('door'))
-        server, origin = serve_pages({'door.html': door_document(door)})
+        server, origin = serve_pages({'door.html': component_document("door", door)})
         try:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -4763,7 +4763,7 @@ class DoorBrowserTests(unittest.TestCase):
                     self.assertGreater(sum('error' in r for r in got), 50)
                     self.assertEqual(page.evaluate('pswbDoor.emojiKey("🗺\ufe0f\u3000 \ufe0e")'), pysaiyanweboo.emoji_key('🗺\ufe0f\u3000 \ufe0e'))
                     # The page's first render equals the Python-rendered options.
-                    html = door_document(door)
+                    html = component_document("door", door)
                     import re
                     server_side = re.findall(r'<option value="([^"]*)"', html)
                     page_side = page.evaluate("[...document.querySelectorAll('[data-door-select] option')].map(o => o.getAttribute('value'))")
@@ -4890,13 +4890,13 @@ class DoorBrowserTests(unittest.TestCase):
 
     def test_the_pulldown_goes_there_can_be_stopped_and_draws_again(self):
         import json
-        from pysaiyanweboo import door_document, door_options, door_validate
+        from pysaiyanweboo import component_document, door_options, door_validate
         spec = {'schema': 'pswb-door/1', 'current': './door.html', 'k': 2, 'seed': 3, 'pages': [
             {'emoji': '🏠', 'label': 'Home', 'href': './home.html'}, {'emoji': '🚪', 'label': 'Door', 'href': './door.html'},
             {'emoji': '🅰️', 'label': 'A', 'href': './a.html', 'group': 'discover'}, {'emoji': '🅱️', 'label': 'B', 'href': './b.html', 'group': 'discover'},
             {'emoji': '🆎', 'label': 'C', 'href': './c.html', 'group': 'discover'}, {'emoji': '🆑', 'label': 'D', 'href': './d.html#frag', 'group': 'discover'}]}
         door = door_validate(spec)
-        pages = {'door.html': door_document(spec), 'home.html': '<title>home</title><p id=here>HOME</p>', 'a.html': '<p id=here>A</p>',
+        pages = {'door.html': component_document("door", spec), 'home.html': '<title>home</title><p id=here>HOME</p>', 'a.html': '<p id=here>A</p>',
                  'b.html': '<p id=here>B</p>', 'c.html': '<p id=here>C</p>', 'd.html': '<p id=here>D</p>'}
         server, origin = serve_pages(pages)
         try:
@@ -5020,8 +5020,8 @@ class StudioBrowserTests(unittest.TestCase):
     """The composition studio in Chromium: every rule equals Python's, and the controls drive them."""
 
     def serve_page(self):
-        from pysaiyanweboo import studio_document
-        return serve_pages({'studio.html': studio_document()})
+        from pysaiyanweboo import component_document
+        return serve_pages({'studio.html': component_document("studio")})
 
     def test_every_rule_in_the_page_equals_pythons(self):
         import random
@@ -5330,8 +5330,8 @@ class CoordinatesBrowserTests(unittest.TestCase):
     """The coordinate tool in Chromium: every rule equals Python's (and so the Dart tests'), and the page works."""
 
     def serve_page(self):
-        from pysaiyanweboo import coordinates_document
-        return serve_pages({'coord.html': coordinates_document()})
+        from pysaiyanweboo import component_document
+        return serve_pages({'coord.html': component_document("coordinates")})
 
     def test_places_pins_and_share_from_a_spec_in_another_language(self):
         """📍 coordinates_html(spec): a place picked from the list fills the point, 📌 pins stay in this browser (and come back after a reload),
@@ -5344,7 +5344,7 @@ class CoordinatesBrowserTests(unittest.TestCase):
                           'name': '地点名（任意）', 'pin': '📌 ピン留め', 'repin': '📌 ピンを更新', 'unpin': '解除', 'pinned': 'ピン留めしました。', 'no_pins': 'ピンはまだありません。',
                           'saved': 'このブラウザに保存しました。', 'r0': '地点のみ', 'point_only': '地点のみ', 'radius': '半径: {n} m', 'within': '{n}件（中心からの直線距離）',
                           'copied': 'コピーしました。', 'valid': '有効です。', 'bad_point': '緯度は−90〜90、経度は−180〜180の数値を入力してください。', 'link': '地点リンク'}}
-        server, origin = serve_pages({'map.html': ui.coordinates_document(spec)})
+        server, origin = serve_pages({'map.html': ui.component_document("coordinates", spec)})
         try:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -5601,8 +5601,8 @@ class PhotoBrowserTests(unittest.TestCase):
         return blobs
 
     def serve_page(self):
-        from pysaiyanweboo import photo_document
-        return serve_pages({'photo.html': photo_document()})
+        from pysaiyanweboo import component_document
+        return serve_pages({'photo.html': component_document("photo")})
 
     def test_every_rule_in_the_page_equals_pythons(self):
         import json
@@ -5800,8 +5800,8 @@ class PhotoPageBrowserTests(PageCase):
         sys.path.insert(0, str(ROOT / 'tests'))
         from test_pages import PHOTO_CASES, photo_file
         self.cases, self.file = PHOTO_CASES, photo_file
-        from pysaiyanweboo import photo_document
-        self.server, self.origin = serve_pages({'photo.html': photo_document()})
+        from pysaiyanweboo import component_document
+        self.server, self.origin = serve_pages({'photo.html': component_document("photo")})
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
         self.browser = photo_engine(self.playwright).launch()
@@ -6189,8 +6189,8 @@ class ClipboardBrowserTests(PageCase):
         sys.path.insert(0, str(ROOT / 'tests'))
         import test_pages as t
         self.t = t
-        from pysaiyanweboo import shelf_document, photo_document
-        self.server, self.origin = serve_pages({'shelf.html': shelf_document(), 'photo.html': photo_document()})
+        from pysaiyanweboo import component_document
+        self.server, self.origin = serve_pages({'shelf.html': component_document("shelf"), 'photo.html': component_document("photo")})
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
         self.browser = photo_engine(self.playwright).launch()
@@ -6497,8 +6497,8 @@ class PlaygroundBrowserTests(PageCase):
     SEED = 7
 
     def setUp(self):
-        from pysaiyanweboo import playground_document
-        html = playground_document().replace('data-ui-play ', f'data-ui-play data-play-seed="{self.SEED}" ', 1)
+        from pysaiyanweboo import component_document
+        html = component_document("playground").replace('data-ui-play ', f'data-ui-play data-play-seed="{self.SEED}" ', 1)
         self.server, self.origin = serve_pages({'play.html': html})
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
@@ -6728,8 +6728,8 @@ class ReportBrowserTests(PageCase):
     """The test report in a real browser: SHA-256, the Flutter tally and conversion, JUnit reading and the failure history equal Python's on seeded fuzz, and the page works."""
 
     def setUp(self):
-        from pysaiyanweboo import report_document
-        self.server, self.origin = serve_pages({'report.html': report_document()})
+        from pysaiyanweboo import component_document
+        self.server, self.origin = serve_pages({'report.html': component_document("report")})
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
         self.browser = photo_engine(self.playwright).launch()
@@ -7031,8 +7031,8 @@ class McpBrowserTests(PageCase):
     NOW = 1789387200
 
     def setUp(self):
-        from pysaiyanweboo import mcp_document
-        self.server, self.origin = serve_pages({'mcp.html': mcp_document()})
+        from pysaiyanweboo import component_document
+        self.server, self.origin = serve_pages({'mcp.html': component_document("mcp")})
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
         self.browser = photo_engine(self.playwright).launch()
@@ -7922,8 +7922,8 @@ class PatternBrowserTests(PageCase):
     FAMILIES = ('collection', 'interaction', 'native', 'order', 'page', 'query', 'reduce', 'score', 'screen', 'select', 'structure', 'text', 'transform', 'window', 'workflow')
 
     def setUp(self):
-        from pysaiyanweboo import patterns_document
-        self.server, self.origin = serve_pages({'patterns.html': patterns_document()})
+        from pysaiyanweboo import component_document
+        self.server, self.origin = serve_pages({'patterns.html': component_document("patterns")})
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
         self.browser = photo_engine(self.playwright).launch()
@@ -8727,8 +8727,8 @@ class ScreensBrowserTests(PageCase):
     layout. What the page shows is what Python's `screen_*` and `native_*` say; the requests themselves are checked against Python in PatternBrowserTests."""
 
     def setUp(self):
-        from pysaiyanweboo import screens_document
-        self.server, self.origin = serve_pages({'screens.html': screens_document()})
+        from pysaiyanweboo import component_document
+        self.server, self.origin = serve_pages({'screens.html': component_document("screens")})
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
         self.browser = photo_engine(self.playwright).launch()
@@ -9184,8 +9184,8 @@ class ImageStudioBrowserTests(PageCase):
     editor places, moves, edits, imports, exports and restores layers."""
 
     def setUp(self):
-        from pysaiyanweboo import imagestudio_document
-        self.server, self.origin = serve_pages({'image-studio.html': imagestudio_document()})
+        from pysaiyanweboo import component_document
+        self.server, self.origin = serve_pages({'image-studio.html': component_document("imagestudio")})
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
         self.browser = photo_engine(self.playwright).launch()

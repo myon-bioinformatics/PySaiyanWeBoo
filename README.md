@@ -136,7 +136,7 @@ spec = {"id": "map", "point": {"lat": 35.68134, "lon": 139.7665, "label": "東�
         "pins": "site-map-pins/1",      # 📌 up to 100 points with their names and radii, kept in this browser under this key
         "share": True,                  # open / copy the Maps addresses, the link to this point (?lat=&lon=&name=&radius_m=, read on load), a text to share
         "words": {"title": "📍 地図URL・座標ピン留め", "pin": "📌 ピン留め", "radius": "半径: {n} m"}}   # any word of the markup or of coordinates.js; the rest stays English
-page = pysaiyanweboo.coordinates_document(spec)          # or component_parts("coordinates", spec) with add_part
+page = pysaiyanweboo.component_document("coordinates", spec)          # or component_parts("coordinates", spec) with add_part
 ```
 
 A place's `href` that is a `#fragment` of this page keeps the point in its address, so the page it opens can read it back. `coordinates.js` also exports
@@ -183,7 +183,7 @@ completed requests leave its pending map. `close()`, a worker error, cancellatio
 deadline settles every outstanding request and terminates the worker. Initialise a new
 worker explicitly to retry; calls are never replayed automatically.
 
-`studio_document()` and the original Flutter music APIs remain available to existing callers and the
+`component_document("studio")` and the original Flutter music APIs stay for the
 migration regression suite. The public example gallery uses the current-item demo.
 The [standalone metronome and composition demo](https://myon-bioinformatics.github.io/PySaiyanWeBoo/examples/composition-studio.html)
 is still available by direct link.
@@ -871,6 +871,11 @@ the page (`chat_react` in Python is the rule, `chatReact` in chat.js its twin) a
 🔗 `chat_html(share=True)`: your bubbles get 🔗, which puts the link to that message in the address bar and on the clipboard (✅, or 📋 where copying is
 refused) with a `ui-chat-link` event, and a page opened as `chat_link("chat.html", "/onto ギター")` (`chat.html#%2Fonto%20…`, `chatLink` in chat.js) sends
 the message once, when the bot is in (`ready()` with a `respond`).
+
+Publish `nli-judge.js` alongside `async-task.js` for opt-in local entailment scoring in chat.
+`createNliJudge().score(question, hypotheses)` accepts a map of family names to hypothesis text and returns entailment probabilities.
+The first nonempty request loads the pinned multilingual MiniLMv2-L6 model in a worker. Call `close()` when the page is released.
+
 
 🧩 `add_part(page, parts, at="top" | "bottom", scope=".root")` puts a component on a page that is already built: the HTML after `<body>` or at its end,
 the stylesheet in `<head>`, the module last, once (run it twice, it is added once). A page that does not carry this module's tokens (another repository's
