@@ -7190,8 +7190,9 @@ def component_parts(name: str, /, *args: Any, **kwargs: Any) -> dict[str, str]:
     html = globals()[part["html"]](*args, **kwargs)
     css = "".join(_COMPONENT_CSS[n](*args) if n in _COMPONENT_CSS else css_source(n) for n in part["css"])
     js = "".join(js_source(n) for n in part["js"])
-    if name == "chrome" and "data-ui-chat" in html:                    # 💬 a chat among the header's emoji: its sheet and its script too
-        css, js = css + "".join(css_source(n) for n in COMPONENTS["chat"]["css"]), js_source("chat.js") + "\n" + js
+    if name == "chrome" and "data-ui-chat" in html:                    # 💬 a chat among the header's emoji: the chat's and the sheet's styles and scripts too
+        css = css + "".join(css_source(n) for n in (*COMPONENTS["chat"]["css"], *COMPONENTS["sheet"]["css"]))
+        js = js_source("chat.js") + "\n" + js_source("sheet.js") + "\n" + js
     return {"html": html, "css": css, "js": js + ("\n" + part["mount"] + "\n" if part.get("mount") else "")}
 
 
@@ -7379,9 +7380,14 @@ def sheet_html(trusted_html: str, *, id: str, title: str, open_label: str = "Ope
             raise ValueError(f"a sheet's {name} is some text")
     key, close = _element_id(id), escape(close_label, quote=True)
     return (f'<button type="button" class="ui-button ui-sheet-open" data-ui-sheet-open="{key}" aria-haspopup="dialog" aria-controls="{key}">'
-            f'{escape(open_label)}</button><dialog class="ui-sheet" id="{key}" aria-labelledby="{key}-title" data-ui-sheet>'
-            f'<div class="ui-sheet-head"><h2 class="ui-sheet-title" id="{key}-title">{escape(title)}</h2><form method="dialog">'
-            f'<button class="ui-sheet-close" value="close" aria-label="{close}" title="{close}">✕</button></form></div>'
+            f'{escape(open_label)}</button>' + _sheet_dialog(trusted_html, key, escape(title), f'aria-label="{close}" title="{close}"'))
+
+
+def _sheet_dialog(trusted_html: str, key: str, title_html: str, close: str) -> str:
+    """🪟 The sheet itself, with no button: sheet_html's, and the one a header's 💬 opens (``_chrome_tool``). ``close`` is ✕'s attributes."""
+    return (f'<dialog class="ui-sheet" id="{key}" aria-labelledby="{key}-title" data-ui-sheet>'
+            f'<div class="ui-sheet-head"><h2 class="ui-sheet-title" id="{key}-title">{title_html}</h2><form method="dialog">'
+            f'<button class="ui-sheet-close" value="close" {close}>✕</button></form></div>'
             f'<div class="ui-sheet-body">{trusted_html}</div></dialog>')
 
 
@@ -7393,13 +7399,13 @@ _CSS["sheet.css"] = (
     ".ui-sheet-title{flex:1 1 auto;min-width:0;margin:0;font-size:1.1rem;overflow-wrap:anywhere}.ui-sheet-head form{margin:0}.ui-sheet-body{overflow-wrap:anywhere}"
     ".ui-sheet-close{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0;font:inherit;font-size:20px;"
     "line-height:1;color:var(--ui-fg);background:transparent;border:1px solid var(--ui-border);border-radius:var(--ui-radius);cursor:pointer}"
-    ".ui-sheet-close:focus-visible{outline:2px solid var(--ui-accent)}body:has(.ui-sheet[open]){overflow:hidden}}\n")
+    ".ui-sheet-close:focus-visible{outline:2px solid var(--ui-accent)}body:has(.ui-sheet:modal){overflow:hidden}}\n")
 
 _JS["sheet.js"] = r"""/* web-ui sheet (#269 15): a button opens its bottom sheet (a modal <dialog>); Tab and Shift+Tab stay inside; ✕, Esc and the backdrop close it and the focus goes back to the button. sheet_html builds it. */
 const FOCUSABLE='a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])';
 export function openSheet(dialog){if(!dialog.open)dialog.showModal()}
 function trap(dialog,event){
-  if(event.key!=="Tab")return;
+  if(event.key!=="Tab"||!dialog.matches(":modal"))return;                       // a sheet shown beside the page (show()) lets Tab leave it
   const items=[...dialog.querySelectorAll(FOCUSABLE)].filter(el=>el.getClientRects().length),first=items[0],last=items[items.length-1];
   const at=document.activeElement,inside=items.includes(at);
   // From the last control to the first and back, and from a click on plain text to the nearest end: never out to the page or the browser.
@@ -9564,9 +9570,9 @@ def _chrome_rows_html(rows: list[dict[str, Any]]) -> str:
 def _chrome_tools(tools_in: Any) -> dict[str, dict[str, Any]]:
     """Up to 8 emoji of a page's own, key → one feature: ``href`` (the button is a link), ``links`` (a panel of up to 16 rows,
     ``_chrome_rows``: links, or actions the page answers, such as the formats a 💾 saves), ``body`` (a panel of words) or ``chat``
-    (💬 a conversation in the panel: ``chat_html``'s ``placeholder``, ``chips``, ``status`` and ``ready``; one per chrome. It stays
-    open beside the page while you work there, the page answers: ``webUiChat.bindChat(document, {respond})``, and its address is its
-    box's id, ``#<chrome id>-chat``: a link to it opens it); ``label``,
+    (💬 a conversation in the shared sheet, ``sheet_html``'s dialog: ``chat_html``'s ``placeholder``, ``chips``, ``status`` and ``ready``;
+    one per chrome. A modal sheet on a phone; from 960px it stays open beside the page while you work there. The page answers:
+    ``webUiChat.bindChat(document, {respond})``, and its address is its box's id, ``#<chrome id>-chat``: a link to it opens it); ``label``,
     ``label_en``, ``labels`` (other languages) and ``slot`` (head | side)."""
     if not isinstance(tools_in, dict) or len(tools_in) > 8:
         raise ValueError("tools maps up to 8 emoji to a feature")
@@ -9611,9 +9617,12 @@ def _chrome_tools(tools_in: Any) -> dict[str, dict[str, Any]]:
 
 def _chrome_tool(emoji: str, tool: dict[str, Any], chrome_id: str = "tools") -> str:
     attrs = _chrome_said("", {"ja": tool["label"], "en": tool["label_en"], **tool.get("labels", {})})
-    if "chat" in tool:                                                 # 💬 ✕ shuts it: a click beside it does not (bindChrome)
-        return _chrome_menu("chat", escape(emoji), attrs, f'<button type="button" data-chat-shut {_chrome_said("close")}>✕</button>' +
-                            chat_html(chat_id=f"{chrome_id}-chat", **tool["chat"]))
+    if "chat" in tool:                                                 # 💬 in the shared sheet (sheet_html's): bindChrome opens it as one, or beside the page
+        words = {"ja": tool["label"], "en": tool["label_en"], **tool.get("labels", {})}
+        name = escape(tool["label"]) if set(words.values()) == {tool["label"]} else (
+            f'<span data-texts="{escape(json.dumps(words, ensure_ascii=False, separators=(",", ":")), quote=True)}">{escape(tool["label"])}</span>')
+        return _chrome_menu("chat", escape(emoji), attrs, _sheet_dialog(chat_html(chat_id=f"{chrome_id}-chat", **tool["chat"]), f"{chrome_id}-chat-sheet",
+                                                                        f"{escape(emoji)} {name}", f'data-chat-shut {_chrome_said("close")}'))
     if "href" in tool:
         return f'<a class="ui-world-tool" href="{escape(tool["href"], quote=True)}" {attrs}>{escape(emoji)}</a>'
     if "links" in tool:
@@ -20282,9 +20291,11 @@ _CSS["chrome.css"] = (
     ".ui-chrome .ui-world-panel>button{min-width:48px;border:1px solid var(--ui-border);border-radius:var(--ui-radius);background:var(--ui-bg);color:var(--ui-fg);font-size:1.25rem;line-height:1;cursor:pointer}"
     ".ui-chrome .ui-world-panel>button[aria-pressed=true]{background:var(--ui-accent);color:var(--ui-bg)}"
     ".ui-chrome [data-menu=more] .ui-world-panel{display:flex;flex-wrap:wrap;gap:8px}"
-    # 💬 the chat's panel: a sheet over the window's foot (above the door's), and from 960px a column that stays beside the page
-    ".ui-chrome [data-menu=chat] .ui-world-panel{position:fixed;top:auto;left:8px;right:8px;bottom:64px;display:flex;flex-direction:column;gap:8px;"
-    "width:auto;height:min(72dvh,560px);max-height:none;padding:8px}.ui-chrome [data-chat-shut]{align-self:flex-end}"
+    # 💬 the chat: the shared bottom sheet (sheet.css) on a phone, its panel no box of its own; from 960px the panel is a column that stays
+    # beside the page and the sheet lies flat in it
+    ".ui-chrome [data-menu=chat] .ui-world-panel{display:contents}"
+    ".ui-chrome [data-menu=chat] .ui-sheet[open]{display:flex;flex-direction:column;height:min(85vh,640px);height:min(85dvh,640px);overflow:hidden}"
+    ".ui-chrome [data-menu=chat] .ui-sheet-body{flex:1;min-height:0;display:flex;flex-direction:column}"
     ".ui-chrome [data-menu=chat]>summary{position:relative}"
     ".ui-chrome [data-menu=chat]>summary[data-mark]:not([data-mark=''])::after{content:attr(data-mark);position:absolute;right:0;bottom:0;font-size:.75rem;line-height:1}"
     ".ui-chrome [data-menu=chat] .ui-chat{flex:1;min-height:0}.ui-chrome [data-menu=chat] .ui-chat-log{flex:1;height:auto;min-height:0}"
@@ -20295,7 +20306,10 @@ _CSS["chrome.css"] = (
     "@media(min-width:960px){.ui-chrome .ui-world-side{position:fixed;right:0;top:50%;transform:translateY(-50%);flex-direction:column;padding:8px;border:1px solid var(--ui-border);border-right:0;background:var(--ui-panel)}"
     ".ui-chrome .ui-world-side .ui-world-menu>summary,.ui-chrome .ui-world-side .ui-world-tool{width:48px;height:48px}"
     ".ui-chrome .ui-world-side .ui-world-panel{top:50%;right:72px;transform:translateY(-50%);width:min(320px,calc(100vw - 88px));max-height:min(80vh,480px)}"
-    ".ui-chrome [data-menu=chat] .ui-world-panel{left:auto;right:72px;bottom:8px;width:min(384px,calc(100vw - 88px));height:min(80dvh,640px)}"
+    ".ui-chrome [data-menu=chat] .ui-world-panel{display:flex;flex-direction:column;position:fixed;top:auto;left:auto;right:72px;bottom:8px;"
+    "width:min(384px,calc(100vw - 88px));height:min(80dvh,640px);max-height:none;padding:0 8px 8px}"
+    ".ui-chrome [data-menu=chat] .ui-sheet[open]{position:static;flex:1;min-height:0;width:auto;max-width:none;height:auto;max-height:none;margin:0;padding:0;"
+    "border:0;border-radius:0;background:none;color:inherit}"
     ".ui-chrome .ui-world-side [data-menu=chat] .ui-world-panel{position:absolute;top:50%;bottom:auto;max-height:none}"
     "}"
 )
@@ -20510,8 +20524,9 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
  document.addEventListener('ui-chrome-view',e=>{place(e.detail?.name,e.detail?.root);show();part(e.detail?.name)});
  document.dispatchEvent(new CustomEvent('ui-chrome-ready',{detail:{id:el.id}}));   // a screen that showed its view before this ran says it again
  const pause=el.querySelector('.ui-world-pause');pause?.addEventListener('click',()=>{const on=el.toggleAttribute('data-motion-paused');pause.setAttribute('aria-pressed',String(on));pause.textContent=on?pause.dataset.resume:pause.dataset.pause});
- // 💬 a chat among the emoji stays open while you work beside it: ✕, its own emoji, Escape or another menu shuts it. It says when
- // it opens or shuts (ui-chrome-chat {open, box}), so the page that answers can start what it needs then.
+ // 💬 a chat among the emoji: ✕ or Escape shuts it (on a phone a tap beside it too; from 960px it stays open while you work beside it,
+ // and its own emoji or another menu shuts it). It says when it opens or shuts (ui-chrome-chat {open, box}), so the page that answers
+ // can start what it needs then.
  const talk=el.querySelector('[data-menu=chat]');
  // It has an address, its box's id (#tools-chat): a link to it on this page opens it where you are, and a page opened at it starts with it open.
  if(talk){const box=talk.querySelector('[data-ui-chat]'),at=()=>{if(location.hash==='#'+box.id)talk.open=true};
@@ -20520,8 +20535,12 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
     first=text&&(Intl.Segmenter?[...new Intl.Segmenter().segment(text)][0].segment:[...text][0]);
    talk.firstElementChild.dataset.mark=/\p{Extended_Pictographic}/u.test(first)?first:''};
   new MutationObserver(sign).observe(line,{childList:true,characterData:true,subtree:true});sign();
-  talk.addEventListener('toggle',()=>{if(talk.open&&matchMedia('(pointer:fine)').matches)talk.querySelector('[data-chat-input]').focus();
-   document.dispatchEvent(new CustomEvent('ui-chrome-chat',{detail:{open:talk.open,box}}))});
+  // It sits in the shared sheet (sheet_html's dialog; sheet.js keeps Tab in it and hears its backdrop): a modal sheet at the window's foot on a phone,
+  // and from 960px a column shown beside the page (show(): the page stays yours). The <details> is what is open or shut: the sheet follows it, and tells it.
+  const sheet=talk.querySelector('dialog'),wide=matchMedia('(min-width:960px)'),lay=()=>{if(sheet.open)sheet.close();if(!talk.open)return;
+   wide.matches?sheet.show():sheet.showModal();if(matchMedia('(pointer:fine)').matches)talk.querySelector('[data-chat-input]').focus()};
+  sheet.addEventListener('close',()=>{if(!sheet.open)talk.open=false});wide.addEventListener('change',lay);
+  talk.addEventListener('toggle',()=>{if(talk.open!==sheet.open)lay();document.dispatchEvent(new CustomEvent('ui-chrome-chat',{detail:{open:talk.open,box}}))});
   talk.querySelector('[data-chat-shut]').addEventListener('click',()=>{talk.open=false});
   document.addEventListener('click',e=>{const a=e.target.closest?.('a[href]');
    if(a&&a.hash==='#'+box.id&&a.origin===location.origin&&page(a.pathname)===page(location.pathname)){e.preventDefault();talk.open=true}});

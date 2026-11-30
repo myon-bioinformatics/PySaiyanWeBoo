@@ -891,9 +891,10 @@ page = pysaiyanweboo.stamp_page_size(page)
 ![🧰 chrome on a screen of views: ☰ is the view that shows and its sections, ☆ keeps a section and ⭐ opens its view from a framed one; a short view keeps the foot at the window's foot](docs/evidence/component-chrome-views.gif)
 
 💬 A chat among the header's emoji: a tool of kind `chat` (`chat_html`'s `placeholder`, `chips`, `status`, `ready`; one per chrome) opens a conversation
-that stays open while you work beside it. A click on the page does not shut it; ✕, Escape, its own emoji or another menu does, and the conversation
-is still there when it opens again. On a phone it is a sheet above the door's foot; from 960px a column beside the side bar. `component_parts("chrome", spec)`
-brings chat.css and chat.js with it, and the page answers as any chat's does. `ui-chrome-chat` (`{open, box}`) says when it opens or shuts, so a page
+in the shared bottom sheet (`sheet_html`'s dialog, the tool's emoji and name as its heading). On a phone that is the sheet as it is: modal, at the
+window's foot; ✕, Escape or a tap beside it shuts it. From 960px it is a column beside the side bar that stays open while you work beside it: a click on
+the page does not shut it; ✕, Escape, its own emoji or another menu does. The conversation is still there when it opens again. `component_parts("chrome", spec)`
+brings the chat's and the sheet's styles and scripts with it, and the page answers as any chat's does. `ui-chrome-chat` (`{open, box}`) says when it opens or shuts, so a page
 starts a heavy answerer (a Python in a worker, a model) only then. Its address is its box's id, `#<chrome id>-chat` (`#tools-chat`): a link to it on
 the page opens it where you are (the address does not change, so a screen of views keeps its view), and a page opened at it starts with it open.
 Its emoji wears the first sign of the chat's status line (💤 → ⏳ → ✅, ⚠️), so what the chat is doing shows while it is shut, too: start the status
@@ -905,7 +906,7 @@ page = pysaiyanweboo.add_part(page, pysaiyanweboo.component_parts("chrome", chro
 # in the page: document.addEventListener("ui-chrome-chat", e => { if (e.detail.open) start() })   // start(): webUiChat.bindChat(document, {respond})[0].ready()
 ```
 
-![💬 chat in the header: 💤 on its emoji, it opens and the page starts its answerer (⏳ a gauge, then ✅), Enter and a chip send, a click on the page leaves it open, ⋯ shuts it and the conversation is still there; a column beside the side bar on a desktop](docs/evidence/component-chrome-chat.gif)
+![💬 chat in the header: 💤 on its emoji, it opens and the page starts its answerer (⏳ a gauge, then ✅), Enter and a chip send; the shared bottom sheet on a phone (a tap beside it shuts it, and the conversation is still there), a column beside the side bar on a desktop, where a click on the page leaves it open](docs/evidence/component-chrome-chat.gif)
 
 ![💬 chat: Enter sends, the answer streams, 😀＋ reactions toggle](docs/evidence/component-chat.gif)
 ![🔗 chat share: #message waits for the bot, then 🔗 copies a link](docs/evidence/component-chat-share.gif)
