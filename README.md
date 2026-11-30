@@ -556,6 +556,12 @@ The bootstrap work was tracked in #1 (closed).
 
 ## Development tooling
 
+The project declares Python 3.11 or newer. Implementation and the main pytest suite
+follow the newest Python 3.x (3.15 today), which is also recommended. The
+[result parity workflow](.github/workflows/python-result-parity.yml) compares a
+representative result on Python 3.12 with 3.15 by SHA-256; it does not run the
+full suite on 3.12.
+
 Browser/UI verification keeps two separate lanes: deterministic Playwright/Chromium smoke tests and optional Stagehand v4 agent-oriented experiments. Git/gh and Python tool versions are captured as advisory CI metadata. Repository identity comes only from the pinned canonical Python producer, in separate JSON/JSONL artifacts. See [TOOLING.md](./TOOLING.md).
 
 ## Shared screenshot checks
