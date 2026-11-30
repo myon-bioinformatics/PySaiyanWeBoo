@@ -984,6 +984,40 @@ class RunbookBrowserTests(unittest.TestCase):
             server.shutdown()
 
 
+    def test_overlay_loads_published_assets_and_reports_broken_resources(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            guide = root / "日本語 guide"
+            guide.mkdir()
+            assets = root / "assets"
+            assets.mkdir()
+            css = "main { margin-left: 72px }"
+            (assets / "guide.css").write_text(css, encoding="utf-8")
+            (assets / "entry.mjs").write_text(
+                'import {title} from "./title.mjs"; document.querySelector("h1").textContent = title;', encoding="utf-8")
+            (assets / "title.mjs").write_text('export const title = "Ready";', encoding="utf-8")
+            (assets / "icon.svg").write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="24"/>', encoding="utf-8")
+            body = '<main><h1>Ready</h1><img src="../assets/icon.svg"></main>'
+            model = f'<title>Ready</title><style>{css}</style>{body}'
+            actual = ('<title>Ready</title><link rel="stylesheet" href="../assets/guide.css">'
+                      '<script type="module" src="../assets/entry.mjs"></script>' + body.replace(">Ready<", ">Loading<"))
+            page = guide / "index.html"
+            page.write_text(actual, encoding="utf-8")
+            self.assertEqual(ui.page_overlay(model, page, site_root=root, widths=(360,)), [])
+            (assets / "icon.svg").unlink()  # same missing image on both sides
+            (assets / "guide.css").unlink()
+            (assets / "title.mjs").unlink()  # transitive module request
+            (assets / "broken.png").write_bytes(b"invalid PNG with HTTP 200")
+            (assets / "bad.txt").write_text("export default 1;", encoding="utf-8")
+            page.write_text(actual + '<img src="../assets/broken.png"><script type="module" src="../assets/bad.txt"></script>'
+                            '<script>throw new Error("guide startup failed")</script>', encoding="utf-8")
+            findings = "\n".join(ui.page_overlay(model, page, site_root=root, widths=(360,)))
+            for expected in ("model HTTP 404 /assets/icon.svg", "actual HTTP 404 /assets/icon.svg",
+                             "actual HTTP 404 /assets/guide.css", "actual HTTP 404 /assets/title.mjs",
+                             "actual image decode /assets/broken.png", "actual guide startup failed"):
+                self.assertIn(expected, findings)
+
     def test_the_guide_lies_on_its_model_and_a_moved_part_does_not(self):
         """🧪 guide_site's overlay at 360 and 1280 px: a guide whose 機能全一覧 is a long table of English docstrings still speaks its
         own Japanese, so its 型 (guide_model) lies on it — ✅ 重なる, with a picture each. The same page with its badges moved below
