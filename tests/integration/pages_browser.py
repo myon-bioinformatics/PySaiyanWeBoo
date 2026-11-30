@@ -2928,7 +2928,7 @@ class CaptureOverlayBrowserTests(unittest.TestCase):
                             page.goto(origin + "/live.html")
                             for theme in (*THEMES, *CANDIDATE_THEMES):
                                 got = page.evaluate(glyphs, theme)
-                                self.assertEqual(got["live"], ["none", "none", "#ffffff", "#b71c1c", "● LIVE", "inline-block", True, "1px", "#b71c1c"], theme)
+                                self.assertEqual(got["live"], ["none", "none", "#ffffff", "#b71c1c", "● LIVE", "block", True, "1px", "#b71c1c"], theme)
                                 self.assertEqual(got["plain"], want.get(theme, ["none", "none"]), theme)   # a tag's glyphs as before
                                 self.assertEqual(got["pass"], ["none", "none"], theme)                      # status tags never had them
                             box = page.locator("[data-ui-capture-live]").bounding_box()

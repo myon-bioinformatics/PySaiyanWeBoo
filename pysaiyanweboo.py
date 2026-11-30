@@ -7328,7 +7328,7 @@ _CSS["capture.css"] = (
     "@layer components{.ui-capture{position:fixed;z-index:50;inset:auto 0 0 0;max-height:60vh;overflow:auto;background:var(--ui-panel);color:var(--ui-fg);"
     "border-top:2px solid var(--ui-accent);padding:8px 12px;box-shadow:0 -2px 8px #0003}"
     ".ui-capture-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}.ui-capture-status{font-variant-numeric:tabular-nums}"
-    ".ui-capture-live{display:inline-block;padding:.1rem .4rem;border:1px solid #b71c1c;background:#b71c1c;color:#fff;font-weight:700}.ui-capture-live[hidden]{display:none}"
+    ".ui-capture-live{padding:.1rem .4rem;border:1px solid #b71c1c;background:#b71c1c;color:#fff;font-weight:700}"
     ".ui-capture-detect{font-weight:600;padding-inline-start:6px;border-inline-start:4px solid var(--ui-border)}"
     ".ui-capture-detect[data-state=found]{border-inline-start-color:var(--ui-accent)}.ui-capture-detect[data-state=missing]{border-inline-start-color:var(--ui-danger)}"
     ".ui-capture-hide{margin-inline-start:auto;min-height:44px;min-width:44px}"
