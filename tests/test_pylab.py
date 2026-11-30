@@ -8,7 +8,7 @@ def test_pylab_recovers_only_after_explicit_load(fault):
         pytest.skip("Node 26+ not available")
     node_js(r'''
 import assert from "node:assert/strict";
-import {workerClient} from "./js/async-task.js";
+import {pythonRoom} from "./js/async-task.js";
 import {bindPylab} from "./js/pylab.js";
 const fault = process.argv[2], events = new Map(), workers = [], urls = new Set(), intervals = new Set();
 const nativeTimeout = globalThis.setTimeout;
@@ -68,7 +68,7 @@ globalThis.Plotly = {react(el, data) { el.data = data; }};
 globalThis.getComputedStyle = () => ({color: "black"});
 globalThis.location = {href: "https://lab.test/"};
 const settled = () => new Promise(resolve => setImmediate(resolve));
-const lab = bindPylab(root, {workerClient, Worker}); await settled();
+const lab = bindPylab(root, {pythonRoom, Worker}); await settled();
 let finishFile, readingFile;
 if (!["boot", "load"].includes(fault)) {
   assert.equal(root.dataset.pylabReady, "true");

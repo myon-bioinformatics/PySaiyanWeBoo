@@ -850,7 +850,8 @@ class ChatTests(unittest.TestCase):
                     {"reactions": ()}, {"reactions": ("👍", "👍")}, {"reactions": ("",)}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 pysaiyanweboo.chat_html(**bad)
-        self.assertEqual(pysaiyanweboo.components()["chat"], {"html": "chat_html", "css": ["chat.css", "busy.css"], "js": ["chat.js"], "mount": "", "classic": False})   # busy.css: the status gauge is the shared progress bar
+        self.assertEqual(pysaiyanweboo.components()["chat"], {"html": "chat_html", "css": ["chat.css", "busy.css"], "js": ["async-task.js", "chat.js"],
+                                                              "mount": "", "classic": False})   # busy.css: the gauge; async-task.js: 🐍 the shared room
         page = pysaiyanweboo.component_document("chat", chips=("/help",))
         self.assertIn("globalThis.pswbChat", page)
         self.assertIn(".ui-chat-reaction[aria-pressed=true]", page)
@@ -7353,6 +7354,81 @@ def test_a_conclusion_box_refuses(args, kwargs, word):
         ui.conclusion_html(*args, **kwargs)
 
 
+def test_a_chat_that_python_answers_carries_its_room_and_the_header_brings_it_only_then():
+    """🐍 ``python``: the room's spec on the chat box (checked; {"url"} setup arguments, the defaults reply and hover filled in), ➤ waiting
+    for Python whatever ``ready`` says, and the shared room (async-task.js) with the part — inline, or imported from ``module_base``."""
+    room = {"runtime": "https://cdn.test/pyodide/", "sources": "bot.json", "module": "bot.main", "setup": ["configure", {"url": "index.json"}, 3]}
+    box = ui.chat_html(python=room, ready=True, status="💤 🐍")
+    spec = lambda markup: json.loads(html.unescape(re.search(r'data-chat-python="([^"]*)"', markup)[1]))
+    assert spec(box) == {**room, "reply": "reply", "warm": "hover"} and 'data-chat-send disabled>⏳</button>' in box
+    assert spec(ui.chat_html(python={**room, "reply": None, "warm": "now"}))["reply"] is None
+    for bad in ({**room, "runtime": "https://cdn.test/pyodide"}, {**room, "module": "a-b"}, {**room, "setup": []}, {**room, "setup": ["1x"]},
+                {**room, "setup": ["f", {"url": ""}]}, {**room, "setup": ["f", {"href": "x"}]}, {**room, "reply": "a b"}, {**room, "warm": "later"},
+                {**room, "pyodide": "x"}, {"runtime": "x/", "sources": "s"}, [room]):
+        with pytest.raises((ValueError, TypeError)):
+            ui.chat_html(python=bad)
+    assert "data-chat-python" not in ui.chat_html() and 'data-chat-send>➤</button>' in ui.chat_html()
+    part = ui.component_parts("chat", python=room)
+    assert part["js"].startswith(ui.js_source("async-task.js")) and "export function pythonRoom" in part["js"] and "pythonAnswers(chat," in part["js"]
+    hosted = ui.component_parts("chat", python=room, module_base="./vendor/pswb")
+    assert hosted["js"].startswith('import {pythonRoom} from "./vendor/pswb/js/async-task.js";\n') and "export function workerClient" not in hosted["js"]
+    tool = lambda **chat: {"tools": {"💬": {"label": "チャット", "label_en": "Chat", "slot": "side", "chat": chat}}}
+    answered = ui.component_parts("chrome", tool(python=room))                           # 💬 the header's chat: the room only when Python answers
+    assert "data-chat-python" in answered["html"] and answered["js"].startswith(ui.js_source("async-task.js"))
+    assert ui.component_parts("chrome", tool(python=room), module_base="../v")["js"].startswith('import {pythonRoom} from "../v/js/async-task.js";\n')
+    plain = ui.component_parts("chrome", tool())
+    assert "data-chat-python" not in plain["html"] and "export function pythonRoom" not in plain["js"] and plain["js"].startswith(ui.js_source("chat.js"))
+    with pytest.raises(ValueError):
+        ui.chrome_html(tool(python={**room, "warm": "later"}))
+
+
+def test_the_shared_python_room_boots_once_calls_with_keywords_and_starts_again_only_when_asked():
+    """🐍 pythonRoom in Node with a stand-in worker: one worker however many ask; a call before boot rejects; kwargs go as the fourth
+    item; a lost worker says so once (onLost) and the next boot makes a new one; close() is not a loss."""
+    if not node26():
+        pytest.skip("Node 26+ not available")
+    node_js(r"""
+import assert from "node:assert/strict";
+import {pythonRoom, PYTHON_ROOM} from "./js/async-task.js";
+new Function(PYTHON_ROOM);
+const workers = [], urls = new Set(), lost = [];
+globalThis.location = {href: "https://site.test/tools/"};
+URL.createObjectURL = () => { const url = "blob:" + workers.length; urls.add(url); return url; };
+URL.revokeObjectURL = url => urls.delete(url);
+class Worker extends EventTarget {
+  messages = []; terminated = 0;
+  constructor() { super(); workers.push(this); }
+  postMessage(data) { this.messages.push(data); const [id, name, args, kwargs] = data;
+    if (name === "hang") return;
+    const value = name === "boot" ? {python: "3.test", setup: args[3] ? args[3].join("|") : null} : JSON.stringify({args, kwargs: kwargs ?? null});
+    queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", {data: [id, name === "bad" ? "ValueError: no" : null, value]}))); }
+  terminate() { this.terminated++; }
+}
+const room = pythonRoom({runtime: "https://cdn.test/py/", sources: "../bot.json", module: "bot", setup: ["configure", "https://site.test/i.json"],
+                         Worker, onLost: error => lost.push(error.message)});
+await assert.rejects(room.call("reply", ["hi"]), /not started/);
+const [a, b] = await Promise.all([room.boot(), room.boot()]);
+assert.deepEqual(a, {python: "3.test", setup: "configure|https://site.test/i.json"}); assert.equal(a, b);
+assert.equal(workers.length, 1); assert.equal(urls.size, 0); assert.equal(room.ready, true);
+assert.deepEqual(workers[0].messages[0].slice(1), ["boot", ["https://cdn.test/py/", "https://site.test/bot.json", "bot", ["configure", "https://site.test/i.json"]]]);
+await pythonRoom({runtime: "./py/", sources: "b.json", module: "m", Worker}).boot();
+assert.deepEqual(workers[1].messages[0][2].slice(0, 2), ["https://site.test/tools/py/", "https://site.test/tools/b.json"]);   // relative: to the page
+workers.splice(1); urls.clear();
+assert.deepEqual(JSON.parse(await room.call("reply", ["hi"], {place: "home"})), {args: ["hi"], kwargs: {place: "home"}});
+assert.equal(workers[0].messages.at(-1).length, 4);
+assert.deepEqual(JSON.parse(await room.call("reply", ["hi"])), {args: ["hi"], kwargs: null}); assert.equal(workers[0].messages.at(-1).length, 3);
+await assert.rejects(room.call("bad"), /ValueError/); assert.equal(room.ready, true);      // Python refused: the room lives on
+await room.boot(); assert.equal(workers.length, 1);
+workers[0].dispatchEvent(new Event("messageerror"));                                        // lost between calls: said at once
+assert.deepEqual(lost, ["Worker communication failed"]); assert.equal(room.ready, false); assert.equal(workers[0].terminated, 1);
+await assert.rejects(room.call("reply", ["x"]), /not started/); assert.equal(workers.length, 1);   // a call never starts it again
+await room.boot(); assert.equal(workers.length, 2); assert.equal(room.ready, true);
+await assert.rejects(room.call("hang", [], undefined, {timeoutMs: 5}), /timed out/);        // past its deadline: lost, once
+assert.equal(lost.length, 2); assert.equal(workers[1].terminated, 1);
+await room.boot(); room.close(); assert.equal(lost.length, 2); assert.equal(workers[2].terminated, 1); assert.equal(room.ready, false);
+""")
+
+
 def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
     """💬 a tool of kind ``chat``: its panel holds the shared sheet (sheet_html's dialog: the tool's emoji and name as its heading, ✕) with
     chat_html in it (named after the chrome); the parts bring the chat's and the sheet's styles and scripts then, and only then."""
@@ -10108,7 +10184,7 @@ def test_pylab_is_one_component_its_config_says_what_to_run():
     page = ui.pylab_document(presets=presets, accept=".ttl,text/turtle", **PYLAB)
     assert parts["html"] in page and parts["js"] in page and "<title>🐍 Python の実験台</title>" in page and parts["css"] == ui.css_source("pylab.css")
     assert "export function workerClient" in parts["js"] and "export function bindPylab" in parts["js"]
-    assert "bindPylab(root, {workerClient});" in parts["js"]
+    assert "bindPylab(root, {pythonRoom});" in parts["js"] and "PYLAB_ROOM" not in parts["js"]   # 🐍 the shared room
     assert "input.min = min" in parts["js"] and "input.max = max" in parts["js"] and "reportValidity()" in parts["js"]   # 🎚 a knob's range
     raw = re.search(r'<script type="application/json" data-pylab-config>(.*?)</script>', parts["html"], re.S).group(1)
     assert "</script> ." not in raw and json.loads(raw) == {**PYLAB, "plotly": ui.PLOTLY_JS_URL, "presets": presets, "interval": 1000}
@@ -10134,7 +10210,7 @@ def test_pylab_can_import_its_worker_client():
     assert hosted["html"] == inline["html"]
     assert hosted["css"] == inline["css"]
     assert inline["js"].startswith(ui.js_source("async-task.js"))
-    assert hosted["js"] == ('import {workerClient} from "./vendor/ui/js/async-task.js";\n'
+    assert hosted["js"] == ('import {pythonRoom} from "./vendor/ui/js/async-task.js";\n'
                             + inline["js"][len(ui.js_source("async-task.js")):])
     assert ui.component_parts("coordinates", module_base="./vendor/ui") == ui.component_parts("coordinates")
 
@@ -10144,8 +10220,9 @@ def test_pylab_module_loads_and_reads_a_traceback_in_node():
         pytest.skip("Node 26+ not available")
     node_js("""
 import assert from "node:assert/strict";
-import {PYLAB_ROOM, pylabError, bindPylab} from "./js/pylab.js";
-new Function(PYLAB_ROOM);                                          // the worker's source parses as it is sent
+import {PYTHON_ROOM} from "./js/async-task.js";
+import {pylabError, bindPylab} from "./js/pylab.js";
+new Function(PYTHON_ROOM);                                         // the shared room's source parses as it is sent
 assert.equal(typeof bindPylab, "function");
 assert.equal(pylabError(new Error("Traceback (most recent call last):\\n  File x\\nValueError: TTL: 未定義の接頭辞 ex:\\n")), "⚠️ ValueError: TTL: 未定義の接頭辞 ex:");
 assert.equal(pylabError("plain"), "⚠️ plain");
