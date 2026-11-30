@@ -753,7 +753,6 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
     const c = document.createElement("canvas"); c.width = w; c.height = h; return c;
   }
 
-  /** Frames of width x (caption + height): an image (or a rectangle of it) fitted under a caption bar. */
   /** Frame indices for a playback order: "forward" 0…n−1, "reverse" n−1…0, "pingpong" 0…n−1 and back n−2…1, so the loop never shows
    *  an end twice in a row. Python's gif_frame_order is the reference. */
   function frameOrder(n, order) {
@@ -802,6 +801,7 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
             x: s.x === undefined ? 0.5 : s.x, y: s.y === undefined ? 0.5 : s.y};
   }
 
+  /** Frames of width x (caption + height): an image (or a rectangle of it) fitted under a caption bar. */
   class Composer {
     constructor(opts) {
       const o = opts || {};
@@ -2122,8 +2122,12 @@ def zoom_shots(png, *, anchors=("center",), factor=3.0, steps=16, frame_ms=60, h
 def encode_gif(shots, *, width=None, tail_ms=1500, min_ms=20, max_ms=2000, order="forward"):
     """One GIF from (time, png) shots: one shared palette (no dither, so frames never flicker), delays in 10 ms units within
     ``min_ms``..``max_ms`` (browsers stretch shorter ones), the last frame held ``tail_ms``, looping forever, unchanged pixels as deltas.
-    ``order`` (``gif_frame_order``: forward, reverse or pingpong) plays the shots in that order, each gap as long as it was."""
+    ``order`` (``gif_frame_order``: forward, reverse or pingpong) plays the shots in that order, each gap as long as it was. ``tail_ms``
+    holds the n-th frame shown (n shots): forward and pingpong the original last shot — for pingpong the turnaround, after which the way
+    back runs at the real gaps and its last frame lasts as long as the gap back to the first shot, where the loop starts again —
+    and reverse the original first shot, the last one it shows."""
     from PIL import Image
+    hold = len(shots) - 1                                       # the turnaround (or the end) in every order
     shots = [shots[i] for i in gif_frame_order(len(shots), order)]
     frames = [Image.open(io.BytesIO(png)).convert("RGB") for _, png in shots]
     if width and width != frames[0].width:
@@ -2135,7 +2139,8 @@ def encode_gif(shots, *, width=None, tail_ms=1500, min_ms=20, max_ms=2000, order
     palette = sheet.quantize(colors=255)                        # one slot stays free for Pillow's "unchanged pixel" transparency
     encoded = [f.quantize(palette=palette, dither=Image.Dither.NONE) for f in frames]
     times = [t for t, _ in shots]
-    delays = [min(max_ms, max(min_ms, round(abs(b - a) * 100) * 10)) for a, b in zip(times, times[1:])] + [tail_ms]
+    delays = [min(max_ms, max(min_ms, round(abs(b - a) * 100) * 10)) for a, b in zip(times, times[1:] + times[:1])]
+    delays[hold] = tail_ms
     out = io.BytesIO()
     encoded[0].save(out, format="GIF", save_all=True, append_images=encoded[1:], duration=delays, loop=0, optimize=True)
     return out.getvalue()

@@ -1150,7 +1150,8 @@ def test_gif_keeps_real_timing_and_decodes_to_the_same_pictures():
 
 
 def test_gif_plays_the_shots_backwards_or_there_and_back_with_their_own_gaps():
-    """🔁 encode_gif(order=) (#269 idea B): reverse and pingpong reorder the shots; each gap keeps its real length; the last frame holds the tail."""
+    """🔁 encode_gif(order=) (#269 idea B): reverse and pingpong reorder the shots; each gap keeps its real length; the tail holds the last
+    shot (pingpong: the turnaround) or, reversed, the first shot (the last one shown)."""
     pytest.importorskip("PIL")
     from PIL import Image
     colours = [(200, 0, 0), (0, 200, 0), (0, 0, 200), (200, 200, 0)]
@@ -1165,7 +1166,9 @@ def test_gif_plays_the_shots_backwards_or_there_and_back_with_their_own_gaps():
         return seen
     assert played("forward") == [(0, 100), (1, 300), (2, 600), (3, 900)]
     assert played("reverse") == [(3, 600), (2, 300), (1, 100), (0, 900)]
-    assert played("pingpong") == [(0, 100), (1, 300), (2, 600), (3, 600), (2, 300), (1, 900)]
+    assert played("pingpong") == [(0, 100), (1, 300), (2, 600), (3, 900), (2, 300), (1, 100)]   # the turnaround holds; back to 0 at the real gap
+    one = Image.open(io.BytesIO(pysaiyanweboo.encode_gif(shots[:1], tail_ms=900, order="pingpong")))
+    assert one.n_frames == 1 and one.info["duration"] == 900
     with pytest.raises(ValueError):
         pysaiyanweboo.encode_gif(shots, order="sideways")
 
