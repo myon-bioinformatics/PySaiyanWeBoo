@@ -10222,6 +10222,58 @@ _CSS["chat.css"] = ("@layer components{.ui-chat{display:flex;flex-direction:colu
                     ".ui-chat-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0}.ui-chat-chips:empty{display:none}}")
 
 
+_JS["local-model.js"] = r"""
+/** The shared browser answer engine. Construction and warmRuntime() never open the model weights. */
+export function createLocalModel(runtime, {
+ importModule = url => import(url),
+ fetchWasm = url => fetch(url),
+ connection = () => globalThis.navigator?.connection,
+} = {}){
+ let llm=null,busy=false;
+ // Only an actual question loads the model; concurrent generation is already guarded by busy.
+ const wasm=runtime.wllama+"wasm/wllama.wasm",lib=()=>importModule(runtime.wllama+"index.js"),
+  load=async show=>{
+    show("⏳ 🤖 llama.cpp…",{});             // show(text, gauge): {} at work, {value, max} how far — only while it loads
+    const {Wllama}=await lib(),engine=new Wllama({default:wasm});
+    try{
+     await engine.loadModelFromUrl(runtime.model,{n_ctx:2048,progressCallback:({loaded,total})=>
+      show(`⏳ 🤖 ${total?Math.round(100*loaded/total):0}% · ${Math.round(loaded/2**20)} / ${Math.round(total/2**20)} MB`,{value:loaded,max:total})});
+    }catch(error){await engine.exit?.();throw error}
+    return llm=engine;
+  };
+ // 🔧 tools {list, call}: first the model may call the advertised tools (call(name, arguments) → {result}); their results join the talk
+ const generate=async(messages,show,limit=256,tools=null)=>{
+  if(busy)throw new Error("生成中です");
+  busy=true;
+  try{
+   if(!llm)await load(show);
+   let output="",tokens=0;
+   const start=performance.now(),quiet={temperature:0.3,chat_template_kwargs:{enable_thinking:false}};
+   const info=llm.getLoadedContextInfo?.()??{};
+   if(tools?.list.length&&Math.min(info.n_ctx??0,info.n_ctx_train||info.n_ctx||0)>=2048){   // 🔧 tools need the room; a small model answers as before
+    let message={};
+    try{const first=await llm.createChatCompletion({messages,tools:tools.list,tool_choice:"auto",max_tokens:limit,...quiet});
+     message=first.choices?.[0]?.message??{};tokens+=first.usage?.completion_tokens??0}catch{}   // ⏸ no tool pass: answer as before
+    const calls=message.tool_calls??[];
+    if(!calls.length&&message.content){output=message.content;show(output);return {output,tokens,seconds:(performance.now()-start)/1000,llm}}
+    if(calls.length){messages=[...messages,{role:"assistant",content:message.content??"",tool_calls:calls}];
+     for(const call of calls)messages.push({role:"tool",tool_call_id:call.id,content:(await tools.call(call.function.name,call.function.arguments)).result});
+     Object.assign(quiet,{tools:tools.list,tool_choice:"none"})}
+   }
+   await llm.createChatCompletion({messages,max_tokens:limit,...quiet,stream:true,onData:chunk=>{
+     output+=chunk.choices?.[0]?.delta?.content??"";tokens++;show(output);
+    }});
+   return {output,tokens,seconds:(performance.now()-start)/1000,llm};
+  }finally{busy=false}
+ };
+ // Warming the runtime cannot invoke loadModelFromUrl, even when the browser has cached a model.
+ const frugal=()=>{const line=connection();return !!line&&(line.saveData||/(^|-)[23]g$/.test(line.effectiveType||""))};
+ generate.warmRuntime=()=>{if(!llm&&!busy&&!frugal()){lib().catch(()=>{});fetchWasm(wasm).catch(()=>{})}};
+ generate.frugal=frugal;
+ return generate;
+}
+"""
+
 _JS["nli-judge.js"] = r"""/* Optional local entailment judge. Importing this module does not fetch a model. */
 import {workerClient} from "./async-task.js";
 
@@ -23090,95 +23142,6 @@ export function pngChunk(type,body){
  view.setUint32(0,body.length);out.set(new TextEncoder().encode(type),4);out.set(body,8);view.setUint32(out.length-4,crc32(out.subarray(4,out.length-4)));
  return out}
 """
-
-
-def pixel_editor_html() -> str:
-    """Markup for one dot-art editor, bound by js/pixel-editor.js with a caller-supplied preset catalog."""
-    return r"""      <section id="pixels">
-        <div class="section-heading">
-          <h2>ドット絵</h2>
-        </div>
-        <div class="workspace">
-          <div class="controls">
-            <label>形<select id="mask"></select></label>
-            <div class="pair">
-              <label>元サイズ<select id="size"></select></label
-              ><label>加工<select id="effect"></select></label>
-            </div>
-            <label>配色ID<select id="palette"></select></label
-            ><button id="generate" class="primary">プリセットから生成</button>
-            <p class="hint">
-              形・サイズ・加工・配色を選んで生成します。
-            </p>
-            <label class="file"
-              >グリッドJSONを開く<input
-                id="grid-file"
-                type="file"
-                accept=".json,application/json"
-            /></label>
-            <div class="pair">
-              <label
-                >幅<input
-                  id="width"
-                  type="number"
-                  min="1"
-                  max="256"
-                  value="32" /></label
-              ><label
-                >高さ<input
-                  id="height"
-                  type="number"
-                  min="1"
-                  max="256"
-                  value="32"
-              /></label>
-            </div>
-            <button id="resize">最近傍でサイズ変更</button>
-            <p class="hint">
-              縮小では細部が失われます。配色変更は5役割のグリッドのみ。
-            </p>
-            <button id="recolor">選択した配色IDを適用</button>
-            <div class="pair">
-              <label>描く色番号<select id="ink"></select></label
-              ><label
-                >出力倍率<select id="scale">
-                  <option>1</option>
-                  <option>2</option>
-                  <option selected>8</option>
-                  <option>16</option>
-                </select></label
-              >
-            </div>
-            <button id="undo-grid">ひとつ戻す</button>
-          </div>
-          <div class="preview">
-            <canvas
-              id="grid"
-              width="32"
-              height="32"
-              aria-label="ドット絵。クリックすると選択した色番号で描画"
-              tabindex="0"
-            ></canvas>
-            <p id="grid-info"></p>
-            <div class="exports">
-              <button id="grid-json">JSON保存</button
-              ><button id="grid-svg">SVG</button
-              ><button id="grid-png">PNG</button
-              ><button id="grid-base64">Base64</button>
-            </div>
-            <label
-              >PNG data URI<textarea
-                id="base64-output"
-                rows="3"
-                readonly
-              ></textarea>
-            </label>
-            <p class="hint">
-              JSONは色番号を、PNGは色表と寸法を保持します。
-            </p>
-          </div>
-        </div>
-      </section>"""
 
 
 _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gridTools: C, save, pngPayload, status }) {
