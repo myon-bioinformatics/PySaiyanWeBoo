@@ -8908,8 +8908,8 @@ BTK_ADAPTERS: dict[str, dict[str, Any]] = {
     # The irony part is lower on the page: the probe wants every element inside the first screen, so this one opens at its heading (#irony-title).
     "pswb-irony": {"page": "playground.html", "fragment": "irony-title", "elements": ["#irony-title", "#playground [data-irony-handle]", "#playground [data-irony-next]"],
                      "click": {"target": "#playground [data-irony-next]", "observe": "#playground [data-irony-arena]", "attribute": "data-spawn", "before": None, "after": ""}},
-    "pswb-mcp-lab": {"page": "mcp-lab.html", "elements": ["#mcp h2", "#mcp [data-mcp-sessions]", "#mcp [data-mcp-template=\"initialize\"]"],
-                       "click": {"target": "#mcp [data-mcp-template=\"initialize\"]", "observe": "#mcp", "attribute": "data-template", "before": None, "after": "initialize"}},
+    "pswb-mcp-lab": {"page": "mcp-lab.html", "elements": ["#mcp h2", "#mcp [data-mcp-template=\"discover\"]"],
+                       "click": {"target": "#mcp [data-mcp-template=\"discover\"]", "observe": "#mcp", "attribute": "data-template", "before": None, "after": "discover"}},
     # The request form is lower on the page, so this one opens at its label (#mcp-method-label) to keep everything on the first screen.
     "pswb-mcp-send": {"page": "mcp-lab.html", "fragment": "mcp-method-label", "elements": ["#mcp-method-label", "#mcp-path", "#mcp-headers", "#mcp-body", "#mcp [data-mcp-send]"],
                         "click": {"target": "#mcp [data-mcp-send]", "observe": "#mcp", "attribute": "data-http-status", "before": None, "after": "400"}},
@@ -12439,7 +12439,7 @@ if(typeof document!=="undefined"){const start=()=>bindJournal(document);if(docum
 """)
 
 
-# --- MCP lab: JSON-RPC, the dual-era Streamable HTTP rules, a session client, OAuth metadata, PKCE and a Bearer audience check --------------------
+# --- MCP lab: JSON-RPC, the Streamable HTTP rules, a client, OAuth metadata, PKCE and a Bearer audience check --------------------
 # Absorbs flutter_navigation_basic's lib/shared/mcp (json_rpc.dart, mcp_protocol.dart, mcp_foundation.dart, mcp_modern_http.dart, mcp_session_client.dart, oauth_pkce.dart)
 # and build_tools/src/mock_mcp.dart (the mock server's routes and Origin policy). Their Dart tests (test/shared/mcp/mcp_foundation_test.dart, mcp_integration_test.dart) are the
 # golden values, RFC 7636 Appendix B is the PKCE oracle. Python is the reference; ``mcp.js`` must agree on every request, in the same order, with the same session ids.
@@ -12447,13 +12447,12 @@ if(typeof document!=="undefined"){const start=()=>bindJournal(document);if(docum
 # (2) the Bearer check takes the clock in seconds and splits ``Authorization`` on ASCII whitespace only; (3) a JSON number written ``-32603.0`` is a float, and the page cannot
 # tell it from an integer, so the tests do not use one; (4) error messages are the Dart ``FormatException`` messages, without the class name; (5) base64 in a header name is
 # checked strictly (alphabet, padding, UTF-8) in both languages; Dart's decoder may differ on the bits after the last group, which no test depends on.
-MCP_LEGACY_VERSION = "2025-03-26"
 MCP_CURRENT_VERSION = "2026-07-28"
 MCP_META_VERSION = "io.modelcontextprotocol/protocolVersion"
 MCP_META_CLIENT_INFO = "io.modelcontextprotocol/clientInfo"
 MCP_META_CLIENT_CAPS = "io.modelcontextprotocol/clientCapabilities"
 RPC_PARSE_ERROR, RPC_INVALID_REQUEST, RPC_METHOD_NOT_FOUND, RPC_INVALID_PARAMS, RPC_INTERNAL_ERROR = -32700, -32600, -32601, -32602, -32603
-RPC_UNAUTHORIZED, RPC_FORBIDDEN, RPC_SESSION_REQUIRED, RPC_SESSION_INVALID, RPC_HEADER_MISMATCH, RPC_UNSUPPORTED_VERSION = -32001, -32003, -32010, -32011, -32020, -32022
+RPC_UNAUTHORIZED, RPC_FORBIDDEN, RPC_HEADER_MISMATCH, RPC_UNSUPPORTED_VERSION = -32001, -32003, -32020, -32022
 MCP_HEADERS = {"protocol": "mcp-protocol-version", "session": "mcp-session-id", "method": "mcp-method", "name": "mcp-name"}
 _HEADER_SENTINEL = re.compile(r"=\?base64\?([A-Za-z0-9+/=]+)\?=")
 _BASE64_STRICT = re.compile(r"(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?")
@@ -12462,9 +12461,9 @@ _PKCE_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789
 
 def mcp_support_matrix() -> dict[str, Any]:
     """What this foundation implements (the order of the Dart ``McpSupportMatrix.asJson``); in-app OAuth on the web is never promised."""
-    return {"specificationVersion": MCP_LEGACY_VERSION, "currentOfficialVersion": MCP_CURRENT_VERSION, "implementsCurrentOfficial": True, "legacyMcpEra": True,
-            "currentOfficialEra": True, "streamableHttp": True, "jsonRpc": True, "sessionHeader": True, "oauthDiscovery": True, "pkceS256": True, "bearerAudienceCheck": True,
-            "flutterWebInAppOAuthGuaranteed": False, "legacySseDefault": False}
+    return {"specificationVersion": MCP_CURRENT_VERSION, "currentOfficialVersion": MCP_CURRENT_VERSION, "implementsCurrentOfficial": True,
+            "currentOfficialEra": True, "streamableHttp": True, "jsonRpc": True, "oauthDiscovery": True, "pkceS256": True, "bearerAudienceCheck": True,
+            "flutterWebInAppOAuthGuaranteed": False}
 
 
 def _compact(value: Any) -> str:
@@ -12569,13 +12568,11 @@ def mcp_header_decode(value: str) -> str | None:
     return None if value.startswith("=?") and "?=" in value else value
 
 
-def mcp_streamable_headers(*, session_id: str | None = None, protocol_version: str = MCP_LEGACY_VERSION, accept_event_stream: bool = True, method: str | None = None,
+def mcp_streamable_headers(*, protocol_version: str = MCP_CURRENT_VERSION, accept_event_stream: bool = True, method: str | None = None,
                            name: str | None = None) -> dict[str, str]:
     """The headers of a Streamable HTTP POST. A name is encoded when it needs it."""
     headers = {"content-type": "application/json", "accept": "application/json, text/event-stream" if accept_event_stream else "application/json",
                MCP_HEADERS["protocol"]: protocol_version}
-    if session_id:
-        headers[MCP_HEADERS["session"]] = session_id
     if method:
         headers[MCP_HEADERS["method"]] = method
     if name:
@@ -12731,12 +12728,6 @@ def mcp_meta_version(request: dict[str, Any]) -> str | None:
     return version if isinstance(version, str) else None
 
 
-def mcp_looks_modern(request: dict[str, Any], header_protocol: str | None, meta_version: str | None = None) -> bool:
-    """A request counts as current-official when it is ``server/discover``, carries a ``_meta`` protocol version, or says so in the ``MCP-Protocol-Version`` header."""
-    resolved = meta_version if meta_version is not None else mcp_meta_version(request)
-    return request["method"] == "server/discover" or resolved is not None or header_protocol == MCP_CURRENT_VERSION
-
-
 def mcp_validate_modern(request: dict[str, Any], header_protocol: str | None, meta_version: str | None, header_method: str | None, header_name: str | None) -> dict[str, Any] | None:
     """Check a current-official request's headers against its body: a failure response (answer it with HTTP 400), or None when it is sound. The checks run in a fixed order."""
     def fail(message: str, data: Any = None, code: int = RPC_HEADER_MISMATCH) -> dict[str, Any]:
@@ -12752,7 +12743,7 @@ def mcp_validate_modern(request: dict[str, Any], header_protocol: str | None, me
     if header_protocol != meta_version:
         return fail("MCP-Protocol-Version does not match body _meta", {"header": header_protocol, "meta": meta_version})
     if header_protocol != MCP_CURRENT_VERSION:
-        return fail("Unsupported protocol version", {"supported": [MCP_LEGACY_VERSION, MCP_CURRENT_VERSION], "requested": header_protocol}, RPC_UNSUPPORTED_VERSION)
+        return fail("Unsupported protocol version", {"supported": [MCP_CURRENT_VERSION], "requested": header_protocol}, RPC_UNSUPPORTED_VERSION)
     info = meta.get(MCP_META_CLIENT_INFO)
     if not isinstance(info, dict):
         return fail("params._meta clientInfo must be an object")
@@ -12783,38 +12774,29 @@ _MCP_SERVER_INFO = {"name": "flutter-navigation-basic-mcp-foundation", "version"
 
 
 class McpFoundation:
-    """The dual-era demo MCP server as a state machine: ``initialize`` opens a session (legacy ``2025-03-26``), while the current-official ``2026-07-28`` requests carry their own
-    ``_meta`` and need no session. It serves ``ping``, tools (``echo``), resources (``demo://readme``) and prompts (``greet``). A foundation stub, not a full MCP host."""
+    """The demo MCP server as a state machine: current-official ``2026-07-28`` requests carry their own ``_meta`` and need no session.
+    It serves ``ping``, tools (``echo``), resources (``demo://readme``) and prompts (``greet``). A foundation stub, not a full MCP host."""
 
-    def __init__(self, session_id_factory: Any = None):
-        self.session_id_factory = session_id_factory or mcp_session_id
-        self.sessions: dict[str, dict[str, Any]] = {}
-
-    def session(self, session_id: str | None) -> dict[str, Any] | None:
-        return self.sessions.get(session_id) if session_id is not None else None
-
-    def handle_rpc(self, request: dict[str, Any], session_id: str | None = None, bearer: dict[str, str] | None = None) -> tuple[dict[str, Any], str | None]:
-        """One request in, ``(response, session id to set)`` out. ``bearer`` is ``{"status": "ok" | "unauthorized" | "forbidden", "reason": ...}`` from the HTTP layer."""
+    def handle_rpc(self, request: dict[str, Any], bearer: dict[str, str] | None = None) -> dict[str, Any]:
+        """One request in, its response out. ``bearer`` is ``{"status": "ok" | "unauthorized" | "forbidden", "reason": ...}`` from the HTTP layer."""
         rid, method = request.get("id"), request["method"]
         if bearer is not None and bearer["status"] != "ok":
             code = RPC_FORBIDDEN if bearer["status"] == "forbidden" else RPC_UNAUTHORIZED
-            return rpc_failure(rid, code, bearer["status"], {"reason": bearer["reason"]}), session_id
-        if method == "initialize":
-            return self._initialize(request)
-        if method == "notifications/initialized":
-            return self._require_session(request, session_id, lambda _s: rpc_result(rid, None))
-        if method == "ping":
-            return self._require_session(request, session_id, lambda _s: rpc_result(rid, {}))
+            return rpc_failure(rid, code, bearer["status"], {"reason": bearer["reason"]})
+        if rpc_is_notification(request) and method.startswith("notifications/"):
+            return rpc_result(rid, None)
         if method == "server/discover":
-            return rpc_result(rid, {"resultType": "complete", "protocolVersions": [MCP_LEGACY_VERSION, MCP_CURRENT_VERSION], "capabilities": _MCP_CAPABILITIES, "serverInfo": _MCP_SERVER_INFO,
-                                    "instructions": f"Dual-era demo server. Prefer {MCP_CURRENT_VERSION} with per-request _meta, or legacy initialize + session."}), None
+            return rpc_result(rid, {"resultType": "complete", "protocolVersions": [MCP_CURRENT_VERSION], "capabilities": _MCP_CAPABILITIES, "serverInfo": _MCP_SERVER_INFO,
+                                    "instructions": f"Demo server. Use {MCP_CURRENT_VERSION} with per-request _meta."})
         params = _mcp_map(request.get("params"))
         invalid = lambda message: rpc_failure(rid, RPC_INVALID_PARAMS, message)
+        if method == "ping":
+            return self._modern(request, lambda: rpc_result(rid, {}))
         if method == "tools/list":
-            return self._modern_or_session(request, session_id, lambda _s: rpc_result(rid, {"tools": [{"name": "echo", "description": "Echo a string argument", "inputSchema": {
+            return self._modern(request, lambda: rpc_result(rid, {"tools": [{"name": "echo", "description": "Echo a string argument", "inputSchema": {
                 "type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}]}), list_result=True)
         if method == "tools/call":
-            def call(_s: Any) -> dict[str, Any]:
+            def call() -> dict[str, Any]:
                 args = _mcp_map(params.get("arguments")) if params else None
                 if (params.get("name") if params else None) != "echo":
                     return invalid("unknown tool")
@@ -12822,74 +12804,46 @@ class McpFoundation:
                 if not isinstance(text, str):
                     return invalid("missing text")
                 return rpc_result(rid, {"content": [{"type": "text", "text": text}], "isError": False})
-            return self._modern_or_session(request, session_id, call)
+            return self._modern(request, call)
         if method == "resources/list":
-            return self._modern_or_session(request, session_id, lambda _s: rpc_result(rid, {"resources": [{"uri": "demo://readme", "name": "README", "mimeType": "text/plain"}]}), list_result=True)
+            return self._modern(request, lambda: rpc_result(rid, {"resources": [{"uri": "demo://readme", "name": "README", "mimeType": "text/plain"}]}), list_result=True)
         if method == "resources/read":
-            def read(_s: Any) -> dict[str, Any]:
+            def read() -> dict[str, Any]:
                 uri = params.get("uri") if params else None
                 if uri != "demo://readme":
                     return invalid("unknown resource")
                 return rpc_result(rid, {"contents": [{"uri": uri, "mimeType": "text/plain", "text": "MCP foundation demo resource"}]})
-            return self._modern_or_session(request, session_id, read)
+            return self._modern(request, read)
         if method == "prompts/list":
-            return self._modern_or_session(request, session_id, lambda _s: rpc_result(rid, {"prompts": [{"name": "greet", "description": "Greeting prompt"}]}), list_result=True)
+            return self._modern(request, lambda: rpc_result(rid, {"prompts": [{"name": "greet", "description": "Greeting prompt"}]}), list_result=True)
         if method == "prompts/get":
-            def get(_s: Any) -> dict[str, Any]:
+            def get() -> dict[str, Any]:
                 if (params.get("name") if params else None) != "greet":
                     return invalid("unknown prompt")
                 return rpc_result(rid, {"description": "Greeting prompt", "messages": [{"role": "user", "content": {"type": "text", "text": "Hello from MCP foundation"}}]})
-            return self._modern_or_session(request, session_id, get)
-        return rpc_failure(rid, RPC_METHOD_NOT_FOUND, f"method not found: {method}"), session_id
+            return self._modern(request, get)
+        return rpc_failure(rid, RPC_METHOD_NOT_FOUND, f"method not found: {method}")
 
-    def _initialize(self, request: dict[str, Any]) -> tuple[dict[str, Any], str | None]:
-        rid = request.get("id")
-        bad = lambda message: (rpc_failure(rid, RPC_INVALID_PARAMS, message), None)
-        params = _mcp_map(request.get("params"))
-        if params is None:
-            return bad("initialize params must be an object")
-        if not isinstance(params.get("protocolVersion"), str) or not params["protocolVersion"]:
-            return bad("protocolVersion must be a non-empty string")
-        if _mcp_map(params.get("capabilities")) is None:
-            return bad("capabilities must be an object")
-        info = _mcp_map(params.get("clientInfo"))
-        if info is None:
-            return bad("clientInfo must be an object")
-        if not isinstance(info.get("name"), str) or not info["name"]:
-            return bad("clientInfo.name must be a non-empty string")
-        if not isinstance(info.get("version"), str) or not info["version"]:
-            return bad("clientInfo.version must be a non-empty string")
-        session_id = self.session_id_factory()
-        self.sessions[session_id] = {"id": session_id, "protocolVersion": MCP_LEGACY_VERSION, "clientInfo": info}
-        return rpc_result(rid, {"protocolVersion": MCP_LEGACY_VERSION, "capabilities": _MCP_CAPABILITIES, "serverInfo": _MCP_SERVER_INFO}), session_id
-
-    def _modern_or_session(self, request: dict[str, Any], session_id: str | None, build: Any, list_result: bool = False) -> tuple[dict[str, Any], str | None]:
+    def _modern(self, request: dict[str, Any], build: Any, list_result: bool = False) -> dict[str, Any]:
+        """One current-official call: the request's ``_meta`` must name the current version. Results say they are complete; lists also carry cache hints."""
         params = _mcp_map(request.get("params"))
         meta = _mcp_map(params.get("_meta")) if params else None
-        if meta is not None and meta.get(MCP_META_VERSION) == MCP_CURRENT_VERSION:
-            response = build(None)
-            if "result" in response:       # current-official results say they are complete; lists also carry cache hints
-                result = response["result"]
-                if not isinstance(result, dict):
-                    result = {"resultType": "complete", "value": result}
-                else:
-                    result = dict(result)
-                    result.setdefault("resultType", "complete")
-                    if list_result:
-                        result.setdefault("ttlMs", 60000)
-                        result.setdefault("cacheScope", "private")
-                response = rpc_result(response["id"], result)
-            return response, None
-        return self._require_session(request, session_id, build)
-
-    def _require_session(self, request: dict[str, Any], session_id: str | None, build: Any) -> tuple[dict[str, Any], str | None]:
-        rid = request.get("id")
-        if not session_id:
-            return rpc_failure(rid, RPC_SESSION_REQUIRED, "Mcp-Session-Id required"), session_id
-        session = self.sessions.get(session_id)
-        if session is None:
-            return rpc_failure(rid, RPC_SESSION_INVALID, "unknown session"), session_id
-        return build(session), session_id
+        version = meta.get(MCP_META_VERSION) if meta else None
+        if version != MCP_CURRENT_VERSION:
+            return rpc_failure(request.get("id"), RPC_UNSUPPORTED_VERSION, "Unsupported protocol version", {"supported": [MCP_CURRENT_VERSION], "requested": version})
+        response = build()
+        if "result" in response:
+            result = response["result"]
+            if not isinstance(result, dict):
+                result = {"resultType": "complete", "value": result}
+            else:
+                result = dict(result)
+                result.setdefault("resultType", "complete")
+                if list_result:
+                    result.setdefault("ttlMs", 60000)
+                    result.setdefault("cacheScope", "private")
+            response = rpc_result(response["id"], result)
+        return response
 
 
 def mcp_header(headers: dict[str, str], name: str) -> str | None:
@@ -12908,20 +12862,19 @@ def mcp_origins_for_port(port: int) -> list[str]:
 
 
 class McpRoutes:
-    """The mock server's routes: the OAuth discovery documents, ``/mcp/support-matrix`` and the Streamable HTTP endpoint ``/mcp``, with the dual-era status rules.
+    """The mock server's routes: the OAuth discovery documents, ``/mcp/support-matrix`` and the Streamable HTTP endpoint ``/mcp``.
 
-    Legacy requests need ``Mcp-Session-Id`` after ``initialize`` (400 if absent, 404 if unknown); current-official requests are checked against their ``_meta`` (400); an unknown
-    current-official method is 404, an unknown legacy one is 200 with a JSON-RPC error; an accepted notification is 202 with no body; a Bearer is checked against the audience
-    (401 or 403). ``session_error_status=True`` is the in-process transport: it maps session errors from the handler to 400 and 404 and ignores Origin and Authorization.
+    Every request is checked against its ``_meta`` (400 on a mismatch); an unknown method is 404; an accepted notification is 202 with no body; a Bearer <redacted> checked
+    against the audience (401 or 403). ``in_process=True`` is the in-process transport: it ignores Origin and Authorization.
     """
 
     def __init__(self, handler: McpFoundation | None = None, *, resource: str = "http://127.0.0.1:8787/mcp", issuer: str = "http://127.0.0.1:8787",
-                 expected_audience: str = "http://127.0.0.1:8787/mcp", allowed_origins: Any = None, clock: Any = None, session_error_status: bool = False,
+                 expected_audience: str = "http://127.0.0.1:8787/mcp", allowed_origins: Any = None, clock: Any = None, in_process: bool = False,
                  force_bearer: dict[str, str] | None = None):
         self.handler = handler or McpFoundation()
         self.resource, self.issuer, self.expected_audience = resource, issuer, expected_audience
         self.allowed_origins = list(allowed_origins) if allowed_origins is not None else mcp_origins_for_port(8787)
-        self.clock, self.session_error_status, self.force_bearer = clock, session_error_status, force_bearer
+        self.clock, self.in_process, self.force_bearer = clock, in_process, force_bearer
 
     @classmethod
     def for_port(cls, port: int, handler: McpFoundation | None = None, **kwargs: Any) -> "McpRoutes":
@@ -12949,36 +12902,25 @@ class McpRoutes:
         return self._post(headers, raw_body)
 
     def _post(self, headers: dict[str, str], raw_body: str | None) -> dict[str, Any]:
-        origin = None if self.session_error_status else mcp_header(headers, "origin")
+        origin = None if self.in_process else mcp_header(headers, "origin")
         if not mcp_origin_allows(self.allowed_origins, origin):
             return {"status": 403, "headers": {}, "body": {"error": "origin_forbidden", "origin": origin}}
         request = rpc_request_parse(raw_body)
         if request is None:
             return {"status": 400, "headers": {}, "body": rpc_failure(None, RPC_PARSE_ERROR, "parse error")}
         gate = self.force_bearer
-        auth = None if self.session_error_status else mcp_header(headers, "authorization")
+        auth = None if self.in_process else mcp_header(headers, "authorization")
         if auth:
             claim = bearer_inspect(auth, self.expected_audience, self.clock() if self.clock else None)
             gate = {"ok": {"status": "ok", "reason": "ok"}, "wrong_audience": {"status": "forbidden", "reason": "wrong_audience"}, "expired": {"status": "unauthorized", "reason": "expired"},
                     "missing": {"status": "unauthorized", "reason": "invalid_bearer"}, "malformed": {"status": "unauthorized", "reason": "invalid_bearer"}}[claim["status"]]
-        inbound = mcp_header(headers, MCP_HEADERS["session"])
         header_protocol = mcp_header(headers, MCP_HEADERS["protocol"])
         meta_version = mcp_meta_version(request)
-        modern = mcp_looks_modern(request, header_protocol, meta_version)
-        if modern:
-            error = mcp_validate_modern(request, header_protocol, meta_version, mcp_header(headers, MCP_HEADERS["method"]), mcp_header(headers, MCP_HEADERS["name"]))
-            if error is not None:
-                return {"status": 400, "headers": {MCP_HEADERS["protocol"]: MCP_CURRENT_VERSION}, "body": error}
-        elif request["method"] != "initialize":
-            if not inbound:
-                return {"status": 400, "headers": {}, "body": {"error": "session_required", "message": "Mcp-Session-Id required after initialize"}}
-            if self.handler.session(inbound) is None:
-                return {"status": 404, "headers": {}, "body": {"error": "session_not_found", "message": "unknown Mcp-Session-Id"}}
-        response, out_session = self.handler.handle_rpc(request, None if modern else inbound, gate)
-        out_headers = {}
-        if out_session is not None:
-            out_headers[MCP_HEADERS["session"]] = out_session
-        out_headers[MCP_HEADERS["protocol"]] = MCP_CURRENT_VERSION if modern else MCP_LEGACY_VERSION
+        error = mcp_validate_modern(request, header_protocol, meta_version, mcp_header(headers, MCP_HEADERS["method"]), mcp_header(headers, MCP_HEADERS["name"]))
+        if error is not None:
+            return {"status": 400, "headers": {MCP_HEADERS["protocol"]: MCP_CURRENT_VERSION}, "body": error}
+        response = self.handler.handle_rpc(request, gate)
+        out_headers = {MCP_HEADERS["protocol"]: MCP_CURRENT_VERSION}
         error = response.get("error")
         code = error["code"] if error else None
         for status, name, rpc_code in ((401, "unauthorized", RPC_UNAUTHORIZED), (403, "forbidden", RPC_FORBIDDEN)):
@@ -12988,39 +12930,25 @@ class McpRoutes:
             if error:
                 return {"status": 400, "headers": out_headers, "body": {"error": "notification_rejected", "message": error["message"], "code": error["code"]}}
             return {"status": 202, "headers": out_headers, "body": None}
-        if modern and code == RPC_METHOD_NOT_FOUND:
+        if code == RPC_METHOD_NOT_FOUND:
             return {"status": 404, "headers": out_headers, "body": response}
-        status = 200
-        if self.session_error_status:
-            status = 400 if code == RPC_SESSION_REQUIRED else 404 if code == RPC_SESSION_INVALID else 200
-        return {"status": status, "headers": out_headers, "body": response}
+        return {"status": 200, "headers": out_headers, "body": response}
 
 
 class McpClient:
-    """A client for the dual-era demos. ``transport(headers, body_text)`` returns ``{"status_code", "headers", "body"}``.
+    """A client for the demo. ``transport(headers, body_text)`` returns ``{"status_code", "headers", "body"}``.
 
     Whatever the server sends is checked: a response must be well-formed JSON-RPC with the id of the request; a non-2xx status is never success, even if its body looks like a
-    result; a session id is kept only from a successful response (never from a failed ``initialize``); a rejected notification is an error the demos stop on.
+    result. Every request carries the current-official ``_meta``; there is no initialize and no session.
     """
 
     def __init__(self, transport: Any, client_name: str = "flutter-navigation-basic", client_version: str = "0.1.0"):
         self.transport, self.client_name, self.client_version = transport, client_name, client_version
-        self.session_id: str | None = None
-        self.protocol_version = MCP_LEGACY_VERSION
+        self.protocol_version = MCP_CURRENT_VERSION
         self._next_id = 1
 
-    def initialize(self) -> dict[str, Any]:
-        request = rpc_request("initialize", id=self._take_id(), params={"protocolVersion": MCP_LEGACY_VERSION, "capabilities": {}, "clientInfo": {"name": self.client_name, "version": self.client_version}})
-        response, session = self._send(request)
-        if "error" not in response:
-            self.session_id = session or self.session_id
-            result = response["result"]
-            if isinstance(result, dict) and isinstance(result.get("protocolVersion"), str):
-                self.protocol_version = result["protocolVersion"]
-        return response
-
-    def notify_initialized(self) -> dict[str, Any]:
-        return self._send(rpc_request("notifications/initialized"))[0]
+    def discover(self) -> dict[str, Any]:
+        return self._rpc("server/discover")
 
     def list_tools(self) -> dict[str, Any]:
         return self._rpc("tools/list")
@@ -13031,25 +12959,26 @@ class McpClient:
     def list_resources(self) -> dict[str, Any]:
         return self._rpc("resources/list")
 
+    def read_resource(self, uri: str) -> dict[str, Any]:
+        return self._rpc("resources/read", {"uri": uri})
+
     def list_prompts(self) -> dict[str, Any]:
         return self._rpc("prompts/list")
+
+    def get_prompt(self, name: str) -> dict[str, Any]:
+        return self._rpc("prompts/get", {"name": name})
 
     def ping(self) -> dict[str, Any]:
         return self._rpc("ping")
 
     def run_echo_demo(self, text: str = "hello") -> dict[str, Any]:
-        """initialize, notifications/initialized, tools/list and tools/call(echo) on the legacy path; stops at the first error."""
+        """server/discover, tools/list and tools/call(echo), every request carrying its ``_meta``; stops at the first error."""
         log: list[str] = []
-        done = lambda ok, last=None: {"ok": ok, "log": log, "session_id": self.session_id, "last_response": last}
-        init = self.initialize()
-        log.append("initialize → " + _compact(init))
-        if "error" in init:
+        done = lambda ok, last=None: {"ok": ok, "log": log, "last_response": last}
+        discover = self.discover()
+        log.append("server/discover → " + _compact(discover))
+        if "error" in discover:
             return done(False)
-        notified = self.notify_initialized()
-        if "error" in notified:
-            log.append(f"notifications/initialized → rejected {_compact(notified)} (session={self.session_id})")
-            return done(False)
-        log.append(f"notifications/initialized → accepted (session={self.session_id})")
         listed = self.list_tools()
         log.append("tools/list → " + _compact(listed))
         if "error" in listed:
@@ -13058,48 +12987,28 @@ class McpClient:
         log.append("tools/call(echo) → " + _compact(called))
         return done("error" not in called, called)
 
-    def run_modern_echo_demo(self, text: str = "hello") -> dict[str, Any]:
-        """The current-official path: server/discover, tools/list, tools/call(echo), with no initialize and no session; every request carries its ``_meta``."""
-        log: list[str] = []
-        self.protocol_version, self.session_id = MCP_CURRENT_VERSION, None
-        done = lambda ok, last=None: {"ok": ok, "log": log, "session_id": self.session_id, "last_response": last}
-        meta = lambda extra=None: {"_meta": {MCP_META_VERSION: MCP_CURRENT_VERSION, MCP_META_CLIENT_INFO: {"name": self.client_name, "version": self.client_version}, MCP_META_CLIENT_CAPS: {}}, **(extra or {})}
-        discover = self._rpc("server/discover", meta())
-        log.append("server/discover → " + _compact(discover))
-        if "error" in discover:
-            return done(False)
-        listed = self._rpc("tools/list", meta())
-        log.append("tools/list → " + _compact(listed))
-        if "error" in listed:
-            return done(False)
-        called = self._rpc("tools/call", meta({"name": "echo", "arguments": {"text": text}}))
-        log.append("tools/call(echo) → " + _compact(called))
-        return done("error" not in called, called)
+    def _meta(self) -> dict[str, Any]:
+        return {MCP_META_VERSION: MCP_CURRENT_VERSION, MCP_META_CLIENT_INFO: {"name": self.client_name, "version": self.client_version}, MCP_META_CLIENT_CAPS: {}}
 
     def _take_id(self) -> int:
         value, self._next_id = self._next_id, self._next_id + 1
         return value
 
     def _rpc(self, method: str, params: Any = None) -> dict[str, Any]:
-        return self._send(rpc_request(method, id=self._take_id(), params=params))[0]
+        merged = dict(params) if isinstance(params, dict) else {}
+        merged.setdefault("_meta", self._meta())
+        return self._send(rpc_request(method, id=self._take_id(), params=merged))
 
-    def _send(self, request: dict[str, Any]) -> tuple[dict[str, Any], str | None]:
+    def _send(self, request: dict[str, Any]) -> dict[str, Any]:
         params, name = request.get("params"), None
         if isinstance(params, dict):
             if request["method"] in ("tools/call", "prompts/get") and isinstance(params.get("name"), str):
                 name = params["name"]
             elif request["method"] == "resources/read" and isinstance(params.get("uri"), str):
                 name = params["uri"]
-        headers = mcp_streamable_headers(session_id=self.session_id, protocol_version=self.protocol_version, method=request["method"], name=name)
+        headers = mcp_streamable_headers(protocol_version=self.protocol_version, method=request["method"], name=name)
         sent = self.transport(headers, _compact(request))
-        returned = mcp_header(sent["headers"], MCP_HEADERS["session"])
         http_ok = 200 <= sent["status_code"] < 300
-        if "id" not in request:
-            if http_ok:
-                if returned:
-                    self.session_id = returned
-                return rpc_result(None, None), self.session_id
-            return rpc_failure(None, RPC_INTERNAL_ERROR, "notification rejected", {"statusCode": sent["status_code"], "body": sent["body"]}), self.session_id
         body = sent["body"]
         rid = request["id"]
         status_code = lambda code_when_other: RPC_UNAUTHORIZED if sent["status_code"] == 401 else RPC_FORBIDDEN if sent["status_code"] == 403 else code_when_other
@@ -13116,9 +13025,7 @@ class McpClient:
             response = rpc_failure(rid, RPC_INTERNAL_ERROR, "unexpected transport body", {"statusCode": sent["status_code"], "body": body})
         if not http_ok and "error" not in response:
             response = rpc_failure(rid, status_code(RPC_INTERNAL_ERROR), f"HTTP {sent['status_code']} with result-shaped body", {"statusCode": sent["status_code"], "body": body})
-        if http_ok and "error" not in response and returned:
-            self.session_id = returned
-        return response, self.session_id
+        return response
 
 
 def mcp_in_process(routes: McpRoutes, path: str = "/mcp") -> Any:
@@ -13130,8 +13037,8 @@ def mcp_in_process(routes: McpRoutes, path: str = "/mcp") -> Any:
 
 
 def mcp_foundation_transport(handler: McpFoundation, force_bearer: dict[str, str] | None = None) -> Any:
-    """A client transport that posts into a handler with the same status rules as the routes, but no Origin, no Authorization and session errors as 400 and 404."""
-    return mcp_in_process(McpRoutes(handler, session_error_status=True, force_bearer=force_bearer))
+    """A client transport that posts into a handler with the same status rules as the routes, but no Origin and no Authorization."""
+    return mcp_in_process(McpRoutes(handler, in_process=True, force_bearer=force_bearer))
 
 
 def mcp_exchange(routes: McpRoutes, request: dict[str, Any]) -> dict[str, Any]:
@@ -13157,16 +13064,14 @@ _MCP_SAMPLE_SERVER_DOC = {"issuer": "https://auth.example.test/", "authorization
 
 
 def mcp_html() -> str:
-    """The MCP lab as semantic HTML: an in-page server to send requests to, two demos, and small tools for header names, PKCE, a Bearer and OAuth metadata."""
-    templates = (("initialize", "initialize"), ("initialized", "notifications/initialized"), ("toolsList", "tools/list"), ("toolsCall", "tools/call (echo)"),
-                 ("discover", "server/discover (2026-07-28)"), ("modernCall", "tools/call (2026-07-28)"))
+    """The MCP lab as semantic HTML: an in-page server to send requests to, an echo demo, and small tools for header names, PKCE, a Bearer and OAuth metadata."""
+    templates = (("discover", "server/discover"), ("toolsList", "tools/list"), ("toolsCall", "tools/call (echo)"))
     buttons = "".join(f'<button class="ui-button" type="button" data-mcp-template="{key}">{escape(label)}</button> ' for key, label in templates)
     sample = escape(json.dumps(_MCP_SAMPLE_SERVER_DOC, indent=2), quote=False)
     return ('<section class="ui-panel ui-mcp" id="mcp" data-ui-mcp><h2>MCP lab</h2>'
-            '<p class="ui-muted">In-page MCP server; nothing is sent. Legacy 2025-03-26 '
-            'protocol (initialize and Mcp-Session-Id) and the current 2026-07-28 one (server/discover and per-request _meta).</p>'
-            '<p class="ui-muted" role="status" aria-live="polite" data-mcp-sessions></p>'
-            '<h3>Send a request</h3><p class="ui-muted">Pick a template, change what you like, send. Legacy requests after initialize need the session id (the template fills the last one).</p>'
+            '<p class="ui-muted">In-page MCP server; nothing is sent. The current 2026-07-28 '
+            'protocol: server/discover and per-request _meta, no session.</p>'
+            '<h3>Send a request</h3><p class="ui-muted">Pick a template, change what you like, send.</p>'
             f'<div class="ui-mcp-row">{buttons}</div>'
             '<label id="mcp-method-label" for="mcp-method">Method</label><select class="ui-input" id="mcp-method" data-mcp-method><option>POST</option><option>GET</option></select>'
             '<label for="mcp-path">Path</label><input class="ui-input" id="mcp-path" data-mcp-path value="/mcp" autocomplete="off">'
@@ -13175,7 +13080,7 @@ def mcp_html() -> str:
             '<p><button class="ui-button" type="button" data-mcp-send>Send</button> <button class="ui-button" type="button" data-mcp-reset>Reset the server</button></p>'
             '<p class="ui-mcp-status" role="status" aria-live="polite" data-mcp-http-status>Nothing sent yet.</p><pre data-mcp-out-headers></pre><pre data-mcp-out-body></pre>'
             '<h3>Run a demo</h3><label for="mcp-demo-text">Text to echo</label><input class="ui-input" id="mcp-demo-text" data-mcp-demo-text value="hello" autocomplete="off">'
-            '<p><button class="ui-button" type="button" data-mcp-demo-legacy>Legacy echo demo</button> <button class="ui-button" type="button" data-mcp-demo-modern>Current echo demo</button></p>'
+            '<p><button class="ui-button" type="button" data-mcp-demo>Run the echo demo</button></p>'
             '<p class="ui-mcp-status" role="status" aria-live="polite" data-mcp-demo-status></p><ol data-mcp-demo-log></ol>'
             '<h3>Header names</h3><p class="ui-muted">A name that is not plain printable ASCII travels as <code>=?base64?...?=</code>.</p>'
             '<label for="mcp-codec">Name</label><input class="ui-input" id="mcp-codec" data-mcp-codec-in value="エコー" autocomplete="off"><pre data-mcp-codec-out></pre>'
@@ -21351,9 +21256,9 @@ if(typeof document!=="undefined")bindReport();
 """
 
 
-_JS["mcp.js"] = r"""/* PSWB mcp: JSON-RPC, the dual-era MCP Streamable HTTP rules, an in-page server, a session client, OAuth metadata, PKCE and a Bearer audience check (nothing is sent). Python (pysaiyanweboo.McpFoundation, McpRoutes, McpClient, ...) is the reference; this must agree. */
-export const MCP_LEGACY_VERSION="2025-03-26",MCP_CURRENT_VERSION="2026-07-28",MCP_META_VERSION="io.modelcontextprotocol/protocolVersion",MCP_META_CLIENT_INFO="io.modelcontextprotocol/clientInfo",MCP_META_CLIENT_CAPS="io.modelcontextprotocol/clientCapabilities";
-export const RPC={PARSE_ERROR:-32700,INVALID_REQUEST:-32600,METHOD_NOT_FOUND:-32601,INVALID_PARAMS:-32602,INTERNAL_ERROR:-32603,UNAUTHORIZED:-32001,FORBIDDEN:-32003,SESSION_REQUIRED:-32010,SESSION_INVALID:-32011,HEADER_MISMATCH:-32020,UNSUPPORTED_VERSION:-32022};
+_JS["mcp.js"] = r"""/* PSWB mcp: JSON-RPC, the MCP Streamable HTTP rules, an in-page server, a client, OAuth metadata, PKCE and a Bearer audience check (nothing is sent). Python (pysaiyanweboo.McpFoundation, McpRoutes, McpClient, ...) is the reference; this must agree. */
+export const MCP_CURRENT_VERSION="2026-07-28",MCP_META_VERSION="io.modelcontextprotocol/protocolVersion",MCP_META_CLIENT_INFO="io.modelcontextprotocol/clientInfo",MCP_META_CLIENT_CAPS="io.modelcontextprotocol/clientCapabilities";
+export const RPC={PARSE_ERROR:-32700,INVALID_REQUEST:-32600,METHOD_NOT_FOUND:-32601,INVALID_PARAMS:-32602,INTERNAL_ERROR:-32603,UNAUTHORIZED:-32001,FORBIDDEN:-32003,HEADER_MISMATCH:-32020,UNSUPPORTED_VERSION:-32022};
 export const MCP_HEADERS={protocol:"mcp-protocol-version",session:"mcp-session-id",method:"mcp-method",name:"mcp-name"};
 const isDict=v=>v!==null&&typeof v==="object"&&!Array.isArray(v),has=(o,k)=>Object.prototype.hasOwnProperty.call(o,k),compact=v=>JSON.stringify(v),nul=v=>v===undefined?null:v;
 const HEADER_SENTINEL=/^=\?base64\?([A-Za-z0-9+/=]+)\?=$/,BASE64_STRICT=/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/,BASE64URL_STRICT=/^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-]{2}==|[A-Za-z0-9_-]{3}=)?$/,PKCE_ALPHABET="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
@@ -21361,7 +21266,7 @@ const bytesToBinary=b=>{let s="";for(let i=0;i<b.length;i+=0x8000)s+=String.from
 const b64=bytes=>btoa(bytesToBinary(bytes)),b64urlNopad=bytes=>b64(bytes).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 function base64Strict(text){if(!BASE64_STRICT.test(text))throw new Error("invalid base64");return binaryToBytes(atob(text))}
 const utf8Strict=bytes=>new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(bytes),utf8=s=>new TextEncoder().encode(s);
-export const mcpSupportMatrix=()=>({specificationVersion:MCP_LEGACY_VERSION,currentOfficialVersion:MCP_CURRENT_VERSION,implementsCurrentOfficial:true,legacyMcpEra:true,currentOfficialEra:true,streamableHttp:true,jsonRpc:true,sessionHeader:true,oauthDiscovery:true,pkceS256:true,bearerAudienceCheck:true,flutterWebInAppOAuthGuaranteed:false,legacySseDefault:false});
+export const mcpSupportMatrix=()=>({specificationVersion:MCP_CURRENT_VERSION,currentOfficialVersion:MCP_CURRENT_VERSION,implementsCurrentOfficial:true,currentOfficialEra:true,streamableHttp:true,jsonRpc:true,oauthDiscovery:true,pkceS256:true,bearerAudienceCheck:true,flutterWebInAppOAuthGuaranteed:false});
 export function rpcFailure(id,code,message,data=null){const error={code,message};if(data!==null&&data!==undefined)error.data=data;return{jsonrpc:"2.0",id:nul(id),error}}
 export const rpcResult=(id,result)=>({jsonrpc:"2.0",id:nul(id),result:nul(result)});
 export function rpcRequest(method,o={}){const out={jsonrpc:"2.0"};if(o.id!==null&&o.id!==undefined)out.id=o.id;out.method=method;if(o.params!==null&&o.params!==undefined)out.params=o.params;return out}
@@ -21380,9 +21285,9 @@ export function mcpHeaderNeedsEncoding(value){if(value!==value.replace(/^ +| +$/
  for(let i=0;i<value.length;i++){const c=value.charCodeAt(i);if(c<0x20||c>0x7e)return true}return false}
 export const mcpHeaderEncode=value=>mcpHeaderNeedsEncoding(value)?"=?base64?"+b64(utf8(value))+"?=":value;
 export function mcpHeaderDecode(value){const m=HEADER_SENTINEL.exec(value);if(m){try{return utf8Strict(base64Strict(m[1]))}catch(e){return null}}return value.startsWith("=?")&&value.includes("?=")?null:value}
-export function mcpStreamableHeaders(o={}){const{sessionId=null,protocolVersion=MCP_LEGACY_VERSION,acceptEventStream=true,method=null,name=null}=o,
+export function mcpStreamableHeaders(o={}){const{protocolVersion=MCP_CURRENT_VERSION,acceptEventStream=true,method=null,name=null}=o,
  headers={"content-type":"application/json",accept:acceptEventStream?"application/json, text/event-stream":"application/json"};headers[MCP_HEADERS.protocol]=protocolVersion;
- if(sessionId)headers[MCP_HEADERS.session]=sessionId;if(method)headers[MCP_HEADERS.method]=method;if(name)headers[MCP_HEADERS.name]=mcpHeaderEncode(name);return headers}
+ if(method)headers[MCP_HEADERS.method]=method;if(name)headers[MCP_HEADERS.name]=mcpHeaderEncode(name);return headers}
 const secureBytes=n=>{const b=new Uint8Array(n);crypto.getRandomValues(b);return b};
 export function mcpSessionId(randomUnit=null,byteLength=18){return b64urlNopad(randomUnit===null?secureBytes(byteLength):Uint8Array.from({length:byteLength},()=>Math.floor(randomUnit()*256)))}
 export const pkceChallengeS256=verifier=>b64urlNopad(sha256Bytes(verifier));
@@ -21412,12 +21317,11 @@ export function bearerInspect(authorization,expectedAudience,now=null){const bad
   if(!audiences.includes(expectedAudience))return{status:"wrong_audience",audience,expires_at:expiresAt};return{status:"ok",audience:expectedAudience,expires_at:expiresAt}}catch(e){return bad()}}
 export function demoBearerToken(audience,expiresAt){const part=v=>b64urlNopad(utf8(compact(v)));return part({alg:"none",typ:"JWT"})+"."+part({aud:audience,exp:expiresAt})+".demo-sig"}
 export function mcpMetaVersion(request){const params=request.params,meta=isDict(params)?get(params,"_meta"):null,version=isDict(meta)?get(meta,MCP_META_VERSION):null;return typeof version==="string"?version:null}
-export const mcpLooksModern=(request,headerProtocol,metaVersion=null)=>request.method==="server/discover"||(metaVersion!==null?metaVersion:mcpMetaVersion(request))!==null||headerProtocol===MCP_CURRENT_VERSION;
 export function mcpValidateModern(request,headerProtocol,metaVersion,headerMethod,headerName){const fail=(message,data=null,code=RPC.HEADER_MISMATCH)=>rpcFailure(request.id,code,message,data);
  if(!headerProtocol)return fail("MCP-Protocol-Version header is required");const params=isDict(request.params)?request.params:null,meta=params!==null&&isDict(get(params,"_meta"))?params._meta:null;
  if(meta===null)return fail("params._meta is required");if(!metaVersion)return fail("params._meta protocolVersion is required");
  if(headerProtocol!==metaVersion)return fail("MCP-Protocol-Version does not match body _meta",{header:headerProtocol,meta:metaVersion});
- if(headerProtocol!==MCP_CURRENT_VERSION)return fail("Unsupported protocol version",{supported:[MCP_LEGACY_VERSION,MCP_CURRENT_VERSION],requested:headerProtocol},RPC.UNSUPPORTED_VERSION);
+ if(headerProtocol!==MCP_CURRENT_VERSION)return fail("Unsupported protocol version",{supported:[MCP_CURRENT_VERSION],requested:headerProtocol},RPC.UNSUPPORTED_VERSION);
  const info=get(meta,MCP_META_CLIENT_INFO);if(!isDict(info))return fail("params._meta clientInfo must be an object");
  if(typeof get(info,"name")!=="string"||!info.name)return fail("params._meta clientInfo.name must be a non-empty string");if(typeof get(info,"version")!=="string"||!info.version)return fail("params._meta clientInfo.version must be a non-empty string");
  if(!isDict(get(meta,MCP_META_CLIENT_CAPS)))return fail("params._meta clientCapabilities must be an object");if(!headerMethod)return fail("Mcp-Method header is required");
@@ -21428,47 +21332,36 @@ export function mcpValidateModern(request,headerProtocol,metaVersion,headerMetho
 const MCP_CAPABILITIES={tools:{listChanged:false},resources:{subscribe:false,listChanged:false},prompts:{listChanged:false}},MCP_SERVER_INFO={name:"flutter-navigation-basic-mcp-foundation",version:"0.1.0"};
 const mapOf=v=>isDict(v)?v:null;
 export class McpFoundation{
- constructor(sessionIdFactory=null){this.sessionIdFactory=sessionIdFactory||(()=>mcpSessionId());this.sessions=new Map()}
- session(id){return id===null||id===undefined?null:(this.sessions.get(id)||null)}
- handleRpc(request,sessionId=null,bearer=null){const rid=nul(request.id),method=request.method;
-  if(bearer!==null&&bearer.status!=="ok")return[rpcFailure(rid,bearer.status==="forbidden"?RPC.FORBIDDEN:RPC.UNAUTHORIZED,bearer.status,{reason:bearer.reason}),sessionId];
-  if(method==="initialize")return this._initialize(request);
-  if(method==="notifications/initialized")return this._requireSession(request,sessionId,()=>rpcResult(rid,null));
-  if(method==="ping")return this._requireSession(request,sessionId,()=>rpcResult(rid,{}));
-  if(method==="server/discover")return[rpcResult(rid,{resultType:"complete",protocolVersions:[MCP_LEGACY_VERSION,MCP_CURRENT_VERSION],capabilities:MCP_CAPABILITIES,serverInfo:MCP_SERVER_INFO,
-   instructions:"Dual-era demo server. Prefer "+MCP_CURRENT_VERSION+" with per-request _meta, or legacy initialize + session."}),null];
+ handleRpc(request,bearer=null){const rid=nul(request.id),method=request.method;
+  if(bearer!==null&&bearer.status!=="ok")return rpcFailure(rid,bearer.status==="forbidden"?RPC.FORBIDDEN:RPC.UNAUTHORIZED,bearer.status,{reason:bearer.reason});
+  if(rpcIsNotification(request)&&method.startsWith("notifications/"))return rpcResult(rid,null);
+  if(method==="server/discover")return rpcResult(rid,{resultType:"complete",protocolVersions:[MCP_CURRENT_VERSION],capabilities:MCP_CAPABILITIES,serverInfo:MCP_SERVER_INFO,
+   instructions:"Demo server. Use "+MCP_CURRENT_VERSION+" with per-request _meta."});
   const params=mapOf(request.params),invalid=message=>rpcFailure(rid,RPC.INVALID_PARAMS,message);
-  if(method==="tools/list")return this._modernOrSession(request,sessionId,()=>rpcResult(rid,{tools:[{name:"echo",description:"Echo a string argument",inputSchema:{type:"object",properties:{text:{type:"string"}},required:["text"]}}]}),true);
-  if(method==="tools/call")return this._modernOrSession(request,sessionId,()=>{const args=params?mapOf(get(params,"arguments")):null;if((params?get(params,"name"):undefined)!=="echo")return invalid("unknown tool");
+  if(method==="ping")return this._modern(request,()=>rpcResult(rid,{}));
+  if(method==="tools/list")return this._modern(request,()=>rpcResult(rid,{tools:[{name:"echo",description:"Echo a string argument",inputSchema:{type:"object",properties:{text:{type:"string"}},required:["text"]}}]}),true);
+  if(method==="tools/call")return this._modern(request,()=>{const args=params?mapOf(get(params,"arguments")):null;if((params?get(params,"name"):undefined)!=="echo")return invalid("unknown tool");
    const text=(args||{}).text;if(typeof text!=="string")return invalid("missing text");return rpcResult(rid,{content:[{type:"text",text}],isError:false})});
-  if(method==="resources/list")return this._modernOrSession(request,sessionId,()=>rpcResult(rid,{resources:[{uri:"demo://readme",name:"README",mimeType:"text/plain"}]}),true);
-  if(method==="resources/read")return this._modernOrSession(request,sessionId,()=>{const uri=params?get(params,"uri"):undefined;if(uri!=="demo://readme")return invalid("unknown resource");
+  if(method==="resources/list")return this._modern(request,()=>rpcResult(rid,{resources:[{uri:"demo://readme",name:"README",mimeType:"text/plain"}]}),true);
+  if(method==="resources/read")return this._modern(request,()=>{const uri=params?get(params,"uri"):undefined;if(uri!=="demo://readme")return invalid("unknown resource");
    return rpcResult(rid,{contents:[{uri,mimeType:"text/plain",text:"MCP foundation demo resource"}]})});
-  if(method==="prompts/list")return this._modernOrSession(request,sessionId,()=>rpcResult(rid,{prompts:[{name:"greet",description:"Greeting prompt"}]}),true);
-  if(method==="prompts/get")return this._modernOrSession(request,sessionId,()=>{if((params?get(params,"name"):undefined)!=="greet")return invalid("unknown prompt");
+  if(method==="prompts/list")return this._modern(request,()=>rpcResult(rid,{prompts:[{name:"greet",description:"Greeting prompt"}]}),true);
+  if(method==="prompts/get")return this._modern(request,()=>{if((params?get(params,"name"):undefined)!=="greet")return invalid("unknown prompt");
    return rpcResult(rid,{description:"Greeting prompt",messages:[{role:"user",content:{type:"text",text:"Hello from MCP foundation"}}]})});
-  return[rpcFailure(rid,RPC.METHOD_NOT_FOUND,"method not found: "+method),sessionId]}
- _initialize(request){const rid=nul(request.id),bad=message=>[rpcFailure(rid,RPC.INVALID_PARAMS,message),null],params=mapOf(request.params);
-  if(params===null)return bad("initialize params must be an object");if(typeof get(params,"protocolVersion")!=="string"||!params.protocolVersion)return bad("protocolVersion must be a non-empty string");
-  if(mapOf(get(params,"capabilities"))===null)return bad("capabilities must be an object");const info=mapOf(get(params,"clientInfo"));if(info===null)return bad("clientInfo must be an object");
-  if(typeof get(info,"name")!=="string"||!info.name)return bad("clientInfo.name must be a non-empty string");if(typeof get(info,"version")!=="string"||!info.version)return bad("clientInfo.version must be a non-empty string");
-  const id=this.sessionIdFactory();this.sessions.set(id,{id,protocolVersion:MCP_LEGACY_VERSION,clientInfo:info});
-  return[rpcResult(rid,{protocolVersion:MCP_LEGACY_VERSION,capabilities:MCP_CAPABILITIES,serverInfo:MCP_SERVER_INFO}),id]}
- _modernOrSession(request,sessionId,build,listResult=false){const params=mapOf(request.params),meta=params?mapOf(get(params,"_meta")):null;
-  if(meta!==null&&get(meta,MCP_META_VERSION)===MCP_CURRENT_VERSION){let response=build(null);
-   if(has(response,"result")){let result=response.result;if(!isDict(result))result={resultType:"complete",value:result};else{result={...result};if(!has(result,"resultType"))result.resultType="complete";
-    if(listResult){if(!has(result,"ttlMs"))result.ttlMs=60000;if(!has(result,"cacheScope"))result.cacheScope="private"}}response=rpcResult(response.id,result)}
-   return[response,null]}
-  return this._requireSession(request,sessionId,build)}
- _requireSession(request,sessionId,build){const rid=nul(request.id);if(!sessionId)return[rpcFailure(rid,RPC.SESSION_REQUIRED,"Mcp-Session-Id required"),sessionId];
-  const session=this.sessions.get(sessionId);if(!session)return[rpcFailure(rid,RPC.SESSION_INVALID,"unknown session"),sessionId];return[build(session),sessionId]}}
+  return rpcFailure(rid,RPC.METHOD_NOT_FOUND,"method not found: "+method)}
+ _modern(request,build,listResult=false){const params=mapOf(request.params),meta=params?mapOf(get(params,"_meta")):null,version=meta?get(meta,MCP_META_VERSION):undefined;
+  if(version!==MCP_CURRENT_VERSION)return rpcFailure(nul(request.id),RPC.UNSUPPORTED_VERSION,"Unsupported protocol version",{supported:[MCP_CURRENT_VERSION],requested:version===undefined?null:version});
+  let response=build();
+  if(has(response,"result")){let result=response.result;if(!isDict(result))result={resultType:"complete",value:result};else{result={...result};if(!has(result,"resultType"))result.resultType="complete";
+   if(listResult){if(!has(result,"ttlMs"))result.ttlMs=60000;if(!has(result,"cacheScope"))result.cacheScope="private"}}response=rpcResult(response.id,result)}
+  return response}}
 export const mcpHeader=(headers,name)=>{const wanted=name.toLowerCase();for(const[k,v]of Object.entries(headers))if(k.toLowerCase()===wanted)return v;return null};
 export const mcpOriginAllows=(allowed,origin)=>!origin||allowed.includes(origin);
 export const mcpOriginsForPort=port=>["http://127.0.0.1:"+port,"http://localhost:"+port];
 const BEARER_GATES={ok:{status:"ok",reason:"ok"},wrong_audience:{status:"forbidden",reason:"wrong_audience"},expired:{status:"unauthorized",reason:"expired"},missing:{status:"unauthorized",reason:"invalid_bearer"},malformed:{status:"unauthorized",reason:"invalid_bearer"}};
 export class McpRoutes{
  constructor(handler=null,o={}){this.handler=handler||new McpFoundation();this.resource=o.resource||"http://127.0.0.1:8787/mcp";this.issuer=o.issuer||"http://127.0.0.1:8787";this.expectedAudience=o.expectedAudience||"http://127.0.0.1:8787/mcp";
-  this.allowedOrigins=o.allowedOrigins?[...o.allowedOrigins]:mcpOriginsForPort(8787);this.clock=o.clock||null;this.sessionErrorStatus=!!o.sessionErrorStatus;this.forceBearer=o.forceBearer||null}
+  this.allowedOrigins=o.allowedOrigins?[...o.allowedOrigins]:mcpOriginsForPort(8787);this.clock=o.clock||null;this.inProcess=!!o.inProcess;this.forceBearer=o.forceBearer||null}
  static forPort(port,handler=null,o={}){const base="http://127.0.0.1:"+port;return new McpRoutes(handler,{resource:base+"/mcp",issuer:base,expectedAudience:base+"/mcp",allowedOrigins:mcpOriginsForPort(port),...o})}
  handle(method,path,headers,rawBody){if(path.endsWith("/")&&path.length>1)path=path.slice(0,-1);
   if(path==="/.well-known/oauth-authorization-server"){const doc=oauthServerMetadata({issuer:this.issuer,authorization_endpoint:this.issuer+"/oauth/authorize",token_endpoint:this.issuer+"/oauth/token",scopes_supported:["mcp"],response_types_supported:["code"],
@@ -21476,78 +21369,67 @@ export class McpRoutes{
   if(path==="/.well-known/oauth-protected-resource"||path==="/.well-known/oauth-protected-resource/mcp")return{status:200,headers:{},body:oauthResourceMetadata({resource:this.resource,authorization_servers:[this.issuer],scopes_supported:["mcp"]})};
   if(path==="/mcp/support-matrix")return{status:200,headers:{},body:mcpSupportMatrix()};if(path!=="/mcp")return null;
   if(method.toUpperCase()!=="POST")return{status:405,headers:{allow:"POST"},body:{error:"method_not_allowed"}};return this._post(headers,rawBody)}
- _post(headers,rawBody){const origin=this.sessionErrorStatus?null:mcpHeader(headers,"origin");if(!mcpOriginAllows(this.allowedOrigins,origin))return{status:403,headers:{},body:{error:"origin_forbidden",origin}};
+ _post(headers,rawBody){const origin=this.inProcess?null:mcpHeader(headers,"origin");if(!mcpOriginAllows(this.allowedOrigins,origin))return{status:403,headers:{},body:{error:"origin_forbidden",origin}};
   const request=rpcRequestParse(rawBody);if(request===null)return{status:400,headers:{},body:rpcFailure(null,RPC.PARSE_ERROR,"parse error")};
-  let gate=this.forceBearer;const auth=this.sessionErrorStatus?null:mcpHeader(headers,"authorization");if(auth)gate=BEARER_GATES[bearerInspect(auth,this.expectedAudience,this.clock?this.clock():null).status];
-  const inbound=mcpHeader(headers,MCP_HEADERS.session),headerProtocol=mcpHeader(headers,MCP_HEADERS.protocol),metaVersion=mcpMetaVersion(request),modern=mcpLooksModern(request,headerProtocol,metaVersion);
-  if(modern){const error=mcpValidateModern(request,headerProtocol,metaVersion,mcpHeader(headers,MCP_HEADERS.method),mcpHeader(headers,MCP_HEADERS.name));if(error!==null)return{status:400,headers:{[MCP_HEADERS.protocol]:MCP_CURRENT_VERSION},body:error}}
-  else if(request.method!=="initialize"){if(!inbound)return{status:400,headers:{},body:{error:"session_required",message:"Mcp-Session-Id required after initialize"}};
-   if(this.handler.session(inbound)===null)return{status:404,headers:{},body:{error:"session_not_found",message:"unknown Mcp-Session-Id"}}}
-  const[response,outSession]=this.handler.handleRpc(request,modern?null:inbound,gate),outHeaders={};if(outSession!==null&&outSession!==undefined)outHeaders[MCP_HEADERS.session]=outSession;
-  outHeaders[MCP_HEADERS.protocol]=modern?MCP_CURRENT_VERSION:MCP_LEGACY_VERSION;const error=has(response,"error")?response.error:null,code=error?error.code:null;
-  for(const[status,name,rpcCode]of[[401,"unauthorized",RPC.UNAUTHORIZED],[403,"forbidden",RPC.FORBIDDEN]])if(code===rpcCode)return{status,headers:outHeaders,body:{error:name,message:error.message,reason:nul(error.data)}};
-  if(rpcIsNotification(request)){if(error)return{status:400,headers:outHeaders,body:{error:"notification_rejected",message:error.message,code:error.code}};return{status:202,headers:outHeaders,body:null}}
-  if(modern&&code===RPC.METHOD_NOT_FOUND)return{status:404,headers:outHeaders,body:response};
-  let status=200;if(this.sessionErrorStatus)status=code===RPC.SESSION_REQUIRED?400:code===RPC.SESSION_INVALID?404:200;return{status,headers:outHeaders,body:response}}}
+  let gate=this.forceBearer;const auth=this.inProcess?null:mcpHeader(headers,"authorization");if(auth)gate=BEARER_GATES[bearerInspect(auth,this.expectedAudience,this.clock?this.clock():null).status];
+  const headerProtocol=mcpHeader(headers,MCP_HEADERS.protocol),metaVersion=mcpMetaVersion(request),
+  error=mcpValidateModern(request,headerProtocol,metaVersion,mcpHeader(headers,MCP_HEADERS.method),mcpHeader(headers,MCP_HEADERS.name));
+  if(error!==null)return{status:400,headers:{[MCP_HEADERS.protocol]:MCP_CURRENT_VERSION},body:error};
+  const response=this.handler.handleRpc(request,gate),outHeaders={[MCP_HEADERS.protocol]:MCP_CURRENT_VERSION},err=has(response,"error")?response.error:null,code=err?err.code:null;
+  for(const[status,name,rpcCode]of[[401,"unauthorized",RPC.UNAUTHORIZED],[403,"forbidden",RPC.FORBIDDEN]])if(code===rpcCode)return{status,headers:outHeaders,body:{error:name,message:err.message,reason:nul(err.data)}};
+  if(rpcIsNotification(request)){if(err)return{status:400,headers:outHeaders,body:{error:"notification_rejected",message:err.message,code:err.code}};return{status:202,headers:outHeaders,body:null}}
+  if(code===RPC.METHOD_NOT_FOUND)return{status:404,headers:outHeaders,body:response};
+  return{status:200,headers:outHeaders,body:response}}}
 export class McpClient{
- constructor(transport,clientName="flutter-navigation-basic",clientVersion="0.1.0"){this.transport=transport;this.clientName=clientName;this.clientVersion=clientVersion;this.sessionId=null;this.protocolVersion=MCP_LEGACY_VERSION;this._nextId=1}
- initialize(){const request=rpcRequest("initialize",{id:this._takeId(),params:{protocolVersion:MCP_LEGACY_VERSION,capabilities:{},clientInfo:{name:this.clientName,version:this.clientVersion}}}),[response,session]=this._send(request);
-  if(!has(response,"error")){this.sessionId=session||this.sessionId;const result=response.result;if(isDict(result)&&typeof get(result,"protocolVersion")==="string")this.protocolVersion=result.protocolVersion}return response}
- notifyInitialized(){return this._send(rpcRequest("notifications/initialized"))[0]}
+ constructor(transport,clientName="flutter-navigation-basic",clientVersion="0.1.0"){this.transport=transport;this.clientName=clientName;this.clientVersion=clientVersion;this.protocolVersion=MCP_CURRENT_VERSION;this._nextId=1}
+ discover(){return this._rpc("server/discover")}
  listTools(){return this._rpc("tools/list")}
  callTool(name,args={}){return this._rpc("tools/call",{name,arguments:args})}
  listResources(){return this._rpc("resources/list")}
+ readResource(uri){return this._rpc("resources/read",{uri})}
  listPrompts(){return this._rpc("prompts/list")}
+ getPrompt(name){return this._rpc("prompts/get",{name})}
  ping(){return this._rpc("ping")}
- runEchoDemo(text="hello"){const log=[],done=(ok,last=null)=>({ok,log,session_id:this.sessionId,last_response:last});const init=this.initialize();log.push("initialize → "+compact(init));if(has(init,"error"))return done(false);
-  const notified=this.notifyInitialized();if(has(notified,"error")){log.push("notifications/initialized → rejected "+compact(notified)+" (session="+this.sessionId+")");return done(false)}
-  log.push("notifications/initialized → accepted (session="+this.sessionId+")");const listed=this.listTools();log.push("tools/list → "+compact(listed));if(has(listed,"error"))return done(false);
+ runEchoDemo(text="hello"){const log=[],done=(ok,last=null)=>({ok,log,last_response:last});
+  const discover=this.discover();log.push("server/discover → "+compact(discover));if(has(discover,"error"))return done(false);
+  const listed=this.listTools();log.push("tools/list → "+compact(listed));if(has(listed,"error"))return done(false);
   const called=this.callTool("echo",{text});log.push("tools/call(echo) → "+compact(called));return done(!has(called,"error"),called)}
- runModernEchoDemo(text="hello"){const log=[];this.protocolVersion=MCP_CURRENT_VERSION;this.sessionId=null;const done=(ok,last=null)=>({ok,log,session_id:this.sessionId,last_response:last}),
-  meta=(extra={})=>({_meta:{[MCP_META_VERSION]:MCP_CURRENT_VERSION,[MCP_META_CLIENT_INFO]:{name:this.clientName,version:this.clientVersion},[MCP_META_CLIENT_CAPS]:{}},...extra});
-  const discover=this._rpc("server/discover",meta());log.push("server/discover → "+compact(discover));if(has(discover,"error"))return done(false);
-  const listed=this._rpc("tools/list",meta());log.push("tools/list → "+compact(listed));if(has(listed,"error"))return done(false);
-  const called=this._rpc("tools/call",meta({name:"echo",arguments:{text}}));log.push("tools/call(echo) → "+compact(called));return done(!has(called,"error"),called)}
+ _meta(){return{[MCP_META_VERSION]:MCP_CURRENT_VERSION,[MCP_META_CLIENT_INFO]:{name:this.clientName,version:this.clientVersion},[MCP_META_CLIENT_CAPS]:{}}}
  _takeId(){return this._nextId++}
- _rpc(method,params=null){return this._send(rpcRequest(method,{id:this._takeId(),params}))[0]}
+ _rpc(method,params=null){const merged={...(isDict(params)?params:{})};if(!has(merged,"_meta"))merged._meta=this._meta();return this._send(rpcRequest(method,{id:this._takeId(),params:merged}))}
  _send(request){const params=request.params;let name=null;if(isDict(params)){if((request.method==="tools/call"||request.method==="prompts/get")&&typeof get(params,"name")==="string")name=params.name;else if(request.method==="resources/read"&&typeof get(params,"uri")==="string")name=params.uri}
-  const headers=mcpStreamableHeaders({sessionId:this.sessionId,protocolVersion:this.protocolVersion,method:request.method,name}),sent=this.transport(headers,compact(request)),returned=mcpHeader(sent.headers,MCP_HEADERS.session),httpOk=sent.status_code>=200&&sent.status_code<300;
-  if(!has(request,"id")){if(httpOk){if(returned)this.sessionId=returned;return[rpcResult(null,null),this.sessionId]}return[rpcFailure(null,RPC.INTERNAL_ERROR,"notification rejected",{statusCode:sent.status_code,body:nul(sent.body)}),this.sessionId]}
+  const headers=mcpStreamableHeaders({protocolVersion:this.protocolVersion,method:request.method,name}),sent=this.transport(headers,compact(request)),httpOk=sent.status_code>=200&&sent.status_code<300;
   const body=sent.body,rid=request.id,statusCode=other=>sent.status_code===401?RPC.UNAUTHORIZED:sent.status_code===403?RPC.FORBIDDEN:other;let response;
   if(isDict(body)){if(has(body,"error")&&!has(body,"jsonrpc")){const error=body.error;response=rpcFailure(rid,statusCode(RPC.INTERNAL_ERROR),typeof error==="string"?error:error!==null?compact(error):"http_error",body)}
    else{try{response=rpcResponseParse(body,rid)}catch(e){response=rpcFailure(rid,RPC.INTERNAL_ERROR,"invalid JSON-RPC response: "+e.message,{statusCode:sent.status_code,body})}}}
   else response=rpcFailure(rid,RPC.INTERNAL_ERROR,"unexpected transport body",{statusCode:sent.status_code,body:nul(body)});
   if(!httpOk&&!has(response,"error"))response=rpcFailure(rid,statusCode(RPC.INTERNAL_ERROR),"HTTP "+sent.status_code+" with result-shaped body",{statusCode:sent.status_code,body:nul(body)});
-  if(httpOk&&!has(response,"error")&&returned)this.sessionId=returned;return[response,this.sessionId]}}
+  return response}}
 export function mcpInProcess(routes,path="/mcp"){return(headers,body)=>{const out=routes.handle("POST",path,headers,body);return out===null?{status_code:404,headers:{},body:{error:"not_found"}}:{status_code:out.status,headers:out.headers,body:out.body}}}
-export const mcpFoundationTransport=(handler,forceBearer=null)=>mcpInProcess(new McpRoutes(handler,{sessionErrorStatus:true,forceBearer}));
+export const mcpFoundationTransport=(handler,forceBearer=null)=>mcpInProcess(new McpRoutes(handler,{inProcess:true,forceBearer}));
 export function mcpExchange(routes,request){const method=has(request,"method")?request.method:"POST",path=has(request,"path")?request.path:"/mcp",headers=has(request,"headers")?request.headers:{};
  if(!isDict(headers)||Object.values(headers).some(v=>typeof v!=="string"))throw new Error("headers must be an object of strings");let body=has(request,"body")?request.body:null;if(body!==null&&typeof body!=="string")body=compact(body);
  const out=routes.handle(method,path,headers,body);return out===null?{status:404,headers:{},body:{error:"not_found"}}:out}
 const api={mcpSupportMatrix,rpcFailure,rpcResult,rpcRequest,rpcRequestParse,rpcIsNotification,rpcResponseParse,mcpHeaderNeedsEncoding,mcpHeaderEncode,mcpHeaderDecode,mcpStreamableHeaders,mcpSessionId,pkceChallengeS256,pkcePair,oauthServerMetadata,oauthResourceMetadata,
- bearerInspect,demoBearerToken,mcpMetaVersion,mcpLooksModern,mcpValidateModern,McpFoundation,mcpHeader,mcpOriginAllows,mcpOriginsForPort,McpRoutes,McpClient,mcpInProcess,mcpFoundationTransport,mcpExchange,sha256Hex,mulberry32};
+ bearerInspect,demoBearerToken,mcpMetaVersion,mcpValidateModern,McpFoundation,mcpHeader,mcpOriginAllows,mcpOriginsForPort,McpRoutes,McpClient,mcpInProcess,mcpFoundationTransport,mcpExchange,sha256Hex,mulberry32};
 globalThis.pswbMcp=api;
 const pretty=v=>JSON.stringify(v,null,2);
 export function bindMcp(root=document){return[...root.querySelectorAll("[data-ui-mcp]")].map(box=>{
- const $=s=>box.querySelector(s),$$=s=>[...box.querySelectorAll(s)];let routes=new McpRoutes(null,{clock:()=>Date.now()/1000}),lastSession="";
- const sessionsNote=$("[data-mcp-sessions]"),refresh=()=>{sessionsNote.textContent=routes.handler.sessions.size+" session(s) open on the in-page server."+(routes.handler.sessions.size?" Last: "+lastSession:"");box.dataset.sessions=String(routes.handler.sessions.size)};
+ const $=s=>box.querySelector(s),$$=s=>[...box.querySelectorAll(s)];let routes=new McpRoutes(null,{clock:()=>Date.now()/1000});
  const method=$("[data-mcp-method]"),path=$("[data-mcp-path]"),headersBox=$("[data-mcp-headers]"),body=$("[data-mcp-body]"),statusLine=$("[data-mcp-http-status]"),outHeaders=$("[data-mcp-out-headers]"),outBody=$("[data-mcp-out-body]");
  const parseHeaders=text=>{const out={};for(const raw of text.split(/\r\n|\r|\n/)){const line=raw.trim();if(!line)continue;const i=line.indexOf(":");if(i<1)throw new Error("Each header line is name: value ("+line.slice(0,40)+")");out[line.slice(0,i).trim()]=line.slice(i+1).trim()}return out};
  const send=()=>{try{const result=mcpExchange(routes,{method:method.value,path:path.value,headers:parseHeaders(headersBox.value),body:body.value===""?null:body.value});
    statusLine.textContent="HTTP "+result.status;outHeaders.textContent=Object.entries(result.headers).map(([k,v])=>k+": "+v).join("\n")||"(no headers)";outBody.textContent=result.body===null?"(empty)":pretty(result.body);box.dataset.httpStatus=String(result.status);
-   const session=mcpHeader(result.headers,MCP_HEADERS.session);if(session&&result.status>=200&&result.status<300)lastSession=session;refresh()}catch(e){statusLine.textContent=e.message;outHeaders.textContent="";outBody.textContent="";box.dataset.httpStatus="error"}};
+   }catch(e){statusLine.textContent=e.message;outHeaders.textContent="";outBody.textContent="";box.dataset.httpStatus="error"}};
  const meta={[MCP_META_VERSION]:MCP_CURRENT_VERSION,[MCP_META_CLIENT_INFO]:{name:"pysaiyanweboo",version:"0"},[MCP_META_CLIENT_CAPS]:{}};
- const templates={initialize:()=>({h:"",b:{jsonrpc:"2.0",id:1,method:"initialize",params:{protocolVersion:MCP_LEGACY_VERSION,capabilities:{},clientInfo:{name:"pysaiyanweboo",version:"0"}}}}),
-  initialized:()=>({h:lastSession?MCP_HEADERS.session+": "+lastSession:"",b:{jsonrpc:"2.0",method:"notifications/initialized"}}),
-  toolsList:()=>({h:lastSession?MCP_HEADERS.session+": "+lastSession:"",b:{jsonrpc:"2.0",id:2,method:"tools/list"}}),
-  toolsCall:()=>({h:lastSession?MCP_HEADERS.session+": "+lastSession:"",b:{jsonrpc:"2.0",id:3,method:"tools/call",params:{name:"echo",arguments:{text:"hello"}}}}),
-  discover:()=>({h:MCP_HEADERS.protocol+": "+MCP_CURRENT_VERSION+"\n"+MCP_HEADERS.method+": server/discover",b:{jsonrpc:"2.0",id:4,method:"server/discover",params:{_meta:meta}}}),
-  modernCall:()=>({h:MCP_HEADERS.protocol+": "+MCP_CURRENT_VERSION+"\n"+MCP_HEADERS.method+": tools/call\n"+MCP_HEADERS.name+": echo",b:{jsonrpc:"2.0",id:5,method:"tools/call",params:{name:"echo",arguments:{text:"hello"},_meta:meta}}})};
+ const templates={discover:()=>({h:MCP_HEADERS.protocol+": "+MCP_CURRENT_VERSION+"\n"+MCP_HEADERS.method+": server/discover",b:{jsonrpc:"2.0",id:1,method:"server/discover",params:{_meta:meta}}}),
+  toolsList:()=>({h:MCP_HEADERS.protocol+": "+MCP_CURRENT_VERSION+"\n"+MCP_HEADERS.method+": tools/list",b:{jsonrpc:"2.0",id:2,method:"tools/list",params:{_meta:meta}}}),
+  toolsCall:()=>({h:MCP_HEADERS.protocol+": "+MCP_CURRENT_VERSION+"\n"+MCP_HEADERS.method+": tools/call\n"+MCP_HEADERS.name+": echo",b:{jsonrpc:"2.0",id:3,method:"tools/call",params:{name:"echo",arguments:{text:"hello"},_meta:meta}}})};
  for(const button of $$("[data-mcp-template]")){button.addEventListener("click",()=>{const t=templates[button.dataset.mcpTemplate]();box.dataset.template=button.dataset.mcpTemplate;method.value="POST";path.value="/mcp";headersBox.value=t.h;body.value=pretty(t.b)})}
- $("[data-mcp-send]").addEventListener("click",send);$("[data-mcp-reset]").addEventListener("click",()=>{routes=new McpRoutes(null,{clock:()=>Date.now()/1000});lastSession="";statusLine.textContent="Server reset.";outHeaders.textContent="";outBody.textContent="";refresh()});
- const demo=(which)=>{const transport=mcpInProcess(routes),client=new McpClient(transport),result=which==="modern"?client.runModernEchoDemo($("[data-mcp-demo-text]").value):client.runEchoDemo($("[data-mcp-demo-text]").value);
-  const log=$("[data-mcp-demo-log]");log.replaceChildren(...result.log.map(line=>el("li",{},el("code",{text:line}))));$("[data-mcp-demo-status]").textContent=(result.ok?"Demo finished: ok.":"Demo stopped on an error.")+(result.session_id?" Session "+result.session_id+".":" No session.");box.dataset.demo=which+":"+(result.ok?"ok":"failed");if(result.session_id)lastSession=result.session_id;refresh()};
- $("[data-mcp-demo-legacy]").addEventListener("click",()=>demo("legacy"));$("[data-mcp-demo-modern]").addEventListener("click",()=>demo("modern"));
+ $("[data-mcp-send]").addEventListener("click",send);$("[data-mcp-reset]").addEventListener("click",()=>{routes=new McpRoutes(null,{clock:()=>Date.now()/1000});statusLine.textContent="Server reset.";outHeaders.textContent="";outBody.textContent=""});
+ const demo=()=>{const transport=mcpInProcess(routes),client=new McpClient(transport),result=client.runEchoDemo($("[data-mcp-demo-text]").value);
+  const log=$("[data-mcp-demo-log]");log.replaceChildren(...result.log.map(line=>el("li",{},el("code",{text:line}))));$("[data-mcp-demo-status]").textContent=result.ok?"Demo finished: ok.":"Demo stopped on an error.";box.dataset.demo=result.ok?"ok":"failed"};
+ $("[data-mcp-demo]").addEventListener("click",demo);
  const codecIn=$("[data-mcp-codec-in]"),codecOut=$("[data-mcp-codec-out]"),codec=()=>{const v=codecIn.value,e=mcpHeaderEncode(v),d=mcpHeaderDecode(e);codecOut.textContent="Needs encoding: "+(mcpHeaderNeedsEncoding(v)?"yes":"no")+"\nEncoded: "+e+"\nDecoded back: "+(d===null?"(malformed)":JSON.stringify(d))+(d===v?"":"\nNot the same as the input.")+"\nAs typed, decoded: "+(mcpHeaderDecode(v)===null?"(malformed)":JSON.stringify(mcpHeaderDecode(v)))};
  codecIn.addEventListener("input",codec);codec();
  const verifier=$("[data-mcp-verifier]"),challenge=$("[data-mcp-challenge]"),pkce=()=>{challenge.textContent=verifier.value?pkceChallengeS256(verifier.value):"";box.dataset.challenge=challenge.textContent};
@@ -21556,7 +21438,7 @@ export function bindMcp(root=document){return[...root.querySelectorAll("[data-ui
  auth.addEventListener("input",authRun);aud.addEventListener("input",authRun);$("[data-mcp-auth-demo]").addEventListener("click",()=>{auth.value="Bearer "+demoBearerToken(aud.value,Math.floor(Date.now()/1000)+3600);authRun()});authRun();
  const meta1=$("[data-mcp-meta]"),metaOut=$("[data-mcp-meta-out]"),metaRun=()=>{try{const kind=$$('input[name="mcp-meta-kind"]').find(r=>r.checked).value,doc=JSON.parse(meta1.value);metaOut.textContent=pretty(kind==="server"?oauthServerMetadata(doc):oauthResourceMetadata(doc));box.dataset.meta="ok"}
   catch(e){metaOut.textContent=e instanceof SyntaxError?"Not JSON.":e.message;box.dataset.meta="error"}};
- meta1.addEventListener("input",metaRun);$$('input[name="mcp-meta-kind"]').forEach(r=>r.addEventListener("change",metaRun));metaRun();refresh();box.dataset.mcp_ready="";return box})}
+ meta1.addEventListener("input",metaRun);$$('input[name="mcp-meta-kind"]').forEach(r=>r.addEventListener("change",metaRun));metaRun();box.dataset.mcp_ready="";return box})}
 if(typeof document!=="undefined")bindMcp();
 """
 

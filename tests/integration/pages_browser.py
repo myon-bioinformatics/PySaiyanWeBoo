@@ -7167,7 +7167,7 @@ class McpBrowserTests(PageCase):
                 body['jsonrpc'] = rng.choice(['1.0', 2, None])
         return headers, body
 
-    def legacy(self, rng, rid, sessions):
+    def bare(self, rng, rid):
         method = rng.choice(['initialize', 'initialize', 'notifications/initialized', 'notifications/initialized', 'notifications/initialized', 'ping', 'tools/list', 'tools/call', 'resources/list', 'resources/read',
                              'prompts/list', 'prompts/get', 'totally/unknown'])
         info = rng.choice([{'name': 't', 'version': '0'}] * 4 + ['nope', {}, {'name': ''}, {'name': 'x'}, {'name': 1, 'version': '0'}])
@@ -7186,31 +7186,23 @@ class McpBrowserTests(PageCase):
         if method != 'notifications/initialized' or rng.random() < 0.2:
             body['id'] = rid
         headers = {}
-        if method != 'initialize' or rng.random() < 0.1:
-            session = (rng.choice(sessions) if rng.random() < 0.75 else rng.choice(['nope', '', 'sess-0'])) if sessions else rng.choice(['nope', ''])
-            if session or rng.random() < 0.5:
-                headers[rng.choice(['mcp-session-id', 'Mcp-Session-Id', 'MCP-SESSION-ID'])] = session
         if rng.random() < 0.2:
             headers['mcp-protocol-version'] = rng.choice([self.LEGACY, '1999-01-01', self.CURRENT, ''])
         return headers, body
 
-    def script(self, rng, size, sessions):
+    def script(self, rng, size):
         w = pswb_module()
         requests = []
         for rid in range(1, size + 1):
             kind = rng.random()
-            headers, body = self.modern(rng, rid) if kind < 0.4 else self.legacy(rng, rid, sessions)
-            if rid in (1, 2) or (rid % 17 == 0):      # sessions need an initialize that is well formed
-                headers, body = {}, {'jsonrpc': '2.0', 'id': rid, 'method': 'initialize', 'params': {'protocolVersion': self.LEGACY, 'capabilities': {}, 'clientInfo': {'name': 't', 'version': '0'}}}
-                requests.append({'method': 'POST', 'path': '/mcp', 'headers': headers, 'body': json.dumps(body)})
-                continue
+            headers, body = self.modern(rng, rid) if kind < 0.4 else self.bare(rng, rid)
             if rng.random() < 0.1:
                 headers[rng.choice(['origin', 'Origin', 'ORIGIN'])] = rng.choice(['http://127.0.0.1:8787', 'http://localhost:8787', 'https://evil.example', '', 'http://127.0.0.1:9999'])
             if rng.random() < 0.12:
                 aud = rng.choice(['http://127.0.0.1:8787/mcp', 'http://127.0.0.1:8787/mcp', 'http://evil.example/mcp', ['x', 'http://127.0.0.1:8787/mcp'], [], 5, None])
                 exp = rng.choice([1, self.NOW - 1, self.NOW, self.NOW + 1, 4070908800, 1.5, True, None])
-                token = w.demo_bearer_token(aud, exp) if exp is not None else w.demo_bearer_token(aud, 0).replace('"exp":0', '"zz":0')
-                headers[rng.choice(['authorization', 'Authorization'])] = rng.choice(['Bearer ' + token] * 3 + ['Bearer', 'Bearer not-a-jwt', 'Basic abc', '', 'bearer ' + token, 'Bearer  ' + token, token])
+                token = w.demo_bearer_token(aud, exp) if isinstance(aud, str) and isinstance(exp, (int, float)) and not isinstance(exp, bool) else 'x.y.z'
+                headers[rng.choice(['authorization', 'Authorization'])] = rng.choice(['Bearer ' + token] * 3 + ['Bearer', 'Bearer garbage', 'Basic abc', '', 'bearer ' + token, 'Bearer  ' + token, token])
             raw = rng.choice([json.dumps(body, ensure_ascii=False)] * 12 + ['{broken', '[]', 'null', '', '{"jsonrpc":"2.0","method":""}'])
             method = rng.choice(['POST'] * 15 + ['GET', 'post', 'PUT'])
             path = rng.choice(['/mcp'] * 20 + ['/mcp/', '/mcp/support-matrix', '/.well-known/oauth-authorization-server', '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp', '/nope', '/'])
@@ -7221,38 +7213,33 @@ class McpBrowserTests(PageCase):
         w = pswb_module()
         rng = random.Random(20261103)
         page = self.page()
-        scripts = [self.script(rng, 70, [f'sess-{i}' for i in range(1, 6)]) for _ in range(120)]
-        got = page.evaluate("""scripts => scripts.map(script => { let n = 0; const routes = new pswbMcp.McpRoutes(new pswbMcp.McpFoundation(() => 'sess-' + (++n)), {clock: () => 1789387200});
+        scripts = [self.script(rng, 70) for _ in range(120)]
+        got = page.evaluate("""scripts => scripts.map(script => { const routes = new pswbMcp.McpRoutes(new pswbMcp.McpFoundation(), {clock: () => 1789387200});
             return script.map(r => routes.handle(r.method, r.path, r.headers, r.body)) })""", scripts)
-        statuses, nonempty = {}, 0
+        statuses = {}
         for script, answers in zip(scripts, got):
-            counter = iter(range(1, 10 ** 6))
-            routes = w.McpRoutes(w.McpFoundation(lambda: f'sess-{next(counter)}'), clock=lambda: self.NOW)
+            routes = w.McpRoutes(w.McpFoundation(), clock=lambda: self.NOW)
             for request, seen in zip(script, answers):
                 expected = routes.handle(request['method'], request['path'], request['headers'], request['body'])
                 self.assertEqual(seen, expected, request)
                 key = None if expected is None else expected['status']
                 statuses[key] = statuses.get(key, 0) + 1
-                nonempty += bool(routes.handler.sessions)
         for status in (200, 202, 400, 401, 403, 404, 405):
             self.assertGreater(statuses.get(status, 0), 20, (status, statuses))
-        self.assertGreater(nonempty, 2000, 'sessions get opened often enough for the legacy paths to be reached')
 
-    def test_the_in_process_transport_and_the_client_demos_agree(self):
+    def test_the_in_process_transport_and_the_client_demo_agrees(self):
         w = pswb_module()
         page = self.page()
-        got = page.evaluate("""() => { const out = {}; for (const which of ['legacy', 'modern']) for (const kind of ['routes', 'foundation']) { let n = 0;
-            const handler = new pswbMcp.McpFoundation(() => 'sess-' + (++n)), transport = kind === 'routes' ? pswbMcp.mcpInProcess(new pswbMcp.McpRoutes(handler)) : pswbMcp.mcpFoundationTransport(handler),
-            client = new pswbMcp.McpClient(transport, 'cn', 'cv'); out[which + ':' + kind] = which === 'legacy' ? client.runEchoDemo('ünï 😀') : client.runModernEchoDemo('ünï 😀') } return out }""")
-        for which in ('legacy', 'modern'):
-            for kind in ('routes', 'foundation'):
-                counter = iter(range(1, 100))
-                handler = w.McpFoundation(lambda: f'sess-{next(counter)}')
-                transport = w.mcp_in_process(w.McpRoutes(handler)) if kind == 'routes' else w.mcp_foundation_transport(handler)
-                client = w.McpClient(transport, 'cn', 'cv')
-                expected = client.run_echo_demo('ünï 😀') if which == 'legacy' else client.run_modern_echo_demo('ünï 😀')
-                self.assertEqual(got[f'{which}:{kind}'], expected)
-                self.assertTrue(expected['ok'])
+        got = page.evaluate("""() => { const out = {}; for (const kind of ['routes', 'foundation']) {
+            const handler = new pswbMcp.McpFoundation(), transport = kind === 'routes' ? pswbMcp.mcpInProcess(new pswbMcp.McpRoutes(handler)) : pswbMcp.mcpFoundationTransport(handler),
+            client = new pswbMcp.McpClient(transport, 'cn', 'cv'); out[kind] = client.runEchoDemo('ünï 😀') } return out }""")
+        for kind in ('routes', 'foundation'):
+            handler = w.McpFoundation()
+            transport = w.mcp_in_process(w.McpRoutes(handler)) if kind == 'routes' else w.mcp_foundation_transport(handler)
+            client = w.McpClient(transport, 'cn', 'cv')
+            expected = client.run_echo_demo('ünï 😀')
+            self.assertEqual(got[kind], expected)
+            self.assertTrue(expected['ok'])
 
     CANNED = [
         (200, {'mcp-session-id': 'sess-x'}, {'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': '2025-03-26'}}), (500, {'mcp-session-id': 'sess-x'}, {'jsonrpc': '2.0', 'id': 1, 'result': {}}),
@@ -7269,11 +7256,10 @@ class McpBrowserTests(PageCase):
         w = pswb_module()
         page = self.page()
         got = page.evaluate("""canned => canned.map(([status, headers, body]) => { const client = new pswbMcp.McpClient(() => ({status_code: status, headers, body}));
-            const init = client.initialize(), s1 = client.sessionId, pv = client.protocolVersion, second = client.listTools(), note = client.notifyInitialized(); return [init, s1, pv, second, note, client.sessionId] })""", self.CANNED)
+            return [client.listTools(), client.listTools(), client.ping()] })""", self.CANNED)
         for (status, headers, body), seen in zip(self.CANNED, got):
             client = w.McpClient(lambda h, b, status=status, headers=headers, body=body: {'status_code': status, 'headers': headers, 'body': body})
-            init = client.initialize()
-            expected = [init, client.session_id, client.protocol_version, client.list_tools(), client.notify_initialized(), client.session_id]
+            expected = [client.list_tools(), client.list_tools(), client.ping()]
             self.assertEqual(seen, expected, (status, headers, body))
 
     def test_header_names_pkce_session_ids_and_oauth_documents_equal_python(self):
@@ -7373,37 +7359,22 @@ class McpBrowserTests(PageCase):
 
     def test_the_page_sends_requests_to_its_own_server(self):
         page = self.page()
-        self.assertEqual(page.locator('[data-mcp-sessions]').inner_text(), '0 session(s) open on the in-page server.')
         send = lambda: page.locator('[data-mcp-send]').click()
-        page.locator('[data-mcp-template="initialize"]').click()
-        send()
-        self.assertEqual(page.locator('[data-mcp-http-status]').inner_text(), 'HTTP 200')
-        self.assertIn('mcp-session-id: ', page.locator('[data-mcp-out-headers]').inner_text())
-        self.assertIn('"protocolVersion": "2025-03-26"', page.locator('[data-mcp-out-body]').inner_text())
-        self.assertEqual(page.locator('[data-ui-mcp]').get_attribute('data-sessions'), '1')
-        session = page.locator('[data-mcp-out-headers]').inner_text().split('mcp-session-id: ')[1].splitlines()[0]
-        self.assertIn('Last: ' + session, page.locator('[data-mcp-sessions]').inner_text())
-        page.locator('[data-mcp-template="initialized"]').click()
-        self.assertIn('mcp-session-id: ' + session, page.locator('[data-mcp-headers]').input_value())
-        send()
-        self.assertEqual(page.locator('[data-mcp-http-status]').inner_text(), 'HTTP 202')
-        self.assertEqual(page.locator('[data-mcp-out-body]').inner_text(), '(empty)')
         page.locator('[data-mcp-template="toolsCall"]').click()
         send()
+        self.assertEqual(page.locator('[data-mcp-http-status]').inner_text(), 'HTTP 200')
         self.assertIn('"text": "hello"', page.locator('[data-mcp-out-body]').inner_text())
-        page.locator('[data-mcp-headers]').fill('')
+        self.assertIn('"resultType": "complete"', page.locator('[data-mcp-out-body]').inner_text())
         page.locator('[data-mcp-template="toolsList"]').click()
         page.locator('[data-mcp-headers]').fill('')
         send()
         self.assertEqual(page.locator('[data-mcp-http-status]').inner_text(), 'HTTP 400')
-        self.assertIn('session_required', page.locator('[data-mcp-out-body]').inner_text())
+        self.assertIn('MCP-Protocol-Version header is required', page.locator('[data-mcp-out-body]').inner_text())
         page.locator('[data-mcp-template="discover"]').click()
         send()
         self.assertEqual(page.locator('[data-mcp-http-status]').inner_text(), 'HTTP 200')
         self.assertIn('"resultType": "complete"', page.locator('[data-mcp-out-body]').inner_text())
-        page.locator('[data-mcp-template="modernCall"]').click()
-        send()
-        self.assertIn('"resultType": "complete"', page.locator('[data-mcp-out-body]').inner_text())
+        page.locator('[data-mcp-template="toolsCall"]').click()
         page.locator('[data-mcp-headers]').fill('mcp-protocol-version: 2026-07-28\nmcp-method: tools/call\nmcp-name: other')
         send()
         self.assertEqual(page.locator('[data-mcp-http-status]').inner_text(), 'HTTP 400')
@@ -7417,20 +7388,16 @@ class McpBrowserTests(PageCase):
         send()
         self.assertEqual(page.locator('[data-mcp-http-status]').inner_text(), 'HTTP 405')
         page.locator('[data-mcp-reset]').click()
-        self.assertEqual(page.locator('[data-mcp-sessions]').inner_text(), '0 session(s) open on the in-page server.')
+        self.assertEqual(page.locator('[data-mcp-http-status]').inner_text(), 'Server reset.')
 
-    def test_the_page_runs_both_demos(self):
+    def test_the_page_runs_the_demo(self):
         page = self.page()
         page.locator('[data-mcp-demo-text]').fill('ünï')
-        page.locator('[data-mcp-demo-legacy]').click()
-        self.assertEqual(page.locator('[data-mcp-demo-log] li').count(), 4)
-        self.assertIn('Demo finished: ok. Session ', page.locator('[data-mcp-demo-status]').inner_text())
-        self.assertIn('ünï', page.locator('[data-mcp-demo-log] li').nth(3).inner_text())
-        self.assertEqual(page.locator('[data-ui-mcp]').get_attribute('data-demo'), 'legacy:ok')
-        page.locator('[data-mcp-demo-modern]').click()
+        page.locator('[data-mcp-demo]').click()
         self.assertEqual(page.locator('[data-mcp-demo-log] li').count(), 3)
-        self.assertTrue(page.locator('[data-mcp-demo-status]').inner_text().endswith('No session.'))
-        self.assertEqual(page.locator('[data-ui-mcp]').get_attribute('data-demo'), 'modern:ok')
+        self.assertEqual(page.locator('[data-mcp-demo-status]').inner_text(), 'Demo finished: ok.')
+        self.assertIn('ünï', page.locator('[data-mcp-demo-log] li').nth(2).inner_text())
+        self.assertEqual(page.locator('[data-ui-mcp]').get_attribute('data-demo'), 'ok')
 
     def test_the_helpers_on_the_page(self):
         w = pswb_module()

@@ -3062,14 +3062,11 @@ class McpTests(unittest.TestCase):
     LEGACY, CURRENT = "2025-03-26", "2026-07-28"
     META = "io.modelcontextprotocol/protocolVersion"
 
-    def routes(self, session="sess-1", **kwargs):
-        return pysaiyanweboo.McpRoutes(pysaiyanweboo.McpFoundation(lambda: session), **kwargs)
+    def routes(self, **kwargs):
+        return pysaiyanweboo.McpRoutes(pysaiyanweboo.McpFoundation(), **kwargs)
 
     def post(self, routes, body, headers=None, method="POST", path="/mcp"):
         return routes.handle(method, path, headers or {}, json.dumps(body) if not isinstance(body, str) and body is not None else body)
-
-    def init_body(self, rid=1, version=None):
-        return {"jsonrpc": "2.0", "id": rid, "method": "initialize", "params": {"protocolVersion": version or self.LEGACY, "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}}}
 
     def modern_meta(self, version=None):
         return {self.META: version or self.CURRENT, "io.modelcontextprotocol/clientInfo": {"name": "test", "version": "0"}, "io.modelcontextprotocol/clientCapabilities": {}}
@@ -3187,54 +3184,35 @@ class McpTests(unittest.TestCase):
         self.assertEqual(pysaiyanweboo.bearer_inspect("Bearer " + ".".join(no_exp), "a", now)["status"], "ok", "no exp: no expiry")
 
     # --- Foundation handler
-    def initialize(self, handler, params=None, rid=1):
-        request = pysaiyanweboo.rpc_request("initialize", id=rid, params=params if params is not None else {"protocolVersion": self.LEGACY, "capabilities": {}, "clientInfo": {"name": "test", "version": "0"}})
-        return handler.handle_rpc(request)
-
-    def test_the_session_flow_initialize_list_call(self):
-        handler = pysaiyanweboo.McpFoundation(lambda: "sess-1")
-        response, session = self.initialize(handler)
-        self.assertEqual((session, response["result"]["protocolVersion"]), ("sess-1", self.LEGACY))
-        listed, _ = handler.handle_rpc(pysaiyanweboo.rpc_request("tools/list", id=2), "sess-1")
+    def test_the_modern_flow_discover_list_call(self):
+        handler = pysaiyanweboo.McpFoundation()
+        meta = {"_meta": self.modern_meta()}
+        discover = handler.handle_rpc(pysaiyanweboo.rpc_request("server/discover", id=1, params=meta))
+        self.assertEqual((discover["result"]["resultType"], discover["result"]["protocolVersions"]), ("complete", [self.CURRENT]))
+        listed = handler.handle_rpc(pysaiyanweboo.rpc_request("tools/list", id=2, params=meta))
         self.assertTrue(listed["result"]["tools"])
-        called, _ = handler.handle_rpc(pysaiyanweboo.rpc_request("tools/call", id=3, params={"name": "echo", "arguments": {"text": "hi"}}), "sess-1")
+        self.assertEqual((listed["result"]["ttlMs"], listed["result"]["cacheScope"]), (60000, "private"))
+        called = handler.handle_rpc(pysaiyanweboo.rpc_request("tools/call", id=3, params={"name": "echo", "arguments": {"text": "hi"}, **meta}))
         self.assertEqual(called["result"]["content"][0]["text"], "hi")
         self.assertEqual(called["result"]["isError"], False)
+        self.assertEqual(handler.handle_rpc(pysaiyanweboo.rpc_request("initialize", id=4, params=meta))["error"]["code"], pysaiyanweboo.RPC_METHOD_NOT_FOUND)
 
-    def test_an_unsupported_client_version_negotiates_down_to_the_pin(self):
-        response, session = self.initialize(pysaiyanweboo.McpFoundation(lambda: "sess-1"), {"protocolVersion": "1999-01-01", "capabilities": {}, "clientInfo": {"name": "x", "version": "0"}})
-        self.assertEqual((response["result"]["protocolVersion"], session), (self.LEGACY, "sess-1"))
-
-    def test_initialize_rejects_missing_and_malformed_fields_without_a_session(self):
-        info = {"name": "x", "version": "0"}
-        v = self.LEGACY
-        cases = [{"capabilities": {}, "clientInfo": info}, {"protocolVersion": 20250326, "capabilities": {}, "clientInfo": info}, {"protocolVersion": "", "capabilities": {}, "clientInfo": info},
-                 {"protocolVersion": v, "clientInfo": info}, {"protocolVersion": v, "capabilities": "nope", "clientInfo": info}, {"protocolVersion": v, "capabilities": {}},
-                 {"protocolVersion": v, "capabilities": {}, "clientInfo": "nope"}, {"protocolVersion": v, "capabilities": {}, "clientInfo": {}},
-                 {"protocolVersion": v, "capabilities": {}, "clientInfo": {"version": "0"}}, {"protocolVersion": v, "capabilities": {}, "clientInfo": {"name": "x"}},
-                 {"protocolVersion": v, "capabilities": {}, "clientInfo": {"name": "", "version": "0"}}, {"protocolVersion": v, "capabilities": {}, "clientInfo": {"name": "x", "version": ""}},
-                 {"protocolVersion": v, "capabilities": {}, "clientInfo": {"name": 1, "version": "0"}}, {"protocolVersion": v, "capabilities": {}, "clientInfo": {"name": "x", "version": 2}}, "nope", None]
-        for params in cases:
-            handler = pysaiyanweboo.McpFoundation(lambda: "sess-1")
-            response, session = handler.handle_rpc(pysaiyanweboo.rpc_request("initialize", id=1, params=params))
-            self.assertEqual((response["error"]["code"], session, handler.session("sess-1")), (pysaiyanweboo.RPC_INVALID_PARAMS, None, None), params)
-
-    def test_requests_that_need_a_session_say_so(self):
-        handler = pysaiyanweboo.McpFoundation(lambda: "sess-1")
-        no_session, _ = handler.handle_rpc(pysaiyanweboo.rpc_request("tools/list", id=1))
-        self.assertEqual(no_session["error"]["code"], pysaiyanweboo.RPC_SESSION_REQUIRED)
-        initialized, _ = handler.handle_rpc(pysaiyanweboo.rpc_request("notifications/initialized"))
-        self.assertEqual(initialized["error"]["code"], pysaiyanweboo.RPC_SESSION_REQUIRED)
-        unknown, returned = handler.handle_rpc(pysaiyanweboo.rpc_request("ping", id=2), "nope")
-        self.assertEqual((unknown["error"]["code"], returned), (pysaiyanweboo.RPC_SESSION_INVALID, "nope"))
-        self.initialize(handler)
-        for request in (pysaiyanweboo.rpc_request("resources/list", id=2), pysaiyanweboo.rpc_request("prompts/get", id=3, params={"name": "greet"}), pysaiyanweboo.rpc_request("ping", id=4),
-                        pysaiyanweboo.rpc_request("notifications/initialized"), pysaiyanweboo.rpc_request("resources/read", id=5, params={"uri": "demo://readme"})):
-            self.assertNotIn("error", handler.handle_rpc(request, "sess-1")[0], request)
-        self.assertEqual(handler.handle_rpc(pysaiyanweboo.rpc_request("ping", id=4), "sess-1")[0]["result"], {})
-        for bad in (pysaiyanweboo.rpc_request("tools/call", id=6, params={"name": "nope"}), pysaiyanweboo.rpc_request("tools/call", id=6, params={"name": "echo", "arguments": {"text": 5}}),
-                    pysaiyanweboo.rpc_request("tools/call", id=6, params={"name": "echo"}), pysaiyanweboo.rpc_request("resources/read", id=6, params={"uri": "x"}), pysaiyanweboo.rpc_request("prompts/get", id=6, params={"name": "x"})):
-            self.assertEqual(handler.handle_rpc(bad, "sess-1")[0]["error"]["code"], pysaiyanweboo.RPC_INVALID_PARAMS, bad)
+    def test_requests_need_the_current_meta(self):
+        handler = pysaiyanweboo.McpFoundation()
+        bare = handler.handle_rpc(pysaiyanweboo.rpc_request("tools/list", id=1))
+        self.assertEqual((bare["error"]["code"], bare["error"]["data"]), (pysaiyanweboo.RPC_UNSUPPORTED_VERSION, {"supported": [self.CURRENT], "requested": None}))
+        old = handler.handle_rpc(pysaiyanweboo.rpc_request("tools/list", id=1, params={"_meta": self.modern_meta(self.LEGACY)}))
+        self.assertEqual((old["error"]["code"], old["error"]["data"]["requested"]), (pysaiyanweboo.RPC_UNSUPPORTED_VERSION, self.LEGACY))
+        meta = {"_meta": self.modern_meta()}
+        for request in (pysaiyanweboo.rpc_request("resources/list", id=2, params=meta), pysaiyanweboo.rpc_request("prompts/get", id=3, params={"name": "greet", **meta}),
+                        pysaiyanweboo.rpc_request("ping", id=4, params=meta), pysaiyanweboo.rpc_request("resources/read", id=5, params={"uri": "demo://readme", **meta})):
+            self.assertNotIn("error", handler.handle_rpc(request), request)
+        self.assertEqual(handler.handle_rpc(pysaiyanweboo.rpc_request("ping", id=4, params=meta))["result"], {"resultType": "complete"})
+        self.assertEqual(handler.handle_rpc(pysaiyanweboo.rpc_request("notifications/initialized", params=meta))["result"], None)
+        for bad in (pysaiyanweboo.rpc_request("tools/call", id=6, params={"name": "nope", **meta}), pysaiyanweboo.rpc_request("tools/call", id=6, params={"name": "echo", "arguments": {"text": 5}, **meta}),
+                    pysaiyanweboo.rpc_request("tools/call", id=6, params={"name": "echo", **meta}), pysaiyanweboo.rpc_request("resources/read", id=6, params={"uri": "x", **meta}),
+                    pysaiyanweboo.rpc_request("prompts/get", id=6, params={"name": "x", **meta})):
+            self.assertEqual(handler.handle_rpc(bad)["error"]["code"], pysaiyanweboo.RPC_INVALID_PARAMS, bad)
 
     def test_default_session_ids_are_high_entropy_and_do_not_repeat(self):
         ids = [pysaiyanweboo.mcp_session_id() for _ in range(20)]
@@ -3244,48 +3222,34 @@ class McpTests(unittest.TestCase):
         seeded = pysaiyanweboo.mulberry32(5)
         self.assertEqual(pysaiyanweboo.mcp_session_id(seeded.__next__), pysaiyanweboo.mcp_session_id(pysaiyanweboo.mulberry32(5).__next__))
         self.assertEqual(len(pysaiyanweboo.mcp_session_id(seeded.__next__, 5)), 7)
-        handler = pysaiyanweboo.McpFoundation()
-        a = self.initialize(handler)[1]
-        b = self.initialize(handler)[1]
-        self.assertNotEqual(a, b)
-        self.assertEqual(sorted(handler.sessions), sorted([a, b]))
 
-    # --- HTTP routes: sessions, Origin, auth, discovery
-    def test_session_required_and_session_not_found(self):
-        routes = self.routes("sess-http")
-        missing = self.post(routes, {"jsonrpc": "2.0", "method": "notifications/initialized"})
-        self.assertEqual((missing["status"], missing["body"]["error"]), (400, "session_required"))
-        unknown = self.post(routes, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, {"mcp-session-id": "nope"})
-        self.assertEqual((unknown["status"], unknown["body"]["error"]), (404, "session_not_found"))
-        legacy = self.post(routes, {"jsonrpc": "2.0", "id": 6, "method": "tools/list"})
-        self.assertEqual((legacy["status"], legacy["body"]["error"]), (400, "session_required"))
+    # --- HTTP routes: Origin, auth, discovery
 
     def test_origin_allowed_rejected_and_absent(self):
-        routes = self.routes("sess-http")
-        init = self.post(routes, self.init_body())
-        self.assertEqual(init["status"], 200)
-        session = init["headers"]["mcp-session-id"]
-        listed = {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}
-        self.assertEqual(self.post(routes, listed, {"mcp-session-id": session, "origin": "http://127.0.0.1:8787"})["status"], 200)
-        self.assertEqual(self.post(routes, listed, {"mcp-session-id": session, "origin": "http://localhost:8787"})["status"], 200)
-        rejected = self.post(routes, {**listed, "id": 3}, {"mcp-session-id": session, "origin": "https://evil.example"})
+        routes = self.routes()
+        discover = {"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": self.modern_meta()}}
+        headers = self.modern_headers("server/discover")
+        self.assertEqual(self.post(routes, discover, {**headers, "origin": "http://127.0.0.1:8787"})["status"], 200)
+        self.assertEqual(self.post(routes, discover, {**headers, "origin": "http://localhost:8787"})["status"], 200)
+        rejected = self.post(routes, {**discover, "id": 3}, {**headers, "origin": "https://evil.example"})
         self.assertEqual((rejected["status"], rejected["body"]), (403, {"error": "origin_forbidden", "origin": "https://evil.example"}))
-        self.assertEqual(self.post(routes, {"jsonrpc": "2.0", "method": "notifications/initialized"}, {"mcp-session-id": session})["status"], 202)
-        self.assertEqual(self.post(routes, {"jsonrpc": "2.0", "method": "notifications/initialized"}, {"mcp-session-id": session, "ORIGIN": "https://evil.example"})["status"], 403, "header names ignore case")
+        note = {"jsonrpc": "2.0", "method": "notifications/initialized", "params": {"_meta": self.modern_meta()}}
+        self.assertEqual(self.post(routes, note, self.modern_headers("notifications/initialized"))["status"], 202)
+        self.assertEqual(self.post(routes, note, {**self.modern_headers("notifications/initialized"), "ORIGIN": "https://evil.example"})["status"], 403, "header names ignore case")
 
     def test_bearer_invalid_expired_or_for_another_audience_is_401_or_403(self):
-        routes = self.routes("sess-auth", expected_audience="http://127.0.0.1:8787/mcp", clock=lambda: 1789387200)
-        session = self.post(routes, self.init_body())["headers"]["mcp-session-id"]
-        note = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+        routes = self.routes(expected_audience="http://127.0.0.1:8787/mcp", clock=lambda: 1789387200)
+        note = {"jsonrpc": "2.0", "method": "notifications/initialized", "params": {"_meta": self.modern_meta()}}
+        headers = self.modern_headers("notifications/initialized")
         token = lambda aud, exp: "Bearer " + pysaiyanweboo.demo_bearer_token(aud, exp)
-        expired = self.post(routes, note, {"mcp-session-id": session, "authorization": token("http://127.0.0.1:8787/mcp", 1577836800)})
+        expired = self.post(routes, note, {**headers, "authorization": token("http://127.0.0.1:8787/mcp", 1577836800)})
         self.assertEqual((expired["status"], expired["body"]["error"], expired["body"]["reason"]), (401, "unauthorized", {"reason": "expired"}))
-        wrong = self.post(routes, note, {"mcp-session-id": session, "authorization": token("http://evil.example/mcp", 4070908800)})
+        wrong = self.post(routes, note, {**headers, "authorization": token("http://evil.example/mcp", 4070908800)})
         self.assertEqual((wrong["status"], wrong["body"]["error"], wrong["body"]["reason"]), (403, "forbidden", {"reason": "wrong_audience"}))
-        self.assertEqual(self.post(routes, note, {"mcp-session-id": session, "authorization": "Bearer not-a-jwt"})["status"], 401)
-        ok = self.post(routes, note, {"mcp-session-id": session, "authorization": token("http://127.0.0.1:8787/mcp", 4070908800)})
+        self.assertEqual(self.post(routes, note, {**headers, "authorization": "Bearer garbage"})["status"], 401)
+        ok = self.post(routes, note, {**headers, "authorization": token("http://127.0.0.1:8787/mcp", 4070908800)})
         self.assertEqual(ok["status"], 202)
-        self.assertEqual(self.post(routes, note, {"mcp-session-id": session})["status"], 202, "no Authorization header: no gate")
+        self.assertEqual(self.post(routes, note, headers)["status"], 202, "no Authorization header: no gate")
 
     def test_discovery_follows_the_listen_port(self):
         routes = pysaiyanweboo.McpRoutes.for_port(9999)
@@ -3302,8 +3266,8 @@ class McpTests(unittest.TestCase):
             resource = routes.handle("GET", path, {}, None)
             self.assertEqual((resource["body"]["resource"], resource["body"]["authorization_servers"]), ("http://127.0.0.1:9999/mcp", ["http://127.0.0.1:9999"]), path)
         matrix = routes.handle("GET", "/mcp/support-matrix", {}, None)["body"]
-        self.assertEqual((matrix["specificationVersion"], matrix["currentOfficialVersion"], matrix["flutterWebInAppOAuthGuaranteed"], matrix["legacySseDefault"], matrix["legacyMcpEra"],
-                          matrix["currentOfficialEra"], matrix["implementsCurrentOfficial"]), (self.LEGACY, self.CURRENT, False, False, True, True, True))
+        self.assertEqual((matrix["specificationVersion"], matrix["currentOfficialVersion"], matrix["flutterWebInAppOAuthGuaranteed"],
+                          matrix["currentOfficialEra"], matrix["implementsCurrentOfficial"]), (self.CURRENT, self.CURRENT, False, True, True))
         self.assertIsNone(routes.handle("GET", "/nope", {}, None))
         not_post = routes.handle("GET", "/mcp", {}, None)
         self.assertEqual((not_post["status"], not_post["body"], not_post["headers"]), (405, {"error": "method_not_allowed"}, {"allow": "POST"}))
@@ -3317,10 +3281,10 @@ class McpTests(unittest.TestCase):
 
     # --- the current-official era
     def test_server_discover_and_modern_calls_need_no_session(self):
-        routes = self.routes("sess-modern")
+        routes = self.routes()
         discover = self.post(routes, {"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": self.modern_meta()}}, self.modern_headers("server/discover"))
         self.assertEqual((discover["status"], discover["body"]["result"]["resultType"], discover["headers"]["mcp-protocol-version"]), (200, "complete", self.CURRENT))
-        self.assertEqual(discover["body"]["result"]["protocolVersions"], [self.LEGACY, self.CURRENT])
+        self.assertEqual(discover["body"]["result"]["protocolVersions"], [self.CURRENT])
         self.assertNotIn("mcp-session-id", discover["headers"])
         listed = self.post(routes, {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {"_meta": self.modern_meta()}}, self.modern_headers("tools/list"))
         result = listed["body"]["result"]
@@ -3341,17 +3305,16 @@ class McpTests(unittest.TestCase):
         self.assertEqual(modern("resources/read", 72, {"uri": "demo://readme"}, "demo://readme")["resultType"], "complete")
         self.assertEqual(modern("prompts/get", 74, {"name": "greet"}, "greet")["resultType"], "complete")
         ping = self.post(routes, {"jsonrpc": "2.0", "id": 9, "method": "ping", "params": {"_meta": self.modern_meta()}}, self.modern_headers("ping"))
-        self.assertEqual((ping["status"], ping["body"]["error"]["code"]), (200, pysaiyanweboo.RPC_SESSION_REQUIRED), "ping has no modern form here: the routes answer 200 with the JSON-RPC error")
-        shaped = pysaiyanweboo.McpFoundation()._modern_or_session({"id": 1, "method": "x", "params": {"_meta": {self.META: self.CURRENT}}}, None, lambda _s: pysaiyanweboo.rpc_result(1, 5))
-        self.assertEqual(shaped[0]["result"], {"resultType": "complete", "value": 5})
+        self.assertEqual((ping["status"], ping["body"]["result"]), (200, {"resultType": "complete"}))
+        shaped = pysaiyanweboo.McpFoundation()._modern({"id": 1, "method": "x", "params": {"_meta": {self.META: self.CURRENT}}}, lambda: pysaiyanweboo.rpc_result(1, 5))
+        self.assertEqual(shaped["result"], {"resultType": "complete", "value": 5})
 
-    def test_a_modern_unknown_method_is_404_and_a_legacy_one_is_200(self):
-        routes = self.routes("sess-modern")
+    def test_an_unknown_method_is_404(self):
+        routes = self.routes()
         modern = self.post(routes, {"jsonrpc": "2.0", "id": 75, "method": "totally/unknown", "params": {"_meta": self.modern_meta()}}, self.modern_headers("totally/unknown"))
-        self.assertEqual((modern["status"], modern["body"]["error"]["code"]), (404, pysaiyanweboo.RPC_METHOD_NOT_FOUND))
-        session = self.post(routes, self.init_body())["headers"]["mcp-session-id"]
-        legacy = self.post(routes, {"jsonrpc": "2.0", "id": 84, "method": "totally/unknown"}, {"mcp-session-id": session})
-        self.assertEqual((legacy["status"], legacy["body"]["error"]["code"], legacy["headers"]["mcp-protocol-version"]), (200, pysaiyanweboo.RPC_METHOD_NOT_FOUND, self.LEGACY))
+        self.assertEqual((modern["status"], modern["body"]["error"]["code"], modern["headers"]["mcp-protocol-version"]), (404, pysaiyanweboo.RPC_METHOD_NOT_FOUND, self.CURRENT))
+        init = self.post(routes, {"jsonrpc": "2.0", "id": 84, "method": "initialize", "params": {"_meta": self.modern_meta()}}, self.modern_headers("initialize"))
+        self.assertEqual((init["status"], init["body"]["error"]["code"]), (404, pysaiyanweboo.RPC_METHOD_NOT_FOUND), "initialize went away with the legacy era")
 
     def modern_failure(self, headers, body, expect_status=400):
         out = self.post(self.routes(), body, headers)
@@ -3372,7 +3335,7 @@ class McpTests(unittest.TestCase):
         missing_method = self.modern_failure({"mcp-protocol-version": self.CURRENT}, discover(meta, 4))
         self.assertEqual((missing_method["code"], missing_method["message"]), (pysaiyanweboo.RPC_HEADER_MISMATCH, "Mcp-Method header is required"))
         unsupported = self.modern_failure(self.modern_headers("server/discover", version="2099-01-01"), discover(self.modern_meta("2099-01-01"), 5))
-        self.assertEqual((unsupported["code"], unsupported["data"]), (pysaiyanweboo.RPC_UNSUPPORTED_VERSION, {"supported": [self.LEGACY, self.CURRENT], "requested": "2099-01-01"}))
+        self.assertEqual((unsupported["code"], unsupported["data"]), (pysaiyanweboo.RPC_UNSUPPORTED_VERSION, {"supported": [self.CURRENT], "requested": "2099-01-01"}))
         mismatch = self.modern_failure(headers, discover(self.modern_meta(self.LEGACY), 81))
         self.assertEqual((mismatch["code"], mismatch["message"], mismatch["data"]), (pysaiyanweboo.RPC_HEADER_MISMATCH, "MCP-Protocol-Version does not match body _meta", {"header": self.CURRENT, "meta": self.LEGACY}))
         method_mismatch = self.modern_failure(self.modern_headers("tools/list"), discover(meta, 80))
@@ -3425,63 +3388,53 @@ class McpTests(unittest.TestCase):
         headers = pysaiyanweboo.mcp_streamable_headers(protocol_version=self.CURRENT, method="tools/call", name=unicode_name)
         self.assertEqual(headers["mcp-name"], encoded)
         self.assertEqual(list(headers), ["content-type", "accept", "mcp-protocol-version", "mcp-method", "mcp-name"])
-        legacy = pysaiyanweboo.mcp_streamable_headers(session_id="s", accept_event_stream=False)
-        self.assertEqual(legacy, {"content-type": "application/json", "accept": "application/json", "mcp-protocol-version": self.LEGACY, "mcp-session-id": "s"})
-        self.assertNotIn("mcp-session-id", pysaiyanweboo.mcp_streamable_headers(session_id=""))
+        plain = pysaiyanweboo.mcp_streamable_headers(accept_event_stream=False)
+        self.assertEqual(plain, {"content-type": "application/json", "accept": "application/json", "mcp-protocol-version": self.CURRENT})
+        self.assertEqual(pysaiyanweboo.mcp_streamable_headers()["accept"], "application/json, text/event-stream")
 
     # --- the client (mcp_integration_test.dart)
-    def test_both_echo_demos_over_the_handler_and_over_the_routes(self):
-        for make in (lambda: pysaiyanweboo.mcp_foundation_transport(pysaiyanweboo.McpFoundation()), lambda: pysaiyanweboo.mcp_in_process(self.routes("sess-demo"))):
-            legacy = pysaiyanweboo.McpClient(make()).run_echo_demo("ping")
-            self.assertEqual((legacy["ok"], bool(legacy["session_id"]), len(legacy["log"])), (True, True, 4))
-            self.assertEqual(legacy["last_response"]["result"]["content"][0]["text"], "ping")
-            modern = pysaiyanweboo.McpClient(make()).run_modern_echo_demo("modern-ping")
-            self.assertEqual((modern["ok"], modern["session_id"]), (True, None))
-            self.assertEqual(modern["last_response"]["result"]["content"][0]["text"], "modern-ping")
-            self.assertEqual(modern["last_response"]["result"]["resultType"], "complete")
-        self.assertEqual(pysaiyanweboo.McpClient(pysaiyanweboo.mcp_in_process(self.routes("sess-demo"))).run_echo_demo("x")["session_id"], "sess-demo")
-        client = pysaiyanweboo.McpClient(pysaiyanweboo.mcp_in_process(self.routes("sess-1")))
+    def test_the_echo_demo_over_the_handler_and_over_the_routes(self):
+        for make in (lambda: pysaiyanweboo.mcp_foundation_transport(pysaiyanweboo.McpFoundation()), lambda: pysaiyanweboo.mcp_in_process(self.routes())):
+            demo = pysaiyanweboo.McpClient(make()).run_echo_demo("ping")
+            self.assertEqual((demo["ok"], len(demo["log"])), (True, 3))
+            self.assertEqual(demo["last_response"]["result"]["content"][0]["text"], "ping")
+            self.assertEqual(demo["last_response"]["result"]["resultType"], "complete")
+        client = pysaiyanweboo.McpClient(pysaiyanweboo.mcp_in_process(self.routes()))
         client.run_echo_demo()
-        self.assertEqual((client.ping()["result"], client.list_resources()["result"]["resources"][0]["name"], client.list_prompts()["result"]["prompts"][0]["name"]), ({}, "README", "greet"))
+        self.assertEqual((client.ping()["result"], client.list_resources()["result"]["resources"][0]["name"], client.list_prompts()["result"]["prompts"][0]["name"]), ({"resultType": "complete"}, "README", "greet"))
+
+    def test_the_demo_stops_at_the_first_error(self):
+        def respond(headers, request):
+            if request["method"] == "tools/list":
+                return {"status_code": 500, "headers": {}, "body": {"error": "unexpected"}}
+            return {"status_code": 200, "headers": {}, "body": pysaiyanweboo.rpc_result(request["id"], {"resultType": "complete", "protocolVersions": [self.CURRENT], "capabilities": {}, "serverInfo": {}})}
+        result = pysaiyanweboo.McpClient(self.transport(respond)).run_echo_demo("nope")
+        self.assertFalse(result["ok"])
+        self.assertEqual(len(result["log"]), 2)
 
     def transport(self, responder):
         return lambda headers, body: responder(headers, pysaiyanweboo.rpc_request_parse(body))
 
-    def test_a_rejected_initialized_notification_stops_the_demo(self):
-        def respond(headers, request):
-            if request["method"] == "initialize":
-                return {"status_code": 200, "headers": {"mcp-session-id": "sess-reject-init"}, "body": pysaiyanweboo.rpc_result(request["id"], {"protocolVersion": self.LEGACY, "capabilities": {}, "serverInfo": {"name": "t", "version": "1"}})}
-            if request["method"] == "notifications/initialized":
-                return {"status_code": 404, "headers": {}, "body": {"error": "session_invalid"}}
-            return {"status_code": 500, "headers": {}, "body": {"error": "unexpected"}}
-        result = pysaiyanweboo.McpClient(self.transport(respond)).run_echo_demo("nope")
-        self.assertFalse(result["ok"])
-        self.assertTrue(any("rejected" in line for line in result["log"]))
-        self.assertEqual(len(result["log"]), 2)
-
-    def test_a_failed_initialize_does_not_keep_a_session_id(self):
-        failing = self.transport(lambda headers, request: {"status_code": 401, "headers": {"mcp-session-id": "should-not-keep"}, "body": pysaiyanweboo.rpc_result(request["id"], {"protocolVersion": self.LEGACY})})
-        client = pysaiyanweboo.McpClient(failing)
-        init = client.initialize()
-        self.assertEqual((init["error"]["code"], client.session_id), (pysaiyanweboo.RPC_UNAUTHORIZED, None))
-        lying = self.transport(lambda headers, request: {"status_code": 500, "headers": {"mcp-session-id": "sess-should-not-adopt"}, "body": pysaiyanweboo.rpc_result(request["id"], {"protocolVersion": self.LEGACY})})
-        client = pysaiyanweboo.McpClient(lying)
-        init = client.initialize()
-        self.assertEqual((init["error"]["code"], init["error"]["message"], client.session_id), (pysaiyanweboo.RPC_INTERNAL_ERROR, "HTTP 500 with result-shaped body", None))
+    def test_a_failed_request_is_a_failure_with_the_right_code(self):
+        failing = self.transport(lambda headers, request: {"status_code": 401, "headers": {}, "body": pysaiyanweboo.rpc_result(request["id"], {"protocolVersion": self.CURRENT})})
+        init = pysaiyanweboo.McpClient(failing).list_tools()
+        self.assertEqual(init["error"]["code"], pysaiyanweboo.RPC_UNAUTHORIZED)
+        lying = self.transport(lambda headers, request: {"status_code": 500, "headers": {}, "body": pysaiyanweboo.rpc_result(request["id"], {"protocolVersion": self.CURRENT})})
+        init = pysaiyanweboo.McpClient(lying).list_tools()
+        self.assertEqual((init["error"]["code"], init["error"]["message"]), (pysaiyanweboo.RPC_INTERNAL_ERROR, "HTTP 500 with result-shaped body"))
         forbidden = pysaiyanweboo.McpClient(self.transport(lambda headers, request: {"status_code": 403, "headers": {}, "body": {"error": "forbidden"}}))
-        self.assertEqual(forbidden.initialize()["error"]["code"], pysaiyanweboo.RPC_FORBIDDEN)
+        self.assertEqual(forbidden.list_tools()["error"]["code"], pysaiyanweboo.RPC_FORBIDDEN)
         plain = pysaiyanweboo.McpClient(self.transport(lambda headers, request: {"status_code": 502, "headers": {}, "body": {"error": {"nested": 1}}}))
-        self.assertEqual(plain.initialize()["error"]["message"], '{"nested":1}')
-        self.assertEqual(pysaiyanweboo.McpClient(self.transport(lambda headers, request: {"status_code": 200, "headers": {}, "body": "text"})).initialize()["error"]["message"], "unexpected transport body")
+        self.assertEqual(plain.list_tools()["error"]["message"], '{"nested":1}')
+        self.assertEqual(pysaiyanweboo.McpClient(self.transport(lambda headers, request: {"status_code": 200, "headers": {}, "body": "text"})).list_tools()["error"]["message"], "unexpected transport body")
 
     def test_a_malformed_json_rpc_error_becomes_a_failure_not_a_crash(self):
         for body in ({"jsonrpc": "2.0", "id": 1, "error": {"code": "-32603", "message": "x"}}, {"jsonrpc": "2.0", "id": 1, "error": {"code": -32603, "message": 42}},
                      {"jsonrpc": "2.0", "id": 1, "error": {"message": "x"}}, {"jsonrpc": "2.0", "id": 1, "error": {"code": -32603}}, {"jsonrpc": "2.0", "id": 99, "result": {}},
                      {"jsonrpc": "2.0", "id": 1}, {"jsonrpc": "1.0", "id": 1, "result": {}}):
-            client = pysaiyanweboo.McpClient(self.transport(lambda headers, request, body=body: {"status_code": 200, "headers": {"mcp-session-id": "sess-should-not-adopt"}, "body": body}))
-            init = client.initialize()
+            client = pysaiyanweboo.McpClient(self.transport(lambda headers, request, body=body: {"status_code": 200, "headers": {}, "body": body}))
+            init = client.list_tools()
             self.assertIn("invalid JSON-RPC response", init["error"]["message"], body)
-            self.assertIsNone(client.session_id)
 
     def test_notification_status_parity(self):
         modern = {"jsonrpc": "2.0", "method": "notifications/initialized", "params": {"_meta": self.modern_meta()}}
@@ -3491,31 +3444,27 @@ class McpTests(unittest.TestCase):
         self.assertEqual((unauthorized["status_code"], unauthorized["body"]["error"], unauthorized["body"]["message"], unauthorized["body"]["reason"]), (401, "unauthorized", "unauthorized", {"reason": "expired"}))
         forbidden = post(pysaiyanweboo.mcp_foundation_transport(pysaiyanweboo.McpFoundation(), {"status": "forbidden", "reason": "wrong_audience"}))
         self.assertEqual((forbidden["status_code"], forbidden["body"]["error"]), (403, "forbidden"))
-        rejected = post(pysaiyanweboo.mcp_foundation_transport(pysaiyanweboo.McpFoundation()))
-        self.assertEqual((rejected["status_code"], rejected["body"]["error"], rejected["body"]["code"]), (400, "notification_rejected", pysaiyanweboo.RPC_SESSION_REQUIRED))
-        transport = pysaiyanweboo.mcp_foundation_transport(pysaiyanweboo.McpFoundation(lambda: "sess-notif-ok"))
-        init = transport({}, json.dumps(self.init_body()))
-        session = init["headers"]["mcp-session-id"]
-        accepted = transport({"mcp-session-id": session}, json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}))
-        self.assertEqual((init["status_code"], accepted["status_code"], accepted["body"]), (200, 202, None))
+        accepted = post(pysaiyanweboo.mcp_foundation_transport(pysaiyanweboo.McpFoundation()))
+        self.assertEqual((accepted["status_code"], accepted["body"]), (202, None))
+        call = {"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "echo", "arguments": {}, "_meta": self.modern_meta()}}
+        rejected = pysaiyanweboo.mcp_foundation_transport(pysaiyanweboo.McpFoundation())(pysaiyanweboo.mcp_streamable_headers(protocol_version=self.CURRENT, method="tools/call", name="echo"), json.dumps(call))
+        self.assertEqual((rejected["status_code"], rejected["body"]["error"], rejected["body"]["code"]), (400, "notification_rejected", pysaiyanweboo.RPC_INVALID_PARAMS))
 
-    def test_the_foundation_transport_maps_session_errors_to_http_statuses(self):
+    def test_the_foundation_transport_ignores_origin_and_authorization(self):
         transport = pysaiyanweboo.mcp_foundation_transport(pysaiyanweboo.McpFoundation())
-        missing = transport({}, json.dumps({"jsonrpc": "2.0", "id": 1, "method": "totally/unknown"}))
-        self.assertEqual((missing["status_code"], missing["body"]["error"]), (400, "session_required"))
-        unknown = transport({"mcp-session-id": "no-such-session"}, json.dumps({"jsonrpc": "2.0", "id": 1, "method": "totally/unknown"}))
-        self.assertEqual((unknown["status_code"], unknown["body"]["error"]), (404, "session_not_found"))
-        ping = transport(pysaiyanweboo.mcp_streamable_headers(protocol_version=self.CURRENT, method="ping"), json.dumps({"jsonrpc": "2.0", "id": 9, "method": "ping", "params": {"_meta": self.modern_meta()}}))
-        self.assertEqual((ping["status_code"], ping["body"]["error"]["code"]), (400, pysaiyanweboo.RPC_SESSION_REQUIRED), "the in-process transport maps a session error to 400; the routes answer 200")
-        origin = transport({"origin": "https://evil.example"}, json.dumps(self.init_body()))
+        discover = {"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": self.modern_meta()}}
+        headers = self.modern_headers("server/discover")
+        origin = transport({**headers, "origin": "https://evil.example"}, json.dumps(discover))
         self.assertEqual(origin["status_code"], 200, "the in-process transport ignores Origin")
+        unknown = transport(self.modern_headers("totally/unknown"), json.dumps({"jsonrpc": "2.0", "id": 1, "method": "totally/unknown", "params": {"_meta": self.modern_meta()}}))
+        self.assertEqual((unknown["status_code"], unknown["body"]["error"]["code"]), (404, pysaiyanweboo.RPC_METHOD_NOT_FOUND))
         parse = transport({}, "{broken")
         self.assertEqual((parse["status_code"], parse["body"]["error"]["code"]), (400, pysaiyanweboo.RPC_PARSE_ERROR))
 
     def test_the_lab_exchange_wraps_the_routes(self):
-        routes = self.routes("sess-lab")
-        sent = pysaiyanweboo.mcp_exchange(routes, {"body": self.init_body()})
-        self.assertEqual((sent["status"], sent["headers"]["mcp-session-id"]), (200, "sess-lab"))
+        routes = self.routes()
+        sent = pysaiyanweboo.mcp_exchange(routes, {"headers": self.modern_headers("server/discover"), "body": {"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": self.modern_meta()}}})
+        self.assertEqual((sent["status"], sent["headers"]), (200, {"mcp-protocol-version": self.CURRENT}))
         self.assertEqual(pysaiyanweboo.mcp_exchange(routes, {"method": "GET", "path": "/nope"})["status"], 404)
         self.assertEqual(pysaiyanweboo.mcp_exchange(routes, {"method": "GET", "path": "/mcp"})["status"], 405)
         for bad in ({"headers": []}, {"headers": {"a": 1}}):
@@ -3524,7 +3473,7 @@ class McpTests(unittest.TestCase):
 
     def test_the_page_is_self_contained_and_in_the_index(self):
         html = pysaiyanweboo.component_document("mcp")
-        for needle in ("data-ui-mcp", "data-mcp-send", "data-mcp-template=\"toolsCall\"", "data-mcp-demo-legacy", "data-mcp-codec-in", "data-mcp-verifier", "data-mcp-auth", "data-mcp-meta", "aria-live=\"polite\""):
+        for needle in ("data-ui-mcp", "data-mcp-send", "data-mcp-template=\"toolsCall\"", "data-mcp-demo", "data-mcp-codec-in", "data-mcp-verifier", "data-mcp-auth", "data-mcp-meta", "aria-live=\"polite\""):
             self.assertIn(needle, html)
         self.assertEqual(html.count("<script"), 1)
         self.assertIn("examples/mcp-lab.html", pysaiyanweboo.example_pages())
