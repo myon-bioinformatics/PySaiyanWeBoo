@@ -26,6 +26,25 @@ JS uses native WebCrypto SHA256 (secure-context browser / Node);
 both implementations produce **exactly the same SPA1 string** for equal
 uncompressed bytes and equal ordered Unicode codepoints.
 
+## Optional file conversion CLI
+
+Without browser UI, the same small stdlib codec can be used on files.
+The input is always **bytes**; the output must be a new path (exclusive
+creation). CCCC profiles are loaded explicitly, with full SHA checks:
+
+~~~sh
+python -S scripts/spell_alphabet_cli.py encode input.bin spell.txt \
+  --profile ../CaChereCyCle/profiles/spell-mixed-v1.json
+
+python -S scripts/spell_alphabet_cli.py decode spell.txt restored.bin \
+  --profile ../CaChereCyCle/profiles/spell-mixed-v1.json
+~~~
+
+Or supply `--alphabet "あいうアイウ漢字😀🐉"` instead of a profile.
+The CLI makes no network requests. This is not encryption or a
+compression command and it does not replace Portfolio's existing spell
+settings save. Input is limited to 8192 original bytes per SPA1 frame.
+
 ## SPA1 framing
 
 `0x01 sentinel | ASCII "SPA1" | first 8 bytes of SHA256(alphabet UTF-8) |
