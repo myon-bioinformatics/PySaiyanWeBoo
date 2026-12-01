@@ -2948,7 +2948,7 @@ def guide_inputs(root: Any = ".") -> dict[str, Any]:
 def guide_site(page: Any, site: Any, *, repository: str | None = None, features: Any = None, features_config: Any = None,
                root: Any = ".", layouts: Any = None, log: Any = None, assets: Any = None, dir: str = "", brand: str | None = None,
                cacherecycle: Any = None, hosted_modules: bool = False, overlay: Path | str | None = None,
-               overlay_root: Path | str | None = None) -> list[Path]:
+               overlay_root: Path | str | None = None, model_output: Path | str | None = None) -> list[Path]:
     """📘 A repository's guide, the one the Pages workflow publishes, in one call (CLI: ``--page page.json --site DIR``): the page
     (``index.html``) and its spec (``guide.page.json``) under ``site``, everything decided as CI decides it, so it builds the same
     on a laptop.
@@ -2966,12 +2966,19 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
     ``vendor/pswb/js/`` next to the guide and import them from there. 🧪 ``overlay`` (a folder, not the site's) lays the guide's 型
     (``guide_model``) over the page just built (``page_overlay``) and writes ``overlay-<width>.png`` and ``overlay.md`` (a line
     ``- …`` each place they do not lie on each other, or ⚠️ why they could not be laid) there. BrowserTestKit serves the public tree
-    from ``overlay_root`` (default: ``site`` before ``dir`` is appended), including the guide's relative assets. Returns the files written."""
+    from ``overlay_root`` (default: ``site`` before ``dir`` is appended), including the guide's relative assets. ``model_output``
+    saves that same model HTML outside the site without opening a browser, after features, runbook results and generated tabs
+    are known. Later builders can finish the site before ``guide_overlay`` compares it, without building the guide twice.
+    Returns the files written."""
     page, root = Path(page), Path(root)
     overlay_root = Path(overlay_root) if overlay_root is not None else Path(site)
     site = Path(site) / dir if dir else Path(site)
     if dir and (dir.startswith("/") or ".." in Path(dir).parts):
         raise ValueError("dir is a folder inside the site")
+    if model_output is not None and not site.resolve().is_relative_to(overlay_root.resolve()):
+        raise ValueError("site must be inside overlay_root when saving a model")
+    if model_output is not None and Path(model_output).resolve().is_relative_to(overlay_root.resolve()):
+        raise ValueError("model_output must be outside the public site")
     for pair in assets or []:
         source, _, target = str(pair).partition("=")
         if not target:
@@ -3037,17 +3044,36 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
     for name, data in files.items():
         (site / name).write_bytes(data)
     written = [site / name for name in files]
-    if overlay is not None:                                             # 🧪 the 型 over the page just built; not laid is a finding too
-        try:
-            found = page_overlay(guide_model(spec, repository, module_base=module_base), site / "index.html",
-                                 site_root=overlay_root, pictures=overlay)
-        except Exception as exc:                                        # no Playwright, no Chromium: say so where the findings go
-            Path(overlay).mkdir(parents=True, exist_ok=True)
-            found = [f"⚠️ 重ねられない: {type(exc).__name__}: {str(exc).splitlines()[0] if str(exc) else ''}"]
-        report = Path(overlay) / "overlay.md"
-        report.write_text(f"## 🧪 型 × 実物: {spec['title']}\n\n" + ("".join(f"- {line}\n" for line in found) or "✅ 重なる\n"), encoding="utf-8")
-        written += sorted(Path(overlay).glob("overlay-*.png")) + [report]
+    if model_output is not None or overlay is not None:
+        model = guide_model(spec, repository, module_base=module_base)
+        if model_output is not None:
+            target = Path(model_output)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(model, encoding="utf-8")
+            written.append(target)
+        if overlay is not None:
+            guide_overlay(model, site / "index.html", site_root=overlay_root, output_dir=overlay, title=spec["title"])
+            written += sorted(Path(overlay).glob("overlay-*.png")) + [Path(overlay) / "overlay.md"]
     return written
+
+
+def guide_overlay(model: str, actual: Path, *, output_dir: Path | str, site_root: Path | str | None = None,
+                  title: str | None = None) -> list[str]:
+    """🧪 Compare an already built guide with a saved model, without regenerating HTML, assets or runbook results.
+    ``page_overlay`` serves the public tree through BrowserTestKit once; its findings (including unavailable browser tooling)
+    go to ``overlay.md`` beside ``overlay-<width>.png`` in ``output_dir``. Returns the findings for strict/report callers."""
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        found = page_overlay(model, actual, site_root=site_root, pictures=output_dir)
+    except Exception as exc:                                            # no Playwright, no Chromium: not laid is a finding too
+        found = [f"⚠️ 重ねられない: {type(exc).__name__}: {str(exc).splitlines()[0] if str(exc) else ''}"]
+    if title is None:
+        heading = re.search(r"<title\b[^>]*>(.*?)</title>", model, re.S | re.I)
+        title = unescape(re.sub(r"<[^>]+>", "", heading[1])) if heading else actual.name
+    (output_dir / "overlay.md").write_text(
+        f"## 🧪 型 × 実物: {title}\n\n" + ("".join(f"- {line}\n" for line in found) or "✅ 重なる\n"), encoding="utf-8")
+    return found
 
 
 def _guide_rank(part: dict) -> int:
@@ -11471,7 +11497,7 @@ CLI_ICONS = {
     "pattern_serve": "🛰️", "port": "🔢", "allow_origin": "🌐", "site": "🏗️", "theme_wall": "🎭", "css_bundle": "📦", "asset_base": "📁",
     "with_scripts": "📜", "with_remote_scripts": "📡", "embed_ui": "🧱", "module_mode": "⚙️", "trusted_html": "🔓", "sri": "🔐",
     "junit": "🧾", "previous": "⏮️", "flutter_events": "🐦", "to": "➡️", "run_tests": "▶️", "test_file": "📄", "report": "📋", "history": "🕘",
-    "receipt": "🧷", "ledger": "📒", "overlay": "🧪", "retry_failed": "🔁", "name_pattern": "🔎", "timeout": "⏱️", "expect_exit": "🚦", "output_dir": "📂",
+    "receipt": "🧷", "ledger": "📒", "overlay": "🧪", "model_output": "🧱", "overlay_model": "🧪", "retry_failed": "🔁", "name_pattern": "🔎", "timeout": "⏱️", "expect_exit": "🚦", "output_dir": "📂",
     "studio_render": "🖌️", "studio_heatmap": "🌡️", "studio_base64": "🔡", "format": "📐", "scale": "🔍", "data_uri": "📎", "output": "💾", "force": "♻️",
 }
 
@@ -25637,8 +25663,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--guide-dir", default="", help="guide subdirectory inside --site")
     parser.add_argument("--hosted-modules", action="store_true", help="with --page and --site: publish and import the guide's runbook modules")
     parser.add_argument("--run-steps", action="store_true", help="with --page: 🤖 run the runbook steps marked run: true here first and show what came out (see run_steps)")
-    parser.add_argument("--overlay", choices=("report", "strict"), help="with --page, --site and --output-dir: 🧪 lay the guide's 型 over the built guide (see guide_model, page_overlay) and write overlay-<width>.png and overlay.md there; strict exits 1 where they do not lie on each other, report only says so")
-    parser.add_argument("--overlay-root", type=Path, metavar="DIR", help="with --overlay: public root served by BrowserTestKit (default: --site); --site may be a guide subdirectory inside it")
+    parser.add_argument("--model-output", type=Path, metavar="FILE", help="with --page and --site: save the effective guide model HTML outside the public site without a browser, for --overlay-model after later builds")
+    parser.add_argument("--overlay-model", type=Path, metavar="FILE", help="with --site, --overlay and --output-dir: compare the existing index.html to this saved model without regenerating the guide or its assets")
+    parser.add_argument("--overlay", choices=("report", "strict"), help="with --page or --overlay-model, --site and --output-dir: 🧪 lay the guide's 型 over the built guide (see guide_model, page_overlay) and write overlay-<width>.png and overlay.md there; strict exits 1 where they do not lie on each other, report only says so")
+    parser.add_argument("--overlay-root", type=Path, metavar="DIR", help="with --overlay or --model-output: public root served by BrowserTestKit (default: --site); --site may be a guide subdirectory inside it, while the saved model stays outside")
     parser.add_argument("--component", metavar="NAME", help="print one component of COMPONENTS (a page by default; --part html, css, js or json)."
                         " A spec comes from --spec FILE (- for stdin), keyword arguments from --set KEY=VALUE (JSON values, else text); --component list names them")
     parser.add_argument("--spec", type=Path, metavar="FILE", help="with --component: the spec, the builder's first argument (- reads stdin)")
@@ -25716,6 +25744,42 @@ def main(argv: list[str] | None = None) -> int:
         if glyph and action.help and action.help is not argparse.SUPPRESS:
             action.help = _cli_glyph(glyph, sys.stdout) + action.help
     args = parser.parse_args(argv)
+    if args.model_output is not None and (not (args.page and args.site) or args.overlay_model is not None):
+        parser.error("--model-output requires --page and --site, without --overlay-model")
+    if args.overlay_model is not None:
+        if not (args.site and args.overlay and args.output_dir):
+            parser.error("--overlay-model requires --site, --overlay and --output-dir")
+        allowed = {"overlay_model", "site", "guide_dir", "overlay", "overlay_root", "output_dir"}
+        conflicts = [action.option_strings[-1] for action in parser._actions if action.option_strings and action.dest not in allowed
+                     and getattr(args, action.dest, action.default) != action.default]
+        if conflicts:
+            parser.error("--overlay-model cannot be combined with " + ", ".join(conflicts))
+        if args.command:
+            parser.error("unexpected arguments: " + " ".join(args.command))
+        if args.guide_dir and (args.guide_dir.startswith("/") or ".." in Path(args.guide_dir).parts):
+            parser.error("--guide-dir is a folder inside --site")
+        root = args.overlay_root or args.site
+        actual = args.site / args.guide_dir / "index.html"
+        if args.overlay_model.resolve().is_relative_to(root.resolve()) or args.output_dir.resolve().is_relative_to(root.resolve()):
+            parser.error("the saved model and overlay output must be outside the public site")
+        if not actual.resolve().is_relative_to(root.resolve()):
+            parser.error("--site must be inside --overlay-root")
+        try:
+            model = args.overlay_model.read_text(encoding="utf-8")
+            if not model.strip():
+                parser.error("--overlay-model must not be empty")
+            if not actual.is_file():
+                parser.error("--site must contain the already built index.html")
+            found = guide_overlay(model, actual, site_root=root, output_dir=args.output_dir)
+        except (OSError, ValueError, TypeError) as exc:
+            parser.error(str(exc))
+        for path in [*sorted(args.output_dir.glob("overlay-*.png")), args.output_dir / "overlay.md"]:
+            print(path)
+        for line in found:
+            _say("🧪", line)
+        return 1 if found and args.overlay == "strict" else 0
+    if args.overlay and not (args.page and args.site):
+        parser.error("--overlay requires --page and --site, or --overlay-model")
     if args.pattern_serve:
         return _bridge_main(parser, args)
     if args.port != PATTERN_BRIDGE_PORT or args.allow_origin:
@@ -25739,8 +25803,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.hosted_modules and not (args.page and args.site):
         parser.error("--hosted-modules requires --page and --site")
-    if args.overlay_root is not None and not (args.overlay and args.page and args.site):
-        parser.error("--overlay-root requires --overlay, --page and --site")
+    if args.overlay_root is not None and not (args.page and args.site and (args.overlay or args.model_output)):
+        parser.error("--overlay-root requires --page, --site and --overlay or --model-output")
     if args.page and args.site:                                           # 📘 the whole guide under DIR, as the Pages workflow builds it
         try:
             if args.brand:
@@ -25751,7 +25815,7 @@ def main(argv: list[str] | None = None) -> int:
             for path in guide_site(args.page, args.site, dir=args.guide_dir, repository=args.repository, features=args.features or None,
                                    features_config=args.features_config, layouts=json.loads(args.layouts.read_text(encoding="utf-8")) if args.layouts else None,
                                    log=sys.stderr, hosted_modules=args.hosted_modules, overlay=args.output_dir if args.overlay else None,
-                                   overlay_root=args.overlay_root):
+                                   overlay_root=args.overlay_root, model_output=args.model_output):
                 print(path)
         except (OSError, ValueError, KeyError, TypeError, SyntaxError) as exc:
             parser.error(str(exc))
