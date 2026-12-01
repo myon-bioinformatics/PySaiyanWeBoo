@@ -110,6 +110,11 @@ browser artifact, not a second canonical JS source tree. Tone's internal
 context/synthesis dependencies remain: this is a measured subset, not a proof of
 an absolute smallest possible synthesizer.
 
+`studio-audio.js`'s `createAudioPlayer(load, prepare, startTimeout, watch)` is the one player: it loads that
+subset on the first play, bounds the start, and stops cleanly. `watch = {position, end}` says where playback is
+(seconds since the first note, each frame; `null` when it stops) and calls `end()` once after the last note, so a
+page that lights the current part needs no player of its own.
+
 The shared entry creates Tone's timer clock on the first playback gesture so a host can disable workers. Two builds on Linux x86_64 / Node 26.13.1 produced identical JavaScript and licenses.
 
 | Tone 15.1.22 artifact | Bytes | gzip bytes |

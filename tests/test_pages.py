@@ -7338,7 +7338,7 @@ def test_the_overlay_rejects_an_ambiguous_or_outside_asset_root_before_launching
 
 
 def test_guide_model_output_keeps_effective_features_tabs_and_runbook_without_a_browser(tmp_path, monkeypatch):
-    """The saved model comes from the effective spec, even when guide.page.json retains the original input."""
+    """The saved model and published spec share the effective guide while the authored source stays unchanged."""
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".github/workflows").mkdir(parents=True)
     (tmp_path / ".github/workflows/ci.yml").write_text("name: CI\n", encoding="utf-8")
@@ -7353,7 +7353,8 @@ def test_guide_model_output_keeps_effective_features_tabs_and_runbook_without_a_
         {"type": "runbook", "id": "check", "books": [{"label": "Shell", "runbook": {"key": "check", "steps": [
             {"id": "once", "title": "Run once", "command": "printf x >> runs.txt; printf once", "run": True}]}}]}]}
     source = tmp_path / "guide.page.json"
-    source.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+    original = json.dumps(spec, ensure_ascii=False)
+    source.write_text(original, encoding="utf-8")
     public, model = tmp_path / "public root", tmp_path / "reference/model.html"
     argv = ["--page", str(source), "--site", str(public), "--guide-dir", "nested guide", "--features", str(module),
             "--repository", "example/widget", "--hosted-modules", "--model-output", str(model)]
@@ -7365,7 +7366,9 @@ def test_guide_model_output_keeps_effective_features_tabs_and_runbook_without_a_
     assert 'import {mount} from "./vendor/pswb/js/records.js";' in saved
     assert (tmp_path / "runs.txt").read_text() == "x"
     built = public / "nested guide"
-    assert (built / "guide.page.json").read_bytes() == source.read_bytes()
+    published = json.loads((built / "guide.page.json").read_text(encoding="utf-8"))
+    assert source.read_text(encoding="utf-8") == original
+    assert saved == ui.guide_model(published, "example/widget", module_base="./vendor/pswb")
     assert saved != ui.guide_model(spec, "example/widget", module_base="./vendor/pswb")
     assert not list(public.rglob("overlay*")) and not (built / "model.html").exists()
 

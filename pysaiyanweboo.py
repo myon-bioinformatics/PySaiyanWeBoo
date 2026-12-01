@@ -2950,8 +2950,9 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
                cacherecycle: Any = None, hosted_modules: bool = False, overlay: Path | str | None = None,
                overlay_root: Path | str | None = None, model_output: Path | str | None = None) -> list[Path]:
     """📘 A repository's guide, the one the Pages workflow publishes, in one call (CLI: ``--page page.json --site DIR``): the page
-    (``index.html``) and its spec (``guide.page.json``) under ``site``, everything decided as CI decides it, so it builds the same
-    on a laptop.
+    (``index.html``) and its effective spec (``guide.page.json``) under ``site``, everything decided as CI decides it, so it builds
+    the same on a laptop. The published spec includes generated features, tabs and runbook results even without an icon;
+    ``guide_model`` can read it for a later overlay without rebuilding or rerunning commands. The source spec is left unchanged.
 
     🧩 the 機能全一覧 reads ``features`` (Python files; ``["-"]``: none), the sources and invocations of ``features_config``, or, when
     neither is given, the repository's own module (``feature_modules``); 🤖 runbook steps marked ``run: true`` run in ``root`` first;
@@ -2990,8 +2991,7 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
             shutil.copy2(root / source, site / target)
     if brand:
         _brand_icons(brand, site, cacherecycle, root, log)
-    original = page.read_text(encoding="utf-8")
-    spec = json.loads(original)
+    spec = json.loads(page.read_text(encoding="utf-8"))
     if features and features_config:
         raise ValueError("give features or features_config, not both")
     if features_config:
@@ -3026,14 +3026,14 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
     if '"run": true' in json.dumps(spec):
         spec = run_steps(spec, cwd=root, log=log)
     site.mkdir(parents=True, exist_ok=True)
-    files = {"guide.page.json": original.encode("utf-8")}
+    files = {}
     icon = spec.get("icon")
     if isinstance(icon, str) and not (site / _spec_href(icon)).is_file():   # 📲 a laptop without the brand's icon builds the rest
         if log:
             print(f"📲 {icon} is not under {site}: no home-screen icons", file=log)
     elif isinstance(icon, str):
-        spec, made = home_screen(spec, site)
-        files = {**made, "guide.page.json": (json.dumps(spec, ensure_ascii=False, indent=2) + "\n").encode("utf-8")}
+        spec, files = home_screen(spec, site)
+    files["guide.page.json"] = (json.dumps(spec, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     module_base = "./vendor/pswb" if hosted_modules else None
     built = page_document(spec, layouts=layouts, module_base=module_base)
     if module_base is not None:
@@ -24971,7 +24971,7 @@ if(typeof document!=="undefined")bindTimeline();
 _JS["studio-audio.js"] = r"""
 export function audioPlan(text,bpm=120,unit=8){if(typeof text!=="string"||text.length>8192||!Number.isInteger(bpm)||bpm<30||bpm>300||![4,8].includes(unit))throw new Error("invalid notes or tempo");const tokens=text.split(/[ \t\r\n\f\v,]+/).filter(Boolean);if(!tokens.length||tokens.length>256)throw new Error("provide 1..256 notes");const duration=Math.floor((240000000+Math.floor(bpm*unit/2))/(bpm*unit)),natural={C:0,D:2,E:4,F:5,G:7,A:9,B:11};return tokens.map((s,i)=>{const m=/^([A-Ga-g])([#b♯♭]?)(-?[0-9])$/.exec(s);if(!m)throw new Error("invalid note");const letter=m[1].toUpperCase(),a=m[2],midi=(Number(m[3])+1)*12+natural[letter]+(["#","♯"].includes(a)?1:["b","♭"].includes(a)?-1:0);if(midi<0||midi>127)throw new Error("MIDI range");return{note:letter+a.replace("♯","#").replace("♭","b")+m[3],midi,start_us:i*duration,duration_us:duration}})}
 export function progressionNotes(key,progression,minor=false,octave=4){if(typeof progression!=="string"||progression.length>1024||!Number.isInteger(octave)||octave<0||octave>7)throw new Error("invalid progression");const music=globalThis.pswbStudio,chords=music.convertProgression(key,progression,minor),intervals={"triad":[0,4,7],m:[0,3,7],"6":[0,4,7,9],m6:[0,3,7,9],"7":[0,4,7,10],maj7:[0,4,7,11],m7:[0,3,7,10],"m7♭5":[0,3,6,10],sus2:[0,2,7],sus4:[0,5,7],add9:[0,4,7,14],add11:[0,4,7,17],dim:[0,3,6],dim7:[0,3,6,9],aug:[0,4,8]};if(!chords.length||chords.length>32)throw new Error("provide 1..32 chords");return chords.flatMap(c=>{const m=/^([A-G][♯♭]*)(.*)$/.exec(c);if(!m||!Object.hasOwn(intervals,m[2]||"triad"))throw new Error("unsupported chord");return intervals[m[2]||"triad"].map(i=>{const midi=(octave+1)*12+music.pitchClass(m[1])+i;if(midi>127)throw new Error("MIDI range");return music.noteForPitchClass?music.noteForPitchClass(midi,true)+String(Math.floor(midi/12)-1):["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"][midi%12]+String(Math.floor(midi/12)-1)})})}
-export function createAudioPlayer(load,prepare=()=>{},startTimeout=4000){let synth=null,token=0,cancel=()=>{};const stop=()=>{token++;cancel();cancel=()=>{};if(synth){synth.dispose();synth=null}};return{stop,async play(plan){stop();const mine=token,cancelled=new Promise(resolve=>{cancel=()=>resolve(null)});prepare();const operation=(async()=>{const tone=await load();if(mine!==token)return null;let timer;try{await Promise.race([tone.start(),cancelled,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error("audio start timeout")),startTimeout)})])}finally{clearTimeout(timer)}if(mine!==token)return null;synth=new tone.Synth({volume:-18,oscillator:{type:"sine"}}).toDestination();const now=tone.now()+0.05;for(const e of plan)synth.triggerAttackRelease(e.note,e.duration_us/1e6*0.85,now+e.start_us/1e6);return plan.length})();return Promise.race([operation,cancelled])}}}
+export function createAudioPlayer(load,prepare=()=>{},startTimeout=4000,watch={}){let synth=null,token=0,frame=0,watching=false,cancel=()=>{};const stop=()=>{token++;cancel();cancel=()=>{};if(watching){watching=false;cancelAnimationFrame(frame);watch.position?.(null)}if(synth){synth.dispose();synth=null}};return{stop,async play(plan){stop();const mine=token,cancelled=new Promise(resolve=>{cancel=()=>resolve(null)});prepare();const operation=(async()=>{const tone=await load();if(mine!==token)return null;let timer;try{await Promise.race([tone.start(),cancelled,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error("audio start timeout")),startTimeout)})])}finally{clearTimeout(timer)}if(mine!==token)return null;synth=new tone.Synth({volume:-18,oscillator:{type:"sine"}}).toDestination();const now=tone.now()+0.05;for(const e of plan)synth.triggerAttackRelease(e.note,e.duration_us/1e6*0.85,now+e.start_us/1e6);if(watch.position||watch.end){const clock=tone.getContext().rawContext,end=Math.max(0,...plan.map(e=>(e.start_us+e.duration_us)/1e6)),tick=()=>{if(mine!==token)return;const elapsed=clock.currentTime-now;if(elapsed>=end){stop();watch.end?.();return}if(elapsed>=0)watch.position?.(elapsed);frame=requestAnimationFrame(tick)};watching=true;frame=requestAnimationFrame(tick)}return plan.length})();return Promise.race([operation,cancelled])}}}
 export function bindAudio(root=document){for(const box of root.querySelectorAll("[data-ui-studio]")){const row=document.createElement("div");row.className="ui-studio-row";const play=document.createElement("button"),stop=document.createElement("button"),status=document.createElement("p");play.className=stop.className="ui-button";play.textContent="Play notes";stop.textContent="Stop audio";play.type=stop.type="button";play.dataset.audioPlay="";stop.dataset.audioStop="";status.setAttribute("role","status");status.dataset.audioStatus="";let engine=null;const player=createAudioPlayer(async()=>{engine=await import(new URL("../vendor/tone-studio.min.js",document.baseURI).href);return engine});play.onclick=async()=>{let plan;try{plan=audioPlan(box.querySelector("[data-notes]").value,Number(box.querySelector("[data-bpm]").value),Number(box.querySelector("[data-note-unit]").value))}catch(e){player.stop();if(engine)engine.getContext().rawContext.suspend().catch(()=>{});status.textContent="Check notes: "+e.message;return}play.disabled=true;try{const count=await player.play(plan);status.textContent=count?"Scheduled "+count+" notes":"Stopped"}catch(e){box.dataset.audioError=e.name+": "+e.message;box.dataset.audioState=engine?engine.getContext().state:"none";player.stop();if(engine)engine.getContext().rawContext.suspend().catch(()=>{});status.textContent="Audio is unavailable on this page."}finally{play.disabled=false}};stop.onclick=()=>{player.stop();if(engine)engine.getContext().rawContext.suspend().catch(()=>{});status.textContent="Stopped"};window.addEventListener("pagehide",()=>{player.stop();if(engine)engine.getContext().dispose()});const derive=document.createElement("button");derive.className="ui-button";derive.type="button";derive.textContent="Use progression as notes";derive.dataset.progressionNotes="";derive.onclick=()=>{try{box.querySelector("[data-notes]").value=progressionNotes(box.querySelector("[data-key]").value,box.querySelector("[data-prog]").value,box.querySelector('input[name="studio-mode"]:checked').value==="Minor").join(" ");box.querySelector("[data-notes]").dispatchEvent(new Event("input"));status.textContent="Progression converted to notes"}catch(e){status.textContent=e.message}};row.append(derive,play,stop);box.append(row,status)}}
 if(typeof document!=="undefined")bindAudio();
 """
