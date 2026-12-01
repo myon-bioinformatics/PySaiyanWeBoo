@@ -1082,6 +1082,131 @@ class RunbookBrowserTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+class PylabRecoveryBrowserTests(unittest.TestCase):
+    """Public pylab and a real module Worker, Pyodide and Plotly: failed startup stays stopped until 「適用」.
+
+    CHAT_MIRROR uses Portfolio's existing mirror layout (pyodide/* and plotly/plotly.min.js); without it the same
+    runtime assets come from jsDelivr. No Worker, Python function or plot renderer is replaced with a stand-in.
+    """
+
+    RUNTIME = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/'
+    LAB = '''import json
+
+ticks = 0
+definition = ""
+
+def view(*args):
+    return json.dumps({"figures": [{"data": [{"type": "scatter", "x": [0], "y": [ticks], "mode": "markers"}],
+                                   "layout": {"title": {"text": "Python recovery"}}}],
+                       "status": f"tick {ticks}: {definition}", "details": "", "items": [["tank", "Tank"]],
+                       "focus": "tank", "knobs": [], "text": definition})
+
+def load(text):
+    global ticks, definition
+    if text == "invalid":
+        raise ValueError("initial definition rejected")
+    ticks, definition = 0, text
+    return view()
+
+def tick(amount=1):
+    global ticks
+    ticks += amount
+    return view()
+'''
+
+    @classmethod
+    def setUpClass(cls):
+        cls.browser = ui.launch_chromium(sync_playwright().start())
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+
+    def lab_page(self, fault):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        definition = 'invalid' if fault == 'load' else 'valid'
+        document = ui.component_document('pylab', sources='python.json', module='lab', pyodide=self.RUNTIME,
+                                         presets=[{'label': 'Recovery', 'text': definition}])
+        (root / 'lab.html').write_text(document, encoding='utf-8')
+        (root / 'python.json').write_text(json.dumps({'lab.py': self.LAB}), encoding='utf-8')
+        server, origin = serve_directory(root)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        context = self.browser.new_context(viewport={'width': 640, 'height': 960})
+        self.addCleanup(context.close)
+        mirror = Path(os.environ['CHAT_MIRROR']) if os.environ.get('CHAT_MIRROR') else None
+        requests = {'plotly': 0, 'pyodide': 0}
+        types = {'.mjs': 'text/javascript', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json'}
+
+        def asset(route):
+            url = route.request.url
+            if url == ui.PLOTLY_JS_URL:
+                requests['plotly'] += 1
+                if fault == 'plotly' and requests['plotly'] == 1:
+                    return route.abort('failed')
+                relative = Path('plotly/plotly.min.js')
+            elif url.startswith(self.RUNTIME):
+                name = url.removeprefix(self.RUNTIME).split('?')[0]
+                if name == 'pyodide.mjs':
+                    requests['pyodide'] += 1
+                    if fault == 'boot' and requests['pyodide'] == 1:
+                        return route.abort('failed')
+                relative = Path('pyodide') / name
+            else:
+                return route.abort('blockedbyclient')
+            if mirror:
+                return route.fulfill(path=str(mirror / relative), content_type=types.get(relative.suffix, 'application/octet-stream'),
+                                     headers={'Access-Control-Allow-Origin': '*'})
+            return route.continue_()
+
+        context.route('https://**/*', asset)
+        page = context.new_page()
+        errors = []
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        self.addCleanup(lambda: self.assertEqual(errors, []))
+        page.goto(origin + '/lab.html')
+        expect(page.locator('[data-ui-pylab]')).to_have_attribute('aria-busy', 'false', timeout=60_000)
+        expect(page.locator('[data-ui-pylab][data-pylab-ready]')).to_have_count(0)
+        expect(page.locator('[data-pylab-step]')).to_be_disabled()
+        expect(page.locator('[data-pylab-run]')).to_be_disabled()
+        page.locator('details').filter(has=page.locator('[data-pylab-load]')).locator('summary').click()
+        return page, requests
+
+    def apply_and_tick(self, page):
+        expect(page.locator('[data-pylab-load]')).to_be_enabled()
+        page.locator('[data-pylab-load]').click()
+        page.wait_for_selector('[data-ui-pylab][data-pylab-ready]', state='attached', timeout=60_000)
+        expect(page.locator('[data-pylab-status]')).to_have_text('tick 0: valid')
+        expect(page.locator('[data-pylab-figures] .point')).to_have_count(1)
+        self.assertRegex(page.evaluate('Plotly.version'), r'^\d+\.\d+\.\d+')
+        page.locator('[data-pylab-step]').click()
+        expect(page.locator('[data-pylab-status]')).to_have_text('tick 1: valid')
+        self.assertEqual(page.locator('[data-pylab-figures] > div').evaluate('el => el.data[0].y'), [1])
+        expect(page.locator('[data-ui-pylab]')).to_have_attribute('aria-busy', 'false')
+
+    def test_plotly_initial_request_failure_retries_on_explicit_apply(self):
+        page, requests = self.lab_page('plotly')
+        expect(page.locator('[data-pylab-status]')).to_contain_text('plotly.js')
+        self.assertEqual(page.evaluate('typeof Plotly'), 'undefined')
+        self.apply_and_tick(page)
+        self.assertEqual(requests, {'plotly': 2, 'pyodide': 1})
+
+    def test_python_boot_failure_retries_on_explicit_apply(self):
+        page, requests = self.lab_page('boot')
+        expect(page.locator('[data-pylab-status]')).to_contain_text('「適用」')
+        self.apply_and_tick(page)
+        self.assertEqual(requests, {'plotly': 1, 'pyodide': 2})
+
+    def test_python_load_failure_requires_a_valid_definition_and_explicit_apply(self):
+        page, requests = self.lab_page('load')
+        expect(page.locator('[data-pylab-status]')).to_contain_text('initial definition rejected')
+        page.locator('[data-pylab-text]').fill('valid')
+        self.apply_and_tick(page)
+        self.assertEqual(requests, {'plotly': 1, 'pyodide': 2})
+
+
 AUDIT_ROWS = [('Aoi', '失敗', 'pins'), ('Ironmate', '成功', '—'), ('markdown', '実行中', 'pages'), ('olnm', '成功', 'guide'), ('xprobe', '失敗', 'lock')]
 AUDIT_STATES = (('fail', '失敗'), ('pass', '成功'), ('running', '実行中'))
 

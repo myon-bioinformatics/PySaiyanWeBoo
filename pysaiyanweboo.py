@@ -7279,8 +7279,9 @@ export function startTask(run, {timeoutMs} = {}) {
 
 /** Match [id, ...payload] requests with [id, error, value] replies. A cancelled or
  * expired request stops the worker, since its synchronous work cannot observe an
- * AbortSignal. The caller can create a fresh worker and initialise it explicitly. */
-export function workerClient(worker, {timeoutMs = 60000} = {}) {
+ * AbortSignal. onClose(reason) runs once after the worker is stopped. The caller
+ * can create a fresh worker and initialise it explicitly. */
+export function workerClient(worker, {timeoutMs = 60000, onClose} = {}) {
   const pending = new Map();
   let sequence = 0, stopped = null;
   const finish = (id, error, value) => {
@@ -7299,6 +7300,7 @@ export function workerClient(worker, {timeoutMs = 60000} = {}) {
     worker.removeEventListener("messageerror", failure);
     for (const id of pending.keys()) finish(id, stopped);
     worker.terminate();
+    onClose?.(stopped);
   };
   const message = ({data}) => {
     if (Array.isArray(data)) finish(data[0], data[1], data[2]);
@@ -7350,7 +7352,7 @@ export const PYTHON_ROOM = "(" + (() => { let mod; onmessage = async ({data: [n,
  * worker died (an error, an unreadable message, a call past its deadline) — not when the page closes it. ``ready``: booted and alive. */
 export function pythonRoom({runtime, sources, module, setup = null, Worker = globalThis.Worker, bootMs = 180000, onLost} = {}) {
   let client = null, booted = null, booting = null;
-  const lose = (lost, error) => { if (lost !== client) return; client = null; booted = null; onLost?.(error); };
+  const lose = (lost, error) => { if (lost !== client) return; client = null; booted = null; booting = null; onLost?.(error); };
   return {
     boot() {
       if (booted && client && !client.closed) return Promise.resolve(booted);
@@ -7361,10 +7363,7 @@ export function pythonRoom({runtime, sources, module, setup = null, Worker = glo
         if (booting !== attempt) throw stopped();
         url = URL.createObjectURL(new Blob([PYTHON_ROOM], {type: "text/javascript"}));
         const worker = new Worker(url, {type: "module"});
-        mine = client = workerClient(worker);
-        const failed = event => lose(mine, new Error(event.message || "Worker communication failed"));
-        worker.addEventListener("error", failed);                 // between calls too: the page hears it at once
-        worker.addEventListener("messageerror", failed);
+        mine = client = workerClient(worker, {onClose: error => lose(mine, error)});
         const here = (path) => new URL(path, location.href).href;    // a blob worker has no base: it gets absolute addresses
         return mine.request(["boot", [here(runtime), here(sources), module, setup]], {timeoutMs: bootMs}).promise;
       }).then(value => {
