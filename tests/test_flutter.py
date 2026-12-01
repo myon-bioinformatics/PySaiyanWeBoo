@@ -92,6 +92,18 @@ def test_audio_wait_is_cancellable_and_bounded_without_a_device():
     assert js_call('studio-audio.js',expression,None)=={'timeout':True,'cancelled':None}
 
 
+def test_audio_player_says_where_it_is_and_when_it_ends():
+    """🎵 watch={position, end}: the seconds since the first note each frame, null when it stops, end() once after the last note."""
+    expression="""await(async()=>{let at=10.05;const frames=[];globalThis.requestAnimationFrame=f=>{frames.push(f);return frames.length};globalThis.cancelAnimationFrame=()=>{};
+const tone={start:async()=>{},now:()=>10,getContext:()=>({rawContext:{get currentTime(){return at}}}),Synth:class{toDestination(){return this}triggerAttackRelease(){}dispose(){}}};
+const seen=[];let ended=0;const p=m.createAudioPlayer(async()=>tone,()=>{},4000,{position:s=>seen.push(s===null?null:Math.round(s*100)/100),end:()=>ended++});
+const count=await p.play(data);for(const t of [10.05,10.3,10.6,10.9]){at=t;frames.shift()?.()}const run=frames.length;
+const q=m.createAudioPlayer(async()=>tone,()=>{},4000,{position:s=>seen.push(s===null?'stopped':s)});await q.play(data);q.stop();frames.shift()?.();
+return{count,seen,ended,run}})()"""
+    result = js_call('studio-audio.js', expression, u.studio_audio_plan('A4 C5'))   # two eighth notes at 120 bpm: 0.5 s in all
+    assert result == {'count': 2, 'seen': [0, 0.25, None, 'stopped'], 'ended': 1, 'run': 0}
+
+
 def test_timeline_is_utc_ordered_even_across_local_dates():
     rows=[{'id':'ny','title':'NY','zone':'America/New_York','utc_ms':1793512800000},
           {'id':'jp','title':'JP','zone':'Asia/Tokyo','utc_ms':1793509200000}]
