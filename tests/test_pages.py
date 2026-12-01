@@ -7295,6 +7295,48 @@ def test_the_overlay_needs_a_folder_and_reports_or_stops(tmp_path):
     assert "- ⚠️ 重ねられない: ModuleNotFoundError: No module named 'playwright'\n" in written[-1].read_text(encoding="utf-8")
 
 
+@pytest.mark.parametrize("nested, override, cli", [(True, False, False), (False, True, False), (True, False, True)])
+def test_the_guide_overlay_keeps_the_published_root_and_entry(tmp_path, nested, override, cli):
+    """guide_dir/--guide-dir keep the public root, and the model imports the same hosted runbook modules as the actual guide."""
+    spec = tmp_path / "guide.page.json"
+    spec.write_text(json.dumps({"schema": ui.PAGE_SCHEMA, "title": "W", "blocks": [
+        {"type": "runbook", "id": "check", "books": [{"label": "Python", "runbook": {"key": "check", "steps": [
+            {"id": "version", "title": "Version", "command": "python --version"}]}}]}]}), encoding="utf-8")
+    public = tmp_path / "public root"
+    site = public if nested else public / "nested guide"
+    (tmp_path / "evidence").mkdir()
+    with mock.patch.object(ui, "page_overlay", return_value=[]) as overlay:
+        if cli:
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                assert ui.main(["--page", str(spec), "--site", str(site), "--guide-dir", "nested guide", "--features", "-",
+                                "--hosted-modules", "--overlay", "strict", "--output-dir", str(tmp_path / "evidence")]) == 0
+        else:
+            ui.guide_site(spec, site, root=tmp_path, features=["-"], dir="nested guide" if nested else "", hosted_modules=True,
+                          overlay=tmp_path / "evidence", **({"overlay_root": public} if override else {}))
+    assert overlay.call_args.args[1] == public / "nested guide" / "index.html"
+    assert overlay.call_args.kwargs["site_root"] == public
+    assert overlay.call_args.kwargs["pictures"] == tmp_path / "evidence"
+    assert overlay.call_args.args[1].is_file()
+    for html in (overlay.call_args.args[0], overlay.call_args.args[1].read_text(encoding="utf-8")):
+        assert 'import {bindCopy} from "./vendor/pswb/js/ui.js";' in html
+        assert 'import {mount} from "./vendor/pswb/js/records.js";' in html
+        assert ui.js_source("records.js") not in html
+    for name in ("ui.js", "records.js"):
+        assert (public / "nested guide" / "vendor/pswb/js" / name).is_file()
+
+
+def test_the_overlay_rejects_an_ambiguous_or_outside_asset_root_before_launching(tmp_path):
+    """Invalid roots are caller errors even without the optional browser packages; never serve a sibling document as the site."""
+    root = tmp_path / "site"
+    root.mkdir()
+    outside = tmp_path / "outside.html"
+    outside.write_text("<html></html>", encoding="utf-8")
+    with pytest.raises(ValueError, match="site_root requires actual to be a Path"):
+        ui.page_overlay("<html></html>", "<html></html>", site_root=root)
+    with pytest.raises(ValueError, match="actual must be inside site_root"):
+        ui.page_overlay("<html></html>", outside, site_root=root)
+
+
 def test_one_way_to_copy_and_one_way_to_ask():
     """🔗 Every module that copies text carries ui.js's own copyText (its fallback for plain http and old WebViews), and nothing else
     writes text to the clipboard; nothing asks with the browser's confirm(), alert() or prompt(): a task asks with confirm.js's

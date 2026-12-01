@@ -2947,7 +2947,8 @@ def guide_inputs(root: Any = ".") -> dict[str, Any]:
 
 def guide_site(page: Any, site: Any, *, repository: str | None = None, features: Any = None, features_config: Any = None,
                root: Any = ".", layouts: Any = None, log: Any = None, assets: Any = None, dir: str = "", brand: str | None = None,
-               cacherecycle: Any = None, hosted_modules: bool = False, overlay: Path | str | None = None) -> list[Path]:
+               cacherecycle: Any = None, hosted_modules: bool = False, overlay: Path | str | None = None,
+               overlay_root: Path | str | None = None) -> list[Path]:
     """📘 A repository's guide, the one the Pages workflow publishes, in one call (CLI: ``--page page.json --site DIR``): the page
     (``index.html``) and its spec (``guide.page.json``) under ``site``, everything decided as CI decides it, so it builds the same
     on a laptop.
@@ -2964,8 +2965,10 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
     checkout beside ``root``, else a shallow clone of it. With ``hosted_modules``, publish the runbook modules under
     ``vendor/pswb/js/`` next to the guide and import them from there. 🧪 ``overlay`` (a folder, not the site's) lays the guide's 型
     (``guide_model``) over the page just built (``page_overlay``) and writes ``overlay-<width>.png`` and ``overlay.md`` (a line
-    ``- …`` each place they do not lie on each other, or ⚠️ why they could not be laid) there. Returns the files written."""
+    ``- …`` each place they do not lie on each other, or ⚠️ why they could not be laid) there. BrowserTestKit serves the public tree
+    from ``overlay_root`` (default: ``site`` before ``dir`` is appended), including the guide's relative assets. Returns the files written."""
     page, root = Path(page), Path(root)
+    overlay_root = Path(overlay_root) if overlay_root is not None else Path(site)
     site = Path(site) / dir if dir else Path(site)
     if dir and (dir.startswith("/") or ".." in Path(dir).parts):
         raise ValueError("dir is a folder inside the site")
@@ -3035,7 +3038,8 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
     written = [site / name for name in files]
     if overlay is not None:                                             # 🧪 the 型 over the page just built; not laid is a finding too
         try:
-            found = page_overlay(guide_model(spec, repository), files["index.html"].decode("utf-8"), pictures=overlay)
+            found = page_overlay(guide_model(spec, repository, module_base=module_base), site / "index.html",
+                                 site_root=overlay_root, pictures=overlay)
         except Exception as exc:                                        # no Playwright, no Chromium: say so where the findings go
             Path(overlay).mkdir(parents=True, exist_ok=True)
             found = [f"⚠️ 重ねられない: {type(exc).__name__}: {str(exc).splitlines()[0] if str(exc) else ''}"]
@@ -3054,7 +3058,7 @@ def _guide_rank(part: dict) -> int:
     return 0 if name == "📚 機能全一覧" else words.index(name) if name in words else len(words)
 
 
-def guide_model(spec: Any, repository: str | None = None) -> str:
+def guide_model(spec: Any, repository: str | None = None, *, module_base: str | None = None) -> str:
     """🧱 The 型 of a guide: what PSWB places for ``spec`` the same way for every repository — the icon, title, description and badges
     (what the guide says of itself), the tabs in the guide's order (``_guide_rank``: 🧩 first, there even when the spec has none)
     with the 🧩 tab's sections — 📥 取得 · ▶️ 実行 (there even when the spec lacks them), then the spec's own (titles only: a section's
@@ -3077,7 +3081,7 @@ def guide_model(spec: Any, repository: str | None = None) -> str:
         placed += blocks[blocks.index(tabs) + 1:]
     else:                                                               # no guide tabs: the page is its blocks, the badges first
         placed += [b for b in blocks if b not in placed]
-    page = page_document({**{k: spec[k] for k in ("schema", "title", "theme", "description", "icon", "favicon") if k in spec}, "blocks": placed})
+    page = page_document({**{k: spec[k] for k in ("schema", "title", "theme", "description", "icon", "favicon") if k in spec}, "blocks": placed}, module_base=module_base)
     return add_back_nav(page, repository, chrome=True) if repository else page
 
 
@@ -3097,45 +3101,96 @@ def name_overlay(name: str, page: str) -> list[str]:
     return found
 
 
-def page_overlay(model: str, actual: str, *, widths: Sequence[int] = (360, 1280), pictures: Path | str | None = None) -> list[str]:
+def page_overlay(model: str, actual: str | Path, *, site_root: Path | str | None = None,
+                 widths: Sequence[int] = (360, 1280), pictures: Path | str | None = None) -> list[str]:
     """🧪 Lay the 型 ``model`` (the page PSWB places for the definition, e.g. ``guide_model``) over the 実物 ``actual`` (the page as built)
     in Chromium (``launch_chromium``) at each width, each page in its own browser context (nothing kept between them), and say where they do not lie on each other: 🌐 the
     language, 🧱 the order of the parts (the header, the icon, the heading, the description, the badges, each tab, the open tab's sections,
     what stands below, the foot), 🏷 each part's words as shown (a tab, a section's heading, the door's current page), 📐 each part's box beyond 8 px (above the open tab and
     the fixed parts whole, the rest by their left and right edges) and 🏷 a ``<title>`` that does not hold the heading (``name_overlay``),
     and 💥 where the 実物 lays two parts on each other (``overlay_collisions``: the children of one parent in the flow). [] when they
-    coincide. ``pictures``: a folder for ``overlay-<width>.png``, the 実物 with the 型's boxes on it (🟩 dashed lies on
-    it, 🟥 off) and the 実物's own extra parts (🟥)."""
-    from playwright.sync_api import sync_playwright
+    coincide. A ``Path`` actual is served with its assets by BrowserTestKit's ``evidence_gif.serve`` from ``site_root`` (default:
+    its parent). The model replaces only that URL's document in its own context: relative URLs, existing <base> and location.pathname
+    keep their published meaning. HTML strings still work as standalone pages. HTTP errors, failed requests, JavaScript exceptions,
+    broken images and incomplete loading are findings even when both pages fail alike. ``pictures``: a folder for
+    ``overlay-<width>.png``, the 実物 with the 型's boxes on it (🟩 dashed lies on it, 🟥 off) and the 実物's own extra parts (🟥).
+    Playwright and BrowserTestKit are optional browser-test dependencies, imported only here."""
+    if site_root is not None and not isinstance(actual, Path):
+        raise ValueError("site_root requires actual to be a Path")
+    source = actual.resolve() if isinstance(actual, Path) else None
+    root = Path(site_root).resolve() if site_root is not None else source.parent if source is not None else None
+    if source is not None:
+        if not source.is_relative_to(root):
+            raise ValueError("actual must be inside site_root")
+        if not source.is_file():
+            raise ValueError("actual must be an existing HTML file")
+    from evidence_gif import serve
+    from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
     found = []
-    with tempfile.TemporaryDirectory(prefix="pswb-overlay-") as tmp, sync_playwright() as pw:
-        browser = launch_chromium(pw)
-        try:
-            for width in widths:
-                frames, last = [], None
-                for name, html in (("model", model), ("actual", actual)):
-                    (Path(tmp) / f"{name}.html").write_text(html, encoding="utf-8")
-                    context = browser.new_context(viewport={"width": width, "height": 800})
-                    last = context.new_page()
-                    last.goto((Path(tmp) / f"{name}.html").as_uri(), wait_until="load")
-                    last.evaluate("document.fonts.ready.then(() => 0)")
-                    frames.append(overlay_frame(last))
-                    if name == "model":
-                        context.close()
-                said, marks = _overlay_compare(*frames)
-                bumped, crashes = overlay_collisions(frames[1]["groups"])
-                found += [f"{width}px {line}" for line in said + bumped]
-                marks += [[box, True] for box in crashes]
-                if pictures is not None:
-                    Path(pictures).mkdir(parents=True, exist_ok=True)
-                    last.evaluate("""marks => { for (const [[x, y, w, h, fixed], bad] of marks) { const d = document.createElement("div");
-                      Object.assign(d.style, {position: fixed ? "fixed" : "absolute", left: x + "px", top: y + "px", width: w + "px", height: h + "px",
-                        boxSizing: "border-box", border: bad ? "3px solid #d32f2f" : "2px dashed #2e7d32", pointerEvents: "none", zIndex: 2147483647});
-                      document.documentElement.append(d); } }""", marks)
-                    last.screenshot(path=str(Path(pictures) / f"overlay-{width}.png"))
-                last.context.close()
-        finally:
-            browser.close()
+    with tempfile.TemporaryDirectory(prefix="pswb-overlay-") as tmp:
+        if source is None:
+            root, source = Path(tmp), Path(tmp) / "index.html"
+            source.write_text(actual, encoding="utf-8")
+        with serve(root) as origin, sync_playwright() as pw:
+            url = origin + "/" + quote(source.relative_to(root).as_posix(), safe="/")
+            asset_url = lambda value: value.removeprefix(origin)    # stable diagnostics, without the temporary loopback port
+            browser = launch_chromium(pw)
+            try:
+                for width in widths:
+                    frames = []
+                    for name in ("型", "実物"):
+                        context = browser.new_context(viewport={"width": width, "height": 800})
+                        try:
+                            last, errors = context.new_page(), []
+                            if name == "型":
+                                def model_document(route):
+                                    request = route.request
+                                    if request.is_navigation_request() and request.frame == last.main_frame:
+                                        route.fulfill(status=200, content_type="text/html; charset=utf-8", body=model)
+                                    else:
+                                        route.continue_()
+                                context.route(lambda target: target == url,
+                                              model_document)
+                            last.on("response", lambda response: errors.append(f"⚠️ 資産 HTTP {response.status} {asset_url(response.url)}")
+                                    if response.status >= 400 else None)
+                            last.on("requestfailed", lambda request: errors.append(f"⚠️ 資産 requestfailed {asset_url(request.url)}: {request.failure}"))
+                            last.on("pageerror", lambda error: errors.append(f"⚠️ JavaScript {error}"))
+                            last.add_init_script("""window.__pswbLoadErrors = [];
+                              addEventListener("error", event => {
+                                const el = event.target;
+                                if (el instanceof HTMLScriptElement || el instanceof HTMLLinkElement)
+                                  window.__pswbLoadErrors.push(el.src || el.href);
+                              }, true);""")
+                            try:
+                                last.goto(url, wait_until="load", timeout=15000)
+                                last.evaluate("() => { for (const img of document.images) img.loading = 'eager'; }")
+                                last.wait_for_function("document.fonts.status === 'loaded' && [...document.images].every(img => img.complete)", timeout=10000)
+                                last.wait_for_load_state("networkidle", timeout=10000)
+                            except PlaywrightTimeoutError as exc:
+                                errors.append(f"⚠️ 読み込み未完了: {str(exc).splitlines()[0]}")
+                            broken = last.evaluate("""() => [...document.images].filter(img => (img.currentSrc || img.getAttribute('src') || img.srcset)
+                              && (!img.complete || img.naturalWidth === 0)).map(img => img.currentSrc || img.src || img.srcset)""")
+                            errors += [f"⚠️ 資産 画像を読み込めない {asset_url(src)}" for src in broken]
+                            errors += [f"⚠️ 資産 resource load {asset_url(src)}" for src in last.evaluate("window.__pswbLoadErrors")]
+                            frames.append(overlay_frame(last))
+                            found += [f"{width}px {name} {line}" for line in dict.fromkeys(errors)]
+                            if name == "型":
+                                continue
+                            said, marks = _overlay_compare(*frames)
+                            bumped, crashes = overlay_collisions(frames[1]["groups"])
+                            found += [f"{width}px {line}" for line in said + bumped]
+                            marks += crashes
+                            if pictures is not None:
+                                Path(pictures).mkdir(parents=True, exist_ok=True)
+                                last.evaluate("""marks => { for (const [[x, y, w, h, fixed], bad] of marks) { const d = document.createElement("div");
+                                  Object.assign(d.style, {position: fixed ? "fixed" : "absolute", left: x + "px", top: y + "px", width: w + "px", height: h + "px",
+                                    boxSizing: "border-box", border: bad ? "3px solid #d32f2f" : "2px dashed #2e7d32", pointerEvents: "none", zIndex: 2147483647});
+                                  document.documentElement.append(d); } }""", marks)
+                                last.screenshot(path=str(Path(pictures) / f"overlay-{width}.png"))
+                        finally:
+                            context.close()
+            finally:
+                browser.close()
     return found
 
 
@@ -25560,9 +25615,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--features", type=Path, action="append", default=[], metavar="FILE", help="with --page: 🧩 add every CLI command and public name of this Python file to the 機能一覧 tab (repeatable; see add_features)")
     parser.add_argument("--features-config", type=Path, metavar="FILE",
                         help="with --page: JSON list of Python sources and required CLI invocations")
+    parser.add_argument("--guide-dir", default="", help="guide subdirectory inside --site")
     parser.add_argument("--hosted-modules", action="store_true", help="with --page and --site: publish and import the guide's runbook modules")
     parser.add_argument("--run-steps", action="store_true", help="with --page: 🤖 run the runbook steps marked run: true here first and show what came out (see run_steps)")
     parser.add_argument("--overlay", choices=("report", "strict"), help="with --page, --site and --output-dir: 🧪 lay the guide's 型 over the built guide (see guide_model, page_overlay) and write overlay-<width>.png and overlay.md there; strict exits 1 where they do not lie on each other, report only says so")
+    parser.add_argument("--overlay-root", type=Path, metavar="DIR", help="with --overlay: public root served by BrowserTestKit (default: --site); --site may be a guide subdirectory inside it")
     parser.add_argument("--component", metavar="NAME", help="print one component of COMPONENTS (a page by default; --part html, css, js or json)."
                         " A spec comes from --spec FILE (- for stdin), keyword arguments from --set KEY=VALUE (JSON values, else text); --component list names them")
     parser.add_argument("--spec", type=Path, metavar="FILE", help="with --component: the spec, the builder's first argument (- reads stdin)")
@@ -25663,6 +25720,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.hosted_modules and not (args.page and args.site):
         parser.error("--hosted-modules requires --page and --site")
+    if args.overlay_root is not None and not (args.overlay and args.page and args.site):
+        parser.error("--overlay-root requires --overlay, --page and --site")
     if args.page and args.site:                                           # 📘 the whole guide under DIR, as the Pages workflow builds it
         try:
             if args.brand:
@@ -25670,9 +25729,10 @@ def main(argv: list[str] | None = None) -> int:
                 theme_css(str(brand["name"]), dict(brand["tokens"]))
             if args.overlay and not args.output_dir:
                 parser.error("--overlay needs --output-dir")
-            for path in guide_site(args.page, args.site, repository=args.repository, features=args.features or None,
+            for path in guide_site(args.page, args.site, dir=args.guide_dir, repository=args.repository, features=args.features or None,
                                    features_config=args.features_config, layouts=json.loads(args.layouts.read_text(encoding="utf-8")) if args.layouts else None,
-                                   log=sys.stderr, hosted_modules=args.hosted_modules, overlay=args.output_dir if args.overlay else None):
+                                   log=sys.stderr, hosted_modules=args.hosted_modules, overlay=args.output_dir if args.overlay else None,
+                                   overlay_root=args.overlay_root):
                 print(path)
         except (OSError, ValueError, KeyError, TypeError, SyntaxError) as exc:
             parser.error(str(exc))
