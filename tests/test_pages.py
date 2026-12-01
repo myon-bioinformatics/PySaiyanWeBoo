@@ -7804,8 +7804,9 @@ def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
         ui.views_html([{"source": "tools/#a", "document": '<p id="door"></p>'}], reserved=("door",))
     other = ui.views_html([{"source": "tools/b/index.html", "document": '<p id="x"></p>', "repository": "me/b"}, {"source": "tools/#a", "document": '<p id="x"></p>'}])
     assert "⏸ この道具は id がほかとぶつかる" in other and "https://github.com/me/b" in other    # another repository's (listed first): ⏸, not a broken page
-    missing = ui.views_html([{"source": "tools/c/index.html", "document": None, "repository": "me/c"}])
+    missing = ui.views_html([{"source": "tools/c/index.html", "document": None, "repository": "me/c", "title": "🧪 道具"}])
     assert "⏸ この道具は、このビルドでは作っていない。" in missing and "https://github.com/me/c" in missing   # ⏸ a tool this build did not make
+    assert ui.name_overlay("🧪 道具", "<title>🧪 道具</title>" + missing[missing.index('<section id="c"'):]) == []   # 🏷 under its one name
     with pytest.raises(ValueError, match="no document"):
         ui.views_html([{"source": "tools/#a", "document": ""}])
     with pytest.raises(ValueError, match="distinct lowercase names"):
