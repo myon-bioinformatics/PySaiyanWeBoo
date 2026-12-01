@@ -105,9 +105,11 @@ export function pythonRoom({runtime, sources, module, setup = null, Worker = glo
     boot() {
       if (booted && client && !client.closed) return Promise.resolve(booted);
       if (booting) return booting;
-      const url = URL.createObjectURL(new Blob([PYTHON_ROOM], {type: "text/javascript"}));
-      let mine = null;
-      booting = Promise.resolve().then(() => {
+      let mine = null, url;
+      const stopped = () => new DOMException("Worker stopped", "AbortError");
+      const attempt = Promise.resolve().then(() => {
+        if (booting !== attempt) throw stopped();
+        url = URL.createObjectURL(new Blob([PYTHON_ROOM], {type: "text/javascript"}));
         const worker = new Worker(url, {type: "module"});
         mine = client = workerClient(worker);
         const failed = event => lose(mine, new Error(event.message || "Worker communication failed"));
@@ -115,10 +117,20 @@ export function pythonRoom({runtime, sources, module, setup = null, Worker = glo
         worker.addEventListener("messageerror", failed);
         const here = (path) => new URL(path, location.href).href;    // a blob worker has no base: it gets absolute addresses
         return mine.request(["boot", [here(runtime), here(sources), module, setup]], {timeoutMs: bootMs}).promise;
-      }).then(value => { if (mine === client) booted = value; return value; },
-        error => { if (mine?.closed) lose(mine, error); else if (mine === client) { client = null; mine?.close(error); } throw error; })
-        .finally(() => { URL.revokeObjectURL(url); booting = null; });
-      return booting;
+      }).then(value => {
+        if (mine !== client) throw stopped();
+        booted = value;
+        return value;
+      }, error => {
+        if (mine?.closed) lose(mine, error);
+        else if (mine && mine === client) { client = null; mine.close(error); }
+        throw error;
+      }).finally(() => {
+        if (url) URL.revokeObjectURL(url);
+        if (booting === attempt) booting = null;
+      });
+      booting = attempt;
+      return attempt;
     },
     call(name, args = [], kwargs, options) {
       const mine = client;
@@ -126,7 +138,7 @@ export function pythonRoom({runtime, sources, module, setup = null, Worker = glo
       return mine.request(kwargs ? [name, args, kwargs] : [name, args], options).promise
         .catch(error => { if (mine.closed) lose(mine, error); throw error; });
     },
-    close(reason) { const mine = client; client = null; booted = null; mine?.close(reason); },
+    close(reason) { const mine = client; client = null; booted = null; booting = null; mine?.close(reason); },
     get ready() { return !!booted && !!client && !client.closed; },
   };
 }
