@@ -24,6 +24,13 @@ export function validateAlphabet(alphabet) {
   return chars;
 }
 
+export function combineAlphabet(...groups) {
+  if (!groups.length || groups.some(group => typeof group !== "string")) throw new Error("groups must be Unicode strings");
+  const result = Array.from(new Set(groups.flatMap(group => Array.from(group)))).join("");
+  validateAlphabet(result);
+  return result;
+}
+
 async function fingerprint(alphabet) {
   if (!globalThis.crypto?.subtle) throw new Error("WebCrypto SHA256 is required");
   return new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", encoder.encode(alphabet)));
