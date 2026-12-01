@@ -104,6 +104,134 @@ return{count,seen,ended,run}})()"""
     assert result == {'count': 2, 'seen': [0, 0.25, None, 'stopped'], 'ended': 1, 'run': 0}
 
 
+@pytest.mark.parametrize('options,durations', [
+    (None, [0.425, 0.2125, 0.85]),
+    ({'gateRatio': 1}, [0.5, 0.25, 1]),
+    ({'gateRatio': 0.5}, [0.25, 0.125, 0.5]),
+])
+def test_audio_player_gate_changes_sound_length_without_consuming_rests(options, durations):
+    """Leading/interior rests are gaps in the score, independent of note articulation."""
+    plan = [
+        {'note': 'C4', 'start_us': 250000, 'duration_us': 500000},
+        {'note': 'D4', 'start_us': 1250000, 'duration_us': 250000},
+        {'note': 'E4', 'start_us': 2000000, 'duration_us': 1000000},
+    ]
+    expression = """await(async()=>{
+        const calls=[];let disposed=0;
+        const tone={start:async()=>{},now:()=>10,Synth:class{
+            toDestination(){return this}
+            triggerAttackRelease(...args){calls.push(args)}
+            dispose(){disposed++}
+        }};
+        const player=m.createAudioPlayer(async()=>tone,undefined,4000,{},data.options??undefined);
+        const count=await player.play(data.plan);player.stop();
+        return {calls,count,disposed,plan:data.plan};
+    })()"""
+    result = js_call('studio-audio.js', expression, {'options': options, 'plan': plan})
+    assert result == {
+        'calls': [[note, duration, at] for note, duration, at in zip(
+            ['C4', 'D4', 'E4'], durations, [10.3, 11.3, 12.05])],
+        'count': 3, 'disposed': 1, 'plan': plan,
+    }
+
+
+def test_audio_player_rejects_invalid_gate_ratios_before_loading_audio():
+    expression = """await(async()=>{
+        let loaded=0,prepared=0;
+        const invalid=[null,true,false,'1',0,-0.1,1.01,NaN,Infinity,-Infinity];
+        const rejected=invalid.map(gateRatio=>{
+            try {
+                m.createAudioPlayer(async()=>{loaded++},()=>{prepared++},4000,{}, {gateRatio});
+                return false;
+            } catch {return true}
+        });
+        return {rejected,loaded,prepared};
+    })()"""
+    assert js_call('studio-audio.js', expression, None) == {
+        'rejected': [True] * 10, 'loaded': 0, 'prepared': 0,
+    }
+
+
+def test_audio_player_keeps_an_already_articulated_duration_and_numeric_pitch():
+    """A model's 212.5 ms note must not be shortened a second time to 180.625 ms."""
+    expression = """await(async()=>{
+        const calls=[],tone={start:async()=>{},now:()=>10,Synth:class{
+            toDestination(){return this}triggerAttackRelease(...args){calls.push(args)}dispose(){}
+        }};
+        const player=m.createAudioPlayer(async()=>tone,undefined,4000,{}, {gateRatio:1});
+        await player.play(data);player.stop();return calls;
+    })()"""
+    plan = [{'note': 293.66, 'start_us': 0, 'duration_us': 212500}]
+    assert js_call('studio-audio.js', expression, plan) == [[293.66, 0.2125, 10.05]]
+
+
+@pytest.mark.parametrize('gate_ratio', [0.5, 0.85, 1])
+def test_audio_player_position_and_end_follow_full_score_time_during_rests(gate_ratio):
+    """The cursor uses the audio clock through silence; the last slot is never shortened by the gate."""
+    # Deliberately not ordered: completion belongs to the maximum note end, not the last array entry.
+    plan = [
+        {'note': 'E4', 'start_us': 2000000, 'duration_us': 1000000},
+        {'note': 'C4', 'start_us': 250000, 'duration_us': 500000},
+        {'note': 'D4', 'start_us': 1250000, 'duration_us': 250000},
+    ]
+    expression = """await(async()=>{
+        let at=10,disposed=0,ended=0,serial=0;const frames=new Map(),seen=[];
+        globalThis.requestAnimationFrame=f=>{frames.set(++serial,f);return serial};
+        globalThis.cancelAnimationFrame=id=>frames.delete(id);
+        const tone={start:async()=>{},now:()=>10,
+            getContext:()=>({rawContext:{get currentTime(){return at}}}),
+            Synth:class{toDestination(){return this}triggerAttackRelease(){}dispose(){disposed++}}
+        };
+        const player=m.createAudioPlayer(async()=>tone,undefined,4000,{
+            position:s=>seen.push(s===null?null:Math.round(s*100)/100),
+            end:()=>{ended++},
+        },{gateRatio:data.gateRatio});
+        const count=await player.play(data.plan),states=[];
+        for(const offset of [-0.01,0,0.24,0.25,0.5,0.75,1,1.25,1.49,1.5,2,2.85,2.99,3]){
+            at=10.05+offset;
+            const [id,callback]=frames.entries().next().value;
+            frames.delete(id);callback();
+            states.push({ended,disposed});
+        }
+        player.stop();
+        return {count,seen,states,frames:frames.size,ended,disposed};
+    })()"""
+    result = js_call('studio-audio.js', expression, {'gateRatio': gate_ratio, 'plan': plan})
+    assert result == {
+        'count': 3,
+        'seen': [0, 0.24, 0.25, 0.5, 0.75, 1, 1.25, 1.49, 1.5, 2, 2.85, 2.99, None],
+        'states': [{'ended': 0, 'disposed': 0}] * 13 + [{'ended': 1, 'disposed': 1}],
+        'frames': 0, 'ended': 1, 'disposed': 1,
+    }
+
+
+def test_audio_player_restart_ignores_old_position_and_end_callbacks():
+    expression = """await(async()=>{
+        let now=10,at=10.05,disposed=0,ended=0;const frames=[],seen=[];
+        globalThis.requestAnimationFrame=f=>{frames.push(f);return frames.length};
+        // Run the cancelled callback too: a queued frame from the old play must be harmless.
+        globalThis.cancelAnimationFrame=()=>{};
+        const tone={start:async()=>{},now:()=>now,
+            getContext:()=>({rawContext:{get currentTime(){return at}}}),
+            Synth:class{toDestination(){return this}triggerAttackRelease(){}dispose(){disposed++}}
+        };
+        const player=m.createAudioPlayer(async()=>tone,undefined,4000,{
+            position:s=>seen.push(s===null?null:Math.round(s*100)/100),end:()=>{ended++},
+        },{gateRatio:1});
+        await player.play(data);frames.shift()();
+        const stale=frames.shift();player.stop();
+        now=20;at=20.05;await player.play(data);
+        stale();const afterStale={seen:[...seen],ended,disposed};
+        frames.shift()();at=20.55;frames.shift()();
+        return {afterStale,seen,ended,disposed,frames:frames.length};
+    })()"""
+    result = js_call('studio-audio.js', expression, u.studio_audio_plan('A4 C5'))
+    assert result == {
+        'afterStale': {'seen': [0, None], 'ended': 0, 'disposed': 1},
+        'seen': [0, None, 0, None], 'ended': 1, 'disposed': 2, 'frames': 0,
+    }
+
+
 def test_timeline_is_utc_ordered_even_across_local_dates():
     rows=[{'id':'ny','title':'NY','zone':'America/New_York','utc_ms':1793512800000},
           {'id':'jp','title':'JP','zone':'Asia/Tokyo','utc_ms':1793509200000}]
