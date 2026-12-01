@@ -2166,7 +2166,8 @@ def test_guide_site_fills_missing_tabs_from_published_assets_and_ci(tmp_path):
     pysaiyanweboo.guide_site(source, tmp_path / "bare", repository="example/Aoi", root=tmp_path)
     assert wait in (tmp_path / "bare/index.html").read_text(encoding="utf-8")
     spec = json.loads(source.read_text(encoding="utf-8"))
-    spec["blocks"][0]["tabs"].append({"label": "🎞 GIF デモ", "blocks": [{"type": "text", "text": wait}]})
+    assert '<p class="ui-muted">' + wait in (tmp_path / "bare/index.html").read_text(encoding="utf-8")   # 🎞 quiet, as the specs wrote it
+    spec["blocks"][0]["tabs"].append({"label": "🎞 GIF デモ", "blocks": [{"type": "text", "text": wait, "muted": True}]})
     source.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
     (tmp_path / "demo.gif").touch()
     pysaiyanweboo.guide_site(source, tmp_path / "now", repository="example/Aoi", root=tmp_path, assets=["demo.gif=demos/browser.gif"])
