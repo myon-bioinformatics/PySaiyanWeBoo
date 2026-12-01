@@ -7334,8 +7334,9 @@ export function startTask(run, {timeoutMs} = {}) {
 
 /** Match [id, ...payload] requests with [id, error, value] replies. A cancelled or
  * expired request stops the worker, since its synchronous work cannot observe an
- * AbortSignal. The caller can create a fresh worker and initialise it explicitly. */
-export function workerClient(worker, {timeoutMs = 60000} = {}) {
+ * AbortSignal. onClose(reason) runs once after the worker is stopped. The caller
+ * can create a fresh worker and initialise it explicitly. */
+export function workerClient(worker, {timeoutMs = 60000, onClose} = {}) {
   const pending = new Map();
   let sequence = 0, stopped = null;
   const finish = (id, error, value) => {
@@ -7354,6 +7355,7 @@ export function workerClient(worker, {timeoutMs = 60000} = {}) {
     worker.removeEventListener("messageerror", failure);
     for (const id of pending.keys()) finish(id, stopped);
     worker.terminate();
+    onClose?.(stopped);
   };
   const message = ({data}) => {
     if (Array.isArray(data)) finish(data[0], data[1], data[2]);
@@ -7405,25 +7407,34 @@ export const PYTHON_ROOM = "(" + (() => { let mod; onmessage = async ({data: [n,
  * worker died (an error, an unreadable message, a call past its deadline) — not when the page closes it. ``ready``: booted and alive. */
 export function pythonRoom({runtime, sources, module, setup = null, Worker = globalThis.Worker, bootMs = 180000, onLost} = {}) {
   let client = null, booted = null, booting = null;
-  const lose = (lost, error) => { if (lost !== client) return; client = null; booted = null; onLost?.(error); };
+  const lose = (lost, error) => { if (lost !== client) return; client = null; booted = null; booting = null; onLost?.(error); };
   return {
     boot() {
       if (booted && client && !client.closed) return Promise.resolve(booted);
       if (booting) return booting;
-      const url = URL.createObjectURL(new Blob([PYTHON_ROOM], {type: "text/javascript"}));
-      let mine = null;
-      booting = Promise.resolve().then(() => {
+      let mine = null, url;
+      const stopped = () => new DOMException("Worker stopped", "AbortError");
+      const attempt = Promise.resolve().then(() => {
+        if (booting !== attempt) throw stopped();
+        url = URL.createObjectURL(new Blob([PYTHON_ROOM], {type: "text/javascript"}));
         const worker = new Worker(url, {type: "module"});
-        mine = client = workerClient(worker);
-        const failed = event => lose(mine, new Error(event.message || "Worker communication failed"));
-        worker.addEventListener("error", failed);                 // between calls too: the page hears it at once
-        worker.addEventListener("messageerror", failed);
+        mine = client = workerClient(worker, {onClose: error => lose(mine, error)});
         const here = (path) => new URL(path, location.href).href;    // a blob worker has no base: it gets absolute addresses
         return mine.request(["boot", [here(runtime), here(sources), module, setup]], {timeoutMs: bootMs}).promise;
-      }).then(value => { if (mine === client) booted = value; return value; },
-        error => { if (mine?.closed) lose(mine, error); else if (mine === client) { client = null; mine?.close(error); } throw error; })
-        .finally(() => { URL.revokeObjectURL(url); booting = null; });
-      return booting;
+      }).then(value => {
+        if (mine !== client) throw stopped();
+        booted = value;
+        return value;
+      }, error => {
+        if (mine?.closed) lose(mine, error);
+        else if (mine && mine === client) { client = null; mine.close(error); }
+        throw error;
+      }).finally(() => {
+        if (url) URL.revokeObjectURL(url);
+        if (booting === attempt) booting = null;
+      });
+      booting = attempt;
+      return attempt;
     },
     call(name, args = [], kwargs, options) {
       const mine = client;
@@ -7431,7 +7442,7 @@ export function pythonRoom({runtime, sources, module, setup = null, Worker = glo
       return mine.request(kwargs ? [name, args, kwargs] : [name, args], options).promise
         .catch(error => { if (mine.closed) lose(mine, error); throw error; });
     },
-    close(reason) { const mine = client; client = null; booted = null; mine?.close(reason); },
+    close(reason) { const mine = client; client = null; booted = null; booting = null; mine?.close(reason); },
     get ready() { return !!booted && !!client && !client.closed; },
   };
 }
@@ -12452,8 +12463,25 @@ export function bindPylab(root, {pythonRoom, Worker = globalThis.Worker} = {}) {
   const $ = (name) => root.querySelector("[data-pylab-" + name + "]");
   // 🐍 the shared room: started by a load (📜 「適用」) only; lost between calls, the lab stops at once
   const room = pythonRoom({runtime: cfg.pyodide, sources: cfg.sources, module: cfg.module, Worker, onLost: (error) => restart(pylabError(error))});
-  let timer = null, queue = Promise.resolve(), waiting = 0, ready = false, generation = 0, knobValues = [];
+  let timer = null, queue = Promise.resolve(), waiting = 0, ready = false, generation = 0, knobValues = [], cancelPlotly = null;
   const busy = () => root.setAttribute("aria-busy", String(waiting > 0));
+  function loadPlotly() {
+    return new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      const finish = (error) => {
+        cancelPlotly = null;
+        script.onload = script.onerror = null;
+        script.remove();
+        if (error) reject(error);
+        else resolve();
+      };
+      cancelPlotly = () => finish(new DOMException("Plotly loading stopped", "AbortError"));
+      script.onload = () => finish(globalThis.Plotly ? null : new Error("plotly.js"));
+      script.onerror = () => finish(new Error("plotly.js"));
+      script.src = cfg.plotly;
+      document.head.append(script);
+    });
+  }
   const plot = (el, figure) => Plotly.react(el, figure.data, {...figure.layout, autosize: true, margin: {t: 48, l: 48, r: 16, b: 40},
     paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)", font: {...figure.layout?.font, color: getComputedStyle(el).color},
     xaxis: {...figure.layout?.xaxis, gridcolor: "rgba(128,128,128,.3)"}, yaxis: {...figure.layout?.yaxis, gridcolor: "rgba(128,128,128,.3)"}},
@@ -12495,13 +12523,17 @@ export function bindPylab(root, {pythonRoom, Worker = globalThis.Worker} = {}) {
     knobValues = v.knobs.map(({value}) => value);
   }
   function act(name, ...args) {                                    // 🧵 one call at a time, in the order asked
-    if (name !== "load" && !ready) return Promise.resolve();
+    if (!cfg.sources || (name !== "load" && !ready)) return Promise.resolve();
     const turn = generation;
     waiting++; busy();
     queue = queue.then(async () => {
       if (turn !== generation) return;
       if (name !== "load" && (!ready || !room.ready)) return restart();
-      if (name === "load") await room.boot();                       // loads are serialized here
+      if (name === "load") {
+        if (!globalThis.Plotly) await loadPlotly();
+        if (turn !== generation) return;
+        await room.boot();
+      }
       if (turn !== generation) return;
       const result = await room.call(name, args);
       if (turn !== generation) return;
@@ -12534,12 +12566,12 @@ export function bindPylab(root, {pythonRoom, Worker = globalThis.Worker} = {}) {
   }
   function restart(message = "⚠️ 実験が停止しました") {
     generation++;                                                // old queued actions never reach a new experiment
+    cancelPlotly?.();
     room.close();
     setReady(false);
     stop();
     if ($("dims")) { $("dims").setAttribute("aria-pressed", "false"); $("dims").textContent = "🧊 3D"; }
     busy();
-    $("load").disabled = !cfg.sources || !globalThis.Plotly;
     $("status").textContent = message + "。「適用」で、現在の定義から実験を最初からやり直せます。";
   }
   const shown = () => !document.hidden && (root.checkVisibility?.() ?? true);   // 👀 no ticks while nobody looks
@@ -12580,24 +12612,10 @@ export function bindPylab(root, {pythonRoom, Worker = globalThis.Worker} = {}) {
       if (turn === generation) $("status").textContent = pylabError(error);
     }
   }, "change");
-  async function start() {
-    const turn = generation;
-    if (!cfg.sources) return;                                      // nothing to run: the markup says so
-    waiting++; busy();
-    try {
-      if (!globalThis.Plotly) await new Promise((ok, fail) => document.head.append(Object.assign(document.createElement("script"),
-        {src: cfg.plotly, onload: ok, onerror: () => fail(new Error("plotly.js"))})));
-      $("load").disabled = false;
-      if (turn !== generation) return;
-      await act("load", $("text").value);
-    } catch (error) {
-      if (turn === generation) $("status").textContent = "⚠️ 🐍 を読み込めない: " + (error?.message ?? error);
-    }
-    finally { waiting--; busy(); }
-  }
   setReady(false);
   addEventListener("pagehide", () => restart("実験を終了しました"));
-  start();
+  $("load").disabled = !cfg.sources;
+  if (cfg.sources) act("load", $("text").value);
   return {act, stop, room};
 }
 """
