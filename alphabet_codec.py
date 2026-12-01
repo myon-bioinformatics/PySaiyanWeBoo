@@ -13,7 +13,7 @@ MAGIC = b"SPA1"
 MAX_ALPHABET = 8192
 MAX_BYTES = 8192
 FRAME_OVERHEAD = 20
-__all__ = ["alphabet_validate", "alphabet_digest", "alphabet_encode", "alphabet_decode"]
+__all__ = ["alphabet_validate", "alphabet_digest", "alphabet_combine", "alphabet_encode", "alphabet_decode"]
 
 
 def alphabet_validate(alphabet: str) -> str:
@@ -34,6 +34,13 @@ def alphabet_validate(alphabet: str) -> str:
                 0x1F1E6 <= cp <= 0x1F1FF or 0x1F3FB <= cp <= 0x1F3FF):
             raise ValueError("alphabet contains an unstable or ambiguous character")
     return alphabet
+
+
+def alphabet_combine(*groups: str) -> str:
+    """Join chosen symbol groups, retaining first-seen order and deduplicating."""
+    if not groups or any(not isinstance(group, str) for group in groups):
+        raise ValueError("groups must be Unicode strings")
+    return alphabet_validate("".join(dict.fromkeys("".join(groups))))
 
 
 def alphabet_digest(alphabet: str) -> str:
