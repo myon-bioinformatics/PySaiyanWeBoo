@@ -2078,7 +2078,7 @@ def test_guide_site_builds_the_guide_as_the_pages_workflow_does(tmp_path):
     written = pysaiyanweboo.guide_site(repo / "page.json", site, repository="me/Search-Tool", root=repo)
     page = (site / "index.html").read_text(encoding="utf-8")
     assert sorted(p.name for p in written) == ["guide.page.json", "index.html"] and "found-it" in page and "find" in page
-    assert "data-ui-back" in page and json.loads((site / "guide.page.json").read_text(encoding="utf-8")) == spec   # 📲 no icon here: the spec as it was
+    assert "data-ui-back" in page and json.loads((repo / "page.json").read_text(encoding="utf-8")) == spec   # 📘 keep the authored source
     (site / "icon.png").write_bytes(pysaiyanweboo.studio_png_encode(1, 1, b"\xff\x00\x00\xff"))
     names = sorted(p.name for p in pysaiyanweboo.guide_site(repo / "page.json", site, features=["-"], root=repo))
     assert names == ["guide.page.json", "icon-180.png", "icon-192.png", "icon-512.png", "index.html", "manifest.webmanifest"]
@@ -2098,6 +2098,53 @@ def test_guide_site_builds_the_guide_as_the_pages_workflow_does(tmp_path):
     import pytest
     with pytest.raises(ValueError, match="not both"):
         pysaiyanweboo.guide_site(repo / "page.json", site, features=["st.py"], features_config=repo / "page.json")
+
+
+@pytest.mark.parametrize("icon", [None, "missing", "present"])
+def test_published_guide_spec_keeps_build_results_for_a_later_overlay(tmp_path, monkeypatch, icon):
+    """The final artifact's spec reproduces its guide and model without another build or runbook execution."""
+    source, site = tmp_path / "source.json", tmp_path / "site"
+    module = tmp_path / "widget.py"
+    module.write_text('def probe():\n    """Probe the widget."""\n    return True\n', encoding="utf-8")
+    workflow = tmp_path / ".github/workflows/ci.yml"
+    workflow.parent.mkdir(parents=True)
+    workflow.touch()
+    spec = {"schema": "pswb-page/1", "title": "Widget guide", "blocks": [
+        {"type": "tabs", "id": "guide", "tabs": [
+            {"label": "Notes", "blocks": [{"type": "text", "text": "Notes"}]},
+            {"label": "🧩 機能一覧", "blocks": [
+                {"type": "section", "title": title, "blocks": [{"type": "text", "text": "A step"}]}
+                for title in ("▶️ 実行", "📥 取得")]}]},
+        {"type": "runbook", "id": "observed", "books": [{"label": "Check", "runbook": {"key": "widget/check", "steps": [
+            {"id": "once", "title": "Observe once", "command": "printf x >> executions.txt; printf observed-once", "run": True}]}}]}]}
+    if icon is not None:
+        spec["icon"] = "./icon.png"
+    if icon == "present":
+        site.mkdir()
+        (site / "icon.png").write_bytes(pysaiyanweboo.studio_png_encode(1, 1, b"\xff\x00\x00\xff"))
+    original = json.dumps(spec, ensure_ascii=False)
+    source.write_text(original, encoding="utf-8")
+    pysaiyanweboo.guide_site(source, site, repository="example/widget", root=tmp_path, features=[module])
+
+    published = json.loads((site / "guide.page.json").read_text(encoding="utf-8"))
+    tabs = published["blocks"][0]["tabs"]
+    assert [tab["label"] for tab in tabs] == ["🧩 機能一覧", "🔬 検証ガイド", "🎞 GIF デモ", "Notes"]
+    assert [block["title"] for block in tabs[0]["blocks"]][:2] == ["📥 取得", "▶️ 実行"]
+    assert "probe" in json.dumps(tabs[0]) and "widget.py" in json.dumps(tabs[0])
+    ran = published["blocks"][1]["books"][0]["runbook"]["steps"][0]["ran"]
+    assert ran["exit"] == 0 and ran["output"] == "observed-once"
+    assert ("home" in published) == (icon == "present")
+    assert source.read_text(encoding="utf-8") == original
+
+    def no_run(*args, **kwargs):
+        pytest.fail("a final-artifact overlay must reuse the recorded runbook results")
+
+    monkeypatch.setattr(pysaiyanweboo, "run_steps", no_run)
+    model = pysaiyanweboo.guide_model(published, "example/widget")
+    assert "widget.py" in model and "observed-once" in model
+    rebuilt = pysaiyanweboo.add_back_nav(pysaiyanweboo.page_document(published), "example/widget", chrome=True)
+    assert rebuilt == (site / "index.html").read_text(encoding="utf-8")
+    assert (tmp_path / "executions.txt").read_text() == "x"
 
 
 def test_guide_inputs_read_the_pages_workflow_and_guide_site_places_the_assets(tmp_path):

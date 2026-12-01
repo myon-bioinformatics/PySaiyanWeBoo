@@ -2950,8 +2950,9 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
                cacherecycle: Any = None, hosted_modules: bool = False, overlay: Path | str | None = None,
                overlay_root: Path | str | None = None) -> list[Path]:
     """📘 A repository's guide, the one the Pages workflow publishes, in one call (CLI: ``--page page.json --site DIR``): the page
-    (``index.html``) and its spec (``guide.page.json``) under ``site``, everything decided as CI decides it, so it builds the same
-    on a laptop.
+    (``index.html``) and its effective spec (``guide.page.json``) under ``site``, everything decided as CI decides it, so it builds
+    the same on a laptop. The published spec includes generated features, tabs and runbook results even without an icon;
+    ``guide_model`` can read it for a later overlay without rebuilding or rerunning commands. The source spec is left unchanged.
 
     🧩 the 機能全一覧 reads ``features`` (Python files; ``["-"]``: none), the sources and invocations of ``features_config``, or, when
     neither is given, the repository's own module (``feature_modules``); 🤖 runbook steps marked ``run: true`` run in ``root`` first;
@@ -2983,8 +2984,7 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
             shutil.copy2(root / source, site / target)
     if brand:
         _brand_icons(brand, site, cacherecycle, root, log)
-    original = page.read_text(encoding="utf-8")
-    spec = json.loads(original)
+    spec = json.loads(page.read_text(encoding="utf-8"))
     if features and features_config:
         raise ValueError("give features or features_config, not both")
     if features_config:
@@ -3019,14 +3019,14 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
     if '"run": true' in json.dumps(spec):
         spec = run_steps(spec, cwd=root, log=log)
     site.mkdir(parents=True, exist_ok=True)
-    files = {"guide.page.json": original.encode("utf-8")}
+    files = {}
     icon = spec.get("icon")
     if isinstance(icon, str) and not (site / _spec_href(icon)).is_file():   # 📲 a laptop without the brand's icon builds the rest
         if log:
             print(f"📲 {icon} is not under {site}: no home-screen icons", file=log)
     elif isinstance(icon, str):
-        spec, made = home_screen(spec, site)
-        files = {**made, "guide.page.json": (json.dumps(spec, ensure_ascii=False, indent=2) + "\n").encode("utf-8")}
+        spec, files = home_screen(spec, site)
+    files["guide.page.json"] = (json.dumps(spec, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     module_base = "./vendor/pswb" if hosted_modules else None
     built = page_document(spec, layouts=layouts, module_base=module_base)
     if module_base is not None:
