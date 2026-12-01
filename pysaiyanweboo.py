@@ -10687,7 +10687,7 @@ _JS["chat.js"] = r"""/* 💬 PSWB chat: bubbles in a log, a box that sends on En
    bindChat(root, {respond}) where respond(text, reply) returns trusted HTML (or a Promise of it), or writes through reply.text / reply.html.
    With data-chat-share: 🔗 on your bubbles copies a link to the message (a ui-chat-link event), and #message sends it once the bot is in.
    With data-chat-python: a Python module answers, in the shared room (pythonAnswers, below).
-   🔥 chat.warm({ask, run}): something heavy done before the first question, after a yes on the shared confirm sheet.
+   🔥 chat.warm({ask, run}): something heavy done before the first question, after a 🔥 on the bubble that offers it.
    chatReact and chatLink are pysaiyanweboo.chat_react's and chat_link's twins. */
 export function chatLink(href,text){text=String(text??"");if(!text.trim()||[...text].length>2000)throw new Error("a shared message is 1 to 2000 characters");
  return String(href).split("#")[0]+"#"+encodeURIComponent(text)}
@@ -10730,11 +10730,14 @@ function makeChat(box){const $=s=>box.querySelector(s),log=$("[data-chat-log]"),
  chat.ready=(on=true)=>{send.disabled=!on;send.textContent=on?"➤":"⏳";box.dataset.chatReady=String(!!on);chat.fromLink()};
  chat.fromLink=()=>{if(!share||chat.shared||!chat.respond||send.disabled)return;chat.shared=true;   // #message: sent once, when the bot is in
   let text="";try{text=decodeURIComponent(location.hash.slice(1))}catch{return}if(text.trim()&&[...text].length<=2000)chat.say(text)};
- // 🔥 chat.warm({ask, run}): something heavy the answers need (a model's weights) that the page can start before the first question, only
- // with a yes: the first time the chat opens (a chat outside the header's 💬: the first time its box is touched) askConfirm asks ``ask``;
- // yes runs run(), no stands for this page (the first question then waits for it, as before).
- chat.warm=({ask,run,title="🔥",confirmLabel="🔥 温める",cancelLabel="あとで"})=>{let asked=false;const menu=box.closest("[data-menu=chat]"),
-  offer=()=>{if(asked)return;asked=true;askConfirm(ask,{title,confirmLabel,cancelLabel}).then(yes=>yes&&run()).catch(()=>{})};
+ // 🔥 chat.warm({ask, run}): something heavy the answers need (a model's weights) that can start before the first question, only on a yes:
+ // the first time the chat opens (outside the header's 💬: the first time its box is touched) a bot bubble asks ``ask`` with 🔥 and あとで.
+ // 🔥 runs run(); あとで takes the bubble away for this page (the first question then waits, as before). The box takes text meanwhile.
+ chat.warm=({ask,run,yes="🔥 温める",no="あとで"})=>{let asked=false;const menu=box.closest("[data-menu=chat]"),offer=()=>{if(asked)return;asked=true;
+   const node=chat.bubble("bot",{text:ask}),row=make("p",{className:"ui-chat-chips"},{chatWarm:""}),
+    pick=(label,go)=>{const b=make("button",{type:"button",className:"ui-button",textContent:label});b.addEventListener("click",()=>{row.remove();go()});return b};
+   row.append(pick(yes,()=>{node.querySelector(".ui-chat-body").append(" → "+yes);Promise.resolve().then(run).catch(()=>{})}),pick(no,()=>node.remove()));
+   node.querySelector(".ui-chat-body").after(row);scroll()};
   if(!menu){box.addEventListener("focusin",offer,{once:true});return}
   document.addEventListener("ui-chrome-chat",e=>{if(e.detail?.box===box&&e.detail.open)offer()});if(menu.open)offer()};
  chat.say=async text=>{text=String(text??"");if(!text.trim()||send.disabled||chat.busy)return null;chat.bubble("you",{text});
@@ -24741,7 +24744,7 @@ for (_from, _name), _into in {("ui.js", "copyText"): ("chat.js", "coordinates.js
                               ("ui.js", "keeper"): ("theme.js", "records.js", "journal.js", "coordinates.js", "formatlab.js"),
                               ("ui.js", "once"): ("records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "controls.js",
                                                   "scroll.js", "switch.js"),
-                              ("confirm.js", "askConfirm"): ("chat.js", "formatlab.js", "imagestudio.js")}.items():
+                              ("confirm.js", "askConfirm"): ("formatlab.js", "imagestudio.js")}.items():
     for _module in _into:
         _JS[_module] = _js_after_header(_JS[_module], _js_take(_from, _name))
 

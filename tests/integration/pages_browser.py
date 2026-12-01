@@ -4773,14 +4773,15 @@ class ChromeBrowserTests(unittest.TestCase):
             server.server_close()
 
     def test_a_chats_warm_asks_once_when_it_opens_and_runs_only_on_a_yes(self):
-        """🔥 ``chat.warm({ask, run})``: nothing is asked or run while the chat is shut; the first time 💬 opens, the shared confirm sheet
-        asks ``ask``. あとで: nothing runs, and the chat opens again without asking (for this page). On a new visit 🔥 温める runs it,
-        once. ``PSWB_GIFS`` keeps component-chat-warm.gif."""
+        """🔥 ``chat.warm({ask, run})``: nothing is asked or run while the chat is shut; the first time 💬 opens, a bot bubble asks ``ask``
+        with 🔥 温める and あとで, and the box takes text meanwhile. あとで: the bubble goes, nothing runs, and the chat opens again without
+        asking (for this page). On a new visit 🔥 温める runs it, once, and the bubble keeps what was chosen. ``PSWB_GIFS`` keeps
+        component-chat-warm.gif."""
         server, origin = serve_pages({'gif.html': self.talk()})
-        sheet = "(d => d ? d.querySelector('.ui-confirm-message').textContent : null)(document.querySelector('dialog.ui-sheet:has(.ui-confirm-message)'))"
+        bubbles = "[...document.querySelectorAll('.ui-chrome .ui-chat-msg')].map(n => n.querySelector('.ui-chat-body').textContent)"
         offer = ("(() => { const [chat] = pswbChat.bindChat(document); window.ran = 0;"
                  " chat.warm({ask: '🤖 先に読む？ 📦 約 560 MB · 📶 Wi-Fi 推奨', run: async () => { window.ran++ }}) })()")
-        summary = '.ui-chrome [data-menu=chat] > summary'
+        summary, ask = '.ui-chrome [data-menu=chat] > summary', '🤖 先に読む？ 📦 約 560 MB · 📶 Wi-Fi 推奨'
         try:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -4789,22 +4790,24 @@ class ChromeBrowserTests(unittest.TestCase):
                     errors = []
                     page.on('pageerror', lambda error: errors.append(str(error)))
                     cam = ui.GifCamera(page)
-                    for answer, ran in (('cancel', 0), ('ok', 1)):
+                    for label, kept, ran in (('あとで', [], 0), ('🔥 温める', [ask + ' → 🔥 温める'], 1)):
                         page.goto(origin + '/gif.html')
                         page.wait_for_selector('.ui-chrome[data-js]')
                         page.evaluate(offer)
-                        self.assertEqual([page.evaluate(sheet), page.evaluate('window.ran')], [None, 0])   # shut: nothing asked, nothing run
-                        page.click(summary)                                                             # 💬 opens: the sheet asks
-                        page.wait_for_function(f'{sheet} !== null')
-                        self.assertEqual(page.evaluate(sheet), '🤖 先に読む？ 📦 約 560 MB · 📶 Wi-Fi 推奨')
+                        self.assertEqual([page.evaluate(bubbles), page.evaluate('window.ran')], [[], 0])   # shut: nothing asked, nothing run
+                        page.click(summary)                                                             # 💬 opens: a bubble asks
+                        page.wait_for_function(f'{bubbles}.length === 1')
+                        self.assertEqual(page.evaluate(bubbles), [ask])
+                        page.fill('.ui-chrome [data-chat-input]', 'まだ打てる')                          # … and the box still takes text
                         cam.hold(700)
-                        page.click(f'dialog.ui-sheet [data-ui-confirm-act={answer}]')
-                        page.wait_for_function(f'{sheet} === null && window.ran === {ran}')
+                        page.click(f'.ui-chrome [data-chat-warm] button:text-is("{label}")')
+                        page.wait_for_function(f'window.ran === {ran} && !document.querySelector(".ui-chrome [data-chat-warm]")')
+                        self.assertEqual(page.evaluate(bubbles), kept)
                         cam.hold(400)
                         page.click('.ui-chrome [data-chat-shut]')                                       # shut and open again: asked once only
                         page.click(summary)
                         page.wait_for_timeout(300)
-                        self.assertEqual([page.evaluate(sheet), page.evaluate('window.ran')], [None, ran])
+                        self.assertEqual([page.evaluate(bubbles), page.evaluate('window.ran')], [kept, ran])
                     self.assertEqual(errors, [])
                     gif = ui.encode_gif(cam.shots)
                     self.assertTrue(gif.startswith(b'GIF89a'))
