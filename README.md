@@ -1096,6 +1096,20 @@ print(PSWB.render_document(trusted_html=PSWB.records_board(body), css=PSWB.bundl
 python -S pysaiyanweboo.py --site .   # writes js/records.js next to it
 ```
 
+### 🌐 任意文字集合での可逆符号化（SPA1、実験用）
+
+`alphabet_codec.py` と `workbench/alphabet-codec.mjs` は、
+ひらがな・カタカナ・漢字・単独コードポイントの絵文字・英数字など、
+選んだ文字集合を**順序を保って結合**して同じバイト列を往復させる。
+プロフィールSHA256・原本長・CRC32を検査する。既存の
+64/128/4096「復活の呪文」形式には触れない。
+
+**文字数の削減と元データの圧縮は別物**。UTF-8容量やLLMトークン数が
+必ず減るわけではない。結合絵文字と8192バイトを超える原本は
+v1では対象外。共有プリセットはCCCCの公開ストアから明示的に復元できる。
+
+[SPA1仕様・Python/JavaScript API・CCCCとの接続](docs/custom-spell-alphabet.md)。
+
 ### 📦📜 A saved state as text (`save_text`, `spell_text`, `bits_pack`)
 
 So a page can go on where it stopped on another device, or after its browser storage is gone. No DOM and no storage: the page decides
