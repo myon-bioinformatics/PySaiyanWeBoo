@@ -714,6 +714,27 @@ uv run --with playwright \
 
 HTTP errors such as 404, failed asset requests, JavaScript exceptions and images that fail to load are findings even when the model and actual page have the same boxes. Script and stylesheet load errors also count, including a module refused for its MIME type despite an HTTP 200 response. `strict` exits 1 for these failures; `report` retains the diagnostics and exits 0. Missing browser tooling is also reported as an unsuccessful comparison.
 
+When another build command changes the publication after `guide_site`, save the model during guide generation and run the
+overlay once after that command. `--model-output FILE` (`guide_site(..., model_output=FILE)`) writes the model HTML from the
+same processed spec used for the page, after feature discovery, generated tabs, runbook execution and home-screen processing.
+It opens no browser. The model remains the guide's structural template; it does not copy the full contents of every tab.
+Keep this reference outside the public tree so a later build cannot replace it along with `guide.page.json`.
+
+```sh
+python -m pysaiyanweboo --page docs/guide.page.json --site build/site/guide \
+  --overlay-root build/site --model-output build/reference/guide-model.html
+# Run the repository's additional build command here.
+python -m pysaiyanweboo --overlay-model build/reference/guide-model.html \
+  --site build/site/guide --overlay-root build/site --overlay strict --output-dir build/overlay
+```
+
+The second command needs the same Playwright, Chromium and BrowserTestKit tooling as the combined command above. It reads
+the saved model and the existing `index.html`, and calls `guide_overlay(model_html, Path(index), site_root=..., output_dir=...)`.
+It does not regenerate the guide, rerun runbook commands or replace published assets. `guide_overlay` shares the report writer
+with the existing `guide_site(..., overlay=...)` path and uses `page_overlay` for the browser comparison. Missing or empty
+model files, missing `index.html`, generation options mixed into `--overlay-model`, and model or evidence paths inside the
+public tree are usage errors in either mode. `--overlay strict` fails on findings; `--overlay report` retains them and exits 0.
+
 For a hosted guide, `--hosted-modules` publishes the runbook modules under `vendor/pswb/js/` next to the HTML and imports them from there. Set `guide_hosted_modules: true` on the shared Pages workflow for the same output in CI.
 📲 `--home-screen DIR` (`home_screen(spec, DIR)`) makes the spec's icon into square, opaque `icon-180/192/512.png` and a `manifest.webmanifest` next to the page, and writes the spec back with `home` — the short name, the source's SHA-256 and each size as Base64 (a cache Python reads without decoding again) — so "Add to Home Screen" and shortcuts show the repository's own icon (iOS: `apple-touch-icon` 180 · Android / desktop: the manifest). No Pillow: nearest-neighbour scaling keeps pixel icons crisp.
 
