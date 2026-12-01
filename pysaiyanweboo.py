@@ -3003,11 +3003,11 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
         # 🎞 every guide has the tab: the GIF when there is one, else PSWB's words that wait for it (a spec that still carries
         # those words gets the GIF in their place; a tab of the repository's own words stays as written)
         demo = next((tab for tab in tabs if tab["label"] == "🎞 GIF デモ"), None)
-        wait = [{"type": "text", "text": "🎞 まだ GIF はありません。ブラウザテストや実行の様子を GIF にしたら、ここに並びます。"}]
+        wait = [{"type": "text", "text": "🎞 まだ GIF はありません。ブラウザテストや実行の様子を GIF にしたら、ここに並びます。", "muted": True}]
         shown = [{"type": "image", "src": "./demos/browser.gif", "alt": "ブラウザの操作例"}] if (site / "demos/browser.gif").is_file() else wait
         if demo is None and len(tabs) < _TABS_MAX:
             tabs.append({"label": "🎞 GIF デモ", "blocks": shown})
-        elif demo is not None and demo["blocks"] == wait:
+        elif demo is not None and [{**b, "muted": True} for b in demo["blocks"]] == wait:      # muted or not, as the specs wrote them
             demo["blocks"] = shown
         tabs.sort(key=_guide_rank)
     if '"run": true' in json.dumps(spec):
