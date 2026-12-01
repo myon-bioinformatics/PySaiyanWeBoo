@@ -20,7 +20,7 @@ jobs:
         docs/evidence/alpine-code-dom.json
         docs/evidence/deno-doc-dom.json
       suite_paths: >-
-        {"pages":["tests/integration/pages_browser.py"],
+        {"pages":["tests/integration/pages_browser.py","tests/integration/pylab_bfcache.py","tests/integration/pylab_retention.py"],
          "module-diff":["tests/integration/hosted_modules_browser.py"],
          "gradio":["tests/integration/test_gradio_dom.py","tools/dom_lab.py"]}
 
@@ -28,7 +28,7 @@ jobs:
     if: needs.changes.outputs.product_changed == 'true'
     needs: changes
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       PSWB_BROWSER_DEPS: ${{ needs.changes.outputs.run_all == 'false' && needs.changes.outputs.selected_suites == '["module-diff"]' && '--only-group world-test' || '--group gradio' }}
     steps:
@@ -56,6 +56,7 @@ jobs:
         uses: myon-bioinformatics/myon-bioinformatics/.github/actions/setup-chromium@main
         with:
           cli: uv run --locked ${{ env.PSWB_BROWSER_DEPS }} python -m playwright
+          profile: ${{ (needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')) && 'full' || 'shell' }}
           install-deps: "false"
           cache: "true"
       - name: Pages in Chromium (controls, layout presets, route table and source panel offline and over HTTP, jsDelivr Plotly)
@@ -63,6 +64,12 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}/.browser-test-kit-dom/tools
         run: uv run --locked --group gradio python tests/integration/pages_browser.py -v
+      - name: Pylab restoration through real Chromium BFCache
+        if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
+        run: uv run --locked --group gradio python tests/integration/pylab_bfcache.py
+      - name: Pylab recovery and post-GC retention across 60 real Pyodide cycles
+        if: ${{ !cancelled() && (needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')) }}
+        run: uv run --locked --group gradio python tests/integration/pylab_retention.py
       - name: Compare inline and hosted modules in Chromium
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'module-diff')
         run: uv run --locked ${{ env.PSWB_BROWSER_DEPS }} python tests/integration/hosted_modules_browser.py -v
@@ -70,7 +77,7 @@ jobs:
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'gradio')
         run: uv run --group gradio pytest -v tests/integration/test_gradio_dom.py --junitxml=build/gradio-dom/junit.xml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always() && (needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'gradio'))
+        if: always() && (needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'gradio') || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages'))
         with:
           name: gradio-dom-evidence
           path: build/gradio-dom
