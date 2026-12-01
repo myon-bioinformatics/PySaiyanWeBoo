@@ -986,8 +986,9 @@ class RunbookBrowserTests(unittest.TestCase):
 
     def test_the_guide_lies_on_its_model_and_a_moved_part_does_not(self):
         """🧪 guide_site's overlay at 360 and 1280 px: a guide whose 機能全一覧 is a long table of English docstrings still speaks its
-        own Japanese, so its 型 (guide_model) lies on it — ✅ 重なる, with a picture each. The same page with its badges moved below
-        the tabs and its language said to be English does not: 🌐 🧱 🏷 📐, and the picture carries red boxes."""
+        own Japanese and opens its 🧩 with 📥 取得 · ▶️ 実行 (written the other way round: guide_site places them), so its 型 (guide_model)
+        lies on it — ✅ 重なる, with a picture each. The same page with its badges moved below the tabs, its language said to be English
+        and ▶️ under another name does not: 🌐 🧱 🏷 📐, and the picture carries red boxes."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / 'widget.py').write_text('\n'.join(f'def thing_{i}():\n    """Return the thing with a rather long English explanation."""\n'
@@ -995,7 +996,9 @@ class RunbookBrowserTests(unittest.TestCase):
             spec = {'schema': ui.PAGE_SCHEMA, 'title': 'Widget 利用ガイド', 'description': '小さな道具の使い方と確かめ方。', 'blocks': [
                 {'type': 'badges', 'items': ['🐍 Python 3.12+', '📦 uv']},
                 {'type': 'tabs', 'id': 'guide', 'tabs': [{'label': '🎞 GIF デモ', 'blocks': [{'type': 'text', 'text': 'まだありません。'}]},
-                                                         {'label': '🧩 機能一覧', 'blocks': []}]},
+                                                         {'label': '🧩 機能一覧', 'blocks': [  # ▶️ before 📥: guide_site places them
+                    {'type': 'section', 'title': '▶️ 実行', 'blocks': [{'type': 'text', 'text': 'uv run widget.py'}]},
+                    {'type': 'section', 'title': '📥 取得', 'blocks': [{'type': 'text', 'text': 'git clone https://example.com/widget'}]}]}]},
                 {'type': 'section', 'title': '🔗 リンク', 'blocks': [{'type': 'links', 'items': [{'label': '📖 README', 'href': 'https://example.com/'}]}]}]}
             (root / 'guide.page.json').write_text(json.dumps(spec, ensure_ascii=False), encoding='utf-8')
             written = ui.guide_site(root / 'guide.page.json', root / 'site', repository='example/widget', root=root,
@@ -1009,9 +1012,12 @@ class RunbookBrowserTests(unittest.TestCase):
             badges = re.search(r'<p class="ui-badges">.*?</p>', built)[0]
             moved = built.replace(badges, '', 1).replace('<section class="ui-panel">', badges + '<section class="ui-panel">', 1)
             moved = moved.replace('<html lang="ja"', '<html lang="en"', 1).replace('data-ui-chrome lang="ja"', 'data-ui-chrome lang="en"', 1)
+            moved = moved.replace('<h2>▶️ 実行</h2>', '<h2>▶️ よく使うコマンド</h2>', 1)
             found = ui.page_overlay(ui.guide_model(spec, 'example/widget'), moved, widths=(360,), pictures=root / 'moved')
             said = ' | '.join(found)
-            for mark in ('360px 🌐 言語 型 ja · 実物 en', '360px 🧱 並び', '🏷 tab 型「🧩 機能一覧」· 実物「🧩 Features」', '📐 tab'):
+            self.assertLess(built.index('<h2>📥 取得</h2>'), built.index('<h2>▶️ 実行</h2>'))
+            for mark in ('360px 🌐 言語 型 ja · 実物 en', '360px 🧱 並び', '🏷 tab 型「🧩 機能一覧」· 実物「🧩 Features」', '📐 tab',
+                         '🏷 section 型「▶️ 実行」· 実物「▶️ よく使うコマンド」'):
                 self.assertIn(mark, said)
             width, height, rgba = ui.studio_png_decode((root / 'moved' / 'overlay-360.png').read_bytes())
             red = sum(1 for i in range(0, len(rgba), 4) if rgba[i] > 200 and rgba[i + 1] < 80 and rgba[i + 2] < 80)

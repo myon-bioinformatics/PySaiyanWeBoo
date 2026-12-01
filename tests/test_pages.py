@@ -7199,7 +7199,8 @@ def test_one_name_for_each_page_from_one_definition():
 
 def test_the_guide_model_places_every_guide_the_same_way():
     """🧱 guide_model: the guide's own icon, title, description and badges, the tabs in the guide's order (🧩 · 🔬 · 🎞, then the rest;
-    labels only), what stands below them, and nothing that stood above them but the badges; guide_site sorts the tabs the same way."""
+    labels only; 🧩 there even when the spec has none) with 🧩's sections 📥 取得 · ▶️ 実行 then the spec's own (titles only), what stands
+    below them, and nothing that stood above them but the badges; guide_site sorts the tabs and 🧩's blocks the same way."""
     tab = lambda label: {"label": label, "blocks": [{"type": "text", "text": f"{label} の中身"}]}
     spec = {"schema": ui.PAGE_SCHEMA, "title": "W 利用ガイド", "description": "説明。", "blocks": [
         {"type": "text", "text": "上に置いた段落"}, {"type": "badges", "items": ["🐍 3.12+"]},
@@ -7212,6 +7213,15 @@ def test_the_guide_model_places_every_guide_the_same_way():
     assert main.index('class="ui-title"') < main.index("ui-muted") < main.index("ui-badges") < main.index("ui-tabs") < main.index("🔗 リンク")
     assert "data-ui-back" in model and '<html lang="ja"' in model and "data-ui-back" not in ui.guide_model(spec)
     assert sorted(spec["blocks"][2]["tabs"], key=ui._guide_rank) == [spec["blocks"][2]["tabs"][i] for i in (3, 2, 1, 0)]
+    heads = lambda page: re.findall(r'<section class="ui-panel"><h2>([^<]+)</h2>', page[:page.index("🔗 リンク")])
+    assert heads(model) == ["📥 取得", "▶️ 実行"]                                  # 🧩 opens with them even when the spec lacks them
+    part = lambda title: {"type": "section", "title": title, "blocks": [{"type": "text", "text": f"{title} の中身"}]}
+    own = [{"type": "image", "src": "a.png", "alt": "図"}, part("🐍 Python から呼ぶ"), part("▶️ 実行"), part("🧭 ほか")]
+    spec["blocks"][2]["tabs"] = [{"label": "🧩 機能一覧", "blocks": own}, tab("🎞 GIF デモ")]
+    assert heads(ui.guide_model(spec)) == ["📥 取得", "▶️ 実行", "🐍 Python から呼ぶ", "🧭 ほか"]
+    assert sorted(own, key=ui._guide_rank) == [own[i] for i in (2, 0, 1, 3)]          # guide_site: ▶️ first, the rest in their order
+    spec["blocks"][2]["tabs"] = [tab("🚀 使い方"), tab("🎞 GIF デモ")]
+    assert re.findall(r'<label class="ui-tab"[^>]*>([^<]+)</label>', ui.guide_model(spec)) == ["🧩 機能一覧", "🎞 GIF デモ", "🚀 使い方"]
     plain = {"schema": ui.PAGE_SCHEMA, "title": "W", "blocks": [{"type": "text", "text": "本文"}, {"type": "badges", "items": ["🐍"]}]}
     assert re.search(r"ui-badges.*本文", ui.guide_model(plain), re.S)                 # no guide tabs: its blocks stay, the badges first
     with pytest.raises(ValueError, match="pswb-page/1"):
