@@ -7337,6 +7337,151 @@ def test_the_overlay_rejects_an_ambiguous_or_outside_asset_root_before_launching
         ui.page_overlay("<html></html>", outside, site_root=root)
 
 
+def test_guide_model_output_keeps_effective_features_tabs_and_runbook_without_a_browser(tmp_path, monkeypatch):
+    """The saved model and published spec share the effective guide while the authored source stays unchanged."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".github/workflows").mkdir(parents=True)
+    (tmp_path / ".github/workflows/ci.yml").write_text("name: CI\n", encoding="utf-8")
+    module = tmp_path / "widget.py"
+    module.write_text('def greet():\n    """Say hello."""\n', encoding="utf-8")
+    spec = {"schema": ui.PAGE_SCHEMA, "title": "Widget 利用ガイド", "blocks": [
+        {"type": "tabs", "id": "guide", "tabs": [
+            {"label": "🧩 機能一覧", "blocks": [
+                {"type": "section", "title": title, "blocks": [{"type": "text", "text": "説明。"}]}
+                for title in ("▶️ 実行", "📥 取得")]},
+            {"label": "その他", "blocks": [{"type": "text", "text": "説明。"}]}]},
+        {"type": "runbook", "id": "check", "books": [{"label": "Shell", "runbook": {"key": "check", "steps": [
+            {"id": "once", "title": "Run once", "command": "printf x >> runs.txt; printf once", "run": True}]}}]}]}
+    source = tmp_path / "guide.page.json"
+    original = json.dumps(spec, ensure_ascii=False)
+    source.write_text(original, encoding="utf-8")
+    public, model = tmp_path / "public root", tmp_path / "reference/model.html"
+    argv = ["--page", str(source), "--site", str(public), "--guide-dir", "nested guide", "--features", str(module),
+            "--repository", "example/widget", "--hosted-modules", "--model-output", str(model)]
+    with mock.patch.object(ui, "page_overlay", side_effect=AssertionError("generation must not open a browser")), \
+            contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        assert ui.main(argv) == 0
+    saved = model.read_text(encoding="utf-8")
+    assert all(word in saved for word in ("widget.py", "🔬 検証ガイド", "🎞 GIF デモ", "📥 取得", "▶️ 実行", "once"))
+    assert 'import {mount} from "./vendor/pswb/js/records.js";' in saved
+    assert (tmp_path / "runs.txt").read_text() == "x"
+    built = public / "nested guide"
+    published = json.loads((built / "guide.page.json").read_text(encoding="utf-8"))
+    assert source.read_text(encoding="utf-8") == original
+    assert saved == ui.guide_model(published, "example/widget", module_base="./vendor/pswb")
+    assert saved != ui.guide_model(spec, "example/widget", module_base="./vendor/pswb")
+    assert not list(public.rglob("overlay*")) and not (built / "model.html").exists()
+
+
+@pytest.mark.parametrize("mode, findings, code", [("strict", [], 0), ("strict", ["late asset failure"], 1),
+                                                 ("report", ["late asset failure"], 0)])
+def test_saved_model_overlay_reads_the_finished_tree_once_without_rebuilding(tmp_path, mode, findings, code):
+    public, site = tmp_path / "public root", tmp_path / "public root/nested guide"
+    site.mkdir(parents=True)
+    asset = public / "shared/late.js"
+    asset.parent.mkdir()
+    asset.write_text('throw new Error("changed by later build");', encoding="utf-8")
+    actual = site / "index.html"
+    actual.write_text('<title>Changed</title><script src="../shared/late.js"></script>', encoding="utf-8")
+    (site / "guide.page.json").write_text('{"title": "Changed along with HTML"}', encoding="utf-8")
+    model, evidence = tmp_path / "reference.html", tmp_path / "evidence"
+    model.write_text("<title>Original</title><main><h1>Original</h1></main>", encoding="utf-8")
+    before = {p.relative_to(public): p.read_bytes() for p in public.rglob("*") if p.is_file()}
+
+    def compare(expected, page, *, site_root, pictures):
+        assert expected == model.read_text(encoding="utf-8") and "Original" in expected
+        assert page == actual and site_root == public
+        assert "../shared/late.js" in page.read_text(encoding="utf-8")
+        assert 'changed by later build' in asset.read_text(encoding="utf-8")
+        Path(pictures, "overlay-360.png").write_bytes(b"test evidence")
+        return findings
+
+    with mock.patch.object(ui, "guide_site", side_effect=AssertionError("must not rebuild")), \
+            mock.patch.object(ui, "guide_model", side_effect=AssertionError("must not reset the model")), \
+            mock.patch.object(ui, "run_steps", side_effect=AssertionError("must not rerun runbook")), \
+            mock.patch.object(ui, "page_overlay", side_effect=compare) as overlay, \
+            contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        assert ui.main(["--overlay-model", str(model), "--site", str(site), "--overlay-root", str(public),
+                        "--overlay", mode, "--output-dir", str(evidence)]) == code
+    assert overlay.call_count == 1
+    assert before == {p.relative_to(public): p.read_bytes() for p in public.rglob("*") if p.is_file()}
+    report = (evidence / "overlay.md").read_text(encoding="utf-8")
+    assert report.startswith("## 🧪 型 × 実物: Original\n")
+    assert ("✅ 重なる" in report) == (not findings)
+    for finding in findings:
+        assert "- " + finding in report
+    assert (evidence / "overlay-360.png").exists() and not list(public.rglob("overlay*"))
+
+
+@pytest.mark.parametrize("mode, code", [("strict", 1), ("report", 0)])
+def test_saved_model_overlay_records_unavailable_tooling(tmp_path, mode, code):
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / "index.html").write_text("<title>W</title>", encoding="utf-8")
+    model, evidence = tmp_path / "model.html", tmp_path / "evidence"
+    model.write_text("<title>W</title>", encoding="utf-8")
+    with mock.patch.object(ui, "page_overlay", side_effect=ModuleNotFoundError("No module named 'playwright'")), \
+            contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        assert ui.main(["--overlay-model", str(model), "--site", str(site), "--overlay", mode,
+                        "--output-dir", str(evidence)]) == code
+    assert "- ⚠️ 重ねられない: ModuleNotFoundError: No module named 'playwright'" in (evidence / "overlay.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("case", ["model-output-alone", "overlay-alone", "missing-mode", "missing-output", "page", "features",
+                                  "parts", "extra-argument", "outside-guide", "model-in-site", "output-in-site", "empty-model",
+                                  "missing-model", "missing-index"])
+def test_saved_model_overlay_rejects_incomplete_or_conflicting_requests(tmp_path, case):
+    public = tmp_path / "site"
+    public.mkdir()
+    index = public / "index.html"
+    index.write_text("<title>W</title>", encoding="utf-8")
+    model = tmp_path / "model.html"
+    model.write_text("<title>W</title>", encoding="utf-8")
+    argv = ["--overlay-model", str(model), "--site", str(public), "--overlay", "strict", "--output-dir", str(tmp_path / "evidence")]
+    if case == "model-output-alone":
+        argv = ["--model-output", str(model)]
+    elif case == "overlay-alone":
+        argv = ["--site", str(public), "--overlay", "strict"]
+    elif case == "missing-mode":
+        del argv[4:6]
+    elif case == "missing-output":
+        del argv[6:8]
+    elif case in ("page", "features"):
+        argv += ["--" + case, "source"]
+    elif case == "parts":
+        argv += ["--parts"]
+    elif case == "extra-argument":
+        argv += ["unexpected"]
+    elif case == "outside-guide":
+        argv += ["--guide-dir", "../elsewhere"]
+    elif case == "model-in-site":
+        argv[1] = str(index)
+    elif case == "output-in-site":
+        argv[-1] = str(public / "evidence")
+    elif case == "empty-model":
+        model.write_text(" ", encoding="utf-8")
+    elif case == "missing-model":
+        model.unlink()
+    else:
+        index.unlink()
+    with mock.patch.object(ui, "page_overlay", side_effect=AssertionError("invalid request must not launch a browser")), \
+            contextlib.redirect_stderr(io.StringIO()), pytest.raises(SystemExit) as error:
+        ui.main(argv)
+    assert error.value.code == 2
+    assert not (tmp_path / "evidence").exists()
+
+
+@pytest.mark.parametrize("wrong_root", [False, True])
+def test_guide_model_output_cannot_overwrite_the_public_page(tmp_path, wrong_root):
+    source = tmp_path / "guide.page.json"
+    source.write_text('{"schema": "pswb-page/1", "title": "W", "blocks": []}', encoding="utf-8")
+    site = tmp_path / "site"
+    with pytest.raises(ValueError, match="site must be inside overlay_root" if wrong_root else "model_output must be outside"):
+        ui.guide_site(source, site, features=["-"], model_output=site / "index.html",
+                      **({"overlay_root": tmp_path / "wrong-public-root"} if wrong_root else {}))
+    assert not site.exists()
+
+
 def test_one_way_to_copy_and_one_way_to_ask():
     """🔗 Every module that copies text carries ui.js's own copyText (its fallback for plain http and old WebViews), and nothing else
     writes text to the clipboard; nothing asks with the browser's confirm(), alert() or prompt(): a task asks with confirm.js's

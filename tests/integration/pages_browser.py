@@ -1214,33 +1214,49 @@ class RunbookBrowserTests(unittest.TestCase):
             self.assertFalse(any(mark in '\n'.join(found) for mark in ('🌐', '🧱', '🏷', '📐', '💥')), found)
 
 
-    def test_the_guide_overlay_cli_uses_the_asset_root_in_strict_and_report_modes(self):
-        """A nested guide reads ../ assets from --overlay-root; removing an asset fails strict and remains a finding in report."""
+    def test_saved_guide_model_checks_assets_changed_by_a_later_build_without_regeneration(self):
+        """The guide is built once, then final relative image bytes are checked once; neither mode repairs the publication."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            public, site = root / 'public root', root / 'public root' / 'nested guide'
-            image = public / 'shared' / 'logo.png'
+            public, site = root / 'public root', root / 'public root/nested guide'
+            image = public / 'shared/logo.png'
             image.parent.mkdir(parents=True)
             image.write_bytes(ui.studio_png_encode(16, 8, bytes([32, 128, 64, 255]) * 128))
-            spec = root / 'guide.page.json'
-            spec.write_text(json.dumps({'schema': ui.PAGE_SCHEMA, 'title': 'Asset guide', 'blocks': [
+            source, model = root / 'source.page.json', root / 'reference/model.html'
+            source.write_text(json.dumps({'schema': ui.PAGE_SCHEMA, 'title': 'Final artifact guide', 'blocks': [
                 {'type': 'image', 'src': '../shared/logo.png', 'alt': 'Published logo'}]}), encoding='utf-8')
-            argv = ['--page', str(spec), '--site', str(site), '--features', '-', '--overlay-root', str(public)]
-            for missing, mode, code in ((False, 'strict', 0), (True, 'strict', 1), (True, 'report', 0)):
-                with self.subTest(missing=missing, mode=mode):
-                    if missing:
-                        image.unlink(missing_ok=True)
-                    evidence = root / f'evidence-{missing}-{mode}'
-                    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-                        self.assertEqual(ui.main([*argv, '--overlay', mode, '--output-dir', str(evidence)]), code)
+            with mock.patch.object(ui, 'page_overlay', side_effect=AssertionError('no browser during generation')), \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(ui.main(['--page', str(source), '--site', str(site), '--features', '-',
+                                          '--overlay-root', str(public), '--model-output', str(model)]), 0)
+            saved = model.read_bytes()
+            for changed, mode, code in ((False, 'strict', 0), (True, 'strict', 1), (True, 'report', 0)):
+                with self.subTest(changed=changed, mode=mode):
+                    if changed:
+                        # A later builder leaves an HTTP 200 response with invalid image bytes, on both sides of the overlay.
+                        image.write_bytes(b'corrupted by the additional build')
+                    before = {p.relative_to(public): p.read_bytes() for p in public.rglob('*') if p.is_file()}
+                    evidence = root / f'evidence-{changed}-{mode}'
+                    with mock.patch.object(ui, 'guide_site', side_effect=AssertionError('must not regenerate')), \
+                            mock.patch.object(ui, 'page_overlay', wraps=ui.page_overlay) as overlay, \
+                            contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                        self.assertEqual(ui.main(['--overlay-model', str(model), '--site', str(site), '--overlay-root', str(public),
+                                                  '--overlay', mode, '--output-dir', str(evidence)]), code)
+                    self.assertEqual(overlay.call_count, 1)
+                    self.assertEqual(model.read_bytes(), saved)
+                    self.assertEqual(before, {p.relative_to(public): p.read_bytes() for p in public.rglob('*') if p.is_file()})
                     report = (evidence / 'overlay.md').read_text(encoding='utf-8')
-                    if missing:
-                        self.assertIn('shared/logo.png', report)
-                        self.assertIn('HTTP 404', report)
+                    if changed:
+                        for side in ('型', '実物'):
+                            self.assertIn(f'{side} ⚠️ 資産 画像を読み込めない /shared/logo.png', report)
                         self.assertNotIn('✅ 重なる', report)
                     else:
                         self.assertIn('✅ 重なる', report)
-                        self.assertNotIn('- ', report)
+                    for width in (360, 1280):
+                        w, h, _ = ui.studio_png_decode((evidence / f'overlay-{width}.png').read_bytes())
+                        self.assertEqual((w, h), (width, 800))
+                        self.assertEqual((w % 8, h % 8), (0, 0))
+                    self.assertFalse(list(public.rglob('overlay*')))
 
 
     def test_the_lab_draws_one_display_per_tank_and_one_knob_per_pipe_on_one_grid(self):
