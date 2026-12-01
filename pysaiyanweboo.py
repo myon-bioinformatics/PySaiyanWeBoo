@@ -10550,14 +10550,14 @@ _CSS["chat.css"] = ("@layer components{.ui-chat{display:flex;flex-direction:colu
 
 
 _JS["local-model.js"] = r"""
-/** The shared browser answer engine. Construction and warmRuntime() never open the model weights. */
+/** The shared browser answer engine. Construction and warmRuntime() never open the model weights; warm() does, when the person said yes. */
 export function createLocalModel(runtime, {
  importModule = url => import(url),
  fetchWasm = url => fetch(url),
  connection = () => globalThis.navigator?.connection,
 } = {}){
- let llm=null,busy=false;
- // Only an actual question loads the model; concurrent generation is already guarded by busy.
+ let llm=null,busy=false,warming=null;
+ // Only a question, or warm(), loads the model; concurrent generation is already guarded by busy.
  const wasm=runtime.wllama+"wasm/wllama.wasm",lib=()=>importModule(runtime.wllama+"index.js"),
   load=async show=>{
     show("⏳ 🤖 llama.cpp…",{});             // show(text, gauge): {} at work, {value, max} how far — only while it loads
@@ -10569,15 +10569,17 @@ export function createLocalModel(runtime, {
     return llm=engine;
   };
  // 🔧 tools {list, call}: first the model may call the advertised tools (call(name, arguments) → {result}); their results join the talk
+ const QUIET={temperature:0.3,chat_template_kwargs:{enable_thinking:false}},
+  roomy=()=>{const info=llm.getLoadedContextInfo?.()??{};return Math.min(info.n_ctx??0,info.n_ctx_train||info.n_ctx||0)>=2048};   // 🔧 tools need the room
  const generate=async(messages,show,limit=256,tools=null)=>{
+  if(warming){show("⏳ 🔥 …",{});await warming.catch(()=>{})}   // 🔥 a question during warm() waits for it, then reads on from it
   if(busy)throw new Error("生成中です");
   busy=true;
   try{
    if(!llm)await load(show);
    let output="",tokens=0;
-   const start=performance.now(),quiet={temperature:0.3,chat_template_kwargs:{enable_thinking:false}};
-   const info=llm.getLoadedContextInfo?.()??{};
-   if(tools?.list.length&&Math.min(info.n_ctx??0,info.n_ctx_train||info.n_ctx||0)>=2048){   // 🔧 tools need the room; a small model answers as before
+   const start=performance.now(),quiet={...QUIET};
+   if(tools?.list.length&&roomy()){   // 🔧 a small model answers as before
     let message={};
     try{const first=await llm.createChatCompletion({messages,tools:tools.list,tool_choice:"auto",max_tokens:limit,...quiet});
      message=first.choices?.[0]?.message??{};tokens+=first.usage?.completion_tokens??0}catch{}   // ⏸ no tool pass: answer as before
@@ -10597,6 +10599,12 @@ export function createLocalModel(runtime, {
  const frugal=()=>{const line=connection();return !!line&&(line.saveData||/(^|-)[23]g$/.test(line.effectiveType||""))};
  generate.warmRuntime=()=>{if(!llm&&!busy&&!frugal()){lib().catch(()=>{});fetchWasm(wasm).catch(()=>{})}};
  generate.frugal=frugal;
+ // 🔥 warm(messages, show, tools): what the first question would wait for, done ahead — the weights (show as for a question), then one token
+ // of these messages, as the first pass of a question sends them: the llama.cpp context keeps the prompt it last read and reuses its common
+ // start, so a question whose system prompt (and tools) begin the same reads only the rest. No data-saver check: the caller asked first.
+ generate.warm=(messages,show=()=>{},tools=[])=>warming??=(async()=>{if(busy)return;busy=true;
+  try{if(!llm)await load(show);await llm.createChatCompletion({messages,max_tokens:1,...QUIET,...(tools.length&&roomy()?{tools,tool_choice:"auto"}:{})})}
+  finally{busy=false}})().finally(()=>{warming=null});
  return generate;
 }
 """
@@ -10679,6 +10687,7 @@ _JS["chat.js"] = r"""/* 💬 PSWB chat: bubbles in a log, a box that sends on En
    bindChat(root, {respond}) where respond(text, reply) returns trusted HTML (or a Promise of it), or writes through reply.text / reply.html.
    With data-chat-share: 🔗 on your bubbles copies a link to the message (a ui-chat-link event), and #message sends it once the bot is in.
    With data-chat-python: a Python module answers, in the shared room (pythonAnswers, below).
+   🔥 chat.warm({ask, run}): something heavy done before the first question, after a yes on the shared confirm sheet.
    chatReact and chatLink are pysaiyanweboo.chat_react's and chat_link's twins. */
 export function chatLink(href,text){text=String(text??"");if(!text.trim()||[...text].length>2000)throw new Error("a shared message is 1 to 2000 characters");
  return String(href).split("#")[0]+"#"+encodeURIComponent(text)}
@@ -10721,6 +10730,13 @@ function makeChat(box){const $=s=>box.querySelector(s),log=$("[data-chat-log]"),
  chat.ready=(on=true)=>{send.disabled=!on;send.textContent=on?"➤":"⏳";box.dataset.chatReady=String(!!on);chat.fromLink()};
  chat.fromLink=()=>{if(!share||chat.shared||!chat.respond||send.disabled)return;chat.shared=true;   // #message: sent once, when the bot is in
   let text="";try{text=decodeURIComponent(location.hash.slice(1))}catch{return}if(text.trim()&&[...text].length<=2000)chat.say(text)};
+ // 🔥 chat.warm({ask, run}): something heavy the answers need (a model's weights) that the page can start before the first question, only
+ // with a yes: the first time the chat opens (a chat outside the header's 💬: the first time its box is touched) askConfirm asks ``ask``;
+ // yes runs run(), no stands for this page (the first question then waits for it, as before).
+ chat.warm=({ask,run,title="🔥",confirmLabel="🔥 温める",cancelLabel="あとで"})=>{let asked=false;const menu=box.closest("[data-menu=chat]"),
+  offer=()=>{if(asked)return;asked=true;askConfirm(ask,{title,confirmLabel,cancelLabel}).then(yes=>yes&&run()).catch(()=>{})};
+  if(!menu){box.addEventListener("focusin",offer,{once:true});return}
+  document.addEventListener("ui-chrome-chat",e=>{if(e.detail?.box===box&&e.detail.open)offer()});if(menu.open)offer()};
  chat.say=async text=>{text=String(text??"");if(!text.trim()||send.disabled||chat.busy)return null;chat.bubble("you",{text});
   box.dispatchEvent(new CustomEvent("ui-chat-say",{bubbles:true,detail:{text}}));if(!chat.respond)return null;
   chat.busy=true;send.disabled=true;const node=chat.bubble("bot",{text:"⏳"}),body=node.querySelector(".ui-chat-body");
@@ -24725,7 +24741,7 @@ for (_from, _name), _into in {("ui.js", "copyText"): ("chat.js", "coordinates.js
                               ("ui.js", "keeper"): ("theme.js", "records.js", "journal.js", "coordinates.js", "formatlab.js"),
                               ("ui.js", "once"): ("records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "controls.js",
                                                   "scroll.js", "switch.js"),
-                              ("confirm.js", "askConfirm"): ("formatlab.js", "imagestudio.js")}.items():
+                              ("confirm.js", "askConfirm"): ("chat.js", "formatlab.js", "imagestudio.js")}.items():
     for _module in _into:
         _JS[_module] = _js_after_header(_JS[_module], _js_take(_from, _name))
 

@@ -7494,7 +7494,7 @@ def test_one_way_to_copy_and_one_way_to_ask():
         assert not re.search(r"(?<![\w.$])(?:window\.)?(?:confirm|alert|prompt)\(", source), name
     for name in ("chat.js", "coordinates.js", "formatlab.js", "report.js", "shelf.js", "photo.js", "imagestudio.js"):
         assert copy in ui._JS[name] and ui._JS[name].startswith("/*"), name
-    assert {name for name, source in ui._JS.items() if "function askConfirm(" in source} == {"confirm.js", "formatlab.js", "imagestudio.js"}
+    assert {name for name, source in ui._JS.items() if "function askConfirm(" in source} == {"confirm.js", "chat.js", "formatlab.js", "imagestudio.js"}
     with pytest.raises(KeyError):
         ui._js_take("ui.js", "noSuchThing")
     written = (ROOT / "pysaiyanweboo.py").read_text(encoding="utf-8")      # 🔗 the lines several modules share (_JS_LINES): written once,

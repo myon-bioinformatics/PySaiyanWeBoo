@@ -4772,6 +4772,50 @@ class ChromeBrowserTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+    def test_a_chats_warm_asks_once_when_it_opens_and_runs_only_on_a_yes(self):
+        """🔥 ``chat.warm({ask, run})``: nothing is asked or run while the chat is shut; the first time 💬 opens, the shared confirm sheet
+        asks ``ask``. あとで: nothing runs, and the chat opens again without asking (for this page). On a new visit 🔥 温める runs it,
+        once. ``PSWB_GIFS`` keeps component-chat-warm.gif."""
+        server, origin = serve_pages({'gif.html': self.talk()})
+        sheet = "(d => d ? d.querySelector('.ui-confirm-message').textContent : null)(document.querySelector('dialog.ui-sheet:has(.ui-confirm-message)'))"
+        offer = ("(() => { const [chat] = pswbChat.bindChat(document); window.ran = 0;"
+                 " chat.warm({ask: '🤖 先に読む？ 📦 約 560 MB · 📶 Wi-Fi 推奨', run: async () => { window.ran++ }}) })()")
+        summary = '.ui-chrome [data-menu=chat] > summary'
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    page = browser.new_page(viewport={'width': 1280, 'height': 800})
+                    errors = []
+                    page.on('pageerror', lambda error: errors.append(str(error)))
+                    cam = ui.GifCamera(page)
+                    for answer, ran in (('cancel', 0), ('ok', 1)):
+                        page.goto(origin + '/gif.html')
+                        page.wait_for_selector('.ui-chrome[data-js]')
+                        page.evaluate(offer)
+                        self.assertEqual([page.evaluate(sheet), page.evaluate('window.ran')], [None, 0])   # shut: nothing asked, nothing run
+                        page.click(summary)                                                             # 💬 opens: the sheet asks
+                        page.wait_for_function(f'{sheet} !== null')
+                        self.assertEqual(page.evaluate(sheet), '🤖 先に読む？ 📦 約 560 MB · 📶 Wi-Fi 推奨')
+                        cam.hold(700)
+                        page.click(f'dialog.ui-sheet [data-ui-confirm-act={answer}]')
+                        page.wait_for_function(f'{sheet} === null && window.ran === {ran}')
+                        cam.hold(400)
+                        page.click('.ui-chrome [data-chat-shut]')                                       # shut and open again: asked once only
+                        page.click(summary)
+                        page.wait_for_timeout(300)
+                        self.assertEqual([page.evaluate(sheet), page.evaluate('window.ran')], [None, ran])
+                    self.assertEqual(errors, [])
+                    gif = ui.encode_gif(cam.shots)
+                    self.assertTrue(gif.startswith(b'GIF89a'))
+                    if os.environ.get('PSWB_GIFS'):
+                        ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-chat-warm'])['component-chat-warm'].write_bytes(gif)
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
     def test_the_chrome_and_the_doors_foot_follow_from_page_to_page(self):
         server, origin = serve_pages(self.pages())
         try:

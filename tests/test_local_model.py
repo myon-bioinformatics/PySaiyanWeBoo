@@ -47,4 +47,15 @@ assert.ok(status.some(([,bar])=>bar?.value===5&&bar.max===10));
 const previous=requests.filter(x=>x===runtime.model).length;
 await gen(messages,show);
 assert.equal(requests.filter(x=>x===runtime.model).length,previous);
+// 🔥 warm(): the weights, then one token of the messages (with tools, as a question's first pass); a question meanwhile waits, then answers
+const cold=createLocalModel(runtime,{importModule:async url=>{requests.push(url);return {Wllama:Mock};},fetchWasm:async url=>requests.push(url),connection:()=>line});
+calls.length=0;const before=requests.filter(x=>x===runtime.model).length;
+const tools=[{type:"function",function:{name:"safe"}}],warming=cold.warm(messages,show,tools);
+assert.strictEqual(cold.warm(messages,show,tools),warming);            // one warm at a time
+const asked=cold(messages,show);
+await warming;
+assert.deepEqual([requests.filter(x=>x===runtime.model).length-before,calls[0].max_tokens,calls[0].tools,calls[0].tool_choice],[1,1,tools,"auto"]);
+assert.equal((await asked).output,"answer");
+assert.equal(requests.filter(x=>x===runtime.model).length-before,1);   // the question used the weights warm() read
+assert.ok(status.some(([text])=>text==="⏳ 🔥 …"));
 """)
