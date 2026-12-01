@@ -24,20 +24,15 @@
      "blocks": [
       {
        "type": "section",
-       "title": "🎛️ 表紙",
+       "title": "📥 取得",
        "blocks": [
         {
          "type": "text",
-         "text": "テーマの切り替え・ランダムなテーマ・部品の見本は表紙にあります。"
+         "text": "uv の git 依存に commit を固定して入れます（1 ファイルなので、置くだけでも動きます）。"
         },
         {
-         "type": "links",
-         "items": [
-          {
-           "label": "🎛️ UI の見本（表紙）",
-           "href": "./ui.html"
-          }
-         ]
+         "type": "output",
+         "text": "uv add \"pysaiyanweboo @ git+https://github.com/myon-bioinformatics/PySaiyanWeBoo@<commit>\"\ncurl -fsSLO https://raw.githubusercontent.com/myon-bioinformatics/PySaiyanWeBoo/main/pysaiyanweboo.py"
         }
        ]
       },
@@ -108,6 +103,25 @@
           {
            "type": "output",
            "text": "$ python -S pysaiyanweboo.py --site site\n$ ls site\ncontract  docs  examples  index.html  js"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "section",
+       "title": "🎛️ 表紙",
+       "blocks": [
+        {
+         "type": "text",
+         "text": "テーマの切り替え・ランダムなテーマ・部品の見本は表紙にあります。"
+        },
+        {
+         "type": "links",
+         "items": [
+          {
+           "label": "🎛️ UI の見本（表紙）",
+           "href": "./ui.html"
           }
          ]
         }
