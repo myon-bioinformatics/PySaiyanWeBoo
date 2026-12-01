@@ -10550,14 +10550,14 @@ _CSS["chat.css"] = ("@layer components{.ui-chat{display:flex;flex-direction:colu
 
 
 _JS["local-model.js"] = r"""
-/** The shared browser answer engine. Construction and warmRuntime() never open the model weights. */
+/** The shared browser answer engine. Construction and warmRuntime() never open the model weights; warm() does, when the person said yes. */
 export function createLocalModel(runtime, {
  importModule = url => import(url),
  fetchWasm = url => fetch(url),
  connection = () => globalThis.navigator?.connection,
 } = {}){
- let llm=null,busy=false;
- // Only an actual question loads the model; concurrent generation is already guarded by busy.
+ let llm=null,busy=false,warming=null;
+ // Only a question, or warm(), loads the model; concurrent generation is already guarded by busy.
  const wasm=runtime.wllama+"wasm/wllama.wasm",lib=()=>importModule(runtime.wllama+"index.js"),
   load=async show=>{
     show("⏳ 🤖 llama.cpp…",{});             // show(text, gauge): {} at work, {value, max} how far — only while it loads
@@ -10569,15 +10569,17 @@ export function createLocalModel(runtime, {
     return llm=engine;
   };
  // 🔧 tools {list, call}: first the model may call the advertised tools (call(name, arguments) → {result}); their results join the talk
+ const QUIET={temperature:0.3,chat_template_kwargs:{enable_thinking:false}},
+  roomy=()=>{const info=llm.getLoadedContextInfo?.()??{};return Math.min(info.n_ctx??0,info.n_ctx_train||info.n_ctx||0)>=2048};   // 🔧 tools need the room
  const generate=async(messages,show,limit=256,tools=null)=>{
+  if(warming){show("⏳ 🔥 …",{});await warming.catch(()=>{})}   // 🔥 a question during warm() waits for it, then reads on from it
   if(busy)throw new Error("生成中です");
   busy=true;
   try{
    if(!llm)await load(show);
    let output="",tokens=0;
-   const start=performance.now(),quiet={temperature:0.3,chat_template_kwargs:{enable_thinking:false}};
-   const info=llm.getLoadedContextInfo?.()??{};
-   if(tools?.list.length&&Math.min(info.n_ctx??0,info.n_ctx_train||info.n_ctx||0)>=2048){   // 🔧 tools need the room; a small model answers as before
+   const start=performance.now(),quiet={...QUIET};
+   if(tools?.list.length&&roomy()){   // 🔧 a small model answers as before
     let message={};
     try{const first=await llm.createChatCompletion({messages,tools:tools.list,tool_choice:"auto",max_tokens:limit,...quiet});
      message=first.choices?.[0]?.message??{};tokens+=first.usage?.completion_tokens??0}catch{}   // ⏸ no tool pass: answer as before
@@ -10595,8 +10597,15 @@ export function createLocalModel(runtime, {
  };
  // Warming the runtime cannot invoke loadModelFromUrl, even when the browser has cached a model.
  const frugal=()=>{const line=connection();return !!line&&(line.saveData||/(^|-)[23]g$/.test(line.effectiveType||""))};
- generate.warmRuntime=()=>{if(!llm&&!busy&&!frugal()){lib().catch(()=>{});fetchWasm(wasm).catch(()=>{})}};
+ let fetched=false;   // the code once: a hand that keeps moving near 💬 fetches nothing more
+ generate.warmRuntime=()=>{if(!fetched&&!llm&&!busy&&!frugal()){fetched=true;lib().catch(()=>{});fetchWasm(wasm).catch(()=>{})}};
  generate.frugal=frugal;
+ // 🔥 warm(messages, show, tools): what the first question would wait for, done ahead — the weights (show as for a question), then one token
+ // of these messages, as the first pass of a question sends them: the llama.cpp context keeps the prompt it last read and reuses its common
+ // start, so a question whose system prompt (and tools) begin the same reads only the rest. No data-saver check: the caller asked first.
+ generate.warm=(messages,show=()=>{},tools=[])=>warming??=(async()=>{if(busy)return;busy=true;
+  try{if(!llm)await load(show);await llm.createChatCompletion({messages,max_tokens:1,...QUIET,...(tools.length&&roomy()?{tools,tool_choice:"auto"}:{})})}
+  finally{busy=false}})().finally(()=>{warming=null});
  return generate;
 }
 """
@@ -10679,6 +10688,7 @@ _JS["chat.js"] = r"""/* 💬 PSWB chat: bubbles in a log, a box that sends on En
    bindChat(root, {respond}) where respond(text, reply) returns trusted HTML (or a Promise of it), or writes through reply.text / reply.html.
    With data-chat-share: 🔗 on your bubbles copies a link to the message (a ui-chat-link event), and #message sends it once the bot is in.
    With data-chat-python: a Python module answers, in the shared room (pythonAnswers, below).
+   🔥 chat.warm({ask, run}): something heavy done before the first question, after a 🔥 on the bubble that offers it.
    chatReact and chatLink are pysaiyanweboo.chat_react's and chat_link's twins. */
 export function chatLink(href,text){text=String(text??"");if(!text.trim()||[...text].length>2000)throw new Error("a shared message is 1 to 2000 characters");
  return String(href).split("#")[0]+"#"+encodeURIComponent(text)}
@@ -10721,6 +10731,16 @@ function makeChat(box){const $=s=>box.querySelector(s),log=$("[data-chat-log]"),
  chat.ready=(on=true)=>{send.disabled=!on;send.textContent=on?"➤":"⏳";box.dataset.chatReady=String(!!on);chat.fromLink()};
  chat.fromLink=()=>{if(!share||chat.shared||!chat.respond||send.disabled)return;chat.shared=true;   // #message: sent once, when the bot is in
   let text="";try{text=decodeURIComponent(location.hash.slice(1))}catch{return}if(text.trim()&&[...text].length<=2000)chat.say(text)};
+ // 🔥 chat.warm({ask, run}): something heavy the answers need (a model's weights) that can start before the first question, only on a yes:
+ // the first time the chat opens (outside the header's 💬: the first time its box is touched) a bot bubble asks ``ask`` with 🔥 and あとで.
+ // 🔥 runs run(); あとで takes the bubble away for this page (the first question then waits, as before). The box takes text meanwhile.
+ chat.warm=({ask,run,yes="🔥 温める",no="あとで"})=>{let asked=false;const menu=box.closest("[data-menu=chat]"),offer=()=>{if(asked)return;asked=true;
+   const node=chat.bubble("bot",{text:ask}),row=make("p",{className:"ui-chat-chips"},{chatWarm:""}),
+    pick=(label,go)=>{const b=make("button",{type:"button",className:"ui-button",textContent:label});b.addEventListener("click",()=>{row.remove();go()});return b};
+   row.append(pick(yes,()=>{node.querySelector(".ui-chat-body").append(" → "+yes);Promise.resolve().then(run).catch(()=>{})}),pick(no,()=>node.remove()));
+   node.querySelector(".ui-chat-body").after(row);scroll()};
+  if(!menu){box.addEventListener("focusin",offer,{once:true});return}
+  document.addEventListener("ui-chrome-chat",e=>{if(e.detail?.box===box&&e.detail.open)offer()});if(menu.open)offer()};
  chat.say=async text=>{text=String(text??"");if(!text.trim()||send.disabled||chat.busy)return null;chat.bubble("you",{text});
   box.dispatchEvent(new CustomEvent("ui-chat-say",{bubbles:true,detail:{text}}));if(!chat.respond)return null;
   chat.busy=true;send.disabled=true;const node=chat.bubble("bot",{text:"⏳"}),body=node.querySelector(".ui-chat-body");
@@ -24971,7 +24991,7 @@ if(typeof document!=="undefined")bindTimeline();
 _JS["studio-audio.js"] = r"""
 export function audioPlan(text,bpm=120,unit=8){if(typeof text!=="string"||text.length>8192||!Number.isInteger(bpm)||bpm<30||bpm>300||![4,8].includes(unit))throw new Error("invalid notes or tempo");const tokens=text.split(/[ \t\r\n\f\v,]+/).filter(Boolean);if(!tokens.length||tokens.length>256)throw new Error("provide 1..256 notes");const duration=Math.floor((240000000+Math.floor(bpm*unit/2))/(bpm*unit)),natural={C:0,D:2,E:4,F:5,G:7,A:9,B:11};return tokens.map((s,i)=>{const m=/^([A-Ga-g])([#b♯♭]?)(-?[0-9])$/.exec(s);if(!m)throw new Error("invalid note");const letter=m[1].toUpperCase(),a=m[2],midi=(Number(m[3])+1)*12+natural[letter]+(["#","♯"].includes(a)?1:["b","♭"].includes(a)?-1:0);if(midi<0||midi>127)throw new Error("MIDI range");return{note:letter+a.replace("♯","#").replace("♭","b")+m[3],midi,start_us:i*duration,duration_us:duration}})}
 export function progressionNotes(key,progression,minor=false,octave=4){if(typeof progression!=="string"||progression.length>1024||!Number.isInteger(octave)||octave<0||octave>7)throw new Error("invalid progression");const music=globalThis.pswbStudio,chords=music.convertProgression(key,progression,minor),intervals={"triad":[0,4,7],m:[0,3,7],"6":[0,4,7,9],m6:[0,3,7,9],"7":[0,4,7,10],maj7:[0,4,7,11],m7:[0,3,7,10],"m7♭5":[0,3,6,10],sus2:[0,2,7],sus4:[0,5,7],add9:[0,4,7,14],add11:[0,4,7,17],dim:[0,3,6],dim7:[0,3,6,9],aug:[0,4,8]};if(!chords.length||chords.length>32)throw new Error("provide 1..32 chords");return chords.flatMap(c=>{const m=/^([A-G][♯♭]*)(.*)$/.exec(c);if(!m||!Object.hasOwn(intervals,m[2]||"triad"))throw new Error("unsupported chord");return intervals[m[2]||"triad"].map(i=>{const midi=(octave+1)*12+music.pitchClass(m[1])+i;if(midi>127)throw new Error("MIDI range");return music.noteForPitchClass?music.noteForPitchClass(midi,true)+String(Math.floor(midi/12)-1):["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"][midi%12]+String(Math.floor(midi/12)-1)})})}
-export function createAudioPlayer(load,prepare=()=>{},startTimeout=4000,watch={}){let synth=null,token=0,frame=0,watching=false,cancel=()=>{};const stop=()=>{token++;cancel();cancel=()=>{};if(watching){watching=false;cancelAnimationFrame(frame);watch.position?.(null)}if(synth){synth.dispose();synth=null}};return{stop,async play(plan){stop();const mine=token,cancelled=new Promise(resolve=>{cancel=()=>resolve(null)});prepare();const operation=(async()=>{const tone=await load();if(mine!==token)return null;let timer;try{await Promise.race([tone.start(),cancelled,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error("audio start timeout")),startTimeout)})])}finally{clearTimeout(timer)}if(mine!==token)return null;synth=new tone.Synth({volume:-18,oscillator:{type:"sine"}}).toDestination();const now=tone.now()+0.05;for(const e of plan)synth.triggerAttackRelease(e.note,e.duration_us/1e6*0.85,now+e.start_us/1e6);if(watch.position||watch.end){const clock=tone.getContext().rawContext,end=Math.max(0,...plan.map(e=>(e.start_us+e.duration_us)/1e6)),tick=()=>{if(mine!==token)return;const elapsed=clock.currentTime-now;if(elapsed>=end){stop();watch.end?.();return}if(elapsed>=0)watch.position?.(elapsed);frame=requestAnimationFrame(tick)};watching=true;frame=requestAnimationFrame(tick)}return plan.length})();return Promise.race([operation,cancelled])}}}
+export function createAudioPlayer(load,prepare=()=>{},startTimeout=4000,watch={},{gateRatio=0.85}={}){if(!Number.isFinite(gateRatio)||gateRatio<=0||gateRatio>1)throw new RangeError("gateRatio must be a finite number in (0, 1]");let synth=null,token=0,frame=0,watching=false,cancel=()=>{};const stop=()=>{token++;cancel();cancel=()=>{};if(watching){watching=false;cancelAnimationFrame(frame);watch.position?.(null)}if(synth){synth.dispose();synth=null}};return{stop,async play(plan){stop();const mine=token,cancelled=new Promise(resolve=>{cancel=()=>resolve(null)});prepare();const operation=(async()=>{const tone=await load();if(mine!==token)return null;let timer;try{await Promise.race([tone.start(),cancelled,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error("audio start timeout")),startTimeout)})])}finally{clearTimeout(timer)}if(mine!==token)return null;synth=new tone.Synth({volume:-18,oscillator:{type:"sine"}}).toDestination();const now=tone.now()+0.05;for(const e of plan)synth.triggerAttackRelease(e.note,e.duration_us/1e6*gateRatio,now+e.start_us/1e6);if(watch.position||watch.end){const clock=tone.getContext().rawContext,end=Math.max(0,...plan.map(e=>(e.start_us+e.duration_us)/1e6)),tick=()=>{if(mine!==token)return;const elapsed=clock.currentTime-now;if(elapsed>=end){stop();watch.end?.();return}if(elapsed>=0)watch.position?.(elapsed);frame=requestAnimationFrame(tick)};watching=true;frame=requestAnimationFrame(tick)}return plan.length})();return Promise.race([operation,cancelled])}}}
 export function bindAudio(root=document){for(const box of root.querySelectorAll("[data-ui-studio]")){const row=document.createElement("div");row.className="ui-studio-row";const play=document.createElement("button"),stop=document.createElement("button"),status=document.createElement("p");play.className=stop.className="ui-button";play.textContent="Play notes";stop.textContent="Stop audio";play.type=stop.type="button";play.dataset.audioPlay="";stop.dataset.audioStop="";status.setAttribute("role","status");status.dataset.audioStatus="";let engine=null;const player=createAudioPlayer(async()=>{engine=await import(new URL("../vendor/tone-studio.min.js",document.baseURI).href);return engine});play.onclick=async()=>{let plan;try{plan=audioPlan(box.querySelector("[data-notes]").value,Number(box.querySelector("[data-bpm]").value),Number(box.querySelector("[data-note-unit]").value))}catch(e){player.stop();if(engine)engine.getContext().rawContext.suspend().catch(()=>{});status.textContent="Check notes: "+e.message;return}play.disabled=true;try{const count=await player.play(plan);status.textContent=count?"Scheduled "+count+" notes":"Stopped"}catch(e){box.dataset.audioError=e.name+": "+e.message;box.dataset.audioState=engine?engine.getContext().state:"none";player.stop();if(engine)engine.getContext().rawContext.suspend().catch(()=>{});status.textContent="Audio is unavailable on this page."}finally{play.disabled=false}};stop.onclick=()=>{player.stop();if(engine)engine.getContext().rawContext.suspend().catch(()=>{});status.textContent="Stopped"};window.addEventListener("pagehide",()=>{player.stop();if(engine)engine.getContext().dispose()});const derive=document.createElement("button");derive.className="ui-button";derive.type="button";derive.textContent="Use progression as notes";derive.dataset.progressionNotes="";derive.onclick=()=>{try{box.querySelector("[data-notes]").value=progressionNotes(box.querySelector("[data-key]").value,box.querySelector("[data-prog]").value,box.querySelector('input[name="studio-mode"]:checked').value==="Minor").join(" ");box.querySelector("[data-notes]").dispatchEvent(new Event("input"));status.textContent="Progression converted to notes"}catch(e){status.textContent=e.message}};row.append(derive,play,stop);box.append(row,status)}}
 if(typeof document!=="undefined")bindAudio();
 """

@@ -110,10 +110,24 @@ browser artifact, not a second canonical JS source tree. Tone's internal
 context/synthesis dependencies remain: this is a measured subset, not a proof of
 an absolute smallest possible synthesizer.
 
-`studio-audio.js`'s `createAudioPlayer(load, prepare, startTimeout, watch)` is the one player: it loads that
+`studio-audio.js`'s `createAudioPlayer(load, prepare, startTimeout, watch, options)` is the one player: it loads that
 subset on the first play, bounds the start, and stops cleanly. `watch = {position, end}` says where playback is
-(seconds since the first note, each frame; `null` when it stops) and calls `end()` once after the last note, so a
+(seconds since the scheduled timeline origin, including leading and internal silence, each frame; `null` when it stops)
+and calls `end()` once at the maximum unscaled `start_us + duration_us`, so a
 page that lights the current part needs no player of its own.
+
+`options.gateRatio` controls only the duration sent to Tone's `triggerAttackRelease`:
+`duration_us / 1e6 * gateRatio`. It defaults to `0.85`; a finite number greater than zero and at most one is required.
+Use `{gateRatio: 1}` when the caller already supplies the desired sounding duration, as Portfolio's melody and
+Ironmate's arrangement model do. This avoids shortening the arrangement model's already articulated notes twice.
+The ratio never changes note onsets, the playback cursor or the completion boundary. Rests are gaps between
+absolute note timestamps, not extra note tokens; no trailing rest beyond the last note end is inferred.
+Tone's release envelope can continue after the scheduled gate, so gate duration is not a measurement of audible duration.
+
+```js
+const player = createAudioPlayer(loadTone, undefined, 4000, {position, end}, {gateRatio: 1});
+await player.play([{note: "A4", start_us: 250000, duration_us: 212500}]);
+```
 
 The shared entry creates Tone's timer clock on the first playback gesture so a host can disable workers. Two builds on Linux x86_64 / Node 26.13.1 produced identical JavaScript and licenses.
 

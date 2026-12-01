@@ -945,6 +945,10 @@ args, kwargs)` calls any other function (a page with its own `respond`, `reply: 
 ⚠️ 🐍 … when the worker is lost — then ➤ starts a new one. `warm` is how early it starts: `"open"` (the chat opens or its box is touched),
 `"hover"` (default: also a hand near 💬, the box or a link to it), `"idle"` (also when the page is idle) or `"now"`; hover and idle wait on a
 data saver or a 2G line. ➤ waits until Python is in.
+🔥 `chat.warm({ask, run})`: what is heavy (a model's weights) can start before the first question, only with a yes — the first time the chat
+opens, a bot bubble asks `ask` with 🔥 温める / あとで (the box takes text meanwhile); 🔥 runs `run()`, あとで takes it away for the page. `local-model.js`'s `warm(messages, show, tools)`
+is such a run: the weights, then one token of the messages a question would send, so the first question reads only what is new (a question
+asked meanwhile waits for it).
 
 ![🐍 a chat that Python answers: nothing loads until a hand comes near, then ⏳ 🐍 and ✅ 🐍; a message with the page's context; a lost worker says ⚠️ and ➤ starts it again; the header's 💬 starts it when it opens](docs/evidence/component-chat-python.gif)
 Publish `nli-judge.js` alongside `async-task.js` for opt-in local entailment scoring in chat.
