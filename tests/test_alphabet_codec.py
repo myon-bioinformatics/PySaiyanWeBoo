@@ -41,6 +41,8 @@ class AlphabetCodecTests(unittest.TestCase):
             alphabet_decode(text[:-1] + changed, self.MIX)
         with self.assertRaises(ValueError):
             alphabet_decode(text + "?", self.MIX)
+        with self.assertRaises(ValueError):
+            alphabet_decode(self.MIX[0] + text, self.MIX)
 
     def test_rejects_unsafe_graphemes_and_surrogates(self):
         for alphabet in ("a", "aa", "a ", "a\n", "a\u200db",
