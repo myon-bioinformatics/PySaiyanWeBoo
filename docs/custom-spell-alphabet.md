@@ -57,13 +57,15 @@ before choosing a representation.
 
 ## Optional CCCC shared profile
 
-A public example profile is stored by CCCC under
-`PySaiyanWeBoo.spell.mixed-v1` (application/json, ordered 90 codepoints).
-It records `schema="spell-alphabet-profile/1"`, `alphabet`, and
-`alphabet_sha256`. Use `CCCC.get(id)` or `cacherecycle.py sync` to
-restore the profile **explicitly**; the runtime codec never imports CCCC
-or fetches from the network. Other projects can supply their own alphabet
-strings and may register stable, approved presets in CCCC.
+An opt-in public sample profile has been added to
+[CCCC's `profiles/spell-mixed-v1.json`](https://github.com/myon-bioinformatics/CaChereCyCle/blob/feat/spell-alphabet-profile/profiles/spell-mixed-v1.json),
+using the id `PySaiyanWeBoo.spell.mixed-v1` and exactly 90 ordered
+codepoints (application/json). CCCC's large central `store.jsonl` is
+**not yet updated**; the profile can be read as a normal JSON file or
+explicitly registered using the existing `cacherecycle.py put` command.
+When registered, `CCCC.get(id)` or `cacherecycle.py sync` may
+restore it; this codec itself never imports CCCC or reaches the network.
+Other projects can pass custom alphabets without any CCCC dependency.
 
 A portable encoding must carry the approved profile's id + full SHA256
 outside the SPA1 text, or include the profile definition for a recipient
