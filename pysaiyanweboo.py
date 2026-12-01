@@ -2988,7 +2988,8 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
     if features and features_config:
         raise ValueError("give features or features_config, not both")
     if features_config:
-        spec = _put_features(spec, _feature_config_sections(json.loads(Path(features_config).read_text(encoding="utf-8"))))
+        spec = _put_features(spec, _feature_config_sections(json.loads(Path(features_config).read_text(encoding="utf-8"))),
+                             source_key=Path(features_config).name)     # 🧩 the hand-written sections stay beside the full lists
     else:
         modules = [Path(m) for m in features or []]
         if not modules:
@@ -25769,7 +25770,7 @@ def main(argv: list[str] | None = None) -> int:
                 if args.features:
                     parser.error("--features-config cannot be combined with --features")
                 config = json.loads(args.features_config.read_text(encoding="utf-8"))
-                spec = _put_features(spec, _feature_config_sections(config))
+                spec = _put_features(spec, _feature_config_sections(config), source_key=args.features_config.name)
             for module in args.features:
                 spec = add_features(spec, module)
             if args.run_steps:

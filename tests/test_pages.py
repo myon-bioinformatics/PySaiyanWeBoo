@@ -10284,6 +10284,27 @@ class FeatureListTests(unittest.TestCase):
         self.assertIn(["🔧 tools.run()", ""], sections[2]["blocks"][0]["rows"])
         self.assertEqual(sections[3]["blocks"][0]["rows"], [["🔧 public()", ""]])
 
+    def test_configured_full_lists_sit_beside_the_hand_written_sections(self):
+        """🧩 guide_site's features_config adds the full lists to 🧩 and keeps the sections written by hand, 📥 取得 · ▶️ 実行 first;
+        building again puts the lists where they were, once."""
+        module = self.module(self.MODULE)
+        hand = lambda title: {"type": "section", "title": title, "blocks": [{"type": "text", "text": f"{title} hand"}]}
+        spec = {**self.spec, "blocks": [{"type": "tabs", "id": "guide", "tabs": [
+            {"label": "🧩 機能一覧", "blocks": [hand("📄 ほか"), hand("▶️ 実行"), hand("📥 取得")]}]}]}
+        page, config = self.dir / "guide.page.json", self.dir / "guide.features.json"
+        page.write_text(json.dumps(spec), encoding="utf-8")
+        config.write_text(json.dumps([{"source": module.name, "cli": [[]]}]), encoding="utf-8")
+        with contextlib.chdir(self.dir):
+            ui.guide_site(page, self.dir / "site", root=self.dir, features_config=config)
+        built = (self.dir / "site/index.html").read_text(encoding="utf-8")
+        heads = re.findall(r'<section class="ui-panel"><h2>([^<]+)</h2>', built)
+        self.assertEqual(heads[:2], ["📥 取得", "▶️ 実行"])
+        self.assertEqual([h for h in heads if h.startswith("⌨️")], ["⌨️ demo.py · 全 2 コマンド"])
+        self.assertIn("📄 ほか", heads)
+        twice = ui._put_features(ui._put_features(spec, [{"type": "section", "title": "⌨️ x", "blocks": []}], source_key="f.json"),
+                                 [{"type": "section", "title": "⌨️ y", "blocks": []}], source_key="f.json")
+        self.assertEqual([b["title"] for b in twice["blocks"][0]["tabs"][0]["blocks"]], ["⌨️ y", "📄 ほか", "▶️ 実行", "📥 取得"])
+
     def test_configured_cli_failure_fails_rendering_even_with_a_public_api(self):
         page = self.dir / "guide.page.json"
         page.write_text(json.dumps(self.spec), encoding="utf-8")
