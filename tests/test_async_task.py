@@ -78,3 +78,37 @@ for (const action of ["cancel", "timeout", "error", "messageerror"]) {
   await assert.rejects(client.request(["after close"]).promise);
 }
 """)
+
+
+def test_python_room_close_invalidates_an_unstarted_boot():
+    node_js("""
+import assert from "node:assert/strict";
+import {pythonRoom} from "./js/async-task.js";
+
+let created = 0, terminated = 0;
+class Worker extends EventTarget {
+  constructor() { super(); created++; }
+  postMessage([id, name]) {
+    assert.equal(name, "boot");
+    queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", {data: [id, null, {python: "3.test"}]})));
+  }
+  terminate() { terminated++; }
+}
+
+globalThis.location = {href: "https://lab.test/"};
+const room = pythonRoom({runtime: "runtime/", sources: "sources.json", module: "lab", Worker});
+for (let i = 0; i < 8; i++) {
+  const discarded = room.boot();
+  assert.strictEqual(room.boot(), discarded);
+  room.close();
+  const replacement = room.boot();
+  assert.notStrictEqual(replacement, discarded);
+  await assert.rejects(discarded, {name: "AbortError"});
+  assert.deepEqual(await replacement, {python: "3.test"});
+  assert.equal(created, i + 1);
+  assert.equal(room.ready, true);
+  room.close();
+  assert.equal(room.ready, false);
+  assert.equal(terminated, created);
+}
+""")
