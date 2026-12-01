@@ -76,6 +76,8 @@ def alphabet_decode(encoded: str, alphabet: str) -> bytes:
     alphabet_validate(alphabet)
     if not isinstance(encoded, str) or not encoded or len(encoded) > (MAX_BYTES + FRAME_OVERHEAD + 1) * 8:
         raise ValueError("invalid encoded text length")
+    if encoded[0] == alphabet[0]:
+        raise ValueError("noncanonical leading zero symbol")
     lookup = {char: i for i, char in enumerate(alphabet)}
     number = 0
     for char in encoded:
