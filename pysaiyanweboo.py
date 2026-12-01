@@ -3010,6 +3010,8 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
         elif demo is not None and demo["blocks"] == wait:
             demo["blocks"] = shown
         tabs.sort(key=_guide_rank)
+        if _guide_rank(tabs[0]) == 0:                                   # 🧩 opens with 📥 取得 · ▶️ 実行, the repository's own after
+            tabs[0]["blocks"].sort(key=_guide_rank)
     if '"run": true' in json.dumps(spec):
         spec = run_steps(spec, cwd=root, log=log)
     site.mkdir(parents=True, exist_ok=True)
@@ -3043,15 +3045,20 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
     return written
 
 
-def _guide_rank(tab: dict) -> int:
-    """🗂 Where a guide's tab stands: 🧩 機能一覧 (or 📚 機能全一覧) · 🔬 検証ガイド · 🎞 GIF デモ, then the repository's own."""
-    return {"🧩 機能一覧": 0, "📚 機能全一覧": 0, "🔬 検証ガイド": 1, "🎞 GIF デモ": 2}.get(tab["label"], 3)
+def _guide_rank(part: dict) -> int:
+    """🗂 Where a guide's tab, or a block of its 🧩 tab, stands: the tabs 🧩 機能一覧 (or 📚 機能全一覧) · 🔬 検証ガイド · 🎞 GIF デモ, the
+    sections 📥 取得 · ▶️ 実行 (every 🧩 opens with them), each in ``_PAGE_WORDS``'s words; then the repository's own, in their order."""
+    keys = ("guide-features", "guide-verify", "guide-gif") if "label" in part else ("guide-get", "guide-run")
+    name = part.get("label", part.get("title") if part.get("type") == "section" else None)
+    words = [_PAGE_WORDS[key][0] for key in keys]
+    return 0 if name == "📚 機能全一覧" else words.index(name) if name in words else len(words)
 
 
 def guide_model(spec: Any, repository: str | None = None) -> str:
     """🧱 The 型 of a guide: what PSWB places for ``spec`` the same way for every repository — the icon, title, description and badges
-    (what the guide says of itself), the tabs in the guide's order (``_guide_rank``; labels only, a tab's content is the repository's),
-    then what stands below the tabs (the links; a page without the guide's tabs keeps its blocks, the badges first), with the way
+    (what the guide says of itself), the tabs in the guide's order (``_guide_rank``: 🧩 first, there even when the spec has none)
+    with the 🧩 tab's sections — 📥 取得 · ▶️ 実行 (there even when the spec lacks them), then the spec's own (titles only: a section's
+    content, and the other tabs', is the repository's) — then what stands below the tabs (the links; a page without the guide's tabs keeps its blocks, the badges first), with the way
     back for ``repository``. ``page_overlay`` lays it over the guide
     ``guide_site`` built from the same spec (its ``guide.page.json``)."""
     if not isinstance(spec, dict) or spec.get("schema") != PAGE_SCHEMA or not isinstance(spec.get("blocks"), list):
@@ -3060,8 +3067,13 @@ def guide_model(spec: Any, repository: str | None = None) -> str:
     tabs = next((b for b in blocks if isinstance(b, dict) and b.get("type") == "tabs" and b.get("id") == "guide"), None)
     placed = [b for b in blocks if isinstance(b, dict) and b.get("type") == "badges"][:1]
     if tabs:
-        placed.append({"type": "tabs", "id": "guide", "tabs": [{"label": tab["label"], "blocks": [{"type": "text", "text": "…"}]}
-                                                               for tab in sorted(tabs["tabs"], key=_guide_rank)]})
+        ordered, dots = sorted(tabs["tabs"], key=_guide_rank), [{"type": "text", "text": "…"}]
+        if _guide_rank(ordered[0]):
+            ordered = [{"label": _PAGE_WORDS["guide-features"][0], "blocks": []}, *ordered][:_TABS_MAX]
+        opens = [_PAGE_WORDS[key][0] for key in ("guide-get", "guide-run")]
+        titles = opens + [b["title"] for b in sorted(ordered[0]["blocks"], key=_guide_rank) if b.get("type") == "section" and b["title"] not in opens]
+        placed.append({"type": "tabs", "id": "guide", "tabs": [{"label": tab["label"], "blocks": dots} for tab in ordered]})
+        placed[-1]["tabs"][0]["blocks"] = [{"type": "section", "title": title, "blocks": dots} for title in titles]
         placed += blocks[blocks.index(tabs) + 1:]
     else:                                                               # no guide tabs: the page is its blocks, the badges first
         placed += [b for b in blocks if b not in placed]
@@ -3088,8 +3100,8 @@ def name_overlay(name: str, page: str) -> list[str]:
 def page_overlay(model: str, actual: str, *, widths: Sequence[int] = (360, 1280), pictures: Path | str | None = None) -> list[str]:
     """🧪 Lay the 型 ``model`` (the page PSWB places for the definition, e.g. ``guide_model``) over the 実物 ``actual`` (the page as built)
     in Chromium (``launch_chromium``) at each width, each page in its own browser context (nothing kept between them), and say where they do not lie on each other: 🌐 the
-    language, 🧱 the order of the parts (the header, the icon, the heading, the description, the badges, each tab, what stands below,
-    the foot), 🏷 each part's words as shown (a tab, the door's current page), 📐 each part's box beyond 8 px (above the open tab and
+    language, 🧱 the order of the parts (the header, the icon, the heading, the description, the badges, each tab, the open tab's sections,
+    what stands below, the foot), 🏷 each part's words as shown (a tab, a section's heading, the door's current page), 📐 each part's box beyond 8 px (above the open tab and
     the fixed parts whole, the rest by their left and right edges) and 🏷 a ``<title>`` that does not hold the heading (``name_overlay``),
     and 💥 where the 実物 lays two parts on each other (``overlay_collisions``: the children of one parent in the flow). [] when they
     coincide. ``pictures``: a folder for ``overlay-<width>.png``, the 実物 with the 型's boxes on it (🟩 dashed lies on
@@ -3149,7 +3161,10 @@ _OVERLAY_READ = r"""() => {
         if (e.matches(".ui-tabs")) {
           for (const label of e.querySelectorAll(":scope > .ui-tab")) add("tab", label, said(label));
           const open = [...e.querySelectorAll(":scope > .ui-tab-panel")].find(shown);
-          if (open && panel === null) panel = open.getBoundingClientRect().top + scrollY;
+          if (open && panel === null) {
+            panel = open.getBoundingClientRect().top + scrollY;
+            for (const h of open.querySelectorAll(":scope > section.ui-panel > h2")) add("section", h.parentElement, said(h));
+          }
           continue;
         }
         const key = tag === "img" ? "icon" : tag === "h1" ? "heading" : e.matches(".ui-badges") ? "badges" : e.matches(".ui-links") ? "links"
@@ -10160,10 +10175,12 @@ def _view_to_top(page: str, source: str, targets: dict[str, tuple[str, set[str] 
     return "".join(re.sub(r"<a\b[^>]*>", move, piece) if i % 2 == 0 else piece for i, piece in enumerate(pieces))
 
 
-def _view_paused(repository: str, why: str) -> str:
-    """⏸ What stands in for another repository's tool the screen cannot show (``why``), with the way to its repository."""
-    return page_document({"schema": "pswb-page/1", "title": f"⏸ {repository.rpartition('/')[2]}", "blocks": [
-        {"type": "text", "text": f"⏸ この道具は{why}"}, {"type": "links", "items": [{"label": "🐙 GitHub", "href": f"https://github.com/{repository}"}]}]})
+def _view_paused(view: dict, why: str) -> str:
+    """⏸ What stands in for another repository's tool the screen cannot show (``why``): the tool's one name (its ``title``, else the
+    repository's), with the way to its repository."""
+    repository = view["repository"]
+    return page_document({"schema": "pswb-page/1", "title": f"⏸ {view['title'] or repository.rpartition('/')[2]}", "blocks": [
+        {"type": "text", "text": f"⏸ この道具は{why}"}, {"type": "links", "items": [{"label": f"🐙 {repository}", "href": f"https://github.com/{repository}"}]}]})
 
 
 _OWN_CSP = re.compile(r'<meta\s[^>]*http-equiv=["\']?Content-Security-Policy', re.IGNORECASE)   # 🔒 an app that owns its document
@@ -10225,7 +10242,7 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
         if not view.get("document"):                                      # ⏸ another repository's tool this build did not make
             if not view["repository"]:
                 raise ValueError(f"the {view['name']} view has no document")
-            view["document"], view["framed"] = _view_paused(view["repository"], "、このビルドでは作っていない。"), False
+            view["document"], view["framed"] = _view_paused(view, "、このビルドでは作っていない。"), False
         if view.get("framed") is None:                                    # 🔒 an app that owns its document runs framed
             view["framed"] = bool(_OWN_CSP.search(view["document"].partition("</head>")[0]))
     owners = {name: name for name in ("home", *names, *reserved)}
@@ -10244,7 +10261,7 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
         if clash and not view["repository"]:
             raise ValueError(f"🆔 the {name} view shares ids with another part of the page: {clash}")
         if clash:                                                                     # ⏸ rather than a broken screen
-            title, markup, classes = _view_join(_view_paused(view["repository"], f" id がほかとぶつかるので、ここでは開かない（{', '.join(clash)}）。"),
+            title, markup, classes = _view_join(_view_paused(view, f" id がほかとぶつかるので、ここでは開かない（{', '.join(clash)}）。"),
                                                 view["source"], name, at)
             ids = set()
         owners.update(dict.fromkeys(ids, name))
