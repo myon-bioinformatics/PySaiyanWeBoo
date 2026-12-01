@@ -684,7 +684,35 @@ every string escaped and every link relative or HTTPS, with a brand theme (`them
 page-layouts.json]` renders it from the shell or Node, so a report script owns only its data. 🏠 `--repository OWNER/REPO`
 puts the way back first (🏠 portfolio · 🐙 GitHub); `add_back_nav(page, "OWNER/REPO")` gives a page built some other way the same nav.
 📘 `--page docs/guide.page.json --site _site [--repository OWNER/REPO]` (`guide_site`) builds a repository's whole guide as the Pages workflow does — `index.html` and `guide.page.json`, the 🧩 機能全一覧 from the repository's own module unless `--features` / `--features-config` name others (`feature_modules`; `--features -` for none), 🤖 the `run: true` steps run, 📲 the home-screen icons when the icon is there — so a laptop builds what CI publishes. `guide_inputs(root)` reads the words the repository gives the Pages workflow (`guide_page`, `guide_assets`, `guide_brand`, `guide_features`, `guide_features_config`, `guide_dir`, `guide_hosted_modules`), so `guide_site(site=…, **guide_inputs())` copies the same assets and ♻️ brand icons (CaChereCyCle's `sync`) in and builds the same guide; BrowserTestKit's `evidence_gif.py --guide` records it.
-🧪 `--overlay report|strict --output-dir DIR` (`guide_site(…, overlay=DIR)`) lays the guide's 型 (`guide_model`: the icon, title, description and badges, the tabs 🧩 · 🔬 · 🎞 then the rest, the links — placed the same for every repository) over the built guide in Chromium at 360 and 1280 px (`page_overlay`) and writes `overlay-<width>.png` (🟩 lies on it · 🟥 off) and `overlay.md`: 🌐 the language, 🧱 the order, 🏷 the words as shown, 📐 each box beyond 8 px. `strict` exits 1 where they part (the Pages workflow on a pull request), `report` only says so (on `main`). `name_overlay(name, page)` checks that a page's `<title>` holds its one name and its heading is it (every component page's `COMPONENTS` title, a 🧰 card).
+🧪 `--overlay report|strict --output-dir DIR` (`guide_site(…, overlay=DIR)`) lays the guide's 型 (`guide_model`: the icon, title, description and badges, the tabs 🧩 · 🔬 · 🎞 then the rest, 🧩 opening with 📥 取得 · ▶️ 実行 then the repository's own sections, the links — placed the same for every repository; `guide_site` sorts the tabs and 🧩's sections that way) over the built guide in Chromium at 360 and 1280 px (`page_overlay`) and writes `overlay-<width>.png` (🟩 lies on it · 🟥 off) and `overlay.md`: 🌐 the language, 🧱 the order, 🏷 the words as shown, 📐 each box beyond 8 px, and 💥 two parts of the 実物 that lie on each other (the children of one parent in the flow; a bar fixed or sticky over the page is the hit test's). `overlay_frame(page)` reads a page already open in Playwright (one whose Python a stand-in answers, a case chosen first) and `overlay_collisions(frame["groups"])` says ①. `strict` exits 1 where they part (the Pages workflow on a pull request), `report` only says so (on `main`). `name_overlay(name, page)` checks that a page's `<title>` holds its one name and its heading is it (every component page's `COMPONENTS` title, a 🧰 card).
+
+The overlay serves the published files over HTTP with BrowserTestKit's `evidence_gif.serve`. Both pages use the same URL in separate browser contexts; only the model's main document is replaced by a route, leaving relative images, CSS, JavaScript modules and their imports at their published paths. Pass the actual page as a `Path` and keep its containing site as `site_root`:
+
+```python
+from pathlib import Path
+import pysaiyanweboo as ui
+
+# spec is the definition used to build this guide.
+findings = ui.page_overlay(
+    ui.guide_model(spec, "example/widget"),
+    Path("build/site/guide/index.html"),
+    site_root=Path("build/site"),
+    pictures=Path("build/overlay"),
+)
+```
+
+The actual file must be inside `site_root`; the default is its parent directory. `guide_site` supplies the published `index.html` automatically and defaults to the original `site` root, before adding `dir` (`--guide-dir` on the CLI). For a guide built within a larger published tree, use `guide_site(…, overlay_root=…)` or `--overlay-root DIR` (CLI default: `--site`). This preserves parent-relative and root-relative asset references. `guide_model(..., module_base=...)` uses the same hosted-module paths as the built guide. The source HTML and assets are not changed by the comparison.
+
+Overlay checks need the optional Playwright client, Chromium, and BrowserTestKit (`browser-test-kit-tools`); normal page generation retains no runtime dependencies. A BrowserTestKit checkout's `tools` directory on `PYTHONPATH` also supplies the existing server. For example, with Chromium installed:
+
+```sh
+uv run --with playwright \
+  --with 'browser-test-kit-tools @ git+https://github.com/myon-bioinformatics/BrowserTestKit@main' \
+  python pysaiyanweboo.py --page docs/guide.page.json --site build/site/guide \
+  --overlay strict --overlay-root build/site --output-dir build/overlay
+```
+
+HTTP errors such as 404, failed asset requests, JavaScript exceptions and images that fail to load are findings even when the model and actual page have the same boxes. Script and stylesheet load errors also count, including a module refused for its MIME type despite an HTTP 200 response. `strict` exits 1 for these failures; `report` retains the diagnostics and exits 0. Missing browser tooling is also reported as an unsuccessful comparison.
 
 For a hosted guide, `--hosted-modules` publishes the runbook modules under `vendor/pswb/js/` next to the HTML and imports them from there. Set `guide_hosted_modules: true` on the shared Pages workflow for the same output in CI.
 📲 `--home-screen DIR` (`home_screen(spec, DIR)`) makes the spec's icon into square, opaque `icon-180/192/512.png` and a `manifest.webmanifest` next to the page, and writes the spec back with `home` — the short name, the source's SHA-256 and each size as Base64 (a cache Python reads without decoding again) — so "Add to Home Screen" and shortcuts show the repository's own icon (iOS: `apple-touch-icon` 180 · Android / desktop: the manifest). No Pillow: nearest-neighbour scaling keeps pixel icons crisp.
@@ -874,7 +902,8 @@ from Node, `require("./vendor/py_launch.cjs").run("vendor/pysaiyanweboo.py", ["-
 🐍 `pylab` is the desk of a Python lab: Pyodide runs a module in the shared room (`async-task.js`'s `pythonRoom`) beside the files of a JSON
 `{file: text}` (`sources`), and each call — `load(text)`, `tick(n)`, `reset()`, `view(dims, focus)`, `retune(index, value)`, `pick(seed)`,
 `stimulate(item, 1)` — answers one JSON (`figures` for Plotly, `status`, `details`, `items`, `focus`, `knobs`, `text`) that the page draws: 📚 presets,
-📜 the definition (typed or 📂 a file), ▶️ ⏭ 🔄 🎲 ⚡ 🧊 (`actions` picks them), 🎛 one input per knob. Calls go one at a time (`aria-busy` while any
+📜 the definition (typed or 📂 a file), ▶️ ⏭ 🔄 🎲 ⚡ 🧊 (`actions` picks them), 📊 one display per item that says what it holds (`[value, label, shown]`) and 🎛 one input per knob,
+both on one grid of equal cells (a case with more tanks or pipes adds cells, not a layout). Calls go one at a time (`aria-busy` while any
 waits); ▶️ does not tick while the lab is hidden. The module is the lab (github.io's 🌊 flow lab: FFSS's engine with DRAgoWing's figures):
 `component_parts("pylab", sources="python.json", module="flow_lab", pyodide="https://cdn.jsdelivr.net/npm/pyodide@…/full/", presets=[…])`.
 

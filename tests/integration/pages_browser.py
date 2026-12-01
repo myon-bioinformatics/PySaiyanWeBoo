@@ -5,11 +5,14 @@ Controls, layout presets, the route table, the source panel and a jsDelivr Plotl
 import atexit
 import base64
 import base64 as base64_module
+import contextlib
+import io
 import json
 import os
 import random
 import re
 import shutil
+import socket
 import sys
 import tempfile
 import threading
@@ -1013,16 +1016,17 @@ class RunbookBrowserTests(unittest.TestCase):
             page.write_text(actual + '<img src="../assets/broken.png"><script type="module" src="../assets/bad.txt"></script>'
                             '<script>throw new Error("guide startup failed")</script>', encoding="utf-8")
             findings = "\n".join(ui.page_overlay(model, page, site_root=root, widths=(360,)))
-            for expected in ("model HTTP 404 /assets/icon.svg", "actual HTTP 404 /assets/icon.svg",
-                             "actual HTTP 404 /assets/guide.css", "actual HTTP 404 /assets/title.mjs",
-                             "actual image decode /assets/broken.png", "actual resource load /assets/bad.txt",
-                             "actual guide startup failed"):
+            for expected in ("型 ⚠️ 資産 HTTP 404 /assets/icon.svg", "実物 ⚠️ 資産 HTTP 404 /assets/icon.svg",
+                             "実物 ⚠️ 資産 HTTP 404 /assets/guide.css", "実物 ⚠️ 資産 HTTP 404 /assets/title.mjs",
+                             "実物 ⚠️ 資産 画像を読み込めない /assets/broken.png", "実物 ⚠️ 資産 resource load /assets/bad.txt"):
                 self.assertIn(expected, findings)
+            self.assertRegex(findings, r"360px 実物 ⚠️ JavaScript [^\n]*guide startup failed")
 
     def test_the_guide_lies_on_its_model_and_a_moved_part_does_not(self):
         """🧪 guide_site's overlay at 360 and 1280 px: a guide whose 機能全一覧 is a long table of English docstrings still speaks its
-        own Japanese, so its 型 (guide_model) lies on it — ✅ 重なる, with a picture each. The same page with its badges moved below
-        the tabs and its language said to be English does not: 🌐 🧱 🏷 📐, and the picture carries red boxes."""
+        own Japanese and opens its 🧩 with 📥 取得 · ▶️ 実行 (written the other way round: guide_site places them), so its 型 (guide_model)
+        lies on it — ✅ 重なる, with a picture each. The same page with its badges moved below the tabs, its language said to be English
+        and ▶️ under another name does not: 🌐 🧱 🏷 📐, and the picture carries red boxes."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / 'widget.py').write_text('\n'.join(f'def thing_{i}():\n    """Return the thing with a rather long English explanation."""\n'
@@ -1030,7 +1034,9 @@ class RunbookBrowserTests(unittest.TestCase):
             spec = {'schema': ui.PAGE_SCHEMA, 'title': 'Widget 利用ガイド', 'description': '小さな道具の使い方と確かめ方。', 'blocks': [
                 {'type': 'badges', 'items': ['🐍 Python 3.12+', '📦 uv']},
                 {'type': 'tabs', 'id': 'guide', 'tabs': [{'label': '🎞 GIF デモ', 'blocks': [{'type': 'text', 'text': 'まだありません。'}]},
-                                                         {'label': '🧩 機能一覧', 'blocks': []}]},
+                                                         {'label': '🧩 機能一覧', 'blocks': [  # ▶️ before 📥: guide_site places them
+                    {'type': 'section', 'title': '▶️ 実行', 'blocks': [{'type': 'text', 'text': 'uv run widget.py'}]},
+                    {'type': 'section', 'title': '📥 取得', 'blocks': [{'type': 'text', 'text': 'git clone https://example.com/widget'}]}]}]},
                 {'type': 'section', 'title': '🔗 リンク', 'blocks': [{'type': 'links', 'items': [{'label': '📖 README', 'href': 'https://example.com/'}]}]}]}
             (root / 'guide.page.json').write_text(json.dumps(spec, ensure_ascii=False), encoding='utf-8')
             written = ui.guide_site(root / 'guide.page.json', root / 'site', repository='example/widget', root=root,
@@ -1044,14 +1050,256 @@ class RunbookBrowserTests(unittest.TestCase):
             badges = re.search(r'<p class="ui-badges">.*?</p>', built)[0]
             moved = built.replace(badges, '', 1).replace('<section class="ui-panel">', badges + '<section class="ui-panel">', 1)
             moved = moved.replace('<html lang="ja"', '<html lang="en"', 1).replace('data-ui-chrome lang="ja"', 'data-ui-chrome lang="en"', 1)
+            moved = moved.replace('<h2>▶️ 実行</h2>', '<h2>▶️ よく使うコマンド</h2>', 1)
             found = ui.page_overlay(ui.guide_model(spec, 'example/widget'), moved, widths=(360,), pictures=root / 'moved')
             said = ' | '.join(found)
-            for mark in ('360px 🌐 言語 型 ja · 実物 en', '360px 🧱 並び', '🏷 tab 型「🧩 機能一覧」· 実物「🧩 Features」', '📐 tab'):
+            self.assertLess(built.index('<h2>📥 取得</h2>'), built.index('<h2>▶️ 実行</h2>'))
+            for mark in ('360px 🌐 言語 型 ja · 実物 en', '360px 🧱 並び', '🏷 tab 型「🧩 機能一覧」· 実物「🧩 Features」', '📐 tab',
+                         '🏷 section 型「▶️ 実行」· 実物「▶️ よく使うコマンド」'):
                 self.assertIn(mark, said)
             width, height, rgba = ui.studio_png_decode((root / 'moved' / 'overlay-360.png').read_bytes())
             red = sum(1 for i in range(0, len(rgba), 4) if rgba[i] > 200 and rgba[i + 1] < 80 and rgba[i + 2] < 80)
             self.assertGreater(red, 200)
 
+
+    def test_the_overlay_loads_the_published_assets_at_the_same_document_url(self):
+        """Both pages load real relative CSS, images and module imports over HTTP, including an authored base href.
+        The model gets the actual page's URL without writing into the published tree; browser storage stays isolated."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / 'public root'
+            guide = root / '手引き #?'
+            assets, shared = guide / 'assets', root / 'shared'
+            assets.mkdir(parents=True)
+            shared.mkdir()
+            png = ui.studio_png_encode(16, 8, bytes([32, 128, 64, 255]) * 128)
+            (assets / 'local.png').write_bytes(png)
+            (shared / 'root.png').write_bytes(png)
+            (shared / 'color.css').write_text('main { padding-left: 16px; color: rgb(12, 34, 56); }', encoding='utf-8')
+            (shared / 'label.js').write_text('export const label = "assets loaded";', encoding='utf-8')
+            (assets / 'panel.css').write_text('@import "../../shared/color.css"; #asset-image { width: 32px; height: 16px; }', encoding='utf-8')
+            (assets / 'main.js').write_text('''import {label} from "../../shared/label.js";
+                document.querySelector("#status").textContent = label;
+                globalThis.overlayPrevious = localStorage.getItem("overlay-fixture");
+                localStorage.setItem("overlay-fixture", "visited");''', encoding='utf-8')
+            entry = guide / 'index.html'
+            read = ui.overlay_frame
+
+            for base in (False, True):
+                with self.subTest(base=base):
+                    prefix, parent = ('', '../../') if base else ('./assets/', '../')
+                    html = ('<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Asset guide</title>'
+                            + ('<base href="./assets/">' if base else '')
+                            + f'<link rel="stylesheet" href="{prefix}panel.css"><script type="module" src="{prefix}main.js"></script>'
+                            + f'</head><body><main><h1>Asset guide</h1><img id="asset-image" src="{prefix}local.png">'
+                            + f'<img id="parent-image" src="{parent}shared/root.png"><img id="root-image" src="/shared/root.png">'
+                            + '<p id="status">not loaded</p></main></body></html>')
+                    entry.write_text(html, encoding='utf-8')
+                    before = {p.relative_to(root): p.read_bytes() for p in root.rglob('*') if p.is_file()}
+                    seen = []
+
+                    def inspect(page):
+                        seen.append(page.evaluate('''() => ({
+                            url: location.href, path: decodeURIComponent(location.pathname),
+                            base: decodeURIComponent(new URL(document.baseURI).pathname),
+                            color: getComputedStyle(document.querySelector("main")).color,
+                            inset: getComputedStyle(document.querySelector("main")).paddingLeft,
+                            image: [document.querySelector("#asset-image").width, document.querySelector("#asset-image").height],
+                            natural: [...document.images].map(e => [e.naturalWidth, e.naturalHeight]),
+                            text: document.querySelector("#status").textContent, previous: globalThis.overlayPrevious
+                        })'''))
+                        return read(page)
+
+                    widths = (360,) if base else (360, 1280)
+                    pictures = Path(tmp) / ('base-overlay' if base else 'overlay')
+                    with mock.patch.object(ui, 'overlay_frame', side_effect=inspect):
+                        self.assertEqual(ui.page_overlay(html, entry, site_root=root, widths=widths, pictures=pictures), [])
+                    self.assertEqual(len(seen), 2 * len(widths))
+                    self.assertEqual({row['url'] for row in seen}, {seen[0]['url']})
+                    self.assertTrue(seen[0]['url'].startswith('http://127.0.0.1:'))
+                    for row in seen:
+                        self.assertEqual(row['path'], '/手引き #?/index.html')
+                        self.assertEqual(row['base'], '/手引き #?/assets/' if base else '/手引き #?/index.html')
+                        self.assertEqual((row['color'], row['inset']), ('rgb(12, 34, 56)', '16px'))
+                        self.assertEqual(row['image'], [32, 16])
+                        self.assertEqual(row['natural'], [[16, 8]] * 3)
+                        self.assertEqual(row['text'], 'assets loaded')
+                        self.assertIsNone(row['previous'])
+                    self.assertEqual(before, {p.relative_to(root): p.read_bytes() for p in root.rglob('*') if p.is_file()})
+                    for width in widths:
+                        w, h, _ = ui.studio_png_decode((pictures / f'overlay-{width}.png').read_bytes())
+                        self.assertEqual((w, h), (width, 800))
+                        self.assertEqual((w % 8, h % 8), (0, 0))
+
+
+    def test_the_overlay_keeps_the_model_after_reload_but_fetches_the_actual_document(self):
+        """Reloading the model must keep its HTML; fetching that same URL must still read the real published file."""
+        script = '''<script type="module">
+            const html = await (await fetch(location.href)).text();
+            document.querySelector("#fetched").textContent = new DOMParser().parseFromString(html, "text/html").title;
+            globalThis.overlayReloaded = sessionStorage.getItem("overlay-reloaded") === "1";
+            if (!globalThis.overlayReloaded) {
+                sessionStorage.setItem("overlay-reloaded", "1");
+                setTimeout(() => location.reload(), 100);
+            }
+            </script>'''
+        document = lambda title: ('<!doctype html><html lang="en"><head><title>' + title + '</title></head><body><main><h1>'
+                                  + title + '</h1><p id="fetched">loading</p></main>' + script + '</body></html>')
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            entry = root / 'index.html'
+            entry.write_text(document('Actual wrong'), encoding='utf-8')
+            read, seen = ui.overlay_frame, []
+
+            def inspect(page):
+                seen.append(page.evaluate('''() => ({heading: document.querySelector("h1").textContent,
+                    fetched: document.querySelector("#fetched").textContent, reloaded: globalThis.overlayReloaded})'''))
+                return read(page)
+
+            with mock.patch.object(ui, 'overlay_frame', side_effect=inspect):
+                found = ui.page_overlay(document('Expected model'), entry, site_root=root, widths=(360,))
+            self.assertEqual(seen, [
+                {'heading': 'Expected model', 'fetched': 'Actual wrong', 'reloaded': True},
+                {'heading': 'Actual wrong', 'fetched': 'Actual wrong', 'reloaded': True}])
+            self.assertIn('360px 🏷 heading 型「Expected model」· 実物「Actual wrong」', found)
+            self.assertFalse(any('⚠️' in line for line in found), found)
+
+
+    def test_the_overlay_draws_red_boxes_for_collisions_from_published_css(self):
+        """Identical pages can still collide: real CSS overlaps two siblings and the PNG must mark their boxes in red."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / 'site'
+            root.mkdir()
+            (root / 'overlap.css').write_text('main { margin: 16px; width: 160px; }'
+                                             'section { height: 64px; margin: 0; background: #eee; color: #000; }'
+                                             '#second { margin-top: -16px; }', encoding='utf-8')
+            html = ('<!doctype html><html lang="en"><head><title>Overlapping assets</title>'
+                    '<link rel="stylesheet" href="./overlap.css"></head><body><main><h1>Overlapping assets</h1>'
+                    '<section id="first">First</section><section id="second">Second</section></main></body></html>')
+            entry, pictures = root / 'index.html', Path(tmp) / 'evidence'
+            entry.write_text(html, encoding='utf-8')
+            found = ui.page_overlay(html, entry, site_root=root, widths=(360,), pictures=pictures)
+            self.assertEqual(len(found), 1, found)
+            self.assertIn('360px 💥 ぶつかる', found[0])
+            self.assertIn('section#first', found[0])
+            self.assertIn('section#second', found[0])
+            width, height, rgba = ui.studio_png_decode((pictures / 'overlay-360.png').read_bytes())
+            self.assertEqual((width, height), (360, 800))
+            red = sum(1 for i in range(0, len(rgba), 4) if rgba[i] > 200 and rgba[i + 1] < 80 and rgba[i + 2] < 80)
+            self.assertGreater(red, 400)
+
+
+    def test_the_overlay_reports_asset_failures_even_when_both_pages_match(self):
+        """Matching broken pages must fail: HTTP errors, refused requests, invalid image bytes and a script exception name both sides."""
+        with tempfile.TemporaryDirectory() as tmp, socket.socket() as unavailable:
+            root = Path(tmp)
+            unavailable.bind(('127.0.0.1', 0))  # hold an unused port without listening: a deterministic local request failure
+            port = unavailable.getsockname()[1]
+            html = ('<!doctype html><html lang="en"><head><title>Asset failures</title>'
+                    '<link rel="stylesheet" href="missing.css"><script type="module" src="missing.js"></script>'
+                    f'<script src="http://127.0.0.1:{port}/network.js"></script>'
+                    '</head><body><main><h1>Asset failures</h1><img src="missing.png" width="16" height="8">'
+                    '<img src="broken.png" width="16" height="8"></main>'
+                    '<script>throw new Error("overlay fixture exploded")</script></body></html>')
+            entry = root / 'index.html'
+            entry.write_text(html, encoding='utf-8')
+            (root / 'broken.png').write_bytes(b'not an image')
+            found = ui.page_overlay(html, entry, site_root=root, widths=(360,))
+            for side in ('型', '実物'):
+                lines = '\n'.join(line for line in found if line.startswith(f'360px {side} '))
+                for name in ('missing.css', 'missing.js', 'missing.png', 'broken.png', 'network.js', 'overlay fixture exploded'):
+                    self.assertIn(name, lines, (side, found))
+                self.assertIn('HTTP 404', lines)
+                self.assertIn('requestfailed', lines)
+                self.assertIn('JavaScript', lines)
+            self.assertFalse(any(mark in '\n'.join(found) for mark in ('🌐', '🧱', '🏷', '📐', '💥')), found)
+
+
+    def test_the_guide_overlay_cli_uses_the_asset_root_in_strict_and_report_modes(self):
+        """A nested guide reads ../ assets from --overlay-root; removing an asset fails strict and remains a finding in report."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            public, site = root / 'public root', root / 'public root' / 'nested guide'
+            image = public / 'shared' / 'logo.png'
+            image.parent.mkdir(parents=True)
+            image.write_bytes(ui.studio_png_encode(16, 8, bytes([32, 128, 64, 255]) * 128))
+            spec = root / 'guide.page.json'
+            spec.write_text(json.dumps({'schema': ui.PAGE_SCHEMA, 'title': 'Asset guide', 'blocks': [
+                {'type': 'image', 'src': '../shared/logo.png', 'alt': 'Published logo'}]}), encoding='utf-8')
+            argv = ['--page', str(spec), '--site', str(site), '--features', '-', '--overlay-root', str(public)]
+            for missing, mode, code in ((False, 'strict', 0), (True, 'strict', 1), (True, 'report', 0)):
+                with self.subTest(missing=missing, mode=mode):
+                    if missing:
+                        image.unlink(missing_ok=True)
+                    evidence = root / f'evidence-{missing}-{mode}'
+                    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                        self.assertEqual(ui.main([*argv, '--overlay', mode, '--output-dir', str(evidence)]), code)
+                    report = (evidence / 'overlay.md').read_text(encoding='utf-8')
+                    if missing:
+                        self.assertIn('shared/logo.png', report)
+                        self.assertIn('HTTP 404', report)
+                        self.assertNotIn('✅ 重なる', report)
+                    else:
+                        self.assertIn('✅ 重なる', report)
+                        self.assertNotIn('- ', report)
+
+
+    def test_the_lab_draws_one_display_per_tank_and_one_knob_per_pipe_on_one_grid(self):
+        """🐍 pylab without Pyodide (a stand-in Worker answers the module's JSON): 📊 one per item that says what it holds and 🎛 one per
+        knob, both on one grid of equal cells. A case with 8 tanks and 13 pipes adds cells on the same columns, and at 360 and 1280 px
+        nothing lies on anything (overlay_frame → overlay_collisions)."""
+        def answer(tanks, pipes):
+            return json.dumps({"figures": [], "status": f"{tanks} 槽 · {pipes} 管", "details": "", "focus": "t0", "text": "",
+                               "items": [[f"t{i}", f"槽{i}", f"{i * 1.5:g} L"] for i in range(tanks)],
+                               "knobs": [{"index": i, "label": f"管{i}→{i + 1} rate" + (" と長い名前の管" * (i % 3)), "value": i + 1} for i in range(pipes)]}, ensure_ascii=False)
+        cases = {"small": answer(3, 2), "large": answer(8, 13)}
+        stand_in = ("const cases = " + json.dumps(cases, ensure_ascii=False) + """; let last = null;
+            globalThis.Plotly = {react(el, data) { el.data = data; }};
+            globalThis.Worker = class { constructor() { this.l = {}; } addEventListener(t, f) { (this.l[t] ??= []).push(f); }
+              removeEventListener() {} terminate() {}
+              postMessage([n, name, args]) { const reply = name === "boot" ? "ok" : name === "load" ? (last = cases[args[0]]) : last;
+                setTimeout(() => (this.l.message || []).forEach(f => f({data: [n, null, reply]})), 0); } };""")
+        page_html = ui.component_document("pylab", sources="python.json", module="lab", pyodide="https://cdn.jsdelivr.net/pyodide/",
+                                          presets=[{"label": "🧪 small", "text": "small"}, {"label": "🧪 large", "text": "large"}])
+        server, origin = serve_pages({'lab.html': page_html})
+        read = """() => Object.fromEntries(["gauges", "knobs"].map(k => [k, [...document.querySelectorAll(`[data-pylab-${k}] > *`)]
+            .map(e => { const r = e.getBoundingClientRect(); return [r.left, r.width, e.innerText.replace(/\\s+/g, " "), r.top,
+              e.lastElementChild.getBoundingClientRect().top]; })]))"""
+        try:
+            with sync_playwright() as playwright:
+                browser = ui.launch_chromium(playwright)
+                try:
+                    for width in (360, 1280):
+                        context = browser.new_context(viewport={"width": width, "height": 800})
+                        context.add_init_script(stand_in)
+                        page = context.new_page()
+                        errors = []
+                        page.on('pageerror', lambda error: errors.append(str(error)))
+                        page.goto(origin + '/lab.html')
+                        page.wait_for_selector('[data-ui-pylab][data-pylab-ready]', state='attached')
+                        small = page.evaluate(read)
+                        self.assertEqual([t for _, _, t, *_ in small["gauges"]], ["📊 槽0 0 L", "📊 槽1 1.5 L", "📊 槽2 3 L"])
+                        self.assertEqual(len(small["knobs"]), 2)
+                        page.select_option('[data-pylab-preset]', label='🧪 large')
+                        page.wait_for_function("document.querySelectorAll('[data-pylab-knobs] > *').length === 13")
+                        large = page.evaluate(read)
+                        self.assertEqual((len(large["gauges"]), len(large["knobs"])), (8, 13))
+                        cell = small["gauges"][0][1]
+                        columns = {round(left) for left, *_ in large["gauges"] + large["knobs"]}
+                        for left, w, *_ in small["gauges"] + small["knobs"] + large["gauges"] + large["knobs"]:
+                            self.assertLess(abs(w - cell), 1, width)                                     # 📐 equal cells
+                            self.assertIn(round(left), columns)                                          # 📐 on the same columns
+                        for row in (large["gauges"], large["knobs"]):                                    # 📐 one row's fields at one height
+                            for top in {round(t) for *_, t, _ in row}:
+                                self.assertEqual(len({round(f) for *_, t, f in row if round(t) == top}), 1, (width, top))
+                        self.assertGreaterEqual(len(columns), 2)                                       # 📱 two columns even at 360 px
+                        self.assertEqual(ui.overlay_collisions(ui.overlay_frame(page)["groups"]), ([], []), width)   # 💥 nothing lies on anything
+                        self.assertEqual(errors, [])
+                        context.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
 
 AUDIT_ROWS = [('Aoi', '失敗', 'pins'), ('Ironmate', '成功', '—'), ('markdown', '実行中', 'pages'), ('olnm', '成功', 'guide'), ('xprobe', '失敗', 'lock')]
 AUDIT_STATES = (('fail', '失敗'), ('pass', '成功'), ('running', '実行中'))

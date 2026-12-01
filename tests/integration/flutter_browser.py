@@ -135,6 +135,8 @@ class SuccessorBrowser(unittest.TestCase):
         self.assertEqual(page.locator('[data-notes]').input_value().split(),u.progression_notes('C','I V vi IV'))
         page.locator('[data-audio-play]').click()
         expect(page.locator('[data-audio-status]')).to_have_text('Scheduled 12 notes',timeout=10000)
+        clock = page.evaluate("""async () => (await import('/vendor/tone-studio.min.js')).getContext().clockSource""")
+        self.assertEqual(clock, 'timeout')
         page.locator('[data-audio-stop]').click();expect(page.locator('[data-audio-status]')).to_have_text('Stopped')
         # Real Web Audio signal: not just a mocked Synth call.
         page.evaluate('''async()=>{const tone=await import('/vendor/tone-studio.min.js'),button=document.createElement('button');button.dataset.signalProbe='';button.textContent='Measure audio signal';button.onclick=async()=>{try{await tone.start();const voice=new tone.Synth({volume:-18}).toDestination(),ctx=voice.context.rawContext,analyser=ctx.createAnalyser(),mute=ctx.createGain();analyser.fftSize=2048;mute.gain.value=0;voice.connect(analyser);analyser.connect(mute);mute.connect(ctx.destination);const start=tone.now()+0.05;voice.triggerAttackRelease('A4',0.5,start);let peak=0;const deadline=performance.now()+3000;while(performance.now()<deadline){await new Promise(r=>setTimeout(r,20));const data=new Float32Array(analyser.fftSize);analyser.getFloatTimeDomainData(data);for(const v of data)peak=Math.max(peak,Math.abs(v));if(peak>0.0001&&ctx.currentTime>start+0.1)break}voice.dispose();analyser.disconnect();mute.disconnect();window.audioSignal={peak,state:ctx.state,clock:ctx.currentTime,start}}catch(e){window.audioSignal={error:String(e)}}};document.body.append(button)}''')

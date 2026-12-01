@@ -7199,7 +7199,8 @@ def test_one_name_for_each_page_from_one_definition():
 
 def test_the_guide_model_places_every_guide_the_same_way():
     """🧱 guide_model: the guide's own icon, title, description and badges, the tabs in the guide's order (🧩 · 🔬 · 🎞, then the rest;
-    labels only), what stands below them, and nothing that stood above them but the badges; guide_site sorts the tabs the same way."""
+    labels only; 🧩 there even when the spec has none) with 🧩's sections 📥 取得 · ▶️ 実行 then the spec's own (titles only), what stands
+    below them, and nothing that stood above them but the badges; guide_site sorts the tabs and 🧩's blocks the same way."""
     tab = lambda label: {"label": label, "blocks": [{"type": "text", "text": f"{label} の中身"}]}
     spec = {"schema": ui.PAGE_SCHEMA, "title": "W 利用ガイド", "description": "説明。", "blocks": [
         {"type": "text", "text": "上に置いた段落"}, {"type": "badges", "items": ["🐍 3.12+"]},
@@ -7212,6 +7213,15 @@ def test_the_guide_model_places_every_guide_the_same_way():
     assert main.index('class="ui-title"') < main.index("ui-muted") < main.index("ui-badges") < main.index("ui-tabs") < main.index("🔗 リンク")
     assert "data-ui-back" in model and '<html lang="ja"' in model and "data-ui-back" not in ui.guide_model(spec)
     assert sorted(spec["blocks"][2]["tabs"], key=ui._guide_rank) == [spec["blocks"][2]["tabs"][i] for i in (3, 2, 1, 0)]
+    heads = lambda page: re.findall(r'<section class="ui-panel"><h2>([^<]+)</h2>', page[:page.index("🔗 リンク")])
+    assert heads(model) == ["📥 取得", "▶️ 実行"]                                  # 🧩 opens with them even when the spec lacks them
+    part = lambda title: {"type": "section", "title": title, "blocks": [{"type": "text", "text": f"{title} の中身"}]}
+    own = [{"type": "image", "src": "a.png", "alt": "図"}, part("🐍 Python から呼ぶ"), part("▶️ 実行"), part("🧭 ほか")]
+    spec["blocks"][2]["tabs"] = [{"label": "🧩 機能一覧", "blocks": own}, tab("🎞 GIF デモ")]
+    assert heads(ui.guide_model(spec)) == ["📥 取得", "▶️ 実行", "🐍 Python から呼ぶ", "🧭 ほか"]
+    assert sorted(own, key=ui._guide_rank) == [own[i] for i in (2, 0, 1, 3)]          # guide_site: ▶️ first, the rest in their order
+    spec["blocks"][2]["tabs"] = [tab("🚀 使い方"), tab("🎞 GIF デモ")]
+    assert re.findall(r'<label class="ui-tab"[^>]*>([^<]+)</label>', ui.guide_model(spec)) == ["🧩 機能一覧", "🎞 GIF デモ", "🚀 使い方"]
     plain = {"schema": ui.PAGE_SCHEMA, "title": "W", "blocks": [{"type": "text", "text": "本文"}, {"type": "badges", "items": ["🐍"]}]}
     assert re.search(r"ui-badges.*本文", ui.guide_model(plain), re.S)                 # no guide tabs: its blocks stay, the badges first
     with pytest.raises(ValueError, match="pswb-page/1"):
@@ -7283,6 +7293,48 @@ def test_the_overlay_needs_a_folder_and_reports_or_stops(tmp_path):
         written = ui.guide_site(spec, tmp_path / "site", root=tmp_path, features=["-"], overlay=tmp_path / "none")
     assert written[-1] == tmp_path / "none/overlay.md" and (tmp_path / "site/index.html").is_file()
     assert "- ⚠️ 重ねられない: ModuleNotFoundError: No module named 'playwright'\n" in written[-1].read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("nested, override, cli", [(True, False, False), (False, True, False), (True, False, True)])
+def test_the_guide_overlay_keeps_the_published_root_and_entry(tmp_path, nested, override, cli):
+    """guide_dir/--guide-dir keep the public root, and the model imports the same hosted runbook modules as the actual guide."""
+    spec = tmp_path / "guide.page.json"
+    spec.write_text(json.dumps({"schema": ui.PAGE_SCHEMA, "title": "W", "blocks": [
+        {"type": "runbook", "id": "check", "books": [{"label": "Python", "runbook": {"key": "check", "steps": [
+            {"id": "version", "title": "Version", "command": "python --version"}]}}]}]}), encoding="utf-8")
+    public = tmp_path / "public root"
+    site = public if nested else public / "nested guide"
+    (tmp_path / "evidence").mkdir()
+    with mock.patch.object(ui, "page_overlay", return_value=[]) as overlay:
+        if cli:
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                assert ui.main(["--page", str(spec), "--site", str(site), "--guide-dir", "nested guide", "--features", "-",
+                                "--hosted-modules", "--overlay", "strict", "--output-dir", str(tmp_path / "evidence")]) == 0
+        else:
+            ui.guide_site(spec, site, root=tmp_path, features=["-"], dir="nested guide" if nested else "", hosted_modules=True,
+                          overlay=tmp_path / "evidence", **({"overlay_root": public} if override else {}))
+    assert overlay.call_args.args[1] == public / "nested guide" / "index.html"
+    assert overlay.call_args.kwargs["site_root"] == public
+    assert overlay.call_args.kwargs["pictures"] == tmp_path / "evidence"
+    assert overlay.call_args.args[1].is_file()
+    for html in (overlay.call_args.args[0], overlay.call_args.args[1].read_text(encoding="utf-8")):
+        assert 'import {bindCopy} from "./vendor/pswb/js/ui.js";' in html
+        assert 'import {mount} from "./vendor/pswb/js/records.js";' in html
+        assert ui.js_source("records.js") not in html
+    for name in ("ui.js", "records.js"):
+        assert (public / "nested guide" / "vendor/pswb/js" / name).is_file()
+
+
+def test_the_overlay_rejects_an_ambiguous_or_outside_asset_root_before_launching(tmp_path):
+    """Invalid roots are caller errors even without the optional browser packages; never serve a sibling document as the site."""
+    root = tmp_path / "site"
+    root.mkdir()
+    outside = tmp_path / "outside.html"
+    outside.write_text("<html></html>", encoding="utf-8")
+    with pytest.raises(ValueError, match="site_root requires actual to be a Path"):
+        ui.page_overlay("<html></html>", "<html></html>", site_root=root)
+    with pytest.raises(ValueError, match="actual must be inside site_root"):
+        ui.page_overlay("<html></html>", outside, site_root=root)
 
 
 def test_one_way_to_copy_and_one_way_to_ask():
@@ -7794,8 +7846,9 @@ def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
         ui.views_html([{"source": "tools/#a", "document": '<p id="door"></p>'}], reserved=("door",))
     other = ui.views_html([{"source": "tools/b/index.html", "document": '<p id="x"></p>', "repository": "me/b"}, {"source": "tools/#a", "document": '<p id="x"></p>'}])
     assert "⏸ この道具は id がほかとぶつかる" in other and "https://github.com/me/b" in other    # another repository's (listed first): ⏸, not a broken page
-    missing = ui.views_html([{"source": "tools/c/index.html", "document": None, "repository": "me/c"}])
+    missing = ui.views_html([{"source": "tools/c/index.html", "document": None, "repository": "me/c", "title": "🧪 道具"}])
     assert "⏸ この道具は、このビルドでは作っていない。" in missing and "https://github.com/me/c" in missing   # ⏸ a tool this build did not make
+    assert ui.name_overlay("🧪 道具", "<title>🧪 道具</title>" + missing[missing.index('<section id="c"'):]) == []   # 🏷 under its one name
     with pytest.raises(ValueError, match="no document"):
         ui.views_html([{"source": "tools/#a", "document": ""}])
     with pytest.raises(ValueError, match="distinct lowercase names"):
@@ -10375,6 +10428,25 @@ def test_pylab_is_one_component_its_config_says_what_to_run():
                 {"presets": [{"label": "a"}]}):
         with pytest.raises(ValueError):
             ui.pylab_html(**{**PYLAB, **bad})
+
+
+def test_overlay_collisions_say_which_parts_lie_on_each_other():
+    """💥 overlay_collisions: two boxes of one group that overlap by more than 1 px both ways are said (and drawn), boxes that only touch,
+    or sit in different groups, are not."""
+    box = lambda x, y, w=100, h=20: [x, y, w, h, False]
+    assert ui.overlay_collisions([[["a", box(0, 0)], ["b", box(0, 20)], ["c", box(100, 0)]]]) == ([], [])       # touching is not lying on
+    said, marks = ui.overlay_collisions([[["a", box(0, 0)], ["b", box(0, 10)], ["c", box(0, 40)]], [["d", box(0, 0)], ["e", box(50, 0)]]])
+    assert said == ["💥 ぶつかる a × b", "💥 ぶつかる d × e"] and marks == [[box(0, 0), True], [box(0, 10), True], [box(0, 0), True], [box(50, 0), True]]
+    assert ui.overlay_collisions([[["a", box(0, 0)], ["b", box(0, 19.5)]]]) == ([], [])                       # within the slack
+
+
+def test_pylab_draws_its_displays_and_knobs_on_one_grid():
+    """📊 🎛 pylab: the displays (one per item that says what it holds) and the knobs (one per coefficient) are one grid of equal cells."""
+    html = ui.pylab_html(**PYLAB)
+    assert '<div class="ui-pylab-grid" data-pylab-gauges aria-label="📊"></div><div class="ui-pylab-grid" data-pylab-knobs aria-label="🎛"></div>' in html
+    css, js = ui.css_source("pylab.css"), ui.js_source("pylab.js")
+    assert "grid-template-columns:repeat(auto-fill,minmax(144px,1fr))" in css and ".ui-pylab-grid:empty{display:none}" in css
+    assert 'v.items.filter(row => row.length > 2)' in js and '"📊 " + label' in js
 
 
 def test_pylab_can_import_its_worker_client():
