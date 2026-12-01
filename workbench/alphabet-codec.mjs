@@ -83,6 +83,7 @@ export async function alphabetDecode(text, alphabet) {
   if (typeof text !== "string") throw new Error("encoded text must be a string");
   const tokens = Array.from(text);
   if (tokens.length < 1 || tokens.length > (MAX_BYTES + OVERHEAD + 1) * 8) throw new Error("invalid encoded text length");
+  if (tokens[0] === chars[0]) throw new Error("noncanonical leading zero symbol");
   const lookup = new Map(chars.map((ch, i) => [ch, i]));
   let number = 0n;
   const base = BigInt(chars.length);
