@@ -110,17 +110,17 @@ browser artifact, not a second canonical JS source tree. Tone's internal
 context/synthesis dependencies remain: this is a measured subset, not a proof of
 an absolute smallest possible synthesizer.
 
-Two identical builds on Linux x86_64 / Node 26.13.0 produced the same bytes:
+The shared entry creates Tone's timer clock on the first playback gesture so a host can disable workers. Two builds on Linux x86_64 / Node 26.13.1 produced identical JavaScript and licenses.
 
 | Tone 15.1.22 artifact | Bytes | gzip bytes |
 |---|---:|---:|
 | Upstream full UMD build | 345,500 | 79,843 |
-| Minified ESM subset | 237,137 | 61,383 |
+| Minified ESM subset | 215,741 | 55,978 |
 
 These are artifact sizes, not startup-time or memory measurements. The full UMD
 is already minified upstream; ESM and UMD formats differ, so the comparison is a
 practical delivery comparison rather than a controlled tree-shaking benchmark.
-Raw reduction 31.4%, gzip reduction 23.1%. Licenses and build report are additional
+Raw reduction 37.6%, gzip reduction 29.9%. Licenses and build report are additional
 files and excluded from these JS-only sizes. The subset's dependencies are tone,
 standardized-audio-context, automation-events, @babel/runtime, and tslib.
 
