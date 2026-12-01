@@ -29,7 +29,7 @@ const gen=createLocalModel(runtime,{
 });
 assert.deepEqual(requests,[]);
 gen.warmRuntime(); assert.deepEqual(requests,[]);
-line={saveData:false,effectiveType:"4g"}; gen.warmRuntime();
+line={saveData:false,effectiveType:"4g"}; gen.warmRuntime(); gen.warmRuntime();   // the code once, however often a hand comes near
 assert.deepEqual(requests,["https://runtime.test/index.js","https://runtime.test/wasm/wllama.wasm"]);
 assert.ok(!requests.includes(runtime.model));
 const messages=[{role:"user",content:"a question"}],show=(...values)=>status.push(values);

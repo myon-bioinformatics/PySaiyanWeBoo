@@ -10597,7 +10597,8 @@ export function createLocalModel(runtime, {
  };
  // Warming the runtime cannot invoke loadModelFromUrl, even when the browser has cached a model.
  const frugal=()=>{const line=connection();return !!line&&(line.saveData||/(^|-)[23]g$/.test(line.effectiveType||""))};
- generate.warmRuntime=()=>{if(!llm&&!busy&&!frugal()){lib().catch(()=>{});fetchWasm(wasm).catch(()=>{})}};
+ let fetched=false;   // the code once: a hand that keeps moving near 💬 fetches nothing more
+ generate.warmRuntime=()=>{if(!fetched&&!llm&&!busy&&!frugal()){fetched=true;lib().catch(()=>{});fetchWasm(wasm).catch(()=>{})}};
  generate.frugal=frugal;
  // 🔥 warm(messages, show, tools): what the first question would wait for, done ahead — the weights (show as for a question), then one token
  // of these messages, as the first pass of a question sends them: the llama.cpp context keeps the prompt it last read and reuses its common
