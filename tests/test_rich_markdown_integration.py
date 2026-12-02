@@ -159,6 +159,17 @@ report = xprobe.run_cases(render_fence, [
 ])
 assert len(report["results"]) == len(invalid) and report["passed"], report
 
+# A real child import failure must remain nonzero, and xprobe must recognize
+# the observed Python exception in the stderr captured by canonical cli_args.
+# An error scan does not replace the child's exit status or explain its cause.
+sys.path.insert(0, str(root / "tests"))
+from support import cli_args as test_cli
+failed = test_cli.run_cli("-c", "import rich_markdown_intentionally_missing_module",
+                          python_options=("-I", "-S"), cwd=root, timeout=10)
+assert failed.returncode != 0 and not failed.timed_out
+import_pattern = xprobe.pattern_presets()["python-exception"]["regex"]
+assert xprobe.search_text(failed.stderr, import_pattern, regex=True), failed.stderr
+
 with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as temp:
     temp.write(source)
     temp.seek(0)
