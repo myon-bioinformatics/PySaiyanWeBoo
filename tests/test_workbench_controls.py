@@ -14,20 +14,17 @@ def test_studio_stylesheets_match_the_generator():
     assets = ASSETS
     text = (Path(__file__).resolve().parents[1] / 'workbench/style.css').read_text(encoding='utf-8')
     slides_html = assets['index.html'].decode()
-    tools_html = assets['tools/index.html'].decode()
+    assert set(assets) == {'index.html'}             # 📽️ one page: the tools page beside the editor is retired
     assert '/* css/components.css */' in text and 'body[data-ui-theme="green"]{' in text  # PySaiyanWeBoo's theme
     assert '.ui-elements button,' in text and 'cdn.' not in text
-    for page in ('tools', 'slides'):                   # 📽️ 'slides' is the one editor (phone-first, the same page on a PC)
-        assert f':where([data-page~="{page}"])' in text, page  # page layout is scoped, with zero added specificity
-    for page, html in (('slides', slides_html), ('tools', tools_html)):
-        assert f'data-page="{page}"' in html, page
+    assert ':where([data-page~="slides"])' in text    # 📽️ the one editor's layout is scoped, with zero added specificity
+    assert 'data-page~="tools"' not in text and 'data-page="slides"' in slides_html
     assert ui.css_source('studio-pages.css').strip('\n') in text  # the pages' layout is PySaiyanWeBoo's (first written here)
     assert '#bdf06c' not in text and '#126fef' not in text
 
 
 def test_studio_pages_opt_into_the_components_and_palette():
-    TOOLS_HTML = ui.WORKBENCH_TOOLS_HTML
-    assert '<body class="ui-elements" data-ui-theme="green" data-page="tools">' in TOOLS_HTML and 'href="../style.css"' in TOOLS_HTML
+    assert not hasattr(ui, 'WORKBENCH_TOOLS_HTML')
     editor = ASSETS['index.html'].decode('utf-8')               # 📽️ the one editor, at the root
     assert '<body class="ui-elements" data-ui-theme="green" data-page="slides"' in editor
     assert 'href="style.css"' in editor and 'slides.css' not in editor and '<title>Ironmate</title>' in editor
@@ -78,7 +75,6 @@ def test_slides_page_is_emoji_only_and_every_control_is_bound():
     assert '"style.css"' in html and '"studio.js"' in html and 'src="/' not in html and 'href="/' not in html
     # 🚪 one entrance: the old addresses (Image Studio, the phone page, the PC studio, the slides/ copy) are gone (ONE-EDITOR P7b)
     assert not {'slides/index.html', 'slides/phone/index.html', 'slides/pc/index.html'} & set(assets)
-    assert '../slides/' not in ui.WORKBENCH_TOOLS_HTML and ui.WORKBENCH_TOOLS_HTML.count('href="../"') == 1   # 🏠 only the logo leads back to the editor
     assert 'data-act="studio"' not in html and 'data-act="image-studio"' not in html
     assert 'data-mode="slides"' not in SCRIPT and 'studio slides' not in SCRIPT + ui.workbench_slides_html(ui.workbench_parts())   # no PC slide code left
 
@@ -166,29 +162,15 @@ class _Controls(HTMLParser):
             self.ids.setdefault(attrs["id"], []).append(tag)
 
 
-def _page_ui(page):
-    """The part of STUDIO_JS that runs on one page (each UI block is headed ``/* ... (data-page~="page")``)."""
-    script = SCRIPT
-    start = script.index(f'(data-page~="{page}")')
-    following = [i for p in ("tools", "slides") if (i := script.find(f'(data-page~="{p}")')) > start]
-    return script[start:min(following, default=len(script))]
-
-
 def test_studio_html_contains_unique_controls_used_by_initialization():
-    TOOLS_HTML = ui.WORKBENCH_TOOLS_HTML
+    html = ASSETS["index.html"].decode("utf-8")
     assets = ASSETS
-    for page, html in (("tools", TOOLS_HTML), ("slides", assets["index.html"].decode("utf-8"))):
-        pages = _Controls()
-        pages.feed(html)
-        required = set(re.findall(r'(?:\$|byId)\("([a-z][a-z0-9-]*)"\)', _page_ui(page)))  # tools/slides use $(...)
-        pixel_controls = {"pixel-editor", "pixel-status", "pixels"}
-        if page == "slides":                    # ▦ the dot-art editor is on the editor (ONE-EDITOR P4)
-            required.update(pixel_controls)
-        else:
-            # Tools shares the script with the editor but only exposes the digest and message fallback.
-            assert pixel_controls.isdisjoint(pages.ids)
-            required.difference_update(pixel_controls)
-            required.update({"digest", "message"})
-        assert required, page
-        assert all(len(pages.ids.get(name, [])) == 1 for name in required), (page, sorted(n for n in required if len(pages.ids.get(n, [])) != 1))
+    pages = _Controls()
+    pages.feed(html)
+    editor_ui = SCRIPT[SCRIPT.index('(data-page~="slides")'):]            # the editor's UI block is headed by its page name
+    required = set(re.findall(r'(?:\$|byId)\("([a-z][a-z0-9-]*)"\)', editor_ui))
+    required.update({"pixel-editor", "pixel-status", "pixels"})          # ▦ the dot-art editor is on the editor (ONE-EDITOR P4)
+    assert not {"digest", "message", "images"} & set(pages.ids)          # 🧹 the retired tools page's controls are not here
+    assert all(len(pages.ids.get(name, [])) == 1 for name in required), sorted(n for n in required if len(pages.ids.get(n, [])) != 1)
+    assert 'digest' not in SCRIPT and 'data-page~="tools"' not in SCRIPT
     assert 'data-close data-acts="pptx json save-md save-html png svg base64"' in assets["index.html"].decode("utf-8")

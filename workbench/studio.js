@@ -239,13 +239,13 @@ function save(name, data, type) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
-/* ▦ the dot-art editor (the editor's page) and the Tools page (data-page~="tools"): browser only. */
-if (typeof document !== "undefined" && (document.getElementById("pixel-editor") || document.getElementById("digest"))) (function () {
+/* ▦ the dot-art editor (the editor's page): browser only. */
+if (typeof document !== "undefined" && document.getElementById("pixel-editor")) (function () {
 "use strict";
   const $ = (id) => document.getElementById(id);
   const C = IronmateTools;
   const status = (text, error = false) => {
-    const output = $("pixel-status") || $("message");
+    const output = $("pixel-status");
     output.textContent = text;
     output.dataset.error = error;
   };
@@ -255,123 +255,19 @@ if (typeof document !== "undefined" && (document.getElementById("pixel-editor") 
         .then(fn)
         .catch((e) => status(e.message, true)),
     );
-  const { picture } = StudioCore;
   const editor = $("pixel-editor");
-  if (editor) {
-    editor.addEventListener("toggle", function start() {
-      if (!editor.open) return;
-      editor.removeEventListener("toggle", start);
-      const workbench = bindPixelEditor({
-        root: $("pixels"), catalog: buildIronmateCatalog(), gridTools: C, save,
-        pngPayload: StudioCore.pngPayload, status,
-      });
-      window.IronmateWorkbench = workbench;
-      action("place-grid", async () => {
-        const art = new File([await workbench.png()], "ドット絵.png", { type: "image/png" });
-        if (await window.IronmateSlideStudio.act("pixels", art)) editor.open = false; // ▦ → this page, crisp
-      });
+  editor.addEventListener("toggle", function start() {
+    if (!editor.open) return;
+    editor.removeEventListener("toggle", start);
+    const workbench = bindPixelEditor({
+      root: $("pixels"), catalog: buildIronmateCatalog(), gridTools: C, save,
+      pngPayload: StudioCore.pngPayload, status,
     });
-    return;
-  }
-  let images = [];
-  let imageGeneration = 0;
-  let imageLoad;
-  $("images-cancel").onclick = () => imageLoad?.cancel();
-  window.addEventListener("pagehide", () => imageLoad?.cancel());
-  $("images").addEventListener("change", async (e) => {
-    const files = Array.from(e.target.files);
-    if (!files.length) return;
-    e.target.value = "";
-    const generation = ++imageGeneration;
-    imageLoad?.cancel();
-    $("images-cancel").hidden = true;
-    $("digest-png").disabled = true;
-    $("digest-html").disabled = true;
-    try {
-      if (
-        files.length > 20 ||
-        files.some((f) => f.size > 8 * 1024 * 1024) ||
-        files.reduce((s, f) => s + f.size, 0) > 32 * 1024 * 1024
-      )
-        throw Error("画像は20枚、1枚8MiB、合計32MiB以下です。");
-      const {startTask} = await import(new URL("./async-task.js", document.baseURI));
-      if (generation !== imageGeneration) return;
-      imageLoad = startTask(async signal => {
-        const thumbnails = [];
-        for (const file of files) {
-          signal.throwIfAborted();
-          const {src, canvas} = await picture(file, 512, signal); // checks the type from the bytes
-          thumbnails.push({name: file.name, src, canvas});
-        }
-        return thumbnails;
-      }, {timeoutMs: 30000});
-      $("images-cancel").hidden = false;
-      const next = await imageLoad.promise;
-      if (generation !== imageGeneration) return;
-      images = next;
-      $("image-list").replaceChildren(
-        ...images.map((item) => {
-          const figure = document.createElement("figure"),
-            image = new Image(),
-            caption = document.createElement("figcaption");
-          image.src = item.src;
-          image.alt = item.name;
-          caption.textContent = item.name;
-          figure.append(image, caption);
-          return figure;
-        }),
-      );
-      status(
-        `${images.length}枚を読み込みました。表示用サムネイルに縮小しています。`,
-      );
-    } catch (err) {
-      if (generation === imageGeneration) {
-        if (err.name === "AbortError") status("画像の読み込みを中止しました。");
-        else if (err.name === "TimeoutError") status("画像の読み込みがタイムアウトしました。", true);
-        else status(err.message, true);
-      }
-    } finally {
-      if (generation === imageGeneration) {
-        imageLoad = undefined;
-        $("images-cancel").hidden = true;
-        $("digest-png").disabled = !images.length;
-        $("digest-html").disabled = !images.length;
-      }
-    }
-  });
-  action("digest-png", async () => {
-    const columns = Number($("columns").value),
-      canvas = document.createElement("canvas");
-    canvas.width = columns * 288;
-    canvas.height = Math.ceil(images.length / columns) * 260;
-    const ctx = canvas.getContext("2d");
-    ctx.fillStyle = "#f2f6f3";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.font = "14px sans-serif";
-    images.forEach((item, i) => {
-      const x = (i % columns) * 288,
-        y = Math.floor(i / columns) * 260,
-        ratio = Math.min(256 / item.canvas.width, 210 / item.canvas.height);
-      ctx.drawImage(
-        item.canvas,
-        x + 16 + (256 - item.canvas.width * ratio) / 2,
-        y + 12 + (210 - item.canvas.height * ratio) / 2,
-        item.canvas.width * ratio,
-        item.canvas.height * ratio,
-      );
-      ctx.fillStyle = "#183d42";
-      ctx.fillText(item.name, x + 16, y + 244, 256);
+    window.IronmateWorkbench = workbench;
+    action("place-grid", async () => {
+      const art = new File([await workbench.png()], "ドット絵.png", { type: "image/png" });
+      if (await window.IronmateSlideStudio.act("pixels", art)) editor.open = false; // ▦ → this page, crisp
     });
-    const blob = await new Promise((resolve) =>
-      canvas.toBlob(resolve, "image/png"),
-    );
-    if (!blob) throw Error("一覧PNGを生成できませんでした。");
-    save("ironmate-digest.png", blob, "image/png");
-  });
-  action("digest-html", () => {
-    const columns = Number($("columns").value),
-      html = `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'"><title>Ironmate Image Digest</title><style>body{font:14px system-ui;background:#f2f6f3;color:#183d42;margin:24px}.grid{display:grid;grid-template-columns:repeat(${columns},minmax(0,1fr));gap:16px}figure{margin:0;padding:16px;background:white;overflow-wrap:anywhere}img{width:100%;height:210px;object-fit:contain}@media(max-width:600px){.grid{grid-template-columns:1fr}}</style><h1>Ironmate Image Digest</h1><div class="grid">${images.map((i) => `<figure><img src="${i.src}" alt="${C.esc(i.name)}"><figcaption>${C.esc(i.name)}</figcaption></figure>`).join("")}</div></html>`;
-    save("ironmate-digest.html", html, "text/html");
   });
 })();
 
