@@ -82,3 +82,28 @@ ElementTree. BlueProbe is an observer, not a full HTML5 validator; xprobe is
 not a browser or a sandbox. BrowserTestKit is the owner for actual rendering,
 layout and interaction checks. Only test-only source blobs are staged; no
 new runtime import or adopted vendor entry is introduced.
+
+## Actual runner observation
+
+The canonical `yourself.py` (test-only source at an explicitly recorded Git
+commit and verified Git blob) now runs in the **same subprocess** as each 3.12
+and 3.15 rich-Markdown regression. The test checks that `collect()` reports
+the actual interpreter version, `session_facts()` reports the same executable
+and local observation time, and `runner_fingerprint()` reports the available
+GitHub Actions image identity. The CI job exports its expected minor Python
+version rather than assuming the image has it installed.
+
+The resulting `rich-markdown-runtime/1` records contain only observed
+runtime/runner metadata, plus `GITHUB_SHA`, repository and run identity.
+They are retained as a short-lived Actions artifact per job. Missing version
+evidence fails the successful test lane; artifact upload on failure remains
+best-effort. No username, hostname, raw DMI, environment-variable values,
+package inventory or IMDS data is published.
+
+`cli_args.run_cli` still owns command construction/execution,
+`xprobe.run_cases` still owns finite case execution and reporting, BlueProbe
+still owns HTML/DOM observation, and BrowserTestKit is required for browser
+layout evidence. None of these components is replaced by a new local
+implementation or long-lived compatibility adapter. This does **not** claim
+that a successful run on one runner attests to another machine or future
+run. The runner image can change between runs.
