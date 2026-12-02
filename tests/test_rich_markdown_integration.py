@@ -172,8 +172,34 @@ print(hashlib.sha256(expected.encode()).hexdigest())
 
         streamed = execute("--input", "-", stdin=generated.stdout)
         self.assertEqual(streamed.returncode, 0, streamed.stderr)
-        self.assertIn("<main", streamed.stdout)
-        self.assertIn("架空データ", streamed.stdout)
+        # Observe the actual CLI-produced document, not substrings in its markup.
+        # Reuse the pinned BlueProbe source already staged by the page-contract job.
+        observer = """
+import sys
+from pathlib import Path
+source = Path(sys.argv[1]).resolve()
+sys.path.insert(0, str(source))
+import blueprobe
+assert Path(blueprobe.__file__).resolve() == source / "blueprobe.py"
+tree = blueprobe.HtmlTree(sys.stdin.read())
+main = tree.css("main.ui-page")
+assert len(main) == 1 and "架空データ" in main[0].text()
+assert len(tree.css("main figure.dragowing-figure img")) == 4
+assert len(tree.css("main figure.ui-flow")) == 1
+assert len(tree.css("main figure.ascii-artist-axis svg")) == 1
+progress = tree.css("main progress")
+assert len(progress) == 1
+assert (progress[0].attributes["value"], progress[0].attributes["max"]) == ("21", "24")
+assert [n.text() for n in tree.css("main .ui-stat-value")] == ["24", "21", "3"]
+assert len(tree.css("main details .ui-tabs")) == 1
+assert tree.css("main details table")
+assert not tree.css("script") and not tree.css("[onerror]")
+"""
+        observed = cli_args.run_cli(
+            "-c", observer, str(source_root / "BlueProbe"),
+            python_options=("-I", "-S"), cwd=ROOT, stdin=streamed.stdout, timeout=120,
+        )
+        self.assertEqual(observed.returncode, 0, observed.stderr)
 
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "rich markdown 日本語.md"
