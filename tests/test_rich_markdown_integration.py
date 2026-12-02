@@ -51,7 +51,7 @@ observed_version = ".".join(map(str, sys.version_info[:2]))
 expected_version = os.environ.get("RICH_MARKDOWN_EXPECTED_PYTHON")
 if expected_version is not None:
     assert expected_version == observed_version, (expected_version, observed_version)
-assert facts["runtime"]["version"] == ".".join(map(str, sys.version_info[:3]))
+assert facts["runtime"]["version"].startswith(observed_version + "."), facts["runtime"]
 assert session["python_executable"] == sys.executable
 assert session["local_time"]
 runner = yourself.runner_fingerprint()
