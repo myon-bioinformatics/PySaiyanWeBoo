@@ -82,6 +82,12 @@ def changed_html(old, new):
     assert count == 1, (old, count)  # fail closed if the producer changed markup
     return expected.replace(old, new, 1)
 
+def changed_one_chart(page, old, new):
+    count = page.count(old)
+    assert count == 4, ("expected four independent DRAgoWing figures", count)
+    return page.replace(old, new, 1)
+
+
 mutated_pages = [
     {"name": "wrong-progress-value", "value": changed_html('value="21"', 'value="20"'),
      "raises": AssertionError},
@@ -91,8 +97,12 @@ mutated_pages = [
     {"name": "missing-axis-figure", "value": changed_html(
         '<figure class="ascii-artist-axis"', '<figure class="axis-removed"'),
      "raises": AssertionError},
-    {"name": "missing-chart-figure", "value": changed_html(
-        '<figure class="dragowing-figure"', '<figure class="chart-removed"'),
+    # The sample deliberately has four DRAgoWing figures. Remove exactly
+    # one while asserting that the baseline still has all four, so a changed
+    # producer never makes this mutation silently vacuous.
+    {"name": "missing-chart-figure", "value": changed_one_chart(
+        expected, '<figure class="dragowing-figure"',
+        '<figure class="chart-removed"'),
      "raises": AssertionError},
     {"name": "injected-script", "value": changed_html(
         '<main class="ui-page">', '<main class="ui-page"><script>void(0)</script>'),
