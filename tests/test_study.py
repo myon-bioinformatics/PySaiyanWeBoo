@@ -1,0 +1,53 @@
+"""Regression tests for the generic study component, no domain data."""
+import copy
+import re
+
+import pytest
+
+import pysaiyanweboo as ui
+
+
+SPEC = {"id": "affine", "title": "計算演習", "questions": [
+    {"question": "Var(Y) は？", "choices": ["5", "20", "107"],
+     "answer": 1, "example": "Var(X)=5\n\nY=2X+100",
+     "formula": "Var(aX+b)=a² Var(X)", "hint": "定数項は？",
+     "explain": "2² × 5 = 20", "bound": "分散は非負"},
+    {"question": "<script>alert(1)</script>", "choices": ["< 0", "≥ 0"],
+     "answer": 1, "explain": "二乗の平均は非負"},
+]}
+
+
+def test_study_page_and_component_share_question_markup():
+    original = copy.deepcopy(SPEC)
+    html = ui.study_html(SPEC)
+    assert SPEC == original
+    assert html.count('data-study-answer=') == 2
+    assert html.count('type="radio"') == 5
+    assert 'name="ui-study-affine-1"' in html and 'name="ui-study-affine-2"' in html
+    assert "Var(aX+b)=a² Var(X)" in html and "Y=2X+100</p>" in html
+    assert '<script>alert(1)</script>' not in html and '&lt;script&gt;' in html
+    assert '<details data-study-solution>' in html
+    assert 'data-study-controls hidden' in html
+    parts = ui.component_parts("study", SPEC)
+    assert parts["html"] == html and "function bindStudy" in parts["js"]
+    assert "min-height:44px" in parts["css"]
+    page = ui.page_document({"schema": ui.PAGE_SCHEMA, "title": "Example", "blocks": [
+        {"type": "study", **SPEC}]})
+    assert html in page and page.count("function bindStudy(") == 1
+    assert "function setProgress(" in page
+
+
+@pytest.mark.parametrize("change", [
+    lambda s: s.update(id="x\"><script>"),
+    lambda s: s.update(questions=[]),
+    lambda s: s["questions"][0].update(answer=True),
+    lambda s: s["questions"][0].update(answer=3),
+    lambda s: s["questions"][0].update(choices=["same", " same "]),
+    lambda s: s["questions"][0].update(formula={"html": "<b>x</b>"}),
+    lambda s: s["questions"][0].update(extra="unknown"),
+])
+def test_study_rejects_invalid_spec(change):
+    spec = copy.deepcopy(SPEC)
+    change(spec)
+    with pytest.raises(ValueError):
+        ui.study_html(spec)

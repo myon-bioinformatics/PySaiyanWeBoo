@@ -2332,8 +2332,149 @@ def _spec_href(value: Any) -> str:
     return value
 
 
+def study_validate(spec: Any) -> dict:
+    """Generic study set: one stable id, ordered questions, plain text (not HTML).
+
+    Optional example/formula/hint/bound are separate paragraphs. Answer indexes
+    are zero-based. A result is a session result, not proof of mastery.
+    """
+    if not isinstance(spec, dict) or set(spec) - {"id", "questions", "title"}:
+        raise ValueError("study has id, questions and optional title")
+    key = spec.get("id")
+    if not isinstance(key, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", key):
+        raise ValueError("study id is 1..40 of a-z, 0-9 and -")
+    questions = spec.get("questions")
+    if not isinstance(questions, list) or not 1 <= len(questions) <= 200:
+        raise ValueError("study has 1..200 questions")
+    result = []
+    for q in questions:
+        if not isinstance(q, dict) or set(q) - {"question", "choices", "answer", "explain", "example", "formula", "hint", "bound"}:
+            raise ValueError("unknown study question field")
+        choices = q.get("choices")
+        if not isinstance(choices, list) or not 2 <= len(choices) <= 8:
+            raise ValueError("study question has 2..8 choices")
+        choices = [_spec_text(c, "choice", limit=1000, required=True) for c in choices]
+        if len({c.strip() for c in choices}) != len(choices):
+            raise ValueError("study choices must be distinct")
+        answer = q.get("answer")
+        if type(answer) is not int or not 0 <= answer < len(choices):
+            raise ValueError("study answer is a zero-based choice index")
+        item = {"question": _spec_text(q.get("question"), "question", required=True),
+                "choices": choices, "answer": answer,
+                "explain": _spec_text(q.get("explain"), "explanation", required=True)}
+        for field in ("example", "formula", "hint", "bound"):
+            if field in q:
+                item[field] = _spec_text(q[field], field, required=True)
+        result.append(item)
+    return {"id": key, "title": _spec_text(spec.get("title", "演習"), "study title", limit=200, required=True),
+            "questions": result}
+
+
+def _study_paragraphs(value: str) -> str:
+    return "".join(f"<p>{escape(p)}</p>" for p in value.split("\n\n") if p.strip())
+
+
+def study_html(spec: Any) -> str:
+    """Static-first question cards, native radio choices and collapsible solutions.
+
+    No network or storage; a host supplies content. Formula text is Unicode
+    (not executable TeX/HTML). Use component_parts("study", spec) for the script
+    and styling, or a study block in page_document().
+    """
+    data = study_validate(spec)
+    key = "ui-study-" + data["id"]
+    questions = data["questions"]
+    cards = []
+    for i, q in enumerate(questions, 1):
+        ident = f"{key}-{i}"
+        example = ('<div class="ui-study-example"><strong>具体例</strong>'
+                   + _study_paragraphs(q["example"]) + '</div>') if "example" in q else ""
+        formula = f'<p class="ui-study-formula">{escape(q["formula"])}</p>' if "formula" in q else ""
+        hint = ('<details><summary>ヒント</summary>' + _study_paragraphs(q["hint"]) + '</details>') if "hint" in q else ""
+        choices = "".join(f'<label class="ui-study-choice"><input type="radio" name="{ident}" value="{j}">'
+                          f'<span>{chr(65+j)}. {escape(c)}</span></label>' for j, c in enumerate(q["choices"]))
+        bound = ('<div class="ui-study-bound"><strong>大小・上下限</strong>'
+                 + _study_paragraphs(q["bound"]) + '</div>') if "bound" in q else ""
+        cards.append(f'<article class="ui-card ui-study-card" data-study-answer="{q["answer"]}">'
+                     f'{example}{formula}<fieldset><legend>{i}. {escape(q["question"])}</legend>'
+                     f'{hint}{choices}</fieldset><p data-study-result role="status" hidden></p>'
+                     f'<details data-study-solution><summary>正解・解説</summary>'
+                     f'<p><strong>正解: {chr(65+q["answer"])}. {escape(q["choices"][q["answer"]])}</strong></p>'
+                     f'{_study_paragraphs(q["explain"])}{bound}</details></article>')
+    gauge = progress_html("回答済み", id=key + "-progress", value=0, maximum=len(cards))
+    return (f'<section class="ui-study ui-panel" id="{key}" data-ui-study aria-labelledby="{key}-title">'
+            f'<h2 id="{key}-title">{escape(data["title"])}</h2>'
+            f'<div data-study-controls hidden>{gauge}<button type="button" data-study-grade>採点</button>'
+            '<label><input type="checkbox" data-study-wrong disabled> 誤答のみ</label>'
+            '<p data-study-score role="status"></p></div>' + "".join(cards)
+            + '<p class="ui-muted">この演習での正解は習得確定を意味しません。</p></section>')
+
+
+def study_css() -> str:
+    """Only pages using a study set need these layout rules."""
+    return ("@layer components{.ui-study,.ui-study-card,.ui-study fieldset{min-width:0}"
+            ".ui-study fieldset{border:0;padding:0;margin:.5rem 0}"
+            ".ui-study legend{font-weight:600;max-width:100%;overflow-wrap:anywhere}"
+            ".ui-study p,.ui-study summary,.ui-study-choice span{overflow-wrap:anywhere}"
+            ".ui-study-formula{white-space:pre-wrap;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}"
+            ".ui-study-choice{display:flex;align-items:center;gap:.6rem;min-height:44px;padding:.25rem .4rem;"
+            "border-bottom:1px solid var(--ui-border);cursor:pointer}"
+            ".ui-study-choice input{flex:none}.ui-study [data-study-controls]{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}"
+            ".ui-study [data-study-controls][hidden],.ui-study-card[hidden],.ui-study [data-study-result][hidden]{display:none}"
+            ".ui-study [data-study-controls] [data-ui-progress],.ui-study [data-study-score]{flex-basis:100%}"
+            ".ui-study [data-study-grade]{min-height:44px}.ui-study summary{cursor:pointer;min-height:32px}"
+            ".ui-study-card[data-study-state=wrong] [data-study-result]{color:var(--ui-danger)}"
+            ".ui-study-card[data-study-state=correct] [data-study-result]{color:var(--ui-accent)}}}")
+
+
+_JS["study.js"] = r"""// Study sessions: native radio groups, explicit grading and wrong-only review.
+export function bindStudy(root=document){
+  const sets=[...(root.matches?.("[data-ui-study]")?[root]:[]),...root.querySelectorAll("[data-ui-study]")];
+  for(const set of sets){
+    if(set.hasAttribute("data-study-mounted"))continue;
+    set.setAttribute("data-study-mounted","");
+    const cards=[...set.querySelectorAll(".ui-study-card")],controls=set.querySelector("[data-study-controls]");
+    const wrong=set.querySelector("[data-study-wrong]"),score=set.querySelector("[data-study-score]");
+    const picked=card=>card.querySelector("input:checked");
+    const refresh=()=>{
+      const count=cards.filter(picked).length;
+      setProgress(set.querySelector("[data-ui-progress]"),count);
+      return count;
+    };
+    const filter=()=>{for(const card of cards)card.hidden=wrong.checked&&card.dataset.studyState!=="wrong"};
+    const clear=()=>{
+      wrong.checked=false;wrong.disabled=true;score.textContent="";
+      for(const card of cards){delete card.dataset.studyState;card.querySelector("[data-study-result]").hidden=true}
+      filter();refresh();
+    };
+    set.addEventListener("change",event=>{
+      if(event.target===wrong){filter();return}
+      if(event.target.matches("input[type=radio]"))clear();
+    });
+    set.querySelector("[data-study-grade]").addEventListener("click",()=>{
+      let correct=0,missed=0,unanswered=0;
+      for(const card of cards){
+        const value=picked(card);
+        const state=!value?"unanswered":value.value===card.dataset.studyAnswer?"correct":"wrong";
+        card.dataset.studyState=state;
+        if(state==="correct")correct++;else if(state==="wrong")missed++;else unanswered++;
+        const out=card.querySelector("[data-study-result]");
+        out.textContent=state==="correct"?"正解":state==="wrong"?"不正解":"未回答";out.hidden=false;
+        if(value)card.querySelector("[data-study-solution]").open=true;
+      }
+      score.textContent=correct+" / "+cards.length+" 正解・誤答 "+missed+"・未回答 "+unanswered;
+      wrong.disabled=missed===0;if(!missed)wrong.checked=false;filter();refresh();
+    });
+    controls.hidden=false;clear();
+  }
+  return sets;
+}
+if(typeof document!=="undefined"){bindStudy();document.addEventListener("ui-view",()=>bindStudy())}
+"""
+
+
 PAGE_SCHEMA = "pswb-page/1"
-PAGE_BLOCKS = ("heading", "text", "output", "table", "card", "links", "image", "kv", "badges", "section", "tabs", "runbook", "journal")
+PAGE_BLOCKS = ("heading", "text", "output", "table", "card", "links", "image", "kv", "badges", "section", "tabs", "runbook", "journal", "study")
 # 🗂️ tabs: CSS-only radio tabs (no script), up to this many per block; page_document adds the rules below.
 _TABS_MAX = 8
 _TABS_CSS = (".ui-tabs{margin:var(--ui-space) 0}.ui-tab-input{position:absolute;opacity:0;pointer-events:none}"
@@ -2373,7 +2514,8 @@ def _page_block(block: Any, *, depth: int) -> str:
                "card": {"title", "text", "blocks"}, "links": {"items"}, "image": {"src", "alt", "width", "height"},
                "kv": {"rows"}, "badges": {"items"}, "section": {"title", "blocks", "_feature_source"}, "tabs": {"tabs", "id"},
                "runbook": {"books", "choice", "id", "env", "notice", "layout"},
-               "journal": {"id", "title", "fields", "ratios", "pairs", "entries", "file"}}[kind] | {"type"}
+               "journal": {"id", "title", "fields", "ratios", "pairs", "entries", "file"},
+               "study": {"id", "title", "questions"}}[kind] | {"type"}
     if block.keys() - allowed:
         raise ValueError(f"{kind}: unknown field {sorted(block.keys() - allowed)}")
     if kind == "heading":
@@ -2448,6 +2590,8 @@ def _page_block(block: Any, *, depth: int) -> str:
         return runbook_html(block)
     if kind == "journal":
         return journal_html(block)
+    if kind == "study":
+        return study_html({k: v for k, v in block.items() if k != "type"})
     if kind == "tabs":
         tabs = block.get("tabs")
         if not isinstance(tabs, list) or not 2 <= len(tabs) <= _TABS_MAX:
@@ -2710,6 +2854,9 @@ def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = N
     if "data-ui-journal=" in "".join(body):   # 🧾 a journal: its CSS and journal.js
         css += css_source("journal.css")
         body.insert(-1, module_script(js_source("journal.js")))
+    if "data-ui-study" in "".join(body):
+        css += css_source("busy.css") + study_css()
+        body.insert(-1, module_script(js_source("busy.js") + "\n" + js_source("study.js")))
     page = render_document(trusted_html="".join(body), title=title, theme=theme, css=css,
                            favicon=_spec_href(spec["favicon"]) if "favicon" in spec else None,
                            touch_icon=None if home or "icon" not in spec else _spec_href(spec["icon"]))
@@ -7531,6 +7678,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
               "mount": 'for (const root of document.querySelectorAll("[data-ui-pylab]:not([data-pylab-mounted])")) {'
                        'bindPylab(root, {pythonRoom}); root.dataset.pylabMounted = "";}'},
     "journal": {"html": "journal_html", "css": ("journal.css",), "js": ("journal.js",)},
+    "study": {"html": "study_html", "css": ("busy.css", "study_css"), "js": ("busy.js", "study.js")},
     "rows": {"html": "rows_html", "css": ("shared.css", "rows.css",), "js": ("rows.js",)},
     "mcp": {"html": "mcp_html", "title": "MCP lab", "css": ("shared.css", "mcp.css",), "js": ("mcp.js",)},
     "conclusion": {"html": "conclusion_html", "css": ("conclusion.css",), "js": ()},
@@ -7555,7 +7703,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
 }
 # Stylesheets that are built rather than stored: the spec (the first argument) decides them.
 _COMPONENT_CSS = {"showcase_css": lambda *a: showcase_css(showcase_validate(a[0])),
-                  "front_css": lambda *a: front_css(), "gaze_avatar_css": lambda: GAZE_AVATAR_CSS, "tabs_css": lambda *a, **k: tabs_css(),
+                  "front_css": lambda *a: front_css(), "gaze_avatar_css": lambda: GAZE_AVATAR_CSS, "tabs_css": lambda *a, **k: tabs_css(), "study_css": lambda *a, **k: study_css(),
                   "views_css": lambda *a, **k: ".ui-view-index{display:grid;gap:8px;padding:0;list-style:none}"
                                                ".ui-view-frame{display:block;width:100%;height:calc(100dvh - 72px);border:0}"}
 
