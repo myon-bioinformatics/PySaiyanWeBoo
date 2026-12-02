@@ -32,16 +32,27 @@ def sample_markdown(*, interactive=False):
                                            "rows": [["データ", "架空"]]}]},
         ]},
     ]}]
-    flow = {"title": "責務の分離", "connector": "both", "align": "start",
-            "sources": [{"title": "QueRyu", "note": "取得・一時保管"}],
-            "steps": [{"title": "CCCC", "note": "可逆変換"},
-                      {"title": "TalkCompress", "note": "圧縮方法の判断"}]}
+    flow = {"title": "リッチMarkdownの責務分担（概念図）", "connector": "both", "align": "start",
+            "sources": [{"title": "Markdown", "note": "文章・表・描画の委譲"},
+                        {"title": "ascii_artist", "note": "構造図"},
+                        {"title": "DRAgoWing", "note": "数値・グラフ"}],
+            "steps": [{"title": "PySaiyanWeBoo", "note": "既存の画面部品・CSS・JS"},
+                      {"title": "BlueProbe / xprobe", "note": "構造観測・回帰検証"}]}
     axis = {"schema": "ascii-artist-axis/1", "title": "数直線の例", "min": 0, "max": 10,
             "rows": [{"label": "範囲", "segments": [{"from": 2, "to": 8,
                        "closed_start": False, "closed_end": True}],
                       "markers": [{"value": 5, "label": "候補", "symbol": "diamond"}]}]}
-    nodes = ["core", "render", "domain-a", "domain-b", "report"]
-    edges = [("core", "domain-a"), ("core", "domain-b"), ("render", "report")]
+    # Only role associations, not a measured repository dependency graph.
+    roles = {
+        "親リポジトリ": ("共通CI", "依存・証跡管理"),
+        "CCCC": ("可逆変換", "完全性検証"),
+        "QueRyu": ("取得", "一時保管"),
+        "ascii_artist": ("構造図", "配置・整列"),
+        "Markdown": ("研究レポート", "Web・文書"),
+    }
+    spine = list(roles)
+    nodes = spine + [role for branches in roles.values() for role in branches]
+    edges = [(owner, role) for owner, branches in roles.items() for role in branches]
     ui_fence = lambda blocks: md.code_block(json.dumps(blocks, ensure_ascii=False), "pswb-blocks")
     parts = [
         "# 横断表示の作例",
@@ -50,11 +61,17 @@ def sample_markdown(*, interactive=False):
         "## 処理時間の比較",
         dw.figure_markdown("bar", labels=["改善前", "改善後"], values=[12.8, 3.2],
                            orientation="h", value_suffix=" 秒"),
-        "## 構成図", aa.flow_markdown(flow),
-        "## 数直線", aa.axis_markdown(axis),
+        "## 共通機能の利用先数（架空データ）",
+        dw.figure_markdown("bar", labels=["親リポジトリ", "cli_args", "gh_identity",
+                                          "xprobe", "ascii_artist", "Markdown"],
+                           values=[12, 9, 6, 4, 3, 2], orientation="h",
+                           value_suffix=" 件"),
+        "## 構成図", aa.figure_markdown(aa.make_figure("flow", **flow)),
+        "## 数直線", aa.figure_markdown(aa.make_figure("axis", **axis)),
         "## 枢軸と分岐",
-        dw.figure_markdown("graph", nodes=nodes, edges=edges, spine=["core", "render"],
-                           labels="spine", directed=True, dims=3 if interactive else 2),
+        "概念図であり、実際の依存関係を断定する図ではありません。",
+        dw.figure_markdown("graph", nodes=nodes, edges=edges, spine=spine,
+                           labels="spine" if interactive else "all", dims=3 if interactive else 2),
         "## 折れ線と欠損値",
         dw.figure_markdown("series", x=[0, 1, 2, 3], y=[0, 1, None, 2]),
         "## ヒートマップ",
@@ -80,8 +97,7 @@ def render_rich_markdown(source, *, theme="github-like", interactive=False):
             return ui.plotly_figure(dw.figure_fence_spec(body),
                                     div_id=f"rich-figure-{next(sequence)}", height=360)
     body = md.markdown_to_html(source, fence_renderers={
-        "ascii-flow": aa.flow_fence_html,
-        "ascii-axis": aa.axis_fence_html,
+        "ascii-figure": aa.figure_fence_html,
         "dragowing-figure": charts,
         "pswb-blocks": ui.page_fence_html,
     })

@@ -2,12 +2,12 @@
 
 Use the existing producers and explicit Markdown delegation. This example is
 not another layout, Markdown, chart, cache or browser engine. All values in the
-sample are synthetic, not measurements or CI status.
+sample are synthetic, not measurements or CI status. Its responsibility spine is
+an illustration of roles, not a measured dependency graph.
 
 | Fence | Canonical owner | Existing implementation |
 | --- | --- | --- |
-| `ascii-flow` | ascii_artist | card flow, arrows, alignment |
-| `ascii-axis` | ascii_artist | number line, intervals, endpoints, markers |
+| `ascii-figure` | ascii_artist | existing card flow and number-line/axis renderers via one canonical figure entry |
 | `dragowing-figure` | DRAgoWing | bar, series, matrix, graph/spine |
 | `pswb-blocks` | PySaiyanWeBoo | page blocks, stats, progress, card, details, tabs |
 | Ordinary Markdown | markdown | prose, headings, lists, tables, existing syntax |
@@ -50,9 +50,12 @@ and tab IDs should be unique within a document.
 
 The integration test uses the actual, test-only fixed source files from
 Markdown, ascii_artist, DRAgoWing and QueRyu and compares the same document
-rendered from a string, TemporaryFile and verified cache. The DRAgoWing PR
-revision is a candidate test input, not an adopted runtime vendor lock.
-CI checks the exact Git blob for each staged file and exercises 3.12/3.15.
+rendered from a string, TemporaryFile and verified cache. The ascii_artist generic figure API is checked at merged commit `32ed9f72a6afb4af3def0476bebff5788fd98ea5` (blob `e35d1339b358c9a922cfb51e9cd0d1a4c0d9b489`).
+DRAgoWing and Markdown remain the existing test-only snapshots; their respective
+current main source blobs were checked to match the staged blobs. CI checks the
+exact Git blob for each staged file and exercises 3.12/3.15. No new runtime vendor.
+The example registers one ascii_artist figure callback instead of separate flow
+and axis callbacks; ascii_artist continues to own its independent producer APIs.
 
 The host repository already vendors `cli_args.py` for **test-side** command
 construction. The integration regression imports it from `tests/support.py`
