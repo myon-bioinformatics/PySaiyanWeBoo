@@ -89,7 +89,7 @@ if os.environ.get("RICH_MARKDOWN_EVIDENCE_DIR"):
     evidence_dir.mkdir(parents=True, exist_ok=True)
     destination = evidence_dir / f"python-{observed_version}.json"
     destination.write_text(json.dumps(runtime_evidence, ensure_ascii=False,
-                                      sort_keys=True, indent=2) + "\n",
+                                      sort_keys=True, indent=2) + "\\n",
                            encoding="utf-8")
 
 api = runpy.run_path(str(root / "examples/rich_markdown.py"))
