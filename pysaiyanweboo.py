@@ -19421,6 +19421,130 @@ def base64_length(size: Any, data_uri: bool = False) -> int:
     return 4 * ((int(size) + 2) // 3) + (22 if data_uri else 0)
 
 
+# 📥 Strict, dependency-free PNG/JPEG/WebP clipboard-text ingress (transferred from Ironmate's studio_ingress.py).
+# Pure validation only: OS picker/camera/clipboard permissions belong to adapters.
+STUDIO_INGRESS_MAX_BYTES = 32 * 1024 * 1024
+_INGRESS_DATA_URI = re.compile(r"^data:([a-z0-9.+-]+/[a-z0-9.+-]+)?(?:;[a-z0-9.+-]+=[a-z0-9.+-]+)*;base64,", re.I)
+_INGRESS_B64 = re.compile(r"^[A-Za-z0-9+/]*={0,2}$")
+
+
+def studio_ingress_sniff(data: bytes) -> str | None:
+    """Identify PNG, JPEG, or WebP from leading magic bytes; return None otherwise."""
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith(b"RIFF") and len(data) >= 12 and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def studio_ingress_decode(text: str, *, max_bytes: int = STUDIO_INGRESS_MAX_BYTES) -> tuple[str, bytes]:
+    """Decode one strict standard padded Base64 image or data URI within ``max_bytes``."""
+    if max_bytes < 1:
+        raise ValueError("max_bytes must be positive")
+    value = text.removeprefix("\ufeff").strip()
+    match = _INGRESS_DATA_URI.match(value)
+    declared = None
+    if match:
+        declared = (match.group(1) or "").lower() or None
+        if declared == "image/jpg":
+            declared = "image/jpeg"
+        value = value[match.end():]
+    elif value.lower().startswith("data:"):
+        raise ValueError("invalid data URI")
+    if declared and declared not in ("image/png", "image/jpeg", "image/webp"):
+        raise ValueError("unsupported MIME")
+    encoded = re.sub(r"\s+", "", value)
+    if not encoded or len(encoded) > 4 * ((max_bytes + 2) // 3):
+        raise ValueError("empty or oversized Base64")
+    if len(encoded) % 4 or not _INGRESS_B64.fullmatch(encoded):
+        raise ValueError("invalid standard padded Base64")
+    size = len(encoded) // 4 * 3 - (len(encoded) - len(encoded.rstrip("=")))
+    if size > max_bytes:
+        raise ValueError("empty or oversized image")
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except binascii.Error as exc:
+        raise ValueError("invalid Base64 padding") from exc
+    if not data or len(data) > max_bytes:
+        raise ValueError("empty or oversized image")
+    actual = studio_ingress_sniff(data)
+    if not actual or (declared and declared != actual):
+        raise ValueError("unsupported image or MIME mismatch")
+    return actual, data
+
+
+def _studio_ingress_image_text(text: str) -> bool:
+    if text.lower().startswith("data:"):
+        return True
+    prefix = ""
+    for char in text:
+        if not char.isspace():
+            prefix += char
+            if len(prefix) == 16:
+                break
+    if prefix.startswith(("iVBORw0KGg", "/9j/")):
+        return True
+    try:
+        return studio_ingress_sniff(base64.b64decode(prefix, validate=True)) is not None
+    except (ValueError, binascii.Error):
+        return False
+
+
+def _studio_ingress_text_size(text: str, remaining: int) -> int:
+    if len(text) > remaining:
+        raise ValueError("total shelf bytes exceed limit")
+    size = 0
+    for start in range(0, len(text), 4096):
+        size += len(text[start:start + 4096].encode("utf-8"))
+        if size > remaining:
+            raise ValueError("total shelf bytes exceed limit")
+    return size
+
+
+def studio_ingress_parse_shelf(items: list[dict[str, Any] | str], *, max_bytes: int = STUDIO_INGRESS_MAX_BYTES) -> list[dict[str, Any]]:
+    """Parse up to 20 mixed image/text shelf items enforcing a combined decoded byte budget."""
+    if not isinstance(items, list):
+        raise ValueError("shelf items must be a list")
+    if len(items) > 20:
+        raise ValueError("shelf item count exceeds limit (max 20)")
+    if max_bytes < 1:
+        raise ValueError("max_bytes must be positive")
+    parsed: list[dict[str, Any]] = []
+    total_bytes = 0
+    for idx, item in enumerate(items):
+        if isinstance(item, str):
+            text = item.strip()
+            label, declared = f"Item {idx + 1}", None
+            explicit = False
+        elif isinstance(item, dict):
+            text = str(item.get("text") or item.get("data") or "").strip()
+            label = str(item.get("label") or f"Item {idx + 1}")
+            declared = item.get("mime")
+            explicit = item.get("type") == "image" or declared is not None
+        else:
+            raise ValueError("shelf item must be string or dict")
+        text = text.removeprefix("\ufeff").strip()
+        if explicit or _studio_ingress_image_text(text):
+            mime, data = studio_ingress_decode(text, max_bytes=max_bytes - total_bytes)
+            if declared is not None:
+                normalized = str(declared).lower()
+                if normalized == "image/jpg":
+                    normalized = "image/jpeg"
+                if normalized != mime:
+                    raise ValueError("unsupported image or MIME mismatch")
+            total_bytes += len(data)
+            kind = "image"
+        else:
+            if not text:
+                continue
+            total_bytes += _studio_ingress_text_size(text, max_bytes - total_bytes)
+            mime, data, kind = None, None, "text"
+        parsed.append({"type": kind, "data": data, "mime": mime, "text": text, "label": label})
+    return parsed
+
+
 # 🔍 Two images compared in numbers (Ironmate's image_compare and studio_image_quality, first written there). An image is
 # ``(width, height, rgba)``: what ``studio_png_decode`` returns, at most 4,194,304 pixels. Nothing here judges how an image looks to a
 # person: the numbers are channel errors, overlap of masks and the shift that overlaps best, each one explainable by hand.
