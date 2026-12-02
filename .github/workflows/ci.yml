@@ -67,6 +67,8 @@ jobs:
           fetch DRAgoWing d15ae2e5cd629a8bc761789df93b61e29e5c3ba3 dragowing.py 96bd3f16f4c6182e253610d78356717c21a6763f
           fetch DRAgoWing d15ae2e5cd629a8bc761789df93b61e29e5c3ba3 vendor/tools/stdlib_min/plotly_min.py 9ee1f06c0125a45a493497cb2ad075c936a7c5ce
           fetch QueRyu a812e0794a0e90262217810bd96c7a768f5b77fe queryu.py a67a316adc0ec25ea6af4a8ea38471880c78a314
+          fetch BlueProbe e240d0ea36d35fd3a3d58d2ecf41c5d222a117ba blueprobe.py 0fa0d0f6c1ebdc7a42c3b1758f66446cec2bcfc1
+          fetch xprobe 460338005679e7e3e0fb2a285bb3408e6063018f xprobe.py 39f2925a4c629f704480500cf654a61303f66bc6
           export RICH_MARKDOWN_SOURCE_ROOT="$sources"
           for version in 3.12 3.15; do
             uv run --no-project --python "$version" python -S -m unittest discover -s tests -p test_rich_markdown_integration.py -v

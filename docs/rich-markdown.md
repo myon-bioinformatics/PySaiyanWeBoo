@@ -54,3 +54,15 @@ rendered from a string, TemporaryFile and verified cache. The DRAgoWing PR
 revision is a candidate test input, not an adopted runtime vendor lock.
 CI checks the exact Git blob for each staged file and exercises 3.12/3.15.
 DOM/HTML/SVG contract checks are not a screenshot comparison or 3D browser run.
+
+## HTML observations and acceptance tests
+
+The shared integration test delegates static HTML observations (selectors, text,
+attributes, chart counts and script presence) to BlueProbe's `HtmlTree`, and
+uses xprobe's `boundary_cases` / `run_cases` for caller-defined expectations,
+including escaped hostile text and invalid input to each registered renderer.
+There is no local HTMLParser subclass. XML well-formedness remains with
+ElementTree. BlueProbe is an observer, not a full HTML5 validator; xprobe is
+not a browser or a sandbox. BrowserTestKit is the owner for actual rendering,
+layout and interaction checks. Only test-only source blobs are staged; no
+new runtime import or adopted vendor entry is introduced.

@@ -16,51 +16,109 @@ class RichMarkdownIntegrationTests(unittest.TestCase):
         code = '''
 import base64, hashlib, json, runpy, sys, tempfile
 import xml.etree.ElementTree as ET
-from html.parser import HTMLParser
 from pathlib import Path
 
 root, staged = map(Path, sys.argv[1:])
 sys.path[:0] = [str(root), *(str(staged / name) for name in
-                             ("ascii_artist", "markdown", "DRAgoWing", "QueRyu"))]
+                             ("ascii_artist", "markdown", "DRAgoWing", "QueRyu", "BlueProbe", "xprobe"))]
 import ascii_artist as aa
 import dragowing as dw
 import markdown as md
 import pysaiyanweboo as ui
 import queryu
+from blueprobe import HtmlTree
+import blueprobe
+import xprobe
 assert Path(ui.__file__).resolve() == root / "pysaiyanweboo.py"
 for module, name, filename in ((aa, "ascii_artist", "ascii_artist.py"),
                                (dw, "DRAgoWing", "dragowing.py"),
                                (md, "markdown", "markdown.py"),
-                               (queryu, "QueRyu", "queryu.py")):
+                               (queryu, "QueRyu", "queryu.py"),
+                               (blueprobe, "BlueProbe", "blueprobe.py"),
+                               (xprobe, "xprobe", "xprobe.py")):
     assert Path(module.__file__).resolve() == staged / name / filename
 api = runpy.run_path(str(root / "examples/rich_markdown.py"))
 source = api["sample_markdown"]()
 render = api["render_rich_markdown"]
 expected = render(source)
-assert "架空データ" in expected
-assert '<figure class="ui-flow"' in expected
-assert 'data-flow-connector="both"' in expected
-assert '<figure class="ascii-artist-axis"' in expected
-assert '<progress' in expected and 'value="21"' in expected and 'max="24"' in expected
-assert "ui-stat-value" in expected and "data-ui-tabs" in expected
-assert "<details" in expected and "<table" in expected
-assert "<script" not in expected
-assert 'class="language-ascii-flow"' in md.markdown_to_html(source)
+def observe_static(page):
+    """Consumer expectations, observations by the canonical BlueProbe tree."""
+    tree = HtmlTree(page)
+    assert tree.css_first("main.ui-page") is not None
+    progress = tree.css("main progress")
+    assert len(progress) == 1
+    assert (progress[0].attributes["value"], progress[0].attributes["max"]) == ("21", "24")
+    assert [n.text() for n in tree.css(".ui-stat-value")] == ["24", "21", "3"]
+    assert len(tree.css("figure.ui-flow[data-flow-connector=both]")) == 1
+    assert len(tree.css("figure.ascii-artist-axis svg")) == 1
+    assert len(tree.css("details .ui-tabs")) == 1
+    assert tree.css("details table") and tree.css("main table")
+    assert not tree.css("script")
+    assert "架空データ" in tree.css_first("main").text()
+    images = tree.css("figure.dragowing-figure img")
+    assert len(images) == 4
+    svgs = []
+    for image in images:
+        src = image.attributes["src"]
+        assert src.startswith("data:image/svg+xml;base64,")
+        svg = base64.b64decode(src.split(",", 1)[1], validate=True)
+        # XML well-formedness belongs to the standard XML parser, not HTML.
+        assert ET.fromstring(svg).tag == "{http://www.w3.org/2000/svg}svg"
+        svgs.append(svg)
+    assert "12.8" in svgs[0].decode() and "3.2" in svgs[0].decode()
+    return {"charts": len(images), "progress": len(progress), "scripts": 0}
 
-class Figures(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.images = []
-    def handle_starttag(self, tag, attrs):
-        attrs = dict(attrs)
-        if tag == "img" and attrs.get("src", "").startswith("data:image/svg+xml;base64,"):
-            self.images.append(base64.b64decode(attrs["src"].split(",", 1)[1], validate=True))
+assert observe_static(expected) == {"charts": 4, "progress": 1, "scripts": 0}
+assert HtmlTree(md.markdown_to_html(source)).css("code.language-ascii-flow")
 
-figures = Figures()
-figures.feed(expected)
-assert len(figures.images) == 4
-assert all(ET.fromstring(svg).tag.endswith("svg") for svg in figures.images)
-assert "12.8" in figures.images[0].decode() and "3.2" in figures.images[0].decode()
+# xprobe owns case execution; the consumer states expected results. A hostile
+# string is not necessarily invalid data: test escaping and rejection separately.
+hostile = "</script><script>alert(1)</script><img src=x onerror=alert(1)>"
+def observe_text(value):
+    data = [{"type": "text", "text": value}]
+    rendered = ui.page_fence_html(json.dumps(data, ensure_ascii=False))
+    tree = HtmlTree(rendered)
+    paragraphs = tree.css("p")
+    return {"text": paragraphs[0].text(), "scripts": len(tree.css("script")),
+            "images": len(tree.css("img")), "handlers": len(tree.css("[onerror]"))}
+cases = [{"name": "hostile-text", "value": hostile,
+          "expected": {"text": hostile, "scripts": 0, "images": 0, "handlers": 0}}]
+for case in xprobe.boundary_cases("text"):
+    value = case["value"]
+    # PSWB text blocks require nonblank text and reject control chars except LF/TAB.
+    item = {"name": case["name"], "value": value}
+    if not value.strip() or "\\x00" in value or len(value) > 4000:
+        item["raises"] = ValueError
+    else:
+        item["expected"] = {"text": value, "scripts": 0, "images": 0, "handlers": 0}
+    cases.append(item)
+report = xprobe.run_cases(observe_text, cases)
+assert len(report["results"]) == len(cases) and report["passed"], report
+
+# Each registered renderer must reject malformed or domain-invalid JSON before
+# the document is returned. Do not reinterpret invalid producer input as HTML.
+def render_fence(pair):
+    language, raw = pair
+    return render(md.code_block(raw, language))
+invalid = [
+    ("flow-json", "ascii-flow", "{"),
+    ("axis-json", "ascii-axis", "{"),
+    ("chart-json", "dragowing-figure", "{"),
+    ("blocks-json", "pswb-blocks", "{"),
+    ("flow-schema", "ascii-flow", '{"title":"x","sources":[],"steps":[]}'),
+    ("axis-schema", "ascii-axis", '{"schema":"ascii-artist-axis/1","min":1,"max":0,"rows":[]}'),
+    ("chart-unknown", "dragowing-figure", '{"kind":"raw","args":{}}'),
+    ("blocks-raw-html", "pswb-blocks", '[{"type":"raw_html","text":"<script>"}]'),
+    ("blocks-duplicate", "pswb-blocks", '[{"type":"text","type":"output","text":"x"}]'),
+    ("blocks-progress", "pswb-blocks", '[{"type":"progress","id":"x","label":"x","value":2,"maximum":1}]'),
+]
+# Existing flow JSON parser may raise JSONDecodeError (a ValueError subclass).
+report = xprobe.run_cases(render_fence, [
+    {"name": name, "value": (language, raw), "raises": ValueError}
+    for name, language, raw in invalid
+])
+assert len(report["results"]) == len(invalid) and report["passed"], report
+
 with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as temp:
     temp.write(source)
     temp.seek(0)
@@ -72,9 +130,14 @@ with queryu.temporary_compressed(spool_limit=32, max_bytes=1 << 20) as cache:
         assert render(raw.read().decode("utf-8")) == expected
 
 interactive = render(api["sample_markdown"](interactive=True), interactive=True)
-assert "scatter3d" in interactive and "Plotly.newPlot" in interactive
-assert all(f'id="rich-figure-{n}"' in interactive for n in range(1, 5))
-assert "plotly" in interactive
+interactive_tree = HtmlTree(interactive)
+assert not interactive_tree.css("figure.dragowing-figure img")
+for n in range(1, 5):
+    assert len(interactive_tree.css(f"#rich-figure-{n}")) == 1
+scripts = interactive_tree.css("script")
+assert any("scatter3d" in node.text() for node in scripts)
+assert any("Plotly.newPlot" in node.text() for node in scripts)
+assert any("plotly" in (node.attributes.get("src") or "") for node in scripts)
 print(hashlib.sha256(expected.encode()).hexdigest())
 '''
         result = subprocess.run(
