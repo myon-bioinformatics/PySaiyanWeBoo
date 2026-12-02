@@ -47,6 +47,46 @@ jobs:
           diff -u "$page_dir/python-3.15.html" "$page_dir/python-3.12.html"
           diff -u "$page_dir/python-3.15.html" "$page_dir/python-3.11.html"
 
+      - name: Verify rich Markdown composition using existing producer sources
+        shell: bash
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          set -euo pipefail
+          sources=$(mktemp -d "${RUNNER_TEMP}/rich-markdown.XXXXXX")
+          trap 'rm -rf -- "$sources"' EXIT
+          fetch() {
+            local repo=$1 commit=$2 path=$3 blob=$4
+            local target="$sources/$repo/$path"
+            mkdir -p "$(dirname "$target")"
+            curl -fsSLo "$target" "https://raw.githubusercontent.com/myon-bioinformatics/$repo/$commit/$path"
+            test "$(git hash-object --no-filters "$target")" = "$blob"
+          }
+          fetch ascii_artist f284eb90796c5dbb2508064c6bf086a9d40b2581 ascii_artist.py 8ff41df64cce438e9ea9e29a609c4f86e5e0cb33
+          fetch markdown 18048711e0df3cffdac8494b8f7519e08a86aece markdown.py d12170f471328409f59947971d111a35b2227d9e
+          fetch DRAgoWing d15ae2e5cd629a8bc761789df93b61e29e5c3ba3 dragowing.py 96bd3f16f4c6182e253610d78356717c21a6763f
+          fetch DRAgoWing d15ae2e5cd629a8bc761789df93b61e29e5c3ba3 vendor/tools/stdlib_min/plotly_min.py 9ee1f06c0125a45a493497cb2ad075c936a7c5ce
+          fetch QueRyu a812e0794a0e90262217810bd96c7a768f5b77fe queryu.py a67a316adc0ec25ea6af4a8ea38471880c78a314
+          fetch BlueProbe e240d0ea36d35fd3a3d58d2ecf41c5d222a117ba blueprobe.py 0fa0d0f6c1ebdc7a42c3b1758f66446cec2bcfc1
+          fetch xprobe 460338005679e7e3e0fb2a285bb3408e6063018f xprobe.py 39f2925a4c629f704480500cf654a61303f66bc6
+          fetch yourself 9250d94b2b0ceb1326481dc67b3548ec4eba8572 yourself.py 85eabe1fbb083d5b4facf46b284196b3eb41e36a
+          export RICH_MARKDOWN_SOURCE_ROOT="$sources"
+          export RICH_MARKDOWN_EVIDENCE_DIR="build/test-results/rich-markdown-runtime"
+          for version in 3.12 3.15; do
+            export RICH_MARKDOWN_EXPECTED_PYTHON="$version"
+            uv run --no-project --python "$version" python -S -m unittest discover -s tests -p test_rich_markdown_integration.py -v
+            test -s "$RICH_MARKDOWN_EVIDENCE_DIR/python-$version.json"
+          done
+
+      - name: Preserve actual rich Markdown runner observations
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rich-markdown-runtime
+          path: build/test-results/rich-markdown-runtime/
+          if-no-files-found: warn
+          retention-days: 14
+
   resolve-vendor:
     if: needs.changes.outputs.product_changed == 'true'
     needs: changes

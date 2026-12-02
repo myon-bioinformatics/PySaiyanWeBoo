@@ -66,3 +66,19 @@ def test_study_page_size_is_optional_and_does_not_hide_static_questions():
     page = ui.page_document({"schema": ui.PAGE_SCHEMA, "title": "Example", "blocks": [
         {"type": "study", **SPEC, "page_size": 1}]})
     assert html in page
+
+
+def test_study_coexists_with_static_blocks_without_entering_static_fences():
+    summary = {"type": "details", "summary": "確認", "blocks": [
+        {"type": "progress", "id": "reading", "label": "読み進み", "value": 1, "maximum": 2},
+        {"type": "stats", "items": [["問題数", 2]]},
+    ]}
+    study = {"type": "study", **SPEC}
+    fragment = ui.page_fragment([summary])
+    page = ui.page_document({"schema": ui.PAGE_SCHEMA, "title": "Example",
+                             "blocks": [summary, study]})
+    assert fragment in page and ui.study_html(SPEC) in page
+    assert page.count(ui.css_source("busy.css")) == 1
+    assert page.count("function bindStudy(") == 1
+    with pytest.raises(ValueError, match="static"):
+        ui.page_fragment([{"type": "details", "summary": "確認", "blocks": [study]}])
