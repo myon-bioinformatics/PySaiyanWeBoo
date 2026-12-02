@@ -4288,6 +4288,41 @@ assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
         self.assertLess(len(payload.encode("utf-8")), 96 * 1024)
         node_js(script, payload)
 
+    def test_studio_ingress_validates_images_and_shelf(self):
+        """📥 studio_ingress_sniff, studio_ingress_decode, studio_ingress_parse_shelf (transferred from Ironmate's studio_ingress.py)."""
+        ui = pysaiyanweboo
+        png = ui.pixel_grid_png({"schema": ui.PIXEL_GRID_SCHEMA, "width": 1, "height": 1, "colors": ["#ff0000ff"], "pixels": [[0]]}, 1)
+        jpg = b"\xff\xd8\xff\xe0" + b"\x00" * 8
+        webp = b"RIFF\x10\x00\x00\x00WEBP" + b"\x00" * 8
+        self.assertEqual(ui.studio_ingress_sniff(png), "image/png")
+        self.assertEqual(ui.studio_ingress_sniff(jpg), "image/jpeg")
+        self.assertEqual(ui.studio_ingress_sniff(webp), "image/webp")
+        self.assertIsNone(ui.studio_ingress_sniff(b"GIF89a"))
+
+        png_b64 = base64.b64encode(png).decode("ascii")
+        self.assertEqual(ui.studio_ingress_decode(f"\ufeffdata:image/png;base64,{png_b64}"), ("image/png", png))
+        self.assertEqual(ui.studio_ingress_decode(png_b64), ("image/png", png))
+        jpg_b64 = base64.b64encode(jpg).decode("ascii")
+        self.assertEqual(ui.studio_ingress_decode(f"data:image/jpg;base64,{jpg_b64}"), ("image/jpeg", jpg))
+
+        for bad_text in (f"data:image/jpeg;base64,{png_b64}", "data:image/svg+xml;base64,PHN2Zz4=", "data:plain", png_b64.rstrip("=")):
+            with self.assertRaises(ValueError):
+                ui.studio_ingress_decode(bad_text)
+        with self.assertRaises(ValueError):
+            ui.studio_ingress_decode(png_b64, max_bytes=len(png) - 1)
+
+        shelf = ui.studio_ingress_parse_shelf([
+            {"type": "image", "data": f"data:image/png;base64,{png_b64}", "label": "Dot"},
+            "メモ: テスト",
+            "   ",
+        ])
+        self.assertEqual([(item["type"], item["label"], item["mime"]) for item in shelf],
+                         [("image", "Dot", "image/png"), ("text", "Item 2", None)])
+        with self.assertRaises(ValueError):
+            ui.studio_ingress_parse_shelf(["x"] * 21)
+        with self.assertRaises(ValueError):
+            ui.studio_ingress_parse_shelf([{"mime": "image/jpeg", "data": png_b64}])
+
     def test_two_images_are_compared_in_numbers_one_can_work_out_by_hand(self):
         """🔍 image_error, image_blend, image_foreground, image_edge_energy, image_translate, mask_overlap, image_compare (Ironmate's image_compare and studio_image_quality)."""
         ui = pysaiyanweboo
