@@ -126,6 +126,45 @@ def observe_static(page):
 assert observe_static(expected) == {"charts": 4, "progress": 1, "scripts": 0}
 assert HtmlTree(md.markdown_to_html(source)).css("code.language-ascii-flow")
 
+# Make the verification sensitive to real errors, not merely a passing positive
+# fixture. xprobe executes caller-defined expected failures; BlueProbe supplies
+# the DOM observation. Neither package needs a domain-specific assertion.
+def changed_html(old, new):
+    count = expected.count(old)
+    assert count == 1, (old, count)  # fail closed if the producer changed markup
+    return expected.replace(old, new, 1)
+
+def changed_one_chart(page, old, new):
+    count = page.count(old)
+    assert count == 4, ("expected four independent DRAgoWing figures", count)
+    return page.replace(old, new, 1)
+
+
+mutated_pages = [
+    {"name": "wrong-progress-value", "value": changed_html('value="21"', 'value="20"'),
+     "raises": AssertionError},
+    {"name": "wrong-stat-number", "value": changed_html(
+        'class="ui-stat-value">21</b>', 'class="ui-stat-value">22</b>'),
+     "raises": AssertionError},
+    {"name": "missing-axis-figure", "value": changed_html(
+        '<figure class="ascii-artist-axis"', '<figure class="axis-removed"'),
+     "raises": AssertionError},
+    # The sample deliberately has four DRAgoWing figures. Remove exactly
+    # one while asserting that the baseline still has all four, so a changed
+    # producer never makes this mutation silently vacuous.
+    {"name": "missing-chart-figure", "value": changed_one_chart(
+        expected, '<figure class="dragowing-figure"',
+        '<figure class="chart-removed"'),
+     "raises": AssertionError},
+    {"name": "injected-script", "value": changed_html(
+        '<main class="ui-page">', '<main class="ui-page"><script>void(0)</script>'),
+     "raises": AssertionError},
+]
+receipt = xprobe.run_cases(observe_static, mutated_pages)
+assert len(receipt["results"]) == len(mutated_pages), receipt
+assert receipt["passed"], receipt
+
+
 # xprobe owns case execution; the consumer states expected results. A hostile
 # string is not necessarily invalid data: test escaping and rejection separately.
 hostile = "</script><script>alert(1)</script><img src=x onerror=alert(1)>"
