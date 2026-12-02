@@ -116,6 +116,12 @@ subset on the first play, bounds the start, and stops cleanly. `watch = {positio
 and calls `end()` once at the maximum unscaled `start_us + duration_us`, so a
 page that lights the current part needs no player of its own.
 
+🎵 A song in parts is planned here too (moved from Ironmate's `IronmateComposition`, Ironmate #336):
+`arrangeSong(partsText, orderText)` reads `Aメロ = I V vi IV` lines and an order (`Aメロ サビ サビ`, 32 chords at most) into
+`[{name, chords}]`, and `planSong(parts, key, bpm)` arpeggiates it in a major key (C D E F G A B; `I`–`VII`, `i`–`vii`,
+`dim` / `°`, `7`) into `{notes: [{hz, start, duration}], starts}` in seconds, `starts` being where each part begins.
+Python: `song_arrangement` / `song_audio_plan`, the same rows and numbers (`tests/test_flutter.py` runs both).
+
 `options.gateRatio` controls only the duration sent to Tone's `triggerAttackRelease`:
 `duration_us / 1e6 * gateRatio`. It defaults to `0.85`; a finite number greater than zero and at most one is required.
 Use `{gateRatio: 1}` when the caller already supplies the desired sounding duration, as Portfolio's melody and

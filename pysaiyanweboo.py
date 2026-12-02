@@ -25883,6 +25883,57 @@ def progression_notes(key: str, progression: str, *, minor: bool = False, octave
     return notes
 
 
+def song_arrangement(parts_text: str, order_text: str) -> list[dict[str, Any]]:
+    """🎵 A song's parts in playing order. ``parts_text`` names each part's chords, one part a line (``Aメロ = I V vi IV``);
+    ``order_text`` lists part names (``Aメロ サビ サビ``). At most 32 chords in all. Returns ``[{"name", "chords"}]``; the messages
+    are the ones the composer shows. JS: ``arrangeSong`` (studio-audio.js), the same rows."""
+    parts: dict[str, list[str]] = {}
+    for line in (line for line in parts_text.split("\n") if line.strip()):
+        match = re.fullmatch(r"\s*([^\s=]+)\s*=\s*([^=]+)", line)
+        if not match or not match[2].strip():
+            raise ValueError("パート名 = コード進行 の形で入力してください。")
+        if match[1] in parts:
+            raise ValueError("同じパート名があります: " + match[1])
+        parts[match[1]] = match[2].split()
+    arrangement, chord_count = [], 0
+    for name in order_text.split() or [""]:
+        if name not in parts:
+            raise ValueError("曲順のパートを確認してください: " + name)
+        chord_count += len(parts[name])
+        if chord_count > 32:
+            raise ValueError("曲全体を32コード以内にしてください。")
+        arrangement.append({"name": name, "chords": parts[name]})
+    return arrangement
+
+
+def song_audio_plan(parts: list[dict[str, Any]], key: str, bpm: int) -> dict[str, Any]:
+    """🎵 ``song_arrangement``'s parts arpeggiated in the major ``key`` (C D E F G A B) at ``bpm`` (30–300), one chord tone each
+    eighth note from middle C: roman numerals (``I``–``VII`` major, ``i``–``vii`` minor, ``dim`` / ``°``, ``7``). Returns
+    ``{"notes": [{"hz", "start", "duration"}], "starts": [...]}`` in seconds (``starts``: where each part begins, to light it
+    while it plays). JS: ``planSong`` (studio-audio.js), the same numbers."""
+    tonic = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}.get(key) if isinstance(key, str) else None
+    if tonic is None or type(bpm) is not int or not 30 <= bpm <= 300:
+        raise ValueError("キーまたはBPMを確認してください。")
+    scale, degrees, interval = (0, 2, 4, 5, 7, 9, 11), ("I", "II", "III", "IV", "V", "VI", "VII"), 30 / bpm
+    notes: list[dict[str, float]] = []
+    starts = []
+    for part in parts:
+        starts.append(len(notes) * interval)
+        for chord in part["chords"]:
+            match = re.fullmatch(r"([IViv]+)(dim|°)?(7)?", chord)
+            roman = match[1] if match else ""
+            if roman.upper() not in degrees or roman not in (roman.upper(), roman.lower()):
+                raise ValueError("未対応のコード: " + chord)
+            diminished = bool(match[2])
+            intervals = [0, 3 if diminished or roman == roman.lower() else 4, 6 if diminished else 7]
+            if match[3]:
+                intervals.append(9 if diminished else 10)
+            for semitones in intervals:
+                midi = 60 + tonic + scale[degrees.index(roman.upper())] + semitones
+                notes.append({"hz": 440 * 2 ** ((midi - 69) / 12), "start": len(notes) * interval, "duration": interval * 0.85})
+    return {"notes": notes, "starts": starts}
+
+
 def timeline_events(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Explicit UTC instants, shown in each named IANA zone; stable UTC ordering.
 
@@ -26001,6 +26052,9 @@ if(typeof document!=="undefined")bindTimeline();
 _JS["studio-audio.js"] = r"""
 export function audioPlan(text,bpm=120,unit=8){if(typeof text!=="string"||text.length>8192||!Number.isInteger(bpm)||bpm<30||bpm>300||![4,8].includes(unit))throw new Error("invalid notes or tempo");const tokens=text.split(/[ \t\r\n\f\v,]+/).filter(Boolean);if(!tokens.length||tokens.length>256)throw new Error("provide 1..256 notes");const duration=Math.floor((240000000+Math.floor(bpm*unit/2))/(bpm*unit)),natural={C:0,D:2,E:4,F:5,G:7,A:9,B:11};return tokens.map((s,i)=>{const m=/^([A-Ga-g])([#b♯♭]?)(-?[0-9])$/.exec(s);if(!m)throw new Error("invalid note");const letter=m[1].toUpperCase(),a=m[2],midi=(Number(m[3])+1)*12+natural[letter]+(["#","♯"].includes(a)?1:["b","♭"].includes(a)?-1:0);if(midi<0||midi>127)throw new Error("MIDI range");return{note:letter+a.replace("♯","#").replace("♭","b")+m[3],midi,start_us:i*duration,duration_us:duration}})}
 export function progressionNotes(key,progression,minor=false,octave=4){if(typeof progression!=="string"||progression.length>1024||!Number.isInteger(octave)||octave<0||octave>7)throw new Error("invalid progression");const music=globalThis.pswbStudio,chords=music.convertProgression(key,progression,minor),intervals={"triad":[0,4,7],m:[0,3,7],"6":[0,4,7,9],m6:[0,3,7,9],"7":[0,4,7,10],maj7:[0,4,7,11],m7:[0,3,7,10],"m7♭5":[0,3,6,10],sus2:[0,2,7],sus4:[0,5,7],add9:[0,4,7,14],add11:[0,4,7,17],dim:[0,3,6],dim7:[0,3,6,9],aug:[0,4,8]};if(!chords.length||chords.length>32)throw new Error("provide 1..32 chords");return chords.flatMap(c=>{const m=/^([A-G][♯♭]*)(.*)$/.exec(c);if(!m||!Object.hasOwn(intervals,m[2]||"triad"))throw new Error("unsupported chord");return intervals[m[2]||"triad"].map(i=>{const midi=(octave+1)*12+music.pitchClass(m[1])+i;if(midi>127)throw new Error("MIDI range");return music.noteForPitchClass?music.noteForPitchClass(midi,true)+String(Math.floor(midi/12)-1):["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"][midi%12]+String(Math.floor(midi/12)-1)})})}
+/* 🎵 A song's parts in playing order and their arpeggio (pysaiyanweboo.song_arrangement / song_audio_plan: the same rows and numbers). */
+export function arrangeSong(partsText,orderText){const parts=new Map();for(const line of partsText.split("\n").filter(line=>line.trim())){const match=/^\s*([^\s=]+)\s*=\s*([^=]+)$/.exec(line);if(!match||!match[2].trim())throw new Error("パート名 = コード進行 の形で入力してください。");if(parts.has(match[1]))throw new Error("同じパート名があります: "+match[1]);parts.set(match[1],match[2].trim().split(/\s+/))}const arrangement=[];let chordCount=0;for(const name of orderText.trim().split(/\s+/)){if(!parts.has(name))throw new Error("曲順のパートを確認してください: "+name);const chords=parts.get(name);chordCount+=chords.length;if(chordCount>32)throw new Error("曲全体を32コード以内にしてください。");arrangement.push({name,chords})}return arrangement}
+export function planSong(parts,key,bpm){const keys={C:0,D:2,E:4,F:5,G:7,A:9,B:11},tonic=typeof key==="string"&&Object.hasOwn(keys,key)?keys[key]:null;if(tonic===null||!Number.isInteger(bpm)||bpm<30||bpm>300)throw new Error("キーまたはBPMを確認してください。");const scale=[0,2,4,5,7,9,11],degrees=["I","II","III","IV","V","VI","VII"],interval=30/bpm,notes=[],starts=[];for(const {chords} of parts){starts.push(notes.length*interval);for(const chord of chords){const match=/^([IViv]+)(dim|°)?(7)?$/.exec(chord),roman=match?match[1]:"",degree=degrees.indexOf(roman.toUpperCase());if(degree<0||(roman!==roman.toUpperCase()&&roman!==roman.toLowerCase()))throw new Error("未対応のコード: "+chord);const diminished=Boolean(match[2]),intervals=[0,diminished||roman===roman.toLowerCase()?3:4,diminished?6:7];if(match[3])intervals.push(diminished?9:10);for(const semitones of intervals){const midi=60+tonic+scale[degree]+semitones;notes.push({hz:440*2**((midi-69)/12),start:notes.length*interval,duration:interval*0.85})}}}return {notes,starts}}
 export function createAudioPlayer(load,prepare=()=>{},startTimeout=4000,watch={},{gateRatio=0.85}={}){if(!Number.isFinite(gateRatio)||gateRatio<=0||gateRatio>1)throw new RangeError("gateRatio must be a finite number in (0, 1]");let synth=null,token=0,frame=0,watching=false,cancel=()=>{};const stop=()=>{token++;cancel();cancel=()=>{};if(watching){watching=false;cancelAnimationFrame(frame);watch.position?.(null)}if(synth){synth.dispose();synth=null}};return{stop,async play(plan){stop();const mine=token,cancelled=new Promise(resolve=>{cancel=()=>resolve(null)});prepare();const operation=(async()=>{const tone=await load();if(mine!==token)return null;let timer;try{await Promise.race([tone.start(),cancelled,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error("audio start timeout")),startTimeout)})])}finally{clearTimeout(timer)}if(mine!==token)return null;synth=new tone.Synth({volume:-18,oscillator:{type:"sine"}}).toDestination();const now=tone.now()+0.05;for(const e of plan)synth.triggerAttackRelease(e.note,e.duration_us/1e6*gateRatio,now+e.start_us/1e6);if(watch.position||watch.end){const clock=tone.getContext().rawContext,end=Math.max(0,...plan.map(e=>(e.start_us+e.duration_us)/1e6)),tick=()=>{if(mine!==token)return;const elapsed=clock.currentTime-now;if(elapsed>=end){stop();watch.end?.();return}if(elapsed>=0)watch.position?.(elapsed);frame=requestAnimationFrame(tick)};watching=true;frame=requestAnimationFrame(tick)}return plan.length})();return Promise.race([operation,cancelled])}}}
 export function bindAudio(root=document){for(const box of root.querySelectorAll("[data-ui-studio]")){const row=document.createElement("div");row.className="ui-studio-row";const play=document.createElement("button"),stop=document.createElement("button"),status=document.createElement("p");play.className=stop.className="ui-button";play.textContent="Play notes";stop.textContent="Stop audio";play.type=stop.type="button";play.dataset.audioPlay="";stop.dataset.audioStop="";status.setAttribute("role","status");status.dataset.audioStatus="";let engine=null;const player=createAudioPlayer(async()=>{engine=await import(new URL("../vendor/tone-studio.min.js",document.baseURI).href);return engine});play.onclick=async()=>{let plan;try{plan=audioPlan(box.querySelector("[data-notes]").value,Number(box.querySelector("[data-bpm]").value),Number(box.querySelector("[data-note-unit]").value))}catch(e){player.stop();if(engine)engine.getContext().rawContext.suspend().catch(()=>{});status.textContent="Check notes: "+e.message;return}play.disabled=true;try{const count=await player.play(plan);status.textContent=count?"Scheduled "+count+" notes":"Stopped"}catch(e){box.dataset.audioError=e.name+": "+e.message;box.dataset.audioState=engine?engine.getContext().state:"none";player.stop();if(engine)engine.getContext().rawContext.suspend().catch(()=>{});status.textContent="Audio is unavailable on this page."}finally{play.disabled=false}};stop.onclick=()=>{player.stop();if(engine)engine.getContext().rawContext.suspend().catch(()=>{});status.textContent="Stopped"};window.addEventListener("pagehide",()=>{player.stop();if(engine)engine.getContext().dispose()});const derive=document.createElement("button");derive.className="ui-button";derive.type="button";derive.textContent="Use progression as notes";derive.dataset.progressionNotes="";derive.onclick=()=>{try{box.querySelector("[data-notes]").value=progressionNotes(box.querySelector("[data-key]").value,box.querySelector("[data-prog]").value,box.querySelector('input[name="studio-mode"]:checked').value==="Minor").join(" ");box.querySelector("[data-notes]").dispatchEvent(new Event("input"));status.textContent="Progression converted to notes"}catch(e){status.textContent=e.message}};row.append(derive,play,stop);box.append(row,status)}}
 if(typeof document!=="undefined")bindAudio();

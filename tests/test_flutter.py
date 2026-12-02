@@ -75,6 +75,56 @@ def test_audio_score_golden_and_bounds():
         u.progression_notes('C','not-a-chord')
 
 
+def test_song_arrangement_and_its_audio_plan_golden_bounds_and_cross_runtime():
+    """🎵 The song model moved from Ironmate (studio_model.cjs IronmateComposition): its golden values, messages and JS twin."""
+    parts = u.song_arrangement("Verse = I V\nChorus = vi", "Chorus Verse Chorus")
+    assert [part["name"] for part in parts] == ["Chorus", "Verse", "Chorus"] and parts[1]["chords"] == ["I", "V"]
+    midi = [69, 72, 76, 60, 64, 67, 67, 71, 74, 69, 72, 76]
+    for key, shift, bpm, step in [("C", 0, 120, 0.25), ("D", 2, 60, 0.5)]:
+        plan = u.song_audio_plan(parts, key, bpm)
+        assert plan["starts"] == [0, 3 * step, 9 * step]
+        assert [note["hz"] for note in plan["notes"]] == pytest.approx([440 * 2 ** ((pitch + shift - 69) / 12) for pitch in midi])
+        assert [note["start"] for note in plan["notes"]] == [i * step for i in range(12)]
+        assert [note["duration"] for note in plan["notes"]] == pytest.approx([step * 0.85] * 12)
+    diminished = u.song_audio_plan(u.song_arrangement("A = viidim7", "A"), "C", 120)["notes"]
+    assert len(diminished) == 4 and diminished[3]["hz"] / diminished[0]["hz"] == pytest.approx(2 ** (9 / 12), rel=1e-12)
+    one = u.song_arrangement("A = I", "A")
+    bad = [(lambda: u.song_audio_plan(one, "H", 120), "キー"), (lambda: u.song_audio_plan(one, "C", 120.5), "BPM"),
+           (lambda: u.song_audio_plan(one, "C", True), "BPM"), (lambda: u.song_audio_plan(one, "C", 301), "BPM"),
+           (lambda: u.song_audio_plan(u.song_arrangement("A = IX", "A"), "C", 120), "IX"),
+           (lambda: u.song_audio_plan(u.song_arrangement("A = Iv", "A"), "C", 120), "Iv"),
+           (lambda: u.song_arrangement("A = I", "B"), "B"), (lambda: u.song_arrangement("A = I", ""), "曲順"),
+           (lambda: u.song_arrangement("A = I\nA = V", "A"), "同じパート名"), (lambda: u.song_arrangement("A I", "A"), "パート名 = コード進行"),
+           (lambda: u.song_arrangement("A = " + "I " * 17, "A A"), "32")]
+    for call, says in bad:
+        with pytest.raises(ValueError, match=says):
+            call()
+    rng = random.Random(336)
+    chords = ["I", "ii", "iii7", "IV", "V7", "vi", "viidim", "vii°7", "VII", "i"]
+    cases = []
+    for _ in range(200):
+        names = rng.sample(["Aメロ", "Bメロ", "サビ", "Bridge", "Outro"], rng.randrange(1, 5))
+        text = "\n".join(f"{name} = {' '.join(rng.choice(chords) for _ in range(rng.randrange(1, 5)))}" for name in names)
+        order = " ".join(rng.choice(names) for _ in range(rng.randrange(1, 7)))
+        cases.append([text, order, rng.choice("CDEFGAB"), rng.randrange(30, 301)])
+    cases += [["A = I", "B", "C", 120], ["A = IX", "A", "C", 120], ["A = I", "A", "H", 120], ["A = I", "A", "constructor", 120], ["A = I", "A", "C", 29]]
+    def python(text, order, key, bpm):
+        try:
+            return u.song_audio_plan(u.song_arrangement(text, order), key, bpm)
+        except ValueError as error:
+            return str(error)
+    ours = [python(*case) for case in cases]
+    theirs = js_call('studio-audio.js', 'data.map(([t,o,k,b])=>{try{return m.planSong(m.arrangeSong(t,o),k,b)}catch(e){return e.message}})', cases)
+    assert [isinstance(row, str) for row in ours].count(True) >= 5
+    for mine, yours in zip(ours, theirs, strict=True):
+        if isinstance(mine, str):
+            assert mine == yours
+        else:
+            assert mine["starts"] == yours["starts"] and len(mine["notes"]) == len(yours["notes"])
+            for a, b in zip(mine["notes"], yours["notes"]):
+                assert a["start"] == b["start"] and a["duration"] == b["duration"] and a["hz"] == pytest.approx(b["hz"], rel=1e-12)
+
+
 def test_audio_cross_runtime_and_player_stop_race():
     rng=random.Random(73)
     cases=[[' '.join(rng.choice(['C3','d4','F#4','Gb5','A4','C-1']) for _ in range(8)),rng.randrange(30,301),rng.choice([4,8])] for _ in range(300)]
