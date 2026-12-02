@@ -53,6 +53,22 @@ Markdown, ascii_artist, DRAgoWing and QueRyu and compares the same document
 rendered from a string, TemporaryFile and verified cache. The DRAgoWing PR
 revision is a candidate test input, not an adopted runtime vendor lock.
 CI checks the exact Git blob for each staged file and exercises 3.12/3.15.
+
+The host repository already vendors `cli_args.py` for **test-side** command
+construction. The integration regression imports it from `tests/support.py`
+and uses `run_cli(..., python_options=("-I", "-S"))` for the isolated
+subprocess plus `run_cli(..., python_options=("-S",))` for the published
+one-liners. Tests compare `--source`, `--input -` (UTF-8 stdin) and
+`--input FILE` (including a filename with spaces and Japanese characters).
+These calls preserve the original command's exit-code, stderr and stdout
+contract; no local `subprocess.run` wrapper, shell or extra runtime import.
+
+This reuses the existing tested vendor at the SHA already recorded in
+`vendor.lock.json`; there is no reason to repin solely to call `run_cli()`.
+If a future requirement needs a CLI-args API missing from that pin, update the
+approved vendor source and its recorded blob/license proof together, then
+retest the real consumers instead of maintaining a second argument parser.
+
 DOM/HTML/SVG contract checks are not a screenshot comparison or 3D browser run.
 
 ## HTML observations and acceptance tests
