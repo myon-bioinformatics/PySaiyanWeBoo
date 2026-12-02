@@ -121,8 +121,12 @@ def observe_static(page):
         # XML well-formedness belongs to the standard XML parser, not HTML.
         assert ET.fromstring(svg).tag == "{http://www.w3.org/2000/svg}svg"
         svgs.append(svg)
-    assert "12.8" in svgs[0].decode() and "3.2" in svgs[0].decode()
-    assert "12" in svgs[1].decode() and "9" in svgs[1].decode()
+    # Exact text nodes, not substrings that could match unrelated SVG coordinates.
+    def labels(svg):
+        return {node.text for node in ET.fromstring(svg).iter("{http://www.w3.org/2000/svg}text")}
+    assert {"12.8 秒", "3.2 秒"} <= labels(svgs[0])
+    assert {"12 件", "9 件", "6 件", "4 件", "3 件", "2 件"} <= labels(svgs[1])
+    assert {"CCCC", "可逆変換", "完全性検証", "Markdown", "Web・文書"} <= labels(svgs[2])
     assert "実際の依存関係を断定する図ではありません" in tree.css_first("main").text()
     return {"charts": len(images), "progress": len(progress), "scripts": 0}
 
