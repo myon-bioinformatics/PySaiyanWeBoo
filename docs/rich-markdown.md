@@ -82,3 +82,34 @@ ElementTree. BlueProbe is an observer, not a full HTML5 validator; xprobe is
 not a browser or a sandbox. BrowserTestKit is the owner for actual rendering,
 layout and interaction checks. Only test-only source blobs are staged; no
 new runtime import or adopted vendor entry is introduced.
+
+## Actual runner observation
+
+The canonical `yourself.py` (test-only source at an explicitly recorded Git
+commit and verified Git blob) now runs in the **same subprocess** as each 3.12
+and 3.15 rich-Markdown regression. The test checks that `collect()` reports
+the actual interpreter version, `session_facts()` reports the same executable
+and local observation time, and `runner_fingerprint()` reports the available
+GitHub Actions image identity. The CI job exports its expected minor Python
+version rather than assuming the image has it installed.
+
+The `rich-markdown-runtime/1` records now use the merged
+`yourself.py` runner observation API (Git commit
+`9250d94b2b0ceb1326481dc67b3548ec4eba8572`, verified Git blob
+`85eabe1fbb083d5b4facf46b284196b3eb41e36a`). The actual subprocess
+checks the timezone-aware `observed_at_utc` and its allowlisted GitHub
+repository, run ID, attempt, job and event SHA against the executing job.
+The event SHA is explicitly not assumed to be checkout HEAD. The evidence
+contains the observed Python and runner image information, not raw environment
+values. It is retained as a short-lived Actions artifact; missing version or
+run identity fails the CI lane, while artifact upload on failure remains
+best-effort. Username, hostname, raw DMI, package inventory and IMDS data are
+not published.
+
+`cli_args.run_cli` still owns command construction/execution,
+`xprobe.run_cases` still owns finite case execution and reporting, BlueProbe
+still owns HTML/DOM observation, and BrowserTestKit is required for browser
+layout evidence. None of these components is replaced by a new local
+implementation or long-lived compatibility adapter. This does **not** claim
+that a successful run on one runner attests to another machine or future
+run. The runner image can change between runs.

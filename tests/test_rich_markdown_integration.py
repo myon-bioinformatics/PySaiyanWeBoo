@@ -16,13 +16,13 @@ SOURCES = os.environ.get("RICH_MARKDOWN_SOURCE_ROOT")
 class RichMarkdownIntegrationTests(unittest.TestCase):
     def test_existing_renderers_and_verified_temporary_cache(self):
         code = '''
-import base64, hashlib, json, runpy, sys, tempfile
+import base64, hashlib, json, os, runpy, sys, tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 root, staged = map(Path, sys.argv[1:])
 sys.path[:0] = [str(root), *(str(staged / name) for name in
-                             ("ascii_artist", "markdown", "DRAgoWing", "QueRyu", "BlueProbe", "xprobe"))]
+                             ("ascii_artist", "markdown", "DRAgoWing", "QueRyu", "BlueProbe", "xprobe", "yourself"))]
 import ascii_artist as aa
 import dragowing as dw
 import markdown as md
@@ -31,14 +31,67 @@ import queryu
 from blueprobe import HtmlTree
 import blueprobe
 import xprobe
+import yourself
 assert Path(ui.__file__).resolve() == root / "pysaiyanweboo.py"
 for module, name, filename in ((aa, "ascii_artist", "ascii_artist.py"),
                                (dw, "DRAgoWing", "dragowing.py"),
                                (md, "markdown", "markdown.py"),
                                (queryu, "QueRyu", "queryu.py"),
                                (blueprobe, "BlueProbe", "blueprobe.py"),
-                               (xprobe, "xprobe", "xprobe.py")):
+                               (xprobe, "xprobe", "xprobe.py"),
+                               (yourself, "yourself", "yourself.py")):
     assert Path(module.__file__).resolve() == staged / name / filename
+
+# Observe the actual Python interpreter, job image and collection timestamp
+# now, in the same process that validates the Markdown/HTML. Old CI logs do
+# not provide a valid current runtime fingerprint.
+facts = yourself.collect()
+session = yourself.session_facts()
+observed_version = ".".join(map(str, sys.version_info[:2]))
+expected_version = os.environ.get("RICH_MARKDOWN_EXPECTED_PYTHON")
+if expected_version is not None:
+    assert expected_version == observed_version, (expected_version, observed_version)
+assert facts["runtime"]["version"].startswith(observed_version + "."), facts["runtime"]
+assert session["python_executable"] == sys.executable
+assert session["local_time"]
+runner = yourself.runner_fingerprint()
+image = runner["github_actions_env"]
+from datetime import datetime, timezone
+observed_at_utc = datetime.fromisoformat(runner["observed_at_utc"])
+assert observed_at_utc.utcoffset().total_seconds() == 0
+# The runner's actual GitHub run/attempt, not a cached or manually copied
+# observation, must match the job that is executing this exact test.
+ci_keys = ("GITHUB_REPOSITORY", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT",
+           "GITHUB_JOB", "GITHUB_SHA")
+for key in ci_keys:
+    record = image[key]
+    actual = os.environ.get(key)
+    if expected_version is not None:
+        assert actual and record == {"ok": True, "value": actual}, (key, record)
+    elif actual is not None:
+        assert record == {"ok": True, "value": actual}, (key, record)
+runtime_evidence = {
+    "schema": "rich-markdown-runtime/1",
+    "repository": image["GITHUB_REPOSITORY"].get("value"),
+    "event_sha": image["GITHUB_SHA"].get("value"), # GitHub event SHA is not checkout HEAD
+    "run_id": image["GITHUB_RUN_ID"].get("value"),
+    "run_attempt": image["GITHUB_RUN_ATTEMPT"].get("value"),
+    "github_job": image["GITHUB_JOB"].get("value"),
+    "observed_at_utc": runner["observed_at_utc"],
+    "python": facts["runtime"],
+    "runner_image": {
+        key: (image[key]["value"] if image[key].get("ok") else None)
+        for key in ("RUNNER_OS", "RUNNER_ARCH", "ImageOS", "ImageVersion")
+    },
+}
+if os.environ.get("RICH_MARKDOWN_EVIDENCE_DIR"):
+    evidence_dir = Path(os.environ["RICH_MARKDOWN_EVIDENCE_DIR"])
+    evidence_dir.mkdir(parents=True, exist_ok=True)
+    destination = evidence_dir / f"python-{observed_version}.json"
+    destination.write_text(json.dumps(runtime_evidence, ensure_ascii=False,
+                                      sort_keys=True, indent=2) + "\\n",
+                           encoding="utf-8")
+
 api = runpy.run_path(str(root / "examples/rich_markdown.py"))
 source = api["sample_markdown"]()
 render = api["render_rich_markdown"]
@@ -72,6 +125,45 @@ def observe_static(page):
 
 assert observe_static(expected) == {"charts": 4, "progress": 1, "scripts": 0}
 assert HtmlTree(md.markdown_to_html(source)).css("code.language-ascii-flow")
+
+# Make the verification sensitive to real errors, not merely a passing positive
+# fixture. xprobe executes caller-defined expected failures; BlueProbe supplies
+# the DOM observation. Neither package needs a domain-specific assertion.
+def changed_html(old, new):
+    count = expected.count(old)
+    assert count == 1, (old, count)  # fail closed if the producer changed markup
+    return expected.replace(old, new, 1)
+
+def changed_one_chart(page, old, new):
+    count = page.count(old)
+    assert count == 4, ("expected four independent DRAgoWing figures", count)
+    return page.replace(old, new, 1)
+
+
+mutated_pages = [
+    {"name": "wrong-progress-value", "value": changed_html('value="21"', 'value="20"'),
+     "raises": AssertionError},
+    {"name": "wrong-stat-number", "value": changed_html(
+        'class="ui-stat-value">21</b>', 'class="ui-stat-value">22</b>'),
+     "raises": AssertionError},
+    {"name": "missing-axis-figure", "value": changed_html(
+        '<figure class="ascii-artist-axis"', '<figure class="axis-removed"'),
+     "raises": AssertionError},
+    # The sample deliberately has four DRAgoWing figures. Remove exactly
+    # one while asserting that the baseline still has all four, so a changed
+    # producer never makes this mutation silently vacuous.
+    {"name": "missing-chart-figure", "value": changed_one_chart(
+        expected, '<figure class="dragowing-figure"',
+        '<figure class="chart-removed"'),
+     "raises": AssertionError},
+    {"name": "injected-script", "value": changed_html(
+        '<main class="ui-page">', '<main class="ui-page"><script>void(0)</script>'),
+     "raises": AssertionError},
+]
+receipt = xprobe.run_cases(observe_static, mutated_pages)
+assert len(receipt["results"]) == len(mutated_pages), receipt
+assert receipt["passed"], receipt
+
 
 # xprobe owns case execution; the consumer states expected results. A hostile
 # string is not necessarily invalid data: test escaping and rejection separately.
@@ -121,6 +213,17 @@ report = xprobe.run_cases(render_fence, [
 ])
 assert len(report["results"]) == len(invalid) and report["passed"], report
 
+# A real child import failure must remain nonzero, and xprobe must recognize
+# the observed Python exception in the stderr captured by canonical cli_args.
+# An error scan does not replace the child's exit status or explain its cause.
+sys.path.insert(0, str(root / "tests"))
+from support import cli_args as test_cli
+failed = test_cli.run_cli("-c", "import rich_markdown_intentionally_missing_module",
+                          python_options=("-I", "-S"), cwd=root, timeout=10)
+assert failed.returncode != 0 and not failed.timed_out
+import_pattern = xprobe.pattern_presets()["python-exception"]["regex"]
+assert xprobe.search_text(failed.stderr, import_pattern, regex=True), failed.stderr
+
 with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as temp:
     temp.write(source)
     temp.seek(0)
@@ -144,6 +247,9 @@ print(hashlib.sha256(expected.encode()).hexdigest())
 '''
         # The existing test-only vendor assembles interpreter flags, argv and
         # UTF-8 capture. Do not create another subprocess wrapper here.
+        # Fail immediately on malformed nested Python source; never rely on
+        # a successful command wrapper test to imply that the payload parses.
+        compile(code, "<rich-markdown-integration>", "exec")
         result = cli_args.run_cli(
             "-c", code, str(ROOT), str(Path(SOURCES).resolve()),
             python_options=("-I", "-S"), cwd=ROOT, timeout=120,
@@ -172,8 +278,34 @@ print(hashlib.sha256(expected.encode()).hexdigest())
 
         streamed = execute("--input", "-", stdin=generated.stdout)
         self.assertEqual(streamed.returncode, 0, streamed.stderr)
-        self.assertIn("<main", streamed.stdout)
-        self.assertIn("架空データ", streamed.stdout)
+        # Observe the actual CLI-produced document, not substrings in its markup.
+        # Reuse the pinned BlueProbe source already staged by the page-contract job.
+        observer = """
+import sys
+from pathlib import Path
+source = Path(sys.argv[1]).resolve()
+sys.path.insert(0, str(source))
+import blueprobe
+assert Path(blueprobe.__file__).resolve() == source / "blueprobe.py"
+tree = blueprobe.HtmlTree(sys.stdin.read())
+main = tree.css("main.ui-page")
+assert len(main) == 1 and "架空データ" in main[0].text()
+assert len(tree.css("main figure.dragowing-figure img")) == 4
+assert len(tree.css("main figure.ui-flow")) == 1
+assert len(tree.css("main figure.ascii-artist-axis svg")) == 1
+progress = tree.css("main progress")
+assert len(progress) == 1
+assert (progress[0].attributes["value"], progress[0].attributes["max"]) == ("21", "24")
+assert [n.text() for n in tree.css("main .ui-stat-value")] == ["24", "21", "3"]
+assert len(tree.css("main details .ui-tabs")) == 1
+assert tree.css("main details table")
+assert not tree.css("script") and not tree.css("[onerror]")
+"""
+        observed = cli_args.run_cli(
+            "-c", observer, str(source_root / "BlueProbe"),
+            python_options=("-I", "-S"), cwd=ROOT, stdin=streamed.stdout, timeout=120,
+        )
+        self.assertEqual(observed.returncode, 0, observed.stderr)
 
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "rich markdown 日本語.md"
