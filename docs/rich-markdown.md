@@ -1,3 +1,56 @@
 # Rich Markdown composition
 
-Use existing components and explicit producer-owned fence renderers. A page fragment uses the existing page block schema, plus stats/progress/details that call the existing component helpers. No separate page or layout engine is introduced. Data stays in the caller's control.
+Use the existing producers and explicit Markdown delegation. This example is
+not another layout, Markdown, chart, cache or browser engine. All values in the
+sample are synthetic, not measurements or CI status.
+
+| Fence | Canonical owner | Existing implementation |
+| --- | --- | --- |
+| `ascii-flow` | ascii_artist | card flow, arrows, alignment |
+| `ascii-axis` | ascii_artist | number line, intervals, endpoints, markers |
+| `dragowing-figure` | DRAgoWing | bar, series, matrix, graph/spine |
+| `pswb-blocks` | PySaiyanWeBoo | page blocks, stats, progress, card, details, tabs |
+| Ordinary Markdown | markdown | prose, headings, lists, tables, existing syntax |
+
+`examples/rich_markdown.py` is caller-side composition only. Put canonical
+checkouts on `PYTHONPATH` (including this repo); do not copy the implementations.
+
+```sh
+export PYTHONPATH=.:../markdown:../ascii_artist:../DRAgoWing
+python -S examples/rich_markdown.py --source > report.md
+python -S examples/rich_markdown.py --input report.md > report.html
+python -S examples/rich_markdown.py --input - < report.md > report.html
+python -S examples/rich_markdown.py --interactive > report-3d.html
+```
+
+The static page uses DRAgoWing's pinned SVG renderer from its checkout and
+needs no JavaScript. The interactive variant deliberately opts into the
+existing Plotly script and 3D graph; it needs that browser runtime. A plain
+Markdown viewer displays these fenced JSON blocks as code. Existing math
+syntax is not extended into a new typesetting engine. A supported renderer
+must be explicitly registered by the host.
+
+Storage is independent: pass the Markdown string directly, read a file or
+stdin, or use QueRyu's existing verified temporary compression:
+
+```python
+from queryu import temporary_compressed
+# source is Markdown; render_rich_markdown is the composition function in the example.
+with temporary_compressed() as cache:
+    cache.write(source.encode('utf-8'))
+    with cache.restore() as raw:
+        html = render_rich_markdown(raw.read().decode('utf-8'))
+```
+
+PSWB's static page blocks reuse their existing validation and HTML helpers.
+Only the host can register a renderer. The document cannot choose a Python
+import, executable code, raw HTML or an arbitrary Plotly specification.
+Script-dependent runbooks/journals require their existing page host. Progress
+and tab IDs should be unique within a document.
+
+The integration test uses the actual, test-only fixed source files from
+Markdown, ascii_artist, DRAgoWing and QueRyu and compares the same document
+rendered from a string, TemporaryFile and verified cache. The DRAgoWing PR
+revision is a candidate test input, not an adopted runtime vendor lock.
+CI checks the exact Git blob for each staged file and exercises 3.12/3.15.
+DOM/HTML/SVG contract checks are not a screenshot comparison or 3D browser run.
