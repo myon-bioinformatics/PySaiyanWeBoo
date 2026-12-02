@@ -27321,8 +27321,7 @@ def workbench_static_assets():
     runtime = ("/* ⬇️ pysaiyanweboo */\n(() => {\n" + controls
                + "globalThis.PySaiyanWeBoo = { pagerSet, pagerIndex, bindLabels, bindToolbar };\n})();\n/* ⬆️ pysaiyanweboo */\n")
     script = "\n".join((_workbench_classic("pixel-editor.js"), _WORKBENCH_TOOLS_JS, runtime, _WORKBENCH_SLIDES_JS))
-    return {"studio.js": script.encode(), "style.css": workbench_css().encode(),
-            "async-task.js": js_source("async-task.js").encode()}   # ⏳ no page here imports it now; kept while a consumer's lock names it
+    return {"studio.js": script.encode(), "style.css": workbench_css().encode()}
 
 
 _WORKBENCH_TOOLS_JS = r"""function buildIronmateCatalog() {
