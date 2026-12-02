@@ -4,7 +4,7 @@ Inputs are JSON produced elsewhere; this tool only presents them with PSWB style
 
 - ``--pages``: ``pswb-flutter-pages/1`` (``python -S pysaiyanweboo.py --example flutter-pages``): route, emoji key,
   label, published URL and the browser-test-kit adapter id of each representative page;
-- ``--report``: Ironmate ``ironmate-browser-matrix/1`` (tiles and differences per page x environment);
+- ``--report``: BrowserTestKit ``btk-browser-matrix/1`` (or legacy ``ironmate-browser-matrix/1``) tiles and differences per page x environment;
 - ``--dataset`` (optional): browser-test-kit ``btk-platform-matrix/1``, for pass/fail and the
   deployed build commit each environment saw.
 
@@ -30,6 +30,7 @@ import layout_presets  # noqa: E402  (switchable layouts)
 MAX_INPUT = 8 * 1024 * 1024
 THEMES = ("modern", "github-like")
 ASSETS = ("tokens.css", "base.css", "components.css", "matrix.css")  # names in pysaiyanweboo.css_source()
+REPORT_SCHEMAS = ("btk-browser-matrix/1", "ironmate-browser-matrix/1")
 
 
 def _load(path, schema):
@@ -37,8 +38,10 @@ def _load(path, schema):
     if len(raw) > MAX_INPUT:
         raise ValueError(f"{path}: larger than {MAX_INPUT} bytes")
     data = json.loads(raw.decode("utf-8"))
-    if not isinstance(data, dict) or data.get("schema") != schema:
-        raise ValueError(f"{path}: expected schema {schema}")
+    allowed = (schema,) if isinstance(schema, str) else tuple(schema)
+    if not isinstance(data, dict) or data.get("schema") not in allowed:
+        expected = allowed[0] if len(allowed) == 1 else " or ".join(allowed)
+        raise ValueError(f"{path}: expected schema {expected}")
     return data
 
 
@@ -103,8 +106,8 @@ def viewer(pages, report, dataset=None, *, tiles_base=".", theme="github-like",
            layouts=None, candidates=None):
     if theme not in THEMES:
         raise ValueError("unknown theme")
-    if report.get("schema") != "ironmate-browser-matrix/1":
-        raise ValueError("report must be ironmate-browser-matrix/1")
+    if report.get("schema") not in REPORT_SCHEMAS:
+        raise ValueError(f"report must be {' or '.join(REPORT_SCHEMAS)}")
     for value in (tiles_base,):
         if not isinstance(value, str) or not value or ":" in value or value.startswith("//") or any(
                 c in value for c in '<>"\'\\?#\n\r'):
@@ -156,13 +159,13 @@ def main(argv=None):
     parser.add_argument("--pages", required=True)
     parser.add_argument("--report", required=True)
     parser.add_argument("--dataset")
-    parser.add_argument("--tiles-base", default=".", help="directory holding Ironmate's tiles/, relative to the output")
+    parser.add_argument("--tiles-base", default=".", help="directory holding BrowserTestKit's tiles/, relative to the output")
     parser.add_argument("--theme", choices=THEMES, default="github-like")
     parser.add_argument("--layouts", help="pswb-layout-presets/1 (default: the layout-presets example)")
     parser.add_argument("--candidates", help="pswb-layout-candidates/1 from layout_presets.py sweep, to label presets")
     args = parser.parse_args(argv)
     try:
-        output = viewer(_load(args.pages, "pswb-flutter-pages/1"), _load(args.report, "ironmate-browser-matrix/1"),
+        output = viewer(_load(args.pages, "pswb-flutter-pages/1"), _load(args.report, REPORT_SCHEMAS),
                         _load(args.dataset, "btk-platform-matrix/1") if args.dataset else None,
                         tiles_base=args.tiles_base, theme=args.theme,
                         layouts=_load(args.layouts, "pswb-layout-presets/1") if args.layouts else None,

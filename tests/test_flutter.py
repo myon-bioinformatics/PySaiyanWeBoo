@@ -553,6 +553,17 @@ def test_cli_writes_a_page_or_exits_2(tmp_path):
     assert bad.returncode == 2 and "expected schema pswb-flutter-pages/1" in bad.stderr
 
 
+def test_capture_matrix_accepts_btk_browser_matrix_schema(tmp_path):
+    btk_report = dict(report(), schema="btk-browser-matrix/1")
+    html_out = cm.viewer(PAGES, btk_report)
+    assert html_out.startswith("<!doctype html>")
+    (tmp_path / "btk_report.json").write_text(json.dumps(btk_report), encoding="utf-8")
+    (tmp_path / "pages.json").write_text(json.dumps(PAGES), encoding="utf-8")
+    run = cli_args.run_cli(ROOT / "tools/capture_matrix.py", "--pages", tmp_path / "pages.json", "--report", tmp_path / "btk_report.json",
+                           python_options=("-S",), cwd=tmp_path)
+    assert run.returncode == 0 and run.stdout.startswith("<!doctype html>")
+
+
 def test_viewer_has_a_live_layout_switch_labelled_by_sweep_candidates():
     page = cm.viewer(PAGES, report())
     assert '<fieldset class="ui-layout-switch"><legend>Tile layout</legend>' in page
