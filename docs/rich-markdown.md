@@ -93,12 +93,18 @@ and local observation time, and `runner_fingerprint()` reports the available
 GitHub Actions image identity. The CI job exports its expected minor Python
 version rather than assuming the image has it installed.
 
-The resulting `rich-markdown-runtime/1` records contain only observed
-runtime/runner metadata, plus `GITHUB_SHA`, repository and run identity.
-They are retained as a short-lived Actions artifact per job. Missing version
-evidence fails the successful test lane; artifact upload on failure remains
-best-effort. No username, hostname, raw DMI, environment-variable values,
-package inventory or IMDS data is published.
+The `rich-markdown-runtime/1` records now use the merged
+`yourself.py` runner observation API (Git commit
+`9250d94b2b0ceb1326481dc67b3548ec4eba8572`, verified Git blob
+`85eabe1fbb083d5b4facf46b284196b3eb41e36a`). The actual subprocess
+checks the timezone-aware `observed_at_utc` and its allowlisted GitHub
+repository, run ID, attempt, job and event SHA against the executing job.
+The event SHA is explicitly not assumed to be checkout HEAD. The evidence
+contains the observed Python and runner image information, not raw environment
+values. It is retained as a short-lived Actions artifact; missing version or
+run identity fails the CI lane, while artifact upload on failure remains
+best-effort. Username, hostname, raw DMI, package inventory and IMDS data are
+not published.
 
 `cli_args.run_cli` still owns command construction/execution,
 `xprobe.run_cases` still owns finite case execution and reporting, BlueProbe
