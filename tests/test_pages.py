@@ -4323,6 +4323,76 @@ assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
         with self.assertRaises(ValueError):
             ui.studio_ingress_parse_shelf([{"mime": "image/jpeg", "data": png_b64}])
 
+    def test_procedural_pixel_grid_photo_grid_and_size_estimator(self):
+        """🎨 Procedural pixel_grid_*, photo_grid_convert, and image_size_inspect / image_size_estimate (transferred from Ironmate)."""
+        ui = pysaiyanweboo
+        for mask in ui.PIXEL_GRID_MASKS:
+            art = ui.pixel_grid_render(mask=mask, palette="C02", effect="shadow", size=16)
+            checked = ui.pixel_grid_validate(art)
+            self.assertEqual(checked["mask"], mask)
+            self.assertEqual(ui.pixel_grid_filename(checked), f"{mask}_C02_shadow_16.png")
+            self.assertEqual(len(ui.pixel_grid_emoji(checked).splitlines()), 16)
+        with self.assertRaises(ValueError):
+            ui.pixel_grid_render(mask="cloud", size=8)
+        with self.assertRaises(ValueError):
+            ui.pixel_grid_render(mask="unknown", size=16)
+
+        cloud_png = ui.pixel_grid_png(ui.pixel_grid_render("cloud", "C01", "outline", 16), 2)
+        converted = ui.photo_grid_convert(cloud_png, size=16, fit="contain", colors=4)
+        self.assertEqual(ui.pixel_grid_validate(converted)["quantize"], "median_cut")
+        self.assertLessEqual(len(converted["colors"]), 5)
+        b64_uri = "data:image/png;base64," + base64.b64encode(cloud_png).decode("ascii")
+        fixed = ui.photo_grid_convert(b64_uri, size=8, fit="crop", palette="C03")
+        self.assertEqual(fixed["quantize"], "fixed")
+        self.assertEqual(fixed["palette"], "C03")
+
+        self.assertEqual(ui.base64_bytes_for_chars(ui.base64_length(100)), 102)
+        self.assertEqual(ui.base64_bytes_for_chars(135), 99)
+        self.assertEqual(ui.base64_bytes_for_chars(ui.base64_length(102, True), True), 102)
+        signals, pixels = ui.image_size_inspect(cloud_png)
+        self.assertEqual((signals["format"], signals["width"], signals["height"]), ("png", 32, 32))
+        self.assertEqual(signals["cell_scale"], 2)
+        self.assertIsNotNone(pixels)
+
+        est = ui.image_size_estimate(cloud_png, limit_bytes=len(cloud_png), verify=True)
+        self.assertEqual(est["confidence"], "verified")
+        self.assertTrue(est["achievable"])
+        self.assertIsNotNone(est["recommended"])
+        dim_est = ui.image_size_estimate(width=64, height=64, nbytes=10_000, limit_chars=4_000, data_uri=True)
+        self.assertEqual(dim_est["confidence"], "low")
+        self.assertTrue(dim_est["data_uri"])
+
+    def test_image_candidate_selection_and_pareto_diagnostics(self):
+        """📊 image_diagnostic_row, image_pareto_indices, image_select_quality, image_rank_relations (transferred from Ironmate)."""
+        ui = pysaiyanweboo
+        px = lambda *pixels: b"".join(bytes(p) for p in pixels)
+        red, white = (255, 0, 0, 255), (255, 255, 255, 255)
+        ref = (2, 2, px(red, white, white, white))
+        shifted = (2, 2, px(white, red, white, white))
+        blank = (2, 2, px(white, white, white, white))
+
+        rows = [
+            ui.image_diagnostic_row(ref, ref, 0),
+            ui.image_diagnostic_row(ref, shifted, 1),
+            ui.image_diagnostic_row(ref, blank, 2),
+        ]
+        self.assertEqual(rows[0]["balance_score"], 100.0)
+        self.assertEqual(rows[0]["missing_foreground"], 0)
+        self.assertEqual(rows[1]["aligned_iou"], 1.0)
+        self.assertEqual(rows[2]["missing_foreground"], 1)
+
+        pareto = ui.image_pareto_indices(rows)
+        self.assertEqual(pareto["indices"], [0])
+
+        selected = ui.image_select_quality(rows, "balance_score", max_missing_foreground=0)
+        self.assertEqual(selected["selected_index"], 0)
+        self.assertEqual([e["index"] for e in selected["excluded"]], [1, 2])
+
+        relations = ui.image_rank_relations(rows, left="iou")
+        self.assertEqual(relations["balance_score"]["pairs"], 3)
+        with self.assertRaises(ValueError):
+            ui.image_select_quality(rows, "unknown_metric")
+
     def test_two_images_are_compared_in_numbers_one_can_work_out_by_hand(self):
         """🔍 image_error, image_blend, image_foreground, image_edge_energy, image_translate, mask_overlap, image_compare (Ironmate's image_compare and studio_image_quality)."""
         ui = pysaiyanweboo

@@ -19421,6 +19421,724 @@ def base64_length(size: Any, data_uri: bool = False) -> int:
     return 4 * ((int(size) + 2) // 3) + (22 if data_uri else 0)
 
 
+def base64_bytes_for_chars(chars: int, data_uri: bool = False) -> int:
+    """Largest byte count whose standard padded Base64 fits in ``chars`` characters (transferred from Ironmate's size_estimate.py)."""
+    if type(chars) is not int or chars < 0:
+        raise ValueError("chars must be a nonnegative integer")
+    return max(0, (chars - (22 if data_uri else 0)) // 4 * 3)
+
+
+# 🎨 Procedural pixel-grid generator (transferred from Ironmate's pixel_grid.py): 5 masks x 10 palettes x 4 effects.
+PIXEL_GRID_SIZES = (8, 16, 32, 64, 128)
+PIXEL_GRID_EFFECTS = ("normal", "shadow", "highlight", "outline")
+PIXEL_GRID_MASKS = ("triangle", "diamond", "cloud", "circle", "rock")
+PIXEL_GRID_MASK_BOUNDS = {
+    "triangle": (5, 256), "diamond": (9, 256), "cloud": (16, 256), "circle": (6, 256), "rock": (7, 256),
+}
+PIXEL_GRID_PALETTE_BASE = {
+    "C01": ("#5BBD3E", "#418A2D"), "C02": ("#63B3FF", "#3F75CC"), "C03": ("#FF6A00", "#CC3D00"),
+    "C04": ("#A84DFF", "#7520B8"), "C05": ("#FFFFFF", "#CFD8E6"), "C06": ("#E0C072", "#B08D45"),
+    "C07": ("#9EA4AB", "#6D737B"), "C08": ("#A8693A", "#744423"), "C09": ("#FFD23F", "#C99A17"),
+    "C10": ("#FF86C0", "#C9568F"),
+}
+PIXEL_GRID_PALETTE_LABELS = {
+    "C01": "grass", "C02": "water", "C03": "lava", "C04": "poison", "C05": "snow",
+    "C06": "sand", "C07": "stone", "C08": "wood", "C09": "gold", "C10": "blossom",
+}
+_PIXEL_GRID_EMOJI_RGB = {
+    "🟥": (221, 46, 68), "🟧": (244, 144, 12), "🟨": (253, 203, 88), "🟩": (120, 177, 89),
+    "🟦": (85, 172, 238), "🟪": (170, 142, 214), "🟫": (193, 105, 79), "⬛": (49, 55, 61), "⬜": (230, 231, 232),
+}
+
+
+def _pg_rgb(value: str) -> tuple[int, int, int]:
+    return (int(value[1:3], 16), int(value[3:5], 16), int(value[5:7], 16))
+
+
+def _pg_hex(rgb: tuple[int, int, int]) -> str:
+    return "#%02X%02X%02XFF" % rgb
+
+
+def pixel_grid_derive_palette(main: str, shadow: str) -> tuple[str, str, str, str, str]:
+    """Index palette ``(transparent, main, shadow, highlight, outline)`` from ``#RRGGBB`` main/shadow."""
+    m, s = _pg_rgb(main), _pg_rgb(shadow)
+    highlight = tuple((2 * (3 * c + 510) + 5) // 10 for c in m)
+    outline = tuple((c + 1) // 2 for c in s)
+    return ("#00000000", _pg_hex(m), _pg_hex(s), _pg_hex(highlight), _pg_hex(outline))
+
+
+PIXEL_GRID_PALETTES = {pid: pixel_grid_derive_palette(*pair) for pid, pair in PIXEL_GRID_PALETTE_BASE.items()}
+
+
+def _pg_fill(size: int, inside: Any) -> list[list[int]]:
+    return [[1 if inside(x + 0.5, y + 0.5) else 0 for x in range(size)] for y in range(size)]
+
+
+def _pg_center(grid: list[list[int]]) -> list[list[int]]:
+    size = len(grid)
+    rows = [y for y in range(size) if any(grid[y])]
+    if not rows:
+        return grid
+    shift = (size - (rows[-1] - rows[0] + 1)) // 2 - rows[0]
+    out = [[0] * size for _ in range(size)]
+    for y in rows:
+        out[y + shift] = grid[y]
+    return out
+
+
+def _pg_triangle(size: int, variant: int) -> list[list[int]] | None:
+    if variant:
+        return None
+    span = size - 2
+    grid = [[0] * size for _ in range(size)]
+    for y in range((span + 1) // 2):
+        width = (1 if span % 2 else 2) + 2 * y
+        left = (size - width) // 2
+        grid[y][left:left + width] = [1] * width
+    return _pg_center(grid)
+
+
+def _pg_diamond(size: int, variant: int) -> list[list[int]] | None:
+    if variant >= 10:
+        return None
+    c, r = size / 2, (size - 2) / 2 - 0.05 * variant
+    return _pg_fill(size, lambda x, y: abs(x - c) + abs(y - c) <= r + 1e-9)
+
+
+def _pg_circle(size: int, variant: int) -> list[list[int]] | None:
+    if variant >= 10:
+        return None
+    c, r = size / 2, (size - 2) / 2 - 0.05 * variant
+    return _pg_fill(size, lambda x, y: (x - c) ** 2 + (y - c) ** 2 <= r * r)
+
+
+def _pg_rock(size: int, variant: int) -> list[list[int]] | None:
+    if variant >= 10:
+        return None
+    c, a = size / 2, (size - 2) / 2 - 0.05 * variant
+    b = 0.7 * a
+    return _pg_center(_pg_fill(size, lambda x, y: abs(y - c) <= 0.75 * b
+                               and (abs(x - c) / a) ** 2.6 + (abs(y - c) / b) ** 2.6 <= 1))
+
+
+def _pg_cloud(size: int, variant: int) -> list[list[int]] | None:
+    a, b, d = variant % 5, variant // 5 % 4, variant // 20
+    width, c, bottom = size - 2 - 0.1 * a, size / 2, size - 1.0
+    side_y, center_y = bottom - 0.16 * width - 0.15 * b, bottom - 0.27 * width
+    r, big, off = 0.16 * width, 0.2 * width - 0.15 * d, 0.34 * width
+
+    def inside(x: float, y: float) -> bool:
+        if y > bottom:
+            return False
+        if any((x - cx) ** 2 + (y - side_y) ** 2 <= r * r for cx in (c - off, c + off)):
+            return True
+        return (x - c) ** 2 + (y - center_y) ** 2 <= big * big or (abs(x - c) <= off and y >= side_y)
+
+    grid = _pg_fill(size, inside)
+    for x in range(size):
+        ys = [y for y in range(size) if grid[y][x]]
+        for y in range(ys[0], ys[-1] + 1) if ys else ():
+            grid[y][x] = 1
+    return _pg_center(grid)
+
+
+_PG_BUILDERS = {"triangle": _pg_triangle, "diamond": _pg_diamond, "cloud": _pg_cloud, "circle": _pg_circle, "rock": _pg_rock}
+
+
+def _pg_runs(cells: Any) -> list[tuple[int, int]]:
+    out, start = [], None
+    for i, v in enumerate(list(cells) + [0]):
+        if v and start is None:
+            start = i
+        elif not v and start is not None:
+            out.append((start, i - 1))
+            start = None
+    return out
+
+
+def _pg_pieces(values: list[int]) -> list[list[int]]:
+    out, start, direction = [], 0, 0
+    for i in range(1, len(values)):
+        step = (values[i] > values[i - 1]) - (values[i] < values[i - 1])
+        if step and direction and step != direction:
+            j = i - 1
+            while j > start and values[j - 1] == values[j]:
+                j -= 1
+            out.append(values[start:i])
+            start = j
+        if step:
+            direction = step
+    out.append(values[start:])
+    return out
+
+
+def _pg_clean_piece(values: list[int]) -> bool:
+    steps = [abs(b - a) for a, b in zip(values, values[1:])]
+    for i, s in enumerate(steps):
+        if s >= 2 and ((i and not steps[i - 1]) or (i + 1 < len(steps) and not steps[i + 1])):
+            return False
+    tokens, i = [], 0
+    while i < len(steps):
+        if steps[i]:
+            tokens.append(("jump", steps[i]))
+            i += 1
+            continue
+        j = i
+        while j < len(steps) and not steps[j]:
+            j += 1
+        tokens.append(("flat", j - i + 1))
+        i = j
+    inner = tokens[1:-1]
+    for kind in ("jump", "flat"):
+        seq = [n for k, n in inner if k == kind]
+        if any(a > 2 * b or b > 2 * a for a, b in zip(seq, seq[1:])):
+            return False
+    return True
+
+
+def _pg_profile_ok(values: list[int]) -> bool:
+    return all(len(p) < 2 or _pg_clean_piece(p) for p in _pg_pieces(values))
+
+
+def pixel_grid_mask_problem(name: str, grid: list[list[int]]) -> str | None:
+    """Return None if ``grid`` passes the geometric quality rule for procedural mask ``name``."""
+    size = len(grid)
+    cells = {(y, x) for y in range(size) for x in range(size) if grid[y][x]}
+    if not cells:
+        return "empty"
+    if any(grid[0]) or any(grid[-1]) or any(row[0] or row[-1] for row in grid):
+        return "no transparent margin"
+    first = min(cells)
+    seen, stack = {first}, [first]
+    while stack:
+        y, x = stack.pop()
+        for n in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
+            if n in cells and n not in seen:
+                seen.add(n)
+                stack.append(n)
+    if len(seen) != len(cells):
+        return "not 4-connected"
+    if any(row != row[::-1] for row in grid):
+        return "not left-right symmetric"
+    if name in ("circle", "diamond") and grid != grid[::-1]:
+        return "not top-bottom symmetric"
+    cols = [x for x in range(size) if any(grid[y][x] for y in range(size))]
+    rows = [y for y in range(size) if any(grid[y])]
+    tops, bottoms, lefts, widths = [], [], [], []
+    for x in cols:
+        runs = _pg_runs(grid[y][x] for y in range(size))
+        if len(runs) != 1:
+            return "column has a gap"
+        tops.append(runs[0][0])
+        bottoms.append(runs[0][1])
+    for y in rows:
+        runs = _pg_runs(grid[y])
+        if name != "cloud" and len(runs) != 1:
+            return "row has a gap"
+        lefts.append(runs[0][0])
+        widths.append(sum(b - a + 1 for a, b in runs))
+    if name == "cloud" and len(lefts) > 1:
+        drops = [a - b for a, b in zip(lefts, lefts[1:])]
+        lefts = lefts[drops.index(max(drops)) + 1:]
+    if not all(_pg_profile_ok(p) for p in (tops, bottoms, lefts)):
+        return "jagged edge"
+    w, h = len(cols), len(rows)
+    corners = (grid[rows[0]][cols[0]], grid[rows[0]][cols[-1]], grid[rows[-1]][cols[0]], grid[rows[-1]][cols[-1]])
+    ratio = len(cells) / (w * h)
+    if name == "triangle" and not (widths[0] <= 2 and widths[-1] == w and h >= 2):
+        return "not a triangle"
+    if name == "diamond" and not (widths[0] <= 2 and max(widths) == w and ratio <= 0.65 and h >= 3):
+        return "not a diamond"
+    if name == "circle" and not (w == h and not any(corners) and 0.68 <= ratio <= 0.9):
+        return "not round"
+    if name == "rock" and not (w > h and not any(corners) and widths[-1] * 2 >= w and widths[0] * 5 >= w * 2):
+        return "not a rock"
+    if name == "cloud":
+        valleys = sum(1 for i in range(1, len(tops) - 1) if tops[i] > tops[i - 1] and tops[i] >= tops[i + 1]
+                      and min(tops[:i]) < tops[i] and min(tops[i + 1:]) < tops[i])
+        peaks = [x for x in range(1, len(tops) - 1) if tops[x] < tops[x - 1] and tops[x] <= tops[x + 1]]
+        narrow = any(tops[x + 1] > tops[x] for x in peaks) or (tops and tops[0] == min(tops))
+        if valleys < 2 or widths[-1] * 2 < w or narrow:
+            return "not a cloud"
+    return None
+
+
+def pixel_grid_silhouette(name: str, size: int) -> list[list[int]]:
+    """0/1 grid for procedural mask ``name`` at ``size``; raises ValueError outside clean bounds."""
+    if name not in _PG_BUILDERS:
+        raise ValueError("unknown mask")
+    low, high = PIXEL_GRID_MASK_BOUNDS[name]
+    if type(size) is not int or not low <= size <= high:
+        raise ValueError(f"{name} needs an integer size from {low} to {high}")
+    reason = "no variant"
+    for variant in range(60):
+        grid = _PG_BUILDERS[name](size, variant)
+        if grid is None:
+            break
+        reason = pixel_grid_mask_problem(name, grid)
+        if reason is None:
+            return grid
+    raise ValueError(f"{name} cannot be drawn cleanly at size {size}: {reason}")
+
+
+def pixel_grid_render(mask: str = "cloud", palette: str = "C01", effect: str = "normal", size: int = 16) -> dict[str, Any]:
+    """Square indexed ``ironmate-pixel-grid/1`` artifact from a procedural mask (index 0 = transparent)."""
+    if palette not in PIXEL_GRID_PALETTES or effect not in PIXEL_GRID_EFFECTS:
+        raise ValueError("unknown palette or effect")
+    grid = [row[:] for row in pixel_grid_silhouette(mask, size)]
+    occupied = [(y, x) for y in range(size) for x in range(size) if grid[y][x]]
+    y0, y1 = min(y for y, _ in occupied), max(y for y, _ in occupied)
+    band = max(1, (y1 - y0 + 1) // 3)
+    for y, x in occupied:
+        if effect == "shadow" and y > y1 - band:
+            grid[y][x] = 2
+        elif effect == "highlight" and y < y0 + band:
+            grid[y][x] = 3
+        elif effect == "outline" and any(not grid[yy][xx]
+                                         for yy, xx in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1))):
+            grid[y][x] = 4
+    return {"schema": PIXEL_GRID_SCHEMA, "mask": mask, "palette": palette,
+            "effect": effect, "width": size, "height": size,
+            "colors": list(PIXEL_GRID_PALETTES[palette]), "pixels": grid,
+            "resampling": "procedural_mask"}
+
+
+def pixel_grid_filename(artifact: dict[str, Any], ext: str = "png") -> str:
+    """``{mask}_{palette}_{effect}_{width}.{ext}`` naming convention for procedural grids."""
+    return f"{artifact['mask']}_{artifact['palette']}_{artifact['effect']}_{artifact['width']}.{ext}"
+
+
+def pixel_grid_emoji(artifact: dict[str, Any]) -> str:
+    """Approximate emoji preview of a pixel grid; JSON grid/RGBA remain authoritative."""
+    def cell(value: str) -> str:
+        if value[7:] == "00":
+            return "⬜"
+        rgb = _pg_rgb(value)
+        return min(_PIXEL_GRID_EMOJI_RGB, key=lambda e: (sum((a - b) ** 2 for a, b in zip(rgb, _PIXEL_GRID_EMOJI_RGB[e])), e))
+    cells = [cell(value) for value in artifact["colors"]]
+    return "\n".join("".join(cells[index] for index in row) for row in artifact["pixels"])
+
+
+# 📷 Photo / PNG -> indexed pixel grid (transferred from Ironmate's photo_grid.py).
+PHOTO_GRID_FITS = ("crop", "contain")
+
+
+def _pg_box_weights(start: float, length: float, cells: int, limit: int) -> list[list[tuple[int, float]]]:
+    step = length / cells
+    table = []
+    for c in range(cells):
+        a, b = start + c * step, start + (c + 1) * step
+        items, i = [], int(a)
+        while i < b and i < limit:
+            w = min(b, i + 1) - max(a, i)
+            if w > 1e-12:
+                items.append((i, w))
+            i += 1
+        table.append(items)
+    return table
+
+
+def _pg_downscale(width: int, height: int, rows: list[bytes], size: int, fit: str) -> list[list[tuple[int, int, int, int] | None]]:
+    if fit == "crop":
+        side = min(width, height)
+        xs = _pg_box_weights((width - side) / 2, side, size, width)
+        ys = _pg_box_weights((height - side) / 2, side, size, height)
+        left = top = 0
+    else:
+        scale = min(size / width, size / height)
+        cw, ch = max(1, round(width * scale)), max(1, round(height * scale))
+        left, top = (size - cw) // 2, (size - ch) // 2
+        xs, ys = _pg_box_weights(0, width, cw, width), _pg_box_weights(0, height, ch, height)
+    canvas: list[list[tuple[int, int, int, int] | None]] = [[None] * size for _ in range(size)]
+    for cy, yitems in enumerate(ys):
+        for cx, xitems in enumerate(xs):
+            total = r = g = b = a = 0.0
+            for sy, wy in yitems:
+                row = rows[sy]
+                for sx, wx in xitems:
+                    w = wy * wx
+                    o = sx * 4
+                    alpha = row[o + 3] * w
+                    r += row[o] * alpha
+                    g += row[o + 1] * alpha
+                    b += row[o + 2] * alpha
+                    a += alpha
+                    total += w
+            rgb = (round(r / a), round(g / a), round(b / a)) if a else (0, 0, 0)
+            canvas[top + cy][left + cx] = rgb + (round(a / total),)
+    return canvas
+
+
+def _pg_median_cut(colors: list[tuple[tuple[int, int, int], int]], count: int) -> list[tuple[int, int, int]]:
+    boxes = [sorted(colors)]
+    while len(boxes) < count:
+        best = None
+        for index, box in enumerate(boxes):
+            if len(box) < 2:
+                continue
+            spans = [max(c[0][k] for c in box) - min(c[0][k] for c in box) for k in range(3)]
+            span = max(spans)
+            if span and (best is None or span > best[0]):
+                best = (span, index, spans.index(span))
+        if best is None:
+            break
+        _, index, channel = best
+        box = sorted(boxes[index], key=lambda c: (c[0][channel], c[0]))
+        half, acc, cut = sum(w for _, w in box) / 2, 0, 1
+        for i, (_, w) in enumerate(box[:-1]):
+            acc += w
+            cut = i + 1
+            if acc >= half:
+                break
+        boxes[index:index + 1] = [box[:cut], box[cut:]]
+    result = []
+    for box in boxes:
+        weight = sum(w for _, w in box)
+        result.append(tuple(round(sum(c[k] * w for c, w in box) / weight) for k in range(3)))
+    return sorted(set(result))
+
+
+def _pg_decode_image_rows(data: bytes, max_pixels: int) -> tuple[int, int, list[bytes]]:
+    mime = studio_ingress_sniff(data)
+    if mime == "image/png":
+        try:
+            width, height, rgba = studio_png_decode(data)
+            if width * height > max_pixels:
+                raise ValueError(f"image has {width * height} pixels; limit is {max_pixels}")
+            stride = width * 4
+            return width, height, [rgba[y * stride:(y + 1) * stride] for y in range(height)]
+        except ValueError:
+            pass
+    if mime in ("image/png", "image/jpeg", "image/webp"):
+        try:
+            from PIL import Image, ImageOps
+        except ImportError as exc:
+            raise ValueError("needs the optional Pillow package for JPEG/WebP or non-8-bit/interlaced PNG") from exc
+        with Image.open(io.BytesIO(data)) as img:
+            img = ImageOps.exif_transpose(img).convert("RGBA")
+            width, height = img.size
+            if width * height > max_pixels:
+                raise ValueError(f"image has {width * height} pixels; limit is {max_pixels}")
+            rgba = img.tobytes()
+            stride = width * 4
+            return width, height, [rgba[y * stride:(y + 1) * stride] for y in range(height)]
+    raise ValueError("unrecognized or unsupported image format (PNG with stdlib; JPEG/WebP with Pillow)")
+
+
+def photo_grid_convert(
+    source: bytes | str,
+    size: int = 16,
+    fit: str = "crop",
+    colors: int = 8,
+    palette: str | None = None,
+    *,
+    max_bytes: int = 32 * 1024 * 1024,
+    max_pixels: int = 4_194_304,
+) -> dict[str, Any]:
+    """Image bytes, Base64, or data URI -> canonical ``ironmate-pixel-grid/1`` artifact (index 0 transparent)."""
+    if type(size) is not int or size not in PIXEL_GRID_SIZES:
+        raise ValueError("size must be 8, 16, 32, 64 or 128")
+    if fit not in PHOTO_GRID_FITS:
+        raise ValueError("fit must be crop or contain")
+    if palette is not None and palette not in PIXEL_GRID_PALETTES:
+        raise ValueError("unknown palette")
+    if palette is None and (type(colors) is not int or not 1 <= colors <= 16):
+        raise ValueError("colors must be an integer from 1 to 16")
+    if isinstance(source, bytes) and studio_ingress_sniff(source) is not None:
+        if len(source) > max_bytes:
+            raise ValueError(f"input exceeds {max_bytes} bytes")
+        data = source
+    else:
+        text = source.decode("ascii") if isinstance(source, bytes) else source
+        _, data = studio_ingress_decode(text, max_bytes=max_bytes)
+    width, height, rows = _pg_decode_image_rows(data, max_pixels)
+    canvas = _pg_downscale(width, height, rows, size, fit)
+    opaque = [cell[:3] for row in canvas for cell in row if cell and cell[3] >= 128]
+    if palette:
+        rgb = [_pg_rgb(value) for value in PIXEL_GRID_PALETTES[palette][1:]]
+    else:
+        counts = Counter(opaque)
+        rgb = _pg_median_cut(list(counts.items()), colors) if counts else []
+    nearest = lambda c: min(range(len(rgb)), key=lambda i: (sum((c[k] - rgb[i][k]) ** 2 for k in range(3)), i))
+    pixels = [[0 if not cell or cell[3] < 128 else 1 + nearest(cell[:3]) for cell in row] for row in canvas]
+    if not palette:
+        used = sorted({v for row in pixels for v in row} - {0})
+        remap = {old: new for new, old in enumerate(used, 1)}
+        pixels = [[remap.get(v, 0) for v in row] for row in pixels]
+        rgb = [rgb[old - 1] for old in used]
+    table = ["#00000000"] + [_pg_hex(value) for value in rgb]
+    return {"schema": PIXEL_GRID_SCHEMA, "source": {"width": width, "height": height},
+            "fit": fit, "palette": palette, "quantize": "fixed" if palette else "median_cut",
+            "width": size, "height": size, "colors": table, "pixels": pixels,
+            "resampling": "area_average"}
+
+
+# 📏 Downscale / size estimator for PNG and Base64 payloads (transferred from Ironmate's ironlib/size_estimate.py).
+_SIZE_EST_PNG_OVERHEAD = 8 + 25 + 12 + 12
+_SIZE_EST_ANALYZE_LIMIT = 2048 * 2048
+
+
+def _se_png_signals(data: bytes) -> dict[str, Any]:
+    out: dict[str, Any] = {"format": "png"}
+    pos, idat, other = 8, 0, 0
+    while pos + 8 <= len(data):
+        length, kind = struct.unpack(">I4s", data[pos:pos + 8])
+        body = data[pos + 8:pos + 8 + length]
+        if kind == b"IHDR" and length == 13:
+            w, h, depth, color, _, _, interlace = struct.unpack(">IIBBBBB", body)
+            out.update(width=w, height=h, bit_depth=depth, color_type=color, interlaced=bool(interlace))
+        elif kind == b"PLTE":
+            out["palette_size"] = length // 3
+        elif kind == b"tRNS":
+            out["trns"] = True
+        elif kind == b"tEXt" and body.startswith(b"ironmate\x00"):
+            out["ironmate_meta"] = True
+            out["ironmate_meta_bytes"] = 12 + length
+        if kind == b"IDAT":
+            idat += length
+        else:
+            other += 12 + length
+        pos += 12 + length
+        if kind == b"IEND":
+            break
+    channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}.get(out.get("color_type"), 4)
+    if "width" in out:
+        raw = out["height"] * (1 + math.ceil(out["width"] * channels * out["bit_depth"] / 8))
+        out.update(idat_bytes=idat, raw_bytes=raw, compression_ratio=round(idat / raw, 4) if raw else None,
+                   chunk_overhead_bytes=other + 8)
+    return out
+
+
+def _se_jpeg_signals(data: bytes) -> dict[str, Any]:
+    out: dict[str, Any] = {"format": "jpeg"}
+    i = 2
+    while i + 4 <= len(data) and data[i] == 0xFF:
+        marker = data[i + 1]
+        if marker == 0xFF:
+            i += 1
+            continue
+        if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7:
+            i += 2
+            continue
+        length = struct.unpack(">H", data[i + 2:i + 4])[0]
+        seg = data[i + 4:i + 2 + length]
+        if marker == 0xE1 and seg.startswith(b"Exif\0\0"):
+            out["exif_bytes"] = length
+        elif marker == 0xDB and len(seg) >= 65 and seg[0] == 0 and "quality_estimate" not in out:
+            avg = sum(seg[1:65]) / 64
+            scale = avg / 57.6250 * 100
+            out["quality_estimate"] = max(1, min(100, round(100 - scale / 2 if scale <= 100 else 5000 / scale)))
+        elif marker in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+            h, w, n = struct.unpack(">HHB", seg[1:6])
+            factors = [seg[7 + 3 * c] for c in range(n)]
+            out.update(width=w, height=h, components=n, progressive=marker in (0xC2, 0xC6, 0xCA, 0xCE))
+            if n == 3:
+                out["subsampling"] = {0x11: "4:4:4", 0x21: "4:2:2", 0x22: "4:2:0", 0x12: "4:4:0"}.get(factors[0], hex(factors[0]))
+        elif marker == 0xDA:
+            break
+        i += 2 + length
+    return out
+
+
+def _se_webp_signals(data: bytes) -> dict[str, Any]:
+    out: dict[str, Any] = {"format": "webp"}
+    kind = data[12:16]
+    if kind == b"VP8 " and len(data) >= 30:
+        w, h = struct.unpack("<HH", data[26:30])
+        out.update(width=w & 0x3FFF, height=h & 0x3FFF, lossless=False, alpha=False)
+    elif kind == b"VP8L" and len(data) >= 25:
+        b = int.from_bytes(data[21:25], "little")
+        out.update(width=(b & 0x3FFF) + 1, height=((b >> 14) & 0x3FFF) + 1, lossless=True, alpha=bool(b >> 28 & 1))
+    elif kind == b"VP8X" and len(data) >= 30:
+        out.update(width=int.from_bytes(data[24:27], "little") + 1, height=int.from_bytes(data[27:30], "little") + 1,
+                   alpha=bool(data[20] & 0x10), animated=bool(data[20] & 0x02))
+    return out
+
+
+def _se_runs_gcd(rows: list[bytes], width: int) -> int:
+    g = 0
+    for row in rows:
+        run, prev = 0, None
+        for i in range(0, width * 4, 4):
+            px = row[i:i + 4]
+            if px == prev:
+                run += 1
+            else:
+                if run:
+                    g = math.gcd(g, run)
+                prev, run = px, 1
+        if run:
+            g = math.gcd(g, run)
+    for x in range(width):
+        run, prev = 0, None
+        for row in rows:
+            px = row[x * 4:x * 4 + 4]
+            if px == prev:
+                run += 1
+            else:
+                if run:
+                    g = math.gcd(g, run)
+                prev, run = px, 1
+        if run:
+            g = math.gcd(g, run)
+    return g or 1
+
+
+def image_size_inspect(source: bytes | str) -> tuple[dict[str, Any], tuple[int, int, list[bytes]] | None]:
+    """Header and pixel signals for PNG, JPEG, or WebP bytes, Base64, or data URI."""
+    text_len = None
+    if isinstance(source, str) or studio_ingress_sniff(source) is None:
+        text = source if isinstance(source, str) else source.decode("ascii", "replace")
+        text_len = len("".join(text.split()))
+        _, raw_bytes = studio_ingress_decode(text)
+    else:
+        raw_bytes = source
+    mime = studio_ingress_sniff(raw_bytes)
+    sig = {"image/png": _se_png_signals, "image/jpeg": _se_jpeg_signals, "image/webp": _se_webp_signals}.get(mime)
+    if sig is None:
+        raise ValueError("cannot inspect unknown input; use PNG, JPEG or WebP")
+    out = sig(raw_bytes)
+    out["bytes"] = len(raw_bytes)
+    out["base64_chars"] = text_len if text_len is not None else base64_length(len(raw_bytes))
+    try:
+        w, h, rows = _pg_decode_image_rows(raw_bytes, 4_194_304)
+    except ValueError as exc:
+        out["pixels"] = f"not analysed: {exc}"
+        return out, None
+    out.update(width=w, height=h)
+    if w * h > _SIZE_EST_ANALYZE_LIMIT:
+        out["pixels"] = f"not analysed: over {_SIZE_EST_ANALYZE_LIMIT} pixels"
+        return out, (w, h, rows)
+    px = [row[i:i + 4] for row in rows for i in range(0, len(row), 4)]
+    counts = Counter(px)
+    alphas = {p[3] for p in counts}
+    runs = sum(1 for row in rows for i in range(0, len(row), 4) if i == 0 or row[i:i + 4] != row[i - 4:i])
+    entropy = -sum(c / len(px) * math.log2(c / len(px)) for c in counts.values())
+    out.update(unique_colors=len(counts), alpha="none" if alphas == {255} else "binary" if alphas <= {0, 255} else "partial",
+               mean_run=round(w * h / runs, 2), entropy_bits=round(entropy, 3), cell_scale=_se_runs_gcd(rows, w))
+    return out, (w, h, rows)
+
+
+def image_size_estimate(
+    source: bytes | str | None = None,
+    *,
+    width: int | None = None,
+    height: int | None = None,
+    nbytes: int | None = None,
+    chars: int | None = None,
+    limit_bytes: int | None = None,
+    limit_chars: int | None = None,
+    data_uri: bool = False,
+    verify: bool = False,
+    meta: bool = True,
+) -> dict[str, Any]:
+    """Recommend downscale ratios so output 8-bit RGBA PNG (or Base64) fits ``limit_bytes`` or ``limit_chars``."""
+    from fractions import Fraction
+    candidates = tuple(Fraction(f) for f in ("1", "5/6", "4/5", "3/4", "2/3", "3/5", "1/2", "2/5", "1/3", "1/4",
+                                             "1/5", "1/6", "1/8", "1/10", "1/12", "1/16", "1/24", "1/32", "1/64"))
+    signals: dict[str, Any] = {}
+    pixels = None
+    used: list[str] = []
+    if source is not None:
+        signals, pixels = image_size_inspect(source)
+        used.append(f"{signals['format']} header")
+        if "unique_colors" in signals:
+            used.append("pixel statistics")
+        width, height = signals["width"], signals["height"]
+        nbytes = signals["bytes"]
+    if not width or not height:
+        raise ValueError("need width and height (or an image)")
+    if nbytes is None and chars is not None:
+        nbytes = base64_bytes_for_chars(chars)
+        used.append("bytes from Base64 length")
+    if (limit_bytes is None) == (limit_chars is None):
+        raise ValueError("give exactly one of limit_bytes or limit_chars")
+    target = limit_bytes if limit_bytes is not None else base64_bytes_for_chars(limit_chars, data_uri)
+    raw_full = height * (1 + 4 * width)
+
+    fmt = signals.get("format")
+    cell = signals.get("cell_scale", 1)
+    if pixels and width * height <= _SIZE_EST_ANALYZE_LIMIT:
+        base = len(zlib.compress(b"".join(b"\x00" + r for r in pixels[2]), 9))
+        conf = "medium"
+        used.append("measured RGBA re-encode at full size")
+    elif fmt == "png" and signals.get("idat_bytes"):
+        factor = {6: 1.0, 2: 1.75, 4: 1.5, 0: 2.0, 3: 1.5}.get(signals.get("color_type"), 2.0)
+        base, conf = signals["idat_bytes"] * factor, "low"
+        used.append(f"PNG IDAT size x{factor} for colour type {signals.get('color_type')}")
+    elif nbytes and fmt in ("jpeg", "webp"):
+        base, conf = min(raw_full, nbytes * 4), "low"
+        used.append("lossy source size x4 (photos usually grow when stored as PNG)")
+    elif nbytes:
+        base, conf = nbytes, "low"
+        used.append("input byte size only")
+    else:
+        raise ValueError("need nbytes, chars or an image")
+    if cell > 1:
+        used.append(f"cell scale {cell} (block-uniform pixel art)")
+
+    src_meta = signals.get("ironmate_meta_bytes")
+    uniq = signals.get("unique_colors")
+    if meta:
+        used.append("ironmate metadata chunk")
+
+    def meta_bytes(w2: int, h2: int, ncolors: int) -> int:
+        info = {"colors": ["#00000000"] * ncolors, "height": h2, "schema": PIXEL_GRID_SCHEMA,
+                "width": w2, "restored": {"format": fmt or "jpeg", "scale": 1}}
+        return 12 + len(b"ironmate\x00") + len(json.dumps(info, sort_keys=True, separators=(",", ":")))
+
+    def meta_cost(w2: int, h2: int) -> tuple[int, int]:
+        if not meta:
+            return 0, 0
+        if src_meta:
+            return src_meta, src_meta
+        point = uniq if uniq else min(width * height, 16)
+        upper = uniq if uniq else width * height
+        return meta_bytes(w2, h2, point + 1), meta_bytes(w2, h2, upper + 1)
+
+    def option(r: Fraction) -> dict[str, Any]:
+        w2 = max(1, round(width * r))
+        h2 = max(1, round(height * w2 / width))
+        stored = h2 * (1 + 4 * w2)
+        mp, mu = meta_cost(w2, h2)
+        upper = _SIZE_EST_PNG_OVERHEAD + mu + stored + 5 * math.ceil(stored / 65535) + 6
+        point_body = base * (r * min(1.0, math.sqrt(cell * r)) if cell > 1 else r * r)
+        point = _SIZE_EST_PNG_OVERHEAD + mp + int(min(point_body, upper - _SIZE_EST_PNG_OVERHEAD - mu))
+        low = _SIZE_EST_PNG_OVERHEAD + mp + int((point - _SIZE_EST_PNG_OVERHEAD - mp) * 0.5)
+        k = 1 / r
+        is_lossless = bool(cell > 1 and k == int(k) and cell % int(k) == 0) or r == 1
+        out = {"ratio": str(r), "width": w2, "height": h2, "est_bytes": point,
+               "typical_low_bytes": low, "upper_bytes": upper,
+               "est_chars": base64_length(point, data_uri), "nearest_lossless": is_lossless}
+        if verify and pixels:
+            pw, ph, prows = pixels
+            xs = [(2 * i + 1) * pw // (2 * w2) for i in range(w2)]
+            rgba = b"".join(b"".join(prows[(2 * j + 1) * ph // (2 * h2)][4 * x:4 * x + 4] for x in xs) for j in range(h2))
+            actual = len(_rgba_png(w2, h2, rgba, compression=9)) + (mp if meta else 0)
+            out.update(actual_bytes=actual, actual_chars=base64_length(actual, data_uri), meta=meta)
+        return out
+
+    def fits(o: dict[str, Any]) -> bool:
+        return o.get("actual_bytes", o["est_bytes"]) <= target
+
+    options = [option(r) for r in candidates if max(1, round(width * r)) >= 1 and (r == 1 or round(width * r) >= 1)]
+    rec = next((o for o in options if fits(o)), None)
+    integer = next((o for o in options if Fraction(o["ratio"]).numerator == 1 and fits(o)), None)
+    lossless_fit = next((o for o in options if o["nearest_lossless"] and fits(o)), None)
+    if verify and pixels:
+        conf = "verified"
+    return {
+        "meta": meta, "data_uri": data_uri,
+        "target_bytes": target, "target_chars": base64_length(target, data_uri) if limit_chars is None else limit_chars,
+        "input": dict(signals) or {"width": width, "height": height, "bytes": nbytes},
+        "signals_used": used, "confidence": conf,
+        "raw_rgba_upper_bytes": _SIZE_EST_PNG_OVERHEAD + raw_full + 5 * math.ceil(raw_full / 65535) + 6,
+        "fits_now": bool(nbytes is not None and nbytes <= target),
+        "achievable": rec is not None, "recommended": rec, "integer_option": integer,
+        "lossless_option": lossless_fit, "smallest": options[-1], "options": options,
+    }
+
+
 # 📥 Strict, dependency-free PNG/JPEG/WebP clipboard-text ingress (transferred from Ironmate's studio_ingress.py).
 # Pure validation only: OS picker/camera/clipboard permissions belong to adapters.
 STUDIO_INGRESS_MAX_BYTES = 32 * 1024 * 1024
@@ -19683,6 +20401,174 @@ def image_compare(reference: Any, candidate: Any, *, radius: int = 2, threshold:
                 best = (aligned, dx, dy)
     return {**mask_overlap(width, height, a, b), "RGBA_L1_Similarity": 1 - sum(abs(x - y) for x, y in zip(a_bytes, b_bytes)) / (len(a_bytes) * 255),
             "Aligned_IoU": best[0], "Alignment_dx": best[1], "Alignment_dy": best[2], "Alignment_L1_Pixels": abs(best[1]) + abs(best[2])}
+
+
+# 📊 Reference-scoped candidate quality selection (transferred from Ironmate's ironlib/studio_candidate_selection.py).
+# Diagnostic oracle against a supplied reference only; no perceptual or unknown-image winner.
+IMAGE_QUALITY_DIRECTIONS = {
+    "rgb_mae": -1, "rgb_rmse": -1, "balance_score": 1, "iou": 1,
+    "dice": 1, "energy_dice": 1, "near_field": 1, "rgba_similarity": 1,
+    "aligned_iou": 1, "missing_foreground": -1, "transform_cpu_ms": -1,
+}
+IMAGE_QUALITY_AXES = ("rgb_mae", "rgb_rmse", "iou", "energy_dice", "near_field")
+
+
+def image_balance_score(mae: float, rmse: float, mae_weight: float = 0.5) -> float:
+    """Weighted 0..100 byte-scale score combining RGB MAE and RMSE."""
+    if type(mae_weight) not in (int, float) or not math.isfinite(mae_weight) or not 0 <= mae_weight <= 1:
+        raise ValueError("MAE weight must be finite and within 0..1")
+    if any(not math.isfinite(x) or not 0 <= x <= 255 for x in (mae, rmse)):
+        raise ValueError("errors must be finite byte-scale values")
+    return 100 * (1 - (mae_weight * mae + (1 - mae_weight) * rmse) / 255)
+
+
+def image_reference_key(image: Any) -> str:
+    """Canonical ``{width}x{height}:{sha256}`` identity for an RGBA image."""
+    w, h, data = _image(image)
+    return f"{w}x{h}:" + hashlib.sha256(data).hexdigest()
+
+
+def image_diagnostic_row(reference: Any, candidate: Any, index: int, *, mae_weight: float = 0.5) -> dict[str, Any]:
+    """Compute explainable error, foreground overlap, alignment, and reversibility diagnostics for one candidate."""
+    start = time.process_time_ns()
+    w, h, ref_bytes = _image(reference, candidate)
+    cand_bytes = bytes(candidate[2])
+    errors = image_error(reference, candidate)
+    am, bm = image_foreground(reference), image_foreground(candidate)
+    shape = mask_overlap(w, h, am, bm, image_edge_energy(reference))
+    rgba_sim = 1 - sum(abs(x - y) for x, y in zip(ref_bytes, cand_bytes)) / (w * h * 1020)
+
+    def _mask_proxy(raw: bytes, mask: set[int]) -> tuple[int, int, bytes]:
+        buf = bytearray(raw)
+        for i in range(w * h):
+            buf[i * 4 + 3] = 255 if i in mask else 0
+        return (w, h, bytes(buf))
+
+    fg = image_compare(_mask_proxy(ref_bytes, am), _mask_proxy(cand_bytes, bm), radius=2)
+    alpha_iou = image_compare(reference, candidate, radius=0)["IoU"]
+    dx, dy = fg["Alignment_dx"], fg["Alignment_dy"]
+    moved = image_translate(candidate, dx, dy, fill=(255, 255, 255, 255))
+    back = image_translate(moved["image"], -dx, -dy, fill=(255, 255, 255, 255))
+    row = {
+        "index": index, "reference_key": image_reference_key(reference), **errors,
+        "balance_score": image_balance_score(errors["rgb_mae"], errors["rgb_rmse"], mae_weight),
+        "iou": shape["IoU"], "dice": shape["Dice"], "energy_dice": shape["Energy_Dice"],
+        "near_field": shape["Symmetric_Near_Field"], "rgba_similarity": rgba_sim,
+        "alpha_iou": alpha_iou, "aligned_iou": fg["Aligned_IoU"],
+        "alignment_dx": dx, "alignment_dy": dy,
+        "missing_foreground": len(am - bm), "extra_foreground": len(bm - am),
+        "registration_clipped_nonfill": moved["clipped_nonfill"],
+        "registration_inverse_exact": back["image"][2] == cand_bytes,
+        "source_clipped_nonfill": None, "source_inverse_exact": None,
+        "transform_cpu_ms": None,
+    }
+    row["diagnostic_cpu_ms"] = (time.process_time_ns() - start) / 1e6
+    return row
+
+
+def _iq_pool(rows: Sequence[dict[str, Any]]) -> None:
+    if not rows:
+        raise ValueError("candidate pool must not be empty")
+    if len({r["reference_key"] for r in rows}) != 1:
+        raise ValueError("compare only candidates with the same reference dimensions and RGBA hash")
+    indices = [r["index"] for r in rows]
+    if any(type(i) is not int or i < 0 for i in indices) or len(set(indices)) != len(indices):
+        raise ValueError("candidate indices must be unique nonnegative integers")
+
+
+def _iq_value(row: dict[str, Any], metric: str) -> float | None:
+    v = row.get(metric)
+    if v is None:
+        return None
+    if type(v) not in (int, float) or not math.isfinite(v):
+        raise ValueError("metrics must be finite numbers or null")
+    return IMAGE_QUALITY_DIRECTIONS[metric] * v
+
+
+def image_pareto_indices(rows: Sequence[dict[str, Any]], axes: Sequence[str] = IMAGE_QUALITY_AXES) -> dict[str, Any]:
+    """Strict dominance frontier on explicit axes; undefined/null metrics are excluded, never zero-filled."""
+    _iq_pool(rows)
+    if not axes or any(a not in IMAGE_QUALITY_DIRECTIONS for a in axes):
+        raise ValueError("unknown or empty Pareto axes")
+    complete = [(r["index"], [_iq_value(r, a) for a in axes]) for r in rows]
+    valid = [(i, v) for i, v in complete if all(x is not None for x in v)]
+    return {
+        "axes": list(axes),
+        "indices": [i for i, v in valid if not any(
+            all(a >= b for a, b in zip(other, v)) and any(a > b for a, b in zip(other, v))
+            for j, other in valid if i != j
+        )],
+        "undefined_indices": [i for i, v in complete if any(x is None for x in v)],
+    }
+
+
+def image_select_quality(
+    rows: Sequence[dict[str, Any]],
+    objective: str = "balance_score",
+    *,
+    max_missing_foreground: int | None = None,
+    max_source_clipped_nonfill: int | None = None,
+) -> dict[str, Any]:
+    """Select best candidate by explicit objective plus optional raw-mask/clipping constraints."""
+    _iq_pool(rows)
+    if objective not in IMAGE_QUALITY_DIRECTIONS:
+        raise ValueError("unknown selection objective")
+    for limit in (max_missing_foreground, max_source_clipped_nonfill):
+        if limit is not None and (type(limit) is not int or limit < 0):
+            raise ValueError("limits must be nonnegative integers")
+    eligible, excluded = [], []
+    for row in rows:
+        reasons = []
+        for field, limit in (("missing_foreground", max_missing_foreground),
+                             ("source_clipped_nonfill", max_source_clipped_nonfill)):
+            value = row.get(field)
+            if limit is not None and (value is None or value > limit):
+                reasons.append(field + " unknown or above limit")
+        if _iq_value(row, objective) is None:
+            reasons.append(objective + " undefined")
+        if reasons:
+            excluded.append({"index": row["index"], "reasons": reasons})
+        else:
+            eligible.append(row)
+
+    def order(row: dict[str, Any]) -> tuple[Any, ...]:
+        secondary = ((row["rgb_rmse"],) if objective == "rgb_mae" else
+                     (row["rgb_mae"],) if objective == "rgb_rmse" else
+                     (row["rgb_mae"], row["rgb_rmse"]) if objective == "balance_score" else ())
+        return (-_iq_value(row, objective), *secondary, row["index"])
+
+    ranked = sorted(eligible, key=order)
+    tied = [r["index"] for r in ranked if _iq_value(r, objective) == _iq_value(ranked[0], objective)] if ranked else []
+    return {
+        "objective": objective,
+        "direction": "max" if IMAGE_QUALITY_DIRECTIONS[objective] == 1 else "min",
+        "max_missing_foreground": max_missing_foreground,
+        "max_source_clipped_nonfill": max_source_clipped_nonfill,
+        "selected_index": ranked[0]["index"] if ranked else None,
+        "tied_indices": tied,
+        "tie_break": ("legacy MAE/RMSE secondary errors then index"
+                      if objective in ("rgb_mae", "rgb_rmse", "balance_score") else "lowest candidate index"),
+        "excluded": excluded,
+    }
+
+
+def image_rank_relations(rows: Sequence[dict[str, Any]], left: str = "iou") -> dict[str, dict[str, int]]:
+    """Pairwise rank-agreement / reversal counts between ``left`` and every registered quality metric."""
+    from itertools import combinations
+    _iq_pool(rows)
+    result = {}
+    for right in IMAGE_QUALITY_DIRECTIONS:
+        counts = {"pairs": 0, "undefined": 0, "reversed": 0, "agreed": 0, "tie_or_near_tie": 0}
+        for a, b in combinations(rows, 2):
+            counts["pairs"] += 1
+            values = [_iq_value(r, m) for r, m in ((a, left), (b, left), (a, right), (b, right))]
+            if any(v is None for v in values):
+                counts["undefined"] += 1
+                continue
+            product = (values[0] - values[1]) * (values[2] - values[3])
+            counts["reversed" if product < -1e-12 else "agreed" if product > 1e-12 else "tie_or_near_tie"] += 1
+        result[right] = counts
+    return result
 
 
 # 🗂️ Many images with a status each on one small page (Ironmate's image_digest, first written there): rows and columns are any
