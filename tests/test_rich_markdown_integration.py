@@ -16,13 +16,13 @@ SOURCES = os.environ.get("RICH_MARKDOWN_SOURCE_ROOT")
 class RichMarkdownIntegrationTests(unittest.TestCase):
     def test_existing_renderers_and_verified_temporary_cache(self):
         code = '''
-import base64, hashlib, json, runpy, sys, tempfile
+import base64, hashlib, json, os, runpy, sys, tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 root, staged = map(Path, sys.argv[1:])
 sys.path[:0] = [str(root), *(str(staged / name) for name in
-                             ("ascii_artist", "markdown", "DRAgoWing", "QueRyu", "BlueProbe", "xprobe"))]
+                             ("ascii_artist", "markdown", "DRAgoWing", "QueRyu", "BlueProbe", "xprobe", "yourself"))]
 import ascii_artist as aa
 import dragowing as dw
 import markdown as md
@@ -31,14 +31,52 @@ import queryu
 from blueprobe import HtmlTree
 import blueprobe
 import xprobe
+import yourself
 assert Path(ui.__file__).resolve() == root / "pysaiyanweboo.py"
 for module, name, filename in ((aa, "ascii_artist", "ascii_artist.py"),
                                (dw, "DRAgoWing", "dragowing.py"),
                                (md, "markdown", "markdown.py"),
                                (queryu, "QueRyu", "queryu.py"),
                                (blueprobe, "BlueProbe", "blueprobe.py"),
-                               (xprobe, "xprobe", "xprobe.py")):
+                               (xprobe, "xprobe", "xprobe.py"),
+                               (yourself, "yourself", "yourself.py")):
     assert Path(module.__file__).resolve() == staged / name / filename
+
+# Observe the actual Python interpreter, job image and collection timestamp
+# now, in the same process that validates the Markdown/HTML. Old CI logs do
+# not provide a valid current runtime fingerprint.
+facts = yourself.collect()
+session = yourself.session_facts()
+observed_version = ".".join(map(str, sys.version_info[:2]))
+expected_version = os.environ.get("RICH_MARKDOWN_EXPECTED_PYTHON")
+if expected_version is not None:
+    assert expected_version == observed_version, (expected_version, observed_version)
+assert facts["runtime"]["version"] == ".".join(map(str, sys.version_info[:3]))
+assert session["python_executable"] == sys.executable
+assert session["local_time"]
+runner = yourself.runner_fingerprint()
+image = runner["github_actions_env"]
+runtime_evidence = {
+    "schema": "rich-markdown-runtime/1",
+    "repository": os.environ.get("GITHUB_REPOSITORY"),
+    "commit": os.environ.get("GITHUB_SHA"),
+    "run_id": os.environ.get("GITHUB_RUN_ID"),
+    "run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
+    "observed_at": session["local_time"],
+    "python": facts["runtime"],
+    "runner_image": {
+        key: (image[key]["value"] if image[key].get("ok") else None)
+        for key in ("RUNNER_OS", "RUNNER_ARCH", "ImageOS", "ImageVersion")
+    },
+}
+if os.environ.get("RICH_MARKDOWN_EVIDENCE_DIR"):
+    evidence_dir = Path(os.environ["RICH_MARKDOWN_EVIDENCE_DIR"])
+    evidence_dir.mkdir(parents=True, exist_ok=True)
+    destination = evidence_dir / f"python-{observed_version}.json"
+    destination.write_text(json.dumps(runtime_evidence, ensure_ascii=False,
+                                      sort_keys=True, indent=2) + "\n",
+                           encoding="utf-8")
+
 api = runpy.run_path(str(root / "examples/rich_markdown.py"))
 source = api["sample_markdown"]()
 render = api["render_rich_markdown"]
