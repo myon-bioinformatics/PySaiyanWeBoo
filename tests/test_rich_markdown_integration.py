@@ -56,13 +56,28 @@ assert session["python_executable"] == sys.executable
 assert session["local_time"]
 runner = yourself.runner_fingerprint()
 image = runner["github_actions_env"]
+from datetime import datetime, timezone
+observed_at_utc = datetime.fromisoformat(runner["observed_at_utc"])
+assert observed_at_utc.utcoffset().total_seconds() == 0
+# The runner's actual GitHub run/attempt, not a cached or manually copied
+# observation, must match the job that is executing this exact test.
+ci_keys = ("GITHUB_REPOSITORY", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT",
+           "GITHUB_JOB", "GITHUB_SHA")
+for key in ci_keys:
+    record = image[key]
+    actual = os.environ.get(key)
+    if expected_version is not None:
+        assert actual and record == {"ok": True, "value": actual}, (key, record)
+    elif actual is not None:
+        assert record == {"ok": True, "value": actual}, (key, record)
 runtime_evidence = {
     "schema": "rich-markdown-runtime/1",
-    "repository": os.environ.get("GITHUB_REPOSITORY"),
-    "commit": os.environ.get("GITHUB_SHA"),
-    "run_id": os.environ.get("GITHUB_RUN_ID"),
-    "run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
-    "observed_at": session["local_time"],
+    "repository": image["GITHUB_REPOSITORY"].get("value"),
+    "event_sha": image["GITHUB_SHA"].get("value"), # GitHub event SHA is not checkout HEAD
+    "run_id": image["GITHUB_RUN_ID"].get("value"),
+    "run_attempt": image["GITHUB_RUN_ATTEMPT"].get("value"),
+    "github_job": image["GITHUB_JOB"].get("value"),
+    "observed_at_utc": runner["observed_at_utc"],
     "python": facts["runtime"],
     "runner_image": {
         key: (image[key]["value"] if image[key].get("ok") else None)
