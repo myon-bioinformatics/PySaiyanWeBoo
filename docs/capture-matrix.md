@@ -13,19 +13,19 @@ set is checked against browser-test-kit's list by fixture, not by import.
 ## Viewer (`tools/capture_matrix.py`)
 
 ```sh
-# browser-test-kit platform-apps artifacts -> Ironmate sheet -> PSWB viewer
-python -S ../Ironmate/browser_matrix.py app-results --out matrix   # default shot width-384
+# browser-test-kit platform-apps artifacts -> BrowserTestKit sheet -> PSWB viewer
+python -S ../BrowserTestKit/tools/browser_matrix.py app-results --out matrix   # default shot width-384
 python -S tools/capture_matrix.py --pages flutter-pages.json \
   --report matrix/report.json [--dataset app-matrix/dataset.json] > matrix/viewer.html
 ```
 
 One section per page, opened from emoji links (`#/hub`). CSS `:target` shows the chosen
 page and all pages are shown without a fragment, so the viewer needs no JavaScript and
-works from `file://`. Each page shows one tile per environment (Ironmate's
+works from `file://`. Each page shows one tile per environment (BrowserTestKit's
 `tiles/<page>/<env>.png`, relative to `--tiles-base`), the tile difference from the
 reference environment, and, with a browser-test-kit dataset, pass/fail and the deployed
 build commit that environment saw. Missing captures are marked, failures outlined. The tile column, gap and padding come from switchable [layout presets](layout-presets.md)
-(default: the 8 px grid of the capture widths and Ironmate tiles); the viewer offers them as radio buttons.
+(default: the 8 px grid of the capture widths and BrowserTestKit tiles); the viewer offers them as radio buttons.
 
 When a report cell includes an `observation`, its verdict and build take precedence.
 Otherwise the dataset is joined by structured OS, channel (or browser), and profile,
@@ -33,6 +33,6 @@ matching screenshot directory names without the headless/headed suffix. Legacy e
 environment IDs remain supported. Ambiguous records for the same tile are rejected
 instead of silently selecting one observation.
 
-Differences are tile-level hints from Ironmate, not pixel-exact gates. Mobile profiles are
+Differences are tile-level hints from BrowserTestKit, not pixel-exact gates. Mobile profiles are
 emulation. Inputs are trusted JSON from those tools; text is escaped, page URLs must be
 HTTPS and asset/tile bases must be local paths.
