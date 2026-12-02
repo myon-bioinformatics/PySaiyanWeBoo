@@ -40,6 +40,9 @@ def test_study_page_and_component_share_question_markup():
 @pytest.mark.parametrize("change", [
     lambda s: s.update(id="x\"><script>"),
     lambda s: s.update(questions=[]),
+    lambda s: s.update(page_size=0),
+    lambda s: s.update(page_size=True),
+    lambda s: s.update(page_size=201),
     lambda s: s["questions"][0].update(answer=True),
     lambda s: s["questions"][0].update(answer=3),
     lambda s: s["questions"][0].update(choices=["same", " same "]),
@@ -51,3 +54,15 @@ def test_study_rejects_invalid_spec(change):
     change(spec)
     with pytest.raises(ValueError):
         ui.study_html(spec)
+
+
+def test_study_page_size_is_optional_and_does_not_hide_static_questions():
+    assert ui.study_validate(SPEC)["page_size"] == 10
+    html = ui.study_html({**SPEC, "page_size": 1})
+    assert 'data-study-page-size="1"' in html
+    assert html.count('class="ui-card ui-study-card"') == 2
+    assert 'data-study-nav hidden' in html
+    assert 'data-study-empty hidden' in html
+    page = ui.page_document({"schema": ui.PAGE_SCHEMA, "title": "Example", "blocks": [
+        {"type": "study", **SPEC, "page_size": 1}]})
+    assert html in page

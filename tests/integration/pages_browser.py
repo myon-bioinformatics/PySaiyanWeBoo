@@ -2385,6 +2385,80 @@ class RowsBrowserTests(unittest.TestCase):
             server.server_close()
 
 
+class StudyBrowserTests(unittest.TestCase):
+    """Real browser: pagination, touch-size choices, grading, and static fallback."""
+
+    def test_study_sessions_on_phone_and_desktop(self):
+        questions = [
+            {"question": "Q" + str(i+1), "choices": ["違う", "正解 " + "長い選択肢" * 25],
+             "answer": 1, "explain": "解説 < 2", "formula": "Var(Y)=a²Var(X)"}
+            for i in range(3)
+        ]
+        spec = {"schema": ui.PAGE_SCHEMA, "title": "演習", "blocks": [
+            {"type": "study", "id": "first", "page_size": 2, "questions": questions},
+            {"type": "study", "id": "second", "questions": questions[:1]},
+        ]}
+        server, origin = serve_pages({"study.html": ui.page_document(spec)})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for width in (390, 1440):
+                        with self.subTest(width=width):
+                            context = browser.new_context(viewport={"width": width, "height": 844})
+                            page = context.new_page()
+                            errors = []
+                            page.on("pageerror", lambda error: errors.append(str(error)))
+                            page.goto(origin + "/study.html")
+                            root = page.locator("#ui-study-first")
+                            cards = root.locator(".ui-study-card")
+                            expect(root.locator("[data-study-controls]")).to_be_visible()
+                            expect(cards.nth(2)).to_be_hidden()
+                            expect(root.locator(".ui-progress-text")).to_have_text("0 / 3")
+                            cards.nth(0).locator("input").nth(1).check()
+                            cards.nth(1).locator("input").nth(0).check()
+                            expect(root.locator(".ui-progress-text")).to_have_text("2 / 3")
+                            root.locator("[data-study-next]").click()
+                            expect(cards.nth(0)).to_be_hidden()
+                            expect(cards.nth(2)).to_be_visible()
+                            page.evaluate("document.addEventListener('ui-study-graded', e => window.studyResult=e.detail)")
+                            root.locator("[data-study-grade]").click()
+                            expect(root.locator("[data-study-score]")).to_have_text("1 / 3 正解・誤答 1・未回答 1")
+                            result = page.evaluate("window.studyResult")
+                            self.assertEqual(result["answers"], [
+                                {"index": 0, "choice": 1, "state": "correct"},
+                                {"index": 1, "choice": 0, "state": "wrong"},
+                                {"index": 2, "choice": None, "state": "unanswered"},
+                            ])
+                            expect(page.locator("#ui-study-second .ui-progress-text")).to_have_text("0 / 1")
+                            root.locator("[data-study-wrong]").check()
+                            expect(cards.nth(0)).to_be_hidden()
+                            expect(cards.nth(1)).to_be_visible()
+                            expect(cards.nth(2)).to_be_hidden()
+                            self.assertGreaterEqual(cards.nth(1).locator(".ui-study-choice").first.bounding_box()["height"], 44)
+                            self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+                            cards.nth(1).locator("input").nth(1).check()
+                            expect(root.locator("[data-study-wrong]")).to_be_disabled()
+                            expect(root.locator("[data-study-score]")).to_have_text("")
+                            self.assertEqual(errors, [])
+                            context.close()
+                    context = browser.new_context(java_script_enabled=False)
+                    page = context.new_page()
+                    page.goto(origin + "/study.html")
+                    root = page.locator("#ui-study-first")
+                    expect(root.locator(".ui-study-card").nth(2)).to_be_visible()
+                    expect(root.locator("[data-study-controls]")).to_be_hidden()
+                    solution = root.locator("[data-study-solution]").first
+                    solution.locator("summary").click()
+                    self.assertIn("解説 < 2", solution.inner_text())
+                    context.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
 class BusyProgressBrowserTests(unittest.TestCase):
     """⏳ busy_html (#269 04) and 📊 progress_html (#269 05) outside the chat, on a phone (mobile-390x844) and a PC (desktop-1440x900): the status line
     is read while the region is aria-busy and says the done text after, the bar is a progressbar whose value, 0 and maximum reach the accessibility

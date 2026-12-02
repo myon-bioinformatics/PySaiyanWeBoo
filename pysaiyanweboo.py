@@ -2338,14 +2338,17 @@ def study_validate(spec: Any) -> dict:
     Optional example/formula/hint/bound are separate paragraphs. Answer indexes
     are zero-based. A result is a session result, not proof of mastery.
     """
-    if not isinstance(spec, dict) or set(spec) - {"id", "questions", "title"}:
-        raise ValueError("study has id, questions and optional title")
+    if not isinstance(spec, dict) or set(spec) - {"id", "questions", "title", "page_size"}:
+        raise ValueError("study has id, questions and optional title and page_size")
     key = spec.get("id")
     if not isinstance(key, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", key):
         raise ValueError("study id is 1..40 of a-z, 0-9 and -")
     questions = spec.get("questions")
     if not isinstance(questions, list) or not 1 <= len(questions) <= 200:
         raise ValueError("study has 1..200 questions")
+    page_size = spec.get("page_size", 10)
+    if type(page_size) is not int or not 1 <= page_size <= 200:
+        raise ValueError("study page_size is 1..200")
     result = []
     for q in questions:
         if not isinstance(q, dict) or set(q) - {"question", "choices", "answer", "explain", "example", "formula", "hint", "bound"}:
@@ -2367,7 +2370,7 @@ def study_validate(spec: Any) -> dict:
                 item[field] = _spec_text(q[field], field, required=True)
         result.append(item)
     return {"id": key, "title": _spec_text(spec.get("title", "演習"), "study title", limit=200, required=True),
-            "questions": result}
+            "questions": result, "page_size": page_size}
 
 
 def _study_paragraphs(value: str) -> str:
@@ -2402,12 +2405,16 @@ def study_html(spec: Any) -> str:
                      f'<p><strong>正解: {chr(65+q["answer"])}. {escape(q["choices"][q["answer"]])}</strong></p>'
                      f'{_study_paragraphs(q["explain"])}{bound}</details></article>')
     gauge = progress_html("回答済み", id=key + "-progress", value=0, maximum=len(cards))
-    return (f'<section class="ui-study ui-panel" id="{key}" data-ui-study aria-labelledby="{key}-title">'
+    return (f'<section class="ui-study ui-panel" id="{key}" data-ui-study data-study-page-size="{data["page_size"]}" aria-labelledby="{key}-title">'
             f'<h2 id="{key}-title">{escape(data["title"])}</h2>'
             f'<div data-study-controls hidden>{gauge}<button type="button" data-study-grade>採点</button>'
             '<label><input type="checkbox" data-study-wrong disabled> 誤答のみ</label>'
+            '<label>表示範囲 <select data-study-page aria-label="表示範囲"></select></label>'
             '<p data-study-score role="status"></p></div>' + "".join(cards)
-            + '<p class="ui-muted">この演習での正解は習得確定を意味しません。</p></section>')
+            + '<p data-study-empty hidden role="status">表示する問題はありません。</p>'
+            '<nav data-study-nav hidden aria-label="問題の移動"><button type="button" data-study-prev>前へ</button>'
+            '<span data-study-page-label aria-live="polite"></span><button type="button" data-study-next>次へ</button></nav>'
+            '<p class="ui-muted">この演習での正解は習得確定を意味しません。</p></section>')
 
 
 def study_css() -> str:
@@ -2419,12 +2426,16 @@ def study_css() -> str:
             ".ui-study-formula{white-space:pre-wrap;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}"
             ".ui-study-choice{display:flex;align-items:center;gap:.6rem;min-height:44px;padding:.25rem .4rem;"
             "border-bottom:1px solid var(--ui-border);cursor:pointer}"
-            ".ui-study-choice input{flex:none}.ui-study [data-study-controls]{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}"
+            ".ui-study-choice input{flex:none}.ui-study-choice span{min-width:0}"
+            ".ui-study [data-study-controls]{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}"
+            ".ui-study [data-study-nav]{display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap}"
+            ".ui-study [data-study-nav] button{min-height:44px}"
+            ".ui-study [data-study-nav][hidden],.ui-study [data-study-empty][hidden]{display:none}"
             ".ui-study [data-study-controls][hidden],.ui-study-card[hidden],.ui-study [data-study-result][hidden]{display:none}"
             ".ui-study [data-study-controls] [data-ui-progress],.ui-study [data-study-score]{flex-basis:100%}"
             ".ui-study [data-study-grade]{min-height:44px}.ui-study summary{cursor:pointer;min-height:32px}"
             ".ui-study-card[data-study-state=wrong] [data-study-result]{color:var(--ui-danger)}"
-            ".ui-study-card[data-study-state=correct] [data-study-result]{color:var(--ui-accent)}}}")
+            ".ui-study-card[data-study-state=correct] [data-study-result]{color:var(--ui-accent)}}")
 
 
 _JS["study.js"] = r"""// Study sessions: native radio groups, explicit grading and wrong-only review.
@@ -2441,14 +2452,39 @@ export function bindStudy(root=document){
       setProgress(set.querySelector("[data-ui-progress]"),count);
       return count;
     };
-    const filter=()=>{for(const card of cards)card.hidden=wrong.checked&&card.dataset.studyState!=="wrong"};
+    const size=Number(set.dataset.studyPageSize),selector=set.querySelector("[data-study-page]");
+    const nav=set.querySelector("[data-study-nav]"),prev=nav.querySelector("[data-study-prev]"),next=nav.querySelector("[data-study-next]");
+    const label=nav.querySelector("[data-study-page-label]"),empty=set.querySelector("[data-study-empty]");
+    let page=0;
+    const filter=()=>{
+      const eligible=cards.filter(card=>!wrong.checked||card.dataset.studyState==="wrong");
+      const pages=Math.ceil(eligible.length/size);
+      page=Math.max(0,Math.min(page,pages-1));
+      const shown=eligible.slice(page*size,(page+1)*size),visible=new Set(shown);
+      for(const card of cards)card.hidden=!visible.has(card);
+      selector.replaceChildren();
+      for(let i=0;i<pages;i++){
+        const option=document.createElement("option");option.value=String(i);
+        const group=eligible.slice(i*size,(i+1)*size);
+        option.textContent="問 "+(cards.indexOf(group[0])+1)+"–"+(cards.indexOf(group.at(-1))+1);
+        selector.append(option);
+      }
+      selector.value=String(page);selector.disabled=pages<=1;
+      empty.hidden=eligible.length!==0;nav.hidden=pages<=1;
+      prev.disabled=page===0;next.disabled=page+1>=pages;
+      label.textContent=pages?(page+1)+" / "+pages:"";
+    };
+    selector.addEventListener("change",()=>{page=Number(selector.value);filter()});
+    prev.addEventListener("click",()=>{page--;filter();selector.focus()});
+    next.addEventListener("click",()=>{page++;filter();selector.focus()});
     const clear=()=>{
-      wrong.checked=false;wrong.disabled=true;score.textContent="";
+      const wasFiltered=wrong.checked;wrong.checked=false;wrong.disabled=true;score.textContent="";
       for(const card of cards){delete card.dataset.studyState;card.querySelector("[data-study-result]").hidden=true}
+      if(wasFiltered)page=0;
       filter();refresh();
     };
     set.addEventListener("change",event=>{
-      if(event.target===wrong){filter();return}
+      if(event.target===wrong){page=0;filter();return}
       if(event.target.matches("input[type=radio]"))clear();
     });
     set.querySelector("[data-study-grade]").addEventListener("click",()=>{
@@ -2464,6 +2500,11 @@ export function bindStudy(root=document){
       }
       score.textContent=correct+" / "+cards.length+" 正解・誤答 "+missed+"・未回答 "+unanswered;
       wrong.disabled=missed===0;if(!missed)wrong.checked=false;filter();refresh();
+      // The host may record completion or export this attempt. No storage or mastery judgment here.
+      set.dispatchEvent(new CustomEvent("ui-study-graded",{bubbles:true,detail:{
+        id:set.id.slice("ui-study-".length),correct,wrong:missed,unanswered,
+        answers:cards.map((card,index)=>({index,choice:picked(card)?Number(picked(card).value):null,state:card.dataset.studyState}))
+      }}));
     });
     controls.hidden=false;clear();
   }
@@ -2515,7 +2556,7 @@ def _page_block(block: Any, *, depth: int) -> str:
                "kv": {"rows"}, "badges": {"items"}, "section": {"title", "blocks", "_feature_source"}, "tabs": {"tabs", "id"},
                "runbook": {"books", "choice", "id", "env", "notice", "layout"},
                "journal": {"id", "title", "fields", "ratios", "pairs", "entries", "file"},
-               "study": {"id", "title", "questions"}}[kind] | {"type"}
+               "study": {"id", "title", "questions", "page_size"}}[kind] | {"type"}
     if block.keys() - allowed:
         raise ValueError(f"{kind}: unknown field {sorted(block.keys() - allowed)}")
     if kind == "heading":
