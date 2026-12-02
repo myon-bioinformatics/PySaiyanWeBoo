@@ -21247,55 +21247,8 @@ body:where([data-page~="studio"]){font-size:13px;line-height:1.5;margin:0}
 @media(max-width:1200px){:where([data-page~="studio"]) main{grid-template-columns:210px minmax(0,1fr)}:where([data-page~="studio"]) .inspector{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px}:where([data-page~="studio"]) .inspector>.eyebrow{display:none}:where([data-page~="studio"]) .inspector>.section{margin:0;border:0;padding:0}:where([data-page~="studio"]) .workspace{padding:22px}}
 @media(max-width:600px){:where([data-page~="studio"]) main{display:flex;flex-direction:column}:where([data-page~="studio"]) .workspace{order:-1;padding:18px}:where([data-page~="studio"]) .canvas-heading h2{font-size:17px}:where([data-page~="studio"]) .canvas-heading{margin-bottom:16px}:where([data-page~="studio"]) .canvas-footer{display:block}:where([data-page~="studio"]) .canvas-footer span{display:block;margin:5px 0}:where([data-page~="studio"]) .tools{display:block}:where([data-page~="studio"]) .tools h1,:where([data-page~="studio"]) .tools>.hint{display:none}:where([data-page~="studio"]) .tools>.ui-toolbar{margin:8px 0}:where([data-page~="studio"]) .inspector{display:block}:where([data-page~="studio"]) .inspector>.section{margin-top:20px}:where([data-page~="studio"]) .canvas-settings{margin-top:20px;padding-top:15px}:where([data-page~="studio"]) .board{width:100%}:where([data-page~="studio"]) aside{padding:18px}:where([data-page~="studio"]) .tools>.section{margin-top:15px}}
 
-/* tools page layout */
-body:where([data-page~="tools"]){font-size:15px;line-height:1.65;margin:0}
-:where([data-page~="tools"]) a{color:var(--ui-accent);text-underline-offset:4px}
-:where([data-page~="tools"]) header{padding:24px 4vw;border-bottom:1px solid var(--ui-border);display:flex;justify-content:space-between;gap:24px;align-items:center;flex-wrap:wrap}
-:where([data-page~="tools"]) .brand{display:flex;align-items:center;gap:12px;font-weight:900;letter-spacing:.1em;text-decoration:none;color:inherit}
-:where([data-page~="tools"]) .brand img{flex:none;image-rendering:pixelated}
-:where([data-page~="tools"]) .brand-hero{display:block;max-width:100%;height:auto;image-rendering:pixelated}
-:where([data-page~="tools"]) nav,:where([data-page~="tools"]) .jump,:where([data-page~="tools"]) .exports,:where([data-page~="tools"]) .digest-options{display:flex;flex-wrap:wrap;gap:16px;align-items:center}
-:where([data-page~="tools"]) nav{font-size:13px}
-:where([data-page~="tools"]) main{max-width:1240px;margin:auto;padding:48px 28px}
-:where([data-page~="tools"]) .eyebrow,:where([data-page~="tools"]) .section-heading span{font-size:12px;letter-spacing:.15em;font-weight:800;color:var(--ui-muted)}
-:where([data-page~="tools"]) h1{font-size:clamp(38px,7vw,76px);letter-spacing:-.04em;line-height:1.12;margin:20px 0 28px}
-:where([data-page~="tools"]) h2{font-size:30px;letter-spacing:-.03em;margin:10px 0 25px}
-:where([data-page~="tools"]) .lead{font-size:18px;color:var(--ui-muted)}
-:where([data-page~="tools"]) .jump{margin:30px 0}
-:where([data-page~="tools"]) .jump a{background:var(--ui-panel);border:1px solid var(--ui-border);padding:10px 16px;border-radius:30px;text-decoration:none}
-:where([data-page~="tools"]) section{scroll-margin-top:20px;border-top:1px solid var(--ui-border);margin-top:52px;padding-top:28px}
-:where([data-page~="tools"]) .workspace{display:grid;grid-template-columns:310px minmax(0,1fr);gap:28px}
-:where([data-page~="tools"]) .controls,:where([data-page~="tools"]) .preview{background:var(--ui-panel);padding:24px;border:1px solid var(--ui-border);border-radius:18px}
-:where([data-page~="tools"]) .controls{display:flex;flex-direction:column;gap:14px}
-:where([data-page~="tools"]) label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:650}
-:where([data-page~="tools"]) .pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-:where([data-page~="tools"]) button,:where([data-page~="tools"]) select,:where([data-page~="tools"]) input,:where([data-page~="tools"]) textarea{max-width:100%;min-width:0}
-:where([data-page~="tools"]) button,:where([data-page~="tools"]) select,:where([data-page~="tools"]) input[type=number],:where([data-page~="tools"]) textarea{padding:10px 12px}
-:where([data-page~="tools"]) button{font-weight:650}
-:where([data-page~="tools"]) button:hover{background:color-mix(in srgb,var(--ui-accent) 12%,var(--ui-panel))}
-:where([data-page~="tools"]) .primary{background:var(--ui-accent);border-color:var(--ui-accent);color:var(--ui-bg)}
-:where([data-page~="tools"]) .primary:hover{background:color-mix(in srgb,var(--ui-accent) 80%,var(--ui-fg))}
-:where([data-page~="tools"]) .hint{color:var(--ui-muted);font-size:12px;font-weight:400;margin:0}
-:where([data-page~="tools"]) .preview{display:flex;flex-direction:column;gap:16px;justify-content:center;align-items:stretch}
-:where([data-page~="tools"]) .preview canvas{display:block;width:min(100%,480px);height:auto;image-rendering:pixelated;margin:auto;border:1px solid var(--ui-border);background:repeating-conic-gradient(#e1e8e3 0% 25%,#fff 0% 50%) 0 0/20px 20px;cursor:crosshair;touch-action:manipulation}
-:where([data-page~="tools"]) textarea{width:100%;font-size:11px;overflow-wrap:anywhere}
 :where([data-page~="studio"]) #pixel-editor .workspace{display:block;padding:0}
 :where([data-page~="studio"]) #pixel-editor #grid{width:min(100%,320px);height:auto;image-rendering:pixelated;cursor:crosshair}
-:where([data-page~="tools"]) #grid-info{font-size:13px;color:var(--ui-muted)}
-:where([data-page~="tools"]) #message{border-left:3px solid var(--ui-accent);padding:8px 16px;min-height:42px;background:color-mix(in srgb,var(--ui-accent) 12%,var(--ui-panel))}
-:where([data-page~="tools"]) #message[data-error=true]{border-color:var(--ui-danger);color:var(--ui-danger)}
-:where([data-page~="tools"]) .image-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px;margin-top:24px}
-:where([data-page~="tools"]) .image-list figure{margin:0;padding:14px;background:var(--ui-panel);border:1px solid var(--ui-border);border-radius:10px;overflow:hidden}
-:where([data-page~="tools"]) .image-list img{width:100%;height:160px;object-fit:contain}
-:where([data-page~="tools"]) .image-list figcaption{font-size:12px;overflow-wrap:anywhere}
-:where([data-page~="tools"]) .digest-options{margin:25px 0}
-@media print{body:where([data-page~="tools"]):has(#brand:target) header,body:where([data-page~="tools"]):has(#brand:target) footer,:where([data-page~="tools"]) main:has(#brand:target)>:not(#brand),:where([data-page~="tools"]) #brand:target p,:where([data-page~="tools"]) #brand:target h2,:where([data-page~="tools"]) #brand:target a:not(:first-child){display:none}}
-:where([data-page~="tools"]) .table-wrap{overflow-x:auto}
-:where([data-page~="tools"]) table{background:var(--ui-panel);font-size:13px}
-:where([data-page~="tools"]) th,:where([data-page~="tools"]) td{padding:16px;min-width:180px}
-:where([data-page~="tools"]) th{background:color-mix(in srgb,var(--ui-accent) 10%,var(--ui-panel))}
-:where([data-page~="tools"]) footer{padding:30px;text-align:center;color:var(--ui-muted);font-size:12px;border-top:1px solid var(--ui-border)}
-@media(max-width:960px){:where([data-page~="tools"]) main{padding:30px 16px}:where([data-page~="tools"]) .workspace{grid-template-columns:1fr}:where([data-page~="tools"]) .controls,:where([data-page~="tools"]) .preview{padding:18px}:where([data-page~="tools"]) header{padding:18px}:where([data-page~="tools"]) h2{font-size:25px}:where([data-page~="tools"]) .exports{gap:8px}}
 
 /* 💻 ⇄ 📱 an emoji face (a control with data-ui-word) is read at 20 px, not at the studio's small text size; a toolbar's are its own (toolbar.css) */
 :where([data-page~="studio"]) button[data-ui-word]:where(:not(.ui-toolbar-row>*)),:where([data-page~="studio"]) summary[data-ui-word],:where([data-page~="studio"]) label[data-ui-word]{font-size:20px;line-height:1}
@@ -27320,113 +27273,6 @@ def workbench_slides_html(parts) -> str:
             "    </main>\n  </body>\n</html>\n")
 
 
-WORKBENCH_TOOLS_HTML = r"""<!doctype html>
-<html lang="ja">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta
-      http-equiv="Content-Security-Policy"
-      content="default-src 'none'; manifest-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'"
-    />
-    <link rel="manifest" href="../brand/manifest.webmanifest" />
-    <link rel="apple-touch-icon" sizes="180x180" href="../brand/apple-touch-icon.png" />
-    <meta name="theme-color" content="#003D32" />
-    <meta name="apple-mobile-web-app-title" content="Ironmate" />
-    <title>Ironmate — ブラウザツール</title>
-    <link rel="icon" href="../brand/favicon.ico" sizes="16x16 32x32 48x48" />
-    <link rel="icon" type="image/svg+xml" href="../brand/icon.svg" sizes="any" />
-    <link rel="stylesheet" href="../style.css" />
-    <script defer src="../studio.js"></script>
-  </head>
-  <body class="ui-elements" data-ui-theme="green" data-page="tools">
-    <header>
-      <a class="brand" href="../"><img src="../brand/heatmap.svg" width="48" height="48" alt="I’m — 🔰がアポストロフィのIronmateロゴ" /> IRONMATE</a>
-      <nav aria-label="サイト">
-        <a href="#brand">ロゴ素材</a><a href="https://myon-bioinformatics.github.io/#projects"
-          >🏠 ポートフォリオ ↗</a
-        ><a href="https://github.com/myon-bioinformatics/Ironmate">🐙 GitHub リポジトリ ↗</a>
-      </nav>
-    </header>
-    <main>
-      <h1>画像ツール</h1>
-      <p class="lead">
-        画像とJSONは端末内で処理します。
-      </p>
-      <div class="jump">
-        <a href="#digest">画像一覧</a
-        ><a href="#composition">🎵 音楽工房</a><a href="#features">CLI対応表</a>
-      </div>
-      <p id="message" role="status" aria-live="polite"></p>
-      <section id="digest">
-        <div class="section-heading">
-          <h2>画像一覧</h2>
-        </div>
-        <p>
-          最大20枚のPNG / JPEG /
-          WebPを選び、並べたPNGと、画像を埋め込んだHTMLを保存できます。
-        </p>
-        <div class="digest-options">
-          <label class="file"
-            >画像を選ぶ<input
-              id="images"
-              type="file"
-              multiple
-              accept="image/png,image/jpeg,image/webp" /></label
-          ><label
-            >列数<select id="columns">
-              <option>2</option>
-              <option selected>3</option>
-              <option>4</option>
-              <option>5</option>
-            </select></label
-          ><button id="images-cancel" type="button" hidden>読み込みを中止</button><button id="digest-png" disabled>一覧PNG</button
-          ><button id="digest-html" disabled>一覧HTML</button>
-        </div>
-        <p class="hint">
-          1枚8 MiB・4 MP、合計32 MiBまで。一覧では長辺512 px以下に縮小します。
-        </p>
-        <div id="image-list" class="image-list"></div>
-      </section>
-      <section id="composition" data-ironmate-composition>
-        <a href="https://myon-bioinformatics.github.io/tools/#listen">🎵 音楽工房を開く</a>
-      </section>
-      <details id="features" class="ui-panel">
-        <summary>ブラウザとCLIの対応表</summary>
-        <div class="table-wrap"><table>
-          <thead><tr><th>操作</th><th>ブラウザ</th><th>CLI</th></tr></thead>
-          <tbody>
-            <tr><td>画像・レイヤー編集</td><td>画像編集</td><td>image_studio.py / studio_ingress.py</td></tr>
-            <tr><td>ドット絵</td><td>Image Studio のグリッド編集</td><td>pixel_grid.py / grid_tools.py</td></tr>
-            <tr><td>画像一覧・比較</td><td><a href="#digest">一覧作成</a></td><td>image_digest.py / browser_matrix.py</td></tr>
-            <tr><td>Base64容量</td><td><a href="https://myon-bioinformatics.github.io/CaChereCyCle/#capacity">CCCCで計算</a></td><td>ironlib/size_estimate.py</td></tr>
-            <tr><td>PPTX</td><td>スライド編集</td><td>pptx_pipeline.py / pptx_replace.py / ironlib/pptx_preview.py</td></tr>
-          </tbody>
-        </table></div>
-      </details>
-      <section id="brand">
-        <h2>ロゴ素材</h2>
-        <p>選択すると保存します。</p>
-        <div class="exports">""" + "\n".join(
-            f'<a href="../brand/{asset}" download><img src="../brand/{preview}.svg" width="48" height="48" alt=""> {label}</a>'
-            for preview, asset, label in (
-                ("mono", "mono.svg", "Pixel Mono"), ("dark-green", "dark-green.svg", "Dark Green"),
-                ("famicom", "famicom.svg", "Famicom Retro"), ("gameboy", "gameboy.svg", "GameBoy Style"),
-                ("heatmap", "heatmap.svg", "Heatmap Pixel"), ("pixel-3d", "app-512.png", "Pixel 3D (PNG)"),
-            )
-        ) + r"""</div>
-        <p>ホーム画面への追加はAndroidのブラウザメニュー、iPhoneの共有メニューから。</p>
-      </section>
-    </main>
-    <footer>
-      IRONMATE /
-      ブラウザ内の作業は自動保存されません。持ち出すときはダウンロードしてください。
-    </footer>
-  </body>
-</html>
-"""
-
-
 _WORKBENCH_COMPONENTS = ("stage", "pager", "labels-switch", "toolbar")
 
 
@@ -27462,15 +27308,10 @@ def workbench_pages(slide_shell, presets):
         payload = json.dumps(value, separators=(",", ":")).replace("<", "\\u003c")
         return f'<script type="application/json" id="{name}">{payload}</script>'
 
-    pages = {"index.html": workbench_slides_html(workbench_parts()), "tools/index.html": WORKBENCH_TOOLS_HTML}
-    for path, page in pages.items():
-        prefix = "../" if path.startswith("tools/") else ""
-        tag = f'<script defer src="{prefix}studio.js"></script>'
-        data = script_data("workbench-shell", slide_shell)
-        if not prefix:
-            data += script_data("workbench-presets", presets)
-        pages[path] = page.replace(tag, data + f'<script defer src="{prefix}model.js"></script>' + tag, 1).encode()
-    return pages
+    tag = '<script defer src="studio.js"></script>'       # 📽️ one page: the editor (the tools page beside it is retired)
+    data = script_data("workbench-shell", slide_shell) + script_data("workbench-presets", presets)
+    page = workbench_slides_html(workbench_parts())
+    return {"index.html": page.replace(tag, data + '<script defer src="model.js"></script>' + tag, 1).encode()}
 
 
 def workbench_static_assets():
@@ -27480,8 +27321,7 @@ def workbench_static_assets():
     runtime = ("/* ⬇️ pysaiyanweboo */\n(() => {\n" + controls
                + "globalThis.PySaiyanWeBoo = { pagerSet, pagerIndex, bindLabels, bindToolbar };\n})();\n/* ⬆️ pysaiyanweboo */\n")
     script = "\n".join((_workbench_classic("pixel-editor.js"), _WORKBENCH_TOOLS_JS, runtime, _WORKBENCH_SLIDES_JS))
-    return {"studio.js": script.encode(), "style.css": workbench_css().encode(),
-            "async-task.js": js_source("async-task.js").encode()}
+    return {"studio.js": script.encode(), "style.css": workbench_css().encode()}
 
 
 _WORKBENCH_TOOLS_JS = r"""function buildIronmateCatalog() {
@@ -27499,13 +27339,13 @@ function save(name, data, type) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
-/* ▦ the dot-art editor (the editor's page) and the Tools page (data-page~="tools"): browser only. */
-if (typeof document !== "undefined" && (document.getElementById("pixel-editor") || document.getElementById("digest"))) (function () {
+/* ▦ the dot-art editor (the editor's page): browser only. */
+if (typeof document !== "undefined" && document.getElementById("pixel-editor")) (function () {
 "use strict";
   const $ = (id) => document.getElementById(id);
   const C = IronmateTools;
   const status = (text, error = false) => {
-    const output = $("pixel-status") || $("message");
+    const output = $("pixel-status");
     output.textContent = text;
     output.dataset.error = error;
   };
@@ -27515,123 +27355,19 @@ if (typeof document !== "undefined" && (document.getElementById("pixel-editor") 
         .then(fn)
         .catch((e) => status(e.message, true)),
     );
-  const { picture } = StudioCore;
   const editor = $("pixel-editor");
-  if (editor) {
-    editor.addEventListener("toggle", function start() {
-      if (!editor.open) return;
-      editor.removeEventListener("toggle", start);
-      const workbench = bindPixelEditor({
-        root: $("pixels"), catalog: buildIronmateCatalog(), gridTools: C, save,
-        pngPayload: StudioCore.pngPayload, status,
-      });
-      window.IronmateWorkbench = workbench;
-      action("place-grid", async () => {
-        const art = new File([await workbench.png()], "ドット絵.png", { type: "image/png" });
-        if (await window.IronmateSlideStudio.act("pixels", art)) editor.open = false; // ▦ → this page, crisp
-      });
+  editor.addEventListener("toggle", function start() {
+    if (!editor.open) return;
+    editor.removeEventListener("toggle", start);
+    const workbench = bindPixelEditor({
+      root: $("pixels"), catalog: buildIronmateCatalog(), gridTools: C, save,
+      pngPayload: StudioCore.pngPayload, status,
     });
-    return;
-  }
-  let images = [];
-  let imageGeneration = 0;
-  let imageLoad;
-  $("images-cancel").onclick = () => imageLoad?.cancel();
-  window.addEventListener("pagehide", () => imageLoad?.cancel());
-  $("images").addEventListener("change", async (e) => {
-    const files = Array.from(e.target.files);
-    if (!files.length) return;
-    e.target.value = "";
-    const generation = ++imageGeneration;
-    imageLoad?.cancel();
-    $("images-cancel").hidden = true;
-    $("digest-png").disabled = true;
-    $("digest-html").disabled = true;
-    try {
-      if (
-        files.length > 20 ||
-        files.some((f) => f.size > 8 * 1024 * 1024) ||
-        files.reduce((s, f) => s + f.size, 0) > 32 * 1024 * 1024
-      )
-        throw Error("画像は20枚、1枚8MiB、合計32MiB以下です。");
-      const {startTask} = await import(new URL("./async-task.js", document.baseURI));
-      if (generation !== imageGeneration) return;
-      imageLoad = startTask(async signal => {
-        const thumbnails = [];
-        for (const file of files) {
-          signal.throwIfAborted();
-          const {src, canvas} = await picture(file, 512, signal); // checks the type from the bytes
-          thumbnails.push({name: file.name, src, canvas});
-        }
-        return thumbnails;
-      }, {timeoutMs: 30000});
-      $("images-cancel").hidden = false;
-      const next = await imageLoad.promise;
-      if (generation !== imageGeneration) return;
-      images = next;
-      $("image-list").replaceChildren(
-        ...images.map((item) => {
-          const figure = document.createElement("figure"),
-            image = new Image(),
-            caption = document.createElement("figcaption");
-          image.src = item.src;
-          image.alt = item.name;
-          caption.textContent = item.name;
-          figure.append(image, caption);
-          return figure;
-        }),
-      );
-      status(
-        `${images.length}枚を読み込みました。表示用サムネイルに縮小しています。`,
-      );
-    } catch (err) {
-      if (generation === imageGeneration) {
-        if (err.name === "AbortError") status("画像の読み込みを中止しました。");
-        else if (err.name === "TimeoutError") status("画像の読み込みがタイムアウトしました。", true);
-        else status(err.message, true);
-      }
-    } finally {
-      if (generation === imageGeneration) {
-        imageLoad = undefined;
-        $("images-cancel").hidden = true;
-        $("digest-png").disabled = !images.length;
-        $("digest-html").disabled = !images.length;
-      }
-    }
-  });
-  action("digest-png", async () => {
-    const columns = Number($("columns").value),
-      canvas = document.createElement("canvas");
-    canvas.width = columns * 288;
-    canvas.height = Math.ceil(images.length / columns) * 260;
-    const ctx = canvas.getContext("2d");
-    ctx.fillStyle = "#f2f6f3";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.font = "14px sans-serif";
-    images.forEach((item, i) => {
-      const x = (i % columns) * 288,
-        y = Math.floor(i / columns) * 260,
-        ratio = Math.min(256 / item.canvas.width, 210 / item.canvas.height);
-      ctx.drawImage(
-        item.canvas,
-        x + 16 + (256 - item.canvas.width * ratio) / 2,
-        y + 12 + (210 - item.canvas.height * ratio) / 2,
-        item.canvas.width * ratio,
-        item.canvas.height * ratio,
-      );
-      ctx.fillStyle = "#183d42";
-      ctx.fillText(item.name, x + 16, y + 244, 256);
+    window.IronmateWorkbench = workbench;
+    action("place-grid", async () => {
+      const art = new File([await workbench.png()], "ドット絵.png", { type: "image/png" });
+      if (await window.IronmateSlideStudio.act("pixels", art)) editor.open = false; // ▦ → this page, crisp
     });
-    const blob = await new Promise((resolve) =>
-      canvas.toBlob(resolve, "image/png"),
-    );
-    if (!blob) throw Error("一覧PNGを生成できませんでした。");
-    save("ironmate-digest.png", blob, "image/png");
-  });
-  action("digest-html", () => {
-    const columns = Number($("columns").value),
-      html = `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'"><title>Ironmate Image Digest</title><style>body{font:14px system-ui;background:#f2f6f3;color:#183d42;margin:24px}.grid{display:grid;grid-template-columns:repeat(${columns},minmax(0,1fr));gap:16px}figure{margin:0;padding:16px;background:white;overflow-wrap:anywhere}img{width:100%;height:210px;object-fit:contain}@media(max-width:600px){.grid{grid-template-columns:1fr}}</style><h1>Ironmate Image Digest</h1><div class="grid">${images.map((i) => `<figure><img src="${i.src}" alt="${C.esc(i.name)}"><figcaption>${C.esc(i.name)}</figcaption></figure>`).join("")}</div></html>`;
-    save("ironmate-digest.html", html, "text/html");
   });
 })();
 
