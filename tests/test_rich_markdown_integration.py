@@ -1,9 +1,11 @@
 """Actual producer/consumer integration using test-only, SHA-verified source files."""
 import os
-import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+
+from support import cli_args
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -140,12 +142,50 @@ assert any("Plotly.newPlot" in node.text() for node in scripts)
 assert any("plotly" in (node.attributes.get("src") or "") for node in scripts)
 print(hashlib.sha256(expected.encode()).hexdigest())
 '''
-        result = subprocess.run(
-            [sys.executable, "-I", "-S", "-c", code, str(ROOT), str(Path(SOURCES).resolve())],
-            capture_output=True, text=True, encoding="utf-8",
+        # The existing test-only vendor assembles interpreter flags, argv and
+        # UTF-8 capture. Do not create another subprocess wrapper here.
+        result = cli_args.run_cli(
+            "-c", code, str(ROOT), str(Path(SOURCES).resolve()),
+            python_options=("-I", "-S"), cwd=ROOT, timeout=120,
         )
+        self.assertEqual(result.argv[:4], (sys.executable, "-I", "-S", "-c"))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertRegex(result.stdout.strip(), r"^[0-9a-f]{64}$")
+
+    def test_one_liner_cli_source_stdin_and_file(self):
+        """Exercise the documented CLI with the same pinned real producers."""
+        source_root = Path(SOURCES).resolve()
+        python_path = os.pathsep.join([str(ROOT), *(str(source_root / name) for name in
+                                       ("ascii_artist", "markdown", "DRAgoWing"))])
+        env = dict(os.environ, PYTHONPATH=python_path)
+        script = ROOT / "examples" / "rich_markdown.py"
+
+        def execute(*args, stdin=None):
+            return cli_args.run_cli(script, *args, stdin=stdin,
+                                    python_options=("-S",), cwd=ROOT, env=env,
+                                    timeout=120)
+
+        generated = execute("--source")
+        self.assertEqual(generated.returncode, 0, generated.stderr)
+        self.assertIn("ascii-flow", generated.stdout)
+        self.assertIn("dragowing-figure", generated.stdout)
+
+        streamed = execute("--input", "-", stdin=generated.stdout)
+        self.assertEqual(streamed.returncode, 0, streamed.stderr)
+        self.assertIn("<main", streamed.stdout)
+        self.assertIn("架空データ", streamed.stdout)
+
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "rich markdown 日本語.md"
+            path.write_text(generated.stdout, encoding="utf-8")
+            loaded = execute("--input", str(path))
+        self.assertEqual(loaded.returncode, 0, loaded.stderr)
+        self.assertEqual(streamed.stdout, loaded.stdout)
+
+        invalid = execute("--input", "-missing-file")
+        self.assertNotEqual(invalid.returncode, 0)
+        self.assertFalse(invalid.stdout)
+
 
 
 if __name__ == "__main__":
