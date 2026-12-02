@@ -247,6 +247,9 @@ print(hashlib.sha256(expected.encode()).hexdigest())
 '''
         # The existing test-only vendor assembles interpreter flags, argv and
         # UTF-8 capture. Do not create another subprocess wrapper here.
+        # Fail immediately on malformed nested Python source; never rely on
+        # a successful command wrapper test to imply that the payload parses.
+        compile(code, "<rich-markdown-integration>", "exec")
         result = cli_args.run_cli(
             "-c", code, str(ROOT), str(Path(SOURCES).resolve()),
             python_options=("-I", "-S"), cwd=ROOT, timeout=120,
