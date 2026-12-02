@@ -2333,7 +2333,9 @@ def _spec_href(value: Any) -> str:
 
 
 PAGE_SCHEMA = "pswb-page/1"
-PAGE_BLOCKS = ("heading", "text", "output", "table", "card", "links", "image", "kv", "badges", "section", "tabs", "runbook", "journal")
+PAGE_BLOCKS = ("heading", "text", "output", "table", "card", "links", "image", "kv", "badges", "section", "tabs", "runbook", "journal", "stats", "progress", "details")
+_STATIC_PAGE_BLOCKS = frozenset({"heading", "text", "output", "table", "card", "links", "image", "kv",
+                                 "badges", "section", "tabs", "stats", "progress", "details"})
 # 🗂️ tabs: CSS-only radio tabs (no script), up to this many per block; page_document adds the rules below.
 _TABS_MAX = 8
 _TABS_CSS = (".ui-tabs{margin:var(--ui-space) 0}.ui-tab-input{position:absolute;opacity:0;pointer-events:none}"
@@ -2364,16 +2366,20 @@ def tabs_html(tabs: Any, *, id: str) -> str:
     return f'<div class="ui-tabs" data-ui-tabs>{heads}{panels}</div>'
 
 
-def _page_block(block: Any, *, depth: int) -> str:
+def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
     """One block of a ``pswb-page/1`` spec as HTML; every string is escaped, links go through ``_spec_href``."""
     if not isinstance(block, dict) or block.get("type") not in PAGE_BLOCKS:
         raise ValueError(f"a block is an object with type in {', '.join(PAGE_BLOCKS)}")
     kind = block["type"]
+    if static_only and kind not in _STATIC_PAGE_BLOCKS:
+        raise ValueError(f"{kind} requires a page host; not a static fragment block")
     allowed = {"heading": {"text", "level"}, "text": {"text", "muted"}, "output": {"text"}, "table": {"headers", "rows", "caption"},
                "card": {"title", "text", "blocks"}, "links": {"items"}, "image": {"src", "alt", "width", "height"},
                "kv": {"rows"}, "badges": {"items"}, "section": {"title", "blocks", "_feature_source"}, "tabs": {"tabs", "id"},
                "runbook": {"books", "choice", "id", "env", "notice", "layout"},
-               "journal": {"id", "title", "fields", "ratios", "pairs", "entries", "file"}}[kind] | {"type"}
+               "journal": {"id", "title", "fields", "ratios", "pairs", "entries", "file"},
+               "stats": {"items"}, "progress": {"id", "label", "value", "maximum", "shape", "indeterminate"},
+               "details": {"summary", "open", "blocks"}}[kind] | {"type"}
     if block.keys() - allowed:
         raise ValueError(f"{kind}: unknown field {sorted(block.keys() - allowed)}")
     if kind == "heading":
@@ -2397,7 +2403,7 @@ def _page_block(block: Any, *, depth: int) -> str:
         caption = _spec_text(block["caption"], "caption", limit=300) if "caption" in block else None
         return table(headers, rows, caption=caption)
     if kind == "card":
-        inner = "".join(_page_block(b, depth=depth + 1) for b in _blocks(block.get("blocks", []), depth))
+        inner = "".join(_page_block(b, depth=depth + 1, static_only=static_only) for b in _blocks(block.get("blocks", []), depth))
         body = f"<p>{escape(_spec_text(block['text'], 'card text'))}</p>" if "text" in block else ""
         title = f"<h3>{escape(_spec_text(block['title'], 'card title', limit=300, required=True))}</h3>" if "title" in block else ""
         return f'<section class="ui-card">{title}{body}{inner}</section>'
@@ -2444,6 +2450,41 @@ def _page_block(block: Any, *, depth: int) -> str:
                 item = item.get("text")
             parts.append(f'<span class="ui-tag{status}">{escape(_spec_text(item, "badge", limit=100, required=True))}</span>')
         return f'<p class="ui-badges">{" ".join(parts)}</p>'
+    if kind == "stats":
+        items = block.get("items")
+        if not isinstance(items, list) or not 1 <= len(items) <= 100:
+            raise ValueError("stats has 1..100 items")
+        checked = []
+        for item in items:
+            if not isinstance(item, list) or len(item) not in (2, 3):
+                raise ValueError("stat items are [label, value, optional hint]")
+            label, value, *hint = item
+            if type(value) in (int, float):
+                try:
+                    finite = math.isfinite(value)
+                except OverflowError:
+                    finite = False
+                if not finite:
+                    raise ValueError("stat number must be finite")
+                value = str(value)
+            value = _spec_text(value, "stat value", limit=1000)
+            label = _spec_text(label, "stat label", limit=300, required=True)
+            checked.append((label, value, *(_spec_text(h, "stat hint", limit=500) for h in hint)))
+        return stat_tiles(tuple(checked))
+    if kind == "progress":
+        return progress_html(_spec_text(block.get("label"), "progress label", limit=300, required=True),
+                             id=_element_id(block.get("id")), value=block.get("value"),
+                             maximum=block.get("maximum", 1), shape=block.get("shape", "bar"),
+                             indeterminate=_spec_text(block.get("indeterminate", "不定"),
+                                                      "progress indeterminate", limit=100, required=True))
+    if kind == "details":
+        opened = block.get("open", False)
+        if type(opened) is not bool:
+            raise ValueError("details open must be boolean")
+        body = "".join(_page_block(b, depth=depth + 1, static_only=static_only)
+                       for b in _blocks(block.get("blocks", []), depth))
+        return details(_spec_text(block.get("summary"), "details summary", limit=300, required=True),
+                       open=opened, trusted_html=body)
     if kind == "runbook":
         return runbook_html(block)
     if kind == "journal":
@@ -2458,11 +2499,74 @@ def _page_block(block: Any, *, depth: int) -> str:
         if any(not isinstance(tab, dict) or tab.keys() - {"label", "blocks"} for tab in tabs):
             raise ValueError("a tab has label and blocks")
         return tabs_html([(_spec_text(tab.get("label"), "tab label", limit=100, required=True),
-                           "".join(_page_block(b, depth=depth + 1) for b in _blocks(tab.get("blocks", []), depth))) for tab in tabs], id=key)
+                           "".join(_page_block(b, depth=depth + 1, static_only=static_only) for b in _blocks(tab.get("blocks", []), depth))) for tab in tabs], id=key)
     # section
     title = _spec_text(block.get("title"), "section title", limit=300, required=True)
-    inner = "".join(_page_block(b, depth=depth + 1) for b in _blocks(block.get("blocks", []), depth))
+    inner = "".join(_page_block(b, depth=depth + 1, static_only=static_only) for b in _blocks(block.get("blocks", []), depth))
     return f'<section class="ui-panel"><h2>{escape(title)}</h2>{inner}</section>'
+
+
+def page_fragment(blocks: list) -> str:
+    """Render existing static page blocks as a fragment, not a second page engine.
+
+    Cards, stats, progress, disclosure and tabs reuse their normal helpers.
+    Script-dependent runbooks/journals require page_document instead. The host
+    supplies the core theme and page_fragment_css() for the rendered fragment.
+    """
+    return "".join(_page_block(block, depth=1, static_only=True)
+                   for block in _blocks(blocks, 0))
+
+
+def page_fence_html(source: str) -> str:
+    """Strict JSON list of existing static page blocks for Markdown delegation."""
+    if not isinstance(source, str):
+        raise ValueError("page fence must be JSON text")
+    try:
+        if len(source.encode("utf-8")) > 256 * 1024:
+            raise ValueError("page fence exceeds 256 KiB")
+    except UnicodeError as exc:
+        raise ValueError("page fence must be UTF-8") from exc
+
+    def pairs(items):
+        result = {}
+        for key, value in items:
+            if key in result:
+                raise ValueError(f"duplicate page JSON key: {key}")
+            result[key] = value
+        return result
+
+    def invalid_number(value):
+        raise ValueError(f"invalid page number: {value}")
+
+    def finite_float(text):
+        value = float(text)
+        if not math.isfinite(value):
+            invalid_number(text)
+        return value
+
+    try:
+        blocks = json.loads(source, object_pairs_hook=pairs, parse_constant=invalid_number,
+                            parse_float=finite_float)
+    except (RecursionError, json.JSONDecodeError) as exc:
+        raise ValueError("invalid page JSON") from exc
+    return page_fragment(blocks)
+
+
+_PAGE_FRAGMENT_CSS = ".ui-kv{display:grid;grid-template-columns:max-content 1fr;gap:.25rem var(--ui-space)}.ui-kv dt{color:var(--ui-muted)}.ui-kv dd{margin:0}.ui-badges .ui-tag{margin-right:.25rem}"
+
+def page_fragment_css(fragment: str) -> str:
+    """Only the existing styles needed by page blocks in this fragment.
+
+    Append to core_css(theme). No script, imports, storage or theme override.
+    """
+    css = _PAGE_FRAGMENT_CSS
+    if "data-ui-tabs" in fragment:
+        css += tabs_css()
+    if "data-ui-choices" in fragment or "ui-stats" in fragment:
+        css += css_source("records.css")
+    if "data-ui-progress" in fragment:
+        css += css_source("busy.css")
+    return css
 
 
 def _raise(message: str) -> Any:
@@ -2661,7 +2765,8 @@ def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = N
     ``{"schema", "title", "theme"?, "description"?, "icon"?, "favicon"?, "blocks": [...]}``. Blocks are ``heading``,
     ``text`` (paragraphs; ``muted``), ``output`` (preformatted), ``table`` (headers, rows, caption), ``card`` /
     ``section`` (title, text, nested blocks), ``links``, ``image``, ``kv`` (key–value rows), ``badges``
-    (``{text, status: pass|fail}``), ``tabs`` (2..8 ``{label, blocks}`` switched by radios without a script — e.g.
+    (``{text, status: pass|fail}``), ``stats`` (items [label, value, optional hint]),
+    ``progress`` (id, label, value, maximum, shape), ``details`` (summary, open, nested blocks), ``tabs`` (2..8 ``{label, blocks}`` switched by radios without a script — e.g.
     🎞 GIF demo / 🧩 features; optional ``id`` when two tabs blocks on a page are identical) and ``runbook`` (🔬 a verification
     guide, see ``runbook_html``: the only block that brings scripts, ui.js's copy buttons and records.js). Text is never HTML; links and images are relative paths or HTTPS. The theme is one
     of ours, ``auto`` or a brand registered with ``theme_css`` (its CSS is appended when registered in this process);
@@ -2690,10 +2795,9 @@ def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = N
     body.append("</main>")
     css = core_css(theme if theme in THEMES or theme in CANDIDATE_THEMES or theme == AUTO_THEME else "modern")
     css += _REGISTERED_THEME_CSS.get(theme, "") + (layout_presets_css(layouts) if layouts is not None else "")
-    css += ".ui-kv{display:grid;grid-template-columns:max-content 1fr;gap:.25rem var(--ui-space)}.ui-kv dt{color:var(--ui-muted)}.ui-kv dd{margin:0}.ui-badges .ui-tag{margin-right:.25rem}"
-    css += _TABS_CSS if 'data-ui-tabs' in "".join(body) else ""
+    css += page_fragment_css("".join(body))
     if "data-ui-choices" in "".join(body):   # 🔬 a runbook: its CSS, the copy buttons and records.js (drafts, states, filters, the pulldown)
-        css += (css_source("records.css") + ".ui-ran summary{cursor:pointer}.ui-ran pre{max-height:24rem;overflow:auto}"
+        css += (".ui-ran summary{cursor:pointer}.ui-ran pre{max-height:24rem;overflow:auto}"
                 # 🧭 layout side (olnm's guide): the pulldowns in a sticky column beside the steps; one column on a phone
                 ".ui-runbook[data-layout=side]{display:grid;grid-template-columns:272px minmax(0,1fr);gap:24px;align-items:start}"
                 ".ui-runbook-side{position:sticky;top:16px}.ui-runbook-side .ui-card{margin:0}.ui-runbook-side label{display:block;margin-top:8px}"

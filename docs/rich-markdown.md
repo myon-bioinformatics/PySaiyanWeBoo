@@ -1,0 +1,84 @@
+# Rich Markdown composition
+
+Use the existing producers and explicit Markdown delegation. This example is
+not another layout, Markdown, chart, cache or browser engine. All values in the
+sample are synthetic, not measurements or CI status.
+
+| Fence | Canonical owner | Existing implementation |
+| --- | --- | --- |
+| `ascii-flow` | ascii_artist | card flow, arrows, alignment |
+| `ascii-axis` | ascii_artist | number line, intervals, endpoints, markers |
+| `dragowing-figure` | DRAgoWing | bar, series, matrix, graph/spine |
+| `pswb-blocks` | PySaiyanWeBoo | page blocks, stats, progress, card, details, tabs |
+| Ordinary Markdown | markdown | prose, headings, lists, tables, existing syntax |
+
+`examples/rich_markdown.py` is caller-side composition only. Put canonical
+checkouts on `PYTHONPATH` (including this repo); do not copy the implementations.
+
+```sh
+export PYTHONPATH=.:../markdown:../ascii_artist:../DRAgoWing
+python -S examples/rich_markdown.py --source > report.md
+python -S examples/rich_markdown.py --input report.md > report.html
+python -S examples/rich_markdown.py --input - < report.md > report.html
+python -S examples/rich_markdown.py --interactive > report-3d.html
+```
+
+The static page uses DRAgoWing's pinned SVG renderer from its checkout and
+needs no JavaScript. The interactive variant deliberately opts into the
+existing Plotly script and 3D graph; it needs that browser runtime. A plain
+Markdown viewer displays these fenced JSON blocks as code. Existing math
+syntax is not extended into a new typesetting engine. A supported renderer
+must be explicitly registered by the host.
+
+Storage is independent: pass the Markdown string directly, read a file or
+stdin, or use QueRyu's existing verified temporary compression:
+
+```python
+from queryu import temporary_compressed
+# source is Markdown; render_rich_markdown is the composition function in the example.
+with temporary_compressed() as cache:
+    cache.write(source.encode('utf-8'))
+    with cache.restore() as raw:
+        html = render_rich_markdown(raw.read().decode('utf-8'))
+```
+
+PSWB's static page blocks reuse their existing validation and HTML helpers.
+Only the host can register a renderer. The document cannot choose a Python
+import, executable code, raw HTML or an arbitrary Plotly specification.
+Script-dependent runbooks/journals require their existing page host. Progress
+and tab IDs should be unique within a document.
+
+The integration test uses the actual, test-only fixed source files from
+Markdown, ascii_artist, DRAgoWing and QueRyu and compares the same document
+rendered from a string, TemporaryFile and verified cache. The DRAgoWing PR
+revision is a candidate test input, not an adopted runtime vendor lock.
+CI checks the exact Git blob for each staged file and exercises 3.12/3.15.
+
+The host repository already vendors `cli_args.py` for **test-side** command
+construction. The integration regression imports it from `tests/support.py`
+and uses `run_cli(..., python_options=("-I", "-S"))` for the isolated
+subprocess plus `run_cli(..., python_options=("-S",))` for the published
+one-liners. Tests compare `--source`, `--input -` (UTF-8 stdin) and
+`--input FILE` (including a filename with spaces and Japanese characters).
+These calls preserve the original command's exit-code, stderr and stdout
+contract; no local `subprocess.run` wrapper, shell or extra runtime import.
+
+This reuses the existing tested vendor at the SHA already recorded in
+`vendor.lock.json`; there is no reason to repin solely to call `run_cli()`.
+If a future requirement needs a CLI-args API missing from that pin, update the
+approved vendor source and its recorded blob/license proof together, then
+retest the real consumers instead of maintaining a second argument parser.
+
+DOM/HTML/SVG contract checks are not a screenshot comparison or 3D browser run.
+
+## HTML observations and acceptance tests
+
+The shared integration test delegates static HTML observations (selectors, text,
+attributes, chart counts and script presence) to BlueProbe's `HtmlTree`, and
+uses xprobe's `boundary_cases` / `run_cases` for caller-defined expectations,
+including escaped hostile text and invalid input to each registered renderer.
+There is no local HTMLParser subclass. XML well-formedness remains with
+ElementTree. BlueProbe is an observer, not a full HTML5 validator; xprobe is
+not a browser or a sandbox. BrowserTestKit is the owner for actual rendering,
+layout and interaction checks. Only test-only source blobs are staged; no
+new runtime import or adopted vendor entry is introduced.

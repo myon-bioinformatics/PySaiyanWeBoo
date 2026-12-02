@@ -683,6 +683,37 @@ every string escaped and every link relative or HTTPS, with a brand theme (`them
 (`layouts=`). `python -S pysaiyanweboo.py --example page` prints a spec; `--page spec.json [--brand brand.json --layouts
 page-layouts.json]` renders it from the shell or Node, so a report script owns only its data. 🏠 `--repository OWNER/REPO`
 puts the way back first (🏠 portfolio · 🐙 GitHub); `add_back_nav(page, "OWNER/REPO")` gives a page built some other way the same nav.
+### Rich Markdown: existing UI blocks, not a new renderer
+
+`page_fragment(blocks)` renders the existing static `pswb-page/1` block list
+without a document wrapper. The `stats`, `progress` and `details` blocks delegate
+to `stat_tiles`, `progress_html` and `details`; ordinary cards, sections, tables,
+links and CSS-only tabs still use the same page renderer. Full `page_document`
+also accepts these new block kinds. Script-dependent runbooks and journals are
+not accepted inside static fragments.
+
+```python
+import json
+import pysaiyanweboo as ui
+from markdown import code_block, markdown_to_html
+
+blocks = [{"type":"stats", "items":[["全体",24],["成功",21],["残り",3]]},
+          {"type":"progress", "id":"done", "label":"処理状況", "value":21, "maximum":24}]
+source = code_block(json.dumps(blocks, ensure_ascii=False), "pswb-blocks")
+body = markdown_to_html(source, fence_renderers={"pswb-blocks":ui.page_fence_html})
+page = ui.render_document(trusted_html=ui.card(trusted_html=body),
+                          css=ui.core_css() + ui.page_fragment_css(body))
+```
+
+The host registers trusted callbacks explicitly; JSON cannot specify code,
+imports, CSS or HTML. Progress IDs and tab IDs should be unique in the host
+document. The static fragment needs no JS. `page_fragment_css()` adds only
+existing page/block styles (no copied CSS). Keep the numerical/graph layouts
+with DRAgoWing and the diagram schema with ascii_artist; Markdown is a
+delegation/transport layer. See [rich Markdown composition](docs/rich-markdown.md)
+for a combined example with the earlier card flow, number line, bar charts and
+spine graphs. No new Pages route or runtime dependency.
+
 📘 `--page docs/guide.page.json --site _site [--repository OWNER/REPO]` (`guide_site`) builds a repository's whole guide as the Pages workflow does — `index.html` and `guide.page.json`, the 🧩 機能全一覧 from the repository's own module unless `--features` / `--features-config` name others (`feature_modules`; `--features -` for none), 🤖 the `run: true` steps run, 📲 the home-screen icons when the icon is there — so a laptop builds what CI publishes. `guide_inputs(root)` reads the words the repository gives the Pages workflow (`guide_page`, `guide_assets`, `guide_brand`, `guide_features`, `guide_features_config`, `guide_dir`, `guide_hosted_modules`), so `guide_site(site=…, **guide_inputs())` copies the same assets and ♻️ brand icons (CaChereCyCle's `sync`) in and builds the same guide; BrowserTestKit's `evidence_gif.py --guide` records it.
 🧪 `--overlay report|strict --output-dir DIR` (`guide_site(…, overlay=DIR)`) lays the guide's 型 (`guide_model`: the icon, title, description and badges, the tabs 🧩 · 🔬 · 🎞 then the rest, 🧩 opening with 📥 取得 · ▶️ 実行 then the repository's own sections, the links — placed the same for every repository; `guide_site` sorts the tabs and 🧩's sections that way) over the built guide in Chromium at 360 and 1280 px (`page_overlay`) and writes `overlay-<width>.png` (🟩 lies on it · 🟥 off) and `overlay.md`: 🌐 the language, 🧱 the order, 🏷 the words as shown, 📐 each box beyond 8 px, and 💥 two parts of the 実物 that lie on each other (the children of one parent in the flow; a bar fixed or sticky over the page is the hit test's). `overlay_frame(page)` reads a page already open in Playwright (one whose Python a stand-in answers, a case chosen first) and `overlay_collisions(frame["groups"])` says ①. `strict` exits 1 where they part (the Pages workflow on a pull request), `report` only says so (on `main`). `name_overlay(name, page)` checks that a page's `<title>` holds its one name and its heading is it (every component page's `COMPONENTS` title, a 🧰 card).
 
