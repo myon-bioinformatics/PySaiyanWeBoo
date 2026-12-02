@@ -351,7 +351,7 @@ exactly and mosaicked from the original (pixels equal to Python's), Base64 and c
 differences from the originals: wrapped text breaks at the same places in every browser and in Python, so the Japanese dictionary of `Intl.Segmenter` is not used (a Han or Hiragana character stands alone, Katakana runs
 together; Latin, Hangul, emoji and the rest follow ICU, checked against it on every assigned code point and on 120,000 random strings); text is measured with the installed fonts in the page and with a fixed width estimate
 (0.65 em for printable ASCII, 1 em otherwise) in Python and the command line; the clock's hands use fdlibm's sine and cosine written out in both languages, so the SVG text does not depend on the engine; a text stamp's
-name takes twelve characters, not twelve UTF-16 units; JSON is read as JavaScript reads it (every number a double). Not absorbed: the slides and PPTX tools, the pixel-art tools and Ironmate's own shelf dialog (the clipboard
+name takes twelve characters, not twelve UTF-16 units; JSON is read as JavaScript reads it (every number a double). The procedural pixel-grid generator (`pixel_grid_render`), photo-to-grid converter (`photo_grid_convert`), strict clipboard ingress (`studio_ingress_*`), PNG/Base64 size estimator (`image_size_estimate`), and candidate selection (`image_select_quality`) are absorbed here as well; PPTX/XLSX authoring tools remain in Ironmate (the clipboard
 shelf is `examples/clipboard-shelf.html`). BTK adapters: `pswb-image-studio`, `pswb-image-stamp`.
 
 curl import: `parse_curl(text)` reads a curl command (the editor's subset: `-X -H -d --data-urlencode -u -G -I -A -e --url`, quoting, line continuations,
@@ -605,7 +605,7 @@ uses `http://127.0.0.1:8000/examples/...` (`--url` overrides it); the page viewe
 
 `pysaiyanweboo.EXAMPLES["flutter-pages"]` (`--example flutter-pages`) lists the representative flutter_navigation_basic pages by emoji
 (route table + published URL), and `tools/capture_matrix.py` turns BrowserTestKit captures and
-Ironmate's comparison sheet into a static viewer opened by emoji. See [capture matrix](docs/capture-matrix.md).
+BrowserTestKit's comparison sheet (`btk-browser-matrix/1`, or legacy `ironmate-browser-matrix/1`) into a static viewer opened by emoji. See [capture matrix](docs/capture-matrix.md).
 Its tile layout switches live between presets (8px grid, compact, device width, wide); see [layout presets](docs/layout-presets.md)
 for the JSON, the CSS generator (Python; Node reaches it through `vendor/py_launch.cjs`) and the sweep that lists every preset that holds.
 
