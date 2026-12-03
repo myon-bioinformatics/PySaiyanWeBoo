@@ -13260,6 +13260,12 @@ def pylab_html(*, sources: str, module: str, pyodide: str, presets: Sequence[Map
     grid of equal cells (its value or input at the foot of its cell, so one row's fields line up however its names wrap), so a case
     with more tanks or pipes adds cells, not a new layout.
 
+    A knob may opt into a native slider with ``control: "range"``, finite
+    inclusive min/max, a positive step and an optional text unit. The entire
+    range and its current value must align with that step (at most 10000 steps).
+    A slider previews its value while dragging and calls retune only on change;
+    the Worker result remains authoritative. Ordinary number inputs are unchanged.
+
     The module's functions: ``load(text)`` (📜 the definition: a preset, typed, or a file), ``tick(n)`` (⏭; ▶️ every ``interval_ms`` while the lab is
     shown), ``reset()`` 🔄, ``view(dims, focus)`` (🧊 2D / 3D and 🎯 an item; None keeps either), ``retune(index, value)`` 🎛, ``pick(seed)`` 🎲 and
     ``stimulate(item, 1)`` ⚡. A knob's ``min`` / ``max`` (inclusive, optional) become the input's own; a value the module refuses (an error)
@@ -13311,7 +13317,8 @@ _CSS["pylab.css"] = ("@layer components{.ui-pylab{display:grid;gap:8px}.ui-pylab
                      ".ui-pylab-row{display:flex;flex-wrap:wrap;gap:8px;align-items:end}.ui-pylab-row label{display:grid;gap:8px}"
                      ".ui-pylab-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(144px,1fr));gap:8px}.ui-pylab-grid:empty{display:none}"
                      ".ui-pylab-grid>*{display:grid;grid-template-rows:1fr auto;gap:8px;min-width:0;overflow-wrap:anywhere}.ui-pylab [data-pylab-knobs] input{width:100%;box-sizing:border-box}"
-                     ".ui-pylab [data-pylab-gauges] b{font-variant-numeric:tabular-nums}.ui-pylab textarea{width:100%;box-sizing:border-box;font-family:ui-monospace,monospace}"
+                     ".ui-pylab [data-pylab-gauges] b,.ui-pylab [data-pylab-range-value]{font-variant-numeric:tabular-nums}"
+                     ".ui-pylab [data-pylab-range-value]{text-align:end}.ui-pylab textarea{width:100%;box-sizing:border-box;font-family:ui-monospace,monospace}"
                      ".ui-pylab-figures{display:grid;gap:8px}.ui-pylab-figures>div{width:100%;min-height:320px}"
                      ".ui-pylab pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}}")
 _JS["pylab.js"] = r"""/* PSWB pylab: 🐍 a Python module that Pyodide runs in a worker answers the page as JSON — Plotly figures, a status, details, items, knobs
@@ -13345,8 +13352,35 @@ export function bindPylab(root, {pythonRoom, Worker = globalThis.Worker} = {}) {
     paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)", font: {...figure.layout?.font, color: getComputedStyle(el).color},
     xaxis: {...figure.layout?.xaxis, gridcolor: "rgba(128,128,128,.3)"}, yaxis: {...figure.layout?.yaxis, gridcolor: "rgba(128,128,128,.3)"}},
     {responsive: true, displaylogo: false});                     // 🎨 the page's own ink on a clear ground (light and dark themes)
+  function rangeKnob(knob) {
+    const {control = "number", index, label, min, max, step, value, unit = ""} = knob;
+    if (control === "number") return false;
+    const count = (max - min) / step, position = (value - min) / step;
+    const aligned = n => Number.isFinite(n) && Math.abs(n - Math.round(n)) <= 1e-8;
+    if (control !== "range" || !Number.isSafeInteger(index) || index < 0 ||
+        typeof label !== "string" || !label.trim() || typeof unit !== "string" || unit.length > 32 ||
+        ![min, max, step, value].every(Number.isFinite) || !(max > min && step > 0) ||
+        value < min || value > max || count < 1 || count > 10000 || !aligned(count) || !aligned(position))
+      throw new Error("Invalid pylab range knob");
+    return true;
+  }
+  function rangeReadout(field, value) {
+    const input = field.lastChild, out = field.children[field.children.length - 2];
+    out.textContent = String(value) + (input.dataset.unit ? " " + input.dataset.unit : "");
+  }
+  function restoreKnob(field, value) {
+    const input = field.lastChild;
+    input.value = value;
+    if (input.type === "range") {
+      delete input.dataset.editing;
+      rangeReadout(field, input.value);
+    }
+  }
   function show(json) {                                            // 🐍 every call answers the same JSON
     const v = JSON.parse(json), figures = $("figures"), item = $("item"), knobs = $("knobs"), gauges = $("gauges");
+    // Native range inputs silently clamp/round invalid definitions. Reject the
+    // provider response before updating any displayed data instead.
+    const ranges = v.knobs.map(rangeKnob);
     while (figures.children.length < v.figures.length) figures.append(Object.assign(document.createElement("div"), {role: "img"}));
     while (figures.children.length > v.figures.length) figures.lastChild.remove();
     v.figures.forEach((figure, i) => { figures.children[i].ariaLabel = figure.layout?.title?.text || "figure " + (i + 1); plot(figures.children[i], figure); });
@@ -13362,22 +13396,43 @@ export function bindPylab(root, {pythonRoom, Worker = globalThis.Worker} = {}) {
     }
     held.forEach(([, , now], i) => { gauges.children[i].lastChild.textContent = String(now); });
     item.value = v.focus ?? "";
-    const key = JSON.stringify(v.knobs.map(({index, label, min, max}) => [index, label, min, max]));
+    const key = JSON.stringify(v.knobs.map(({index, label, min, max, control, step, unit}) =>
+      [index, label, min, max, control ?? "number", step, unit]));
     if (knobs.dataset.key !== key) {                               // 🎛 one input per coefficient the module offers
       knobs.dataset.key = key;
-      knobs.replaceChildren(...v.knobs.map(({index, label, min, max}) => {
+      knobs.replaceChildren(...v.knobs.map(({index, label, min, max, step, unit}, i) => {
         const field = document.createElement("label"), input = Object.assign(document.createElement("input"),
-          {className: "ui-input", type: "number", step: "any"});
-        if (Number.isFinite(min)) input.min = min;                 // 🎚 a knob with a range: the browser says so before Python does
+          {className: "ui-input", type: ranges[i] ? "range" : "number", step: ranges[i] ? String(step) : "any"});
+        if (Number.isFinite(min)) input.min = min;
         if (Number.isFinite(max)) input.max = max;
-        input.onchange = () => { if (input.reportValidity() && Number.isFinite(input.valueAsNumber)) act("retune", index, input.valueAsNumber); };
-        field.append("🎛 " + label, input);
+        if (ranges[i]) {
+          const out = document.createElement("span");
+          out.setAttribute("data-pylab-range-value", "");
+          input.dataset.unit = unit ?? "";
+          field.append("🎛 " + label, out, input);
+          input.oninput = () => {
+            input.dataset.editing = "true";
+            rangeReadout(field, input.value);
+          };
+          input.onblur = () => {
+            if (input.dataset.editing) restoreKnob(field, knobValues[i]);
+          };
+        } else field.append("🎛 " + label, input);
+        input.onchange = () => {
+          if (ranges[i]) {
+            delete input.dataset.editing;
+            rangeReadout(field, input.value);
+          }
+          if (input.reportValidity() && Number.isFinite(input.valueAsNumber)) act("retune", index, input.valueAsNumber);
+        };
         return field;
       }));
     }
     v.knobs.forEach(({value}, i) => {                              // the module's value is the truth (a refused one goes back)
-      const input = knobs.children[i].lastChild;
-      if (input !== document.activeElement || !input.checkValidity()) input.value = value;
+      const field = knobs.children[i], input = field.lastChild;
+      if (ranges[i]) {
+        if (!input.dataset.editing) restoreKnob(field, value);
+      } else if (input !== document.activeElement || !input.checkValidity()) input.value = value;
     });
     knobValues = v.knobs.map(({value}) => value);
   }
@@ -13404,7 +13459,7 @@ export function bindPylab(root, {pythonRoom, Worker = globalThis.Worker} = {}) {
       if (!room.ready || !ready || name === "load") restart(pylabError(error));
       else {                                                       // 🎛 a refused value: the knobs show what the module still holds
         $("status").textContent = pylabError(error);
-        knobValues.forEach((value, i) => { const input = $("knobs").children[i]?.lastChild; if (input) input.value = value; });
+        knobValues.forEach((value, i) => { const field = $("knobs").children[i]; if (field?.lastChild) restoreKnob(field, value); });
       }
     })
       .finally(() => { waiting--; busy(); });
