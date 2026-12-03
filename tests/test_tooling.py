@@ -1967,7 +1967,10 @@ def test_locked_baseline_runs_automatically_without_candidate_snapshot():
     assert "strategy" not in job
     setup_node = next(s for s in job["steps"] if s.get("uses", "").startswith("actions/setup-node@"))
     assert setup_node["with"]["node-version"] == "26"
-    assert ci["jobs"]["tooling"]["strategy"]["matrix"]["node-version"] == ["26", "latest"]
+    tooling = ci["jobs"]["tooling"]
+    assert "strategy" not in tooling  # One writer for the canonical evidence artifacts.
+    tooling_node = next(step for step in tooling["steps"] if step.get("uses", "").startswith("actions/setup-node@"))
+    assert tooling_node["with"]["node-version"] == "26"
     steps = job["steps"]
     assert not any("vendor_sync.py promote" in s.get("run", "") for s in steps)
     assert not any("vendor_sync.py update" in s.get("run", "") for s in steps)
