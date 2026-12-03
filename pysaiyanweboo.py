@@ -7300,10 +7300,9 @@ def pager_html(count: int, *, variant: str = "arrows", index: int = 0, label: st
         if name == "page":
             return f'<output {tag} aria-live="polite">{index + 1}/{count}</output>'
         if name == "dots":
-            # Hidden pager faces are empty; pagerSet builds dots only if that face is selected.
-            return (f'<span {tag} data-ui-pager-word="{page}">' + ("".join(
+            return (f'<span {tag} data-ui-pager-word="{page}">' + "".join(
                 f'<button type="button" data-ui-pager-to="{i}" aria-label="{page} {i + 1}" title="{page} {i + 1}"'
-                + (' aria-current="page">●' if i == index else ">○") + "</button>" for i in range(count)) if variant == "dots" else "") + "</span>")
+                + (' aria-current="page">●' if i == index else ">○") + "</button>" for i in range(count)) + "</span>")
         off = " disabled" if count < 2 else ""
         if name == "slider":
             return f'<input type="range" {tag} min="1" max="{top}" step="1" value="{index + 1}" aria-label="{page}"{off}>'
@@ -7343,7 +7342,7 @@ export function pagerSet(el,index=Number(el.dataset.uiPagerIndex)||0,count=Numbe
  count=Math.max(1,Math.trunc(count));index=pagerIndex(0,count,index);const wrap="uiPagerWrap"in el.dataset;el.dataset.uiPagerIndex=index;el.dataset.uiPagerCount=count;
  for(const b of el.querySelectorAll("[data-ui-pager-go]"))b.disabled=pagerIndex(index,count,b.dataset.uiPagerGo,wrap)===index;
  for(const o of el.querySelectorAll('output[data-ui-pager-part="page"]'))o.textContent=`${index+1}/${count}`;
- for(const dots of el.querySelectorAll('[data-ui-pager-part="dots"]')){if(el.dataset.uiPager!=="dots")continue;const word=dots.dataset.uiPagerWord||"Page";
+ for(const dots of el.querySelectorAll('[data-ui-pager-part="dots"]')){const word=dots.dataset.uiPagerWord||"Page";
   while(dots.children.length<count)dots.append(Object.assign(document.createElement("button"),{type:"button"}));
   while(dots.children.length>count)dots.lastElementChild.remove();
   [...dots.children].forEach((d,i)=>{d.dataset.uiPagerTo=i;d.textContent=i===index?"●":"○";d.title=`${word} ${i+1}`;d.setAttribute("aria-label",d.title);
