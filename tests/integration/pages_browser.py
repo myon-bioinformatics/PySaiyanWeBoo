@@ -2431,7 +2431,13 @@ class StudyBrowserTests(unittest.TestCase):
                                 {"index": 1, "choice": 0, "state": "wrong"},
                                 {"index": 2, "choice": None, "state": "unanswered"},
                             ])
-                            expect(page.locator("#ui-study-second .ui-progress-text")).to_have_text("0 / 1")
+                            single = page.locator("#ui-study-second")
+                            expect(single.locator(".ui-progress-text")).to_have_text("0 / 1")
+                            expect(single.locator("[data-study-nav], [data-ui-pager]")).to_have_count(0)
+                            single.locator("input[type=radio]").nth(1).check()
+                            single.locator("[data-study-grade]").click()
+                            self.assertEqual(page.evaluate("window.studyResult.id"), "second")
+                            self.assertEqual(page.evaluate("window.studyResult.correct"), 1)
                             root.locator("[data-study-wrong]").check()
                             expect(root.locator("[data-study-nav]")).to_be_hidden()
                             expect(cards.nth(0)).to_be_hidden()

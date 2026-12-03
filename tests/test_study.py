@@ -1,6 +1,6 @@
 """Regression tests for the generic study component, no domain data."""
 import copy
-import re
+from html.parser import HTMLParser
 
 import pytest
 
@@ -31,7 +31,7 @@ def test_study_page_and_component_share_question_markup():
     parts = ui.component_parts("study", SPEC)
     assert parts["html"] == html and "function bindStudy" in parts["js"]
     assert "function pagerSet(" in parts["js"]
-    assert "data-ui-pager=\"slider\"" in html
+    assert "data-ui-pager=" not in html and "data-study-nav" not in html
     assert "min-height:44px" in parts["css"]
     page = ui.page_document({"schema": ui.PAGE_SCHEMA, "title": "Example", "blocks": [
         {"type": "study", **SPEC}]})
@@ -67,7 +67,18 @@ def test_study_page_size_is_optional_and_does_not_hide_static_questions():
     assert html.count('class="ui-card ui-study-card"') == 2
     assert 'data-study-nav hidden' in html
     assert 'data-ui-pager-count="2"' in html
-    assert 'data-study-next' not in html and 'data-study-page' not in html
+    class AttrNames(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.names = set()
+
+        def handle_starttag(self, tag, attrs):
+            self.names.update(name for name, _ in attrs)
+
+    attrs = AttrNames()
+    attrs.feed(html)
+    assert "data-study-page-size" in attrs.names
+    assert attrs.names.isdisjoint({"data-study-next", "data-study-prev", "data-study-page"})
     assert 'data-study-empty hidden' in html
     page = ui.page_document({"schema": ui.PAGE_SCHEMA, "title": "Example", "blocks": [
         {"type": "study", **SPEC, "page_size": 1}]})

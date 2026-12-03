@@ -2405,16 +2405,19 @@ def study_html(spec: Any) -> str:
                      f'<p><strong>正解: {chr(65+q["answer"])}. {escape(q["choices"][q["answer"]])}</strong></p>'
                      f'{_study_paragraphs(q["explain"])}{bound}</details></article>')
     gauge = progress_html("回答済み", id=key + "-progress", value=0, maximum=len(cards))
-    pager = pager_html(max(1, -(-len(cards) // data["page_size"])), variant="slider",
-                       label="問題の移動", words={"page": "表示範囲"}, id=key + "-pager")
+    pages = -(-len(cards) // data["page_size"])
+    navigation = ""
+    if pages > 1:
+        pager = pager_html(pages, variant="slider", label="問題の移動",
+                           words={"page": "表示範囲"}, id=key + "-pager")
+        navigation = '<div data-study-nav hidden>' + pager + '</div>'
     return (f'<section class="ui-study ui-panel" id="{key}" data-ui-study data-study-page-size="{data["page_size"]}" aria-labelledby="{key}-title">'
             f'<h2 id="{key}-title">{escape(data["title"])}</h2>'
             f'<div data-study-controls hidden>{gauge}<button type="button" data-study-grade>採点</button>'
             '<label><input type="checkbox" data-study-wrong disabled> 誤答のみ</label>'
             '<p data-study-score role="status"></p></div>' + "".join(cards)
             + '<p data-study-empty hidden role="status">表示する問題はありません。</p>'
-            '<nav data-study-nav hidden aria-label="問題の移動">' + pager + '</nav>'
-            '<p class="ui-muted">この演習での正解は習得確定を意味しません。</p></section>')
+            + navigation + '<p class="ui-muted">この演習での正解は習得確定を意味しません。</p></section>')
 
 
 def study_css() -> str:
@@ -2451,7 +2454,7 @@ export function bindStudy(root=document){
       return count;
     };
     const size=Number(set.dataset.studyPageSize),nav=set.querySelector("[data-study-nav]");
-    const pager=nav.querySelector("[data-ui-pager]"),empty=set.querySelector("[data-study-empty]");
+    const pager=nav?.querySelector("[data-ui-pager]"),empty=set.querySelector("[data-study-empty]");
     let page=0;
     const filter=()=>{
       const eligible=cards.filter(card=>!wrong.checked||card.dataset.studyState==="wrong");
@@ -2460,10 +2463,10 @@ export function bindStudy(root=document){
       const shown=eligible.slice(page*size,(page+1)*size),visible=new Set(shown);
       for(const card of cards)card.hidden=!visible.has(card);
       // Pager owns navigation, bounds, labels and accessibility. Study only filters the cards.
-      pagerSet(pager,page,Math.max(1,pages));
-      empty.hidden=eligible.length!==0;nav.hidden=pages<=1;
+      if(pager){pagerSet(pager,page,Math.max(1,pages));nav.hidden=pages<=1}
+      empty.hidden=eligible.length!==0;
     };
-    pager.addEventListener("ui-pager",event=>{page=event.detail.index;filter()});
+    pager?.addEventListener("ui-pager",event=>{page=event.detail.index;filter()});
     const clear=()=>{
       const wasFiltered=wrong.checked;wrong.checked=false;wrong.disabled=true;score.textContent="";
       for(const card of cards){delete card.dataset.studyState;card.querySelector("[data-study-result]").hidden=true}
