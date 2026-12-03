@@ -17,6 +17,27 @@ import markdown as md
 import pysaiyanweboo as ui
 
 
+def matrix_panel():
+    """Caller-side composition of exact and approximate arrays, not a new renderer."""
+    from pythlib.matrix_factors import (identity_matrix, matrix_approximation,
+                                        matrix_approximation_view)
+    identity = identity_matrix(3)
+    source = [[1, 2, 3], [2, 4, 6], [3, 6, 9.05]]
+    trial = matrix_approximation(source, rank=1, max_abs_error=0.1)
+    view = matrix_approximation_view(source, trial)
+    if not view["accepted"]:
+        raise ValueError("example approximation exceeds its declared budget")
+    approx = view["approximation"]
+    return aa.make_figure("panel", title="標準基底と近似行列", columns=2,
+        figures=[
+            aa.make_figure("grid", title="単位行列", matrix=identity,
+                colors=dw.matrix_colors(identity, color_range=[0, 1]), show_values=True),
+            aa.make_figure("grid", title="低ランク近似", matrix=approx,
+                colors=dw.matrix_colors(approx, color_range=[0, 10])),
+        ], formula="A ≈ UᵣΣᵣVᵣᵀ",
+        caption=f"架空データ。rank={view['rank']} · 最大絶対誤差 {view['max_abs_error']:.6g}。原本は別に保持。")
+
+
 def sample_markdown(*, interactive=False):
     """One synthetic example of the earlier diagrams and the new UI blocks."""
     summary = [{"type": "card", "title": "処理状況", "blocks": [
@@ -116,6 +137,7 @@ def sample_markdown(*, interactive=False):
         "## 折れ線と欠損値",
         dw.figure_markdown("series", x=[0, 1, 2, 3], y=[0, 1, None, 2]),
         "## 同じ配列から文字・セル・数値図", aa.figure_markdown(grid),
+        "## 基底と近似", aa.figure_markdown(matrix_panel()),
         "## ヒートマップ",
         dw.figure_markdown("matrix", x=[0, 1, 2], y=[0, 1, 2], z=rows),
         *(["## 高さの3D投影", dw.figure_markdown("grid-height", matrix=rows, connect=True)]

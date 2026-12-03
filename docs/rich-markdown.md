@@ -16,7 +16,7 @@ an illustration of roles, not a measured dependency graph.
 checkouts on `PYTHONPATH` (including this repo); do not copy the implementations.
 
 ```sh
-export PYTHONPATH=.:../markdown:../ascii_artist:../DRAgoWing
+export PYTHONPATH=.:../markdown:../ascii_artist:../DRAgoWing:../PythDRagoras
 python -S examples/rich_markdown.py --source > report.md
 python -S examples/rich_markdown.py --input report.md > report.html
 python -S examples/rich_markdown.py --input - < report.md > report.html
@@ -50,8 +50,8 @@ and tab IDs should be unique within a document.
 
 The integration test uses the actual, test-only fixed source files from
 Markdown, ascii_artist, DRAgoWing and QueRyu and compares the same document
-rendered from a string, TemporaryFile and verified cache. The ascii_artist generic figure API is checked at merged commit `7e8d434a719839a12ed61ccfe837d012eb9a20ba` (blob `4c935bd5aa8e1b90fe717ce1c90ceb2624b2848f`).
-DRAgoWing is pinned at `7897bc7712c90a02a62e9b86fd8482e6f30f74ac` with its corresponding plotly_min blob; Markdown retains its existing test-only snapshot. CI checks the
+rendered from a string, TemporaryFile and verified cache. The ascii_artist generic figure API is checked at merged commit `fd3e60c8b65e0815e6b0577d5f5d809a28e69129` (blob `68e8d49842d2f7e1895efa459c9705218e94a746`).
+DRAgoWing is pinned at `13b50e4c51632b8f0af7391bb2cf2b884bf20ba8` with its corresponding plotly_min blob; Markdown retains its existing test-only snapshot. CI checks the
 exact Git blob for each staged file and exercises 3.12/3.15. No new runtime vendor.
 The example registers one ascii_artist figure callback instead of separate flow
 and axis callbacks; ascii_artist continues to own its independent producer APIs.
@@ -156,3 +156,7 @@ position into the same contract. The sample and DOM checks are synthetic.
 ## Numeric array composition and approximation
 
 The existing rich Markdown example now generates one grid and uses its actual matrix for ASCII/cells, heatmap and the optional 3D height graph. The existing dual-runtime regression exercises merged PythDRagoras #109, TalkCompress #258 and CCCC #47 using exact commit and blob checks in ci.yml. It preserves the exact source figure and numeric packet, stores the optional SVD factor record separately, validates the measured reconstruction error and rejects a corrupt cache and an over-budget approximation. It renders restored arrays through the original producers; no new solver, codec, cache, HTML parser, public page or workflow. This is a 3D coordinate spec/HTML host contract, not browser-rendered voxel evidence. The numerical packet encodes binary64, not arbitrary JSON types; shape and display metadata remain in the original figure.
+
+### Standard basis and approximation panels
+
+The existing report now calls PythDRagoras #112 `identity_matrix` / `matrix_approximation_view`, DRAgoWing #134 `matrix_colors` and ascii_artist #145 `panel`. The identity and approximate grids are ordinary figures; no separate numerical solver, equation renderer or page. Formula is plain Unicode text and the original remains authoritative. The integration also round-trips the same integer matrix through explicit 4/6/12-bit TalkCompress #261 packets and CCCC #50's existing cache and 16/64-symbol spells. SHA pins and blobs are in the same existing CI lane. Tests observe real HTML cell coordinates, values and colors, not screenshot or 3D browser equivalence.

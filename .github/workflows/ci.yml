@@ -79,18 +79,18 @@ jobs:
             curl -fsSLo "$target" "https://raw.githubusercontent.com/myon-bioinformatics/$repo/$commit/$path"
             test "$(git hash-object --no-filters "$target")" = "$blob"
           }
-          fetch ascii_artist 7e8d434a719839a12ed61ccfe837d012eb9a20ba ascii_artist.py 4c935bd5aa8e1b90fe717ce1c90ceb2624b2848f
+          fetch ascii_artist fd3e60c8b65e0815e6b0577d5f5d809a28e69129 ascii_artist.py 68e8d49842d2f7e1895efa459c9705218e94a746
           fetch markdown 18048711e0df3cffdac8494b8f7519e08a86aece markdown.py d12170f471328409f59947971d111a35b2227d9e
-          fetch DRAgoWing 7897bc7712c90a02a62e9b86fd8482e6f30f74ac dragowing.py 87bd9b790d287b17310bbf7b2d88f4c8ecbda97b
-          fetch DRAgoWing 7897bc7712c90a02a62e9b86fd8482e6f30f74ac vendor/tools/stdlib_min/plotly_min.py 58c62205e68e4b77024f9af775a62e3de1dde90c
+          fetch DRAgoWing 13b50e4c51632b8f0af7391bb2cf2b884bf20ba8 dragowing.py a84db914cdf62ce47ec37506391b92c7033108c4
+          fetch DRAgoWing 13b50e4c51632b8f0af7391bb2cf2b884bf20ba8 vendor/tools/stdlib_min/plotly_min.py 58c62205e68e4b77024f9af775a62e3de1dde90c
           fetch QueRyu a812e0794a0e90262217810bd96c7a768f5b77fe queryu.py a67a316adc0ec25ea6af4a8ea38471880c78a314
           fetch BlueProbe e240d0ea36d35fd3a3d58d2ecf41c5d222a117ba blueprobe.py 0fa0d0f6c1ebdc7a42c3b1758f66446cec2bcfc1
           fetch xprobe 460338005679e7e3e0fb2a285bb3408e6063018f xprobe.py 39f2925a4c629f704480500cf654a61303f66bc6
           fetch yourself 9250d94b2b0ceb1326481dc67b3548ec4eba8572 yourself.py 85eabe1fbb083d5b4facf46b284196b3eb41e36a
-          fetch PythDRagoras 8783571260e80ef7d1ff7bceba0a2b737da84e3c pythdragoras.py dc7427cdf7769c8a67a5de8a19deec5ece16bd87
-          fetch PythDRagoras 8783571260e80ef7d1ff7bceba0a2b737da84e3c pythlib/matrix_factors.py 0eb7cd2cdbc698c655f701a0a82d912ab69cc8bd
-          fetch TalkCompress 348b4cc5214d2195e7589a94a8b5cf3f8641f354 RulePeerCodec/numeric_rows.py b11e48070f2c235727976e2cc18cd042bcf6e915
-          fetch CaChereCyCle 830bb1566b6910edb7debbaf7baffbfd38fc7de9 cacherecycle.py 38b839b3460407dbd645956588ab9c04bb4fe045
+          fetch PythDRagoras b09e47688f9b2678835dfd485ef065e7cd071e14 pythdragoras.py dc7427cdf7769c8a67a5de8a19deec5ece16bd87
+          fetch PythDRagoras b09e47688f9b2678835dfd485ef065e7cd071e14 pythlib/matrix_factors.py b558ba373f8de8714740793291346ee7315c04ed
+          fetch TalkCompress 7fabad65dbb48125515a92a2984b948e518c4245 RulePeerCodec/numeric_rows.py f6bc58a01599d2d3887644ee6f2f4b408fd291da
+          fetch CaChereCyCle 19834b721cfad7e9c786adfaae69e2fcceabbb1b cacherecycle.py 38b839b3460407dbd645956588ab9c04bb4fe045
           export RICH_MARKDOWN_SOURCE_ROOT="$sources"
           export RICH_MARKDOWN_EVIDENCE_DIR="build/test-results/rich-markdown-runtime"
           for version in 3.12 3.15; do

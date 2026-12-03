@@ -116,11 +116,26 @@ def observe_static(page):
     assert "共通機能の利用先数（架空データ）" in tree.css_first("main").text()
     assert len(tree.css("figure.ui-flow[data-flow-connector=both]")) == 1
     assert len(tree.css("figure.ascii-artist-axis svg")) == 1
-    cells = tree.css("figure.ascii-artist-grid rect")
+    all_cells = tree.css("figure.ascii-artist-grid rect")
+    assert len(all_cells) == 27
+    cells = all_cells[:9]
     assert [(int(n.attributes["data-grid-row"]), int(n.attributes["data-grid-column"]),
              int(n.attributes["data-grid-value"])) for n in cells] == [
         (y, x, v) for y, row in enumerate([[0, 1, 0], [1, 2, 1], [0, 1, 0]])
         for x, v in enumerate(row)]
+    panel = tree.css("figure.ascii-artist-panel")
+    assert len(panel) == 1
+    panel_cells = tree.css("figure.ascii-artist-panel rect")
+    assert len(panel_cells) == 18
+    identity = matrix_factors.identity_matrix(3)
+    approximation = api["matrix_panel"]()["data"]["figures"][1]["data"]["matrix"]
+    for observed_cells, matrix, bounds in ((panel_cells[:9], identity, [0,1]),
+                                          (panel_cells[9:], approximation, [0,10])):
+        colors = dw.matrix_colors(matrix, color_range=bounds)
+        assert [(int(n.attributes["data-grid-row"]), int(n.attributes["data-grid-column"]),
+                 float(n.attributes["data-grid-value"]), n.attributes["fill"]) for n in observed_cells] == [
+            (y, x, v, colors[y][x]) for y, row in enumerate(matrix) for x, v in enumerate(row)]
+    assert "A ≈ UᵣΣᵣVᵣᵀ" in panel[0].text()
     diagrams = tree.css("figure.ascii-artist-card-diagram")
     assert len(diagrams) == 1
     assert [n.attributes["data-diagram-node"] for n in tree.css(
@@ -172,7 +187,7 @@ def observe_static(page):
     return {"charts": len(images), "progress": len(progress), "scripts": 0}
 
 assert observe_static(expected) == {"charts": 5, "progress": 1, "scripts": 0}
-assert len(HtmlTree(md.markdown_to_html(source)).css("code.language-ascii-figure")) == 4
+assert len(HtmlTree(md.markdown_to_html(source)).css("code.language-ascii-figure")) == 5
 
 # Make the verification sensitive to real errors, not merely a passing positive
 # fixture. xprobe executes caller-defined expected failures; BlueProbe supplies
@@ -197,8 +212,8 @@ mutated_pages = [
     {"name": "missing-axis-figure", "value": changed_html(
         '<figure class="ascii-artist-axis"', '<figure class="axis-removed"'),
      "raises": AssertionError},
-    {"name": "missing-grid", "value": changed_html(
-        '<figure class="ascii-artist-grid"', '<figure class="grid-removed"'),
+    {"name": "missing-panel", "value": changed_html(
+        '<figure class="ascii-artist-panel"', '<figure class="panel-removed"'),
      "raises": AssertionError},
     {"name": "wrong-workflow-edge", "value": changed_html(
         'data-diagram-edge-source="agent" data-diagram-edge-target="decision"',
@@ -318,7 +333,8 @@ with tempfile.TemporaryDirectory() as directory:
     cols, rows = numeric_rows.unpack_numeric_rows(cache[hashlib.sha256(packet).hexdigest()])
     assert restored == grid and cols == 3 and rows == original
     recovered_trial = json.loads(cache[hashlib.sha256(factor_bytes).hexdigest()])
-    approx = matrix_factors.restore_matrix_factors(recovered_trial["factors"])
+    view = matrix_factors.matrix_approximation_view(original, recovered_trial)
+    approx = view["approximation"]
     error = max(abs(x-y) for row, recovered in zip(original, approx)
                 for x, y in zip(row, recovered))
     assert error == recovered_trial["max_abs_error"] <= recovered_trial["error_budget"]
@@ -326,6 +342,22 @@ with tempfile.TemporaryDirectory() as directory:
     assert dw.grid_height_figure(rows)["data"][-1]["z"] == [v for row in original for v in row]
     assert dw.grid_height_figure(approx)["data"][-1]["z"] == [v for row in approx for v in row]
     assert aa.grid_text(restored["data"]) == aa.grid_text(grid["data"])
+    # The same integer indices fit different explicit bit widths without
+    # changing their values. CCCC handles bytes/characters, not quantization.
+    indices = [[0, 1, 7], [15, 2, 3]]
+    for bits in (4, 6, 12):
+        packed = numeric_rows.pack_integer_rows(indices, columns=3, bits=bits, signed=False)
+        key = hashlib.sha256(packed).hexdigest()
+        cache[key] = packed
+        assert numeric_rows.unpack_integer_rows(cache[key]) == (3, indices)
+        for alphabet in ("0123456789ABCDEF",
+                         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"):
+            spelled = cacherecycle.spell(cache[key], alphabet, wrap=False)
+            assert cacherecycle.unspell(spelled, alphabet) == packed
+    shared = [0, 10]
+    for matrix in (original, approx):
+        trace = dw.matrix_figure([0,1,2], [0,1], matrix, color_range=shared)["data"][0]
+        assert trace["z"] == matrix and [trace["zmin"], trace["zmax"]] == shared
     assert render(aa.figure_markdown(restored)) == render(aa.figure_markdown(grid))
     bad_key = hashlib.sha256(packet).hexdigest()
     (Path(directory) / (bad_key + ".ccz")).write_bytes(b"corrupt")
@@ -367,7 +399,7 @@ print(hashlib.sha256(expected.encode()).hexdigest())
         """Exercise the documented CLI with the same pinned real producers."""
         source_root = Path(SOURCES).resolve()
         python_path = os.pathsep.join([str(ROOT), *(str(source_root / name) for name in
-                                       ("ascii_artist", "markdown", "DRAgoWing"))])
+                                       ("ascii_artist", "markdown", "DRAgoWing", "PythDRagoras"))])
         env = dict(os.environ, PYTHONPATH=python_path)
         script = ROOT / "examples" / "rich_markdown.py"
 
@@ -398,7 +430,8 @@ assert len(main) == 1 and "架空データ" in main[0].text()
 assert len(tree.css("main figure.dragowing-figure img")) == 5
 assert len(tree.css("main figure.ui-flow")) == 1
 assert len(tree.css("main figure.ascii-artist-axis svg")) == 1
-assert len(tree.css("main figure.ascii-artist-grid rect")) == 9
+assert len(tree.css("main figure.ascii-artist-grid rect")) == 27
+assert len(tree.css("main figure.ascii-artist-panel rect")) == 18
 assert len(tree.css("main figure.ascii-artist-card-diagram")) == 1
 assert len(tree.css("main figure.ascii-artist-card-diagram [data-diagram-edge-style=dashed]")) == 4
 assert len(tree.css("main figure.ascii-artist-card-diagram [data-diagram-arrow-target]")) == 2
