@@ -1461,9 +1461,12 @@ def retune(index, value):
     return view()
 '''
         page, requests = self.lab_page('load', lab_source=source)
+        expect(page.locator('[data-pylab-status]')).to_contain_text('initial definition rejected')
         page.locator('[data-pylab-text]').fill('valid')
         page.locator('[data-pylab-load]').click()
         page.wait_for_selector('[data-ui-pylab][data-pylab-ready]', state='attached', timeout=60_000)
+        recovered_requests = requests.copy()
+        self.assertEqual(recovered_requests, {'plotly': 1, 'pyodide': 2})
         slider = page.locator('[data-pylab-knobs] input[type=range]')
         readout = page.locator('[data-pylab-range-value]')
         expect(slider).to_have_value('0.5')
@@ -1480,7 +1483,7 @@ def retune(index, value):
         expect(slider).to_have_value('0.25')
         expect(readout).to_have_text('0.25 Hz')
         self.assertEqual(page.locator('[data-pylab-figures] > div').evaluate('el => el.data[0].y'), [0.25])
-        self.assertEqual(requests, {'plotly': 1, 'pyodide': 1})
+        self.assertEqual(requests, recovered_requests)
         expect(page.locator('[data-ui-pylab]')).to_have_attribute('aria-busy', 'false')
         self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), 640)
 
