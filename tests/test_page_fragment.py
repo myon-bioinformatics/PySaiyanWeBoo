@@ -63,6 +63,7 @@ class PageFragmentTests(unittest.TestCase):
         self.assertEqual(sum(n["duration_us"] for n in track["clips"]), 800000)
         clip = {"id": "a", "label": "<script>&", "start_us": 5, "duration_us": 5}
         row = {"id": "a", "label": "字幕", "clips": [clip]}
+        original = copy.deepcopy(row)
         self.assertIn("&lt;script&gt;&amp;", ui.media_timeline_html([row], duration_us=10, position_us=10))
         self.assertEqual(ui.media_timeline_spec([row], duration_us=10)["tracks"][0], row)
         for changed in ({"start_us": -1}, {"start_us": True}, {"duration_us": 0},
@@ -76,7 +77,7 @@ class PageFragmentTests(unittest.TestCase):
         self.assertEqual(ui.media_timeline_spec([{**row, "clips": []}], duration_us=10)["tracks"][0]["clips"], [])
         with self.assertRaises(ValueError):
             ui.media_timeline_html([row], duration_us=10, position_us=11)
-        self.assertEqual(row, copy.deepcopy(row))
+        self.assertEqual(row, original)
 
     def test_static_only_is_recursive(self):
         for dynamic in ("journal", "runbook"):

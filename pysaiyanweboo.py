@@ -2609,7 +2609,7 @@ _MEDIA_TIMELINE_CSS = (
     "border:1px solid var(--ui-accent);background:var(--ui-panel);color:var(--ui-fg);border-radius:.25rem;box-sizing:border-box}"
     ".ui-media-lane::after{content:'';position:absolute;inset-block:0;left:var(--ui-media-position);border-left:2px solid var(--ui-danger);pointer-events:none}"
     ".ui-media-axis{display:flex;justify-content:space-between;gap:1rem;margin-left:7.5rem;font-size:.8em;color:var(--ui-muted)}"
-    "@media(max-width:480px){.ui-media-track{grid-template-columns:minmax(0,4.5rem) minmax(0,1fr)}.ui-media-axis{margin-left:5rem}}"
+    "@media(max-width:600px){.ui-media-track{grid-template-columns:minmax(0,4.5rem) minmax(0,1fr)}.ui-media-axis{margin-left:5rem}}"
 )
 
 
