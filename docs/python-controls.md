@@ -25,6 +25,10 @@ nonzero exit results, and `subprocess.TimeoutExpired` with raw byte output.
 | `badge("新着")` | Tag / badge element (`.ui-tag`) |
 | `count_badge_html("🔔", 3, label="通知")` | Icon with a count badge: the count as given (never rounded or capped); the accessible name is `name` (default `{label}、{count}件`) |
 | `revision_html("100", "120")` | Old value struck through (`<del>`) and the new value (`<ins>`); visually hidden 旧/新 labels so a screen reader tells them apart (a space between del and ins) |
+| `highlight_html("…この一言…", ["この一言"], shape="circle")` | ✍️ Still oval line around each phrase (no fill, on every line it breaks over); the default `shape="marker"` is the marker pen; `tone="warn"` uses the danger colour |
+| `leader_html(button_html, "ここで保存します", side="right")` | ✍️ Leader line from a part (trusted HTML) to a short note (`role="note"`, escaped) on `right` / `left` / `above` / `below`, side by side in the flow; the line is `aria-hidden` and takes no pointer; when there is no room beside, the note moves to the next line |
+| `brackets_html(button_html, label="大事なところ", block=True)` | ✍️ Corner brackets (かぎ括弧) at the four corners, drawn as the box's background (nothing laid over the content); `label` makes it a named group |
+| `arrow_html("down", label="ここ")` | ✍️ Still arrow (right / down / left / up): an `aria-hidden` SVG in the accent colour, the label as readable text beside it; with no label the whole arrow is decoration (`aria-hidden`) |
 | `card("本文", title="見出し", heading_level=2)` | Card container element (`.ui-card`); `heading_level` 1-6 sets the title tag; `text` and `trusted_html` are mutually exclusive |
 | `skeleton_html(lines=3, media=True)` | Loading placeholder that keeps the outline (text-line bars, an optional 16:9 block): `aria-busy`, a visually hidden label, `aria-hidden` bars, no shimmer; replace it with the content. CSS only |
 | `details("詳細", "本文")` | Expand/collapse without JS |
