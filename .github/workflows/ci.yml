@@ -62,7 +62,7 @@ jobs:
             curl -fsSLo "$target" "https://raw.githubusercontent.com/myon-bioinformatics/$repo/$commit/$path"
             test "$(git hash-object --no-filters "$target")" = "$blob"
           }
-          fetch ascii_artist 32ed9f72a6afb4af3def0476bebff5788fd98ea5 ascii_artist.py e35d1339b358c9a922cfb51e9cd0d1a4c0d9b489
+          fetch ascii_artist 40606a5438968a31f3d5c171e3a206f627c4d799 ascii_artist.py 2ee0236aef735d3c43afa63ab55e7f77ea173e16
           fetch markdown 18048711e0df3cffdac8494b8f7519e08a86aece markdown.py d12170f471328409f59947971d111a35b2227d9e
           fetch DRAgoWing d15ae2e5cd629a8bc761789df93b61e29e5c3ba3 dragowing.py 96bd3f16f4c6182e253610d78356717c21a6763f
           fetch DRAgoWing d15ae2e5cd629a8bc761789df93b61e29e5c3ba3 vendor/tools/stdlib_min/plotly_min.py 9ee1f06c0125a45a493497cb2ad075c936a7c5ce
