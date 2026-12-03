@@ -6927,6 +6927,9 @@ def args_for(name):
             "front": (("<p>main</p>", [room]), {"title": "Front"}), "scroll": (("<button>a</button>",), {"label": "Views"}), "repository-diagnostics": (("myon-bioinformatics/PySaiyanWeBoo",), {}),
             "current-item": ((["Prepare", "Verify"],), {"index": 0}),
             "highlight": (("Key words",), {}),
+            "leader": (("<b>保存</b>", "ここで保存します"), {}),
+            "brackets": (("<b>大事</b>",), {"label": "大事なところ"}),
+            "arrow": (("down",), {"label": "ここ"}),
             "switch": (("Wi-Fi",), {"id": "wifi"}),
             "input": ((), {"id": "mail", "label": "メール"}),
             "stage": (('<svg viewBox="0 0 16 9"></svg>',), {"label": "Slide"}), "pager": ((5,), {"variant": "dpad"}),
@@ -7096,10 +7099,53 @@ def test_a_highlight_marks_each_phrase_with_the_themes_marker():
 @pytest.mark.parametrize("args,kwargs,word", [
     ((None,), {}, "a nonempty string"), (("",), {}, "a nonempty string"), ((" \n",), {}, "a nonempty string"), (("", ["a"]), {}, "a nonempty string"), (("t", "phrase"), {}, "list of non-empty"), (("t", [""]), {}, "list of non-empty"), (("t", [1]), {}, "list of non-empty"),
     (("t", {"a"}), {}, "list of non-empty"), (("t",), {"tone": "red"}, "tone"),
+    (("t",), {"shape": "box"}, "shape"), (("t",), {"shape": None}, "shape"),
 ])
 def test_a_highlight_refuses(args, kwargs, word):
     with pytest.raises(ValueError, match=re.escape(word)):
         ui.highlight_html(*args, **kwargs)
+
+
+def test_still_annotations_are_in_the_flow_with_hidden_strokes_and_readable_words():
+    """✍️ #269 注釈: the circle is highlight_html(shape="circle"); leader, brackets and arrow draw aria-hidden, untappable strokes, and
+    their words are plain escaped text. Nothing moves and nothing is laid over the page."""
+    assert ui.highlight_html("a key b", ["key"], shape="circle") == 'a <mark class="ui-highlight" data-ui-shape="circle">key</mark> b'
+    assert ui.highlight_html("k", tone="warn", shape="circle") == '<mark class="ui-highlight" data-ui-tone="warn" data-ui-shape="circle">k</mark>'
+    assert ui.highlight_html("k", shape="marker") == ui.highlight_html("k")
+    assert ui.leader_html("<b>x</b>", "a <note>") == (
+        '<span class="ui-leader" data-ui-leader-side="right"><span class="ui-leader-part"><b>x</b></span>'
+        '<span class="ui-leader-line" aria-hidden="true"></span><span class="ui-leader-note" role="note">a &lt;note&gt;</span></span>')
+    assert [ui.leader_html("x", "n", side=side).split('"')[3] for side in ui.ANNOTATION_SIDES] == ["right", "left", "above", "below"]
+    assert ui.leader_html("x", "n", id="memo").startswith('<span class="ui-leader" data-ui-leader-side="right" id="memo">')
+    assert ui.brackets_html("<b>x</b>") == '<span class="ui-brackets"><b>x</b></span>'
+    assert ui.brackets_html("x", label='a "q"', block=True, id="frame") == '<div class="ui-brackets" role="group" aria-label="a &quot;q&quot;" id="frame">x</div>'
+    right = ui.arrow_html()
+    assert right == ('<span class="ui-arrow" data-ui-arrow="right" aria-hidden="true"><svg class="ui-arrow-svg" viewBox="0 0 24 24" aria-hidden="true" '
+                     'focusable="false"><g transform="rotate(0 12 12)"><path d="M3 12H19M13 6L19 12L13 18"/></g></svg></span>')
+    up = ui.arrow_html("up", label="ここ <b>", id="go")
+    assert 'rotate(270 12 12)' in up and up.startswith('<span class="ui-arrow" data-ui-arrow="up" id="go">') and up.endswith('<span class="ui-arrow-label">ここ &lt;b&gt;</span></span>')
+    assert [ui.arrow_html(d).count(f"rotate({turn} ") for d, turn in ui.ARROW_DIRECTIONS.items()] == [1, 1, 1, 1]
+    css = ui.css_source("annotate.css")
+    for still in ("transition", "animation", ":hover", "@keyframes", "position:absolute", "position:fixed"):
+        assert still not in css and still not in ui.css_source("highlight.css")
+    assert css.count("pointer-events:none") == 2 and css.count("linear-gradient(") == 8 and "forced-colors:active" in css
+    for name, args in (("leader", ("x", "n")), ("brackets", ("x",)), ("arrow", ())):
+        assert ui.component_parts(name, *args) == {"html": getattr(ui, f"{name}_html")(*args), "css": css, "js": ""}
+
+
+@pytest.mark.parametrize("call,word", [
+    (lambda: ui.leader_html("", "n"), "part is trusted"), (lambda: ui.leader_html(None, "n"), "part is trusted"),
+    (lambda: ui.leader_html("x", " "), "note is some"), (lambda: ui.leader_html("x", 1), "note is some"),
+    (lambda: ui.leader_html("x", "n", side="top"), "side is one of"), (lambda: ui.leader_html("x", "n", id="a b"), "id"),
+    (lambda: ui.brackets_html(""), "bracketed content"), (lambda: ui.brackets_html(3), "bracketed content"),
+    (lambda: ui.brackets_html("x", label=" "), "bracket label"), (lambda: ui.brackets_html("x", label=1), "bracket label"),
+    (lambda: ui.brackets_html("x", block=1), "block is True"), (lambda: ui.brackets_html("x", id="a b"), "id"),
+    (lambda: ui.arrow_html("north"), "direction is one of"), (lambda: ui.arrow_html(label=""), "label is some"),
+    (lambda: ui.arrow_html(label=2), "label is some"), (lambda: ui.arrow_html(id="a b"), "id"),
+])
+def test_still_annotations_refuse(call, word):
+    with pytest.raises(ValueError, match=re.escape(word)):
+        call()
 
 
 def test_tabs_need_no_script_and_the_page_block_uses_them():

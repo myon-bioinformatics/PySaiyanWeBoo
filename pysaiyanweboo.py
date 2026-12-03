@@ -2202,18 +2202,22 @@ def _element_id(value: str) -> str:
     return value
 
 
-def highlight_html(text: str, phrases: Sequence[str] = (), *, tone: str = "accent") -> str:
+def highlight_html(text: str, phrases: Sequence[str] = (), *, tone: str = "accent", shape: str = "marker") -> str:
     """🖍️ Text with its key phrases under a marker pen (#269 投稿3-12): each occurrence of each phrase (case as written, the longest
     first, never overlapping) becomes ``<mark class="ui-highlight">``; with no phrases the whole text is marked. The text is escaped.
     highlight.css mixes the theme's accent (``tone="warn"``: ``--ui-danger``) into the background, so the words keep the theme's
-    text colour and contrast, a marker broken over two lines is drawn on both, and forced-colors mode uses Mark/MarkText. No script, no motion."""
+    text colour and contrast, a marker broken over two lines is drawn on both, and forced-colors mode uses Mark/MarkText. ``shape="circle"``
+    (✍️ an annotation) draws a still oval line around each phrase instead of the marker, in the same colour, on each line it breaks over. No script, no motion."""
     if not isinstance(text, str) or not text.strip():
         raise ValueError("highlighted text is a nonempty string")
     if tone not in ("accent", "warn"):
         raise ValueError('a highlight tone is "accent" or "warn"')
+    if shape not in ("marker", "circle"):
+        raise ValueError('a highlight shape is "marker" or "circle"')
     if not isinstance(phrases, (list, tuple)) or not all(isinstance(p, str) and p for p in phrases):
         raise ValueError("phrases are a list of non-empty strings")
-    tag = '<mark class="ui-highlight">' if tone == "accent" else '<mark class="ui-highlight" data-ui-tone="warn">'
+    tag = ('<mark class="ui-highlight"' + ("" if tone == "accent" else ' data-ui-tone="warn"')
+           + ("" if shape == "marker" else ' data-ui-shape="circle"') + ">")
     if not phrases:
         return f"{tag}{escape(text)}</mark>"
     pattern = re.compile("(" + "|".join(re.escape(p) for p in sorted(set(phrases), key=len, reverse=True)) + ")")
@@ -2224,7 +2228,93 @@ _CSS["highlight.css"] = (
     "@layer components{.ui-highlight{color:var(--ui-fg);background:color-mix(in srgb,var(--ui-accent) 25%,var(--ui-bg));padding:0 .15em;"
     "border-radius:.2em;-webkit-box-decoration-break:clone;box-decoration-break:clone}"
     ".ui-highlight[data-ui-tone=warn]{background:color-mix(in srgb,var(--ui-danger) 25%,var(--ui-bg))}"
-    "@media(forced-colors:active){.ui-highlight{background:Mark;color:MarkText}}}\n")
+    # ✍️ the circle: an oval line, no fill (the text keeps the page's background), on every line a phrase breaks over
+    ".ui-highlight[data-ui-shape=circle]{background:transparent;padding:0 .35em;border:2px solid var(--ui-accent);border-radius:50%}"
+    ".ui-highlight[data-ui-shape=circle][data-ui-tone=warn]{border-color:var(--ui-danger)}"
+    "@media(forced-colors:active){.ui-highlight{background:Mark;color:MarkText}.ui-highlight[data-ui-shape=circle]{background:Canvas;color:CanvasText;"
+    "border-color:Highlight}}}\n")
+
+
+# --- ✍️ Still annotations (#269 注釈): a leader line to a short note, corner brackets around a part, a still arrow; the circle is highlight_html(shape="circle") ---
+# All in the flow of the page (nothing laid over other content, so nothing takes a tap meant for it); the drawn parts are aria-hidden and
+# pointer-events:none, and the words (the note, an arrow's label) are ordinary text a screen reader reads. No script and no motion.
+ANNOTATION_SIDES = ("right", "left", "above", "below")
+ARROW_DIRECTIONS = {"right": 0, "down": 90, "left": 180, "up": 270}
+
+
+def leader_html(trusted_html: str, note: str, *, side: str = "right", id: str | None = None) -> str:
+    """✍️ A leader line from a part of the page (``trusted_html``, the caller's markup) to a short ``note`` on ``side`` (right, left, above or
+    below): the part, a still line and the note (``role="note"``, escaped text) stand side by side in the flow, so
+    the note is read after the part and nothing covers it. On a narrow screen the note wraps in its own width, and when the part leaves no
+    room for it the note moves to the next line; it never spills out."""
+    if not isinstance(trusted_html, str) or not trusted_html:
+        raise ValueError("a leader's part is trusted HTML text")
+    if not isinstance(note, str) or not note.strip():
+        raise ValueError("a leader's note is some text")
+    if side not in ANNOTATION_SIDES:
+        raise ValueError(f"a leader's side is one of {', '.join(ANNOTATION_SIDES)}")
+    identity = f' id="{_element_id(id)}"' if id is not None else ""
+    return (f'<span class="ui-leader" data-ui-leader-side="{side}"{identity}><span class="ui-leader-part">{trusted_html}</span>'
+            f'<span class="ui-leader-line" aria-hidden="true"></span><span class="ui-leader-note" role="note">{escape(note)}</span></span>')
+
+
+def brackets_html(trusted_html: str, *, label: str | None = None, block: bool = False, id: str | None = None) -> str:
+    """✍️ Corner brackets (かぎ括弧) at the four corners of a part (``trusted_html``): drawn as the box's own background, so there is no element
+    over the part and every tap reaches it. ``label`` names it as a group for screen readers (else it is a plain span); ``block`` makes it a
+    block (``div``) instead of an inline box."""
+    if not isinstance(trusted_html, str) or not trusted_html:
+        raise ValueError("bracketed content is trusted HTML text")
+    if label is not None and (not isinstance(label, str) or not label.strip()):
+        raise ValueError("a bracket label is some text or None")
+    if type(block) is not bool:
+        raise ValueError("block is True or False")
+    tag, identity = ("div" if block else "span"), (f' id="{_element_id(id)}"' if id is not None else "")
+    named = f' role="group" aria-label="{escape(label, quote=True)}"' if label is not None else ""
+    return f'<{tag} class="ui-brackets"{named}{identity}>{trusted_html}</{tag}>'
+
+
+def arrow_html(direction: str = "right", *, label: str | None = None, id: str | None = None) -> str:
+    """✍️ A still arrow pointing ``direction`` (right, down, left or up): an aria-hidden SVG in the accent colour, with ``label`` (escaped) as
+    visible text beside it, read by a screen reader; with no label the arrow is decoration only (aria-hidden as a whole)."""
+    if direction not in ARROW_DIRECTIONS:
+        raise ValueError(f"an arrow's direction is one of {', '.join(ARROW_DIRECTIONS)}")
+    if label is not None and (not isinstance(label, str) or not label.strip()):
+        raise ValueError("an arrow's label is some text or None")
+    identity = f' id="{_element_id(id)}"' if id is not None else ""
+    turn = ARROW_DIRECTIONS[direction]
+    svg = (f'<svg class="ui-arrow-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g transform="rotate({turn} 12 12)">'
+           '<path d="M3 12H19M13 6L19 12L13 18"/></g></svg>')
+    words = "" if label is None else f'<span class="ui-arrow-label">{escape(label)}</span>'
+    hidden = ' aria-hidden="true"' if label is None else ""
+    return f'<span class="ui-arrow" data-ui-arrow="{direction}"{hidden}{identity}>{svg}{words}</span>'
+
+
+_CSS["annotate.css"] = (
+    "@layer components{"
+    # the leader: part, line and note in a row (or a column for above / below); the line keeps its length, the note wraps
+    ".ui-leader{display:inline-flex;flex-wrap:wrap;align-items:center;box-sizing:border-box;width:max-content;max-width:100%;vertical-align:middle}"
+    ".ui-leader-part{flex:0 0 auto;max-width:100%}"
+    ".ui-leader[data-ui-leader-side=left]{flex-direction:row-reverse}"
+    ".ui-leader[data-ui-leader-side=above]{flex-direction:column-reverse;align-items:flex-start}"
+    ".ui-leader[data-ui-leader-side=below]{flex-direction:column;align-items:flex-start}"
+    ".ui-leader-line{flex:0 0 auto;box-sizing:border-box;width:24px;height:0;border-top:2px solid var(--ui-accent);pointer-events:none}"
+    ".ui-leader:is([data-ui-leader-side=above],[data-ui-leader-side=below]) .ui-leader-line{width:0;height:16px;margin-left:12px;border-top:0;"
+    "border-left:2px solid var(--ui-accent)}"
+    ".ui-leader-note{flex:0 1 auto;box-sizing:border-box;max-width:100%;padding:2px 8px;font-size:.875rem;color:var(--ui-fg);background:var(--ui-panel);"
+    "border:1px solid var(--ui-accent);border-radius:var(--ui-radius);overflow-wrap:anywhere}"
+    # the brackets: eight still strokes in the background, two per corner
+    ".ui-brackets{--ui-bracket:var(--ui-accent);--ui-bracket-len:14px;--ui-bracket-w:2px;display:inline-block;box-sizing:border-box;max-width:100%;"
+    "padding:6px 10px;background:"
+    + ",".join(f"linear-gradient(var(--ui-bracket),var(--ui-bracket)) {corner}/{size} no-repeat"
+               for corner in ("left top", "right top", "left bottom", "right bottom")
+               for size in ("var(--ui-bracket-len) var(--ui-bracket-w)", "var(--ui-bracket-w) var(--ui-bracket-len)")) + "}"
+    "div.ui-brackets{display:block}"
+    # the arrow: a stroke in the accent colour, as tall as the text
+    ".ui-arrow{display:inline-flex;align-items:center;gap:4px;vertical-align:middle;color:var(--ui-fg)}"
+    ".ui-arrow-svg{display:block;flex:none;width:1.5em;height:1.5em;fill:none;stroke:var(--ui-accent);stroke-width:2.5;stroke-linecap:round;"
+    "stroke-linejoin:round;pointer-events:none}"
+    "@media(forced-colors:active){.ui-leader-line{border-color:CanvasText}.ui-leader-note{border-color:CanvasText}"
+    ".ui-brackets{forced-color-adjust:none;--ui-bracket:CanvasText;color:CanvasText}.ui-arrow-svg{stroke:CanvasText}}}\n")
 
 
 def badge(text: str, *, status: str | None = None) -> str:
@@ -8065,6 +8155,9 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "carousel": {"html": "carousel_html", "css": ("shared.css", "carousel.css",), "js": ("carousel.js",)},
     "scroll": {"html": "scroll_html", "css": ("scroll.css",), "js": ("scroll.js",)},
     "highlight": {"html": "highlight_html", "css": ("highlight.css",), "js": ()},
+    "leader": {"html": "leader_html", "css": ("annotate.css",), "js": ()},
+    "brackets": {"html": "brackets_html", "css": ("annotate.css",), "js": ()},
+    "arrow": {"html": "arrow_html", "css": ("annotate.css",), "js": ()},
     "seed-dial": {"html": "seed_dial_html", "css": (), "js": ("theme.js",), "mount": "bindSeed();"},
     "capture-overlay": {"html": "capture_overlay_html", "css": ("busy.css", "capture.css"), "js": ("theme.js", "capture.js"), "mount": "bindSeed(); bindCapture();"},
     "theme-switch": {"html": "theme_switch_html", "css": (), "js": ("theme.js",), "mount": "bindTheme();"},

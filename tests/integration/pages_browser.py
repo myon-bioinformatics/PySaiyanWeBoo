@@ -4516,6 +4516,144 @@ class HighlightBrowserTests(unittest.TestCase):
             server.server_close()
 
 
+class AnnotationBrowserTests(unittest.TestCase):
+    """✍️ still annotations (#269 注釈) on a phone (mobile-390x844, touch) and a PC (desktop-1440x900): the leader's line sits between the part
+    and its note on each of the four sides, the circle rings the phrase on every line it breaks over, the brackets frame the four corners
+    around their content, the arrow points its way; the strokes are aria-hidden and take no pointer, the button under each one still takes
+    the tap or the click, the words stay readable in every theme, nothing moves and nothing spills out of the window."""
+
+    STROKES = '.ui-leader-line, .ui-arrow-svg'
+
+    @staticmethod
+    def page_html():
+        tap = lambda key, word: f'<button type="button" id="{key}" class="ui-button">{word}</button>'
+        main = ('<main class="ui-page">'
+                '<p id="para">' + ui.highlight_html('ふつうの文のあとで、この大事な一言はスマートフォンの幅では二行に折れて続きます。そのあとも文。',
+                                                    ['この大事な一言はスマートフォンの幅では二行に折れて続きます'], shape='circle') + '</p>'
+                + ''.join(f'<p>{ui.leader_html(tap(side, side), "ここで" + side, side=side, id="lead-" + side)}</p>' for side in ui.ANNOTATION_SIDES)
+                + '<p>' + ui.leader_html(tap('wide', '少し長めのボタンの名前です'),
+                                         'メモは次の行に回り、はみ出しません。', id='lead-wide') + '</p>'
+                + ui.brackets_html(tap('framed', '囲まれたボタン'), label='大事なところ', block=True, id='frame')
+                + '<p>' + ui.brackets_html('<b>かぎ</b>', id='inline-frame') + '</p>'
+                + ''.join(f'<p>{ui.arrow_html(d, label="ここを押す " + d, id="arrow-" + d)}{tap("by-" + d, d)}</p>' for d in ui.ARROW_DIRECTIONS)
+                + '<p>' + ui.arrow_html(id='plain-arrow') + '</p></main>')
+        js = ui.module_script('window.taps=[];document.addEventListener("click",e=>{if(e.target.closest("button"))taps.push(e.target.closest("button").id)});')
+        return ui.render_document(trusted_html=main + js, title='Annotations', css=bundled_css() + ui.css_source('highlight.css') + ui.css_source('annotate.css'))
+
+    def test_the_strokes_stand_where_they_point_take_no_tap_and_never_move(self):
+        from pysaiyanweboo import CANDIDATE_THEMES, THEMES
+        box = 'e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] }'
+        boxes = f"id => ['.ui-leader-part', '.ui-leader-line', '.ui-leader-note'].map(s => ({box})(document.getElementById(id).querySelector(s)))"
+        server, origin = serve_pages({'notes.html': self.page_html()})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    sizes = (('mobile-390x844', {'width': 390, 'height': 844}, True),
+                             ('desktop-1440x900', {'width': 1440, 'height': 900}, False))
+                    for name, viewport, touch in sizes:
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/notes.html')
+                            press = (lambda locator: locator.tap()) if touch else (lambda locator: locator.click())
+                            width = page.evaluate('document.documentElement.clientWidth')
+                            # nothing spills out, nothing moves, nothing is laid over the page
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), width)
+                            self.assertEqual(page.evaluate('document.getAnimations().length'), 0)
+                            self.assertEqual(page.evaluate("[...document.querySelectorAll('.ui-leader, .ui-leader *, .ui-brackets, .ui-arrow, .ui-arrow *, mark')]"
+                                                           ".flatMap(e => { const s = getComputedStyle(e); return [s.transitionDuration, s.animationName, s.position] })"
+                                                           ".filter(v => !['0s', 'none', 'static'].includes(v))"), [])
+                            # the leader: part → line → note on each side, the line touching both, its stroke 2px
+                            (part, line, note) = page.evaluate(boxes, 'lead-right')
+                            self.assertAlmostEqual(line[0], part[2], delta=0.5)
+                            self.assertAlmostEqual(note[0], line[2], delta=0.5)
+                            self.assertEqual((round(line[2] - line[0], 3), round(line[3] - line[1], 3)), (24, 2))
+                            self.assertAlmostEqual((line[1] + line[3]) / 2, (part[1] + part[3]) / 2, delta=1)
+                            (part, line, note) = page.evaluate(boxes, 'lead-left')
+                            self.assertAlmostEqual(line[2], part[0], delta=0.5)
+                            self.assertAlmostEqual(note[2], line[0], delta=0.5)
+                            self.assertGreaterEqual(note[0], 0)
+                            (part, line, note) = page.evaluate(boxes, 'lead-below')
+                            self.assertAlmostEqual(line[1], part[3], delta=0.5)
+                            self.assertAlmostEqual(note[1], line[3], delta=0.5)
+                            self.assertEqual((round(line[2] - line[0], 3), round(line[3] - line[1], 3)), (2, 16))
+                            (part, line, note) = page.evaluate(boxes, 'lead-above')
+                            self.assertAlmostEqual(line[3], part[1], delta=0.5)
+                            self.assertAlmostEqual(note[3], line[1], delta=0.5)
+                            (part, line, note) = page.evaluate(boxes, 'lead-wide')
+                            self.assertLessEqual(max(part[2], line[2], note[2]), width)
+                            if touch:
+                                self.assertGreaterEqual(note[1], part[3] - 0.5)                    # no room beside: the note took the next line
+                            else:
+                                self.assertAlmostEqual(note[0], line[2], delta=0.5)                 # room beside: on the same line
+                            # the circle: a 2px oval line on every line the phrase breaks over, no fill
+                            circle = page.locator('mark[data-ui-shape=circle]')
+                            self.assertEqual(circle.evaluate("m => { const s = getComputedStyle(m); return [s.borderTopWidth, s.borderTopStyle, s.borderTopLeftRadius,"
+                                                             " s.backgroundColor, s.boxDecorationBreak] }"), ['2px', 'solid', '50%', 'rgba(0, 0, 0, 0)', 'clone'])
+                            lines = circle.evaluate('m => m.getClientRects().length')
+                            self.assertGreater(lines, 1) if touch else self.assertEqual(lines, 1)
+                            # the brackets: eight strokes at the corners, the content inside the padding
+                            frame = page.evaluate(f"(b => [b(document.getElementById('frame')), b(document.getElementById('framed')),"
+                                                  f" getComputedStyle(document.getElementById('frame')).backgroundImage.split('linear-gradient').length - 1,"
+                                                  f" getComputedStyle(document.getElementById('frame')).backgroundPosition])({box})")
+                            (outer, inner, strokes, where) = frame
+                            self.assertEqual(strokes, 8)
+                            self.assertEqual(where, ', '.join(['0% 0%'] * 2 + ['100% 0%'] * 2 + ['0% 100%'] * 2 + ['100% 100%'] * 2))
+                            self.assertEqual([round(inner[0] - outer[0], 3), round(inner[1] - outer[1], 3), round(outer[2] - inner[2], 3) >= 10,
+                                              round(outer[3] - inner[3], 3)], [10, 6, True, 6])
+                            self.assertEqual(page.evaluate("document.getElementById('inline-frame').getBoundingClientRect().width <"
+                                                           " document.getElementById('frame').getBoundingClientRect().width"), True)
+                            # the arrows: each way turned, 1.5em square, its label beside it
+                            turns = page.evaluate("[...document.querySelectorAll('.ui-arrow')].map(a => [a.dataset.uiArrow,"
+                                                  " a.querySelector('g').getAttribute('transform'), a.querySelector('svg').getBoundingClientRect().width,"
+                                                  " parseFloat(getComputedStyle(a).fontSize) * 1.5])")
+                            self.assertEqual([t[:2] for t in turns], [['right', 'rotate(0 12 12)'], ['down', 'rotate(90 12 12)'], ['left', 'rotate(180 12 12)'],
+                                                                      ['up', 'rotate(270 12 12)'], ['right', 'rotate(0 12 12)']])
+                            self.assertEqual([t[2] for t in turns], [t[3] for t in turns])
+                            # the strokes take no pointer: a point on one finds the box it is drawn in, and every button under a part takes the press
+                            self.assertEqual(page.evaluate(f"[...document.querySelectorAll('{self.STROKES}')].map(s => {{ const r = s.getBoundingClientRect();"
+                                                           " s.scrollIntoView({block: 'center'}); const q = s.getBoundingClientRect();"
+                                                           " const hit = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);"
+                                                           " return hit === s || s.contains(hit) }).filter(Boolean).length"), 0)
+                            keys = [*ui.ANNOTATION_SIDES, 'wide', 'framed', *('by-' + d for d in ui.ARROW_DIRECTIONS)]
+                            for key in keys:
+                                press(page.locator('#' + key))
+                            self.assertEqual(page.evaluate('taps'), keys)
+                            # the words are read, the strokes are not
+                            self.assertEqual(page.evaluate("[...document.querySelectorAll('[aria-hidden=true]')].map(e => e.getAttribute('class'))"),
+                                             ['ui-leader-line'] * 5 + ['ui-arrow-svg'] * 4 + ['ui-arrow', 'ui-arrow-svg'])
+                            self.assertEqual(page.get_by_role('note').all_inner_texts(), [f'ここで{side}' for side in ui.ANNOTATION_SIDES]
+                                             + ['メモは次の行に回り、はみ出しません。'])
+                            expect(page.get_by_role('group', name='大事なところ')).to_have_count(1)
+                            self.assertEqual(page.evaluate("[...document.querySelectorAll('.ui-arrow-label, .ui-leader-note')].filter(e => e.closest('[aria-hidden]')).length"), 0)
+                            # every theme: the note is readable on its panel, the strokes are the theme's accent
+                            for theme in (*THEMES, *CANDIDATE_THEMES):
+                                page.evaluate('t => document.body.dataset.uiTheme = t', theme)
+                                fg, bg, stroke, accent = page.evaluate(
+                                    f"(rgb => {{ const n = getComputedStyle(document.querySelector('.ui-leader-note')), b = getComputedStyle(document.body);"
+                                    " return [rgb(n.color), rgb(n.backgroundColor), rgb(getComputedStyle(document.querySelector('.ui-leader-line')).borderTopColor),"
+                                    f" rgb(b.getPropertyValue('--ui-accent'))] }})({HighlightBrowserTests.RGB})")
+                                self.assertGreaterEqual(contrast_ratio(fg, bg), 4.5, (theme, fg, bg))
+                                self.assertEqual(stroke, accent, theme)
+                            self.assertEqual(errors, [])
+                            context.close()
+                    page = browser.new_page(viewport={'width': 390, 'height': 844}, forced_colors='active')
+                    page.goto(origin + '/notes.html')
+                    forced = page.evaluate(f"(rgb => [rgb(getComputedStyle(document.querySelector('.ui-leader-line')).borderTopColor),"
+                                           " getComputedStyle(document.getElementById('frame')).forcedColorAdjust,"
+                                           " getComputedStyle(document.getElementById('frame')).backgroundImage.split('linear-gradient').length - 1,"
+                                           f" rgb('CanvasText')])({HighlightBrowserTests.RGB})")
+                    self.assertEqual(forced, [forced[3], 'none', 8, forced[3]])                   # the strokes keep showing, in the system's text colour
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
 class ChatBrowserTests(unittest.TestCase):
     """💬 chat_html() + chat.js in Chromium on a phone: Enter sends (Shift+Enter and an IME's Enter do not), chips send, the page's responder
     answers (streamed, then HTML; an error becomes ⚠️), and 😀＋ reactions toggle like Python's chat_react with a ui-chat-react event for each
