@@ -2405,15 +2405,15 @@ def study_html(spec: Any) -> str:
                      f'<p><strong>正解: {chr(65+q["answer"])}. {escape(q["choices"][q["answer"]])}</strong></p>'
                      f'{_study_paragraphs(q["explain"])}{bound}</details></article>')
     gauge = progress_html("回答済み", id=key + "-progress", value=0, maximum=len(cards))
+    pager = pager_html(max(1, -(-len(cards) // data["page_size"])), variant="slider",
+                       label="問題の移動", words={"page": "表示範囲"}, id=key + "-pager")
     return (f'<section class="ui-study ui-panel" id="{key}" data-ui-study data-study-page-size="{data["page_size"]}" aria-labelledby="{key}-title">'
             f'<h2 id="{key}-title">{escape(data["title"])}</h2>'
             f'<div data-study-controls hidden>{gauge}<button type="button" data-study-grade>採点</button>'
             '<label><input type="checkbox" data-study-wrong disabled> 誤答のみ</label>'
-            '<label>表示範囲 <select data-study-page aria-label="表示範囲"></select></label>'
             '<p data-study-score role="status"></p></div>' + "".join(cards)
             + '<p data-study-empty hidden role="status">表示する問題はありません。</p>'
-            '<nav data-study-nav hidden aria-label="問題の移動"><button type="button" data-study-prev>前へ</button>'
-            '<span data-study-page-label aria-live="polite"></span><button type="button" data-study-next>次へ</button></nav>'
+            '<nav data-study-nav hidden aria-label="問題の移動">' + pager + '</nav>'
             '<p class="ui-muted">この演習での正解は習得確定を意味しません。</p></section>')
 
 
@@ -2428,8 +2428,6 @@ def study_css() -> str:
             "border-bottom:1px solid var(--ui-border);cursor:pointer}"
             ".ui-study-choice input{flex:none}.ui-study-choice span{min-width:0}"
             ".ui-study [data-study-controls]{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}"
-            ".ui-study [data-study-nav]{display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap}"
-            ".ui-study [data-study-nav] button{min-height:44px}"
             ".ui-study [data-study-nav][hidden],.ui-study [data-study-empty][hidden]{display:none}"
             ".ui-study [data-study-controls][hidden],.ui-study-card[hidden],.ui-study [data-study-result][hidden]{display:none}"
             ".ui-study [data-study-controls] [data-ui-progress],.ui-study [data-study-score]{flex-basis:100%}"
@@ -2452,9 +2450,8 @@ export function bindStudy(root=document){
       setProgress(set.querySelector("[data-ui-progress]"),count);
       return count;
     };
-    const size=Number(set.dataset.studyPageSize),selector=set.querySelector("[data-study-page]");
-    const nav=set.querySelector("[data-study-nav]"),prev=nav.querySelector("[data-study-prev]"),next=nav.querySelector("[data-study-next]");
-    const label=nav.querySelector("[data-study-page-label]"),empty=set.querySelector("[data-study-empty]");
+    const size=Number(set.dataset.studyPageSize),nav=set.querySelector("[data-study-nav]");
+    const pager=nav.querySelector("[data-ui-pager]"),empty=set.querySelector("[data-study-empty]");
     let page=0;
     const filter=()=>{
       const eligible=cards.filter(card=>!wrong.checked||card.dataset.studyState==="wrong");
@@ -2462,21 +2459,11 @@ export function bindStudy(root=document){
       page=Math.max(0,Math.min(page,pages-1));
       const shown=eligible.slice(page*size,(page+1)*size),visible=new Set(shown);
       for(const card of cards)card.hidden=!visible.has(card);
-      selector.replaceChildren();
-      for(let i=0;i<pages;i++){
-        const option=document.createElement("option");option.value=String(i);
-        const group=eligible.slice(i*size,(i+1)*size);
-        option.textContent="問 "+(cards.indexOf(group[0])+1)+"–"+(cards.indexOf(group.at(-1))+1);
-        selector.append(option);
-      }
-      selector.value=String(page);selector.disabled=pages<=1;
+      // Pager owns navigation, bounds, labels and accessibility. Study only filters the cards.
+      pagerSet(pager,page,Math.max(1,pages));
       empty.hidden=eligible.length!==0;nav.hidden=pages<=1;
-      prev.disabled=page===0;next.disabled=page+1>=pages;
-      label.textContent=pages?(page+1)+" / "+pages:"";
     };
-    selector.addEventListener("change",()=>{page=Number(selector.value);filter()});
-    prev.addEventListener("click",()=>{page--;filter();selector.focus()});
-    next.addEventListener("click",()=>{page++;filter();selector.focus()});
+    pager.addEventListener("ui-pager",event=>{page=event.detail.index;filter()});
     const clear=()=>{
       const wasFiltered=wrong.checked;wrong.checked=false;wrong.disabled=true;score.textContent="";
       for(const card of cards){delete card.dataset.studyState;card.querySelector("[data-study-result]").hidden=true}
@@ -3001,8 +2988,8 @@ def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = N
         css += css_source("journal.css")
         body.insert(-1, module_script(js_source("journal.js")))
     if "data-ui-study" in "".join(body):
-        css += study_css()
-        body.insert(-1, module_script(js_source("busy.js") + "\n" + js_source("study.js")))
+        css += css_source("pager.css") + study_css()
+        body.insert(-1, module_script(js_source("busy.js") + "\n" + js_source("pager.js") + "\n" + js_source("study.js")))
     page = render_document(trusted_html="".join(body), title=title, theme=theme, css=css,
                            favicon=_spec_href(spec["favicon"]) if "favicon" in spec else None,
                            touch_icon=None if home or "icon" not in spec else _spec_href(spec["icon"]))
@@ -7313,9 +7300,10 @@ def pager_html(count: int, *, variant: str = "arrows", index: int = 0, label: st
         if name == "page":
             return f'<output {tag} aria-live="polite">{index + 1}/{count}</output>'
         if name == "dots":
-            return (f'<span {tag} data-ui-pager-word="{page}">' + "".join(
+            # Hidden pager faces are empty; pagerSet builds dots only if that face is selected.
+            return (f'<span {tag} data-ui-pager-word="{page}">' + ("".join(
                 f'<button type="button" data-ui-pager-to="{i}" aria-label="{page} {i + 1}" title="{page} {i + 1}"'
-                + (' aria-current="page">●' if i == index else ">○") + "</button>" for i in range(count)) + "</span>")
+                + (' aria-current="page">●' if i == index else ">○") + "</button>" for i in range(count)) if variant == "dots" else "") + "</span>")
         off = " disabled" if count < 2 else ""
         if name == "slider":
             return f'<input type="range" {tag} min="1" max="{top}" step="1" value="{index + 1}" aria-label="{page}"{off}>'
@@ -7355,7 +7343,7 @@ export function pagerSet(el,index=Number(el.dataset.uiPagerIndex)||0,count=Numbe
  count=Math.max(1,Math.trunc(count));index=pagerIndex(0,count,index);const wrap="uiPagerWrap"in el.dataset;el.dataset.uiPagerIndex=index;el.dataset.uiPagerCount=count;
  for(const b of el.querySelectorAll("[data-ui-pager-go]"))b.disabled=pagerIndex(index,count,b.dataset.uiPagerGo,wrap)===index;
  for(const o of el.querySelectorAll('output[data-ui-pager-part="page"]'))o.textContent=`${index+1}/${count}`;
- for(const dots of el.querySelectorAll('[data-ui-pager-part="dots"]')){const word=dots.dataset.uiPagerWord||"Page";
+ for(const dots of el.querySelectorAll('[data-ui-pager-part="dots"]')){if(el.dataset.uiPager!=="dots")continue;const word=dots.dataset.uiPagerWord||"Page";
   while(dots.children.length<count)dots.append(Object.assign(document.createElement("button"),{type:"button"}));
   while(dots.children.length>count)dots.lastElementChild.remove();
   [...dots.children].forEach((d,i)=>{d.dataset.uiPagerTo=i;d.textContent=i===index?"●":"○";d.title=`${word} ${i+1}`;d.setAttribute("aria-label",d.title);
@@ -7824,7 +7812,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
               "mount": 'for (const root of document.querySelectorAll("[data-ui-pylab]:not([data-pylab-mounted])")) {'
                        'bindPylab(root, {pythonRoom}); root.dataset.pylabMounted = "";}'},
     "journal": {"html": "journal_html", "css": ("journal.css",), "js": ("journal.js",)},
-    "study": {"html": "study_html", "css": ("busy.css", "study_css"), "js": ("busy.js", "study.js")},
+    "study": {"html": "study_html", "css": ("busy.css", "pager.css", "study_css"), "js": ("busy.js", "pager.js", "study.js")},
     "rows": {"html": "rows_html", "css": ("shared.css", "rows.css",), "js": ("rows.js",)},
     "mcp": {"html": "mcp_html", "title": "MCP lab", "css": ("shared.css", "mcp.css",), "js": ("mcp.js",)},
     "conclusion": {"html": "conclusion_html", "css": ("conclusion.css",), "js": ()},
