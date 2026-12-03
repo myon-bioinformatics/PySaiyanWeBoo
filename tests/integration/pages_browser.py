@@ -3360,6 +3360,275 @@ class ConfirmBrowserTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+class CoachmarkBrowserTests(unittest.TestCase):
+    """🔦 coachmark_html and tour_html (はじめての案内) on a phone (mobile-390x844, touch) and a PC (desktop-1440x900): one target ringed at a
+    time with the rest dimmed by a box that takes no pointer, so the target itself still takes a tap or a click; the card (the bottom sheet's
+    markup, not modal) stands on the free side; n/m, 次へ, OK, skip, a dot, ✕ and Esc; a static 💡 hotspot opens a ringed, undimmed card only
+    when pressed; nothing transitions or animates; the focus goes back."""
+
+    STEPS = [{"target": "#save", "title": "保存", "text": "ここで保存します。"},
+             {"target": "#share", "title": "共有", "text": "できたら共有します。"},
+             {"target": "#nowhere", "title": "ヘルプ", "text": "困ったらいつでも ? を押してください。"}]
+
+    @staticmethod
+    def single_html():
+        """one coachmark by itself (open on load: the default with the dim)"""
+        main = '<main class="ui-page"><p>本文</p><button type="button" id="save" class="ui-button">保存</button></main>'
+        return ui.render_document(trusted_html=main + ui.coachmark_html("#save", "ここで保存します。", id="hello", title="ようこそ")
+                                  + ui.module_script(ui.js_source("coachmark.js")), title="Coachmark", css=bundled_css() + ui.css_source("coachmark.css"))
+
+    @staticmethod
+    def page_html(script=True):
+        main = ('<main class="ui-page"><button type="button" id="save" class="ui-button">保存</button>'
+                '<button type="button" id="replay" class="ui-button">案内を見る</button>'
+                '<p style="height:700px">本文</p><button type="button" id="later" class="ui-button">あとで読む</button>'
+                '<p style="height:700px">本文</p><button type="button" id="share" class="ui-button">共有</button></main>')
+        marks = (ui.tour_html(CoachmarkBrowserTests.STEPS, id="tour")
+                 + ui.coachmark_html("#later", "あとで読む記事はここに集まります。", id="spot", title="あとで読む", dim=False)
+                 + ui.coachmark_html("#ghost", "見えない対象", id="ghostmark", title="見えない", dim=False))
+        js = (ui.module_script(ui.js_source("coachmark.js") + "window.coach={openCoachmark,startTour,bindCoachmarks,bindTours};"
+                               "document.getElementById('replay').addEventListener('click',()=>startTour(document.getElementById('tour')));"
+                               "window.taps=0;document.getElementById('save').addEventListener('click',()=>taps++);"
+                               "document.getElementById('share').addEventListener('click',()=>taps++);"
+                               "window.coachEvents=[];window.tourEvents=[];"
+                               "document.addEventListener('ui-coachmark',e=>coachEvents.push(e.detail));"
+                               "document.addEventListener('ui-tour',e=>tourEvents.push(e.detail));")
+              if script else "")
+        return ui.render_document(trusted_html=main + marks + js, title="Coachmark", css=bundled_css() + ui.css_source("coachmark.css"))
+
+    @staticmethod
+    def edges_html():
+        """targets at the edges for 💡, a selector the browser refuses (first, so it is bound before the rest), and targets with no box"""
+        fixed = 'position:fixed;margin:0;height:44px;'
+        main = ('<main class="ui-page">'
+                f'<button type="button" id="top" class="ui-button" style="{fixed}top:0;left:0;width:100%">上端</button>'
+                f'<button type="button" id="small" class="ui-button" style="{fixed}top:150px;left:0;width:44px;min-width:0;padding:0">s</button>'
+                f'<button type="button" id="edge" class="ui-button" style="{fixed}top:150px;right:0;width:44px;min-width:0;padding:0">e</button>'
+                f'<button type="button" id="wide" class="ui-button" style="{fixed}top:300px;left:0;width:100%">広い</button>'
+                '<button type="button" id="gone" style="display:none">隠れた</button><span id="flat" style="display:inline-block;width:40px;height:0"></span></main>')
+        spots = "".join(ui.coachmark_html(f"#{t}", "ここです。", id=f"{t}mark", title=t, dim=False) for t in ("top", "small", "edge", "wide"))
+        marks = (ui.coachmark_html("#a[", "壊れたセレクタ", id="badmark", title="壊れた", dim=False) + spots
+                 + ui.coachmark_html("#gone", "隠れた対象", id="gonemark", title="隠れた", open=False)
+                 + ui.coachmark_html("#flat", "高さ 0 の対象", id="flatmark", title="高さ 0", open=False)
+                 + ui.tour_html([{"target": "#a[", "title": "壊れた", "text": "壊れたセレクタの手順"},
+                                 {"target": "#small", "title": "小さい", "text": "小さいボタン"}], id="edgetour"))
+        js = ui.module_script(ui.js_source("coachmark.js") + "window.coach={openCoachmark};")
+        return ui.render_document(trusted_html=main + marks + js, title="Coachmark edges", css=bundled_css() + ui.css_source("coachmark.css"))
+
+    def test_bad_targets_stay_alone_and_hotspots_stand_beside_their_targets(self):
+        server, origin = serve_pages({"edges.html": self.edges_html()})
+        shown = "() => [...document.querySelectorAll('[data-ui-coach]>dialog[open]')].map(d => d.id)"
+        ring_shown = "k => getComputedStyle(document.getElementById(k).parentElement.querySelector('.ui-coach-ring')).display !== 'none'"
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    sizes = (('mobile-390x844', {'width': 390, 'height': 844}, True),
+                             ('desktop-1440x900', {'width': 1440, 'height': 900}, False))
+                    for name, viewport, touch in sizes:
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/edges.html')
+                            page.wait_for_function('window.coach')
+                            press = (lambda locator: locator.tap()) if touch else (lambda locator: locator.click())
+                            opened = lambda keys: page.wait_for_function(f'k => JSON.stringify(({shown})()) === k', arg=json.dumps(keys, separators=(',', ':')))
+                            spot = lambda key: page.locator(f'#{key}').locator('xpath=..').locator('.ui-coach-spot')
+                            # the refused selector came first, yet the tour after it still opened: its step 1 is the card alone at the foot
+                            opened(['edgetour-1'])
+                            self.assertFalse(page.evaluate(ring_shown, 'edgetour-1'))
+                            self.assertEqual(page.get_attribute('#edgetour-1', 'data-ui-coach-side'), 'bottom')
+                            expect(spot('badmark')).to_be_hidden()
+                            press(page.locator('#edgetour-1 .ui-coach-go'))
+                            opened(['edgetour-2'])
+                            self.assertTrue(page.evaluate(ring_shown, 'edgetour-2'))
+                            page.keyboard.press('Escape')
+                            opened([])
+                            # 💡 outside its target: right of a small one, left of one at the right edge, above a full-width one, below one at the top
+                            for key, target, side in (('smallmark', '#small', 'right'), ('edgemark', '#edge', 'left'),
+                                                      ('widemark', '#wide', 'above'), ('topmark', '#top', 'below')):
+                                expect(spot(key)).to_be_visible()
+                                s, t = spot(key).bounding_box(), page.locator(target).bounding_box()
+                                self.assertEqual((s['width'], s['height']), (44, 44), key)
+                                self.assertTrue(0 <= s['x'] and s['x'] + 44 <= viewport['width'] and 0 <= s['y'] and s['y'] + 44 <= viewport['height'], (key, s))
+                                overlap = (max(0, min(s['x'] + 44, t['x'] + t['width']) - max(s['x'], t['x']))
+                                           * max(0, min(s['y'] + 44, t['y'] + t['height']) - max(s['y'], t['y'])))
+                                self.assertEqual(overlap, 0, (key, s, t))
+                                self.assertTrue({'right': s['x'] >= t['x'] + t['width'], 'left': s['x'] + 44 <= t['x'],
+                                                 'above': s['y'] + 44 <= t['y'], 'below': s['y'] >= t['y'] + t['height']}[side], (key, side, s, t))
+                            press(spot('smallmark'))
+                            opened(['smallmark'])
+                            self.assertTrue(page.evaluate(ring_shown, 'smallmark'))
+                            page.keyboard.press('Escape')
+                            opened([])
+                            # no box (display:none, zero height) and a refused selector: the card alone, with no ring and so no dim over the page
+                            for key in ('gonemark', 'flatmark', 'badmark'):
+                                page.evaluate("k => coach.openCoachmark(document.getElementById(k).parentElement)", key)
+                                opened([key])
+                                self.assertFalse(page.evaluate(ring_shown, key), key)
+                                self.assertEqual(page.get_attribute(f'#{key}', 'data-ui-coach-side'), 'bottom')
+                                self.assertEqual(page.evaluate("() => document.elementFromPoint(innerWidth / 2, 322).id"), "wide")   # nothing laid over the page
+                                page.keyboard.press('Escape')
+                                opened([])
+                            self.assertEqual(errors, [])
+                            context.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_one_target_at_a_time_on_both_sizes(self):
+        server, origin = serve_pages({"coach.html": self.page_html(), "bare.html": self.page_html(script=False), "single.html": self.single_html()})
+        rect = "s => { const r = document.querySelector(s).getBoundingClientRect(); return {x: r.left, y: r.top, w: r.width, h: r.height}; }"
+        hit = "s => { const r = document.querySelector(s).getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!e && document.querySelector(s).contains(e); }"
+        shown = "() => [...document.querySelectorAll('[data-ui-coach]>dialog[open]')].map(d => d.id)"
+        still = ("() => [...document.querySelectorAll('.ui-coach-ring, .ui-coach>dialog, .ui-coach-spot')].every(e => {"
+                 " const s = getComputedStyle(e); return s.transitionDuration.split(',').every(t => parseFloat(t) === 0) && s.animationName === 'none'; })")
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    sizes = (('mobile-390x844', {'width': 390, 'height': 844}, True),
+                             ('desktop-1440x900', {'width': 1440, 'height': 900}, False))
+                    for name, viewport, touch in sizes:
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/coach.html')
+                            page.wait_for_function('window.coach')
+                            press = (lambda locator: locator.tap()) if touch else (lambda locator: locator.click())
+                            ring = lambda key: page.locator(f'#{key}').locator('xpath=..').locator('.ui-coach-ring')
+                            go = lambda key: page.locator(f'#{key} .ui-coach-go')
+                            opened = lambda keys: page.wait_for_function(f'k => JSON.stringify(({shown})()) === k', arg=json.dumps(keys, separators=(',', ':')))
+                            said = lambda expr, value: page.wait_for_function(f'v => JSON.stringify({expr}) === v', arg=json.dumps(value, separators=(',', ':'), ensure_ascii=False))
+
+                            def lit(key, target):
+                                """the ring is around the target, the card does not cover it, and the target takes a real tap or click"""
+                                opened([key])
+                                expect(ring(key)).to_be_visible()
+                                r, t, c = page.evaluate(rect, f'#{key}'), page.evaluate(rect, target), None
+                                b = ring(key).bounding_box()
+                                self.assertAlmostEqual(b['x'], t['x'] - 4, delta=1)
+                                self.assertAlmostEqual(b['y'], t['y'] - 4, delta=1)
+                                self.assertAlmostEqual(b['width'], t['w'] + 8, delta=1)
+                                self.assertTrue(r['y'] >= t['y'] + t['h'] or r['y'] + r['h'] <= t['y'], (key, r, t))
+                                self.assertTrue(0 <= t['y'] and t['y'] + t['h'] <= viewport['height'], (key, t))
+                                self.assertTrue(page.evaluate(hit, target), key)
+                                before = page.evaluate('taps')
+                                press(page.locator(target))
+                                self.assertEqual(page.evaluate('taps'), before + 1)
+                                opened([key])                     # a tap on the target leaves the card up
+                                for loc in page.locator(f'#{key} .ui-coach-actions button, #{key} .ui-sheet-close').all():
+                                    box = loc.bounding_box()
+                                    self.assertTrue(box['width'] >= 44 and box['height'] >= 44, key)
+                                self.assertTrue(page.evaluate(still))
+
+                            # 1/3 opens on load: #save at the top, the card at the foot, the rest dimmed
+                            lit('tour-1', '#save')
+                            self.assertNotEqual(page.evaluate("getComputedStyle(document.querySelector('#tour-1').parentElement.querySelector('.ui-coach-ring')).boxShadow"), 'none')
+                            self.assertEqual(page.get_attribute('#tour-1', 'data-ui-coach-side'), 'bottom')
+                            expect(page.locator('#tour-1 [data-ui-pager-part="page"]')).to_have_text('1/3')
+                            expect(go('tour-1')).to_have_text('次へ')
+                            expect(page.locator('#tour-1 button[value="skip"]')).to_have_text('スキップ')
+                            expect(page.locator('#spot').locator('xpath=..').locator('.ui-coach-spot')).to_be_visible()
+                            expect(page.locator('#ghostmark').locator('xpath=..').locator('.ui-coach-spot')).to_be_hidden()
+                            page.keyboard.press('Shift')                                          # a key that is not Esc closes nothing
+                            opened(['tour-1'])
+                            # 次へ: 2/3, #share at the very end of the page, so the card goes to the top
+                            press(go('tour-1'))
+                            lit('tour-2', '#share')
+                            self.assertEqual(page.get_attribute('#tour-2', 'data-ui-coach-side'), 'top')
+                            expect(page.locator('#tour-2 [data-ui-pager-part="page"]')).to_have_text('2/3')
+                            # a dot asks for its step; the pager itself never moves
+                            press(page.locator('#tour-2 [data-ui-pager-to="0"]'))
+                            lit('tour-1', '#save')
+                            expect(page.locator('#tour-2 [data-ui-pager-part="page"]')).to_have_text('2/3')
+                            said('coachEvents.slice(-2)', [{'action': 'next', 'step': 1, 'steps': 3},
+                                                                                       {'action': 'goto', 'step': 2, 'steps': 3, 'to': 1}])
+                            press(go('tour-1'))
+                            press(go('tour-2'))
+                            # 3/3: the target is missing, so the card stands alone at the foot with no ring; OK and no skip
+                            opened(['tour-3'])
+                            expect(ring('tour-3')).to_be_hidden()
+                            self.assertEqual(page.get_attribute('#tour-3', 'data-ui-coach-side'), 'bottom')
+                            expect(go('tour-3')).to_have_text('OK')
+                            expect(page.locator('#tour-3 button[value="skip"]')).to_have_count(0)
+                            press(go('tour-3'))
+                            opened([])
+                            said('tourEvents', [{'action': 'done', 'step': 3, 'steps': 3}])
+                            # 案内を見る starts it again; Esc, skip and ✕ end it, and the focus goes back to the button
+                            page.evaluate('scrollTo(0, 0)')
+                            for end, how in (('escape', lambda: page.keyboard.press('Escape')),
+                                             ('skip', lambda: press(page.locator('#tour-1 button[value="skip"]'))),
+                                             ('close', lambda: press(page.locator('#tour-1 .ui-sheet-close')))):
+                                page.evaluate('scrollTo(0, 0)')
+                                page.locator('#replay').focus()
+                                press(page.locator('#replay'))
+                                opened(['tour-1'])
+                                how()
+                                opened([])
+                                said('tourEvents.at(-1)', {'action': end, 'step': 1, 'steps': 3})
+                                expect(page.locator('#replay')).to_be_focused()
+                            # the hotspot: nothing blocks the page until 💡 is pressed; then a ringed card with no dim, and the tour it replaces ends
+                            page.evaluate('scrollTo(0, 0)')
+                            press(page.locator('#replay'))
+                            spot = page.locator('#spot').locator('xpath=..').locator('.ui-coach-spot')
+                            box = spot.bounding_box()
+                            self.assertTrue(box['width'] >= 44 and box['height'] >= 44)
+                            page.evaluate("scrollTo(0, document.getElementById('later').getBoundingClientRect().top + scrollY - 120)")   # 💡 near the top, clear of the card
+                            press(spot)
+                            said('tourEvents.at(-1)', {'action': 'replaced', 'step': 1, 'steps': 3})
+                            self.assertEqual(page.evaluate("document.getElementById('spot').parentElement.dataset.uiCoachDim"), 'off')
+                            self.assertEqual(page.evaluate("getComputedStyle(document.querySelector('#spot').parentElement.querySelector('.ui-coach-ring')).boxShadow"), 'none')
+                            opened(['spot'])
+                            self.assertTrue(page.evaluate(hit, '#later'))
+                            expect(go('spot')).to_have_text('OK')
+                            expect(page.locator('#spot .ui-pager')).to_have_count(0)               # one step: no n/m
+                            page.evaluate("coach.openCoachmark(document.getElementById('spot').parentElement)")   # already open: still one
+                            opened(['spot'])
+                            # the ring follows a scroll and a resize at once
+                            page.evaluate('scrollBy(0, 40)')
+                            page.wait_for_function("() => Math.abs(document.querySelector('#spot').parentElement.querySelector('.ui-coach-ring').getBoundingClientRect().top + 4 - document.getElementById('later').getBoundingClientRect().top) < 1")
+                            page.set_viewport_size({'width': viewport['width'] - 20, 'height': viewport['height']})
+                            page.wait_for_function("() => Math.abs(document.querySelector('#spot').parentElement.querySelector('.ui-coach-ring').getBoundingClientRect().width - 8 - document.getElementById('later').getBoundingClientRect().width) < 1")
+                            page.keyboard.press('Escape')
+                            opened([])
+                            expect(spot).to_be_focused()
+                            said('coachEvents.at(-1)', {'action': 'escape', 'step': 1, 'steps': 1})
+                            page.evaluate('coach.bindCoachmarks(); coach.bindTours(document)')    # bound once
+                            opened([])
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+                            self.assertEqual(errors, [])
+                            context.close()
+                    page = browser.new_page(viewport={'width': 390, 'height': 844})            # no script: nothing opens and no 💡 shows
+                    page.goto(origin + '/bare.html')
+                    self.assertEqual(page.evaluate(shown), [])
+                    expect(page.locator('.ui-coach-spot').first).to_be_hidden()
+                    expect(page.locator('.ui-coach-ring').first).to_be_hidden()
+                    page.close()
+                    context = browser.new_context(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True)
+                    page = context.new_page()
+                    page.goto(origin + '/single.html')
+                    expect(page.locator('#hello')).to_be_visible()
+                    expect(page.locator('#hello').locator('xpath=..').locator('.ui-coach-ring')).to_be_visible()
+                    expect(page.locator('#hello .ui-coach-go')).to_have_text('OK')
+                    expect(page.locator('#hello .ui-coach-go')).to_be_focused()
+                    page.locator('#save').tap()                                                  # the target still takes a tap
+                    page.locator('#hello .ui-coach-go').tap()
+                    expect(page.locator('#hello')).to_be_hidden()
+                    context.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
 class CaptureOverlayBrowserTests(unittest.TestCase):
     """🎬 capture_overlay_document (#269) on a phone (mobile-390x844, touch) and a PC (desktop-1440x900): a sheet at the bottom on the phone and
     a box at the top right on the PC, ● LIVE in white on red, "Step n/m · m:ss.t", the detection state readable in every theme, a 2x2 grid of
