@@ -7261,18 +7261,24 @@ def _progress_number(value: float | int, what: str) -> str:
     return str(value)
 
 
+PROGRESS_SHAPES = ("bar", "ring", "ticks", "tank", "waffle")
+
+
 def progress_html(label: str, *, id: str, value: float | None = None, maximum: float = 1, shape: str = "bar", indeterminate: str = "不定") -> str:
     """📊 A progress display for any part of a page (#269 05, 投稿 2-04): a labelled native ``<progress>`` (``role="progressbar"``, whose
     value, 0 and maximum the browser reports as aria-valuenow / aria-valuemin / aria-valuemax). ``shape`` is ``bar`` (the default, a bar) or
-    ``ring`` (a circle). ``value=None`` is indeterminate (no value: the work has no known end); otherwise 0 <= value <= maximum, and
+    ``ring`` (a circle), ``ticks`` (a row of tick marks, the first ``value`` lit: 7 of 10), ``tank`` (a still liquid level in an upright tank) or
+    ``waffle`` (dots in rows of ten, the first ``value`` filled: waffle_html). ``ticks`` and ``waffle`` count whole steps: the maximum is an
+    integer from 1 to 100 and the value an integer; a lit mark is filled and an unlit one only outlined, so the two differ by more than colour.
+    ``value=None`` is indeterminate (no value: the work has no known end); otherwise 0 <= value <= maximum, and
     "value / maximum" is written beside it exactly as given (never rounded or turned into a percentage), so the amount is not the bar's
     length or the ring's arc alone. Nothing moves over time (an indeterminate bar is still stripes; an indeterminate ring is a still dashed ring with ``indeterminate`` (default 不定) beside it, not a partial arc).
     busy.js updates it: ``setProgress(box, value, maximum?)``, or a ``ui-progress`` event (``detail: {value, max}``)."""
     identity = _element_id(id)
     if not isinstance(label, str) or not label.strip():
         raise ValueError("a progress bar needs a label")
-    if shape not in ("bar", "ring"):
-        raise ValueError("a progress shape is bar or ring")
+    if shape not in PROGRESS_SHAPES:
+        raise ValueError(f"a progress shape is one of {', '.join(PROGRESS_SHAPES)}")
     if not isinstance(indeterminate, str) or not indeterminate.strip():
         raise ValueError("an indeterminate label is some text")
     top = _progress_number(maximum, "maximum")
@@ -7281,24 +7287,44 @@ def progress_html(label: str, *, id: str, value: float | None = None, maximum: f
     shown = "" if value is None else _progress_number(value, "value")
     if value is not None and not 0 <= value <= maximum:
         raise ValueError("a progress value is between 0 and the maximum")
+    if shape in ("ticks", "waffle") and (type(maximum) is not int or maximum > 100 or value is not None and type(value) is not int):
+        raise ValueError("ticks and a waffle count whole steps: an integer maximum from 1 to 100 and an integer value")
     text = f"{shown} / {top}" if shown else ""
     attrs = f' max="{top}"' + (f' value="{shown}"' if shown else "")
     bar = f'<progress class="ui-progress-bar" id="{identity}"{attrs}>{text}</progress>'
     out = f'<output class="ui-progress-text" for="{identity}" aria-hidden="true">{text}</output>'
+    if shape == "bar":
+        return (f'<div class="ui-progress" data-ui-progress><label for="{identity}">{escape(label)}</label>{bar}{out}</div>')
     if shape == "ring":
         # pathLength is the maximum as given, so the arc uses the same numbers and is never turned into a percentage.
         length, dash = ("24", "1 1") if value is None else (top, f"{shown} {top}")
-        ring = (f'<div class="ui-progress-ring-face">{bar}'
+        face = (f'<div class="ui-progress-ring-face">{bar}'
                 f'<svg class="ui-progress-ring-svg" viewBox="0 0 36 36" aria-hidden="true" focusable="false">'
                 f'<circle class="ui-progress-ring-track" cx="18" cy="18" r="14"/>'
                 f'<circle class="ui-progress-ring-value" cx="18" cy="18" r="14" pathLength="{length}" '
                 f'stroke-dasharray="{dash}" transform="rotate(-90 18 18)"/></svg></div>')
-        waiting = escape(indeterminate, quote=True)
-        ring_out = f'<output class="ui-progress-text" for="{identity}" aria-hidden="true">{text if shown else waiting}</output>'
-        return (f'<div class="ui-progress" data-ui-progress data-ui-progress-shape="ring" '
-                f'data-ui-progress-indeterminate="{escape(indeterminate, quote=True)}">'
-                f'<label for="{identity}">{escape(label)}</label>{ring}{ring_out}</div>')
-    return (f'<div class="ui-progress" data-ui-progress><label for="{identity}">{escape(label)}</label>{bar}{out}</div>')
+    elif shape == "tank":
+        # 🫙 The viewBox is as tall as the maximum and the level as tall as the value, both as given (flipped, so it stands on the floor).
+        face = (f'<div class="ui-progress-face">{bar}<svg class="ui-progress-tank" viewBox="0 0 1 {top}" preserveAspectRatio="none" aria-hidden="true" '
+                f'focusable="false"><g transform="matrix(1 0 0 -1 0 {top})"><rect class="ui-progress-tank-fill" data-ui-progress-tank x="0" y="0" '
+                f'width="1" height="{shown or 0}"/></g></svg></div>')
+    else:
+        lit = value or 0
+        face = (f'<div class="ui-progress-face">{bar}<span class="ui-progress-dots" data-ui-progress-dots aria-hidden="true">'
+                + "".join('<i class="ui-progress-dot" data-on></i>' if n < lit else '<i class="ui-progress-dot"></i>' for n in range(maximum))
+                + "</span></div>")
+    waiting = escape(indeterminate, quote=True)
+    face_out = f'<output class="ui-progress-text" for="{identity}" aria-hidden="true">{text if shown else waiting}</output>'
+    return (f'<div class="ui-progress" data-ui-progress data-ui-progress-shape="{shape}" '
+            f'data-ui-progress-indeterminate="{escape(indeterminate, quote=True)}">'
+            f'<label for="{identity}">{escape(label)}</label>{face}{face_out}</div>')
+
+
+def waffle_html(label: str, *, id: str, value: int | None = None, maximum: int = 100, indeterminate: str = "不定") -> str:
+    """🧇 A waffle: ``value`` of ``maximum`` (default 100, so 10x10) as dots in rows of ten, the first ``value`` filled (72 of 100), with
+    "value / maximum" beside it as given. It is progress_html(shape="waffle"): the same labelled native ``<progress>`` for the accessibility tree,
+    busy.js's ``setProgress`` and ``ui-progress`` update it. Whole steps only (an integer maximum from 1 to 100). Still: nothing moves."""
+    return progress_html(label, id=id, value=value, maximum=maximum, shape="waffle", indeterminate=indeterminate)
 
 
 _CSS["busy.css"] = (
@@ -7313,8 +7339,19 @@ _CSS["busy.css"] = (
     ".ui-progress-bar::-moz-progress-bar{background:var(--ui-accent)}"
     ".ui-progress-bar:indeterminate{background:repeating-linear-gradient(135deg,var(--ui-panel) 0 6px,var(--ui-muted) 6px 9px)}"
     ".ui-progress-bar:indeterminate::-moz-progress-bar{animation:none;background:transparent}"
-    ".ui-progress-ring-face{position:relative;width:48px;height:48px;justify-self:start}.ui-progress[data-ui-progress-shape=ring] .ui-progress-bar{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0;appearance:none;-webkit-appearance:none}.ui-progress-ring-svg{display:block;width:48px;height:48px}.ui-progress-ring-track,.ui-progress-ring-value{fill:none;stroke-width:4}.ui-progress-ring-track{stroke:var(--ui-border)}.ui-progress-ring-value{stroke:var(--ui-accent)}"
-    "@media(forced-colors:active){.ui-progress-bar{border-color:CanvasText}.ui-progress-ring-track{stroke:GrayText}.ui-progress-ring-value{stroke:Highlight}}}\n")
+    ".ui-progress-ring-face{position:relative;width:48px;height:48px;justify-self:start}.ui-progress[data-ui-progress-shape] .ui-progress-bar{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0;appearance:none;-webkit-appearance:none}.ui-progress-ring-svg{display:block;width:48px;height:48px}.ui-progress-ring-track,.ui-progress-ring-value{fill:none;stroke-width:4}.ui-progress-ring-track{stroke:var(--ui-border)}.ui-progress-ring-value{stroke:var(--ui-accent)}"
+    # 📏 ticks, 🧇 waffle and 🫙 tank: a lit mark is filled, an unlit one outlined; the tank's level is an SVG rect. Still, like the rest.
+    ".ui-progress-face{position:relative;justify-self:start;min-width:0;max-width:100%}"
+    ".ui-progress-dots{display:flex;flex-wrap:wrap;gap:3px}"
+    ".ui-progress-dot{display:block;box-sizing:border-box;width:8px;height:20px;border:1px solid var(--ui-muted);border-radius:2px;background:transparent}"
+    ".ui-progress-dot[data-on]{background:var(--ui-accent);border-color:var(--ui-accent)}"
+    ".ui-progress[data-ui-progress-shape=waffle] .ui-progress-dots{display:grid;grid-template-columns:repeat(10,14px)}"
+    ".ui-progress[data-ui-progress-shape=waffle] .ui-progress-dot{width:14px;height:14px;border-radius:50%}"
+    ".ui-progress-tank{display:block;box-sizing:border-box;width:40px;height:96px;border:2px solid var(--ui-muted);border-radius:4px 4px 8px 8px;background:var(--ui-panel)}"
+    ".ui-progress-tank-fill{fill:var(--ui-accent)}"
+    "@media(forced-colors:active){.ui-progress-bar{border-color:CanvasText}.ui-progress-ring-track{stroke:GrayText}.ui-progress-ring-value{stroke:Highlight}"
+    ".ui-progress-dot{forced-color-adjust:none;border-color:CanvasText;background:Canvas}.ui-progress-dot[data-on]{background:Highlight;border-color:Highlight}"
+    ".ui-progress-tank{border-color:CanvasText}.ui-progress-tank-fill{fill:Highlight}}}\n")
 
 _JS["busy.js"] = r"""/* ⏳ busy_html and 📊 progress_html (#269 04/05, 投稿 2-04): setBusy and setProgress, and the ui-busy / ui-progress events for pages that do not import
    this module (dispatch one on the box or inside it). Numbers are written as given, never rounded. A ring (data-ui-progress-shape=ring) keeps the
@@ -7336,17 +7373,38 @@ function paintRing(box){
   arc.setAttribute("pathLength",String(top));
   arc.setAttribute("stroke-dasharray",`${bar.value} ${top}`);
 }
+/* 📏🧇 ticks and a waffle: one mark per whole step (made or dropped when the maximum changes), the first value lit. */
+function paintDots(box){
+  const dots=box.querySelector("[data-ui-progress-dots]");
+  if(!dots)return;
+  const bar=box.querySelector("progress"),lit=bar.hasAttribute("value")?bar.value:0;
+  while(dots.children.length<bar.max)dots.append(Object.assign(document.createElement("i"),{className:"ui-progress-dot"}));
+  while(dots.children.length>bar.max)dots.lastElementChild.remove();
+  for(const [n,dot] of [...dots.children].entries())dot.toggleAttribute("data-on",n<lit);
+}
+/* 🫙 the tank: the viewBox as tall as the maximum and the level as tall as the value, as given. */
+function paintTank(box){
+  const level=box.querySelector("[data-ui-progress-tank]");
+  if(!level)return;
+  const bar=box.querySelector("progress");
+  level.ownerSVGElement.setAttribute("viewBox",`0 0 1 ${bar.max}`);
+  level.parentNode.setAttribute("transform",`matrix(1 0 0 -1 0 ${bar.max})`);
+  level.setAttribute("height",bar.hasAttribute("value")?String(bar.value):"0");
+}
+function paint(box){paintRing(box);paintDots(box);paintTank(box)}
 export function setProgress(box,value,max){
-  const bar=box.querySelector("progress"),out=box.querySelector("output");
+  const bar=box.querySelector("progress"),out=box.querySelector("output"),whole=box.querySelector("[data-ui-progress-dots]");
   if(max!==undefined){
     if(!Number.isFinite(max)||max<=0)throw new RangeError("a progress maximum is a finite number above 0");
+    if(whole&&!(Number.isInteger(max)&&max<=100))throw new RangeError("ticks and a waffle count 1 to 100 whole steps");
     bar.max=max;
   }
-  if(value===null||value===undefined){bar.removeAttribute("value");bar.textContent="";out.textContent=box.getAttribute("data-ui-progress-shape")==="ring"?(box.getAttribute("data-ui-progress-indeterminate")||""):"";paintRing(box);return box}
+  if(value===null||value===undefined){bar.removeAttribute("value");bar.textContent="";out.textContent=box.hasAttribute("data-ui-progress-shape")?box.getAttribute("data-ui-progress-indeterminate"):"";paint(box);return box}
   if(!Number.isFinite(value)||value<0||value>bar.max)throw new RangeError("a progress value is between 0 and the maximum");
+  if(whole&&!Number.isInteger(value))throw new RangeError("ticks and a waffle light whole steps");
   bar.value=value;
   out.textContent=bar.textContent=`${value} / ${bar.max}`;
-  paintRing(box);
+  paint(box);
   return box;
 }
 
@@ -7999,6 +8057,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "status": {"html": "status_html", "css": ("status.css",), "js": ()},
     "busy": {"html": "busy_html", "css": ("busy.css",), "js": ("busy.js",)},
     "progress": {"html": "progress_html", "css": ("busy.css",), "js": ("busy.js",)},
+    "waffle": {"html": "waffle_html", "css": ("busy.css",), "js": ("busy.js",)},
     "pager": {"html": "pager_html", "css": ("shared.css", "pager.css", "dial.css"), "js": ("dial.js", "pager.js")},
     "carousel": {"html": "carousel_html", "css": ("shared.css", "carousel.css",), "js": ("carousel.js",)},
     "scroll": {"html": "scroll_html", "css": ("scroll.css",), "js": ("scroll.js",)},
