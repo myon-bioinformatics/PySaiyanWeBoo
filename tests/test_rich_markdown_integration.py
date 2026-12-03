@@ -109,6 +109,11 @@ def observe_static(page):
     assert len(tree.css("figure.ascii-artist-axis svg")) == 1
     assert len(tree.css("details .ui-tabs")) == 1
     assert tree.css("details table") and tree.css("main table")
+    timeline = tree.css_first("figure.ui-media-timeline")
+    assert timeline.attributes["data-duration-us"] == "1000000"
+    assert timeline.attributes["data-position-us"] == "500000"
+    assert [n.attributes["data-start-us"] for n in tree.css("[data-track=audio] .ui-media-clip")] == ["0", "250000", "500000", "750000"]
+    assert [n.attributes["data-duration-us"] for n in tree.css("[data-track=video] .ui-media-clip")] == ["200000", "300000", "500000"]
     assert not tree.css("script")
     assert "架空データ" in tree.css_first("main").text()
     images = tree.css("figure.dragowing-figure img")
@@ -212,6 +217,7 @@ invalid = [
     ("chart-unknown", "dragowing-figure", '{"kind":"raw","args":{}}'),
     ("blocks-raw-html", "pswb-blocks", '[{"type":"raw_html","text":"<script>"}]'),
     ("blocks-duplicate", "pswb-blocks", '[{"type":"text","type":"output","text":"x"}]'),
+    ("timeline-invalid", "pswb-blocks", '[{"type":"media-timeline","duration_us":0,"tracks":[]}]'),
     ("blocks-progress", "pswb-blocks", '[{"type":"progress","id":"x","label":"x","value":2,"maximum":1}]'),
 ]
 # Existing flow JSON parser may raise JSONDecodeError (a ValueError subclass).

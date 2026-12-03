@@ -2504,10 +2504,142 @@ if(typeof document!=="undefined"){bindStudy();document.addEventListener("ui-view
 """
 
 
+
+# Relative media time is independent of the UTC appointment timeline.
+MEDIA_MAX_US = 86_400_000_000
+MEDIA_MAX_CLIPS = 512
+
+
+def media_timeline_spec(tracks: Any, *, duration_us: int) -> dict:
+    """Validate a detached, display-only relative timeline (integer microseconds).
+
+    Each track has id, label, clips. Each clip has id, label, start_us, duration_us.
+    Tracks preserve their order, clips sort by time, gaps remain gaps. Use separate
+    tracks for simultaneous clips; overlapping clips in one track are rejected.
+    No audio/video files, playback, conversion or persistence are performed.
+    """
+    total = _bounded_int(duration_us, "timeline duration_us", 1, MEDIA_MAX_US)
+    if not isinstance(tracks, list) or not 1 <= len(tracks) <= 16:
+        raise ValueError("timeline needs 1..16 tracks")
+    rows, track_ids, count = [], set(), 0
+    for track in tracks:
+        if not isinstance(track, dict) or set(track) != {"id", "label", "clips"}:
+            raise ValueError("track needs id, label, clips")
+        key = _element_id(track["id"])
+        if len(key) > 80 or key in track_ids:
+            raise ValueError("unique bounded track ids required")
+        track_ids.add(key)
+        label = _spec_text(track["label"], "track label", limit=120, required=True)
+        clips = track["clips"]
+        if not isinstance(clips, list) or count + len(clips) > MEDIA_MAX_CLIPS:
+            raise ValueError("timeline clip limit")
+        count += len(clips)
+        items, clip_ids = [], set()
+        for clip in clips:
+            if not isinstance(clip, dict) or set(clip) != {"id", "label", "start_us", "duration_us"}:
+                raise ValueError("clip needs id, label, start_us, duration_us")
+            clip_id = _element_id(clip["id"])
+            if len(clip_id) > 80 or clip_id in clip_ids:
+                raise ValueError("unique bounded clip ids within a track required")
+            clip_ids.add(clip_id)
+            start = _bounded_int(clip["start_us"], "clip start_us", 0, total - 1)
+            length = _bounded_int(clip["duration_us"], "clip duration_us", 1, total - start)
+            items.append({"id": clip_id, "label": _spec_text(clip["label"], "clip label",
+                          limit=120, required=True), "start_us": start, "duration_us": length})
+        items.sort(key=lambda clip: clip["start_us"])
+        end = 0
+        for item in items:
+            if item["start_us"] < end:
+                raise ValueError("overlapping clips need separate tracks")
+            end = item["start_us"] + item["duration_us"]
+        rows.append({"id": key, "label": label, "clips": items})
+    return {"duration_us": total, "tracks": rows}
+
+
+def media_audio_track(notes: Any, *, id: str = "audio", label: str = "音符") -> dict:
+    """Project the existing studio_audio_plan score; retain exact note timing."""
+    if not isinstance(notes, list) or len(notes) > MEDIA_MAX_CLIPS:
+        raise ValueError("invalid note plan")
+    clips = []
+    for i, note in enumerate(notes):
+        if not isinstance(note, dict) or not {"note", "start_us", "duration_us"} <= note.keys():
+            raise ValueError("expected studio_audio_plan note")
+        clips.append({"id": f"note-{i}", "label": note["note"],
+                      "start_us": note["start_us"], "duration_us": note["duration_us"]})
+    return media_timeline_spec([{"id": id, "label": label, "clips": clips}],
+                               duration_us=MEDIA_MAX_US)["tracks"][0]
+
+
+def media_frame_track(delays_ms: Any, *, order: str = "forward",
+                      id: str = "video", label: str = "映像") -> dict:
+    """Project requested frame holds using the existing gif_frame_order.
+
+    These are scheduled source holds, not post-quantization/encoded GIF timing.
+    """
+    if not isinstance(delays_ms, list) or len(delays_ms) > MEDIA_MAX_CLIPS:
+        raise ValueError("invalid frame holds")
+    delays = [_bounded_int(d, "frame delay ms", 1, 60_000) for d in delays_ms]
+    indices = gif_frame_order(len(delays), order)
+    clips, start = [], 0
+    for i, frame in enumerate(indices):
+        duration = delays[frame] * 1000
+        clips.append({"id": f"frame-{i}", "label": f"Frame {frame + 1}",
+                      "start_us": start, "duration_us": duration})
+        start += duration
+    return media_timeline_spec([{"id": id, "label": label, "clips": clips}],
+                               duration_us=MEDIA_MAX_US)["tracks"][0]
+
+
+_MEDIA_TIMELINE_CSS = (
+    ".ui-media-timeline{margin:var(--ui-space) 0;min-width:0}"
+    ".ui-media-track{display:grid;grid-template-columns:minmax(0,7rem) minmax(0,1fr);gap:.5rem;align-items:center;margin:.3rem 0}"
+    ".ui-media-label{overflow-wrap:anywhere}"
+    ".ui-media-lane{position:relative;min-width:0;height:2rem;margin:0;padding:0;list-style:none;background:var(--ui-panel);border:1px solid var(--ui-border)}"
+    ".ui-media-clip{position:absolute;inset-block:.15rem;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;"
+    "border:1px solid var(--ui-accent);background:var(--ui-panel);color:var(--ui-fg);border-radius:.25rem;box-sizing:border-box}"
+    ".ui-media-lane::after{content:'';position:absolute;inset-block:0;left:var(--ui-media-position);border-left:2px solid var(--ui-danger);pointer-events:none}"
+    ".ui-media-axis{display:flex;justify-content:space-between;gap:1rem;margin-left:7.5rem;font-size:.8em;color:var(--ui-muted)}"
+    "@media(max-width:600px){.ui-media-track{grid-template-columns:minmax(0,4.5rem) minmax(0,1fr)}.ui-media-axis{margin-left:5rem}}"
+)
+
+
+def media_timeline_css() -> str:
+    return _MEDIA_TIMELINE_CSS
+
+
+def media_timeline_html(tracks: Any, *, duration_us: int, position_us: int = 0,
+                        label: str = "タイムライン") -> str:
+    """Static track/clip view; the caller owns the observed playback position."""
+    spec = media_timeline_spec(tracks, duration_us=duration_us)
+    total = spec["duration_us"]
+    position = _bounded_int(position_us, "position_us", 0, total)
+    title = escape(_spec_text(label, "timeline label", limit=120, required=True), quote=True)
+    def pct(value):
+        return f"{value * 100 / total:.12f}%"
+    def sec(value):
+        return f"{value // 1_000_000}.{value % 1_000_000:06d}".rstrip("0").rstrip(".")
+    parts = [f'<figure class="ui-media-timeline" data-ui-media-timeline data-duration-us="{total}" data-position-us="{position}"'
+             f' style="--ui-media-position:{pct(position)}"><figcaption>{title}</figcaption>',
+             f'<div class="ui-media-axis"><span>0 s</span><span>{sec(total)} s</span></div>']
+    for track in spec["tracks"]:
+        name = escape(track["label"], quote=True)
+        parts.append(f'<div class="ui-media-track" data-track="{track["id"]}"><span class="ui-media-label">{name}</span>'
+                     f'<ol class="ui-media-lane" aria-label="{name}">')
+        for clip in track["clips"]:
+            start, length = clip["start_us"], clip["duration_us"]
+            text = escape(clip["label"], quote=True)
+            description = f"{text}: {sec(start)}–{sec(start + length)} s"
+            parts.append(f'<li class="ui-media-clip" data-clip="{clip["id"]}" data-start-us="{start}" data-duration-us="{length}"'
+                         f' style="left:{pct(start)};width:{pct(length)}" title="{description}" aria-label="{description}">{text}</li>')
+        parts.append("</ol></div>")
+    parts.append("</figure>")
+    return "".join(parts)
+
+
 PAGE_SCHEMA = "pswb-page/1"
-PAGE_BLOCKS = ("heading", "text", "output", "table", "card", "links", "image", "kv", "badges", "section", "tabs", "runbook", "journal", "stats", "progress", "details", "study")
+PAGE_BLOCKS = ("heading", "text", "output", "table", "card", "links", "image", "kv", "badges", "section", "tabs", "runbook", "journal", "stats", "progress", "details", "study", "media-timeline")
 _STATIC_PAGE_BLOCKS = frozenset({"heading", "text", "output", "table", "card", "links", "image", "kv",
-                                 "badges", "section", "tabs", "stats", "progress", "details"})
+                                 "badges", "section", "tabs", "stats", "progress", "details", "media-timeline"})
 # 🗂️ tabs: CSS-only radio tabs (no script), up to this many per block; page_document adds the rules below.
 _TABS_MAX = 8
 _TABS_CSS = (".ui-tabs{margin:var(--ui-space) 0}.ui-tab-input{position:absolute;opacity:0;pointer-events:none}"
@@ -2551,6 +2683,7 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
                "runbook": {"books", "choice", "id", "env", "notice", "layout"},
                "journal": {"id", "title", "fields", "ratios", "pairs", "entries", "file"},
                "stats": {"items"}, "progress": {"id", "label", "value", "maximum", "shape", "indeterminate"},
+               "media-timeline": {"tracks", "duration_us", "position_us", "label"},
                "details": {"summary", "open", "blocks"},
                 "study": {"id", "title", "questions", "page_size"}}[kind] | {"type"}
     if block.keys() - allowed:
@@ -2650,6 +2783,10 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
                              maximum=block.get("maximum", 1), shape=block.get("shape", "bar"),
                              indeterminate=_spec_text(block.get("indeterminate", "不定"),
                                                       "progress indeterminate", limit=100, required=True))
+    if kind == "media-timeline":
+        return media_timeline_html(block.get("tracks"), duration_us=block.get("duration_us"),
+                                   position_us=block.get("position_us", 0),
+                                   label=block.get("label", "タイムライン"))
     if kind == "details":
         opened = block.get("open", False)
         if type(opened) is not bool:
@@ -2735,6 +2872,8 @@ def page_fragment_css(fragment: str) -> str:
     Append to core_css(theme). No script, imports, storage or theme override.
     """
     css = _PAGE_FRAGMENT_CSS
+    if "data-ui-media-timeline" in fragment:
+        css += media_timeline_css()
     if "data-ui-tabs" in fragment:
         css += tabs_css()
     if "data-ui-choices" in fragment or "ui-stats" in fragment:
@@ -2941,7 +3080,7 @@ def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = N
     ``text`` (paragraphs; ``muted``), ``output`` (preformatted), ``table`` (headers, rows, caption), ``card`` /
     ``section`` (title, text, nested blocks), ``links``, ``image``, ``kv`` (key–value rows), ``badges``
     (``{text, status: pass|fail}``), ``stats`` (items [label, value, optional hint]),
-    ``progress`` (id, label, value, maximum, shape), ``details`` (summary, open, nested blocks), ``tabs`` (2..8 ``{label, blocks}`` switched by radios without a script — e.g.
+    ``progress`` (id, label, value, maximum, shape), ``media-timeline`` (relative tracks and clips in microseconds), ``details`` (summary, open, nested blocks), ``tabs`` (2..8 ``{label, blocks}`` switched by radios without a script — e.g.
     🎞 GIF demo / 🧩 features; optional ``id`` when two tabs blocks on a page are identical) and ``runbook`` (🔬 a verification
     guide, see ``runbook_html``), ``journal`` and ``study`` (interactive question cards).
     Text is never HTML; links and images are relative paths or HTTPS. The theme is one
