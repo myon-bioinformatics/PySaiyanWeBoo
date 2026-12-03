@@ -7846,6 +7846,8 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "table": {"html": "table_html", "css": (), "js": (), "spec": "table_validate"},
     "steps": {"html": "steps_html", "css": (), "js": ("ui.js", "records.js"), "mount": "bindCopy();", "spec": "steps_validate"},
     "seed-roll": {"html": "seed_roll_html", "css": (), "js": ("theme.js",), "mount": "bindSeed();"},
+    "coachmark": {"html": "coachmark_html", "css": ("shared.css", "sheet.css", "pager.css", "coachmark.css"), "js": ("coachmark.js",)},
+    "tour": {"html": "tour_html", "css": ("shared.css", "sheet.css", "pager.css", "coachmark.css"), "js": ("coachmark.js",)},
 }
 # Stylesheets that are built rather than stored: the spec (the first argument) decides them.
 _COMPONENT_CSS = {"showcase_css": lambda *a: showcase_css(showcase_validate(a[0])),
@@ -8202,6 +8204,149 @@ export function askConfirm(message,{title="",confirmLabel="確定",cancelLabel="
    document.body.append(dialog);dialog.showModal()});
 }
 if(typeof document!=="undefined")bindConfirm();
+"""
+
+
+# --- 🔦 Coachmarks and a tour (はじめての案内): one target lit at a time, the rest dimmed, nothing that moves ---
+def coachmark_html(target: str, text: str, *, id: str, title: str, step: int = 1, steps: int = 1, dim: bool = True, open: bool | None = None,
+                   ok_label: str = "OK", next_label: str = "次へ", skip_label: str | None = None, close_label: str = "閉じる") -> str:
+    """🔦 A coachmark: ``target`` (a CSS selector) is ringed and everything else is dimmed while a card (``_sheet_dialog``, the bottom
+    sheet's markup, shown beside the page with ``show()``, so the page is never made inert) says ``title`` and ``text``. The ring and the dim are one
+    fixed box with ``pointer-events:none``, so the target (and the rest of the page) still takes a tap or a click; the card stands on the
+    side of the screen the target leaves free (the foot, or the top when the target is in the lower half). With ``steps`` above 1 the card
+    shows ``n/m`` and a dot per step (pager_html's dots); the primary button is ``next_label`` (value ``next``) before the last step and
+    ``ok_label`` (``ok``) on it; ``skip_label`` adds a skip button before the last step. ✕, Esc, OK, 次へ and skip close it, and
+    coachmark.js sends ``ui-coachmark`` (``detail: {action, step, steps}``; ``to`` with a dot's ``goto``). ``dim=False`` is the hotspot: a
+    static 44px 💡 on the target's corner that opens the card (ringed, not dimmed) only when pressed. ``open`` (default: ``dim``) opens it when the
+    page loads. No transition, no animation and no hover-only control; text is escaped."""
+    for name, value in (("target", target), ("text", text), ("title", title), ("ok_label", ok_label), ("next_label", next_label),
+                        ("close_label", close_label)):
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"a coachmark's {name} is some text")
+    if skip_label is not None and (not isinstance(skip_label, str) or not skip_label.strip()):
+        raise ValueError("a coachmark's skip_label is some text or None")
+    if type(steps) is not int or type(step) is not int or not 1 <= step <= steps:
+        raise ValueError("a coachmark's step is an integer from 1 to steps")
+    if type(dim) is not bool or open not in (None, True, False):
+        raise ValueError("a coachmark's dim and open are True or False")
+    if open is None:
+        open = dim
+    if open and not dim:
+        raise ValueError("a hotspot (dim=False) waits to be pressed: it does not open on load")
+    key, last = _element_id(id), step == steps
+    go = (("ok", ok_label) if last else ("next", next_label))
+    actions = ("" if last or skip_label is None else f'<button type="submit" class="ui-button" value="skip">{escape(skip_label)}</button>')
+    actions += f'<button type="submit" class="ui-button ui-coach-go" value="{go[0]}" autofocus>{escape(go[1])}</button>'
+    where = ("" if steps == 1 else pager_html(steps, variant="dots", index=step - 1, label=title, id=f"{key}-steps",
+                                                 words={"first": "最初", "prev": "前へ", "next": next_label, "last": "最後", "page": "ステップ"}))
+    body = f'<p class="ui-coach-text">{escape(text)}</p>{where}<form method="dialog" class="ui-coach-actions">{actions}</form>'
+    close = escape(close_label, quote=True)
+    spot = ("" if dim else f'<button type="button" class="ui-coach-spot" data-ui-coach-spot aria-haspopup="dialog" aria-controls="{key}" '
+                           f'aria-label="{escape(title, quote=True)}" title="{escape(title, quote=True)}" hidden>💡</button>')
+    return (f'<div class="ui-coach" data-ui-coach data-ui-coach-target="{escape(target, quote=True)}" data-ui-coach-step="{step}" '
+            f'data-ui-coach-steps="{steps}" data-ui-coach-dim="{"on" if dim else "off"}"{" data-ui-coach-open" if open else ""}>'
+            f'{spot}<div class="ui-coach-ring" data-ui-coach-ring hidden></div>'
+            + _sheet_dialog(body, key, escape(title), f'aria-label="{close}" title="{close}"') + "</div>")
+
+
+def tour_html(steps: Sequence[dict[str, str]], *, id: str, open: bool = True, ok_label: str = "OK", next_label: str = "次へ",
+              skip_label: str | None = "スキップ", close_label: str = "閉じる") -> str:
+    """🔦 A tour: ``steps`` (``{"target", "title", "text"}`` each) as coachmarks shown one at a time in order (``n/m``, 次へ, OK on the
+    last, skip). 次へ opens the next, a dot opens its step, and OK, skip, ✕ and Esc end it: coachmark.js sends ``ui-tour``
+    (``detail: {action, step, steps}``, action ``done`` for OK, else ``skip``, ``close``, ``escape`` or ``replaced``). ``open`` starts it when the
+    page loads; ``startTour(element, step)`` starts it again (a 「案内を見る」 button of the page's own)."""
+    if not isinstance(steps, (list, tuple)) or not steps:
+        raise ValueError("a tour is a list of one or more steps")
+    if type(open) is not bool:
+        raise ValueError("a tour's open is True or False")
+    key, count = _element_id(id), len(steps)
+    marks = []
+    for n, row in enumerate(steps, 1):
+        if not isinstance(row, dict) or set(row) != {"target", "title", "text"}:
+            raise ValueError("a tour step is {target, title, text}")
+        marks.append(coachmark_html(row["target"], row["text"], id=f"{key}-{n}", title=row["title"], step=n, steps=count, open=False,
+                                    ok_label=ok_label, next_label=next_label, skip_label=skip_label, close_label=close_label))
+    return f'<div class="ui-tour" id="{key}" data-ui-tour{" data-ui-tour-open" if open else ""}>' + "".join(marks) + "</div>"
+
+
+_CSS["coachmark.css"] = (
+    # 🔦 The ring is one fixed box over the target: its border is the ring and its spread shadow the dim; pointer-events:none, so the
+    # target and the page still take a tap. The card is the bottom sheet (sheet.css), beside the page (not modal), above the dim.
+    "@layer components{.ui-coach-ring{position:fixed;z-index:60;box-sizing:border-box;pointer-events:none;border:3px solid var(--ui-accent);"
+    "border-radius:var(--ui-radius)}.ui-coach[data-ui-coach-dim=on]>.ui-coach-ring{box-shadow:0 0 0 200vmax rgb(0 0 0/.55)}"
+    ".ui-coach>.ui-sheet{z-index:61}.ui-coach>.ui-sheet[data-ui-coach-side=top]{inset:0 0 auto 0;border-top:0;border-bottom:1px solid var(--ui-border);"
+    "border-radius:0 0 16px 16px;padding-top:env(safe-area-inset-top)}"
+    ".ui-coach-text{margin:0;overflow-wrap:anywhere}.ui-coach .ui-pager{margin:8px 0 0}"
+    ".ui-coach-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin:12px 0 8px}"
+    ".ui-coach-actions .ui-button{min-width:44px;min-height:44px}"
+    ".ui-coach-spot{position:fixed;z-index:55;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:44px;height:44px;"
+    "padding:0;font-size:20px;line-height:1;color:var(--ui-fg);background:var(--ui-panel);border:2px solid var(--ui-accent);border-radius:50%;"
+    "cursor:pointer;touch-action:manipulation}.ui-coach-ring[hidden],.ui-coach-spot[hidden]{display:none}"
+    "@media(forced-colors:active){.ui-coach-ring,.ui-coach-spot{border-color:Highlight}}}\n")
+
+_JS["coachmark.js"] = r"""/* 🔦 coachmark_html / tour_html: one coachmark open at a time (opening one closes the others with "replaced"); the target is scrolled
+   to the middle at once (no smooth scroll) and ringed by a fixed box whose shadow dims the rest, and the card (a non-modal dialog) stands on the
+   free side. ✕, Esc, OK, 次へ, skip and a dot close it and send ui-coachmark {action, step, steps, to?}; a tour opens its next step or sends
+   ui-tour. When the last closes, the focus goes back to where it was. Nothing stored or sent. */
+let coachFrom=null,coachChain=false;
+const coachOpen=()=>document.querySelector("[data-ui-coach]>dialog[open]");
+export function placeCoachmark(box){
+  const dialog=box.querySelector(":scope>dialog"),ring=box.querySelector(":scope>[data-ui-coach-ring]"),spot=box.querySelector(":scope>[data-ui-coach-spot]");
+  const el=document.querySelector(box.dataset.uiCoachTarget),r=el&&el.getBoundingClientRect();
+  if(spot){spot.hidden=!el;if(el){spot.style.left=`${Math.min(innerWidth-44,Math.max(0,r.right-22))}px`;spot.style.top=`${Math.min(innerHeight-44,Math.max(0,r.top-22))}px`}}
+  ring.hidden=!(el&&dialog.open);
+  if(ring.hidden){dialog.dataset.uiCoachSide="bottom";dialog.style.maxHeight="";return}
+  Object.assign(ring.style,{left:`${r.left-4}px`,top:`${r.top-4}px`,width:`${r.width+8}px`,height:`${r.height+8}px`});
+  const above=r.top,below=innerHeight-r.bottom,side=below>=above?"bottom":"top";
+  dialog.dataset.uiCoachSide=side;dialog.style.maxHeight=`${Math.max(120,Math.floor((side==="bottom"?below:above)-16))}px`;
+}
+export function openCoachmark(box){
+  const dialog=box.querySelector(":scope>dialog");
+  if(!coachOpen()&&!coachChain)coachFrom=document.activeElement;
+  for(const other of document.querySelectorAll("[data-ui-coach]>dialog[open]"))if(other!==dialog)other.close("replaced");
+  if(dialog.open)return;
+  const el=document.querySelector(box.dataset.uiCoachTarget);
+  if(el)el.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});
+  dialog.returnValue="";dialog.show();placeCoachmark(box);
+}
+export function bindCoachmarks(root=document){
+  for(const box of root.querySelectorAll("[data-ui-coach]")){
+    if(!once("coachmark",box))continue;
+    const dialog=box.querySelector(":scope>dialog"),spot=box.querySelector(":scope>[data-ui-coach-spot]");let to=0;
+    if(spot)spot.addEventListener("click",()=>openCoachmark(box));
+    dialog.addEventListener("click",event=>{   // a dot: this coachmark asks for that step (the pager itself never moves)
+      const dot=event.target.closest("[data-ui-pager-to]");if(!dot)return;
+      event.stopPropagation();to=Number(dot.dataset.uiPagerTo)+1;dialog.close("goto");
+    },true);
+    dialog.addEventListener("close",()=>{
+      placeCoachmark(box);
+      const detail={action:dialog.returnValue,step:Number(box.dataset.uiCoachStep),steps:Number(box.dataset.uiCoachSteps)};
+      if(detail.action==="goto")detail.to=to;
+      coachChain=true;box.dispatchEvent(new CustomEvent("ui-coachmark",{bubbles:true,detail}));coachChain=false;
+      if(!coachOpen())coachFrom.focus();
+    });
+    placeCoachmark(box);
+    if("uiCoachOpen"in box.dataset)openCoachmark(box);
+  }
+}
+export function startTour(tour,step=1){openCoachmark(tour.querySelectorAll(":scope>[data-ui-coach]")[step-1])}
+export function bindTours(root=document){
+  for(const tour of root.querySelectorAll("[data-ui-tour]")){
+    if(!once("tour",tour))continue;
+    tour.addEventListener("ui-coachmark",event=>{
+      const {action,step,steps,to}=event.detail;
+      if(action==="next"||action==="goto")startTour(tour,action==="next"?step+1:to);
+      else tour.dispatchEvent(new CustomEvent("ui-tour",{bubbles:true,detail:{action:action==="ok"?"done":action,step,steps}}));
+    });
+    if("uiTourOpen"in tour.dataset)startTour(tour);
+  }
+}
+if(typeof document!=="undefined"){
+  document.addEventListener("keydown",event=>{if(event.key==="Escape")for(const d of document.querySelectorAll("[data-ui-coach]>dialog[open]"))d.close("escape")});
+  const all=()=>{for(const box of document.querySelectorAll("[data-ui-coach]"))placeCoachmark(box)};
+  addEventListener("resize",all);addEventListener("scroll",all,{capture:true,passive:true});
+  bindCoachmarks();bindTours();
+}
 """
 
 
@@ -26000,7 +26145,7 @@ for _module, _parts in {"coordinates.js": ("space", "pyStrip", "ascii"), "curl.j
 # and confirm.js's askConfirm (the shared sheet) where a task asks before it replaces your work. Each module still runs alone on its page.
 for (_from, _name), _into in {("ui.js", "copyText"): ("chat.js", "coordinates.js", "formatlab.js", "report.js", "shelf.js", "photo.js", "imagestudio.js"),
                               ("ui.js", "keeper"): ("theme.js", "records.js", "journal.js", "coordinates.js", "formatlab.js"),
-                              ("ui.js", "once"): ("records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "controls.js",
+                              ("ui.js", "once"): ("records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "coachmark.js", "controls.js",
                                                   "scroll.js", "switch.js"),
                               ("confirm.js", "askConfirm"): ("formatlab.js", "imagestudio.js")}.items():
     for _module in _into:
