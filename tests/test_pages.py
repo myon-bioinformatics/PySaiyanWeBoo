@@ -7776,6 +7776,8 @@ def test_coachmark_lights_one_target_with_the_sheet_and_the_pager():
     for word in ("transition", "animation", "opacity", "transform", ":hover", "@keyframes"):
         assert word not in sheet and word not in module, word
     assert 'once("coachmark",box)' in module and 'once("tour",tour)' in module and "WeakSet" not in module.replace(ui._js_take("ui.js", "once"), "")
+    assert "try{el=document.querySelector(box.dataset.uiCoachTarget)}catch{return null}" in module   # a refused selector stops only its own coachmark
+    assert "r.width>0&&r.height>0" in module and "export function coachSpotAt(r)" in module and module.count("document.querySelector(box.dataset.uiCoachTarget)") == 1
     assert ".show()" in module and "showModal" not in module and 'behavior:"instant"' in module and "innerHTML" not in module
     assert module.rstrip().endswith("bindCoachmarks();bindTours();\n}")
     for name in ("coachmark", "tour"):

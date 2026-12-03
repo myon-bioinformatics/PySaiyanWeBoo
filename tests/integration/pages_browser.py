@@ -3388,6 +3388,90 @@ class CoachmarkBrowserTests(unittest.TestCase):
               if script else "")
         return ui.render_document(trusted_html=main + marks + js, title="Coachmark", css=bundled_css() + ui.css_source("coachmark.css"))
 
+    @staticmethod
+    def edges_html():
+        """targets at the edges for 💡, a selector the browser refuses (first, so it is bound before the rest), and targets with no box"""
+        fixed = 'position:fixed;margin:0;height:44px;'
+        main = ('<main class="ui-page">'
+                f'<button type="button" id="top" class="ui-button" style="{fixed}top:0;left:0;width:100%">上端</button>'
+                f'<button type="button" id="small" class="ui-button" style="{fixed}top:150px;left:0;width:44px;min-width:0;padding:0">s</button>'
+                f'<button type="button" id="edge" class="ui-button" style="{fixed}top:150px;right:0;width:44px;min-width:0;padding:0">e</button>'
+                f'<button type="button" id="wide" class="ui-button" style="{fixed}top:300px;left:0;width:100%">広い</button>'
+                '<button type="button" id="gone" style="display:none">隠れた</button><span id="flat" style="display:inline-block;width:40px;height:0"></span></main>')
+        spots = "".join(ui.coachmark_html(f"#{t}", "ここです。", id=f"{t}mark", title=t, dim=False) for t in ("top", "small", "edge", "wide"))
+        marks = (ui.coachmark_html("#a[", "壊れたセレクタ", id="badmark", title="壊れた", dim=False) + spots
+                 + ui.coachmark_html("#gone", "隠れた対象", id="gonemark", title="隠れた", open=False)
+                 + ui.coachmark_html("#flat", "高さ 0 の対象", id="flatmark", title="高さ 0", open=False)
+                 + ui.tour_html([{"target": "#a[", "title": "壊れた", "text": "壊れたセレクタの手順"},
+                                 {"target": "#small", "title": "小さい", "text": "小さいボタン"}], id="edgetour"))
+        js = ui.module_script(ui.js_source("coachmark.js") + "window.coach={openCoachmark};")
+        return ui.render_document(trusted_html=main + marks + js, title="Coachmark edges", css=bundled_css() + ui.css_source("coachmark.css"))
+
+    def test_bad_targets_stay_alone_and_hotspots_stand_beside_their_targets(self):
+        server, origin = serve_pages({"edges.html": self.edges_html()})
+        shown = "() => [...document.querySelectorAll('[data-ui-coach]>dialog[open]')].map(d => d.id)"
+        ring_shown = "k => getComputedStyle(document.getElementById(k).parentElement.querySelector('.ui-coach-ring')).display !== 'none'"
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    sizes = (('mobile-390x844', {'width': 390, 'height': 844}, True),
+                             ('desktop-1440x900', {'width': 1440, 'height': 900}, False))
+                    for name, viewport, touch in sizes:
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/edges.html')
+                            page.wait_for_function('window.coach')
+                            press = (lambda locator: locator.tap()) if touch else (lambda locator: locator.click())
+                            opened = lambda keys: page.wait_for_function(f'k => JSON.stringify(({shown})()) === k', arg=json.dumps(keys, separators=(',', ':')))
+                            spot = lambda key: page.locator(f'#{key}').locator('xpath=..').locator('.ui-coach-spot')
+                            # the refused selector came first, yet the tour after it still opened: its step 1 is the card alone at the foot
+                            opened(['edgetour-1'])
+                            self.assertFalse(page.evaluate(ring_shown, 'edgetour-1'))
+                            self.assertEqual(page.get_attribute('#edgetour-1', 'data-ui-coach-side'), 'bottom')
+                            expect(spot('badmark')).to_be_hidden()
+                            press(page.locator('#edgetour-1 .ui-coach-go'))
+                            opened(['edgetour-2'])
+                            self.assertTrue(page.evaluate(ring_shown, 'edgetour-2'))
+                            page.keyboard.press('Escape')
+                            opened([])
+                            # 💡 outside its target: right of a small one, left of one at the right edge, above a full-width one, below one at the top
+                            for key, target, side in (('smallmark', '#small', 'right'), ('edgemark', '#edge', 'left'),
+                                                      ('widemark', '#wide', 'above'), ('topmark', '#top', 'below')):
+                                expect(spot(key)).to_be_visible()
+                                s, t = spot(key).bounding_box(), page.locator(target).bounding_box()
+                                self.assertEqual((s['width'], s['height']), (44, 44), key)
+                                self.assertTrue(0 <= s['x'] and s['x'] + 44 <= viewport['width'] and 0 <= s['y'] and s['y'] + 44 <= viewport['height'], (key, s))
+                                overlap = (max(0, min(s['x'] + 44, t['x'] + t['width']) - max(s['x'], t['x']))
+                                           * max(0, min(s['y'] + 44, t['y'] + t['height']) - max(s['y'], t['y'])))
+                                self.assertEqual(overlap, 0, (key, s, t))
+                                self.assertTrue({'right': s['x'] >= t['x'] + t['width'], 'left': s['x'] + 44 <= t['x'],
+                                                 'above': s['y'] + 44 <= t['y'], 'below': s['y'] >= t['y'] + t['height']}[side], (key, side, s, t))
+                            press(spot('smallmark'))
+                            opened(['smallmark'])
+                            self.assertTrue(page.evaluate(ring_shown, 'smallmark'))
+                            page.keyboard.press('Escape')
+                            opened([])
+                            # no box (display:none, zero height) and a refused selector: the card alone, with no ring and so no dim over the page
+                            for key in ('gonemark', 'flatmark', 'badmark'):
+                                page.evaluate("k => coach.openCoachmark(document.getElementById(k).parentElement)", key)
+                                opened([key])
+                                self.assertFalse(page.evaluate(ring_shown, key), key)
+                                self.assertEqual(page.get_attribute(f'#{key}', 'data-ui-coach-side'), 'bottom')
+                                self.assertEqual(page.evaluate("() => document.elementFromPoint(innerWidth / 2, 322).id"), "wide")   # nothing laid over the page
+                                page.keyboard.press('Escape')
+                                opened([])
+                            self.assertEqual(errors, [])
+                            context.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
     def test_one_target_at_a_time_on_both_sizes(self):
         server, origin = serve_pages({"coach.html": self.page_html(), "bare.html": self.page_html(script=False), "single.html": self.single_html()})
         rect = "s => { const r = document.querySelector(s).getBoundingClientRect(); return {x: r.left, y: r.top, w: r.width, h: r.height}; }"

@@ -8356,8 +8356,9 @@ def coachmark_html(target: str, text: str, *, id: str, title: str, step: int = 1
     shows ``n/m`` and a dot per step (pager_html's dots); the primary button is ``next_label`` (value ``next``) before the last step and
     ``ok_label`` (``ok``) on it; ``skip_label`` adds a skip button before the last step. ✕, Esc, OK, 次へ and skip close it, and
     coachmark.js sends ``ui-coachmark`` (``detail: {action, step, steps}``; ``to`` with a dot's ``goto``). ``dim=False`` is the hotspot: a
-    static 44px 💡 on the target's corner that opens the card (ringed, not dimmed) only when pressed. ``open`` (default: ``dim``) opens it when the
-    page loads. No transition, no animation and no hover-only control; text is escaped."""
+    static 44px 💡 beside the target (outside it: right, left, above or below) that opens the card (ringed, not dimmed) only when pressed. ``open`` (default: ``dim``) opens it when the
+    page loads. A target the page lacks, one with no box (``display:none``, zero size) or a selector the browser refuses is no target: the card
+    stands alone at the foot with no ring and no dim (and no 💡), and the other coachmarks on the page still work. No transition, no animation and no hover-only control; text is escaped."""
     for name, value in (("target", target), ("text", text), ("title", title), ("ok_label", ok_label), ("next_label", next_label),
                         ("close_label", close_label)):
         if not isinstance(value, str) or not value.strip():
@@ -8428,11 +8429,24 @@ _JS["coachmark.js"] = r"""/* 🔦 coachmark_html / tour_html: one coachmark open
    free side. ✕, Esc, OK, 次へ, skip and a dot close it and send ui-coachmark {action, step, steps, to?}; a tour opens its next step or sends
    ui-tour. When the last closes, the focus goes back to where it was. Nothing stored or sent. */
 let coachFrom=null,coachChain=false;
+/* The target, or null when there is none to light: a selector the browser refuses (only this coachmark goes without its target; the others
+   still bind), no element, or an element with no box (display:none, zero width or height), which would put the ring at the top left. */
+export function coachTarget(box){
+  let el;try{el=document.querySelector(box.dataset.uiCoachTarget)}catch{return null}
+  const r=el&&el.getBoundingClientRect();
+  return r&&r.width>0&&r.height>0?el:null;
+}
+/* 💡 outside the target, so none of its tap area is covered: at its right, else its left, else above, else below; kept on the screen. */
+export function coachSpotAt(r){
+  const w=innerWidth,h=innerHeight,mid=r.top+r.height/2-22,center=r.left+r.width/2-22;
+  const [x,y]=r.right+48<=w?[r.right+4,mid]:r.left>=48?[r.left-48,mid]:r.top>=48?[center,r.top-48]:[center,r.bottom+4];
+  return [Math.min(w-44,Math.max(0,x)),Math.min(h-44,Math.max(0,y))];
+}
 const coachOpen=()=>document.querySelector("[data-ui-coach]>dialog[open]");
 export function placeCoachmark(box){
   const dialog=box.querySelector(":scope>dialog"),ring=box.querySelector(":scope>[data-ui-coach-ring]"),spot=box.querySelector(":scope>[data-ui-coach-spot]");
-  const el=document.querySelector(box.dataset.uiCoachTarget),r=el&&el.getBoundingClientRect();
-  if(spot){spot.hidden=!el;if(el){spot.style.left=`${Math.min(innerWidth-44,Math.max(0,r.right-22))}px`;spot.style.top=`${Math.min(innerHeight-44,Math.max(0,r.top-22))}px`}}
+  const el=coachTarget(box),r=el&&el.getBoundingClientRect();
+  if(spot){spot.hidden=!el;if(el){const [x,y]=coachSpotAt(r);spot.style.left=`${x}px`;spot.style.top=`${y}px`}}
   ring.hidden=!(el&&dialog.open);
   if(ring.hidden){dialog.dataset.uiCoachSide="bottom";dialog.style.maxHeight="";return}
   Object.assign(ring.style,{left:`${r.left-4}px`,top:`${r.top-4}px`,width:`${r.width+8}px`,height:`${r.height+8}px`});
@@ -8444,7 +8458,7 @@ export function openCoachmark(box){
   if(!coachOpen()&&!coachChain)coachFrom=document.activeElement;
   for(const other of document.querySelectorAll("[data-ui-coach]>dialog[open]"))if(other!==dialog)other.close("replaced");
   if(dialog.open)return;
-  const el=document.querySelector(box.dataset.uiCoachTarget);
+  const el=coachTarget(box);
   if(el)el.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});
   dialog.returnValue="";dialog.show();placeCoachmark(box);
 }
