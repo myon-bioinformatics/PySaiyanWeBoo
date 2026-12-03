@@ -1992,7 +1992,7 @@
         "path": ".github/workflows/actionlint.yml",
         "sha256": "52efffe8a925d537f0b261de585f9f9d05488128e93db64380bcac48699e0923",
         "status": "successor",
-        "target": ".github/workflows/actionlint.yml",
+        "target": ".github/workflows/ci.yml (actionlint job)",
         "remaining": ""
       },
       {

@@ -153,7 +153,7 @@ BUILD_TOOLS = {
     'mock_http_server.dart': ('partial', 'MCP lab (MockMcpRoutes, PR #109)', 'Local auth now runs through POST /mock-auth on the existing loopback bridge; original standalone /auth/* HTTP server topology is not reproduced'),
 }
 WORKFLOWS = {
-    'actionlint.yml': ('successor', '.github/workflows/actionlint.yml', ''),
+    'actionlint.yml': ('successor', '.github/workflows/ci.yml (actionlint job)', ''),
     'non-dart.yml': ('successor', 'the Python and Node test jobs of PSWB (tests/, platform-matrix.yml)', 'The oracles now run as golden fixtures plus PSWB tests'),
     'screen6-responsive.yml': ('successor', 'ScreensBrowserTests (the Hub search stays inside the stage and keeps its text and count across resizes)', 'Chromium; the platform matrix adds Firefox and WebKit'),
     'ui-showcase-comparison.yml': ('successor', 'showcase page and its visual baseline tests', ''),

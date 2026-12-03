@@ -27,3 +27,19 @@ class ScriptsDescribeThemselves(unittest.TestCase):
     def test_pull_request_ci_stays_quick(self):
         # ⏱ push limited to branches, superseded PR runs cancelled, every job timed (fleet_check.check_ci)
         fleet.check_ci(fleet.repo_root(__file__))
+
+
+class CanonicalCI(unittest.TestCase):
+    def test_parity_and_actionlint_are_consolidated(self):
+        workflows = ROOT / '.github/workflows'
+        self.assertFalse((workflows / 'python-result-parity.yml').exists())
+        self.assertFalse((workflows / 'actionlint.yml').exists())
+        text = (workflows / 'ci.yml').read_text(encoding='utf-8')
+        parity = text.split('\n  python-result-parity:\n', 1)[1].split('\n  changes:\n', 1)[0]
+        self.assertIn('candidate-versions: "3.12"', parity)
+        self.assertIn('compare-python-results@main', parity)
+        lint = text.split('\n  actionlint:\n', 1)[1].split('\n  failure-identity:\n', 1)[0]
+        self.assertIn("needs.changes.result != 'success'", lint)
+        self.assertIn("needs.changes.outputs.workflow_changed != 'false'", lint)
+        self.assertIn('reusable-actionlint.yml@main', lint)
+        self.assertIn('needs: [changes, python311-page-contract, resolve-vendor, tooling, vendor-locked, actionlint, python-result-parity]', text)
