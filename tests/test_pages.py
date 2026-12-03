@@ -6944,6 +6944,7 @@ def args_for(name):
             "confirm": ((), {"id": "wipe", "title": "削除しますか", "message": "元に戻せません", "open_label": "削除"}),
             "coachmark": (("#save", "ここで保存します。"), {"id": "hello", "title": "保存"}),
             "tour": (([{"target": "#save", "title": "保存", "text": "ここで保存します。"}, {"target": "#share", "title": "共有", "text": "共有します。"}],), {"id": "intro"}),
+            "compare-slider": (({"src": "before.png", "alt": "前"}, {"src": "after.png", "alt": "後"}), {"label": "比較"}),
             "views": (([{"source": "tools/#a", "document": "<p>a</p>", "about": "A."}],), {"home": {"title": "🧰"}}),
             "notice": (("Maintenance tonight.",), {"href": "news/"}),
             "journal": (({"id": "j", "fields": [{"name": "at", "label": "📅", "kind": "datetime"}, {"name": "what", "label": "📝", "kind": "text"}]},), {}),
@@ -7649,7 +7650,7 @@ def test_one_way_to_bind_once(tmp_path):
     take = ui._js_take("ui.js", "once")
     assert take.startswith("function once(kind,el){")
     holds = {name for name, source in ui._JS.items() if "function once(" in source}
-    assert holds == {"ui.js", "records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "coachmark.js", "controls.js", "scroll.js",
+    assert holds == {"ui.js", "records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "coachmark.js", "compare.js", "controls.js", "scroll.js",
                      "switch.js"}
     for name, source in ui._JS.items():
         assert source.count("new WeakSet()") == source.count("function once("), name
@@ -7782,6 +7783,41 @@ def test_coachmark_lights_one_target_with_the_sheet_and_the_pager():
     assert module.rstrip().endswith("bindCoachmarks();bindTours();\n}")
     for name in ("coachmark", "tour"):
         assert ui.COMPONENTS[name] == {"html": f"{name}_html", "css": ("shared.css", "sheet.css", "pager.css", "coachmark.css"), "js": ("coachmark.js",)}
+
+
+def test_compare_slider_is_two_images_and_a_native_range():
+    """🔀 compare_slider_html: the after image, the before image over it cut at value percent, a still line and two tags, and a native range
+    (0 to 100, step 1) named by the label with both shares in aria-valuetext. Image sources are checked as carousel_html's are (_door_href);
+    text is escaped; 50 needs no style attribute. No transition, animation or hover."""
+    before, after = {"src": "b.png", "alt": "前 <b>"}, {"src": "https://example.test/a.png?x=1&y=2", "alt": "後"}
+    html = ui.compare_slider_html(before, after, label="比較 <i>", value=30, words={"before": "加工前", "after": "加工後"}, id="cmp")
+    assert html == ('<figure class="ui-compare" role="group" aria-label="比較 &lt;i&gt;" data-ui-compare style="--ui-compare:30" id="cmp">'
+                    '<div class="ui-compare-frame"><img class="ui-compare-after" src="https://example.test/a.png?x=1&amp;y=2" alt="後">'
+                    '<img class="ui-compare-before" src="b.png" alt="前 &lt;b&gt;"><span class="ui-compare-line" aria-hidden="true"></span>'
+                    '<span class="ui-compare-tag" data-ui-compare-side="before" aria-hidden="true">加工前</span>'
+                    '<span class="ui-compare-tag" data-ui-compare-side="after" aria-hidden="true">加工後</span></div>'
+                    '<input class="ui-compare-range" type="range" min="0" max="100" step="1" value="30" aria-label="比較 &lt;i&gt;" '
+                    'aria-valuetext="加工前 30% · 加工後 70%" data-ui-compare-range data-ui-compare-before="加工前" data-ui-compare-after="加工後"></figure>')
+    plain = ui.compare_slider_html(before, after, label="x")
+    assert "style=" not in plain and 'value="50"' in plain and 'aria-valuetext="Before 50% · After 50%"' in plain and " id=" not in plain
+    assert 'value="0"' in ui.compare_slider_html(before, after, label="x", value=0) and "After 0%" in ui.compare_slider_html(before, after, label="x", value=100)
+    for kwargs in ({"label": " "}, {"label": None}, {"value": 101}, {"value": -1}, {"value": 50.0}, {"value": True}, {"words": {"before": ""}},
+                   {"words": {"left": "L"}}, {"id": "a b"}):
+        with pytest.raises(ValueError):
+            ui.compare_slider_html(before, after, **{"label": "x", **kwargs})
+    for bad in (None, {"src": "a.png"}, {"src": "a.png", "alt": 1}, {"src": "javascript:alert(1)", "alt": "x"}, {"src": "//evil.test/a.png", "alt": "x"},
+                {"src": "a.png", "alt": "x", "caption": "c"}):
+        with pytest.raises(ValueError):
+            ui.compare_slider_html(bad, after, label="x")
+        with pytest.raises(ValueError):
+            ui.compare_slider_html(before, bad, label="x")
+    sheet, module = ui.css_source("compare.css"), ui.js_source("compare.js")
+    assert sheet in ui.bundled_css() and "clip-path:inset(0 calc(100% - var(--ui-compare) * 1%) 0 0)" in sheet and ".ui-compare{--ui-compare:50;" in sheet and "min-height:44px" in sheet
+    for word in ("transition", "animation", ":hover", "@keyframes", "wave"):
+        assert word not in sheet and word not in module, word
+    assert 'once("compare",box)' in module and "WeakSet" not in module.replace(ui._js_take("ui.js", "once"), "") and "innerHTML" not in module
+    assert "export function setCompare(" in module and "ui-compare" in module and module.rstrip().endswith("bindCompare();")
+    assert ui.COMPONENTS["compare-slider"] == {"html": "compare_slider_html", "css": ("compare.css",), "js": ("compare.js",)}
 
 
 def test_the_capture_overlay_shows_live_step_time_detection_progress_seed_and_a_grid():
