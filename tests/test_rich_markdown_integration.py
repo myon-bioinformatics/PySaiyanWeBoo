@@ -104,6 +104,7 @@ def observe_static(page):
     assert len(progress) == 1
     assert (progress[0].attributes["value"], progress[0].attributes["max"]) == ("21", "24")
     assert [n.text() for n in tree.css(".ui-stat-value")] == ["24", "21", "3"]
+    assert "共通機能の利用先数（架空データ）" in tree.css_first("main").text()
     assert len(tree.css("figure.ui-flow[data-flow-connector=both]")) == 1
     assert len(tree.css("figure.ascii-artist-axis svg")) == 1
     assert len(tree.css("details .ui-tabs")) == 1
@@ -111,7 +112,7 @@ def observe_static(page):
     assert not tree.css("script")
     assert "架空データ" in tree.css_first("main").text()
     images = tree.css("figure.dragowing-figure img")
-    assert len(images) == 4
+    assert len(images) == 5
     svgs = []
     for image in images:
         src = image.attributes["src"]
@@ -120,11 +121,17 @@ def observe_static(page):
         # XML well-formedness belongs to the standard XML parser, not HTML.
         assert ET.fromstring(svg).tag == "{http://www.w3.org/2000/svg}svg"
         svgs.append(svg)
-    assert "12.8" in svgs[0].decode() and "3.2" in svgs[0].decode()
+    # Exact text nodes, not substrings that could match unrelated SVG coordinates.
+    def labels(svg):
+        return {node.text for node in ET.fromstring(svg).iter("{http://www.w3.org/2000/svg}text")}
+    assert {"12.8 秒", "3.2 秒"} <= labels(svgs[0])
+    assert {"12 件", "9 件", "6 件", "4 件", "3 件", "2 件"} <= labels(svgs[1])
+    assert {"CCCC", "可逆変換", "完全性検証", "Markdown", "Web・文書"} <= labels(svgs[2])
+    assert "実際の依存関係を断定する図ではありません" in tree.css_first("main").text()
     return {"charts": len(images), "progress": len(progress), "scripts": 0}
 
-assert observe_static(expected) == {"charts": 4, "progress": 1, "scripts": 0}
-assert HtmlTree(md.markdown_to_html(source)).css("code.language-ascii-flow")
+assert observe_static(expected) == {"charts": 5, "progress": 1, "scripts": 0}
+assert len(HtmlTree(md.markdown_to_html(source)).css("code.language-ascii-figure")) == 2
 
 # Make the verification sensitive to real errors, not merely a passing positive
 # fixture. xprobe executes caller-defined expected failures; BlueProbe supplies
@@ -136,7 +143,7 @@ def changed_html(old, new):
 
 def changed_one_chart(page, old, new):
     count = page.count(old)
-    assert count == 4, ("expected four independent DRAgoWing figures", count)
+    assert count == 5, ("expected five independent DRAgoWing figures", count)
     return page.replace(old, new, 1)
 
 
@@ -149,8 +156,8 @@ mutated_pages = [
     {"name": "missing-axis-figure", "value": changed_html(
         '<figure class="ascii-artist-axis"', '<figure class="axis-removed"'),
      "raises": AssertionError},
-    # The sample deliberately has four DRAgoWing figures. Remove exactly
-    # one while asserting that the baseline still has all four, so a changed
+    # The sample deliberately has five DRAgoWing figures. Remove exactly
+    # one while asserting that the baseline still has all five, so a changed
     # producer never makes this mutation silently vacuous.
     {"name": "missing-chart-figure", "value": changed_one_chart(
         expected, '<figure class="dragowing-figure"',
@@ -195,12 +202,13 @@ def render_fence(pair):
     language, raw = pair
     return render(md.code_block(raw, language))
 invalid = [
-    ("flow-json", "ascii-flow", "{"),
-    ("axis-json", "ascii-axis", "{"),
+    ("figure-json", "ascii-figure", "{"),
+    ("figure-duplicate", "ascii-figure", '{"kind":"flow","kind":"axis"}'),
     ("chart-json", "dragowing-figure", "{"),
     ("blocks-json", "pswb-blocks", "{"),
-    ("flow-schema", "ascii-flow", '{"title":"x","sources":[],"steps":[]}'),
-    ("axis-schema", "ascii-axis", '{"schema":"ascii-artist-axis/1","min":1,"max":0,"rows":[]}'),
+    ("flow-schema", "ascii-figure", '{"schema":"ascii-artist-figure/1","kind":"flow","data":{"title":"x","sources":[],"steps":[]}}'),
+    ("axis-schema", "ascii-figure", '{"schema":"ascii-artist-figure/1","kind":"axis","data":{"schema":"ascii-artist-axis/1","title":"x","min":1,"max":0,"rows":[]}}'),
+    ("figure-kind", "ascii-figure", '{"schema":"ascii-artist-figure/1","kind":"raw","data":{}}'),
     ("chart-unknown", "dragowing-figure", '{"kind":"raw","args":{}}'),
     ("blocks-raw-html", "pswb-blocks", '[{"type":"raw_html","text":"<script>"}]'),
     ("blocks-duplicate", "pswb-blocks", '[{"type":"text","type":"output","text":"x"}]'),
@@ -237,7 +245,7 @@ with queryu.temporary_compressed(spool_limit=32, max_bytes=1 << 20) as cache:
 interactive = render(api["sample_markdown"](interactive=True), interactive=True)
 interactive_tree = HtmlTree(interactive)
 assert not interactive_tree.css("figure.dragowing-figure img")
-for n in range(1, 5):
+for n in range(1, 6):
     assert len(interactive_tree.css(f"#rich-figure-{n}")) == 1
 scripts = interactive_tree.css("script")
 assert any("scatter3d" in node.text() for node in scripts)
@@ -273,7 +281,7 @@ print(hashlib.sha256(expected.encode()).hexdigest())
 
         generated = execute("--source")
         self.assertEqual(generated.returncode, 0, generated.stderr)
-        self.assertIn("ascii-flow", generated.stdout)
+        self.assertIn("ascii-figure", generated.stdout)
         self.assertIn("dragowing-figure", generated.stdout)
 
         streamed = execute("--input", "-", stdin=generated.stdout)
@@ -290,7 +298,7 @@ assert Path(blueprobe.__file__).resolve() == source / "blueprobe.py"
 tree = blueprobe.HtmlTree(sys.stdin.read())
 main = tree.css("main.ui-page")
 assert len(main) == 1 and "架空データ" in main[0].text()
-assert len(tree.css("main figure.dragowing-figure img")) == 4
+assert len(tree.css("main figure.dragowing-figure img")) == 5
 assert len(tree.css("main figure.ui-flow")) == 1
 assert len(tree.css("main figure.ascii-artist-axis svg")) == 1
 progress = tree.css("main progress")
