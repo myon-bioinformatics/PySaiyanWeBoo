@@ -22,7 +22,8 @@ from pathlib import Path
 
 root, staged = map(Path, sys.argv[1:])
 sys.path[:0] = [str(root), *(str(staged / name) for name in
-                             ("ascii_artist", "markdown", "DRAgoWing", "QueRyu", "BlueProbe", "xprobe", "yourself"))]
+                             ("ascii_artist", "markdown", "DRAgoWing", "QueRyu", "BlueProbe", "xprobe", "yourself",
+                              "PythDRagoras", "TalkCompress", "CaChereCyCle"))]
 import ascii_artist as aa
 import dragowing as dw
 import markdown as md
@@ -32,6 +33,10 @@ from blueprobe import HtmlTree
 import blueprobe
 import xprobe
 import yourself
+import pythdragoras
+from pythlib import matrix_factors
+from RulePeerCodec import numeric_rows
+import cacherecycle
 assert Path(ui.__file__).resolve() == root / "pysaiyanweboo.py"
 for module, name, filename in ((aa, "ascii_artist", "ascii_artist.py"),
                                (dw, "DRAgoWing", "dragowing.py"),
@@ -39,7 +44,11 @@ for module, name, filename in ((aa, "ascii_artist", "ascii_artist.py"),
                                (queryu, "QueRyu", "queryu.py"),
                                (blueprobe, "BlueProbe", "blueprobe.py"),
                                (xprobe, "xprobe", "xprobe.py"),
-                               (yourself, "yourself", "yourself.py")):
+                               (yourself, "yourself", "yourself.py"),
+                               (pythdragoras, "PythDRagoras", "pythdragoras.py"),
+                               (matrix_factors, "PythDRagoras", "pythlib/matrix_factors.py"),
+                               (numeric_rows, "TalkCompress", "RulePeerCodec/numeric_rows.py"),
+                               (cacherecycle, "CaChereCyCle", "cacherecycle.py")):
     assert Path(module.__file__).resolve() == staged / name / filename
 
 # Observe the actual Python interpreter, job image and collection timestamp
@@ -107,6 +116,33 @@ def observe_static(page):
     assert "共通機能の利用先数（架空データ）" in tree.css_first("main").text()
     assert len(tree.css("figure.ui-flow[data-flow-connector=both]")) == 1
     assert len(tree.css("figure.ascii-artist-axis svg")) == 1
+    cells = tree.css("figure.ascii-artist-grid rect")
+    assert [(int(n.attributes["data-grid-row"]), int(n.attributes["data-grid-column"]),
+             int(n.attributes["data-grid-value"])) for n in cells] == [
+        (y, x, v) for y, row in enumerate([[0, 1, 0], [1, 2, 1], [0, 1, 0]])
+        for x, v in enumerate(row)]
+    diagrams = tree.css("figure.ascii-artist-card-diagram")
+    assert len(diagrams) == 1
+    assert [n.attributes["data-diagram-node"] for n in tree.css(
+        "figure.ascii-artist-card-diagram [data-diagram-node]")] == [
+            "form", "agent", "decision", "invite", "update",
+            "model", "memory", "directory", "ticket"]
+    relations = tree.css("figure.ascii-artist-card-diagram [data-diagram-edge-source]")
+    observed = [(n.attributes["data-diagram-edge-source"],
+                 n.attributes["data-diagram-edge-target"],
+                 n.attributes["data-diagram-edge-style"]) for n in relations]
+    assert observed == [
+        ("form", "agent", "solid"), ("agent", "decision", "solid"),
+        ("decision", "invite", "solid"), ("decision", "update", "solid"),
+        ("agent", "model", "dashed"), ("agent", "memory", "dashed"),
+        ("agent", "directory", "dashed"), ("agent", "ticket", "dashed")]
+    assert "true" in relations[2].text() and "false" in relations[3].text()
+    assert [(n.attributes["data-diagram-line-source"], n.attributes["data-diagram-line-target"])
+            for n in tree.css("figure.ascii-artist-card-diagram [data-diagram-line-source]")] == [
+                ("form", "agent"), ("agent", "decision")]
+    assert [n.attributes["data-diagram-arrow-target"] for n in tree.css(
+        "figure.ascii-artist-card-diagram [data-diagram-arrow-target]")] == ["agent", "decision"]
+    assert "実行成功や権限を示さない" in diagrams[0].text()
     assert len(tree.css("details .ui-tabs")) == 1
     assert tree.css("details table") and tree.css("main table")
     timeline = tree.css_first("figure.ui-media-timeline")
@@ -136,7 +172,7 @@ def observe_static(page):
     return {"charts": len(images), "progress": len(progress), "scripts": 0}
 
 assert observe_static(expected) == {"charts": 5, "progress": 1, "scripts": 0}
-assert len(HtmlTree(md.markdown_to_html(source)).css("code.language-ascii-figure")) == 2
+assert len(HtmlTree(md.markdown_to_html(source)).css("code.language-ascii-figure")) == 4
 
 # Make the verification sensitive to real errors, not merely a passing positive
 # fixture. xprobe executes caller-defined expected failures; BlueProbe supplies
@@ -160,6 +196,16 @@ mutated_pages = [
      "raises": AssertionError},
     {"name": "missing-axis-figure", "value": changed_html(
         '<figure class="ascii-artist-axis"', '<figure class="axis-removed"'),
+     "raises": AssertionError},
+    {"name": "missing-grid", "value": changed_html(
+        '<figure class="ascii-artist-grid"', '<figure class="grid-removed"'),
+     "raises": AssertionError},
+    {"name": "wrong-workflow-edge", "value": changed_html(
+        'data-diagram-edge-source="agent" data-diagram-edge-target="decision"',
+        'data-diagram-edge-source="agent" data-diagram-edge-target="missing"'),
+     "raises": AssertionError},
+    {"name": "missing-workflow-arrow", "value": changed_html(
+        'data-diagram-arrow-target="decision"', 'data-diagram-arrow-removed="decision"'),
      "raises": AssertionError},
     # The sample deliberately has five DRAgoWing figures. Remove exactly
     # one while asserting that the baseline still has all five, so a changed
@@ -213,6 +259,10 @@ invalid = [
     ("blocks-json", "pswb-blocks", "{"),
     ("flow-schema", "ascii-figure", '{"schema":"ascii-artist-figure/1","kind":"flow","data":{"title":"x","sources":[],"steps":[]}}'),
     ("axis-schema", "ascii-figure", '{"schema":"ascii-artist-figure/1","kind":"axis","data":{"schema":"ascii-artist-axis/1","title":"x","min":1,"max":0,"rows":[]}}'),
+    ("diagram-dangling", "ascii-figure", json.dumps({"schema": "ascii-artist-figure/1",
+        "kind": "diagram", "data": {"title": "bad", "layout": "cards",
+        "nodes": [{"id": "a", "label": "A"}], "rows": [["a"]],
+        "edges": [{"source": "a", "target": "missing"}]}})),
     ("figure-kind", "ascii-figure", '{"schema":"ascii-artist-figure/1","kind":"raw","data":{}}'),
     ("chart-unknown", "dragowing-figure", '{"kind":"raw","args":{}}'),
     ("blocks-raw-html", "pswb-blocks", '[{"type":"raw_html","text":"<script>"}]'),
@@ -248,10 +298,51 @@ with queryu.temporary_compressed(spool_limit=32, max_bytes=1 << 20) as cache:
     with cache.restore() as raw:
         assert render(raw.read().decode("utf-8")) == expected
 
+# One exact source array travels through structure, numeric packet and verified
+# cache. Separately, an explicitly accepted numerical approximation is restored
+# from its own factor record. Never quantize grid categories or imply losslessness.
+original = [[1.0, 2.0, 3.0], [2.0, 4.0, 6.0]]
+grid = aa.make_figure("grid", matrix=original)
+exact_bytes = json.dumps(grid, sort_keys=True, allow_nan=False).encode()
+packet = numeric_rows.pack_numeric_rows(grid["data"]["matrix"], columns=3)
+trial = matrix_factors.matrix_approximation(original, rank=1, max_abs_error=1e-10)
+assert trial["accepted"]
+factor_bytes = json.dumps(trial, sort_keys=True, allow_nan=False).encode()
+with tempfile.TemporaryDirectory() as directory:
+    cache = cacherecycle.BinaryCache(Path(directory))
+    for payload in (exact_bytes, packet, factor_bytes):
+        key = hashlib.sha256(payload).hexdigest()
+        cache[key] = payload
+        assert cache[key] == payload
+    restored = aa.parse_figure_json(cache[hashlib.sha256(exact_bytes).hexdigest()])
+    cols, rows = numeric_rows.unpack_numeric_rows(cache[hashlib.sha256(packet).hexdigest()])
+    assert restored == grid and cols == 3 and rows == original
+    recovered_trial = json.loads(cache[hashlib.sha256(factor_bytes).hexdigest()])
+    approx = matrix_factors.restore_matrix_factors(recovered_trial["factors"])
+    error = max(abs(x-y) for row, recovered in zip(original, approx)
+                for x, y in zip(row, recovered))
+    assert error == recovered_trial["max_abs_error"] <= recovered_trial["error_budget"]
+    assert dw.matrix_figure([0,1,2], [0,1], rows)["data"][0]["z"] == original
+    assert dw.grid_height_figure(rows)["data"][-1]["z"] == [v for row in original for v in row]
+    assert dw.grid_height_figure(approx)["data"][-1]["z"] == [v for row in approx for v in row]
+    assert aa.grid_text(restored["data"]) == aa.grid_text(grid["data"])
+    assert render(aa.figure_markdown(restored)) == render(aa.figure_markdown(grid))
+    bad_key = hashlib.sha256(packet).hexdigest()
+    (Path(directory) / (bad_key + ".ccz")).write_bytes(b"corrupt")
+    try:
+        cache[bad_key]
+    except cacherecycle.IntegrityError:
+        pass
+    else:
+        raise AssertionError("corrupt cache accepted")
+# A real non-rank-one input must not be silently replaced.
+assert not matrix_factors.matrix_approximation([[2,0],[0,1]], rank=1,
+                                                max_abs_error=0.5)["accepted"]
+
 interactive = render(api["sample_markdown"](interactive=True), interactive=True)
 interactive_tree = HtmlTree(interactive)
 assert not interactive_tree.css("figure.dragowing-figure img")
-for n in range(1, 6):
+for n in range(1, 7):
     assert len(interactive_tree.css(f"#rich-figure-{n}")) == 1
 scripts = interactive_tree.css("script")
 assert any("scatter3d" in node.text() for node in scripts)
@@ -307,6 +398,10 @@ assert len(main) == 1 and "架空データ" in main[0].text()
 assert len(tree.css("main figure.dragowing-figure img")) == 5
 assert len(tree.css("main figure.ui-flow")) == 1
 assert len(tree.css("main figure.ascii-artist-axis svg")) == 1
+assert len(tree.css("main figure.ascii-artist-grid rect")) == 9
+assert len(tree.css("main figure.ascii-artist-card-diagram")) == 1
+assert len(tree.css("main figure.ascii-artist-card-diagram [data-diagram-edge-style=dashed]")) == 4
+assert len(tree.css("main figure.ascii-artist-card-diagram [data-diagram-arrow-target]")) == 2
 progress = tree.css("main progress")
 assert len(progress) == 1
 assert (progress[0].attributes["value"], progress[0].attributes["max"]) == ("21", "24")

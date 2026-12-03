@@ -7,7 +7,7 @@ an illustration of roles, not a measured dependency graph.
 
 | Fence | Canonical owner | Existing implementation |
 | --- | --- | --- |
-| `ascii-figure` | ascii_artist | existing card flow and number-line/axis renderers via one canonical figure entry |
+| `ascii-figure` | ascii_artist | existing card flow, grouped card DAG and number-line/axis renderers via one canonical figure entry |
 | `dragowing-figure` | DRAgoWing | bar, series, matrix, graph/spine |
 | `pswb-blocks` | PySaiyanWeBoo | page blocks, stats, progress, card, details, tabs |
 | Ordinary Markdown | markdown | prose, headings, lists, tables, existing syntax |
@@ -50,12 +50,22 @@ and tab IDs should be unique within a document.
 
 The integration test uses the actual, test-only fixed source files from
 Markdown, ascii_artist, DRAgoWing and QueRyu and compares the same document
-rendered from a string, TemporaryFile and verified cache. The ascii_artist generic figure API is checked at merged commit `32ed9f72a6afb4af3def0476bebff5788fd98ea5` (blob `e35d1339b358c9a922cfb51e9cd0d1a4c0d9b489`).
-DRAgoWing and Markdown remain the existing test-only snapshots; their respective
-current main source blobs were checked to match the staged blobs. CI checks the
+rendered from a string, TemporaryFile and verified cache. The ascii_artist generic figure API is checked at merged commit `7e8d434a719839a12ed61ccfe837d012eb9a20ba` (blob `4c935bd5aa8e1b90fe717ce1c90ceb2624b2848f`).
+DRAgoWing is pinned at `7897bc7712c90a02a62e9b86fd8482e6f30f74ac` with its corresponding plotly_min blob; Markdown retains its existing test-only snapshot. CI checks the
 exact Git blob for each staged file and exercises 3.12/3.15. No new runtime vendor.
 The example registers one ascii_artist figure callback instead of separate flow
 and axis callbacks; ascii_artist continues to own its independent producer APIs.
+
+The same callback now also renders a grouped card DAG using ascii_artist #139.
+The illustrative agent flow has explicit true/false relations and dashed
+references to four supporting capabilities. The two unlabelled adjacent-row
+connections use the canonical SVG route and arrowhead; named or nonadjacent
+relations retain the canonical local-arrow representation. The sample does not
+execute tools or infer permissions. BlueProbe observes exact node and edge
+identities, arrowheads and styles in the real document; xprobe checks mutated
+edges, missing heads and a dangling endpoint. No duplicate graph renderer,
+new fence, page or dependency is introduced. Actual horizontal port routing,
+interactive editing, and browser layout are not claimed by this integration.
 
 The host repository already vendors `cli_args.py` for **test-side** command
 construction. The integration regression imports it from `tests/support.py`
@@ -142,3 +152,7 @@ script is required. This is the first shared timeline view/model, not a new
 video encoder, scheduler, live editor, or replacement for the existing UTC
 appointment timeline. Music/video hosts can later feed their actual player
 position into the same contract. The sample and DOM checks are synthetic.
+
+## Numeric array composition and approximation
+
+The existing rich Markdown example now generates one grid and uses its actual matrix for ASCII/cells, heatmap and the optional 3D height graph. The existing dual-runtime regression exercises merged PythDRagoras #109, TalkCompress #258 and CCCC #47 using exact commit and blob checks in ci.yml. It preserves the exact source figure and numeric packet, stores the optional SVD factor record separately, validates the measured reconstruction error and rejects a corrupt cache and an over-budget approximation. It renders restored arrays through the original producers; no new solver, codec, cache, HTML parser, public page or workflow. This is a 3D coordinate spec/HTML host contract, not browser-rendered voxel evidence. The numerical packet encodes binary64, not arbitrary JSON types; shape and display metadata remain in the original figure.

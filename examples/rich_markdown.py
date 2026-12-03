@@ -38,6 +38,35 @@ def sample_markdown(*, interactive=False):
                         {"title": "DRAgoWing", "note": "数値・グラフ"}],
             "steps": [{"title": "PySaiyanWeBoo", "note": "既存の画面部品・CSS・JS"},
                       {"title": "BlueProbe / xprobe", "note": "構造観測・回帰検証"}]}
+    # Illustrative directed relations, not a workflow runtime or execution log.
+    workflow = {
+        "title": "エージェントの処理と補助機能（概念図）",
+        "layout": "cards", "connections": "lines", "appearance": "tinted",
+        "caption": "架空の構成図。実行経路・補助機能の関係を明示する。実行成功や権限を示さない。",
+        "nodes": [
+            {"id": "form", "label": "申請フォーム", "note": "入力"},
+            {"id": "agent", "label": "AI Agent", "note": "処理と参照の起点", "tone": "info"},
+            {"id": "decision", "label": "管理者か？", "tone": "accent"},
+            {"id": "invite", "label": "チャンネルに招待", "tone": "success"},
+            {"id": "update", "label": "プロフィール更新", "tone": "neutral"},
+            {"id": "model", "label": "言語モデル"},
+            {"id": "memory", "label": "記憶ストア"},
+            {"id": "directory", "label": "ユーザー情報"},
+            {"id": "ticket", "label": "作業チケット"},
+        ],
+        "rows": [["form"], ["agent"], ["decision"], ["invite", "update"],
+                 ["model", "memory", "directory", "ticket"]],
+        "edges": [
+            {"source": "form", "target": "agent"},
+            {"source": "agent", "target": "decision"},
+            {"source": "decision", "target": "invite", "label": "true"},
+            {"source": "decision", "target": "update", "label": "false"},
+            {"source": "agent", "target": "model", "label": "モデル参照", "style": "dashed"},
+            {"source": "agent", "target": "memory", "label": "記憶参照", "style": "dashed"},
+            {"source": "agent", "target": "directory", "label": "情報取得", "style": "dashed"},
+            {"source": "agent", "target": "ticket", "label": "ツール呼出", "style": "dashed"},
+        ],
+    }
     axis = {"schema": "ascii-artist-axis/1", "title": "数直線の例", "min": 0, "max": 10,
             "rows": [{"label": "範囲", "segments": [{"from": 2, "to": 8,
                        "closed_start": False, "closed_end": True}],
@@ -53,6 +82,12 @@ def sample_markdown(*, interactive=False):
     spine = list(roles)
     nodes = spine + [role for branches in roles.values() for role in branches]
     edges = [(owner, role) for owner, branches in roles.items() for role in branches]
+    grid = aa.make_figure("grid", title="共通の数値行列",
+        matrix=[[0, 1, 0], [1, 2, 1], [0, 1, 0]],
+        items=[{"value": 0, "char": " ", "color": "#eeeeee"},
+               {"value": 1, "char": ".", "color": "#27865e"},
+               {"value": 2, "char": "#", "color": "#318ca8"}])
+    rows = grid["data"]["matrix"]
     ui_fence = lambda blocks: md.code_block(json.dumps(blocks, ensure_ascii=False), "pswb-blocks")
     parts = [
         "# 横断表示の作例",
@@ -72,6 +107,7 @@ def sample_markdown(*, interactive=False):
                            values=[12, 9, 6, 4, 3, 2], orientation="h",
                            value_suffix=" 件"),
         "## 構成図", aa.figure_markdown(aa.make_figure("flow", **flow)),
+        "## 処理経路と補助機能", aa.figure_markdown(aa.make_figure("diagram", **workflow)),
         "## 数直線", aa.figure_markdown(aa.make_figure("axis", **axis)),
         "## 枢軸と分岐",
         "概念図であり、実際の依存関係を断定する図ではありません。",
@@ -79,8 +115,11 @@ def sample_markdown(*, interactive=False):
                            labels="spine" if interactive else "all", dims=3 if interactive else 2),
         "## 折れ線と欠損値",
         dw.figure_markdown("series", x=[0, 1, 2, 3], y=[0, 1, None, 2]),
+        "## 同じ配列から文字・セル・数値図", aa.figure_markdown(grid),
         "## ヒートマップ",
-        dw.figure_markdown("matrix", x=["A", "B"], y=["X", "Y"], z=[[1, 2], [3, 4]]),
+        dw.figure_markdown("matrix", x=[0, 1, 2], y=[0, 1, 2], z=rows),
+        *(["## 高さの3D投影", dw.figure_markdown("grid-height", matrix=rows, connect=True)]
+          if interactive else []),
         "## 通常のMarkdown", "| 項目 | 値 |\n| --- | ---: |\n| 成功 | 21 |",
         "計算例: **21 / 24 = 0.875**。",
         ui_fence(disclosure),
