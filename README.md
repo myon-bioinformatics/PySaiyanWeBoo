@@ -558,7 +558,7 @@ The bootstrap work was tracked in #1 (closed).
 
 The project declares Python 3.11 or newer. Implementation and the main pytest suite
 follow the newest Python 3.x (3.15 today), which is also recommended. The
-[result parity workflow](.github/workflows/python-result-parity.yml) compares a
+[main CI result parity job](.github/workflows/ci.yml) compares a
 representative result on Python 3.12 with 3.15 by SHA-256; it does not run the
 full suite on 3.12.
 

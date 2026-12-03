@@ -8,6 +8,23 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  python-result-parity:
+    name: Python result parity
+    permissions:
+      contents: read
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare Python 3.15 and 3.12 results
+        uses: myon-bioinformatics/myon-bioinformatics/.github/actions/compare-python-results@main
+        with:
+          candidate-versions: "3.12"
+          case: >-
+            {"script":"pysaiyanweboo.py","args":["--title","Cross-version HTML"],"stdin":"Hello <world> & 日本語\n"}
+
   changes:
     permissions:
       contents: read
@@ -309,8 +326,15 @@ jobs:
     timeout-minutes: 20
 
 
+  actionlint:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.workflow_changed != 'false') }}
+    permissions:
+      contents: read
+    uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-actionlint.yml@main
+
   failure-identity:
-    needs: [changes, python311-page-contract, resolve-vendor, tooling, vendor-locked]
+    needs: [changes, python311-page-contract, resolve-vendor, tooling, vendor-locked, actionlint, python-result-parity]
     if: ${{ !cancelled() && (needs.changes.outputs.product_changed == 'true' || contains(needs.*.result, 'failure')) }}
     permissions:
       contents: read
