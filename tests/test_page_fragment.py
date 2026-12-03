@@ -31,6 +31,53 @@ class PageFragmentTests(unittest.TestCase):
         self.assertIn(fragment, full)
         self.assertIn(css, full)
 
+    def test_shared_relative_media_timeline(self):
+        import copy
+        audio = ui.media_audio_track(ui.studio_audio_plan("A4 C5 D5 E5", 120, 8))
+        video = ui.media_frame_track([200, 300, 500])
+        tracks = [audio, video]
+        original = copy.deepcopy(tracks)
+        block = {"type": "media-timeline", "tracks": tracks, "duration_us": 1_000_000,
+                 "position_us": 500_000}
+        html = ui.page_fragment([block])
+        self.assertEqual(html, ui.page_fence_html(json.dumps([block])))
+        self.assertEqual(html, ui.media_timeline_html(tracks, duration_us=1_000_000,
+                                                      position_us=500_000))
+        self.assertEqual(tracks, original)
+        self.assertEqual([n["start_us"] for n in audio["clips"]], [0, 250000, 500000, 750000])
+        self.assertEqual([n["start_us"] for n in video["clips"]], [0, 200000, 500000])
+        self.assertIn('data-position-us="500000"', html)
+        self.assertIn('data-duration-us="1000000"', html)
+        self.assertIn(ui.media_timeline_css(), ui.page_fragment_css(html))
+        self.assertNotIn(ui.media_timeline_css(), ui.page_fragment_css("<p>plain</p>"))
+        full = ui.page_document({"schema": "pswb-page/1", "title": "Timeline", "blocks": [block]})
+        self.assertIn(html, full)
+        self.assertIn(ui.media_timeline_css(), full)
+        self.assertNotIn("<script", html)
+
+    def test_media_timeline_boundaries_and_frame_order(self):
+        import copy
+        track = ui.media_frame_track([100, 200, 300], order="pingpong")
+        self.assertEqual([n["label"] for n in track["clips"]], ["Frame 1", "Frame 2", "Frame 3", "Frame 2"])
+        self.assertEqual([n["start_us"] for n in track["clips"]], [0, 100000, 300000, 600000])
+        self.assertEqual(sum(n["duration_us"] for n in track["clips"]), 800000)
+        clip = {"id": "a", "label": "<script>&", "start_us": 5, "duration_us": 5}
+        row = {"id": "a", "label": "字幕", "clips": [clip]}
+        self.assertIn("&lt;script&gt;&amp;", ui.media_timeline_html([row], duration_us=10, position_us=10))
+        self.assertEqual(ui.media_timeline_spec([row], duration_us=10)["tracks"][0], row)
+        for changed in ({"start_us": -1}, {"start_us": True}, {"duration_us": 0},
+                        {"duration_us": 6}, {"duration_us": 1.0}, {"extra": 1}):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                ui.media_timeline_spec([{**row, "clips": [{**clip, **changed}]}], duration_us=10)
+        for bad in ([row, row], [{**row, "clips": [clip, {**clip, "id": "b"}]}],
+                    [{**row, "clips": [clip, {**clip, "start_us": 0}]}]):
+            with self.assertRaises(ValueError):
+                ui.media_timeline_spec(bad, duration_us=10)
+        self.assertEqual(ui.media_timeline_spec([{**row, "clips": []}], duration_us=10)["tracks"][0]["clips"], [])
+        with self.assertRaises(ValueError):
+            ui.media_timeline_html([row], duration_us=10, position_us=11)
+        self.assertEqual(row, copy.deepcopy(row))
+
     def test_static_only_is_recursive(self):
         for dynamic in ("journal", "runbook"):
             for block in ({"type": dynamic}, {"type": "card", "blocks": [{"type": dynamic}]},

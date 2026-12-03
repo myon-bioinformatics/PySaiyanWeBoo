@@ -116,3 +116,29 @@ layout evidence. None of these components is replaced by a new local
 implementation or long-lived compatibility adapter. This does **not** claim
 that a successful run on one runner attests to another machine or future
 run. The runner image can change between runs.
+
+
+## Relative media timeline (music and video/GIF)
+
+The same static PSWB block now renders tracks and clips on one integer-microsecond
+time axis. `media_audio_track(studio_audio_plan(...))` projects the existing
+score; `media_frame_track(delays_ms, order=...)` uses the existing
+`gif_frame_order` and requested frame holds. Gaps, unequal clip durations,
+separate simultaneous tracks, and caller-provided playhead position are retained.
+The display does not start an independent clock or claim that source holds are
+encoded GIF timing. A single track is non-overlapping; use separate tracks for
+simultaneous clips. No asset is opened or transmitted.
+
+```python
+tracks = [ui.media_audio_track(ui.studio_audio_plan("A4 C5 D5 E5")),
+          ui.media_frame_track([200, 300, 500])]
+block = {"type": "media-timeline", "tracks": tracks,
+         "duration_us": 1_000_000, "position_us": 500_000}
+fragment = ui.page_fragment([block])
+```
+
+The existing `pswb-blocks` fence and page host supply CSS; no extra renderer or
+script is required. This is the first shared timeline view/model, not a new
+video encoder, scheduler, live editor, or replacement for the existing UTC
+appointment timeline. Music/video hosts can later feed their actual player
+position into the same contract. The sample and DOM checks are synthetic.
