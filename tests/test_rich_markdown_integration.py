@@ -107,6 +107,28 @@ def observe_static(page):
     assert "共通機能の利用先数（架空データ）" in tree.css_first("main").text()
     assert len(tree.css("figure.ui-flow[data-flow-connector=both]")) == 1
     assert len(tree.css("figure.ascii-artist-axis svg")) == 1
+    diagrams = tree.css("figure.ascii-artist-card-diagram")
+    assert len(diagrams) == 1
+    assert [n.attributes["data-diagram-node"] for n in tree.css(
+        "figure.ascii-artist-card-diagram [data-diagram-node]")] == [
+            "form", "agent", "decision", "invite", "update",
+            "model", "memory", "directory", "ticket"]
+    relations = tree.css("figure.ascii-artist-card-diagram [data-diagram-edge-source]")
+    observed = [(n.attributes["data-diagram-edge-source"],
+                 n.attributes["data-diagram-edge-target"],
+                 n.attributes["data-diagram-edge-style"]) for n in relations]
+    assert observed == [
+        ("form", "agent", "solid"), ("agent", "decision", "solid"),
+        ("decision", "invite", "solid"), ("decision", "update", "solid"),
+        ("agent", "model", "dashed"), ("agent", "memory", "dashed"),
+        ("agent", "directory", "dashed"), ("agent", "ticket", "dashed")]
+    assert "true" in relations[2].text() and "false" in relations[3].text()
+    assert [(n.attributes["data-diagram-line-source"], n.attributes["data-diagram-line-target"])
+            for n in tree.css("figure.ascii-artist-card-diagram [data-diagram-line-source]")] == [
+                ("form", "agent"), ("agent", "decision")]
+    assert [n.attributes["data-diagram-arrow-target"] for n in tree.css(
+        "figure.ascii-artist-card-diagram [data-diagram-arrow-target]")] == ["agent", "decision"]
+    assert "実行成功や権限を示さない" in diagrams[0].text()
     assert len(tree.css("details .ui-tabs")) == 1
     assert tree.css("details table") and tree.css("main table")
     timeline = tree.css_first("figure.ui-media-timeline")
@@ -136,7 +158,7 @@ def observe_static(page):
     return {"charts": len(images), "progress": len(progress), "scripts": 0}
 
 assert observe_static(expected) == {"charts": 5, "progress": 1, "scripts": 0}
-assert len(HtmlTree(md.markdown_to_html(source)).css("code.language-ascii-figure")) == 2
+assert len(HtmlTree(md.markdown_to_html(source)).css("code.language-ascii-figure")) == 3
 
 # Make the verification sensitive to real errors, not merely a passing positive
 # fixture. xprobe executes caller-defined expected failures; BlueProbe supplies
@@ -160,6 +182,13 @@ mutated_pages = [
      "raises": AssertionError},
     {"name": "missing-axis-figure", "value": changed_html(
         '<figure class="ascii-artist-axis"', '<figure class="axis-removed"'),
+     "raises": AssertionError},
+    {"name": "wrong-workflow-edge", "value": changed_html(
+        'data-diagram-edge-source="agent" data-diagram-edge-target="decision"',
+        'data-diagram-edge-source="agent" data-diagram-edge-target="missing"'),
+     "raises": AssertionError},
+    {"name": "missing-workflow-arrow", "value": changed_html(
+        'data-diagram-arrow-target="decision"', 'data-diagram-arrow-removed="decision"'),
      "raises": AssertionError},
     # The sample deliberately has five DRAgoWing figures. Remove exactly
     # one while asserting that the baseline still has all five, so a changed
@@ -213,6 +242,10 @@ invalid = [
     ("blocks-json", "pswb-blocks", "{"),
     ("flow-schema", "ascii-figure", '{"schema":"ascii-artist-figure/1","kind":"flow","data":{"title":"x","sources":[],"steps":[]}}'),
     ("axis-schema", "ascii-figure", '{"schema":"ascii-artist-figure/1","kind":"axis","data":{"schema":"ascii-artist-axis/1","title":"x","min":1,"max":0,"rows":[]}}'),
+    ("diagram-dangling", "ascii-figure", json.dumps({"schema": "ascii-artist-figure/1",
+        "kind": "diagram", "data": {"title": "bad", "layout": "cards",
+        "nodes": [{"id": "a", "label": "A"}], "rows": [["a"]],
+        "edges": [{"source": "a", "target": "missing"}]}})),
     ("figure-kind", "ascii-figure", '{"schema":"ascii-artist-figure/1","kind":"raw","data":{}}'),
     ("chart-unknown", "dragowing-figure", '{"kind":"raw","args":{}}'),
     ("blocks-raw-html", "pswb-blocks", '[{"type":"raw_html","text":"<script>"}]'),
@@ -307,6 +340,9 @@ assert len(main) == 1 and "架空データ" in main[0].text()
 assert len(tree.css("main figure.dragowing-figure img")) == 5
 assert len(tree.css("main figure.ui-flow")) == 1
 assert len(tree.css("main figure.ascii-artist-axis svg")) == 1
+assert len(tree.css("main figure.ascii-artist-card-diagram")) == 1
+assert len(tree.css("main figure.ascii-artist-card-diagram [data-diagram-edge-style=dashed]")) == 4
+assert len(tree.css("main figure.ascii-artist-card-diagram [data-diagram-arrow-target]")) == 2
 progress = tree.css("main progress")
 assert len(progress) == 1
 assert (progress[0].attributes["value"], progress[0].attributes["max"]) == ("21", "24")
