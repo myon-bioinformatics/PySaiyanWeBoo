@@ -6943,6 +6943,8 @@ def args_for(name):
             "toolbar": ((_TOOLBAR,), {"candidates_id": "cands"}),
             "sheet": (("<p>Pick one</p>",), {"id": "pick", "title": "Pick"}),
             "confirm": ((), {"id": "wipe", "title": "削除しますか", "message": "元に戻せません", "open_label": "削除"}),
+            "coachmark": (("#save", "ここで保存します。"), {"id": "hello", "title": "保存"}),
+            "tour": (([{"target": "#save", "title": "保存", "text": "ここで保存します。"}, {"target": "#share", "title": "共有", "text": "共有します。"}],), {"id": "intro"}),
             "views": (([{"source": "tools/#a", "document": "<p>a</p>", "about": "A."}],), {"home": {"title": "🧰"}}),
             "notice": (("Maintenance tonight.",), {"href": "news/"}),
             "journal": (({"id": "j", "fields": [{"name": "at", "label": "📅", "kind": "datetime"}, {"name": "what", "label": "📝", "kind": "text"}]},), {}),
@@ -7648,7 +7650,8 @@ def test_one_way_to_bind_once(tmp_path):
     take = ui._js_take("ui.js", "once")
     assert take.startswith("function once(kind,el){")
     holds = {name for name, source in ui._JS.items() if "function once(" in source}
-    assert holds == {"ui.js", "records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "controls.js", "scroll.js", "switch.js"}
+    assert holds == {"ui.js", "records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "coachmark.js", "controls.js", "scroll.js",
+                     "switch.js"}
     for name, source in ui._JS.items():
         assert source.count("new WeakSet()") == source.count("function once("), name
         assert source.count("Symbol.for(") == source.count("function once("), name
@@ -7727,6 +7730,59 @@ def test_confirm_is_a_button_and_a_sheet_with_confirm_and_cancel():
     assert module.rstrip().endswith("bindConfirm();")
     assert "innerHTML" not in module
     assert ui.COMPONENTS["confirm"] == {"html": "confirm_html", "css": ("shared.css", "sheet.css", "confirm.css"), "js": ("sheet.js", "confirm.js")}
+
+
+def test_coachmark_lights_one_target_with_the_sheet_and_the_pager():
+    """🔦 coachmark_html (はじめての案内): the card is the bottom sheet's markup (_sheet_dialog), n/m is pager_html's dots, the ring and
+    the dim are one box with no pointer; OK on the last step, 次へ (and an optional skip) before it; dim=False is a static 💡 hotspot that
+    opens only when pressed. Text is escaped; nothing transitions, animates or needs a hover."""
+    html = ui.coachmark_html("#save <x>", "保存 <b>", id="c1", title="保存 <t>", step=2, steps=3, skip_label="スキップ <s>")
+    pager = ui.pager_html(3, variant="dots", index=1, label="保存 <t>", id="c1-steps",
+                          words={"first": "最初", "prev": "前へ", "next": "次へ", "last": "最後", "page": "ステップ"})
+    body = ('<p class="ui-coach-text">保存 &lt;b&gt;</p>' + pager + '<form method="dialog" class="ui-coach-actions">'
+            '<button type="submit" class="ui-button" value="skip">スキップ &lt;s&gt;</button>'
+            '<button type="submit" class="ui-button ui-coach-go" value="next" autofocus>次へ</button></form>')
+    assert html == ('<div class="ui-coach" data-ui-coach data-ui-coach-target="#save &lt;x&gt;" data-ui-coach-step="2" data-ui-coach-steps="3" '
+                    'data-ui-coach-dim="on" data-ui-coach-open><div class="ui-coach-ring" data-ui-coach-ring hidden></div>'
+                    + ui._sheet_dialog(body, "c1", "保存 &lt;t&gt;", 'aria-label="閉じる" title="閉じる"') + "</div>")
+    last = ui.coachmark_html("#a", "T", id="c", title="T", step=3, steps=3, skip_label="スキップ", ok_label="わかった")
+    assert 'value="ok" autofocus>わかった</button>' in last and 'value="skip"' not in last and "3/3" in last
+    one = ui.coachmark_html("#a", "T", id="c", title="T")
+    assert "data-ui-pager" not in one and 'value="ok" autofocus>OK</button>' in one and "data-ui-coach-open" in one and "data-ui-coach-spot" not in one
+    assert "data-ui-coach-open" not in ui.coachmark_html("#a", "T", id="c", title="T", open=False)
+    spot = ui.coachmark_html("#a", "T", id="c", title="ヒント", dim=False)
+    assert ('<button type="button" class="ui-coach-spot" data-ui-coach-spot aria-haspopup="dialog" aria-controls="c" aria-label="ヒント" '
+            'title="ヒント" hidden>💡</button>') in spot and 'data-ui-coach-dim="off"' in spot and "data-ui-coach-open" not in spot
+    base = {"target": "#a", "text": "T", "id": "c", "title": "T"}
+    for kwargs in ({"target": " "}, {"text": ""}, {"title": None}, {"ok_label": ""}, {"next_label": 1}, {"close_label": "\t"},
+                   {"skip_label": " "}, {"skip_label": 1}, {"step": 0}, {"step": 2}, {"steps": 1.0}, {"step": True}, {"dim": 1},
+                   {"open": "yes"}, {"dim": False, "open": True}, {"id": "a b"}):
+        with pytest.raises(ValueError):
+            ui.coachmark_html(**{**base, **kwargs})
+    steps = [{"target": "#a", "title": "A", "text": "a"}, {"target": "#b", "title": "B", "text": "b"}]
+    tour = ui.tour_html(steps, id="intro")
+    assert tour == ('<div class="ui-tour" id="intro" data-ui-tour data-ui-tour-open>'
+                    + ui.coachmark_html("#a", "a", id="intro-1", title="A", step=1, steps=2, open=False, skip_label="スキップ")
+                    + ui.coachmark_html("#b", "b", id="intro-2", title="B", step=2, steps=2, open=False, skip_label="スキップ") + "</div>")
+    assert "data-ui-tour-open" not in ui.tour_html(tuple(steps), id="intro", open=False)
+    assert 'value="skip"' not in ui.tour_html(steps, id="intro", skip_label=None)
+    for bad in ([], "abc", {"target": "#a"}, None, [{"target": "#a", "title": "A"}], [["#a", "A", "a"]]):
+        with pytest.raises(ValueError):
+            ui.tour_html(bad, id="intro")
+    for kwargs in ({"open": 1}, {"id": "1x"}):
+        with pytest.raises(ValueError):
+            ui.tour_html(steps, **{"id": "intro", **kwargs})
+    sheet, module = ui.css_source("coachmark.css"), ui.js_source("coachmark.js")
+    assert sheet in ui.bundled_css() and "pointer-events:none" in sheet and "min-width:44px;min-height:44px" in sheet
+    for word in ("transition", "animation", "opacity", "transform", ":hover", "@keyframes"):
+        assert word not in sheet and word not in module, word
+    assert 'once("coachmark",box)' in module and 'once("tour",tour)' in module and "WeakSet" not in module.replace(ui._js_take("ui.js", "once"), "")
+    assert "try{el=document.querySelector(box.dataset.uiCoachTarget)}catch{return null}" in module   # a refused selector stops only its own coachmark
+    assert "r.width>0&&r.height>0" in module and "export function coachSpotAt(r)" in module and module.count("document.querySelector(box.dataset.uiCoachTarget)") == 1
+    assert ".show()" in module and "showModal" not in module and 'behavior:"instant"' in module and "innerHTML" not in module
+    assert module.rstrip().endswith("bindCoachmarks();bindTours();\n}")
+    for name in ("coachmark", "tour"):
+        assert ui.COMPONENTS[name] == {"html": f"{name}_html", "css": ("shared.css", "sheet.css", "pager.css", "coachmark.css"), "js": ("coachmark.js",)}
 
 
 def test_the_capture_overlay_shows_live_step_time_detection_progress_seed_and_a_grid():
