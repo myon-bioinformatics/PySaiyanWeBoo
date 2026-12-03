@@ -342,18 +342,45 @@ with tempfile.TemporaryDirectory() as directory:
     assert dw.grid_height_figure(rows)["data"][-1]["z"] == [v for row in original for v in row]
     assert dw.grid_height_figure(approx)["data"][-1]["z"] == [v for row in approx for v in row]
     assert aa.grid_text(restored["data"]) == aa.grid_text(grid["data"])
-    # The same integer indices fit different explicit bit widths without
-    # changing their values. CCCC handles bytes/characters, not quantization.
-    indices = [[0, 1, 7], [15, 2, 3]]
-    for bits in (4, 6, 12):
-        packed = numeric_rows.pack_integer_rows(indices, columns=3, bits=bits, signed=False)
-        key = hashlib.sha256(packed).hexdigest()
-        cache[key] = packed
-        assert numeric_rows.unpack_integer_rows(cache[key]) == (3, indices)
-        for alphabet in ("0123456789ABCDEF",
-                         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"):
+    # Exhaust every width 1..16 across the actual numeric codec, verified
+    # byte cache and character codec. The alphabet is an explicit input,
+    # not a new default Unicode codebook or a claim of UTF-8 compression.
+    from itertools import chain
+    import unicodedata
+    symbols = []
+    for cp in chain(range(0x3400, 0xA000), range(0x20000, 0x2EBF0)):
+        ch = chr(cp)
+        if unicodedata.category(ch) == "Lo" and unicodedata.normalize("NFC", ch) == ch:
+            symbols.append(ch)
+            if len(symbols) == 65536:
+                break
+    assert len(symbols) == 65536
+    for bits in range(1, 17):
+        alphabet = "".join(symbols[:1 << bits])
+        if bits == 4:
+            alphabet = "0123456789ABCDEF"
+        elif bits == 6:
+            alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+        for signed in (False, True):
+            low = -(1 << (bits - 1)) if signed else 0
+            high = (1 << (bits - 1)) - 1 if signed else (1 << bits) - 1
+            indices = [[low, 0, high], [high, low, 0], [0, high, low]]
+            packed = numeric_rows.pack_integer_rows(indices, columns=3,
+                                                    bits=bits, signed=signed)
+            assert len(packed) == 14 + (9 * bits + 7) // 8
+            key = hashlib.sha256(packed).hexdigest()
+            cache[key] = packed
+            assert cache[key] == packed
             spelled = cacherecycle.spell(cache[key], alphabet, wrap=False)
-            assert cacherecycle.unspell(spelled, alphabet) == packed
+            decoded = cacherecycle.unspell(spelled, alphabet)
+            assert decoded == packed
+            assert numeric_rows.unpack_integer_rows(decoded) == (3, indices)
+    # Three decimal digits fit in ten bits; the caller retains leading-zero
+    # formatting. The packet stores integers, not the original text spelling.
+    decimal_groups = [[0, 9, 999]]
+    packed = numeric_rows.pack_integer_rows(decimal_groups, columns=3, bits=10, signed=False)
+    assert numeric_rows.unpack_integer_rows(packed) == (3, decimal_groups)
+    assert ["%03d" % value for value in decimal_groups[0]] == ["000", "009", "999"]
     shared = [0, 10]
     for matrix in (original, approx):
         trace = dw.matrix_figure([0,1,2], [0,1], matrix, color_range=shared)["data"][0]
