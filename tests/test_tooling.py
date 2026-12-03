@@ -642,8 +642,10 @@ def _assert_contract(workflow):
         assert upload["with"]["if-no-files-found"] == "error"
         assert upload["with"]["retention-days"] == 14
     collector = workflow["jobs"]["failure-identity"]
-    assert collector["needs"] == ["changes", "tooling"]
-    assert collector["if"] == "${{ !cancelled() && needs.changes.outputs.product_changed == 'true' }}"
+    assert collector["needs"] == ["changes", "python311-page-contract", "resolve-vendor", "tooling", "vendor-locked"]
+    assert collector["if"] == "${{ !cancelled() && (needs.changes.outputs.product_changed == 'true' || contains(needs.*.result, 'failure')) }}"
+    assert collector["with"]["producer-failed"] == "${{ contains(needs.*.result, 'failure') }}"
+    assert collector["permissions"] == {"contents": "read", "actions": "read"}
     assert collector.get("continue-on-error", False) is False
     assert collector["uses"] == ("myon-bioinformatics/myon-bioinformatics/.github/workflows/"
                                  "reusable-junit-identity.yml@main")
@@ -673,7 +675,9 @@ def test_failure_evidence_contract_rejects_unsafe_mutations():
         ("shell masks failure", run_path + ("run",), COMMAND + " || true"),
         ("shell disables fail-fast", run_path + ("run",), "set +e\n" + COMMAND),
         ("collector skips failed producer", collector_path + ("if",), "success()"),
-        ("collector loses dependency", collector_path + ("needs",), []),
+        ("collector loses dependency", collector_path + ("needs",), ["changes", "tooling"]),
+        ("collector masks actual failure", collector_path + ("with", "producer-failed"), False),
+        ("collector gains write permission", collector_path + ("permissions", "actions"), "write"),
         ("collector missing report", collector_path + ("with", "expected-reports"), "[]"),
         ("collector unexpected report", collector_path + ("with", "expected-reports"),
          json.dumps(["junit-python-3.15/pytest-3.15.xml",

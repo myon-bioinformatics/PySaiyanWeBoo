@@ -314,12 +314,13 @@ jobs:
 
 
   failure-identity:
-    needs: [changes, tooling]
-    if: ${{ !cancelled() && needs.changes.outputs.product_changed == 'true' }}
+    needs: [changes, python311-page-contract, resolve-vendor, tooling, vendor-locked]
+    if: ${{ !cancelled() && (needs.changes.outputs.product_changed == 'true' || contains(needs.*.result, 'failure')) }}
     permissions:
       contents: read
       actions: read
     uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-junit-identity.yml@main
     with:
+      producer-failed: ${{ contains(needs.*.result, 'failure') }}
       commit-sha: ${{ github.event.pull_request.head.sha || github.sha }}
       expected-reports: '["junit-python-3.15/pytest-3.15.xml", "junit-controlled-python-3.15/junit.xml"]'
