@@ -38,6 +38,35 @@ def sample_markdown(*, interactive=False):
                         {"title": "DRAgoWing", "note": "数値・グラフ"}],
             "steps": [{"title": "PySaiyanWeBoo", "note": "既存の画面部品・CSS・JS"},
                       {"title": "BlueProbe / xprobe", "note": "構造観測・回帰検証"}]}
+    # Illustrative directed relations, not a workflow runtime or execution log.
+    workflow = {
+        "title": "エージェントの処理と補助機能（概念図）",
+        "layout": "cards", "connections": "lines", "appearance": "tinted",
+        "caption": "架空の構成図。実行経路・補助機能の関係を明示する。実行成功や権限を示さない。",
+        "nodes": [
+            {"id": "form", "label": "申請フォーム", "note": "入力"},
+            {"id": "agent", "label": "AI Agent", "note": "処理と参照の起点", "tone": "info"},
+            {"id": "decision", "label": "管理者か？", "tone": "accent"},
+            {"id": "invite", "label": "チャンネルに招待", "tone": "success"},
+            {"id": "update", "label": "プロフィール更新", "tone": "neutral"},
+            {"id": "model", "label": "言語モデル"},
+            {"id": "memory", "label": "記憶ストア"},
+            {"id": "directory", "label": "ユーザー情報"},
+            {"id": "ticket", "label": "作業チケット"},
+        ],
+        "rows": [["form"], ["agent"], ["decision"], ["invite", "update"],
+                 ["model", "memory", "directory", "ticket"]],
+        "edges": [
+            {"source": "form", "target": "agent"},
+            {"source": "agent", "target": "decision"},
+            {"source": "decision", "target": "invite", "label": "true"},
+            {"source": "decision", "target": "update", "label": "false"},
+            {"source": "agent", "target": "model", "label": "モデル参照", "style": "dashed"},
+            {"source": "agent", "target": "memory", "label": "記憶参照", "style": "dashed"},
+            {"source": "agent", "target": "directory", "label": "情報取得", "style": "dashed"},
+            {"source": "agent", "target": "ticket", "label": "ツール呼出", "style": "dashed"},
+        ],
+    }
     axis = {"schema": "ascii-artist-axis/1", "title": "数直線の例", "min": 0, "max": 10,
             "rows": [{"label": "範囲", "segments": [{"from": 2, "to": 8,
                        "closed_start": False, "closed_end": True}],
@@ -72,6 +101,7 @@ def sample_markdown(*, interactive=False):
                            values=[12, 9, 6, 4, 3, 2], orientation="h",
                            value_suffix=" 件"),
         "## 構成図", aa.figure_markdown(aa.make_figure("flow", **flow)),
+        "## 処理経路と補助機能", aa.figure_markdown(aa.make_figure("diagram", **workflow)),
         "## 数直線", aa.figure_markdown(aa.make_figure("axis", **axis)),
         "## 枢軸と分岐",
         "概念図であり、実際の依存関係を断定する図ではありません。",
