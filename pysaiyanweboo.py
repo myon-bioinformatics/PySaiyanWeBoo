@@ -7683,8 +7683,9 @@ COMPARE_WORDS = {"before": "Before", "after": "After"}
 
 
 def compare_slider_html(before: Any, after: Any, *, label: str, value: int = 50, words: dict[str, str] | None = None, id: str | None = None) -> str:
-    """🔀 Compare two images: ``after`` fills the frame and ``before`` lies over it, cut off at ``value`` percent from the left edge (a still
-    line marks the cut). Under them a native ``<input type="range">`` (0 to 100, step 1, ``label`` as its accessible name and the group's)
+    """🔀 Compare two images: ``after`` sets the frame (its own size, made smaller to fit the width and 70dvh but never enlarged, so the frame
+    has no letterbox and a portrait or square photo is as wide as it is drawn) and ``before`` lies over it, cut off at ``value`` percent of
+    the photo's width from its left edge (a still line marks the cut). Under them a native ``<input type="range">`` (0 to 100, step 1, ``label`` as its accessible name and the group's)
     moves the cut: a drag or a tap on its track, or ←/→/Home/End/PageUp/PageDown, so a touch screen and a keyboard reach it and nothing needs a
     hover. ``before`` and ``after`` are ``{"src", "alt"}`` (``src`` a relative path or an http(s) address, as carousel_html takes); the alt texts
     are both read. ``words`` (before, after) are the tags on the frame and the slider's value text ("Before 30% · After 70%"). compare.js
@@ -7715,10 +7716,12 @@ def compare_slider_html(before: Any, after: Any, *, label: str, value: int = 50,
 
 _CSS["compare.css"] = (
     # 🔀 The before image is cut with clip-path at --ui-compare percent (.ui-compare holds 50, a style attribute another value, and compare.js sets it from the slider).
-    "@layer components{.ui-compare{--ui-compare:50;max-width:100%;margin:var(--ui-space) 0}"
-    ".ui-compare-frame{position:relative;overflow:hidden;line-height:0;user-select:none}"
-    ".ui-compare-frame img{display:block;width:100%;max-height:70vh;max-height:70dvh;object-fit:contain;-webkit-user-drag:none}"
-    ".ui-compare-frame .ui-compare-before{position:absolute;inset:0;height:100%;max-height:none;clip-path:inset(0 calc(100% - var(--ui-compare) * 1%) 0 0)}"
+    # The figure and the frame shrink to the after image as drawn (its own size, made smaller to fit the width and 70dvh, never larger), so
+    # the frame has no letterbox: a percent of the frame is that percent of the photo, and the range below is as wide as the photo.
+    "@layer components{.ui-compare{--ui-compare:50;box-sizing:border-box;width:fit-content;max-width:100%;margin:var(--ui-space) auto}"
+    ".ui-compare-frame{position:relative;box-sizing:border-box;width:fit-content;max-width:100%;margin-inline:auto;overflow:hidden;line-height:0;user-select:none}"
+    ".ui-compare-frame img{display:block;width:auto;height:auto;max-width:100%;max-height:70vh;max-height:70dvh;-webkit-user-drag:none}"
+    ".ui-compare-frame .ui-compare-before{position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:contain;clip-path:inset(0 calc(100% - var(--ui-compare) * 1%) 0 0)}"
     ".ui-compare-line{position:absolute;top:0;bottom:0;left:calc(var(--ui-compare) * 1%);width:2px;margin-left:-1px;background:var(--ui-accent);pointer-events:none}"
     ".ui-compare-tag{position:absolute;top:8px;padding:2px 8px;font-size:.875rem;line-height:1.5;color:var(--ui-fg);background:var(--ui-panel);"
     "border:1px solid var(--ui-border);border-radius:var(--ui-radius);pointer-events:none}"

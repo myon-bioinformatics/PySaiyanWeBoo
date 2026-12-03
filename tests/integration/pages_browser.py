@@ -3047,6 +3047,77 @@ class CompareSliderBrowserTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+    # portrait, square, a wide one, and one smaller than the page: (natural width, natural height)
+    SHAPES = {'portrait': (900, 1600), 'square': (1200, 1200), 'wide': (3200, 1800), 'small': (320, 180)}
+
+    def test_the_cut_is_a_share_of_the_photo_not_of_a_letterbox(self):
+        """#358 review: when 70dvh caps the height (a portrait or square photo on a PC, a wide one on a full-width page) the frame is the photo
+        as drawn, with no side margins, so the cut, the line and the hit test stand at value percent of the photo; the range is as wide."""
+        svg = '<svg xmlns="http://www.w3.org/2000/svg" width="{0}" height="{1}"><rect width="{0}" height="{1}" fill="{2}"/></svg>'
+        files, body = {}, ''
+        for key, (w, h) in self.SHAPES.items():
+            files.update({f'{key}-before.svg': svg.format(w, h, '#c00'), f'{key}-after.svg': svg.format(w, h, '#06c')})
+            body += ui.compare_slider_html({"src": f"{key}-before.svg", "alt": "前"}, {"src": f"{key}-after.svg", "alt": "後"}, label=key, value=30, id=key)
+        script = ui.module_script(ui.js_source('compare.js') + 'window.cmp={setCompare};')
+        css = bundled_css() + ui.css_source('compare.css')
+        for name, style in (('page', ''), ('full', ' style="--ui-max:100%"')):
+            files[f'{name}.html'] = render_document(trusted_html=f'<main class="ui-page"{style}>{body}</main>{script}', title='Compare', css=css)
+        measure = ("box => { const r = s => { const q = box.querySelector(s).getBoundingClientRect(); return [q.left, q.top, q.width, q.height] };"
+                   " const a = r('.ui-compare-after'), l = r('.ui-compare-line');"
+                   " return {frame: r('.ui-compare-frame'), after: a, before: r('.ui-compare-before'), range: r('.ui-compare-range'),"
+                   " line: (l[0] + l[2] / 2 - a[0]) / a[2]} }")
+        under = ("(box, x) => { const a = box.querySelector('.ui-compare-after').getBoundingClientRect();"
+                 " return document.elementFromPoint(a.left + a.width * x, a.top + a.height / 2).className }")
+        server, origin = serve_pages(files)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    sizes = (('mobile-390x844', {'width': 390, 'height': 844}, True),
+                             ('desktop-1440x900', {'width': 1440, 'height': 900}, False))
+                    capped = set()
+                    for name, viewport, touch in sizes:
+                        for html in ('page', 'full'):
+                            with self.subTest(name, page=html):
+                                context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                                page = context.new_page()
+                                errors = []
+                                page.on('pageerror', lambda error: errors.append(str(error)))
+                                page.goto(origin + f'/{html}.html')
+                                page.wait_for_function("() => window.cmp && [...document.images].every(i => i.complete && i.naturalWidth)")
+                                cap = page.evaluate('innerHeight * 0.7')
+                                for key, (w, h) in self.SHAPES.items():
+                                    box = page.locator('#' + key)
+                                    box.scroll_into_view_if_needed()
+                                    for value in (30, 70):
+                                        if value == 70:
+                                            box.evaluate('(b, v) => cmp.setCompare(b, v)', value)
+                                        got = box.evaluate(measure)
+                                        for part in ('frame', 'before'):
+                                            for i in range(4):
+                                                self.assertAlmostEqual(got[part][i], got['after'][i], delta=0.5, msg=(key, part))   # no letterbox
+                                        self.assertAlmostEqual(got['range'][2], got['after'][2], delta=0.5)        # the range is the photo's width
+                                        self.assertAlmostEqual(got['after'][2] / got['after'][3], w / h, delta=0.01)   # drawn in its own shape
+                                        self.assertLessEqual(got['after'][2], w + 0.5)                             # never enlarged
+                                        self.assertLessEqual(got['after'][3], cap + 0.5)
+                                        self.assertAlmostEqual(got['line'], value / 100, delta=0.005, msg=key)
+                                        self.assertEqual(box.evaluate(under, value / 100 - 0.04), 'ui-compare-before')
+                                        self.assertEqual(box.evaluate(under, value / 100 + 0.04), 'ui-compare-after')
+                                    if abs(got['after'][3] - cap) <= 0.5:
+                                        capped.add((name, html, key))
+                                self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+                                self.assertEqual(page.evaluate('document.getAnimations().length'), 0)
+                                self.assertEqual(errors, [])
+                                context.close()
+                    # the cases of the review are among those measured: the height was capped at 70vh
+                    self.assertLessEqual({('desktop-1440x900', 'page', 'portrait'), ('desktop-1440x900', 'page', 'square'),
+                                          ('desktop-1440x900', 'full', 'wide'), ('mobile-390x844', 'page', 'portrait')}, capped)
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
 class ShowcaseBrowserTests(unittest.TestCase):
     """The app shell in Chromium: sections switch with no reload, the rail gives way to the bottom bar, nothing overflows, every theme reads."""
 
