@@ -50,9 +50,8 @@ and tab IDs should be unique within a document.
 
 The integration test uses the actual, test-only fixed source files from
 Markdown, ascii_artist, DRAgoWing and QueRyu and compares the same document
-rendered from a string, TemporaryFile and verified cache. The ascii_artist generic figure API is checked at merged commit `40606a5438968a31f3d5c171e3a206f627c4d799` (blob `2ee0236aef735d3c43afa63ab55e7f77ea173e16`).
-DRAgoWing and Markdown remain the existing test-only snapshots; their respective
-current main source blobs were checked to match the staged blobs. CI checks the
+rendered from a string, TemporaryFile and verified cache. The ascii_artist generic figure API is checked at merged commit `7e8d434a719839a12ed61ccfe837d012eb9a20ba` (blob `4c935bd5aa8e1b90fe717ce1c90ceb2624b2848f`).
+DRAgoWing is pinned at `7897bc7712c90a02a62e9b86fd8482e6f30f74ac` with its corresponding plotly_min blob; Markdown retains its existing test-only snapshot. CI checks the
 exact Git blob for each staged file and exercises 3.12/3.15. No new runtime vendor.
 The example registers one ascii_artist figure callback instead of separate flow
 and axis callbacks; ascii_artist continues to own its independent producer APIs.
@@ -153,3 +152,7 @@ script is required. This is the first shared timeline view/model, not a new
 video encoder, scheduler, live editor, or replacement for the existing UTC
 appointment timeline. Music/video hosts can later feed their actual player
 position into the same contract. The sample and DOM checks are synthetic.
+
+## Numeric array composition and approximation
+
+The existing rich Markdown example now generates one grid and uses its actual matrix for ASCII/cells, heatmap and the optional 3D height graph. The existing dual-runtime regression exercises merged PythDRagoras #109, TalkCompress #258 and CCCC #47 using exact commit and blob checks in ci.yml. It preserves the exact source figure and numeric packet, stores the optional SVD factor record separately, validates the measured reconstruction error and rejects a corrupt cache and an over-budget approximation. It renders restored arrays through the original producers; no new solver, codec, cache, HTML parser, public page or workflow. This is a 3D coordinate spec/HTML host contract, not browser-rendered voxel evidence. The numerical packet encodes binary64, not arbitrary JSON types; shape and display metadata remain in the original figure.

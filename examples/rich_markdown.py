@@ -82,6 +82,12 @@ def sample_markdown(*, interactive=False):
     spine = list(roles)
     nodes = spine + [role for branches in roles.values() for role in branches]
     edges = [(owner, role) for owner, branches in roles.items() for role in branches]
+    grid = aa.make_figure("grid", title="共通の数値行列",
+        matrix=[[0, 1, 0], [1, 2, 1], [0, 1, 0]],
+        items=[{"value": 0, "char": " ", "color": "#eeeeee"},
+               {"value": 1, "char": ".", "color": "#27865e"},
+               {"value": 2, "char": "#", "color": "#318ca8"}])
+    rows = grid["data"]["matrix"]
     ui_fence = lambda blocks: md.code_block(json.dumps(blocks, ensure_ascii=False), "pswb-blocks")
     parts = [
         "# 横断表示の作例",
@@ -109,8 +115,11 @@ def sample_markdown(*, interactive=False):
                            labels="spine" if interactive else "all", dims=3 if interactive else 2),
         "## 折れ線と欠損値",
         dw.figure_markdown("series", x=[0, 1, 2, 3], y=[0, 1, None, 2]),
+        "## 同じ配列から文字・セル・数値図", aa.figure_markdown(grid),
         "## ヒートマップ",
-        dw.figure_markdown("matrix", x=["A", "B"], y=["X", "Y"], z=[[1, 2], [3, 4]]),
+        dw.figure_markdown("matrix", x=[0, 1, 2], y=[0, 1, 2], z=rows),
+        *(["## 高さの3D投影", dw.figure_markdown("grid-height", matrix=rows, connect=True)]
+          if interactive else []),
         "## 通常のMarkdown", "| 項目 | 値 |\n| --- | ---: |\n| 成功 | 21 |",
         "計算例: **21 / 24 = 0.875**。",
         ui_fence(disclosure),

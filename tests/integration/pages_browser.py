@@ -1357,7 +1357,7 @@ def tick(amount=1):
     def tearDownClass(cls):
         cls.browser.close()
 
-    def lab_page(self, fault):
+    def lab_page(self, fault, *, lab_source=None):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         root = Path(temporary.name)
@@ -1365,7 +1365,7 @@ def tick(amount=1):
         document = ui.component_document('pylab', sources='python.json', module='lab', pyodide=self.RUNTIME,
                                          presets=[{'label': 'Recovery', 'text': definition}])
         (root / 'lab.html').write_text(document, encoding='utf-8')
-        (root / 'python.json').write_text(json.dumps({'lab.py': self.LAB}), encoding='utf-8')
+        (root / 'python.json').write_text(json.dumps({'lab.py': self.LAB if lab_source is None else lab_source}), encoding='utf-8')
         server, origin = serve_directory(root)
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
@@ -1440,6 +1440,66 @@ def tick(amount=1):
         page.locator('[data-pylab-text]').fill('valid')
         self.apply_and_tick(page)
         self.assertEqual(requests, {'plotly': 1, 'pyodide': 2})
+
+
+    def test_range_knob_commits_and_rejects_via_real_worker(self):
+        # A generic numeric fixture, not a duplicate scientific wave engine.
+        source = self.LAB + '''
+held = 0.5
+def view(*args):
+    return json.dumps({"figures": [{"data": [{"type": "scatter", "x": [0], "y": [held], "mode": "markers"}],
+                                   "layout": {"title": {"text": "Range test"}}}],
+                       "status": f"value {held}", "details": "", "items": [], "focus": "",
+                       "knobs": [{"index": 0, "label": "Value", "control": "range", "min": 0,
+                                  "max": 1, "step": 0.25, "value": held, "unit": "Hz"}],
+                       "text": definition})
+def retune(index, value):
+    global held
+    if index != 0 or value == 0.75:
+        raise ValueError("rejected range value")
+    held = value
+    return view()
+'''
+        page, requests = self.lab_page('load', lab_source=source)
+        expect(page.locator('[data-pylab-status]')).to_contain_text('initial definition rejected')
+        page.locator('[data-pylab-text]').fill('valid')
+        page.locator('[data-pylab-load]').click()
+        page.wait_for_selector('[data-ui-pylab][data-pylab-ready]', state='attached', timeout=60_000)
+        recovered_requests = requests.copy()
+        self.assertEqual(recovered_requests, {'plotly': 1, 'pyodide': 2})
+        slider = page.locator('[data-pylab-knobs] input[type=range]')
+        readout = page.locator('[data-pylab-range-value]')
+        expect(slider).to_have_value('0.5')
+        expect(readout).to_have_text('0.5 Hz')
+        slider.evaluate("(el) => {el.value='0.25';el.dispatchEvent(new Event('input',{bubbles:true}));}")
+        expect(readout).to_have_text('0.25 Hz')
+        expect(page.locator('[data-pylab-status]')).to_have_text('value 0.5')
+        slider.dispatch_event('change')
+        expect(page.locator('[data-pylab-status]')).to_have_text('value 0.25')
+        self.assertEqual(page.locator('[data-pylab-figures] > div').evaluate('el => el.data[0].y'), [0.25])
+        slider.evaluate("(el) => {el.value='0.75';el.dispatchEvent(new Event('input',{bubbles:true}));}")
+        slider.dispatch_event('change')
+        expect(page.locator('[data-pylab-status]')).to_contain_text('rejected range value')
+        expect(slider).to_have_value('0.25')
+        expect(readout).to_have_text('0.25 Hz')
+        self.assertEqual(page.locator('[data-pylab-figures] > div').evaluate('el => el.data[0].y'), [0.25])
+        self.assertEqual(requests, recovered_requests)
+        expect(page.locator('[data-ui-pylab]')).to_have_attribute('aria-busy', 'false')
+        self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), 640)
+
+    def test_invalid_range_definition_is_not_silently_clamped(self):
+        source = self.LAB + '''
+def view(*args):
+    return json.dumps({"figures": [], "status": "invalid", "items": [], "focus": "",
+                       "knobs": [{"index": 0, "label": "Value", "control": "range",
+                                  "min": 0, "max": 1, "step": 0.25, "value": 0.3}]})
+'''
+        page, _ = self.lab_page('load', lab_source=source)
+        page.locator('[data-pylab-text]').fill('valid')
+        page.locator('[data-pylab-load]').click()
+        expect(page.locator('[data-pylab-status]')).to_contain_text('Invalid pylab range knob')
+        expect(page.locator('[data-pylab-knobs] input')).to_have_count(0)
+        expect(page.locator('[data-ui-pylab][data-pylab-ready]')).to_have_count(0)
 
 
 AUDIT_ROWS = [('Aoi', '失敗', 'pins'), ('Ironmate', '成功', '—'), ('markdown', '実行中', 'pages'), ('olnm', '成功', 'guide'), ('xprobe', '失敗', 'lock')]
