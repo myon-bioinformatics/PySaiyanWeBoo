@@ -2681,7 +2681,7 @@ def media_frame_track(delays_ms: Any, *, order: str = "forward",
 
 
 _MEDIA_TIMELINE_CSS = (
-    ".ui-media-timeline{margin:var(--ui-space) 0;min-width:0}"
+    ".ui-media-timeline{--ui-media-position:0%;margin:var(--ui-space) 0;min-width:0}"
     ".ui-media-track{display:grid;grid-template-columns:minmax(0,7rem) minmax(0,1fr);gap:.5rem;align-items:center;margin:.3rem 0}"
     ".ui-media-label{overflow-wrap:anywhere}"
     ".ui-media-lane{position:relative;min-width:0;height:2rem;margin:0;padding:0;list-style:none;background:var(--ui-panel);border:1px solid var(--ui-border)}"
