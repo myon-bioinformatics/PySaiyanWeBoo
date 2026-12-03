@@ -30,11 +30,15 @@ def test_study_page_and_component_share_question_markup():
     assert 'data-study-controls hidden' in html
     parts = ui.component_parts("study", SPEC)
     assert parts["html"] == html and "function bindStudy" in parts["js"]
+    assert "function pagerSet(" in parts["js"]
+    assert "data-ui-pager=\"slider\"" in html
     assert "min-height:44px" in parts["css"]
     page = ui.page_document({"schema": ui.PAGE_SCHEMA, "title": "Example", "blocks": [
         {"type": "study", **SPEC}]})
     assert html in page and page.count("function bindStudy(") == 1
     assert "function setProgress(" in page
+    assert page.count("function bindPager(") == 1
+    assert page.count("function pagerSet(") == 1
 
 
 @pytest.mark.parametrize("change", [
@@ -62,6 +66,8 @@ def test_study_page_size_is_optional_and_does_not_hide_static_questions():
     assert 'data-study-page-size="1"' in html
     assert html.count('class="ui-card ui-study-card"') == 2
     assert 'data-study-nav hidden' in html
+    assert 'data-ui-pager-count="2"' in html
+    assert 'data-study-next' not in html and 'data-study-page' not in html
     assert 'data-study-empty hidden' in html
     page = ui.page_document({"schema": ui.PAGE_SCHEMA, "title": "Example", "blocks": [
         {"type": "study", **SPEC, "page_size": 1}]})
