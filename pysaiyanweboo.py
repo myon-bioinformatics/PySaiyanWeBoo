@@ -20269,14 +20269,33 @@ def pixel_grid_header(grid: Any) -> dict[str, Any]:
             if k in g and (k in ("schema", "width", "height", "colors") or g[k] is None or (isinstance(g[k], str) and re.fullmatch(r"[A-Za-z0-9_./-]{1,64}", g[k])))}
 
 
+def _pixel_grid_rgba(g, scale, scanlines):
+    table = [bytes.fromhex(c[1:]) for c in g["colors"]]
+    prefix = b"\x00" if scanlines else b""
+    return b"".join((prefix + b"".join(table[i] * scale for i in row)) * scale
+                    for row in g["pixels"])
+
+
+def pixel_grid_rgba(grid: Any, scale: Any = 1, *, scanlines: bool = False) -> bytes:
+    """Expand palette indices to exact RGBA bytes; optionally prefix each row with PNG filter 0.
+
+    Preserve hidden RGB under alpha zero. This is a data transform, not a PNG
+    encoder or a renderer. The browser API has the existing UI's 1..16 scale bound.
+    """
+    g = pixel_grid_validate(grid)
+    _stu_need(_js_int(scale) and 1 <= scale <= 64, "倍率は1〜64です。")
+    if type(scanlines) is not bool:
+        raise ValueError("scanlines must be boolean")
+    return _pixel_grid_rgba(g, int(scale), scanlines)
+
+
 def pixel_grid_png(grid: Any, scale: Any = 1) -> bytes:
     """The grid as a PNG, each cell ``scale`` (1 to 64) pixels a side: 8-bit RGBA, no filter, the header (``pixel_grid_header``) as a
     ``tEXt`` chunk after IHDR, the way the page writes it. The same grid and scale always give the same bytes."""
     g = pixel_grid_validate(grid)
     _stu_need(_js_int(scale) and 1 <= scale <= 64, "倍率は1〜64です。")
     scale = int(scale)
-    table = [bytes.fromhex(c[1:]) for c in g["colors"]]
-    rgba = b"".join(b"".join(table[i] * scale for i in row) * scale for row in g["pixels"])
+    rgba = _pixel_grid_rgba(g, scale, False)
     png = _rgba_png(g["width"] * scale, g["height"] * scale, rgba, compression=9)
     text = b"tEXt" + b"ironmate\x00" + js_json(pixel_grid_header(g)).encode("ascii")
     return png[:33] + struct.pack(">I", len(text) - 4) + text + struct.pack(">I", zlib.crc32(text)) + png[33:]
@@ -25327,6 +25346,20 @@ export function pixelGridSvg(value,scale=1){
  const cells=[];
  g.pixels.forEach((row,y)=>row.forEach((i,x)=>{const c=g.colors[i],a=parseInt(c.slice(7),16)/255;if(a)cells.push(`<rect x="${x}" y="${y}" width="1" height="1" fill="${c.slice(0,7)}" fill-opacity="${a}"/>`)}));
  return`<svg xmlns="http://www.w3.org/2000/svg" width="${g.width*scale}" height="${g.height*scale}" viewBox="0 0 ${g.width} ${g.height}" shape-rendering="crispEdges">${cells.join("")}</svg>`}
+export function pixelGridRGBA(value,scale=1,scanlines=false){
+ const g=pixelGridValidate(value);
+ if(!Number.isInteger(scale)||scale<1||scale>16)throw new Error("倍率は1〜16です。");
+ if(typeof scanlines!=="boolean")throw new Error("scanlines must be boolean");
+ const table=g.colors.map(c=>Uint8Array.from([1,3,5,7],i=>parseInt(c.slice(i,i+2),16)));
+ const width=g.width*scale,height=g.height*scale,stride=width*4+Number(scanlines);
+ const out=new Uint8Array(height*stride);
+ let y=0;
+ for(const indices of g.pixels){
+  const row=new Uint8Array(stride);let at=Number(scanlines);
+  for(const i of indices)for(let k=0;k<scale;k++,at+=4)row.set(table[i],at);
+  for(let k=0;k<scale;k++,y++)out.set(row,y*stride)
+ }
+ return out}
 export function pixelGridHeader(value){
  const g=pixelGridValidate(value),always=["schema","width","height","colors"];
  return Object.fromEntries([...always,"mask","palette","effect","resampling"].filter(k=>Object.hasOwn(g,k)&&(always.includes(k)||g[k]===null||(typeof g[k]==="string"&&/^[A-Za-z0-9_./-]{1,64}$/.test(g[k])))).map(k=>[k,g[k]]))}
@@ -25396,16 +25429,7 @@ _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gr
     canvas.height = grid.height;
     const ctx = canvas.getContext("2d"),
       data = ctx.createImageData(grid.width, grid.height);
-    grid.pixels.forEach((row, y) =>
-      row.forEach((i, x) => {
-        const color = grid.colors[i];
-        for (let k = 0; k < 4; k++)
-          data.data[(y * grid.width + x) * 4 + k] = parseInt(
-            color.slice(1 + k * 2, 3 + k * 2),
-            16,
-          );
-      }),
-    );
+    data.data.set(C.rgba(grid));
     ctx.putImageData(data, 0, 0);
     // CSS scales the canvas; the backing pixels remain the original grid.
     $("width").value = grid.width;
@@ -25456,17 +25480,7 @@ _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gr
       throw Error(
         "PNG出力にはCompressionStream対応ブラウザが必要です。JSON / SVG保存を利用できます。",
       );
-    const bytes = new Uint8Array(height * (1 + 4 * width));
-    for (let y = 0; y < height; y++)
-      for (let x = 0; x < width; x++) {
-        const color =
-          g.colors[g.pixels[Math.floor(y / scale)][Math.floor(x / scale)]];
-        for (let k = 0; k < 4; k++)
-          bytes[y * (width * 4 + 1) + 1 + x * 4 + k] = parseInt(
-            color.slice(1 + 2 * k, 3 + 2 * k),
-            16,
-          );
-      }
+    const bytes = C.rgba(g, scale, true);
     const compressed = await new Response(
       new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate")),
     ).arrayBuffer();
@@ -28187,7 +28201,9 @@ def workbench_static_assets():
     controls = "".join(_workbench_classic(name) for name in modules)
     runtime = ("/* ⬇️ pysaiyanweboo */\n(() => {\n" + controls
                + "globalThis.PySaiyanWeBoo = { pagerSet, pagerIndex, bindLabels, bindToolbar };\n})();\n/* ⬆️ pysaiyanweboo */\n")
-    script = "\n".join((_workbench_classic("pixel-editor.js"), _WORKBENCH_TOOLS_JS, runtime, _WORKBENCH_SLIDES_JS))
+    pixel_grid = ("const WorkbenchPixelGrid = (() => {\n" + _workbench_classic("pixel-grid.js")
+                  + "return {canonical:pixelGridValidate,resize:pixelGridResize,svg:pixelGridSvg,rgba:pixelGridRGBA,base64Length,pngHeader:pixelGridHeader,pngChunk};\n})();\n")
+    script = "\n".join((pixel_grid, _workbench_classic("pixel-editor.js"), _WORKBENCH_TOOLS_JS, runtime, _WORKBENCH_SLIDES_JS))
     return {"studio.js": script.encode(), "style.css": workbench_css().encode()}
 
 
@@ -28210,7 +28226,7 @@ function save(name, data, type) {
 if (typeof document !== "undefined" && document.getElementById("pixel-editor")) (function () {
 "use strict";
   const $ = (id) => document.getElementById(id);
-  const C = IronmateTools;
+  const C = WorkbenchPixelGrid;
   const status = (text, error = false) => {
     const output = $("pixel-status");
     output.textContent = text;
