@@ -7678,6 +7678,83 @@ if(typeof document!=="undefined")bindCarousel();
 """
 
 
+# --- 🔀 Before and after: two images, one native range reveals the before image over the after one (still, no hover) ---
+COMPARE_WORDS = {"before": "Before", "after": "After"}
+
+
+def compare_slider_html(before: Any, after: Any, *, label: str, value: int = 50, words: dict[str, str] | None = None, id: str | None = None) -> str:
+    """🔀 Compare two images: ``after`` sets the frame (its own size, made smaller to fit the width and 70dvh but never enlarged, so the frame
+    has no letterbox and a portrait or square photo is as wide as it is drawn) and ``before`` lies over it, cut off at ``value`` percent of
+    the photo's width from its left edge (a still line marks the cut). Under them a native ``<input type="range">`` (0 to 100, step 1, ``label`` as its accessible name and the group's)
+    moves the cut: a drag or a tap on its track, or ←/→/Home/End/PageUp/PageDown, so a touch screen and a keyboard reach it and nothing needs a
+    hover. ``before`` and ``after`` are ``{"src", "alt"}`` (``src`` a relative path or an http(s) address, as carousel_html takes); the alt texts
+    are both read. ``words`` (before, after) are the tags on the frame and the slider's value text ("Before 30% · After 70%"). compare.js
+    (it binds itself) follows the slider (``setCompare(box, value?)``) and sends ``ui-compare`` (``detail: {value}``). The two images are
+    best of one aspect ratio. Nothing transitions or animates; with no script the cut stays at ``value``."""
+    if not isinstance(label, str) or not label.strip():
+        raise ValueError("a compare slider needs a label")
+    if type(value) is not int or not 0 <= value <= 100:
+        raise ValueError("a compare slider's value is an integer from 0 to 100")
+    say = {**COMPARE_WORDS, **(words or {})}
+    if len(say) != len(COMPARE_WORDS) or not all(isinstance(v, str) and v.strip() for v in say.values()):
+        raise ValueError("a compare slider's words are before and after, each some text")
+    images = []
+    for side, image in (("after", after), ("before", before)):
+        if not isinstance(image, dict) or set(image) != {"src", "alt"} or not isinstance(image["alt"], str):
+            raise ValueError(f"a compare slider's {side} image is {{src, alt}} with a text alt: {image!r}")
+        images.append(f'<img class="ui-compare-{side}" src="{escape(_door_href(image["src"]), quote=True)}" alt="{escape(image["alt"], quote=True)}">')
+    b, a = escape(say["before"], quote=True), escape(say["after"], quote=True)
+    identity = f' id="{_element_id(id)}"' if id is not None else ""
+    split = "" if value == 50 else f' style="--ui-compare:{value}"'              # 50 is the stylesheet's own (a strict CSP page can use it)
+    return (f'<figure class="ui-compare" role="group" aria-label="{escape(label, quote=True)}" data-ui-compare{split}{identity}>'
+            f'<div class="ui-compare-frame">{"".join(images)}<span class="ui-compare-line" aria-hidden="true"></span>'
+            f'<span class="ui-compare-tag" data-ui-compare-side="before" aria-hidden="true">{b}</span>'
+            f'<span class="ui-compare-tag" data-ui-compare-side="after" aria-hidden="true">{a}</span></div>'
+            f'<input class="ui-compare-range" type="range" min="0" max="100" step="1" value="{value}" aria-label="{escape(label, quote=True)}" '
+            f'aria-valuetext="{b} {value}% · {a} {100 - value}%" data-ui-compare-range data-ui-compare-before="{b}" data-ui-compare-after="{a}"></figure>')
+
+
+_CSS["compare.css"] = (
+    # 🔀 The before image is cut with clip-path at --ui-compare percent (.ui-compare holds 50, a style attribute another value, and compare.js sets it from the slider).
+    # The figure and the frame shrink to the after image as drawn (its own size, made smaller to fit the width and 70dvh, never larger), so
+    # the frame has no letterbox: a percent of the frame is that percent of the photo, and the range below is as wide as the photo.
+    "@layer components{.ui-compare{--ui-compare:50;box-sizing:border-box;width:fit-content;max-width:100%;margin:var(--ui-space) auto}"
+    ".ui-compare-frame{position:relative;box-sizing:border-box;width:fit-content;max-width:100%;margin-inline:auto;overflow:hidden;line-height:0;user-select:none}"
+    ".ui-compare-frame img{display:block;width:auto;height:auto;max-width:100%;max-height:70vh;max-height:70dvh;-webkit-user-drag:none}"
+    ".ui-compare-frame .ui-compare-before{position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:contain;clip-path:inset(0 calc(100% - var(--ui-compare) * 1%) 0 0)}"
+    ".ui-compare-line{position:absolute;top:0;bottom:0;left:calc(var(--ui-compare) * 1%);width:2px;margin-left:-1px;background:var(--ui-accent);pointer-events:none}"
+    ".ui-compare-tag{position:absolute;top:8px;padding:2px 8px;font-size:.875rem;line-height:1.5;color:var(--ui-fg);background:var(--ui-panel);"
+    "border:1px solid var(--ui-border);border-radius:var(--ui-radius);pointer-events:none}"
+    ".ui-compare-tag[data-ui-compare-side=before]{left:8px}.ui-compare-tag[data-ui-compare-side=after]{right:8px}"
+    ".ui-compare-range{display:block;box-sizing:border-box;width:100%;min-height:44px;margin:8px 0 0;accent-color:var(--ui-accent);touch-action:manipulation}"
+    "@media(forced-colors:active){.ui-compare-line{background:Highlight}.ui-compare-tag{border-color:CanvasText}}}\n")
+
+_JS["compare.js"] = r"""/* 🔀 compare_slider_html: the native range moves the cut (--ui-compare on the figure) and says both shares in aria-valuetext; each move sends
+   ui-compare {value}. setCompare(box, value?) sets it from a script (0 to 100, whole numbers, as the range steps). Nothing stored or sent. */
+export function setCompare(box,value){
+  const range=box.querySelector("[data-ui-compare-range]");
+  if(value!==undefined){
+    if(!Number.isInteger(value)||value<0||value>100)throw new RangeError("a compare value is a whole number from 0 to 100");
+    range.value=String(value);
+  }
+  const at=Number(range.value);
+  box.style.setProperty("--ui-compare",String(at));
+  range.setAttribute("aria-valuetext",`${range.dataset.uiCompareBefore} ${at}% · ${range.dataset.uiCompareAfter} ${100-at}%`);
+  return at;
+}
+export function bindCompare(root=document){
+  for(const box of root.querySelectorAll("[data-ui-compare]")){
+    if(!once("compare",box))continue;
+    box.querySelector("[data-ui-compare-range]").addEventListener("input",()=>{
+      box.dispatchEvent(new CustomEvent("ui-compare",{bubbles:true,detail:{value:setCompare(box)}}));
+    });
+    setCompare(box);
+  }
+}
+if(typeof document!=="undefined")bindCompare();
+"""
+
+
 # --- Repository diagnostics: the page ascii_artist, markdown and mcp-toolcall-lab each wrote by hand, as one builder ----------------------
 # --- Components as a Python wrapper: one name gives the HTML builder, the stylesheet and the module, for pages here and in other repositories ---
 def current_items_html(items: list[str] | tuple[str, ...], *, index: int | None = None,
@@ -8036,6 +8113,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "seed-roll": {"html": "seed_roll_html", "css": (), "js": ("theme.js",), "mount": "bindSeed();"},
     "coachmark": {"html": "coachmark_html", "css": ("shared.css", "sheet.css", "pager.css", "coachmark.css"), "js": ("coachmark.js",)},
     "tour": {"html": "tour_html", "css": ("shared.css", "sheet.css", "pager.css", "coachmark.css"), "js": ("coachmark.js",)},
+    "compare-slider": {"html": "compare_slider_html", "css": ("compare.css",), "js": ("compare.js",)},
 }
 # Stylesheets that are built rather than stored: the spec (the first argument) decides them.
 _COMPONENT_CSS = {"showcase_css": lambda *a: showcase_css(showcase_validate(a[0])),
@@ -26347,7 +26425,7 @@ for _module, _parts in {"coordinates.js": ("space", "pyStrip", "ascii"), "curl.j
 # and confirm.js's askConfirm (the shared sheet) where a task asks before it replaces your work. Each module still runs alone on its page.
 for (_from, _name), _into in {("ui.js", "copyText"): ("chat.js", "coordinates.js", "formatlab.js", "report.js", "shelf.js", "photo.js", "imagestudio.js"),
                               ("ui.js", "keeper"): ("theme.js", "records.js", "journal.js", "coordinates.js", "formatlab.js"),
-                              ("ui.js", "once"): ("records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "coachmark.js", "controls.js",
+                              ("ui.js", "once"): ("records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "coachmark.js", "compare.js", "controls.js",
                                                   "scroll.js", "switch.js"),
                               ("confirm.js", "askConfirm"): ("formatlab.js", "imagestudio.js")}.items():
     for _module in _into:
