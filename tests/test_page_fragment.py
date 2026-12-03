@@ -5,6 +5,51 @@ import pysaiyanweboo as ui
 
 
 class PageFragmentTests(unittest.TestCase):
+    def test_browser_media_timeline_contract(self):
+        from support import node26, node_js
+        if not node26():
+            self.skipTest("Node 26+ required")
+        notes = ui.studio_audio_plan("A4 C5 E5", 137, 8)
+        audio = ui.media_audio_track(notes)
+        video = ui.media_frame_track([100, 200, 300], order="pingpong")
+        duration = 1_000_000
+        expected = ui.media_timeline_spec([audio, video], duration_us=duration)
+        fixtures = {"notes": notes, "video": video, "duration": duration}
+        script = r"""
+import assert from "node:assert/strict";
+import {mediaTimelineSpec, mediaAudioTrack, mediaDurationUs, mediaSpanTrack, secondsToMediaUs} from "./js/media-timeline.js";
+import {audioPlan, arrangeSong, planSong} from "./js/studio-audio.js";
+const {notes, video, duration} = JSON.parse(process.argv[2]);
+const audio = mediaAudioTrack(notes);
+assert.deepEqual(mediaAudioTrack(audioPlan("A4 C5 E5", 137, 8)), audio);
+const actual = mediaTimelineSpec([audio, video], duration);
+assert.equal(mediaDurationUs([video]), 800000);
+assert.equal(secondsToMediaUs(0.2125), 212500);
+assert.equal(secondsToMediaUs(1 / 3), 333333);
+assert.equal(secondsToMediaUs(2 / 3), 666667);
+assert.equal(secondsToMediaUs(0), 0);
+for (const invalid of [-1, NaN, Infinity, "1", null]) assert.throws(() => secondsToMediaUs(invalid));
+const parts = arrangeSong("A = I\nB = V", "B A B");
+const song = planSong(parts, "C", 90);
+const track = mediaAudioTrack(song.notes.map(n => ({note:n.hz, start_us:secondsToMediaUs(n.start), duration_us:secondsToMediaUs(n.duration)})));
+const total = mediaDurationUs([track]);
+const sections = mediaSpanTrack(parts.map(p=>p.name), song.starts.map(secondsToMediaUs), total);
+assert.deepEqual(sections.clips.map(c=>[c.label,c.start_us,c.duration_us]), [["B",0,1000000],["A",1000000,1000000],["B",2000000,950000]]);
+assert.equal(track.clips[1].start_us, 333333);
+assert.equal(track.clips[1].duration_us, 283333);
+assert.equal(total, 2950000);
+assert.throws(() => mediaTimelineSpec([audio, audio], duration));
+assert.throws(() => mediaTimelineSpec([{...audio, clips:[audio.clips[0],{...audio.clips[1],start_us:0}]}],duration));
+assert.throws(() => mediaTimelineSpec([audio], 0));
+assert.throws(() => mediaSpanTrack(["A","B"],[0,0],100));
+assert.throws(() => mediaTimelineSpec([{...audio,id:"bad\n"}],duration));
+assert.equal(mediaTimelineSpec([{...audio,clips:[]}],duration).tracks[0].clips.length,0);
+console.log(JSON.stringify(actual));
+"""
+        self.assertEqual(json.loads(node_js(script, json.dumps(fixtures)).stdout), expected)
+        self.assertIn(ui.media_timeline_css(), ui.bundled_css())
+        self.assertIn('data-ui-media-timeline', ui.js_source("media-timeline.js"))
+
     def test_stats_progress_and_existing_components(self):
         blocks = [
             {"type": "stats", "items": [["全体", 24], ["成功", 21], ["残り", 3, "未完了"]]},
