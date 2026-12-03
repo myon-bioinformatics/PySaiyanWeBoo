@@ -6927,12 +6927,16 @@ def args_for(name):
             "front": (("<p>main</p>", [room]), {"title": "Front"}), "scroll": (("<button>a</button>",), {"label": "Views"}), "repository-diagnostics": (("myon-bioinformatics/PySaiyanWeBoo",), {}),
             "current-item": ((["Prepare", "Verify"],), {"index": 0}),
             "highlight": (("Key words",), {}),
+            "leader": (("<b>保存</b>", "ここで保存します"), {}),
+            "brackets": (("<b>大事</b>",), {"label": "大事なところ"}),
+            "arrow": (("down",), {"label": "ここ"}),
             "switch": (("Wi-Fi",), {"id": "wifi"}),
             "input": ((), {"id": "mail", "label": "メール"}),
             "stage": (('<svg viewBox="0 0 16 9"></svg>',), {"label": "Slide"}), "pager": ((5,), {"variant": "dpad"}),
             "count-badge": (("🔔", 3), {"label": "通知"}),
             "revision": (("100", "120"), {}),
             "progress": (("Copy",), {"id": "copy", "value": 3, "maximum": 10}),
+            "waffle": (("達成",), {"id": "done", "value": 72}),
             "table": (({"columns": ["page", "chromium"], "rows": [["index", {"text": "pass", "status": "pass"}]], "row_headers": True},), {}),
             "bubble": (("Say this",), {"speaker": "Ren"}),
             "steps": (({"key": "demo/run", "steps": [{"id": "run", "title": "Run", "command": "python3 -S demo.py", "expect": "42"}]},), {}),
@@ -6944,6 +6948,7 @@ def args_for(name):
             "confirm": ((), {"id": "wipe", "title": "削除しますか", "message": "元に戻せません", "open_label": "削除"}),
             "coachmark": (("#save", "ここで保存します。"), {"id": "hello", "title": "保存"}),
             "tour": (([{"target": "#save", "title": "保存", "text": "ここで保存します。"}, {"target": "#share", "title": "共有", "text": "共有します。"}],), {"id": "intro"}),
+            "compare-slider": (({"src": "before.png", "alt": "前"}, {"src": "after.png", "alt": "後"}), {"label": "比較"}),
             "views": (([{"source": "tools/#a", "document": "<p>a</p>", "about": "A."}],), {"home": {"title": "🧰"}}),
             "notice": (("Maintenance tonight.",), {"href": "news/"}),
             "journal": (({"id": "j", "fields": [{"name": "at", "label": "📅", "kind": "datetime"}, {"name": "what", "label": "📝", "kind": "text"}]},), {}),
@@ -7094,10 +7099,53 @@ def test_a_highlight_marks_each_phrase_with_the_themes_marker():
 @pytest.mark.parametrize("args,kwargs,word", [
     ((None,), {}, "a nonempty string"), (("",), {}, "a nonempty string"), ((" \n",), {}, "a nonempty string"), (("", ["a"]), {}, "a nonempty string"), (("t", "phrase"), {}, "list of non-empty"), (("t", [""]), {}, "list of non-empty"), (("t", [1]), {}, "list of non-empty"),
     (("t", {"a"}), {}, "list of non-empty"), (("t",), {"tone": "red"}, "tone"),
+    (("t",), {"shape": "box"}, "shape"), (("t",), {"shape": None}, "shape"),
 ])
 def test_a_highlight_refuses(args, kwargs, word):
     with pytest.raises(ValueError, match=re.escape(word)):
         ui.highlight_html(*args, **kwargs)
+
+
+def test_still_annotations_are_in_the_flow_with_hidden_strokes_and_readable_words():
+    """✍️ #269 注釈: the circle is highlight_html(shape="circle"); leader, brackets and arrow draw aria-hidden, untappable strokes, and
+    their words are plain escaped text. Nothing moves and nothing is laid over the page."""
+    assert ui.highlight_html("a key b", ["key"], shape="circle") == 'a <mark class="ui-highlight" data-ui-shape="circle">key</mark> b'
+    assert ui.highlight_html("k", tone="warn", shape="circle") == '<mark class="ui-highlight" data-ui-tone="warn" data-ui-shape="circle">k</mark>'
+    assert ui.highlight_html("k", shape="marker") == ui.highlight_html("k")
+    assert ui.leader_html("<b>x</b>", "a <note>") == (
+        '<span class="ui-leader" data-ui-leader-side="right"><span class="ui-leader-part"><b>x</b></span>'
+        '<span class="ui-leader-line" aria-hidden="true"></span><span class="ui-leader-note" role="note">a &lt;note&gt;</span></span>')
+    assert [ui.leader_html("x", "n", side=side).split('"')[3] for side in ui.ANNOTATION_SIDES] == ["right", "left", "above", "below"]
+    assert ui.leader_html("x", "n", id="memo").startswith('<span class="ui-leader" data-ui-leader-side="right" id="memo">')
+    assert ui.brackets_html("<b>x</b>") == '<span class="ui-brackets"><b>x</b></span>'
+    assert ui.brackets_html("x", label='a "q"', block=True, id="frame") == '<div class="ui-brackets" role="group" aria-label="a &quot;q&quot;" id="frame">x</div>'
+    right = ui.arrow_html()
+    assert right == ('<span class="ui-arrow" data-ui-arrow="right" aria-hidden="true"><svg class="ui-arrow-svg" viewBox="0 0 24 24" aria-hidden="true" '
+                     'focusable="false"><g transform="rotate(0 12 12)"><path d="M3 12H19M13 6L19 12L13 18"/></g></svg></span>')
+    up = ui.arrow_html("up", label="ここ <b>", id="go")
+    assert 'rotate(270 12 12)' in up and up.startswith('<span class="ui-arrow" data-ui-arrow="up" id="go">') and up.endswith('<span class="ui-arrow-label">ここ &lt;b&gt;</span></span>')
+    assert [ui.arrow_html(d).count(f"rotate({turn} ") for d, turn in ui.ARROW_DIRECTIONS.items()] == [1, 1, 1, 1]
+    css = ui.css_source("annotate.css")
+    for still in ("transition", "animation", ":hover", "@keyframes", "position:absolute", "position:fixed"):
+        assert still not in css and still not in ui.css_source("highlight.css")
+    assert css.count("pointer-events:none") == 2 and css.count("linear-gradient(") == 8 and "forced-colors:active" in css
+    for name, args in (("leader", ("x", "n")), ("brackets", ("x",)), ("arrow", ())):
+        assert ui.component_parts(name, *args) == {"html": getattr(ui, f"{name}_html")(*args), "css": css, "js": ""}
+
+
+@pytest.mark.parametrize("call,word", [
+    (lambda: ui.leader_html("", "n"), "part is trusted"), (lambda: ui.leader_html(None, "n"), "part is trusted"),
+    (lambda: ui.leader_html("x", " "), "note is some"), (lambda: ui.leader_html("x", 1), "note is some"),
+    (lambda: ui.leader_html("x", "n", side="top"), "side is one of"), (lambda: ui.leader_html("x", "n", id="a b"), "id"),
+    (lambda: ui.brackets_html(""), "bracketed content"), (lambda: ui.brackets_html(3), "bracketed content"),
+    (lambda: ui.brackets_html("x", label=" "), "bracket label"), (lambda: ui.brackets_html("x", label=1), "bracket label"),
+    (lambda: ui.brackets_html("x", block=1), "block is True"), (lambda: ui.brackets_html("x", id="a b"), "id"),
+    (lambda: ui.arrow_html("north"), "direction is one of"), (lambda: ui.arrow_html(label=""), "label is some"),
+    (lambda: ui.arrow_html(label=2), "label is some"), (lambda: ui.arrow_html(id="a b"), "id"),
+])
+def test_still_annotations_refuse(call, word):
+    with pytest.raises(ValueError, match=re.escape(word)):
+        call()
 
 
 def test_tabs_need_no_script_and_the_page_block_uses_them():
@@ -7649,7 +7697,7 @@ def test_one_way_to_bind_once(tmp_path):
     take = ui._js_take("ui.js", "once")
     assert take.startswith("function once(kind,el){")
     holds = {name for name, source in ui._JS.items() if "function once(" in source}
-    assert holds == {"ui.js", "records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "coachmark.js", "controls.js", "scroll.js",
+    assert holds == {"ui.js", "records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "coachmark.js", "compare.js", "controls.js", "scroll.js",
                      "switch.js"}
     for name, source in ui._JS.items():
         assert source.count("new WeakSet()") == source.count("function once("), name
@@ -7782,6 +7830,41 @@ def test_coachmark_lights_one_target_with_the_sheet_and_the_pager():
     assert module.rstrip().endswith("bindCoachmarks();bindTours();\n}")
     for name in ("coachmark", "tour"):
         assert ui.COMPONENTS[name] == {"html": f"{name}_html", "css": ("shared.css", "sheet.css", "pager.css", "coachmark.css"), "js": ("coachmark.js",)}
+
+
+def test_compare_slider_is_two_images_and_a_native_range():
+    """🔀 compare_slider_html: the after image, the before image over it cut at value percent, a still line and two tags, and a native range
+    (0 to 100, step 1) named by the label with both shares in aria-valuetext. Image sources are checked as carousel_html's are (_door_href);
+    text is escaped; 50 needs no style attribute. No transition, animation or hover."""
+    before, after = {"src": "b.png", "alt": "前 <b>"}, {"src": "https://example.test/a.png?x=1&y=2", "alt": "後"}
+    html = ui.compare_slider_html(before, after, label="比較 <i>", value=30, words={"before": "加工前", "after": "加工後"}, id="cmp")
+    assert html == ('<figure class="ui-compare" role="group" aria-label="比較 &lt;i&gt;" data-ui-compare style="--ui-compare:30" id="cmp">'
+                    '<div class="ui-compare-frame"><img class="ui-compare-after" src="https://example.test/a.png?x=1&amp;y=2" alt="後">'
+                    '<img class="ui-compare-before" src="b.png" alt="前 &lt;b&gt;"><span class="ui-compare-line" aria-hidden="true"></span>'
+                    '<span class="ui-compare-tag" data-ui-compare-side="before" aria-hidden="true">加工前</span>'
+                    '<span class="ui-compare-tag" data-ui-compare-side="after" aria-hidden="true">加工後</span></div>'
+                    '<input class="ui-compare-range" type="range" min="0" max="100" step="1" value="30" aria-label="比較 &lt;i&gt;" '
+                    'aria-valuetext="加工前 30% · 加工後 70%" data-ui-compare-range data-ui-compare-before="加工前" data-ui-compare-after="加工後"></figure>')
+    plain = ui.compare_slider_html(before, after, label="x")
+    assert "style=" not in plain and 'value="50"' in plain and 'aria-valuetext="Before 50% · After 50%"' in plain and " id=" not in plain
+    assert 'value="0"' in ui.compare_slider_html(before, after, label="x", value=0) and "After 0%" in ui.compare_slider_html(before, after, label="x", value=100)
+    for kwargs in ({"label": " "}, {"label": None}, {"value": 101}, {"value": -1}, {"value": 50.0}, {"value": True}, {"words": {"before": ""}},
+                   {"words": {"left": "L"}}, {"id": "a b"}):
+        with pytest.raises(ValueError):
+            ui.compare_slider_html(before, after, **{"label": "x", **kwargs})
+    for bad in (None, {"src": "a.png"}, {"src": "a.png", "alt": 1}, {"src": "javascript:alert(1)", "alt": "x"}, {"src": "//evil.test/a.png", "alt": "x"},
+                {"src": "a.png", "alt": "x", "caption": "c"}):
+        with pytest.raises(ValueError):
+            ui.compare_slider_html(bad, after, label="x")
+        with pytest.raises(ValueError):
+            ui.compare_slider_html(before, bad, label="x")
+    sheet, module = ui.css_source("compare.css"), ui.js_source("compare.js")
+    assert sheet in ui.bundled_css() and "clip-path:inset(0 calc(100% - var(--ui-compare) * 1%) 0 0)" in sheet and ".ui-compare{--ui-compare:50;" in sheet and "min-height:44px" in sheet
+    for word in ("transition", "animation", ":hover", "@keyframes", "wave"):
+        assert word not in sheet and word not in module, word
+    assert 'once("compare",box)' in module and "WeakSet" not in module.replace(ui._js_take("ui.js", "once"), "") and "innerHTML" not in module
+    assert "export function setCompare(" in module and "ui-compare" in module and module.rstrip().endswith("bindCompare();")
+    assert ui.COMPONENTS["compare-slider"] == {"html": "compare_slider_html", "css": ("compare.css",), "js": ("compare.js",)}
 
 
 def test_the_capture_overlay_shows_live_step_time_detection_progress_seed_and_a_grid():
@@ -8560,12 +8643,52 @@ def test_progress_ring_is_the_same_numbers_drawn_as_a_circle():
         with pytest.raises(ValueError, match="indeterminate"):
             ui.progress_html("x", id="x", shape="ring", **kwargs)
     sheet, module = ui.css_source("busy.css"), ui.js_source("busy.js")
-    assert "ui-progress-ring-value" in sheet and "data-ui-progress-shape=ring" in sheet
+    assert "ui-progress-ring-value" in sheet and ".ui-progress[data-ui-progress-shape] .ui-progress-bar{" in sheet   # every shape hides the native bar
     assert "animation" not in sheet.replace("animation:none", "") and "transition" not in sheet
     assert ".ui-progress-ring-track{stroke:GrayText}" in sheet and ".ui-progress-ring-value{stroke:Highlight}" in sheet
     assert "function paintRing(" in module and 'setAttribute("pathLength",String(top))' in module
     assert 'setAttribute("pathLength","24")' in module and 'stroke-dasharray","1 1"' in module
     assert "data-ui-progress-indeterminate" in module and '"不定"' not in module
+
+
+def test_progress_ticks_tank_and_waffle_are_still_ratios_with_the_same_numbers():
+    """📏 shape="ticks", 🫙 shape="tank" and 🧇 waffle_html: the same labelled native progress (hidden like the ring's), "value / maximum" as
+    given, the first value marks lit (ticks, a waffle of rows of ten) or a level as tall as the value in a viewBox as tall as the maximum (tank).
+    Ticks and a waffle count whole steps (1 to 100); busy.js redraws all three. No transition, animation or hover; no wave."""
+    assert ui.PROGRESS_SHAPES == ("bar", "ring", "ticks", "tank", "waffle")
+    bar = '<progress class="ui-progress-bar" id="t" max="10" value="7">7 / 10</progress>'
+    ticks = ui.progress_html("手順 <b>", id="t", value=7, maximum=10, shape="ticks")
+    assert ticks == ('<div class="ui-progress" data-ui-progress data-ui-progress-shape="ticks" data-ui-progress-indeterminate="不定">'
+                     '<label for="t">手順 &lt;b&gt;</label><div class="ui-progress-face">' + bar
+                     + '<span class="ui-progress-dots" data-ui-progress-dots aria-hidden="true">' + '<i class="ui-progress-dot" data-on></i>' * 7
+                     + '<i class="ui-progress-dot"></i>' * 3 + '</span></div><output class="ui-progress-text" for="t" aria-hidden="true">7 / 10</output></div>')
+    waiting = ui.progress_html("x", id="w", maximum=4, shape="ticks", indeterminate="待機 <i>")
+    assert waiting.count('<i class="ui-progress-dot"></i>') == 4 and "data-on" not in waiting and ">待機 &lt;i&gt;</output>" in waiting
+    assert ui.progress_html("x", id="z", value=0, maximum=3, shape="ticks").count("data-on") == 0
+    tank = ui.progress_html("水位", id="k", value=0.1 + 0.2, maximum=1, shape="tank")
+    assert ('<svg class="ui-progress-tank" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true" focusable="false">'
+            '<g transform="matrix(1 0 0 -1 0 1)"><rect class="ui-progress-tank-fill" data-ui-progress-tank x="0" y="0" width="1" '
+            'height="0.30000000000000004"/></g></svg>') in tank and ">0.30000000000000004 / 1</output>" in tank
+    assert 'height="0"/>' in ui.progress_html("x", id="k", maximum=2.5, shape="tank") and 'viewBox="0 0 1 2.5"' in ui.progress_html("x", id="k", maximum=2.5, shape="tank")
+    waffle = ui.waffle_html("達成", id="d", value=72)
+    assert waffle == ui.progress_html("達成", id="d", value=72, maximum=100, shape="waffle")
+    assert waffle.count("data-on") == 72 and waffle.count('class="ui-progress-dot"') == 100 and ">72 / 100</output>" in waffle
+    assert 'data-ui-progress-shape="waffle"' in waffle and "不定" in ui.waffle_html("x", id="d") and ui.waffle_html("x", id="d", value=3, maximum=8).count("<i class=") == 8
+    for shape in ("ticks", "waffle"):
+        for kwargs in ({"maximum": 101}, {"maximum": 2.0}, {"value": 1.5, "maximum": 3}, {"value": True, "maximum": 3}):
+            with pytest.raises(ValueError):
+                ui.progress_html("x", id="x", shape=shape, **kwargs)
+    for kwargs in ({"maximum": 0}, {"value": 101}, {"id": "a b"}, {"indeterminate": ""}):
+        with pytest.raises(ValueError):
+            ui.waffle_html("x", **{"id": "x", **kwargs})
+    sheet, module = ui.css_source("busy.css"), ui.js_source("busy.js")
+    for word in ("transition", "@keyframes", ":hover", "wave"):
+        assert word not in sheet and word not in module, word
+    assert "animation" not in sheet.replace("animation:none", "")
+    assert ".ui-progress-dot[data-on]{background:var(--ui-accent)" in sheet and "grid-template-columns:repeat(10,14px)" in sheet
+    assert ".ui-progress-dot{forced-color-adjust:none;border-color:CanvasText;background:Canvas}" in sheet
+    assert "function paintDots(" in module and "function paintTank(" in module and "function paint(box){paintRing(box);paintDots(box);paintTank(box)}" in module
+    assert ui.COMPONENTS["waffle"] == {"html": "waffle_html", "css": ("busy.css",), "js": ("busy.js",)}
 
 
 def test_pager_index_is_one_rule_for_every_variant():

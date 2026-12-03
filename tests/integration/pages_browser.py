@@ -2633,6 +2633,122 @@ class ProgressRingBrowserTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+class ProgressShapesBrowserTests(unittest.TestCase):
+    """📏 progress_html(shape="ticks"), 🫙 shape="tank" and 🧇 waffle_html on a phone (mobile-390x844, touch) and a PC (desktop-1440x900): each is a
+    progressbar with its value and maximum in the accessibility tree, "value / maximum" as given, the first value marks lit (filled, the rest
+    outlined) or the tank's level at value of maximum; setProgress and the ui-progress event redraw them (marks made and dropped with the maximum);
+    ticks and a waffle refuse a part step; nothing transitions or animates and nothing overflows."""
+
+    def test_ticks_tank_and_waffle_show_the_same_numbers_on_both_sizes(self):
+        ticks = ui.component_parts('progress', '手順', id='ticks', value=7, maximum=10, shape='ticks')
+        body = ('<main class="ui-page">' + ticks['html'] + ui.progress_html('水位', id='tank', value=3, maximum=8, shape='tank')
+                + ui.waffle_html('達成', id='waffle', value=72) + ui.progress_html('待ち', id='wait', maximum=4, shape='ticks')
+                + ui.progress_html('棒', id='plain', value=1, maximum=2) + '</main>'
+                + ui.module_script(ticks['js'] + 'window.setProgress=setProgress;'))
+        server, origin = serve_pages({'shapes.html': render_document(trusted_html=body, title='Progress shapes', css=bundled_css())})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    sizes = (('mobile-390x844', {'width': 390, 'height': 844}, True),
+                             ('desktop-1440x900', {'width': 1440, 'height': 900}, False))
+                    for name, viewport, touch in sizes:
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/shapes.html')
+                            page.wait_for_function('typeof window.setProgress === "function"')
+                            box = lambda key: page.locator('[data-ui-progress]').filter(has=page.locator(f'#{key}'))
+                            text = lambda key: box(key).locator('.ui-progress-text')
+                            native = lambda key: page.locator(f'#{key}').evaluate('e => [e.hasAttribute("value") ? e.value : null, e.max]')
+                            set_ = lambda key, *args: page.locator(f'#{key}').evaluate('(e, a) => setProgress(e.closest("[data-ui-progress]"), ...a)', list(args))
+                            fire = lambda key, detail: page.locator(f'#{key}').evaluate(
+                                '(e, detail) => e.dispatchEvent(new CustomEvent("ui-progress", {bubbles: true, detail}))', detail)
+
+                            def marks(key):
+                                return box(key).locator('.ui-progress-dot').evaluate_all('ds => [ds.length, ds.filter(d => d.hasAttribute("data-on")).length]')
+
+                            for key, label in (('ticks', '手順'), ('tank', '水位'), ('waffle', '達成'), ('wait', '待ち')):
+                                expect(page.get_by_role('progressbar', name=label)).to_have_count(1)
+                            # 📏 7 of 10 ticks lit: filled, the rest outlined, all on the screen
+                            expect(text('ticks')).to_have_text('7 / 10')
+                            self.assertEqual(native('ticks'), [7, 10])
+                            self.assertEqual(marks('ticks'), [10, 7])
+                            lit, off = box('ticks').locator('.ui-progress-dot').evaluate_all(
+                                'ds => [ds[0], ds[9]].map(d => getComputedStyle(d).backgroundColor)')
+                            self.assertNotEqual(lit, off)
+                            self.assertEqual(off, 'rgba(0, 0, 0, 0)')
+                            for dot in box('ticks').locator('.ui-progress-dot').all():
+                                b = dot.bounding_box()
+                                self.assertTrue(b['width'] >= 8 and b['height'] >= 20 and 0 <= b['x'] and b['x'] + b['width'] <= viewport['width'], b)
+                            # 🧇 72 of 100 as 10 rows of 10
+                            expect(text('waffle')).to_have_text('72 / 100')
+                            self.assertEqual(native('waffle'), [72, 100])
+                            self.assertEqual(marks('waffle'), [100, 72])
+                            spots = box('waffle').locator('.ui-progress-dot').evaluate_all(
+                                'ds => ds.map(d => { const r = d.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)] })')
+                            self.assertEqual((len({x for x, _ in spots}), len({y for _, y in spots})), (10, 10))
+                            self.assertEqual(spots[10][1] > spots[9][1], True)                     # the 11th dot starts the second row
+                            # 🫙 3 of 8: the level is 3/8 of the inside and stands on the floor
+                            expect(text('tank')).to_have_text('3 / 8')
+                            level = box('tank').locator('[data-ui-progress-tank]')
+                            self.assertEqual((level.get_attribute('height'), box('tank').locator('svg').get_attribute('viewBox')), ('3', '0 0 1 8'))
+                            inside = box('tank').locator('svg').evaluate('s => { const r = s.getBoundingClientRect(), b = parseFloat(getComputedStyle(s).borderTopWidth); return [r.top + b, r.bottom - b] }')
+                            fill = level.bounding_box()
+                            self.assertAlmostEqual(fill['height'], (inside[1] - inside[0]) * 3 / 8, delta=0.6)
+                            self.assertAlmostEqual(fill['y'] + fill['height'], inside[1], delta=0.6)
+                            # indeterminate ticks: none lit, and 不定 beside them
+                            expect(text('wait')).to_have_text('不定')
+                            self.assertEqual(marks('wait'), [4, 0])
+                            # setProgress and ui-progress redraw them, as given
+                            set_('ticks', 3, 5)
+                            expect(text('ticks')).to_have_text('3 / 5')
+                            self.assertEqual(marks('ticks'), [5, 3])
+                            set_('ticks', 12, 12)
+                            self.assertEqual(marks('ticks'), [12, 12])
+                            set_('ticks', None)
+                            expect(text('ticks')).to_have_text('不定')
+                            self.assertEqual(marks('ticks'), [12, 0])
+                            self.assertEqual(native('ticks'), [None, 12])
+                            fire('waffle', {'value': 100})
+                            expect(text('waffle')).to_have_text('100 / 100')
+                            self.assertEqual(marks('waffle'), [100, 100])
+                            page.evaluate('setProgress(document.getElementById("tank").closest("[data-ui-progress]"), 0.1 + 0.2, 1)')
+                            expect(text('tank')).to_have_text('0.30000000000000004 / 1')
+                            self.assertEqual((level.get_attribute('height'), box('tank').locator('svg').get_attribute('viewBox'),
+                                              box('tank').locator('g').get_attribute('transform')), ('0.30000000000000004', '0 0 1 1', 'matrix(1 0 0 -1 0 1)'))
+                            fire('tank', {'value': None})
+                            expect(text('tank')).to_have_text('不定')
+                            self.assertEqual(level.get_attribute('height'), '0')
+                            fire('plain', {'value': 2})
+                            expect(text('plain')).to_have_text('2 / 2')
+                            fire('plain', {'value': None})
+                            expect(text('plain')).to_have_text('')                              # a bar says nothing while indeterminate
+                            # a part step is refused by ticks and a waffle (the tank takes any number)
+                            self.assertEqual(page.evaluate(
+                                "() => { const box = document.getElementById('waffle').closest('[data-ui-progress]'), out = []; "
+                                "for (const args of [[1.5], [1, 101], [1, 2.5], [0, 0], [101]]) { try { setProgress(box, ...args) } catch (e) { out.push(e.name) } } return out }"),
+                                ['RangeError'] * 5)
+                            set_('tank', 2.5, 7.5)
+                            expect(text('tank')).to_have_text('2.5 / 7.5')
+                            page.emulate_media(forced_colors='active')
+                            lit, off = box('waffle').locator('.ui-progress-dot').evaluate_all(
+                                'ds => { setProgress(ds[0].closest("[data-ui-progress]"), 1); return [ds[0], ds[1]].map(d => getComputedStyle(d).backgroundColor) }')
+                            self.assertNotEqual(lit, off)
+                            page.emulate_media(forced_colors='none')
+                            self.assertTrue(page.evaluate("() => [...document.querySelectorAll('.ui-progress-dot, .ui-progress-tank, .ui-progress-tank-fill')].every(e => {"
+                                                          " const s = getComputedStyle(e); return s.animationName === 'none' && parseFloat(s.transitionDuration) === 0 })"))
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+                            self.assertEqual(errors, [])
+                            context.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
 class TableBrowserTests(unittest.TestCase):
     """component_document("table", spec): an escaped table in its own scroller, styled by shell.css under every theme, no script.
     The GIF walks the themes and scrolls the table sideways on a phone; ``PSWB_GIFS="DIR [--prefix P] [--suffix S] [--timestamp] [--git-commit] [--force]"``
@@ -2821,6 +2937,186 @@ class CarouselBrowserTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+
+class CompareSliderBrowserTests(unittest.TestCase):
+    """🔀 compare_slider_html on a phone (mobile-390x844, touch) and a PC (desktop-1440x900): the native range moves the cut of the before image
+    (hit testing follows the clip, so what is under a point is what shows there), a tap or a click on its track and ←/→/Home/End move it,
+    aria-valuetext says both shares, ui-compare reports each move, setCompare takes whole numbers 0 to 100; nothing overflows, transitions or
+    animates, and with no script the cut stays where the page put it."""
+
+    SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="{}"/></svg>'
+
+    def test_the_range_moves_the_cut_on_both_sizes(self):
+        before, after = {"src": "before.svg", "alt": "加工前の写真"}, {"src": "after.svg", "alt": "加工後の写真"}
+        parts = ui.component_parts('compare-slider', before, after, label='加工前と加工後', value=30, words={"before": "前", "after": "後"})
+        page_html = render_document(trusted_html='<main class="ui-page">' + parts['html'] + '</main>'
+                                    + ui.module_script(parts['js'] + 'window.cmp={setCompare,bindCompare};window.moves=[];'
+                                                       "document.addEventListener('ui-compare',e=>moves.push(e.detail.value));"),
+                                    title='Compare', css=bundled_css() + parts['css'])
+        bare = render_document(trusted_html='<main class="ui-page">' + parts['html'] + ui.compare_slider_html(before, after, label='既定', id='plain') + '</main>',
+                               title='Compare', css=bundled_css() + parts['css'])
+        server, origin = serve_pages({'compare.html': page_html, 'bare.html': bare, 'before.svg': self.SVG.format('#c00'), 'after.svg': self.SVG.format('#06c')})
+        # what is under a point x (a share of the frame's width) halfway down the frame, and where the line stands as a share of the width
+        under = ("(box, x) => { const f = box.querySelector('.ui-compare-frame').getBoundingClientRect();"
+                 " return document.elementFromPoint(f.left + f.width * x, f.top + f.height / 2).className }")
+        line = ("box => { const f = box.querySelector('.ui-compare-frame').getBoundingClientRect(), l = box.querySelector('.ui-compare-line').getBoundingClientRect();"
+                " return (l.left + l.width / 2 - f.left) / f.width }")
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    sizes = (('mobile-390x844', {'width': 390, 'height': 844}, True),
+                             ('desktop-1440x900', {'width': 1440, 'height': 900}, False))
+                    for name, viewport, touch in sizes:
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/compare.html')
+                            page.wait_for_function('window.cmp')
+                            box, rng = page.locator('[data-ui-compare]'), page.locator('[data-ui-compare-range]')
+                            expect(page.get_by_role('slider', name='加工前と加工後')).to_have_count(1)
+                            expect(page.get_by_role('group', name='加工前と加工後')).to_have_count(1)
+                            page.wait_for_function("() => [...document.images].every(i => i.complete && i.naturalWidth)")
+
+                            def cut(value):
+                                """the slider, the value text, the line and what shows on either side of the cut agree on value"""
+                                self.assertEqual(rng.input_value(), str(value))
+                                self.assertEqual(rng.get_attribute('aria-valuetext'), f'前 {value}% · 後 {100 - value}%')
+                                self.assertAlmostEqual(box.evaluate(line), value / 100, delta=0.01)
+                                if value >= 5:
+                                    self.assertEqual(box.evaluate(under, (value - 4) / 100), 'ui-compare-before')
+                                if value <= 95:
+                                    self.assertEqual(box.evaluate(under, (value + 4) / 100), 'ui-compare-after')
+
+                            cut(30)
+                            frame, slider = page.locator('.ui-compare-frame').bounding_box(), rng.bounding_box()
+                            self.assertTrue(frame['width'] <= viewport['width'] and frame['height'] > 0)
+                            self.assertGreaterEqual(slider['height'], 44)
+                            self.assertAlmostEqual(slider['width'], frame['width'], delta=1)
+                            for tag in page.locator('.ui-compare-tag').all():
+                                expect(tag).to_be_visible()
+                            # a tap (phone) or a click (PC) on the track moves the thumb there
+                            spot = {'x': slider['width'] * 0.8, 'y': slider['height'] / 2}
+                            rng.tap(position=spot) if touch else rng.click(position=spot)
+                            moved = int(rng.input_value())
+                            self.assertTrue(74 <= moved <= 86, moved)
+                            cut(moved)
+                            page.wait_for_function('moves.length >= 1')
+                            self.assertEqual(page.evaluate('moves.at(-1)'), moved)
+                            # the keys: ← → Home End
+                            rng.focus()
+                            page.keyboard.press('Home')
+                            cut(0)
+                            for _ in range(5):
+                                page.keyboard.press('ArrowRight')
+                            cut(5)
+                            page.keyboard.press('End')
+                            cut(100)
+                            page.keyboard.press('ArrowLeft')
+                            cut(99)
+                            self.assertEqual(page.evaluate('moves.slice(-3)'), [5, 100, 99])
+                            # a script sets it with whole numbers only
+                            self.assertEqual(box.evaluate('b => cmp.setCompare(b, 64)'), 64)
+                            cut(64)
+                            self.assertEqual(box.evaluate("b => { const out = []; for (const v of [1.5, -1, 101, Number.NaN, '50']) { try { cmp.setCompare(b, v) } catch (e) { out.push(e.name) } } return out }"),
+                                             ['RangeError'] * 5)
+                            cut(64)
+                            page.evaluate('cmp.bindCompare(); cmp.bindCompare(document)')               # bound once: one event per move
+                            count = page.evaluate('moves.length')
+                            page.keyboard.press('ArrowLeft')
+                            self.assertEqual(page.evaluate('moves.length'), count + 1)
+                            self.assertTrue(page.evaluate("() => [...document.querySelectorAll('.ui-compare, .ui-compare-frame, .ui-compare-frame img, .ui-compare-line, .ui-compare-range')].every(e => {"
+                                                          " const s = getComputedStyle(e); return s.animationName === 'none' && parseFloat(s.transitionDuration) === 0 })"))
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+                            self.assertEqual(errors, [])
+                            context.close()
+                    page = browser.new_page(viewport={'width': 390, 'height': 844})            # no script: the cut stays at 30, and 50 by default
+                    page.goto(origin + '/bare.html')
+                    page.wait_for_function("() => [...document.images].every(i => i.complete && i.naturalWidth)")
+                    boxes = page.locator('[data-ui-compare]')
+                    self.assertAlmostEqual(boxes.nth(0).evaluate(line), 0.3, delta=0.01)
+                    self.assertAlmostEqual(boxes.nth(1).evaluate(line), 0.5, delta=0.01)
+                    self.assertEqual(boxes.nth(1).evaluate(under, 0.4), 'ui-compare-before')
+                    self.assertEqual(boxes.nth(1).evaluate(under, 0.6), 'ui-compare-after')
+                    page.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    # portrait, square, a wide one, and one smaller than the page: (natural width, natural height)
+    SHAPES = {'portrait': (900, 1600), 'square': (1200, 1200), 'wide': (3200, 1800), 'small': (320, 180)}
+
+    def test_the_cut_is_a_share_of_the_photo_not_of_a_letterbox(self):
+        """#358 review: when 70dvh caps the height (a portrait or square photo on a PC, a wide one on a full-width page) the frame is the photo
+        as drawn, with no side margins, so the cut, the line and the hit test stand at value percent of the photo; the range is as wide."""
+        svg = '<svg xmlns="http://www.w3.org/2000/svg" width="{0}" height="{1}"><rect width="{0}" height="{1}" fill="{2}"/></svg>'
+        files, body = {}, ''
+        for key, (w, h) in self.SHAPES.items():
+            files.update({f'{key}-before.svg': svg.format(w, h, '#c00'), f'{key}-after.svg': svg.format(w, h, '#06c')})
+            body += ui.compare_slider_html({"src": f"{key}-before.svg", "alt": "前"}, {"src": f"{key}-after.svg", "alt": "後"}, label=key, value=30, id=key)
+        script = ui.module_script(ui.js_source('compare.js') + 'window.cmp={setCompare};')
+        css = bundled_css() + ui.css_source('compare.css')
+        for name, style in (('page', ''), ('full', ' style="--ui-max:100%"')):
+            files[f'{name}.html'] = render_document(trusted_html=f'<main class="ui-page"{style}>{body}</main>{script}', title='Compare', css=css)
+        measure = ("box => { const r = s => { const q = box.querySelector(s).getBoundingClientRect(); return [q.left, q.top, q.width, q.height] };"
+                   " const a = r('.ui-compare-after'), l = r('.ui-compare-line');"
+                   " return {frame: r('.ui-compare-frame'), after: a, before: r('.ui-compare-before'), range: r('.ui-compare-range'),"
+                   " line: (l[0] + l[2] / 2 - a[0]) / a[2]} }")
+        under = ("(box, x) => { const a = box.querySelector('.ui-compare-after').getBoundingClientRect();"
+                 " return document.elementFromPoint(a.left + a.width * x, a.top + a.height / 2).className }")
+        server, origin = serve_pages(files)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    sizes = (('mobile-390x844', {'width': 390, 'height': 844}, True),
+                             ('desktop-1440x900', {'width': 1440, 'height': 900}, False))
+                    capped = set()
+                    for name, viewport, touch in sizes:
+                        for html in ('page', 'full'):
+                            with self.subTest(name, page=html):
+                                context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                                page = context.new_page()
+                                errors = []
+                                page.on('pageerror', lambda error: errors.append(str(error)))
+                                page.goto(origin + f'/{html}.html')
+                                page.wait_for_function("() => window.cmp && [...document.images].every(i => i.complete && i.naturalWidth)")
+                                cap = page.evaluate('innerHeight * 0.7')
+                                for key, (w, h) in self.SHAPES.items():
+                                    box = page.locator('#' + key)
+                                    box.scroll_into_view_if_needed()
+                                    for value in (30, 70):
+                                        if value == 70:
+                                            box.evaluate('(b, v) => cmp.setCompare(b, v)', value)
+                                        got = box.evaluate(measure)
+                                        for part in ('frame', 'before'):
+                                            for i in range(4):
+                                                self.assertAlmostEqual(got[part][i], got['after'][i], delta=0.5, msg=(key, part))   # no letterbox
+                                        self.assertAlmostEqual(got['range'][2], got['after'][2], delta=0.5)        # the range is the photo's width
+                                        self.assertAlmostEqual(got['after'][2] / got['after'][3], w / h, delta=0.01)   # drawn in its own shape
+                                        self.assertLessEqual(got['after'][2], w + 0.5)                             # never enlarged
+                                        self.assertLessEqual(got['after'][3], cap + 0.5)
+                                        self.assertAlmostEqual(got['line'], value / 100, delta=0.005, msg=key)
+                                        self.assertEqual(box.evaluate(under, value / 100 - 0.04), 'ui-compare-before')
+                                        self.assertEqual(box.evaluate(under, value / 100 + 0.04), 'ui-compare-after')
+                                    if abs(got['after'][3] - cap) <= 0.5:
+                                        capped.add((name, html, key))
+                                self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+                                self.assertEqual(page.evaluate('document.getAnimations().length'), 0)
+                                self.assertEqual(errors, [])
+                                context.close()
+                    # the cases of the review are among those measured: the height was capped at 70vh
+                    self.assertLessEqual({('desktop-1440x900', 'page', 'portrait'), ('desktop-1440x900', 'page', 'square'),
+                                          ('desktop-1440x900', 'full', 'wide'), ('mobile-390x844', 'page', 'portrait')}, capped)
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
 
 class ShowcaseBrowserTests(unittest.TestCase):
     """The app shell in Chromium: sections switch with no reload, the rail gives way to the bottom bar, nothing overflows, every theme reads."""
@@ -4213,6 +4509,144 @@ class HighlightBrowserTests(unittest.TestCase):
                     page.goto(origin + '/highlight.html')
                     self.assertEqual(page.locator('mark').first.evaluate(f"m => ({self.RGB})(getComputedStyle(m).backgroundColor)"),
                                      page.evaluate(f"({self.RGB})('Mark')"))
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
+class AnnotationBrowserTests(unittest.TestCase):
+    """✍️ still annotations (#269 注釈) on a phone (mobile-390x844, touch) and a PC (desktop-1440x900): the leader's line sits between the part
+    and its note on each of the four sides, the circle rings the phrase on every line it breaks over, the brackets frame the four corners
+    around their content, the arrow points its way; the strokes are aria-hidden and take no pointer, the button under each one still takes
+    the tap or the click, the words stay readable in every theme, nothing moves and nothing spills out of the window."""
+
+    STROKES = '.ui-leader-line, .ui-arrow-svg'
+
+    @staticmethod
+    def page_html():
+        tap = lambda key, word: f'<button type="button" id="{key}" class="ui-button">{word}</button>'
+        main = ('<main class="ui-page">'
+                '<p id="para">' + ui.highlight_html('ふつうの文のあとで、この大事な一言はスマートフォンの幅では二行に折れて続きます。そのあとも文。',
+                                                    ['この大事な一言はスマートフォンの幅では二行に折れて続きます'], shape='circle') + '</p>'
+                + ''.join(f'<p>{ui.leader_html(tap(side, side), "ここで" + side, side=side, id="lead-" + side)}</p>' for side in ui.ANNOTATION_SIDES)
+                + '<p>' + ui.leader_html(tap('wide', '少し長めのボタンの名前です'),
+                                         'メモは次の行に回り、はみ出しません。', id='lead-wide') + '</p>'
+                + ui.brackets_html(tap('framed', '囲まれたボタン'), label='大事なところ', block=True, id='frame')
+                + '<p>' + ui.brackets_html('<b>かぎ</b>', id='inline-frame') + '</p>'
+                + ''.join(f'<p>{ui.arrow_html(d, label="ここを押す " + d, id="arrow-" + d)}{tap("by-" + d, d)}</p>' for d in ui.ARROW_DIRECTIONS)
+                + '<p>' + ui.arrow_html(id='plain-arrow') + '</p></main>')
+        js = ui.module_script('window.taps=[];document.addEventListener("click",e=>{if(e.target.closest("button"))taps.push(e.target.closest("button").id)});')
+        return ui.render_document(trusted_html=main + js, title='Annotations', css=bundled_css() + ui.css_source('highlight.css') + ui.css_source('annotate.css'))
+
+    def test_the_strokes_stand_where_they_point_take_no_tap_and_never_move(self):
+        from pysaiyanweboo import CANDIDATE_THEMES, THEMES
+        box = 'e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] }'
+        boxes = f"id => ['.ui-leader-part', '.ui-leader-line', '.ui-leader-note'].map(s => ({box})(document.getElementById(id).querySelector(s)))"
+        server, origin = serve_pages({'notes.html': self.page_html()})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    sizes = (('mobile-390x844', {'width': 390, 'height': 844}, True),
+                             ('desktop-1440x900', {'width': 1440, 'height': 900}, False))
+                    for name, viewport, touch in sizes:
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/notes.html')
+                            press = (lambda locator: locator.tap()) if touch else (lambda locator: locator.click())
+                            width = page.evaluate('document.documentElement.clientWidth')
+                            # nothing spills out, nothing moves, nothing is laid over the page
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), width)
+                            self.assertEqual(page.evaluate('document.getAnimations().length'), 0)
+                            self.assertEqual(page.evaluate("[...document.querySelectorAll('.ui-leader, .ui-leader *, .ui-brackets, .ui-arrow, .ui-arrow *, mark')]"
+                                                           ".flatMap(e => { const s = getComputedStyle(e); return [s.transitionDuration, s.animationName, s.position] })"
+                                                           ".filter(v => !['0s', 'none', 'static'].includes(v))"), [])
+                            # the leader: part → line → note on each side, the line touching both, its stroke 2px
+                            (part, line, note) = page.evaluate(boxes, 'lead-right')
+                            self.assertAlmostEqual(line[0], part[2], delta=0.5)
+                            self.assertAlmostEqual(note[0], line[2], delta=0.5)
+                            self.assertEqual((round(line[2] - line[0], 3), round(line[3] - line[1], 3)), (24, 2))
+                            self.assertAlmostEqual((line[1] + line[3]) / 2, (part[1] + part[3]) / 2, delta=1)
+                            (part, line, note) = page.evaluate(boxes, 'lead-left')
+                            self.assertAlmostEqual(line[2], part[0], delta=0.5)
+                            self.assertAlmostEqual(note[2], line[0], delta=0.5)
+                            self.assertGreaterEqual(note[0], 0)
+                            (part, line, note) = page.evaluate(boxes, 'lead-below')
+                            self.assertAlmostEqual(line[1], part[3], delta=0.5)
+                            self.assertAlmostEqual(note[1], line[3], delta=0.5)
+                            self.assertEqual((round(line[2] - line[0], 3), round(line[3] - line[1], 3)), (2, 16))
+                            (part, line, note) = page.evaluate(boxes, 'lead-above')
+                            self.assertAlmostEqual(line[3], part[1], delta=0.5)
+                            self.assertAlmostEqual(note[3], line[1], delta=0.5)
+                            (part, line, note) = page.evaluate(boxes, 'lead-wide')
+                            self.assertLessEqual(max(part[2], line[2], note[2]), width)
+                            if touch:
+                                self.assertGreaterEqual(note[1], part[3] - 0.5)                    # no room beside: the note took the next line
+                            else:
+                                self.assertAlmostEqual(note[0], line[2], delta=0.5)                 # room beside: on the same line
+                            # the circle: a 2px oval line on every line the phrase breaks over, no fill
+                            circle = page.locator('mark[data-ui-shape=circle]')
+                            self.assertEqual(circle.evaluate("m => { const s = getComputedStyle(m); return [s.borderTopWidth, s.borderTopStyle, s.borderTopLeftRadius,"
+                                                             " s.backgroundColor, s.boxDecorationBreak] }"), ['2px', 'solid', '50%', 'rgba(0, 0, 0, 0)', 'clone'])
+                            lines = circle.evaluate('m => m.getClientRects().length')
+                            self.assertGreater(lines, 1) if touch else self.assertEqual(lines, 1)
+                            # the brackets: eight strokes at the corners, the content inside the padding
+                            frame = page.evaluate(f"(b => [b(document.getElementById('frame')), b(document.getElementById('framed')),"
+                                                  f" getComputedStyle(document.getElementById('frame')).backgroundImage.split('linear-gradient').length - 1,"
+                                                  f" getComputedStyle(document.getElementById('frame')).backgroundPosition])({box})")
+                            (outer, inner, strokes, where) = frame
+                            self.assertEqual(strokes, 8)
+                            self.assertEqual(where, ', '.join(['0% 0%'] * 2 + ['100% 0%'] * 2 + ['0% 100%'] * 2 + ['100% 100%'] * 2))
+                            self.assertEqual([round(inner[0] - outer[0], 3), round(inner[1] - outer[1], 3), round(outer[2] - inner[2], 3) >= 10,
+                                              round(outer[3] - inner[3], 3)], [10, 6, True, 6])
+                            self.assertEqual(page.evaluate("document.getElementById('inline-frame').getBoundingClientRect().width <"
+                                                           " document.getElementById('frame').getBoundingClientRect().width"), True)
+                            # the arrows: each way turned, 1.5em square, its label beside it
+                            turns = page.evaluate("[...document.querySelectorAll('.ui-arrow')].map(a => [a.dataset.uiArrow,"
+                                                  " a.querySelector('g').getAttribute('transform'), a.querySelector('svg').getBoundingClientRect().width,"
+                                                  " parseFloat(getComputedStyle(a).fontSize) * 1.5])")
+                            self.assertEqual([t[:2] for t in turns], [['right', 'rotate(0 12 12)'], ['down', 'rotate(90 12 12)'], ['left', 'rotate(180 12 12)'],
+                                                                      ['up', 'rotate(270 12 12)'], ['right', 'rotate(0 12 12)']])
+                            self.assertEqual([t[2] for t in turns], [t[3] for t in turns])
+                            # the strokes take no pointer: a point on one finds the box it is drawn in, and every button under a part takes the press
+                            self.assertEqual(page.evaluate(f"[...document.querySelectorAll('{self.STROKES}')].map(s => {{ const r = s.getBoundingClientRect();"
+                                                           " s.scrollIntoView({block: 'center'}); const q = s.getBoundingClientRect();"
+                                                           " const hit = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);"
+                                                           " return hit === s || s.contains(hit) }).filter(Boolean).length"), 0)
+                            keys = [*ui.ANNOTATION_SIDES, 'wide', 'framed', *('by-' + d for d in ui.ARROW_DIRECTIONS)]
+                            for key in keys:
+                                press(page.locator('#' + key))
+                            self.assertEqual(page.evaluate('taps'), keys)
+                            # the words are read, the strokes are not
+                            self.assertEqual(page.evaluate("[...document.querySelectorAll('[aria-hidden=true]')].map(e => e.getAttribute('class'))"),
+                                             ['ui-leader-line'] * 5 + ['ui-arrow-svg'] * 4 + ['ui-arrow', 'ui-arrow-svg'])
+                            self.assertEqual(page.get_by_role('note').all_inner_texts(), [f'ここで{side}' for side in ui.ANNOTATION_SIDES]
+                                             + ['メモは次の行に回り、はみ出しません。'])
+                            expect(page.get_by_role('group', name='大事なところ')).to_have_count(1)
+                            self.assertEqual(page.evaluate("[...document.querySelectorAll('.ui-arrow-label, .ui-leader-note')].filter(e => e.closest('[aria-hidden]')).length"), 0)
+                            # every theme: the note is readable on its panel, the strokes are the theme's accent
+                            for theme in (*THEMES, *CANDIDATE_THEMES):
+                                page.evaluate('t => document.body.dataset.uiTheme = t', theme)
+                                fg, bg, stroke, accent = page.evaluate(
+                                    f"(rgb => {{ const n = getComputedStyle(document.querySelector('.ui-leader-note')), b = getComputedStyle(document.body);"
+                                    " return [rgb(n.color), rgb(n.backgroundColor), rgb(getComputedStyle(document.querySelector('.ui-leader-line')).borderTopColor),"
+                                    f" rgb(b.getPropertyValue('--ui-accent'))] }})({HighlightBrowserTests.RGB})")
+                                self.assertGreaterEqual(contrast_ratio(fg, bg), 4.5, (theme, fg, bg))
+                                self.assertEqual(stroke, accent, theme)
+                            self.assertEqual(errors, [])
+                            context.close()
+                    page = browser.new_page(viewport={'width': 390, 'height': 844}, forced_colors='active')
+                    page.goto(origin + '/notes.html')
+                    forced = page.evaluate(f"(rgb => [rgb(getComputedStyle(document.querySelector('.ui-leader-line')).borderTopColor),"
+                                           " getComputedStyle(document.getElementById('frame')).forcedColorAdjust,"
+                                           " getComputedStyle(document.getElementById('frame')).backgroundImage.split('linear-gradient').length - 1,"
+                                           f" rgb('CanvasText')])({HighlightBrowserTests.RGB})")
+                    self.assertEqual(forced, [forced[3], 'none', 8, forced[3]])                   # the strokes keep showing, in the system's text colour
                 finally:
                     browser.close()
         finally:
