@@ -7,7 +7,7 @@ an illustration of roles, not a measured dependency graph.
 
 | Fence | Canonical owner | Existing implementation |
 | --- | --- | --- |
-| `ascii-figure` | ascii_artist | existing card flow and number-line/axis renderers via one canonical figure entry |
+| `ascii-figure` | ascii_artist | existing card flow, grouped card DAG and number-line/axis renderers via one canonical figure entry |
 | `dragowing-figure` | DRAgoWing | bar, series, matrix, graph/spine |
 | `pswb-blocks` | PySaiyanWeBoo | page blocks, stats, progress, card, details, tabs |
 | Ordinary Markdown | markdown | prose, headings, lists, tables, existing syntax |
@@ -50,12 +50,23 @@ and tab IDs should be unique within a document.
 
 The integration test uses the actual, test-only fixed source files from
 Markdown, ascii_artist, DRAgoWing and QueRyu and compares the same document
-rendered from a string, TemporaryFile and verified cache. The ascii_artist generic figure API is checked at merged commit `32ed9f72a6afb4af3def0476bebff5788fd98ea5` (blob `e35d1339b358c9a922cfb51e9cd0d1a4c0d9b489`).
+rendered from a string, TemporaryFile and verified cache. The ascii_artist generic figure API is checked at merged commit `40606a5438968a31f3d5c171e3a206f627c4d799` (blob `2ee0236aef735d3c43afa63ab55e7f77ea173e16`).
 DRAgoWing and Markdown remain the existing test-only snapshots; their respective
 current main source blobs were checked to match the staged blobs. CI checks the
 exact Git blob for each staged file and exercises 3.12/3.15. No new runtime vendor.
 The example registers one ascii_artist figure callback instead of separate flow
 and axis callbacks; ascii_artist continues to own its independent producer APIs.
+
+The same callback now also renders a grouped card DAG using ascii_artist #139.
+The illustrative agent flow has explicit true/false relations and dashed
+references to four supporting capabilities. The two unlabelled adjacent-row
+connections use the canonical SVG route and arrowhead; named or nonadjacent
+relations retain the canonical local-arrow representation. The sample does not
+execute tools or infer permissions. BlueProbe observes exact node and edge
+identities, arrowheads and styles in the real document; xprobe checks mutated
+edges, missing heads and a dangling endpoint. No duplicate graph renderer,
+new fence, page or dependency is introduced. Actual horizontal port routing,
+interactive editing, and browser layout are not claimed by this integration.
 
 The host repository already vendors `cli_args.py` for **test-side** command
 construction. The integration regression imports it from `tests/support.py`
