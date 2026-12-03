@@ -6933,6 +6933,7 @@ def args_for(name):
             "count-badge": (("🔔", 3), {"label": "通知"}),
             "revision": (("100", "120"), {}),
             "progress": (("Copy",), {"id": "copy", "value": 3, "maximum": 10}),
+            "waffle": (("達成",), {"id": "done", "value": 72}),
             "table": (({"columns": ["page", "chromium"], "rows": [["index", {"text": "pass", "status": "pass"}]], "row_headers": True},), {}),
             "bubble": (("Say this",), {"speaker": "Ren"}),
             "steps": (({"key": "demo/run", "steps": [{"id": "run", "title": "Run", "command": "python3 -S demo.py", "expect": "42"}]},), {}),
@@ -8504,12 +8505,52 @@ def test_progress_ring_is_the_same_numbers_drawn_as_a_circle():
         with pytest.raises(ValueError, match="indeterminate"):
             ui.progress_html("x", id="x", shape="ring", **kwargs)
     sheet, module = ui.css_source("busy.css"), ui.js_source("busy.js")
-    assert "ui-progress-ring-value" in sheet and "data-ui-progress-shape=ring" in sheet
+    assert "ui-progress-ring-value" in sheet and ".ui-progress[data-ui-progress-shape] .ui-progress-bar{" in sheet   # every shape hides the native bar
     assert "animation" not in sheet.replace("animation:none", "") and "transition" not in sheet
     assert ".ui-progress-ring-track{stroke:GrayText}" in sheet and ".ui-progress-ring-value{stroke:Highlight}" in sheet
     assert "function paintRing(" in module and 'setAttribute("pathLength",String(top))' in module
     assert 'setAttribute("pathLength","24")' in module and 'stroke-dasharray","1 1"' in module
     assert "data-ui-progress-indeterminate" in module and '"不定"' not in module
+
+
+def test_progress_ticks_tank_and_waffle_are_still_ratios_with_the_same_numbers():
+    """📏 shape="ticks", 🫙 shape="tank" and 🧇 waffle_html: the same labelled native progress (hidden like the ring's), "value / maximum" as
+    given, the first value marks lit (ticks, a waffle of rows of ten) or a level as tall as the value in a viewBox as tall as the maximum (tank).
+    Ticks and a waffle count whole steps (1 to 100); busy.js redraws all three. No transition, animation or hover; no wave."""
+    assert ui.PROGRESS_SHAPES == ("bar", "ring", "ticks", "tank", "waffle")
+    bar = '<progress class="ui-progress-bar" id="t" max="10" value="7">7 / 10</progress>'
+    ticks = ui.progress_html("手順 <b>", id="t", value=7, maximum=10, shape="ticks")
+    assert ticks == ('<div class="ui-progress" data-ui-progress data-ui-progress-shape="ticks" data-ui-progress-indeterminate="不定">'
+                     '<label for="t">手順 &lt;b&gt;</label><div class="ui-progress-face">' + bar
+                     + '<span class="ui-progress-dots" data-ui-progress-dots aria-hidden="true">' + '<i class="ui-progress-dot" data-on></i>' * 7
+                     + '<i class="ui-progress-dot"></i>' * 3 + '</span></div><output class="ui-progress-text" for="t" aria-hidden="true">7 / 10</output></div>')
+    waiting = ui.progress_html("x", id="w", maximum=4, shape="ticks", indeterminate="待機 <i>")
+    assert waiting.count('<i class="ui-progress-dot"></i>') == 4 and "data-on" not in waiting and ">待機 &lt;i&gt;</output>" in waiting
+    assert ui.progress_html("x", id="z", value=0, maximum=3, shape="ticks").count("data-on") == 0
+    tank = ui.progress_html("水位", id="k", value=0.1 + 0.2, maximum=1, shape="tank")
+    assert ('<svg class="ui-progress-tank" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true" focusable="false">'
+            '<g transform="matrix(1 0 0 -1 0 1)"><rect class="ui-progress-tank-fill" data-ui-progress-tank x="0" y="0" width="1" '
+            'height="0.30000000000000004"/></g></svg>') in tank and ">0.30000000000000004 / 1</output>" in tank
+    assert 'height="0"/>' in ui.progress_html("x", id="k", maximum=2.5, shape="tank") and 'viewBox="0 0 1 2.5"' in ui.progress_html("x", id="k", maximum=2.5, shape="tank")
+    waffle = ui.waffle_html("達成", id="d", value=72)
+    assert waffle == ui.progress_html("達成", id="d", value=72, maximum=100, shape="waffle")
+    assert waffle.count("data-on") == 72 and waffle.count('class="ui-progress-dot"') == 100 and ">72 / 100</output>" in waffle
+    assert 'data-ui-progress-shape="waffle"' in waffle and "不定" in ui.waffle_html("x", id="d") and ui.waffle_html("x", id="d", value=3, maximum=8).count("<i class=") == 8
+    for shape in ("ticks", "waffle"):
+        for kwargs in ({"maximum": 101}, {"maximum": 2.0}, {"value": 1.5, "maximum": 3}, {"value": True, "maximum": 3}):
+            with pytest.raises(ValueError):
+                ui.progress_html("x", id="x", shape=shape, **kwargs)
+    for kwargs in ({"maximum": 0}, {"value": 101}, {"id": "a b"}, {"indeterminate": ""}):
+        with pytest.raises(ValueError):
+            ui.waffle_html("x", **{"id": "x", **kwargs})
+    sheet, module = ui.css_source("busy.css"), ui.js_source("busy.js")
+    for word in ("transition", "@keyframes", ":hover", "wave"):
+        assert word not in sheet and word not in module, word
+    assert "animation" not in sheet.replace("animation:none", "")
+    assert ".ui-progress-dot[data-on]{background:var(--ui-accent)" in sheet and "grid-template-columns:repeat(10,14px)" in sheet
+    assert ".ui-progress-dot{forced-color-adjust:none;border-color:CanvasText;background:Canvas}" in sheet
+    assert "function paintDots(" in module and "function paintTank(" in module and "function paint(box){paintRing(box);paintDots(box);paintTank(box)}" in module
+    assert ui.COMPONENTS["waffle"] == {"html": "waffle_html", "css": ("busy.css",), "js": ("busy.js",)}
 
 
 def test_pager_index_is_one_rule_for_every_variant():

@@ -2633,6 +2633,122 @@ class ProgressRingBrowserTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+class ProgressShapesBrowserTests(unittest.TestCase):
+    """📏 progress_html(shape="ticks"), 🫙 shape="tank" and 🧇 waffle_html on a phone (mobile-390x844, touch) and a PC (desktop-1440x900): each is a
+    progressbar with its value and maximum in the accessibility tree, "value / maximum" as given, the first value marks lit (filled, the rest
+    outlined) or the tank's level at value of maximum; setProgress and the ui-progress event redraw them (marks made and dropped with the maximum);
+    ticks and a waffle refuse a part step; nothing transitions or animates and nothing overflows."""
+
+    def test_ticks_tank_and_waffle_show_the_same_numbers_on_both_sizes(self):
+        ticks = ui.component_parts('progress', '手順', id='ticks', value=7, maximum=10, shape='ticks')
+        body = ('<main class="ui-page">' + ticks['html'] + ui.progress_html('水位', id='tank', value=3, maximum=8, shape='tank')
+                + ui.waffle_html('達成', id='waffle', value=72) + ui.progress_html('待ち', id='wait', maximum=4, shape='ticks')
+                + ui.progress_html('棒', id='plain', value=1, maximum=2) + '</main>'
+                + ui.module_script(ticks['js'] + 'window.setProgress=setProgress;'))
+        server, origin = serve_pages({'shapes.html': render_document(trusted_html=body, title='Progress shapes', css=bundled_css())})
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    sizes = (('mobile-390x844', {'width': 390, 'height': 844}, True),
+                             ('desktop-1440x900', {'width': 1440, 'height': 900}, False))
+                    for name, viewport, touch in sizes:
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/shapes.html')
+                            page.wait_for_function('typeof window.setProgress === "function"')
+                            box = lambda key: page.locator('[data-ui-progress]').filter(has=page.locator(f'#{key}'))
+                            text = lambda key: box(key).locator('.ui-progress-text')
+                            native = lambda key: page.locator(f'#{key}').evaluate('e => [e.hasAttribute("value") ? e.value : null, e.max]')
+                            set_ = lambda key, *args: page.locator(f'#{key}').evaluate('(e, a) => setProgress(e.closest("[data-ui-progress]"), ...a)', list(args))
+                            fire = lambda key, detail: page.locator(f'#{key}').evaluate(
+                                '(e, detail) => e.dispatchEvent(new CustomEvent("ui-progress", {bubbles: true, detail}))', detail)
+
+                            def marks(key):
+                                return box(key).locator('.ui-progress-dot').evaluate_all('ds => [ds.length, ds.filter(d => d.hasAttribute("data-on")).length]')
+
+                            for key, label in (('ticks', '手順'), ('tank', '水位'), ('waffle', '達成'), ('wait', '待ち')):
+                                expect(page.get_by_role('progressbar', name=label)).to_have_count(1)
+                            # 📏 7 of 10 ticks lit: filled, the rest outlined, all on the screen
+                            expect(text('ticks')).to_have_text('7 / 10')
+                            self.assertEqual(native('ticks'), [7, 10])
+                            self.assertEqual(marks('ticks'), [10, 7])
+                            lit, off = box('ticks').locator('.ui-progress-dot').evaluate_all(
+                                'ds => [ds[0], ds[9]].map(d => getComputedStyle(d).backgroundColor)')
+                            self.assertNotEqual(lit, off)
+                            self.assertEqual(off, 'rgba(0, 0, 0, 0)')
+                            for dot in box('ticks').locator('.ui-progress-dot').all():
+                                b = dot.bounding_box()
+                                self.assertTrue(b['width'] >= 8 and b['height'] >= 20 and 0 <= b['x'] and b['x'] + b['width'] <= viewport['width'], b)
+                            # 🧇 72 of 100 as 10 rows of 10
+                            expect(text('waffle')).to_have_text('72 / 100')
+                            self.assertEqual(native('waffle'), [72, 100])
+                            self.assertEqual(marks('waffle'), [100, 72])
+                            spots = box('waffle').locator('.ui-progress-dot').evaluate_all(
+                                'ds => ds.map(d => { const r = d.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)] })')
+                            self.assertEqual((len({x for x, _ in spots}), len({y for _, y in spots})), (10, 10))
+                            self.assertEqual(spots[10][1] > spots[9][1], True)                     # the 11th dot starts the second row
+                            # 🫙 3 of 8: the level is 3/8 of the inside and stands on the floor
+                            expect(text('tank')).to_have_text('3 / 8')
+                            level = box('tank').locator('[data-ui-progress-tank]')
+                            self.assertEqual((level.get_attribute('height'), box('tank').locator('svg').get_attribute('viewBox')), ('3', '0 0 1 8'))
+                            inside = box('tank').locator('svg').evaluate('s => { const r = s.getBoundingClientRect(), b = parseFloat(getComputedStyle(s).borderTopWidth); return [r.top + b, r.bottom - b] }')
+                            fill = level.bounding_box()
+                            self.assertAlmostEqual(fill['height'], (inside[1] - inside[0]) * 3 / 8, delta=0.6)
+                            self.assertAlmostEqual(fill['y'] + fill['height'], inside[1], delta=0.6)
+                            # indeterminate ticks: none lit, and 不定 beside them
+                            expect(text('wait')).to_have_text('不定')
+                            self.assertEqual(marks('wait'), [4, 0])
+                            # setProgress and ui-progress redraw them, as given
+                            set_('ticks', 3, 5)
+                            expect(text('ticks')).to_have_text('3 / 5')
+                            self.assertEqual(marks('ticks'), [5, 3])
+                            set_('ticks', 12, 12)
+                            self.assertEqual(marks('ticks'), [12, 12])
+                            set_('ticks', None)
+                            expect(text('ticks')).to_have_text('不定')
+                            self.assertEqual(marks('ticks'), [12, 0])
+                            self.assertEqual(native('ticks'), [None, 12])
+                            fire('waffle', {'value': 100})
+                            expect(text('waffle')).to_have_text('100 / 100')
+                            self.assertEqual(marks('waffle'), [100, 100])
+                            page.evaluate('setProgress(document.getElementById("tank").closest("[data-ui-progress]"), 0.1 + 0.2, 1)')
+                            expect(text('tank')).to_have_text('0.30000000000000004 / 1')
+                            self.assertEqual((level.get_attribute('height'), box('tank').locator('svg').get_attribute('viewBox'),
+                                              box('tank').locator('g').get_attribute('transform')), ('0.30000000000000004', '0 0 1 1', 'matrix(1 0 0 -1 0 1)'))
+                            fire('tank', {'value': None})
+                            expect(text('tank')).to_have_text('不定')
+                            self.assertEqual(level.get_attribute('height'), '0')
+                            fire('plain', {'value': 2})
+                            expect(text('plain')).to_have_text('2 / 2')
+                            fire('plain', {'value': None})
+                            expect(text('plain')).to_have_text('')                              # a bar says nothing while indeterminate
+                            # a part step is refused by ticks and a waffle (the tank takes any number)
+                            self.assertEqual(page.evaluate(
+                                "() => { const box = document.getElementById('waffle').closest('[data-ui-progress]'), out = []; "
+                                "for (const args of [[1.5], [1, 101], [1, 2.5], [0, 0], [101]]) { try { setProgress(box, ...args) } catch (e) { out.push(e.name) } } return out }"),
+                                ['RangeError'] * 5)
+                            set_('tank', 2.5, 7.5)
+                            expect(text('tank')).to_have_text('2.5 / 7.5')
+                            page.emulate_media(forced_colors='active')
+                            lit, off = box('waffle').locator('.ui-progress-dot').evaluate_all(
+                                'ds => { setProgress(ds[0].closest("[data-ui-progress]"), 1); return [ds[0], ds[1]].map(d => getComputedStyle(d).backgroundColor) }')
+                            self.assertNotEqual(lit, off)
+                            page.emulate_media(forced_colors='none')
+                            self.assertTrue(page.evaluate("() => [...document.querySelectorAll('.ui-progress-dot, .ui-progress-tank, .ui-progress-tank-fill')].every(e => {"
+                                                          " const s = getComputedStyle(e); return s.animationName === 'none' && parseFloat(s.transitionDuration) === 0 })"))
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+                            self.assertEqual(errors, [])
+                            context.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
 class TableBrowserTests(unittest.TestCase):
     """component_document("table", spec): an escaped table in its own scroller, styled by shell.css under every theme, no script.
     The GIF walks the themes and scrolls the table sideways on a phone; ``PSWB_GIFS="DIR [--prefix P] [--suffix S] [--timestamp] [--git-commit] [--force]"``
