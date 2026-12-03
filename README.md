@@ -1189,3 +1189,13 @@ and the boundary with the full pytest suite.
 ### 運用ビューの状態
 
 手順カードと状態フィルタは共通の `STEP_STATUSES` を使用します。`todo=調査中`、`doing=着手中`、`pass=完了`、`hold=保留`、`block=ブロッカー` の5種類です。従来JSONの4つのトークンと保存キーは維持し、版が違う記録の状態リセットも維持します。GitHubのopen/closedやCI結果とは別の利用者の作業状態です。
+
+### pylab range knobs
+
+A Python lab can supply a knob with `control="range"`, finite `min`/`max`,
+positive `step`, aligned `value` and optional `unit` (text). Up to 10000
+steps are allowed; invalid range definitions fail before rendering instead of
+being clamped by the browser. Moving the slider previews its value; committing
+it calls the existing `retune(index, value)` in the same Worker queue. Rejected
+values restore the last accepted value and readout. No extra Worker or math
+engine; ordinary numeric knobs keep their existing behavior.
