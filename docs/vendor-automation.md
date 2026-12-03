@@ -12,9 +12,10 @@ entry carries `repository`, full 40-hex `ref`/`commit`, `source`, `destination`,
 `myon-bioinformatics/myon-bioinformatics` at
 `1eda992aa6fa31a902e2c06428e53ab17e8fe3c1`.
 
-The `resolve-vendor` job materializes locked files once per run and publishes a
-verified vendor snapshot artifact. The primary `tooling` job downloads that
-snapshot before pytest. A separate `vendor-locked` job exercises the checked-in
+The `resolve-vendor` job verifies checked-in locked bytes and publishes the
+verified vendor snapshot artifact. The primary `tooling` job downloads and checks
+that snapshot before pytest. The independent `vendor-locked` job performs the
+sole remote recreation (including pre/post verification) and exercises the
 baseline without downloading the snapshot.
 
 Canonical evidence staging uses the parent's `vendor_stage.py` at the same pin.
@@ -25,9 +26,7 @@ ALM agents can reproduce verification in a disposable checkout:
 ```bash
 git clone https://github.com/myon-bioinformatics/myon-bioinformatics.git .vendor-sync-tools
 git -C .vendor-sync-tools checkout --detach 1eda992aa6fa31a902e2c06428e53ab17e8fe3c1
-python -S .vendor-sync-tools/vendor_sync.py check --manifest vendor.lock.json
-python -S .vendor-sync-tools/vendor_sync.py materialize --manifest vendor.lock.json
-python -S .vendor-sync-tools/vendor_sync.py check --manifest vendor.lock.json
+python -S .vendor-sync-tools/vendor_sync.py recreate --manifest vendor.lock.json
 ```
 
 Run the existing Python suite with uv after verification: `uv run pytest -v`.
