@@ -25,7 +25,7 @@ REPOSITORY = 'myon-bioinformatics/flutter_navigation_basic'
 # feature directory (lib/features/NAME) -> status, target, remaining. A path rule below wins over a feature rule.
 TARGETS = {
     'photo_studio': ('partial', 'PhotoStudio, photo_html', 'Native camera, clipboard, share and HEIC stay platform-specific'),
-    'composition_generator': ('partial', 'studio_html, progression_notes, studio_audio_plan', 'Audio is opt-in; the seeded generator differs from Dart Random on purpose'),
+    'composition_generator': ('partial', 'studio_html, progression_notes', 'Audio planning is owned by Ironmate; the seeded generator differs from Dart Random on purpose'),
     'now_timeline': ('partial', 'timeline_events, timeline_wall_to_utc, the portfolio world_document', 'Recurrence, stored entries, notifications and booking are not migrated'),
     'counter_playground': ('successor', 'counter_garden, play_document', 'New reward model; native hold-repeat timing is not copied'),
     'irony_generator': ('successor', 'irony_round, play_document', 'New authored quiz deck; the original text corpus stays at the source'),
@@ -68,7 +68,7 @@ PATH_RULES = (
     ('lib/shared/widgets/clipboard_', 'partial', 'shelf_html', 'Native clipboard platform behaviour is not equivalent'),
     ('lib/shared/widgets/session_text_clipboard.dart', 'partial', 'shelf_html', 'Native clipboard platform behaviour is not equivalent'),
     ('lib/shared/widgets/chord_theory_card.dart', 'partial', 'progression_notes, studio_html', ''),
-    ('lib/shared/widgets/composition_studio.dart', 'partial', 'studio_html, studio_audio_plan', ''),
+    ('lib/shared/widgets/composition_studio.dart', 'partial', 'studio_html', ''),
     ('lib/shared/widgets/note_sequence_card.dart', 'partial', 'progression_notes', ''),
     ('lib/shared/widgets/song_seed_panel.dart', 'partial', 'song_seed, studio_html', ''),
     ('lib/shared/widgets/hold_repeating_button.dart', 'successor', 'counter_garden, hold_repeat_count, play_document', 'Native hold-repeat timing is not copied'),

@@ -268,56 +268,56 @@
       "sha256": "e8836dae53771bf84f2c235a66617a3371bcc521a5cfd2070911462eb335b111",
       "feature": "composition_generator",
       "status": "partial",
-      "target": "studio_html, progression_notes, studio_audio_plan",
-      "remaining": "Audio is opt-in; the seeded generator differs from Dart Random on purpose"
+      "target": "studio_html, progression_notes",
+      "remaining": "Audio planning is owned by Ironmate; the seeded generator differs from Dart Random on purpose"
     },
     {
       "path": "lib/features/composition_generator/domain/composition_generator_controller.dart",
       "sha256": "0260b341ffc1a4bea3429a2b2807d795881076be084df76011d486ba821d6536",
       "feature": "composition_generator",
       "status": "partial",
-      "target": "studio_html, progression_notes, studio_audio_plan",
-      "remaining": "Audio is opt-in; the seeded generator differs from Dart Random on purpose"
+      "target": "studio_html, progression_notes",
+      "remaining": "Audio planning is owned by Ironmate; the seeded generator differs from Dart Random on purpose"
     },
     {
       "path": "lib/features/composition_generator/domain/metronome_timing.dart",
       "sha256": "3ec9f082da9261cb1e6675e47917faa64b4a491f8e810cca3dc92b38863e87b7",
       "feature": "composition_generator",
       "status": "partial",
-      "target": "studio_html, progression_notes, studio_audio_plan",
-      "remaining": "Audio is opt-in; the seeded generator differs from Dart Random on purpose"
+      "target": "studio_html, progression_notes",
+      "remaining": "Audio planning is owned by Ironmate; the seeded generator differs from Dart Random on purpose"
     },
     {
       "path": "lib/features/composition_generator/domain/note_sequence.dart",
       "sha256": "e4868ba750541a3ae45c7d4e2bd4566e416868a8ceb72d0b98a180222396beaa",
       "feature": "composition_generator",
       "status": "partial",
-      "target": "studio_html, progression_notes, studio_audio_plan",
-      "remaining": "Audio is opt-in; the seeded generator differs from Dart Random on purpose"
+      "target": "studio_html, progression_notes",
+      "remaining": "Audio planning is owned by Ironmate; the seeded generator differs from Dart Random on purpose"
     },
     {
       "path": "lib/features/composition_generator/domain/song_seed.dart",
       "sha256": "d8b1fceeb35cafe7fe1e96e20c8434c50e06da931ea49694865bd8139c3bed27",
       "feature": "composition_generator",
       "status": "partial",
-      "target": "studio_html, progression_notes, studio_audio_plan",
-      "remaining": "Audio is opt-in; the seeded generator differs from Dart Random on purpose"
+      "target": "studio_html, progression_notes",
+      "remaining": "Audio planning is owned by Ironmate; the seeded generator differs from Dart Random on purpose"
     },
     {
       "path": "lib/features/composition_generator/domain/song_seed_generator.dart",
       "sha256": "1ca133df217525e076cda720db7b6edc954083695b10153c391b1891a1db9909",
       "feature": "composition_generator",
       "status": "partial",
-      "target": "studio_html, progression_notes, studio_audio_plan",
-      "remaining": "Audio is opt-in; the seeded generator differs from Dart Random on purpose"
+      "target": "studio_html, progression_notes",
+      "remaining": "Audio planning is owned by Ironmate; the seeded generator differs from Dart Random on purpose"
     },
     {
       "path": "lib/features/composition_generator/presentation/composition_generator_page.dart",
       "sha256": "e00c397d020ba97ac02f93c34a1c41689aed81c143b748a4e9ce2c303e8f0676",
       "feature": "composition_generator",
       "status": "partial",
-      "target": "studio_html, progression_notes, studio_audio_plan",
-      "remaining": "Audio is opt-in; the seeded generator differs from Dart Random on purpose"
+      "target": "studio_html, progression_notes",
+      "remaining": "Audio planning is owned by Ironmate; the seeded generator differs from Dart Random on purpose"
     },
     {
       "path": "lib/features/coordinate_tool/domain/bounding_box.dart",
@@ -1324,7 +1324,7 @@
       "sha256": "ce3ada6b2e1c8ea5780fbef6676673bee33e5df139283f817b6042e60fdd337f",
       "feature": null,
       "status": "partial",
-      "target": "studio_html, studio_audio_plan",
+      "target": "studio_html",
       "remaining": ""
     },
     {

@@ -9,7 +9,8 @@ class PageFragmentTests(unittest.TestCase):
         from support import node26, node_js
         if not node26():
             self.skipTest("Node 26+ required")
-        notes = ui.studio_audio_plan("A4 C5 E5", 137, 8)
+        notes = [{"note": name, "start_us": start, "duration_us": 218978}
+                 for name, start in zip(("A4", "C5", "E5"), (0, 218978, 437956), strict=True)]
         audio = ui.media_audio_track(notes)
         video = ui.media_frame_track([100, 200, 300], order="pingpong")
         duration = 1_000_000
@@ -18,10 +19,8 @@ class PageFragmentTests(unittest.TestCase):
         script = r"""
 import assert from "node:assert/strict";
 import {mediaTimelineSpec, mediaAudioTrack, mediaDurationUs, mediaSpanTrack, secondsToMediaUs} from "./js/media-timeline.js";
-import {audioPlan, arrangeSong, planSong} from "./js/studio-audio.js";
 const {notes, video, duration} = JSON.parse(process.argv[2]);
 const audio = mediaAudioTrack(notes);
-assert.deepEqual(mediaAudioTrack(audioPlan("A4 C5 E5", 137, 8)), audio);
 const actual = mediaTimelineSpec([audio, video], duration);
 assert.equal(mediaDurationUs([video]), 800000);
 assert.equal(secondsToMediaUs(0.2125), 212500);
@@ -29,11 +28,10 @@ assert.equal(secondsToMediaUs(1 / 3), 333333);
 assert.equal(secondsToMediaUs(2 / 3), 666667);
 assert.equal(secondsToMediaUs(0), 0);
 for (const invalid of [-1, NaN, Infinity, "1", null]) assert.throws(() => secondsToMediaUs(invalid));
-const parts = arrangeSong("A = I\nB = V", "B A B");
-const song = planSong(parts, "C", 90);
+const song = {notes: Array.from({length:9}, (_, i) => ({hz:440, start:i/3, duration:0.85/3})), starts:[0,1,2]};
 const track = mediaAudioTrack(song.notes.map(n => ({note:n.hz, start_us:secondsToMediaUs(n.start), duration_us:secondsToMediaUs(n.duration)})));
 const total = mediaDurationUs([track]);
-const sections = mediaSpanTrack(parts.map(p=>p.name), song.starts.map(secondsToMediaUs), total);
+const sections = mediaSpanTrack(["B","A","B"], song.starts.map(secondsToMediaUs), total);
 assert.deepEqual(sections.clips.map(c=>[c.label,c.start_us,c.duration_us]), [["B",0,1000000],["A",1000000,1000000],["B",2000000,950000]]);
 assert.equal(track.clips[1].start_us, 333333);
 assert.equal(track.clips[1].duration_us, 283333);
@@ -78,7 +76,8 @@ console.log(JSON.stringify(actual));
 
     def test_shared_relative_media_timeline(self):
         import copy
-        audio = ui.media_audio_track(ui.studio_audio_plan("A4 C5 D5 E5", 120, 8))
+        audio = ui.media_audio_track([{"note": name, "start_us": start, "duration_us": 250000}
+                                      for name, start in zip(("A4", "C5", "D5", "E5"), (0, 250000, 500000, 750000), strict=True)])
         video = ui.media_frame_track([200, 300, 500])
         tracks = [audio, video]
         original = copy.deepcopy(tracks)
