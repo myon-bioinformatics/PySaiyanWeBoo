@@ -2938,6 +2938,186 @@ class CarouselBrowserTests(unittest.TestCase):
             server.server_close()
 
 
+class CompareSliderBrowserTests(unittest.TestCase):
+    """🔀 compare_slider_html on a phone (mobile-390x844, touch) and a PC (desktop-1440x900): the native range moves the cut of the before image
+    (hit testing follows the clip, so what is under a point is what shows there), a tap or a click on its track and ←/→/Home/End move it,
+    aria-valuetext says both shares, ui-compare reports each move, setCompare takes whole numbers 0 to 100; nothing overflows, transitions or
+    animates, and with no script the cut stays where the page put it."""
+
+    SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="{}"/></svg>'
+
+    def test_the_range_moves_the_cut_on_both_sizes(self):
+        before, after = {"src": "before.svg", "alt": "加工前の写真"}, {"src": "after.svg", "alt": "加工後の写真"}
+        parts = ui.component_parts('compare-slider', before, after, label='加工前と加工後', value=30, words={"before": "前", "after": "後"})
+        page_html = render_document(trusted_html='<main class="ui-page">' + parts['html'] + '</main>'
+                                    + ui.module_script(parts['js'] + 'window.cmp={setCompare,bindCompare};window.moves=[];'
+                                                       "document.addEventListener('ui-compare',e=>moves.push(e.detail.value));"),
+                                    title='Compare', css=bundled_css() + parts['css'])
+        bare = render_document(trusted_html='<main class="ui-page">' + parts['html'] + ui.compare_slider_html(before, after, label='既定', id='plain') + '</main>',
+                               title='Compare', css=bundled_css() + parts['css'])
+        server, origin = serve_pages({'compare.html': page_html, 'bare.html': bare, 'before.svg': self.SVG.format('#c00'), 'after.svg': self.SVG.format('#06c')})
+        # what is under a point x (a share of the frame's width) halfway down the frame, and where the line stands as a share of the width
+        under = ("(box, x) => { const f = box.querySelector('.ui-compare-frame').getBoundingClientRect();"
+                 " return document.elementFromPoint(f.left + f.width * x, f.top + f.height / 2).className }")
+        line = ("box => { const f = box.querySelector('.ui-compare-frame').getBoundingClientRect(), l = box.querySelector('.ui-compare-line').getBoundingClientRect();"
+                " return (l.left + l.width / 2 - f.left) / f.width }")
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    sizes = (('mobile-390x844', {'width': 390, 'height': 844}, True),
+                             ('desktop-1440x900', {'width': 1440, 'height': 900}, False))
+                    for name, viewport, touch in sizes:
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/compare.html')
+                            page.wait_for_function('window.cmp')
+                            box, rng = page.locator('[data-ui-compare]'), page.locator('[data-ui-compare-range]')
+                            expect(page.get_by_role('slider', name='加工前と加工後')).to_have_count(1)
+                            expect(page.get_by_role('group', name='加工前と加工後')).to_have_count(1)
+                            page.wait_for_function("() => [...document.images].every(i => i.complete && i.naturalWidth)")
+
+                            def cut(value):
+                                """the slider, the value text, the line and what shows on either side of the cut agree on value"""
+                                self.assertEqual(rng.input_value(), str(value))
+                                self.assertEqual(rng.get_attribute('aria-valuetext'), f'前 {value}% · 後 {100 - value}%')
+                                self.assertAlmostEqual(box.evaluate(line), value / 100, delta=0.01)
+                                if value >= 5:
+                                    self.assertEqual(box.evaluate(under, (value - 4) / 100), 'ui-compare-before')
+                                if value <= 95:
+                                    self.assertEqual(box.evaluate(under, (value + 4) / 100), 'ui-compare-after')
+
+                            cut(30)
+                            frame, slider = page.locator('.ui-compare-frame').bounding_box(), rng.bounding_box()
+                            self.assertTrue(frame['width'] <= viewport['width'] and frame['height'] > 0)
+                            self.assertGreaterEqual(slider['height'], 44)
+                            self.assertAlmostEqual(slider['width'], frame['width'], delta=1)
+                            for tag in page.locator('.ui-compare-tag').all():
+                                expect(tag).to_be_visible()
+                            # a tap (phone) or a click (PC) on the track moves the thumb there
+                            spot = {'x': slider['width'] * 0.8, 'y': slider['height'] / 2}
+                            rng.tap(position=spot) if touch else rng.click(position=spot)
+                            moved = int(rng.input_value())
+                            self.assertTrue(74 <= moved <= 86, moved)
+                            cut(moved)
+                            page.wait_for_function('moves.length >= 1')
+                            self.assertEqual(page.evaluate('moves.at(-1)'), moved)
+                            # the keys: ← → Home End
+                            rng.focus()
+                            page.keyboard.press('Home')
+                            cut(0)
+                            for _ in range(5):
+                                page.keyboard.press('ArrowRight')
+                            cut(5)
+                            page.keyboard.press('End')
+                            cut(100)
+                            page.keyboard.press('ArrowLeft')
+                            cut(99)
+                            self.assertEqual(page.evaluate('moves.slice(-3)'), [5, 100, 99])
+                            # a script sets it with whole numbers only
+                            self.assertEqual(box.evaluate('b => cmp.setCompare(b, 64)'), 64)
+                            cut(64)
+                            self.assertEqual(box.evaluate("b => { const out = []; for (const v of [1.5, -1, 101, Number.NaN, '50']) { try { cmp.setCompare(b, v) } catch (e) { out.push(e.name) } } return out }"),
+                                             ['RangeError'] * 5)
+                            cut(64)
+                            page.evaluate('cmp.bindCompare(); cmp.bindCompare(document)')               # bound once: one event per move
+                            count = page.evaluate('moves.length')
+                            page.keyboard.press('ArrowLeft')
+                            self.assertEqual(page.evaluate('moves.length'), count + 1)
+                            self.assertTrue(page.evaluate("() => [...document.querySelectorAll('.ui-compare, .ui-compare-frame, .ui-compare-frame img, .ui-compare-line, .ui-compare-range')].every(e => {"
+                                                          " const s = getComputedStyle(e); return s.animationName === 'none' && parseFloat(s.transitionDuration) === 0 })"))
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+                            self.assertEqual(errors, [])
+                            context.close()
+                    page = browser.new_page(viewport={'width': 390, 'height': 844})            # no script: the cut stays at 30, and 50 by default
+                    page.goto(origin + '/bare.html')
+                    page.wait_for_function("() => [...document.images].every(i => i.complete && i.naturalWidth)")
+                    boxes = page.locator('[data-ui-compare]')
+                    self.assertAlmostEqual(boxes.nth(0).evaluate(line), 0.3, delta=0.01)
+                    self.assertAlmostEqual(boxes.nth(1).evaluate(line), 0.5, delta=0.01)
+                    self.assertEqual(boxes.nth(1).evaluate(under, 0.4), 'ui-compare-before')
+                    self.assertEqual(boxes.nth(1).evaluate(under, 0.6), 'ui-compare-after')
+                    page.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    # portrait, square, a wide one, and one smaller than the page: (natural width, natural height)
+    SHAPES = {'portrait': (900, 1600), 'square': (1200, 1200), 'wide': (3200, 1800), 'small': (320, 180)}
+
+    def test_the_cut_is_a_share_of_the_photo_not_of_a_letterbox(self):
+        """#358 review: when 70dvh caps the height (a portrait or square photo on a PC, a wide one on a full-width page) the frame is the photo
+        as drawn, with no side margins, so the cut, the line and the hit test stand at value percent of the photo; the range is as wide."""
+        svg = '<svg xmlns="http://www.w3.org/2000/svg" width="{0}" height="{1}"><rect width="{0}" height="{1}" fill="{2}"/></svg>'
+        files, body = {}, ''
+        for key, (w, h) in self.SHAPES.items():
+            files.update({f'{key}-before.svg': svg.format(w, h, '#c00'), f'{key}-after.svg': svg.format(w, h, '#06c')})
+            body += ui.compare_slider_html({"src": f"{key}-before.svg", "alt": "前"}, {"src": f"{key}-after.svg", "alt": "後"}, label=key, value=30, id=key)
+        script = ui.module_script(ui.js_source('compare.js') + 'window.cmp={setCompare};')
+        css = bundled_css() + ui.css_source('compare.css')
+        for name, style in (('page', ''), ('full', ' style="--ui-max:100%"')):
+            files[f'{name}.html'] = render_document(trusted_html=f'<main class="ui-page"{style}>{body}</main>{script}', title='Compare', css=css)
+        measure = ("box => { const r = s => { const q = box.querySelector(s).getBoundingClientRect(); return [q.left, q.top, q.width, q.height] };"
+                   " const a = r('.ui-compare-after'), l = r('.ui-compare-line');"
+                   " return {frame: r('.ui-compare-frame'), after: a, before: r('.ui-compare-before'), range: r('.ui-compare-range'),"
+                   " line: (l[0] + l[2] / 2 - a[0]) / a[2]} }")
+        under = ("(box, x) => { const a = box.querySelector('.ui-compare-after').getBoundingClientRect();"
+                 " return document.elementFromPoint(a.left + a.width * x, a.top + a.height / 2).className }")
+        server, origin = serve_pages(files)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    sizes = (('mobile-390x844', {'width': 390, 'height': 844}, True),
+                             ('desktop-1440x900', {'width': 1440, 'height': 900}, False))
+                    capped = set()
+                    for name, viewport, touch in sizes:
+                        for html in ('page', 'full'):
+                            with self.subTest(name, page=html):
+                                context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch)
+                                page = context.new_page()
+                                errors = []
+                                page.on('pageerror', lambda error: errors.append(str(error)))
+                                page.goto(origin + f'/{html}.html')
+                                page.wait_for_function("() => window.cmp && [...document.images].every(i => i.complete && i.naturalWidth)")
+                                cap = page.evaluate('innerHeight * 0.7')
+                                for key, (w, h) in self.SHAPES.items():
+                                    box = page.locator('#' + key)
+                                    box.scroll_into_view_if_needed()
+                                    for value in (30, 70):
+                                        if value == 70:
+                                            box.evaluate('(b, v) => cmp.setCompare(b, v)', value)
+                                        got = box.evaluate(measure)
+                                        for part in ('frame', 'before'):
+                                            for i in range(4):
+                                                self.assertAlmostEqual(got[part][i], got['after'][i], delta=0.5, msg=(key, part))   # no letterbox
+                                        self.assertAlmostEqual(got['range'][2], got['after'][2], delta=0.5)        # the range is the photo's width
+                                        self.assertAlmostEqual(got['after'][2] / got['after'][3], w / h, delta=0.01)   # drawn in its own shape
+                                        self.assertLessEqual(got['after'][2], w + 0.5)                             # never enlarged
+                                        self.assertLessEqual(got['after'][3], cap + 0.5)
+                                        self.assertAlmostEqual(got['line'], value / 100, delta=0.005, msg=key)
+                                        self.assertEqual(box.evaluate(under, value / 100 - 0.04), 'ui-compare-before')
+                                        self.assertEqual(box.evaluate(under, value / 100 + 0.04), 'ui-compare-after')
+                                    if abs(got['after'][3] - cap) <= 0.5:
+                                        capped.add((name, html, key))
+                                self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+                                self.assertEqual(page.evaluate('document.getAnimations().length'), 0)
+                                self.assertEqual(errors, [])
+                                context.close()
+                    # the cases of the review are among those measured: the height was capped at 70vh
+                    self.assertLessEqual({('desktop-1440x900', 'page', 'portrait'), ('desktop-1440x900', 'page', 'square'),
+                                          ('desktop-1440x900', 'full', 'wide'), ('mobile-390x844', 'page', 'portrait')}, capped)
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
 class ShowcaseBrowserTests(unittest.TestCase):
     """The app shell in Chromium: sections switch with no reload, the rail gives way to the bottom bar, nothing overflows, every theme reads."""
 
