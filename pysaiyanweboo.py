@@ -2681,7 +2681,7 @@ def media_frame_track(delays_ms: Any, *, order: str = "forward",
 
 
 _MEDIA_TIMELINE_CSS = (
-    ".ui-media-timeline{margin:var(--ui-space) 0;min-width:0}"
+    ".ui-media-timeline{--ui-media-position:0%;margin:var(--ui-space) 0;min-width:0}"
     ".ui-media-track{display:grid;grid-template-columns:minmax(0,7rem) minmax(0,1fr);gap:.5rem;align-items:center;margin:.3rem 0}"
     ".ui-media-label{overflow-wrap:anywhere}"
     ".ui-media-lane{position:relative;min-width:0;height:2rem;margin:0;padding:0;list-style:none;background:var(--ui-panel);border:1px solid var(--ui-border)}"
@@ -20269,14 +20269,33 @@ def pixel_grid_header(grid: Any) -> dict[str, Any]:
             if k in g and (k in ("schema", "width", "height", "colors") or g[k] is None or (isinstance(g[k], str) and re.fullmatch(r"[A-Za-z0-9_./-]{1,64}", g[k])))}
 
 
+def _pixel_grid_rgba(g, scale, scanlines):
+    table = [bytes.fromhex(c[1:]) for c in g["colors"]]
+    prefix = b"\x00" if scanlines else b""
+    return b"".join((prefix + b"".join(table[i] * scale for i in row)) * scale
+                    for row in g["pixels"])
+
+
+def pixel_grid_rgba(grid: Any, scale: Any = 1, *, scanlines: bool = False) -> bytes:
+    """Expand palette indices to exact RGBA bytes; optionally prefix each row with PNG filter 0.
+
+    Preserve hidden RGB under alpha zero. This is a data transform, not a PNG
+    encoder or a renderer. The browser API has the existing UI's 1..16 scale bound.
+    """
+    g = pixel_grid_validate(grid)
+    _stu_need(_js_int(scale) and 1 <= scale <= 64, "倍率は1〜64です。")
+    if type(scanlines) is not bool:
+        raise ValueError("scanlines must be boolean")
+    return _pixel_grid_rgba(g, int(scale), scanlines)
+
+
 def pixel_grid_png(grid: Any, scale: Any = 1) -> bytes:
     """The grid as a PNG, each cell ``scale`` (1 to 64) pixels a side: 8-bit RGBA, no filter, the header (``pixel_grid_header``) as a
     ``tEXt`` chunk after IHDR, the way the page writes it. The same grid and scale always give the same bytes."""
     g = pixel_grid_validate(grid)
     _stu_need(_js_int(scale) and 1 <= scale <= 64, "倍率は1〜64です。")
     scale = int(scale)
-    table = [bytes.fromhex(c[1:]) for c in g["colors"]]
-    rgba = b"".join(b"".join(table[i] * scale for i in row) * scale for row in g["pixels"])
+    rgba = _pixel_grid_rgba(g, scale, False)
     png = _rgba_png(g["width"] * scale, g["height"] * scale, rgba, compression=9)
     text = b"tEXt" + b"ironmate\x00" + js_json(pixel_grid_header(g)).encode("ascii")
     return png[:33] + struct.pack(">I", len(text) - 4) + text + struct.pack(">I", zlib.crc32(text)) + png[33:]
@@ -25327,6 +25346,20 @@ export function pixelGridSvg(value,scale=1){
  const cells=[];
  g.pixels.forEach((row,y)=>row.forEach((i,x)=>{const c=g.colors[i],a=parseInt(c.slice(7),16)/255;if(a)cells.push(`<rect x="${x}" y="${y}" width="1" height="1" fill="${c.slice(0,7)}" fill-opacity="${a}"/>`)}));
  return`<svg xmlns="http://www.w3.org/2000/svg" width="${g.width*scale}" height="${g.height*scale}" viewBox="0 0 ${g.width} ${g.height}" shape-rendering="crispEdges">${cells.join("")}</svg>`}
+export function pixelGridRGBA(value,scale=1,scanlines=false){
+ const g=pixelGridValidate(value);
+ if(!Number.isInteger(scale)||scale<1||scale>16)throw new Error("倍率は1〜16です。");
+ if(typeof scanlines!=="boolean")throw new Error("scanlines must be boolean");
+ const table=g.colors.map(c=>Uint8Array.from([1,3,5,7],i=>parseInt(c.slice(i,i+2),16)));
+ const width=g.width*scale,height=g.height*scale,stride=width*4+Number(scanlines);
+ const out=new Uint8Array(height*stride);
+ let y=0;
+ for(const indices of g.pixels){
+  const row=new Uint8Array(stride);let at=Number(scanlines);
+  for(const i of indices)for(let k=0;k<scale;k++,at+=4)row.set(table[i],at);
+  for(let k=0;k<scale;k++,y++)out.set(row,y*stride)
+ }
+ return out}
 export function pixelGridHeader(value){
  const g=pixelGridValidate(value),always=["schema","width","height","colors"];
  return Object.fromEntries([...always,"mask","palette","effect","resampling"].filter(k=>Object.hasOwn(g,k)&&(always.includes(k)||g[k]===null||(typeof g[k]==="string"&&/^[A-Za-z0-9_./-]{1,64}$/.test(g[k])))).map(k=>[k,g[k]]))}
@@ -25396,16 +25429,7 @@ _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gr
     canvas.height = grid.height;
     const ctx = canvas.getContext("2d"),
       data = ctx.createImageData(grid.width, grid.height);
-    grid.pixels.forEach((row, y) =>
-      row.forEach((i, x) => {
-        const color = grid.colors[i];
-        for (let k = 0; k < 4; k++)
-          data.data[(y * grid.width + x) * 4 + k] = parseInt(
-            color.slice(1 + k * 2, 3 + k * 2),
-            16,
-          );
-      }),
-    );
+    data.data.set(C.rgba(grid));
     ctx.putImageData(data, 0, 0);
     // CSS scales the canvas; the backing pixels remain the original grid.
     $("width").value = grid.width;
@@ -25456,17 +25480,7 @@ _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gr
       throw Error(
         "PNG出力にはCompressionStream対応ブラウザが必要です。JSON / SVG保存を利用できます。",
       );
-    const bytes = new Uint8Array(height * (1 + 4 * width));
-    for (let y = 0; y < height; y++)
-      for (let x = 0; x < width; x++) {
-        const color =
-          g.colors[g.pixels[Math.floor(y / scale)][Math.floor(x / scale)]];
-        for (let k = 0; k < 4; k++)
-          bytes[y * (width * 4 + 1) + 1 + x * 4 + k] = parseInt(
-            color.slice(1 + 2 * k, 3 + 2 * k),
-            16,
-          );
-      }
+    const bytes = C.rgba(g, scale, true);
     const compressed = await new Response(
       new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate")),
     ).arrayBuffer();
@@ -27428,6 +27442,149 @@ def _index_page() -> str:
                           back="myon-bioinformatics/PySaiyanWeBoo")   # 🏠 first behind the 🚪 door
 
 
+# Publish the same scoped styles in the existing bundle; static page fragments still use
+# media_timeline_css() directly.
+_CSS["media-timeline.css"] = "@layer components{" + media_timeline_css() + "}"
+
+# The browser clones the existing renderer's structure; no second HTML renderer or clock.
+_MEDIA_TIMELINE_TEMPLATE = media_timeline_html(
+    [{"id": "track", "label": "track", "clips": [
+        {"id": "clip", "label": "clip", "start_us": 0, "duration_us": 1}]}],
+    duration_us=1,
+)
+_JS["media-timeline.js"] = (
+    f"const MAX_US = {MEDIA_MAX_US}, MAX_CLIPS = {MEDIA_MAX_CLIPS};\n"
+    + "const TEMPLATE = " + json.dumps(_MEDIA_TIMELINE_TEMPLATE, ensure_ascii=True) + ";\n"
+    + r"""
+// The DOM template comes from media_timeline_html; this module only binds observed time and changing clip data.
+export function secondsToMediaUs(seconds) {
+  const us = Math.round(seconds * 1e6);
+  if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0 || !Number.isSafeInteger(us))
+    throw new RangeError("invalid media seconds");
+  return us;
+}
+const integer = (value, min, max) => {
+  if (!Number.isSafeInteger(value) || value < min || value > max) throw new RangeError("invalid media time");
+  return value;
+};
+const identifier = value => {
+  if (typeof value !== "string" || value.length > 80 || !/^[A-Za-z][A-Za-z0-9_-]*(?![\s\S])/.test(value))
+    throw new Error("invalid media id");
+  return value;
+};
+const labelText = value => {
+  if (typeof value !== "string" || !value.trim() || [...value].length > 120 || /[\x00-\x08\x0b-\x1f]/.test(value) ||
+      [...value].some(c => c.length === 1 && c.charCodeAt(0) >= 0xd800 && c.charCodeAt(0) <= 0xdfff))
+    throw new Error("invalid media label");
+  return value;
+};
+const fields = (value, keys) => value && typeof value === "object" && Object.keys(value).sort().join(",") === keys;
+export function mediaTimelineSpec(tracks, duration_us) {
+  integer(duration_us, 1, MAX_US);
+  if (!Array.isArray(tracks) || tracks.length < 1 || tracks.length > 16) throw new Error("timeline needs 1..16 tracks");
+  const ids = new Set();
+  let count = 0;
+  return {duration_us, tracks: tracks.map(track => {
+    if (!fields(track, "clips,id,label")) throw new Error("track needs id, label, clips");
+    const id = identifier(track.id), label = labelText(track.label), clipIds = new Set();
+    if (ids.has(id)) throw new Error("duplicate media track");
+    ids.add(id);
+    if (!Array.isArray(track.clips) || (count += track.clips.length) > MAX_CLIPS) throw new Error("timeline clip limit");
+    const clips = track.clips.map(clip => {
+      if (!fields(clip, "duration_us,id,label,start_us")) throw new Error("clip needs id, label, start_us, duration_us");
+      const id = identifier(clip.id), label = labelText(clip.label), start_us = integer(clip.start_us, 0, duration_us - 1);
+      if (clipIds.has(id)) throw new Error("duplicate media clip");
+      clipIds.add(id);
+      return {id, label, start_us, duration_us: integer(clip.duration_us, 1, duration_us - start_us)};
+    }).sort((a, b) => a.start_us - b.start_us);
+    let end = 0;
+    for (const clip of clips) {
+      if (clip.start_us < end) throw new Error("overlapping clips need separate tracks");
+      end = clip.start_us + clip.duration_us;
+    }
+    return {id, label, clips};
+  })};
+}
+export function mediaAudioTrack(plan, {id = "audio", label = "音符"} = {}) {
+  if (!Array.isArray(plan) || plan.length > MAX_CLIPS) throw new Error("invalid note plan");
+  const clips = plan.map((note, i) => ({id: `note-${i}`,
+    label: typeof note.note === "number" && Number.isFinite(note.note) && note.note > 0
+      ? `${Number(note.note.toFixed(3))} Hz` : note.note,
+    start_us: note.start_us, duration_us: note.duration_us}));
+  return mediaTimelineSpec([{id, label, clips}], MAX_US).tracks[0];
+}
+export function mediaDurationUs(tracks) {
+  return tracks.reduce((end, track) => track.clips.reduce((last, clip) => Math.max(last, clip.start_us + clip.duration_us), end), 0);
+}
+export function mediaSpanTrack(labels, starts, duration_us, {id = "sections", label = "区間"} = {}) {
+  integer(duration_us, 1, MAX_US);
+  if (!Array.isArray(labels) || !Array.isArray(starts) || labels.length !== starts.length || labels.length > MAX_CLIPS)
+    throw new Error("invalid media spans");
+  const points = starts.map(value => integer(value, 0, duration_us - 1));
+  const clips = labels.map((name, i) => ({id: `span-${i}`, label: name, start_us: points[i],
+    duration_us: (points[i + 1] ?? duration_us) - points[i]}));
+  return mediaTimelineSpec([{id, label, clips}], duration_us).tracks[0];
+}
+export function createMediaTimeline(host) {
+  const template = host.ownerDocument.createElement("template");
+  template.innerHTML = TEMPLATE; // trusted, escaped PSWB-generated HTML; never interpolate caller text here
+  const prototype = template.content.firstElementChild;
+  let figure = null, duration = 0;
+  const pct = (value, total) => `${value * 100 / total}%`;
+  const sec = value => String(value / 1e6);
+  return {
+    render(tracks, duration_us, {label = "タイムライン"} = {}) {
+      const spec = mediaTimelineSpec(tracks, duration_us);
+      const next = prototype.cloneNode(true);
+      next.querySelector("figcaption").textContent = labelText(label);
+      next.dataset.durationUs = String(spec.duration_us);
+      next.querySelector(".ui-media-axis span:last-child").textContent = `${sec(spec.duration_us)} s`;
+      const trackTemplate = next.querySelector(".ui-media-track");
+      const clipTemplate = trackTemplate.querySelector(".ui-media-clip").cloneNode(true);
+      trackTemplate.remove();
+      for (const track of spec.tracks) {
+        const row = trackTemplate.cloneNode(true), lane = row.querySelector(".ui-media-lane");
+        row.dataset.track = track.id;
+        row.querySelector(".ui-media-label").textContent = track.label;
+        lane.setAttribute("aria-label", track.label);
+        lane.replaceChildren(...track.clips.map(clip => {
+          const item = clipTemplate.cloneNode(true);
+          const description = `${clip.label}: ${sec(clip.start_us)}–${sec(clip.start_us + clip.duration_us)} s`;
+          item.dataset.clip = clip.id;
+          item.dataset.startUs = String(clip.start_us);
+          item.dataset.durationUs = String(clip.duration_us);
+          item.textContent = clip.label;
+          item.title = description;
+          item.setAttribute("aria-label", description);
+          item.style.left = pct(clip.start_us, spec.duration_us);
+          item.style.width = pct(clip.duration_us, spec.duration_us);
+          return item;
+        }));
+        next.append(row);
+      }
+      host.replaceChildren(next);
+      figure = next;
+      duration = spec.duration_us;
+      host.hidden = false;
+    },
+    position(position_us) {
+      if (!figure) return;
+      const value = position_us === null ? 0 : Math.min(integer(position_us, 0, Number.MAX_SAFE_INTEGER), duration);
+      figure.dataset.positionUs = String(value);
+      figure.style.setProperty("--ui-media-position", pct(value, duration));
+    },
+    clear() {
+      host.replaceChildren();
+      host.hidden = true;
+      figure = null;
+      duration = 0;
+    },
+  };
+}
+"""
+)
+
+
 def js_modules() -> dict[str, str]:
     """Every browser module by file name (ui.js, controls.js, collection.js, navigation.js, repository-diagnostics.js, gif.js, curl.js, theme.js, shelf.js, door.js, source.js, composition.js, coordinates.js, dial.js, pager.js, scroll.js, gaze-avatar.js)."""
     return {**_JS, "dial.js": DIAL_JS, "pager.js": PAGER_JS, "gaze-avatar.js": GAZE_AVATAR_JS}
@@ -28187,7 +28344,9 @@ def workbench_static_assets():
     controls = "".join(_workbench_classic(name) for name in modules)
     runtime = ("/* ⬇️ pysaiyanweboo */\n(() => {\n" + controls
                + "globalThis.PySaiyanWeBoo = { pagerSet, pagerIndex, bindLabels, bindToolbar };\n})();\n/* ⬆️ pysaiyanweboo */\n")
-    script = "\n".join((_workbench_classic("pixel-editor.js"), _WORKBENCH_TOOLS_JS, runtime, _WORKBENCH_SLIDES_JS))
+    pixel_grid = ("const WorkbenchPixelGrid = (() => {\n" + _workbench_classic("pixel-grid.js")
+                  + "return {canonical:pixelGridValidate,resize:pixelGridResize,svg:pixelGridSvg,rgba:pixelGridRGBA,base64Length,pngHeader:pixelGridHeader,pngChunk};\n})();\n")
+    script = "\n".join((pixel_grid, _workbench_classic("pixel-editor.js"), _WORKBENCH_TOOLS_JS, runtime, _WORKBENCH_SLIDES_JS))
     return {"studio.js": script.encode(), "style.css": workbench_css().encode()}
 
 
@@ -28210,7 +28369,7 @@ function save(name, data, type) {
 if (typeof document !== "undefined" && document.getElementById("pixel-editor")) (function () {
 "use strict";
   const $ = (id) => document.getElementById(id);
-  const C = IronmateTools;
+  const C = WorkbenchPixelGrid;
   const status = (text, error = false) => {
     const output = $("pixel-status");
     output.textContent = text;
