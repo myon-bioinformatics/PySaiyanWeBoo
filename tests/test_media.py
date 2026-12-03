@@ -1230,3 +1230,32 @@ def test_gif_zoom_goes_in_toward_the_anchor_and_stays_on_the_real_clock():
         assert Image.open(io.BytesIO(camera.shots[-1][1])).convert("RGB").getpixel((20, 20)) == (255, 0, 0), anchor
     with pytest.raises(ValueError):
         pysaiyanweboo.GifCamera(Page()).zoom(anchor="x")
+
+
+def test_pixel_grid_rgba_reuses_exact_palette_bytes_for_preview_and_png():
+    grid = {"schema": ui.PIXEL_GRID_SCHEMA, "width": 2, "height": 2,
+            "colors": ["#AABBCC00", "#12345680", "#010203FF"], "pixels": [[0, 1], [2, 0]]}
+    pixels = bytes.fromhex("AABBCC0012345680010203FFAABBCC00")
+    assert ui.pixel_grid_rgba(grid) == pixels
+    expected = b"".join((b"".join(bytes.fromhex(grid["colors"][i][1:]) * 2 for i in row)) * 2
+                        for row in grid["pixels"])
+    assert ui.pixel_grid_rgba(grid, 2) == expected
+    assert ui.pixel_grid_rgba(grid, 2, scanlines=True) == b"".join(
+        b"\x00" + expected[i:i+16] for i in range(0, len(expected), 16))
+    assert ui.studio_png_decode(ui.pixel_grid_png(grid, 2)) == (4, 4, expected)
+    assert grid["pixels"] == [[0, 1], [2, 0]]
+    for scale in (0, 65, True, 1.5):
+        with pytest.raises(ValueError):
+            ui.pixel_grid_rgba(grid, scale)
+    with pytest.raises(ValueError):
+        ui.pixel_grid_rgba(grid, scanlines=1)
+    node26() or pytest.skip("run_node requires Node 26+")
+    script = r"""const P=require('./js/pixel-grid.js'),g=JSON.parse(process.argv[2]);
+const error=f=>{try{f();return false}catch(e){return true}};
+console.log(JSON.stringify({plain:Array.from(P.pixelGridRGBA(g)),scaled:Array.from(P.pixelGridRGBA(g,2)),
+ scan:Array.from(P.pixelGridRGBA(g,2,true)),bad:[error(()=>P.pixelGridRGBA(g,17)),error(()=>P.pixelGridRGBA(g,1,1))]}))"""
+    out = json.loads(node_js(script, json.dumps(grid)).stdout)
+    assert bytes(out["plain"]) == pixels
+    assert bytes(out["scaled"]) == expected
+    assert bytes(out["scan"]) == ui.pixel_grid_rgba(grid, 2, scanlines=True)
+    assert out["bad"] == [True, True]
