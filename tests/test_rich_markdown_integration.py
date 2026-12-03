@@ -29,6 +29,8 @@ import dragowing as dw
 import markdown as md
 import pysaiyanweboo as ui
 import queryu
+import queryulib
+from queryulib import diagram_records, task_queue
 from blueprobe import HtmlTree
 import blueprobe
 import xprobe
@@ -42,6 +44,9 @@ for module, name, filename in ((aa, "ascii_artist", "ascii_artist.py"),
                                (dw, "DRAgoWing", "dragowing.py"),
                                (md, "markdown", "markdown.py"),
                                (queryu, "QueRyu", "queryu.py"),
+                               (queryulib, "QueRyu", "queryulib/__init__.py"),
+                               (diagram_records, "QueRyu", "queryulib/diagram_records.py"),
+                               (task_queue, "QueRyu", "queryulib/task_queue.py"),
                                (blueprobe, "BlueProbe", "blueprobe.py"),
                                (xprobe, "xprobe", "xprobe.py"),
                                (yourself, "yourself", "yourself.py"),
@@ -137,12 +142,13 @@ def observe_static(page):
             (y, x, v, colors[y][x]) for y, row in enumerate(matrix) for x, v in enumerate(row)]
     assert "A ≈ UᵣΣᵣVᵣᵀ" in panel[0].text()
     diagrams = tree.css("figure.ascii-artist-card-diagram")
-    assert len(diagrams) == 1
-    assert [n.attributes["data-diagram-node"] for n in tree.css(
-        "figure.ascii-artist-card-diagram [data-diagram-node]")] == [
+    assert len(diagrams) == 3
+    diagram_nodes = tree.css("figure.ascii-artist-card-diagram [data-diagram-node]")
+    assert [n.attributes["data-diagram-node"] for n in diagram_nodes[:9]] == [
             "form", "agent", "decision", "invite", "update",
             "model", "memory", "directory", "ticket"]
-    relations = tree.css("figure.ascii-artist-card-diagram [data-diagram-edge-source]")
+    all_relations = tree.css("figure.ascii-artist-card-diagram [data-diagram-edge-source]")
+    relations = all_relations[:8]
     observed = [(n.attributes["data-diagram-edge-source"],
                  n.attributes["data-diagram-edge-target"],
                  n.attributes["data-diagram-edge-style"]) for n in relations]
@@ -158,6 +164,47 @@ def observe_static(page):
     assert [n.attributes["data-diagram-arrow-target"] for n in tree.css(
         "figure.ascii-artist-card-diagram [data-diagram-arrow-target]")] == ["agent", "decision"]
     assert "実行成功や権限を示さない" in diagrams[0].text()
+
+    # Check the actual producer order and status, rather than generating
+    # expectations from the projected figure or inferring dependencies.
+    def fact(key):
+        return "fact-" + hashlib.sha256(key.encode("utf-8")).hexdigest()
+    available, unavailable, prior, untried = map(fact, (
+        "available", "unavailable", "prior", "untried"))
+    records = [
+        ("scope", "取得範囲", "neutral", ""),
+        (available, "available", "success", "observed | 今回取得"),
+        (unavailable, "unavailable", "warning", "unavailable | unresolved | 今回取得"),
+        (prior, "prior", "success", "observed | 引継ぎ観測"),
+        (untried, "untried", "neutral", "unattempted | unresolved | 未試行"),
+        ("stop", "取得停止（記録）", "neutral", "budget"),
+        ("task", "sample-task", "success", "status: succeeded | attempt 2"),
+        ("attempt-1", "attempt 1", "danger", "failed"),
+        ("attempt-2", "attempt 2", "success", "succeeded"),
+    ]
+    assert [(n.attributes["data-diagram-node"], n.attributes["aria-label"],
+             n.attributes["data-diagram-tone"]) for n in diagram_nodes[9:]] == [
+        (identity, label, tone) for identity, label, tone, _ in records]
+    for node, (_, _, _, note) in zip(diagram_nodes[9:], records):
+        assert note in node.text(), (note, node.text())
+    expected_relations = [
+        ("scope", available, "取得順"),
+        (available, unavailable, "取得順"),
+        ("scope", prior, "範囲内"),
+        ("scope", untried, "範囲内"),
+        ("scope", "stop", "停止理由"),
+        ("task", "attempt-1", "観測履歴"),
+        ("task", "attempt-2", "観測履歴"),
+    ]
+    assert [(n.attributes["data-diagram-edge-source"],
+             n.attributes["data-diagram-edge-target"],
+             n.attributes["data-diagram-edge-style"]) for n in all_relations[8:]] == [
+        (src, dst, "solid") for src, dst, _ in expected_relations]
+    for node, (_, _, label) in zip(all_relations[8:], expected_relations):
+        assert label in node.text()
+    assert "取得順は依存・真偽を意味しない" in diagrams[1].text()
+    assert "欠落・同時点の整合・再試行の許可は推論しない" in diagrams[2].text()
+    assert "record-hidden-" not in page
     assert len(tree.css("details .ui-tabs")) == 1
     assert tree.css("details table") and tree.css("main table")
     timeline = tree.css_first("figure.ui-media-timeline")
@@ -187,7 +234,8 @@ def observe_static(page):
     return {"charts": len(images), "progress": len(progress), "scripts": 0}
 
 assert observe_static(expected) == {"charts": 5, "progress": 1, "scripts": 0}
-assert len(HtmlTree(md.markdown_to_html(source)).css("code.language-ascii-figure")) == 5
+assert len(HtmlTree(md.markdown_to_html(source)).css("code.language-ascii-figure")) == 7
+assert "record-hidden-" not in source
 
 # Make the verification sensitive to real errors, not merely a passing positive
 # fixture. xprobe executes caller-defined expected failures; BlueProbe supplies
@@ -221,6 +269,23 @@ mutated_pages = [
      "raises": AssertionError},
     {"name": "missing-workflow-arrow", "value": changed_html(
         'data-diagram-arrow-target="decision"', 'data-diagram-arrow-removed="decision"'),
+     "raises": AssertionError},
+    {"name": "missing-queue-attempt", "value": changed_html(
+        'data-diagram-node="attempt-2"', 'data-diagram-node="attempt-9"'),
+     "raises": AssertionError},
+    {"name": "wrong-queue-history-edge", "value": changed_html(
+        'data-diagram-edge-source="task" data-diagram-edge-target="attempt-2"',
+        'data-diagram-edge-source="task" data-diagram-edge-target="attempt-1"'),
+     "raises": AssertionError},
+    {"name": "wrong-queue-state", "value": changed_html(
+        'data-diagram-node="attempt-1" data-diagram-kind="card" data-diagram-tone="danger"',
+        'data-diagram-node="attempt-1" data-diagram-kind="card" data-diagram-tone="success"'),
+     "raises": AssertionError},
+    {"name": "invented-acquisition-edge", "value": changed_html(
+        'data-diagram-edge-source="scope" data-diagram-edge-target="fact-' +
+        hashlib.sha256(b"untried").hexdigest() + '"',
+        'data-diagram-edge-source="stop" data-diagram-edge-target="fact-' +
+        hashlib.sha256(b"untried").hexdigest() + '"'),
      "raises": AssertionError},
     # The sample deliberately has five DRAgoWing figures. Remove exactly
     # one while asserting that the baseline still has all five, so a changed
@@ -312,6 +377,55 @@ with queryu.temporary_compressed(spool_limit=32, max_bytes=1 << 20) as cache:
     assert cache.sha256 == hashlib.sha256(source.encode("utf-8")).hexdigest()
     with cache.restore() as raw:
         assert render(raw.read().decode("utf-8")) == expected
+
+# Record snapshots are independent from the live SQLite queue. Store only
+# reviewed, validated presentation data, not payloads, tokens or raw reports.
+acquisition, before, after = api["sample_record_figures"]()
+with tempfile.TemporaryDirectory() as directory:
+    cache = cacherecycle.BinaryCache(Path(directory))
+    restored = []
+    for figure in (acquisition, before, after):
+        payload = json.dumps(figure, ensure_ascii=False, sort_keys=True,
+                             allow_nan=False, separators=(",", ":")).encode("utf-8")
+        key = hashlib.sha256(payload).hexdigest()
+        cache[key] = payload
+        raw = cache[key]
+        assert hashlib.sha256(raw).hexdigest() == key
+        assert b"record-hidden-" not in raw
+        record = aa.parse_figure_json(raw)
+        assert record == figure
+        assert render(aa.figure_markdown(record)) == render(aa.figure_markdown(figure))
+        restored.append(record)
+
+    # Same task and observation scope: no invented attempt or causal edge.
+    changes = aa.diagram_diff(restored[1], restored[2])
+    assert changes["nodes"] == {
+        "added": ["attempt-2"], "removed": [], "changed": ["task"],
+        "unchanged": ["attempt-1"]}
+    assert changes["edges"] == {
+        "added": [{"source": "task", "target": "attempt-2", "label": "観測履歴"}],
+        "removed": [], "changed": [],
+        "unchanged": [{"source": "task", "target": "attempt-1", "label": "観測履歴"}]}
+    assert changes["layout_changed"] and not changes["figure_fields_changed"]
+    assert not aa.diagram_diff(restored[2], restored[2])["layout_changed"]
+    comparison = aa.compare_diagram_figures(restored[1], restored[2],
+        title="同一タスクの履歴差分", before_label="再試行前", after_label="再試行後")
+    assert comparison["changes"] == changes
+    diff_tree = HtmlTree(render(aa.figure_markdown(comparison["figure"])))
+    assert len(diff_tree.css("figure.ascii-artist-card-diagram")) == 1
+    assert len(diff_tree.css("[data-diagram-edge-source]")) == 3
+    ids = comparison["node_ids"]
+    diff_nodes = {n.attributes["data-diagram-node"]: n
+                  for n in diff_tree.css("[data-diagram-node]")}
+    assert "attempt-2" not in ids["before"]
+    assert diff_nodes[ids["after"]["attempt-2"]].attributes["data-diagram-tone"] == "success"
+    assert diff_nodes[ids["before"]["task"]].attributes["data-diagram-tone"] == "warning"
+    assert diff_nodes[ids["after"]["task"]].attributes["data-diagram-tone"] == "warning"
+    assert not diff_tree.css("script")
+    (Path(directory) / (key + ".ccz")).write_bytes(b"corrupt")
+    receipt = xprobe.run_cases(lambda name: cache[name], [
+        {"name": "corrupt-diagram-record", "value": key, "raises": cacherecycle.IntegrityError}])
+    assert len(receipt["results"]) == 1 and receipt["passed"], receipt
 
 # One exact source array travels through structure, numeric packet and verified
 # cache. Separately, an explicitly accepted numerical approximation is restored
@@ -426,7 +540,7 @@ print(hashlib.sha256(expected.encode()).hexdigest())
         """Exercise the documented CLI with the same pinned real producers."""
         source_root = Path(SOURCES).resolve()
         python_path = os.pathsep.join([str(ROOT), *(str(source_root / name) for name in
-                                       ("ascii_artist", "markdown", "DRAgoWing", "PythDRagoras"))])
+                                       ("ascii_artist", "markdown", "DRAgoWing", "PythDRagoras", "QueRyu"))])
         env = dict(os.environ, PYTHONPATH=python_path)
         script = ROOT / "examples" / "rich_markdown.py"
 
@@ -459,7 +573,11 @@ assert len(tree.css("main figure.ui-flow")) == 1
 assert len(tree.css("main figure.ascii-artist-axis svg")) == 1
 assert len(tree.css("main figure.ascii-artist-grid rect")) == 27
 assert len(tree.css("main figure.ascii-artist-panel rect")) == 18
-assert len(tree.css("main figure.ascii-artist-card-diagram")) == 1
+assert len(tree.css("main figure.ascii-artist-card-diagram")) == 3
+assert len(tree.css('main [data-diagram-node="attempt-2"][data-diagram-tone="success"]')) == 1
+assert len(tree.css('main [data-diagram-node="attempt-1"][data-diagram-tone="danger"]')) == 1
+assert "取得順は依存・真偽を意味しない" in main[0].text()
+assert "record-hidden-" not in main[0].text()
 assert len(tree.css("main figure.ascii-artist-card-diagram [data-diagram-edge-style=dashed]")) == 4
 assert len(tree.css("main figure.ascii-artist-card-diagram [data-diagram-arrow-target]")) == 2
 progress = tree.css("main progress")
