@@ -28247,6 +28247,30 @@ def _workbench_classic(name):
     return script
 
 
+def workbench_pages(slide_shell, presets):
+    """Render HTML using inert JSON and the workbench's separately distributed static assets."""
+    def script_data(name, value):
+        payload = json.dumps(value, separators=(",", ":")).replace("<", "\\u003c")
+        return f'<script type="application/json" id="{name}">{payload}</script>'
+
+    tag = '<script defer src="studio.js"></script>'       # 📽️ one page: the editor (the tools page beside it is retired)
+    data = script_data("workbench-shell", slide_shell) + script_data("workbench-presets", presets)
+    page = workbench_slides_html(workbench_parts())
+    return {"index.html": page.replace(tag, data + '<script defer src="model.js"></script>' + tag, 1).encode()}
+
+
+def workbench_static_assets():
+    """Build the distributable CSS and JavaScript in the provider repository."""
+    modules = dict.fromkeys(module for name in _WORKBENCH_COMPONENTS for module in COMPONENTS[name]["js"])
+    controls = "".join(_workbench_classic(name) for name in modules)
+    runtime = ("/* ⬇️ pysaiyanweboo */\n(() => {\n" + controls
+               + "globalThis.PySaiyanWeBoo = { pagerSet, pagerIndex, bindLabels, bindToolbar };\n})();\n/* ⬆️ pysaiyanweboo */\n")
+    pixel_grid = ("const WorkbenchPixelGrid = (() => {\n" + _workbench_classic("pixel-grid.js")
+                  + "return {canonical:pixelGridValidate,resize:pixelGridResize,svg:pixelGridSvg,rgba:pixelGridRGBA,base64Length,pngHeader:pixelGridHeader,pngChunk};\n})();\n")
+    script = "\n".join((pixel_grid, _workbench_classic("pixel-editor.js"), _WORKBENCH_TOOLS_JS, runtime, _WORKBENCH_SLIDES_JS))
+    return {"studio.js": script.encode(), "style.css": workbench_css().encode()}
+
+
 _WORKBENCH_TOOLS_JS = r"""function buildIronmateCatalog() {
   const [rows, catalog] = JSON.parse(document.getElementById("workbench-presets").textContent);
   for (const key of Object.keys(catalog.grids)) {
