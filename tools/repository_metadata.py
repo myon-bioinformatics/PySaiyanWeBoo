@@ -1,7 +1,7 @@
 """Local repository-metadata v1 producer and advisory tooling versions (stdlib only).
 
 ``repo-metadata`` writes the identity record; ``tooling`` prints observed versions (reported, never pinned or
-rejected). The probes sit under the historical ``canonical`` name so tests can patch shutil/subprocess.
+rejected).
 
 Replaces the former vendored ``gh_identity.py repo-metadata --format v1``
 invocation. Schema and JSON/JSONL identity path stay the Ironmate v1 contract.
@@ -243,11 +243,6 @@ def tool_versions(commands=(), *, include_python=False, timeout=5.0):
     return observed
 
 
-# Historical alias: tests patch canonical.shutil / canonical.subprocess /
-# canonical.tool_versions the same way they patched the old vendored module.
-canonical = sys.modules[__name__]
-
-
 def observe_package_version(distribution: str) -> str | None:
     try:
         value = importlib_metadata.version(distribution)
@@ -264,7 +259,7 @@ def collect() -> dict[str, object]:
     owners = list(RUNTIME_KEYS) + list(COMMANDS) + [key for key, _ in DISTRIBUTIONS]
     if len(owners) != len(set(owners)):
         raise ValueError("tooling keys must have exactly one canonical source")
-    observed = canonical.tool_versions(COMMANDS, include_python=True)
+    observed = tool_versions(COMMANDS, include_python=True)
     for key, distribution in DISTRIBUTIONS:
         value = observe_package_version(distribution)
         if value is not None:
@@ -297,8 +292,6 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if ns.output is not None:
         parser.error("--output is for tooling; use --output-dir for repository metadata")
-    if ns.format != "v1":  # pragma: no cover - argparse choices already enforce
-        raise SystemExit("only --format v1 is supported")
     if not ns.repository:
         raise SystemExit("--repository or GITHUB_REPOSITORY required")
     record = repository_metadata_v1(

@@ -81,7 +81,7 @@ def test_canonical_repository_metadata_and_separate_tooling(tmp_path, monkeypatc
         if include_python:
             observed["python"] = "1.2.3"
         return observed
-    monkeypatch.setattr(rm.canonical, "tool_versions", fake_tool_versions)
+    monkeypatch.setattr(rm, "tool_versions", fake_tool_versions)
     monkeypatch.setattr(rm, "observe_package_version", lambda _: "4.1.0")
     metadata = collect()
     assert set(metadata) == {"generated_at_utc", "runtime", "commands", "packages"}
@@ -97,9 +97,6 @@ def test_stagehand_v4_python_surface():
 # ═══ 🧳 portable tooling ══════════════════════════════════════════════════════════════════════════════════
 # Consumer projection, canonical ownership, and standalone JSON regressions.
 
-canonical = rm.canonical
-
-
 @pytest.mark.parametrize("partial", [False, True])
 def test_partial_or_empty_tooling_omits_unavailable_keys(monkeypatch, partial):
     monkeypatch.setattr(platform, "python_version", lambda: "3.12.8" if partial else "invalid")
@@ -112,8 +109,8 @@ def test_partial_or_empty_tooling_omits_unavailable_keys(monkeypatch, partial):
         assert argv[1:] == ["--version"]
         return SimpleNamespace(returncode=0, stdout="git version 2.45.1\n", stderr="")
 
-    monkeypatch.setattr(canonical.shutil, "which", lambda name: "git-fixture" if partial and name == "git" else None)
-    monkeypatch.setattr(canonical.subprocess, "run", run)
+    monkeypatch.setattr(rm.shutil, "which", lambda name: "git-fixture" if partial and name == "git" else None)
+    monkeypatch.setattr(rm.subprocess, "run", run)
 
     def package(name):
         if partial and name == "pytest":
@@ -141,7 +138,7 @@ def test_consumer_only_requests_allowlisted_observations(monkeypatch):
             observed["python"] = "3.12.8"
         return observed
 
-    monkeypatch.setattr(canonical, "tool_versions", tool_versions)
+    monkeypatch.setattr(rm, "tool_versions", tool_versions)
     monkeypatch.setattr(rm, "observe_package_version", lambda name: {"pytest": "9.0.0", "stagehand": "4.1.0"}[name])
     result = rm.collect()
     assert calls == [{"commands": rm.COMMANDS, "include_python": True}]
@@ -155,7 +152,7 @@ def test_duplicate_canonical_owners_fail_before_probing(monkeypatch, collision):
     def unexpected(*args, **kwargs):
         pytest.fail("collision must fail before observations")
 
-    monkeypatch.setattr(canonical, "tool_versions", unexpected)
+    monkeypatch.setattr(rm, "tool_versions", unexpected)
     monkeypatch.setattr(rm, "observe_package_version", unexpected)
     if collision == "duplicate-command":
         monkeypatch.setattr(rm, "COMMANDS", ("git", "git"))
@@ -191,7 +188,7 @@ def test_standalone_json_is_stdlib_only_and_does_not_need_checkout(tmp_path):
 @pytest.mark.parametrize("failure", ["nonzero", "malformed", "timeout", "oserror"])
 def test_failed_canonical_observations_are_omitted(monkeypatch, failure):
     monkeypatch.setattr(platform, "python_version", lambda: "3.12.8")
-    monkeypatch.setattr(canonical.shutil, "which", lambda name: name)
+    monkeypatch.setattr(rm.shutil, "which", lambda name: name)
 
     def run(argv, **kwargs):
         if failure == "timeout":
@@ -202,7 +199,7 @@ def test_failed_canonical_observations_are_omitted(monkeypatch, failure):
                                stdout="private malformed output" if failure == "malformed" else "git version 2.45.1",
                                stderr="")
 
-    monkeypatch.setattr(canonical.subprocess, "run", run)
+    monkeypatch.setattr(rm.subprocess, "run", run)
     monkeypatch.setattr(rm.importlib_metadata, "version", lambda _: "private malformed package")
     first = rm.collect()
     second = rm.collect()
@@ -498,14 +495,7 @@ def test_module_main_entrypoint(tmp_path):
          "--root", str(checkout)]),
         cwd=str(ROOT),
     )
-    # -m tools.repository_metadata may fail if tools is not a package; allow script path
-    if result.returncode != 0:
-        result = cli_args.run_cli(
-            ROOT / "tools/repository_metadata.py", "repo-metadata",
-            "--repository", "myon-bioinformatics/PySaiyanWeBoo",
-            "--root", checkout,
-        )
-        assert result.returncode == 0, result.stderr
+    assert result.returncode == 0, result.stderr
     assert "schema_version" in result.stdout
 
 
@@ -555,19 +545,19 @@ def test_tooling_probe_child_keeps_exit_status_with_junit(tmp_path):
     fixture = tmp_path / "test_probe.py"
     fixture.write_text('''
 import pytest
-from tools.repository_metadata import canonical
+from tools import repository_metadata as rm
 
 @pytest.fixture
 def unavailable(monkeypatch):
-    monkeypatch.setattr(canonical.shutil, "which", lambda _: None)
+    monkeypatch.setattr(rm.shutil, "which", lambda _: None)
 
 def test_unavailable_command(unavailable):
-    assert canonical.tool_versions(("git",), include_python=False) == {}
+    assert rm.tool_versions(("git",), include_python=False) == {}
 
 @pytest.mark.parametrize("command", ["PARAMETER_SENTINEL"], ids=["PARAMETER_SENTINEL"])
 def test_wrong_probe_expectation(unavailable, command):
     print("STDOUT_SENTINEL")
-    assert canonical.tool_versions(("git",), include_python=False) == "ASSERTION_SENTINEL", command
+    assert rm.tool_versions(("git",), include_python=False) == "ASSERTION_SENTINEL", command
 
 @pytest.fixture
 def broken_setup():
