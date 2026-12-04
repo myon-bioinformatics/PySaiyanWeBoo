@@ -131,7 +131,7 @@ run. The runner image can change between runs.
 ## Relative media timeline (music and video/GIF)
 
 The same static PSWB block now renders tracks and clips on one integer-microsecond
-time axis. `media_audio_track(studio_audio_plan(...))` projects the existing
+time axis. `media_audio_track(notes)` projects a caller-supplied integer-microsecond
 score; `media_frame_track(delays_ms, order=...)` uses the existing
 `gif_frame_order` and requested frame holds. Gaps, unequal clip durations,
 separate simultaneous tracks, and caller-provided playhead position are retained.
@@ -140,7 +140,8 @@ encoded GIF timing. A single track is non-overlapping; use separate tracks for
 simultaneous clips. No asset is opened or transmitted.
 
 ```python
-tracks = [ui.media_audio_track(ui.studio_audio_plan("A4 C5 D5 E5")),
+from ironlib.music_plan import studio_audio_plan  # Ironmate, pinned by the host
+tracks = [ui.media_audio_track(studio_audio_plan("A4 C5 D5 E5")),
           ui.media_frame_track([200, 300, 500])]
 block = {"type": "media-timeline", "tracks": tracks,
          "duration_us": 1_000_000, "position_us": 500_000}
