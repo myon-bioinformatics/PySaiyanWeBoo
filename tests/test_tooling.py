@@ -1520,7 +1520,9 @@ def test_one_locked_snapshot_and_one_product_suite_without_repository_writes():
     assert baseline.index(recreate[0]) < baseline.index(snapshot)
     download = next(i for i, s in enumerate(test) if s.get("name") == "Download verified vendor snapshot")
     verify = next(i for i, s in enumerate(test) if s.get("name") == "Verify vendor snapshot before pytest")
-    tests = [i for i, s in enumerate(test) if "pytest " in s.get("run", "")]
+    # Count the product command, not tooling metadata such as --distribution pytest.
+    tests = [i for i, s in enumerate(test)
+             if re.search(r"(?m)^\s*uv run (?:--locked )?--group stagehand pytest(?:\s|$)", s.get("run", ""))]
     assert len(tests) == 1 and download < verify < tests[0]
     assert test[download]["with"]["name"] == snapshot["with"]["name"]
     assert test[verify]["run"] == "python -S .vendor-sync-tools/vendor_sync.py check --manifest vendor.lock.json"
