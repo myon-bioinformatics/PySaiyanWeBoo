@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -119,9 +121,119 @@ def ui_evidence(command):
     return subprocess.run(args, cwd=ROOT, check=False).returncode
 
 
+
+def configure_webkit_apt():
+    """Retain the iPhone lane's bounded, official-mirror-only runner workaround."""
+    Path("/etc/apt/apt.conf.d/zzz-pswb-webkit-ci").write_text(
+        'Acquire::Retries "1";\nAcquire::http::Timeout "15";\n'
+        'Acquire::https::Timeout "15";\nAPT::Update::Error-Mode "any";\n',
+        encoding="utf-8",
+    )
+    mirrors = Path("/etc/apt/apt-mirrors.txt")
+    if mirrors.is_file():
+        original = mirrors.read_bytes()
+        entry = b"https://archive.ubuntu.com/ubuntu/\tpriority:"
+        lines = original.splitlines(keepends=True)
+        for index, line in enumerate(lines):
+            if line.startswith(entry) and line[len(entry):].strip().isdigit():
+                lines[index] = entry + b"0" + line[len(line.rstrip(b"\r\n")):]
+        updated = b"".join(lines)
+        if updated != original:
+            mirrors.write_bytes(updated)
+    subprocess.run(["apt-config", "dump", "Acquire::Retries", "Acquire::http::Timeout",
+                    "Acquire::https::Timeout", "APT::Update::Error-Mode"], check=True)
+
+
+def platform_tests():
+    names = os.environ["TESTS"].split()
+    if not names or not all(name.isidentifier() for name in names):
+        raise ValueError("expected declared platform unittest class names")
+    return subprocess.run(
+        ["uv", "run", "--locked", "--group", "gradio", "python", "-m", "unittest",
+         "-v", *("tests.integration.pages_browser." + name for name in names)],
+        cwd=ROOT, check=False,
+    ).returncode
+
+
+def platform_adapter_document():
+    """Use the existing PSWB adapter API and BTK's native adapter-set contract."""
+    import pysaiyanweboo as ui
+
+    return {"schema": "btk-platform-adapters/1", "adapters": {
+        name: ui.btk_adapter(name) for name in sorted(ui.BTK_ADAPTERS)
+    }}
+
+
+def platform_summary(source, destination, note):
+    result = subprocess.run(
+        [sys.executable, "-S", ".browser-test-kit/tools/platform_probe.py", "summary", str(source)],
+        cwd=ROOT, stdout=subprocess.PIPE, check=False,
+    )
+    destination.write_bytes(result.stdout)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with Path(summary).open("a", encoding="utf-8") as stream:
+            stream.write(note + "\n```text\n" + result.stdout.decode("utf-8", errors="replace") + "\n```\n")
+    return result.returncode
+
+
+def platform_probe():
+    """Delegate all adapter iteration, layout and click measurements to BTK."""
+    from support import serve_directory
+
+    platform = ROOT / "build/platform"
+    adapters = platform / "adapters"
+    results = platform / "app-results"
+    adapters.mkdir(parents=True, exist_ok=True)
+    results.mkdir(parents=True, exist_ok=True)
+    document = adapters / "adapter-set.json"
+    document.write_text(json.dumps(platform_adapter_document(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    browser, profile = os.environ["BROWSER"], os.environ["PROFILE"]
+    server, _ = serve_directory(ROOT / "build/site", port=8000)
+    try:
+        collect = subprocess.run(
+            ["uv", "run", "--locked", "--group", "gradio", "python",
+             ".browser-test-kit/tools/platform_probe.py", "collect",
+             "--browser", browser, "--profile", profile, "--adapter", str(document),
+             "--widths", "320", "384", "--width-step", "8", "--out", str(results),
+             "--evidence-dir", str(results / "{adapter}" / (os.environ["RUNNER_OS"] + "-" + browser + "-" + profile))],
+            cwd=ROOT, check=False,
+        )
+        summary = platform_summary(
+            results, platform / "summary.txt",
+            "Local example pages; Pixel and iPhone profiles are emulation, not devices; Playwright WebKit is not Safari.",
+        )
+        return 1 if collect.returncode or summary else 0
+    finally:
+        server.shutdown()
+        server.server_close()
+        server.thread.join()
+
+
+def platform_report():
+    matrix = ROOT / "matrix"
+    platform_summary(matrix / "dataset.json", matrix / "summary.txt",
+                     "Per-engine decode evidence: artifact platform-web-ui-matrix, collected/*/photo-evidence/*.json")
+    shutil.copytree(ROOT / "collected", matrix / "collected")
+
+
+def follow_main_check():
+    if not (ROOT / ".junit-tools/xprobe.py").is_file():
+        subprocess.run(
+            ["git", "clone", "--quiet", "--depth", "1", "--filter=blob:none", "--sparse",
+             "https://github.com/myon-bioinformatics/xprobe", ".junit-tools"],
+            cwd=ROOT, check=True,
+        )
+        subprocess.run(["git", "-C", ".junit-tools", "sparse-checkout", "set", "--no-cone", "/xprobe.py"],
+                       cwd=ROOT, check=True)
+    return subprocess.run(["uv", "run", "--locked", "pytest", "-q"], cwd=ROOT, check=False).returncode
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("rich-markdown", "capture-ui", "seal-ui", "check-ui", "probe-ui"))
+    parser.add_argument("command", choices=("rich-markdown", "capture-ui", "seal-ui", "check-ui", "probe-ui",
+                                            "configure-webkit-apt", "platform-tests", "platform-probe",
+                                            "platform-report", "follow-main-check"))
     parser.add_argument("--gh-identity", type=Path)
     args = parser.parse_args(argv)
     if args.command == "rich-markdown":
@@ -130,6 +242,16 @@ def main(argv=None):
         rich_markdown(args.gh_identity)
     elif args.command == "capture-ui":
         capture_ui()
+    elif args.command == "configure-webkit-apt":
+        configure_webkit_apt()
+    elif args.command == "platform-tests":
+        return platform_tests()
+    elif args.command == "platform-probe":
+        return platform_probe()
+    elif args.command == "platform-report":
+        platform_report()
+    elif args.command == "follow-main-check":
+        return follow_main_check()
     else:
         return ui_evidence(args.command)
     return 0

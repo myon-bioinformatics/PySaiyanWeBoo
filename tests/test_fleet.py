@@ -53,6 +53,11 @@ class CanonicalCI(unittest.TestCase):
         studio = (workflows / 'successor-studios.yml').read_text(encoding='utf-8')
         self.assertIn('nano_apt.py --list ci/apt-audio.txt --install --strict', studio)
         self.assertIn('pactl load-module module-native-protocol-tcp listen=127.0.0.1', studio)
+        platform = (workflows / 'platform-matrix.yml').read_text(encoding='utf-8')
+        self.assertIn('scripts/ci_checks.py install-playwright-deps', platform)
+        for command in ('configure-webkit-apt', 'platform-tests', 'platform-probe', 'platform-report', 'follow-main-check'):
+            self.assertIn('scripts/ci_checks.py ' + command, platform)
+        self.assertIn('needs: [lane, report, follow-main]', platform)
         self.assertIn('needs: [changes, python311-page-contract, resolve-vendor, tooling, vendor-locked, actionlint, python-result-parity]', text)
 
 
@@ -75,3 +80,22 @@ class CanonicalCI(unittest.TestCase):
             provider.git_blob_sha = lambda data: blob
             ci_checks.stage_rich_sources(root, provider, pins=(row,))
             self.assertEqual((root / repo / source).read_bytes(), b"incorrect")
+
+
+    def test_platform_adapter_set_and_declared_test_selection(self):
+        from scripts import ci_checks
+        import pysaiyanweboo as ui
+        from unittest.mock import patch
+        from types import SimpleNamespace
+
+        adapters = ci_checks.platform_adapter_document()
+        self.assertEqual(adapters["schema"], "btk-platform-adapters/1")
+        self.assertEqual(adapters["adapters"], {name: ui.btk_adapter(name) for name in sorted(ui.BTK_ADAPTERS)})
+        with patch.dict(ci_checks.os.environ, {"TESTS": "PhotoBrowserTests PhotoPageBrowserTests"}):
+            with patch.object(ci_checks.subprocess, "run", return_value=SimpleNamespace(returncode=7)) as run:
+                self.assertEqual(ci_checks.platform_tests(), 7)
+                self.assertEqual(run.call_args.args[0][-2:], [
+                    "tests.integration.pages_browser.PhotoBrowserTests", "tests.integration.pages_browser.PhotoPageBrowserTests"])
+        with patch.dict(ci_checks.os.environ, {"TESTS": "--help"}):
+            with self.assertRaises(ValueError):
+                ci_checks.platform_tests()
