@@ -16,13 +16,14 @@ set is checked against browser-test-kit's list by fixture, not by import.
 # browser-test-kit platform-apps artifacts -> BrowserTestKit sheet -> PSWB viewer
 python -S pysaiyanweboo.py --example flutter-pages > flutter-pages.json
 PYTHONPATH=../BrowserTestKit python -S -m btklib.app_comparison app-results --out matrix \
-  --adapters path/to/adapter-directory \
+  --adapters path/to/adapter-directory --page 'flutter-*' \
   --runners-json '["ubuntu-26.04","macos-latest","windows-latest"]' # use the actual capture adapter directory and planned OS list
 python -S tools/capture_matrix.py --pages flutter-pages.json \
   --report matrix/report.json > matrix/viewer.html
 ```
 
-BrowserTestKit joins the measured observations before publishing the report, including
+The viewer uses Flutter's representative pages; the explicit page filter belongs here,
+not in BrowserTestKit's generic default. BrowserTestKit joins the measured observations before publishing the report, including
 observations for missing screenshots. For screenshot-only input without measurements,
 use its `btklib.browser_matrix` command instead. The viewer never joins a second dataset.
 
