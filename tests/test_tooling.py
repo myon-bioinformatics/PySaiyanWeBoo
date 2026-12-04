@@ -1940,7 +1940,7 @@ def test_one_locked_snapshot_and_one_product_suite_without_repository_writes():
     assert evidence["if"] == "always()" and evidence["with"]["name"] == "vendor-lock-py3.15"
     for upload in (snapshot, evidence):
         assert upload["with"]["if-no-files-found"] == "error"
-        assert upload["with"]["retention-days"] == 14
+        assert int(upload["with"]["retention-days"]) == 14
     for job in (locked, tooling):
         assert "continue-on-error" not in job
         pins = [s["with"]["ref"] for s in job["steps"]
