@@ -12,6 +12,26 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+
+_cli_spec = importlib.util.spec_from_file_location("pswb_ci_cli_args", ROOT / "vendor/cli_args.py")
+_cli_args = importlib.util.module_from_spec(_cli_spec)
+sys.modules[_cli_spec.name] = _cli_args
+_cli_spec.loader.exec_module(_cli_args)
+
+
+def _run(argv: list[str], *, cwd: Path | None = None, env: dict[str, str] | None = None,
+         check: bool = True) -> _cli_args.CommandResult:
+    res = _cli_args.run_command(_cli_args.Command(argv), cwd=cwd, env=env)
+    if check and res.returncode != 0:
+        raise subprocess.CalledProcessError(
+            res.returncode if res.returncode is not None else 1,
+            argv,
+            res.stdout,
+            res.stderr,
+        )
+    return res
+
+
 RICH_MARKDOWN_PINS = (
     ("ascii_artist", "fd3e60c8b65e0815e6b0577d5f5d809a28e69129", "ascii_artist.py", "68e8d49842d2f7e1895efa459c9705218e94a746"),
     ("markdown", "18048711e0df3cffdac8494b8f7519e08a86aece", "markdown.py", "d12170f471328409f59947971d111a35b2227d9e"),
@@ -62,11 +82,11 @@ def rich_markdown():
             env = dict(os.environ, RICH_MARKDOWN_SOURCE_ROOT=str(sources),
                        RICH_MARKDOWN_EVIDENCE_DIR=str(evidence),
                        RICH_MARKDOWN_EXPECTED_PYTHON=version)
-            subprocess.run(
+            _run(
                 ["uv", "run", "--no-project", "--python", version, "python", "-S",
                  "-m", "unittest", "discover", "-s", "tests", "-p",
                  "test_rich_markdown_integration.py", "-v"],
-                cwd=ROOT, env=env, check=True,
+                cwd=ROOT, env=env,
             )
             if not destination.is_file() or not destination.stat().st_size:
                 raise ValueError(f"missing runtime evidence: {destination}")
@@ -92,10 +112,10 @@ def capture_ui():
     server, origin = serve_directory(ROOT / "build/site", port=8000)
     try:
         for route, filename, viewport in UI_CAPTURES:
-            subprocess.run(
+            _run(
                 ["npx", "playwright", "screenshot", "--browser=chromium",
                  "--viewport-size=" + viewport, origin + "/" + route,
-                 str(UI_EVIDENCE / filename)], cwd=ROOT, check=True,
+                 str(UI_EVIDENCE / filename)], cwd=ROOT,
             )
     finally:
         server.shutdown()
@@ -118,7 +138,8 @@ def ui_evidence(command):
         args.extend(("--project", "chromium", "--stage", os.environ["CAPTURE_STAGE"]))
     else:
         args.extend(("--expect", "chromium"))
-    return subprocess.run(args, cwd=ROOT, check=False).returncode
+    res = _run(args, cwd=ROOT, check=False)
+    return int(res.returncode if res.returncode is not None else 1)
 
 
 
@@ -140,19 +161,20 @@ def configure_webkit_apt():
         updated = b"".join(lines)
         if updated != original:
             mirrors.write_bytes(updated)
-    subprocess.run(["apt-config", "dump", "Acquire::Retries", "Acquire::http::Timeout",
-                    "Acquire::https::Timeout", "APT::Update::Error-Mode"], check=True)
+    _run(["apt-config", "dump", "Acquire::Retries", "Acquire::http::Timeout",
+          "Acquire::https::Timeout", "APT::Update::Error-Mode"])
 
 
 def platform_tests():
     names = os.environ["TESTS"].split()
     if not names or not all(name.isidentifier() for name in names):
         raise ValueError("expected declared platform unittest class names")
-    return subprocess.run(
+    res = _run(
         ["uv", "run", "--locked", "--group", "gradio", "python", "-m", "unittest",
          "-v", *("tests.integration.pages_browser." + name for name in names)],
         cwd=ROOT, check=False,
-    ).returncode
+    )
+    return int(res.returncode if res.returncode is not None else 1)
 
 
 def platform_adapter_document():
@@ -165,17 +187,17 @@ def platform_adapter_document():
 
 
 def platform_summary(source, destination, note):
-    result = subprocess.run(
+    result = _run(
         [sys.executable, "-S", "-m", "btklib.platform_probe", "summary", str(source)],
         cwd=ROOT, env={**os.environ, "PYTHONPATH": str(ROOT / ".browser-test-kit")},
-        stdout=subprocess.PIPE, check=False,
+        check=False,
     )
-    destination.write_bytes(result.stdout)
+    destination.write_text(result.stdout, encoding="utf-8")
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with Path(summary).open("a", encoding="utf-8") as stream:
-            stream.write(note + "\n```text\n" + result.stdout.decode("utf-8", errors="replace") + "\n```\n")
-    return result.returncode
+            stream.write(note + "\n```text\n" + result.stdout + "\n```\n")
+    return int(result.returncode if result.returncode is not None else 1)
 
 
 def platform_probe():
@@ -192,7 +214,7 @@ def platform_probe():
     browser, profile = os.environ["BROWSER"], os.environ["PROFILE"]
     server, _ = serve_directory(ROOT / "build/site", port=8000)
     try:
-        collect = subprocess.run(
+        collect = _run(
             ["uv", "run", "--locked", "--group", "gradio", "python",
              "-m", "btklib.platform_probe", "collect",
              "--browser", browser, "--profile", profile, "--adapter", str(document),
@@ -220,14 +242,14 @@ def platform_report():
 
 def follow_main_check():
     if not (ROOT / ".junit-tools/xprobe.py").is_file():
-        subprocess.run(
+        _run(
             ["git", "clone", "--quiet", "--depth", "1", "--filter=blob:none", "--sparse",
              "https://github.com/myon-bioinformatics/xprobe", ".junit-tools"],
-            cwd=ROOT, check=True,
+            cwd=ROOT,
         )
-        subprocess.run(["git", "-C", ".junit-tools", "sparse-checkout", "set", "--no-cone", "/xprobe.py"],
-                       cwd=ROOT, check=True)
-    return subprocess.run(["uv", "run", "--locked", "pytest", "-q"], cwd=ROOT, check=False).returncode
+        _run(["git", "-C", ".junit-tools", "sparse-checkout", "set", "--no-cone", "/xprobe.py"], cwd=ROOT)
+    res = _run(["uv", "run", "--locked", "pytest", "-q"], cwd=ROOT, check=False)
+    return int(res.returncode if res.returncode is not None else 1)
 
 
 def main(argv=None):

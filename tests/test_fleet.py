@@ -96,9 +96,13 @@ class CanonicalCI(unittest.TestCase):
         self.assertEqual(adapters["schema"], "btk-platform-adapters/1")
         self.assertEqual(adapters["adapters"], {name: ui.btk_adapter(name) for name in sorted(ui.BTK_ADAPTERS)})
         with patch.dict(ci_checks.os.environ, {"TESTS": "PhotoBrowserTests PhotoPageBrowserTests"}):
-            with patch.object(ci_checks.subprocess, "run", return_value=SimpleNamespace(returncode=7)) as run:
+            with patch.object(
+                ci_checks._cli_args,
+                "run_command",
+                return_value=ci_checks._cli_args.CommandResult((), 7, "", "", True),
+            ) as run:
                 self.assertEqual(ci_checks.platform_tests(), 7)
-                self.assertEqual(run.call_args.args[0][-2:], [
+                self.assertEqual(list(run.call_args.args[0].argv[-2:]), [
                     "tests.integration.pages_browser.PhotoBrowserTests", "tests.integration.pages_browser.PhotoPageBrowserTests"])
         with patch.dict(ci_checks.os.environ, {"TESTS": "--help"}):
             with self.assertRaises(ValueError):
