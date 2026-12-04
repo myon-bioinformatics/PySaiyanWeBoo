@@ -5,6 +5,53 @@ import pysaiyanweboo as ui
 
 
 class PageFragmentTests(unittest.TestCase):
+    def test_revision_reuses_existing_component_and_styles(self):
+        block = {"type": "revision", "old": "scripts/<old>&.py", "new": "talklib/<new>&.py",
+                 "old_label": "削除 <旧>", "new_label": "追加 <新>", "id": "path-change"}
+        original = dict(block)
+        fragment = ui.page_fragment([block])
+        self.assertEqual(fragment, ui.revision_html(
+            block["old"], block["new"], old_label=block["old_label"],
+            new_label=block["new_label"], id=block["id"]))
+        self.assertEqual(fragment, ui.page_fence_html(json.dumps([block], ensure_ascii=False)))
+        self.assertIn("&lt;old&gt;&amp;", fragment)
+        self.assertIn("&lt;new&gt;&amp;", fragment)
+        self.assertIn("削除 &lt;旧&gt;", fragment)
+        self.assertNotIn("<old>", fragment)
+        self.assertEqual(block, original)
+        nested = [{"type": "card", "title": "移設差分", "blocks": [block]}]
+        self.assertIn(fragment, ui.page_fragment(nested))
+        full = ui.page_document({"schema": "pswb-page/1", "title": "差分", "blocks": nested})
+        self.assertIn(fragment, full)
+        for name in ("shared.css", "revision.css"):
+            self.assertIn(ui.css_source(name), ui.page_fragment_css(fragment))
+            self.assertIn(ui.css_source(name), full)
+            self.assertNotIn(ui.css_source(name), ui.page_fragment_css("<p>plain</p>"))
+        self.assertNotIn("<script", full)
+
+    def test_revision_empty_side_and_text_boundaries(self):
+        for old, new in (("", "追加"), ("削除", ""), ("旧" * 4000, "新" * 4000)):
+            with self.subTest(old_length=len(old), new_length=len(new)):
+                block = {"type": "revision", "old": old, "new": new}
+                self.assertEqual(ui.page_fragment([block]), ui.revision_html(old, new))
+        block = {"type": "revision", "old": "旧", "new": "新", "old_label": "削" * 100, "new_label": "追" * 100}
+        self.assertEqual(ui.page_fragment([block]), ui.revision_html(
+            "旧", "新", old_label=block["old_label"], new_label=block["new_label"]))
+
+    def test_revision_rejects_invalid_fields_and_duplicate_json(self):
+        base = {"type": "revision", "old": "旧", "new": "新"}
+        invalid = [base | {"unexpected": "value"}, base | {"id": "bad id"},
+                   {"type": "revision", "new": "新"}, {"type": "revision", "old": "旧"}]
+        for field in ("old", "new"):
+            invalid.extend(base | {field: value} for value in (None, 1, [], "x" * 4001, "\x00", "\ud800"))
+        for field in ("old_label", "new_label"):
+            invalid.extend(base | {field: value} for value in (None, 1, "", " ", "x" * 101, "\x00", "\ud800"))
+        for block in invalid:
+            with self.subTest(block=block), self.assertRaises(ValueError):
+                ui.page_fragment([block])
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            ui.page_fence_html('[{"type":"revision","old":"a","old":"b","new":"c"}]')
+
     def test_browser_media_timeline_contract(self):
         from support import node26, node_js
         if not node26():

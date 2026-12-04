@@ -78,6 +78,51 @@ def sample_record_figures():
     return acquisition, before, after
 
 
+def report_samples_markdown():
+    """Three report patterns composed from existing owners; statuses are fixtures."""
+    checklist = aa.make_figure("checklist", title="部品ごとの状態一覧",
+        caption="表示確認用の固定例です。現在の実装・CI状態を示しません。",
+        sections=[{"heading": "機能拡張の担当", "items": [
+            {"label": name, "state": state, "note": note} for name, state, note in (
+                ("xprobe", "done", "配置・依存関係の変異と異常検出"),
+                ("cli_args", "done", "実行環境・引数・入出力の制御"),
+                ("NagoyAction", "done", "宣言型CI・横断検査"),
+                ("Err-o-RoadRunner", "todo", "密結合による失敗の分類"),
+                ("gh_identity", "todo", "検査対象・提供元のSHA管理"),
+                ("CaChereCyCle", "todo", "キャッシュ有無による動作差の検査"),
+                ("BrowserTestKit", "todo", "配信先・相対URL・Worker配置の変異検査"),
+                ("BlueProbe", "todo", "HTML・DOM・資産参照の結合検査"),
+            )
+        ]}])
+    changes = [{"type": "card", "title": name, "blocks": [
+        {"type": "revision", "id": "report-change-" + str(index),
+         "old": "− scripts/" + name, "new": "+ talklib/" + name,
+         "old_label": "削除", "new_label": "追加"},
+    ]} for index, name in enumerate(("bracket_chunk.py", "bracket_roles.py"), 1)]
+    changes.append({"type": "text", "text": "移設を説明する作図例です。元と先の文字列をそのまま表示します。"})
+    comparison = aa.make_figure("diagram", title="呼び出し口の整理（概念図）",
+        layout="cards", appearance="tinted", connections="lines",
+        nodes=[
+            {"id": "report-before", "label": "従来の入口",
+             "rows": [["report-callable", "report-removed"]]},
+            {"id": "report-callable", "label": "汎用 callable"},
+            {"id": "report-removed", "label": "generate_light 互換", "note": "削除",
+             "icon": "−", "tone": "danger"},
+            {"id": "report-after", "label": "統合後",
+             "rows": [["report-entry"], ["report-render"]]},
+            {"id": "report-entry", "label": "汎用 callable のみ", "tone": "success"},
+            {"id": "report-render", "label": "ASCII描画・出力整形"},
+        ], rows=[["report-before"], ["report-after"]],
+        edges=[{"source": "report-entry", "target": "report-render"}],
+        caption="変更前後の構成例。矢印は明示した接続だけを表します。")
+    return "\n\n".join((
+        "## 状態一覧・差分・変更前後の作図例",
+        aa.figure_markdown(checklist),
+        md.code_block(json.dumps(changes, ensure_ascii=False), "pswb-blocks"),
+        aa.figure_markdown(comparison),
+    )) + "\n"
+
+
 def sample_markdown(*, interactive=False):
     """Illustrative data plus real offline producer records from fixture inputs."""
     acquisition, _, queue_history = sample_record_figures()
@@ -188,6 +233,7 @@ def sample_markdown(*, interactive=False):
         "## 通常のMarkdown", "| 項目 | 値 |\n| --- | ---: |\n| 成功 | 21 |",
         "計算例: **21 / 24 = 0.875**。",
         ui_fence(disclosure),
+        report_samples_markdown(),
     ]
     return "\n\n".join(part.rstrip("\n") for part in parts) + "\n"
 
