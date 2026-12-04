@@ -4,15 +4,14 @@ Inputs are JSON produced elsewhere; this tool only presents them with PSWB style
 
 - ``--pages``: ``pswb-flutter-pages/1`` (``python -S pysaiyanweboo.py --example flutter-pages``): route, emoji key,
   label, published URL and the browser-test-kit adapter id of each representative page;
-- ``--report``: BrowserTestKit ``btk-browser-matrix/1`` tiles and differences per page x environment;
-- ``--dataset`` (optional): browser-test-kit ``btk-platform-matrix/1``, for pass/fail and the
-  deployed build commit each environment saw.
+- ``--report``: BrowserTestKit ``btk-browser-matrix/1`` tiles and differences per page x environment,
+  with independent observations supplied by BrowserTestKit's app_comparison.
 
 The page links are a PSWB route table (``#/hub`` style), so the viewer works from
 ``file://`` and needs no JavaScript: CSS ``:target`` shows the chosen page.
 
     python -S tools/capture_matrix.py --pages flutter-pages.json --report matrix/report.json \
-        [--dataset app-matrix/dataset.json] --embed-css > matrix/viewer.html
+        > matrix/viewer.html
 """
 from __future__ import annotations
 
@@ -49,35 +48,13 @@ def _https(url):
     return url
 
 
-def _verdicts(dataset):
-    """Index legacy IDs and screenshot environment keys without the execution-mode suffix."""
-    out = {}
-    for record in (dataset or {}).get("records", []):
-        target, env = record.get("target") or {}, record.get("env") or {}
-        if not target.get("adapter"):
-            continue
-        keys = {env["id"]} if isinstance(env.get("id"), str) and env["id"] else set()
-        parts = (env.get("os"), env.get("channel") or env.get("browser"), env.get("profile"))
-        if all(isinstance(p, str) and p for p in parts):
-            keys.add("-".join(parts))
-        build = (target.get("provenance") or {}).get("value")
-        for name in keys:
-            key = (target["adapter"], name)
-            if key in out:
-                raise ValueError(f"ambiguous observations for {key}")
-            out[key] = (record.get("verdict"), build if isinstance(build, str) else None)
-    return out
-
-
-def _tile(report, cells, verdicts, adapter, env, tiles_base):
+def _tile(report, cells, missing, adapter, env, tiles_base):
     cell = cells.get((adapter, env))
-    verdict, build = verdicts.get((adapter, env), (None, None))
-    # app_comparison has already joined the exact screenshot cell to its observation.
-    observation = (cell or {}).get("observation")
-    if isinstance(observation, dict):
-        verdict = observation.get("verdict")
-        build = observation.get("build")
-        build = build if isinstance(build, str) else None
+    row = cell if cell is not None else missing.get((adapter, env))
+    # BrowserTestKit supplies the joined observation; an absent PNG is not a verdict.
+    observation = (row or {}).get("observation") or {}
+    verdict, build = observation.get("verdict"), observation.get("build")
+    build = build if isinstance(build, str) else None
     classes = []
     if cell is None:
         classes.append("is-missing")
@@ -100,7 +77,7 @@ def _tile(report, cells, verdicts, adapter, env, tiles_base):
     return f"<li{attr}>" + "<br>".join(lines) + "</li>"
 
 
-def viewer(pages, report, dataset=None, *, tiles_base=".", theme="github-like",
+def viewer(pages, report, *, tiles_base=".", theme="github-like",
            layouts=None, candidates=None):
     if theme not in THEMES:
         raise ValueError("unknown theme")
@@ -118,12 +95,12 @@ def viewer(pages, report, dataset=None, *, tiles_base=".", theme="github-like",
     if any(not isinstance(a, str) or not a for a in adapters) or len(set(adapters)) != len(adapters):
         raise ValueError("each page needs a distinct adapter id")
     cells = {(c["page"], c["env"]): c for c in report.get("cells", [])}
-    verdicts = _verdicts(dataset)
+    missing = {(c["page"], c["env"]): c for c in report.get("missing", [])}
     envs = report.get("envs", [])
     sections = []
     for row, entry, adapter in zip(rows, table, adapters):
         url = _https(row.get("url"))
-        tiles = "".join(_tile(report, cells, verdicts, adapter, env, tiles_base) for env in envs)
+        tiles = "".join(_tile(report, cells, missing, adapter, env, tiles_base) for env in envs)
         sections.append(
             f'<section id="{escape(entry["route"], quote=True)}" class="ui-panel">'
             f'<h2>{escape(entry["key"])} {escape(entry["label"] or adapter)}</h2>'
@@ -156,7 +133,6 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--pages", required=True)
     parser.add_argument("--report", required=True)
-    parser.add_argument("--dataset")
     parser.add_argument("--tiles-base", default=".", help="directory holding BrowserTestKit's tiles/, relative to the output")
     parser.add_argument("--theme", choices=THEMES, default="github-like")
     parser.add_argument("--layouts", help="pswb-layout-presets/1 (default: the layout-presets example)")
@@ -164,7 +140,6 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         output = viewer(_load(args.pages, "pswb-flutter-pages/1"), _load(args.report, REPORT_SCHEMA),
-                        _load(args.dataset, "btk-platform-matrix/1") if args.dataset else None,
                         tiles_base=args.tiles_base, theme=args.theme,
                         layouts=_load(args.layouts, "pswb-layout-presets/1") if args.layouts else None,
                         candidates=_load(args.candidates, "pswb-layout-candidates/1") if args.candidates else None)
