@@ -271,6 +271,19 @@ class PinnedAssetTests(unittest.TestCase):
             ui.main(['--sri', str(path) + '.missing'])
 
 
+def test_shared_js_rounding_and_music_timing():
+    import math
+
+    assert ui._math_round(math.nextafter(0.5, 0.0)) == 0
+    assert ui._math_round(0.5) == 1
+    assert ui._math_round(-1.5) == -1
+    assert ui.beat_micros(120) == 500_000
+    assert ui.subdivision_micros(120, 3) == 166_667
+    assert ui.duration_label(1_235_000) == "1.24 s"
+    assert ui.duration_label(499_500) == "500 ms"
+    assert ui.tap_tempo([0], 500_000)[1] == 120
+
+
 # ═══ 🖼️ pptx presentation ════════════════════════════════════════════════════════════════════════════════
 # PptxGenJS JSON slide specs and the line-plus-triangle arrow helper (stdlib only).
 
@@ -462,6 +475,38 @@ class PptxPresentationTests(unittest.TestCase):
         self.assertNotIn("auto", deck)
         self.assertTrue(_resolved(pptx_presentation({"slides": [{"items": []}]}, auto=True))["auto"])
         self.assertIn('nonce="nonce-1"', pptx_presentation({"slides": [{"items": []}]}, nonce="nonce-1"))
+
+    def test_common_pptx_style_contract_preserves_item_specific_options(self):
+        position = {"x": 0, "y": 0, "w": 2, "h": 1}
+        common = {"fontSize": 18, "fontFace": "Meiryo", "bold": True, "color": "#123abc",
+                  "align": "right", "fill": {"color": "#010203", "transparency": 12}}
+        expected = {**common, "color": "123ABC", "fill": {"color": "010203", "transparency": 12.0}}
+        line = {"color": "#445566", "width": 2}
+        text = {"kind": "text", "text": "A", **position,
+                "options": {**common, "italic": True, "valign": "middle", "margin": 0.25,
+                            "shape": "roundRect", "line": line}}
+        table = {"kind": "table", "rows": [[{"text": "B", "options": common}]], **position,
+                 "options": {**common, "valign": "middle", "margin": 0.25, "colW": [2]}}
+        shape = {"kind": "shape", "shape": "rect", **position,
+                 "options": {"fill": common["fill"], "line": line, "rectRadius": 0.2, "rotate": -45}}
+        items = _resolved(pptx_presentation({"slides": [{"items": [text, table, shape]}]}))["slides"][0]["items"]
+        for opts in (items[0]["options"], items[1]["options"], items[1]["rows"][0][0]["options"]):
+            self.assertEqual({key: opts[key] for key in expected}, expected)
+        self.assertEqual(items[0]["options"]["shape"], "roundRect")
+        self.assertEqual(items[1]["options"]["colW"], [2.0])
+        self.assertEqual(items[2]["options"]["fill"], expected["fill"])
+        self.assertEqual(items[0]["options"]["line"], items[2]["options"]["line"])
+        self.assertEqual(items[2]["options"]["rotate"], -45)
+        for bad in ({"fontSize": True}, {"align": "diagonal"}, {"fill": {"color": "invalid"}}):
+            for item in ({**text, "options": bad}, {**table, "options": bad},
+                         {**table, "rows": [[{"text": "B", "options": bad}]]}):
+                with self.subTest(bad=bad, kind=item["kind"]), self.assertRaises(ValueError):
+                    pptx_presentation({"slides": [{"items": [item]}]})
+        # Shared validation does not permit table/cell/shape-only fields in unrelated items.
+        for item in ({**text, "options": {"colW": 1}}, {**shape, "options": {"fontSize": 12}},
+                     {**table, "rows": [[{"text": "B", "options": {"valign": "middle"}}]]}):
+            with self.subTest(kind=item["kind"]), self.assertRaisesRegex(ValueError, "unknown"):
+                pptx_presentation({"slides": [{"items": [item]}]})
 
     def test_rejects_invalid_specs_and_builtin_arrows(self):
         with self.assertRaises(ValueError):

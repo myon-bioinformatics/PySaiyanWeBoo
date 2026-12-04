@@ -5224,6 +5224,38 @@ def _pptx_box(item: dict, *, label: str, require_height: bool = True) -> dict:
     return box
 
 
+def _pptx_style(options, raw, fields, *, label):
+    """Validate the selected style fields in the item's declared order."""
+    def choice(value, allowed, message):
+        if value not in allowed:
+            raise ValueError(message)
+        return value
+
+    def shape(value):
+        if not isinstance(value, str) or not _PPTX_SHAPE.fullmatch(value):
+            raise ValueError("text shape must be a shape name")
+        return value
+
+    validators = {
+        "fontSize": lambda v: _pptx_number(v, label="fontSize", minimum=1, maximum=256),
+        "fontFace": lambda v: _pptx_font_face(v, label="fontFace"),
+        "bold": lambda v: _pptx_bool(v, label="bold"),
+        "italic": lambda v: _pptx_bool(v, label="italic"),
+        "color": lambda v: _pptx_color(v, label=f"{label} color"),
+        "align": lambda v: choice(v, _PPTX_ALIGNS, "align must be left, center, right, or justify"),
+        "valign": lambda v: choice(v, _PPTX_VALIGNS, "valign must be top, middle, or bottom"),
+        "fill": lambda v: _pptx_fill(v, label=f"{label} fill"),
+        "line": lambda v: _pptx_line_style(v, label=f"{label} line"),
+        "shape": shape,
+        "margin": lambda v: _pptx_number(v, label="margin", minimum=0, maximum=5),
+        "rectRadius": lambda v: _pptx_number(v, label="rectRadius", minimum=0, maximum=1),
+        "rotate": lambda v: _pptx_number(v, label="rotate", minimum=-360, maximum=360),
+    }
+    for field in fields:
+        if field in raw:
+            options[field] = validators[field](raw[field])
+
+
 def _pptx_text_options(raw, position: dict) -> dict:
     options = dict(position)
     options["color"] = _PPTX_DEFAULT_COLOR
@@ -5235,36 +5267,9 @@ def _pptx_text_options(raw, position: dict) -> dict:
     if not isinstance(raw, dict):
         raise ValueError("text options must be a mapping")
     _pptx_reject_arrow_keys(raw, label="text options")
-    _pptx_unknown(raw, {"fontSize", "fontFace", "bold", "italic", "color", "align", "valign", "fill", "line", "shape", "margin"},
-                  label="text options")
-    if "fontSize" in raw:
-        options["fontSize"] = _pptx_number(raw["fontSize"], label="fontSize", minimum=1, maximum=256)
-    if "fontFace" in raw:
-        options["fontFace"] = _pptx_font_face(raw["fontFace"], label="fontFace")
-    if "bold" in raw:
-        options["bold"] = _pptx_bool(raw["bold"], label="bold")
-    if "italic" in raw:
-        options["italic"] = _pptx_bool(raw["italic"], label="italic")
-    if "color" in raw:
-        options["color"] = _pptx_color(raw["color"], label="text color")
-    if "align" in raw:
-        if raw["align"] not in _PPTX_ALIGNS:
-            raise ValueError("align must be left, center, right, or justify")
-        options["align"] = raw["align"]
-    if "valign" in raw:
-        if raw["valign"] not in _PPTX_VALIGNS:
-            raise ValueError("valign must be top, middle, or bottom")
-        options["valign"] = raw["valign"]
-    if "fill" in raw:
-        options["fill"] = _pptx_fill(raw["fill"], label="text fill")
-    if "line" in raw:
-        options["line"] = _pptx_line_style(raw["line"], label="text line")
-    if "shape" in raw:
-        if not isinstance(raw["shape"], str) or not _PPTX_SHAPE.fullmatch(raw["shape"]):
-            raise ValueError("text shape must be a shape name")
-        options["shape"] = raw["shape"]
-    if "margin" in raw:
-        options["margin"] = _pptx_number(raw["margin"], label="margin", minimum=0, maximum=5)
+    fields = ("fontSize", "fontFace", "bold", "italic", "color", "align", "valign", "fill", "line", "shape", "margin")
+    _pptx_unknown(raw, set(fields), label="text options")
+    _pptx_style(options, raw, fields, label="text")
     return options
 
 
@@ -5277,15 +5282,9 @@ def _pptx_shape_options(raw, position: dict) -> dict:
     if not isinstance(raw, dict):
         raise ValueError("shape options must be a mapping")
     _pptx_reject_arrow_keys(raw, label="shape options")
-    _pptx_unknown(raw, {"fill", "line", "rectRadius", "rotate"}, label="shape options")
-    if "fill" in raw:
-        options["fill"] = _pptx_fill(raw["fill"], label="shape fill")
-    if "line" in raw:
-        options["line"] = _pptx_line_style(raw["line"], label="shape line")
-    if "rectRadius" in raw:
-        options["rectRadius"] = _pptx_number(raw["rectRadius"], label="rectRadius", minimum=0, maximum=1)
-    if "rotate" in raw:
-        options["rotate"] = _pptx_number(raw["rotate"], label="rotate", minimum=-360, maximum=360)
+    fields = ("fill", "line", "rectRadius", "rotate")
+    _pptx_unknown(raw, set(fields), label="shape options")
+    _pptx_style(options, raw, fields, label="shape")
     return options
 
 
@@ -5302,21 +5301,9 @@ def _pptx_cell(cell, *, label: str, color: str, font_face: str, fill: dict) -> d
         return result
     if not isinstance(raw, dict):
         raise ValueError(f"{label} options must be a mapping")
-    _pptx_unknown(raw, {"bold", "color", "align", "fontSize", "fontFace", "fill"}, label=f"{label} options")
-    if "bold" in raw:
-        options["bold"] = _pptx_bool(raw["bold"], label="bold")
-    if "color" in raw:
-        options["color"] = _pptx_color(raw["color"], label="cell color")
-    if "align" in raw:
-        if raw["align"] not in _PPTX_ALIGNS:
-            raise ValueError("align must be left, center, right, or justify")
-        options["align"] = raw["align"]
-    if "fontSize" in raw:
-        options["fontSize"] = _pptx_number(raw["fontSize"], label="fontSize", minimum=1, maximum=256)
-    if "fontFace" in raw:
-        options["fontFace"] = _pptx_font_face(raw["fontFace"], label="fontFace")
-    if "fill" in raw:
-        options["fill"] = _pptx_fill(raw["fill"], label="cell fill")
+    fields = ("bold", "color", "align", "fontSize", "fontFace", "fill")
+    _pptx_unknown(raw, set(fields), label=f"{label} options")
+    _pptx_style(options, raw, fields, label="cell")
     return result
 
 
@@ -5330,8 +5317,8 @@ def _pptx_table_options(raw, position: dict, *, columns: int) -> dict:
         return options
     if not isinstance(raw, dict):
         raise ValueError("table options must be a mapping")
-    _pptx_unknown(raw, {"colW", "border", "fill", "fontSize", "fontFace", "color", "align", "valign", "bold", "margin"},
-                  label="table options")
+    fields = ("fill", "fontFace", "fontSize", "color", "align", "valign", "bold", "margin")
+    _pptx_unknown(raw, set(fields) | {"colW", "border"}, label="table options")
     if "colW" in raw:
         widths = raw["colW"]
         if isinstance(widths, bool) or isinstance(widths, (int, float)):
@@ -5351,26 +5338,7 @@ def _pptx_table_options(raw, position: dict, *, columns: int) -> dict:
             options["border"]["color"] = _pptx_color(border["color"], label="border color")
         if "pt" in border:
             options["border"]["pt"] = _pptx_positive(border["pt"], label="border pt")
-    if "fill" in raw:
-        options["fill"] = _pptx_fill(raw["fill"], label="table fill")
-    if "fontFace" in raw:
-        options["fontFace"] = _pptx_font_face(raw["fontFace"], label="fontFace")
-    if "fontSize" in raw:
-        options["fontSize"] = _pptx_number(raw["fontSize"], label="fontSize", minimum=1, maximum=256)
-    if "color" in raw:
-        options["color"] = _pptx_color(raw["color"], label="table color")
-    if "align" in raw:
-        if raw["align"] not in _PPTX_ALIGNS:
-            raise ValueError("align must be left, center, right, or justify")
-        options["align"] = raw["align"]
-    if "valign" in raw:
-        if raw["valign"] not in _PPTX_VALIGNS:
-            raise ValueError("valign must be top, middle, or bottom")
-        options["valign"] = raw["valign"]
-    if "bold" in raw:
-        options["bold"] = _pptx_bool(raw["bold"], label="bold")
-    if "margin" in raw:
-        options["margin"] = _pptx_number(raw["margin"], label="margin", minimum=0, maximum=5)
+    _pptx_style(options, raw, fields, label="table")
     return options
 
 
@@ -9094,7 +9062,7 @@ _PHOTO_FAILURES = {"empty": "decodeFailed", "tooLargeBytes": "tooLargeBytes", "t
 
 
 def _math_round(value: float) -> int:
-    """JavaScript's Math.round: halves go up (also for negatives), as the photo and image studios round in the page."""
+    """JavaScript's Math.round: halves go up (also for negatives); shared by photo, image, music and slide rendering."""
     floor = math.floor(value)
     return floor + 1 if value - floor >= 0.5 else floor
 
@@ -10284,19 +10252,15 @@ def chord_with_inversion(root: str, modifier: str, inversion: int) -> str:
     return chord if number == 0 else f"{chord}/{chord_tones(root, modifier)[number]}"
 
 
-def _round_half_up(value: float) -> int:
-    return math.floor(value + 0.5)
-
-
 def beat_micros(bpm: int) -> int:
     """Microseconds in one beat; ``bpm`` is held to 30..300."""
-    return _round_half_up(60_000_000 / min(max(bpm, METRONOME_MIN_BPM), METRONOME_MAX_BPM))
+    return _math_round(60_000_000 / min(max(bpm, METRONOME_MIN_BPM), METRONOME_MAX_BPM))
 
 
 def subdivision_micros(bpm: int, per_beat: int) -> int:
     if per_beat <= 0:
         raise ValueError("subdivisions per beat must be positive")
-    return _round_half_up(beat_micros(bpm) / per_beat)
+    return _math_round(beat_micros(bpm) / per_beat)
 
 
 def bar_micros(bpm: int, beats: int) -> int:
@@ -10317,9 +10281,9 @@ def metronome_position(elapsed_micros: int, bpm: int, beats_per_bar: int, per_be
 def duration_label(micros: int) -> str:
     """``500 ms`` below a second, ``2.00 s`` from a second on; rounded half up on integers, so every language prints the same."""
     if micros >= 1_000_000:
-        hundredths = _round_half_up(micros / 10_000)
+        hundredths = _math_round(micros / 10_000)
         return f"{hundredths // 100}.{hundredths % 100:02d} s"
-    return f"{_round_half_up(micros / 1000)} ms"
+    return f"{_math_round(micros / 1000)} ms"
 
 
 def tap_tempo(taps: list[int], tap: int, *, reset_gap: int = 2_000_000, max_intervals: int = 5) -> tuple[list[int], int | None]:
@@ -10333,7 +10297,7 @@ def tap_tempo(taps: list[int], tap: int, *, reset_gap: int = 2_000_000, max_inte
     average = (kept[-1] - kept[0]) / (len(kept) - 1)
     if average <= 0:
         return kept, None
-    return kept, min(max(_round_half_up(60_000_000 / average), METRONOME_MIN_BPM), METRONOME_MAX_BPM)
+    return kept, min(max(_math_round(60_000_000 / average), METRONOME_MIN_BPM), METRONOME_MAX_BPM)
 
 
 def parse_notes(text: str) -> list[str]:
