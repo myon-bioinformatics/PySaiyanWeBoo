@@ -12041,7 +12041,7 @@ LAYOUT_SPEC = pysaiyanweboo.example_data("layout-presets")
 # A preset meant to break on phones: tiles wider than the screen.
 BROKEN = {**LAYOUT_SPEC, "presets": LAYOUT_SPEC["presets"] + [{"id": "poster", "label": "Poster",
           "vars": {"--ui-matrix-col": "480px", "--ui-matrix-gap": "8px", "--ui-matrix-pad": "8px"}}]}
-REPORT = {"schema": "ironmate-browser-matrix/1", "reference": "Linux-chromium-desktop",
+REPORT = {"schema": "btk-browser-matrix/1", "reference": "Linux-chromium-desktop",
           "pages": [p["adapter"] for p in PAGES["pages"]],
           "envs": ["Linux-chromium-desktop", "Windows-firefox-desktop", "macOS-webkit-iphone", "Linux-webkit-desktop"],
           "cells": []}
