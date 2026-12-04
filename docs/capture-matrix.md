@@ -3,7 +3,7 @@
 ## Page table (`pysaiyanweboo.EXAMPLES["flutter-pages"]`)
 
 `pswb-flutter-pages/1` lists the representative flutter_navigation_basic pages that
-browser-test-kit captures (`adapters/flutter-*.json`): route, emoji key, label, the
+BrowserTestKit captures with caller-supplied adapter definitions: route, emoji key, label, the
 published URL and the browser-test-kit adapter id. Routes and emojis follow
 flutter_navigation_basic's generated page identities. The `pages` rows are a PSWB
 route table, so `pysaiyanweboo.route_table` / `navigation.js` `routeTable` validate them and
@@ -16,7 +16,8 @@ set is checked against browser-test-kit's list by fixture, not by import.
 # browser-test-kit platform-apps artifacts -> BrowserTestKit sheet -> PSWB viewer
 python -S pysaiyanweboo.py --example flutter-pages > flutter-pages.json
 PYTHONPATH=../BrowserTestKit python -S -m btklib.app_comparison app-results --out matrix \
-  --runners-json '["ubuntu-26.04","macos-latest","windows-latest"]' # use actual planned OS list
+  --adapters path/to/adapter-directory \
+  --runners-json '["ubuntu-26.04","macos-latest","windows-latest"]' # use the actual capture adapter directory and planned OS list
 python -S tools/capture_matrix.py --pages flutter-pages.json \
   --report matrix/report.json > matrix/viewer.html
 ```
