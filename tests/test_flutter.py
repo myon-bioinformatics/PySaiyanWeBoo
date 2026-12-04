@@ -494,7 +494,7 @@ BTK_ADAPTERS = {"flutter-home": "/", "flutter-hub": "/hub", "flutter-clipboard-s
 
 
 def report(**extra):
-    base = {"schema": "ironmate-browser-matrix/1", "reference": "Linux-chromium-desktop",
+    base = {"schema": "btk-browser-matrix/1", "reference": "Linux-chromium-desktop",
             "pages": ["flutter-home", "flutter-hub"], "envs": ["Linux-chromium-desktop", "macOS-webkit-iphone"],
             "cells": [{"page": "flutter-home", "env": "Linux-chromium-desktop", "difference": {"rgb_mae": 0}},
                       {"page": "flutter-home", "env": "macOS-webkit-iphone", "difference": {"rgb_mae": 12.34}},
@@ -603,15 +603,15 @@ def test_cli_writes_a_page_or_exits_2(tmp_path):
     assert bad.returncode == 2 and "expected schema pswb-flutter-pages/1" in bad.stderr
 
 
-def test_capture_matrix_accepts_btk_browser_matrix_schema(tmp_path):
-    btk_report = dict(report(), schema="btk-browser-matrix/1")
-    html_out = cm.viewer(PAGES, btk_report)
-    assert html_out.startswith("<!doctype html>")
-    (tmp_path / "btk_report.json").write_text(json.dumps(btk_report), encoding="utf-8")
+def test_capture_matrix_rejects_retired_ironmate_schema(tmp_path):
+    old_report = dict(report(), schema="ironmate-browser-matrix/1")
+    with pytest.raises(ValueError, match="btk-browser-matrix/1"):
+        cm.viewer(PAGES, old_report)
+    (tmp_path / "report.json").write_text(json.dumps(old_report), encoding="utf-8")
     (tmp_path / "pages.json").write_text(json.dumps(PAGES), encoding="utf-8")
-    run = cli_args.run_cli(ROOT / "tools/capture_matrix.py", "--pages", tmp_path / "pages.json", "--report", tmp_path / "btk_report.json",
-                           python_options=("-S",), cwd=tmp_path)
-    assert run.returncode == 0 and run.stdout.startswith("<!doctype html>")
+    run = cli_args.run_cli(ROOT / "tools/capture_matrix.py", "--pages", tmp_path / "pages.json", "--report", tmp_path / "report.json",
+                            python_options=("-S",), cwd=tmp_path)
+    assert run.returncode == 2 and "expected schema btk-browser-matrix/1" in run.stderr
 
 
 def test_viewer_has_a_live_layout_switch_labelled_by_sweep_candidates():
