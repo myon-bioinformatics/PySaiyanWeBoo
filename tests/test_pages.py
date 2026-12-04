@@ -178,8 +178,8 @@ class PythonWrapperTests(unittest.TestCase):
             self.skipTest('node 26+ not available')
         with tempfile.TemporaryDirectory() as out:
             script = Path(out) / 'env.mjs'
-            script.write_text('console.log(process.env.WEB_UI_PROBE)', encoding='utf-8')
-            result = run_node(script, env={**os.environ, 'WEB_UI_PROBE': 'seen'})
+            script.write_text('console.log(process.env.PSWB_PROBE)', encoding='utf-8')
+            result = run_node(script, env={**os.environ, 'PSWB_PROBE': 'seen'})
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, 'seen\n')
 
