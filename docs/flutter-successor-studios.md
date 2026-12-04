@@ -29,7 +29,7 @@ The generator rejects modified tracked files of the directories it reads and per
 | Source | Successor | Remaining / deliberate difference |
 |---|---|---|
 | `features/photo_studio`, `shared/clipboard/base64_image_bridge.dart` | `photo_html`, `PhotoStudio` | Native camera, clipboard, HEIC, real-device share/export remain platform-specific |
-| `features/composition_generator`, `data/composer.dart` | `studio_html`, `progression_notes`, `studio_audio_plan` | Same music rules; versioned seeded generator intentionally differs from Dart Random |
+| `features/composition_generator`, `data/composer.dart` | `studio_html`, `progression_notes`; Ironmate `music_plan` | Same music rules; versioned seeded generator intentionally differs from Dart Random |
 | `features/now_timeline` | Board zone clocks; `timeline_events`, `timeline_wall_to_utc`, `timeline_document` | Dated events added; stored SharedPreferences entries, recurrence, notifications and actual booking not migrated |
 | `features/counter_playground` | `counter_garden`, `play_document` | +/-1/5/10, clamp +/-100, 8-value history; new seeded garden/reward model; native hold-repeat not copied |
 | `features/irony_generator`, `data/ironies.dart` | `irony_round`, Play studio | New six-card authored quiz, without copying the old text corpus |
@@ -83,17 +83,16 @@ not been claimed equivalent.
 
 ## Legacy composition audio fixture
 
-The browser suite renders `component_document("studio")` into its temporary site for this check. The public gallery demonstrates the shared current-item display in a review workflow and a preview queue.
+The browser suite renders `component_document("studio")` into its temporary site for this check. The standalone composition example is theory/metronome only; the optional audio adapter is explicitly mounted with the canonical Ironmate planner (`bindAudio(audioPlan)`). The public gallery demonstrates the shared current-item display in a review workflow and a preview queue.
 
 The existing key/mode/progression is converted to explicit arpeggiated notes by
 **Use progression as notes**. **Play notes** uses the current notes, BPM and note
-value. A bounded plan (1..256 notes, MIDI 0..127) has integer microsecond timing;
-Python and JS agree. Stop disposes the voice and cancels a pending asynchronous
+value. Ironmate owns the bounded plan (1..256 notes, MIDI 0..127) in integer microseconds;
+its Python and JS regression tests agree. Stop disposes the voice and cancels a pending asynchronous
 load. Tone owns its standardized audio context (native contexts are not injected). Context startup waits are bounded and Stop cancels pending playback immediately. Stop suspends the context; pagehide disposes it. Next playback and pagehide also dispose the voice. No autoplay or remote samples.
 
 Tone.js is **optional** and loaded locally only after Play. Build-free pages and
-all pure calculations need neither npm nor Tone. Build and serve an audio-enabled
-site explicitly:
+all pure calculations need neither npm nor Tone. Build and serve the optional Tone asset explicitly (the host supplies its own planner to `bindAudio`):
 
 ```sh
 python -S pysaiyanweboo.py --site build/site
@@ -116,11 +115,7 @@ subset on the first play, bounds the start, and stops cleanly. `watch = {positio
 and calls `end()` once at the maximum unscaled `start_us + duration_us`, so a
 page that lights the current part needs no player of its own.
 
-🎵 A song in parts is planned here too (moved from Ironmate's `IronmateComposition`, Ironmate #336):
-`arrangeSong(partsText, orderText)` reads `Aメロ = I V vi IV` lines and an order (`Aメロ サビ サビ`, 32 chords at most) into
-`[{name, chords}]`, and `planSong(parts, key, bpm)` arpeggiates it in a major key (C D E F G A B; `I`–`VII`, `i`–`vii`,
-`dim` / `°`, `7`) into `{notes: [{hz, start, duration}], starts}` in seconds, `starts` being where each part begins.
-Python: `song_arrangement` / `song_audio_plan`, the same rows and numbers (`tests/test_flutter.py` runs both).
+🎵 Song planning (`audioPlan`, `arrangeSong`, `planSong`; Python equivalents) lives exclusively in [Ironmate #356](https://github.com/myon-bioinformatics/Ironmate/pull/356). The successor browser test checks out the merged SHA `a62cbbc1ea694f1ab2850d37579a0ceb5d7f31ca`, supplies the real planner to the optional UI adapter, and keeps real-signal tests here. No planner implementation or compatibility export is retained in PSWB.
 
 `options.gateRatio` controls only the duration sent to Tone's `triggerAttackRelease`:
 `duration_us / 1e6 * gateRatio`. It defaults to `0.85`; a finite number greater than zero and at most one is required.
@@ -157,7 +152,7 @@ sound quality or iOS speaker output.
 ## Verification
 
 `tests/test_flutter.py`: golden values, seeded Python/JS parity, invalid
-replay rejection, reward/no-op boundaries, quest decks, audio plan/progression,
+replay rejection, reward/no-op boundaries, quest decks, progression, playback contract,
 stop-during-load race, UTC ordering, ambiguous and missing wall times.
 
 `tests/integration/flutter_browser.py`: 320/390/1280px garden, rewards, export,
