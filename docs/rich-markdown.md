@@ -2,7 +2,8 @@
 
 Use the existing producers and explicit Markdown delegation. This example is
 not another layout, Markdown, chart, cache or browser engine. All values in the
-sample are synthetic, not measurements or CI status. Its responsibility spine is
+sample are fixture inputs, not live measurements or CI status. The acquisition and
+queue figures are actual local API execution records. Its responsibility spine is
 an illustration of roles, not a measured dependency graph.
 
 | Fence | Canonical owner | Existing implementation |
@@ -16,7 +17,7 @@ an illustration of roles, not a measured dependency graph.
 checkouts on `PYTHONPATH` (including this repo); do not copy the implementations.
 
 ```sh
-export PYTHONPATH=.:../markdown:../ascii_artist:../DRAgoWing
+export PYTHONPATH=.:../markdown:../ascii_artist:../DRAgoWing:../PythDRagoras:../QueRyu
 python -S examples/rich_markdown.py --source > report.md
 python -S examples/rich_markdown.py --input report.md > report.html
 python -S examples/rich_markdown.py --input - < report.md > report.html
@@ -50,8 +51,8 @@ and tab IDs should be unique within a document.
 
 The integration test uses the actual, test-only fixed source files from
 Markdown, ascii_artist, DRAgoWing and QueRyu and compares the same document
-rendered from a string, TemporaryFile and verified cache. The ascii_artist generic figure API is checked at merged commit `7e8d434a719839a12ed61ccfe837d012eb9a20ba` (blob `4c935bd5aa8e1b90fe717ce1c90ceb2624b2848f`).
-DRAgoWing is pinned at `7897bc7712c90a02a62e9b86fd8482e6f30f74ac` with its corresponding plotly_min blob; Markdown retains its existing test-only snapshot. CI checks the
+rendered from a string, TemporaryFile and verified cache. The ascii_artist generic figure API is checked at merged commit `fd3e60c8b65e0815e6b0577d5f5d809a28e69129` (blob `68e8d49842d2f7e1895efa459c9705218e94a746`).
+DRAgoWing is pinned at `13b50e4c51632b8f0af7391bb2cf2b884bf20ba8` with its corresponding plotly_min blob; Markdown retains its existing test-only snapshot. CI checks the
 exact Git blob for each staged file and exercises 3.12/3.15. No new runtime vendor.
 The example registers one ascii_artist figure callback instead of separate flow
 and axis callbacks; ascii_artist continues to own its independent producer APIs.
@@ -157,3 +158,45 @@ position into the same contract. The sample and DOM checks are synthetic.
 ## Numeric array composition and approximation
 
 The existing rich Markdown example now generates one grid and uses its actual matrix for ASCII/cells, heatmap and the optional 3D height graph. The existing dual-runtime regression exercises merged PythDRagoras #109, TalkCompress #258 and CCCC #47 using exact commit and blob checks in ci.yml. It preserves the exact source figure and numeric packet, stores the optional SVD factor record separately, validates the measured reconstruction error and rejects a corrupt cache and an over-budget approximation. It renders restored arrays through the original producers; no new solver, codec, cache, HTML parser, public page or workflow. This is a 3D coordinate spec/HTML host contract, not browser-rendered voxel evidence. The numerical packet encodes binary64, not arbitrary JSON types; shape and display metadata remain in the original figure.
+
+### Standard basis and approximation panels
+
+The existing report now calls PythDRagoras #112 `identity_matrix` / `matrix_approximation_view`, DRAgoWing #134 `matrix_colors` and ascii_artist #145 `panel`. The identity and approximate grids are ordinary figures; no separate numerical solver, equation renderer or page. Formula is plain Unicode text and the original remains authoritative. The integration also round-trips every explicit width from 1 through 16, signed and unsigned, through TalkCompress #261 packets, CCCC #50's existing byte cache, and an explicit alphabet of 2**width symbols. The 4-bit and 6-bit cases use hexadecimal and 64-symbol alphabets, and a separate 10-bit example retains integer values 0–999; leading-zero formatting belongs to the caller. These are exact byte/value round trips, not standard hex/Base64 wire formats or a guarantee of smaller UTF-8/token size. TalkCompress supports explicit integer widths 1–64; CCCC accepts explicit power-of-two alphabets up to 65536 symbols (1–16 bits per symbol), with the existing built-in 64/128/4096 alphabets unchanged. SHA pins and blobs are in the same existing CI lane. Tests observe real HTML cell coordinates, values and colors, not screenshot or 3D browser equivalence.
+
+## Actual acquisition and queue record diagrams
+
+The existing example runs QueRyu #121 at the merged commit
+`03b7b8196f07695a84f0f59db60e226010390a6d` with deterministic local fixture
+inputs. It calls `acquire_required()` and a temporary SQLite `TaskQueue`
+(failed attempt, explicit retry, succeeded attempt). This is a local
+execution record, not a measurement of a live provider or an authorization
+to repeat side effects. The existing renderer consumes the read-only
+projections without replaying selection or claiming work.
+
+For a caller that already has records, the same path is:
+
+```python
+from queryulib.diagram_records import acquisition_diagram_data, queue_history_diagram_data
+source = aa.figure_markdown(aa.make_figure("diagram", **acquisition_diagram_data(report)))
+source += "\n" + aa.figure_markdown(aa.make_figure("diagram",
+    **queue_history_diagram_data(status, history)))
+html = render_rich_markdown(source)
+```
+
+Review fact keys and task IDs before publication. Projection omits source
+values, result bodies, worker identity and lease tokens; it does not establish
+dependency edges, truth, an atomic snapshot or the right to retry. Missing
+attempts are not filled in. The existing test stages only verified canonical
+QueRyu files, with exact Git blobs in ci.yml; it adds no runtime vendor.
+
+For the same reviewed task and observation scope, the test keeps the before
+and after figures separately using CCCC's existing `BinaryCache` with SHA-256
+of normalized UTF-8 figure JSON as the caller's key. It checks restored
+bytes against that digest, validates the figures using ascii_artist,
+compares their HTML, and uses its existing `diagram_diff()` and
+`compare_diagram_figures()` to observe added/changed/unchanged records.
+BlueProbe inspects the actual document; xprobe checks incorrect edges,
+attempt identity/state and cache corruption. The temporary cache is not a
+new persistent evidence store or a guarantee of freshness; a production
+caller must retain snapshot scope, source revision and authorization.
+No new page, workflow, renderer, dependency or browser layout claim.

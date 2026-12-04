@@ -1,6 +1,6 @@
 """Compose existing rich Markdown renderers; no new rendering engine or page route.
 
-Run with the four canonical source directories on PYTHONPATH. The caller may
+Run with the canonical source directories on PYTHONPATH. The caller may
 supply ordinary Markdown from a file, stdin, or a verified cache.
 """
 from __future__ import annotations
@@ -17,8 +17,70 @@ import markdown as md
 import pysaiyanweboo as ui
 
 
+def matrix_panel():
+    """Caller-side composition of exact and approximate arrays, not a new renderer."""
+    from pythlib.matrix_factors import (identity_matrix, matrix_approximation,
+                                        matrix_approximation_view)
+    identity = identity_matrix(3)
+    source = [[1, 2, 3], [2, 4, 6], [3, 6, 9.05]]
+    trial = matrix_approximation(source, rank=1, max_abs_error=0.1)
+    view = matrix_approximation_view(source, trial)
+    if not view["accepted"]:
+        raise ValueError("example approximation exceeds its declared budget")
+    approx = view["approximation"]
+    return aa.make_figure("panel", title="標準基底と近似行列", columns=2,
+        figures=[
+            aa.make_figure("grid", title="単位行列", matrix=identity,
+                colors=dw.matrix_colors(identity, color_range=[0, 1]), show_values=True),
+            aa.make_figure("grid", title="低ランク近似", matrix=approx,
+                colors=dw.matrix_colors(approx, color_range=[0, 10])),
+        ], formula="A ≈ UᵣΣᵣVᵣᵀ",
+        caption=f"架空データ。rank={view['rank']} · 最大絶対誤差 {view['max_abs_error']:.6g}。原本は別に保持。")
+
+
+def sample_record_figures():
+    """Exercise real QueRyu APIs with local fixture inputs, never a live service."""
+    from tempfile import TemporaryDirectory
+    from queryu import acquire_required
+    from queryulib.diagram_records import acquisition_diagram_data, queue_history_diagram_data
+    from queryulib.task_queue import TaskQueue
+
+    def fetch(key):
+        if key == "available":
+            return {"state": "observed", "value": "record-hidden-value",
+                    "source": "record-hidden-source"}
+        if key == "unavailable":
+            return {"state": "unavailable", "reason": "fixture unavailable",
+                    "source": "record-hidden-source"}
+        raise AssertionError("unexpected fetch: " + key)
+
+    report = acquire_required(
+        lambda _: ["prior", "available", "unavailable", "untried"], fetch,
+        observations={"prior": {"state": "observed", "value": "record-hidden-value",
+                                "source": "record-hidden-source"}},
+        max_requests=2,
+    )
+    acquisition = aa.make_figure("diagram", **acquisition_diagram_data(report))
+    with TemporaryDirectory() as directory:
+        queue = TaskQueue(Path(directory) / "queue.db", clock=lambda: 1)
+        queue.enqueue("sample-task", {"payload": "record-hidden-payload"})
+        claim = queue.claim("record-hidden-worker")[0]
+        queue.finish("sample-task", claim["token"], state="failed",
+                     result={"detail": "record-hidden-result"})
+        before = aa.make_figure("diagram", **queue_history_diagram_data(
+            queue.status("sample-task"), queue.history("sample-task")))
+        queue.retry("sample-task", expected_attempt=1)
+        claim = queue.claim("record-hidden-worker")[0]
+        queue.finish("sample-task", claim["token"], state="succeeded",
+                     result={"detail": "record-hidden-result"})
+        after = aa.make_figure("diagram", **queue_history_diagram_data(
+            queue.status("sample-task"), queue.history("sample-task")))
+    return acquisition, before, after
+
+
 def sample_markdown(*, interactive=False):
-    """One synthetic example of the earlier diagrams and the new UI blocks."""
+    """Illustrative data plus real offline producer records from fixture inputs."""
+    acquisition, _, queue_history = sample_record_figures()
     summary = [{"type": "card", "title": "処理状況", "blocks": [
         {"type": "stats", "items": [["全体", 24], ["成功", 21], ["残り", 3]]},
         {"type": "progress", "id": "sample-complete", "label": "完了",
@@ -91,7 +153,7 @@ def sample_markdown(*, interactive=False):
     ui_fence = lambda blocks: md.code_block(json.dumps(blocks, ensure_ascii=False), "pswb-blocks")
     parts = [
         "# 横断表示の作例",
-        "以下は実測結果ではなく、すべて架空データです。",
+        "架空データによる作例です。取得・キュー図のみ実APIを使ったローカル試験記録であり、実サービスの観測ではありません。",
         ui_fence(summary),
         "## 音楽・映像の共通タイムライン（架空データ）",
         ui_fence([{"type": "media-timeline", "duration_us": 1_000_000,
@@ -108,6 +170,8 @@ def sample_markdown(*, interactive=False):
                            value_suffix=" 件"),
         "## 構成図", aa.figure_markdown(aa.make_figure("flow", **flow)),
         "## 処理経路と補助機能", aa.figure_markdown(aa.make_figure("diagram", **workflow)),
+        "## 条件付き取得（ローカル試験記録）", aa.figure_markdown(acquisition),
+        "## SQLiteキュー（ローカル試験記録）", aa.figure_markdown(queue_history),
         "## 数直線", aa.figure_markdown(aa.make_figure("axis", **axis)),
         "## 枢軸と分岐",
         "概念図であり、実際の依存関係を断定する図ではありません。",
@@ -116,6 +180,7 @@ def sample_markdown(*, interactive=False):
         "## 折れ線と欠損値",
         dw.figure_markdown("series", x=[0, 1, 2, 3], y=[0, 1, None, 2]),
         "## 同じ配列から文字・セル・数値図", aa.figure_markdown(grid),
+        "## 基底と近似", aa.figure_markdown(matrix_panel()),
         "## ヒートマップ",
         dw.figure_markdown("matrix", x=[0, 1, 2], y=[0, 1, 2], z=rows),
         *(["## 高さの3D投影", dw.figure_markdown("grid-height", matrix=rows, connect=True)]
