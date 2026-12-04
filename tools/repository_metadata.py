@@ -286,10 +286,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--expected-sha")
     parser.add_argument("--generated-at")
     parser.add_argument("--output-dir")
+    parser.add_argument("--output", type=Path, help="Write tooling JSON to this file instead of stdout")
     ns = parser.parse_args(argv)
     if ns.cmd == "tooling":
-        print(json.dumps(collect(), indent=2, ensure_ascii=False))
+        text = json.dumps(collect(), indent=2, ensure_ascii=False) + "\n"
+        if ns.output is None:
+            sys.stdout.write(text)
+        else:
+            ns.output.write_text(text, encoding="utf-8")
         return 0
+    if ns.output is not None:
+        parser.error("--output is for tooling; use --output-dir for repository metadata")
     if ns.format != "v1":  # pragma: no cover - argparse choices already enforce
         raise SystemExit("only --format v1 is supported")
     if not ns.repository:

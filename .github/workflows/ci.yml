@@ -51,56 +51,25 @@ jobs:
         run: python -S -m unittest discover -s tests -p test_pages.py -v -k PageHeadingCompatibilityTests
 
       - name: Compare guide HTML with Python 3.15
-        shell: bash
-        env:
-          PYTHONIOENCODING: utf-8
-        run: |
-          page_dir=$(mktemp -d "${RUNNER_TEMP}/pswb-guide.XXXXXX")
-          trap 'rm -rf -- "$page_dir"' EXIT
-          args=(pysaiyanweboo.py --page docs/guide.page.json --repository "$GITHUB_REPOSITORY")
-          uv run --no-project --python 3.15 python -S "${args[@]}" > "$page_dir/python-3.15.html"
-          uv run --no-project --python 3.12 python -S "${args[@]}" > "$page_dir/python-3.12.html"
-          python -S "${args[@]}" > "$page_dir/python-3.11.html"
-          diff -u "$page_dir/python-3.15.html" "$page_dir/python-3.12.html"
-          diff -u "$page_dir/python-3.15.html" "$page_dir/python-3.11.html"
+        uses: myon-bioinformatics/myon-bioinformatics/.github/actions/compare-python-results@main
+        with:
+          candidate-versions: "3.11 3.12"
+          case: >-
+            {"script":"pysaiyanweboo.py","args":["--page","docs/guide.page.json","--repository","${{ github.repository }}"]}
 
+      - name: Fetch reviewed gh_identity source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: myon-bioinformatics/gh_identity
+          ref: 9d83467f6ac34658e4bf6eb699e1908d649d6ee1
+          path: .ci-tools/gh-identity
+          persist-credentials: false
+          sparse-checkout: /gh_identity.py
+          sparse-checkout-cone-mode: false
       - name: Verify rich Markdown composition using existing producer sources
-        shell: bash
         env:
           PYTHONIOENCODING: utf-8
-        run: |
-          set -euo pipefail
-          sources=$(mktemp -d "${RUNNER_TEMP}/rich-markdown.XXXXXX")
-          trap 'rm -rf -- "$sources"' EXIT
-          fetch() {
-            local repo=$1 commit=$2 path=$3 blob=$4
-            local target="$sources/$repo/$path"
-            mkdir -p "$(dirname "$target")"
-            curl -fsSLo "$target" "https://raw.githubusercontent.com/myon-bioinformatics/$repo/$commit/$path"
-            test "$(git hash-object --no-filters "$target")" = "$blob"
-          }
-          fetch ascii_artist fd3e60c8b65e0815e6b0577d5f5d809a28e69129 ascii_artist.py 68e8d49842d2f7e1895efa459c9705218e94a746
-          fetch markdown 18048711e0df3cffdac8494b8f7519e08a86aece markdown.py d12170f471328409f59947971d111a35b2227d9e
-          fetch DRAgoWing 13b50e4c51632b8f0af7391bb2cf2b884bf20ba8 dragowing.py a84db914cdf62ce47ec37506391b92c7033108c4
-          fetch DRAgoWing 13b50e4c51632b8f0af7391bb2cf2b884bf20ba8 vendor/tools/stdlib_min/plotly_min.py 58c62205e68e4b77024f9af775a62e3de1dde90c
-          fetch QueRyu 03b7b8196f07695a84f0f59db60e226010390a6d queryu.py 69be677d2657b0e796f02207a17c4bcfa4b25d55
-          fetch QueRyu 03b7b8196f07695a84f0f59db60e226010390a6d queryulib/__init__.py 2446b45f5d896685b038b61bb82043fbf3eb4b45
-          fetch QueRyu 03b7b8196f07695a84f0f59db60e226010390a6d queryulib/task_queue.py fe9361f05d2828ae0f411dee18a6ec743d4dd261
-          fetch QueRyu 03b7b8196f07695a84f0f59db60e226010390a6d queryulib/diagram_records.py 4509ce232ff3c532b34d646eeb54c99c228e5d23
-          fetch BlueProbe e240d0ea36d35fd3a3d58d2ecf41c5d222a117ba blueprobe.py 0fa0d0f6c1ebdc7a42c3b1758f66446cec2bcfc1
-          fetch xprobe 460338005679e7e3e0fb2a285bb3408e6063018f xprobe.py 39f2925a4c629f704480500cf654a61303f66bc6
-          fetch yourself 9250d94b2b0ceb1326481dc67b3548ec4eba8572 yourself.py 85eabe1fbb083d5b4facf46b284196b3eb41e36a
-          fetch PythDRagoras b09e47688f9b2678835dfd485ef065e7cd071e14 pythdragoras.py dc7427cdf7769c8a67a5de8a19deec5ece16bd87
-          fetch PythDRagoras b09e47688f9b2678835dfd485ef065e7cd071e14 pythlib/matrix_factors.py b558ba373f8de8714740793291346ee7315c04ed
-          fetch TalkCompress 7fabad65dbb48125515a92a2984b948e518c4245 RulePeerCodec/numeric_rows.py f6bc58a01599d2d3887644ee6f2f4b408fd291da
-          fetch CaChereCyCle 19834b721cfad7e9c786adfaae69e2fcceabbb1b cacherecycle.py 38b839b3460407dbd645956588ab9c04bb4fe045
-          export RICH_MARKDOWN_SOURCE_ROOT="$sources"
-          export RICH_MARKDOWN_EVIDENCE_DIR="build/test-results/rich-markdown-runtime"
-          for version in 3.12 3.15; do
-            export RICH_MARKDOWN_EXPECTED_PYTHON="$version"
-            uv run --no-project --python "$version" python -S -m unittest discover -s tests -p test_rich_markdown_integration.py -v
-            test -s "$RICH_MARKDOWN_EVIDENCE_DIR/python-$version.json"
-          done
+        run: python -S scripts/ci_checks.py rich-markdown --gh-identity .ci-tools/gh-identity/gh_identity.py
 
       - name: Preserve actual rich Markdown runner observations
         if: always()
@@ -192,10 +161,10 @@ jobs:
           # Pull requests restore the cache and never write it; only main saves it.
           save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           prune-cache: true
+      - name: Verify Git
+        run: git --version
       - name: Verify GitHub CLI
-        run: |
-          git --version
-          gh --version
+        run: gh --version
       - name: Fetch pinned test-only JUnit importer
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -226,7 +195,7 @@ jobs:
       - name: Generate canonical repository metadata (stdlib only)
         run: python -S tools/repository_metadata.py repo-metadata --format v1 --repository ${{ github.repository }} --root . --output-dir .
       - name: Capture advisory tooling metadata
-        run: uv run --locked --group stagehand python tools/repository_metadata.py tooling > tooling-meta.json
+        run: uv run --locked --group stagehand python tools/repository_metadata.py tooling --output tooling-meta.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tooling-meta
@@ -270,9 +239,7 @@ jobs:
         persist-credentials: false
     # recreate verifies the checkout before and after remote materialization.
     - name: Recreate locked vendor files from GitHub
-      shell: bash
-      run: |
-        python -S .vendor-sync-tools/vendor_sync.py recreate --manifest vendor.lock.json
+      run: python -S .vendor-sync-tools/vendor_sync.py recreate --manifest vendor.lock.json
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: '26'
@@ -285,10 +252,10 @@ jobs:
         # Pull requests restore the cache and never write it; only main saves it.
         save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         prune-cache: true
+    - name: Verify Git
+      run: git --version
     - name: Verify GitHub CLI
-      run: |
-        git --version
-        gh --version
+      run: gh --version
     - name: Fetch pinned test-only JUnit importer
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -303,7 +270,7 @@ jobs:
     - name: Generate canonical repository metadata (stdlib only)
       run: python -S tools/repository_metadata.py repo-metadata --format v1 --repository ${{ github.repository }} --root . --output-dir .
     - name: Capture advisory tooling metadata
-      run: uv run --locked --group stagehand python tools/repository_metadata.py tooling > tooling-meta.json
+      run: uv run --locked --group stagehand python tools/repository_metadata.py tooling --output tooling-meta.json
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: locked-tooling-meta
@@ -334,6 +301,8 @@ jobs:
     permissions:
       contents: read
     uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-actionlint.yml@main
+    with:
+      enforce-rfp: true
 
   failure-identity:
     needs: [changes, python311-page-contract, resolve-vendor, tooling, vendor-locked, actionlint, python-result-parity]

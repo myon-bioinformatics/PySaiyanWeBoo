@@ -42,4 +42,29 @@ class CanonicalCI(unittest.TestCase):
         self.assertIn("needs.changes.result != 'success'", lint)
         self.assertIn("needs.changes.outputs.workflow_changed != 'false'", lint)
         self.assertIn('reusable-actionlint.yml@main', lint)
+        self.assertIn('enforce-rfp: true', lint)
+        self.assertIn('candidate-versions: "3.11 3.12"', text)
+        self.assertIn('scripts/ci_checks.py rich-markdown --gh-identity', text)
+        self.assertNotIn('fetch() {', text)
         self.assertIn('needs: [changes, python311-page-contract, resolve-vendor, tooling, vendor-locked, actionlint, python-result-parity]', text)
+
+
+    def test_rich_markdown_source_gate_rejects_mismatched_blobs(self):
+        from scripts import ci_checks
+        from tempfile import TemporaryDirectory
+        from types import SimpleNamespace
+
+        row = ci_checks.RICH_MARKDOWN_PINS[0]
+        repo, revision, source, blob = row
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            provider = SimpleNamespace(
+                public_github_raw_bytes=lambda *args: b"incorrect",
+                git_blob_sha=lambda data: "0" * 40,
+            )
+            with self.assertRaisesRegex(ValueError, "source blob mismatch"):
+                ci_checks.stage_rich_sources(root, provider, pins=(row,))
+            self.assertFalse((root / repo / source).exists())
+            provider.git_blob_sha = lambda data: blob
+            ci_checks.stage_rich_sources(root, provider, pins=(row,))
+            self.assertEqual((root / repo / source).read_bytes(), b"incorrect")
