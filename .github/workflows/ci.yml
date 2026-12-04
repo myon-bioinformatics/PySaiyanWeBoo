@@ -57,19 +57,10 @@ jobs:
           case: >-
             {"script":"pysaiyanweboo.py","args":["--page","docs/guide.page.json","--repository","${{ github.repository }}"]}
 
-      - name: Fetch reviewed gh_identity source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: myon-bioinformatics/gh_identity
-          ref: 9d83467f6ac34658e4bf6eb699e1908d649d6ee1
-          path: .ci-tools/gh-identity
-          persist-credentials: false
-          sparse-checkout: /gh_identity.py
-          sparse-checkout-cone-mode: false
       - name: Verify rich Markdown composition using existing producer sources
         env:
           PYTHONIOENCODING: utf-8
-        run: python -S scripts/ci_checks.py rich-markdown --gh-identity .ci-tools/gh-identity/gh_identity.py
+        run: python -S scripts/ci_checks.py rich-markdown
 
       - name: Preserve actual rich Markdown runner observations
         if: always()
@@ -194,9 +185,12 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Generate canonical repository metadata (stdlib only)
-        run: python -S tools/repository_metadata.py repo-metadata --format v1 --repository ${{ github.repository }} --root . --output-dir .
+        run: python -S vendor/gh_identity.py repo-metadata --format v1 --repository ${{ github.repository }} --root . --output-dir .
       - name: Capture advisory tooling metadata
-        run: uv run --locked --group stagehand python tools/repository_metadata.py tooling --output tooling-meta.json
+        run: >-
+          uv run --locked --group stagehand python vendor/gh_identity.py tooling
+          --tool python --tool git --tool gh --tool node --tool npx
+          --distribution pytest --distribution stagehand --output tooling-meta.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tooling-meta

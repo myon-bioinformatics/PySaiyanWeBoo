@@ -25,8 +25,6 @@ import yaml
 import pysaiyanweboo
 import pysaiyanweboo as ui
 from support import cli_args, node_js, pswb_cli
-from tools import repository_metadata as rm
-from tools.repository_metadata import collect
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -38,7 +36,7 @@ def test_required_github_tooling_is_visible():
     assert shutil.which("gh")
 
 
-def test_canonical_repository_metadata_and_separate_tooling(tmp_path, monkeypatch):
+def test_canonical_repository_metadata_and_separate_tooling(tmp_path):
     # Use a real isolated checkout to prove the producer -> JSON/JSONL -> JS path.
     checkout = tmp_path / "checkout"
     checkout.mkdir()
@@ -53,7 +51,7 @@ def test_canonical_repository_metadata_and_separate_tooling(tmp_path, monkeypatc
            "GITHUB_REF_NAME": "123/merge"}
     output = tmp_path / "metadata"
     metadata = cli_args.run_cli(
-        ROOT / "tools/repository_metadata.py", "repo-metadata",
+        ROOT / "vendor/gh_identity.py", "repo-metadata",
         "--format", "v1", "--repository", "myon-bioinformatics/PySaiyanWeBoo", "--root", str(checkout),
         "--output-dir", str(output),
         python_options=("-S",), env=env,
@@ -75,428 +73,28 @@ def test_canonical_repository_metadata_and_separate_tooling(tmp_path, monkeypatc
     assert record["repository"]["full_name"] in shown["html"] and shown["html"].count("not measured") == 3
     assert "<script>" not in shown["html"] and "&lt;script&gt;fixture&lt;/script&gt;" in shown["html"]
 
-    # Advisory collection reports tooling versions only; never head/branch identity.
-    def fake_tool_versions(commands, *, include_python=False, **_):
-        observed = {command: "1.2.3" for command in commands}
-        if include_python:
-            observed["python"] = "1.2.3"
-        return observed
-    monkeypatch.setattr(rm, "tool_versions", fake_tool_versions)
-    monkeypatch.setattr(rm, "observe_package_version", lambda _: "4.1.0")
-    metadata = collect()
-    assert set(metadata) == {"generated_at_utc", "runtime", "commands", "packages"}
-    assert metadata["runtime"]["python"]
-    assert set(metadata["packages"]) == {"pytest", "stagehand"}
+    # Run the real declared provider command in the current test environment.
+    tooling = tmp_path / "tooling.json"
+    result = cli_args.run_cli(
+        ROOT / "vendor/gh_identity.py", "tooling", "--tool", "python",
+        "--tool", "git", "--tool", "gh", "--tool", "node", "--tool", "npx",
+        "--distribution", "pytest", "--distribution", "stagehand", "--output", tooling,
+        cwd=tmp_path, timeout=45,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == ""
+    observed = json.loads(tooling.read_text(encoding="utf-8"))
+    assert set(observed) == {"generated_at_utc", "runtime", "commands", "packages"}
+    assert observed["runtime"] == {"python": platform.python_version()}
+    assert set(observed["commands"]) <= {"git", "gh", "node", "npx"}
+    assert "pytest" in observed["packages"]
+    assert set(observed["packages"]) <= {"pytest", "stagehand"}
+    assert record["tooling"] == {}
 
 
 def test_stagehand_v4_python_surface():
     stagehand = pytest.importorskip("stagehand")
     assert hasattr(stagehand, "Stagehand") or hasattr(stagehand, "AsyncStagehand")
-
-
-# ═══ 🧳 portable tooling ══════════════════════════════════════════════════════════════════════════════════
-# Consumer projection, canonical ownership, and standalone JSON regressions.
-
-@pytest.mark.parametrize("partial", [False, True])
-def test_partial_or_empty_tooling_omits_unavailable_keys(monkeypatch, partial):
-    monkeypatch.setattr(platform, "python_version", lambda: "3.12.8" if partial else "invalid")
-    probes = []
-
-    def run(argv, **kwargs):
-        probes.append(argv)
-        assert kwargs.get("shell") is not True
-        assert kwargs["timeout"] == 5.0
-        assert argv[1:] == ["--version"]
-        return SimpleNamespace(returncode=0, stdout="git version 2.45.1\n", stderr="")
-
-    monkeypatch.setattr(rm.shutil, "which", lambda name: "git-fixture" if partial and name == "git" else None)
-    monkeypatch.setattr(rm.subprocess, "run", run)
-
-    def package(name):
-        if partial and name == "pytest":
-            return "9.0.0"
-        raise rm.importlib_metadata.PackageNotFoundError(name)
-
-    monkeypatch.setattr(rm.importlib_metadata, "version", package)
-    result = rm.collect()
-    assert set(result) == {"generated_at_utc", "runtime", "commands", "packages"}
-    assert result["runtime"] == ({"python": "3.12.8"} if partial else {})
-    assert result["commands"] == ({"git": "2.45.1"} if partial else {})
-    assert result["packages"] == ({"pytest": "9.0.0"} if partial else {})
-    assert probes == ([["git-fixture", "--version"]] if partial else [])
-    assert json.loads(json.dumps(result)) == result
-    assert all(isinstance(v, str) and v != "unknown" for group in ("runtime", "commands", "packages") for v in result[group].values())
-
-
-def test_consumer_only_requests_allowlisted_observations(monkeypatch):
-    calls = []
-
-    def tool_versions(commands, *, include_python=False, **kwargs):
-        calls.append({"commands": commands, "include_python": include_python})
-        observed = {command: "1.0.0" for command in commands}
-        if include_python:
-            observed["python"] = "3.12.8"
-        return observed
-
-    monkeypatch.setattr(rm, "tool_versions", tool_versions)
-    monkeypatch.setattr(rm, "observe_package_version", lambda name: {"pytest": "9.0.0", "stagehand": "4.1.0"}[name])
-    result = rm.collect()
-    assert calls == [{"commands": rm.COMMANDS, "include_python": True}]
-    assert result["runtime"] == {"python": "3.12.8"}
-    assert result["commands"] == {"git": "1.0.0", "gh": "1.0.0", "node": "1.0.0", "npx": "1.0.0"}
-    assert result["packages"] == {"pytest": "9.0.0", "stagehand": "4.1.0"}
-
-
-@pytest.mark.parametrize("collision", ["runtime", "command", "package", "duplicate-command"])
-def test_duplicate_canonical_owners_fail_before_probing(monkeypatch, collision):
-    def unexpected(*args, **kwargs):
-        pytest.fail("collision must fail before observations")
-
-    monkeypatch.setattr(rm, "tool_versions", unexpected)
-    monkeypatch.setattr(rm, "observe_package_version", unexpected)
-    if collision == "duplicate-command":
-        monkeypatch.setattr(rm, "COMMANDS", ("git", "git"))
-    elif collision == "runtime":
-        monkeypatch.setattr(rm, "DISTRIBUTIONS", rm.DISTRIBUTIONS + (("python", "other"),))
-    elif collision == "command":
-        monkeypatch.setattr(rm, "DISTRIBUTIONS", rm.DISTRIBUTIONS + (("git", "other"),))
-    else:
-        monkeypatch.setattr(rm, "DISTRIBUTIONS", rm.DISTRIBUTIONS + (("pytest", "other"),))
-    with pytest.raises(ValueError, match="exactly one canonical source"):
-        rm.collect()
-
-
-def test_standalone_json_is_stdlib_only_and_does_not_need_checkout(tmp_path):
-    env = {**os.environ, "PATH": str(tmp_path), "PYTHONPATH": ""}
-    result = cli_args.run_cli(ROOT / "tools/repository_metadata.py", "tooling", python_options=("-S",), cwd=tmp_path, env=env, timeout=15)
-    assert result.returncode == 0, result.stderr
-    assert result.stderr == ""
-    record = json.loads(result.stdout)
-    assert set(record) == {"generated_at_utc", "runtime", "commands", "packages"}
-    assert record["runtime"] == {"python": platform.python_version()}
-    assert record["commands"] == {}
-    assert record["packages"] == {}
-    assert list(tmp_path.iterdir()) == []
-    output = tmp_path / "tooling.json"
-    written = cli_args.run_cli(ROOT / "tools/repository_metadata.py", "tooling", "--output", str(output), python_options=("-S",), cwd=tmp_path, env=env, timeout=15)
-    assert written.returncode == 0, written.stderr
-    assert written.stdout == ""
-    saved = json.loads(output.read_text(encoding="utf-8"))
-    assert {key: value for key, value in saved.items() if key != "generated_at_utc"} == {key: value for key, value in record.items() if key != "generated_at_utc"}
-
-
-@pytest.mark.parametrize("failure", ["nonzero", "malformed", "timeout", "oserror"])
-def test_failed_canonical_observations_are_omitted(monkeypatch, failure):
-    monkeypatch.setattr(platform, "python_version", lambda: "3.12.8")
-    monkeypatch.setattr(rm.shutil, "which", lambda name: name)
-
-    def run(argv, **kwargs):
-        if failure == "timeout":
-            raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
-        if failure == "oserror":
-            raise OSError("private path must not escape")
-        return SimpleNamespace(returncode=1 if failure == "nonzero" else 0,
-                               stdout="private malformed output" if failure == "malformed" else "git version 2.45.1",
-                               stderr="")
-
-    monkeypatch.setattr(rm.subprocess, "run", run)
-    monkeypatch.setattr(rm.importlib_metadata, "version", lambda _: "private malformed package")
-    first = rm.collect()
-    second = rm.collect()
-    for record in (first, second):
-        assert record["runtime"] == {"python": "3.12.8"}
-        assert record["commands"] == record["packages"] == {}
-        del record["generated_at_utc"]
-    assert json.dumps(first) == json.dumps(second)
-
-
-def test_tool_versions_rejects_bad_commands():
-    with pytest.raises(TypeError, match="sequence of command names"):
-        rm.tool_versions("git")
-    with pytest.raises(TypeError, match="sequence of command names"):
-        rm.tool_versions(b"git")
-    with pytest.raises(ValueError, match="unsupported tooling command"):
-        rm.tool_versions(("git", "nope"))
-
-
-def test_tool_versions_without_python_skips_runtime(monkeypatch):
-    monkeypatch.setattr(rm.shutil, "which", lambda _: None)
-    assert rm.tool_versions(("git",), include_python=False) == {}
-
-
-# ═══ 🏷️ repository metadata ══════════════════════════════════════════════════════════════════════════════
-# Local repository-metadata v1 producer regressions (no gh_identity).
-
-def _init_checkout(path: Path, message: str = "fixture subject") -> str:
-    path.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["git", "init", "-b", "main", str(path)], check=True, capture_output=True)
-    subprocess.run(
-        [
-            "git",
-            "-c",
-            "user.name=Fixture",
-            "-c",
-            "user.email=fixture@example.invalid",
-            "commit",
-            "--allow-empty",
-            "-m",
-            message,
-        ],
-        cwd=path,
-        check=True,
-        capture_output=True,
-    )
-    return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=path, text=True).strip()
-
-
-def test_repository_metadata_v1_roundtrip_and_cli(tmp_path):
-    checkout = tmp_path / "checkout"
-    sha = _init_checkout(checkout, "metadata <script>fixture</script>")
-    env = {
-        **os.environ,
-        "GITHUB_SHA": "f" * 40,
-        "GITHUB_HEAD_REF": "topic/local",
-        "GITHUB_REF_NAME": "123/merge",
-    }
-    record = rm.repository_metadata_v1(
-        checkout,
-        repository="myon-bioinformatics/PySaiyanWeBoo",
-        env=env,
-    )
-    assert record["repository"] == {"full_name": "myon-bioinformatics/PySaiyanWeBoo"}
-    assert record["head"]["sha"] == sha
-    assert record["head"]["short_sha"] == sha[:8]
-    assert record["head"]["branch"] == "topic/local"
-    assert all(value is None for value in record["measurements"].values())
-    assert record["tooling"] == {}
-
-    out = tmp_path / "out"
-    written = rm.write_repository_metadata(record, out)
-    assert written == {"json": "repository-metadata.json", "jsonl": "repository-metadata.jsonl"}
-    pretty = json.loads((out / "repository-metadata.json").read_text(encoding="utf-8"))
-    line = json.loads((out / "repository-metadata.jsonl").read_text(encoding="utf-8"))
-    assert pretty == line == record
-
-    cli_out = tmp_path / "cli"
-    result = cli_args.run_cli(
-        ROOT / "tools/repository_metadata.py",
-        "repo-metadata",
-        "--format",
-        "v1",
-        "--repository",
-        "myon-bioinformatics/PySaiyanWeBoo",
-        "--root",
-        checkout,
-        "--output-dir",
-        cli_out,
-        python_options=("-S",),
-        env=env,
-    )
-    assert result.returncode == 0, result.stderr
-    assert json.loads((cli_out / "repository-metadata.json").read_text(encoding="utf-8"))["head"]["sha"] == sha
-
-
-def test_repository_metadata_v1_rejects_bad_inputs(tmp_path):
-    checkout = tmp_path / "checkout"
-    sha = _init_checkout(checkout)
-    with pytest.raises(ValueError, match="owner/name"):
-        rm.repository_metadata_v1(checkout, repository="not-a-repo")
-    with pytest.raises(ValueError, match="expected_sha"):
-        rm.repository_metadata_v1(
-            checkout,
-            repository="myon-bioinformatics/PySaiyanWeBoo",
-            expected_sha="0" * 40,
-        )
-    with pytest.raises(ValueError, match="unknown measurements"):
-        rm.repository_metadata_v1(
-            checkout,
-            repository="myon-bioinformatics/PySaiyanWeBoo",
-            measurements={"nope": 1},
-        )
-    with pytest.raises(ValueError, match="must be a full"):
-        rm._rm_sha("deadbeef", "x")
-    with pytest.raises(ValueError, match="timezone"):
-        rm._rm_time("2026-01-01T00:00:00", "t")
-    with pytest.raises(ValueError, match="ISO 8601"):
-        rm._rm_time(123, "t")  # type: ignore[arg-type]
-    with pytest.raises(ValueError, match="ISO 8601"):
-        rm._rm_time("not-a-time", "t")
-    bad = {
-        "schema_version": "9.9",
-        "repository": {"full_name": "myon-bioinformatics/PySaiyanWeBoo"},
-        "head": {
-            "sha": sha,
-            "short_sha": sha[:8],
-            "branch": "main",
-            "timestamp": "2026-01-01T00:00:00Z",
-            "subject": "x",
-        },
-        "measurements": dict.fromkeys(rm._RM_MEASUREMENTS),
-        "tooling": {},
-        "generated_at": "2026-01-01T00:00:00Z",
-    }
-    with pytest.raises(ValueError, match="unsupported schema_version"):
-        rm.validate_repository_metadata_v1(bad)
-    with pytest.raises(ValueError, match="unexpected or missing"):
-        rm.validate_repository_metadata_v1({"schema_version": "1.0"})
-    bad_head = dict(bad)
-    bad_head["schema_version"] = "1.0"
-    bad_head["head"] = dict(bad["head"], short_sha="ffffffff")
-    with pytest.raises(ValueError, match="short_sha"):
-        rm.validate_repository_metadata_v1(bad_head)
-    empty_branch = dict(bad)
-    empty_branch["schema_version"] = "1.0"
-    empty_branch["head"] = dict(bad["head"], branch="")
-    with pytest.raises(ValueError, match="branch and subject"):
-        rm.validate_repository_metadata_v1(empty_branch)
-    bad_sizes = dict(bad)
-    bad_sizes["schema_version"] = "1.0"
-    bad_sizes["measurements"] = dict.fromkeys(rm._RM_MEASUREMENTS, -1)
-    with pytest.raises(ValueError, match="measurements"):
-        rm.validate_repository_metadata_v1(bad_sizes)
-    bad_tooling = dict(bad)
-    bad_tooling["schema_version"] = "1.0"
-    bad_tooling["tooling"] = []  # type: ignore[assignment]
-    with pytest.raises(ValueError, match="tooling"):
-        rm.validate_repository_metadata_v1(bad_tooling)
-    bad_repo = dict(bad)
-    bad_repo["schema_version"] = "1.0"
-    bad_repo["repository"] = {"full_name": "myon-bioinformatics/PySaiyanWeBoo", "extra": 1}
-    with pytest.raises(ValueError, match="invalid repository"):
-        rm.validate_repository_metadata_v1(bad_repo)
-    with pytest.raises(ValueError, match="owner/name"):
-        rm._rm_full_name("myon-bioinformatics/..")
-
-
-def test_git_inspection_errors(tmp_path, monkeypatch):
-    with pytest.raises(rm.GitInspectionError, match="git executable not found"):
-        def boom(*args, **kwargs):
-            raise FileNotFoundError("git")
-
-        monkeypatch.setattr(rm.subprocess, "run", boom)
-        rm._git(tmp_path, "status")
-
-    def os_boom(*args, **kwargs):
-        raise OSError("denied")
-
-    monkeypatch.setattr(rm.subprocess, "run", os_boom)
-    with pytest.raises(rm.GitInspectionError, match="OSError"):
-        rm._git(tmp_path, "status")
-
-    def bad_status(*args, **kwargs):
-        return type("R", (), {"returncode": 128, "stdout": "", "stderr": "fail"})()
-
-    monkeypatch.setattr(rm.subprocess, "run", bad_status)
-    with pytest.raises(rm.GitInspectionError, match="exited with status"):
-        rm._git(tmp_path, "status")
-
-
-def test_main_prints_without_output_dir(tmp_path, capsys, monkeypatch):
-    checkout = tmp_path / "checkout"
-    _init_checkout(checkout)
-    monkeypatch.delenv("GITHUB_REPOSITORY", raising=False)
-    with pytest.raises(SystemExit) as excinfo:
-        rm.main(["repo-metadata", "--root", str(checkout)])
-    assert "repository" in str(excinfo.value)
-    code = rm.main(
-        [
-            "repo-metadata",
-            "--format",
-            "v1",
-            "--repository",
-            "myon-bioinformatics/PySaiyanWeBoo",
-            "--root",
-            str(checkout),
-        ]
-    )
-    assert code == 0
-    payload = json.loads(capsys.readouterr().out)
-    assert payload["schema_version"] == "1.0"
-
-
-def test_detached_branch_label(tmp_path, monkeypatch):
-    checkout = tmp_path / "checkout"
-    sha = _init_checkout(checkout)
-    subprocess.run(["git", "checkout", "--detach", "HEAD"], cwd=checkout, check=True, capture_output=True)
-    monkeypatch.delenv("GITHUB_HEAD_REF", raising=False)
-    monkeypatch.delenv("GITHUB_REF_NAME", raising=False)
-    record = rm.repository_metadata_v1(
-        checkout,
-        repository="myon-bioinformatics/PySaiyanWeBoo",
-        env={},
-    )
-    assert record["head"]["branch"] == "detached"
-    assert record["head"]["sha"] == sha
-
-
-def test_validate_invalid_head_and_sha(tmp_path):
-    checkout = tmp_path / "checkout"
-    sha = _init_checkout(checkout)
-    base = rm.repository_metadata_v1(
-        checkout, repository="myon-bioinformatics/PySaiyanWeBoo", env={}
-    )
-    bad = dict(base)
-    bad["head"] = {"sha": sha}
-    with pytest.raises(ValueError, match="invalid head"):
-        rm.validate_repository_metadata_v1(bad)
-    bad2 = dict(base)
-    bad2["head"] = dict(base["head"], sha=sha.upper())
-    with pytest.raises(ValueError, match="lowercase full hex"):
-        rm.validate_repository_metadata_v1(bad2)
-
-
-def test_checkout_head_rejects_empty_subject(tmp_path, monkeypatch):
-    checkout = tmp_path / "checkout"
-    _init_checkout(checkout)
-
-    def fake_git(root, *args):
-        if args[:2] == ("rev-parse", "--verify"):
-            return "a" * 40
-        if args[0] == "show":
-            return "2026-01-01T00:00:00+00:00\x1f"
-        if args[:2] == ("branch", "--show-current"):
-            return "main"
-        raise AssertionError(args)
-
-    monkeypatch.setattr(rm, "_git", fake_git)
-    with pytest.raises(rm.GitInspectionError, match="no committer date or subject"):
-        rm.checkout_head(checkout)
-
-
-def test_main_with_output_dir(tmp_path):
-    checkout = tmp_path / "checkout"
-    _init_checkout(checkout)
-    out = tmp_path / "meta"
-    code = rm.main(
-        [
-            "repo-metadata",
-            "--repository",
-            "myon-bioinformatics/PySaiyanWeBoo",
-            "--root",
-            str(checkout),
-            "--output-dir",
-            str(out),
-            "--expected-sha",
-            subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=checkout, text=True).strip(),
-            "--generated-at",
-            "2026-01-01T00:00:00Z",
-        ]
-    )
-    assert code == 0
-    assert (out / "repository-metadata.json").is_file()
-
-
-def test_module_main_entrypoint(tmp_path):
-    checkout = tmp_path / "checkout"
-    _init_checkout(checkout)
-    result = cli_args.run_command(
-        cli_args.Command([sys.executable, "-m", "tools.repository_metadata", "repo-metadata",
-         "--repository", "myon-bioinformatics/PySaiyanWeBoo",
-         "--root", str(checkout)]),
-        cwd=str(ROOT),
-    )
-    assert result.returncode == 0, result.stderr
-    assert "schema_version" in result.stdout
 
 
 # ═══ 📍 parent workflow pins ══════════════════════════════════════════════════════════════════════════════
@@ -545,19 +143,19 @@ def test_tooling_probe_child_keeps_exit_status_with_junit(tmp_path):
     fixture = tmp_path / "test_probe.py"
     fixture.write_text('''
 import pytest
-from tools import repository_metadata as rm
+import gh_identity as ghi
 
 @pytest.fixture
 def unavailable(monkeypatch):
-    monkeypatch.setattr(rm.shutil, "which", lambda _: None)
+    monkeypatch.setattr(ghi.shutil, "which", lambda _: None)
 
 def test_unavailable_command(unavailable):
-    assert rm.tool_versions(("git",), include_python=False) == {}
+    assert ghi.tool_versions(("git",), include_python=False) == {}
 
 @pytest.mark.parametrize("command", ["PARAMETER_SENTINEL"], ids=["PARAMETER_SENTINEL"])
 def test_wrong_probe_expectation(unavailable, command):
     print("STDOUT_SENTINEL")
-    assert rm.tool_versions(("git",), include_python=False) == "ASSERTION_SENTINEL", command
+    assert ghi.tool_versions(("git",), include_python=False) == "ASSERTION_SENTINEL", command
 
 @pytest.fixture
 def broken_setup():
@@ -569,7 +167,7 @@ def test_probe_setup_error(broken_setup):
 def test_skip():
     pytest.skip("synthetic skipped probe")
 ''', encoding="utf-8")
-    env = dict(os.environ, PYTHONPATH=str(ROOT), PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", PYTEST_ADDOPTS="")
+    env = dict(os.environ, PYTHONPATH=str(ROOT / "vendor"), PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", PYTEST_ADDOPTS="")
     command = ["uv", "run", "pytest", str(fixture), "-c", os.devnull,
                "--rootdir", str(tmp_path), "--confcutdir", str(tmp_path), "-q"]
     plain = subprocess.run(command, cwd=ROOT, env=env, capture_output=True, text=True, timeout=60)
@@ -1877,6 +1475,8 @@ def test_vendor_lock_lists_expected_sources():
         ("myon-bioinformatics/myon-bioinformatics", "fleet_check.py", "vendor/fleet_check.py"),
         ("myon-bioinformatics/cli_args", "cli_args.py", "vendor/cli_args.py"),
         ("myon-bioinformatics/cli_args", "LICENSE", "vendor/cli_args-LICENSE"),
+        ("myon-bioinformatics/gh_identity", "gh_identity.py", "vendor/gh_identity.py"),
+        ("myon-bioinformatics/gh_identity", "LICENSE", "vendor/gh_identity-LICENSE"),
     }
     actual = {(e["repository"], e["source"], e["destination"]) for e in _lock_entries()}
     assert actual == expected

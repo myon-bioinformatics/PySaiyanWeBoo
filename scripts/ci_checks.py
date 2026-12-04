@@ -44,8 +44,8 @@ def stage_rich_sources(root, provider, *, pins=RICH_MARKDOWN_PINS):
         target.write_bytes(data)
 
 
-def rich_markdown(gh_identity):
-    spec = importlib.util.spec_from_file_location("_pswb_ci_gh_identity", gh_identity)
+def rich_markdown():
+    spec = importlib.util.spec_from_file_location("_pswb_ci_gh_identity", ROOT / "vendor/gh_identity.py")
     if spec is None or spec.loader is None:
         raise ValueError("gh_identity source is required")
     provider = importlib.util.module_from_spec(spec)
@@ -234,12 +234,9 @@ def main(argv=None):
     parser.add_argument("command", choices=("rich-markdown", "capture-ui", "seal-ui", "check-ui", "probe-ui",
                                             "configure-webkit-apt", "platform-tests", "platform-probe",
                                             "platform-report", "follow-main-check"))
-    parser.add_argument("--gh-identity", type=Path)
     args = parser.parse_args(argv)
     if args.command == "rich-markdown":
-        if args.gh_identity is None:
-            parser.error("rich-markdown requires --gh-identity")
-        rich_markdown(args.gh_identity)
+        rich_markdown()
     elif args.command == "capture-ui":
         capture_ui()
     elif args.command == "configure-webkit-apt":

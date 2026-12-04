@@ -44,7 +44,11 @@ class CanonicalCI(unittest.TestCase):
         self.assertIn('reusable-actionlint.yml@main', lint)
         self.assertIn('enforce-rfp: true', lint)
         self.assertIn('candidate-versions: "3.11 3.12"', text)
-        self.assertIn('scripts/ci_checks.py rich-markdown --gh-identity', text)
+        self.assertIn('run: python -S scripts/ci_checks.py rich-markdown', text)
+        self.assertNotIn('path: .ci-tools/gh-identity', text)
+        self.assertIn('vendor/gh_identity.py repo-metadata --format v1', text)
+        self.assertIn('vendor/gh_identity.py tooling', text)
+        self.assertFalse((ROOT / 'tools/repository_metadata.py').exists())
         self.assertNotIn('fetch() {', text)
         smoke = (workflows / 'ui-smoke.yml').read_text(encoding='utf-8')
         for command in ('capture-ui', 'seal-ui', 'check-ui', 'probe-ui'):

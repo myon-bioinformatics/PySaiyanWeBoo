@@ -34,7 +34,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def vendored(name: str):
-    """The test-only module ``vendor/NAME.py``, loaded once by path (the repository root need not be importable; pysaiyanweboo.py and tools/ never import it)."""
+    """The shared module ``vendor/NAME.py``, loaded once by path (the repository root need not be importable; pysaiyanweboo.py never imports it)."""
     key = f"pysaiyanweboo_vendor_{name}"
     if key not in sys.modules:
         spec = importlib.util.spec_from_file_location(key, ROOT / "vendor" / f"{name}.py")
