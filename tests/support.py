@@ -93,11 +93,11 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
         pass
 
 
-def serve_directory(directory) -> tuple[http.server.ThreadingHTTPServer, str]:
+def serve_directory(directory, *, port=0) -> tuple[http.server.ThreadingHTTPServer, str]:
     """Serve ``directory`` on a free loopback port for a browser test: ``(server, origin)``; the serving thread is ``server.thread``.
 
     The caller ends it with ``server.shutdown()`` and ``server.server_close()`` (the browser files in tests/integration share this one start)."""
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(QuietHandler, directory=str(directory)))
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), functools.partial(QuietHandler, directory=str(directory)))
     server.thread = threading.Thread(target=server.serve_forever, daemon=True)
     server.thread.start()
     return server, f"http://127.0.0.1:{server.server_port}"

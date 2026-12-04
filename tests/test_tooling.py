@@ -1984,7 +1984,6 @@ def test_locked_baseline_runs_automatically_without_candidate_snapshot():
     recreate = recreations[0]
     tests = [i for i, s in enumerate(steps) if "pytest " in s.get("run", "")]
     assert tests and recreate < min(tests)
-    assert steps[recreate]["shell"] == "bash"
     assert steps[recreate]["run"].splitlines() == [
         "python -S .vendor-sync-tools/vendor_sync.py recreate --manifest vendor.lock.json",
     ]

@@ -70,12 +70,68 @@ def rich_markdown(gh_identity):
                 raise ValueError(f"missing runtime evidence: {destination}")
 
 
+
+UI_CAPTURES = (
+    ("examples/index.html", "web-ui-desktop-1440x900.png", "1440,900"),
+    ("examples/index.html", "web-ui-mobile-390x844.png", "390,844"),
+    ("contract/v1/example.html", "web-ui-contract-v1-desktop-1440x900.png", "1440,900"),
+    ("contract/v1/example.html", "web-ui-contract-v1-mobile-390x844.png", "390,844"),
+    ("examples/github-like.html", "web-ui-github-like-desktop-1440x900.png", "1440,900"),
+    ("examples/github-like.html", "web-ui-github-like-mobile-390x844.png", "390,844"),
+)
+UI_EVIDENCE = ROOT / "screenshot-evidence"
+
+
+def capture_ui():
+    """Use the existing test server and Playwright CLI; write each image once."""
+    from support import serve_directory
+
+    UI_EVIDENCE.mkdir(parents=True, exist_ok=True)
+    server, origin = serve_directory(ROOT / "build/site", port=8000)
+    try:
+        for route, filename, viewport in UI_CAPTURES:
+            subprocess.run(
+                ["npx", "playwright", "screenshot", "--browser=chromium",
+                 "--viewport-size=" + viewport, origin + "/" + route,
+                 str(UI_EVIDENCE / filename)], cwd=ROOT, check=True,
+            )
+    finally:
+        server.shutdown()
+        server.server_close()
+        server.thread.join()
+
+
+def ui_evidence(command):
+    """Pass the original capture names and current run identity to BrowserTestKit."""
+    action = {"seal-ui": "write-capture-evidence",
+              "check-ui": "check-capture-evidence",
+              "probe-ui": "probe-capture-rejections"}[command]
+    args = [sys.executable, "-S", ".browser-test-kit/tools/btk.py",
+            action, str(UI_EVIDENCE),
+            "--captures", ",".join(name for _, name, _ in UI_CAPTURES),
+            "--sha", os.environ["EXPECTED_SHA"],
+            "--run-id", os.environ["GITHUB_RUN_ID"],
+            "--run-attempt", os.environ["GITHUB_RUN_ATTEMPT"]]
+    if command == "seal-ui":
+        args.extend(("--project", "chromium", "--stage", os.environ["CAPTURE_STAGE"]))
+    else:
+        args.extend(("--expect", "chromium"))
+    return subprocess.run(args, cwd=ROOT, check=False).returncode
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("rich-markdown",))
-    parser.add_argument("--gh-identity", type=Path, required=True)
+    parser.add_argument("command", choices=("rich-markdown", "capture-ui", "seal-ui", "check-ui", "probe-ui"))
+    parser.add_argument("--gh-identity", type=Path)
     args = parser.parse_args(argv)
-    rich_markdown(args.gh_identity)
+    if args.command == "rich-markdown":
+        if args.gh_identity is None:
+            parser.error("rich-markdown requires --gh-identity")
+        rich_markdown(args.gh_identity)
+    elif args.command == "capture-ui":
+        capture_ui()
+    else:
+        return ui_evidence(args.command)
     return 0
 
 
