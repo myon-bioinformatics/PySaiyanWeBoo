@@ -17,15 +17,15 @@ sys.path.insert(0, str(ROOT / "tests"))
 import pysaiyanweboo as ui
 from support import serve_directory
 
-btk_tools = Path(os.environ.get("BROWSER_TEST_KIT", ROOT / ".browser-test-kit-dom")) / "tools"
-if btk_tools.is_dir():
-    sys.path.insert(0, str(btk_tools))
+btk_root = Path(os.environ.get("BROWSER_TEST_KIT", ROOT / ".browser-test-kit-dom"))
+if btk_root.is_dir():
+    sys.path.insert(0, str(btk_root))
 try:
-    from browser_parity import compare_pages
+    from btklib.browser_parity import compare_pages
 except ModuleNotFoundError as error:
-    if error.name != "browser_parity":
+    if error.name not in {"btklib", "btklib.browser_parity"}:
         raise
-    raise RuntimeError("Set BROWSER_TEST_KIT to a BrowserTestKit checkout with tools/browser_parity.py") from error
+    raise RuntimeError("Set BROWSER_TEST_KIT to a BrowserTestKit checkout with btklib/browser_parity.py") from error
 
 
 @contextmanager

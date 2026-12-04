@@ -20,7 +20,8 @@ def test_gradio_dom(monkeypatch):
         pytest.skip('optional Gradio lane (gradio-dom.yml)')
     monkeypatch.setenv('GRADIO_ANALYTICS_ENABLED', 'False')
     from playwright.sync_api import sync_playwright, expect
-    extractor = load('shared_page_text', btk / 'tools/page_text.py')
+    monkeypatch.syspath_prepend(str(btk))
+    from btklib import page_text as extractor
     lab = load('gradio_lab', ROOT / 'tools/dom_lab.py')
     alpine = json.loads((ROOT / 'docs/evidence/alpine-code-dom.json').read_text())
     deno = json.loads((ROOT / 'docs/evidence/deno-doc-dom.json').read_text())['samples'][0]

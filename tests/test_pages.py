@@ -1995,7 +1995,7 @@ class BtkAdapterTests(unittest.TestCase):
 
     @staticmethod
     def contract_errors(config):
-        """browser-test-kit's tools/platform_adapter.load_adapter rules, restated (the contract is shared by fixture, not by import)."""
+        """browser-test-kit's btklib.platform_adapter.load_adapter rules, restated (the contract is shared by fixture, not by import)."""
         from urllib.parse import urlsplit
         errors = []
         if config.get("schema") != "btk-platform-adapter/1":
@@ -2041,9 +2041,9 @@ class BtkAdapterTests(unittest.TestCase):
             w.btk_adapter("flutter-home")
         self.assertEqual(self.contract_errors({**w.btk_adapter("pswb-door"), "url": "file:///x.html"}), ["url"])
         self.assertEqual(self.contract_errors({**w.btk_adapter("pswb-door"), "click": {**w.BTK_ADAPTERS["pswb-door"]["click"], "after": "0"}}), ["distinct states"])
-        if shutil.which("python3") and (ROOT.parent / "browser-test-kit" / "tools" / "platform_adapter.py").exists():           # the real validator, when a clone is next to this one
+        if shutil.which("python3") and (ROOT.parent / "browser-test-kit" / "btklib" / "platform_adapter.py").exists():           # the real validator, when a clone is next to this one
             import importlib.util
-            spec = importlib.util.spec_from_file_location("btk_platform_adapter", ROOT.parent / "browser-test-kit" / "tools" / "platform_adapter.py")
+            spec = importlib.util.spec_from_file_location("btk_platform_adapter", ROOT.parent / "browser-test-kit" / "btklib" / "platform_adapter.py")
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
             with tempfile.TemporaryDirectory() as directory:
