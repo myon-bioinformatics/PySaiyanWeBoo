@@ -549,61 +549,8 @@ def _write_fake_node(
     return dest
 
 
-def _legacy_run_node(
-    *argv: str | Path,
-    timeout: float | None = 30,
-    node: str | Path | None = None,
-    input: str | bytes | None = None,
-) -> subprocess.CompletedProcess[str]:
-    executable = os.fspath(node) if node is not None else shutil.which("node")
-    if executable is None:
-        raise FileNotFoundError("node executable not found on PATH")
-    command = [executable, *[str(argument) for argument in argv]]
-    spec = _FAKE_NODE_SPECS.get(_fake_node_key(executable))
-    if spec is not None:
-        proc = _complete_fake_run(command, input=input, timeout=timeout)
-        stdout = proc.stdout.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
-        stderr = proc.stderr.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
-        return subprocess.CompletedProcess(proc.args, proc.returncode, stdout, stderr)
-    return subprocess.run(
-        command,
-        input=input,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        check=False,
-    )
-
-
-def _proc_bytes(proc: subprocess.CompletedProcess) -> tuple[int, bytes, bytes]:
-    stdout = proc.stdout if isinstance(proc.stdout, bytes) else proc.stdout.encode()
-    stderr = proc.stderr if isinstance(proc.stderr, bytes) else proc.stderr.encode()
-    return proc.returncode, stdout, stderr
-
-
-def _assert_same_outcome(old_call, new_call):
-    try:
-        old_value = old_call()
-    except BaseException as old_exc:
-        try:
-            new_call()
-        except BaseException as new_exc:
-            assert type(old_exc) is type(new_exc), (old_exc, new_exc)
-            if isinstance(old_exc, FileNotFoundError):
-                assert new_exc.errno == old_exc.errno
-            elif isinstance(old_exc, subprocess.TimeoutExpired):
-                assert new_exc.timeout == old_exc.timeout
-                assert new_exc.cmd == old_exc.cmd
-            else:
-                assert str(old_exc) == str(new_exc), (old_exc, new_exc)
-            return
-        raise AssertionError(f"legacy raised {old_exc!r}, new succeeded")
-    new_value = new_call()
-    assert _proc_bytes(old_value) == _proc_bytes(new_value)
-
-
 @pytest.mark.usefixtures("_njs_launch_process_layer_stub")
-def test_normal_run_matches_legacy(tmp_path):
+def test_normal_run_returns_expected_output(tmp_path):
     script = _write_fake_node(
         tmp_path,
         version="v26.0.0",
@@ -612,13 +559,8 @@ def test_normal_run_matches_legacy(tmp_path):
     script_path = tmp_path / "demo.js"
     script_path.write_text("export {}", encoding="utf-8")
 
-    def old():
-        return _legacy_run_node(script_path, node=script, timeout=30)
-
-    def new():
-        return ui.run_node(script_path, node=script, timeout=30)
-
-    _assert_same_outcome(old, new)
+    result = ui.run_node(script_path, node=script, timeout=30)
+    assert (result.returncode, result.stdout, result.stderr) == (0, "ok\n", "")
 
 
 @pytest.mark.usefixtures("_njs_launch_process_layer_stub")
@@ -628,18 +570,10 @@ def test_explicit_missing_node_path_raises_file_not_found(tmp_path):
     script = tmp_path / "demo.js"
     script.write_text("", encoding="utf-8")
 
-    def old():
-        return _legacy_run_node(script, node=missing, timeout=30)
-
-    def new():
-        return ui.run_node(script, node=missing, timeout=30)
-
-    with pytest.raises(FileNotFoundError) as old_exc:
-        old()
-    with pytest.raises(FileNotFoundError) as new_exc:
-        new()
-    assert new_exc.value.errno == errno.ENOENT
-    assert str(missing) in (new_exc.value.filename or "")
+    with pytest.raises(FileNotFoundError) as info:
+        ui.run_node(script, node=missing, timeout=30)
+    assert info.value.errno == errno.ENOENT
+    assert str(missing) in (info.value.filename or "")
 
 
 @pytest.mark.usefixtures("_njs_launch_process_layer_stub")
@@ -649,8 +583,6 @@ def test_node_not_on_path_raises_runtime_error(tmp_path, monkeypatch):
     script = tmp_path / "check.mjs"
     script.write_text("", encoding="utf-8")
 
-    with pytest.raises(FileNotFoundError, match="node executable not found on PATH"):
-        _legacy_run_node(script, timeout=30)
     with pytest.raises(RuntimeError, match=r"Node 26 or newer.*not found on PATH"):
         ui.run_node(script, timeout=30)
 
@@ -669,7 +601,7 @@ def test_node_v20_on_path_names_found_version(tmp_path, monkeypatch):
 
 
 @pytest.mark.usefixtures("_njs_launch_process_layer_stub")
-def test_node_v20_rejected_while_legacy_would_run(tmp_path):
+def test_node_v20_explicitly_rejected(tmp_path):
     script = _write_fake_node(
         tmp_path,
         version="v20.0.0",
@@ -677,8 +609,6 @@ def test_node_v20_rejected_while_legacy_would_run(tmp_path):
     )
     entry = tmp_path / "demo.js"
     entry.write_text("", encoding="utf-8")
-    legacy = _legacy_run_node(entry, node=script, timeout=30)
-    assert legacy.stdout == "legacy\n"
     with pytest.raises(RuntimeError, match=r"Node 26 or newer.*found Node 20"):
         ui.run_node(entry, node=script, timeout=30)
 
@@ -705,13 +635,8 @@ def test_nonzero_exit_preserves_stderr(tmp_path):
     entry = tmp_path / "demo.js"
     entry.write_text("", encoding="utf-8")
 
-    def old():
-        return _legacy_run_node(entry, node=script, timeout=30)
-
-    def new():
-        return ui.run_node(entry, node=script, timeout=30)
-
-    _assert_same_outcome(old, new)
+    result = ui.run_node(entry, node=script, timeout=30)
+    assert (result.returncode, result.stdout, result.stderr) == (3, "", "diag\n")
 
 
 @pytest.mark.usefixtures("_njs_launch_process_layer_stub")
@@ -737,7 +662,7 @@ def test_timeout_cmd_includes_resolved_node(tmp_path, monkeypatch):
 
 
 @pytest.mark.usefixtures("_njs_launch_process_layer_stub")
-def test_timeout_matches_legacy(monkeypatch, tmp_path):
+def test_node_run_timeout_preserves_command_and_timeout(monkeypatch, tmp_path):
     script = _write_fake_node(tmp_path, version="v26.0.0", on_eval="pass")
     entry = tmp_path / "demo.js"
     entry.write_text("", encoding="utf-8")
@@ -755,33 +680,20 @@ def test_timeout_matches_legacy(monkeypatch, tmp_path):
 
     monkeypatch.setattr(njs_launch, "run", launch_timeout)
 
-    def old():
-        raise subprocess.TimeoutExpired(cmd=cmd, timeout=timeout)
-
-    def new():
-        return ui._pswb_node_run(entry, node=script, timeout=timeout, check=False)
-
-    _assert_same_outcome(old, new)
+    with pytest.raises(subprocess.TimeoutExpired) as info:
+        ui._pswb_node_run(entry, node=script, timeout=timeout, check=False)
+    assert info.value.cmd == cmd
+    assert info.value.timeout == timeout
 
 
 @pytest.mark.usefixtures("_njs_launch_process_layer_stub")
-def test_stdin_closed_nonzero_returns_legacy_stderr(tmp_path):
+def test_stdin_closed_nonzero_returns_stderr(tmp_path):
     script = _write_fake_node(tmp_path, version="v26.0.0", close_stdin_unread=True)
     entry = tmp_path / "demo.js"
     entry.write_text("", encoding="utf-8")
 
-    def old():
-        return _legacy_run_node(entry, input=_STDIN_CLOSED_PAYLOAD, node=script, timeout=30)
-
-    def new():
-        return ui._pswb_node_run(
-            entry, input=_STDIN_CLOSED_PAYLOAD, node=script, timeout=30, check=False
-        )
-
-    old_proc = old()
-    new_proc = new()
-    assert old_proc.returncode == new_proc.returncode == 3
-    assert new_proc.stderr == "boom\n"
+    result = ui._pswb_node_run(entry, input=_STDIN_CLOSED_PAYLOAD, node=script, timeout=30, check=False)
+    assert (result.returncode, result.stdout, result.stderr) == (3, "", "boom\n")
 
 
 @pytest.mark.usefixtures("_njs_launch_process_layer_stub")
@@ -796,15 +708,8 @@ def test_stdin_closed_zero_exit_returns_stdout(tmp_path):
     entry = tmp_path / "demo.js"
     entry.write_text("", encoding="utf-8")
 
-    def old():
-        return _legacy_run_node(entry, input=_STDIN_CLOSED_PAYLOAD, node=script, timeout=30)
-
-    def new():
-        return ui._pswb_node_run(
-            entry, input=_STDIN_CLOSED_PAYLOAD, node=script, timeout=30, check=False
-        )
-
-    _assert_same_outcome(old, new)
+    result = ui._pswb_node_run(entry, input=_STDIN_CLOSED_PAYLOAD, node=script, timeout=30, check=False)
+    assert (result.returncode, result.stdout, result.stderr) == (0, "done\n", "")
 
 
 @pytest.mark.usefixtures("_njs_launch_process_layer_stub")
@@ -918,7 +823,7 @@ def test_mutation_subprocess_broken_raise_fails_v20_path_test():
 
 
 @pytest.mark.usefixtures("_njs_launch_process_layer_stub")
-def test_mutation_subprocess_broken_run_fails_normal_parity_test():
+def test_mutation_subprocess_broken_run_fails_normal_output_test():
     rc = _pytest_on_mutated_pswb(
         [
             (
@@ -926,26 +831,21 @@ def test_mutation_subprocess_broken_run_fails_normal_parity_test():
                 "            completed = subprocess.CompletedProcess(command, 0, b\"mutated\", b\"\")  # mutation\n            if False: njs_launch.run(",
             )
         ],
-        "test_normal_run_matches_legacy",
+        "test_normal_run_returns_expected_output",
     )
     assert rc == pytest.ExitCode.TESTS_FAILED
 
 
 @pytest.mark.usefixtures("_njs_launch_process_layer_stub")
-def test_run_node_without_argv_matches_legacy_bare_node(tmp_path):
+def test_run_node_without_argv_returns_expected_output(tmp_path):
     script = _write_fake_node(
         tmp_path,
         version="v26.0.0",
         on_eval="import sys; sys.stdout.write('bare\\n')",
     )
 
-    def old():
-        return _legacy_run_node(node=script, timeout=30)
-
-    def new():
-        return ui.run_node(node=script, timeout=30)
-
-    _assert_same_outcome(old, new)
+    result = ui.run_node(node=script, timeout=30)
+    assert (result.returncode, result.stdout, result.stderr) == (0, "bare\n", "")
 
 
 # ═══ 🩺 repository diagnostics ════════════════════════════════════════════════════════════════════════════
