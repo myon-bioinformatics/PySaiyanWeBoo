@@ -461,12 +461,14 @@ def test_page_table_is_the_btk_page_set_and_a_valid_route_table():
 
 
 def test_viewer_sections_open_by_emoji_without_javascript():
-    dataset = {"schema": "btk-platform-matrix/1", "records": [
-        {"env": {"id": "macOS-webkit-iphone"}, "verdict": "fail",
-         "target": {"adapter": "flutter-home", "provenance": {"value": "a" * 40}}},
-        {"env": {"id": "Linux-chromium-desktop"}, "verdict": "pass", "target": {"adapter": "flutter-hub"}},
-        {"env": {"id": "Linux-chromium-desktop"}, "verdict": "pass"}]}  # fixture record without a target
-    page = cm.viewer(PAGES, report(), dataset)
+    data = report(cells=[
+        {"page": "flutter-home", "env": "Linux-chromium-desktop", "difference": {"rgb_mae": 0}},
+        {"page": "flutter-home", "env": "macOS-webkit-iphone", "difference": {"rgb_mae": 12.34},
+         "observation": {"verdict": "fail", "build": "a" * 40}},
+        {"page": "flutter-hub", "env": "Linux-chromium-desktop", "difference": {"rgb_mae": 0},
+         "observation": {"verdict": "pass", "build": None}},
+    ])
+    page = cm.viewer(PAGES, data)
     assert '<section id="/hub" class="ui-panel">' in page and '<section id="/" class="ui-panel">' in page
     assert 'href="#/hub" data-ui-go="\U0001F5FA\ufe0f"' in page and 'id="ui-route-table"' in page
     assert '<script src' not in page  # route links work from file:// without the navigation module
@@ -485,35 +487,26 @@ def test_viewer_escapes_and_embeds_css():
     assert ".ui-matrix:has(" in page and '<body data-ui-theme="modern">' in page
 
 
-@pytest.mark.parametrize("browser,channel", [("chromium", None), ("chromium", "chrome")])
-def test_viewer_joins_structured_environment_without_headless_suffix(browser, channel):
-    env_key = f"Linux-{channel or browser}-desktop"
-    dataset = {"records": [{"env": {"id": env_key + "-headless", "os": "Linux", "browser": browser,
-                                    "channel": channel, "profile": "desktop"}, "verdict": "fail",
-                            "target": {"adapter": "flutter-home", "provenance": {"value": "b" * 40}}}]}
-    data = report(reference=env_key, envs=[env_key], cells=[{"page": "flutter-home", "env": env_key}])
-    page = cm.viewer(PAGES, data, dataset)
-    assert '<li class="is-fail is-reference">' in page
-    assert "fail \u00b7 build " + "b" * 12 in page
-
-
-def test_viewer_prefers_the_report_cell_observation_over_dataset_aliases():
+def test_viewer_preserves_btk_observations_for_missing_screenshots():
     data = report(cells=[{"page": "flutter-home", "env": "Linux-chromium-desktop",
-                          "observation": {"verdict": "fail", "build": "c" * 40}}])
-    dataset = {"records": [{"env": {"id": "Linux-chromium-desktop"}, "verdict": "pass",
-                            "target": {"adapter": "flutter-home", "provenance": {"value": "a" * 40}}}]}
-    for source in (None, dataset):
-        page = cm.viewer(PAGES, data, source)
-        assert "fail \u00b7 build " + "c" * 12 in page
-        assert "pass \u00b7 build " + "a" * 12 not in page
+                          "observation": {"verdict": "pass", "build": "a" * 40}}],
+                  missing=[{"page": "flutter-home", "env": "macOS-webkit-iphone",
+                            "observation": {"verdict": "fail", "build": "b" * 40}},
+                           {"page": "flutter-hub", "env": "macOS-webkit-iphone", "observation": None}])
+    page = cm.viewer(PAGES, data)
+    assert '<li class="is-missing is-fail">' in page
+    assert 'no screenshot<br>fail · build ' + "b" * 12 in page
+    assert 'pass · build ' + "a" * 12 in page
+    assert 'src="./tiles/flutter-home/macOS-webkit-iphone.png"' not in page
+    assert page.count('fail · build ') == 1
+    assert 'class="is-missing"' in page
 
 
-def test_viewer_rejects_ambiguous_mode_aliases():
-    records = [{"env": {"id": "Linux-chromium-desktop-" + mode, "os": "Linux", "browser": "chromium",
-                         "profile": "desktop"}, "verdict": verdict, "target": {"adapter": "flutter-home"}}
-               for mode, verdict in (("headless", "pass"), ("headed", "fail"))]
-    with pytest.raises(ValueError, match="ambiguous observations"):
-        cm.viewer(PAGES, report(), {"records": records})
+def test_viewer_does_not_infer_verdict_from_pixel_difference():
+    page = cm.viewer(PAGES, report())
+    assert "MAE 12.3" in page
+    assert 'class="is-fail"' not in page
+    assert " · build " not in page
 
 
 def test_matrix_css_defaults_are_on_the_8px_grid():
@@ -546,6 +539,10 @@ def test_cli_writes_a_page_or_exits_2(tmp_path):
     run = cli_args.run_cli(ROOT / "tools/capture_matrix.py", "--pages", tmp_path / "pages.json", "--report", tmp_path / "report.json",
                            python_options=("-S",), cwd=tmp_path)
     assert run.returncode == 0 and run.stdout.startswith("<!doctype html>") and "<style>" in run.stdout
+    retired = cli_args.run_cli(ROOT / "tools/capture_matrix.py", "--pages", tmp_path / "pages.json",
+                               "--report", tmp_path / "report.json", "--dataset", tmp_path / "old.json",
+                               python_options=("-S",), cwd=tmp_path)
+    assert retired.returncode == 2 and "unrecognized arguments: --dataset" in retired.stderr
     (tmp_path / "bad.json").write_text('{"schema": "x"}', encoding="utf-8")
     bad = cli_args.run_cli(ROOT / "tools/capture_matrix.py", "--pages", tmp_path / "bad.json", "--report", tmp_path / "report.json",
                            python_options=("-S",))
