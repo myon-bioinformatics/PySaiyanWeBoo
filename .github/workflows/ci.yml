@@ -80,7 +80,8 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  resolve-vendor:
+  vendor-locked:
+    name: Vendor locked baseline
     if: needs.changes.outputs.product_changed == 'true'
     needs: changes
     permissions:
@@ -107,19 +108,19 @@ jobs:
           ref: main
           path: .vendor-sync-tools
           persist-credentials: false
-      - name: Verify checked-in vendor copies
-        run: python -S .vendor-sync-tools/vendor_sync.py check --manifest vendor.lock.json
+      - name: Recreate and verify locked vendor files from GitHub
+        run: python -S .vendor-sync-tools/vendor_sync.py recreate --manifest vendor.lock.json
       - name: Stage canonical vendor evidence
         if: always()
         run: >-
           python -S .vendor-sync-tools/vendor_stage.py
-          --kind locked --output build/vendor-evidence-candidate
-      - name: Preserve resolved vendor snapshot
+          --kind locked --output build/vendor-evidence-locked
+      - name: Preserve verified vendor snapshot
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vendor-snapshot
-          path: build/vendor-evidence-candidate
+          path: build/vendor-evidence-locked
           if-no-files-found: error
           retention-days: 14
 
@@ -128,7 +129,7 @@ jobs:
     if: needs.changes.outputs.product_changed == 'true'
     permissions:
       contents: read
-    needs: [changes, resolve-vendor]
+    needs: [changes, vendor-locked]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -142,12 +143,12 @@ jobs:
           ref: main
           path: .vendor-sync-tools
           persist-credentials: false
-      - name: Download resolved vendor snapshot
+      - name: Download verified vendor snapshot
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: vendor-snapshot
           path: .
-      - name: Verify resolved vendor snapshot
+      - name: Verify vendor snapshot before pytest
         run: python -S .vendor-sync-tools/vendor_sync.py check --manifest vendor.lock.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -219,82 +220,6 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  vendor-locked:
-    if: needs.changes.outputs.product_changed == 'true'
-    needs: changes
-    permissions:
-      contents: read
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      with:
-        fetch-depth: 1
-        persist-credentials: false
-    - name: Fetch pinned shared vendor tool
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      with:
-        repository: myon-bioinformatics/myon-bioinformatics
-        ref: main
-        path: .vendor-sync-tools
-        persist-credentials: false
-    # recreate verifies the checkout before and after remote materialization.
-    - name: Recreate locked vendor files from GitHub
-      run: python -S .vendor-sync-tools/vendor_sync.py recreate --manifest vendor.lock.json
-    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-      with:
-        node-version: '26'
-    - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
-      with:
-        version: 'latest'
-        python-version: "3.15"
-        activate-environment: true
-        enable-cache: true
-        # Pull requests restore the cache and never write it; only main saves it.
-        save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-        prune-cache: true
-    - name: Verify Git
-      run: git --version
-    - name: Verify GitHub CLI
-      run: gh --version
-    - name: Fetch pinned test-only JUnit importer
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      with:
-        repository: myon-bioinformatics/xprobe
-        ref: main
-        path: .junit-tools
-        persist-credentials: false
-        sparse-checkout: xprobe.py
-        sparse-checkout-cone-mode: false
-    - name: Run pytest
-      run: uv run --group stagehand pytest -v
-    - name: Generate canonical repository metadata (stdlib only)
-      run: python -S tools/repository_metadata.py repo-metadata --format v1 --repository ${{ github.repository }} --root . --output-dir .
-    - name: Capture advisory tooling metadata
-      run: uv run --locked --group stagehand python tools/repository_metadata.py tooling --output tooling-meta.json
-    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      with:
-        name: locked-tooling-meta
-        path: |
-          tooling-meta.json
-          repository-metadata.json
-          repository-metadata.jsonl
-        retention-days: 14
-        if-no-files-found: error
-    - name: Stage canonical vendor evidence
-      if: always()
-      run: python -S .vendor-sync-tools/vendor_stage.py --kind locked --output build/vendor-evidence-locked
-    - name: Preserve vendor lock used by this run
-      if: always()
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      with:
-        name: locked-vendor-lock-py3.15
-        path: build/vendor-evidence-locked
-        if-no-files-found: error
-        retention-days: 14
-    name: Vendor locked baseline
-    timeout-minutes: 20
-
-
   actionlint:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.workflow_changed != 'false') }}
@@ -305,7 +230,7 @@ jobs:
       enforce-rfp: true
 
   failure-identity:
-    needs: [changes, python311-page-contract, resolve-vendor, tooling, vendor-locked, actionlint, python-result-parity]
+    needs: [changes, python311-page-contract, vendor-locked, tooling, actionlint, python-result-parity]
     if: ${{ !cancelled() && (needs.changes.outputs.product_changed == 'true' || contains(needs.*.result, 'failure')) }}
     permissions:
       contents: read

@@ -648,7 +648,7 @@ def _assert_contract(workflow):
         assert upload["with"]["if-no-files-found"] == "error"
         assert upload["with"]["retention-days"] == 14
     collector = workflow["jobs"]["failure-identity"]
-    assert collector["needs"] == ["changes", "python311-page-contract", "resolve-vendor", "tooling", "vendor-locked", "actionlint", "python-result-parity"]
+    assert collector["needs"] == ["changes", "python311-page-contract", "vendor-locked", "tooling", "actionlint", "python-result-parity"]
     assert collector["if"] == "${{ !cancelled() && (needs.changes.outputs.product_changed == 'true' || contains(needs.*.result, 'failure')) }}"
     assert collector["with"]["producer-failed"] == "${{ contains(needs.*.result, 'failure') }}"
     assert collector["permissions"] == {"contents": "read", "actions": "read"}
@@ -1904,105 +1904,63 @@ def test_launchers_pin_the_accepted_parent_merge(destination, commit):
     assert hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() == entry["blob_sha"]
 
 
-def test_public_vendor_ci_updates_without_repository_writes():
+def test_one_locked_snapshot_and_one_product_suite_without_repository_writes():
     ci = _workflow()
     assert {"push", "pull_request"} <= set(ci["on"])
     assert "schedule" not in ci["on"]
     assert ci.get("permissions", {"contents": "read"}) == {"contents": "read"}
     jobs = ci["jobs"]
-    for job in (jobs["resolve-vendor"], jobs[TEST_JOB]):
-        assert "continue-on-error" not in job
-    resolve = jobs["resolve-vendor"]["steps"]
-    test = jobs[TEST_JOB]["steps"]
-    assert jobs["resolve-vendor"]["permissions"] == jobs[TEST_JOB]["permissions"] == {"contents": "read"}
-    assert not any(s.get("name") == "Update public vendor files for this run" for s in resolve)
-    assert not any("vendor_sync.py promote" in s.get("run", "") for steps in (resolve, test) for s in steps)
-    assert not any("vendor_sync.py update" in s.get("run", "") for steps in (resolve, test) for s in steps)
-    assert not any("sync_vendor_provenance" in s.get("run", "") for steps in (resolve, test) for s in steps)
-    assert any(s.get("run") == "python -S .vendor-sync-tools/vendor_sync.py check --manifest vendor.lock.json" for s in resolve)
-    assert not any("vendor_sync.py recreate" in s.get("run", "") for steps in (resolve, test) for s in steps)
-    needs = jobs[TEST_JOB]["needs"]
-    assert "resolve-vendor" in ([needs] if isinstance(needs, str) else needs)
-    download = next(i for i, s in enumerate(test) if s.get("name") == "Download resolved vendor snapshot")
-    verify = next(i for i, s in enumerate(test) if s.get("name") == "Verify resolved vendor snapshot")
+    locked, tooling = jobs["vendor-locked"], jobs[TEST_JOB]
+    assert locked["needs"] == "changes"
+    assert locked["if"] == tooling["if"] == "needs.changes.outputs.product_changed == 'true'"
+    assert "strategy" not in locked and "strategy" not in tooling
+    assert tooling["needs"] == ["changes", "vendor-locked"]
+    assert locked["permissions"] == tooling["permissions"] == {"contents": "read"}
+    baseline, test = locked["steps"], tooling["steps"]
+    recreate = [s for s in baseline if "vendor_sync.py recreate" in s.get("run", "")]
+    assert len(recreate) == 1
+    assert recreate[0]["run"] == "python -S .vendor-sync-tools/vendor_sync.py recreate --manifest vendor.lock.json"
+    assert not any(s.get("uses", "").startswith(("actions/download-artifact@", "actions/setup-node@")) for s in baseline)
+    assert not any("pytest" in s.get("run", "") or "repository_metadata.py" in s.get("run", "") for s in baseline)
+    assert not any("vendor_sync.py recreate" in s.get("run", "") for s in test)
+    snapshot = next(s for s in baseline if s.get("name") == "Preserve verified vendor snapshot")
+    assert snapshot["if"] == "always()"
+    assert snapshot["with"]["name"] == "vendor-snapshot"
+    assert snapshot["with"]["path"] == "build/vendor-evidence-locked"
+    assert baseline.index(recreate[0]) < baseline.index(snapshot)
+    download = next(i for i, s in enumerate(test) if s.get("name") == "Download verified vendor snapshot")
+    verify = next(i for i, s in enumerate(test) if s.get("name") == "Verify vendor snapshot before pytest")
     tests = [i for i, s in enumerate(test) if "pytest " in s.get("run", "")]
-    assert tests and download < verify < min(tests)
-    assert test[download]["with"]["name"] == "vendor-snapshot"
-    assert test[verify]["run"].splitlines() == [
-        "python -S .vendor-sync-tools/vendor_sync.py check --manifest vendor.lock.json",
-    ]
-    for steps, name in (
-        (resolve, "Preserve resolved vendor snapshot"),
-        (test, "Preserve vendor lock used by this run"),
-    ):
-        upload = next(s for s in steps if s.get("name") == name)
-        assert upload["if"] == "always()"
+    assert len(tests) == 1 and download < verify < tests[0]
+    assert test[download]["with"]["name"] == snapshot["with"]["name"]
+    assert test[verify]["run"] == "python -S .vendor-sync-tools/vendor_sync.py check --manifest vendor.lock.json"
+    node = next(s for s in test if s.get("uses", "").startswith("actions/setup-node@"))
+    assert node["with"]["node-version"] == "26"
+    evidence = next(s for s in test if s.get("name") == "Preserve vendor lock used by this run")
+    assert evidence["if"] == "always()" and evidence["with"]["name"] == "vendor-lock-py3.15"
+    for upload in (snapshot, evidence):
         assert upload["with"]["if-no-files-found"] == "error"
-        assert upload["with"]["path"].startswith("build/vendor-evidence-")
-    pins = [
-        s["with"]["ref"]
-        for steps in (resolve, test)
-        for s in steps
-        if s.get("with", {}).get("repository") == "myon-bioinformatics/myon-bioinformatics"
-    ]
-    assert pins == [PIN] * 2
-    for steps in (resolve, test):
-        for step in steps:
+        assert upload["with"]["retention-days"] == 14
+    for job in (locked, tooling):
+        assert "continue-on-error" not in job
+        pins = [s["with"]["ref"] for s in job["steps"]
+                if s.get("with", {}).get("repository") == "myon-bioinformatics/myon-bioinformatics"]
+        assert pins == [PIN]
+        for step in job["steps"]:
             if step.get("uses", "").startswith("actions/checkout@"):
                 assert step["with"]["persist-credentials"] == "false"
-            assert not any(
-                x in step.get("run", "") for x in ("|| true", "|| :", "set +e", "git push", "git commit", "gh pr")
-            )
             assert "continue-on-error" not in step
+            assert not any(x in step.get("run", "") for x in (
+                "|| true", "|| :", "set +e", "git push", "git commit", "gh pr",
+                "vendor_sync.py promote", "vendor_sync.py update", "sync_vendor_provenance"))
     text = (ROOT / CI_WORKFLOW_NAME).read_text(encoding="utf-8")
     assert not any(x in text for x in ("secrets.", "VENDOR_UPDATE_TOKEN", "VENDOR_UPDATES_ENABLED", "GH_TOKEN"))
     assert "vendor-mode" not in text
     assert "provenance.json" not in text
+    assert "resolve-vendor" not in jobs
 
 
-def test_locked_baseline_runs_automatically_without_candidate_snapshot():
-    ci = _workflow()
-    job = ci["jobs"]["vendor-locked"]
-    assert job["permissions"] == {"contents": "read"}
-    assert "continue-on-error" not in job
-    assert job.get("needs") == ci["jobs"]["resolve-vendor"].get("needs")
-    assert job.get("if") == ci["jobs"]["resolve-vendor"].get("if")
-    assert "strategy" not in job
-    setup_node = next(s for s in job["steps"] if s.get("uses", "").startswith("actions/setup-node@"))
-    assert setup_node["with"]["node-version"] == "26"
-    tooling = ci["jobs"]["tooling"]
-    assert "strategy" not in tooling  # One writer for the canonical evidence artifacts.
-    tooling_node = next(step for step in tooling["steps"] if step.get("uses", "").startswith("actions/setup-node@"))
-    assert tooling_node["with"]["node-version"] == "26"
-    steps = job["steps"]
-    assert not any("vendor_sync.py promote" in s.get("run", "") for s in steps)
-    assert not any("vendor_sync.py update" in s.get("run", "") for s in steps)
-    assert not any(s.get("uses", "").startswith("actions/download-artifact@") for s in steps)
-    assert not any("vendor_sync.py check" in s.get("run", "") for s in steps)
-    recreations = [i for i, s in enumerate(steps) if "vendor_sync.py recreate" in s.get("run", "")]
-    assert len(recreations) == 1
-    recreate = recreations[0]
-    tests = [i for i, s in enumerate(steps) if "pytest " in s.get("run", "")]
-    assert tests and recreate < min(tests)
-    assert steps[recreate]["run"].splitlines() == [
-        "python -S .vendor-sync-tools/vendor_sync.py recreate --manifest vendor.lock.json",
-    ]
-    tool = next(s for s in steps if s.get("name") == "Fetch pinned shared vendor tool")
-    assert tool["with"]["ref"] == PIN
-    for step in steps:
-        assert "continue-on-error" not in step
-        if step.get("uses", "").startswith("actions/checkout@"):
-            assert step["with"]["persist-credentials"] == "false"
-        if step.get("uses", "").startswith("actions/upload-artifact@"):
-            assert step["with"]["name"].startswith("locked-")
-            if step["with"]["name"].startswith(("locked-vendor-", "locked-junit-", "locked-controlled-")):
-                assert step["if"] == "always()"
-            assert step["with"]["if-no-files-found"] == "error"
-    lock = next(s for s in steps if s.get("name") == "Preserve vendor lock used by this run")
-    assert lock["with"]["path"] == "build/vendor-evidence-locked"
-
-
-@pytest.mark.parametrize("job_name", ["resolve-vendor", "tooling", "vendor-locked"])
+@pytest.mark.parametrize("job_name", ["tooling", "vendor-locked"])
 def test_pinned_parent_staging_command_and_real_payload(tmp_path, job_name):
     """Execute the workflow staging command against real lock bytes."""
     parent_tool = ROOT / ".vendor-sync-tools/vendor_stage.py"

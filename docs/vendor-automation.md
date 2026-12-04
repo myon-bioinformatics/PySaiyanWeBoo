@@ -7,25 +7,21 @@ scheduled upstream promotion, repository writeback, or legacy provenance project
 
 `vendor.lock.json` (schema `vendor-lock/1`) is the only provenance record: each
 entry carries `repository`, full 40-hex `ref`/`commit`, `source`, `destination`,
-`blob_sha`, and `sha256`. CI checks the lock with the parent repository's
-`vendor_sync.py check --manifest vendor.lock.json`, checked out from
-`myon-bioinformatics/myon-bioinformatics` at
-`1eda992aa6fa31a902e2c06428e53ab17e8fe3c1`.
+`blob_sha`, and `sha256`. The parent repository's canonical `vendor_sync.py recreate` verifies
+checked-in bytes, retrieves the fixed commit sources into an empty staging
+directory, verifies the new bytes, and verifies the resulting checkout.
 
-The `resolve-vendor` job verifies checked-in locked bytes and publishes the
-verified vendor snapshot artifact. The primary `tooling` job downloads and checks
-that snapshot before pytest. The independent `vendor-locked` job performs the
-sole remote recreation (including pre/post verification) and exercises the
-baseline without downloading the snapshot.
-
-Canonical evidence staging uses the parent's `vendor_stage.py` at the same pin.
-Locked evidence uses a `locked-` artifact prefix and is retained on failure.
+The sole `vendor-locked` job publishes that verified snapshot as
+`vendor-snapshot` via the parent's `vendor_stage.py`. The `tooling` job downloads
+and checks it before running the existing pytest suite once. Its
+`vendor-lock-py3.15` artifact records the bytes actually used; both evidence
+uploads retain failure evidence. No separate duplicate product suite or
+metadata producer remains.
 
 ALM agents can reproduce verification in a disposable checkout:
 
 ```bash
 git clone https://github.com/myon-bioinformatics/myon-bioinformatics.git .vendor-sync-tools
-git -C .vendor-sync-tools checkout --detach 1eda992aa6fa31a902e2c06428e53ab17e8fe3c1
 python -S .vendor-sync-tools/vendor_sync.py recreate --manifest vendor.lock.json
 ```
 
