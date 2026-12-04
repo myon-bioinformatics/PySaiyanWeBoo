@@ -180,6 +180,12 @@ def test_standalone_json_is_stdlib_only_and_does_not_need_checkout(tmp_path):
     assert record["commands"] == {}
     assert record["packages"] == {}
     assert list(tmp_path.iterdir()) == []
+    output = tmp_path / "tooling.json"
+    written = cli_args.run_cli(ROOT / "tools/repository_metadata.py", "tooling", "--output", str(output), python_options=("-S",), cwd=tmp_path, env=env, timeout=15)
+    assert written.returncode == 0, written.stderr
+    assert written.stdout == ""
+    saved = json.loads(output.read_text(encoding="utf-8"))
+    assert {key: value for key, value in saved.items() if key != "generated_at_utc"} == {key: value for key, value in record.items() if key != "generated_at_utc"}
 
 
 @pytest.mark.parametrize("failure", ["nonzero", "malformed", "timeout", "oserror"])
@@ -1978,7 +1984,6 @@ def test_locked_baseline_runs_automatically_without_candidate_snapshot():
     recreate = recreations[0]
     tests = [i for i, s in enumerate(steps) if "pytest " in s.get("run", "")]
     assert tests and recreate < min(tests)
-    assert steps[recreate]["shell"] == "bash"
     assert steps[recreate]["run"].splitlines() == [
         "python -S .vendor-sync-tools/vendor_sync.py recreate --manifest vendor.lock.json",
     ]

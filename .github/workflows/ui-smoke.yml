@@ -34,7 +34,7 @@ jobs:
         with:
           node-version: "26"
       - name: Clear prior capture evidence
-        run: rm -rf screenshot-evidence web-ui-desktop-1440x900.png web-ui-mobile-390x844.png web-ui-contract-v1-desktop-1440x900.png web-ui-contract-v1-mobile-390x844.png web-ui-github-like-desktop-1440x900.png web-ui-github-like-mobile-390x844.png
+        run: rm -rf screenshot-evidence
       - run: npm ci --ignore-scripts --no-audit --no-fund
       # ⏱ Chromium's libraries are already on the runner image (it ships Chrome), so no apt (5 min on a slow mirror)
       - name: Install Chromium
@@ -45,56 +45,25 @@ jobs:
           cache: "true"
       - name: Build example pages in memory and write them for capture
         run: python3 -S pysaiyanweboo.py --site build/site
-      - name: Serve examples
-        run: python3 -m http.server 8000 --directory build/site > /tmp/web-ui-http.log 2>&1 &
-      - name: Wait for static server
-        run: |
-          python3 - <<'PY'
-          import time
-          import urllib.request
-
-          url = "http://127.0.0.1:8000/examples/index.html"
-          for attempt in range(50):
-              try:
-                  with urllib.request.urlopen(url, timeout=1) as response:
-                      if response.status == 200:
-                          break
-              except Exception:
-                  if attempt == 49:
-                      raise
-                  time.sleep(0.1)
-          PY
       - name: Capture desktop and mobile with Chromium
-        run: |
-          npx playwright screenshot --browser=chromium --viewport-size="1440,900" http://127.0.0.1:8000/examples/index.html web-ui-desktop-1440x900.png
-          npx playwright screenshot --browser=chromium --viewport-size="390,844" http://127.0.0.1:8000/examples/index.html web-ui-mobile-390x844.png
-          npx playwright screenshot --browser=chromium --viewport-size="1440,900" http://127.0.0.1:8000/contract/v1/example.html web-ui-contract-v1-desktop-1440x900.png
-          npx playwright screenshot --browser=chromium --viewport-size="390,844" http://127.0.0.1:8000/contract/v1/example.html web-ui-contract-v1-mobile-390x844.png
-          npx playwright screenshot --browser=chromium --viewport-size="1440,900" http://127.0.0.1:8000/examples/github-like.html web-ui-github-like-desktop-1440x900.png
-          npx playwright screenshot --browser=chromium --viewport-size="390,844" http://127.0.0.1:8000/examples/github-like.html web-ui-github-like-mobile-390x844.png
+        env:
+          PYTHONPATH: ${{ github.workspace }}/tests
+        run: python3 -S scripts/ci_checks.py capture-ui
       - name: Seal current-run capture receipt
         if: always()
         env:
           EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           CAPTURE_STAGE: ${{ job.status == 'success' && 'complete' || 'failed' }}
-        run: |
-          mkdir -p screenshot-evidence
-          if [ -f web-ui-desktop-1440x900.png ]; then cp web-ui-desktop-1440x900.png screenshot-evidence/; fi
-          if [ -f web-ui-mobile-390x844.png ]; then cp web-ui-mobile-390x844.png screenshot-evidence/; fi
-          if [ -f web-ui-contract-v1-desktop-1440x900.png ]; then cp web-ui-contract-v1-desktop-1440x900.png screenshot-evidence/; fi
-          if [ -f web-ui-contract-v1-mobile-390x844.png ]; then cp web-ui-contract-v1-mobile-390x844.png screenshot-evidence/; fi
-          if [ -f web-ui-github-like-desktop-1440x900.png ]; then cp web-ui-github-like-desktop-1440x900.png screenshot-evidence/; fi
-          if [ -f web-ui-github-like-mobile-390x844.png ]; then cp web-ui-github-like-mobile-390x844.png screenshot-evidence/; fi
-          python3 -S .browser-test-kit/tools/btk.py write-capture-evidence screenshot-evidence --project chromium --captures web-ui-desktop-1440x900.png,web-ui-mobile-390x844.png,web-ui-contract-v1-desktop-1440x900.png,web-ui-contract-v1-mobile-390x844.png,web-ui-github-like-desktop-1440x900.png,web-ui-github-like-mobile-390x844.png --sha "$EXPECTED_SHA" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" --stage "$CAPTURE_STAGE"
+        run: python3 -S scripts/ci_checks.py seal-ui
       - name: Require all captures, hashes and current run identity
         if: always()
         env:
           EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: python3 -S .browser-test-kit/tools/btk.py check-capture-evidence screenshot-evidence --expect chromium --captures web-ui-desktop-1440x900.png,web-ui-mobile-390x844.png,web-ui-contract-v1-desktop-1440x900.png,web-ui-contract-v1-mobile-390x844.png,web-ui-github-like-desktop-1440x900.png,web-ui-github-like-mobile-390x844.png --sha "$EXPECTED_SHA" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT"
+        run: python3 -S scripts/ci_checks.py check-ui
       - name: Prove rejection using copies of actual evidence
         env:
           EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: python3 -S .browser-test-kit/tools/btk.py probe-capture-rejections screenshot-evidence --expect chromium --captures web-ui-desktop-1440x900.png,web-ui-mobile-390x844.png,web-ui-contract-v1-desktop-1440x900.png,web-ui-contract-v1-mobile-390x844.png,web-ui-github-like-desktop-1440x900.png,web-ui-github-like-mobile-390x844.png --sha "$EXPECTED_SHA" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT"
+        run: python3 -S scripts/ci_checks.py probe-ui
       - name: Preserve complete or failed receipts and images
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -104,11 +73,11 @@ jobs:
           retention-days: 14
 
       - name: Check visual regression candidates
-        run: python3 tools/check_visual_regression.py --candidate-dir .
+        run: python3 tools/check_visual_regression.py --candidate-dir screenshot-evidence
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: web-ui-screenshots
-          path: web-ui-*.png
+          path: screenshot-evidence/web-ui-*.png
           retention-days: 14
