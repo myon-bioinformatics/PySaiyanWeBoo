@@ -20,11 +20,16 @@ python -S tools/capture_matrix.py --pages flutter-pages.json \
   --report matrix/report.json > matrix/viewer.html
 ```
 
-If a platform-matrix dataset is available, include its measured observations:
+For measured observations, let BrowserTestKit join the actual capture records to
+the planned matrix. Supply the adapter directory and the runner plan used during
+capture (these values are examples):
 
 ```sh
+PYTHONPATH=../BrowserTestKit python -S -m btklib.app_comparison app-results \
+  --adapters path/to/adapter-directory --runners-json '["ubuntu-26.04","macos-latest"]' \
+  --out observed-matrix
 python -S tools/capture_matrix.py --pages flutter-pages.json \
-  --report matrix/report.json --dataset app-matrix/dataset.json > matrix/viewer-with-observations.html
+  --report observed-matrix/report.json > observed-matrix/viewer.html
 ```
 
 One section per page, opened from emoji links (`#/hub`). CSS `:target` shows the chosen
@@ -35,11 +40,11 @@ reference environment, and, with a browser-test-kit dataset, pass/fail and the d
 build commit that environment saw. Missing captures are marked, failures outlined. The tile column, gap and padding come from switchable [layout presets](layout-presets.md)
 (default: the 8 px grid of the capture widths and BrowserTestKit tiles); the viewer offers them as radio buttons.
 
-When a report cell includes an `observation`, its verdict and build take precedence.
-Otherwise the dataset is joined by structured OS, channel (or browser), and profile,
-matching screenshot directory names without the headless/headed suffix. Legacy exact
-environment IDs remain supported. Ambiguous records for the same tile are rejected
-instead of silently selecting one observation.
+BrowserTestKit is the only owner of observation joins and ambiguity checks.
+The viewer reads the canonical `observation` on `cells` and `missing` rows of the
+comparison report (missing-row support requires BrowserTestKit #262).
+A measured verdict may be present even without a screenshot; an absent
+observation is not a pass or fail. The plain screenshot-only matrix remains valid.
 
 Differences are tile-level hints from BrowserTestKit, not pixel-exact gates. Mobile profiles are
 emulation. Inputs are trusted JSON from those tools; text is escaped, page URLs must be
