@@ -28247,30 +28247,6 @@ def _workbench_classic(name):
     return script
 
 
-def workbench_pages(slide_shell, presets):
-    """Render HTML using inert JSON and the workbench's separately distributed static assets."""
-    def script_data(name, value):
-        payload = json.dumps(value, separators=(",", ":")).replace("<", "\\u003c")
-        return f'<script type="application/json" id="{name}">{payload}</script>'
-
-    tag = '<script defer src="studio.js"></script>'       # 📽️ one page: the editor (the tools page beside it is retired)
-    data = script_data("workbench-shell", slide_shell) + script_data("workbench-presets", presets)
-    page = workbench_slides_html(workbench_parts())
-    return {"index.html": page.replace(tag, data + '<script defer src="model.js"></script>' + tag, 1).encode()}
-
-
-def workbench_static_assets():
-    """Build the distributable CSS and JavaScript in the provider repository."""
-    modules = dict.fromkeys(module for name in _WORKBENCH_COMPONENTS for module in COMPONENTS[name]["js"])
-    controls = "".join(_workbench_classic(name) for name in modules)
-    runtime = ("/* ⬇️ pysaiyanweboo */\n(() => {\n" + controls
-               + "globalThis.PySaiyanWeBoo = { pagerSet, pagerIndex, bindLabels, bindToolbar };\n})();\n/* ⬆️ pysaiyanweboo */\n")
-    pixel_grid = ("const WorkbenchPixelGrid = (() => {\n" + _workbench_classic("pixel-grid.js")
-                  + "return {canonical:pixelGridValidate,resize:pixelGridResize,svg:pixelGridSvg,rgba:pixelGridRGBA,base64Length,pngHeader:pixelGridHeader,pngChunk};\n})();\n")
-    script = "\n".join((pixel_grid, _workbench_classic("pixel-editor.js"), _WORKBENCH_TOOLS_JS, runtime, _WORKBENCH_SLIDES_JS))
-    return {"studio.js": script.encode(), "style.css": workbench_css().encode()}
-
-
 _WORKBENCH_TOOLS_JS = r"""function buildIronmateCatalog() {
   const [rows, catalog] = JSON.parse(document.getElementById("workbench-presets").textContent);
   for (const key of Object.keys(catalog.grids)) {
@@ -29125,62 +29101,6 @@ window.IronmateSlideStudio = {
   act: (name, value) => press(name, value),
 };
 })();"""
-
-
-def browser_matrix_html(report):
-    head = ''.join(f'<th scope="col">{escape(e)}</th>' for e in report['envs'])
-    cells = {(c['page'], c['env']): c for c in report['cells']}
-    body = []
-    for page in report['pages']:
-        row = [f'<th scope="row">{escape(page)}</th>']
-        for env in report['envs']:
-            cell = cells.get((page, env))
-            if cell is None:
-                row.append('<td class="missing">no screenshot</td>')
-                continue
-            diff = cell['difference']
-            note = 'reference' if env == report['reference'] else (
-                'no reference' if diff is None else f"MAE {diff['rgb_mae']:.1f}")
-            row.append(f'<td><img src="tiles/{escape(page)}/{escape(env)}.png" alt="{escape(page)} on '
-                       f'{escape(env)}" width="{report["tile"]["width"]}"><br>{note}<br>'
-                       f'{cell["width"]}x{cell["height"]}</td>')
-        body.append('<tr>' + ''.join(row) + '</tr>')
-    return ('<!doctype html><meta charset="utf-8"><title>Browser matrix</title><style>'
-            'body{font:13px system-ui,sans-serif;margin:16px}table{border-collapse:collapse}'
-            'th,td{border:1px solid #ccc;padding:4px;vertical-align:top;text-align:center}'
-            '.missing{background:#eee;color:#666}</style>'
-            f'<p>Reference: {escape(report["reference"])}. Differences are tile-level hints.</p>'
-            f'<table><tr><th></th>{head}</tr>{"".join(body)}</table>\n')
-
-
-
-def studio_quality_html(report):
-    rows=report['cases']; metrics_=['IoU','Aligned_IoU','Dice','Energy_Dice','Symmetric_Near_Field']
-    body=['<!doctype html><meta charset="utf-8"><title>Studio quality experiment</title><style>body{font:15px system-ui;margin:24px;color:#173b3b}table{border-collapse:collapse;font-size:12px}td,th{padding:5px;border:1px solid #ccd}img{width:110px;image-rendering:pixelated}svg{border:1px solid #ccd}button{margin:8px}</style><h1>Studio quality / compute observations</h1><p>Exploratory, no perceptual quality winner. Foreground: RGB distance from white >32 after alpha compositing. Alpha mask remains separate. null = undefined. Alignment radius = 2; shifts can clip. CPU timing excludes tracing; memory is traced Python allocations, not RSS. Images link to exact pixels.</p>']
-    # Separate scatter panels, never combine different metrics into one winner score.
-    for metric in ['IoU','Aligned_IoU','RGBA','Symmetric_Near_Field']:
-        xmax=max(c['cost']['foreground_alignment']['cpu_ms_median'] for c in rows)
-        dots=[]
-        for c in rows:
-            v=c['rgba_similarity'] if metric=='RGBA' else c['foreground'][metric]
-            x=45+400*c['cost']['foreground_alignment']['cpu_ms_median']/max(xmax,1e-9); y=225-180*v
-            memory=c['cost']['foreground_alignment']['python_peak_allocated_bytes']
-            color = "#c44867" if c["width"] == 128 else "#087d79"
-            dots.append(f'<circle cx="{x:.2f}" cy="{y:.2f}" r="{2+min(memory/300000,5):.2f}" fill="{color}" opacity=".65"><title>{escape(c["id"])}: {v:.6f}; {memory} allocated bytes; {c["png_bytes"]} PNG bytes</title></circle>')
-        body.append(f'<h2>{metric}</h2><svg viewBox="0 0 500 270" width="500" role="img" aria-label="{metric} versus foreground alignment CPU"><path d="M45 30V225H460" fill="none" stroke="#456"/><text x="4" y="35">1.0</text><text x="4" y="225">0.0</text>{"".join(dots)}<text x="45" y="252">CPU ms: 0 → {xmax:.2f}; red=128px, teal=64px</text></svg>')
-    body.append('<h2>Scores, cost and exact image pairs</h2><p>Click headers to sort. Size is compressed PNG bytes; raw bytes = width × height × 4. Boundary tolerance is not perceptual similarity.</p><table id="data"><thead><tr>'+''.join(f'<th onclick="sortTable({i})">{h}</th>' for i,h in enumerate(['case','reference','candidate','alpha IoU',*metrics_,'RGBA','dx,dy','clip','CPU ms¹','peak KiB¹','PNG bytes']))+'</tr></thead><tbody>')
-    for c in rows:
-        fg=c['foreground']; values=[escape(c['id']),f'<a href="{escape(c["reference_png"])}"><img src="{escape(c["reference_png"])}" alt="reference"></a>',f'<a href="{escape(c["candidate_png"])}"><img src="{escape(c["candidate_png"])}" alt="candidate"></a>',c['alpha']['IoU'],*[fg[m] for m in metrics_],c['rgba_similarity'],f'{fg["Alignment_dx"]},{fg["Alignment_dy"]}',c['recipe']['clipped_nonfill'],c['cost']['foreground_alignment']['cpu_ms_median'],c['cost']['foreground_alignment']['python_peak_allocated_bytes']/1024,c['png_bytes']]
-        body.append('<tr>'+''.join(f'<td>{v:.6f}</td>' if isinstance(v,float) else f'<td>{v if v is not None else "null"}</td>' for v in values)+'</tr>')
-    body.append('</tbody></table><p>¹ Foreground alignment API group, including mask scoring and proxy RGBA. Not the cost of Aligned IoU alone. All three measured API groups and CPU samples are in results.json.</p><script>function sortTable(n){let b=document.querySelector("tbody"),r=[...b.rows];r.sort((a,c)=>{let x=a.cells[n].textContent,y=c.cells[n].textContent;return x!==""&&y!==""&&Number.isFinite(+x)&&Number.isFinite(+y)?+x-+y:x.localeCompare(y)});r.forEach(x=>b.appendChild(x))}</script>')
-    return '\n'.join(body)
-
-
-
-
-def svg_raster_document(svg: bytes) -> bytes:
-    """Wrap trusted SVG bytes for viewport-sized browser rasterization."""
-    return b'<!doctype html><meta charset="utf-8"><style>html,body{margin:0;padding:0;overflow:hidden}svg{display:block}</style>' + svg
 
 
 if __name__ == "__main__":
