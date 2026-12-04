@@ -74,7 +74,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: myon-bioinformatics/BrowserTestKit
-          ref: main
+          ref: e787027a0a8e5dc952ec99184b1ee0b1ed923653
           path: .browser-test-kit
           persist-credentials: false
       - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
@@ -157,7 +157,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: myon-bioinformatics/BrowserTestKit
-          ref: main
+          ref: e787027a0a8e5dc952ec99184b1ee0b1ed923653
           path: .browser-test-kit
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -165,11 +165,13 @@ jobs:
           pattern: platform-web-ui-*
           path: collected
       - name: Merge the existing BrowserTestKit records
-        run: python3 -S .browser-test-kit/tools/platform_probe.py merge collected --out matrix/dataset.json
+        env:
+          PYTHONPATH: ${{ github.workspace }}/.browser-test-kit
+        run: python3 -S -m btklib.platform_probe merge collected --out matrix/dataset.json
       - name: Render the existing BrowserTestKit matrix
         env:
-          PYTHONPATH: ${{ github.workspace }}
-        run: python3 -S .browser-test-kit/tools/platform_probe.py render matrix/dataset.json --out matrix/index.html
+          PYTHONPATH: ${{ github.workspace }}/.browser-test-kit
+        run: python3 -S -m btklib.platform_probe render matrix/dataset.json --out matrix/index.html
       - name: Preserve the browser evidence and summary
         run: python3 -S scripts/ci_checks.py platform-report
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

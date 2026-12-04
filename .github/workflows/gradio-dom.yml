@@ -40,7 +40,7 @@ jobs:
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'gradio') || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'module-diff') || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
         with:
           repository: myon-bioinformatics/BrowserTestKit
-          ref: main
+          ref: e787027a0a8e5dc952ec99184b1ee0b1ed923653
           path: .browser-test-kit-dom
           persist-credentials: false
       - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
@@ -62,7 +62,7 @@ jobs:
       - name: Pages in Chromium (controls, layout presets, route table and source panel offline and over HTTP, jsDelivr Plotly)
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
         env:
-          PYTHONPATH: ${{ github.workspace }}/.browser-test-kit-dom/tools
+          PYTHONPATH: ${{ github.workspace }}/.browser-test-kit-dom
         run: uv run --locked --group gradio python tests/integration/pages_browser.py -v
       - name: Pylab restoration through real Chromium BFCache
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')

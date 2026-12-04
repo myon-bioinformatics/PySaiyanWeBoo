@@ -3663,7 +3663,7 @@ def page_overlay(model: str, actual: str | Path, *, site_root: Path | str | None
             raise ValueError("actual must be inside site_root")
         if not source.is_file():
             raise ValueError("actual must be an existing HTML file")
-    from evidence_gif import serve
+    from btklib.evidence_gif import serve
     from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
     found = []
     with tempfile.TemporaryDirectory(prefix="pswb-overlay-") as tmp:

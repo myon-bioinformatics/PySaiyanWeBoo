@@ -15,7 +15,7 @@ set is checked against browser-test-kit's list by fixture, not by import.
 ```sh
 # browser-test-kit platform-apps artifacts -> BrowserTestKit sheet -> PSWB viewer
 python -S pysaiyanweboo.py --example flutter-pages > flutter-pages.json
-python -S ../BrowserTestKit/tools/browser_matrix.py app-results --out matrix   # default shot width-384
+PYTHONPATH=../BrowserTestKit python -S -m btklib.browser_matrix app-results --out matrix   # default shot width-384
 python -S tools/capture_matrix.py --pages flutter-pages.json \
   --report matrix/report.json > matrix/viewer.html
 ```

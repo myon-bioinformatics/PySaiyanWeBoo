@@ -108,7 +108,7 @@ def ui_evidence(command):
     action = {"seal-ui": "write-capture-evidence",
               "check-ui": "check-capture-evidence",
               "probe-ui": "probe-capture-rejections"}[command]
-    args = [sys.executable, "-S", ".browser-test-kit/tools/btk.py",
+    args = [sys.executable, "-S", ".browser-test-kit/btk.py",
             action, str(UI_EVIDENCE),
             "--captures", ",".join(name for _, name, _ in UI_CAPTURES),
             "--sha", os.environ["EXPECTED_SHA"],
@@ -166,8 +166,9 @@ def platform_adapter_document():
 
 def platform_summary(source, destination, note):
     result = subprocess.run(
-        [sys.executable, "-S", ".browser-test-kit/tools/platform_probe.py", "summary", str(source)],
-        cwd=ROOT, stdout=subprocess.PIPE, check=False,
+        [sys.executable, "-S", "-m", "btklib.platform_probe", "summary", str(source)],
+        cwd=ROOT, env={**os.environ, "PYTHONPATH": str(ROOT / ".browser-test-kit")},
+        stdout=subprocess.PIPE, check=False,
     )
     destination.write_bytes(result.stdout)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
@@ -193,11 +194,11 @@ def platform_probe():
     try:
         collect = subprocess.run(
             ["uv", "run", "--locked", "--group", "gradio", "python",
-             ".browser-test-kit/tools/platform_probe.py", "collect",
+             "-m", "btklib.platform_probe", "collect",
              "--browser", browser, "--profile", profile, "--adapter", str(document),
              "--widths", "320", "384", "--width-step", "8", "--out", str(results),
              "--evidence-dir", str(results / "{adapter}" / (os.environ["RUNNER_OS"] + "-" + browser + "-" + profile))],
-            cwd=ROOT, check=False,
+            cwd=ROOT, env={**os.environ, "PYTHONPATH": str(ROOT / ".browser-test-kit")}, check=False,
         )
         summary = platform_summary(
             results, platform / "summary.txt",
