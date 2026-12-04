@@ -2727,9 +2727,9 @@ def media_timeline_html(tracks: Any, *, duration_us: int, position_us: int = 0,
 
 
 PAGE_SCHEMA = "pswb-page/1"
-PAGE_BLOCKS = ("heading", "text", "output", "table", "card", "links", "image", "kv", "badges", "section", "tabs", "runbook", "journal", "stats", "progress", "details", "study", "media-timeline")
+PAGE_BLOCKS = ("heading", "text", "output", "table", "card", "links", "image", "kv", "badges", "section", "tabs", "runbook", "journal", "stats", "progress", "details", "study", "media-timeline", "revision")
 _STATIC_PAGE_BLOCKS = frozenset({"heading", "text", "output", "table", "card", "links", "image", "kv",
-                                 "badges", "section", "tabs", "stats", "progress", "details", "media-timeline"})
+                                 "badges", "section", "tabs", "stats", "progress", "details", "media-timeline", "revision"})
 # 🗂️ tabs: CSS-only radio tabs (no script), up to this many per block; page_document adds the rules below.
 _TABS_MAX = 8
 _TABS_CSS = (".ui-tabs{margin:var(--ui-space) 0}.ui-tab-input{position:absolute;opacity:0;pointer-events:none}"
@@ -2774,6 +2774,7 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
                "journal": {"id", "title", "fields", "ratios", "pairs", "entries", "file"},
                "stats": {"items"}, "progress": {"id", "label", "value", "maximum", "shape", "indeterminate"},
                "media-timeline": {"tracks", "duration_us", "position_us", "label"},
+               "revision": {"old", "new", "old_label", "new_label", "id"},
                "details": {"summary", "open", "blocks"},
                 "study": {"id", "title", "questions", "page_size"}}[kind] | {"type"}
     if block.keys() - allowed:
@@ -2789,6 +2790,12 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
         return "".join(f"<p{classes}>{escape(line)}</p>" for line in _spec_text(block.get("text"), "text", required=True).split("\n\n"))
     if kind == "output":
         return f'<pre class="ui-output">{escape(_spec_text(block.get("text"), "output", limit=64000))}</pre>'
+    if kind == "revision":
+        return revision_html(_spec_text(block.get("old"), "revision old"),
+                             _spec_text(block.get("new"), "revision new"),
+                             old_label=_spec_text(block.get("old_label", "旧"), "revision old label", limit=100, required=True),
+                             new_label=_spec_text(block.get("new_label", "新"), "revision new label", limit=100, required=True),
+                             id=block.get("id"))
     if kind == "table":
         headers, rows = block.get("headers"), block.get("rows")
         if not isinstance(headers, list) or not isinstance(rows, list) or len(rows) > 2000:
@@ -2911,7 +2918,7 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
 def page_fragment(blocks: list) -> str:
     """Render existing static page blocks as a fragment, not a second page engine.
 
-    Cards, stats, progress, disclosure and tabs reuse their normal helpers.
+    Cards, stats, progress, revisions, disclosure and tabs reuse their normal helpers.
     Script-dependent runbooks/journals require page_document instead. The host
     supplies the core theme and page_fragment_css() for the rendered fragment.
     """
@@ -2962,6 +2969,8 @@ def page_fragment_css(fragment: str) -> str:
     Append to core_css(theme). No script, imports, storage or theme override.
     """
     css = _PAGE_FRAGMENT_CSS
+    if 'class="ui-revision"' in fragment:
+        css += css_source("shared.css") + css_source("revision.css")
     if "data-ui-media-timeline" in fragment:
         css += media_timeline_css()
     if "data-ui-tabs" in fragment:
@@ -3169,7 +3178,8 @@ def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = N
     ``{"schema", "title", "theme"?, "description"?, "icon"?, "favicon"?, "blocks": [...]}``. Blocks are ``heading``,
     ``text`` (paragraphs; ``muted``), ``output`` (preformatted), ``table`` (headers, rows, caption), ``card`` /
     ``section`` (title, text, nested blocks), ``links``, ``image``, ``kv`` (key–value rows), ``badges``
-    (``{text, status: pass|fail}``), ``stats`` (items [label, value, optional hint]),
+    (``{text, status: pass|fail}``), ``revision`` (old, new, optional old_label, new_label and id),
+    ``stats`` (items [label, value, optional hint]),
     ``progress`` (id, label, value, maximum, shape), ``media-timeline`` (relative tracks and clips in microseconds), ``details`` (summary, open, nested blocks), ``tabs`` (2..8 ``{label, blocks}`` switched by radios without a script — e.g.
     🎞 GIF demo / 🧩 features; optional ``id`` when two tabs blocks on a page are identical) and ``runbook`` (🔬 a verification
     guide, see ``runbook_html``), ``journal`` and ``study`` (interactive question cards).

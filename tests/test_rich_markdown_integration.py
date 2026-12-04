@@ -142,7 +142,7 @@ def observe_static(page):
             (y, x, v, colors[y][x]) for y, row in enumerate(matrix) for x, v in enumerate(row)]
     assert "A ≈ UᵣΣᵣVᵣᵀ" in panel[0].text()
     diagrams = tree.css("figure.ascii-artist-card-diagram")
-    assert len(diagrams) == 3
+    assert len(diagrams) == 4
     diagram_nodes = tree.css("figure.ascii-artist-card-diagram [data-diagram-node]")
     assert [n.attributes["data-diagram-node"] for n in diagram_nodes[:9]] == [
             "form", "agent", "decision", "invite", "update",
@@ -160,9 +160,9 @@ def observe_static(page):
     assert "true" in relations[2].text() and "false" in relations[3].text()
     assert [(n.attributes["data-diagram-line-source"], n.attributes["data-diagram-line-target"])
             for n in tree.css("figure.ascii-artist-card-diagram [data-diagram-line-source]")] == [
-                ("form", "agent"), ("agent", "decision")]
+                ("form", "agent"), ("agent", "decision"), ("report-entry", "report-render")]
     assert [n.attributes["data-diagram-arrow-target"] for n in tree.css(
-        "figure.ascii-artist-card-diagram [data-diagram-arrow-target]")] == ["agent", "decision"]
+        "figure.ascii-artist-card-diagram [data-diagram-arrow-target]")] == ["agent", "decision", "report-render"]
     assert "実行成功や権限を示さない" in diagrams[0].text()
 
     # Check the actual producer order and status, rather than generating
@@ -183,9 +183,9 @@ def observe_static(page):
         ("attempt-2", "attempt 2", "success", "succeeded"),
     ]
     assert [(n.attributes["data-diagram-node"], n.attributes["aria-label"],
-             n.attributes["data-diagram-tone"]) for n in diagram_nodes[9:]] == [
+             n.attributes["data-diagram-tone"]) for n in diagram_nodes[9:18]] == [
         (identity, label, tone) for identity, label, tone, _ in records]
-    for node, (_, _, _, note) in zip(diagram_nodes[9:], records):
+    for node, (_, _, _, note) in zip(diagram_nodes[9:18], records):
         assert note in node.text(), (note, node.text())
     expected_relations = [
         ("scope", available, "取得順"),
@@ -198,12 +198,31 @@ def observe_static(page):
     ]
     assert [(n.attributes["data-diagram-edge-source"],
              n.attributes["data-diagram-edge-target"],
-             n.attributes["data-diagram-edge-style"]) for n in all_relations[8:]] == [
+             n.attributes["data-diagram-edge-style"]) for n in all_relations[8:15]] == [
         (src, dst, "solid") for src, dst, _ in expected_relations]
-    for node, (_, _, label) in zip(all_relations[8:], expected_relations):
+    for node, (_, _, label) in zip(all_relations[8:15], expected_relations):
         assert label in node.text()
     assert "取得順は依存・真偽を意味しない" in diagrams[1].text()
     assert "欠落・同時点の整合・再試行の許可は推論しない" in diagrams[2].text()
+    checklist = tree.css("figure.ascii-artist-checklist li")
+    assert [n.attributes["data-state"] for n in checklist] == ["done"] * 3 + ["todo"] * 5
+    assert [n.text() for n in tree.css("figure.ascii-artist-checklist strong")] == [
+        "xprobe", "cli_args", "NagoyAction", "Err-o-RoadRunner", "gh_identity",
+        "CaChereCyCle", "BrowserTestKit", "BlueProbe"]
+    assert "配信先・相対URL・Worker配置の変異検査" in checklist[6].text()
+    assert len(tree.css(".ui-revision")) == 2
+    for index, name in enumerate(("bracket_chunk.py", "bracket_roles.py"), 1):
+        assert tree.css_first(f"#report-change-{index} del").text() == "削除: − scripts/" + name
+        assert tree.css_first(f"#report-change-{index} ins").text() == "追加: + talklib/" + name
+    assert ui.css_source("revision.css") in page
+    assert [(n.attributes["data-diagram-node"], n.attributes["data-diagram-tone"])
+            for n in diagram_nodes[18:]] == [
+        ("report-before", "neutral"), ("report-callable", "neutral"),
+        ("report-removed", "danger"), ("report-after", "neutral"),
+        ("report-entry", "success"), ("report-render", "neutral")]
+    assert "削除" in diagram_nodes[20].text()
+    assert [(n.attributes["data-diagram-edge-source"], n.attributes["data-diagram-edge-target"])
+            for n in all_relations[15:]] == [("report-entry", "report-render")]
     assert "record-hidden-" not in page
     assert len(tree.css("details .ui-tabs")) == 1
     assert tree.css("details table") and tree.css("main table")
@@ -234,7 +253,7 @@ def observe_static(page):
     return {"charts": len(images), "progress": len(progress), "scripts": 0}
 
 assert observe_static(expected) == {"charts": 5, "progress": 1, "scripts": 0}
-assert len(HtmlTree(md.markdown_to_html(source)).css("code.language-ascii-figure")) == 7
+assert len(HtmlTree(md.markdown_to_html(source)).css("code.language-ascii-figure")) == 9
 assert "record-hidden-" not in source
 
 # Make the verification sensitive to real errors, not merely a passing positive
@@ -252,6 +271,13 @@ def changed_one_chart(page, old, new):
 
 
 mutated_pages = [
+    {"name": "wrong-checklist-label", "value": changed_html(
+        '<strong>BlueProbe</strong>', '<strong>missing</strong>'), "raises": AssertionError},
+    {"name": "wrong-revision-target", "value": changed_html(
+        '+ talklib/bracket_chunk.py', '+ scripts/bracket_chunk.py'), "raises": AssertionError},
+    {"name": "missing-comparison-arrow", "value": changed_html(
+        'data-diagram-arrow-target="report-render"', 'data-diagram-arrow-removed="report-render"'),
+     "raises": AssertionError},
     {"name": "wrong-progress-value", "value": changed_html('value="21"', 'value="20"'),
      "raises": AssertionError},
     {"name": "wrong-stat-number", "value": changed_html(
@@ -573,13 +599,16 @@ assert len(tree.css("main figure.ui-flow")) == 1
 assert len(tree.css("main figure.ascii-artist-axis svg")) == 1
 assert len(tree.css("main figure.ascii-artist-grid rect")) == 27
 assert len(tree.css("main figure.ascii-artist-panel rect")) == 18
-assert len(tree.css("main figure.ascii-artist-card-diagram")) == 3
+assert len(tree.css("main figure.ascii-artist-card-diagram")) == 4
+assert len(tree.css("main figure.ascii-artist-checklist li")) == 8
+assert len(tree.css("main .ui-revision del")) == 2
+assert len(tree.css("main .ui-revision ins")) == 2
 assert len(tree.css('main [data-diagram-node="attempt-2"][data-diagram-tone="success"]')) == 1
 assert len(tree.css('main [data-diagram-node="attempt-1"][data-diagram-tone="danger"]')) == 1
 assert "取得順は依存・真偽を意味しない" in main[0].text()
 assert "record-hidden-" not in main[0].text()
 assert len(tree.css("main figure.ascii-artist-card-diagram [data-diagram-edge-style=dashed]")) == 4
-assert len(tree.css("main figure.ascii-artist-card-diagram [data-diagram-arrow-target]")) == 2
+assert len(tree.css("main figure.ascii-artist-card-diagram [data-diagram-arrow-target]")) == 3
 progress = tree.css("main progress")
 assert len(progress) == 1
 assert (progress[0].attributes["value"], progress[0].attributes["max"]) == ("21", "24")

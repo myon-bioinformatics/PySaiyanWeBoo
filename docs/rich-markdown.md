@@ -8,9 +8,9 @@ an illustration of roles, not a measured dependency graph.
 
 | Fence | Canonical owner | Existing implementation |
 | --- | --- | --- |
-| `ascii-figure` | ascii_artist | existing card flow, grouped card DAG and number-line/axis renderers via one canonical figure entry |
+| `ascii-figure` | ascii_artist | existing checklist, card flow, grouped card DAG and number-line/axis renderers via one canonical figure entry |
 | `dragowing-figure` | DRAgoWing | bar, series, matrix, graph/spine |
-| `pswb-blocks` | PySaiyanWeBoo | page blocks, stats, progress, card, details, tabs |
+| `pswb-blocks` | PySaiyanWeBoo | page blocks, stats, progress, revision, card, details, tabs |
 | Ordinary Markdown | markdown | prose, headings, lists, tables, existing syntax |
 
 `examples/rich_markdown.py` is caller-side composition only. Put canonical
@@ -84,6 +84,78 @@ approved vendor source and its recorded blob/license proof together, then
 retest the real consumers instead of maintaining a second argument parser.
 
 DOM/HTML/SVG contract checks are not a screenshot comparison or 3D browser run.
+
+## 状態一覧・差分・変更前後の図
+
+`examples/rich_markdown.py` の `report_samples_markdown()` は、次の3種類を
+同じ既存のMarkdown入口から描画します。通常の `--source` 出力にも含まれます。
+
+| 表現 | 再利用する部品 | 入力 |
+| --- | --- | --- |
+| 状態記号・名前・説明の一覧 | ascii_artist `checklist` | `label`, `state`, `note` |
+| 削除・追加の文字列 | PSWB `revision_html()` | `old`, `new`, 任意の読み上げ用ラベル |
+| 変更前後の箱と矢印 | ascii_artist `diagram`, `layout="cards"` | 明示した節点・行・辺、既存の `tone`, `icon` |
+
+追加した機能は、既存の `revision_html()` を `pswb-blocks` と `pswb-page/1`
+から呼ぶアダプターだけです。既存の削除線・強調・折り返し・読み上げ用ラベルを
+そのまま使用し、`page_fragment_css()` が必要なCSSを選びます。
+描画器・実行時依存・公開ページ・ワークフローは増やしません。
+
+````markdown
+```pswb-blocks
+[
+  {
+    "type": "card",
+    "title": "ファイルの移設",
+    "blocks": [
+      {
+        "type": "revision",
+        "old": "− scripts/bracket_chunk.py",
+        "new": "+ talklib/bracket_chunk.py",
+        "old_label": "削除",
+        "new_label": "追加"
+      }
+    ]
+  }
+]
+```
+````
+
+`old` / `new` は必須の文字列で、それぞれ4000文字以内です。空文字列も使えるため、
+追加のみ・削除のみを表せます。任意の `old_label` / `new_label` は100文字以内の
+空白だけではない文字列、`id` は既存の要素ID規則に従います。ラベルは読み上げ用です。
+画面上にも記号を出したい場合は、上例のように `old` / `new` に `−` / `+` を含めます。
+HTMLはエスケープされ、未知のキー・重複JSONキー・不正な入力は拒否されます。
+
+3種類だけを確認する場合も、既存のレンダラーを呼べます。
+
+```python
+from examples.rich_markdown import report_samples_markdown, render_rich_markdown
+
+source = report_samples_markdown()
+html = render_rich_markdown(source, theme="github-like")
+```
+
+### RFP・検証範囲
+
+状態一覧と構造図は、既存のテスト用ascii_artist固定SHA
+`fd3e60c8b65e0815e6b0577d5f5d809a28e69129` のAPIで表現できます。
+追加前にmain `658744387c0e5a4270667f3f6a8942cdaab3c40e` と進行中の
+status-grid変更を確認し、同じ機能を追加しない方針で既存のpinを維持しました。
+PSWBの `revision_html()` / `revision.css` は基準SHA
+`bd417d48e61e87f9b4c9f371d1887a0770848a37` に存在します。
+数値描画はDRAgoWing、Markdown解釈はmarkdownの既存提供元に残ります。
+
+既存の横断回帰は、実際の固定SHAの提供元で状態・文字列・節点・辺を観測し、
+状態一覧の項目名改変、誤った移設先、矢印欠落の変異を拒否します。文字列・一時ファイル・
+キャッシュ・CLIの経路も同じテストで確認します。作例の状態は固定入力です。
+
+`tests/integration/pages_browser.py` の既存 `RevisionBrowserTests` は、
+320px / 1280px・明暗テーマで新しいブロック入口を検査します。BrowserTestKitの
+既存固定SHA `e787027a0a8e5dc952ec99184b1ee0b1ed923653` の
+`layout_checkpoint` を使い、長い日本語やパス、削除線、読み上げラベル、
+各カード内への収まり、意図的な重なり・画面外への移動と復元を確認します。
+一覧・構造図の描画責務と既存のブラウザ検査はascii_artistが持ちます。
 
 ## HTML observations and acceptance tests
 

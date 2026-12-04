@@ -3385,6 +3385,86 @@ class RevisionBrowserTests(unittest.TestCase):
     """✏️ revision_html (#269 投稿 3-17) on a phone (mobile-390x844) and a PC (desktop-1440x900): the old value is struck through,
     the new value stands beside it, and the accessible name tells old from new."""
 
+    def test_static_revision_fences_fit_and_detect_bad_layout(self):
+        """The existing page-block path supplies its own minimal CSS, including long escaped text."""
+        from btklib.platform_adapter import layout_checkpoint
+
+        revisions = [
+            {'type': 'revision', 'id': 'path-revision',
+             'old': 'scripts/移設前の長い日本語処理名_入力検証<&>_bracket_chunk.py',
+             'new': 'talklib/移設後の長い日本語処理名_入力検証<&>_bracket_chunk.py',
+             'old_label': '削除前', 'new_label': '追加後'},
+            {'type': 'revision', 'id': 'entry-revision',
+             'old': 'generate_light("旧互換処理") & <script>window.bad=1</script>',
+             'new': '汎用 callable から ASCII 描画・出力整形へ渡す',
+             'old_label': '従来', 'new_label': '統合後'},
+        ]
+        blocks = [{'type': 'card', 'title': title, 'blocks': [revision]}
+                  for title, revision in zip(('ファイルの移設 <&>', '入口の統合'), revisions)]
+        fragment = ui.page_fence_html(json.dumps(blocks, ensure_ascii=False))
+        selectors = [f'main > .ui-card:nth-child({i})' for i in (1, 2)]
+
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            try:
+                for theme in ('github-like', 'modern'):
+                    for width in (320, 1280):
+                        with self.subTest(theme=theme, width=width):
+                            page = browser.new_page(viewport={'width': width, 'height': 1000})
+                            try:
+                                page.set_content(render_document(
+                                    trusted_html='<main class="ui-page">' + fragment + '</main>',
+                                    title='Revision blocks', theme=theme,
+                                    css=ui.core_css(theme) + ui.page_fragment_css(fragment)))
+                                expect(page.locator('main script')).to_have_count(0)
+                                expect(page.locator('.ui-revision')).to_have_count(2)
+                                for revision in revisions:
+                                    wrapper = page.locator('#' + revision['id'])
+                                    for tag, key in (('del', 'old'), ('ins', 'new')):
+                                        node = wrapper.locator(tag)
+                                        self.assertEqual(node.text_content(),
+                                                         revision[key + '_label'] + ': ' + revision[key])
+                                        decoration = node.evaluate('e => getComputedStyle(e).textDecorationLine')
+                                        self.assertEqual('line-through' in decoration, tag == 'del')
+                                        label = node.locator('.ui-visually-hidden')
+                                        hidden = label.evaluate(
+                                            'e => { const s=getComputedStyle(e); return [s.width,s.height,s.clipPath]; }')
+                                        self.assertEqual(hidden, ['1px', '1px', 'inset(50%)'])
+
+                                # Inline del/ins may span several lines, so their bounding rectangles
+                                # can intersect despite separate glyphs. Compare the sibling cards in
+                                # BTK; constrain each actual inline line to its own card below.
+                                result = layout_checkpoint(page, selectors, targets=[], duration_ms=64)
+                                self.assertTrue(result['ok'], result)
+                                outside = page.locator('main > .ui-card').evaluate_all("""cards => cards.flatMap((card, i) => {
+                                    const c = card.getBoundingClientRect();
+                                    return [...card.querySelectorAll('del,ins')].flatMap(e =>
+                                        [...e.getClientRects()].filter(r => r.left < c.left-.5 || r.right > c.right+.5 ||
+                                            r.top < c.top-.5 || r.bottom > c.bottom+.5).map(() => [i, e.localName]));
+                                })""")
+                                self.assertEqual(outside, [])
+
+                                # Prove the shared detector rejects intentional collisions and overflow.
+                                page.locator(selectors[1]).evaluate("""e => {
+                                    const first = e.previousElementSibling.getBoundingClientRect();
+                                    e.style.transform = `translateY(${first.top-e.getBoundingClientRect().top+4}px)`;
+                                }""")
+                                overlap = layout_checkpoint(page, selectors, targets=[], duration_ms=64)
+                                self.assertFalse(overlap['ok'])
+                                self.assertIn('overlap:' + ':'.join(selectors), overlap['failed'])
+                                page.locator(selectors[1]).evaluate(
+                                    'e => e.style.transform = `translateX(${innerWidth}px)`')
+                                overflow = layout_checkpoint(page, selectors, targets=[], duration_ms=64)
+                                self.assertFalse(overflow['ok'])
+                                self.assertIn('outside:' + selectors[1], overflow['failed'])
+                                page.locator(selectors[1]).evaluate('e => e.style.removeProperty("transform")')
+                                restored = layout_checkpoint(page, selectors, targets=[], duration_ms=64)
+                                self.assertTrue(restored['ok'], restored)
+                            finally:
+                                page.close()
+            finally:
+                browser.close()
+
     def test_old_and_new_are_distinct_on_both_sizes(self):
         part = ui.component_parts('revision', '100', '120', id='price')
         body = '<main class="ui-page"><p>価格は ' + part['html'] + ' です。</p></main>'
