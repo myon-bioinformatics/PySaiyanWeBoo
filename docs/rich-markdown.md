@@ -17,7 +17,7 @@ an illustration of roles, not a measured dependency graph.
 checkouts on `PYTHONPATH` (including this repo); do not copy the implementations.
 
 ```sh
-export PYTHONPATH=.:../markdown:../ascii_artist:../DRAgoWing:../PythDRagoras:../QueRyu
+export PYTHONPATH=.:../markdown:../ascii_artist:../DRAgoWing:../PythDRagoras:../QueRyu:../CaChereCyCle
 python -S examples/rich_markdown.py --source > report.md
 python -S examples/rich_markdown.py --input report.md > report.html
 python -S examples/rich_markdown.py --input - < report.md > report.html
@@ -32,10 +32,10 @@ syntax is not extended into a new typesetting engine. A supported renderer
 must be explicitly registered by the host.
 
 Storage is independent: pass the Markdown string directly, read a file or
-stdin, or use QueRyu's existing verified temporary compression:
+stdin, or use CaChereCyCle's verified temporary compression:
 
 ```python
-from queryu import temporary_compressed
+from cacherecycle import temporary_compressed
 # source is Markdown; render_rich_markdown is the composition function in the example.
 with temporary_compressed() as cache:
     cache.write(source.encode('utf-8'))

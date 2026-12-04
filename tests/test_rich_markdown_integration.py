@@ -372,7 +372,7 @@ with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as temp:
     temp.write(source)
     temp.seek(0)
     assert render(temp.read()) == expected
-with queryu.temporary_compressed(spool_limit=32, max_bytes=1 << 20) as cache:
+with cacherecycle.temporary_compressed(spool_limit=32, max_bytes=1 << 20) as cache:
     cache.write(source.encode("utf-8"))
     assert cache.sha256 == hashlib.sha256(source.encode("utf-8")).hexdigest()
     with cache.restore() as raw:
