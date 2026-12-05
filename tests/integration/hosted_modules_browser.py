@@ -219,24 +219,17 @@ self.onmessage = async ({{data: [id, command]}}) => {{
     def test_declared_asset_status_is_independent_of_http_status(self):
         """BlueProbe static identity and real BTK HTTP evidence are separate axes."""
         import hashlib
-        import importlib.util
         from scripts.ci_checks import RENDER_MARKET_PINS
+        from scripts.pswb_support import cli_args
         import btk
 
         pin, = [row for row in RENDER_MARKET_PINS if row[0] == "BlueProbe"]
         source = ROOT / "build/asset-observer-sources" / pin[0] / pin[2]
-        data = source.read_bytes()
-        # Match the exact bytes staged by the existing shared source gate.
-        blob = hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
-        self.assertEqual(blob, pin[3])
+        identity = cli_args.load_vendored(
+            "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py")
+        self.assertEqual(identity.git_blob_sha(source.read_bytes()), pin[3])
         self.assertEqual(Path(btk.__file__).resolve(), (btk_root / "btk.py").resolve())
-        spec = importlib.util.spec_from_file_location("blueprobe", source)
-        bp = importlib.util.module_from_spec(spec)
-        sys.modules[spec.name] = bp
-        try:
-            spec.loader.exec_module(bp)
-        finally:
-            del sys.modules[spec.name]
+        bp = cli_args.load_vendored("blueprobe", source)
         receipt = {"schema": "pswb-static-browser-assets/1",
                    "provider": {"blueprobe_commit": pin[1], "blueprobe_blob": pin[3],
                                 "btk_sha256": hashlib.sha256(Path(btk.__file__).read_bytes()).hexdigest()},
