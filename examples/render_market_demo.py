@@ -1,4 +1,4 @@
-"""Compose existing rich Markdown renderers; no new rendering engine or page route.
+"""Demonstrate RenderMarket with existing producers; no new rendering engine or page route.
 
 Run with the canonical source directories on PYTHONPATH. The caller may
 supply ordinary Markdown from a file, stdin, or a verified cache.
@@ -6,7 +6,6 @@ supply ordinary Markdown from a file, stdin, or a verified cache.
 from __future__ import annotations
 
 import argparse
-import itertools
 import json
 import sys
 from pathlib import Path
@@ -15,6 +14,7 @@ import ascii_artist as aa
 import dragowing as dw
 import markdown as md
 import pysaiyanweboo as ui
+import render_market as market
 
 
 def matrix_panel():
@@ -139,7 +139,7 @@ def sample_markdown(*, interactive=False):
                                            "rows": [["データ", "架空"]]}]},
         ]},
     ]}]
-    flow = {"title": "リッチMarkdownの責務分担（概念図）", "connector": "both", "align": "start",
+    flow = {"title": "RenderMarketの責務分担（概念図）", "connector": "both", "align": "start",
             "sources": [{"title": "Markdown", "note": "文章・表・描画の委譲"},
                         {"title": "ascii_artist", "note": "構造図"},
                         {"title": "DRAgoWing", "note": "数値・グラフ"}],
@@ -238,30 +238,6 @@ def sample_markdown(*, interactive=False):
     return "\n\n".join(part.rstrip("\n") for part in parts) + "\n"
 
 
-def render_rich_markdown(source, *, theme="github-like", interactive=False):
-    """The caller registers trusted producer functions; no parser or CSS is copied.
-
-    Interactive Plotly is opt-in, including its existing remote script. Static
-    2D rendering uses DRAgoWing's existing SVG renderer, with no JS or network.
-    """
-    charts = dw.figure_fence_html
-    if interactive:
-        sequence = itertools.count(1)
-
-        def charts(body):
-            return ui.plotly_figure(dw.figure_fence_spec(body),
-                                    div_id=f"rich-figure-{next(sequence)}", height=360)
-    body = md.markdown_to_html(source, fence_renderers={
-        "ascii-figure": aa.figure_fence_html,
-        "dragowing-figure": charts,
-        "pswb-blocks": ui.page_fence_html,
-    })
-    css = ui.core_css(theme) + ui.page_fragment_css(body) + aa.flow_fragment_css(theme=theme)
-    return ui.render_document(title="Rich Markdown", theme=theme, css=css,
-                              trusted_html='<main class="ui-page">' + body + "</main>",
-                              remote_scripts=ui.remote_scripts("plotly.js") if interactive else ())
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--input", help="Markdown file, or - for stdin; default: synthetic example")
@@ -273,8 +249,9 @@ def main(argv=None):
         source = sample_markdown(interactive=args.interactive)
     else:
         source = sys.stdin.read() if args.input == "-" else Path(args.input).read_text(encoding="utf-8")
-    sys.stdout.write(source if args.source else render_rich_markdown(
-        source, theme=args.theme, interactive=args.interactive))
+    sys.stdout.write(source if args.source else market.render_document(
+        source, markdown=md, ascii_artist=aa, dragowing=dw,
+        theme=args.theme, interactive=args.interactive))
     return 0
 
 

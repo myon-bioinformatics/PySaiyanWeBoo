@@ -9,11 +9,11 @@ from support import cli_args
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCES = os.environ.get("RICH_MARKDOWN_SOURCE_ROOT")
+SOURCES = os.environ.get("RENDER_MARKET_SOURCE_ROOT")
 
 
-@unittest.skipUnless(SOURCES, "explicit rich Markdown source fixture not staged")
-class RichMarkdownIntegrationTests(unittest.TestCase):
+@unittest.skipUnless(SOURCES, "explicit RenderMarket source fixture not staged")
+class RenderMarketIntegrationTests(unittest.TestCase):
     def test_existing_renderers_and_verified_temporary_cache(self):
         code = '''
 import base64, hashlib, json, os, runpy, sys, tempfile
@@ -28,6 +28,8 @@ import ascii_artist as aa
 import dragowing as dw
 import markdown as md
 import pysaiyanweboo as ui
+import render_market as market
+from functools import partial
 import queryu
 import queryulib
 from queryulib import diagram_records, task_queue
@@ -40,6 +42,7 @@ from pythlib import matrix_factors
 from RulePeerCodec import numeric_rows
 import cacherecycle
 assert Path(ui.__file__).resolve() == root / "pysaiyanweboo.py"
+assert Path(market.__file__).resolve() == root / "render_market.py"
 for module, name, filename in ((aa, "ascii_artist", "ascii_artist.py"),
                                (dw, "DRAgoWing", "dragowing.py"),
                                (md, "markdown", "markdown.py"),
@@ -62,7 +65,7 @@ for module, name, filename in ((aa, "ascii_artist", "ascii_artist.py"),
 facts = yourself.collect()
 session = yourself.session_facts()
 observed_version = ".".join(map(str, sys.version_info[:2]))
-expected_version = os.environ.get("RICH_MARKDOWN_EXPECTED_PYTHON")
+expected_version = os.environ.get("RENDER_MARKET_EXPECTED_PYTHON")
 if expected_version is not None:
     assert expected_version == observed_version, (expected_version, observed_version)
 assert facts["runtime"]["version"].startswith(observed_version + "."), facts["runtime"]
@@ -85,7 +88,7 @@ for key in ci_keys:
     elif actual is not None:
         assert record == {"ok": True, "value": actual}, (key, record)
 runtime_evidence = {
-    "schema": "rich-markdown-runtime/1",
+    "schema": "render-market-runtime/1",
     "repository": image["GITHUB_REPOSITORY"].get("value"),
     "event_sha": image["GITHUB_SHA"].get("value"), # GitHub event SHA is not checkout HEAD
     "run_id": image["GITHUB_RUN_ID"].get("value"),
@@ -98,17 +101,22 @@ runtime_evidence = {
         for key in ("RUNNER_OS", "RUNNER_ARCH", "ImageOS", "ImageVersion")
     },
 }
-if os.environ.get("RICH_MARKDOWN_EVIDENCE_DIR"):
-    evidence_dir = Path(os.environ["RICH_MARKDOWN_EVIDENCE_DIR"])
+if os.environ.get("RENDER_MARKET_EVIDENCE_DIR"):
+    evidence_dir = Path(os.environ["RENDER_MARKET_EVIDENCE_DIR"])
     evidence_dir.mkdir(parents=True, exist_ok=True)
     destination = evidence_dir / f"python-{observed_version}.json"
     destination.write_text(json.dumps(runtime_evidence, ensure_ascii=False,
                                       sort_keys=True, indent=2) + "\\n",
                            encoding="utf-8")
 
-api = runpy.run_path(str(root / "examples/rich_markdown.py"))
+api = runpy.run_path(str(root / "examples/render_market_demo.py"))
 source = api["sample_markdown"]()
-render = api["render_rich_markdown"]
+render = partial(market.render_document, markdown=md, ascii_artist=aa, dragowing=dw)
+# The market is only a callback provider: ordinary Markdown and unregistered
+# fences use the canonical Markdown implementation unchanged.
+plain = "# Heading\\n\\n**text**\\n\\n" + md.code_block("not a figure", "ascii-figure")
+assert md.markdown_to_html(plain, fence_renderers=market.fence_renderers()) == md.markdown_to_html(plain)
+assert set(market.fence_renderers(ascii_artist=aa, dragowing=dw)) == {"pswb-blocks", "ascii-figure", "dragowing-figure"}
 expected = render(source)
 def observe_static(page):
     """Consumer expectations, observations by the canonical BlueProbe tree."""
@@ -388,7 +396,7 @@ assert len(report["results"]) == len(invalid) and report["passed"], report
 # An error scan does not replace the child's exit status or explain its cause.
 sys.path.insert(0, str(root / "tests"))
 from support import cli_args as test_cli
-failed = test_cli.run_cli("-c", "import rich_markdown_intentionally_missing_module",
+failed = test_cli.run_cli("-c", "import render_market_intentionally_missing_module",
                           python_options=("-I", "-S"), cwd=root, timeout=10)
 assert failed.returncode != 0 and not failed.timed_out
 import_pattern = xprobe.pattern_presets()["python-exception"]["regex"]
@@ -542,7 +550,7 @@ interactive = render(api["sample_markdown"](interactive=True), interactive=True)
 interactive_tree = HtmlTree(interactive)
 assert not interactive_tree.css("figure.dragowing-figure img")
 for n in range(1, 7):
-    assert len(interactive_tree.css(f"#rich-figure-{n}")) == 1
+    assert len(interactive_tree.css(f"#market-figure-{n}")) == 1
 scripts = interactive_tree.css("script")
 assert any("scatter3d" in node.text() for node in scripts)
 assert any("Plotly.newPlot" in node.text() for node in scripts)
@@ -553,7 +561,7 @@ print(hashlib.sha256(expected.encode()).hexdigest())
         # UTF-8 capture. Do not create another subprocess wrapper here.
         # Fail immediately on malformed nested Python source; never rely on
         # a successful command wrapper test to imply that the payload parses.
-        compile(code, "<rich-markdown-integration>", "exec")
+        compile(code, "<render-market-integration>", "exec")
         result = cli_args.run_cli(
             "-c", code, str(ROOT), str(Path(SOURCES).resolve()),
             python_options=("-I", "-S"), cwd=ROOT, timeout=120,
@@ -568,7 +576,7 @@ print(hashlib.sha256(expected.encode()).hexdigest())
         python_path = os.pathsep.join([str(ROOT), *(str(source_root / name) for name in
                                        ("ascii_artist", "markdown", "DRAgoWing", "PythDRagoras", "QueRyu"))])
         env = dict(os.environ, PYTHONPATH=python_path)
-        script = ROOT / "examples" / "rich_markdown.py"
+        script = ROOT / "examples" / "render_market_demo.py"
 
         def execute(*args, stdin=None):
             return cli_args.run_cli(script, *args, stdin=stdin,
@@ -624,7 +632,7 @@ assert not tree.css("script") and not tree.css("[onerror]")
         self.assertEqual(observed.returncode, 0, observed.stderr)
 
         with tempfile.TemporaryDirectory() as temp:
-            path = Path(temp) / "rich markdown 日本語.md"
+            path = Path(temp) / "render market 日本語.md"
             path.write_text(generated.stdout, encoding="utf-8")
             loaded = execute("--input", str(path))
         self.assertEqual(loaded.returncode, 0, loaded.stderr)
@@ -642,7 +650,7 @@ assert not tree.css("script") and not tree.css("[onerror]")
                                        ("ascii_artist", "markdown", "DRAgoWing"))])
         env = dict(os.environ, PYTHONPATH=python_path)
         source = ROOT / "examples" / "relocation_diagnostics.md"
-        script = ROOT / "examples" / "rich_markdown.py"
+        script = ROOT / "examples" / "render_market_demo.py"
         for theme in ("modern", "github-like"):
             with self.subTest(theme=theme):
                 rendered = cli_args.run_cli(
