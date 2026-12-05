@@ -216,6 +216,91 @@ self.onmessage = async ({{data: [id, command]}}) => {{
                 with self.assertRaisesRegex(AssertionError, "Page observations differ"):
                     compare_pages(urls["baseline"], urls["stale"], exercise)
 
+    def test_declared_asset_status_is_independent_of_http_status(self):
+        """BlueProbe static identity and real BTK HTTP evidence are separate axes."""
+        import hashlib
+        import importlib.util
+        from scripts.ci_checks import RENDER_MARKET_PINS
+        import btk
+
+        pin, = [row for row in RENDER_MARKET_PINS if row[0] == "BlueProbe"]
+        source = ROOT / "build/asset-observer-sources" / pin[0] / pin[2]
+        data = source.read_bytes()
+        # Match the exact bytes staged by the existing shared source gate.
+        blob = hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
+        self.assertEqual(blob, pin[3])
+        self.assertEqual(Path(btk.__file__).resolve(), (btk_root / "btk.py").resolve())
+        spec = importlib.util.spec_from_file_location("blueprobe", source)
+        bp = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = bp
+        try:
+            spec.loader.exec_module(bp)
+        finally:
+            del sys.modules[spec.name]
+        receipt = {"schema": "pswb-static-browser-assets/1",
+                   "provider": {"blueprobe_commit": pin[1], "blueprobe_blob": pin[3],
+                                "btk_sha256": hashlib.sha256(Path(btk.__file__).read_bytes()).hexdigest()},
+                   "cases": [], "verified": False}
+        output = ROOT / "build/gradio-dom/asset-observation.json"
+        output.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                # Explicit manifest intent is deliberately independent of file presence.
+                page = ui.render_document(
+                    title="Asset observation fixture", stylesheets=("declared-ok.css", "declared-missing.css",
+                                                                    "undeclared-ok.css", "undeclared-missing.css"),
+                    trusted_html="<main><h1>Asset observation</h1></main>",
+                )
+                (root / "index.html").write_bytes(page.encode("utf-8"))
+                (root / "declared-ok.css").write_text('@import "transitive.css";', encoding="utf-8")
+                (root / "undeclared-ok.css").write_text("main { color: black; }", encoding="utf-8")
+                (root / "transitive.css").write_text("h1 { color: blue; }", encoding="utf-8")
+                with served(root) as origin:
+                    base = origin + "/"
+                    inventory = [base + "declared-ok.css", base + "declared-missing.css"]
+                    static = bp.assets.observe(page, base + "index.html", declared_urls=inventory)
+                    receipt["static"] = static
+                    receipt["manifest"] = inventory
+                    self.assertTrue(static["complete"])
+                    self.assertEqual(static["references"], 4)
+                    self.assertEqual(static["counts"], {"declared": 2, "not_declared": 2})
+                    self.assertEqual(static["unreferenced_declared_count"], 0)
+                    session = btk.observe_page(
+                        url=base + "index.html", browser_name="chromium", profile="desktop",
+                        headed=False, channel=None, include_hidden=False, include_storage_keys=False,
+                        include_storage_fingerprints=False, role="", start=0, limit=50,
+                    )
+                    receipt["browser"] = session
+                    self.assertTrue(session["ok"])
+                    snapshot, = session["observations"]
+                    network = snapshot["sections"]["network"]
+                    self.assertEqual(network["source"], "playwright:page.response")
+                    self.assertEqual(network["coverage"], "attach_limited")
+                    observed = {row["url"]: row["status"] for row in static["records"]}
+                    for filename, declaration, http_status in (
+                        ("declared-ok.css", "declared", 200),
+                        ("declared-missing.css", "declared", 404),
+                        ("undeclared-ok.css", "not_declared", 200),
+                        ("undeclared-missing.css", "not_declared", 404),
+                    ):
+                        url = base + filename
+                        matches = [row for row in network["items"] if row["url"] == url]
+                        receipt["cases"].append({"url": url, "declaration": observed.get(url),
+                                                  "http_observations": matches})
+                        self.assertEqual(observed.get(url), declaration)
+                        self.assertEqual([row["status"] for row in matches], [http_status])
+                    # A CSS import is requested by the browser, but intentionally outside
+                    # the static explicit-attribute observation scope.
+                    transitive = base + "transitive.css"
+                    self.assertNotIn(transitive, observed)
+                    self.assertEqual([row["status"] for row in network["items"]
+                                      if row["url"] == transitive], [200])
+                    receipt["transitive_url"] = transitive
+            receipt["verified"] = True
+        finally:
+            output.write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
     def test_guide_builds_match_after_copy_filter_status_and_reload(self):
         spec = {"schema": ui.PAGE_SCHEMA, "title": "Guide", "blocks": [
             {"type": "runbook", "id": "sample", "books": [

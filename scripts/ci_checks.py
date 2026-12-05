@@ -63,6 +63,17 @@ def stage_render_sources(root, provider, *, pins=RENDER_MARKET_PINS):
         target.write_bytes(data)
 
 
+def stage_browser_observer():
+    """Stage the same reviewed BlueProbe blob used by RenderMarket, test-only."""
+    pins = tuple(row for row in RENDER_MARKET_PINS if row[0] == "BlueProbe")
+    if len(pins) != 1:
+        raise ValueError("expected one canonical BlueProbe source pin")
+    provider = _cli_args.load_vendored(
+        "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py"
+    )
+    stage_render_sources(ROOT / "build/asset-observer-sources", provider, pins=pins)
+
+
 def render_market():
     provider = _cli_args.load_vendored(
         "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py"
@@ -263,12 +274,14 @@ def follow_main_check():
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("render-market", "capture-ui", "seal-ui", "check-ui", "probe-ui",
+    parser.add_argument("command", choices=("render-market", "stage-browser-observer", "capture-ui", "seal-ui", "check-ui", "probe-ui",
                                             "configure-webkit-apt", "platform-tests", "platform-probe",
                                             "platform-report", "follow-main-check"))
     args = parser.parse_args(argv)
     if args.command == "render-market":
         render_market()
+    elif args.command == "stage-browser-observer":
+        stage_browser_observer()
     elif args.command == "capture-ui":
         capture_ui()
     elif args.command == "configure-webkit-apt":
