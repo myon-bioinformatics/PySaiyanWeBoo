@@ -1,13 +1,25 @@
 """RenderMarket tests requiring only the independently usable PSWB module."""
 import unittest
+import tomllib
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pysaiyanweboo as ui
-import render_market as market
+from pswlib import render_market as market
 
 
 class RenderMarketTests(unittest.TestCase):
+    def test_canonical_package_and_retired_demo(self):
+        root = Path(__file__).resolve().parents[1]
+        self.assertEqual(Path(market.__file__).resolve(), root / 'pswlib/render_market.py')
+        config = tomllib.loads((root / 'pyproject.toml').read_text(encoding='utf-8'))
+        self.assertIn('pswlib', config['tool']['setuptools']['packages'])
+        self.assertEqual(config['tool']['setuptools']['py-modules'], ['pysaiyanweboo'])
+        for retired in ('render_market.py', 'examples/render_market_demo.py',
+                        'examples/rich_markdown.py', 'examples/relocation_diagnostics.md'):
+            self.assertFalse((root / retired).exists(), retired)
+
     def test_select_only_explicit_providers(self):
         ascii_artist = SimpleNamespace(figure_fence_html=Mock())
         dragowing = SimpleNamespace(figure_fence_html=Mock())

@@ -12,3 +12,11 @@ Apply [Responsibility-First Placement (RFP)](https://github.com/myon-bioinformat
 
 For every feature PR, include a concise **RFP / responsibility placement** note: requested capability, canonical owners/API links and revisions, reused vs. missing work, duplicates retired, consumer/tests checked and unverified limitations. Leave enough detail for the next AI to continue without rediscovering or reimplementing the same function.
 
+## Library placement and CI composition
+
+Place reusable supporting Python modules under `pswlib/`; preserve the standalone
+`pysaiyanweboo.py` entry without mandatory imports of optional provider modules.
+Do not add a tracked `examples/` directory or standalone demo/report scripts.
+Compose reports from canonical providers in existing workflows and their regression
+tests; keep only test input data in `tests/fixtures/`. Generated publication paths
+are not tracked source examples. Do not retain old-path compatibility modules.

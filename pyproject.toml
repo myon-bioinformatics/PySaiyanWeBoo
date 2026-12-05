@@ -38,5 +38,5 @@ override-dependencies = [
 ]
 
 [tool.setuptools]
-py-modules = ["pysaiyanweboo", "render_market"]
-packages = []
+py-modules = ["pysaiyanweboo"]
+packages = ["pswlib"]

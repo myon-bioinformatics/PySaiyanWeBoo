@@ -711,8 +711,9 @@ document. The static fragment needs no JS. `page_fragment_css()` adds only
 existing page/block styles (no copied CSS). Keep the numerical/graph layouts
 with DRAgoWing and the diagram schema with ascii_artist; Markdown is a
 delegation/transport layer. See [RenderMarket composition](docs/render-market.md)
-for the optional `render_market.py` composition module and a combined example
-with card flows, number lines, bar charts and spine graphs. RenderMarket takes
+for the optional `pswlib/render_market.py` composition module. The existing CI
+assembles and validates card flows, number lines, bar charts and spine graphs.
+There is no standalone demo or examples source directory. RenderMarket takes
 canonical provider modules explicitly and supplies callbacks; it has no
 Markdown parser, automatic discovery or new Pages route. The PSWB main module
 remains independently usable without any external renderer.
