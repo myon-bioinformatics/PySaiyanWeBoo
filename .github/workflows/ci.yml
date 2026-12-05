@@ -57,17 +57,17 @@ jobs:
           case: >-
             {"script":"pysaiyanweboo.py","args":["--page","docs/guide.page.json","--repository","${{ github.repository }}"]}
 
-      - name: Verify rich Markdown composition using existing producer sources
+      - name: Verify RenderMarket composition using existing producer sources
         env:
           PYTHONIOENCODING: utf-8
-        run: python -S scripts/ci_checks.py rich-markdown
+        run: python -S scripts/ci_checks.py render-market
 
-      - name: Preserve actual rich Markdown runner observations
+      - name: Preserve actual RenderMarket runner observations
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: rich-markdown-runtime
-          path: build/test-results/rich-markdown-runtime/
+          name: render-market-runtime
+          path: build/test-results/render-market-runtime/
           if-no-files-found: warn
           retention-days: 14
 
