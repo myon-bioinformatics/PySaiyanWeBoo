@@ -635,6 +635,57 @@ assert not tree.css("script") and not tree.css("[onerror]")
         self.assertFalse(invalid.stdout)
 
 
+    def test_relocation_diagnostic_examples(self):
+        """Render the supplied diagnostic patterns through the existing CLI and pins."""
+        staged = Path(SOURCES).resolve()
+        python_path = os.pathsep.join([str(ROOT), *(str(staged / name) for name in
+                                       ("ascii_artist", "markdown", "DRAgoWing"))])
+        env = dict(os.environ, PYTHONPATH=python_path)
+        source = ROOT / "examples" / "relocation_diagnostics.md"
+        script = ROOT / "examples" / "rich_markdown.py"
+        for theme in ("modern", "github-like"):
+            with self.subTest(theme=theme):
+                rendered = cli_args.run_cli(
+                    script, "--input", str(source), "--theme", theme,
+                    python_options=("-S",), cwd=ROOT, env=env, timeout=120,
+                )
+                self.assertEqual(rendered.returncode, 0, rendered.stderr)
+                observer = """
+import sys
+from pathlib import Path
+source = Path(sys.argv[1]).resolve()
+sys.path.insert(0, str(source))
+import blueprobe
+assert Path(blueprobe.__file__).resolve() == source / "blueprobe.py"
+tree = blueprobe.HtmlTree(sys.stdin.read())
+assert len(tree.css("main.ui-page")) == 1
+assert len(tree.css("main figure.ascii-artist-card-diagram")) == 7
+assert [n.text() for n in tree.css("main .ui-stat-value")] == ["35", "3", "0"]
+assert len(tree.css('main [data-diagram-node="canonical"][data-diagram-tone="success"]')) == 1
+assert len(tree.css('main [data-diagram-node="drawing"][data-diagram-tone="danger"]')) == 1
+edges = {(n.attributes["data-diagram-edge-source"], n.attributes["data-diagram-edge-target"],
+          n.attributes["data-diagram-edge-style"])
+         for n in tree.css("main [data-diagram-edge-source]")}
+assert ("url-html", "url-css", "dashed") in edges
+assert ("selector-css", "selector-class", "dashed") in edges
+assert ("stale-dom", "stale-js", "dashed") in edges
+assert ("coordinated-dom", "coordinated-js", "solid") in edges
+cells = tree.css("main figure.ascii-artist-grid rect")
+expected = [[0,0,0,0,0,0,0], [0,1,0,1,0,1,1], [0,0,1,0,1,1,1],
+            [0,1,1,1,1,1,1], [0,0,2,0,2,2,2]]
+assert [(int(n.attributes["data-grid-row"]), int(n.attributes["data-grid-column"]),
+         int(n.attributes["data-grid-value"])) for n in cells] == [
+         (y, x, v) for y, row in enumerate(expected) for x, v in enumerate(row)]
+assert not tree.css("script") and not tree.css("[onerror]")
+"""
+                result = cli_args.run_cli(
+                    "-c", observer, str(staged / "BlueProbe"),
+                    python_options=("-I", "-S"), cwd=ROOT,
+                    stdin=rendered.stdout, timeout=120,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+
 
 if __name__ == "__main__":
     unittest.main()
