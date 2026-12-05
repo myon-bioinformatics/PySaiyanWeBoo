@@ -39,7 +39,7 @@ RENDER_MARKET_PINS = (
     ("QueRyu", "03b7b8196f07695a84f0f59db60e226010390a6d", "queryulib/__init__.py", "2446b45f5d896685b038b61bb82043fbf3eb4b45"),
     ("QueRyu", "03b7b8196f07695a84f0f59db60e226010390a6d", "queryulib/task_queue.py", "fe9361f05d2828ae0f411dee18a6ec743d4dd261"),
     ("QueRyu", "03b7b8196f07695a84f0f59db60e226010390a6d", "queryulib/diagram_records.py", "4509ce232ff3c532b34d646eeb54c99c228e5d23"),
-    ("BlueProbe", "64b21ccf50041d2c4004f9bd478b87c41c72f478", "blueprobe.py", "a33dffb9580256dbb5d7372d44c9493ea2e7336d"),
+    ("BlueProbe", "8e69855bd442f3874676ea9e5e9eef3e117c0fe4", "blueprobe.py", "a33dffb9580256dbb5d7372d44c9493ea2e7336d"),
     ("SakAnalytics", "6d2a4975cc087eb332a22e0574c2618cc1520387", "sakanalytics.py", "72f0807ddf90b74c4bac34d45e4827d9f94cbada"),
     ("xprobe", "460338005679e7e3e0fb2a285bb3408e6063018f", "xprobe.py", "39f2925a4c629f704480500cf654a61303f66bc6"),
     ("yourself", "9250d94b2b0ceb1326481dc67b3548ec4eba8572", "yourself.py", "85eabe1fbb083d5b4facf46b284196b3eb41e36a"),
