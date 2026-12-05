@@ -37,7 +37,7 @@ def test_required_github_tooling_is_visible():
 
 
 def test_canonical_repository_metadata_and_separate_tooling(tmp_path):
-    # Use a real isolated checkout to prove the producer -> JSON/JSONL -> JS path.
+    # Exercise the canonical identity producer independently of the diagnostics renderer.
     checkout = tmp_path / "checkout"
     checkout.mkdir()
     subprocess.run(["git", "init", "-b", "main", str(checkout)], check=True, capture_output=True)
@@ -52,7 +52,7 @@ def test_canonical_repository_metadata_and_separate_tooling(tmp_path):
     output = tmp_path / "metadata"
     metadata = cli_args.run_cli(
         ROOT / "vendor/gh_identity.py", "repo-metadata",
-        "--format", "v1", "--repository", "myon-bioinformatics/PySaiyanWeBoo", "--root", str(checkout),
+        "--repository", "myon-bioinformatics/PySaiyanWeBoo", "--root", str(checkout),
         "--output-dir", str(output),
         python_options=("-S",), env=env,
     )
@@ -62,16 +62,26 @@ def test_canonical_repository_metadata_and_separate_tooling(tmp_path):
     assert record == json.loads((output / "repository-metadata.jsonl").read_text())
     assert record["repository"] == {"full_name": "myon-bioinformatics/PySaiyanWeBoo"}
     assert record["head"]["sha"] == sha
-    assert record["head"]["short_sha"] == sha[:8]
-    assert record["head"]["branch"] == "topic/canonical"
-    assert all(value is None for value in record["measurements"].values())
-    # The browser renderer on that record: the commit line as the producer wrote it, three unmeasured sizes, the subject escaped.
-    shown = json.loads(node_js("const r=require('./js/repository-diagnostics.js'),c=JSON.parse(require('fs').readFileSync(process.argv[2],'utf8'));"
-                               "console.log(JSON.stringify({line:r.commitLine(c),html:r.render(c)}))", str(record_path)).stdout)
-    head = record["head"]
-    assert shown["line"] == f"Commit {head['short_sha']} · {head['branch']} · {head['timestamp']} · {head['subject']}"
-    assert record["repository"]["full_name"] in shown["html"] and shown["html"].count("not measured") == 3
-    assert "<script>" not in shown["html"] and "&lt;script&gt;fixture&lt;/script&gt;" in shown["html"]
+    assert record["schema_version"] == "2.0"
+    assert record["head"]["branch"] == "main"
+    assert record["head"]["detached"] is False
+    assert record["source"] == {"sha": None}
+    assert set(record) == {"schema_version", "repository", "head", "source", "generated_at"}
+    assert set(record["head"]) == {"sha", "branch", "detached", "timestamp", "subject"}
+
+    subprocess.run(["git", "checkout", "--detach"], cwd=checkout, check=True, capture_output=True)
+    detached = cli_args.run_cli(
+        ROOT / "vendor/gh_identity.py", "repo-metadata",
+        "--repository", "myon-bioinformatics/PySaiyanWeBoo", "--root", str(checkout),
+        "--source-sha", "e" * 40, "--expected-sha", sha,
+        python_options=("-S",), env=env,
+    )
+    assert detached.returncode == 0, detached.stderr
+    observed_head = detached.json()
+    assert observed_head["head"]["sha"] == sha
+    assert observed_head["head"]["branch"] is None
+    assert observed_head["head"]["detached"] is True
+    assert observed_head["source"] == {"sha": "e" * 40}
 
     # Run the real declared provider command in the current test environment.
     tooling = tmp_path / "tooling.json"
@@ -89,7 +99,7 @@ def test_canonical_repository_metadata_and_separate_tooling(tmp_path):
     assert set(observed["commands"]) <= {"git", "gh", "node", "npx"}
     assert "pytest" in observed["packages"]
     assert set(observed["packages"]) <= {"pytest", "stagehand"}
-    assert record["tooling"] == {}
+    assert "tooling" not in record and "measurements" not in record
 
 
 def test_stagehand_v4_python_surface():

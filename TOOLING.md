@@ -54,7 +54,7 @@ current PyPI release without conflict.
 uv run pytest -v
 uv run --group stagehand pytest -v
 uv run --locked --group stagehand python vendor/gh_identity.py tooling --tool python --tool git --tool gh --tool node --tool npx --distribution pytest --distribution stagehand
-python -S vendor/gh_identity.py repo-metadata --format v1 --repository myon-bioinformatics/PySaiyanWeBoo --root . --output-dir /tmp/PySaiyanWeBoo-metadata
+python -S vendor/gh_identity.py repo-metadata --repository myon-bioinformatics/PySaiyanWeBoo --root . --output-dir /tmp/PySaiyanWeBoo-metadata
 ```
 
 The canonical `vendor/gh_identity.py` source owns repository identity, the
@@ -71,8 +71,11 @@ importing the observed package.
 
 The `tooling-meta` artifact still contains three files: `tooling-meta.json`,
 `repository-metadata.json`, and `repository-metadata.jsonl`. The latter two
-represent the actual checkout and keep the existing v1 schema consumed by
-`repository-diagnostics.js`. The tooling observations remain a separate record.
+represent the actual checkout using the canonical v2 metadata record. The
+checkout branch remains null when detached, and the source commit is separate.
+Tooling observations remain a separate record. The repository diagnostics
+renderer and its external consumers are a separate migration boundary; the
+CI artifact does not use its older combined diagnostics record.
 The provider is checked in only as an exact verified vendor copy (not a runtime
 package dependency). All source identities and byte digests are in
 `vendor.lock.json` and are synchronized through the parent's existing mechanism.

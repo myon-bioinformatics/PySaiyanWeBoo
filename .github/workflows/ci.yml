@@ -185,7 +185,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Generate canonical repository metadata (stdlib only)
-        run: python -S vendor/gh_identity.py repo-metadata --format v1 --repository ${{ github.repository }} --root . --output-dir .
+        run: python -S vendor/gh_identity.py repo-metadata --repository ${{ github.repository }} --root . --output-dir .
       - name: Capture advisory tooling metadata
         run: >-
           uv run --locked --group stagehand python vendor/gh_identity.py tooling
