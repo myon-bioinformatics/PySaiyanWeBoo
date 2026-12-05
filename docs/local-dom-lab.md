@@ -13,22 +13,22 @@ uv run --locked --group gradio python tools/dom_lab.py fixture.html --css fixtur
 ```
 
 The test actually launches Gradio on loopback, opens Chromium, and compares
-`innerText`, saved DOM and browser-test-kit `page_text`. It checks saved Alpine
+`innerText`, saved DOM and BrowserTestKit `page_text`. It checks saved Alpine
 (hidden copy target), Deno, FFmpeg and Pillow (terminal LF) fragments plus
 Japanese/code whitespace. Tone.js and Remotion use saved real pre DOM but select
 only its code element, excluding filename/copy controls. The static comparison
 explicitly wraps the selected code in a modeled pre to retain the observed
 parent context; evidence marks this wrapper rather than claiming it was captured.
-The media fixtures are read from the pinned browser-test-kit checkout, not copied.
+The media fixtures are read from the pinned BrowserTestKit checkout, not copied.
 Test browser requests outside the local Gradio origin are aborted. Evidence JSON
 is retained even on comparison failure and the browser/server are closed.
 
 ```sh
-git clone https://github.com/myon-bioinformatics/BrowserTestKit .browser-test-kit-dom   # the pinned commit: see gradio-dom.yml
+git clone https://github.com/myon-bioinformatics/BrowserTestKit .browsertestkit-dom   # the pinned commit: see gradio-dom.yml
 uv run --group gradio pytest tests/integration/test_gradio_dom.py   # evidence: build/gradio-dom/gradio-dom.json
 ```
 
-The CI lane supplies browser-test-kit commit
+The CI lane supplies BrowserTestKit commit
 `9d3183ab9244c763be519ee18ca513205c4d3374`. The parser is not copied
 into PSWB. Gradio and Playwright are optional test dependencies, not requirements
 of `pysaiyanweboo.py`. GHI's Markdown fixture exporter can supply the input HTML; there

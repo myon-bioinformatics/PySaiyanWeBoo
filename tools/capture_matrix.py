@@ -3,7 +3,7 @@
 Inputs are JSON produced elsewhere; this tool only presents them with PSWB styles:
 
 - ``--pages``: ``pswb-flutter-pages/1`` (``python -S pysaiyanweboo.py --example flutter-pages``): route, emoji key,
-  label, published URL and the browser-test-kit adapter id of each representative page;
+  label, published URL and the BrowserTestKit adapter id of each representative page;
 - ``--report``: BrowserTestKit ``btk-browser-matrix/1`` tiles, differences and, when measured,
   observations with verdicts and deployed build commits for captured and missing screenshots.
 
