@@ -12,7 +12,7 @@ from __future__ import annotations
 #    🎞️ PSWB_GIFS     by hand: "DIR [--prefix P] [--suffix S] [--timestamp] [--git-commit] [--force]" keeps the demo GIFs → integration/pages_browser.py
 #    📸 PSWB_SHOTS    by hand: DIR keeps a screenshot of every cities check                     → integration/worlds_browser.py (its page: city_gallery below)
 
-import functools, http.server, importlib.util, json, subprocess, sys, tempfile, threading, unittest
+import functools, http.server, json, subprocess, sys, tempfile, threading, unittest
 from pathlib import Path
 
 try:
@@ -33,17 +33,11 @@ except ImportError:  # `python -S -m unittest discover -p test_pages.py -k Class
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def vendored(name: str):
-    """The shared module ``vendor/NAME.py``, loaded once by path (the repository root need not be importable; pysaiyanweboo.py never imports it)."""
-    key = f"pysaiyanweboo_vendor_{name}"
-    if key not in sys.modules:
-        spec = importlib.util.spec_from_file_location(key, ROOT / "vendor" / f"{name}.py")
-        sys.modules[key] = importlib.util.module_from_spec(spec)   # registered first: dataclasses looks the module up while it loads
-        spec.loader.exec_module(sys.modules[key])
-    return sys.modules[key]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from scripts.pswb_support import cli_args
 
-
-cli_args, fleet = vendored("cli_args"), vendored("fleet_check")
+fleet = cli_args.load_vendored("pysaiyanweboo_vendor_fleet_check", ROOT / "vendor/fleet_check.py")
 
 
 def node26() -> str | None:

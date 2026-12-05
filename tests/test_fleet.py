@@ -12,6 +12,54 @@ class VendorLock(unittest.TestCase):
     def test_fleet_check_is_the_accepted_parent_commit(self):
         fleet.check_lock(ROOT)
 
+    def test_ci_and_tests_share_one_locked_cli_provider(self):
+        import runpy
+        import sys
+        from support import cli_args
+        from scripts import ci_checks, pswb_support
+
+        self.assertIs(ci_checks._cli_args, cli_args)
+        self.assertIs(pswb_support._load_cli_args(), cli_args)
+        self.assertIs(runpy.run_path(str(ROOT / "scripts/ci_checks.py"))["_cli_args"], cli_args)
+        self.assertEqual(Path(cli_args.__file__).resolve(), ROOT / "vendor/cli_args.py")
+        self.assertIs(cli_args.load_vendored("pysaiyanweboo_vendor_fleet_check",
+                                            ROOT / "vendor/fleet_check.py"), fleet)
+        self.assertNotIn("pswb_ci_cli_args", sys.modules)
+        self.assertNotIn("_pswb_ci_gh_identity", sys.modules)
+
+    def test_bootstrap_rejects_wrong_source(self):
+        import sys
+        from types import ModuleType
+        from unittest.mock import patch
+        from scripts import pswb_support
+
+        foreign = ModuleType(pswb_support._NAME)
+        foreign.__file__ = str(ROOT / "not-the-provider.py")
+        with patch.dict(sys.modules, {pswb_support._NAME: foreign}):
+            with self.assertRaisesRegex(ImportError, "another source"):
+                pswb_support._load_cli_args()
+        self.assertIs(pswb_support._load_cli_args(), pswb_support.cli_args)
+
+    def test_ci_entry_needs_no_ui_runtime_in_sparse_checkout(self):
+        import shutil
+        import sys
+        from tempfile import TemporaryDirectory
+        from support import cli_args
+
+        with TemporaryDirectory(prefix="pswb isolated ") as folder:
+            root = Path(folder) / "移設 コード"
+            for name in ("scripts/ci_checks.py", "scripts/pswb_support.py", "vendor/cli_args.py"):
+                target = root / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / name, target)
+            cwd = Path(folder) / "別 作業"
+            cwd.mkdir()
+            result = cli_args.run_cli(root / "scripts/ci_checks.py", "--help",
+                                      python_options=("-E", "-S"), cwd=cwd, timeout=20)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("rich-markdown", result.stdout)
+            self.assertFalse((root / "pysaiyanweboo.py").exists())
+
 
 # 🧰 Scripts: 📝 each one describes itself and ⌨️ one that reads sys.argv declares its arguments (argparse /
 # cli_args). Read with ast, never run; the portfolio's script catalog reads the same facts.
