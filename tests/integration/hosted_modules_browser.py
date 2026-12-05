@@ -288,7 +288,17 @@ self.onmessage = async ({{data: [id, command]}}) => {{
                         receipt["cases"].append({"url": url, "declaration": observed.get(url),
                                                   "http_observations": matches})
                         self.assertEqual(observed.get(url), declaration)
-                        self.assertEqual([row["status"] for row in matches], [http_status])
+                        # BTK emits both response and requestfailed events. A
+                        # failed stylesheet can have an HTTP 404 and a separate
+                        # failure event with status=None. Retain both raw rows;
+                        # a failure event alone is not an HTTP status witness.
+                        responses = [row for row in matches if row["status"] is not None]
+                        failures = [row for row in matches if row["status"] is None]
+                        self.assertEqual([row["status"] for row in responses], [http_status])
+                        self.assertTrue(all(isinstance(row.get("failure"), str)
+                                            and row["failure"] for row in failures))
+                        if http_status == 200:
+                            self.assertEqual(failures, [])
                     # Query-bearing variants have distinct static identities but one
                     # redacted browser path. Keep the evidence group instead of
                     # fabricating a per-variant HTTP match.
