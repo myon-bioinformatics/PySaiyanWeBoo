@@ -121,6 +121,101 @@ class HostedModulesBrowserTests(unittest.TestCase):
         self.assertEqual(p.evaluate("pagehideListeners"), 2)
         return {"copies": copies, "statuses": statuses}
 
+    def test_worker_delivery_relocation_and_stale_asset_reference(self):
+        """A native module Worker uses the real shared client across explicit layouts."""
+        import posixpath
+        from urllib.parse import quote
+
+        payload = {"value": "日本語🧬", "count": 42}
+        expected = {"value": payload, "pending": 0, "closed": True}
+        rejected = {"error": "asset HTTP 404", "pending": 0, "closed": True}
+        # Domain fixtures, not a new generic mutation generator. Keep the protocol
+        # and payload constant while changing the page and dependency placements.
+        baseline = ("index.html", "js/async-task.js", "worker/job.mjs", "worker/value.json")
+        layouts = {
+            "baseline": baseline,
+            "page": ("deep/views/index.html", *baseline[1:]),
+            "worker": (baseline[0], baseline[1], "jobs/task.mjs", "jobs/value.json"),
+            "asset": (*baseline[:3], "data/入力 data.json"),
+            "combined": ("nested/views/lab.html", "modules/async-task.js",
+                         "jobs/task.mjs", "data/入力 data.json"),
+            "stale": ("nested/views/lab.html", "modules/async-task.js",
+                      "jobs/task.mjs", "data/入力 data.json"),
+        }
+        with tempfile.TemporaryDirectory(prefix="pswb-worker-layout-") as directory:
+            root = Path(directory)
+            provider = ui.js_source("async-task.js")
+
+            def relative(source, target):
+                return "./" + posixpath.relpath(target, posixpath.dirname(source) or ".")
+
+            for name, (page_name, module_name, worker_name, asset_name) in layouts.items():
+                worker_ref = relative(page_name, worker_name)
+                module_ref = relative(page_name, module_name)
+                asset_ref = "./value.json" if name == "stale" else relative(worker_name, asset_name)
+                script = f"""
+import {{workerClient}} from {json.dumps(module_ref)};
+const client = workerClient(new Worker(new URL({json.dumps(worker_ref)}, location.href),
+                                       {{type: "module"}}), {{timeoutMs: 5000}});
+let receipt;
+try {{
+  receipt = {{value: await client.request(["read"]).promise}};
+}} catch (error) {{
+  receipt = {{error: error.message}};
+}}
+receipt.pending = client.pending;
+client.close();
+receipt.closed = client.closed;
+window.workerReceipt = receipt;
+"""
+                worker = f"""
+self.onmessage = async ({{data: [id, command]}}) => {{
+  if (command !== "read") {{ postMessage([id, "unexpected command"]); return; }}
+  const response = await fetch(new URL({json.dumps(asset_ref)}, import.meta.url));
+  if (!response.ok) {{ postMessage([id, "asset HTTP " + response.status]); return; }}
+  postMessage([id, null, await response.json()]);
+}};
+"""
+                files = {
+                    page_name: "<!doctype html><meta charset=utf-8>" + ui.module_script(script),
+                    module_name: provider,
+                    worker_name: worker,
+                    asset_name: json.dumps(payload, ensure_ascii=False),
+                }
+                for path, content in files.items():
+                    destination = root / name / path
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    destination.write_text(content, encoding="utf-8")
+
+            with served(root) as origin:
+                urls = {name: origin + "/" + name + "/" + quote(paths[0])
+                        for name, paths in layouts.items()}
+
+                def exercise(page, url):
+                    page.context.route("**/*", lambda route: route.continue_()
+                                       if route.request.url.startswith(origin + "/")
+                                       else route.abort("blockedbyclient"))
+                    page.goto(url, timeout=10_000)
+                    page.wait_for_function("window.workerReceipt !== undefined", timeout=12_000)
+                    observed = page.evaluate("window.workerReceipt")
+                    # A timeout, module-load error or generic failure is not the
+                    # intended stale-reference witness.
+                    self.assertEqual(observed, rejected if url == urls["stale"] else expected)
+                    return observed
+
+                for name in ("page", "worker", "asset", "combined"):
+                    with self.subTest(layout=name):
+                        reference, candidate = compare_pages(urls["baseline"], urls[name], exercise)
+                        self.assertEqual(reference.page_errors, ())
+                        self.assertEqual(candidate.page_errors, ())
+                        for observation in (reference, candidate):
+                            self.assertTrue(all(url.startswith(origin + "/")
+                                                for url in observation.requests))
+                # The exact negative witness was checked inside the exercise;
+                # only an observation difference from BTK is expected here.
+                with self.assertRaisesRegex(AssertionError, "Page observations differ"):
+                    compare_pages(urls["baseline"], urls["stale"], exercise)
+
     def test_guide_builds_match_after_copy_filter_status_and_reload(self):
         spec = {"schema": ui.PAGE_SCHEMA, "title": "Guide", "blocks": [
             {"type": "runbook", "id": "sample", "books": [
