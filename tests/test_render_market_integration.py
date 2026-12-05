@@ -1,4 +1,5 @@
 """Actual producer/consumer integration using test-only, SHA-verified source files."""
+import json
 import os
 import sys
 import unittest
@@ -13,6 +14,173 @@ SOURCES = os.environ.get("RENDER_MARKET_SOURCE_ROOT")
 
 @unittest.skipUnless(SOURCES, "explicit RenderMarket source fixture not staged")
 class RenderMarketIntegrationTests(unittest.TestCase):
+    def test_generated_asset_observation(self):
+        """Measure actual PSWB output in an isolated process, using pinned providers."""
+        code = r'''
+import gc, hashlib, json, sys, time, tracemalloc
+from pathlib import Path
+from urllib.parse import clear_cache
+
+root, staged = map(Path, sys.argv[1:])
+sys.path[:0] = [str(root), *(str(staged / name) for name in
+                             ("BlueProbe", "SakAnalytics", "xprobe", "DRAgoWing", "markdown"))]
+import blueprobe as bp
+import sakanalytics as sa
+import xprobe
+import dragowing as dw
+import markdown as md
+import pysaiyanweboo as ui
+from pswlib import render_market as market
+
+for module, path in ((bp, staged / "BlueProbe/blueprobe.py"),
+                     (sa, staged / "SakAnalytics/sakanalytics.py"),
+                     (xprobe, staged / "xprobe/xprobe.py"),
+                     (dw, staged / "DRAgoWing/dragowing.py"),
+                     (md, staged / "markdown/markdown.py"),
+                     (ui, root / "pysaiyanweboo.py"),
+                     (market, root / "pswlib/render_market.py")):
+    assert Path(module.__file__).resolve() == path
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+def encoded(value):
+    return json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode()
+
+def generate(body, theme="modern"):
+    return ui.render_document(title="Asset observation fixture", theme=theme, trusted_html=body,
+                              stylesheets=("style.css",), scripts=("app.mjs",))
+
+def small_observation(case):
+    page, base, manifest = case
+    result = bp.assets.observe(page, base + "index.html", declared_urls=manifest, max_records=1)
+    assert result["references"] == 3 and result["omitted_records"] == 2 and not result["complete"]
+    return [result["counts"], result["unreferenced_declared_count"]]
+
+cases = []
+base, moved = "https://example.test/original/", "https://example.test/relocated/"
+names = ("style.css", "image.png", "app.mjs")
+for theme in ("modern", "github-like"):
+    page = generate('<main><img src="image.png#fragment"></main>', theme)
+    inventory = [base + name for name in names]
+    for name, target, manifest, expected in (
+        ("declared", base, inventory, [{"declared": 3}, 0]),
+        ("stale-relocation", moved, inventory, [{"not_declared": 3}, 3]),
+        ("coordinated-relocation", moved, [moved + n for n in names], [{"declared": 3}, 0]),
+        ("absent", base, None, [{"unverified_inventory": 3}, None]),
+        ("empty", base, [], [{"not_declared": 3}, 0]),
+    ):
+        cases.append({"name": theme + "-" + name, "value": (page, target, manifest), "expected": expected})
+receipt = xprobe.run_cases(small_observation, cases)
+assert len(receipt["results"]) == len(cases) and receipt["passed"], receipt
+
+def measure(call):
+    # Time without tracing, then allocate with tracing in a separate invocation.
+    # Inputs and imports already exist; these are incremental Python allocations, not RSS.
+    samples = []
+    for _ in range(3):
+        gc.collect()
+        clear_cache()
+        start = time.perf_counter_ns()
+        value = call()
+        samples.append(time.perf_counter_ns() - start)
+        del value
+    gc.collect()
+    clear_cache()
+    tracemalloc.start()
+    try:
+        value = call()
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+        clear_cache()
+    return value, {"elapsed_ns_samples": samples, "elapsed_ns": sa.describe(samples),
+                   "peak_bytes": peak}
+
+body = "<main>" + "".join(f'<img src="{index:04d}.png">' for index in range(5000)) + "</main>"
+page, rendering = measure(lambda: generate(body))
+html_bytes = len(page.encode("utf-8"))
+assert 100_000 < html_bytes < 2 * 1024 * 1024
+contract = {"html_sha256": digest(page.encode("utf-8")), "html_bytes": html_bytes,
+            "mutation_cases": len(cases), "scenarios": {}}
+measurements = {"pswb_render": rendering, "blueprobe": {}}
+for label, prefix in (("short", "https://example.test/deep/"),
+                      ("long", "https://example.test/" + "p" * 7900 + "/")):
+    manifest = [prefix + name for name in ("style.css", "4999.png", "app.mjs", "unused.png")]
+    result, measurement = measure(lambda: bp.assets.observe(
+        page, prefix + "index.html", declared_urls=manifest, max_records=5000))
+    assert result["counts"] == {"declared": 3, "not_declared": 4999}, result["counts"]
+    assert result["references"] == 5002 and result["declared_count"] == 4
+    assert result["unreferenced_declared_count"] == 1 and result["inventory_supplied"]
+    assert result["status"] == "truncated" and not result["complete"]
+    records = result["records"]
+    record_bytes = len(encoded(records))
+    assert result["omitted_records"] == 5002 - len(records)
+    assert result["source_sha256"] == contract["html_sha256"]
+    assert records[0]["url"] == prefix + "style.css"
+    assert all(row["raw"] not in ("4999.png", "app.mjs") for row in records)
+    assert 0 < record_bytes <= 4 * 1024 * 1024
+    if label == "short":
+        assert len(records) == 5000
+    else:
+        assert 1 < len(records) < 5000
+    assert measurement["peak_bytes"] < 24 * 1024 * 1024, measurement
+    contract["scenarios"][label] = {
+        "report_sha256": digest(encoded(result)), "counts": result["counts"],
+        "references": result["references"], "declared_count": result["declared_count"],
+        "unreferenced_declared_count": result["unreferenced_declared_count"],
+        "complete": result["complete"], "omitted_records": result["omitted_records"],
+        "retained_records": len(records), "record_bytes": record_bytes,
+        "declared_proportion": sa.observed_proportion(3, 5002, 5002),
+    }
+    measurement["peak_bytes_per_html_byte"] = sa.observed_density(measurement["peak_bytes"], html_bytes)
+    measurements["blueprobe"][label] = measurement
+    del result, records
+
+# Use the existing chart and Markdown providers to present measured values only.
+labels = ["short base", "long base"]
+rows = measurements["blueprobe"]
+source = "\n\n".join((
+    "# PSWB asset observation: measured synthetic input",
+    "Three untraced timing samples per case; separate tracemalloc run. "
+    "Python allocations only, not browser load or process RSS.",
+    dw.figure_markdown("bar", labels=labels,
+                       values=[round(rows[k]["peak_bytes"] / (1024 * 1024), 3) for k in ("short", "long")],
+                       orientation="h", value_suffix=" MiB"),
+    dw.figure_markdown("bar", labels=labels,
+                       values=[round(rows[k]["elapsed_ns"]["median"] / 1_000_000, 3) for k in ("short", "long")],
+                       orientation="h", value_suffix=" ms"),
+))
+chart = market.render_document(source, markdown=md, dragowing=dw)
+assert len(bp.HtmlTree(chart).css("figure.dragowing-figure img")) == 2
+print(json.dumps({"schema": "pswb-asset-observation/1",
+                  "python": ".".join(map(str, sys.version_info[:2])),
+                  "provider_sha256": {m.__name__: digest(Path(m.__file__).read_bytes())
+                                      for m in (bp, sa, xprobe, dw, md, ui, market)},
+                  "contract": contract, "measurements": measurements,
+                  "chart": chart}, ensure_ascii=True))
+'''
+        compile(code, "<render-market-assets>", "exec")
+        result = cli_args.run_cli(
+            "-c", code, str(ROOT), str(Path(SOURCES).resolve()),
+            python_options=("-I", "-S"), cwd=ROOT, timeout=120,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        evidence = json.loads(result.stdout)
+        version = ".".join(map(str, sys.version_info[:2]))
+        self.assertEqual(evidence["schema"], "pswb-asset-observation/1")
+        self.assertEqual(evidence["python"], version)
+        chart = evidence.pop("chart")
+        destination = os.environ.get("RENDER_MARKET_EVIDENCE_DIR")
+        if destination:
+            directory = Path(destination)
+            directory.mkdir(parents=True, exist_ok=True)
+            (directory / f"assets-python-{version}.json").write_text(
+                json.dumps(evidence, ensure_ascii=True, sort_keys=True, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            (directory / f"assets-python-{version}.html").write_text(chart, encoding="utf-8")
+
     def test_existing_renderers_and_verified_temporary_cache(self):
         code = '''
 import base64, hashlib, json, os, sys, tempfile
