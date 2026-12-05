@@ -1582,7 +1582,7 @@ class OperationsPageBrowserTests(unittest.TestCase):
 
 
 def table_spec():
-    """A browser-matrix shaped table, the kind Ironmate, markdown and browser-test-kit write by hand: wider than a phone on purpose."""
+    """A browser-matrix shaped table, the kind Ironmate, markdown and BrowserTestKit write by hand: wider than a phone on purpose."""
     envs = ['chromium', 'firefox', 'webkit', 'Pixel 7', 'iPhone 13']
     rows = [[page] + [{'text': 'pass', 'status': 'pass', 'image': {'src': 'tile.svg', 'alt': f'{page} on {env}', 'width': 64, 'height': 40}} if env != 'webkit' or page != 'about' else None
                       for env in envs] + [1234 * (i + 1), 0.987654 - i / 10] for i, page in enumerate(['index', 'about', 'log'])]
@@ -7704,7 +7704,7 @@ class PhotoPageBrowserTests(PageCase):
 
 
 class BtkAdapterBrowserTests(unittest.TestCase):
-    """Each adapter against its page, with browser-test-kit's own checks: one element per selector, all visible inside the screen without clipping or overlap, and the click
+    """Each adapter against its page, with BrowserTestKit's own checks: one element per selector, all visible inside the screen without clipping or overlap, and the click
     changes exactly what the adapter says. (The probe itself runs in the platform-matrix workflow, on every engine and profile.)"""
 
     LAYOUT = """cfg => { const failed = [], boxes = [], de = document.documentElement;

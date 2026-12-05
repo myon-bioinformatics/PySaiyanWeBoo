@@ -4,16 +4,16 @@
 
 `pswb-flutter-pages/1` lists the representative flutter_navigation_basic pages that
 BrowserTestKit captures with caller-supplied adapter definitions: route, emoji key, label, the
-published URL and the browser-test-kit adapter id. Routes and emojis follow
+published URL and the BrowserTestKit adapter id. Routes and emojis follow
 flutter_navigation_basic's generated page identities. The `pages` rows are a PSWB
 route table, so `pysaiyanweboo.route_table` / `navigation.js` `routeTable` validate them and
 `go("🗺️")` resolves by emoji. The adapter ids are the join key with the captures; the
-set is checked against browser-test-kit's list by fixture, not by import.
+set is checked against BrowserTestKit's list by fixture, not by import.
 
 ## Viewer (`tools/capture_matrix.py`)
 
 ```sh
-# browser-test-kit platform-apps artifacts -> BrowserTestKit sheet -> PSWB viewer
+# BrowserTestKit platform-apps artifacts -> BrowserTestKit sheet -> PSWB viewer
 python -S pysaiyanweboo.py --example flutter-pages > flutter-pages.json
 PYTHONPATH=../BrowserTestKit python -S -m btklib.app_comparison app-results --out matrix \
   --adapters path/to/adapter-directory --page 'flutter-*' \

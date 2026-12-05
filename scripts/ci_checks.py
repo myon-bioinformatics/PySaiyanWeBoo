@@ -114,12 +114,12 @@ def render_market():
 
 
 UI_CAPTURES = (
-    ("examples/index.html", "web-ui-desktop-1440x900.png", "1440,900"),
-    ("examples/index.html", "web-ui-mobile-390x844.png", "390,844"),
-    ("contract/v1/example.html", "web-ui-contract-v1-desktop-1440x900.png", "1440,900"),
-    ("contract/v1/example.html", "web-ui-contract-v1-mobile-390x844.png", "390,844"),
-    ("examples/github-like.html", "web-ui-github-like-desktop-1440x900.png", "1440,900"),
-    ("examples/github-like.html", "web-ui-github-like-mobile-390x844.png", "390,844"),
+    ("examples/index.html", "pswb-desktop-1440x900.png", "1440,900"),
+    ("examples/index.html", "pswb-mobile-390x844.png", "390,844"),
+    ("contract/v1/example.html", "pswb-contract-v1-desktop-1440x900.png", "1440,900"),
+    ("contract/v1/example.html", "pswb-contract-v1-mobile-390x844.png", "390,844"),
+    ("examples/github-like.html", "pswb-github-like-desktop-1440x900.png", "1440,900"),
+    ("examples/github-like.html", "pswb-github-like-mobile-390x844.png", "390,844"),
 )
 UI_EVIDENCE = ROOT / "screenshot-evidence"
 
@@ -148,7 +148,7 @@ def ui_evidence(command):
     action = {"seal-ui": "write-capture-evidence",
               "check-ui": "check-capture-evidence",
               "probe-ui": "probe-capture-rejections"}[command]
-    args = [sys.executable, "-S", ".browser-test-kit/btk.py",
+    args = [sys.executable, "-S", ".browsertestkit/btk.py",
             action, str(UI_EVIDENCE),
             "--captures", ",".join(name for _, name, _ in UI_CAPTURES),
             "--sha", os.environ["EXPECTED_SHA"],
@@ -209,7 +209,7 @@ def platform_adapter_document():
 def platform_summary(source, destination, note):
     result = _run(
         [sys.executable, "-S", "-m", "btklib.platform_probe", "summary", str(source)],
-        cwd=ROOT, env={**os.environ, "PYTHONPATH": str(ROOT / ".browser-test-kit")},
+        cwd=ROOT, env={**os.environ, "PYTHONPATH": str(ROOT / ".browsertestkit")},
         check=False,
     )
     destination.write_text(result.stdout, encoding="utf-8")
@@ -240,7 +240,7 @@ def platform_probe():
              "--browser", browser, "--profile", profile, "--adapter", str(document),
              "--widths", "320", "384", "--width-step", "8", "--out", str(results),
              "--evidence-dir", str(results / "{adapter}" / (os.environ["RUNNER_OS"] + "-" + browser + "-" + profile))],
-            cwd=ROOT, env={**os.environ, "PYTHONPATH": str(ROOT / ".browser-test-kit")}, check=False,
+            cwd=ROOT, env={**os.environ, "PYTHONPATH": str(ROOT / ".browsertestkit")}, check=False,
         )
         summary = platform_summary(
             results, platform / "summary.txt",
@@ -256,7 +256,7 @@ def platform_probe():
 def platform_report():
     matrix = ROOT / "matrix"
     platform_summary(matrix / "dataset.json", matrix / "summary.txt",
-                     "Per-engine decode evidence: artifact platform-web-ui-matrix, collected/*/photo-evidence/*.json")
+                     "Per-engine decode evidence: artifact platform-pswb-matrix, collected/*/photo-evidence/*.json")
     shutil.copytree(ROOT / "collected", matrix / "collected")
 
 

@@ -303,7 +303,7 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
     sourceBindings.set(link,handle);update();return handle;
   }
   // Route table: a visible identity (emoji or short name) -> app route, as in
-  // browser-test-kit route_trail.py registries ({"/route": "\u{1F3E0}"}). Identity
+  // BrowserTestKit route_trail.py registries ({"/route": "\u{1F3E0}"}). Identity
   // drops U+FE0F, so both spellings of a heading emoji resolve to one route.
   const emojiIdentity=value=>String(value).replace(/️/g,'');
   function routeTable(registry){
@@ -5988,7 +5988,7 @@ _ROUTE_PATH = re.compile(r"/[^\s#?\\]*\Z")
 def route_table(registry) -> list[dict]:
     """Validate a route table: ``{"/route": key}`` or ``[{"route", "key"|"emoji", "label"?}]``.
 
-    Same rules as ``navigation.js`` ``routeTable`` (and browser-test-kit
+    Same rules as ``navigation.js`` ``routeTable`` (and BrowserTestKit
     ``route_trail.py`` registries): routes are absolute app paths, keys are
     nonempty tokens, the identity drops U+FE0F, and a key naming two routes or a
     repeated route is an error. Returns rows with ``route``, ``key``, ``identity``, ``label``.
@@ -10053,8 +10053,8 @@ def photo_html() -> str:
             '<pre class="ui-output" data-check-out></pre></details></section>')
 
 
-# --- Platform adapters: where each page is checked on a real browser (browser-test-kit's btk-platform-adapter/1) --------------------------------
-# browser-test-kit's platform_probe.py opens a page in an OS x browser x device environment, checks that its key elements fit the screen without overflow, overlap
+# --- Platform adapters: where each page is checked on a real browser (BrowserTestKit's btk-platform-adapter/1) --------------------------------
+# BrowserTestKit's platform_probe.py opens a page in an OS x browser x device environment, checks that its key elements fit the screen without overflow, overlap
 # or clipping at several widths, and that a real click (a tap on touch profiles) changes one thing the page promises. The adapter says only what is app-owned:
 # the selectors and that one postcondition. Written here from Python (nothing is committed as JSON); ``--btk-adapter ID --url URL`` prints one. Pages that only
 # link elsewhere (the front page, the examples index) have no state to observe and no adapter.
@@ -27629,7 +27629,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="with --component: one keyword argument for the builder")
     parser.add_argument("--part", choices=("page", "html", "css", "js", "json"), default="page", help="with --component: what to print (default %(default)s)")
     parser.add_argument("--example", metavar="NAME", help="print one example spec as JSON and exit (including catalog-report, catalog-projects)")
-    parser.add_argument("--btk-adapter", metavar="ID", help="print one browser-test-kit platform adapter (btk-platform-adapter/1) as JSON and exit; `list` names them")
+    parser.add_argument("--btk-adapter", metavar="ID", help="print one BrowserTestKit platform adapter (btk-platform-adapter/1) as JSON and exit; `list` names them")
     parser.add_argument("--collection", action="store_true", help="filter, sort, window and group the JSON collection request in stdin and print the JSON result (filter_request; was collection_filter.py)")
     parser.add_argument("--pattern", metavar="FAMILY", help="run one pattern reference on the JSON request in stdin and print its JSON result (see PATTERN_RUNNERS); `list` names the families, `catalogue` prints the 792 patterns")
     parser.add_argument("--url", metavar="URL", help="with --btk-adapter: the address of the page to check (default: the local example server)")

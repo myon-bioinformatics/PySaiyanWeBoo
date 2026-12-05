@@ -41,7 +41,7 @@ when using its examples.
 
 For an actual adoption: record the use case and chosen release, distribution,
 license, complete import graph, commit/hash lock, then test the local module via
-the existing browser-test-kit lane. This entry is advance declaration of candidate
+the existing BrowserTestKit lane. This entry is advance declaration of candidate
 scope, not a claim that those gates have passed. See [lightweight-js.md](lightweight-js.md).
 
 ## Actual documentation DOM observations
@@ -60,7 +60,7 @@ The Alpine evidence is stored in
 and its browser innerText. It includes only one short installation command. Treat
 it as inert text; the version shown in the page is not an adopted dependency pin.
 
-A local replay through browser-test-kit page_text, sampled at its existing main
+A local replay through BrowserTestKit page_text, sampled at its existing main
 54d30b102284020a4e6b9ae94a97a69ab473ffef, produced the command twice and did not
 match the browser-visible text. This is a recorded extraction gap, not a passing
 browser-equivalence test. The hidden copy carries hidden, aria-hidden=true and
@@ -93,13 +93,13 @@ or take ownership of generic documentation probes.
   is adopted by this PR. Documentation: https://www.remotion.dev/docs/cli/render
   and https://www.remotion.dev/docs.
 
-Saved documentation DOM observations are maintained in browser-test-kit
+Saved documentation DOM observations are maintained in BrowserTestKit
 `docs/media-doc-dom-survey.md`; acquisition/extraction implementations stay there.
 
 ## Reader follow-up (2026-10-09)
 
 The Alpine mismatch above describes the original main snapshot, not the current
-PR reader. browser-test-kit #54 commit
+PR reader. BrowserTestKit #54 commit
 `2d4da483c30907bd7a392b009b73366421ee0c8d` excludes explicit hidden copy targets
 and preserves preformatted whitespace. The saved Alpine fragment now matches
 its recorded innerText. PSWB #43 runs it in a real local Gradio/Chromium iframe

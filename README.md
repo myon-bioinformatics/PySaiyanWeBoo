@@ -386,8 +386,8 @@ The alternate-theme example page is `example_pages()["examples/github-like.html"
 with `python -S pysaiyanweboo.py --site build/site` and captures desktop/mobile screenshots of them.
 
 Theme screenshot filenames follow
-`web-ui-<theme>-<viewport-name>.png`, for example
-`web-ui-github-like-mobile-390x844.png`. The 390x844 capture is the responsive
+`pswb-<theme>-<viewport-name>.png`, for example
+`pswb-github-like-mobile-390x844.png`. The 390x844 capture is the responsive
 contract evidence: `.ui-grid` collapses through the existing mobile component rule.
 
 ## HTML contract v1
@@ -487,7 +487,7 @@ GitHub Actions captures Chromium screenshots at two explicit v1 viewports:
 - `desktop-1440x900`
 - `mobile-390x844`
 
-Screenshot filenames follow `web-ui-<viewport-name>.png`. New viewport or locale variants should extend the descriptive suffix rather than replace the existing names, for example `web-ui-tablet-768x1024.png` or `web-ui-mobile-390x844-ja.png`.
+Screenshot filenames follow `pswb-<viewport-name>.png`. New viewport or locale variants should extend the descriptive suffix rather than replace the existing names, for example `web-ui-tablet-768x1024.png` or `pswb-mobile-390x844-ja.png`.
 
 The first phase intentionally treats screenshots as observable test evidence rather than a pixel-perfect blocking regression test.
 
@@ -537,7 +537,7 @@ Baseline updates are reviewed UI changes, not automatic CI output.
 
 The checker requires an existing candidate directory and emits an explicit
 setup error if no PNGs match the configured pattern. By default it considers
-`web-ui-*.png`; `--pattern` can narrow enforcement to stable contract
+`pswb-*.png`; `--pattern` can narrow enforcement to stable contract
 fixtures before examples/gallery captures become blocking.
 
 CI currently runs the checker with Python 3.15. The script uses Python 3.9+

@@ -48,7 +48,7 @@ This establishes equality for those two fragments, not the complete page or all
 Deno documentation.
 
 The selected code block contains highlighted spans and a final LF. textContent
-and innerText both retain that LF. The existing browser-test-kit page_text reader
+and innerText both retain that LF. The existing BrowserTestKit page_text reader
 (sampled main 54d30b102284020a4e6b9ae94a97a69ab473ffef) returns the command without
 the final LF. Thus fragment-source equality passes while exact code-text equality
 fails. Record this boundary behavior; do not claim round-trip content preservation.
@@ -60,7 +60,7 @@ one must follow the caller's extraction contract.
 
 This evidence complements the Alpine hidden copy-target case in
 [lightweight-js-candidates.md](lightweight-js-candidates.md). Future reader
-regressions should consume saved fragments through browser-test-kit, with no
+regressions should consume saved fragments through BrowserTestKit, with no
 site-specific parser copied into PSWB or GHI.
 
 ## Adoption boundary
@@ -75,7 +75,7 @@ are made here.
 ## Reader follow-up (2026-10-09)
 
 The terminal-LF mismatch above is the original observation at main `54d30b1`.
-It is corrected by browser-test-kit #54 commit
+It is corrected by BrowserTestKit #54 commit
 `2d4da483c30907bd7a392b009b73366421ee0c8d`. The same saved pre now matches the
 recorded innerText exactly, and PSWB #43 also exercises it through a real
 local Gradio/Chromium iframe. Source evidence is unchanged. This reader fix

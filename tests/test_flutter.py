@@ -435,7 +435,7 @@ import capture_matrix as cm  # noqa: E402
 import pysaiyanweboo  # noqa: E402
 
 PAGES = pysaiyanweboo.example_data("flutter-pages")
-# browser-test-kit adapters/flutter-*.json (contract shared by fixture, not by import).
+# BrowserTestKit adapters/flutter-*.json (contract shared by fixture, not by import).
 BTK_ADAPTERS = {"flutter-home": "/", "flutter-hub": "/hub", "flutter-clipboard-shelf": "/core/clipboard-shelf",
                 "flutter-now-timeline": "/tools/time/now-timeline", "flutter-photo-studio": "/tools/media/photo-studio",
                 "flutter-http-request-draft": "/tools/http/request-draft", "flutter-ui-showcase": "/examples/ui-showcase",

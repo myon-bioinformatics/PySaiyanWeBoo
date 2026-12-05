@@ -200,7 +200,7 @@ python -S -c 'from pysaiyanweboo import route_links; print(route_links({"/": "\U
 ```
 
 `route_links(registry)` validates a route table (the `{"/route": key}` registry
-shape of browser-test-kit `route_trail.py`, or `[{"route", "key", "label"}]`) and
+shape of BrowserTestKit `route_trail.py`, or `[{"route", "key", "label"}]`) and
 emits escaped links plus the table as inert JSON (`<script type="application/json"
 id="ui-route-table">`). `navigation.js` binds it automatically: links get `href`, the
 current page gets `aria-current`, `[data-ui-go=KEY]` buttons navigate, and
@@ -212,7 +212,7 @@ Hash routing (`#/route`, the default) works from `file://`; there, load
 `navigation.js` with a classic `<script src>`, because browsers block
 `type="module"` scripts from `file://`. `tests/integration/pages_browser.py`
 walks the same table in Chromium from `file://` and over HTTP. Ordered multi-page
-trails and walking a deployed site remain browser-test-kit `route_trail.py --run`.
+trails and walking a deployed site remain BrowserTestKit `route_trail.py --run`.
 
 ## Plotly figure specs without the Python plotly package
 

@@ -21,7 +21,7 @@ from support import cli_args, serve_directory
 # can introduce another scripts.ci_checks into the import search path.
 ci_checks = cli_args.load_vendored("pysaiyanweboo_ci_checks", ROOT / "scripts/ci_checks.py")
 
-btk_root = Path(os.environ.get("BROWSER_TEST_KIT", ROOT / ".browser-test-kit-dom"))
+btk_root = ROOT / ".browsertestkit-dom"
 if btk_root.is_dir():
     sys.path.insert(0, str(btk_root))
 try:
@@ -29,7 +29,7 @@ try:
 except ModuleNotFoundError as error:
     if error.name not in {"btklib", "btklib.browser_parity"}:
         raise
-    raise RuntimeError("Set BROWSER_TEST_KIT to a BrowserTestKit checkout with btklib/browser_parity.py") from error
+    raise RuntimeError("Check out BrowserTestKit at .browsertestkit-dom with btklib/browser_parity.py") from error
 
 
 @contextmanager

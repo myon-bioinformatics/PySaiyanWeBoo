@@ -1991,11 +1991,11 @@ class PhotoStudioTests(unittest.TestCase):
 
 
 class BtkAdapterTests(unittest.TestCase):
-    """browser-test-kit's platform adapters, written from Python: valid by its contract, one per page that has state to observe."""
+    """BrowserTestKit's platform adapters, written from Python: valid by its contract, one per page that has state to observe."""
 
     @staticmethod
     def contract_errors(config):
-        """browser-test-kit's btklib.platform_adapter.load_adapter rules, restated (the contract is shared by fixture, not by import)."""
+        """BrowserTestKit's btklib.platform_adapter.load_adapter rules, restated (the contract is shared by fixture, not by import)."""
         from urllib.parse import urlsplit
         errors = []
         if config.get("schema") != "btk-platform-adapter/1":
@@ -2041,9 +2041,9 @@ class BtkAdapterTests(unittest.TestCase):
             w.btk_adapter("flutter-home")
         self.assertEqual(self.contract_errors({**w.btk_adapter("pswb-door"), "url": "file:///x.html"}), ["url"])
         self.assertEqual(self.contract_errors({**w.btk_adapter("pswb-door"), "click": {**w.BTK_ADAPTERS["pswb-door"]["click"], "after": "0"}}), ["distinct states"])
-        if shutil.which("python3") and (ROOT.parent / "browser-test-kit" / "btklib" / "platform_adapter.py").exists():           # the real validator, when a clone is next to this one
+        if shutil.which("python3") and (ROOT.parent / "BrowserTestKit" / "btklib" / "platform_adapter.py").exists():           # the real validator, when a clone is next to this one
             import importlib.util
-            spec = importlib.util.spec_from_file_location("btk_platform_adapter", ROOT.parent / "browser-test-kit" / "btklib" / "platform_adapter.py")
+            spec = importlib.util.spec_from_file_location("btk_platform_adapter", ROOT.parent / "BrowserTestKit" / "btklib" / "platform_adapter.py")
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
             with tempfile.TemporaryDirectory() as directory:
@@ -8782,7 +8782,7 @@ def test_node_reaches_a_component_through_py_launch(tmp_path):
 
 
 def test_the_table_escapes_everything_and_marks_numbers_missing_cells_and_statuses():
-    """table_html(spec): the hand-built report tables of Ironmate, markdown and browser-test-kit, through main's table() (one renderer), no script."""
+    """table_html(spec): the hand-built report tables of Ironmate, markdown and BrowserTestKit, through main's table() (one renderer), no script."""
     html = ui.table_html({"columns": ["", "<b>env</b>", "bytes"], "caption": "x < y", "row_headers": True, "missing": "not run", "rows": [
         ["<i>page</i>", {"text": "pass\nMAE 0.1", "status": "pass", "image": {"src": "tiles/a%20b.png", "alt": 'a "b"', "width": 160}}, 1234],
         ["log", {"text": "<script>", "href": "./log.txt?x=1&y=2"}, None], ["f", 0.5, {"text": "9", "num": True}]]})
