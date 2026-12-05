@@ -22,6 +22,16 @@ regression to assemble reports from SHA-verified providers and test-only inputs.
 There is no examples directory, standalone report generator, or demo CLI.
 Do not copy the provider implementations.
 
+The existing tooling CI also builds the wheel and sdist once on Python 3.15.
+`tests/test_distribution.py` reuses CaChereCyCle's SHA-verified
+`cccclib/distribution.py` inventory API, checks required library paths and
+rejects shipped test/example/report sources. It compares installed module
+bytes with the checkout and uses `cli_args` to install the wheel without
+dependencies into a temporary directory. An isolated interpreter outside the
+checkout must import the installed PSWB and pswlib, not the source tree;
+rendering through the pinned Markdown provider must match the checkout.
+No independent CLI, runtime dependency or new workflow is introduced.
+
 ```python
 import markdown as md
 import ascii_artist as aa
