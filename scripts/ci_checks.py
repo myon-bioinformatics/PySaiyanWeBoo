@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 import os
 import shutil
@@ -13,10 +12,9 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 
-_cli_spec = importlib.util.spec_from_file_location("pswb_ci_cli_args", ROOT / "vendor/cli_args.py")
-_cli_args = importlib.util.module_from_spec(_cli_spec)
-sys.modules[_cli_spec.name] = _cli_args
-_cli_spec.loader.exec_module(_cli_args)
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from scripts.pswb_support import cli_args as _cli_args
 
 
 def _run(argv: list[str], *, cwd: Path | None = None, env: dict[str, str] | None = None,
@@ -65,12 +63,9 @@ def stage_rich_sources(root, provider, *, pins=RICH_MARKDOWN_PINS):
 
 
 def rich_markdown():
-    spec = importlib.util.spec_from_file_location("_pswb_ci_gh_identity", ROOT / "vendor/gh_identity.py")
-    if spec is None or spec.loader is None:
-        raise ValueError("gh_identity source is required")
-    provider = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = provider
-    spec.loader.exec_module(provider)
+    provider = _cli_args.load_vendored(
+        "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py"
+    )
     evidence = ROOT / "build/test-results/rich-markdown-runtime"
     evidence.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="rich-markdown-", dir=os.environ.get("RUNNER_TEMP")) as directory:
