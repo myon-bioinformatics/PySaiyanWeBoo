@@ -1,8 +1,8 @@
-# Rich Markdown composition
+# RenderMarket composition
 
-Use the existing producers and explicit Markdown delegation. This example is
+Use the existing producers and explicit Markdown delegation. RenderMarket is
 not another layout, Markdown, chart, cache or browser engine. All values in the
-sample are fixture inputs, not live measurements or CI status. The acquisition and
+CI report are fixture inputs, not live measurements or CI status. The acquisition and
 queue figures are actual local API execution records. Its responsibility spine is
 an illustration of roles, not a measured dependency graph.
 
@@ -13,16 +13,28 @@ an illustration of roles, not a measured dependency graph.
 | `pswb-blocks` | PySaiyanWeBoo | page blocks, stats, progress, revision, card, details, tabs |
 | Ordinary Markdown | markdown | prose, headings, lists, tables, existing syntax |
 
-`examples/rich_markdown.py` is caller-side composition only. Put canonical
-checkouts on `PYTHONPATH` (including this repo); do not copy the implementations.
+`pswlib/render_market.py` is the reusable, optional PSWB composition module. It accepts
+canonical provider modules explicitly; no provider is imported or discovered by
+RenderMarket. `fence_renderers()` supplies PSWB blocks and adds only the
+selected providers; `render_document()` delegates parsing to Markdown and
+composes the PSWB host. The existing CI workflow runs the isolated integration
+regression to assemble reports from SHA-verified providers and test-only inputs.
+There is no examples directory, standalone report generator, or demo CLI.
+Do not copy the provider implementations.
 
-```sh
-export PYTHONPATH=.:../markdown:../ascii_artist:../DRAgoWing:../PythDRagoras:../QueRyu:../CaChereCyCle
-python -S examples/rich_markdown.py --source > report.md
-python -S examples/rich_markdown.py --input report.md > report.html
-python -S examples/rich_markdown.py --input - < report.md > report.html
-python -S examples/rich_markdown.py --interactive > report-3d.html
+```python
+import markdown as md
+import ascii_artist as aa
+import dragowing as dw
+from pswlib import render_market as market
+
+html = md.markdown_to_html(source, fence_renderers=market.fence_renderers(
+    ascii_artist=aa, dragowing=dw))
+page = market.render_document(source, markdown=md, ascii_artist=aa, dragowing=dw)
 ```
+
+Callers needing only PSWB blocks can omit the other providers. The host may
+instead use the returned callbacks with its own document wrapper.
 
 The static page uses DRAgoWing's pinned SVG renderer from its checkout and
 needs no JavaScript. The interactive variant deliberately opts into the
@@ -36,11 +48,16 @@ stdin, or use CaChereCyCle's verified temporary compression:
 
 ```python
 from cacherecycle import temporary_compressed
-# source is Markdown; render_rich_markdown is the composition function in the example.
+import markdown as md
+import ascii_artist as aa
+import dragowing as dw
+from pswlib import render_market as market
+# source is Markdown supplied by the caller.
 with temporary_compressed() as cache:
     cache.write(source.encode('utf-8'))
     with cache.restore() as raw:
-        html = render_rich_markdown(raw.read().decode('utf-8'))
+        html = market.render_document(raw.read().decode('utf-8'),
+                                      markdown=md, ascii_artist=aa, dragowing=dw)
 ```
 
 PSWB's static page blocks reuse their existing validation and HTML helpers.
@@ -54,7 +71,7 @@ Markdown, ascii_artist, DRAgoWing and QueRyu and compares the same document
 rendered from a string, TemporaryFile and verified cache. The ascii_artist generic figure API is checked at merged commit `fd3e60c8b65e0815e6b0577d5f5d809a28e69129` (blob `68e8d49842d2f7e1895efa459c9705218e94a746`).
 DRAgoWing is pinned at `13b50e4c51632b8f0af7391bb2cf2b884bf20ba8` with its corresponding plotly_min blob; Markdown retains its existing test-only snapshot. CI checks the
 exact Git blob for each staged file and exercises 3.12/3.15. No new runtime vendor.
-The example registers one ascii_artist figure callback instead of separate flow
+RenderMarket registers one ascii_artist figure callback instead of separate flow
 and axis callbacks; ascii_artist continues to own its independent producer APIs.
 
 The same callback now also renders a grouped card DAG using ascii_artist #139.
@@ -71,11 +88,9 @@ interactive editing, and browser layout are not claimed by this integration.
 The host repository already vendors `cli_args.py` for **test-side** command
 construction. The integration regression imports it from `tests/support.py`
 and uses `run_cli(..., python_options=("-I", "-S"))` for the isolated
-subprocess plus `run_cli(..., python_options=("-S",))` for the published
-one-liners. Tests compare `--source`, `--input -` (UTF-8 stdin) and
-`--input FILE` (including a filename with spaces and Japanese characters).
-These calls preserve the original command's exit-code, stderr and stdout
-contract; no local `subprocess.run` wrapper, shell or extra runtime import.
+subprocess. Tests compare direct string, file (including Japanese filenames),
+UTF-8 stdin and verified cache inputs through the same API. No public report
+CLI, local subprocess wrapper, shell or extra runtime dependency is needed.
 
 This reuses the existing tested vendor at the SHA already recorded in
 `vendor.lock.json`; there is no reason to repin solely to call `run_cli()`.
@@ -87,8 +102,7 @@ DOM/HTML/SVG contract checks are not a screenshot comparison or 3D browser run.
 
 ## 状態一覧・差分・変更前後の図
 
-`examples/rich_markdown.py` の `report_samples_markdown()` は、次の3種類を
-同じ既存のMarkdown入口から描画します。通常の `--source` 出力にも含まれます。
+既存CIの統合回帰は、次の3種類を同じMarkdown入口から描画して検査します。
 
 | 表現 | 再利用する部品 | 入力 |
 | --- | --- | --- |
@@ -127,15 +141,6 @@ DOM/HTML/SVG contract checks are not a screenshot comparison or 3D browser run.
 画面上にも記号を出したい場合は、上例のように `old` / `new` に `−` / `+` を含めます。
 HTMLはエスケープされ、未知のキー・重複JSONキー・不正な入力は拒否されます。
 
-3種類だけを確認する場合も、既存のレンダラーを呼べます。
-
-```python
-from examples.rich_markdown import report_samples_markdown, render_rich_markdown
-
-source = report_samples_markdown()
-html = render_rich_markdown(source, theme="github-like")
-```
-
 ### RFP・検証範囲
 
 状態一覧と構造図は、既存のテスト用ascii_artist固定SHA
@@ -148,7 +153,7 @@ PSWBの `revision_html()` / `revision.css` は基準SHA
 
 既存の横断回帰は、実際の固定SHAの提供元で状態・文字列・節点・辺を観測し、
 状態一覧の項目名改変、誤った移設先、矢印欠落の変異を拒否します。文字列・一時ファイル・
-キャッシュ・CLIの経路も同じテストで確認します。作例の状態は固定入力です。
+キャッシュ・標準入力の経路も同じテストで確認します。状態は固定入力です。
 
 `tests/integration/pages_browser.py` の既存 `RevisionBrowserTests` は、
 320px / 1280px・明暗テーマで新しいブロック入口を検査します。BrowserTestKitの
@@ -173,13 +178,13 @@ new runtime import or adopted vendor entry is introduced.
 
 The canonical `yourself.py` (test-only source at an explicitly recorded Git
 commit and verified Git blob) now runs in the **same subprocess** as each 3.12
-and 3.15 rich-Markdown regression. The test checks that `collect()` reports
+and 3.15 RenderMarket regression. The test checks that `collect()` reports
 the actual interpreter version, `session_facts()` reports the same executable
 and local observation time, and `runner_fingerprint()` reports the available
 GitHub Actions image identity. The CI job exports its expected minor Python
 version rather than assuming the image has it installed.
 
-The `rich-markdown-runtime/1` records now use the merged
+The `render-market-runtime/1` records now use the merged
 `yourself.py` runner observation API (Git commit
 `9250d94b2b0ceb1326481dc67b3548ec4eba8572`, verified Git blob
 `85eabe1fbb083d5b4facf46b284196b3eb41e36a`). The actual subprocess
@@ -229,7 +234,7 @@ position into the same contract. The sample and DOM checks are synthetic.
 
 ## Numeric array composition and approximation
 
-The existing rich Markdown example now generates one grid and uses its actual matrix for ASCII/cells, heatmap and the optional 3D height graph. The existing dual-runtime regression exercises merged PythDRagoras #109, TalkCompress #258 and CCCC #47 using exact commit and blob checks in ci.yml. It preserves the exact source figure and numeric packet, stores the optional SVD factor record separately, validates the measured reconstruction error and rejects a corrupt cache and an over-budget approximation. It renders restored arrays through the original producers; no new solver, codec, cache, HTML parser, public page or workflow. This is a 3D coordinate spec/HTML host contract, not browser-rendered voxel evidence. The numerical packet encodes binary64, not arbitrary JSON types; shape and display metadata remain in the original figure.
+The existing RenderMarket CI integration now generates one grid and uses its actual matrix for ASCII/cells, heatmap and the optional 3D height graph. The existing dual-runtime regression exercises merged PythDRagoras #109, TalkCompress #258 and CCCC #47 using exact commit and blob checks in ci.yml. It preserves the exact source figure and numeric packet, stores the optional SVD factor record separately, validates the measured reconstruction error and rejects a corrupt cache and an over-budget approximation. It renders restored arrays through the original producers; no new solver, codec, cache, HTML parser, public page or workflow. This is a 3D coordinate spec/HTML host contract, not browser-rendered voxel evidence. The numerical packet encodes binary64, not arbitrary JSON types; shape and display metadata remain in the original figure.
 
 ### Standard basis and approximation panels
 
@@ -237,7 +242,7 @@ The existing report now calls PythDRagoras #112 `identity_matrix` / `matrix_appr
 
 ## Actual acquisition and queue record diagrams
 
-The existing example runs QueRyu #121 at the merged commit
+The existing CI integration runs QueRyu #121 at the merged commit
 `03b7b8196f07695a84f0f59db60e226010390a6d` with deterministic local fixture
 inputs. It calls `acquire_required()` and a temporary SQLite `TaskQueue`
 (failed attempt, explicit retry, succeeded attempt). This is a local
@@ -249,10 +254,13 @@ For a caller that already has records, the same path is:
 
 ```python
 from queryulib.diagram_records import acquisition_diagram_data, queue_history_diagram_data
+import markdown as md
+import ascii_artist as aa
+from pswlib import render_market as market
 source = aa.figure_markdown(aa.make_figure("diagram", **acquisition_diagram_data(report)))
 source += "\n" + aa.figure_markdown(aa.make_figure("diagram",
     **queue_history_diagram_data(status, history)))
-html = render_rich_markdown(source)
+html = market.render_document(source, markdown=md, ascii_artist=aa)
 ```
 
 Review fact keys and task IDs before publication. Projection omits source
@@ -276,10 +284,6 @@ No new page, workflow, renderer, dependency or browser layout claim.
 
 ## 移設耐性・名前変異の報告図
 
-[relocation_diagnostics.md](../examples/relocation_diagnostics.md) は、最小チェックアウト、公開入口集約、ZIP名、CSS/DOM参照、資産移設、隔離実行、変異結果行列の固定作例です。既存の `ascii-figure` と `pswb-blocks` だけを使用し、数値・状態はCI実測ではありません。新しい描画器・依存・公開ページは不要です。
+[relocation_diagnostics.md](../tests/fixtures/relocation_diagnostics.md) は、最小チェックアウト、公開入口集約、ZIP名、CSS/DOM参照、資産移設、隔離実行、変異結果行列の固定作例です。既存の `ascii-figure` と `pswb-blocks` だけを使用し、数値・状態はCI実測ではありません。新しい描画器・依存・公開ページは不要です。
 
-~~~sh
-PYTHONPATH=.:../markdown:../ascii_artist:../DRAgoWing python -S examples/rich_markdown.py --input examples/relocation_diagnostics.md > report.html
-~~~
-
-入力を標準入力に渡す場合も既存の `--input -` を使います。既存の固定SHAによる横断回帰で図の節点・辺・状態、35セル、明暗テーマのHTMLを確認します。ブラウザでの実寸・重なりはこのDOM検査だけでは保証しません。
+既存のCI内で固定fixtureを読み込み、固定SHAによる横断回帰で図の節点・辺・状態、35セル、明暗テーマのHTMLを確認します。ブラウザでの実寸・重なりはこのDOM検査だけでは保証しません。

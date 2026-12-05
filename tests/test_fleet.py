@@ -57,7 +57,7 @@ class VendorLock(unittest.TestCase):
             result = cli_args.run_cli(root / "scripts/ci_checks.py", "--help",
                                       python_options=("-E", "-S"), cwd=cwd, timeout=20)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("rich-markdown", result.stdout)
+            self.assertIn("render-market", result.stdout)
             self.assertFalse((root / "pysaiyanweboo.py").exists())
 
 
@@ -92,7 +92,7 @@ class CanonicalCI(unittest.TestCase):
         self.assertIn('reusable-actionlint.yml@main', lint)
         self.assertIn('enforce-rfp: true', lint)
         self.assertIn('candidate-versions: "3.11 3.12"', text)
-        self.assertIn('run: python -S scripts/ci_checks.py rich-markdown', text)
+        self.assertIn('run: python -S scripts/ci_checks.py render-market', text)
         self.assertNotIn('path: .ci-tools/gh-identity', text)
         self.assertIn('vendor/gh_identity.py repo-metadata --repository', text)
         self.assertNotIn('repo-metadata --format v1', text)
@@ -114,12 +114,12 @@ class CanonicalCI(unittest.TestCase):
         self.assertIn('needs: [changes, python311-page-contract, vendor-locked, tooling, actionlint, python-result-parity]', text)
 
 
-    def test_rich_markdown_source_gate_rejects_mismatched_blobs(self):
+    def test_render_market_source_gate_rejects_mismatched_blobs(self):
         from scripts import ci_checks
         from tempfile import TemporaryDirectory
         from types import SimpleNamespace
 
-        row = ci_checks.RICH_MARKDOWN_PINS[0]
+        row = ci_checks.RENDER_MARKET_PINS[0]
         repo, revision, source, blob = row
         with TemporaryDirectory() as directory:
             root = Path(directory)
@@ -128,10 +128,10 @@ class CanonicalCI(unittest.TestCase):
                 git_blob_sha=lambda data: "0" * 40,
             )
             with self.assertRaisesRegex(ValueError, "source blob mismatch"):
-                ci_checks.stage_rich_sources(root, provider, pins=(row,))
+                ci_checks.stage_render_sources(root, provider, pins=(row,))
             self.assertFalse((root / repo / source).exists())
             provider.git_blob_sha = lambda data: blob
-            ci_checks.stage_rich_sources(root, provider, pins=(row,))
+            ci_checks.stage_render_sources(root, provider, pins=(row,))
             self.assertEqual((root / repo / source).read_bytes(), b"incorrect")
 
 

@@ -1,7 +1,6 @@
 """Actual producer/consumer integration using test-only, SHA-verified source files."""
 import os
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -9,14 +8,14 @@ from support import cli_args
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCES = os.environ.get("RICH_MARKDOWN_SOURCE_ROOT")
+SOURCES = os.environ.get("RENDER_MARKET_SOURCE_ROOT")
 
 
-@unittest.skipUnless(SOURCES, "explicit rich Markdown source fixture not staged")
-class RichMarkdownIntegrationTests(unittest.TestCase):
+@unittest.skipUnless(SOURCES, "explicit RenderMarket source fixture not staged")
+class RenderMarketIntegrationTests(unittest.TestCase):
     def test_existing_renderers_and_verified_temporary_cache(self):
         code = '''
-import base64, hashlib, json, os, runpy, sys, tempfile
+import base64, hashlib, json, os, sys, tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -28,6 +27,8 @@ import ascii_artist as aa
 import dragowing as dw
 import markdown as md
 import pysaiyanweboo as ui
+from pswlib import render_market as market
+from functools import partial
 import queryu
 import queryulib
 from queryulib import diagram_records, task_queue
@@ -40,6 +41,7 @@ from pythlib import matrix_factors
 from RulePeerCodec import numeric_rows
 import cacherecycle
 assert Path(ui.__file__).resolve() == root / "pysaiyanweboo.py"
+assert Path(market.__file__).resolve() == root / "pswlib" / "render_market.py"
 for module, name, filename in ((aa, "ascii_artist", "ascii_artist.py"),
                                (dw, "DRAgoWing", "dragowing.py"),
                                (md, "markdown", "markdown.py"),
@@ -62,7 +64,7 @@ for module, name, filename in ((aa, "ascii_artist", "ascii_artist.py"),
 facts = yourself.collect()
 session = yourself.session_facts()
 observed_version = ".".join(map(str, sys.version_info[:2]))
-expected_version = os.environ.get("RICH_MARKDOWN_EXPECTED_PYTHON")
+expected_version = os.environ.get("RENDER_MARKET_EXPECTED_PYTHON")
 if expected_version is not None:
     assert expected_version == observed_version, (expected_version, observed_version)
 assert facts["runtime"]["version"].startswith(observed_version + "."), facts["runtime"]
@@ -85,7 +87,7 @@ for key in ci_keys:
     elif actual is not None:
         assert record == {"ok": True, "value": actual}, (key, record)
 runtime_evidence = {
-    "schema": "rich-markdown-runtime/1",
+    "schema": "render-market-runtime/1",
     "repository": image["GITHUB_REPOSITORY"].get("value"),
     "event_sha": image["GITHUB_SHA"].get("value"), # GitHub event SHA is not checkout HEAD
     "run_id": image["GITHUB_RUN_ID"].get("value"),
@@ -98,17 +100,243 @@ runtime_evidence = {
         for key in ("RUNNER_OS", "RUNNER_ARCH", "ImageOS", "ImageVersion")
     },
 }
-if os.environ.get("RICH_MARKDOWN_EVIDENCE_DIR"):
-    evidence_dir = Path(os.environ["RICH_MARKDOWN_EVIDENCE_DIR"])
+if os.environ.get("RENDER_MARKET_EVIDENCE_DIR"):
+    evidence_dir = Path(os.environ["RENDER_MARKET_EVIDENCE_DIR"])
     evidence_dir.mkdir(parents=True, exist_ok=True)
     destination = evidence_dir / f"python-{observed_version}.json"
     destination.write_text(json.dumps(runtime_evidence, ensure_ascii=False,
                                       sort_keys=True, indent=2) + "\\n",
                            encoding="utf-8")
 
-api = runpy.run_path(str(root / "examples/rich_markdown.py"))
-source = api["sample_markdown"]()
-render = api["render_rich_markdown"]
+# Assemble only in the isolated integration test invoked by CI.
+# The public library contains neither report fixtures nor a CLI.
+def matrix_panel():
+    """Caller-side composition of exact and approximate arrays, not a new renderer."""
+    from pythlib.matrix_factors import (identity_matrix, matrix_approximation,
+                                        matrix_approximation_view)
+    identity = identity_matrix(3)
+    source = [[1, 2, 3], [2, 4, 6], [3, 6, 9.05]]
+    trial = matrix_approximation(source, rank=1, max_abs_error=0.1)
+    view = matrix_approximation_view(source, trial)
+    if not view["accepted"]:
+        raise ValueError("fixture approximation exceeds its declared budget")
+    approx = view["approximation"]
+    return aa.make_figure("panel", title="標準基底と近似行列", columns=2,
+        figures=[
+            aa.make_figure("grid", title="単位行列", matrix=identity,
+                colors=dw.matrix_colors(identity, color_range=[0, 1]), show_values=True),
+            aa.make_figure("grid", title="低ランク近似", matrix=approx,
+                colors=dw.matrix_colors(approx, color_range=[0, 10])),
+        ], formula="A ≈ UᵣΣᵣVᵣᵀ",
+        caption=f"架空データ。rank={view['rank']} · 最大絶対誤差 {view['max_abs_error']:.6g}。原本は別に保持。")
+
+
+def sample_record_figures():
+    """Exercise real QueRyu APIs with local fixture inputs, never a live service."""
+    from tempfile import TemporaryDirectory
+    from queryu import acquire_required
+    from queryulib.diagram_records import acquisition_diagram_data, queue_history_diagram_data
+    from queryulib.task_queue import TaskQueue
+
+    def fetch(key):
+        if key == "available":
+            return {"state": "observed", "value": "record-hidden-value",
+                    "source": "record-hidden-source"}
+        if key == "unavailable":
+            return {"state": "unavailable", "reason": "fixture unavailable",
+                    "source": "record-hidden-source"}
+        raise AssertionError("unexpected fetch: " + key)
+
+    report = acquire_required(
+        lambda _: ["prior", "available", "unavailable", "untried"], fetch,
+        observations={"prior": {"state": "observed", "value": "record-hidden-value",
+                                "source": "record-hidden-source"}},
+        max_requests=2,
+    )
+    acquisition = aa.make_figure("diagram", **acquisition_diagram_data(report))
+    with TemporaryDirectory() as directory:
+        queue = TaskQueue(Path(directory) / "queue.db", clock=lambda: 1)
+        queue.enqueue("sample-task", {"payload": "record-hidden-payload"})
+        claim = queue.claim("record-hidden-worker")[0]
+        queue.finish("sample-task", claim["token"], state="failed",
+                     result={"detail": "record-hidden-result"})
+        before = aa.make_figure("diagram", **queue_history_diagram_data(
+            queue.status("sample-task"), queue.history("sample-task")))
+        queue.retry("sample-task", expected_attempt=1)
+        claim = queue.claim("record-hidden-worker")[0]
+        queue.finish("sample-task", claim["token"], state="succeeded",
+                     result={"detail": "record-hidden-result"})
+        after = aa.make_figure("diagram", **queue_history_diagram_data(
+            queue.status("sample-task"), queue.history("sample-task")))
+    return acquisition, before, after
+
+
+def report_samples_markdown():
+    """Three report patterns composed from existing owners; statuses are fixtures."""
+    checklist = aa.make_figure("checklist", title="部品ごとの状態一覧",
+        caption="表示確認用の固定例です。現在の実装・CI状態を示しません。",
+        sections=[{"heading": "機能拡張の担当", "items": [
+            {"label": name, "state": state, "note": note} for name, state, note in (
+                ("xprobe", "done", "配置・依存関係の変異と異常検出"),
+                ("cli_args", "done", "実行環境・引数・入出力の制御"),
+                ("NagoyAction", "done", "宣言型CI・横断検査"),
+                ("Err-o-RoadRunner", "todo", "密結合による失敗の分類"),
+                ("gh_identity", "todo", "検査対象・提供元のSHA管理"),
+                ("CaChereCyCle", "todo", "キャッシュ有無による動作差の検査"),
+                ("BrowserTestKit", "todo", "配信先・相対URL・Worker配置の変異検査"),
+                ("BlueProbe", "todo", "HTML・DOM・資産参照の結合検査"),
+            )
+        ]}])
+    changes = [{"type": "card", "title": name, "blocks": [
+        {"type": "revision", "id": "report-change-" + str(index),
+         "old": "− scripts/" + name, "new": "+ talklib/" + name,
+         "old_label": "削除", "new_label": "追加"},
+    ]} for index, name in enumerate(("bracket_chunk.py", "bracket_roles.py"), 1)]
+    changes.append({"type": "text", "text": "移設を説明する作図例です。元と先の文字列をそのまま表示します。"})
+    comparison = aa.make_figure("diagram", title="呼び出し口の整理（概念図）",
+        layout="cards", appearance="tinted", connections="lines",
+        nodes=[
+            {"id": "report-before", "label": "従来の入口",
+             "rows": [["report-callable", "report-removed"]]},
+            {"id": "report-callable", "label": "汎用 callable"},
+            {"id": "report-removed", "label": "generate_light 互換", "note": "削除",
+             "icon": "−", "tone": "danger"},
+            {"id": "report-after", "label": "統合後",
+             "rows": [["report-entry"], ["report-render"]]},
+            {"id": "report-entry", "label": "汎用 callable のみ", "tone": "success"},
+            {"id": "report-render", "label": "ASCII描画・出力整形"},
+        ], rows=[["report-before"], ["report-after"]],
+        edges=[{"source": "report-entry", "target": "report-render"}],
+        caption="変更前後の構成例。矢印は明示した接続だけを表します。")
+    return "\\n\\n".join((
+        "## 状態一覧・差分・変更前後の作図例",
+        aa.figure_markdown(checklist),
+        md.code_block(json.dumps(changes, ensure_ascii=False), "pswb-blocks"),
+        aa.figure_markdown(comparison),
+    )) + "\\n"
+
+
+def sample_markdown(*, interactive=False):
+    """Illustrative data plus real offline producer records from fixture inputs."""
+    acquisition, _, queue_history = sample_record_figures()
+    summary = [{"type": "card", "title": "処理状況", "blocks": [
+        {"type": "stats", "items": [["全体", 24], ["成功", 21], ["残り", 3]]},
+        {"type": "progress", "id": "sample-complete", "label": "完了",
+         "value": 21, "maximum": 24},
+    ]}]
+    disclosure = [{"type": "details", "summary": "判断の根拠", "blocks": [
+        {"type": "text", "text": "すべて架空データです。21 / 24 = 87.5% は計算例です。"},
+        {"type": "tabs", "id": "sample-tabs", "tabs": [
+            {"label": "結果", "blocks": [{"type": "text", "text": "改善後 3.2 秒"}]},
+            {"label": "条件", "blocks": [{"type": "table", "headers": ["条件", "値"],
+                                           "rows": [["データ", "架空"]]}]},
+        ]},
+    ]}]
+    flow = {"title": "RenderMarketの責務分担（概念図）", "connector": "both", "align": "start",
+            "sources": [{"title": "Markdown", "note": "文章・表・描画の委譲"},
+                        {"title": "ascii_artist", "note": "構造図"},
+                        {"title": "DRAgoWing", "note": "数値・グラフ"}],
+            "steps": [{"title": "PySaiyanWeBoo", "note": "既存の画面部品・CSS・JS"},
+                      {"title": "BlueProbe / xprobe", "note": "構造観測・回帰検証"}]}
+    # Illustrative directed relations, not a workflow runtime or execution log.
+    workflow = {
+        "title": "エージェントの処理と補助機能（概念図）",
+        "layout": "cards", "connections": "lines", "appearance": "tinted",
+        "caption": "架空の構成図。実行経路・補助機能の関係を明示する。実行成功や権限を示さない。",
+        "nodes": [
+            {"id": "form", "label": "申請フォーム", "note": "入力"},
+            {"id": "agent", "label": "AI Agent", "note": "処理と参照の起点", "tone": "info"},
+            {"id": "decision", "label": "管理者か？", "tone": "accent"},
+            {"id": "invite", "label": "チャンネルに招待", "tone": "success"},
+            {"id": "update", "label": "プロフィール更新", "tone": "neutral"},
+            {"id": "model", "label": "言語モデル"},
+            {"id": "memory", "label": "記憶ストア"},
+            {"id": "directory", "label": "ユーザー情報"},
+            {"id": "ticket", "label": "作業チケット"},
+        ],
+        "rows": [["form"], ["agent"], ["decision"], ["invite", "update"],
+                 ["model", "memory", "directory", "ticket"]],
+        "edges": [
+            {"source": "form", "target": "agent"},
+            {"source": "agent", "target": "decision"},
+            {"source": "decision", "target": "invite", "label": "true"},
+            {"source": "decision", "target": "update", "label": "false"},
+            {"source": "agent", "target": "model", "label": "モデル参照", "style": "dashed"},
+            {"source": "agent", "target": "memory", "label": "記憶参照", "style": "dashed"},
+            {"source": "agent", "target": "directory", "label": "情報取得", "style": "dashed"},
+            {"source": "agent", "target": "ticket", "label": "ツール呼出", "style": "dashed"},
+        ],
+    }
+    axis = {"schema": "ascii-artist-axis/1", "title": "数直線の例", "min": 0, "max": 10,
+            "rows": [{"label": "範囲", "segments": [{"from": 2, "to": 8,
+                       "closed_start": False, "closed_end": True}],
+                      "markers": [{"value": 5, "label": "候補", "symbol": "diamond"}]}]}
+    # Only role associations, not a measured repository dependency graph.
+    roles = {
+        "親リポジトリ": ("共通CI", "依存・証跡管理"),
+        "CCCC": ("可逆変換", "完全性検証"),
+        "QueRyu": ("取得", "一時保管"),
+        "ascii_artist": ("構造図", "配置・整列"),
+        "Markdown": ("研究レポート", "Web・文書"),
+    }
+    spine = list(roles)
+    nodes = spine + [role for branches in roles.values() for role in branches]
+    edges = [(owner, role) for owner, branches in roles.items() for role in branches]
+    grid = aa.make_figure("grid", title="共通の数値行列",
+        matrix=[[0, 1, 0], [1, 2, 1], [0, 1, 0]],
+        items=[{"value": 0, "char": " ", "color": "#eeeeee"},
+               {"value": 1, "char": ".", "color": "#27865e"},
+               {"value": 2, "char": "#", "color": "#318ca8"}])
+    rows = grid["data"]["matrix"]
+    ui_fence = lambda blocks: md.code_block(json.dumps(blocks, ensure_ascii=False), "pswb-blocks")
+    parts = [
+        "# 横断表示の作例",
+        "架空データによる作例です。取得・キュー図のみ実APIを使ったローカル試験記録であり、実サービスの観測ではありません。",
+        ui_fence(summary),
+        "## 音楽・映像の共通タイムライン（架空データ）",
+        ui_fence([{"type": "media-timeline", "duration_us": 1_000_000,
+                   "position_us": 500_000,
+                   "tracks": [ui.media_audio_track([{"note": name, "start_us": start, "duration_us": 250000} for name, start in zip(("A4", "C5", "D5", "E5"), (0, 250000, 500000, 750000), strict=True)]),
+                              ui.media_frame_track([200, 300, 500])]}]),
+        "## 処理時間の比較",
+        dw.figure_markdown("bar", labels=["改善前", "改善後"], values=[12.8, 3.2],
+                           orientation="h", value_suffix=" 秒"),
+        "## 共通機能の利用先数（架空データ）",
+        dw.figure_markdown("bar", labels=["親リポジトリ", "cli_args", "gh_identity",
+                                          "xprobe", "ascii_artist", "Markdown"],
+                           values=[12, 9, 6, 4, 3, 2], orientation="h",
+                           value_suffix=" 件"),
+        "## 構成図", aa.figure_markdown(aa.make_figure("flow", **flow)),
+        "## 処理経路と補助機能", aa.figure_markdown(aa.make_figure("diagram", **workflow)),
+        "## 条件付き取得（ローカル試験記録）", aa.figure_markdown(acquisition),
+        "## SQLiteキュー（ローカル試験記録）", aa.figure_markdown(queue_history),
+        "## 数直線", aa.figure_markdown(aa.make_figure("axis", **axis)),
+        "## 枢軸と分岐",
+        "概念図であり、実際の依存関係を断定する図ではありません。",
+        dw.figure_markdown("graph", nodes=nodes, edges=edges, spine=spine,
+                           labels="spine" if interactive else "all", dims=3 if interactive else 2),
+        "## 折れ線と欠損値",
+        dw.figure_markdown("series", x=[0, 1, 2, 3], y=[0, 1, None, 2]),
+        "## 同じ配列から文字・セル・数値図", aa.figure_markdown(grid),
+        "## 基底と近似", aa.figure_markdown(matrix_panel()),
+        "## ヒートマップ",
+        dw.figure_markdown("matrix", x=[0, 1, 2], y=[0, 1, 2], z=rows),
+        *(["## 高さの3D投影", dw.figure_markdown("grid-height", matrix=rows, connect=True)]
+          if interactive else []),
+        "## 通常のMarkdown", "| 項目 | 値 |\\n| --- | ---: |\\n| 成功 | 21 |",
+        "計算例: **21 / 24 = 0.875**。",
+        ui_fence(disclosure),
+        report_samples_markdown(),
+    ]
+    return "\\n\\n".join(part.rstrip("\\n") for part in parts) + "\\n"
+
+source = sample_markdown()
+render = partial(market.render_document, markdown=md, ascii_artist=aa, dragowing=dw)
+# The market is only a callback provider: ordinary Markdown and unregistered
+# fences use the canonical Markdown implementation unchanged.
+plain = "# Heading\\n\\n**text**\\n\\n" + md.code_block("not a figure", "ascii-figure")
+assert md.markdown_to_html(plain, fence_renderers=market.fence_renderers()) == md.markdown_to_html(plain)
+assert set(market.fence_renderers(ascii_artist=aa, dragowing=dw)) == {"pswb-blocks", "ascii-figure", "dragowing-figure"}
 expected = render(source)
 def observe_static(page):
     """Consumer expectations, observations by the canonical BlueProbe tree."""
@@ -133,7 +361,7 @@ def observe_static(page):
     panel_cells = tree.css("figure.ascii-artist-panel rect")
     assert len(panel_cells) == 18
     identity = matrix_factors.identity_matrix(3)
-    approximation = api["matrix_panel"]()["data"]["figures"][1]["data"]["matrix"]
+    approximation = matrix_panel()["data"]["figures"][1]["data"]["matrix"]
     for observed_cells, matrix, bounds in ((panel_cells[:9], identity, [0,1]),
                                           (panel_cells[9:], approximation, [0,10])):
         colors = dw.matrix_colors(matrix, color_range=bounds)
@@ -388,7 +616,7 @@ assert len(report["results"]) == len(invalid) and report["passed"], report
 # An error scan does not replace the child's exit status or explain its cause.
 sys.path.insert(0, str(root / "tests"))
 from support import cli_args as test_cli
-failed = test_cli.run_cli("-c", "import rich_markdown_intentionally_missing_module",
+failed = test_cli.run_cli("-c", "import render_market_intentionally_missing_module",
                           python_options=("-I", "-S"), cwd=root, timeout=10)
 assert failed.returncode != 0 and not failed.timed_out
 import_pattern = xprobe.pattern_presets()["python-exception"]["regex"]
@@ -406,7 +634,7 @@ with cacherecycle.temporary_compressed(spool_limit=32, max_bytes=1 << 20) as cac
 
 # Record snapshots are independent from the live SQLite queue. Store only
 # reviewed, validated presentation data, not payloads, tokens or raw reports.
-acquisition, before, after = api["sample_record_figures"]()
+acquisition, before, after = sample_record_figures()
 with tempfile.TemporaryDirectory() as directory:
     cache = cacherecycle.BinaryCache(Path(directory))
     restored = []
@@ -538,60 +766,35 @@ with tempfile.TemporaryDirectory() as directory:
 assert not matrix_factors.matrix_approximation([[2,0],[0,1]], rank=1,
                                                 max_abs_error=0.5)["accepted"]
 
-interactive = render(api["sample_markdown"](interactive=True), interactive=True)
+interactive = render(sample_markdown(interactive=True), interactive=True)
 interactive_tree = HtmlTree(interactive)
 assert not interactive_tree.css("figure.dragowing-figure img")
 for n in range(1, 7):
-    assert len(interactive_tree.css(f"#rich-figure-{n}")) == 1
+    assert len(interactive_tree.css(f"#market-figure-{n}")) == 1
 scripts = interactive_tree.css("script")
 assert any("scatter3d" in node.text() for node in scripts)
 assert any("Plotly.newPlot" in node.text() for node in scripts)
 assert any("plotly" in (node.attributes.get("src") or "") for node in scripts)
-print(hashlib.sha256(expected.encode()).hexdigest())
-'''
-        # The existing test-only vendor assembles interpreter flags, argv and
-        # UTF-8 capture. Do not create another subprocess wrapper here.
-        # Fail immediately on malformed nested Python source; never rely on
-        # a successful command wrapper test to imply that the payload parses.
-        compile(code, "<rich-markdown-integration>", "exec")
-        result = cli_args.run_cli(
-            "-c", code, str(ROOT), str(Path(SOURCES).resolve()),
-            python_options=("-I", "-S"), cwd=ROOT, timeout=120,
-        )
-        self.assertEqual(result.argv[:4], (sys.executable, "-I", "-S", "-c"))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertRegex(result.stdout.strip(), r"^[0-9a-f]{64}$")
-
-    def test_one_liner_cli_source_stdin_and_file(self):
-        """Exercise the documented CLI with the same pinned real producers."""
-        source_root = Path(SOURCES).resolve()
-        python_path = os.pathsep.join([str(ROOT), *(str(source_root / name) for name in
-                                       ("ascii_artist", "markdown", "DRAgoWing", "PythDRagoras", "QueRyu"))])
-        env = dict(os.environ, PYTHONPATH=python_path)
-        script = ROOT / "examples" / "rich_markdown.py"
-
-        def execute(*args, stdin=None):
-            return cli_args.run_cli(script, *args, stdin=stdin,
-                                    python_options=("-S",), cwd=ROOT, env=env,
-                                    timeout=120)
-
-        generated = execute("--source")
-        self.assertEqual(generated.returncode, 0, generated.stderr)
-        self.assertIn("ascii-figure", generated.stdout)
-        self.assertIn("dragowing-figure", generated.stdout)
-
-        streamed = execute("--input", "-", stdin=generated.stdout)
-        self.assertEqual(streamed.returncode, 0, streamed.stderr)
-        # Observe the actual CLI-produced document, not substrings in its markup.
-        # Reuse the pinned BlueProbe source already staged by the page-contract job.
-        observer = """
-import sys
-from pathlib import Path
-source = Path(sys.argv[1]).resolve()
-sys.path.insert(0, str(source))
-import blueprobe
-assert Path(blueprobe.__file__).resolve() == source / "blueprobe.py"
-tree = blueprobe.HtmlTree(sys.stdin.read())
+# Verify direct caller-side file/stdin transport without a public CLI.
+with tempfile.TemporaryDirectory() as directory:
+    path = Path(directory) / "render market 日本語.md"
+    path.write_text(source, encoding="utf-8")
+    assert render(path.read_text(encoding="utf-8")) == expected
+stdin_code = (
+    "import sys, hashlib; from pathlib import Path; "
+    "root, staged = map(Path, sys.argv[1:]); "
+    "sys.path[:0] = [str(root), *(str(staged / n) for n in "
+    "('ascii_artist', 'markdown', 'DRAgoWing'))]; "
+    "import ascii_artist as aa, dragowing as dw, markdown as md; "
+    "from pswlib import render_market as market; "
+    "page = market.render_document(sys.stdin.read(), markdown=md, ascii_artist=aa, dragowing=dw); "
+    "print(hashlib.sha256(page.encode()).hexdigest())"
+)
+streamed = test_cli.run_cli("-c", stdin_code, str(root), str(staged),
+                            stdin=source, python_options=("-I", "-S"), cwd=root, timeout=120)
+assert streamed.returncode == 0, streamed.stderr
+assert streamed.stdout.strip() == hashlib.sha256(expected.encode()).hexdigest()
+tree = HtmlTree(expected)
 main = tree.css("main.ui-page")
 assert len(main) == 1 and "架空データ" in main[0].text()
 assert len(tree.css("main figure.dragowing-figure img")) == 5
@@ -616,75 +819,45 @@ assert [n.text() for n in tree.css("main .ui-stat-value")] == ["24", "21", "3"]
 assert len(tree.css("main details .ui-tabs")) == 1
 assert tree.css("main details table")
 assert not tree.css("script") and not tree.css("[onerror]")
-"""
-        observed = cli_args.run_cli(
-            "-c", observer, str(source_root / "BlueProbe"),
-            python_options=("-I", "-S"), cwd=ROOT, stdin=streamed.stdout, timeout=120,
+
+# Data-only relocation fixture: render and observe both themes through CI.
+relocation_source = (root / "tests/fixtures/relocation_diagnostics.md").read_text(encoding="utf-8")
+for theme in ("modern", "github-like"):
+    tree = HtmlTree(render(relocation_source, theme=theme))
+    assert len(tree.css("main.ui-page")) == 1
+    assert len(tree.css("main figure.ascii-artist-card-diagram")) == 7
+    assert [n.text() for n in tree.css("main .ui-stat-value")] == ["35", "3", "0"]
+    assert len(tree.css('main [data-diagram-node="canonical"][data-diagram-tone="success"]')) == 1
+    assert len(tree.css('main [data-diagram-node="drawing"][data-diagram-tone="danger"]')) == 1
+    edges = {(n.attributes["data-diagram-edge-source"], n.attributes["data-diagram-edge-target"],
+              n.attributes["data-diagram-edge-style"])
+             for n in tree.css("main [data-diagram-edge-source]")}
+    assert ("url-html", "url-css", "dashed") in edges
+    assert ("selector-css", "selector-class", "dashed") in edges
+    assert ("stale-dom", "stale-js", "dashed") in edges
+    assert ("coordinated-dom", "coordinated-js", "solid") in edges
+    cells = tree.css("main figure.ascii-artist-grid rect")
+    expected_grid = [[0,0,0,0,0,0,0], [0,1,0,1,0,1,1], [0,0,1,0,1,1,1],
+                [0,1,1,1,1,1,1], [0,0,2,0,2,2,2]]
+    assert [(int(n.attributes["data-grid-row"]), int(n.attributes["data-grid-column"]),
+             int(n.attributes["data-grid-value"])) for n in cells] == [
+             (y, x, v) for y, row in enumerate(expected_grid) for x, v in enumerate(row)]
+    assert not tree.css("script") and not tree.css("[onerror]")
+
+print(hashlib.sha256(expected.encode()).hexdigest())
+'''
+        # The existing test-only vendor assembles interpreter flags, argv and
+        # UTF-8 capture. Do not create another subprocess wrapper here.
+        # Fail immediately on malformed nested Python source; never rely on
+        # a successful command wrapper test to imply that the payload parses.
+        compile(code, "<render-market-integration>", "exec")
+        result = cli_args.run_cli(
+            "-c", code, str(ROOT), str(Path(SOURCES).resolve()),
+            python_options=("-I", "-S"), cwd=ROOT, timeout=120,
         )
-        self.assertEqual(observed.returncode, 0, observed.stderr)
-
-        with tempfile.TemporaryDirectory() as temp:
-            path = Path(temp) / "rich markdown 日本語.md"
-            path.write_text(generated.stdout, encoding="utf-8")
-            loaded = execute("--input", str(path))
-        self.assertEqual(loaded.returncode, 0, loaded.stderr)
-        self.assertEqual(streamed.stdout, loaded.stdout)
-
-        invalid = execute("--input", "-missing-file")
-        self.assertNotEqual(invalid.returncode, 0)
-        self.assertFalse(invalid.stdout)
-
-
-    def test_relocation_diagnostic_examples(self):
-        """Render the supplied diagnostic patterns through the existing CLI and pins."""
-        staged = Path(SOURCES).resolve()
-        python_path = os.pathsep.join([str(ROOT), *(str(staged / name) for name in
-                                       ("ascii_artist", "markdown", "DRAgoWing"))])
-        env = dict(os.environ, PYTHONPATH=python_path)
-        source = ROOT / "examples" / "relocation_diagnostics.md"
-        script = ROOT / "examples" / "rich_markdown.py"
-        for theme in ("modern", "github-like"):
-            with self.subTest(theme=theme):
-                rendered = cli_args.run_cli(
-                    script, "--input", str(source), "--theme", theme,
-                    python_options=("-S",), cwd=ROOT, env=env, timeout=120,
-                )
-                self.assertEqual(rendered.returncode, 0, rendered.stderr)
-                observer = """
-import sys
-from pathlib import Path
-source = Path(sys.argv[1]).resolve()
-sys.path.insert(0, str(source))
-import blueprobe
-assert Path(blueprobe.__file__).resolve() == source / "blueprobe.py"
-tree = blueprobe.HtmlTree(sys.stdin.read())
-assert len(tree.css("main.ui-page")) == 1
-assert len(tree.css("main figure.ascii-artist-card-diagram")) == 7
-assert [n.text() for n in tree.css("main .ui-stat-value")] == ["35", "3", "0"]
-assert len(tree.css('main [data-diagram-node="canonical"][data-diagram-tone="success"]')) == 1
-assert len(tree.css('main [data-diagram-node="drawing"][data-diagram-tone="danger"]')) == 1
-edges = {(n.attributes["data-diagram-edge-source"], n.attributes["data-diagram-edge-target"],
-          n.attributes["data-diagram-edge-style"])
-         for n in tree.css("main [data-diagram-edge-source]")}
-assert ("url-html", "url-css", "dashed") in edges
-assert ("selector-css", "selector-class", "dashed") in edges
-assert ("stale-dom", "stale-js", "dashed") in edges
-assert ("coordinated-dom", "coordinated-js", "solid") in edges
-cells = tree.css("main figure.ascii-artist-grid rect")
-expected = [[0,0,0,0,0,0,0], [0,1,0,1,0,1,1], [0,0,1,0,1,1,1],
-            [0,1,1,1,1,1,1], [0,0,2,0,2,2,2]]
-assert [(int(n.attributes["data-grid-row"]), int(n.attributes["data-grid-column"]),
-         int(n.attributes["data-grid-value"])) for n in cells] == [
-         (y, x, v) for y, row in enumerate(expected) for x, v in enumerate(row)]
-assert not tree.css("script") and not tree.css("[onerror]")
-"""
-                result = cli_args.run_cli(
-                    "-c", observer, str(staged / "BlueProbe"),
-                    python_options=("-I", "-S"), cwd=ROOT,
-                    stdin=rendered.stdout, timeout=120,
-                )
-                self.assertEqual(result.returncode, 0, result.stderr)
-
+        self.assertEqual(result.argv[:4], (sys.executable, "-I", "-S", "-c"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertRegex(result.stdout.strip(), r"^[0-9a-f]{64}$")
 
 
 if __name__ == "__main__":

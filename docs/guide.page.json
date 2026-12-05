@@ -143,7 +143,7 @@
             },
             {
               "type": "section",
-              "title": "🧩 リッチMarkdownの共通UI",
+              "title": "🧩 RenderMarketの共通UI",
               "blocks": [
                 {
                   "type": "text",
@@ -157,8 +157,8 @@
                   "type": "links",
                   "items": [
                     {
-                      "label": "リポジトリ横断の作例",
-                      "href": "https://github.com/myon-bioinformatics/PySaiyanWeBoo/blob/main/docs/rich-markdown.md"
+                      "label": "リポジトリ横断の描画契約",
+                      "href": "https://github.com/myon-bioinformatics/PySaiyanWeBoo/blob/main/docs/render-market.md"
                     }
                   ]
                 }

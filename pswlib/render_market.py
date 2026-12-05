@@ -1,0 +1,59 @@
+"""Explicitly compose existing renderers around the host's Markdown implementation.
+
+PSWB provides UI blocks. Other providers are supplied by the caller; this
+module never discovers packages, parses Markdown, or implements chart layout.
+"""
+from __future__ import annotations
+
+from itertools import count
+
+import pysaiyanweboo as ui
+
+
+def fence_renderers(*, ascii_artist=None, dragowing=None, interactive=False):
+    """Return a fresh map of trusted callbacks for the selected providers.
+
+    Unregistered fences remain the Markdown owner's responsibility. Plotly
+    rendering is opt-in and requires the caller's DRAgoWing provider.
+    """
+    if interactive and dragowing is None:
+        raise ValueError("interactive rendering requires a DRAgoWing provider")
+
+    renderers = {"pswb-blocks": ui.page_fence_html}
+    if ascii_artist is not None:
+        renderers["ascii-figure"] = ascii_artist.figure_fence_html
+    if dragowing is not None:
+        if interactive:
+            sequence = count(1)
+
+            def charts(body):
+                return ui.plotly_figure(
+                    dragowing.figure_fence_spec(body),
+                    div_id=f"market-figure-{next(sequence)}", height=360,
+                )
+        else:
+            charts = dragowing.figure_fence_html
+        renderers["dragowing-figure"] = charts
+    return renderers
+
+
+def render_document(source, *, markdown, ascii_artist=None, dragowing=None,
+                    theme="github-like", interactive=False, title="RenderMarket"):
+    """Delegate Markdown parsing and provider validation; compose the PSWB host.
+
+    Pass canonical provider modules explicitly. Static rendering never enables
+    the remote Plotly script. Each invocation has its own renderer state.
+    """
+    body = markdown.markdown_to_html(
+        source, fence_renderers=fence_renderers(
+            ascii_artist=ascii_artist, dragowing=dragowing, interactive=interactive,
+        ),
+    )
+    css = ui.core_css(theme) + ui.page_fragment_css(body)
+    if ascii_artist is not None:
+        css += ascii_artist.flow_fragment_css(theme=theme)
+    return ui.render_document(
+        title=title, theme=theme, css=css,
+        trusted_html='<main class="ui-page">' + body + "</main>",
+        remote_scripts=ui.remote_scripts("plotly.js") if interactive else (),
+    )

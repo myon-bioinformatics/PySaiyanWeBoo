@@ -30,7 +30,7 @@ def _run(argv: list[str], *, cwd: Path | None = None, env: dict[str, str] | None
     return res
 
 
-RICH_MARKDOWN_PINS = (
+RENDER_MARKET_PINS = (
     ("ascii_artist", "fd3e60c8b65e0815e6b0577d5f5d809a28e69129", "ascii_artist.py", "68e8d49842d2f7e1895efa459c9705218e94a746"),
     ("markdown", "18048711e0df3cffdac8494b8f7519e08a86aece", "markdown.py", "d12170f471328409f59947971d111a35b2227d9e"),
     ("DRAgoWing", "13b50e4c51632b8f0af7391bb2cf2b884bf20ba8", "dragowing.py", "a84db914cdf62ce47ec37506391b92c7033108c4"),
@@ -49,7 +49,7 @@ RICH_MARKDOWN_PINS = (
 )
 
 
-def stage_rich_sources(root, provider, *, pins=RICH_MARKDOWN_PINS):
+def stage_render_sources(root, provider, *, pins=RENDER_MARKET_PINS):
     """Place the exact, existing test-only provider blobs; fail before use on mismatch."""
     for repository, revision, path, blob in pins:
         data = provider.public_github_raw_bytes(
@@ -62,25 +62,25 @@ def stage_rich_sources(root, provider, *, pins=RICH_MARKDOWN_PINS):
         target.write_bytes(data)
 
 
-def rich_markdown():
+def render_market():
     provider = _cli_args.load_vendored(
         "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py"
     )
-    evidence = ROOT / "build/test-results/rich-markdown-runtime"
+    evidence = ROOT / "build/test-results/render-market-runtime"
     evidence.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="rich-markdown-", dir=os.environ.get("RUNNER_TEMP")) as directory:
+    with tempfile.TemporaryDirectory(prefix="render-market-", dir=os.environ.get("RUNNER_TEMP")) as directory:
         sources = Path(directory)
-        stage_rich_sources(sources, provider)
+        stage_render_sources(sources, provider)
         for version in ("3.12", "3.15"):
             destination = evidence / f"python-{version}.json"
             destination.unlink(missing_ok=True)
-            env = dict(os.environ, RICH_MARKDOWN_SOURCE_ROOT=str(sources),
-                       RICH_MARKDOWN_EVIDENCE_DIR=str(evidence),
-                       RICH_MARKDOWN_EXPECTED_PYTHON=version)
+            env = dict(os.environ, RENDER_MARKET_SOURCE_ROOT=str(sources),
+                       RENDER_MARKET_EVIDENCE_DIR=str(evidence),
+                       RENDER_MARKET_EXPECTED_PYTHON=version)
             _run(
                 ["uv", "run", "--no-project", "--python", version, "python", "-S",
                  "-m", "unittest", "discover", "-s", "tests", "-p",
-                 "test_rich_markdown_integration.py", "-v"],
+                 "test_render_market*.py", "-v"],
                 cwd=ROOT, env=env,
             )
             if not destination.is_file() or not destination.stat().st_size:
@@ -249,12 +249,12 @@ def follow_main_check():
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("rich-markdown", "capture-ui", "seal-ui", "check-ui", "probe-ui",
+    parser.add_argument("command", choices=("render-market", "capture-ui", "seal-ui", "check-ui", "probe-ui",
                                             "configure-webkit-apt", "platform-tests", "platform-probe",
                                             "platform-report", "follow-main-check"))
     args = parser.parse_args(argv)
-    if args.command == "rich-markdown":
-        rich_markdown()
+    if args.command == "render-market":
+        render_market()
     elif args.command == "capture-ui":
         capture_ui()
     elif args.command == "configure-webkit-apt":
