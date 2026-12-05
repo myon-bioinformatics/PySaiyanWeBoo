@@ -272,3 +272,14 @@ attempt identity/state and cache corruption. The temporary cache is not a
 new persistent evidence store or a guarantee of freshness; a production
 caller must retain snapshot scope, source revision and authorization.
 No new page, workflow, renderer, dependency or browser layout claim.
+
+
+## 移設耐性・名前変異の報告図
+
+[relocation_diagnostics.md](../examples/relocation_diagnostics.md) は、最小チェックアウト、公開入口集約、ZIP名、CSS/DOM参照、資産移設、隔離実行、変異結果行列の固定作例です。既存の `ascii-figure` と `pswb-blocks` だけを使用し、数値・状態はCI実測ではありません。新しい描画器・依存・公開ページは不要です。
+
+~~~sh
+PYTHONPATH=.:../markdown:../ascii_artist:../DRAgoWing python -S examples/rich_markdown.py --input examples/relocation_diagnostics.md > report.html
+~~~
+
+入力を標準入力に渡す場合も既存の `--input -` を使います。既存の固定SHAによる横断回帰で図の節点・辺・状態、35セル、明暗テーマのHTMLを確認します。ブラウザでの実寸・重なりはこのDOM検査だけでは保証しません。
