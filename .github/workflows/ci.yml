@@ -168,6 +168,8 @@ jobs:
           sparse-checkout-cone-mode: false
       - name: Run pytest
         run: uv run --group stagehand pytest -v --junitxml=build/test-results/pytest-3.15.xml
+        env:
+          PSWB_DISTRIBUTION_CHECK: "1"
       - name: Preserve junit-python-3.15
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

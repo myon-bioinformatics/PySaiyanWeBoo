@@ -1,0 +1,7 @@
+# Source distribution contains rebuildable library sources, not test or report inputs.
+include LICENSE
+prune tests
+prune docs
+prune examples
+prune reports
+prune build

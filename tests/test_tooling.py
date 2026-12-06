@@ -233,7 +233,8 @@ def _assert_contract(workflow):
     assert run.get("if") is None
     # The exact normalized command rejects || true, set +e and trailing exit 0.
     assert " ".join(run["run"].split()) == COMMAND
-    assert "env" not in run  # the test writes build/controlled-failure itself
+    # Enable only the canonical distribution case; do not let env alter pytest or evidence.
+    assert run.get("env") == {"PSWB_DISTRIBUTION_CHECK": "1"}
     for name, path in (
         ("junit-python-3.15", "build/test-results/pytest-3.15.xml"),
         ("junit-controlled-python-3.15", "build/controlled-failure/"),
@@ -278,6 +279,9 @@ def test_failure_evidence_contract_rejects_unsafe_mutations():
         ("step masks failure", run_path + ("continue-on-error",), True),
         ("shell masks failure", run_path + ("run",), COMMAND + " || true"),
         ("shell disables fail-fast", run_path + ("run",), "set +e\n" + COMMAND),
+        ("distribution check disabled", run_path + ("env",), {"PSWB_DISTRIBUTION_CHECK": "0"}),
+        ("producer gains pytest flags", run_path + ("env",),
+         {"PSWB_DISTRIBUTION_CHECK": "1", "PYTEST_ADDOPTS": "--collect-only"}),
         ("collector skips failed producer", collector_path + ("if",), "success()"),
         ("collector loses dependency", collector_path + ("needs",), ["changes", "tooling"]),
         ("collector masks actual failure", collector_path + ("with", "producer-failed"), False),
