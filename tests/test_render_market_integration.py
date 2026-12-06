@@ -17,7 +17,7 @@ class RenderMarketIntegrationTests(unittest.TestCase):
     def test_generated_asset_observation(self):
         """Measure actual PSWB output in an isolated process, using pinned providers."""
         code = r'''
-import gc, hashlib, json, sys, time, tracemalloc
+import gc, hashlib, json, sys, time
 from pathlib import Path
 from urllib.parse import clear_cache
 
@@ -74,31 +74,46 @@ for theme in ("modern", "github-like"):
 receipt = xprobe.run_cases(small_observation, cases)
 assert len(receipt["results"]) == len(cases) and receipt["passed"], receipt
 
-def measure(call):
-    # Time without tracing, then allocate with tracing in a separate invocation.
-    # Inputs and imports already exist; these are incremental Python allocations, not RSS.
+def measure(call, *, input_bytes, max_peak_bytes):
+    # Keep three cold, untraced timing samples; cache reset is outside the
+    # measured call. xprobe owns the separate peak allocation measurement.
     samples = []
+    expected = None
     for _ in range(3):
         gc.collect()
         clear_cache()
         start = time.perf_counter_ns()
         value = call()
         samples.append(time.perf_counter_ns() - start)
+        fingerprint = digest(encoded(value))
+        if expected is None:
+            expected = fingerprint
+        assert fingerprint == expected, "timed result differs between cold calls"
         del value
     gc.collect()
     clear_cache()
-    tracemalloc.start()
+    value = None
+
+    def check(result):
+        nonlocal value
+        value = result
+        return digest(encoded(result)) == expected
+
     try:
-        value = call()
-        _, peak = tracemalloc.get_traced_memory()
+        receipt = xprobe.resource_probe(
+            call, check=check, input_bytes=input_bytes,
+            max_peak_bytes=max_peak_bytes,
+        )
     finally:
-        tracemalloc.stop()
         clear_cache()
+    assert receipt["passed"], receipt
     return value, {"elapsed_ns_samples": samples, "elapsed_ns": sa.describe(samples),
-                   "peak_bytes": peak}
+                   "peak_bytes": receipt["tracemalloc_peak_bytes"],
+                   "resource_probe": receipt}
 
 body = "<main>" + "".join(f'<img src="{index:04d}.png">' for index in range(5000)) + "</main>"
-page, rendering = measure(lambda: generate(body))
+page, rendering = measure(lambda: generate(body), input_bytes=len(body.encode("utf-8")),
+                          max_peak_bytes=24 * 1024 * 1024 - 1)
 html_bytes = len(page.encode("utf-8"))
 assert 100_000 < html_bytes < 2 * 1024 * 1024
 contract = {"html_sha256": digest(page.encode("utf-8")), "html_bytes": html_bytes,
@@ -107,8 +122,13 @@ measurements = {"pswb_render": rendering, "blueprobe": {}}
 for label, prefix in (("short", "https://example.test/deep/"),
                       ("long", "https://example.test/" + "p" * 7900 + "/")):
     manifest = [prefix + name for name in ("style.css", "4999.png", "app.mjs", "unused.png")]
-    result, measurement = measure(lambda: bp.assets.observe(
-        page, prefix + "index.html", declared_urls=manifest, max_records=5000))
+    page_url = prefix + "index.html"
+    result, measurement = measure(
+        lambda: bp.assets.observe(page, page_url, declared_urls=manifest, max_records=5000),
+        input_bytes=html_bytes + len(page_url.encode("utf-8"))
+        + sum(len(url.encode("utf-8")) for url in manifest),
+        max_peak_bytes=24 * 1024 * 1024 - 1,
+    )
     assert result["counts"] == {"declared": 3, "not_declared": 4999}, result["counts"]
     assert result["references"] == 5002 and result["declared_count"] == 4
     assert result["unreferenced_declared_count"] == 1 and result["inventory_supplied"]
@@ -124,7 +144,6 @@ for label, prefix in (("short", "https://example.test/deep/"),
         assert len(records) == 5000
     else:
         assert 1 < len(records) < 5000
-    assert measurement["peak_bytes"] < 24 * 1024 * 1024, measurement
     contract["scenarios"][label] = {
         "report_sha256": digest(encoded(result)), "counts": result["counts"],
         "references": result["references"], "declared_count": result["declared_count"],
