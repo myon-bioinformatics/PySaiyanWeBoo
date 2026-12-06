@@ -14,6 +14,54 @@ SOURCES = os.environ.get("RENDER_MARKET_SOURCE_ROOT")
 
 @unittest.skipUnless(SOURCES, "explicit RenderMarket source fixture not staged")
 class RenderMarketIntegrationTests(unittest.TestCase):
+    def test_canonical_heatmap_converter_and_editor_boundary(self):
+        code = r'''
+import copy, json, sys
+from pathlib import Path
+
+root, staged = map(Path, sys.argv[1:])
+sys.path[:0] = [str(root), str(staged / "DRAgoWing")]
+import dragowing as dw
+import pysaiyanweboo as ui
+assert Path(dw.__file__).resolve() == staged / "DRAgoWing/dragowing.py"
+assert Path(ui.__file__).resolve() == root / "pysaiyanweboo.py"
+source = {"data": [{"type": "heatmap", "z": [[-2.123456789012345, None], [0, 2]],
+                   "x": ["列A", "列B"], "y": ["行1", "行2"], "zmin": -4, "zmax": 8}]}
+original = copy.deepcopy(source)
+scene = dw.heatmap_scene(source)
+assert ui.studio_validate(scene) == scene
+assert "欠測" in ui.studio_render(scene)
+layer = scene["layers"][0]
+assert layer["z"] == original["data"][0]["z"]
+assert (layer["xlabels"], layer["ylabels"], layer["low"], layer["high"]) == (
+    ["列A", "列B"], ["行1", "行2"], -4, 8)
+layer["z"][0][0] = 100
+layer["xlabels"][0] = "edited"
+assert source == original and scene["source"] == original
+for invalid in ([[True]], [[2**53]], [[float("inf")]], [[1], [1, 2]], [], {"data": []}):
+    try:
+        dw.heatmap_scene(invalid)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("invalid heatmap accepted")
+defaults = dw.heatmap_scene({"z": [[None, None]], "x": None, "y": None})
+assert ui.studio_validate(defaults) == defaults
+assert defaults["layers"][0]["xlabels"] == [0, 1]
+print(json.dumps(dw.heatmap_scene(source), ensure_ascii=False))
+'''
+        compile(code, "<heatmap-editor-boundary>", "exec")
+        staged = Path(SOURCES).resolve()
+        result = cli_args.run_cli("-c", code, str(ROOT), str(staged),
+                                  python_options=("-I", "-S"), cwd=ROOT, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        scene = json.loads(result.stdout)
+        converted = cli_args.run_cli(staged / "DRAgoWing/dragowing.py", "--heatmap", "-",
+                                     stdin=json.dumps(scene["source"]), python_options=("-I", "-S"),
+                                     cwd=ROOT, timeout=60)
+        self.assertEqual(converted.returncode, 0, converted.stderr)
+        self.assertEqual(json.loads(converted.stdout), scene)
+
     def test_generated_asset_observation(self):
         """Measure actual PSWB output in an isolated process, using pinned providers."""
         code = r'''

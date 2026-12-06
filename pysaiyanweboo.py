@@ -12221,7 +12221,7 @@ CLI_ICONS = {
     "with_scripts": "📜", "with_remote_scripts": "📡", "embed_ui": "🧱", "module_mode": "⚙️", "trusted_html": "🔓", "sri": "🔐",
     "junit": "🧾", "previous": "⏮️", "flutter_events": "🐦", "to": "➡️", "run_tests": "▶️", "test_file": "📄", "report": "📋", "history": "🕘",
     "receipt": "🧷", "ledger": "📒", "overlay": "🧪", "model_output": "🧱", "overlay_model": "🧪", "retry_failed": "🔁", "name_pattern": "🔎", "timeout": "⏱️", "expect_exit": "🚦", "output_dir": "📂",
-    "studio_render": "🖌️", "studio_heatmap": "🌡️", "studio_base64": "🔡", "format": "📐", "scale": "🔍", "data_uri": "📎", "output": "💾", "force": "♻️",
+    "studio_render": "🖌️", "studio_base64": "🔡", "format": "📐", "scale": "🔍", "data_uri": "📎", "output": "💾", "force": "♻️",
 }
 
 
@@ -19942,12 +19942,6 @@ def studio_stamp_demo_scene() -> dict[str, Any]:
     return scene
 
 
-def studio_heatmap_scene(source: Any) -> dict[str, Any]:
-    """An editable 1280 x 720 scene holding one heatmap layer for a matrix (``image_studio.py --heatmap``); the input is kept in ``source`` and never rewritten."""
-    layer = {"id": "heatmap", "kind": "heatmap", "name": "Heatmap", "x": 80, "y": 90, "w": 1120, "h": 520, "rotation": 0, "opacity": 1, **studio_matrix(source)}
-    return {"schema": STUDIO_SCHEMA, "width": 1280, "height": 720, "background": "#FFFFFF", "layers": [layer], "source": source}
-
-
 def studio_png_decode(data: bytes) -> tuple[int, int, bytes]:
     """Width, height and RGBA bytes of a PNG: 8 bits a sample, not interlaced (what a browser writes and what the studio embeds); anything else is refused."""
     if data[:8] != bytes([137, 80, 78, 71, 13, 10, 26, 10]):
@@ -20063,7 +20057,7 @@ def _studio_write(path: Path | None, text: str, force: bool) -> None:
 
 
 def _studio_main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
-    """``--studio-render`` (SVG or the checked scene as JSON), ``--studio-heatmap`` (a matrix into an editable scene), ``--studio-base64`` (PNG bytes as Base64 for hand-off). Exit 2 on a bad input."""
+    """Render/check an editable scene or encode PNG bytes for hand-off. Exit 2 on a bad input."""
     try:
         if args.studio_render:
             text = args.studio_render.read_text(encoding="utf-8")
@@ -20071,10 +20065,6 @@ def _studio_main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> i
             scene = studio_parse(text)
             out = js_json(studio_validate(scene), 2) if args.format == "json" else studio_render(scene, args.scale)
             _studio_write(args.output, out, args.force)
-        elif args.studio_heatmap:
-            text = args.studio_heatmap.read_text(encoding="utf-8")
-            _stu_need(len(text.encode("utf-8")) <= 2_000_000, "行列JSONは2MB以下にしてください")
-            _studio_write(args.output, js_json(studio_heatmap_scene(studio_parse(text)), 2), args.force)
         else:
             payload = studio_png_payload(args.studio_base64.read_bytes())
             _studio_write(args.output, payload["dataUri"] if args.data_uri else payload["base64"], args.force)
@@ -26201,7 +26191,6 @@ export function stampDemoScene(){
   mono("face","(・∀・)",710,225,450,105,68,"#D05B78"),mono("emoji","🌱",750,365,160,130,100,"#087D79"),mono("emoji2","❤️",990,365,180,130,100,"#D05B78"),
   mono("footer","CLOCK     →     LINE + TRIANGLE     →     TEXT / EMOJI / KAOMOJI",65,635,1150,50,18,"#56766D")];
  return scene}
-export const heatmapScene=source=>({schema:SCHEMA,width:1280,height:720,background:"#FFFFFF",layers:[{id:"heatmap",kind:"heatmap",name:"Heatmap",x:80,y:90,w:1120,h:520,rotation:0,opacity:1,...matrix(source)}],source});
 const download=(name,data,type)=>{const url=URL.createObjectURL(data instanceof Blob?data:new Blob([data],{type})),a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000)};
 const bytesOf=b64=>Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
 function mount(root){
@@ -26383,7 +26372,7 @@ function mount(root){
   imageSource:async value=>prepare(validate(value)),setTool};
  render().then(()=>{root.dataset.ready="1";say("Ready.")},report)}
 const rootNode=document.querySelector("[data-ui-imagestudio]");
-const api={SCHEMA,WORKSPACE_SCHEMA,WORKSPACE_MAX_BYTES,PALETTE,FILL,STROKE,BACKGROUND,StudioError,clone,escape,heatColor,matrix,validate,mosaicRGBA,arrowGeometry,outputSize,pngPayload,textFont,useCanvasMetrics,measureText,words,graphemes,sin,cos,textLayout,layerSVG,svg,History,workspaceText,workspaceHistory,blank,baseLayer,textLayer,place,matrixLayer,imageLayer,demoScene,stampDemoScene,heatmapScene};
+const api={SCHEMA,WORKSPACE_SCHEMA,WORKSPACE_MAX_BYTES,PALETTE,FILL,STROKE,BACKGROUND,StudioError,clone,escape,heatColor,matrix,validate,mosaicRGBA,arrowGeometry,outputSize,pngPayload,textFont,useCanvasMetrics,measureText,words,graphemes,sin,cos,textLayout,layerSVG,svg,History,workspaceText,workspaceHistory,blank,baseLayer,textLayer,place,matrixLayer,imageLayer,demoScene,stampDemoScene};
 globalThis.pswbImageStudio=api;
 if(rootNode)mount(rootNode);
 """
@@ -27602,9 +27591,8 @@ def main(argv: list[str] | None = None) -> int:
     reports.add_argument("--timeout", type=float, default=300, metavar="SECONDS", help="with --run-tests or --expect-exit: stop the child after this long")
     reports.add_argument("--expect-exit", type=int, action="append", metavar="CODE", help="run the command after -- that is meant to fail, expecting this nonzero exit code (repeat); keep its output in --output-dir")
     reports.add_argument("--output-dir", type=Path, metavar="DIR", help="with --expect-exit: where stdout.bin, stderr.bin and receipt.json go; with --overlay: where its pictures and overlay.md go")
-    studio = parser.add_argument_group("🖌️ image studio (see studio_render, studio_heatmap_scene, studio_png_payload)")
+    studio = parser.add_argument_group("🖌️ image studio (see studio_render, studio_png_payload)")
     studio.add_argument("--studio-render", type=Path, metavar="FILE", help="check an ironmate-image-studio/1 scene and print it as SVG (or --format json); exit 2 on an invalid scene")
-    studio.add_argument("--studio-heatmap", type=Path, metavar="FILE", help="turn a matrix JSON (rows, or a Plotly heatmap) into an editable scene and print it")
     studio.add_argument("--studio-base64", type=Path, metavar="FILE", help="print a PNG file as Base64 for hand-off (--data-uri for a data URI); a non-PNG is exit 2")
     studio.add_argument("--format", choices=("svg", "json"), default="svg", help="with --studio-render: SVG (default) or the checked scene as JSON")
     studio.add_argument("--scale", type=float, default=1, metavar="N", help="with --studio-render: output scale 0.25 to 8 (default 1)")
@@ -27657,7 +27645,7 @@ def main(argv: list[str] | None = None) -> int:
         return _bridge_main(parser, args)
     if args.port != PATTERN_BRIDGE_PORT or args.allow_origin:
         parser.error("--port and --allow-origin go with --pattern-serve")
-    if args.studio_render or args.studio_heatmap or args.studio_base64:
+    if args.studio_render or args.studio_base64:
         return _studio_main(parser, args)
     if args.junit or args.flutter_events or args.run_tests or args.expect_exit:
         return _reports_main(parser, args)

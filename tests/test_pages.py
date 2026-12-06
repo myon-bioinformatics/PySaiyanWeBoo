@@ -4807,6 +4807,12 @@ def studio_call(fn, arg):
 class ImageStudioTests(unittest.TestCase):
     """The Ironmate image studio. The golden values are Ironmate's studio/core.js own outputs (recorded by Node, never produced by this code)."""
 
+    def heatmap(self, source):
+        # Exercise the editor's existing placement API, not a second scene importer.
+        scene = ui.studio_blank()
+        scene["layers"].append(ui.studio_matrix_layer(source, "heatmap"))
+        return scene
+
     def blank(self, **patch):
         return {"schema": pysaiyanweboo.STUDIO_SCHEMA, "width": 64, "height": 64, "background": "none", "layers": [], **patch}
 
@@ -4866,15 +4872,16 @@ class ImageStudioTests(unittest.TestCase):
     # --- Ironmate's tests/test_image_studio.py -------------------------------------------------------------------------------------------------
     def test_heatmap_keeps_values_gaps_labels_and_source(self):
         source = {"data": [{"type": "heatmap", "z": [[-2.123456789012345, None, 4], [0, 1, 2]], "x": [2024, 2025, 2026], "y": ["中日", "巨人"], "zmin": -4, "zmax": 8}], "layout": {"title": {"text": "source"}}}
-        scene = pysaiyanweboo.studio_heatmap_scene(source)
+        scene = self.heatmap(source)
         layer = scene["layers"][0]
         self.assertEqual((layer["z"], layer["xlabels"], layer["ylabels"], layer["low"], layer["high"]), ([[-2.123456789012345, None, 4], [0, 1, 2]], [2024, 2025, 2026], ["中日", "巨人"], -4, 8))
-        self.assertIs(scene["source"], source)
+        self.assertEqual(layer["source"], source)
+        self.assertIsNot(layer["source"], source)
         self.assertIsNone(layer["z"][0][1])
         self.assertEqual(pysaiyanweboo.studio_validate(scene), scene, "a scene made from a matrix is already valid")
 
     def test_optional_heatmap_palette_round_trips_and_renders_through_cli(self):
-        old = ui.studio_heatmap_scene([[0, 0.5, None, 1]])
+        old = self.heatmap([[0, 0.5, None, 1]])
         expected = ["#0000FF", "#800080", "none", "#FF0000"]
         # Reversed colors in the order DRAgoWing would put them into the scene.
         scene = copy.deepcopy(old)
@@ -4896,14 +4903,14 @@ class ImageStudioTests(unittest.TestCase):
         for palette in (None, "#112233", [], ["#112233"], ["#112233"] * 257,
                         ["#112233", "none"], ["#112233", "#445566\n"], ["#112233", 0]):
             with self.subTest(palette=repr(palette)[:60]):
-                scene = ui.studio_heatmap_scene([[0]])
+                scene = self.heatmap([[0]])
                 scene["layers"][0]["palette"] = palette
                 with self.assertRaisesRegex(ui.StudioError, "配色"):
                     ui.studio_validate(scene)
 
     @unittest.skipUnless(node26(), "Node 26+ is required")
     def test_image_studio_and_standalone_browser_color_match(self):
-        scene = ui.studio_heatmap_scene([[0, 0.25, 0.5, None, 1]])
+        scene = self.heatmap([[0, 0.25, 0.5, None, 1]])
         scene["layers"][0].update(palette=["#FFFFFF", "#ab2345", "#000000"], levels=3)
         script = """
 import assert from "node:assert/strict";
@@ -4928,7 +4935,7 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
     def test_unsafe_or_empty_matrices_are_refused(self):
         for source in ([[True]], [[float("inf")]], [[2 ** 53]], [[1e100]], [[2 ** 1024]], [[1], [1, 2]], [], {"data": []}):
             with self.subTest(source=repr(source)[:30]), self.assertRaises(pysaiyanweboo.StudioError):
-                pysaiyanweboo.studio_heatmap_scene(source)
+                self.heatmap(source)
 
     def test_transparent_rgb_does_not_pollute_a_block_average(self):
         # one opaque red pixel and one fully transparent blue pixel average to half-transparent red, not purple
@@ -4936,7 +4943,7 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
         self.assertEqual(list(got), [255, 0, 0, 128] * 2)
 
     def test_svg_escapes_text_and_keeps_gaps_visible(self):
-        scene = pysaiyanweboo.studio_heatmap_scene([[1, None, 2]])
+        scene = self.heatmap([[1, None, 2]])
         scene["layers"].append({"id": "text", "kind": "text", "name": "custom", "x": 10, "y": 20, "w": 500, "h": 100, "opacity": 0.5, "rotation": 30, "fontSize": 40, "fill": "#112233", "text": "<script>alert(1)</script> & 🌱\n次へ"})
         svg = pysaiyanweboo.studio_svg(scene)
         self.assertNotIn("<script>", svg)
@@ -4945,7 +4952,7 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
         self.assertIn("🌱", svg)
 
     def test_history_saves_a_copy_undoes_and_branches(self):
-        scene = pysaiyanweboo.studio_heatmap_scene([[1, None, 2]])
+        scene = self.heatmap([[1, None, 2]])
         history = pysaiyanweboo.StudioHistory(scene)
         edit = history.current
         edit["layers"][0]["levels"] = 4
@@ -4972,7 +4979,7 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
         self.assertEqual((len(history.items), history.index, history.items[0]["width"], history.items[-1]["width"]), (40, 39, 64 + 21 + 0, 64 + 60))
 
     def test_untrusted_scenes_with_outside_images_or_bad_geometry_are_refused(self):
-        scene = pysaiyanweboo.studio_heatmap_scene([[1]])
+        scene = self.heatmap([[1]])
         nan = pysaiyanweboo.studio_clone(scene)
         nan["layers"][0]["rotation"] = float("nan")
         outside = pysaiyanweboo.studio_clone(scene)
@@ -5141,11 +5148,10 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
             with self.subTest(text=text[:12]), self.assertRaises(ValueError):
                 pysaiyanweboo.studio_parse(text)
         with self.assertRaises(pysaiyanweboo.StudioError):
-            pysaiyanweboo.studio_heatmap_scene([[2 ** 1024]])
+            self.heatmap([[2 ** 1024]])
         with tempfile.TemporaryDirectory() as tmp:
             big = Path(tmp) / "big.json"
             big.write_text('[[1' + '0' * 400 + ']]', encoding="utf-8")
-            self.assertEqual(pswb_cli("--studio-heatmap", big, cwd=ROOT, timeout=60).returncode, 2)
             self.assertEqual(pswb_cli("--studio-render", big, cwd=ROOT, timeout=60).returncode, 2)
 
     def test_javascript_number_and_json_text(self):
@@ -5383,7 +5389,7 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
         self.assertEqual(len(set(pixels[i:i + 4] for i in range(0, 16, 4))), 1)
 
     # --- the command line ----------------------------------------------------------------------------------------------------------------------
-    def test_cli_renders_svg_json_heatmap_and_base64(self):
+    def test_cli_renders_svg_json_and_base64(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             scene = tmp / "scene.json"
@@ -5395,20 +5401,17 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
             self.assertIn('width="2560" height="1440"', done.stdout)
             done = pswb_cli("--studio-render", scene, "--format", "json", cwd=ROOT, timeout=60)
             self.assertEqual(json.loads(done.stdout), pysaiyanweboo.studio_validate(pysaiyanweboo.studio_demo_scene()))
-            matrix = tmp / "matrix.json"
-            matrix.write_text("[[1,null,3]]", encoding="utf-8")
             result = tmp / "scene-out.json"
-            done = pswb_cli("--studio-heatmap", matrix, "-o", result, cwd=ROOT, timeout=60)
+            done = pswb_cli("--studio-render", scene, "--format", "json", "-o", result, cwd=ROOT, timeout=60)
             self.assertEqual((done.returncode, done.stdout), (0, ""))
-            self.assertEqual(json.loads(result.read_text(encoding="utf-8"))["layers"][0]["z"], [[1, None, 3]])
+            self.assertEqual(json.loads(result.read_text(encoding="utf-8")), ui.studio_validate(ui.studio_demo_scene()))
             old = result.read_bytes()
-            done = pswb_cli("--studio-heatmap", matrix, "-o", result, cwd=ROOT, timeout=60)
+            done = pswb_cli("--studio-render", scene, "-o", result, cwd=ROOT, timeout=60)
             self.assertEqual(done.returncode, 2)
             self.assertIn("--force", done.stderr)
             self.assertEqual(result.read_bytes(), old, "an existing file is never replaced without --force")
-            matrix.write_text("[[2,3]]", encoding="utf-8")
-            self.assertEqual(pswb_cli("--studio-heatmap", matrix, "-o", result, "--force", cwd=ROOT, timeout=60).returncode, 0)
-            self.assertEqual(json.loads(result.read_text(encoding="utf-8"))["layers"][0]["z"], [[2, 3]])
+            self.assertEqual(pswb_cli("--studio-render", scene, "-o", result, "--force", cwd=ROOT, timeout=60).returncode, 0)
+            self.assertEqual(result.read_text(encoding="utf-8"), ui.studio_render(ui.studio_demo_scene()))
             png = tmp / "a.png"
             png.write_bytes(pysaiyanweboo.studio_png_encode(1, 1, bytes([1, 2, 3, 4])))
             done = pswb_cli("--studio-base64", png, cwd=ROOT, timeout=60)
@@ -5416,17 +5419,21 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
             done = pswb_cli("--studio-base64", png, "--data-uri", cwd=ROOT, timeout=60)
             self.assertStartsWith(done.stdout, "data:image/png;base64,")
 
+    def test_retired_heatmap_converter_is_not_exported(self):
+        self.assertFalse(hasattr(ui, "studio_heatmap_scene"))
+        self.assertNotIn("heatmapScene", ui._JS["imagestudio.js"])
+        self.assertNotIn("--studio-heatmap", pswb_cli("--help", cwd=ROOT).stdout)
+
     def test_cli_bad_input_is_exit_2_with_a_message(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             bad = tmp / "bad.json"
             for text in ("{", "[1]", '{"schema":"ironmate-image-studio/1"}', "﻿", "nan"):
                 bad.write_text(text, encoding="utf-8")
-                for option in ("--studio-render", "--studio-heatmap"):
-                    with self.subTest(text=text, option=option):
-                        done = pswb_cli(option, bad, cwd=ROOT, timeout=60)
-                        self.assertEqual((done.returncode, done.stdout), (2, ""))
-                        self.assertStartsWith(done.stderr, "⛔ invalid studio input: ")
+                with self.subTest(text=text):
+                    done = pswb_cli("--studio-render", bad, cwd=ROOT, timeout=60)
+                    self.assertEqual((done.returncode, done.stdout), (2, ""))
+                    self.assertStartsWith(done.stderr, "⛔ invalid studio input: ")
             self.assertEqual(pswb_cli("--studio-render", tmp / "missing.json", cwd=ROOT, timeout=60).returncode, 2)
             text = tmp / "t.png"
             text.write_bytes(b"not a png")
