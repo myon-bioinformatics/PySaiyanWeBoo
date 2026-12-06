@@ -187,7 +187,7 @@ class PythonWrapperTests(unittest.TestCase):
         njs_launch = _njs_launch_module()
         njs_launch.clear_probe_cache()
         with mock.patch.object(njs_launch.shutil, 'which', return_value=None):
-            with self.assertRaises(RuntimeError):
+            with self.assertRaises(FileNotFoundError):
                 run_node('missing.js')
 
     def test_python_c_layout_one_liner(self):

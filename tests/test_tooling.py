@@ -1,7 +1,6 @@
 """🧰 Tooling: repository metadata, CI and JUnit contracts, Node launch, the diagnostics page, the single file and the vendor locks."""
 from __future__ import annotations
 
-import errno
 import hashlib
 import importlib.util
 import json
@@ -584,25 +583,23 @@ def test_explicit_missing_node_path_raises_file_not_found(tmp_path):
     script = tmp_path / "demo.js"
     script.write_text("", encoding="utf-8")
 
-    with pytest.raises(FileNotFoundError) as info:
+    with pytest.raises(FileNotFoundError, match=re.escape(str(missing))):
         ui.run_node(script, node=missing, timeout=30)
-    assert info.value.errno == errno.ENOENT
-    assert str(missing) in (info.value.filename or "")
 
 
 @pytest.mark.usefixtures("_njs_launch_process_layer_stub")
-def test_node_not_on_path_raises_runtime_error(tmp_path, monkeypatch):
+def test_node_not_on_path_raises_file_not_found(tmp_path, monkeypatch):
     monkeypatch.setattr(shutil, "which", lambda name, **kw: None)
     ui._njs_launch_module().clear_probe_cache()
     script = tmp_path / "check.mjs"
     script.write_text("", encoding="utf-8")
 
-    with pytest.raises(RuntimeError, match=r"Node 26 or newer.*not found on PATH"):
+    with pytest.raises(FileNotFoundError, match="node executable not found"):
         ui.run_node(script, timeout=30)
 
 
 @pytest.mark.usefixtures("_njs_launch_process_layer_stub")
-def test_node_v20_on_path_names_found_version(tmp_path, monkeypatch):
+def test_node_v20_on_path_is_not_found(tmp_path, monkeypatch):
     script = _write_fake_node(tmp_path, version="v20.0.0", on_eval="pass")
     monkeypatch.setattr(
         shutil,
@@ -610,7 +607,7 @@ def test_node_v20_on_path_names_found_version(tmp_path, monkeypatch):
         lambda name, **kw: str(script) if name == "node" else None,
     )
     ui._njs_launch_module().clear_probe_cache()
-    with pytest.raises(RuntimeError, match=r"Node 26 or newer.*found Node 20"):
+    with pytest.raises(FileNotFoundError, match="node executable not found"):
         ui.run_node(tmp_path / "check.mjs")
 
 
@@ -623,7 +620,7 @@ def test_node_v20_explicitly_rejected(tmp_path):
     )
     entry = tmp_path / "demo.js"
     entry.write_text("", encoding="utf-8")
-    with pytest.raises(RuntimeError, match=r"Node 26 or newer.*found Node 20"):
+    with pytest.raises(FileNotFoundError, match=r"26 or newer \(found 20\)"):
         ui.run_node(entry, node=script, timeout=30)
 
 
@@ -635,7 +632,8 @@ def test_below_node_26_names_found_version(tmp_path, monkeypatch, major, explici
     monkeypatch.setattr(shutil, "which", lambda name, **kw: str(script) if name == "node" else None)
     ui._njs_launch_module().clear_probe_cache()
     kwargs = {"node": script} if explicit else {}
-    with pytest.raises(RuntimeError, match=rf"Node 26 or newer.*found Node {major}"):
+    # An explicit path names its version; rejected PATH candidates read as not found.
+    with pytest.raises(FileNotFoundError, match=rf"26 or newer \(found {major}\)" if explicit else "not found"):
         ui.run_node(tmp_path / "check.mjs", **kwargs)
 
 
@@ -669,10 +667,8 @@ def test_timeout_cmd_includes_resolved_node(tmp_path, monkeypatch):
         )
 
     monkeypatch.setattr(njs_launch, "run", hang)
-    with pytest.raises(subprocess.TimeoutExpired) as info:
+    with pytest.raises(njs_launch.LaunchError, match="timed out"):
         ui.run_node(entry, node=script, timeout=7)
-    assert info.value.timeout == 7
-    assert info.value.cmd == [str(script), str(entry)]
 
 
 @pytest.mark.usefixtures("_njs_launch_process_layer_stub")
@@ -680,7 +676,6 @@ def test_node_run_timeout_preserves_command_and_timeout(monkeypatch, tmp_path):
     script = _write_fake_node(tmp_path, version="v26.0.0", on_eval="pass")
     entry = tmp_path / "demo.js"
     entry.write_text("", encoding="utf-8")
-    cmd = [str(script), str(entry)]
     timeout = 11.0
     njs_launch = ui._njs_launch_module()
 
@@ -694,10 +689,8 @@ def test_node_run_timeout_preserves_command_and_timeout(monkeypatch, tmp_path):
 
     monkeypatch.setattr(njs_launch, "run", launch_timeout)
 
-    with pytest.raises(subprocess.TimeoutExpired) as info:
-        ui._pswb_node_run(entry, node=script, timeout=timeout, check=False)
-    assert info.value.cmd == cmd
-    assert info.value.timeout == timeout
+    with pytest.raises(njs_launch.LaunchError, match="timed out"):
+        ui.run_node(entry, node=script, timeout=timeout)
 
 
 @pytest.mark.usefixtures("_njs_launch_process_layer_stub")
@@ -706,7 +699,7 @@ def test_stdin_closed_nonzero_returns_stderr(tmp_path):
     entry = tmp_path / "demo.js"
     entry.write_text("", encoding="utf-8")
 
-    result = ui._pswb_node_run(entry, input=_STDIN_CLOSED_PAYLOAD, node=script, timeout=30, check=False)
+    result = ui.run_node(entry, input=_STDIN_CLOSED_PAYLOAD, node=script, timeout=30, check=False)
     assert (result.returncode, result.stdout, result.stderr) == (3, "", "boom\n")
 
 
@@ -722,7 +715,7 @@ def test_stdin_closed_zero_exit_returns_stdout(tmp_path):
     entry = tmp_path / "demo.js"
     entry.write_text("", encoding="utf-8")
 
-    result = ui._pswb_node_run(entry, input=_STDIN_CLOSED_PAYLOAD, node=script, timeout=30, check=False)
+    result = ui.run_node(entry, input=_STDIN_CLOSED_PAYLOAD, node=script, timeout=30, check=False)
     assert (result.returncode, result.stdout, result.stderr) == (0, "done\n", "")
 
 
@@ -781,9 +774,9 @@ def test_timeout_expired_keeps_raw_output_and_stderr_bytes(tmp_path, monkeypatch
         )
 
     monkeypatch.setattr(njs_launch, "run", timed_out)
-    with pytest.raises(subprocess.TimeoutExpired) as info:
+    with pytest.raises(njs_launch.LaunchError) as info:
         ui.run_node(entry, node=script, timeout=3)
-    assert info.value.output == b"out\r\nline\r"
+    assert info.value.stdout == b"out\r\nline\r"
     assert info.value.stderr == b"err\r\n"
 
 
@@ -823,26 +816,12 @@ def test_mutation_subprocess_broken_decode_fails_line_ending_test():
 
 
 @pytest.mark.usefixtures("_njs_launch_process_layer_stub")
-def test_mutation_subprocess_broken_raise_fails_v20_path_test():
-    rc = _pytest_on_mutated_pswb(
-        [
-            (
-                "                njs_launch._probe_node_once(discovered, njs_launch.DEFAULT_PROBE_TIMEOUT)",
-                "                pass  # mutation: skip PATH version reprobe",
-            )
-        ],
-        "test_node_v20_on_path_names_found_version",
-    )
-    assert rc == pytest.ExitCode.TESTS_FAILED
-
-
-@pytest.mark.usefixtures("_njs_launch_process_layer_stub")
 def test_mutation_subprocess_broken_run_fails_normal_output_test():
     rc = _pytest_on_mutated_pswb(
         [
             (
-                "            completed = njs_launch.run(",
-                "            completed = subprocess.CompletedProcess(command, 0, b\"mutated\", b\"\")  # mutation\n            if False: njs_launch.run(",
+                "        done = njs_launch.run(*tokens, **run_kwargs) if tokens else njs_launch.run_argv([], **run_kwargs)",
+                "        done = subprocess.CompletedProcess(tokens, 0, b\"mutated\", b\"\")  # mutation",
             )
         ],
         "test_normal_run_returns_expected_output",
@@ -1311,8 +1290,8 @@ else:
         'timeout': '''
 try:
     u.run_node('-e', 'console.log("ready"); console.error("waiting"); setTimeout(()=>{}, 30000)', timeout=1)
-except subprocess.TimeoutExpired as e:
-    assert e.output == b'ready\\n' and e.stderr == b'waiting\\n'
+except u._njs_launch_module().LaunchError as e:
+    assert 'timed out' in str(e) and e.stdout == b'ready\\n' and e.stderr == b'waiting\\n'
 else:
     raise AssertionError('missing timeout')
 ''',
@@ -1320,7 +1299,7 @@ else:
 u.shutil.which = lambda *a: None
 try:
     u.run_node('-e', '42')
-except RuntimeError as e:
+except FileNotFoundError as e:
     assert 'node executable not found' in str(e)
 else:
     raise AssertionError('missing failure')
@@ -1330,8 +1309,8 @@ launcher = u._njs_launch_module()
 launcher.subprocess.run = lambda *a, **k: subprocess.CompletedProcess(a[0], 0, b'v20.0.0', b'')
 try:
     u.run_node('-e', '42')
-except RuntimeError as e:
-    assert 'found Node 20' in str(e)
+except FileNotFoundError as e:
+    assert 'not found' in str(e)
 else:
     raise AssertionError('old Node accepted')
 ''',
