@@ -31,7 +31,7 @@ def _run(argv: list[str], *, cwd: Path | None = None, env: dict[str, str] | None
 
 
 RENDER_MARKET_PINS = (
-    ("ascii_artist", "fd3e60c8b65e0815e6b0577d5f5d809a28e69129", "ascii_artist.py", "68e8d49842d2f7e1895efa459c9705218e94a746"),
+    ("ascii_artist", "2d4a6fe696e77e05a3253a792c51c2ba15c7b3e1", "ascii_artist.py", "18b5414c459878ed6be3e7843939713b814035a1"),
     ("markdown", "18048711e0df3cffdac8494b8f7519e08a86aece", "markdown.py", "d12170f471328409f59947971d111a35b2227d9e"),
     ("DRAgoWing", "13b50e4c51632b8f0af7391bb2cf2b884bf20ba8", "dragowing.py", "a84db914cdf62ce47ec37506391b92c7033108c4"),
     ("DRAgoWing", "13b50e4c51632b8f0af7391bb2cf2b884bf20ba8", "vendor/tools/stdlib_min/plotly_min.py", "58c62205e68e4b77024f9af775a62e3de1dde90c"),

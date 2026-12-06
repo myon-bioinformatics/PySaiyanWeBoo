@@ -1029,6 +1029,15 @@ for theme in ("modern", "github-like"):
     assert [(int(n.attributes["data-grid-row"]), int(n.attributes["data-grid-column"]),
              int(n.attributes["data-grid-value"])) for n in cells] == [
              (y, x, v) for y, row in enumerate(expected_grid) for x, v in enumerate(row)]
+    # The producer owns label placement and the scroll container; the market
+    # merely delivers the same validated figure through Markdown into HTML.
+    assert len(tree.css("main figure.ascii-artist-grid [data-grid-scroll]")) == 1
+    assert [(int(n.attributes["data-grid-column-label"]), n.text())
+            for n in tree.css("main figure.ascii-artist-grid [data-grid-column-label]")] == list(
+                enumerate(["M", "F", "A", "MF", "MA", "FA", "MFA"]))
+    assert [(int(n.attributes["data-grid-row-label"]), n.text())
+            for n in tree.css("main figure.ascii-artist-grid [data-grid-row-label]")] == list(
+                enumerate(["正常実装", "古い関数名", "固定ファイルパス", "両方の違反", "出力へのパス混入"]))
     assert not tree.css("script") and not tree.css("[onerror]")
 
 print(hashlib.sha256(expected.encode()).hexdigest())
