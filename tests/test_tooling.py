@@ -1492,9 +1492,7 @@ def test_pinned_parent_staging_command_and_real_payload(tmp_path, job_name):
     output = Path(json.loads(result.stdout)["output"])
     evidence = json.loads((output / "vendor-evidence.json").read_text(encoding="utf-8"))
     lock_members = {"vendor.lock.json", *[entry["destination"] for entry in _lock_entries(tmp_path)]}
-    assert set(evidence["locked"]) == set(evidence["candidate"]) == lock_members
-    assert evidence["kind"] == "locked"
-    assert evidence["legacy"] == []
+    assert set(evidence["locked"]) == lock_members and "candidate" not in evidence
     assert evidence["runtime"] == []
     members = lock_members
     assert set(evidence["sha256"]) == members

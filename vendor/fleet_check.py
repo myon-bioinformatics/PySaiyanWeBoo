@@ -348,10 +348,10 @@ def check_ci(root, workflow="*.y*ml", allow=()) -> list:
 def workflow_job(root, job, workflow="ci.yml", node_floor=None, setup=None, inputs=(), dispatch_lock=None) -> str:
     """Body of one top-level job of ``.github/workflows/<workflow>``.
 
-    With ``node_floor`` the job must set up that Node major and carry the bash
-    guard ``if [[ "$node_major" -lt FLOOR ]]; then … fi``; the guard is run in
-    ``bash`` around the floor and must reject every older major only (the run
-    is left to the POSIX lanes; on Windows the text of the guard is still checked).
+    With ``node_floor`` the job must declaratively provision Node via
+    ``actions/setup-node@`` with an unconditional, non-ignored literal ``node-version`` at or above that integer major
+    (runtime verification stays in ``fleet_check.node(minimum=...)``; an
+    imperative bash ``node_major`` guard is no longer required).
     With ``setup`` (such as ``"astral-sh/setup-uv@"``) the job has exactly one
     ``uses: SETUP…`` step, it comes before the first ``python``/``python3``/``uv``
     command, and that step holds every string of ``inputs``.
@@ -384,25 +384,43 @@ def workflow_job(root, job, workflow="ci.yml", node_floor=None, setup=None, inpu
             assert re.search(r"--manifest\s+\S*" + re.escape(dispatch_lock), line), f"{where}: no --manifest {dispatch_lock}: {line}"
         assert "--record" not in code and not any(re.search(r"\s-S\s", line) for line in runs), f"{where}: verify only, without --record or -S"
     if node_floor is not None:
-        assert re.search(r"(?m)^\s*node-version:\s*['\"]?%d['\"]?\s*$" % node_floor, match[1]), f"{where}: no setup of Node {node_floor}"
-        guard = re.search(r'(?ms)^([ \t]*)if \[\[ "\$node_major" -lt (\d+) \]\]; then\n.*?^\1fi$', match[1])
-        assert guard and int(guard[2]) == node_floor, f"{where}: no node_major guard at {node_floor}"
-        for major in range(node_floor - 2, node_floor + 2) if os.name != "nt" else ():
-            done = subprocess.run(["bash", "-c", f"node_major={major}\n{guard[0]}"], capture_output=True, text=True, timeout=30)
-            assert done.returncode == (major < node_floor), (where, major, done.stdout, done.stderr)
+        message = f"{where}: no setup of Node {node_floor}"
+        # Read only the job's steps sequence, including the indentless form.
+        section = re.search(r"(?m)^    steps:[ \t]*(?:#.*)?$", match[1])
+        assert section, message
+        steps = re.split(r"(?m)^    [^\s#-]", match[1][section.end():], maxsplit=1)[0]
+        first = re.search(r"(?m)^( {4,})- ", steps)
+        assert first, message
+        indent = len(first[1])
+        setups = 0
+        for step in re.split(r"(?m)^" + " " * indent + r"- ", steps)[1:]:
+            fields = _blocks(" " * (indent + 2) + step, indent + 2)
+            uses = fields.get("uses", [""])[0].strip()
+            if not re.fullmatch(r"""uses:\s*(['"]?)actions/setup-node@[^\s#'"]+\1\s*(?:#.*)?""", uses):
+                continue
+            # Unknown conditions/ignored failures cannot establish a runtime floor.
+            assert "if" not in fields and "continue-on-error" not in fields, message
+            inputs_block = fields.get("with", [])
+            assert inputs_block and re.fullmatch(r"with:\s*(?:#.*)?", inputs_block[0].strip()), message
+            arguments = _blocks("\n".join(inputs_block[1:]), indent + 4)
+            version = arguments.get("node-version", [""])[0].strip()
+            literal = re.fullmatch(r"""node-version:\s*(['"]?)(\d+)(?:\.\d+)*\1\s*(?:#.*)?""", version)
+            assert literal and int(literal[2]) >= node_floor, message
+            setups += 1
+        assert setups, message
     return match[1]
 
 
 def vendor_staging(root, tool=".vendor-sync-tools/vendor_stage.py", timeout=60) -> list:
     """Run every ``Stage canonical vendor evidence`` step against the real locked bytes; return the commands.
 
-    Each step runs ``if: always()`` without ``continue-on-error`` or
-    ``--promotion-receipt``, and the next step uploads its ``--output``. With
+    Each step runs ``if: always()`` without ``continue-on-error``, and the
+    next step uploads its ``--output``. With
     the parent's ``vendor_stage.py`` at ``tool``, each command is run on a copy
     of the locked files plus one newly enrolled row: the evidence lists and
-    copies exactly the manifest, every locked row and the named legacy and
-    runtime evidence (a stray promotion receipt is left out) with matching
-    SHA-256, and a corrupted locked file exits 2 without leaving the output.
+    copies exactly the manifest, every locked row and the named runtime
+    evidence with matching SHA-256, and a corrupted locked file exits 2
+    without leaving the output.
     """
     root, commands = Path(root).resolve(), []
     for path in sorted((root / ".github/workflows").glob("*.y*ml")):
@@ -413,7 +431,6 @@ def vendor_staging(root, tool=".vendor-sync-tools/vendor_stage.py", timeout=60) 
             assert "if: always()" in step and "continue-on-error" not in step and run, f"{path.name}: staging must always run and fail closed"
             command = " ".join(line.strip() for line in run[1].splitlines())
             args = shlex.split(command)
-            assert "--promotion-receipt" not in args, command
             assert "path: " + args[args.index("--output") + 1] in upload.split("retention-days:", 1)[0], f"{path.name}: staged output is not uploaded"
             commands.append(command)
     assert commands and (root / tool).is_file(), f"no staging step, or no {tool} (the workflow's parent checkout)"
@@ -426,23 +443,22 @@ def vendor_staging(root, tool=".vendor-sync-tools/vendor_stage.py", timeout=60) 
             data = b"extra reviewed fixture\n"  # a newly enrolled member is staged without a workflow edit
             (tmp / "extra").mkdir()
             (tmp / "extra/LICENSE").write_bytes(data)
-            legacy, runtime = ([args[i + 1] for i, arg in enumerate(args) if arg == flag] for flag in ("--legacy-evidence", "--runtime-evidence"))
-            for member in [row["destination"] for row in lock["files"]] + legacy:
+            runtime = [args[i + 1] for i, arg in enumerate(args) if arg == "--runtime-evidence"]
+            for member in [row["destination"] for row in lock["files"]]:
                 (tmp / member).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(root / member, tmp / member)
             lock["files"].append(dict(lock["files"][0], destination="extra/LICENSE", sha256=hashlib.sha256(data).hexdigest(),
                                       blob_sha=hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()))
             (tmp / manifest).parent.mkdir(parents=True, exist_ok=True)
             (tmp / manifest).write_text(json.dumps(lock), encoding="utf-8")
-            for member in [*runtime, "vendor-promotion.json"]:
+            for member in runtime:
                 (tmp / member).write_text("{}", encoding="utf-8")
             done = subprocess.run(args, cwd=tmp, capture_output=True, text=True, timeout=timeout)
             assert done.returncode == 0, (command, done.stderr)
             evidence = json.loads((output / "vendor-evidence.json").read_text(encoding="utf-8"))
             locked = {manifest, *(row["destination"] for row in lock["files"])}
-            seen = (evidence["kind"], set(evidence["locked"]), set(evidence["candidate"]), set(evidence["legacy"]), set(evidence["runtime"]))
-            assert seen == (args[args.index("--kind") + 1] if "--kind" in args else "locked", locked, locked, set(legacy), set(runtime)), command
-            staged = locked | set(legacy) | set(runtime)
+            assert (set(evidence["locked"]), set(evidence["runtime"])) == (locked, set(runtime)), command
+            staged = locked | set(runtime)
             assert {p.relative_to(output).as_posix() for p in output.rglob("*") if p.is_file()} == staged | {"vendor-evidence.json"}, command
             for member in staged:
                 body = (tmp / member).read_bytes()
@@ -455,13 +471,16 @@ def vendor_staging(root, tool=".vendor-sync-tools/vendor_stage.py", timeout=60) 
 
 
 def python_floor(root, job="runtime", workflow="runtime-compatibility.yml") -> tuple:
-    """``(floor, versions)``: the supported Python floor and the stdlib runtime job's version list.
+    """``(floor, versions)``: the supported Python floor and a CI job's version list.
 
     ``[project] requires-python`` of ``pyproject.toml`` is ``>=FLOOR`` and equals
     the ``requires-python`` of ``uv.lock``; the job's matrix ``python`` (or
-    ``python-version``) list starts at that floor, every ``include`` row names
-    a listed version, and the job runs ``python -S -m unittest`` without
-    ``continue-on-error``. The matrix itself stays the child's expectation.
+    ``python-version``) list never goes below that floor, every ``include`` row
+    names a listed version, and the job has no ``continue-on-error``.
+    Test-runner and stdlib-isolation checks belong to the consumer, not this
+    version policy. ``"3.x"`` is the newest 3.x. The list may start above
+    the floor (tests follow the newest version; older ones are confirmed by the
+    ``python-result-parity`` SHA comparison). The matrix itself stays the child's expectation.
     """
     root = Path(root)
     section = re.split(r"(?m)^\[", ("\n" + (root / "pyproject.toml").read_text(encoding="utf-8")).partition("\n[project]\n")[2])[0]
@@ -471,12 +490,12 @@ def python_floor(root, job="runtime", workflow="runtime-compatibility.yml") -> t
     assert lock and lock[1] == project[1], f"uv.lock requires-python differs from pyproject.toml {project[1]}"
     body, where = workflow_job(root, job, workflow), f"{workflow}: job {job}"
     listed = re.search(r"(?m)^\s+python(?:-version)?:\s*\[([^\]]*)\]", body)
-    versions = re.findall(r"\d+\.\d+", listed[1]) if listed else []
-    order = sorted(versions, key=lambda version: tuple(map(int, version.split("."))))
-    assert order and order[0] == project[2], f"{where}: matrix {versions} does not start at the floor {project[2]}"
-    extra = set(re.findall(r"(?m)^\s+python(?:-version)?:\s*['\"]?(\d+\.\d+)['\"]?\s*$", body)) - set(versions)
+    versions = re.findall(r"\d+\.(?:\d+|x)", listed[1]) if listed else []
+    rank = lambda version: tuple(float("inf") if part == "x" else int(part) for part in version.split("."))
+    assert versions and min(map(rank, versions)) >= rank(project[2]), f"{where}: matrix {versions} goes below the floor {project[2]}"
+    extra = set(re.findall(r"(?m)^\s+python(?:-version)?:\s*['\"]?(\d+\.(?:\d+|x))['\"]?\s*$", body)) - set(versions)
     assert not extra, f"{where}: include rows outside the matrix list: {sorted(extra)}"
-    assert "python -S -m unittest" in body and "continue-on-error" not in body, f"{where}: needs python -S -m unittest, fail closed"
+    assert "continue-on-error" not in body, f"{where}: must fail closed without continue-on-error"
     return project[2], versions
 
 
@@ -540,7 +559,127 @@ def node_parity(root, tool, env_var, *args, input=None, timeout=120) -> tuple:
     return tuple(results)
 
 
-def launcher_contract(root, env_var="FLEET_PYTHON", timeout=60) -> None:
+def _read_signal_line(stream, timeout):
+    """Bound the whole handshake; never block in a buffered readline after select."""
+    import selectors
+    import time
+
+    deadline = time.monotonic() + timeout
+    line = bytearray()
+    with selectors.DefaultSelector() as selector:
+        selector.register(stream, selectors.EVENT_READ)
+        while len(line) < 128:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not selector.select(timeout=remaining):
+                raise TimeoutError(f"launcher handshake deadline, received {bytes(line)!r}")
+            byte = os.read(stream.fileno(), 1)
+            if not byte:
+                break
+            line.extend(byte)
+            if byte == b"\n":
+                break
+    return bytes(line)
+
+
+def _cleanup_signal_case(child):
+    """Release the test fixture through EOF, not a general process-group controller."""
+    errors = []
+
+    def record(stage, error):
+        errors.append({"stage": stage, "error": type(error).__name__,
+                       "errno": getattr(error, "errno", None)})
+
+    # communicate closes the fixture's dedicated stdin even if the launcher
+    # has already exited. The synthetic Python child then exits cooperatively.
+    try:
+        stdout, stderr = child.communicate(timeout=5)
+        return stdout, stderr, errors
+    except (OSError, subprocess.TimeoutExpired) as error:
+        record("communicate", error)
+    # Only the actual Popen child is eligible for this emergency cleanup.
+    if child.poll() is None:
+        try:
+            child.kill()
+        except OSError as error:
+            record("kill", error)
+    try:
+        stdout, stderr = child.communicate(timeout=5)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        record("communicate", error)
+        stdout, stderr = getattr(error, "output", None) or b"", getattr(error, "stderr", None) or b""
+        # A malformed launcher can still hold the pipes; never wait indefinitely.
+        for pipe in (child.stdout, child.stderr):
+            if pipe is not None:
+                try:
+                    pipe.close()
+                except OSError as close_error:
+                    record("close", close_error)
+        try:
+            child.wait(timeout=5)
+        except (OSError, subprocess.TimeoutExpired) as wait_error:
+            record("wait", wait_error)
+    return stdout, stderr, errors
+
+
+def _launcher_signal_case(argv, env, ignored, last, fmt, repeats, *, observe_process=None):
+    import time
+
+    child = subprocess.Popen(argv, env={**env, "PY_LAUNCH_ERROR_FORMAT": fmt}, stdin=subprocess.PIPE,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+    events, finished = [], False
+    stdout, stderr = b"", b""
+
+    def observation():
+        # The caller may supply yourself.process_facts; fleet_check stays a standalone vendor.
+        if observe_process is None:
+            return None
+        try:
+            return observe_process(child.pid)
+        except Exception as error:
+            return {"error": type(error).__name__, "errno": getattr(error, "errno", None)}
+
+    try:
+        # Only the launcher PID is signalled, never the Python child or its group.
+        for step in range(repeats + 1):
+            expected = b"ACK\n" if step else b"READY\n"
+            name = last if step == repeats else ignored
+            event = {"step": step, "expected": expected, "received": None, "signal": name}
+            events.append(event)
+            started = time.monotonic()
+            try:
+                event["received"] = _read_signal_line(child.stdout, 5)
+            finally:
+                event["elapsed_ms"] = round((time.monotonic() - started) * 1000, 3)
+                event["returncode"] = child.poll()
+                event["process"] = observation()
+            assert event["received"] == expected and event["returncode"] is None, f"launcher handshake: {event!r}"
+            child.send_signal(getattr(signal, name))
+        # Do not close the fixture control pipe until the launcher has exited.
+        # Otherwise EOF could win the race against the signal being tested.
+        child.wait(timeout=5)
+        stdout, stderr = child.communicate(timeout=5)
+        finished = True
+        seen = (ignored, last, fmt, repeats, child.returncode, stdout, stderr)
+        assert (child.returncode, stdout) == (2, b"") and stderr.count(b"\n") == 1, seen
+        message = stderr.decode("utf-8").strip()
+        if fmt:
+            error = json.loads(stderr)
+            assert (error["ok"], error["code"], error["exit_code"]) == (False, "ESIGNAL", 2), seen
+            message = error["message"]
+        assert message.endswith(f"terminated by signal {last}"), seen
+    except BaseException as primary:
+        before_cleanup = {"returncode": child.poll(), "process": observation()}
+        cleanup = []
+        if not finished:
+            stdout, stderr, cleanup = _cleanup_signal_case(child)
+        if not isinstance(primary, Exception):
+            raise
+        seen = (ignored, last, fmt, repeats, child.returncode, stdout, stderr)
+        raise AssertionError(f"primary={primary!s}; case={seen!r}; pid={child.pid}; "
+                             f"events={events!r}; before_cleanup={before_cleanup!r}; cleanup={cleanup!r}") from primary
+
+
+def launcher_contract(root, env_var="FLEET_PYTHON", timeout=60, *, observe_process=None) -> None:
     """Check the child's own ``vendor/py_launch.cjs`` bytes against the launcher contract.
 
     A missing interpreter exits 2 with empty stdout (as one JSON
@@ -555,7 +694,8 @@ def launcher_contract(root, env_var="FLEET_PYTHON", timeout=60) -> None:
     SIGINT and SIGTERM are forwarded in either order, directly or after repeated
     acknowledged signals, until the child exits: exit 2, empty stdout and exactly
     one stderr line (text or JSON ``ESIGNAL``, ``ok: false``) ending in
-    ``terminated by signal NAME``.
+    ``terminated by signal NAME``. Optionally supply ``yourself.process_facts``
+    as the read-only observation callback. Primary and cleanup failures stay separate.
     """
     exe = node()
     assert exe, "Node 26+ is not available (set NODE)"
@@ -623,39 +763,16 @@ def launcher_contract(root, env_var="FLEET_PYTHON", timeout=60) -> None:
                                                "nosite": 1}, done
         if os.name == "nt":
             return
-        import selectors
         for ignored, last in (("SIGINT", "SIGTERM"), ("SIGTERM", "SIGINT")):
-            tool.write_text(f"import signal, time\nsignal.signal(signal.{ignored}, lambda *_: print('ACK', flush=True))\n"
+            tool.write_text(f"import os, signal, sys, threading, time\n"
+                            # READY may be read before its write returns; use no buffered stream in the handler.
+                            "stdout_fd = sys.stdout.fileno()\n"
+                            f"signal.signal(signal.{ignored}, lambda *_: os.write(stdout_fd, b'ACK\\n'))\n"
                             f"signal.signal(signal.{last}, signal.SIG_DFL)\n"
-                            # short sleeps: a signal landing just before a long sleep would be handled only after it
-                            "print('READY', flush=True)\nwhile True: time.sleep(0.05)\n", encoding="utf-8")
+                            # The fixture owns its own exit on EOF, including orphaned-launcher mutations.
+                            "def release():\n    sys.stdin.buffer.read()\n    os._exit(0)\n"
+                            "threading.Thread(target=release, daemon=True).start()\n"
+                            "os.write(stdout_fd, b'READY\\n')\nwhile True: time.sleep(0.05)\n", encoding="utf-8")
             for fmt, repeats in (("", 0), ("", 2), ("json", 0), ("json", 2)):
-                child = subprocess.Popen(argv, env={**env, "PY_LAUNCH_ERROR_FORMAT": fmt}, stdin=subprocess.DEVNULL,
-                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
-                try:
-                    with selectors.DefaultSelector() as selector:
-                        selector.register(child.stdout, selectors.EVENT_READ)
-                        # Only the launcher PID is signalled, never the Python child or its group.
-                        for step in range(repeats + 1):
-                            assert selector.select(timeout=5), "child did not acknowledge forwarded signal"
-                            assert child.stdout.readline() == (b"ACK\n" if step else b"READY\n") and child.poll() is None
-                            child.send_signal(getattr(signal, last if step == repeats else ignored))
-                    try:
-                        stdout, stderr = child.communicate(timeout=5)
-                    except subprocess.TimeoutExpired:  # the launcher went away and left its Python child holding the pipes
-                        os.killpg(child.pid, signal.SIGKILL)
-                        stdout, stderr = child.communicate(timeout=5)
-                    seen = (ignored, last, fmt, repeats, child.returncode, stdout, stderr)
-                    assert (child.returncode, stdout) == (2, b"") and stderr.count(b"\n") == 1, seen
-                    message = stderr.decode("utf-8").strip()
-                    if fmt:
-                        error = json.loads(stderr)
-                        assert (error["ok"], error["code"], error["exit_code"]) == (False, "ESIGNAL", 2), seen
-                        message = error["message"]
-                    assert message.endswith(f"terminated by signal {last}"), seen
-                finally:
-                    try:
-                        os.killpg(child.pid, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
-                    child.communicate(timeout=5)
+                _launcher_signal_case(argv, env, ignored, last, fmt, repeats,
+                                      observe_process=observe_process)

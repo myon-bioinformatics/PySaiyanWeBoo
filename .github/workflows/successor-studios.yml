@@ -43,7 +43,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: myon-bioinformatics/Ironmate
-          ref: a62cbbc1ea694f1ab2850d37579a0ceb5d7f31ca
+          ref: main
           path: .test-deps/ironmate-music
           persist-credentials: false
           sparse-checkout: ironlib/music_plan.mjs
@@ -71,7 +71,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: myon-bioinformatics/CaChereCyCle
-          ref: 2455d9740298baca40c2e2b31456ff59835af3a4
+          ref: main
           path: .ci-tools/cacherecycle
           sparse-checkout: ci/nano_apt.py
           sparse-checkout-cone-mode: false
