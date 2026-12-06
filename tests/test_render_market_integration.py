@@ -1254,6 +1254,8 @@ formulas = [
     '<math><msub><mi>P</mi><mi>valid</mi></msub><mo>=</mo>'
     '<munderover><mo>⋀</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mn>8</mn></munderover>'
     '<msub><mi>P</mi><mi>i</mi></msub></math>',
+    '<math><mo>(</mo><mtable><mtr><mtd><mn>1</mn></mtd><mtd><mn>0</mn></mtd></mtr>'
+    '<mtr><mtd><mn>0</mn></mtd><mtd><mn>1</mn></mtd></mtr></mtable><mo>)</mo></math>',
 ]
 check_source = "\\n\\n".join([
     "# 概念図・数式（実測ではない）",
@@ -1262,7 +1264,9 @@ check_source = "\\n\\n".join([
 ])
 for theme in ("modern", "github-like"):
     observed = HtmlTree(render(check_source, theme=theme))
-    assert len(observed.css("main math")) == 3
+    assert len(observed.css("main math")) == 4
+    assert [n.text() for n in observed.css("main math mtable mtd")] == ["1", "0", "0", "1"]
+    assert len(observed.css("main math mtable mtr")) == 2
     assert len(observed.css("main math munderover")) == 1
     assert len(observed.css("main math munder")) == 3
     assert all(n.attributes.get("display") == "block" for n in observed.css("main math"))
