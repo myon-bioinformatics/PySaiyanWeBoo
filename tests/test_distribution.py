@@ -18,15 +18,13 @@ AUDIT_PIN = (
     "CaChereCyCle", "db6044fbabd2d83337bfdf2e71ab700a2edc62f9",
     "cccclib/distribution.py", "d6288f9fe880a3ab9a43fd3d8fec563f91fd86a1",
 )
-LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market.py", "pswlib/mathml.py")
+LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market.py", "pswlib/mathml.py", "pswlib/tonejs.py", "pswlib/html.py")
 FORBIDDEN = (
     "tests/*", "docs/*", "examples/*", "reports/*", "build/*",
     "scripts/*", "tools/*", "vendor/*", "contract/*", "workbench/*",
     ".github/*", "ci/*", "render_market.py", "rich_markdown.py",
     "*/__pycache__/*", "*.pyc",
 )
-# Independent of the concurrently added Tone.js allowlist entry.
-LIBRARY_PATHS += ("pswlib/html.py",)
 
 
 @pytest.mark.skipif(os.environ.get("PSWB_DISTRIBUTION_CHECK") != "1",
@@ -126,7 +124,7 @@ import pysaiyanweboo as ui
 assert "pswlib" not in sys.modules and "markdown" not in sys.modules
 assert importlib.util.find_spec("render_market") is None
 from pswlib import render_market as market
-from pswlib import mathml
+from pswlib import html as html_authoring, mathml, tonejs
 import pswlib
 assert "markdown" not in sys.modules
 for module, relative in (
@@ -134,24 +132,27 @@ for module, relative in (
     (pswlib, "pswlib/__init__.py"),
     (market, "pswlib/render_market.py"),
     (mathml, "pswlib/mathml.py"),
+    (tonejs, "pswlib/tonejs.py"),
+    (html_authoring, "pswlib/html.py"),
 ):
     assert Path(module.__file__).resolve() == base / relative
+assert html_authoring.tag("x-test", "A < B") == "<x-test>A &lt; B</x-test>"
+audio = tonejs.player_html([tonejs.note("A4", 250000)], id="audio",
+                           module_base="./pswb", tone_module="./tone.js")
+assert "bindPlannedAudio" in audio and "data-tone-plan" in audio
 import markdown as md
 assert Path(md.__file__).resolve() == provider / "markdown.py"
 assert market.fence_renderers() == {"pswb-blocks": ui.page_fence_html, "mathml": mathml.mathml_fence_html}
 blocks = [{"type": "text", "text": "配布検査 <fixture>"}]
 source = "# Distribution\n\n" + md.code_block(
     json.dumps(blocks, ensure_ascii=False), "pswb-blocks") + "\n" + md.code_block(
-    "<math><mfrac><mn>1</mn><mn>2</mn></mfrac></math>", "mathml")
+    mathml.math(mathml.mfrac(1, 2)), "mathml")
 body = md.markdown_to_html(source, fence_renderers=market.fence_renderers())
 page = market.render_document(source, markdown=md, cards=[('確認 <fixture>', '# Summary')])
 assert '<div class="ui-grid">' in page and '確認 &lt;fixture&gt;' in page
 assert "配布検査 &lt;fixture&gt;" in body
 assert "<mfrac><mn>1</mn><mn>2</mn></mfrac>" in body
 assert body in page and "<script" not in page
-from pswlib import html as html_authoring
-assert Path(html_authoring.__file__).resolve() == base / "pswlib/html.py"
-assert html_authoring.tag("x-test", "A < B") == "<x-test>A &lt; B</x-test>"
 print(json.dumps({
     "body": hashlib.sha256(body.encode("utf-8")).hexdigest(),
     "page": hashlib.sha256(page.encode("utf-8")).hexdigest(),

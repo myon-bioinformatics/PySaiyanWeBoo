@@ -66,6 +66,70 @@ PLAYBACK_PLAN = [
 ]
 
 
+def test_python_tonejs_values_use_existing_player():
+    from pswlib import tonejs
+
+    first = tonejs.note("C4", 250000)
+    second = tonejs.note(440, 212500, start_us=500000)
+    plan = tonejs.score(second, first)
+    assert plan == [first, second]
+    assert plan[0] is not first
+    markup = tonejs.player_html(plan, id="score-one", module_base="./pswb",
+                                tone_module="./tone-studio.min.js", oscillator="triangle",
+                                volume_db=-24, title="<score>")
+    # BlueProbe observes the actual decoded attribute in the staged-provider lane.
+    assert 'id="score-one" data-tone-plan=' in markup
+    assert "&lt;score&gt;" in markup
+    assert 'import {bindPlannedAudio} from "./pswb/js/studio-audio.js";' in markup
+    assert '() => import("./tone-studio.min.js")' in markup
+    assert "new Tone" not in markup and "triggerAttackRelease" not in markup
+    assert "autoplay" not in markup
+
+    for pitch in (None, True, "", "C 4", 0, float("inf"), float("nan")):
+        with pytest.raises(ValueError):
+            tonejs.note(pitch, 1)
+    for start, duration in ((-1, 1), (0, 0), (0, True), (u.MEDIA_MAX_US, 1)):
+        with pytest.raises(ValueError):
+            tonejs.note("C4", duration, start_us=start)
+    with pytest.raises(ValueError):
+        tonejs.score(first, first)
+    with pytest.raises(ValueError):
+        tonejs.score()
+    for option in ({"gate_ratio": 0}, {"oscillator": "unknown"}, {"volume_db": 1},
+                   {"tone_module": "https://example.com/tone.js"}, {"module_base": "//remote"}):
+        args = {"id": "score", "module_base": "./pswb", "tone_module": "./tone.js"}
+        with pytest.raises(ValueError):
+            tonejs.player_html(plan, **(args | option))
+
+    result = js_call("studio-audio.js", """await(async()=>{
+        const calls=[], synths=[], buttons={play:{},stop:{},status:{}};
+        let loads=0,disposed=0,hide;
+        globalThis.window={addEventListener:(name,fn)=>{if(name==="pagehide")hide=fn}};
+        globalThis.requestAnimationFrame=()=>1;
+        globalThis.cancelAnimationFrame=()=>{};
+        const engine={start:async()=>{},now:()=>10,getContext:()=>({rawContext:{currentTime:10}}),
+          Synth:class{constructor(options){synths.push(options)}toDestination(){return this}
+          triggerAttackRelease(...args){calls.push(args)}dispose(){disposed++}}};
+        const box={dataset:{tonePlan:JSON.stringify(data)},
+          querySelector:s=>buttons[s.slice(11,-1)]};
+        m.bindPlannedAudio(box,async()=>{loads++;return engine},
+          {gateRatio:1,oscillator:"triangle",volumeDb:-24});
+        const before=loads;
+        await buttons.play.onclick();
+        const playing=buttons.status.textContent;
+        buttons.stop.onclick();
+        const stopped=buttons.status.textContent;
+        await buttons.play.onclick();hide();
+        return {before,loads,disposed,calls,synths,playing,stopped,hidden:buttons.status.textContent};
+    })()""", plan)
+    assert result == {
+        "before": 0, "loads": 2, "disposed": 2,
+        "calls": [["C4", .25, 10.05], [440, .2125, 10.55]] * 2,
+        "synths": [{"volume": -24, "oscillator": {"type": "triangle"}}] * 2,
+        "playing": "Scheduled 2 notes", "stopped": "Stopped", "hidden": "Stopped",
+    }
+
+
 def test_score_planning_is_not_owned_by_pswb():
     assert not any(hasattr(u, name) for name in ("studio_audio_plan", "song_arrangement", "song_audio_plan"))
     assert js_call('studio-audio.js', '[typeof m.audioPlan, typeof m.arrangeSong, typeof m.planSong]', None) == ["undefined"] * 3
