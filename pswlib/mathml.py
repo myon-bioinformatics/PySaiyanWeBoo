@@ -7,7 +7,8 @@ _NAMESPACE = "http://www.w3.org/1998/Math/MathML"
 _TOKENS = frozenset(("mi", "mn", "mo", "mtext"))
 _ARITY = {"mfrac": 2, "msup": 2, "msub": 2, "mroot": 2, "munder": 2,
           "mover": 2, "msubsup": 3, "munderover": 3}
-_GROUPS = frozenset(("math", "mrow", "msqrt"))
+_GROUPS = frozenset(("math", "mrow", "msqrt", "mtable", "mtr", "mtd"))
+_TABLE_CHILD = {"mtable": "mtr", "mtr": "mtd"}
 _MAX_BYTES = 16384
 _MAX_NODES = 256
 _MAX_DEPTH = 24
@@ -41,7 +42,7 @@ def mathml_fence_html(source: str) -> str:
 
     nodes = 0
 
-    def copy(node, depth):
+    def copy(node, depth, parent=None):
         nonlocal nodes
         nodes += 1
         if nodes > _MAX_NODES or depth > _MAX_DEPTH:
@@ -52,6 +53,9 @@ def mathml_fence_html(source: str) -> str:
             raise ValueError("unsupported MathML element")
         if depth and (tag == "math" or node.attrib):
             raise ValueError("unsupported nested MathML attributes or root")
+        if (tag in ("mtr", "mtd") and _TABLE_CHILD.get(parent) != tag
+                or parent in _TABLE_CHILD and tag != _TABLE_CHILD[parent]):
+            raise ValueError("invalid MathML table nesting")
         children = list(node)
         if (node.tail or "").strip():
             raise ValueError("unexpected MathML tail text")
@@ -65,7 +69,7 @@ def mathml_fence_html(source: str) -> str:
                 raise ValueError("MathML container requires child elements")
             if tag in _ARITY and len(children) != _ARITY[tag]:
                 raise ValueError("incorrect MathML child count")
-            result.extend(copy(child, depth + 1) for child in children)
+            result.extend(copy(child, depth + 1, tag) for child in children)
         return result
 
     safe = copy(root, 0)

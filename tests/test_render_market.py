@@ -101,6 +101,28 @@ class RenderMarketTests(unittest.TestCase):
             with self.subTest(source=bad[:100]), self.assertRaises(ValueError):
                 mathml_fence_html(bad)
 
+    def test_native_mathml_matrix_preserves_cells_and_rejects_invalid_structure(self):
+        xml = ('<math><mo>(</mo><mtable><mtr><mtd><mn>1</mn></mtd>'
+               '<mtd><mn>2</mn></mtd></mtr><mtr><mtd><mi>α</mi></mtd>'
+               '<mtd><mfrac><mn>3</mn><mn>4</mn></mfrac></mtd></mtr>'
+               '</mtable><mo>)</mo></math>')
+        ns = "{http://www.w3.org/1998/Math/MathML}"
+        root = ET.fromstring(mathml_fence_html(xml))
+        rows = root.findall("./" + ns + "mtable/" + ns + "mtr")
+        self.assertEqual([[list(cell.itertext()) for cell in row] for row in rows],
+                         [[["1"], ["2"]], [["α"], ["3", "4"]]])
+        self.assertTrue(all(row.tag == ns + "mtr" for row in rows))
+        for bad in (
+            '<math><mtr><mtd><mn>1</mn></mtd></mtr></math>',
+            '<math><mtd><mn>1</mn></mtd></math>',
+            '<math><mtable><mn>1</mn></mtable></math>',
+            '<math><mtable><mtr><mn>1</mn></mtr></mtable></math>',
+            '<math><mtable><mtr><mtd onclick="bad()"><mn>1</mn></mtd></mtr></mtable></math>',
+            '<math><mtable><mtr><mtd><script>bad()</script></mtd></mtr></mtable></math>',
+        ):
+            with self.subTest(source=bad), self.assertRaises(ValueError):
+                mathml_fence_html(bad)
+
     def test_interactive_is_explicit_and_scoped_to_one_document(self):
         with self.assertRaisesRegex(ValueError, "requires a DRAgoWing provider"):
             market.fence_renderers(interactive=True)
