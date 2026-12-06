@@ -12378,6 +12378,9 @@ class SourcePanelBrowserTests(unittest.TestCase):
 # Chromium smoke: jsDelivr plotly.js loads and renders a figure spec.
 
 class PlotlyBrowserTests(unittest.TestCase):
+    TITLE = 'jsDelivr Plotly 日本語ABC123'
+    X_LABELS = ['申請A01', '審査B02']
+
     @classmethod
     def setUpClass(cls):
         cls.raw = ui.fetch_plotly_js()
@@ -12388,12 +12391,19 @@ class PlotlyBrowserTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.browser.close()  # the shared driver stops at exit
 
-    def page_for(self, raw, *, fail=False):
-        page = self.browser.new_page()
+    def page_for(self, raw, *, fail=False, width=1280, theme='github-like'):
+        page = self.browser.new_page(viewport={'width': width, 'height': 600})
         self.addCleanup(page.close)
+        ink = '#1f2328' if theme == 'github-like' else '#d1f7c4'
         spec = {'data': [{'type': 'scatter', 'x': [1, 2], 'y': [3, 4], 'mode': 'markers'}],
-                'layout': {'title': {'text': 'jsDelivr Plotly'}, 'width': 400, 'height': 300}}
+                'layout': {'title': {'text': self.TITLE, 'font': {'size': 16}},
+                           'width': min(400, width - 32), 'height': 300,
+                           'font': {'size': 14, 'color': ink},
+                           'paper_bgcolor': 'rgba(0,0,0,0)', 'plot_bgcolor': 'rgba(0,0,0,0)',
+                           'margin': {'l': 50, 'r': 25, 't': 60, 'b': 50},
+                           'xaxis': {'tickmode': 'array', 'tickvals': [1, 2], 'ticktext': self.X_LABELS}}}
         document = ui.render_document(trusted_html=ui.plotly_figure(spec, height=None),
+                                      theme=theme, css=ui.core_css(theme),
                                       remote_scripts=ui.remote_scripts('plotly.js'))
         def serve(route):
             if route.request.url == 'https://plotly-test.invalid/':
@@ -12416,13 +12426,71 @@ class PlotlyBrowserTests(unittest.TestCase):
         self.assertNotRegex(ui.PLOTLY_JS_URL, r"@[0-9]")
 
     def test_cdn_bundle_renders_json(self):
-        page = self.page_for(self.raw)
-        page.wait_for_selector('#plot .point')
-        version = page.evaluate('Plotly.version')
-        self.assertIsInstance(version, str)
-        self.assertRegex(version, r'^\d+\.\d+\.\d+')
-        self.assertEqual(page.locator('#plot .point').count(), 2)
-        self.assertIn('jsDelivr Plotly', page.locator('#plot .gtitle').text_content())
+        from btklib.svg_text import observe_svg_text
+
+        evidence = Path('build/gradio-dom/plotly-svg-text.json')
+        evidence.parent.mkdir(parents=True, exist_ok=True)
+        report = {'browser': self.browser.version, 'complete': False, 'cases': []}
+
+        def save():
+            evidence.write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+
+        save()
+        for theme in ('github-like', 'modern'):
+            for width in (320, 1280):
+                with self.subTest(theme=theme, width=width):
+                    case = {'theme': theme, 'width': width, 'complete': False, 'observations': []}
+                    report['cases'].append(case)
+                    save()
+                    page = self.page_for(self.raw, width=width, theme=theme)
+                    page.wait_for_selector('#plot .point')
+                    page.evaluate('document.fonts.ready')
+                    version = page.evaluate('Plotly.version')
+                    case['plotly_version'] = version
+                    self.assertIsInstance(version, str)
+                    self.assertRegex(version, r'^\d+\.\d+\.\d+')
+                    self.assertEqual(page.locator('#plot .point').count(), 2)
+                    self.assertEqual(page.locator('#plot .gtitle').text_content(), self.TITLE)
+                    self.assertEqual(page.locator('#plot .xtick text').all_text_contents(), self.X_LABELS)
+                    data = page.locator('#plot').evaluate('e => e.data')
+                    case['data'] = data
+                    labels = page.locator('#plot .gtitle, #plot .xtick text, #plot .ytick text')
+
+                    def observe(phase):
+                        # Plotly's SVG layers are transparent over PSWB's opaque panel.
+                        # BTK owns transformed text/paint; this consumer owns expected labels and data.
+                        result = observe_svg_text(labels, background_selector='#plot',
+                                                  minimum_css_px=12, minimum_contrast=4.5)
+                        case['observations'].append({'phase': phase, **result})
+                        save()  # Keep measured failures before assertions interrupt the case.
+                        return result
+
+                    baseline = observe('baseline')
+                    self.assertEqual(baseline['status'], 'pass', baseline)
+                    self.assertGreaterEqual(baseline['count'], 4, baseline)
+                    title = page.locator('#plot .gtitle')
+                    style = title.get_attribute('style')
+                    for property_name, value, failure in (
+                        ('font-size', '1px', 'font_css_px'),
+                        ('fill-opacity', '0.01', 'contrast_ratio'),
+                    ):
+                        try:
+                            title.evaluate('(e, args) => e.style.setProperty(...args)', [property_name, value])
+                            broken = observe(property_name)
+                            self.assertEqual(broken['status'], 'fail', broken)
+                            self.assertTrue(any(failure in item['failed'] for item in broken['items']), broken)
+                        finally:
+                            title.evaluate('(e, style) => style === null ? e.removeAttribute("style") : e.setAttribute("style", style)', style)
+                            restored = observe('restored-' + property_name)
+                        self.assertEqual(restored['status'], 'pass', restored)
+                        self.assertEqual([item['label'] for item in restored['items']],
+                                         [item['label'] for item in baseline['items']])
+                    self.assertEqual(page.locator('#plot').evaluate('e => e.data'), data)
+                    self.assertEqual(page.locator('#plot .point').count(), 2)
+                    case['complete'] = True
+                    save()
+        report['complete'] = len(report['cases']) == 4 and all(case['complete'] for case in report['cases'])
+        save()
 
     def test_cdn_failure_cannot_run_plotly(self):
         page = self.page_for(self.raw, fail=True)
