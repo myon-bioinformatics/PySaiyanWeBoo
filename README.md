@@ -487,7 +487,7 @@ GitHub Actions captures Chromium screenshots at two explicit v1 viewports:
 - `desktop-1440x900`
 - `mobile-390x844`
 
-Screenshot filenames follow `pswb-<viewport-name>.png`. New viewport or locale variants should extend the descriptive suffix rather than replace the existing names, for example `web-ui-tablet-768x1024.png` or `pswb-mobile-390x844-ja.png`.
+Screenshot filenames follow `pswb-<viewport-name>.png`. New viewport or locale variants should extend the descriptive suffix rather than replace the existing names, for example `pswb-tablet-768x1024.png` or `pswb-mobile-390x844-ja.png`.
 
 The first phase intentionally treats screenshots as observable test evidence rather than a pixel-perfect blocking regression test.
 
