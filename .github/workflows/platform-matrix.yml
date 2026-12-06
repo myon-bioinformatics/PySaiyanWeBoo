@@ -3,7 +3,7 @@ name: Platform matrix
 # Where the pages are tried on other engines and emulated devices (Linux runners; the lab for Firefox and WebKit).
 #
 # Layer 1 (the rules are the same everywhere) is proved by the parity tests: Python is the reference, the page's JavaScript must give identical answers.
-# Layer 2 (the page works in this engine) is the photo studio's and clipboard loops' page tests plus browser-test-kit's probe: key elements fit the screen at several widths without
+# Layer 2 (the page works in this engine) is the photo studio's and clipboard loops' page tests plus BrowserTestKit's probe: key elements fit the screen at several widths without
 # overflow, overlap or clipping, and a real click (a tap on touch profiles) changes what the page promises.
 # Layer 3 (a real device) is NOT run here. Pixel and iPhone profiles are emulation, and Playwright's WebKit is not Safari: iOS Safari (HEIC, camera, Share, download)
 # stays "not verified" until the page's "Check this browser" JSON is kept from a device.
@@ -70,12 +70,12 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - name: Check out pinned browser-test-kit (the platform probe)
+      - name: Check out pinned BrowserTestKit (the platform probe)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: myon-bioinformatics/BrowserTestKit
           ref: e787027a0a8e5dc952ec99184b1ee0b1ed923653
-          path: .browser-test-kit
+          path: .browsertestkit
           persist-credentials: false
       - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
         with:
@@ -110,7 +110,7 @@ jobs:
         id: newdebs
         if: matrix.browser != 'chromium'
         timeout-minutes: 20
-        run: uv run --locked --group gradio python .browser-test-kit/scripts/ci_checks.py install-playwright-deps --runner python --archives "$HOME/debs" --browsers "${{ matrix.browser }}"
+        run: uv run --locked --group gradio python .browsertestkit/scripts/ci_checks.py install-playwright-deps --runner python --archives "$HOME/debs" --browsers "${{ matrix.browser }}"
       - name: Install Firefox or WebKit
         if: matrix.browser != 'chromium'
         timeout-minutes: 20
@@ -129,7 +129,7 @@ jobs:
         run: python3 -S scripts/ci_checks.py platform-tests
       - name: Build the example pages
         run: python3 -S pysaiyanweboo.py --site build/site
-      - name: browser-test-kit probe (layout at several widths and a real click, per page)
+      - name: BrowserTestKit probe (layout at several widths and a real click, per page)
         env:
           PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/tests
           BROWSER: ${{ matrix.browser }}
@@ -138,7 +138,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: platform-web-ui-${{ matrix.browser }}-${{ matrix.profile }}
+          name: platform-pswb-${{ matrix.browser }}-${{ matrix.profile }}
           path: build/platform
           if-no-files-found: error
           retention-days: 30
@@ -153,31 +153,31 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - name: Check out pinned browser-test-kit (merge and render)
+      - name: Check out pinned BrowserTestKit (merge and render)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: myon-bioinformatics/BrowserTestKit
           ref: e787027a0a8e5dc952ec99184b1ee0b1ed923653
-          path: .browser-test-kit
+          path: .browsertestkit
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: platform-web-ui-*
+          pattern: platform-pswb-*
           path: collected
       - name: Merge the existing BrowserTestKit records
         env:
-          PYTHONPATH: ${{ github.workspace }}/.browser-test-kit
+          PYTHONPATH: ${{ github.workspace }}/.browsertestkit
         run: python3 -S -m btklib.platform_probe merge collected --out matrix/dataset.json
       - name: Render the existing BrowserTestKit matrix
         env:
-          PYTHONPATH: ${{ github.workspace }}/.browser-test-kit
+          PYTHONPATH: ${{ github.workspace }}/.browsertestkit
         run: python3 -S -m btklib.platform_probe render matrix/dataset.json --out matrix/index.html
       - name: Preserve the browser evidence and summary
         run: python3 -S scripts/ci_checks.py platform-report
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: platform-web-ui-matrix
+          name: platform-pswb-matrix
           path: matrix
           if-no-files-found: error
           retention-days: 30

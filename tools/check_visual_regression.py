@@ -11,7 +11,7 @@ import argparse, hashlib, json, struct, sys, zlib
 from pathlib import Path
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
-DEFAULT_PATTERN = "web-ui-*.png"
+DEFAULT_PATTERN = "pswb-*.png"
 
 
 def png_size(path: Path, *, data: bytes | None = None) -> tuple[int, int]:

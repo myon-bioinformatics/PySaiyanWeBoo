@@ -102,7 +102,7 @@ class CanonicalCI(unittest.TestCase):
         smoke = (workflows / 'ui-smoke.yml').read_text(encoding='utf-8')
         for command in ('capture-ui', 'seal-ui', 'check-ui', 'probe-ui'):
             self.assertIn('scripts/ci_checks.py ' + command, smoke)
-        self.assertIn('path: screenshot-evidence/web-ui-*.png', smoke)
+        self.assertIn('path: screenshot-evidence/pswb-*.png', smoke)
         studio = (workflows / 'successor-studios.yml').read_text(encoding='utf-8')
         self.assertIn('nano_apt.py --list ci/apt-audio.txt --install --strict', studio)
         self.assertIn('pactl load-module module-native-protocol-tcp listen=127.0.0.1', studio)

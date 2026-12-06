@@ -15,7 +15,7 @@ def load(name, path):
 
 
 def test_gradio_dom(monkeypatch):
-    btk = ROOT / '.browser-test-kit-dom'  # the pinned BrowserTestKit checkout gradio-dom.yml makes
+    btk = ROOT / '.browsertestkit-dom'  # the pinned BrowserTestKit checkout gradio-dom.yml makes
     if not btk.is_dir() or importlib.util.find_spec('gradio') is None:
         pytest.skip('optional Gradio lane (gradio-dom.yml)')
     monkeypatch.setenv('GRADIO_ANALYTICS_ENABLED', 'False')

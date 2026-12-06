@@ -1026,18 +1026,18 @@ class VisualRegressionTest(unittest.TestCase):
     def test_candidate_mode_allows_missing_baseline(self):
         with tempfile.TemporaryDirectory() as root:
             root_path = Path(root)
-            (root_path / "web-ui-contract.png").write_bytes(_png())
+            (root_path / "pswb-contract.png").write_bytes(_png())
             self.assertEqual(compare(root_path, root_path / "baseline", False), 0)
 
     def test_enforcement_mode_rejects_missing_baseline(self):
         with tempfile.TemporaryDirectory() as root:
             root_path = Path(root)
-            (root_path / "web-ui-contract.png").write_bytes(_png())
+            (root_path / "pswb-contract.png").write_bytes(_png())
             self.assertEqual(compare(root_path, root_path / "baseline", True), 1)
 
     def test_comparison_reads_each_png_once(self):
         with tempfile.TemporaryDirectory() as root:
-            candidate = Path(root) / "web-ui-contract.png"
+            candidate = Path(root) / "pswb-contract.png"
             baseline = Path(root) / "baseline"
             baseline.mkdir()
             original = rgb_png(2, 3, (4, 5, 6))
@@ -1058,8 +1058,8 @@ class VisualRegressionTest(unittest.TestCase):
             root_path = Path(root)
             baseline = root_path / "baseline"
             baseline.mkdir()
-            contract = root_path / "web-ui-contract-v1.png"
-            gallery = root_path / "web-ui-gallery.png"
+            contract = root_path / "pswb-contract-v1.png"
+            gallery = root_path / "pswb-gallery.png"
             contract.write_bytes(_png(2, 3))
             gallery.write_bytes(_png(4, 5))
             (baseline / contract.name).write_bytes(contract.read_bytes())
@@ -1069,7 +1069,7 @@ class VisualRegressionTest(unittest.TestCase):
                     root_path,
                     baseline,
                     True,
-                    pattern="web-ui-contract-*.png",
+                    pattern="pswb-contract-*.png",
                 ),
                 0,
             )

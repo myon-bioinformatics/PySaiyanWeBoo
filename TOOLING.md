@@ -230,7 +230,7 @@ may also receive baselines, but the frozen contract fixture has priority.
 
 ### Candidate selection
 
-The default checker pattern is `web-ui-*.png`, meaning every deterministic
+The default checker pattern is `pswb-*.png`, meaning every deterministic
 screenshot produced by the current CI lane is visible in the candidate report.
 
 Enforcement may be rolled out more narrowly with `--pattern`, for example:
@@ -238,7 +238,7 @@ Enforcement may be rolled out more narrowly with `--pattern`, for example:
 ```sh
 python tools/check_visual_regression.py \
   --candidate-dir . \
-  --pattern "web-ui-contract-*.png" \
+  --pattern "pswb-contract-*.png" \
   --require-baseline
 ```
 

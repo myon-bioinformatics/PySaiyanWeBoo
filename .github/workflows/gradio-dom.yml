@@ -40,8 +40,8 @@ jobs:
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'gradio') || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'module-diff') || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
         with:
           repository: myon-bioinformatics/BrowserTestKit
-          ref: e787027a0a8e5dc952ec99184b1ee0b1ed923653
-          path: .browser-test-kit-dom
+          ref: 006d4b4cb595af3c8c0b78c2bd5a1e662dd5f9db
+          path: .browsertestkit-dom
           persist-credentials: false
       - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
         with:
@@ -62,7 +62,7 @@ jobs:
       - name: Pages in Chromium (controls, layout presets, route table and source panel offline and over HTTP, jsDelivr Plotly)
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
         env:
-          PYTHONPATH: ${{ github.workspace }}/.browser-test-kit-dom
+          PYTHONPATH: ${{ github.workspace }}/.browsertestkit-dom
         run: uv run --locked --group gradio python tests/integration/pages_browser.py -v
       - name: Pylab restoration through real Chromium BFCache
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
@@ -70,14 +70,17 @@ jobs:
       - name: Pylab recovery and post-GC retention across 60 real Pyodide cycles
         if: ${{ !cancelled() && (needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')) }}
         run: uv run --locked --group gradio python tests/integration/pylab_retention.py
+      - name: Stage pinned BlueProbe observer for the existing browser contract
+        if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'module-diff')
+        run: python -S scripts/ci_checks.py stage-browser-observer
       - name: Compare inline and hosted modules in Chromium
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'module-diff')
         run: uv run --locked ${{ env.PSWB_BROWSER_DEPS }} python tests/integration/hosted_modules_browser.py -v
-      - name: Compare Gradio DOM with shared extraction (the test finds .browser-test-kit-dom and writes build/gradio-dom)
+      - name: Compare Gradio DOM with shared extraction (the test finds .browsertestkit-dom and writes build/gradio-dom)
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'gradio')
         run: uv run --group gradio pytest -v tests/integration/test_gradio_dom.py --junitxml=build/gradio-dom/junit.xml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always() && (needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'gradio') || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages'))
+        if: always() && (needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'gradio') || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages') || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'module-diff'))
         with:
           name: gradio-dom-evidence
           path: build/gradio-dom
