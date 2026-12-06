@@ -8,6 +8,7 @@ from __future__ import annotations
 from itertools import count
 
 import pysaiyanweboo as ui
+from .html import tag, trusted_html
 from .mathml import mathml_fence_html
 
 
@@ -61,15 +62,14 @@ def render_document(source, *, markdown, ascii_artist=None, dragowing=None,
 
     body = ""
     if cards:
-        body = '<div class="ui-grid">' + "".join(
-            ui.card(title=heading, trusted_html=fragment(text)) for heading, text in cards
-        ) + "</div>"
+        body = tag("div", *(trusted_html(ui.card(title=heading, trusted_html=fragment(text)))
+                            for heading, text in cards), attrs={"class": "ui-grid"})
     body += fragment(source)
     css = ui.core_css(theme) + ui.page_fragment_css(body)
     if ascii_artist is not None:
         css += ascii_artist.flow_fragment_css(theme=theme)
     return ui.render_document(
         title=title, theme=theme, css=css,
-        trusted_html='<main class="ui-page">' + body + "</main>",
+        trusted_html=tag("main", trusted_html(body), attrs={"class": "ui-page"}),
         remote_scripts=ui.remote_scripts("plotly.js") if interactive else (),
     )

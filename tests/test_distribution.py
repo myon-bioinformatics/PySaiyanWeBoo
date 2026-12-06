@@ -25,6 +25,8 @@ FORBIDDEN = (
     ".github/*", "ci/*", "render_market.py", "rich_markdown.py",
     "*/__pycache__/*", "*.pyc",
 )
+# Independent of the concurrently added Tone.js allowlist entry.
+LIBRARY_PATHS += ("pswlib/html.py",)
 
 
 @pytest.mark.skipif(os.environ.get("PSWB_DISTRIBUTION_CHECK") != "1",
@@ -147,6 +149,9 @@ assert '<div class="ui-grid">' in page and '確認 &lt;fixture&gt;' in page
 assert "配布検査 &lt;fixture&gt;" in body
 assert "<mfrac><mn>1</mn><mn>2</mn></mfrac>" in body
 assert body in page and "<script" not in page
+from pswlib import html as html_authoring
+assert Path(html_authoring.__file__).resolve() == base / "pswlib/html.py"
+assert html_authoring.tag("x-test", "A < B") == "<x-test>A &lt; B</x-test>"
 print(json.dumps({
     "body": hashlib.sha256(body.encode("utf-8")).hexdigest(),
     "page": hashlib.sha256(page.encode("utf-8")).hexdigest(),
