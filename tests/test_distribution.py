@@ -2,7 +2,9 @@
 import json
 import os
 import sys
+import tarfile
 import zipfile
+from email.parser import BytesParser
 from pathlib import Path
 
 import pytest
@@ -19,7 +21,8 @@ AUDIT_PIN = (
 LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market.py")
 FORBIDDEN = (
     "tests/*", "docs/*", "examples/*", "reports/*", "build/*",
-    "scripts/*", "tools/*", "render_market.py", "rich_markdown.py",
+    "scripts/*", "tools/*", "vendor/*", "contract/*", "workbench/*",
+    ".github/*", "ci/*", "render_market.py", "rich_markdown.py",
     "*/__pycache__/*", "*.pyc",
 )
 
@@ -50,12 +53,22 @@ def test_built_distribution_outside_checkout(tmp_path):
     wheel, = dist.glob("*.whl")
     sdist, = dist.glob("*.tar.gz")
 
+    def payload_contract(artifact, required):
+        # CCCC owns archive observation. PSWB owns the exact runtime file
+        # allowlist, so a newly added module needs an explicit distribution decision.
+        receipt = audit(artifact, required=required, forbidden=FORBIDDEN)
+        extra_python = sorted(
+            path for path in receipt["members"]
+            if path.endswith((".py", ".pyi")) and path not in LIBRARY_PATHS
+        )
+        return receipt, extra_python
+
     for archive, required in (
         (wheel, LIBRARY_PATHS),
         (sdist, (*LIBRARY_PATHS, "pyproject.toml", "LICENSE")),
     ):
-        report = audit(archive, required=required, forbidden=FORBIDDEN)
-        assert report["passed"], report
+        report, extra_python = payload_contract(archive, required)
+        assert report["passed"] and not extra_python, (report, extra_python)
 
     # Byte equality is deliberately separate from CCCC's path inventory.
     with zipfile.ZipFile(wheel) as archive:
@@ -64,6 +77,35 @@ def test_built_distribution_outside_checkout(tmp_path):
         assert any(name.endswith(".dist-info/licenses/LICENSE")
                    or name.endswith(".dist-info/LICENSE")
                    for name in archive.namelist())
+        metadata, = (name for name in archive.namelist()
+                     if name.endswith(".dist-info/METADATA"))
+        assert not BytesParser().parsebytes(archive.read(metadata)).get_all("Requires-Dist")
+
+    with tarfile.open(sdist, "r:gz") as archive:
+        # The canonical inventory already validated a single enclosing root.
+        prefix = archive.getnames()[0].split("/", 1)[0]
+        for path in (*LIBRARY_PATHS, "pyproject.toml", "LICENSE"):
+            with archive.extractfile(f"{prefix}/{path}") as member:
+                assert member.read() == (ROOT / path).read_bytes(), path
+
+    # Deliberate name mutation on a disposable copy of the real wheel. This
+    # checks the same consumer contract, never installs the invalid archive,
+    # and makes no claim that the unchanged RECORD authenticates the mutation.
+    mutant = tmp_path / "distribution-mutant.whl"
+    with zipfile.ZipFile(wheel) as source, zipfile.ZipFile(
+        mutant, "w", compression=zipfile.ZIP_DEFLATED
+    ) as changed:
+        for info in source.infolist():
+            name = ("render_market.py" if info.filename == "pswlib/render_market.py"
+                    else info.filename)
+            changed.writestr(name, source.read(info))
+        changed.writestr("pswlib/unapproved_probe.py", b"# synthetic negative input\\n")
+        changed.writestr("examples/unapproved_probe.md", b"synthetic negative input\\n")
+    report, extra_python = payload_contract(mutant, LIBRARY_PATHS)
+    assert not report["passed"]
+    assert report["missing"] == ["pswlib/render_market.py"]
+    assert report["unexpected"] == ["examples/unapproved_probe.md", "render_market.py"]
+    assert extra_python == ["pswlib/unapproved_probe.py", "render_market.py"]
 
     target = tmp_path / "installed"
     run("uv", "pip", "install", "--python", sys.executable,
