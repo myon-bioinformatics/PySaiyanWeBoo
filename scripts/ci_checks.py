@@ -47,6 +47,15 @@ RENDER_MARKET_PINS = (
     ("PythDRagoras", "b09e47688f9b2678835dfd485ef065e7cd071e14", "pythlib/matrix_factors.py", "b558ba373f8de8714740793291346ee7315c04ed"),
     ("TalkCompress", "7fabad65dbb48125515a92a2984b948e518c4245", "RulePeerCodec/numeric_rows.py", "f6bc58a01599d2d3887644ee6f2f4b408fd291da"),
     ("CaChereCyCle", "fef40f5bdf613baa831e4c1ffb421be01b43f51e", "cacherecycle.py", "8ae404d3ec14010fc00237f0b47cf1f383b079d8"),
+    ("TopOntoLogy", "3f4e4573f5bda9b71d634d4ea5aa8613477cf656", "topontology.py", "c52fc025857740113bfa7cad45a0c6d7c79521ec"),
+    ("TopOntoLogy", "3f4e4573f5bda9b71d634d4ea5aa8613477cf656", "topolib/__init__.py", "dd9061fcc304a806bf06b5a8ba4bf2860801fdab"),
+    ("TopOntoLogy", "3f4e4573f5bda9b71d634d4ea5aa8613477cf656", "topolib/onto_path.py", "922ecd19e3f8a43ff36415b51fac53c81c0b3958"),
+    ("TopOntoLogy", "3f4e4573f5bda9b71d634d4ea5aa8613477cf656", "topolib/checkout-roots.json", "bfe28a1413fb6ece66c50299779588c62f44ee9d"),
+    ("TaxOntOy", "4a8f0b372e067783744c95c2005f252685315018", "otl-relations.json", "7d49a5c4600642a8604f143c0c4e154298a210cc"),
+    ("ONTO", "ad55d69334c8b1c5363a34eb8d335fdecf26d782", "ontolib/__init__.py", "1140176650a53f54d0536dcdb70cc457b8e09b28"),
+    ("ONTO", "ad55d69334c8b1c5363a34eb8d335fdecf26d782", "ontolib/knowledgegraph.py", "1c1f85a574f7b757d00d8e413f44642094f5b0b0"),
+    ("OnTautoLogy", "f7f75928f6ae0e631ecce0bfa80cb2f5ab1e4b34", "tautolib/__init__.py", "ae7d74ce7f9fd4d8c5cf84a17ecf1729aa0315b0"),
+    ("OnTautoLogy", "f7f75928f6ae0e631ecce0bfa80cb2f5ab1e4b34", "tautolib/ontautology_graphs.py", "352123482caa2d123023e0fdd70348c994afc221"),
 )
 
 
@@ -86,8 +95,14 @@ def render_market():
         for version in ("3.12", "3.15"):
             destination = evidence / f"python-{version}.json"
             destination.unlink(missing_ok=True)
-            for suffix in ("json", "html"):
-                (evidence / f"assets-python-{version}.{suffix}").unlink(missing_ok=True)
+            artifact_names = (
+                f"assets-python-{version}.json", f"assets-python-{version}.html",
+                f"topology-python-{version}.json",
+                f"topology-python-{version}-modern.html",
+                f"topology-python-{version}-github-like.html",
+            )
+            for name in artifact_names:
+                (evidence / name).unlink(missing_ok=True)
             env = dict(os.environ, RENDER_MARKET_SOURCE_ROOT=str(sources),
                        RENDER_MARKET_EVIDENCE_DIR=str(evidence),
                        RENDER_MARKET_EXPECTED_PYTHON=version)
@@ -99,17 +114,18 @@ def render_market():
             )
             if not destination.is_file() or not destination.stat().st_size:
                 raise ValueError(f"missing runtime evidence: {destination}")
-            for suffix in ("json", "html"):
-                artifact = evidence / f"assets-python-{version}.{suffix}"
+            for name in artifact_names:
+                artifact = evidence / name
                 if not artifact.is_file() or not artifact.stat().st_size:
-                    raise ValueError(f"missing asset observation evidence: {artifact}")
-        left, right = (
-            json.loads((evidence / f"assets-python-{version}.json").read_text(encoding="utf-8"))
-            for version in ("3.12", "3.15")
-        )
+                    raise ValueError(f"missing RenderMarket evidence: {artifact}")
         # Exact semantic parity, never equality of machine-dependent timings.
-        if left["contract"] != right["contract"]:
-            raise ValueError("asset observation contract differs across Python versions")
+        for kind in ("assets", "topology"):
+            left, right = (
+                json.loads((evidence / f"{kind}-python-{version}.json").read_text(encoding="utf-8"))
+                for version in ("3.12", "3.15")
+            )
+            if left["contract"] != right["contract"]:
+                raise ValueError(f"{kind} contract differs across Python versions")
 
 
 

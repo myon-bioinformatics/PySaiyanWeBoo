@@ -142,7 +142,8 @@ source = "# Distribution\n\n" + md.code_block(
     json.dumps(blocks, ensure_ascii=False), "pswb-blocks") + "\n" + md.code_block(
     "<math><mfrac><mn>1</mn><mn>2</mn></mfrac></math>", "mathml")
 body = md.markdown_to_html(source, fence_renderers=market.fence_renderers())
-page = market.render_document(source, markdown=md)
+page = market.render_document(source, markdown=md, cards=[('確認 <fixture>', '# Summary')])
+assert '<div class="ui-grid">' in page and '確認 &lt;fixture&gt;' in page
 assert "配布検査 &lt;fixture&gt;" in body
 assert "<mfrac><mn>1</mn><mn>2</mn></mfrac>" in body
 assert body in page and "<script" not in page

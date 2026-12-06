@@ -58,6 +58,25 @@ existing Plotly script and 3D graph; it needs that browser runtime. A plain
 Markdown viewer displays custom fences as code. A supported renderer must be
 explicitly registered by the host.
 
+## Compare independent graph records
+
+The optional `cards=[(title, markdown_source), ...]` argument to
+`render_document()` accepts up to eight cards. It reuses PSWB's existing
+responsive `ui-grid` and `card`; card titles are escaped, bodies go through the
+same Markdown provider, and the normal source follows the cards. All fragments
+share a single renderer registration, so interactive figure IDs remain unique.
+
+The existing CI combines the SHA-verified TaxOntOy relation table, TopOntoLogy
+summary, ONTO and OnTautoLogy graph APIs, DRAgoWing graph/SVG renderer, Markdown
+and native MathML. Two synthetic graphs (diamond and directed cycle) both have
+independent cycle count 1, but only the latter has a directed hierarchy cycle.
+The producer's actual report determines the displayed status and colors;
+RenderMarket does not classify or calculate topology. The integration checks
+original node IDs, edge order, directed arrows, actual SVG paths/markers,
+MathML structure and both themes. It publishes topology JSON and HTML for
+Python 3.12 and 3.15 to the existing runtime evidence artifact and verifies
+semantic parity. No browser-pixel equivalence or live CI topology is claimed.
+
 ## Native display mathematics and composed diagrams
 
 Use a `mathml` fence with a single `math` root, e.g. `<math><mfrac><mn>1</mn><mn>2</mn></mfrac></math>`.

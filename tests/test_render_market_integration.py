@@ -248,6 +248,147 @@ print(json.dumps({"schema": "pswb-asset-observation/1",
             )
             (directory / f"assets-python-{version}.html").write_text(chart, encoding="utf-8")
 
+    def test_taxonomy_topology_comparison(self):
+        """Produce real topology summaries and render the same original edges."""
+        code = r'''
+import base64, hashlib, json, os, sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+root, staged = map(Path, sys.argv[1:])
+sys.path[:0] = [str(root), *(str(staged / name) for name in
+                            ("TopOntoLogy", "DRAgoWing", "markdown", "BlueProbe"))]
+os.environ.update(ONTO_ROOT=str(staged / "ONTO"), OTL_ROOT=str(staged / "OnTautoLogy"))
+import topontology as topology
+from ontolib import knowledgegraph
+from tautolib import ontautology_graphs
+import dragowing as dw
+import markdown as md
+import blueprobe
+from pswlib import render_market as market
+
+providers = {
+    topology: staged / "TopOntoLogy/topontology.py",
+    knowledgegraph: staged / "ONTO/ontolib/knowledgegraph.py",
+    ontautology_graphs: staged / "OnTautoLogy/tautolib/ontautology_graphs.py",
+    dw: staged / "DRAgoWing/dragowing.py",
+    md: staged / "markdown/markdown.py",
+    blueprobe: staged / "BlueProbe/blueprobe.py",
+    market: root / "pswlib/render_market.py",
+}
+for module, path in providers.items():
+    assert Path(module.__file__).resolve() == path
+table_path = staged / "TaxOntOy/otl-relations.json"
+table = json.loads(table_path.read_text(encoding="utf-8"))
+assert table["concepts"]["narrower"] == "hierarchy"
+assert table["direction"]["narrower"] == "forward"
+
+# Synthetic topology, not CI timing or a claim about real repository structure.
+fixtures = (
+    ("正常な多重階層", ["A", "B", "C", "D"],
+     [("A", "B"), ("A", "C"), ("B", "D"), ("C", "D")],
+     {"A": [0, 1], "B": [-1, 0], "C": [1, 0], "D": [0, -1]}, False),
+    ("矛盾する階層", ["A", "B", "D"],
+     [("A", "B"), ("B", "D"), ("D", "A")],
+     {"A": [0, 1], "B": [-1, 0], "D": [0, -1]}, True),
+)
+cards, contract = [], []
+for heading, nodes, edges, positions, expect_cycle in fixtures:
+    graph = {"nodes": [{"id": node} for node in nodes],
+             "edges": [{"source": a, "kind": "narrower", "target": b} for a, b in edges]}
+    row = topology.summarize(graph, table["concepts"],
+                             directions=table["direction"])["classes"]["hierarchy"]
+    cyclic = row["order_cycle"] is not None
+    assert cyclic == expect_cycle
+    assert row["incident_nodes"] == len(nodes) and row["edges"] == len(edges)
+    assert row["weakly_connected_components"] == {"count": 1, "sizes": [len(nodes)]}
+    assert row["independent_cycles"] == row["cycle_basis"]["independent_cycles"] == 1
+    assert row["depth"] == (None if cyclic else 2)
+    assert row["multiple_sources"] == ([] if cyclic else ["D"])
+    if cyclic:
+        assert row["order_cycle"][0] == row["order_cycle"][-1]
+        assert set(zip(row["order_cycle"], row["order_cycle"][1:])) == set(edges)
+    color = "#c64b4b" if cyclic else "#579b78"
+    status = "有向循環あり" if cyclic else "有向循環なし"
+    args = dict(nodes=nodes, edges=edges, positions=positions, directed=True,
+                node_colors=[color]*len(nodes), edge_colors=[color]*len(edges))
+    # DRAgoWing supplies the figure spec and its canonical Markdown transport.
+    spec = dw.graph_figure(**args)
+    line, markers = spec["data"]
+    assert line["meta"]["edges"] == [list(edge) for edge in edges]
+    assert line["meta"]["edge_indices"] == list(range(len(edges)))
+    assert line["x"].count(None) == 2*len(edges)  # path and arrow per edge
+    assert markers["ids"] == nodes
+    assert markers["marker"]["color"] == [color]*len(nodes)
+    source = "\n\n".join((dw.figure_markdown("graph", **args), "**" + status + "**",
+        f"E={row['edges']} / V={row['incident_nodes']} / "
+        f"C={row['weakly_connected_components']['count']} / β₁={row['independent_cycles']}"))
+    cards.append((heading, source))
+    contract.append({"graph": graph, "hierarchy": row, "status": status, "color": color})
+
+footer = "\n\n".join((
+    "## 独立閉路数",
+    md.code_block("<math><msub><mi>β</mi><mn>1</mn></msub><mo>=</mo>"
+                  "<mi>E</mi><mo>−</mo><mi>V</mi><mo>+</mo><mi>C</mi></math>", "mathml"),
+    "模式入力を実際の分析APIで評価。独立閉路数が同じでも有向循環の有無は異なる。",
+))
+pages = {}
+ns = "{http://www.w3.org/2000/svg}"
+for theme in ("modern", "github-like"):
+    page = market.render_document(footer, markdown=md, dragowing=dw, cards=cards,
+                                  theme=theme, title="階層と閉路の比較")
+    tree = blueprobe.HtmlTree(page)
+    assert len(tree.css("main .ui-grid")) == 1
+    articles = tree.css("main .ui-grid article.ui-card")
+    images = tree.css("main .ui-grid article.ui-card figure.dragowing-figure img")
+    assert len(articles) == len(images) == 2
+    for article, image, record in zip(articles, images, contract):
+        assert record["status"] in article.text()
+        kind, payload = image.attributes["src"].split(",", 1)
+        assert kind == "data:image/svg+xml;base64"
+        svg = ET.fromstring(base64.b64decode(payload, validate=True))
+        assert svg.tag == ns + "svg"
+        texts = {"".join(node.itertext()) for node in svg.iter(ns + "text")}
+        assert {node["id"] for node in record["graph"]["nodes"]} <= texts
+        color = record["color"]
+        assert sum(n.get("fill") == color for n in svg.iter(ns + "circle")) == record["hierarchy"]["incident_nodes"]
+        assert sum(n.get("stroke") == color for n in svg.iter(ns + "path")) == 2*record["hierarchy"]["edges"]
+    assert len(tree.css("main math msub")) == 1
+    assert [n.text() for n in tree.css("main math mi")] == ["β", "E", "V", "C"]
+    assert [n.text() for n in tree.css("main math mo")] == ["=", "−", "+"]
+    assert not tree.css("script")
+    pages[theme] = page
+print(json.dumps({
+    "schema": "pswb-taxonomy-topology/1",
+    "python": ".".join(map(str, sys.version_info[:2])),
+    "provider_sha256": {module.__name__: hashlib.sha256(path.read_bytes()).hexdigest()
+                        for module, path in providers.items()} |
+                       {"TaxOntOy": hashlib.sha256(table_path.read_bytes()).hexdigest()},
+    "contract": contract, "pages": pages,
+}, ensure_ascii=True))
+'''
+        compile(code, "<render-market-topology>", "exec")
+        result = cli_args.run_cli(
+            "-c", code, str(ROOT), str(Path(SOURCES).resolve()),
+            python_options=("-I", "-S"), cwd=ROOT, timeout=120,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        evidence = json.loads(result.stdout)
+        version = ".".join(map(str, sys.version_info[:2]))
+        self.assertEqual(evidence["schema"], "pswb-taxonomy-topology/1")
+        self.assertEqual(evidence["python"], version)
+        pages = evidence.pop("pages")
+        destination = os.environ.get("RENDER_MARKET_EVIDENCE_DIR")
+        if destination:
+            directory = Path(destination)
+            directory.mkdir(parents=True, exist_ok=True)
+            (directory / f"topology-python-{version}.json").write_text(
+                json.dumps(evidence, ensure_ascii=True, sort_keys=True, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            for theme, page in pages.items():
+                (directory / f"topology-python-{version}-{theme}.html").write_text(page, encoding="utf-8")
+
     def test_existing_renderers_and_verified_temporary_cache(self):
         code = '''
 import base64, hashlib, json, os, sys, tempfile

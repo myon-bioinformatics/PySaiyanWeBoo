@@ -46,6 +46,36 @@ class RenderMarketTests(unittest.TestCase):
         self.assertIn('<main class="ui-page"><p>body</p></main>', page)
         self.assertNotIn("<script", page)
 
+    def test_comparison_cards_delegate_and_escape_headings(self):
+        markdown = SimpleNamespace(markdown_to_html=Mock(
+            side_effect=["<p>first</p>", "<p>second</p>", "<p>footer</p>"]))
+        page = market.render_document("footer", markdown=markdown,
+            cards=[("A < B", "left"), ("B & C", "right")])
+        calls = markdown.markdown_to_html.call_args_list
+        self.assertEqual([call.args[0] for call in calls], ["left", "right", "footer"])
+        self.assertTrue(all(call.kwargs["fence_renderers"] is calls[0].kwargs["fence_renderers"]
+                            for call in calls))
+        self.assertIn('<div class="ui-grid">', page)
+        self.assertIn(ui.card(title="A < B", trusted_html="<p>first</p>"), page)
+        self.assertIn(ui.card(title="B & C", trusted_html="<p>second</p>"), page)
+        self.assertLess(page.index("<p>second</p>"), page.index("<p>footer</p>"))
+        self.assertNotIn("<script", page)
+        for bad in (None, "x", [(" ", "x")], [("a", 1)], [("a",)], [("a", "b")]*9):
+            with self.subTest(cards=bad), self.assertRaises(ValueError):
+                market.render_document("", markdown=markdown, cards=bad)
+        self.assertEqual(markdown.markdown_to_html.call_count, 3)
+
+    def test_comparison_cards_share_interactive_sequence(self):
+        def fragment(source, *, fence_renderers):
+            return fence_renderers["dragowing-figure"](source)
+        markdown = SimpleNamespace(markdown_to_html=fragment)
+        dragowing = SimpleNamespace(figure_fence_spec=Mock(return_value={"data": []}))
+        with patch.object(ui, "plotly_figure", return_value="<div>chart</div>") as plotly:
+            market.render_document("footer", markdown=markdown, dragowing=dragowing,
+                interactive=True, cards=[("A", "one"), ("B", "two")])
+            self.assertEqual([call.kwargs["div_id"] for call in plotly.call_args_list],
+                             ["market-figure-1", "market-figure-2", "market-figure-3"])
+
     def test_native_mathml_subset_and_rejected_markup(self):
         xml = '<math><mfrac><msub><mi>x</mi><mn>1</mn></msub><mn>2</mn></mfrac><mo>&lt;</mo><mn>3</mn></math>'
         root = ET.fromstring(mathml_fence_html(xml))
