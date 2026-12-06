@@ -18,7 +18,7 @@ AUDIT_PIN = (
     "CaChereCyCle", "db6044fbabd2d83337bfdf2e71ab700a2edc62f9",
     "cccclib/distribution.py", "d6288f9fe880a3ab9a43fd3d8fec563f91fd86a1",
 )
-LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market.py", "pswlib/mathml.py")
+LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market.py", "pswlib/mathml.py", "pswlib/tonejs.py")
 FORBIDDEN = (
     "tests/*", "docs/*", "examples/*", "reports/*", "build/*",
     "scripts/*", "tools/*", "vendor/*", "contract/*", "workbench/*",
@@ -124,7 +124,7 @@ import pysaiyanweboo as ui
 assert "pswlib" not in sys.modules and "markdown" not in sys.modules
 assert importlib.util.find_spec("render_market") is None
 from pswlib import render_market as market
-from pswlib import mathml
+from pswlib import mathml, tonejs
 import pswlib
 assert "markdown" not in sys.modules
 for module, relative in (
@@ -132,8 +132,12 @@ for module, relative in (
     (pswlib, "pswlib/__init__.py"),
     (market, "pswlib/render_market.py"),
     (mathml, "pswlib/mathml.py"),
+    (tonejs, "pswlib/tonejs.py"),
 ):
     assert Path(module.__file__).resolve() == base / relative
+audio = tonejs.player_html([tonejs.note("A4", 250000)], id="audio",
+                           module_base="./pswb", tone_module="./tone.js")
+assert "bindPlannedAudio" in audio and "data-tone-plan" in audio
 import markdown as md
 assert Path(md.__file__).resolve() == provider / "markdown.py"
 assert market.fence_renderers() == {"pswb-blocks": ui.page_fence_html, "mathml": mathml.mathml_fence_html}

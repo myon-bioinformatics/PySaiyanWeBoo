@@ -683,6 +683,30 @@ every string escaped and every link relative or HTTPS, with a brand theme (`them
 (`layouts=`). `python -S pysaiyanweboo.py --example page` prints a spec; `--page spec.json [--brand brand.json --layouts
 page-layouts.json]` renders it from the shell or Node, so a report script owns only its data. 🏠 `--repository OWNER/REPO`
 puts the way back first (🏠 portfolio · 🐙 GitHub); `add_back_nav(page, "OWNER/REPO")` gives a page built some other way the same nav.
+### Python-authored Tone.js controls
+
+`pswlib.tonejs` generates the existing player controls from explicit note events:
+
+```python
+from pswlib import tonejs as t
+
+html = t.player_html(
+    [t.note("C4", 250_000), t.note("E4", 250_000, start_us=250_000)],
+    id="melody", module_base="./pswb", tone_module="./tone-studio.min.js",
+    oscillator="triangle", volume_db=-24,
+)
+```
+
+Serve the existing PSWB browser module and an approved local Tone.js bundle at
+the supplied paths. No autoplay; the existing player starts on a play gesture,
+and handles stop/pagehide and audio completion. The Python functions accept
+integer-microsecond note events or the existing Ironmate plan, not a duplicate
+BPM/chord planner. `gate_ratio=1` preserves already articulated durations.
+`score` checks non-overlapping intervals with the existing media contract.
+The existing player owns synthesis, scheduling and clock; no new player or
+audio dependency. Tests use a fake Tone implementation to verify exact
+scheduling and disposal, not device audio or sound quality.
+
 ### RenderMarket: existing UI blocks, not a new renderer
 
 `page_fragment(blocks)` renders the existing static `pswb-page/1` block list
