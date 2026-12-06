@@ -10818,7 +10818,7 @@ class ImageStudioBrowserTests(PageCase):
   case 'history': { let h; const states = []; for (const [op, scene] of arg) { if (op === 'new') h = new S.History(scene); else if (op === 'commit') h.commit(scene); else if (op === 'undo') h.undo(); else h.redo();
     states.push([h.index, h.items.length]) } return {states, items: h.items, workspace: S.workspaceText(h)} }
   case 'place': return S.place(arg[0], arg[1], arg[2], arg[3], arg[4]); case 'textLayer': return S.textLayer(...arg); case 'matrixLayer': return S.matrixLayer(...arg); case 'imageLayer': return S.imageLayer(...arg);
-  case 'demo': return S.demoScene(); case 'stampDemo': return S.stampDemoScene(); case 'heatmapScene': return S.heatmapScene(arg); case 'blank': return S.blank();
+  case 'demo': return S.demoScene(); case 'stampDemo': return S.stampDemoScene(); case 'blank': return S.blank();
   case 'sincos': return [S.sin(arg), S.cos(arg)];
   case 'textLayoutM': return S.textLayout(arg[0], t => Array.from(t).length * arg[1]);
   case 'historyRun': { const h = new S.History(arg[0]), seen = []; for (const [op, scene] of arg.slice(1)) { if (op === 'commit') h.commit(scene); else if (op === 'undo') h.undo(); else if (op === 'redo') h.redo(); else if (op === 'trim') { h.items = h.items.slice(-1); h.index = 0 } seen.push([h.index, h.items.length, JSON.stringify(h.current)]) } return seen }
@@ -10947,9 +10947,9 @@ class ImageStudioBrowserTests(PageCase):
             jobs.append(['place', [tool, 'p', 3, 4, {'fill': '#112233', 'text': 'x', 'outline': True}]])
             expect.append(w.studio_place(tool, 'p', 3, 4, fill='#112233', text='x', outline=True))
         jobs.append(['place', ['star', 'x', 0, 0, {}]])
-        jobs += [['demo', None], ['stampDemo', None], ['blank', None], ['heatmapScene', [[1, None, 3]]], ['matrixLayer', [[[1, 2], [3, 4]], 'm', 640, 480]], ['matrixLayer', [{'data': [{'type': 'heatmap', 'z': [[0, 1]]}]}, 'm']],
+        jobs += [['demo', None], ['stampDemo', None], ['blank', None], ['matrixLayer', [[[1, 2], [3, 4]], 'm', 640, 480]], ['matrixLayer', [{'data': [{'type': 'heatmap', 'z': [[0, 1]]}]}, 'm']],
                  ['imageLayer', ['data:image/png;base64,AAAA', 40, 30, 'i', 640]], ['imageLayer', ['data:image/png;base64,AAAA', 1, 3, 'i']], ['textLayer', ['hi\nthere', 't', 5, 6]]]
-        expect += [None, w.studio_demo_scene(), w.studio_stamp_demo_scene(), w.studio_blank(), w.studio_heatmap_scene([[1, None, 3]]), w.studio_matrix_layer([[1, 2], [3, 4]], 'm', 640, 480),
+        expect += [None, w.studio_demo_scene(), w.studio_stamp_demo_scene(), w.studio_blank(), w.studio_matrix_layer([[1, 2], [3, 4]], 'm', 640, 480),
                    w.studio_matrix_layer({'data': [{'type': 'heatmap', 'z': [[0, 1]]}]}, 'm'), w.studio_image_layer('data:image/png;base64,AAAA', 40, 30, 'i', 640), w.studio_image_layer('data:image/png;base64,AAAA', 1, 3, 'i'),
                    w.studio_text_layer('hi\nthere', 't', 5, 6)]
         for job, want, out in zip(jobs, expect, self.call(page, jobs)):

@@ -8,6 +8,7 @@ from __future__ import annotations
 from itertools import count
 
 import pysaiyanweboo as ui
+from .mathml import mathml_fence_html
 
 
 def fence_renderers(*, ascii_artist=None, dragowing=None, interactive=False):
@@ -19,7 +20,7 @@ def fence_renderers(*, ascii_artist=None, dragowing=None, interactive=False):
     if interactive and dragowing is None:
         raise ValueError("interactive rendering requires a DRAgoWing provider")
 
-    renderers = {"pswb-blocks": ui.page_fence_html}
+    renderers = {"pswb-blocks": ui.page_fence_html, "mathml": mathml_fence_html}
     if ascii_artist is not None:
         renderers["ascii-figure"] = ascii_artist.figure_fence_html
     if dragowing is not None:
@@ -38,17 +39,32 @@ def fence_renderers(*, ascii_artist=None, dragowing=None, interactive=False):
 
 
 def render_document(source, *, markdown, ascii_artist=None, dragowing=None,
-                    theme="github-like", interactive=False, title="RenderMarket"):
+                    theme="github-like", interactive=False, title="RenderMarket", cards=()):
     """Delegate Markdown parsing and provider validation; compose the PSWB host.
 
     Pass canonical provider modules explicitly. Static rendering never enables
     the remote Plotly script. Each invocation has its own renderer state.
+    Optional cards are up to eight (plain title, Markdown source) pairs.
+    Their bodies precede source, in the existing responsive UI grid.
     """
-    body = markdown.markdown_to_html(
-        source, fence_renderers=fence_renderers(
-            ascii_artist=ascii_artist, dragowing=dragowing, interactive=interactive,
-        ),
+    if not isinstance(cards, (list, tuple)) or len(cards) > 8 or any(
+        not isinstance(card, (list, tuple)) or len(card) != 2
+        or not isinstance(card[0], str) or not card[0].strip()
+        or not isinstance(card[1], str) for card in cards
+    ):
+        raise ValueError("cards require up to eight (title, Markdown source) pairs")
+    renderers = fence_renderers(
+        ascii_artist=ascii_artist, dragowing=dragowing, interactive=interactive,
     )
+    def fragment(text):
+        return markdown.markdown_to_html(text, fence_renderers=renderers)
+
+    body = ""
+    if cards:
+        body = '<div class="ui-grid">' + "".join(
+            ui.card(title=heading, trusted_html=fragment(text)) for heading, text in cards
+        ) + "</div>"
+    body += fragment(source)
     css = ui.core_css(theme) + ui.page_fragment_css(body)
     if ascii_artist is not None:
         css += ascii_artist.flow_fragment_css(theme=theme)

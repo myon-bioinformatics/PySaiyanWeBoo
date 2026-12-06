@@ -11,6 +11,7 @@ an illustration of roles, not a measured dependency graph.
 | `ascii-figure` | ascii_artist | existing checklist, card flow, grouped card DAG and number-line/axis renderers via one canonical figure entry |
 | `dragowing-figure` | DRAgoWing | bar, series, matrix, graph/spine |
 | `pswb-blocks` | PySaiyanWeBoo | page blocks, stats, progress, revision, card, details, tabs |
+| `mathml` | PSWB / browser-native MathML | bounded presentation MathML, no TeX parser or JS |
 | Ordinary Markdown | markdown | prose, headings, lists, tables, existing syntax |
 
 `pswlib/render_market.py` is the reusable, optional PSWB composition module. It accepts
@@ -54,9 +55,46 @@ instead use the returned callbacks with its own document wrapper.
 The static page uses DRAgoWing's pinned SVG renderer from its checkout and
 needs no JavaScript. The interactive variant deliberately opts into the
 existing Plotly script and 3D graph; it needs that browser runtime. A plain
-Markdown viewer displays these fenced JSON blocks as code. Existing math
-syntax is not extended into a new typesetting engine. A supported renderer
-must be explicitly registered by the host.
+Markdown viewer displays custom fences as code. A supported renderer must be
+explicitly registered by the host.
+
+## Compare independent graph records
+
+The optional `cards=[(title, markdown_source), ...]` argument to
+`render_document()` accepts up to eight cards. It reuses PSWB's existing
+responsive `ui-grid` and `card`; card titles are escaped, bodies go through the
+same Markdown provider, and the normal source follows the cards. All fragments
+share a single renderer registration, so interactive figure IDs remain unique.
+
+The existing CI combines the SHA-verified TaxOntOy relation table, TopOntoLogy
+summary, ONTO and OnTautoLogy graph APIs, DRAgoWing graph/SVG renderer, Markdown
+and native MathML. Two synthetic graphs (diamond and directed cycle) both have
+independent cycle count 1, but only the latter has a directed hierarchy cycle.
+The producer's actual report determines the displayed status and colors;
+RenderMarket does not classify or calculate topology. The integration checks
+original node IDs, edge order, directed arrows, actual SVG paths/markers,
+MathML structure and both themes. It publishes topology JSON and HTML for
+Python 3.12 and 3.15 to the existing runtime evidence artifact and verifies
+semantic parity. No browser-pixel equivalence or live CI topology is claimed.
+
+## Native display mathematics and composed diagrams
+
+Use a `mathml` fence with a single `math` root, e.g. `<math><mfrac><mn>1</mn><mn>2</mn></mfrac></math>`.
+The browser owns typography; PSWB validates a bounded presentation subset:
+identifiers, numbers, operators, text, rows, fractions, roots, subscripts,
+superscripts and under/over limits. All arbitrary attributes and foreign elements,
+DTD, processing instructions, and malformed structures are rejected. No TeX
+conversion, inline dollar-math parser, mathematical evaluation or external assets.
+The existing Markdown fence hook supplies the only transport. PythDRagoras owns
+proposition evaluation, and execution owners supply actual timing/identity records.
+
+The existing CI exercises illustrative workflow rows, native column labels,
+time intervals and the same matrix as cells and 3D height. The new math fixtures
+exercise conjunctions, critical-path notation and aggregate propositions. The
+ascii_artist pin in this branch is `2d4a6fe696e77e05a3253a792c51c2ba15c7b3e1`
+(blob `18b5414c459878ed6be3e7843939713b814035a1`). Older cited pins describe
+historical verification only. The two-theme checks verify DOM identities, colors
+and math elements, not browser glyph geometry or live CI timing.
 
 Storage is independent: pass the Markdown string directly, read a file or
 stdin, or use CaChereCyCle's verified temporary compression:
