@@ -1,4 +1,4 @@
-"""Dependency-free static HTML wrapper (Python 3.10+).
+"""Dependency-free static HTML wrapper (Python 3.12+).
 
 Text is escaped by default. HTML and CSS supplied explicitly are trusted source,
 not sanitized user input. Rendering never fetches assets; fetch_plotly_js() is an
@@ -12936,7 +12936,7 @@ export async function inspectText(text,format,{yaml}={}){
   for(const c of cases)for(const child of c.children)if(Object.hasOwn(counts,child.localName)){counts[child.localName]++;if(child.localName!=="skipped"&&notes.length<25)notes.push(c.getAttribute("name")+"　"+(child.getAttribute("message")||child.textContent).slice(0,400));break}
   return "XML 整形式を確認 ／ JUnit を集計\nテスト "+cases.length+" 件　失敗 "+counts.failure+"　エラー "+counts.error+"　スキップ "+counts.skipped+"\n"+notes.join("\n");
  }
- if(format==="Python"||format==="TOML")return "ブラウザでは構文未検証。ローカルの静的検査（Python 3.11+）\npython inspect_format.py <ファイル名>";
+ if(format==="Python"||format==="TOML")return "ブラウザでは構文未検証。ローカルの静的検査（Python 3.12+）\npython inspect_format.py <ファイル名>";
  if(format==="Markdown"){
   let marker="";
   for(const line of lines){

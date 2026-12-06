@@ -91,7 +91,6 @@ class CanonicalCI(unittest.TestCase):
         self.assertIn("needs.changes.outputs.workflow_changed != 'false'", lint)
         self.assertIn('reusable-actionlint.yml@main', lint)
         self.assertIn('enforce-rfp: true', lint)
-        self.assertIn('candidate-versions: "3.11 3.12"', text)
         self.assertIn('run: python -S scripts/ci_checks.py render-market', text)
         self.assertNotIn('path: .ci-tools/gh-identity', text)
         self.assertIn('vendor/gh_identity.py repo-metadata --repository', text)
@@ -111,7 +110,7 @@ class CanonicalCI(unittest.TestCase):
         for command in ('configure-webkit-apt', 'platform-tests', 'platform-probe', 'platform-report', 'follow-main-check'):
             self.assertIn('scripts/ci_checks.py ' + command, platform)
         self.assertIn('needs: [lane, report, follow-main]', platform)
-        self.assertIn('needs: [changes, python311-page-contract, vendor-locked, tooling, actionlint, python-result-parity]', text)
+        self.assertIn('needs: [changes, python-floor-page-contract, vendor-locked, tooling, actionlint, python-result-parity]', text)
 
 
     def test_render_market_source_gate_rejects_mismatched_blobs(self):

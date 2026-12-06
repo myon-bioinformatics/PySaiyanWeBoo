@@ -247,7 +247,7 @@ def _assert_contract(workflow):
         assert upload["with"]["if-no-files-found"] == "error"
         assert upload["with"]["retention-days"] == 14
     collector = workflow["jobs"]["failure-identity"]
-    assert collector["needs"] == ["changes", "python311-page-contract", "vendor-locked", "tooling", "actionlint", "python-result-parity"]
+    assert collector["needs"] == ["changes", "python-floor-page-contract", "vendor-locked", "tooling", "actionlint", "python-result-parity"]
     assert collector["if"] == "${{ !cancelled() && (needs.changes.outputs.product_changed == 'true' || contains(needs.*.result, 'failure')) }}"
     assert collector["with"]["producer-failed"] == "${{ contains(needs.*.result, 'failure') }}"
     assert collector["permissions"] == {"contents": "read", "actions": "read"}

@@ -556,7 +556,7 @@ The bootstrap work was tracked in #1 (closed).
 
 ## Development tooling
 
-The project declares Python 3.11 or newer. Implementation and the main pytest suite
+The project declares Python 3.12 or newer. Implementation and the main pytest suite
 follow the newest Python 3.x (3.15 today), which is also recommended. The
 [main CI result parity job](.github/workflows/ci.yml) compares a
 representative result on Python 3.12 with 3.15 by SHA-256; it does not run the
@@ -612,10 +612,10 @@ for the JSON, the CSS generator (Python; Node reaches it through `vendor/py_laun
 ## Python static wrapper
 
 `pysaiyanweboo.py` is a portable, stdlib-only HTML emitter. Standalone users copy the
-file from GitHub and run that copy with Python 3.10+. The copy accepts text or
+file from GitHub and run that copy with Python 3.12+. The copy accepts text or
 explicitly authored HTML and CSS, and it needs no npm, Deno, browser, or
 installed package. The repository root is also an installable project for
-Python 3.11 or newer, with no third-party runtime dependencies, so
+Python 3.12 or newer, with no third-party runtime dependencies, so
 `uv pip install` of the git URL installs the same module. Layout output is
 meant for Python/`pytest` one-liners. JavaScript is omitted by default; shared
 modules may be linked explicitly. `run_node()` wraps existing Node checks for

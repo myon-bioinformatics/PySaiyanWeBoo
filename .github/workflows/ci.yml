@@ -30,7 +30,7 @@ jobs:
       contents: read
     uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-change-detection.yml@main
 
-  python311-page-contract:
+  python-floor-page-contract:
     if: needs.changes.outputs.product_changed == 'true'
     needs: changes
     permissions:
@@ -44,7 +44,7 @@ jobs:
       - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
         with:
           version: "latest"
-          python-version: "3.11"
+          python-version: "3.12"
           activate-environment: true
           enable-cache: false
       - name: Verify minimum Python page syntax and rendering
@@ -53,7 +53,7 @@ jobs:
       - name: Compare guide HTML with Python 3.15
         uses: myon-bioinformatics/myon-bioinformatics/.github/actions/compare-python-results@main
         with:
-          candidate-versions: "3.11 3.12"
+          candidate-versions: "3.12"
           case: >-
             {"script":"pysaiyanweboo.py","args":["--page","docs/guide.page.json","--repository","${{ github.repository }}"]}
 
@@ -226,7 +226,7 @@ jobs:
       enforce-rfp: true
 
   failure-identity:
-    needs: [changes, python311-page-contract, vendor-locked, tooling, actionlint, python-result-parity]
+    needs: [changes, python-floor-page-contract, vendor-locked, tooling, actionlint, python-result-parity]
     if: ${{ !cancelled() && (needs.changes.outputs.product_changed == 'true' || contains(needs.*.result, 'failure')) }}
     permissions:
       contents: read

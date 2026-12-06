@@ -1,6 +1,6 @@
 # Python UI one-liners
 
-`pysaiyanweboo.py` remains one stdlib-only Python 3.10+ file. Copy it into the import
+`pysaiyanweboo.py` remains one stdlib-only Python 3.12+ file. Copy it into the import
 path or use the repository root. All labels, values and default bodies are
 escaped. These helpers emit HTML, not a Python application server.
 
