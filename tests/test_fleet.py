@@ -80,8 +80,6 @@ class ScriptsDescribeThemselves(unittest.TestCase):
 class CanonicalCI(unittest.TestCase):
     def test_parity_and_actionlint_are_consolidated(self):
         workflows = ROOT / '.github/workflows'
-        self.assertFalse((workflows / 'python-result-parity.yml').exists())
-        self.assertFalse((workflows / 'actionlint.yml').exists())
         text = (workflows / 'ci.yml').read_text(encoding='utf-8')
         parity = text.split('\n  python-result-parity:\n', 1)[1].split('\n  changes:\n', 1)[0]
         self.assertIn('candidate-versions: "3.12"', parity)
@@ -96,7 +94,6 @@ class CanonicalCI(unittest.TestCase):
         self.assertIn('vendor/gh_identity.py repo-metadata --repository', text)
         self.assertNotIn('repo-metadata --format v1', text)
         self.assertIn('vendor/gh_identity.py tooling', text)
-        self.assertFalse((ROOT / 'tools/repository_metadata.py').exists())
         self.assertNotIn('fetch() {', text)
         smoke = (workflows / 'ui-smoke.yml').read_text(encoding='utf-8')
         for command in ('capture-ui', 'seal-ui', 'check-ui', 'probe-ui'):

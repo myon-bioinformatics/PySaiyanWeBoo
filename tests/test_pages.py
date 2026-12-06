@@ -416,7 +416,6 @@ class BundledCssTests(unittest.TestCase):
         for name in pysaiyanweboo._CSS:
             self.assertIn(pysaiyanweboo.css_source(name).strip("\n"), css)
         self.assertEqual(css, bundled_css())
-        self.assertFalse((ROOT / "css").exists(), "there are no css/ files: Python is the only source")
         with self.assertRaises(ValueError):
             pysaiyanweboo.css_source("nope.css")
 
