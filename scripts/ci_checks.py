@@ -39,7 +39,7 @@ RENDER_MARKET_PINS = (
     ("QueRyu", "03b7b8196f07695a84f0f59db60e226010390a6d", "queryulib/__init__.py", "2446b45f5d896685b038b61bb82043fbf3eb4b45"),
     ("QueRyu", "03b7b8196f07695a84f0f59db60e226010390a6d", "queryulib/task_queue.py", "fe9361f05d2828ae0f411dee18a6ec743d4dd261"),
     ("QueRyu", "03b7b8196f07695a84f0f59db60e226010390a6d", "queryulib/diagram_records.py", "4509ce232ff3c532b34d646eeb54c99c228e5d23"),
-    ("BlueProbe", "64b21ccf50041d2c4004f9bd478b87c41c72f478", "blueprobe.py", "a33dffb9580256dbb5d7372d44c9493ea2e7336d"),
+    ("BlueProbe", "8e69855bd442f3874676ea9e5e9eef3e117c0fe4", "blueprobe.py", "a33dffb9580256dbb5d7372d44c9493ea2e7336d"),
     ("SakAnalytics", "6d2a4975cc087eb332a22e0574c2618cc1520387", "sakanalytics.py", "72f0807ddf90b74c4bac34d45e4827d9f94cbada"),
     ("xprobe", "460338005679e7e3e0fb2a285bb3408e6063018f", "xprobe.py", "39f2925a4c629f704480500cf654a61303f66bc6"),
     ("yourself", "9250d94b2b0ceb1326481dc67b3548ec4eba8572", "yourself.py", "85eabe1fbb083d5b4facf46b284196b3eb41e36a"),
@@ -61,6 +61,17 @@ def stage_render_sources(root, provider, *, pins=RENDER_MARKET_PINS):
         target = root / repository / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
+
+
+def stage_browser_observer():
+    """Stage the same reviewed BlueProbe blob used by RenderMarket, test-only."""
+    pins = tuple(row for row in RENDER_MARKET_PINS if row[0] == "BlueProbe")
+    if len(pins) != 1:
+        raise ValueError("expected one canonical BlueProbe source pin")
+    provider = _cli_args.load_vendored(
+        "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py"
+    )
+    stage_render_sources(ROOT / "build/asset-observer-sources", provider, pins=pins)
 
 
 def render_market():
@@ -263,12 +274,14 @@ def follow_main_check():
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("render-market", "capture-ui", "seal-ui", "check-ui", "probe-ui",
+    parser.add_argument("command", choices=("render-market", "stage-browser-observer", "capture-ui", "seal-ui", "check-ui", "probe-ui",
                                             "configure-webkit-apt", "platform-tests", "platform-probe",
                                             "platform-report", "follow-main-check"))
     args = parser.parse_args(argv)
     if args.command == "render-market":
         render_market()
+    elif args.command == "stage-browser-observer":
+        stage_browser_observer()
     elif args.command == "capture-ui":
         capture_ui()
     elif args.command == "configure-webkit-apt":
