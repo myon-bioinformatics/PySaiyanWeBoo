@@ -1379,7 +1379,6 @@ def _copy_snapshot(root):
 
 def test_vendor_lock_lists_expected_sources():
     expected = {
-        ("myon-bioinformatics/Ironmate", "LICENSE", "tools/vendor/LICENSE"),
         (
             "myon-bioinformatics/myon-bioinformatics",
             "njs_launch.py",
@@ -1508,10 +1507,9 @@ def test_pinned_parent_staging_command_and_real_payload(tmp_path, job_name):
         assert hashlib.sha256(data).hexdigest() == evidence["sha256"][member]
 
 
-def test_retired_ironmate_sources_do_not_follow_deleted_main_paths():
-    entries = [e for e in _lock_entries() if e["repository"] == "myon-bioinformatics/Ironmate"]
-    assert {e["source"] for e in entries} == {"LICENSE"}
-    assert all(e["ref"] in (e["commit"], "main") for e in entries)
+def test_no_ironmate_copies_remain():
+    assert not [e for e in _lock_entries() if e["repository"] == "myon-bioinformatics/Ironmate"]
+    assert not (ROOT / "tools/vendor").exists()
 
 
 # ═══ 🔒 vendor lock ═══════════════════════════════════════════════════════════════════════════════════════

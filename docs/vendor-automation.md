@@ -6,7 +6,8 @@ existing Python suite. Checkout credentials are not persisted. There is no
 scheduled upstream promotion, repository writeback, or legacy provenance projection.
 
 `vendor.lock.json` (schema `vendor-lock/1`) is the only provenance record: each
-entry carries `repository`, full 40-hex `ref`/`commit`, `source`, `destination`,
+entry carries `repository`, `ref` (`main` for the owner's repositories), the full
+40-hex `commit` actually placed, `source`, `destination`,
 `blob_sha`, and `sha256`. The parent repository's canonical `vendor_sync.py recreate` verifies
 checked-in bytes, retrieves the fixed commit sources into an empty staging
 directory, verifies the new bytes, and verifies the resulting checkout.
@@ -26,9 +27,3 @@ python -S .vendor-sync-tools/vendor_sync.py recreate --manifest vendor.lock.json
 ```
 
 Run the existing Python suite with uv after verification: `uv run pytest -v`.
-
-## Retired Ironmate sources
-
-Ironmate #81 removed the upstream metadata prototypes. The Ironmate `LICENSE`
-entry uses its verified full commit as `ref`. Promotion and automatic upstream
-update jobs were removed; lock entries change only through reviewed commits.
