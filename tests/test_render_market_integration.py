@@ -326,10 +326,10 @@ for heading, nodes, edges, positions, expect_cycle in fixtures:
     cards.append((heading, source))
     contract.append({"graph": graph, "hierarchy": row, "status": status, "color": color})
 
+from pswlib import mathml as m
 footer = "\n\n".join((
     "## 独立閉路数",
-    md.code_block("<math><msub><mi>β</mi><mn>1</mn></msub><mo>=</mo>"
-                  "<mi>E</mi><mo>−</mo><mi>V</mi><mo>+</mo><mi>C</mi></math>", "mathml"),
+    md.code_block(m.math(m.msub("β", 1), m.mo("="), "E", m.mo("−"), "V", m.mo("+"), "C"), "mathml"),
     "模式入力を実際の分析APIで評価。独立閉路数が同じでも有向循環の有無は異なる。",
 ))
 pages = {}
@@ -1243,19 +1243,18 @@ schedule_figure = aa.make_figure("axis", schema="ascii-artist-axis/1",
           for name, start, end, critical in schedule],
     legend=[{"label": "クリティカルパス（指定）", "tone": "danger"},
             {"label": "並列工程（指定）", "tone": "neutral"}])
+from pswlib import mathml as m
 formulas = [
-    '<math><mi>Ready</mi><mo>(</mo><mi>v</mi><mo>)</mo><mo>=</mo>'
-    '<munder><mo>⋀</mo><mrow><mi>u</mi><mo>∈</mo><mi>Pred</mi><mo>(</mo><mi>v</mi><mo>)</mo></mrow></munder>'
-    '<mi>Satisfied</mi><mo>(</mo><mi>u</mi><mo>,</mo><mi>v</mi><mo>)</mo></math>',
-    '<math><msub><mi>T</mi><mi>min</mi></msub><mo>=</mo>'
-    '<munder><mi>max</mi><mrow><mi>p</mi><mo>∈</mo><mi>Paths</mi></mrow></munder>'
-    '<munder><mo>∑</mo><mrow><mi>v</mi><mo>∈</mo><mi>p</mi></mrow></munder>'
-    '<mi>t</mi><mo>(</mo><mi>v</mi><mo>)</mo></math>',
-    '<math><msub><mi>P</mi><mi>valid</mi></msub><mo>=</mo>'
-    '<munderover><mo>⋀</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mn>8</mn></munderover>'
-    '<msub><mi>P</mi><mi>i</mi></msub></math>',
-    '<math><mo>(</mo><mtable><mtr><mtd><mn>1</mn></mtd><mtd><mn>0</mn></mtd></mtr>'
-    '<mtr><mtd><mn>0</mn></mtd><mtd><mn>1</mn></mtd></mtr></mtable><mo>)</mo></math>',
+    m.math("Ready", m.mo("("), "v", m.mo(")"), m.mo("="),
+           m.munder(m.mo("⋀"), m.mrow("u", m.mo("∈"), "Pred", m.mo("("), "v", m.mo(")"))),
+           "Satisfied", m.mo("("), "u", m.mo(","), "v", m.mo(")")),
+    m.math(m.msub("T", "min"), m.mo("="),
+           m.munder("max", m.mrow("p", m.mo("∈"), "Paths")),
+           m.munder(m.mo("∑"), m.mrow("v", m.mo("∈"), "p")),
+           "t", m.mo("("), "v", m.mo(")")),
+    m.math(m.msub("P", "valid"), m.mo("="),
+           m.munderover(m.mo("⋀"), m.mrow("i", m.mo("="), 1), 8), m.msub("P", "i")),
+    m.math(m.mo("("), m.matrix([[1, 0], [0, 1]]), m.mo(")")),
 ]
 check_source = "\\n\\n".join([
     "# 概念図・数式（実測ではない）",

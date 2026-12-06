@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 
 import pysaiyanweboo as ui
 from pswlib import render_market as market
+from pswlib import mathml as m
 from pswlib.mathml import mathml_fence_html
 from xml.etree import ElementTree as ET
 
@@ -100,6 +101,55 @@ class RenderMarketTests(unittest.TestCase):
         ):
             with self.subTest(source=bad[:100]), self.assertRaises(ValueError):
                 mathml_fence_html(bad)
+
+    def test_mathml_functions_wrap_values_and_reuse_fence_contract(self):
+        formula = m.math(m.msub("β", 1), m.mo("="), "E", m.mo("−"), "V", m.mo("+"), "C")
+        expected = mathml_fence_html(
+            '<math><msub><mi>β</mi><mn>1</mn></msub><mo>=</mo><mi>E</mi>'
+            '<mo>−</mo><mi>V</mi><mo>+</mo><mi>C</mi></math>')
+        self.assertEqual(formula, expected)
+        self.assertEqual(mathml_fence_html(formula), formula)
+        self.assertEqual(m.math(m.mfrac(1, 2)), mathml_fence_html(
+            '<math><mfrac><mn>1</mn><mn>2</mn></mfrac></math>'))
+        ns = "{http://www.w3.org/1998/Math/MathML}"
+        built = m.math(
+            m.mi("x"), m.mn(2), m.mo("<"), m.mtext("<script>bad</script>&"),
+            m.mrow("a", m.mo("+"), 2), m.msqrt(4), m.mroot(8, 3),
+            m.msup("x", 2), m.msubsup("x", 1, 2),
+            m.munder(m.mo("∑"), "i"), m.mover("x", m.mo("¯")),
+            m.munderover(m.mo("∑"), 1, 3),
+            m.matrix([[1, 0], ["α", m.mfrac(3, 4)]]),
+        )
+        root = ET.fromstring(built)
+        self.assertEqual([n.tag.removeprefix(ns) for n in root],
+            ["mi", "mn", "mo", "mtext", "mrow", "msqrt", "mroot", "msup",
+             "msubsup", "munder", "mover", "munderover", "mtable"])
+        self.assertEqual(root[2].text, "<")
+        self.assertEqual(root[3].text, "<script>bad</script>&")
+        self.assertNotIn("<script>", built)
+        self.assertEqual([[list(cell.itertext()) for cell in row] for row in root[-1]],
+                         [[["1"], ["0"]], [["α"], ["3", "4"]]])
+        self.assertEqual(m.math(m.mtable(m.mtr(m.mtd(1)))), mathml_fence_html(
+            '<math><mtable><mtr><mtd><mn>1</mn></mtd></mtr></mtable></math>'))
+
+    def test_mathml_functions_reject_invalid_constructed_values(self):
+        for value in (None, True, [], object(), "", "  "):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                m.math(value)
+        for rows in ([], [1], [[]], [[1, 2], [3]], [[1]] * 256):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                m.matrix(rows)
+        cyclic = ET.Element("mrow")
+        cyclic.append(cyclic)
+        for bad in (
+            m.mrow(), m.mtr(m.mtd(1)), m.mtable(m.mn(1)), ET.Element("script"),
+            ET.Element("mi", {"onclick": "bad()"}), cyclic, m.mtext("\x00"),
+            m.mtext("\ud800"), m.mtext("x" * 16384),
+        ):
+            with self.assertRaises(ValueError):
+                m.math(bad)
+        with self.assertRaises(ValueError):
+            m.math(*(m.mn(1) for _ in range(256)))
 
     def test_native_mathml_matrix_preserves_cells_and_rejects_invalid_structure(self):
         xml = ('<math><mo>(</mo><mtable><mtr><mtd><mn>1</mn></mtd>'

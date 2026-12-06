@@ -34,6 +34,11 @@ def mathml_fence_html(source: str) -> str:
     except (ET.ParseError, RecursionError) as exc:
         raise ValueError("invalid MathML XML") from exc
 
+    return _render_math(root)
+
+
+def _render_math(root: ET.Element) -> str:
+    """Apply the same bounded structure check to parsed and constructed trees."""
     namespace = "{" + _NAMESPACE + "}" if root.tag == "{" + _NAMESPACE + "}math" else ""
     if root.tag != namespace + "math":
         raise ValueError("MathML requires a math root")
@@ -76,3 +81,124 @@ def mathml_fence_html(source: str) -> str:
     safe.set("xmlns", _NAMESPACE)
     safe.set("display", "block")
     return ET.tostring(safe, encoding="unicode", method="xml")
+
+# Python-side authoring. ElementTree owns both opening/closing tags and text
+# escaping. Raw strings are token text, never markup; the root validates
+# the complete expression with the very same fence contract.
+def _token(tag: str, value: str | int | float) -> ET.Element:
+    if type(value) not in (str, int, float) or not str(value).strip():
+        raise ValueError("MathML token requires nonempty text or a number")
+    element = ET.Element(tag)
+    element.text = str(value)
+    return element
+
+
+def _element(tag: str, *children: ET.Element | str | int | float) -> ET.Element:
+    element = ET.Element(tag)
+    for child in children:
+        if isinstance(child, ET.Element):
+            element.append(child)
+        elif type(child) in (int, float):
+            element.append(mn(child))
+        else:
+            element.append(mi(child))
+    return element
+
+
+def mi(value):
+    return _token("mi", value)
+
+
+def mn(value):
+    return _token("mn", value)
+
+
+def mo(value):
+    return _token("mo", value)
+
+
+def mtext(value):
+    return _token("mtext", value)
+
+
+def mrow(*children):
+    return _element("mrow", *children)
+
+
+def mfrac(numerator, denominator):
+    return _element("mfrac", numerator, denominator)
+
+
+def msqrt(*children):
+    return _element("msqrt", *children)
+
+
+def mroot(radicand, index):
+    return _element("mroot", radicand, index)
+
+
+def msub(base, subscript):
+    return _element("msub", base, subscript)
+
+
+def msup(base, exponent):
+    return _element("msup", base, exponent)
+
+
+def msubsup(base, subscript, exponent):
+    return _element("msubsup", base, subscript, exponent)
+
+
+def munder(base, lower):
+    return _element("munder", base, lower)
+
+
+def mover(base, upper):
+    return _element("mover", base, upper)
+
+
+def munderover(base, lower, upper):
+    return _element("munderover", base, lower, upper)
+
+
+def mtable(*rows):
+    return _element("mtable", *rows)
+
+
+def mtr(*cells):
+    return _element("mtr", *cells)
+
+
+def mtd(*children):
+    return _element("mtd", *children)
+
+
+def matrix(rows):
+    """Build an mtable from rectangular values; delimiters remain explicit."""
+    if not isinstance(rows, (list, tuple)) or not rows or not isinstance(rows[0], (list, tuple)) or not rows[0]:
+        raise ValueError("matrix requires nonempty rectangular rows")
+    width = len(rows[0])
+    if 2 + len(rows) * (1 + 2 * width) > _MAX_NODES:
+        raise ValueError("MathML structural limit exceeded")
+    if any(not isinstance(row, (list, tuple)) or len(row) != width for row in rows):
+        raise ValueError("matrix requires nonempty rectangular rows")
+    return mtable(*(mtr(*(mtd(value) for value in row)) for row in rows))
+
+
+def math(*children) -> str:
+    """Return validated display MathML from nested functions and scalar values.
+
+    Bare strings become mi; numbers become mn. Use mo/mtext explicitly for
+    operators and prose. The final result can be passed to Markdown's mathml fence.
+    """
+    # Check structural limits before serialization, including cyclic Elements.
+    result = _render_math(_element("math", *children))
+    try:
+        if len(result.encode("utf-8")) > _MAX_BYTES:
+            raise ValueError("MathML byte limit exceeded")
+        # Programmatically supplied text may contain illegal XML characters,
+        # unlike an already parsed fence. Validate the serialized document.
+        ET.fromstring(result)
+    except (ET.ParseError, UnicodeError) as exc:
+        raise ValueError("invalid MathML XML") from exc
+    return result

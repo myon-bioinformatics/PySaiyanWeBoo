@@ -79,7 +79,25 @@ semantic parity. No browser-pixel equivalence or live CI topology is claimed.
 
 ## Native display mathematics and composed diagrams
 
-Use a `mathml` fence with a single `math` root, e.g. `<math><mfrac><mn>1</mn><mn>2</mn></mfrac></math>`.
+Use Python functions in `pswlib.mathml` rather than hand-writing tags:
+
+```python
+from pswlib import mathml as m
+
+formula = m.math(m.msub("β", 1), m.mo("="), "E", m.mo("−"), "V", m.mo("+"), "C")
+fraction = m.math(m.mfrac(1, 2))
+matrix = m.math(m.mo("("), m.matrix([[1, 0], [0, 1]]), m.mo(")"))
+source = md.code_block(formula, "mathml")
+```
+
+Nested tag functions return standard-library ElementTree elements; `math()`
+validates and serializes the entire expression as display MathML. Bare strings
+become identifiers, numeric values become numbers; use `mo` and `mtext` to
+express operators and prose. `matrix` accepts rectangular values and
+`mtable` / `mtr` / `mtd` permit explicit structure. The existing fence accepts
+the resulting string and still validates raw MathML documents. Text is escaped;
+neither an arbitrary HTML fragment nor an arbitrary tag/attribute is a public
+authoring parameter.
 The browser owns typography; PSWB validates a bounded presentation subset:
 identifiers, numbers, operators, text, rows, fractions, roots, subscripts,
 superscripts and under/over limits. All arbitrary attributes and foreign elements,
