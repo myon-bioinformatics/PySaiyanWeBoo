@@ -6,9 +6,8 @@ belong to the existing PSWB studio-audio.js module.
 from __future__ import annotations
 
 import json
-from html import escape
-
 import pysaiyanweboo as ui
+from .html import tag, trusted_html
 
 __all__ = ["note", "score", "player_html"]
 
@@ -67,7 +66,7 @@ def player_html(events, *, id: str, module_base: str, tone_module: str,
     ui._require_local_script_path(tone_module, label="tone_module")
     if not tone_module.startswith(("./", "../", "/")):
         tone_module = "./" + tone_module
-    payload = escape(json.dumps(plan, ensure_ascii=True, allow_nan=False), quote=True)
+    payload = json.dumps(plan, ensure_ascii=True, allow_nan=False)
     options = json.dumps({"gateRatio": gate_ratio, "oscillator": oscillator, "volumeDb": volume_db},
                          allow_nan=False)
     source = (ui._shared_module_import(module_base, "studio-audio.js", ("bindPlannedAudio",))
@@ -76,6 +75,6 @@ def player_html(events, *, id: str, module_base: str, tone_module: str,
     controls = ('<button type="button" class="ui-button" data-tone-play>Play</button> '
                 '<button type="button" class="ui-button" data-tone-stop>Stop</button>'
                 '<p class="ui-status" role="status" data-tone-status></p>')
-    return (f'<section id="{key}" data-tone-plan="{payload}">'
-            + ui.card(title=title, trusted_html=controls) + '</section>'
+    return (tag("section", trusted_html(ui.card(title=title, trusted_html=controls)),
+                attrs={"id": key, "data-tone-plan": payload})
             + ui.module_script(source, nonce=nonce))

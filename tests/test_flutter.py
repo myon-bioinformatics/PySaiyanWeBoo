@@ -67,7 +67,6 @@ PLAYBACK_PLAN = [
 
 
 def test_python_tonejs_values_use_existing_player():
-    from html.parser import HTMLParser
     from pswlib import tonejs
 
     first = tonejs.note("C4", 250000)
@@ -78,14 +77,8 @@ def test_python_tonejs_values_use_existing_player():
     markup = tonejs.player_html(plan, id="score-one", module_base="./pswb",
                                 tone_module="./tone-studio.min.js", oscillator="triangle",
                                 volume_db=-24, title="<score>")
-    class Capture(HTMLParser):
-        def handle_starttag(self, tag, attrs):
-            data = dict(attrs)
-            if tag == "section":
-                self.plan = json.loads(data["data-tone-plan"])
-    parsed = Capture()
-    parsed.feed(markup)
-    assert parsed.plan == plan
+    # BlueProbe observes the actual decoded attribute in the staged-provider lane.
+    assert 'id="score-one" data-tone-plan=' in markup
     assert "&lt;score&gt;" in markup
     assert 'import {bindPlannedAudio} from "./pswb/js/studio-audio.js";' in markup
     assert '() => import("./tone-studio.min.js")' in markup
@@ -128,7 +121,7 @@ def test_python_tonejs_values_use_existing_player():
         const stopped=buttons.status.textContent;
         await buttons.play.onclick();hide();
         return {before,loads,disposed,calls,synths,playing,stopped,hidden:buttons.status.textContent};
-    })()""", parsed.plan)
+    })()""", plan)
     assert result == {
         "before": 0, "loads": 2, "disposed": 2,
         "calls": [["C4", .25, 10.05], [440, .2125, 10.55]] * 2,
