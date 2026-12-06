@@ -8,6 +8,7 @@ from __future__ import annotations
 from itertools import count
 
 import pysaiyanweboo as ui
+from .mathml import mathml_fence_html
 
 
 def fence_renderers(*, ascii_artist=None, dragowing=None, interactive=False):
@@ -19,7 +20,7 @@ def fence_renderers(*, ascii_artist=None, dragowing=None, interactive=False):
     if interactive and dragowing is None:
         raise ValueError("interactive rendering requires a DRAgoWing provider")
 
-    renderers = {"pswb-blocks": ui.page_fence_html}
+    renderers = {"pswb-blocks": ui.page_fence_html, "mathml": mathml_fence_html}
     if ascii_artist is not None:
         renderers["ascii-figure"] = ascii_artist.figure_fence_html
     if dragowing is not None:

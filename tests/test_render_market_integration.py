@@ -523,7 +523,7 @@ render = partial(market.render_document, markdown=md, ascii_artist=aa, dragowing
 # fences use the canonical Markdown implementation unchanged.
 plain = "# Heading\\n\\n**text**\\n\\n" + md.code_block("not a figure", "ascii-figure")
 assert md.markdown_to_html(plain, fence_renderers=market.fence_renderers()) == md.markdown_to_html(plain)
-assert set(market.fence_renderers(ascii_artist=aa, dragowing=dw)) == {"pswb-blocks", "ascii-figure", "dragowing-figure"}
+assert set(market.fence_renderers(ascii_artist=aa, dragowing=dw)) == {"pswb-blocks", "mathml", "ascii-figure", "dragowing-figure"}
 expected = render(source)
 def observe_static(page):
     """Consumer expectations, observations by the canonical BlueProbe tree."""
@@ -777,6 +777,9 @@ invalid = [
     ("figure-json", "ascii-figure", "{"),
     ("figure-duplicate", "ascii-figure", '{"kind":"flow","kind":"axis"}'),
     ("chart-json", "dragowing-figure", "{"),
+    ("mathml-script", "mathml", "<math><script>bad</script></math>"),
+    ("mathml-attribute", "mathml", '<math><mi href="https://example.com">x</mi></math>'),
+    ("mathml-arity", "mathml", "<math><mfrac><mn>1</mn></mfrac></math>"),
     ("blocks-json", "pswb-blocks", "{"),
     ("flow-schema", "ascii-figure", '{"schema":"ascii-artist-figure/1","kind":"flow","data":{"title":"x","sources":[],"steps":[]}}'),
     ("axis-schema", "ascii-figure", '{"schema":"ascii-artist-figure/1","kind":"axis","data":{"schema":"ascii-artist-axis/1","title":"x","min":1,"max":0,"rows":[]}}'),
@@ -1039,6 +1042,49 @@ for theme in ("modern", "github-like"):
             for n in tree.css("main figure.ascii-artist-grid [data-grid-row-label]")] == list(
                 enumerate(["正常実装", "古い関数名", "固定ファイルパス", "両方の違反", "出力へのパス混入"]))
     assert not tree.css("script") and not tree.css("[onerror]")
+
+# Screenshot-inspired time intervals and formulas: illustrative, never live CI.
+schedule = [("初期準備", 0, 2, True), ("単体テスト", 2, 5, False),
+            ("静的検査", 2, 4, False), ("配布物生成", 2, 7, True),
+            ("E2E検査", 7, 11, True), ("証跡集約", 11, 12, True)]
+schedule_figure = aa.make_figure("axis", schema="ascii-artist-axis/1",
+    title="工程の時間区間（模式例）", min=0, max=12, ticks=6,
+    rows=[{"label": name, "segments": [{"from": start, "to": end,
+           "endpoints": False, "tone": "danger" if critical else "neutral"}]}
+          for name, start, end, critical in schedule],
+    legend=[{"label": "クリティカルパス（指定）", "tone": "danger"},
+            {"label": "並列工程（指定）", "tone": "neutral"}])
+formulas = [
+    '<math><mi>Ready</mi><mo>(</mo><mi>v</mi><mo>)</mo><mo>=</mo>'
+    '<munder><mo>⋀</mo><mrow><mi>u</mi><mo>∈</mo><mi>Pred</mi><mo>(</mo><mi>v</mi><mo>)</mo></mrow></munder>'
+    '<mi>Satisfied</mi><mo>(</mo><mi>u</mi><mo>,</mo><mi>v</mi><mo>)</mo></math>',
+    '<math><msub><mi>T</mi><mi>min</mi></msub><mo>=</mo>'
+    '<munder><mi>max</mi><mrow><mi>p</mi><mo>∈</mo><mi>Paths</mi></mrow></munder>'
+    '<munder><mo>∑</mo><mrow><mi>v</mi><mo>∈</mo><mi>p</mi></mrow></munder>'
+    '<mi>t</mi><mo>(</mo><mi>v</mi><mo>)</mo></math>',
+    '<math><msub><mi>P</mi><mi>valid</mi></msub><mo>=</mo>'
+    '<munderover><mo>⋀</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mn>8</mn></munderover>'
+    '<msub><mi>P</mi><mi>i</mi></msub></math>',
+]
+check_source = "\\n\\n".join([
+    "# 概念図・数式（実測ではない）",
+    aa.figure_markdown(schedule_figure),
+    *[md.code_block(value, "mathml") for value in formulas],
+])
+for theme in ("modern", "github-like"):
+    observed = HtmlTree(render(check_source, theme=theme))
+    assert len(observed.css("main math")) == 3
+    assert len(observed.css("main math munderover")) == 1
+    assert len(observed.css("main math munder")) == 3
+    assert all(n.attributes.get("display") == "block" for n in observed.css("main math"))
+    assert len(observed.css("figure.ascii-artist-axis svg")) == 1
+    assert not observed.css("script")
+    # Confirm the colored segments from the canonical provider, not a pixel comparison.
+    lines = [node for node in observed.css("figure.ascii-artist-axis svg line")
+             if node.attributes.get("stroke-width") == "9"]
+    assert len(lines) == len(schedule)
+    assert [line.attributes["stroke"] for line in lines] == [
+        "#c64b4b" if critical else "#617083" for _, _, _, critical in schedule]
 
 print(hashlib.sha256(expected.encode()).hexdigest())
 '''

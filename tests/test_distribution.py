@@ -18,7 +18,7 @@ AUDIT_PIN = (
     "CaChereCyCle", "db6044fbabd2d83337bfdf2e71ab700a2edc62f9",
     "cccclib/distribution.py", "d6288f9fe880a3ab9a43fd3d8fec563f91fd86a1",
 )
-LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market.py")
+LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market.py", "pswlib/mathml.py")
 FORBIDDEN = (
     "tests/*", "docs/*", "examples/*", "reports/*", "build/*",
     "scripts/*", "tools/*", "vendor/*", "contract/*", "workbench/*",
@@ -124,23 +124,27 @@ import pysaiyanweboo as ui
 assert "pswlib" not in sys.modules and "markdown" not in sys.modules
 assert importlib.util.find_spec("render_market") is None
 from pswlib import render_market as market
+from pswlib import mathml
 import pswlib
 assert "markdown" not in sys.modules
 for module, relative in (
     (ui, "pysaiyanweboo.py"),
     (pswlib, "pswlib/__init__.py"),
     (market, "pswlib/render_market.py"),
+    (mathml, "pswlib/mathml.py"),
 ):
     assert Path(module.__file__).resolve() == base / relative
 import markdown as md
 assert Path(md.__file__).resolve() == provider / "markdown.py"
-assert market.fence_renderers() == {"pswb-blocks": ui.page_fence_html}
+assert market.fence_renderers() == {"pswb-blocks": ui.page_fence_html, "mathml": mathml.mathml_fence_html}
 blocks = [{"type": "text", "text": "配布検査 <fixture>"}]
 source = "# Distribution\n\n" + md.code_block(
-    json.dumps(blocks, ensure_ascii=False), "pswb-blocks")
+    json.dumps(blocks, ensure_ascii=False), "pswb-blocks") + "\n" + md.code_block(
+    "<math><mfrac><mn>1</mn><mn>2</mn></mfrac></math>", "mathml")
 body = md.markdown_to_html(source, fence_renderers=market.fence_renderers())
 page = market.render_document(source, markdown=md)
 assert "配布検査 &lt;fixture&gt;" in body
+assert "<mfrac><mn>1</mn><mn>2</mn></mfrac>" in body
 assert body in page and "<script" not in page
 print(json.dumps({
     "body": hashlib.sha256(body.encode("utf-8")).hexdigest(),
