@@ -71,8 +71,7 @@ importing the observed package.
 
 The `tooling-meta` artifact still contains three files: `tooling-meta.json`,
 `repository-metadata.json`, and `repository-metadata.jsonl`. The latter two
-represent the actual checkout using the canonical v2 metadata record. The
-checkout branch remains null when detached, and the source commit is separate.
+represent the actual checkout using the canonical metadata record (schema 1.0; on a pull request the branch comes from `GITHUB_HEAD_REF`).
 Tooling observations remain a separate record. The repository diagnostics
 renderer and its external consumers are a separate migration boundary; the
 CI artifact does not use its older combined diagnostics record.

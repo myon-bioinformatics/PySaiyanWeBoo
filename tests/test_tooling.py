@@ -61,26 +61,23 @@ def test_canonical_repository_metadata_and_separate_tooling(tmp_path):
     assert record == json.loads((output / "repository-metadata.jsonl").read_text())
     assert record["repository"] == {"full_name": "myon-bioinformatics/PySaiyanWeBoo"}
     assert record["head"]["sha"] == sha
-    assert record["schema_version"] == "2.0"
-    assert record["head"]["branch"] == "main"
-    assert record["head"]["detached"] is False
-    assert record["source"] == {"sha": None}
-    assert set(record) == {"schema_version", "repository", "head", "source", "generated_at"}
-    assert set(record["head"]) == {"sha", "branch", "detached", "timestamp", "subject"}
+    assert record["schema_version"] == "1.0"
+    assert record["head"]["branch"] == "topic/canonical"  # GITHUB_HEAD_REF wins over the checkout
+    assert record["head"]["short_sha"] == sha[:8]
+    assert set(record) == {"schema_version", "repository", "head", "measurements", "tooling", "generated_at"}
+    assert set(record["head"]) == {"sha", "short_sha", "branch", "timestamp", "subject"}
 
     subprocess.run(["git", "checkout", "--detach"], cwd=checkout, check=True, capture_output=True)
     detached = cli_args.run_cli(
         ROOT / "vendor/gh_identity.py", "repo-metadata",
         "--repository", "myon-bioinformatics/PySaiyanWeBoo", "--root", str(checkout),
-        "--source-sha", "e" * 40, "--expected-sha", sha,
+        "--expected-sha", sha,
         python_options=("-S",), env=env,
     )
     assert detached.returncode == 0, detached.stderr
     observed_head = detached.json()
     assert observed_head["head"]["sha"] == sha
-    assert observed_head["head"]["branch"] is None
-    assert observed_head["head"]["detached"] is True
-    assert observed_head["source"] == {"sha": "e" * 40}
+    assert observed_head["head"]["branch"] == "topic/canonical"
 
     # Run the real declared provider command in the current test environment.
     tooling = tmp_path / "tooling.json"
@@ -98,7 +95,7 @@ def test_canonical_repository_metadata_and_separate_tooling(tmp_path):
     assert set(observed["commands"]) <= {"git", "gh", "node", "npx"}
     assert "pytest" in observed["packages"]
     assert set(observed["packages"]) <= {"pytest", "stagehand"}
-    assert "tooling" not in record and "measurements" not in record
+    assert record["tooling"] == {}  # tool versions come only from the separate tooling record
 
 
 def test_stagehand_v4_python_surface():
