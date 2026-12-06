@@ -30,7 +30,12 @@ bytes with the checkout and uses `cli_args` to install the wheel without
 dependencies into a temporary directory. An isolated interpreter outside the
 checkout must import the installed PSWB and pswlib, not the source tree;
 rendering through the pinned Markdown provider must match the checkout.
-No independent CLI, runtime dependency or new workflow is introduced.
+The distribution contract requires the exact approved Python payload, verifies
+wheel and sdist source bytes against the checkout, and rejects runtime
+dependencies in wheel metadata. A disposable mutated wheel renames the market
+module to the retired root path and adds an unapproved module and example input;
+the same CCCC-backed contract must identify each defect. The mutated archive
+is never installed. No independent CLI, runtime dependency or new workflow is introduced.
 
 ```python
 import markdown as md

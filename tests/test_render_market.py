@@ -14,10 +14,10 @@ class RenderMarketTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         self.assertEqual(Path(market.__file__).resolve(), root / 'pswlib/render_market.py')
         config = tomllib.loads((root / 'pyproject.toml').read_text(encoding='utf-8'))
-        self.assertIn('pswlib', config['tool']['setuptools']['packages'])
+        self.assertEqual(config['tool']['setuptools']['packages'], ['pswlib'])
         self.assertEqual(config['tool']['setuptools']['py-modules'], ['pysaiyanweboo'])
-        for retired in ('render_market.py', 'examples/render_market_demo.py',
-                        'examples/rich_markdown.py', 'examples/relocation_diagnostics.md'):
+        self.assertEqual(config['project']['dependencies'], [])
+        for retired in ('render_market.py', 'rich_markdown.py', 'examples'):
             self.assertFalse((root / retired).exists(), retired)
 
     def test_select_only_explicit_providers(self):
