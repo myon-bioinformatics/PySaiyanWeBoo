@@ -293,6 +293,7 @@ fixtures = (
      {"A": [0, 1], "B": [-1, 0], "D": [0, -1]}, True),
 )
 cards, contract = [], []
+margin = {"l": 128, "r": 48, "t": 96, "b": 80}
 for heading, nodes, edges, positions, expect_cycle in fixtures:
     graph = {"nodes": [{"id": node} for node in nodes],
              "edges": [{"source": a, "kind": "narrower", "target": b} for a, b in edges]}
@@ -311,7 +312,7 @@ for heading, nodes, edges, positions, expect_cycle in fixtures:
     color = "#c64b4b" if cyclic else "#579b78"
     status = "有向循環あり" if cyclic else "有向循環なし"
     args = dict(nodes=nodes, edges=edges, positions=positions, directed=True,
-                node_colors=[color]*len(nodes), edge_colors=[color]*len(edges))
+                node_colors=[color]*len(nodes), edge_colors=[color]*len(edges), margin=margin)
     # DRAgoWing supplies the figure spec and its canonical Markdown transport.
     spec = dw.graph_figure(**args)
     line, markers = spec["data"]
@@ -324,7 +325,8 @@ for heading, nodes, edges, positions, expect_cycle in fixtures:
         f"E={row['edges']} / V={row['incident_nodes']} / "
         f"C={row['weakly_connected_components']['count']} / β₁={row['independent_cycles']}"))
     cards.append((heading, source))
-    contract.append({"graph": graph, "hierarchy": row, "status": status, "color": color})
+    contract.append({"graph": graph, "hierarchy": row, "status": status, "color": color,
+                     "margin": spec["layout"]["margin"]})
 
 from pswlib import mathml as m
 footer = "\n\n".join((
@@ -349,7 +351,21 @@ for theme in ("modern", "github-like"):
         svg = ET.fromstring(base64.b64decode(payload, validate=True))
         assert svg.tag == ns + "svg"
         texts = {"".join(node.itertext()) for node in svg.iter(ns + "text")}
-        assert {node["id"] for node in record["graph"]["nodes"]} <= texts
+        assert {node["id"] for node in record["graph"]["nodes"]} == texts
+        # Observe the real fenced SVG: margins survive Markdown delegation,
+        # edge paths stay clipped, and labels/markers can use the paper margin.
+        rect = svg.find(ns + "clipPath/" + ns + "rect")
+        assert rect is not None and record["margin"] == margin
+        assert {key: float(rect.get(key)) for key in ("x", "y", "width", "height")} == {
+            "x": margin["l"], "y": margin["t"],
+            "width": float(svg.get("width")) - margin["l"] - margin["r"],
+            "height": float(svg.get("height")) - margin["t"] - margin["b"],
+        }
+        clipped = [node for node in svg.iter() if node.get("clip-path")]
+        assert clipped and all(not list(node.iter(ns + "text"))
+                               and not list(node.iter(ns + "circle")) for node in clipped), \
+            "graph labels and markers must not inherit axis clipping"
+        assert sum(len(list(node.iter(ns + "path"))) for node in clipped) == 2*record["hierarchy"]["edges"]
         color = record["color"]
         assert sum(n.get("fill") == color for n in svg.iter(ns + "circle")) == record["hierarchy"]["incident_nodes"]
         assert sum(n.get("stroke") == color for n in svg.iter(ns + "path")) == 2*record["hierarchy"]["edges"]
@@ -978,6 +994,8 @@ invalid = [
         "edges": [{"source": "a", "target": "missing"}]}})),
     ("figure-kind", "ascii-figure", '{"schema":"ascii-artist-figure/1","kind":"raw","data":{}}'),
     ("chart-unknown", "dragowing-figure", '{"kind":"raw","args":{}}'),
+    ("graph-margin-negative", "dragowing-figure", '{"kind":"graph","args":{"nodes":["a"],"edges":[],"margin":{"l":-1}}}'),
+    ("graph-margin-bool", "dragowing-figure", '{"kind":"graph","args":{"nodes":["a"],"edges":[],"margin":{"l":true}}}'),
     ("blocks-raw-html", "pswb-blocks", '[{"type":"raw_html","text":"<script>"}]'),
     ("blocks-duplicate", "pswb-blocks", '[{"type":"text","type":"output","text":"x"}]'),
     ("timeline-invalid", "pswb-blocks", '[{"type":"media-timeline","duration_us":0,"tracks":[]}]'),

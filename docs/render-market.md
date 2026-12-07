@@ -58,6 +58,32 @@ existing Plotly script and 3D graph; it needs that browser runtime. A plain
 Markdown viewer displays custom fences as code. A supported renderer must be
 explicitly registered by the host.
 
+### Graph margins in a composed document
+
+Pass graph margins through the existing DRAgoWing fence; RenderMarket forwards
+the same validated figure to its owner:
+
+```python
+source = dw.figure_markdown(
+    "graph", nodes=["申請", "審査", "完了"],
+    edges=[["申請", "審査"], ["審査", "完了"]], directed=True,
+    margin={"l": 128, "r": 48, "t": 96, "b": 80},
+)
+page = market.render_document(source, markdown=md, dragowing=dw)
+```
+
+The shared integration pins DRAgoWing
+[`fd0f3dc`](https://github.com/myon-bioinformatics/DRAgoWing/commit/fd0f3dc19c16713f564c626d4b4369398636bdd8)
+and its SVG backend together, plus ascii_artist
+[`0d2f74a`](https://github.com/myon-bioinformatics/ascii_artist/commit/0d2f74ad7cc7170b964012097e5f5ae7c03fc734).
+It checks both themes through the actual Markdown/SVG path: all four margins
+reach the plot bounds, graph labels and markers are outside the axis clip,
+edges retain their clip, and negative/boolean margins are rejected. The
+Python 3.12/3.15 topology evidence includes the chosen margins. These are SVG
+structure checks; the consuming page still needs browser layout verification.
+Review controls compose PSWB's existing `card`, `table`, `checkbox` and
+`ui.js` `copyText`; BrowserTestKit owns measured geometry and overlap policy.
+
 ## Compare independent graph records
 
 The optional `cards=[(title, markdown_source), ...]` argument to
