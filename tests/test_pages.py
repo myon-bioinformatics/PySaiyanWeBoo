@@ -532,8 +532,6 @@ class FrontPageTests(unittest.TestCase):
                 self.assertEqual((Path(out) / name).read_text(encoding="utf-8"), text)
 
 
-
-
 AREA_CASES = json.loads((Path(__file__).resolve().parent / "fixtures" / "coordinate_area_cases.json").read_text(encoding="utf-8"))["cases"]
 TOKYO = (35.681236, 139.767125)
 
@@ -7943,7 +7941,6 @@ def test_the_capture_overlay_is_a_component_and_a_page():
     assert "innerHTML" not in module and "export function bindCapture(" in module
 
 
-
 def test_a_conclusion_box_has_a_title_and_a_body():
     """📌 conclusion_html (#269 投稿3-16): a bold title line and an escaped paragraph or trusted HTML, a note named by its title."""
     assert ui.conclusion_html("Ship <it>.") == (
@@ -7991,53 +7988,6 @@ def test_a_chat_that_python_answers_carries_its_room_and_the_header_brings_it_on
     assert "data-chat-python" not in plain["html"] and "export function pythonRoom" not in plain["js"] and plain["js"].startswith(ui.js_source("chat.js"))
     with pytest.raises(ValueError):
         ui.chrome_html(tool(python={**room, "warm": "later"}))
-
-
-def test_the_shared_python_room_boots_once_calls_with_keywords_and_starts_again_only_when_asked():
-    """🐍 pythonRoom in Node with a stand-in worker: one worker however many ask; a call before boot rejects; kwargs go as the fourth
-    item; a lost worker says so once (onLost) and the next boot makes a new one; close() is not a loss."""
-    if not node26():
-        pytest.skip("Node 26+ not available")
-    node_js(r"""
-import assert from "node:assert/strict";
-import {pythonRoom, PYTHON_ROOM} from "./js/async-task.js";
-new Function(PYTHON_ROOM);
-const workers = [], urls = new Set(), lost = [];
-globalThis.location = {href: "https://site.test/tools/"};
-URL.createObjectURL = () => { const url = "blob:" + workers.length; urls.add(url); return url; };
-URL.revokeObjectURL = url => urls.delete(url);
-class Worker extends EventTarget {
-  messages = []; terminated = 0;
-  constructor() { super(); workers.push(this); }
-  postMessage(data) { this.messages.push(data); const [id, name, args, kwargs] = data;
-    if (name === "hang") return;
-    const value = name === "boot" ? {python: "3.test", setup: args[3] ? args[3].join("|") : null} : JSON.stringify({args, kwargs: kwargs ?? null});
-    queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", {data: [id, name === "bad" ? "ValueError: no" : null, value]}))); }
-  terminate() { this.terminated++; }
-}
-const room = pythonRoom({runtime: "https://cdn.test/py/", sources: "../bot.json", module: "bot", setup: ["configure", "https://site.test/i.json"],
-                         Worker, onLost: error => lost.push(error.message)});
-await assert.rejects(room.call("reply", ["hi"]), /not started/);
-const [a, b] = await Promise.all([room.boot(), room.boot()]);
-assert.deepEqual(a, {python: "3.test", setup: "configure|https://site.test/i.json"}); assert.equal(a, b);
-assert.equal(workers.length, 1); assert.equal(urls.size, 0); assert.equal(room.ready, true);
-assert.deepEqual(workers[0].messages[0].slice(1), ["boot", ["https://cdn.test/py/", "https://site.test/bot.json", "bot", ["configure", "https://site.test/i.json"]]]);
-await pythonRoom({runtime: "./py/", sources: "b.json", module: "m", Worker}).boot();
-assert.deepEqual(workers[1].messages[0][2].slice(0, 2), ["https://site.test/tools/py/", "https://site.test/tools/b.json"]);   // relative: to the page
-workers.splice(1); urls.clear();
-assert.deepEqual(JSON.parse(await room.call("reply", ["hi"], {place: "home"})), {args: ["hi"], kwargs: {place: "home"}});
-assert.equal(workers[0].messages.at(-1).length, 4);
-assert.deepEqual(JSON.parse(await room.call("reply", ["hi"])), {args: ["hi"], kwargs: null}); assert.equal(workers[0].messages.at(-1).length, 3);
-await assert.rejects(room.call("bad"), /ValueError/); assert.equal(room.ready, true);      // Python refused: the room lives on
-await room.boot(); assert.equal(workers.length, 1);
-workers[0].dispatchEvent(new Event("messageerror"));                                        // lost between calls: said at once
-assert.deepEqual(lost, ["Worker communication failed"]); assert.equal(room.ready, false); assert.equal(workers[0].terminated, 1);
-await assert.rejects(room.call("reply", ["x"]), /not started/); assert.equal(workers.length, 1);   // a call never starts it again
-await room.boot(); assert.equal(workers.length, 2); assert.equal(room.ready, true);
-await assert.rejects(room.call("hang", [], undefined, {timeoutMs: 5}), /timed out/);        // past its deadline: lost, once
-assert.equal(lost.length, 2); assert.equal(workers[1].terminated, 1);
-await room.boot(); room.close(); assert.equal(lost.length, 2); assert.equal(workers[2].terminated, 1); assert.equal(room.ready, false);
-""")
 
 
 def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
@@ -11023,7 +10973,6 @@ def test_revision_strikes_the_old_value_and_says_old_and_new():
     assert sheet in ui.bundled_css() and "#" not in sheet.replace("#{", "") and "animation" not in sheet and "transition" not in sheet
     assert "line-through" in sheet and "clip-path:inset(50%)" in ui.css_source("shared.css")
     assert ui.COMPONENTS["revision"] == {"html": "revision_html", "css": ("shared.css", "revision.css"), "js": ()}
-
 
 
 def _journal_block(**extra):

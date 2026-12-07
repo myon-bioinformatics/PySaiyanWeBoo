@@ -7936,71 +7936,7 @@ export function workerClient(worker, {timeoutMs = 60000, onClose} = {}) {
     get closed() { return stopped !== null; },
   };
 }
-""" + r"""
-/** 🐍 One Pyodide room for every page that runs Python (the chat, the Python lab). A module worker loads Pyodide from ``runtime`` (the
- * folder of pyodide.mjs; it and ``sources`` may be relative to the page), writes ``sources`` (the URL of a JSON {file: text}; a package's file as folder/file) under /py, imports
- * ``module`` and, with ``setup`` [name, ...args], calls that once; the boot answers {python: version, setup: what it returned}. Then a
- * call is the message [n, name, args, kwargs] (kwargs: keyword arguments), its answer [n, error, value]. A function answers what a
- * worker can post (str, number, bool, None): JSON text for anything larger. */
-export const PYTHON_ROOM = "(" + (() => { let mod; onmessage = async ({data: [n, name, args, kwargs]}) => { try {
-  if (name !== "boot") return postMessage([n, null, kwargs ? mod[name].callKwargs(...args, kwargs) : mod[name](...args)]);
-  const [runtime, sources, module, setup] = args, {loadPyodide} = await import(runtime + "pyodide.mjs"), py = await loadPyodide({indexURL: runtime});
-  py.FS.mkdirTree("/py");
-  for (const [file, text] of Object.entries(await (await fetch(sources)).json())) {     // 📦 a package's modules under its folder
-    if (file.includes("/")) py.FS.mkdirTree("/py/" + file.split("/").slice(0, -1).join("/"));
-    py.FS.writeFile("/py/" + file, text);
-  }
-  py.runPython("import sys; sys.path.insert(0, '/py')");
-  mod = py.pyimport(module);
-  const done = setup ? mod[setup[0]](...setup.slice(1)) : null;
-  postMessage([n, null, {python: py.runPython("import sys; sys.version.split()[0]"), setup: done ?? null}]);
-} catch (error) { postMessage([n, String(error?.message ?? error)]); } }; }) + ")()";
-
-/** The page's side of PYTHON_ROOM. ``boot()`` starts the worker once (again after it was lost or closed) and answers the boot's
- * {python, setup}; ``call(name, args, kwargs)`` never starts it (it rejects until boot() has answered). ``onLost(error)``: the live
- * worker died (an error, an unreadable message, a call past its deadline) — not when the page closes it. ``ready``: booted and alive. */
-export function pythonRoom({runtime, sources, module, setup = null, Worker = globalThis.Worker, bootMs = 180000, onLost} = {}) {
-  let client = null, booted = null, booting = null;
-  const lose = (lost, error) => { if (lost !== client) return; client = null; booted = null; booting = null; onLost?.(error); };
-  return {
-    boot() {
-      if (booted && client && !client.closed) return Promise.resolve(booted);
-      if (booting) return booting;
-      let mine = null, url;
-      const stopped = () => new DOMException("Worker stopped", "AbortError");
-      const attempt = Promise.resolve().then(() => {
-        if (booting !== attempt) throw stopped();
-        url = URL.createObjectURL(new Blob([PYTHON_ROOM], {type: "text/javascript"}));
-        const worker = new Worker(url, {type: "module"});
-        mine = client = workerClient(worker, {onClose: error => lose(mine, error)});
-        const here = (path) => new URL(path, location.href).href;    // a blob worker has no base: it gets absolute addresses
-        return mine.request(["boot", [here(runtime), here(sources), module, setup]], {timeoutMs: bootMs}).promise;
-      }).then(value => {
-        if (mine !== client) throw stopped();
-        booted = value;
-        return value;
-      }, error => {
-        if (mine?.closed) lose(mine, error);
-        else if (mine && mine === client) { client = null; mine.close(error); }
-        throw error;
-      }).finally(() => {
-        if (url) URL.revokeObjectURL(url);
-        if (booting === attempt) booting = null;
-      });
-      booting = attempt;
-      return attempt;
-    },
-    call(name, args = [], kwargs, options) {
-      const mine = client;
-      if (!booted || !mine || mine.closed) return Promise.reject(new Error("🐍 not started"));
-      return mine.request(kwargs ? [name, args, kwargs] : [name, args], options).promise
-        .catch(error => { if (mine.closed) lose(mine, error); throw error; });
-    },
-    close(reason) { const mine = client; client = null; booted = null; booting = null; mine?.close(reason); },
-    get ready() { return !!booted && !!client && !client.closed; },
-  };
-}
-"""
+"""   # 🐍 pythonRoom is appended by js_modules(): MAKIMONO's room (_python_room)
 
 _JS["current-item.js"] = """export function setCurrentItem(list, index) {
   const next = Number.isInteger(index) ? list.children[index] : undefined;
@@ -8127,6 +8063,8 @@ def _component_parts(name: str, args: tuple[Any, ...], kwargs: dict[str, Any], *
     html = globals()[part["html"]](*args, **kwargs)
     css = "".join(_COMPONENT_CSS[n](*args) if n in _COMPONENT_CSS else "" if bundled else css_source(n) for n in part["css"])
     imports = part.get("imports", {})
+    if _python_room() is None and ("pythonRoom" in imports.get("async-task.js", ()) or (name == "chrome" and "data-chat-python" in html)):
+        raise ValueError(f"{name} needs pythonRoom: pswlib/makimono_pyodide.py (MAKIMONO's Pyodide room) is not beside pysaiyanweboo.py")
     js = _js_join([_shared_module_import(module_base, n, imports[n]) if module_base is not None and n in imports
                    else js_source(n) for n in part["js"]])
     if name == "chrome" and "data-ui-chat" in html:                    # 💬 a chat among the header's emoji: the chat's and the sheet's styles and scripts too
@@ -27393,9 +27331,20 @@ export function createMediaTimeline(host) {
 )
 
 
+def _python_room() -> str | None:
+    """🐍 MAKIMONO's Pyodide room (``pythonRoom``): pswlib/makimono_pyodide.py, its pyodide.py vendored byte-for-byte, loaded on first use.
+    None in a lone copied pysaiyanweboo.py, whose components that need the room then refuse."""
+    try:
+        from pswlib.makimono_pyodide import python_room_source
+    except ModuleNotFoundError:
+        return None
+    return python_room_source()
+
+
 def js_modules() -> dict[str, str]:
     """Every browser module by file name (ui.js, controls.js, collection.js, navigation.js, repository-diagnostics.js, gif.js, curl.js, theme.js, shelf.js, door.js, source.js, composition.js, coordinates.js, dial.js, pager.js, scroll.js, gaze-avatar.js)."""
-    return {**_JS, "dial.js": DIAL_JS, "pager.js": PAGER_JS, "gaze-avatar.js": GAZE_AVATAR_JS}
+    return {**_JS, "async-task.js": _JS["async-task.js"] + (_python_room() or ""),
+            "dial.js": DIAL_JS, "pager.js": PAGER_JS, "gaze-avatar.js": GAZE_AVATAR_JS}
 
 
 def js_source(name: str) -> str:

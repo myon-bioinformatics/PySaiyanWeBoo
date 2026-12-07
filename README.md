@@ -187,8 +187,10 @@ completed requests leave its pending map. `close()`, a worker error, cancellatio
 deadline settles every outstanding request and terminates the worker. Initialise a new
 worker explicitly to retry; calls are never replayed automatically.
 
-🐍 `pythonRoom({runtime, sources, module, setup, onLost})` from the same module is the one Pyodide room every page that runs Python
-uses (the chat, the Python lab): a module worker loads `pyodide.mjs` from `runtime`, writes the JSON `{file: text}` at `sources` (a
+🐍 `pythonRoom({runtime, sources, module, setup, packages, onLost})` from the same module is the one Pyodide room every page that runs Python
+uses (the chat, the Python lab). MAKIMONO owns it: `pswlib/makimono_pyodide.py` is its `pyodide.py`, vendored byte-for-byte, and a lone
+copied `pysaiyanweboo.py` without it refuses the components that need the room. A module worker loads `pyodide.mjs` from `runtime`,
+loads `packages` (e.g. `["numpy"]`, Pyodide's own build) and writes the JSON `{file: text}` at `sources` (a
 package's file as `folder/file`), imports `module` and calls `setup` (`[name, ...args]`) once. `boot()` starts it once and answers
 `{python, setup}`; `call(name, args, kwargs)` calls a function (keyword arguments too) and never starts it; `onLost(error)` says the
 live worker died, and the next `boot()` makes a new one. A function answers a str, a number, a bool or None (JSON text for more).
