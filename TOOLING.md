@@ -100,7 +100,7 @@ package dependency). All source identities and byte digests are in
 
 ## Reuse in other repositories
 
-This repository defines the PSWB verification pattern only. Other repositories may copy or adapt the deterministic smoke, advisory metadata, pytest, or Stagehand pieces independently. References to `flutter_navigation_basic`, Ironmate, `mcp-toolcall-lab`, or future projects are examples, not requirements or cross-repository contracts.
+This repository defines the PSWB verification pattern only. Other repositories may copy or adapt the deterministic smoke, advisory metadata, pytest, or Stagehand pieces independently. References to `flutter_navigation_basic`, Ironmate, `MAKIMONO`, or future projects are examples, not requirements or cross-repository contracts.
 
 
 ## Feature-specific dependency environments

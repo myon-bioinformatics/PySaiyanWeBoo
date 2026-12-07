@@ -6511,7 +6511,7 @@ def theme_palettes() -> dict[str, dict[str, str]]:
         # kept here before that repository is archived.
         "purple": {"--ui-bg": "#fffbfe", "--ui-panel": "#f7f2fa", "--ui-fg": "#1c1b1f", "--ui-muted": "#49454f",
                    "--ui-border": "#cac4d0", "--ui-accent": "#6750a4", "--ui-danger": "#b3261e", "--ui-radius": ".5rem"},
-        # terminal: mcp-toolcall-lab's terminal-lite (dark ASCII presentation, borders instead of shadows), returned here
+        # terminal: MAKIMONO's terminal-lite (dark ASCII presentation, borders instead of shadows), returned here
         # so every repository can pick it; it also sets the body font to the mono stack.
         "terminal": {"--ui-bg": "#0a0e10", "--ui-panel": "#11171a", "--ui-fg": "#d5dee0", "--ui-muted": "#7c8a8d",
                      "--ui-border": "#2b3436", "--ui-accent": "#5fd7a7", "--ui-danger": "#ff8080", "--ui-radius": "0",
@@ -7740,7 +7740,7 @@ if(typeof document!=="undefined")bindCompare();
 """
 
 
-# --- Repository diagnostics: the page ascii_artist, markdown and mcp-toolcall-lab each wrote by hand, as one builder ----------------------
+# --- Repository diagnostics: the page ascii_artist, markdown and MAKIMONO each wrote by hand, as one builder ----------------------
 # --- Components as a Python wrapper: one name gives the HTML builder, the stylesheet and the module, for pages here and in other repositories ---
 def current_items_html(items: list[str] | tuple[str, ...], *, index: int | None = None,
                        label: str = "Steps", id: str | None = None) -> str:

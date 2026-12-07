@@ -17,9 +17,9 @@ To prevent duplicate discovery interfaces and maintain clear boundaries, respons
 | --- | --- |
 | **Portfolio (`myon-bioinformatics.github.io`)** | Top-level project metadata, portfolio-wide navigation (e.g., `#ironmate`), and centralized discovery. |
 | **`PSWB`** | Reusable presentation primitives (`ui-*` / `stub-*`), CSS themes, lightweight browser utilities, and stdlib Python static wrapper (`pysaiyanweboo.py`). |
-| **Domain Consumers** (Ironmate, MCP toolcall lab, Flutter navigation, etc.) | Domain protocol operations, transformations, authorization, protocol semantics, and backend test execution. |
+| **Domain Consumers** (Ironmate, MAKIMONO, Flutter navigation, etc.) | Domain protocol operations, transformations, authorization, protocol semantics, and backend test execution. |
 
-*Note on consolidation:* Ironmate metadata-only discovery transfers to the portfolio ([portfolio PR #31](https://github.com/myon-bioinformatics/myon-bioinformatics.github.io/pull/31)), and Ironmate retires its legacy stub and Pages deployment source ([Ironmate PR #81](https://github.com/myon-bioinformatics/Ironmate/pull/81)). Flutter navigation and MCP toolcall lab search interfaces retain their specific responsibilities.
+*Note on consolidation:* Ironmate metadata-only discovery transfers to the portfolio ([portfolio PR #31](https://github.com/myon-bioinformatics/myon-bioinformatics.github.io/pull/31)), and Ironmate retires its legacy stub and Pages deployment source ([Ironmate PR #81](https://github.com/myon-bioinformatics/Ironmate/pull/81)). Flutter navigation and MAKIMONO search interfaces retain their specific responsibilities.
 
 ## Per-repository site settings: `site.config.json`
 
