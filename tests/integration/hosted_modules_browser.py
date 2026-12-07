@@ -97,6 +97,7 @@ class HostedModulesBrowserTests(unittest.TestCase):
 
     def test_stage_svg_visibility_reuses_browser_receipts(self):
         """PSWB owns the stage boundary, not the caller's SVG renderer."""
+        from unittest.mock import Mock
         from btklib.platform_adapter import evaluate_layout_checkpoint, layout_checkpoint
         from btklib.svg_text import evaluate_svg_text, observe_svg_text
         from playwright.sync_api import sync_playwright
@@ -142,6 +143,7 @@ class HostedModulesBrowserTests(unittest.TestCase):
                                         minimum_contrast=4.5)
                                 def layout():
                                     return layout_checkpoint(page, selectors, targets=[], duration_ms=64)
+                                paint, layout = Mock(wraps=paint), Mock(wraps=layout)
                                 baseline = case["baseline"] = {"paint": paint(), "layout": layout()}
                                 snapshot = json.dumps(baseline, sort_keys=True)
                                 self.assertEqual(baseline["paint"]["status"], "pass", baseline)
@@ -152,6 +154,7 @@ class HostedModulesBrowserTests(unittest.TestCase):
                                 self.assertEqual(case["strict_size"]["status"], "fail")
                                 self.assertTrue(evaluate_layout_checkpoint(baseline["layout"], allow_overlap=True)["ok"])
                                 self.assertEqual(json.dumps(baseline, sort_keys=True), snapshot)
+                                self.assertEqual((paint.call_count, layout.call_count), (1, 1))
 
                                 first, second = map(page.locator, selectors)
                                 original = page.locator(".ui-stage svg").evaluate("e => e.outerHTML")
@@ -167,6 +170,7 @@ class HostedModulesBrowserTests(unittest.TestCase):
                                 relaxed = case["overlap_allowed"] = evaluate_layout_checkpoint(overlap, allow_overlap=True)
                                 self.assertTrue(relaxed["ok"] and relaxed["accepted"], relaxed)
                                 self.assertEqual(json.dumps(overlap, sort_keys=True), snap)
+                                self.assertEqual((paint.call_count, layout.call_count), (2, 2))
                                 second.evaluate("e => e.setAttribute('y', '100')")
 
                                 first.evaluate("e => e.setAttribute('clip-path', 'url(#narrow)')")
@@ -183,6 +187,9 @@ class HostedModulesBrowserTests(unittest.TestCase):
                                 case["restored"] = {"paint": paint(), "layout": layout()}
                                 self.assertEqual(case["restored"]["paint"]["status"], "pass", case)
                                 self.assertTrue(case["restored"]["layout"]["ok"], case)
+                                self.assertEqual((paint.call_count, layout.call_count), (4, 4))
+                                case["observation_calls"] = {"paint": paint.call_count,
+                                                             "layout": layout.call_count}
                             finally:
                                 page.close()
             # unittest subTest failures are collected instead of propagating:
