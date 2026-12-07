@@ -12844,7 +12844,7 @@ export function formatlabWorkspace(text){
   return doc;
  });
 }
-const slideStyle='\x3cstyle>body{margin:0 auto;max-width:72rem;padding:1rem;font:1.15rem system-ui}.fl-slide{box-sizing:border-box;min-height:50vh;margin:0 0 1rem;padding:clamp(1rem,5vw,4rem);border:1px solid #888;overflow-wrap:anywhere}.fl-slide img{max-width:100%}.fl-slide pre{white-space:pre-wrap}.fl-slide table{border-collapse:collapse}.fl-slide :is(th,td){border:1px solid #888;padding:.3em .5em}@media print{body{padding:0}.fl-slide{border:0;margin:0}.fl-slide+.fl-slide{break-before:page}}\x3c/style>';
+const slideStyle='\x3cstyle>body{margin:0 auto;max-width:72rem;padding:1rem;font:1.15rem Meiryo,メイリオ,sans-serif}.fl-slide{box-sizing:border-box;min-height:50vh;margin:0 0 1rem;padding:clamp(1rem,5vw,4rem);border:1px solid #888;overflow-wrap:anywhere}.fl-slide img{max-width:100%}.fl-slide pre{white-space:pre-wrap}.fl-slide table{border-collapse:collapse}.fl-slide :is(th,td){border:1px solid #888;padding:.3em .5em}@media print{body{padding:0}.fl-slide{border:0;margin:0}.fl-slide+.fl-slide{break-before:page}}\x3c/style>';
 // markdown.split_slides is the source contract; the provider-owned fixture also
 // checks Ironmate's importer. Keep its lexical fence and setext behaviour here.
 export function markdownSlides(source){
@@ -13181,9 +13181,9 @@ export function bindPylab(root, {pythonRoom, Worker = globalThis.Worker} = {}) {
     });
   }
   const plot = (el, figure) => Plotly.react(el, figure.data, {...figure.layout, autosize: true, margin: {t: 48, l: 48, r: 16, b: 40},
-    paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)", font: {...figure.layout?.font, color: getComputedStyle(el).color},
+    paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)", font: {family: "Meiryo, メイリオ, sans-serif", ...figure.layout?.font, color: getComputedStyle(el).color},
     xaxis: {...figure.layout?.xaxis, gridcolor: "rgba(128,128,128,.3)"}, yaxis: {...figure.layout?.yaxis, gridcolor: "rgba(128,128,128,.3)"}},
-    {responsive: true, displaylogo: false});                     // 🎨 the page's own ink on a clear ground (light and dark themes)
+    {responsive: true, displaylogo: false});                     // 🎨 the page's own ink on a clear ground (light and dark themes); Meiryo unless the figure names a family
   function rangeKnob(knob) {
     const {control = "number", index, label, min, max, step, value, unit = ""} = knob;
     if (control === "number") return false;
@@ -21379,7 +21379,7 @@ def image_digest_html(data: dict[str, Any], thumbnails: dict[tuple[str, str], by
     meta = " · ".join(f"{escape(k, quote=False)} {escape(v, quote=False)}" for k, v in data["meta"].items() if k != "link")
     link = data["meta"].get("link")
     return ('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-            f'<title>{escape(data["title"], quote=False)}</title><style>body{{font:13px system-ui,sans-serif;margin:8px}}'
+            f'<title>{escape(data["title"], quote=False)}</title><style>body{{font:13px Meiryo,メイリオ,sans-serif;margin:8px}}'
             "table{border-collapse:collapse}th,td{border:1px solid #ccc;padding:4px;vertical-align:top;text-align:center}"
             "td.s-fail,td.s-error{background:#ffebe9}td.missing{color:#666}small{color:#555}</style>"
             f'<h1>{escape(data["title"], quote=False)}</h1><p>Thumbnails {tile[0]}x{tile[1]} px' + (f" · {meta}" if meta else "")
