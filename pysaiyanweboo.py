@@ -1,10 +1,9 @@
 """Dependency-free static HTML wrapper (Python 3.12+).
 
 Text is escaped by default. HTML and CSS supplied explicitly are trusted source,
-not sanitized user input. Rendering never fetches assets; fetch_plotly_js() is an
-explicit download helper with bounded reads. JavaScript is omitted
-by default; callers may opt in to local module script links. Node is wrapped
-only as an explicit subprocess helper for pytest/CI one-liners.
+not sanitized user input. Rendering never fetches assets. JavaScript is omitted
+by default; callers may opt in to local module script links. External library
+acquisition and ESM assembly belong to the reviewed MAKIMONO build.
 """
 from __future__ import annotations
 
@@ -1007,48 +1006,8 @@ SHARED_SCRIPT_NAMES = ("ui.js", "repository-diagnostics.js", "navigation.js", "c
 _PPTXGENJS_URL = "https://cdn.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js"
 _PPTXGENJS_SRI = "sha384-qb0Xhi7LLYpvW1HCK6oMrmDLSY9sy7vwm6ZlV6KjtrlL9yg30+YN4neTwnmX+Kp8"
 # jsDelivr resolves plotly.js-dist-min to the latest npm release (not plotly-latest).
-# BEGIN DRAgoWing Plotly runtime
 PLOTLY_JS_URL = "https://cdn.jsdelivr.net/npm/plotly.js-dist-min/plotly.min.js"
 PLOTLY_JS_MAX_BYTES = 8 * 1024 * 1024
-
-
-def verify_plotly_js(raw: bytes) -> bytes:
-    """Return CDN bytes or fail before any decoding, caching or execution."""
-    if not isinstance(raw, bytes):
-        raise TypeError("Plotly.js payload must be bytes")
-    if not raw:
-        raise RuntimeError("Plotly.js CDN returned an empty body")
-    if len(raw) > PLOTLY_JS_MAX_BYTES:
-        raise RuntimeError(f"Plotly.js exceeds {PLOTLY_JS_MAX_BYTES} byte limit")
-    return raw
-
-
-def _fetch_plotly_bytes(*, timeout: float, user_agent: str) -> bytes:
-    """Explicitly fetch the allowlisted jsDelivr bundle with a bounded read.
-
-    Rendering helpers do not call this function. Consumers own successful-byte
-    caching; cached/local bytes can be checked with verify_plotly_js().
-    """
-    if not math.isfinite(timeout) or timeout <= 0:
-        raise ValueError("timeout must be finite and positive")
-    request = urllib.request.Request(
-        PLOTLY_JS_URL, headers={"User-Agent": user_agent},
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            status = getattr(response, "status", None)
-            if status is None:
-                status = getattr(response, "getcode", lambda: 200)()
-            if status != 200:
-                raise RuntimeError(f"Plotly.js CDN returned HTTP {status} for {PLOTLY_JS_URL}")
-            raw = response.read(PLOTLY_JS_MAX_BYTES + 1)
-    except urllib.error.HTTPError as exc:
-        raise RuntimeError(f"Plotly.js CDN request failed: HTTP {exc.code} {exc.reason}") from exc
-    except urllib.error.URLError as exc:
-        raise RuntimeError(f"Plotly.js CDN request failed: {exc.reason}") from exc
-    except (OSError, http.client.HTTPException) as exc:
-        raise RuntimeError(f"Plotly.js CDN request failed: {exc}") from exc
-    return verify_plotly_js(raw)
 
 
 def _plotly_initializer(div_id: str, spec_expression: str, config_expression: str) -> str:
@@ -1058,7 +1017,6 @@ def _plotly_initializer(div_id: str, spec_expression: str, config_expression: st
         f'(function(){{var s={spec_expression};var el=document.getElementById({identity});'
         f'if(el&&window.Plotly){{window.Plotly.newPlot(el,s.data,s.layout,{config_expression});}}}})();'
     )
-# END DRAgoWing Plotly runtime
 
 # Explicit HTTPS allowlist for opt-in remote classic scripts (not ES modules).
 REMOTE_SCRIPT_NAMES: dict[str, str] = {
@@ -1483,11 +1441,6 @@ def verify_remote_script(name: str, raw: bytes) -> bytes:
     if url not in REMOTE_SCRIPT_INTEGRITY:
         raise ValueError(f"remote script is not pinned: {name}")
     return verify_pinned_asset(raw, REMOTE_SCRIPT_INTEGRITY[url], label=name)
-
-
-def fetch_plotly_js(*, timeout: float = 60.0) -> bytes:
-    """Explicit bounded download. Consumers own successful-byte caching."""
-    return _fetch_plotly_bytes(timeout=timeout, user_agent="PySaiyanWeBoo/1.0 (verified Plotly embed)")
 
 
 def shared_scripts(asset_base: str, *, names: tuple[str, ...] = ("ui.js",)) -> tuple[str, ...]:

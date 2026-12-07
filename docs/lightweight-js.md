@@ -57,19 +57,7 @@ Current allowlist entries:
   (pinned 4.0.1 browser bundle, JSZip included;
   `sha384-qb0Xhi7LLYpvW1HCK6oMrmDLSY9sy7vwm6ZlV6KjtrlL9yg30+YN4neTwnmX+Kp8`)
 
-Plotly's distribution contract lives in `pysaiyanweboo.py`: `PLOTLY_JS_URL` and
-`PLOTLY_JS_MAX_BYTES` (8 MiB). Do not use `cdn.plot.ly/plotly-latest.min.js`;
-Plotly's official documentation identifies that endpoint as legacy v1.58.5,
-frozen since July 2021: <https://plotly.com/javascript/getting-started/>.
-
-Rendering never downloads an asset. For explicit offline embedding,
-`fetch_plotly_js()` returns **bytes** only after HTTP 200 and a bounded read.
-`verify_plotly_js(raw)` applies the same size/empty checks to local/cached bytes.
-Only decode/embed/cache after success; errors are raised for acquisition failure,
-oversized/empty bodies. A consumer may vendor this single stdlib module at an
-exact commit and retain its license and lock, rather than maintain separate
-URL/fetch code. Consumers still own cache lifetime, inline-script construction,
-CSP, and the trust model for unpinned CDN bytes.
+For new browser-library assets, use [MAKIMONO's verified browser modules](https://github.com/myon-bioinformatics/MAKIMONO/blob/83fc6473cd7e112966c6fa71d0af356abdda8075/docs/browser-modules.md): `plotly.min.mjs` and `entry_module()` supply the runtime and native imports. PSWB owns HTML composition, not library acquisition. The existing opt-in classic script link remains for the current figure/lab consumers until they migrate to the supplied module. Rendering performs no download.
 
 The separate `pptxgen.min.js` build expects a global `JSZip` and is not the
 allowlist entry. Recompute the sha384 from the pinned bundle bytes before

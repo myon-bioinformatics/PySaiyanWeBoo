@@ -6,6 +6,7 @@ import atexit
 import base64
 import base64 as base64_module
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -12466,7 +12467,26 @@ class PlotlyBrowserTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.raw = ui.fetch_plotly_js()
+        # Fetch the classic runtime only for this existing browser contract.
+        # Reuse the reviewed MAKIMONO source declaration and gh_identity gate;
+        # PSWB's runtime does not acquire third-party libraries.
+        from scripts import ci_checks
+        from scripts.pswb_support import cli_args
+
+        identity = cli_args.load_vendored(
+            "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py")
+        pin, = [row for row in ci_checks.render_market_pins(identity)
+                if row[0] == "DRAgoWing" and row[2] == "dragowing.py"]
+        with tempfile.TemporaryDirectory(prefix="pswb-plotly-provider-") as directory:
+            sources = Path(directory)
+            ci_checks.stage_render_sources(sources, identity, pins=(pin,))
+            provider = cli_args.load_vendored(
+                "pswb_browser_dragowing", sources / pin[0] / pin[2])
+            if provider.PLOTLY_JS_URL != ui.PLOTLY_JS_URL:
+                raise ValueError("Plotly classic link differs from provider")
+            cls.raw = provider.verify_plotly_js(provider.fetch_plotly_js().encode("utf-8"))
+        cls.provider = {"repository": pin[0], "commit": pin[1], "blob": pin[3],
+                        "asset_sha256": hashlib.sha256(cls.raw).hexdigest()}
         cls.playwright = sync_playwright().start()
         cls.browser = cls.playwright.chromium.launch()
 
@@ -12513,7 +12533,8 @@ class PlotlyBrowserTests(unittest.TestCase):
 
         evidence = Path('build/gradio-dom/plotly-svg-text.json')
         evidence.parent.mkdir(parents=True, exist_ok=True)
-        report = {'browser': self.browser.version, 'complete': False, 'cases': []}
+        report = {'browser': self.browser.version, 'provider': self.provider,
+                  'complete': False, 'cases': []}
 
         def save():
             evidence.write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
@@ -12568,6 +12589,23 @@ class PlotlyBrowserTests(unittest.TestCase):
                         self.assertEqual(restored['status'], 'pass', restored)
                         self.assertEqual([item['label'] for item in restored['items']],
                                          [item['label'] for item in baseline['items']])
+                    previous_html = title.evaluate('e => e.innerHTML')
+                    try:
+                        title.evaluate("e => e.textContent='\u00a0\u3000\u00a0'")
+                        broken = observe('blank-title')
+                        self.assertEqual(broken['status'], 'fail', broken)
+                        self.assertEqual(broken['count'], baseline['count'], broken)
+                        title_indexes = [i for i, item in enumerate(baseline['items']) if item['label'] == self.TITLE]
+                        self.assertEqual(len(title_indexes), 1, baseline)
+                        item = broken['items'][title_indexes[0]]
+                        self.assertGreater(item['advance'], 0, item)
+                        self.assertIn('blank_label', item['failed'], item)
+                    finally:
+                        title.evaluate('(e, html) => e.innerHTML = html', previous_html)
+                    restored = observe('restored-blank-title')
+                    self.assertEqual(restored['status'], 'pass', restored)
+                    self.assertEqual([item['label'] for item in restored['items']],
+                                     [item['label'] for item in baseline['items']])
                     self.assertEqual(page.locator('#plot').evaluate('e => e.data'), data)
                     self.assertEqual(page.locator('#plot .point').count(), 2)
                     case['complete'] = True
