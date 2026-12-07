@@ -1,4 +1,5 @@
 """Real native MathML geometry in the existing Chromium platform lane."""
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import sys
@@ -25,6 +26,23 @@ def _box(page, selector):
 
 def _font(page, selector):
     return page.locator(selector).evaluate("(e) => parseFloat(getComputedStyle(e).fontSize)")
+
+
+@contextmanager
+def _mutate_style(locator, properties):
+    """Restore the exact inline style even when an assertion fails."""
+    original = locator.get_attribute("style")
+    locator.evaluate("(e, props) => { for (const [k,v] of Object.entries(props)) e.style.setProperty(k,v); }",
+                     properties)
+    try:
+        yield
+    finally:
+        locator.evaluate("(e, style) => { if (style === null) e.removeAttribute('style'); else e.setAttribute('style', style); }",
+                         original)
+
+
+def _minimum_font(locator, minimum):
+    return locator.evaluate("(e) => parseFloat(getComputedStyle(e).fontSize)") >= minimum
 
 
 def _scroll_state(locator):
@@ -126,6 +144,8 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                 last = long.locator("mi").last
                                 first_font = first.evaluate("(e) => parseFloat(getComputedStyle(e).fontSize)")
                                 self.assertGreaterEqual(first_font, 12)
+                                self.assertTrue(_minimum_font(first, 12))
+                                self.assertTrue(_minimum_font(last, 12))
                                 self.assertTrue(contains_box(long.bounding_box(), first.bounding_box()))
                                 if width == 320:
                                     self.assertGreater(state["extent"], state["width"])
@@ -136,23 +156,42 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                     self.assertTrue(contains_box(long.bounding_box(), last.bounding_box()))
                                     # A clipped but still programmatically scrollable box is
                                     # not equivalent to a usable local scrolling region.
-                                    long.evaluate("e => { e.style.overflowX = 'hidden'; }")
-                                    self.assertFalse(_scroll_contract(_scroll_state(long)))
-                                    long.evaluate("e => { e.style.overflowX = ''; e.style.overflowX = 'auto'; e.scrollLeft = 0; }")
+                                    with _mutate_style(long, {"overflow-x": "hidden"}):
+                                        self.assertFalse(_scroll_contract(_scroll_state(long)))
+                                    self.assertTrue(_scroll_contract(_scroll_state(long)))
+                                    long.evaluate("e => { e.scrollLeft = 0; }")
+                                    self.assertTrue(contains_box(long.bounding_box(), first.bounding_box()))
                                 else:
                                     self.assertLessEqual(state["extent"], state["width"] + 1)
                                     self.assertTrue(contains_box(long.bounding_box(), last.bounding_box()))
                                 # Negative font-size and actual overlap, not malformed XML.
-                                first.evaluate("e => { e.style.fontSize = '4px'; }")
-                                self.assertLess(first.evaluate("(e) => parseFloat(getComputedStyle(e).fontSize)"), 9)
-                                page.locator(frac[0]).scroll_into_view_if_needed()
-                                page.locator(frac[1]).evaluate("""e => {
-                                    const a=e.previousElementSibling.getBoundingClientRect();
-                                    const b=e.getBoundingClientRect();
-                                    e.style.transform = 'translate('+(a.x-b.x)+'px,'+(a.y-b.y)+'px)';
-                                }""")
-                                broken = layout_checkpoint(page, frac, duration_ms=100, targets=[])
-                                self.assertIn("overlap:" + ":".join(frac), broken["failed"], broken)
+                                with _mutate_style(first, {"font-size": "4px"}):
+                                    self.assertFalse(_minimum_font(first, 12))
+                                self.assertTrue(_minimum_font(first, 12))
+
+                                # Compare the real leaf boxes against the local wrapper,
+                                # not just the document viewport or the math root.
+                                fraction = blocks.nth(0)
+                                fraction.scroll_into_view_if_needed()
+                                self.assertTrue(all(contains_box(fraction.bounding_box(), _box(page, s))
+                                                    for s in frac))
+                                with _mutate_style(fraction, {"max-height": "1px", "overflow-y": "hidden"}):
+                                    self.assertTrue(fraction.evaluate("e => e.scrollHeight > e.clientHeight"))
+                                    self.assertFalse(all(contains_box(fraction.bounding_box(), _box(page, s))
+                                                         for s in frac))
+                                self.assertTrue(all(contains_box(fraction.bounding_box(), _box(page, s))
+                                                    for s in frac))
+
+                                baseline = layout_checkpoint(page, frac, duration_ms=100, targets=[])
+                                self.assertTrue(baseline["ok"], baseline)
+                                a, b = (_box(page, s) for s in frac)
+                                transform = f"translate({a['x']-b['x']}px,{a['y']-b['y']}px)"
+                                with _mutate_style(page.locator(frac[1]), {"transform": transform}):
+                                    broken = layout_checkpoint(page, frac, duration_ms=100, targets=[])
+                                    self.assertIn("overlap:" + ":".join(frac), broken["failed"], broken)
+                                restored = layout_checkpoint(page, frac, duration_ms=100, targets=[],
+                                                             reference=baseline["boxes"])
+                                self.assertTrue(restored["ok"], restored)
                             finally:
                                 page.close()
                     self.assertEqual(sizes[320], sizes[1280], theme)
