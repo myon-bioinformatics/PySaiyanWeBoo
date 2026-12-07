@@ -1689,6 +1689,89 @@ class StagePagerBrowserTests(unittest.TestCase):
 
 
 
+class FileCapacityBrowserTests(unittest.TestCase):
+    def test_metadata_capacity_fits_and_runs_from_inline_and_hosted_guides(self):
+        """The actual guide output on 320/1280 px and two themes; contents are never read."""
+        from btklib.platform_adapter import layout_checkpoint
+
+        blocks = [{"type": "file-capacity", "id": key, "label": label} for key, label in (
+            ("capacity", "任意のファイルを選ぶ_LongLabel" * 4), ("second", "比較するファイル"))]
+        selectors = [selector for key in ("capacity", "second")
+                     for selector in (f"#{key} > label", f"#{key}-file", f"#{key}-result")]
+        filename = '<img src=x onerror=alert(1)>日本語と英数字_very_long_filename' * 2 + ".bin"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for theme in ("modern", "github-like"):
+                spec = {"schema": ui.PAGE_SCHEMA, "title": "ファイルの容量", "theme": theme,
+                        "blocks": [{"type": "section", "title": "Base64の長さ", "blocks": blocks}]}
+                source = root / "guide.json"
+                source.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+                for hosted in (False, True):
+                    ui.guide_site(source, root / f"{theme}-{int(hosted)}", root=root,
+                                  features=["-"], hosted_modules=hosted)
+            server, origin = serve_directory(root)
+            try:
+                with sync_playwright() as playwright:
+                    browser = photo_engine(playwright).launch()
+                    try:
+                        for theme in ("modern", "github-like"):
+                            for width in (320, 1280):
+                                for hosted in (False, True):
+                                    with self.subTest(theme=theme, width=width, hosted=hosted):
+                                        page = browser.new_page(viewport={"width": width, "height": 1200})
+                                        errors, external = [], []
+                                        page.on("pageerror", lambda error: errors.append(str(error)))
+                                        page.on("request", lambda request: external.append(request.url)
+                                                if request.url.startswith("http") and not request.url.startswith(origin + "/") else None)
+                                        page.add_init_script("""for (const name of ["text","arrayBuffer","stream"])
+                                            Blob.prototype[name]=()=>{throw Error("file contents must not be read")};
+                                            globalThis.FileReader=class{constructor(){throw Error("FileReader forbidden")}};""")
+                                        try:
+                                            page.goto(f"{origin}/{theme}-{int(hosted)}/")
+                                            first, second = page.locator("#capacity-file"), page.locator("#second-file")
+                                            output = page.locator("#capacity-result")
+                                            expect(output).to_have_text("ファイル未選択")
+                                            first.set_input_files({"name": filename, "mimeType": "application/octet-stream", "buffer": b"1234"})
+                                            expected = (filename + "\n元データ: 4 bytes\nBase64: 8 文字\nPNG data URIなら: 30 文字")
+                                            self.assertEqual(output.text_content(), expected)
+                                            expect(page.locator("#second-result")).to_have_text("ファイル未選択")
+                                            expect(output.locator("img,script")).to_have_count(0)
+                                            second.set_input_files({"name": "empty.bin", "mimeType": "application/octet-stream", "buffer": b""})
+                                            expect(page.locator("#second-result")).to_have_text(
+                                                "empty.bin\n元データ: 0 bytes\nBase64: 0 文字\nPNG data URIなら: 22 文字")
+                                            first.focus()
+                                            self.assertEqual(page.evaluate("document.activeElement.id"), "capacity-file")
+                                            observed = layout_checkpoint(page, selectors,
+                                                targets=["#capacity-file", "#second-file"], duration_ms=64)
+                                            self.assertTrue(observed["ok"], observed)
+                                            self.assertGreaterEqual(output.evaluate("e=>parseFloat(getComputedStyle(e).fontSize)"), 12)
+                                            colors = output.evaluate("""e=>{
+                                                const s=getComputedStyle(e);
+                                                const hex=c=>"#"+c.match(/[0-9]+/g).slice(0,3).map(v=>(+v).toString(16).padStart(2,"0")).join("");
+                                                return [hex(s.color),hex(s.backgroundColor)];}""")
+                                            self.assertGreaterEqual(ui.contrast_ratio(*colors), 4.5)
+                                            first.set_input_files([])
+                                            expect(output).to_have_text("ファイル未選択")
+                                            first.set_input_files({"name": filename, "mimeType": "application/octet-stream", "buffer": b"1234"})
+                                            self.assertEqual(output.text_content(), expected)
+                                            # A bad consumer width must be detected, then restore the actual guide.
+                                            output.evaluate('e=>e.style.width="200vw"')
+                                            broken = layout_checkpoint(page, selectors, targets=[], duration_ms=64)
+                                            self.assertFalse(broken["ok"], broken)
+                                            self.assertIn("outside:#capacity-result", broken["failed"])
+                                            output.evaluate('e=>e.style.removeProperty("width")')
+                                            self.assertTrue(layout_checkpoint(page, selectors, targets=[], duration_ms=64)["ok"])
+                                            self.assertEqual(errors, [])
+                                            self.assertEqual(external, [])
+                                        finally:
+                                            page.close()
+                    finally:
+                        browser.close()
+            finally:
+                server.shutdown()
+                server.server_close()
+
+
 class InputErrorBrowserTests(unittest.TestCase):
     """⚠️ input_field(..., error=) (#269 投稿 2-12) on a phone (mobile-390x844, touch) and a PC (desktop-1440x900): the field is
     invalid, the message sits next to it and is the describedby, the keyboard can reach the field and hear the message, setInputError

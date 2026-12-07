@@ -74,6 +74,13 @@ checked by `toolbar_validate`), each control an emoji face with its short word, 
 `run`; the page decides.
 From Node, run `node vendor/py_launch.cjs -- pysaiyanweboo.py --css-bundle`.
 
+`component_parts("file-capacity", id="capacity", label="ファイルを選択")` supplies a native file chooser and a live
+size display. The `pswb-page/1` block `{"type":"file-capacity","id":"capacity","label":"ファイルを選択"}` uses the
+same part inside an existing section. It reads only the selected file's name and byte size, and delegates padded Base64
+length to `base64Length()` from `pixel-grid.js` (the Python reference is `base64_length()`). The PNG data URI estimate
+explicitly includes its 22-character prefix. File contents are never read, encoded or uploaded. With `module_base`,
+the part imports the provider module; `guide_site(hosted_modules=True)` publishes that exact module alongside the guide.
+
 🌍 The world (`pswb-world/1`: [🌍 the travel world](https://myon-bioinformatics.github.io/tools/demos/world.html), 🏫 the school, 🗼 the parallel cities, 🎬 the camera page, the catalogue map) and 🤖🔁 the MCP / API stubs
 moved to the portfolio (`scripts/world.py` and `scripts/project_pages.py` in myon-bioinformatics.github.io; the stubs are in its [🧰 Tools](https://myon-bioinformatics.github.io/#tools)): they are
 built on these parts and themes, which stay here. `random_theme(seed)` and `--theme-wall N` show seeded random themes side by side.

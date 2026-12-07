@@ -6926,6 +6926,7 @@ def args_for(name):
             "arrow": (("down",), {"label": "ここ"}),
             "switch": (("Wi-Fi",), {"id": "wifi"}),
             "input": ((), {"id": "mail", "label": "メール"}),
+            "file-capacity": ((), {"id": "capacity", "label": "ファイルを選択"}),
             "stage": (('<svg viewBox="0 0 16 9"></svg>',), {"label": "Slide"}), "pager": ((5,), {"variant": "dpad"}),
             "count-badge": (("🔔", 3), {"label": "通知"}),
             "revision": (("100", "120"), {}),
@@ -7692,7 +7693,7 @@ def test_one_way_to_bind_once(tmp_path):
     assert take.startswith("function once(kind,el){")
     holds = {name for name, source in ui._JS.items() if "function once(" in source}
     assert holds == {"ui.js", "records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "coachmark.js", "compare.js", "controls.js", "scroll.js",
-                     "switch.js"}
+                     "switch.js", "file-capacity.js"}
     for name, source in ui._JS.items():
         assert source.count("new WeakSet()") == source.count("function once("), name
         assert source.count("Symbol.for(") == source.count("function once("), name
@@ -8776,6 +8777,114 @@ class Elements(HTMLParser):
         self.feed(source)
     def handle_starttag(self, tag, attrs):
         self.tags.append((tag, dict(attrs)))
+
+
+class FileCapacityTests(unittest.TestCase):
+    @staticmethod
+    def spec():
+        return {"schema": ui.PAGE_SCHEMA, "title": "容量", "blocks": [
+            {"type": "section", "title": "Base64", "blocks": [
+                {"type": "file-capacity", "id": "capacity", "label": "任意のファイルを選ぶ"},
+                {"type": "file-capacity", "id": "second", "label": "比較するファイル"}]}]}
+
+    def test_file_capacity_uses_native_labeled_input_and_text_output(self):
+        fragment = ui.file_capacity_html(id="capacity", label='<script>&"')
+        tags = Elements(fragment).tags
+        self.assertNotIn("script", [tag for tag, _ in tags])
+        self.assertIn("&lt;script&gt;&amp;&quot;", fragment)
+        self.assertEqual([attrs["for"] for tag, attrs in tags if tag == "label"], ["capacity-file"])
+        self.assertEqual([attrs for tag, attrs in tags if tag == "input"], [{
+            "class": "ui-input", "type": "file", "id": "capacity-file",
+            "aria-describedby": "capacity-result"}])
+        output = next(attrs for tag, attrs in tags if tag == "output")
+        self.assertEqual((output["for"], output["aria-live"]), ("capacity-file", "polite"))
+        self.assertNotIn("accept=", fragment)
+        for kwargs in ({"id": ""}, {"id": "x y"}, {"id": 'x" onclick="x'}, {"id": None},
+                       {"id": "x", "label": ""}, {"id": "x", "label": None}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                ui.file_capacity_html(**kwargs)
+        block = {"type": "file-capacity", "id": "capacity"}
+        with self.assertRaisesRegex(ValueError, "requires a page host"):
+            ui.page_fragment([block])
+        with self.assertRaisesRegex(ValueError, "unknown field"):
+            ui.page_document({**self.spec(), "blocks": [{**block, "html": "<input>"}]})
+
+    def test_file_capacity_components_and_page_host_share_canonical_module(self):
+        part = ui.component_parts("file-capacity", id="capacity")
+        self.assertIn(ui.js_source("pixel-grid.js"), part["js"])
+        self.assertIn(ui._js_take("ui.js", "once"), part["js"])
+        self.assertIn(ui.css_source("file-capacity.css"), part["css"])
+        page = ui.page_document(self.spec())
+        self.assertEqual(page.count('export function base64Length('), 1)
+        self.assertEqual(page.count('export function bindFileCapacity('), 1)
+        self.assertEqual(page.count("bindFileCapacity(document, base64Length);"), 1)
+        self.assertEqual(sum(tag == "input" and attrs.get("type") == "file"
+                             for tag, attrs in Elements(page).tags), 2)
+        hosted = ui.page_document(self.spec(), module_base="./vendor/pswb")
+        self.assertIn('import {base64Length} from "./vendor/pswb/js/pixel-grid.js";', hosted)
+        self.assertNotIn("export function base64Length(", hosted)
+        for base in ("https://bad.test/ui", "//bad.test/ui", "./ui?revision=1", "./ui#x", ""):
+            with self.subTest(base=base), self.assertRaises(ValueError):
+                ui.page_document(self.spec(), module_base=base)
+        # The binder reads metadata and delegates the calculation; no content API.
+        source = ui.js_source("file-capacity.js")
+        for forbidden in ("FileReader", ".arrayBuffer(", ".text(", ".stream(", "fetch(",
+                          "innerHTML", "Math.ceil", "function base64Length("):
+            self.assertNotIn(forbidden, source)
+
+    def test_hosted_guide_publishes_the_same_imported_provider_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            spec = root / "guide.json"
+            spec.write_text(json.dumps(self.spec(), ensure_ascii=False), encoding="utf-8")
+            written = ui.guide_site(spec, root / "site", root=root, features=["-"], hosted_modules=True)
+            module = root / "site/vendor/pswb/js/pixel-grid.js"
+            self.assertIn(module, written)
+            self.assertEqual(module.read_bytes(), ui.js_source("pixel-grid.js").encode("utf-8"))
+            page = (root / "site/index.html").read_text(encoding="utf-8")
+            self.assertIn('from "./vendor/pswb/js/pixel-grid.js"', page)
+            self.assertNotIn("export function base64Length(", page)
+            self.assertEqual(json.loads((root / "site/guide.page.json").read_text()), self.spec())
+
+    @unittest.skipUnless(node26(), "Node 26+ is required")
+    def test_file_capacity_binding_uses_only_metadata_and_binds_each_input_once(self):
+        sizes = (0, 1, 2, 3, 4, 300, 2 ** 31, (2 ** 53 - 1) // 2)
+        cases = [[n, ui.base64_length(n), ui.base64_length(n, True)] for n in sizes]
+        node_js(r"""
+import assert from "node:assert/strict";
+import {base64Length} from "./js/pixel-grid.js";
+import {bindFileCapacity} from "./js/file-capacity.js";
+const cases=JSON.parse(process.argv[2]), boxes=[];
+const make=()=>{
+ const input={files:[],listeners:[],addEventListener(type,fn){assert.equal(type,"change");this.listeners.push(fn)}};
+ const out={textContent:"",set innerHTML(value){throw Error("markup is forbidden")}};
+ const box={input,out,matches:()=>true,querySelectorAll:()=>[],
+   querySelector:selector=>selector.startsWith("input")?input:out};
+ boxes.push(box);return box;
+};
+const [first,second]=[make(),make()], root={querySelectorAll:()=>boxes};
+assert.throws(()=>bindFileCapacity(root),TypeError);
+bindFileCapacity(root,base64Length);bindFileCapacity(first,base64Length);
+const other=await import("./js/file-capacity.js?another-copy");
+other.bindFileCapacity(root,base64Length);
+assert.deepEqual(boxes.map(b=>b.input.listeners.length),[1,1]);
+const choose=(box,size,name="<img src=x onerror=alert(1)>日本語.bin")=>{
+ box.input.files=size===null?[]:[new Proxy({size,name},{get:(value,key)=>{
+   if(!["name","size"].includes(key))throw Error("content read: "+String(key));return value[key]} })];
+ box.input.listeners[0]();
+};
+for(const [size,plain,png] of cases){
+ choose(first,size);
+ assert.equal(first.out.textContent,["<img src=x onerror=alert(1)>日本語.bin",
+   "元データ: "+size+" bytes","Base64: "+plain+" 文字","PNG data URIなら: "+png+" 文字"].join("\n"));
+ assert.equal(second.out.textContent,"ファイル未選択");
+}
+choose(first,null);assert.equal(first.out.textContent,"ファイル未選択");
+choose(first,3,"same.bin");const prior=first.out.textContent;
+choose(second,4,"next.bin");assert.equal(first.out.textContent,prior);
+choose(first,3,"same.bin");assert.equal(first.out.textContent,prior);
+for(const size of [-1,1.5,2**53])assert.throws(()=>base64Length(size));
+""", json.dumps(cases))
 
 
 class ControlsTests(unittest.TestCase):

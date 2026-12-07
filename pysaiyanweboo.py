@@ -2770,7 +2770,7 @@ def media_timeline_html(tracks: Any, *, duration_us: int, position_us: int = 0,
 
 
 PAGE_SCHEMA = "pswb-page/1"
-PAGE_BLOCKS = ("heading", "text", "output", "table", "card", "links", "image", "kv", "badges", "section", "tabs", "runbook", "journal", "stats", "progress", "details", "study", "media-timeline", "revision")
+PAGE_BLOCKS = ("heading", "text", "output", "table", "card", "links", "image", "kv", "badges", "section", "tabs", "runbook", "journal", "stats", "progress", "details", "study", "media-timeline", "revision", "file-capacity")
 _STATIC_PAGE_BLOCKS = frozenset({"heading", "text", "output", "table", "card", "links", "image", "kv",
                                  "badges", "section", "tabs", "stats", "progress", "details", "media-timeline", "revision"})
 # 🗂️ tabs: CSS-only radio tabs (no script), up to this many per block; page_document adds the rules below.
@@ -2817,6 +2817,7 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
                "journal": {"id", "title", "fields", "ratios", "pairs", "entries", "file"},
                "stats": {"items"}, "progress": {"id", "label", "value", "maximum", "shape", "indeterminate"},
                "media-timeline": {"tracks", "duration_us", "position_us", "label"},
+               "file-capacity": {"id", "label"},
                "revision": {"old", "new", "old_label", "new_label", "id"},
                "details": {"summary", "open", "blocks"},
                 "study": {"id", "title", "questions", "page_size"}}[kind] | {"type"}
@@ -2927,6 +2928,8 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
         return media_timeline_html(block.get("tracks"), duration_us=block.get("duration_us"),
                                    position_us=block.get("position_us", 0),
                                    label=block.get("label", "タイムライン"))
+    if kind == "file-capacity":
+        return file_capacity_html(id=block.get("id"), label=block.get("label", "ファイルを選択"))
     if kind == "details":
         opened = block.get("open", False)
         if type(opened) is not bool:
@@ -3225,7 +3228,8 @@ def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = N
     ``stats`` (items [label, value, optional hint]),
     ``progress`` (id, label, value, maximum, shape), ``media-timeline`` (relative tracks and clips in microseconds), ``details`` (summary, open, nested blocks), ``tabs`` (2..8 ``{label, blocks}`` switched by radios without a script — e.g.
     🎞 GIF demo / 🧩 features; optional ``id`` when two tabs blocks on a page are identical) and ``runbook`` (🔬 a verification
-    guide, see ``runbook_html``), ``journal`` and ``study`` (interactive question cards).
+    guide, see ``runbook_html``), ``journal``, ``study`` (interactive question cards), and ``file-capacity``
+    (id, label; selected file metadata and standard padded Base64 length, without reading or uploading the file).
     Text is never HTML; links and images are relative paths or HTTPS. The theme is one
     of ours, ``auto`` or a brand registered with ``theme_css`` (its CSS is appended when registered in this process);
     ``layouts`` adds switchable presets. The same from the shell or Node: ``python -S pysaiyanweboo.py --page spec.json``.
@@ -3275,6 +3279,10 @@ def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = N
     if "data-ui-study" in "".join(body):
         css += css_source("pager.css") + study_css()
         body.insert(-1, module_script(js_source("busy.js") + "\n" + js_source("pager.js") + "\n" + js_source("study.js")))
+    if " data-ui-file-capacity>" in "".join(body):
+        part = COMPONENTS["file-capacity"]
+        css += "".join(css_source(name) for name in part["css"])
+        body.insert(-1, module_script(_component_source(part, module_base) + "\n" + part["mount"] + "\n"))
     page = render_document(trusted_html="".join(body), title=title, theme=theme, css=css,
                            favicon=_spec_href(spec["favicon"]) if "favicon" in spec else None,
                            touch_icon=None if home or "icon" not in spec else _spec_href(spec["icon"]))
@@ -3528,7 +3536,7 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
     one folder down (``guide_dir``);
     ♻️ ``brand`` (``guide_brand``) writes icon.png, favicon.png and icon-180/192/512.png from CaChereCyCle's store as the workflow
     does, with ``cacherecycle`` (its ``cacherecycle.py``), else the one in ``root``, ``root/.cacherecycle`` or a ``CaChereCyCle``
-    checkout beside ``root``, else a shallow clone of it. With ``hosted_modules``, publish the runbook modules under
+    checkout beside ``root``, else a shallow clone of it. With ``hosted_modules``, publish the runbook and used component modules under
     ``vendor/pswb/js/`` next to the guide and import them from there. 🧪 ``overlay`` (a folder, not the site's) lays the guide's 型
     (``guide_model``) over the page just built (``page_overlay``) and writes ``overlay-<width>.png`` and ``overlay.md`` (a line
     ``- …`` each place they do not lie on each other, or ⚠️ why they could not be laid) there. BrowserTestKit serves the public tree
@@ -3604,7 +3612,10 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
     if module_base is not None:
         js_dir = f"{module_base}/js"
         (site / js_dir).mkdir(parents=True, exist_ok=True)
-        files.update((f"{js_dir}/{name}", js_source(name).encode("utf-8")) for name in _RUNBOOK_IMPORTS)
+        imports = dict(_RUNBOOK_IMPORTS)
+        if " data-ui-file-capacity>" in built:
+            imports.update(COMPONENTS["file-capacity"]["imports"])
+        files.update((f"{js_dir}/{name}", js_source(name).encode("utf-8")) for name in imports)
     files["index.html"] = (add_back_nav(built, repository, chrome=True) if repository else built).encode("utf-8")
     for name, data in files.items():
         (site / name).write_bytes(data)
@@ -4229,6 +4240,49 @@ def select(options: tuple[tuple[str, str], ...], *, id: str, label: str,
                     for value, text in options)
     return (f'<label for="{identity}">{escape(label)}</label> '
             f'<select class="ui-input" id="{identity}" name="{identity}"{" disabled" if disabled else ""}>{items}</select>')
+
+
+def file_capacity_html(*, id: str, label: str = "ファイルを選択") -> str:
+    """Select one local file and display its name, byte size and Base64 lengths.
+
+    Only File.name and File.size are used; no file read, upload or encoding occurs.
+    The PNG data URI estimate explicitly includes the existing 22-character prefix.
+    Use component_parts("file-capacity", ...) or the file-capacity page block to bind it.
+    """
+    key = _element_id(id)
+    text = escape(_spec_text(label, "file label", limit=200, required=True))
+    return (f'<div class="ui-file-capacity" id="{key}" data-ui-file-capacity>'
+            f'<label for="{key}-file">{text}</label>'
+            f'<input class="ui-input" type="file" id="{key}-file" aria-describedby="{key}-result">'
+            f'<output class="ui-output" id="{key}-result" for="{key}-file" '
+            'data-ui-file-capacity-output aria-live="polite">ファイル未選択</output></div>')
+
+
+_CSS["file-capacity.css"] = (
+    ".ui-file-capacity{display:grid;gap:.5rem;min-width:0}"
+    ".ui-file-capacity label{overflow-wrap:anywhere}"
+    ".ui-file-capacity input{box-sizing:border-box;min-width:0;max-width:100%;width:100%;font:inherit}"
+    ".ui-file-capacity output{display:block;min-width:0;margin:0;white-space:pre-wrap;overflow-wrap:anywhere}\n")
+
+
+_JS["file-capacity.js"] = r"""/* File metadata only. The host supplies the canonical pixel-grid.js base64Length. */
+export function bindFileCapacity(root,length){
+ if(typeof length!=="function")throw new TypeError("base64Length provider required");
+ const selector="[data-ui-file-capacity]";
+ const boxes=[...(root.matches?.(selector)?[root]:[]),...root.querySelectorAll(selector)];
+ for(const box of boxes){
+  const input=box.querySelector('input[type="file"]'),out=box.querySelector("[data-ui-file-capacity-output]");
+  if(!input||!out)throw new Error("file capacity needs its input and output");
+  if(!once("file-capacity",input))continue;
+  const update=()=>{
+   const file=input.files?.[0];
+   out.textContent=file?`${file.name}\n元データ: ${file.size} bytes\nBase64: ${length(file.size)} 文字\nPNG data URIなら: ${length(file.size,true)} 文字`:"ファイル未選択";
+  };
+  input.addEventListener("change",update);
+  update();
+ }
+}
+"""
 
 
 def input_field(*, id: str, label: str, value: str = "", type: str = "text",
@@ -7980,6 +8034,10 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "labels-switch": {"html": "labels_switch_html", "css": (), "js": ("ui.js",), "mount": "bindLabels();"},
     "switch": {"html": "switch_html", "css": ("shared.css", "switch.css",), "js": ("switch.js",)},
     "input": {"html": "input_field", "css": ("input.css",), "js": ("input.js",)},
+    "file-capacity": {"html": "file_capacity_html", "css": ("file-capacity.css",),
+                      "js": ("pixel-grid.js", "file-capacity.js"),
+                      "imports": {"pixel-grid.js": ("base64Length",)},
+                      "mount": "bindFileCapacity(document, base64Length);"},
     "toolbar": {"html": "toolbar_html", "css": ("toolbar.css",), "js": ("ui.js",), "spec": "toolbar_validate"},
     "coordinates": {"html": "coordinates_html", "title": "Coordinates", "css": ("coordinates.css",), "js": ("coordinates.js",)},
     "door": {"html": "door_html", "title": "Door-to-Door", "css": ("shared.css", "door.css",), "js": ("door.js",)},
@@ -8052,6 +8110,14 @@ def _js_join(sources: Sequence[str]) -> str:
     return out
 
 
+def _component_source(part: dict[str, Any], module_base: str | None) -> str:
+    """Shared component sources for both component_parts() and a declarative page host."""
+    imports = part.get("imports", {})
+    return _js_join([_shared_module_import(module_base, name, imports[name])
+                     if module_base is not None and name in imports else js_source(name)
+                     for name in part["js"]])
+
+
 def _component_parts(name: str, args: tuple[Any, ...], kwargs: dict[str, Any], *, module_base: str | None, bundled: bool) -> dict[str, str]:
     """component_parts(); with ``bundled`` the page already holds bundled_css(), so only the sheets a builder makes are added."""
     try:
@@ -8065,8 +8131,7 @@ def _component_parts(name: str, args: tuple[Any, ...], kwargs: dict[str, Any], *
     imports = part.get("imports", {})
     if _python_room() is None and ("pythonRoom" in imports.get("async-task.js", ()) or (name == "chrome" and "data-chat-python" in html)):
         raise ValueError(f"{name} needs pythonRoom: pswlib/makimono_pyodide.py (MAKIMONO's Pyodide room) is not beside pysaiyanweboo.py")
-    js = _js_join([_shared_module_import(module_base, n, imports[n]) if module_base is not None and n in imports
-                   else js_source(n) for n in part["js"]])
+    js = _component_source(part, module_base)
     if name == "chrome" and "data-ui-chat" in html:                    # 💬 a chat among the header's emoji: the chat's and the sheet's styles and scripts too
         css = css + ("" if bundled else "".join(css_source(n) for n in (*COMPONENTS["chat"]["css"], *COMPONENTS["sheet"]["css"])))
         room = (_shared_module_import(module_base, "async-task.js", COMPONENTS["chat"]["imports"]["async-task.js"]) if module_base is not None
@@ -26390,7 +26455,7 @@ for _module, _parts in {"coordinates.js": ("space", "pyStrip", "ascii"), "curl.j
 # and confirm.js's askConfirm (the shared sheet) where a task asks before it replaces your work. Each module still runs alone on its page.
 for (_from, _name), _into in {("ui.js", "copyText"): ("chat.js", "coordinates.js", "formatlab.js", "report.js", "shelf.js", "photo.js", "imagestudio.js"),
                               ("ui.js", "keeper"): ("theme.js", "records.js", "journal.js", "coordinates.js", "formatlab.js"),
-                              ("ui.js", "once"): ("records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "coachmark.js", "compare.js", "controls.js",
+                              ("ui.js", "once"): ("records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "coachmark.js", "compare.js", "controls.js", "file-capacity.js",
                                                   "scroll.js", "switch.js"),
                               ("confirm.js", "askConfirm"): ("formatlab.js", "imagestudio.js")}.items():
     for _module in _into:
