@@ -43,6 +43,102 @@ def served(directory):
 
 
 class HostedModulesBrowserTests(unittest.TestCase):
+    def test_scroll_focus_reveals_svg_cells_inside_borders_and_gutters(self):
+        """Keyboard focus uses the client box in inline and hosted scroll.js."""
+        from btklib.platform_adapter import contains_box
+
+        output = ROOT / "build/gradio-dom/scroll-focus.json"
+        output.parent.mkdir(parents=True, exist_ok=True)
+        evidence = {"verified": False, "deliveries": {}}
+        font_layers = ({"font": "sans"}, {"font": "mono"}, {"font": "mono", "wrap": True})
+        fonts = [ui.studio_text_font(layer) for layer in font_layers]
+        # Missing preferred text fonts must not turn ordinary digits into emoji glyphs.
+        fallback = fonts[0].replace("Meiryo", "missing-Meiryo").replace("Noto Sans", "missing-Noto-Sans")
+        cells = "".join(
+            f'<rect id="cell-{i}" tabindex="0" x="{71.25 + 197 * i}" y="12" width="197" height="48" fill="#21918c"/>'
+            f'<text id="value-{i}" x="{169.75 + 197 * i}" y="42" text-anchor="middle" font-size="14" '
+            f'font-family="{fallback}" fill="#000">1.2345678901234567e-200</text>'
+            for i in range(7))
+        svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="1486" height="100">{cells}</svg>'
+        content = '<div id="frame">' + ui.scroll_html(svg, label="Values", kind="table", id="viewport") + '</div>'
+        css = (ui.core_css() + ui.css_source("scroll.css") +
+               '#frame{width:270px;margin:20px;transform-origin:top left}'
+               '#viewport{border:1px solid var(--ui-border)}#viewport>svg{display:block}')
+        try:
+            with tempfile.TemporaryDirectory(prefix="pswb-scroll-") as directory:
+                root = Path(directory)
+                (root / "scroll.js").write_text(ui.js_source("scroll.js"), encoding="utf-8")
+                studio = ui.js_source("imagestudio.js") + "\nwindow.scrollTestFont=textFont;"
+                (root / "imagestudio.js").write_text(studio, encoding="utf-8")
+                (root / "inline.html").write_text(ui.render_document(
+                    trusted_html=content + ui.module_script(ui.js_source("scroll.js")) + ui.module_script(studio),
+                    css=css), encoding="utf-8")
+                (root / "hosted.html").write_text(ui.render_document(
+                    trusted_html=content, css=css, scripts=("./scroll.js", "./imagestudio.js")), encoding="utf-8")
+                with served(root) as origin:
+                    def exercise(page, url):
+                        page.route("**/*", lambda route: route.continue_()
+                                   if route.request.url.startswith(origin + "/") else route.abort())
+                        page.goto(url)
+                        expect(page.locator(".ui-scroll-top")).to_have_count(1)
+                        page.wait_for_function("typeof window.scrollTestFont === 'function'")
+                        self.assertEqual(page.evaluate("layers => layers.map(window.scrollTestFont)", font_layers), fonts)
+                        receipts = evidence["deliveries"][url.rsplit("/", 1)[-1]] = []
+                        viewport = page.locator("#viewport")
+                        for width, gutter, scale, height, frame_width, sizing in (
+                                (320, "stable", 1, 800, 270, "border-box"),
+                                (320, "stable", 1, 100, 270, "border-box"),
+                                (320, "auto", 1, 100, 270, "border-box"),
+                                (320, "stable", .75, 100, 270, "border-box"),
+                                (1280, "stable", 1.5, 100, 270, "border-box"),
+                                (320, "stable", .75, 100, 270.49, "border-box"),
+                                (1280, "stable", 1.5, 800, 270.49, "content-box")):
+                            page.set_viewport_size({"width": width, "height": 720})
+                            page.evaluate("""({gutter,scale,height,frame_width,sizing}) => {
+                                document.querySelector('#viewport').style.scrollbarGutter=gutter;
+                                document.querySelector('#viewport').style.boxSizing=sizing;
+                                document.querySelector('#viewport').style.padding=sizing==='content-box'?'1.25px':'0';
+                                document.querySelector('#frame').style.width=`${frame_width}px`;
+                                document.querySelector('#frame').style.transform=`scale(${scale})`;
+                                document.querySelector('#viewport>svg').setAttribute('height',height);
+                            }""", {"gutter": gutter, "scale": scale, "height": height,
+                                   "frame_width": frame_width, "sizing": sizing})
+                            viewport.focus()
+                            viewport.press("Home")
+                            page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+                            geometry = viewport.evaluate("""e => ({clientWidth:e.clientWidth,offsetWidth:e.offsetWidth,
+                                clientHeight:e.clientHeight,scrollHeight:e.scrollHeight,overflowY:getComputedStyle(e).overflowY})""")
+                            case = {"width": width, "gutter": gutter, "scale": scale, "svg_height": height,
+                                    "frame_width": frame_width, "box_sizing": sizing,
+                                    "viewport": geometry, "focus": []}
+                            receipts.append(case)
+                            self.assertEqual(geometry["scrollHeight"] > geometry["clientHeight"], height == 800, case)
+                            self.assertEqual(geometry["overflowY"], "auto", case)
+                            for key, index in ([('Tab', i) for i in range(7)] +
+                                               [('Shift+Tab', i) for i in range(5, -1, -1)]):
+                                page.keyboard.press(key)
+                                page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+                                observed = page.evaluate("""scale => {
+                                    const viewport=document.querySelector('#viewport'), box=viewport.getBoundingClientRect();
+                                    const cell=document.activeElement, value=document.querySelector('#value-'+cell.id.split('-')[1]);
+                                    return {id:cell.id,left:viewport.scrollLeft,
+                                        clip:{x:box.left+viewport.clientLeft*scale,y:box.top+viewport.clientTop*scale,
+                                              width:viewport.clientWidth*scale,height:viewport.clientHeight*scale},
+                                        cell:cell.getBoundingClientRect().toJSON(),value:value?.getBoundingClientRect().toJSON()};
+                                }""", scale)
+                                case["focus"].append(observed)
+                                self.assertEqual(observed["id"], f"cell-{index}", case)
+                                self.assertTrue(contains_box(observed["clip"], observed["cell"]), case)
+                                self.assertTrue(contains_box(observed["clip"], observed["value"]), case)
+                        return receipts
+                    reference, candidate = compare_pages(origin + "/inline.html", origin + "/hosted.html", exercise)
+                    for receipt in (reference, candidate):
+                        self.assertEqual(receipt.page_errors, ())
+                        self.assertTrue(all(url.startswith(origin + "/") for url in receipt.requests))
+                    evidence["verified"] = True
+        finally:
+            output.write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
     def test_python_authored_mount_reuses_existing_modules_after_relocation(self):
         from pswlib import browser, html as h
 
