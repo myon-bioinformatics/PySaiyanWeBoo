@@ -12491,7 +12491,9 @@ class PlotlyBrowserTests(unittest.TestCase):
                         broken = observe('blank-title')
                         self.assertEqual(broken['status'], 'fail', broken)
                         self.assertEqual(broken['count'], baseline['count'], broken)
-                        item = broken['items'][0]
+                        title_indexes = [i for i, item in enumerate(baseline['items']) if item['label'] == self.TITLE]
+                        self.assertEqual(len(title_indexes), 1, baseline)
+                        item = broken['items'][title_indexes[0]]
                         self.assertGreater(item['advance'], 0, item)
                         self.assertIn('blank_label', item['failed'], item)
                     finally:
