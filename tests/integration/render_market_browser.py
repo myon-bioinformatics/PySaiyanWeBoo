@@ -1,7 +1,7 @@
 """Real native MathML geometry in the existing Chromium platform lane."""
-import importlib.util
 import os
 from pathlib import Path
+import sys
 import unittest
 
 from playwright.sync_api import sync_playwright
@@ -9,14 +9,12 @@ from btklib.platform_adapter import contains_box, layout_checkpoint
 
 from pswlib import mathml as m
 from pswlib import render_market as market
+from scripts.pswb_support import cli_args
 
 
 def _markdown():
     path = Path(os.environ["RENDER_MARKET_SOURCE_ROOT"]) / "markdown/markdown.py"
-    spec = importlib.util.spec_from_file_location("render_market_browser_markdown", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return cli_args.load_vendored("render_market_browser_markdown", path)
 
 
 def _box(page, selector):
@@ -46,13 +44,27 @@ def _scroll_contract(state):
 class RenderMarketMathBrowserTests(unittest.TestCase):
     def test_native_math_geometry_and_mutations(self):
         md = _markdown()
+        staged = Path(os.environ["RENDER_MARKET_SOURCE_ROOT"])
+        sys.path.insert(0, str(staged / "toon-format/toon-python/src"))
+        import toon_format
+
+        self.assertEqual(Path(toon_format.__file__).resolve(),
+                         staged.resolve() / "toon-format/toon-python/src/toon_format/__init__.py")
         formulas = (
             m.math(m.mfrac("x", 2)),
             m.math(m.msub("x", 1)),
-            m.math(m.mo("("), m.matrix([[1, 2], [3, 4]]), m.mo(")")),
+            m.math(m.mrow(m.mo("("), m.matrix([[1, 2], [3, 4]]), m.mo(")"))),
             m.math(m.mrow(*(part for _ in range(32) for part in ("x", m.mo("+"))), "z")),
         )
-        source = "\n\n".join(md.code_block(formula, "mathml") for formula in formulas)
+        specs = (
+            {"frac": ["x", 2]}, {"sub": ["x", 1]},
+            {"row": [{"op": "("}, {"matrix": [[1, 2], [3, 4]]}, {"op": ")"}]},
+            {"row": [*(part for _ in range(32) for part in ("x", {"op": "+"})), "z"]},
+        )
+        self.assertEqual(tuple(m.formula(spec) for spec in specs), formulas)
+        source = "\n\n".join(md.code_block(toon_format.dumps(
+            {"renderer": "math", "value": spec}), "toon") for spec in specs)
+        native_source = "\n\n".join(md.code_block(formula, "mathml") for formula in formulas)
         frac = ["main mfrac > :nth-child(1)", "main mfrac > :nth-child(2)"]
         sub = ["main msub > :nth-child(1)", "main msub > :nth-child(2)"]
         cells = [f"main mtr:nth-child({r}) > mtd:nth-child({c})"
@@ -66,7 +78,11 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                         with self.subTest(theme=theme, width=width):
                             page = browser.new_page(viewport={"width": width, "height": 900})
                             try:
-                                page.set_content(market.render_document(source, markdown=md, theme=theme))
+                                document = market.render_document(source, markdown=md,
+                                                                  toon=toon_format, theme=theme)
+                                self.assertEqual(document, market.render_document(
+                                    native_source, markdown=md, theme=theme))
+                                page.set_content(document)
                                 page.evaluate("document.fonts.ready")
                                 blocks = page.locator("main .ui-math-scroll")
                                 self.assertEqual(blocks.count(), 4)

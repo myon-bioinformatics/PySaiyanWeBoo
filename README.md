@@ -730,7 +730,7 @@ The existing player owns synthesis, scheduling and clock; no new player or
 audio dependency. Tests use a fake Tone implementation to verify exact
 scheduling and disposal, not device audio or sound quality.
 
-### RenderMarket: existing UI blocks, not a new renderer
+### RenderMarket: rich Markdown with TOON input
 
 `page_fragment(blocks)` renders the existing static `pswb-page/1` block list
 without a document wrapper. The `stats`, `progress` and `details` blocks delegate
@@ -740,19 +740,39 @@ also accepts these new block kinds. Script-dependent runbooks and journals are
 not accepted inside static fragments.
 
 ```python
-import json
-import pysaiyanweboo as ui
-from markdown import code_block, markdown_to_html
+import markdown as md
+import toon_format
+from pswlib import render_market as market
 
 blocks = [{"type":"stats", "items":[["全体",24],["成功",21],["残り",3]]},
           {"type":"progress", "id":"done", "label":"処理状況", "value":21, "maximum":24}]
-source = code_block(json.dumps(blocks, ensure_ascii=False), "pswb-blocks")
-body = markdown_to_html(source, fence_renderers={"pswb-blocks":ui.page_fence_html})
-page = ui.render_document(trusted_html=ui.card(trusted_html=body),
-                          css=ui.core_css() + ui.page_fragment_css(body))
+source = md.code_block(toon_format.dumps({
+    "renderer": "pswb-blocks", "value": blocks,
+}), "toon")
+page = market.render_document(source, markdown=md, toon=toon_format)
 ```
 
-The host registers trusted callbacks explicitly; JSON cannot specify code,
+For hand-authored mathematics, write values without opening and closing tags:
+
+````markdown
+```toon
+renderer: math
+value:
+  frac[2]:
+    - sub[2]: x,1
+    - 2
+```
+````
+
+This renders the fraction with numerator `x₁` and denominator `2` as native
+MathML. Python can pass the same data directly to
+`pswlib.mathml.formula({"frac": [{"sub": ["x", 1]}, 2]})`.
+The host explicitly supplies the official `toon_format` codec; PSWB does not
+automatically import it or add a mandatory package dependency. Machine callers
+use its `dumps()` to write array counts and quoting. The same TOON envelope
+accepts `ascii-figure` and `dragowing-figure` when their providers are selected.
+
+The host registers trusted callbacks explicitly; input cannot specify code,
 imports, CSS or HTML. Progress IDs and tab IDs should be unique in the host
 document. The static fragment needs no JS. `page_fragment_css()` adds only
 existing page/block styles (no copied CSS). Keep the numerical/graph layouts
