@@ -18,12 +18,13 @@ an illustration of roles, not a measured dependency graph.
 `pswlib/render_market.py` is the reusable, optional PSWB composition module. It accepts
 canonical provider modules explicitly; no provider is imported or discovered by
 RenderMarket. `fence_renderers()` supplies PSWB blocks and adds only the
-selected providers; `render_document()` delegates parsing to Markdown and
-composes the PSWB host. The existing CI workflow runs the isolated integration
+selected providers. Markdown builds the document's headings, tables, disclosures
+and authored containers; `pysaiyanweboo.render_document(trusted_html=...)`
+embeds the completed HTML. The existing CI workflow runs the isolated integration
 regression to assemble reports from SHA-verified providers and test-only inputs.
 There is no examples directory, standalone report generator, or demo CLI.
 Do not copy the provider implementations. The existing staging path reads
-[MAKIMONO's pinned provider definition](https://github.com/myon-bioinformatics/MAKIMONO/blob/a6db784689731d05cbcbba18db2731bf61f776d2/src/makimono/render_sources.json),
+[MAKIMONO's pinned provider definition](https://github.com/myon-bioinformatics/MAKIMONO/blob/c8886b2293a46042e7be99d9bd514e9e51d85063/src/makimono/render_sources.json),
 checks its Git blob identity before parsing, and verifies the selected source
 files with gh_identity. PSWB owns fixture-only inputs and HTML composition;
 Markdown owns `toon_fence_renderer`, including its transport limits.
@@ -48,12 +49,14 @@ import markdown as md
 import ascii_artist as aa
 import dragowing as dw
 import toon_format
+import pysaiyanweboo as ui
 from pswlib import render_market as market
 
-html = md.markdown_to_html(source, fence_renderers=market.fence_renderers(
+body = md.markdown_to_html(source, fence_renderers=market.fence_renderers(
     markdown=md, ascii_artist=aa, dragowing=dw, toon=toon_format))
-page = market.render_document(source, markdown=md, ascii_artist=aa, dragowing=dw,
-                              toon=toon_format)
+page = ui.render_document(title="RenderMarket", theme="github-like", trusted_html=body,
+                          css=ui.core_css("github-like") + ui.page_fragment_css(body)
+                              + aa.flow_fragment_css(theme="github-like"))
 ```
 
 The host supplies the official `toon_format` module when it chooses TOON input.
@@ -62,6 +65,47 @@ RenderMarket does not import it. Without this provider, a `toon` fence remains
 ordinary escaped code. Callers needing only PSWB blocks or mathematics can omit
 ascii_artist and DRAgoWing. The host may instead use the returned callbacks with
 its own document wrapper.
+
+### Markdown-owned document structure
+
+Use Markdown's `section`, `table`, `details` and `code_block` builders for
+generated prose and structure. Trusted authored layouts can also place that
+content in `markdown="1"` containers. Markdown compiles the whole fragment,
+including selected rich fences; PSWB receives the HTML for publication:
+
+````python
+source = """<div class="ui-grid" markdown="1">
+<article class="ui-card" markdown="1">
+### Fraction {#fraction}
+
+```toon
+renderer: math
+value:
+  frac[2]: x,2
+```
+
+Caption &lt;source&gt; &amp; value.
+</article>
+</div>
+"""
+body = md.markdown_to_html(source, raw_html=True, attr_list=True,
+    fence_renderers=market.fence_renderers(markdown=md, toon=toon_format))
+page = ui.render_document(title="Report", theme="github-like", trusted_html=body,
+                          css=ui.core_css("github-like") + ui.page_fragment_css(body))
+views = ui.component_parts("views", [{"source": "tools/#report", "document": page}],
+                           at="tools/index.html")
+screen = ui.render_document(title="Tools", theme="github-like",
+                            trusted_html=views["html"], css=views["css"])
+screen = ui.add_part(screen, {"js": views["js"]})
+````
+
+`raw_html` and `attr_list` are explicit trusted-input options; ordinary
+conversion still escapes raw HTML. Provider-returned HTML remains unchanged
+by Markdown's prose entity handling, so MathML and escaped token text survive
+inside the authored containers. The existing distribution regression exercises
+this path with the declared Markdown and official TOON sources, then compares
+the complete fragment, document and view bytes from the checkout and installed
+wheel outside the repository. No extra renderer or runtime is required.
 
 ## TOON input for rich blocks
 

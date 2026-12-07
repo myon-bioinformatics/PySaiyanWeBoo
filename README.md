@@ -742,14 +742,18 @@ not accepted inside static fragments.
 ```python
 import markdown as md
 import toon_format
+import pysaiyanweboo as ui
 from pswlib import render_market as market
 
 blocks = [{"type":"stats", "items":[["全体",24],["成功",21],["残り",3]]},
           {"type":"progress", "id":"done", "label":"処理状況", "value":21, "maximum":24}]
-source = md.code_block(toon_format.dumps({
+source = md.section("処理状況", ["\n", md.code_block(toon_format.dumps({
     "renderer": "pswb-blocks", "value": blocks,
-}), "toon")
-page = market.render_document(source, markdown=md, toon=toon_format)
+}), "toon")], level=1)
+body = md.markdown_to_html(source, fence_renderers=market.fence_renderers(
+    markdown=md, toon=toon_format))
+page = ui.render_document(title="処理状況", theme="github-like", trusted_html=body,
+                          css=ui.core_css("github-like") + ui.page_fragment_css(body))
 ```
 
 For hand-authored mathematics, write values without opening and closing tags:
@@ -767,19 +771,27 @@ value:
 This renders the fraction with numerator `x₁` and denominator `2` as native
 MathML. Python can pass the same data directly to
 `pswlib.mathml.formula({"frac": [{"sub": ["x", 1]}, 2]})`.
-The build-time source definition is owned by [MAKIMONO](https://github.com/myon-bioinformatics/MAKIMONO/blob/a6db784689731d05cbcbba18db2731bf61f776d2/src/makimono/render_sources.json). Markdown's `toon_fence_renderer` owns the structured envelope, bounds and dispatch; PSWB supplies selected HTML callbacks and composes the document.
+The build-time source definition is owned by [MAKIMONO](https://github.com/myon-bioinformatics/MAKIMONO/blob/c8886b2293a46042e7be99d9bd514e9e51d85063/src/makimono/render_sources.json). Markdown's `toon_fence_renderer` owns the structured envelope, bounds and dispatch; PSWB supplies selected HTML callbacks and embeds the completed HTML.
+
+Build headings, tables, disclosures and fences with Markdown's `section`,
+`table`, `details` and `code_block`. For explicitly trusted authored layouts,
+`markdown_to_html(..., raw_html=True, attr_list=True, fence_renderers=...)`
+also builds nested `markdown="1"` containers, preserving provider HTML and
+entities. Pass that finished fragment to `ui.render_document(trusted_html=...)`;
+the resulting document can join an existing PSWB `views` component. See the
+[authored layout example](docs/render-market.md#markdown-owned-document-structure).
 
 The host explicitly supplies the official `toon_format` codec; PSWB does not
 automatically import it or add a mandatory package dependency. Machine callers
 use its `dumps()` to write array counts and quoting. The same TOON envelope
 accepts `ascii-figure` and `dragowing-figure` when their providers are selected.
 
-The host registers trusted callbacks explicitly; input cannot specify code,
+The host registers trusted callbacks explicitly; TOON input cannot specify code,
 imports, CSS or HTML. Progress IDs and tab IDs should be unique in the host
 document. The static fragment needs no JS. `page_fragment_css()` adds only
 existing page/block styles (no copied CSS). Keep the numerical/graph layouts
-with DRAgoWing and the diagram schema with ascii_artist; Markdown is a
-delegation/transport layer. See [RenderMarket composition](docs/render-market.md)
+with DRAgoWing and the diagram schema with ascii_artist; Markdown owns document
+construction and structured transport. See [RenderMarket composition](docs/render-market.md)
 for the optional `pswlib/render_market.py` composition module. The existing CI
 assembles and validates card flows, number lines, bar charts and spine graphs.
 There is no standalone demo or examples source directory. RenderMarket takes
