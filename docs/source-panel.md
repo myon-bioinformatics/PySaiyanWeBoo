@@ -47,7 +47,7 @@ In Markdown cells `|` becomes `\|` and line breaks become spaces. The shared beh
 
 ## Example: PokéAPI
 
-`tests/fixtures/source/pokeapi.spec.json` is the whole PokéAPI consumer. For `ditto` it gives the Markdown that mcp-toolcall-lab's `adapters/pokeapi.py` writes, byte for byte
+`tests/fixtures/source/pokeapi.spec.json` is the whole PokéAPI consumer. For `ditto` it gives the Markdown that MAKIMONO's `adapters/pokeapi.py` writes, byte for byte
 (`tests/fixtures/source/ditto.md`), so a consumer can drop its own panel, script and stylesheet and keep only this spec.
 
 ## Tests

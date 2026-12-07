@@ -9421,7 +9421,7 @@ def test_name_and_url_cases_match_source_js():
 
 
 def test_pokemon_spec_reproduces_the_lab_markdown_byte_for_byte():
-    # tests/fixtures/source/ditto.md is what mcp-toolcall-lab's adapters/pokeapi.py writes for the same JSON.
+    # tests/fixtures/source/ditto.md is what MAKIMONO's adapters/pokeapi.py writes for the same JSON.
     extract = ui.source_extract(POKEMON, DITTO)
     assert ui.source_markdown(extract) == DITTO_MD
     assert ui.source_markdown(ui.source_extract(POKEMON, json.loads(DITTO))) == DITTO_MD
@@ -9561,7 +9561,7 @@ for(const [text,want] of n.valid)assert.equal(ui.sourceName(n.spec,text),want,JS
 for(const text of n.invalid)assert.equal(ui.sourceName(n.spec,text),'',JSON.stringify(text));
 for(const [text,want] of n.urls)assert.equal(ui.sourceUrl(n.spec,text),want,text);
 
-// The Pokémon spec reproduces the Markdown mcp-toolcall-lab writes for the same JSON, byte for byte.
+// The Pokémon spec reproduces the Markdown MAKIMONO writes for the same JSON, byte for byte.
 const pokemon=JSON.parse(read('pokeapi.spec.json')),ditto=read('ditto.json');
 assert.equal(ui.sourceMarkdown(ui.sourceExtract(pokemon,ditto)),read('ditto.md'));
 assert.equal(ui.sourceMarkdown(ui.sourceExtract(pokemon,JSON.parse(ditto))),read('ditto.md'));

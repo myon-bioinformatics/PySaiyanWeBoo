@@ -128,12 +128,12 @@ Manual or agent confirmation of a published public page may use the Node REPL
 `/js` path, for example:
 
 ```js
-const browser = await cua.getBrowser({url: 'https://github.com/myon-bioinformatics/mcp-toolcall-lab'});
+const browser = await cua.getBrowser({url: 'https://github.com/myon-bioinformatics/MAKIMONO'});
 ```
 
 ```js
 const tab = await browser.tabs.new();
-await tab.goto('https://github.com/myon-bioinformatics/mcp-toolcall-lab');
+await tab.goto('https://github.com/myon-bioinformatics/MAKIMONO');
 nodeRepl.write(await tab.playwright.domSnapshot());
 ```
 
