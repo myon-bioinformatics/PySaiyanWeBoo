@@ -828,11 +828,11 @@ findings = ui.page_overlay(
 
 The actual file must be inside `site_root`; the default is its parent directory. `guide_site` supplies the published `index.html` automatically and defaults to the original `site` root, before adding `dir` (`--guide-dir` on the CLI). For a guide built within a larger published tree, use `guide_site(…, overlay_root=…)` or `--overlay-root DIR` (CLI default: `--site`). This preserves parent-relative and root-relative asset references. `guide_model(..., module_base=...)` uses the same hosted-module paths as the built guide. The source HTML and assets are not changed by the comparison.
 
-Overlay checks need the optional Playwright client, Chromium, and BrowserTestKit (`browser-test-kit-tools`); normal page generation retains no runtime dependencies. A BrowserTestKit checkout's `tools` directory on `PYTHONPATH` also supplies the existing server. For example, with Chromium installed:
+Overlay checks need the optional Playwright client, Chromium, and BrowserTestKit (`browsertestkit`); normal page generation retains no runtime dependencies. A BrowserTestKit checkout's `tools` directory on `PYTHONPATH` also supplies the existing server. For example, with Chromium installed:
 
 ```sh
 uv run --with playwright \
-  --with 'browser-test-kit-tools @ git+https://github.com/myon-bioinformatics/BrowserTestKit@main' \
+  --with 'browsertestkit @ git+https://github.com/myon-bioinformatics/BrowserTestKit@main' \
   python pysaiyanweboo.py --page docs/guide.page.json --site build/site/guide \
   --overlay strict --overlay-root build/site --output-dir build/overlay
 ```
