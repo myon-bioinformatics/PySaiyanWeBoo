@@ -12485,6 +12485,21 @@ class PlotlyBrowserTests(unittest.TestCase):
                         self.assertEqual(restored['status'], 'pass', restored)
                         self.assertEqual([item['label'] for item in restored['items']],
                                          [item['label'] for item in baseline['items']])
+                    previous_html = title.evaluate('e => e.innerHTML')
+                    try:
+                        title.evaluate("e => e.textContent='\u00a0\u3000\u00a0'")
+                        broken = observe('blank-title')
+                        self.assertEqual(broken['status'], 'fail', broken)
+                        self.assertEqual(broken['count'], baseline['count'], broken)
+                        item = broken['items'][0]
+                        self.assertGreater(item['advance'], 0, item)
+                        self.assertIn('blank_label', item['failed'], item)
+                    finally:
+                        title.evaluate('(e, html) => e.innerHTML = html', previous_html)
+                    restored = observe('restored-blank-title')
+                    self.assertEqual(restored['status'], 'pass', restored)
+                    self.assertEqual([item['label'] for item in restored['items']],
+                                     [item['label'] for item in baseline['items']])
                     self.assertEqual(page.locator('#plot').evaluate('e => e.data'), data)
                     self.assertEqual(page.locator('#plot .point').count(), 2)
                     case['complete'] = True
