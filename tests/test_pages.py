@@ -508,6 +508,13 @@ class FrontPageTests(unittest.TestCase):
         for fragment in (pysaiyanweboo.theme_wall(range(12)), pysaiyanweboo.theme_switch_html(), pysaiyanweboo.front_css()):
             self.assertIn(fragment, page)
 
+    def test_title_balances_its_lines_and_still_breaks_long_tokens(self):
+        """A heading wraps into even lines (no lone trailing kana at 390px); ``overflow-wrap:anywhere`` stays for a long Latin token."""
+        for css in (pysaiyanweboo.css_source("base.css"), (ROOT / "ui.html").read_text(encoding="utf-8"),
+                    (ROOT / "workbench/style.css").read_text(encoding="utf-8")):
+            self.assertEqual(css.count(".ui-title,.ui-card{overflow-wrap:anywhere}"), 1)
+            self.assertEqual(css.count(".ui-title{text-wrap:balance}"), 1)
+
     def test_front_page_is_assembled_from_the_librarys_own_builders(self):
         """Nothing in ui.html is written for the page alone: every part is a public builder's output (or an EXAMPLES spec through one)."""
         page = (ROOT / "ui.html").read_text(encoding="utf-8")
