@@ -3,7 +3,7 @@ import unittest
 import tomllib
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import pysaiyanweboo as ui
 from pswlib import render_market as market
@@ -71,11 +71,12 @@ class RenderMarketTests(unittest.TestCase):
             return fence_renderers["dragowing-figure"](source)
         markdown = SimpleNamespace(markdown_to_html=fragment)
         dragowing = SimpleNamespace(figure_fence_spec=Mock(return_value={"data": []}))
-        with patch.object(ui, "plotly_figure", return_value="<div>chart</div>") as plotly:
-            market.render_document("footer", markdown=markdown, dragowing=dragowing,
-                interactive=True, cards=[("A", "one"), ("B", "two")])
-            self.assertEqual([call.kwargs["div_id"] for call in plotly.call_args_list],
-                             ["market-figure-1", "market-figure-2", "market-figure-3"])
+        renderer = Mock(return_value="<div>chart</div>")
+        page = market.render_document("footer", markdown=markdown, dragowing=dragowing,
+            figure_renderer=renderer, cards=[("A", "one"), ("B", "two")])
+        self.assertEqual([call.kwargs["div_id"] for call in renderer.call_args_list],
+                         ["market-figure-1", "market-figure-2", "market-figure-3"])
+        self.assertNotIn("<script", page)
 
     def test_mathml_block_preserves_validated_native_markup(self):
         formula = m.math(m.mfrac(1, 2))
@@ -185,19 +186,23 @@ class RenderMarketTests(unittest.TestCase):
                 mathml_fence_html(bad)
 
     def test_interactive_is_explicit_and_scoped_to_one_document(self):
-        with self.assertRaisesRegex(ValueError, "requires a DRAgoWing provider"):
-            market.fence_renderers(interactive=True)
-        dragowing = SimpleNamespace(figure_fence_spec=Mock(return_value={"data": []}),
+        renderer = Mock(return_value="chart")
+        with self.assertRaisesRegex(ValueError, "requires a callable and a DRAgoWing provider"):
+            market.fence_renderers(figure_renderer=renderer)
+        spec = {"data": []}
+        dragowing = SimpleNamespace(figure_fence_spec=Mock(return_value=spec),
                                     figure_fence_html=Mock())
-        with patch.object(ui, "plotly_figure", return_value="chart") as plotly:
-            first = market.fence_renderers(dragowing=dragowing, interactive=True)
-            second = market.fence_renderers(dragowing=dragowing, interactive=True)
-            first["dragowing-figure"]("a")
-            first["dragowing-figure"]("b")
-            second["dragowing-figure"]("c")
-            self.assertEqual(
-                [call.kwargs["div_id"] for call in plotly.call_args_list],
-                ["market-figure-1", "market-figure-2", "market-figure-1"],
-            )
+        with self.assertRaisesRegex(ValueError, "requires a callable"):
+            market.fence_renderers(dragowing=dragowing, figure_renderer="not callable")
+        first = market.fence_renderers(dragowing=dragowing, figure_renderer=renderer)
+        second = market.fence_renderers(dragowing=dragowing, figure_renderer=renderer)
+        first["dragowing-figure"]("a")
+        first["dragowing-figure"]("b")
+        second["dragowing-figure"]("c")
+        self.assertEqual(
+            [call.kwargs["div_id"] for call in renderer.call_args_list],
+            ["market-figure-1", "market-figure-2", "market-figure-1"],
+        )
+        self.assertTrue(all(call.args[0] is spec for call in renderer.call_args_list))
         self.assertIs(market.fence_renderers(dragowing=dragowing)["dragowing-figure"],
                       dragowing.figure_fence_html)
