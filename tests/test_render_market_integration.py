@@ -741,6 +741,14 @@ def observe_static(page):
     assert "共通機能の利用先数（架空データ）" in tree.css_first("main").text()
     assert len(tree.css("figure.ui-flow[data-flow-connector=both]")) == 1
     assert len(tree.css("figure.ascii-artist-axis svg")) == 1
+    # Preserve the provider's native-size scroll contract through Markdown.
+    # Browser font/viewport acceptance is verified at the provider's capture.
+    axis_scroll, = tree.css("figure.ascii-artist-axis > [data-axis-scroll]")
+    assert axis_scroll.attributes["role"] == "region"
+    assert axis_scroll.attributes["tabindex"] == "0"
+    assert axis_scroll.attributes["aria-label"]
+    axis_svg, = tree.css("figure.ascii-artist-axis > [data-axis-scroll] > svg")
+    assert "width:800px;min-width:800px;" in axis_svg.attributes["style"]
     all_cells = tree.css("figure.ascii-artist-grid rect")
     assert len(all_cells) == 27
     cells = all_cells[:9]
@@ -905,6 +913,13 @@ mutated_pages = [
      "raises": AssertionError},
     {"name": "missing-axis-figure", "value": changed_html(
         '<figure class="ascii-artist-axis"', '<figure class="axis-removed"'),
+     "raises": AssertionError},
+    {"name": "shrunk-axis-canvas", "value": changed_html(
+        'width:800px;min-width:800px;', 'width:100%;min-width:0;'),
+     "raises": AssertionError},
+    {"name": "unfocusable-axis-scroll", "value": changed_html(
+        'data-axis-scroll="" role="region" tabindex="0"',
+        'data-axis-scroll="" role="region" tabindex="-1"'),
      "raises": AssertionError},
     {"name": "missing-panel", "value": changed_html(
         '<figure class="ascii-artist-panel"', '<figure class="panel-removed"'),
@@ -1288,6 +1303,7 @@ for theme in ("modern", "github-like"):
     assert len(observed.css("main math munder")) == 3
     assert all(n.attributes.get("display") == "block" for n in observed.css("main math"))
     assert len(observed.css("figure.ascii-artist-axis svg")) == 1
+    assert len(observed.css("figure.ascii-artist-axis > [data-axis-scroll] > svg")) == 1
     assert not observed.css("script")
     # Confirm the colored segments from the canonical provider, not a pixel comparison.
     lines = [node for node in observed.css("figure.ascii-artist-axis svg line")

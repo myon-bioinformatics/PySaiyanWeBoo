@@ -83,9 +83,9 @@ jobs:
       - name: Pylab recovery and post-GC retention across 60 real Pyodide cycles
         if: ${{ !cancelled() && (needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')) }}
         run: uv run --locked --group gradio python tests/integration/pylab_retention.py
-      - name: Stage pinned BlueProbe observer for the existing browser contract
+      - name: Stage pinned providers for the existing browser contracts
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'module-diff')
-        run: python -S scripts/ci_checks.py stage-browser-observer
+        run: python -S scripts/ci_checks.py stage-browser-sources
       - name: Compare inline and hosted modules in Chromium
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'module-diff')
         run: uv run --locked ${{ env.PSWB_BROWSER_DEPS }} python tests/integration/hosted_modules_browser.py -v
