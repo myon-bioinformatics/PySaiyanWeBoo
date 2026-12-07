@@ -618,8 +618,8 @@ installed package. The repository root is also an installable project for
 Python 3.12 or newer, with no third-party runtime dependencies, so
 `uv pip install` of the git URL installs the same module. Layout output is
 meant for Python/`pytest` one-liners. JavaScript is omitted by default; shared
-modules may be linked explicitly. `run_node()` wraps existing Node checks for
-the same pytest lane.
+modules may be linked explicitly. Node checks in the same pytest lane start Node
+through the locked `vendor/cli_args.py` (`run_node`).
 
 ```sh
 python -S -c 'from pysaiyanweboo import render_document; print(render_document("Hello"))'
@@ -641,10 +641,9 @@ and imports; the wrapper checks path syntax, not file identity. Authored
 `trusted_html` is outside this link policy. See [the JS contract](docs/lightweight-js.md).
 
 ```python
-from pysaiyanweboo import bundled_css, render_document, run_node, shared_scripts
+from pysaiyanweboo import bundled_css, render_document, shared_scripts
 print(render_document("Hello", title="Demo", css=bundled_css()))
 print(render_document("Hello", scripts=shared_scripts("./vendor/pswb")))
-assert run_node("-e", "console.log(1 + 1)").stdout == "2\n"   # Node 26+; a test keeps its Node side as a Python string
 # Caller-supplied CSS can also be passed directly: render_document("Hello", css="body {color:#000}")
 ```
 

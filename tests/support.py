@@ -8,7 +8,7 @@ from __future__ import annotations
 #    ⚙️ PSWB_BROWSER   platform-matrix.yml, successor-studios.yml (the engine of the matrix row) → integration/pages_browser.py, integration/flutter_browser.py
 #    ⚙️ PSWB_DEVICE    platform-matrix.yml (the emulated device of the row)                      → integration/pages_browser.py
 #    ⚙️ GITHUB_ACTIONS  GitHub itself (CI must have the JUnit importer; locally the test skips)   → test_tooling.py
-#    🟢 NODE           by hand: the Node to use instead of the one on PATH (vendor/fleet_check.py node(), like vendor/njs_launch.py) → node26 below
+#    🟢 NODE           by hand: the Node to use instead of the one on PATH (vendor/fleet_check.py node(), like cli_args.run_node) → node26 below
 #    🎞️ PSWB_GIFS     by hand: "DIR [--prefix P] [--suffix S] [--timestamp] [--git-commit] [--force]" keeps the demo GIFs → integration/pages_browser.py
 #    📸 PSWB_SHOTS    by hand: DIR keeps a screenshot of every cities check                     → integration/worlds_browser.py (its page: city_gallery below)
 
@@ -64,7 +64,7 @@ def node_js(source: str, *argv: str, timeout: float = 60) -> subprocess.Complete
         script = Path(tmp) / "check.mjs"
         script.write_text('import {createRequire} from "node:module";const require=createRequire(import.meta.url);'
                           f"const REPO={json.dumps(str(ROOT))};\n" + source, encoding="utf-8")
-        done = pysaiyanweboo.run_node(script, *argv, timeout=timeout)
+        done = cli_args.run_node(script, *argv, timeout=timeout)
     if done.returncode != 0:
         raise AssertionError(f"node exited with {done.returncode}\n{done.stderr}")
     return done

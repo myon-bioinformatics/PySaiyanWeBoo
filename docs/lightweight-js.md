@@ -112,14 +112,14 @@ renderers do not download packages or assemble Office XML.
 
 Browser protocol behavior stays outside PSWB. There are no .js test files: like the
 modules in pysaiyanweboo.py, the Node side of a test is a Python string, and `node_js()` in
-`tests/support.py` writes pysaiyanweboo's modules beside it and runs it through `run_node`:
+`tests/support.py` writes pysaiyanweboo's modules beside it and runs it through the locked `cli_args.run_node`:
 
 ```python
 from support import node_js
 assert "repository-diagnostics.js ok" in node_js(DIAGNOSTICS_JS).stdout
 ```
 
-`run_node` is a thin stdlib subprocess helper. It does not start Playwright, CUA,
+`cli_args.run_node` only starts Node 26+ (no shell). It does not start Playwright, CUA,
 or an in-app browser.
 
 ## Live DOM checks stay on the agent `/js` lane

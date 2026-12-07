@@ -1,5 +1,5 @@
 """📄 Pages: HTML, CSS and JS built from Python (the wrapper, components, controls, navigation, layouts, catalog, collection filter,
-source panel, theme seed, records board). Node runs the browser modules through ``support.node_js`` (``pysaiyanweboo.run_node``)."""
+source panel, theme seed, records board). Node runs the browser modules through ``support.node_js`` (the locked ``cli_args.run_node``)."""
 
 import base64
 import contextlib
@@ -33,8 +33,8 @@ from urllib.parse import urljoin, urlsplit
 import pysaiyanweboo
 import pysaiyanweboo as ui
 from pysaiyanweboo import (
-    EMBEDDED_UI_JS, _njs_launch_module, bundled_css, filter_request, module_asset, module_csp_hash, module_script, plotly_figure, render_document,
-    run_node, shared_scripts,
+    EMBEDDED_UI_JS, bundled_css, filter_request, module_asset, module_csp_hash, module_script, plotly_figure, render_document,
+    shared_scripts,
 )
 from support import cli_args, fleet, flutter_case, node26, node_js, pswb_cli, pytest  # pytest: the real one, or a stand-in under python -S
 
@@ -172,23 +172,6 @@ class PythonWrapperTests(unittest.TestCase):
         linked = pswb_cli('--asset-base', '.', '--with-scripts', 'ui.js', stdin='ok', cwd=ROOT)
         self.assertEqual(linked.returncode, 0, linked.stderr)
         self.assertIn('<script type="module" src="./js/ui.js"></script>', linked.stdout)
-
-    def test_run_node_passes_the_environment_to_the_script(self):
-        if not node26():
-            self.skipTest('node 26+ not available')
-        with tempfile.TemporaryDirectory() as out:
-            script = Path(out) / 'env.mjs'
-            script.write_text('console.log(process.env.PSWB_PROBE)', encoding='utf-8')
-            result = run_node(script, env={**os.environ, 'PSWB_PROBE': 'seen'})
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, 'seen\n')
-
-    def test_run_node_reports_missing_executable(self):
-        njs_launch = _njs_launch_module()
-        njs_launch.clear_probe_cache()
-        with mock.patch.object(njs_launch.shutil, 'which', return_value=None):
-            with self.assertRaises(FileNotFoundError):
-                run_node('missing.js')
 
     def test_python_c_layout_one_liner(self):
         run = subprocess.run(
@@ -450,7 +433,7 @@ class BundledCssTests(unittest.TestCase):
         # No Node twin and no .cjs copy: Node runs pysaiyanweboo.py via vendor/py_launch.cjs, so the bytes cannot differ.
         args = ["--css-bundle", "--theme", "green"]
         env = {**os.environ, "PYTHON": sys.executable}
-        via_node = pysaiyanweboo.run_node(ROOT / "vendor/py_launch.cjs", "--", ROOT / "pysaiyanweboo.py", *args, env=env, input="hello\n", timeout=60)
+        via_node = cli_args.run_node(ROOT / "vendor/py_launch.cjs", "--", ROOT / "pysaiyanweboo.py", *args, env=env, stdin="hello\n", timeout=60)
         via_python = cli_args.run_cli("pysaiyanweboo.py", *args, python_options=("-S",), cwd=ROOT, env=env, stdin="hello\n", timeout=60)
         self.assertEqual(via_python.returncode, 0, via_python.stderr)
         self.assertEqual((via_node.returncode, via_node.stdout), (0, via_python.stdout))
@@ -6834,7 +6817,7 @@ def test_minimal_node_adapter_preserves_cli_behavior(args, stdin):
     root = Path(pysaiyanweboo.__file__).parent
     env = {**os.environ, 'PYTHON': sys.executable}
     direct = cli_args.run_cli('pysaiyanweboo.py', *args, python_options=('-S',), cwd=root, env=env, stdin=stdin, timeout=30)
-    adapter = pysaiyanweboo.run_node(root / 'vendor/py_launch.cjs', '--', root / 'pysaiyanweboo.py', *args, node=node, env=env, input=stdin)
+    adapter = cli_args.run_node(root / 'vendor/py_launch.cjs', '--', root / 'pysaiyanweboo.py', *args, node=node, env=env, stdin=stdin, timeout=30)
     assert (adapter.returncode, adapter.stdout, adapter.stderr) == (direct.returncode, direct.stdout, direct.stderr)
 
 
@@ -9338,7 +9321,7 @@ def test_malformed_json_fails_without_partial_output():
 def test_node_reaches_the_same_tool_through_the_shared_launcher():
     # No Node twin: Node runs pysaiyanweboo.py --collection via vendor/py_launch.cjs, so both routes share one implementation.
     env = {**os.environ, "PYTHON": sys.executable}
-    run = lambda request: pysaiyanweboo.run_node(ROOT / "vendor/py_launch.cjs", "--", ROOT / "pysaiyanweboo.py", "--collection", env=env, input=request)
+    run = lambda request: cli_args.run_node(ROOT / "vendor/py_launch.cjs", "--", ROOT / "pysaiyanweboo.py", "--collection", env=env, stdin=request, timeout=60)
     for case in FILTER_CASES["cases"]:
         result = run(json.dumps(case["request"], ensure_ascii=False))
         assert result.returncode == 0, (case["name"], result.stderr)
