@@ -18,7 +18,8 @@ AUDIT_PIN = (
     "CaChereCyCle", "db6044fbabd2d83337bfdf2e71ab700a2edc62f9",
     "cccclib/distribution.py", "d6288f9fe880a3ab9a43fd3d8fec563f91fd86a1",
 )
-LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market.py", "pswlib/mathml.py", "pswlib/tonejs.py", "pswlib/html.py", "pswlib/browser.py")
+LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market.py", "pswlib/mathml.py", "pswlib/tonejs.py", "pswlib/html.py", "pswlib/browser.py",
+                 "pswlib/makimono_pyodide.py")   # 🐍 MAKIMONO's Pyodide room, vendored: async-task.js's pythonRoom
 FORBIDDEN = (
     "tests/*", "docs/*", "examples/*", "reports/*", "build/*",
     "scripts/*", "tools/*", "vendor/*", "contract/*", "workbench/*",
