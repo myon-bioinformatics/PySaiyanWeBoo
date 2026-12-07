@@ -6845,8 +6845,14 @@ function enhance(viewport,labels){
   viewport.addEventListener("focusin",event=>{
     if(event.target===viewport)return;
     const bounds=viewport.getBoundingClientRect(),target=event.target.getBoundingClientRect();
-    if(target.left<bounds.left)viewport.scrollLeft+=target.left-bounds.left;
-    else if(target.right>bounds.right)viewport.scrollLeft+=target.right-bounds.right;
+    // Borders and a reserved scrollbar gutter are outside the visible client box.
+    const style=getComputedStyle(viewport);
+    const width=parseFloat(style.width)+(style.boxSizing==="border-box"?0:
+      parseFloat(style.paddingLeft)+parseFloat(style.paddingRight)+viewport.offsetWidth-viewport.clientWidth);
+    const scale=bounds.width/width||1;
+    const left=bounds.left+viewport.clientLeft*scale,right=left+viewport.clientWidth*scale;
+    if(target.left<left)viewport.scrollLeft+=Math.floor((target.left-left)/scale);
+    else if(target.right>right)viewport.scrollLeft+=Math.ceil((target.right-right)/scale);
     schedule();
   });
   bindKeys(viewport,viewport);
