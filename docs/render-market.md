@@ -12,6 +12,7 @@ an illustration of roles, not a measured dependency graph.
 | `dragowing-figure` | DRAgoWing | bar, series, matrix, graph/spine |
 | `pswb-blocks` | PySaiyanWeBoo | page blocks, stats, progress, revision, card, details, tabs |
 | `mathml` | PSWB / browser-native MathML | bounded presentation MathML, no TeX parser or JS |
+| `toon` | markdown / official `toon_format` / selected providers | Markdown owns the bounded envelope and dispatch; the codec decodes; providers validate their own values |
 | Ordinary Markdown | markdown | prose, headings, lists, tables, existing syntax |
 
 `pswlib/render_market.py` is the reusable, optional PSWB composition module. It accepts
@@ -21,7 +22,11 @@ selected providers; `render_document()` delegates parsing to Markdown and
 composes the PSWB host. The existing CI workflow runs the isolated integration
 regression to assemble reports from SHA-verified providers and test-only inputs.
 There is no examples directory, standalone report generator, or demo CLI.
-Do not copy the provider implementations.
+Do not copy the provider implementations. The existing staging path reads
+[MAKIMONO's pinned provider definition](https://github.com/myon-bioinformatics/MAKIMONO/blob/a6db784689731d05cbcbba18db2731bf61f776d2/src/makimono/render_sources.json),
+checks its Git blob identity before parsing, and verifies the selected source
+files with gh_identity. PSWB owns fixture-only inputs and HTML composition;
+Markdown owns `toon_fence_renderer`, including its transport limits.
 
 The existing tooling CI also builds the wheel and sdist once on Python 3.15.
 `tests/test_distribution.py` reuses CaChereCyCle's SHA-verified
@@ -42,15 +47,71 @@ is never installed. No independent CLI, runtime dependency or new workflow is in
 import markdown as md
 import ascii_artist as aa
 import dragowing as dw
+import toon_format
 from pswlib import render_market as market
 
 html = md.markdown_to_html(source, fence_renderers=market.fence_renderers(
-    ascii_artist=aa, dragowing=dw))
-page = market.render_document(source, markdown=md, ascii_artist=aa, dragowing=dw)
+    markdown=md, ascii_artist=aa, dragowing=dw, toon=toon_format))
+page = market.render_document(source, markdown=md, ascii_artist=aa, dragowing=dw,
+                              toon=toon_format)
 ```
 
-Callers needing only PSWB blocks can omit the other providers. The host may
-instead use the returned callbacks with its own document wrapper.
+The host supplies the official `toon_format` module when it chooses TOON input.
+It is an optional provider, not a PSWB package dependency; importing PSWB or
+RenderMarket does not import it. Without this provider, a `toon` fence remains
+ordinary escaped code. Callers needing only PSWB blocks or mathematics can omit
+ascii_artist and DRAgoWing. The host may instead use the returned callbacks with
+its own document wrapper.
+
+## TOON input for rich blocks
+
+Authors use a `toon` fence with exactly two fields: `renderer` selects a data
+contract already enabled by the host, and `value` holds that contract's data.
+The renderer names are `math`, `pswb-blocks`, `ascii-figure` and
+`dragowing-figure`. The last two require their corresponding providers.
+
+For example, a card with text can be written without JSON braces or quoted keys:
+
+````markdown
+```toon
+renderer: pswb-blocks
+value[1]:
+  - type: card
+    title: 進捗
+    blocks[1]{type,text}:
+      text,入力形式をTOONに変更しました
+```
+````
+
+The official codec owns indentation, quoting, arrays and strict decoding.
+`[n]` declares the number of array items; its `dumps()` function writes these
+counts for machine-generated input. Pass a Python value through that codec:
+
+```python
+blocks = [{"type": "text", "text": "処理が完了しました"}]
+source = md.code_block(toon_format.dumps({
+    "renderer": "pswb-blocks", "value": blocks,
+}), "toon")
+page = market.render_document(source, markdown=md, toon=toon_format)
+```
+
+Markdown's TOON adapter checks a 65,536-byte UTF-8 input limit before strict decoding and requires
+the exact two-field envelope. The provider's `object_hook` counts each completed
+object plus its members, stopping above 8,192; this bounds repeated tabular
+object expansion during decoding. The internal JSON transfer is capped at
+262,144 UTF-8 bytes while encoding, including repeated column names. These are
+composition limits; each existing renderer retains its own schema,
+size limits and escaping. A document cannot select an import, raw HTML or an
+unregistered renderer. Chart and UI data reuse their existing figure/block
+schemas; JSON is only the internal adapter to those existing callbacks.
+
+The existing source acquisition stages the official
+[`toon-format/toon-python` at `536a508`](https://github.com/toon-format/toon-python/tree/536a508d486847cb01ec1869cf21d1f7556b0db0)
+and its license as SHA-verified test inputs. There is no copied TOON parser.
+The existing Python 3.12/3.15 integration checks hand-authored input, official
+codec round trips, output equality with each native renderer, invalid input,
+both themes and shared interactive figure IDs. The distribution check renders
+TOON from the installed wheel outside the checkout.
 
 The static page uses DRAgoWing's pinned SVG renderer from its checkout and
 needs no JavaScript. The interactive variant deliberately opts into the
@@ -105,25 +166,69 @@ semantic parity. No browser-pixel equivalence or live CI topology is claimed.
 
 ## Native display mathematics and composed diagrams
 
-Use Python functions in `pswlib.mathml` rather than hand-writing tags:
+Use expression values for authoring. A fraction with the subscripted numerator
+`x₁` and denominator `2` is:
+
+````markdown
+```toon
+renderer: math
+value:
+  frac[2]:
+    - sub[2]: x,1
+    - 2
+```
+````
+
+A matrix uses ordinary rows of values:
+
+````markdown
+```toon
+renderer: math
+value:
+  matrix[2]:
+    - [2]: 1,0
+    - [2]: 0,1
+```
+````
+
+The same values are directly usable from Python:
 
 ```python
 from pswlib import mathml as m
 
-formula = m.math(m.msub("β", 1), m.mo("="), "E", m.mo("−"), "V", m.mo("+"), "C")
-fraction = m.math(m.mfrac(1, 2))
-matrix = m.math(m.mo("("), m.matrix([[1, 0], [0, 1]]), m.mo(")"))
-source = md.code_block(formula, "mathml")
+expression = {"frac": [{"sub": ["x", 1]}, 2]}
+mathml = m.formula(expression)
+source = md.code_block(toon_format.dumps({
+    "renderer": "math", "value": expression,
+}), "toon")
 ```
 
-Nested tag functions return standard-library ElementTree elements; `math()`
-validates and serializes the entire expression as display MathML. Bare strings
-become identifiers, numeric values become numbers; use `mo` and `mtext` to
-express operators and prose. `matrix` accepts rectangular values and
-`mtable` / `mtr` / `mtd` permit explicit structure. The existing fence accepts
-the resulting string and still validates raw MathML documents. Text is escaped;
-neither an arbitrary HTML fragment nor an arbitrary tag/attribute is a public
-authoring parameter.
+`formula()` returns validated display MathML. Strings become identifiers and
+finite numbers become numeric tokens. Each operation is a one-key dictionary:
+
+| Operation | Value |
+| --- | --- |
+| `frac`, `sub`, `sup`, `root`, `under`, `over` | exactly two child expressions, in MathML order |
+| `subsup`, `underover` | exactly three child expressions |
+| `row` | a nonempty list of child expressions |
+| `sqrt` | one child expression |
+| `op`, `text` | a string or finite number for an operator or prose token |
+| `matrix` | nonempty rectangular rows of child expressions |
+
+For instance, `{"row": ["x", {"op": "+"}, 1]}` expresses `x + 1`.
+Strings are literal tokens, not an infix language or executable expressions.
+Python lists and tuples are accepted for child arrays. Booleans, null values,
+unknown operations, incorrect child counts and ragged matrices are rejected.
+Conversion bounds traversal to the same 256-node / 24-level limits as the
+existing validator, including programmatic cycles; the resulting MathML has
+the existing 16,384-byte limit.
+
+The lower-level `mfrac`, `msub`, `matrix` and other tag functions remain useful
+when composing ElementTree elements. `math()` validates and serializes them,
+and a `mathml` fence accepts an existing MathML document. All authoring paths
+share validation and escaping; arbitrary tags and attributes are not input
+parameters. A rendered math block can be focused and scrolled horizontally
+without reducing its native font size.
 The browser owns typography; PSWB validates a bounded presentation subset:
 identifiers, numbers, operators, text, rows, fractions, roots, subscripts,
 superscripts and under/over limits. All arbitrary attributes and foreign elements,
@@ -132,13 +237,22 @@ conversion, inline dollar-math parser, mathematical evaluation or external asset
 The existing Markdown fence hook supplies the only transport. PythDRagoras owns
 proposition evaluation, and execution owners supply actual timing/identity records.
 
+The Chromium platform test generates fractions, subscripts, a matrix and a long
+sum through TOON and compares the complete document with the native MathML
+path. At 320px and 1280px in `github-like` and `terminal`, BrowserTestKit checks
+leaf/cell geometry, readable size, containment and local scrolling. Deliberate
+overlap and clipped overflow are rejected by the same checks. This establishes
+the tested Chromium contract; it does not claim browser-independent glyph
+metrics.
+
 The existing CI exercises illustrative workflow rows, native column labels,
 time intervals and the same matrix as cells and 3D height. The new math fixtures
 exercise conjunctions, critical-path notation and aggregate propositions. The
 ascii_artist pin in this branch is `2d4a6fe696e77e05a3253a792c51c2ba15c7b3e1`
 (blob `18b5414c459878ed6be3e7843939713b814035a1`). Older cited pins describe
-historical verification only. The two-theme checks verify DOM identities, colors
-and math elements, not browser glyph geometry or live CI timing.
+historical verification only. These fixture checks verify DOM identities,
+colors and math elements. The separate Chromium checks above cover glyph
+geometry; neither uses live CI timing as mathematical input.
 
 Storage is independent: pass the Markdown string directly, read a file or
 stdin, or use CaChereCyCle's verified temporary compression:

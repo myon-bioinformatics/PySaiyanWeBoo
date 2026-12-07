@@ -1,6 +1,7 @@
 """Bounded presentation MathML for native browser rendering, not a TeX engine."""
 from __future__ import annotations
 
+from math import isfinite
 from xml.etree import ElementTree as ET
 
 _NAMESPACE = "http://www.w3.org/1998/Math/MathML"
@@ -202,3 +203,77 @@ def math(*children) -> str:
     except (ET.ParseError, UnicodeError) as exc:
         raise ValueError("invalid MathML XML") from exc
     return result
+
+
+def formula(spec) -> str:
+    """Render a plain-data expression, including one decoded from TOON.
+
+    Strings are identifiers; finite numbers are numeric tokens. An operation
+    is a single-key dictionary: frac/sub/sup/root/under/over take two children,
+    subsup/underover take three, row takes a nonempty list, and sqrt takes one
+    expression. op/text contain scalar tokens; matrix contains rectangular
+    rows whose cells are expressions. No source code or markup is evaluated.
+    """
+    constructors = {
+        "frac": mfrac, "sub": msub, "sup": msup, "root": mroot,
+        "under": munder, "over": mover, "subsup": msubsup,
+        "underover": munderover, "row": mrow,
+    }
+    remaining = _MAX_NODES - 1  # The final math root is also a node.
+
+    def reserve(depth, count=1):
+        nonlocal remaining
+        if depth > _MAX_DEPTH or count > remaining:
+            raise ValueError("MathML structural limit exceeded")
+        remaining -= count
+
+    def scalar(value):
+        if type(value) not in (str, int, float) or (
+                type(value) is float and not isfinite(value)):
+            raise ValueError("formula token requires text or a finite number")
+        return value
+
+    def build(value, depth):
+        # Bound traversal before recursion or construction, including cycles
+        # in programmatically supplied dictionaries and lists.
+        reserve(depth)
+        if type(value) in (str, int, float):
+            scalar(value)
+            return mi(value) if type(value) is str else mn(value)
+        if type(value) is not dict or len(value) != 1:
+            raise ValueError("formula requires a scalar or one operation")
+        name, argument = next(iter(value.items()))
+        if type(name) is not str:
+            raise ValueError("formula operation must be a name")
+        if name in ("op", "text"):
+            return (mo if name == "op" else mtext)(scalar(argument))
+        if name == "sqrt":
+            return msqrt(build(argument, depth + 1))
+        if name == "matrix":
+            if (type(argument) not in (list, tuple) or not argument
+                    or type(argument[0]) not in (list, tuple) or not argument[0]):
+                raise ValueError("matrix requires nonempty rectangular rows")
+            width = len(argument[0])
+            # Each row adds mtr; each cell adds mtd and at least one expression
+            # node. Check this lower bound before scanning or allocating rows.
+            if len(argument) * (1 + 2 * width) > remaining:
+                raise ValueError("MathML structural limit exceeded")
+            if any(type(row) not in (list, tuple) or len(row) != width
+                   for row in argument):
+                raise ValueError("matrix requires nonempty rectangular rows")
+            reserve(depth + 1, len(argument))
+            reserve(depth + 2, len(argument) * width)
+            return matrix([[build(cell, depth + 3) for cell in row]
+                           for row in argument])
+        if name not in constructors:
+            raise ValueError("unsupported formula operation")
+        if type(argument) not in (list, tuple) or not argument:
+            raise ValueError("formula operation requires child expressions")
+        if name != "row" and len(argument) != _ARITY["m" + name]:
+            raise ValueError("incorrect formula child count")
+        if len(argument) > remaining:
+            raise ValueError("MathML structural limit exceeded")
+        return constructors[name](*(build(child, depth + 1) for child in argument))
+
+    # Reuse every existing structural, byte, Unicode and XML character check.
+    return math(build(spec, 1))

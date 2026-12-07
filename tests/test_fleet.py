@@ -115,7 +115,7 @@ class CanonicalCI(unittest.TestCase):
         from tempfile import TemporaryDirectory
         from types import SimpleNamespace
 
-        row = ci_checks.RENDER_MARKET_PINS[0]
+        row = ci_checks.RENDER_MARKET_FIXTURE_PINS[0]
         repo, revision, source, blob = row
         with TemporaryDirectory() as directory:
             root = Path(directory)
@@ -130,6 +130,44 @@ class CanonicalCI(unittest.TestCase):
             ci_checks.stage_render_sources(root, provider, pins=(row,))
             self.assertEqual((root / repo / source).read_bytes(), b"incorrect")
 
+
+    def test_render_source_definition_is_verified_and_host_is_not_fetched(self):
+        import hashlib
+        import json
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from scripts import ci_checks
+
+        def blob_sha(data):
+            return hashlib.sha1(f"blob {len(data)}\0".encode() + data,
+                                usedforsecurity=False).hexdigest()
+
+        source = {
+            "schema": "makimono-render-sources/1",
+            "providers": {
+                "markdown": {"placement": "source", "repository": "myon-bioinformatics/markdown",
+                             "commit": "1" * 40,
+                             "files": [{"path": "markdown.py", "blob_sha": "2" * 40}]},
+                "mathml": {"placement": "host", "repository": "myon-bioinformatics/PySaiyanWeBoo"},
+            },
+            "recipes": {"rich-markdown": {"required": ["markdown", "mathml"], "optional": []}},
+        }
+        data = json.dumps(source).encode()
+        calls = []
+        def fetch(*args):
+            calls.append(args)
+            return data
+        provider = SimpleNamespace(public_github_raw_bytes=fetch, git_blob_sha=blob_sha)
+        repository, revision, path, _ = ci_checks.RENDER_SOURCE_DEFINITION
+        with patch.object(ci_checks, "RENDER_SOURCE_DEFINITION",
+                          (repository, revision, path, blob_sha(data))):
+            pins = ci_checks.render_market_pins(provider)
+            self.assertEqual(pins[0], ("markdown", "1" * 40, "markdown.py", "2" * 40))
+            self.assertEqual(calls, [(repository, path, revision)])
+            self.assertFalse(any(row[0] == "PySaiyanWeBoo" for row in pins))
+            data += b" "
+            with self.assertRaisesRegex(ValueError, "definition blob mismatch"):
+                ci_checks.render_market_pins(provider)
 
     def test_platform_adapter_set_and_declared_test_selection(self):
         from scripts import ci_checks

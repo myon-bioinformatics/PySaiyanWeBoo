@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from support import cli_args, ROOT
-from scripts.ci_checks import RENDER_MARKET_PINS, stage_render_sources
+from scripts.ci_checks import render_market_pins, stage_render_sources
 
 
 # Same audited provider as DRAgoWing's distribution regression.
@@ -34,9 +34,9 @@ def test_built_distribution_outside_checkout(tmp_path):
     provider = cli_args.load_vendored(
         "pysaiyanweboo_distribution_gh_identity", ROOT / "vendor/gh_identity.py")
     staged = tmp_path / "sources"
-    markdown_pin, = (pin for pin in RENDER_MARKET_PINS
-                     if pin[0] == "markdown" and pin[2] == "markdown.py")
-    stage_render_sources(staged, provider, pins=(AUDIT_PIN, markdown_pin))
+    pins = tuple(pin for pin in render_market_pins(provider)
+                 if pin[0] in {"markdown", "toon-format/toon-python"})
+    stage_render_sources(staged, provider, pins=(AUDIT_PIN, *pins))
     audit = cli_args.load_vendored(
         "pysaiyanweboo_distribution_audit",
         staged / AUDIT_PIN[0] / AUDIT_PIN[2],
@@ -126,7 +126,7 @@ assert importlib.util.find_spec("render_market") is None
 from pswlib import render_market as market
 from pswlib import browser, html as html_authoring, mathml, tonejs
 import pswlib
-assert "markdown" not in sys.modules
+assert "markdown" not in sys.modules and "toon_format" not in sys.modules
 for module, relative in (
     (ui, "pysaiyanweboo.py"),
     (pswlib, "pswlib/__init__.py"),
@@ -145,16 +145,22 @@ audio = tonejs.player_html([tonejs.note("A4", 250000)], id="audio",
 assert "bindPlannedAudio" in audio and "data-tone-plan" in audio
 import markdown as md
 assert Path(md.__file__).resolve() == provider / "markdown.py"
-assert market.fence_renderers() == {"pswb-blocks": ui.page_fence_html, "mathml": mathml.mathml_fence_html}
+assert market.fence_renderers() == {"pswb-blocks": ui.page_fence_html, "mathml": market.mathml_block_html}
+sys.path.insert(0, str(provider.parent / "toon-format/toon-python/src"))
+import toon_format
+assert Path(toon_format.__file__).resolve() == provider.parent / "toon-format/toon-python/src/toon_format/__init__.py"
 blocks = [{"type": "text", "text": "配布検査 <fixture>"}]
 source = "# Distribution\n\n" + md.code_block(
     json.dumps(blocks, ensure_ascii=False), "pswb-blocks") + "\n" + md.code_block(
-    mathml.math(mathml.mfrac(1, 2)), "mathml")
-body = md.markdown_to_html(source, fence_renderers=market.fence_renderers())
-page = market.render_document(source, markdown=md, cards=[('確認 <fixture>', '# Summary')])
+    mathml.math(mathml.mfrac(1, 2)), "mathml") + "\n" + md.code_block(
+    toon_format.dumps({"renderer": "math", "value": {"frac": [{"sub": ["x", 1]}, 2]}}), "toon")
+body = md.markdown_to_html(source, fence_renderers=market.fence_renderers(markdown=md, toon=toon_format))
+page = market.render_document(source, markdown=md, toon=toon_format,
+                              cards=[('確認 <fixture>', '# Summary')])
 assert '<div class="ui-grid">' in page and '確認 &lt;fixture&gt;' in page
 assert "配布検査 &lt;fixture&gt;" in body
 assert "<mfrac><mn>1</mn><mn>2</mn></mfrac>" in body
+assert "<mfrac><msub><mi>x</mi><mn>1</mn></msub><mn>2</mn></mfrac>" in body
 assert body in page and "<script" not in page
 print(json.dumps({
     "body": hashlib.sha256(body.encode("utf-8")).hexdigest(),

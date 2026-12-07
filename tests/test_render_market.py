@@ -26,23 +26,23 @@ class RenderMarketTests(unittest.TestCase):
     def test_select_only_explicit_providers(self):
         ascii_artist = SimpleNamespace(figure_fence_html=Mock())
         dragowing = SimpleNamespace(figure_fence_html=Mock())
-        self.assertEqual(market.fence_renderers(), {"pswb-blocks": ui.page_fence_html, "mathml": mathml_fence_html})
+        self.assertEqual(market.fence_renderers(), {"pswb-blocks": ui.page_fence_html, "mathml": market.mathml_block_html})
         selected = market.fence_renderers(ascii_artist=ascii_artist, dragowing=dragowing)
         self.assertEqual(selected, {
             "pswb-blocks": ui.page_fence_html,
-            "mathml": mathml_fence_html,
+            "mathml": market.mathml_block_html,
             "ascii-figure": ascii_artist.figure_fence_html,
             "dragowing-figure": dragowing.figure_fence_html,
         })
         selected.clear()
-        self.assertEqual(market.fence_renderers(), {"pswb-blocks": ui.page_fence_html, "mathml": mathml_fence_html})
+        self.assertEqual(market.fence_renderers(), {"pswb-blocks": ui.page_fence_html, "mathml": market.mathml_block_html})
 
     def test_markdown_is_delegated_without_modifying_source(self):
         source = "# 日本語\n\n**text**"
         markdown = SimpleNamespace(markdown_to_html=Mock(return_value="<p>body</p>"))
         page = market.render_document(source, markdown=markdown, title="Market")
         markdown.markdown_to_html.assert_called_once_with(
-            source, fence_renderers={"pswb-blocks": ui.page_fence_html, "mathml": mathml_fence_html},
+            source, fence_renderers={"pswb-blocks": ui.page_fence_html, "mathml": market.mathml_block_html},
         )
         self.assertIn('<main class="ui-page"><p>body</p></main>', page)
         self.assertNotIn("<script", page)
@@ -76,6 +76,17 @@ class RenderMarketTests(unittest.TestCase):
                 interactive=True, cards=[("A", "one"), ("B", "two")])
             self.assertEqual([call.kwargs["div_id"] for call in plotly.call_args_list],
                              ["market-figure-1", "market-figure-2", "market-figure-3"])
+
+    def test_mathml_block_preserves_validated_native_markup(self):
+        formula = m.math(m.mfrac(1, 2))
+        block = market.mathml_block_html(formula)
+        self.assertIn('class="ui-math-scroll"', block)
+        self.assertIn('tabindex="0"', block)
+        self.assertIn('overflow-x:auto', block)
+        self.assertIn('min-width:max-content', block)
+        self.assertIn(mathml_fence_html(formula), block)
+        with self.assertRaises(ValueError):
+            market.mathml_block_html('<math><mi onclick="bad()">x</mi></math>')
 
     def test_native_mathml_subset_and_rejected_markup(self):
         xml = '<math><mfrac><msub><mi>x</mi><mn>1</mn></msub><mn>2</mn></mfrac><mo>&lt;</mo><mn>3</mn></math>'
