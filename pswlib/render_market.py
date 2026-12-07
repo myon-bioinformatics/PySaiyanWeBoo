@@ -12,6 +12,22 @@ from .html import tag, trusted_html
 from .mathml import mathml_fence_html
 
 
+def mathml_block_html(source):
+    """Wrap validated native MathML in a focusable, locally scrolling block.
+
+    The inner block preserves the browser's intrinsic math width; neither the
+    font nor the native fraction/matrix layout is scaled to the host viewport.
+    Only fixed host styles are emitted. The raw MathML validator remains the
+    sole owner of accepted elements and attributes.
+    """
+    content = tag("div", trusted_html(mathml_fence_html(source)),
+                  attrs={"style": "min-width:max-content"})
+    return tag("div", content, attrs={
+        "class": "ui-math-scroll", "tabindex": 0, "role": "group",
+        "aria-label": "数式", "style": "min-width:0;max-width:100%;overflow-x:auto",
+    })
+
+
 def fence_renderers(*, ascii_artist=None, dragowing=None, interactive=False):
     """Return a fresh map of trusted callbacks for the selected providers.
 
@@ -21,7 +37,7 @@ def fence_renderers(*, ascii_artist=None, dragowing=None, interactive=False):
     if interactive and dragowing is None:
         raise ValueError("interactive rendering requires a DRAgoWing provider")
 
-    renderers = {"pswb-blocks": ui.page_fence_html, "mathml": mathml_fence_html}
+    renderers = {"pswb-blocks": ui.page_fence_html, "mathml": mathml_block_html}
     if ascii_artist is not None:
         renderers["ascii-figure"] = ascii_artist.figure_fence_html
     if dragowing is not None:

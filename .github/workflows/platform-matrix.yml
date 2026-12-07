@@ -12,6 +12,9 @@ on:
     paths:
       - 'pysaiyanweboo.py'
       - 'tests/integration/pages_browser.py'
+      - 'tests/integration/render_market_browser.py'
+      - 'pswlib/mathml.py'
+      - 'pswlib/render_market.py'
       - 'tests/support.py'
       - 'scripts/ci_checks.py'
       - 'tests/fixtures/photo_import_cases.json'
@@ -29,6 +32,9 @@ on:
     paths:
       - 'pysaiyanweboo.py'
       - 'tests/integration/pages_browser.py'
+      - 'tests/integration/render_market_browser.py'
+      - 'pswlib/mathml.py'
+      - 'pswlib/render_market.py'
       - 'tests/support.py'
       - 'scripts/ci_checks.py'
       - 'tests/fixtures/photo_import_cases.json'
@@ -60,7 +66,7 @@ jobs:
         # ⏱ Chromium on every run; Firefox / WebKit only on main pushes and the schedule
         include: >-
           ${{ fromJSON(format('[{0}{1}]',
-          '{"name": "chromium / desktop", "browser": "chromium", "profile": "desktop", "device": "", "tests": "PhotoBrowserTests PhotoPageBrowserTests ClipboardBrowserTests PlaygroundBrowserTests ReportBrowserTests McpBrowserTests PatternBrowserTests PatternBridgeBrowserTests MockAuthBrowserTests ScreensBrowserTests ImageStudioBrowserTests GifBrowserTests StudyBrowserTests"},
+          '{"name": "chromium / desktop", "browser": "chromium", "profile": "desktop", "device": "", "tests": "PhotoBrowserTests PhotoPageBrowserTests ClipboardBrowserTests PlaygroundBrowserTests ReportBrowserTests McpBrowserTests PatternBrowserTests PatternBridgeBrowserTests MockAuthBrowserTests ScreensBrowserTests ImageStudioBrowserTests GifBrowserTests StudyBrowserTests RenderMarketMathBrowserTests"},
           {"name": "chromium / Pixel 7 (emulation)", "browser": "chromium", "profile": "pixel", "device": "Pixel 7", "tests": "PhotoPageBrowserTests"}',
           github.event_name != 'pull_request' && ', {"name": "firefox / desktop", "browser": "firefox", "profile": "desktop", "device": "", "tests": "PhotoBrowserTests PhotoPageBrowserTests ClipboardBrowserTests PlaygroundBrowserTests ReportBrowserTests McpBrowserTests PatternBrowserTests PatternBridgeBrowserTests MockAuthBrowserTests ScreensBrowserTests ImageStudioBrowserTests GifBrowserTests"},
           {"name": "webkit / desktop", "browser": "webkit", "profile": "desktop", "device": "", "tests": "PhotoBrowserTests PhotoPageBrowserTests ClipboardBrowserTests PlaygroundBrowserTests ReportBrowserTests McpBrowserTests PatternBrowserTests PatternBridgeBrowserTests MockAuthBrowserTests ScreensBrowserTests ImageStudioBrowserTests GifBrowserTests"},
