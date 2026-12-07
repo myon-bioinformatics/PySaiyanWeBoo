@@ -254,3 +254,11 @@ its public figure API, theme, CSP nonce handling and single-file distribution.
 Check the vendored region offline with `python tools/build/sync_dragowing_plotly.py`.
 To update it, set the reviewed DRAgoWing commit and region SHA-256 in that script,
 then run `python tools/build/sync_dragowing_plotly.py --from-repo ../DRAgoWing`.
+
+Regenerate checked-in `workbench/` assets directly from the canonical `workbench_static_assets()` API (from the repository root):
+
+```sh
+python -S -c 'from pathlib import Path; from pysaiyanweboo import workbench_static_assets; [Path("workbench", name).write_bytes(data) for name, data in workbench_static_assets().items()]'
+```
+
+The existing `tests/test_workbench_distribution.py` checks the exact emitted bytes; no separate generator entry point is needed.
