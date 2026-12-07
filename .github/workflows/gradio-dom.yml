@@ -40,7 +40,7 @@ jobs:
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'gradio') || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'module-diff') || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
         with:
           repository: myon-bioinformatics/BrowserTestKit
-          ref: 14e085f332c82ec0e7f3fae9d159b1ffe6310c6a # BrowserTestKit #275, verified main CI
+          ref: main
           path: .browsertestkit-dom
           persist-credentials: false
       - name: Fetch canonical font package helper
@@ -48,7 +48,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: myon-bioinformatics/CaChereCyCle
-          ref: 6565d4007784d5cea159aecdb33a129183a90b2f # verified main CI
+          ref: main
           path: .ci-tools/cacherecycle
           sparse-checkout: ci/nano_apt.py
           persist-credentials: false
