@@ -149,22 +149,50 @@ assert market.fence_renderers() == {"pswb-blocks": ui.page_fence_html, "mathml":
 sys.path.insert(0, str(provider.parent / "toon-format/toon-python/src"))
 import toon_format
 assert Path(toon_format.__file__).resolve() == provider.parent / "toon-format/toon-python/src/toon_format/__init__.py"
-blocks = [{"type": "text", "text": "配布検査 <fixture>"}]
-source = "# Distribution\n\n" + md.code_block(
-    json.dumps(blocks, ensure_ascii=False), "pswb-blocks") + "\n" + md.code_block(
-    mathml.math(mathml.mfrac(1, 2)), "mathml") + "\n" + md.code_block(
-    toon_format.dumps({"renderer": "math", "value": {"frac": [{"sub": ["x", 1]}, 2]}}), "toon")
-body = md.markdown_to_html(source, fence_renderers=market.fence_renderers(markdown=md, toon=toon_format))
-page = market.render_document(source, markdown=md, toon=toon_format,
-                              cards=[('確認 <fixture>', '# Summary')])
-assert '<div class="ui-grid">' in page and '確認 &lt;fixture&gt;' in page
-assert "配布検査 &lt;fixture&gt;" in body
+native = mathml.math(mathml.mfrac(1, 2))
+encoded = toon_format.dumps({"renderer": "math", "value": {"row": [
+    {"frac": [{"sub": ["x", 1]}, 2]}, {"text": "&lt;caption>"},
+]}})
+caption = "Caption &lt;source&gt; &amp; value"
+blocks = json.dumps([{"type": "stats", "items": [["検証済み", 2], ["対象", "<fixture>"]]}],
+                    ensure_ascii=False)
+cards = ('<div class="ui-grid" markdown="1">\n'
+         '<article class="ui-card" markdown="1">\n' +
+         md.section("Native {#native}", ["\n", md.code_block(native, "mathml"), "\n", caption], level=3) +
+         '\n</article>\n<article class="ui-card" markdown="1">\n' +
+         md.section("TOON {#toon}", ["\n", md.code_block(encoded, "toon"), "\n", caption], level=3) +
+         '\n</article>\n</div>\n')
+source = '<main class="ui-page" markdown="1">\n' + md.section("確認 <fixture>", [
+    "\n", md.table(["入力", "結果"], [["配布検査", "<fixture>"]]), "\n",
+    md.details("説明", caption), "\n", md.code_block(blocks, "pswb-blocks"), "\n", cards,
+], level=1) + '\n</main>\n'
+renderers = market.fence_renderers(markdown=md, toon=toon_format)
+body = md.markdown_to_html(source, raw_html=True, attr_list=True, fence_renderers=renderers)
+page = ui.render_document(title="Distribution", theme="github-like", trusted_html=body,
+                          css=ui.core_css("github-like") + ui.page_fragment_css(body))
+assert '<div class="ui-grid">' in body and body.count('<article class="ui-card">') == 2
+assert '<h1>確認 &lt;fixture&gt;</h1>' in body
+assert '<h3 id="native">Native</h3>' in body and '<h3 id="toon">TOON</h3>' in body
+assert '<td>配布検査</td><td>&lt;fixture&gt;</td>' in body
+assert ui.page_fence_html(blocks) in body and 'class="ui-stat-value"' in body
+assert '<details>\n<summary>説明</summary>' in body
+assert body.count('<p>Caption &lt;source&gt; &amp; value</p>') == 3
+assert 'markdown="1"' not in body
+assert renderers["mathml"](native) in body and renderers["toon"](encoded) in body
 assert "<mfrac><mn>1</mn><mn>2</mn></mfrac>" in body
 assert "<mfrac><msub><mi>x</mi><mn>1</mn></msub><mn>2</mn></mfrac>" in body
+assert "<mtext>&amp;lt;caption&gt;</mtext>" in body
 assert body in page and "<script" not in page
+views = ui.component_parts("views", [{"source": "tools/#report", "document": page}], at="tools/index.html")
+screen = ui.render_document(title="Tools", theme="github-like", trusted_html=views["html"], css=views["css"])
+screen = ui.add_part(screen, {"js": views["js"]})
+assert '<section id="report"' in screen and '<template>' in screen
+assert body in screen and screen.count('<html ') == 1 and screen.count('<body ') == 1
+assert '<script type="module">' in screen and "https://cdn.plot.ly/" not in screen
 print(json.dumps({
     "body": hashlib.sha256(body.encode("utf-8")).hexdigest(),
     "page": hashlib.sha256(page.encode("utf-8")).hexdigest(),
+    "screen": hashlib.sha256(screen.encode("utf-8")).hexdigest(),
 }, sort_keys=True))
 """
     # Isolated stdlib interpreter, cwd outside checkout, exact origin assertions.
