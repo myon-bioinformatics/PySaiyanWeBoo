@@ -441,6 +441,38 @@ def test_the_page_body_is_also_the_component():
     assert "<span>' + esc(url) + '</span>" in JS                                   # a link only for https://, other URLs as text
 
 
+def test_build_meta_assembles_real_gh_identity_observations(tmp_path):
+    """🏷️ Identity and dirty status come from a real checkout through gh_identity; Actions refs never replace them."""
+    ghi = cli_args.load_vendored("pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py")
+    git = lambda *args: subprocess.run(["git", "-C", str(tmp_path), *args], check=True, capture_output=True)
+    git("init", "-q", "-b", "main")
+    (tmp_path / "a.txt").write_text("a\n")
+    git("add", "a.txt")
+    git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "first <line>")
+    (tmp_path / "_site").mkdir()
+    (tmp_path / "_site/index.html").write_text("out\n")
+    head = ghi.checkout_head(tmp_path)
+    env = {"GITHUB_REPOSITORY": "o/r", "GITHUB_SHA": "a" * 40, "GITHUB_REF_NAME": "87/merge"}
+    meta = pysaiyanweboo.build_meta(head, status=ghi.git_status(tmp_path), env=env, version=1, ignore=("_site",))
+    assert list(meta) == ["version", "sha", "shortSha", "ref", "committedAt", "subject", "commitUrl", "dirty"]
+    assert (meta["version"], meta["sha"], meta["shortSha"], meta["ref"]) == ("1", head["sha"], head["sha"][:8], "main")
+    assert meta["commitUrl"] == "https://github.com/o/r/commit/" + head["sha"] and meta["dirty"] is False
+    (tmp_path / "b.txt").write_text("b\n")
+    assert pysaiyanweboo.build_meta(head, status=ghi.git_status(tmp_path), env=env, ignore=("_site",))["dirty"] is True
+    assert pysaiyanweboo.build_meta(head, status=ghi.git_status(tmp_path), env={})["commitUrl"] is None
+    html = pysaiyanweboo.build_meta_html(meta)
+    assert html.startswith('<p id="build-meta" class="ui-muted">Version 1 · <a href="https://github.com/o/r/commit/')
+    assert "first &lt;line&gt;" in html and "(dirty" not in html
+
+
+def test_build_meta_is_unknown_rather_than_clean_when_unobserved():
+    meta = pysaiyanweboo.build_meta(None, env={"GITHUB_REPOSITORY": "o/r"})
+    assert meta == dict.fromkeys(("version", "sha", "shortSha", "ref", "committedAt", "subject", "commitUrl", "dirty"))
+    assert pysaiyanweboo.build_meta(None, status={"truncated": True, "records": []}, env={})["dirty"] is None
+    assert pysaiyanweboo.build_meta_html(meta) == '<p id="build-meta" class="ui-muted"><span>Commit unknown</span> · (dirty unknown)</p>'
+    assert pysaiyanweboo.build_meta_html({**meta, "dirty": True}).endswith(" · (dirty)</p>")
+
+
 def test_renderer_mounts_the_page_from_one_json():
     assert "function renderObservations(resolver)" in JS and "function mount(doc, url)" in JS
     assert 'summary.textContent = "Diagnostics could not be loaded."' in JS

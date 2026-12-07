@@ -2196,6 +2196,49 @@ def repository_diagnostics_body(
             + f'<p><a href="./{escape(json_name, quote=True)}">JSON</a> \u00b7 <a href="./{escape(jsonl_name, quote=True)}">JSONL</a></p>')
 
 
+def build_meta(head, *, status=None, env=None, version=None, ignore=()):
+    """🏷️ The flat Pages build metadata assembled from gh_identity observations: ``version``, ``sha``, ``shortSha``,
+    ``ref``, ``committedAt``, ``subject``, ``commitUrl`` and ``dirty``.
+
+    ``head`` is ``gh_identity.checkout_head()`` (``None`` when it could not be measured: every identity
+    field is null). ``status`` is ``gh_identity.git_status()``; ``None`` or a truncated observation makes
+    ``dirty`` null, never falsely clean. Records under an ``ignore`` prefix (repository-relative, e.g. the
+    Pages output ``"_site"``) do not count. ``env`` (default ``os.environ``) supplies only
+    ``GITHUB_REPOSITORY`` / ``GITHUB_SERVER_URL`` for the commit link: Actions refs and ``GITHUB_SHA`` never
+    replace the observed branch or HEAD. ``shortSha`` is the first eight hex digits, for display.
+    """
+    head = head or {}
+    sha = head.get("sha")
+    if status is None or status["truncated"]:
+        dirty = None
+    else:
+        prefixes = tuple(prefix.strip("/") for prefix in ignore)
+        dirty = any(not (record["path"] and any(record["path"].rstrip("/") == prefix or record["path"].startswith(prefix + "/")
+                                                 for prefix in prefixes)) for record in status["records"])
+    environ = os.environ if env is None else env
+    repository = (environ.get("GITHUB_REPOSITORY") or "").strip()
+    server = ((environ.get("GITHUB_SERVER_URL") or "").strip() or "https://github.com").rstrip("/")
+    return {"version": None if version is None else str(version), "sha": sha, "shortSha": sha[:8] if sha else None,
+            "ref": head.get("branch"), "committedAt": head.get("timestamp"), "subject": head.get("subject"),
+            "commitUrl": f"{server}/{repository}/commit/{sha}" if sha and repository else None, "dirty": dirty}
+
+
+def build_meta_html(meta) -> str:
+    """🏷️ ``build_meta()`` as one ``<p id="build-meta" class="ui-muted">`` line: Version · Commit (linked when
+    ``commitUrl`` is set, full SHA as its title) · ref · committedAt · subject · ``(dirty)`` / ``(dirty unknown)``."""
+    parts = [f"Version {escape(str(meta['version']))}"] if meta.get("version") else []
+    title = f' title="{escape(str(meta["sha"]), quote=True)}"' if meta.get("sha") else ""
+    label = f"Commit {escape(str(meta.get('shortSha') or 'unknown'))}"
+    url = meta.get("commitUrl")
+    parts.append(f'<a href="{escape(str(url), quote=True)}"{title}>{label}</a>' if url else f"<span{title}>{label}</span>")
+    parts += [escape(str(meta[key])) for key in ("ref", "committedAt", "subject") if meta.get(key)]
+    if meta.get("dirty") is True:
+        parts.append("(dirty)")
+    elif meta.get("dirty") is None:
+        parts.append("(dirty unknown)")
+    return f'<p id="build-meta" class="ui-muted">{" · ".join(parts)}</p>'
+
+
 def _element_id(value: str) -> str:
     if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", value):
         raise ValueError("element id must be an ASCII identifier")

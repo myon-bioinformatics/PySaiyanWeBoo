@@ -897,6 +897,12 @@ records it in this repository's GIF evidence; a consumer compares its own page a
 The core also carries `@media print` (white page, `.ui-no-print` / `.ui-print-only`), `prefers-reduced-motion` (animations and
 transitions off) and `theme="auto"` (the dark modern palette, or github-like when the browser prefers light).
 
+🏷️ The Pages build line is assembled and shown here too: `build_meta(gh_identity.checkout_head(root), status=gh_identity.git_status(root), version=..., ignore=("_site",))`
+returns the flat `version` / `sha` / `shortSha` / `ref` / `committedAt` / `subject` / `commitUrl` / `dirty` record (identity only from
+the checkout, never from Actions refs; an unobserved or truncated status is `dirty: null`, never clean), and `build_meta_html(meta)`
+renders it as one `<p id="build-meta" class="ui-muted">` line. Consumers (markdown, MAKIMONO) collect with gh_identity and write the record
+as `build_meta.json` themselves.
+
 🩺 The repository-diagnostics page itself is one function: `pysaiyanweboo.repository_diagnostics_page("owner/repo")`
 returns the self-contained HTML (bundled CSS and `repository-diagnostics.js` embedded, nothing from a CDN) that
 reads `./repository-diagnostics.json` next to it via `RepositoryDiagnostics.mount`. Consumers (markdown,
