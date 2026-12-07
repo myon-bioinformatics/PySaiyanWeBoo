@@ -31,10 +31,10 @@ def _run(argv: list[str], *, cwd: Path | None = None, env: dict[str, str] | None
 
 
 RENDER_MARKET_PINS = (
-    ("ascii_artist", "2d4a6fe696e77e05a3253a792c51c2ba15c7b3e1", "ascii_artist.py", "18b5414c459878ed6be3e7843939713b814035a1"),
+    ("ascii_artist", "0d2f74ad7cc7170b964012097e5f5ae7c03fc734", "ascii_artist.py", "334eb5f73ace0c6014091b55bd2d4527eb906ee4"),
     ("markdown", "18048711e0df3cffdac8494b8f7519e08a86aece", "markdown.py", "d12170f471328409f59947971d111a35b2227d9e"),
-    ("DRAgoWing", "52b13cf1a5880e28809eaa57783ebe00eb008314", "dragowing.py", "605fbd42a1aeb017ff5c9ae540b97909ff9e08b7"),
-    ("DRAgoWing", "52b13cf1a5880e28809eaa57783ebe00eb008314", "vendor/tools/stdlib_min/plotly_min.py", "f0a4837ad0285bd1be2eb72013ac0c1f072075d4"),
+    ("DRAgoWing", "fd0f3dc19c16713f564c626d4b4369398636bdd8", "dragowing.py", "37a2c7b2f07b1ac633729412fb261bd83207aace"),
+    ("DRAgoWing", "fd0f3dc19c16713f564c626d4b4369398636bdd8", "vendor/tools/stdlib_min/plotly_min.py", "c199ed7b832ad1439177885d1ac76cefe6478ae7"),
     ("QueRyu", "03b7b8196f07695a84f0f59db60e226010390a6d", "queryu.py", "69be677d2657b0e796f02207a17c4bcfa4b25d55"),
     ("QueRyu", "03b7b8196f07695a84f0f59db60e226010390a6d", "queryulib/__init__.py", "2446b45f5d896685b038b61bb82043fbf3eb4b45"),
     ("QueRyu", "03b7b8196f07695a84f0f59db60e226010390a6d", "queryulib/task_queue.py", "fe9361f05d2828ae0f411dee18a6ec743d4dd261"),
