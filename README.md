@@ -767,6 +767,8 @@ value:
 This renders the fraction with numerator `x₁` and denominator `2` as native
 MathML. Python can pass the same data directly to
 `pswlib.mathml.formula({"frac": [{"sub": ["x", 1]}, 2]})`.
+The build-time source definition is owned by [MAKIMONO](https://github.com/myon-bioinformatics/MAKIMONO/blob/a6db784689731d05cbcbba18db2731bf61f776d2/src/makimono/render_sources.json). Markdown's `toon_fence_renderer` owns the structured envelope, bounds and dispatch; PSWB supplies selected HTML callbacks and composes the document.
+
 The host explicitly supplies the official `toon_format` codec; PSWB does not
 automatically import it or add a mandatory package dependency. Machine callers
 use its `dumps()` to write array counts and quoting. The same TOON envelope

@@ -5,17 +5,11 @@ module never discovers packages, parses Markdown, or implements chart layout.
 """
 from __future__ import annotations
 
-import json
 from itertools import count
 
 import pysaiyanweboo as ui
 from .html import tag, trusted_html
 from .mathml import formula, mathml_fence_html
-
-_MAX_TOON_BYTES = 65536
-_MAX_TOON_MEMBERS = 8192
-_MAX_TOON_DECODED_BYTES = 256 * 1024
-
 
 def mathml_block_html(source):
     """Wrap validated native MathML in a focusable, locally scrolling block.
@@ -33,19 +27,18 @@ def mathml_block_html(source):
     })
 
 
-def fence_renderers(*, ascii_artist=None, dragowing=None, toon=None, interactive=False):
+def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=None, interactive=False):
     """Return a fresh map of trusted callbacks for the selected providers.
 
     Unregistered fences remain the Markdown owner's responsibility. Plotly
     rendering is opt-in and requires the caller's DRAgoWing provider.
-    An explicit TOON provider with loads(text, strict=True, object_hook=...)
-    enables the toon fence: exactly renderer and value, using the selected
-    data contracts. The hook bounds object/member expansion during decoding.
+    Markdown owns the optional TOON fence envelope and dispatch. The host
+    supplies the explicit codec and selected HTML/value callbacks.
     """
     if interactive and dragowing is None:
         raise ValueError("interactive rendering requires a DRAgoWing provider")
-    if toon is not None and not callable(getattr(toon, "loads", None)):
-        raise TypeError("TOON provider requires loads(text, strict=True, object_hook=...)")
+    if toon is not None and not callable(getattr(markdown, "toon_fence_renderer", None)):
+        raise TypeError("TOON rendering requires the Markdown toon_fence_renderer provider")
 
     renderers = {"pswb-blocks": ui.page_fence_html, "mathml": mathml_block_html}
     if ascii_artist is not None:
@@ -63,50 +56,12 @@ def fence_renderers(*, ascii_artist=None, dragowing=None, toon=None, interactive
             charts = dragowing.figure_fence_html
         renderers["dragowing-figure"] = charts
     if toon is not None:
-        # The host selects providers. A document can select only their existing
-        # data contracts; it cannot register imports, raw HTML or callbacks.
-        selected = {name: callback for name, callback in renderers.items()
-                    if name != "mathml"}
-
-        def structured(body):
-            if not isinstance(body, str):
-                raise ValueError("TOON fence requires text")
-            try:
-                size = len(body.encode("utf-8"))
-            except UnicodeError as exc:
-                raise ValueError("invalid UTF-8 TOON") from exc
-            if size > _MAX_TOON_BYTES:
-                raise ValueError("TOON fence byte limit exceeded")
-            remaining = _MAX_TOON_MEMBERS
-
-            def bounded_object(value):
-                nonlocal remaining
-                # Official TOON invokes this as each object is completed,
-                # including repeated nested objects in tabular arrays.
-                remaining -= 1 + len(value)
-                if remaining < 0:
-                    raise ValueError("TOON object/member limit exceeded")
-                return value
-
-            document = toon.loads(body, strict=True, object_hook=bounded_object)
-            if type(document) is not dict or set(document) != {"renderer", "value"}:
-                raise ValueError("TOON fence requires only renderer and value")
-            name, value = document["renderer"], document["value"]
-            if name == "math":
-                return mathml_block_html(formula(value))
-            if not isinstance(name, str) or name not in selected:
-                raise ValueError("TOON renderer is not selected by the host")
-            # Preserve each producer's schema and validator. JSON is an internal
-            # transport here; authors and generators supply the same TOON values.
-            parts, size = [], 0
-            for part in json.JSONEncoder(ensure_ascii=False, allow_nan=False).iterencode(value):
-                size += len(part.encode("utf-8"))
-                if size > _MAX_TOON_DECODED_BYTES:
-                    raise ValueError("TOON decoded byte limit exceeded")
-                parts.append(part)
-            return selected[name]("".join(parts))
-
-        renderers["toon"] = structured
+        renderers["toon"] = markdown.toon_fence_renderer(
+            toon,
+            text_renderers={name: callback for name, callback in renderers.items()
+                            if name != "mathml"},
+            value_renderers={"math": lambda value: mathml_block_html(formula(value))},
+        )
     return renderers
 
 
@@ -127,7 +82,8 @@ def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon
     ):
         raise ValueError("cards require up to eight (title, Markdown source) pairs")
     renderers = fence_renderers(
-        ascii_artist=ascii_artist, dragowing=dragowing, toon=toon, interactive=interactive,
+        markdown=markdown, ascii_artist=ascii_artist, dragowing=dragowing,
+        toon=toon, interactive=interactive,
     )
     def fragment(text):
         return markdown.markdown_to_html(text, fence_renderers=renderers)

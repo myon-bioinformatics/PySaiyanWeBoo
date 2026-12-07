@@ -30,26 +30,14 @@ def _run(argv: list[str], *, cwd: Path | None = None, env: dict[str, str] | None
     return res
 
 
-# Official TOON is an explicit, test-only provider, just like Markdown. It is
-# neither vendored into PSWB nor declared as a runtime dependency.
-TOON_PINS = tuple(
-    ("toon-format/toon-python", "536a508d486847cb01ec1869cf21d1f7556b0db0", path, blob)
-    for path, blob in (
-        ("src/toon_format/__init__.py", "b4efa9b8bf2e5cbcca27428d89a2834f13fe0dd8"),
-        ("src/toon_format/_api.py", "f94aa68e87bb51690e8a39d85bd05dbd114199e0"),
-        ("src/toon_format/_decoder.py", "dfe1b5b939be6b5a35c64fb5491f6da3636d375a"),
-        ("src/toon_format/_encoder.py", "98e5eb4a2ae1d3d960078ab3682874f15256ce00"),
-        ("src/toon_format/_errors.py", "53bab1d59068b39363b9219653106dd08de765f8"),
-        ("src/toon_format/_text.py", "ba96fcd47026fc345c7a81b108db7e51297bf22c"),
-        ("LICENSE", "679332713b53b3b339cdc3a9e4bc860bccdeea77"),
-    )
+# The scroll owns reusable renderer/provider source definitions. The host
+# owns the fixture-only sources used by its integration tests.
+RENDER_SOURCE_DEFINITION = (
+    "myon-bioinformatics/MAKIMONO", "a6db784689731d05cbcbba18db2731bf61f776d2",
+    "src/makimono/render_sources.json", "a9a2abbd164f4a2f1becc3f15103777dddae3fd6",
 )
 
-RENDER_MARKET_PINS = (
-    ("ascii_artist", "f3e4c952139f3f4e60b24a253324a55ddf90fe73", "ascii_artist.py", "325d4b813e9ee189fc123e0b7f70043bad142757"),
-    ("markdown", "18048711e0df3cffdac8494b8f7519e08a86aece", "markdown.py", "d12170f471328409f59947971d111a35b2227d9e"),
-    ("DRAgoWing", "fd0f3dc19c16713f564c626d4b4369398636bdd8", "dragowing.py", "37a2c7b2f07b1ac633729412fb261bd83207aace"),
-    ("DRAgoWing", "fd0f3dc19c16713f564c626d4b4369398636bdd8", "vendor/tools/stdlib_min/plotly_min.py", "c199ed7b832ad1439177885d1ac76cefe6478ae7"),
+RENDER_MARKET_FIXTURE_PINS = (
     ("QueRyu", "03b7b8196f07695a84f0f59db60e226010390a6d", "queryu.py", "69be677d2657b0e796f02207a17c4bcfa4b25d55"),
     ("QueRyu", "03b7b8196f07695a84f0f59db60e226010390a6d", "queryulib/__init__.py", "2446b45f5d896685b038b61bb82043fbf3eb4b45"),
     ("QueRyu", "03b7b8196f07695a84f0f59db60e226010390a6d", "queryulib/task_queue.py", "fe9361f05d2828ae0f411dee18a6ec743d4dd261"),
@@ -71,11 +59,50 @@ RENDER_MARKET_PINS = (
     ("ONTO", "ad55d69334c8b1c5363a34eb8d335fdecf26d782", "ontolib/knowledgegraph.py", "1c1f85a574f7b757d00d8e413f44642094f5b0b0"),
     ("OnTautoLogy", "f7f75928f6ae0e631ecce0bfa80cb2f5ab1e4b34", "tautolib/__init__.py", "ae7d74ce7f9fd4d8c5cf84a17ecf1729aa0315b0"),
     ("OnTautoLogy", "f7f75928f6ae0e631ecce0bfa80cb2f5ab1e4b34", "tautolib/ontautology_graphs.py", "352123482caa2d123023e0fdd70348c994afc221"),
-) + TOON_PINS
+)
 
 
-def stage_render_sources(root, provider, *, pins=RENDER_MARKET_PINS):
-    """Place the exact, existing test-only provider blobs; fail before use on mismatch."""
+def render_market_pins(provider):
+    """Read the immutable MAKIMONO declaration using the existing source verifier.
+
+    The declaration is data, not executable configuration. Host-local
+    providers are assembled by PSWB; external sources are staged by the
+    existing Git blob gate. Test-only fixtures remain local to this CI.
+    """
+    repository, revision, path, blob = RENDER_SOURCE_DEFINITION
+    data = provider.public_github_raw_bytes(repository, path, revision)
+    if provider.git_blob_sha(data) != blob:
+        raise ValueError("render source definition blob mismatch")
+    definition = json.loads(data)
+    if definition["schema"] != "makimono-render-sources/1":
+        raise ValueError("unsupported render source definition")
+    recipe = definition["recipes"]["rich-markdown"]
+    selected = recipe["required"] + recipe["optional"]
+    if len(selected) != len(set(selected)):
+        raise ValueError("duplicate render provider")
+    pins = []
+    for name in selected:
+        spec = definition["providers"][name]
+        if spec["placement"] == "host":
+            if spec["repository"] != "myon-bioinformatics/PySaiyanWeBoo":
+                raise ValueError("unexpected host provider")
+            continue
+        if spec["placement"] != "source":
+            raise ValueError("unknown render source placement")
+        repository = spec["repository"].removeprefix("myon-bioinformatics/")
+        for source in spec["files"]:
+            pins.append((repository, spec["commit"], source["path"], source["blob_sha"]))
+    pins.extend(RENDER_MARKET_FIXTURE_PINS)
+    destinations = [(row[0], row[2]) for row in pins]
+    if len(destinations) != len(set(destinations)):
+        raise ValueError("duplicate render source destination")
+    return tuple(pins)
+
+
+def stage_render_sources(root, provider, *, pins=None):
+    """Place exact selected provider blobs; fail before use on mismatch."""
+    if pins is None:
+        pins = render_market_pins(provider)
     for repository, revision, path, blob in pins:
         data = provider.public_github_raw_bytes(
             repository if "/" in repository else "myon-bioinformatics/" + repository,
@@ -91,12 +118,12 @@ def stage_render_sources(root, provider, *, pins=RENDER_MARKET_PINS):
 def stage_browser_sources():
     """Stage the same reviewed browser-test providers used by RenderMarket."""
     names = {"BlueProbe", "ascii_artist", "markdown"}
-    pins = tuple(row for row in RENDER_MARKET_PINS if row[0] in names)
-    if len(pins) != len(names) or {row[0] for row in pins} != names:
-        raise ValueError("expected one canonical source pin per browser-test provider")
     provider = _cli_args.load_vendored(
         "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py"
     )
+    pins = tuple(row for row in render_market_pins(provider) if row[0] in names)
+    if len(pins) != len(names) or {row[0] for row in pins} != names:
+        raise ValueError("expected one canonical source pin per browser-test provider")
     stage_render_sources(ROOT / "build/browser-sources", provider, pins=pins)
 
 
@@ -230,10 +257,13 @@ def platform_tests():
             provider = _cli_args.load_vendored(
                 "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py"
             )
-            pins = tuple(row for row in RENDER_MARKET_PINS if row[0] == "markdown")
-            if len(pins) != 1:
-                raise ValueError("expected one canonical Markdown source pin")
-            stage_render_sources(Path(directory), provider, pins=pins + TOON_PINS)
+            pins = tuple(row for row in render_market_pins(provider)
+                         if row[0] in {"markdown", "toon-format/toon-python"})
+            if sum(row[0] == "markdown" for row in pins) != 1 or not any(
+                row[0] == "toon-format/toon-python" for row in pins
+            ):
+                raise ValueError("expected canonical Markdown and TOON source pins")
+            stage_render_sources(Path(directory), provider, pins=pins)
             env["RENDER_MARKET_SOURCE_ROOT"] = directory
             env["PYTHONPATH"] = os.pathsep.join(filter(None, (
                 str(ROOT / ".browsertestkit"), env.get("PYTHONPATH"),

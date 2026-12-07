@@ -5,7 +5,7 @@ import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import ANY, Mock
+from unittest.mock import Mock
 
 from support import cli_args
 
@@ -18,110 +18,31 @@ SOURCES = os.environ.get("RENDER_MARKET_SOURCE_ROOT")
 
 
 class ToonBoundaryTests(unittest.TestCase):
-    def test_provider_is_explicit_and_decode_is_strict(self):
+    def test_host_delegates_to_markdown_and_supplies_only_selected_callbacks(self):
         self.assertNotIn("toon", market.fence_renderers())
-        source = "renderer: math\nvalue:\n  frac[2]: x,2"
-        decoder = Mock(return_value={"renderer": "math", "value": {"frac": ["x", 2]}})
-        provider = SimpleNamespace(loads=decoder)
-        renderers = market.fence_renderers(toon=provider)
+        codec = SimpleNamespace(loads=Mock())
+        callback = Mock(return_value="<p>from Markdown</p>")
+        factory = Mock(return_value=callback)
+        markdown = SimpleNamespace(
+            toon_fence_renderer=factory,
+            markdown_to_html=lambda text, *, fence_renderers: fence_renderers["toon"](text),
+        )
+        with self.assertRaisesRegex(TypeError, "Markdown toon_fence_renderer"):
+            market.fence_renderers(toon=codec)
+        renderers = market.fence_renderers(markdown=markdown, toon=codec)
         self.assertEqual(set(renderers), {"pswb-blocks", "mathml", "toon"})
-        expected = market.mathml_block_html(m.math(m.mfrac("x", 2)))
-        self.assertEqual(renderers["toon"](source), expected)
-        decoder.assert_called_once_with(source, strict=True, object_hook=ANY)
-        self.assertTrue(callable(decoder.call_args.kwargs["object_hook"]))
-
-        decoder.reset_mock()
-        markdown = SimpleNamespace(markdown_to_html=lambda text, *, fence_renderers:
-                                   fence_renderers["toon"](text))
-        page = market.render_document(source, markdown=markdown, toon=provider)
-        self.assertIn(expected, page)
-        decoder.assert_called_once_with(source, strict=True, object_hook=ANY)
-        self.assertTrue(callable(decoder.call_args.kwargs["object_hook"]))
-
-    def test_utf8_size_boundary_is_checked_before_decode(self):
-        decoder = Mock(return_value={"renderer": "pswb-blocks", "value": [
-            {"type": "text", "text": "bounded"},
-        ]})
-        render = market.fence_renderers(toon=SimpleNamespace(loads=decoder))["toon"]
-        for source in (None, b"renderer: math", "a" * 65537, "あ" * 21846, "\ud800"):
-            with self.subTest(source_type=type(source).__name__, length=len(source or "")):
-                with self.assertRaises(ValueError):
-                    render(source)
-                decoder.assert_not_called()
-
-        # Isolate this adapter's byte boundary from each renderer's own limits.
-        prefix = "renderer: pswb-blocks\nvalue[1]{type,text}:\n  text,"
-        for fill in ("a", "あ"):
-            remaining = 65536 - len(prefix.encode("utf-8"))
-            count, extra = divmod(remaining, len(fill.encode("utf-8")))
-            source = prefix + fill * count + "a" * extra
-            self.assertEqual(len(source.encode("utf-8")), 65536)
-            self.assertIn("bounded", render(source))
-            decoder.assert_called_once_with(source, strict=True, object_hook=ANY)
-            self.assertTrue(callable(decoder.call_args.kwargs["object_hook"]))
-            decoder.reset_mock()
-
-    def test_object_and_member_budget_includes_root_and_resets_per_fence(self):
-        def loads(source, *, strict, object_hook):
-            self.assertIs(strict, True)
-            # 4,094 one-member objects, one empty object, and the two-member
-            # envelope cost 8,192 units. Each completed object stays unchanged.
-            for index in range(4094):
-                value = {"x": index}
-                self.assertIs(object_hook(value), value)
-            empty = {}
-            self.assertIs(object_hook(empty), empty)
-            if source == "over-limit":
-                object_hook({})
-            envelope = {"renderer": "math", "value": "x"}
-            self.assertIs(object_hook(envelope), envelope)
-            return envelope
-
-        render = market.fence_renderers(toon=SimpleNamespace(loads=loads))["toon"]
-        expected = market.mathml_block_html(m.math("x"))
-        self.assertEqual(render("at-limit"), expected)
-        self.assertEqual(render("at-limit"), expected)
-        with self.assertRaisesRegex(ValueError, "^TOON object/member limit exceeded$"):
-            render("over-limit")
-        self.assertEqual(render("at-limit"), expected)
-
-    def test_decoded_json_utf8_boundary_precedes_renderer(self):
-        renderer = Mock(return_value="<p>bounded</p>")
-        decoder = Mock()
-        render = market.fence_renderers(
-            toon=SimpleNamespace(loads=decoder),
-            ascii_artist=SimpleNamespace(figure_fence_html=renderer),
-        )["toon"]
-        for fill in ("a", "あ"):
-            remaining = 262144 - len(json.dumps({"x": ""}).encode("utf-8"))
-            count, extra = divmod(remaining, len(fill.encode("utf-8")))
-            value = {"x": fill * count + "a" * extra}
-            decoder.return_value = {"renderer": "ascii-figure", "value": value}
-            self.assertEqual(render("decoded expansion fixture"), "<p>bounded</p>")
-            renderer.assert_called_once()
-            transfer, = renderer.call_args.args
-            self.assertEqual(len(transfer.encode("utf-8")), 262144)
-            self.assertEqual(json.loads(transfer), value)
-            renderer.reset_mock()
-
-            value["x"] += "a"
-            with self.assertRaisesRegex(ValueError, "^TOON decoded byte limit exceeded$"):
-                render("decoded expansion fixture")
-            renderer.assert_not_called()
-
-    def test_exact_envelope_and_selected_renderers(self):
-        decoder = Mock()
-        render = market.fence_renderers(toon=SimpleNamespace(loads=decoder))["toon"]
-        invalid = [None, [], "math", {}, {"renderer": "math"}, {"value": "x"},
-                   {"renderer": "math", "value": "x", "extra": 1}]
-        invalid.extend({"renderer": name, "value": "x"} for name in
-                       (None, True, 1, [], {}, "html", "raw", "mathml", "toon",
-                        "ascii-figure", "dragowing-figure"))
-        for value in invalid:
-            with self.subTest(envelope=value):
-                decoder.return_value = value
-                with self.assertRaises(ValueError):
-                    render("decoded by the injected provider")
+        self.assertIs(renderers["toon"], callback)
+        factory.assert_called_once()
+        self.assertEqual(factory.call_args.args, (codec,))
+        options = factory.call_args.kwargs
+        self.assertEqual(options["text_renderers"], {"pswb-blocks": renderers["pswb-blocks"]})
+        self.assertEqual(set(options["value_renderers"]), {"math"})
+        self.assertEqual(options["value_renderers"]["math"]({"frac": ["x", 2]}),
+                         market.mathml_block_html(m.math(m.mfrac("x", 2))))
+        self.assertIn("<p>from Markdown</p>",
+                      market.render_document("source", markdown=markdown, toon=codec))
+        callback.assert_called_once_with("source")
+        codec.loads.assert_not_called()
 
 
 _IMPORTS = r'''
@@ -162,7 +83,7 @@ from unittest.mock import Mock
 
 renderer = Mock(return_value="<p>unexpected dispatch</p>")
 render = market.fence_renderers(
-    toon=toon, ascii_artist=SimpleNamespace(figure_fence_html=renderer),
+    markdown=md, toon=toon, ascii_artist=SimpleNamespace(figure_fence_html=renderer),
 )["toon"]
 # A compact nested header repeats an object tree for every row. The second
 # source repeats a long key instead; its object count fits but JSON bytes do not.
@@ -204,7 +125,7 @@ cases = [
     ("renderer: math\nvalue:\n  matrix[2]:\n    - [2]: 1,0\n    - [2]: 0,1",
      {"matrix": [[1, 0], [0, 1]]}, m.math(m.matrix([[1, 0], [0, 1]]))),
 ]
-renderers = market.fence_renderers(toon=toon)
+renderers = market.fence_renderers(markdown=md, toon=toon)
 handwritten, generated, native = [], [], []
 for source, value, mathml in cases:
     envelope = {"renderer": "math", "value": value}
@@ -257,7 +178,7 @@ figure = aa.make_figure("flow", title="入力から表示へ",
                         steps=[{"title": "PSWB", "note": "既存の表示"}])
 chart = {"kind": "bar", "args": {"labels": ["一", "二"], "values": [1.25, 2.5],
                                   "orientation": "h"}}
-renderers = market.fence_renderers(toon=toon, ascii_artist=aa, dragowing=dw)
+renderers = market.fence_renderers(markdown=md, toon=toon, ascii_artist=aa, dragowing=dw)
 toon_fences, json_fences = [], []
 for name, value in (("pswb-blocks", blocks), ("ascii-figure", figure),
                     ("dragowing-figure", chart)):
@@ -339,7 +260,7 @@ for label, source in invalid:
 # Importing modules does not select them as renderer providers.
 for name in ("ascii-figure", "dragowing-figure"):
     try:
-        market.fence_renderers(toon=toon)["toon"](toon.dumps({"renderer": name, "value": {}}))
+        market.fence_renderers(markdown=md, toon=toon)["toon"](toon.dumps({"renderer": name, "value": {}}))
     except ValueError:
         pass
     else:

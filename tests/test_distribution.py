@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from support import cli_args, ROOT
-from scripts.ci_checks import RENDER_MARKET_PINS, TOON_PINS, stage_render_sources
+from scripts.ci_checks import render_market_pins, stage_render_sources
 
 
 # Same audited provider as DRAgoWing's distribution regression.
@@ -34,9 +34,9 @@ def test_built_distribution_outside_checkout(tmp_path):
     provider = cli_args.load_vendored(
         "pysaiyanweboo_distribution_gh_identity", ROOT / "vendor/gh_identity.py")
     staged = tmp_path / "sources"
-    markdown_pin, = (pin for pin in RENDER_MARKET_PINS
-                     if pin[0] == "markdown" and pin[2] == "markdown.py")
-    stage_render_sources(staged, provider, pins=(AUDIT_PIN, markdown_pin, *TOON_PINS))
+    pins = tuple(pin for pin in render_market_pins(provider)
+                 if pin[0] in {"markdown", "toon-format/toon-python"})
+    stage_render_sources(staged, provider, pins=(AUDIT_PIN, *pins))
     audit = cli_args.load_vendored(
         "pysaiyanweboo_distribution_audit",
         staged / AUDIT_PIN[0] / AUDIT_PIN[2],
@@ -154,7 +154,7 @@ source = "# Distribution\n\n" + md.code_block(
     json.dumps(blocks, ensure_ascii=False), "pswb-blocks") + "\n" + md.code_block(
     mathml.math(mathml.mfrac(1, 2)), "mathml") + "\n" + md.code_block(
     toon_format.dumps({"renderer": "math", "value": {"frac": [{"sub": ["x", 1]}, 2]}}), "toon")
-body = md.markdown_to_html(source, fence_renderers=market.fence_renderers(toon=toon_format))
+body = md.markdown_to_html(source, fence_renderers=market.fence_renderers(markdown=md, toon=toon_format))
 page = market.render_document(source, markdown=md, toon=toon_format,
                               cards=[('確認 <fixture>', '# Summary')])
 assert '<div class="ui-grid">' in page and '確認 &lt;fixture&gt;' in page

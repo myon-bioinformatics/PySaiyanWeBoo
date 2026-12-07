@@ -12,7 +12,7 @@ an illustration of roles, not a measured dependency graph.
 | `dragowing-figure` | DRAgoWing | bar, series, matrix, graph/spine |
 | `pswb-blocks` | PySaiyanWeBoo | page blocks, stats, progress, revision, card, details, tabs |
 | `mathml` | PSWB / browser-native MathML | bounded presentation MathML, no TeX parser or JS |
-| `toon` | official `toon_format` / existing selected providers | strict TOON decoding; `renderer` and `value` delegate to the same validated math, UI and figure contracts |
+| `toon` | markdown / official `toon_format` / selected providers | Markdown owns the bounded envelope and dispatch; the codec decodes; providers validate their own values |
 | Ordinary Markdown | markdown | prose, headings, lists, tables, existing syntax |
 
 `pswlib/render_market.py` is the reusable, optional PSWB composition module. It accepts
@@ -22,7 +22,11 @@ selected providers; `render_document()` delegates parsing to Markdown and
 composes the PSWB host. The existing CI workflow runs the isolated integration
 regression to assemble reports from SHA-verified providers and test-only inputs.
 There is no examples directory, standalone report generator, or demo CLI.
-Do not copy the provider implementations.
+Do not copy the provider implementations. The existing staging path reads
+[MAKIMONO's pinned provider definition](https://github.com/myon-bioinformatics/MAKIMONO/blob/a6db784689731d05cbcbba18db2731bf61f776d2/src/makimono/render_sources.json),
+checks its Git blob identity before parsing, and verifies the selected source
+files with gh_identity. PSWB owns fixture-only inputs and HTML composition;
+Markdown owns `toon_fence_renderer`, including its transport limits.
 
 The existing tooling CI also builds the wheel and sdist once on Python 3.15.
 `tests/test_distribution.py` reuses CaChereCyCle's SHA-verified
@@ -47,7 +51,7 @@ import toon_format
 from pswlib import render_market as market
 
 html = md.markdown_to_html(source, fence_renderers=market.fence_renderers(
-    ascii_artist=aa, dragowing=dw, toon=toon_format))
+    markdown=md, ascii_artist=aa, dragowing=dw, toon=toon_format))
 page = market.render_document(source, markdown=md, ascii_artist=aa, dragowing=dw,
                               toon=toon_format)
 ```
