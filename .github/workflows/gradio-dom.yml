@@ -52,10 +52,25 @@ jobs:
           path: .ci-tools/cacherecycle
           sparse-checkout: ci/nano_apt.py
           persist-credentials: false
-      - name: Noto CJK and color emoji fonts
+      # 💾 the 61 MB fonts-noto-cjk .deb comes from the cache, not a mirror that can stall mid-download
+      - name: Restore font downloads
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'gradio') || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'module-diff') || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
-        timeout-minutes: 5
-        run: python3 .ci-tools/cacherecycle/ci/nano_apt.py --list .browsertestkit-dom/ci/apt-fonts.txt --install --strict
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/apt-fonts
+          key: apt-ubuntu-26.04-fonts-${{ github.run_id }}
+          restore-keys: apt-ubuntu-26.04-fonts-
+      - name: Noto CJK and color emoji fonts
+        id: fonts
+        if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'gradio') || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'module-diff') || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
+        timeout-minutes: 8
+        run: python3 .ci-tools/cacherecycle/ci/nano_apt.py --list .browsertestkit-dom/ci/apt-fonts.txt --install --strict --archives "$RUNNER_TEMP/apt-fonts" --github-output "$GITHUB_OUTPUT"
+      - name: Save font downloads (main only, when they changed)
+        if: steps.fonts.outputs.archives_changed == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/apt-fonts
+          key: apt-ubuntu-26.04-fonts-${{ github.run_id }}
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: 'latest'
