@@ -1,5 +1,6 @@
 """Real native MathML geometry in the existing Chromium platform lane."""
 from contextlib import contextmanager
+import json
 import os
 from pathlib import Path
 import sys
@@ -61,6 +62,9 @@ def _scroll_contract(state):
 
 class RenderMarketMathBrowserTests(unittest.TestCase):
     def test_native_math_geometry_and_mutations(self):
+        evidence = Path('build/platform/mathml-evidence.json')
+        evidence.unlink(missing_ok=True)
+        cases = []
         md = _markdown()
         staged = Path(os.environ["RENDER_MARKET_SOURCE_ROOT"])
         sys.path.insert(0, str(staged / "toon-format/toon-python/src"))
@@ -192,8 +196,22 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                 restored = layout_checkpoint(page, frac, duration_ms=100, targets=[],
                                                              reference=baseline["boxes"])
                                 self.assertTrue(restored["ok"], restored)
+                                cases.append({
+                                    "theme": theme, "width": width,
+                                    "font_css_px": fonts, "scroll": state,
+                                    "layout": receipt, "fraction_baseline": baseline,
+                                    "fraction_overlap": broken, "fraction_restored": restored,
+                                    "detected": ["tiny-font", "vertical-clipping", "fraction-overlap"]
+                                    + (["hidden-horizontal-scroll"] if width == 320 else []),
+                                })
                             finally:
                                 page.close()
                     self.assertEqual(sizes[320], sizes[1280], theme)
             finally:
                 browser.close()
+        self.assertEqual([(case['theme'], case['width']) for case in cases],
+                         [(theme, width) for theme in ('github-like', 'terminal')
+                          for width in (320, 1280)])
+        evidence.parent.mkdir(parents=True, exist_ok=True)
+        evidence.write_text(json.dumps(cases, ensure_ascii=False, indent=2) + '\n',
+                            encoding='utf-8')
