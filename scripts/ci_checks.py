@@ -31,7 +31,7 @@ def _run(argv: list[str], *, cwd: Path | None = None, env: dict[str, str] | None
 
 
 RENDER_MARKET_PINS = (
-    ("ascii_artist", "0d2f74ad7cc7170b964012097e5f5ae7c03fc734", "ascii_artist.py", "334eb5f73ace0c6014091b55bd2d4527eb906ee4"),
+    ("ascii_artist", "f3e4c952139f3f4e60b24a253324a55ddf90fe73", "ascii_artist.py", "325d4b813e9ee189fc123e0b7f70043bad142757"),
     ("markdown", "18048711e0df3cffdac8494b8f7519e08a86aece", "markdown.py", "d12170f471328409f59947971d111a35b2227d9e"),
     ("DRAgoWing", "fd0f3dc19c16713f564c626d4b4369398636bdd8", "dragowing.py", "37a2c7b2f07b1ac633729412fb261bd83207aace"),
     ("DRAgoWing", "fd0f3dc19c16713f564c626d4b4369398636bdd8", "vendor/tools/stdlib_min/plotly_min.py", "c199ed7b832ad1439177885d1ac76cefe6478ae7"),
@@ -72,15 +72,16 @@ def stage_render_sources(root, provider, *, pins=RENDER_MARKET_PINS):
         target.write_bytes(data)
 
 
-def stage_browser_observer():
-    """Stage the same reviewed BlueProbe blob used by RenderMarket, test-only."""
-    pins = tuple(row for row in RENDER_MARKET_PINS if row[0] == "BlueProbe")
-    if len(pins) != 1:
-        raise ValueError("expected one canonical BlueProbe source pin")
+def stage_browser_sources():
+    """Stage the same reviewed browser-test providers used by RenderMarket."""
+    names = {"BlueProbe", "ascii_artist", "markdown"}
+    pins = tuple(row for row in RENDER_MARKET_PINS if row[0] in names)
+    if len(pins) != len(names) or {row[0] for row in pins} != names:
+        raise ValueError("expected one canonical source pin per browser-test provider")
     provider = _cli_args.load_vendored(
         "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py"
     )
-    stage_render_sources(ROOT / "build/asset-observer-sources", provider, pins=pins)
+    stage_render_sources(ROOT / "build/browser-sources", provider, pins=pins)
 
 
 def render_market():
@@ -290,14 +291,14 @@ def follow_main_check():
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("render-market", "stage-browser-observer", "capture-ui", "seal-ui", "check-ui", "probe-ui",
+    parser.add_argument("command", choices=("render-market", "stage-browser-sources", "capture-ui", "seal-ui", "check-ui", "probe-ui",
                                             "configure-webkit-apt", "platform-tests", "platform-probe",
                                             "platform-report", "follow-main-check"))
     args = parser.parse_args(argv)
     if args.command == "render-market":
         render_market()
-    elif args.command == "stage-browser-observer":
-        stage_browser_observer()
+    elif args.command == "stage-browser-sources":
+        stage_browser_sources()
     elif args.command == "capture-ui":
         capture_ui()
     elif args.command == "configure-webkit-apt":

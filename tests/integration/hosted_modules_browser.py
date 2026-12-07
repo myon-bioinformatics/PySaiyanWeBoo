@@ -208,6 +208,82 @@ class HostedModulesBrowserTests(unittest.TestCase):
             output.write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n",
                               encoding="utf-8")
 
+    def test_canonical_axis_labels_survive_rich_markdown(self):
+        """Use the real provider figure in the existing Markdown/HTML boundary."""
+        from unittest.mock import Mock
+        from btklib.platform_adapter import contains_box, evaluate_layout_checkpoint, layout_checkpoint
+        from btklib.svg_text import evaluate_svg_text, observe_svg_text
+        from playwright.sync_api import sync_playwright
+        from pswlib import render_market
+
+        identity = cli_args.load_vendored(
+            "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py")
+        providers, pins = {}, {}
+        for name in ("ascii_artist", "markdown"):
+            pin, = [row for row in ci_checks.RENDER_MARKET_PINS if row[0] == name]
+            source = ROOT / "build/browser-sources" / name / pin[2]
+            self.assertEqual(identity.git_blob_sha(source.read_bytes()), pin[3])
+            providers[name] = cli_args.load_vendored(name, source)
+            pins[name] = {"commit": pin[1], "blob": pin[3]}
+        aa = providers["ascii_artist"]
+        fragment = aa.figure_markdown(aa.make_figure("axis", schema="ascii-artist-axis/1",
+            title="移設耐性ABC123・観測配置（模式例）", min=0, max=12,
+            ticks=3,
+            tick_labels=["開始", "中間保存ABC123確認", "完了予定XYZ456確認", "終了"],
+            rows=[{"label": "試験工程ABC123", "segments": [{"from": 0, "to": 12}]}]))
+        output = ROOT / "build/gradio-dom/axis-markdown-visibility.json"
+        output.parent.mkdir(parents=True, exist_ok=True)
+        evidence = {"providers": pins, "input_kind": "illustrative", "cases": [], "verified": False}
+        try:
+            with sync_playwright() as playwright, playwright.chromium.launch() as browser:
+                for width in (320, 1280):
+                    for theme in ("modern", "github-like"):
+                        with self.subTest(width=width, theme=theme):
+                            case = {"width": width, "theme": theme}
+                            evidence["cases"].append(case)
+                            page = browser.new_page(viewport={"width": width, "height": 720})
+                            try:
+                                page.route("**/*", lambda route: route.abort())
+                                page.set_content(render_market.render_document(
+                                    fragment, theme=theme, **providers))
+                                page.evaluate("document.fonts.ready")
+                                selector = "figure.ascii-artist-axis [data-axis-scroll] svg > text"
+                                texts = page.locator(selector)
+                                self.assertGreater(texts.count(), 4)
+                                observe = Mock(wraps=observe_svg_text)
+                                paint = case["paint"] = observe(texts, background_selector="body",
+                                    background_kind="css_ancestor", minimum_css_px=12, minimum_contrast=4.5)
+                                self.assertEqual(paint["status"], "pass", paint)
+                                snapshot = json.dumps(paint, sort_keys=True)
+                                first = paint["items"][0]
+                                case["strict_size"] = evaluate_svg_text(first,
+                                    minimum_css_px=first["font_css_px"] + 1, minimum_contrast=4.5)
+                                self.assertEqual(case["strict_size"]["status"], "fail")
+                                self.assertEqual(json.dumps(paint, sort_keys=True), snapshot)
+                                self.assertEqual(observe.call_count, 1)
+                                case["paint_observation_calls"] = observe.call_count
+                                access = case["scroll_access"] = []
+                                scroller = page.locator("[data-axis-scroll]")
+                                expect(scroller).to_have_attribute("tabindex", "0")
+                                for index in range(texts.count()):
+                                    label = selector + f":nth-of-type({index + 1})"
+                                    page.locator(label).scroll_into_view_if_needed()
+                                    receipt = layout_checkpoint(page, [label], targets=[], duration_ms=64)
+                                    access.append(receipt)
+                                    self.assertTrue(evaluate_layout_checkpoint(receipt)["ok"], receipt)
+                                    self.assertTrue(all(contains_box(scroller.bounding_box(), box)
+                                                        for box in receipt["final_boxes"]), receipt)
+                                scroller.evaluate("e => e.scrollLeft = 0")
+                                image_name = f"axis-markdown-{width}-{theme}.png"
+                                page.screenshot(path=str(output.parent / image_name))
+                                case["baseline_png"], case["verified"] = image_name, True
+                            finally:
+                                page.close()
+            evidence["verified"] = len(evidence["cases"]) == 4 and all(
+                case.get("verified") for case in evidence["cases"])
+        finally:
+            output.write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
     def test_the_same_view_interactions_match_with_inline_and_hosted_modules(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -391,7 +467,7 @@ self.onmessage = async ({{data: [id, command]}}) => {{
         btk = cli_args.load_vendored("btk", btk_root / "btk.py")
         self.assertEqual(Path(ci_checks.__file__).resolve(), ROOT / "scripts/ci_checks.py")
         pin, = [row for row in ci_checks.RENDER_MARKET_PINS if row[0] == "BlueProbe"]
-        source = ROOT / "build/asset-observer-sources" / pin[0] / pin[2]
+        source = ROOT / "build/browser-sources" / pin[0] / pin[2]
         identity = cli_args.load_vendored(
             "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py")
         self.assertEqual(identity.git_blob_sha(source.read_bytes()), pin[3])
