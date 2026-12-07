@@ -249,11 +249,7 @@ candidate reports `missing-baseline`.
 
 ### Plotly
 
-DRAgoWing owns the shared Plotly initializer and bounded CDN reader. PSWB keeps
-its public figure API, theme, CSP nonce handling and single-file distribution.
-Check the vendored region offline with `python tools/build/sync_dragowing_plotly.py`.
-To update it, set the reviewed DRAgoWing commit and region SHA-256 in that script,
-then run `python tools/build/sync_dragowing_plotly.py --from-repo ../DRAgoWing`.
+MAKIMONO owns verified browser-library builds and entry module generation. PSWB retains the HTML figure container, theme, CSP nonce handling, and the existing classic script link until its live consumers are migrated. DRAgoWing owns numeric figures and the existing classic CDN evidence validation. Do not copy its acquisition code into PSWB.
 
 Regenerate checked-in `workbench/` assets directly from the canonical `workbench_static_assets()` API (from the repository root):
 

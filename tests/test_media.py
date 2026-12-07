@@ -2,7 +2,6 @@
 
 import base64
 import hashlib
-import http.client
 import io
 import json
 import os
@@ -11,7 +10,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-import urllib.error
 from pathlib import Path
 from unittest.mock import patch
 
@@ -34,12 +32,6 @@ PLOTLY_JSDELIVR = "https://cdn.jsdelivr.net/npm/plotly.js-dist-min/plotly.min.js
 
 
 class PlotlyFigureTests(unittest.TestCase):
-    def test_plotly_runtime_matches_dragowing_pin(self):
-        from tools.build.sync_dragowing_plotly import TARGET, bounds, verify
-        source = TARGET.read_bytes()
-        start, end = bounds(source)
-        verify(source[start:end])
-
     def test_remote_scripts_allowlist_is_explicit(self):
         self.assertEqual(remote_scripts("plotly.js"), (PLOTLY_JSDELIVR,))
         with self.assertRaises(ValueError):
@@ -109,73 +101,31 @@ class PlotlyFigureTests(unittest.TestCase):
 
 
 # ═══ 📦 plotly distribution ═══════════════════════════════════════════════════════════════════════════════
-# Plotly CDN contract: bounded fetch helper; no network in unit tests.
+# Plotly HTML link contract; no network in unit tests.
 
 class Response(io.BytesIO):
     status = 200
 
 
 class PlotlyDistributionTests(unittest.TestCase):
-    @unittest.skipUnless(os.environ.get('PSWB_PLOTLY_JS_TEST_FILE'), 'real CDN bytes supplied explicitly for manual verification')
-    def test_actual_jsdelivr_bundle_is_bounded(self):
-        raw = Path(os.environ['PSWB_PLOTLY_JS_TEST_FILE']).read_bytes()
-        self.assertEqual(ui.verify_plotly_js(raw), raw)
-        self.assertIn(b'Plotly', raw[:4096])
-        with patch('urllib.request.urlopen', return_value=Response(raw)):
-            self.assertEqual(ui.fetch_plotly_js(), raw)
-
     def test_contract_and_external_tag_agree(self):
         self.assertEqual(ui.PLOTLY_JS_URL, PLOTLY_JSDELIVR)
         self.assertNotRegex(ui.PLOTLY_JS_URL, r"@[0-9]")
         self.assertNotIn("plotly-latest", ui.PLOTLY_JS_URL)
         with patch('urllib.request.urlopen', side_effect=AssertionError('render must not fetch')):
             tag = ui.remote_script_tag(ui.remote_scripts('plotly.js')[0])
+            document = ui.render_document(trusted_html=ui.plotly_figure({'data': [{'type': 'bar', 'y': [1, 2]}]}),
+                                          remote_scripts=ui.remote_scripts('plotly.js'))
+            self.assertIn('Plotly.newPlot', document)
+            self.assertIn(tag, document)
         self.assertIn(f'src="{PLOTLY_JSDELIVR}"', tag)
         self.assertNotIn('integrity=', tag)
         self.assertNotIn('crossorigin=', tag)
         with self.assertRaises(ValueError):
             ui.remote_script_tag('https://cdn.plot.ly/plotly-latest.min.js')
 
-    def test_fetch_returns_raw_bytes_and_bounds_read(self):
-        raw = b'/* unit fixture */ window.Plotly={version:"test"};'
-        with patch('urllib.request.urlopen', return_value=Response(raw)) as opener:
-            self.assertEqual(ui.fetch_plotly_js(), raw)
-            request = opener.call_args.args[0]
-            self.assertEqual(request.full_url, ui.PLOTLY_JS_URL)
-            self.assertEqual(opener.call_args.kwargs['timeout'], 60.0)
-
-        class LargeResponse(Response):
-            def read(self, size=-1):
-                self_test.assertEqual(size, ui.PLOTLY_JS_MAX_BYTES + 1)
-                return b'x' * size
-        self_test = self
-        with patch('urllib.request.urlopen', return_value=LargeResponse()):
-            with self.assertRaisesRegex(RuntimeError, 'byte limit'):
-                ui.fetch_plotly_js()
-
-    def test_empty_bytes_are_rejected(self):
-        with patch('urllib.request.urlopen', return_value=Response(b'')):
-            with self.assertRaisesRegex(RuntimeError, 'empty body'):
-                ui.fetch_plotly_js()
-        with self.assertRaisesRegex(RuntimeError, 'empty body'):
-            ui.verify_plotly_js(b'')
-
-    def test_acquisition_failures_are_errors(self):
-        for error in (urllib.error.HTTPError(ui.PLOTLY_JS_URL, 503, 'Unavailable', None, None),
-                      urllib.error.URLError('offline'), TimeoutError('timed out'), OSError('broken read'),
-                      http.client.IncompleteRead(b'partial')):
-            with self.subTest(error=error), patch('urllib.request.urlopen', side_effect=error):
-                with self.assertRaisesRegex(RuntimeError, 'request failed'):
-                    ui.fetch_plotly_js()
-        response = Response(b'window.Plotly={};')
-        response.status = 206
-        with patch('urllib.request.urlopen', return_value=response):
-            with self.assertRaisesRegex(RuntimeError, 'HTTP 206'):
-                ui.fetch_plotly_js()
-
-
 # ═══ 📌 pinned assets ═════════════════════════════════════════════════════════════════════════════════════
-# Generic pinned-asset verification (SHA-256 hex or SRI) shared by Plotly.js and allowlisted scripts.
+# Generic pinned-asset verification (SHA-256 hex or SRI) for pinned scripts.
 
 RAW = b'console.log("pinned");\n'
 
