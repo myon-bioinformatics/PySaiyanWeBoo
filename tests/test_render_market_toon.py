@@ -201,7 +201,12 @@ for theme in ("modern", "github-like"):
     assert not tree.css("script") and not tree.css("main pre")
 
     # TOON and native chart fences must share one sequence, including cards.
-    options = dict(markdown=md, toon=toon, dragowing=dw, theme=theme, interactive=True)
+    from pswlib.browser import mount_html
+    def mount_figure(spec, *, div_id):
+        return mount_html("div", id=div_id, module="./assets/plotly.min.mjs", entry="newPlot",
+                          args=(spec["data"], spec.get("layout", {}), spec.get("config", {})),
+                          attrs={"class": "ui-panel"})
+    options = dict(markdown=md, toon=toon, dragowing=dw, theme=theme, figure_renderer=mount_figure)
     encoded, native = toon_fences[-1], json_fences[-1]
     page = market.render_document(encoded, cards=[("A", encoded), ("B", native)], **options)
     assert page == market.render_document(native, cards=[("A", native), ("B", native)], **options)
@@ -210,8 +215,11 @@ for theme in ("modern", "github-like"):
     assert ids == ["market-figure-1", "market-figure-2", "market-figure-3"], ids
     assert not tree.css("figure.dragowing-figure img")
     scripts = tree.css("script")
-    assert sum("Plotly.newPlot" in node.text() for node in scripts) == 3
-    assert sum("plotly" in (node.attributes.get("src") or "") for node in scripts) == 1
+    assert len(scripts) == 3
+    assert all(node.attributes.get("type") == "module" and
+               "./assets/plotly.min.mjs" in node.text() and 'provider["newPlot"]' in node.text()
+               for node in scripts)
+    assert not any(node.attributes.get("src") for node in scripts)
     fresh = bp.HtmlTree(market.render_document(encoded, **options))
     assert len(fresh.css("#market-figure-1")) == 1
     assert not fresh.css("#market-figure-2")

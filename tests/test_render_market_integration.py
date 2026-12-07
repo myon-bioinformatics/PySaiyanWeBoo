@@ -1178,15 +1178,25 @@ with tempfile.TemporaryDirectory() as directory:
 assert not matrix_factors.matrix_approximation([[2,0],[0,1]], rank=1,
                                                 max_abs_error=0.5)["accepted"]
 
-interactive = render(sample_markdown(interactive=True), interactive=True)
+from pswlib.browser import mount_html
+
+def mount_figure(spec, *, div_id):
+    return mount_html("div", id=div_id, module="./assets/plotly.min.mjs", entry="newPlot",
+                      args=(spec["data"], {**spec.get("layout", {}), "height": 360}, spec.get("config", {})),
+                      attrs={"class": "ui-panel"})
+
+interactive = render(sample_markdown(interactive=True), figure_renderer=mount_figure)
 interactive_tree = HtmlTree(interactive)
 assert not interactive_tree.css("figure.dragowing-figure img")
 for n in range(1, 7):
     assert len(interactive_tree.css(f"#market-figure-{n}")) == 1
 scripts = interactive_tree.css("script")
-assert any("scatter3d" in node.text() for node in scripts)
-assert any("Plotly.newPlot" in node.text() for node in scripts)
-assert any("plotly" in (node.attributes.get("src") or "") for node in scripts)
+assert len(scripts) == 6
+assert any("scatter3d" in node.attributes["data-pswb-args"] for node in interactive_tree.css("main div[data-pswb-args]"))
+assert all(node.attributes.get("type") == "module" and
+           "./assets/plotly.min.mjs" in node.text() and 'provider["newPlot"]' in node.text()
+           for node in scripts)
+assert not any(node.attributes.get("src") for node in scripts)
 # Verify direct caller-side file/stdin transport without a public CLI.
 with tempfile.TemporaryDirectory() as directory:
     path = Path(directory) / "render market 日本語.md"
