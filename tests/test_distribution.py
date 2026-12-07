@@ -18,7 +18,7 @@ AUDIT_PIN = (
     "CaChereCyCle", "db6044fbabd2d83337bfdf2e71ab700a2edc62f9",
     "cccclib/distribution.py", "d6288f9fe880a3ab9a43fd3d8fec563f91fd86a1",
 )
-LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market.py", "pswlib/mathml.py", "pswlib/tonejs.py", "pswlib/html.py")
+LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market.py", "pswlib/mathml.py", "pswlib/tonejs.py", "pswlib/html.py", "pswlib/browser.py")
 FORBIDDEN = (
     "tests/*", "docs/*", "examples/*", "reports/*", "build/*",
     "scripts/*", "tools/*", "vendor/*", "contract/*", "workbench/*",
@@ -124,7 +124,7 @@ import pysaiyanweboo as ui
 assert "pswlib" not in sys.modules and "markdown" not in sys.modules
 assert importlib.util.find_spec("render_market") is None
 from pswlib import render_market as market
-from pswlib import html as html_authoring, mathml, tonejs
+from pswlib import browser, html as html_authoring, mathml, tonejs
 import pswlib
 assert "markdown" not in sys.modules
 for module, relative in (
@@ -134,9 +134,12 @@ for module, relative in (
     (mathml, "pswlib/mathml.py"),
     (tonejs, "pswlib/tonejs.py"),
     (html_authoring, "pswlib/html.py"),
+    (browser, "pswlib/browser.py"),
 ):
     assert Path(module.__file__).resolve() == base / relative
 assert html_authoring.tag("x-test", "A < B") == "<x-test>A &lt; B</x-test>"
+assert 'provider["setCurrentItem"]' in browser.mount_html("ol", id="items",
+    module="./js/current-item.js", entry="setCurrentItem", args=[0])
 audio = tonejs.player_html([tonejs.note("A4", 250000)], id="audio",
                            module_base="./pswb", tone_module="./tone.js")
 assert "bindPlannedAudio" in audio and "data-tone-plan" in audio

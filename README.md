@@ -683,6 +683,30 @@ every string escaped and every link relative or HTTPS, with a brand theme (`them
 (`layouts=`). `python -S pysaiyanweboo.py --example page` prints a spec; `--page spec.json [--brand brand.json --layouts
 page-layouts.json]` renders it from the shell or Node, so a report script owns only its data. 🏠 `--repository OWNER/REPO`
 puts the way back first (🏠 portfolio · 🐙 GitHub); `add_back_nav(page, "OWNER/REPO")` gives a page built some other way the same nav.
+### Python-authored browser modules
+
+Use arbitrary HTML tags and an existing ES-module export instead of writing
+a dedicated Python wrapper for each JavaScript library.
+
+```python
+from pswlib import browser, html as h
+import pysaiyanweboo as ui
+
+body = browser.mount_html(
+    "ol", h.tag("li", "First"), h.tag("li", "Second"),
+    id="steps", module="./js/current-item.js",
+    entry="setCurrentItem", args=[1],
+)
+page = ui.render_document(trusted_html=body)
+```
+
+The browser calls the supplied export with the root element followed by
+JSON arguments. The caller serves the existing module at the given relative
+path; the module handles behavior and cleanup. PSWB does not acquire,
+version, cache, package or discover it. Third-party modules without the
+root-first contract use a caller-provided adapter, not a new PSWB engine.
+The normal HTML trust boundary and inline module CSP rules apply.
+
 ### Python-authored Tone.js controls
 
 `pswlib.tonejs` generates the existing player controls from explicit note events:

@@ -43,6 +43,58 @@ def served(directory):
 
 
 class HostedModulesBrowserTests(unittest.TestCase):
+    def test_python_authored_mount_reuses_existing_modules_after_relocation(self):
+        from pswlib import browser, html as h
+
+        with tempfile.TemporaryDirectory(prefix="pswb-mount-") as directory:
+            root = Path(directory)
+            # Real PSWB browser modules, not a generated parallel JS runtime.
+            for module in ("current-item.js", "records.js"):
+                path = root / "assets" / module
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(ui.js_source(module), encoding="utf-8")
+            for path, prefix in (("index.html", "./assets/"), ("deep/view/index.html", "../../assets/")):
+                items = browser.mount_html("ol", h.tag("li", "一"), h.tag("li", "二"),
+                                           id="steps", module=prefix + "current-item.js",
+                                           entry="setCurrentItem", args=[1])
+                choice = browser.mount_html("section",
+                    h.tag("select", h.tag("option", "A", attrs={"value": "a"}),
+                          h.tag("option", "B", attrs={"value": "b"}),
+                          attrs={"data-ui-choice": "mode", "aria-label": "Mode"}),
+                    *(h.tag("p", value, attrs={"data-ui-choice-panel": "mode",
+                                              "data-ui-choice-value": key})
+                      for key, value in (("a", "日本語"), ("b", "B & <C>"))),
+                    id="choice", module=prefix + "records.js", entry="bindChoice")
+                destination = root / path
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.write_text(ui.render_document(trusted_html=items + choice,
+                                                          css=ui.core_css()), encoding="utf-8")
+            with served(root) as origin:
+                def exercise(page, url):
+                    page.context.route("**/*", lambda route: route.continue_()
+                                       if route.request.url.startswith(origin + "/")
+                                       else route.abort("blockedbyclient"))
+                    receipts = []
+                    for width in (320, 1280):
+                        for theme in ("modern", "github-like"):
+                            page.set_viewport_size({"width": width, "height": 720})
+                            page.goto(url)
+                            page.evaluate("(theme) => document.body.dataset.uiTheme = theme", theme)
+                            expect(page.locator("#steps li").nth(1)).to_have_attribute("aria-current", "step")
+                            expect(page.locator("#choice [data-ui-choice-value=b]")).to_be_hidden()
+                            page.locator("#choice select").select_option("b")
+                            expect(page.locator("#choice [data-ui-choice-value=a]")).to_be_hidden()
+                            expect(page.locator("#choice [data-ui-choice-value=b]")).to_have_text("B & <C>")
+                            expect(page.locator("#choice [data-ui-choice-value=b]")).to_be_visible()
+                            receipts.append([width, theme, page.locator("#steps [aria-current]").inner_text(),
+                                             page.locator("#choice [data-ui-choice-value=b]").inner_text()])
+                    return receipts
+                reference, candidate = compare_pages(origin + "/index.html",
+                    origin + "/deep/view/index.html", exercise)
+                for receipt in (reference, candidate):
+                    self.assertEqual(receipt.page_errors, ())
+                    self.assertTrue(all(url.startswith(origin + "/") for url in receipt.requests))
+
     def test_the_same_view_interactions_match_with_inline_and_hosted_modules(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
