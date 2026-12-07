@@ -40,7 +40,7 @@ jobs:
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'gradio') || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'module-diff') || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
         with:
           repository: myon-bioinformatics/BrowserTestKit
-          ref: 2e6319380e8879d6df3331b8ca2026a250f6ebf8 # BrowserTestKit #278, verified main CI
+          ref: 178174688f909fc18d8cefd2d34a7a40e972c777 # BTK #280; main CI 47813902981
           path: .browsertestkit-dom
           persist-credentials: false
       - name: Fetch canonical font package helper
