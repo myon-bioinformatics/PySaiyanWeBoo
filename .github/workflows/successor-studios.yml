@@ -3,7 +3,6 @@ on:
   pull_request:
     paths:
       - pysaiyanweboo.py
-      - 'tools/build/studio-audio/**'
       - tools/flutter_migration_inventory.py
       - docs/flutter-migration-inventory.json
       - tests/test_flutter.py
@@ -48,11 +47,23 @@ jobs:
           persist-credentials: false
           sparse-checkout: ironlib/music_plan.mjs
           sparse-checkout-cone-mode: false
+      - name: Check out the canonical browser-module builder
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: myon-bioinformatics/MAKIMONO
+          ref: cd7a07627787fd57957aef7364d4e87da3b1a608
+          path: .test-deps/makimono
+          persist-credentials: false
+          sparse-checkout: |
+            tools/build/browser-modules
+            src/makimono/vendor_support.py
+            vendor/cli_args.py
+          sparse-checkout-cone-mode: false
       - run: uv run --locked --only-group world-test python -m pytest -q tests/test_flutter.py
-      - run: npm ci --prefix tools/build/studio-audio --ignore-scripts
-      - run: python -S tools/build/studio-audio/build.py build/site/vendor
+      - run: npm ci --prefix .test-deps/makimono/tools/build/browser-modules --ignore-scripts
+      - run: python -S .test-deps/makimono/tools/build/browser-modules/build.py tone build/site/vendor
       - name: Repeat the existing audio build
-        run: python -S tools/build/studio-audio/build.py build/repeat/vendor
+        run: python -S .test-deps/makimono/tools/build/browser-modules/build.py tone build/repeat/vendor
       - name: Verify identical audio bytes
         run: cmp build/site/vendor/tone-studio.min.js build/repeat/vendor/tone-studio.min.js
       - name: Verify identical license bytes

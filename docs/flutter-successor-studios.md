@@ -92,16 +92,23 @@ its Python and JS regression tests agree. Stop disposes the voice and cancels a 
 load. Tone owns its standardized audio context (native contexts are not injected). Context startup waits are bounded and Stop cancels pending playback immediately. Stop suspends the context; pagehide disposes it. Next playback and pagehide also dispose the voice. No autoplay or remote samples.
 
 Tone.js is **optional** and loaded locally only after Play. Build-free pages and
-all pure calculations need neither npm nor Tone. Build and serve the optional Tone asset explicitly (the host supplies its own planner to `bindAudio`):
+all pure calculations need neither npm nor Tone. MAKIMONO owns the optional
+browser-module build; PSWB owns the player and HTML integration. The existing
+consumer workflows use MAKIMONO commit
+[`cd7a07627787fd57957aef7364d4e87da3b1a608`](https://github.com/myon-bioinformatics/MAKIMONO/tree/cd7a07627787fd57957aef7364d4e87da3b1a608/tools/build/browser-modules).
+With that checkout available locally, build and serve the asset explicitly
+(the host supplies its own planner to `bindAudio`):
 
 ```sh
+MAKIMONO=/path/to/MAKIMONO
 python -S pysaiyanweboo.py --site build/site
-npm ci --prefix tools/build/studio-audio --ignore-scripts
-python -S tools/build/studio-audio/build.py build/site/vendor
+npm ci --prefix "$MAKIMONO/tools/build/browser-modules" --ignore-scripts
+python -S "$MAKIMONO/tools/build/browser-modules/build.py" tone build/site/vendor
 python -m http.server 8000 --directory build/site
 ```
 
-Node 26, Tone 15.1.22, esbuild 0.25.12 and npm's lockfile are fixed. The build
+Node 26, Tone 15.1.22, esbuild 0.25.12 and npm's lockfile are declared by that
+provider. PSWB keeps no separate npm lock or build recipe. The build
 exports `Synth`, `start`, `now`, `getContext`; it emits `tone-studio.min.js`, all bundled-package
 licenses, and a JSON measurement/hash receipt. No build output is checked into
 source or added to default Python dependencies. The audio build is an optional
@@ -160,7 +167,7 @@ undo/replay, score stability, reward-to-photo handoff, local appointment input,
 UTC ordering, repeated-hour choice, optional audio request timing, current
 progression-to-notes, real waveform generation, Stop, no external HTTP requests.
 
-`Successor studios` CI locks build inputs, compares two builds, then runs the
+`Successor studios` CI checks out the fixed MAKIMONO provider, compares two builds, then runs the
 acceptance suite in Chromium, Firefox and WebKit with generated audio and preserves the measurement artifacts.
 Existing Python, Node, shared-board, UI, DOM and platform-matrix workflows remain.
 Phone widths are browser emulation; native iOS/Android behavior is not certified.
