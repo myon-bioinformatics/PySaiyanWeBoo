@@ -196,7 +196,8 @@ class HostedModulesBrowserTests(unittest.TestCase):
             # retain a case-level terminal witness before declaring success.
             evidence["verified"] = len(evidence["cases"]) == 4 and all(
                 c.get("restored", {}).get("layout", {}).get("ok") and
-                c.get("restored", {}).get("paint", {}).get("status") == "pass"
+                c.get("restored", {}).get("paint", {}).get("status") == "pass" and
+                c.get("observation_calls") == {"paint": 4, "layout": 4}
                 for c in evidence["cases"])
         finally:
             output.write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n",
