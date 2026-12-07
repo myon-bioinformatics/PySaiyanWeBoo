@@ -50,10 +50,14 @@ class HostedModulesBrowserTests(unittest.TestCase):
         output = ROOT / "build/gradio-dom/scroll-focus.json"
         output.parent.mkdir(parents=True, exist_ok=True)
         evidence = {"verified": False, "deliveries": {}}
+        font_layers = ({"font": "sans"}, {"font": "mono"}, {"font": "mono", "wrap": True})
+        fonts = [ui.studio_text_font(layer) for layer in font_layers]
+        # Missing preferred text fonts must not turn ordinary digits into emoji glyphs.
+        fallback = fonts[0].replace("Meiryo", "missing-Meiryo").replace("Noto Sans", "missing-Noto-Sans")
         cells = "".join(
             f'<rect id="cell-{i}" tabindex="0" x="{71.25 + 197 * i}" y="12" width="197" height="48" fill="#21918c"/>'
             f'<text id="value-{i}" x="{169.75 + 197 * i}" y="42" text-anchor="middle" font-size="14" '
-            'font-family="sans-serif" fill="#000">1.2345678901234567e-200</text>'
+            f'font-family="{fallback}" fill="#000">1.2345678901234567e-200</text>'
             for i in range(7))
         svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="1486" height="100">{cells}</svg>'
         content = '<div id="frame">' + ui.scroll_html(svg, label="Values", kind="table", id="viewport") + '</div>'
@@ -64,16 +68,21 @@ class HostedModulesBrowserTests(unittest.TestCase):
             with tempfile.TemporaryDirectory(prefix="pswb-scroll-") as directory:
                 root = Path(directory)
                 (root / "scroll.js").write_text(ui.js_source("scroll.js"), encoding="utf-8")
+                studio = ui.js_source("imagestudio.js") + "\nwindow.scrollTestFont=textFont;"
+                (root / "imagestudio.js").write_text(studio, encoding="utf-8")
                 (root / "inline.html").write_text(ui.render_document(
-                    trusted_html=content + ui.module_script(ui.js_source("scroll.js")), css=css), encoding="utf-8")
+                    trusted_html=content + ui.module_script(ui.js_source("scroll.js")) + ui.module_script(studio),
+                    css=css), encoding="utf-8")
                 (root / "hosted.html").write_text(ui.render_document(
-                    trusted_html=content, css=css, scripts=("./scroll.js",)), encoding="utf-8")
+                    trusted_html=content, css=css, scripts=("./scroll.js", "./imagestudio.js")), encoding="utf-8")
                 with served(root) as origin:
                     def exercise(page, url):
                         page.route("**/*", lambda route: route.continue_()
                                    if route.request.url.startswith(origin + "/") else route.abort())
                         page.goto(url)
                         expect(page.locator(".ui-scroll-top")).to_have_count(1)
+                        page.wait_for_function("typeof window.scrollTestFont === 'function'")
+                        self.assertEqual(page.evaluate("layers => layers.map(window.scrollTestFont)", font_layers), fonts)
                         receipts = evidence["deliveries"][url.rsplit("/", 1)[-1]] = []
                         viewport = page.locator("#viewport")
                         for width, gutter, scale, height, frame_width, sizing in (

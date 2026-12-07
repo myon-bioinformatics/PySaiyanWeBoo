@@ -19581,7 +19581,7 @@ def studio_graphemes(text: str) -> list[str]:
 def studio_text_font(layer: dict[str, Any]) -> str:
     if layer.get("font") == "mono":
         return ("'MS Gothic', " if layer.get("wrap") else "") + "ui-monospace, 'Noto Sans Mono', monospace"
-    return "Meiryo, 'Noto Sans', 'Noto Color Emoji', sans-serif"
+    return "Meiryo, 'Noto Sans', sans-serif, 'Noto Color Emoji'"
 
 
 def studio_measure(text: str, layer: dict[str, Any]) -> float:
@@ -25908,7 +25908,7 @@ export function pngPayload(bytes){
  if(a.length<8||a.length>32*1024*1024||signature.some((v,i)=>a[i]!==v))fail("32MiB以下のPNGが必要です");
  let binary="";for(let i=0;i<a.length;i+=8192)binary+=String.fromCharCode(...a.subarray(i,i+8192));
  const base64=btoa(binary);return{base64,dataUri:"data:image/png;base64,"+base64,mimeType:"image/png",bytes:a.length}}
-export const textFont=l=>l.font==="mono"?`${l.wrap?"'MS Gothic', ":""}ui-monospace, 'Noto Sans Mono', monospace`:"Meiryo, 'Noto Sans', 'Noto Color Emoji', sans-serif";
+export const textFont=l=>l.font==="mono"?`${l.wrap?"'MS Gothic', ":""}ui-monospace, 'Noto Sans Mono', monospace`:"Meiryo, 'Noto Sans', sans-serif, 'Noto Color Emoji'";
 // Text width: the installed font's own metrics once the page asks for them (useCanvasMetrics), otherwise the fixed estimate Python uses (0.65 em printable ASCII, 1 em the rest).
 let canvasContext=null;
 export function useCanvasMetrics(on){canvasContext=on?document.createElement("canvas").getContext("2d"):null;return canvasContext!==null}

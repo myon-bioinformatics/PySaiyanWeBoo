@@ -4795,7 +4795,7 @@ def studio_call(fn, arg):
 
 
 class ImageStudioTests(unittest.TestCase):
-    """The Ironmate image studio. The golden values are Ironmate's studio/core.js own outputs (recorded by Node, never produced by this code)."""
+    """Recorded Ironmate scene outputs; the fixture source records intentional PSWB font-policy changes."""
 
     def heatmap(self, source):
         # Exercise the editor's existing placement API, not a second scene importer.
