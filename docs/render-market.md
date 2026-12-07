@@ -95,7 +95,7 @@ source = md.code_block(toon_format.dumps({
 page = market.render_document(source, markdown=md, toon=toon_format)
 ```
 
-PSWB checks a 65,536-byte UTF-8 input limit before strict decoding and requires
+Markdown's TOON adapter checks a 65,536-byte UTF-8 input limit before strict decoding and requires
 the exact two-field envelope. The provider's `object_hook` counts each completed
 object plus its members, stopping above 8,192; this bounds repeated tabular
 object expansion during decoding. The internal JSON transfer is capped at

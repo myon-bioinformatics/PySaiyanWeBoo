@@ -218,9 +218,10 @@ class HostedModulesBrowserTests(unittest.TestCase):
 
         identity = cli_args.load_vendored(
             "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py")
+        source_pins = ci_checks.render_market_pins(identity)
         providers, pins = {}, {}
         for name in ("ascii_artist", "markdown"):
-            pin, = [row for row in ci_checks.RENDER_MARKET_PINS if row[0] == name]
+            pin, = [row for row in source_pins if row[0] == name]
             source = ROOT / "build/browser-sources" / name / pin[2]
             self.assertEqual(identity.git_blob_sha(source.read_bytes()), pin[3])
             providers[name] = cli_args.load_vendored(name, source)
@@ -466,10 +467,10 @@ self.onmessage = async ({{data: [id, command]}}) => {{
         import hashlib
         btk = cli_args.load_vendored("btk", btk_root / "btk.py")
         self.assertEqual(Path(ci_checks.__file__).resolve(), ROOT / "scripts/ci_checks.py")
-        pin, = [row for row in ci_checks.RENDER_MARKET_PINS if row[0] == "BlueProbe"]
-        source = ROOT / "build/browser-sources" / pin[0] / pin[2]
         identity = cli_args.load_vendored(
             "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py")
+        pin, = [row for row in ci_checks.render_market_pins(identity) if row[0] == "BlueProbe"]
+        source = ROOT / "build/browser-sources" / pin[0] / pin[2]
         self.assertEqual(identity.git_blob_sha(source.read_bytes()), pin[3])
         self.assertEqual(Path(btk.__file__).resolve(), (btk_root / "btk.py").resolve())
         bp = cli_args.load_vendored("blueprobe", source)
