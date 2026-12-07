@@ -95,6 +95,106 @@ class HostedModulesBrowserTests(unittest.TestCase):
                     self.assertEqual(receipt.page_errors, ())
                     self.assertTrue(all(url.startswith(origin + "/") for url in receipt.requests))
 
+    def test_stage_svg_visibility_reuses_browser_receipts(self):
+        """PSWB owns the stage boundary, not the caller's SVG renderer."""
+        from btklib.platform_adapter import evaluate_layout_checkpoint, layout_checkpoint
+        from btklib.svg_text import evaluate_svg_text, observe_svg_text
+        from playwright.sync_api import sync_playwright
+
+        output = ROOT / "build/gradio-dom/stage-svg-visibility.json"
+        output.parent.mkdir(parents=True, exist_ok=True)
+        evidence = {"cases": [], "verified": False}
+        selectors = ["#label-first", "#label-second"]
+        labels = ["移設耐性ABC123長い名前", "処理結果XYZ456日本語"]
+        try:
+            with sync_playwright() as playwright, playwright.chromium.launch() as browser:
+                for width in (320, 1280):
+                    for theme, fg, bg in (
+                        ("modern", "#ffffff", "#18202b"),
+                        ("github-like", "#111827", "#ffffff"),
+                    ):
+                        with self.subTest(width=width, theme=theme):
+                            case = {"width": width, "theme": theme}
+                            evidence["cases"].append(case)
+                            # Consumer-owned static test fixture, not another renderer.
+                            svg = (
+                                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 140" style="overflow:hidden">'
+                                f'<rect id="paint" width="280" height="140" fill="{bg}"/>'
+                                '<defs><clipPath id="narrow"><rect width="4" height="4"/></clipPath></defs>'
+                                f'<g fill="{fg}" font-size="18" text-anchor="middle">'
+                                f'<text id="label-first" x="140" y="45">{labels[0]}</text>'
+                                f'<text id="label-second" x="140" y="100">{labels[1]}</text>'
+                                '</g></svg>'
+                            )
+                            page = browser.new_page(viewport={"width": width, "height": 720})
+                            try:
+                                page.route("**/*", lambda route: route.abort())
+                                page.set_content(ui.render_document(
+                                    trusted_html=ui.stage_html(svg, label="SVG labels", ratio=(2, 1), pin=False),
+                                    theme=theme, css=ui.core_css(theme) + ui.STAGE_CSS))
+                                page.evaluate("document.fonts.ready")
+                                text = page.locator(".ui-stage svg text")
+                                expect(text).to_have_count(2)
+                                self.assertEqual(text.all_text_contents(), labels)
+                                def paint():
+                                    return observe_svg_text(text, background_selector="#paint",
+                                        background_kind="svg_rect", minimum_css_px=12,
+                                        minimum_contrast=4.5)
+                                def layout():
+                                    return layout_checkpoint(page, selectors, targets=[], duration_ms=64)
+                                baseline = case["baseline"] = {"paint": paint(), "layout": layout()}
+                                snapshot = json.dumps(baseline, sort_keys=True)
+                                self.assertEqual(baseline["paint"]["status"], "pass", baseline)
+                                self.assertTrue(evaluate_layout_checkpoint(baseline["layout"])["ok"], baseline)
+                                item = baseline["paint"]["items"][0]
+                                case["strict_size"] = evaluate_svg_text(item,
+                                    minimum_css_px=item["font_css_px"] + 1, minimum_contrast=4.5)
+                                self.assertEqual(case["strict_size"]["status"], "fail")
+                                self.assertTrue(evaluate_layout_checkpoint(baseline["layout"], allow_overlap=True)["ok"])
+                                self.assertEqual(json.dumps(baseline, sort_keys=True), snapshot)
+
+                                first, second = map(page.locator, selectors)
+                                original = page.locator(".ui-stage svg").evaluate("e => e.outerHTML")
+                                first.evaluate("e => e.setAttribute('font-size', '2')")
+                                case["small"] = paint()
+                                self.assertEqual(case["small"]["status"], "fail", case["small"])
+                                first.evaluate("e => e.removeAttribute('font-size')")
+
+                                second.evaluate("e => e.setAttribute('y', '45')")
+                                overlap = case["overlap"] = layout()
+                                snap = json.dumps(overlap, sort_keys=True)
+                                self.assertFalse(evaluate_layout_checkpoint(overlap)["ok"], overlap)
+                                relaxed = case["overlap_allowed"] = evaluate_layout_checkpoint(overlap, allow_overlap=True)
+                                self.assertTrue(relaxed["ok"] and relaxed["accepted"], relaxed)
+                                self.assertEqual(json.dumps(overlap, sort_keys=True), snap)
+                                second.evaluate("e => e.setAttribute('y', '100')")
+
+                                first.evaluate("e => e.setAttribute('clip-path', 'url(#narrow)')")
+                                case["clip_path"] = paint()
+                                self.assertNotEqual(case["clip_path"]["status"], "pass", case["clip_path"])
+                                first.evaluate("e => e.removeAttribute('clip-path')")
+                                first.evaluate("e => e.setAttribute('x', '-300')")
+                                outside = case["outside"] = layout()
+                                self.assertIn("outside:" + selectors[0], outside["failed"])
+                                self.assertIn("clipped:" + selectors[0], outside["failed"])
+                                self.assertFalse(evaluate_layout_checkpoint(outside, allow_overlap=True)["ok"], outside)
+                                first.evaluate("e => e.setAttribute('x', '140')")
+                                self.assertEqual(page.locator(".ui-stage svg").evaluate("e => e.outerHTML"), original)
+                                case["restored"] = {"paint": paint(), "layout": layout()}
+                                self.assertEqual(case["restored"]["paint"]["status"], "pass", case)
+                                self.assertTrue(case["restored"]["layout"]["ok"], case)
+                            finally:
+                                page.close()
+            # unittest subTest failures are collected instead of propagating:
+            # retain a case-level terminal witness before declaring success.
+            evidence["verified"] = len(evidence["cases"]) == 4 and all(
+                c.get("restored", {}).get("layout", {}).get("ok") and
+                c.get("restored", {}).get("paint", {}).get("status") == "pass"
+                for c in evidence["cases"])
+        finally:
+            output.write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n",
+                              encoding="utf-8")
+
     def test_the_same_view_interactions_match_with_inline_and_hosted_modules(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
