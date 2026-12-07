@@ -165,8 +165,11 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                     with _mutate_style(long, {"overflow-x": "hidden"}):
                                         hidden = _scroll_state(long)
                                         self.assertFalse(_scroll_contract(hidden))
+                                        self.assertEqual(hidden["overflow"], "hidden")
+                                        self.assertLessEqual(hidden["documentWidth"], hidden["viewport"] + 1)
                                     scroll_restored = _scroll_state(long)
                                     self.assertTrue(_scroll_contract(scroll_restored))
+                                    self.assertEqual(scroll_restored, scrolled)
                                     hidden_scroll = {"scrolled": scrolled, "mutated": hidden,
                                                      "restored": scroll_restored}
                                     long.evaluate("e => { e.scrollLeft = 0; }")

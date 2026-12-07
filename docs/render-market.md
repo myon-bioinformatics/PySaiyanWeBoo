@@ -157,11 +157,28 @@ codec round trips, output equality with each native renderer, invalid input,
 both themes and shared interactive figure IDs. The distribution check renders
 TOON from the installed wheel outside the checkout.
 
-The static page uses DRAgoWing's pinned SVG renderer from its checkout and
-needs no JavaScript. The interactive variant deliberately opts into the
-existing Plotly script and 3D graph; it needs that browser runtime. A plain
-Markdown viewer displays custom fences as code. A supported renderer must be
-explicitly registered by the host.
+The static page uses DRAgoWing's pinned SVG renderer and needs no JavaScript.
+For interactive output, the host explicitly supplies a trusted
+`figure_renderer(spec, *, div_id)` callback. RenderMarket does not choose
+a library, load a remote script or generate a chart initializer. For example,
+use the existing generic HTML mount with MAKIMONO's delivered Plotly module:
+
+```python
+from pswlib.browser import mount_html
+
+def mount_figure(spec, *, div_id):
+    return mount_html("div", id=div_id, module="./assets/plotly.min.mjs",
+                      entry="newPlot", args=(spec["data"], spec.get("layout", {}),
+                                             spec.get("config", {})),
+                      attrs={"class": "ui-panel"})
+
+page = market.render_document(source, markdown=md, dragowing=dw,
+                              figure_renderer=mount_figure)
+```
+
+The host serves the verified module and owns the rendering contract. A plain
+Markdown viewer displays custom fences as code. The integration tests check
+the generated local module mounts; actual library rendering is a browser test.
 
 ### Graph margins in a composed document
 

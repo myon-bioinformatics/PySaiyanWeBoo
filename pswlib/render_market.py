@@ -27,16 +27,17 @@ def mathml_block_html(source):
     })
 
 
-def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=None, interactive=False):
+def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=None, figure_renderer=None):
     """Return a fresh map of trusted callbacks for the selected providers.
 
-    Unregistered fences remain the Markdown owner's responsibility. Plotly
-    rendering is opt-in and requires the caller's DRAgoWing provider.
+    Unregistered fences remain the Markdown owner's responsibility. An optional
+    trusted figure_renderer(spec, *, div_id) receives the validated figure and
+    owns its rendering and module selection; otherwise use the provider's SVG.
     Markdown owns the optional TOON fence envelope and dispatch. The host
     supplies the explicit codec and selected HTML/value callbacks.
     """
-    if interactive and dragowing is None:
-        raise ValueError("interactive rendering requires a DRAgoWing provider")
+    if figure_renderer is not None and (dragowing is None or not callable(figure_renderer)):
+        raise ValueError("figure_renderer requires a callable and a DRAgoWing provider")
     if toon is not None and not callable(getattr(markdown, "toon_fence_renderer", None)):
         raise TypeError("TOON rendering requires the Markdown toon_fence_renderer provider")
 
@@ -44,13 +45,13 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
     if ascii_artist is not None:
         renderers["ascii-figure"] = ascii_artist.figure_fence_html
     if dragowing is not None:
-        if interactive:
+        if figure_renderer is not None:
             sequence = count(1)
 
             def charts(body):
-                return ui.plotly_figure(
+                return figure_renderer(
                     dragowing.figure_fence_spec(body),
-                    div_id=f"market-figure-{next(sequence)}", height=360,
+                    div_id=f"market-figure-{next(sequence)}",
                 )
         else:
             charts = dragowing.figure_fence_html
@@ -66,11 +67,11 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
 
 
 def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon=None,
-                    theme="github-like", interactive=False, title="RenderMarket", cards=()):
+                    theme="github-like", figure_renderer=None, title="RenderMarket", cards=()):
     """Delegate Markdown parsing and provider validation; compose the PSWB host.
 
-    Pass canonical provider modules explicitly. Static rendering never enables
-    the remote Plotly script. Each invocation has its own renderer state.
+    Pass canonical provider modules explicitly. Module selection stays with
+    the caller's optional figure_renderer. Each invocation has its own IDs.
     Supply toon=toon_format to accept TOON as the rich-block input format.
     Optional cards are up to eight (plain title, Markdown source) pairs.
     Their bodies precede source, in the existing responsive UI grid.
@@ -83,7 +84,7 @@ def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon
         raise ValueError("cards require up to eight (title, Markdown source) pairs")
     renderers = fence_renderers(
         markdown=markdown, ascii_artist=ascii_artist, dragowing=dragowing,
-        toon=toon, interactive=interactive,
+        toon=toon, figure_renderer=figure_renderer,
     )
     def fragment(text):
         return markdown.markdown_to_html(text, fence_renderers=renderers)
@@ -99,5 +100,4 @@ def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon
     return ui.render_document(
         title=title, theme=theme, css=css,
         trusted_html=tag("main", trusted_html(body), attrs={"class": "ui-page"}),
-        remote_scripts=ui.remote_scripts("plotly.js") if interactive else (),
     )
