@@ -155,6 +155,11 @@ class HostedModulesBrowserTests(unittest.TestCase):
                                 self.assertTrue(evaluate_layout_checkpoint(baseline["layout"], allow_overlap=True)["ok"])
                                 self.assertEqual(json.dumps(baseline, sort_keys=True), snapshot)
                                 self.assertEqual((paint.call_count, layout.call_count), (1, 1))
+                                # Computed paint does not prove Japanese glyph coverage.
+                                # Keep actual pixels for review with the same baseline.
+                                image_name = f"stage-svg-{width}-{theme}.png"
+                                page.screenshot(path=str(output.parent / image_name))
+                                case["baseline_png"] = image_name
 
                                 first, second = map(page.locator, selectors)
                                 original = page.locator(".ui-stage svg").evaluate("e => e.outerHTML")
