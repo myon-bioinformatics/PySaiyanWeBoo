@@ -26,7 +26,7 @@ def _box(page, selector):
 
 
 def _font(page, selector):
-    return page.locator(selector).evaluate("(e) => parseFloat(getComputedStyle(e).fontSize)")
+    return _font_px(page.locator(selector))
 
 
 @contextmanager
@@ -42,8 +42,8 @@ def _mutate_style(locator, properties):
                          original)
 
 
-def _minimum_font(locator, minimum):
-    return locator.evaluate("(e) => parseFloat(getComputedStyle(e).fontSize)") >= minimum
+def _font_px(locator):
+    return locator.evaluate("(e) => parseFloat(getComputedStyle(e).fontSize)")
 
 
 def _scroll_state(locator):
@@ -146,23 +146,29 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                 self.assertEqual(long.get_attribute("tabindex"), "0")
                                 first = long.locator("mi").first
                                 last = long.locator("mi").last
-                                first_font = first.evaluate("(e) => parseFloat(getComputedStyle(e).fontSize)")
+                                first_font = _font_px(first)
+                                last_font = _font_px(last)
                                 self.assertGreaterEqual(first_font, 12)
-                                self.assertTrue(_minimum_font(first, 12))
-                                self.assertTrue(_minimum_font(last, 12))
+                                self.assertGreaterEqual(last_font, 12)
+                                hidden_scroll = None
                                 self.assertTrue(contains_box(long.bounding_box(), first.bounding_box()))
                                 if width == 320:
                                     self.assertGreater(state["extent"], state["width"])
                                     long.focus()
                                     self.assertTrue(long.evaluate("e => document.activeElement === e"))
                                     long.evaluate("e => { e.scrollLeft = e.scrollWidth; }")
-                                    self.assertGreater(_scroll_state(long)["offset"], 0)
+                                    scrolled = _scroll_state(long)
+                                    self.assertGreater(scrolled["offset"], 0)
                                     self.assertTrue(contains_box(long.bounding_box(), last.bounding_box()))
                                     # A clipped but still programmatically scrollable box is
                                     # not equivalent to a usable local scrolling region.
                                     with _mutate_style(long, {"overflow-x": "hidden"}):
-                                        self.assertFalse(_scroll_contract(_scroll_state(long)))
-                                    self.assertTrue(_scroll_contract(_scroll_state(long)))
+                                        hidden = _scroll_state(long)
+                                        self.assertFalse(_scroll_contract(hidden))
+                                    scroll_restored = _scroll_state(long)
+                                    self.assertTrue(_scroll_contract(scroll_restored))
+                                    hidden_scroll = {"scrolled": scrolled, "mutated": hidden,
+                                                     "restored": scroll_restored}
                                     long.evaluate("e => { e.scrollLeft = 0; }")
                                     self.assertTrue(contains_box(long.bounding_box(), first.bounding_box()))
                                 else:
@@ -170,8 +176,11 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                     self.assertTrue(contains_box(long.bounding_box(), last.bounding_box()))
                                 # Negative font-size and actual overlap, not malformed XML.
                                 with _mutate_style(first, {"font-size": "4px"}):
-                                    self.assertFalse(_minimum_font(first, 12))
-                                self.assertTrue(_minimum_font(first, 12))
+                                    tiny_font = _font_px(first)
+                                    self.assertLess(tiny_font, 12)
+                                restored_font = _font_px(first)
+                                self.assertGreaterEqual(restored_font, 12)
+                                self.assertEqual(restored_font, first_font)
 
                                 # Compare the real leaf boxes against the local wrapper,
                                 # not just the document viewport or the math root.
@@ -180,9 +189,15 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                 self.assertTrue(all(contains_box(fraction.bounding_box(), _box(page, s))
                                                     for s in frac))
                                 with _mutate_style(fraction, {"max-height": "1px", "overflow-y": "hidden"}):
-                                    self.assertTrue(fraction.evaluate("e => e.scrollHeight > e.clientHeight"))
-                                    self.assertFalse(all(contains_box(fraction.bounding_box(), _box(page, s))
-                                                         for s in frac))
+                                    clip_extent = fraction.evaluate("""e => ({
+                                        height: e.clientHeight, extent: e.scrollHeight,
+                                        overflow: getComputedStyle(e).overflowY
+                                    })""")
+                                    self.assertGreater(clip_extent["extent"], clip_extent["height"])
+                                    self.assertEqual(clip_extent["overflow"], "hidden")
+                                    clip_outer = fraction.bounding_box()
+                                    clip_leaves = [_box(page, s) for s in frac]
+                                    self.assertFalse(all(contains_box(clip_outer, box) for box in clip_leaves))
                                 self.assertTrue(all(contains_box(fraction.bounding_box(), _box(page, s))
                                                     for s in frac))
 
@@ -199,6 +214,11 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                 cases.append({
                                     "theme": theme, "width": width,
                                     "font_css_px": fonts, "scroll": state,
+                                    "long_formula_font_css_px": {"first": first_font, "last": last_font,
+                                                                 "mutated": tiny_font, "restored": restored_font},
+                                    "hidden_scroll": hidden_scroll,
+                                    "vertical_clipping": {"scroll": clip_extent, "wrapper": clip_outer,
+                                                          "leaves": clip_leaves},
                                     "layout": receipt, "fraction_baseline": baseline,
                                     "fraction_overlap": broken, "fraction_restored": restored,
                                     "detected": ["tiny-font", "vertical-clipping", "fraction-overlap"]
