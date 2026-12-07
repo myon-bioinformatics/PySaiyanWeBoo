@@ -10,10 +10,6 @@ from __future__ import annotations
 
 import argparse, ast, base64, binascii, colorsys, errno, hashlib, heapq, hmac, http.client, http.server, importlib.util, io, json, math, os, posixpath, random, re, shlex, shutil, struct, subprocess, sys, tempfile, time, unicodedata, urllib.error, urllib.request, xml.etree.ElementTree as ET, zlib
 from collections import Counter, defaultdict; from datetime import date, datetime, timezone; from decimal import Decimal; from html import escape, unescape; from html.parser import HTMLParser; from pathlib import Path; from typing import Any, Sequence; from urllib.parse import parse_qsl, quote, urlsplit, urlunsplit
-try:  # 🐍 MAKIMONO owns the Pyodide room (pswlib/makimono_pyodide.py, vendored); a lone copied pysaiyanweboo.py has none
-    from pswlib.makimono_pyodide import python_room_source as _python_room_source
-except ModuleNotFoundError:
-    _python_room_source = None
 
 THEMES = ("modern", "github-like")
 # Token-only candidates: their values live in the Python tokens.css source; not in contract v1 yet.
@@ -7994,7 +7990,7 @@ export function workerClient(worker, {timeoutMs = 60000, onClose} = {}) {
     get closed() { return stopped !== null; },
   };
 }
-""" + (_python_room_source() if _python_room_source else "")   # 🐍 pythonRoom comes from MAKIMONO's room
+"""   # 🐍 pythonRoom is appended by js_modules(): MAKIMONO's room (_python_room)
 
 _JS["current-item.js"] = """export function setCurrentItem(list, index) {
   const next = Number.isInteger(index) ? list.children[index] : undefined;
@@ -8133,7 +8129,7 @@ def _component_parts(name: str, args: tuple[Any, ...], kwargs: dict[str, Any], *
     html = globals()[part["html"]](*args, **kwargs)
     css = "".join(_COMPONENT_CSS[n](*args) if n in _COMPONENT_CSS else "" if bundled else css_source(n) for n in part["css"])
     imports = part.get("imports", {})
-    if _python_room_source is None and ("pythonRoom" in imports.get("async-task.js", ()) or (name == "chrome" and "data-chat-python" in html)):
+    if _python_room() is None and ("pythonRoom" in imports.get("async-task.js", ()) or (name == "chrome" and "data-chat-python" in html)):
         raise ValueError(f"{name} needs pythonRoom: pswlib/makimono_pyodide.py (MAKIMONO's Pyodide room) is not beside pysaiyanweboo.py")
     js = _component_source(part, module_base)
     if name == "chrome" and "data-ui-chat" in html:                    # 💬 a chat among the header's emoji: the chat's and the sheet's styles and scripts too
@@ -27400,9 +27396,20 @@ export function createMediaTimeline(host) {
 )
 
 
+def _python_room() -> str | None:
+    """🐍 MAKIMONO's Pyodide room (``pythonRoom``): pswlib/makimono_pyodide.py, its pyodide.py vendored byte-for-byte, loaded on first use.
+    None in a lone copied pysaiyanweboo.py, whose components that need the room then refuse."""
+    try:
+        from pswlib.makimono_pyodide import python_room_source
+    except ModuleNotFoundError:
+        return None
+    return python_room_source()
+
+
 def js_modules() -> dict[str, str]:
     """Every browser module by file name (ui.js, controls.js, collection.js, navigation.js, repository-diagnostics.js, gif.js, curl.js, theme.js, shelf.js, door.js, source.js, composition.js, coordinates.js, dial.js, pager.js, scroll.js, gaze-avatar.js)."""
-    return {**_JS, "dial.js": DIAL_JS, "pager.js": PAGER_JS, "gaze-avatar.js": GAZE_AVATAR_JS}
+    return {**_JS, "async-task.js": _JS["async-task.js"] + (_python_room() or ""),
+            "dial.js": DIAL_JS, "pager.js": PAGER_JS, "gaze-avatar.js": GAZE_AVATAR_JS}
 
 
 def js_source(name: str) -> str:
