@@ -40,6 +40,27 @@ class HtmlAuthoringTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             h.tag("div", attrs={"data-x": []})
 
+    def test_browser_mount_is_only_html_and_explicit_module_connection(self):
+        from pswlib import browser
+
+        text = '</script><script>bad()</script> 日本語'
+        body = browser.mount_html("custom-widget", h.tag("p", text), id="widget",
+                                  module="assets/tool.mjs", entry="default",
+                                  args=[text, {"value": 42}], nonce="test-nonce")
+        self.assertIn('<custom-widget id="widget" data-pswb-args=', body)
+        self.assertIn('&lt;/script&gt;', body)
+        self.assertIn('<script type="module" nonce="test-nonce">', body)
+        self.assertIn('import * as provider from "./assets/tool.mjs";', body)
+        self.assertIn('provider["default"](root, ...JSON.parse(', body)
+        self.assertEqual(body.count("</script>"), 1)
+        self.assertEqual(h.tag("section", body), "<section>" + body + "</section>")
+        for options in ({"module": "https://example.test/tool.js"}, {"module": "//remote/tool.js"},
+                        {"entry": ""}, {"id": "bad id"}, {"args": [float("nan")]},
+                        {"attrs": {"ID": "other"}}, {"attrs": {"data-pswb-args": "[]"}}):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                browser.mount_html("div", **({"id": "widget", "module": "./tool.js",
+                                             "entry": "mount"} | options))
+
     @unittest.skipUnless(os.environ.get("RENDER_MARKET_SOURCE_ROOT"), "pinned providers not staged")
     def test_blueprobe_observes_generated_tags_and_text(self):
         from support import cli_args
@@ -53,7 +74,7 @@ from pathlib import Path
 root, staged = map(Path, sys.argv[1:])
 sys.path[:0] = [str(root), str(staged / "BlueProbe")]
 import blueprobe as bp
-from pswlib import html as h, tonejs
+from pswlib import browser, html as h, tonejs
 assert Path(bp.__file__).resolve() == staged / "BlueProbe/blueprobe.py"
 assert Path(h.__file__).resolve() == root / "pswlib/html.py"
 text = '日本語 < & " </custom-widget><script>bad()</script>'
@@ -82,6 +103,15 @@ assert len(tree.css("#score-one button[data-tone-play]")) == 1
 assert len(tree.css("#score-one button[data-tone-stop]")) == 1
 assert len(tree.css("#score-one [data-tone-status]")) == 1
 assert len(tree.css("script")) == 1
+body = browser.mount_html("custom-widget", h.tag("p", text), id="mount",
+                          module="./tool.mjs", entry="init", args=[text, {"count": 3}])
+tree = bp.HtmlTree(body)
+root, = tree.css("custom-widget#mount")
+assert root.text() == text
+assert json.loads(root.attributes["data-pswb-args"]) == [text, {"count": 3}]
+script, = tree.css("script")
+assert script.attributes["type"] == "module"
+assert './tool.mjs' in script.text()
 '''
         compile(code, "<html-authoring-blueprobe>", "exec")
         result = cli_args.run_cli("-c", code, str(root), str(staged),
