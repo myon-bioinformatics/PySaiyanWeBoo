@@ -264,6 +264,25 @@ class HostedModulesBrowserTests(unittest.TestCase):
                                 self.assertEqual(case["small"]["status"], "fail", case["small"])
                                 first.evaluate("e => e.removeAttribute('font-size')")
 
+                                # One independent paint fault; reuse the same BTK
+                                # receipt to distinguish the strict and relaxed policies.
+                                first.evaluate("(e, fill) => e.setAttribute('fill', fill)", bg)
+                                contrast = case["contrast"] = paint()
+                                self.assertEqual(contrast["status"], "fail", contrast)
+                                self.assertEqual(contrast["count"], 2)
+                                item, control = contrast["items"]
+                                self.assertEqual(item["label"], labels[0])
+                                self.assertEqual(item["failed"], ["contrast_ratio"], item)
+                                self.assertEqual(control["status"], "pass", control)
+                                snap = json.dumps(contrast, sort_keys=True)
+                                calls = paint.call_count
+                                relaxed = case["contrast_relaxed"] = evaluate_svg_text(
+                                    item, minimum_css_px=12, minimum_contrast=1)
+                                self.assertEqual(relaxed["status"], "pass", relaxed)
+                                self.assertEqual(json.dumps(contrast, sort_keys=True), snap)
+                                self.assertEqual(paint.call_count, calls)
+                                first.evaluate("e => e.removeAttribute('fill')")
+
                                 second.evaluate("e => e.setAttribute('y', '45')")
                                 overlap = case["overlap"] = layout()
                                 snap = json.dumps(overlap, sort_keys=True)
@@ -271,7 +290,7 @@ class HostedModulesBrowserTests(unittest.TestCase):
                                 relaxed = case["overlap_allowed"] = evaluate_layout_checkpoint(overlap, allow_overlap=True)
                                 self.assertTrue(relaxed["ok"] and relaxed["accepted"], relaxed)
                                 self.assertEqual(json.dumps(overlap, sort_keys=True), snap)
-                                self.assertEqual((paint.call_count, layout.call_count), (2, 2))
+                                self.assertEqual((paint.call_count, layout.call_count), (3, 2))
                                 second.evaluate("e => e.setAttribute('y', '100')")
 
                                 first.evaluate("e => e.setAttribute('clip-path', 'url(#narrow)')")
@@ -288,7 +307,7 @@ class HostedModulesBrowserTests(unittest.TestCase):
                                 case["restored"] = {"paint": paint(), "layout": layout()}
                                 self.assertEqual(case["restored"]["paint"]["status"], "pass", case)
                                 self.assertTrue(case["restored"]["layout"]["ok"], case)
-                                self.assertEqual((paint.call_count, layout.call_count), (4, 4))
+                                self.assertEqual((paint.call_count, layout.call_count), (5, 4))
                                 case["observation_calls"] = {"paint": paint.call_count,
                                                              "layout": layout.call_count}
                             finally:
@@ -298,7 +317,9 @@ class HostedModulesBrowserTests(unittest.TestCase):
             evidence["verified"] = len(evidence["cases"]) == 4 and all(
                 c.get("restored", {}).get("layout", {}).get("ok") and
                 c.get("restored", {}).get("paint", {}).get("status") == "pass" and
-                c.get("observation_calls") == {"paint": 4, "layout": 4}
+                c.get("contrast", {}).get("status") == "fail" and
+                c.get("contrast_relaxed", {}).get("status") == "pass" and
+                c.get("observation_calls") == {"paint": 5, "layout": 4}
                 for c in evidence["cases"])
         finally:
             output.write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n",
