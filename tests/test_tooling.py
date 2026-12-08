@@ -791,8 +791,8 @@ def _copy_snapshot(root):
 
 def test_vendor_lock_lists_expected_sources():
     expected = {
-        ("myon-bioinformatics/myon-bioinformatics", "py_launch.cjs", "vendor/py_launch.cjs"),
-        ("myon-bioinformatics/myon-bioinformatics", "fleet_check.py", "vendor/fleet_check.py"),
+        ("myon-bioinformatics/myon-bioinformatics", "tools/py_launch.cjs", "vendor/py_launch.cjs"),
+        ("myon-bioinformatics/myon-bioinformatics", "tools/fleet_check.py", "vendor/fleet_check.py"),
         ("myon-bioinformatics/cli_args", "cli_args.py", "vendor/cli_args.py"),
         ("myon-bioinformatics/cli_args", "LICENSE", "vendor/cli_args-LICENSE"),
         ("myon-bioinformatics/gh_identity", "gh_identity.py", "vendor/gh_identity.py"),
@@ -830,7 +830,7 @@ def test_one_locked_snapshot_and_one_product_suite_without_repository_writes():
     baseline, test = locked["steps"], tooling["steps"]
     recreate = [s for s in baseline if "vendor_sync.py recreate" in s.get("run", "")]
     assert len(recreate) == 1
-    assert recreate[0]["run"] == "python -S .vendor-sync-tools/vendor_sync.py recreate --manifest vendor.lock.json"
+    assert recreate[0]["run"] == "python -S .vendor-sync-tools/tools/vendor_sync.py recreate --manifest vendor.lock.json"
     assert not any(s.get("uses", "").startswith(("actions/download-artifact@", "actions/setup-node@")) for s in baseline)
     assert not any("pytest" in s.get("run", "") or "repository_metadata.py" in s.get("run", "") for s in baseline)
     assert not any("vendor_sync.py recreate" in s.get("run", "") for s in test)
@@ -846,7 +846,7 @@ def test_one_locked_snapshot_and_one_product_suite_without_repository_writes():
              if re.search(r"(?m)^\s*uv run (?:--locked )?--group stagehand pytest(?:\s|$)", s.get("run", ""))]
     assert len(tests) == 1 and download < verify < tests[0]
     assert test[download]["with"]["name"] == snapshot["with"]["name"]
-    assert test[verify]["run"] == "python -S .vendor-sync-tools/vendor_sync.py check --manifest vendor.lock.json"
+    assert test[verify]["run"] == "python -S .vendor-sync-tools/tools/vendor_sync.py check --manifest vendor.lock.json"
     node = next(s for s in test if s.get("uses", "").startswith("actions/setup-node@"))
     assert node["with"]["node-version"] == "26"
     evidence = next(s for s in test if s.get("name") == "Preserve vendor lock used by this run")
@@ -876,7 +876,7 @@ def test_one_locked_snapshot_and_one_product_suite_without_repository_writes():
 @pytest.mark.parametrize("job_name", ["tooling", "vendor-locked"])
 def test_pinned_parent_staging_command_and_real_payload(tmp_path, job_name):
     """Execute the workflow staging command against real lock bytes."""
-    parent_tool = ROOT / ".vendor-sync-tools/vendor_stage.py"
+    parent_tool = ROOT / ".vendor-sync-tools/tools/vendor_stage.py"
     if not parent_tool.is_file():
         pytest.skip("pinned parent checkout is supplied by CI (ci.yml)")
     _copy_snapshot(tmp_path)
@@ -884,7 +884,7 @@ def test_pinned_parent_staging_command_and_real_payload(tmp_path, job_name):
     staging = next(step for step in steps if step.get("name") == "Stage canonical vendor evidence")
     assert staging["if"] == "always()"
     command = staging["run"].replace(
-        ".vendor-sync-tools/vendor_stage.py", shlex.quote(str(parent_tool))
+        ".vendor-sync-tools/tools/vendor_stage.py", shlex.quote(str(parent_tool))
     ).replace("python -S ", shlex.quote(sys.executable) + " -S ")
     syntax = subprocess.run(["bash", "-n"], input=command, text=True, capture_output=True)
     assert syntax.returncode == 0, syntax.stderr

@@ -100,11 +100,11 @@ jobs:
           path: .vendor-sync-tools
           persist-credentials: false
       - name: Recreate and verify locked vendor files from GitHub
-        run: python -S .vendor-sync-tools/vendor_sync.py recreate --manifest vendor.lock.json
+        run: python -S .vendor-sync-tools/tools/vendor_sync.py recreate --manifest vendor.lock.json
       - name: Stage canonical vendor evidence
         if: always()
         run: >-
-          python -S .vendor-sync-tools/vendor_stage.py
+          python -S .vendor-sync-tools/tools/vendor_stage.py
           --output build/vendor-evidence-locked
       - name: Preserve verified vendor snapshot
         if: always()
@@ -140,7 +140,7 @@ jobs:
           name: vendor-snapshot
           path: .
       - name: Verify vendor snapshot before pytest
-        run: python -S .vendor-sync-tools/vendor_sync.py check --manifest vendor.lock.json
+        run: python -S .vendor-sync-tools/tools/vendor_sync.py check --manifest vendor.lock.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
@@ -205,7 +205,7 @@ jobs:
       - name: Stage canonical vendor evidence
         if: always()
         run: >-
-          python -S .vendor-sync-tools/vendor_stage.py
+          python -S .vendor-sync-tools/tools/vendor_stage.py
           --output build/vendor-evidence-test
       - name: Preserve vendor lock used by this run
         if: always()

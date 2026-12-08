@@ -23,7 +23,7 @@ ALM agents can reproduce verification in a disposable checkout:
 
 ```bash
 git clone https://github.com/myon-bioinformatics/myon-bioinformatics.git .vendor-sync-tools
-python -S .vendor-sync-tools/vendor_sync.py recreate --manifest vendor.lock.json
+python -S .vendor-sync-tools/tools/vendor_sync.py recreate --manifest vendor.lock.json
 ```
 
 Run the existing Python suite with uv after verification: `uv run pytest -v`.
