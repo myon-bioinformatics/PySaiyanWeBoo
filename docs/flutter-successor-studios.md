@@ -109,7 +109,7 @@ python -m http.server 8000 --directory build/site
 
 Node 26, Tone 15.1.22, esbuild 0.25.12 and npm's lockfile are declared by that
 provider. PSWB keeps no separate npm lock or build recipe. The build
-exports `Synth`, `start`, `now`, `getContext`; it emits `tone-studio.min.js`, all bundled-package
+exports `Synth`, `MonoSynth`, `voices`, `start`, `now`, `getContext`; it emits `tone-studio.min.js`, all bundled-package
 licenses, and a JSON measurement/hash receipt. No build output is checked into
 source or added to default Python dependencies. The audio build is an optional
 browser artifact, not a second canonical JS source tree. Tone's internal
@@ -121,6 +121,11 @@ subset on the first play, bounds the start, and stops cleanly. `watch = {positio
 (seconds since the scheduled timeline origin, including leading and internal silence, each frame; `null` when it stops)
 and calls `end()` once at the maximum unscaled `start_us + duration_us`, so a
 page that lights the current part needs no player of its own.
+
+🎛 `player.play(plan, voice)` plays a voice the loaded module registers: MAKIMONO's build exports `voices`
+(name → icon, instrument, options; its receipt lists the same), and the player builds
+`new module[instrument]({...options, volume})` — 🎸 `guitar` is a `MonoSynth`. Without `voice` it keeps the
+`oscillator` Synth; a name the module's `voices` does not own (including inherited names) is a `RangeError` and nothing plays.
 
 🎵 Song planning (`audioPlan`, `arrangeSong`, `planSong`; Python equivalents) lives exclusively in [Ironmate #356](https://github.com/myon-bioinformatics/Ironmate/pull/356). The successor browser test checks out the merged SHA `a62cbbc1ea694f1ab2850d37579a0ceb5d7f31ca`, supplies the real planner to the optional UI adapter, and keeps real-signal tests here. No planner implementation or compatibility export is retained in PSWB.
 

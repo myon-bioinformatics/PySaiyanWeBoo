@@ -198,6 +198,27 @@ def test_audio_player_gate_changes_sound_length_without_consuming_rests(options,
     }
 
 
+def test_audio_player_builds_the_voice_a_caller_names():
+    """🎛 play(plan, voice): the loaded module's own ``voices`` registry (MAKIMONO's Tone build) says which instrument and options;
+    no voice keeps the oscillator Synth; a name the registry does not own is refused, and nothing plays."""
+    expression = """await(async()=>{
+        const made=[];
+        const instrument=name=>class{constructor(options){made.push([name,options])}toDestination(){return this}triggerAttackRelease(){}dispose(){}};
+        const tone={start:async()=>{},now:()=>10,Synth:instrument('Synth'),MonoSynth:instrument('MonoSynth'),
+          voices:{guitar:{icon:'🎸',instrument:'MonoSynth',options:{envelope:{decay:1.2}}},lost:{instrument:'Gone',options:{}}}};
+        const player=m.createAudioPlayer(async()=>tone,undefined,4000,{},{volumeDb:-12});
+        const counts=[await player.play(data,'guitar'),await player.play(data)];
+        const refused=[];
+        for(const name of ['lost','missing','__proto__','constructor','toString'])
+          try{await player.play(data,name);refused.push(false)}catch(e){refused.push(e instanceof RangeError&&e.message==='unknown voice: '+name)}
+        player.stop();
+        return {made,counts,refused};
+    })()"""
+    assert js_call('studio-audio.js', expression, PLAYBACK_PLAN) == {
+        'made': [['MonoSynth', {'envelope': {'decay': 1.2}, 'volume': -12}], ['Synth', {'volume': -12, 'oscillator': {'type': 'sine'}}]],
+        'counts': [2, 2], 'refused': [True] * 5}
+
+
 def test_audio_player_rejects_invalid_gate_ratios_before_loading_audio():
     expression = """await(async()=>{
         let loaded=0,prepared=0;
