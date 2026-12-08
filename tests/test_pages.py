@@ -6737,10 +6737,8 @@ def test_css_variables_are_defined_or_generated():
     # layout presets (tools/layout_presets.py) set the matrix ones; dial.js sets --ui-dial-angle on each dial; the stylesheets carry the fallbacks.
     generated = {"--ui-matrix-col", "--ui-matrix-gap", "--ui-matrix-pad", "--ui-dial-angle"}
     assert used - defined - generated == set(), sorted(used - defined - generated)   # 🎨 the diagnostics card too (--ui-panel / --ui-fg)
-    # Defined but unused here or in any consumer checked on 2026-11-03; drop it after a deprecation window.
-    dead_tokens = {"--ui-space"}
     tokens = set(re.findall(r"(--ui-[a-z0-9-]+)\s*:", css["tokens.css"]))
-    assert tokens - used - dead_tokens == set(), sorted(tokens - used - dead_tokens)
+    assert tokens - used == set(), sorted(tokens - used)
 
 
 def _theme_blocks():
