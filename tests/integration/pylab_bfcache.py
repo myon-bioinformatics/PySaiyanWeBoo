@@ -80,7 +80,7 @@ SNAPSHOT = r"""(() => {
     runText: el('run')?.textContent, applyDisabled: el('load')?.disabled,
     plotY: el('figures')?.firstElementChild?.data?.[0]?.y,
     plotPoints: el('figures')?.querySelectorAll('.point').length,
-    plotly: globalThis.Plotly?.version};
+    plotlyGlobal: typeof globalThis.Plotly};
 })()"""
 
 
@@ -127,18 +127,21 @@ def fixture(ui, *, lab_source=None, gate=False, mirror=None):
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         if lab_source is not None:
+            from pages_browser import PylabRecoveryBrowserTests
+
             if mirror:
                 (root / "assets").symlink_to(Path(mirror).resolve(), target_is_directory=True)
             document = ui.component_document(
                 "pylab", sources="python.json", module="lab", pyodide=RUNTIME,
+                renderer="./plotly.min.mjs", renderer_options=PylabRecoveryBrowserTests.RENDERER_OPTIONS,
                 presets=[{"label": "BFCache", "text": "original"}],
             )
+            (root / "plotly.min.mjs").write_bytes(PylabRecoveryBrowserTests.RENDERER.read_bytes())
             if mirror:
                 # The public generator validates HTTPS CDN URLs. Only this
                 # local fixture repoints those same real assets to its server,
                 # avoiding DevTools request interception during navigation.
                 document = document.replace(RUNTIME, "./assets/pyodide/")
-                document = document.replace(ui.PLOTLY_JS_URL, "./assets/plotly/plotly.min.js")
             (root / "lab.html").write_text(document, encoding="utf-8")
             (root / "python.json").write_text(json.dumps({"lab.py": lab_source}), encoding="utf-8")
         else:

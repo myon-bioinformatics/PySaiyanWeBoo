@@ -45,19 +45,16 @@ that are not ES modules. It does not weaken `shared_scripts()` or local
 name and pass the returned tuple to `render_document(remote_scripts=...)`.
 Remote tags are emitted in `<head>` so trusted body inline initializers can
 depend on them. There is no generic remote URL API and no caller-supplied SRI
-argument. Pinned entries are emitted with `integrity` and `crossorigin="anonymous"`;
-plotly.js is unpinned and has no integrity attribute. Consumers own CSP and
-network access.
+argument. Entries are emitted with `integrity` and `crossorigin="anonymous"`.
+Consumers own CSP and network access.
 
 Current allowlist entries:
 
-- `plotly.js` → `https://cdn.jsdelivr.net/npm/plotly.js-dist-min/plotly.min.js`
-  (jsDelivr resolves to the latest `plotly.js-dist-min` npm release; no SRI)
 - `pptxgenjs` → `https://cdn.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js`
   (pinned 4.0.1 browser bundle, JSZip included;
   `sha384-qb0Xhi7LLYpvW1HCK6oMrmDLSY9sy7vwm6ZlV6KjtrlL9yg30+YN4neTwnmX+Kp8`)
 
-For new browser-library assets, use [MAKIMONO's verified browser modules](https://github.com/myon-bioinformatics/MAKIMONO/blob/83fc6473cd7e112966c6fa71d0af356abdda8075/docs/browser-modules.md): `plotly.min.mjs` and `entry_module()` supply the runtime and native imports. PSWB owns HTML composition, not library acquisition. The existing opt-in classic script link remains for the current figure/lab consumers until they migrate to the supplied module. Rendering performs no download.
+For browser-library assets, use [MAKIMONO's verified browser modules](https://github.com/myon-bioinformatics/MAKIMONO/blob/217aa93c024b94bdcb446226437a781dc423868b/docs/browser-modules.md): `plotly.min.mjs` and `entry_module()` supply the runtime and native imports. PSWB composes HTML through `mount_html()` or `module_script()`. Rendering performs no download.
 
 The separate `pptxgen.min.js` build expects a global `JSZip` and is not the
 allowlist entry. Recompute the sha384 from the pinned bundle bytes before
@@ -74,10 +71,6 @@ On 2026-10-17 the `pptxgenjs` pin also matched `package/dist/pptxgen.bundle.js`
 from `npm pack pptxgenjs@4.0.1` (460,889 bytes); `python pysaiyanweboo.py --sri FILE` only prints hashes; it does not verify the recorded pin.
 To fail on a mismatched bundle, run
 `PSWB_PPTXGENJS_TEST_FILE=/path/to/pptxgen.bundle.js python -m pytest tests/test_media.py -k actual_pptxgenjs_bundle_matches_pin`.
-For explicitly supplied Plotly bytes,
-`PSWB_PLOTLY_JS_TEST_FILE=/path/to/plotly.min.js python -m pytest tests/test_media.py -k actual_jsdelivr_bundle_is_bounded`
-checks the bound and the bounded-fetch path without downloading anything.
-
 Stylesheet links retain their existing local/HTTPS behavior.
 
 Remote tags enforce the recorded SRI in supporting browsers. Local module
@@ -93,7 +86,7 @@ emitted verbatim and can contain script tags, event handlers or a `<base>` that
 changes relative URL resolution. Its caller must audit all of that HTML; link
 validation is not an HTML sanitizer or a document-wide execution sandbox.
 The wrapper generates inline classic scripts only through explicit helpers such
-as `classic_script()`, `plotly_figure()`, and `pptx_presentation()`; these
+as `classic_script()` and `pptx_presentation()`; these
 renderers do not download packages or assemble Office XML.
 
 ## Node wrapping for pytest
@@ -202,21 +195,32 @@ Hash routing (`#/route`, the default) works from `file://`; there, load
 walks the same table in Chromium from `file://` and over HTTP. Ordered multi-page
 trails and walking a deployed site remain BrowserTestKit `route_trail.py --run`.
 
-## Plotly figure specs without the Python plotly package
+## Figure JSON with caller-supplied browser modules
 
-Consumers such as Aoi/DRAgoWing can render charts from a Plotly figure JSON
-spec using stdlib-only helpers. No `pip install plotly` is required; the browser
-loads plotly.js from the opt-in CDN allowlist.
+The existing generic HTML mount calls MAKIMONO's `renderFigure(root, figure,
+options)` export with a figure JSON value, including one built by DRAgoWing.
+No Python Plotly package or library-specific PSWB renderer is needed.
 
-```sh
-python -S -c 'from pysaiyanweboo import plotly_figure, render_document, remote_scripts; spec={"data":[{"type":"scatter","x":[1,2],"y":[3,4]}]}; print(render_document(trusted_html=plotly_figure(spec), remote_scripts=remote_scripts("plotly.js")))' > chart.html
+```python
+from pswlib.browser import mount_html
+from pysaiyanweboo import UI_FONT, render_document
+
+figure = {
+    "data": [{"type": "scatter", "x": [1, 2], "y": [3, 4]}],
+    "layout": {"height": 400, "font": {"family": UI_FONT}},
+    "config": {"responsive": True},
+}
+body = mount_html("div", id="chart", module="./assets/plotly.min.mjs",
+                  entry="renderFigure", args=[figure], attrs={"class": "ui-panel"})
+print(render_document(title="Chart", trusted_html=body))
 ```
 
-`plotly_figure(spec, *, div_id="plot", height=400, width=None)` returns trusted
-HTML: a `ui-panel` graph container and an inline classic script that calls
-`Plotly.newPlot` with the JSON fields `data`, `layout`, and `config`. Pass
-`remote_scripts("plotly.js")` to `render_document` (or `--with-remote-scripts
-plotly.js` on the CLI) so plotly.js loads before the initializer runs.
+Serve the document and the verified MAKIMONO module over HTTP(S). The caller
+owns the module path, its build receipt and SHA-256, and the figure's layout and
+configuration. `mount_html()` escapes JSON arguments and inserts the existing
+module export call; it does not acquire assets or change figure fields. For
+ordered or awaited calls, pass MAKIMONO's `entry_module()` source to PSWB's
+`module_script()`.
 
 ## PowerPoint files from a JSON slide spec
 

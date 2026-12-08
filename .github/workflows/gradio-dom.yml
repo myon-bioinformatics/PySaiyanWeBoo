@@ -87,7 +87,43 @@ jobs:
           profile: ${{ (needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')) && 'full' || 'shell' }}
           install-deps: "false"
           cache: "true"
-      - name: Pages in Chromium (controls, layout presets, route table and source panel offline and over HTTP, jsDelivr Plotly)
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
+        with:
+          node-version: '26'
+      - name: Check out the canonical renderer builder
+        if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: myon-bioinformatics/MAKIMONO
+          ref: 217aa93c024b94bdcb446226437a781dc423868b
+          path: .test-deps/makimono
+          persist-credentials: false
+          sparse-checkout: |
+            tools/build/browser-modules
+            makimonolib/vendor_support.py
+            vendor/cli_args.py
+          sparse-checkout-cone-mode: false
+      - name: Check out the existing JS adoption provider
+        if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: myon-bioinformatics/myon-bioinformatics
+          ref: main
+          path: .test-deps/js-adopt
+          persist-credentials: false
+          sparse-checkout: |
+            tools/js_adopt.py
+            tools/repo_cli.py
+            vendor/cli_args.py
+          sparse-checkout-cone-mode: false
+      - name: Prepare the existing renderer builder
+        if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
+        run: npm ci --prefix .test-deps/makimono/tools/build/browser-modules --ignore-scripts
+      - name: Build the canonical renderer once for existing browser cases
+        if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
+        run: python -S .test-deps/makimono/tools/build/browser-modules/build.py plotly build/browser-modules --adopt-tool .test-deps/js-adopt/tools/js_adopt.py
+      - name: Pages in Chromium (controls, layout presets, route table and source panel offline and over HTTP, canonical Plotly ESM)
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
         env:
           PYTHONPATH: ${{ github.workspace }}/.browsertestkit-dom

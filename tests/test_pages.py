@@ -33,7 +33,7 @@ from urllib.parse import urljoin, urlsplit
 import pysaiyanweboo
 import pysaiyanweboo as ui
 from pysaiyanweboo import (
-    EMBEDDED_UI_JS, bundled_css, filter_request, module_asset, module_csp_hash, module_script, plotly_figure, render_document,
+    EMBEDDED_UI_JS, bundled_css, filter_request, module_asset, module_csp_hash, module_script, render_document,
     shared_scripts,
 )
 from support import cli_args, fleet, flutter_case, node26, node_js, pswb_cli, pytest  # pytest: the real one, or a stand-in under python -S
@@ -394,7 +394,7 @@ class BundledCssTests(unittest.TestCase):
         themes = [m for m in marks if m.startswith("themes/")]
         self.assertEqual(marks[-len(themes):], themes)
         self.assertEqual(themes, sorted(themes))
-        self.assertStartsWith(css, "@layer base,components,theme;\n")
+        self.assertTrue(css.startswith("@layer base,components,theme;\n"))
         self.assertLess(css.index("@layer base,components,theme;"), css.index("@layer base{"))
         for name in pysaiyanweboo._CSS:
             self.assertIn(pysaiyanweboo.css_source(name).strip("\n"), css)
@@ -616,7 +616,7 @@ class CoordinatesTests(unittest.TestCase):
         self.assertIn("radius_m: 100", t["center_radius"])
         self.assertIn('"wraps_antimeridian": false', t["json"])
         self.assertEqual(t["google_area_url"], "https://www.google.com/maps/@35.681236,139.767125,16z")
-        self.assertStartsWith(t["apple_area_url"], "https://maps.apple.com/?ll=35.681236%2C139.767125&q=Tolerance+area&spn=")
+        self.assertTrue(t["apple_area_url"].startswith("https://maps.apple.com/?ll=35.681236%2C139.767125&q=Tolerance+area&spn="))
         self.assertEqual(w.area_texts(w.tolerance_area(*TOKYO, 350))["google_circle"], "new google.maps.Circle({\n  center: {\n    lat: 35.681236,\n    lng: 139.767125\n  },\n  radius: 350\n});")
         self.assertEqual(w.area_texts(w.tolerance_area(*TOKYO, 350))["mapkit_circle"], "MKCircle(\n  center: CLLocationCoordinate2D(\n    latitude: 35.681236,\n    longitude: 139.767125\n  ),\n  radius: 350\n)")
         self.assertIn("south: " + w.fixed(area["south"], 6), t["google_rectangle"])
@@ -629,7 +629,7 @@ class CoordinatesTests(unittest.TestCase):
         self.assertEqual((pole["north"], pole["west"], pole["east"], pole["wraps"], pole["full_longitude"], pole["apple_span"], pole["lon_span"]), (90, -180, 180, False, True, False, 360))
         self.assertEqual((w.zoom_for_radius(1000, 89.9999), w.zoom_for_radius(100, 85), w.zoom_for_radius(100, 80)), (3, 13, 14))
         self.assertGreater(w.zoom_for_radius(100, 0), w.zoom_for_radius(100, 80))
-        self.assertEndsWith(w.area_texts(w.tolerance_area(80, 0, 100))["google_area_url"], ",14z")
+        self.assertTrue(w.area_texts(w.tolerance_area(80, 0, 100))["google_area_url"].endswith(",14z"))
         for case in AREA_CASES:                                                                                               # the shared golden vectors
             with self.subTest(case["coordinateAreaCaseId"]):
                 a = w.tolerance_area(case["latitude"], case["longitude"], case["radius_m"])
@@ -699,7 +699,7 @@ class CompositionTests(unittest.TestCase):
                     for root in notes:
                         for inversion in range(4):
                             chord = w.chord_with_inversion(root, modifier, inversion)
-                            self.assertStartsWith(chord, w.apply_modifier(root, modifier))
+                            self.assertTrue(chord.startswith(w.apply_modifier(root, modifier)))
         for bad in ("H", "c", "C#", "", "C♯♭x", None, 5):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 w.pitch_class(bad)
@@ -989,8 +989,8 @@ class DoorTests(unittest.TestCase):
         """🚪 door_html(compact=True): one row for a header or a footer. The same data and options as the panel, none of its words."""
         panel, row = pysaiyanweboo.door_html(DOOR), pysaiyanweboo.door_html(DOOR, compact=True)
         self.assertEqual(panel, pysaiyanweboo.door_html(DOOR, compact=False))
-        self.assertStartsWith(row, '<div class="ui-door ui-door-compact" id="door" data-ui-door data-door-draws="0" data-door="')
-        self.assertEndsWith(row, "</option></select></div>")
+        self.assertTrue(row.startswith('<div class="ui-door ui-door-compact" id="door" data-ui-door data-door-draws="0" data-door="'))
+        self.assertTrue(row.endswith("</option></select></div>"))
         data, options = re.compile(r'data-door="([^"]*)"'), re.compile(r'<select class="ui-input" id="door-select" data-door-select>(.*?)</select>')
         self.assertEqual(data.search(row)[1], data.search(panel)[1])
         self.assertEqual(options.search(row)[1], options.search(panel)[1])
@@ -2019,7 +2019,7 @@ class BtkAdapterTests(unittest.TestCase):
                 self.assertEqual(config["id"], adapter_id)
                 self.assertIn("examples/" + w.BTK_ADAPTERS[adapter_id]["page"], pages)
                 self.assertEqual(config["url"], w.btk_adapter_url(w.BTK_ADAPTERS[adapter_id]))
-                self.assertStartsWith(config["url"], "http://127.0.0.1:8000/examples/" + w.BTK_ADAPTERS[adapter_id]["page"])
+                self.assertTrue(config["url"].startswith("http://127.0.0.1:8000/examples/" + w.BTK_ADAPTERS[adapter_id]["page"]))
         self.assertEqual(w.btk_adapter("pswb-door", "http://localhost:9/x.html")["url"], "http://localhost:9/x.html")
         self.assertEqual(w.btk_adapter("pswb-irony")["url"], "http://127.0.0.1:8000/examples/playground.html#irony-title")
         self.assertEqual(w.btk_adapter("pswb-door")["url"], "http://127.0.0.1:8000/examples/door.html")
@@ -2747,7 +2747,7 @@ class ReportTests(unittest.TestCase):
         a = pysaiyanweboo.junit_history_load(json.dumps(self.sample(report="first")) + "\n")
         b = pysaiyanweboo.junit_history_load(json.dumps(self.sample(report="second")) + "\n")
         self.assertEqual(a[0]["fingerprint"], b[0]["fingerprint"])
-        self.assertStartsWith(a[0]["fingerprint"], "junit-basic-v1:")
+        self.assertTrue(a[0]["fingerprint"].startswith("junit-basic-v1:"))
         token = json.dumps({"class": "test_oracle", "kind": "failure", "repository": "myon-bioinformatics/flutter_navigation_basic", "test": "test_one"}, separators=(",", ":"))
         self.assertEqual(a[0]["fingerprint"], "junit-basic-v1:" + hashlib.sha256(token.encode()).hexdigest())
 
@@ -3356,7 +3356,7 @@ class McpTests(unittest.TestCase):
         for value in ("echo", "demo://readme", "a b", "", "=?", "?=", "=?x"):
             self.assertFalse(pysaiyanweboo.mcp_header_needs_encoding(value), repr(value))
         encoded = pysaiyanweboo.mcp_header_encode(unicode_name)
-        self.assertStartsWith(encoded, "=?base64?")
+        self.assertTrue(encoded.startswith("=?base64?"))
         self.assertEqual(pysaiyanweboo.mcp_header_decode(encoded), unicode_name)
         self.assertEqual(pysaiyanweboo.mcp_header_decode(spaced), spaced)
         self.assertEqual(pysaiyanweboo.mcp_header_decode(pysaiyanweboo.mcp_header_encode(spaced)), spaced)
@@ -3782,7 +3782,7 @@ class PatternTests(unittest.TestCase):
         self.assertIn("one of collection, concurrency, contract, convert, event_loop, future, interaction, native, order", str(unknown.exception))
         with self.assertRaises(ValueError) as caught:
             self.go("transform", {"operation": ["unhashable"], "values": []})
-        self.assertStartsWith(str(caught.exception), "invalid transform request:")
+        self.assertTrue(str(caught.exception).startswith("invalid transform request:"))
         self.refused("order", [])
         self.refused("window", None)
 
@@ -4066,7 +4066,7 @@ class PatternTests(unittest.TestCase):
         for stdin in (b'{"mode":"redux","initial":NaN,"actions":[]}', b"[1", b'{"mode":"x"}', "{\"a\":\"".encode() + b"\xff\"}", b" " * (pysaiyanweboo.PATTERN_MAX_INPUT + 1)):
             done = pswb_cli("--pattern", "reduce", stdin=stdin, timeout=60)   # bytes: one request is not valid UTF-8
             self.assertEqual((done.returncode, done.stdout), (2, ""), stdin[:20])
-            self.assertStartsWith(done.stderr, "⛔ invalid pattern request: ")
+            self.assertTrue(done.stderr.startswith("⛔ invalid pattern request: "))
         self.assertEqual(pswb_cli("--pattern", "list", timeout=60).stdout.split(), sorted(pysaiyanweboo.PATTERN_RUNNERS))
         done = pswb_cli("--pattern", "nonsense", stdin="{}", timeout=60)
         self.assertEqual(done.returncode, 2)
@@ -5057,7 +5057,7 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
         for scene in (pysaiyanweboo.studio_demo_scene(), pysaiyanweboo.studio_stamp_demo_scene(), pysaiyanweboo.studio_blank()):
             self.assertEqual(pysaiyanweboo.studio_validate(scene), scene)
             svg = pysaiyanweboo.studio_svg(scene)
-            self.assertStartsWith(svg, '<svg xmlns="http://www.w3.org/2000/svg"')
+            self.assertTrue(svg.startswith('<svg xmlns="http://www.w3.org/2000/svg"'))
             ET.fromstring(svg)
         kinds = {layer["kind"] for layer in pysaiyanweboo.studio_demo_scene()["layers"]} | {layer["kind"] for layer in pysaiyanweboo.studio_stamp_demo_scene()["layers"]}
         self.assertGreaterEqual(len(kinds), 4)
@@ -5405,7 +5405,7 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
             done = pswb_cli("--studio-base64", png, cwd=ROOT, timeout=60)
             self.assertEqual(base64.b64decode(done.stdout.strip()), png.read_bytes())
             done = pswb_cli("--studio-base64", png, "--data-uri", cwd=ROOT, timeout=60)
-            self.assertStartsWith(done.stdout, "data:image/png;base64,")
+            self.assertTrue(done.stdout.startswith("data:image/png;base64,"))
 
     def test_retired_heatmap_converter_is_not_exported(self):
         self.assertFalse(hasattr(ui, "studio_heatmap_scene"))
@@ -5421,7 +5421,7 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
                 with self.subTest(text=text):
                     done = pswb_cli("--studio-render", bad, cwd=ROOT, timeout=60)
                     self.assertEqual((done.returncode, done.stdout), (2, ""))
-                    self.assertStartsWith(done.stderr, "⛔ invalid studio input: ")
+                    self.assertTrue(done.stderr.startswith("⛔ invalid studio input: "))
             self.assertEqual(pswb_cli("--studio-render", tmp / "missing.json", cwd=ROOT, timeout=60).returncode, 2)
             text = tmp / "t.png"
             text.write_bytes(b"not a png")
@@ -6602,7 +6602,7 @@ class StaticContractTest(unittest.TestCase):
 
     def test_pages_entrypoints_resolve_the_repository_favicon(self):
         favicon = ROOT / "docs/brand/favicon.png"
-        self.assertStartsWith(favicon.read_bytes(), b"\x89PNG\r\n\x1a\n")
+        self.assertTrue(favicon.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
         for path in [ROOT / "ui.html"]:
             with self.subTest(page=str(path.relative_to(ROOT))):
                 links = self.parsed(path).icon_links
@@ -6615,7 +6615,7 @@ class StaticContractTest(unittest.TestCase):
 
     def test_pages_visible_and_touch_icons_resolve_to_canonical_asset(self):
         icon = ROOT / "docs/brand/icon.png"
-        self.assertStartsWith(icon.read_bytes(), b"\x89PNG\r\n\x1a\n")
+        self.assertTrue(icon.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
         for path in [ROOT / "ui.html"]:
             text = path.read_text(encoding="utf-8")
             patterns = [r'<link rel="apple-touch-icon" href="([^"]+)">']
@@ -6670,7 +6670,7 @@ class StaticContractTest(unittest.TestCase):
     def test_ui_classes_follow_namespaces(self):
         for name, text in PAGES.items():
             for cls in self.parsed_text(text).classes:
-                self.assertStartsWith(cls, ("ui-", "stub-"), f"{name}: unnamespaced class {cls}")
+                self.assertTrue(cls.startswith(("ui-", "stub-")), f"{name}: unnamespaced class {cls}")
 
     def test_labels_target_existing_controls(self):
         for name in ("examples/coordinates.html", "contract/v1/example.html"):
@@ -6865,7 +6865,7 @@ class EmbeddedModulesTests(unittest.TestCase):
 
 
 # ═══ 🔤 font ══════════════════════════════════════════════════════════════════════════════════════════════
-# Typography is shared: --ui-font (Meiryo first) for text, --ui-font-mono for code, the same stack for Plotly.
+# Typography is shared: --ui-font (Meiryo first) for text and --ui-font-mono for code.
 
 def read(*parts):
     return pysaiyanweboo.css_source("/".join(parts))
@@ -6875,19 +6875,15 @@ def token(name):
     return re.search(rf"--{name}:([^;}}]+)", read("tokens.css")).group(1)
 
 
-def figure_layout(fragment):
-    return json.loads(re.search(r"var s=(\{.*?\});var el=", fragment, re.S).group(1))["layout"]
-
-
 class FontTests(unittest.TestCase):
     def test_token_matches_the_python_constant_and_puts_meiryo_first(self):
         self.assertEqual(token("ui-font").replace(" ", ""), pysaiyanweboo.UI_FONT.replace(" ", ""))
-        self.assertStartsWith(pysaiyanweboo.UI_FONT, "Meiryo")
+        self.assertTrue(pysaiyanweboo.UI_FONT.startswith("Meiryo"))
         self.assertEqual(pysaiyanweboo._PPTX_DEFAULT_FONT, pysaiyanweboo.UI_FONT.split(",")[0])
         # 🔤 Browser modules that cannot read the CSS token write the stack out; every copy is UI_FONT itself.
         # (The studio text and heatmap label stacks are pinned by tests/fixtures/studio_golden.json instead.)
         source = Path(pysaiyanweboo.__file__).read_text(encoding="utf-8")
-        for copy in ('const FONT = "%s"', 'font: {family: "%s", ...figure.layout?.font', "font:1.15rem %s}"):
+        for copy in ('const FONT = "%s"', "font:1.15rem %s}"):
             self.assertIn(copy % pysaiyanweboo.UI_FONT, source)
 
     def test_base_follows_the_tokens_and_no_stylesheet_hardcodes_a_face(self):
@@ -6899,21 +6895,6 @@ class FontTests(unittest.TestCase):
             self.assertNotIn("system-ui", text, name)
             if name.startswith("themes/"):
                 self.assertNotIn("font-family", text, f"{name}: themes follow the tokens")
-
-    def test_plotly_figure_defaults_the_family_and_keeps_the_figures_own_font(self):
-        spec = {"data": [], "layout": {"title": {"text": "t"}}}
-        self.assertEqual(figure_layout(plotly_figure(spec))["font"], {"family": pysaiyanweboo.UI_FONT})
-        self.assertNotIn("font", spec["layout"])  # the caller's spec is not changed
-
-        own = {"data": [], "layout": {"font": {"size": 11, "color": "#123"}}}
-        self.assertEqual(figure_layout(plotly_figure(own))["font"], {"family": pysaiyanweboo.UI_FONT, "size": 11, "color": "#123"})
-
-        own_family = {"data": [], "layout": {"font": {"family": "Arial"}}}
-        self.assertEqual(figure_layout(plotly_figure(own_family))["font"], {"family": "Arial"})
-
-        with self.assertRaisesRegex(ValueError, "font must be a mapping"):
-            plotly_figure({"data": [], "layout": {"font": "Arial"}})
-
 
 # ═══ 🧩 components ════════════════════════════════════════════════════════════════════════════════════════
 # COMPONENTS: one name gives a component's HTML, stylesheet and module from Python, here and in a repository that vendors pysaiyanweboo.py.
@@ -6954,7 +6935,8 @@ def args_for(name):
             "journal": (({"id": "j", "fields": [{"name": "at", "label": "📅", "kind": "datetime"}, {"name": "what", "label": "📝", "kind": "text"}]},), {}),
             "study": (({"id": "test", "questions": [{"question": "2+2?", "choices": ["3", "4"], "answer": 1, "explain": "2+2=4"}]},), {}),
             "rows": ((["Alpha", "Beta"],), {"label": "Layers"}),
-            "pylab": ((), {"sources": "python.json", "module": "lab", "pyodide": "https://cdn.jsdelivr.net/npm/pyodide@314.0.8/full/"})}.get(name, ((), {}))
+            "pylab": ((), {"sources": "python.json", "module": "lab", "pyodide": "https://cdn.jsdelivr.net/npm/pyodide@314.0.8/full/",
+                            "renderer": "./renderer.mjs"})}.get(name, ((), {}))
 
 
 @pytest.mark.parametrize("name", sorted(ui.COMPONENTS))
@@ -10518,7 +10500,7 @@ class RunbookBlockTests(unittest.TestCase):
             with self.subTest(step=key):
                 self.assertEqual(step["ran"]["exit"], exit_code)
                 self.assertIs(step["ran"].get("stdout_matches"), matches)
-        self.assertStartsWith(results[0]["ran"]["output"], "…")
+        self.assertTrue(results[0]["ran"]["output"].startswith("…"))
         self.assertIn("❌ Shell · mismatch · exit 0 · stdout mismatch", log.getvalue())
         self.assertIn("❌ exit 0 · 標準出力が期待値と不一致", ui.page_document(ran))
 
@@ -10914,7 +10896,8 @@ def test_formatlab_is_one_component_with_its_clis_beside_it():
     assert f"FORMATLAB_STATES={json.dumps(list(ui.FORMATLAB_STATES), ensure_ascii=False)}" in js and json.dumps(ui.FORMAT_NAMES, ensure_ascii=False) in js
 
 
-PYLAB = {"sources": "../media/flow/python.json", "module": "flow_lab", "pyodide": "https://cdn.jsdelivr.net/npm/pyodide@314.0.8/full/"}
+PYLAB = {"sources": "../media/flow/python.json", "module": "flow_lab", "pyodide": "https://cdn.jsdelivr.net/npm/pyodide@314.0.8/full/",
+         "renderer": "../vendor/plotly.min.mjs"}
 
 
 def test_pylab_is_one_component_its_config_says_what_to_run():
@@ -10924,10 +10907,10 @@ def test_pylab_is_one_component_its_config_says_what_to_run():
     page = ui.component_document("pylab", presets=presets, accept=".ttl,text/turtle", **PYLAB)
     assert parts["html"] in page and parts["js"] in page and "<title>🐍 Python の実験台</title>" in page and parts["css"] == ui.css_source("pylab.css")
     assert "export function workerClient" in parts["js"] and "export function bindPylab" in parts["js"]
-    assert "bindPylab(root, {pythonRoom});" in parts["js"] and "PYLAB_ROOM" not in parts["js"]   # 🐍 the shared room
+    assert "bindPylab(root, {pythonRoom, startTask});" in parts["js"] and "PYLAB_ROOM" not in parts["js"]   # 🐍 the shared room and cancellation
     assert "input.min = min" in parts["js"] and "input.max = max" in parts["js"] and "reportValidity()" in parts["js"]   # 🎚 a knob's range
     raw = re.search(r'<script type="application/json" data-pylab-config>(.*?)</script>', parts["html"], re.S).group(1)
-    assert "</script> ." not in raw and json.loads(raw) == {**PYLAB, "plotly": ui.PLOTLY_JS_URL, "presets": presets, "interval": 1000}
+    assert "</script> ." not in raw and json.loads(raw) == {**PYLAB, "renderer_options": {}, "presets": presets, "interval": 1000}
     assert 'aria-busy="true"' in parts["html"] and 'accept=".ttl,text/turtle"' in parts["html"] and ' id="' not in parts["html"]
     for action in ("run", "step", "reset", "pick", "stimulate", "dims", "load"):
         assert f"data-pylab-{action} disabled" in parts["html"].replace(' aria-pressed="false"', "")   # ⏳ until the module answered
@@ -10938,7 +10921,8 @@ def test_pylab_is_one_component_its_config_says_what_to_run():
     assert "<h2" not in ui.pylab_html(title="", **PYLAB)                                     # the page around it names the lab
     for bad in ({"module": "flow-lab"}, {"pyodide": "http://x.test/py/"}, {"pyodide": "https://x.test/py"}, {"sources": "javascript:1"},
                 {"actions": ("run", "run")}, {"actions": ("fly",)}, {"interval_ms": 50}, {"presets": [{"label": "", "text": "x"}]},
-                {"presets": [{"label": "a"}]}):
+                {"presets": [{"label": "a"}]}, {"renderer": "javascript:1"}, {"renderer_options": []},
+                {"renderer_options": {"invalid": float("nan")}}):
         with pytest.raises(ValueError):
             ui.pylab_html(**{**PYLAB, **bad})
 
@@ -10963,13 +10947,13 @@ def test_pylab_draws_its_displays_and_knobs_on_one_grid():
 
 
 def test_pylab_can_import_its_worker_client():
-    args = {"sources": "python.json", "module": "lab", "pyodide": "https://cdn.jsdelivr.net/pyodide/"}
+    args = {"sources": "python.json", "module": "lab", "pyodide": "https://cdn.jsdelivr.net/pyodide/", "renderer": "./renderer.mjs"}
     inline = ui.component_parts("pylab", **args)
     hosted = ui.component_parts("pylab", module_base="./vendor/ui", **args)
     assert hosted["html"] == inline["html"]
     assert hosted["css"] == inline["css"]
     assert inline["js"].startswith(ui.js_source("async-task.js"))
-    assert hosted["js"] == ('import {pythonRoom} from "./vendor/ui/js/async-task.js";\n'
+    assert hosted["js"] == ('import {pythonRoom, startTask} from "./vendor/ui/js/async-task.js";\n'
                             + inline["js"][len(ui.js_source("async-task.js")):])
     assert ui.component_parts("coordinates", module_base="./vendor/ui") == ui.component_parts("coordinates")
 

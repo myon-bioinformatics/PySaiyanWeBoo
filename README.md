@@ -388,8 +388,7 @@ Typography is shared, not per theme: `--ui-font` (Meiryo, メイリオ, then `sa
 `--ui-font-mono` for `pre`, `code`, `kbd` and `samp`. The code rule is `!important` so it also wins over
 an adapted page's own `pre, code { font-family: inherit }`. No font file is bundled (Meiryo cannot be
 redistributed), so systems without it, such as macOS, iOS and Linux, fall back to their `sans-serif`.
-`plotly_figure` defaults `layout.font.family` to `pysaiyanweboo.UI_FONT`, the same stack; a figure's own
-`layout.font` keys win. PPTX output already defaults to `Meiryo`.
+Callers can use `pysaiyanweboo.UI_FONT` for figure layout fonts. PPTX output defaults to `Meiryo`.
 
 The alternate-theme example page is `example_pages()["examples/github-like.html"]`; CI writes the example pages
 with `python -S pysaiyanweboo.py --site build/site` and captures desktop/mobile screenshots of them.
@@ -779,7 +778,7 @@ value:
 This renders the fraction with numerator `x₁` and denominator `2` as native
 MathML. Python can pass the same data directly to
 `pswlib.mathml.formula({"frac": [{"sub": ["x", 1]}, 2]})`.
-The build-time source definition is owned by [MAKIMONO](https://github.com/myon-bioinformatics/MAKIMONO/blob/c8886b2293a46042e7be99d9bd514e9e51d85063/src/makimono/render_sources.json). Markdown's `toon_fence_renderer` owns the structured envelope, bounds and dispatch; PSWB supplies selected HTML callbacks and embeds the completed HTML.
+The build-time source definition is owned by [MAKIMONO](https://github.com/myon-bioinformatics/MAKIMONO/blob/217aa93c024b94bdcb446226437a781dc423868b/makimonolib/render_sources.json). Markdown's `toon_fence_renderer` owns the structured envelope, bounds and dispatch; PSWB supplies selected HTML callbacks and embeds the completed HTML.
 
 Build headings, tables, disclosures and fences with Markdown's `section`,
 `table`, `details` and `code_block`. For explicitly trusted authored layouts,
@@ -992,15 +991,10 @@ CDN dependencies stay a deliberate consumer choice. Local module `scripts=` and
 scripts with `remote_scripts()` and `render_document(remote_scripts=...)`. See
 [docs/lightweight-js.md](docs/lightweight-js.md).
 
-Plotly charts from a figure JSON spec (no Python `plotly` package):
-
-```sh
-python -S -c 'from pysaiyanweboo import plotly_figure, render_document, remote_scripts; spec={"data":[{"type":"bar","y":[1,2,3]}]}; print(render_document(trusted_html=plotly_figure(spec), remote_scripts=remote_scripts("plotly.js")))' > chart.html
-```
-
-`plotly_figure()` emits the graph div and a trusted inline `Plotly.newPlot`
-initializer; `remote_scripts("plotly.js")` links the unpinned plotly.js CDN URL
-from the explicit allowlist.
+Plotly figure JSON is mounted through the existing `pswlib.browser.mount_html()`
+and MAKIMONO's `renderFigure` export. The caller supplies the local module path,
+figure dimensions, fonts and configuration; PSWB only composes the HTML and
+module call. See the [figure mounting example](docs/lightweight-js.md#figure-json-with-caller-supplied-browser-modules).
 
 Browser `.pptx` download from a JSON slide spec (no `python-pptx`, no Office
 XML in Python). `pptxgenjs` is the pinned PptxGenJS 4.0.1 bundle with SRI.
@@ -1056,7 +1050,10 @@ from Node, `require("./vendor/py_launch.cjs").run("vendor/pysaiyanweboo.py", ["-
 📜 the definition (typed or 📂 a file), ▶️ ⏭ 🔄 🎲 ⚡ 🧊 (`actions` picks them), 📊 one display per item that says what it holds (`[value, label, shown]`) and 🎛 one input per knob,
 both on one grid of equal cells (a case with more tanks or pipes adds cells, not a layout). Calls go one at a time (`aria-busy` while any
 waits); ▶️ does not tick while the lab is hidden. The module is the lab (github.io's 🌊 flow lab: FFSS's engine with DRAgoWing's figures):
-`component_parts("pylab", sources="python.json", module="flow_lab", pyodide="https://cdn.jsdelivr.net/npm/pyodide@…/full/", presets=[…])`.
+`component_parts("pylab", sources="python.json", module="flow_lab", pyodide="https://cdn.jsdelivr.net/npm/pyodide@…/full/", renderer="./vendor/plotly.min.mjs", renderer_options={"inheritTheme": True}, presets=[…])`.
+The caller serves the MAKIMONO-built renderer and chooses its options. PSWB passes each figure and the same JSON options to the module's
+`renderFigure(root, figure, options)` export. It has no Plotly CDN URL, classic script loader, global runtime or library-specific layout adapter.
+The existing task boundary cancels pending imports and rendering when the page is left; late work cannot replace the next experiment's nodes.
 
 💬 `chat` is a log of bubbles, a box that sends on Enter (Shift+Enter: a new line; never while an IME composes), chips that send their text and 😀＋ emoji
 reactions on every bubble. The answer is the page's own: `pswbChat.bindChat(document, {respond})[0]` gives the controller (`say`, `bubble`, `ready`,

@@ -1,6 +1,6 @@
 """📄 Pages in Chromium (required contract): python tests/integration/pages_browser.py -v
 
-Controls, layout presets, the route table, the source panel and a jsDelivr Plotly smoke (the unit side: tests/test_pages.py, tests/test_media.py)."""
+Controls, layout presets, the route table, the source panel and MAKIMONO's Plotly ES module (the unit side: tests/test_pages.py, tests/test_media.py)."""
 
 import atexit
 import base64
@@ -1270,14 +1270,14 @@ class RunbookBrowserTests(unittest.TestCase):
                                "knobs": [{"index": i, "label": f"管{i}→{i + 1} rate" + (" と長い名前の管" * (i % 3)), "value": i + 1} for i in range(pipes)]}, ensure_ascii=False)
         cases = {"small": answer(3, 2), "large": answer(8, 13)}
         stand_in = ("const cases = " + json.dumps(cases, ensure_ascii=False) + """; let last = null;
-            globalThis.Plotly = {react(el, data) { el.data = data; }};
             globalThis.Worker = class { constructor() { this.l = {}; } addEventListener(t, f) { (this.l[t] ??= []).push(f); }
               removeEventListener() {} terminate() {}
               postMessage([n, name, args]) { const reply = name === "boot" ? "ok" : name === "load" ? (last = cases[args[0]]) : last;
                 setTimeout(() => (this.l.message || []).forEach(f => f({data: [n, null, reply]})), 0); } };""")
         page_html = ui.component_document("pylab", sources="python.json", module="lab", pyodide="https://cdn.jsdelivr.net/pyodide/",
+                                          renderer="./renderer.mjs",
                                           presets=[{"label": "🧪 small", "text": "small"}, {"label": "🧪 large", "text": "large"}])
-        server, origin = serve_pages({'lab.html': page_html})
+        server, origin = serve_pages({'lab.html': page_html, 'renderer.mjs': 'export function renderFigure() {}'})
         read = """() => Object.fromEntries(["gauges", "knobs"].map(k => [k, [...document.querySelectorAll(`[data-pylab-${k}] > *`)]
             .map(e => { const r = e.getBoundingClientRect(); return [r.left, r.width, e.innerText.replace(/\\s+/g, " "), r.top,
               e.lastElementChild.getBoundingClientRect().top]; })]))"""
@@ -1321,11 +1321,14 @@ class RunbookBrowserTests(unittest.TestCase):
 class PylabRecoveryBrowserTests(unittest.TestCase):
     """Public pylab and a real module Worker, Pyodide and Plotly: failed startup stays stopped until 「適用」.
 
-    CHAT_MIRROR uses Portfolio's existing mirror layout (pyodide/* and plotly/plotly.min.js); without it the same
-    runtime assets come from jsDelivr. No Worker, Python function or plot renderer is replaced with a stand-in.
+    CHAT_MIRROR supplies Portfolio's existing Pyodide mirror. The existing workflow builds MAKIMONO's pinned renderer
+    once into build/browser-modules; every test serves those exact bytes. No Worker, Python function or renderer is simulated.
     """
 
     RUNTIME = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/'
+    RENDERER = ROOT / 'build/browser-modules/plotly.min.mjs'
+    RENDERER_OPTIONS = {'inheritTheme': True, 'layout': {'autosize': True, 'margin': {'t': 48, 'l': 48, 'r': 16, 'b': 40}},
+                        'config': {'responsive': True, 'displaylogo': False}}
     LAB = '''import json
 
 ticks = 0
@@ -1364,7 +1367,9 @@ def tick(amount=1):
         root = Path(temporary.name)
         definition = 'invalid' if fault == 'load' else 'valid'
         document = ui.component_document('pylab', sources='python.json', module='lab', pyodide=self.RUNTIME,
+                                         renderer='./plotly.min.mjs', renderer_options=self.RENDERER_OPTIONS,
                                          presets=[{'label': 'Recovery', 'text': definition}])
+        shutil.copyfile(self.RENDERER, root / 'plotly.min.mjs')
         (root / 'lab.html').write_text(document, encoding='utf-8')
         (root / 'python.json').write_text(json.dumps({'lab.py': self.LAB if lab_source is None else lab_source}), encoding='utf-8')
         server, origin = serve_directory(root)
@@ -1373,16 +1378,16 @@ def tick(amount=1):
         context = self.browser.new_context(viewport={'width': 640, 'height': 960})
         self.addCleanup(context.close)
         mirror = Path(os.environ['CHAT_MIRROR']) if os.environ.get('CHAT_MIRROR') else None
-        requests = {'plotly': 0, 'pyodide': 0}
+        requests = {'renderer': 0, 'pyodide': 0}
         types = {'.mjs': 'text/javascript', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json'}
 
         def asset(route):
             url = route.request.url
-            if url == ui.PLOTLY_JS_URL:
-                requests['plotly'] += 1
-                if fault == 'plotly' and requests['plotly'] == 1:
+            if url.split('?')[0] == origin + '/plotly.min.mjs':
+                requests['renderer'] += 1
+                if fault == 'renderer' and requests['renderer'] == 1:
                     return route.abort('failed')
-                relative = Path('plotly/plotly.min.js')
+                return route.continue_()
             elif url.startswith(self.RUNTIME):
                 name = url.removeprefix(self.RUNTIME).split('?')[0]
                 if name == 'pyodide.mjs':
@@ -1390,6 +1395,8 @@ def tick(amount=1):
                     if fault == 'boot' and requests['pyodide'] == 1:
                         return route.abort('failed')
                 relative = Path('pyodide') / name
+            elif url.startswith(origin + '/'):
+                return route.continue_()
             else:
                 return route.abort('blockedbyclient')
             if mirror:
@@ -1397,7 +1404,7 @@ def tick(amount=1):
                                      headers={'Access-Control-Allow-Origin': '*'})
             return route.continue_()
 
-        context.route('https://**/*', asset)
+        context.route('**/*', asset)
         page = context.new_page()
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
@@ -1416,31 +1423,31 @@ def tick(amount=1):
         page.wait_for_selector('[data-ui-pylab][data-pylab-ready]', state='attached', timeout=60_000)
         expect(page.locator('[data-pylab-status]')).to_have_text('tick 0: valid')
         expect(page.locator('[data-pylab-figures] .point')).to_have_count(1)
-        self.assertRegex(page.evaluate('Plotly.version'), r'^\d+\.\d+\.\d+')
+        self.assertEqual(page.evaluate('typeof globalThis.Plotly'), 'undefined')
         page.locator('[data-pylab-step]').click()
         expect(page.locator('[data-pylab-status]')).to_have_text('tick 1: valid')
         self.assertEqual(page.locator('[data-pylab-figures] > div').evaluate('el => el.data[0].y'), [1])
         expect(page.locator('[data-ui-pylab]')).to_have_attribute('aria-busy', 'false')
 
-    def test_plotly_initial_request_failure_retries_on_explicit_apply(self):
-        page, requests = self.lab_page('plotly')
-        expect(page.locator('[data-pylab-status]')).to_contain_text('plotly.js')
+    def test_renderer_initial_request_failure_retries_on_explicit_apply(self):
+        page, requests = self.lab_page('renderer')
+        expect(page.locator('[data-pylab-status]')).to_contain_text('「適用」')
         self.assertEqual(page.evaluate('typeof Plotly'), 'undefined')
         self.apply_and_tick(page)
-        self.assertEqual(requests, {'plotly': 2, 'pyodide': 1})
+        self.assertEqual(requests, {'renderer': 2, 'pyodide': 1})
 
     def test_python_boot_failure_retries_on_explicit_apply(self):
         page, requests = self.lab_page('boot')
         expect(page.locator('[data-pylab-status]')).to_contain_text('「適用」')
         self.apply_and_tick(page)
-        self.assertEqual(requests, {'plotly': 1, 'pyodide': 2})
+        self.assertEqual(requests, {'renderer': 1, 'pyodide': 2})
 
     def test_python_load_failure_requires_a_valid_definition_and_explicit_apply(self):
         page, requests = self.lab_page('load')
         expect(page.locator('[data-pylab-status]')).to_contain_text('initial definition rejected')
         page.locator('[data-pylab-text]').fill('valid')
         self.apply_and_tick(page)
-        self.assertEqual(requests, {'plotly': 1, 'pyodide': 2})
+        self.assertEqual(requests, {'renderer': 1, 'pyodide': 2})
 
 
     def test_range_knob_commits_and_rejects_via_real_worker(self):
@@ -1467,7 +1474,7 @@ def retune(index, value):
         page.locator('[data-pylab-load]').click()
         page.wait_for_selector('[data-ui-pylab][data-pylab-ready]', state='attached', timeout=60_000)
         recovered_requests = requests.copy()
-        self.assertEqual(recovered_requests, {'plotly': 1, 'pyodide': 2})
+        self.assertEqual(recovered_requests, {'renderer': 1, 'pyodide': 2})
         slider = page.locator('[data-pylab-knobs] input[type=range]')
         readout = page.locator('[data-pylab-range-value]')
         expect(slider).to_have_value('0.5')
@@ -12585,60 +12592,46 @@ class SourcePanelBrowserTests(unittest.TestCase):
                 server.thread.join()
 
 
-# ═══ 📈 plotly (jsDelivr) ═════════════════════════════════════════════════════════════════════════════════
-# Chromium smoke: jsDelivr plotly.js loads and renders a figure spec.
+# ═══ 📈 Plotly ES module supplied by MAKIMONO ═══════════════════════════════════════════════════════════
+# The existing HTML mount calls the canonical renderer; browser observations stay in BTK.
 
 class PlotlyBrowserTests(unittest.TestCase):
-    TITLE = 'jsDelivr Plotly 日本語ABC123'
+    TITLE = 'MAKIMONO Plotly 日本語ABC123'
     X_LABELS = ['申請A01', '審査B02']
 
     @classmethod
     def setUpClass(cls):
-        # Fetch the classic runtime only for this existing browser contract.
-        # Reuse the reviewed MAKIMONO source declaration and gh_identity gate;
-        # PSWB's runtime does not acquire third-party libraries.
-        from scripts import ci_checks
-        from scripts.pswb_support import cli_args
-
-        identity = cli_args.load_vendored(
-            "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py")
-        pin, = [row for row in ci_checks.render_market_pins(identity)
-                if row[0] == "DRAgoWing" and row[2] == "dragowing.py"]
-        with tempfile.TemporaryDirectory(prefix="pswb-plotly-provider-") as directory:
-            sources = Path(directory)
-            ci_checks.stage_render_sources(sources, identity, pins=(pin,))
-            provider = cli_args.load_vendored(
-                "pswb_browser_dragowing", sources / pin[0] / pin[2])
-            if provider.PLOTLY_JS_URL != ui.PLOTLY_JS_URL:
-                raise ValueError("Plotly classic link differs from provider")
-            cls.raw = provider.verify_plotly_js(provider.fetch_plotly_js().encode("utf-8"))
-        cls.provider = {"repository": pin[0], "commit": pin[1], "blob": pin[3],
-                        "asset_sha256": hashlib.sha256(cls.raw).hexdigest()}
+        cls.raw = PylabRecoveryBrowserTests.RENDERER.read_bytes()
+        cls.provider = json.loads((ROOT / 'build/browser-modules/plotly.build.json').read_text(encoding='utf-8'))
+        if hashlib.sha256(cls.raw).hexdigest() != cls.provider['bundle']['sha256']:
+            raise ValueError('renderer differs from the canonical build receipt')
         cls.playwright = sync_playwright().start()
-        cls.browser = cls.playwright.chromium.launch()
+        cls.browser = ui.launch_chromium(cls.playwright)
 
     @classmethod
     def tearDownClass(cls):
         cls.browser.close()  # the shared driver stops at exit
 
     def page_for(self, raw, *, fail=False, width=1280, theme='github-like'):
+        from pswlib.browser import mount_html
+
         page = self.browser.new_page(viewport={'width': width, 'height': 600})
         self.addCleanup(page.close)
         ink = '#1f2328' if theme == 'github-like' else '#d1f7c4'
         spec = {'data': [{'type': 'scatter', 'x': [1, 2], 'y': [3, 4], 'mode': 'markers'}],
                 'layout': {'title': {'text': self.TITLE, 'font': {'size': 16}},
                            'width': min(400, width - 32), 'height': 300,
-                           'font': {'size': 14, 'color': ink},
+                           'font': {'family': ui.UI_FONT, 'size': 14, 'color': ink},
                            'paper_bgcolor': 'rgba(0,0,0,0)', 'plot_bgcolor': 'rgba(0,0,0,0)',
                            'margin': {'l': 50, 'r': 25, 't': 60, 'b': 50},
                            'xaxis': {'tickmode': 'array', 'tickvals': [1, 2], 'ticktext': self.X_LABELS}}}
-        document = ui.render_document(trusted_html=ui.plotly_figure(spec, height=None),
-                                      theme=theme, css=ui.core_css(theme),
-                                      remote_scripts=ui.remote_scripts('plotly.js'))
+        document = ui.render_document(trusted_html=mount_html('div', id='plot', module='./plotly.min.mjs',
+                                      entry='renderFigure', args=[spec], attrs={'class': 'ui-panel'}),
+                                      theme=theme, css=ui.core_css(theme))
         def serve(route):
             if route.request.url == 'https://plotly-test.invalid/':
                 route.fulfill(status=200, content_type='text/html', body=document)
-            elif route.request.url == ui.PLOTLY_JS_URL:
+            elif route.request.url == 'https://plotly-test.invalid/plotly.min.mjs':
                 if fail:
                     route.abort('failed')
                 else:
@@ -12650,12 +12643,7 @@ class PlotlyBrowserTests(unittest.TestCase):
         page.goto('https://plotly-test.invalid/', wait_until='load')
         return page
 
-    def test_script_tag_has_no_integrity(self):
-        tag = ui.remote_script_tag(ui.remote_scripts('plotly.js')[0])
-        self.assertNotIn('integrity=', tag)
-        self.assertNotRegex(ui.PLOTLY_JS_URL, r"@[0-9]")
-
-    def test_cdn_bundle_renders_json(self):
+    def test_canonical_module_renders_json_without_a_global(self):
         from btklib.svg_text import observe_svg_text
 
         evidence = Path('build/gradio-dom/plotly-svg-text.json')
@@ -12676,10 +12664,11 @@ class PlotlyBrowserTests(unittest.TestCase):
                     page = self.page_for(self.raw, width=width, theme=theme)
                     page.wait_for_selector('#plot .point')
                     page.evaluate('document.fonts.ready')
-                    version = page.evaluate('Plotly.version')
+                    version = page.evaluate('import("./plotly.min.mjs").then(module => module.default.version)')
                     case['plotly_version'] = version
                     self.assertIsInstance(version, str)
                     self.assertRegex(version, r'^\d+\.\d+\.\d+')
+                    self.assertEqual(page.evaluate('typeof globalThis.Plotly'), 'undefined')
                     self.assertEqual(page.locator('#plot .point').count(), 2)
                     self.assertEqual(page.locator('#plot .gtitle').text_content(), self.TITLE)
                     self.assertEqual(page.locator('#plot .xtick text').all_text_contents(), self.X_LABELS)
@@ -12745,7 +12734,7 @@ class PlotlyBrowserTests(unittest.TestCase):
         report['complete'] = len(report['cases']) == 4 and all(case['complete'] for case in report['cases'])
         save()
 
-    def test_cdn_failure_cannot_run_plotly(self):
+    def test_module_failure_cannot_draw_the_figure(self):
         page = self.page_for(self.raw, fail=True)
         self.assertEqual(page.evaluate('typeof Plotly'), 'undefined')
         self.assertEqual(page.locator('#plot svg').count(), 0)

@@ -2,14 +2,14 @@
 from support import node26, node_js, pytest
 
 
-@pytest.mark.parametrize("fault", ["boot", "boot-timeout", "boot-pagehide", "load", "plotly", "plotly-pagehide",
+@pytest.mark.parametrize("fault", ["boot", "boot-timeout", "boot-pagehide", "load", "renderer", "renderer-pagehide", "renderer-missing", "render", "render-pagehide", "render-view",
                                     "pagehide", "messageerror", "idle-messageerror", "idle-error", "timeout"])
 def test_pylab_recovers_only_after_explicit_load(fault):
     if not node26():
         pytest.skip("Node 26+ not available")
     node_js(r'''
 import assert from "node:assert/strict";
-import {pythonRoom} from "./js/async-task.js";
+import {pythonRoom, startTask} from "./js/async-task.js";
 import {bindPylab} from "./js/pylab.js";
 const fault = process.argv[2], events = new Map(), workers = [], urls = new Set(), intervals = new Set();
 const nativeTimeout = globalThis.setTimeout;
@@ -61,34 +61,55 @@ function element(id) {
 element("knobs").querySelectorAll = () => element("knobs").children.map(label => label.lastChild);
 const knob = () => element("knobs").lastChild.lastChild;
 const figureType = () => element("figures").lastChild.data[0].type;
-const cfg = {module: "lab", pyodide: "https://runtime.test/", sources: "sources.json", plotly: "plotly.js",
+const cfg = {module: "lab", pyodide: "https://runtime.test/", sources: "sources.json", renderer: "./modules/図.mjs?caller=1",
+  renderer_options: {layout: {font: {family: "Caller font"}}, config: {responsive: true}},
   presets: [{label: "water", text: "experiment"}, {label: "other", text: "other definition"}]};
 const root = {dataset: {}, attrs: {}, setAttribute(name, value) { this.attrs[name] = value; },
   querySelector: selector => selector === "[data-pylab-config]" ? {textContent: JSON.stringify(cfg)} : element(selector.match(/data-pylab-([^\]]+)/)[1])};
-const scripts = [], plotly = {react(el, data) { el.data = data; }};
-const plotlyFault = ["plotly", "plotly-pagehide"].includes(fault);
-globalThis.document = {hidden: false, createElement: control, head: {append(script) {
-  scripts.push(script);
-  if (scripts.length === 1 && fault === "plotly") script.onerror();
-  else if (scripts.length > 1) { globalThis.Plotly = plotly; script.onload(); }
-}}};
+const imports = [], importCache = new Map(), rendererFault = fault.startsWith("renderer");
+let finishRenderer, finishRender, drawCalls = 0;
+const renderer = {renderFigure(el, figure, options) {
+  assert.deepEqual(options, cfg.renderer_options, "caller-authored options reach the owning renderer unchanged");
+  if (++drawCalls === 1) {
+    if (fault === "render") return Promise.reject(new Error("render rejected"));
+    if (fault === "render-pagehide") return new Promise(resolve => { finishRender = () => {
+      el.data = [{type: "stale render"}]; resolve();
+    }; });
+  }
+  if (drawCalls === 2 && fault === "render-view") return Promise.reject(new Error("updated render rejected"));
+  el.data = figure.data;
+}};
+const loadRenderer = source => {
+  if (importCache.has(source)) return importCache.get(source);
+  imports.push(source);
+  let loaded = Promise.resolve(renderer);
+  if (imports.length === 1) {
+    if (fault === "renderer") loaded = Promise.reject(new Error("module request rejected"));
+    if (fault === "renderer-pagehide") loaded = new Promise(resolve => { finishRenderer = resolve; });
+    if (fault === "renderer-missing") loaded = Promise.resolve({});
+  }
+  importCache.set(source, loaded); // Native import() shares pending, rejected and fulfilled entries by URL.
+  return loaded;
+};
+globalThis.document = {hidden: false, createElement: control,
+  head: {append() { assert.fail("pylab must not inject classic scripts"); }}};
 globalThis.Option = class {};
-if (!plotlyFault) globalThis.Plotly = plotly;
-globalThis.getComputedStyle = () => ({color: "black"});
 globalThis.location = {href: "https://lab.test/"};
 const settled = () => new Promise(resolve => setImmediate(resolve));
-const lab = bindPylab(root, {pythonRoom, Worker}); await settled();
-if (["boot-pagehide", "plotly-pagehide"].includes(fault)) {
+const lab = bindPylab(root, {pythonRoom, startTask, Worker, loadRenderer}); await settled();
+if (["boot-pagehide", "renderer-pagehide", "render-pagehide"].includes(fault)) {
   events.get("pagehide")({persisted: true});
   await settled();
 }
 if (fault === "boot-timeout") await new Promise(resolve => nativeTimeout(resolve, 15));
 let finishFile, readingFile;
-if (!plotlyFault && !["boot", "boot-timeout", "boot-pagehide", "load"].includes(fault)) {
+if (!rendererFault && !["boot", "boot-timeout", "boot-pagehide", "load", "render", "render-pagehide"].includes(fault)) {
   assert.equal(root.dataset.pylabReady, "true");
   element("dims").click(); await settled();
-  assert.equal(figureType(), "scatter3d");
-  if (fault.startsWith("idle-")) {
+  if (fault !== "render-view") assert.equal(figureType(), "scatter3d");
+  if (fault === "render-view") {
+    assert.equal(root.dataset.pylabReady, undefined, "an unrendered updated result stops the experiment");
+  } else if (fault.startsWith("idle-")) {
     element("run").click();
     assert.equal(intervals.size, 1);
     workers[0].dispatchEvent(new Event(fault.slice(5)));
@@ -108,13 +129,12 @@ if (!plotlyFault && !["boot", "boot-timeout", "boot-pagehide", "load"].includes(
   assert.equal(workers[0].messages.some(data => data[1] === "reset"), false);
   assert.equal(knob().disabled, true);
 }
-const previousWorkers = plotlyFault ? 0 : 1;
+const previousWorkers = rendererFault ? 0 : 1;
 assert.equal(workers.length, previousWorkers, "queued operations must not create a worker after its state was lost");
-if (plotlyFault) {
-  assert.equal(scripts.length, 1);
-  assert.equal(scripts[0].removed, true);
-  assert.equal(scripts[0].onload, null);
-} else assert.equal(workers[0].terminated, 1);
+assert.equal(imports.length, 1);
+assert.equal(new URL(imports[0]).origin, "https://lab.test");
+assert.equal(new URL(imports[0]).searchParams.get("caller"), "1");
+if (!rendererFault) assert.equal(workers[0].terminated, 1);
 assert.equal(urls.size, 0);
 assert.equal(intervals.size, 0);
 assert.equal(root.dataset.pylabReady, undefined);
@@ -142,7 +162,12 @@ element("load").click();
 element("step").click(); // a user cannot advance while the replacement is loading
 await settled();
 assert.equal(workers.length, previousWorkers + 1);
-assert.equal(scripts.length, plotlyFault ? 2 : 0);
+assert.equal(imports.length, rendererFault ? 2 : 1);
+if (rendererFault)
+  assert.equal(new URL(imports[1]).searchParams.get("pylab_attempt"), "1", "interrupted/failed imports require a fresh URL");
+finishRenderer?.({renderFigure() { assert.fail("a cancelled import must not replace the current renderer"); }});
+finishRender?.();
+await settled();
 const replacement = workers.at(-1);
 assert.deepEqual(replacement.messages.map(data => data[1]), ["boot", "load"]);
 assert.deepEqual(replacement.messages[1][2], ["revised definition"]);
@@ -150,6 +175,7 @@ assert.equal(root.dataset.pylabReady, "true");
 assert.equal(element("status").textContent, "tick 0");
 assert.equal(element("dims").getAttribute("aria-pressed"), "false");
 assert.equal(figureType(), "scatter");
+assert.equal(typeof globalThis.Plotly, "undefined");
 assert.equal(knob().disabled, false);
 for (let i = 0; i < 3; i++) element("step").click();
 await settled();
