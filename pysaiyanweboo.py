@@ -10504,7 +10504,7 @@ def stamp_page_size(page: str) -> str:
 # ── 🧰 The chrome: the header and side of a page that is not a world ───────────────────────────────────────────────────────────────
 # 📟 a board (a title, a scrolling line, the clock HH:MM:SS, "in N min"), 🏠 back, ⭐ starred places of every page that shares the
 # chrome's id, ⚙️ (⏯️ stop the board, 🌐 every word it brings in eleven languages, 🎨 the colors), ☰ this page (itself, its sections, the rows it gives),
-# ⋯ this screen (⬆️ ⬇️) and the emoji a page adds, key → feature. The classes are those of the portfolio world's shell
+# ⋯ this screen (🔝 🔚 ↔️) and the emoji a page adds, key → feature. The classes are those of the portfolio world's shell
 # (ui-world-*), so a world and a tool page look alike. Nothing is sent; ⭐ and 🌐 are kept in this browser, under the chrome's id.
 CHROME_LANGS = (('ja', '日本語'), ('en', 'English'), ('fr', 'Français'), ('es', 'Español'), ('pt', 'Português'), ('ar', 'العربية'), ('zh', '中文'), ('ru', 'Русский'), ('id', 'Bahasa Indonesia'), ('de', 'Deutsch'), ('sw', 'Kiswahili'))
 _CHROME_WORDS = {
@@ -10518,6 +10518,7 @@ _CHROME_WORDS = {
     "star": ("お気に入り", "Favorite", "Favori", "Favorito", "Favorito", "مفضلة", "收藏", "В избранное", "Favorit", "Favorit", "Pendwa"),
     "up": ("上へ", "Up", "Haut", "Arriba", "Cima", "أعلى", "上", "Вверх", "Atas", "Hoch", "Juu"),
     "down": ("下へ", "Down", "Bas", "Abajo", "Baixo", "أسفل", "下", "Вниз", "Bawah", "Runter", "Chini"),
+    "scroll-region": ("横スクロール領域へ", "Go to horizontal scroll region", "Aller à la zone de défilement horizontal", "Ir a la zona de desplazamiento horizontal", "Ir à área de rolagem horizontal", "انتقل إلى منطقة التمرير الأفقي", "转到横向滚动区域", "Перейти к области горизонтальной прокрутки", "Ke area gulir horizontal", "Zum horizontalen Scrollbereich", "Nenda kwenye eneo la kusogeza kwa mlalo"),
     "close": ("閉じる", "Close", "Fermer", "Cerrar", "Fechar", "إغلاق", "关闭", "Закрыть", "Tutup", "Schließen", "Funga"),
     "theme": ("配色", "Colors", "Couleurs", "Colores", "Cores", "الألوان", "颜色", "Цвета", "Warna", "Farben", "Rangi"),
     "own": ("このページの色", "This page's own", "Couleurs de la page", "Colores de la página", "Cores da página", "ألوان الصفحة", "页面自带的颜色", "Цвета страницы", "Warna halaman ini", "Farben der Seite", "Rangi za ukurasa"),
@@ -11027,7 +11028,8 @@ def chrome_html(spec: Any = None) -> str:
     board, tools = chrome["board"], chrome["tools"]
     rows = "".join(f'<li><a href="{escape(p["href"], quote=True)}"><span class="ui-world-arrow" aria-hidden="true"></span>{escape(p["label"])}</a>'
                    f'<button type="button" class="ui-world-star" aria-pressed="false" {_chrome_said("star")}>☆</button></li>' for p in chrome["places"])
-    move = "".join(f'<button type="button" data-scroll="{to}" {_chrome_said(word)}>{glyph}</button>' for to, word, glyph in (("top", "up", "⬆️"), ("bottom", "down", "⬇️")))
+    move = "".join(f'<button type="button" data-scroll="{to}" {_chrome_said(word)}>{glyph}</button>' for to, word, glyph in (("top", "up", "🔝"), ("bottom", "down", "🔚")))
+    move += f'<button type="button" data-scroll-region hidden {_chrome_said("scroll-region")}>↔️</button>'
     marks = {"modern": "⬛", "github-like": "⬜", **{name: "⬛" if _luminance(tokens["--ui-bg"]) < 0.18 else "⬜" for name, tokens in theme_palettes().items()}}
     settings = ((f'<button type="button" class="ui-world-pause" aria-pressed="false" data-pause="⏯️" data-resume="▶️" {_chrome_said("pause")}>⏯️</button>' if board else "") +
                 f'<label class="ui-world-lang">🌐 <select data-lang {_chrome_said("language")}>' +
@@ -22552,7 +22554,7 @@ _JS["chrome.js"] = (shell_js() +
                     re.search(r"^const KANA=.*?(?=^function layoutBits)", _JS["records.js"], re.M | re.S)[0].replace("export function ", "function ") + r"""// 🧰 The chrome of a tool page: the board, the menus and 🌐 of a world's shell, with no map.
 // ☰ is this page — on a screen of views, the view that shows: itself (📍), its sections (the h2 of <main>) and the rows it gave, each with a ☆. ⭐ lists the starred places of
 // every page sharing the chrome's id (a place is its path and fragment on this site), so they follow you from tool to tool, as 🌐
-// does. ⏯️ stops the board; ⋯ moves this screen to its top or its end. Nothing else is kept, and this module asks the network for nothing.
+// does. ⏯️ stops the board; ⋯ moves this screen to its top, end or nearest overflowing scroll_html region. Nothing else is kept or sent.
 export function bindChrome(root=document){return[...root.querySelectorAll('[data-ui-chrome]')].map(el=>{if(el.hasAttribute('data-js'))return el;el.dataset.js='';
  const shut=bindMenus(el),[load,save]=stored('ui-chrome:'+el.id),kept=load(),sel=el.querySelector('[data-lang]'),page=p=>p.replace(/index\.html$/,'');let lang=el.lang;
  if(el.dataset.words)addWords(JSON.parse(el.dataset.words),true);   // 🌐 the site's own names
@@ -22610,6 +22612,31 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
  document.addEventListener('ui-chrome-view',e=>host(e.detail?.name,e.detail?.root));
  el.querySelector('[data-ui-theme-switch]')?.addEventListener('change',tint);
  hide(document,el.dataset.replaces);host(null,document);   // the page itself is the view until a screen names one
+ // ↔️ Only offer a shortcut to a rendered, overflowing scroll_html region of the current view.
+ // The actual horizontal movement, arrows and keyboard controls remain owned by scroll.js.
+ const more=el.querySelector('[data-menu="more"]'),jump=more?.querySelector('[data-scroll-region]');
+ if(jump){
+  const nearest=()=>{
+   let best=null,distance=Infinity;
+   for(const n of (view||document).querySelectorAll('[data-ui-scroll="row"],[data-ui-scroll="table"]')){
+    if(el.contains(n)||n.closest('[hidden]')||!n.clientWidth||n.scrollWidth-n.clientWidth<=1||!n.getClientRects().length)continue;
+    const win=n.ownerDocument.defaultView;
+    if(win.getComputedStyle(n).visibility!=='visible')continue;
+    const rect=n.getBoundingClientRect(),gap=Math.max(0,-rect.bottom,rect.top-win.innerHeight);
+    if(gap<distance){best=n;distance=gap}
+   }
+   return best;
+  };
+  more.addEventListener('toggle',()=>{if(more.open)jump.hidden=!nearest()});
+  jump.addEventListener('click',()=>{
+   const target=nearest();
+   if(!target){jump.hidden=true;return}
+   shut();
+   if(!target.hasAttribute('tabindex'))target.tabIndex=0;
+   target.scrollIntoView({block:'nearest',inline:'nearest'});
+   target.focus({preventScroll:true});
+  });
+ }
  sel?.addEventListener('change',()=>{setLang(sel.value);save({lang})});
  el.addEventListener('change',e=>{const c=e.target.closest('[data-chrome-choice]');if(c)send(c,{key:c.dataset.chromeChoice,value:c.value})});   // a choice of the page's own (a notation, a layout)
  let here,title,pend='';const key=a=>a.origin===location.origin?page(a.pathname)+a.hash:a.href,

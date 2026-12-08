@@ -5828,6 +5828,56 @@ class ChromeBrowserTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+    def test_more_menu_links_to_an_overflowing_scroll_region_only(self):
+        wide = '<span style="display:inline-block;width:2000px;height:48px">Wide content</span>'
+        part = ui.component_parts('scroll', wide, label='Wide row', id='wide')
+        body = ('<main class="ui-page"><div hidden>' + ui.scroll_html(wide, label='Hidden row', id='hidden-row') + '</div>'
+                + ui.scroll_html('<span>Fits</span>', label='Short row', id='short-row')
+                + '<p style="min-height:900px">Spacer</p><div id="wide-host">' + part['html'] + '</div></main>')
+        built = ui.render_document(trusted_html=body + ui.module_script(part['js']), title='Scroll shortcut', css=ui.bundled_css())
+        built = ui.add_part(built, ui.component_parts('chrome'), at='top', scope='.ui-chrome')
+        server, origin = serve_pages({'scroll.html': built})
+        try:
+            with sync_playwright() as playwright:
+                engine = playwright.chromium.launch()
+                try:
+                    for width in (320, 1280):
+                        for theme in ('modern', 'github-like'):
+                            with self.subTest(width=width, theme=theme):
+                                page = engine.new_page(viewport={'width': width, 'height': 800})
+                                try:
+                                    page.goto(origin + '/scroll.html')
+                                    page.wait_for_selector('.ui-chrome[data-js]')
+                                    page.evaluate("t => document.body.dataset.uiTheme = t", theme)
+                                    page.wait_for_function("document.querySelector('#wide').closest('.ui-scroll-over') !== null")
+                                    menu = page.locator('.ui-chrome [data-menu="more"]')
+                                    jump = menu.locator('[data-scroll-region]')
+                                    page.evaluate("document.querySelector('#wide-host').hidden = true")
+                                    menu.locator('summary').click()
+                                    expect(jump).to_be_hidden()
+                                    menu.locator('summary').click()
+                                    page.evaluate("document.querySelector('#wide-host').hidden = false")
+                                    menu.locator('summary').click()
+                                    expect(menu.locator('[data-scroll="top"]')).to_have_text('🔝')
+                                    expect(menu.locator('[data-scroll="bottom"]')).to_have_text('🔚')
+                                    expect(jump).to_be_visible()
+                                    jump.click()
+                                    region = page.locator('#wide')
+                                    expect(region).to_be_focused()
+                                    expect(menu).not_to_have_attribute('open', '')
+                                    region.press('End')
+                                    self.assertGreater(region.evaluate('e => e.scrollLeft'), 0)
+                                    self.assertEqual(page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'), 0)
+                                    region.press('Home')
+                                    self.assertEqual(region.evaluate('e => e.scrollLeft'), 0)
+                                finally:
+                                    page.close()
+                finally:
+                    engine.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
     def test_the_chrome_and_the_doors_foot_follow_from_page_to_page(self):
         server, origin = serve_pages(self.pages())
         try:
