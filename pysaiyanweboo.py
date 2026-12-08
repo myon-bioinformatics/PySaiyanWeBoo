@@ -7,6 +7,7 @@ acquisition and ESM assembly belong to the reviewed MAKIMONO build.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 import argparse, ast, base64, binascii, colorsys, errno, hashlib, heapq, hmac, http.client, http.server, importlib.util, io, json, math, os, posixpath, random, re, shlex, shutil, struct, subprocess, sys, tempfile, time, unicodedata, urllib.error, urllib.request, xml.etree.ElementTree as ET, zlib
 from collections import Counter, defaultdict; from datetime import date, datetime, timezone; from decimal import Decimal; from html import escape, unescape; from html.parser import HTMLParser; from pathlib import Path; from typing import Any, Sequence; from urllib.parse import parse_qsl, quote, urlsplit, urlunsplit
 
@@ -1005,25 +1006,13 @@ SHARED_SCRIPT_NAMES = ("ui.js", "repository-diagnostics.js", "navigation.js", "c
 # sha384 covers the exact bytes of that jsDelivr URL (immutable npm version).
 _PPTXGENJS_URL = "https://cdn.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js"
 _PPTXGENJS_SRI = "sha384-qb0Xhi7LLYpvW1HCK6oMrmDLSY9sy7vwm6ZlV6KjtrlL9yg30+YN4neTwnmX+Kp8"
-# jsDelivr resolves plotly.js-dist-min to the latest npm release (not plotly-latest).
-PLOTLY_JS_URL = "https://cdn.jsdelivr.net/npm/plotly.js-dist-min/plotly.min.js"
-PLOTLY_JS_MAX_BYTES = 8 * 1024 * 1024
-
-
-def _plotly_initializer(div_id: str, spec_expression: str, config_expression: str) -> str:
-    """Build the initializer from caller-serialized JS expressions."""
-    identity = json.dumps(div_id, ensure_ascii=True).replace("<", "\\u003c")
-    return (
-        f'(function(){{var s={spec_expression};var el=document.getElementById({identity});'
-        f'if(el&&window.Plotly){{window.Plotly.newPlot(el,s.data,s.layout,{config_expression});}}}})();'
-    )
+_REMOTE_ASSET_MAX_BYTES = 8 * 1024 * 1024
 
 # Explicit HTTPS allowlist for opt-in remote classic scripts (not ES modules).
 REMOTE_SCRIPT_NAMES: dict[str, str] = {
-    "plotly.js": PLOTLY_JS_URL,
     "pptxgenjs": _PPTXGENJS_URL,
 }
-# Pinned remote entries carry Subresource Integrity; unpinned plotly.js does not.
+# Remote entries carry Subresource Integrity.
 REMOTE_SCRIPT_INTEGRITY: dict[str, str] = {
     _PPTXGENJS_URL: _PPTXGENJS_SRI,
 }
@@ -1040,7 +1029,6 @@ _PPTX_DEFAULT_COLOR = "000000"
 # Meiryo is that face; メイリオ is the same family. Callers may override fontFace.
 _PPTX_DEFAULT_FONT = "Meiryo"
 # Same stack as the --ui-font token in css/tokens.css and every literal copy in the browser modules (tests/test_pages.py keeps them equal).
-# Plotly cannot read CSS variables, so plotly_figure supplies it as the default layout font family.
 UI_FONT = "Meiryo, メイリオ, sans-serif"
 _PPTX_DEFAULT_LINE_WIDTH = 1.25
 _PPTX_MIN_DISTANCE = 1e-6
@@ -1342,9 +1330,8 @@ def remote_scripts(*names: str) -> tuple[str, ...]:
 
     These are classic (non-module) scripts loaded from a remote origin. They are
     intentionally separate from ``shared_scripts()`` so remote execution stays an
-    explicit consumer choice. Callers own network access and CSP. Pinned entries
-    (for example pptxgenjs) are emitted with Subresource Integrity and anonymous
-    CORS; plotly.js is unpinned and has no integrity attribute.
+    explicit consumer choice. Callers own network access and CSP. Entries are
+    emitted with Subresource Integrity and anonymous CORS.
     """
     if not names:
         raise ValueError("names must not be empty")
@@ -1379,7 +1366,7 @@ def _parse_integrity(integrity: str) -> tuple[str, bytes]:
     return match.group(1), digest
 
 
-def verify_pinned_asset(raw: bytes, integrity: str, *, max_bytes: int = PLOTLY_JS_MAX_BYTES,
+def verify_pinned_asset(raw: bytes, integrity: str, *, max_bytes: int = _REMOTE_ASSET_MAX_BYTES,
                         label: str = "asset") -> bytes:
     """Return ``raw`` only if it matches ``integrity``; fail before any decoding, caching or execution.
 
@@ -1402,7 +1389,7 @@ def verify_pinned_asset(raw: bytes, integrity: str, *, max_bytes: int = PLOTLY_J
     return raw
 
 
-def fetch_pinned_asset(url: str, integrity: str, *, max_bytes: int = PLOTLY_JS_MAX_BYTES,
+def fetch_pinned_asset(url: str, integrity: str, *, max_bytes: int = _REMOTE_ASSET_MAX_BYTES,
                        timeout: float = 60.0, label: str | None = None) -> bytes:
     """Explicitly fetch fixed HTTPS bytes and verify them; never accept alternate or partial bytes.
 
@@ -1636,10 +1623,8 @@ def render_document(
     scripts allow only local paths, without query/fragment. ``remote_scripts``
     accepts only URLs returned by ``remote_scripts()`` (explicit HTTPS allowlist).
     Remote classic scripts are emitted in ``<head>`` so body inline initializers
-    can depend on them. Pinned allowlist entries include integrity and anonymous
-    CORS; plotly.js is unpinned without integrity. Callers own script contents,
-    imports and
-    serving without remote redirects.
+    can depend on them. Allowlist entries include integrity and anonymous CORS.
+    Callers own script contents, imports and serving without remote redirects.
     trusted_html is verbatim and may bypass these link checks (including via a
     base element); it must only contain caller-audited HTML. This is an HTML
     emitter, not a general HTML/CSS/JS sanitizer or provenance verifier.
@@ -5109,46 +5094,6 @@ def platform_name() -> str:
     return sys.platform
 
 
-def plotly_figure(
-    spec: dict,
-    *,
-    div_id: str = "plot",
-    height: int | None = 400,
-    width: int | None = None,
-    nonce: str | None = None,
-) -> str:
-    """Trusted HTML: a Plotly graph container plus an inline ``Plotly.newPlot`` call.
-
-    Pass a Plotly figure JSON object ``{"data": [...], "layout": {...}, "config": {...}}``.
-    Pair with ``remote_scripts("plotly.js")`` in ``render_document`` so plotly.js loads
-    from the documented CDN URL before this initializer runs. ``layout.font.family`` defaults
-    to ``UI_FONT`` (Meiryo first); any font keys the figure sets itself are kept.
-    """
-    if not isinstance(spec, dict):
-        raise ValueError("spec must be a mapping")
-    data = spec.get("data", [])
-    if not isinstance(data, list):
-        raise ValueError("spec data must be a list")
-    layout = dict(spec.get("layout") or {})
-    font = layout.get("font") or {}
-    if not isinstance(font, dict):
-        raise ValueError("spec layout font must be a mapping")
-    layout["font"] = {"family": UI_FONT, **font}  # the figure's own font keys win
-    config = dict(spec.get("config") or {})
-    if height is not None:
-        if isinstance(height, bool) or not isinstance(height, int) or height < 1:
-            raise ValueError("height must be a positive integer")
-        layout["height"] = height
-    if width is not None:
-        if isinstance(width, bool) or not isinstance(width, int) or width < 1:
-            raise ValueError("width must be a positive integer")
-        layout["width"] = width
-    identity = _element_id(div_id)
-    payload = json.dumps({"data": data, "layout": layout, "config": config}, ensure_ascii=True)
-    initializer = _plotly_initializer(identity, payload, "s.config")
-    return f'<div id="{identity}" class="ui-panel"></div>{classic_script(initializer, nonce=nonce)}'
-
-
 def _pptx_round(value: float) -> float:
     return round(float(value), 6)
 
@@ -8005,9 +7950,9 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "report": {"html": "report_html", "title": "Test report", "css": ("shared.css", "report.css",), "js": ("report.js",)},
     "formatlab": {"html": "formatlab_html", "title": "🗃️ 形式変換・検証", "css": ("formatlab.css", "tabs_css"), "js": ("formatlab.js",)},
     "pylab": {"html": "pylab_html", "title": "🐍 Python の実験台", "css": ("pylab.css",), "js": ("async-task.js", "pylab.js"),
-              "imports": {"async-task.js": ("pythonRoom",)},
+              "imports": {"async-task.js": ("pythonRoom", "startTask")},
               "mount": 'for (const root of document.querySelectorAll("[data-ui-pylab]:not([data-pylab-mounted])")) {'
-                       'bindPylab(root, {pythonRoom}); root.dataset.pylabMounted = "";}'},
+                       'bindPylab(root, {pythonRoom, startTask}); root.dataset.pylabMounted = "";}'},
     "journal": {"html": "journal_html", "css": ("journal.css",), "js": ("journal.js",)},
     "study": {"html": "study_html", "css": ("busy.css", "pager.css", "study_css"), "js": ("busy.js", "pager.js", "study.js")},
     "rows": {"html": "rows_html", "css": ("shared.css", "rows.css",), "js": ("rows.js",)},
@@ -13082,11 +13027,13 @@ if(typeof document!=="undefined"){const start=()=>{for(const root of document.qu
 
 # --- 🐍 Python lab: a Python module that Pyodide runs in a worker answers the page as JSON (Plotly figures, a status, items, knobs, the definition
 # text), and the page draws it. One part for every lab of the fleet (FFSS's 🌊 flow lab first); the module is the lab, this is only its desk.
-def pylab_html(*, sources: str, module: str, pyodide: str, presets: Sequence[Mapping[str, str]] = (), title: str = "🐍 Python の実験台",
-               plotly: str = PLOTLY_JS_URL, text_label: str = "📜 定義", item_label: str = "🎯", accept: str = "", interval_ms: int = 1000,
+def pylab_html(*, sources: str, module: str, pyodide: str, renderer: str, presets: Sequence[Mapping[str, str]] = (), title: str = "🐍 Python の実験台",
+               renderer_options: Mapping | None = None, text_label: str = "📜 定義", item_label: str = "🎯", accept: str = "", interval_ms: int = 1000,
                actions: Sequence[str] = ("run", "step", "reset", "pick", "stimulate", "dims")) -> str:
     """🐍 A Python lab as semantic HTML (pylab.js binds it, ``[data-ui-pylab]``). Pyodide runs ``module`` in a worker beside ``sources`` (the URL of
-    a JSON ``{file: text}``, relative to the page; a package's file as ``folder/file``), and every call answers the same JSON, which the page draws::
+    a JSON ``{file: text}``, relative to the page; a package's file as ``folder/file``). ``renderer`` names a caller-served ES module whose
+    ``renderFigure(root, figure, options)`` export draws each result. ``renderer_options`` is passed unchanged; the caller owns figure
+    layout and theme choices. MAKIMONO's delivered Plotly module implements this contract. Every call answers the same JSON::
 
         {"figures": [Plotly figure, …], "status": str, "details": str, "items": [[value, label], …], "focus": value,
          "knobs": [{"index": int, "label": str, "value": number, "min"?: number, "max"?: number}, …], "text": str}
@@ -13115,7 +13062,9 @@ def pylab_html(*, sources: str, module: str, pyodide: str, presets: Sequence[Map
         raise ValueError("module is a dotted Python name")
     if not (pyodide.startswith("https://") and pyodide.endswith("/")) or any(c.isspace() for c in pyodide):
         raise ValueError("pyodide is the HTTPS folder of pyodide.mjs, ending in /")
-    plotly = _spec_href(plotly)
+    renderer = _spec_href(renderer)
+    if renderer_options is not None and not isinstance(renderer_options, Mapping):
+        raise ValueError("renderer_options must be a mapping")
     sources = _spec_href(sources) if sources else ""
     known = ("run", "step", "reset", "pick", "stimulate", "dims")
     if len(set(actions)) != len(actions) or not set(actions) <= set(known):
@@ -13125,8 +13074,9 @@ def pylab_html(*, sources: str, module: str, pyodide: str, presets: Sequence[Map
     rows = [dict(p) for p in presets]
     if not all(set(p) == {"label", "text"} and all(isinstance(v, str) for v in p.values()) and p["label"] for p in rows):
         raise ValueError("a preset is {'label': str, 'text': str}")
-    config = json.dumps({"sources": sources, "module": module, "pyodide": pyodide, "plotly": plotly, "presets": rows,
-                         "interval": interval_ms}, ensure_ascii=False).replace("<", "\\u003c")
+    config = json.dumps({"sources": sources, "module": module, "pyodide": pyodide, "renderer": renderer,
+                         "renderer_options": dict(renderer_options or {}), "presets": rows,
+                         "interval": interval_ms}, ensure_ascii=False, allow_nan=False).replace("<", "\\u003c")
     button = {"run": "▶️ 開始", "step": "⏭ 1 進める", "reset": "🔄 初期化", "pick": "🎲 選ぶ", "stimulate": "⚡ 刺激", "dims": "🧊 3D"}
     buttons = "".join(f'<button class="ui-button" type="button" data-pylab-{a}' + (' aria-pressed="false"' if a == "dims" else "")
                       + f' disabled>{button[a]}</button>' for a in known if a in actions)
@@ -13159,34 +13109,13 @@ _CSS["pylab.css"] = ("@layer components{.ui-pylab{display:grid;gap:8px}.ui-pylab
 _JS["pylab.js"] = r"""/* PSWB pylab: 🐍 a Python module that Pyodide runs in a worker answers the page as JSON — Plotly figures, a status, details, items, knobs
 and the definition text — and the page draws it (pylab_html is the markup and the contract). Its Python room is async-task.js's pythonRoom. */
 export const pylabError = (error) => "⚠️ " + String(error?.message ?? error).trim().split("\n").pop();   // a Python traceback's last line
-export function bindPylab(root, {pythonRoom, Worker = globalThis.Worker} = {}) {
+export function bindPylab(root, {pythonRoom, startTask, Worker = globalThis.Worker, loadRenderer = source => import(source)} = {}) {
   const cfg = JSON.parse(root.querySelector("[data-pylab-config]").textContent);
   const $ = (name) => root.querySelector("[data-pylab-" + name + "]");
   // 🐍 the shared room: started by a load (📜 「適用」) only; lost between calls, the lab stops at once
   const room = pythonRoom({runtime: cfg.pyodide, sources: cfg.sources, module: cfg.module, Worker, onLost: (error) => restart(pylabError(error))});
-  let timer = null, queue = Promise.resolve(), waiting = 0, ready = false, generation = 0, knobValues = [], cancelPlotly = null;
+  let timer = null, queue = Promise.resolve(), waiting = 0, ready = false, generation = 0, knobValues = [], renderer, rendererTask, rendererAttempt = 0;
   const busy = () => root.setAttribute("aria-busy", String(waiting > 0));
-  function loadPlotly() {
-    return new Promise((resolve, reject) => {
-      const script = document.createElement("script");
-      const finish = (error) => {
-        cancelPlotly = null;
-        script.onload = script.onerror = null;
-        script.remove();
-        if (error) reject(error);
-        else resolve();
-      };
-      cancelPlotly = () => finish(new DOMException("Plotly loading stopped", "AbortError"));
-      script.onload = () => finish(globalThis.Plotly ? null : new Error("plotly.js"));
-      script.onerror = () => finish(new Error("plotly.js"));
-      script.src = cfg.plotly;
-      document.head.append(script);
-    });
-  }
-  const plot = (el, figure) => Plotly.react(el, figure.data, {...figure.layout, autosize: true, margin: {t: 48, l: 48, r: 16, b: 40},
-    paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)", font: {family: "Meiryo, メイリオ, sans-serif", ...figure.layout?.font, color: getComputedStyle(el).color},
-    xaxis: {...figure.layout?.xaxis, gridcolor: "rgba(128,128,128,.3)"}, yaxis: {...figure.layout?.yaxis, gridcolor: "rgba(128,128,128,.3)"}},
-    {responsive: true, displaylogo: false});                     // 🎨 the page's own ink on a clear ground (light and dark themes); Meiryo unless the figure names a family
   function rangeKnob(knob) {
     const {control = "number", index, label, min, max, step, value, unit = ""} = knob;
     if (control === "number") return false;
@@ -13211,14 +13140,16 @@ export function bindPylab(root, {pythonRoom, Worker = globalThis.Worker} = {}) {
       rangeReadout(field, input.value);
     }
   }
-  function show(json) {                                            // 🐍 every call answers the same JSON
+  async function show(json, turn) {                                // 🐍 every call answers the same JSON
     const v = JSON.parse(json), figures = $("figures"), item = $("item"), knobs = $("knobs"), gauges = $("gauges");
     // Native range inputs silently clamp/round invalid definitions. Reject the
     // provider response before updating any displayed data instead.
     const ranges = v.knobs.map(rangeKnob);
     while (figures.children.length < v.figures.length) figures.append(Object.assign(document.createElement("div"), {role: "img"}));
     while (figures.children.length > v.figures.length) figures.lastChild.remove();
-    v.figures.forEach((figure, i) => { figures.children[i].ariaLabel = figure.layout?.title?.text || "figure " + (i + 1); plot(figures.children[i], figure); });
+    await Promise.all(v.figures.map((figure, i) => { figures.children[i].ariaLabel = figure.layout?.title?.text || "figure " + (i + 1);
+      return renderer.renderFigure(figures.children[i], figure, cfg.renderer_options); }));
+    if (turn !== generation) return;
     $("status").textContent = v.status;
     $("details").textContent = v.details ?? "";
     if (typeof v.text === "string") $("text").value = v.text;
@@ -13279,19 +13210,31 @@ export function bindPylab(root, {pythonRoom, Worker = globalThis.Worker} = {}) {
       if (turn !== generation) return;
       if (name !== "load" && (!ready || !room.ready)) return restart();
       if (name === "load") {
-        if (!globalThis.Plotly) await loadPlotly();
+        if (!renderer) {
+          const source = new URL(cfg.renderer, globalThis.location.href);
+          if (rendererAttempt) source.searchParams.set("pylab_attempt", rendererAttempt);
+          rendererTask = startTask(() => loadRenderer(source.href));
+          const loaded = await rendererTask.promise;
+          if (turn !== generation) return;
+          if (typeof loaded.renderFigure !== "function") throw new TypeError("renderer must export renderFigure");
+          renderer = loaded;
+          rendererTask = null;
+        }
         if (turn !== generation) return;
         await room.boot();
       }
       if (turn !== generation) return;
       const result = await room.call(name, args);
       if (turn !== generation) return;
-      show(result);
+      rendererTask = startTask(() => show(result, turn));
+      await rendererTask.promise;
+      rendererTask = null;
+      if (turn !== generation) return;
       if (name === "load") setReady(true);
     }).catch((error) => {
       if (turn !== generation) return;
       stop();
-      if (!room.ready || !ready || name === "load") restart(pylabError(error));
+      if (rendererTask || !room.ready || !ready || name === "load") restart(pylabError(error));
       else {                                                       // 🎛 a refused value: the knobs show what the module still holds
         $("status").textContent = pylabError(error);
         knobValues.forEach((value, i) => { const field = $("knobs").children[i]; if (field?.lastChild) restoreKnob(field, value); });
@@ -13315,7 +13258,12 @@ export function bindPylab(root, {pythonRoom, Worker = globalThis.Worker} = {}) {
   }
   function restart(message = "⚠️ 実験が停止しました") {
     generation++;                                                // old queued actions never reach a new experiment
-    cancelPlotly?.();
+    if (rendererTask) {
+      rendererTask.cancel();
+      if (!renderer) rendererAttempt++;                         // interrupted/failed imports remain in the browser's module cache
+      rendererTask = null;
+      $("figures").replaceChildren();                            // late rendering can only touch detached nodes
+    }
     room.close();
     setReady(false);
     stop();
@@ -27570,7 +27518,7 @@ def main(argv: list[str] | None = None) -> int:
         "--with-remote-scripts",
         nargs="+",
         metavar="NAME",
-        help="opt-in HTTPS classic scripts from the documented allowlist (e.g. plotly.js, pptxgenjs)",
+        help="opt-in HTTPS classic scripts from the documented allowlist (pptxgenjs)",
     )
     parser.add_argument("--embed-ui", action="store_true", help="embed the built-in ui.js ES module")
     parser.add_argument("--module-mode", choices=("inline", "data"), default="inline", help="how --embed-ui carries the module (default %(default)s)")

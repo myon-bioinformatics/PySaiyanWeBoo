@@ -66,7 +66,7 @@ def fixture(repo):
     result = {}
     for n in cls.body:
         if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name):
-            if n.targets[0].id in {'RUNTIME', 'LAB'}:
+            if n.targets[0].id in {'RUNTIME', 'LAB', 'RENDERER_OPTIONS'}:
                 result[n.targets[0].id] = ast.literal_eval(n.value)
     return result
 
@@ -407,7 +407,10 @@ class Probe:
         website = self.output / 'fixture'
         website.mkdir(exist_ok=True)
         document = ui.component_document('pylab', sources='python.json', module='lab', pyodide=config['RUNTIME'],
+                                        renderer='./plotly.min.mjs', renderer_options=config['RENDERER_OPTIONS'],
                                         presets=[{'label': 'Recovery', 'text': 'valid'}], interval_ms=100)
+        renderer = self.args.repo / 'build/browser-modules/plotly.min.mjs'
+        (website / 'plotly.min.mjs').write_bytes(renderer.read_bytes())
         (website / 'lab.html').write_text(document, encoding='utf-8')
         # Version-scoped measurement only: public fixture behavior is unchanged.
         # A scalar copy of the real Emscripten heap length avoids holding a
@@ -430,14 +433,15 @@ def view(*args):
                                 'sha256': hashlib.sha256(p.read_bytes()).hexdigest()}
                                 for p in self.args.mirror.rglob('*') if p.is_file()} if self.args.mirror else {}
         self.result['runtime_url'] = config['RUNTIME']
+        self.result['renderer_sha256'] = hashlib.sha256(renderer.read_bytes()).hexdigest()
         self.result['fixture_original_sha256'] = hashlib.sha256(config['LAB'].encode()).hexdigest()
         self.result['wasm_measurement'] = 'Test-only view wrapper copies pyodide_js._module.HEAP8.buffer.byteLength to Worker global scalar; CDP returns it by value'
         requests = {}
         types = {'.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm'}
 
         def record_asset(url):
-            if url == ui.PLOTLY_JS_URL:
-                relative = Path('plotly/plotly.min.js')
+            if url.split('?')[0] == f'http://127.0.0.1:{server.server_port}/plotly.min.mjs':
+                relative = Path('plotly.min.mjs')
             elif url.startswith(config['RUNTIME']):
                 relative = Path('pyodide') / url.removeprefix(config['RUNTIME']).split('?')[0]
             else:
@@ -464,6 +468,8 @@ def view(*args):
                 context = browser.new_context(viewport={'width': 640, 'height': 960})
                 if self.args.mirror:
                     context.route('https://**/*', asset)
+                    context.on('request', lambda request: record_asset(request.url)
+                               if request.url.startswith('http://127.0.0.1:') else None)
                 else:
                     # Routing disables Chromium's HTTP cache. Keep ordinary CDN
                     # caching during a soak; count requests without retaining them.
@@ -474,7 +480,8 @@ def view(*args):
                 self.pcdp = context.new_cdp_session(self.page)
                 self.page.goto(f'http://127.0.0.1:{server.server_port}/lab.html')
                 self.ready()
-                self.result['plotly_version'] = self.page.evaluate('Plotly.version')
+                self.result['plotly_version'] = self.page.evaluate('import("./plotly.min.mjs").then(module => module.default.version)')
+                assert self.page.evaluate('typeof globalThis.Plotly') == 'undefined'
                 self.result['runtime_python'] = self.page.evaluate('__pswbRetention.python')
                 self.page.locator('details').filter(has=self.page.locator('[data-pylab-load]')).locator('summary').click()
                 for n in range(1, self.args.warmup + 1):

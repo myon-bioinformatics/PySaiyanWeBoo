@@ -1,4 +1,4 @@
-"""🎞️ Media: Plotly figures and the CDN pin, pinned assets, PptxGenJS slides, gif.js, the PNG writer and the visual baselines."""
+"""🎞️ Media: module mounting, pinned assets, PptxGenJS slides, gif.js, the PNG writer and visual baselines."""
 
 import base64
 import hashlib
@@ -18,111 +18,71 @@ from PIL import Image, ImageSequence
 
 import pysaiyanweboo
 import pysaiyanweboo as ui
-from pysaiyanweboo import classic_script, plotly_figure, pptx_arrow_geometry, pptx_connector, pptx_presentation, remote_scripts, render_document
+from pswlib.browser import mount_html
+from pysaiyanweboo import classic_script, pptx_arrow_geometry, pptx_connector, pptx_presentation, remote_scripts, render_document
 from support import node26, node_js, pswb_cli
 from tools.check_visual_regression import compare, rgb_png
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-# ═══ 📈 plotly figure ═════════════════════════════════════════════════════════════════════════════════════
-# Plotly figure spec helpers and opt-in remote script allowlist (stdlib only).
-
-PLOTLY_JSDELIVR = "https://cdn.jsdelivr.net/npm/plotly.js-dist-min/plotly.min.js"
+# ═══ 📦 browser module and remote script composition ═══════════════════════════════════════════════════
 
 
-class PlotlyFigureTests(unittest.TestCase):
+class BrowserScriptTests(unittest.TestCase):
     def test_remote_scripts_allowlist_is_explicit(self):
-        self.assertEqual(remote_scripts("plotly.js"), (PLOTLY_JSDELIVR,))
+        self.assertEqual(remote_scripts("pptxgenjs"), (PPTX_URL,))
         with self.assertRaises(ValueError):
             remote_scripts()
+        for name in ("missing.js", "plotly.js"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                remote_scripts(name)
         with self.assertRaises(ValueError):
-            remote_scripts("missing.js")
-        with self.assertRaises(ValueError):
-            render_document(remote_scripts=("https://evil.test/plotly.js",))
+            render_document(remote_scripts=("https://evil.test/library.js",))
 
-    def test_plotly_figure_emits_div_and_initializer(self):
-        spec = {
-            "data": [{"type": "scatter", "x": [1, 2], "y": [3, 4]}],
-            "layout": {"title": {"text": "Demo"}},
-            "config": {"responsive": True},
-        }
-        fragment = plotly_figure(spec, div_id="chart", height=320, width=640)
-        self.assertIn('<div id="chart" class="ui-panel"></div>', fragment)
-        self.assertIn("Plotly.newPlot", fragment)
-        compact = fragment.replace(" ", "")
-        self.assertIn('"responsive":true', compact)
-        self.assertIn('"height":320', compact)
-        self.assertIn('"width":640', compact)
-
-    def test_plotly_figure_rejects_invalid_spec(self):
-        with self.assertRaises(ValueError):
-            plotly_figure([])
-        with self.assertRaises(ValueError):
-            plotly_figure({"data": "nope"})
-        with self.assertRaises(ValueError):
-            plotly_figure({"data": []}, height=0)
-
-    def test_render_document_places_remote_script_in_head(self):
-        spec = {"data": [{"type": "bar", "y": [1]}]}
-        html = render_document(
-            trusted_html=plotly_figure(spec),
-            remote_scripts=remote_scripts("plotly.js"),
-        )
-        head, body = html.split("</head>", 1)
-        self.assertIn(f'src="{PLOTLY_JSDELIVR}"', head)
-        self.assertNotIn("integrity=", head)
-        self.assertNotIn("plotly-latest", body.split("<body", 1)[1].split("</body>", 1)[0])
-        self.assertIn('id="plot"', body)
+    def test_rendering_does_not_acquire_the_module_or_remote_script(self):
+        with patch('urllib.request.urlopen', side_effect=AssertionError('render must not fetch')):
+            fragment = mount_html('div', id='chart', module='./assets/plotly.min.mjs',
+                                  entry='renderFigure', args=[{'data': [{'type': 'bar', 'y': [1]}]}])
+            document = render_document(trusted_html=fragment, remote_scripts=remote_scripts('pptxgenjs'))
+        head, body = document.split('</head>', 1)
+        self.assertIn(ui.remote_script_tag(PPTX_URL), head)
+        self.assertIn('import * as provider from "./assets/plotly.min.mjs"', body)
+        self.assertIn('provider["renderFigure"]', body)
+        self.assertNotIn('window.Plotly', document)
 
     def test_classic_script_rejects_script_end_tag(self):
         with self.assertRaises(ValueError):
             classic_script("</script>")
 
     def test_cli_with_remote_scripts(self):
-        run = pswb_cli("--trusted-html", "--with-remote-scripts", "plotly.js", stdin=plotly_figure({"data": []}), cwd=ROOT)
+        run = pswb_cli("--trusted-html", "--with-remote-scripts", "pptxgenjs", stdin='<div id="slides"></div>', cwd=ROOT)
         self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertIn("plotly.js-dist-min/plotly.min.js", run.stdout)
-        self.assertNotIn("integrity=", run.stdout)
+        self.assertIn(PPTX_URL, run.stdout)
+        self.assertIn(f'integrity="{PPTX_SRI}"', run.stdout)
 
-    def test_one_liner_without_python_plotly_package(self):
+    def test_module_document_without_optional_packages(self):
         code = (
-            "import json; from pysaiyanweboo import plotly_figure, render_document, remote_scripts; "
-            "spec={'data':[{'type':'scatter','x':[1],'y':[2]}]}; "
-            "print(render_document(trusted_html=plotly_figure(spec), "
-            "remote_scripts=remote_scripts('plotly.js')), end='')"
+            "from pswlib.browser import mount_html; from pysaiyanweboo import render_document; "
+            "spec={'data':[{'type':'scatter','x':[1],'y':[2]}], 'layout':{'title':'</script>日本語'}}; "
+            "print(render_document(trusted_html=mount_html('div', id='chart', "
+            "module='./assets/plotly.min.mjs', entry='renderFigure', args=[spec], "
+            "attrs={'class':'ui-panel'}, nonce='test-nonce')), end='')"
         )
         run = subprocess.run([sys.executable, "-S", "-c", code], text=True, capture_output=True, cwd=ROOT)
         self.assertEqual(run.returncode, 0, run.stderr)
         head, rest = run.stdout.split("</head>", 1)
-        self.assertIn("plotly.js-dist-min/plotly.min.js", head)
-        self.assertNotIn("integrity=", head)
-        self.assertIn("Plotly.newPlot", rest)
+        self.assertNotIn('<script', head)
+        self.assertIn('class="ui-panel" id="chart"', rest)
+        self.assertIn('<script type="module" nonce="test-nonce">', rest)
+        self.assertIn('provider["renderFigure"]', rest)
+        self.assertIn('&lt;/script&gt;', rest)
+        self.assertNotIn('</script>日本語', rest)
 
-
-# ═══ 📦 plotly distribution ═══════════════════════════════════════════════════════════════════════════════
-# Plotly HTML link contract; no network in unit tests.
 
 class Response(io.BytesIO):
     status = 200
 
-
-class PlotlyDistributionTests(unittest.TestCase):
-    def test_contract_and_external_tag_agree(self):
-        self.assertEqual(ui.PLOTLY_JS_URL, PLOTLY_JSDELIVR)
-        self.assertNotRegex(ui.PLOTLY_JS_URL, r"@[0-9]")
-        self.assertNotIn("plotly-latest", ui.PLOTLY_JS_URL)
-        with patch('urllib.request.urlopen', side_effect=AssertionError('render must not fetch')):
-            tag = ui.remote_script_tag(ui.remote_scripts('plotly.js')[0])
-            document = ui.render_document(trusted_html=ui.plotly_figure({'data': [{'type': 'bar', 'y': [1, 2]}]}),
-                                          remote_scripts=ui.remote_scripts('plotly.js'))
-            self.assertIn('Plotly.newPlot', document)
-            self.assertIn(tag, document)
-        self.assertIn(f'src="{PLOTLY_JSDELIVR}"', tag)
-        self.assertNotIn('integrity=', tag)
-        self.assertNotIn('crossorigin=', tag)
-        with self.assertRaises(ValueError):
-            ui.remote_script_tag('https://cdn.plot.ly/plotly-latest.min.js')
 
 # ═══ 📌 pinned assets ═════════════════════════════════════════════════════════════════════════════════════
 # Generic pinned-asset verification (SHA-256 hex or SRI) for pinned scripts.
@@ -197,14 +157,9 @@ class PinnedAssetTests(unittest.TestCase):
                 ui.verify_remote_script('pptxgenjs', RAW + b'x')
         with self.assertRaises(ValueError):
             ui.verify_remote_script('left-pad', RAW)
-        # plotly.js is intentionally unpinned (jsDelivr latest, no SRI); every other
-        # allowlisted remote script has a parseable pin.
-        self.assertNotIn(ui.PLOTLY_JS_URL, ui.REMOTE_SCRIPT_INTEGRITY)
-        with self.assertRaisesRegex(ValueError, 'not pinned'):
+        with self.assertRaisesRegex(ValueError, 'unknown remote script'):
             ui.verify_remote_script('plotly.js', RAW)
         for name, address in ui.REMOTE_SCRIPT_NAMES.items():
-            if address == ui.PLOTLY_JS_URL:
-                continue
             with self.subTest(name=name):
                 ui._parse_integrity(ui.REMOTE_SCRIPT_INTEGRITY[address])
 
@@ -257,13 +212,6 @@ class PptxPresentationTests(unittest.TestCase):
         self.assertIn(f'integrity="{PPTX_SRI}"', head)
         self.assertIn('crossorigin="anonymous"', head)
         self.assertNotIn("pptxgen", body)
-        plotly = render_document(remote_scripts=remote_scripts("plotly.js"))
-        self.assertIn(f'src="{PLOTLY_JSDELIVR}"', plotly)
-        self.assertNotIn("integrity=", plotly.split("</head>", 1)[0])
-        combined = render_document(remote_scripts=remote_scripts("plotly.js", "pptxgenjs"))
-        head = combined.split("</head>", 1)[0]
-        self.assertLess(head.index("plotly.js-dist-min"), head.index("pptxgen.bundle"))
-        self.assertIn("integrity=", head)
         with self.assertRaises(ValueError):
             remote_scripts("pptxgenjs", "missing.js")
 

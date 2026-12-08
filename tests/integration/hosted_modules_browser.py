@@ -396,7 +396,8 @@ class HostedModulesBrowserTests(unittest.TestCase):
                 )
 
     def _write_views(self, root, module_base):
-        lab = ui.component_parts("pylab", sources="", module="lab", pyodide="https://example.test/pyodide/", module_base=module_base)
+        lab = ui.component_parts("pylab", sources="", module="lab", pyodide="https://example.test/pyodide/",
+                                 renderer="./renderer.mjs", module_base=module_base)
         views = []
         for name in ("first", "second"):
             runbook = {"type": "runbook", "id": name, "books": [

@@ -8,6 +8,9 @@
 ## 再実行
 
 リポジトリの root で、既存の依存グループと lock を使う。
+既存 CI の固定 MAKIMONO と、親の `main` に追従する js_adopt から、先に `build/browser-modules/plotly.min.mjs` と build receipt を生成する。
+親の revision は実行時に確認する。
+取得・ESM化は同提供元の既存 builder に任せ、3本のブラウザ検査で同じ生成物を共有する。
 
 ```bash
 uv run --locked --group gradio python -m playwright install chromium
@@ -29,10 +32,11 @@ pyodide/pyodide.asm.mjs
 pyodide/pyodide.asm.wasm
 pyodide/pyodide-lock.json
 pyodide/python_stdlib.zip
-plotly/plotly.min.js
 ```
 
-`--mirror /path/to/mirror` または `CHAT_MIRROR` で指定する。未指定なら jsDelivr を使う。
+`--mirror /path/to/mirror` または `CHAT_MIRROR` で指定する。未指定の Pyodide は jsDelivr を使う。
+Plotly は常に前述の検証済み ESM をローカル fixture と同じサーバーから配信する。
+`renderer_options` の `inheritTheme: true` は MAKIMONO が解釈し、PSWB は描画結果やテーマ処理を再実装しない。
 CDN の保持量テストでは request interception を使わず、通常の HTTP cache を維持する。
 `--chrome /path/to/browser` で既存ブラウザも指定できるが、BFCache では通常版が必要。
 headless shell で BFCache が成立しない場合も skip にはせず、理由を記録して失敗する。
