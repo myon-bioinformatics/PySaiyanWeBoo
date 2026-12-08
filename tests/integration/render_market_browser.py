@@ -7,7 +7,7 @@ import sys
 import unittest
 
 from playwright.sync_api import sync_playwright
-from btklib.platform_adapter import contains_box, layout_checkpoint
+from btklib.platform_adapter import contains_box, evaluate_layout_checkpoint, layout_checkpoint
 
 from pswlib import mathml as m
 from pswlib import render_market as market
@@ -226,6 +226,28 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                 with _mutate_style(page.locator(frac[1]), {"transform": transform}):
                                     broken = layout_checkpoint(page, frac, duration_ms=100, targets=[])
                                     self.assertIn("overlap:" + ":".join(frac), broken["failed"], broken)
+                                # Reevaluate the same measured receipts; do not sample the page again.
+                                original = json.dumps((baseline, broken), sort_keys=True)
+                                self.assertTrue(evaluate_layout_checkpoint(baseline)["ok"])
+                                self.assertFalse(evaluate_layout_checkpoint(broken)["ok"])
+                                missing = dict(baseline, final_boxes=baseline["final_boxes"][:-1])
+                                with self.assertRaises(ValueError):
+                                    evaluate_layout_checkpoint(missing, allow_overlap=True)
+                                inconsistent = dict(broken, overlaps=[])
+                                with self.assertRaises(ValueError):
+                                    evaluate_layout_checkpoint(inconsistent, allow_overlap=True)
+                                zero_width = json.loads(json.dumps(broken))
+                                for event in zero_width["events"]:
+                                    for witness in event["overlaps"]:
+                                        witness["width"] = 0
+                                zero_width["overlaps"] = [
+                                    witness for event in zero_width["events"] for witness in event["overlaps"]
+                                ]
+                                self.assertTrue(zero_width["overlaps"], broken)
+                                relaxed_invalid = evaluate_layout_checkpoint(zero_width, allow_overlap=True)
+                                self.assertFalse(relaxed_invalid["ok"], relaxed_invalid)
+                                self.assertIn("overlap:" + ":".join(frac), relaxed_invalid["failed"])
+                                self.assertEqual(json.dumps((baseline, broken), sort_keys=True), original)
                                 restored = layout_checkpoint(page, frac, duration_ms=100, targets=[],
                                                              reference=baseline["boxes"])
                                 self.assertTrue(restored["ok"], restored)
@@ -243,6 +265,11 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                     },
                                     "layout": receipt, "fraction_baseline": baseline,
                                     "fraction_overlap": broken, "fraction_restored": restored,
+                                    "receipt_mutations": {
+                                        "missing_final_box": "rejected",
+                                        "inconsistent_overlap_list": "rejected",
+                                        "zero_width_overlap": relaxed_invalid,
+                                    },
                                     "detected": ["tiny-font", "vertical-clipping", "fraction-overlap"]
                                     + (["hidden-horizontal-scroll"] if width == 320 else []),
                                 })
