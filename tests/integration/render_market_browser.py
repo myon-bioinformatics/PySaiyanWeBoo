@@ -189,8 +189,10 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                 # not just the document viewport or the math root.
                                 fraction = blocks.nth(0)
                                 fraction.scroll_into_view_if_needed()
-                                self.assertTrue(all(contains_box(fraction.bounding_box(), _box(page, s))
-                                                    for s in frac))
+                                clip_before = {"wrapper": fraction.bounding_box(),
+                                               "leaves": [_box(page, s) for s in frac]}
+                                self.assertTrue(all(contains_box(clip_before["wrapper"], box)
+                                                    for box in clip_before["leaves"]))
                                 with _mutate_style(fraction, {"max-height": "1px", "overflow-y": "hidden"}):
                                     clip_extent = fraction.evaluate("""e => ({
                                         height: e.clientHeight, extent: e.scrollHeight,
@@ -201,8 +203,21 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                     clip_outer = fraction.bounding_box()
                                     clip_leaves = [_box(page, s) for s in frac]
                                     self.assertFalse(all(contains_box(clip_outer, box) for box in clip_leaves))
-                                self.assertTrue(all(contains_box(fraction.bounding_box(), _box(page, s))
-                                                    for s in frac))
+                                clip_after = {"wrapper": fraction.bounding_box(),
+                                              "leaves": [_box(page, s) for s in frac]}
+                                self.assertTrue(all(contains_box(clip_after["wrapper"], box)
+                                                    for box in clip_after["leaves"]))
+                                # Compare relative geometry: a legitimate page scroll must
+                                # not be mistaken for failed restoration of the fraction.
+                                for dimension in ("width", "height"):
+                                    self.assertAlmostEqual(clip_before["wrapper"][dimension],
+                                                           clip_after["wrapper"][dimension], delta=.5)
+                                for before, after in zip(clip_before["leaves"], clip_after["leaves"], strict=True):
+                                    for dimension in ("width", "height"):
+                                        self.assertAlmostEqual(before[dimension], after[dimension], delta=.5)
+                                    for axis in ("x", "y"):
+                                        self.assertAlmostEqual(before[axis] - clip_before["wrapper"][axis],
+                                                               after[axis] - clip_after["wrapper"][axis], delta=.5)
 
                                 baseline = layout_checkpoint(page, frac, duration_ms=100, targets=[])
                                 self.assertTrue(baseline["ok"], baseline)
@@ -220,8 +235,12 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                     "long_formula_font_css_px": {"first": first_font, "last": last_font,
                                                                  "mutated": tiny_font, "restored": restored_font},
                                     "hidden_scroll": hidden_scroll,
-                                    "vertical_clipping": {"scroll": clip_extent, "wrapper": clip_outer,
-                                                          "leaves": clip_leaves},
+                                    "vertical_clipping": {
+                                        "baseline": clip_before,
+                                        "mutated": {"scroll": clip_extent, "wrapper": clip_outer,
+                                                    "leaves": clip_leaves},
+                                        "restored": clip_after,
+                                    },
                                     "layout": receipt, "fraction_baseline": baseline,
                                     "fraction_overlap": broken, "fraction_restored": restored,
                                     "detected": ["tiny-font", "vertical-clipping", "fraction-overlap"]
