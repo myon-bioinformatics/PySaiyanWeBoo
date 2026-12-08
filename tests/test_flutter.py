@@ -219,6 +219,31 @@ def test_audio_player_builds_the_voice_a_caller_names():
         'counts': [2, 2], 'refused': [True] * 5}
 
 
+def test_audio_player_waits_for_a_sampled_voice_to_load():
+    """🎸 A sampled voice plays only after the module's ``loaded()``; a stop while it loads schedules nothing, a failed load
+    is the caller's error and a load that never ends is bounded like the start."""
+    expression = """await(async()=>{
+        const calls=[];let release;
+        const Sampler=class{toDestination(){return this}triggerAttackRelease(...a){calls.push(a)}dispose(){}};
+        const tone={start:async()=>{},now:()=>10,Synth:Sampler,Sampler,voices:{guitar:{instrument:'Sampler',options:{}}},
+          loaded:()=>new Promise(resolve=>{release=resolve})};
+        const player=m.createAudioPlayer(async()=>tone,undefined,40);
+        const pending=player.play(data,'guitar');
+        await new Promise(r=>setTimeout(r,5));
+        const before=calls.length;release();
+        const count=await pending;
+        const stopped=player.play(data,'guitar');await new Promise(r=>setTimeout(r,5));player.stop();
+        const cancelled=await stopped;
+        tone.loaded=async()=>{throw new Error('sample 404')};
+        let failed;try{await player.play(data,'guitar')}catch(e){failed=e.message}
+        tone.loaded=()=>new Promise(()=>{});
+        let bounded;try{await player.play(data,'guitar')}catch(e){bounded=e.message}
+        return {before,count,cancelled,failed,bounded,calls:calls.length};
+    })()"""
+    assert js_call('studio-audio.js', expression, PLAYBACK_PLAN) == {
+        'before': 0, 'count': 2, 'cancelled': None, 'failed': 'sample 404', 'bounded': 'audio load timeout', 'calls': 2}
+
+
 def test_audio_player_rejects_invalid_gate_ratios_before_loading_audio():
     expression = """await(async()=>{
         let loaded=0,prepared=0;
