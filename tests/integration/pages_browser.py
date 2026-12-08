@@ -4883,6 +4883,83 @@ class ChatBrowserTests(unittest.TestCase):
     answers (streamed, then HTML; an error becomes ⚠️), and 😀＋ reactions toggle like Python's chat_react with a ui-chat-react event for each
     change. ``PSWB_GIFS`` keeps component-chat.gif."""
 
+    def test_send_conditions_match_shared_propositions(self):
+        """PythDRagoras names the observations; OnTautoLogy judges the rule; the browser sends or preserves the draft."""
+        from itertools import product
+        from scripts import ci_checks
+        from scripts.pswb_support import cli_args
+
+        identity = cli_args.load_vendored("pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py")
+        wanted = {("PythDRagoras", "pythlib/conditions.py"), ("OnTautoLogy", "ontautology.py")}
+        pins = tuple(row for row in ci_checks.RENDER_MARKET_FIXTURE_PINS if (row[0], row[2]) in wanted)
+        self.assertEqual({(row[0], row[2]) for row in pins}, wanted)
+        with tempfile.TemporaryDirectory(prefix="pswb-chat-conditions-") as directory:
+            sources = Path(directory)
+            ci_checks.stage_render_sources(sources, identity, pins=pins)
+            conditions = cli_args.load_vendored("pswb_chat_conditions", sources / "PythDRagoras/pythlib/conditions.py")
+            logic = cli_args.load_vendored("pswb_chat_logic", sources / "OnTautoLogy/ontautology.py")
+        declared = {
+            "nonempty": {"col": "trimmed_length", "op": ">", "value": 0},
+            "enabled": {"col": "disabled", "op": "==", "value": False},
+            "idle": {"col": "busy", "op": "==", "value": False},
+        }
+        judge = logic.prepare_fact_evaluator(["AND", "nonempty", "enabled", "idle"])
+        for busy in ({}, {"busy": None}):
+            facts = conditions.compare_conditions({"trimmed_length": 1, "disabled": False, **busy}, declared)
+            self.assertIsNone(facts["idle"])
+            self.assertEqual(judge(facts), {"verdict": "unknown", "missing": ["idle"]})
+            self.assertFalse(judge(facts)["verdict"] == "holds")
+
+        pages = {f"{theme}.html": ui.component_document("chat", theme=theme) for theme in ("modern", "github-like")}
+        server, origin = serve_pages(pages)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for width, theme in product((320, 1280), ("modern", "github-like")):
+                        page = browser.new_page(viewport={"width": width, "height": 800})
+                        errors = []
+                        page.on("pageerror", lambda error: errors.append(str(error)))
+                        page.goto(origin + f"/{theme}.html")
+                        page.evaluate("""() => {
+                          window.calls = []; window.accepted = [];
+                          window.chat = pswbChat.bindChat(document, {respond: text => { calls.push(text); return 'answered'; }})[0];
+                          document.addEventListener('ui-chat-say', event => accepted.push(event.detail.text));
+                        }""")
+                        box, send = page.locator('[data-chat-input]'), page.locator('[data-chat-send]')
+                        for text, disabled, busy, mode in product((" \n", "hello"), (False, True), (False, True), ("click", "enter", "say")):
+                            with self.subTest(width=width, theme=theme, text=text, disabled=disabled, busy=busy, mode=mode):
+                                facts = page.evaluate("""({text, disabled, busy}) => {
+                                  document.querySelector('[data-chat-log]').replaceChildren(); calls.length = accepted.length = 0;
+                                  const input = document.querySelector('[data-chat-input]'), send = document.querySelector('[data-chat-send]');
+                                  input.value = text; send.disabled = disabled; chat.busy = busy;
+                                  return {trimmed_length: input.value.trim().length, disabled: send.disabled, busy: chat.busy};
+                                }""", {"text": text, "disabled": disabled, "busy": busy})
+                                verdict = judge(conditions.compare_conditions(facts, declared))
+                                self.assertNotEqual(verdict["verdict"], "unknown")
+                                allowed = verdict["verdict"] == "holds"
+                                if mode == "click":
+                                    send.scroll_into_view_if_needed()
+                                    rect = send.bounding_box()
+                                    page.mouse.click(rect["x"] + rect["width"] / 2, rect["y"] + rect["height"] / 2)
+                                elif mode == "enter":
+                                    box.press("Enter")
+                                else:
+                                    page.evaluate("text => chat.say(text)", text)
+                                if allowed:
+                                    expect(page.locator('.ui-chat-bot .ui-chat-body')).to_have_text('answered')
+                                self.assertEqual(page.evaluate('calls'), [text] if allowed else [])
+                                self.assertEqual(page.evaluate('accepted'), [text] if allowed else [])
+                                expect(page.locator('.ui-chat-you')).to_have_count(int(allowed))
+                                expect(box).to_have_value("" if allowed and mode != "say" else text)
+                        self.assertEqual(errors, [])
+                        page.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
     def test_send_answer_stream_and_react_on_a_phone(self):
         from pysaiyanweboo import chat_react, component_document
         page_html = component_document('chat', chips=('/help', ('🎨 ascii', '/ascii HI')), placeholder='💬 /help', ready=False,

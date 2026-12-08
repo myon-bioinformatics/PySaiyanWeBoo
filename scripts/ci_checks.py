@@ -48,6 +48,7 @@ RENDER_MARKET_FIXTURE_PINS = (
     ("yourself", "9250d94b2b0ceb1326481dc67b3548ec4eba8572", "yourself.py", "85eabe1fbb083d5b4facf46b284196b3eb41e36a"),
     ("PythDRagoras", "b09e47688f9b2678835dfd485ef065e7cd071e14", "pythdragoras.py", "dc7427cdf7769c8a67a5de8a19deec5ece16bd87"),
     ("PythDRagoras", "b09e47688f9b2678835dfd485ef065e7cd071e14", "pythlib/matrix_factors.py", "b558ba373f8de8714740793291346ee7315c04ed"),
+    ("PythDRagoras", "72361debd8b4aec0e96ea4b264643f4706331f14", "pythlib/conditions.py", "249e484e98e87ac7de94bbff42d4a4549da5d1fb"),
     ("TalkCompress", "7fabad65dbb48125515a92a2984b948e518c4245", "RulePeerCodec/numeric_rows.py", "f6bc58a01599d2d3887644ee6f2f4b408fd291da"),
     ("CaChereCyCle", "fef40f5bdf613baa831e4c1ffb421be01b43f51e", "cacherecycle.py", "8ae404d3ec14010fc00237f0b47cf1f383b079d8"),
     ("TopOntoLogy", "3f4e4573f5bda9b71d634d4ea5aa8613477cf656", "topontology.py", "c52fc025857740113bfa7cad45a0c6d7c79521ec"),
@@ -59,6 +60,7 @@ RENDER_MARKET_FIXTURE_PINS = (
     ("ONTO", "ad55d69334c8b1c5363a34eb8d335fdecf26d782", "ontolib/knowledgegraph.py", "1c1f85a574f7b757d00d8e413f44642094f5b0b0"),
     ("OnTautoLogy", "f7f75928f6ae0e631ecce0bfa80cb2f5ab1e4b34", "tautolib/__init__.py", "ae7d74ce7f9fd4d8c5cf84a17ecf1729aa0315b0"),
     ("OnTautoLogy", "f7f75928f6ae0e631ecce0bfa80cb2f5ab1e4b34", "tautolib/ontautology_graphs.py", "352123482caa2d123023e0fdd70348c994afc221"),
+    ("OnTautoLogy", "4b675a7d6a3d352ff8cfbfaa9b83d81c5887d0f4", "ontautology.py", "6587f8d519c5435f0ff330eef6a144d6e2525668"),
 )
 
 
