@@ -8,7 +8,8 @@
 ## 再実行
 
 リポジトリの root で、既存の依存グループと lock を使う。
-既存 CI の固定 MAKIMONO と親 js_adopt から、先に `build/browser-modules/plotly.min.mjs` と build receipt を生成する。
+既存 CI の固定 MAKIMONO と、親の `main` に追従する js_adopt から、先に `build/browser-modules/plotly.min.mjs` と build receipt を生成する。
+親の revision は実行時に確認する。
 取得・ESM化は同提供元の既存 builder に任せ、3本のブラウザ検査で同じ生成物を共有する。
 
 ```bash
