@@ -11387,14 +11387,15 @@ function makeChat(box){const $=s=>box.querySelector(s),log=$("[data-chat-log]"),
    node.querySelector(".ui-chat-body").after(row);scroll()};
   if(!menu){box.addEventListener("focusin",offer,{once:true});return}
   document.addEventListener("ui-chrome-chat",e=>{if(e.detail?.box===box&&e.detail.open)offer()});if(menu.open)offer()};
- chat.say=async text=>{text=String(text??"");if(!text.trim()||send.disabled||chat.busy)return null;chat.bubble("you",{text});
+ chat.say=async (text,{clearInput=false}={})=>{text=String(text??"");if(!text.trim()||send.disabled||chat.busy)return null;
+  if(clearInput)input.value="";chat.bubble("you",{text});
   box.dispatchEvent(new CustomEvent("ui-chat-say",{bubbles:true,detail:{text}}));if(!chat.respond)return null;
   chat.busy=true;send.disabled=true;const node=chat.bubble("bot",{text:"⏳"}),body=node.querySelector(".ui-chat-body");
   const reply={node,text:t=>{body.textContent=t;scroll()},html:h=>{body.innerHTML=h;scroll()}};
   await new Promise(done=>setTimeout(done,0));   // paint the question before a slow answer blocks
   try{const out=await chat.respond(text,reply);if(out!==undefined&&out!==null)reply.html(String(out))}catch(error){reply.text("⚠️ "+(error?.message??error))}
   chat.busy=false;send.disabled=false;input.focus();return node};
- form.addEventListener("submit",e=>{e.preventDefault();const text=input.value;if(!text.trim()||send.disabled||chat.busy)return;input.value="";chat.say(text)});
+ form.addEventListener("submit",e=>{e.preventDefault();chat.say(input.value,{clearInput:true})});
  input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();form.requestSubmit()}});
  box.addEventListener("click",e=>{const chip=e.target.closest("[data-chat-say]");if(chip&&box.contains(chip)){chat.say(chip.dataset.chatSay);return}
   const node=e.target.closest(".ui-chat-msg");if(!node)return;const plus=e.target.closest("[data-chat-react]"),pick=e.target.closest("[data-chat-pick]"),has=e.target.closest("[data-chat-reaction]");
