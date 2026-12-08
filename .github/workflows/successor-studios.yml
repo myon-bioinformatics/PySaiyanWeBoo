@@ -41,11 +41,11 @@ jobs:
           node-version: '26'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: myon-bioinformatics/Ironmate
+          repository: myon-bioinformatics/SciSeqInfSuites
           ref: main
-          path: .test-deps/ironmate-music
+          path: .test-deps/ssis-signal
           persist-credentials: false
-          sparse-checkout: ironlib/music_plan.mjs
+          sparse-checkout: ssislib/signal.py
           sparse-checkout-cone-mode: false
       - name: Check out the canonical browser-module builder
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

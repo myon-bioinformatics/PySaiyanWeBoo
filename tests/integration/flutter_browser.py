@@ -1,5 +1,5 @@
 """Real-browser successor acceptance checks. Audio is generated, not a human listening test."""
-import json, os, shutil, sys, tempfile, unittest
+import json, os, runpy, shutil, sys, tempfile, unittest
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -16,15 +16,20 @@ class SuccessorBrowser(unittest.TestCase):
         site = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
         u.write_site(site)
         fixture = site / 'examples' / '_composition-fixture.html'
+        # 🎹 The planner is SciSeqInfSuites' note_plan (Python): this page gets its answers for the melody the test plays, at
+        # the studio's default tempo and note value; anything else is the planner's "invalid note". (A real page calls it in Pyodide.)
+        cls.note_plan = staticmethod(runpy.run_path(str(ROOT / '.test-deps/ssis-signal/ssislib/signal.py'))['note_plan'])
+        melody = ' '.join(u.progression_notes('C', 'I V vi IV'))
+        plans = {json.dumps([melody, 120, 8], separators=(',', ':')): cls.note_plan(melody, 120, 8)}   # JSON.stringify's spelling
         fixture.write_text(u.component_document("studio").replace("</body>", u.module_script(
-            'import {audioPlan} from "../vendor/music_plan.mjs";'
-            'import {bindAudio} from "../js/studio-audio.js";bindAudio(audioPlan);'
+            'import {bindAudio} from "../js/studio-audio.js";const plans=' + json.dumps(plans) + ';'
+            'bindAudio(async(text,bpm,unit)=>{const plan=plans[JSON.stringify([text.trim().split(/\\s+/).join(" "),bpm,unit])];'
+            'if(!plan)throw new Error("invalid note");return plan});'
         ) + "</body>"), encoding='utf-8')
         assets=ROOT/'build/site/vendor'  # successor-studios.yml builds it there
         if not (assets/'tone-studio.min.js').is_file():
             raise RuntimeError('Build the optional audio asset before this acceptance suite')
         shutil.copytree(assets, site / 'vendor', dirs_exist_ok=True)
-        shutil.copyfile(ROOT / '.test-deps/ironmate-music/ironlib/music_plan.mjs', site / 'vendor/music_plan.mjs')
         server, cls.origin = serve_directory(site)
         cls.addClassCleanup(server.server_close)
         cls.addClassCleanup(server.shutdown)
@@ -131,6 +136,8 @@ class SuccessorBrowser(unittest.TestCase):
         page.on('request',lambda r:requests.append(r.url))
         page.goto(self.origin+'/examples/_composition-fixture.html')
         self.assertFalse(any('tone-studio.min.js' in r for r in requests))
+        with self.assertRaisesRegex(ValueError, 'invalid note'):      # what the planner itself says of this text
+            self.note_plan('not-a-note', 120, 8)
         page.locator('[data-notes]').fill('not-a-note')
         page.locator('[data-audio-play]').click()
         expect(page.locator('[data-audio-status]')).to_have_text('Check notes: invalid note')

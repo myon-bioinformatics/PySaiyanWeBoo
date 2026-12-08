@@ -490,8 +490,8 @@ encoded GIF timing. A single track is non-overlapping; use separate tracks for
 simultaneous clips. No asset is opened or transmitted.
 
 ```python
-from ironlib.music_plan import studio_audio_plan  # Ironmate, pinned by the host
-tracks = [ui.media_audio_track(studio_audio_plan("A4 C5 D5 E5")),
+from ssislib.signal import note_plan  # SciSeqInfSuites, pinned by the host
+tracks = [ui.media_audio_track(note_plan("A4 C5 D5 E5")),
           ui.media_frame_track([200, 300, 500])]
 block = {"type": "media-timeline", "tracks": tracks,
          "duration_us": 1_000_000, "position_us": 500_000}

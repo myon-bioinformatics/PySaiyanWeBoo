@@ -29,7 +29,7 @@ The generator rejects modified tracked files of the directories it reads and per
 | Source | Successor | Remaining / deliberate difference |
 |---|---|---|
 | `features/photo_studio`, `shared/clipboard/base64_image_bridge.dart` | `photo_html`, `PhotoStudio` | Native camera, clipboard, HEIC, real-device share/export remain platform-specific |
-| `features/composition_generator`, `data/composer.dart` | `studio_html`, `progression_notes`; Ironmate `music_plan` | Same music rules; versioned seeded generator intentionally differs from Dart Random |
+| `features/composition_generator`, `data/composer.dart` | `studio_html`, `progression_notes`; SSIS `signal.note_plan` / `chord_plan`, Ironmate `song_arrangement` | Same music rules; versioned seeded generator intentionally differs from Dart Random |
 | `features/now_timeline` | Board zone clocks; `timeline_events`, `timeline_wall_to_utc`, `timeline_document` | Dated events added; stored SharedPreferences entries, recurrence, notifications and actual booking not migrated |
 | `features/counter_playground` | `counter_garden`, `play_document` | +/-1/5/10, clamp +/-100, 8-value history; new seeded garden/reward model; native hold-repeat not copied |
 | `features/irony_generator`, `data/ironies.dart` | `irony_round`, Play studio | New six-card authored quiz, without copying the old text corpus |
@@ -83,11 +83,11 @@ not been claimed equivalent.
 
 ## Legacy composition audio fixture
 
-The browser suite renders `component_document("studio")` into its temporary site for this check. The standalone composition example is theory/metronome only; the optional audio adapter is explicitly mounted with the canonical Ironmate planner (`bindAudio(audioPlan)`). The public gallery demonstrates the shared current-item display in a review workflow and a preview queue.
+The browser suite renders `component_document("studio")` into its temporary site for this check. The standalone composition example is theory/metronome only; the optional audio adapter is explicitly mounted with a caller-supplied planner (`bindAudio(planNotes)`; it may be async), here the answers of SciSeqInfSuites' `note_plan`. The public gallery demonstrates the shared current-item display in a review workflow and a preview queue.
 
 The existing key/mode/progression is converted to explicit arpeggiated notes by
 **Use progression as notes**. **Play notes** uses the current notes, BPM and note
-value. Ironmate owns the bounded plan (1..256 notes, MIDI 0..127) in integer microseconds;
+value. SciSeqInfSuites (`ssislib.signal.note_plan`) owns the bounded plan (1..256 notes, MIDI 0..127) in integer microseconds;
 its Python and JS regression tests agree. Stop disposes the voice and cancels a pending asynchronous
 load. Tone owns its standardized audio context (native contexts are not injected). Context startup waits are bounded and Stop cancels pending playback immediately. Stop suspends the context; pagehide disposes it. Next playback and pagehide also dispose the voice. No autoplay or remote samples.
 
@@ -128,7 +128,7 @@ page that lights the current part needs no player of its own.
 start) — 🎸 `guitar` is a `Sampler` of OSS acoustic-guitar recordings MAKIMONO adopts. Without `voice` it keeps the
 `oscillator` Synth; a name the module's `voices` does not own (including inherited names) is a `RangeError` and nothing plays.
 
-🎵 Song planning (`audioPlan`, `arrangeSong`, `planSong`; Python equivalents) lives exclusively in [Ironmate #356](https://github.com/myon-bioinformatics/Ironmate/pull/356). The successor browser test checks out the merged SHA `a62cbbc1ea694f1ab2850d37579a0ceb5d7f31ca`, supplies the real planner to the optional UI adapter, and keeps real-signal tests here. No planner implementation or compatibility export is retained in PSWB.
+🎵 Song planning is Python only: the arrangement (`song_arrangement`) lives in Ironmate, the note arithmetic and the timed score (`note_plan`, `chord_plan`) in SciSeqInfSuites `ssislib.signal`; a browser page calls them in Pyodide. The successor browser test checks out SSIS `main`, hands `note_plan`'s answers to the optional UI adapter, and keeps real-signal tests here. No planner implementation or compatibility export is retained in PSWB.
 
 `options.gateRatio` controls only the duration sent to Tone's `triggerAttackRelease`:
 `duration_us / 1e6 * gateRatio`. It defaults to `0.85`; a finite number greater than zero and at most one is required.
