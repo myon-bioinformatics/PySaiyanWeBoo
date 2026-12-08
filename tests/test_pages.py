@@ -192,7 +192,7 @@ class PythonWrapperTests(unittest.TestCase):
 
 
 class PageHeadingCompatibilityTests(unittest.TestCase):
-    """The Python 3.11 floor: ci.yml (python-floor-page-contract) runs this class with ``python -S -m unittest ... -k PageHeadingCompatibilityTests`` on 3.11,
+    """The Python 3.12 floor: ci.yml (python-floor-page-contract) runs this class with ``python -S -m unittest ... -k PageHeadingCompatibilityTests`` on 3.12,
     so importing this module there also guards the generator's syntax floor."""
     def test_all_heading_levels_preserve_class_and_escape_text(self):
         for level in range(1, 7):
