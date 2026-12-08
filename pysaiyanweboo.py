@@ -4475,18 +4475,6 @@ def _row_statuses(row_statuses: Sequence[str | None] | None, count: int) -> list
     return [f' data-status="{s}"' if s else "" for s in row_statuses]
 
 
-def data_table(columns: tuple[str, ...], rows, *, id: str, caption: str | None = None,
-               trusted_cells: bool = False, row_ids: tuple[str, ...] | None = None,
-               row_statuses: Sequence[str | None] | None = None, row_facets: Sequence[dict[str, Sequence[str]]] | None = None) -> str:
-    """``table()`` for records.js filtering: an ``id`` is required, ``rows`` may be any iterable and
-    Cells retain their legacy ``str()`` representation, including None and dictionaries.
-    ``trusted_cells`` is ``trusted_html`` (caller-audited HTML such as ``badge()`` output)."""
-    if not columns:
-        raise ValueError("columns must not be empty")
-    return table(columns, [tuple(str(cell) for cell in row) for row in rows], id=_element_id(id), caption=caption, trusted_html=trusted_cells,
-                 row_ids=row_ids, row_statuses=row_statuses, row_facets=row_facets)
-
-
 # 🌐 The words this module writes into a page's own body (a runbook's labels and states, the 🧩 full list's titles and headers, the
 # tabs and headings every guide shares), in the chrome's eleven languages (ja en fr es pt ar zh ru id de sw). The chrome's 🌐 finds them
 # in the page by their words (a {0} {1} format by its shape) and writes them in the visitor's language; the page's own words stay.

@@ -1517,8 +1517,8 @@ AUDIT_STATES = (('fail', '失敗'), ('pass', '成功'), ('running', '実行中')
 def operations_page():
     """The Observatory's audit view as PSWB parts: heading with a stamp, a notice, a table whose rows carry a state, a state filter and
     the page's data as a JSON download. No script of its own: records.js binds the filter and the download."""
-    from pysaiyanweboo import (bundled_css, data_table, download_json, filter_input, module_script, js_source, notice, page_heading, records_board,
-                        render_document, status_filter)
+    from pysaiyanweboo import (bundled_css, download_json, filter_input, module_script, js_source, notice, page_heading, records_board,
+                        render_document, status_filter, table)
     state = {label: token for token, label in AUDIT_STATES}
     data = {'schema': 'audit-demo/1', 'rows': [dict(zip(('repo', 'ci', 'issue'), r)) for r in AUDIT_ROWS]}
     body = ('<main class="ui-page">'
@@ -1529,7 +1529,7 @@ def operations_page():
             + records_board('<div class="ui-records-bar">' + filter_input('audit', id='audit-search', label='検索')
                             + status_filter('audit', AUDIT_STATES, id='audit-ci', label='CI', all_label='すべての CI')
                             + download_json(data, id='audit-data', filename='audit-2026-11-12.json', label='↓ 監査データ') + '</div>'
-                            + data_table(('リポジトリ', 'CI', '課題'), AUDIT_ROWS, id='audit', row_statuses=[state[r[1]] for r in AUDIT_ROWS]), id='audit-board')
+                            + table(('リポジトリ', 'CI', '課題'), AUDIT_ROWS, id='audit', row_statuses=[state[r[1]] for r in AUDIT_ROWS]), id='audit-board')
             + '</main>' + module_script(js_source('records.js')))
     return render_document(trusted_html=body, title='監査', css=bundled_css()), data
 

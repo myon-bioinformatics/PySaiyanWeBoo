@@ -10071,41 +10071,23 @@ class BoardElements(HTMLParser):
 class RecordsBoardTests(unittest.TestCase):
     hostile = '"><script>alert(1)</script>&'
 
-    def test_data_table_escapes_cells_and_marks_rows(self):
-        html = ui.data_table(("Repo", self.hostile), [("Aoi", self.hostile)], id="t", caption=self.hostile, row_ids=("Aoi#1",))
+    def test_records_table_escapes_cells_and_marks_rows(self):
+        html = ui.table(("Repo", self.hostile), [("Aoi", self.hostile)], id="t", caption=self.hostile, row_ids=("Aoi#1",))
         self.assertNotIn("<script>", html)
         self.assertIn("&lt;script&gt;", html)
         self.assertIn('<table class="ui-table" id="t">', html)
         self.assertIn('data-ui-row="Aoi#1"', html)
         self.assertIn('<th scope="col">Repo</th>', html)
 
-    def test_data_table_trusted_cells_and_shape_checks(self):
-        html = ui.data_table(("CI",), [(ui.badge("失敗"),)], id="t", trusted_cells=True)
+    def test_records_table_trusted_cells_and_shape_checks(self):
+        html = ui.table(("CI",), [(ui.badge("失敗"),)], id="t", trusted_html=True)
         self.assertIn('<td><span class="ui-tag">失敗</span></td>', html)
         with self.assertRaises(ValueError):
-            ui.data_table(("A", "B"), [("only one",)], id="t")
+            ui.table(("A", "B"), [("only one",)], id="t")
         with self.assertRaises(ValueError):
-            ui.data_table((), [], id="t")
+            ui.table(("A",), [("x",)], id="t", row_ids=())
         with self.assertRaises(ValueError):
-            ui.data_table(("A",), [("x",)], id="t", row_ids=())
-        with self.assertRaises(ValueError):
-            ui.data_table(("A",), [], id="bad id")
-
-    def test_data_table_preserves_legacy_cell_text(self):
-        from html import escape
-        values = (None, {"a": "<script>&"}, {"text": "link", "href": "https://example.com"},
-                  False, 0, 3.5, "<b>trusted</b>")
-        for trusted in (False, True):
-            with self.subTest(trusted=trusted):
-                html = ui.data_table(("Value",), ((value,) for value in values), id="legacy",
-                                     trusted_cells=trusted, row_ids=tuple(str(i) for i in range(len(values))))
-                for i, value in enumerate(values):
-                    text = str(value) if trusted else escape(str(value))
-                    self.assertIn(f'<tr data-ui-row="{i}"><td>{text}</td></tr>', html)
-                self.assertNotIn('<a href=', html)
-        # Rich cells remain available through table(), not the legacy records wrapper.
-        self.assertIn('<a href="https://example.com">link</a>',
-                      ui.table(("Value",), [({"text": "link", "href": "https://example.com"},)]))
+            ui.table(("A",), [], id="bad id")
 
     def test_stat_tiles_render_text_values(self):
         html = ui.stat_tiles((("PR", 12), ("CI失敗", 2, self.hostile)))
@@ -10556,14 +10538,14 @@ class OperationsPageTests(unittest.TestCase):
 
     def test_rows_carry_a_state_for_the_state_filter(self):
         rows = [("a", "失敗"), ("b", "成功"), ("c", "—")]
-        html = ui.data_table(("repo", "CI"), rows, id="audit", row_statuses=("fail", "pass", None))
+        html = ui.table(("repo", "CI"), rows, id="audit", row_statuses=("fail", "pass", None))
         self.assertIn('<tr data-status="fail"><td>a</td>', html)
         self.assertIn("<tr><td>c</td>", html)
         self.assertIn('<tr data-status="pass" class="ui-pass"><td>b</td>', ui.table(("repo", "CI"), rows, row_statuses=("fail", "pass", None), row_classes=(None, "ui-pass", None)))
         self.assertEqual(ui.table(("a",), [("x",)]), '<table class="ui-table"><thead><tr><th scope="col">a</th></tr></thead><tbody><tr><td>x</td></tr></tbody></table>')
         for bad in (("fail",), ("Fail", "pass", None), ("x y", None, None)):
             with self.assertRaises(ValueError):
-                ui.data_table(("repo", "CI"), rows, id="audit", row_statuses=bad)
+                ui.table(("repo", "CI"), rows, id="audit", row_statuses=bad)
         state = ui.status_filter("audit", (("fail", "失敗"), ("pass", "成功")), id="ci", all_label="すべての CI")
         self.assertIn('data-ui-filter-status="#audit"', state)
 
@@ -11009,7 +10991,7 @@ def test_facet_filters_name_their_target_key_and_values():
 def test_table_rows_carry_facets_and_badges_their_status():
     html = ui.table(("a",), [("x",), ("y",)], row_statuses=("todo", None), row_facets=({"repo": ["Ironmate"], "risk": ["CI失敗", "競合"]}, {}))
     assert '<tr data-status="todo" data-facet-repo="Ironmate" data-facet-risk="CI失敗|競合"><td>x</td>' in html and "<tr><td>y</td>" in html
-    assert 'data-facet-repo' in ui.data_table(("a",), [("x",)], id="t", row_facets=({"repo": ["r"]},))
+    assert 'data-facet-repo' in ui.table(("a",), [("x",)], id="t", row_facets=({"repo": ["r"]},))
     assert ui.badge("失敗", status="fail") == '<span class="ui-tag ui-fail">失敗</span>' and ui.badge("<b>") == '<span class="ui-tag">&lt;b&gt;</span>'
     for bad in (lambda: ui.table(("a",), [("x",)], row_facets=()), lambda: ui.table(("a",), [("x",)], row_facets=({"Bad": ["v"]},)),
                 lambda: ui.badge("x", status="warn")):

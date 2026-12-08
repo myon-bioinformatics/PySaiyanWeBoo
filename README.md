@@ -1178,9 +1178,9 @@ The existing `expect` field supplies the displayed example.
 The rest of an operations page is parts too: `page_heading(title, eyebrow=, lead=, chips=[label | (label, href)], stamp={label, value, note})`
 (the dated stamp beside a heading, such as the day the evidence was checked; a showcase section takes `eyebrow`, `links` and `stamp`),
 `download_json(data, id=, filename=)` (the data the page was built from, carried in the page with every `<` escaped, saved by records.js),
-and `row_statuses=` on `table()` / `data_table()` so `status_filter()` narrows table rows as it does runbook cards.
+and `row_statuses=` on `table()` so `status_filter()` narrows table rows as it does runbook cards.
 🏷️ Facets narrow the same list together with the text and the state: items carry `data-facet-KEY` (`facet_value(values)`, or
-`row_facets=[{key: values}]` on `table()` / `data_table()`), `facet_filter(target, key, options, id=, label=)` is a select and
+`row_facets=[{key: values}]` on `table()`), `facet_filter(target, key, options, id=, label=)` is a select and
 `facet_toggle(target, key, id=, label=, off=)` a checkbox ("🕰️ show the past too" is `off="now"`). `draft_select(..., status=True)` makes
 a select the state of its card or table row. records.js binds each element once (once per page, even when two copies of the module run), and a board inside a `views_html` view mounts
 when the view first opens (load records.js before views.js); the parent's 🛰️ audit dashboard is built this way.
@@ -1209,16 +1209,16 @@ writes `runs/component-table-chromium-20261108T113412Z-288cbed.gif` (the suffix 
 
 ### Records boards from Python
 
-`stat_tiles`, `data_table`, `filter_input`, `draft_textarea`, `draft_select`, `records_io` and
+`stat_tiles`, `table`, `filter_input`, `draft_textarea`, `draft_select`, `records_io` and
 `records_board` build a read-only record board (PR / Issue queues, audit tables) from Python
-data (`data_table` is `table()` with a required `id`; `row_ids=` puts `data-ui-row` on each row); the optional `records.js` module adds a text filter, browser-local drafts
+data (`table()` with an `id`; `row_ids=` puts `data-ui-row` on each row); the optional `records.js` module adds a text filter, browser-local drafts
 (`data-ui-draft`, kept by `keeper`) and JSON export/import of those drafts. No fetch
 and no HTML from data: GitHub or other observations are gathered by the Python producer.
 
 ```bash
 python -S -c 'import pysaiyanweboo as PSWB
 rows=[("Aoi", "#1", PSWB.badge("失敗")), ("markdown", "#2", PSWB.badge("成功"))]
-body=PSWB.stat_tiles((("PR", len(rows)), ("CI失敗", 1)))+PSWB.filter_input("prs", count_id="n")+"<span id=n></span>"+PSWB.data_table(("repo","PR","CI"), rows, id="prs", trusted_cells=True, row_ids=("Aoi#1","markdown#2"))+PSWB.draft_textarea(key="Aoi#1:notes", id="notes", label="メモ")+PSWB.records_io()
+body=PSWB.stat_tiles((("PR", len(rows)), ("CI失敗", 1)))+PSWB.filter_input("prs", count_id="n")+"<span id=n></span>"+PSWB.table(("repo","PR","CI"), rows, id="prs", trusted_html=True, row_ids=("Aoi#1","markdown#2"))+PSWB.draft_textarea(key="Aoi#1:notes", id="notes", label="メモ")+PSWB.records_io()
 print(PSWB.render_document(trusted_html=PSWB.records_board(body), css=PSWB.bundled_css(), scripts=PSWB.shared_scripts(".", names=("records.js",))))' > board.html
 python -S pysaiyanweboo.py --site .   # writes js/records.js next to it
 ```
