@@ -22619,7 +22619,7 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
   const nearest=()=>{
    let best=null,distance=Infinity;
    for(const n of (view||document).querySelectorAll('[data-ui-scroll="row"],[data-ui-scroll="table"]')){
-    if(el.contains(n)||!n.clientWidth||n.scrollWidth-n.clientWidth<=1||!n.getClientRects().length)continue;
+    if(el.contains(n)||n.closest('[hidden]')||!n.clientWidth||n.scrollWidth-n.clientWidth<=1||!n.getClientRects().length)continue;
     const win=n.ownerDocument.defaultView;
     if(win.getComputedStyle(n).visibility!=='visible')continue;
     const rect=n.getBoundingClientRect(),gap=Math.max(0,-rect.bottom,rect.top-win.innerHeight);
