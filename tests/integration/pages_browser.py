@@ -1397,8 +1397,12 @@ def tick(amount=1):
 
         figure = page.locator('[data-pylab-figures] > div').first
         selector = '[data-pylab-figures] > div:first-child'
+        file_selector = '[data-pylab-file]'
+        expect(page.locator(file_selector)).to_be_visible()
         for theme in ('modern', 'github-like'):
-            page.locator('html').evaluate('(el, theme) => el.dataset.uiTheme = theme', theme)
+            page.locator('body').evaluate('(el, theme) => el.dataset.uiTheme = theme', theme)
+            self.assertEqual(page.locator('body').evaluate("el => getComputedStyle(el).getPropertyValue('--ui-bg').trim()"),
+                             '#0d1117' if theme == 'modern' else '#ffffff')
             for width in (1280, 320):
                 with self.subTest(theme=theme, width=width):
                     page.set_viewport_size({'width': width, 'height': 960})
@@ -1409,13 +1413,19 @@ def tick(amount=1):
                         return svg && Math.abs(svg.getBoundingClientRect().width -
                             el.getBoundingClientRect().width) <= 2;
                     }""")
-                    receipt = layout_checkpoint(page, [selector], targets=[], duration_ms=100)
+                    receipt = layout_checkpoint(page, [selector, file_selector], targets=[], duration_ms=100)
                     self.assertTrue(receipt['ok'], receipt)
                     self.assertEqual(figure.evaluate('el => el.data[0].y'), [1])
         figure.evaluate('el => el.style.minWidth = "200vw"')
-        broken = layout_checkpoint(page, [selector], targets=[], duration_ms=100)
-        self.assertFalse(broken['ok'], broken)
-        figure.evaluate('el => el.style.removeProperty("min-width")')
+        try:
+            broken = layout_checkpoint(page, [selector, file_selector], targets=[], duration_ms=100)
+            self.assertTrue(broken['complete'], broken)
+            self.assertIn('horizontal_overflow', broken['failed'], broken)
+            self.assertFalse(broken['ok'], broken)
+        finally:
+            figure.evaluate('el => el.style.removeProperty("min-width")')
+        recovered = layout_checkpoint(page, [selector, file_selector], targets=[], duration_ms=100)
+        self.assertTrue(recovered['ok'], recovered)
         self.assertEqual(requests, {'renderer': 2, 'pyodide': 1})
 
     def test_python_boot_failure_retries_on_explicit_apply(self):

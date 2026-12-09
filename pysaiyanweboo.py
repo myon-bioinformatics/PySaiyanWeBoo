@@ -13186,7 +13186,7 @@ def pylab_html(*, sources: str, module: str, pyodide: str, renderer: str, preset
 
 
 _CSS["pylab.css"] = ("@layer components{.ui-pylab{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:8px}.ui-pylab h2{margin:0}"
-                     ".ui-pylab-row{display:flex;flex-wrap:wrap;gap:8px;align-items:end}.ui-pylab-row label{display:grid;gap:8px}"
+                     ".ui-pylab-row{display:flex;flex-wrap:wrap;gap:8px;align-items:end}.ui-pylab-row label{display:grid;gap:8px;min-width:0;max-width:100%;grid-template-columns:minmax(0,1fr)}.ui-pylab-row .ui-input{min-width:0;max-width:100%}"
                      ".ui-pylab-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(144px,1fr));gap:8px}.ui-pylab-grid:empty{display:none}"
                      ".ui-pylab-grid>*{display:grid;grid-template-rows:1fr auto;gap:8px;min-width:0;overflow-wrap:anywhere}.ui-pylab [data-pylab-knobs] input{width:100%;box-sizing:border-box}"
                      ".ui-pylab [data-pylab-gauges] b,.ui-pylab [data-pylab-range-value]{font-variant-numeric:tabular-nums}"
