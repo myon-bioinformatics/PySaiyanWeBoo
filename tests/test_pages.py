@@ -8104,7 +8104,8 @@ def test_a_pages_own_way_in_and_out_moves_into_the_header():
     with pytest.raises(ValueError):
         ui.chrome_validate({"open": []})                                    # no rows to declare: the page marks its controls
     js = ui.js_source("chrome.js")
-    assert "root.querySelectorAll('[data-chrome-io]')" in js and "src.files=given.files" in js and "src.click()" in js
+    assert "root.querySelectorAll('[data-chrome-io],textarea[data-chrome-copy],pre[data-chrome-copy]')" in js and "src.files=given.files" in js and "src.click()" in js
+    assert re.search(r"^export async function copyText\(.*$", ui.js_source("ui.js"), re.M)[0] in js
     assert "opening.hidden=!opening.querySelector('input[type=file]')" in js
     marked = lambda html: re.findall(r'<(input|a|button)\b[^>]*data-chrome-io="([^"]+)"', html)
     assert marked(ui.gif_maker_html()) == [("input", "🖼 画像"), ("input", "👆 ポインタ画像"), ("a", "🎞 GIF")]
