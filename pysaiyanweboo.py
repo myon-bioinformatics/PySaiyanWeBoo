@@ -2786,7 +2786,8 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
         rows = [[_spec_text("" if c is None else (str(c) if isinstance(c, (int, float)) else c), "table cell", limit=2000) for c in r]
                 if isinstance(r, list) else _raise("a table row is a list") for r in rows]
         caption = _spec_text(block["caption"], "caption", limit=300) if "caption" in block else None
-        return table(headers, rows, caption=caption)
+        # ↔️ in its own sideways scroll box, as a Markdown table is, so a wide table never widens a phone's page
+        return scroll_html(table(headers, rows, caption=caption), label=caption or "表", kind="table")
     if kind == "card":
         inner = "".join(_page_block(b, depth=depth + 1, static_only=static_only) for b in _blocks(block.get("blocks", []), depth))
         body = f"<p>{escape(_spec_text(block['text'], 'card text'))}</p>" if "text" in block else ""

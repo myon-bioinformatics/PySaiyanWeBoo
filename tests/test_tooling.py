@@ -753,6 +753,9 @@ def test_page_document_builds_a_page_from_a_spec(tmp_path):
     hostile = {"schema": "pswb-page/1", "title": "<b>", "blocks": [{"type": "text", "text": "<script>"}, {"type": "table", "headers": ["<h>", "n"], "rows": [["<c>", 1]]}]}
     out = pysaiyanweboo.page_document(hostile)
     assert "<script>" not in out and "&lt;b&gt;" in out and "&lt;h&gt;" in out and "<td>1</td>" in out
+    # ↔️ a spec table scrolls sideways in its own box, as a Markdown table does (named by its caption, else 表)
+    assert '<div class="ui-shell-scroll" data-ui-scroll="table" data-scroll-label="per environment"><table' in page
+    assert '<div class="ui-shell-scroll" data-ui-scroll="table" data-scroll-label="表"><table' in out
     for bad in ({"schema": "nope"}, {**spec, "extra": 1}, {**spec, "theme": "never"},
                 {**spec, "blocks": [{"type": "links", "items": [{"href": "javascript:alert(1)"}]}]},
                 {**spec, "blocks": [{"type": "image", "src": "//evil/x.png"}]},
