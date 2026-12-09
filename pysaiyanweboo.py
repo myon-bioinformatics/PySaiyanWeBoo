@@ -13185,13 +13185,13 @@ def pylab_html(*, sources: str, module: str, pyodide: str, renderer: str, preset
             '<button class="ui-button" type="button" data-pylab-load disabled>✅ 適用</button></div></details></section>')
 
 
-_CSS["pylab.css"] = ("@layer components{.ui-pylab{display:grid;gap:8px}.ui-pylab h2{margin:0}"
+_CSS["pylab.css"] = ("@layer components{.ui-pylab{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:8px}.ui-pylab h2{margin:0}"
                      ".ui-pylab-row{display:flex;flex-wrap:wrap;gap:8px;align-items:end}.ui-pylab-row label{display:grid;gap:8px}"
                      ".ui-pylab-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(144px,1fr));gap:8px}.ui-pylab-grid:empty{display:none}"
                      ".ui-pylab-grid>*{display:grid;grid-template-rows:1fr auto;gap:8px;min-width:0;overflow-wrap:anywhere}.ui-pylab [data-pylab-knobs] input{width:100%;box-sizing:border-box}"
                      ".ui-pylab [data-pylab-gauges] b,.ui-pylab [data-pylab-range-value]{font-variant-numeric:tabular-nums}"
                      ".ui-pylab [data-pylab-range-value]{text-align:end}.ui-pylab textarea{width:100%;box-sizing:border-box;font-family:ui-monospace,monospace}"
-                     ".ui-pylab-figures{display:grid;gap:8px}.ui-pylab-figures>div{width:100%;min-height:320px}"
+                     ".ui-pylab-figures{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:8px}.ui-pylab-figures>div{width:100%;min-width:0;min-height:320px}"
                      ".ui-pylab pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}}")
 _JS["pylab.js"] = r"""/* PSWB pylab: 🐍 a Python module that Pyodide runs in a worker answers the page as JSON — Plotly figures, a status, details, items, knobs
 and the definition text — and the page draws it (pylab_html is the markup and the contract). Its Python room is async-task.js's pythonRoom. */

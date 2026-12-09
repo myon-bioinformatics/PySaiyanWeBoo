@@ -1391,6 +1391,32 @@ def tick(amount=1):
         self.assertEqual(page.evaluate('typeof Plotly'), 'undefined')
         self.apply_and_tick(page)
         self.assertEqual(requests, {'renderer': 2, 'pyodide': 1})
+        # Reuse this already initialized real renderer/Worker. Grid tracks must
+        # shrink even when the previous SVG has a larger intrinsic width.
+        from btklib.platform_adapter import layout_checkpoint
+
+        figure = page.locator('[data-pylab-figures] > div').first
+        selector = '[data-pylab-figures] > div:first-child'
+        for theme in ('modern', 'github-like'):
+            page.locator('html').evaluate('(el, theme) => el.dataset.uiTheme = theme', theme)
+            for width in (1280, 320):
+                with self.subTest(theme=theme, width=width):
+                    page.set_viewport_size({'width': width, 'height': 960})
+                    figure.scroll_into_view_if_needed()
+                    page.wait_for_function("""() => {
+                        const el = document.querySelector('[data-pylab-figures] > div');
+                        const svg = el?.querySelector('svg.main-svg');
+                        return svg && Math.abs(svg.getBoundingClientRect().width -
+                            el.getBoundingClientRect().width) <= 2;
+                    }""")
+                    receipt = layout_checkpoint(page, [selector], targets=[], duration_ms=100)
+                    self.assertTrue(receipt['ok'], receipt)
+                    self.assertEqual(figure.evaluate('el => el.data[0].y'), [1])
+        figure.evaluate('el => el.style.minWidth = "200vw"')
+        broken = layout_checkpoint(page, [selector], targets=[], duration_ms=100)
+        self.assertFalse(broken['ok'], broken)
+        figure.evaluate('el => el.style.removeProperty("min-width")')
+        self.assertEqual(requests, {'renderer': 2, 'pyodide': 1})
 
     def test_python_boot_failure_retries_on_explicit_apply(self):
         page, requests = self.lab_page('boot')
