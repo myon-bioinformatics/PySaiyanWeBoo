@@ -199,6 +199,31 @@ console.log(JSON.stringify(actual));
             self.assertEqual(ui.page_fragment([block]),
                              ui.progress_html("作業", id="count", value=value, maximum=8, shape="ring"))
 
+    def test_parameter_controls_html_and_css(self):
+        fragment = ui.parameter_controls_html(
+            [
+                {"id": "ma", "label": "球 A の質量 m_A", "unit": "[kg]", "min": 0.5, "max": 3.0, "step": 0.1, "value": 1.0},
+                {"id": "th0", "label": "初期角 θ0", "unit": "[deg]", "min": 1, "max": 30, "step": 1, "value": 3, "value_text": "3°"},
+            ],
+            buttons=[{"id": "toggle", "label": "一時停止", "primary": True}, {"id": "reset", "label": "リセット"}],
+            metrics=[{"id": "ysep", "label": "壁離脱高さ", "value": "1.000 m"}],
+            title="パラメータ",
+            id="sim-controls",
+        )
+        self.assertIn('class="ui-params"', fragment)
+        self.assertIn('id="sim-controls"', fragment)
+        self.assertIn('<output class="ui-params-value" id="th0-value" for="th0">3°</output>', fragment)
+        self.assertIn('class="ui-button ui-button-primary" id="toggle"', fragment)
+        self.assertIn('<dl class="ui-params-metrics">', fragment)
+        css = ui.page_fragment_css(fragment)
+        self.assertIn(ui.parameter_controls_css(), css)
+        self.assertNotIn(ui.parameter_controls_css(), ui.page_fragment_css("<p>x</p>"))
+        for bad in ([], [{"id": "a", "label": "", "min": 0, "max": 1, "step": 0.1, "value": 0.5}],
+                    [{"id": "a", "label": "x", "min": 2, "max": 1, "step": 0.1, "value": 1.5}],
+                    [{"id": "a", "label": "x", "min": 0, "max": 1, "step": 0, "value": 0.5}]):
+            with self.assertRaises(ValueError):
+                ui.parameter_controls_html(bad)
+
 
 if __name__ == "__main__":
     unittest.main()
