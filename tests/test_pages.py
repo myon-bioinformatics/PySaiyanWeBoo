@@ -8074,6 +8074,7 @@ def test_the_chrome_saves_this_page_from_every_header():
     assert formats(own) == [("markdown", "📝 Markdown"), ("html", "🌐 HTML")] and "data-save-load" not in own
     assert re.findall(r'data-chrome-action="([a-z]+)">([^<]*)<', menu(own)) == [("midi", "🎼 MIDI"), ("json", "📦 JSON &lt;own&gt;")]
     assert own.count("💾") == 1 and 'data-menu="tool"' not in own                      # one 💾, not two
+    assert ".ui-world-rows li[hidden]{display:none}" in ui.component_parts("chrome", {})["css"]   # the chrome's row a page's own key stands in for is gone, not only marked
     other = ui.chrome_html({"tools": {"💾": {"label": "記録", "label_en": "Log", "body": "a page may mean something else by it"}}})
     assert other.count("💾") == 2 and 'data-menu="tool"' in other                       # not a list of formats: it stays the page's
     # a view of a screen brings its formats while it shows, and a framed page's own 💾 becomes that view's rows
