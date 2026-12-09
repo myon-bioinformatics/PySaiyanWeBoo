@@ -8322,7 +8322,7 @@ class PlaygroundBrowserTests(PageCase):
 
 
 class ReportBrowserTests(PageCase):
-    """The test report in a real browser: SHA-256, the Flutter tally and conversion, JUnit reading and the failure history equal Python's on seeded fuzz, and the page works."""
+    """The JUnit report in a real browser: SHA-256, JUnit reading and failure history equal Python's on seeded fuzz, and the page works."""
 
     def setUp(self):
         from pysaiyanweboo import component_document
@@ -8349,70 +8349,6 @@ class ReportBrowserTests(PageCase):
         self.assertEqual(got, [hashlib.sha256(s.encode()).hexdigest() for s in strings])
         raw = [bytes(rng.randrange(256) for _ in range(n)) for n in (0, 1, 55, 56, 64, 200, 1000)]
         self.assertEqual(page.evaluate("b => b.map(x => pswbReport.sha256Hex(Uint8Array.from(x)))", [list(b) for b in raw]), [hashlib.sha256(b).hexdigest() for b in raw])
-
-    def flutter_streams(self, rng):
-        names = ['ok', 'works', 'loading test/a_test.dart', 'x < y & "z"', 'ünï 😀', 'known gap', 'multi\nline', 'cr\rname', 'tab\tname', '']
-        reasons = [None, 'known: gap', 'XFAIL: later', 'not in this env', '', 5, 'Known:x']
-        streams = []
-        for index in range(900):
-            noisy = index % 3 == 0
-            events, next_id = [], 1
-            for _ in range(rng.randint(0, 9)):
-                kind = rng.random()
-                tid = next_id
-                next_id += 1
-                if kind < 0.1:
-                    events.append({'type': 'suite', 'suite': {'id': rng.randint(0, 2), 'path': rng.choice(['test/a_test.dart', 'test/b_test.dart', '', None, 3])}})
-                    continue
-                start = {'type': 'testStart', 'test': {'id': tid if not noisy or rng.random() > 0.05 else rng.choice([True, 'x', 1.5, None]), 'name': rng.choice(names if noisy else names[:-1]), 'suiteID': rng.randint(0, 2)}}
-                if rng.random() < 0.5:
-                    start['test']['metadata'] = {'skipReason': rng.choice(reasons)}
-                events.append(start)
-                if rng.random() < 0.25:
-                    events.append({'type': 'error', 'testID': tid, 'error': rng.choice(['expected true', 'bad \x1b[31m red', 'a < b & c', 5, None, '']), 'stackTrace': rng.choice(['at x\nat y', '', None, 7])})
-                if not noisy or rng.random() < 0.93:
-                    done = {'type': 'testDone', 'testID': tid, 'result': rng.choice(['success', 'success', 'success', 'failure', 'error'] + (['skipped', 'weird', None] if noisy else []))}
-                    for flag in ('skipped', 'hidden'):
-                        if rng.random() < 0.3:
-                            done[flag] = rng.choice([True, False] + ([1, 'yes', None] if noisy else []))
-                    events.append(done)
-            if not noisy or rng.random() < 0.85:
-                events.append({'type': 'done', 'success': rng.random() < 0.5})
-            if noisy and rng.random() < 0.3:
-                events.insert(rng.randrange(len(events) + 1), rng.choice([{'type': 'testDone', 'testID': 99, 'result': 'success'}, {'type': 'error', 'testID': 99, 'error': 'e'}, 42, 'text', [1], None]))
-            if rng.random() < 0.3:     # ids need not arrive in order: shuffle them consistently
-                ids = list(range(1, next_id))
-                shuffled = ids[:]
-                rng.shuffle(shuffled)
-                mapping = dict(zip(ids, shuffled))
-                for e in events:
-                    if isinstance(e, dict):
-                        if type(e.get('testID')) is int:
-                            e['testID'] = mapping.get(e['testID'], e['testID'])
-                        if isinstance(e.get('test'), dict) and type(e['test'].get('id')) is int:
-                            e['test']['id'] = mapping.get(e['test']['id'], e['test']['id'])
-            lines = [json.dumps(e) for e in events]
-            if noisy and rng.random() < 0.4:
-                lines.insert(rng.randrange(len(lines) + 1), rng.choice(['{broken', '', '   ', 'NaN', '{"type": NaN}', '[]', 'null', '"s"', '{"type":"testDone","testID":1,"result":"success"} trailing']))
-            sep = rng.choice(['\n', '\n', '\r\n', '\r'])
-            streams.append(sep.join(lines))
-        streams += ['', '\n\n', '{"type":"done"}', '﻿{"type":"done"}', json.dumps({'type': 'testStart', 'test': {'id': 1, 'name': 'a b'}}) + '\n' + json.dumps({'type': 'testDone', 'testID': 1, 'result': 'success'}) + '\n{"type":"done"}']
-        return streams
-
-    def test_the_flutter_tally_and_the_conversion_equal_python(self):
-        w = pswb_module()
-        rng = random.Random(20261103)
-        streams = self.flutter_streams(rng)
-        page = self.page()
-        got = page.evaluate(self.JS_TRY + "streams => streams.map(s => [pswbReport.flutterOutcomes(s), tryit(() => pswbReport.flutterMachineJunit(s)), tryit(() => pswbReport.reportRead(s))])", streams)
-        converted = 0
-        for text, (counts, junit, read) in zip(streams, got):
-            self.assertEqual(counts, w.flutter_outcomes(text), text)
-            self.assertEqual(junit, self.attempt(w.flutter_machine_junit, text), text)
-            self.assertEqual(read, self.attempt(w.report_read, text), text)
-            converted += 'ok' in junit
-        self.assertGreater(converted, 300, 'the fuzz must reach the conversion often enough')
-        self.assertGreater(len(streams) - converted, 150, 'and the error branches too')
 
     def junit_documents(self, rng):
         from html import escape
@@ -8570,9 +8506,9 @@ class ReportBrowserTests(PageCase):
         self.assertEqual(page.locator('[data-ui-report]').get_attribute('data-report-state'), 'failing')
         page.locator('[data-report-messages]').check()
         self.assertIn('SECRET_TOKEN', page.locator('[data-report-out]').inner_text())
-        self.assertEqual(page.locator('[data-report-convert]').is_hidden(), True)
+        self.assertEqual(page.locator('[data-report-convert]').count(), 0)
 
-    def test_the_page_compares_with_a_previous_run_and_reads_flutter_events(self):
+    def test_the_page_compares_with_a_previous_run(self):
         page = self.page()
         page.locator('.ui-report-more summary').click()
         page.locator('[data-report-input]').fill(self.JUNIT)
@@ -8582,21 +8518,10 @@ class ReportBrowserTests(PageCase):
         self.assertIn('new=0 recurring=1 resolved=1', out)
         self.assertIn('recurring: tests.A · test_bad (failure) ×1 now, ×1 before', out)
         self.assertIn('resolved: tests.B · gone (error) ×0 now, ×1 before', out)
-        events = '\n'.join(json.dumps(e) for e in [{'type': 'suite', 'suite': {'id': 0, 'path': 't.dart'}}, *flutter_case(1, 0, 'ok'), *flutter_case(2, 0, 'bad', result='failure'), {'type': 'done', 'success': False}])
-        page.locator('[data-report-previous]').fill('')
-        page.locator('[data-report-input]').fill(events)
-        page.locator('[data-report-run]').click()
-        self.assertEqual(page.locator('[data-report-line]').inner_text(), 'passed=1 failed=1 skipped=0 xfailed=0 xpassed=0 error=0 total=2 ok=false')
-        self.assertTrue(page.locator('[data-report-convert]').is_visible())
-        self.assertIn('bad', page.locator('[data-report-out]').inner_text())
-        page.locator('[data-report-input]').fill('\n'.join(events.splitlines()[:3]))
-        page.locator('[data-report-run]').click()
-        self.assertIn('Not converted to JUnit: incomplete Flutter machine report', page.locator('[data-report-out]').inner_text())
-        self.assertTrue(page.locator('[data-report-convert]').is_hidden())
 
     def test_the_page_refuses_what_it_cannot_read_and_says_why(self):
         page = self.page()
-        for text, message in (('plain words', 'Paste JUnit XML'), ('<testsuite/>', 'JUnit report contains no testcases'), ('<!DOCTYPE a [<!ENTITY b "c">]><testsuite/>', 'DTD and entity declarations are unsupported'),
+        for text, message in (('plain words', 'missing or malformed JUnit XML'), ('<testsuite/>', 'JUnit report contains no testcases'), ('<!DOCTYPE a [<!ENTITY b "c">]><testsuite/>', 'DTD and entity declarations are unsupported'),
                               ('<testsuite><testcase/></testsuite>', 'testcase without name'), ('<broken', 'malformed JUnit XML')):
             page.locator('[data-report-input]').fill(text)
             page.locator('[data-report-run]').click()
@@ -8604,10 +8529,21 @@ class ReportBrowserTests(PageCase):
             self.assertEqual(page.locator('[data-ui-report]').get_attribute('data-report-state'), 'error')
             self.assertEqual(page.locator('[data-report-line]').inner_text(), '')
         page.locator('.ui-report-more summary').click()
-        page.locator('[data-report-input]').fill('{"type":"done"}')
-        page.locator('[data-report-previous]').fill('<testsuite><testcase name="a"/></testsuite>')
+        events = '\n'.join(json.dumps(event) for event in [
+            {'type': 'testStart', 'test': {'id': 1, 'name': 'ok'}},
+            {'type': 'testDone', 'testID': 1, 'result': 'success'},
+            {'type': 'done', 'success': True},
+        ])
+        page.locator('[data-report-input]').fill(events)
         page.locator('[data-report-run]').click()
-        self.assertIn('needs JUnit XML for both', page.locator('[data-report-status]').inner_text())
+        self.assertEqual(page.locator('[data-ui-report]').get_attribute('data-report-state'), 'error')
+        self.assertEqual(page.locator('[data-report-line]').inner_text(), '')
+        self.assertEqual(page.locator('[data-report-input]').input_value(), events)
+        page.locator('[data-report-input]').fill(self.JUNIT)
+        page.locator('[data-report-previous]').fill(events)
+        page.locator('[data-report-run]').click()
+        self.assertEqual(page.locator('[data-ui-report]').get_attribute('data-report-state'), 'error')
+        self.assertEqual(page.locator('[data-report-line]').inner_text(), '')
 
     def test_a_file_can_be_chosen_and_an_oversized_one_is_refused(self):
         page = self.page()
