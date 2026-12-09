@@ -836,6 +836,7 @@ def test_vendor_lock_lists_expected_sources():
     expected = {
         ("myon-bioinformatics/myon-bioinformatics", "tools/py_launch.cjs", "vendor/py_launch.cjs"),
         ("myon-bioinformatics/myon-bioinformatics", "tools/fleet_check.py", "vendor/fleet_check.py"),
+        ("myon-bioinformatics/myon-bioinformatics", "templates/agents/PySaiyanWeBoo.md", "AGENTS.md"),  # 📜 written for PSWB in the parent
         ("myon-bioinformatics/cli_args", "cli_args.py", "vendor/cli_args.py"),
         ("myon-bioinformatics/cli_args", "LICENSE", "vendor/cli_args-LICENSE"),
         ("myon-bioinformatics/gh_identity", "gh_identity.py", "vendor/gh_identity.py"),

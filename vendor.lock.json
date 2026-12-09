@@ -90,6 +90,15 @@
       "destination": "docs/evidence/deno-doc-dom.json",
       "blob_sha": "3ca1369256c3355e6f77bffb936686bfdd86c333",
       "sha256": "52ccfa88527fc273ef467311ad8ef04674e604f69aca268d79cc5f88eb854e5c"
+    },
+    {
+      "repository": "myon-bioinformatics/myon-bioinformatics",
+      "ref": "main",
+      "commit": "5c2e011771d75ba7473381bb606bce4d7e88fce4",
+      "source": "templates/agents/PySaiyanWeBoo.md",
+      "destination": "AGENTS.md",
+      "blob_sha": "5086a9dde4eee331435ba5aec042b2f9e8cf0712",
+      "sha256": "fd4dd518d34ae0620fc8fc3a41c28a75bbc0ab1318ec580aa195e008e75ffde1"
     }
   ]
 }
