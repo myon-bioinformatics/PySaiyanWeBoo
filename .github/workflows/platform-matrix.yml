@@ -137,7 +137,7 @@ jobs:
         run: python3 -S pysaiyanweboo.py --site build/site
       - name: BrowserTestKit probe (layout at several widths and a real click, per page)
         env:
-          PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/tests
+          PYTHONPATH: ${{ github.workspace }}/.browsertestkit
           BROWSER: ${{ matrix.browser }}
           PROFILE: ${{ matrix.profile }}
         run: python3 -S scripts/ci_checks.py platform-probe

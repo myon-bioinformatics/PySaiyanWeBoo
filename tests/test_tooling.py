@@ -104,6 +104,27 @@ def test_stagehand_v4_python_surface():
 PARENT = "myon-bioinformatics/myon-bioinformatics"
 
 
+def test_browser_fixture_server_uses_verified_shared_checkout():
+    """Static HTTP fixtures use the same pinned BTK source in all existing lanes."""
+    pins = set()
+    for filename, job, command in (
+        ("ui-smoke.yml", "screenshot", "scripts/ci_checks.py capture-ui"),
+        ("platform-matrix.yml", "lane", "scripts/ci_checks.py platform-probe"),
+        ("gradio-dom.yml", "gradio-dom", "tests/integration/pylab_retention.py"),
+        ("successor-studios.yml", "successor", "tests/integration/flutter_browser.py"),
+    ):
+        steps = yaml.safe_load((ROOT / ".github/workflows" / filename).read_text(encoding="utf-8"))["jobs"][job]["steps"]
+        checkout, = [step for step in steps if step.get("with", {}).get("repository") == "myon-bioinformatics/BrowserTestKit"]
+        run, = [step for step in steps if command in step.get("run", "")]
+        assert steps.index(checkout) < steps.index(run)
+        ref = checkout["with"]["ref"]
+        assert re.fullmatch(r"[0-9a-f]{40}", ref)
+        pins.add(ref)
+        assert run["env"]["PYTHONPATH"] == "${{ github.workspace }}/" + checkout["with"]["path"]
+        assert checkout["with"]["persist-credentials"] is False
+    assert len(pins) == 1
+
+
 def test_parent_workflow_references_use_reviewed_rollout_commit():
     parent_workflow_pin = "main"  # 🔁 own sources follow main
     pins = []

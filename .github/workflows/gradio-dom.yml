@@ -40,7 +40,7 @@ jobs:
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'gradio') || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'module-diff') || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
         with:
           repository: myon-bioinformatics/BrowserTestKit
-          ref: fe62f3ef08b8c92fac1917bd1ed78a324476c9ab # BTK #284; main CI 48098177524
+          ref: 1af2a9bb099f07c71e02d6865feb8d7a40283198 # BTK #287; main CI 48221032453
           path: .browsertestkit-dom
           persist-credentials: false
       - name: Fetch canonical font package helper
@@ -133,6 +133,8 @@ jobs:
         run: uv run --locked --group gradio python tests/integration/pylab_bfcache.py
       - name: Pylab recovery and post-GC retention across 60 real Pyodide cycles
         if: ${{ !cancelled() && (needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')) }}
+        env:
+          PYTHONPATH: ${{ github.workspace }}/.browsertestkit-dom
         run: uv run --locked --group gradio python tests/integration/pylab_retention.py
       - name: Stage pinned providers for the existing browser contracts
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'module-diff')

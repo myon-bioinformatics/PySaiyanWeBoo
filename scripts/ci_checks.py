@@ -188,21 +188,16 @@ UI_EVIDENCE = ROOT / "screenshot-evidence"
 
 def capture_ui():
     """Use the existing test server and Playwright CLI; write each image once."""
-    from support import serve_directory
+    from btk import serve_static
 
     UI_EVIDENCE.mkdir(parents=True, exist_ok=True)
-    server, origin = serve_directory(ROOT / "build/site", port=8000)
-    try:
+    with serve_static(ROOT / "build/site", port=8000) as origin:
         for route, filename, viewport in UI_CAPTURES:
             _run(
                 ["npx", "playwright", "screenshot", "--browser=chromium",
                  "--viewport-size=" + viewport, origin + "/" + route,
                  str(UI_EVIDENCE / filename)], cwd=ROOT,
             )
-    finally:
-        server.shutdown()
-        server.server_close()
-        server.thread.join()
 
 
 def ui_evidence(command):
@@ -302,7 +297,7 @@ def platform_summary(source, destination, note):
 
 def platform_probe():
     """Delegate all adapter iteration, layout and click measurements to BTK."""
-    from support import serve_directory
+    from btk import serve_static
 
     platform = ROOT / "build/platform"
     adapters = platform / "adapters"
@@ -312,8 +307,7 @@ def platform_probe():
     document = adapters / "adapter-set.json"
     document.write_text(json.dumps(platform_adapter_document(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     browser, profile = os.environ["BROWSER"], os.environ["PROFILE"]
-    server, _ = serve_directory(ROOT / "build/site", port=8000)
-    try:
+    with serve_static(ROOT / "build/site", port=8000):
         collect = _run(
             ["uv", "run", "--locked", "--group", "gradio", "python",
              "-m", "btklib.platform_probe", "collect",
@@ -327,10 +321,6 @@ def platform_probe():
             "Local example pages; Pixel and iPhone profiles are emulation, not devices; Playwright WebKit is not Safari.",
         )
         return 1 if collect.returncode or summary else 0
-    finally:
-        server.shutdown()
-        server.server_close()
-        server.thread.join()
 
 
 def platform_report():

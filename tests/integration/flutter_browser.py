@@ -7,7 +7,7 @@ sys.path.insert(0,str(ROOT))
 sys.path.insert(0,str(ROOT/'tests'))
 import pysaiyanweboo as u
 from playwright.sync_api import sync_playwright, expect
-from support import serve_directory
+from btk import serve_static
 
 
 class SuccessorBrowser(unittest.TestCase):
@@ -30,9 +30,7 @@ class SuccessorBrowser(unittest.TestCase):
         if not (assets/'tone-studio.min.js').is_file():
             raise RuntimeError('Build the optional audio asset before this acceptance suite')
         shutil.copytree(assets, site / 'vendor', dirs_exist_ok=True)
-        server, cls.origin = serve_directory(site)
-        cls.addClassCleanup(server.server_close)
-        cls.addClassCleanup(server.shutdown)
+        cls.origin = cls.enterClassContext(serve_static(site))
         playwright = cls.enterClassContext(sync_playwright())
         engine = getattr(playwright, os.environ.get('PSWB_BROWSER', 'chromium'))
         cls.browser = engine.launch(headless=True)
