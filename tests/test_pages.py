@@ -8055,20 +8055,23 @@ def test_the_speaking_face_refuses(kwargs, word):
 
 
 def test_the_chrome_saves_this_page_from_every_header():
-    """💾 is the chrome's own on every page: 📝 Markdown, 🌐 HTML and 🧾 JSON, then the page's formats. A site with a spell gets 📂."""
+    """💾 is the chrome's own on every page: 📝 Markdown, 🌐 HTML and 🧾 JSON, then the page's formats. A site with a spell takes the
+    JSON back in 📂, the menu beside it."""
     menu = lambda html: re.search(r'<details class="ui-world-menu" data-menu="save" hidden>.*?</details>', html, re.S)[0]
+    opens = lambda html: re.search(r'<details class="ui-world-menu" data-menu="open" hidden>.*?</details>', html, re.S)[0]
     formats = lambda html: re.findall(r'data-save="([a-z]+)">([^<]+)<', menu(html))
     plain = menu(ui.chrome_html({}))
     assert formats(plain) == [("markdown", "📝 Markdown"), ("html", "🌐 HTML"), ("json", "🧾 JSON")]
-    assert "data-save-load" not in plain and plain.count("💾") == 1 and 'data-t="save"' in plain      # no state to take back: no 📂
+    assert "data-save-load" not in ui.chrome_html({}) and plain.count("💾") == 1 and 'data-t="save"' in plain   # no state to take back
     assert '<output data-save-said aria-live="polite"></output>' in plain
     kept = ui.chrome_html({"spell": {"scope": "demo", "keys": ["a"]}})
-    assert 'type="file" accept=".json,application/json" data-save-load hidden' in menu(kept) and 'data-t="save-load"' in menu(kept)
+    assert 'type="file" accept=".json,application/json" data-save-load hidden' in opens(kept) and 'data-t="save-load"' in opens(kept)
+    assert "data-save-load" not in menu(kept) and "📂" not in menu(kept)                 # 💾 is what goes out, and only that
     # the page's formats follow; one named as the chrome's stands in for it (and its 📂); a 💾 of links among tools is the same rows
     spec = {"spell": {"scope": "demo", "keys": ["a"]}, "save": [{"label": "🎼 MIDI", "key": "midi"}],
             "tools": {"💾": {"label": "保存", "label_en": "Save", "links": [{"label": "📦 JSON <own>", "key": "json"}]}}}
     own = ui.chrome_html(spec)
-    assert formats(own) == [("markdown", "📝 Markdown"), ("html", "🌐 HTML")] and "data-save-load" not in menu(own)
+    assert formats(own) == [("markdown", "📝 Markdown"), ("html", "🌐 HTML")] and "data-save-load" not in own
     assert re.findall(r'data-chrome-action="([a-z]+)">([^<]*)<', menu(own)) == [("midi", "🎼 MIDI"), ("json", "📦 JSON &lt;own&gt;")]
     assert own.count("💾") == 1 and 'data-menu="tool"' not in own                      # one 💾, not two
     other = ui.chrome_html({"tools": {"💾": {"label": "記録", "label_en": "Log", "body": "a page may mean something else by it"}}})
@@ -8088,6 +8091,25 @@ def test_the_chrome_saves_this_page_from_every_header():
     js = ui.js_source("chrome.js")                                         # made in the page and sent nowhere
     assert "export function pageMarkdown(root)" in js and "schema:'pswb-page-save/1'" in js and "URL.createObjectURL(new Blob([text],{type}))" in js
 
+
+def test_a_pages_own_way_in_and_out_moves_into_the_header():
+    """📂 is what a page takes in, beside 💾 (what goes out). A page marks its own controls ``data-chrome-io="label"``: a file input is
+    listed in 📂, any other control in 💾, and the chrome works the page's control, so the page's script does not change. The
+    components that take or save files say so: 🎞 the GIF maker, 📄 the HTML import, 🧾 the test report."""
+    opens = lambda html: re.search(r'<details class="ui-world-menu" data-menu="open" hidden>.*?</details>', html, re.S)[0]
+    plain = ui.chrome_html({})
+    assert "<input" not in opens(plain) and 'data-t="open"' in opens(plain) and '<output data-open-said aria-live="polite"></output>' in opens(plain)
+    assert plain.index('data-menu="open"') < plain.index('data-menu="save"') and plain.count("📂") == 1      # 📂 then 💾, one of each
+    assert len(ui._CHROME_WORDS["open"]) == len(ui.CHROME_LANGS) == 11
+    with pytest.raises(ValueError):
+        ui.chrome_validate({"open": []})                                    # no rows to declare: the page marks its controls
+    js = ui.js_source("chrome.js")
+    assert "root.querySelectorAll('[data-chrome-io]')" in js and "src.files=given.files" in js and "src.click()" in js
+    assert "opening.hidden=!opening.querySelector('input[type=file]')" in js
+    marked = lambda html: re.findall(r'<(input|a|button)\b[^>]*data-chrome-io="([^"]+)"', html)
+    assert marked(ui.gif_maker_html()) == [("input", "🖼 画像"), ("input", "👆 ポインタ画像"), ("a", "🎞 GIF")]
+    assert marked(ui.html_import_files()["index.html"].decode("utf-8")) == [("input", "📄 HTML"), ("button", "🧾 結果 JSON")]
+    assert marked(ui.report_html()) == [("input", "🧾 テスト結果")]
 
 def test_a_save_row_hears_what_is_shown_as_blocks():
     """🧱 A 💾 row of the page's own hears what is shown with its key: the title, the Markdown and that Markdown read into blocks of
