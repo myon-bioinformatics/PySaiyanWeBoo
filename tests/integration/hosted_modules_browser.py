@@ -613,7 +613,7 @@ self.onmessage = async ({{data: [id, command]}}) => {{
                     compare_pages(urls["baseline"], urls["stale"], exercise)
 
     def test_declared_asset_status_is_independent_of_http_status(self):
-        """BlueProbe static identity and real BTK HTTP evidence are separate axes."""
+        """BlueProbe static ID/asset identity and real BTK HTTP evidence are separate axes."""
         import hashlib
         btk = cli_args.load_vendored("btk", btk_root / "btk.py")
         self.assertEqual(Path(ci_checks.__file__).resolve(), ROOT / "scripts/ci_checks.py")
@@ -638,7 +638,9 @@ self.onmessage = async ({{data: [id, command]}}) => {{
                     title="Asset observation fixture", stylesheets=("declared-ok.css", "declared-missing.css",
                                                                     "undeclared-ok.css", "undeclared-missing.css",
                                                                     "variant.css?v=1", "variant.css?v=2", "variant.css"),
-                    trusted_html="<main><h1>Asset observation</h1></main>",
+                    trusted_html=('<main><h1 id="asset-heading">Asset observation</h1>'
+                                  '<button aria-describedby="asset-heading">Resolved</button>'
+                                  '<button aria-controls="missing-panel">Missing target</button></main>'),
                 )
                 (root / "index.html").write_bytes(page.encode("utf-8"))
                 (root / "declared-ok.css").write_text('@import "transitive.css";', encoding="utf-8")
@@ -649,9 +651,21 @@ self.onmessage = async ({{data: [id, command]}}) => {{
                     base = origin + "/"
                     inventory = [base + name for name in
                                  ("declared-ok.css", "declared-missing.css", "variant.css?v=1", "variant.css")]
-                    static = bp.assets.observe(page, base + "index.html", declared_urls=inventory)
+                    resources = bp.observe_resources(page, base + "index.html", declared_urls=inventory)
+                    static, references = resources["assets"], resources["references"]
                     receipt["static"] = static
+                    receipt["static_references"] = references
                     receipt["manifest"] = inventory
+                    self.assertEqual(static["source_sha256"], references["source_sha256"])
+                    self.assertEqual(static["source_sha256"],
+                                     hashlib.sha256((root / "index.html").read_bytes()).hexdigest())
+                    self.assertTrue(references["complete"])
+                    self.assertEqual(references["counts"], {"resolved": 1, "missing": 1})
+                    self.assertEqual(
+                        [(row["attribute"], row["target"], row["status"]) for row in references["records"]],
+                        [("aria-describedby", "asset-heading", "resolved"),
+                         ("aria-controls", "missing-panel", "missing")],
+                    )
                     self.assertTrue(static["complete"])
                     self.assertEqual(static["references"], 7)
                     self.assertEqual(static["counts"], {"declared": 4, "not_declared": 3})
@@ -667,6 +681,7 @@ self.onmessage = async ({{data: [id, command]}}) => {{
                     network = snapshot["sections"]["network"]
                     self.assertEqual(network["source"], "playwright:page.response")
                     self.assertEqual(network["coverage"], "attach_limited")
+                    network_index = btk.index_network_evidence(network)
                     observed = {row["url"]: row["status"] for row in static["records"]}
                     for filename, declaration, http_status in (
                         ("declared-ok.css", "declared", 200),
@@ -675,8 +690,7 @@ self.onmessage = async ({{data: [id, command]}}) => {{
                         ("undeclared-missing.css", "not_declared", 404),
                     ):
                         url = base + filename
-                        matches = [row for row in network["items"]
-                                   if row["url"] == url and row.get("query_omitted") is False]
+                        matches = network_index.get((url, False), [])
                         receipt["cases"].append({"url": url, "declaration": observed.get(url),
                                                   "http_observations": matches})
                         self.assertEqual(observed.get(url), declaration)
@@ -699,24 +713,24 @@ self.onmessage = async ({{data: [id, command]}}) => {{
                                       (variant, variant + "?v=1", variant + "?v=2")},
                                      {variant: "declared", variant + "?v=1": "declared",
                                       variant + "?v=2": "not_declared"})
-                    variant_rows = [row for row in network["items"] if row["url"] == variant]
-                    self.assertEqual(sorted((row["status"], row["query_omitted"])
-                                            for row in variant_rows),
-                                     [(200, False), (200, True), (200, True)])
+                    queryless_http = network_index.get((variant, False), [])
+                    query_omitted_http = network_index.get((variant, True), [])
+                    self.assertEqual([row["status"] for row in queryless_http], [200])
+                    self.assertEqual([row["status"] for row in query_omitted_http], [200, 200])
+                    self.assertNotIn((variant, None), network_index)
                     receipt["query_projection"] = {
                         "path": variant,
                         "static_variants": [{"url": url, "declaration": observed[url]}
                                             for url in (variant, variant + "?v=1", variant + "?v=2")],
-                        "queryless_http": [row for row in variant_rows if row["query_omitted"] is False],
-                        "query_omitted_http_group": [row for row in variant_rows if row["query_omitted"] is True],
+                        "queryless_http": queryless_http,
+                        "query_omitted_http_group": query_omitted_http,
                         "query_variant_http_identity": "unknown",
                     }
                     # A CSS import is requested by the browser, but intentionally outside
                     # the static explicit-attribute observation scope.
                     transitive = base + "transitive.css"
                     self.assertNotIn(transitive, observed)
-                    self.assertEqual([row["status"] for row in network["items"]
-                                      if row["url"] == transitive and row.get("query_omitted") is False], [200])
+                    self.assertEqual([row["status"] for row in network_index.get((transitive, False), [])], [200])
                     receipt["transitive_url"] = transitive
             receipt["verified"] = True
         finally:

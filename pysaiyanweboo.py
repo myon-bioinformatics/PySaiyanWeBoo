@@ -1496,7 +1496,7 @@ def gif_maker_html(*, id: str = "gif", sizes: Sequence[str] = ("240x432", "320x2
     option = lambda value, label, chosen: f'<option value="{value}"{" selected" if chosen else ""}>{escape(label)}</option>'
     return (f'<div class="ui-gif-maker" data-ui-gif-maker data-ui-gif-unit="枚" data-ui-gif-empty="📂 画像を選んでください"'
             ' data-ui-gif-pointer-empty="🖼 指し示す画像を選んでください">'
-            f'<p><label>📂 <input id="{key}-files" data-ui-gif="files" type="file" accept="image/*" multiple></label></p>'
+            f'<p><label>📂 <input id="{key}-files" data-ui-gif="files" data-chrome-io="🖼 画像" type="file" accept="image/*" multiple></label></p>'
             f'<p><label>📐 <select id="{key}-size" data-ui-gif="size">' + "".join(option(s, s.replace("x", "×"), s == size) for s in sizes)
             + f'</select></label> <label>⏱ <select id="{key}-delay" data-ui-gif="delay">' + "".join(option(d, f"{d} ms", d == delay) for d in delays)
             + f'</select></label> <label>🏷 <input id="{key}-names" data-ui-gif="names" type="checkbox"> ファイル名</label></p>'
@@ -1506,9 +1506,9 @@ def gif_maker_html(*, id: str = "gif", sizes: Sequence[str] = ("240x432", "320x2
             + f'</select></label> <label>X <input id="{key}-pointer-x" data-ui-gif="pointer-x" type="number" min="0" max="100" value="50" style="width:5em"> %</label>'
             f' <label>Y <input id="{key}-pointer-y" data-ui-gif="pointer-y" type="number" min="0" max="100" value="50" style="width:5em"> %</label>'
             f' <label>💬 <input id="{key}-pointer-label" data-ui-gif="pointer-label" type="text" maxlength="40" value="ここ" style="width:8em"></label>'
-            f' <label>🖼 <input id="{key}-pointer-file" data-ui-gif="pointer-file" type="file" accept="image/*"></label></p>'
+            f' <label>🖼 <input id="{key}-pointer-file" data-ui-gif="pointer-file" data-chrome-io="👆 ポインタ画像" type="file" accept="image/*"></label></p>'
             f'<p><button id="{key}-make" data-ui-gif="make" type="button" class="ui-button">▶ つくる</button> '
-            f'<a id="{key}-save" data-ui-gif="save" class="ui-button" download="{escape(filename, quote=True)}" hidden>⬇ 保存</a> '
+            f'<a id="{key}-save" data-ui-gif="save" data-chrome-io="🎞 GIF" class="ui-button" download="{escape(filename, quote=True)}" hidden>⬇ 保存</a> '
             f'<span id="{key}-status" data-ui-gif="status" role="status"></span></p>'
             f'<p><img id="{key}-preview" data-ui-gif="preview" alt="🎞 できた GIF" hidden style="max-width:100%;height:auto"></p></div>')
 
@@ -5887,7 +5887,7 @@ __SOURCE_LINK__
 <label for="html-input">HTMLを貼り付ける</label><textarea class="ui-input" id="html-input" rows="8" spellcheck="false" placeholder="&lt;article&gt;&lt;h1&gt;見出し&lt;/h1&gt;&lt;p&gt;本文&lt;/p&gt;&lt;/article&gt;"></textarea>
 <button class="ui-button" id="paste-load" type="button">貼り付けを取り込む</button> <button class="ui-button" id="sample" type="button">サンプルに戻す</button>
 <label for="file-input">またはHTMLファイルを選択（UTF-8、2 MiBまで）</label>
-<input class="ui-input" id="file-input" type="file" accept=".html,.htm,text/html">
+<input class="ui-input" id="file-input" data-chrome-io="📄 HTML" type="file" accept=".html,.htm,text/html">
 </section>
 <section class="ui-panel" aria-labelledby="options-title"><h2 id="options-title">2. 抽出条件</h2>
 <label for="profile">抽出プロファイル</label><select class="ui-input" id="profile"><option value="generic">一般（article → main → 文書全体）</option><option value="github-readme">GitHub README（article.markdown-bodyが1件）</option></select>
@@ -5896,7 +5896,7 @@ __SOURCE_LINK__
 <button class="ui-button" id="apply" type="button">条件を適用</button> <button class="ui-button" id="clear" type="button">入力と結果を消去</button>
 </section>
 <p id="status" role="status" aria-live="polite">サンプルを読み込んでいます。</p>
-<section class="ui-panel"><h2>3. 結果</h2><button class="ui-button" id="download" type="button" disabled>結果JSONをダウンロード</button>
+<section class="ui-panel"><h2>3. 結果</h2><button class="ui-button" id="download" data-chrome-io="🧾 結果 JSON" type="button" disabled>結果JSONをダウンロード</button>
 <h3>取得元・取込方法</h3><pre class="ui-output" id="provenance"></pre>
 <h3>本文</h3><pre class="ui-output" id="body-result"></pre>
 <h3>見出し</h3><pre class="ui-output" id="headings-result"></pre>
@@ -10569,6 +10569,7 @@ _CHROME_WORDS = {
     "favorites": ("お気に入り", "Favorites", "Favoris", "Favoritos", "Favoritos", "المفضلة", "收藏", "Избранное", "Favorit", "Favoriten", "Vipendwa"),
     "settings": ("全体設定", "Settings", "Réglages", "Ajustes", "Configurações", "الإعدادات", "设置", "Настройки", "Pengaturan", "Einstellungen", "Mipangilio"),
     "save": ("このページを保存", "Save this page", "Enregistrer cette page", "Guardar esta página", "Salvar esta página", "حفظ هذه الصفحة", "保存此页", "Сохранить эту страницу", "Simpan halaman ini", "Diese Seite speichern", "Hifadhi ukurasa huu"),
+    "open": ("ファイルを開く", "Open a file", "Ouvrir un fichier", "Abrir un archivo", "Abrir um arquivo", "فتح ملف", "打开文件", "Открыть файл", "Buka berkas", "Datei öffnen", "Fungua faili"),
     "save-load": ("保存した JSON から戻す", "Restore from a saved JSON", "Restaurer depuis un JSON enregistré", "Restaurar desde un JSON guardado", "Restaurar de um JSON salvo", "الاستعادة من JSON محفوظ", "从保存的 JSON 恢复", "Восстановить из сохранённого JSON", "Pulihkan dari JSON tersimpan", "Aus gespeichertem JSON wiederherstellen", "Rejesha kutoka JSON iliyohifadhiwa"),
     "places": ("行き先の一覧", "Places", "Lieux", "Lugares", "Lugares", "الأماكن", "地点", "Места", "Tempat", "Orte", "Maeneo"),
     "screen": ("この画面の操作", "This screen", "Cet écran", "Esta pantalla", "Esta tela", "هذه الشاشة", "本屏幕", "Этот экран", "Layar ini", "Dieser Bildschirm", "Skrini hii"),
@@ -10773,6 +10774,10 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
                 Such a row hears what is shown with its key: ``detail.title``, ``detail.markdown`` and ``detail.blocks``
                 (``markdown_blocks``), so the page or its host only has to write its format.
                 A 💾 among ``tools`` that lists ``links`` is the same thing, said the older way: its rows join here
+    A page's own way in and out moves here without a row being declared: a file input it marks ``data-chrome-io="🖼 画像"`` is listed
+    in 📂 and any other control so marked (a save link, a download button) in 💾, while that page or view shows, and the page's own
+    control is put out of sight. The row works the page's control (the chosen files are given to its input; the save control is
+    pressed), so the page's script does not change, and without a header the page keeps its controls
     ``spell``   opt-in ``{"scope": "project-id", "keys": ["one-exact-key", …]}``; only these keys are exported and restored.
     ``replaces`` ``"#id,#id"``: the page's own controls these rows stand in for, hidden once the script runs (without it they stay)
     ``views``   ``{name: {"settings", "screen", "replaces", "words"}}`` (up to 32): the rows of each view of a screen (a panel, a framed
@@ -10854,7 +10859,7 @@ _CHROME_ROWS = re.compile(r'<script type="application/json" id="ui-chrome-rows">
 
 def chrome_rows_of(page: str) -> dict[str, Any]:
     """🧰 What a page declares for a host's header: its ``<script type="application/json" id="ui-chrome-rows">`` (``chrome_rows_script``),
-    ``{tools, settings, screen, replaces, words}`` checked (``{}`` when it declares none). A page that has its own way in (Ironmate's
+    ``{tools, settings, screen, save, replaces, words}`` checked (``{}`` when it declares none). A page that has its own way in (Ironmate's
     studios: 📋 the shelf, 💻 ⇄ 📱) says so once, and every host that shows it, a page's chrome or a screen's panel, places the rows.
     A block inside a ``<template>`` (a screen's inert panel) is that panel's, not the page's."""
     block = _CHROME_ROWS.search(re.sub(r"<template\b.*?</template>", "", page, flags=re.S))
@@ -10927,14 +10932,21 @@ def _chrome_save_links(tools: dict[str, Any]) -> list[dict[str, Any]]:
 def _chrome_save_html(rows: list[dict[str, Any]], spell: Any) -> str:
     """💾 This page as a file, on every page: 📝 Markdown (what is shown), 🌐 HTML (the page itself) and 🧾 JSON (what is shown and
     what the page keeps in this browser, the registered keys of ``spell``), then the page's own formats. A site with a ``spell``
-    also gets the spell written into the Markdown and JSON, and 📂 takes a saved JSON back. Nothing is sent anywhere."""
+    also gets the spell written into the Markdown and JSON (📂 takes that JSON back: ``_chrome_open_html``). Nothing is sent anywhere."""
     own = {row.get("key") for row in rows}
     formats = "".join(f'<li><a href="#" role="button" data-save="{key}">{label}</a></li>'
                       for key, label in (("markdown", "📝 Markdown"), ("html", "🌐 HTML"), ("json", "🧾 JSON")) if key not in own)
-    load = (f'<li><label class="ui-chrome-load">📂 JSON<input type="file" accept=".json,application/json" data-save-load hidden '
-            f'{_chrome_said("save-load")}></label></li>') if spell and "json" not in own else ""
-    return (f'<ul class="ui-world-rows" data-save-rows>{formats}{load}</ul>{_chrome_rows_html(rows)}'
+    return (f'<ul class="ui-world-rows" data-save-rows>{formats}</ul>{_chrome_rows_html(rows)}'
             '<output data-save-said aria-live="polite"></output>')
+
+
+def _chrome_open_html(spell: Any, own_json: bool) -> str:
+    """📂 What this page takes in, the other way from 💾: a saved 🧾 JSON back (a site with a ``spell``, unless the page saves a
+    ``json`` of its own), then the page's own file inputs, which the script lists here (``data-chrome-io``). The menu shows only
+    while it has a row."""
+    load = (f'<ul class="ui-world-rows"><li><label class="ui-chrome-load">🧾 JSON<input type="file" accept=".json,application/json" data-save-load hidden '
+            f'{_chrome_said("save-load")}></label></li></ul>') if spell and not own_json else ""
+    return f'{load}<output data-open-said aria-live="polite"></output>'
 
 
 def chrome_hosting(spec: Any, page: str = "", views: dict[str, str] | None = None) -> dict[str, Any]:
@@ -11177,9 +11189,11 @@ def chrome_html(spec: Any = None) -> str:
                 f'<option value="">{_CHROME_WORDS["own"][0]}</option>' +
                 "".join(f'<option value="{name}">{marks.get(name, "🎨")} {name}</option>' for name in (*THEMES, *CANDIDATE_THEMES)) +
                 '</select></label>' + _chrome_rows_html(chrome["settings"]) + (_chrome_spell_html(chrome["spell"]) if chrome["spell"] else ""))
+    saves = [*chrome["save"], *_chrome_save_links(tools)]                 # 💾 what goes out; 📂 beside it is what comes in
     head = ((f'<a class="ui-world-home" href="{escape(chrome["home"], quote=True)}" {_chrome_said("home")}>🏠</a>' if chrome["home"] else "") +
             "".join(_chrome_tool(e, t, chrome["id"]) for e, t in tools.items() if t["slot"] == "head" and not (e == "💾" and "links" in t)) +
-            _chrome_menu("save", "💾", _chrome_said("save"), _chrome_save_html([*chrome["save"], *_chrome_save_links(tools)], chrome["spell"]), hidden=True) +
+            _chrome_menu("open", "📂", _chrome_said("open"), _chrome_open_html(chrome["spell"], any(r.get("key") == "json" for r in saves)), hidden=True) +
+            _chrome_menu("save", "💾", _chrome_said("save"), _chrome_save_html(saves, chrome["spell"]), hidden=True) +
             _chrome_menu("favorites", "⭐", _chrome_said("favorites"), '<p class="ui-world-empty" aria-hidden="true">☆</p><ul class="ui-world-rows ui-world-favs"></ul>', hidden=True) +
             _chrome_menu("settings", "⚙️", _chrome_said("settings"), settings, hidden=True))
     side = (_chrome_menu("spots", "☰", _chrome_said("places"), f'<ul class="ui-world-rows ui-world-spots">{rows}</ul>', hidden=not rows) +
@@ -12527,7 +12541,7 @@ def report_html() -> str:
             '<button class="ui-button" type="button" data-report-convert hidden>Copy as JUnit XML</button> <label class="ui-report-check"><input type="checkbox" data-report-messages> Show failure messages</label></p>'
             '<p class="ui-report-status ui-muted" role="status" aria-live="polite" data-report-status>Nothing read yet.</p>'
             '<p class="ui-report-line" data-report-line></p>'
-            '<label for="report-file">Or choose a file</label><input class="ui-input" id="report-file" data-report-file type="file" accept=".xml,.json,.jsonl,.txt,application/xml,text/xml,application/json">'
+            '<label for="report-file">Or choose a file</label><input class="ui-input" id="report-file" data-report-file data-chrome-io="🧾 テスト結果" type="file" accept=".xml,.json,.jsonl,.txt,application/xml,text/xml,application/json">'
             '<details class="ui-report-more"><summary>Compare with a previous run</summary><label for="report-previous">Previous run (JUnit XML): what is new, recurring or resolved</label>'
             '<textarea class="ui-input" id="report-previous" data-report-previous spellcheck="false" autocomplete="off" rows="4"></textarea></details>'
             '<div data-report-out></div></section>')
@@ -22576,14 +22590,14 @@ _CSS["chrome.css"] = (
     ":where(.ui-chrome) .ui-world-settings,:where(.ui-chrome) .ui-world-tools .ui-world-panel{display:flex;flex-wrap:wrap;gap:8px}:where(.ui-chrome) .ui-world-tools .ui-world-panel[hidden]{display:none}"
     ":where(.ui-chrome) .ui-world-star,:where(.ui-chrome) .ui-world-bag-rm{flex:none;min-width:40px;min-height:40px;border:0;background:none;color:var(--ui-accent);font-size:1.25rem;line-height:1;cursor:pointer;display:none}"
     ":where(.ui-chrome) .ui-world[data-js] .ui-world-star,:where(.ui-chrome) .ui-world[data-js] .ui-world-bag-rm{display:inline-flex;align-items:center;justify-content:center}"
-    ":where(.ui-chrome) .ui-world-rows li{display:flex;align-items:center}:where(.ui-chrome) .ui-world-rows li>a{flex:1;min-width:0}:where(.ui-chrome) .ui-world-favs,:where(.ui-chrome) .ui-world-bag{width:100%}"
+    ":where(.ui-chrome) .ui-world-rows li{display:flex;align-items:center}:where(.ui-chrome) .ui-world-rows li[hidden]{display:none}:where(.ui-chrome) .ui-world-rows li>a{flex:1;min-width:0}:where(.ui-chrome) .ui-world-favs,:where(.ui-chrome) .ui-world-bag{width:100%}"
     ":where(.ui-chrome) .ui-world-favs:empty,:where(.ui-chrome) .ui-world-bag:empty{display:none}:where(.ui-chrome) .ui-world-empty{margin:0;width:100%;text-align:center;font-size:1.5rem;color:var(--ui-muted)}"
     ":where(.ui-chrome) .ui-world-panel:has(.ui-world-favs:not(:empty),.ui-world-bag:not(:empty)) .ui-world-empty{display:none}"
     ":where(.ui-chrome) .ui-world-panel{position:absolute;top:8px;right:72px;width:min(320px,calc(100% - 88px));max-height:calc(100% - 16px);overflow:auto;box-sizing:border-box;padding:16px;border:1px solid var(--ui-border);background:var(--ui-panel);color:var(--ui-fg);border-radius:var(--ui-radius);box-shadow:0 8px 24px rgb(0 0 0 / .25)}"
     ":where(.ui-chrome) .ui-world-panel h3{margin:0 0 8px}:where(.ui-chrome) .ui-world-panel button{min-height:40px}:where(.ui-chrome) .ui-world-rows{list-style:none;margin:0;padding:0}"
     ":where(.ui-chrome) .ui-world-rows a{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 8px;color:inherit;text-decoration:none;border-radius:var(--ui-radius)}"
     ":where(.ui-chrome) .ui-chrome-load{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 8px;cursor:pointer;border-radius:var(--ui-radius)}"
-    ":where(.ui-chrome) .ui-chrome-load:hover,:where(.ui-chrome) .ui-chrome-load:focus-within{background:var(--ui-bg)}:where(.ui-chrome) [data-save-said]{display:block}"
+    ":where(.ui-chrome) .ui-chrome-load:hover,:where(.ui-chrome) .ui-chrome-load:focus-within{background:var(--ui-bg)}:where(.ui-chrome) [data-save-said],:where(.ui-chrome) [data-open-said]{display:block}"
     ":where(.ui-chrome) .ui-world-rows a:hover,:where(.ui-chrome) .ui-world-rows a:focus-visible{background:var(--ui-bg)}:where(.ui-chrome) .ui-world-arrow{flex:none;width:2em;text-align:center}"
     "@media(prefers-reduced-motion:reduce){:where(.ui-chrome) .ui-world *{transition:none!important}:where(.ui-chrome) .ui-actor,:where(.ui-chrome) .ui-board-run{animation-play-state:paused!important}}"
     ".ui-chrome{position:relative;z-index:32;margin:0;padding:0;gap:0;font-family:var(--ui-font);font-size:1rem;line-height:1.5;color:var(--ui-fg);text-align:left}"
@@ -22723,7 +22737,7 @@ export function markdownBlocks(text){if(typeof text!=='string')throw new Error('
    blocks.push({kind:quote?'quote':'text',text:said.map(part=>words(part.replace(/  $/,''))).join('\n')})}}
  return blocks}
 export function pageMarkdown(root){if(!root)return'';
- const skip='script,style,template,noscript,[hidden],[aria-hidden="true"],dialog:not([open]),[data-ui-chrome],.ui-door-foot,.ui-chrome',
+ const skip='script,style,template,noscript,[hidden],[aria-hidden="true"],dialog:not([open]),[data-ui-chrome],[data-chrome-adopted],.ui-door-foot,.ui-chrome',
   abs=u=>{try{return new URL(u,root.baseURI||location.href).href}catch{return u}},clean=t=>t.replace(/\s+/g,' '),
   label=n=>(n.getAttribute('aria-label')||n.getAttribute('title')||n.getAttribute('alt')||'').trim(),
   kids=(n,f)=>[...n.childNodes].map(f).join(''),
@@ -22810,13 +22824,35 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
   for(const t of[...own,...auto]){for(const part of t.content.querySelectorAll('[data-chrome-slot]')){const panel=el.querySelector('[data-menu="'+part.dataset.chromeSlot+'"] .ui-world-panel');
    if(panel)for(const n of part.children){const c=n.cloneNode(true),k=c.querySelector('[data-chrome-action]')?.dataset.chromeAction;   // a key once: a declared row wins
     if(k&&auto.includes(t)&&el.querySelector('[data-chrome-hosted] [data-chrome-action="'+k+'"]'))continue;c.dataset.chromeHosted='';panel.append(c)}}hide(view,t.dataset.replaces)}
-  tint();say(el)},
+  adopt();tint();say(el)},
+  // 📂 💾 A page's own way in and out moves into the header: what it marks data-chrome-io="label" is listed in 📂 (a file input) or
+  // 💾 (a save link, a download button) while it shows, and the page's own control is put out of sight. The row works that control:
+  // the chosen files are given to the input (its change is the page's to hear), the save control is pressed. A row is there only
+  // while its control could be used (not hidden, not disabled, a link with an address); 📂 shows only while it has a row.
+  adopt=()=>{for(const n of el.querySelectorAll('[data-chrome-io-row]'))n.remove();
+   const root=view&&view!==document?(view.body||view):document;
+   for(const src of root.querySelectorAll('[data-chrome-io]')){if(el.contains(src))continue;
+    const file=src.matches('input[type=file]'),panel=el.querySelector('[data-menu="'+(file?'open':'save')+'"] .ui-world-panel');if(!panel)continue;
+    for(const own of[src.closest('label')||src,...(src.id?root.querySelectorAll('label[for="'+CSS.escape(src.id)+'"]'):[])]){own.style.display='none';own.dataset.chromeAdopted=''}   // out of sight, and out of what 💾 says is shown
+    if(!file&&(src.hidden||src.disabled||src.matches('a:not([href])')))continue;
+    const rows=document.createElement('ul'),li=document.createElement('li');rows.className='ui-world-rows';rows.dataset.chromeIoRow='';rows.append(li);
+    if(file){const label=document.createElement('label'),input=document.createElement('input');label.className='ui-chrome-load';label.textContent=src.dataset.chromeIo;
+     input.type='file';input.hidden=true;input.accept=src.accept;input.multiple=src.multiple;label.append(input);li.append(label);
+     input.addEventListener('change',()=>{if(!input.files.length)return;const win=src.ownerDocument.defaultView,given=new win.DataTransfer();
+      for(const f of input.files)given.items.add(f);input.value='';src.files=given.files;
+      for(const type of['input','change'])src.dispatchEvent(new win.Event(type,{bubbles:true}));shut()})}
+    else{const a=document.createElement('a');a.href='#';a.setAttribute('role','button');a.textContent=src.dataset.chromeIo;li.append(a);
+     a.addEventListener('click',e=>{e.preventDefault();src.click();shut()})}
+    panel.append(rows)}
+   const opening=el.querySelector('[data-menu="open"]');if(opening){opening.hidden=!opening.querySelector('input[type=file]');if(opening.hidden)opening.open=false}},
   send=(n,detail)=>{const to=n.closest('[data-chrome-hosted]')&&view&&view!==document?view:el,win=(to.ownerDocument||to).defaultView||window;
    to.dispatchEvent(new win.CustomEvent('ui-chrome-action',{bubbles:true,detail}))};
  document.addEventListener('ui-chrome-view',e=>host(e.detail?.name,e.detail?.root));
+ for(const m of el.querySelectorAll('[data-menu="open"],[data-menu="save"]'))m.addEventListener('toggle',()=>{if(m.open)adopt()});   // as the page is now: a save that has just become possible
  el.querySelector('[data-ui-theme-switch]')?.addEventListener('change',tint);
  // 💾 This page as a file, made here and sent nowhere: 📝 what the view shows as Markdown (pageMarkdown), 🌐 the page itself as HTML,
- // 🧾 both the Markdown and what the site keeps in this browser (only the spell's registered keys) as JSON, which 📂 takes back.
+ // 🧾 both the Markdown and what the site keeps in this browser (only the spell's registered keys) as JSON, which 📂 (the menu beside
+ // it: what the page takes in) takes back.
  // With a spell, the Markdown and the JSON carry the spell too. A row the page declared with the same key stands in for the chrome's.
  // A row of the page's own (🎼 MIDI, 📄 Word) hears what is shown with its key: title, markdown and blocks (markdownBlocks), so
  // whoever owns that format only has to write it; the chrome makes no such file itself.
@@ -22842,7 +22878,8 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
     if(kind==='json'){out('json',JSON.stringify(made,null,1),'application/json');return}
     out('md','# '+made.title+'\n\n'+told(made)+'\n','text/markdown')
    }catch{tell('💾 ⚠️')}});
-  saving.querySelector('[data-save-load]')?.addEventListener('change',async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;tell('');
+  const heard=t=>{const o=el.querySelector('[data-open-said]');if(o)o.textContent=t};   // 📂 says its own in its own menu
+  el.querySelector('[data-save-load]')?.addEventListener('change',async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;heard('');
    try{const got=JSON.parse(await file.text()),st=got&&got.schema==='pswb-page-save/1'?got.state:null,values=st&&st['📜'];
     if(!held||!st||st.scope!==held.scope||!values||typeof values!=='object'||Array.isArray(values))throw new Error('not a save of this site');
     const entries=Object.entries(values);
@@ -22851,8 +22888,8 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
     for(const [[,write],value] of slots){if(!write(value))break;done++}
     if(done===slots.length){location.reload();return}
     slots.slice(0,done).forEach(([[,write]],i)=>{write(null);if(old[i]!==null)write(old[i])});   // 📂 all of it or none of it
-    tell('📂 ⚠️ '+chromeWord(lang,'spell-failed'))
-   }catch{tell('📂 ⚠️ '+chromeWord(lang,'spell-wrong'))}})}
+    heard('📂 ⚠️ '+chromeWord(lang,'spell-failed'))
+   }catch{heard('📂 ⚠️ '+chromeWord(lang,'spell-wrong'))}})}
  hide(document,el.dataset.replaces);host(null,document);   // the page itself is the view until a screen names one
  // ↔️ Only offer a shortcut to a rendered, overflowing scroll_html region of the current view.
  // The actual horizontal movement, arrows and keyboard controls remain owned by scroll.js.
@@ -23435,9 +23472,10 @@ links marked aria-current. Loading the module binds the page (once). */
 export function bindViews(){
  const views=[...document.querySelectorAll('[data-ui-view]')],names=views.map(v=>v.id),home=document.getElementById('home')||views[0];let current='',lead=JSON.parse(home?.dataset.about||'[]').length;
  if(!views.length||globalThis.uiViews)return globalThis.uiViews;
+ const framed='iframe.ui-view-frame';   // 🖼 a framed app is the view's own frame: a frame a joined view holds (a preview) is that view's
  const mark=()=>{const door=document.querySelector('[data-door-select]');if(!door?.options.length)return;   // 🚪 where you are: the place inside the view (#tokyo) if it has a row, else the view, else the page the door marks as this one, else its first (🏠: no row of its own)
   const at=name=>name&&[...door.options].find(o=>o.value.endsWith('#'+name));let here='';try{here=decodeURIComponent(location.hash.slice(1))}catch(e){}door.value=(at(here)||at(current)||door.querySelector('option:disabled')||door.options[0]).value};
- const inside=(view,target,fragment)=>{const frame=view.querySelector('iframe');if(!frame)return(document.getElementById(target)||view).scrollIntoView();
+ const inside=(view,target,fragment)=>{const frame=view.querySelector(framed);if(!frame)return(document.getElementById(target)||view).scrollIntoView();
   const go=()=>{if(location.hash===fragment)frame.contentWindow.location.replace('about:srcdoc'+fragment)};
   if(frame.dataset.ready)go();else frame.addEventListener('load',go,{once:true})};   // 🖼️ a framed app's own #section
  const runs=type=>['','text/javascript','module'].includes(type);
@@ -23449,13 +23487,13 @@ export function bindViews(){
  const mount=view=>{const inert=view.querySelector(':scope>template');if(!inert)return;const part=document.importNode(inert.content,true);   // 💤 loads when first opened
   const marks=[...part.querySelectorAll('script')].filter(s=>runs(s.type)).map(s=>{const mark=document.createComment('▶️');s.replaceWith(mark);return[mark,s]});
   view.replaceChildren(part);play(marks);
-  for(const frame of view.querySelectorAll('iframe'))frame.addEventListener('load',()=>{frame.dataset.ready='1';
+  for(const frame of view.querySelectorAll(framed))frame.addEventListener('load',()=>{frame.dataset.ready='1';
    document.dispatchEvent(new CustomEvent('ui-view-frame',{detail:{name:view.id,frame}}))},{once:true})};
  const tell=view=>{const run=document.querySelector('.ui-board-run');if(!run)return;   // 📟 what the open view is, then the rest of the board
   const about=JSON.parse((view.dataset.about?view:home).dataset.about||'[]'),rest=[...run.children].slice(lead,run.children.length/2);
   const first=[...about.map(text=>Object.assign(document.createElement('span'),{className:'ui-board-item',textContent:text})),...rest];
   run.replaceChildren(...first,...first.map(n=>{const c=n.cloneNode(true);c.setAttribute('aria-hidden','true');return c}));lead=about.length};
- const host=view=>{const frame=view.querySelector('iframe'),say=()=>document.dispatchEvent(new CustomEvent('ui-chrome-view',{detail:{name:view.id,root:frame?frame.contentDocument:view}}));
+ const host=view=>{const frame=view.querySelector(framed),say=()=>document.dispatchEvent(new CustomEvent('ui-chrome-view',{detail:{name:view.id,root:frame?frame.contentDocument:view}}));
   if(frame&&!frame.dataset.ready)frame.addEventListener('load',()=>{if(current===view.id)say()},{once:true});else say()};   // ⚙️ ⋯ the view's own rows
  document.addEventListener('ui-chrome-ready',()=>{const view=current&&document.getElementById(current);if(view)host(view)});   // a chrome bound after the first view showed
  const show=(view,target,fragment)=>{mount(view);for(const v of views)v.hidden=v!==view;if(view.dataset.title)document.title=view.dataset.title;tell(view);

@@ -871,10 +871,17 @@ them to a page built some other way; a page that has them keeps them, and withou
 💾 is on every page: this page as a file, made in the page and sent nowhere. 📝 Markdown is what the view shows
 (`pageMarkdown`: headings, lists, GFM tables, code fences, links, math and figures by their text or label; hidden parts and the
 chrome are left out), 🌐 HTML is the page itself with a `<base>`, and 🧾 JSON (`pswb-page-save/1`) holds the Markdown and, on a site
-with a `spell`, the registered keys. With a spell the Markdown and the JSON also carry the spell, and 📂 takes a saved JSON back
+with a `spell`, the registered keys. With a spell the Markdown and the JSON also carry the spell, and 📂 (the menu beside 💾) takes a saved JSON back
 under the same rules as 🔮 (same scope, registered keys only, all or nothing, then a reload). A page adds formats of its own with
 `save` rows (`{"label": "🎼 MIDI", "key": "midi"}`; it answers `ui-chrome-action`), a screen's view with its own `save`, and a 💾
 that a page listed among `tools` joins the same menu. A row keyed `markdown`, `html` or `json` stands in for the chrome's.
+
+📂 is the other way: what a page takes in. A page's own way in and out moves into the header without a row being declared:
+a file input it marks `data-chrome-io="🖼 画像"` is listed in 📂, and any other control so marked (a save link, a download
+button) in 💾, while that page or view shows; the page's own control is put out of sight, and the row works it (the chosen
+files are given to the input, whose `change` the page hears as ever; the save control is pressed). The page's script does not
+change, and with no header it keeps its controls. A 💾 row is there only while its control could be used; 📂 shows only while
+it has a row. The GIF maker, the HTML import and the test report mark theirs.
 
 🧱 Such a row hears what is shown with its key: `ui-chrome-action`'s detail carries `title`, `saved`, `markdown` (the
 Markdown file without its title line) and `blocks`, that Markdown read into plain words (`markdownBlocks`; Python's
