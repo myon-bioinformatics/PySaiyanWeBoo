@@ -874,8 +874,15 @@ chrome are left out), 🌐 HTML is the page itself with a `<base>`, and 🧾 JSO
 with a `spell`, the registered keys. With a spell the Markdown and the JSON also carry the spell, and 📂 takes a saved JSON back
 under the same rules as 🔮 (same scope, registered keys only, all or nothing, then a reload). A page adds formats of its own with
 `save` rows (`{"label": "🎼 MIDI", "key": "midi"}`; it answers `ui-chrome-action`), a screen's view with its own `save`, and a 💾
-that a page listed among `tools` joins the same menu. A row keyed `markdown`, `html` or `json` stands in for the chrome's.
-Office files (docx, pptx, xlsx) and audio are not made by the chrome: they are such rows, answered by the page or its host.
+that a page listed among `tools` joins the same menu. A row keyed as one of the chrome's stands in for it.
+
+📄 Word, 📊 Excel and 📽 PowerPoint say the same Markdown as an Office file: `.docx` (a title, headings in Word's heading
+styles, paragraphs, list items, tables, code in a fixed-width face), `.xlsx` (a `page` sheet with one block a row and every
+table on a sheet of its own; a plain decimal is a number) and `.pptx` (a title slide, then a slide at each heading of the
+first two levels, 60 at most). The chrome sends `ui-chrome-action` (`key`, `markdown`, `title`) and `office.js`, which comes
+with it, writes the file (`markdownBlocks`, `officeFiles`, `zipStored`, `bindOffice`). Python is the reference and gives the
+same bytes: `office_bytes("docx", markdown, title, saved)` (`markdown_blocks`, `office_files`, `zip_stored`). They are for
+reading: only the JSON and the spell are taken back. Audio is not the chrome's: it is a page's own row.
 
 ⚙️ holds what every page shares: ⏯️ stop the board, 🌐 the language (11), 🎨 the colors (the page's own, or one of the themes for
 every page of the origin), then the rows a page adds (another layout, a mode). A site can opt in to 📜 復活の呪文 with a

@@ -18,6 +18,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -5251,7 +5252,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
                          component_parts('chrome', {'id': 'timed', 'board': {'title': 'T', 'items': [{'text': '🚌', 'at': '23:59'}]}}), at='top', scope='.ui-chrome')
         server, origin = serve_pages({'index.html': add_back_nav(page_document(spec), "myon-bioinformatics/xprobe", chrome=True), 'timed.html': timed})
         kana = re.compile(r'[぀-ヿ]')
-        letters = lambda s: re.sub(r'\b(?:KB|HTML|GitHub|Markdown|JSON)\b|[\W\d_]', '', s)   # what is left to translate once units and names (💾's formats too) are out
+        letters = lambda s: re.sub(r'\b(?:KB|HTML|GitHub|Markdown|JSON|Word|Excel|PowerPoint)\b|[\W\d_]', '', s)   # what is left to translate once units and names (💾's formats too) are out
         try:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -6083,8 +6084,9 @@ class ChromeBrowserTests(unittest.TestCase):
 
 
     def test_the_header_saves_this_page_as_markdown_html_and_json_and_takes_the_json_back(self):
-        """💾 on any page: what is shown as Markdown, the page as HTML, both and the registered state as JSON; 📂 takes that JSON
-        back and no other; a page's own format is its own to answer. Files are made in the page; nothing is requested."""
+        """💾 on any page: what is shown as Markdown, the page as HTML, both and the registered state as JSON, and what is shown as
+        a Word, an Excel and a PowerPoint file (the bytes Python's ``office_bytes`` gives); 📂 takes that JSON back and no other; a
+        page's own format is its own to answer. Files are made in the page; nothing is requested. ``PSWB_GIFS`` keeps header-save.gif."""
         body = ('<main class="ui-page"><h1>巻物 &amp; <em>Scroll</em></h1><p>A <strong>bold</strong> word, <code>a`b</code> and '
                 '<a href="docs/x.html">a link</a>.<br>Next line *kept*.</p><p hidden>secret</p>'
                 '<ul><li>one<ul><li>inner</li></ul></li><li><input type="checkbox" checked> done</li></ul><ol><li>first</li><li>second</li></ol>'
@@ -6114,7 +6116,7 @@ class ChromeBrowserTests(unittest.TestCase):
                     page.evaluate("localStorage.setItem('pswb-theme','green');localStorage.setItem('ui-world:village', JSON.stringify({gold: 65}))")
                     page.evaluate("key => localStorage.setItem(key,'foreign draft')", foreign)
                     kept = {'pswb-theme': 'green', 'ui-world:village': '{"gold":65}'}
-                    self.assertEqual(page.locator('.ui-chrome [data-menu="save"] [data-save]').evaluate_all("rows => rows.map(a => a.dataset.save)"), ['markdown', 'html', 'json'])
+                    self.assertEqual(page.locator('.ui-chrome [data-menu="save"] [data-save]').evaluate_all("rows => rows.map(a => a.dataset.save)"), ['markdown', 'html', 'json', 'docx', 'xlsx', 'pptx'])
 
                     def save(kind):
                         page.click(menu)
@@ -6148,6 +6150,27 @@ class ChromeBrowserTests(unittest.TestCase):
                     name, html = save('html')
                     self.assertTrue(name == 'P save.html' and html.startswith('<!doctype html>\n<html') and f'<head><base href="{origin}/top.html">' in html)
                     self.assertTrue('<h1>巻物 &amp; <em>Scroll</em></h1>' in html and 'data-menu="save" open' not in html)
+                    cam = ui.GifCamera(page)
+                    for kind in ('docx', 'xlsx', 'pptx'):                                               # 📄📊📽 what is shown, as an Office file
+                        page.click(menu)
+                        cam.hold(400)
+                        with page.expect_download() as download:
+                            page.click(f'.ui-chrome [data-save="{kind}"]')
+                        data = Path(download.value.path()).read_bytes()
+                        self.assertEqual(download.value.suggested_filename, f'P save.{kind}')
+                        self.assertEqual(page.locator('.ui-chrome [data-save-said]').text_content(), f'💾 P save.{kind}')
+                        package = zipfile.ZipFile(io.BytesIO(data))
+                        self.assertIsNone(package.testzip())
+                        words = ''.join(package.read(name).decode('utf-8') for name in package.namelist())
+                        self.assertTrue('巻物 &amp; Scroll' in words and 'typed &lt;here&gt;' in words and 'secret' not in words and spell.split('\n')[0] in words)
+                        made, stamp = re.search(r' · (\d{4}-[\d:T.-]+Z)<', words)[1], re.search(r'<dcterms:created[^>]*>([^<]+)<', words)[1]
+                        body = re.sub(r'\A(> \S+ · )\S+', lambda m: m[1] + made, markdown[len('# P / "save"?\n\n'):-1])
+                        self.assertEqual(data, ui.office_bytes(kind, body, 'P / "save"?', stamp))        # the page wrote what Python writes
+                        cam.hold(400)
+                    gif = ui.encode_gif(cam.shots)
+                    self.assertTrue(gif.startswith(b'GIF89a'))
+                    if os.environ.get('PSWB_GIFS'):
+                        ui.gif_targets_from(os.environ['PSWB_GIFS'], ['header-save'])['header-save'].write_bytes(gif)
                     page.click(menu)
                     page.click('.ui-chrome [data-menu="save"] [data-chrome-action="midi"]')             # the page's own format: the page answers
                     self.assertEqual(page.evaluate("document.body.dataset.asked"), 'midi')
