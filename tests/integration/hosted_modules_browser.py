@@ -613,7 +613,7 @@ self.onmessage = async ({{data: [id, command]}}) => {{
                     compare_pages(urls["baseline"], urls["stale"], exercise)
 
     def test_declared_asset_status_is_independent_of_http_status(self):
-        """BlueProbe static identity and real BTK HTTP evidence are separate axes."""
+        """BlueProbe static ID/asset identity and real BTK HTTP evidence are separate axes."""
         import hashlib
         btk = cli_args.load_vendored("btk", btk_root / "btk.py")
         self.assertEqual(Path(ci_checks.__file__).resolve(), ROOT / "scripts/ci_checks.py")
@@ -638,7 +638,9 @@ self.onmessage = async ({{data: [id, command]}}) => {{
                     title="Asset observation fixture", stylesheets=("declared-ok.css", "declared-missing.css",
                                                                     "undeclared-ok.css", "undeclared-missing.css",
                                                                     "variant.css?v=1", "variant.css?v=2", "variant.css"),
-                    trusted_html="<main><h1>Asset observation</h1></main>",
+                    trusted_html=('<main><h1 id="asset-heading">Asset observation</h1>'
+                                  '<button aria-describedby="asset-heading">Resolved</button>'
+                                  '<button aria-controls="missing-panel">Missing target</button></main>'),
                 )
                 (root / "index.html").write_bytes(page.encode("utf-8"))
                 (root / "declared-ok.css").write_text('@import "transitive.css";', encoding="utf-8")
@@ -649,9 +651,21 @@ self.onmessage = async ({{data: [id, command]}}) => {{
                     base = origin + "/"
                     inventory = [base + name for name in
                                  ("declared-ok.css", "declared-missing.css", "variant.css?v=1", "variant.css")]
-                    static = bp.assets.observe(page, base + "index.html", declared_urls=inventory)
+                    resources = bp.observe_resources(page, base + "index.html", declared_urls=inventory)
+                    static, references = resources["assets"], resources["references"]
                     receipt["static"] = static
+                    receipt["static_references"] = references
                     receipt["manifest"] = inventory
+                    self.assertEqual(static["source_sha256"], references["source_sha256"])
+                    self.assertEqual(static["source_sha256"],
+                                     hashlib.sha256((root / "index.html").read_bytes()).hexdigest())
+                    self.assertTrue(references["complete"])
+                    self.assertEqual(references["counts"], {"resolved": 1, "missing": 1})
+                    self.assertEqual(
+                        [(row["attribute"], row["target"], row["status"]) for row in references["records"]],
+                        [("aria-describedby", "asset-heading", "resolved"),
+                         ("aria-controls", "missing-panel", "missing")],
+                    )
                     self.assertTrue(static["complete"])
                     self.assertEqual(static["references"], 7)
                     self.assertEqual(static["counts"], {"declared": 4, "not_declared": 3})
