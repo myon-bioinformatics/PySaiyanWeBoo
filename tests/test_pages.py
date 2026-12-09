@@ -8054,6 +8054,41 @@ def test_the_speaking_face_refuses(kwargs, word):
         ui.gaze_avatar_html(**kwargs)
 
 
+def test_the_chrome_saves_this_page_from_every_header():
+    """💾 is the chrome's own on every page: 📝 Markdown, 🌐 HTML and 🧾 JSON, then the page's formats. A site with a spell gets 📂."""
+    menu = lambda html: re.search(r'<details class="ui-world-menu" data-menu="save" hidden>.*?</details>', html, re.S)[0]
+    formats = lambda html: re.findall(r'data-save="([a-z]+)">([^<]+)<', menu(html))
+    plain = menu(ui.chrome_html({}))
+    assert formats(plain) == [("markdown", "📝 Markdown"), ("html", "🌐 HTML"), ("json", "🧾 JSON")]
+    assert "data-save-load" not in plain and plain.count("💾") == 1 and 'data-t="save"' in plain      # no state to take back: no 📂
+    assert '<output data-save-said aria-live="polite"></output>' in plain
+    kept = ui.chrome_html({"spell": {"scope": "demo", "keys": ["a"]}})
+    assert 'type="file" accept=".json,application/json" data-save-load hidden' in menu(kept) and 'data-t="save-load"' in menu(kept)
+    # the page's formats follow; one named as the chrome's stands in for it (and its 📂); a 💾 of links among tools is the same rows
+    spec = {"spell": {"scope": "demo", "keys": ["a"]}, "save": [{"label": "🎼 MIDI", "key": "midi"}],
+            "tools": {"💾": {"label": "保存", "label_en": "Save", "links": [{"label": "📦 JSON <own>", "key": "json"}]}}}
+    own = ui.chrome_html(spec)
+    assert formats(own) == [("markdown", "📝 Markdown"), ("html", "🌐 HTML")] and "data-save-load" not in menu(own)
+    assert re.findall(r'data-chrome-action="([a-z]+)">([^<]*)<', menu(own)) == [("midi", "🎼 MIDI"), ("json", "📦 JSON &lt;own&gt;")]
+    assert own.count("💾") == 1 and 'data-menu="tool"' not in own                      # one 💾, not two
+    other = ui.chrome_html({"tools": {"💾": {"label": "記録", "label_en": "Log", "body": "a page may mean something else by it"}}})
+    assert other.count("💾") == 2 and 'data-menu="tool"' in other                       # not a list of formats: it stays the page's
+    # a view of a screen brings its formats while it shows, and a framed page's own 💾 becomes that view's rows
+    views = ui.chrome_html({"views": {"studio": {"save": [{"label": "🖼 PNG", "key": "png"}]}}})
+    assert '<div data-chrome-slot="save"><ul class="ui-world-rows"><li><a href="#" role="button" data-chrome-action="png">🖼 PNG</a></li></ul></div>' in views
+    framed = ui.render_document(trusted_html="<main></main>" + ui.chrome_rows_script(
+        {"tools": {"💾": {"label": "保存", "label_en": "Save", "links": [{"label": "📽 PPTX", "key": "pptx"}]}}}), title="s")
+    hosted = ui.chrome_hosting({}, views={"studio": framed})
+    assert hosted["views"]["studio"]["save"] == [{"label": "📽 PPTX", "key": "pptx"}] and "tools" not in hosted["views"]["studio"]
+    page_own = ui.chrome_hosting({"save": [{"label": "A", "key": "a"}]}, framed)        # the page itself: its 💾 stays among tools, and joins
+    assert page_own["save"] == [{"label": "A", "key": "a"}] and re.findall(r'data-chrome-action="([a-z]+)"', menu(ui.chrome_html(page_own))) == ["a", "pptx"]
+    for bad in ({"save": [{"label": "x"}]}, {"save": "midi"}, {"views": {"v": {"save": [{"key": "k"}]}}}):
+        with pytest.raises(ValueError):
+            ui.chrome_validate(bad)
+    js = ui.js_source("chrome.js")                                         # made in the page and sent nowhere
+    assert "export function pageMarkdown(root)" in js and "schema:'pswb-page-save/1'" in js and "URL.createObjectURL(new Blob([text],{type}))" in js
+
+
 def test_a_settings_row_can_be_a_choice_beside_the_language_and_the_colors():
     """🧾 a row with options is a pull-down in ⚙️, drawn as 🌐 and 🎨 are (its emoji, the words said by the pull-down); picking one sends
     the key and the value, and the page sets what is in effect."""
@@ -8317,7 +8352,8 @@ def test_the_chrome_sheet_is_plain_and_its_module_asks_the_network_for_nothing()
     for word in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "sessionStorage", "indexedDB", "cookie", "import("):
         assert word not in js, word
     assert sorted(set(re.findall(r"save\(\{(\w+)", js))) == ["fav", "lang"] and "'ui-chrome:'+el.id" in js      # ⭐ and 🌐,
-    assert re.findall(r"keeper\((\w+)\)", js) == ["key", "slot", "key", "key", "k"] and 'key="pswb-theme"' in js   # 💾 keeper: itself, the shell, 🎨, 📜 restore and write
+    # 💾 keeper: itself, the shell, 🎨, 📜 restore and write, then 💾's state (the same registered keys) and 📂 its way back
+    assert re.findall(r"keeper\((\w+)\)", js) == ["key", "slot", "key", "key", "k", "k", "key"] and 'key="pswb-theme"' in js
     assert js.startswith('const CHROME_LANGS=["ja","en",') and "export function bindChrome" in js
     page = ui.add_part(ui.render_document(trusted_html="<main><h1>t</h1></main>", title="t", css=ui.bundled_css()),
                        ui.component_parts("chrome", CHROME), at="top", scope=".ui-chrome")
