@@ -199,6 +199,79 @@ console.log(JSON.stringify(actual));
             self.assertEqual(ui.page_fragment([block]),
                              ui.progress_html("作業", id="count", value=value, maximum=8, shape="ring"))
 
+    def test_parameter_controls_html_and_css(self):
+        fragment = ui.parameter_controls_html(
+            [
+                {"id": "ma", "label": "球 A の質量 m_A", "unit": "[kg]", "min": 0.5, "max": 3.0, "step": 0.1, "value": 1.0},
+                {"id": "th0", "label": "初期角 θ0", "unit": "[deg]", "min": 1, "max": 30, "step": 1, "value": 3, "value_text": "3°"},
+            ],
+            buttons=[{"id": "toggle", "label": "一時停止", "primary": True}, {"id": "reset", "label": "リセット"}],
+            metrics=[{"id": "ysep", "label": "壁離脱高さ", "value": "1.000 m"}],
+            title="パラメータ",
+            id="sim-controls",
+        )
+        self.assertIn('class="ui-params"', fragment)
+        self.assertIn('id="sim-controls"', fragment)
+        self.assertIn('<output class="ui-params-value" id="th0-value" for="th0">3°</output>', fragment)
+        self.assertIn('class="ui-button ui-button-primary" id="toggle"', fragment)
+        self.assertIn('<dl class="ui-params-metrics">', fragment)
+        mode_panel = ui.parameter_controls_html(
+            choices=[
+                {"label": "素焼き板", "value": "porous", "selected": True},
+                {"label": "イオンを通さない壁", "value": "impermeable"},
+            ],
+            buttons=[{"id": "reset-cell", "label": "リセット"}],
+            metrics=[{"id": "m-current", "label": "外部電流", "value": "1.10 V"}],
+            note="素焼き板は電荷を中和します。",
+            note_id="cell-note",
+        )
+        self.assertIn('data-ui-choice="porous" aria-pressed="true"', mode_panel)
+        self.assertIn('data-ui-choice="impermeable" aria-pressed="false"', mode_panel)
+        self.assertIn('<p class="ui-params-note" id="cell-note">', mode_panel)
+        css = ui.page_fragment_css(fragment)
+        self.assertIn(ui.parameter_controls_css(), css)
+        self.assertNotIn(ui.parameter_controls_css(), ui.page_fragment_css("<p>x</p>"))
+        for bad in ([], [{"id": "a", "label": "", "min": 0, "max": 1, "step": 0.1, "value": 0.5}],
+                    [{"id": "a", "label": "x", "min": 2, "max": 1, "step": 0.1, "value": 1.5}],
+                    [{"id": "a", "label": "x", "min": 0, "max": 1, "step": 0, "value": 0.5}]):
+            with self.assertRaises(ValueError):
+                ui.parameter_controls_html(bad)
+
+
+    def test_parameter_controls_reject_ambiguous_dom_ids_and_out_of_range_value(self):
+        control = {"id": "a", "label": "長いパラメータ A", "min": 0, "max": 1, "step": 0.1, "value": 0.5}
+        other = {**control, "id": "b"}
+        for controls, kwargs in (
+            ([control, control], {}),
+            ([control, {**other, "id": "a-value"}], {}),
+            ([{**control, "value_id": "a"}], {}),
+            ([{**control, "value_id": ""}], {}),
+            ([control], {"id": "a-value"}),
+            ([control], {"choices": [{"id": "a", "label": "選択"}]}),
+            ([control], {"note_id": "a-value"}),
+            ([control], {"choices": [{"id": "mode", "label": "選択"}], "note_id": "mode"}),
+            ([control], {"choices": [{"id": "mode", "label": "A"}, {"id": "mode", "label": "B"}]}),
+            ([control], {"buttons": [{"id": "a", "label": "開始"}]}),
+            ([control], {"metrics": [{"id": "a-value", "label": "計測"}]}),
+            ([control], {"buttons": [{"id": "same", "label": "開始"}],
+                         "metrics": [{"id": "same", "label": "計測"}]}),
+            ([{**control, "value": -0.1}], {}),
+            ([{**control, "value": 1.1}], {}),
+        ):
+            with self.subTest(controls=controls, kwargs=kwargs), self.assertRaises(ValueError):
+                ui.parameter_controls_html(controls, **kwargs)
+        for value in (0, 1):
+            fragment = ui.parameter_controls_html(
+                [{**control, "id": "renamed", "value": value, "value_id": "readout"}, other],
+                id="panel", buttons=[{"id": "go", "label": "開始"}],
+                choices=[{"id": "mode", "label": "選択"}], note_id="note",
+                metrics=[{"id": "result", "label": "計測"}])
+            self.assertIn('id="mode" data-ui-choice=', fragment)
+            self.assertIn('id="note"', fragment)
+            self.assertIn('id="readout" for="renamed"', fragment)
+            self.assertIn('for="renamed"', fragment)
+            self.assertIn(f'value="{value}"', fragment)
+
 
 if __name__ == "__main__":
     unittest.main()

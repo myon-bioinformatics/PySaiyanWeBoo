@@ -2964,6 +2964,8 @@ def page_fragment_css(fragment: str) -> str:
         css += css_source("records.css")
     if "data-ui-progress" in fragment:
         css += css_source("busy.css")
+    if "ui-params" in fragment:
+        css += css_source("params.css")
     return css
 
 
@@ -7639,6 +7641,127 @@ _CSS["compare.css"] = (
     ".ui-compare-tag[data-ui-compare-side=before]{left:8px}.ui-compare-tag[data-ui-compare-side=after]{right:8px}"
     ".ui-compare-range{display:block;box-sizing:border-box;width:100%;min-height:44px;margin:8px 0 0;accent-color:var(--ui-accent);touch-action:manipulation}"
     "@media(forced-colors:active){.ui-compare-line{background:Highlight}.ui-compare-tag{border-color:CanvasText}}}\n")
+
+
+_CSS["params.css"] = (
+    "@layer components{"
+    ".ui-params{display:grid;gap:12px;padding:16px;background:var(--ui-panel);border:1px solid var(--ui-border);"
+    "border-radius:var(--ui-radius);box-sizing:border-box}"
+    ".ui-params-choices{display:grid;gap:6px}"
+    ".ui-params-choices .ui-button{width:100%;min-height:44px;text-align:left}"
+    ".ui-params-choices .ui-button[aria-pressed=true]{background:var(--ui-accent);color:#fff;border-color:var(--ui-accent)}"
+    ".ui-params-actions{display:flex;flex-wrap:wrap;gap:8px}"
+    ".ui-params-actions .ui-button{flex:1;min-height:44px}"
+    ".ui-params-row{display:grid;gap:6px}"
+    ".ui-params-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}"
+    ".ui-params-label{color:var(--ui-muted);min-width:0}"
+    ".ui-params-value{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}"
+    ".ui-params-range{display:block;width:100%;min-height:44px;margin:0;accent-color:var(--ui-accent);touch-action:manipulation}"
+    ".ui-params-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;"
+    "padding-top:10px;border-top:1px solid var(--ui-border)}"
+    ".ui-params-metric{display:grid;gap:2px;min-width:0}"
+    ".ui-params-metric dt{color:var(--ui-muted);font-size:.85rem}"
+    ".ui-params-metric dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums}"
+    ".ui-params-note{margin:0;color:var(--ui-muted);font-size:.85rem}"
+    "}\n"
+)
+
+
+def parameter_controls_css() -> str:
+    """CSS for ``parameter_controls_html``."""
+    return css_source("params.css")
+
+
+def parameter_controls_html(
+    controls: Any = (),
+    *,
+    choices: Any = (),
+    buttons: Any = (),
+    metrics: Any = (),
+    note: str | None = None,
+    note_id: str | None = None,
+    title: str | None = None,
+    id: str | None = None,
+) -> str:
+    """Interactive parameter sliders, mode choices, action buttons, metric slots, and note."""
+    if not isinstance(controls, (list, tuple)) or not isinstance(choices, (list, tuple)) or not isinstance(buttons, (list, tuple)) or not isinstance(metrics, (list, tuple)):
+        raise ValueError("controls, choices, buttons, and metrics must be sequences")
+    if not any((controls, choices, buttons, metrics)):
+        raise ValueError("parameter_controls_html requires at least one control, choice, button, or metric")
+    identity = _element_id(id) if id is not None else None
+    used_ids = {identity} if identity is not None else set()
+
+    def claim_id(value):
+        element = _element_id(value)
+        if element in used_ids:
+            raise ValueError(f"duplicate parameter element id: {element}")
+        used_ids.add(element)
+        return element
+
+    parts = []
+    if title is not None:
+        if not isinstance(title, str) or not title.strip():
+            raise ValueError("title must be non-empty text")
+        parts.append(f'<h3 class="ui-title">{escape(title)}</h3>')
+    if choices:
+        c_html = []
+        for choice in choices:
+            if not isinstance(choice, dict) or not isinstance(choice.get("label"), str) or not choice["label"].strip():
+                raise ValueError("each choice must have a non-empty label")
+            cid_attr = f' id="{claim_id(choice["id"])}"' if choice.get("id") is not None else ""
+            val = escape(str(choice.get("value", choice["label"])), quote=True)
+            pressed = "true" if choice.get("selected") else "false"
+            c_html.append(f'<button type="button" class="ui-button"{cid_attr} data-ui-choice="{val}" aria-pressed="{pressed}">{escape(choice["label"])}</button>')
+        parts.append(f'<div class="ui-params-choices" role="group">{"".join(c_html)}</div>')
+    if buttons:
+        btn_html = []
+        for btn in buttons:
+            if not isinstance(btn, dict) or not isinstance(btn.get("label"), str) or not btn["label"].strip():
+                raise ValueError("each button must have a non-empty label")
+            bid = claim_id(btn.get("id"))
+            cls = "ui-button ui-button-primary" if btn.get("primary") else "ui-button"
+            btn_html.append(f'<button type="button" class="{cls}" id="{bid}">{escape(btn["label"])}</button>')
+        parts.append(f'<div class="ui-params-actions">{"".join(btn_html)}</div>')
+    for ctrl in controls:
+        if not isinstance(ctrl, dict) or not isinstance(ctrl.get("label"), str) or not ctrl["label"].strip():
+            raise ValueError("each control must have a non-empty label")
+        cid = claim_id(ctrl.get("id"))
+        vid = claim_id(ctrl.get("value_id", f"{cid}-value"))
+        for num_key in ("min", "max", "step", "value"):
+            val = ctrl.get(num_key)
+            if not _finite_number(val):
+                raise ValueError(f"control {cid} {num_key} must be a finite number")
+        if ctrl["step"] <= 0 or ctrl["min"] >= ctrl["max"]:
+            raise ValueError(f"control {cid} has invalid range or step")
+        if not ctrl["min"] <= ctrl["value"] <= ctrl["max"]:
+            raise ValueError(f"control {cid} value is outside its range")
+        unit = f' {escape(ctrl["unit"])}' if ctrl.get("unit") else ""
+        vtext = escape(str(ctrl.get("value_text", ctrl["value"])))
+        parts.append(
+            f'<div class="ui-params-row">'
+            f'<div class="ui-params-head">'
+            f'<label class="ui-params-label" for="{cid}">{escape(ctrl["label"])}{unit}</label>'
+            f'<output class="ui-params-value" id="{vid}" for="{cid}">{vtext}</output>'
+            f'</div>'
+            f'<input class="ui-params-range" id="{cid}" type="range" '
+            f'min="{ctrl["min"]}" max="{ctrl["max"]}" step="{ctrl["step"]}" value="{ctrl["value"]}">'
+            f'</div>'
+        )
+    if metrics:
+        m_html = []
+        for metric in metrics:
+            if not isinstance(metric, dict) or not isinstance(metric.get("label"), str) or not metric["label"].strip():
+                raise ValueError("each metric must have a non-empty label")
+            mid = claim_id(metric.get("id"))
+            mval = escape(str(metric.get("value", "-")))
+            m_html.append(f'<div class="ui-params-metric"><dt>{escape(metric["label"])}</dt><dd id="{mid}">{mval}</dd></div>')
+        parts.append(f'<dl class="ui-params-metrics">{"".join(m_html)}</dl>')
+    if note is not None or note_id is not None:
+        nid = f' id="{claim_id(note_id)}"' if note_id is not None else ""
+        ntext = escape(note) if isinstance(note, str) else ""
+        parts.append(f'<p class="ui-params-note"{nid}>{ntext}</p>')
+    identity = f' id="{identity}"' if identity is not None else ""
+    return f'<section class="ui-params"{identity}>{"".join(parts)}</section>'
 
 _JS["compare.js"] = r"""/* 🔀 compare_slider_html: the native range moves the cut (--ui-compare on the figure) and says both shares in aria-valuetext; each move sends
    ui-compare {value}. setCompare(box, value?) sets it from a script (0 to 100, whole numbers, as the range steps). Nothing stored or sent. */

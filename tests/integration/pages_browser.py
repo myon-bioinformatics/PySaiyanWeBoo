@@ -1520,10 +1520,11 @@ def view(*args):
                        "knobs": [{"index": 0, "label": "Value", "control": "range",
                                   "min": 0, "max": 1, "step": 0.25, "value": 0.3}]})
 '''
-        page, _ = self.lab_page('load', lab_source=source)
-        page.locator('[data-pylab-text]').fill('valid')
-        page.locator('[data-pylab-load]').click()
-        expect(page.locator('[data-pylab-status]')).to_contain_text('Invalid pylab range knob')
+        # Isolate the off-step response from the independent Python load-error
+        # scenario: start with a valid definition and observe the rejected knob.
+        page, requests = self.lab_page('range', lab_source=source)
+        expect(page.locator('[data-pylab-status]')).to_contain_text('Invalid pylab range knob', timeout=60_000)
+        self.assertEqual(requests['pyodide'], 1)
         expect(page.locator('[data-pylab-knobs] input')).to_have_count(0)
         expect(page.locator('[data-ui-pylab][data-pylab-ready]')).to_have_count(0)
 
