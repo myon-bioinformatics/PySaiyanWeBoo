@@ -215,6 +215,19 @@ console.log(JSON.stringify(actual));
         self.assertIn('<output class="ui-params-value" id="th0-value" for="th0">3°</output>', fragment)
         self.assertIn('class="ui-button ui-button-primary" id="toggle"', fragment)
         self.assertIn('<dl class="ui-params-metrics">', fragment)
+        mode_panel = ui.parameter_controls_html(
+            choices=[
+                {"label": "素焼き板", "value": "porous", "selected": True},
+                {"label": "イオンを通さない壁", "value": "impermeable"},
+            ],
+            buttons=[{"id": "reset-cell", "label": "リセット"}],
+            metrics=[{"id": "m-current", "label": "外部電流", "value": "1.10 V"}],
+            note="素焼き板は電荷を中和します。",
+            note_id="cell-note",
+        )
+        self.assertIn('data-ui-choice="porous" aria-pressed="true"', mode_panel)
+        self.assertIn('data-ui-choice="impermeable" aria-pressed="false"', mode_panel)
+        self.assertIn('<p class="ui-params-note" id="cell-note">', mode_panel)
         css = ui.page_fragment_css(fragment)
         self.assertIn(ui.parameter_controls_css(), css)
         self.assertNotIn(ui.parameter_controls_css(), ui.page_fragment_css("<p>x</p>"))
