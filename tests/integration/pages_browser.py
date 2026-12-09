@@ -1391,6 +1391,68 @@ def tick(amount=1):
         self.assertEqual(page.evaluate('typeof Plotly'), 'undefined')
         self.apply_and_tick(page)
         self.assertEqual(requests, {'renderer': 2, 'pyodide': 1})
+        # Reuse this already initialized real renderer/Worker. Grid tracks must
+        # shrink even when the previous SVG has a larger intrinsic width.
+        from btklib.platform_adapter import layout_checkpoint
+
+        figure = page.locator('[data-pylab-figures] > div').first
+        selector = '[data-pylab-figures] > div:first-child'
+        file_selector = '[data-pylab-file]'
+        expect(page.locator(file_selector)).to_be_visible()
+
+        def wait_for_plot_width():
+            page.wait_for_function("""selector => {
+                const el = document.querySelector(selector);
+                const svgs = el?.querySelectorAll('svg.main-svg');
+                return svgs?.length > 0 && [...svgs].every(svg =>
+                    Math.abs(svg.getBoundingClientRect().width -
+                             el.getBoundingClientRect().width) <= 2);
+            }""", arg=selector, timeout=10_000)
+
+        for theme in ('modern', 'github-like'):
+            page.locator('body').evaluate('(el, theme) => el.dataset.uiTheme = theme', theme)
+            self.assertEqual(page.locator('body').evaluate("el => getComputedStyle(el).getPropertyValue('--ui-bg').trim()"),
+                             '#0d1117' if theme == 'modern' else '#ffffff')
+            for width in (1280, 320):
+                with self.subTest(theme=theme, width=width):
+                    page.set_viewport_size({'width': width, 'height': 960})
+                    figure.scroll_into_view_if_needed()
+                    wait_for_plot_width()
+                    receipt = layout_checkpoint(page, [selector], targets=[], duration_ms=100)
+                    self.assertTrue(receipt['ok'], receipt)
+                    self.assertEqual(figure.evaluate('el => el.data[0].y'), [1])
+                    # The native file control can be below the fold. Observe it
+                    # separately after scrolling instead of requiring both boxes
+                    # to fit simultaneously into a 960px-high viewport.
+                    page.locator(file_selector).scroll_into_view_if_needed()
+                    file_receipt = layout_checkpoint(page, [file_selector], targets=[], duration_ms=100)
+                    self.assertTrue(file_receipt['ok'], file_receipt)
+        figure.scroll_into_view_if_needed()
+        # Plotly's responsive configuration listens to window resize, not
+        # arbitrary changes of an element's inline CSS. Exercise that contract
+        # explicitly for both the injected width and its restoration; a stale
+        # SVG from a pending resize must not be mistaken for a CSS failure.
+        original_style = figure.get_attribute('style')
+        figure.evaluate('el => { el.style.minWidth = "200vw"; window.dispatchEvent(new Event("resize")); }')
+        try:
+            wait_for_plot_width()
+            broken = layout_checkpoint(page, [selector], targets=[], duration_ms=100)
+            self.assertTrue(broken['complete'], broken)
+            self.assertIn('horizontal_overflow', broken['failed'], broken)
+            self.assertFalse(broken['ok'], broken)
+        finally:
+            figure.evaluate("""(el, style) => {
+                if (style === null) el.removeAttribute('style');
+                else el.setAttribute('style', style);
+                window.dispatchEvent(new Event('resize'));
+            }""", original_style)
+        wait_for_plot_width()
+        figure.scroll_into_view_if_needed()
+        recovered = layout_checkpoint(page, [selector], targets=[], duration_ms=100)
+        self.assertTrue(recovered['ok'], recovered)
+        self.assertEqual(figure.get_attribute('style'), original_style)
+        self.assertEqual(figure.evaluate('el => el.data[0].y'), [1])
+        self.assertEqual(requests, {'renderer': 2, 'pyodide': 1})
 
     def test_python_boot_failure_retries_on_explicit_apply(self):
         page, requests = self.lab_page('boot')
