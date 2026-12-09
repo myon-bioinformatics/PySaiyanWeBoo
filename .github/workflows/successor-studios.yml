@@ -101,9 +101,19 @@ jobs:
         run: pactl load-module module-native-protocol-tcp listen=127.0.0.1 port=4714 auth-ip-acl=127.0.0.1
       - name: Verify audio server
         run: pactl info
+      - name: Check out the canonical static fixture server
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: myon-bioinformatics/BrowserTestKit
+          ref: 1af2a9bb099f07c71e02d6865feb8d7a40283198 # BTK #287; main CI 48221032453
+          path: .browsertestkit
+          sparse-checkout: btk.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - run: uv run --locked --only-group world-test python tests/integration/flutter_browser.py -v
         # 🌱 the tests read these names: rename them together with the list in tests/support.py
         env:
+          PYTHONPATH: ${{ github.workspace }}/.browsertestkit
           PSWB_BROWSER: ${{ matrix.browser }}
           PULSE_SERVER: tcp:127.0.0.1:4714
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

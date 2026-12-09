@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import ast
 import json
 import os
 import platform
@@ -102,6 +103,45 @@ def test_stagehand_v4_python_surface():
 # Local rollout contract; adopted vendor locks are deliberately independent.
 
 PARENT = "myon-bioinformatics/myon-bioinformatics"
+
+
+def test_browser_fixture_server_uses_verified_shared_checkout():
+    """Static HTTP fixtures use the same pinned BTK source in all existing lanes."""
+    pins = set()
+    for filename, job, command in (
+        ("ui-smoke.yml", "screenshot", "scripts/ci_checks.py capture-ui"),
+        ("platform-matrix.yml", "lane", "scripts/ci_checks.py platform-probe"),
+        ("gradio-dom.yml", "gradio-dom", "tests/integration/pages_browser.py"),
+        ("gradio-dom.yml", "gradio-dom", "tests/integration/pylab_bfcache.py"),
+        ("gradio-dom.yml", "gradio-dom", "tests/integration/pylab_retention.py"),
+        ("gradio-dom.yml", "gradio-dom", "tests/integration/hosted_modules_browser.py"),
+        ("successor-studios.yml", "successor", "tests/integration/flutter_browser.py"),
+    ):
+        lane = yaml.safe_load((ROOT / ".github/workflows" / filename).read_text(encoding="utf-8"))["jobs"][job]
+        steps = lane["steps"]
+        checkout, = [step for step in steps if step.get("with", {}).get("repository") == "myon-bioinformatics/BrowserTestKit"]
+        run, = [step for step in steps if command in step.get("run", "")]
+        assert steps.index(checkout) < steps.index(run)
+        ref = checkout["with"]["ref"]
+        assert re.fullmatch(r"[0-9a-f]{40}", ref)
+        pins.add(ref)
+        env = {**lane.get("env", {}), **run.get("env", {})}
+        assert env["PYTHONPATH"] == "${{ github.workspace }}/" + checkout["with"]["path"]
+        assert checkout["with"]["persist-credentials"] is False
+    assert len(pins) == 1
+    # Compile without importing Playwright; a missing old fixture import must not
+    # pass the offline tooling lane simply because browser files are not collected.
+    for path in [ROOT / "scripts/ci_checks.py", ROOT / "tests/support.py",
+                 *(ROOT / "tests/integration").glob("*.py")]:
+        source = path.read_text(encoding="utf-8")
+        tree = ast.parse(source, filename=str(path))
+        assert not any(
+            isinstance(node, ast.ImportFrom) and
+            any(alias.name == "serve_directory" for alias in node.names)
+            or isinstance(node, ast.Name) and node.id == "serve_directory"
+            or isinstance(node, ast.FunctionDef) and node.name == "serve_directory"
+            for node in ast.walk(tree)
+        ), path
 
 
 def test_parent_workflow_references_use_reviewed_rollout_commit():

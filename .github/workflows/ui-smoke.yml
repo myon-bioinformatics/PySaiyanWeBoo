@@ -27,7 +27,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: myon-bioinformatics/BrowserTestKit
-          ref: 0bf4d3cde4cd463a61b4947c6e5b916144f56bc5 # BTK #281; main CI 48003026552
+          ref: 1af2a9bb099f07c71e02d6865feb8d7a40283198 # BTK #287; main CI 48221032453
           path: .browsertestkit
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -47,7 +47,7 @@ jobs:
         run: python3 -S pysaiyanweboo.py --site build/site
       - name: Capture desktop and mobile with Chromium
         env:
-          PYTHONPATH: ${{ github.workspace }}/tests
+          PYTHONPATH: ${{ github.workspace }}/.browsertestkit
         run: python3 -S scripts/ci_checks.py capture-ui
       - name: Seal current-run capture receipt
         if: always()

@@ -59,7 +59,8 @@ from pysaiyanweboo import (
     bundled_css, contrast_ratio, render_document, route_links, section_browser, shared_scripts, showcase_document, source_panel_html,
     theme_wall_document, write_js,
 )
-from support import flutter_case, serve_directory
+from support import flutter_case
+from btk import serve_static
 
 
 # ═══ 🎛️ controls ═════════════════════════════════════════════════════════════════════════════════════════
@@ -132,7 +133,7 @@ def answer_sheets(page, accept=True):
 
 
 class PageCase(unittest.TestCase):
-    """A browser test whose ``setUp`` leaves ``self.browser``, ``self.playwright_manager``, ``self.server``, ``self.errors`` (page errors) and ``self.external`` (requests
+    """A browser test whose ``setUp`` leaves ``self.browser``, ``self.playwright_manager``, ``self.origin``, ``self.errors`` (page errors) and ``self.external`` (requests
     beyond the page's own origin) behind; the tearDown that closes them in that order and requires both lists to be empty is shared."""
 
     JS_TRY = "const tryit = fn => { try { return {ok: fn()} } catch (e) { return {error: e.message} } };"
@@ -154,7 +155,6 @@ class PageCase(unittest.TestCase):
     def tearDown(self):
         self.browser.close()
         self.playwright_manager.__exit__(None, None, None)
-        self.server.shutdown()
         self.assertEqual(self.errors, [])
         self.assertEqual(self.external, [])
 
@@ -172,8 +172,7 @@ class ControlsBrowserTests(unittest.TestCase):
             root = Path(directory)
             (root / 'index.html').write_text(document, encoding='utf-8')
             write_js(root)
-            server, origin = serve_directory(directory)
-            try:
+            with serve_static(directory) as origin:
                 with sync_playwright() as playwright:
                     browser = playwright.chromium.launch()
                     try:
@@ -234,10 +233,6 @@ class ControlsBrowserTests(unittest.TestCase):
                             no_js.close()
                     finally:
                         browser.close()
-            finally:
-                server.shutdown()
-                server.server_close()
-                server.thread.join(timeout=5)
 
 
 class UiHelpersBrowserTests(unittest.TestCase):
@@ -263,15 +258,14 @@ class UiHelpersBrowserTests(unittest.TestCase):
             root = Path(directory)
             (root / 'index.html').write_text(render_document(trusted_html=html, css=bundled_css()), encoding='utf-8')
             write_js(root)
-            server, _ = serve_directory(directory)
-            try:
+            with serve_static(directory) as origin:
                 with sync_playwright() as playwright:
                     browser = playwright.chromium.launch()
                     try:
                         page = browser.new_page(viewport={'width': 800, 'height': 600})
                         errors = []
                         page.on('pageerror', lambda error: errors.append(str(error)))
-                        page.goto(f'http://127.0.0.1:{server.server_port}/index.html')
+                        page.goto(f'{origin}/index.html')
                         body, pick = page.locator('body'), '[data-ui-theme-switch]'
                         expect(body).to_have_attribute('data-ui-theme', 'modern')          # the page's own theme, nothing chosen
                         self.assertEqual(page.input_value(pick), '')
@@ -293,10 +287,6 @@ class UiHelpersBrowserTests(unittest.TestCase):
                         self.assertEqual(errors, [])
                     finally:
                         browser.close()
-            finally:
-                server.shutdown()
-                server.server_close()
-                server.thread.join(timeout=5)
 
     def test_theme_lit_lightbox_and_copy_fallback(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -305,8 +295,7 @@ class UiHelpersBrowserTests(unittest.TestCase):
             write_js(root)
             shutil.copyfile(ROOT / 'docs/brand/icon.png', root / 'a.png')
             shutil.copyfile(ROOT / 'docs/brand/favicon.png', root / 'b.png')
-            server, origin = serve_directory(directory)
-            try:
+            with serve_static(directory) as origin:
                 with sync_playwright() as playwright:
                     browser = playwright.chromium.launch()
                     try:
@@ -375,27 +364,24 @@ class UiHelpersBrowserTests(unittest.TestCase):
                         self.assertEqual(external, [])
                     finally:
                         browser.close()
-            finally:
-                server.shutdown()
-                server.server_close()
-                server.thread.join(timeout=5)
 
 
+@contextlib.contextmanager
 def serve_pages(pages):
-    """Write ``pages`` (name -> HTML) to a temporary folder and serve it on loopback: ``(server, origin)``."""
-    directory = tempfile.mkdtemp()
-    for name, html in pages.items():
-        (Path(directory) / name).parent.mkdir(parents=True, exist_ok=True)
-        (Path(directory) / name).write_text(html, encoding='utf-8')
-    return serve_directory(directory)
+    """Write fixture pages and serve them through BrowserTestKit until the caller exits."""
+    with tempfile.TemporaryDirectory() as directory:
+        for name, html in pages.items():
+            (Path(directory) / name).parent.mkdir(parents=True, exist_ok=True)
+            (Path(directory) / name).write_text(html, encoding='utf-8')
+        with serve_static(directory) as origin:
+            yield origin
 
 
 class ThemeWallBrowserTests(unittest.TestCase):
     """🎲 The random theme wall in Chromium: every cell reads and nothing overflows."""
 
     def test_random_theme_wall_reads_in_every_cell_without_overflow(self):
-        server, origin = serve_pages({'wall.html': theme_wall_document(24)})
-        try:
+        with serve_pages({'wall.html': theme_wall_document(24)}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -414,9 +400,6 @@ class ThemeWallBrowserTests(unittest.TestCase):
                     self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), 390)
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 
 class DangerTokenBrowserTests(unittest.TestCase):
@@ -428,8 +411,7 @@ class DangerTokenBrowserTests(unittest.TestCase):
     def test_danger_reads_on_the_page_and_the_panel_in_every_theme(self):
         from pysaiyanweboo import CANDIDATE_THEMES, THEMES
         body = '<main class="ui-page"><div class="ui-panel" id="panel">panel</div></main>'
-        server, origin = serve_pages({'danger.html': render_document(trusted_html=body, title='Danger token', css=bundled_css())})
-        try:
+        with serve_pages({'danger.html': render_document(trusted_html=body, title='Danger token', css=bundled_css())}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -453,9 +435,6 @@ class DangerTokenBrowserTests(unittest.TestCase):
                         self.assertGreaterEqual(contrast_ratio(danger, panel), 4.5, ("auto", scheme, "panel", danger, panel))
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 
 class CurlBrowserTests(unittest.TestCase):
@@ -465,8 +444,7 @@ class CurlBrowserTests(unittest.TestCase):
         sys.path.insert(0, str(ROOT / 'tests'))
         from test_pages import CURL_CASES, curl_fuzz_inputs
         from pysaiyanweboo import mask_curl, parse_curl
-        server, origin = serve_pages({'ui.html': (ROOT / 'ui.html').read_text(encoding='utf-8')})
-        try:
+        with serve_pages({'ui.html': (ROOT / 'ui.html').read_text(encoding='utf-8')}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -511,9 +489,6 @@ class CurlBrowserTests(unittest.TestCase):
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 
 class FrontPageBrowserTests(unittest.TestCase):
@@ -522,7 +497,7 @@ class FrontPageBrowserTests(unittest.TestCase):
     TOKENS = ('--ui-bg', '--ui-panel', '--ui-fg', '--ui-muted', '--ui-border', '--ui-accent', '--ui-danger', '--ui-radius')
 
     def setUp(self):
-        self.server, self.origin = serve_pages({'ui.html': (ROOT / 'ui.html').read_text(encoding='utf-8')})
+        self.origin = self.enterContext(serve_pages({'ui.html': (ROOT / 'ui.html').read_text(encoding='utf-8')}))
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
         self.browser = self.playwright.chromium.launch()
@@ -531,8 +506,6 @@ class FrontPageBrowserTests(unittest.TestCase):
     def tearDown(self):
         self.browser.close()
         self.playwright_manager.__exit__(None, None, None)
-        self.server.shutdown()
-        self.server.server_close()
         self.assertEqual(self.errors, [])
         self.assertEqual(self.external, [])
 
@@ -712,8 +685,7 @@ class CatalogBrowserTests(unittest.TestCase):
                 spec['items'][0]['links'] = [{'label': 'Local evidence', 'href': './evidence.txt'}]
                 (output / 'index.html').write_text(catalog_document(spec), encoding='utf-8')
                 (output / 'evidence.txt').write_text('fixture evidence', encoding='utf-8')
-            server, origin = serve_directory(directory)
-            try:
+            with serve_static(directory) as origin:
                 with sync_playwright() as playwright:
                     browser = playwright.chromium.launch()
                     try:
@@ -768,10 +740,6 @@ class CatalogBrowserTests(unittest.TestCase):
                                             context.close()
                     finally:
                         browser.close()
-            finally:
-                server.shutdown()
-                server.server_close()
-                server.thread.join(timeout=5)
 
 
 class RepositoryDiagnosticsBrowserTests(unittest.TestCase):
@@ -786,9 +754,8 @@ class RepositoryDiagnosticsBrowserTests(unittest.TestCase):
             {'kind': 'repository', 'status': 'public', 'http_status': 200, 'url': 'https://github.com/myon-bioinformatics/Ironmate'},
             {'kind': 'pages', 'status': 'missing', 'http_status': None, 'url': 'javascript:alert(1)'}]}}
         page = repository_diagnostics_page('myon-bioinformatics/Ironmate', icon=None, favicon=None)
-        server, origin = serve_pages({'repository-diagnostics.html': page, 'repository-diagnostics.json': json.dumps(payload),
-                                                  'broken.html': page.replace('mount(document, "./repository-diagnostics.json")', 'mount(document, "./missing.json")', 1)})
-        try:
+        with serve_pages({'repository-diagnostics.html': page, 'repository-diagnostics.json': json.dumps(payload),
+                                                  'broken.html': page.replace('mount(document, "./repository-diagnostics.json")', 'mount(document, "./missing.json")', 1)}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -810,8 +777,6 @@ class RepositoryDiagnosticsBrowserTests(unittest.TestCase):
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
 
 
 def runbook_showcase():
@@ -836,8 +801,7 @@ class RunbookBrowserTests(unittest.TestCase):
         sys.path.insert(0, str(ROOT / 'tools'))
         import json
         from pysaiyanweboo import showcase_document
-        server, origin = serve_pages({'guide.html': showcase_document(runbook_showcase())})
-        try:
+        with serve_pages({'guide.html': showcase_document(runbook_showcase())}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -906,8 +870,6 @@ class RunbookBrowserTests(unittest.TestCase):
                         ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-steps'])['component-steps'].write_bytes(gif)
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
 
 
     def test_a_guide_tab_pulldown_and_steps_that_really_ran(self):
@@ -925,8 +887,7 @@ class RunbookBrowserTests(unittest.TestCase):
                     step('bad', '失敗を見る', 'echo nope >&2; exit 2', run=True),
                     step('net', 'ネットが要る', 'curl -fsS https://example.invalid')]}},
                 {'label': '⚡ uv', 'runbook': {'key': 'demo/uv', 'steps': [step('uv', 'uv で動かす', 'uv run x.py', needs='uv')]}}]}]}]}]}
-        server, origin = serve_pages({'guide.html': page_document(run_steps(spec, cwd=ROOT))})
-        try:
+        with serve_pages({'guide.html': page_document(run_steps(spec, cwd=ROOT))}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -984,8 +945,6 @@ class RunbookBrowserTests(unittest.TestCase):
                         ui.gif_targets_from(os.environ['PSWB_GIFS'], ['page-verify-guide'])['page-verify-guide'].write_bytes(gif)
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
 
 
     def test_overlay_loads_published_assets_and_reports_broken_resources(self):
@@ -1280,11 +1239,10 @@ class RunbookBrowserTests(unittest.TestCase):
         page_html = ui.component_document("pylab", sources="python.json", module="lab", pyodide="https://cdn.jsdelivr.net/pyodide/",
                                           renderer="./renderer.mjs",
                                           presets=[{"label": "🧪 small", "text": "small"}, {"label": "🧪 large", "text": "large"}])
-        server, origin = serve_pages({'lab.html': page_html, 'renderer.mjs': 'export function renderFigure() {}'})
         read = """() => Object.fromEntries(["gauges", "knobs"].map(k => [k, [...document.querySelectorAll(`[data-pylab-${k}] > *`)]
             .map(e => { const r = e.getBoundingClientRect(); return [r.left, r.width, e.innerText.replace(/\\s+/g, " "), r.top,
               e.lastElementChild.getBoundingClientRect().top]; })]))"""
-        try:
+        with serve_pages({'lab.html': page_html, 'renderer.mjs': 'export function renderFigure() {}'}) as origin:
             with sync_playwright() as playwright:
                 browser = ui.launch_chromium(playwright)
                 try:
@@ -1317,9 +1275,6 @@ class RunbookBrowserTests(unittest.TestCase):
                         context.close()
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 class PylabRecoveryBrowserTests(unittest.TestCase):
     """Public pylab and a real module Worker, Pyodide and Plotly: failed startup stays stopped until 「適用」.
@@ -1375,9 +1330,7 @@ def tick(amount=1):
         shutil.copyfile(self.RENDERER, root / 'plotly.min.mjs')
         (root / 'lab.html').write_text(document, encoding='utf-8')
         (root / 'python.json').write_text(json.dumps({'lab.py': self.LAB if lab_source is None else lab_source}), encoding='utf-8')
-        server, origin = serve_directory(root)
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
+        origin = self.enterContext(serve_static(root))
         context = self.browser.new_context(viewport={'width': 640, 'height': 960})
         self.addCleanup(context.close)
         mirror = Path(os.environ['CHAT_MIRROR']) if os.environ.get('CHAT_MIRROR') else None
@@ -1545,8 +1498,7 @@ class OperationsPageBrowserTests(unittest.TestCase):
         sys.path.insert(0, str(ROOT / 'tools'))
         import json
         html, data = operations_page()
-        server, origin = serve_pages({'audit.html': html})
-        try:
+        with serve_pages({'audit.html': html}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -1588,8 +1540,6 @@ class OperationsPageBrowserTests(unittest.TestCase):
                         ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-operations'])['component-operations'].write_bytes(gif)
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
 
 
 def table_spec():
@@ -1618,8 +1568,7 @@ class StagePagerBrowserTests(unittest.TestCase):
         filler = ''.join(f'<p>{i}</p>' for i in range(40))
         html = render_document(trusted_html='<main class="ui-page">' + stage['html'] + '<p>' + pager['html'] + '</p><textarea id="note" rows="2"></textarea>'
                                + filler + '</main>' + module_script(pager['js'] + glue), title='Stage and pager', css=bundled_css())
-        server, origin = serve_pages({'stage.html': html})
-        try:
+        with serve_pages({'stage.html': html}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -1695,8 +1644,6 @@ class StagePagerBrowserTests(unittest.TestCase):
                         ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-stage-pager'])['component-stage-pager'].write_bytes(gif)
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
 
 
 
@@ -1720,8 +1667,7 @@ class FileCapacityBrowserTests(unittest.TestCase):
                 for hosted in (False, True):
                     ui.guide_site(source, root / f"{theme}-{int(hosted)}", root=root,
                                   features=["-"], hosted_modules=hosted)
-            server, origin = serve_directory(root)
-            try:
+            with serve_static(root) as origin:
                 with sync_playwright() as playwright:
                     browser = photo_engine(playwright).launch()
                     try:
@@ -1778,9 +1724,6 @@ class FileCapacityBrowserTests(unittest.TestCase):
                                             page.close()
                     finally:
                         browser.close()
-            finally:
-                server.shutdown()
-                server.server_close()
 
 
 class InputErrorBrowserTests(unittest.TestCase):
@@ -1795,8 +1738,7 @@ class InputErrorBrowserTests(unittest.TestCase):
         clear = ui.input_field(id='name', label='名前', value='a')
         body = ('<main class="ui-page">' + parts['html'] + clear + '</main>'
                 + ui.module_script(parts['js'] + 'window.setInputError=setInputError;'))
-        server, origin = serve_pages({'input.html': render_document(trusted_html=body, title='Input error', css=bundled_css())})
-        try:
+        with serve_pages({'input.html': render_document(trusted_html=body, title='Input error', css=bundled_css())}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -1866,9 +1808,6 @@ class InputErrorBrowserTests(unittest.TestCase):
                             context.close()
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 class AskConfirmBrowserTests(unittest.TestCase):
     """✅ askConfirm (confirm.js, carried by Format Lab and the image studio) on a phone (mobile-390x844, touch) and a PC (desktop-1440x900): the shared
@@ -1883,8 +1822,7 @@ class AskConfirmBrowserTests(unittest.TestCase):
             root = Path(directory)
             (root / 'index.html').write_text(render_document(trusted_html=body, title='Ask', css=bundled_css()), encoding='utf-8')
             write_js(root)
-            server, origin = serve_directory(directory)
-            try:
+            with serve_static(directory) as origin:
                 with sync_playwright() as playwright:
                     browser = playwright.chromium.launch()
                     try:
@@ -1930,8 +1868,6 @@ class AskConfirmBrowserTests(unittest.TestCase):
                                 context.close()
                     finally:
                         browser.close()
-            finally:
-                server.shutdown()
 
 
 class SwitchBrowserTests(unittest.TestCase):
@@ -1943,9 +1879,8 @@ class SwitchBrowserTests(unittest.TestCase):
         locked = ui.switch_html('機内モード', id='locked', checked=True, disabled=True, on='ON', off='OFF')
         body = ('<main class="ui-page"><form id="form">' + parts['html'] + '<br>' + locked + '</form></main>'
                 + ui.module_script(parts['js'] + 'window.changes=0;document.getElementById("notify").addEventListener("change",()=>changes++);'))
-        server, origin = serve_pages({'switch.html': render_document(trusted_html=body, title='Switch', css=bundled_css()),
-                                      'plain.html': render_document(trusted_html='<main class="ui-page">' + parts['html'] + '</main>', title='Switch', css=bundled_css())})
-        try:
+        with serve_pages({'switch.html': render_document(trusted_html=body, title='Switch', css=bundled_css()),
+                                      'plain.html': render_document(trusted_html='<main class="ui-page">' + parts['html'] + '</main>', title='Switch', css=bundled_css())}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -2002,8 +1937,6 @@ class SwitchBrowserTests(unittest.TestCase):
                     context.close()
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
 
 
 class FacetFilterBrowserTests(unittest.TestCase):
@@ -2016,8 +1949,7 @@ class FacetFilterBrowserTests(unittest.TestCase):
             ui.filter_input("rows", id="q", count_id="n") + ui.status_filter("rows", id="st") + ui.facet_filter("rows", "repo", ["Ironmate", "PySaiyanWeBoo"], id="repo", label="📦")
             + ui.facet_filter("rows", "risk", ["CI失敗", "競合"], id="risk", label="⚠️") + ui.facet_toggle("rows", "now", id="past", label="🕰️", off="now")
             + f'<output id="n"></output><table id="rows"><tbody>{body}</tbody></table>') + ui.module_script(ui.js_source("records.js")), title="facets")
-        server, origin = serve_pages({"f.html": page})
-        try:
+        with serve_pages({"f.html": page}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -2039,8 +1971,6 @@ class FacetFilterBrowserTests(unittest.TestCase):
                     expect(p.locator("#n")).to_have_text("0")
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
 
 
 class RecordsInViewsBrowserTests(unittest.TestCase):
@@ -2057,8 +1987,7 @@ class RecordsInViewsBrowserTests(unittest.TestCase):
         parts = ui.component_parts("views", [{"source": "index.html#board", "document": view}], at="index.html")
         page = render_document(trusted_html=parts["html"] + '<script type="module" src="r.js"></script>' + ui.module_script(parts["js"]) +
                                ui.module_script('import {mount} from "./r.js";mount(document);mount(document);'), title="views", css=ui.bundled_css() + parts["css"])
-        server, origin = serve_pages({"index.html": page, "r.js": ui.js_source("records.js")})
-        try:
+        with serve_pages({"index.html": page, "r.js": ui.js_source("records.js")}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -2093,8 +2022,6 @@ class RecordsInViewsBrowserTests(unittest.TestCase):
                         ui.gif_targets_from(os.environ["PSWB_GIFS"], ["component-records-views"])["component-records-views"].write_bytes(gif)
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
 
 
 class JournalBrowserTests(unittest.TestCase):
@@ -2110,8 +2037,7 @@ class JournalBrowserTests(unittest.TestCase):
             "ratios": [{"label": "🎯", "of": "correct", "per": "judged"}], "pairs": {"by": ["model"], "split": "mode", "columns": ["無効", "有効"], "ratio": "🎯"},
             "entries": [{"id": "s1", "date": "2026-11-14T10:28", "type": "測定", "title": "📌 seed", "exec": "完了", "model": "m", "mode": "有効", "correct": 3, "judged": 4}]}
         page = ui.page_document({"schema": "pswb-page/1", "title": "🧾 journal", "theme": "green", "blocks": [block]})
-        server, origin = serve_pages({"j.html": page})
-        try:
+        with serve_pages({"j.html": page}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -2169,8 +2095,6 @@ class JournalBrowserTests(unittest.TestCase):
                         ui.gif_targets_from(os.environ["PSWB_GIFS"], ["component-journal"])["component-journal"].write_bytes(gif)
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
 
 
 class FormatLabBrowserTests(unittest.TestCase):
@@ -2185,8 +2109,7 @@ class FormatLabBrowserTests(unittest.TestCase):
                                title="views", css=ui.bundled_css() + parts["css"])
         parser_path = "/tools/format-lab/vendor/js-yaml/js-yaml.min.js"
         parser = "globalThis.jsyaml={CORE_SCHEMA:{},loadAll(text,each){each({a:1});each({b:2})}};"
-        server, origin = serve_pages({"tools/index.html": page, parser_path.lstrip("/"): parser})
-        try:
+        with serve_pages({"tools/index.html": page, parser_path.lstrip("/"): parser}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -2212,19 +2135,15 @@ class FormatLabBrowserTests(unittest.TestCase):
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
     def test_switches_input_middle_and_output_without_leaving_mounted_lab(self):
         tool = ui.component_document("formatlab")
         parts = ui.component_parts("views", [{"source": "tools/format-lab/index.html", "document": tool}], at="tools/index.html")
         page = render_document(trusted_html=parts["html"] + ui.module_script(parts["js"]),
                                title="views", css=ui.bundled_css() + parts["css"])
-        server, origin = serve_pages({"tools/index.html": page})
         original = "# 東京 🧪\n\n```text\n\n---\n\n```\n\n---\n\n## 2枚目\n\n| A | B |\n|---|---|\n| one | two |"
         encoded = ui.text_base64(original)
-        try:
+        with serve_pages({"tools/index.html": page}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -2289,17 +2208,13 @@ class FormatLabBrowserTests(unittest.TestCase):
                             p.close()
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
     def test_slide_html_uses_the_shared_markdown_page_boundaries(self):
         # Use the same provider-owned fixture as the exported markdownSlides contract test.
         # Source commit and checksum: tests/fixtures/formatlab-slide-split.md.
         fixture = json.loads((ROOT / "tests/fixtures/formatlab-slide-split.json").read_text(encoding="utf-8"))
         self.assertEqual(fixture["schema"], "markdown-slide-split/1")
-        server, origin = serve_pages({"lab.html": ui.component_document("formatlab")})
-        try:
+        with serve_pages({"lab.html": ui.component_document("formatlab")}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -2322,15 +2237,11 @@ class FormatLabBrowserTests(unittest.TestCase):
                     page.close()
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
     def test_markdown_clipboard_uses_standard_utf8_data_url(self):
         import base64
 
-        server, origin = serve_pages({"lab.html": ui.component_document("formatlab")})
-        try:
+        with serve_pages({"lab.html": ui.component_document("formatlab")}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -2349,17 +2260,13 @@ class FormatLabBrowserTests(unittest.TestCase):
                     expect(lab.locator("[data-fl-copy-md]")).to_be_hidden()
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
     def test_a_text_goes_round_and_its_workspace_out_and_back_on_a_phone(self):
         from PIL import Image
         from pysaiyanweboo import component_document
         files = {"inspect": "inspect_format.py", "bench": "pptx_bench.py", "verify": "verify.py"}
         fake_yaml = "globalThis.jsyaml={CORE_SCHEMA:{},loadAll(text,each){for(const part of text.split(/^---$/m))each(part)}};"
-        server, origin = serve_pages({"lab.html": component_document("formatlab", files=files, document_title="🗃️"), "vendor/js-yaml/js-yaml.min.js": fake_yaml})
-        try:
+        with serve_pages({"lab.html": component_document("formatlab", files=files, document_title="🗃️"), "vendor/js-yaml/js-yaml.min.js": fake_yaml}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -2438,8 +2345,6 @@ class FormatLabBrowserTests(unittest.TestCase):
                         ui.gif_targets_from(os.environ["PSWB_GIFS"], ["component-formatlab"])["component-formatlab"].write_bytes(gif)
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
 
 
 class RowsBrowserTests(unittest.TestCase):
@@ -2456,8 +2361,7 @@ class RowsBrowserTests(unittest.TestCase):
         parts = ui.component_parts('rows', ['One', 'Two'], label='Linked')
         linked = ui.render_document(trusted_html='<main class="ui-page">' + parts['html'] + '</main><script type="module">import {bindRows, refreshRows} from "./rows.js";'
                                     'window.rowsApi = {bindRows, refreshRows};</script>', title='Rows', css=ui.bundled_css() + parts['css'])
-        server, origin = serve_pages({'rows.html': html, 'linked.html': linked, 'rows.js': parts['js']})
-        try:
+        with serve_pages({'rows.html': html, 'linked.html': linked, 'rows.js': parts['js']}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -2534,9 +2438,6 @@ class RowsBrowserTests(unittest.TestCase):
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 
 class StudyBrowserTests(unittest.TestCase):
@@ -2552,8 +2453,7 @@ class StudyBrowserTests(unittest.TestCase):
             {"type": "study", "id": "first", "page_size": 2, "questions": questions},
             {"type": "study", "id": "second", "questions": questions[:1]},
         ]}
-        server, origin = serve_pages({"study.html": ui.page_document(spec)})
-        try:
+        with serve_pages({"study.html": ui.page_document(spec)}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -2616,9 +2516,6 @@ class StudyBrowserTests(unittest.TestCase):
                     context.close()
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 
 class BusyProgressBrowserTests(unittest.TestCase):
@@ -2631,8 +2528,7 @@ class BusyProgressBrowserTests(unittest.TestCase):
         progress = ui.component_parts('progress', '書き出し', id='export', value=0, maximum=8)
         body = ('<main class="ui-page">' + busy['html'] + progress['html'] + '</main>'
                 + ui.module_script(busy['js'] + 'window.setProgress=setProgress;'))
-        server, origin = serve_pages({'busy.html': render_document(trusted_html=body, title='Busy and progress', css=bundled_css())})
-        try:
+        with serve_pages({'busy.html': render_document(trusted_html=body, title='Busy and progress', css=bundled_css())}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -2684,8 +2580,6 @@ class BusyProgressBrowserTests(unittest.TestCase):
                             context.close()
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
 
 
 
@@ -2699,8 +2593,7 @@ class ProgressRingBrowserTests(unittest.TestCase):
         waiting = ui.progress_html('Export', id='exp', shape='ring', indeterminate='Waiting')
         body = ('<main class="ui-page">' + progress['html'] + waiting + '</main>'
                 + ui.module_script(progress['js'] + 'window.setProgress=setProgress;'))
-        server, origin = serve_pages({'ring.html': render_document(trusted_html=body, title='Progress ring', css=bundled_css())})
-        try:
+        with serve_pages({'ring.html': render_document(trusted_html=body, title='Progress ring', css=bundled_css())}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -2783,9 +2676,6 @@ class ProgressRingBrowserTests(unittest.TestCase):
                             context.close()
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 class ProgressShapesBrowserTests(unittest.TestCase):
     """📏 progress_html(shape="ticks"), 🫙 shape="tank" and 🧇 waffle_html on a phone (mobile-390x844, touch) and a PC (desktop-1440x900): each is a
@@ -2799,8 +2689,7 @@ class ProgressShapesBrowserTests(unittest.TestCase):
                 + ui.waffle_html('達成', id='waffle', value=72) + ui.progress_html('待ち', id='wait', maximum=4, shape='ticks')
                 + ui.progress_html('棒', id='plain', value=1, maximum=2) + '</main>'
                 + ui.module_script(ticks['js'] + 'window.setProgress=setProgress;'))
-        server, origin = serve_pages({'shapes.html': render_document(trusted_html=body, title='Progress shapes', css=bundled_css())})
-        try:
+        with serve_pages({'shapes.html': render_document(trusted_html=body, title='Progress shapes', css=bundled_css())}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -2899,9 +2788,6 @@ class ProgressShapesBrowserTests(unittest.TestCase):
                             context.close()
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 class TableBrowserTests(unittest.TestCase):
     """component_document("table", spec): an escaped table in its own scroller, styled by shell.css under every theme, no script.
@@ -2913,8 +2799,7 @@ class TableBrowserTests(unittest.TestCase):
         sys.path.insert(0, str(ROOT / 'tools'))
         from PIL import Image
         from pysaiyanweboo import CANDIDATE_THEMES, THEMES, component_document
-        server, origin = serve_pages({'table.html': component_document('table', table_spec(), document_title='Table'), 'tile.svg': table_tile})
-        try:
+        with serve_pages({'table.html': component_document('table', table_spec(), document_title='Table'), 'tile.svg': table_tile}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -2950,8 +2835,6 @@ class TableBrowserTests(unittest.TestCase):
                         ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-table'])['component-table'].write_bytes(gif)
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
 
 
 class CarouselBrowserTests(unittest.TestCase):
@@ -2980,10 +2863,9 @@ class CarouselBrowserTests(unittest.TestCase):
         parts = ui.component_parts('carousel', slides, label='Linked', wrap=True)
         linked = ui.render_document(trusted_html='<main class="ui-page">' + parts['html'] + '</main><script type="module">import {bindCarousel, showSlide} from "./carousel.js";'
                                     'window.carouselApi = {bindCarousel, showSlide};</script>', title='Carousel', css=ui.bundled_css() + parts['css'])
-        server, origin = serve_pages({'carousel.html': component_document('carousel', slides, label='Cards', document_title='Carousel'),
+        with serve_pages({'carousel.html': component_document('carousel', slides, label='Cards', document_title='Carousel'),
                                       'linked.html': linked, 'carousel.js': parts['js'], **files,
-                                      'many.html': component_document('carousel', slides * 3, label='Many', document_title='Carousel')})
-        try:
+                                      'many.html': component_document('carousel', slides * 3, label='Many', document_title='Carousel')}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -3087,9 +2969,6 @@ class CarouselBrowserTests(unittest.TestCase):
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 
 class CompareSliderBrowserTests(unittest.TestCase):
@@ -3109,13 +2988,12 @@ class CompareSliderBrowserTests(unittest.TestCase):
                                     title='Compare', css=bundled_css() + parts['css'])
         bare = render_document(trusted_html='<main class="ui-page">' + parts['html'] + ui.compare_slider_html(before, after, label='既定', id='plain') + '</main>',
                                title='Compare', css=bundled_css() + parts['css'])
-        server, origin = serve_pages({'compare.html': page_html, 'bare.html': bare, 'before.svg': self.SVG.format('#c00'), 'after.svg': self.SVG.format('#06c')})
         # what is under a point x (a share of the frame's width) halfway down the frame, and where the line stands as a share of the width
         under = ("(box, x) => { const f = box.querySelector('.ui-compare-frame').getBoundingClientRect();"
                  " return document.elementFromPoint(f.left + f.width * x, f.top + f.height / 2).className }")
         line = ("box => { const f = box.querySelector('.ui-compare-frame').getBoundingClientRect(), l = box.querySelector('.ui-compare-line').getBoundingClientRect();"
                 " return (l.left + l.width / 2 - f.left) / f.width }")
-        try:
+        with serve_pages({'compare.html': page_html, 'bare.html': bare, 'before.svg': self.SVG.format('#c00'), 'after.svg': self.SVG.format('#06c')}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -3197,9 +3075,6 @@ class CompareSliderBrowserTests(unittest.TestCase):
                     page.close()
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
     # portrait, square, a wide one, and one smaller than the page: (natural width, natural height)
     SHAPES = {'portrait': (900, 1600), 'square': (1200, 1200), 'wide': (3200, 1800), 'small': (320, 180)}
@@ -3222,8 +3097,7 @@ class CompareSliderBrowserTests(unittest.TestCase):
                    " line: (l[0] + l[2] / 2 - a[0]) / a[2]} }")
         under = ("(box, x) => { const a = box.querySelector('.ui-compare-after').getBoundingClientRect();"
                  " return document.elementFromPoint(a.left + a.width * x, a.top + a.height / 2).className }")
-        server, origin = serve_pages(files)
-        try:
+        with serve_pages(files) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -3268,9 +3142,6 @@ class CompareSliderBrowserTests(unittest.TestCase):
                                           ('desktop-1440x900', 'full', 'wide'), ('mobile-390x844', 'page', 'portrait')}, capped)
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 class ShowcaseBrowserTests(unittest.TestCase):
     """The app shell in Chromium: sections switch with no reload, the rail gives way to the bottom bar, nothing overflows, every theme reads."""
@@ -3280,8 +3151,7 @@ class ShowcaseBrowserTests(unittest.TestCase):
         return serve_pages({'showcase.html': showcase_document(example_data('showcase'))})
 
     def test_sections_switch_by_rail_bottom_bar_and_keyboard_without_a_reload(self):
-        server, origin = self.pages()
-        try:
+        with self.pages() as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -3325,13 +3195,9 @@ class ShowcaseBrowserTests(unittest.TestCase):
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
     def test_favorite_is_memory_only_and_the_theme_list_works(self):
-        server, origin = self.pages()
-        try:
+        with self.pages() as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -3352,13 +3218,9 @@ class ShowcaseBrowserTests(unittest.TestCase):
                     self.assertEqual(page.evaluate('document.body.dataset.uiTheme'), 'green')
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
     def test_no_overflow_at_any_width_or_height_and_the_selection_reads_in_every_theme(self):
-        server, origin = self.pages()
-        try:
+        with self.pages() as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -3395,9 +3257,6 @@ class ShowcaseBrowserTests(unittest.TestCase):
                             self.assertGreaterEqual(contrast_ratio(colors['fg'], colors['bg']), 4.5, colors)
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 
 
@@ -3417,8 +3276,7 @@ class CountBadgeBrowserTests(unittest.TestCase):
         body = ('<main class="ui-page"><button type="button" class="ui-button" aria-labelledby="news">' + badge['html']
                 + '</button><button type="button" class="ui-button" aria-labelledby="alerts">' + english
                 + '</button>' + empty + huge + '</main>')
-        server, origin = serve_pages({'badge.html': render_document(trusted_html=body, title='Count badge', css=bundled_css())})
-        try:
+        with serve_pages({'badge.html': render_document(trusted_html=body, title='Count badge', css=bundled_css())}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -3471,9 +3329,6 @@ class CountBadgeBrowserTests(unittest.TestCase):
                             context.close()
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 class RevisionBrowserTests(unittest.TestCase):
     """✏️ revision_html (#269 投稿 3-17) on a phone (mobile-390x844) and a PC (desktop-1440x900): the old value is struck through,
@@ -3562,8 +3417,7 @@ class RevisionBrowserTests(unittest.TestCase):
     def test_old_and_new_are_distinct_on_both_sizes(self):
         part = ui.component_parts('revision', '100', '120', id='price')
         body = '<main class="ui-page"><p>価格は ' + part['html'] + ' です。</p></main>'
-        server, origin = serve_pages({'revision.html': render_document(trusted_html=body, title='Revision', css=bundled_css())})
-        try:
+        with serve_pages({'revision.html': render_document(trusted_html=body, title='Revision', css=bundled_css())}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -3594,9 +3448,6 @@ class RevisionBrowserTests(unittest.TestCase):
                             context.close()
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 class SkeletonBrowserTests(unittest.TestCase):
     """🦴 skeleton_html (#269 06) on a phone (mobile-390x844) and a PC (desktop-1440x900): the box is busy and says only its label, the bars keep
@@ -3606,8 +3457,7 @@ class SkeletonBrowserTests(unittest.TestCase):
         parts = ui.component_parts('skeleton', lines=3, media=True, label='記事を読み込み中…', id='post')
         self.assertEqual(parts['js'], '')
         body = '<main class="ui-page"><article class="ui-card" id="card">' + parts['html'] + '</article><p id="after">後ろの段落</p></main>'
-        server, origin = serve_pages({'skeleton.html': render_document(trusted_html=body, title='Skeleton', css=bundled_css())})
-        try:
+        with serve_pages({'skeleton.html': render_document(trusted_html=body, title='Skeleton', css=bundled_css())}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -3639,8 +3489,6 @@ class SkeletonBrowserTests(unittest.TestCase):
                             context.close()
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
 
 
 class SheetBrowserTests(unittest.TestCase):
@@ -3659,8 +3507,7 @@ class SheetBrowserTests(unittest.TestCase):
         linked = ui.render_document(trusted_html='<main class="ui-page">' + parts['html'] + '</main><script type="module">import {bindSheets, openSheet} from "./sheet.js";'
                                     'window.sheetApi = {bindSheets, openSheet};</script>', title='Sheet', css=ui.bundled_css() + parts['css'])
         bare = ui.render_document(trusted_html='<main class="ui-page">' + parts['html'] + '</main>', title='Sheet', css=ui.bundled_css() + parts['css'])
-        server, origin = serve_pages({'sheet.html': page_html, 'linked.html': linked, 'bare.html': bare, 'sheet.js': parts['js']})
-        try:
+        with serve_pages({'sheet.html': page_html, 'linked.html': linked, 'bare.html': bare, 'sheet.js': parts['js']}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -3770,9 +3617,6 @@ class SheetBrowserTests(unittest.TestCase):
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 
 
@@ -3791,8 +3635,7 @@ class ConfirmBrowserTests(unittest.TestCase):
         linked = ui.render_document(trusted_html='<main class="ui-page">' + parts['html'] + '</main>'
                                     + ui.module_script(parts['js'] + 'window.confirmApi={bindConfirm};'),
                                     title='Confirm', css=bundled_css() + parts['css'])
-        server, origin = serve_pages({'confirm.html': page_html, 'bare.html': bare, 'linked.html': linked})
-        try:
+        with serve_pages({'confirm.html': page_html, 'bare.html': bare, 'linked.html': linked}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -3886,9 +3729,6 @@ class ConfirmBrowserTests(unittest.TestCase):
                     page.close()
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 class CoachmarkBrowserTests(unittest.TestCase):
     """🔦 coachmark_html and tour_html (はじめての案内) on a phone (mobile-390x844, touch) and a PC (desktop-1440x900): one target ringed at a
@@ -3946,10 +3786,9 @@ class CoachmarkBrowserTests(unittest.TestCase):
         return ui.render_document(trusted_html=main + marks + js, title="Coachmark edges", css=bundled_css() + ui.css_source("coachmark.css"))
 
     def test_bad_targets_stay_alone_and_hotspots_stand_beside_their_targets(self):
-        server, origin = serve_pages({"edges.html": self.edges_html()})
         shown = "() => [...document.querySelectorAll('[data-ui-coach]>dialog[open]')].map(d => d.id)"
         ring_shown = "k => getComputedStyle(document.getElementById(k).parentElement.querySelector('.ui-coach-ring')).display !== 'none'"
-        try:
+        with serve_pages({"edges.html": self.edges_html()}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -4006,18 +3845,14 @@ class CoachmarkBrowserTests(unittest.TestCase):
                             context.close()
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
     def test_one_target_at_a_time_on_both_sizes(self):
-        server, origin = serve_pages({"coach.html": self.page_html(), "bare.html": self.page_html(script=False), "single.html": self.single_html()})
         rect = "s => { const r = document.querySelector(s).getBoundingClientRect(); return {x: r.left, y: r.top, w: r.width, h: r.height}; }"
         hit = "s => { const r = document.querySelector(s).getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!e && document.querySelector(s).contains(e); }"
         shown = "() => [...document.querySelectorAll('[data-ui-coach]>dialog[open]')].map(d => d.id)"
         still = ("() => [...document.querySelectorAll('.ui-coach-ring, .ui-coach>dialog, .ui-coach-spot')].every(e => {"
                  " const s = getComputedStyle(e); return s.transitionDuration.split(',').every(t => parseFloat(t) === 0) && s.animationName === 'none'; })")
-        try:
+        with serve_pages({"coach.html": self.page_html(), "bare.html": self.page_html(script=False), "single.html": self.single_html()}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -4154,9 +3989,6 @@ class CoachmarkBrowserTests(unittest.TestCase):
                     context.close()
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 
 class CaptureOverlayBrowserTests(unittest.TestCase):
@@ -4186,8 +4018,7 @@ class CaptureOverlayBrowserTests(unittest.TestCase):
         images = [(self.PNG, "Phone"), ("shot.svg", "PC"), (self.PNG, "Theme A"), (self.PNG, "Theme B")]
         page_html = ui.capture_overlay_document('<h1 id="under">Page under capture</h1>' + self.FIELDS + '<p>' + "Body text. " * 80 + "</p>", title="Capture",
                                                 step=1, steps=4, elapsed_ms=1234, images=images)
-        server, origin = serve_pages({"capture.html": page_html, "shot.svg": self.SVG})
-        try:
+        with serve_pages({"capture.html": page_html, "shot.svg": self.SVG}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -4310,16 +4141,12 @@ class CaptureOverlayBrowserTests(unittest.TestCase):
                             context.close()
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
     def test_the_live_badge_has_no_tag_glyph_in_any_theme_and_tags_keep_theirs(self):
         """● LIVE is not a .ui-tag: no theme puts "#" (modern) or "[ ]" (terminal) around it, and it stays white on red; a .ui-tag on the same
         page keeps its glyphs exactly as before. On a phone (390x844) and a PC (1440x900)."""
         from pysaiyanweboo import CANDIDATE_THEMES, THEMES
         page_html = ui.capture_overlay_document('<p><span class="ui-tag" id="plain">tag</span> <span class="ui-tag ui-pass" id="pass">ok</span></p>')
-        server, origin = serve_pages({"live.html": page_html})
         glyphs = f"""theme => {{ document.body.dataset.uiTheme = theme; const rgb = {self.RGB}, look = (e, p) => getComputedStyle(document.querySelector(e), p);
             return {{live: [look('[data-ui-capture-live]', '::before').content, look('[data-ui-capture-live]', '::after').content,
                            rgb(look('[data-ui-capture-live]').color), rgb(look('[data-ui-capture-live]').backgroundColor),
@@ -4329,7 +4156,7 @@ class CaptureOverlayBrowserTests(unittest.TestCase):
                      plain: [look('#plain', '::before').content, look('#plain', '::after').content],
                      pass: [look('#pass', '::before').content, look('#pass', '::after').content]}} }}"""
         want = {"modern": ['"#"', "none"], "terminal": ['"["', '"]"']}
-        try:
+        with serve_pages({"live.html": page_html}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -4349,9 +4176,6 @@ class CaptureOverlayBrowserTests(unittest.TestCase):
                             page.close()
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
     def test_bind_capture_gives_controls_that_check_before_they_write(self):
         overlay = ui.capture_overlay_html(id="cap", step=1, steps=4, maximum=9)
@@ -4359,8 +4183,7 @@ class CaptureOverlayBrowserTests(unittest.TestCase):
         js = ui.js_source("theme.js") + ui.js_source("capture.js") + "window.captureApi = {bindCapture, bindSeed};"
         page_html = ui.render_document(trusted_html='<main class="ui-page"></main>' + overlay + bare + ui.module_script(js), title="Capture",
                                        css=bundled_css() + ui.css_source("busy.css") + ui.css_source("capture.css"))
-        server, origin = serve_pages({"api.html": page_html})
-        try:
+        with serve_pages({"api.html": page_html}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -4393,9 +4216,6 @@ class CaptureOverlayBrowserTests(unittest.TestCase):
                     page.close()
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 
 class ShelfBrowserTests(unittest.TestCase):
@@ -4410,8 +4230,7 @@ class ShelfBrowserTests(unittest.TestCase):
         from test_pages import BASE64_CASES, PNG_B64, shelf_fuzz_texts
         import random
         import pysaiyanweboo
-        server, origin = self.serve_page()
-        try:
+        with self.serve_page() as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -4449,17 +4268,13 @@ class ShelfBrowserTests(unittest.TestCase):
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
     def test_adding_filtering_ordering_copying_and_forgetting(self):
         sys.path.insert(0, str(ROOT / 'tests'))
         from test_pages import PNG_B64
         import base64
         import pysaiyanweboo
-        server, origin = self.serve_page()
-        try:
+        with self.serve_page() as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -4552,14 +4367,10 @@ class ShelfBrowserTests(unittest.TestCase):
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
     def test_the_shelf_reads_in_every_theme_and_fits_a_phone(self):
         from test_pages import PNG_B64
-        server, origin = self.serve_page()
-        try:
+        with self.serve_page() as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -4574,9 +4385,6 @@ class ShelfBrowserTests(unittest.TestCase):
                             page.close()
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 
 class ToastBrowserTests(unittest.TestCase):
@@ -4590,8 +4398,7 @@ class ToastBrowserTests(unittest.TestCase):
                 + ui.module_script(parts['js'] + 'window.showToast=showToast;window.toastTimeout=toastTimeout;window.gone=[];'
                                    'document.addEventListener("ui-toast-close",e=>gone.push(e.detail.message));'
                                    'document.getElementById("save").addEventListener("click",()=>showToast("保存しました"));'))
-        server, origin = serve_pages({'toast.html': render_document(trusted_html=body, title='Toast', css=bundled_css())})
-        try:
+        with serve_pages({'toast.html': render_document(trusted_html=body, title='Toast', css=bundled_css())}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -4687,8 +4494,6 @@ class ToastBrowserTests(unittest.TestCase):
                             context.close()
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
 
 
 class HighlightBrowserTests(unittest.TestCase):
@@ -4705,8 +4510,7 @@ class HighlightBrowserTests(unittest.TestCase):
                                        document_title='Highlight')
         warn = ui.highlight_html('deadline', tone='warn')
         page_html = page_html.replace('</main>', f'<p>{warn}</p></main>', 1)
-        server, origin = serve_pages({'highlight.html': page_html})
-        try:
+        with serve_pages({'highlight.html': page_html}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -4745,9 +4549,6 @@ class HighlightBrowserTests(unittest.TestCase):
                                      page.evaluate(f"({self.RGB})('Mark')"))
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 
 class AnnotationBrowserTests(unittest.TestCase):
@@ -4778,8 +4579,7 @@ class AnnotationBrowserTests(unittest.TestCase):
         from pysaiyanweboo import CANDIDATE_THEMES, THEMES
         box = 'e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] }'
         boxes = f"id => ['.ui-leader-part', '.ui-leader-line', '.ui-leader-note'].map(s => ({box})(document.getElementById(id).querySelector(s)))"
-        server, origin = serve_pages({'notes.html': self.page_html()})
-        try:
+        with serve_pages({'notes.html': self.page_html()}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -4883,9 +4683,6 @@ class AnnotationBrowserTests(unittest.TestCase):
                     self.assertEqual(forced, [forced[3], 'none', 8, forced[3]])                   # the strokes keep showing, in the system's text colour
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 
 class ChatBrowserTests(unittest.TestCase):
@@ -4921,8 +4718,7 @@ class ChatBrowserTests(unittest.TestCase):
             self.assertFalse(judge(facts)["verdict"] == "holds")
 
         pages = {f"{theme}.html": ui.component_document("chat", theme=theme) for theme in ("modern", "github-like")}
-        server, origin = serve_pages(pages)
-        try:
+        with serve_pages(pages) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -4966,16 +4762,12 @@ class ChatBrowserTests(unittest.TestCase):
                         page.close()
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
     def test_send_answer_stream_and_react_on_a_phone(self):
         from pysaiyanweboo import chat_react, component_document
         page_html = component_document('chat', chips=('/help', ('🎨 ascii', '/ascii HI')), placeholder='💬 /help', ready=False,
                                        status='⏳ bot', document_title='💬 chat')
-        server, origin = serve_pages({'chat.html': page_html})
-        try:
+        with serve_pages({'chat.html': page_html}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -5079,8 +4871,6 @@ class ChatBrowserTests(unittest.TestCase):
                         ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-chat'])['component-chat'].write_bytes(gif)
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
 
 
     def test_a_chat_that_python_answers_boots_its_room_when_a_hand_comes_near(self):
@@ -5109,9 +4899,8 @@ class ChatBrowserTests(unittest.TestCase):
         header_html = ui.render_document(trusted_html=header['html'] + '<main class="ui-page"><h1>🐍</h1></main>', title='🐍 header',
                                          css=ui.bundled_css() + header['css'])
         header_html = header_html.replace('</body>', f'<script type="module">{header["js"]}</script></body>')
-        server, origin = serve_pages({'chat.html': page_html, 'header.html': header_html, 'pyodide/pyodide.mjs': pyodide,
-                                      'bot.json': json.dumps({'bot.py': 'def reply(text): ...', 'pkg/data.py': ''})})
-        try:
+        with serve_pages({'chat.html': page_html, 'header.html': header_html, 'pyodide/pyodide.mjs': pyodide,
+                                      'bot.json': json.dumps({'bot.py': 'def reply(text): ...', 'pkg/data.py': ''})}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -5171,9 +4960,6 @@ class ChatBrowserTests(unittest.TestCase):
                         ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-chat-python'])['component-chat-python'].write_bytes(gif)
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 
 class SiteChromeBrowserTests(unittest.TestCase):
@@ -5185,8 +4971,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
         spec = {"schema": "pswb-page/1", "title": "xprobe ガイド", "description": "単一ファイルのテスト支援。まずは 1 行で。",
                 "blocks": [{"type": "heading", "text": "はじめに"}, {"type": "text", "text": "pip も設定もいりません。"},
                            {"type": "heading", "text": "使い方"}, {"type": "output", "text": "python xprobe.py --help"}]}
-        server, origin = serve_pages({'index.html': add_back_nav(page_document(spec), "myon-bioinformatics/xprobe", chrome=True)})
-        try:
+        with serve_pages({'index.html': add_back_nav(page_document(spec), "myon-bioinformatics/xprobe", chrome=True)}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -5226,8 +5011,6 @@ class SiteChromeBrowserTests(unittest.TestCase):
                         ui.gif_targets_from(os.environ['PSWB_GIFS'], ['site-chrome'])['site-chrome'].write_bytes(gif)
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
 
 
     # 🌐 What the test reads: every word the chrome brought (the chrome, 🫧, the door's foot), shown or said (text, option, aria-label,
@@ -5252,10 +5035,9 @@ class SiteChromeBrowserTests(unittest.TestCase):
         own = {"xprobe ガイド", "単一ファイルのテスト支援。", "まずは 1 行で。", "GUIDE", "📌 xprobe ガイド", "使い方"}   # the page's own words (☰ lists its headings)
         timed = add_part(render_document(trusted_html='<main><h1>t</h1></main>', title='t', css=bundled_css()),
                          component_parts('chrome', {'id': 'timed', 'board': {'title': 'T', 'items': [{'text': '🚌', 'at': '23:59'}]}}), at='top', scope='.ui-chrome')
-        server, origin = serve_pages({'index.html': add_back_nav(page_document(spec), "myon-bioinformatics/xprobe", chrome=True), 'timed.html': timed})
         kana = re.compile(r'[぀-ヿ]')
         letters = lambda s: re.sub(r'\b(?:KB|HTML|GitHub|Markdown|JSON)\b|[\W\d_]', '', s)   # what is left to translate once units and names (💾's formats too) are out
-        try:
+        with serve_pages({'index.html': add_back_nav(page_document(spec), "myon-bioinformatics/xprobe", chrome=True), 'timed.html': timed}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -5299,8 +5081,6 @@ class SiteChromeBrowserTests(unittest.TestCase):
                         ui.gif_targets_from(os.environ['PSWB_GIFS'], ['site-chrome-languages'])['site-chrome-languages'].write_bytes(gif)
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
 
     def test_every_word_this_module_writes_into_a_guide_follows_every_language(self):
         """🌐 The body too: a guide with the tabs every guide shares, a runbook (labels, states, 🤖, copy) and 🧩 the full list
@@ -5328,7 +5108,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
             for (const n of document.querySelectorAll('*')) for (const a of ['aria-label','title','placeholder','alt','data-ui-copied','data-ui-copy-failed','data-ui-msg-loaded','data-ui-msg-stale','data-ui-msg-bad'])
                 if (n.hasAttribute(a)) out.push(n.getAttribute(a));
             return out }"""
-        server, origin = serve_pages({'index.html': page})
+        origin = self.enterContext(serve_pages({'index.html': page}))
         try:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -5363,7 +5143,6 @@ class SiteChromeBrowserTests(unittest.TestCase):
                 finally:
                     browser.close()
         finally:
-            server.shutdown()
             shutil.rmtree(tmp, ignore_errors=True)
 
     def test_the_sites_own_names_follow_the_language(self):
@@ -5378,10 +5157,9 @@ class SiteChromeBrowserTests(unittest.TestCase):
         built = add_part(built, component_parts('chrome', {'words': {'GIF工房': gif}, 'board': {'title': 'T', 'items': [{'text': '🎞 GIF工房'}]}}), at='top', scope='.ui-chrome')
         built = add_part(built, component_parts('door', door, foot=True))
         self.assertNotIn('"state-todo"', built)                                                   # no runbook here: none of its words
-        server, origin = serve_pages({'index.html': built})
         said = "() => [document.querySelector('.ui-board-item').textContent, document.querySelector('main a').textContent, [...document.querySelectorAll('.ui-door-foot option')].map(o => o.textContent)[1]]"
         path = "[...document.querySelectorAll('#lift option')].map(o => o.textContent)"
-        try:
+        with serve_pages({'index.html': built}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -5398,18 +5176,15 @@ class SiteChromeBrowserTests(unittest.TestCase):
                     self.assertEqual(page.evaluate(path), ['🧰 道具箱 › 🎞 GIF工房', '知らない › 名前'])
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
 
     def test_settings_colors_follow_from_page_to_page(self):
         """🎨 ⚙️'s colors: a theme recolours the page (its tokens on <body>), the next page of the origin opens in it, and "this page's
         own" gives the page back its theme (a guide's is auto)."""
         from pysaiyanweboo import add_back_nav, page_document, theme_palettes
         spec = lambda title: {"schema": "pswb-page/1", "title": title, "theme": "auto", "description": "色の見本。", "blocks": [{"type": "heading", "text": "見出し"}]}
-        server, origin = serve_pages({'index.html': add_back_nav(page_document(spec("一")), "myon-bioinformatics/xprobe", chrome=True),
-                                      'two.html': add_back_nav(page_document(spec("二")), "myon-bioinformatics/xprobe", chrome=True)})
         bg = "getComputedStyle(document.body).getPropertyValue('--ui-bg').trim()"
-        try:
+        with serve_pages({'index.html': add_back_nav(page_document(spec("一")), "myon-bioinformatics/xprobe", chrome=True),
+                                      'two.html': add_back_nav(page_document(spec("二")), "myon-bioinformatics/xprobe", chrome=True)}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -5432,8 +5207,6 @@ class SiteChromeBrowserTests(unittest.TestCase):
                     self.assertEqual(page.evaluate('[document.body.dataset.uiTheme, localStorage.getItem("pswb-theme")]'), ['auto', None])
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
 
 
 class ChatShareBrowserTests(unittest.TestCase):
@@ -5442,8 +5215,7 @@ class ChatShareBrowserTests(unittest.TestCase):
 
     def test_open_with_a_link_and_copy_one(self):
         from pysaiyanweboo import chat_link, component_document
-        server, origin = serve_pages({'chat.html': component_document('chat', share=True, ready=False, document_title='🔗 chat')})
-        try:
+        with serve_pages({'chat.html': component_document('chat', share=True, ready=False, document_title='🔗 chat')}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -5483,8 +5255,6 @@ class ChatShareBrowserTests(unittest.TestCase):
                         ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-chat-share'])['component-chat-share'].write_bytes(gif)
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
 
 
 class GazeSpeaksBrowserTests(unittest.TestCase):
@@ -5502,8 +5272,7 @@ class GazeSpeaksBrowserTests(unittest.TestCase):
                  + '<div id="say" class="frame" hidden><p>Ren</p><div data-ui-slot></div></div>'
                  + '<article id="card" class="ui-card" aria-live="assertive">Waiting</article>')
         page_html = page_html.replace('</main>', extra + '</main>', 1)
-        server, origin = serve_pages({'speaks.html': page_html})
-        try:
+        with serve_pages({'speaks.html': page_html}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -5559,9 +5328,6 @@ class GazeSpeaksBrowserTests(unittest.TestCase):
                             page.close()
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 
 class ChromeBrowserTests(unittest.TestCase):
@@ -5610,9 +5376,8 @@ class ChromeBrowserTests(unittest.TestCase):
         built = ui.render_document(trusted_html='', title='🛰️ Screen', css=ui.bundled_css())
         built = ui.add_part(built, ui.component_parts('views', [view('alpha'), view('beta')], at='screen.html', home={'title': '🛰️ Screen', 'about': 'short'}))
         built = ui.add_part(built, ui.component_parts('door', door, foot=True, size=True), scope='.ui-door-foot')
-        server, origin = serve_pages({'screen.html': built})
         chosen = "(s => [s.value, s.options[s.selectedIndex].textContent])(document.querySelector('.ui-door-foot select'))"
-        try:
+        with serve_pages({'screen.html': built}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -5625,19 +5390,15 @@ class ChromeBrowserTests(unittest.TestCase):
                         self.assertTrue(page.evaluate(chosen)[1].startswith('🛰️ Screen'), address)
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
     def test_the_menu_is_the_view_that_shows_and_the_foot_stays_at_the_windows_foot(self):
         """☰ on a screen of views: the open view under its own name and its sections (a framed view: itself alone), ☆ keeps a
         section's address and ⭐ opens its view from anywhere; the rows stay shown beside a world's sheet; and on a short view the
         foot is at the window's foot, off the chrome's ☰. ``PSWB_GIFS`` keeps component-chrome-views.gif."""
-        server, origin = serve_pages({'screen.html': self.screen()})
         rows = "() => [...document.querySelectorAll('.ui-chrome .ui-world-spots a')].map(a => [a.textContent, a.getAttribute('href')])"
         hit = ("s => { const n = document.querySelector(s), r = n.getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);"
                " return n === t || n.contains(t) }")
-        try:
+        with serve_pages({'screen.html': self.screen()}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -5708,9 +5469,6 @@ class ChromeBrowserTests(unittest.TestCase):
                             self.assertEqual(round(foot['y'] + foot['height']), height, (width, height, top))
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
     @staticmethod
     def talk():
@@ -5737,7 +5495,6 @@ class ChromeBrowserTests(unittest.TestCase):
         where you are, and a page opened at it starts with it open. ⏳ Its emoji wears the first sign of the status line
         (💤 → ⏳ → ✅), shut or open, and ``status(text, part)`` shows a gauge under the line: at work ({}), how far ({value, max}),
         none when done. ``PSWB_GIFS`` keeps component-chrome-chat.gif."""
-        server, origin = serve_pages({'gif.html': self.talk()})
         is_open = "document.querySelector('.ui-chrome [data-menu=chat]').open"
         modal = "(d => d.open && d.matches(':modal'))(document.querySelector('.ui-chrome [data-menu=chat] dialog'))"
         beside = "(d => d.open && !d.matches(':modal'))(document.querySelector('.ui-chrome [data-menu=chat] dialog'))"
@@ -5746,7 +5503,7 @@ class ChromeBrowserTests(unittest.TestCase):
         bubbles = "[...document.querySelectorAll('.ui-chrome .ui-chat-msg')].map(n => n.querySelector('.ui-chat-body').textContent)"
         hit = ("s => { const n = document.querySelector(s), r = n.getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);"
                " return n === t || n.contains(t) }")
-        try:
+        with serve_pages({'gif.html': self.talk()}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -5864,21 +5621,17 @@ class ChromeBrowserTests(unittest.TestCase):
                         ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-chrome-chat'])['component-chrome-chat'].write_bytes(gif)
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
     def test_a_chats_warm_asks_once_when_it_opens_and_runs_only_on_a_yes(self):
         """🔥 ``chat.warm({ask, run})``: nothing is asked or run while the chat is shut; the first time 💬 opens, a bot bubble asks ``ask``
         with 🔥 温める and あとで, and the box takes text meanwhile. あとで: the bubble goes, nothing runs, and the chat opens again without
         asking (for this page). On a new visit 🔥 温める runs it, once, and the bubble keeps what was chosen. ``PSWB_GIFS`` keeps
         component-chat-warm.gif."""
-        server, origin = serve_pages({'gif.html': self.talk()})
         bubbles = "[...document.querySelectorAll('.ui-chrome .ui-chat-msg')].map(n => n.querySelector('.ui-chat-body').textContent)"
         offer = ("(() => { const [chat] = pswbChat.bindChat(document); window.ran = 0;"
                  " chat.warm({ask: '🤖 先に読む？ 📦 約 560 MB · 📶 Wi-Fi 推奨', run: async () => { window.ran++ }}) })()")
         summary, ask = '.ui-chrome [data-menu=chat] > summary', '🤖 先に読む？ 📦 約 560 MB · 📶 Wi-Fi 推奨'
-        try:
+        with serve_pages({'gif.html': self.talk()}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -5911,9 +5664,6 @@ class ChromeBrowserTests(unittest.TestCase):
                         ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-chat-warm'])['component-chat-warm'].write_bytes(gif)
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
     def test_more_menu_links_to_an_overflowing_scroll_region_only(self):
         wide = '<span style="display:inline-block;width:2000px;height:48px">Wide content</span>'
@@ -5923,8 +5673,7 @@ class ChromeBrowserTests(unittest.TestCase):
                 + '<p style="min-height:900px">Spacer</p><div id="wide-host">' + part['html'] + '</div></main>')
         built = ui.render_document(trusted_html=body + ui.module_script(part['js']), title='Scroll shortcut', css=ui.bundled_css())
         built = ui.add_part(built, ui.component_parts('chrome'), at='top', scope='.ui-chrome')
-        server, origin = serve_pages({'scroll.html': built})
-        try:
+        with serve_pages({'scroll.html': built}) as origin:
             with sync_playwright() as playwright:
                 engine = playwright.chromium.launch()
                 try:
@@ -5961,13 +5710,9 @@ class ChromeBrowserTests(unittest.TestCase):
                                     page.close()
                 finally:
                     engine.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
     def test_the_chrome_and_the_doors_foot_follow_from_page_to_page(self):
-        server, origin = serve_pages(self.pages())
-        try:
+        with serve_pages(self.pages()) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -6037,9 +5782,6 @@ class ChromeBrowserTests(unittest.TestCase):
                         self.assertTrue(box['x'] >= 0 and box['x'] + box['width'] <= width and box['y'] + box['height'] <= height, (width, box))
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 
     def test_a_choice_in_settings_reaches_the_page_and_the_colors_follow_to_the_next(self):
@@ -6052,8 +5794,7 @@ class ChromeBrowserTests(unittest.TestCase):
         def page(spec, script=''):
             built = ui.render_document(trusted_html='<main class="ui-page"><h1>P</h1></main>' + script, title='P', css=ui.bundled_css())
             return ui.add_part(built, ui.component_parts('chrome', spec), at='top', scope='.ui-chrome')
-        server, origin = serve_pages({'top.html': page({'settings': [notation]}, listen), 'tool.html': page({})})
-        try:
+        with serve_pages({'top.html': page({'settings': [notation]}, listen), 'tool.html': page({})}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -6080,9 +5821,6 @@ class ChromeBrowserTests(unittest.TestCase):
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 
     def test_the_header_saves_this_page_as_markdown_html_and_json_and_takes_the_json_back(self):
@@ -6099,10 +5837,9 @@ class ChromeBrowserTests(unittest.TestCase):
         built = ui.render_document(trusted_html=body, title='P / "save"?', css=ui.bundled_css())
         keys, scope, foreign = ['pswb-theme', 'ui-world:village'], 'save-test', 'other-project:draft'
         spec = {'spell': {'scope': scope, 'keys': keys}, 'save': [{'label': '🎼 MIDI', 'key': 'midi'}]}
-        server, origin = serve_pages({'top.html': ui.add_part(built, ui.component_parts('chrome', spec), at='top', scope='.ui-chrome')})
         menu = '.ui-chrome [data-menu="save"] > summary'
         stored = "() => Object.fromEntries(Object.keys(localStorage).map(k => [k, localStorage.getItem(k)]))"
-        try:
+        with serve_pages({'top.html': ui.add_part(built, ui.component_parts('chrome', spec), at='top', scope='.ui-chrome')}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -6172,8 +5909,6 @@ class ChromeBrowserTests(unittest.TestCase):
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
 
     def test_restore_spell_only_transfers_registered_keys_and_refuses_every_other_spell(self):
         """An opted-in site restores its settings and World saves, but never another project's data; a spell that is not the site's is
@@ -6184,10 +5919,9 @@ class ChromeBrowserTests(unittest.TestCase):
         scope = 'spell-test'
         spec = {'spell': {'scope': scope, 'keys': keys}}
         foreign = 'other-project:draft'
-        server, origin = serve_pages({'top.html': ui.add_part(built, ui.component_parts('chrome', spec), at='top', scope='.ui-chrome')})
         settings, spell = '.ui-chrome [data-menu="settings"] > summary', '.ui-chrome .ui-chrome-spell'
         stored = "() => Object.fromEntries(Object.keys(localStorage).map(k => [k, localStorage.getItem(k)]))"
-        try:
+        with serve_pages({'top.html': ui.add_part(built, ui.component_parts('chrome', spec), at='top', scope='.ui-chrome')}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -6274,9 +6008,6 @@ class ChromeBrowserTests(unittest.TestCase):
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
     def test_one_page_of_views_routes_loads_lazily_frames_apps_and_tells_the_chrome(self):
         """🧰 views: #name shows a view (its template mounts, its scripts run in the page's order), #section opens the view that holds
@@ -6298,8 +6029,7 @@ class ChromeBrowserTests(unittest.TestCase):
         page = ui.add_part(page, ui.component_parts('chrome', {'board': {'title': 'T', 'items': [{'text': 'card one'}, {'text': 'card two'}]}}), at='top', scope='.ui-chrome')
         page = ui.add_part(page, ui.component_parts('views', views, at='index.html', home={'title': '🧰 Home', 'heading': 'Home', 'about': 'ここは家。'}))
         (Path(directory) / 'index.html').write_text(page, encoding='utf-8')
-        server, origin = serve_directory(directory)
-        try:
+        with serve_static(directory) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -6331,9 +6061,6 @@ class ChromeBrowserTests(unittest.TestCase):
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
     def test_plain_sections_switch_with_views_js_and_their_tabs_follow(self):
         """🗂️ One way to switch views: view_tabs + <section id data-ui-view> + views.js (no navigation.js). The first section shows,
@@ -6350,11 +6077,10 @@ class ChromeBrowserTests(unittest.TestCase):
         page_html = ui.render_document(title='📋 Board', trusted_html=body, css=ui.bundled_css(), scripts=ui.shared_scripts('.', names=('views.js',)))
         self.assertNotIn('navigation.js', page_html)
         (Path(directory) / 'index.html').write_text(page_html, encoding='utf-8')
-        server, origin = serve_directory(directory)
         shown = "() => [...document.querySelectorAll('[data-ui-view]')].filter(v => !v.hidden).map(v => v.id)"
         current = "() => [...document.querySelectorAll('[aria-current=page]')].map(n => n.dataset.uiNav)"
         frames = []
-        try:
+        with serve_static(directory) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -6391,9 +6117,6 @@ class ChromeBrowserTests(unittest.TestCase):
                         page.close()
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
         gif = ui.encode_gif(frames)
         self.assertTrue(gif.startswith(b'GIF89a'))
         if os.environ.get('PSWB_GIFS'):
@@ -6418,8 +6141,7 @@ class ChromeBrowserTests(unittest.TestCase):
                 + '<section id="notes" hidden><template>' + notes + '</template></section></main>' + screen + ui.chrome_rows_script({'replaces': '#own-menu'}))
         built = ui.render_document(trusted_html=body, title='Screen', css=ui.bundled_css())
         spec = ui.chrome_hosting({}, built, {'studio': studio, 'notes': notes})
-        server, origin = serve_pages({'screen.html': ui.add_part(built, ui.component_parts('chrome', spec), at='top', scope='.ui-chrome')})
-        try:
+        with serve_pages({'screen.html': ui.add_part(built, ui.component_parts('chrome', spec), at='top', scope='.ui-chrome')}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -6458,9 +6180,6 @@ class ChromeBrowserTests(unittest.TestCase):
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 
 class BubbleBrowserTests(unittest.TestCase):
@@ -6483,8 +6202,7 @@ class BubbleBrowserTests(unittest.TestCase):
                                 speaker='Ren', side='start', id='b2')
         page_html = component_document('bubble', 'A short remark beside the text.', speaker='Myon', id='b1', document_title='Bubble')
         page_html = page_html.replace('</main>', f'<p id="p1">{words}</p>{second}<p id="p2">{words}</p></main>', 1)
-        server, origin = serve_pages({'bubble.html': page_html})
-        try:
+        with serve_pages({'bubble.html': page_html}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -6556,9 +6274,6 @@ class BubbleBrowserTests(unittest.TestCase):
                     self.assertEqual(tail[1], 'rgba(0, 0, 0, 0)')                                  # ... and stays a corner, not a diamond
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
     EDGES = ("b => { const s = getComputedStyle(b, '::before'), t = new DOMMatrix(s.transform), on = c => c !== 'rgba(0, 0, 0, 0)';"
              " return [[on(s.borderTopColor), on(s.borderRightColor), on(s.borderBottomColor), on(s.borderLeftColor)],"
@@ -6572,13 +6287,12 @@ class BubbleBrowserTests(unittest.TestCase):
         page_html = component_document('bubble', 'A remark.', speaker='Myon', id='b1', document_title='Bubble')
         page_html = page_html.replace('</main>', f'<p id="p1">{words}</p>{ui.bubble_html("Another.", side="start", id="b2")}<p id="p2">{words}</p></main>', 1)
         rtl = re.sub(r'<html\b', '<html dir="rtl"', page_html, count=1)
-        server, origin = serve_pages({'ltr.html': page_html, 'rtl.html': rtl})
         T, R, B, L = range(4)
         corner = lambda *sides: [i in sides for i in range(4)]  # noqa: E731
         # (page, width) -> (b1 edges, b1 turn, b2 edges, b2 turn): the coloured edges meet at the corner that points at the text
         expected = {('ltr', 390): (corner(T, L), 45, corner(T, L), 45), ('rtl', 390): (corner(T, R), -45, corner(T, R), -45),
                     ('ltr', 1440): (corner(L, B), 45, corner(T, R), 45), ('rtl', 1440): (corner(R, B), -45, corner(T, L), -45)}
-        try:
+        with serve_pages({'ltr.html': page_html, 'rtl.html': rtl}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -6613,9 +6327,6 @@ class BubbleBrowserTests(unittest.TestCase):
                                 page.close()
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 
 class DoorBrowserTests(unittest.TestCase):
@@ -6626,8 +6337,7 @@ class DoorBrowserTests(unittest.TestCase):
         import pysaiyanweboo
         from pysaiyanweboo import component_document, door_draw, door_options, door_validate, emoji_path, example_data, mulberry32
         door = door_validate(example_data('door'))
-        server, origin = serve_pages({'door.html': component_document("door", door)})
-        try:
+        with serve_pages({'door.html': component_document("door", door)}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -6671,9 +6381,6 @@ class DoorBrowserTests(unittest.TestCase):
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
     def test_the_door_draws_the_headings_python_wrote_and_says_them_in_the_language(self):
         """🚪 A door whose pages stand under headings (path): door.js draws the groups and names door_html wrote, and 🌐's words reach
@@ -6690,8 +6397,7 @@ class DoorBrowserTests(unittest.TestCase):
             trusted_html='<main class="ui-page"><h1>A</h1></main>'
             + pysaiyanweboo.door_html(spec, foot=True, links=[{'emoji': '🐦', 'label': 'X', 'href': 'https://example.com/'}], size=True)
             + pysaiyanweboo.module_script(pysaiyanweboo.js_source('door.js')), title='A', css=pysaiyanweboo.bundled_css()))
-        server, origin = serve_pages({'a.html': doc, 'foot.html': foot})
-        try:
+        with serve_pages({'a.html': doc, 'foot.html': foot}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -6729,8 +6435,6 @@ class DoorBrowserTests(unittest.TestCase):
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
 
     def test_the_compact_pulldown_goes_there_and_the_same_door_opens_after_the_way_back(self):
         """🚪 door_html(compact=True) on two pages: only 🚪 and the pull-down are drawn (one 56px row), a choice goes there, the browser's
@@ -6743,9 +6447,8 @@ class DoorBrowserTests(unittest.TestCase):
         doc = lambda current, words: pysaiyanweboo.render_document(
             trusted_html=f'<main class="ui-page"><h1 id="here">{words}</h1></main>' + door_html(pages_of(current), compact=True)
             + pysaiyanweboo.module_script(pysaiyanweboo.js_source('door.js')), title=words, css=pysaiyanweboo.bundled_css())
-        server, origin = serve_pages({'a.html': doc('./a.html', 'A'), 'b.html': doc('./b.html', 'B'), 'home.html': '<p id=here>HOME</p>'})
         shown = "() => document.querySelector('[data-door-select]').selectedOptions[0].textContent"
-        try:
+        with serve_pages({'a.html': doc('./a.html', 'A'), 'b.html': doc('./b.html', 'B'), 'home.html': '<p id=here>HOME</p>'}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -6786,9 +6489,6 @@ class DoorBrowserTests(unittest.TestCase):
                             page.close()
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
     def test_the_pulldown_goes_there_can_be_stopped_and_draws_again(self):
         import json
@@ -6800,8 +6500,7 @@ class DoorBrowserTests(unittest.TestCase):
         door = door_validate(spec)
         pages = {'door.html': component_document("door", spec), 'home.html': '<title>home</title><p id=here>HOME</p>', 'a.html': '<p id=here>A</p>',
                  'b.html': '<p id=here>B</p>', 'c.html': '<p id=here>C</p>', 'd.html': '<p id=here>D</p>'}
-        server, origin = serve_pages(pages)
-        try:
+        with serve_pages(pages) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -6842,9 +6541,6 @@ class DoorBrowserTests(unittest.TestCase):
                     self.assertIn('unknown page emoji', page.locator('[data-door-note]').text_content())
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 
 class ConclusionBrowserTests(unittest.TestCase):
@@ -6859,8 +6555,7 @@ class ConclusionBrowserTests(unittest.TestCase):
         page_html = component_document('conclusion', 'A_conclusion_with_a_long_unbroken_word_' * 4, document_title='Conclusion')
         warn = ui.conclusion_html(trusted_html='<ul><li>Check the deadline.</li></ul>', title='Caution', tone='warn')
         page_html = page_html.replace('</main>', f'<p id="before">Body text.</p>{warn}</main>', 1)
-        server, origin = serve_pages({'conclusion.html': page_html})
-        try:
+        with serve_pages({'conclusion.html': page_html}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -6913,9 +6608,6 @@ class ConclusionBrowserTests(unittest.TestCase):
                             page.close()
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 
 class StudioBrowserTests(unittest.TestCase):
@@ -6928,8 +6620,7 @@ class StudioBrowserTests(unittest.TestCase):
     def test_every_rule_in_the_page_equals_pythons(self):
         import random
         import pysaiyanweboo as w
-        server, origin = self.serve_page()
-        try:
+        with self.serve_page() as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -6996,14 +6687,10 @@ class StudioBrowserTests(unittest.TestCase):
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
     def test_the_controls_drive_the_rules(self):
         import pysaiyanweboo as w
-        server, origin = self.serve_page()
-        try:
+        with self.serve_page() as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -7068,14 +6755,10 @@ class StudioBrowserTests(unittest.TestCase):
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
     def test_the_metronome_follows_elapsed_time_and_tap_tempo_sets_the_tempo(self):
         import pysaiyanweboo as w
-        server, origin = self.serve_page()
-        try:
+        with self.serve_page() as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -7119,9 +6802,6 @@ class StudioBrowserTests(unittest.TestCase):
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 
 class NoticeBrowserTests(unittest.TestCase):
@@ -7139,8 +6819,7 @@ class NoticeBrowserTests(unittest.TestCase):
         pinned = ui.notice_html('Pinned_band_with_an_unbroken_word_' * 3, label='Warning', tone='warn', pinned=True, id='n2', href='#end', link_label='›')
         filler = '<p>Filler.</p>' * 80
         page_html = page_html.replace('</main>', f'{filler}<h2 id="news">News</h2>{filler}{pinned}<p id="end">End.</p></main>', 1)
-        server, origin = serve_pages({'notice.html': page_html})
-        try:
+        with serve_pages({'notice.html': page_html}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -7223,9 +6902,6 @@ class NoticeBrowserTests(unittest.TestCase):
                             page.close()
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 
 class CoordinatesBrowserTests(unittest.TestCase):
@@ -7246,8 +6922,7 @@ class CoordinatesBrowserTests(unittest.TestCase):
                           'name': '地点名（任意）', 'pin': '📌 ピン留め', 'repin': '📌 ピンを更新', 'unpin': '解除', 'pinned': 'ピン留めしました。', 'no_pins': 'ピンはまだありません。',
                           'saved': 'このブラウザに保存しました。', 'r0': '地点のみ', 'point_only': '地点のみ', 'radius': '半径: {n} m', 'within': '{n}件（中心からの直線距離）',
                           'copied': 'コピーしました。', 'valid': '有効です。', 'bad_point': '緯度は−90〜90、経度は−180〜180の数値を入力してください。', 'link': '地点リンク'}}
-        server, origin = serve_pages({'map.html': ui.component_document("coordinates", spec)})
-        try:
+        with serve_pages({'map.html': ui.component_document("coordinates", spec)}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -7339,16 +7014,13 @@ class CoordinatesBrowserTests(unittest.TestCase):
                         ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-coordinates'])['component-coordinates'].write_bytes(gif)
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
 
     def test_every_rule_in_the_page_equals_pythons(self):
         import random
         import pysaiyanweboo as w
         sys.path.insert(0, str(ROOT / 'tests'))
         from test_pages import AREA_CASES, coordinate_fuzz_urls
-        server, origin = self.serve_page()
-        try:
+        with self.serve_page() as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -7405,14 +7077,10 @@ class CoordinatesBrowserTests(unittest.TestCase):
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
     def test_the_page_checks_formats_and_reads_urls(self):
         import pysaiyanweboo as w
-        server, origin = self.serve_page()
-        try:
+        with self.serve_page() as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -7460,9 +7128,6 @@ class CoordinatesBrowserTests(unittest.TestCase):
                     self.assertEqual((page.evaluate('localStorage.length + sessionStorage.length'), errors), (0, []))
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
 
 
 class PhotoBrowserTests(unittest.TestCase):
@@ -7512,8 +7177,7 @@ class PhotoBrowserTests(unittest.TestCase):
         import pysaiyanweboo as w
         sys.path.insert(0, str(ROOT / 'tests'))
         from test_pages import PHOTO_FIXTURE, photo_file
-        server, origin = self.serve_page()
-        try:
+        with self.serve_page() as origin:
             with sync_playwright() as playwright:
                 browser = photo_engine(playwright).launch()
                 try:
@@ -7596,14 +7260,11 @@ class PhotoBrowserTests(unittest.TestCase):
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
 
     def test_the_editing_state_machine_equals_pythons_step_by_step(self):
         import random
         import pysaiyanweboo as w
-        server, origin = self.serve_page()
-        try:
+        with self.serve_page() as origin:
             with sync_playwright() as playwright:
                 browser = photo_engine(playwright).launch()
                 try:
@@ -7658,8 +7319,6 @@ class PhotoBrowserTests(unittest.TestCase):
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
 
     def test_evidence_and_the_probe_pictures_equal_pythons(self):
         import io
@@ -7676,8 +7335,7 @@ class PhotoBrowserTests(unittest.TestCase):
                     image.load()
         outcomes = {'png': 'supported', 'heic': 'unsupported_by_runtime'}
         features = {'pointerEvents': True, 'devicePixelRatio': 2}
-        server, origin = self.serve_page()
-        try:
+        with self.serve_page() as origin:
             with sync_playwright() as playwright:
                 browser = photo_engine(playwright).launch()
                 try:
@@ -7689,8 +7347,6 @@ class PhotoBrowserTests(unittest.TestCase):
                     self.assertEqual(page.evaluate('() => pswbPhoto.evidence({})'), w.photo_evidence())
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
         with self.assertRaises(ValueError):
             w.photo_evidence(outcomes={'png': 'works'})
 
@@ -7703,7 +7359,7 @@ class PhotoPageBrowserTests(PageCase):
         from test_pages import PHOTO_CASES, photo_file
         self.cases, self.file = PHOTO_CASES, photo_file
         from pysaiyanweboo import component_document
-        self.server, self.origin = serve_pages({'photo.html': component_document("photo")})
+        self.origin = self.enterContext(serve_pages({'photo.html': component_document("photo")}))
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
         self.browser = photo_engine(self.playwright).launch()
@@ -8035,8 +7691,7 @@ class BtkAdapterBrowserTests(unittest.TestCase):
     def test_every_adapter_fits_its_page_and_its_click_does_what_it_says(self):
         import pysaiyanweboo
         pages = pysaiyanweboo.example_pages()
-        server, origin = serve_pages({pysaiyanweboo.BTK_ADAPTERS[i]['page']: pages['examples/' + pysaiyanweboo.BTK_ADAPTERS[i]['page']] for i in pysaiyanweboo.BTK_ADAPTERS})
-        try:
+        with serve_pages({pysaiyanweboo.BTK_ADAPTERS[i]['page']: pages['examples/' + pysaiyanweboo.BTK_ADAPTERS[i]['page']] for i in pysaiyanweboo.BTK_ADAPTERS}) as origin:
             with sync_playwright() as playwright:
                 browser = photo_engine(playwright).launch()
                 try:
@@ -8063,8 +7718,6 @@ class BtkAdapterBrowserTests(unittest.TestCase):
                                     page.close()
                 finally:
                     browser.close()
-        finally:
-            server.shutdown()
 
 
 class ClipboardBrowserTests(PageCase):
@@ -8092,7 +7745,7 @@ class ClipboardBrowserTests(PageCase):
         import test_pages as t
         self.t = t
         from pysaiyanweboo import component_document
-        self.server, self.origin = serve_pages({'shelf.html': component_document("shelf"), 'photo.html': component_document("photo")})
+        self.origin = self.enterContext(serve_pages({'shelf.html': component_document("shelf"), 'photo.html': component_document("photo")}))
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
         self.browser = photo_engine(self.playwright).launch()
@@ -8401,7 +8054,7 @@ class PlaygroundBrowserTests(PageCase):
     def setUp(self):
         from pysaiyanweboo import component_document
         html = component_document("playground").replace('data-ui-play ', f'data-ui-play data-play-seed="{self.SEED}" ', 1)
-        self.server, self.origin = serve_pages({'play.html': html})
+        self.origin = self.enterContext(serve_pages({'play.html': html}))
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
         self.browser = photo_engine(self.playwright).launch()
@@ -8631,7 +8284,7 @@ class ReportBrowserTests(PageCase):
 
     def setUp(self):
         from pysaiyanweboo import component_document
-        self.server, self.origin = serve_pages({'report.html': component_document("report")})
+        self.origin = self.enterContext(serve_pages({'report.html': component_document("report")}))
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
         self.browser = photo_engine(self.playwright).launch()
@@ -8934,7 +8587,7 @@ class McpBrowserTests(PageCase):
 
     def setUp(self):
         from pysaiyanweboo import component_document
-        self.server, self.origin = serve_pages({'mcp.html': component_document("mcp")})
+        self.origin = self.enterContext(serve_pages({'mcp.html': component_document("mcp")}))
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
         self.browser = photo_engine(self.playwright).launch()
@@ -9792,7 +9445,7 @@ class PatternBrowserTests(PageCase):
 
     def setUp(self):
         from pysaiyanweboo import component_document
-        self.server, self.origin = serve_pages({'patterns.html': component_document("patterns")})
+        self.origin = self.enterContext(serve_pages({'patterns.html': component_document("patterns")}))
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
         self.browser = photo_engine(self.playwright).launch()
@@ -10526,8 +10179,7 @@ class PatternBridgeBrowserTests(unittest.TestCase):
 
     def other_origin(self, allow=()):
         """A second server, on another port: a page there is another origin as far as the browser is concerned."""
-        server, origin = serve_pages({'other.html': '<!doctype html><title>other</title><body>other</body>'})
-        self.addCleanup(server.shutdown)
+        origin = self.enterContext(serve_pages({'other.html': '<!doctype html><title>other</title><body>other</body>'}))
         return origin
 
     def foreign_fetch(self, page, url, **options):
@@ -10597,7 +10249,7 @@ class ScreensBrowserTests(PageCase):
 
     def setUp(self):
         from pysaiyanweboo import component_document
-        self.server, self.origin = serve_pages({'screens.html': component_document("screens")})
+        self.origin = self.enterContext(serve_pages({'screens.html': component_document("screens")}))
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
         self.browser = photo_engine(self.playwright).launch()
@@ -11054,7 +10706,7 @@ class ImageStudioBrowserTests(PageCase):
 
     def setUp(self):
         from pysaiyanweboo import component_document
-        self.server, self.origin = serve_pages({'image-studio.html': component_document("imagestudio")})
+        self.origin = self.enterContext(serve_pages({'image-studio.html': component_document("imagestudio")}))
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
         self.browser = photo_engine(self.playwright).launch()
@@ -12173,7 +11825,7 @@ class GifOrderPointerBrowserTests(unittest.TestCase):
                 Image.new('RGB', (320, 240), colour).save(Path(tmp, f'{name}.png'))
                 pngs.append(str(Path(tmp, f'{name}.png')))
             Image.new('RGB', (30, 30), (255, 0, 255)).save(Path(tmp, 'own.png'))
-            server, origin = serve_pages({'gif.html': gif_maker_document()})
+            origin = self.enterContext(serve_pages({'gif.html': gif_maker_document()}))
             browser = photo_engine(playwright).launch()
             try:
                 for viewport, touch in (({'width': 390, 'height': 844}, True), ({'width': 1440, 'height': 900}, False)):
@@ -12247,11 +11899,10 @@ class GifOrderPointerBrowserTests(unittest.TestCase):
                         page.close()
             finally:
                 browser.close()
-                server.shutdown()
 
     def test_a_pointer_asset_comes_from_a_preset_svg_image_or_text_and_says_what_is_wrong(self):
         from pysaiyanweboo import gif_recorder_document
-        server, origin = serve_pages({'rec.html': gif_recorder_document()})
+        origin = self.enterContext(serve_pages({'rec.html': gif_recorder_document()}))
         with sync_playwright() as playwright:
             browser = photo_engine(playwright).launch()
             try:
@@ -12288,7 +11939,6 @@ class GifOrderPointerBrowserTests(unittest.TestCase):
                 }""")
             finally:
                 browser.close()
-                server.shutdown()
         self.assertEqual(got['svg'], [20, '', 30, [0, 0], 0.5, 0.5])
         self.assertEqual((got['text'], got['plain'], got['blob'], got['again']), ('7', [True, [0.5, 0.5], 0, 0], True, True))
         self.assertEqual((got['own'], got['bare']), ([1, 1], [48, 'x']))                       # a preset's hotspot can be moved; 48 px by default
@@ -12319,7 +11969,7 @@ class GifBrowserTests(unittest.TestCase):
                 path = Path(tmp, f"{name}.png")
                 Image.new("RGB", (64, 48), colour).save(path)
                 pngs.append(str(path))
-            server, origin = serve_pages({'gif.html': gif_maker_document()})
+            origin = self.enterContext(serve_pages({'gif.html': gif_maker_document()}))
             browser = photo_engine(playwright).launch()
             try:
                 page = browser.new_page(viewport={'width': 392, 'height': 760})
@@ -12348,7 +11998,6 @@ class GifBrowserTests(unittest.TestCase):
                     ui.gif_targets_from(os.environ['PSWB_GIFS'], ['page-gif-maker'])['page-gif-maker'].write_bytes(ui.encode_gif(cam.shots))
             finally:
                 browser.close()
-                server.shutdown()
         self.assertEqual(errors, [])
         self.assertEqual(download.value.suggested_filename, 'gif.gif')
         image = Image.open(io.BytesIO(data))
@@ -12549,12 +12198,11 @@ class RouteTableBrowserTests(unittest.TestCase):
     def test_offline_file_and_http_navigate_the_same_table(self):
         with tempfile.TemporaryDirectory() as directory:
             index = route_page_files(directory)
-            server, _ = serve_directory(directory)
-            try:
+            with serve_static(directory) as origin:
                 with sync_playwright() as playwright:
                     browser = playwright.chromium.launch()
                     try:
-                        for url in (index.as_uri(), f'http://127.0.0.1:{server.server_port}/index.html'):
+                        for url in (index.as_uri(), f'{origin}/index.html'):
                             with self.subTest(url=url.split(':')[0]):
                                 context = browser.new_context()
                                 requests = []
@@ -12564,9 +12212,6 @@ class RouteTableBrowserTests(unittest.TestCase):
                                 context.close()
                     finally:
                         browser.close()
-            finally:
-                server.shutdown()
-                server.server_close()
 
 
 # ═══ 📥 source panel ══════════════════════════════════════════════════════════════════════════════════════
@@ -12666,12 +12311,11 @@ class SourcePanelBrowserTests(unittest.TestCase):
     def test_offline_and_http(self):
         with tempfile.TemporaryDirectory() as directory:
             index = source_page_files(directory)
-            server, _ = serve_directory(directory)
-            try:
+            with serve_static(directory) as origin:
                 with sync_playwright() as playwright:
                     browser = launch(playwright)
                     try:
-                        for url in (index.as_uri(), f'http://127.0.0.1:{server.server_port}/index.html'):
+                        for url in (index.as_uri(), f'{origin}/index.html'):
                             context = browser.new_context()
                             try:
                                 self.walk(context.new_page(), url)
@@ -12679,10 +12323,6 @@ class SourcePanelBrowserTests(unittest.TestCase):
                                 context.close()
                     finally:
                         browser.close()
-            finally:
-                server.shutdown()
-                server.server_close()
-                server.thread.join()
 
 
 # ═══ 📈 Plotly ES module supplied by MAKIMONO ═══════════════════════════════════════════════════════════
@@ -12841,9 +12481,7 @@ class HTMLImportSampleBrowserTests(unittest.TestCase):
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(data)
-            server, origin = serve_directory(root)
-            self.addCleanup(server.server_close)
-            self.addCleanup(server.shutdown)
+            origin = self.enterContext(serve_static(root))
             browser = photo_engine(playwright).launch()
             self.addCleanup(browser.close)
             page = browser.new_page(accept_downloads=True, viewport={"width": 390, "height": 840})
