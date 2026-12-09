@@ -231,8 +231,6 @@ class HostedModulesBrowserTests(unittest.TestCase):
                                     theme=theme, css=ui.core_css(theme) + ui.STAGE_CSS))
                                 page.evaluate("document.fonts.ready")
                                 text = page.locator(".ui-stage svg text")
-                                expect(text).to_have_count(2)
-                                self.assertEqual(text.all_text_contents(), labels)
                                 def paint():
                                     return observe_svg_text(text, background_selector="#paint",
                                         background_kind="svg_rect", minimum_css_px=12,
@@ -243,6 +241,8 @@ class HostedModulesBrowserTests(unittest.TestCase):
                                 baseline = case["baseline"] = {"paint": paint(), "layout": layout()}
                                 snapshot = json.dumps(baseline, sort_keys=True)
                                 self.assertEqual(baseline["paint"]["status"], "pass", baseline)
+                                self.assertEqual(baseline["paint"]["count"], len(labels))
+                                self.assertEqual([item["label"] for item in baseline["paint"]["items"]], labels)
                                 self.assertTrue(evaluate_layout_checkpoint(baseline["layout"])["ok"], baseline)
                                 item = baseline["paint"]["items"][0]
                                 case["strict_size"] = evaluate_svg_text(item,
@@ -409,11 +409,11 @@ class HostedModulesBrowserTests(unittest.TestCase):
                                 page.evaluate("document.fonts.ready")
                                 selector = "figure.ascii-artist-axis [data-axis-scroll] svg > text"
                                 texts = page.locator(selector)
-                                self.assertGreater(texts.count(), 4)
                                 observe = Mock(wraps=observe_svg_text)
                                 paint = case["paint"] = observe(texts, background_selector="body",
                                     background_kind="css_ancestor", minimum_css_px=12, minimum_contrast=4.5)
                                 self.assertEqual(paint["status"], "pass", paint)
+                                self.assertGreater(paint["count"], 4)
                                 snapshot = json.dumps(paint, sort_keys=True)
                                 first = paint["items"][0]
                                 case["strict_size"] = evaluate_svg_text(first,
@@ -425,7 +425,7 @@ class HostedModulesBrowserTests(unittest.TestCase):
                                 access = case["scroll_access"] = []
                                 scroller = page.locator("[data-axis-scroll]")
                                 expect(scroller).to_have_attribute("tabindex", "0")
-                                for index in range(texts.count()):
+                                for index in range(paint["count"]):
                                     label = selector + f":nth-of-type({index + 1})"
                                     page.locator(label).scroll_into_view_if_needed()
                                     receipt = layout_checkpoint(page, [label], targets=[], duration_ms=64)
