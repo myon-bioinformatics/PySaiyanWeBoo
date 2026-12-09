@@ -72,6 +72,24 @@
       "destination": "vendor/MAKIMONO-LICENSE",
       "blob_sha": "4ec4989b801bf1a3df6184d21f79e6e7ed5931f6",
       "sha256": "15f66204c4a6a1ce0c94f0ed4319ff9400f872e85fd32c95f21695c2f231af59"
+    },
+    {
+      "repository": "myon-bioinformatics/BrowserTestKit",
+      "ref": "main",
+      "commit": "66fb18a0c3f2e8d94e3e550699f50306896e14bc",
+      "source": "fixtures/page_text/alpine-code-dom.json",
+      "destination": "docs/evidence/alpine-code-dom.json",
+      "blob_sha": "e268aede47d87eee6b9242db6a3fad041aaa28ee",
+      "sha256": "668378d83d1f07129b8ee7be5963e2d3e88c92ec0f624978ec63e1eea1205a3e"
+    },
+    {
+      "repository": "myon-bioinformatics/BrowserTestKit",
+      "ref": "main",
+      "commit": "66fb18a0c3f2e8d94e3e550699f50306896e14bc",
+      "source": "fixtures/page_text/deno-doc-dom.json",
+      "destination": "docs/evidence/deno-doc-dom.json",
+      "blob_sha": "3ca1369256c3355e6f77bffb936686bfdd86c333",
+      "sha256": "52ccfa88527fc273ef467311ad8ef04674e604f69aca268d79cc5f88eb854e5c"
     }
   ]
 }
