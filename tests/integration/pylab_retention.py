@@ -13,9 +13,7 @@ import argparse
 import ast
 from collections import deque
 from datetime import datetime, timezone
-from functools import partial
 import hashlib
-import http.server
 import importlib.metadata
 import json
 import os
@@ -23,9 +21,9 @@ from pathlib import Path
 import statistics
 import subprocess
 import sys
-import threading
 import time
 
+from btk import serve_static
 from playwright.sync_api import sync_playwright, expect
 
 
@@ -69,11 +67,6 @@ def fixture(repo):
             if n.targets[0].id in {'RUNTIME', 'LAB', 'RENDERER_OPTIONS'}:
                 result[n.targets[0].id] = ast.literal_eval(n.value)
     return result
-
-
-class QuietHandler(http.server.SimpleHTTPRequestHandler):
-    def log_message(self, format, *args):
-        pass
 
 
 class WorkerCDP:
@@ -426,9 +419,6 @@ def view(*args):
     return _retention_original_view(*args)
 '''
         json_write(website / 'python.json', {'lab.py': lab})
-        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietHandler, directory=str(website)))
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
         self.result['assets'] = {str(p.relative_to(self.args.mirror)): {'bytes': p.stat().st_size,
                                 'sha256': hashlib.sha256(p.read_bytes()).hexdigest()}
                                 for p in self.args.mirror.rglob('*') if p.is_file()} if self.args.mirror else {}
@@ -440,7 +430,7 @@ def view(*args):
         types = {'.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm'}
 
         def record_asset(url):
-            if url.split('?')[0] == f'http://127.0.0.1:{server.server_port}/plotly.min.mjs':
+            if url.split('?')[0] == f'{origin}/plotly.min.mjs':
                 relative = Path('plotly.min.mjs')
             elif url.startswith(config['RUNTIME']):
                 relative = Path('pyodide') / url.removeprefix(config['RUNTIME']).split('?')[0]
@@ -457,7 +447,7 @@ def view(*args):
                                  headers={'Access-Control-Allow-Origin': '*'})
 
         try:
-            with sync_playwright() as pw:
+            with serve_static(website) as origin, sync_playwright() as pw:
                 browser = ui.launch_chromium(pw, chrome=str(self.args.chrome) if self.args.chrome else None)
                 self.result['browser_version'] = browser.version
                 self.bcdp = browser.new_browser_cdp_session()
@@ -478,7 +468,7 @@ def view(*args):
                 self.page = context.new_page()
                 self.page.on('pageerror', lambda e: self.result['errors'].append(str(e)))
                 self.pcdp = context.new_cdp_session(self.page)
-                self.page.goto(f'http://127.0.0.1:{server.server_port}/lab.html')
+                self.page.goto(f'{origin}/lab.html')
                 self.ready()
                 self.result['plotly_version'] = self.page.evaluate('import("./plotly.min.mjs").then(module => module.default.version)')
                 assert self.page.evaluate('typeof globalThis.Plotly') == 'undefined'
@@ -519,9 +509,6 @@ def view(*args):
             self.result['failure'] = repr(error)
             self.flush()
             raise
-        finally:
-            server.shutdown()
-            server.server_close()
 
 
 def main():

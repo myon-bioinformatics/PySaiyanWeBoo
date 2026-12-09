@@ -1,6 +1,5 @@
 """Compare the observable behavior of inline and hosted modules in Chromium."""
 
-from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -15,7 +14,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
 import pysaiyanweboo as ui
-from support import cli_args, serve_directory
+from support import cli_args
 
 # Resolve the repository's own orchestration by file, before a sibling checkout
 # can introduce another scripts.ci_checks into the import search path.
@@ -25,21 +24,12 @@ btk_root = ROOT / ".browsertestkit-dom"
 if btk_root.is_dir():
     sys.path.insert(0, str(btk_root))
 try:
+    from btk import serve_static
     from btklib.browser_parity import compare_pages
 except ModuleNotFoundError as error:
-    if error.name not in {"btklib", "btklib.browser_parity"}:
+    if error.name not in {"btk", "btklib", "btklib.browser_parity"}:
         raise
     raise RuntimeError("Check out BrowserTestKit at .browsertestkit-dom with btklib/browser_parity.py") from error
-
-
-@contextmanager
-def served(directory):
-    server, origin = serve_directory(directory)
-    try:
-        yield origin
-    finally:
-        server.shutdown()
-        server.server_close()
 
 
 class HostedModulesBrowserTests(unittest.TestCase):
@@ -75,7 +65,7 @@ class HostedModulesBrowserTests(unittest.TestCase):
                     css=css), encoding="utf-8")
                 (root / "hosted.html").write_text(ui.render_document(
                     trusted_html=content, css=css, scripts=("./scroll.js", "./imagestudio.js")), encoding="utf-8")
-                with served(root) as origin:
+                with serve_static(root) as origin:
                     def exercise(page, url):
                         page.route("**/*", lambda route: route.continue_()
                                    if route.request.url.startswith(origin + "/") else route.abort())
@@ -165,7 +155,7 @@ class HostedModulesBrowserTests(unittest.TestCase):
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 destination.write_text(ui.render_document(trusted_html=items + choice,
                                                           css=ui.core_css()), encoding="utf-8")
-            with served(root) as origin:
+            with serve_static(root) as origin:
                 def exercise(page, url):
                     page.context.route("**/*", lambda route: route.continue_()
                                        if route.request.url.startswith(origin + "/")
@@ -449,7 +439,7 @@ class HostedModulesBrowserTests(unittest.TestCase):
             root = Path(directory)
             self._write_views(root / "inline", None)
             self._write_views(root / "hosted", "./vendor")
-            with served(root) as origin:
+            with serve_static(root) as origin:
                 inline = origin + "/inline/preview/tools/index.html#first"
                 hosted = origin + "/hosted/preview/tools/index.html#first"
                 self._compare_delivery(
@@ -593,7 +583,7 @@ self.onmessage = async ({{data: [id, command]}}) => {{
                     destination.parent.mkdir(parents=True, exist_ok=True)
                     destination.write_text(content, encoding="utf-8")
 
-            with served(root) as origin:
+            with serve_static(root) as origin:
                 urls = {name: origin + "/" + name + "/" + quote(paths[0])
                         for name, paths in layouts.items()}
 
@@ -655,7 +645,7 @@ self.onmessage = async ({{data: [id, command]}}) => {{
                 (root / "undeclared-ok.css").write_text("main { color: black; }", encoding="utf-8")
                 (root / "transitive.css").write_text("h1 { color: blue; }", encoding="utf-8")
                 (root / "variant.css").write_text("h1 { font-weight: bold; }", encoding="utf-8")
-                with served(root) as origin:
+                with serve_static(root) as origin:
                     base = origin + "/"
                     inventory = [base + name for name in
                                  ("declared-ok.css", "declared-missing.css", "variant.css?v=1", "variant.css")]
@@ -746,7 +736,7 @@ self.onmessage = async ({{data: [id, command]}}) => {{
                 ui.guide_site(source, root / mode, features=["-"], dir="preview", hosted_modules=hosted)
             self.assertLess((root / "hosted/preview/index.html").stat().st_size,
                             (root / "inline/preview/index.html").stat().st_size)
-            with served(root) as origin:
+            with serve_static(root) as origin:
                 # Both the initial navigation and the reload request the modules.
                 self._compare_delivery(
                     origin + "/inline/preview/", origin + "/hosted/preview/",

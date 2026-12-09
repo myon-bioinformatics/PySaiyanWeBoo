@@ -2786,7 +2786,8 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
         rows = [[_spec_text("" if c is None else (str(c) if isinstance(c, (int, float)) else c), "table cell", limit=2000) for c in r]
                 if isinstance(r, list) else _raise("a table row is a list") for r in rows]
         caption = _spec_text(block["caption"], "caption", limit=300) if "caption" in block else None
-        return table(headers, rows, caption=caption)
+        # ↔️ in its own sideways scroll box, as a Markdown table is, so a wide table never widens a phone's page
+        return scroll_html(table(headers, rows, caption=caption), label=caption or "表", kind="table")
     if kind == "card":
         inner = "".join(_page_block(b, depth=depth + 1, static_only=static_only) for b in _blocks(block.get("blocks", []), depth))
         body = f"<p>{escape(_spec_text(block['text'], 'card text'))}</p>" if "text" in block else ""
@@ -3650,7 +3651,7 @@ def page_overlay(model: str, actual: str | Path, *, site_root: Path | str | None
     what stands below, the foot), 🏷 each part's words as shown (a tab, a section's heading, the door's current page), 📐 each part's box beyond 8 px (above the open tab and
     the fixed parts whole, the rest by their left and right edges) and 🏷 a ``<title>`` that does not hold the heading (``name_overlay``),
     and 💥 where the 実物 lays two parts on each other (``overlay_collisions``: the children of one parent in the flow). [] when they
-    coincide. A ``Path`` actual is served with its assets by BrowserTestKit's ``evidence_gif.serve`` from ``site_root`` (default:
+    coincide. A ``Path`` actual is served with its assets by BrowserTestKit's ``btk.serve_static`` from ``site_root`` (default:
     its parent). The model replaces only that URL's document in its own context: relative URLs, existing <base> and location.pathname
     keep their published meaning. HTML strings still work as standalone pages. HTTP errors, failed requests, JavaScript exceptions,
     broken images and incomplete loading are findings even when both pages fail alike. ``pictures``: a folder for
@@ -3665,14 +3666,14 @@ def page_overlay(model: str, actual: str | Path, *, site_root: Path | str | None
             raise ValueError("actual must be inside site_root")
         if not source.is_file():
             raise ValueError("actual must be an existing HTML file")
-    from btklib.evidence_gif import serve
+    from btk import serve_static
     from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
     found = []
     with tempfile.TemporaryDirectory(prefix="pswb-overlay-") as tmp:
         if source is None:
             root, source = Path(tmp), Path(tmp) / "index.html"
             source.write_text(actual, encoding="utf-8")
-        with serve(root) as origin, sync_playwright() as pw:
+        with serve_static(root) as origin, sync_playwright() as pw:
             url = origin + "/" + quote(source.relative_to(root).as_posix(), safe="/")
             asset_url = lambda value: value.removeprefix(origin)    # stable diagnostics, without the temporary loopback port
             browser = launch_chromium(pw)
