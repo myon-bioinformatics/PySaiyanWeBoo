@@ -220,8 +220,9 @@ def test_audio_player_builds_the_voice_a_caller_names():
 
 
 def test_audio_player_plays_tracks_together_and_skips_rests():
-    """🎚 A note may name its own ``voice`` (its track's): one instrument per voice is built, each note goes to its own, and
-    they are disposed together. A rest (``note`` null) schedules nothing but still counts towards where playback ends."""
+    """🎚 A note may name its own ``voice`` and ``track``: one instrument per track and voice is built (two tracks on one voice
+    do not share a monophonic synth), each note goes to its own, and they are disposed together. A rest (``note`` null)
+    schedules nothing but still counts towards where playback ends."""
     expression = """await(async()=>{
         const made=[],calls=[];let disposed=0,ended=0;
         const instrument=name=>class{constructor(){made.push(name)}toDestination(){return this}
@@ -240,10 +241,12 @@ def test_audio_player_plays_tracks_together_and_skips_rests():
     })()"""
     plan = [{'note': 'C4', 'start_us': 0, 'duration_us': 500000}, {'note': None, 'start_us': 500000, 'duration_us': 250000},
             {'note': 'C2', 'voice': 'drums', 'start_us': 0, 'duration_us': 250000}, {'note': 'E4', 'start_us': 750000, 'duration_us': 250000},
-            {'note': 440, 'voice': None, 'start_us': 250000, 'duration_us': 250000}, {'note': None, 'voice': 'drums', 'start_us': 1000000, 'duration_us': 750000}]
+            {'note': 440, 'voice': None, 'start_us': 250000, 'duration_us': 250000}, {'note': None, 'voice': 'drums', 'start_us': 1000000, 'duration_us': 750000},
+            {'note': 'G4', 'track': 1, 'start_us': 0, 'duration_us': 250000}, {'note': 'A4', 'track': 1, 'voice': 'piano', 'start_us': 250000, 'duration_us': 250000}]
     assert js_call('studio-audio.js', expression, plan) == {
-        'made': ['Sampler', 'Kit'], 'count': 4, 'disposed': 2, 'ended': [0, 1], 'silent': 0, 'refused': True,
-        'calls': [['Sampler', 'C4', 0.5, 0], ['Kit', 'C2', 0.25, 0], ['Sampler', 'E4', 0.25, 750000], ['Sampler', 440, 0.25, 250000]]}
+        'made': ['Sampler', 'Kit', 'Sampler'], 'count': 6, 'disposed': 3, 'ended': [0, 1], 'silent': 0, 'refused': True,
+        'calls': [['Sampler', 'C4', 0.5, 0], ['Kit', 'C2', 0.25, 0], ['Sampler', 'E4', 0.25, 750000], ['Sampler', 440, 0.25, 250000],
+                  ['Sampler', 'G4', 0.25, 0], ['Sampler', 'A4', 0.25, 250000]]}
 
 
 def test_audio_player_waits_for_a_sampled_voice_to_load():

@@ -127,8 +127,8 @@ page that lights the current part needs no player of its own.
 `new module[instrument]({...options, volume})` and, when the module has `loaded()`, waits for it (bounded like the
 start) — 🎸 `guitar` is a `Sampler` of OSS acoustic-guitar recordings MAKIMONO adopts. Without `voice` it keeps the
 `oscillator` Synth; a name the module's `voices` does not own (including inherited names) is a `RangeError` and nothing plays.
-🎚 A note may name its own `voice` (its track's) in place of that one: the player builds one instrument per voice and plays the
-tracks together. A rest (`note: null`) schedules nothing, yet its end still counts towards where playback ends.
+🎚 A note may name its own `voice` in place of that one, and its `track`: the player builds one instrument per track and voice
+(two tracks on one voice do not share a monophonic synth) and plays the tracks together. A rest (`note: null`) schedules nothing, yet its end still counts towards where playback ends.
 
 🎵 Song planning is Python only: the order of the parts is QueRyu's row ordering (`queryu.arrange_text`), the note arithmetic and the timed score (`note_plan`: notes, rests, degrees, chords, a transposed track) in SciSeqInfSuites `ssislib.signal`; a browser page calls them in Pyodide. The successor browser test checks out SSIS `main`, hands `note_plan`'s answers to the optional UI adapter, and keeps real-signal tests here. No planner implementation or compatibility export is retained in PSWB.
 
