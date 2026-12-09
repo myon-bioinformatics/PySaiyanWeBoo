@@ -237,8 +237,8 @@ class HostedModulesBrowserTests(unittest.TestCase):
                                     return observe_svg_text(text, background_selector="#paint",
                                         background_kind="svg_rect", minimum_css_px=12,
                                         minimum_contrast=4.5)
-                                def layout():
-                                    return layout_checkpoint(page, selectors, targets=[], duration_ms=64)
+                                def layout(selected=selectors):
+                                    return layout_checkpoint(page, selected, targets=[], duration_ms=64)
                                 paint, layout = Mock(wraps=paint), Mock(wraps=layout)
                                 baseline = case["baseline"] = {"paint": paint(), "layout": layout()}
                                 snapshot = json.dumps(baseline, sort_keys=True)
@@ -322,7 +322,7 @@ class HostedModulesBrowserTests(unittest.TestCase):
                                     try:
                                         mutation = case["identifier_mutation"] = {
                                             "paint": paint(),
-                                            "layout": layout_checkpoint(page, renamed, targets=[], duration_ms=64),
+                                            "layout": layout(renamed),
                                             "stale": layout(),
                                         }
                                         self.assertEqual(mutation["paint"]["status"], "pass", mutation)
@@ -344,9 +344,12 @@ class HostedModulesBrowserTests(unittest.TestCase):
                                                 "(e, name) => e.id = name", original_selector[1:])
                                     self.assertEqual(page.locator(".ui-stage svg").evaluate("e => e.outerHTML"),
                                                      original)
+                                    mutation["additional_observations"] = {
+                                        "paint": paint.call_count - case["observation_calls"]["paint"],
+                                        "layout": layout.call_count - case["observation_calls"]["layout"],
+                                    }
+                                    self.assertEqual(mutation["additional_observations"], {"paint": 1, "layout": 2})
                                     mutation["restored"] = True
-                                    mutation["additional_observations"] = {"paint": 1, "layout": 2}
-                                    self.assertEqual((paint.call_count, layout.call_count), (6, 5))
                             finally:
                                 page.close()
             # unittest subTest failures are collected instead of propagating:
