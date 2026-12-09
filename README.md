@@ -871,10 +871,15 @@ them to a page built some other way; a page that has them keeps them, and withou
 💾 is on every page: this page as a file, made in the page and sent nowhere. 📝 Markdown is what the view shows
 (`pageMarkdown`: headings, lists, GFM tables, code fences, links, math and figures by their text or label; hidden parts and the
 chrome are left out), 🌐 HTML is the page itself with a `<base>`, and 🧾 JSON (`pswb-page-save/1`) holds the Markdown and, on a site
-with a `spell`, the registered keys. With a spell the Markdown and the JSON also carry the spell, and 📂 takes a saved JSON back
+with a `spell`, the registered keys. With a spell the Markdown and the JSON also carry the spell, and 📂 (the menu beside 💾) takes a saved JSON back
 under the same rules as 🔮 (same scope, registered keys only, all or nothing, then a reload). A page adds formats of its own with
 `save` rows (`{"label": "🎼 MIDI", "key": "midi"}`; it answers `ui-chrome-action`), a screen's view with its own `save`, and a 💾
 that a page listed among `tools` joins the same menu. A row keyed `markdown`, `html` or `json` stands in for the chrome's.
+
+📂 is the other way: what a page takes in. A page (or a screen's view) lists `open` rows, `{"label": "🧾 JUnit", "key": "junit",
+"accept": ".xml,text/xml"}` with `"many": true` for several files at once; the chrome asks for the file and hands it over
+(`ui-chrome-action`: `key`, `files`, the `File` objects), so the page keeps no file input and no open button of its own. 📂
+shows only while it has a row; 💾 holds nothing that takes a file.
 
 🧱 Such a row hears what is shown with its key: `ui-chrome-action`'s detail carries `title`, `saved`, `markdown` (the
 Markdown file without its title line) and `blocks`, that Markdown read into plain words (`markdownBlocks`; Python's

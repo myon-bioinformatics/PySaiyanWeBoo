@@ -10446,6 +10446,7 @@ _CHROME_WORDS = {
     "favorites": ("お気に入り", "Favorites", "Favoris", "Favoritos", "Favoritos", "المفضلة", "收藏", "Избранное", "Favorit", "Favoriten", "Vipendwa"),
     "settings": ("全体設定", "Settings", "Réglages", "Ajustes", "Configurações", "الإعدادات", "设置", "Настройки", "Pengaturan", "Einstellungen", "Mipangilio"),
     "save": ("このページを保存", "Save this page", "Enregistrer cette page", "Guardar esta página", "Salvar esta página", "حفظ هذه الصفحة", "保存此页", "Сохранить эту страницу", "Simpan halaman ini", "Diese Seite speichern", "Hifadhi ukurasa huu"),
+    "open": ("ファイルを開く", "Open a file", "Ouvrir un fichier", "Abrir un archivo", "Abrir um arquivo", "فتح ملف", "打开文件", "Открыть файл", "Buka berkas", "Datei öffnen", "Fungua faili"),
     "save-load": ("保存した JSON から戻す", "Restore from a saved JSON", "Restaurer depuis un JSON enregistré", "Restaurar desde un JSON guardado", "Restaurar de um JSON salvo", "الاستعادة من JSON محفوظ", "从保存的 JSON 恢复", "Восстановить из сохранённого JSON", "Pulihkan dari JSON tersimpan", "Aus gespeichertem JSON wiederherstellen", "Rejesha kutoka JSON iliyohifadhiwa"),
     "places": ("行き先の一覧", "Places", "Lieux", "Lugares", "Lugares", "الأماكن", "地点", "Места", "Tempat", "Orte", "Maeneo"),
     "screen": ("この画面の操作", "This screen", "Cet écran", "Esta pantalla", "Esta tela", "هذه الشاشة", "本屏幕", "Этот экран", "Layar ini", "Dieser Bildschirm", "Skrini hii"),
@@ -10542,6 +10543,30 @@ def _chrome_rows(rows: Any, name: str, limit: int = 16, least: int = 1) -> list[
         built.append({"label": _chrome_text(r["label"], "label", 40), **({"href": _chrome_href(r["href"])} if "href" in r else {"key": r["key"]}),
                       **({"options": [{"label": _chrome_text(o["label"], "label", 40), "value": o["value"]} for o in options]} if options else {})})
     return built
+
+
+def _chrome_opens(rows: Any, name: str) -> list[dict[str, Any]]:
+    """📂 The rows a page takes files through, each ``{label, key, accept}`` (``accept`` as a file input reads it: ``.csv,text/csv``)
+    and ``many: True`` when it takes several at once. The chrome asks for the file and hands it over: ``ui-chrome-action`` with
+    ``detail.key`` and ``detail.files`` (the ``File`` objects), so the page keeps no file input and no button of its own."""
+    if (not isinstance(rows, list) or len(rows) > 16
+            or any(not isinstance(r, dict) or set(r) not in ({"label", "key", "accept"}, {"label", "key", "accept", "many"}) for r in rows)):
+        raise ValueError(f"{name} lists up to 16 {{label, key, accept}}, with many: true for several files")
+    built = []
+    for r in rows:
+        if (not isinstance(r["key"], str) or not _CHROME_TOKEN.fullmatch(r["key"]) or not isinstance(r["accept"], str)
+                or not re.fullmatch(r"[A-Za-z0-9.+*/-]+(?:,[A-Za-z0-9.+*/-]+){0,15}", r["accept"]) or not isinstance(r.get("many", False), bool)):
+            raise ValueError(f"{name}: a key is a short lowercase token, accept lists up to 16 extensions or types (.csv,text/csv) and many is true or false")
+        built.append({"label": _chrome_text(r["label"], "label", 40), "key": r["key"], "accept": r["accept"], **({"many": True} if r.get("many") else {})})
+    if len({r["key"] for r in built}) != len(built):
+        raise ValueError(f"{name}: each key once")
+    return built
+
+
+def _chrome_opens_html(rows: list[dict[str, Any]]) -> str:
+    return ('<ul class="ui-world-rows">' + "".join(
+        f'<li><label class="ui-chrome-load">{escape(r["label"])}<input type="file" accept="{escape(r["accept"], quote=True)}"'
+        f'{" multiple" if r.get("many") else ""} data-chrome-open="{r["key"]}" hidden></label></li>' for r in rows) + "</ul>") if rows else ""
 
 
 def _chrome_choice_html(r: dict[str, Any]) -> str:
@@ -10650,6 +10675,9 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
                 Such a row hears what is shown with its key: ``detail.title``, ``detail.markdown`` and ``detail.blocks``
                 (``markdown_blocks``), so the page or its host only has to write its format.
                 A 💾 among ``tools`` that lists ``links`` is the same thing, said the older way: its rows join here
+    ``open``    rows of 📂, what the page takes in (up to 16): ``{"label": "🧾 JUnit", "key": "junit", "accept": ".xml,text/xml"}``, with
+                ``"many": True`` for several files. The chrome asks for the file and hands it over (``detail.key``, ``detail.files``),
+                so the page has no file input of its own. A site with a ``spell`` has 🧾 JSON (a save taken back) there first
     ``spell``   opt-in ``{"scope": "project-id", "keys": ["one-exact-key", …]}``; only these keys are exported and restored.
     ``replaces`` ``"#id,#id"``: the page's own controls these rows stand in for, hidden once the script runs (without it they stay)
     ``views``   ``{name: {"settings", "screen", "replaces", "words"}}`` (up to 32): the rows of each view of a screen (a panel, a framed
@@ -10657,8 +10685,8 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
                 to it. ``chrome_rows_of(page)`` reads what a page declares; ``chrome_hosting`` joins it in
     """
     spec = {} if spec is None else spec
-    if not isinstance(spec, dict) or set(spec) - {"id", "lang", "words", "board", "home", "places", "tools", "settings", "screen", "save", "replaces", "views", "spell"}:
-        raise ValueError("a chrome has id, lang, words, board, home, places, tools, settings, screen, save, replaces, views and spell")
+    if not isinstance(spec, dict) or set(spec) - {"id", "lang", "words", "board", "home", "places", "tools", "settings", "screen", "save", "open", "replaces", "views", "spell"}:
+        raise ValueError("a chrome has id, lang, words, board, home, places, tools, settings, screen, save, open, replaces, views and spell")
     codes = [code for code, _ in CHROME_LANGS]
     if spec.get("lang", "ja") not in codes:
         raise ValueError(f"lang is one of {', '.join(codes)}")
@@ -10696,7 +10724,7 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
             "places": [{"label": _chrome_text(p["label"], "label", 40), "href": _chrome_href(p["href"])} for p in places],
             "tools": _chrome_tools(spec.get("tools", {})),
             "settings": _chrome_rows(spec.get("settings", []), "settings", 8, 0), "screen": _chrome_rows(spec.get("screen", []), "screen", 8, 0),
-            "save": _chrome_rows(spec.get("save", []), "save", 16, 0),
+            "save": _chrome_rows(spec.get("save", []), "save", 16, 0), "open": _chrome_opens(spec.get("open", []), "open"),
             "replaces": _chrome_replaces(spec.get("replaces", "")), "views": views}
 
 
@@ -10716,13 +10744,13 @@ def _chrome_replaces(value: Any) -> str:
 
 def _chrome_view(rows: Any, name: str, tools: bool = True) -> dict[str, Any]:
     """What a page asks a host's header to show for it: ``tools`` (a page's own; a view has none), ``settings`` and ``screen`` rows,
-    ``save`` rows (formats of its own in 💾), ``replaces`` and ``words``."""
-    keys = {"settings", "screen", "save", "replaces", "words", *(("tools",) if tools else ())}
+    ``save`` rows (formats of its own in 💾), ``open`` rows (files it takes, in 📂), ``replaces`` and ``words``."""
+    keys = {"settings", "screen", "save", "open", "replaces", "words", *(("tools",) if tools else ())}
     if not isinstance(rows, dict) or set(rows) - keys:
         raise ValueError(f"{name} has {', '.join(sorted(keys))}")
     return {**({"tools": _chrome_tools(rows.get("tools", {}))} if tools else {}),
             "settings": _chrome_rows(rows.get("settings", []), "settings", 8, 0), "screen": _chrome_rows(rows.get("screen", []), "screen", 8, 0),
-            "save": _chrome_rows(rows.get("save", []), "save", 16, 0),
+            "save": _chrome_rows(rows.get("save", []), "save", 16, 0), "open": _chrome_opens(rows.get("open", []), "open"),
             "replaces": _chrome_replaces(rows.get("replaces", "")), "words": _chrome_words(rows.get("words", {}))}
 
 
@@ -10731,7 +10759,7 @@ _CHROME_ROWS = re.compile(r'<script type="application/json" id="ui-chrome-rows">
 
 def chrome_rows_of(page: str) -> dict[str, Any]:
     """🧰 What a page declares for a host's header: its ``<script type="application/json" id="ui-chrome-rows">`` (``chrome_rows_script``),
-    ``{tools, settings, screen, replaces, words}`` checked (``{}`` when it declares none). A page that has its own way in (Ironmate's
+    ``{tools, settings, screen, save, open, replaces, words}`` checked (``{}`` when it declares none). A page that has its own way in (Ironmate's
     studios: 📋 the shelf, 💻 ⇄ 📱) says so once, and every host that shows it, a page's chrome or a screen's panel, places the rows.
     A block inside a ``<template>`` (a screen's inert panel) is that panel's, not the page's."""
     block = _CHROME_ROWS.search(re.sub(r"<template\b.*?</template>", "", page, flags=re.S))
@@ -10804,14 +10832,20 @@ def _chrome_save_links(tools: dict[str, Any]) -> list[dict[str, Any]]:
 def _chrome_save_html(rows: list[dict[str, Any]], spell: Any) -> str:
     """💾 This page as a file, on every page: 📝 Markdown (what is shown), 🌐 HTML (the page itself) and 🧾 JSON (what is shown and
     what the page keeps in this browser, the registered keys of ``spell``), then the page's own formats. A site with a ``spell``
-    also gets the spell written into the Markdown and JSON, and 📂 takes a saved JSON back. Nothing is sent anywhere."""
+    also gets the spell written into the Markdown and JSON (📂 takes that JSON back: ``_chrome_open_html``). Nothing is sent anywhere."""
     own = {row.get("key") for row in rows}
     formats = "".join(f'<li><a href="#" role="button" data-save="{key}">{label}</a></li>'
                       for key, label in (("markdown", "📝 Markdown"), ("html", "🌐 HTML"), ("json", "🧾 JSON")) if key not in own)
-    load = (f'<li><label class="ui-chrome-load">📂 JSON<input type="file" accept=".json,application/json" data-save-load hidden '
-            f'{_chrome_said("save-load")}></label></li>') if spell and "json" not in own else ""
-    return (f'<ul class="ui-world-rows" data-save-rows>{formats}{load}</ul>{_chrome_rows_html(rows)}'
+    return (f'<ul class="ui-world-rows" data-save-rows>{formats}</ul>{_chrome_rows_html(rows)}'
             '<output data-save-said aria-live="polite"></output>')
+
+
+def _chrome_open_html(rows: list[dict[str, Any]], spell: Any, own_json: bool) -> str:
+    """📂 What this page takes in, the other way from 💾: a saved 🧾 JSON back (a site with a ``spell``, unless the page saves a
+    ``json`` of its own), then the page's own rows (``open``). The chrome asks for the file; the menu shows only while it has a row."""
+    load = (f'<ul class="ui-world-rows"><li><label class="ui-chrome-load">🧾 JSON<input type="file" accept=".json,application/json" data-save-load hidden '
+            f'{_chrome_said("save-load")}></label></li></ul>') if spell and not own_json else ""
+    return f'{load}{_chrome_opens_html(rows)}<output data-open-said aria-live="polite"></output>'
 
 
 def chrome_hosting(spec: Any, page: str = "", views: dict[str, str] | None = None) -> dict[str, Any]:
@@ -10820,7 +10854,7 @@ def chrome_hosting(spec: Any, page: str = "", views: dict[str, str] | None = Non
     So a host writes no rows of its own: a page that declares them is placed, here or as a panel."""
     spec = dict(spec or {})
     own = chrome_rows_of(page)
-    for key in ("settings", "screen", "save"):
+    for key in ("settings", "screen", "save", "open"):
         spec[key] = [*spec.get(key, []), *own.get(key, [])]
     spec["tools"] = {**spec.get("tools", {}), **own.get("tools", {})}
     spec["words"] = {**spec.get("words", {}), **own.get("words", {})}
@@ -11054,9 +11088,11 @@ def chrome_html(spec: Any = None) -> str:
                 f'<option value="">{_CHROME_WORDS["own"][0]}</option>' +
                 "".join(f'<option value="{name}">{marks.get(name, "🎨")} {name}</option>' for name in (*THEMES, *CANDIDATE_THEMES)) +
                 '</select></label>' + _chrome_rows_html(chrome["settings"]) + (_chrome_spell_html(chrome["spell"]) if chrome["spell"] else ""))
+    saves = [*chrome["save"], *_chrome_save_links(tools)]                 # 💾 what goes out; 📂 beside it is what comes in
     head = ((f'<a class="ui-world-home" href="{escape(chrome["home"], quote=True)}" {_chrome_said("home")}>🏠</a>' if chrome["home"] else "") +
             "".join(_chrome_tool(e, t, chrome["id"]) for e, t in tools.items() if t["slot"] == "head" and not (e == "💾" and "links" in t)) +
-            _chrome_menu("save", "💾", _chrome_said("save"), _chrome_save_html([*chrome["save"], *_chrome_save_links(tools)], chrome["spell"]), hidden=True) +
+            _chrome_menu("open", "📂", _chrome_said("open"), _chrome_open_html(chrome["open"], chrome["spell"], any(r.get("key") == "json" for r in saves)), hidden=True) +
+            _chrome_menu("save", "💾", _chrome_said("save"), _chrome_save_html(saves, chrome["spell"]), hidden=True) +
             _chrome_menu("favorites", "⭐", _chrome_said("favorites"), '<p class="ui-world-empty" aria-hidden="true">☆</p><ul class="ui-world-rows ui-world-favs"></ul>', hidden=True) +
             _chrome_menu("settings", "⚙️", _chrome_said("settings"), settings, hidden=True))
     side = (_chrome_menu("spots", "☰", _chrome_said("places"), f'<ul class="ui-world-rows ui-world-spots">{rows}</ul>', hidden=not rows) +
@@ -11083,7 +11119,8 @@ def chrome_html(spec: Any = None) -> str:
             f'{_chrome_rows_html([{"label": "💻 To textual ⇄ 📱 To iconic", "key": "labels"}])}</div></template>')
     views = "".join(f'<template data-chrome-view="{name}"{hides(view["replaces"])}><div data-chrome-slot="settings">{_chrome_rows_html(view["settings"])}</div>'
                     f'<div data-chrome-slot="more">{_chrome_rows_html(view["screen"])}</div>'
-                    f'<div data-chrome-slot="save">{_chrome_rows_html(view["save"])}</div></template>' for name, view in chrome["views"].items())
+                    f'<div data-chrome-slot="save">{_chrome_rows_html(view["save"])}</div>'
+                    f'<div data-chrome-slot="open">{_chrome_opens_html(view["open"])}</div></template>' for name, view in chrome["views"].items())
     return (f'<div class="ui-chrome ui-world-head" id="{chrome["id"]}-chrome" data-ui-chrome lang="{chrome["lang"]}"{words}{hides(chrome["replaces"])}>{shown}'
             f'<nav class="ui-world-tools">{head}</nav><div class="ui-world-side">{side}</div>{views}{auto}</div>')
 
@@ -22460,7 +22497,7 @@ _CSS["chrome.css"] = (
     ":where(.ui-chrome) .ui-world-panel h3{margin:0 0 8px}:where(.ui-chrome) .ui-world-panel button{min-height:40px}:where(.ui-chrome) .ui-world-rows{list-style:none;margin:0;padding:0}"
     ":where(.ui-chrome) .ui-world-rows a{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 8px;color:inherit;text-decoration:none;border-radius:var(--ui-radius)}"
     ":where(.ui-chrome) .ui-chrome-load{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 8px;cursor:pointer;border-radius:var(--ui-radius)}"
-    ":where(.ui-chrome) .ui-chrome-load:hover,:where(.ui-chrome) .ui-chrome-load:focus-within{background:var(--ui-bg)}:where(.ui-chrome) [data-save-said]{display:block}"
+    ":where(.ui-chrome) .ui-chrome-load:hover,:where(.ui-chrome) .ui-chrome-load:focus-within{background:var(--ui-bg)}:where(.ui-chrome) [data-save-said],:where(.ui-chrome) [data-open-said]{display:block}"
     ":where(.ui-chrome) .ui-world-rows a:hover,:where(.ui-chrome) .ui-world-rows a:focus-visible{background:var(--ui-bg)}:where(.ui-chrome) .ui-world-arrow{flex:none;width:2em;text-align:center}"
     "@media(prefers-reduced-motion:reduce){:where(.ui-chrome) .ui-world *{transition:none!important}:where(.ui-chrome) .ui-actor,:where(.ui-chrome) .ui-board-run{animation-play-state:paused!important}}"
     ".ui-chrome{position:relative;z-index:32;margin:0;padding:0;gap:0;font-family:var(--ui-font);font-size:1rem;line-height:1.5;color:var(--ui-fg);text-align:left}"
@@ -22687,13 +22724,15 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
   for(const t of[...own,...auto]){for(const part of t.content.querySelectorAll('[data-chrome-slot]')){const panel=el.querySelector('[data-menu="'+part.dataset.chromeSlot+'"] .ui-world-panel');
    if(panel)for(const n of part.children){const c=n.cloneNode(true),k=c.querySelector('[data-chrome-action]')?.dataset.chromeAction;   // a key once: a declared row wins
     if(k&&auto.includes(t)&&el.querySelector('[data-chrome-hosted] [data-chrome-action="'+k+'"]'))continue;c.dataset.chromeHosted='';panel.append(c)}}hide(view,t.dataset.replaces)}
+  const opening=el.querySelector('[data-menu="open"]');if(opening){opening.hidden=!opening.querySelector('input[type=file]');if(opening.hidden)opening.open=false}   // 📂 only while there is something to take
   tint();say(el)},
   send=(n,detail)=>{const to=n.closest('[data-chrome-hosted]')&&view&&view!==document?view:el,win=(to.ownerDocument||to).defaultView||window;
    to.dispatchEvent(new win.CustomEvent('ui-chrome-action',{bubbles:true,detail}))};
  document.addEventListener('ui-chrome-view',e=>host(e.detail?.name,e.detail?.root));
  el.querySelector('[data-ui-theme-switch]')?.addEventListener('change',tint);
  // 💾 This page as a file, made here and sent nowhere: 📝 what the view shows as Markdown (pageMarkdown), 🌐 the page itself as HTML,
- // 🧾 both the Markdown and what the site keeps in this browser (only the spell's registered keys) as JSON, which 📂 takes back.
+ // 🧾 both the Markdown and what the site keeps in this browser (only the spell's registered keys) as JSON, which 📂 (the menu beside
+ // it: what the page takes in) takes back.
  // With a spell, the Markdown and the JSON carry the spell too. A row the page declared with the same key stands in for the chrome's.
  // A row of the page's own (🎼 MIDI, 📄 Word) hears what is shown with its key: title, markdown and blocks (markdownBlocks), so
  // whoever owns that format only has to write it; the chrome makes no such file itself.
@@ -22719,7 +22758,8 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
     if(kind==='json'){out('json',JSON.stringify(made,null,1),'application/json');return}
     out('md','# '+made.title+'\n\n'+told(made)+'\n','text/markdown')
    }catch{tell('💾 ⚠️')}});
-  saving.querySelector('[data-save-load]')?.addEventListener('change',async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;tell('');
+  const heard=t=>{const o=el.querySelector('[data-open-said]');if(o)o.textContent=t};   // 📂 says its own in its own menu
+  el.querySelector('[data-save-load]')?.addEventListener('change',async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;heard('');
    try{const got=JSON.parse(await file.text()),st=got&&got.schema==='pswb-page-save/1'?got.state:null,values=st&&st['📜'];
     if(!held||!st||st.scope!==held.scope||!values||typeof values!=='object'||Array.isArray(values))throw new Error('not a save of this site');
     const entries=Object.entries(values);
@@ -22728,8 +22768,8 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
     for(const [[,write],value] of slots){if(!write(value))break;done++}
     if(done===slots.length){location.reload();return}
     slots.slice(0,done).forEach(([[,write]],i)=>{write(null);if(old[i]!==null)write(old[i])});   // 📂 all of it or none of it
-    tell('📂 ⚠️ '+chromeWord(lang,'spell-failed'))
-   }catch{tell('📂 ⚠️ '+chromeWord(lang,'spell-wrong'))}})}
+    heard('📂 ⚠️ '+chromeWord(lang,'spell-failed'))
+   }catch{heard('📂 ⚠️ '+chromeWord(lang,'spell-wrong'))}})}
  hide(document,el.dataset.replaces);host(null,document);   // the page itself is the view until a screen names one
  // ↔️ Only offer a shortcut to a rendered, overflowing scroll_html region of the current view.
  // The actual horizontal movement, arrows and keyboard controls remain owned by scroll.js.
@@ -22798,6 +22838,10 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
    if(shownNow&&act.closest('[data-menu="save"]')){const key=act.dataset.chromeAction;shownNow().then(shown=>send(act,{key,...shown}),()=>send(act,{key}))}
    else send(act,{key:act.dataset.chromeAction})}
   if(e.target.closest('.ui-world-rows a'))shut()});
+ // 📂 A file for the page: the chrome asks for it (the row's own file input) and hands it over with the row's key, so the page
+ // keeps no file input of its own. ui-chrome-action: {key, files}, to the view when the row is a view's.
+ el.addEventListener('change',e=>{const input=e.target.closest?.('[data-chrome-open]');if(!input)return;const files=[...input.files];input.value='';
+  if(files.length){send(input,{key:input.dataset.chromeOpen,files});shut()}});
  // ⭐ a page stars its own places too (a world's spots, a map's pins): ui-chrome-fav {href, label, on} adds (on true) or drops one,
  // kept as a section's is (a path on this site or https://; anything else is ignored), and ⭐ lists it.
  document.addEventListener('ui-chrome-fav',e=>{const d=e.detail||{},a=document.createElement('a');if(typeof d.href!=='string'||typeof d.label!=='string')return;

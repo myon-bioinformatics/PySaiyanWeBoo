@@ -5834,10 +5834,12 @@ class ChromeBrowserTests(unittest.TestCase):
                 '<pre><code class="language-python">def f():\n    return "```"</code></pre><blockquote><p>quoted</p></blockquote>'
                 '<math><mfrac><mi>a</mi><mi>b</mi></mfrac></math><p><img src="pic.png" alt="絵"> <canvas aria-label="図"></canvas></p>'
                 '<details open><summary>More</summary><p>inside</p></details><textarea>typed &lt;here&gt;</textarea>'
-                '<script>document.addEventListener("ui-chrome-action",e=>{document.body.dataset.asked=e.detail.key;document.body.dataset.heard=JSON.stringify(e.detail)})</script></main>')
+                '<script>document.addEventListener("ui-chrome-action",async e=>{document.body.dataset.asked=e.detail.key;document.body.dataset.heard=JSON.stringify(e.detail);'
+                'if(e.detail.files)document.body.dataset.files=JSON.stringify(await Promise.all(e.detail.files.map(async f=>[f.name,await f.text()])))})</script></main>')
         built = ui.render_document(trusted_html=body, title='P / "save"?', css=ui.bundled_css())
         keys, scope, foreign = ['pswb-theme', 'ui-world:village'], 'save-test', 'other-project:draft'
-        spec = {'spell': {'scope': scope, 'keys': keys}, 'save': [{'label': '🎼 MIDI', 'key': 'midi'}]}
+        spec = {'spell': {'scope': scope, 'keys': keys}, 'save': [{'label': '🎼 MIDI', 'key': 'midi'}],
+                'open': [{'label': '🧾 JUnit', 'key': 'junit', 'accept': '.xml,text/xml', 'many': True}]}
         menu = '.ui-chrome [data-menu="save"] > summary'
         stored = "() => Object.fromEntries(Object.keys(localStorage).map(k => [k, localStorage.getItem(k)]))"
         with serve_pages({'top.html': ui.add_part(built, ui.component_parts('chrome', spec), at='top', scope='.ui-chrome')}) as origin:
@@ -5907,14 +5909,28 @@ class ChromeBrowserTests(unittest.TestCase):
                         ui.gif_targets_from(os.environ['PSWB_GIFS'], ['header-save'])['header-save'].write_bytes(gif)
                     self.assertEqual([url for url in asked if not url.startswith('blob:')], [])       # files made in the page: nothing asked of the network
 
+                    # 📂 what the page takes in, beside 💾: the chrome's own JSON and the page's row; the chrome asks for the files and hands them over
+                    self.assertEqual(page.evaluate("[...document.querySelectorAll('.ui-chrome [data-menu=open] input[type=file]')].map(i => [i.closest('label').textContent, i.accept, i.multiple])"),
+                                     [['🧾 JSON', '.json,application/json', False], ['🧾 JUnit', '.xml,text/xml', True]])
+                    self.assertFalse(page.evaluate("document.querySelector('.ui-chrome [data-menu=open]').hidden"))
+                    self.assertEqual(page.evaluate("document.querySelectorAll('.ui-chrome [data-menu=save] input[type=file]').length"), 0)
+                    page.click('.ui-chrome [data-menu="open"] > summary')
+                    with page.expect_file_chooser() as chooser:
+                        page.click('.ui-chrome [data-menu="open"] label:has([data-chrome-open="junit"])')
+                    self.assertTrue(chooser.value.is_multiple())
+                    chooser.value.set_files([{'name': 'a.xml', 'mimeType': 'text/xml', 'buffer': b'<testsuite name="a"/>'}, {'name': 'b.xml', 'mimeType': 'text/xml', 'buffer': '<testsuite name="巻物"/>'.encode()}])
+                    page.wait_for_function("document.body.dataset.files")
+                    self.assertEqual(json.loads(page.evaluate("document.body.dataset.files")), [['a.xml', '<testsuite name="a"/>'], ['b.xml', '<testsuite name="巻物"/>']])
+                    self.assertEqual(page.evaluate("[document.body.dataset.asked, document.querySelector('.ui-chrome [data-chrome-open=junit]').value, document.querySelector('.ui-chrome [data-menu=open]').open]"),
+                                     ['junit', '', False])                                               # handed over, the input is free again, the menu shuts
                     take = lambda data: page.set_input_files('.ui-chrome [data-save-load]', {'name': 'save.json', 'mimeType': 'application/json', 'buffer': json.dumps(data).encode()})
                     page.evaluate("keys => keys.forEach(key => localStorage.removeItem(key))", keys)
                     for wrong in ({**saved, 'schema': 'other/1'}, {**saved, 'state': {'scope': 'elsewhere', '📜': kept}},
                                   {**saved, 'state': {'scope': scope, '📜': {**kept, foreign: 'x'}}}, {**saved, 'state': {'scope': scope, '📜': {'pswb-theme': 1}}}, 'text'):
                         take(wrong)
-                        page.wait_for_function("document.querySelector('.ui-chrome [data-save-said]').textContent.startsWith('📂 ⚠️')")
+                        page.wait_for_function("document.querySelector('.ui-chrome [data-open-said]').textContent.startsWith('📂 ⚠️')")
                         self.assertEqual(page.evaluate(stored), {foreign: 'foreign draft'})             # refused whole: nothing written
-                        page.evaluate("document.querySelector('.ui-chrome [data-save-said]').textContent = ''")
+                        page.evaluate("document.querySelector('.ui-chrome [data-open-said]').textContent = ''")
                     with page.expect_navigation():
                         take(saved)                                                                      # 📂 its own save: back, then the page starts again
                     page.wait_for_selector('.ui-chrome[data-js]')

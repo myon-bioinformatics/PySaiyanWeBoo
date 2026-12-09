@@ -8055,20 +8055,23 @@ def test_the_speaking_face_refuses(kwargs, word):
 
 
 def test_the_chrome_saves_this_page_from_every_header():
-    """💾 is the chrome's own on every page: 📝 Markdown, 🌐 HTML and 🧾 JSON, then the page's formats. A site with a spell gets 📂."""
+    """💾 is the chrome's own on every page: 📝 Markdown, 🌐 HTML and 🧾 JSON, then the page's formats. A site with a spell takes the
+    JSON back in 📂, the menu beside it."""
     menu = lambda html: re.search(r'<details class="ui-world-menu" data-menu="save" hidden>.*?</details>', html, re.S)[0]
+    opens = lambda html: re.search(r'<details class="ui-world-menu" data-menu="open" hidden>.*?</details>', html, re.S)[0]
     formats = lambda html: re.findall(r'data-save="([a-z]+)">([^<]+)<', menu(html))
     plain = menu(ui.chrome_html({}))
     assert formats(plain) == [("markdown", "📝 Markdown"), ("html", "🌐 HTML"), ("json", "🧾 JSON")]
-    assert "data-save-load" not in plain and plain.count("💾") == 1 and 'data-t="save"' in plain      # no state to take back: no 📂
+    assert "data-save-load" not in ui.chrome_html({}) and plain.count("💾") == 1 and 'data-t="save"' in plain   # no state to take back
     assert '<output data-save-said aria-live="polite"></output>' in plain
     kept = ui.chrome_html({"spell": {"scope": "demo", "keys": ["a"]}})
-    assert 'type="file" accept=".json,application/json" data-save-load hidden' in menu(kept) and 'data-t="save-load"' in menu(kept)
+    assert 'type="file" accept=".json,application/json" data-save-load hidden' in opens(kept) and 'data-t="save-load"' in opens(kept)
+    assert "data-save-load" not in menu(kept) and "📂" not in menu(kept)                 # 💾 is what goes out, and only that
     # the page's formats follow; one named as the chrome's stands in for it (and its 📂); a 💾 of links among tools is the same rows
     spec = {"spell": {"scope": "demo", "keys": ["a"]}, "save": [{"label": "🎼 MIDI", "key": "midi"}],
             "tools": {"💾": {"label": "保存", "label_en": "Save", "links": [{"label": "📦 JSON <own>", "key": "json"}]}}}
     own = ui.chrome_html(spec)
-    assert formats(own) == [("markdown", "📝 Markdown"), ("html", "🌐 HTML")] and "data-save-load" not in menu(own)
+    assert formats(own) == [("markdown", "📝 Markdown"), ("html", "🌐 HTML")] and "data-save-load" not in own
     assert re.findall(r'data-chrome-action="([a-z]+)">([^<]*)<', menu(own)) == [("midi", "🎼 MIDI"), ("json", "📦 JSON &lt;own&gt;")]
     assert own.count("💾") == 1 and 'data-menu="tool"' not in own                      # one 💾, not two
     other = ui.chrome_html({"tools": {"💾": {"label": "記録", "label_en": "Log", "body": "a page may mean something else by it"}}})
@@ -8087,6 +8090,36 @@ def test_the_chrome_saves_this_page_from_every_header():
             ui.chrome_validate(bad)
     js = ui.js_source("chrome.js")                                         # made in the page and sent nowhere
     assert "export function pageMarkdown(root)" in js and "schema:'pswb-page-save/1'" in js and "URL.createObjectURL(new Blob([text],{type}))" in js
+
+
+def test_the_chrome_takes_files_for_the_page_in_its_own_menu():
+    """📂 is what a page takes in, beside 💾 (what goes out): a row is ``{label, key, accept}`` (``many`` for several files); the
+    chrome asks for the file and hands it to the page (``ui-chrome-action``: key, files), so the page keeps no file input of its own."""
+    opens = lambda html: re.search(r'<details class="ui-world-menu" data-menu="open" hidden>.*?</details>', html, re.S)[0]
+    rows = [{"label": "📄 CSV <表>", "key": "csv", "accept": ".csv,text/csv"}, {"label": "🖼 画像", "key": "images", "accept": "image/*", "many": True}]
+    plain = opens(ui.chrome_html({}))
+    assert "<input" not in plain and 'data-t="open"' in plain and '<output data-open-said aria-live="polite"></output>' in plain   # nothing to take: it stays hidden
+    own = ui.chrome_html({"open": rows})
+    assert re.findall(r'<label class="ui-chrome-load">([^<]*)<input type="file" accept="([^"]*)"( multiple)? data-chrome-open="([a-z]+)" hidden>', opens(own)) == [
+        ("📄 CSV &lt;表&gt;", ".csv,text/csv", "", "csv"), ("🖼 画像", "image/*", " multiple", "images")]
+    assert own.index('data-menu="open"') < own.index('data-menu="save"') and own.count("📂") == 1      # 📂 then 💾, one of each
+    both = opens(ui.chrome_html({"spell": {"scope": "demo", "keys": ["a"]}, "open": rows}))
+    assert both.index("data-save-load") < both.index('data-chrome-open="csv"')                          # the chrome's own JSON first, then the page's
+    # a view of a screen brings what it takes while it shows; a page's declaration is read as its other rows are
+    views = ui.chrome_html({"views": {"lab": {"open": rows[:1]}}})
+    assert '<div data-chrome-slot="open"><ul class="ui-world-rows"><li><label class="ui-chrome-load">📄 CSV &lt;表&gt;<input type="file" accept=".csv,text/csv" data-chrome-open="csv" hidden></label></li></ul></div>' in views
+    declared = ui.render_document(trusted_html="<main></main>" + ui.chrome_rows_script({"open": rows}), title="s")
+    assert ui.chrome_rows_of(declared)["open"] == rows and ui.chrome_hosting({}, views={"lab": declared})["views"]["lab"]["open"] == rows
+    assert ui.chrome_hosting({"open": rows[:1]}, declared)["open"] == [rows[0], *rows]                   # the page itself: joined to the spec's
+    for bad in ({"open": [{"label": "x", "key": "k"}]}, {"open": [{"label": "x", "key": "k", "accept": ""}]}, {"open": [{"label": "x", "key": "k", "accept": '.csv" onclick="x'}]},
+                {"open": [{"label": "x", "key": "K", "accept": ".csv"}]}, {"open": [{"label": "x", "key": "k", "accept": ".csv", "many": 1}]},
+                {"open": [*rows, {**rows[0], "label": "again"}]}, {"open": [{"label": "x", "href": "#a"}]}, {"views": {"v": {"open": "csv"}}},
+                {"open": [{"label": str(n), "key": f"k{n}", "accept": ".a"} for n in range(17)]}):
+        with pytest.raises(ValueError):
+            ui.chrome_validate(bad)
+    js = ui.js_source("chrome.js")
+    assert "send(input,{key:input.dataset.chromeOpen,files})" in js and "opening.hidden=!opening.querySelector('input[type=file]')" in js
+    assert len(ui._CHROME_WORDS["open"]) == len(ui.CHROME_LANGS) == 11
 
 
 def test_a_save_row_hears_what_is_shown_as_blocks():
