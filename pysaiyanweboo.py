@@ -12371,34 +12371,11 @@ def expected_child_failure(command: list[str], *, expect_exit: list[int], output
     return (0 if matched else 1), receipt
 
 
-def report_kind(text: str) -> str | None:
-    """``junit`` for text that starts with ``<``, ``flutter`` for text that starts with ``{`` (one JSON event per line), otherwise None (after trimming, BOM first)."""
-    head = (text[1:] if text.startswith("\ufeff") else text).strip()[:1]
-    return "junit" if head == "<" else "flutter" if head == "{" else None
-
-
 def report_read(text: str, previous: str | None = None, *, messages: bool = False) -> dict[str, Any]:
-    """What the test report page shows for a pasted report: its kind, counts, the one-line summary, the failing cases and, for Flutter events, the same run as JUnit XML (or why
-    that was not possible); with a previous JUnit run, what is new, recurring or resolved."""
-    kind = report_kind(text)
-    if kind is None:
-        raise ValueError("Paste JUnit XML (it starts with <) or Flutter test events (JSON lines).")
-    out: dict[str, Any] = {"kind": kind, "junit": None, "convert_error": None}
-    if kind == "junit":
-        report = junit_report(text, messages=messages)
-        out.update(total=report["total"], counts=report["counts"], ok=report["ok"], failures=report["failures"])
-    else:
-        summary = counts_summary(flutter_outcomes(text), source="flutter-json")
-        out.update(total=summary["total"], counts=summary["counts"], ok=summary["ok"], failures=[])
-        try:
-            converted = flutter_machine_junit(text)
-            out.update(junit=converted["xml"], failures=junit_report(converted["xml"], messages=messages)["failures"])
-        except ValueError as error:
-            out["convert_error"] = str(error)
+    """Read only JUnit XML for the report UI; compare two JUnit runs when requested."""
+    out = junit_report(text, messages=messages)
     out["line"] = f"{counts_line(out['counts'])} total={out['total']} ok={'true' if out['ok'] else 'false'}"
     if previous is not None and previous.strip():
-        if kind != "junit":
-            raise ValueError("Comparing with a previous run needs JUnit XML for both.")
         out["diff"] = junit_diff(text, previous)
     return out
 
@@ -12410,15 +12387,15 @@ _CSS["report.css"] = ("@layer components{.ui-report label{display:block;margin:8
 
 
 def report_html() -> str:
-    """The test report tool as semantic HTML: paste or drop JUnit XML (or Flutter JSON events), optionally compare with the previous run; the page script fills in the rest."""
+    """The test report component reads JUnit XML and optionally compares it with the previous run."""
     return (f'<section class="ui-panel ui-tool ui-report" id="report" data-ui-report><h2>{escape(COMPONENTS["report"]["title"])}</h2>'
-            '<p class="ui-muted">Paste or open JUnit XML or Flutter JSONL (one event per line). Nothing is sent.</p>'
+            '<p class="ui-muted">Paste or open JUnit XML. Nothing is sent.</p>'
             '<label for="report-input">Current run</label><textarea class="ui-input" id="report-input" data-report-input spellcheck="false" autocomplete="off" rows="4"></textarea>'
             '<p><button class="ui-button" type="button" data-report-run>Read the report</button> <button class="ui-button" type="button" data-report-copy>Copy summary</button> '
-            '<button class="ui-button" type="button" data-report-convert hidden>Copy as JUnit XML</button> <label class="ui-report-check"><input type="checkbox" data-report-messages> Show failure messages</label></p>'
+            '<label class="ui-report-check"><input type="checkbox" data-report-messages> Show failure messages</label></p>'
             '<p class="ui-report-status ui-muted" role="status" aria-live="polite" data-report-status>Nothing read yet.</p>'
             '<p class="ui-report-line" data-report-line></p>'
-            '<label for="report-file">Or choose a file</label><input class="ui-input" id="report-file" data-report-file data-chrome-io="🧾 テスト結果" type="file" accept=".xml,.json,.jsonl,.txt,application/xml,text/xml,application/json">'
+            '<label for="report-file">Or choose a file</label><input class="ui-input" id="report-file" data-report-file data-chrome-io="🧾 テスト結果" type="file" accept=".xml,application/xml,text/xml">'
             '<details class="ui-report-more"><summary>Compare with a previous run</summary><label for="report-previous">Previous run (JUnit XML): what is new, recurring or resolved</label>'
             '<textarea class="ui-input" id="report-previous" data-report-previous spellcheck="false" autocomplete="off" rows="4"></textarea></details>'
             '<div data-report-out></div></section>')
@@ -23510,45 +23487,14 @@ globalThis.pswbPlayground={COUNTER_MIN,COUNTER_MAX,COUNTER_STEPS,HOLD_DELAY,HOLD
 if(typeof document!=="undefined")bindPlayground();
 """
 
-_JS["report.js"] = r"""/* PSWB report: read a JUnit XML report or Flutter test events in the page (nothing is sent). Python (pysaiyanweboo.junit_report, flutter_outcomes, flutter_machine_junit, junit_history, report_read, ...) is the reference; this must agree. */
-export const OUTCOME_KEYS=["passed","failed","skipped","xfailed","xpassed","error"],JUNIT_MAX_BYTES=1000000,JUNIT_MAX_IDENTITIES=1000,FLUTTER_RESULTS=["success","failure","error"];
-const isInt=v=>typeof v==="number"&&Number.isInteger(v),isObj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v),onlyDict=v=>isObj(v)?v:{},onlyStr=v=>typeof v==="string"?v:"";
+_JS["report.js"] = r"""/* PSWB report: read JUnit XML in the page (nothing is sent). Python's junit_report, junit_history and report_read are the reference. */
+export const OUTCOME_KEYS=["passed","failed","skipped","xfailed","xpassed","error"],JUNIT_MAX_BYTES=1000000,JUNIT_MAX_IDENTITIES=1000;
+const isObj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
 const textLines=t=>t.split(/\r\n|\r|\n/),clip=(s,n)=>Array.from(s).slice(0,n).join(""),has=(o,k)=>Object.prototype.hasOwnProperty.call(o,k),get=(o,k)=>has(o,k)?o[k]:undefined;
 export const outcomeCounts=()=>Object.fromEntries(OUTCOME_KEYS.map(k=>[k,0]));
 export const countsLine=c=>OUTCOME_KEYS.map(k=>k+"="+(c[k]||0)).join(" ");
 export function countsSummary(counts,source){const clean=Object.fromEntries(OUTCOME_KEYS.map(k=>[k,Math.trunc(counts[k]||0)])),total=OUTCOME_KEYS.reduce((n,k)=>n+clean[k],0);
  return{source,counts:clean,total,ok:clean.failed===0&&clean.error===0&&clean.passed>0}}
-export function flutterOutcomes(text){const counts=outcomeCounts(),starts=new Map();
- for(const raw of textLines(text)){const line=pyStrip(raw);if(!line)continue;let event;try{event=JSON.parse(line)}catch(e){counts.error++;continue}
-  if(!isObj(event)){counts.error++;continue}const kind=get(event,"type");
-  if(kind==="testStart"){const test=get(event,"test");if(test!==undefined&&test!==null&&!isObj(test))counts.error++;else if(isInt(get(test||{},"id")))starts.set(test.id,test)}
-  else if(kind==="testDone"){if(get(event,"hidden")===true)continue;const tid=get(event,"testID"),meta=isInt(tid)?starts.get(tid):undefined,result=get(event,"result"),skipped=get(event,"skipped")===true;
-   if(onlyStr(get(meta||{},"name")).startsWith("loading ")&&result==="success")continue;
-   const reason=onlyStr(get(onlyDict(get(meta||{},"metadata")),"skipReason")).toLowerCase();
-   if(skipped||result==="skipped")counts[reason.startsWith("known:")||reason.startsWith("xfail:")?"xfailed":"skipped"]++;
-   else if(result==="success")counts.passed++;else if(result==="error")counts.error++;else counts.failed++}}
- return counts}
-const XML_BAD=/[^\u0009\u000a\u000d\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu;
-const xmlClean=s=>s.replace(XML_BAD,"\ufffd"),xmlText=s=>xmlClean(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"),
- xmlAttr=s=>xmlText(s).replace(/"/g,"&quot;").replace(/\n/g,"&#10;").replace(/\r/g,"&#13;").replace(/\t/g,"&#09;");
-export function flutterMachineJunit(text){const suites=new Map(),tests=new Map();let done=false;
- for(const raw of textLines(text)){if(!pyStrip(raw))continue;let event;try{event=JSON.parse(raw)}catch(e){throw new Error("invalid JSON in a Flutter event")}
-  if(!isObj(event))throw new Error("invalid Flutter event");const kind=get(event,"type");
-  if(kind==="suite"){const suite=onlyDict(get(event,"suite"));if(isInt(get(suite,"id")))suites.set(suite.id,onlyStr(get(suite,"path"))||"flutter")}
-  else if(kind==="testStart"){const test=onlyDict(get(event,"test")),id=get(test,"id");if(!isInt(id)||tests.has(id))throw new Error("duplicate or missing Flutter test ID");
-   const sid=get(test,"suiteID");tests.set(id,{name:onlyStr(get(test,"name")),suite:isInt(sid)&&suites.has(sid)?suites.get(sid):"flutter",skip_reason:onlyStr(get(onlyDict(get(test,"metadata")),"skipReason")),result:null,skipped:false,hidden:false,errors:[]})}
-  else if(kind==="error"){const id=get(event,"testID");if(!isInt(id)||!tests.has(id))throw new Error("orphan Flutter error");
-   tests.get(id).errors.push(["error","stackTrace"].map(k=>onlyStr(get(event,k))).filter(s=>s).join("\n"))}
-  else if(kind==="testDone"){const id=get(event,"testID");if(!isInt(id)||!tests.has(id)||tests.get(id).result!==null)throw new Error("orphan or duplicate Flutter completion");
-   const item=tests.get(id);item.result=get(event,"result")??null;item.skipped=get(event,"skipped")===true;item.hidden=get(event,"hidden")===true}
-  else if(kind==="done")done=true}
- if(!done||[...tests.values()].some(t=>!t.name||!FLUTTER_RESULTS.includes(t.result)))throw new Error("incomplete Flutter machine report");
- const visible=[...tests.entries()].sort((a,b)=>a[0]-b[0]).map(e=>e[1]).filter(t=>!t.hidden);if(!visible.length)throw new Error("Flutter machine report contains no visible tests");
- const rows=visible.map(item=>{const head='<testcase name="'+xmlAttr(item.name)+'" classname="'+xmlAttr(item.suite)+'"';
-  if(item.result==="failure"||item.result==="error"){const body=xmlText(item.errors.join("\n\n")),tag='<'+item.result+' message="Flutter test '+item.result+'"';
-   return body?"  "+head+">\n    "+tag+">"+body+"</"+item.result+">\n  </testcase>":"  "+head+">\n    "+tag+" />\n  </testcase>"}
-  return item.skipped?"  "+head+'>\n    <skipped message="'+xmlAttr(item.skip_reason)+'" />\n  </testcase>':"  "+head+" />"});
- return{xml:'<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="flutter" tests="'+visible.length+'">\n'+rows.join("\n")+"\n</testsuite>\n",tests:visible.length}}
 const tagOf=el=>el.namespaceURI?"{"+el.namespaceURI+"}"+el.localName:el.localName;
 function leadingText(el){let s="";for(const n of el.childNodes){if(n.nodeType===1)break;if(n.nodeType===3||n.nodeType===4)s+=n.data}return s}
 function junitRoot(text,maxBytes=JUNIT_MAX_BYTES){if(typeof text!=="string")throw new Error("JUnit text must be a string");if(text.startsWith("\ufeff"))text=text.slice(1);
@@ -23600,36 +23546,31 @@ export function failureLedgerUpdate(ledger,runner,attempts){let data;
  for(const attempt of attempts)for(const f of attempt.failures){const key=runner+":"+f.kind+":"+f.message_sha256;
   if(!has(data.patterns,key))data.patterns[key]={runner,kind:f.kind,message_sha256:f.message_sha256,occurrences:0};data.patterns[key].occurrences++}
  if(Object.keys(data.patterns).length>500)throw new Error("failure ledger reached 500 distinct patterns; archive it first");return data}
-export function reportKind(text){const head=pyStrip(text.startsWith("\ufeff")?text.slice(1):text).slice(0,1);return head==="<"?"junit":head==="{"?"flutter":null}
-export function reportRead(text,previous=null,messages=false){const kind=reportKind(text);if(kind===null)throw new Error("Paste JUnit XML (it starts with <) or Flutter test events (JSON lines).");
- const out={kind,junit:null,convert_error:null};
- if(kind==="junit"){const r=junitReport(text,messages);Object.assign(out,{total:r.total,counts:r.counts,ok:r.ok,failures:r.failures})}
- else{const s=countsSummary(flutterOutcomes(text),"flutter-json");Object.assign(out,{total:s.total,counts:s.counts,ok:s.ok,failures:[]});
-  try{const c=flutterMachineJunit(text);out.junit=c.xml;out.failures=junitReport(c.xml,messages).failures}catch(e){out.convert_error=e.message}}
+export function reportRead(text,previous=null,messages=false){const out=junitReport(text,messages);
  out.line=countsLine(out.counts)+" total="+out.total+" ok="+(out.ok?"true":"false");
- if(previous!==null&&pyStrip(previous)){if(kind!=="junit")throw new Error("Comparing with a previous run needs JUnit XML for both.");out.diff=junitDiff(text,previous)}
+ if(previous!==null&&pyStrip(previous))out.diff=junitDiff(text,previous);
  return out}
 export function bindReport(root=document){return[...root.querySelectorAll("[data-ui-report]")].map(box=>{
- const $=s=>box.querySelector(s),input=$("[data-report-input]"),previous=$("[data-report-previous]"),file=$("[data-report-file]"),messages=$("[data-report-messages]"),status=$("[data-report-status]"),line=$("[data-report-line]"),out=$("[data-report-out]"),convert=$("[data-report-convert]");
+ const $=s=>box.querySelector(s),input=$("[data-report-input]"),previous=$("[data-report-previous]"),file=$("[data-report-file]"),messages=$("[data-report-messages]"),status=$("[data-report-status]"),line=$("[data-report-line]"),out=$("[data-report-out]");
  let last=null;
- const clear=()=>{line.textContent="";out.replaceChildren();convert.hidden=true;last=null};
+ const clear=()=>{line.textContent="";out.replaceChildren();last=null};
  const run=()=>{clear();if(!pyStrip(input.value)){status.textContent="Nothing to read: paste a report first.";box.dataset.reportState="empty";return}
   let r;try{r=reportRead(input.value,pyStrip(previous.value)?previous.value:null,messages.checked)}catch(e){status.textContent=e.message;box.dataset.reportState="error";return}
-  last=r;line.textContent=r.line;status.textContent=(r.kind==="junit"?"Read a JUnit report":"Read Flutter test events")+(r.ok?": no failures.":": "+(r.counts.failed+r.counts.error)+" failing.");box.dataset.reportState=r.ok?"ok":"failing";
+  last=r;line.textContent=r.line;status.textContent="Read a JUnit report"+(r.ok?": no failures.":": "+(r.counts.failed+r.counts.error)+" failing.");box.dataset.reportState=r.ok?"ok":"failing";
   if(r.failures.length){const rows=r.failures.map(f=>el("tr",{},el("td",{text:f.class}),el("td",{text:f.name}),el("td",{text:f.kind}),el("td",{},el("code",{text:messages.checked&&f.message!==undefined?f.message:f.message_sha256.slice(0,16)}))));
    out.append(el("h3",{text:"Failing cases"}),el("table",{},el("thead",{},el("tr",{},...["Class","Test","Kind",messages.checked?"Message":"Message SHA-256 (first 16)"].map(t=>el("th",{text:t})))),el("tbody",{},...rows)))}
   if(r.diff){const s=r.diff.summary;out.append(el("h3",{text:"Compared with the previous run"}),el("p",{text:"new="+s.new+" recurring="+s.recurring+" resolved="+s.resolved}));
    if(r.diff.findings.length)out.append(el("ul",{},...r.diff.findings.map(f=>el("li",{text:f.status+": "+f.identity.class+" · "+f.identity.test+" ("+f.identity.kind+") ×"+f.current_count+" now, ×"+f.previous_count+" before"}))))}
-  if(r.convert_error)out.append(el("p",{class:"ui-muted",text:"Not converted to JUnit: "+r.convert_error+"."}));convert.hidden=!r.junit};
+ };
  const copy=async text=>{try{await copyText(text);status.textContent="Copied."}catch(e){status.textContent="Copying was refused; select the text and copy it yourself."}};
  const summaryText=()=>{if(!last)return"";const lines=[last.line];for(const f of last.failures)lines.push("- "+f.class+" · "+f.name+" ("+f.kind+") "+(f.message!==undefined?f.message:f.message_sha256));if(last.diff)lines.push("new="+last.diff.summary.new+" recurring="+last.diff.summary.recurring+" resolved="+last.diff.summary.resolved);return lines.join("\n")};
- $("[data-report-run]").addEventListener("click",run);$("[data-report-copy]").addEventListener("click",()=>{if(!last)run();if(last)copy(summaryText())});convert.addEventListener("click",()=>{if(last&&last.junit)copy(last.junit)});
+ $("[data-report-run]").addEventListener("click",run);$("[data-report-copy]").addEventListener("click",()=>{if(!last)run();if(last)copy(summaryText())});
  const load=async f=>{if(!f)return;if(f.size>JUNIT_MAX_BYTES){status.textContent="That file is over 1 MB.";return}input.value=await f.text();run()};
  file.addEventListener("change",()=>load(file.files[0]));
  input.addEventListener("dragover",e=>e.preventDefault());input.addEventListener("drop",e=>{e.preventDefault();load(e.dataTransfer&&e.dataTransfer.files[0])});
  messages.addEventListener("change",()=>{if(last)run()});box.dataset.report_ready="";return box})}
-globalThis.pswbReport={sha256Hex,sha256Bytes,pyStrip,outcomeCounts,countsLine,countsSummary,flutterOutcomes,flutterMachineJunit,junitCases,junitInspect,junitReport,junitFailureRecords,junitHistoryLoad,junitHistory,junitDiff,
- attemptHistory,failureLedgerUpdate,reportKind,reportRead,bindReport};
+globalThis.pswbReport={sha256Hex,sha256Bytes,pyStrip,outcomeCounts,countsLine,countsSummary,junitCases,junitInspect,junitReport,junitFailureRecords,junitHistoryLoad,junitHistory,junitDiff,
+ attemptHistory,failureLedgerUpdate,reportRead,bindReport};
 if(typeof document!=="undefined")bindReport();
 """
 
