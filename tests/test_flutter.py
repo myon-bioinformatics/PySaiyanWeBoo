@@ -219,6 +219,33 @@ def test_audio_player_builds_the_voice_a_caller_names():
         'counts': [2, 2], 'refused': [True] * 5}
 
 
+def test_audio_player_plays_tracks_together_and_skips_rests():
+    """🎚 A note may name its own ``voice`` (its track's): one instrument per voice is built, each note goes to its own, and
+    they are disposed together. A rest (``note`` null) schedules nothing but still counts towards where playback ends."""
+    expression = """await(async()=>{
+        const made=[],calls=[];let disposed=0,ended=0;
+        const instrument=name=>class{constructor(){made.push(name)}toDestination(){return this}
+          triggerAttackRelease(note,duration,time){calls.push([name,note,duration,Math.round((time-10.05)*1e6)])}dispose(){disposed++}};
+        const frames=[];globalThis.requestAnimationFrame=f=>frames.push(f);globalThis.cancelAnimationFrame=()=>{};
+        const context={currentTime:10.05};
+        const tone={start:async()=>{},now:()=>10,getContext:()=>({rawContext:context}),Synth:instrument('Synth'),Sampler:instrument('Sampler'),Kit:instrument('Kit'),
+          voices:{piano:{instrument:'Sampler',options:{}},drums:{instrument:'Kit',options:{}}}};
+        const player=m.createAudioPlayer(async()=>tone,undefined,4000,{end:()=>ended++},{gateRatio:1});
+        const count=await player.play(data,'piano');
+        context.currentTime=10.05+1.74;frames.shift()();const before=ended;
+        context.currentTime=10.05+1.75;frames.shift()();
+        const silent=await player.play([{note:null,start_us:0,duration_us:1}],'missing');
+        let refused=false;try{await player.play([{note:'C4',voice:'missing',start_us:0,duration_us:1}])}catch(e){refused=e instanceof RangeError}
+        return {made,calls,count,disposed,ended:[before,ended],silent,refused};
+    })()"""
+    plan = [{'note': 'C4', 'start_us': 0, 'duration_us': 500000}, {'note': None, 'start_us': 500000, 'duration_us': 250000},
+            {'note': 'C2', 'voice': 'drums', 'start_us': 0, 'duration_us': 250000}, {'note': 'E4', 'start_us': 750000, 'duration_us': 250000},
+            {'note': 440, 'voice': None, 'start_us': 250000, 'duration_us': 250000}, {'note': None, 'voice': 'drums', 'start_us': 1000000, 'duration_us': 750000}]
+    assert js_call('studio-audio.js', expression, plan) == {
+        'made': ['Sampler', 'Kit'], 'count': 4, 'disposed': 2, 'ended': [0, 1], 'silent': 0, 'refused': True,
+        'calls': [['Sampler', 'C4', 0.5, 0], ['Kit', 'C2', 0.25, 0], ['Sampler', 'E4', 0.25, 750000], ['Sampler', 440, 0.25, 250000]]}
+
+
 def test_audio_player_waits_for_a_sampled_voice_to_load():
     """🎸 A sampled voice plays only after the module's ``loaded()``; a stop while it loads schedules nothing, a failed load
     is the caller's error and a load that never ends is bounded like the start."""

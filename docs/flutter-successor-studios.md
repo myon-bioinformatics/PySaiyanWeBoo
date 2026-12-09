@@ -29,7 +29,7 @@ The generator rejects modified tracked files of the directories it reads and per
 | Source | Successor | Remaining / deliberate difference |
 |---|---|---|
 | `features/photo_studio`, `shared/clipboard/base64_image_bridge.dart` | `photo_html`, `PhotoStudio` | Native camera, clipboard, HEIC, real-device share/export remain platform-specific |
-| `features/composition_generator`, `data/composer.dart` | `studio_html`, `progression_notes`; SSIS `signal.note_plan` / `chord_plan`, QueRyu `arrange_text` | Same music rules; versioned seeded generator intentionally differs from Dart Random |
+| `features/composition_generator`, `data/composer.dart` | `studio_html`, `progression_notes`; SSIS `signal.note_plan`, QueRyu `arrange_text` | Same music rules; versioned seeded generator intentionally differs from Dart Random |
 | `features/now_timeline` | Board zone clocks; `timeline_events`, `timeline_wall_to_utc`, `timeline_document` | Dated events added; stored SharedPreferences entries, recurrence, notifications and actual booking not migrated |
 | `features/counter_playground` | `counter_garden`, `play_document` | +/-1/5/10, clamp +/-100, 8-value history; new seeded garden/reward model; native hold-repeat not copied |
 | `features/irony_generator`, `data/ironies.dart` | `irony_round`, Play studio | New six-card authored quiz, without copying the old text corpus |
@@ -127,8 +127,10 @@ page that lights the current part needs no player of its own.
 `new module[instrument]({...options, volume})` and, when the module has `loaded()`, waits for it (bounded like the
 start) — 🎸 `guitar` is a `Sampler` of OSS acoustic-guitar recordings MAKIMONO adopts. Without `voice` it keeps the
 `oscillator` Synth; a name the module's `voices` does not own (including inherited names) is a `RangeError` and nothing plays.
+🎚 A note may name its own `voice` (its track's) in place of that one: the player builds one instrument per voice and plays the
+tracks together. A rest (`note: null`) schedules nothing, yet its end still counts towards where playback ends.
 
-🎵 Song planning is Python only: the order of the parts is QueRyu's row ordering (`queryu.arrange_text`), the note arithmetic and the timed score (`note_plan`, `chord_plan`) in SciSeqInfSuites `ssislib.signal`; a browser page calls them in Pyodide. The successor browser test checks out SSIS `main`, hands `note_plan`'s answers to the optional UI adapter, and keeps real-signal tests here. No planner implementation or compatibility export is retained in PSWB.
+🎵 Song planning is Python only: the order of the parts is QueRyu's row ordering (`queryu.arrange_text`), the note arithmetic and the timed score (`note_plan`: notes, rests, degrees, chords, a transposed track) in SciSeqInfSuites `ssislib.signal`; a browser page calls them in Pyodide. The successor browser test checks out SSIS `main`, hands `note_plan`'s answers to the optional UI adapter, and keeps real-signal tests here. No planner implementation or compatibility export is retained in PSWB.
 
 `options.gateRatio` controls only the duration sent to Tone's `triggerAttackRelease`:
 `duration_us / 1e6 * gateRatio`. It defaults to `0.85`; a finite number greater than zero and at most one is required.
