@@ -1413,18 +1413,25 @@ def tick(amount=1):
                         return svg && Math.abs(svg.getBoundingClientRect().width -
                             el.getBoundingClientRect().width) <= 2;
                     }""")
-                    receipt = layout_checkpoint(page, [selector, file_selector], targets=[], duration_ms=100)
+                    receipt = layout_checkpoint(page, [selector], targets=[], duration_ms=100)
                     self.assertTrue(receipt['ok'], receipt)
                     self.assertEqual(figure.evaluate('el => el.data[0].y'), [1])
+                    # The native file control can be below the fold. Observe it
+                    # separately after scrolling instead of requiring both boxes
+                    # to fit simultaneously into a 960px-high viewport.
+                    page.locator(file_selector).scroll_into_view_if_needed()
+                    file_receipt = layout_checkpoint(page, [file_selector], targets=[], duration_ms=100)
+                    self.assertTrue(file_receipt['ok'], file_receipt)
+        figure.scroll_into_view_if_needed()
         figure.evaluate('el => el.style.minWidth = "200vw"')
         try:
-            broken = layout_checkpoint(page, [selector, file_selector], targets=[], duration_ms=100)
+            broken = layout_checkpoint(page, [selector], targets=[], duration_ms=100)
             self.assertTrue(broken['complete'], broken)
             self.assertIn('horizontal_overflow', broken['failed'], broken)
             self.assertFalse(broken['ok'], broken)
         finally:
             figure.evaluate('el => el.style.removeProperty("min-width")')
-        recovered = layout_checkpoint(page, [selector, file_selector], targets=[], duration_ms=100)
+        recovered = layout_checkpoint(page, [selector], targets=[], duration_ms=100)
         self.assertTrue(recovered['ok'], recovered)
         self.assertEqual(requests, {'renderer': 2, 'pyodide': 1})
 
