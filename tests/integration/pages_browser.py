@@ -12377,6 +12377,7 @@ class PlotlyBrowserTests(unittest.TestCase):
         return page
 
     def test_canonical_module_renders_json_without_a_global(self):
+        from btklib.platform_adapter import evaluate_layout_checkpoint, layout_checkpoint
         from btklib.svg_text import observe_svg_text
 
         evidence = Path('build/gradio-dom/plotly-svg-text.json')
@@ -12438,6 +12439,60 @@ class PlotlyBrowserTests(unittest.TestCase):
                         self.assertEqual(restored['status'], 'pass', restored)
                         self.assertEqual([item['label'] for item in restored['items']],
                                          [item['label'] for item in baseline['items']])
+                    # One geometry receipt per state, independent of the paint checks.
+                    # Use fixed label identities, not a selector list inferred from the receipt.
+                    selectors = ['#plot .gtitle',
+                                 '#plot .xtick:nth-of-type(1) text',
+                                 '#plot .xtick:nth-of-type(2) text']
+                    ticks = [page.locator(selector) for selector in selectors[1:]]
+                    self.assertEqual([tick.text_content() for tick in ticks], self.X_LABELS)
+                    case['layout'] = {}
+
+                    def geometry(phase):
+                        receipt = layout_checkpoint(page, selectors, duration_ms=100, targets=[])
+                        case['layout'][phase] = receipt
+                        save()
+                        self.assertTrue(receipt['complete'], receipt)
+                        self.assertEqual(receipt['unmatched'], [], receipt)
+                        self.assertEqual(len(receipt['boxes']), len(selectors), receipt)
+                        return receipt
+
+                    normal_layout = geometry('baseline')
+                    self.assertTrue(evaluate_layout_checkpoint(normal_layout)['ok'], normal_layout)
+                    # Plotly positions ticks with transforms. Move one onto the other,
+                    # without changing either label or the underlying figure data.
+                    first_transform, second_transform = [tick.get_attribute('transform') for tick in ticks]
+                    self.assertIsNotNone(first_transform)
+                    self.assertIsNotNone(second_transform)
+                    self.assertNotEqual(first_transform, second_transform)
+                    try:
+                        ticks[1].evaluate('(e, value) => e.setAttribute("transform", value)', first_transform)
+                        overlap = geometry('tick-overlap')
+                        self.assertFalse(evaluate_layout_checkpoint(overlap)['ok'], overlap)
+                        self.assertTrue(any(set(w['selectors']) == set(selectors[1:])
+                                            for w in overlap['overlaps']), overlap)
+                    finally:
+                        ticks[1].evaluate('(e, value) => e.setAttribute("transform", value)', second_transform)
+
+                    # Clip the actual title against its own SVG viewport and move it
+                    # beyond the page. Neither a paint pass nor overlap permission
+                    # may turn this separate geometry fault into success.
+                    original_x = title.get_attribute('x')
+                    owner_style = title.evaluate('e => e.ownerSVGElement.getAttribute("style")')
+                    try:
+                        title.evaluate('e => {e.ownerSVGElement.style.overflow="hidden";e.setAttribute("x","-1000")}')
+                        outside = geometry('title-clipped-outside')
+                        self.assertTrue({"outside:" + selectors[0], "clipped:" + selectors[0]}
+                                        <= set(outside['failed']), outside)
+                        self.assertFalse(evaluate_layout_checkpoint(outside, allow_overlap=True)['ok'], outside)
+                    finally:
+                        title.evaluate('(e, a) => {const svg=e.ownerSVGElement;'
+                                       'a[0] === null ? e.removeAttribute("x") : e.setAttribute("x", a[0]);'
+                                       'a[1] === null ? svg.removeAttribute("style") : svg.setAttribute("style", a[1])}',
+                                       [original_x, owner_style])
+                    restored_layout = geometry('restored')
+                    self.assertTrue(evaluate_layout_checkpoint(restored_layout)['ok'], restored_layout)
+                    self.assertEqual([tick.text_content() for tick in ticks], self.X_LABELS)
                     previous_html = title.evaluate('e => e.innerHTML')
                     title_indexes = [i for i, item in enumerate(baseline['items']) if item['label'] == self.TITLE]
                     self.assertEqual(len(title_indexes), 1, baseline)
