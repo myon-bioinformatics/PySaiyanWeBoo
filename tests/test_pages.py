@@ -2993,23 +2993,22 @@ class ReportTests(unittest.TestCase):
         self.assertEqual((status, receipt["stdout_truncated"], receipt["stderr_truncated"], len(streams["stdout.bin"])), (0, True, False, receipt["stream_limit_bytes"]))
 
     # --- what the page shows
-    def test_the_page_reads_either_kind_and_explains_what_it_could_not_do(self):
+    def test_the_page_reads_only_junit_xml(self):
         junit = '<testsuite><testcase name="a"/><testcase classname="c" name="b"><failure message="m"/></testcase></testsuite>'
         read = pysaiyanweboo.report_read(junit)
-        self.assertEqual((read["kind"], read["line"], read["ok"], len(read["failures"])), ("junit", "passed=1 failed=1 skipped=0 xfailed=0 xpassed=0 error=0 total=2 ok=false", False, 1))
-        stream = ndjson([{"type": "suite", "suite": {"id": 0, "path": "t.dart"}}, *flutter_case(1, 0, "ok"), *flutter_case(2, 0, "bad", result="failure"), {"type": "done", "success": False}])
-        flutter = pysaiyanweboo.report_read(stream)
-        self.assertEqual((flutter["kind"], flutter["counts"]["failed"], flutter["failures"][0]["name"], flutter["junit"] is not None, flutter["convert_error"]), ("flutter", 1, "bad", True, None))
-        partial = pysaiyanweboo.report_read(ndjson(flutter_case(1, 0, "ok")))
-        self.assertEqual((partial["junit"], partial["convert_error"], partial["failures"]), (None, "incomplete Flutter machine report", []))
+        self.assertEqual(read, pysaiyanweboo.junit_report(junit) | {"line": "passed=1 failed=1 skipped=0 xfailed=0 xpassed=0 error=0 total=2 ok=false"})
         self.assertIn("diff", pysaiyanweboo.report_read(junit, junit))
         self.assertNotIn("diff", pysaiyanweboo.report_read(junit, "   "))
-        with self.assertRaises(ValueError):
-            pysaiyanweboo.report_read(stream, junit)
-        for text in ("", "plain words", "[1]"):
+        stream = ndjson([*flutter_case(1, 0, "ok"), {"type": "done", "success": True}])
+        for text in ("", "plain words", "[1]", "{}", stream):
             with self.assertRaises(ValueError, msg=text):
                 pysaiyanweboo.report_read(text)
-        self.assertEqual([pysaiyanweboo.report_kind(t) for t in ("<a/>", "  \n<a/>", "﻿<a/>", "{}", " {", "x", "")], ["junit", "junit", "junit", "flutter", "flutter", None, None])
+        with self.assertRaises(ValueError):
+            pysaiyanweboo.report_read(junit, stream)
+        html = pysaiyanweboo.report_html()
+        self.assertIn('accept=".xml,application/xml,text/xml"', html)
+        self.assertNotIn("data-report-convert", html)
+        self.assertNotIn("Flutter", html)
 
     def test_the_command_line_reads_reports_and_converts_events(self):
         with tempfile.TemporaryDirectory() as tmp:
