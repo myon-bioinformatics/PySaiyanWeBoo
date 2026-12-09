@@ -36,7 +36,7 @@ from pysaiyanweboo import (
     EMBEDDED_UI_JS, bundled_css, filter_request, module_asset, module_csp_hash, module_script, render_document,
     shared_scripts,
 )
-from support import cli_args, fleet, flutter_case, node26, node_js, pswb_cli, pytest  # pytest: the real one, or a stand-in under python -S
+from support import cli_args, fleet, flutter_case, node26, node_js, node_value, pswb_cli, pytest  # pytest: the real one, or a stand-in under python -S
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -8087,6 +8087,37 @@ def test_the_chrome_saves_this_page_from_every_header():
             ui.chrome_validate(bad)
     js = ui.js_source("chrome.js")                                         # made in the page and sent nowhere
     assert "export function pageMarkdown(root)" in js and "schema:'pswb-page-save/1'" in js and "URL.createObjectURL(new Blob([text],{type}))" in js
+
+
+def test_a_save_row_hears_what_is_shown_as_blocks():
+    """🧱 A 💾 row of the page's own hears what is shown with its key: the title, the Markdown and that Markdown read into blocks of
+    plain words (Python's ``markdown_blocks``, the chrome's ``markdownBlocks``), so the owner of a format only writes its format.
+    The chrome makes no Office file: none of its XML is here."""
+    rng = random.Random(20261209)
+    numbers = [f"{rng.randint(1, 9)}e-{rng.randint(1, 9)}" for _ in range(3)]                      # A×10^-N: a cell's words pass as they are
+    markdown = "\n\n".join((
+        "> https://example.test/p · 2026-12-09T02:30:00.123Z", "# 巻物 & *Scroll*",
+        "A **bold** word, `aˋb` and [a link](http://x/docs/x.html).  \nNext line \\*kept\\*.", "- one\n  - inner\n- [x] done", "1. first\n2. second",
+        "| 名前 | 値 |\n| --- | --- |\n| a\\|b | 1 |\n| c |   |\n" + "\n".join(f"| {text} | -2.50 |" for text in numbers),
+        '````python\ndef f():\n\n    return "```"\n````', "---", "## 第2節 <&> 𝄞", "tail\n# a heading right after", "| x |\n| --- |\n| y |", "![絵](p.png) [図]",
+        "---\n\n📜 復活の呪文\n\n```\nく愉悒 眼遅技\n軌枢孩 績嚔惣\n```"))
+    blocks = ui.markdown_blocks(markdown)
+    assert [b["kind"] for b in blocks] == ["quote", "heading", "text", "item", "item", "item", "item", "item", "table", "code", "rule", "heading", "text", "heading",
+                                           "table", "text", "rule", "text", "code"]
+    assert blocks[0]["text"] == "https://example.test/p · 2026-12-09T02:30:00.123Z" and blocks[1] == {"kind": "heading", "level": 1, "text": "巻物 & Scroll"}
+    assert blocks[2]["text"] == "A bold word, aˋb and a link (http://x/docs/x.html).\nNext line *kept*." and blocks[15]["text"] == "絵 [図]"
+    assert blocks[4] == {"kind": "item", "depth": 1, "mark": "•", "text": "inner"} and blocks[5]["text"] == "[x] done" and blocks[7]["mark"] == "2."
+    assert blocks[8]["rows"] == [["名前", "値"], ["a|b", "1"], ["c", ""], *([text, "-2.50"] for text in numbers)]
+    assert blocks[9] == {"kind": "code", "lang": "python", "text": 'def f():\n\n    return "```"'} and blocks[18]["text"] == "く愉悒 眼遅技\n軌枢孩 績嚔惣"
+    assert ui.markdown_blocks("") == [] and ui.markdown_blocks("a\r\nb") == [{"kind": "text", "text": "a\nb"}]
+    assert ui.markdown_blocks("```\nopen to the end") == [{"kind": "code", "lang": "", "text": "open to the end"}]
+    with pytest.raises(ValueError):
+        ui.markdown_blocks(None)
+    assert node_value('import {markdownBlocks} from "./js/chrome.js";', "data.map(markdownBlocks)", [markdown, "", "a\r\nb", "```\nopen to the end"]) == [
+        blocks, [], [{"kind": "text", "text": "a\nb"}], [{"kind": "code", "lang": "", "text": "open to the end"}]]
+    js = ui.js_source("chrome.js")
+    assert "shownNow().then(shown=>send(act,{key,...shown}),()=>send(act,{key}))" in js and "blocks:markdownBlocks(markdown)" in js
+    assert not any(mark in js for mark in ("w:document", "p:spTree", "[Content_Types]", "worksheet"))
 
 
 def test_a_settings_row_can_be_a_choice_beside_the_language_and_the_colors():

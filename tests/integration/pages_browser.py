@@ -5825,7 +5825,8 @@ class ChromeBrowserTests(unittest.TestCase):
 
     def test_the_header_saves_this_page_as_markdown_html_and_json_and_takes_the_json_back(self):
         """💾 on any page: what is shown as Markdown, the page as HTML, both and the registered state as JSON; 📂 takes that JSON
-        back and no other; a page's own format is its own to answer. Files are made in the page; nothing is requested."""
+        back and no other; a page's own format is its own to answer, and its row hears what is shown (title, Markdown, blocks).
+        Files are made in the page; nothing is requested. ``PSWB_GIFS`` keeps header-save.gif."""
         body = ('<main class="ui-page"><h1>巻物 &amp; <em>Scroll</em></h1><p>A <strong>bold</strong> word, <code>a`b</code> and '
                 '<a href="docs/x.html">a link</a>.<br>Next line *kept*.</p><p hidden>secret</p>'
                 '<ul><li>one<ul><li>inner</li></ul></li><li><input type="checkbox" checked> done</li></ul><ol><li>first</li><li>second</li></ol>'
@@ -5833,7 +5834,7 @@ class ChromeBrowserTests(unittest.TestCase):
                 '<pre><code class="language-python">def f():\n    return "```"</code></pre><blockquote><p>quoted</p></blockquote>'
                 '<math><mfrac><mi>a</mi><mi>b</mi></mfrac></math><p><img src="pic.png" alt="絵"> <canvas aria-label="図"></canvas></p>'
                 '<details open><summary>More</summary><p>inside</p></details><textarea>typed &lt;here&gt;</textarea>'
-                '<script>document.addEventListener("ui-chrome-action",e=>{document.body.dataset.asked=e.detail.key})</script></main>')
+                '<script>document.addEventListener("ui-chrome-action",e=>{document.body.dataset.asked=e.detail.key;document.body.dataset.heard=JSON.stringify(e.detail)})</script></main>')
         built = ui.render_document(trusted_html=body, title='P / "save"?', css=ui.bundled_css())
         keys, scope, foreign = ['pswb-theme', 'ui-world:village'], 'save-test', 'other-project:draft'
         spec = {'spell': {'scope': scope, 'keys': keys}, 'save': [{'label': '🎼 MIDI', 'key': 'midi'}]}
@@ -5888,9 +5889,22 @@ class ChromeBrowserTests(unittest.TestCase):
                     name, html = save('html')
                     self.assertTrue(name == 'P save.html' and html.startswith('<!doctype html>\n<html') and f'<head><base href="{origin}/top.html">' in html)
                     self.assertTrue('<h1>巻物 &amp; <em>Scroll</em></h1>' in html and 'data-menu="save" open' not in html)
+                    cam = ui.GifCamera(page)
                     page.click(menu)
+                    cam.hold(400)
                     page.click('.ui-chrome [data-menu="save"] [data-chrome-action="midi"]')             # the page's own format: the page answers
-                    self.assertEqual(page.evaluate("document.body.dataset.asked"), 'midi')
+                    page.wait_for_function("document.body.dataset.asked === 'midi'")
+                    cam.hold(400)
+                    heard = json.loads(page.evaluate("document.body.dataset.heard"))                     # 🧱 and it hears what is shown
+                    self.assertEqual(sorted(heard), ['blocks', 'key', 'markdown', 'saved', 'title'])
+                    told = markdown[len('# P / "save"?\n\n'):-1].replace(re.search(r' · (\S+)', markdown)[1], heard['saved'], 1)
+                    self.assertEqual((heard['title'], heard['markdown']), ('P / "save"?', told))         # the Markdown file, without its title line
+                    self.assertEqual(heard['blocks'], ui.markdown_blocks(told))                          # read as Python reads it
+                    self.assertEqual([b['kind'] for b in heard['blocks']][:4], ['quote', 'heading', 'text', 'item'])
+                    gif = ui.encode_gif(cam.shots)
+                    self.assertTrue(gif.startswith(b'GIF89a'))
+                    if os.environ.get('PSWB_GIFS'):
+                        ui.gif_targets_from(os.environ['PSWB_GIFS'], ['header-save'])['header-save'].write_bytes(gif)
                     self.assertEqual([url for url in asked if not url.startswith('blob:')], [])       # files made in the page: nothing asked of the network
 
                     take = lambda data: page.set_input_files('.ui-chrome [data-save-load]', {'name': 'save.json', 'mimeType': 'application/json', 'buffer': json.dumps(data).encode()})

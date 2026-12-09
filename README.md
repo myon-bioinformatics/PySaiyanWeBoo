@@ -875,7 +875,13 @@ with a `spell`, the registered keys. With a spell the Markdown and the JSON also
 under the same rules as 🔮 (same scope, registered keys only, all or nothing, then a reload). A page adds formats of its own with
 `save` rows (`{"label": "🎼 MIDI", "key": "midi"}`; it answers `ui-chrome-action`), a screen's view with its own `save`, and a 💾
 that a page listed among `tools` joins the same menu. A row keyed `markdown`, `html` or `json` stands in for the chrome's.
-Office files (docx, pptx, xlsx) and audio are not made by the chrome: they are such rows, answered by the page or its host.
+
+🧱 Such a row hears what is shown with its key: `ui-chrome-action`'s detail carries `title`, `saved`, `markdown` (the
+Markdown file without its title line) and `blocks`, that Markdown read into plain words (`markdownBlocks`; Python's
+`markdown_blocks` is the reference): `heading`, `text`, `quote`, `item`, `table`, `code`, `rule`. So whoever owns a
+format only writes that format. Office files (docx, pptx, xlsx) and audio are not made by the chrome: a Word, an Excel
+or a PowerPoint file is Ironmate's (`ironlib.page_ooxml.page_file(kind, blocks, title, saved)`), asked by the page or
+its host when its row is pressed.
 
 ⚙️ holds what every page shares: ⏯️ stop the board, 🌐 the language (11), 🎨 the colors (the page's own, or one of the themes for
 every page of the origin), then the rows a page adds (another layout, a mode). A site can opt in to 📜 復活の呪文 with a

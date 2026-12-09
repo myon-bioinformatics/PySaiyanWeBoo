@@ -10647,6 +10647,8 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
     ``screen``  rows the page adds to ⋯ (up to 8): what belongs to this screen but not to its main buttons, such as a temporary shelf
     ``save``    rows the page adds to 💾 (up to 16): formats of its own (``{"label": "🎼 MIDI", "key": "midi"}``), after the chrome's
                 📝 Markdown, 🌐 HTML and 🧾 JSON. A key named ``markdown``, ``html`` or ``json`` stands in for the chrome's row.
+                Such a row hears what is shown with its key: ``detail.title``, ``detail.markdown`` and ``detail.blocks``
+                (``markdown_blocks``), so the page or its host only has to write its format.
                 A 💾 among ``tools`` that lists ``links`` is the same thing, said the older way: its rows join here
     ``spell``   opt-in ``{"scope": "project-id", "keys": ["one-exact-key", …]}``; only these keys are exported and restored.
     ``replaces`` ``"#id,#id"``: the page's own controls these rows stand in for, hidden once the script runs (without it they stay)
@@ -10740,6 +10742,58 @@ def chrome_rows_script(rows: dict[str, Any]) -> str:
     """🧰 A page's declaration for a host's header (``chrome_rows_of`` reads it): the rows as a JSON data block."""
     _chrome_view(rows, "ui-chrome-rows")
     return '<script type="application/json" id="ui-chrome-rows">' + json.dumps(rows, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c") + "</script>"
+
+
+def markdown_blocks(text: str) -> list[dict[str, Any]]:
+    """🧱 The Markdown 💾 writes (``pageMarkdown``), read back into blocks of plain words, for a format that is not Markdown:
+    ``heading`` (``level``), ``text``, ``quote``, ``item`` (``depth``, ``mark``: ``•`` or ``1.``), ``table`` (``rows`` of cells),
+    ``code`` (``lang``, its lines as written) and ``rule``. A link reads ``words (address)``, a picture its words, and the marks of
+    bold, emphasis, code and escaping are taken off. It reads what that writer makes, not all of Markdown: anything else is a
+    paragraph. A 💾 row hears these blocks (``ui-chrome-action``'s ``detail.blocks``); what file they become is its owner's to say
+    (a Word, an Excel or a PowerPoint file is Ironmate's: ``ironlib.page_ooxml``)."""
+    if not isinstance(text, str):
+        raise ValueError("markdown is text")
+
+    def words(line: str) -> str:
+        line = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", line)
+        line = re.sub(r"\[([^\]]*)\]\(([^)]*)\)", r"\1 (\2)", line)
+        line = re.sub(r"`([^`]*)`", r"\1", line)
+        return re.sub(r"\\([\\`*_\[\]|])", r"\1", re.sub(r"(?<!\\)\*\*?", "", line))
+    lines, blocks, i = text.replace("\r\n", "\n").split("\n"), [], 0
+    while i < len(lines):
+        line = lines[i]
+        fence = re.fullmatch(r"(`{3,})([\w+-]*)", line)
+        if fence:
+            end = next((j for j in range(i + 1, len(lines)) if lines[j] == fence[1]), len(lines))
+            blocks.append({"kind": "code", "lang": fence[2], "text": "\n".join(lines[i + 1:end])})
+            i = end + 1
+            continue
+        heading, item = re.fullmatch(r"(#{1,6}) (.*)", line), re.fullmatch(r"( *)(- |\d+\. )(.*)", line)
+        if not line.strip():
+            i += 1
+        elif heading:
+            blocks.append({"kind": "heading", "level": len(heading[1]), "text": words(heading[2])})
+            i += 1
+        elif line == "---":
+            blocks.append({"kind": "rule"})
+            i += 1
+        elif item:
+            blocks.append({"kind": "item", "depth": min(len(item[1]) // 2, 8), "mark": "•" if item[2] == "- " else item[2].strip()[:8], "text": words(item[3])})
+            i += 1
+        elif line.startswith("| ") and line.endswith(" |"):
+            rows = []
+            while i < len(lines) and lines[i].startswith("| ") and lines[i].endswith(" |"):
+                rows.append([words(cell.strip()) for cell in re.split(r"(?<!\\)\|", lines[i][2:-2])])
+                i += 1
+            blocks.append({"kind": "table", "rows": [row for n, row in enumerate(rows) if n != 1 or any(cell != "---" for cell in row)]})
+        else:
+            quote, said = line.startswith(">"), []
+            while (i < len(lines) and lines[i].strip() and lines[i].startswith(">") == quote
+                   and not (said and re.fullmatch(r"(?:`{3,}[\w+-]*|#{1,6} .*|---| *(?:- |\d+\. ).*|\| .* \|)", lines[i]))):
+                said.append(re.sub(r"^> ?", "", lines[i]) if quote else lines[i])
+                i += 1
+            blocks.append({"kind": "quote" if quote else "text", "text": "\n".join(words(re.sub(r"  $", "", part)) for part in said)})
+    return blocks
 
 
 def _chrome_save_links(tools: dict[str, Any]) -> list[dict[str, Any]]:
@@ -22528,6 +22582,23 @@ _JS["chrome.js"] = (shell_js() +
 /** 📝 What an element shows, as Markdown: headings, paragraphs, lists, tables (GFM), quotes, code (a fence, with its language when the
  block says one), links and images by their address, native math by its text, a figure, canvas or player by its label. What is hidden,
  a script, a style, a template, a shut dialog and the site's own chrome and foot are left out; a form field gives its value. */
+export function markdownBlocks(text){if(typeof text!=='string')throw new Error('markdown is text');   // 🧱 Python's markdown_blocks, block for block
+ const words=t=>t.replace(/!\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/\[([^\]]*)\]\(([^)]*)\)/g,'$1 ($2)').replace(/`([^`]*)`/g,'$1').replace(/(?<!\\)\*\*?/g,'').replace(/\\([\\`*_\[\]|])/g,'$1'),
+  lines=text.replace(/\r\n/g,'\n').split('\n'),blocks=[];let i=0;
+ while(i<lines.length){const line=lines[i],fence=/^(`{3,})([\w+-]*)$/.exec(line);
+  if(fence){let end=i+1;while(end<lines.length&&lines[end]!==fence[1])end++;blocks.push({kind:'code',lang:fence[2],text:lines.slice(i+1,end).join('\n')});i=end+1;continue}
+  const heading=/^(#{1,6}) (.*)$/.exec(line),item=/^( *)(- |\d+\. )(.*)$/.exec(line);
+  if(!line.trim())i++;
+  else if(heading){blocks.push({kind:'heading',level:heading[1].length,text:words(heading[2])});i++}
+  else if(line==='---'){blocks.push({kind:'rule'});i++}
+  else if(item){blocks.push({kind:'item',depth:Math.min(Math.floor(item[1].length/2),8),mark:item[2]==='- '?'•':item[2].trim().slice(0,8),text:words(item[3])});i++}
+  else if(line.startsWith('| ')&&line.endsWith(' |')){const rows=[];
+   while(i<lines.length&&lines[i].startsWith('| ')&&lines[i].endsWith(' |')){rows.push(lines[i].slice(2,-2).split(/(?<!\\)\|/).map(c=>words(c.trim())));i++}
+   blocks.push({kind:'table',rows:rows.filter((row,n)=>n!==1||row.some(c=>c!=='---'))})}
+  else{const quote=line.startsWith('>'),said=[];
+   while(i<lines.length&&lines[i].trim()&&lines[i].startsWith('>')===quote&&!(said.length&&/^(?:`{3,}[\w+-]*|#{1,6} .*|---| *(?:- |\d+\. ).*|\| .* \|)$/.test(lines[i]))){said.push(quote?lines[i].replace(/^> ?/,''):lines[i]);i++}
+   blocks.push({kind:quote?'quote':'text',text:said.map(part=>words(part.replace(/  $/,''))).join('\n')})}}
+ return blocks}
 export function pageMarkdown(root){if(!root)return'';
  const skip='script,style,template,noscript,[hidden],[aria-hidden="true"],dialog:not([open]),[data-ui-chrome],.ui-door-foot,.ui-chrome',
   abs=u=>{try{return new URL(u,root.baseURI||location.href).href}catch{return u}},clean=t=>t.replace(/\s+/g,' '),
@@ -22624,6 +22695,9 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
  // 💾 This page as a file, made here and sent nowhere: 📝 what the view shows as Markdown (pageMarkdown), 🌐 the page itself as HTML,
  // 🧾 both the Markdown and what the site keeps in this browser (only the spell's registered keys) as JSON, which 📂 takes back.
  // With a spell, the Markdown and the JSON carry the spell too. A row the page declared with the same key stands in for the chrome's.
+ // A row of the page's own (🎼 MIDI, 📄 Word) hears what is shown with its key: title, markdown and blocks (markdownBlocks), so
+ // whoever owns that format only has to write it; the chrome makes no such file itself.
+ let shownNow=null;
  const saving=el.querySelector('[data-menu="save"]');
  if(saving){const held=JSON.parse(el.querySelector('[data-spell-config]')?.dataset.spellConfig||'null'),said=saving.querySelector('[data-save-said]'),
    tell=t=>{said.textContent=t},name=()=>(document.title||'page').replace(/[\\/:*?"<>|\u0000-\u001f\s]+/g,' ').trim().slice(0,80)||'page',
@@ -22631,7 +22705,9 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
    out=(ext,text,type)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name()+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);tell('💾 '+a.download)},
    state=()=>held?{scope:held.scope,'📜':Object.fromEntries(held.keys.map(k=>[k,keeper(k)[0]()]).filter(([,v])=>v!==null))}:null,
    page=async()=>{const st=state(),spell=st?await saveText({'📜':st['📜'],scope:st.scope},4096):null;
-    return{schema:'pswb-page-save/1',title:document.title,url:location.href,lang:document.documentElement.lang||lang,saved:new Date().toISOString(),markdown:pageMarkdown(shown()),state:st,spell}};
+    return{schema:'pswb-page-save/1',title:document.title,url:location.href,lang:document.documentElement.lang||lang,saved:new Date().toISOString(),markdown:pageMarkdown(shown()),state:st,spell}},
+   told=made=>'> '+made.url+' · '+made.saved+'\n\n'+made.markdown+(made.spell?'\n\n---\n\n📜 '+chromeWord(lang,'spell')+'\n\n```\n'+made.spell+'\n```':'');
+  shownNow=async()=>{const made=await page(),markdown=told(made);return{title:made.title,saved:made.saved,markdown,blocks:markdownBlocks(markdown)}};
   const stand=()=>{for(const a of saving.querySelectorAll('[data-save]'))a.parentElement.hidden=!!saving.querySelector('[data-chrome-action="'+a.dataset.save+'"]')};
   document.addEventListener('ui-chrome-view',stand);stand();
   saving.addEventListener('click',async e=>{const a=e.target.closest('[data-save]');if(!a)return;e.preventDefault();tell('');
@@ -22641,7 +22717,7 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
      out('html','<!doctype html>\n'+document.documentElement.outerHTML.replace(/<head(\s[^>]*)?>/i,m=>m+base),'text/html');return}
     const made=await page();
     if(kind==='json'){out('json',JSON.stringify(made,null,1),'application/json');return}
-    out('md','# '+made.title+'\n\n> '+made.url+' · '+made.saved+'\n\n'+made.markdown+(made.spell?'\n\n---\n\n📜 '+chromeWord(lang,'spell')+'\n\n```\n'+made.spell+'\n```\n':'\n'),'text/markdown')
+    out('md','# '+made.title+'\n\n'+told(made)+'\n','text/markdown')
    }catch{tell('💾 ⚠️')}});
   saving.querySelector('[data-save-load]')?.addEventListener('change',async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;tell('');
    try{const got=JSON.parse(await file.text()),st=got&&got.schema==='pswb-page-save/1'?got.state:null,values=st&&st['📜'];
@@ -22718,7 +22794,9 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
   }
   if(s){shut();scrollTo({top:s.dataset.scroll==='top'?0:document.documentElement.scrollHeight,behavior:'smooth'})}
   const act=e.target.closest('[data-chrome-action]');
-  if(act){e.preventDefault();send(act,{key:act.dataset.chromeAction})}
+  if(act){e.preventDefault();
+   if(shownNow&&act.closest('[data-menu="save"]')){const key=act.dataset.chromeAction;shownNow().then(shown=>send(act,{key,...shown}),()=>send(act,{key}))}
+   else send(act,{key:act.dataset.chromeAction})}
   if(e.target.closest('.ui-world-rows a'))shut()});
  // ⭐ a page stars its own places too (a world's spots, a map's pins): ui-chrome-fav {href, label, on} adds (on true) or drops one,
  // kept as a section's is (a path on this site or https://; anything else is ignored), and ⭐ lists it.
