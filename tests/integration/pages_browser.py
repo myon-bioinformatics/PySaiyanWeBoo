@@ -59,7 +59,6 @@ from pysaiyanweboo import (
     bundled_css, contrast_ratio, render_document, route_links, section_browser, shared_scripts, showcase_document, source_panel_html,
     theme_wall_document, write_js,
 )
-from support import flutter_case
 from btk import serve_static
 
 
