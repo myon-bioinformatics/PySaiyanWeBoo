@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import ast
 import json
 import os
 import platform
@@ -123,6 +124,19 @@ def test_browser_fixture_server_uses_verified_shared_checkout():
         assert run["env"]["PYTHONPATH"] == "${{ github.workspace }}/" + checkout["with"]["path"]
         assert checkout["with"]["persist-credentials"] is False
     assert len(pins) == 1
+    # Compile without importing Playwright; a missing old fixture import must not
+    # pass the offline tooling lane simply because browser files are not collected.
+    for path in [ROOT / "scripts/ci_checks.py", ROOT / "tests/support.py",
+                 *(ROOT / "tests/integration").glob("*.py")]:
+        source = path.read_text(encoding="utf-8")
+        tree = ast.parse(source, filename=str(path))
+        assert not any(
+            isinstance(node, ast.ImportFrom) and
+            any(alias.name == "serve_directory" for alias in node.names)
+            or isinstance(node, ast.Name) and node.id == "serve_directory"
+            or isinstance(node, ast.FunctionDef) and node.name == "serve_directory"
+            for node in ast.walk(tree)
+        ), path
 
 
 def test_parent_workflow_references_use_reviewed_rollout_commit():

@@ -250,6 +250,9 @@ def platform_tests():
     targets = [modules.get(name, "tests.integration.pages_browser") + "." + name for name in names]
     with tempfile.TemporaryDirectory(prefix="render-market-browser-") as directory:
         env = dict(os.environ)
+        env["PYTHONPATH"] = os.pathsep.join(filter(None, (
+            str(ROOT / ".browsertestkit"), env.get("PYTHONPATH"),
+        )))
         if "RenderMarketMathBrowserTests" in names:
             provider = _cli_args.load_vendored(
                 "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py"
@@ -262,13 +265,12 @@ def platform_tests():
                 raise ValueError("expected canonical Markdown and TOON source pins")
             stage_render_sources(Path(directory), provider, pins=pins)
             env["RENDER_MARKET_SOURCE_ROOT"] = directory
-            env["PYTHONPATH"] = os.pathsep.join(filter(None, (
-                str(ROOT / ".browsertestkit"), env.get("PYTHONPATH"),
-            )))
         res = _run(
             ["uv", "run", "--locked", "--group", "gradio", "python", "-m", "unittest",
              "-v", *targets], cwd=ROOT, env=env, check=False,
         )
+    sys.stdout.write(res.stdout or "")
+    sys.stderr.write(res.stderr or "")
     return int(res.returncode if res.returncode is not None else 1)
 
 
