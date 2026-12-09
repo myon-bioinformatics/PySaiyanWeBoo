@@ -247,6 +247,10 @@ console.log(JSON.stringify(actual));
             ([{**control, "value_id": "a"}], {}),
             ([{**control, "value_id": ""}], {}),
             ([control], {"id": "a-value"}),
+            ([control], {"choices": [{"id": "a", "label": "選択"}]}),
+            ([control], {"note_id": "a-value"}),
+            ([control], {"choices": [{"id": "mode", "label": "選択"}], "note_id": "mode"}),
+            ([control], {"choices": [{"id": "mode", "label": "A"}, {"id": "mode", "label": "B"}]}),
             ([control], {"buttons": [{"id": "a", "label": "開始"}]}),
             ([control], {"metrics": [{"id": "a-value", "label": "計測"}]}),
             ([control], {"buttons": [{"id": "same", "label": "開始"}],
@@ -260,7 +264,10 @@ console.log(JSON.stringify(actual));
             fragment = ui.parameter_controls_html(
                 [{**control, "id": "renamed", "value": value, "value_id": "readout"}, other],
                 id="panel", buttons=[{"id": "go", "label": "開始"}],
+                choices=[{"id": "mode", "label": "選択"}], note_id="note",
                 metrics=[{"id": "result", "label": "計測"}])
+            self.assertIn('id="mode" data-ui-choice=', fragment)
+            self.assertIn('id="note"', fragment)
             self.assertIn('id="readout" for="renamed"', fragment)
             self.assertIn('for="renamed"', fragment)
             self.assertIn(f'value="{value}"', fragment)
