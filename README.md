@@ -868,6 +868,15 @@ carry) and where the links lead, 🫧 the round face that follows the pointer, �
 the guides and the portfolio share them. `add_back_nav(page, back, chrome=True)` and `add_site_chrome(page, links, title="GUIDE", site=None, views=None)` (a site of its own says its 🏠, emoji, board lines, names, 🚪 and foot in `site`, and on each of its pages `here`, which of 🚪's pages it is; what the page declares is placed; `board_sentences` reads a description as the board does) give
 them to a page built some other way; a page that has them keeps them, and without `chrome` the page is what it was.
 
+💾 is on every page: this page as a file, made in the page and sent nowhere. 📝 Markdown is what the view shows
+(`pageMarkdown`: headings, lists, GFM tables, code fences, links, math and figures by their text or label; hidden parts and the
+chrome are left out), 🌐 HTML is the page itself with a `<base>`, and 🧾 JSON (`pswb-page-save/1`) holds the Markdown and, on a site
+with a `spell`, the registered keys. With a spell the Markdown and the JSON also carry the spell, and 📂 takes a saved JSON back
+under the same rules as 🔮 (same scope, registered keys only, all or nothing, then a reload). A page adds formats of its own with
+`save` rows (`{"label": "🎼 MIDI", "key": "midi"}`; it answers `ui-chrome-action`), a screen's view with its own `save`, and a 💾
+that a page listed among `tools` joins the same menu. A row keyed `markdown`, `html` or `json` stands in for the chrome's.
+Office files (docx, pptx, xlsx) and audio are not made by the chrome: they are such rows, answered by the page or its host.
+
 ⚙️ holds what every page shares: ⏯️ stop the board, 🌐 the language (11), 🎨 the colors (the page's own, or one of the themes for
 every page of the origin), then the rows a page adds (another layout, a mode). A site can opt in to 📜 復活の呪文 with a
 `spell` spec (on `chrome_html` or in `add_site_chrome`'s `site`): `{"scope": "project-id", "keys": ["ui-world:village"]}`.

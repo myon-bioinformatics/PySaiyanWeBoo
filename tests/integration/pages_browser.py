@@ -5251,7 +5251,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
                          component_parts('chrome', {'id': 'timed', 'board': {'title': 'T', 'items': [{'text': '🚌', 'at': '23:59'}]}}), at='top', scope='.ui-chrome')
         server, origin = serve_pages({'index.html': add_back_nav(page_document(spec), "myon-bioinformatics/xprobe", chrome=True), 'timed.html': timed})
         kana = re.compile(r'[぀-ヿ]')
-        letters = lambda s: re.sub(r'\b(?:KB|HTML|GitHub)\b|[\W\d_]', '', s)     # what is left to translate once units and names are out
+        letters = lambda s: re.sub(r'\b(?:KB|HTML|GitHub|Markdown|JSON)\b|[\W\d_]', '', s)   # what is left to translate once units and names (💾's formats too) are out
         try:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -6081,6 +6081,96 @@ class ChromeBrowserTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+
+    def test_the_header_saves_this_page_as_markdown_html_and_json_and_takes_the_json_back(self):
+        """💾 on any page: what is shown as Markdown, the page as HTML, both and the registered state as JSON; 📂 takes that JSON
+        back and no other; a page's own format is its own to answer. Files are made in the page; nothing is requested."""
+        body = ('<main class="ui-page"><h1>巻物 &amp; <em>Scroll</em></h1><p>A <strong>bold</strong> word, <code>a`b</code> and '
+                '<a href="docs/x.html">a link</a>.<br>Next line *kept*.</p><p hidden>secret</p>'
+                '<ul><li>one<ul><li>inner</li></ul></li><li><input type="checkbox" checked> done</li></ul><ol><li>first</li><li>second</li></ol>'
+                '<table><thead><tr><th>名前</th><th>値</th></tr></thead><tbody><tr><td>a|b</td><td>1</td></tr><tr><td>c</td></tr></tbody></table>'
+                '<pre><code class="language-python">def f():\n    return "```"</code></pre><blockquote><p>quoted</p></blockquote>'
+                '<math><mfrac><mi>a</mi><mi>b</mi></mfrac></math><p><img src="pic.png" alt="絵"> <canvas aria-label="図"></canvas></p>'
+                '<details open><summary>More</summary><p>inside</p></details><textarea>typed &lt;here&gt;</textarea>'
+                '<script>document.addEventListener("ui-chrome-action",e=>{document.body.dataset.asked=e.detail.key})</script></main>')
+        built = ui.render_document(trusted_html=body, title='P / "save"?', css=ui.bundled_css())
+        keys, scope, foreign = ['pswb-theme', 'ui-world:village'], 'save-test', 'other-project:draft'
+        spec = {'spell': {'scope': scope, 'keys': keys}, 'save': [{'label': '🎼 MIDI', 'key': 'midi'}]}
+        server, origin = serve_pages({'top.html': ui.add_part(built, ui.component_parts('chrome', spec), at='top', scope='.ui-chrome')})
+        menu = '.ui-chrome [data-menu="save"] > summary'
+        stored = "() => Object.fromEntries(Object.keys(localStorage).map(k => [k, localStorage.getItem(k)]))"
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    page = browser.new_page()
+                    errors, asked = [], []
+                    page.on('pageerror', lambda error: errors.append(str(error)))
+                    page.on('request', lambda request: asked.append(request.url))
+                    page.goto(origin + '/top.html')
+                    page.wait_for_selector('.ui-chrome[data-js]')
+                    page.wait_for_load_state('networkidle')
+                    asked.clear()                                                                        # from here on: only what 💾 itself asks for
+                    page.evaluate("localStorage.setItem('pswb-theme','green');localStorage.setItem('ui-world:village', JSON.stringify({gold: 65}))")
+                    page.evaluate("key => localStorage.setItem(key,'foreign draft')", foreign)
+                    kept = {'pswb-theme': 'green', 'ui-world:village': '{"gold":65}'}
+                    self.assertEqual(page.locator('.ui-chrome [data-menu="save"] [data-save]').evaluate_all("rows => rows.map(a => a.dataset.save)"), ['markdown', 'html', 'json'])
+
+                    def save(kind):
+                        page.click(menu)
+                        with page.expect_download() as download:
+                            page.click(f'.ui-chrome [data-save="{kind}"]')
+                        return download.value.suggested_filename, Path(download.value.path()).read_text(encoding='utf-8')
+
+                    name, markdown = save('markdown')
+                    self.assertEqual(name, 'P save.md')                                                  # a file name any system takes
+                    head, shown, spell = re.fullmatch(r'# P / "save"\?\n\n> (\S+) · \S+\n\n(.*)\n\n---\n\n📜 復活の呪文\n\n```\n(.*)\n```\n', markdown, re.S).groups()
+                    self.assertEqual(head, origin + '/top.html')
+                    self.assertEqual(shown, '\n\n'.join((
+                        '# 巻物 & *Scroll*',
+                        'A **bold** word, `aˋb` and [a link](' + origin + '/docs/x.html).  \nNext line \\*kept\\*.',
+                        '- one\n  - inner\n- [x] done',
+                        '1. first\n2. second',
+                        '| 名前 | 値 |\n| --- | --- |\n| a\\|b | 1 |\n| c |   |',
+                        '````python\ndef f():\n    return "```"\n````',
+                        '> quoted',
+                        '`ab`',
+                        '![絵](' + origin + '/pic.png) [図]',
+                        '**More**',
+                        'inside',
+                        'typed <here>')))
+                    self.assertNotIn('secret', markdown)
+                    self.assertEqual(ui.save_state(spell, 4096), {'📜': kept, 'scope': scope})           # Python reads the spell in the file
+                    name, text = save('json')
+                    saved = json.loads(text)
+                    self.assertEqual((name, saved['schema'], saved['title'], saved['url'], saved['markdown']), ('P save.json', 'pswb-page-save/1', 'P / "save"?', origin + '/top.html', shown))
+                    self.assertEqual((saved['state'], ui.save_state(saved['spell'], 4096)), ({'scope': scope, '📜': kept}, {'📜': kept, 'scope': scope}))
+                    name, html = save('html')
+                    self.assertTrue(name == 'P save.html' and html.startswith('<!doctype html>\n<html') and f'<head><base href="{origin}/top.html">' in html)
+                    self.assertTrue('<h1>巻物 &amp; <em>Scroll</em></h1>' in html and 'data-menu="save" open' not in html)
+                    page.click(menu)
+                    page.click('.ui-chrome [data-menu="save"] [data-chrome-action="midi"]')             # the page's own format: the page answers
+                    self.assertEqual(page.evaluate("document.body.dataset.asked"), 'midi')
+                    self.assertEqual([url for url in asked if not url.startswith('blob:')], [])       # files made in the page: nothing asked of the network
+
+                    take = lambda data: page.set_input_files('.ui-chrome [data-save-load]', {'name': 'save.json', 'mimeType': 'application/json', 'buffer': json.dumps(data).encode()})
+                    page.evaluate("keys => keys.forEach(key => localStorage.removeItem(key))", keys)
+                    for wrong in ({**saved, 'schema': 'other/1'}, {**saved, 'state': {'scope': 'elsewhere', '📜': kept}},
+                                  {**saved, 'state': {'scope': scope, '📜': {**kept, foreign: 'x'}}}, {**saved, 'state': {'scope': scope, '📜': {'pswb-theme': 1}}}, 'text'):
+                        take(wrong)
+                        page.wait_for_function("document.querySelector('.ui-chrome [data-save-said]').textContent.startsWith('📂 ⚠️')")
+                        self.assertEqual(page.evaluate(stored), {foreign: 'foreign draft'})             # refused whole: nothing written
+                        page.evaluate("document.querySelector('.ui-chrome [data-save-said]').textContent = ''")
+                    with page.expect_navigation():
+                        take(saved)                                                                      # 📂 its own save: back, then the page starts again
+                    page.wait_for_selector('.ui-chrome[data-js]')
+                    self.assertEqual(page.evaluate(stored), {**kept, foreign: 'foreign draft'})
+                    self.assertEqual(page.evaluate("document.body.dataset.uiTheme"), 'green')
+                    self.assertEqual(errors, [])
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
 
     def test_restore_spell_only_transfers_registered_keys_and_refuses_every_other_spell(self):
         """An opted-in site restores its settings and World saves, but never another project's data; a spell that is not the site's is

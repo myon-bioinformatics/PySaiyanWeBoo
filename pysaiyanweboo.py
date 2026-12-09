@@ -10444,6 +10444,8 @@ _CHROME_WORDS = {
     "home": ("ホーム", "Home", "Accueil", "Inicio", "Início", "الرئيسية", "首页", "Главная", "Beranda", "Startseite", "Mwanzo"),
     "favorites": ("お気に入り", "Favorites", "Favoris", "Favoritos", "Favoritos", "المفضلة", "收藏", "Избранное", "Favorit", "Favoriten", "Vipendwa"),
     "settings": ("全体設定", "Settings", "Réglages", "Ajustes", "Configurações", "الإعدادات", "设置", "Настройки", "Pengaturan", "Einstellungen", "Mipangilio"),
+    "save": ("このページを保存", "Save this page", "Enregistrer cette page", "Guardar esta página", "Salvar esta página", "حفظ هذه الصفحة", "保存此页", "Сохранить эту страницу", "Simpan halaman ini", "Diese Seite speichern", "Hifadhi ukurasa huu"),
+    "save-load": ("保存した JSON から戻す", "Restore from a saved JSON", "Restaurer depuis un JSON enregistré", "Restaurar desde un JSON guardado", "Restaurar de um JSON salvo", "الاستعادة من JSON محفوظ", "从保存的 JSON 恢复", "Восстановить из сохранённого JSON", "Pulihkan dari JSON tersimpan", "Aus gespeichertem JSON wiederherstellen", "Rejesha kutoka JSON iliyohifadhiwa"),
     "places": ("行き先の一覧", "Places", "Lieux", "Lugares", "Lugares", "الأماكن", "地点", "Места", "Tempat", "Orte", "Maeneo"),
     "screen": ("この画面の操作", "This screen", "Cet écran", "Esta pantalla", "Esta tela", "هذه الشاشة", "本屏幕", "Этот экран", "Layar ini", "Dieser Bildschirm", "Skrini hii"),
     "pause": ("動きを止める", "Pause motion", "Arrêter le mouvement", "Pausar el movimiento", "Pausar o movimento", "إيقاف الحركة", "暂停动态", "Остановить движение", "Jeda gerakan", "Bewegung anhalten", "Simamisha mwendo"),
@@ -10642,6 +10644,9 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
     ``tools``   emoji of the page's own (``_chrome_tools``)
     ``settings`` rows the page adds to ⚙️ (up to 8, ``_chrome_rows``): another layout of the same page, a mode
     ``screen``  rows the page adds to ⋯ (up to 8): what belongs to this screen but not to its main buttons, such as a temporary shelf
+    ``save``    rows the page adds to 💾 (up to 16): formats of its own (``{"label": "🎼 MIDI", "key": "midi"}``), after the chrome's
+                📝 Markdown, 🌐 HTML and 🧾 JSON. A key named ``markdown``, ``html`` or ``json`` stands in for the chrome's row.
+                A 💾 among ``tools`` that lists ``links`` is the same thing, said the older way: its rows join here
     ``spell``   opt-in ``{"scope": "project-id", "keys": ["one-exact-key", …]}``; only these keys are exported and restored.
     ``replaces`` ``"#id,#id"``: the page's own controls these rows stand in for, hidden once the script runs (without it they stay)
     ``views``   ``{name: {"settings", "screen", "replaces", "words"}}`` (up to 32): the rows of each view of a screen (a panel, a framed
@@ -10649,8 +10654,8 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
                 to it. ``chrome_rows_of(page)`` reads what a page declares; ``chrome_hosting`` joins it in
     """
     spec = {} if spec is None else spec
-    if not isinstance(spec, dict) or set(spec) - {"id", "lang", "words", "board", "home", "places", "tools", "settings", "screen", "replaces", "views", "spell"}:
-        raise ValueError("a chrome has id, lang, words, board, home, places, tools, settings, screen, replaces, views and spell")
+    if not isinstance(spec, dict) or set(spec) - {"id", "lang", "words", "board", "home", "places", "tools", "settings", "screen", "save", "replaces", "views", "spell"}:
+        raise ValueError("a chrome has id, lang, words, board, home, places, tools, settings, screen, save, replaces, views and spell")
     codes = [code for code, _ in CHROME_LANGS]
     if spec.get("lang", "ja") not in codes:
         raise ValueError(f"lang is one of {', '.join(codes)}")
@@ -10688,6 +10693,7 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
             "places": [{"label": _chrome_text(p["label"], "label", 40), "href": _chrome_href(p["href"])} for p in places],
             "tools": _chrome_tools(spec.get("tools", {})),
             "settings": _chrome_rows(spec.get("settings", []), "settings", 8, 0), "screen": _chrome_rows(spec.get("screen", []), "screen", 8, 0),
+            "save": _chrome_rows(spec.get("save", []), "save", 16, 0),
             "replaces": _chrome_replaces(spec.get("replaces", "")), "views": views}
 
 
@@ -10707,12 +10713,13 @@ def _chrome_replaces(value: Any) -> str:
 
 def _chrome_view(rows: Any, name: str, tools: bool = True) -> dict[str, Any]:
     """What a page asks a host's header to show for it: ``tools`` (a page's own; a view has none), ``settings`` and ``screen`` rows,
-    ``replaces`` and ``words``."""
-    keys = {"settings", "screen", "replaces", "words", *(("tools",) if tools else ())}
+    ``save`` rows (formats of its own in 💾), ``replaces`` and ``words``."""
+    keys = {"settings", "screen", "save", "replaces", "words", *(("tools",) if tools else ())}
     if not isinstance(rows, dict) or set(rows) - keys:
         raise ValueError(f"{name} has {', '.join(sorted(keys))}")
     return {**({"tools": _chrome_tools(rows.get("tools", {}))} if tools else {}),
             "settings": _chrome_rows(rows.get("settings", []), "settings", 8, 0), "screen": _chrome_rows(rows.get("screen", []), "screen", 8, 0),
+            "save": _chrome_rows(rows.get("save", []), "save", 16, 0),
             "replaces": _chrome_replaces(rows.get("replaces", "")), "words": _chrome_words(rows.get("words", {}))}
 
 
@@ -10734,13 +10741,31 @@ def chrome_rows_script(rows: dict[str, Any]) -> str:
     return '<script type="application/json" id="ui-chrome-rows">' + json.dumps(rows, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c") + "</script>"
 
 
+def _chrome_save_links(tools: dict[str, Any]) -> list[dict[str, Any]]:
+    """The rows of a page's own 💾 (a tool that lists ``links``): they belong to the chrome's 💾."""
+    return list(tools.get("💾", {}).get("links", []))
+
+
+def _chrome_save_html(rows: list[dict[str, Any]], spell: Any) -> str:
+    """💾 This page as a file, on every page: 📝 Markdown (what is shown), 🌐 HTML (the page itself) and 🧾 JSON (what is shown and
+    what the page keeps in this browser, the registered keys of ``spell``), then the page's own formats. A site with a ``spell``
+    also gets the spell written into the Markdown and JSON, and 📂 takes a saved JSON back. Nothing is sent anywhere."""
+    own = {row.get("key") for row in rows}
+    formats = "".join(f'<li><a href="#" role="button" data-save="{key}">{label}</a></li>'
+                      for key, label in (("markdown", "📝 Markdown"), ("html", "🌐 HTML"), ("json", "🧾 JSON")) if key not in own)
+    load = (f'<li><label class="ui-chrome-load">📂 JSON<input type="file" accept=".json,application/json" data-save-load hidden '
+            f'{_chrome_said("save-load")}></label></li>') if spell and "json" not in own else ""
+    return (f'<ul class="ui-world-rows" data-save-rows>{formats}{load}</ul>{_chrome_rows_html(rows)}'
+            '<output data-save-said aria-live="polite"></output>')
+
+
 def chrome_hosting(spec: Any, page: str = "", views: dict[str, str] | None = None) -> dict[str, Any]:
     """🧰 A chrome spec with what its page declares joined in (``chrome_rows_of(page)``: the page's emoji, ⚙️ and ⋯ rows, its words,
     what they replace) and the ``views`` of a screen, name → the document of that view (each one's declaration, when it has one).
     So a host writes no rows of its own: a page that declares them is placed, here or as a panel."""
     spec = dict(spec or {})
     own = chrome_rows_of(page)
-    for key in ("settings", "screen"):
+    for key in ("settings", "screen", "save"):
         spec[key] = [*spec.get(key, []), *own.get(key, [])]
     spec["tools"] = {**spec.get("tools", {}), **own.get("tools", {})}
     spec["words"] = {**spec.get("words", {}), **own.get("words", {})}
@@ -10748,7 +10773,10 @@ def chrome_hosting(spec: Any, page: str = "", views: dict[str, str] | None = Non
         spec["replaces"] = ",".join(filter(None, (spec.get("replaces", ""), own["replaces"])))
     found = {name: rows for name, rows in ((name, chrome_rows_of(document)) for name, document in (views or {}).items()) if rows}
     if found:
-        spec["views"] = {**spec.get("views", {}), **{name: {k: v for k, v in rows.items() if k != "tools"} for name, rows in found.items()}}
+        # a view has no emoji of its own, but the formats of its 💾 are rows of the host's 💾 while it shows
+        spec["views"] = {**spec.get("views", {}), **{name: {**{k: v for k, v in rows.items() if k != "tools"},
+                                                        "save": [*rows.get("save", []), *_chrome_save_links(rows.get("tools", {}))]}
+                                                 for name, rows in found.items()}}
     return {k: v for k, v in spec.items() if v not in ({}, [], "")}
 
 
@@ -10951,8 +10979,8 @@ def _chrome_spell_html(spell: dict[str, Any]) -> str:
 
 
 def chrome_html(spec: Any = None) -> str:
-    """🧰 The chrome as one ``<div>`` (the page's own ``<header>`` stays the page's): the board, then 🏠, the page's header emoji, ⭐
-    and ⚙️; the side holds ☰, the page's side emoji and ⋯. ``component_parts("chrome", spec)`` gives it with chrome.css and
+    """🧰 The chrome as one ``<div>`` (the page's own ``<header>`` stays the page's): the board, then 🏠, the page's header emoji, 💾
+    (this page as a file: ``_chrome_save_html``), ⭐ and ⚙️; the side holds ☰, the page's side emoji and ⋯. ``component_parts("chrome", spec)`` gives it with chrome.css and
     chrome.js (``bindChrome()``); ``add_part(page, parts, at="top", scope=".ui-chrome")`` puts it on a built page.
 
     Without JavaScript the board scrolls (one lap in 24 s; the script sets the lap by its length), 🏠 and the link emoji lead, and a ☰
@@ -10972,11 +11000,12 @@ def chrome_html(spec: Any = None) -> str:
                 "".join(f'<option value="{name}">{marks.get(name, "🎨")} {name}</option>' for name in (*THEMES, *CANDIDATE_THEMES)) +
                 '</select></label>' + _chrome_rows_html(chrome["settings"]) + (_chrome_spell_html(chrome["spell"]) if chrome["spell"] else ""))
     head = ((f'<a class="ui-world-home" href="{escape(chrome["home"], quote=True)}" {_chrome_said("home")}>🏠</a>' if chrome["home"] else "") +
-            "".join(_chrome_tool(e, t, chrome["id"]) for e, t in tools.items() if t["slot"] == "head") +
+            "".join(_chrome_tool(e, t, chrome["id"]) for e, t in tools.items() if t["slot"] == "head" and not (e == "💾" and "links" in t)) +
+            _chrome_menu("save", "💾", _chrome_said("save"), _chrome_save_html([*chrome["save"], *_chrome_save_links(tools)], chrome["spell"]), hidden=True) +
             _chrome_menu("favorites", "⭐", _chrome_said("favorites"), '<p class="ui-world-empty" aria-hidden="true">☆</p><ul class="ui-world-rows ui-world-favs"></ul>', hidden=True) +
             _chrome_menu("settings", "⚙️", _chrome_said("settings"), settings, hidden=True))
     side = (_chrome_menu("spots", "☰", _chrome_said("places"), f'<ul class="ui-world-rows ui-world-spots">{rows}</ul>', hidden=not rows) +
-            "".join(_chrome_tool(e, t, chrome["id"]) for e, t in tools.items() if t["slot"] == "side") +
+            "".join(_chrome_tool(e, t, chrome["id"]) for e, t in tools.items() if t["slot"] == "side" and not (e == "💾" and "links" in t)) +
             _chrome_menu("more", "⋯", _chrome_said("screen"), move + _chrome_rows_html(chrome["screen"]), hidden=True))
     shown = ""
     if board:
@@ -10998,7 +11027,8 @@ def chrome_html(spec: Any = None) -> str:
     auto = (f'<template data-chrome-auto="[data-ui-labels-switch]"><div data-chrome-slot="more">'
             f'{_chrome_rows_html([{"label": "💻 To textual ⇄ 📱 To iconic", "key": "labels"}])}</div></template>')
     views = "".join(f'<template data-chrome-view="{name}"{hides(view["replaces"])}><div data-chrome-slot="settings">{_chrome_rows_html(view["settings"])}</div>'
-                    f'<div data-chrome-slot="more">{_chrome_rows_html(view["screen"])}</div></template>' for name, view in chrome["views"].items())
+                    f'<div data-chrome-slot="more">{_chrome_rows_html(view["screen"])}</div>'
+                    f'<div data-chrome-slot="save">{_chrome_rows_html(view["save"])}</div></template>' for name, view in chrome["views"].items())
     return (f'<div class="ui-chrome ui-world-head" id="{chrome["id"]}-chrome" data-ui-chrome lang="{chrome["lang"]}"{words}{hides(chrome["replaces"])}>{shown}'
             f'<nav class="ui-world-tools">{head}</nav><div class="ui-world-side">{side}</div>{views}{auto}</div>')
 
@@ -22374,6 +22404,8 @@ _CSS["chrome.css"] = (
     ":where(.ui-chrome) .ui-world-panel{position:absolute;top:8px;right:72px;width:min(320px,calc(100% - 88px));max-height:calc(100% - 16px);overflow:auto;box-sizing:border-box;padding:16px;border:1px solid var(--ui-border);background:var(--ui-panel);color:var(--ui-fg);border-radius:var(--ui-radius);box-shadow:0 8px 24px rgb(0 0 0 / .25)}"
     ":where(.ui-chrome) .ui-world-panel h3{margin:0 0 8px}:where(.ui-chrome) .ui-world-panel button{min-height:40px}:where(.ui-chrome) .ui-world-rows{list-style:none;margin:0;padding:0}"
     ":where(.ui-chrome) .ui-world-rows a{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 8px;color:inherit;text-decoration:none;border-radius:var(--ui-radius)}"
+    ":where(.ui-chrome) .ui-chrome-load{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 8px;cursor:pointer;border-radius:var(--ui-radius)}"
+    ":where(.ui-chrome) .ui-chrome-load:hover,:where(.ui-chrome) .ui-chrome-load:focus-within{background:var(--ui-bg)}:where(.ui-chrome) [data-save-said]{display:block}"
     ":where(.ui-chrome) .ui-world-rows a:hover,:where(.ui-chrome) .ui-world-rows a:focus-visible{background:var(--ui-bg)}:where(.ui-chrome) .ui-world-arrow{flex:none;width:2em;text-align:center}"
     "@media(prefers-reduced-motion:reduce){:where(.ui-chrome) .ui-world *{transition:none!important}:where(.ui-chrome) .ui-actor,:where(.ui-chrome) .ui-board-run{animation-play-state:paused!important}}"
     ".ui-chrome{position:relative;z-index:32;margin:0;padding:0;gap:0;font-family:var(--ui-font);font-size:1rem;line-height:1.5;color:var(--ui-fg);text-align:left}"
@@ -22492,6 +22524,46 @@ _JS["chrome.js"] = (shell_js() +
 // ☰ is this page — on a screen of views, the view that shows: itself (📍), its sections (the h2 of <main>) and the rows it gave, each with a ☆. ⭐ lists the starred places of
 // every page sharing the chrome's id (a place is its path and fragment on this site), so they follow you from tool to tool, as 🌐
 // does. ⏯️ stops the board; ⋯ moves this screen to its top, end or nearest overflowing scroll_html region. Nothing else is kept or sent.
+/** 📝 What an element shows, as Markdown: headings, paragraphs, lists, tables (GFM), quotes, code (a fence, with its language when the
+ block says one), links and images by their address, native math by its text, a figure, canvas or player by its label. What is hidden,
+ a script, a style, a template, a shut dialog and the site's own chrome and foot are left out; a form field gives its value. */
+export function pageMarkdown(root){if(!root)return'';
+ const skip='script,style,template,noscript,[hidden],[aria-hidden="true"],dialog:not([open]),[data-ui-chrome],.ui-door-foot,.ui-chrome',
+  abs=u=>{try{return new URL(u,root.baseURI||location.href).href}catch{return u}},clean=t=>t.replace(/\s+/g,' '),
+  label=n=>(n.getAttribute('aria-label')||n.getAttribute('title')||n.getAttribute('alt')||'').trim(),
+  kids=(n,f)=>[...n.childNodes].map(f).join(''),
+  inline=n=>{if(n.nodeType===3)return clean(n.nodeValue).replace(/([\\`*_\[\]])/g,'\\$1');if(n.nodeType!==1||n.matches(skip))return'';
+   const t=n.localName,x=()=>kids(n,inline).trim();
+   if(t==='br')return'  \n';if(t==='strong'||t==='b'){const v=x();return v?'**'+v+'**':''}if(t==='em'||t==='i'){const v=x();return v?'*'+v+'*':''}
+   if(t==='code'||t==='kbd'||t==='samp')return'`'+n.textContent.replace(/`/g,'ˋ')+'`';
+   if(t==='a'){const v=x()||label(n),h=n.getAttribute('href');return!h||h==='#'||/^javascript:/i.test(h)?v:'['+v+']('+abs(h)+')'}
+   if(t==='img'){const src=n.getAttribute('src')||'';return'!['+label(n)+']('+(/^data:/i.test(src)?'':abs(src))+')'}
+   if(t==='math')return'`'+clean(n.textContent).trim()+'`';
+   if(t==='svg'||t==='canvas'||t==='video'||t==='audio'||t==='iframe'){const v=label(n);return v?'['+v+']':''}
+   if(t==='input'){return n.type==='checkbox'||n.type==='radio'?(n.checked?'[x]':'[ ]'):n.type==='hidden'||n.type==='file'||n.type==='password'?'':clean(n.value)}
+   if(t==='select')return clean(n.selectedOptions[0]?.textContent||'');if(t==='textarea')return clean(n.value);
+   return kids(n,inline)},
+  cell=n=>kids(n,inline).trim().replace(/\|/g,'\\|').replace(/\n/g,' ')||' ',
+  table=n=>{const rows=[...n.querySelectorAll('tr')].filter(r=>r.closest('table')===n).map(r=>[...r.children].map(cell));if(!rows.length)return'';
+   const width=Math.max(...rows.map(r=>r.length)),line=r=>'| '+[...r,...Array(width-r.length).fill(' ')].join(' | ')+' |';
+   return[line(rows[0]),line(Array(width).fill('---')),...rows.slice(1).map(line)].join('\n')+'\n\n'},
+  list=(n,depth)=>[...n.children].filter(li=>li.localName==='li'&&!li.matches(skip)).map((li,i)=>{
+    const own=[...li.childNodes].filter(c=>!(c.nodeType===1&&(c.localName==='ul'||c.localName==='ol'))).map(inline).join('').trim(),
+     nested=[...li.children].filter(c=>c.localName==='ul'||c.localName==='ol').map(c=>list(c,depth+1)).join('');
+    return'  '.repeat(depth)+(n.localName==='ol'?(i+1)+'. ':'- ')+own+'\n'+nested}).join(''),
+  block=n=>{if(n.nodeType===3){const v=clean(n.nodeValue).trim();return v?inline(n).trim()+'\n\n':''}if(n.nodeType!==1||n.matches(skip))return'';
+   const t=n.localName,h=/^h([1-6])$/.exec(t);
+   if(h){const v=kids(n,inline).trim();return v?'#'.repeat(Number(h[1]))+' '+v+'\n\n':''}
+   if(t==='p'||t==='summary'||t==='figcaption'||t==='label'||t==='button'||t==='output'){const v=kids(n,inline).trim();return v?(t==='summary'?'**'+v+'**':v)+'\n\n':''}
+   if(t==='ul'||t==='ol'){const v=list(n,0);return v?v+'\n':''}if(t==='table')return table(n);if(t==='hr')return'---\n\n';
+   if(t==='pre'){const lang=/(?:^|\s)language-([\w+-]+)/.exec((n.querySelector('code')||n).className||'')?.[1]||'',v=n.textContent.replace(/\n$/,'');
+    const fence='`'.repeat(Math.max(3,...(v.match(/`+/g)||[]).map(m=>m.length+1)));return fence+lang+'\n'+v+'\n'+fence+'\n\n'}
+   if(t==='blockquote'){const v=kids(n,block).trim();return v?v.split('\n').map(l=>'> '+l).join('\n')+'\n\n':''}
+   if(t==='math'||t==='img'||t==='svg'||t==='canvas'||t==='video'||t==='audio'||t==='iframe'||t==='input'||t==='select'||t==='textarea'||t==='a'||t==='span'||t==='strong'||t==='em'||t==='code'||t==='b'||t==='i'){const v=inline(n).trim();return v?v+'\n\n':''}
+   const flow=[...n.childNodes].some(c=>c.nodeType===3&&c.nodeValue.trim());
+   if(flow&&![...n.children].some(c=>/^(?:h[1-6]|p|ul|ol|table|pre|blockquote|div|section|article|details|figure|form|fieldset|header|footer|main|nav|aside|hr|dl)$/.test(c.localName))){const v=kids(n,inline).trim();return v?v+'\n\n':''}
+   return kids(n,block)};
+ return block(root).replace(/\n{3,}/g,'\n\n').trim()}
 export function bindChrome(root=document){return[...root.querySelectorAll('[data-ui-chrome]')].map(el=>{if(el.hasAttribute('data-js'))return el;el.dataset.js='';
  const shut=bindMenus(el),[load,save]=stored('ui-chrome:'+el.id),kept=load(),sel=el.querySelector('[data-lang]'),page=p=>p.replace(/index\.html$/,'');let lang=el.lang;
  if(el.dataset.words)addWords(JSON.parse(el.dataset.words),true);   // 🌐 the site's own names
@@ -22548,6 +22620,39 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
    to.dispatchEvent(new win.CustomEvent('ui-chrome-action',{bubbles:true,detail}))};
  document.addEventListener('ui-chrome-view',e=>host(e.detail?.name,e.detail?.root));
  el.querySelector('[data-ui-theme-switch]')?.addEventListener('change',tint);
+ // 💾 This page as a file, made here and sent nowhere: 📝 what the view shows as Markdown (pageMarkdown), 🌐 the page itself as HTML,
+ // 🧾 both the Markdown and what the site keeps in this browser (only the spell's registered keys) as JSON, which 📂 takes back.
+ // With a spell, the Markdown and the JSON carry the spell too. A row the page declared with the same key stands in for the chrome's.
+ const saving=el.querySelector('[data-menu="save"]');
+ if(saving){const held=JSON.parse(el.querySelector('[data-spell-config]')?.dataset.spellConfig||'null'),said=saving.querySelector('[data-save-said]'),
+   tell=t=>{said.textContent=t},name=()=>(document.title||'page').replace(/[\\/:*?"<>|\u0000-\u001f\s]+/g,' ').trim().slice(0,80)||'page',
+   shown=()=>view&&view!==document?(view.body||view):(document.querySelector('main')||document.body),
+   out=(ext,text,type)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name()+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);tell('💾 '+a.download)},
+   state=()=>held?{scope:held.scope,'📜':Object.fromEntries(held.keys.map(k=>[k,keeper(k)[0]()]).filter(([,v])=>v!==null))}:null,
+   page=async()=>{const st=state(),spell=st?await saveText({'📜':st['📜'],scope:st.scope},4096):null;
+    return{schema:'pswb-page-save/1',title:document.title,url:location.href,lang:document.documentElement.lang||lang,saved:new Date().toISOString(),markdown:pageMarkdown(shown()),state:st,spell}};
+  const stand=()=>{for(const a of saving.querySelectorAll('[data-save]'))a.parentElement.hidden=!!saving.querySelector('[data-chrome-action="'+a.dataset.save+'"]')};
+  document.addEventListener('ui-chrome-view',stand);stand();
+  saving.addEventListener('click',async e=>{const a=e.target.closest('[data-save]');if(!a)return;e.preventDefault();tell('');
+   try{const kind=a.dataset.save;
+    if(kind==='html'){saving.open=false;   // as it reads now, with the address its links start from; written as text, so nothing is loaded again
+     const base='<base href="'+location.href.replace(/&/g,'&amp;').replace(/"/g,'&quot;')+'">';
+     out('html','<!doctype html>\n'+document.documentElement.outerHTML.replace(/<head(\s[^>]*)?>/i,m=>m+base),'text/html');return}
+    const made=await page();
+    if(kind==='json'){out('json',JSON.stringify(made,null,1),'application/json');return}
+    out('md','# '+made.title+'\n\n> '+made.url+' · '+made.saved+'\n\n'+made.markdown+(made.spell?'\n\n---\n\n📜 '+chromeWord(lang,'spell')+'\n\n```\n'+made.spell+'\n```\n':'\n'),'text/markdown')
+   }catch{tell('💾 ⚠️')}});
+  saving.querySelector('[data-save-load]')?.addEventListener('change',async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;tell('');
+   try{const got=JSON.parse(await file.text()),st=got&&got.schema==='pswb-page-save/1'?got.state:null,values=st&&st['📜'];
+    if(!held||!st||st.scope!==held.scope||!values||typeof values!=='object'||Array.isArray(values))throw new Error('not a save of this site');
+    const entries=Object.entries(values);
+    if(entries.some(([key,value])=>!held.keys.includes(key)||typeof value!=='string'))throw new Error('unregistered saved data');
+    const slots=entries.map(([key,value])=>[keeper(key),value]),old=slots.map(([[read]])=>read());let done=0;
+    for(const [[,write],value] of slots){if(!write(value))break;done++}
+    if(done===slots.length){location.reload();return}
+    slots.slice(0,done).forEach(([[,write]],i)=>{write(null);if(old[i]!==null)write(old[i])});   // 📂 all of it or none of it
+    tell('📂 ⚠️ '+chromeWord(lang,'spell-failed'))
+   }catch{tell('📂 ⚠️ '+chromeWord(lang,'spell-wrong'))}})}
  hide(document,el.dataset.replaces);host(null,document);   // the page itself is the view until a screen names one
  // ↔️ Only offer a shortcut to a rendered, overflowing scroll_html region of the current view.
  // The actual horizontal movement, arrows and keyboard controls remain owned by scroll.js.
