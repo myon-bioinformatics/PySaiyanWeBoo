@@ -2060,20 +2060,25 @@ def encode_gif(shots, *, width=None, tail_ms=1500, min_ms=20, max_ms=2000, order
     from PIL import Image
     hold = len(shots) - 1                                       # the turnaround (or the end) in every order
     shots = [shots[i] for i in gif_frame_order(len(shots), order)]
-    frames = [Image.open(io.BytesIO(png)).convert("RGB") for _, png in shots]
-    if width and width != frames[0].width:
-        frames = [f.resize((width, round(f.height * width / f.width)), Image.Resampling.LANCZOS) for f in frames]
-    sample = frames[::max(1, len(frames) // 16)]                # the palette comes from frames across the whole scene
+    # Reuse only byte-identical immutable PNGs in this call; keep every occurrence for palette sampling and timing.
+    keys = [png if type(png) is bytes else i for i, (_, png) in enumerate(shots)]
+    frames = {}
+    for key, (_, png) in zip(keys, shots):
+        if key not in frames:
+            frames[key] = Image.open(io.BytesIO(png)).convert("RGB")
+    if width and width != frames[keys[0]].width:
+        frames = {key: f.resize((width, round(f.height * width / f.width)), Image.Resampling.LANCZOS) for key, f in frames.items()}
+    sample = [frames[key] for key in keys[::max(1, len(keys) // 16)]]
     sheet = Image.new("RGB", (sample[0].width, sample[0].height * len(sample)))
     for i, frame in enumerate(sample):
         sheet.paste(frame, (0, i * frame.height))
     palette = sheet.quantize(colors=255)                        # one slot stays free for Pillow's "unchanged pixel" transparency
-    encoded = [f.quantize(palette=palette, dither=Image.Dither.NONE) for f in frames]
+    encoded = {key: f.quantize(palette=palette, dither=Image.Dither.NONE) for key, f in frames.items()}
     times = [t for t, _ in shots]
     delays = [min(max_ms, max(min_ms, round(abs(b - a) * 100) * 10)) for a, b in zip(times, times[1:] + times[:1])]
     delays[hold] = tail_ms
     out = io.BytesIO()
-    encoded[0].save(out, format="GIF", save_all=True, append_images=encoded[1:], duration=delays, loop=0, optimize=True)
+    encoded[keys[0]].save(out, format="GIF", save_all=True, append_images=[encoded[key] for key in keys[1:]], duration=delays, loop=0, optimize=True)
     return out.getvalue()
 
 
