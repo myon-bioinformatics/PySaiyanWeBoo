@@ -237,8 +237,8 @@ class HostedModulesBrowserTests(unittest.TestCase):
                                     return observe_svg_text(text, background_selector="#paint",
                                         background_kind="svg_rect", minimum_css_px=12,
                                         minimum_contrast=4.5)
-                                def layout():
-                                    return layout_checkpoint(page, selectors, targets=[], duration_ms=64)
+                                def layout(selected=selectors):
+                                    return layout_checkpoint(page, selected, targets=[], duration_ms=64)
                                 paint, layout = Mock(wraps=paint), Mock(wraps=layout)
                                 baseline = case["baseline"] = {"paint": paint(), "layout": layout()}
                                 snapshot = json.dumps(baseline, sort_keys=True)
@@ -310,6 +310,46 @@ class HostedModulesBrowserTests(unittest.TestCase):
                                 self.assertEqual((paint.call_count, layout.call_count), (5, 4))
                                 case["observation_calls"] = {"paint": paint.call_count,
                                                              "layout": layout.call_count}
+
+                                if width == 320 and theme == "modern":
+                                    # One independent identifier-only mutation. The stage
+                                    # and rendered labels do not change; selectors are
+                                    # explicitly rebound, not recovered from observations.
+                                    renamed = ["#relocated-label-a", "#relocated-label-b"]
+                                    nodes = (first, second)
+                                    for node, selector in zip(nodes, renamed, strict=True):
+                                        node.evaluate("(e, name) => e.id = name", selector[1:])
+                                    try:
+                                        mutation = case["identifier_mutation"] = {
+                                            "paint": paint(),
+                                            "layout": layout(renamed),
+                                            "stale": layout(),
+                                        }
+                                        self.assertEqual(mutation["paint"]["status"], "pass", mutation)
+                                        self.assertEqual(
+                                            [item["label"] for item in mutation["paint"]["items"]], labels)
+                                        for before, after in zip(case["restored"]["paint"]["items"],
+                                                                 mutation["paint"]["items"], strict=True):
+                                            for key in ("font_css_px", "contrast_ratio"):
+                                                self.assertAlmostEqual(before[key], after[key], delta=.01)
+                                        self.assertTrue(evaluate_layout_checkpoint(mutation["layout"])["ok"])
+                                        self.assertEqual(mutation["stale"]["unmatched"],
+                                            [{"selector": selector, "count": 0} for selector in selectors])
+                                        self.assertFalse(evaluate_layout_checkpoint(mutation["stale"])["ok"])
+                                        self.assertFalse(evaluate_layout_checkpoint(
+                                            mutation["stale"], allow_overlap=True)["ok"])
+                                    finally:
+                                        for selector, original_selector in zip(renamed, selectors, strict=True):
+                                            page.locator(selector).evaluate(
+                                                "(e, name) => e.id = name", original_selector[1:])
+                                    self.assertEqual(page.locator(".ui-stage svg").evaluate("e => e.outerHTML"),
+                                                     original)
+                                    mutation["additional_observations"] = {
+                                        "paint": paint.call_count - case["observation_calls"]["paint"],
+                                        "layout": layout.call_count - case["observation_calls"]["layout"],
+                                    }
+                                    self.assertEqual(mutation["additional_observations"], {"paint": 1, "layout": 2})
+                                    mutation["restored"] = True
                             finally:
                                 page.close()
             # unittest subTest failures are collected instead of propagating:
@@ -320,6 +360,8 @@ class HostedModulesBrowserTests(unittest.TestCase):
                 c.get("contrast", {}).get("status") == "fail" and
                 c.get("contrast_relaxed", {}).get("status") == "pass" and
                 c.get("observation_calls") == {"paint": 5, "layout": 4}
+                and (c.get("identifier_mutation", {}).get("restored") is True
+                     if c["width"] == 320 and c["theme"] == "modern" else True)
                 for c in evidence["cases"])
         finally:
             output.write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n",
