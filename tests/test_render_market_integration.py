@@ -101,15 +101,22 @@ def generate(body, theme="modern"):
 
 def small_observation(case):
     page, base, manifest = case
-    result = bp.assets.observe(page, base + "index.html", declared_urls=manifest, max_records=1)
+    combined = bp.observe_resources(page, base + "index.html", declared_urls=manifest, max_records=1)
+    result, references = combined["assets"], combined["references"]
+    assert result["source_sha256"] == references["source_sha256"] == digest(page.encode("utf-8"))
     assert result["references"] == 3 and result["omitted_records"] == 2 and not result["complete"]
-    return [result["counts"], result["unreferenced_declared_count"]]
+    assert references["references"] == 2 and references["omitted_records"] == 1 and not references["complete"]
+    assert references["records"][0]["target"] == "asset-heading"
+    return [result["counts"], result["unreferenced_declared_count"], references["counts"]]
 
 cases = []
 base, moved = "https://example.test/original/", "https://example.test/relocated/"
 names = ("style.css", "image.png", "app.mjs")
 for theme in ("modern", "github-like"):
-    page = generate('<main><img src="image.png#fragment"></main>', theme)
+    page = generate('<main><h1 id="asset-heading">Asset observation</h1>'
+                    '<button aria-describedby="asset-heading">Resolved</button>'
+                    '<button aria-controls="missing-panel">Missing target</button>'
+                    '<img src="image.png#fragment"></main>', theme)
     inventory = [base + name for name in names]
     for name, target, manifest, expected in (
         ("declared", base, inventory, [{"declared": 3}, 0]),
@@ -118,7 +125,8 @@ for theme in ("modern", "github-like"):
         ("absent", base, None, [{"unverified_inventory": 3}, None]),
         ("empty", base, [], [{"not_declared": 3}, 0]),
     ):
-        cases.append({"name": theme + "-" + name, "value": (page, target, manifest), "expected": expected})
+        cases.append({"name": theme + "-" + name, "value": (page, target, manifest),
+                      "expected": [*expected, {"resolved": 1, "missing": 1}]})
 receipt = xprobe.run_cases(small_observation, cases)
 assert len(receipt["results"]) == len(cases) and receipt["passed"], receipt
 
