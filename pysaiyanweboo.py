@@ -7931,7 +7931,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "sheet": {"html": "sheet_html", "css": ("shared.css", "sheet.css",), "js": ("sheet.js",)},
     "confirm": {"html": "confirm_html", "css": ("shared.css", "sheet.css", "confirm.css"), "js": ("sheet.js", "confirm.js")},
     "tabs": {"html": "tabs_html", "css": ("tabs_css",), "js": ()},
-    "chrome": {"html": "chrome_html", "css": ("chrome.css",), "js": ("chrome.js", "office.js"), "mount": "bindOffice();bindChrome();"},
+    "chrome": {"html": "chrome_html", "css": ("chrome.css",), "js": ("chrome.js",), "mount": "bindChrome();"},
     "views": {"html": "views_html", "css": ("views_css",), "js": ("views.js",)},   # views.js binds the page when it loads
     "playground": {"html": "playground_html", "title": "Counter Playground", "css": ("shared.css", "playground.css",), "js": ("playground.js",)},
     "bubble": {"html": "bubble_html", "css": ("bubble.css",), "js": ()},
@@ -10646,6 +10646,8 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
     ``screen``  rows the page adds to ⋯ (up to 8): what belongs to this screen but not to its main buttons, such as a temporary shelf
     ``save``    rows the page adds to 💾 (up to 16): formats of its own (``{"label": "🎼 MIDI", "key": "midi"}``), after the chrome's
                 📝 Markdown, 🌐 HTML and 🧾 JSON. A key named ``markdown``, ``html`` or ``json`` stands in for the chrome's row.
+                Such a row hears what is shown with its key: ``detail.title``, ``detail.markdown`` and ``detail.blocks``
+                (``markdown_blocks``), so the page or its host only has to write its format.
                 A 💾 among ``tools`` that lists ``links`` is the same thing, said the older way: its rows join here
     ``spell``   opt-in ``{"scope": "project-id", "keys": ["one-exact-key", …]}``; only these keys are exported and restored.
     ``replaces`` ``"#id,#id"``: the page's own controls these rows stand in for, hidden once the script runs (without it they stay)
@@ -10741,20 +10743,70 @@ def chrome_rows_script(rows: dict[str, Any]) -> str:
     return '<script type="application/json" id="ui-chrome-rows">' + json.dumps(rows, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c") + "</script>"
 
 
+def markdown_blocks(text: str) -> list[dict[str, Any]]:
+    """🧱 The Markdown 💾 writes (``pageMarkdown``), read back into blocks of plain words, for a format that is not Markdown:
+    ``heading`` (``level``), ``text``, ``quote``, ``item`` (``depth``, ``mark``: ``•`` or ``1.``), ``table`` (``rows`` of cells),
+    ``code`` (``lang``, its lines as written) and ``rule``. A link reads ``words (address)``, a picture its words, and the marks of
+    bold, emphasis, code and escaping are taken off. It reads what that writer makes, not all of Markdown: anything else is a
+    paragraph. A 💾 row hears these blocks (``ui-chrome-action``'s ``detail.blocks``); what file they become is its owner's to say
+    (a Word, an Excel or a PowerPoint file is Ironmate's: ``ironlib.page_ooxml``)."""
+    if not isinstance(text, str):
+        raise ValueError("markdown is text")
+
+    def words(line: str) -> str:
+        line = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", line)
+        line = re.sub(r"\[([^\]]*)\]\(([^)]*)\)", r"\1 (\2)", line)
+        line = re.sub(r"`([^`]*)`", r"\1", line)
+        return re.sub(r"\\([\\`*_\[\]|])", r"\1", re.sub(r"(?<!\\)\*\*?", "", line))
+    lines, blocks, i = text.replace("\r\n", "\n").split("\n"), [], 0
+    while i < len(lines):
+        line = lines[i]
+        fence = re.fullmatch(r"(`{3,})([\w+-]*)", line)
+        if fence:
+            end = next((j for j in range(i + 1, len(lines)) if lines[j] == fence[1]), len(lines))
+            blocks.append({"kind": "code", "lang": fence[2], "text": "\n".join(lines[i + 1:end])})
+            i = end + 1
+            continue
+        heading, item = re.fullmatch(r"(#{1,6}) (.*)", line), re.fullmatch(r"( *)(- |\d+\. )(.*)", line)
+        if not line.strip():
+            i += 1
+        elif heading:
+            blocks.append({"kind": "heading", "level": len(heading[1]), "text": words(heading[2])})
+            i += 1
+        elif line == "---":
+            blocks.append({"kind": "rule"})
+            i += 1
+        elif item:
+            blocks.append({"kind": "item", "depth": min(len(item[1]) // 2, 8), "mark": "•" if item[2] == "- " else item[2].strip()[:8], "text": words(item[3])})
+            i += 1
+        elif line.startswith("| ") and line.endswith(" |"):
+            rows = []
+            while i < len(lines) and lines[i].startswith("| ") and lines[i].endswith(" |"):
+                rows.append([words(cell.strip()) for cell in re.split(r"(?<!\\)\|", lines[i][2:-2])])
+                i += 1
+            blocks.append({"kind": "table", "rows": [row for n, row in enumerate(rows) if n != 1 or any(cell != "---" for cell in row)]})
+        else:
+            quote, said = line.startswith(">"), []
+            while (i < len(lines) and lines[i].strip() and lines[i].startswith(">") == quote
+                   and not (said and re.fullmatch(r"(?:`{3,}[\w+-]*|#{1,6} .*|---| *(?:- |\d+\. ).*|\| .* \|)", lines[i]))):
+                said.append(re.sub(r"^> ?", "", lines[i]) if quote else lines[i])
+                i += 1
+            blocks.append({"kind": "quote" if quote else "text", "text": "\n".join(words(re.sub(r"  $", "", part)) for part in said)})
+    return blocks
+
+
 def _chrome_save_links(tools: dict[str, Any]) -> list[dict[str, Any]]:
     """The rows of a page's own 💾 (a tool that lists ``links``): they belong to the chrome's 💾."""
     return list(tools.get("💾", {}).get("links", []))
 
 
 def _chrome_save_html(rows: list[dict[str, Any]], spell: Any) -> str:
-    """💾 This page as a file, on every page: 📝 Markdown (what is shown), 🌐 HTML (the page itself), 🧾 JSON (what is shown and
-    what the page keeps in this browser, the registered keys of ``spell``) and 📄 Word, 📊 Excel, 📽 PowerPoint (what is shown, as
-    ``office_files`` writes it; office.js makes the file), then the page's own formats. A site with a ``spell`` also gets the spell
-    written into every one of them but the HTML, and 📂 takes a saved JSON back. Nothing is sent anywhere."""
+    """💾 This page as a file, on every page: 📝 Markdown (what is shown), 🌐 HTML (the page itself) and 🧾 JSON (what is shown and
+    what the page keeps in this browser, the registered keys of ``spell``), then the page's own formats. A site with a ``spell``
+    also gets the spell written into the Markdown and JSON, and 📂 takes a saved JSON back. Nothing is sent anywhere."""
     own = {row.get("key") for row in rows}
     formats = "".join(f'<li><a href="#" role="button" data-save="{key}">{label}</a></li>'
-                      for key, label in (("markdown", "📝 Markdown"), ("html", "🌐 HTML"), ("json", "🧾 JSON"), ("docx", "📄 Word"), ("xlsx", "📊 Excel"),
-                                         ("pptx", "📽 PowerPoint")) if key not in own)
+                      for key, label in (("markdown", "📝 Markdown"), ("html", "🌐 HTML"), ("json", "🧾 JSON")) if key not in own)
     load = (f'<li><label class="ui-chrome-load">📂 JSON<input type="file" accept=".json,application/json" data-save-load hidden '
             f'{_chrome_said("save-load")}></label></li>') if spell and "json" not in own else ""
     return (f'<ul class="ui-world-rows" data-save-rows>{formats}{load}</ul>{_chrome_rows_html(rows)}'
@@ -21850,243 +21902,6 @@ def slide_deck_pptx(deck: Any, shell: dict[str, str], image_for_layer: Any = Non
                                  f"<Slides>{len(deck['slides'])}</Slides><Notes>0</Notes><HiddenSlides>0</HiddenSlides></Properties>")
     return {"data": zip_stored(files), "native": native, "images": images, "slides": len(deck["slides"])}
 
-
-# 📄📊📽 💾 as an Office file, the second writer set apart here (the first is the studio's deck above): the Markdown the header
-# saves (pageMarkdown) read back into blocks, then written as the parts of a DOCX, an XLSX or a PPTX and packed with zip_stored.
-# The header is on every page of every site, and the file is made in the page, so this one brings its own small shell. Plain
-# packages (no macro, no link to anything outside the file), Meiryo. office.js is the same reader and the same writers in the
-# page; the parts agree character for character.
-_OFFICE_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-_OFFICE_HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-_OFFICE_PARTS: dict[str, Any] = {
-    "types": {"docx": [("/word/document.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"),
-                       ("/word/styles.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml")],
-              "xlsx": [("/xl/workbook.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"),
-                       ("/xl/styles.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml")],
-              "pptx": [("/ppt/presentation.xml", "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"),
-                       ("/ppt/slideMasters/slideMaster1.xml", "application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"),
-                       ("/ppt/slideLayouts/slideLayout1.xml", "application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"),
-                       ("/ppt/theme/theme1.xml", "application/vnd.openxmlformats-officedocument.theme+xml")]},
-    "main": {"docx": "word/document.xml", "xlsx": "xl/workbook.xml", "pptx": "ppt/presentation.xml"},
-    "sheet": "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml",
-    "slide": "application/vnd.openxmlformats-officedocument.presentationml.slide+xml",
-    "styles": ('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr>'
-               '<w:rFonts w:ascii="Meiryo" w:hAnsi="Meiryo" w:eastAsia="Meiryo" w:cs="Meiryo"/><w:sz w:val="21"/><w:szCs w:val="21"/><w:lang w:val="en-US" w:eastAsia="ja-JP"/>'
-               '</w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120"/></w:pPr></w:pPrDefault></w:docDefaults>'
-               '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>'
-               '<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/>'
-               '<w:pPr><w:spacing w:after="240"/></w:pPr><w:rPr><w:b/><w:sz w:val="48"/><w:szCs w:val="48"/></w:rPr></w:style>'
-               + "".join(f'<w:style w:type="paragraph" w:styleId="Heading{n}"><w:name w:val="heading {n}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/>'
-                         f'<w:pPr><w:keepNext/><w:spacing w:before="240" w:after="120"/><w:outlineLvl w:val="{n - 1}"/></w:pPr>'
-                         f'<w:rPr><w:b/><w:sz w:val="{size}"/><w:szCs w:val="{size}"/></w:rPr></w:style>' for n, size in enumerate((36, 32, 28, 24, 22, 21), 1))
-               + '</w:styles>'),
-    "cells": ('<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="1"><font><sz val="11"/><name val="Meiryo"/></font></fonts>'
-              '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>'
-              '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-              '<cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs></styleSheet>'),
-    "master": ('<p:sldMaster xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="' + _OFFICE_REL + '" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
-               '<p:cSld><p:bg><p:bgRef idx="1001"><a:schemeClr val="bg1"/></p:bgRef></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'
-               '<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr></p:spTree></p:cSld>'
-               '<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>'
-               '<p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst>'
-               '<p:txStyles><p:titleStyle><a:lvl1pPr><a:defRPr sz="3200" b="1"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill><a:latin typeface="Meiryo"/><a:ea typeface="Meiryo"/></a:defRPr></a:lvl1pPr></p:titleStyle>'
-               '<p:bodyStyle><a:lvl1pPr><a:defRPr sz="1800"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill><a:latin typeface="Meiryo"/><a:ea typeface="Meiryo"/></a:defRPr></a:lvl1pPr></p:bodyStyle>'
-               '<p:otherStyle><a:lvl1pPr><a:defRPr sz="1800"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill><a:latin typeface="Meiryo"/><a:ea typeface="Meiryo"/></a:defRPr></a:lvl1pPr></p:otherStyle></p:txStyles></p:sldMaster>'),
-    "layout": ('<p:sldLayout xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="' + _OFFICE_REL + '" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" type="blank" preserve="1">'
-               '<p:cSld name="Blank"><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'
-               '<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr></p:spTree></p:cSld>'
-               '<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>'),
-    "theme": ('<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="PSWB"><a:themeElements><a:clrScheme name="PSWB">'
-              '<a:dk1><a:srgbClr val="111111"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="1F2937"/></a:dk2><a:lt2><a:srgbClr val="F3F4F6"/></a:lt2>'
-              '<a:accent1><a:srgbClr val="0969DA"/></a:accent1><a:accent2><a:srgbClr val="1A7F37"/></a:accent2><a:accent3><a:srgbClr val="9A6700"/></a:accent3>'
-              '<a:accent4><a:srgbClr val="CF222E"/></a:accent4><a:accent5><a:srgbClr val="8250DF"/></a:accent5><a:accent6><a:srgbClr val="BF3989"/></a:accent6>'
-              '<a:hlink><a:srgbClr val="0969DA"/></a:hlink><a:folHlink><a:srgbClr val="8250DF"/></a:folHlink></a:clrScheme>'
-              '<a:fontScheme name="PSWB"><a:majorFont><a:latin typeface="Meiryo"/><a:ea typeface="Meiryo"/><a:cs typeface="Meiryo"/></a:majorFont>'
-              '<a:minorFont><a:latin typeface="Meiryo"/><a:ea typeface="Meiryo"/><a:cs typeface="Meiryo"/></a:minorFont></a:fontScheme>'
-              '<a:fmtScheme name="PSWB"><a:fillStyleLst>' + '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>' * 3 + '</a:fillStyleLst>'
-              '<a:lnStyleLst>' + '<a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:prstDash val="solid"/></a:ln>' * 3 + '</a:lnStyleLst>'
-              '<a:effectStyleLst>' + '<a:effectStyle><a:effectLst/></a:effectStyle>' * 3 + '</a:effectStyleLst>'
-              '<a:bgFillStyleLst>' + '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>' * 3 + '</a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>'),
-}
-
-
-def _office_words(text: str) -> str:
-    """One line of the Markdown 💾 writes, as plain words: a link as ``words (address)``, a picture as its words, and the marks of
-    bold, emphasis, code and escaping taken off."""
-    text = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", text)
-    text = re.sub(r"\[([^\]]*)\]\(([^)]*)\)", r"\1 (\2)", text)
-    text = re.sub(r"`([^`]*)`", r"\1", text)
-    text = re.sub(r"(?<!\\)\*\*?", "", text)
-    return re.sub(r"\\([\\`*_\[\]|])", r"\1", text)
-
-
-def markdown_blocks(text: str) -> list[dict[str, Any]]:
-    """The Markdown 💾 writes (``pageMarkdown``), as blocks of plain words: ``heading`` (``level``), ``text``, ``item`` (``depth``,
-    ``mark``: ``•`` or ``1.``), ``table`` (``rows`` of cells), ``code`` (``lang``, its lines as written), ``quote`` and ``rule``.
-    It reads what that writer makes, not all of Markdown: anything else is a paragraph."""
-    if not isinstance(text, str):
-        raise ValueError("markdown is text")
-    lines, blocks, i = text.replace("\r\n", "\n").split("\n"), [], 0
-    while i < len(lines):
-        line = lines[i]
-        fence = re.fullmatch(r"(`{3,})([\w+-]*)", line)
-        if fence:
-            end = next((j for j in range(i + 1, len(lines)) if lines[j] == fence[1]), len(lines))
-            blocks.append({"kind": "code", "lang": fence[2], "text": "\n".join(lines[i + 1:end])})
-            i = end + 1
-            continue
-        heading, item = re.fullmatch(r"(#{1,6}) (.*)", line), re.fullmatch(r"( *)(- |\d+\. )(.*)", line)
-        if not line.strip():
-            i += 1
-        elif heading:
-            blocks.append({"kind": "heading", "level": len(heading[1]), "text": _office_words(heading[2])})
-            i += 1
-        elif line == "---":
-            blocks.append({"kind": "rule"})
-            i += 1
-        elif item:
-            blocks.append({"kind": "item", "depth": len(item[1]) // 2, "mark": "•" if item[2] == "- " else item[2].strip(), "text": _office_words(item[3])})
-            i += 1
-        elif line.startswith("| ") and line.endswith(" |"):
-            rows = []
-            while i < len(lines) and lines[i].startswith("| ") and lines[i].endswith(" |"):
-                rows.append([_office_words(cell.strip()) for cell in re.split(r"(?<!\\)\|", lines[i][2:-2])])
-                i += 1
-            blocks.append({"kind": "table", "rows": [row for n, row in enumerate(rows) if n != 1 or any(cell != "---" for cell in row)]})
-        else:
-            quote, said = line.startswith(">"), []
-            while (i < len(lines) and lines[i].strip() and lines[i].startswith(">") == quote
-                   and not (said and re.fullmatch(r"(?:`{3,}[\w+-]*|#{1,6} .*|---| *(?:- |\d+\. ).*|\| .* \|)", lines[i]))):
-                said.append(re.sub(r"^> ?", "", lines[i]) if quote else lines[i])
-                i += 1
-            blocks.append({"kind": "quote" if quote else "text", "text": "\n".join(_office_words(re.sub(r"  $", "", part)) for part in said)})
-    return blocks
-
-
-def office_files(kind: str, markdown: str, title: str = "", saved: str = "2000-01-01T00:00:00Z") -> dict[str, str]:
-    """The parts of an Office file that says what ``markdown`` says, name to XML text: ``docx`` (a title, headings in Word's own
-    heading styles, paragraphs, list items, tables, code in a fixed-width face), ``xlsx`` (a first sheet with one block a row, and
-    every table on a sheet of its own; a cell that reads as a plain decimal number is a number) or ``pptx`` (a title slide, then a slide at each
-    heading of the first two levels, at most 60; a table is its rows as lines). ``saved`` is the time written into the file."""
-    if kind not in _OFFICE_PARTS["main"]:
-        raise ValueError("an office file is docx, xlsx or pptx")
-    if not isinstance(title, str) or not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z", str(saved)):
-        raise ValueError("title is text and saved is a UTC time such as 2000-01-01T00:00:00Z")
-    blocks, title, x = markdown_blocks(markdown), _xml_clean(title).strip()[:200] or "page", _xml_text
-    files, overrides = {}, list(_OFFICE_PARTS["types"][kind])
-    rels = lambda rows: (_OFFICE_HEAD + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-                         + "".join(f'<Relationship Id="rId{n}" Type="{kind_}" Target="{target}"/>' for n, (kind_, target) in enumerate(rows, 1)) + "</Relationships>")
-    if kind == "docx":
-        w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
-        run = lambda text, props="": "<w:r>" + (f"<w:rPr>{props}</w:rPr>" if props else "") + "<w:br/>".join(
-            f'<w:t xml:space="preserve">{x(part)}</w:t>' for part in text.split("\n")) + "</w:r>"
-        para = lambda text, ppr="", props="": "<w:p>" + (f"<w:pPr>{ppr}</w:pPr>" if ppr else "") + run(text, props) + "</w:p>"
-        mono = '<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:eastAsia="MS Gothic" w:cs="Consolas"/>'
-        body = [para(title, '<w:pStyle w:val="Title"/>')]
-        for b in blocks:
-            if b["kind"] == "heading":
-                body.append(para(b["text"], f'<w:pStyle w:val="Heading{b["level"]}"/>'))
-            elif b["kind"] == "item":
-                body.append(para(b["mark"] + " " + b["text"], f'<w:ind w:left="{360 * (b["depth"] + 1)}" w:hanging="360"/>'))
-            elif b["kind"] == "quote":
-                body.append(para(b["text"], '<w:ind w:left="720"/>', "<w:i/>"))
-            elif b["kind"] == "code":
-                body.append(para(b["text"], '<w:shd w:val="clear" w:color="auto" w:fill="F3F4F6"/>', mono))
-            elif b["kind"] == "rule":
-                body.append('<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="auto"/></w:pBdr></w:pPr></w:p>')
-            elif b["kind"] == "table":
-                edges = "".join(f'<w:{side} w:val="single" w:sz="4" w:space="0" w:color="auto"/>' for side in ("top", "left", "bottom", "right", "insideH", "insideV"))
-                width = max(len(row) for row in b["rows"])
-                body.append(f'<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>{edges}</w:tblBorders></w:tblPr><w:tblGrid>{"<w:gridCol/>" * width}</w:tblGrid>' + "".join(
-                    "<w:tr>" + "".join(f'<w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr>{para(cell, props="<w:b/>" if n == 0 else "")}</w:tc>'
-                                       for cell in [*row, *[""] * (width - len(row))]) + "</w:tr>" for n, row in enumerate(b["rows"])) + "</w:tbl>")
-            else:
-                body.append(para(b["text"]))
-        files["word/document.xml"] = (f'{_OFFICE_HEAD}<w:document {w}><w:body>{"".join(body)}'
-                                      '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>')
-        files["word/styles.xml"] = _OFFICE_HEAD + _OFFICE_PARTS["styles"]
-        files["word/_rels/document.xml.rels"] = rels([(_OFFICE_REL + "/styles", "styles.xml")])
-    elif kind == "xlsx":
-        def column(n: int) -> str:
-            name = ""
-            while n >= 0:
-                name, n = chr(65 + n % 26) + name, n // 26 - 1
-            return name
-
-        def sheet(rows: list[list[str]]) -> str:
-            cell = lambda ref, text: (f'<c r="{ref}"><v>{text}</v></c>' if re.fullmatch(r"-?(?:0|[1-9]\d{0,14})(?:\.\d{1,15})?", text)
-                                      else f'<c r="{ref}" t="inlineStr"><is><t xml:space="preserve">{x(text)}</t></is></c>')
-            return (f'{_OFFICE_HEAD}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' + "".join(
-                f'<row r="{r}">' + "".join(cell(column(c) + str(r), text) for c, text in enumerate(row) if text != "") + "</row>" for r, row in enumerate(rows, 1)) + "</sheetData></worksheet>")
-        tables = [b["rows"] for b in blocks if b["kind"] == "table"][:99]
-        seen, first = 0, [["title", title]]
-        for b in blocks:
-            if b["kind"] == "table":
-                seen += 1
-                first.append(["table", f"table {seen}" if seen <= len(tables) else ""])
-            else:
-                first.append([b["kind"] + (str(b["level"]) if b["kind"] == "heading" else ""),
-                              ("  " * b["depth"] + b["mark"] + " " if b["kind"] == "item" else "") + b.get("text", "")])
-        names = ["page", *(f"table {n}" for n in range(1, len(tables) + 1))]
-        for n, rows in enumerate([first, *tables], 1):
-            files[f"xl/worksheets/sheet{n}.xml"] = sheet(rows)
-            overrides.append((f"/xl/worksheets/sheet{n}.xml", _OFFICE_PARTS["sheet"]))
-        files["xl/workbook.xml"] = (f'{_OFFICE_HEAD}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="{_OFFICE_REL}"><sheets>'
-                                    + "".join(f'<sheet name="{name}" sheetId="{n}" r:id="rId{n}"/>' for n, name in enumerate(names, 1)) + "</sheets></workbook>")
-        files["xl/styles.xml"] = _OFFICE_HEAD + _OFFICE_PARTS["cells"]
-        files["xl/_rels/workbook.xml.rels"] = rels([*((_OFFICE_REL + "/worksheet", f"worksheets/sheet{n}.xml") for n in range(1, len(names) + 1)), (_OFFICE_REL + "/styles", "styles.xml")])
-    else:
-        slides: list[tuple[str, list[str]]] = [(title, [])]
-        for b in blocks:
-            if b["kind"] == "heading" and b["level"] <= 2:
-                slides.append((b["text"], []))
-            elif b["kind"] == "table":
-                slides[-1][1].extend(" | ".join(row) for row in b["rows"])
-            elif b["kind"] != "rule":
-                slides[-1][1].extend((("  " * b["depth"] + b["mark"] + " ") if b["kind"] == "item" and n == 0 else "") + part
-                                     for n, part in enumerate(b["text"].split("\n")))
-        slides = slides[:60]
-        ns = f'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="{_OFFICE_REL}" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"'
-        box = lambda ident, name, x0, y0, cx, cy, size, lines, bold="": (
-            f'<p:sp><p:nvSpPr><p:cNvPr id="{ident}" name="{name}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="{x0}" y="{y0}"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
-            '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0"><a:normAutofit/></a:bodyPr><a:lstStyle/>'
-            + "".join(f'<a:p><a:r><a:rPr lang="ja-JP" sz="{size}"{bold}><a:latin typeface="Meiryo"/><a:ea typeface="Meiryo"/></a:rPr><a:t>{x(line)}</a:t></a:r></a:p>' if line
-                      else f'<a:p><a:endParaRPr lang="ja-JP" sz="{size}"/></a:p>' for line in (lines or [""])) + "</p:txBody></p:sp>")
-        for n, (heading, lines) in enumerate(slides, 1):
-            files[f"ppt/slides/slide{n}.xml"] = (
-                f'{_OFFICE_HEAD}<p:sld {ns}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'
-                '<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>'
-                + box(2, "Title", 609600, 457200, 10972800, 1143000, 3200, [heading], ' b="1"') + box(3, "Body", 609600, 1752600, 10972800, 4648200, 1800, lines)
-                + '</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>')
-            files[f"ppt/slides/_rels/slide{n}.xml.rels"] = rels([(_OFFICE_REL + "/slideLayout", "../slideLayouts/slideLayout1.xml")])
-            overrides.append((f"/ppt/slides/slide{n}.xml", _OFFICE_PARTS["slide"]))
-        files["ppt/presentation.xml"] = (
-            f'{_OFFICE_HEAD}<p:presentation {ns}><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>'
-            + "".join(f'<p:sldId id="{255 + n}" r:id="rId{n + 1}"/>' for n in range(1, len(slides) + 1))
-            + '</p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>')
-        files["ppt/_rels/presentation.xml.rels"] = rels([(_OFFICE_REL + "/slideMaster", "slideMasters/slideMaster1.xml"),
-                                                         *((_OFFICE_REL + "/slide", f"slides/slide{n}.xml") for n in range(1, len(slides) + 1))])
-        files["ppt/slideMasters/slideMaster1.xml"] = _OFFICE_HEAD + _OFFICE_PARTS["master"]
-        files["ppt/slideMasters/_rels/slideMaster1.xml.rels"] = rels([(_OFFICE_REL + "/slideLayout", "../slideLayouts/slideLayout1.xml"), (_OFFICE_REL + "/theme", "../theme/theme1.xml")])
-        files["ppt/slideLayouts/slideLayout1.xml"] = _OFFICE_HEAD + _OFFICE_PARTS["layout"]
-        files["ppt/slideLayouts/_rels/slideLayout1.xml.rels"] = rels([(_OFFICE_REL + "/slideMaster", "../slideMasters/slideMaster1.xml")])
-        files["ppt/theme/theme1.xml"] = _OFFICE_HEAD + _OFFICE_PARTS["theme"]
-    core = (f'{_OFFICE_HEAD}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" '
-            f'xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>{x(title)}</dc:title>'
-            f'<dcterms:created xsi:type="dcterms:W3CDTF">{saved[:19]}Z</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">{saved[:19]}Z</dcterms:modified></cp:coreProperties>')
-    types = (f'{_OFFICE_HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
-             '<Default Extension="xml" ContentType="application/xml"/>' + "".join(f'<Override PartName="{name}" ContentType="{kind_}"/>' for name, kind_ in overrides)
-             + '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>')
-    top = rels([(_OFFICE_REL + "/officeDocument", _OFFICE_PARTS["main"][kind]),
-                ("http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties", "docProps/core.xml")])
-    return {"[Content_Types].xml": types, "_rels/.rels": top, **files, "docProps/core.xml": core}
-
-
-def office_bytes(kind: str, markdown: str, title: str = "", saved: str = "2000-01-01T00:00:00Z") -> bytes:
-    """``office_files`` packed as the file itself (``zip_stored``): the same words give the same bytes."""
-    return zip_stored(office_files(kind, markdown, title, saved))
-
-
 # 🏭 The pages of Ironmate's studio as Ironmate draws them (image studio, browser tools, the one slide editor), by
 # ``<body data-page="studio">`` / ``"tools"`` / ``"slides"``: the three-column workspace, the
 # board and its handles, the shelf cards, the inspector, the tool sections, the slide controls and the pinned slide. Every
@@ -22766,6 +22581,23 @@ _JS["chrome.js"] = (shell_js() +
 /** 📝 What an element shows, as Markdown: headings, paragraphs, lists, tables (GFM), quotes, code (a fence, with its language when the
  block says one), links and images by their address, native math by its text, a figure, canvas or player by its label. What is hidden,
  a script, a style, a template, a shut dialog and the site's own chrome and foot are left out; a form field gives its value. */
+export function markdownBlocks(text){if(typeof text!=='string')throw new Error('markdown is text');   // 🧱 Python's markdown_blocks, block for block
+ const words=t=>t.replace(/!\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/\[([^\]]*)\]\(([^)]*)\)/g,'$1 ($2)').replace(/`([^`]*)`/g,'$1').replace(/(?<!\\)\*\*?/g,'').replace(/\\([\\`*_\[\]|])/g,'$1'),
+  lines=text.replace(/\r\n/g,'\n').split('\n'),blocks=[];let i=0;
+ while(i<lines.length){const line=lines[i],fence=/^(`{3,})([\w+-]*)$/.exec(line);
+  if(fence){let end=i+1;while(end<lines.length&&lines[end]!==fence[1])end++;blocks.push({kind:'code',lang:fence[2],text:lines.slice(i+1,end).join('\n')});i=end+1;continue}
+  const heading=/^(#{1,6}) (.*)$/.exec(line),item=/^( *)(- |\d+\. )(.*)$/.exec(line);
+  if(!line.trim())i++;
+  else if(heading){blocks.push({kind:'heading',level:heading[1].length,text:words(heading[2])});i++}
+  else if(line==='---'){blocks.push({kind:'rule'});i++}
+  else if(item){blocks.push({kind:'item',depth:Math.min(Math.floor(item[1].length/2),8),mark:item[2]==='- '?'•':item[2].trim().slice(0,8),text:words(item[3])});i++}
+  else if(line.startsWith('| ')&&line.endsWith(' |')){const rows=[];
+   while(i<lines.length&&lines[i].startsWith('| ')&&lines[i].endsWith(' |')){rows.push(lines[i].slice(2,-2).split(/(?<!\\)\|/).map(c=>words(c.trim())));i++}
+   blocks.push({kind:'table',rows:rows.filter((row,n)=>n!==1||row.some(c=>c!=='---'))})}
+  else{const quote=line.startsWith('>'),said=[];
+   while(i<lines.length&&lines[i].trim()&&lines[i].startsWith('>')===quote&&!(said.length&&/^(?:`{3,}[\w+-]*|#{1,6} .*|---| *(?:- |\d+\. ).*|\| .* \|)$/.test(lines[i]))){said.push(quote?lines[i].replace(/^> ?/,''):lines[i]);i++}
+   blocks.push({kind:quote?'quote':'text',text:said.map(part=>words(part.replace(/  $/,''))).join('\n')})}}
+ return blocks}
 export function pageMarkdown(root){if(!root)return'';
  const skip='script,style,template,noscript,[hidden],[aria-hidden="true"],dialog:not([open]),[data-ui-chrome],.ui-door-foot,.ui-chrome',
   abs=u=>{try{return new URL(u,root.baseURI||location.href).href}catch{return u}},clean=t=>t.replace(/\s+/g,' '),
@@ -22856,14 +22688,15 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
     if(k&&auto.includes(t)&&el.querySelector('[data-chrome-hosted] [data-chrome-action="'+k+'"]'))continue;c.dataset.chromeHosted='';panel.append(c)}}hide(view,t.dataset.replaces)}
   tint();say(el)},
   send=(n,detail)=>{const to=n.closest('[data-chrome-hosted]')&&view&&view!==document?view:el,win=(to.ownerDocument||to).defaultView||window;
-   return to.dispatchEvent(new win.CustomEvent('ui-chrome-action',{bubbles:true,cancelable:true,detail}))};
+   to.dispatchEvent(new win.CustomEvent('ui-chrome-action',{bubbles:true,detail}))};
  document.addEventListener('ui-chrome-view',e=>host(e.detail?.name,e.detail?.root));
  el.querySelector('[data-ui-theme-switch]')?.addEventListener('change',tint);
  // 💾 This page as a file, made here and sent nowhere: 📝 what the view shows as Markdown (pageMarkdown), 🌐 the page itself as HTML,
- // 🧾 both the Markdown and what the site keeps in this browser (only the spell's registered keys) as JSON, which 📂 takes back, and
- // 📄📊📽 the same Markdown as a Word, Excel or PowerPoint file: the chrome sends it (ui-chrome-action: key, markdown, title) and
- // office.js, which answers, writes the file. With a spell, all but the HTML carry the spell too. A row the page declared with the
- // same key stands in for the chrome's.
+ // 🧾 both the Markdown and what the site keeps in this browser (only the spell's registered keys) as JSON, which 📂 takes back.
+ // With a spell, the Markdown and the JSON carry the spell too. A row the page declared with the same key stands in for the chrome's.
+ // A row of the page's own (🎼 MIDI, 📄 Word) hears what is shown with its key: title, markdown and blocks (markdownBlocks), so
+ // whoever owns that format only has to write it; the chrome makes no such file itself.
+ let shownNow=null;
  const saving=el.querySelector('[data-menu="save"]');
  if(saving){const held=JSON.parse(el.querySelector('[data-spell-config]')?.dataset.spellConfig||'null'),said=saving.querySelector('[data-save-said]'),
    tell=t=>{said.textContent=t},name=()=>(document.title||'page').replace(/[\\/:*?"<>|\u0000-\u001f\s]+/g,' ').trim().slice(0,80)||'page',
@@ -22871,7 +22704,9 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
    out=(ext,text,type)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name()+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);tell('💾 '+a.download)},
    state=()=>held?{scope:held.scope,'📜':Object.fromEntries(held.keys.map(k=>[k,keeper(k)[0]()]).filter(([,v])=>v!==null))}:null,
    page=async()=>{const st=state(),spell=st?await saveText({'📜':st['📜'],scope:st.scope},4096):null;
-    return{schema:'pswb-page-save/1',title:document.title,url:location.href,lang:document.documentElement.lang||lang,saved:new Date().toISOString(),markdown:pageMarkdown(shown()),state:st,spell}};
+    return{schema:'pswb-page-save/1',title:document.title,url:location.href,lang:document.documentElement.lang||lang,saved:new Date().toISOString(),markdown:pageMarkdown(shown()),state:st,spell}},
+   told=made=>'> '+made.url+' · '+made.saved+'\n\n'+made.markdown+(made.spell?'\n\n---\n\n📜 '+chromeWord(lang,'spell')+'\n\n```\n'+made.spell+'\n```':'');
+  shownNow=async()=>{const made=await page(),markdown=told(made);return{title:made.title,saved:made.saved,markdown,blocks:markdownBlocks(markdown)}};
   const stand=()=>{for(const a of saving.querySelectorAll('[data-save]'))a.parentElement.hidden=!!saving.querySelector('[data-chrome-action="'+a.dataset.save+'"]')};
   document.addEventListener('ui-chrome-view',stand);stand();
   saving.addEventListener('click',async e=>{const a=e.target.closest('[data-save]');if(!a)return;e.preventDefault();tell('');
@@ -22881,9 +22716,7 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
      out('html','<!doctype html>\n'+document.documentElement.outerHTML.replace(/<head(\s[^>]*)?>/i,m=>m+base),'text/html');return}
     const made=await page();
     if(kind==='json'){out('json',JSON.stringify(made,null,1),'application/json');return}
-    const body='> '+made.url+' · '+made.saved+'\n\n'+made.markdown+(made.spell?'\n\n---\n\n📜 '+chromeWord(lang,'spell')+'\n\n```\n'+made.spell+'\n```':'');
-    if(kind==='markdown')out('md','# '+made.title+'\n\n'+body+'\n','text/markdown');
-    else tell(send(a,{key:kind,markdown:body,title:made.title})?'💾 ⚠️':'💾 '+name()+'.'+kind)   // answered (office.js): the file is on its way
+    out('md','# '+made.title+'\n\n'+told(made)+'\n','text/markdown')
    }catch{tell('💾 ⚠️')}});
   saving.querySelector('[data-save-load]')?.addEventListener('change',async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;tell('');
    try{const got=JSON.parse(await file.text()),st=got&&got.schema==='pswb-page-save/1'?got.state:null,values=st&&st['📜'];
@@ -22960,7 +22793,9 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
   }
   if(s){shut();scrollTo({top:s.dataset.scroll==='top'?0:document.documentElement.scrollHeight,behavior:'smooth'})}
   const act=e.target.closest('[data-chrome-action]');
-  if(act){e.preventDefault();send(act,{key:act.dataset.chromeAction})}
+  if(act){e.preventDefault();
+   if(shownNow&&act.closest('[data-menu="save"]')){const key=act.dataset.chromeAction;shownNow().then(shown=>send(act,{key,...shown}),()=>send(act,{key}))}
+   else send(act,{key:act.dataset.chromeAction})}
   if(e.target.closest('.ui-world-rows a'))shut()});
  // ⭐ a page stars its own places too (a world's spots, a map's pins): ui-chrome-fav {href, label, on} adds (on true) or drops one,
  // kept as a section's is (a path on this site or https://; anything else is ignored), and ⭐ lists it.
@@ -23275,117 +23110,6 @@ def mask_curl(result: dict[str, Any]) -> dict[str, Any]:
 
 
 
-
-_JS["office.js"] = r"""/* PSWB office: 💾 as an Office file, in the page. The Markdown the header saves is read into blocks (markdownBlocks) and
- written as the parts of a DOCX, an XLSX or a PPTX (officeFiles: word/document.xml, xl/worksheets, ppt/slides, [Content_Types].xml),
- packed stored (zipStored). Python's markdown_blocks, office_files and zip_stored are the reference and give the same parts,
- character for character. bindOffice answers the 💾 rows keyed docx, xlsx and pptx. Nothing is asked of the network. */
-const OFFICE=__OFFICE__;
-const XML_BAD=/[^\u0009\u000a\u000d\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu;
-const xmlClean=s=>s.replace(XML_BAD,"\ufffd"),x=s=>xmlClean(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
-const officeWords=t=>t.replace(/!\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/\[([^\]]*)\]\(([^)]*)\)/g,'$1 ($2)').replace(/`([^`]*)`/g,'$1').replace(/(?<!\\)\*\*?/g,'').replace(/\\([\\`*_\[\]|])/g,'$1');
-export function markdownBlocks(text){if(typeof text!=='string')throw new Error('markdown is text');
- const lines=text.replace(/\r\n/g,'\n').split('\n'),blocks=[];let i=0;
- while(i<lines.length){const line=lines[i],fence=/^(`{3,})([\w+-]*)$/.exec(line);
-  if(fence){let end=i+1;while(end<lines.length&&lines[end]!==fence[1])end++;blocks.push({kind:'code',lang:fence[2],text:lines.slice(i+1,end).join('\n')});i=end+1;continue}
-  const heading=/^(#{1,6}) (.*)$/.exec(line),item=/^( *)(- |\d+\. )(.*)$/.exec(line);
-  if(!line.trim())i++;
-  else if(heading){blocks.push({kind:'heading',level:heading[1].length,text:officeWords(heading[2])});i++}
-  else if(line==='---'){blocks.push({kind:'rule'});i++}
-  else if(item){blocks.push({kind:'item',depth:Math.floor(item[1].length/2),mark:item[2]==='- '?'•':item[2].trim(),text:officeWords(item[3])});i++}
-  else if(line.startsWith('| ')&&line.endsWith(' |')){const rows=[];
-   while(i<lines.length&&lines[i].startsWith('| ')&&lines[i].endsWith(' |')){rows.push(lines[i].slice(2,-2).split(/(?<!\\)\|/).map(c=>officeWords(c.trim())));i++}
-   blocks.push({kind:'table',rows:rows.filter((row,n)=>n!==1||row.some(c=>c!=='---'))})}
-  else{const quote=line.startsWith('>'),said=[];
-   while(i<lines.length&&lines[i].trim()&&lines[i].startsWith('>')===quote&&!(said.length&&/^(?:`{3,}[\w+-]*|#{1,6} .*|---| *(?:- |\d+\. ).*|\| .* \|)$/.test(lines[i]))){said.push(quote?lines[i].replace(/^> ?/,''):lines[i]);i++}
-   blocks.push({kind:quote?'quote':'text',text:said.map(part=>officeWords(part.replace(/  $/,''))).join('\n')})}}
- return blocks}
-export function officeFiles(kind,markdown,title='',saved='2000-01-01T00:00:00Z'){
- if(!Object.hasOwn(OFFICE.main,kind))throw new Error('an office file is docx, xlsx or pptx');
- if(typeof title!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(String(saved)))throw new Error('title is text and saved is a UTC time such as 2000-01-01T00:00:00Z');
- const blocks=markdownBlocks(markdown),files={},overrides=OFFICE.types[kind].map(row=>[...row]),H=OFFICE.head,R=OFFICE.rel;
- title=[...xmlClean(title).trim()].slice(0,200).join('')||'page';
- const rels=rows=>H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+rows.map(([type,target],n)=>'<Relationship Id="rId'+(n+1)+'" Type="'+type+'" Target="'+target+'"/>').join('')+'</Relationships>';
- if(kind==='docx'){
-  const run=(text,props='')=>'<w:r>'+(props?'<w:rPr>'+props+'</w:rPr>':'')+text.split('\n').map(part=>'<w:t xml:space="preserve">'+x(part)+'</w:t>').join('<w:br/>')+'</w:r>',
-   para=(text,ppr='',props='')=>'<w:p>'+(ppr?'<w:pPr>'+ppr+'</w:pPr>':'')+run(text,props)+'</w:p>',
-   mono='<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:eastAsia="MS Gothic" w:cs="Consolas"/>',body=[para(title,'<w:pStyle w:val="Title"/>')];
-  for(const b of blocks){
-   if(b.kind==='heading')body.push(para(b.text,'<w:pStyle w:val="Heading'+b.level+'"/>'));
-   else if(b.kind==='item')body.push(para(b.mark+' '+b.text,'<w:ind w:left="'+360*(b.depth+1)+'" w:hanging="360"/>'));
-   else if(b.kind==='quote')body.push(para(b.text,'<w:ind w:left="720"/>','<w:i/>'));
-   else if(b.kind==='code')body.push(para(b.text,'<w:shd w:val="clear" w:color="auto" w:fill="F3F4F6"/>',mono));
-   else if(b.kind==='rule')body.push('<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="auto"/></w:pBdr></w:pPr></w:p>');
-   else if(b.kind==='table'){const edges=['top','left','bottom','right','insideH','insideV'].map(side=>'<w:'+side+' w:val="single" w:sz="4" w:space="0" w:color="auto"/>').join(''),width=Math.max(...b.rows.map(row=>row.length));
-    body.push('<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>'+edges+'</w:tblBorders></w:tblPr><w:tblGrid>'+'<w:gridCol/>'.repeat(width)+'</w:tblGrid>'+b.rows.map((row,n)=>
-     '<w:tr>'+[...row,...Array(width-row.length).fill('')].map(cell=>'<w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr>'+para(cell,'',n===0?'<w:b/>':'')+'</w:tc>').join('')+'</w:tr>').join('')+'</w:tbl>')}
-   else body.push(para(b.text))}
-  files['word/document.xml']=H+'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+body.join('')+
-   '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>';
-  files['word/styles.xml']=H+OFFICE.styles;files['word/_rels/document.xml.rels']=rels([[R+'/styles','styles.xml']])}
- else if(kind==='xlsx'){
-  const column=n=>{let name='';while(n>=0){name=String.fromCharCode(65+n%26)+name;n=Math.floor(n/26)-1}return name},
-   cell=(ref,text)=>/^-?(?:0|[1-9]\d{0,14})(?:\.\d{1,15})?$/.test(text)?'<c r="'+ref+'"><v>'+text+'</v></c>':'<c r="'+ref+'" t="inlineStr"><is><t xml:space="preserve">'+x(text)+'</t></is></c>',
-   sheet=rows=>H+'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'+rows.map((row,r)=>'<row r="'+(r+1)+'">'+row.map((text,c)=>text!==''?cell(column(c)+(r+1),text):'').join('')+'</row>').join('')+'</sheetData></worksheet>',
-   tables=blocks.filter(b=>b.kind==='table').map(b=>b.rows).slice(0,99),first=[['title',title]];let seen=0;
-  for(const b of blocks){if(b.kind==='table'){seen++;first.push(['table',seen<=tables.length?'table '+seen:''])}
-   else first.push([b.kind+(b.kind==='heading'?b.level:''),(b.kind==='item'?'  '.repeat(b.depth)+b.mark+' ':'')+(b.text??'')])}
-  const names=['page',...tables.map((_,n)=>'table '+(n+1))];
-  [first,...tables].forEach((rows,n)=>{files['xl/worksheets/sheet'+(n+1)+'.xml']=sheet(rows);overrides.push(['/xl/worksheets/sheet'+(n+1)+'.xml',OFFICE.sheet])});
-  files['xl/workbook.xml']=H+'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="'+R+'"><sheets>'+names.map((name,n)=>'<sheet name="'+name+'" sheetId="'+(n+1)+'" r:id="rId'+(n+1)+'"/>').join('')+'</sheets></workbook>';
-  files['xl/styles.xml']=H+OFFICE.cells;
-  files['xl/_rels/workbook.xml.rels']=rels([...names.map((_,n)=>[R+'/worksheet','worksheets/sheet'+(n+1)+'.xml']),[R+'/styles','styles.xml']])}
- else{let slides=[[title,[]]];
-  for(const b of blocks){const last=slides[slides.length-1][1];
-   if(b.kind==='heading'&&b.level<=2)slides.push([b.text,[]]);
-   else if(b.kind==='table')last.push(...b.rows.map(row=>row.join(' | ')));
-   else if(b.kind!=='rule')last.push(...b.text.split('\n').map((part,n)=>(b.kind==='item'&&n===0?'  '.repeat(b.depth)+b.mark+' ':'')+part))}
-  slides=slides.slice(0,60);
-  const ns='xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="'+R+'" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"',
-   box=(id,name,x0,y0,cx,cy,size,lines,bold='')=>'<p:sp><p:nvSpPr><p:cNvPr id="'+id+'" name="'+name+'"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="'+x0+'" y="'+y0+'"/><a:ext cx="'+cx+'" cy="'+cy+'"/></a:xfrm>'+
-    '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0"><a:normAutofit/></a:bodyPr><a:lstStyle/>'+
-    (lines.length?lines:['']).map(line=>line?'<a:p><a:r><a:rPr lang="ja-JP" sz="'+size+'"'+bold+'><a:latin typeface="Meiryo"/><a:ea typeface="Meiryo"/></a:rPr><a:t>'+x(line)+'</a:t></a:r></a:p>':'<a:p><a:endParaRPr lang="ja-JP" sz="'+size+'"/></a:p>').join('')+'</p:txBody></p:sp>';
-  slides.forEach(([heading,lines],i)=>{const n=i+1;
-   files['ppt/slides/slide'+n+'.xml']=H+'<p:sld '+ns+'><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'+
-    '<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>'+
-    box(2,'Title',609600,457200,10972800,1143000,3200,[heading],' b="1"')+box(3,'Body',609600,1752600,10972800,4648200,1800,lines)+
-    '</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>';
-   files['ppt/slides/_rels/slide'+n+'.xml.rels']=rels([[R+'/slideLayout','../slideLayouts/slideLayout1.xml']]);overrides.push(['/ppt/slides/slide'+n+'.xml',OFFICE.slide])});
-  files['ppt/presentation.xml']=H+'<p:presentation '+ns+'><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>'+
-   slides.map((_,i)=>'<p:sldId id="'+(256+i)+'" r:id="rId'+(i+2)+'"/>').join('')+'</p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>';
-  files['ppt/_rels/presentation.xml.rels']=rels([[R+'/slideMaster','slideMasters/slideMaster1.xml'],...slides.map((_,i)=>[R+'/slide','slides/slide'+(i+1)+'.xml'])]);
-  files['ppt/slideMasters/slideMaster1.xml']=H+OFFICE.master;
-  files['ppt/slideMasters/_rels/slideMaster1.xml.rels']=rels([[R+'/slideLayout','../slideLayouts/slideLayout1.xml'],[R+'/theme','../theme/theme1.xml']]);
-  files['ppt/slideLayouts/slideLayout1.xml']=H+OFFICE.layout;
-  files['ppt/slideLayouts/_rels/slideLayout1.xml.rels']=rels([[R+'/slideMaster','../slideMasters/slideMaster1.xml']]);
-  files['ppt/theme/theme1.xml']=H+OFFICE.theme}
- const stamp=saved.slice(0,19)+'Z',core=H+'<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" '+
-  'xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>'+x(title)+'</dc:title>'+
-  '<dcterms:created xsi:type="dcterms:W3CDTF">'+stamp+'</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">'+stamp+'</dcterms:modified></cp:coreProperties>',
-  types=H+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'+
-  '<Default Extension="xml" ContentType="application/xml"/>'+overrides.map(([name,type])=>'<Override PartName="'+name+'" ContentType="'+type+'"/>').join('')+
-  '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>',
-  top=rels([[R+'/officeDocument',OFFICE.main[kind]],['http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties','docProps/core.xml']]);
- return{'[Content_Types].xml':types,'_rels/.rels':top,...files,'docProps/core.xml':core}}
-/** A ZIP of files (name to text or bytes) in their order, stored, UTF-8 names, one fixed date: zip_stored's bytes. */
-export function zipStored(files){const enc=new TextEncoder(),entries=Object.entries(files).map(([name,data])=>[enc.encode(name),typeof data==='string'?enc.encode(data):data]),date=(20<<9)|(1<<5)|1;
- const size=entries.reduce((n,[name,data])=>n+76+2*name.length+data.length,22);if(size>32*1024*1024)throw new Error('the file is at most 32 MiB');
- const out=new Uint8Array(size),view=new DataView(out.buffer);let at=0,central=[];
- const put=(sizes,values,bytes=[])=>{values.forEach((v,i)=>{sizes[i]===4?view.setUint32(at,v,true):view.setUint16(at,v,true);at+=sizes[i]});for(const b of bytes){out.set(b,at);at+=b.length}};
- for(const [name,data] of entries){const crc=crc32(data);central.push([name,crc,data.length,at]);put([4,2,2,2,2,2,4,4,4,2,2],[0x04034b50,20,0x800,0,0,date,crc,data.length,data.length,name.length,0],[name,data])}
- const start=at;for(const [name,crc,length,offset] of central)put([4,2,2,2,2,2,2,4,4,4,2,2,2,2,2,4,4],[0x02014b50,20,20,0x800,0,0,date,crc,length,length,name.length,0,0,0,0,0,offset],[name]);
- const end=at;put([4,2,2,2,2,4,4,2],[0x06054b50,0,0,entries.length,entries.length,end-start,start,0]);return out}
-export const officeBytes=(kind,markdown,title,saved)=>zipStored(officeFiles(kind,markdown,title,saved));
-const OFFICE_TYPE={docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation'};
-/** 📄📊📽 Answer the header's 💾 rows keyed docx, xlsx and pptx: the row brings the Markdown the view shows (ui-chrome-action's detail),
- and the file is made here and handed to the browser to keep. Any other key is the page's own and is left to it. */
-export function bindOffice(root=document){if(root.pswbOffice)return root;root.pswbOffice=true;
- root.addEventListener('ui-chrome-action',e=>{const d=e.detail||{};if(!Object.hasOwn(OFFICE_TYPE,d.key)||typeof d.markdown!=='string')return;
-  const title=typeof d.title==='string'?d.title:'',name=(title||'page').replace(/[\\/:*?"<>|\u0000-\u001f\s]+/g,' ').trim().slice(0,80)||'page',
-   a=document.createElement('a');a.href=URL.createObjectURL(new Blob([officeBytes(d.key,d.markdown,title,new Date().toISOString())],{type:OFFICE_TYPE[d.key]}));
-  a.download=name+'.'+d.key;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);e.preventDefault()});return root}
-"""
-_JS["office.js"] = _JS["office.js"].replace("__OFFICE__", json.dumps({**_OFFICE_PARTS, "rel": _OFFICE_REL, "head": _OFFICE_HEAD}, ensure_ascii=False, separators=(",", ":")), 1)
 
 _JS["coordinates.js"] = r"""/* PSWB coordinates: validate and format a point, read it from a Maps URL, frame a tolerance area, find its XYZ tile. Python (pysaiyanweboo.parse_coordinate, tolerance_area, ...) is the reference. */
 const strip=s=>pyStrip(s.startsWith("\ufeff")?s.slice(1):s);
@@ -26833,8 +26557,7 @@ for (_from, _name), _into in {("ui.js", "copyText"): ("chat.js", "coordinates.js
                               ("ui.js", "keeper"): ("theme.js", "records.js", "journal.js", "coordinates.js", "formatlab.js"),
                               ("ui.js", "once"): ("records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "coachmark.js", "compare.js", "controls.js", "file-capacity.js",
                                                   "scroll.js", "switch.js"),
-                              ("confirm.js", "askConfirm"): ("formatlab.js", "imagestudio.js"),
-                              ("pixel-grid.js", "crc32"): ("office.js",)}.items():       # 📄📊📽 the checksum a ZIP entry carries
+                              ("confirm.js", "askConfirm"): ("formatlab.js", "imagestudio.js")}.items():
     for _module in _into:
         _JS[_module] = _js_after_header(_JS[_module], _js_take(_from, _name))
 

@@ -8028,7 +8028,7 @@ def test_the_chrome_takes_actions_and_rows_for_settings_and_this_screen():
     plain = ui.chrome_validate({})
     assert (plain["settings"], plain["screen"]) == ([], []) and "data-chrome-action" not in re.sub(r"<template\b.*?</template>", "", ui.chrome_html({}), flags=re.S)
     module = ui.js_source("chrome.js")                                     # the page hears the key; the chrome does nothing else with it
-    assert "send(act,{key:act.dataset.chromeAction})" in module and "new win.CustomEvent('ui-chrome-action',{bubbles:true,cancelable:true,detail})" in module
+    assert "send(act,{key:act.dataset.chromeAction})" in module and "new win.CustomEvent('ui-chrome-action',{bubbles:true,detail})" in module
 
 
 def test_the_face_can_speak_through_any_element_by_id():
@@ -8055,13 +8055,11 @@ def test_the_speaking_face_refuses(kwargs, word):
 
 
 def test_the_chrome_saves_this_page_from_every_header():
-    """💾 is the chrome's own on every page: 📝 Markdown, 🌐 HTML, 🧾 JSON and 📄 Word, 📊 Excel, 📽 PowerPoint, then the page's formats.
-    A site with a spell gets 📂."""
-    office = [("docx", "📄 Word"), ("xlsx", "📊 Excel"), ("pptx", "📽 PowerPoint")]
+    """💾 is the chrome's own on every page: 📝 Markdown, 🌐 HTML and 🧾 JSON, then the page's formats. A site with a spell gets 📂."""
     menu = lambda html: re.search(r'<details class="ui-world-menu" data-menu="save" hidden>.*?</details>', html, re.S)[0]
     formats = lambda html: re.findall(r'data-save="([a-z]+)">([^<]+)<', menu(html))
     plain = menu(ui.chrome_html({}))
-    assert formats(plain) == [("markdown", "📝 Markdown"), ("html", "🌐 HTML"), ("json", "🧾 JSON"), *office]
+    assert formats(plain) == [("markdown", "📝 Markdown"), ("html", "🌐 HTML"), ("json", "🧾 JSON")]
     assert "data-save-load" not in plain and plain.count("💾") == 1 and 'data-t="save"' in plain      # no state to take back: no 📂
     assert '<output data-save-said aria-live="polite"></output>' in plain
     kept = ui.chrome_html({"spell": {"scope": "demo", "keys": ["a"]}})
@@ -8070,7 +8068,7 @@ def test_the_chrome_saves_this_page_from_every_header():
     spec = {"spell": {"scope": "demo", "keys": ["a"]}, "save": [{"label": "🎼 MIDI", "key": "midi"}],
             "tools": {"💾": {"label": "保存", "label_en": "Save", "links": [{"label": "📦 JSON <own>", "key": "json"}]}}}
     own = ui.chrome_html(spec)
-    assert formats(own) == [("markdown", "📝 Markdown"), ("html", "🌐 HTML"), *office] and "data-save-load" not in menu(own)
+    assert formats(own) == [("markdown", "📝 Markdown"), ("html", "🌐 HTML")] and "data-save-load" not in menu(own)
     assert re.findall(r'data-chrome-action="([a-z]+)">([^<]*)<', menu(own)) == [("midi", "🎼 MIDI"), ("json", "📦 JSON &lt;own&gt;")]
     assert own.count("💾") == 1 and 'data-menu="tool"' not in own                      # one 💾, not two
     other = ui.chrome_html({"tools": {"💾": {"label": "記録", "label_en": "Log", "body": "a page may mean something else by it"}}})
@@ -8089,74 +8087,37 @@ def test_the_chrome_saves_this_page_from_every_header():
             ui.chrome_validate(bad)
     js = ui.js_source("chrome.js")                                         # made in the page and sent nowhere
     assert "export function pageMarkdown(root)" in js and "schema:'pswb-page-save/1'" in js and "URL.createObjectURL(new Blob([text],{type}))" in js
-    # 📄📊📽 the chrome sends what is shown and office.js, which comes with it, writes the file; a page's own pptx stands in for the chrome's
-    assert "send(a,{key:kind,markdown:body,title:made.title})" in js and "officeFiles" not in js
-    parts = ui.component_parts("chrome", {})
-    assert js + ui.js_source("office.js") in parts["js"] and parts["js"].rstrip().endswith("bindOffice();bindChrome();")
-    assert formats(ui.chrome_html(page_own)) == [("markdown", "📝 Markdown"), ("html", "🌐 HTML"), ("json", "🧾 JSON"), *office[:2]]
 
 
-def test_the_header_saves_what_is_shown_as_word_excel_and_powerpoint():
-    """📄📊📽 The Markdown 💾 writes, read into blocks and written as a DOCX, an XLSX and a PPTX: every part is XML, every part named
-    is there, the words are the page's, the same words give the same bytes, and the page's writer (office.js) gives Python's."""
+def test_a_save_row_hears_what_is_shown_as_blocks():
+    """🧱 A 💾 row of the page's own hears what is shown with its key: the title, the Markdown and that Markdown read into blocks of
+    plain words (Python's ``markdown_blocks``, the chrome's ``markdownBlocks``), so the owner of a format only writes its format.
+    The chrome makes no Office file: none of its XML is here."""
     rng = random.Random(20261209)
-    numbers = [f"{rng.randint(1, 9)}e-{n}" for n in (rng.randint(1, 9) for _ in range(3))]          # A×10^-N as the page writes them, and as decimals
-    decimals = [f"{float(text):.{int(text[3:])}f}" for text in numbers]
+    numbers = [f"{rng.randint(1, 9)}e-{rng.randint(1, 9)}" for _ in range(3)]                      # A×10^-N: a cell's words pass as they are
     markdown = "\n\n".join((
         "> https://example.test/p · 2026-12-09T02:30:00.123Z", "# 巻物 & *Scroll*",
         "A **bold** word, `aˋb` and [a link](http://x/docs/x.html).  \nNext line \\*kept\\*.", "- one\n  - inner\n- [x] done", "1. first\n2. second",
-        "| 名前 | 値 |\n| --- | --- |\n| a\\|b | 1 |\n| c |   |\n" + "\n".join(f"| {a} | {b} |" for a, b in zip(numbers, decimals)) + "\n| 007 | -2.50 |",
-        '````python\ndef f():\n    return "```"\n````', "---", "## 第2節 <&> 𝄞\x07", "tail", "| x |\n| --- |\n| y |", "### deeper", "![絵](p.png) [図]"))
+        "| 名前 | 値 |\n| --- | --- |\n| a\\|b | 1 |\n| c |   |\n" + "\n".join(f"| {text} | -2.50 |" for text in numbers),
+        '````python\ndef f():\n\n    return "```"\n````', "---", "## 第2節 <&> 𝄞", "tail\n# a heading right after", "| x |\n| --- |\n| y |", "![絵](p.png) [図]",
+        "---\n\n📜 復活の呪文\n\n```\nく愉悒 眼遅技\n軌枢孩 績嚔惣\n```"))
     blocks = ui.markdown_blocks(markdown)
-    assert [b["kind"] for b in blocks] == ["quote", "heading", "text", "item", "item", "item", "item", "item", "table", "code", "rule", "heading", "text", "table", "heading", "text"]
-    assert blocks[1] == {"kind": "heading", "level": 1, "text": "巻物 & Scroll"}
-    assert blocks[2]["text"] == "A bold word, aˋb and a link (http://x/docs/x.html).\nNext line *kept*." and blocks[-1]["text"] == "絵 [図]"
-    assert blocks[4] == {"kind": "item", "depth": 1, "mark": "•", "text": "inner"} and blocks[7]["mark"] == "2."
-    assert blocks[8]["rows"][:3] == [["名前", "値"], ["a|b", "1"], ["c", ""]] and blocks[9] == {"kind": "code", "lang": "python", "text": 'def f():\n    return "```"'}
-    title, saved, made = 'P / "save"?', "2026-12-09T02:30:00.123Z", {}
-    for kind in ("docx", "xlsx", "pptx"):
-        files = made[kind] = ui.office_files(kind, markdown, title, saved)
-        data = ui.office_bytes(kind, markdown, title, saved)
-        assert data == ui.zip_stored(files) == ui.office_bytes(kind, markdown, title, saved) and list(files)[:2] == ["[Content_Types].xml", "_rels/.rels"]
-        package = zipfile.ZipFile(io.BytesIO(data))
-        assert package.testzip() is None and package.namelist() == list(files)
-        trees = {name: ET.fromstring(package.read(name)) for name in files}             # every part is well-formed XML
-        assert {node.get("PartName")[1:] for node in trees["[Content_Types].xml"] if node.get("PartName")} == {n for n in files if "rels" not in n and not n.startswith("[")}
-        for name in files:                                                                       # every relationship leads to a part of the package
-            if name.endswith(".rels"):
-                for rel in trees[name]:
-                    assert normpath(name.split("_rels/")[0] + rel.get("Target")) in files, (name, rel.get("Target"))
-        assert "<dc:title>P / \"save\"?</dc:title>" in files["docProps/core.xml"] and ">2026-12-09T02:30:00Z</dcterms:created>" in files["docProps/core.xml"]
-        other = ui.office_files(kind, markdown, title, "2027-01-01T00:00:00Z")                    # the time is in the properties and nowhere else
-        assert {name for name in files if files[name] != other[name]} == {"docProps/core.xml"}
-        assert "\x07" not in "".join(files.values()) and "Meiryo" in "".join(files.values())
-    word = made["docx"]["word/document.xml"]
-    assert '<w:pStyle w:val="Title"/></w:pPr><w:r><w:t xml:space="preserve">P / "save"?</w:t>' in word and '<w:pStyle w:val="Heading2"/></w:pPr><w:r><w:t xml:space="preserve">第2節 &lt;&amp;&gt; 𝄞\ufffd</w:t>' in word
-    assert 'kept*.</w:t>' in word and '</w:t><w:br/><w:t xml:space="preserve">Next line' in word and word.count("<w:tbl>") == 2 and word.count("<w:tr>") == 9
-    assert all(f'w:styleId="Heading{n}"' in made["docx"]["word/styles.xml"] for n in range(1, 7))
-    assert [name for name in made["xlsx"] if name.startswith("xl/worksheets/")] == [f"xl/worksheets/sheet{n}.xml" for n in (1, 2, 3)]
-    assert '<sheet name="page" sheetId="1" r:id="rId1"/><sheet name="table 1" sheetId="2" r:id="rId2"/><sheet name="table 2" sheetId="3" r:id="rId3"/>' in made["xlsx"]["xl/workbook.xml"]
-    cells = dict(re.findall(r'<c r="([A-Z]+\d+)"(?: t="inlineStr")?>(.*?)</c>', made["xlsx"]["xl/worksheets/sheet2.xml"]))
-    assert cells["B2"] == "<v>1</v>" and "B3" not in cells and cells["A7"] == '<is><t xml:space="preserve">007</t></is>' and cells["B7"] == "<v>-2.50</v>"
-    for row, (text, decimal) in enumerate(zip(numbers, decimals), 4):                             # a decimal is a number; 3e-5 stays the words it was
-        assert cells[f"A{row}"] == f'<is><t xml:space="preserve">{text}</t></is>' and cells[f"B{row}"] == f"<v>{decimal}</v>" and float(decimal) == float(text)
-    slides = [name for name in made["pptx"] if re.fullmatch(r"ppt/slides/slide\d+\.xml", name)]
-    assert len(slides) == 3 and made["pptx"]["ppt/presentation.xml"].count("<p:sldId ") == 3 and "<a:t>名前 | 値</a:t>" in made["pptx"]["ppt/slides/slide2.xml"]
-    assert "<a:t>deeper</a:t>" in made["pptx"]["ppt/slides/slide3.xml"] and "<a:t>第2節 &lt;&amp;&gt; 𝄞\ufffd</a:t>" in made["pptx"]["ppt/slides/slide3.xml"]
-    long = ui.office_files("pptx", "\n\n".join(f"# {n}" for n in range(80)), "t")
-    assert sum(1 for name in long if re.fullmatch(r"ppt/slides/slide\d+\.xml", name)) == 60       # a deck of at most 60
-    assert ui.office_files("docx", "", "")["docProps/core.xml"].count("<dc:title>page</dc:title>") == 1
-    for bad in (("odt", "x"), ("docx", None), ("docx", "x", 1), ("docx", "x", "t", "yesterday")):
-        with pytest.raises(ValueError):
-            ui.office_files(*bad)
-    got = node_value('import {markdownBlocks,officeFiles,officeBytes} from "./js/office.js";',
-                     "{blocks:markdownBlocks(data.markdown),files:Object.fromEntries(['docx','xlsx','pptx'].map(k=>[k,officeFiles(k,data.markdown,data.title,data.saved)])),"
-                     "bytes:Object.fromEntries(['docx','xlsx','pptx'].map(k=>[k,Buffer.from(officeBytes(k,data.markdown,data.title,data.saved)).toString('base64')]))}",
-                     {"markdown": markdown, "title": title, "saved": saved})
-    assert got["blocks"] == blocks
-    for kind, files in made.items():                                                              # the page's writer: Python's parts, in order, and its bytes
-        assert got["files"][kind] == files and list(got["files"][kind]) == list(files)
-        assert base64.b64decode(got["bytes"][kind]) == ui.office_bytes(kind, markdown, title, saved)
+    assert [b["kind"] for b in blocks] == ["quote", "heading", "text", "item", "item", "item", "item", "item", "table", "code", "rule", "heading", "text", "heading",
+                                           "table", "text", "rule", "text", "code"]
+    assert blocks[0]["text"] == "https://example.test/p · 2026-12-09T02:30:00.123Z" and blocks[1] == {"kind": "heading", "level": 1, "text": "巻物 & Scroll"}
+    assert blocks[2]["text"] == "A bold word, aˋb and a link (http://x/docs/x.html).\nNext line *kept*." and blocks[15]["text"] == "絵 [図]"
+    assert blocks[4] == {"kind": "item", "depth": 1, "mark": "•", "text": "inner"} and blocks[5]["text"] == "[x] done" and blocks[7]["mark"] == "2."
+    assert blocks[8]["rows"] == [["名前", "値"], ["a|b", "1"], ["c", ""], *([text, "-2.50"] for text in numbers)]
+    assert blocks[9] == {"kind": "code", "lang": "python", "text": 'def f():\n\n    return "```"'} and blocks[18]["text"] == "く愉悒 眼遅技\n軌枢孩 績嚔惣"
+    assert ui.markdown_blocks("") == [] and ui.markdown_blocks("a\r\nb") == [{"kind": "text", "text": "a\nb"}]
+    assert ui.markdown_blocks("```\nopen to the end") == [{"kind": "code", "lang": "", "text": "open to the end"}]
+    with pytest.raises(ValueError):
+        ui.markdown_blocks(None)
+    assert node_value('import {markdownBlocks} from "./js/chrome.js";', "data.map(markdownBlocks)", [markdown, "", "a\r\nb", "```\nopen to the end"]) == [
+        blocks, [], [{"kind": "text", "text": "a\nb"}], [{"kind": "code", "lang": "", "text": "open to the end"}]]
+    js = ui.js_source("chrome.js")
+    assert "shownNow().then(shown=>send(act,{key,...shown}),()=>send(act,{key}))" in js and "blocks:markdownBlocks(markdown)" in js
+    assert not any(mark in js for mark in ("w:document", "p:spTree", "[Content_Types]", "worksheet"))
 
 
 def test_a_settings_row_can_be_a_choice_beside_the_language_and_the_colors():
