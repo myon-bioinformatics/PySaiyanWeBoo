@@ -1008,7 +1008,10 @@ class RunbookBrowserTests(unittest.TestCase):
                       '<script type="module" src="../assets/entry.mjs"></script>' + body.replace(">Ready<", ">Loading<"))
             page = guide / "index.html"
             page.write_text(actual, encoding="utf-8")
-            self.assertEqual(ui.page_overlay(model, page, site_root=root, widths=(360,)), [])
+            from btk import serve_static
+            with mock.patch('btk.serve_static', wraps=serve_static) as fixture_server:
+                self.assertEqual(ui.page_overlay(model, page, site_root=root, widths=(360,)), [])
+                fixture_server.assert_called_once_with(root)
             (assets / "icon.svg").unlink()  # same missing image on both sides
             (assets / "guide.css").unlink()
             (assets / "title.mjs").unlink()  # transitive module request
