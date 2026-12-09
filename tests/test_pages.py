@@ -8229,6 +8229,8 @@ def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
     whole in a srcdoc frame whose files load from the root, whose #links stay in it and whose links to the page's views open them
     there. One owner per id."""
     from html import unescape
+    views = ui._JS["views.js"]                                # 🖼 only the view's own frame makes it a framed app: a joined view may hold a frame
+    assert views.count("(framed)") == 3 and "framed='iframe.ui-view-frame'" in views and "('iframe')" not in views
     gif = ('<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>🎞 GIF工房</title><style>' + ui.bundled_css() + '.g{}</style>'
            '<link rel="icon" href="x.png"></head><body class="ui-elements"><main id="gif-main"><a href="./">↺</a><a href="./?w=8">8</a>'
            '<img src="../media/a.gif"></main><script type="module" src="./gif.js"></script></body></html>')
