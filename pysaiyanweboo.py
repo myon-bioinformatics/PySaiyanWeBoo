@@ -7679,6 +7679,16 @@ def parameter_controls_html(
     """Interactive parameter sliders with aligned value readouts, action buttons, and metric slots."""
     if not isinstance(controls, (list, tuple)) or not controls:
         raise ValueError("parameter_controls_html requires a non-empty list of controls")
+    identity = _element_id(id) if id is not None else None
+    used_ids = {identity} if identity is not None else set()
+
+    def claim_id(value):
+        element = _element_id(value)
+        if element in used_ids:
+            raise ValueError(f"duplicate parameter element id: {element}")
+        used_ids.add(element)
+        return element
+
     parts = []
     if title is not None:
         if not isinstance(title, str) or not title.strip():
@@ -7689,21 +7699,23 @@ def parameter_controls_html(
         for btn in buttons:
             if not isinstance(btn, dict) or not isinstance(btn.get("label"), str) or not btn["label"].strip():
                 raise ValueError("each button must have a non-empty label")
-            bid = _element_id(btn["id"])
+            bid = claim_id(btn.get("id"))
             cls = "ui-button ui-button-primary" if btn.get("primary") else "ui-button"
             btn_html.append(f'<button type="button" class="{cls}" id="{bid}">{escape(btn["label"])}</button>')
         parts.append(f'<div class="ui-params-actions">{"".join(btn_html)}</div>')
     for ctrl in controls:
         if not isinstance(ctrl, dict) or not isinstance(ctrl.get("label"), str) or not ctrl["label"].strip():
             raise ValueError("each control must have a non-empty label")
-        cid = _element_id(ctrl["id"])
-        vid = _element_id(ctrl.get("value_id") or f"{cid}-value")
+        cid = claim_id(ctrl.get("id"))
+        vid = claim_id(ctrl.get("value_id", f"{cid}-value"))
         for num_key in ("min", "max", "step", "value"):
             val = ctrl.get(num_key)
-            if type(val) not in (int, float) or isinstance(val, bool) or not math.isfinite(float(val)):
+            if not _finite_number(val):
                 raise ValueError(f"control {cid} {num_key} must be a finite number")
-        if float(ctrl["step"]) <= 0 or float(ctrl["min"]) >= float(ctrl["max"]):
+        if ctrl["step"] <= 0 or ctrl["min"] >= ctrl["max"]:
             raise ValueError(f"control {cid} has invalid range or step")
+        if not ctrl["min"] <= ctrl["value"] <= ctrl["max"]:
+            raise ValueError(f"control {cid} value is outside its range")
         unit = f' {escape(ctrl["unit"])}' if ctrl.get("unit") else ""
         vtext = escape(str(ctrl.get("value_text", ctrl["value"])))
         parts.append(
@@ -7721,11 +7733,11 @@ def parameter_controls_html(
         for metric in metrics:
             if not isinstance(metric, dict) or not isinstance(metric.get("label"), str) or not metric["label"].strip():
                 raise ValueError("each metric must have a non-empty label")
-            mid = _element_id(metric["id"])
+            mid = claim_id(metric.get("id"))
             mval = escape(str(metric.get("value", "-")))
             m_html.append(f'<div class="ui-params-metric"><dt>{escape(metric["label"])}</dt><dd id="{mid}">{mval}</dd></div>')
         parts.append(f'<dl class="ui-params-metrics">{"".join(m_html)}</dl>')
-    identity = f' id="{_element_id(id)}"' if id is not None else ""
+    identity = f' id="{identity}"' if identity is not None else ""
     return f'<section class="ui-params"{identity}>{"".join(parts)}</section>'
 
 _JS["compare.js"] = r"""/* 🔀 compare_slider_html: the native range moves the cut (--ui-compare on the figure) and says both shares in aria-valuetext; each move sends

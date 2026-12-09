@@ -225,5 +225,33 @@ console.log(JSON.stringify(actual));
                 ui.parameter_controls_html(bad)
 
 
+    def test_parameter_controls_reject_ambiguous_dom_ids_and_out_of_range_value(self):
+        control = {"id": "a", "label": "長いパラメータ A", "min": 0, "max": 1, "step": 0.1, "value": 0.5}
+        other = {**control, "id": "b"}
+        for controls, kwargs in (
+            ([control, control], {}),
+            ([control, {**other, "id": "a-value"}], {}),
+            ([{**control, "value_id": "a"}], {}),
+            ([{**control, "value_id": ""}], {}),
+            ([control], {"id": "a-value"}),
+            ([control], {"buttons": [{"id": "a", "label": "開始"}]}),
+            ([control], {"metrics": [{"id": "a-value", "label": "計測"}]}),
+            ([control], {"buttons": [{"id": "same", "label": "開始"}],
+                         "metrics": [{"id": "same", "label": "計測"}]}),
+            ([{**control, "value": -0.1}], {}),
+            ([{**control, "value": 1.1}], {}),
+        ):
+            with self.subTest(controls=controls, kwargs=kwargs), self.assertRaises(ValueError):
+                ui.parameter_controls_html(controls, **kwargs)
+        for value in (0, 1):
+            fragment = ui.parameter_controls_html(
+                [{**control, "id": "renamed", "value": value, "value_id": "readout"}, other],
+                id="panel", buttons=[{"id": "go", "label": "開始"}],
+                metrics=[{"id": "result", "label": "計測"}])
+            self.assertIn('id="readout" for="renamed"', fragment)
+            self.assertIn('for="renamed"', fragment)
+            self.assertIn(f'value="{value}"', fragment)
+
+
 if __name__ == "__main__":
     unittest.main()
