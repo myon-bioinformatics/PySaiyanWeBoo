@@ -7347,6 +7347,8 @@ def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
     ({"tools": {"💬": {"chat": {"log": "x"}}}}, "one chat"), ({"tools": {"💬": {"chat": {}}, "🗨": {"chat": {}}}}, "one chat"),
     ({"tools": {"💬": {"chat": {"chips": ["x"] * 9}}}}, "up to 8 chips"), ({"tools": {"💬": {"chat": {"ready": "no"}}}}, "ready is"),
     ({"tools": {"💬": {"chat": {"chips": [["only a label"]]}}}}, "a chip is"), ({"tools": {"💬": {"chat": {}, "body": "x"}}}, "exactly one of"),
+    ({"tools": {"💬": {"chat": {"keep": "yes"}}}}, "a chat's keep is true or false"), ({"tools": {"💬": {"chat": {"keep": 1}}}}, "a chat's keep is true or false"),
+    ({"tools": {"💬": {"chat": {"keep": None}}}}, "a chat's keep is true or false"),
 ])
 def test_the_chrome_refuses(spec, word):
     with pytest.raises(ValueError, match=re.escape(word)):
@@ -8096,6 +8098,26 @@ def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
     assert "summary[data-mark]:not([data-mark=''])::after{content:attr(data-mark)" in parts["css"] and ".ui-progress-bar{" in parts["css"] and ".ui-chat-progress" not in parts["css"]   # (the shared progress bar)
     assert "talk.firstElementChild.dataset.mark=" in parts["js"] and 'chat.status=(text,part)=>' in parts["js"]
     assert 'className:"ui-progress-bar"' in parts["js"] and ui.component_parts("chat")["css"] == ui.css_source("chat.css") + ui.css_source("busy.css")
+
+
+def test_the_chromes_chat_takes_keep_and_keeps_under_the_chrome_id_and_chat():
+    """💾 a tool of kind ``chat`` with ``keep``: the chat in the shared sheet is chat_html(keep=True), its box id ``<chrome id>-chat``, so chat.js keeps
+    the conversation under ui-chat:<chrome id>-chat (keeper); without keep (or keep false) the chat is as before."""
+    chat = lambda **more: {"tools": {"💬": {"label": "チャット", "label_en": "Chat", "slot": "side", "chat": more}}}
+    for spec_id, box in ((None, "tools-chat"), ("tools", "tools-chat"), ("site", "site-chat")):
+        spec = chat(keep=True)
+        if spec_id:
+            spec["id"] = spec_id
+        checked = ui.chrome_validate(spec)
+        assert checked["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": [], "keep": True}
+        html = ui.component_parts("chrome", spec)["html"]
+        assert ui.chat_html(chat_id=box, placeholder="💬", keep=True) in html and ui.chat_html(chat_id=box, placeholder="💬") not in html   # the placeholder is the emoji
+        assert f'<section class="ui-chat" id="{box}" data-ui-chat ' in html and 'data-chat-keep' in html and html.count('data-chat-export=') == 2
+    assert ui.chrome_validate(chat(keep=False))["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": []}
+    assert ui.chrome_validate(chat())["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": []}
+    assert "data-chat-keep" not in ui.component_parts("chrome", chat(keep=False))["html"]
+    assert 'keeper("ui-chat:"+box.id)' in ui.js_source("chat.js")
+    assert ui.chat_html(chat_id="tools-chat", placeholder="💬", keep=True) in ui.chrome_html(chat(keep=True))
 
 
 def test_the_chrome_takes_actions_and_rows_for_settings_and_this_screen():

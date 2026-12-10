@@ -1140,7 +1140,7 @@ page = pysaiyanweboo.stamp_page_size(page)
 
 ![🧰 chrome on a screen of views: ☰ is the view that shows and its sections, ☆ keeps a section and ⭐ opens its view from a framed one; a short view keeps the foot at the window's foot](docs/evidence/component-chrome-views.gif)
 
-💬 A chat among the header's emoji: a tool of kind `chat` (`chat_html`'s `placeholder`, `chips`, `status`, `ready`, `python`; one per chrome) opens a conversation
+💬 A chat among the header's emoji: a tool of kind `chat` (`chat_html`'s `placeholder`, `chips`, `status`, `ready`, `python`, `keep`; one per chrome) opens a conversation
 in the shared bottom sheet (`sheet_html`'s dialog, the tool's emoji and name as its heading). On a phone that is the sheet as it is: modal, at the
 window's foot; ✕, Escape or a tap beside it shuts it. From 960px it is a column beside the side bar that stays open while you work beside it: a click on
 the page does not shut it; ✕, Escape, its own emoji or another menu does. The conversation is still there when it opens again. `component_parts("chrome", spec)`
@@ -1149,6 +1149,10 @@ starts a heavy answerer (a Python in a worker, a model) only then. Its address i
 the page opens it where you are (the address does not change, so a screen of views keeps its view), and a page opened at it starts with it open.
 Its emoji wears the first sign of the chat's status line (💤 → ⏳ → ✅, ⚠️), so what the chat is doing shows while it is shut, too: start the status
 with the sign.
+💾 `keep` (true or false, off by default) is `chat_html(keep=True)` in the header's sheet: the conversation is kept and comes back on a reload,
+with ↓ JSON, ↓ Markdown and 🗑️ under the box. Its box id is `<chrome id>-chat` (the chrome's `id`, `tools` when it names none), so the key is
+`ui-chat:<chrome id>-chat`: pages of one site whose chromes have different ids keep their own conversations in this browser, and pages with the
+same chrome id share one. Messages saved before the page starts its answerer (💤, ➤ off) still come back.
 
 ```python
 chrome = {"tools": {"💬": {"label": "チャット", "label_en": "Chat", "slot": "side", "chat": {"placeholder": "やり方を聞く", "ready": False, "status": "⏳"}}}}

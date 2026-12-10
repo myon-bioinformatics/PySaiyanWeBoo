@@ -5346,6 +5346,129 @@ class ChatKeepBrowserTests(unittest.TestCase):
                     browser.close()
 
 
+
+class ChromeChatKeepBrowserTests(unittest.TestCase):
+    """💾 A chat among the header's emoji (a tool of kind ``chat``) with ``keep``: in the shared sheet (modal at the foot on a phone,
+    a column beside the side bar from 960px), on a phone (mobile-390x844, touch) and a PC (desktop-1440x900). The conversation is kept
+    under ui-chat:<chrome id>-chat and comes back on a reload, while the status line still says 💤 and ➤ is still off; ↓ JSON and
+    ↓ Markdown download what is kept; 🗑️ twice forgets it; two chromes of one page (two ids) keep their own conversations; nothing
+    moves and nothing spills out of the window."""
+
+    ISO = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z')
+
+    @staticmethod
+    def page_html(key='tools'):
+        """one page with a chrome of that id; the chats' status starts 💤 🐍 and ➤ off (ready False), as where Python answers in the page"""
+        answer = ("for (const box of document.querySelectorAll('[data-ui-chat]')) pswbChat.bindChat(document, {respond: (text, reply) =>"
+                  " text === '/html' ? '<p><b>太字</b> の答え</p>' : reply.text('echo ' + text)});")
+        built = ui.render_document(trusted_html='<main class="ui-page"><h1>🎞</h1></main>', title='💬', css=ui.bundled_css())
+        for key in (key,):
+            chrome = {'id': key, 'tools': {'💬': {'label': 'チャット', 'label_en': 'Chat', 'slot': 'side', 'chat': {
+                'ready': False, 'status': '💤 🐍 開くと Python（Pyodide）を読み込む', 'keep': True}}}}
+            built = ui.add_part(built, ui.component_parts('chrome', chrome), at='top', scope='.ui-chrome')
+        return built.replace('</body>', ui.module_script(answer) + '</body>', 1)    # after the chrome's modules
+
+    def test_the_header_chat_keeps_its_conversation_downloads_and_forgets_it(self):
+        chat_of = lambda key: '.ui-chrome[id="' + key + '-chrome"] [data-menu=chat] .ui-chat[id="' + key + '-chat"]'
+        is_open = lambda key: f"document.querySelector('{chat_of(key)}').closest('[data-menu=chat]').open"
+        with serve_pages({'page.html': self.page_html(), 'other.html': self.page_html('site')}) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    sizes = (('mobile-390x844', {'width': 390, 'height': 844}, True),
+                             ('desktop-1440x900', {'width': 1440, 'height': 900}, False))
+                    for name, viewport, touch in sizes:
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch, accept_downloads=True)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            press = (lambda locator: locator.tap()) if touch else (lambda locator: locator.click())
+                            chat = page.locator(chat_of('tools'))
+                            bodies, status, send = chat.locator('.ui-chat-body'), chat.locator('[data-chat-status]'), chat.locator('[data-chat-send]')
+
+                            def open_page(name='page'):
+                                page.goto(origin + f'/{name}.html')
+                                page.wait_for_function("() => [...document.querySelectorAll('.ui-chat')].every(c => c.dataset.chatBound !== undefined)")
+
+                            def open_chat(key='tools'):
+                                if not page.evaluate(is_open(key)):
+                                    press(page.locator(f'.ui-chrome[id="{key}-chrome"] [data-menu=chat] > summary'))
+                                page.wait_for_function(is_open(key))
+
+                            def say(text):
+                                chat.locator('[data-chat-input]').fill(text)
+                                press(send)
+
+                            stored = "Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.startsWith('ui-chat:')))"
+                            not_ready = lambda: (status.text_content(), send.is_disabled(), send.text_content())
+
+                            # the key is ui-chat:<chrome id>-chat; 💤 and ➤ off before the page starts its answerer
+                            open_page()
+                            self.assertEqual(page.locator('.ui-chat').evaluate_all('ns => ns.map(n => n.id)'), ['tools-chat'])
+                            open_chat()
+                            self.assertEqual((bodies.count(), not_ready()), (0, ('💤 🐍 開くと Python（Pyodide）を読み込む', True, '⏳')))
+                            page.evaluate("document.querySelector('#tools-chat [data-chat-send]').disabled = false")    # the page's answerer is in: ➤ on
+                            say('こんにちは')
+                            expect(bodies).to_have_text(['こんにちは', 'echo こんにちは'])
+                            say('/html')
+                            expect(chat.locator('.ui-chat-bot .ui-chat-body b')).to_have_text('太字')
+                            saved = json.loads(page.evaluate(stored)['ui-chat:tools-chat'])
+                            self.assertEqual(page.evaluate(f'Object.keys({stored})'), ['ui-chat:tools-chat'])
+                            self.assertEqual([(m['who'], m['text']) for m in saved['messages']],
+                                             [('you', 'こんにちは'), ('bot', 'echo こんにちは'), ('you', '/html'), ('bot', '太字 の答え')])
+                            self.assertTrue(all(self.ISO.fullmatch(m['at']) for m in saved['messages']))
+                            # a reload: the conversation is back before the answerer is (💤, ➤ off), in the sheet once it opens
+                            open_page()
+                            self.assertEqual(not_ready(), ('💤 🐍 開くと Python（Pyodide）を読み込む', True, '⏳'))
+                            expect(bodies).to_have_text(['こんにちは', 'echo こんにちは', '/html', '太字 の答え'])
+                            open_chat()
+                            self.assertEqual(not_ready(), ('💤 🐍 開くと Python（Pyodide）を読み込む', True, '⏳'))
+                            expect(bodies).to_have_text(['こんにちは', 'echo こんにちは', '/html', '太字 の答え'])
+                            io = chat.locator('[data-chat-io]')
+                            expect(io).to_be_visible()
+                            with page.expect_download() as caught:
+                                press(chat.locator('[data-chat-export=json]'))
+                            got = caught.value
+                            self.assertEqual(got.suggested_filename, 'tools-chat.json')
+                            data = json.loads(Path(got.path()).read_text(encoding='utf-8'))
+                            self.assertEqual({k: data[k] for k in ('kind', 'id', 'version', 'messages')},
+                                             {'kind': 'ui-chat', 'id': 'tools-chat', 'version': 1, 'messages': saved['messages']})
+                            with page.expect_download() as caught:
+                                press(chat.locator('[data-chat-export=md]'))
+                            got = caught.value
+                            self.assertEqual(got.suggested_filename, 'tools-chat.md')
+                            self.assertEqual(Path(got.path()).read_text(encoding='utf-8'), ui.chat_markdown(saved['messages'], title='tools-chat'))
+                            # another page of the site (its chrome id is site, so its key is ui-chat:site-chat) keeps its own conversation
+                            open_page('other')
+                            open_chat('site')
+                            other = page.locator(chat_of('site'))
+                            page.evaluate("document.querySelector('#site-chat [data-chat-send]').disabled = false")
+                            other.locator('[data-chat-input]').fill('べつのページ')
+                            press(other.locator('[data-chat-send]'))
+                            expect(other.locator('.ui-chat-body')).to_have_text(['べつのページ', 'echo べつのページ'])
+                            self.assertEqual(sorted(page.evaluate(f'Object.keys({stored})')), ['ui-chat:site-chat', 'ui-chat:tools-chat'])
+                            # 🗑️ twice forgets this page's conversation only
+                            open_page()
+                            open_chat()
+                            forget = chat.locator('[data-chat-forget]')
+                            press(forget)
+                            expect(forget).to_have_text('🗑️?')
+                            press(forget)
+                            self.assertEqual(bodies.count(), 0)
+                            self.assertEqual(sorted(page.evaluate(f'Object.keys({stored})')), ['ui-chat:site-chat'])
+                            open_page()
+                            self.assertEqual(bodies.count(), 0)
+                            open_page('other')
+                            expect(page.locator(chat_of('site')).locator('.ui-chat-body')).to_have_text(['べつのページ', 'echo べつのページ'])
+                            self.assertEqual(page.evaluate('document.getAnimations().length'), 0)
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), viewport['width'])
+                            self.assertEqual(errors, [])
+                            context.close()
+                finally:
+                    browser.close()
+
+
 class SiteChromeBrowserTests(unittest.TestCase):
     """🧰 add_back_nav(chrome=True) on a guide page (what --page --repository writes): the board runs its clock, 🫧 follows the pointer,
     ☰ lists the page's own sections, 🚪 leads to the links, and nothing scrolls sideways on a phone. ``PSWB_GIFS`` keeps site-chrome.gif."""
