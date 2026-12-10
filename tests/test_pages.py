@@ -418,6 +418,10 @@ class BundledCssTests(unittest.TestCase):
             if f"themes/{name}.css" in pysaiyanweboo._CSS:
                 self.assertNotIn("--ui-bg:", pysaiyanweboo.css_source(f"themes/{name}.css"))
         self.assertEqual(pysaiyanweboo.CANDIDATE_THEMES, ("green", "red", "blue", "purple", "terminal"))
+        # The button's real label is sufficient; do not add unmeasurable pseudo text.
+        selector = 'body[data-ui-theme="terminal"] .ui-button::before'
+        self.assertNotIn(selector, pysaiyanweboo.css_source("themes/terminal.css"))
+        self.assertNotIn(selector, (ROOT / "ui.html").read_text(encoding="utf-8"))
         for hand in ("green", "purple"):                     # Ironmate's green and flutter_navigation_basic's purple, measured by hand
             self.assertEqual(pysaiyanweboo.check_theme(pysaiyanweboo.theme_palettes()[hand]), [], hand)
         for hue in (0.0, 0.08, 0.33, 0.6, 0.83):

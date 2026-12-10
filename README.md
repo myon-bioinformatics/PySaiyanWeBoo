@@ -663,7 +663,7 @@ cells that are already HTML). Consumers' report pages (BrowserTestKit's platform
 real-world report, ascii_artist's captures) build on `render_document` + `core_css()` + this instead of their own CSS.
 `core_css(theme="modern")` is the ~4 KB bundle (tokens, base, components, one theme) for such pages; `bundled_css()` is every
 stylesheet. The status classes `ui-pass` / `ui-fail` / `ui-changed` style any element, including a `.ui-tag` badge.
-`core_css("terminal")` is the dark monospace terminal look (palette in tokens.css, `# ` titles / `[tags]` / `> ` buttons in
+`core_css("terminal")` is the dark monospace terminal look (palette in tokens.css, `# ` titles / `[tags]` in
 `themes/terminal.css`) that MAKIMONO's stub pages use instead of a stylesheet of their own. A consumer with a brand
 palette registers it as `theme_css("ironmate", {"--ui-bg": …})` next to `core_css()` and renders with `theme="ironmate"`.
 A page whose forms are plain `<button>` / `<input>` / `<select>` / `<textarea>` / `<table>` elements (hand-written or
