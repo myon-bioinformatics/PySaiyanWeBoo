@@ -15,7 +15,7 @@ The `pswb-catalog/1` object has these fields; unknown fields are rejected:
 - `items`: at most 512 objects. Required unique ASCII `id` (letter first,
   then letters, digits, hyphens or underscores; at most 128 characters) and `title` (200 characters).
 - Optional item `summary` (4,000), `category` (100), `details` (16,000),
-  and `links` (at most 32 objects).
+  `links` (at most 32 objects), and `component` with `state` (together; see Component state samples).
 - Each link has exactly `label` (nonempty, at most 200 characters) and `href`
   (nonempty, at most 2,048 characters).
 
@@ -67,6 +67,31 @@ Render these consumer examples explicitly through `catalog_document` or `--catal
 `pages-ownership.md` remains a draft and is not silently implemented here.
 Example evidence links are illustrative; the example generator does not invent
 research outputs or documentation at their targets.
+
+## Component state samples
+
+A third example, `catalog-states`, names the component state samples the front page's 🧩 Parts shows
+(`state_catalog()`; `python -S pysaiyanweboo.py --example catalog-states`). Its items carry two more optional fields,
+`component` and `state`, which go together: the item's card then holds that component in that state
+(`state_sample_html`). `component` is `card`, `field` or `list`; `state` is `empty`, `error`, `long-title`
+(a very long title, Japanese too, with an unbroken token) or `narrow` (a frame 320px wide at most). Unknown values and a repeated
+component and state fail closed. Items without them are unchanged, and the sample sheet (`css_source("states.css")`)
+is added only when an item names a sample.
+
+Every sample is one element with a stable id and data attributes, so a browser check can find it and measure it:
+
+```
+#state-card-empty       data-ui-component="card"  data-ui-state="empty"
+#state-field-narrow     data-ui-component="field" data-ui-state="narrow" data-ui-width="320"
+```
+
+`state_samples()` is the machine-readable list (`id`, `selector`, `component`, `state`, `width`: 12 entries, one per component
+and state). On the front page they are under `#states` (open `ui.html#parts`), with an index `[data-ui-state-index]`
+whose links name each sample in `data-ui-sample`; in the catalog each item's section is `#catalog-item-` plus the same id.
+Each sample holds real text and controls (a heading or label, a message, a button, an input or links), every control is at least
+44px high and wide, the error message is an alert (a field's message is tied to its input with `aria-describedby`),
+and nothing is wider than its frame at 320px. `tests/integration/pages_browser.py` measures contrast (4.5:1), tap targets (40px)
+and overflow in every theme at 320, 390 and 1280px on both pages.
 
 ## Adoption boundary
 

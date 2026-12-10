@@ -436,6 +436,84 @@ class DangerTokenBrowserTests(unittest.TestCase):
                     browser.close()
 
 
+class ComponentStateBrowserTests(unittest.TestCase):
+    """🧩 The component state samples (empty, error, very long title, 320px) on the front page and in a catalog: found by their ids, they read at 4.5:1,
+    every control is 40px or more, and nothing is wider than the page or the sample's frame, at 320px and wider and in every theme."""
+    MEASURE = r"""(box) => {
+        const g = Object.assign(document.createElement('canvas'), {width: 1, height: 1}).getContext('2d');
+        const rgb = c => { g.clearRect(0, 0, 1, 1); g.fillStyle = '#000'; g.fillStyle = c; g.fillRect(0, 0, 1, 1);
+                           return '#' + [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join(''); };
+        const back = el => { for (let n = el; n; n = n.parentElement) { const c = getComputedStyle(n).backgroundColor; if (!/rgba?\(.*,\s*0\)$|transparent/.test(c)) return c; }
+                             return getComputedStyle(document.body).backgroundColor; };
+        const root = document.querySelector(box), samples = [...root.querySelectorAll('[data-ui-component]')];
+        const controls = el => [...el.querySelectorAll('a, button, input, select, textarea, summary')].map(c => {
+            const r = c.getBoundingClientRect(); return {tag: c.localName, width: r.width, height: r.height}; });
+        const texts = el => { const out = [], walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+            for (let n; (n = walk.nextNode());) if (n.textContent.trim()) out.push({text: n.textContent.trim().slice(0, 40), fg: rgb(getComputedStyle(n.parentElement).color), bg: rgb(back(n.parentElement))});
+            for (const c of el.querySelectorAll('input')) out.push({text: 'input ' + c.id, fg: rgb(getComputedStyle(c).color), bg: rgb(back(c))});
+            return out; };
+        return {width: document.documentElement.scrollWidth,
+                nav: controls(root.querySelector('nav')),
+                samples: samples.map(el => { const frame = el.querySelector('.ui-state-frame'), r = frame.getBoundingClientRect();
+                    return {id: el.id, component: el.dataset.uiComponent, state: el.dataset.uiState, uiWidth: el.dataset.uiWidth || null,
+                            frame: r.width, overflow: frame.scrollWidth - frame.clientWidth, controls: controls(el), texts: texts(el)}; })};
+    }"""
+
+    def pages(self):
+        return {'ui.html': (ROOT / 'ui.html').read_text(encoding='utf-8'),
+                'states.html': ui.catalog_document(ui.example_data('catalog-states'))}
+
+    def test_every_sample_reads_is_tappable_and_fits_at_320px_in_every_theme(self):
+        from pysaiyanweboo import CANDIDATE_THEMES, THEMES
+        wanted = [(e['id'], e['component'], e['state'], None if e['width'] is None else str(e['width'])) for e in ui.state_samples()]
+        with serve_pages(self.pages()) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for name, anchor, box in (('ui.html', '#parts', '#states'), ('states.html', '', '.ui-catalog')):
+                        for width in (320, 390, 1280):
+                            page = browser.new_page(viewport={'width': width, 'height': 800})
+                            try:
+                                page.goto(f'{origin}/{name}{anchor}')
+                                for theme in (*THEMES, *CANDIDATE_THEMES):
+                                    with self.subTest(page=name, width=width, theme=theme):
+                                        page.evaluate('t => document.body.dataset.uiTheme = t', theme)
+                                        found = page.evaluate(self.MEASURE, box)
+                                        self.assertEqual([(s['id'], s['component'], s['state'], s['uiWidth']) for s in found['samples']], wanted)
+                                        self.assertLessEqual(found['width'], width)
+                                        for link in found['nav']:
+                                            self.assertGreaterEqual(min(link['width'], link['height']), 40, link)
+                                        for sample in found['samples']:
+                                            self.assertGreaterEqual(len(sample['controls']), 1, sample['id'])
+                                            self.assertEqual(sample['overflow'], 0, sample['id'])
+                                            self.assertLessEqual(sample['frame'], 320 if sample['uiWidth'] else width, sample['id'])
+                                            for control in sample['controls']:
+                                                self.assertGreaterEqual(min(control['width'], control['height']), 40, (sample['id'], control))
+                                            self.assertGreaterEqual(len(sample['texts']), 3, sample['id'])
+                                            for text in sample['texts']:
+                                                self.assertGreaterEqual(contrast_ratio(text['fg'], text['bg']), 4.5, (sample['id'], text))
+                            finally:
+                                page.close()
+                finally:
+                    browser.close()
+
+    def test_the_narrow_sample_is_exactly_320px_wide_where_there_is_room(self):
+        with serve_pages(self.pages()) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for name, anchor in (('ui.html', '#parts'), ('states.html', '')):
+                        page = browser.new_page(viewport={'width': 1280, 'height': 800})
+                        try:
+                            page.goto(f'{origin}/{name}{anchor}')
+                            widths = page.evaluate('''() => [...document.querySelectorAll('[data-ui-state=narrow] .ui-state-frame')].map(f => Math.round(f.getBoundingClientRect().width))''')
+                            self.assertEqual(widths, [320, 320, 320], name)
+                        finally:
+                            page.close()
+                finally:
+                    browser.close()
+
+
 class CurlBrowserTests(unittest.TestCase):
     """📋 The request draft on the front page reads curl exactly like Python and never sends it."""
 
