@@ -61,6 +61,42 @@ def _scroll_contract(state):
 
 
 class RenderMarketMathBrowserTests(unittest.TestCase):
+    def test_document_long_code_and_table_containment(self):
+        md = _markdown()
+        command = "python -S FluidFullSpeedSimulation/fluidfullspeedsimulation.py run E34 --jsonl records.jsonl"
+        token = "external_electrons_" * 8
+        source = "\n\n".join((
+            "# E34",
+            token,
+            md.code_block(command, "sh"),
+            "| Condition | External electrons | Anode charge | Cathode charge |\n"
+            "| --- | --- | --- | --- |\n"
+            "| impermeable | 2 | +2 | -2 |\n"
+            f"| {token} | 80 | 0 | 0 |",
+        ))
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            for theme in ("github-like", "terminal"):
+                for width in (320, 1280):
+                    with self.subTest(theme=theme, width=width):
+                        page = browser.new_page(viewport={"width": width, "height": 900})
+                        try:
+                            page.set_content(market.render_document(source, markdown=md, theme=theme))
+                            page.evaluate("document.fonts.ready")
+                            code = page.locator("main pre")
+                            self.assertEqual(code.inner_text().strip(), command)
+                            self.assertEqual(page.locator("main table tr").count(), 3)
+                            self.assertEqual(page.locator("main table td").all_text_contents(),
+                                             ["impermeable", "2", "+2", "-2", token, "80", "0", "0"])
+                            state = _scroll_state(code)
+                            self.assertTrue(_scroll_contract(state), state)
+                            if width == 320:
+                                self.assertGreater(state["extent"], state["width"])
+                                code.evaluate("e => {e.scrollLeft = e.scrollWidth}")
+                                self.assertGreater(_scroll_state(code)["offset"], 0)
+                            self.assertTrue(contains_box(_box(page, "main"), _box(page, "main table")))
+                        finally:
+                            page.close()
+
     def test_native_math_geometry_and_mutations(self):
         evidence = Path('build/platform/mathml-evidence.json')
         evidence.unlink(missing_ok=True)
