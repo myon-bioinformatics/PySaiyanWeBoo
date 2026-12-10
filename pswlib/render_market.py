@@ -114,6 +114,14 @@ def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon
                             for heading, text in cards), attrs={"class": "ui-grid"})
     body += fragment(source)
     css = ui.core_css(theme) + fragment_css(body, ascii_artist=ascii_artist, theme=theme)
+    # Native Markdown blocks share the same narrow-page contract as rich
+    # figures and MathML. Keep code at its native width, and wrap table
+    # cells and long inline names without widening the document.
+    css += (
+        "main.ui-page{min-width:0;overflow-wrap:anywhere}"
+        "main.ui-page pre{max-width:100%;overflow-x:auto}"
+        "main.ui-page table{width:100%;max-width:100%;table-layout:fixed}"
+    )
     return ui.render_document(
         title=title, theme=theme, css=css,
         trusted_html=tag("main", trusted_html(body), attrs={"class": "ui-page"}),
