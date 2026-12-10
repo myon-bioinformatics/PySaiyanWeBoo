@@ -9609,6 +9609,7 @@ class ComponentStateSampleTests(unittest.TestCase):
         self.assertEqual(set(self.GOLDEN['samples']), {e['id'] for e in ui.state_samples()})
         self.assertEqual(ui.state_samples_html(), self.GOLDEN['section'])
         self.assertEqual(ui.state_catalog(), self.GOLDEN['catalog'])
+        self.assertEqual(ui.css_source('states.css'), self.GOLDEN['css'])
         self.assertEqual(self.main_of(ui.catalog_document(ui.state_catalog())), self.GOLDEN['catalog_main'])
         self.assertEqual(self.main_of(ui.catalog_document(ui.example_data('catalog-report'))), self.GOLDEN['catalog_report_main'], 'a catalog without samples is as it was')
 
@@ -9635,12 +9636,14 @@ class ComponentStateSampleTests(unittest.TestCase):
 
     def test_the_sample_fields_name_their_error(self):
         item = {'id': 'a', 'title': 'a', 'component': 'card'}
-        for items, message in (([item], 'component and state go together'), ([{**item, 'state': 'empty'}, {**item, 'id': 'b', 'state': 'empty'}], 'duplicate state sample'),
-                               ([{**item, 'extra': 1}], 'invalid item fields')):
+        for items, message in (([item], '^component and state go together$'), ([{**item, 'state': 'empty'}, {**item, 'id': 'b', 'state': 'empty'}], '^duplicate state sample$'),
+                               ([{**item, 'extra': 1}], '^invalid item fields$')):
             with self.assertRaisesRegex(ValueError, message):
                 ui.catalog_document({'schema': 'pswb-catalog/1', 'title': 'T', 'items': items})
-        with self.assertRaisesRegex(ValueError, 'unknown state sample'):
+        with self.assertRaisesRegex(ValueError, "^unknown state sample: 'table' 'empty'$"):
             ui.state_sample_html('table', 'empty')
+        page = ui.catalog_document({'schema': 'pswb-catalog/1', 'title': 'T', 'items': [{**item, 'title': 'tt', 'summary': 'S', 'state': 'empty'}]})
+        self.assertIn('<h2>tt</h2><p>S</p><div class="ui-state-sample"', page, 'no category, no badge')
 
     def test_the_cards_are_the_grid_then_the_samples(self):
         cards = ui._example_cards('./examples/')
