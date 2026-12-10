@@ -22948,9 +22948,7 @@ export function pageMarkdown(root){if(!root)return'';
  return block(root).replace(/\n{3,}/g,'\n\n').trim()}
 /** Native hints on the site shell, including later views. Keep authored hints and never change a field's value. */
 function bindFieldHints(root=document){
- const seen=globalThis[Symbol.for("pysaiyanweboo.fieldHints")]??=new WeakSet();
- if(!root?.documentElement||seen.has(root))return;
- seen.add(root);
+ if(!root?.documentElement||!once("field-hints",root))return;
  const selector="input,textarea,a[href]", generated=new WeakMap();
  const types=new Set(["text","search","tel","url","email","password","number"]);
  const clean=text=>(text||"").trim().replace(/\s+/g," ");
@@ -22996,6 +22994,7 @@ function bindFieldHints(root=document){
  root.addEventListener("load",event=>frame(event.target),true);
  root.querySelectorAll("iframe.ui-view-frame[srcdoc]").forEach(frame);
  scan(root);
+ if(typeof MutationObserver==="undefined")return;
  new MutationObserver(records=>{
   for(const change of records){
    if(change.type==="attributes"){if(change.target.localName==="a")link(change.target)}
@@ -26920,7 +26919,7 @@ for (_from, _name), _into in {("ui.js", "copyText"): ("chat.js", "coordinates.js
                               ("ui.js", "keeper"): ("theme.js", "records.js", "journal.js", "coordinates.js", "formatlab.js", "chat.js"),
                               ("records.js", "downloadText"): ("chat.js",),
                               ("ui.js", "once"): ("records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "coachmark.js", "compare.js", "controls.js", "file-capacity.js",
-                                                  "scroll.js", "switch.js"),
+                                                  "scroll.js", "switch.js", "chrome.js"),
                               ("confirm.js", "askConfirm"): ("formatlab.js", "imagestudio.js")}.items():
     for _module in _into:
         _JS[_module] = _js_after_header(_JS[_module], _js_take(_from, _name))
