@@ -5383,6 +5383,136 @@ class ChatKeepBrowserTests(unittest.TestCase):
                     browser.close()
 
 
+
+class ChromeChatKeepBrowserTests(unittest.TestCase):
+    """💾 A chat among the header's emoji (a tool of kind ``chat``) with ``keep``: in the shared sheet (modal at the foot on a phone,
+    a column beside the side bar from 960px), on a phone (mobile-390x844, touch) and a PC (desktop-1440x900). The conversation is kept
+    under ui-chat:<chrome id>-chat and comes back on a reload, while the status line still says 💤 and ➤ is still off; ↓ JSON and
+    ↓ Markdown download what is kept; 🗑️ twice forgets it; two pages with one chrome id and different chat ids keep their own conversations; nothing
+    moves and nothing spills out of the window."""
+
+    ISO = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z')
+
+    @staticmethod
+    def page_html(key='tools', chat_id=None):
+        """one page with a chrome of that id; the chats' status starts 💤 🐍 and ➤ off (ready False), as where Python answers in the page"""
+        answer = ("for (const box of document.querySelectorAll('[data-ui-chat]')) pswbChat.bindChat(document, {respond: (text, reply) =>"
+                  " text === '/html' ? '<p><b>太字</b> の答え</p>' : reply.text('echo ' + text)});")
+        built = ui.render_document(trusted_html='<main class="ui-page"><h1>🎞</h1></main>', title='💬', css=ui.bundled_css())
+        for key in (key,):
+            chrome = {'id': key, 'tools': {'💬': {'label': 'チャット', 'label_en': 'Chat', 'slot': 'side', 'chat': {
+                'ready': False, 'status': '💤 🐍 開くと Python（Pyodide）を読み込む', 'keep': True,
+                **({'chat_id': chat_id} if chat_id is not None else {})}}}}
+            built = ui.add_part(built, ui.component_parts('chrome', chrome), at='top', scope='.ui-chrome')
+        return built.replace('</body>', ui.module_script(answer) + '</body>', 1)    # after the chrome's modules
+
+    def test_the_header_chat_keeps_its_conversation_downloads_and_forgets_it(self):
+        chat_of = lambda key: '.ui-chrome[id="tools-chrome"] [data-menu=chat] .ui-chat[id="' + key + '-chat"]'
+        is_open = lambda key: f"document.querySelector('{chat_of(key)}').closest('[data-menu=chat]').open"
+        with serve_pages({'page.html': self.page_html(), 'other.html': self.page_html(chat_id='site-chat')}) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    sizes = (('mobile-390x844', {'width': 390, 'height': 844}, True),
+                             ('desktop-1440x900', {'width': 1440, 'height': 900}, False))
+                    for name, viewport, touch in sizes:
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch, accept_downloads=True)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            press = (lambda locator: locator.tap()) if touch else (lambda locator: locator.click())
+                            chat = page.locator(chat_of('tools'))
+                            bodies, status, send = chat.locator('.ui-chat-body'), chat.locator('[data-chat-status]'), chat.locator('[data-chat-send]')
+
+                            def open_page(name='page'):
+                                page.goto(origin + f'/{name}.html')
+                                page.wait_for_function("() => [...document.querySelectorAll('.ui-chat')].every(c => c.dataset.chatBound !== undefined)")
+
+                            def open_chat(key='tools'):
+                                if not page.evaluate(is_open(key)):
+                                    press(page.locator('.ui-chrome[id="tools-chrome"] [data-menu=chat] > summary'))
+                                page.wait_for_function(is_open(key))
+
+                            def say(text):
+                                chat.locator('[data-chat-input]').fill(text)
+                                press(send)
+
+                            stored = "Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.startsWith('ui-chat:')))"
+                            not_ready = lambda: (status.text_content(), send.is_disabled(), send.text_content())
+
+                            # the key is ui-chat:<chrome id>-chat; 💤 and ➤ off before the page starts its answerer
+                            open_page()
+                            self.assertEqual(page.locator('.ui-chat').evaluate_all('ns => ns.map(n => n.id)'), ['tools-chat'])
+                            open_chat()
+                            self.assertEqual((bodies.count(), not_ready()), (0, ('💤 🐍 開くと Python（Pyodide）を読み込む', True, '⏳')))
+                            page.evaluate("document.querySelector('#tools-chat [data-chat-send]').disabled = false")    # the page's answerer is in: ➤ on
+                            say('こんにちは')
+                            expect(bodies).to_have_text(['こんにちは', 'echo こんにちは'])
+                            say('/html')
+                            expect(chat.locator('.ui-chat-bot .ui-chat-body b')).to_have_text('太字')
+                            saved = json.loads(page.evaluate(stored)['ui-chat:tools-chat'])
+                            self.assertEqual(page.evaluate(f'Object.keys({stored})'), ['ui-chat:tools-chat'])
+                            self.assertEqual([(m['who'], m['text']) for m in saved['messages']],
+                                             [('you', 'こんにちは'), ('bot', 'echo こんにちは'), ('you', '/html'), ('bot', '太字 の答え')])
+                            self.assertTrue(all(self.ISO.fullmatch(m['at']) for m in saved['messages']))
+                            # a reload: the conversation is back before the answerer is (💤, ➤ off), in the sheet once it opens
+                            open_page()
+                            self.assertEqual(not_ready(), ('💤 🐍 開くと Python（Pyodide）を読み込む', True, '⏳'))
+                            expect(bodies).to_have_text(['こんにちは', 'echo こんにちは', '/html', '太字 の答え'])
+                            open_chat()
+                            self.assertEqual(not_ready(), ('💤 🐍 開くと Python（Pyodide）を読み込む', True, '⏳'))
+                            expect(bodies).to_have_text(['こんにちは', 'echo こんにちは', '/html', '太字 の答え'])
+                            io = chat.locator('[data-chat-io]')
+                            expect(io).to_be_visible()
+                            with page.expect_download() as caught:
+                                press(chat.locator('[data-chat-export=json]'))
+                            got = caught.value
+                            self.assertEqual(got.suggested_filename, 'tools-chat.json')
+                            data = json.loads(Path(got.path()).read_text(encoding='utf-8'))
+                            self.assertEqual({k: data[k] for k in ('kind', 'id', 'version', 'messages')},
+                                             {'kind': 'ui-chat', 'id': 'tools-chat', 'version': 1, 'messages': saved['messages']})
+                            with page.expect_download() as caught:
+                                press(chat.locator('[data-chat-export=md]'))
+                            got = caught.value
+                            self.assertEqual(got.suggested_filename, 'tools-chat.md')
+                            self.assertEqual(Path(got.path()).read_text(encoding='utf-8'), ui.chat_markdown(saved['messages'], title='tools-chat'))
+                            # Same chrome, different chat id: the site preferences remain shared, not the conversation.
+                            page.evaluate("localStorage.setItem('ui-chrome:tools-chrome', JSON.stringify({lang:'en',fav:[{href:'/saved/',label:'Saved'}]}))")
+                            open_page('other')
+                            expect(page.locator('[data-ui-chrome]')).to_have_attribute('id', 'tools-chrome')
+                            expect(page.locator('[data-ui-chrome]')).to_have_attribute('lang', 'en')
+                            expect(page.locator('#site-chat .ui-chat-body')).to_have_count(0)
+                            open_chat('site')
+                            other = page.locator(chat_of('site'))
+                            page.evaluate("document.querySelector('#site-chat [data-chat-send]').disabled = false")
+                            other.locator('[data-chat-input]').fill('べつのページ')
+                            press(other.locator('[data-chat-send]'))
+                            expect(other.locator('.ui-chat-body')).to_have_text(['べつのページ', 'echo べつのページ'])
+                            self.assertEqual(sorted(page.evaluate(f'Object.keys({stored})')), ['ui-chat:site-chat', 'ui-chat:tools-chat'])
+                            # 🗑️ twice forgets this page's conversation only
+                            open_page()
+                            open_chat()
+                            forget = chat.locator('[data-chat-forget]')
+                            press(forget)
+                            expect(forget).to_have_text('🗑️?')
+                            press(forget)
+                            self.assertEqual(bodies.count(), 0)
+                            self.assertEqual(sorted(page.evaluate(f'Object.keys({stored})')), ['ui-chat:site-chat'])
+                            self.assertEqual(page.evaluate("JSON.parse(localStorage.getItem('ui-chrome:tools-chrome'))"),
+                                             {'lang': 'en', 'fav': [{'href': '/saved/', 'label': 'Saved'}]})
+                            open_page()
+                            self.assertEqual(bodies.count(), 0)
+                            open_page('other')
+                            expect(page.locator(chat_of('site')).locator('.ui-chat-body')).to_have_text(['べつのページ', 'echo べつのページ'])
+                            self.assertEqual(page.evaluate('document.getAnimations().length'), 0)
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), viewport['width'])
+                            self.assertEqual(errors, [])
+                            context.close()
+                finally:
+                    browser.close()
+
+
 class SiteChromeBrowserTests(unittest.TestCase):
     """🧰 add_back_nav(chrome=True) on a guide page (what --page --repository writes): the board runs its clock, 🫧 follows the pointer,
     ☰ lists the page's own sections, 🚪 leads to the links, and nothing scrolls sideways on a phone. ``PSWB_GIFS`` keeps site-chrome.gif."""
@@ -6439,6 +6569,10 @@ document.addEventListener('ui-chrome-action',e=>{window.heard=e.detail});
                         page.click('.ui-chrome [data-menu="save"] > summary')
                         self.assertEqual(page.locator('.ui-chrome [data-save]:visible').evaluate_all("rows=>rows.map(a=>a.dataset.save)"), ["markdown"])
                         self.assertEqual(page.locator('.ui-chrome [data-chrome-action="base64"]').count(), 0)
+                        page.click('.ui-chrome [data-chrome-action="docx"]')
+                        page.wait_for_function("heard.key === 'docx'")
+                        self.assertNotIn("must not export", page.evaluate("JSON.stringify(heard)"))
+                        self.assertNotIn("secret-settings", page.evaluate("JSON.stringify(heard)"))
                         page.evaluate("show('empty')")
                         self.assertFalse(page.locator('.ui-chrome [data-menu="save"]').is_visible())
                         self.assertEqual(page.locator('[data-spell-config]').count(), 1)
@@ -6446,6 +6580,84 @@ document.addEventListener('ui-chrome-action',e=>{window.heard=e.detail});
                 finally:
                     browser.close()
 
+
+    def test_artifact_spell_menus_follow_the_view_and_restore_only_its_owner(self):
+        import pysaiyanweboo as ui
+
+        world = {"scope": "adventure", "keys": ["hero", "world"]}
+        song = {"scope": "song", "keys": ["song-draft"]}
+        settings = {"scope": "settings", "keys": ["theme-test"]}
+        views = {
+            "world": "<main>World</main>" + ui.chrome_rows_script({"page_formats": [], "artifact_spell": world}),
+            "song": "<main>Song</main>" + ui.chrome_rows_script({"page_formats": [], "artifact_spell": song}),
+            "empty": "<main>Empty</main>",
+        }
+        body = "".join(f'<section id="{name}" hidden>{markup}</section>' for name, markup in views.items())
+        body += """<script>
+function show(name){for(const section of document.querySelectorAll('section'))section.hidden=section.id!==name;
+ document.dispatchEvent(new CustomEvent('ui-chrome-view',{detail:{name,root:document.getElementById(name)}}))}
+</script>"""
+        built = ui.render_document(trusted_html=body, title="Artifacts", css=ui.bundled_css())
+        spec = ui.chrome_hosting({"page_formats": [], "spell": settings}, views=views)
+        built = ui.add_part(built, ui.component_parts("chrome", spec), at="top", scope=".ui-chrome")
+        with serve_pages({"screen.html": built}) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for width in (320, 1280):
+                        for theme in ("light", "dark"):
+                            with self.subTest(width=width, theme=theme):
+                                page = browser.new_page(viewport={"width": width, "height": 848}, color_scheme=theme)
+                                page.goto(origin + "/screen.html")
+                                page.wait_for_selector(".ui-chrome[data-js]")
+                                page.evaluate("""() => {for(const [key,value] of Object.entries({
+                                  hero:'hero-original',world:'world-original','song-draft':'song-original','theme-test':'theme-original'}))
+                                  localStorage.setItem(key,value);show('world')}""")
+                                save = page.locator('.ui-chrome [data-menu="save"]')
+                                opening = page.locator('.ui-chrome [data-menu="open"]')
+                                save.locator(':scope > summary').click()
+                                panel = save.locator('[data-artifact-spell]')
+                                panel.locator('summary').click()
+                                panel.locator('[data-spell-kinds]').select_option("64")
+                                panel.locator('[data-spell="write"]').click()
+                                expect(panel.locator('[data-spell-said]')).to_have_text('📜 2')
+                                spell = panel.locator('[data-spell-text]').input_value()
+                                self.assertEqual(ui.save_state(spell, 64), {
+                                    "scope": "adventure", "📜": {"hero": "hero-original", "world": "world-original"}})
+                                page.evaluate("show('song')")
+                                self.assertEqual(save.locator('[data-artifact-spell]').count(), 1)
+                                if not opening.evaluate("el => el.open"):
+                                    opening.locator(':scope > summary').click()
+                                panel = opening.locator('[data-artifact-spell]')
+                                panel.locator('summary').click()
+                                panel.locator('[data-spell-text]').fill(spell)
+                                panel.locator('[data-spell="cast"]').click()
+                                expect(panel.locator('[data-spell-said]')).to_contain_text('⚠️')
+                                self.assertEqual(page.evaluate("localStorage.getItem('song-draft')"), "song-original")
+                                page.evaluate("show('empty')")
+                                self.assertFalse(save.is_visible())
+                                self.assertFalse(opening.is_visible())
+                                self.assertEqual(page.locator('[data-artifact-spell]').count(), 0)
+                                self.assertEqual(page.locator('[data-menu="settings"] [data-spell-config]').count(), 1)
+                                page.evaluate("show('world');localStorage.setItem('hero','hero-changed')")
+                                opening.locator(':scope > summary').click()
+                                panel = opening.locator('[data-artifact-spell]')
+                                panel.locator('summary').click()
+                                forged = ui.save_text({"scope": "adventure", "📜": {"hero": "bad", "song-draft": "bad"}}, 64)
+                                panel.locator('[data-spell-text]').fill(forged)
+                                panel.locator('[data-spell="cast"]').click()
+                                expect(panel.locator('[data-spell-said]')).to_contain_text('⚠️')
+                                self.assertEqual(page.evaluate("localStorage.getItem('hero')"), "hero-changed")
+                                panel.locator('[data-spell-text]').fill(spell)
+                                with page.expect_navigation():
+                                    panel.locator('[data-spell="cast"]').click()
+                                self.assertEqual(page.evaluate("""() => Object.fromEntries(
+                                  ['hero','world','song-draft','theme-test'].map(k=>[k,localStorage.getItem(k)]))"""),
+                                    {"hero": "hero-original", "world": "world-original",
+                                     "song-draft": "song-original", "theme-test": "theme-original"})
+                                page.close()
+                finally:
+                    browser.close()
 
     def test_restore_spell_only_transfers_registered_keys_and_refuses_every_other_spell(self):
         """An opted-in site restores its settings and World saves, but never another project's data; a spell that is not the site's is
@@ -6596,6 +6808,44 @@ document.addEventListener('ui-chrome-action',e=>{window.heard=e.detail});
                     self.assertEqual(frame.locator('#out').get_attribute('target'), '_top')
                     self.assertEqual(frame.locator('#out').get_attribute('href'), '/#a')
                     self.assertEqual(errors, [])
+                finally:
+                    browser.close()
+
+    def test_joined_view_preserves_nested_frame_csp(self):
+        """A real nested document enforces its policy after the view is mounted."""
+        remote = "https://example.invalid/pswb-csp-probe.svg"
+        policy = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:">'
+        image = f'<img id="probe" src="{remote}" alt="probe">'
+        # Trusted consumer source. The joined-view builder must not strip the
+        # literal meta in the inline module that constructs the preview.
+        source = ('<!doctype html><html><head><title>Nested preview</title></head><body>'
+                  '<iframe id="preview" sandbox="allow-same-origin"></iframe>'
+                  '<iframe id="control" sandbox="allow-same-origin"></iframe>'
+                  '<script type="module">const preview = document.getElementById("preview");'
+                  'preview.srcdoc = ' + "\x60" + '<!doctype html>' + policy + image + "\x60" + ';'
+                  'document.getElementById("control").srcdoc = ' + "\x60" + '<!doctype html>' + image + "\x60" +
+                  ';</script></body></html>')
+        page_html = ui.add_part(ui.render_document(title="Host", trusted_html=""),
+                                ui.component_parts("views", [{"source": "nested.html", "document": source}], at="index.html"))
+        with serve_pages({"index.html": page_html}) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    page = browser.new_page()
+                    asked = []
+                    def respond(route):
+                        asked.append(route.request.url)
+                        route.fulfill(status=200, content_type="image/svg+xml",
+                                      body='<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>')
+                    page.route(remote, respond)
+                    page.goto(origin + "/index.html#nested")
+                    preview = page.frame_locator("#preview")
+                    control = page.frame_locator("#control")
+                    expect(control.locator("#probe")).to_have_js_property("naturalWidth", 1)
+                    self.assertIn("default-src 'none'", preview.locator('meta[http-equiv="Content-Security-Policy"]').get_attribute("content"))
+                    expect(preview.locator("#probe")).to_have_js_property("complete", True)
+                    self.assertEqual(preview.locator("#probe").evaluate("image => image.naturalWidth"), 0)
+                    self.assertEqual(asked, [remote])
                 finally:
                     browser.close()
 

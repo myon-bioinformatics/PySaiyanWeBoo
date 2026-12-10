@@ -878,7 +878,14 @@ under the same rules as 🔮 (same scope, registered keys only, all or nothing, 
 that a page listed among `tools` joins the same menu. A row keyed `markdown`, `html` or `json` stands in for the chrome's.
 A host or an individual view can declare `page_formats: []` to suppress generic page snapshots and their JSON restore,
 or a subset of `markdown`, `html`, `json` when a page snapshot is intentional. The settings spell stays in ⚙️ and is not
-included in artifact-mode exports. `open` rows declare native input actions (camera, clipboard); `save` rows declare
+included in artifact-mode exports (including page-derived formats). A page or view can declare
+`artifact_spell: {"scope": "adventure", "keys": ["world:hero", "world:state"]}` in its chrome rows.
+📜 then appears only in that artifact's 💾 menu (write) and 📂 menu (cast), using the existing spell codec and
+registered-key restoration. A different scope or an unregistered key is rejected before changing storage.
+Different scopes must have disjoint keys; views may intentionally share the same artifact scope with exactly the same
+key set (e.g. worlds sharing a hero). Site settings remain separate, and changing views removes the previous
+artifact's actions and invalidates pending artifact restoration. Other document or native export formats do not
+implicitly carry the spell. `open` rows declare native input actions (camera, clipboard); `save` rows declare
 native output actions, including Base64. A row with `native: True` sends only key, title and saved directly, without
 reading the DOM or serializing settings. The image/slide workbench derives those rows from its existing toolbar and hides
 its duplicate import/export controls only when hosted.
@@ -1152,15 +1159,21 @@ page = pysaiyanweboo.stamp_page_size(page)
 
 ![🧰 chrome on a screen of views: ☰ is the view that shows and its sections, ☆ keeps a section and ⭐ opens its view from a framed one; a short view keeps the foot at the window's foot](docs/evidence/component-chrome-views.gif)
 
-💬 A chat among the header's emoji: a tool of kind `chat` (`chat_html`'s `placeholder`, `chips`, `status`, `ready`, `python`; one per chrome) opens a conversation
+💬 A chat among the header's emoji: a tool of kind `chat` (`chat_html`'s `placeholder`, `chips`, `status`, `ready`, `python`, `keep`; one per chrome) opens a conversation
 in the shared bottom sheet (`sheet_html`'s dialog, the tool's emoji and name as its heading). On a phone that is the sheet as it is: modal, at the
 window's foot; ✕, Escape or a tap beside it shuts it. From 960px it is a column beside the side bar that stays open while you work beside it: a click on
 the page does not shut it; ✕, Escape, its own emoji or another menu does. The conversation is still there when it opens again. `component_parts("chrome", spec)`
 brings the chat's and the sheet's styles and scripts with it, and the page answers as any chat's does. `ui-chrome-chat` (`{open, box}`) says when it opens or shuts, so a page
-starts a heavy answerer (a Python in a worker, a model) only then. Its address is its box's id, `#<chrome id>-chat` (`#tools-chat`): a link to it on
+starts a heavy answerer (a Python in a worker, a model) only then. Its address is its box's id, `#<chat_id>` (`#tools-chat` by default): a link to it on
 the page opens it where you are (the address does not change, so a screen of views keeps its view), and a page opened at it starts with it open.
 Its emoji wears the first sign of the chat's status line (💤 → ⏳ → ✅, ⚠️), so what the chat is doing shows while it is shut, too: start the status
 with the sign.
+💾 `keep` (true or false, off by default) is `chat_html(keep=True)` in the header's sheet: the conversation is kept and comes back on a reload,
+with ↓ JSON, ↓ Markdown and 🗑️ under the box. Set `chat_id` in the chat spec to a distinct identifier (e.g. `front-chat`, `tools-chat`)
+when conversations must be separated. Its box id, anchor, export identity and `ui-chat:<chat_id>` storage key all follow that identifier.
+If omitted, the box id is `<chrome id>-chat` (default `tools-chat`). Pages that use the same chat id on one origin intentionally share a
+conversation. The chrome id still controls ⭐ and 🌐; do not change it to separate chats. Messages saved before the page starts its answerer
+(💤, ➤ off) still come back.
 
 ```python
 chrome = {"tools": {"💬": {"label": "チャット", "label_en": "Chat", "slot": "side", "chat": {"placeholder": "やり方を聞く", "ready": False, "status": "⏳"}}}}

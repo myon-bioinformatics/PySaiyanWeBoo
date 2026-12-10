@@ -7342,6 +7342,12 @@ def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
     ({"board": {"items": []}}, "1..12 items"), ({"board": {"items": [{"text": "x", "at": "25:00"}]}}, "HH:MM"),
     ({"board": {"items": [{"text": "x"}], "post": True}}, "1..12 items"),
     ({"tools": {"🏠": {"href": "./"}}}, "already used"), ({"tools": {"⚙️": {"href": "./"}}}, "already used"),
+    ({"tools": {"🗺": {"body": "a"}, "🗺️": {"body": "b"}}}, "already used"),
+    ({"tools": {"🗺️": {"body": "a"}, "🗺︎": {"body": "b"}}}, "already used"),
+    ({"tools": {"\ufe0f": {"body": "a"}}}, "emoji identity is empty"),
+    ({"tools": {"💬": {"chat": {"chat_id": "tools-chrome"}}}}, "duplicates the chrome element id"),
+    ({"tools": {"💬": {"chat": {"chat_id": None}}}}, "element id"),
+    ({"tools": {"💬": {"chat": {"chat_id": "not valid"}}}}, "element id"),
     ({"tools": {"x": {"href": "./"}}}, "emoji"), ({"tools": {"🗼": {"href": "./", "body": "x"}}}, "exactly one of"),
     ({"tools": {"🗼": {"links": []}}}, "links"), ({"tools": {"🗼": {"body": "x", "slot": "foot"}}}, "slot"),
     ({"tools": {"🗼": {"body": "x", "labels": {"ja": "x"}}}}, "labels"),
@@ -7351,6 +7357,8 @@ def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
     ({"tools": {"💬": {"chat": {"log": "x"}}}}, "one chat"), ({"tools": {"💬": {"chat": {}}, "🗨": {"chat": {}}}}, "one chat"),
     ({"tools": {"💬": {"chat": {"chips": ["x"] * 9}}}}, "up to 8 chips"), ({"tools": {"💬": {"chat": {"ready": "no"}}}}, "ready is"),
     ({"tools": {"💬": {"chat": {"chips": [["only a label"]]}}}}, "a chip is"), ({"tools": {"💬": {"chat": {}, "body": "x"}}}, "exactly one of"),
+    ({"tools": {"💬": {"chat": {"keep": "yes"}}}}, "a chat's keep is true or false"), ({"tools": {"💬": {"chat": {"keep": 1}}}}, "a chat's keep is true or false"),
+    ({"tools": {"💬": {"chat": {"keep": None}}}}, "a chat's keep is true or false"),
 ])
 def test_the_chrome_refuses(spec, word):
     with pytest.raises(ValueError, match=re.escape(word)):
@@ -8102,6 +8110,41 @@ def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
     assert 'className:"ui-progress-bar"' in parts["js"] and ui.component_parts("chat")["css"] == ui.css_source("chat.css") + ui.css_source("busy.css")
 
 
+def test_the_chromes_chat_takes_keep_and_keeps_under_the_chrome_id_and_chat():
+    """💾 a tool of kind ``chat`` with ``keep``: the chat in the shared sheet is chat_html(keep=True), its box id ``<chrome id>-chat``, so chat.js keeps
+    the conversation under ui-chat:<chrome id>-chat (keeper); without keep (or keep false) the chat is as before."""
+    chat = lambda **more: {"tools": {"💬": {"label": "チャット", "label_en": "Chat", "slot": "side", "chat": more}}}
+    for spec_id, box in ((None, "tools-chat"), ("tools", "tools-chat"), ("site", "site-chat")):
+        spec = chat(keep=True)
+        if spec_id:
+            spec["id"] = spec_id
+        checked = ui.chrome_validate(spec)
+        assert checked["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": [], "keep": True}
+        html = ui.component_parts("chrome", spec)["html"]
+        assert ui.chat_html(chat_id=box, placeholder="💬", keep=True) in html and ui.chat_html(chat_id=box, placeholder="💬") not in html   # the placeholder is the emoji
+        assert f'<section class="ui-chat" id="{box}" data-ui-chat ' in html and 'data-chat-keep' in html and html.count('data-chat-export=') == 2
+    assert ui.chrome_validate(chat(keep=False))["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": []}
+    assert ui.chrome_validate(chat())["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": []}
+    assert "data-chat-keep" not in ui.component_parts("chrome", chat(keep=False))["html"]
+    assert 'keeper("ui-chat:"+box.id)' in ui.js_source("chat.js")
+    assert ui.chat_html(chat_id="tools-chat", placeholder="💬", keep=True) in ui.chrome_html(chat(keep=True))
+
+
+def test_header_chat_id_is_independent_of_the_shared_chrome():
+    # The same header identity keeps language/favorites site-wide. The chat has its own identity.
+    for chat_id in ("front-chat", "workbench-chat"):
+        spec = {"tools": {"💬": {"chat": {"chat_id": chat_id, "keep": True}}}}
+        checked = ui.chrome_validate(spec)
+        assert checked["tools"]["💬"]["chat"]["chat_id"] == chat_id
+        assert ui.chrome_validate(checked) == checked
+        markup = ui.chrome_html(spec)
+        assert 'id="tools-chrome" data-ui-chrome' in markup
+        assert ui.chat_html(chat_id=chat_id, placeholder="💬", keep=True) in markup
+        assert f'id="{chat_id}-sheet" aria-labelledby="{chat_id}-sheet-title"' in markup
+        assert 'id="tools-chat"' not in markup
+    assert set(ui.chrome_validate({"tools": {"🗺": {"body": "a"}, "🧪": {"body": "b"}}})["tools"]) == {"🗺", "🧪"}
+
+
 def test_the_chrome_takes_actions_and_rows_for_settings_and_this_screen():
     """💾 one emoji, the choices in its panel: a row is a link or an action the page answers; ⚙️ and ⋯ take the page's rows too."""
     spec = {"id": "studio", "tools": {"💾": {"label": "保存", "label_en": "Save", "links": [{"label": "🖼 PNG <1x>", "key": "png"}, {"label": "📦 JSON", "key": "json"}, {"label": "Docs", "href": "./docs/"}]}},
@@ -8275,6 +8318,34 @@ def test_settings_ends_with_the_restore_spell_in_eleven_languages():
     assert lines in module and "localStorage.length" not in module and "ui-spell" not in module   # 📜 a spell it cannot read goes nowhere
 
 
+def test_artifact_spell_is_declared_once_and_is_not_a_site_setting():
+    site = {"scope": "settings", "keys": ["theme"]}
+    world = {"scope": "adventure", "keys": ["hero", "world"]}
+    music = {"scope": "song", "keys": ["draft"]}
+    page = ui.chrome_rows_script({"page_formats": [], "artifact_spell": world})
+    spec = ui.chrome_hosting({"page_formats": [], "spell": site}, views={
+        "world": page, "other-world": page, "music": ui.chrome_rows_script({"artifact_spell": music})})
+    checked = ui.chrome_validate(spec)
+    assert checked["views"]["world"]["artifact_spell"] == world
+    assert checked["views"]["other-world"]["artifact_spell"] == world  # explicit shared hero/state owner
+    html = ui.chrome_html(spec)
+    assert html.count('data-artifact-spell>') == 6  # write and cast, each of the three declared views
+    assert html.count('data-spell-config=') == 7   # site settings remain distinct
+    assert html.count('data-spell="write"') == html.count('data-spell="cast"') == 4
+    root = ui.chrome_html(ui.chrome_hosting({}, page))
+    assert root.count('data-artifact-spell-root') == 2 and root.count('data-spell-config=') == 2
+    assert 'data-page-formats=""' in root
+    for bad in ({"scope": "settings", "keys": ["theme"]},
+                {"scope": "separate", "keys": ["theme"]},
+                {"scope": "adventure", "keys": ["draft"]},
+                {"scope": "separate", "keys": ["world"]},
+                {"scope": "", "keys": ["draft"]},
+                {"scope": "duplicate", "keys": ["draft", "draft"]}):
+        with pytest.raises(ValueError, match="spell"):
+            ui.chrome_validate({"spell": site, "artifact_spell": world,
+                                "views": {"bad": {"artifact_spell": bad}}})
+
+
 def test_a_spell_restores_only_registered_keys_and_a_page_reads_only_its_schema():
     """🧹 No old name on the way in: a spell spec is exactly {scope, keys} (no aliases from former keys), and a page spec is only
     pswb-page/1 (the web-ui page schema is not read). No one keeps anything under the old names (no players yet)."""
@@ -8370,6 +8441,22 @@ def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
     assert ".ui-view-frame{" in parts["css"] and "export function bindViews()" in parts["js"]
     assert parts["js"].rstrip().endswith('if(typeof document==="object"&&document.querySelector("[data-ui-view]"))bindViews();')   # 🔁 binds on load
     assert "document.dispatchEvent(new CustomEvent('ui-chrome-view'" in parts["js"] and "'ui-view-frame'" in parts["js"]
+
+
+def test_joined_views_keep_literal_script_metadata_and_only_strip_document_metadata():
+    nested = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'">'
+    # Literal metadata for a nested document is source, not host metadata.
+    head_script = '<script>const nested = ' + "\x60" + nested + "\x60" + ';</script>'
+    body_script = '<script type="module">const documentSource = ' + "\x60" + nested + '<title>Nested</title><link rel="icon" href="nested.png">' + "\x60" + ';</script>'
+    page = ('<!doctype html><html><head><title>Host</title><meta charset="utf-8">'
+            '<link rel="icon" href="host.png">' + head_script + '</head><body>'
+            '<iframe id="preview" sandbox="allow-same-origin"></iframe>' + body_script + '</body></html>')
+    result = ui.views_html([{"source": "tools/#preview-host", "document": page}])
+    assert 'class="ui-view-frame"' not in result
+    assert 'data-title="Host"' in result
+    assert head_script in result and body_script in result
+    assert '<meta charset="utf-8">' not in result and '<title>Host</title>' not in result
+    assert 'href="host.png"' not in result
 
 
 def test_every_word_the_chrome_brings_is_in_eleven_languages():
