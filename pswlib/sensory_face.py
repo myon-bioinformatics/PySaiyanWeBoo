@@ -1,20 +1,23 @@
 """Interactive round-face sensory lab (5 senses + 6th sense) assembled in Python.
 
-Composes a self-contained HTML/SVG/Canvas document for browser testing of
+Composes HTML/SVG and canonical series figures for browser testing of
 sight (cursor-tracking pupils), hearing (waveform + Web Audio oscillator),
 touch (damped spring oscillation on pointer press), taste (voltammogram
 comparison), smell (multi-peak odor spectrum), and sixth sense (proximity
 perturbation ripples).
 
-Stdlib-only; runs under ``python3 -S``.
+Stdlib-only host: the caller supplies the scientific and figure providers and
+serves the verified local MAKIMONO Plotly ES module. The face effects are UI
+animations, not physical sensor or spring measurements.
 """
 
 from __future__ import annotations
 
 import json
 import math
-from typing import Any
+from collections.abc import Callable
 
+import pysaiyanweboo as ui
 from pswlib.html import tag, trusted_html
 
 SENSES: tuple[dict[str, str], ...] = (
@@ -89,11 +92,26 @@ def _build_face_svg() -> str:
 
 def render_sensory_face_page(
     *,
+    compare_waveforms: Callable[..., dict],
+    series_figure: Callable[..., dict],
+    renderer: str,
+    theme: str = "github-like",
     title: str = "Sensory Face Lab (5 Senses + 6th Sense)",
     initial_sense: str = "sight",
     waveforms: dict[str, dict[str, list[float]]] | None = None,
 ) -> str:
-    """Build a self-contained HTML page with the interactive round face and wave lab."""
+    """Assemble the lab using SSIS compare_waveforms and DRAgoWing series_figure.
+
+    No provider is installed, downloaded or imported by the host. Both switch
+    states are calculated at document assembly, never by browser events.
+    """
+    if not callable(compare_waveforms) or not callable(series_figure):
+        raise TypeError("canonical waveform and series providers are required")
+    if not isinstance(renderer, str):
+        raise ValueError("renderer must be a local module path")
+    ui._require_local_script_path(renderer, label="renderer")
+    if not renderer.startswith(("./", "../", "/")):
+        renderer = "./" + renderer
     if not isinstance(title, str) or not title.strip():
         raise ValueError("title must be a non-empty string")
     sense_ids = {s["id"] for s in SENSES}
@@ -101,15 +119,29 @@ def render_sensory_face_page(
         raise ValueError(f"initial_sense must be one of {sorted(sense_ids)}")
 
     waves = default_sense_waveforms() if waveforms is None else waveforms
-    for sid in sense_ids:
+    states = {}
+    for sid in (sense["id"] for sense in SENSES):
         if sid not in waves:
             raise ValueError(f"missing waveform pair for sense {sid!r}")
         pair = waves[sid]
         ref, obs = pair.get("reference"), pair.get("observed")
         if not isinstance(ref, list) or not isinstance(obs, list) or not ref or len(ref) != len(obs):
             raise ValueError(f"invalid waveform pair for sense {sid!r}")
-        if any(type(v) not in (int, float) or not math.isfinite(float(v)) for v in ref + obs):
-            raise ValueError(f"non-finite waveform value for sense {sid!r}")
+        # SSIS owns the numeric validation and both comparisons. DRAgoWing
+        # owns each trace; the host only places them on the same figure.
+        baseline = compare_waveforms(ref, ref)
+        comparison = compare_waveforms(ref, obs)
+        x = list(range(len(ref)))
+        mode = "markers" if len(ref) == 1 else "lines"
+        reference = series_figure(x, ref, name="基準", x_title="サンプル",
+                                  y_title="振幅", mode=mode)
+        observed = series_figure(x, obs, name="観測", x_title="サンプル",
+                                 y_title="振幅", mode=mode)
+        states[sid] = {
+            "reference": {"metrics": baseline, "figure": reference},
+            "observed": {"metrics": comparison,
+                         "figure": {**reference, "data": reference["data"] + observed["data"]}},
+        }
 
     buttons = "".join(
         tag(
@@ -119,34 +151,37 @@ def render_sensory_face_page(
                 "type": "button",
                 "class": "sense-btn" + (" active" if s["id"] == initial_sense else ""),
                 "data-sense-btn": s["id"],
+                "aria-pressed": "true" if s["id"] == initial_sense else "false",
             },
         )
         for s in SENSES
     )
-    waves_json = json.dumps(waves, ensure_ascii=True, allow_nan=False).replace("<", "\\u003c")
+    states_json = json.dumps(states, ensure_ascii=True, allow_nan=False).replace("<", "\\u003c")
+    renderer_json = json.dumps(renderer, ensure_ascii=True).replace("<", "\\u003c")
     senses_json = json.dumps(list(SENSES), ensure_ascii=True).replace("<", "\\u003c")
 
     css = """
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 0; padding: 24px; background: #f8fafc; color: #0f172a; }
-    .lab { max-width: 920px; margin: 0 auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 20px; box-shadow: 0 4px 16px rgba(15,23,42,0.06); }
-    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 18px; }
-    .sense-btn { border: 1px solid #cbd5e1; background: #f1f5f9; color: #0f172a; border-radius: 999px; padding: 8px 14px; font-weight: 600; cursor: pointer; }
-    .sense-btn.active { background: #0f172a; color: #fff; border-color: #0f172a; }
-    .grid { display: grid; grid-template-columns: 280px 1fr; gap: 20px; align-items: start; }
-    @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
-    .stage { display: flex; flex-direction: column; align-items: center; padding: 12px; border: 1px solid #e2e8f0; border-radius: 12px; background: #f8fafc; }
-    #sensory-face { cursor: pointer; user-select: none; touch-action: none; }
-    .controls { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; justify-content: center; }
-    .ctrl-btn { border: 1px solid #94a3b8; background: #fff; border-radius: 8px; padding: 6px 10px; cursor: pointer; font-size: 13px; }
-    canvas { width: 100%; height: 200px; border: 1px solid #cbd5e1; border-radius: 8px; background: #ffffff; display: block; }
-    .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
-    .metric { background: #f1f5f9; border-radius: 8px; padding: 8px 10px; font-size: 13px; }
-    .metric strong { display: block; font-size: 15px; margin-top: 2px; }
-    .status-bar { margin-top: 10px; font-size: 13px; color: #334155; }
+    #sensory-root { box-sizing: border-box; max-width: 920px; margin: 0 auto; padding: clamp(8px, 2vw, 20px); color: var(--ui-fg); background: var(--ui-panel); border: 1px solid var(--ui-border); border-radius: 16px; overflow-wrap: anywhere; }
+    #sensory-root .stage, #sensory-root .wave-panel, #sensory-root .metric, #sensory-root .sense-btn, #sensory-root .ctrl-btn { box-sizing: border-box; }
+    #sensory-root .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 18px; }
+    #sensory-root .sense-btn, #sensory-root .ctrl-btn { min-height: 44px; min-width: 44px; max-width: 100%; white-space: normal; border: 1px solid var(--ui-border); background: var(--ui-bg); color: var(--ui-fg); border-radius: 8px; padding: 8px; cursor: pointer; }
+    #sensory-root .sense-btn[aria-pressed="true"] { outline: 2px solid var(--ui-accent); outline-offset: -2px; font-weight: bold; }
+    #sensory-root .grid { display: grid; grid-template-columns: minmax(0, 280px) minmax(0, 1fr); gap: 16px; align-items: start; }
+    @media (max-width: 720px) { #sensory-root .grid { grid-template-columns: minmax(0, 1fr); } }
+    #sensory-root .stage { min-width: 0; display: flex; flex-direction: column; align-items: center; padding: 8px; border: 1px solid var(--ui-border); border-radius: 12px; background: var(--ui-bg); }
+    #sensory-face { display: block; max-width: 100%; height: auto; cursor: pointer; user-select: none; touch-action: none; }
+    #sensory-root .controls { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; justify-content: center; }
+    #sensory-root .wave-panel { min-width: 0; }
+    #wave-chart { width: 100%; min-width: 0; height: 260px; }
+    #sensory-root .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: 8px; margin-top: 12px; }
+    #sensory-root .metric { min-width: 0; background: var(--ui-bg); border-radius: 8px; padding: 8px; font-size: 13px; }
+    #sensory-root .metric strong { display: block; font-size: 15px; margin-top: 2px; }
+    #sensory-root .status-bar { margin-top: 10px; font-size: 13px; color: var(--ui-fg); }
     """
 
     script = f"""
-    const WAVES = {waves_json};
+    import {{renderFigure}} from {renderer_json};
+    const STATES = {states_json};
     const SENSES = {senses_json};
     const root = document.getElementById('sensory-root');
     const face = document.getElementById('sensory-face');
@@ -158,8 +193,7 @@ def render_sensory_face_page(
     const mouth = document.getElementById('face-mouth');
     const rippleOuter = document.getElementById('sense-ripple-outer');
     const rippleInner = document.getElementById('sense-ripple-inner');
-    const canvas = document.getElementById('wave-canvas');
-    const ctx = canvas.getContext('2d');
+    const chart = document.getElementById('wave-chart');
     const statusBar = document.getElementById('sense-status');
 
     let currentSense = {json.dumps(initial_sense)};
@@ -171,55 +205,15 @@ def render_sensory_face_page(
     let audioCtx = null;
     let audioFreq = 440;
 
-    function computeMetrics(ref, obs) {{
-      let refE = 0, obsE = 0, diffE = 0, dot = 0, maxAbs = 0;
-      let refPeakIdx = 0, obsPeakIdx = 0;
-      for (let i = 0; i < ref.length; i++) {{
-        const r = ref[i], o = obs[i], d = o - r;
-        refE += r * r;
-        obsE += o * o;
-        diffE += d * d;
-        dot += r * o;
-        if (Math.abs(d) > maxAbs) maxAbs = Math.abs(d);
-        if (Math.abs(r) > Math.abs(ref[refPeakIdx])) refPeakIdx = i;
-        if (Math.abs(o) > Math.abs(obs[obsPeakIdx])) obsPeakIdx = i;
-      }}
-      const l2 = Math.sqrt(diffE);
-      const rmse = Math.sqrt(diffE / ref.length);
-      const denom = Math.sqrt(refE * obsE);
-      const cos = denom === 0 ? 0 : dot / denom;
-      return {{ l2, rmse, maxAbs, cos, peakShift: obsPeakIdx - refPeakIdx }};
-    }}
-
-    function drawWave(ref, obs) {{
-      const w = canvas.width, h = canvas.height;
-      ctx.clearRect(0, 0, w, h);
-      ctx.strokeStyle = '#e2e8f0';
-      ctx.beginPath();
-      ctx.moveTo(0, h / 2);
-      ctx.lineTo(w, h / 2);
-      ctx.stroke();
-
-      const plot = (arr, color) => {{
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        for (let i = 0; i < arr.length; i++) {{
-          const x = (i / (arr.length - 1)) * (w - 24) + 12;
-          const y = h / 2 - arr[i] * (h * 0.34);
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }}
-        ctx.stroke();
-      }};
-      plot(ref, '#64748b');
-      plot(obs, '#ef4444');
-    }}
+    let renderQueue = Promise.resolve();
+    let renderRevision = 0;
+    const currentMode = () => useObserved ? 'observed' : 'reference';
+    const currentState = () => STATES[currentSense][currentMode()];
 
     function updateExpression(metrics) {{
       if (currentSense === 'sixth_sense' && root.dataset.alert === 'true') {{
         mouth.setAttribute('d', 'M 108 172 Q 130 158 152 172');
-      }} else if (currentSense === 'taste' && metrics.cos < 0.92) {{
+      }} else if (currentSense === 'taste' && metrics.cosine_similarity < 0.92) {{
         mouth.setAttribute('d', 'M 98 172 Q 114 160 130 170 Q 146 180 162 168');
       }} else {{
         mouth.setAttribute('d', 'M 98 164 Q 130 184 162 164');
@@ -227,26 +221,48 @@ def render_sensory_face_page(
     }}
 
     function renderSense() {{
-      const pair = WAVES[currentSense];
-      const obs = useObserved ? pair.observed : pair.reference;
-      const m = computeMetrics(pair.reference, obs);
-      drawWave(pair.reference, obs);
-      document.getElementById('m-l2').textContent = m.l2.toFixed(4);
-      document.getElementById('m-cos').textContent = m.cos.toFixed(4);
-      document.getElementById('m-shift').textContent = String(m.peakShift);
-
-      root.dataset.sense = currentSense;
-      root.dataset.l2 = m.l2.toFixed(9);
-      root.dataset.cos = m.cos.toFixed(9);
-      root.dataset.peakShift = String(m.peakShift);
-      root.dataset.mode = useObserved ? 'observed' : 'reference';
-
-      const info = SENSES.find(s => s.id === currentSense);
-      statusBar.textContent = info ? `${{info.label}}: ${{info.desc}}` : currentSense;
-      document.querySelectorAll('[data-sense-btn]').forEach(btn => {{
-        btn.classList.toggle('active', btn.dataset.senseBtn === currentSense);
+      const sense = currentSense, mode = currentMode();
+      const state = currentState(), m = state.metrics;
+      const revision = ++renderRevision;
+      document.getElementById('m-l2').textContent = m.l2_distance.toFixed(4);
+      document.getElementById('m-cos').textContent = m.cosine_similarity.toFixed(4);
+      document.getElementById('m-shift').textContent = String(m.peak_shift);
+      root.dataset.sense = sense;
+      root.dataset.l2 = m.l2_distance.toFixed(9);
+      root.dataset.cos = m.cosine_similarity.toFixed(9);
+      root.dataset.peakShift = String(m.peak_shift);
+      root.dataset.mode = mode;
+      const info = SENSES.find(s => s.id === sense);
+      statusBar.textContent = info.label + ': ' + info.desc;
+      root.querySelectorAll('[data-sense-btn]').forEach(btn => {{
+        const active = btn.dataset.senseBtn === sense;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', String(active));
       }});
+      document.getElementById('toggle-wave-btn').setAttribute('aria-pressed', String(useObserved));
       updateExpression(m);
+
+      // Serialize real renderer calls; a superseded mode cannot mark itself
+      // ready after a newer request. Pointer events only read cached metrics.
+      chart.setAttribute('aria-busy', 'true');
+      delete root.dataset.renderError;
+      renderQueue = renderQueue.then(async () => {{
+        if (revision !== renderRevision) return;
+        await renderFigure(chart, structuredClone(state.figure), {{
+          inheritTheme: true,
+          layout: {{autosize: true, margin: {{t: 18, l: 52, r: 16, b: 64}},
+                    legend: {{orientation: 'h', y: 1.12}}, showlegend: mode === 'observed'}},
+          config: {{responsive: true, displayModeBar: false, displaylogo: false}}
+        }});
+        if (revision === renderRevision) {{
+          root.dataset.renderedSense = sense;
+          root.dataset.renderedMode = mode;
+        }}
+      }}).catch(error => {{
+        if (revision === renderRevision) root.dataset.renderError = String(error);
+      }}).finally(() => {{
+        if (revision === renderRevision) chart.setAttribute('aria-busy', 'false');
+      }});
     }}
 
     function stepSpring() {{
@@ -291,7 +307,7 @@ def render_sensory_face_page(
       rippleOuter.setAttribute('opacity', showRipple ? '0.85' : '0');
       rippleInner.setAttribute('opacity', showRipple ? '0.95' : '0');
       if (currentSense === 'sixth_sense') {{
-        updateExpression(computeMetrics(WAVES[currentSense].reference, useObserved ? WAVES[currentSense].observed : WAVES[currentSense].reference));
+        updateExpression(currentState().metrics);
       }}
     }});
 
@@ -359,7 +375,7 @@ def render_sensory_face_page(
                 trusted_html(_build_face_svg()),
                 tag(
                     "div",
-                    tag("button", "基準 / 観測 切替", attrs={"type": "button", "id": "toggle-wave-btn", "class": "ctrl-btn"}),
+                    tag("button", "基準 / 観測 切替", attrs={"type": "button", "id": "toggle-wave-btn", "class": "ctrl-btn", "aria-pressed": "true"}),
                     tag("button", "音を鳴らす (Web Audio)", attrs={"type": "button", "id": "play-tone-btn", "class": "ctrl-btn"}),
                     attrs={"class": "controls"},
                 ),
@@ -368,7 +384,7 @@ def render_sensory_face_page(
             ),
             tag(
                 "div",
-                tag("canvas", "", attrs={"id": "wave-canvas", "width": "560", "height": "200"}),
+                tag("div", attrs={"id": "wave-chart", "role": "region", "aria-label": "基準・観測波形", "aria-busy": "true"}),
                 tag(
                     "div",
                     tag("div", "L2距離", tag("strong", "0.0000", attrs={"id": "m-l2"}), attrs={"class": "metric"}),
@@ -383,15 +399,6 @@ def render_sensory_face_page(
         attrs={"id": "sensory-root", "class": "lab"},
     )
 
-    return (
-        "<!doctype html>\n"
-        '<html lang="ja">\n<head>\n<meta charset="utf-8" />\n'
-        '<meta name="viewport" content="width=device-width, initial-scale=1" />\n'
-        '<link rel="icon" href="data:," />\n'
-        f"{tag('title', title)}\n"
-        f"<style>{css}</style>\n"
-        "</head>\n<body>\n"
-        f"{body}\n"
-        f"<script>{script}</script>\n"
-        "</body>\n</html>\n"
-    )
+    return ui.render_document(title=title, theme=theme,
+                              trusted_html=body + ui.module_script(script),
+                              css=ui.core_css(theme) + css)

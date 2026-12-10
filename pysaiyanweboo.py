@@ -107,10 +107,11 @@ export function bindChoice(root=document){const fields=fresh("choice",root.query
    65,536. pysaiyanweboo's save_text, save_state, spell_text, spell_bytes, bits_pack and bits_unpack are their twins and read what these
    write. Numbers must fit in JavaScript’s safe range. */
 const KANA="あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわがぎぐげござじずぜぞだぢづでどばびぶべぼをんアイエオクケコサシスソタチツテトナニヌネノハヒフホマミムメユヨラルレロワABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const KANA_ONLY_EXTRA="ガギグゲゴザジズゼゾダヂヅデドバビブベボパピプペポヴ";
 let KANJI="";
-/** The characters of a spell of kinds 64, 128 or 4096: KANA's first 64 (hiragana), all of it (を ん, the katakana no hiragana looks like, A–Z), or it and the first 3968 JIS X 0208 kanji in their own (EUC-JP) order — in every Japanese font, and no table to carry. */
-function spellKinds(kinds){if(kinds===64||kinds===128)return KANA.slice(0,kinds);if(kinds!==4096)throw new Error("kinds is 64, 128 or 4096");
- if(!KANJI){const jis=new TextDecoder("euc-jp",{fatal:true});let found="";for(let row=16;row<85;row++)for(let cell=1;cell<95;cell++)try{found+=jis.decode(Uint8Array.of(160+row,160+cell))}catch{}KANJI=found.slice(0,3968)}return KANA+KANJI}
+/** Spell alphabets: hiragana (64), hiragana/katakana ("kana"), hiragana/katakana/A–Z (128), and the 128 alphabet plus JIS kanji (4096). */
+function spellKinds(kinds){if(kinds==="kana")return KANA.slice(0,102)+KANA_ONLY_EXTRA;if(kinds===64||kinds===128)return KANA.slice(0,kinds);if(kinds!==4096)throw new Error("kinds is 64, kana, 128 or 4096");
+ if(!KANJI){const jis=new TextDecoder("euc-jp",{fatal:true});let found="";for(let row=16;row<85;row++)for(let cell=1;cell<95;cell++)try{found+=jis.decode(Uint8Array.of(160+row,160+cell))}catch{}KANJI=found.slice(0,4096-KANA.length)}return KANA+KANJI}
 function crc16(bytes){let c=0xFFFF;for(const b of bytes){c^=b<<8;for(let i=0;i<8;i++)c=(c&0x8000?c<<1^0x1021:c<<1)&0xFFFF}return c}
 function checked(bytes){const c=crc16(bytes),out=new Uint8Array(bytes.length+2);out[0]=c>>8;out[1]=c&255;out.set(bytes,2);return out}
 function unchecked(raw,wrong){if(raw.length<2||crc16(raw.subarray(2))!==(raw[0]<<8|raw[1]))throw new Error(wrong);return raw.subarray(2)}
@@ -120,22 +121,22 @@ function portableNumber(_,value){
 }
 
 async function through(bytes,stream){return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer())}
-/** Portable JSON as one base64url line: a 16-bit check, then its compact UTF-8 JSON. With kinds (64, 128 or 4096) a Promise of a spell instead: 0 and the JSON, or 1 and it deflated when that is shorter. */
+/** Portable JSON as one base64url line: a 16-bit check, then its compact UTF-8 JSON. With kinds (64, kana, 128 or 4096) a Promise of a spell instead: a format/compression byte and the JSON, deflated when shorter. */
 export function saveText(state,kinds){const bytes=()=>{const json=JSON.stringify(state,portableNumber);if(typeof json!=="string")throw new Error("a save must be a JSON value");return new TextEncoder().encode(json)};
- if(kinds)return (async()=>{const raw=bytes(),small=await through(raw,new CompressionStream("deflate")),body=small.length<raw.length?small:raw,out=new Uint8Array(body.length+1);out[0]=body===small?1:0;out.set(body,1);return spellText(out,kinds)})();
+ if(kinds)return (async()=>{const raw=bytes(),small=await through(raw,new CompressionStream("deflate")),body=small.length<raw.length?small:raw,out=new Uint8Array(body.length+1);out[0]=(kinds==="kana"?2:0)+(body===small?1:0);out.set(body,1);return spellText(out,kinds)})();
  let text="";for(const b of checked(bytes()))text+=String.fromCharCode(b);return btoa(text).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
 /** The value saveText (or save_text) wrote, with the same kinds (a Promise then); an Error when the text was cut or changed. Spaces and line breaks in it are ignored. */
 export function saveState(text,kinds){const wrong="the save text is cut or changed",parse=raw=>JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(raw),portableNumber);
- if(kinds)return (async()=>{try{const bytes=spellBytes(text,kinds);if(!bytes.length||bytes[0]>1)throw 0;return parse(bytes[0]?await through(bytes.subarray(1),new DecompressionStream("deflate")):bytes.subarray(1))}catch{throw new Error(wrong)}})();
+ if(kinds)return (async()=>{try{const bytes=spellBytes(text,kinds),tag=kinds==="kana"?2:0;if(!bytes.length||(bytes[0]!==tag&&bytes[0]!==tag+1))throw 0;return parse(bytes[0]===tag+1?await through(bytes.subarray(1),new DecompressionStream("deflate")):bytes.subarray(1))}catch{throw new Error(wrong)}})();
  try{const raw=atob(String(text).replace(/[ \t\r\n]/g,"").replace(/-/g,"+").replace(/_/g,"/"));return parse(unchecked(Uint8Array.from(raw,c=>c.charCodeAt(0)),wrong))}catch{throw new Error(wrong)}}
-/** Bytes (a Uint8Array or an array of 0..255) as a spell of kinds 64 (the default), 128 or 4096, in lines of 5 7 5. 12 bytes are 19, 17 or 10 characters. */
-export function spellText(data,kinds=64){const chars=spellKinds(kinds),width=Math.log2(kinds),bytes=Uint8Array.from(data),byte=b=>b.toString(2).padStart(8,"0");let bits="";
+/** Bytes (a Uint8Array or an array of 0..255) as a spell of kinds 64 (default), kana, 128 or 4096, in lines of 5 7 5. 12 bytes are 19, 17, 17 or 10 characters. */
+export function spellText(data,kinds=64){const chars=spellKinds(kinds),width=Math.log2(chars.length),bytes=Uint8Array.from(data),byte=b=>b.toString(2).padStart(8,"0");let bits="";
  if(kinds===64)for(const b of checked(bytes))bits+=byte(b);                                                  // 64: the check, the bytes
  else{for(const b of bytes)bits+=byte(b);bits+=crc16(bytes).toString(2).padStart(16,"0")+"1"}                // 128, 4096: the bytes, the check, a 1 (so their end is known)
  bits+="0".repeat((width-bits.length%width)%width);let text="";for(let i=0;i<bits.length;i+=width)text+=chars[parseInt(bits.slice(i,i+width),2)];const lines=[];
  for(let i=0;i<text.length;i+=17)lines.push([text.slice(i,i+5),text.slice(i+5,i+12),text.slice(i+12,i+17)].filter(Boolean).join(" "));return lines.join("\n")}
 /** The bytes spellText (or spell_text) wrote with the same kinds, as a Uint8Array; spaces and line breaks are ignored, and in a spell of 64 katakana reads as hiragana. A spell that is not one throws Error("じゅもんが ちがいます"). */
-export function spellBytes(text,kinds=64){const wrong="じゅもんが ちがいます",chars=spellKinds(kinds),width=Math.log2(kinds),at=new Map([...chars].map((c,i)=>[c,i]));let bits="";
+export function spellBytes(text,kinds=64){const wrong="じゅもんが ちがいます",chars=spellKinds(kinds),width=Math.log2(chars.length),at=new Map([...chars].map((c,i)=>[c,i]));let bits="";
  for(let c of String(text)){if(" \t\r\n　".includes(c))continue;if(kinds===64&&c>="ァ"&&c<="ヶ")c=String.fromCharCode(c.charCodeAt(0)-96);if(!at.has(c))throw new Error(wrong);bits+=at.get(c).toString(2).padStart(width,"0")}
  const bytes=n=>Uint8Array.from({length:n},(_,i)=>parseInt(bits.slice(i*8,i*8+8),2));
  if(kinds===64){const n=bits.length>>3;if(!bits.length||bits.length-n*8>=6||bits.slice(n*8).includes("1"))throw new Error(wrong);return unchecked(bytes(n),wrong)}
@@ -1144,8 +1145,8 @@ body[data-ui-theme="github-like"] .ui-tag{
 }
 }
 """,
-    "themes/terminal.css": r"""/* terminal: glyphs for the token-only terminal palette in tokens.css (# titles, [tags], > buttons, dark output). */
-@layer theme{body[data-ui-theme="terminal"] .ui-title::before{content:"# ";color:var(--ui-accent)}body[data-ui-theme="terminal"] .ui-tag:not(.ui-pass,.ui-fail)::before{content:"["}body[data-ui-theme="terminal"] .ui-tag:not(.ui-pass,.ui-fail)::after{content:"]"}body[data-ui-theme="terminal"] .ui-button::before{content:"> ";color:var(--ui-accent)}body[data-ui-theme="terminal"] .ui-button:hover{border-color:var(--ui-accent)}body[data-ui-theme="terminal"] .ui-output{background:#05080a;color:var(--ui-fg);border:1px solid var(--ui-border);border-radius:0}body[data-ui-theme="terminal"] .ui-panel,body[data-ui-theme="terminal"] .ui-card{box-shadow:none}}""",
+    "themes/terminal.css": r"""/* terminal: glyphs for the token-only terminal palette in tokens.css (# titles, [tags], dark output). */
+@layer theme{body[data-ui-theme="terminal"] .ui-title::before{content:"# ";color:var(--ui-accent)}body[data-ui-theme="terminal"] .ui-tag:not(.ui-pass,.ui-fail)::before{content:"["}body[data-ui-theme="terminal"] .ui-tag:not(.ui-pass,.ui-fail)::after{content:"]"}body[data-ui-theme="terminal"] .ui-button:hover{border-color:var(--ui-accent)}body[data-ui-theme="terminal"] .ui-output{background:#05080a;color:var(--ui-fg);border:1px solid var(--ui-border);border-radius:0}body[data-ui-theme="terminal"] .ui-panel,body[data-ui-theme="terminal"] .ui-card{box-shadow:none}}""",
     "themes/modern.css": r"""@layer theme{body[data-ui-theme="modern"]{color-scheme:dark;--ui-danger:#f85149}body[data-ui-theme="modern"] .ui-title::before,body[data-ui-theme="modern"] .ui-card>h2::before{content:"> ";color:var(--ui-accent)}body[data-ui-theme="modern"] .ui-panel,body[data-ui-theme="modern"] .ui-card{background:var(--ui-panel);box-shadow:4px 4px 0 rgba(88,166,255,.16)}body[data-ui-theme="modern"] .ui-tag:not(.ui-pass,.ui-fail)::before{content:"#";color:var(--ui-accent)}}""",
 }
 _CSS["records.css"] = ("@layer components{.ui-records table.ui-table{margin:8px 0}.ui-records .ui-table th,.ui-records .ui-table td{border:thin solid var(--ui-border);padding:8px}"
@@ -1496,7 +1497,7 @@ def gif_maker_html(*, id: str = "gif", sizes: Sequence[str] = ("240x432", "320x2
     option = lambda value, label, chosen: f'<option value="{value}"{" selected" if chosen else ""}>{escape(label)}</option>'
     return (f'<div class="ui-gif-maker" data-ui-gif-maker data-ui-gif-unit="枚" data-ui-gif-empty="📂 画像を選んでください"'
             ' data-ui-gif-pointer-empty="🖼 指し示す画像を選んでください">'
-            f'<p><label>📂 <input id="{key}-files" data-ui-gif="files" type="file" accept="image/*" multiple></label></p>'
+            f'<p><label>📂 <input id="{key}-files" data-ui-gif="files" data-chrome-io="🖼 画像" type="file" accept="image/*" multiple></label></p>'
             f'<p><label>📐 <select id="{key}-size" data-ui-gif="size">' + "".join(option(s, s.replace("x", "×"), s == size) for s in sizes)
             + f'</select></label> <label>⏱ <select id="{key}-delay" data-ui-gif="delay">' + "".join(option(d, f"{d} ms", d == delay) for d in delays)
             + f'</select></label> <label>🏷 <input id="{key}-names" data-ui-gif="names" type="checkbox"> ファイル名</label></p>'
@@ -1506,9 +1507,9 @@ def gif_maker_html(*, id: str = "gif", sizes: Sequence[str] = ("240x432", "320x2
             + f'</select></label> <label>X <input id="{key}-pointer-x" data-ui-gif="pointer-x" type="number" min="0" max="100" value="50" style="width:5em"> %</label>'
             f' <label>Y <input id="{key}-pointer-y" data-ui-gif="pointer-y" type="number" min="0" max="100" value="50" style="width:5em"> %</label>'
             f' <label>💬 <input id="{key}-pointer-label" data-ui-gif="pointer-label" type="text" maxlength="40" value="ここ" style="width:8em"></label>'
-            f' <label>🖼 <input id="{key}-pointer-file" data-ui-gif="pointer-file" type="file" accept="image/*"></label></p>'
+            f' <label>🖼 <input id="{key}-pointer-file" data-ui-gif="pointer-file" data-chrome-io="👆 ポインタ画像" type="file" accept="image/*"></label></p>'
             f'<p><button id="{key}-make" data-ui-gif="make" type="button" class="ui-button">▶ つくる</button> '
-            f'<a id="{key}-save" data-ui-gif="save" class="ui-button" download="{escape(filename, quote=True)}" hidden>⬇ 保存</a> '
+            f'<a id="{key}-save" data-ui-gif="save" data-chrome-io="🎞 GIF" class="ui-button" download="{escape(filename, quote=True)}" hidden>⬇ 保存</a> '
             f'<span id="{key}-status" data-ui-gif="status" role="status"></span></p>'
             f'<p><img id="{key}-preview" data-ui-gif="preview" alt="🎞 できた GIF" hidden style="max-width:100%;height:auto"></p></div>')
 
@@ -2060,20 +2061,25 @@ def encode_gif(shots, *, width=None, tail_ms=1500, min_ms=20, max_ms=2000, order
     from PIL import Image
     hold = len(shots) - 1                                       # the turnaround (or the end) in every order
     shots = [shots[i] for i in gif_frame_order(len(shots), order)]
-    frames = [Image.open(io.BytesIO(png)).convert("RGB") for _, png in shots]
-    if width and width != frames[0].width:
-        frames = [f.resize((width, round(f.height * width / f.width)), Image.Resampling.LANCZOS) for f in frames]
-    sample = frames[::max(1, len(frames) // 16)]                # the palette comes from frames across the whole scene
+    # Reuse only byte-identical immutable PNGs in this call; keep every occurrence for palette sampling and timing.
+    keys = [png if type(png) is bytes else i for i, (_, png) in enumerate(shots)]
+    frames = {}
+    for key, (_, png) in zip(keys, shots):
+        if key not in frames:
+            frames[key] = Image.open(io.BytesIO(png)).convert("RGB")
+    if width and width != frames[keys[0]].width:
+        frames = {key: f.resize((width, round(f.height * width / f.width)), Image.Resampling.LANCZOS) for key, f in frames.items()}
+    sample = [frames[key] for key in keys[::max(1, len(keys) // 16)]]
     sheet = Image.new("RGB", (sample[0].width, sample[0].height * len(sample)))
     for i, frame in enumerate(sample):
         sheet.paste(frame, (0, i * frame.height))
     palette = sheet.quantize(colors=255)                        # one slot stays free for Pillow's "unchanged pixel" transparency
-    encoded = [f.quantize(palette=palette, dither=Image.Dither.NONE) for f in frames]
+    encoded = {key: f.quantize(palette=palette, dither=Image.Dither.NONE) for key, f in frames.items()}
     times = [t for t, _ in shots]
     delays = [min(max_ms, max(min_ms, round(abs(b - a) * 100) * 10)) for a, b in zip(times, times[1:] + times[:1])]
     delays[hold] = tail_ms
     out = io.BytesIO()
-    encoded[0].save(out, format="GIF", save_all=True, append_images=encoded[1:], duration=delays, loop=0, optimize=True)
+    encoded[keys[0]].save(out, format="GIF", save_all=True, append_images=[encoded[key] for key in keys[1:]], duration=delays, loop=0, optimize=True)
     return out.getvalue()
 
 
@@ -2964,6 +2970,12 @@ def page_fragment_css(fragment: str) -> str:
         css += css_source("records.css")
     if "data-ui-progress" in fragment:
         css += css_source("busy.css")
+    if "ui-params" in fragment:
+        css += css_source("params.css")
+    if "data-ui-keyboard" in fragment:
+        css += css_source("keyboard.css")
+    if "data-ui-trackpad" in fragment:
+        css += css_source("trackpad.css")
     return css
 
 
@@ -3058,8 +3070,8 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     if '<div class="ui-door-foot">' in page:
         return page
     site = {} if site is None else site
-    if not isinstance(site, dict) or set(site) - {"home", "tools", "items", "words", "door", "here", "foot", "spell"} or ("here" in site and "door" not in site):
-        raise ValueError("site has home, tools, items, words, door (and here, one of its hrefs) foot and spell")
+    if not isinstance(site, dict) or set(site) - {"home", "tools", "items", "words", "door", "here", "foot", "spell", "page_formats", "artifact_spell"} or ("here" in site and "door" not in site):
+        raise ValueError("site has home, tools, items, words, door (and here, one of its hrefs) foot, spell, page_formats and artifact_spell")
     least = 0 if "door" in site else 1
     if not isinstance(links, list) or not least <= len(links) <= 8 or any(not isinstance(l, dict) or set(l) != {"label", "href"} for l in links):
         raise ValueError(f"links lists {least} to 8 {{label, href}}")
@@ -3076,7 +3088,7 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     items = site.get("items", [{"text": f"{mark} {words}"[:120]} for mark, words, _ in places])
     spec = {"lang": lang, **({"home": home} if home else {}),
             "tools": {**{mark: {"label": words, "href": href} for mark, words, href in places[1:]}, **site.get("tools", {})},
-            "words": site.get("words", {}), "spell": site.get("spell"), "board": {"title": title, "items": (lines + list(items))[:12]}}
+            "words": site.get("words", {}), "spell": site.get("spell"), **{k: site[k] for k in ("page_formats", "artifact_spell") if k in site}, "board": {"title": title, "items": (lines + list(items))[:12]}}
     face, head = component_parts("gaze-avatar", label=_CHROME_WORDS["blink"][0]), component_parts("chrome", chrome_hosting(spec, page, views))
     face["html"] = face["html"].replace(' aria-label="', ' data-t="blink" aria-label="', 1)
     tools_nav = '<nav class="ui-world-tools">'
@@ -3667,6 +3679,7 @@ def page_overlay(model: str, actual: str | Path, *, site_root: Path | str | None
         if not source.is_file():
             raise ValueError("actual must be an existing HTML file")
     from btk import serve_static
+    from btklib.element_overlay import overlay_collisions
     from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
     found = []
     with tempfile.TemporaryDirectory(prefix="pswb-overlay-") as tmp:
@@ -3783,20 +3796,6 @@ _OVERLAY_READ = r"""() => {
       }
       return {lang: document.documentElement.lang, title: document.title, panel, slots, groups};
     }"""
-
-
-def overlay_collisions(groups: Sequence[Sequence[Sequence[Any]]], *, slack: float = 1) -> tuple[list[str], list]:
-    """💥 ``page_overlay``'s ① on the 実物: in each group (the boxes ``[name, [x, y, w, h, fixed]]`` of one parent's children in the
-    flow) two boxes that overlap by more than ``slack`` px both ways. Its lines and the boxes to draw; ([], []) when nothing lies on
-    anything."""
-    said, marks = [], []
-    for group in groups:
-        for i, (a, (ax, ay, aw, ah, _)) in enumerate(group):
-            for b, (bx, by, bw, bh, _) in group[i + 1:]:
-                if min(ax + aw, bx + bw) - max(ax, bx) > slack and min(ay + ah, by + bh) - max(ay, by) > slack:
-                    said.append(f"💥 ぶつかる {a} × {b}")
-                    marks += [[group[i][1], True]] + [[box, True] for n, box in group[i + 1:] if n == b][:1]
-    return said, marks
 
 
 def _overlay_compare(model: dict, actual: dict) -> tuple[list[str], list]:
@@ -4041,12 +4040,121 @@ def parts_document(*, spec: Any = None, layouts: Any = None, themes: Sequence[st
     return render_document(trusted_html=body, title="PySaiyanWeBoo parts", css=css)
 
 
+STATE_COMPONENTS = ("card", "field", "list")
+STATE_NAMES = ("empty", "error", "long-title", "narrow")
+STATE_NARROW_WIDTH = 320
+_STATE_LONG_TITLE = ("Quarterly_report_of_the_regional_sequencing_consortium_without_any_break "
+                     "とても長い日本語のタイトルでも途中で折り返して最後まで読める見本です")
+_STATE_TITLES = {"card": "Inbox", "field": "Display name", "list": "Reading list"}
+_STATE_NOTES = {
+    "card": {"empty": "Nothing here yet.", "error": "Could not load the inbox: the server did not answer.",
+             "long-title": "Three messages are waiting.", "narrow": "Three messages are waiting."},
+    "field": {"empty": "Nothing entered yet.", "error": "Enter a name before saving.",
+              "long-title": "Shown on your profile.", "narrow": "Shown on your profile."},
+    "list": {"empty": "No links saved yet.", "error": "Could not load the links: the server did not answer.",
+             "long-title": "", "narrow": ""},
+}
+_STATE_LIST_LINKS = ("Read later", "Archive")
+_STATE_ACTIONS = {"empty": "Add the first item", "error": "Try again"}      # the other states: Save on a field, Open elsewhere
+_STATE_SUMMARIES = {
+    "empty": "Nothing to show yet: the sample says so and offers the first action.",
+    "error": "Something failed: the sample says what and offers a retry.",
+    "long-title": "A very long title, Japanese included, wraps instead of overflowing.",
+    "narrow": "A 320px frame: nothing is wider than the frame.",
+}
+
+
+def state_samples() -> list[dict[str, Any]]:
+    """The component state samples as data: one entry per component and state, in the order they are drawn.
+
+    Each entry names the sample's element (``id`` and the same ``selector``, ``data-ui-component`` and ``data-ui-state``) and
+    its ``width`` (``STATE_NARROW_WIDTH`` for the narrow state, else ``None``: the sample takes the width it is given). A
+    checker walks this list instead of scraping the page; every sample holds real controls and text (a button, an input, links,
+    a heading and a message) that a contrast or tap-target check can measure."""
+    return [{"id": f"state-{component}-{state}", "selector": f"#state-{component}-{state}", "component": component,
+             "state": state, "width": STATE_NARROW_WIDTH if state == "narrow" else None}
+            for component in STATE_COMPONENTS for state in STATE_NAMES]
+
+
+def state_sample_html(component: str, state: str, *, heading_level: int = 3) -> str:
+    """One component in one state: ``component`` is one of ``STATE_COMPONENTS`` (card, field, list) and ``state`` one of
+    ``STATE_NAMES`` (empty, error, long-title, narrow). The element is ``id="state-COMPONENT-STATE"`` with
+    ``data-ui-component`` and ``data-ui-state`` (and ``data-ui-width="320"`` for narrow, whose frame is 320px wide at most).
+    The error message is an alert, the field's input is marked invalid and points at its message, and every control is at
+    least 44px high."""
+    if component not in STATE_COMPONENTS or state not in STATE_NAMES:
+        raise ValueError(f"unknown state sample: {component!r} {state!r}")
+    key = f"state-{component}-{state}"
+    title = _STATE_LONG_TITLE if state == "long-title" else _STATE_TITLES[component]
+    note = _STATE_NOTES[component][state]
+    action = button(_STATE_ACTIONS.get(state, "Save" if component == "field" else "Open"))
+    if state == "error":
+        shown = "" if component == "field" else status_html(note, tone="error")       # a field's message is its input's own
+    else:
+        shown = f'<p class="ui-muted">{escape(note)}</p>' if state == "empty" else (f"<p>{escape(note)}</p>" if note else "")
+    if component == "card":
+        body = card(title=title, trusted_html=shown + action, heading_level=heading_level)
+    elif component == "field":
+        field = input_field(id=f"{key}-input", label=title, value="" if state in ("empty", "error") else "Mika",
+                            error=note if state == "error" else None)
+        body = f'<div class="ui-state-field">{field}{shown}{action}</div>'
+    else:
+        links = ('<ul class="ui-state-list">' + "".join(f'<li><a href="#{key}">{escape(label)}</a></li>' for label in _STATE_LIST_LINKS)
+                 + "</ul>") if state in ("long-title", "narrow") else action
+        body = f"<h{heading_level}>{escape(title)}</h{heading_level}>{shown}{links}"
+    width = f' data-ui-width="{STATE_NARROW_WIDTH}"' if state == "narrow" else ""
+    return (f'<div class="ui-state-sample" id="{key}" role="group" aria-label="{component} · {state}" '
+            f'data-ui-component="{component}" data-ui-state="{state}"{width}>'
+            f'<div class="ui-state-frame{" ui-state-narrow" if state == "narrow" else ""}">'
+            f'<p class="ui-state-name ui-muted">{component} · {state}</p>{body}</div></div>')
+
+
+def state_samples_html(*, heading_level: int = 3) -> str:
+    """Every state sample under one heading, with an index of links to them (``data-ui-state-index``; each link names its
+    sample in ``data-ui-sample``) and the samples in a grid. Script-free; the sheet is ``css_source("states.css")``."""
+    samples = state_samples()
+    index = "".join(f'<li><a href="#{sample["id"]}" data-ui-sample="{sample["id"]}">{sample["component"]} · {sample["state"]}</a></li>'
+                    for sample in samples)
+    return (f'<section class="ui-states" id="states" data-ui-state-samples><h{heading_level}>Component states</h{heading_level}>'
+            '<p class="ui-muted">Each component empty, in error, with a very long title (Japanese too) and in a 320px frame. Every sample has a stable '
+            'id and data-ui-component / data-ui-state, so a check can find it and measure its text, contrast and tap targets.</p>'
+            f'<nav aria-label="Component states"><ul class="ui-state-index" data-ui-state-index>{index}</ul></nav>'
+            '<div class="ui-state-grid">'
+            + "".join(state_sample_html(sample["component"], sample["state"], heading_level=heading_level + 1) for sample in samples)
+            + "</div></section>")
+
+
+def state_catalog() -> dict[str, Any]:
+    """The state samples as a ``pswb-catalog/1`` spec: one item per component and state, naming it (``component``, ``state``),
+    for ``catalog_document``."""
+    return {"schema": "pswb-catalog/1", "title": "Component states",
+            "description": "Each component empty, in error, with a very long title and in a 320px frame.",
+            "items": [{"id": sample["id"], "title": f'{sample["component"]} · {sample["state"]}', "category": sample["component"],
+                       "summary": _STATE_SUMMARIES[sample["state"]], "component": sample["component"], "state": sample["state"]}
+                      for sample in state_samples()]}
+
+
+_CSS["states.css"] = (
+    "@layer components{.ui-states,.ui-state-grid,.ui-state-sample,.ui-state-frame{min-width:0;overflow-wrap:anywhere}"
+    ".ui-state-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:.75rem}"
+    ".ui-state-frame{max-width:100%;padding:.5rem .75rem;border:1px dashed var(--ui-border)}.ui-state-narrow{width:320px}"
+    ".ui-state-name{margin:0 0 .25rem;font-size:.875rem}.ui-state-field{display:grid;gap:.5rem}"
+    ".ui-state-sample .ui-card{margin:0}"
+    ".ui-state-sample .ui-button,.ui-state-sample .ui-input{min-height:44px;max-width:100%}"
+    ".ui-state-sample .ui-input{width:100%}"
+    ".ui-state-index{display:flex;flex-wrap:wrap;gap:.25rem .75rem;margin:0;padding:0;list-style:none}"
+    ".ui-state-list{margin:.5rem 0;padding:0;list-style:none}"
+    ".ui-state-index a,.ui-state-list a,.ui-catalog a{display:inline-flex;align-items:center;min-height:44px}}\n")
+
+
 def catalog_document(spec: Any, *, theme: str = "modern") -> str:
     """Build a self-contained, script-free catalog from consumer-owned data.
 
     ``pswb-catalog/1`` accepts title, optional description and items. Each
     item has id/title and optional summary/category/details/links. Links have
     label/href. Text is never HTML; links are relative paths or HTTPS URLs.
+    An item may instead name a state sample, ``component`` and ``state`` together (``state_catalog()`` lists
+    them all): its card then holds that component in that state (``state_sample_html``).
     File writing, data collection and publication remain consumer-owned.
     """
     def mapping(value: Any, required: set[str], optional: set[str], label: str) -> dict:
@@ -4064,9 +4172,9 @@ def catalog_document(spec: Any, *, theme: str = "modern") -> str:
     items = spec["items"]
     if not isinstance(items, list) or len(items) > 512:
         raise ValueError("items must be a list of at most 512 entries")
-    seen, navigation, articles = set(), [], []
+    seen, samples, navigation, articles = set(), [], [], []
     for item in items:
-        mapping(item, {"id", "title"}, {"summary", "category", "details", "links"}, "item")
+        mapping(item, {"id", "title"}, {"summary", "category", "details", "links", "component", "state"}, "item")
         identity = _element_id(text(item["id"], "item id", limit=128, required=True))
         if identity in seen:
             raise ValueError("duplicate item id")
@@ -4078,13 +4186,21 @@ def catalog_document(spec: Any, *, theme: str = "modern") -> str:
         links = item.get("links", [])
         if not isinstance(links, list) or len(links) > 32:
             raise ValueError("links must be a list of at most 32 entries")
+        if ("component" in item) != ("state" in item):
+            raise ValueError("component and state go together")
+        sample = ""
+        if "component" in item:
+            sample = state_sample_html(item["component"], item["state"])
+            if sample in samples:
+                raise ValueError("duplicate state sample")
+            samples.append(sample)
         rendered_links = []
         for link in links:
             mapping(link, {"label", "href"}, set(), "link")
             label = text(link["label"], "link label", limit=200, required=True)
             target = href(link["href"])
             rendered_links.append(f'<li><a href="{escape(target, quote=True)}">{escape(label)}</a></li>')
-        content = ((badge(category) if category else "") + f'<p>{escape(summary)}</p>'
+        content = ((badge(category) if category else "") + f'<p>{escape(summary)}</p>' + sample
                    + (details(heading, extra) if extra else "")
                    + ("<ul>" + "".join(rendered_links) + "</ul>" if rendered_links else ""))
         # Prefix consumer IDs so names like 'top' cannot collide with our index.
@@ -4100,6 +4216,7 @@ def catalog_document(spec: Any, *, theme: str = "modern") -> str:
     names = (*_CSS_CORE, f"themes/{theme}.css") if theme in THEMES else _CSS_CORE
     css = "@layer base,components,theme;" + "".join(css_source(name) for name in names)
     css += ".ui-catalog{overflow-wrap:anywhere}.ui-catalog section{scroll-margin-top:1rem}"
+    css += css_source("states.css") if samples else ""
     return render_document(title=title, theme=theme, css=css, trusted_html=body)
 
 def table(headers: Sequence[str], rows: Sequence[Sequence[Any]], *, caption: str | None = None, id: str | None = None,
@@ -4579,9 +4696,9 @@ def _load_portable_save(raw: bytes) -> Any:
                       parse_constant=lambda token: number(token, float))
 
 
-def save_text(state: Any, kinds: int | None = None) -> str:
+def save_text(state: Any, kinds: int | str | None = None) -> str:
     """📦 Portable JSON as one base64url line to copy or keep in a file: a 16-bit check, then its compact UTF-8 JSON. With ``kinds``
-    (64, 128 or 4096) a spell instead (``spell_text``): 0 and the JSON, or 1 and it deflated when that is shorter — as kanji (4096) a
+    (64, "kana", 128 or 4096) a spell instead (``spell_text``): a format/compression byte and the JSON, deflated when shorter — as all (4096) a
     long JSON is a fraction of the line's characters, to paste into notes or let the browser remember. ``save_state`` (and records.js's
     ``saveState``) read it back. So a page can go on where it stopped on another device or after its storage is gone. Use strings for
     exact numbers outside JavaScript’s safe range."""
@@ -4589,19 +4706,21 @@ def save_text(state: Any, kinds: int | None = None) -> str:
     _load_portable_save(raw)
     if kinds:
         small = zlib.compress(raw, 9)
-        return spell_text(b"\1" + small if len(small) < len(raw) else b"\0" + raw, kinds)
+        tag = 2 if kinds == "kana" else 0
+        return spell_text(bytes((tag + 1,)) + small if len(small) < len(raw) else bytes((tag,)) + raw, kinds)
     return base64.urlsafe_b64encode(binascii.crc_hqx(raw, 0xFFFF).to_bytes(2, "big") + raw).decode("ascii").rstrip("=")
 
 
-def save_state(text: str, kinds: int | None = None) -> Any:
+def save_state(text: str, kinds: int | str | None = None) -> Any:
     """📦 The value ``save_text`` (or records.js's ``saveText``) wrote with the same ``kinds``; ValueError when the text was cut or
     changed. Spaces and line breaks in it are ignored."""
     try:
         if kinds:
             data = spell_bytes(text, kinds)
-            if data[:1] not in (b"\0", b"\1"):
+            tag = 2 if kinds == "kana" else 0
+            if not data or data[0] not in (tag, tag + 1):
                 raise ValueError
-            return _load_portable_save((zlib.decompress(data[1:]) if data[0] else data[1:]).decode("utf-8"))
+            return _load_portable_save((zlib.decompress(data[1:]) if data[0] == tag + 1 else data[1:]).decode("utf-8"))
         line = re.sub(r"[ \t\r\n]", "", text)
         raw = base64.b64decode(line + "=" * (-len(line) % 4), altchars=b"-_", validate=True)
         if len(raw) < 2 or binascii.crc_hqx(raw[2:], 0xFFFF) != int.from_bytes(raw[:2], "big"):
@@ -4611,37 +4730,40 @@ def save_state(text: str, kinds: int | None = None) -> Any:
         raise ValueError("the save text is cut or changed") from exc
 
 
-def _spell_kinds(kinds: int) -> str:
-    """The characters of a spell of ``kinds`` 64, 128 or 4096, each kind holding the one before: records.js's KANA (its first 64 are
-    hiragana; then を ん, the katakana no hiragana looks like, and A–Z), then the first 3968 JIS X 0208 kanji in their own (EUC-JP)
-    order — in every Japanese font, and no table to carry."""
+def _spell_kinds(kinds: int | str) -> str:
+    """Use the records.js kana alphabets. The 4096 mode adds JIS kanji to the 128 alphabet."""
     kana = re.search(r'const KANA="([^"]{128})"', _JS["records.js"])[1]
+    if kinds == "kana":
+        extra = re.search(r'const KANA_ONLY_EXTRA="([^"]{26})"', _JS["records.js"])[1]
+        return kana[:102] + extra
     if kinds in (64, 128):
         return kana[:kinds]
     if kinds != 4096:
-        raise ValueError("kinds is 64, 128 or 4096")
-    return kana + "".join(bytes((160 + row, 160 + cell)).decode("euc_jp", "ignore") for row in range(16, 85) for cell in range(1, 95))[:3968]
+        raise ValueError("kinds is 64, kana, 128 or 4096")
+    return kana + "".join(bytes((160 + row, 160 + cell)).decode("euc_jp", "ignore") for row in range(16, 85) for cell in range(1, 95))[:4096 - len(kana)]
 
 
-def spell_text(data: bytes, kinds: int = 64) -> str:
-    """📜 ``data`` as a spell (ふっかつのじゅもん) in lines of 5 7 5. ``kinds`` is how many characters it draws from: 64 (hiragana, 6
-    bits each: to write down and type back), 128 (with を ん, katakana and A–Z: 7 bits) or 4096 (with JIS kanji, 12 bits: half the
-    characters of base64 — to paste, not to type); 12 bytes are 19, 17 or 10 characters. A spell of 64 is a 16-bit check and the
-    bytes; one of 128 or 4096 is the bytes, the check and a 1 (so their end is known). The check is CRC-16/CCITT-FALSE: in a spell of
+def spell_text(data: bytes, kinds: int | str = 64) -> str:
+    """📜 ``data`` as a spell (ふっかつのじゅもん) in lines of 5 7 5. ``kinds`` selects 64 (hiragana, 6 bits),
+    "kana" (hiragana and katakana, 7 bits), 128 (kana and A–Z, 7 bits) or 4096 (the 128 alphabet plus JIS kanji, 12 bits).
+    12 bytes are 19, 17, 17 or 10 characters. A spell of 64 is a 16-bit check and the bytes;
+    the other modes use the bytes, the check and a 1 (so their end is known). The check is CRC-16/CCITT-FALSE: in a spell of
     64 or 128, one wrong character or two swapped neighbours never pass; any other change passes once in 65,536. records.js's
     ``spellText`` is the twin; ``spell_bytes`` reads it back and ``bits_pack`` makes the bytes."""
-    chars, width, data = _spell_kinds(kinds), kinds.bit_length() - 1, bytes(data)
+    chars, data = _spell_kinds(kinds), bytes(data)
+    width = len(chars).bit_length() - 1
     check = binascii.crc_hqx(data, 0xFFFF).to_bytes(2, "big")
     bits = "".join(f"{byte:08b}" for byte in (check + data if kinds == 64 else data + check)) + ("" if kinds == 64 else "1")
     text = "".join(chars[int(bits[i:i + width].ljust(width, "0"), 2)] for i in range(0, len(bits), width))
     return "\n".join(" ".join(filter(None, (text[i:i + 5], text[i + 5:i + 12], text[i + 12:i + 17]))) for i in range(0, len(text), 17))
 
 
-def spell_bytes(text: str, kinds: int = 64) -> bytes:
+def spell_bytes(text: str, kinds: int | str = 64) -> bytes:
     """📜 The bytes ``spell_text`` (or records.js's ``spellText``) wrote with the same ``kinds``. Spaces and line breaks are ignored,
     and in a spell of 64 katakana reads as hiragana; a spell that is not one (a character off, two swapped, one missing) is
     ValueError("じゅもんが ちがいます")."""
-    chars, width = _spell_kinds(kinds), kinds.bit_length() - 1
+    chars = _spell_kinds(kinds)
+    width = len(chars).bit_length() - 1
     at = {char: f"{index:0{width}b}" for index, char in enumerate(chars)}
     letters = [chr(ord(c) - 96) if kinds == 64 and "ァ" <= c <= "ヶ" else c for c in text if c not in " \t\r\n\u3000"]
     bits = "".join(at.get(c, "x") for c in letters)
@@ -5885,7 +6007,7 @@ __SOURCE_LINK__
 <label for="html-input">HTMLを貼り付ける</label><textarea class="ui-input" id="html-input" rows="8" spellcheck="false" placeholder="&lt;article&gt;&lt;h1&gt;見出し&lt;/h1&gt;&lt;p&gt;本文&lt;/p&gt;&lt;/article&gt;"></textarea>
 <button class="ui-button" id="paste-load" type="button">貼り付けを取り込む</button> <button class="ui-button" id="sample" type="button">サンプルに戻す</button>
 <label for="file-input">またはHTMLファイルを選択（UTF-8、2 MiBまで）</label>
-<input class="ui-input" id="file-input" type="file" accept=".html,.htm,text/html">
+<input class="ui-input" id="file-input" data-chrome-io="📄 HTML" type="file" accept=".html,.htm,text/html">
 </section>
 <section class="ui-panel" aria-labelledby="options-title"><h2 id="options-title">2. 抽出条件</h2>
 <label for="profile">抽出プロファイル</label><select class="ui-input" id="profile"><option value="generic">一般（article → main → 文書全体）</option><option value="github-readme">GitHub README（article.markdown-bodyが1件）</option></select>
@@ -5894,7 +6016,7 @@ __SOURCE_LINK__
 <button class="ui-button" id="apply" type="button">条件を適用</button> <button class="ui-button" id="clear" type="button">入力と結果を消去</button>
 </section>
 <p id="status" role="status" aria-live="polite">サンプルを読み込んでいます。</p>
-<section class="ui-panel"><h2>3. 結果</h2><button class="ui-button" id="download" type="button" disabled>結果JSONをダウンロード</button>
+<section class="ui-panel"><h2>3. 結果</h2><button class="ui-button" id="download" data-chrome-io="🧾 結果 JSON" type="button" disabled>結果JSONをダウンロード</button>
 <h3>取得元・取込方法</h3><pre class="ui-output" id="provenance"></pre>
 <h3>本文</h3><pre class="ui-output" id="body-result"></pre>
 <h3>見出し</h3><pre class="ui-output" id="headings-result"></pre>
@@ -5955,13 +6077,14 @@ def source_link(input_id: str, *, link_id: str = "source-open", label: str = "�
             f'{escape(label)}</a>')
 
 
-def view_tabs(views: tuple[tuple[str, str], ...]) -> str:
+def view_tabs(views: tuple[tuple[str, str], ...], *, grouped: bool = False) -> str:
     """🗂️ Escaped tabs for views.js: pair with ``<section id="name" data-ui-view>`` panels (the first, or ``#home``, shows by default);
     the open view's tab is marked ``aria-current``."""
     names = [_element_id(name) for name, _ in views]
     if not names or len(set(names)) != len(names):
         raise ValueError("views require unique names")
-    return '<nav aria-label="Views">' + ' '.join(
+    attrs = f' class="ui-view-tabs" data-ui-view-group="{escape(names[0], quote=True)}" hidden' if grouped else ""
+    return f'<nav aria-label="Views"{attrs}>' + ' '.join(
         f'<a class="ui-button" href="#{escape(name)}" data-ui-nav="{escape(name)}">{escape(label)}</a>'
         for name, label in views) + '</nav>'
 
@@ -7640,6 +7763,244 @@ _CSS["compare.css"] = (
     ".ui-compare-range{display:block;box-sizing:border-box;width:100%;min-height:44px;margin:8px 0 0;accent-color:var(--ui-accent);touch-action:manipulation}"
     "@media(forced-colors:active){.ui-compare-line{background:Highlight}.ui-compare-tag{border-color:CanvasText}}}\n")
 
+
+_CSS["params.css"] = (
+    "@layer components{"
+    ".ui-params{display:grid;gap:12px;padding:16px;background:var(--ui-panel);border:1px solid var(--ui-border);"
+    "border-radius:var(--ui-radius);box-sizing:border-box}"
+    ".ui-params-choices{display:grid;gap:6px}"
+    ".ui-params-choices .ui-button{width:100%;min-height:44px;text-align:left}"
+    ".ui-params-choices .ui-button[aria-pressed=true]{background:var(--ui-accent);color:#fff;border-color:var(--ui-accent)}"
+    ".ui-params-actions{display:flex;flex-wrap:wrap;gap:8px}"
+    ".ui-params-actions .ui-button{flex:1;min-height:44px}"
+    ".ui-params-row{display:grid;gap:6px}"
+    ".ui-params-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}"
+    ".ui-params-label{color:var(--ui-muted);min-width:0}"
+    ".ui-params-value{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}"
+    ".ui-params-range{display:block;width:100%;min-height:44px;margin:0;accent-color:var(--ui-accent);touch-action:manipulation}"
+    ".ui-params-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;"
+    "padding-top:10px;border-top:1px solid var(--ui-border)}"
+    ".ui-params-metric{display:grid;gap:2px;min-width:0}"
+    ".ui-params-metric dt{color:var(--ui-muted);font-size:.85rem}"
+    ".ui-params-metric dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums}"
+    ".ui-params-note{margin:0;color:var(--ui-muted);font-size:.85rem}"
+    "}\n"
+)
+
+
+def parameter_controls_css() -> str:
+    """CSS for ``parameter_controls_html``."""
+    return css_source("params.css")
+
+
+def parameter_controls_html(
+    controls: Any = (),
+    *,
+    choices: Any = (),
+    buttons: Any = (),
+    metrics: Any = (),
+    note: str | None = None,
+    note_id: str | None = None,
+    title: str | None = None,
+    id: str | None = None,
+) -> str:
+    """Interactive parameter sliders, mode choices, action buttons, metric slots, and note."""
+    if not isinstance(controls, (list, tuple)) or not isinstance(choices, (list, tuple)) or not isinstance(buttons, (list, tuple)) or not isinstance(metrics, (list, tuple)):
+        raise ValueError("controls, choices, buttons, and metrics must be sequences")
+    if not any((controls, choices, buttons, metrics)):
+        raise ValueError("parameter_controls_html requires at least one control, choice, button, or metric")
+    identity = _element_id(id) if id is not None else None
+    used_ids = {identity} if identity is not None else set()
+
+    def claim_id(value):
+        element = _element_id(value)
+        if element in used_ids:
+            raise ValueError(f"duplicate parameter element id: {element}")
+        used_ids.add(element)
+        return element
+
+    parts = []
+    if title is not None:
+        if not isinstance(title, str) or not title.strip():
+            raise ValueError("title must be non-empty text")
+        parts.append(f'<h3 class="ui-title">{escape(title)}</h3>')
+    if choices:
+        c_html = []
+        for choice in choices:
+            if not isinstance(choice, dict) or not isinstance(choice.get("label"), str) or not choice["label"].strip():
+                raise ValueError("each choice must have a non-empty label")
+            cid_attr = f' id="{claim_id(choice["id"])}"' if choice.get("id") is not None else ""
+            val = escape(str(choice.get("value", choice["label"])), quote=True)
+            pressed = "true" if choice.get("selected") else "false"
+            c_html.append(f'<button type="button" class="ui-button"{cid_attr} data-ui-choice="{val}" aria-pressed="{pressed}">{escape(choice["label"])}</button>')
+        parts.append(f'<div class="ui-params-choices" role="group">{"".join(c_html)}</div>')
+    if buttons:
+        btn_html = []
+        for btn in buttons:
+            if not isinstance(btn, dict) or not isinstance(btn.get("label"), str) or not btn["label"].strip():
+                raise ValueError("each button must have a non-empty label")
+            bid = claim_id(btn.get("id"))
+            cls = "ui-button ui-button-primary" if btn.get("primary") else "ui-button"
+            btn_html.append(f'<button type="button" class="{cls}" id="{bid}">{escape(btn["label"])}</button>')
+        parts.append(f'<div class="ui-params-actions">{"".join(btn_html)}</div>')
+    for ctrl in controls:
+        if not isinstance(ctrl, dict) or not isinstance(ctrl.get("label"), str) or not ctrl["label"].strip():
+            raise ValueError("each control must have a non-empty label")
+        cid = claim_id(ctrl.get("id"))
+        vid = claim_id(ctrl.get("value_id", f"{cid}-value"))
+        for num_key in ("min", "max", "step", "value"):
+            val = ctrl.get(num_key)
+            if not _finite_number(val):
+                raise ValueError(f"control {cid} {num_key} must be a finite number")
+        if ctrl["step"] <= 0 or ctrl["min"] >= ctrl["max"]:
+            raise ValueError(f"control {cid} has invalid range or step")
+        if not ctrl["min"] <= ctrl["value"] <= ctrl["max"]:
+            raise ValueError(f"control {cid} value is outside its range")
+        unit = f' {escape(ctrl["unit"])}' if ctrl.get("unit") else ""
+        vtext = escape(str(ctrl.get("value_text", ctrl["value"])))
+        parts.append(
+            f'<div class="ui-params-row">'
+            f'<div class="ui-params-head">'
+            f'<label class="ui-params-label" for="{cid}">{escape(ctrl["label"])}{unit}</label>'
+            f'<output class="ui-params-value" id="{vid}" for="{cid}">{vtext}</output>'
+            f'</div>'
+            f'<input class="ui-params-range" id="{cid}" type="range" '
+            f'min="{ctrl["min"]}" max="{ctrl["max"]}" step="{ctrl["step"]}" value="{ctrl["value"]}">'
+            f'</div>'
+        )
+    if metrics:
+        m_html = []
+        for metric in metrics:
+            if not isinstance(metric, dict) or not isinstance(metric.get("label"), str) or not metric["label"].strip():
+                raise ValueError("each metric must have a non-empty label")
+            mid = claim_id(metric.get("id"))
+            mval = escape(str(metric.get("value", "-")))
+            m_html.append(f'<div class="ui-params-metric"><dt>{escape(metric["label"])}</dt><dd id="{mid}">{mval}</dd></div>')
+        parts.append(f'<dl class="ui-params-metrics">{"".join(m_html)}</dl>')
+    if note is not None or note_id is not None:
+        nid = f' id="{claim_id(note_id)}"' if note_id is not None else ""
+        ntext = escape(note) if isinstance(note, str) else ""
+        parts.append(f'<p class="ui-params-note"{nid}>{ntext}</p>')
+    identity = f' id="{identity}"' if identity is not None else ""
+    return f'<section class="ui-params"{identity}>{"".join(parts)}</section>'
+
+
+DEFAULT_KEYBOARD_ROWS = (
+    ("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"),
+    ("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
+    ("a", "s", "d", "f", "g", "h", "j", "k", "l"),
+    ("Shift", "z", "x", "c", "v", "b", "n", "m", "Backspace"),
+    ("Space", "Enter"),
+)
+
+_CSS["keyboard.css"] = (
+    "@layer components{"
+    ".ui-keyboard{display:grid;gap:6px;padding:10px;background:var(--ui-panel);border:1px solid var(--ui-border);"
+    "border-radius:var(--ui-radius);box-sizing:border-box;user-select:none}"
+    ".ui-keyboard-row{display:flex;gap:4px;justify-content:center}"
+    ".ui-keyboard-key{flex:1 1 0;min-width:0;min-height:44px;padding:0 6px;border:1px solid var(--ui-border);"
+    "border-radius:var(--ui-radius);background:var(--ui-bg);color:var(--ui-fg);font:inherit;font-weight:600;cursor:pointer}"
+    ".ui-keyboard-key[data-ui-wide=true]{flex:2 1 0}"
+    ".ui-keyboard-key[aria-pressed=true]{background:var(--ui-accent);color:#fff;border-color:var(--ui-accent)}"
+    "}\n"
+)
+
+
+def keyboard_css() -> str:
+    """CSS for ``keyboard_html``."""
+    return css_source("keyboard.css")
+
+
+def keyboard_html(
+    rows: Any = None,
+    *,
+    target_id: str | None = None,
+    label: str = "Keyboard",
+    id: str | None = None,
+) -> str:
+    """⌨️ On-screen keyboard component with optional custom row layout and target input binding."""
+    if not isinstance(label, str) or not label.strip():
+        raise ValueError("keyboard_html requires a non-empty label")
+    layout = DEFAULT_KEYBOARD_ROWS if rows is None else rows
+    if not isinstance(layout, (list, tuple)) or not layout:
+        raise ValueError("keyboard_html requires a non-empty list of rows")
+    row_html = []
+    for row in layout:
+        if not isinstance(row, (list, tuple)) or not row:
+            raise ValueError("each keyboard row must be non-empty")
+        keys_html = []
+        for item in row:
+            if isinstance(item, str):
+                key, text, wide = item, item, item in ("Space", "Shift", "Backspace", "Enter")
+            elif isinstance(item, dict) and isinstance(item.get("key"), str) and item["key"]:
+                key = item["key"]
+                text = item.get("label", key)
+                if not isinstance(text, str) or not text:
+                    raise ValueError("keyboard key label must be non-empty text")
+                wide = bool(item.get("wide", key in ("Space", "Shift", "Backspace", "Enter")))
+            else:
+                raise ValueError("each keyboard key must be a string or {key, label?}")
+            ekey = escape(key, quote=True)
+            etext = escape(text)
+            w_attr = ' data-ui-wide="true"' if wide else ""
+            p_attr = ' aria-pressed="false"' if key == "Shift" else ""
+            keys_html.append(
+                f'<button type="button" class="ui-keyboard-key" data-ui-key="{ekey}"{w_attr}{p_attr}>{etext}</button>'
+            )
+        row_html.append(f'<div class="ui-keyboard-row">{"".join(keys_html)}</div>')
+    t_attr = f' data-ui-keyboard-target="{_element_id(target_id)}"' if target_id is not None else ""
+    id_attr = f' id="{_element_id(id)}"' if id is not None else ""
+    return (
+        f'<section class="ui-keyboard" role="group" aria-label="{escape(label, quote=True)}"'
+        f' data-ui-keyboard{t_attr}{id_attr}>{"".join(row_html)}</section>'
+    )
+
+
+_CSS["trackpad.css"] = (
+    "@layer components{"
+    ".ui-trackpad{--ui-cursor-x:50;--ui-cursor-y:50;display:grid;gap:8px;padding:12px;background:var(--ui-panel);"
+    "border:1px solid var(--ui-border);border-radius:var(--ui-radius);box-sizing:border-box}"
+    ".ui-trackpad-surface{position:relative;height:180px;background:var(--ui-bg);border:1px solid var(--ui-border);"
+    "border-radius:var(--ui-radius);touch-action:none;overflow:hidden;cursor:crosshair}"
+    ".ui-trackpad-cursor{position:absolute;left:calc(var(--ui-cursor-x) * 1%);top:calc(var(--ui-cursor-y) * 1%);"
+    "width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--ui-accent);"
+    "border:2px solid var(--ui-bg);pointer-events:none}"
+    ".ui-trackpad-bar{display:flex;justify-content:space-between;align-items:center;gap:8px}"
+    ".ui-trackpad-pos{color:var(--ui-muted);font-size:.85rem;font-variant-numeric:tabular-nums}"
+    "}\n"
+)
+
+
+def trackpad_css() -> str:
+    """CSS for ``trackpad_html``."""
+    return css_source("trackpad.css")
+
+
+def trackpad_html(
+    *,
+    label: str = "Trackpad",
+    x: int | float = 50,
+    y: int | float = 50,
+    id: str | None = None,
+) -> str:
+    """🖱️ Virtual trackpad / mousepad surface moving a cursor via pointer drag, mouse move, or arrow keys."""
+    if not isinstance(label, str) or not label.strip():
+        raise ValueError("trackpad_html requires a non-empty label")
+    if not _finite_number(x) or not _finite_number(y) or not (0 <= float(x) <= 100 and 0 <= float(y) <= 100):
+        raise ValueError("trackpad x and y must be finite numbers in [0, 100]")
+    xf, yf = round(float(x), 2), round(float(y), 2)
+    id_attr = f' id="{_element_id(id)}"' if id is not None else ""
+    return (
+        f'<section class="ui-trackpad" role="group" aria-label="{escape(label, quote=True)}"'
+        f' style="--ui-cursor-x:{xf};--ui-cursor-y:{yf}" data-ui-trackpad{id_attr}>'
+        f'<div class="ui-trackpad-surface" tabindex="0" role="application" aria-label="{escape(label, quote=True)}" data-ui-trackpad-surface>'
+        f'<span class="ui-trackpad-cursor" data-ui-cursor aria-hidden="true"></span></div>'
+        f'<div class="ui-trackpad-bar">'
+        f'<span class="ui-trackpad-pos" data-ui-trackpad-pos>x: {xf:.0f}% · y: {yf:.0f}%</span>'
+        f'<button type="button" class="ui-button" data-ui-trackpad-click>Click</button>'
+        f'</div></section>'
+    )
+
 _JS["compare.js"] = r"""/* 🔀 compare_slider_html: the native range moves the cut (--ui-compare on the figure) and says both shares in aria-valuetext; each move sends
    ui-compare {value}. setCompare(box, value?) sets it from a script (0 to 100, whole numbers, as the range steps). Nothing stored or sent. */
 export function setCompare(box,value){
@@ -7663,6 +8024,89 @@ export function bindCompare(root=document){
   }
 }
 if(typeof document!=="undefined")bindCompare();
+"""
+
+_JS["keyboard.js"] = r"""/* ⌨️ keyboard_html: pressKey(box, key) updates target input/textarea and dispatches ui-key {key, value, shift}. */
+export function pressKey(box,key){
+  const shiftBtn=box.querySelector('[data-ui-key="Shift"]');
+  if(key==="Shift"){
+    const on=shiftBtn?shiftBtn.getAttribute("aria-pressed")!=="true":false;
+    if(shiftBtn)shiftBtn.setAttribute("aria-pressed",String(on));
+    box.dispatchEvent(new CustomEvent("ui-key",{bubbles:true,detail:{key,value:null,shift:on}}));
+    return null;
+  }
+  const shift=shiftBtn?shiftBtn.getAttribute("aria-pressed")==="true":false;
+  const targetId=box.dataset.uiKeyboardTarget;
+  const target=targetId?document.getElementById(targetId):null;
+  let value=target&&typeof target.value==="string"?target.value:null;
+  if(target&&value!==null){
+    if(key==="Backspace")value=value.slice(0,-1);
+    else if(key==="Space")value+=" ";
+    else if(key==="Enter"){if(target.tagName==="TEXTAREA")value+="\n";}
+    else value+=shift?key.toUpperCase():key;
+    target.value=value;
+    target.dispatchEvent(new Event("input",{bubbles:true}));
+  }
+  box.dispatchEvent(new CustomEvent("ui-key",{bubbles:true,detail:{key,value,shift}}));
+  return value;
+}
+export function bindKeyboard(root=document){
+  for(const box of root.querySelectorAll("[data-ui-keyboard]")){
+    if(!once("keyboard",box))continue;
+    box.addEventListener("click",event=>{
+      const btn=event.target.closest("[data-ui-key]");
+      if(btn&&box.contains(btn))pressKey(box,btn.dataset.uiKey);
+    });
+  }
+}
+if(typeof document!=="undefined")bindKeyboard();
+"""
+
+_JS["trackpad.js"] = r"""/* 🖱️ trackpad_html: moveCursor(box, x, y) moves cursor in [0..100]% via drag, mouse move, or arrow keys; dispatches ui-cursor. */
+const clamp=v=>Math.max(0,Math.min(100,Math.round(v*100)/100));
+export function moveCursor(box,x,y,clicked=false){
+  const nx=clamp(x),ny=clamp(y);
+  box.style.setProperty("--ui-cursor-x",String(nx));
+  box.style.setProperty("--ui-cursor-y",String(ny));
+  const pos=box.querySelector("[data-ui-trackpad-pos]");
+  if(pos)pos.textContent=`x: ${Math.round(nx)}% · y: ${Math.round(ny)}%`;
+  box.dispatchEvent(new CustomEvent("ui-cursor",{bubbles:true,detail:{x:nx,y:ny,clicked}}));
+  return{x:nx,y:ny,clicked};
+}
+export function bindTrackpad(root=document){
+  for(const box of root.querySelectorAll("[data-ui-trackpad]")){
+    if(!once("trackpad",box))continue;
+    const surface=box.querySelector("[data-ui-trackpad-surface]");
+    const clickBtn=box.querySelector("[data-ui-trackpad-click]");
+    const cur=()=>({x:Number(box.style.getPropertyValue("--ui-cursor-x")||50),y:Number(box.style.getPropertyValue("--ui-cursor-y")||50)});
+    let last=null;
+    surface.addEventListener("pointerdown",e=>{last={x:e.clientX,y:e.clientY};surface.setPointerCapture?.(e.pointerId);});
+    surface.addEventListener("pointermove",e=>{
+      const rect=surface.getBoundingClientRect();
+      if(!rect.width||!rect.height)return;
+      if(last){
+        const dx=((e.clientX-last.x)/rect.width)*100,dy=((e.clientY-last.y)/rect.height)*100;
+        last={x:e.clientX,y:e.clientY};
+        const p=cur();moveCursor(box,p.x+dx,p.y+dy,false);
+      }else if(e.pointerType==="mouse"){
+        moveCursor(box,((e.clientX-rect.left)/rect.width)*100,((e.clientY-rect.top)/rect.height)*100,false);
+      }
+    });
+    const end=()=>{last=null;};
+    surface.addEventListener("pointerup",end);
+    surface.addEventListener("pointercancel",end);
+    surface.addEventListener("keydown",e=>{
+      const p=cur(),step=e.shiftKey?10:2;
+      if(e.key==="ArrowLeft"){e.preventDefault();moveCursor(box,p.x-step,p.y);}
+      else if(e.key==="ArrowRight"){e.preventDefault();moveCursor(box,p.x+step,p.y);}
+      else if(e.key==="ArrowUp"){e.preventDefault();moveCursor(box,p.x,p.y-step);}
+      else if(e.key==="ArrowDown"){e.preventDefault();moveCursor(box,p.x,p.y+step);}
+      else if(e.key==="Enter"||e.key===" "){e.preventDefault();moveCursor(box,p.x,p.y,true);}
+    });
+    if(clickBtn)clickBtn.addEventListener("click",()=>{const p=cur();moveCursor(box,p.x,p.y,true);});
+  }
+}
+if(typeof document!=="undefined")bindTrackpad();
 """
 
 
@@ -7768,6 +8212,8 @@ def toolbar_html(groups: Any, *, label: str = "道具", id: str | None = None, c
                 attrs = f'data-acts="{acts}" data-words="{escape(words, quote=True)}" ' + attrs
             if c["close"]:
                 attrs = "data-close " + attrs
+        if id is not None:
+            attrs += f' id="{escape(id, quote=True)}-{c["act"]}"'
         return f'<button type="button" {attrs}>{escape(c["face"])}</button>'
 
     klass = "ui-toolbar-row" + (f" {row_class}" if row_class else "")
@@ -7973,7 +8419,10 @@ COMPONENTS: dict[str, dict[str, Any]] = {
 _COMPONENT_CSS = {"showcase_css": lambda *a: showcase_css(showcase_validate(a[0])),
                   "front_css": lambda *a: front_css(), "gaze_avatar_css": lambda: GAZE_AVATAR_CSS, "tabs_css": lambda *a, **k: tabs_css(), "study_css": lambda *a, **k: study_css(),
                   "views_css": lambda *a, **k: ".ui-view-index{display:grid;gap:8px;padding:0;list-style:none}"
-                                               ".ui-view-frame{display:block;width:100%;height:calc(100dvh - 72px);border:0}"}
+                                               ".ui-view-frame{display:block;width:100%;height:calc(100dvh - 72px);border:0}"
+                                               ".ui-view-tabs{display:flex;gap:8px;align-items:center;overflow-x:auto;max-width:100%;padding:8px}"
+                                               ".ui-view-tabs[hidden]{display:none}.ui-view-tabs a{flex:none;white-space:nowrap;min-height:44px}"
+                                               ".ui-view-tabs a[aria-current=page]{font-weight:bold;outline:2px solid currentColor;outline-offset:-2px}"}
 
 
 def component_parts(name: str, /, *args: Any, module_base: str | None = None, **kwargs: Any) -> dict[str, str]:
@@ -8211,18 +8660,23 @@ export function bindCapture(root = document) {
 
 
 # --- 🪟 A bottom sheet (#269 15): a modal <dialog> that opens from the bottom edge on a phone and on a PC; ✕, Esc and the backdrop close it ---
-def sheet_html(trusted_html: str, *, id: str, title: str, open_label: str = "Open", close_label: str = "Close") -> str:
+def sheet_html(trusted_html: str, *, id: str, title: str, open_label: str = "Open", close_label: str = "Close",
+               chrome_help: bool = False) -> str:
     """🪟 A button and the sheet it opens: a modal ``<dialog>`` held to the bottom edge (full width on a phone, up to 640px in the middle
     on a PC), with ``title`` as its heading and ``trusted_html`` under it. sheet.js (it binds itself, ``bindSheets()``) opens it with
     ``showModal()`` and keeps Tab and Shift+Tab inside it; ✕ (a ``<form method="dialog">``, so it closes with no script too), Esc and
-    a tap or click on the backdrop close it, and the focus goes back to the button. ``close_label`` is what ✕ says to screen readers."""
+    a tap or click on the backdrop close it, and the focus goes back to the button. ``close_label`` is what ✕ says to screen readers.
+    ``chrome_help=True`` offers this manual in the current view's chrome ⋯; without chrome it keeps its ordinary opener."""
+    if type(chrome_help) is not bool:
+        raise ValueError("chrome_help is True or False")
     if not isinstance(trusted_html, str):
         raise ValueError("a sheet's content is trusted HTML text")
     for name, text in (("title", title), ("open_label", open_label), ("close_label", close_label)):
         if not isinstance(text, str) or not text.strip():
             raise ValueError(f"a sheet's {name} is some text")
     key, close = _element_id(id), escape(close_label, quote=True)
-    return (f'<button type="button" class="ui-button ui-sheet-open" data-ui-sheet-open="{key}" aria-haspopup="dialog" aria-controls="{key}">'
+    help_attr = ' data-chrome-help="manual"' if chrome_help else ""
+    return (f'<button type="button" class="ui-button ui-sheet-open" data-ui-sheet-open="{key}" aria-haspopup="dialog" aria-controls="{key}"{help_attr}>'
             f'{escape(open_label)}</button>' + _sheet_dialog(trusted_html, key, escape(title), f'aria-label="{close}" title="{close}"'))
 
 
@@ -8239,7 +8693,7 @@ _CSS["sheet.css"] = (
     "overflow:auto;overscroll-behavior:contain;padding:0 16px max(16px,env(safe-area-inset-bottom));color:var(--ui-fg);background:var(--ui-panel);"
     "border:1px solid var(--ui-border);border-bottom:0;border-radius:16px 16px 0 0}.ui-sheet::backdrop{background:rgba(0,0,0,.5)}"
     ".ui-sheet-head{position:sticky;top:0;display:flex;align-items:center;gap:8px;padding:12px 0 8px;background:var(--ui-panel)}"
-    ".ui-sheet-title{flex:1 1 auto;min-width:0;margin:0;font-size:1.1rem;overflow-wrap:anywhere}.ui-sheet-head form{margin:0}.ui-sheet-body{overflow-wrap:anywhere}"
+    ".ui-sheet-title{flex:1 1 auto;min-width:0;margin:0;font-size:1.1rem;overflow-wrap:anywhere}.ui-sheet-head form{margin:0}.ui-sheet-body{overflow-wrap:anywhere}:where(.ui-sheet-body) img{max-width:100%;height:auto}"
     ".ui-sheet-close{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0;font:inherit;font-size:20px;"
     "line-height:1;color:var(--ui-fg);background:transparent;border:1px solid var(--ui-border);border-radius:var(--ui-radius);cursor:pointer}"
     "body:has(.ui-sheet:modal){overflow:hidden}}\n")
@@ -8380,11 +8834,19 @@ def coachmark_html(target: str, text: str, *, id: str, title: str, step: int = 1
 
 
 def tour_html(steps: Sequence[dict[str, str]], *, id: str, open: bool = True, ok_label: str = "OK", next_label: str = "次へ",
-              skip_label: str | None = "スキップ", close_label: str = "閉じる") -> str:
+              skip_label: str | None = "スキップ", close_label: str = "閉じる",
+              open_label: str | None = None, chrome_help: bool = False) -> str:
     """🔦 A tour: ``steps`` (``{"target", "title", "text"}`` each) as coachmarks shown one at a time in order (``n/m``, 次へ, OK on the
     last, skip). 次へ opens the next, a dot opens its step, and OK, skip, ✕ and Esc end it: coachmark.js sends ``ui-tour``
     (``detail: {action, step, steps}``, action ``done`` for OK, else ``skip``, ``close``, ``escape`` or ``replaced``). ``open`` starts it when the
-    page loads; ``startTour(element, step)`` starts it again (a 「案内を見る」 button of the page's own)."""
+    page loads; ``startTour(element, step)`` starts it again. ``open_label`` creates a reusable opener; ``chrome_help=True`` with
+    ``open=False`` places the opener in the current view's ⋯ menu, or leaves it inline when there is no chrome."""
+    if type(chrome_help) is not bool or (chrome_help and open):
+        raise ValueError("chrome_help requires a boolean and open=False")
+    if chrome_help and open_label is None:
+        open_label = "💡 ヒント"
+    if open_label is not None and (not isinstance(open_label, str) or not open_label.strip()):
+        raise ValueError("open_label is nonempty text or None")
     if not isinstance(steps, (list, tuple)) or not steps:
         raise ValueError("a tour is a list of one or more steps")
     if type(open) is not bool:
@@ -8396,7 +8858,10 @@ def tour_html(steps: Sequence[dict[str, str]], *, id: str, open: bool = True, ok
             raise ValueError("a tour step is {target, title, text}")
         marks.append(coachmark_html(row["target"], row["text"], id=f"{key}-{n}", title=row["title"], step=n, steps=count, open=False,
                                     ok_label=ok_label, next_label=next_label, skip_label=skip_label, close_label=close_label))
-    return f'<div class="ui-tour" id="{key}" data-ui-tour{" data-ui-tour-open" if open else ""}>' + "".join(marks) + "</div>"
+    help_attr = ' data-chrome-help="hint"' if chrome_help else ""
+    opener = (f'<button type="button" class="ui-button" data-ui-tour-start="{key}" aria-haspopup="dialog" aria-controls="{key}"{help_attr}>{escape(open_label)}</button>'
+              if open_label is not None else "")
+    return opener + f'<div class="ui-tour" id="{key}" data-ui-tour{" data-ui-tour-open" if open else ""}>' + "".join(marks) + "</div>"
 
 
 _CSS["coachmark.css"] = (
@@ -8488,6 +8953,12 @@ if(typeof document!=="undefined"){
   document.addEventListener("keydown",event=>{if(event.key==="Escape")for(const d of document.querySelectorAll("[data-ui-coach]>dialog[open]"))d.close("escape")});
   const all=()=>{for(const box of document.querySelectorAll("[data-ui-coach]"))placeCoachmark(box)};
   addEventListener("resize",all);addEventListener("scroll",all,{capture:true,passive:true});
+  document.addEventListener("click",event=>{
+    const button=event.target instanceof Element&&event.target.closest("[data-ui-tour-start]");
+    if(!button)return;
+    const tour=document.getElementById(button.dataset.uiTourStart);
+    if(tour?.hasAttribute("data-ui-tour")){bindCoachmarks();bindTours();startTour(tour);}
+  });
   bindCoachmarks();bindTours();
 }
 """
@@ -10442,10 +10913,12 @@ def stamp_page_size(page: str) -> str:
 # (ui-world-*), so a world and a tool page look alike. Nothing is sent; ⭐ and 🌐 are kept in this browser, under the chrome's id.
 CHROME_LANGS = (('ja', '日本語'), ('en', 'English'), ('fr', 'Français'), ('es', 'Español'), ('pt', 'Português'), ('ar', 'العربية'), ('zh', '中文'), ('ru', 'Русский'), ('id', 'Bahasa Indonesia'), ('de', 'Deutsch'), ('sw', 'Kiswahili'))
 _CHROME_WORDS = {
+    "field-hint": ("入力してください", "Enter a value", "Saisissez une valeur", "Introduce un valor", "Digite um valor", "أدخل قيمة", "请输入内容", "Введите значение", "Masukkan nilai", "Wert eingeben", "Weka thamani"),
     "home": ("ホーム", "Home", "Accueil", "Inicio", "Início", "الرئيسية", "首页", "Главная", "Beranda", "Startseite", "Mwanzo"),
     "favorites": ("お気に入り", "Favorites", "Favoris", "Favoritos", "Favoritos", "المفضلة", "收藏", "Избранное", "Favorit", "Favoriten", "Vipendwa"),
     "settings": ("全体設定", "Settings", "Réglages", "Ajustes", "Configurações", "الإعدادات", "设置", "Настройки", "Pengaturan", "Einstellungen", "Mipangilio"),
     "save": ("このページを保存", "Save this page", "Enregistrer cette page", "Guardar esta página", "Salvar esta página", "حفظ هذه الصفحة", "保存此页", "Сохранить эту страницу", "Simpan halaman ini", "Diese Seite speichern", "Hifadhi ukurasa huu"),
+    "open": ("ファイルを開く", "Open a file", "Ouvrir un fichier", "Abrir un archivo", "Abrir um arquivo", "فتح ملف", "打开文件", "Открыть файл", "Buka berkas", "Datei öffnen", "Fungua faili"),
     "save-load": ("保存した JSON から戻す", "Restore from a saved JSON", "Restaurer depuis un JSON enregistré", "Restaurar desde un JSON guardado", "Restaurar de um JSON salvo", "الاستعادة من JSON محفوظ", "从保存的 JSON 恢复", "Восстановить из сохранённого JSON", "Pulihkan dari JSON tersimpan", "Aus gespeichertem JSON wiederherstellen", "Rejesha kutoka JSON iliyohifadhiwa"),
     "places": ("行き先の一覧", "Places", "Lieux", "Lugares", "Lugares", "الأماكن", "地点", "Места", "Tempat", "Orte", "Maeneo"),
     "screen": ("この画面の操作", "This screen", "Cet écran", "Esta pantalla", "Esta tela", "هذه الشاشة", "本屏幕", "Этот экран", "Layar ini", "Dieser Bildschirm", "Skrini hii"),
@@ -10528,19 +11001,22 @@ def _chrome_rows(rows: Any, name: str, limit: int = 16, least: int = 1) -> list[
     choice, as 🌐 and 🎨 are: a pull-down of 2..16 ``{label, value}``; picking one sends ``detail.key`` and ``detail.value``, and the
     page shows what is in effect by setting the pull-down's value: ``[data-chrome-choice=key]``)."""
     if (not isinstance(rows, list) or not least <= len(rows) <= limit
-            or any(not isinstance(r, dict) or set(r) not in ({"label", "href"}, {"label", "key"}, {"label", "key", "options"}) for r in rows)):
+            or any(not isinstance(r, dict) or set(r) not in ({"label", "href"}, {"label", "key"}, {"label", "key", "options"}, {"label", "key", "native"}) for r in rows)):
         raise ValueError(f"{name} lists {least}..{limit} {{label, href}}, {{label, key}} or {{label, key, options}}")
     built = []
     for r in rows:
         if "key" in r and (not isinstance(r["key"], str) or not _CHROME_TOKEN.fullmatch(r["key"])):
             raise ValueError(f"{name}: a key is a short lowercase token")
+        if "native" in r and r["native"] is not True:
+            raise ValueError(f"{name}: native must be true for an artifact action")
         options = r.get("options")
         if options is not None and (not isinstance(options, list) or not 2 <= len(options) <= 16 or any(
                 not isinstance(o, dict) or set(o) != {"label", "value"} or not isinstance(o["value"], str) or not _CHROME_TOKEN.fullmatch(o["value"]) for o in options)
                 or len({o["value"] for o in options}) != len(options)):
             raise ValueError(f"{name}: options are 2..16 {{label, value}}, each value a different short lowercase token")
         built.append({"label": _chrome_text(r["label"], "label", 40), **({"href": _chrome_href(r["href"])} if "href" in r else {"key": r["key"]}),
-                      **({"options": [{"label": _chrome_text(o["label"], "label", 40), "value": o["value"]} for o in options]} if options else {})})
+                      **({"options": [{"label": _chrome_text(o["label"], "label", 40), "value": o["value"]} for o in options]} if options else {}),
+                      **({"native": True} if r.get("native") else {})})
     return built
 
 
@@ -10559,25 +11035,29 @@ def _chrome_rows_html(rows: list[dict[str, Any]]) -> str:
     rows = [r for r in rows if "options" not in r]
     return choices + (('<ul class="ui-world-rows">' + "".join(
         f'<li><a href="{escape(r["href"], quote=True)}">{escape(r["label"])}</a></li>' if "href" in r
-        else f'<li><a href="#" role="button" data-chrome-action="{r["key"]}">{escape(r["label"])}</a></li>' for r in rows) + '</ul>') if rows else "")
+        else f'<li><a href="#" role="button" data-chrome-action="{r["key"]}"{(" data-chrome-native" if r.get("native") else "")}>{escape(r["label"])}</a></li>' for r in rows) + '</ul>') if rows else "")
 
 
 def _chrome_tools(tools_in: Any) -> dict[str, dict[str, Any]]:
     """Up to 8 emoji of a page's own, key → one feature: ``href`` (the button is a link), ``links`` (a panel of up to 16 rows,
     ``_chrome_rows``: links, or actions the page answers, such as the formats a 💾 saves), ``body`` (a panel of words) or ``chat``
-    (💬 a conversation in the shared sheet, ``sheet_html``'s dialog: ``chat_html``'s ``placeholder``, ``chips``, ``status``, ``ready`` and ``python``;
+    (💬 a conversation in the shared sheet, ``sheet_html``'s dialog: ``chat_html``'s ``placeholder``, ``chips``, ``status``, ``ready``, ``python``, ``keep`` and optional ``chat_id``;
     one per chrome. A modal sheet on a phone; from 960px it stays open beside the page while you work there. The page answers:
-    ``pswbChat.bindChat(document, {respond})``, and its address is its box's id, ``#<chrome id>-chat``: a link to it opens it); ``label``,
+    ``pswbChat.bindChat(document, {respond})``, and its address is its box's id, ``#<chrome id>-chat`` by default: a link to it opens it); ``label``,
     ``label_en``, ``labels`` (other languages) and ``slot`` (head | side)."""
     if not isinstance(tools_in, dict) or len(tools_in) > 8:
         raise ValueError("tools maps up to 8 emoji to a feature")
     tools: dict[str, dict[str, Any]] = {}
-    plain = [t.replace("\ufe0e", "").replace("\ufe0f", "") for t in _CHROME_TAKEN]
+    plain = {emoji_key(t) for t in _CHROME_TAKEN}
     for emoji, tool in tools_in.items():
         if not isinstance(emoji, str) or not 1 <= len(emoji) <= 16 or any(c.isascii() for c in emoji):
             raise ValueError("emoji must be 1..16 non-ASCII characters")
-        if emoji.replace("\ufe0e", "").replace("\ufe0f", "") in plain or emoji in tools:
+        identity = emoji_key(emoji)
+        if not identity:
+            raise ValueError("emoji identity is empty")
+        if identity in plain:
             raise ValueError(f"{emoji} is already used by the page itself; tools take other emoji")
+        plain.add(identity)
         kinds = ("href", "links", "body", "chat")
         if not isinstance(tool, dict) or set(tool) - {"label", "label_en", "labels", "slot", *kinds} or sum(k in tool for k in kinds) != 1:
             raise ValueError("a tool has label, label_en, labels, slot and exactly one of href, links, body, chat")
@@ -10595,15 +11075,19 @@ def _chrome_tools(tools_in: Any) -> dict[str, dict[str, Any]]:
             built["links"] = _chrome_rows(tool["links"], "tool links")
         elif "chat" in tool:
             chat = tool["chat"]
-            if not isinstance(chat, dict) or set(chat) - {"placeholder", "chips", "status", "ready", "python"} or any("chat" in other for other in tools.values()):
-                raise ValueError("a chrome has one chat, with placeholder, chips, status, ready and python")
+            if not isinstance(chat, dict) or set(chat) - {"placeholder", "chips", "status", "ready", "python", "keep", "chat_id"} or any("chat" in other for other in tools.values()):
+                raise ValueError("a chrome has one chat, with placeholder, chips, status, ready, python, keep and chat_id")
             chips = chat.get("chips", [])
             if not isinstance(chips, list) or len(chips) > 8 or not isinstance(chat.get("ready", True), bool):
                 raise ValueError("a chat has up to 8 chips, and ready is true or false")
+            if type(chat.get("keep", False)) is not bool:
+                raise ValueError("a chat's keep is true or false")
             built["chat"] = {"placeholder": _chrome_text(chat.get("placeholder", emoji), "placeholder", 80), "ready": chat.get("ready", True),
                              "chips": [chip if isinstance(chip, str) else tuple(chip) for chip in chips],
                              **({"status": _chrome_text(chat["status"], "status", 120)} if chat.get("status") else {}),
-                             **({"python": _chat_python(chat["python"])} if chat.get("python") is not None else {})}
+                             **({"python": _chat_python(chat["python"])} if chat.get("python") is not None else {}),
+                             **({"keep": True} if chat.get("keep") else {}),
+                             **({"chat_id": _element_id(chat["chat_id"])} if "chat_id" in chat else {})}
             chat_html(**built["chat"])                                 # 💬 a chip's own checks
         else:
             built["body"] = _chrome_text(tool["body"], "body", 400)
@@ -10617,7 +11101,8 @@ def _chrome_tool(emoji: str, tool: dict[str, Any], chrome_id: str = "tools") -> 
         words = {"ja": tool["label"], "en": tool["label_en"], **tool.get("labels", {})}
         name = escape(tool["label"]) if set(words.values()) == {tool["label"]} else (
             f'<span data-texts="{escape(json.dumps(words, ensure_ascii=False, separators=(",", ":")), quote=True)}">{escape(tool["label"])}</span>')
-        return _chrome_menu("chat", escape(emoji), attrs, _sheet_dialog(chat_html(chat_id=f"{chrome_id}-chat", **tool["chat"]), f"{chrome_id}-chat-sheet",
+        chat = {"chat_id": f"{chrome_id}-chat", **tool["chat"]}
+        return _chrome_menu("chat", escape(emoji), attrs, _sheet_dialog(chat_html(**chat), f'{chat["chat_id"]}-sheet',
                                                                         f"{escape(emoji)} {name}", f'data-chat-shut {_chrome_said("close")}'))
     if "href" in tool:
         return f'<a class="ui-world-tool" href="{escape(tool["href"], quote=True)}" {attrs}>{escape(emoji)}</a>'
@@ -10626,6 +11111,47 @@ def _chrome_tool(emoji: str, tool: dict[str, Any], chrome_id: str = "tools") -> 
     else:
         panel = f'<p>{escape(tool["body"])}</p>'
     return _chrome_menu("tool", escape(emoji), attrs, panel)
+
+
+_PAGE_FORMATS = ("markdown", "html", "json")
+
+
+def _chrome_page_formats(value: Any) -> list[str]:
+    """Explicit page snapshots, separate from the artifact's native formats."""
+    if (not isinstance(value, list) or any(not isinstance(key, str) or key not in _PAGE_FORMATS for key in value)
+            or len(set(value)) != len(value)):
+        raise ValueError("page_formats lists distinct markdown, html, json formats")
+    return list(value)
+
+
+def _chrome_spell_spec(spell: Any) -> dict[str, Any] | None:
+    if spell is not None:
+        if (not isinstance(spell, dict) or set(spell) != {"scope", "keys"}
+                or not isinstance(spell["scope"], str) or not _CHROME_TOKEN.fullmatch(spell["scope"])
+                or not isinstance(spell["keys"], (list, tuple)) or not 1 <= len(spell["keys"]) <= 256
+                or any(not isinstance(key, str) or not key or len(key) > 256 for key in spell["keys"])
+                or len(set(spell["keys"])) != len(spell["keys"])):
+            raise ValueError("spell requires a scope token and 1..256 distinct storage keys")
+    return spell
+
+
+def _chrome_spell_scopes(site: Any, artifacts: Sequence[Any]) -> None:
+    """A scope denotes one state owner. Repeating the exact artifact contract is deliberate sharing."""
+    owners: dict[str, set[str]] = {}
+    claimed: dict[str, str] = {}
+    if site:
+        owners[site["scope"]] = set(site["keys"])
+        claimed.update((key, site["scope"]) for key in site["keys"])
+    for artifact in artifacts:
+        if artifact is None:
+            continue
+        scope, keys = artifact["scope"], set(artifact["keys"])
+        if (site and scope == site["scope"]) or (scope in owners and owners[scope] != keys):
+            raise ValueError("spell scope must have exactly one state owner and key set")
+        if any(key in claimed and claimed[key] != scope for key in keys):
+            raise ValueError("spell storage keys overlap across scopes")
+        owners[scope] = keys
+        claimed.update((key, scope) for key in keys)
 
 
 def chrome_validate(spec: Any = None) -> dict[str, Any]:
@@ -10650,15 +11176,25 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
                 Such a row hears what is shown with its key: ``detail.title``, ``detail.markdown`` and ``detail.blocks``
                 (``markdown_blocks``), so the page or its host only has to write its format.
                 A 💾 among ``tools`` that lists ``links`` is the same thing, said the older way: its rows join here
-    ``spell``   opt-in ``{"scope": "project-id", "keys": ["one-exact-key", …]}``; only these keys are exported and restored.
+    A page's own way in and out moves here without a row being declared: a file input it marks ``data-chrome-io="🖼 画像"`` is listed
+    in 📂 and any other control so marked (a save link, a download button) in 💾, while that page or view shows, and the page's own
+    control is put out of sight. The row works the page's control (the chosen files are given to its input; the save control is
+    pressed), so the page's script does not change, and without a header the page keeps its controls
+    ``open``    native input actions, such as a camera or clipboard; file inputs can still declare data-chrome-io.
+    ``page_formats`` selects generic page snapshots (markdown, html, json); [] means only declared artifact formats.
+                A view may override this list. The site's settings spell is independent; page-derived rows in artifact mode
+                do not include it. A ``{label, key, native: True}`` row dispatches directly with title/saved, no DOM serialization.
+    ``spell``   opt-in site settings recovery in ⚙️; only its registered keys are restored.
+    ``artifact_spell``   the same {scope, keys} contract, offered in 💾 and 📂 of this page or view, never mixed into other formats.
+                Different scopes must have disjoint keys; the same artifact scope and key set may be shared intentionally.
     ``replaces`` ``"#id,#id"``: the page's own controls these rows stand in for, hidden once the script runs (without it they stay)
     ``views``   ``{name: {"settings", "screen", "replaces", "words"}}`` (up to 32): the rows of each view of a screen (a panel, a framed
                 app), in ⚙️ and ⋯ while that view shows; the screen tells the chrome which (``ui-chrome-view``), and a view's keys go
                 to it. ``chrome_rows_of(page)`` reads what a page declares; ``chrome_hosting`` joins it in
     """
     spec = {} if spec is None else spec
-    if not isinstance(spec, dict) or set(spec) - {"id", "lang", "words", "board", "home", "places", "tools", "settings", "screen", "save", "replaces", "views", "spell"}:
-        raise ValueError("a chrome has id, lang, words, board, home, places, tools, settings, screen, save, replaces, views and spell")
+    if not isinstance(spec, dict) or set(spec) - {"id", "lang", "words", "board", "home", "places", "tools", "settings", "screen", "open", "save", "page_formats", "replaces", "views", "spell", "artifact_spell"}:
+        raise ValueError("a chrome has id, lang, words, board, home, places, tools, settings, screen, open, save, page_formats, replaces, views, spell and artifact_spell")
     codes = [code for code, _ in CHROME_LANGS]
     if spec.get("lang", "ja") not in codes:
         raise ValueError(f"lang is one of {', '.join(codes)}")
@@ -10684,19 +11220,20 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
     chrome_id = spec.get("id", "tools")
     if not isinstance(chrome_id, str) or not _CHROME_TOKEN.fullmatch(chrome_id):
         raise ValueError(f"chrome id must be a lowercase token: {chrome_id!r}")
-    spell = spec.get("spell")
-    if spell is not None:
-        if (not isinstance(spell, dict) or set(spell) != {"scope", "keys"}
-                or not isinstance(spell["scope"], str) or not _CHROME_TOKEN.fullmatch(spell["scope"])
-                or not isinstance(spell["keys"], (list, tuple)) or not 1 <= len(spell["keys"]) <= 256
-                or any(not isinstance(key, str) or not key or len(key) > 256 for key in spell["keys"])
-                or len(set(spell["keys"])) != len(spell["keys"])):
-            raise ValueError("spell requires a scope token and 1..256 distinct storage keys")
+    spell = _chrome_spell_spec(spec.get("spell"))
+    artifact_spell = _chrome_spell_spec(spec.get("artifact_spell"))
+    _chrome_spell_scopes(spell, [artifact_spell, *(v.get("artifact_spell") for v in views.values())])
+    tools = _chrome_tools(spec.get("tools", {}))
+    if any(tool.get("chat", {}).get("chat_id") == f"{chrome_id}-chrome" for tool in tools.values()):
+        raise ValueError("chat_id duplicates the chrome element id")
     return {"id": chrome_id, "spell": spell, "lang": spec.get("lang", "ja"), "words": words, "board": board, "home": None if spec.get("home") is None else _chrome_href(spec["home"]),
             "places": [{"label": _chrome_text(p["label"], "label", 40), "href": _chrome_href(p["href"])} for p in places],
-            "tools": _chrome_tools(spec.get("tools", {})),
+            "tools": tools,
             "settings": _chrome_rows(spec.get("settings", []), "settings", 8, 0), "screen": _chrome_rows(spec.get("screen", []), "screen", 8, 0),
+            "open": _chrome_rows(spec.get("open", []), "open", 16, 0),
             "save": _chrome_rows(spec.get("save", []), "save", 16, 0),
+            "page_formats": _chrome_page_formats(spec.get("page_formats", list(_PAGE_FORMATS))),
+            "artifact_spell": artifact_spell,
             "replaces": _chrome_replaces(spec.get("replaces", "")), "views": views}
 
 
@@ -10717,12 +11254,15 @@ def _chrome_replaces(value: Any) -> str:
 def _chrome_view(rows: Any, name: str, tools: bool = True) -> dict[str, Any]:
     """What a page asks a host's header to show for it: ``tools`` (a page's own; a view has none), ``settings`` and ``screen`` rows,
     ``save`` rows (formats of its own in 💾), ``replaces`` and ``words``."""
-    keys = {"settings", "screen", "save", "replaces", "words", *(("tools",) if tools else ())}
+    keys = {"settings", "screen", "open", "save", "page_formats", "artifact_spell", "replaces", "words", *(("tools",) if tools else ())}
     if not isinstance(rows, dict) or set(rows) - keys:
         raise ValueError(f"{name} has {', '.join(sorted(keys))}")
     return {**({"tools": _chrome_tools(rows.get("tools", {}))} if tools else {}),
             "settings": _chrome_rows(rows.get("settings", []), "settings", 8, 0), "screen": _chrome_rows(rows.get("screen", []), "screen", 8, 0),
+            "open": _chrome_rows(rows.get("open", []), "open", 16, 0),
             "save": _chrome_rows(rows.get("save", []), "save", 16, 0),
+            **({"page_formats": _chrome_page_formats(rows["page_formats"])} if "page_formats" in rows else {}),
+            **({"artifact_spell": _chrome_spell_spec(rows["artifact_spell"])} if "artifact_spell" in rows else {}),
             "replaces": _chrome_replaces(rows.get("replaces", "")), "words": _chrome_words(rows.get("words", {}))}
 
 
@@ -10731,7 +11271,7 @@ _CHROME_ROWS = re.compile(r'<script type="application/json" id="ui-chrome-rows">
 
 def chrome_rows_of(page: str) -> dict[str, Any]:
     """🧰 What a page declares for a host's header: its ``<script type="application/json" id="ui-chrome-rows">`` (``chrome_rows_script``),
-    ``{tools, settings, screen, replaces, words}`` checked (``{}`` when it declares none). A page that has its own way in (Ironmate's
+    ``{tools, settings, screen, save, replaces, words}`` checked (``{}`` when it declares none). A page that has its own way in (Ironmate's
     studios: 📋 the shelf, 💻 ⇄ 📱) says so once, and every host that shows it, a page's chrome or a screen's panel, places the rows.
     A block inside a ``<template>`` (a screen's inert panel) is that panel's, not the page's."""
     block = _CHROME_ROWS.search(re.sub(r"<template\b.*?</template>", "", page, flags=re.S))
@@ -10801,17 +11341,24 @@ def _chrome_save_links(tools: dict[str, Any]) -> list[dict[str, Any]]:
     return list(tools.get("💾", {}).get("links", []))
 
 
-def _chrome_save_html(rows: list[dict[str, Any]], spell: Any) -> str:
+def _chrome_save_html(rows: list[dict[str, Any]], spell: Any, available: set[str]) -> str:
     """💾 This page as a file, on every page: 📝 Markdown (what is shown), 🌐 HTML (the page itself) and 🧾 JSON (what is shown and
     what the page keeps in this browser, the registered keys of ``spell``), then the page's own formats. A site with a ``spell``
-    also gets the spell written into the Markdown and JSON, and 📂 takes a saved JSON back. Nothing is sent anywhere."""
+    also gets the spell written into the Markdown and JSON (📂 takes that JSON back: ``_chrome_open_html``). Nothing is sent anywhere."""
     own = {row.get("key") for row in rows}
     formats = "".join(f'<li><a href="#" role="button" data-save="{key}">{label}</a></li>'
-                      for key, label in (("markdown", "📝 Markdown"), ("html", "🌐 HTML"), ("json", "🧾 JSON")) if key not in own)
-    load = (f'<li><label class="ui-chrome-load">📂 JSON<input type="file" accept=".json,application/json" data-save-load hidden '
-            f'{_chrome_said("save-load")}></label></li>') if spell and "json" not in own else ""
-    return (f'<ul class="ui-world-rows" data-save-rows>{formats}{load}</ul>{_chrome_rows_html(rows)}'
+                      for key, label in (("markdown", "📝 Markdown"), ("html", "🌐 HTML"), ("json", "🧾 JSON")) if key in available and key not in own)
+    return (f'<ul class="ui-world-rows" data-save-rows>{formats}</ul>{_chrome_rows_html(rows)}'
             '<output data-save-said aria-live="polite"></output>')
+
+
+def _chrome_open_html(spell: Any, own_json: bool, rows: list[dict[str, Any]]) -> str:
+    """📂 What this page takes in, the other way from 💾: a saved 🧾 JSON back (a site with a ``spell``, unless the page saves a
+    ``json`` of its own), then the page's own file inputs, which the script lists here (``data-chrome-io``). The menu shows only
+    while it has a row."""
+    load = (f'<ul class="ui-world-rows"><li><label class="ui-chrome-load">🧾 JSON<input type="file" accept=".json,application/json" data-save-load hidden '
+            f'{_chrome_said("save-load")}></label></li></ul>') if spell and not own_json else ""
+    return f'{load}{_chrome_rows_html(rows)}<output data-open-said aria-live="polite"></output>'
 
 
 def chrome_hosting(spec: Any, page: str = "", views: dict[str, str] | None = None) -> dict[str, Any]:
@@ -10820,8 +11367,11 @@ def chrome_hosting(spec: Any, page: str = "", views: dict[str, str] | None = Non
     So a host writes no rows of its own: a page that declares them is placed, here or as a panel."""
     spec = dict(spec or {})
     own = chrome_rows_of(page)
-    for key in ("settings", "screen", "save"):
+    for key in ("settings", "screen", "open", "save"):
         spec[key] = [*spec.get(key, []), *own.get(key, [])]
+    for key in ("page_formats", "artifact_spell"):
+        if key in own:
+            spec[key] = own[key]
     spec["tools"] = {**spec.get("tools", {}), **own.get("tools", {})}
     spec["words"] = {**spec.get("words", {}), **own.get("words", {})}
     if own.get("replaces"):
@@ -10832,7 +11382,7 @@ def chrome_hosting(spec: Any, page: str = "", views: dict[str, str] | None = Non
         spec["views"] = {**spec.get("views", {}), **{name: {**{k: v for k, v in rows.items() if k != "tools"},
                                                         "save": [*rows.get("save", []), *_chrome_save_links(rows.get("tools", {}))]}
                                                  for name, rows in found.items()}}
-    return {k: v for k, v in spec.items() if v not in ({}, [], "")}
+    return {k: v for k, v in spec.items() if k == "page_formats" or v not in ({}, [], "")}
 
 
 # ── 🧰 views: one page, many #views (a site's tools as panels of one screen) ──────────────────────────────────────────────────────
@@ -10881,7 +11431,9 @@ def _view_join(page: str, source: str, name: str, at: str) -> tuple[str, str, st
     body = re.search(r"<body\b([^>]*)>(.*)</body>", page, re.S)
     classes = re.search(r'\bclass="([^"]*)"', body[1]) if body else None
     head, body = (head[1] if head else ""), (body[2] if body else page[head.end():] if head else page)
-    head, body = (re.sub(r'<meta\b[^>]*>|<title>.*?</title>|<link rel="(?:icon|apple-touch-icon|manifest)"[^>]*>', "", part, flags=re.S) for part in (head, body))
+    # Strip document metadata, never literal markup inside a script (e.g. a nested frame's CSP).
+    metadata = re.compile("(" + _VIEW_SCRIPT.pattern + r')|<meta\b[^>]*>|<title>.*?</title>|<link rel="(?:icon|apple-touch-icon|manifest)"[^>]*>', re.S)
+    head, body = (metadata.sub(lambda match: match[1] or "", part) for part in (head, body))
     for shared in (bundled_css(), core_css()):                                        # 🎨 the screen links the shared sheet once
         head = head.replace("<style>" + shared, "<style>")
     return title, _view_rebase(head.replace("<style></style>", "") + body, source, name, at), classes[1] if classes else ""
@@ -10958,7 +11510,7 @@ def _view_about(text: Any) -> list[str]:
 
 
 def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html", site: str = "", home: dict[str, Any] | None = None,
-               reserved: Sequence[str] = ()) -> str:
+               reserved: Sequence[str] = (), groups: Sequence[Sequence[str]] = ()) -> str:
     """🧰 One page of many views: 🏠 ``#home`` lists them, ``#name`` shows one. ``component_parts("views", views, …)`` gives it with its
     styles and views.js (it binds the page when it loads); the page around it (a chrome, a door) is the host's.
 
@@ -10972,6 +11524,10 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
     rebased from ``source`` to ``at`` (the screen's path); a framed app's links to the screen, its views (``site``: this site's
     address, for absolute ones) and their #sections open them on the screen. ``#section`` opens the view that holds it.
 
+    ``groups`` is a sequence of disjoint groups of two or more existing view names. The first name is the group's Door destination;
+    only the active group's view_tabs appear above the work area. The same hashes, lazy views and ui-chrome-view events
+    switch content and I/O; no extra route, state or HTML page is created.
+
     🆔 One owner per id (``reserved``: the host's own, ``home`` and the names), the site's own views first: a joined view that shares
     one stops the build, unless it names its ``repository``: that one shows ⏸ in its place (another repository's tool must not break
     the screen). ⏸ also stands for another repository's view with no ``document`` (a build that did not make it)."""
@@ -10980,13 +11536,22 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
     names = [view["name"] for view in views]
     if len(set(names)) != len(names) or "home" in names or any(not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name) for name in names):
         raise ValueError(f"views need distinct lowercase names other than home: {names}")
+    if (not isinstance(groups, (list, tuple)) or any(
+            not isinstance(group, (list, tuple)) or len(group) < 2
+            or any(not isinstance(name, str) or name not in names for name in group)
+            for group in groups)):
+        raise ValueError("groups must contain at least two existing view names each")
+    members = [name for group in groups for name in group]
+    if len(set(members)) != len(members):
+        raise ValueError("view groups must be disjoint")
     for view in views:
         if not view.get("document"):                                      # ⏸ another repository's tool this build did not make
             if not view["repository"]:
                 raise ValueError(f"the {view['name']} view has no document")
             view["document"], view["framed"] = _view_paused(view, "、このビルドでは作っていない。"), False
         if view.get("framed") is None:                                    # 🔒 an app that owns its document runs framed
-            view["framed"] = bool(_OWN_CSP.search(view["document"].partition("</head>")[0]))
+            # A script may describe a nested document's policy without owning the host document.
+            view["framed"] = bool(_OWN_CSP.search(_VIEW_SCRIPT.sub("", view["document"].partition("</head>")[0])))
     owners = {name: name for name in ("home", *names, *reserved)}
     routes = {view["name"]: _view_routes(view["document"]) - set(owners) for view in views if view["framed"]}
     targets = {view["source"]: (view["name"], routes.get(view["name"])) for view in views}
@@ -11008,29 +11573,37 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
             ids = set()
         owners.update(dict.fromkeys(ids, name))
         made[name] = title, markup, classes, set()
-    index, sections = [], []
+    index, sections, titles = [], [], {}
     for view in views:
         name, (title, markup, classes, own) = view["name"], made[view["name"]]
         title, about = view["title"] or title, _view_about(view["about"])
+        titles[name] = title
         index.append(f'<li><a href="#{name}">{escape(title, quote=False)}</a></li>')
         sections.append(f'<section id="{name}"' + (f' class="{escape(classes)}"' if classes else "") + f' data-ui-view data-title="{escape(title)}"'
                         + (f' data-about="{escape(json.dumps(about, ensure_ascii=False))}"' if about else "")
                         + (f' data-routes="{" ".join(sorted(own))}"' if own else "") + f" hidden><template>{markup}</template></section>")
     heading = f"<h1>{escape(home['heading'], quote=False)}</h1>" if home["heading"] else ""
-    return (f'<section id="home" data-ui-view data-title="{escape(home["title"])}" data-about="{escape(json.dumps(_view_about(home["about"]), ensure_ascii=False))}">'
+    tabs = "".join(view_tabs(tuple((name, titles[name]) for name in group), grouped=True) for group in groups)
+    return (tabs + f'<section id="home" data-ui-view data-title="{escape(home["title"])}" data-about="{escape(json.dumps(_view_about(home["about"]), ensure_ascii=False))}">'
             f'<main class="ui-page">{heading}<ul class="ui-view-index">{"".join(index)}</ul></main></section>' + "".join(sections))
 
 
-def _chrome_spell_html(spell: dict[str, Any]) -> str:
-    """📜 ⚙️'s 復活の呪文: a box, 📜 (everything this site keeps in this browser, as a spell) and 🔮 (a spell back), and which characters
-    it is written in: 漢 (JIS kanji, the shortest: to paste), ア (kana and A–Z) or あ (hiragana: to write down and type back)."""
-    kinds = "".join(f'<option value="{n}">{mark}</option>' for n, mark in ((4096, "漢"), (128, "ア"), (64, "あ")))
+def _chrome_spell_html(spell: dict[str, Any], mode: str = "both", *, root: bool = False) -> str:
+    """📜 One recovery UI: settings have both actions; an artifact has write in 💾, cast in 📂."""
+    kinds = "".join(f'<option value="{n}">{mark}</option>' for n, mark in ((64, "ひらがな"), ("kana", "ひらがな＋カタカナ"), (128, "ひらがな＋カタカナ＋英字"), (4096, "all（＋漢字）")))
     config = escape(json.dumps(spell, separators=(",", ":")), quote=True)
-    return (f'<details class="ui-chrome-spell" data-spell-config="{config}"><summary>📜 {_CHROME_WORDS["spell"][0]}</summary>'
+    attrs = (' data-artifact-spell' if mode != "both" else "") + (' data-artifact-spell-root' if root else "")
+    write = (f'<select data-spell-kinds {_chrome_said("spell-kinds")}>{kinds}</select>'
+             f'<button type="button" data-spell="write" {_chrome_said("spell-write")}>📜</button>') if mode != "cast" else ""
+    cast = f'<button type="button" data-spell="cast" {_chrome_said("spell-cast")}>🔮</button>' if mode != "write" else ""
+    return (f'<details class="ui-chrome-spell" data-spell-config="{config}"{attrs}><summary>📜 {_CHROME_WORDS["spell"][0]}</summary>'
             f'<textarea class="ui-input" rows="4" data-spell-text spellcheck="false" autocomplete="off" {_chrome_said("spell")}></textarea>'
-            f'<p><select data-spell-kinds {_chrome_said("spell-kinds")}>{kinds}</select>'
-            f'<button type="button" data-spell="write" {_chrome_said("spell-write")}>📜</button>'
-            f'<button type="button" data-spell="cast" {_chrome_said("spell-cast")}>🔮</button><output data-spell-said aria-live="polite"></output></p></details>')
+            f'<p>{write}{cast}<output data-spell-said aria-live="polite"></output></p></details>')
+
+
+def _chrome_artifact_spell(spec: dict[str, Any], mode: str, *, root: bool = False) -> str:
+    spell = spec.get("artifact_spell")
+    return _chrome_spell_html(spell, mode, root=root) if spell else ""
 
 
 def chrome_html(spec: Any = None) -> str:
@@ -11054,9 +11627,14 @@ def chrome_html(spec: Any = None) -> str:
                 f'<option value="">{_CHROME_WORDS["own"][0]}</option>' +
                 "".join(f'<option value="{name}">{marks.get(name, "🎨")} {name}</option>' for name in (*THEMES, *CANDIDATE_THEMES)) +
                 '</select></label>' + _chrome_rows_html(chrome["settings"]) + (_chrome_spell_html(chrome["spell"]) if chrome["spell"] else ""))
+    saves = [*chrome["save"], *_chrome_save_links(tools)]                 # 💾 what goes out; 📂 beside it is what comes in
+    available = set(chrome["page_formats"]).union(*(view.get("page_formats", []) for view in chrome["views"].values()))
+    def format_attr(formats):
+        return f' data-page-formats="{",".join(formats)}"'
     head = ((f'<a class="ui-world-home" href="{escape(chrome["home"], quote=True)}" {_chrome_said("home")}>🏠</a>' if chrome["home"] else "") +
             "".join(_chrome_tool(e, t, chrome["id"]) for e, t in tools.items() if t["slot"] == "head" and not (e == "💾" and "links" in t)) +
-            _chrome_menu("save", "💾", _chrome_said("save"), _chrome_save_html([*chrome["save"], *_chrome_save_links(tools)], chrome["spell"]), hidden=True) +
+            _chrome_menu("open", "📂", _chrome_said("open"), _chrome_open_html(chrome["spell"] if "json" in available else None, any(r.get("key") == "json" for r in saves), chrome["open"]) + _chrome_artifact_spell(chrome, "cast", root=True), hidden=True) +
+            _chrome_menu("save", "💾", _chrome_said("save"), _chrome_save_html(saves, chrome["spell"], available) + _chrome_artifact_spell(chrome, "write", root=True), hidden=True) +
             _chrome_menu("favorites", "⭐", _chrome_said("favorites"), '<p class="ui-world-empty" aria-hidden="true">☆</p><ul class="ui-world-rows ui-world-favs"></ul>', hidden=True) +
             _chrome_menu("settings", "⚙️", _chrome_said("settings"), settings, hidden=True))
     side = (_chrome_menu("spots", "☰", _chrome_said("places"), f'<ul class="ui-world-rows ui-world-spots">{rows}</ul>', hidden=not rows) +
@@ -11081,10 +11659,11 @@ def chrome_html(spec: Any = None) -> str:
     # 💻 ⇄ 📱 wherever a view holds PySaiyanWeBoo's switch (labels_switch_html), ⋯ says it too: the view need not declare it
     auto = (f'<template data-chrome-auto="[data-ui-labels-switch]"><div data-chrome-slot="more">'
             f'{_chrome_rows_html([{"label": "💻 To textual ⇄ 📱 To iconic", "key": "labels"}])}</div></template>')
-    views = "".join(f'<template data-chrome-view="{name}"{hides(view["replaces"])}><div data-chrome-slot="settings">{_chrome_rows_html(view["settings"])}</div>'
+    views = "".join(f'<template data-chrome-view="{name}"{hides(view["replaces"])}{format_attr(view["page_formats"]) if "page_formats" in view else ""}><div data-chrome-slot="settings">{_chrome_rows_html(view["settings"])}</div>'
                     f'<div data-chrome-slot="more">{_chrome_rows_html(view["screen"])}</div>'
-                    f'<div data-chrome-slot="save">{_chrome_rows_html(view["save"])}</div></template>' for name, view in chrome["views"].items())
-    return (f'<div class="ui-chrome ui-world-head" id="{chrome["id"]}-chrome" data-ui-chrome lang="{chrome["lang"]}"{words}{hides(chrome["replaces"])}>{shown}'
+                    f'<div data-chrome-slot="save">{_chrome_rows_html(view["save"])}{_chrome_artifact_spell(view, "write")}</div>'
+                    f'<div data-chrome-slot="open">{_chrome_rows_html(view["open"])}{_chrome_artifact_spell(view, "cast")}</div></template>' for name, view in chrome["views"].items())
+    return (f'<div class="ui-chrome ui-world-head" id="{chrome["id"]}-chrome" data-ui-chrome lang="{chrome["lang"]}"{words}{hides(chrome["replaces"])}{format_attr(chrome["page_formats"]) if "page_formats" in (spec or {}) else ""}>{shown}'
             f'<nav class="ui-world-tools">{head}</nav><div class="ui-world-side">{side}</div>{views}{auto}</div>')
 
 
@@ -11121,6 +11700,42 @@ def chat_link(href: str, text: str) -> str:
     return href.split("#", 1)[0] + "#" + quote(text, safe="-_.!~*'()")
 
 
+CHAT_SPEAKERS = ("you", "bot")
+
+
+def chat_message(raw: Any) -> dict[str, str]:
+    """💾 One message as chat_html(keep=True) keeps it: ``{"who", "text", "at"}``, ``who`` is ``you`` or ``bot``, ``text`` is the
+    bubble's text, ``at`` the moment it was said, exactly as JavaScript's ``toISOString`` writes it (UTC, to the millisecond, year 1900 or
+    later). chat.js's ``chatMessage`` must agree; a stored or imported message that fails is refused (ValueError)."""
+    if not isinstance(raw, dict):
+        raise ValueError("a chat message is an object")
+    who, text, at = raw.get("who"), raw.get("text"), raw.get("at")
+    if who not in CHAT_SPEAKERS:
+        raise ValueError("a chat message's who is you or bot")
+    if not isinstance(text, str):
+        raise ValueError("a chat message's text is a string")
+    try:
+        when = datetime.strptime(at, "%Y-%m-%dT%H:%M:%S.%fZ") if isinstance(at, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z", at) else None
+    except ValueError:
+        when = None
+    if when is None or when.year < 1900:
+        raise ValueError("a chat message's at is an ISO time as toISOString writes it (YYYY-MM-DDTHH:MM:SS.sssZ)")
+    return {"who": who, "text": text, "at": at}
+
+
+def chat_markdown(messages: Sequence[Any], *, title: str = "chat") -> str:
+    """💾 A conversation as Markdown (chat.js's ↓ Markdown, ``chatMarkdown`` its twin): ``# 💬 title``, then for each message a
+    ``### who · at`` heading (the exact time kept) and its text as it was said, inside a backtick fence longer than any run of backticks
+    in it (at least three), so a heading-like line or an unclosed fence in a message stays that message's text and never becomes structure."""
+    if not isinstance(title, str) or not title.strip() or "\n" in title:
+        raise ValueError("a chat transcript's title is one line of text")
+    if not isinstance(messages, (list, tuple)):
+        raise ValueError("messages are a list")
+    said = [chat_message(m) for m in messages]
+    fence = lambda text: "`" * max([3, *(len(run) + 1 for run in re.findall(r"`+", text))])
+    return "\n\n".join(["# 💬 " + title] + [f"### {m['who']} · {m['at']}\n\n{fence(m['text'])}\n{m['text']}\n{fence(m['text'])}" for m in said]) + "\n"
+
+
 def _chat_python(spec: dict[str, Any]) -> dict:
     """🐍 ``chat_html``'s ``python``, checked: what chat.js reads from ``data-chat-python``."""
     if not isinstance(spec, dict) or set(spec) - {"runtime", "sources", "module", "setup", "reply", "warm"}:
@@ -11153,7 +11768,7 @@ def _chat_python(spec: dict[str, Any]) -> dict:
 
 def chat_html(*, chat_id: str = "chat", placeholder: str = "", chips: Sequence[str | tuple[str, str]] = (),
               reactions: Sequence[str] = ("👍", "❤️", "😂", "🎉", "🤔", "👀"), ready: bool = True, status: str = "",
-              share: bool = False, python: dict[str, Any] | None = None) -> str:
+              share: bool = False, python: dict[str, Any] | None = None, keep: bool = False) -> str:
     """💬 A chat as semantic HTML for chat.js: a log (``role=log``), chips that send their text (``"text"`` or ``("label", "text")``),
     a box that sends on Enter (Shift+Enter: a new line; never while an IME composes) and a status line. ``reactions`` are the emojis
     😀＋ offers on each bubble. ``ready=False`` keeps ➤ off (⏳) until the page calls ``ready()`` (a bot still loading). ``share``:
@@ -11169,7 +11784,14 @@ def chat_html(*, chat_id: str = "chat", placeholder: str = "", chips: Sequence[s
     after the import (``{"url": …}`` arrives as an absolute URL); a str it returns is shown after the version. ``reply`` (default
     ``"reply"``; None: the page sets ``respond`` itself) answers each message, with ``chat.context()`` as keyword arguments when the page
     sets one. A page calls any other function with ``chat.python(name, args, kwargs)``. ``warm``: how early the room starts —
-    ``"open"``, ``"hover"`` (default), ``"idle"`` or ``"now"`` (chat.js says what each waits for). ➤ waits until Python is in."""
+    ``"open"``, ``"hover"`` (default), ``"idle"`` or ``"now"`` (chat.js says what each waits for). ➤ waits until Python is in.
+
+    ``keep``: 💾 the conversation is kept in this browser as the journal keeps its entries (keeper ``ui-chat:CHAT_ID``, ``{"version": 1,
+    "messages": [...]}``, best effort: storage that is off, full or private keeps nothing and says so), each message ``{"who", "text",
+    "at"}`` (``chat_message``), and comes back on a reload; a stored conversation that cannot be read is said and left for the next save.
+    ↓ JSON and ↓ Markdown (``chat_markdown``) download it, 🗑️ (pressed twice) forgets it. Messages come back as text."""
+    if type(keep) is not bool:
+        raise ValueError("keep is True or False")
     if not re.fullmatch(r"[A-Za-z][\w-]{0,63}", chat_id):
         raise ValueError("chat_id is a letter, then up to 63 letters, digits, _ or -")
     picks = [chat_react({}, e) and e for e in reactions]      # each one a valid reaction
@@ -11184,13 +11806,16 @@ def chat_html(*, chat_id: str = "chat", placeholder: str = "", chips: Sequence[s
     ready = ready and room is None                              # 🐍 ➤ waits for Python
     off = "" if ready else " disabled"
     py = f' data-chat-python="{escape(json.dumps(room, ensure_ascii=False, separators=(",", ":")), quote=True)}"' if room else ""
-    return (f'<section class="ui-chat" id="{chat_id}" data-ui-chat data-chat-reactions="{data}"{" data-chat-share" if share else ""}{py}>'
+    io = ('<p class="ui-chat-chips" data-chat-io hidden><button class="ui-button" type="button" data-chat-export="json">↓ JSON</button>'
+          '<button class="ui-button" type="button" data-chat-export="md">↓ Markdown</button>'
+          '<button class="ui-button" type="button" data-chat-forget>🗑️</button></p>') if keep else ""
+    return (f'<section class="ui-chat" id="{chat_id}" data-ui-chat data-chat-reactions="{data}"{" data-chat-share" if share else ""}{" data-chat-keep" if keep else ""}{py}>'
             f'<div class="ui-chat-log" id="{chat_id}-log" role="log" aria-live="polite" data-chat-log></div>'
             f'<p class="ui-chat-chips" data-chat-chips>{chip_html}</p>'
             f'<form class="ui-chat-form" data-chat-form><textarea class="ui-input" id="{chat_id}-input" rows="2" aria-label="💬 message"'
             f' placeholder="{escape(placeholder, quote=True)}" data-chat-input></textarea>'
             f'<button class="ui-button" type="submit" aria-label="send" data-chat-send{off}>{"➤" if ready else "⏳"}</button></form>'
-            f'<p class="ui-muted" role="status" data-chat-status>{escape(status)}</p></section>')
+            f'{io}<p class="ui-muted" role="status" data-chat-status>{escape(status)}</p></section>')
 
 
 _CSS["chat.css"] = ("@layer components{.ui-chat{display:flex;flex-direction:column;gap:8px}"
@@ -11353,7 +11978,19 @@ _JS["chat.js"] = r"""/* 💬 PSWB chat: bubbles in a log, a box that sends on En
    With data-chat-share: 🔗 on your bubbles copies a link to the message (a ui-chat-link event), and #message sends it once the bot is in.
    With data-chat-python: a Python module answers, in the shared room (pythonAnswers, below).
    🔥 chat.warm({ask, run}): something heavy done before the first question, after a 🔥 on the bubble that offers it.
-   chatReact and chatLink are pysaiyanweboo.chat_react's and chat_link's twins. */
+   With data-chat-keep: 💾 the conversation is kept in this browser (keeper: ui-chat:ID, as the journal keeps its entries) and comes back
+   on a reload; ↓ JSON / ↓ Markdown download it (records.js's downloadText), 🗑️ twice forgets it.
+   chatReact, chatLink, chatMessage and chatMarkdown are pysaiyanweboo.chat_react's, chat_link's, chat_message's and chat_markdown's twins. */
+/** 💾 One kept message {who, text, at} (who: you or bot; at: toISOString's exact time, year 1900 or later), or an Error. */
+export function chatMessage(raw){if(!raw||typeof raw!=="object"||Array.isArray(raw))throw new Error("a chat message is an object");
+ const{who,text,at}=raw;if(who!=="you"&&who!=="bot")throw new Error("a chat message's who is you or bot");
+ if(typeof text!=="string")throw new Error("a chat message's text is a string");
+ const t=typeof at==="string"&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(at)?new Date(at):null;
+ if(!t||Number.isNaN(t.getTime())||t.toISOString()!==at||t.getUTCFullYear()<1900)throw new Error("a chat message's at is an ISO time as toISOString writes it (YYYY-MM-DDTHH:MM:SS.sssZ)");
+ return{who,text,at}}
+/** 💾 A conversation as Markdown: # 💬 title, then ### who · at and the text of each message inside a backtick fence longer than any run of backticks in it (at least three). */
+export function chatMarkdown(messages,title="chat"){const fence=t=>"`".repeat(Math.max(3,...(t.match(/`+/g)||[]).map(r=>r.length+1)));
+ return["# 💬 "+title,...messages.map(chatMessage).map(m=>"### "+m.who+" · "+m.at+"\n\n"+fence(m.text)+"\n"+m.text+"\n"+fence(m.text))].join("\n\n")+"\n"}
 export function chatLink(href,text){text=String(text??"");if(!text.trim()||[...text].length>2000)throw new Error("a shared message is 1 to 2000 characters");
  return String(href).split("#")[0]+"#"+encodeURIComponent(text)}
 export function chatReact(state,emoji,who="me",on=null){
@@ -11392,6 +12029,20 @@ function makeChat(box){const $=s=>box.querySelector(s),log=$("[data-chat-log]"),
   if(part&&!bar){bar=Object.assign(document.createElement("progress"),{className:"ui-progress-bar"});bar.dataset.chatProgress="";line.after(bar)}
   if(!bar)return;bar.hidden=!part;bar.setAttribute("aria-label",text);
   if(part?.max>0){bar.max=part.max;bar.value=Math.min(Math.max(part.value||0,0),part.max)}else bar.removeAttribute("value")};
+ // 💾 data-chat-keep: every message said (yours, and each answer once it is done) as {who, text, at}, kept like the journal's entries
+ const keep="chatKeep" in box.dataset,[read,write]=keeper("ui-chat:"+box.id),io=$("[data-chat-io]");chat.messages=[];chat.forgot=0;   // forgot counts the 🗑️s: an answer still on its way when one happens is not kept
+ const persist=()=>!keep||write(JSON.stringify({version:1,messages:chat.messages}))||(chat.status("⚠️ ブラウザに保存できない（↓ JSON で残す）"),false);
+ const note=(who,text)=>{const at=new Date().toISOString();chat.messages.push({who,text,at});persist();return at};
+ if(keep){io.hidden=false;
+  try{const raw=read();if(raw!==null){const d=JSON.parse(raw);if(!d||d.version!==1||!Array.isArray(d.messages))throw new Error();
+   const kept=d.messages.map(chatMessage);for(const m of kept)chat.bubble(m.who,{text:m.text}).dataset.chatAt=m.at;chat.messages=kept}}
+  catch{chat.status("⚠️ 保存した会話を読めない（次に話すと上書き）")}
+  io.addEventListener("click",e=>{const out=e.target.closest("[data-chat-export]"),forget=e.target.closest("[data-chat-forget]");
+   if(out){const md=out.dataset.chatExport==="md";
+    downloadText(box.id+(md?".md":".json"),md?chatMarkdown(chat.messages,box.id):JSON.stringify({kind:"ui-chat",id:box.id,version:1,exported_at:new Date().toISOString(),messages:chat.messages},null,2),
+     md?"text/markdown":"application/json");chat.status("↓ "+chat.messages.length)}
+   if(forget){if(forget.dataset.armed===undefined){forget.dataset.armed="";forget.textContent="🗑️?";return}
+    delete forget.dataset.armed;forget.textContent="🗑️";chat.messages=[];chat.forgot++;log.replaceChildren();write(null);chat.status("🗑️ 削除")}})}
  chat.ready=(on=true)=>{send.disabled=!on;send.textContent=on?"➤":"⏳";box.dataset.chatReady=String(!!on);chat.fromLink()};
  chat.fromLink=()=>{if(!share||chat.shared||!chat.respond||send.disabled)return;chat.shared=true;   // #message: sent once, when the bot is in
   let text="";try{text=decodeURIComponent(location.hash.slice(1))}catch{return}if(text.trim()&&[...text].length<=2000)chat.say(text)};
@@ -11406,13 +12057,13 @@ function makeChat(box){const $=s=>box.querySelector(s),log=$("[data-chat-log]"),
   if(!menu){box.addEventListener("focusin",offer,{once:true});return}
   document.addEventListener("ui-chrome-chat",e=>{if(e.detail?.box===box&&e.detail.open)offer()});if(menu.open)offer()};
  chat.say=async (text,{clearInput=false}={})=>{text=String(text??"");if(!text.trim()||send.disabled||chat.busy)return null;
-  if(clearInput)input.value="";chat.bubble("you",{text});
+  if(clearInput)input.value="";chat.bubble("you",{text}).dataset.chatAt=note("you",text);
   box.dispatchEvent(new CustomEvent("ui-chat-say",{bubbles:true,detail:{text}}));if(!chat.respond)return null;
-  chat.busy=true;send.disabled=true;const node=chat.bubble("bot",{text:"⏳"}),body=node.querySelector(".ui-chat-body");
+  const era=chat.forgot;chat.busy=true;send.disabled=true;const node=chat.bubble("bot",{text:"⏳"}),body=node.querySelector(".ui-chat-body");
   const reply={node,text:t=>{body.textContent=t;scroll()},html:h=>{body.innerHTML=h;scroll()}};
   await new Promise(done=>setTimeout(done,0));   // paint the question before a slow answer blocks
   try{const out=await chat.respond(text,reply);if(out!==undefined&&out!==null)reply.html(String(out))}catch(error){reply.text("⚠️ "+(error?.message??error))}
-  chat.busy=false;send.disabled=false;input.focus();return node};
+  if(era===chat.forgot)node.dataset.chatAt=note("bot",body.textContent);chat.busy=false;send.disabled=false;input.focus();return node};
  form.addEventListener("submit",e=>{e.preventDefault();chat.say(input.value,{clearInput:true})});
  input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();form.requestSubmit()}});
  box.addEventListener("click",e=>{const chip=e.target.closest("[data-chat-say]");if(chip&&box.contains(chip)){chat.say(chip.dataset.chatSay);return}
@@ -11459,7 +12110,7 @@ function pythonAnswers(chat,cfg){
 }
 export function bindChat(root=document,{respond,reactions}={}){return[...root.querySelectorAll("[data-ui-chat]")].map(box=>{
  const chat=box.pswbChat||(box.pswbChat=makeChat(box));if(respond)chat.respond=respond;if(reactions)chat.reactions=[...reactions];chat.fromLink();return chat})}
-globalThis.pswbChat={chatReact,chatLink,bindChat};
+globalThis.pswbChat={chatReact,chatLink,chatMessage,chatMarkdown,bindChat};
 if(typeof document!=="undefined")bindChat();
 """
 
@@ -12357,34 +13008,11 @@ def expected_child_failure(command: list[str], *, expect_exit: list[int], output
     return (0 if matched else 1), receipt
 
 
-def report_kind(text: str) -> str | None:
-    """``junit`` for text that starts with ``<``, ``flutter`` for text that starts with ``{`` (one JSON event per line), otherwise None (after trimming, BOM first)."""
-    head = (text[1:] if text.startswith("\ufeff") else text).strip()[:1]
-    return "junit" if head == "<" else "flutter" if head == "{" else None
-
-
 def report_read(text: str, previous: str | None = None, *, messages: bool = False) -> dict[str, Any]:
-    """What the test report page shows for a pasted report: its kind, counts, the one-line summary, the failing cases and, for Flutter events, the same run as JUnit XML (or why
-    that was not possible); with a previous JUnit run, what is new, recurring or resolved."""
-    kind = report_kind(text)
-    if kind is None:
-        raise ValueError("Paste JUnit XML (it starts with <) or Flutter test events (JSON lines).")
-    out: dict[str, Any] = {"kind": kind, "junit": None, "convert_error": None}
-    if kind == "junit":
-        report = junit_report(text, messages=messages)
-        out.update(total=report["total"], counts=report["counts"], ok=report["ok"], failures=report["failures"])
-    else:
-        summary = counts_summary(flutter_outcomes(text), source="flutter-json")
-        out.update(total=summary["total"], counts=summary["counts"], ok=summary["ok"], failures=[])
-        try:
-            converted = flutter_machine_junit(text)
-            out.update(junit=converted["xml"], failures=junit_report(converted["xml"], messages=messages)["failures"])
-        except ValueError as error:
-            out["convert_error"] = str(error)
+    """Read only JUnit XML for the report UI; compare two JUnit runs when requested."""
+    out = junit_report(text, messages=messages)
     out["line"] = f"{counts_line(out['counts'])} total={out['total']} ok={'true' if out['ok'] else 'false'}"
     if previous is not None and previous.strip():
-        if kind != "junit":
-            raise ValueError("Comparing with a previous run needs JUnit XML for both.")
         out["diff"] = junit_diff(text, previous)
     return out
 
@@ -12396,15 +13024,15 @@ _CSS["report.css"] = ("@layer components{.ui-report label{display:block;margin:8
 
 
 def report_html() -> str:
-    """The test report tool as semantic HTML: paste or drop JUnit XML (or Flutter JSON events), optionally compare with the previous run; the page script fills in the rest."""
+    """The test report component reads JUnit XML and optionally compares it with the previous run."""
     return (f'<section class="ui-panel ui-tool ui-report" id="report" data-ui-report><h2>{escape(COMPONENTS["report"]["title"])}</h2>'
-            '<p class="ui-muted">Paste or open JUnit XML or Flutter JSONL (one event per line). Nothing is sent.</p>'
+            '<p class="ui-muted">Paste or open JUnit XML. Nothing is sent.</p>'
             '<label for="report-input">Current run</label><textarea class="ui-input" id="report-input" data-report-input spellcheck="false" autocomplete="off" rows="4"></textarea>'
             '<p><button class="ui-button" type="button" data-report-run>Read the report</button> <button class="ui-button" type="button" data-report-copy>Copy summary</button> '
-            '<button class="ui-button" type="button" data-report-convert hidden>Copy as JUnit XML</button> <label class="ui-report-check"><input type="checkbox" data-report-messages> Show failure messages</label></p>'
+            '<label class="ui-report-check"><input type="checkbox" data-report-messages> Show failure messages</label></p>'
             '<p class="ui-report-status ui-muted" role="status" aria-live="polite" data-report-status>Nothing read yet.</p>'
             '<p class="ui-report-line" data-report-line></p>'
-            '<label for="report-file">Or choose a file</label><input class="ui-input" id="report-file" data-report-file type="file" accept=".xml,.json,.jsonl,.txt,application/xml,text/xml,application/json">'
+            '<label for="report-file">Or choose a file</label><input class="ui-input" id="report-file" data-report-file data-chrome-io="🧾 テスト結果" type="file" accept=".xml,application/xml,text/xml">'
             '<details class="ui-report-more"><summary>Compare with a previous run</summary><label for="report-previous">Previous run (JUnit XML): what is new, recurring or resolved</label>'
             '<textarea class="ui-input" id="report-previous" data-report-previous spellcheck="false" autocomplete="off" rows="4"></textarea></details>'
             '<div data-report-out></div></section>')
@@ -13171,13 +13799,13 @@ def pylab_html(*, sources: str, module: str, pyodide: str, renderer: str, preset
             '<button class="ui-button" type="button" data-pylab-load disabled>✅ 適用</button></div></details></section>')
 
 
-_CSS["pylab.css"] = ("@layer components{.ui-pylab{display:grid;gap:8px}.ui-pylab h2{margin:0}"
-                     ".ui-pylab-row{display:flex;flex-wrap:wrap;gap:8px;align-items:end}.ui-pylab-row label{display:grid;gap:8px}"
+_CSS["pylab.css"] = ("@layer components{.ui-pylab{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:8px}.ui-pylab h2{margin:0}"
+                     ".ui-pylab-row{display:flex;flex-wrap:wrap;gap:8px;align-items:end}.ui-pylab-row label{display:grid;gap:8px;min-width:0;max-width:100%;grid-template-columns:minmax(0,1fr)}.ui-pylab-row .ui-input{min-width:0;max-width:100%}"
                      ".ui-pylab-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(144px,1fr));gap:8px}.ui-pylab-grid:empty{display:none}"
                      ".ui-pylab-grid>*{display:grid;grid-template-rows:1fr auto;gap:8px;min-width:0;overflow-wrap:anywhere}.ui-pylab [data-pylab-knobs] input{width:100%;box-sizing:border-box}"
                      ".ui-pylab [data-pylab-gauges] b,.ui-pylab [data-pylab-range-value]{font-variant-numeric:tabular-nums}"
                      ".ui-pylab [data-pylab-range-value]{text-align:end}.ui-pylab textarea{width:100%;box-sizing:border-box;font-family:ui-monospace,monospace}"
-                     ".ui-pylab-figures{display:grid;gap:8px}.ui-pylab-figures>div{width:100%;min-height:320px}"
+                     ".ui-pylab-figures{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:8px}.ui-pylab-figures>div{width:100%;min-width:0;min-height:320px}"
                      ".ui-pylab pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}}")
 _JS["pylab.js"] = r"""/* PSWB pylab: 🐍 a Python module that Pyodide runs in a worker answers the page as JSON — Plotly figures, a status, details, items, knobs
 and the definition text — and the page draws it (pylab_html is the markup and the contract). Its Python room is async-task.js's pythonRoom. */
@@ -22453,14 +23081,14 @@ _CSS["chrome.css"] = (
     ":where(.ui-chrome) .ui-world-settings,:where(.ui-chrome) .ui-world-tools .ui-world-panel{display:flex;flex-wrap:wrap;gap:8px}:where(.ui-chrome) .ui-world-tools .ui-world-panel[hidden]{display:none}"
     ":where(.ui-chrome) .ui-world-star,:where(.ui-chrome) .ui-world-bag-rm{flex:none;min-width:40px;min-height:40px;border:0;background:none;color:var(--ui-accent);font-size:1.25rem;line-height:1;cursor:pointer;display:none}"
     ":where(.ui-chrome) .ui-world[data-js] .ui-world-star,:where(.ui-chrome) .ui-world[data-js] .ui-world-bag-rm{display:inline-flex;align-items:center;justify-content:center}"
-    ":where(.ui-chrome) .ui-world-rows li{display:flex;align-items:center}:where(.ui-chrome) .ui-world-rows li>a{flex:1;min-width:0}:where(.ui-chrome) .ui-world-favs,:where(.ui-chrome) .ui-world-bag{width:100%}"
+    ":where(.ui-chrome) .ui-world-rows li{display:flex;align-items:center}:where(.ui-chrome) .ui-world-rows li[hidden]{display:none}:where(.ui-chrome) .ui-world-rows li>a{flex:1;min-width:0}:where(.ui-chrome) .ui-world-favs,:where(.ui-chrome) .ui-world-bag{width:100%}"
     ":where(.ui-chrome) .ui-world-favs:empty,:where(.ui-chrome) .ui-world-bag:empty{display:none}:where(.ui-chrome) .ui-world-empty{margin:0;width:100%;text-align:center;font-size:1.5rem;color:var(--ui-muted)}"
     ":where(.ui-chrome) .ui-world-panel:has(.ui-world-favs:not(:empty),.ui-world-bag:not(:empty)) .ui-world-empty{display:none}"
     ":where(.ui-chrome) .ui-world-panel{position:absolute;top:8px;right:72px;width:min(320px,calc(100% - 88px));max-height:calc(100% - 16px);overflow:auto;box-sizing:border-box;padding:16px;border:1px solid var(--ui-border);background:var(--ui-panel);color:var(--ui-fg);border-radius:var(--ui-radius);box-shadow:0 8px 24px rgb(0 0 0 / .25)}"
     ":where(.ui-chrome) .ui-world-panel h3{margin:0 0 8px}:where(.ui-chrome) .ui-world-panel button{min-height:40px}:where(.ui-chrome) .ui-world-rows{list-style:none;margin:0;padding:0}"
     ":where(.ui-chrome) .ui-world-rows a{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 8px;color:inherit;text-decoration:none;border-radius:var(--ui-radius)}"
     ":where(.ui-chrome) .ui-chrome-load{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 8px;cursor:pointer;border-radius:var(--ui-radius)}"
-    ":where(.ui-chrome) .ui-chrome-load:hover,:where(.ui-chrome) .ui-chrome-load:focus-within{background:var(--ui-bg)}:where(.ui-chrome) [data-save-said]{display:block}"
+    ":where(.ui-chrome) .ui-chrome-load:hover,:where(.ui-chrome) .ui-chrome-load:focus-within{background:var(--ui-bg)}:where(.ui-chrome) [data-save-said],:where(.ui-chrome) [data-open-said]{display:block}"
     ":where(.ui-chrome) .ui-world-rows a:hover,:where(.ui-chrome) .ui-world-rows a:focus-visible{background:var(--ui-bg)}:where(.ui-chrome) .ui-world-arrow{flex:none;width:2em;text-align:center}"
     "@media(prefers-reduced-motion:reduce){:where(.ui-chrome) .ui-world *{transition:none!important}:where(.ui-chrome) .ui-actor,:where(.ui-chrome) .ui-board-run{animation-play-state:paused!important}}"
     ".ui-chrome{position:relative;z-index:32;margin:0;padding:0;gap:0;font-family:var(--ui-font);font-size:1rem;line-height:1.5;color:var(--ui-fg);text-align:left}"
@@ -22574,6 +23202,8 @@ export function sayAround(lang,mine=()=>true){for(const f of document.querySelec
 _JS["chrome.js"] = (shell_js() +
                     "// 🎨 ⚙️'s colors: ui.js's bindTheme, the same lines (one choice, pswb-theme, for every page of this origin)\n" +
                     re.search(r"^export function bindTheme\(.*$", _JS["ui.js"], re.M)[0] + "\n" +
+                    _js_take("ui.js", "copyText") +
+                    _js_take("ui.js", "once") +
                     "// 📜 ⚙️'s spell: records.js's saveText / saveState and what they stand on, the same lines\n" +
                     re.search(r"^const KANA=.*?(?=^function layoutBits)", _JS["records.js"], re.M | re.S)[0].replace("export function ", "function ") + r"""// 🧰 The chrome of a tool page: the board, the menus and 🌐 of a world's shell, with no map.
 // ☰ is this page — on a screen of views, the view that shows: itself (📍), its sections (the h2 of <main>) and the rows it gave, each with a ☆. ⭐ lists the starred places of
@@ -22600,7 +23230,7 @@ export function markdownBlocks(text){if(typeof text!=='string')throw new Error('
    blocks.push({kind:quote?'quote':'text',text:said.map(part=>words(part.replace(/  $/,''))).join('\n')})}}
  return blocks}
 export function pageMarkdown(root){if(!root)return'';
- const skip='script,style,template,noscript,[hidden],[aria-hidden="true"],dialog:not([open]),[data-ui-chrome],.ui-door-foot,.ui-chrome',
+ const skip='script,style,template,noscript,[hidden],[aria-hidden="true"],dialog:not([open]),[data-ui-chrome],[data-chrome-adopted],.ui-door-foot,.ui-chrome',
   abs=u=>{try{return new URL(u,root.baseURI||location.href).href}catch{return u}},clean=t=>t.replace(/\s+/g,' '),
   label=n=>(n.getAttribute('aria-label')||n.getAttribute('title')||n.getAttribute('alt')||'').trim(),
   kids=(n,f)=>[...n.childNodes].map(f).join(''),
@@ -22636,7 +23266,73 @@ export function pageMarkdown(root){if(!root)return'';
    if(flow&&![...n.children].some(c=>/^(?:h[1-6]|p|ul|ol|table|pre|blockquote|div|section|article|details|figure|form|fieldset|header|footer|main|nav|aside|hr|dl)$/.test(c.localName))){const v=kids(n,inline).trim();return v?v+'\n\n':''}
    return kids(n,block)};
  return block(root).replace(/\n{3,}/g,'\n\n').trim()}
-export function bindChrome(root=document){return[...root.querySelectorAll('[data-ui-chrome]')].map(el=>{if(el.hasAttribute('data-js'))return el;el.dataset.js='';
+/** Native hints on the site shell, including later views. Keep authored hints and never change a field's value. */
+function bindFieldHints(root=document){
+ if(!root?.documentElement||!once("field-hints",root))return;
+ const fields="input,textarea", selector=fields+",a[href]";
+ const generatedTitles=new WeakMap(), generatedPlaceholders=new WeakMap();
+ let pageLang=root.documentElement.lang;
+ const types=new Set(["text","search","tel","url","email","password","number"]);
+ const clean=text=>(text||"").trim().replace(/\s+/g," ");
+ const label=el=>{
+  const named=clean((el.getAttribute("aria-labelledby")||"").split(/\s+/)
+   .map(id=>root.getElementById(id)?.textContent).join(" "));
+  return named||clean(el.getAttribute("aria-label"))||
+   clean([...(el.labels||[])].map(node=>node.textContent).join(" "));
+ };
+ const link=el=>{
+  const title=el.getAttribute("title"), previous=generatedTitles.get(el);
+  if(title!==null&&title!==previous)return;
+  if(title===null&&el.parentElement?.closest("[title]"))return;
+  const href=el.getAttribute("href")?.trim();
+  let hint="";
+  if(href?.startsWith("#"))hint=href;
+  else if(href){try{
+   const url=new URL(href,root.baseURI);
+   if(["https:","http:","mailto:","tel:"].includes(url.protocol)){
+    url.username="";url.password="";hint=url.href;
+   }
+  }catch{}}
+  if(hint){el.setAttribute("title",hint);generatedTitles.set(el,hint)}
+  else if(previous!==undefined){el.removeAttribute("title");generatedTitles.delete(el)}
+ };
+ const field=el=>{
+  const placeholder=el.getAttribute("placeholder");
+  if((placeholder!==null&&placeholder!==generatedPlaceholders.get(el))||el.readOnly||el.disabled||
+     (el.localName==="input"&&!types.has(el.type)))return;
+  const lang=el.closest("[lang]:not(html)")?.lang||pageLang;
+  const hint=label(el)||chromeWord(lang.toLowerCase().split("-")[0],"field-hint");
+  const value=hint.length<=120?hint:hint.slice(0,119)+"…";
+  if(value!==placeholder)el.setAttribute("placeholder",value);
+  generatedPlaceholders.set(el,value);
+ };
+ const apply=el=>el.localName==="a"?link(el):field(el);
+ const scan=node=>{
+  if(node.matches?.(selector))apply(node);
+  node.querySelectorAll?.(selector).forEach(apply);
+ };
+ const frame=el=>{
+  if(!el.matches?.("iframe.ui-view-frame[srcdoc]"))return;
+  const doc=el.contentDocument;
+  if(doc?.URL.startsWith("about:srcdoc"))bindFieldHints(doc);
+ };
+ root.addEventListener("load",event=>frame(event.target),true);
+ root.addEventListener("ui-lang",event=>{
+  if(!event.detail?.lang)return;
+  pageLang=event.detail.lang;
+  root.querySelectorAll(fields).forEach(field);
+ });
+ root.querySelectorAll("iframe.ui-view-frame[srcdoc]").forEach(frame);
+ scan(root);
+ if(typeof MutationObserver==="undefined")return;
+ new MutationObserver(records=>{
+  for(const change of records){
+   if(change.type==="attributes"){if(change.target.localName==="a")link(change.target)}
+   else for(const node of change.addedNodes)scan(node);
+  }
+ }).observe(root.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:["href"]});
+}
+export function bindChrome(root=document){bindFieldHints(root.ownerDocument||root);return[...root.querySelectorAll('[data-ui-chrome]')].map(el=>{if(el.hasAttribute('data-js'))return el;el.dataset.js='';
  const shut=bindMenus(el),[load,save]=stored('ui-chrome:'+el.id),kept=load(),sel=el.querySelector('[data-lang]'),page=p=>p.replace(/index\.html$/,'');let lang=el.lang;
  if(el.dataset.words)addWords(JSON.parse(el.dataset.words),true);   // 🌐 the site's own names
  // 🌐 reaches what this chrome brought along (the door's foot, 🫧, the way back) and tells the rest (sayAround).
@@ -22646,11 +23342,14 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
    sayAround(to,mine)};
  bindTheme(el);   // 🎨 its controls are in ⚙️
  // 📜 Only a host's explicitly registered keys are portable, even when other sites share its origin.
- const spell=el.querySelector('[data-spell-config]');
- if(spell){const {scope,keys}=JSON.parse(spell.dataset.spellConfig),allowed=new Set(keys),
-  box=spell.querySelector('[data-spell-text]'),said=spell.querySelector('[data-spell-said]'),
-  kinds=spell.querySelector('[data-spell-kinds]'),tell=t=>{said.textContent=t};
-  let busy=false;
+ let spellBusy=false,spellEpoch=0;
+ el.addEventListener('click',async e=>{const b=e.target.closest('[data-spell]'),spell=b?.closest('[data-spell-config]');
+  if(!spell||spellBusy||spell.hidden)return;
+  const {scope,keys}=JSON.parse(spell.dataset.spellConfig),allowed=new Set(keys),
+   box=spell.querySelector('[data-spell-text]'),said=spell.querySelector('[data-spell-said]'),
+   kinds=spell.querySelector('[data-spell-kinds]'),tell=t=>{said.textContent=t},epoch=spellEpoch,
+   active=()=>spell.isConnected&&!spell.hidden&&(!spell.hasAttribute('data-artifact-spell')||epoch===spellEpoch);
+  spellBusy=true;tell('');
   const restore=entries=>{
    const slots=entries.map(([key,value])=>[keeper(key),value]),old=slots.map(([[read]])=>read()),written=[];
    for(const [[,write],value] of slots){if(!write(value))break;written.push(write)}
@@ -22661,79 +23360,144 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
    written.forEach((write,i)=>{if(old[i]!==null)complete=write(old[i])&&complete});
    tell('🔮 ⚠️ '+chromeWord(lang,complete?'spell-failed':'spell-partial'));return false;
   };
-  spell.addEventListener('click',async e=>{const b=e.target.closest('[data-spell]');if(!b||busy)return;busy=true;tell('');
    try{if(b.dataset.spell==='write'){const values=Object.fromEntries(keys.map(k=>[k,keeper(k)[0]()]).filter(([,v])=>v!==null));
-     box.value=await saveText({'📜':values,scope},Number(kinds.value));tell('📜 '+Object.keys(values).length);return}
+     const text=await saveText({'📜':values,scope},kinds.value==="kana"?"kana":Number(kinds.value));if(active()){box.value=text;tell('📜 '+Object.keys(values).length)}return}
     const text=box.value;let got=null;
-    for(const n of/[\u4e00-\u9fff]/.test(text)?[4096]:[64,128,4096]){try{got=await saveState(text,n);break}catch{}}
+    for(const n of/[\u4e00-\u9fff]/.test(text)?[4096]:[64,"kana",128,4096]){try{got=await saveState(text,n);break}catch{}}
     if(!got||typeof got!=='object'||!Object.hasOwn(got,'📜'))throw new Error('not a spell of this site');   // 📜 the one way, nothing passed on
     const values=got['📜'];
     if(got.scope!==scope||!values||typeof values!=='object'||Array.isArray(values))throw new Error('spell scope or shape');
     const entries=Object.entries(values);
     if(entries.some(([key,value])=>!allowed.has(key)||typeof value!=='string'))throw new Error('unregistered spell data');
-    if(restore(entries))location.reload();
-   }catch{tell('⚠️ '+chromeWord(lang,'spell-wrong'))}finally{busy=false}})}
+    if(active()&&restore(entries))location.reload();
+   }catch{if(active())tell('⚠️ '+chromeWord(lang,'spell-wrong'))}finally{spellBusy=false}})
  // 🧰 What the rows stand in for hides once this runs (data-replaces). A view of a screen (a panel, a framed app) brings its own rows:
  // in ⚙️ and ⋯ while it shows, its keys go to it, and what they replace hides there. The screen says which (ui-chrome-view: {name, root}).
  // A part of PySaiyanWeBoo's found in the view (💻 ⇄ 📱) brings its row on its own (data-chrome-auto), and a framed view takes 🎨 too.
  const hide=(root,sel)=>{if(sel)for(const n of root.querySelectorAll(sel)){n.hidden=true;n.style.setProperty('display','none','important')}};   // CSSOM: a frame's CSP allows it
- let view=null;
+ const hostFormats=(el.dataset.pageFormats??'markdown,html,json').split(',').filter(Boolean);
+ let view=null,activeFormats=hostFormats,artifactMode=el.hasAttribute('data-page-formats')||!!el.querySelector('[data-artifact-spell-root]');
  const tint=()=>{const doc=view&&(view.ownerDocument||view),b=doc&&doc!==document&&doc.body,top=document.body;if(!b)return;   // 🎨 into a framed view
   if(b.dataset.uiThemePage===undefined)b.dataset.uiThemePage=b.dataset.uiTheme||'';
   if(top.dataset.uiThemeChosen!==undefined){b.dataset.uiThemeChosen=top.dataset.uiThemeChosen;b.dataset.uiTheme=top.dataset.uiThemeChosen}else{delete b.dataset.uiThemeChosen;b.dataset.uiTheme=b.dataset.uiThemePage}},
-  host=(name,root)=>{for(const n of el.querySelectorAll('[data-chrome-hosted]'))n.remove();view=root||document;
+  // Adopt opt-in PSWB guide openers, not their contents or behavior.
+  helpSources='button[data-chrome-help="hint"],button[data-chrome-help="manual"]',
+  helpTarget=(root,src)=>{const target=src.ownerDocument.getElementById(src.getAttribute('aria-controls')||'');
+   return target&&root.contains(target)&&target.matches(src.dataset.chromeHelp==='hint'?'[data-ui-tour]':'dialog[data-ui-sheet]')?target:null},
+  closeHelp=root=>{for(const src of root.querySelectorAll(helpSources)){const target=helpTarget(root,src);if(!target)continue;
+   if(target.matches('dialog[open]'))target.close('replaced');
+   for(const dialog of target.querySelectorAll('dialog[open]'))dialog.close('replaced')}},
+  adoptHelp=()=>{const menu=el.querySelector('[data-menu="more"]'),panel=menu?.querySelector('.ui-world-panel');if(!panel)return;
+   for(const n of panel.querySelectorAll('[data-chrome-help-row]'))n.remove();
+   const root=view||document;
+   for(const src of root.querySelectorAll(helpSources)){
+    if(el.contains(src)||src.disabled||src.closest('[hidden],[aria-hidden="true"]')||!helpTarget(root,src))continue;
+    const rows=document.createElement('ul'),li=document.createElement('li'),a=document.createElement('a');
+    rows.className='ui-world-rows';rows.dataset.chromeHelpRow=src.dataset.chromeHelp;
+    a.href='#';a.setAttribute('role','button');a.setAttribute('aria-haspopup','dialog');a.textContent=src.textContent.trim();
+    a.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();
+     if((view||document)!==root||!src.isConnected||src.disabled||src.closest('[hidden],[aria-hidden="true"]')||!helpTarget(root,src))return;
+     shut();menu.querySelector('summary')?.focus();src.click()});
+    a.addEventListener('keydown',e=>{if(e.key===' '){e.preventDefault();a.click()}});
+    li.append(a);rows.append(li);panel.append(rows);
+    src.style.setProperty('display','none','important');src.dataset.chromeAdopted='';
+   }},
+  host=(name,root)=>{spellEpoch++;if(view&&view!==(root||document))closeHelp(view);
+  for(const n of el.querySelectorAll('[data-chrome-hosted]'))n.remove();view=root||document;
   const own=[...el.querySelectorAll('template[data-chrome-view]')].filter(t=>t.dataset.chromeView===name),
    auto=[...el.querySelectorAll('template[data-chrome-auto]')].filter(t=>view.querySelector(t.dataset.chromeAuto));
+  activeFormats=own[0]?.dataset.pageFormats!==undefined?own[0].dataset.pageFormats.split(',').filter(Boolean):hostFormats;
+  const ownSpell=!!own[0]?.content.querySelector('[data-artifact-spell]');
+  for(const n of el.querySelectorAll('[data-artifact-spell-root]')){n.hidden=!!(name&&name!=='home')||ownSpell;if(n.hidden){n.open=false;n.querySelector('[data-spell-text]').value=''}}
+  artifactMode=el.hasAttribute('data-page-formats')||own[0]?.dataset.pageFormats!==undefined||ownSpell||!!el.querySelector('[data-artifact-spell-root]');
   for(const t of[...own,...auto]){for(const part of t.content.querySelectorAll('[data-chrome-slot]')){const panel=el.querySelector('[data-menu="'+part.dataset.chromeSlot+'"] .ui-world-panel');
    if(panel)for(const n of part.children){const c=n.cloneNode(true),k=c.querySelector('[data-chrome-action]')?.dataset.chromeAction;   // a key once: a declared row wins
     if(k&&auto.includes(t)&&el.querySelector('[data-chrome-hosted] [data-chrome-action="'+k+'"]'))continue;c.dataset.chromeHosted='';panel.append(c)}}hide(view,t.dataset.replaces)}
-  tint();say(el)},
+  adopt();adoptHelp();tint();say(el)},
+  // 📂 💾 A page's own way in and out moves into the header: what it marks data-chrome-io="label" is listed in 📂 (a file input) or
+  // 💾 (a save link, a download button) while it shows, and the page's own control is put out of sight. The row works that control:
+  // the chosen files are given to the input (its change is the page's to hear), the save control is pressed. A row is there only
+  // while its control could be used (not hidden, not disabled, a link with an address); 📂 shows only while it has a row.
+  adopt=()=>{for(const n of el.querySelectorAll('[data-chrome-io-row]'))n.remove();
+   const root=view&&view!==document?(view.body||view):document;
+   const copyable=src=>!src.disabled&&!src.closest('[hidden],[aria-hidden="true"]')&&src.dataset.chromeCopy.trim();
+   for(const src of root.querySelectorAll('[data-chrome-io],textarea[data-chrome-copy],pre[data-chrome-copy]')){if(el.contains(src))continue;
+    const copy=src.matches('textarea[data-chrome-copy],pre[data-chrome-copy]'),file=!copy&&src.matches('input[type=file]'),panel=el.querySelector('[data-menu="'+(file?'open':'save')+'"] .ui-world-panel');if(!panel)continue;
+    if(copy){if(!copyable(src))continue}   // an explicitly declared text source stays visible; only its action belongs in the header
+    else{
+     for(const own of[src.closest('label')||src,...(src.id?root.querySelectorAll('label[for="'+CSS.escape(src.id)+'"]'):[])]){own.style.display='none';own.dataset.chromeAdopted=''}   // out of sight, and out of what 💾 says is shown
+     if(!file&&(src.hidden||src.disabled||src.matches('a:not([href])')))continue;}
+    const rows=document.createElement('ul'),li=document.createElement('li');rows.className='ui-world-rows';rows.dataset.chromeIoRow='';rows.append(li);
+    if(file){if(src.disabled)continue;const label=document.createElement('label'),input=document.createElement('input');label.className='ui-chrome-load';label.textContent=src.dataset.chromeIo;
+     input.type='file';input.hidden=true;input.accept=src.accept;input.multiple=src.multiple;if(src.hasAttribute('capture'))input.setAttribute('capture',src.getAttribute('capture'));label.append(input);li.append(label);
+     input.addEventListener('change',()=>{if(!input.files.length)return;const win=src.ownerDocument.defaultView,given=new win.DataTransfer();
+      for(const f of input.files)given.items.add(f);input.value='';src.files=given.files;
+      for(const type of['input','change'])src.dispatchEvent(new win.Event(type,{bubbles:true}));shut()})}
+    else{const a=document.createElement('a');a.href='#';a.setAttribute('role','button');a.textContent=copy?'📋 '+src.dataset.chromeCopy:src.dataset.chromeIo;li.append(a);
+     if(copy){a.dataset.chromeCopyRow='';a.addEventListener('click',async e=>{e.preventDefault();e.stopPropagation();const said=panel.querySelector('[data-save-said]');said.textContent='';
+      try{if(!src.isConnected||!copyable(src))throw new Error('copy source unavailable');
+       await copyText(src.matches('textarea')?src.value:src.textContent);if(a.isConnected)said.textContent='📋 ✅'}
+      catch{if(a.isConnected)said.textContent='📋 ⚠️'}})}
+     else a.addEventListener('click',e=>{e.preventDefault();src.click();shut()})}
+    panel.append(rows)}
+   const saving=el.querySelector('[data-menu="save"]'),opening=el.querySelector('[data-menu="open"]');
+   const ownJson=!!saving?.querySelector('[data-chrome-action="json"]');
+   for(const a of saving?.querySelectorAll('[data-save]')||[])a.parentElement.hidden=!activeFormats.includes(a.dataset.save)||!!saving.querySelector('[data-chrome-action="'+a.dataset.save+'"]');
+   const restore=opening?.querySelector('[data-save-load]');if(restore){restore.disabled=artifactMode||!activeFormats.includes('json')||ownJson;restore.closest('li').hidden=restore.disabled}
+   // A file picker is intentionally hidden; its label is the operable row.
+   const hasRows=menu=>[...menu.querySelectorAll('.ui-world-rows a,.ui-world-rows input[type=file],.ui-world-lang select,[data-artifact-spell]')].some(n=>
+    !n.disabled&&!n.closest('li[hidden]')&&(n.matches('input[type=file]')?!!n.closest('label.ui-chrome-load:not([hidden])'):!n.hidden));
+   if(opening){opening.hidden=!hasRows(opening);if(opening.hidden)opening.open=false}
+   if(saving){const potential=[...root.querySelectorAll('[data-chrome-io],textarea[data-chrome-copy],pre[data-chrome-copy]')].some(n=>!el.contains(n)&&!n.matches('input[type=file]'));
+    saving.hidden=!hasRows(saving)&&!potential;if(saving.hidden)saving.open=false}},
   send=(n,detail)=>{const to=n.closest('[data-chrome-hosted]')&&view&&view!==document?view:el,win=(to.ownerDocument||to).defaultView||window;
    to.dispatchEvent(new win.CustomEvent('ui-chrome-action',{bubbles:true,detail}))};
  document.addEventListener('ui-chrome-view',e=>host(e.detail?.name,e.detail?.root));
+ for(const m of el.querySelectorAll('[data-menu="open"],[data-menu="save"]'))m.addEventListener('toggle',()=>{if(m.open)adopt()});   // as the page is now: a save that has just become possible
  el.querySelector('[data-ui-theme-switch]')?.addEventListener('change',tint);
  // 💾 This page as a file, made here and sent nowhere: 📝 what the view shows as Markdown (pageMarkdown), 🌐 the page itself as HTML,
- // 🧾 both the Markdown and what the site keeps in this browser (only the spell's registered keys) as JSON, which 📂 takes back.
+ // 🧾 both the Markdown and what the site keeps in this browser (only the spell's registered keys) as JSON, which 📂 (the menu beside
+ // it: what the page takes in) takes back.
  // With a spell, the Markdown and the JSON carry the spell too. A row the page declared with the same key stands in for the chrome's.
  // A row of the page's own (🎼 MIDI, 📄 Word) hears what is shown with its key: title, markdown and blocks (markdownBlocks), so
  // whoever owns that format only has to write it; the chrome makes no such file itself.
  let shownNow=null;
  const saving=el.querySelector('[data-menu="save"]');
- if(saving){const held=JSON.parse(el.querySelector('[data-spell-config]')?.dataset.spellConfig||'null'),said=saving.querySelector('[data-save-said]'),
+ if(saving){const held=JSON.parse(el.querySelector('[data-menu="settings"] [data-spell-config]')?.dataset.spellConfig||'null'),said=saving.querySelector('[data-save-said]'),
    tell=t=>{said.textContent=t},name=()=>(document.title||'page').replace(/[\\/:*?"<>|\u0000-\u001f\s]+/g,' ').trim().slice(0,80)||'page',
    shown=()=>view&&view!==document?(view.body||view):(document.querySelector('main')||document.body),
    out=(ext,text,type)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name()+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);tell('💾 '+a.download)},
    state=()=>held?{scope:held.scope,'📜':Object.fromEntries(held.keys.map(k=>[k,keeper(k)[0]()]).filter(([,v])=>v!==null))}:null,
-   page=async()=>{const st=state(),spell=st?await saveText({'📜':st['📜'],scope:st.scope},4096):null;
+   page=async(includeState=true)=>{const st=includeState?state():null,spell=st?await saveText({'📜':st['📜'],scope:st.scope},64):null;
     return{schema:'pswb-page-save/1',title:document.title,url:location.href,lang:document.documentElement.lang||lang,saved:new Date().toISOString(),markdown:pageMarkdown(shown()),state:st,spell}},
    told=made=>'> '+made.url+' · '+made.saved+'\n\n'+made.markdown+(made.spell?'\n\n---\n\n📜 '+chromeWord(lang,'spell')+'\n\n```\n'+made.spell+'\n```':'');
-  shownNow=async()=>{const made=await page(),markdown=told(made);return{title:made.title,saved:made.saved,markdown,blocks:markdownBlocks(markdown)}};
-  const stand=()=>{for(const a of saving.querySelectorAll('[data-save]'))a.parentElement.hidden=!!saving.querySelector('[data-chrome-action="'+a.dataset.save+'"]')};
-  document.addEventListener('ui-chrome-view',stand);stand();
-  saving.addEventListener('click',async e=>{const a=e.target.closest('[data-save]');if(!a)return;e.preventDefault();tell('');
+  shownNow=async()=>{const made=await page(!artifactMode),markdown=told(made);return{title:made.title,saved:made.saved,markdown,blocks:markdownBlocks(markdown)}};
+  saving.addEventListener('click',async e=>{const a=e.target.closest('[data-save]');if(!a)return;e.preventDefault();if(a.parentElement.hidden)return;tell('');
    try{const kind=a.dataset.save;
     if(kind==='html'){saving.open=false;   // as it reads now, with the address its links start from; written as text, so nothing is loaded again
      const base='<base href="'+location.href.replace(/&/g,'&amp;').replace(/"/g,'&quot;')+'">';
      out('html','<!doctype html>\n'+document.documentElement.outerHTML.replace(/<head(\s[^>]*)?>/i,m=>m+base),'text/html');return}
-    const made=await page();
+    const made=await page(!artifactMode);
     if(kind==='json'){out('json',JSON.stringify(made,null,1),'application/json');return}
     out('md','# '+made.title+'\n\n'+told(made)+'\n','text/markdown')
    }catch{tell('💾 ⚠️')}});
-  saving.querySelector('[data-save-load]')?.addEventListener('change',async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;tell('');
+  const heard=t=>{const o=el.querySelector('[data-open-said]');if(o)o.textContent=t};   // 📂 says its own in its own menu
+  el.querySelector('[data-save-load]')?.addEventListener('change',async e=>{const file=e.target.files[0];e.target.value='';if(!file||e.target.disabled)return;const epoch=spellEpoch;heard('');
    try{const got=JSON.parse(await file.text()),st=got&&got.schema==='pswb-page-save/1'?got.state:null,values=st&&st['📜'];
-    if(!held||!st||st.scope!==held.scope||!values||typeof values!=='object'||Array.isArray(values))throw new Error('not a save of this site');
+    if(artifactMode||epoch!==spellEpoch||!held||!st||st.scope!==held.scope||!values||typeof values!=='object'||Array.isArray(values))throw new Error('not a save of this site');
     const entries=Object.entries(values);
     if(entries.some(([key,value])=>!held.keys.includes(key)||typeof value!=='string'))throw new Error('unregistered saved data');
     const slots=entries.map(([key,value])=>[keeper(key),value]),old=slots.map(([[read]])=>read());let done=0;
     for(const [[,write],value] of slots){if(!write(value))break;done++}
     if(done===slots.length){location.reload();return}
     slots.slice(0,done).forEach(([[,write]],i)=>{write(null);if(old[i]!==null)write(old[i])});   // 📂 all of it or none of it
-    tell('📂 ⚠️ '+chromeWord(lang,'spell-failed'))
-   }catch{tell('📂 ⚠️ '+chromeWord(lang,'spell-wrong'))}})}
+    heard('📂 ⚠️ '+chromeWord(lang,'spell-failed'))
+   }catch{heard('📂 ⚠️ '+chromeWord(lang,'spell-wrong'))}})}
  hide(document,el.dataset.replaces);host(null,document);   // the page itself is the view until a screen names one
  // ↔️ Only offer a shortcut to a rendered, overflowing scroll_html region of the current view.
  // The actual horizontal movement, arrows and keyboard controls remain owned by scroll.js.
  const more=el.querySelector('[data-menu="more"]'),jump=more?.querySelector('[data-scroll-region]');
+ more?.addEventListener('toggle',()=>{if(more.open){adoptHelp();say(el)}});
  if(jump){
   const nearest=()=>{
    let best=null,distance=Infinity;
@@ -22795,7 +23559,8 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
   if(s){shut();scrollTo({top:s.dataset.scroll==='top'?0:document.documentElement.scrollHeight,behavior:'smooth'})}
   const act=e.target.closest('[data-chrome-action]');
   if(act){e.preventDefault();
-   if(shownNow&&act.closest('[data-menu="save"]')){const key=act.dataset.chromeAction;shownNow().then(shown=>send(act,{key,...shown}),()=>send(act,{key}))}
+   if(act.hasAttribute('data-chrome-native'))send(act,{key:act.dataset.chromeAction,title:document.title,saved:new Date().toISOString()})
+   else if(shownNow&&act.closest('[data-menu="save"]')){const key=act.dataset.chromeAction,requested=view;shownNow().then(shown=>{if(view===requested&&act.isConnected)send(act,{key,...shown})},()=>{if(view===requested&&act.isConnected)send(act,{key})})}
    else send(act,{key:act.dataset.chromeAction})}
   if(e.target.closest('.ui-world-rows a'))shut()});
  // ⭐ a page stars its own places too (a world's spots, a map's pins): ui-chrome-fav {href, label, on} adds (on true) or drops one,
@@ -23312,9 +24077,10 @@ links marked aria-current. Loading the module binds the page (once). */
 export function bindViews(){
  const views=[...document.querySelectorAll('[data-ui-view]')],names=views.map(v=>v.id),home=document.getElementById('home')||views[0];let current='',lead=JSON.parse(home?.dataset.about||'[]').length;
  if(!views.length||globalThis.uiViews)return globalThis.uiViews;
+ const framed='iframe.ui-view-frame';   // 🖼 a framed app is the view's own frame: a frame a joined view holds (a preview) is that view's
  const mark=()=>{const door=document.querySelector('[data-door-select]');if(!door?.options.length)return;   // 🚪 where you are: the place inside the view (#tokyo) if it has a row, else the view, else the page the door marks as this one, else its first (🏠: no row of its own)
-  const at=name=>name&&[...door.options].find(o=>o.value.endsWith('#'+name));let here='';try{here=decodeURIComponent(location.hash.slice(1))}catch(e){}door.value=(at(here)||at(current)||door.querySelector('option:disabled')||door.options[0]).value};
- const inside=(view,target,fragment)=>{const frame=view.querySelector('iframe');if(!frame)return(document.getElementById(target)||view).scrollIntoView();
+  const at=name=>name&&[...door.options].find(o=>o.value.endsWith('#'+name));let here='';try{here=decodeURIComponent(location.hash.slice(1))}catch(e){}door.value=(at(here)||at(current)||at(document.querySelector('[data-ui-view-group]:not([hidden])')?.dataset.uiViewGroup)||door.querySelector('option:disabled')||door.options[0]).value};
+ const inside=(view,target,fragment)=>{const frame=view.querySelector(framed);if(!frame)return(document.getElementById(target)||view).scrollIntoView();
   const go=()=>{if(location.hash===fragment)frame.contentWindow.location.replace('about:srcdoc'+fragment)};
   if(frame.dataset.ready)go();else frame.addEventListener('load',go,{once:true})};   // 🖼️ a framed app's own #section
  const runs=type=>['','text/javascript','module'].includes(type);
@@ -23326,17 +24092,18 @@ export function bindViews(){
  const mount=view=>{const inert=view.querySelector(':scope>template');if(!inert)return;const part=document.importNode(inert.content,true);   // 💤 loads when first opened
   const marks=[...part.querySelectorAll('script')].filter(s=>runs(s.type)).map(s=>{const mark=document.createComment('▶️');s.replaceWith(mark);return[mark,s]});
   view.replaceChildren(part);play(marks);
-  for(const frame of view.querySelectorAll('iframe'))frame.addEventListener('load',()=>{frame.dataset.ready='1';
+  for(const frame of view.querySelectorAll(framed))frame.addEventListener('load',()=>{frame.dataset.ready='1';
    document.dispatchEvent(new CustomEvent('ui-view-frame',{detail:{name:view.id,frame}}))},{once:true})};
  const tell=view=>{const run=document.querySelector('.ui-board-run');if(!run)return;   // 📟 what the open view is, then the rest of the board
   const about=JSON.parse((view.dataset.about?view:home).dataset.about||'[]'),rest=[...run.children].slice(lead,run.children.length/2);
   const first=[...about.map(text=>Object.assign(document.createElement('span'),{className:'ui-board-item',textContent:text})),...rest];
   run.replaceChildren(...first,...first.map(n=>{const c=n.cloneNode(true);c.setAttribute('aria-hidden','true');return c}));lead=about.length};
- const host=view=>{const frame=view.querySelector('iframe'),say=()=>document.dispatchEvent(new CustomEvent('ui-chrome-view',{detail:{name:view.id,root:frame?frame.contentDocument:view}}));
+ const host=view=>{const frame=view.querySelector(framed),say=()=>document.dispatchEvent(new CustomEvent('ui-chrome-view',{detail:{name:view.id,root:frame?frame.contentDocument:view}}));
   if(frame&&!frame.dataset.ready)frame.addEventListener('load',()=>{if(current===view.id)say()},{once:true});else say()};   // ⚙️ ⋯ the view's own rows
  document.addEventListener('ui-chrome-ready',()=>{const view=current&&document.getElementById(current);if(view)host(view)});   // a chrome bound after the first view showed
  const show=(view,target,fragment)=>{mount(view);for(const v of views)v.hidden=v!==view;if(view.dataset.title)document.title=view.dataset.title;tell(view);
   for(const n of document.querySelectorAll('[data-ui-nav]'))if(n.dataset.uiNav===view.id)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');
+  for(const tabs of document.querySelectorAll('[data-ui-view-group]'))tabs.hidden=!tabs.querySelector('[data-ui-nav][aria-current=page]');
   if(target)inside(view,target,fragment);else if(current&&current!==view.id)scrollTo(0,0);current=view.id;mark();host(view)};
  const route=()=>{const fragment=location.hash;let name='';
   try{name=decodeURIComponent(fragment.slice(1).split('?',1)[0])}catch{}
@@ -23472,45 +24239,14 @@ globalThis.pswbPlayground={COUNTER_MIN,COUNTER_MAX,COUNTER_STEPS,HOLD_DELAY,HOLD
 if(typeof document!=="undefined")bindPlayground();
 """
 
-_JS["report.js"] = r"""/* PSWB report: read a JUnit XML report or Flutter test events in the page (nothing is sent). Python (pysaiyanweboo.junit_report, flutter_outcomes, flutter_machine_junit, junit_history, report_read, ...) is the reference; this must agree. */
-export const OUTCOME_KEYS=["passed","failed","skipped","xfailed","xpassed","error"],JUNIT_MAX_BYTES=1000000,JUNIT_MAX_IDENTITIES=1000,FLUTTER_RESULTS=["success","failure","error"];
-const isInt=v=>typeof v==="number"&&Number.isInteger(v),isObj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v),onlyDict=v=>isObj(v)?v:{},onlyStr=v=>typeof v==="string"?v:"";
+_JS["report.js"] = r"""/* PSWB report: read JUnit XML in the page (nothing is sent). Python's junit_report, junit_history and report_read are the reference. */
+export const OUTCOME_KEYS=["passed","failed","skipped","xfailed","xpassed","error"],JUNIT_MAX_BYTES=1000000,JUNIT_MAX_IDENTITIES=1000;
+const isObj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
 const textLines=t=>t.split(/\r\n|\r|\n/),clip=(s,n)=>Array.from(s).slice(0,n).join(""),has=(o,k)=>Object.prototype.hasOwnProperty.call(o,k),get=(o,k)=>has(o,k)?o[k]:undefined;
 export const outcomeCounts=()=>Object.fromEntries(OUTCOME_KEYS.map(k=>[k,0]));
 export const countsLine=c=>OUTCOME_KEYS.map(k=>k+"="+(c[k]||0)).join(" ");
 export function countsSummary(counts,source){const clean=Object.fromEntries(OUTCOME_KEYS.map(k=>[k,Math.trunc(counts[k]||0)])),total=OUTCOME_KEYS.reduce((n,k)=>n+clean[k],0);
  return{source,counts:clean,total,ok:clean.failed===0&&clean.error===0&&clean.passed>0}}
-export function flutterOutcomes(text){const counts=outcomeCounts(),starts=new Map();
- for(const raw of textLines(text)){const line=pyStrip(raw);if(!line)continue;let event;try{event=JSON.parse(line)}catch(e){counts.error++;continue}
-  if(!isObj(event)){counts.error++;continue}const kind=get(event,"type");
-  if(kind==="testStart"){const test=get(event,"test");if(test!==undefined&&test!==null&&!isObj(test))counts.error++;else if(isInt(get(test||{},"id")))starts.set(test.id,test)}
-  else if(kind==="testDone"){if(get(event,"hidden")===true)continue;const tid=get(event,"testID"),meta=isInt(tid)?starts.get(tid):undefined,result=get(event,"result"),skipped=get(event,"skipped")===true;
-   if(onlyStr(get(meta||{},"name")).startsWith("loading ")&&result==="success")continue;
-   const reason=onlyStr(get(onlyDict(get(meta||{},"metadata")),"skipReason")).toLowerCase();
-   if(skipped||result==="skipped")counts[reason.startsWith("known:")||reason.startsWith("xfail:")?"xfailed":"skipped"]++;
-   else if(result==="success")counts.passed++;else if(result==="error")counts.error++;else counts.failed++}}
- return counts}
-const XML_BAD=/[^\u0009\u000a\u000d\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu;
-const xmlClean=s=>s.replace(XML_BAD,"\ufffd"),xmlText=s=>xmlClean(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"),
- xmlAttr=s=>xmlText(s).replace(/"/g,"&quot;").replace(/\n/g,"&#10;").replace(/\r/g,"&#13;").replace(/\t/g,"&#09;");
-export function flutterMachineJunit(text){const suites=new Map(),tests=new Map();let done=false;
- for(const raw of textLines(text)){if(!pyStrip(raw))continue;let event;try{event=JSON.parse(raw)}catch(e){throw new Error("invalid JSON in a Flutter event")}
-  if(!isObj(event))throw new Error("invalid Flutter event");const kind=get(event,"type");
-  if(kind==="suite"){const suite=onlyDict(get(event,"suite"));if(isInt(get(suite,"id")))suites.set(suite.id,onlyStr(get(suite,"path"))||"flutter")}
-  else if(kind==="testStart"){const test=onlyDict(get(event,"test")),id=get(test,"id");if(!isInt(id)||tests.has(id))throw new Error("duplicate or missing Flutter test ID");
-   const sid=get(test,"suiteID");tests.set(id,{name:onlyStr(get(test,"name")),suite:isInt(sid)&&suites.has(sid)?suites.get(sid):"flutter",skip_reason:onlyStr(get(onlyDict(get(test,"metadata")),"skipReason")),result:null,skipped:false,hidden:false,errors:[]})}
-  else if(kind==="error"){const id=get(event,"testID");if(!isInt(id)||!tests.has(id))throw new Error("orphan Flutter error");
-   tests.get(id).errors.push(["error","stackTrace"].map(k=>onlyStr(get(event,k))).filter(s=>s).join("\n"))}
-  else if(kind==="testDone"){const id=get(event,"testID");if(!isInt(id)||!tests.has(id)||tests.get(id).result!==null)throw new Error("orphan or duplicate Flutter completion");
-   const item=tests.get(id);item.result=get(event,"result")??null;item.skipped=get(event,"skipped")===true;item.hidden=get(event,"hidden")===true}
-  else if(kind==="done")done=true}
- if(!done||[...tests.values()].some(t=>!t.name||!FLUTTER_RESULTS.includes(t.result)))throw new Error("incomplete Flutter machine report");
- const visible=[...tests.entries()].sort((a,b)=>a[0]-b[0]).map(e=>e[1]).filter(t=>!t.hidden);if(!visible.length)throw new Error("Flutter machine report contains no visible tests");
- const rows=visible.map(item=>{const head='<testcase name="'+xmlAttr(item.name)+'" classname="'+xmlAttr(item.suite)+'"';
-  if(item.result==="failure"||item.result==="error"){const body=xmlText(item.errors.join("\n\n")),tag='<'+item.result+' message="Flutter test '+item.result+'"';
-   return body?"  "+head+">\n    "+tag+">"+body+"</"+item.result+">\n  </testcase>":"  "+head+">\n    "+tag+" />\n  </testcase>"}
-  return item.skipped?"  "+head+'>\n    <skipped message="'+xmlAttr(item.skip_reason)+'" />\n  </testcase>':"  "+head+" />"});
- return{xml:'<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="flutter" tests="'+visible.length+'">\n'+rows.join("\n")+"\n</testsuite>\n",tests:visible.length}}
 const tagOf=el=>el.namespaceURI?"{"+el.namespaceURI+"}"+el.localName:el.localName;
 function leadingText(el){let s="";for(const n of el.childNodes){if(n.nodeType===1)break;if(n.nodeType===3||n.nodeType===4)s+=n.data}return s}
 function junitRoot(text,maxBytes=JUNIT_MAX_BYTES){if(typeof text!=="string")throw new Error("JUnit text must be a string");if(text.startsWith("\ufeff"))text=text.slice(1);
@@ -23562,36 +24298,31 @@ export function failureLedgerUpdate(ledger,runner,attempts){let data;
  for(const attempt of attempts)for(const f of attempt.failures){const key=runner+":"+f.kind+":"+f.message_sha256;
   if(!has(data.patterns,key))data.patterns[key]={runner,kind:f.kind,message_sha256:f.message_sha256,occurrences:0};data.patterns[key].occurrences++}
  if(Object.keys(data.patterns).length>500)throw new Error("failure ledger reached 500 distinct patterns; archive it first");return data}
-export function reportKind(text){const head=pyStrip(text.startsWith("\ufeff")?text.slice(1):text).slice(0,1);return head==="<"?"junit":head==="{"?"flutter":null}
-export function reportRead(text,previous=null,messages=false){const kind=reportKind(text);if(kind===null)throw new Error("Paste JUnit XML (it starts with <) or Flutter test events (JSON lines).");
- const out={kind,junit:null,convert_error:null};
- if(kind==="junit"){const r=junitReport(text,messages);Object.assign(out,{total:r.total,counts:r.counts,ok:r.ok,failures:r.failures})}
- else{const s=countsSummary(flutterOutcomes(text),"flutter-json");Object.assign(out,{total:s.total,counts:s.counts,ok:s.ok,failures:[]});
-  try{const c=flutterMachineJunit(text);out.junit=c.xml;out.failures=junitReport(c.xml,messages).failures}catch(e){out.convert_error=e.message}}
+export function reportRead(text,previous=null,messages=false){const out=junitReport(text,messages);
  out.line=countsLine(out.counts)+" total="+out.total+" ok="+(out.ok?"true":"false");
- if(previous!==null&&pyStrip(previous)){if(kind!=="junit")throw new Error("Comparing with a previous run needs JUnit XML for both.");out.diff=junitDiff(text,previous)}
+ if(previous!==null&&pyStrip(previous))out.diff=junitDiff(text,previous);
  return out}
 export function bindReport(root=document){return[...root.querySelectorAll("[data-ui-report]")].map(box=>{
- const $=s=>box.querySelector(s),input=$("[data-report-input]"),previous=$("[data-report-previous]"),file=$("[data-report-file]"),messages=$("[data-report-messages]"),status=$("[data-report-status]"),line=$("[data-report-line]"),out=$("[data-report-out]"),convert=$("[data-report-convert]");
+ const $=s=>box.querySelector(s),input=$("[data-report-input]"),previous=$("[data-report-previous]"),file=$("[data-report-file]"),messages=$("[data-report-messages]"),status=$("[data-report-status]"),line=$("[data-report-line]"),out=$("[data-report-out]");
  let last=null;
- const clear=()=>{line.textContent="";out.replaceChildren();convert.hidden=true;last=null};
+ const clear=()=>{line.textContent="";out.replaceChildren();last=null};
  const run=()=>{clear();if(!pyStrip(input.value)){status.textContent="Nothing to read: paste a report first.";box.dataset.reportState="empty";return}
   let r;try{r=reportRead(input.value,pyStrip(previous.value)?previous.value:null,messages.checked)}catch(e){status.textContent=e.message;box.dataset.reportState="error";return}
-  last=r;line.textContent=r.line;status.textContent=(r.kind==="junit"?"Read a JUnit report":"Read Flutter test events")+(r.ok?": no failures.":": "+(r.counts.failed+r.counts.error)+" failing.");box.dataset.reportState=r.ok?"ok":"failing";
+  last=r;line.textContent=r.line;status.textContent="Read a JUnit report"+(r.ok?": no failures.":": "+(r.counts.failed+r.counts.error)+" failing.");box.dataset.reportState=r.ok?"ok":"failing";
   if(r.failures.length){const rows=r.failures.map(f=>el("tr",{},el("td",{text:f.class}),el("td",{text:f.name}),el("td",{text:f.kind}),el("td",{},el("code",{text:messages.checked&&f.message!==undefined?f.message:f.message_sha256.slice(0,16)}))));
    out.append(el("h3",{text:"Failing cases"}),el("table",{},el("thead",{},el("tr",{},...["Class","Test","Kind",messages.checked?"Message":"Message SHA-256 (first 16)"].map(t=>el("th",{text:t})))),el("tbody",{},...rows)))}
   if(r.diff){const s=r.diff.summary;out.append(el("h3",{text:"Compared with the previous run"}),el("p",{text:"new="+s.new+" recurring="+s.recurring+" resolved="+s.resolved}));
    if(r.diff.findings.length)out.append(el("ul",{},...r.diff.findings.map(f=>el("li",{text:f.status+": "+f.identity.class+" · "+f.identity.test+" ("+f.identity.kind+") ×"+f.current_count+" now, ×"+f.previous_count+" before"}))))}
-  if(r.convert_error)out.append(el("p",{class:"ui-muted",text:"Not converted to JUnit: "+r.convert_error+"."}));convert.hidden=!r.junit};
+ };
  const copy=async text=>{try{await copyText(text);status.textContent="Copied."}catch(e){status.textContent="Copying was refused; select the text and copy it yourself."}};
  const summaryText=()=>{if(!last)return"";const lines=[last.line];for(const f of last.failures)lines.push("- "+f.class+" · "+f.name+" ("+f.kind+") "+(f.message!==undefined?f.message:f.message_sha256));if(last.diff)lines.push("new="+last.diff.summary.new+" recurring="+last.diff.summary.recurring+" resolved="+last.diff.summary.resolved);return lines.join("\n")};
- $("[data-report-run]").addEventListener("click",run);$("[data-report-copy]").addEventListener("click",()=>{if(!last)run();if(last)copy(summaryText())});convert.addEventListener("click",()=>{if(last&&last.junit)copy(last.junit)});
+ $("[data-report-run]").addEventListener("click",run);$("[data-report-copy]").addEventListener("click",()=>{if(!last)run();if(last)copy(summaryText())});
  const load=async f=>{if(!f)return;if(f.size>JUNIT_MAX_BYTES){status.textContent="That file is over 1 MB.";return}input.value=await f.text();run()};
  file.addEventListener("change",()=>load(file.files[0]));
  input.addEventListener("dragover",e=>e.preventDefault());input.addEventListener("drop",e=>{e.preventDefault();load(e.dataTransfer&&e.dataTransfer.files[0])});
  messages.addEventListener("change",()=>{if(last)run()});box.dataset.report_ready="";return box})}
-globalThis.pswbReport={sha256Hex,sha256Bytes,pyStrip,outcomeCounts,countsLine,countsSummary,flutterOutcomes,flutterMachineJunit,junitCases,junitInspect,junitReport,junitFailureRecords,junitHistoryLoad,junitHistory,junitDiff,
- attemptHistory,failureLedgerUpdate,reportKind,reportRead,bindReport};
+globalThis.pswbReport={sha256Hex,sha256Bytes,pyStrip,outcomeCounts,countsLine,countsSummary,junitCases,junitInspect,junitReport,junitFailureRecords,junitHistoryLoad,junitHistory,junitDiff,
+ attemptHistory,failureLedgerUpdate,reportRead,bindReport};
 if(typeof document!=="undefined")bindReport();
 """
 
@@ -26555,7 +27286,8 @@ for _module, _parts in {"coordinates.js": ("space", "pyStrip", "ascii"), "curl.j
 # 🔗 One way to copy and one way to ask: ui.js's copyText (with its fallback for plain http and old WebViews) in every module that copies,
 # and confirm.js's askConfirm (the shared sheet) where a task asks before it replaces your work. Each module still runs alone on its page.
 for (_from, _name), _into in {("ui.js", "copyText"): ("chat.js", "coordinates.js", "formatlab.js", "report.js", "shelf.js", "photo.js", "imagestudio.js"),
-                              ("ui.js", "keeper"): ("theme.js", "records.js", "journal.js", "coordinates.js", "formatlab.js"),
+                              ("ui.js", "keeper"): ("theme.js", "records.js", "journal.js", "coordinates.js", "formatlab.js", "chat.js"),
+                              ("records.js", "downloadText"): ("chat.js",),
                               ("ui.js", "once"): ("records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "coachmark.js", "compare.js", "controls.js", "file-capacity.js",
                                                   "scroll.js", "switch.js"),
                               ("confirm.js", "askConfirm"): ("formatlab.js", "imagestudio.js")}.items():
@@ -26809,7 +27541,7 @@ export function bindAudio(planNotes,root=document){if(typeof planNotes!=="functi
 
 
 def _example_cards(base: str = "./") -> str:
-    """The example pages as cards; ``base`` is the way to examples/ (``./examples/`` from the front page)."""
+    """The example pages as cards, then the component state samples (empty, error, a very long title, 320px); ``base`` is the way to examples/ (``./examples/`` from the front page)."""
     return ('<section class="ui-grid"><article class="ui-card"><h2>Components</h2><p>Tokens, panels, cards, tags, controls and output surfaces.</p>'
             '<span class="ui-tag">modern</span> <span class="ui-tag">static</span></article>'
             '<article class="ui-card"><h2>🌍 World</h2><p>Built in the portfolio on these parts: <a href="https://myon-bioinformatics.github.io/tools/demos/world.html">'
@@ -26828,7 +27560,7 @@ def _example_cards(base: str = "./") -> str:
             '<article class="ui-card"><h2>MCP lab</h2><p><a href=\"' + base + 'mcp-lab.html\">An MCP server in the page: both protocol eras, PKCE, header names, Bearer and OAuth metadata</a>.</p></article>'
             '<article class="ui-card"><h2>792 patterns</h2><p><a href=\"' + base + 'patterns.html\">The flutter_navigation_basic catalogue and the processing behind it: filter, sort, page, validate, convert, workflow</a>.</p></article>'
             '<article class="ui-card"><h2>198 screens</h2><p><a href=\"' + base + 'screens.html\">The Hub and every numbered screen of flutter_navigation_basic in eleven languages, and its native examples: counters, drag to reorder or swap, insert, select, a sum in a Web Worker</a>.</p></article>'
-            '<article class="ui-card"><h2>Image studio</h2><p><a href=\"' + base + 'image-studio.html\">Layer shapes, text, photos and heatmaps; export SVG, PNG or Base64; keep the history</a>.</p></article></section>')
+            '<article class="ui-card"><h2>Image studio</h2><p><a href=\"' + base + 'image-studio.html\">Layer shapes, text, photos and heatmaps; export SVG, PNG or Base64; keep the history</a>.</p></article></section>' + state_samples_html())
 
 
 def current_item_document() -> str:
@@ -27079,6 +27811,7 @@ EXAMPLES.update({
              "links": [{"label": "Method", "href": "./evidence/method.txt"}]},
         ],
     },
+    "catalog-states": state_catalog(),      # the component state samples, one item per component and state
     "catalog-projects": {
         "schema": "pswb-catalog/1", "title": "Project directory",
         "description": "Synthetic example: repository-owned metadata, shared presentation.",
@@ -27988,7 +28721,14 @@ def workbench_rows() -> dict:
     """🧰 What the editor declares for a host's header (PySaiyanWeBoo's ``chrome_rows_script``; the portfolio's screen places it while the
     editor's panel is open): ⋯ 💻 To textual ⇄ 📱 To iconic (``labels``, answered by ``bindLabels``). The host hides what it replaces:
     the page's own 💻."""
-    return {"screen": [{"label": "💻 To textual ⇄ 📱 To iconic", "key": "labels"}], "replaces": "#labels-switch"}
+    groups, _, _ = workbench_toolbar()
+    controls = {control["act"]: control for _, group in groups for control in group}
+    def formats(act):
+        return [{"label": candidate["words"], "key": candidate["act"], "native": True}
+                for candidate in controls[act]["candidates"]]
+    return {"screen": [{"label": "💻 To textual ⇄ 📱 To iconic", "key": "labels"}],
+            "open": formats("import"), "save": formats("export"), "page_formats": [],
+            "replaces": "#labels-switch,#slides-toolbar-import,#slides-toolbar-export"}
 
 
 def workbench_toolbar() -> tuple[list, dict[str, str], dict[str, str]]:
@@ -28032,11 +28772,11 @@ def workbench_toolbar() -> tuple[list, dict[str, str], dict[str, str]]:
         "new": ("🆕", "新規", "最初から（白紙 1 枚）"),
         # 📥 📤 then the format, in words (a file one has its chooser: PySaiyanWeBoo's accept / capture)
         "import": ("📥", "インポート", "インポート（どの形式から？ 候補から選ぶ）", "画像 カメラ クリップボード Markdown JSON", "image camera clipboard markdown open",
-                   "画像（PNG・JPEG・WebP をこのページに）|カメラ（撮った写真をこのページに）|クリップボード（画像・画像Base64、またはFormat LabのMarkdown）"
-                   "|Markdown（.md を編集できるテキストのスライドに）|JSON（全スライド、またはシーン 1 枚：画像工房・DRAgoWing のヒートマップ）"),
+                   "画像（PNG・JPEG・WebP をこのページに）|カメラ（撮った写真をこのページに）|クリップボード（画像・Base64・Markdown）"
+                   "|Markdown（.md を編集できるテキストのスライドに）|JSON（全スライド・シーン1枚）"),
         "export": ("📤", "エクスポート", "エクスポート（どの形式に？ 候補から選ぶ）", "PPTX JSON Markdown HTML PNG SVG Base64", "pptx json save-md save-html png svg base64",
                    "PPTX（全スライド、PowerPoint で編集できる）|JSON（全スライド、また開ける）|Markdown（全スライドの文字）|HTML（全スライドの見た目、オフラインで閲覧）|PNG（このページ）|SVG（このページ）"
-                   "|Base64（このページの PNG を data URI でコピー、Flutter などへ）"),
+                   "|Base64（PNG data URI をコピー）"),
         "inspect": ("🎛️", "詳細", "詳細（選んだものの位置・大きさ・種類別の設定。何も選んでいなければページの大きさ・背景）"),
         "grid": ("⊞", "4枚表示", "4枚表示（その場で編集）"),
     }
@@ -29061,6 +29801,13 @@ function press(name, value) {
   if (acts[name]) return run(acts[name]);
 }
 const toolbar = PySaiyanWeBoo.bindToolbar($("slides-toolbar"), press);
+// The shared header invokes the same owner as the standalone toolbar.
+const fileActions = new Set([...$("slides-toolbar").querySelectorAll('[data-act="import"],[data-act="export"]')]
+  .flatMap(control => control.dataset.acts.split(" ")));
+document.addEventListener("ui-chrome-action", event => {
+  const key = event.detail?.key;
+  if (fileActions.has(key)) press(key);
+});
 const pasteBox = $("slides-paste-text"), pasteDialog = $("slides-paste");
 async function acceptPaste(value) {
   const ok = await run(async () => {

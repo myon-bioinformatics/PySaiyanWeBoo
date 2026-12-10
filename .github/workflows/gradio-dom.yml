@@ -20,7 +20,7 @@ jobs:
         docs/evidence/alpine-code-dom.json
         docs/evidence/deno-doc-dom.json
       suite_paths: >-
-        {"pages":["tests/integration/pages_browser.py","tests/integration/pylab_bfcache.py","tests/integration/pylab_retention.py"],
+        {"pages":["tests/test_sensory_face.py","tests/integration/pages_browser.py","tests/integration/pylab_bfcache.py","tests/integration/pylab_retention.py"],
          "module-diff":["tests/integration/hosted_modules_browser.py"],
          "gradio":["tests/integration/test_gradio_dom.py","tools/dom_lab.py"]}
 
@@ -41,7 +41,7 @@ jobs:
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'gradio') || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'module-diff') || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
         with:
           repository: myon-bioinformatics/BrowserTestKit
-          ref: 47d79dce8b922f9c660b210434869e658ccf80f4 # BTK #296; main CI 48283078189
+          ref: cdd7a03248fff193068faf1566ec1eef67e6c848 # BTK #297; main CI 48463705445
           path: .browsertestkit-dom
           persist-credentials: false
       - name: Fetch canonical font package helper
@@ -91,7 +91,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
         with:
-          node-version: '26'
+          node-version: '26.15.0'
       - name: Check out the canonical renderer builder
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -122,20 +122,23 @@ jobs:
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
         run: npm ci --prefix .test-deps/makimono/tools/build/browser-modules --ignore-scripts
       - name: Build the canonical renderer once for existing browser cases
+        id: pylab_ready
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
         run: python -S .test-deps/makimono/tools/build/browser-modules/build.py plotly build/browser-modules --adopt-tool .test-deps/js-adopt/tools/js_adopt.py
+      - name: Stage pinned providers for the existing browser contracts
+        if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'module-diff') || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
+        run: python -S scripts/ci_checks.py stage-browser-sources
       - name: Pages in Chromium (controls, layout presets, route table and source panel offline and over HTTP, canonical Plotly ESM)
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
-        run: uv run --locked --group gradio python tests/integration/pages_browser.py -v
+        run: |
+          PSWB_SENSORY_BROWSER=1 uv run --locked --group gradio python -m unittest discover -s tests -p test_sensory_face.py -v
+          uv run --locked --group gradio python tests/integration/pages_browser.py -v
       - name: Pylab restoration through real Chromium BFCache
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
         run: uv run --locked --group gradio python tests/integration/pylab_bfcache.py
       - name: Pylab recovery and post-GC retention across 60 real Pyodide cycles
-        if: ${{ !cancelled() && (needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')) }}
+        if: ${{ !cancelled() && steps.pylab_ready.outcome == 'success' && (needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')) }}
         run: uv run --locked --group gradio python tests/integration/pylab_retention.py
-      - name: Stage pinned providers for the existing browser contracts
-        if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'module-diff')
-        run: python -S scripts/ci_checks.py stage-browser-sources
       - name: Compare inline and hosted modules in Chromium
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'module-diff')
         run: uv run --locked ${{ env.PSWB_BROWSER_DEPS }} python tests/integration/hosted_modules_browser.py -v

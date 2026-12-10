@@ -1124,6 +1124,18 @@ def test_gif_merges_still_frames_and_can_shrink():
     assert image.size == (32, 24) and image.n_frames == 2
 
 
+@pytest.mark.parametrize("order", ["forward", "reverse", "pingpong"])
+def test_gif_reuses_identical_png_preparation_without_changing_the_timeline(order):
+    # The bytearray input exercises the uncached, independently decoded path as the output oracle.
+    a, b, c = (_gif_png(color) for color in ((200, 0, 0), (0, 200, 0), (0, 0, 200)))
+    shots = [(0.0, a), (0.1, a), (0.2, b), (0.4, c), (0.7, a)]
+    expected = pysaiyanweboo.encode_gif([(t, bytearray(png)) for t, png in shots], width=32, order=order)
+    with patch.object(Image, "open", wraps=Image.open) as opened:
+        actual = pysaiyanweboo.encode_gif(shots, width=32, order=order)
+    assert opened.call_count == 3
+    assert actual == expected
+
+
 def test_a_still_picture_zooms_in_and_back_out_for_each_anchor():
     """🎞 zoom_shots (Ironmate's png_zoom_gif): the whole picture, in toward each anchor, back out the same way, with the stops held."""
     pytest.importorskip("PIL")

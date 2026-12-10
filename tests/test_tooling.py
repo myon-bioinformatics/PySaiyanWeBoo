@@ -128,6 +128,11 @@ def test_browser_fixture_server_uses_verified_shared_checkout():
         env = {**lane.get("env", {}), **run.get("env", {})}
         assert env["PYTHONPATH"] == "${{ github.workspace }}/" + checkout["with"]["path"]
         assert checkout["with"]["persist-credentials"] is False
+        if command.endswith("/pylab_retention.py"):
+            ready, = [step for step in steps if step.get("id") == "pylab_ready"]
+            assert "build.py plotly" in ready["run"] and steps.index(ready) < steps.index(run)
+            assert run["if"] == ("${{ !cancelled() && steps.pylab_ready.outcome == 'success' && ("
+                                 + ready["if"] + ") }}")
     assert len(pins) == 1
     # Compile without importing Playwright; a missing old fixture import must not
     # pass the offline tooling lane simply because browser files are not collected.
@@ -894,7 +899,7 @@ def test_one_locked_snapshot_and_one_product_suite_without_repository_writes():
     assert test[download]["with"]["name"] == snapshot["with"]["name"]
     assert test[verify]["run"] == "python -S .vendor-sync-tools/tools/vendor_sync.py check --manifest vendor.lock.json"
     node = next(s for s in test if s.get("uses", "").startswith("actions/setup-node@"))
-    assert node["with"]["node-version"] == "26"
+    assert node["with"]["node-version"] == "26.15.0"
     evidence = next(s for s in test if s.get("name") == "Preserve vendor lock used by this run")
     assert evidence["if"] == "always()" and evidence["with"]["name"] == "vendor-lock-py3.15"
     for upload in (snapshot, evidence):

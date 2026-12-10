@@ -117,16 +117,30 @@ def stage_render_sources(root, provider, *, pins=None):
         target.write_bytes(data)
 
 
+# The sensory fixture uses the same immutable source/blob gate as the
+# existing browser contracts. DRAgoWing comes from MAKIMONO's existing pin.
+SENSORY_FACE_FIXTURE_PINS = (
+    ("SciSeqInfSuites", "9b242e9620a7b38a3d57f7bbdcdf2e9f6b3eea72", "ssislib/__init__.py", "597b517ab5ef1c32ce5c34fdfd9cdcedbb588f82"),
+    ("SciSeqInfSuites", "9b242e9620a7b38a3d57f7bbdcdf2e9f6b3eea72", "ssislib/signal.py", "db7e624d5237e5deeb3e5a9609c361e0b6df558c"),
+    ("SciSeqInfSuites", "9b242e9620a7b38a3d57f7bbdcdf2e9f6b3eea72", "ssislib/waveform_compare.py", "07ed6908871bdfc27e3e61a8f478cc720930203b"),
+)
+
+
 def stage_browser_sources():
     """Stage the same reviewed browser-test providers used by RenderMarket."""
     names = {"BlueProbe", "ascii_artist", "markdown"}
     provider = _cli_args.load_vendored(
         "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py"
     )
-    pins = tuple(row for row in render_market_pins(provider) if row[0] in names)
+    reviewed = render_market_pins(provider)
+    pins = tuple(row for row in reviewed if row[0] in names)
     if len(pins) != len(names) or {row[0] for row in pins} != names:
         raise ValueError("expected one canonical source pin per browser-test provider")
-    stage_render_sources(ROOT / "build/browser-sources", provider, pins=pins)
+    figures = tuple(row for row in reviewed if row[0] == "DRAgoWing")
+    if sum(row[2] == "dragowing.py" for row in figures) != 1:
+        raise ValueError("expected canonical DRAgoWing source")
+    stage_render_sources(ROOT / "build/browser-sources", provider,
+                         pins=pins + figures + SENSORY_FACE_FIXTURE_PINS)
 
 
 def render_market():

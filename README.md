@@ -42,6 +42,7 @@ Generic JavaScript handles browser behavior and rendering helpers. MCP/API proto
 settings and evidence links using the existing shared components. Analysis reports
 and project directories use the same entry; data collection and Pages publication
 stay with each consumer. [Schema, examples and adoption boundary](docs/catalog-pages.md).
+Component state samples (empty, error, a very long title, a 320px frame) are named in the `catalog-states` example and shown in the front page's 🧩 Parts: [state samples](docs/catalog-pages.md#component-state-samples).
 
 ## Python-first flow replacement
 
@@ -263,7 +264,7 @@ parameter suffix removed, kind) and say what is new, recurring or resolved betwe
 the first failure" record; `runner_command`, `run_test_suite` and `node_test_run` are the allowlisted Deno / Playwright / Node runners (no shell, files inside the repository, stale reports
 removed first, a missing or all-skipped report fails closed); `expected_child_failure` runs a command that is *meant* to fail and keeps bounded evidence. The command line:
 `pysaiyanweboo.py --junit FILE... [--previous FILE]`, `--flutter-events FILE [--to JUNIT.xml]`, `--run-tests RUNNER --test-file F`, `--expect-exit CODE --output-dir DIR -- command`.
-The Python tests of those eight tools are the golden values (ported case by case); `report.js` equals Python on 900 Flutter event streams (a third of them damaged), about 800 JUnit documents
+The browser report accepts JUnit XML only; the separate Python/CLI Flutter conversion is not a browser input path. `report.js` equals Python on about 800 JUnit documents
 (generated, damaged and hand-picked: namespaces, CDATA, comments, entities, a DTD, the 1 MB edge, 250-emoji names) and seeded history and ledger runs; its SHA-256 is the page's own
 (no `crypto.subtle`, which needs a secure context) and equals `hashlib`. Deliberate differences: a failed, non-hidden `loading <file>` test is an `error` (the tally used to skip
 every loading test, so a compile error looked like zero tests); `ok` needs a passed test (nothing ran is not green); a boolean is never an ID and only JSON `true` is a flag (the page
@@ -662,7 +663,7 @@ cells that are already HTML). Consumers' report pages (BrowserTestKit's platform
 real-world report, ascii_artist's captures) build on `render_document` + `core_css()` + this instead of their own CSS.
 `core_css(theme="modern")` is the ~4 KB bundle (tokens, base, components, one theme) for such pages; `bundled_css()` is every
 stylesheet. The status classes `ui-pass` / `ui-fail` / `ui-changed` style any element, including a `.ui-tag` badge.
-`core_css("terminal")` is the dark monospace terminal look (palette in tokens.css, `# ` titles / `[tags]` / `> ` buttons in
+`core_css("terminal")` is the dark monospace terminal look (palette in tokens.css, `# ` titles / `[tags]` in
 `themes/terminal.css`) that MAKIMONO's stub pages use instead of a stylesheet of their own. A consumer with a brand
 palette registers it as `theme_css("ironmate", {"--ui-bg": …})` next to `core_css()` and renders with `theme="ironmate"`.
 A page whose forms are plain `<button>` / `<input>` / `<select>` / `<textarea>` / `<table>` elements (hand-written or
@@ -807,7 +808,7 @@ Markdown parser, automatic discovery or new Pages route. The PSWB main module
 remains independently usable without any external renderer.
 
 📘 `--page docs/guide.page.json --site _site [--repository OWNER/REPO]` (`guide_site`) builds a repository's whole guide as the Pages workflow does — `index.html` and `guide.page.json`, the 🧩 機能全一覧 from the repository's own module unless `--features` / `--features-config` name others (`feature_modules`; `--features -` for none), 🤖 the `run: true` steps run, 📲 the home-screen icons when the icon is there — so a laptop builds what CI publishes. `guide_inputs(root)` reads the words the repository gives the Pages workflow (`guide_page`, `guide_assets`, `guide_brand`, `guide_features`, `guide_features_config`, `guide_dir`, `guide_hosted_modules`), so `guide_site(site=…, **guide_inputs())` copies the same assets and ♻️ brand icons (CaChereCyCle's `sync`) in and builds the same guide; BrowserTestKit's `evidence_gif.py --guide` records it.
-🧪 `--overlay report|strict --output-dir DIR` (`guide_site(…, overlay=DIR)`) lays the guide's 型 (`guide_model`: the icon, title, description and badges, the tabs 🧩 · 🔬 · 🎞 then the rest, 🧩 opening with 📥 取得 · ▶️ 実行 then the repository's own sections, the links — placed the same for every repository; `guide_site` sorts the tabs and 🧩's sections that way) over the built guide in Chromium at 360 and 1280 px (`page_overlay`) and writes `overlay-<width>.png` (🟩 lies on it · 🟥 off) and `overlay.md`: 🌐 the language, 🧱 the order, 🏷 the words as shown, 📐 each box beyond 8 px, and 💥 two parts of the 実物 that lie on each other (the children of one parent in the flow; a bar fixed or sticky over the page is the hit test's). `overlay_frame(page)` reads a page already open in Playwright (one whose Python a stand-in answers, a case chosen first) and `overlay_collisions(frame["groups"])` says ①. `strict` exits 1 where they part (the Pages workflow on a pull request), `report` only says so (on `main`). `name_overlay(name, page)` checks that a page's `<title>` holds its one name and its heading is it (every component page's `COMPONENTS` title, a 🧰 card).
+🧪 `--overlay report|strict --output-dir DIR` (`guide_site(…, overlay=DIR)`) lays the guide's 型 (`guide_model`: the icon, title, description and badges, the tabs 🧩 · 🔬 · 🎞 then the rest, 🧩 opening with 📥 取得 · ▶️ 実行 then the repository's own sections, the links — placed the same for every repository; `guide_site` sorts the tabs and 🧩's sections that way) over the built guide in Chromium at 360 and 1280 px (`page_overlay`) and writes `overlay-<width>.png` (🟩 lies on it · 🟥 off) and `overlay.md`: 🌐 the language, 🧱 the order, 🏷 the words as shown, 📐 each box beyond 8 px, and 💥 two parts of the 実物 that lie on each other (the children of one parent in the flow; a bar fixed or sticky over the page is the hit test's). `overlay_frame(page)` reads a page already open in Playwright (one whose Python a stand-in answers, a case chosen first) and BrowserTestKit’s `btklib.element_overlay.overlay_collisions(frame["groups"])` says ①. `strict` exits 1 where they part (the Pages workflow on a pull request), `report` only says so (on `main`). `name_overlay(name, page)` checks that a page's `<title>` holds its one name and its heading is it (every component page's `COMPONENTS` title, a 🧰 card).
 
 The overlay serves the published files over HTTP with BrowserTestKit's `btklib.evidence_gif.serve`. Both pages use the same URL in separate browser contexts; only the model's main document is replaced by a route, leaving relative images, CSS, JavaScript modules and their imports at their published paths. Pass the actual page as a `Path` and keep its containing site as `site_root`:
 
@@ -871,10 +872,42 @@ them to a page built some other way; a page that has them keeps them, and withou
 💾 is on every page: this page as a file, made in the page and sent nowhere. 📝 Markdown is what the view shows
 (`pageMarkdown`: headings, lists, GFM tables, code fences, links, math and figures by their text or label; hidden parts and the
 chrome are left out), 🌐 HTML is the page itself with a `<base>`, and 🧾 JSON (`pswb-page-save/1`) holds the Markdown and, on a site
-with a `spell`, the registered keys. With a spell the Markdown and the JSON also carry the spell, and 📂 takes a saved JSON back
+with a `spell`, the registered keys. With a spell the Markdown and the JSON also carry the spell, and 📂 (the menu beside 💾) takes a saved JSON back
 under the same rules as 🔮 (same scope, registered keys only, all or nothing, then a reload). A page adds formats of its own with
 `save` rows (`{"label": "🎼 MIDI", "key": "midi"}`; it answers `ui-chrome-action`), a screen's view with its own `save`, and a 💾
 that a page listed among `tools` joins the same menu. A row keyed `markdown`, `html` or `json` stands in for the chrome's.
+A host or an individual view can declare `page_formats: []` to suppress generic page snapshots and their JSON restore,
+or a subset of `markdown`, `html`, `json` when a page snapshot is intentional. The settings spell stays in ⚙️ and is not
+included in artifact-mode exports (including page-derived formats). A page or view can declare
+`artifact_spell: {"scope": "adventure", "keys": ["world:hero", "world:state"]}` in its chrome rows.
+📜 then appears only in that artifact's 💾 menu (write) and 📂 menu (cast), using the existing spell codec and
+registered-key restoration. A different scope or an unregistered key is rejected before changing storage.
+Different scopes must have disjoint keys; views may intentionally share the same artifact scope with exactly the same
+key set (e.g. worlds sharing a hero). Site settings remain separate, and changing views removes the previous
+artifact's actions and invalidates pending artifact restoration. Other document or native export formats do not
+implicitly carry the spell. `open` rows declare native input actions (camera, clipboard); `save` rows declare
+native output actions, including Base64. A row with `native: True` sends only key, title and saved directly, without
+reading the DOM or serializing settings. The image/slide workbench derives those rows from its existing toolbar and hides
+its duplicate import/export controls only when hosted.
+
+For related tools on a single screen, pass `groups=[("document", "convert"), ("image", "gif")]` to
+`component_parts("views", ...)`. Each group uses the existing `view_tabs` links; only its active tab strip is shown.
+The first view is the group's Door-to-Door destination when the other members have no individual Door row.
+The selected hash switches the whole lazy work area and its chrome rows, not just the tab highlight.
+No second routing table, nested view engine or new HTML entrance is needed.
+
+📂 is the other way: what a page takes in. A page's own way in and out moves into the header without a row being declared:
+a file input it marks `data-chrome-io="🖼 画像"` is listed in 📂, and any other control so marked (a save link, a download
+button) in 💾, while that page or view shows; the page's own control is put out of sight, and the row works it (the chosen
+files are given to the input, whose `change` the page hears as ever; the save control is pressed). The page's script does not
+change, and with no header it keeps its controls. A 💾 row is there only while its control could be used; 📂 shows only while
+it has a row. The GIF maker, the HTML import and the test report mark theirs.
+
+📋 A consumer that wants to copy a text source declares `data-chrome-copy="Markdown 原稿"` on its textarea or pre.
+The same 💾 menu lists that source as a clipboard destination while its view shows; the source stays visible. The header
+uses `ui.js`'s `copyText` on the live textarea value or pre text, on an explicit press only. Hidden or disabled sources
+are not listed, and other elements (including password inputs) are not accepted. Nothing is sent or stored, and the
+consumer does not need to write a copy button or event listener.
 
 🧱 Such a row hears what is shown with its key: `ui-chrome-action`'s detail carries `title`, `saved`, `markdown` (the
 Markdown file without its title line) and `blocks`, that Markdown read into plain words (`markdownBlocks`; Python's
@@ -888,7 +921,7 @@ every page of the origin), then the rows a page adds (another layout, a mode). A
 `spell` spec (on `chrome_html` or in `add_site_chrome`'s `site`): `{"scope": "project-id", "keys": ["ui-world:village"]}`.
 Choose a scope unique to the site, and register only the exact keys it intends to transfer. Shared settings such as language and
 theme are included only when explicitly registered; other Pages projects on the same origin may have their own data. 📜 exports
-registered values as a spell in 漢 ア or あ (`save_state(text, kinds)` reads `{"📜": {key: value}, "scope": "project-id"}`).
+registered values as a spell in the selected alphabet (`save_state(text, kinds)` reads `{"📜": {key: value}, "scope": "project-id"}`).
 🔮 rejects a different scope or any unregistered key before changing storage, rolls back any successful writes on failure, and
 reloads only on success. A spell that is not one of these is refused (⚠️): nothing is passed on to the page. 🌐 changes every word these parts put on the page —
 the chrome's tooltips, the board's "in N min", 🫧, the foot's 🚪 and 📦, the way back's ポートフォリオ and GitHub リポジトリ (catalogue
@@ -1079,6 +1112,12 @@ the page (`chat_react` in Python is the rule, `chatReact` in chat.js its twin) a
 🔗 `chat_html(share=True)`: your bubbles get 🔗, which puts the link to that message in the address bar and on the clipboard (✅, or 📋 where copying is
 refused) with a `ui-chat-link` event, and a page opened as `chat_link("chat.html", "/onto ギター")` (`chat.html#%2Fonto%20…`, `chatLink` in chat.js) sends
 the message once, when the bot is in (`ready()` with a `respond`).
+💾 `chat_html(keep=True)`: the conversation is kept in this browser the way the journal keeps its entries (keeper `ui-chat:CHAT_ID`,
+`{"version": 1, "messages": [...]}`, best effort) and comes back on a reload. Each message is `{"who": "you" | "bot", "text", "at"}`, `at` the exact
+moment as `toISOString` writes it (`chat_message` in Python, `chatMessage` in chat.js); an answer is kept once it is done, as its text. ↓ JSON
+(`{"kind": "ui-chat", "id", "version": 1, "exported_at", "messages"}`) and ↓ Markdown (`chat_markdown`, `chatMarkdown`: each message in a backtick fence longer than any run of backticks in it, so a message never becomes Markdown structure) download it through
+records.js's `downloadText`, and 🗑️ (pressed twice) forgets it (an answer still on its way is dropped). A stored value that cannot be read says ⚠️ and is written over by the next message;
+storage that is off, full or private keeps nothing and says ⚠️ (↓ JSON still works). Off by default.
 
 🐍 `chat_html(python={"runtime", "sources", "module", "setup", "reply", "warm"})`: a Python module answers, in the shared room, with no script
 on the page. Each message goes to `reply` (default `"reply"`), with `chat.context()` as keyword arguments when the page sets one; `chat.python(name,
@@ -1120,15 +1159,21 @@ page = pysaiyanweboo.stamp_page_size(page)
 
 ![🧰 chrome on a screen of views: ☰ is the view that shows and its sections, ☆ keeps a section and ⭐ opens its view from a framed one; a short view keeps the foot at the window's foot](docs/evidence/component-chrome-views.gif)
 
-💬 A chat among the header's emoji: a tool of kind `chat` (`chat_html`'s `placeholder`, `chips`, `status`, `ready`, `python`; one per chrome) opens a conversation
+💬 A chat among the header's emoji: a tool of kind `chat` (`chat_html`'s `placeholder`, `chips`, `status`, `ready`, `python`, `keep`; one per chrome) opens a conversation
 in the shared bottom sheet (`sheet_html`'s dialog, the tool's emoji and name as its heading). On a phone that is the sheet as it is: modal, at the
 window's foot; ✕, Escape or a tap beside it shuts it. From 960px it is a column beside the side bar that stays open while you work beside it: a click on
 the page does not shut it; ✕, Escape, its own emoji or another menu does. The conversation is still there when it opens again. `component_parts("chrome", spec)`
 brings the chat's and the sheet's styles and scripts with it, and the page answers as any chat's does. `ui-chrome-chat` (`{open, box}`) says when it opens or shuts, so a page
-starts a heavy answerer (a Python in a worker, a model) only then. Its address is its box's id, `#<chrome id>-chat` (`#tools-chat`): a link to it on
+starts a heavy answerer (a Python in a worker, a model) only then. Its address is its box's id, `#<chat_id>` (`#tools-chat` by default): a link to it on
 the page opens it where you are (the address does not change, so a screen of views keeps its view), and a page opened at it starts with it open.
 Its emoji wears the first sign of the chat's status line (💤 → ⏳ → ✅, ⚠️), so what the chat is doing shows while it is shut, too: start the status
 with the sign.
+💾 `keep` (true or false, off by default) is `chat_html(keep=True)` in the header's sheet: the conversation is kept and comes back on a reload,
+with ↓ JSON, ↓ Markdown and 🗑️ under the box. Set `chat_id` in the chat spec to a distinct identifier (e.g. `front-chat`, `tools-chat`)
+when conversations must be separated. Its box id, anchor, export identity and `ui-chat:<chat_id>` storage key all follow that identifier.
+If omitted, the box id is `<chrome id>-chat` (default `tools-chat`). Pages that use the same chat id on one origin intentionally share a
+conversation. The chrome id still controls ⭐ and 🌐; do not change it to separate chats. Messages saved before the page starts its answerer
+(💤, ➤ off) still come back.
 
 ```python
 chrome = {"tools": {"💬": {"label": "チャット", "label_en": "Chat", "slot": "side", "chat": {"placeholder": "やり方を聞く", "ready": False, "status": "⏳"}}}}
@@ -1264,29 +1309,31 @@ Both texts start with a 16-bit check (CRC-16/CCITT-FALSE), so a spell with one w
 (`ValueError("じゅもんが ちがいます")`), nor a save line that was cut. The kana leave out を ん and the small ones; put a version first in
 the layout, so a later layout can still read an old spell.
 
-**📜 kinds: 64, 128 or 4096 characters.** `spell_text(data, kinds)` / `spell_bytes(text, kinds)` (`spellText` / `spellBytes`) draw from
-one of three sets, each holding the one before. 64 is the spell above and stays as it is, so a spell written before still reads.
+**📜 Four character sets.** `spell_text(data, kinds)` / `spell_bytes(text, kinds)` (`spellText` / `spellBytes`) draw from
+four explicitly selected sets. The header defaults to hiragana (64); the larger alphabets are opt-in.
 
 | `kinds` | characters | a character carries | 12 bytes | an 11.7 KB JSON | for |
 |---|---|---|---|---|---|
 | — (the line) | A–Z a–z 0–9 - _ | 6 bits, 1 byte | — | 15,570 | files, URLs (the fewest bytes for short states) |
 | 64 | hiragana | 6 bits, 3 bytes | 19 | 4,616 | writing down and typing back |
-| 128 | + を ん, katakana, A–Z | 7 bits | 17 | 3,957 | a little shorter to read |
-| 4096 | + JIS kanji | 12 bits, 3 bytes | 10 | 2,309 | pasting: notes, a user dictionary, the browser's storage |
+| `"kana"` | hiragana + katakana (128 distinct characters) | 7 bits | 17 | — | no Latin letters |
+| 128 | hiragana + katakana + A–Z | 7 bits | 17 | 3,957 | a little shorter to read |
+| 4096 | all（＋漢字）, the 128 alphabet plus JIS kanji | 12 bits, 3 bytes | 10 | 2,309 | pasting: notes, a user dictionary, the browser's storage |
 
 ```python
 data = PSWB.spell_bytes(spell)   # the 12 bytes of the spell above
+PSWB.spell_text(data, "kana")  # hiragana and katakana only, 17 characters
 PSWB.spell_text(data, 128)     # けヨだあに ヨSああぬをみ あびちのを             17 characters
 PSWB.spell_text(data, 4096)    # 越碍わ擢あ ホみた唖搭                           10
-text = PSWB.save_text({"schema": "world-save/1", "bag": ["🍠"] * 40}, 4096)   # the whole state as kanji: its JSON, deflated when that is shorter
+text = PSWB.save_text({"schema": "world-save/1", "bag": ["🍠"] * 40}, 4096)   # the whole state in all mode, deflated when that is shorter
 PSWB.save_state(text, 4096)                                                   # … as it was
 ```
 
-`save_text(state, kinds)` / `save_state(text, kinds)` write the state as such a spell: 0 and the JSON, or 1 and it deflated — which is
+`save_text(state, kinds)` / `save_state(text, kinds)` write the state as such a spell: a format/compression byte followed by the JSON, deflated if shorter (0/1 for the numeric modes, 2/3 for `"kana"`). This distinguishes the two 128-character alphabets during automatic restoration, and is
 what makes a long JSON short (the line itself is not deflated, and stays as it was). In records.js `saveText(state, kinds)` and
 `saveState(text, kinds)` are then Promises (browsers deflate asynchronously); without `kinds` they return at once, as before. The 128
-add を ん, the katakana no hiragana looks like (no ウ カ キ セ ヘ モ ヤ リ ヲ ン) and A–Z; the 4096 add the first 3968 JIS X 0208 kanji in
-their own order, which every Japanese font has (no table: both languages make them from EUC-JP). A spell of 128 or 4096 is the bytes,
+add を ん, the katakana no hiragana looks like (no ウ カ キ セ ヘ モ ヤ リ ヲ ン) and A–Z. The `"kana"` alphabet uses the first 102 symbols of the 128 alphabet, followed by 26 voiced or semi-voiced katakana in place of A–Z.
+The all（＋漢字） alphabet uses the 128 alphabet followed by the first 3968 JIS X 0208 kanji in JIS order. Both languages generate those characters from EUC-JP. Previously issued 4096-mode spells use this same order. A spell of `"kana"`, 128 or 4096 is the bytes,
 the check and a 1, so its end is known: one wrong character or two swapped neighbours never pass in 128 either; any other change
 (and any in 4096, which is for pasting) passes once in 65,536. Not for secrets: whoever has the text has the state.
 

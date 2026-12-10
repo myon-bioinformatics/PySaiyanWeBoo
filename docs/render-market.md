@@ -55,8 +55,8 @@ from pswlib import render_market as market
 body = md.markdown_to_html(source, fence_renderers=market.fence_renderers(
     markdown=md, ascii_artist=aa, dragowing=dw, toon=toon_format))
 page = ui.render_document(title="RenderMarket", theme="github-like", trusted_html=body,
-                          css=ui.core_css("github-like") + ui.page_fragment_css(body)
-                              + aa.flow_fragment_css(theme="github-like"))
+                          css=ui.core_css("github-like") + market.fragment_css(
+                              body, ascii_artist=aa, theme="github-like"))
 ```
 
 The host supplies the official `toon_format` module when it chooses TOON input.
@@ -64,7 +64,11 @@ It is an optional provider, not a PSWB package dependency; importing PSWB or
 RenderMarket does not import it. Without this provider, a `toon` fence remains
 ordinary escaped code. Callers needing only PSWB blocks or mathematics can omit
 ascii_artist and DRAgoWing. The host may instead use the returned callbacks with
-its own document wrapper.
+its own document wrapper. Use `market.fragment_css()` on the already-rendered
+fragment to include only the needed page, flow and static chart styles. A
+DRAgoWing SVG image remains at native width in a local scroll region; its
+labels are not shrunk to fit the page. The helper neither parses Markdown
+again nor changes provider output, and `render_document()` uses the same path.
 
 ### Markdown-owned document structure
 

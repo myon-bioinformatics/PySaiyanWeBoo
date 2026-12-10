@@ -59,7 +59,6 @@ from pysaiyanweboo import (
     bundled_css, contrast_ratio, render_document, route_links, section_browser, shared_scripts, showcase_document, source_panel_html,
     theme_wall_document, write_js,
 )
-from support import flutter_case
 from btk import serve_static
 
 
@@ -433,6 +432,121 @@ class DangerTokenBrowserTests(unittest.TestCase):
                         danger, bg, panel = colours()
                         self.assertGreaterEqual(contrast_ratio(danger, bg), 4.5, ("auto", scheme, "bg", danger, bg))
                         self.assertGreaterEqual(contrast_ratio(danger, panel), 4.5, ("auto", scheme, "panel", danger, panel))
+                finally:
+                    browser.close()
+
+
+class ComponentStateBrowserTests(unittest.TestCase):
+    """🧩 The component state samples (empty, error, very long title, 320px) on the front page and in a catalog: found by their ids, they read at 4.5:1,
+    every control is 40px or more, and nothing is wider than the page or the sample's frame, at 320px and wider and in every theme."""
+    CONTROL_SELECTOR = 'a, button, input, select, textarea, summary'
+    LAYOUT = r"""({box, selector}) => {
+        const root = document.querySelector(box), samples = [...root.querySelectorAll('[data-ui-component]')];
+        // Product-specific direct size rule: labels and inline exceptions cannot stand in for a sample control.
+        const direct = el => {
+            const controls = [...el.querySelectorAll(selector)];
+            return {count: controls.length, fits: controls.every(c => {
+                const r = c.getBoundingClientRect(); return r.width >= 40 && r.height >= 40;
+            })};
+        };
+        return {width: document.documentElement.scrollWidth, nav: direct(root.querySelector('nav')),
+                samples: samples.map(el => { const frame = el.querySelector('.ui-state-frame'), r = frame.getBoundingClientRect();
+                    return {id: el.id, component: el.dataset.uiComponent, state: el.dataset.uiState, uiWidth: el.dataset.uiWidth || null,
+                            frame: r.width, overflow: frame.scrollWidth - frame.clientWidth, direct: direct(el)}; })};
+    }"""
+
+    def assert_quality(self, page, scope, identity, direct, *, text=False):
+        from btklib.ui_contracts import check, validate
+
+        self.assertGreaterEqual(direct['count'], 1, identity)
+        self.assertTrue(direct['fits'], identity)
+        tap = check(page, {'contract': 'tap_target', 'scope': 'css:' + scope, 'name': identity,
+                           'selector': self.CONTROL_SELECTOR, 'min': 40}, touch=False)
+        self.assertEqual(validate(tap), 'pass', tap)
+        self.assertFalse(tap.get('not_checked'), tap)
+        self.assertEqual(tap['counts'], {'total': direct['count'], 'observed': direct['count'],
+                                         'skipped': 0, 'unchecked': 0}, tap)
+        if text:
+            contrast = check(page, {'contract': 'contrast', 'scope': 'css:' + scope, 'name': identity,
+                                    'normal': 4.5, 'large': 4.5}, touch=False)
+            self.assertEqual(validate(contrast), 'pass', contrast)
+            self.assertFalse(contrast.get('not_checked'), contrast)
+            self.assertGreaterEqual(contrast['counts']['observed'], 3, contrast)
+            self.assertEqual(contrast['counts']['skipped'], 0, contrast)
+
+    def assert_quality_faults(self, page):
+        from btklib.ui_contracts import check, validate
+
+        scope = 'css:#state-card-empty'
+        button = page.locator('#state-card-empty button')
+        style = button.get_attribute('style')
+        for contract, props, expected in (
+            ('contrast', {'color': 'transparent', '-webkit-text-fill-color': 'transparent'}, 'contrast_normal'),
+            ('tap_target', {'width': '10px', 'height': '10px', 'min-width': '0', 'min-height': '0',
+                            'padding': '0', 'border': '0', 'box-sizing': 'border-box'}, 'tap_target_size'),
+        ):
+            entry = {'contract': contract, 'scope': scope, 'name': 'intentional-' + contract}
+            if contract == 'contrast':
+                entry.update(normal=4.5, large=4.5)
+            else:
+                entry.update(selector=self.CONTROL_SELECTOR, min=40)
+            try:
+                button.evaluate('(e, props) => Object.entries(props).forEach(([k,v]) => e.style.setProperty(k,v,"important"))', props)
+                result = check(page, entry, touch=False)
+                self.assertEqual(validate(result), 'fail', result)
+                self.assertIn(expected, [c['name'] for c in result['checks'] if not c['ok']], result)
+            finally:
+                button.evaluate('(e, s) => s === null ? e.removeAttribute("style") : e.setAttribute("style", s)', style)
+            restored = check(page, entry, touch=False)
+            self.assertEqual(validate(restored), 'pass', restored)
+
+    def pages(self):
+        return {'ui.html': (ROOT / 'ui.html').read_text(encoding='utf-8'),
+                'states.html': ui.catalog_document(ui.example_data('catalog-states'))}
+
+    def test_every_sample_reads_is_tappable_and_fits_at_320px_in_every_theme(self):
+        from pysaiyanweboo import CANDIDATE_THEMES, THEMES
+        wanted = [(e['id'], e['component'], e['state'], None if e['width'] is None else str(e['width'])) for e in ui.state_samples()]
+        with serve_pages(self.pages()) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for name, anchor, box in (('ui.html', '#parts', '#states'), ('states.html', '', '.ui-catalog')):
+                        for width in (320, 390, 1280):
+                            page = browser.new_page(viewport={'width': width, 'height': 800})
+                            try:
+                                page.goto(f'{origin}/{name}{anchor}')
+                                for theme in (*THEMES, *CANDIDATE_THEMES):
+                                    with self.subTest(page=name, width=width, theme=theme):
+                                        page.evaluate('t => document.body.dataset.uiTheme = t', theme)
+                                        found = page.evaluate(self.LAYOUT, {'box': box, 'selector': self.CONTROL_SELECTOR})
+                                        self.assertEqual([(s['id'], s['component'], s['state'], s['uiWidth']) for s in found['samples']], wanted)
+                                        self.assertLessEqual(found['width'], width)
+                                        self.assert_quality(page, box + ' nav', f'{name}/{theme}/nav', found['nav'])
+                                        for sample in found['samples']:
+                                            self.assertEqual(sample['overflow'], 0, sample['id'])
+                                            self.assertLessEqual(sample['frame'], 320 if sample['uiWidth'] else width, sample['id'])
+                                            self.assert_quality(page, '#' + sample['id'], f'{name}/{theme}/{sample["id"]}', sample['direct'], text=True)
+                                        if name == 'ui.html' and width == 320 and theme == THEMES[0]:
+                                            self.assert_quality_faults(page)
+                            finally:
+                                page.close()
+                finally:
+                    browser.close()
+
+    def test_the_narrow_sample_is_exactly_320px_wide_where_there_is_room(self):
+        with serve_pages(self.pages()) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for name, anchor in (('ui.html', '#parts'), ('states.html', '')):
+                        page = browser.new_page(viewport={'width': 1280, 'height': 800})
+                        try:
+                            page.goto(f'{origin}/{name}{anchor}')
+                            widths = page.evaluate('''() => [...document.querySelectorAll('[data-ui-state=narrow] .ui-state-frame')].map(f => Math.round(f.getBoundingClientRect().width))''')
+                            self.assertEqual(widths, [320, 320, 320], name)
+                        finally:
+                            page.close()
                 finally:
                     browser.close()
 
@@ -1129,6 +1243,8 @@ class RunbookBrowserTests(unittest.TestCase):
 
     def test_the_overlay_draws_red_boxes_for_collisions_from_published_css(self):
         """Identical pages can still collide: real CSS overlaps two siblings and the PNG must mark their boxes in red."""
+        from btklib.element_overlay import overlay_collisions
+
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / 'site'
             root.mkdir()
@@ -1140,7 +1256,9 @@ class RunbookBrowserTests(unittest.TestCase):
                     '<section id="first">First</section><section id="second">Second</section></main></body></html>')
             entry, pictures = root / 'index.html', Path(tmp) / 'evidence'
             entry.write_text(html, encoding='utf-8')
-            found = ui.page_overlay(html, entry, site_root=root, widths=(360,), pictures=pictures)
+            with mock.patch('btklib.element_overlay.overlay_collisions', wraps=overlay_collisions) as collisions:
+                found = ui.page_overlay(html, entry, site_root=root, widths=(360,), pictures=pictures)
+                collisions.assert_called_once()
             self.assertEqual(len(found), 1, found)
             self.assertIn('360px 💥 ぶつかる', found[0])
             self.assertIn('section#first', found[0])
@@ -1225,7 +1343,9 @@ class RunbookBrowserTests(unittest.TestCase):
     def test_the_lab_draws_one_display_per_tank_and_one_knob_per_pipe_on_one_grid(self):
         """🐍 pylab without Pyodide (a stand-in Worker answers the module's JSON): 📊 one per item that says what it holds and 🎛 one per
         knob, both on one grid of equal cells. A case with 8 tanks and 13 pipes adds cells on the same columns, and at 360 and 1280 px
-        nothing lies on anything (overlay_frame → overlay_collisions)."""
+        nothing lies on anything (overlay_frame → BTK overlay_collisions)."""
+        from btklib.element_overlay import overlay_collisions
+
         def answer(tanks, pipes):
             return json.dumps({"figures": [], "status": f"{tanks} 槽 · {pipes} 管", "details": "", "focus": "t0", "text": "",
                                "items": [[f"t{i}", f"槽{i}", f"{i * 1.5:g} L"] for i in range(tanks)],
@@ -1270,7 +1390,7 @@ class RunbookBrowserTests(unittest.TestCase):
                             for top in {round(t) for *_, t, _ in row}:
                                 self.assertEqual(len({round(f) for *_, t, f in row if round(t) == top}), 1, (width, top))
                         self.assertGreaterEqual(len(columns), 2)                                       # 📱 two columns even at 360 px
-                        self.assertEqual(ui.overlay_collisions(ui.overlay_frame(page)["groups"]), ([], []), width)   # 💥 nothing lies on anything
+                        self.assertEqual(overlay_collisions(ui.overlay_frame(page)["groups"]), ([], []), width)   # 💥 nothing lies on anything
                         self.assertEqual(errors, [])
                         context.close()
                 finally:
@@ -1391,6 +1511,68 @@ def tick(amount=1):
         self.assertEqual(page.evaluate('typeof Plotly'), 'undefined')
         self.apply_and_tick(page)
         self.assertEqual(requests, {'renderer': 2, 'pyodide': 1})
+        # Reuse this already initialized real renderer/Worker. Grid tracks must
+        # shrink even when the previous SVG has a larger intrinsic width.
+        from btklib.platform_adapter import layout_checkpoint
+
+        figure = page.locator('[data-pylab-figures] > div').first
+        selector = '[data-pylab-figures] > div:first-child'
+        file_selector = '[data-pylab-file]'
+        expect(page.locator(file_selector)).to_be_visible()
+
+        def wait_for_plot_width():
+            page.wait_for_function("""selector => {
+                const el = document.querySelector(selector);
+                const svgs = el?.querySelectorAll('svg.main-svg');
+                return svgs?.length > 0 && [...svgs].every(svg =>
+                    Math.abs(svg.getBoundingClientRect().width -
+                             el.getBoundingClientRect().width) <= 2);
+            }""", arg=selector, timeout=10_000)
+
+        for theme in ('modern', 'github-like'):
+            page.locator('body').evaluate('(el, theme) => el.dataset.uiTheme = theme', theme)
+            self.assertEqual(page.locator('body').evaluate("el => getComputedStyle(el).getPropertyValue('--ui-bg').trim()"),
+                             '#0d1117' if theme == 'modern' else '#ffffff')
+            for width in (1280, 320):
+                with self.subTest(theme=theme, width=width):
+                    page.set_viewport_size({'width': width, 'height': 960})
+                    figure.scroll_into_view_if_needed()
+                    wait_for_plot_width()
+                    receipt = layout_checkpoint(page, [selector], targets=[], duration_ms=100)
+                    self.assertTrue(receipt['ok'], receipt)
+                    self.assertEqual(figure.evaluate('el => el.data[0].y'), [1])
+                    # The native file control can be below the fold. Observe it
+                    # separately after scrolling instead of requiring both boxes
+                    # to fit simultaneously into a 960px-high viewport.
+                    page.locator(file_selector).scroll_into_view_if_needed()
+                    file_receipt = layout_checkpoint(page, [file_selector], targets=[], duration_ms=100)
+                    self.assertTrue(file_receipt['ok'], file_receipt)
+        figure.scroll_into_view_if_needed()
+        # Plotly's responsive configuration listens to window resize, not
+        # arbitrary changes of an element's inline CSS. Exercise that contract
+        # explicitly for both the injected width and its restoration; a stale
+        # SVG from a pending resize must not be mistaken for a CSS failure.
+        original_style = figure.get_attribute('style')
+        figure.evaluate('el => { el.style.minWidth = "200vw"; window.dispatchEvent(new Event("resize")); }')
+        try:
+            wait_for_plot_width()
+            broken = layout_checkpoint(page, [selector], targets=[], duration_ms=100)
+            self.assertTrue(broken['complete'], broken)
+            self.assertIn('horizontal_overflow', broken['failed'], broken)
+            self.assertFalse(broken['ok'], broken)
+        finally:
+            figure.evaluate("""(el, style) => {
+                if (style === null) el.removeAttribute('style');
+                else el.setAttribute('style', style);
+                window.dispatchEvent(new Event('resize'));
+            }""", original_style)
+        wait_for_plot_width()
+        figure.scroll_into_view_if_needed()
+        recovered = layout_checkpoint(page, [selector], targets=[], duration_ms=100)
+        self.assertTrue(recovered['ok'], recovered)
+        self.assertEqual(figure.get_attribute('style'), original_style)
+        self.assertEqual(figure.evaluate('el => el.data[0].y'), [1])
+        self.assertEqual(requests, {'renderer': 2, 'pyodide': 1})
 
     def test_python_boot_failure_retries_on_explicit_apply(self):
         page, requests = self.lab_page('boot')
@@ -1458,10 +1640,11 @@ def view(*args):
                        "knobs": [{"index": 0, "label": "Value", "control": "range",
                                   "min": 0, "max": 1, "step": 0.25, "value": 0.3}]})
 '''
-        page, _ = self.lab_page('load', lab_source=source)
-        page.locator('[data-pylab-text]').fill('valid')
-        page.locator('[data-pylab-load]').click()
-        expect(page.locator('[data-pylab-status]')).to_contain_text('Invalid pylab range knob')
+        # Isolate the off-step response from the independent Python load-error
+        # scenario: start with a valid definition and observe the rejected knob.
+        page, requests = self.lab_page('range', lab_source=source)
+        expect(page.locator('[data-pylab-status]')).to_contain_text('Invalid pylab range knob', timeout=60_000)
+        self.assertEqual(requests['pyodide'], 1)
         expect(page.locator('[data-pylab-knobs] input')).to_have_count(0)
         expect(page.locator('[data-ui-pylab][data-pylab-ready]')).to_have_count(0)
 
@@ -4962,6 +5145,380 @@ class ChatBrowserTests(unittest.TestCase):
                     browser.close()
 
 
+class ChatKeepBrowserTests(unittest.TestCase):
+    """💾 chat_html(keep=True) on a phone (mobile-390x844, touch) and a PC (desktop-1440x900): each message is kept under ui-chat:ID as
+    {who, text, at} ({version: 1, messages}, as the journal keeps its entries) and comes back on a reload; ↓ JSON and ↓ Markdown download
+    exactly what is kept (the Markdown is Python's chat_markdown); 🗑️ twice forgets it; a stored value that cannot be read, storage that
+    refuses to write and storage that is not there at all are each said and never break the chat; a chat without keep stores nothing;
+    nothing moves and nothing spills out of the window."""
+
+    ISO = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z')
+
+    @staticmethod
+    def page_html():
+        parts = ui.component_parts('chat', chat_id='talk', keep=True)
+        answer = ("pswbChat.bindChat(document,{respond:(text,reply)=>text==='/html'?'<p><b>太字</b> の答え</p>':text==='/slow'?new Promise(done=>setTimeout(()=>done('<p>slow answer</p>'),900)):reply.text('echo '+text)});"
+                  "window.saved=()=>localStorage.getItem('ui-chat:talk');")
+        return ui.render_document(trusted_html='<main class="ui-page">' + parts['html'] + ui.chat_html(chat_id='plain') + '</main>'
+                                  + ui.module_script(parts['js'] + answer), title='Chat', css=bundled_css() + parts['css'])
+
+    def open_chat(self, browser, origin, viewport, touch):
+        context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch, accept_downloads=True)
+        page = context.new_page()
+        self.errors = []
+        page.on('pageerror', lambda error: self.errors.append(str(error)))
+        page.goto(origin + '/chat.html')
+        page.wait_for_function("() => document.querySelector('#talk').dataset.chatBound !== undefined && window.saved")
+        return context, page
+
+    def test_a_forgotten_conversation_stays_forgotten_when_a_pending_answer_arrives(self):
+        """🗑️ twice while an answer is still on its way: the answer is dropped, nothing is kept, a reload shows nothing, and the next message is the first"""
+        with serve_pages({'chat.html': self.page_html()}) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    sizes = (('mobile-390x844', {'width': 390, 'height': 844}, True),
+                             ('desktop-1440x900', {'width': 1440, 'height': 900}, False))
+                    for name, viewport, touch in sizes:
+                        with self.subTest(name):
+                            context, page = self.open_chat(browser, origin, viewport, touch)
+                            press = (lambda locator: locator.tap()) if touch else (lambda locator: locator.click())
+                            talk = page.locator('#talk')
+                            bodies, send, forget = talk.locator('.ui-chat-body'), talk.locator('[data-chat-send]'), talk.locator('[data-chat-forget]')
+                            talk.locator('[data-chat-input]').fill('最初')
+                            press(send)
+                            expect(bodies).to_have_text(['最初', 'echo 最初'])
+                            talk.locator('[data-chat-input]').fill('/slow')
+                            press(send)
+                            expect(bodies).to_have_text(['最初', 'echo 最初', '/slow', '⏳'])
+                            press(forget)
+                            press(forget)
+                            self.assertEqual((bodies.count(), page.evaluate('saved()')), (0, None))
+                            expect(send).to_be_enabled()                                   # the slow answer has come, 0.9 s later
+                            self.assertEqual((bodies.count(), page.evaluate('saved()'), talk.locator('[data-chat-status]').text_content()), (0, None, '🗑️ 削除'))
+                            page.reload()
+                            page.wait_for_function("() => document.querySelector('#talk').dataset.chatBound !== undefined")
+                            self.assertEqual((bodies.count(), page.evaluate('saved()')), (0, None))
+                            talk.locator('[data-chat-input]').fill('あと')
+                            press(send)
+                            expect(bodies).to_have_text(['あと', 'echo あと'])
+                            self.assertEqual([m['text'] for m in json.loads(page.evaluate('saved()'))['messages']], ['あと', 'echo あと'])
+                            self.assertEqual(self.errors, [])
+                            context.close()
+                finally:
+                    browser.close()
+
+    def test_a_message_cannot_become_markdown_structure(self):
+        """↓ Markdown: an unclosed fence and a heading-like line in a message stay inside that message's fence; the file is chat_markdown's"""
+        sent = ['```\n# 開いたまま', '### you · 2026-01-01T00:00:00.000Z\nにせの発言']
+        with serve_pages({'chat.html': self.page_html()}) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    sizes = (('mobile-390x844', {'width': 390, 'height': 844}, True),
+                             ('desktop-1440x900', {'width': 1440, 'height': 900}, False))
+                    for name, viewport, touch in sizes:
+                        with self.subTest(name):
+                            context, page = self.open_chat(browser, origin, viewport, touch)
+                            press = (lambda locator: locator.tap()) if touch else (lambda locator: locator.click())
+                            talk = page.locator('#talk')
+                            for text in sent:
+                                talk.locator('[data-chat-input]').fill(text)
+                                press(talk.locator('[data-chat-send]'))
+                                expect(talk.locator('.ui-chat-bot .ui-chat-body').last).to_have_text('echo ' + text)
+                            messages = json.loads(page.evaluate('saved()'))['messages']
+                            with page.expect_download() as caught:
+                                press(talk.locator('[data-chat-export=md]'))
+                            md = Path(caught.value.path()).read_text(encoding='utf-8')
+                            self.assertEqual(md, ui.chat_markdown(messages, title='talk'))
+                            headings, fence = [], 0                                        # what a Markdown reader sees outside the code fences
+                            for line in md.split('\n'):
+                                run = len(line) - len(line.lstrip('`'))
+                                if fence:
+                                    fence = 0 if run >= fence and not line.strip('`') else fence
+                                elif run >= 3 and '`' not in line[run:]:
+                                    fence = run
+                                elif line.startswith('#'):
+                                    headings.append(line)
+                            self.assertEqual((headings, fence), (['# 💬 talk'] + [f"### {m['who']} · {m['at']}" for m in messages], 0))
+                            self.assertEqual(len(headings), 5)
+                            self.assertEqual(self.errors, [])
+                            context.close()
+                finally:
+                    browser.close()
+
+    def test_the_conversation_comes_back_downloads_and_survives_bad_storage(self):
+        refuse = "Storage.prototype.setItem = function () { throw new DOMException('full', 'QuotaExceededError') };"
+        absent = "Object.defineProperty(window, 'localStorage', {get() { throw new DOMException('denied', 'SecurityError') }});"
+        unread = "Storage.prototype.getItem = function () { throw new DOMException('denied', 'SecurityError') };" + refuse
+        missing = "Object.defineProperty(window, 'localStorage', {get() { return null }});"
+        with serve_pages({'chat.html': self.page_html()}) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    sizes = (('mobile-390x844', {'width': 390, 'height': 844}, True),
+                             ('desktop-1440x900', {'width': 1440, 'height': 900}, False))
+                    for name, viewport, touch in sizes:
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch, accept_downloads=True)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            press = (lambda locator: locator.tap()) if touch else (lambda locator: locator.click())
+                            talk, plain = page.locator('#talk'), page.locator('#plain')
+                            status, bodies = talk.locator('[data-chat-status]'), talk.locator('.ui-chat-body')
+
+                            def open_page():
+                                page.goto(origin + '/chat.html')
+                                page.wait_for_function("() => document.querySelector('#talk').dataset.chatBound !== undefined && window.saved")
+
+                            def say(text, box=None):
+                                box = box or talk                               # the chat of the page open now
+                                box.locator('[data-chat-input]').fill(text)
+                                press(box.locator('[data-chat-send]'))
+
+                            def kept():
+                                return json.loads(page.evaluate('saved()'))
+
+                            # nothing kept yet: an empty log, the downloads shown, no word on the status line
+                            open_page()
+                            expect(talk.locator('[data-chat-io]')).to_be_visible()
+                            expect(plain.locator('[data-chat-io]')).to_have_count(0)
+                            self.assertEqual((bodies.count(), status.text_content(), page.evaluate('saved()')), (0, '', None))
+                            start = page.evaluate('Date.now()')
+                            say('こんにちは')
+                            expect(bodies).to_have_text(['こんにちは', 'echo こんにちは'])
+                            say('/html')
+                            expect(talk.locator('.ui-chat-bot .ui-chat-body b')).to_have_text('太字')
+                            end = page.evaluate('Date.now()')
+                            store = kept()
+                            self.assertEqual(sorted(store), ['messages', 'version'])
+                            self.assertEqual(store['version'], 1)
+                            self.assertEqual([(m['who'], m['text']) for m in store['messages']],
+                                             [('you', 'こんにちは'), ('bot', 'echo こんにちは'), ('you', '/html'), ('bot', '太字 の答え')])
+                            ats = [m['at'] for m in store['messages']]
+                            self.assertTrue(all(self.ISO.fullmatch(at) for at in ats), ats)
+                            times = page.evaluate('ats => ats.map(a => Date.parse(a))', ats)
+                            self.assertEqual(times, sorted(times))
+                            self.assertTrue(start <= times[0] and times[-1] <= end, (start, times, end))
+                            self.assertEqual(talk.locator('.ui-chat-msg').evaluate_all('ns => ns.map(n => n.dataset.chatAt)'), ats)
+                            # a chat without keep keeps nothing
+                            say('ひとりごと', plain)
+                            expect(plain.locator('.ui-chat-body')).to_have_text(['ひとりごと', 'echo ひとりごと'])
+                            self.assertEqual(page.evaluate('Object.keys(localStorage)'), ['ui-chat:talk'])
+                            # a reload brings the conversation back as it was said (the answers as text), with its times
+                            open_page()
+                            expect(bodies).to_have_text(['こんにちは', 'echo こんにちは', '/html', '太字 の答え'])
+                            self.assertEqual(talk.locator('.ui-chat-msg').evaluate_all('ns => ns.map(n => [n.dataset.chatWho, n.dataset.chatAt])'),
+                                             [[m['who'], m['at']] for m in store['messages']])
+                            self.assertEqual(talk.locator('.ui-chat-bot .ui-chat-body b').count(), 0)
+                            self.assertEqual(plain.locator('.ui-chat-msg').count(), 0)
+                            self.assertEqual(status.text_content(), '')
+                            say('つづき')
+                            expect(bodies.last).to_have_text('echo つづき')
+                            store = kept()
+                            self.assertEqual([m['text'] for m in store['messages']][-2:], ['つづき', 'echo つづき'])
+                            # ↓ JSON and ↓ Markdown: what is kept, to the millisecond
+                            with page.expect_download() as caught:
+                                press(talk.locator('[data-chat-export=json]'))
+                            got = caught.value
+                            self.assertEqual(got.suggested_filename, 'talk.json')
+                            data = json.loads(Path(got.path()).read_text(encoding='utf-8'))
+                            self.assertEqual({k: data[k] for k in ('kind', 'id', 'version', 'messages')},
+                                             {'kind': 'ui-chat', 'id': 'talk', 'version': 1, 'messages': store['messages']})
+                            self.assertTrue(self.ISO.fullmatch(data['exported_at']))
+                            self.assertEqual(status.text_content(), '↓ 6')
+                            with page.expect_download() as caught:
+                                press(talk.locator('[data-chat-export=md]'))
+                            got = caught.value
+                            self.assertEqual(got.suggested_filename, 'talk.md')
+                            self.assertEqual(Path(got.path()).read_text(encoding='utf-8'), ui.chat_markdown(store['messages'], title='talk'))
+                            page.wait_for_timeout(1100)                                         # downloadText lets the file's link go after 1 s
+                            # 🗑️ asks once, then forgets: the log, the store and, after a reload, still nothing
+                            forget = talk.locator('[data-chat-forget]')
+                            press(forget)
+                            expect(forget).to_have_text('🗑️?')
+                            self.assertEqual(len(kept()['messages']), 6)
+                            press(forget)
+                            expect(forget).to_have_text('🗑️')
+                            self.assertEqual((bodies.count(), page.evaluate('saved()'), status.text_content()), (0, None, '🗑️ 削除'))
+                            open_page()
+                            self.assertEqual((bodies.count(), status.text_content()), (0, ''))
+                            # a stored value that cannot be read is said, shows nothing, and the next message writes over it
+                            for bad in ('{bad', 'null', '[]', '{"version":2,"messages":[]}', '{"version":1,"messages":{}}', '{"version":1,"messages":[null]}',
+                                        '{"version":1,"messages":[{"who":"you","text":1,"at":"2026-12-10T00:15:00.123Z"}]}',
+                                        '{"version":1,"messages":[{"who":"x","text":"a","at":"2026-12-10T00:15:00.123Z"}]}',
+                                        '{"version":1,"messages":[{"who":"you","text":"a","at":"2026-12-10 00:15"}]}'):
+                                page.evaluate('v => localStorage.setItem("ui-chat:talk", v)', bad)
+                                open_page()
+                                self.assertEqual((bodies.count(), status.text_content()), (0, '⚠️ 保存した会話を読めない（次に話すと上書き）'), bad)
+                                self.assertEqual(page.evaluate('saved()'), bad)
+                            say('やり直し')
+                            expect(bodies).to_have_text(['やり直し', 'echo やり直し'])
+                            self.assertEqual([m['text'] for m in kept()['messages']], ['やり直し', 'echo やり直し'])
+                            # no motion, no overflow, the row reachable
+                            self.assertEqual(page.evaluate('document.getAnimations().length'), 0)
+                            self.assertEqual(page.evaluate("[...document.querySelectorAll('[data-chat-io], [data-chat-io] button')]"
+                                                           ".flatMap(e => { const s = getComputedStyle(e); return [s.transitionDuration, s.animationName] })"
+                                                           ".filter(v => !['0s', 'none'].includes(v))"), [])
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), viewport['width'])
+                            self.assertEqual(errors, [])
+                            context.close()
+                            # storage that refuses to write, and storage that is not there at all: said, and the chat goes on
+                            for script, label in ((refuse, 'full'), (absent, 'absent'), (unread, 'unreadable'), (missing, 'missing')):
+                                context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch, accept_downloads=True)
+                                context.add_init_script(script)
+                                page = context.new_page()
+                                errors = []
+                                page.on('pageerror', lambda error: errors.append(str(error)))
+                                talk = page.locator('#talk')
+                                status, bodies = talk.locator('[data-chat-status]'), talk.locator('.ui-chat-body')
+                                page.goto(origin + '/chat.html')
+                                page.wait_for_function("() => document.querySelector('#talk').dataset.chatBound !== undefined")
+                                self.assertEqual(status.text_content(), '', label)
+                                say('保存できる？')
+                                expect(bodies).to_have_text(['保存できる？', 'echo 保存できる？'])
+                                expect(status).to_have_text('⚠️ ブラウザに保存できない（↓ JSON で残す）')
+                                with page.expect_download() as caught:
+                                    press(talk.locator('[data-chat-export=json]'))
+                                messages = json.loads(Path(caught.value.path()).read_text(encoding='utf-8'))['messages']
+                                self.assertEqual([m['text'] for m in messages], ['保存できる？', 'echo 保存できる？'], label)
+                                self.assertEqual(errors, [], label)
+                                context.close()
+                finally:
+                    browser.close()
+
+
+
+class ChromeChatKeepBrowserTests(unittest.TestCase):
+    """💾 A chat among the header's emoji (a tool of kind ``chat``) with ``keep``: in the shared sheet (modal at the foot on a phone,
+    a column beside the side bar from 960px), on a phone (mobile-390x844, touch) and a PC (desktop-1440x900). The conversation is kept
+    under ui-chat:<chrome id>-chat and comes back on a reload, while the status line still says 💤 and ➤ is still off; ↓ JSON and
+    ↓ Markdown download what is kept; 🗑️ twice forgets it; two pages with one chrome id and different chat ids keep their own conversations; nothing
+    moves and nothing spills out of the window."""
+
+    ISO = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z')
+
+    @staticmethod
+    def page_html(key='tools', chat_id=None):
+        """one page with a chrome of that id; the chats' status starts 💤 🐍 and ➤ off (ready False), as where Python answers in the page"""
+        answer = ("for (const box of document.querySelectorAll('[data-ui-chat]')) pswbChat.bindChat(document, {respond: (text, reply) =>"
+                  " text === '/html' ? '<p><b>太字</b> の答え</p>' : reply.text('echo ' + text)});")
+        built = ui.render_document(trusted_html='<main class="ui-page"><h1>🎞</h1></main>', title='💬', css=ui.bundled_css())
+        for key in (key,):
+            chrome = {'id': key, 'tools': {'💬': {'label': 'チャット', 'label_en': 'Chat', 'slot': 'side', 'chat': {
+                'ready': False, 'status': '💤 🐍 開くと Python（Pyodide）を読み込む', 'keep': True,
+                **({'chat_id': chat_id} if chat_id is not None else {})}}}}
+            built = ui.add_part(built, ui.component_parts('chrome', chrome), at='top', scope='.ui-chrome')
+        return built.replace('</body>', ui.module_script(answer) + '</body>', 1)    # after the chrome's modules
+
+    def test_the_header_chat_keeps_its_conversation_downloads_and_forgets_it(self):
+        chat_of = lambda key: '.ui-chrome[id="tools-chrome"] [data-menu=chat] .ui-chat[id="' + key + '-chat"]'
+        is_open = lambda key: f"document.querySelector('{chat_of(key)}').closest('[data-menu=chat]').open"
+        with serve_pages({'page.html': self.page_html(), 'other.html': self.page_html(chat_id='site-chat')}) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    sizes = (('mobile-390x844', {'width': 390, 'height': 844}, True),
+                             ('desktop-1440x900', {'width': 1440, 'height': 900}, False))
+                    for name, viewport, touch in sizes:
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch, accept_downloads=True)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            press = (lambda locator: locator.tap()) if touch else (lambda locator: locator.click())
+                            chat = page.locator(chat_of('tools'))
+                            bodies, status, send = chat.locator('.ui-chat-body'), chat.locator('[data-chat-status]'), chat.locator('[data-chat-send]')
+
+                            def open_page(name='page'):
+                                page.goto(origin + f'/{name}.html')
+                                page.wait_for_function("() => [...document.querySelectorAll('.ui-chat')].every(c => c.dataset.chatBound !== undefined)")
+
+                            def open_chat(key='tools'):
+                                if not page.evaluate(is_open(key)):
+                                    press(page.locator('.ui-chrome[id="tools-chrome"] [data-menu=chat] > summary'))
+                                page.wait_for_function(is_open(key))
+
+                            def say(text):
+                                chat.locator('[data-chat-input]').fill(text)
+                                press(send)
+
+                            stored = "Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.startsWith('ui-chat:')))"
+                            not_ready = lambda: (status.text_content(), send.is_disabled(), send.text_content())
+
+                            # the key is ui-chat:<chrome id>-chat; 💤 and ➤ off before the page starts its answerer
+                            open_page()
+                            self.assertEqual(page.locator('.ui-chat').evaluate_all('ns => ns.map(n => n.id)'), ['tools-chat'])
+                            open_chat()
+                            self.assertEqual((bodies.count(), not_ready()), (0, ('💤 🐍 開くと Python（Pyodide）を読み込む', True, '⏳')))
+                            page.evaluate("document.querySelector('#tools-chat [data-chat-send]').disabled = false")    # the page's answerer is in: ➤ on
+                            say('こんにちは')
+                            expect(bodies).to_have_text(['こんにちは', 'echo こんにちは'])
+                            say('/html')
+                            expect(chat.locator('.ui-chat-bot .ui-chat-body b')).to_have_text('太字')
+                            saved = json.loads(page.evaluate(stored)['ui-chat:tools-chat'])
+                            self.assertEqual(page.evaluate(f'Object.keys({stored})'), ['ui-chat:tools-chat'])
+                            self.assertEqual([(m['who'], m['text']) for m in saved['messages']],
+                                             [('you', 'こんにちは'), ('bot', 'echo こんにちは'), ('you', '/html'), ('bot', '太字 の答え')])
+                            self.assertTrue(all(self.ISO.fullmatch(m['at']) for m in saved['messages']))
+                            # a reload: the conversation is back before the answerer is (💤, ➤ off), in the sheet once it opens
+                            open_page()
+                            self.assertEqual(not_ready(), ('💤 🐍 開くと Python（Pyodide）を読み込む', True, '⏳'))
+                            expect(bodies).to_have_text(['こんにちは', 'echo こんにちは', '/html', '太字 の答え'])
+                            open_chat()
+                            self.assertEqual(not_ready(), ('💤 🐍 開くと Python（Pyodide）を読み込む', True, '⏳'))
+                            expect(bodies).to_have_text(['こんにちは', 'echo こんにちは', '/html', '太字 の答え'])
+                            io = chat.locator('[data-chat-io]')
+                            expect(io).to_be_visible()
+                            with page.expect_download() as caught:
+                                press(chat.locator('[data-chat-export=json]'))
+                            got = caught.value
+                            self.assertEqual(got.suggested_filename, 'tools-chat.json')
+                            data = json.loads(Path(got.path()).read_text(encoding='utf-8'))
+                            self.assertEqual({k: data[k] for k in ('kind', 'id', 'version', 'messages')},
+                                             {'kind': 'ui-chat', 'id': 'tools-chat', 'version': 1, 'messages': saved['messages']})
+                            with page.expect_download() as caught:
+                                press(chat.locator('[data-chat-export=md]'))
+                            got = caught.value
+                            self.assertEqual(got.suggested_filename, 'tools-chat.md')
+                            self.assertEqual(Path(got.path()).read_text(encoding='utf-8'), ui.chat_markdown(saved['messages'], title='tools-chat'))
+                            # Same chrome, different chat id: the site preferences remain shared, not the conversation.
+                            page.evaluate("localStorage.setItem('ui-chrome:tools-chrome', JSON.stringify({lang:'en',fav:[{href:'/saved/',label:'Saved'}]}))")
+                            open_page('other')
+                            expect(page.locator('[data-ui-chrome]')).to_have_attribute('id', 'tools-chrome')
+                            expect(page.locator('[data-ui-chrome]')).to_have_attribute('lang', 'en')
+                            expect(page.locator('#site-chat .ui-chat-body')).to_have_count(0)
+                            open_chat('site')
+                            other = page.locator(chat_of('site'))
+                            page.evaluate("document.querySelector('#site-chat [data-chat-send]').disabled = false")
+                            other.locator('[data-chat-input]').fill('べつのページ')
+                            press(other.locator('[data-chat-send]'))
+                            expect(other.locator('.ui-chat-body')).to_have_text(['べつのページ', 'echo べつのページ'])
+                            self.assertEqual(sorted(page.evaluate(f'Object.keys({stored})')), ['ui-chat:site-chat', 'ui-chat:tools-chat'])
+                            # 🗑️ twice forgets this page's conversation only
+                            open_page()
+                            open_chat()
+                            forget = chat.locator('[data-chat-forget]')
+                            press(forget)
+                            expect(forget).to_have_text('🗑️?')
+                            press(forget)
+                            self.assertEqual(bodies.count(), 0)
+                            self.assertEqual(sorted(page.evaluate(f'Object.keys({stored})')), ['ui-chat:site-chat'])
+                            self.assertEqual(page.evaluate("JSON.parse(localStorage.getItem('ui-chrome:tools-chrome'))"),
+                                             {'lang': 'en', 'fav': [{'href': '/saved/', 'label': 'Saved'}]})
+                            open_page()
+                            self.assertEqual(bodies.count(), 0)
+                            open_page('other')
+                            expect(page.locator(chat_of('site')).locator('.ui-chat-body')).to_have_text(['べつのページ', 'echo べつのページ'])
+                            self.assertEqual(page.evaluate('document.getAnimations().length'), 0)
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), viewport['width'])
+                            self.assertEqual(errors, [])
+                            context.close()
+                finally:
+                    browser.close()
+
+
 class SiteChromeBrowserTests(unittest.TestCase):
     """🧰 add_back_nav(chrome=True) on a guide page (what --page --repository writes): the board runs its clock, 🫧 follows the pointer,
     ☰ lists the page's own sections, 🚪 leads to the links, and nothing scrolls sideways on a phone. ``PSWB_GIFS`` keeps site-chrome.gif."""
@@ -5015,13 +5572,14 @@ class SiteChromeBrowserTests(unittest.TestCase):
 
     # 🌐 What the test reads: every word the chrome brought (the chrome, 🫧, the door's foot), shown or said (text, option, aria-label,
     # title, placeholder), menus closed or open. A copy hidden from readers (the board's second lap) is the first one again.
+    ADDRESS_TITLE = "(el, attr) => attr === 'title' && el.matches('a[href]') && [el.href, el.getAttribute('href')].includes(el.title)"
     WORDS = """() => [...document.querySelectorAll('.ui-chrome, .ui-door-foot')].flatMap(root => {
-        const out = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        const out = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), addressTitle = (""" + ADDRESS_TITLE + """);
         for (let t; (t = walk.nextNode());) { const p = t.parentElement, s = t.textContent.trim();
             if (s && !p.closest('script,style,[aria-hidden=true]')) out.push({where: p.closest('option') ? 'option' : 'text', s,
                 skip: !!p.closest('[data-clock], [data-lang], [data-ui-theme-switch] option[value]:not([value=""])')}) }
         for (const n of [root, ...root.querySelectorAll('*')]) for (const a of ['aria-label', 'title', 'placeholder'])
-            if (n.getAttribute(a)?.trim()) out.push({where: a, s: n.getAttribute(a).trim(), skip: false});
+            if (n.getAttribute(a)?.trim()) out.push({where: a, s: n.getAttribute(a).trim(), skip: addressTitle(n, a)});
         return out })"""
 
     def test_every_word_the_chrome_brings_follows_every_language(self):
@@ -5103,10 +5661,10 @@ class SiteChromeBrowserTests(unittest.TestCase):
         jp = re.compile(r'[぀-ヿ㐀-鿿]+')
         own = set(jp.findall(json.dumps(spec, ensure_ascii=False) + module.read_text(encoding='utf-8')))
         ends = {name for _, name in CHROME_LANGS}                                                    # 日本語 and 中文 are names
-        SAID = """() => { const out = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        SAID = """() => { const out = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), addressTitle = (""" + self.ADDRESS_TITLE + """);
             for (let t; (t = walk.nextNode());) { const p = t.parentElement; if (!p.closest('script,style,pre,[aria-hidden=true]')) out.push(t.nodeValue) }
             for (const n of document.querySelectorAll('*')) for (const a of ['aria-label','title','placeholder','alt','data-ui-copied','data-ui-copy-failed','data-ui-msg-loaded','data-ui-msg-stale','data-ui-msg-bad'])
-                if (n.hasAttribute(a)) out.push(n.getAttribute(a));
+                if (n.hasAttribute(a) && !addressTitle(n, a)) out.push(n.getAttribute(a));
             return out }"""
         origin = self.enterContext(serve_pages({'index.html': page}))
         try:
@@ -5834,7 +6392,12 @@ class ChromeBrowserTests(unittest.TestCase):
                 '<pre><code class="language-python">def f():\n    return "```"</code></pre><blockquote><p>quoted</p></blockquote>'
                 '<math><mfrac><mi>a</mi><mi>b</mi></mfrac></math><p><img src="pic.png" alt="絵"> <canvas aria-label="図"></canvas></p>'
                 '<details open><summary>More</summary><p>inside</p></details><textarea>typed &lt;here&gt;</textarea>'
-                '<script>document.addEventListener("ui-chrome-action",e=>{document.body.dataset.asked=e.detail.key;document.body.dataset.heard=JSON.stringify(e.detail)})</script></main>')
+                '<p id="io"><label id="wrap">JUnit <input id="junit" type="file" accept=".xml,text/xml" multiple data-chrome-io="🧾 JUnit"></label>'
+                '<label id="for" for="one">One</label><input id="one" type="file" accept=".txt" data-chrome-io="📃 TXT">'
+                '<button id="csv" type="button" disabled data-chrome-io="🧮 CSV">CSV</button></p>'
+                '<script>document.addEventListener("ui-chrome-action",e=>{document.body.dataset.asked=e.detail.key;document.body.dataset.heard=JSON.stringify(e.detail)});'
+                'document.getElementById("junit").addEventListener("change",async e=>{document.body.dataset.files=JSON.stringify(await Promise.all([...e.target.files].map(async f=>[f.name,await f.text()])));'
+                'document.getElementById("csv").disabled=false});document.getElementById("csv").addEventListener("click",()=>{document.body.dataset.pressed="csv"})</script></main>')
         built = ui.render_document(trusted_html=body, title='P / "save"?', css=ui.bundled_css())
         keys, scope, foreign = ['pswb-theme', 'ui-world:village'], 'save-test', 'other-project:draft'
         spec = {'spell': {'scope': scope, 'keys': keys}, 'save': [{'label': '🎼 MIDI', 'key': 'midi'}]}
@@ -5881,11 +6444,11 @@ class ChromeBrowserTests(unittest.TestCase):
                         'inside',
                         'typed <here>')))
                     self.assertNotIn('secret', markdown)
-                    self.assertEqual(ui.save_state(spell, 4096), {'📜': kept, 'scope': scope})           # Python reads the spell in the file
+                    self.assertEqual(ui.save_state(spell, 64), {'📜': kept, 'scope': scope})           # Python reads the spell in the file
                     name, text = save('json')
                     saved = json.loads(text)
                     self.assertEqual((name, saved['schema'], saved['title'], saved['url'], saved['markdown']), ('P save.json', 'pswb-page-save/1', 'P / "save"?', origin + '/top.html', shown))
-                    self.assertEqual((saved['state'], ui.save_state(saved['spell'], 4096)), ({'scope': scope, '📜': kept}, {'📜': kept, 'scope': scope}))
+                    self.assertEqual((saved['state'], ui.save_state(saved['spell'], 64)), ({'scope': scope, '📜': kept}, {'📜': kept, 'scope': scope}))
                     name, html = save('html')
                     self.assertTrue(name == 'P save.html' and html.startswith('<!doctype html>\n<html') and f'<head><base href="{origin}/top.html">' in html)
                     self.assertTrue('<h1>巻物 &amp; <em>Scroll</em></h1>' in html and 'data-menu="save" open' not in html)
@@ -5907,20 +6470,239 @@ class ChromeBrowserTests(unittest.TestCase):
                         ui.gif_targets_from(os.environ['PSWB_GIFS'], ['header-save'])['header-save'].write_bytes(gif)
                     self.assertEqual([url for url in asked if not url.startswith('blob:')], [])       # files made in the page: nothing asked of the network
 
+                    # 📂 💾 the page's own way in and out moved into the header: its controls are out of sight, and the rows work them
+                    self.assertEqual(page.evaluate("[...document.querySelectorAll('.ui-chrome [data-menu=open] input[type=file]')].map(i => [i.closest('label').textContent, i.accept, i.multiple])"),
+                                     [['🧾 JSON', '.json,application/json', False], ['🧾 JUnit', '.xml,text/xml', True], ['📃 TXT', '.txt', False]])
+                    self.assertFalse(page.evaluate("document.querySelector('.ui-chrome [data-menu=open]').hidden"))
+                    self.assertEqual(page.evaluate("['wrap', 'for', 'one', 'csv'].map(id => getComputedStyle(document.getElementById(id)).display)"), ['none'] * 4)
+                    self.assertEqual(page.evaluate("document.querySelectorAll('.ui-chrome [data-menu=save] input[type=file]').length"), 0)
+                    rows = "[...document.querySelectorAll('.ui-chrome [data-menu=save] [data-chrome-io-row] a')].map(a => a.textContent)"
+                    page.click(menu)
+                    page.wait_for_function("document.querySelector('.ui-chrome [data-menu=save]').open")
+                    self.assertEqual(page.evaluate(rows), [])                                           # 🧮 not ready: no row yet
+                    page.click('.ui-chrome [data-menu="open"] > summary')
+                    with page.expect_file_chooser() as chooser:
+                        page.click('.ui-chrome [data-menu="open"] label:has-text("🧾 JUnit")')
+                    self.assertTrue(chooser.value.is_multiple())
+                    chooser.value.set_files([{'name': 'a.xml', 'mimeType': 'text/xml', 'buffer': b'<testsuite name="a"/>'}, {'name': 'b.xml', 'mimeType': 'text/xml', 'buffer': '<testsuite name="巻物"/>'.encode()}])
+                    page.wait_for_function("document.body.dataset.files")                              # the page's own input heard its change
+                    self.assertEqual(json.loads(page.evaluate("document.body.dataset.files")), [['a.xml', '<testsuite name="a"/>'], ['b.xml', '<testsuite name="巻物"/>']])
+                    self.assertFalse(page.evaluate("document.querySelector('.ui-chrome [data-menu=open]').open"))
+                    page.click(menu)                                                                     # 💾 as the page is now: its save became possible
+                    page.wait_for_function(rows + ".length === 1")                                       # (the menu looks again when it opens)
+                    self.assertEqual(page.evaluate(rows), ['🧮 CSV'])
+                    page.click('.ui-chrome [data-menu="save"] [data-chrome-io-row] a')
+                    self.assertEqual(page.evaluate("[document.body.dataset.pressed, document.querySelector('.ui-chrome [data-menu=save]').open]"), ['csv', False])
+                    # 📋 A declared source needs no button or listener in the consumer. Use the current value, not the initial DOM text.
+                    page.context.grant_permissions(['clipboard-read', 'clipboard-write'], origin=origin)
+                    page.evaluate("""() => { document.querySelector('main').insertAdjacentHTML('beforeend',
+                        '<textarea id="copy-source" data-chrome-copy="Markdown">initial</textarea>'
+                        + '<pre data-chrome-copy="JSON">{&quot;a&quot;:1}</pre>'
+                        + '<textarea hidden data-chrome-copy="Hidden">secret</textarea>'
+                        + '<textarea disabled data-chrome-copy="Disabled">disabled</textarea>'
+                        + '<input type="password" data-chrome-copy="Password" value="secret">'); }""")
+                    page.click(menu)
+                    copy_rows = page.locator('.ui-chrome [data-menu="save"] [data-chrome-copy-row]')
+                    expect(copy_rows).to_have_text(['📋 Markdown', '📋 JSON'])
+                    self.assertTrue(page.locator('#copy-source').is_visible())
+                    text = "巻物 <raw>\n  **edited**"
+                    page.evaluate("(text) => { document.getElementById('copy-source').value = text }", text)
+                    copy_rows.nth(0).click()
+                    page.wait_for_function("document.querySelector('[data-save-said]').textContent === '📋 ✅'")
+                    self.assertEqual(page.evaluate('navigator.clipboard.readText()'), text)
+                    copy_rows.nth(1).click()
+                    page.wait_for_function("document.querySelector('[data-save-said]').textContent === '📋 ✅'")
+                    self.assertEqual(page.evaluate('navigator.clipboard.readText()'), '{"a":1}')
+                    page.evaluate("""() => { Object.defineProperty(navigator, 'clipboard', {configurable: true,
+                        value: {writeText: async () => { throw Error('denied') }}}); document.execCommand = () => false; }""")
+                    copy_rows.nth(0).click()
+                    page.wait_for_function("document.querySelector('[data-save-said]').textContent === '📋 ⚠️'")
+                    self.assertEqual(page.input_value('#copy-source'), text)
+                    self.assertEqual([url for url in asked if not url.startswith('blob:')], [])
+                    page.click(menu)
                     take = lambda data: page.set_input_files('.ui-chrome [data-save-load]', {'name': 'save.json', 'mimeType': 'application/json', 'buffer': json.dumps(data).encode()})
                     page.evaluate("keys => keys.forEach(key => localStorage.removeItem(key))", keys)
                     for wrong in ({**saved, 'schema': 'other/1'}, {**saved, 'state': {'scope': 'elsewhere', '📜': kept}},
                                   {**saved, 'state': {'scope': scope, '📜': {**kept, foreign: 'x'}}}, {**saved, 'state': {'scope': scope, '📜': {'pswb-theme': 1}}}, 'text'):
                         take(wrong)
-                        page.wait_for_function("document.querySelector('.ui-chrome [data-save-said]').textContent.startsWith('📂 ⚠️')")
+                        page.wait_for_function("document.querySelector('.ui-chrome [data-open-said]').textContent.startsWith('📂 ⚠️')")
                         self.assertEqual(page.evaluate(stored), {foreign: 'foreign draft'})             # refused whole: nothing written
-                        page.evaluate("document.querySelector('.ui-chrome [data-save-said]').textContent = ''")
+                        page.evaluate("document.querySelector('.ui-chrome [data-open-said]').textContent = ''")
                     with page.expect_navigation():
                         take(saved)                                                                      # 📂 its own save: back, then the page starts again
                     page.wait_for_selector('.ui-chrome[data-js]')
                     self.assertEqual(page.evaluate(stored), {**kept, foreign: 'foreign draft'})
                     self.assertEqual(page.evaluate("document.body.dataset.uiTheme"), 'green')
                     self.assertEqual(errors, [])
+                finally:
+                    browser.close()
+
+    def test_artifact_formats_switch_without_site_snapshot_or_spell_payload(self):
+        views = {
+            "image": '<main>Image</main>' + ui.chrome_rows_script({"page_formats": [],
+                "open": [{"label": "Clipboard", "key": "clipboard", "native": True}],
+                "save": [{"label": "Base64", "key": "base64", "native": True}, {"label": "Deck JSON", "key": "json", "native": True}]}),
+            "document": '<main>Document</main>' + ui.chrome_rows_script({"page_formats": ["markdown"],
+                "save": [{"label": "Word", "key": "docx"}]}),
+            "file": '<main><label>TXT<input id="artifact-file" type="file" data-chrome-io="TXT" accept=".txt"></label></main>',
+            "empty": '<main><input type="file" data-chrome-io="Disabled" disabled></main>',
+        }
+        body = "".join(f'<section id="{name}" hidden>{page}</section>' for name, page in views.items())
+        body += """<script>
+function show(name){for(const section of document.querySelectorAll('section'))section.hidden=section.id!==name;
+ document.dispatchEvent(new CustomEvent('ui-chrome-view',{detail:{name,root:document.getElementById(name)}}))}
+document.addEventListener('ui-chrome-action',e=>{window.heard=e.detail});
+</script>"""
+        built = ui.render_document(trusted_html=body, title="Artifacts", css=ui.bundled_css())
+        spec = ui.chrome_hosting({"page_formats": [], "spell": {"scope": "test", "keys": ["secret-settings"]}}, views=views)
+        built = ui.add_part(built, ui.component_parts("chrome", spec), at="top", scope=".ui-chrome")
+        with serve_pages({"screen.html": built}) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for width in (320, 1280):
+                        page = browser.new_page(viewport={"width": width, "height": 848})
+                        page.goto(origin + "/screen.html")
+                        page.wait_for_selector(".ui-chrome[data-js]")
+                        page.evaluate("localStorage.setItem('secret-settings','must not export');show('image')")
+                        page.click('.ui-chrome [data-menu="open"] > summary')
+                        page.click('.ui-chrome [data-chrome-action="clipboard"]')
+                        self.assertEqual(page.evaluate("heard.key"), "clipboard")
+                        page.click('.ui-chrome [data-menu="save"] > summary')
+                        self.assertEqual(page.locator('.ui-chrome [data-save]:visible').count(), 0)
+                        page.click('.ui-chrome [data-chrome-action="base64"]')
+                        self.assertEqual(sorted(page.evaluate("Object.keys(heard)")), ["key", "saved", "title"])
+                        page.evaluate("show('document')")
+                        self.assertFalse(page.locator('.ui-chrome [data-menu="open"]').is_visible())
+                        page.click('.ui-chrome [data-menu="save"] > summary')
+                        self.assertEqual(page.locator('.ui-chrome [data-save]:visible').evaluate_all("rows=>rows.map(a=>a.dataset.save)"), ["markdown"])
+                        self.assertEqual(page.locator('.ui-chrome [data-chrome-action="base64"]').count(), 0)
+                        page.click('.ui-chrome [data-chrome-action="docx"]')
+                        page.wait_for_function("heard.key === 'docx'")
+                        self.assertNotIn("must not export", page.evaluate("JSON.stringify(heard)"))
+                        self.assertNotIn("secret-settings", page.evaluate("JSON.stringify(heard)"))
+                        page.evaluate("show('file')")
+                        opening = page.locator('.ui-chrome [data-menu="open"]')
+                        self.assertTrue(opening.is_visible())
+                        self.assertFalse(page.locator('.ui-chrome [data-menu="save"]').is_visible())
+                        opening.locator(':scope > summary').click()
+                        self.assertTrue(opening.locator('label.ui-chrome-load').is_visible())
+                        self.assertFalse(opening.locator('input[type=file]').is_visible())
+                        with page.expect_file_chooser() as chooser:
+                            opening.locator('label.ui-chrome-load').click()
+                        chooser.value.set_files([{"name": "probe.txt", "mimeType": "text/plain", "buffer": b"declared artifact"}])
+                        self.assertEqual(page.locator('#artifact-file').evaluate("async e => await e.files[0].text()"), "declared artifact")
+                        page.evaluate("show('empty')")
+                        self.assertFalse(opening.is_visible())
+                        self.assertFalse(page.locator('.ui-chrome [data-menu="save"]').is_visible())
+                        self.assertEqual(page.locator('[data-spell-config]').count(), 1)
+                        page.close()
+                finally:
+                    browser.close()
+
+
+    def test_artifact_spell_menus_follow_the_view_and_restore_only_its_owner(self):
+        import pysaiyanweboo as ui
+
+        world = {"scope": "adventure", "keys": ["hero", "world"]}
+        song = {"scope": "song", "keys": ["song-draft"]}
+        settings = {"scope": "settings", "keys": ["theme-test"]}
+        views = {
+            "world": "<main>World</main>" + ui.chrome_rows_script({"page_formats": [], "artifact_spell": world}),
+            "song": "<main>Song</main>" + ui.chrome_rows_script({"page_formats": [], "artifact_spell": song}),
+            "empty": "<main>Empty</main>",
+        }
+        body = "".join(f'<section id="{name}" hidden>{markup}</section>' for name, markup in views.items())
+        body += """<script>
+function show(name){for(const section of document.querySelectorAll('section'))section.hidden=section.id!==name;
+ document.dispatchEvent(new CustomEvent('ui-chrome-view',{detail:{name,root:document.getElementById(name)}}))}
+</script>"""
+        built = ui.render_document(trusted_html=body, title="Artifacts", css=ui.bundled_css())
+        spec = ui.chrome_hosting({"page_formats": [], "spell": settings}, views=views)
+        built = ui.add_part(built, ui.component_parts("chrome", spec), at="top", scope=".ui-chrome")
+        with serve_pages({"screen.html": built}) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for width in (320, 1280):
+                        for theme in ("light", "dark"):
+                            with self.subTest(width=width, theme=theme):
+                                page = browser.new_page(viewport={"width": width, "height": 848}, color_scheme=theme)
+                                page.goto(origin + "/screen.html")
+                                page.wait_for_selector(".ui-chrome[data-js]")
+                                page.evaluate("""() => {for(const [key,value] of Object.entries({
+                                  hero:'hero-original',world:'world-original','song-draft':'song-original','theme-test':'theme-original'}))
+                                  localStorage.setItem(key,value);show('world')}""")
+                                save = page.locator('.ui-chrome [data-menu="save"]')
+                                opening = page.locator('.ui-chrome [data-menu="open"]')
+                                save.locator(':scope > summary').click()
+                                panel = save.locator('[data-artifact-spell]')
+                                panel.locator('summary').click()
+                                expect(panel.locator('[data-spell-kinds]')).to_have_value("64")
+                                panel.locator('[data-spell-kinds]').select_option("kana")
+                                panel.locator('[data-spell="write"]').click()
+                                expect(panel.locator('[data-spell-said]')).to_have_text('📜 2')
+                                spell = panel.locator('[data-spell-text]').input_value()
+                                self.assertEqual(ui.save_state(spell, "kana"), {
+                                    "scope": "adventure", "📜": {"hero": "hero-original", "world": "world-original"}})
+                                page.evaluate("show('song')")
+                                self.assertEqual(save.locator('[data-artifact-spell]').count(), 1)
+                                if not opening.evaluate("el => el.open"):
+                                    opening.locator(':scope > summary').click()
+                                panel = opening.locator('[data-artifact-spell]')
+                                panel.locator('summary').click()
+                                panel.locator('[data-spell-text]').fill(spell)
+                                panel.locator('[data-spell="cast"]').click()
+                                expect(panel.locator('[data-spell-said]')).to_contain_text('⚠️')
+                                self.assertEqual(page.evaluate("localStorage.getItem('song-draft')"), "song-original")
+                                page.evaluate("show('empty')")
+                                self.assertFalse(save.is_visible())
+                                self.assertFalse(opening.is_visible())
+                                self.assertEqual(page.locator('[data-artifact-spell]').count(), 0)
+                                self.assertEqual(page.locator('[data-menu="settings"] [data-spell-config]').count(), 1)
+                                page.evaluate("show('world');localStorage.setItem('hero','hero-changed')")
+                                opening.locator(':scope > summary').click()
+                                panel = opening.locator('[data-artifact-spell]')
+                                panel.locator('summary').click()
+                                forged = ui.save_text({"scope": "adventure", "📜": {"hero": "bad", "song-draft": "bad"}}, 64)
+                                panel.locator('[data-spell-text]').fill(forged)
+                                panel.locator('[data-spell="cast"]').click()
+                                expect(panel.locator('[data-spell-said]')).to_contain_text('⚠️')
+                                self.assertEqual(page.evaluate("localStorage.getItem('hero')"), "hero-changed")
+                                # Switch during decompression, before the restore can commit. This
+                                # exercises the real async boundary without a timed sleep.
+                                delayed = ui.save_text({"scope": "adventure", "📜": {"hero": "stale" * 256}}, 64)
+                                self.assertEqual(ui.spell_bytes(delayed, 64)[0], 1)
+                                panel.locator('[data-spell-text]').fill(delayed)
+                                page.evaluate("""() => {
+                                  const original = Response.prototype.arrayBuffer;
+                                  Response.prototype.arrayBuffer = async function() {
+                                    const bytes = await original.call(this);
+                                    Response.prototype.arrayBuffer = original;
+                                    show('song');
+                                    setTimeout(() => { document.body.dataset.spellRaceSettled = 'yes' }, 0);
+                                    return bytes;
+                                  };
+                                }""")
+                                panel.locator('[data-spell="cast"]').click()
+                                page.wait_for_function("document.body.dataset.spellRaceSettled === 'yes'")
+                                self.assertEqual(page.evaluate("""() => Object.fromEntries(
+                                  ['hero','world','song-draft','theme-test'].map(k=>[k,localStorage.getItem(k)]))"""),
+                                    {"hero": "hero-changed", "world": "world-original",
+                                     "song-draft": "song-original", "theme-test": "theme-original"})
+                                page.evaluate("show('world')")
+                                if not opening.evaluate("el => el.open"):
+                                    opening.locator(':scope > summary').click()
+                                panel = opening.locator('[data-artifact-spell]')
+                                panel.locator('summary').click()
+                                panel.locator('[data-spell-text]').fill(spell)
+                                with page.expect_navigation():
+                                    panel.locator('[data-spell="cast"]').click()
+                                self.assertEqual(page.evaluate("""() => Object.fromEntries(
+                                  ['hero','world','song-draft','theme-test'].map(k=>[k,localStorage.getItem(k)]))"""),
+                                    {"hero": "hero-original", "world": "world-original",
+                                     "song-draft": "song-original", "theme-test": "theme-original"})
+                                page.close()
                 finally:
                     browser.close()
 
@@ -6031,10 +6813,13 @@ class ChromeBrowserTests(unittest.TestCase):
         directory = tempfile.mkdtemp()
         (Path(directory) / 'app').mkdir()
         (Path(directory) / 'a.js').write_text("document.body.dataset.order=(document.body.dataset.order||'')+'src;'", encoding='utf-8')
-        joined = ('<!doctype html><html><head><title>🅰️ A</title></head><body><main><p id="a-text">a</p><section id="deep">deep</section></main>'
+        joined = ('<!doctype html><html><head><title>🅰️ A</title></head><body><main><p id="a-text">a</p><section id="deep">deep</section>'
+                  '<label for="test-notes">Notes</label><textarea id="test-notes"></textarea>'
+                  '<input id="example" placeholder="e.g. C D E" value="F"><input id="upload" type="file">'
+                  '<a id="credit" title="Recording: CC BY 3.0" href="./credits">©</a></main>'
                   '<script src="./a.js"></script><script type="module">document.body.dataset.order+="module;"</script></body></html>')
         app = ('<!doctype html><html><head><title>App</title></head><body><a id="go" href="#part">part</a><section id="part" style="margin-top:2000px">p</section>'
-               '<a id="out" href="../index.html#a">a</a></body></html>')
+               '<a id="out" href="../index.html#a">a</a><input id="test-title" aria-label="Title"></body></html>')
         views = [{'source': 'a.html', 'document': joined, 'about': 'A を見る。'}, {'source': 'app/index.html', 'document': app, 'framed': True, 'title': '🖼️ App'}]
         door = ('<select data-door-select><option value="#">🏠</option><option value="./index.html#a">A</option><option value="./index.html#app">App</option>'
                 '<optgroup label="A"><option value="./index.html#deep">A › deep</option></optgroup></select>'
@@ -6059,6 +6844,16 @@ class ChromeBrowserTests(unittest.TestCase):
                     page.wait_for_function("() => document.body.dataset.order === 'src;module;'")    # ▶️ its scripts, in the page's order
                     self.assertEqual((page.title(), page.input_value('[data-door-select]'), page.evaluate(board)[0]), ('🅰️ A', './index.html#a', 'A を見る。'))
                     self.assertEqual(page.get_attribute('body', 'data-chrome'), 'a')
+                    expect(page.locator('#test-notes')).to_have_attribute('placeholder', 'Notes')
+                    self.assertEqual(page.locator('#test-notes').input_value(), '')
+                    self.assertEqual(page.locator('#upload').get_attribute('placeholder'), None)
+                    self.assertEqual(page.locator('#example').get_attribute('placeholder'), 'e.g. C D E')
+                    self.assertEqual(page.locator('#example').input_value(), 'F')
+                    self.assertEqual(page.locator('#credit').get_attribute('title'), 'Recording: CC BY 3.0')
+                    page.evaluate("document.getElementById('a-text').append(Object.assign(document.createElement('a'), {id:'added-link', href:'/source', textContent:'Reference'}))")
+                    expect(page.locator('#added-link')).to_have_attribute('title', origin + '/source')
+                    page.evaluate("document.getElementById('added-link').href = '/updated'")
+                    expect(page.locator('#added-link')).to_have_attribute('title', origin + '/updated')
                     page.evaluate("location.hash = 'home'")
                     page.evaluate("location.hash = 'deep'")                                        # a #section opens the view that holds it
                     page.wait_for_function("() => !document.getElementById('a').hidden")
@@ -6072,7 +6867,47 @@ class ChromeBrowserTests(unittest.TestCase):
                     self.assertEqual(page.frame_locator('#app iframe').locator('body').evaluate('() => location.hash'), '#part')
                     self.assertEqual(frame.locator('#out').get_attribute('target'), '_top')
                     self.assertEqual(frame.locator('#out').get_attribute('href'), '/#a')
+                    expect(frame.locator('#out')).to_have_attribute('title', origin + '/#a')
+                    expect(frame.locator('#test-title')).to_have_attribute('placeholder', 'Title')
                     self.assertEqual(errors, [])
+                finally:
+                    browser.close()
+
+    def test_joined_view_preserves_nested_frame_csp(self):
+        """A real nested document enforces its policy after the view is mounted."""
+        remote = "https://example.invalid/pswb-csp-probe.svg"
+        policy = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:">'
+        image = f'<img id="probe" src="{remote}" alt="probe">'
+        # Trusted consumer source. The joined-view builder must not strip the
+        # literal meta in the inline module that constructs the preview.
+        source = ('<!doctype html><html><head><title>Nested preview</title></head><body>'
+                  '<iframe id="preview" sandbox="allow-same-origin"></iframe>'
+                  '<iframe id="control" sandbox="allow-same-origin"></iframe>'
+                  '<script type="module">const preview = document.getElementById("preview");'
+                  'preview.srcdoc = ' + "\x60" + '<!doctype html>' + policy + image + "\x60" + ';'
+                  'document.getElementById("control").srcdoc = ' + "\x60" + '<!doctype html>' + image + "\x60" +
+                  ';</script></body></html>')
+        page_html = ui.add_part(ui.render_document(title="Host", trusted_html=""),
+                                ui.component_parts("views", [{"source": "nested.html", "document": source}], at="index.html"))
+        with serve_pages({"index.html": page_html}) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    page = browser.new_page()
+                    asked = []
+                    def respond(route):
+                        asked.append(route.request.url)
+                        route.fulfill(status=200, content_type="image/svg+xml",
+                                      body='<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>')
+                    page.route(remote, respond)
+                    page.goto(origin + "/index.html#nested")
+                    preview = page.frame_locator("#preview")
+                    control = page.frame_locator("#control")
+                    expect(control.locator("#probe")).to_have_js_property("naturalWidth", 1)
+                    self.assertIn("default-src 'none'", preview.locator('meta[http-equiv="Content-Security-Policy"]').get_attribute("content"))
+                    expect(preview.locator("#probe")).to_have_js_property("complete", True)
+                    self.assertEqual(preview.locator("#probe").evaluate("image => image.naturalWidth"), 0)
+                    self.assertEqual(asked, [remote])
                 finally:
                     browser.close()
 
@@ -6136,6 +6971,73 @@ class ChromeBrowserTests(unittest.TestCase):
         if os.environ.get('PSWB_GIFS'):
             ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-view-tabs'])['component-view-tabs'].write_bytes(gif)
 
+    def test_grouped_tabs_switch_the_entire_view_and_its_header_under_one_door_destination(self):
+        source = {
+            "document": "<main><textarea id='draft'>原稿</textarea></main>" + ui.chrome_rows_script(
+                {"page_formats": [], "save": [{"label": "Word", "key": "docx", "native": True}]}),
+            "convert": "<main><p id='converted'>HTML変換</p></main>" + ui.chrome_rows_script(
+                {"page_formats": [], "save": [{"label": "HTML", "key": "html", "native": True}]}),
+            "image": "<main><p id='canvas'>画像</p></main>" + ui.chrome_rows_script(
+                {"page_formats": [], "save": [{"label": "PNG", "key": "png", "native": True}]}),
+            "gif": "<main><p id='animation'>GIF</p></main>" + ui.chrome_rows_script(
+                {"page_formats": [], "save": [{"label": "GIF", "key": "gif", "native": True}]}),
+            "map": "<main><p id='map-content'>地図</p></main>",
+        }
+        views = [{"source": f"#{name}", "name": name, "document": html, "title": name, "framed": name == "gif"}
+                 for name, html in source.items()]
+        door = {"schema": ui.DOOR_SCHEMA, "k": 0, "pages": [
+            {"emoji": "🏠", "label": "Home", "href": "./index.html#home"},
+            {"emoji": "📝", "label": "Document", "href": "./index.html#document"},
+            {"emoji": "🖼️", "label": "Image", "href": "./index.html#image"},
+            {"emoji": "📍", "label": "Map", "href": "./index.html#map"}]}
+        built = ui.render_document(title="Grouped workshops", trusted_html="", css=ui.bundled_css())
+        built = ui.add_part(built, ui.component_parts("door", door, foot=True), scope=".ui-door-foot")
+        built = ui.add_part(built, ui.component_parts("chrome", ui.chrome_hosting({"page_formats": []}, views=source)), at="top")
+        built = ui.add_part(built, ui.component_parts("views", views, at="index.html",
+                            groups=[("document", "convert"), ("image", "gif")]))
+        with serve_pages({"index.html": built}) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for width in (320, 1280):
+                        page = browser.new_page(viewport={"width": width, "height": 848})
+                        errors = []
+                        page.on("pageerror", lambda error: errors.append(str(error)))
+                        page.goto(origin + "/index.html#document")
+                        page.wait_for_selector("#door[data-door_ready]")
+                        page.wait_for_function("globalThis.uiViews?.current === 'document'")
+                        tabs = page.locator('[data-ui-view-group]:visible')
+                        save = page.locator('.ui-chrome [data-menu="save"] [data-chrome-action]')
+                        self.assertEqual(tabs.get_attribute("data-ui-view-group"), "document")
+                        self.assertEqual(save.evaluate_all("rows => rows.map(a=>a.dataset.chromeAction)"), ["docx"])
+                        page.locator("#draft").fill("変更中")
+                        page.locator('[data-ui-nav="convert"]').click()
+                        page.wait_for_function("uiViews.current === 'convert'")
+                        self.assertTrue(page.locator("#converted").is_visible())
+                        self.assertFalse(page.locator("#draft").is_visible())
+                        self.assertEqual(save.evaluate_all("rows => rows.map(a=>a.dataset.chromeAction)"), ["html"])
+                        self.assertEqual(page.input_value("#door-select"), "./index.html#document")
+                        self.assertEqual(page.locator('[data-ui-nav="convert"]').get_attribute("aria-current"), "page")
+                        page.locator('[data-ui-nav="document"]').click()
+                        self.assertEqual(page.locator("#draft").input_value(), "変更中")
+                        page.select_option("#door-select", "./index.html#image")
+                        page.wait_for_function("uiViews.current === 'image'")
+                        self.assertEqual(tabs.get_attribute("data-ui-view-group"), "image")
+                        self.assertEqual(save.evaluate_all("rows => rows.map(a=>a.dataset.chromeAction)"), ["png"])
+                        page.locator('[data-ui-nav="gif"]').click()
+                        page.wait_for_function("uiViews.current === 'gif' && document.querySelector('.ui-chrome [data-chrome-action=gif]')")
+                        self.assertTrue(page.frame_locator("#gif iframe").locator("#animation").is_visible())
+                        self.assertEqual(page.input_value("#door-select"), "./index.html#image")
+                        page.select_option("#door-select", "./index.html#map")
+                        page.wait_for_function("uiViews.current === 'map'")
+                        self.assertEqual(tabs.count(), 0)
+                        self.assertEqual(save.count(), 0)
+                        self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+                        self.assertEqual(errors, [])
+                        page.close()
+                finally:
+                    browser.close()
+
     def test_each_view_of_a_screen_brings_its_rows_and_its_keys_go_to_it(self):
         """🧰 A screen of two views: a panel of its own and a framed app. Each declares its rows (chrome_rows_script); the chrome places
         the shown one's in ⚙️ and ⋯ (chrome_hosting), sends its keys to that view (the frame's document for the app), and hides what
@@ -6194,6 +7096,91 @@ class ChromeBrowserTests(unittest.TestCase):
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
+
+
+class ChromeHelpBrowserTests(unittest.TestCase):
+    def test_help_and_manual_follow_the_view_and_reuse_the_existing_dialogs(self):
+        """Existing BTK server and Chromium; 320/1280 × light/dark. No chat or worker."""
+        def view(key, label):
+            steps = [{"target": f"#{key}-target", "title": label + " ヒント", "text": "操作対象"},
+                     {"target": f"#{key}-target", "title": label + " 次の手順", "text": "確認"}]
+            guide = ui.tour_html(steps, id=key + "-hint", open=False, chrome_help=True)
+            # A tiny image fixture tests the sheet's display boundary, not BTK recording.
+            image = ('<img width="960" height="480" alt="操作手順" src="data:image/gif;base64,'
+                     'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">')
+            manual = ui.sheet_html(image, id=key + "-manual", title=label + " マニュアル",
+                                   open_label="📖 マニュアル", chrome_help=True)
+            return f'<button id="{key}-target">操作</button>' + guide + manual
+
+        body = ('<main class="ui-page"><section id="first">' + view("a", "A") + '</section>'
+                '<section id="second" hidden>' + view("b", "B") + '</section></main>'
+                + ui.module_script(ui.js_source("sheet.js"))
+                + ui.module_script(ui.js_source("coachmark.js")))
+        def page_html(theme, chrome=True):
+            page = ui.render_document(trusted_html=body, title="Help", theme=theme, css=bundled_css())
+            return ui.add_part(page, ui.component_parts("chrome", {}), at="top", scope=".ui-chrome") if chrome else page
+
+        pages = {theme + ".html": page_html(theme) for theme in ("github-like", "terminal")}
+        pages["standalone.html"] = page_html("github-like", chrome=False)
+        with serve_pages(pages) as origin, sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            try:
+                for theme in ("github-like", "terminal"):
+                    for width in (320, 1280):
+                        with browser.new_context(viewport={"width": width, "height": 900}) as context:
+                            page = context.new_page()
+                            errors = []
+                            page.on("pageerror", lambda error: errors.append(str(error)))
+                            page.goto(origin + "/" + theme + ".html")
+                            more = page.locator('[data-ui-chrome] [data-menu="more"] > summary')
+                            hint = page.locator('[data-chrome-help-row="hint"] a')
+                            manual = page.locator('[data-chrome-help-row="manual"] a')
+                            expect(hint).to_have_count(1)
+                            expect(manual).to_have_count(1)
+                            expect(page.locator('#first [data-chrome-help]').first).to_be_hidden()
+                            expect(page.locator("dialog[open]")).to_have_count(0)
+                            more.click()
+                            manual.click()
+                            expect(page.locator("#a-manual")).to_be_visible()
+                            expect(page.locator("#a-manual img")).to_be_visible()
+                            assert page.locator("#a-manual img").evaluate("n => n.complete && n.naturalWidth > 0")
+                            assert page.locator("#a-manual").evaluate("n => n.scrollWidth <= n.clientWidth + 1")
+                            page.keyboard.press("Escape")
+                            expect(page.locator("#a-manual")).not_to_be_visible()
+                            more.click()
+                            hint.click()
+                            expect(page.locator("#a-hint-1")).to_be_visible()
+                            expect(page.locator("#a-hint [data-ui-coach-ring]").first).to_be_visible()
+                            page.locator('#a-hint-1 [value="next"]').click()
+                            expect(page.locator("#a-hint-2")).to_be_visible()
+                            page.evaluate("""() => {
+                                document.getElementById('first').hidden = true;
+                                const root = document.getElementById('second');
+                                root.hidden = false;
+                                document.dispatchEvent(new CustomEvent('ui-chrome-view',{detail:{name:'second',root}}));
+                            }""")
+                            expect(page.locator("dialog[open]")).to_have_count(0)
+                            expect(hint).to_have_count(1)
+                            expect(manual).to_have_count(1)
+                            more.click()
+                            hint.click()
+                            expect(page.locator("#b-hint-1")).to_be_visible()
+                            page.keyboard.press("Escape")
+                            more.click()
+                            manual.click()
+                            expect(page.locator("#b-manual")).to_be_visible()
+                            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+                            assert not errors, errors
+                with browser.new_context(viewport={"width": 320, "height": 900}) as context:
+                    page = context.new_page()
+                    page.goto(origin + "/standalone.html")
+                    page.locator('#first [data-chrome-help="hint"]').click()
+                    expect(page.locator("#a-hint-1")).to_be_visible()
+                    page.keyboard.press("Escape")
+                    page.locator('#first [data-chrome-help="manual"]').click()
+                    expect(page.locator("#a-manual")).to_be_visible()
+            finally:
+                browser.close()
 
 
 class BubbleBrowserTests(unittest.TestCase):
@@ -8294,7 +9281,7 @@ class PlaygroundBrowserTests(PageCase):
 
 
 class ReportBrowserTests(PageCase):
-    """The test report in a real browser: SHA-256, the Flutter tally and conversion, JUnit reading and the failure history equal Python's on seeded fuzz, and the page works."""
+    """The JUnit report in a real browser: SHA-256, JUnit reading and failure history equal Python's on seeded fuzz, and the page works."""
 
     def setUp(self):
         from pysaiyanweboo import component_document
@@ -8321,70 +9308,6 @@ class ReportBrowserTests(PageCase):
         self.assertEqual(got, [hashlib.sha256(s.encode()).hexdigest() for s in strings])
         raw = [bytes(rng.randrange(256) for _ in range(n)) for n in (0, 1, 55, 56, 64, 200, 1000)]
         self.assertEqual(page.evaluate("b => b.map(x => pswbReport.sha256Hex(Uint8Array.from(x)))", [list(b) for b in raw]), [hashlib.sha256(b).hexdigest() for b in raw])
-
-    def flutter_streams(self, rng):
-        names = ['ok', 'works', 'loading test/a_test.dart', 'x < y & "z"', 'ünï 😀', 'known gap', 'multi\nline', 'cr\rname', 'tab\tname', '']
-        reasons = [None, 'known: gap', 'XFAIL: later', 'not in this env', '', 5, 'Known:x']
-        streams = []
-        for index in range(900):
-            noisy = index % 3 == 0
-            events, next_id = [], 1
-            for _ in range(rng.randint(0, 9)):
-                kind = rng.random()
-                tid = next_id
-                next_id += 1
-                if kind < 0.1:
-                    events.append({'type': 'suite', 'suite': {'id': rng.randint(0, 2), 'path': rng.choice(['test/a_test.dart', 'test/b_test.dart', '', None, 3])}})
-                    continue
-                start = {'type': 'testStart', 'test': {'id': tid if not noisy or rng.random() > 0.05 else rng.choice([True, 'x', 1.5, None]), 'name': rng.choice(names if noisy else names[:-1]), 'suiteID': rng.randint(0, 2)}}
-                if rng.random() < 0.5:
-                    start['test']['metadata'] = {'skipReason': rng.choice(reasons)}
-                events.append(start)
-                if rng.random() < 0.25:
-                    events.append({'type': 'error', 'testID': tid, 'error': rng.choice(['expected true', 'bad \x1b[31m red', 'a < b & c', 5, None, '']), 'stackTrace': rng.choice(['at x\nat y', '', None, 7])})
-                if not noisy or rng.random() < 0.93:
-                    done = {'type': 'testDone', 'testID': tid, 'result': rng.choice(['success', 'success', 'success', 'failure', 'error'] + (['skipped', 'weird', None] if noisy else []))}
-                    for flag in ('skipped', 'hidden'):
-                        if rng.random() < 0.3:
-                            done[flag] = rng.choice([True, False] + ([1, 'yes', None] if noisy else []))
-                    events.append(done)
-            if not noisy or rng.random() < 0.85:
-                events.append({'type': 'done', 'success': rng.random() < 0.5})
-            if noisy and rng.random() < 0.3:
-                events.insert(rng.randrange(len(events) + 1), rng.choice([{'type': 'testDone', 'testID': 99, 'result': 'success'}, {'type': 'error', 'testID': 99, 'error': 'e'}, 42, 'text', [1], None]))
-            if rng.random() < 0.3:     # ids need not arrive in order: shuffle them consistently
-                ids = list(range(1, next_id))
-                shuffled = ids[:]
-                rng.shuffle(shuffled)
-                mapping = dict(zip(ids, shuffled))
-                for e in events:
-                    if isinstance(e, dict):
-                        if type(e.get('testID')) is int:
-                            e['testID'] = mapping.get(e['testID'], e['testID'])
-                        if isinstance(e.get('test'), dict) and type(e['test'].get('id')) is int:
-                            e['test']['id'] = mapping.get(e['test']['id'], e['test']['id'])
-            lines = [json.dumps(e) for e in events]
-            if noisy and rng.random() < 0.4:
-                lines.insert(rng.randrange(len(lines) + 1), rng.choice(['{broken', '', '   ', 'NaN', '{"type": NaN}', '[]', 'null', '"s"', '{"type":"testDone","testID":1,"result":"success"} trailing']))
-            sep = rng.choice(['\n', '\n', '\r\n', '\r'])
-            streams.append(sep.join(lines))
-        streams += ['', '\n\n', '{"type":"done"}', '﻿{"type":"done"}', json.dumps({'type': 'testStart', 'test': {'id': 1, 'name': 'a b'}}) + '\n' + json.dumps({'type': 'testDone', 'testID': 1, 'result': 'success'}) + '\n{"type":"done"}']
-        return streams
-
-    def test_the_flutter_tally_and_the_conversion_equal_python(self):
-        w = pswb_module()
-        rng = random.Random(20261103)
-        streams = self.flutter_streams(rng)
-        page = self.page()
-        got = page.evaluate(self.JS_TRY + "streams => streams.map(s => [pswbReport.flutterOutcomes(s), tryit(() => pswbReport.flutterMachineJunit(s)), tryit(() => pswbReport.reportRead(s))])", streams)
-        converted = 0
-        for text, (counts, junit, read) in zip(streams, got):
-            self.assertEqual(counts, w.flutter_outcomes(text), text)
-            self.assertEqual(junit, self.attempt(w.flutter_machine_junit, text), text)
-            self.assertEqual(read, self.attempt(w.report_read, text), text)
-            converted += 'ok' in junit
-        self.assertGreater(converted, 300, 'the fuzz must reach the conversion often enough')
-        self.assertGreater(len(streams) - converted, 150, 'and the error branches too')
 
     def junit_documents(self, rng):
         from html import escape
@@ -8542,9 +9465,9 @@ class ReportBrowserTests(PageCase):
         self.assertEqual(page.locator('[data-ui-report]').get_attribute('data-report-state'), 'failing')
         page.locator('[data-report-messages]').check()
         self.assertIn('SECRET_TOKEN', page.locator('[data-report-out]').inner_text())
-        self.assertEqual(page.locator('[data-report-convert]').is_hidden(), True)
+        self.assertEqual(page.locator('[data-report-convert]').count(), 0)
 
-    def test_the_page_compares_with_a_previous_run_and_reads_flutter_events(self):
+    def test_the_page_compares_with_a_previous_run(self):
         page = self.page()
         page.locator('.ui-report-more summary').click()
         page.locator('[data-report-input]').fill(self.JUNIT)
@@ -8554,21 +9477,10 @@ class ReportBrowserTests(PageCase):
         self.assertIn('new=0 recurring=1 resolved=1', out)
         self.assertIn('recurring: tests.A · test_bad (failure) ×1 now, ×1 before', out)
         self.assertIn('resolved: tests.B · gone (error) ×0 now, ×1 before', out)
-        events = '\n'.join(json.dumps(e) for e in [{'type': 'suite', 'suite': {'id': 0, 'path': 't.dart'}}, *flutter_case(1, 0, 'ok'), *flutter_case(2, 0, 'bad', result='failure'), {'type': 'done', 'success': False}])
-        page.locator('[data-report-previous]').fill('')
-        page.locator('[data-report-input]').fill(events)
-        page.locator('[data-report-run]').click()
-        self.assertEqual(page.locator('[data-report-line]').inner_text(), 'passed=1 failed=1 skipped=0 xfailed=0 xpassed=0 error=0 total=2 ok=false')
-        self.assertTrue(page.locator('[data-report-convert]').is_visible())
-        self.assertIn('bad', page.locator('[data-report-out]').inner_text())
-        page.locator('[data-report-input]').fill('\n'.join(events.splitlines()[:3]))
-        page.locator('[data-report-run]').click()
-        self.assertIn('Not converted to JUnit: incomplete Flutter machine report', page.locator('[data-report-out]').inner_text())
-        self.assertTrue(page.locator('[data-report-convert]').is_hidden())
 
     def test_the_page_refuses_what_it_cannot_read_and_says_why(self):
         page = self.page()
-        for text, message in (('plain words', 'Paste JUnit XML'), ('<testsuite/>', 'JUnit report contains no testcases'), ('<!DOCTYPE a [<!ENTITY b "c">]><testsuite/>', 'DTD and entity declarations are unsupported'),
+        for text, message in (('plain words', 'missing or malformed JUnit XML'), ('<testsuite/>', 'JUnit report contains no testcases'), ('<!DOCTYPE a [<!ENTITY b "c">]><testsuite/>', 'DTD and entity declarations are unsupported'),
                               ('<testsuite><testcase/></testsuite>', 'testcase without name'), ('<broken', 'malformed JUnit XML')):
             page.locator('[data-report-input]').fill(text)
             page.locator('[data-report-run]').click()
@@ -8576,10 +9488,21 @@ class ReportBrowserTests(PageCase):
             self.assertEqual(page.locator('[data-ui-report]').get_attribute('data-report-state'), 'error')
             self.assertEqual(page.locator('[data-report-line]').inner_text(), '')
         page.locator('.ui-report-more summary').click()
-        page.locator('[data-report-input]').fill('{"type":"done"}')
-        page.locator('[data-report-previous]').fill('<testsuite><testcase name="a"/></testsuite>')
+        events = '\n'.join(json.dumps(event) for event in [
+            {'type': 'testStart', 'test': {'id': 1, 'name': 'ok'}},
+            {'type': 'testDone', 'testID': 1, 'result': 'success'},
+            {'type': 'done', 'success': True},
+        ])
+        page.locator('[data-report-input]').fill(events)
         page.locator('[data-report-run]').click()
-        self.assertIn('needs JUnit XML for both', page.locator('[data-report-status]').inner_text())
+        self.assertEqual(page.locator('[data-ui-report]').get_attribute('data-report-state'), 'error')
+        self.assertEqual(page.locator('[data-report-line]').inner_text(), '')
+        self.assertEqual(page.locator('[data-report-input]').input_value(), events)
+        page.locator('[data-report-input]').fill(self.JUNIT)
+        page.locator('[data-report-previous]').fill(events)
+        page.locator('[data-report-run]').click()
+        self.assertEqual(page.locator('[data-ui-report]').get_attribute('data-report-state'), 'error')
+        self.assertEqual(page.locator('[data-report-line]').inner_text(), '')
 
     def test_a_file_can_be_chosen_and_an_oversized_one_is_refused(self):
         page = self.page()

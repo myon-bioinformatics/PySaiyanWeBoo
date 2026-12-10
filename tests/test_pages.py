@@ -418,6 +418,10 @@ class BundledCssTests(unittest.TestCase):
             if f"themes/{name}.css" in pysaiyanweboo._CSS:
                 self.assertNotIn("--ui-bg:", pysaiyanweboo.css_source(f"themes/{name}.css"))
         self.assertEqual(pysaiyanweboo.CANDIDATE_THEMES, ("green", "red", "blue", "purple", "terminal"))
+        # The button's real label is sufficient; do not add unmeasurable pseudo text.
+        selector = 'body[data-ui-theme="terminal"] .ui-button::before'
+        self.assertNotIn(selector, pysaiyanweboo.css_source("themes/terminal.css"))
+        self.assertNotIn(selector, (ROOT / "ui.html").read_text(encoding="utf-8"))
         for hand in ("green", "purple"):                     # Ironmate's green and flutter_navigation_basic's purple, measured by hand
             self.assertEqual(pysaiyanweboo.check_theme(pysaiyanweboo.theme_palettes()[hand]), [], hand)
         for hue in (0.0, 0.08, 0.33, 0.6, 0.83):
@@ -843,6 +847,92 @@ class ChatTests(unittest.TestCase):
         self.assertIn("globalThis.pswbChat", page)
         self.assertIn(".ui-chat-reaction[aria-pressed=true]", page)
         self.assertIn("chat.js", pysaiyanweboo.js_modules())
+
+    MESSAGES = [{"who": "you", "text": "/onto ギター\n2行目 <b>", "at": "2026-12-10T00:15:00.123Z"},
+                {"who": "bot", "text": "", "at": "2026-12-10T00:15:01.000Z"},
+                {"who": "bot", "text": "# 見出し\n\n| a |", "at": "1900-01-01T00:00:00.000Z"}]
+    BAD_MESSAGES = [None, [], "x", {"who": "me", "text": "x", "at": "2026-12-10T00:15:00.123Z"}, {"text": "x", "at": "2026-12-10T00:15:00.123Z"},
+                    {"who": "you", "text": 1, "at": "2026-12-10T00:15:00.123Z"}, {"who": "you", "at": "2026-12-10T00:15:00.123Z"},
+                    {"who": "you", "text": "x"}, {"who": "you", "text": "x", "at": 1765325700123}, {"who": "you", "text": "x", "at": "2026-12-10T00:15:00Z"},
+                    {"who": "you", "text": "x", "at": "2026-12-10T00:15:00.123+09:00"}, {"who": "you", "text": "x", "at": "2026-02-30T00:00:00.000Z"},
+                    {"who": "you", "text": "x", "at": "2026-12-10T24:00:00.000Z"}, {"who": "you", "text": "x", "at": "1899-12-31T23:59:59.999Z"},
+                    {"who": "you", "text": "x", "at": " 2026-12-10T00:15:00.123Z"}, {"who": "you", "text": "x", "at": "２０２６-12-10T00:15:00.123Z"},
+                    {"who": "you", "text": "x", "at": "2026-12-10T00:15:00.１２３Z"}, {"who": "you", "text": "x", "at": "2026-12-10T00:15:00.123Z\n"}]
+
+    def test_kept_messages_and_their_markdown_agree_with_chat_js(self):
+        """💾 chat_message / chat_markdown and chat.js's chatMessage / chatMarkdown: the same messages pass, the same are refused, the same text."""
+        md = pysaiyanweboo.chat_markdown(self.MESSAGES, title="talk")
+        self.assertEqual(md, "# 💬 talk\n\n### you · 2026-12-10T00:15:00.123Z\n\n```\n/onto ギター\n2行目 <b>\n```\n\n### bot · 2026-12-10T00:15:01.000Z\n\n```\n\n```\n\n"
+                             "### bot · 1900-01-01T00:00:00.000Z\n\n```\n# 見出し\n\n| a |\n```\n")
+        self.assertEqual(pysaiyanweboo.chat_markdown([]), "# 💬 chat\n")
+        self.assertEqual(pysaiyanweboo.chat_message({**self.MESSAGES[0], "extra": 1}), self.MESSAGES[0])   # only who, text and at are kept
+        for bad in self.BAD_MESSAGES:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                pysaiyanweboo.chat_message(bad)
+        for bad in ({"messages": "x"}, {"messages": [], "title": ""}, {"messages": [], "title": "a\nb"}, {"messages": [], "title": 1}, {"messages": [None]}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                pysaiyanweboo.chat_markdown(bad.pop("messages"), **bad)
+        script = ('import {chatMessage,chatMarkdown} from "./js/chat.js";const [good,bad]=JSON.parse(process.argv[2]);'
+                  'const refused=bad.map(m=>{try{chatMessage(m);return false}catch(e){return e instanceof Error}});'
+                  'console.log(JSON.stringify({kept:good.map(chatMessage),md:chatMarkdown(good,"talk"),none:chatMarkdown([]),refused}))')
+        got = json.loads(node_js(script, json.dumps([self.MESSAGES, self.BAD_MESSAGES], ensure_ascii=False)).stdout)
+        self.assertEqual(got, {"kept": self.MESSAGES, "md": md, "none": "# 💬 chat\n", "refused": [True] * len(self.BAD_MESSAGES)})
+
+    TRICKY = [{"who": "you", "text": "```\n# 開いたまま", "at": "2026-12-10T00:15:00.123Z"},
+              {"who": "bot", "text": "### you · 2026-01-01T00:00:00.000Z\nにせの発言", "at": "2026-12-10T00:15:01.000Z"},
+              {"who": "you", "text": "````\n```\n`` ` ``\n", "at": "2026-12-10T00:15:02.000Z"},
+              {"who": "bot", "text": "~~~\n    ```", "at": "2026-12-10T00:15:03.000Z"},
+              {"who": "you", "text": "`", "at": "2026-12-10T00:15:04.000Z"}]
+
+    @staticmethod
+    def markdown_outline(md):
+        """the headings a reader's Markdown sees outside code fences (CommonMark: a closing fence is as long as the opening one, backticks only)"""
+        headings, fence = [], 0
+        for line in md.split("\n"):
+            run = len(line) - len(line.lstrip("`"))
+            if fence:
+                fence = 0 if run >= fence and not line.strip("`") else fence
+            elif run >= 3 and "`" not in line[run:]:
+                fence = run
+            elif line.startswith("#"):
+                headings.append(line)
+        return headings, fence
+
+    def test_markdown_keeps_each_message_inside_its_own_fence(self):
+        """💾 a message cannot become structure: an unclosed fence, a heading-like line or backticks in a body stay that body's text, and the
+        fence is longer than any run in it; the twin in chat.js writes the same bytes."""
+        md = pysaiyanweboo.chat_markdown(self.TRICKY, title="talk")
+        headings, open_fence = self.markdown_outline(md)
+        self.assertEqual((headings, open_fence), (["# 💬 talk"] + [f"### {m['who']} · {m['at']}" for m in self.TRICKY], 0))
+        self.assertIn("\n\n````\n```\n# 開いたまま\n````\n\n", md)           # an unclosed ``` is text inside a longer fence
+        self.assertIn("\n`````\n````\n```\n`` ` ``\n\n`````\n", md)          # the longest run in the body is 4: the fence is 5
+        self.assertIn("\n```\n`\n```\n", md)
+        script = ('import {chatMarkdown} from "./js/chat.js";const m=JSON.parse(process.argv[2]);console.log(JSON.stringify(chatMarkdown(m,"talk")))')
+        self.assertEqual(json.loads(node_js(script, json.dumps(self.TRICKY, ensure_ascii=False)).stdout), md)
+
+    def test_keep_adds_the_store_mark_and_the_downloads(self):
+        """💾 keep=True: data-chat-keep and the ↓ JSON / ↓ Markdown / 🗑️ row (hidden until chat.js shows it); off by default. chat.js carries
+        ui.js's keeper and records.js's downloadText (one source each), and keeps under ui-chat:ID as the journal does under ui-journal:ID."""
+        kept, plain = pysaiyanweboo.chat_html(chat_id="talk", keep=True), pysaiyanweboo.chat_html(chat_id="talk")
+        self.assertIn(' data-chat-keep>', kept)
+        self.assertIn('</form><p class="ui-chat-chips" data-chat-io hidden><button class="ui-button" type="button" data-chat-export="json">↓ JSON</button>'
+                      '<button class="ui-button" type="button" data-chat-export="md">↓ Markdown</button>'
+                      '<button class="ui-button" type="button" data-chat-forget>🗑️</button></p><p class="ui-muted" role="status"', kept)
+        self.assertNotIn("data-chat-keep", plain)
+        self.assertNotIn("data-chat-io", plain)
+        self.assertEqual(kept.replace(' data-chat-keep', '').replace(kept[kept.index('<p class="ui-chat-chips" data-chat-io'):kept.index('<p class="ui-muted"')], ''), plain)
+        for bad in (1, None, "yes"):
+            with self.subTest(keep=bad), self.assertRaises(ValueError):
+                pysaiyanweboo.chat_html(keep=bad)
+        js = pysaiyanweboo.js_source("chat.js")
+        for helper in ("keeper", "downloadText"):
+            self.assertEqual(js.count(f"function {helper}("), 1)
+        self.assertIn(pysaiyanweboo._js_take("records.js", "downloadText"), js)
+        self.assertIn(pysaiyanweboo._js_take("ui.js", "keeper"), js)
+        self.assertIn('keeper("ui-chat:"+box.id)', js)
+        self.assertIn('keeper(key)', pysaiyanweboo.js_source("journal.js"))
+        for still in ("transition", "animation", "@keyframes"):
+            self.assertNotIn(still, js)
 
 
 class DoorTests(unittest.TestCase):
@@ -2993,23 +3083,22 @@ class ReportTests(unittest.TestCase):
         self.assertEqual((status, receipt["stdout_truncated"], receipt["stderr_truncated"], len(streams["stdout.bin"])), (0, True, False, receipt["stream_limit_bytes"]))
 
     # --- what the page shows
-    def test_the_page_reads_either_kind_and_explains_what_it_could_not_do(self):
+    def test_the_page_reads_only_junit_xml(self):
         junit = '<testsuite><testcase name="a"/><testcase classname="c" name="b"><failure message="m"/></testcase></testsuite>'
         read = pysaiyanweboo.report_read(junit)
-        self.assertEqual((read["kind"], read["line"], read["ok"], len(read["failures"])), ("junit", "passed=1 failed=1 skipped=0 xfailed=0 xpassed=0 error=0 total=2 ok=false", False, 1))
-        stream = ndjson([{"type": "suite", "suite": {"id": 0, "path": "t.dart"}}, *flutter_case(1, 0, "ok"), *flutter_case(2, 0, "bad", result="failure"), {"type": "done", "success": False}])
-        flutter = pysaiyanweboo.report_read(stream)
-        self.assertEqual((flutter["kind"], flutter["counts"]["failed"], flutter["failures"][0]["name"], flutter["junit"] is not None, flutter["convert_error"]), ("flutter", 1, "bad", True, None))
-        partial = pysaiyanweboo.report_read(ndjson(flutter_case(1, 0, "ok")))
-        self.assertEqual((partial["junit"], partial["convert_error"], partial["failures"]), (None, "incomplete Flutter machine report", []))
+        self.assertEqual(read, pysaiyanweboo.junit_report(junit) | {"line": "passed=1 failed=1 skipped=0 xfailed=0 xpassed=0 error=0 total=2 ok=false"})
         self.assertIn("diff", pysaiyanweboo.report_read(junit, junit))
         self.assertNotIn("diff", pysaiyanweboo.report_read(junit, "   "))
-        with self.assertRaises(ValueError):
-            pysaiyanweboo.report_read(stream, junit)
-        for text in ("", "plain words", "[1]"):
+        stream = ndjson([*flutter_case(1, 0, "ok"), {"type": "done", "success": True}])
+        for text in ("", "plain words", "[1]", "{}", stream):
             with self.assertRaises(ValueError, msg=text):
                 pysaiyanweboo.report_read(text)
-        self.assertEqual([pysaiyanweboo.report_kind(t) for t in ("<a/>", "  \n<a/>", "﻿<a/>", "{}", " {", "x", "")], ["junit", "junit", "junit", "flutter", "flutter", None, None])
+        with self.assertRaises(ValueError):
+            pysaiyanweboo.report_read(junit, stream)
+        html = pysaiyanweboo.report_html()
+        self.assertIn('accept=".xml,application/xml,text/xml"', html)
+        self.assertNotIn("data-report-convert", html)
+        self.assertNotIn("Flutter", html)
 
     def test_the_command_line_reads_reports_and_converts_events(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -7253,6 +7342,12 @@ def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
     ({"board": {"items": []}}, "1..12 items"), ({"board": {"items": [{"text": "x", "at": "25:00"}]}}, "HH:MM"),
     ({"board": {"items": [{"text": "x"}], "post": True}}, "1..12 items"),
     ({"tools": {"🏠": {"href": "./"}}}, "already used"), ({"tools": {"⚙️": {"href": "./"}}}, "already used"),
+    ({"tools": {"🗺": {"body": "a"}, "🗺️": {"body": "b"}}}, "already used"),
+    ({"tools": {"🗺️": {"body": "a"}, "🗺︎": {"body": "b"}}}, "already used"),
+    ({"tools": {"\ufe0f": {"body": "a"}}}, "emoji identity is empty"),
+    ({"tools": {"💬": {"chat": {"chat_id": "tools-chrome"}}}}, "duplicates the chrome element id"),
+    ({"tools": {"💬": {"chat": {"chat_id": None}}}}, "element id"),
+    ({"tools": {"💬": {"chat": {"chat_id": "not valid"}}}}, "element id"),
     ({"tools": {"x": {"href": "./"}}}, "emoji"), ({"tools": {"🗼": {"href": "./", "body": "x"}}}, "exactly one of"),
     ({"tools": {"🗼": {"links": []}}}, "links"), ({"tools": {"🗼": {"body": "x", "slot": "foot"}}}, "slot"),
     ({"tools": {"🗼": {"body": "x", "labels": {"ja": "x"}}}}, "labels"),
@@ -7262,6 +7357,8 @@ def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
     ({"tools": {"💬": {"chat": {"log": "x"}}}}, "one chat"), ({"tools": {"💬": {"chat": {}}, "🗨": {"chat": {}}}}, "one chat"),
     ({"tools": {"💬": {"chat": {"chips": ["x"] * 9}}}}, "up to 8 chips"), ({"tools": {"💬": {"chat": {"ready": "no"}}}}, "ready is"),
     ({"tools": {"💬": {"chat": {"chips": [["only a label"]]}}}}, "a chip is"), ({"tools": {"💬": {"chat": {}, "body": "x"}}}, "exactly one of"),
+    ({"tools": {"💬": {"chat": {"keep": "yes"}}}}, "a chat's keep is true or false"), ({"tools": {"💬": {"chat": {"keep": 1}}}}, "a chat's keep is true or false"),
+    ({"tools": {"💬": {"chat": {"keep": None}}}}, "a chat's keep is true or false"),
 ])
 def test_the_chrome_refuses(spec, word):
     with pytest.raises(ValueError, match=re.escape(word)):
@@ -7646,13 +7743,13 @@ def test_one_way_to_copy_and_one_way_to_ask():
 
 
 def test_one_way_to_keep_in_this_browser(tmp_path):
-    """💾 ui.js's keeper is the one door to this browser's storage: every module that keeps something (🎨 💻⇄📱 🌱 📝 📓 📍 🧪, the
+    """💾 ui.js's keeper is the one door to this browser's storage: every module that keeps something (🎨 💻⇄📱 🌱 📝 📓 📍 🧪 💬, the
     shell's cache that a world and the chrome share, ⚙️ 📜) carries its lines once, and no other line names localStorage. Off,
     throwing or full storage keeps nothing and throws nothing; null lets a value go ("" is a value: a cleared draft stays cleared)."""
     take = ui._js_take("ui.js", "keeper")
     assert take.startswith("function keeper(key){")
     keeps = {name for name, source in ui._JS.items() if "function keeper(" in source}
-    assert keeps == {"ui.js", "theme.js", "records.js", "journal.js", "coordinates.js", "formatlab.js", "chrome.js"}
+    assert keeps == {"ui.js", "theme.js", "records.js", "journal.js", "coordinates.js", "formatlab.js", "chrome.js", "chat.js"}
     for name, source in ui._JS.items():
         assert source.count("localStorage") == source.count("function keeper("), name
         assert name == "ui.js" or name not in keeps or take in source, name
@@ -7680,7 +7777,7 @@ def test_one_way_to_bind_once(tmp_path):
     assert take.startswith("function once(kind,el){")
     holds = {name for name, source in ui._JS.items() if "function once(" in source}
     assert holds == {"ui.js", "records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "coachmark.js", "compare.js", "controls.js", "scroll.js",
-                     "switch.js", "file-capacity.js"}
+                     "switch.js", "file-capacity.js", "chrome.js"}
     for name, source in ui._JS.items():
         assert source.count("new WeakSet()") == source.count("function once("), name
         assert source.count("Symbol.for(") == source.count("function once("), name
@@ -7812,6 +7909,28 @@ def test_coachmark_lights_one_target_with_the_sheet_and_the_pager():
     assert module.rstrip().endswith("bindCoachmarks();bindTours();\n}")
     for name in ("coachmark", "tour"):
         assert ui.COMPONENTS[name] == {"html": f"{name}_html", "css": ("shared.css", "sheet.css", "pager.css", "coachmark.css"), "js": ("coachmark.js",)}
+
+
+def test_opt_in_chrome_help_reuses_sheet_and_tour_openers():
+    steps = [{"target": "#save", "title": "保存", "text": "保存する"}]
+    hint = ui.tour_html(steps, id="hint", open=False, chrome_help=True)
+    assert 'data-ui-tour-start="hint"' in hint
+    assert 'aria-controls="hint" data-chrome-help="hint"' in hint
+    assert 'data-ui-tour-open' not in hint
+    assert '💡 ヒント' in hint
+    inline = ui.tour_html(steps, id="inline", open=False, open_label="案内")
+    assert 'data-ui-tour-start="inline"' in inline and "data-chrome-help" not in inline
+    manual = ui.sheet_html(ui.page_fragment([{"type": "image", "src": "manual.gif", "alt": "操作手順"}]),
+                           id="manual", title="操作手順", open_label="📖 マニュアル", chrome_help=True)
+    assert 'data-ui-sheet-open="manual"' in manual and 'data-chrome-help="manual"' in manual
+    assert '<img src="manual.gif" alt="操作手順">' in manual
+    assert "data-chrome-help" not in ui.sheet_html("", id="plain", title="Plain")
+    for kwargs in ({"chrome_help": True}, {"open": False, "chrome_help": 1},
+                   {"open": False, "open_label": ""}):
+        with pytest.raises(ValueError):
+            ui.tour_html(steps, id="bad", **kwargs)
+    with pytest.raises(ValueError):
+        ui.sheet_html("", id="bad", title="Bad", chrome_help=1)
 
 
 def test_compare_slider_is_two_images_and_a_native_range():
@@ -7997,7 +8116,9 @@ def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
     assert 'placeholder="やり方を聞く"' in side and 'data-chat-say="このページの使い方は？">❓ 使い方</button>' in side
     assert 'data-chat-send disabled>⏳</button>' in side and '<p class="ui-muted" role="status" data-chat-status>⏳</p>' in side
     assert ui.css_source("chat.css") + ui.css_source("busy.css") + ui.css_source("shared.css") + ui.css_source("sheet.css") in parts["css"] and "globalThis.pswbChat=" in parts["js"]
-    assert ui.js_source("chat.js") + "\n" + ui.js_source("sheet.js") + "\n" + ui.js_source("chrome.js") in parts["js"] and parts["js"].rstrip().endswith("bindChrome();")
+    assert ui._js_join([ui.js_source("chat.js") + "\n", ui.js_source("sheet.js") + "\n", ui.js_source("chrome.js")]) in parts["js"] and parts["js"].rstrip().endswith("bindChrome();")
+    assert parts["js"].count("function keeper(") == 1                  # 💾 chat.js and chrome.js both keep: ui.js's keeper is said once
+    assert parts["js"].count("async function copyText(") == 1
     plain = ui.component_parts("chrome", {"tools": {"🗼": {"body": "x"}}})
     assert ".ui-chat-log" not in plain["css"].replace("[data-menu=chat] .ui-chat-log", "") and "pswbChat" not in plain["js"]
     assert ".ui-sheet{" not in plain["css"] and "bindSheets" not in plain["js"]
@@ -8009,6 +8130,41 @@ def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
     assert "summary[data-mark]:not([data-mark=''])::after{content:attr(data-mark)" in parts["css"] and ".ui-progress-bar{" in parts["css"] and ".ui-chat-progress" not in parts["css"]   # (the shared progress bar)
     assert "talk.firstElementChild.dataset.mark=" in parts["js"] and 'chat.status=(text,part)=>' in parts["js"]
     assert 'className:"ui-progress-bar"' in parts["js"] and ui.component_parts("chat")["css"] == ui.css_source("chat.css") + ui.css_source("busy.css")
+
+
+def test_the_chromes_chat_takes_keep_and_keeps_under_the_chrome_id_and_chat():
+    """💾 a tool of kind ``chat`` with ``keep``: the chat in the shared sheet is chat_html(keep=True), its box id ``<chrome id>-chat``, so chat.js keeps
+    the conversation under ui-chat:<chrome id>-chat (keeper); without keep (or keep false) the chat is as before."""
+    chat = lambda **more: {"tools": {"💬": {"label": "チャット", "label_en": "Chat", "slot": "side", "chat": more}}}
+    for spec_id, box in ((None, "tools-chat"), ("tools", "tools-chat"), ("site", "site-chat")):
+        spec = chat(keep=True)
+        if spec_id:
+            spec["id"] = spec_id
+        checked = ui.chrome_validate(spec)
+        assert checked["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": [], "keep": True}
+        html = ui.component_parts("chrome", spec)["html"]
+        assert ui.chat_html(chat_id=box, placeholder="💬", keep=True) in html and ui.chat_html(chat_id=box, placeholder="💬") not in html   # the placeholder is the emoji
+        assert f'<section class="ui-chat" id="{box}" data-ui-chat ' in html and 'data-chat-keep' in html and html.count('data-chat-export=') == 2
+    assert ui.chrome_validate(chat(keep=False))["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": []}
+    assert ui.chrome_validate(chat())["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": []}
+    assert "data-chat-keep" not in ui.component_parts("chrome", chat(keep=False))["html"]
+    assert 'keeper("ui-chat:"+box.id)' in ui.js_source("chat.js")
+    assert ui.chat_html(chat_id="tools-chat", placeholder="💬", keep=True) in ui.chrome_html(chat(keep=True))
+
+
+def test_header_chat_id_is_independent_of_the_shared_chrome():
+    # The same header identity keeps language/favorites site-wide. The chat has its own identity.
+    for chat_id in ("front-chat", "workbench-chat"):
+        spec = {"tools": {"💬": {"chat": {"chat_id": chat_id, "keep": True}}}}
+        checked = ui.chrome_validate(spec)
+        assert checked["tools"]["💬"]["chat"]["chat_id"] == chat_id
+        assert ui.chrome_validate(checked) == checked
+        markup = ui.chrome_html(spec)
+        assert 'id="tools-chrome" data-ui-chrome' in markup
+        assert ui.chat_html(chat_id=chat_id, placeholder="💬", keep=True) in markup
+        assert f'id="{chat_id}-sheet" aria-labelledby="{chat_id}-sheet-title"' in markup
+        assert 'id="tools-chat"' not in markup
+    assert set(ui.chrome_validate({"tools": {"🗺": {"body": "a"}, "🧪": {"body": "b"}}})["tools"]) == {"🗺", "🧪"}
 
 
 def test_the_chrome_takes_actions_and_rows_for_settings_and_this_screen():
@@ -8055,22 +8211,26 @@ def test_the_speaking_face_refuses(kwargs, word):
 
 
 def test_the_chrome_saves_this_page_from_every_header():
-    """💾 is the chrome's own on every page: 📝 Markdown, 🌐 HTML and 🧾 JSON, then the page's formats. A site with a spell gets 📂."""
+    """💾 is the chrome's own on every page: 📝 Markdown, 🌐 HTML and 🧾 JSON, then the page's formats. A site with a spell takes the
+    JSON back in 📂, the menu beside it."""
     menu = lambda html: re.search(r'<details class="ui-world-menu" data-menu="save" hidden>.*?</details>', html, re.S)[0]
+    opens = lambda html: re.search(r'<details class="ui-world-menu" data-menu="open" hidden>.*?</details>', html, re.S)[0]
     formats = lambda html: re.findall(r'data-save="([a-z]+)">([^<]+)<', menu(html))
     plain = menu(ui.chrome_html({}))
     assert formats(plain) == [("markdown", "📝 Markdown"), ("html", "🌐 HTML"), ("json", "🧾 JSON")]
-    assert "data-save-load" not in plain and plain.count("💾") == 1 and 'data-t="save"' in plain      # no state to take back: no 📂
+    assert "data-save-load" not in ui.chrome_html({}) and plain.count("💾") == 1 and 'data-t="save"' in plain   # no state to take back
     assert '<output data-save-said aria-live="polite"></output>' in plain
     kept = ui.chrome_html({"spell": {"scope": "demo", "keys": ["a"]}})
-    assert 'type="file" accept=".json,application/json" data-save-load hidden' in menu(kept) and 'data-t="save-load"' in menu(kept)
+    assert 'type="file" accept=".json,application/json" data-save-load hidden' in opens(kept) and 'data-t="save-load"' in opens(kept)
+    assert "data-save-load" not in menu(kept) and "📂" not in menu(kept)                 # 💾 is what goes out, and only that
     # the page's formats follow; one named as the chrome's stands in for it (and its 📂); a 💾 of links among tools is the same rows
     spec = {"spell": {"scope": "demo", "keys": ["a"]}, "save": [{"label": "🎼 MIDI", "key": "midi"}],
             "tools": {"💾": {"label": "保存", "label_en": "Save", "links": [{"label": "📦 JSON <own>", "key": "json"}]}}}
     own = ui.chrome_html(spec)
-    assert formats(own) == [("markdown", "📝 Markdown"), ("html", "🌐 HTML")] and "data-save-load" not in menu(own)
+    assert formats(own) == [("markdown", "📝 Markdown"), ("html", "🌐 HTML")] and "data-save-load" not in own
     assert re.findall(r'data-chrome-action="([a-z]+)">([^<]*)<', menu(own)) == [("midi", "🎼 MIDI"), ("json", "📦 JSON &lt;own&gt;")]
     assert own.count("💾") == 1 and 'data-menu="tool"' not in own                      # one 💾, not two
+    assert ".ui-world-rows li[hidden]{display:none}" in ui.component_parts("chrome", {})["css"]   # the chrome's row a page's own key stands in for is gone, not only marked
     other = ui.chrome_html({"tools": {"💾": {"label": "記録", "label_en": "Log", "body": "a page may mean something else by it"}}})
     assert other.count("💾") == 2 and 'data-menu="tool"' in other                       # not a list of formats: it stays the page's
     # a view of a screen brings its formats while it shows, and a framed page's own 💾 becomes that view's rows
@@ -8088,6 +8248,26 @@ def test_the_chrome_saves_this_page_from_every_header():
     js = ui.js_source("chrome.js")                                         # made in the page and sent nowhere
     assert "export function pageMarkdown(root)" in js and "schema:'pswb-page-save/1'" in js and "URL.createObjectURL(new Blob([text],{type}))" in js
 
+
+def test_a_pages_own_way_in_and_out_moves_into_the_header():
+    """📂 is what a page takes in, beside 💾 (what goes out). A page marks its own controls ``data-chrome-io="label"``: a file input is
+    listed in 📂, any other control in 💾, and the chrome works the page's control, so the page's script does not change. The
+    components that take or save files say so: 🎞 the GIF maker, 📄 the HTML import, 🧾 the test report."""
+    opens = lambda html: re.search(r'<details class="ui-world-menu" data-menu="open" hidden>.*?</details>', html, re.S)[0]
+    plain = ui.chrome_html({})
+    assert "<input" not in opens(plain) and 'data-t="open"' in opens(plain) and '<output data-open-said aria-live="polite"></output>' in opens(plain)
+    assert plain.index('data-menu="open"') < plain.index('data-menu="save"') and plain.count("📂") == 1      # 📂 then 💾, one of each
+    assert len(ui._CHROME_WORDS["open"]) == len(ui.CHROME_LANGS) == 11
+    with pytest.raises(ValueError):
+        ui.chrome_validate({"open": [{"label": "invalid"}]})               # open actions require a key or link
+    js = ui.js_source("chrome.js")
+    assert "root.querySelectorAll('[data-chrome-io],textarea[data-chrome-copy],pre[data-chrome-copy]')" in js and "src.files=given.files" in js and "src.click()" in js
+    assert ui._js_take("ui.js", "copyText") in js
+    assert "opening.hidden=!hasRows(opening)" in js and "input[type=file],.ui-world-lang select" in js
+    marked = lambda html: re.findall(r'<(input|a|button)\b[^>]*data-chrome-io="([^"]+)"', html)
+    assert marked(ui.gif_maker_html()) == [("input", "🖼 画像"), ("input", "👆 ポインタ画像"), ("a", "🎞 GIF")]
+    assert marked(ui.html_import_files()["index.html"].decode("utf-8")) == [("input", "📄 HTML"), ("button", "🧾 結果 JSON")]
+    assert marked(ui.report_html()) == [("input", "🧾 テスト結果")]
 
 def test_a_save_row_hears_what_is_shown_as_blocks():
     """🧱 A 💾 row of the page's own hears what is shown with its key: the title, the Markdown and that Markdown read into blocks of
@@ -8116,7 +8296,8 @@ def test_a_save_row_hears_what_is_shown_as_blocks():
     assert node_value('import {markdownBlocks} from "./js/chrome.js";', "data.map(markdownBlocks)", [markdown, "", "a\r\nb", "```\nopen to the end"]) == [
         blocks, [], [{"kind": "text", "text": "a\nb"}], [{"kind": "code", "lang": "", "text": "open to the end"}]]
     js = ui.js_source("chrome.js")
-    assert "shownNow().then(shown=>send(act,{key,...shown}),()=>send(act,{key}))" in js and "blocks:markdownBlocks(markdown)" in js
+    assert "shownNow().then(shown=>" in js and "view===requested&&act.isConnected" in js
+    assert "send(act,{key,...shown})" in js and "blocks:markdownBlocks(markdown)" in js
     assert not any(mark in js for mark in ("w:document", "p:spTree", "[Content_Types]", "worksheet"))
 
 
@@ -8150,13 +8331,41 @@ def test_settings_ends_with_the_restore_spell_in_eleven_languages():
     assert 'data-spell-config="{&quot;scope&quot;:&quot;world-test&quot;,' in html
     settings = html[html.index("⚙️"):html.index("☰")]
     assert settings.index('<a href="./phone/">') < settings.index('class="ui-chrome-spell"') and settings.count("data-spell=") == 2
-    assert '<option value="4096">漢</option><option value="128">ア</option><option value="64">あ</option>' in settings
+    assert '<option value="64">ひらがな</option><option value="kana">ひらがな＋カタカナ</option><option value="128">ひらがな＋カタカナ＋英字</option><option value="4096">all（＋漢字）</option>' in settings
     assert all(len(ui._CHROME_WORDS[k]) == len(ui.CHROME_LANGS) for k in ("spell", "spell-write", "spell-cast", "spell-kinds", "spell-wrong", "spell-failed", "spell-partial"))
     module, records = ui.js_source("chrome.js"), ui.js_source("records.js")
     for name in ("saveText", "saveState", "spellText", "spellBytes"):
         assert module.count(f"function {name}(") == 1 and f"export function {name}(" in records
     lines = records[records.index("const KANA="):records.index("function layoutBits")].replace("export function ", "function ")
     assert lines in module and "localStorage.length" not in module and "ui-spell" not in module   # 📜 a spell it cannot read goes nowhere
+
+
+def test_artifact_spell_is_declared_once_and_is_not_a_site_setting():
+    site = {"scope": "settings", "keys": ["theme"]}
+    world = {"scope": "adventure", "keys": ["hero", "world"]}
+    music = {"scope": "song", "keys": ["draft"]}
+    page = ui.chrome_rows_script({"page_formats": [], "artifact_spell": world})
+    spec = ui.chrome_hosting({"page_formats": [], "spell": site}, views={
+        "world": page, "other-world": page, "music": ui.chrome_rows_script({"artifact_spell": music})})
+    checked = ui.chrome_validate(spec)
+    assert checked["views"]["world"]["artifact_spell"] == world
+    assert checked["views"]["other-world"]["artifact_spell"] == world  # explicit shared hero/state owner
+    html = ui.chrome_html(spec)
+    assert html.count('data-artifact-spell>') == 6  # write and cast, each of the three declared views
+    assert html.count('data-spell-config=') == 7   # site settings remain distinct
+    assert html.count('data-spell="write"') == html.count('data-spell="cast"') == 4
+    root = ui.chrome_html(ui.chrome_hosting({}, page))
+    assert root.count('data-artifact-spell-root') == 2 and root.count('data-spell-config=') == 2
+    assert 'data-page-formats=""' in root
+    for bad in ({"scope": "settings", "keys": ["theme"]},
+                {"scope": "separate", "keys": ["theme"]},
+                {"scope": "adventure", "keys": ["draft"]},
+                {"scope": "separate", "keys": ["world"]},
+                {"scope": "", "keys": ["draft"]},
+                {"scope": "duplicate", "keys": ["draft", "draft"]}):
+        with pytest.raises(ValueError, match="spell"):
+            ui.chrome_validate({"spell": site, "artifact_spell": world,
+                                "views": {"bad": {"artifact_spell": bad}}})
 
 
 def test_a_spell_restores_only_registered_keys_and_a_page_reads_only_its_schema():
@@ -8207,10 +8416,15 @@ def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
     whole in a srcdoc frame whose files load from the root, whose #links stay in it and whose links to the page's views open them
     there. One owner per id."""
     from html import unescape
+    views = ui._JS["views.js"]                                # 🖼 only the view's own frame makes it a framed app: a joined view may hold a frame
+    assert views.count("(framed)") == 3 and "framed='iframe.ui-view-frame'" in views and "('iframe')" not in views
     gif = ('<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>🎞 GIF工房</title><style>' + ui.bundled_css() + '.g{}</style>'
            '<link rel="icon" href="x.png"></head><body class="ui-elements"><main id="gif-main"><a href="./">↺</a><a href="./?w=8">8</a>'
            '<img src="../media/a.gif"></main><script type="module" src="./gif.js"></script></body></html>')
-    app = ('<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="script-src \'self\'"><title>App</title></head><body>'
+    nested_policy = '<meta http-equiv="Content-Security-Policy" content="default-src none">'
+    head_script = '<script type="module">const nested = `' + nested_policy + '`;</script>'
+    app = ('<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="script-src \'self\'"><title>App</title>'
+           + head_script + '</head><body>'
            '<a href="#part">part</a><section id="part">p</section><a href="../#gif">🎞</a><a href="https://me.example/tools/#gif">abs</a>'
            '<a href="https://other.example/">↗</a><a href="./other.html">file</a><script src="app.js"></script></body></html>')
     page = ui.views_html([{"source": "tools/#gif", "document": gif, "about": "画像を並べて GIF に。端末の中で。"},
@@ -8226,6 +8440,7 @@ def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
     assert '<a href="#gif">↺</a><a href="./?w=8">8</a><img src="./../media/a.gif">' in joined and '<script type="module" src="./gif.js">' in joined
     framed = unescape(page[page.index('srcdoc="') + 8:page.index('"></iframe>')])
     assert '<section id="app" data-ui-view data-title="🖼️ 工房" data-routes="part" hidden><template><iframe class="ui-view-frame" title="🖼️ 工房"' in page
+    assert head_script in framed
     assert framed.index('<base href="./app/">') < framed.index("Content-Security-Policy")         # before its own CSP, which governs what follows
     assert '<a href="#part">' in framed and '<a target="_top" href="/tools/#gif">🎞</a><a target="_top" href="/tools/#gif">abs</a>' in framed
     assert '<a target="_top" href="https://other.example/">' in framed and '<a target="_top" href="/tools/app/other.html">' in framed
@@ -8248,6 +8463,22 @@ def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
     assert ".ui-view-frame{" in parts["css"] and "export function bindViews()" in parts["js"]
     assert parts["js"].rstrip().endswith('if(typeof document==="object"&&document.querySelector("[data-ui-view]"))bindViews();')   # 🔁 binds on load
     assert "document.dispatchEvent(new CustomEvent('ui-chrome-view'" in parts["js"] and "'ui-view-frame'" in parts["js"]
+
+
+def test_joined_views_keep_literal_script_metadata_and_only_strip_document_metadata():
+    nested = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'">'
+    # Literal metadata for a nested document is source, not host metadata.
+    head_script = '<script>const nested = ' + "\x60" + nested + "\x60" + ';</script>'
+    body_script = '<script type="module">const documentSource = ' + "\x60" + nested + '<title>Nested</title><link rel="icon" href="nested.png">' + "\x60" + ';</script>'
+    page = ('<!doctype html><html><head><title>Host</title><meta charset="utf-8">'
+            '<link rel="icon" href="host.png">' + head_script + '</head><body>'
+            '<iframe id="preview" sandbox="allow-same-origin"></iframe>' + body_script + '</body></html>')
+    result = ui.views_html([{"source": "tools/#preview-host", "document": page}])
+    assert 'class="ui-view-frame"' not in result
+    assert 'data-title="Host"' in result
+    assert head_script in result and body_script in result
+    assert '<meta charset="utf-8">' not in result and '<title>Host</title>' not in result
+    assert 'href="host.png"' not in result
 
 
 def test_every_word_the_chrome_brings_is_in_eleven_languages():
@@ -9398,6 +9629,241 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual(bad.stdout, '')
 
 
+class ComponentStateSampleTests(unittest.TestCase):
+    """🧩 Component state samples: empty, error, a very long title (Japanese too) and a 320px frame, per component, for catalog_document and the front page."""
+    PAIRS = [(c, s) for c in ('card', 'field', 'list') for s in ('empty', 'error', 'long-title', 'narrow')]
+
+    def parse(self, html):
+        return Tags(html).tags
+
+    def test_the_list_names_every_component_and_state_once(self):
+        listed = ui.state_samples()
+        self.assertEqual([(e['component'], e['state']) for e in listed], self.PAIRS)
+        self.assertEqual((ui.STATE_COMPONENTS, ui.STATE_NAMES), (('card', 'field', 'list'), ('empty', 'error', 'long-title', 'narrow')))
+        self.assertEqual(len(listed), len(self.PAIRS), 'covered + unreachable + uncovered = total: 12 + 0 + 0')
+        for entry in listed:
+            identity = f"state-{entry['component']}-{entry['state']}"
+            self.assertEqual(entry, {'id': identity, 'selector': '#' + identity, 'component': entry['component'], 'state': entry['state'],
+                                     'width': 320 if entry['state'] == 'narrow' else None})
+        self.assertEqual(ui.STATE_NARROW_WIDTH, 320)
+
+    def test_each_sample_is_found_by_its_id_and_data_attributes(self):
+        for component, state in self.PAIRS:
+            with self.subTest(component=component, state=state):
+                tags = self.parse(ui.state_sample_html(component, state))
+                root = tags[0][1]
+                self.assertEqual((tags[0][0], root['id'], root['role'], root['aria-label']), ('div', f'state-{component}-{state}', 'group', f'{component} · {state}'))
+                self.assertEqual((root['data-ui-component'], root['data-ui-state']), (component, state))
+                self.assertEqual(root.get('data-ui-width'), '320' if state == 'narrow' else None)
+                frame = tags[1][1]['class'].split()
+                self.assertEqual('ui-state-narrow' in frame, state == 'narrow')
+                ids = [a['id'] for _, a in tags if 'id' in a]
+                self.assertEqual(len(ids), len(set(ids)))
+                self.assertFalse(any(tag in ('script', 'img', 'iframe', 'link') for tag, _ in tags))
+
+    def test_every_sample_has_real_text_and_a_real_control(self):
+        for component, state in self.PAIRS:
+            with self.subTest(component=component, state=state):
+                html = ui.state_sample_html(component, state)
+                tags = self.parse(html)
+                names = [tag for tag, _ in tags]
+                controls = names.count('button') + names.count('input') + names.count('a')
+                self.assertGreaterEqual(controls, 1)
+                self.assertEqual(names.count('button'), 0 if component == 'list' and state in ('long-title', 'narrow') else 1)
+                self.assertEqual(names.count('a'), 2 if component == 'list' and state in ('long-title', 'narrow') else 0)
+                self.assertEqual(names.count('input'), 1 if component == 'field' else 0)
+                self.assertEqual(sum(tag in ('h3', 'label') for tag in names), 1, 'one heading, or one label for the field')
+                self.assertGreater(len(re.sub(r'<[^>]+>', '', html).strip()), 10)
+
+    def test_empty_says_so_and_offers_the_first_action(self):
+        for component in ui.STATE_COMPONENTS:
+            html = ui.state_sample_html(component, 'empty')
+            self.assertIn('Add the first item', html)
+            self.assertIn('class="ui-muted"', html)
+            self.assertNotIn('role="alert"', html)
+
+    def test_error_is_announced_and_offers_a_retry_or_ties_the_message_to_the_input(self):
+        for component in ('card', 'list'):
+            html = ui.state_sample_html(component, 'error')
+            self.assertEqual(html.count('role="alert"'), 1)
+            self.assertIn('Try again', html)
+        field = self.parse(ui.state_sample_html('field', 'error'))
+        inputs = [a for tag, a in field if tag == 'input']
+        self.assertEqual((inputs[0]['aria-invalid'], inputs[0]['aria-describedby']), ('true', 'state-field-error-input-error'))
+        self.assertIn('state-field-error-input-error', [a.get('id') for _, a in field])
+        self.assertEqual(ui.state_sample_html('field', 'error').count('Enter a name before saving.'), 1)
+        self.assertIn('Try again', ui.state_sample_html('field', 'error'))
+
+    def test_a_very_long_title_is_japanese_and_has_a_token_with_no_break(self):
+        for component in ui.STATE_COMPONENTS:
+            html = ui.state_sample_html(component, 'long-title')
+            self.assertIn(ui._STATE_LONG_TITLE, html)
+            self.assertRegex(html, r'[ぁ-ん]')
+            self.assertRegex(html, r'[A-Za-z_]{60}')
+        self.assertLessEqual(len(ui._STATE_LONG_TITLE), 200)
+
+    def test_normal_titles_stay_short(self):
+        for component, title in (('card', 'Inbox'), ('field', 'Display name'), ('list', 'Reading list')):
+            for state in ('empty', 'error', 'narrow'):
+                self.assertIn(title, ui.state_sample_html(component, state))
+                self.assertNotIn(ui._STATE_LONG_TITLE, ui.state_sample_html(component, state))
+
+    def test_heading_level_follows_the_page_outline(self):
+        self.assertIn('<h3>Inbox</h3>', ui.state_sample_html('card', 'empty'))
+        self.assertIn('<h5>Inbox</h5>', ui.state_sample_html('card', 'empty', heading_level=5))
+        self.assertIn('<h5>Reading list</h5>', ui.state_sample_html('list', 'empty', heading_level=5))
+
+    def test_unknown_samples_fail_closed(self):
+        for component, state in (('table', 'empty'), ('card', 'loading'), ('', ''), (None, 'empty'), ('card', None), (['card'], 'empty'), ('card', {})):
+            with self.subTest(component=component, state=state):
+                with self.assertRaises(ValueError):
+                    ui.state_sample_html(component, state)
+
+    def test_the_section_indexes_every_sample(self):
+        html = ui.state_samples_html()
+        tags = self.parse(html)
+        ids = [a['id'] for _, a in tags if 'id' in a]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual([a['id'] for tag, a in tags if a.get('data-ui-component')], [e['id'] for e in ui.state_samples()])
+        links = [a for tag, a in tags if tag == 'a' and 'data-ui-sample' in a]
+        self.assertEqual([a['data-ui-sample'] for a in links], [e['id'] for e in ui.state_samples()])
+        for link in links:
+            self.assertEqual(link['href'], '#' + link['data-ui-sample'])
+            self.assertIn(link['data-ui-sample'], ids)
+        self.assertEqual(html.count('data-ui-state-index'), 1)
+        self.assertEqual(html.count('data-ui-state-samples'), 1)
+        self.assertEqual(html.count('<h3>Component states</h3>'), 1)
+        self.assertEqual(html.count('<h4>'), 8)
+        self.assertEqual(ui.state_samples_html(heading_level=2).count('<h2>Component states</h2>'), 1)
+        self.assertIn('<h3>Inbox</h3>', ui.state_samples_html(heading_level=2))
+        self.assertFalse(any(tag in ('script', 'img', 'iframe', 'link') for tag, _ in tags))
+
+    def test_the_front_page_cards_carry_the_samples(self):
+        cards = ui._example_cards('./examples/')
+        self.assertTrue(cards.endswith(ui.state_samples_html()))
+        self.assertEqual(cards.count('data-ui-component='), 12)
+        page = (ROOT / 'ui.html').read_text(encoding='utf-8')
+        self.assertIn(ui.state_samples_html(), page)
+        self.assertEqual(page.count('data-ui-state-samples'), 1)
+        self.assertIn(ui.css_source('states.css'), page)
+        ids = re.findall(r' id="([^"]+)"', page)
+        self.assertEqual(len(ids), len(set(ids)), 'one DOM id per element on the front page')
+
+    def test_the_catalog_names_each_sample_and_renders_it(self):
+        spec = ui.state_catalog()
+        before = copy.deepcopy(spec)
+        self.assertEqual(ui.example_data('catalog-states'), spec)
+        self.assertEqual([(i['component'], i['state']) for i in spec['items']], self.PAIRS)
+        self.assertEqual([i['id'] for i in spec['items']], [e['id'] for e in ui.state_samples()])
+        page = ui.catalog_document(spec)
+        self.assertEqual(spec, before)
+        self.assertEqual(page, ui.catalog_document(spec))
+        tags = self.parse(page)
+        ids = [a['id'] for _, a in tags if 'id' in a]
+        self.assertEqual(len(ids), len(set(ids)))
+        for entry in ui.state_samples():
+            self.assertIn(entry['id'], ids)
+            self.assertIn('catalog-item-' + entry['id'], ids)
+            self.assertEqual(page.count(ui.state_sample_html(entry['component'], entry['state'])), 1)
+        self.assertEqual(sum(tag == 'h1' for tag, _ in tags), 1)
+        self.assertFalse(any(tag in ('script', 'link', 'img', 'iframe', 'base') for tag, _ in tags))
+        self.assertEqual(page.count(ui.css_source('states.css')), 1)
+        for tag, attrs in tags:
+            if tag == 'a' and attrs['href'].startswith('#'):
+                self.assertIn(attrs['href'][1:], ids)
+
+    def test_a_catalog_without_samples_is_unchanged(self):
+        for name in ('catalog-report', 'catalog-projects'):
+            self.assertNotIn('ui-state', ui.catalog_document(ui.example_data(name)))
+
+    def test_a_catalog_may_mix_samples_with_plain_items(self):
+        spec = ui.example_data('catalog-report')
+        spec['items'].append({'id': 'one', 'title': 'One sample', 'component': 'card', 'state': 'empty'})
+        page = ui.catalog_document(spec)
+        self.assertEqual(page.count('data-ui-component='), 1)
+        self.assertIn('catalog-item-comparison', page)
+
+    def test_bad_sample_fields_fail_closed(self):
+        base = {'schema': 'pswb-catalog/1', 'title': 'T', 'items': []}
+        bad = ([{'id': 'a', 'title': 'a', 'component': 'card'}, {'id': 'a', 'title': 'a', 'state': 'empty'},
+                {'id': 'a', 'title': 'a', 'component': 'table', 'state': 'empty'}, {'id': 'a', 'title': 'a', 'component': 'card', 'state': 'later'},
+                {'id': 'a', 'title': 'a', 'component': ['card'], 'state': 'empty'}, {'id': 'a', 'title': 'a', 'component': 'card', 'state': None}],
+               [{'id': 'a', 'title': 'a', 'component': 'card', 'state': 'empty'}, {'id': 'b', 'title': 'b', 'component': 'card', 'state': 'empty'}])
+        for items in bad:
+            with self.subTest(items=items):
+                with self.assertRaises(ValueError):
+                    ui.catalog_document({**base, 'items': items})
+
+    def test_the_cli_prints_and_renders_the_states(self):
+        shown = pswb_cli('--example', 'catalog-states', timeout=60)
+        self.assertEqual((shown.returncode, json.loads(shown.stdout)), (0, ui.state_catalog()))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'states.json'
+            path.write_text(shown.stdout, encoding='utf-8')
+            done = pswb_cli('--catalog', str(path), timeout=60)
+        self.assertEqual((done.returncode, done.stdout), (0, ui.catalog_document(ui.state_catalog())))
+
+    GOLDEN = json.loads((ROOT / 'tests/fixtures/state_samples.json').read_text(encoding='utf-8'))
+
+    @staticmethod
+    def main_of(page):
+        return re.search(r'<main.*</main>', page, re.S).group(0)
+
+    def test_the_markup_and_wording_of_every_sample_is_pinned(self):
+        """The 12 samples, their section and the catalog are reviewed output (tests/fixtures/state_samples.json), so a changed word, class or attribute is a visible diff."""
+        for entry in ui.state_samples():
+            self.assertEqual(ui.state_sample_html(entry['component'], entry['state']), self.GOLDEN['samples'][entry['id']], entry['id'])
+        self.assertEqual(set(self.GOLDEN['samples']), {e['id'] for e in ui.state_samples()})
+        self.assertEqual(ui.state_samples_html(), self.GOLDEN['section'])
+        self.assertEqual(ui.state_catalog(), self.GOLDEN['catalog'])
+        self.assertEqual(ui.css_source('states.css'), self.GOLDEN['css'])
+        self.assertEqual(self.main_of(ui.catalog_document(ui.state_catalog())), self.GOLDEN['catalog_main'])
+        self.assertEqual(self.main_of(ui.catalog_document(ui.example_data('catalog-report'))), self.GOLDEN['catalog_report_main'], 'a catalog without samples is as it was')
+
+    def test_a_catalog_without_samples_carries_no_sample_sheet_or_residue(self):
+        page = ui.catalog_document(ui.example_data('catalog-report'))
+        style = re.search(r'<style>(.*?)</style>', page, re.S).group(1)
+        self.assertTrue(style.endswith('.ui-catalog section{scroll-margin-top:1rem}'))
+        self.assertNotIn(ui.css_source('states.css'), page)
+        with_samples = re.search(r'<style>(.*?)</style>', ui.catalog_document(ui.state_catalog()), re.S).group(1)
+        self.assertTrue(with_samples.endswith(ui.css_source('states.css')))
+
+    def test_text_from_the_tables_is_escaped(self):
+        hostile = '<b>&"x'
+        with mock.patch.dict(ui._STATE_NOTES['card'], {'empty': hostile, 'error': hostile}), \
+                mock.patch.dict(ui._STATE_NOTES['field'], {'empty': hostile, 'error': hostile, 'narrow': hostile}), \
+                mock.patch.dict(ui._STATE_NOTES['list'], {'empty': hostile, 'error': hostile}), \
+                mock.patch.dict(ui._STATE_TITLES, {'card': hostile, 'field': hostile, 'list': hostile}), \
+                mock.patch.object(ui, '_STATE_LIST_LINKS', (hostile,)):
+            for component, state in (('card', 'empty'), ('card', 'error'), ('field', 'empty'), ('field', 'error'), ('field', 'narrow'),
+                                     ('list', 'empty'), ('list', 'error'), ('list', 'narrow')):
+                html = ui.state_sample_html(component, state)
+                self.assertNotIn('<b>', html, (component, state))
+                self.assertIn('&lt;b&gt;&amp;', html, (component, state))
+
+    def test_the_sample_fields_name_their_error(self):
+        item = {'id': 'a', 'title': 'a', 'component': 'card'}
+        for items, message in (([item], '^component and state go together$'), ([{**item, 'state': 'empty'}, {**item, 'id': 'b', 'state': 'empty'}], '^duplicate state sample$'),
+                               ([{**item, 'extra': 1}], '^invalid item fields$')):
+            with self.assertRaisesRegex(ValueError, message):
+                ui.catalog_document({'schema': 'pswb-catalog/1', 'title': 'T', 'items': items})
+        with self.assertRaisesRegex(ValueError, "^unknown state sample: 'table' 'empty'$"):
+            ui.state_sample_html('table', 'empty')
+        page = ui.catalog_document({'schema': 'pswb-catalog/1', 'title': 'T', 'items': [{**item, 'title': 'tt', 'summary': 'S', 'state': 'empty'}]})
+        self.assertIn('<h2>tt</h2><p>S</p><div class="ui-state-sample"', page, 'no category, no badge')
+
+    def test_the_cards_are_the_grid_then_the_samples(self):
+        cards = ui._example_cards('./examples/')
+        self.assertTrue(cards[:-len(ui.state_samples_html())].endswith('</article></section>'))
+
+    def test_the_sheet_lifts_every_control_to_44px_and_keeps_the_narrow_frame_at_320px(self):
+        css = ui.css_source('states.css')
+        for rule in ('.ui-state-narrow{width:320px}', 'min-height:44px', '.ui-state-index a,.ui-state-list a,.ui-catalog a{display:inline-flex;align-items:center;min-height:44px}',
+                     '.ui-state-frame{max-width:100%'):
+            self.assertIn(rule, css)
+        self.assertTrue(css.startswith('@layer components{'))
+
+
 # ═══ 🔎 collection filter ═════════════════════════════════════════════════════════════════════════════════
 
 FILTER_CASES = json.loads((ROOT / "tests/fixtures/collection_filter_cases.json").read_text(encoding="utf-8"))
@@ -10265,28 +10731,38 @@ console.log(JSON.stringify({out,refused:refused(wrong),cut,fit,flag:[...bitsPack
             self.assertEqual(js["back"], {name: case["values"].get(name, 0) for name, _ in case["layout"]})
             self.assertEqual((js["state"], js["save"]), (ui.save_state(case["save"]), case["save"]))            # the same line from both
 
-    def test_a_spell_draws_from_64_128_or_4096_characters(self):
-        """📜 kinds: a spell of 64 stays what it was (a spell written before still reads); 128 adds を ん, katakana and A–Z; 4096 adds JIS
-        kanji. Python and records.js write the same spell and read each other's, a spell of 128 with one character off or two neighbours
+    def test_a_spell_draws_from_four_character_sets(self):
+        """📜 Four alphabets: hiragana, kana, kana and A–Z, and the 128 alphabet plus JIS kanji.
+        Python and records.js write the same spell and read each other's, a spell of 128 with one character off or two neighbours
         swapped is never read, and a long JSON saved as kanji is a fraction of its base64url line."""
         rng = random.Random(20261127)
         kana = re.search(r'const KANA="([^"]+)"', ui.js_source("records.js"))[1]
         full = ui._spell_kinds(4096)
+        kana_only = ui._spell_kinds("kana")
+        self.assertEqual(len(set(kana_only)), 128)
+        self.assertTrue(all("ぁ" <= c <= "ゖ" or "ァ" <= c <= "ヶ" for c in kana_only))
+        self.assertEqual(kana_only[:102], kana[:102])
         self.assertEqual((len(kana), len(set(full)), ui._spell_kinds(64), ui._spell_kinds(128)), (128, 4096, kana[:64], kana))
         self.assertEqual(kana[:64], "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわがぎぐげござじずぜぞだぢづでどばびぶべぼ")   # 64: as it was
         self.assertTrue(kana[64:66] == "をん" and all("ァ" <= c <= "ヶ" or "A" <= c <= "Z" for c in kana[66:]) and not set(kana) & set("ウカキセヘモヤリヲン"))   # no katakana a hiragana looks like
-        self.assertEqual((full[128:136], full[-1]), ("亜唖娃阿哀愛挨姶", "昊"))                 # JIS X 0208 in its own order: level 1, then level 2
+        self.assertEqual(full[:128], kana)
+        kanji = full[128:]
+        self.assertTrue(all("\u4e00" <= c <= "\u9fff" for c in kanji))
+        self.assertEqual((kanji[:8], kanji[-1]), ("亜唖娃阿哀愛挨姶", "昊"))  # JIS X 0208 order: level 1, then level 2
         self.assertTrue(all(len(c.encode("utf-16-le")) == 2 and unicodedata.normalize("NFKC", c) == c for c in full))   # one unit each, and pasting keeps them
-        with self.assertRaisesRegex(ValueError, "kinds is 64, 128 or 4096"):
+        with self.assertRaisesRegex(ValueError, "kinds is 64, kana, 128 or 4096"):
             ui.spell_text(b"", 256)
         layout = [("version", 4), ("level", 7), ("gold", 16), ("hp", 10), ("mp", 10), ("items", 24), ("flags", 25)]
         state = {"version": 1, "level": 12, "gold": 3456, "hp": 87, "mp": 30, "items": 45, "flags": 126991}
         packed = ui.bits_pack(layout, state)
         spells = {kinds: ui.spell_text(packed, kinds) for kinds in (64, 128, 4096)}
         self.assertEqual(spells, {64: "ういむつむ ふあうぐえごあ あかるいび\nあび", 128: "けヨだあに ヨSああぬをみ あびちのを", 4096: "越碍わ擢あ ホみた唖搭"})   # 19, 17, 10
+        spells["kana"] = ui.spell_text(packed, "kana")
+        self.assertEqual(len(re.sub(r"\s", "", spells["kana"])), 17)
+        self.assertLessEqual(set(spells["kana"]) - {" ", "\n"}, set(kana_only))
         for kinds, spell in spells.items():
             self.assertEqual(ui.bits_unpack(layout, ui.spell_bytes(spell, kinds)), state)
-        self.assertEqual([ui.spell_bytes(ui.spell_text(b"", kinds), kinds) for kinds in (64, 128, 4096)], [b"", b"", b""])
+        self.assertEqual([ui.spell_bytes(ui.spell_text(b"", kinds), kinds) for kinds in (64, 128, 4096, "kana")], [b""] * 4)
         letters, chars = spells[128].replace(" ", ""), kana
         wrong = [letters[:i] + other + letters[i + 1:] for i in range(len(letters)) for other in chars if other != letters[i]]   # every one-character slip
         wrong += [letters[:i] + letters[i + 1] + letters[i] + letters[i + 2:] for i in range(len(letters) - 1) if letters[i] != letters[i + 1]]
@@ -10303,8 +10779,13 @@ console.log(JSON.stringify({out,refused:refused(wrong),cut,fit,flag:[...bitsPack
                 ui.spell_bytes(text, kinds)
         values = [None, 0, -1.5, "", "🍠 やくそう \"x\"", [], {}, {"schema": "world-save/1", "level": 12, "bag": ["🍠", "やくそう"] * 40, "flags": {"a": True}}]
         for value in values:
-            for kinds in (64, 128, 4096):
+            for kinds in (64, 128, 4096, "kana"):
                 self.assertEqual(ui.save_state(ui.save_text(value, kinds), kinds), value)
+        self.assertEqual(ui.spell_bytes(ui.save_text({"a": 1}, "kana"), "kana"), b'\2{"a":1}')
+        self.assertEqual(ui.spell_bytes(ui.save_text(values[-1], "kana"), "kana")[0], 3)
+        for mode, tag in ((128, 2), ("kana", 0)):
+            with self.assertRaisesRegex(ValueError, "cut or changed"):
+                ui.save_state(ui.spell_text(bytes([tag]) + b'{"a":1}', mode), mode)
         line, kanji = ui.save_text(values[-1]), ui.save_text(values[-1], 4096)
         self.assertLess(len(re.sub(r"\s", "", kanji)), len(line) // 8)                            # 🈶 deflated, and 12 bits a character against 6
         self.assertEqual(ui.spell_bytes(ui.save_text({"a": 1}, 128), 128), b'\0{"a":1}')          # too short to deflate: kept as it is
@@ -10313,9 +10794,14 @@ console.log(JSON.stringify({out,refused:refused(wrong),cut,fit,flag:[...bitsPack
                 ui.save_state(text, kinds)
         cases = []                                                                # 🎲 random bytes and states through both languages
         for index in range(60):
-            kinds, data = (64, 128, 4096)[index % 3], rng.randbytes(rng.randint(0, 40))
+            kinds, data = (64, 128, 4096, "kana")[index % 4], rng.randbytes(rng.randint(0, 40))
             saved = {"n": [rng.randrange(1 << 40) for _ in range(rng.randint(0, 6))], "t": "じゅもん🍠" * rng.randint(0, 12)}
             cases.append({"kinds": kinds, "bytes": list(data), "spell": ui.spell_text(data, kinds), "state": saved, "save": ui.save_text(saved, kinds)})
+        # A 4096-character-mode save produced before the kana mode was added.
+        existing_save = "く愉娠眼窪 堝碩"
+        self.assertEqual(ui.save_text({"a": 1}, 4096), existing_save)
+        self.assertEqual(ui.save_state(existing_save, 4096), {"a": 1})
+        cases.append({"kinds": 4096, "bytes": list(packed), "spell": spells[4096], "state": {"a": 1}, "save": existing_save})
         wrong = rng.sample(wrong[:-7], 300) + wrong[-7:]                          # Node takes a sample (an argument has a size)
         script = r"""import {saveText,saveState,spellText,spellBytes} from "./js/records.js";
 const cases=JSON.parse(process.argv[2]),wrong=JSON.parse(process.argv[3]),out=[];
@@ -10323,7 +10809,7 @@ for(const c of cases)out.push({spell:spellText(c.bytes,c.kinds),bytes:[...spellB
 const refused=wrong.filter(t=>{try{spellBytes(t,128);return false}catch(e){return e.message==="じゅもんが ちがいます"}}).length;
 let cut=0;for(const [t,kinds] of [[cases[2].save.slice(0,-1),4096],[cases[2].save,128],[spellText([2,123,125],128),128],[spellText([1,9,9,9],128),128],[spellText([],4096),4096]])
  try{await saveState(t,kinds)}catch(e){cut+=/cut or changed/.test(e.message)}
-let fit=0;for(const f of [()=>spellText([],256),()=>spellBytes("あ",32)])try{f()}catch(e){fit+=/kinds is 64, 128 or 4096/.test(e.message)}
+let fit=0;for(const f of [()=>spellText([],256),()=>spellBytes("あ",32)])try{f()}catch(e){fit+=/kinds is 64, kana, 128 or 4096/.test(e.message)}
 const line=saveText({a:1});
 console.log(JSON.stringify({out,refused,cut,fit,sync:[typeof line,saveState(line)],promise:saveText({a:1},64) instanceof Promise}))"""
         got = json.loads(node_js(script, json.dumps(cases, ensure_ascii=False), json.dumps(wrong, ensure_ascii=False)).stdout)
@@ -10974,16 +11460,6 @@ def test_pylab_is_one_component_its_config_says_what_to_run():
             ui.pylab_html(**{**PYLAB, **bad})
 
 
-def test_overlay_collisions_say_which_parts_lie_on_each_other():
-    """💥 overlay_collisions: two boxes of one group that overlap by more than 1 px both ways are said (and drawn), boxes that only touch,
-    or sit in different groups, are not."""
-    box = lambda x, y, w=100, h=20: [x, y, w, h, False]
-    assert ui.overlay_collisions([[["a", box(0, 0)], ["b", box(0, 20)], ["c", box(100, 0)]]]) == ([], [])       # touching is not lying on
-    said, marks = ui.overlay_collisions([[["a", box(0, 0)], ["b", box(0, 10)], ["c", box(0, 40)]], [["d", box(0, 0)], ["e", box(50, 0)]]])
-    assert said == ["💥 ぶつかる a × b", "💥 ぶつかる d × e"] and marks == [[box(0, 0), True], [box(0, 10), True], [box(0, 0), True], [box(50, 0), True]]
-    assert ui.overlay_collisions([[["a", box(0, 0)], ["b", box(0, 19.5)]]]) == ([], [])                       # within the slack
-
-
 def test_pylab_draws_its_displays_and_knobs_on_one_grid():
     """📊 🎛 pylab: the displays (one per item that says what it holds) and the knobs (one per coefficient) are one grid of equal cells."""
     html = ui.pylab_html(**PYLAB)
@@ -11173,3 +11649,49 @@ def test_journal_spec_is_checked_and_the_page_brings_its_script():
     page = ui.page_document({"schema": "pswb-page/1", "title": "🧾", "blocks": [dict(_journal_block(), type="journal")]})
     assert "export function bindJournal" in page and ".ui-journal-form{" in page and 'data-ui-journal="lab"' in page
     assert "export function bindJournal" in ui.component_parts("journal", _journal_block())["js"]
+
+
+
+def test_artifact_io_can_disable_page_snapshots_and_declare_native_rows():
+    spell = {"scope": "demo", "keys": ["settings"]}
+    native = {"label": "Base64", "key": "base64", "native": True}
+    own = {"page_formats": [], "open": [{"label": "Clipboard", "key": "clipboard", "native": True}],
+           "save": [native]}
+    page = ui.chrome_rows_script(own)
+    hosted = ui.chrome_hosting({"spell": spell}, page)
+    assert hosted["page_formats"] == [] and hosted["save"] == [native]
+    html = ui.chrome_html(hosted)
+    assert 'data-page-formats=""' in html and "data-save-load" not in html
+    assert not re.findall(r'data-save="[a-z]+"', html)
+    assert 'data-chrome-action="base64" data-chrome-native' in html and 'data-chrome-action="clipboard" data-chrome-native' in html
+    assert "data-spell-config" in html  # settings recovery is still separate
+    spec = ui.chrome_hosting({"page_formats": [], "spell": spell}, views={"image": page, "document": ui.chrome_rows_script({"page_formats": ["markdown"]})})
+    assert spec["views"]["image"]["page_formats"] == [] and spec["views"]["document"]["page_formats"] == ["markdown"]
+    assert re.findall(r'data-save="([a-z]+)"', ui.chrome_html(spec)) == ["markdown"]
+    for bad in (["exe"], ["json", "json"], "json", [False]):
+        with pytest.raises(ValueError, match="page_formats"):
+            ui.chrome_validate({"page_formats": bad})
+    with pytest.raises(ValueError, match="native"):
+        ui.chrome_validate({"save": [{"label": "bad", "key": "bad", "native": False}]})
+
+
+
+def test_grouped_views_reuse_existing_hashes_and_tab_renderer():
+    entries = [{"source": f"tools/#{name}", "document": f"<main>{name}</main>", "title": title}
+               for name, title in (("document", "文書"), ("convert", "変換"), ("image", "画像"), ("gif", "GIF"), ("map", "地図"))]
+    groups = [("document", "convert"), ("image", "gif")]
+    part = ui.component_parts("views", entries, groups=groups)
+    markup = part["html"]
+    assert re.findall(r'data-ui-view-group="([^"]+)" hidden', markup) == ["document", "image"]
+    for group in groups:
+        for name in group:
+            assert markup.count(f'data-ui-nav="{name}"') == 1
+            assert markup.count(f'id="{name}" data-ui-view') == 1
+    assert 'data-ui-nav="map"' not in markup and 'data-ui-view-group="map"' not in markup
+    assert 'data-ui-view-group="home"' not in markup
+    assert markup.index('data-ui-view-group=') < markup.index('id="home"')
+    assert "overflow-x:auto" in part["css"]
+    for bad in ([("document",)], [("document", "unknown")], [("document", "convert"), ("image", "convert")],
+                [("document", "document")], ["document"]):
+        with pytest.raises(ValueError, match="group"):
+            ui.views_html(entries, groups=bad)
