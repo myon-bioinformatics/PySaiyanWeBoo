@@ -195,7 +195,7 @@ jobs:
     permissions:
       contents: write
     with:
-      node-version: "26"
+      node-version: "26.15.0"
       check: python3 -S scripts/ci_checks.py follow-main-check
 
   failure-identity:
