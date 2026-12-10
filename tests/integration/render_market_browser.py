@@ -1,4 +1,4 @@
-"""Real native MathML geometry in the existing Chromium platform lane."""
+"""Real native MathML and SVG geometry in the existing Chromium platform lane."""
 from contextlib import contextmanager
 import json
 import os
@@ -8,6 +8,7 @@ import unittest
 
 from playwright.sync_api import sync_playwright
 from btklib.platform_adapter import contains_box, evaluate_layout_checkpoint, layout_checkpoint
+from btklib.svg_text import evaluate_svg_text, observe_svg_text
 
 import pysaiyanweboo as ui
 from pswlib import mathml as m
@@ -107,6 +108,116 @@ class RenderMarketMarkdownBrowserTests(unittest.TestCase):
 
 
 class RenderMarketMathBrowserTests(unittest.TestCase):
+
+    def test_native_grid_svg_label_geometry_and_mutations(self):
+        """Observe the actual staged ascii_artist Markdown projection, not handcrafted SVG."""
+        evidence = Path("build/platform/svg-grid-evidence.json")
+        evidence.unlink(missing_ok=True)
+        staged = Path(os.environ["RENDER_MARKET_SOURCE_ROOT"])
+        aa = cli_args.load_vendored("render_market_browser_ascii_artist",
+                                    staged / "ascii_artist/ascii_artist.py")
+        md = _markdown()
+        labels = [f"観測データABC{i:03}" for i in range(12)]
+        spec = aa.make_figure("grid", title="観測履歴", matrix=[[0] * len(labels)],
+                              column_labels=labels)
+        source = aa.figure_markdown(spec)
+        selectors = [f"main svg text[data-grid-column-label='{i}']"
+                     for i in range(len(labels))]
+        thresholds = {"minimum_css_px": 12, "minimum_contrast": 4.5}
+        cases = []
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            try:
+                for theme in ("github-like", "terminal"):
+                    for width in (320, 1280):
+                        with self.subTest(theme=theme, width=width):
+                            page = browser.new_page(viewport={"width": width, "height": 900})
+                            try:
+                                page.set_content(market.render_document(source, markdown=md,
+                                                                         ascii_artist=aa, theme=theme))
+                                page.evaluate("document.fonts.ready")
+                                scroll = page.locator("main [data-grid-scroll]")
+                                svg = scroll.locator("svg")
+                                text = svg.locator("text[data-grid-column-label]")
+                                self.assertEqual(scroll.count(), 1)
+                                self.assertEqual(text.count(), len(labels))
+                                self.assertEqual(page.locator("body").get_attribute("data-ui-theme"), theme)
+                                state = _scroll_state(scroll)
+                                self.assertTrue(_scroll_contract(state), state)
+
+                                def read():
+                                    return observe_svg_text(text, background_selector="body", **thresholds)
+
+                                baseline = read()
+                                self.assertEqual(baseline["status"], "pass", baseline)
+                                self.assertEqual([row["label"] for row in baseline["items"]], labels)
+                                self.assertTrue(all(contains_box(svg.bounding_box(), row["box"])
+                                                    for row in baseline["items"]), baseline)
+                                # A different threshold uses the same receipt, not another observation.
+                                for row in baseline["items"]:
+                                    self.assertEqual(evaluate_svg_text(row, **thresholds)["status"], "pass")
+                                    strict = evaluate_svg_text(row, minimum_css_px=30, minimum_contrast=4.5)
+                                    self.assertEqual(strict["status"], "fail", strict)
+                                first, last = text.first, text.last
+                                self.assertTrue(contains_box(scroll.bounding_box(), first.bounding_box()))
+                                if width == 320:
+                                    self.assertGreater(state["extent"], state["width"])
+                                    scroll.evaluate("e => { e.scrollLeft = e.scrollWidth; }")
+                                    self.assertGreater(_scroll_state(scroll)["offset"], 0)
+                                    self.assertTrue(contains_box(scroll.bounding_box(), last.bounding_box()))
+                                    scroll.evaluate("e => { e.scrollLeft = 0; }")
+                                else:
+                                    self.assertLessEqual(state["extent"], state["width"] + 1)
+                                    self.assertTrue(contains_box(scroll.bounding_box(), last.bounding_box()))
+
+                                # At narrow widths only the first visible pair is sampled for overlap;
+                                # all labels still have SVG-local bounds and paint observations above.
+                                visible = selectors if width == 1280 else selectors[:2]
+                                layout = layout_checkpoint(page, visible, duration_ms=100, targets=[])
+                                self.assertTrue(layout["ok"], layout)
+                                with _mutate_style(first, {"font-size": ".1px"}):
+                                    tiny = read()
+                                    self.assertEqual(tiny["status"], "fail", tiny)
+                                    self.assertIn("font_css_px", tiny["items"][0]["failed"])
+                                # Copy the first label's geometry onto the second without changing
+                                # the text or source contract; restore exact attributes afterwards.
+                                second = text.nth(1)
+                                attrs = {key: first.get_attribute(key) for key in ("x", "y", "transform")}
+                                saved = {key: second.get_attribute(key) for key in attrs}
+                                def geometry(values):
+                                    second.evaluate("""(e, attrs) => {
+                                        for (const [key, value] of Object.entries(attrs))
+                                            if (value === null) e.removeAttribute(key);
+                                            else e.setAttribute(key, value);
+                                    }""", values)
+                                try:
+                                    geometry(attrs)
+                                    overlap = layout_checkpoint(page, selectors[:2],
+                                                                duration_ms=100, targets=[])
+                                    self.assertIn("overlap:" + ":".join(selectors[:2]), overlap["failed"], overlap)
+                                finally:
+                                    geometry(saved)
+                                with _mutate_style(scroll, {"max-height": "1px", "overflow-y": "hidden"}):
+                                    clipped = {"wrapper": scroll.bounding_box(), "label": first.bounding_box()}
+                                    self.assertFalse(contains_box(clipped["wrapper"], clipped["label"]), clipped)
+                                restored = read()
+                                self.assertEqual(restored["status"], "pass", restored)
+                                self.assertEqual([row["label"] for row in restored["items"]], labels)
+                                self.assertTrue(contains_box(scroll.bounding_box(), first.bounding_box()))
+                                restored_layout = layout_checkpoint(page, visible, duration_ms=100, targets=[])
+                                self.assertTrue(restored_layout["ok"], restored_layout)
+                                cases.append({"theme": theme, "width": width, "scroll": state,
+                                              "baseline": baseline, "tiny": tiny, "layout": layout,
+                                              "overlap": overlap, "clipped": clipped,
+                                              "restored": restored, "restored_layout": restored_layout})
+                            finally:
+                                page.close()
+            finally:
+                browser.close()
+        self.assertEqual(len(cases), 4)
+        evidence.parent.mkdir(parents=True, exist_ok=True)
+        evidence.write_text(json.dumps(cases, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
     def test_native_math_geometry_and_mutations(self):
         evidence = Path('build/platform/mathml-evidence.json')
         evidence.unlink(missing_ok=True)

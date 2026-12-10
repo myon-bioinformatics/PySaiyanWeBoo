@@ -272,11 +272,12 @@ def platform_tests():
                 "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py"
             )
             pins = tuple(row for row in render_market_pins(provider)
-                         if row[0] in {"markdown", "toon-format/toon-python"})
-            if sum(row[0] == "markdown" for row in pins) != 1 or not any(
+                         if row[0] in {"markdown", "ascii_artist", "toon-format/toon-python"})
+            if any(sum(row[0] == name for row in pins) != 1
+                   for name in ("markdown", "ascii_artist")) or not any(
                 row[0] == "toon-format/toon-python" for row in pins
             ):
-                raise ValueError("expected canonical Markdown and TOON source pins")
+                raise ValueError("expected canonical Markdown, ascii_artist and TOON source pins")
             stage_render_sources(Path(directory), provider, pins=pins)
             env["RENDER_MARKET_SOURCE_ROOT"] = directory
         res = _run(
