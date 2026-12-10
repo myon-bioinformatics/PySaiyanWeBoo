@@ -11381,6 +11381,42 @@ def chat_link(href: str, text: str) -> str:
     return href.split("#", 1)[0] + "#" + quote(text, safe="-_.!~*'()")
 
 
+CHAT_SPEAKERS = ("you", "bot")
+
+
+def chat_message(raw: Any) -> dict[str, str]:
+    """💾 One message as chat_html(keep=True) keeps it: ``{"who", "text", "at"}``, ``who`` is ``you`` or ``bot``, ``text`` is the
+    bubble's text, ``at`` the moment it was said, exactly as JavaScript's ``toISOString`` writes it (UTC, to the millisecond, year 1900 or
+    later). chat.js's ``chatMessage`` must agree; a stored or imported message that fails is refused (ValueError)."""
+    if not isinstance(raw, dict):
+        raise ValueError("a chat message is an object")
+    who, text, at = raw.get("who"), raw.get("text"), raw.get("at")
+    if who not in CHAT_SPEAKERS:
+        raise ValueError("a chat message's who is you or bot")
+    if not isinstance(text, str):
+        raise ValueError("a chat message's text is a string")
+    try:
+        when = datetime.strptime(at, "%Y-%m-%dT%H:%M:%S.%fZ") if isinstance(at, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z", at) else None
+    except ValueError:
+        when = None
+    if when is None or when.year < 1900:
+        raise ValueError("a chat message's at is an ISO time as toISOString writes it (YYYY-MM-DDTHH:MM:SS.sssZ)")
+    return {"who": who, "text": text, "at": at}
+
+
+def chat_markdown(messages: Sequence[Any], *, title: str = "chat") -> str:
+    """💾 A conversation as Markdown (chat.js's ↓ Markdown, ``chatMarkdown`` its twin): ``# 💬 title``, then for each message a
+    ``### who · at`` heading (the exact time kept) and its text as it was said, inside a backtick fence longer than any run of backticks
+    in it (at least three), so a heading-like line or an unclosed fence in a message stays that message's text and never becomes structure."""
+    if not isinstance(title, str) or not title.strip() or "\n" in title:
+        raise ValueError("a chat transcript's title is one line of text")
+    if not isinstance(messages, (list, tuple)):
+        raise ValueError("messages are a list")
+    said = [chat_message(m) for m in messages]
+    fence = lambda text: "`" * max([3, *(len(run) + 1 for run in re.findall(r"`+", text))])
+    return "\n\n".join(["# 💬 " + title] + [f"### {m['who']} · {m['at']}\n\n{fence(m['text'])}\n{m['text']}\n{fence(m['text'])}" for m in said]) + "\n"
+
+
 def _chat_python(spec: dict[str, Any]) -> dict:
     """🐍 ``chat_html``'s ``python``, checked: what chat.js reads from ``data-chat-python``."""
     if not isinstance(spec, dict) or set(spec) - {"runtime", "sources", "module", "setup", "reply", "warm"}:
@@ -11413,7 +11449,7 @@ def _chat_python(spec: dict[str, Any]) -> dict:
 
 def chat_html(*, chat_id: str = "chat", placeholder: str = "", chips: Sequence[str | tuple[str, str]] = (),
               reactions: Sequence[str] = ("👍", "❤️", "😂", "🎉", "🤔", "👀"), ready: bool = True, status: str = "",
-              share: bool = False, python: dict[str, Any] | None = None) -> str:
+              share: bool = False, python: dict[str, Any] | None = None, keep: bool = False) -> str:
     """💬 A chat as semantic HTML for chat.js: a log (``role=log``), chips that send their text (``"text"`` or ``("label", "text")``),
     a box that sends on Enter (Shift+Enter: a new line; never while an IME composes) and a status line. ``reactions`` are the emojis
     😀＋ offers on each bubble. ``ready=False`` keeps ➤ off (⏳) until the page calls ``ready()`` (a bot still loading). ``share``:
@@ -11429,7 +11465,14 @@ def chat_html(*, chat_id: str = "chat", placeholder: str = "", chips: Sequence[s
     after the import (``{"url": …}`` arrives as an absolute URL); a str it returns is shown after the version. ``reply`` (default
     ``"reply"``; None: the page sets ``respond`` itself) answers each message, with ``chat.context()`` as keyword arguments when the page
     sets one. A page calls any other function with ``chat.python(name, args, kwargs)``. ``warm``: how early the room starts —
-    ``"open"``, ``"hover"`` (default), ``"idle"`` or ``"now"`` (chat.js says what each waits for). ➤ waits until Python is in."""
+    ``"open"``, ``"hover"`` (default), ``"idle"`` or ``"now"`` (chat.js says what each waits for). ➤ waits until Python is in.
+
+    ``keep``: 💾 the conversation is kept in this browser as the journal keeps its entries (keeper ``ui-chat:CHAT_ID``, ``{"version": 1,
+    "messages": [...]}``, best effort: storage that is off, full or private keeps nothing and says so), each message ``{"who", "text",
+    "at"}`` (``chat_message``), and comes back on a reload; a stored conversation that cannot be read is said and left for the next save.
+    ↓ JSON and ↓ Markdown (``chat_markdown``) download it, 🗑️ (pressed twice) forgets it. Messages come back as text."""
+    if type(keep) is not bool:
+        raise ValueError("keep is True or False")
     if not re.fullmatch(r"[A-Za-z][\w-]{0,63}", chat_id):
         raise ValueError("chat_id is a letter, then up to 63 letters, digits, _ or -")
     picks = [chat_react({}, e) and e for e in reactions]      # each one a valid reaction
@@ -11444,13 +11487,16 @@ def chat_html(*, chat_id: str = "chat", placeholder: str = "", chips: Sequence[s
     ready = ready and room is None                              # 🐍 ➤ waits for Python
     off = "" if ready else " disabled"
     py = f' data-chat-python="{escape(json.dumps(room, ensure_ascii=False, separators=(",", ":")), quote=True)}"' if room else ""
-    return (f'<section class="ui-chat" id="{chat_id}" data-ui-chat data-chat-reactions="{data}"{" data-chat-share" if share else ""}{py}>'
+    io = ('<p class="ui-chat-chips" data-chat-io hidden><button class="ui-button" type="button" data-chat-export="json">↓ JSON</button>'
+          '<button class="ui-button" type="button" data-chat-export="md">↓ Markdown</button>'
+          '<button class="ui-button" type="button" data-chat-forget>🗑️</button></p>') if keep else ""
+    return (f'<section class="ui-chat" id="{chat_id}" data-ui-chat data-chat-reactions="{data}"{" data-chat-share" if share else ""}{" data-chat-keep" if keep else ""}{py}>'
             f'<div class="ui-chat-log" id="{chat_id}-log" role="log" aria-live="polite" data-chat-log></div>'
             f'<p class="ui-chat-chips" data-chat-chips>{chip_html}</p>'
             f'<form class="ui-chat-form" data-chat-form><textarea class="ui-input" id="{chat_id}-input" rows="2" aria-label="💬 message"'
             f' placeholder="{escape(placeholder, quote=True)}" data-chat-input></textarea>'
             f'<button class="ui-button" type="submit" aria-label="send" data-chat-send{off}>{"➤" if ready else "⏳"}</button></form>'
-            f'<p class="ui-muted" role="status" data-chat-status>{escape(status)}</p></section>')
+            f'{io}<p class="ui-muted" role="status" data-chat-status>{escape(status)}</p></section>')
 
 
 _CSS["chat.css"] = ("@layer components{.ui-chat{display:flex;flex-direction:column;gap:8px}"
@@ -11613,7 +11659,19 @@ _JS["chat.js"] = r"""/* 💬 PSWB chat: bubbles in a log, a box that sends on En
    With data-chat-share: 🔗 on your bubbles copies a link to the message (a ui-chat-link event), and #message sends it once the bot is in.
    With data-chat-python: a Python module answers, in the shared room (pythonAnswers, below).
    🔥 chat.warm({ask, run}): something heavy done before the first question, after a 🔥 on the bubble that offers it.
-   chatReact and chatLink are pysaiyanweboo.chat_react's and chat_link's twins. */
+   With data-chat-keep: 💾 the conversation is kept in this browser (keeper: ui-chat:ID, as the journal keeps its entries) and comes back
+   on a reload; ↓ JSON / ↓ Markdown download it (records.js's downloadText), 🗑️ twice forgets it.
+   chatReact, chatLink, chatMessage and chatMarkdown are pysaiyanweboo.chat_react's, chat_link's, chat_message's and chat_markdown's twins. */
+/** 💾 One kept message {who, text, at} (who: you or bot; at: toISOString's exact time, year 1900 or later), or an Error. */
+export function chatMessage(raw){if(!raw||typeof raw!=="object"||Array.isArray(raw))throw new Error("a chat message is an object");
+ const{who,text,at}=raw;if(who!=="you"&&who!=="bot")throw new Error("a chat message's who is you or bot");
+ if(typeof text!=="string")throw new Error("a chat message's text is a string");
+ const t=typeof at==="string"&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(at)?new Date(at):null;
+ if(!t||Number.isNaN(t.getTime())||t.toISOString()!==at||t.getUTCFullYear()<1900)throw new Error("a chat message's at is an ISO time as toISOString writes it (YYYY-MM-DDTHH:MM:SS.sssZ)");
+ return{who,text,at}}
+/** 💾 A conversation as Markdown: # 💬 title, then ### who · at and the text of each message inside a backtick fence longer than any run of backticks in it (at least three). */
+export function chatMarkdown(messages,title="chat"){const fence=t=>"`".repeat(Math.max(3,...(t.match(/`+/g)||[]).map(r=>r.length+1)));
+ return["# 💬 "+title,...messages.map(chatMessage).map(m=>"### "+m.who+" · "+m.at+"\n\n"+fence(m.text)+"\n"+m.text+"\n"+fence(m.text))].join("\n\n")+"\n"}
 export function chatLink(href,text){text=String(text??"");if(!text.trim()||[...text].length>2000)throw new Error("a shared message is 1 to 2000 characters");
  return String(href).split("#")[0]+"#"+encodeURIComponent(text)}
 export function chatReact(state,emoji,who="me",on=null){
@@ -11652,6 +11710,20 @@ function makeChat(box){const $=s=>box.querySelector(s),log=$("[data-chat-log]"),
   if(part&&!bar){bar=Object.assign(document.createElement("progress"),{className:"ui-progress-bar"});bar.dataset.chatProgress="";line.after(bar)}
   if(!bar)return;bar.hidden=!part;bar.setAttribute("aria-label",text);
   if(part?.max>0){bar.max=part.max;bar.value=Math.min(Math.max(part.value||0,0),part.max)}else bar.removeAttribute("value")};
+ // 💾 data-chat-keep: every message said (yours, and each answer once it is done) as {who, text, at}, kept like the journal's entries
+ const keep="chatKeep" in box.dataset,[read,write]=keeper("ui-chat:"+box.id),io=$("[data-chat-io]");chat.messages=[];chat.forgot=0;   // forgot counts the 🗑️s: an answer still on its way when one happens is not kept
+ const persist=()=>!keep||write(JSON.stringify({version:1,messages:chat.messages}))||(chat.status("⚠️ ブラウザに保存できない（↓ JSON で残す）"),false);
+ const note=(who,text)=>{const at=new Date().toISOString();chat.messages.push({who,text,at});persist();return at};
+ if(keep){io.hidden=false;
+  try{const raw=read();if(raw!==null){const d=JSON.parse(raw);if(!d||d.version!==1||!Array.isArray(d.messages))throw new Error();
+   const kept=d.messages.map(chatMessage);for(const m of kept)chat.bubble(m.who,{text:m.text}).dataset.chatAt=m.at;chat.messages=kept}}
+  catch{chat.status("⚠️ 保存した会話を読めない（次に話すと上書き）")}
+  io.addEventListener("click",e=>{const out=e.target.closest("[data-chat-export]"),forget=e.target.closest("[data-chat-forget]");
+   if(out){const md=out.dataset.chatExport==="md";
+    downloadText(box.id+(md?".md":".json"),md?chatMarkdown(chat.messages,box.id):JSON.stringify({kind:"ui-chat",id:box.id,version:1,exported_at:new Date().toISOString(),messages:chat.messages},null,2),
+     md?"text/markdown":"application/json");chat.status("↓ "+chat.messages.length)}
+   if(forget){if(forget.dataset.armed===undefined){forget.dataset.armed="";forget.textContent="🗑️?";return}
+    delete forget.dataset.armed;forget.textContent="🗑️";chat.messages=[];chat.forgot++;log.replaceChildren();write(null);chat.status("🗑️ 削除")}})}
  chat.ready=(on=true)=>{send.disabled=!on;send.textContent=on?"➤":"⏳";box.dataset.chatReady=String(!!on);chat.fromLink()};
  chat.fromLink=()=>{if(!share||chat.shared||!chat.respond||send.disabled)return;chat.shared=true;   // #message: sent once, when the bot is in
   let text="";try{text=decodeURIComponent(location.hash.slice(1))}catch{return}if(text.trim()&&[...text].length<=2000)chat.say(text)};
@@ -11666,13 +11738,13 @@ function makeChat(box){const $=s=>box.querySelector(s),log=$("[data-chat-log]"),
   if(!menu){box.addEventListener("focusin",offer,{once:true});return}
   document.addEventListener("ui-chrome-chat",e=>{if(e.detail?.box===box&&e.detail.open)offer()});if(menu.open)offer()};
  chat.say=async (text,{clearInput=false}={})=>{text=String(text??"");if(!text.trim()||send.disabled||chat.busy)return null;
-  if(clearInput)input.value="";chat.bubble("you",{text});
+  if(clearInput)input.value="";chat.bubble("you",{text}).dataset.chatAt=note("you",text);
   box.dispatchEvent(new CustomEvent("ui-chat-say",{bubbles:true,detail:{text}}));if(!chat.respond)return null;
-  chat.busy=true;send.disabled=true;const node=chat.bubble("bot",{text:"⏳"}),body=node.querySelector(".ui-chat-body");
+  const era=chat.forgot;chat.busy=true;send.disabled=true;const node=chat.bubble("bot",{text:"⏳"}),body=node.querySelector(".ui-chat-body");
   const reply={node,text:t=>{body.textContent=t;scroll()},html:h=>{body.innerHTML=h;scroll()}};
   await new Promise(done=>setTimeout(done,0));   // paint the question before a slow answer blocks
   try{const out=await chat.respond(text,reply);if(out!==undefined&&out!==null)reply.html(String(out))}catch(error){reply.text("⚠️ "+(error?.message??error))}
-  chat.busy=false;send.disabled=false;input.focus();return node};
+  if(era===chat.forgot)node.dataset.chatAt=note("bot",body.textContent);chat.busy=false;send.disabled=false;input.focus();return node};
  form.addEventListener("submit",e=>{e.preventDefault();chat.say(input.value,{clearInput:true})});
  input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();form.requestSubmit()}});
  box.addEventListener("click",e=>{const chip=e.target.closest("[data-chat-say]");if(chip&&box.contains(chip)){chat.say(chip.dataset.chatSay);return}
@@ -11719,7 +11791,7 @@ function pythonAnswers(chat,cfg){
 }
 export function bindChat(root=document,{respond,reactions}={}){return[...root.querySelectorAll("[data-ui-chat]")].map(box=>{
  const chat=box.pswbChat||(box.pswbChat=makeChat(box));if(respond)chat.respond=respond;if(reactions)chat.reactions=[...reactions];chat.fromLink();return chat})}
-globalThis.pswbChat={chatReact,chatLink,bindChat};
+globalThis.pswbChat={chatReact,chatLink,chatMessage,chatMarkdown,bindChat};
 if(typeof document!=="undefined")bindChat();
 """
 
@@ -26780,7 +26852,8 @@ for _module, _parts in {"coordinates.js": ("space", "pyStrip", "ascii"), "curl.j
 # 🔗 One way to copy and one way to ask: ui.js's copyText (with its fallback for plain http and old WebViews) in every module that copies,
 # and confirm.js's askConfirm (the shared sheet) where a task asks before it replaces your work. Each module still runs alone on its page.
 for (_from, _name), _into in {("ui.js", "copyText"): ("chat.js", "coordinates.js", "formatlab.js", "report.js", "shelf.js", "photo.js", "imagestudio.js"),
-                              ("ui.js", "keeper"): ("theme.js", "records.js", "journal.js", "coordinates.js", "formatlab.js"),
+                              ("ui.js", "keeper"): ("theme.js", "records.js", "journal.js", "coordinates.js", "formatlab.js", "chat.js"),
+                              ("records.js", "downloadText"): ("chat.js",),
                               ("ui.js", "once"): ("records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "coachmark.js", "compare.js", "controls.js", "file-capacity.js",
                                                   "scroll.js", "switch.js"),
                               ("confirm.js", "askConfirm"): ("formatlab.js", "imagestudio.js")}.items():
