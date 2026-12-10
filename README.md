@@ -1324,7 +1324,7 @@ four explicitly selected sets. The header defaults to hiragana (64); the larger 
 data = PSWB.spell_bytes(spell)   # the 12 bytes of the spell above
 PSWB.spell_text(data, "kana")  # hiragana and katakana only, 17 characters
 PSWB.spell_text(data, 128)     # けヨだあに ヨSああぬをみ あびちのを             17 characters
-PSWB.spell_text(data, 4096)    # 越碍わ擢あ ホみた唖搭                           10
+PSWB.spell_text(data, 4096)    # 荏懐わ帝あ ホみたギ菟                           10
 text = PSWB.save_text({"schema": "world-save/1", "bag": ["🍠"] * 40}, 4096)   # the whole state as kanji: its JSON, deflated when that is shorter
 PSWB.save_state(text, 4096)                                                   # … as it was
 ```
@@ -1332,8 +1332,8 @@ PSWB.save_state(text, 4096)                                                   # 
 `save_text(state, kinds)` / `save_state(text, kinds)` write the state as such a spell: a format/compression byte followed by the JSON, deflated if shorter (0/1 for the numeric modes, 2/3 for `"kana"`). This distinguishes the two 128-character alphabets during automatic restoration, and is
 what makes a long JSON short (the line itself is not deflated, and stays as it was). In records.js `saveText(state, kinds)` and
 `saveState(text, kinds)` are then Promises (browsers deflate asynchronously); without `kinds` they return at once, as before. The 128
-add を ん, the katakana no hiragana looks like (no ウ カ キ セ ヘ モ ヤ リ ヲ ン) and A–Z; the 4096 add the first 3968 JIS X 0208 kanji in
-their own order, which every Japanese font has (no table: both languages make them from EUC-JP). The `"kana"` alphabet uses the first 102 symbols of the mixed set, followed by 26 voiced or semi-voiced katakana, instead of A–Z. A spell of `"kana"`, 128 or 4096 is the bytes,
+add を ん, the katakana no hiragana looks like (no ウ カ キ セ ヘ モ ヤ リ ヲ ン) and A–Z; all (4096) combines both kana sets and A–Z, then adds the first 3942 JIS X 0208 kanji in
+their own order, which every Japanese font has (no table: both languages make them from EUC-JP). The `"kana"` alphabet uses the first 102 symbols of the mixed set, followed by 26 voiced or semi-voiced katakana, instead of A–Z. The all alphabet is now the union of the smaller sets plus kanji; older 4096-character spells are not guaranteed to restore. A spell of `"kana"`, 128 or 4096 is the bytes,
 the check and a 1, so its end is known: one wrong character or two swapped neighbours never pass in 128 either; any other change
 (and any in 4096, which is for pasting) passes once in 65,536. Not for secrets: whoever has the text has the state.
 

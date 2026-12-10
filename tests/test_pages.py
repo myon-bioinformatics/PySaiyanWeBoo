@@ -10723,7 +10723,8 @@ console.log(JSON.stringify({out,refused:refused(wrong),cut,fit,flag:[...bitsPack
         self.assertEqual((len(kana), len(set(full)), ui._spell_kinds(64), ui._spell_kinds(128)), (128, 4096, kana[:64], kana))
         self.assertEqual(kana[:64], "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわがぎぐげござじずぜぞだぢづでどばびぶべぼ")   # 64: as it was
         self.assertTrue(kana[64:66] == "をん" and all("ァ" <= c <= "ヶ" or "A" <= c <= "Z" for c in kana[66:]) and not set(kana) & set("ウカキセヘモヤリヲン"))   # no katakana a hiragana looks like
-        self.assertEqual((full[128:136], full[-1]), ("亜唖娃阿哀愛挨姶", "昊"))                 # JIS X 0208 in its own order: level 1, then level 2
+        self.assertTrue(set(kana_only) | set(kana) <= set(full))
+        self.assertEqual((full[154:162], full[-1]), ("亜唖娃阿哀愛挨姶", "敕"))                 # JIS X 0208 in its own order: level 1, then level 2
         self.assertTrue(all(len(c.encode("utf-16-le")) == 2 and unicodedata.normalize("NFKC", c) == c for c in full))   # one unit each, and pasting keeps them
         with self.assertRaisesRegex(ValueError, "kinds is 64, kana, 128 or 4096"):
             ui.spell_text(b"", 256)
@@ -10731,7 +10732,7 @@ console.log(JSON.stringify({out,refused:refused(wrong),cut,fit,flag:[...bitsPack
         state = {"version": 1, "level": 12, "gold": 3456, "hp": 87, "mp": 30, "items": 45, "flags": 126991}
         packed = ui.bits_pack(layout, state)
         spells = {kinds: ui.spell_text(packed, kinds) for kinds in (64, 128, 4096)}
-        self.assertEqual(spells, {64: "ういむつむ ふあうぐえごあ あかるいび\nあび", 128: "けヨだあに ヨSああぬをみ あびちのを", 4096: "越碍わ擢あ ホみた唖搭"})   # 19, 17, 10
+        self.assertEqual(spells, {64: "ういむつむ ふあうぐえごあ あかるいび\nあび", 128: "けヨだあに ヨSああぬをみ あびちのを", 4096: "荏懐わ帝あ ホみたギ菟"})   # 19, 17, 10
         spells["kana"] = ui.spell_text(packed, "kana")
         self.assertEqual(len(re.sub(r"\s", "", spells["kana"])), 17)
         self.assertLessEqual(set(spells["kana"]) - {" ", "\n"}, set(kana_only))

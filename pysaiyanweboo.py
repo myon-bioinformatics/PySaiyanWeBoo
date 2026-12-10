@@ -111,7 +111,7 @@ const KANA_ONLY_EXTRA="ガギグゲゴザジズゼゾダヂヅデドバビブベ
 let KANJI="";
 /** 64: hiragana; kana: 128 hiragana/katakana; 128: hiragana/katakana/A–Z; 4096: all, including JIS kanji. */
 function spellKinds(kinds){if(kinds==="kana")return KANA.slice(0,102)+KANA_ONLY_EXTRA;if(kinds===64||kinds===128)return KANA.slice(0,kinds);if(kinds!==4096)throw new Error("kinds is 64, kana, 128 or 4096");
- if(!KANJI){const jis=new TextDecoder("euc-jp",{fatal:true});let found="";for(let row=16;row<85;row++)for(let cell=1;cell<95;cell++)try{found+=jis.decode(Uint8Array.of(160+row,160+cell))}catch{}KANJI=found.slice(0,3968)}return KANA+KANJI}
+ if(!KANJI){const jis=new TextDecoder("euc-jp",{fatal:true});let found="";for(let row=16;row<85;row++)for(let cell=1;cell<95;cell++)try{found+=jis.decode(Uint8Array.of(160+row,160+cell))}catch{}KANJI=found.slice(0,4096-KANA.length-KANA_ONLY_EXTRA.length)}return KANA+KANA_ONLY_EXTRA+KANJI}
 function crc16(bytes){let c=0xFFFF;for(const b of bytes){c^=b<<8;for(let i=0;i<8;i++)c=(c&0x8000?c<<1^0x1021:c<<1)&0xFFFF}return c}
 function checked(bytes){const c=crc16(bytes),out=new Uint8Array(bytes.length+2);out[0]=c>>8;out[1]=c&255;out.set(bytes,2);return out}
 function unchecked(raw,wrong){if(raw.length<2||crc16(raw.subarray(2))!==(raw[0]<<8|raw[1]))throw new Error(wrong);return raw.subarray(2)}
@@ -4742,13 +4742,14 @@ def save_state(text: str, kinds: int | str | None = None) -> Any:
 def _spell_kinds(kinds: int | str) -> str:
     """64 hiragana, kana (128 kana), 128 kana and A–Z, or 4096 including JIS kanji. The alphabets come from records.js."""
     kana = re.search(r'const KANA="([^"]{128})"', _JS["records.js"])[1]
+    extra = re.search(r'const KANA_ONLY_EXTRA="([^"]{26})"', _JS["records.js"])[1]
     if kinds == "kana":
-        return kana[:102] + re.search(r'const KANA_ONLY_EXTRA="([^"]{26})"', _JS["records.js"])[1]
+        return kana[:102] + extra
     if kinds in (64, 128):
         return kana[:kinds]
     if kinds != 4096:
         raise ValueError("kinds is 64, kana, 128 or 4096")
-    return kana + "".join(bytes((160 + row, 160 + cell)).decode("euc_jp", "ignore") for row in range(16, 85) for cell in range(1, 95))[:3968]
+    return kana + extra + "".join(bytes((160 + row, 160 + cell)).decode("euc_jp", "ignore") for row in range(16, 85) for cell in range(1, 95))[:4096 - len(kana) - len(extra)]
 
 
 def spell_text(data: bytes, kinds: int | str = 64) -> str:
