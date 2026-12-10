@@ -11169,7 +11169,11 @@ def _view_join(page: str, source: str, name: str, at: str) -> tuple[str, str, st
     body = re.search(r"<body\b([^>]*)>(.*)</body>", page, re.S)
     classes = re.search(r'\bclass="([^"]*)"', body[1]) if body else None
     head, body = (head[1] if head else ""), (body[2] if body else page[head.end():] if head else page)
-    head, body = (re.sub(r'<meta\b[^>]*>|<title>.*?</title>|<link rel="(?:icon|apple-touch-icon|manifest)"[^>]*>', "", part, flags=re.S) for part in (head, body))
+    # Strip host metadata, not the markup strings carried inside existing scripts.
+    metadata = re.compile(r"(?P<script>" + _VIEW_SCRIPT.pattern
+                          + r')|<meta\b[^>]*>|<title>.*?</title>|<link rel="(?:icon|apple-touch-icon|manifest)"[^>]*>',
+                          re.S)
+    head, body = (metadata.sub(lambda match: match["script"] or "", part) for part in (head, body))
     for shared in (bundled_css(), core_css()):                                        # 🎨 the screen links the shared sheet once
         head = head.replace("<style>" + shared, "<style>")
     return title, _view_rebase(head.replace("<style></style>", "") + body, source, name, at), classes[1] if classes else ""
@@ -11286,7 +11290,8 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
                 raise ValueError(f"the {view['name']} view has no document")
             view["document"], view["framed"] = _view_paused(view, "、このビルドでは作っていない。"), False
         if view.get("framed") is None:                                    # 🔒 an app that owns its document runs framed
-            view["framed"] = bool(_OWN_CSP.search(view["document"].partition("</head>")[0]))
+            head = _VIEW_SCRIPT.sub("", view["document"].partition("</head>")[0])
+            view["framed"] = bool(_OWN_CSP.search(head))
     owners = {name: name for name in ("home", *names, *reserved)}
     routes = {view["name"]: _view_routes(view["document"]) - set(owners) for view in views if view["framed"]}
     targets = {view["source"]: (view["name"], routes.get(view["name"])) for view in views}
