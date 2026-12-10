@@ -8673,18 +8673,23 @@ export function bindCapture(root = document) {
 
 
 # --- 🪟 A bottom sheet (#269 15): a modal <dialog> that opens from the bottom edge on a phone and on a PC; ✕, Esc and the backdrop close it ---
-def sheet_html(trusted_html: str, *, id: str, title: str, open_label: str = "Open", close_label: str = "Close") -> str:
+def sheet_html(trusted_html: str, *, id: str, title: str, open_label: str = "Open", close_label: str = "Close",
+               chrome_help: bool = False) -> str:
     """🪟 A button and the sheet it opens: a modal ``<dialog>`` held to the bottom edge (full width on a phone, up to 640px in the middle
     on a PC), with ``title`` as its heading and ``trusted_html`` under it. sheet.js (it binds itself, ``bindSheets()``) opens it with
     ``showModal()`` and keeps Tab and Shift+Tab inside it; ✕ (a ``<form method="dialog">``, so it closes with no script too), Esc and
-    a tap or click on the backdrop close it, and the focus goes back to the button. ``close_label`` is what ✕ says to screen readers."""
+    a tap or click on the backdrop close it, and the focus goes back to the button. ``close_label`` is what ✕ says to screen readers.
+    ``chrome_help=True`` offers this manual in the current view's chrome ⋯; without chrome it keeps its ordinary opener."""
+    if type(chrome_help) is not bool:
+        raise ValueError("chrome_help is True or False")
     if not isinstance(trusted_html, str):
         raise ValueError("a sheet's content is trusted HTML text")
     for name, text in (("title", title), ("open_label", open_label), ("close_label", close_label)):
         if not isinstance(text, str) or not text.strip():
             raise ValueError(f"a sheet's {name} is some text")
     key, close = _element_id(id), escape(close_label, quote=True)
-    return (f'<button type="button" class="ui-button ui-sheet-open" data-ui-sheet-open="{key}" aria-haspopup="dialog" aria-controls="{key}">'
+    help_attr = ' data-chrome-help="manual"' if chrome_help else ""
+    return (f'<button type="button" class="ui-button ui-sheet-open" data-ui-sheet-open="{key}" aria-haspopup="dialog" aria-controls="{key}"{help_attr}>'
             f'{escape(open_label)}</button>' + _sheet_dialog(trusted_html, key, escape(title), f'aria-label="{close}" title="{close}"'))
 
 
@@ -8701,7 +8706,7 @@ _CSS["sheet.css"] = (
     "overflow:auto;overscroll-behavior:contain;padding:0 16px max(16px,env(safe-area-inset-bottom));color:var(--ui-fg);background:var(--ui-panel);"
     "border:1px solid var(--ui-border);border-bottom:0;border-radius:16px 16px 0 0}.ui-sheet::backdrop{background:rgba(0,0,0,.5)}"
     ".ui-sheet-head{position:sticky;top:0;display:flex;align-items:center;gap:8px;padding:12px 0 8px;background:var(--ui-panel)}"
-    ".ui-sheet-title{flex:1 1 auto;min-width:0;margin:0;font-size:1.1rem;overflow-wrap:anywhere}.ui-sheet-head form{margin:0}.ui-sheet-body{overflow-wrap:anywhere}"
+    ".ui-sheet-title{flex:1 1 auto;min-width:0;margin:0;font-size:1.1rem;overflow-wrap:anywhere}.ui-sheet-head form{margin:0}.ui-sheet-body{overflow-wrap:anywhere}:where(.ui-sheet-body) img{max-width:100%;height:auto}"
     ".ui-sheet-close{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0;font:inherit;font-size:20px;"
     "line-height:1;color:var(--ui-fg);background:transparent;border:1px solid var(--ui-border);border-radius:var(--ui-radius);cursor:pointer}"
     "body:has(.ui-sheet:modal){overflow:hidden}}\n")
@@ -8842,11 +8847,19 @@ def coachmark_html(target: str, text: str, *, id: str, title: str, step: int = 1
 
 
 def tour_html(steps: Sequence[dict[str, str]], *, id: str, open: bool = True, ok_label: str = "OK", next_label: str = "次へ",
-              skip_label: str | None = "スキップ", close_label: str = "閉じる") -> str:
+              skip_label: str | None = "スキップ", close_label: str = "閉じる",
+              open_label: str | None = None, chrome_help: bool = False) -> str:
     """🔦 A tour: ``steps`` (``{"target", "title", "text"}`` each) as coachmarks shown one at a time in order (``n/m``, 次へ, OK on the
     last, skip). 次へ opens the next, a dot opens its step, and OK, skip, ✕ and Esc end it: coachmark.js sends ``ui-tour``
     (``detail: {action, step, steps}``, action ``done`` for OK, else ``skip``, ``close``, ``escape`` or ``replaced``). ``open`` starts it when the
-    page loads; ``startTour(element, step)`` starts it again (a 「案内を見る」 button of the page's own)."""
+    page loads; ``startTour(element, step)`` starts it again. ``open_label`` creates a reusable opener; ``chrome_help=True`` with
+    ``open=False`` places the opener in the current view's ⋯ menu, or leaves it inline when there is no chrome."""
+    if type(chrome_help) is not bool or (chrome_help and open):
+        raise ValueError("chrome_help requires a boolean and open=False")
+    if chrome_help and open_label is None:
+        open_label = "💡 ヒント"
+    if open_label is not None and (not isinstance(open_label, str) or not open_label.strip()):
+        raise ValueError("open_label is nonempty text or None")
     if not isinstance(steps, (list, tuple)) or not steps:
         raise ValueError("a tour is a list of one or more steps")
     if type(open) is not bool:
@@ -8858,7 +8871,10 @@ def tour_html(steps: Sequence[dict[str, str]], *, id: str, open: bool = True, ok
             raise ValueError("a tour step is {target, title, text}")
         marks.append(coachmark_html(row["target"], row["text"], id=f"{key}-{n}", title=row["title"], step=n, steps=count, open=False,
                                     ok_label=ok_label, next_label=next_label, skip_label=skip_label, close_label=close_label))
-    return f'<div class="ui-tour" id="{key}" data-ui-tour{" data-ui-tour-open" if open else ""}>' + "".join(marks) + "</div>"
+    help_attr = ' data-chrome-help="hint"' if chrome_help else ""
+    opener = (f'<button type="button" class="ui-button" data-ui-tour-start="{key}" aria-haspopup="dialog" aria-controls="{key}"{help_attr}>{escape(open_label)}</button>'
+              if open_label is not None else "")
+    return opener + f'<div class="ui-tour" id="{key}" data-ui-tour{" data-ui-tour-open" if open else ""}>' + "".join(marks) + "</div>"
 
 
 _CSS["coachmark.css"] = (
@@ -8950,6 +8966,12 @@ if(typeof document!=="undefined"){
   document.addEventListener("keydown",event=>{if(event.key==="Escape")for(const d of document.querySelectorAll("[data-ui-coach]>dialog[open]"))d.close("escape")});
   const all=()=>{for(const box of document.querySelectorAll("[data-ui-coach]"))placeCoachmark(box)};
   addEventListener("resize",all);addEventListener("scroll",all,{capture:true,passive:true});
+  document.addEventListener("click",event=>{
+    const button=event.target instanceof Element&&event.target.closest("[data-ui-tour-start]");
+    if(!button)return;
+    const tour=document.getElementById(button.dataset.uiTourStart);
+    if(tour?.hasAttribute("data-ui-tour")){bindCoachmarks();bindTours();startTour(tour);}
+  });
   bindCoachmarks();bindTours();
 }
 """
@@ -23371,7 +23393,30 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
  const tint=()=>{const doc=view&&(view.ownerDocument||view),b=doc&&doc!==document&&doc.body,top=document.body;if(!b)return;   // 🎨 into a framed view
   if(b.dataset.uiThemePage===undefined)b.dataset.uiThemePage=b.dataset.uiTheme||'';
   if(top.dataset.uiThemeChosen!==undefined){b.dataset.uiThemeChosen=top.dataset.uiThemeChosen;b.dataset.uiTheme=top.dataset.uiThemeChosen}else{delete b.dataset.uiThemeChosen;b.dataset.uiTheme=b.dataset.uiThemePage}},
-  host=(name,root)=>{spellEpoch++;for(const n of el.querySelectorAll('[data-chrome-hosted]'))n.remove();view=root||document;
+  // Adopt opt-in PSWB guide openers, not their contents or behavior.
+  helpSources='button[data-chrome-help="hint"],button[data-chrome-help="manual"]',
+  helpTarget=(root,src)=>{const target=src.ownerDocument.getElementById(src.getAttribute('aria-controls')||'');
+   return target&&root.contains(target)&&target.matches(src.dataset.chromeHelp==='hint'?'[data-ui-tour]':'dialog[data-ui-sheet]')?target:null},
+  closeHelp=root=>{for(const src of root.querySelectorAll(helpSources)){const target=helpTarget(root,src);if(!target)continue;
+   if(target.matches('dialog[open]'))target.close('replaced');
+   for(const dialog of target.querySelectorAll('dialog[open]'))dialog.close('replaced')}},
+  adoptHelp=()=>{const menu=el.querySelector('[data-menu="more"]'),panel=menu?.querySelector('.ui-world-panel');if(!panel)return;
+   for(const n of panel.querySelectorAll('[data-chrome-help-row]'))n.remove();
+   const root=view||document;
+   for(const src of root.querySelectorAll(helpSources)){
+    if(el.contains(src)||src.disabled||src.closest('[hidden],[aria-hidden="true"]')||!helpTarget(root,src))continue;
+    const rows=document.createElement('ul'),li=document.createElement('li'),a=document.createElement('a');
+    rows.className='ui-world-rows';rows.dataset.chromeHelpRow=src.dataset.chromeHelp;
+    a.href='#';a.setAttribute('role','button');a.setAttribute('aria-haspopup','dialog');a.textContent=src.textContent.trim();
+    a.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();
+     if((view||document)!==root||!src.isConnected||src.disabled||src.closest('[hidden],[aria-hidden="true"]')||!helpTarget(root,src))return;
+     shut();menu.querySelector('summary')?.focus();src.click()});
+    a.addEventListener('keydown',e=>{if(e.key===' '){e.preventDefault();a.click()}});
+    li.append(a);rows.append(li);panel.append(rows);
+    src.style.setProperty('display','none','important');src.dataset.chromeAdopted='';
+   }},
+  host=(name,root)=>{spellEpoch++;if(view&&view!==(root||document))closeHelp(view);
+  for(const n of el.querySelectorAll('[data-chrome-hosted]'))n.remove();view=root||document;
   const own=[...el.querySelectorAll('template[data-chrome-view]')].filter(t=>t.dataset.chromeView===name),
    auto=[...el.querySelectorAll('template[data-chrome-auto]')].filter(t=>view.querySelector(t.dataset.chromeAuto));
   activeFormats=own[0]?.dataset.pageFormats!==undefined?own[0].dataset.pageFormats.split(',').filter(Boolean):hostFormats;
@@ -23381,7 +23426,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
   for(const t of[...own,...auto]){for(const part of t.content.querySelectorAll('[data-chrome-slot]')){const panel=el.querySelector('[data-menu="'+part.dataset.chromeSlot+'"] .ui-world-panel');
    if(panel)for(const n of part.children){const c=n.cloneNode(true),k=c.querySelector('[data-chrome-action]')?.dataset.chromeAction;   // a key once: a declared row wins
     if(k&&auto.includes(t)&&el.querySelector('[data-chrome-hosted] [data-chrome-action="'+k+'"]'))continue;c.dataset.chromeHosted='';panel.append(c)}}hide(view,t.dataset.replaces)}
-  adopt();tint();say(el)},
+  adopt();adoptHelp();tint();say(el)},
   // 📂 💾 A page's own way in and out moves into the header: what it marks data-chrome-io="label" is listed in 📂 (a file input) or
   // 💾 (a save link, a download button) while it shows, and the page's own control is put out of sight. The row works that control:
   // the chosen files are given to the input (its change is the page's to hear), the save control is pressed. A row is there only
@@ -23465,6 +23510,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
  // ↔️ Only offer a shortcut to a rendered, overflowing scroll_html region of the current view.
  // The actual horizontal movement, arrows and keyboard controls remain owned by scroll.js.
  const more=el.querySelector('[data-menu="more"]'),jump=more?.querySelector('[data-scroll-region]');
+ more?.addEventListener('toggle',()=>{if(more.open){adoptHelp();say(el)}});
  if(jump){
   const nearest=()=>{
    let best=null,distance=Infinity;
