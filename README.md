@@ -876,6 +876,12 @@ with a `spell`, the registered keys. With a spell the Markdown and the JSON also
 under the same rules as 🔮 (same scope, registered keys only, all or nothing, then a reload). A page adds formats of its own with
 `save` rows (`{"label": "🎼 MIDI", "key": "midi"}`; it answers `ui-chrome-action`), a screen's view with its own `save`, and a 💾
 that a page listed among `tools` joins the same menu. A row keyed `markdown`, `html` or `json` stands in for the chrome's.
+A host or an individual view can declare `page_formats: []` to suppress generic page snapshots and their JSON restore,
+or a subset of `markdown`, `html`, `json` when a page snapshot is intentional. The settings spell stays in ⚙️ and is not
+included in artifact-mode exports. `open` rows declare native input actions (camera, clipboard); `save` rows declare
+native output actions, including Base64. A row with `native: True` sends only key, title and saved directly, without
+reading the DOM or serializing settings. The image/slide workbench derives those rows from its existing toolbar and hides
+its duplicate import/export controls only when hosted.
 
 📂 is the other way: what a page takes in. A page's own way in and out moves into the header without a row being declared:
 a file input it marks `data-chrome-io="🖼 画像"` is listed in 📂, and any other control so marked (a save link, a download

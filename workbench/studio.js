@@ -1138,6 +1138,13 @@ function press(name, value) {
   if (acts[name]) return run(acts[name]);
 }
 const toolbar = PySaiyanWeBoo.bindToolbar($("slides-toolbar"), press);
+// The shared header invokes the same owner as the standalone toolbar.
+const fileActions = new Set([...$("slides-toolbar").querySelectorAll('[data-act="import"],[data-act="export"]')]
+  .flatMap(control => control.dataset.acts.split(" ")));
+document.addEventListener("ui-chrome-action", event => {
+  const key = event.detail?.key;
+  if (fileActions.has(key)) press(key);
+});
 const pasteBox = $("slides-paste-text"), pasteDialog = $("slides-paste");
 async function acceptPaste(value) {
   const ok = await run(async () => {

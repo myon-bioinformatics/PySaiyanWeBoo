@@ -8190,7 +8190,7 @@ def test_a_pages_own_way_in_and_out_moves_into_the_header():
     assert plain.index('data-menu="open"') < plain.index('data-menu="save"') and plain.count("📂") == 1      # 📂 then 💾, one of each
     assert len(ui._CHROME_WORDS["open"]) == len(ui.CHROME_LANGS) == 11
     with pytest.raises(ValueError):
-        ui.chrome_validate({"open": []})                                    # no rows to declare: the page marks its controls
+        ui.chrome_validate({"open": [{"label": "invalid"}]})               # open actions require a key or link
     js = ui.js_source("chrome.js")
     assert "root.querySelectorAll('[data-chrome-io],textarea[data-chrome-copy],pre[data-chrome-copy]')" in js and "src.files=given.files" in js and "src.click()" in js
     assert ui._js_take("ui.js", "copyText") in js
@@ -11521,3 +11521,27 @@ def test_journal_spec_is_checked_and_the_page_brings_its_script():
     page = ui.page_document({"schema": "pswb-page/1", "title": "🧾", "blocks": [dict(_journal_block(), type="journal")]})
     assert "export function bindJournal" in page and ".ui-journal-form{" in page and 'data-ui-journal="lab"' in page
     assert "export function bindJournal" in ui.component_parts("journal", _journal_block())["js"]
+
+
+
+def test_artifact_io_can_disable_page_snapshots_and_declare_native_rows():
+    spell = {"scope": "demo", "keys": ["settings"]}
+    native = {"label": "Base64", "key": "base64", "native": True}
+    own = {"page_formats": [], "open": [{"label": "Clipboard", "key": "clipboard", "native": True}],
+           "save": [native]}
+    page = ui.chrome_rows_script(own)
+    hosted = ui.chrome_hosting({"spell": spell}, page)
+    assert hosted["page_formats"] == [] and hosted["save"] == [native]
+    html = ui.chrome_html(hosted)
+    assert 'data-page-formats=""' in html and "data-save-load" not in html
+    assert not re.findall(r'data-save="[a-z]+"', html)
+    assert 'data-chrome-action="base64" data-chrome-native' in html and 'data-chrome-action="clipboard" data-chrome-native' in html
+    assert "data-spell-config" in html  # settings recovery is still separate
+    spec = ui.chrome_hosting({"page_formats": [], "spell": spell}, views={"image": page, "document": ui.chrome_rows_script({"page_formats": ["markdown"]})})
+    assert spec["views"]["image"]["page_formats"] == [] and spec["views"]["document"]["page_formats"] == ["markdown"]
+    assert re.findall(r'data-save="([a-z]+)"', ui.chrome_html(spec)) == ["markdown"]
+    for bad in (["exe"], ["json", "json"], "json", [False]):
+        with pytest.raises(ValueError, match="page_formats"):
+            ui.chrome_validate({"page_formats": bad})
+    with pytest.raises(ValueError, match="native"):
+        ui.chrome_validate({"save": [{"label": "bad", "key": "bad", "native": False}]})

@@ -37,7 +37,7 @@ def test_the_editor_carries_no_header_and_declares_its_rows():
     html = ASSETS['index.html'].decode('utf-8')
     assert '<header' not in html and 'data-ui-chrome' not in html and html.count('id="ui-chrome-rows"') == 1
     declared = ui.chrome_rows_of(html)
-    assert {k: v for k, v in declared.items() if v} == ui.workbench_rows() and [r['key'] for r in ui.workbench_rows()['screen']] == ['labels']
+    assert {k: v for k, v in declared.items() if v or k == "page_formats"} == ui.workbench_rows() and [r['key'] for r in ui.workbench_rows()['screen']] == ['labels']
     assert all(f'id="{i[1:]}"' in html for i in declared['replaces'].split(','))   # what the host hides is there
     assert html.count('id="labels-switch" data-ui-labels-switch') == 1 and 'PySaiyanWeBoo.bindLabels()' in SCRIPT
     file_row = re.search(r'data-ui-group="file">(.*?)</div>', html, re.S)[1]
@@ -174,3 +174,15 @@ def test_studio_html_contains_unique_controls_used_by_initialization():
     assert all(len(pages.ids.get(name, [])) == 1 for name in required), sorted(n for n in required if len(pages.ids.get(n, [])) != 1)
     assert 'digest' not in SCRIPT and 'data-page~="tools"' not in SCRIPT
     assert 'data-close data-acts="pptx json save-md save-html png svg base64"' in assets["index.html"].decode("utf-8")
+
+
+
+def test_studio_header_formats_are_the_toolbar_actions_not_page_snapshots():
+    groups, _, _ = ui.workbench_toolbar()
+    controls = {control["act"]: control for _, group in groups for control in group}
+    rows = ui.workbench_rows()
+    assert rows["page_formats"] == []
+    for kind, act in (("open", "import"), ("save", "export")):
+        assert [row["key"] for row in rows[kind]] == [candidate["act"] for candidate in controls[act]["candidates"]]
+        assert all(row["native"] for row in rows[kind])
+    assert 'document.addEventListener("ui-chrome-action"' in SCRIPT

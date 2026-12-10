@@ -6363,6 +6363,53 @@ class ChromeBrowserTests(unittest.TestCase):
                 finally:
                     browser.close()
 
+    def test_artifact_formats_switch_without_site_snapshot_or_spell_payload(self):
+        views = {
+            "image": '<main>Image</main>' + ui.chrome_rows_script({"page_formats": [],
+                "open": [{"label": "Clipboard", "key": "clipboard", "native": True}],
+                "save": [{"label": "Base64", "key": "base64", "native": True}, {"label": "Deck JSON", "key": "json", "native": True}]}),
+            "document": '<main>Document</main>' + ui.chrome_rows_script({"page_formats": ["markdown"],
+                "save": [{"label": "Word", "key": "docx"}]}),
+            "empty": "<main>Empty</main>",
+        }
+        body = "".join(f'<section id="{name}" hidden>{page}</section>' for name, page in views.items())
+        body += """<script>
+function show(name){for(const section of document.querySelectorAll('section'))section.hidden=section.id!==name;
+ document.dispatchEvent(new CustomEvent('ui-chrome-view',{detail:{name,root:document.getElementById(name)}}))}
+document.addEventListener('ui-chrome-action',e=>{window.heard=e.detail});
+</script>"""
+        built = ui.render_document(trusted_html=body, title="Artifacts", css=ui.bundled_css())
+        spec = ui.chrome_hosting({"page_formats": [], "spell": {"scope": "test", "keys": ["secret-settings"]}}, views=views)
+        built = ui.add_part(built, ui.component_parts("chrome", spec), at="top", scope=".ui-chrome")
+        with serve_pages({"screen.html": built}) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for width in (320, 1280):
+                        page = browser.new_page(viewport={"width": width, "height": 848})
+                        page.goto(origin + "/screen.html")
+                        page.wait_for_selector(".ui-chrome[data-js]")
+                        page.evaluate("localStorage.setItem('secret-settings','must not export');show('image')")
+                        page.click('.ui-chrome [data-menu="open"] > summary')
+                        page.click('.ui-chrome [data-chrome-action="clipboard"]')
+                        self.assertEqual(page.evaluate("heard.key"), "clipboard")
+                        page.click('.ui-chrome [data-menu="save"] > summary')
+                        self.assertEqual(page.locator('.ui-chrome [data-save]:visible').count(), 0)
+                        page.click('.ui-chrome [data-chrome-action="base64"]')
+                        self.assertEqual(sorted(page.evaluate("Object.keys(heard)")), ["key", "saved", "title"])
+                        page.evaluate("show('document')")
+                        self.assertFalse(page.locator('.ui-chrome [data-menu="open"]').is_visible())
+                        page.click('.ui-chrome [data-menu="save"] > summary')
+                        self.assertEqual(page.locator('.ui-chrome [data-save]:visible').evaluate_all("rows=>rows.map(a=>a.dataset.save)"), ["markdown"])
+                        self.assertEqual(page.locator('.ui-chrome [data-chrome-action="base64"]').count(), 0)
+                        page.evaluate("show('empty')")
+                        self.assertFalse(page.locator('.ui-chrome [data-menu="save"]').is_visible())
+                        self.assertEqual(page.locator('[data-spell-config]').count(), 1)
+                        page.close()
+                finally:
+                    browser.close()
+
+
     def test_restore_spell_only_transfers_registered_keys_and_refuses_every_other_spell(self):
         """An opted-in site restores its settings and World saves, but never another project's data; a spell that is not the site's is
         refused, and nothing passes it on to the page (a page that still listens for it hears nothing)."""
