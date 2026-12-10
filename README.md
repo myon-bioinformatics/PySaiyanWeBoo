@@ -883,6 +883,12 @@ files are given to the input, whose `change` the page hears as ever; the save co
 change, and with no header it keeps its controls. A 💾 row is there only while its control could be used; 📂 shows only while
 it has a row. The GIF maker, the HTML import and the test report mark theirs.
 
+📋 A consumer that wants to copy a text source declares `data-chrome-copy="Markdown 原稿"` on its textarea or pre.
+The same 💾 menu lists that source as a clipboard destination while its view shows; the source stays visible. The header
+uses `ui.js`'s `copyText` on the live textarea value or pre text, on an explicit press only. Hidden or disabled sources
+are not listed, and other elements (including password inputs) are not accepted. Nothing is sent or stored, and the
+consumer does not need to write a copy button or event listener.
+
 🧱 Such a row hears what is shown with its key: `ui-chrome-action`'s detail carries `title`, `saved`, `markdown` (the
 Markdown file without its title line) and `blocks`, that Markdown read into plain words (`markdownBlocks`; Python's
 `markdown_blocks` is the reference): `heading`, `text`, `quote`, `item`, `table`, `code`, `rule`. So whoever owns a

@@ -6241,6 +6241,33 @@ class ChromeBrowserTests(unittest.TestCase):
                     self.assertEqual(page.evaluate(rows), ['🧮 CSV'])
                     page.click('.ui-chrome [data-menu="save"] [data-chrome-io-row] a')
                     self.assertEqual(page.evaluate("[document.body.dataset.pressed, document.querySelector('.ui-chrome [data-menu=save]').open]"), ['csv', False])
+                    # 📋 A declared source needs no button or listener in the consumer. Use the current value, not the initial DOM text.
+                    page.context.grant_permissions(['clipboard-read', 'clipboard-write'], origin=origin)
+                    page.evaluate("""() => { document.querySelector('main').insertAdjacentHTML('beforeend',
+                        '<textarea id="copy-source" data-chrome-copy="Markdown">initial</textarea>'
+                        + '<pre data-chrome-copy="JSON">{&quot;a&quot;:1}</pre>'
+                        + '<textarea hidden data-chrome-copy="Hidden">secret</textarea>'
+                        + '<textarea disabled data-chrome-copy="Disabled">disabled</textarea>'
+                        + '<input type="password" data-chrome-copy="Password" value="secret">'); }""")
+                    page.click(menu)
+                    copy_rows = page.locator('.ui-chrome [data-menu="save"] [data-chrome-copy-row]')
+                    expect(copy_rows).to_have_text(['📋 Markdown', '📋 JSON'])
+                    self.assertTrue(page.locator('#copy-source').is_visible())
+                    text = "巻物 <raw>\n  **edited**"
+                    page.evaluate("(text) => { document.getElementById('copy-source').value = text }", text)
+                    copy_rows.nth(0).click()
+                    page.wait_for_function("document.querySelector('[data-save-said]').textContent === '📋 ✅'")
+                    self.assertEqual(page.evaluate('navigator.clipboard.readText()'), text)
+                    copy_rows.nth(1).click()
+                    page.wait_for_function("document.querySelector('[data-save-said]').textContent === '📋 ✅'")
+                    self.assertEqual(page.evaluate('navigator.clipboard.readText()'), '{"a":1}')
+                    page.evaluate("""() => { Object.defineProperty(navigator, 'clipboard', {configurable: true,
+                        value: {writeText: async () => { throw Error('denied') }}}); document.execCommand = () => false; }""")
+                    copy_rows.nth(0).click()
+                    page.wait_for_function("document.querySelector('[data-save-said]').textContent === '📋 ⚠️'")
+                    self.assertEqual(page.input_value('#copy-source'), text)
+                    self.assertEqual([url for url in asked if not url.startswith('blob:')], [])
+                    page.click(menu)
                     take = lambda data: page.set_input_files('.ui-chrome [data-save-load]', {'name': 'save.json', 'mimeType': 'application/json', 'buffer': json.dumps(data).encode()})
                     page.evaluate("keys => keys.forEach(key => localStorage.removeItem(key))", keys)
                     for wrong in ({**saved, 'schema': 'other/1'}, {**saved, 'state': {'scope': 'elsewhere', '📜': kept}},

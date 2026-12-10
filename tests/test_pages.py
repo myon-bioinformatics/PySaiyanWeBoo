@@ -8084,6 +8084,7 @@ def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
     assert ui.css_source("chat.css") + ui.css_source("busy.css") + ui.css_source("shared.css") + ui.css_source("sheet.css") in parts["css"] and "globalThis.pswbChat=" in parts["js"]
     assert ui._js_join([ui.js_source("chat.js") + "\n", ui.js_source("sheet.js") + "\n", ui.js_source("chrome.js")]) in parts["js"] and parts["js"].rstrip().endswith("bindChrome();")
     assert parts["js"].count("function keeper(") == 1                  # 💾 chat.js and chrome.js both keep: ui.js's keeper is said once
+    assert parts["js"].count("async function copyText(") == 1
     plain = ui.component_parts("chrome", {"tools": {"🗼": {"body": "x"}}})
     assert ".ui-chat-log" not in plain["css"].replace("[data-menu=chat] .ui-chat-log", "") and "pswbChat" not in plain["js"]
     assert ".ui-sheet{" not in plain["css"] and "bindSheets" not in plain["js"]
@@ -8191,7 +8192,8 @@ def test_a_pages_own_way_in_and_out_moves_into_the_header():
     with pytest.raises(ValueError):
         ui.chrome_validate({"open": []})                                    # no rows to declare: the page marks its controls
     js = ui.js_source("chrome.js")
-    assert "root.querySelectorAll('[data-chrome-io]')" in js and "src.files=given.files" in js and "src.click()" in js
+    assert "root.querySelectorAll('[data-chrome-io],textarea[data-chrome-copy],pre[data-chrome-copy]')" in js and "src.files=given.files" in js and "src.click()" in js
+    assert ui._js_take("ui.js", "copyText") in js
     assert "opening.hidden=!opening.querySelector('input[type=file]')" in js
     marked = lambda html: re.findall(r'<(input|a|button)\b[^>]*data-chrome-io="([^"]+)"', html)
     assert marked(ui.gif_maker_html()) == [("input", "🖼 画像"), ("input", "👆 ポインタ画像"), ("a", "🎞 GIF")]
