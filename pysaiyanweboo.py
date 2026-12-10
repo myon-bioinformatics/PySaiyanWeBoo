@@ -3675,6 +3675,7 @@ def page_overlay(model: str, actual: str | Path, *, site_root: Path | str | None
         if not source.is_file():
             raise ValueError("actual must be an existing HTML file")
     from btk import serve_static
+    from btklib.element_overlay import overlay_collisions
     from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
     found = []
     with tempfile.TemporaryDirectory(prefix="pswb-overlay-") as tmp:
@@ -3791,20 +3792,6 @@ _OVERLAY_READ = r"""() => {
       }
       return {lang: document.documentElement.lang, title: document.title, panel, slots, groups};
     }"""
-
-
-def overlay_collisions(groups: Sequence[Sequence[Sequence[Any]]], *, slack: float = 1) -> tuple[list[str], list]:
-    """💥 ``page_overlay``'s ① on the 実物: in each group (the boxes ``[name, [x, y, w, h, fixed]]`` of one parent's children in the
-    flow) two boxes that overlap by more than ``slack`` px both ways. Its lines and the boxes to draw; ([], []) when nothing lies on
-    anything."""
-    said, marks = [], []
-    for group in groups:
-        for i, (a, (ax, ay, aw, ah, _)) in enumerate(group):
-            for b, (bx, by, bw, bh, _) in group[i + 1:]:
-                if min(ax + aw, bx + bw) - max(ax, bx) > slack and min(ay + ah, by + bh) - max(ay, by) > slack:
-                    said.append(f"💥 ぶつかる {a} × {b}")
-                    marks += [[group[i][1], True]] + [[box, True] for n, box in group[i + 1:] if n == b][:1]
-    return said, marks
 
 
 def _overlay_compare(model: dict, actual: dict) -> tuple[list[str], list]:
