@@ -272,6 +272,29 @@ console.log(JSON.stringify(actual));
             self.assertIn('for="renamed"', fragment)
             self.assertIn(f'value="{value}"', fragment)
 
+    def test_keyboard_and_trackpad_components(self):
+        kb = ui.keyboard_html(target_id="prompt-box", id="kb")
+        self.assertIn('data-ui-keyboard', kb)
+        self.assertIn('data-ui-keyboard-target="prompt-box"', kb)
+        self.assertIn('data-ui-key="Backspace"', kb)
+        custom = ui.keyboard_html([[{"key": "a", "label": "A", "wide": True}]])
+        self.assertIn('data-ui-wide="true"', custom)
+        tp = ui.trackpad_html(x=25, y=75, id="tp")
+        self.assertIn('data-ui-trackpad', tp)
+        self.assertIn('data-ui-cursor', tp)
+        self.assertIn('x: 25% · y: 75%', tp)
+        css = ui.page_fragment_css(kb + tp)
+        self.assertIn(ui.keyboard_css(), css)
+        self.assertIn(ui.trackpad_css(), css)
+        self.assertNotIn(ui.keyboard_css(), ui.page_fragment_css("<p>x</p>"))
+        self.assertIn("export function pressKey", ui.js_source("keyboard.js"))
+        self.assertIn("export function moveCursor", ui.js_source("trackpad.js"))
+        for bad in ([], [[]], [[{"label": "missing-key"}]]):
+            with self.assertRaises(ValueError):
+                ui.keyboard_html(bad)
+        with self.assertRaises(ValueError):
+            ui.trackpad_html(x=101, y=50)
+
 
 if __name__ == "__main__":
     unittest.main()

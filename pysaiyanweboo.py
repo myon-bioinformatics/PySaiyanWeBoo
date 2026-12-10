@@ -2972,6 +2972,10 @@ def page_fragment_css(fragment: str) -> str:
         css += css_source("busy.css")
     if "ui-params" in fragment:
         css += css_source("params.css")
+    if "data-ui-keyboard" in fragment:
+        css += css_source("keyboard.css")
+    if "data-ui-trackpad" in fragment:
+        css += css_source("trackpad.css")
     return css
 
 
@@ -7893,6 +7897,123 @@ def parameter_controls_html(
     identity = f' id="{identity}"' if identity is not None else ""
     return f'<section class="ui-params"{identity}>{"".join(parts)}</section>'
 
+
+DEFAULT_KEYBOARD_ROWS = (
+    ("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"),
+    ("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
+    ("a", "s", "d", "f", "g", "h", "j", "k", "l"),
+    ("Shift", "z", "x", "c", "v", "b", "n", "m", "Backspace"),
+    ("Space", "Enter"),
+)
+
+_CSS["keyboard.css"] = (
+    "@layer components{"
+    ".ui-keyboard{display:grid;gap:6px;padding:10px;background:var(--ui-panel);border:1px solid var(--ui-border);"
+    "border-radius:var(--ui-radius);box-sizing:border-box;user-select:none}"
+    ".ui-keyboard-row{display:flex;gap:4px;justify-content:center}"
+    ".ui-keyboard-key{flex:1 1 0;min-width:0;min-height:44px;padding:0 6px;border:1px solid var(--ui-border);"
+    "border-radius:var(--ui-radius);background:var(--ui-bg);color:var(--ui-fg);font:inherit;font-weight:600;cursor:pointer}"
+    ".ui-keyboard-key[data-ui-wide=true]{flex:2 1 0}"
+    ".ui-keyboard-key[aria-pressed=true]{background:var(--ui-accent);color:#fff;border-color:var(--ui-accent)}"
+    "}\n"
+)
+
+
+def keyboard_css() -> str:
+    """CSS for ``keyboard_html``."""
+    return css_source("keyboard.css")
+
+
+def keyboard_html(
+    rows: Any = None,
+    *,
+    target_id: str | None = None,
+    label: str = "Keyboard",
+    id: str | None = None,
+) -> str:
+    """⌨️ On-screen keyboard component with optional custom row layout and target input binding."""
+    if not isinstance(label, str) or not label.strip():
+        raise ValueError("keyboard_html requires a non-empty label")
+    layout = DEFAULT_KEYBOARD_ROWS if rows is None else rows
+    if not isinstance(layout, (list, tuple)) or not layout:
+        raise ValueError("keyboard_html requires a non-empty list of rows")
+    row_html = []
+    for row in layout:
+        if not isinstance(row, (list, tuple)) or not row:
+            raise ValueError("each keyboard row must be non-empty")
+        keys_html = []
+        for item in row:
+            if isinstance(item, str):
+                key, text, wide = item, item, item in ("Space", "Shift", "Backspace", "Enter")
+            elif isinstance(item, dict) and isinstance(item.get("key"), str) and item["key"]:
+                key = item["key"]
+                text = item.get("label", key)
+                if not isinstance(text, str) or not text:
+                    raise ValueError("keyboard key label must be non-empty text")
+                wide = bool(item.get("wide", key in ("Space", "Shift", "Backspace", "Enter")))
+            else:
+                raise ValueError("each keyboard key must be a string or {key, label?}")
+            ekey = escape(key, quote=True)
+            etext = escape(text)
+            w_attr = ' data-ui-wide="true"' if wide else ""
+            p_attr = ' aria-pressed="false"' if key == "Shift" else ""
+            keys_html.append(
+                f'<button type="button" class="ui-keyboard-key" data-ui-key="{ekey}"{w_attr}{p_attr}>{etext}</button>'
+            )
+        row_html.append(f'<div class="ui-keyboard-row">{"".join(keys_html)}</div>')
+    t_attr = f' data-ui-keyboard-target="{_element_id(target_id)}"' if target_id is not None else ""
+    id_attr = f' id="{_element_id(id)}"' if id is not None else ""
+    return (
+        f'<section class="ui-keyboard" role="group" aria-label="{escape(label, quote=True)}"'
+        f' data-ui-keyboard{t_attr}{id_attr}>{"".join(row_html)}</section>'
+    )
+
+
+_CSS["trackpad.css"] = (
+    "@layer components{"
+    ".ui-trackpad{--ui-cursor-x:50;--ui-cursor-y:50;display:grid;gap:8px;padding:12px;background:var(--ui-panel);"
+    "border:1px solid var(--ui-border);border-radius:var(--ui-radius);box-sizing:border-box}"
+    ".ui-trackpad-surface{position:relative;height:180px;background:var(--ui-bg);border:1px solid var(--ui-border);"
+    "border-radius:var(--ui-radius);touch-action:none;overflow:hidden;cursor:crosshair}"
+    ".ui-trackpad-cursor{position:absolute;left:calc(var(--ui-cursor-x) * 1%);top:calc(var(--ui-cursor-y) * 1%);"
+    "width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--ui-accent);"
+    "border:2px solid var(--ui-bg);pointer-events:none}"
+    ".ui-trackpad-bar{display:flex;justify-content:space-between;align-items:center;gap:8px}"
+    ".ui-trackpad-pos{color:var(--ui-muted);font-size:.85rem;font-variant-numeric:tabular-nums}"
+    "}\n"
+)
+
+
+def trackpad_css() -> str:
+    """CSS for ``trackpad_html``."""
+    return css_source("trackpad.css")
+
+
+def trackpad_html(
+    *,
+    label: str = "Trackpad",
+    x: int | float = 50,
+    y: int | float = 50,
+    id: str | None = None,
+) -> str:
+    """🖱️ Virtual trackpad / mousepad surface moving a cursor via pointer drag, mouse move, or arrow keys."""
+    if not isinstance(label, str) or not label.strip():
+        raise ValueError("trackpad_html requires a non-empty label")
+    if not _finite_number(x) or not _finite_number(y) or not (0 <= float(x) <= 100 and 0 <= float(y) <= 100):
+        raise ValueError("trackpad x and y must be finite numbers in [0, 100]")
+    xf, yf = round(float(x), 2), round(float(y), 2)
+    id_attr = f' id="{_element_id(id)}"' if id is not None else ""
+    return (
+        f'<section class="ui-trackpad" role="group" aria-label="{escape(label, quote=True)}"'
+        f' style="--ui-cursor-x:{xf};--ui-cursor-y:{yf}" data-ui-trackpad{id_attr}>'
+        f'<div class="ui-trackpad-surface" tabindex="0" role="application" aria-label="{escape(label, quote=True)}" data-ui-trackpad-surface>'
+        f'<span class="ui-trackpad-cursor" data-ui-cursor aria-hidden="true"></span></div>'
+        f'<div class="ui-trackpad-bar">'
+        f'<span class="ui-trackpad-pos" data-ui-trackpad-pos>x: {xf:.0f}% · y: {yf:.0f}%</span>'
+        f'<button type="button" class="ui-button" data-ui-trackpad-click>Click</button>'
+        f'</div></section>'
+    )
+
 _JS["compare.js"] = r"""/* 🔀 compare_slider_html: the native range moves the cut (--ui-compare on the figure) and says both shares in aria-valuetext; each move sends
    ui-compare {value}. setCompare(box, value?) sets it from a script (0 to 100, whole numbers, as the range steps). Nothing stored or sent. */
 export function setCompare(box,value){
@@ -7916,6 +8037,89 @@ export function bindCompare(root=document){
   }
 }
 if(typeof document!=="undefined")bindCompare();
+"""
+
+_JS["keyboard.js"] = r"""/* ⌨️ keyboard_html: pressKey(box, key) updates target input/textarea and dispatches ui-key {key, value, shift}. */
+export function pressKey(box,key){
+  const shiftBtn=box.querySelector('[data-ui-key="Shift"]');
+  if(key==="Shift"){
+    const on=shiftBtn?shiftBtn.getAttribute("aria-pressed")!=="true":false;
+    if(shiftBtn)shiftBtn.setAttribute("aria-pressed",String(on));
+    box.dispatchEvent(new CustomEvent("ui-key",{bubbles:true,detail:{key,value:null,shift:on}}));
+    return null;
+  }
+  const shift=shiftBtn?shiftBtn.getAttribute("aria-pressed")==="true":false;
+  const targetId=box.dataset.uiKeyboardTarget;
+  const target=targetId?document.getElementById(targetId):null;
+  let value=target&&typeof target.value==="string"?target.value:null;
+  if(target&&value!==null){
+    if(key==="Backspace")value=value.slice(0,-1);
+    else if(key==="Space")value+=" ";
+    else if(key==="Enter"){if(target.tagName==="TEXTAREA")value+="\n";}
+    else value+=shift?key.toUpperCase():key;
+    target.value=value;
+    target.dispatchEvent(new Event("input",{bubbles:true}));
+  }
+  box.dispatchEvent(new CustomEvent("ui-key",{bubbles:true,detail:{key,value,shift}}));
+  return value;
+}
+export function bindKeyboard(root=document){
+  for(const box of root.querySelectorAll("[data-ui-keyboard]")){
+    if(!once("keyboard",box))continue;
+    box.addEventListener("click",event=>{
+      const btn=event.target.closest("[data-ui-key]");
+      if(btn&&box.contains(btn))pressKey(box,btn.dataset.uiKey);
+    });
+  }
+}
+if(typeof document!=="undefined")bindKeyboard();
+"""
+
+_JS["trackpad.js"] = r"""/* 🖱️ trackpad_html: moveCursor(box, x, y) moves cursor in [0..100]% via drag, mouse move, or arrow keys; dispatches ui-cursor. */
+const clamp=v=>Math.max(0,Math.min(100,Math.round(v*100)/100));
+export function moveCursor(box,x,y,clicked=false){
+  const nx=clamp(x),ny=clamp(y);
+  box.style.setProperty("--ui-cursor-x",String(nx));
+  box.style.setProperty("--ui-cursor-y",String(ny));
+  const pos=box.querySelector("[data-ui-trackpad-pos]");
+  if(pos)pos.textContent=`x: ${Math.round(nx)}% · y: ${Math.round(ny)}%`;
+  box.dispatchEvent(new CustomEvent("ui-cursor",{bubbles:true,detail:{x:nx,y:ny,clicked}}));
+  return{x:nx,y:ny,clicked};
+}
+export function bindTrackpad(root=document){
+  for(const box of root.querySelectorAll("[data-ui-trackpad]")){
+    if(!once("trackpad",box))continue;
+    const surface=box.querySelector("[data-ui-trackpad-surface]");
+    const clickBtn=box.querySelector("[data-ui-trackpad-click]");
+    const cur=()=>({x:Number(box.style.getPropertyValue("--ui-cursor-x")||50),y:Number(box.style.getPropertyValue("--ui-cursor-y")||50)});
+    let last=null;
+    surface.addEventListener("pointerdown",e=>{last={x:e.clientX,y:e.clientY};surface.setPointerCapture?.(e.pointerId);});
+    surface.addEventListener("pointermove",e=>{
+      const rect=surface.getBoundingClientRect();
+      if(!rect.width||!rect.height)return;
+      if(last){
+        const dx=((e.clientX-last.x)/rect.width)*100,dy=((e.clientY-last.y)/rect.height)*100;
+        last={x:e.clientX,y:e.clientY};
+        const p=cur();moveCursor(box,p.x+dx,p.y+dy,false);
+      }else if(e.pointerType==="mouse"){
+        moveCursor(box,((e.clientX-rect.left)/rect.width)*100,((e.clientY-rect.top)/rect.height)*100,false);
+      }
+    });
+    const end=()=>{last=null;};
+    surface.addEventListener("pointerup",end);
+    surface.addEventListener("pointercancel",end);
+    surface.addEventListener("keydown",e=>{
+      const p=cur(),step=e.shiftKey?10:2;
+      if(e.key==="ArrowLeft"){e.preventDefault();moveCursor(box,p.x-step,p.y);}
+      else if(e.key==="ArrowRight"){e.preventDefault();moveCursor(box,p.x+step,p.y);}
+      else if(e.key==="ArrowUp"){e.preventDefault();moveCursor(box,p.x,p.y-step);}
+      else if(e.key==="ArrowDown"){e.preventDefault();moveCursor(box,p.x,p.y+step);}
+      else if(e.key==="Enter"||e.key===" "){e.preventDefault();moveCursor(box,p.x,p.y,true);}
+    });
+    if(clickBtn)clickBtn.addEventListener("click",()=>{const p=cur();moveCursor(box,p.x,p.y,true);});
+  }
+}
+if(typeof document!=="undefined")bindTrackpad();
 """
 
 
