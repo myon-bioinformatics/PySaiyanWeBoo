@@ -6470,10 +6470,13 @@ class ChromeBrowserTests(unittest.TestCase):
         directory = tempfile.mkdtemp()
         (Path(directory) / 'app').mkdir()
         (Path(directory) / 'a.js').write_text("document.body.dataset.order=(document.body.dataset.order||'')+'src;'", encoding='utf-8')
-        joined = ('<!doctype html><html><head><title>🅰️ A</title></head><body><main><p id="a-text">a</p><section id="deep">deep</section></main>'
+        joined = ('<!doctype html><html><head><title>🅰️ A</title></head><body><main><p id="a-text">a</p><section id="deep">deep</section>'
+                  '<label for="test-notes">Notes</label><textarea id="test-notes"></textarea>'
+                  '<input id="example" placeholder="e.g. C D E" value="F"><input id="upload" type="file">'
+                  '<a id="credit" title="Recording: CC BY 3.0" href="./credits">©</a></main>'
                   '<script src="./a.js"></script><script type="module">document.body.dataset.order+="module;"</script></body></html>')
         app = ('<!doctype html><html><head><title>App</title></head><body><a id="go" href="#part">part</a><section id="part" style="margin-top:2000px">p</section>'
-               '<a id="out" href="../index.html#a">a</a></body></html>')
+               '<a id="out" href="../index.html#a">a</a><input id="test-title" aria-label="Title"></body></html>')
         views = [{'source': 'a.html', 'document': joined, 'about': 'A を見る。'}, {'source': 'app/index.html', 'document': app, 'framed': True, 'title': '🖼️ App'}]
         door = ('<select data-door-select><option value="#">🏠</option><option value="./index.html#a">A</option><option value="./index.html#app">App</option>'
                 '<optgroup label="A"><option value="./index.html#deep">A › deep</option></optgroup></select>'
@@ -6498,6 +6501,16 @@ class ChromeBrowserTests(unittest.TestCase):
                     page.wait_for_function("() => document.body.dataset.order === 'src;module;'")    # ▶️ its scripts, in the page's order
                     self.assertEqual((page.title(), page.input_value('[data-door-select]'), page.evaluate(board)[0]), ('🅰️ A', './index.html#a', 'A を見る。'))
                     self.assertEqual(page.get_attribute('body', 'data-chrome'), 'a')
+                    expect(page.locator('#test-notes')).to_have_attribute('placeholder', 'Notes')
+                    self.assertEqual(page.locator('#test-notes').input_value(), '')
+                    self.assertEqual(page.locator('#upload').get_attribute('placeholder'), None)
+                    self.assertEqual(page.locator('#example').get_attribute('placeholder'), 'e.g. C D E')
+                    self.assertEqual(page.locator('#example').input_value(), 'F')
+                    self.assertEqual(page.locator('#credit').get_attribute('title'), 'Recording: CC BY 3.0')
+                    page.evaluate("document.getElementById('a-text').append(Object.assign(document.createElement('a'), {id:'added-link', href:'/source', textContent:'Reference'}))")
+                    expect(page.locator('#added-link')).to_have_attribute('title', origin + '/source')
+                    page.evaluate("document.getElementById('added-link').href = '/updated'")
+                    expect(page.locator('#added-link')).to_have_attribute('title', origin + '/updated')
                     page.evaluate("location.hash = 'home'")
                     page.evaluate("location.hash = 'deep'")                                        # a #section opens the view that holds it
                     page.wait_for_function("() => !document.getElementById('a').hidden")
@@ -6511,6 +6524,8 @@ class ChromeBrowserTests(unittest.TestCase):
                     self.assertEqual(page.frame_locator('#app iframe').locator('body').evaluate('() => location.hash'), '#part')
                     self.assertEqual(frame.locator('#out').get_attribute('target'), '_top')
                     self.assertEqual(frame.locator('#out').get_attribute('href'), '/#a')
+                    expect(frame.locator('#out')).to_have_attribute('title', origin + '/#a')
+                    expect(frame.locator('#test-title')).to_have_attribute('placeholder', 'Title')
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()

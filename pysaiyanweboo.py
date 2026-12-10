@@ -22946,7 +22946,64 @@ export function pageMarkdown(root){if(!root)return'';
    if(flow&&![...n.children].some(c=>/^(?:h[1-6]|p|ul|ol|table|pre|blockquote|div|section|article|details|figure|form|fieldset|header|footer|main|nav|aside|hr|dl)$/.test(c.localName))){const v=kids(n,inline).trim();return v?v+'\n\n':''}
    return kids(n,block)};
  return block(root).replace(/\n{3,}/g,'\n\n').trim()}
-export function bindChrome(root=document){return[...root.querySelectorAll('[data-ui-chrome]')].map(el=>{if(el.hasAttribute('data-js'))return el;el.dataset.js='';
+/** Native hints on the site shell, including later views. Keep authored hints and never change a field's value. */
+function bindFieldHints(root=document){
+ const seen=globalThis[Symbol.for("pysaiyanweboo.fieldHints")]??=new WeakSet();
+ if(!root?.documentElement||seen.has(root))return;
+ seen.add(root);
+ const selector="input,textarea,a[href]", generated=new WeakMap();
+ const types=new Set(["text","search","tel","url","email","password","number"]);
+ const clean=text=>(text||"").trim().replace(/\s+/g," ");
+ const label=el=>{
+  const named=clean((el.getAttribute("aria-labelledby")||"").split(/\s+/)
+   .map(id=>root.getElementById(id)?.textContent).join(" "));
+  return named||clean(el.getAttribute("aria-label"))||
+   clean([...(el.labels||[])].map(node=>node.textContent).join(" "));
+ };
+ const link=el=>{
+  const title=el.getAttribute("title"), previous=generated.get(el);
+  if(title!==null&&title!==previous)return;
+  if(title===null&&el.parentElement?.closest("[title]"))return;
+  const href=el.getAttribute("href")?.trim();
+  let hint="";
+  if(href?.startsWith("#"))hint=href;
+  else if(href){try{
+   const url=new URL(href,root.baseURI);
+   if(["https:","http:","mailto:","tel:"].includes(url.protocol)){
+    url.username="";url.password="";hint=url.href;
+   }
+  }catch{}}
+  if(hint){el.setAttribute("title",hint);generated.set(el,hint)}
+  else if(previous!==undefined){el.removeAttribute("title");generated.delete(el)}
+ };
+ const apply=el=>{
+  if(el.localName==="a"){link(el);return}
+  if(el.hasAttribute("placeholder")||el.readOnly||el.disabled||
+     (el.localName==="input"&&!types.has(el.type)))return;
+  const lang=el.closest("[lang]")?.getAttribute("lang")||root.documentElement.lang;
+  const hint=label(el)||(/^(ja)(-|$)/i.test(lang)?"入力してください":"Enter a value");
+  el.setAttribute("placeholder",hint.length<=120?hint:hint.slice(0,119)+"…");
+ };
+ const scan=node=>{
+  if(node.matches?.(selector))apply(node);
+  node.querySelectorAll?.(selector).forEach(apply);
+ };
+ const frame=el=>{
+  if(!el.matches?.("iframe.ui-view-frame[srcdoc]"))return;
+  const doc=el.contentDocument;
+  if(doc?.URL.startsWith("about:srcdoc"))bindFieldHints(doc);
+ };
+ root.addEventListener("load",event=>frame(event.target),true);
+ root.querySelectorAll("iframe.ui-view-frame[srcdoc]").forEach(frame);
+ scan(root);
+ new MutationObserver(records=>{
+  for(const change of records){
+   if(change.type==="attributes"){if(change.target.localName==="a")link(change.target)}
+   else for(const node of change.addedNodes)scan(node);
+  }
+ }).observe(root.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:["href"]});
+}
+export function bindChrome(root=document){bindFieldHints(root.ownerDocument||root);return[...root.querySelectorAll('[data-ui-chrome]')].map(el=>{if(el.hasAttribute('data-js'))return el;el.dataset.js='';
  const shut=bindMenus(el),[load,save]=stored('ui-chrome:'+el.id),kept=load(),sel=el.querySelector('[data-lang]'),page=p=>p.replace(/index\.html$/,'');let lang=el.lang;
  if(el.dataset.words)addWords(JSON.parse(el.dataset.words),true);   // 🌐 the site's own names
  // 🌐 reaches what this chrome brought along (the door's foot, 🫧, the way back) and tells the rest (sayAround).
