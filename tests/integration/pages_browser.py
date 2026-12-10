@@ -6673,12 +6673,13 @@ document.addEventListener('ui-chrome-action',e=>{window.heard=e.detail});
         }
         views = [{"source": f"#{name}", "name": name, "document": html, "title": name, "framed": name == "gif"}
                  for name, html in source.items()]
-        door = ui.door_html({"schema": ui.DOOR_SCHEMA, "k": 0, "pages": [
+        door = {"schema": ui.DOOR_SCHEMA, "k": 0, "pages": [
             {"emoji": "🏠", "label": "Home", "href": "./index.html#home"},
             {"emoji": "📝", "label": "Document", "href": "./index.html#document"},
             {"emoji": "🖼️", "label": "Image", "href": "./index.html#image"},
-            {"emoji": "📍", "label": "Map", "href": "./index.html#map"}]}, foot=True)
-        built = ui.render_document(title="Grouped workshops", trusted_html=door, css=ui.bundled_css())
+            {"emoji": "📍", "label": "Map", "href": "./index.html#map"}]}
+        built = ui.render_document(title="Grouped workshops", trusted_html="", css=ui.bundled_css())
+        built = ui.add_part(built, ui.component_parts("door", door, foot=True), scope=".ui-door-foot")
         built = ui.add_part(built, ui.component_parts("chrome", ui.chrome_hosting({"page_formats": []}, views=source)), at="top")
         built = ui.add_part(built, ui.component_parts("views", views, at="index.html",
                             groups=[("document", "convert"), ("image", "gif")]))
@@ -6691,6 +6692,7 @@ document.addEventListener('ui-chrome-action',e=>{window.heard=e.detail});
                         errors = []
                         page.on("pageerror", lambda error: errors.append(str(error)))
                         page.goto(origin + "/index.html#document")
+                        page.wait_for_selector("#door[data-door_ready]")
                         page.wait_for_function("globalThis.uiViews?.current === 'document'")
                         tabs = page.locator('[data-ui-view-group]:visible')
                         save = page.locator('.ui-chrome [data-menu="save"] [data-chrome-action]')
