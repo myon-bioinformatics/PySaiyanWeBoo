@@ -7338,6 +7338,12 @@ def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
     ({"board": {"items": []}}, "1..12 items"), ({"board": {"items": [{"text": "x", "at": "25:00"}]}}, "HH:MM"),
     ({"board": {"items": [{"text": "x"}], "post": True}}, "1..12 items"),
     ({"tools": {"🏠": {"href": "./"}}}, "already used"), ({"tools": {"⚙️": {"href": "./"}}}, "already used"),
+    ({"tools": {"🗺": {"body": "a"}, "🗺️": {"body": "b"}}}, "already used"),
+    ({"tools": {"🗺️": {"body": "a"}, "🗺︎": {"body": "b"}}}, "already used"),
+    ({"tools": {"\ufe0f": {"body": "a"}}}, "emoji identity is empty"),
+    ({"tools": {"💬": {"chat": {"chat_id": "tools-chrome"}}}}, "duplicates the chrome element id"),
+    ({"tools": {"💬": {"chat": {"chat_id": None}}}}, "element id"),
+    ({"tools": {"💬": {"chat": {"chat_id": "not valid"}}}}, "element id"),
     ({"tools": {"x": {"href": "./"}}}, "emoji"), ({"tools": {"🗼": {"href": "./", "body": "x"}}}, "exactly one of"),
     ({"tools": {"🗼": {"links": []}}}, "links"), ({"tools": {"🗼": {"body": "x", "slot": "foot"}}}, "slot"),
     ({"tools": {"🗼": {"body": "x", "labels": {"ja": "x"}}}}, "labels"),
@@ -8118,6 +8124,21 @@ def test_the_chromes_chat_takes_keep_and_keeps_under_the_chrome_id_and_chat():
     assert "data-chat-keep" not in ui.component_parts("chrome", chat(keep=False))["html"]
     assert 'keeper("ui-chat:"+box.id)' in ui.js_source("chat.js")
     assert ui.chat_html(chat_id="tools-chat", placeholder="💬", keep=True) in ui.chrome_html(chat(keep=True))
+
+
+def test_header_chat_id_is_independent_of_the_shared_chrome():
+    # The same header identity keeps language/favorites site-wide. The chat has its own identity.
+    for chat_id in ("front-chat", "workbench-chat"):
+        spec = {"tools": {"💬": {"chat": {"chat_id": chat_id, "keep": True}}}}
+        checked = ui.chrome_validate(spec)
+        assert checked["tools"]["💬"]["chat"]["chat_id"] == chat_id
+        assert ui.chrome_validate(checked) == checked
+        markup = ui.chrome_html(spec)
+        assert 'id="tools-chrome" data-ui-chrome' in markup
+        assert ui.chat_html(chat_id=chat_id, placeholder="💬", keep=True) in markup
+        assert f'id="{chat_id}-sheet" aria-labelledby="{chat_id}-sheet-title"' in markup
+        assert 'id="tools-chat"' not in markup
+    assert set(ui.chrome_validate({"tools": {"🗺": {"body": "a"}, "🧪": {"body": "b"}}})["tools"]) == {"🗺", "🧪"}
 
 
 def test_the_chrome_takes_actions_and_rows_for_settings_and_this_screen():

@@ -10812,19 +10812,23 @@ def _chrome_rows_html(rows: list[dict[str, Any]]) -> str:
 def _chrome_tools(tools_in: Any) -> dict[str, dict[str, Any]]:
     """Up to 8 emoji of a page's own, key → one feature: ``href`` (the button is a link), ``links`` (a panel of up to 16 rows,
     ``_chrome_rows``: links, or actions the page answers, such as the formats a 💾 saves), ``body`` (a panel of words) or ``chat``
-    (💬 a conversation in the shared sheet, ``sheet_html``'s dialog: ``chat_html``'s ``placeholder``, ``chips``, ``status``, ``ready`` and ``python``;
+    (💬 a conversation in the shared sheet, ``sheet_html``'s dialog: ``chat_html``'s ``placeholder``, ``chips``, ``status``, ``ready``, ``python``, ``keep`` and optional ``chat_id``;
     one per chrome. A modal sheet on a phone; from 960px it stays open beside the page while you work there. The page answers:
-    ``pswbChat.bindChat(document, {respond})``, and its address is its box's id, ``#<chrome id>-chat``: a link to it opens it); ``label``,
+    ``pswbChat.bindChat(document, {respond})``, and its address is its box's id, ``#<chrome id>-chat`` by default: a link to it opens it); ``label``,
     ``label_en``, ``labels`` (other languages) and ``slot`` (head | side)."""
     if not isinstance(tools_in, dict) or len(tools_in) > 8:
         raise ValueError("tools maps up to 8 emoji to a feature")
     tools: dict[str, dict[str, Any]] = {}
-    plain = [t.replace("\ufe0e", "").replace("\ufe0f", "") for t in _CHROME_TAKEN]
+    plain = {emoji_key(t) for t in _CHROME_TAKEN}
     for emoji, tool in tools_in.items():
         if not isinstance(emoji, str) or not 1 <= len(emoji) <= 16 or any(c.isascii() for c in emoji):
             raise ValueError("emoji must be 1..16 non-ASCII characters")
-        if emoji.replace("\ufe0e", "").replace("\ufe0f", "") in plain or emoji in tools:
+        identity = emoji_key(emoji)
+        if not identity:
+            raise ValueError("emoji identity is empty")
+        if identity in plain:
             raise ValueError(f"{emoji} is already used by the page itself; tools take other emoji")
+        plain.add(identity)
         kinds = ("href", "links", "body", "chat")
         if not isinstance(tool, dict) or set(tool) - {"label", "label_en", "labels", "slot", *kinds} or sum(k in tool for k in kinds) != 1:
             raise ValueError("a tool has label, label_en, labels, slot and exactly one of href, links, body, chat")
@@ -10842,8 +10846,8 @@ def _chrome_tools(tools_in: Any) -> dict[str, dict[str, Any]]:
             built["links"] = _chrome_rows(tool["links"], "tool links")
         elif "chat" in tool:
             chat = tool["chat"]
-            if not isinstance(chat, dict) or set(chat) - {"placeholder", "chips", "status", "ready", "python", "keep"} or any("chat" in other for other in tools.values()):
-                raise ValueError("a chrome has one chat, with placeholder, chips, status, ready, python and keep")
+            if not isinstance(chat, dict) or set(chat) - {"placeholder", "chips", "status", "ready", "python", "keep", "chat_id"} or any("chat" in other for other in tools.values()):
+                raise ValueError("a chrome has one chat, with placeholder, chips, status, ready, python, keep and chat_id")
             chips = chat.get("chips", [])
             if not isinstance(chips, list) or len(chips) > 8 or not isinstance(chat.get("ready", True), bool):
                 raise ValueError("a chat has up to 8 chips, and ready is true or false")
@@ -10853,7 +10857,8 @@ def _chrome_tools(tools_in: Any) -> dict[str, dict[str, Any]]:
                              "chips": [chip if isinstance(chip, str) else tuple(chip) for chip in chips],
                              **({"status": _chrome_text(chat["status"], "status", 120)} if chat.get("status") else {}),
                              **({"python": _chat_python(chat["python"])} if chat.get("python") is not None else {}),
-                             **({"keep": True} if chat.get("keep") else {})}
+                             **({"keep": True} if chat.get("keep") else {}),
+                             **({"chat_id": _element_id(chat["chat_id"])} if "chat_id" in chat else {})}
             chat_html(**built["chat"])                                 # 💬 a chip's own checks
         else:
             built["body"] = _chrome_text(tool["body"], "body", 400)
@@ -10867,7 +10872,8 @@ def _chrome_tool(emoji: str, tool: dict[str, Any], chrome_id: str = "tools") -> 
         words = {"ja": tool["label"], "en": tool["label_en"], **tool.get("labels", {})}
         name = escape(tool["label"]) if set(words.values()) == {tool["label"]} else (
             f'<span data-texts="{escape(json.dumps(words, ensure_ascii=False, separators=(",", ":")), quote=True)}">{escape(tool["label"])}</span>')
-        return _chrome_menu("chat", escape(emoji), attrs, _sheet_dialog(chat_html(chat_id=f"{chrome_id}-chat", **tool["chat"]), f"{chrome_id}-chat-sheet",
+        chat = {"chat_id": f"{chrome_id}-chat", **tool["chat"]}
+        return _chrome_menu("chat", escape(emoji), attrs, _sheet_dialog(chat_html(**chat), f'{chat["chat_id"]}-sheet',
                                                                         f"{escape(emoji)} {name}", f'data-chat-shut {_chrome_said("close")}'))
     if "href" in tool:
         return f'<a class="ui-world-tool" href="{escape(tool["href"], quote=True)}" {attrs}>{escape(emoji)}</a>'
@@ -10946,9 +10952,12 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
                 or any(not isinstance(key, str) or not key or len(key) > 256 for key in spell["keys"])
                 or len(set(spell["keys"])) != len(spell["keys"])):
             raise ValueError("spell requires a scope token and 1..256 distinct storage keys")
+    tools = _chrome_tools(spec.get("tools", {}))
+    if any(tool.get("chat", {}).get("chat_id") == f"{chrome_id}-chrome" for tool in tools.values()):
+        raise ValueError("chat_id duplicates the chrome element id")
     return {"id": chrome_id, "spell": spell, "lang": spec.get("lang", "ja"), "words": words, "board": board, "home": None if spec.get("home") is None else _chrome_href(spec["home"]),
             "places": [{"label": _chrome_text(p["label"], "label", 40), "href": _chrome_href(p["href"])} for p in places],
-            "tools": _chrome_tools(spec.get("tools", {})),
+            "tools": tools,
             "settings": _chrome_rows(spec.get("settings", []), "settings", 8, 0), "screen": _chrome_rows(spec.get("screen", []), "screen", 8, 0),
             "save": _chrome_rows(spec.get("save", []), "save", 16, 0),
             "replaces": _chrome_replaces(spec.get("replaces", "")), "views": views}
