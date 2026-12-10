@@ -109,9 +109,9 @@ export function bindChoice(root=document){const fields=fresh("choice",root.query
 const KANA="あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわがぎぐげござじずぜぞだぢづでどばびぶべぼをんアイエオクケコサシスソタチツテトナニヌネノハヒフホマミムメユヨラルレロワABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const KANA_ONLY_EXTRA="ガギグゲゴザジズゼゾダヂヅデドバビブベボパピプペポヴ";
 let KANJI="";
-/** 64: hiragana; kana: 128 hiragana/katakana; 128: hiragana/katakana/A–Z; 4096: all, including JIS kanji. */
+/** Spell alphabets: hiragana (64), hiragana/katakana ("kana"), hiragana/katakana/A–Z (128), and the 128 alphabet plus JIS kanji (4096). */
 function spellKinds(kinds){if(kinds==="kana")return KANA.slice(0,102)+KANA_ONLY_EXTRA;if(kinds===64||kinds===128)return KANA.slice(0,kinds);if(kinds!==4096)throw new Error("kinds is 64, kana, 128 or 4096");
- if(!KANJI){const jis=new TextDecoder("euc-jp",{fatal:true});let found="";for(let row=16;row<85;row++)for(let cell=1;cell<95;cell++)try{found+=jis.decode(Uint8Array.of(160+row,160+cell))}catch{}KANJI=found.slice(0,4096-KANA.length-KANA_ONLY_EXTRA.length)}return KANA+KANA_ONLY_EXTRA+KANJI}
+ if(!KANJI){const jis=new TextDecoder("euc-jp",{fatal:true});let found="";for(let row=16;row<85;row++)for(let cell=1;cell<95;cell++)try{found+=jis.decode(Uint8Array.of(160+row,160+cell))}catch{}KANJI=found.slice(0,4096-KANA.length)}return KANA+KANJI}
 function crc16(bytes){let c=0xFFFF;for(const b of bytes){c^=b<<8;for(let i=0;i<8;i++)c=(c&0x8000?c<<1^0x1021:c<<1)&0xFFFF}return c}
 function checked(bytes){const c=crc16(bytes),out=new Uint8Array(bytes.length+2);out[0]=c>>8;out[1]=c&255;out.set(bytes,2);return out}
 function unchecked(raw,wrong){if(raw.length<2||crc16(raw.subarray(2))!==(raw[0]<<8|raw[1]))throw new Error(wrong);return raw.subarray(2)}
@@ -4740,21 +4740,21 @@ def save_state(text: str, kinds: int | str | None = None) -> Any:
 
 
 def _spell_kinds(kinds: int | str) -> str:
-    """64 hiragana, kana (128 kana), 128 kana and A–Z, or 4096 including JIS kanji. The alphabets come from records.js."""
+    """Use the records.js kana alphabets. The 4096 mode adds JIS kanji to the 128 alphabet."""
     kana = re.search(r'const KANA="([^"]{128})"', _JS["records.js"])[1]
-    extra = re.search(r'const KANA_ONLY_EXTRA="([^"]{26})"', _JS["records.js"])[1]
     if kinds == "kana":
+        extra = re.search(r'const KANA_ONLY_EXTRA="([^"]{26})"', _JS["records.js"])[1]
         return kana[:102] + extra
     if kinds in (64, 128):
         return kana[:kinds]
     if kinds != 4096:
         raise ValueError("kinds is 64, kana, 128 or 4096")
-    return kana + extra + "".join(bytes((160 + row, 160 + cell)).decode("euc_jp", "ignore") for row in range(16, 85) for cell in range(1, 95))[:4096 - len(kana) - len(extra)]
+    return kana + "".join(bytes((160 + row, 160 + cell)).decode("euc_jp", "ignore") for row in range(16, 85) for cell in range(1, 95))[:4096 - len(kana)]
 
 
 def spell_text(data: bytes, kinds: int | str = 64) -> str:
     """📜 ``data`` as a spell (ふっかつのじゅもん) in lines of 5 7 5. ``kinds`` selects 64 (hiragana, 6 bits),
-    "kana" (hiragana and katakana, 7 bits), 128 (kana and A–Z, 7 bits) or 4096 (all, including JIS kanji, 12 bits).
+    "kana" (hiragana and katakana, 7 bits), 128 (kana and A–Z, 7 bits) or 4096 (the 128 alphabet plus JIS kanji, 12 bits).
     12 bytes are 19, 17, 17 or 10 characters. A spell of 64 is a 16-bit check and the bytes;
     the other modes use the bytes, the check and a 1 (so their end is known). The check is CRC-16/CCITT-FALSE: in a spell of
     64 or 128, one wrong character or two swapped neighbours never pass; any other change passes once in 65,536. records.js's
@@ -11376,7 +11376,7 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
 
 def _chrome_spell_html(spell: dict[str, Any], mode: str = "both", *, root: bool = False) -> str:
     """📜 One recovery UI: settings have both actions; an artifact has write in 💾, cast in 📂."""
-    kinds = "".join(f'<option value="{n}">{mark}</option>' for n, mark in ((64, "ひらがな"), ("kana", "ひらがな＋カタカナ"), (128, "ひらがな＋カタカナ＋英字"), (4096, "all")))
+    kinds = "".join(f'<option value="{n}">{mark}</option>' for n, mark in ((64, "ひらがな"), ("kana", "ひらがな＋カタカナ"), (128, "ひらがな＋カタカナ＋英字"), (4096, "all（＋漢字）")))
     config = escape(json.dumps(spell, separators=(",", ":")), quote=True)
     attrs = (' data-artifact-spell' if mode != "both" else "") + (' data-artifact-spell-root' if root else "")
     write = (f'<select data-spell-kinds {_chrome_said("spell-kinds")}>{kinds}</select>'

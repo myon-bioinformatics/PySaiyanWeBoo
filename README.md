@@ -921,7 +921,7 @@ every page of the origin), then the rows a page adds (another layout, a mode). A
 `spell` spec (on `chrome_html` or in `add_site_chrome`'s `site`): `{"scope": "project-id", "keys": ["ui-world:village"]}`.
 Choose a scope unique to the site, and register only the exact keys it intends to transfer. Shared settings such as language and
 theme are included only when explicitly registered; other Pages projects on the same origin may have their own data. 📜 exports
-registered values as a spell in 漢 ア or あ (`save_state(text, kinds)` reads `{"📜": {key: value}, "scope": "project-id"}`).
+registered values as a spell in the selected alphabet (`save_state(text, kinds)` reads `{"📜": {key: value}, "scope": "project-id"}`).
 🔮 rejects a different scope or any unregistered key before changing storage, rolls back any successful writes on failure, and
 reloads only on success. A spell that is not one of these is refused (⚠️): nothing is passed on to the page. 🌐 changes every word these parts put on the page —
 the chrome's tooltips, the board's "in N min", 🫧, the foot's 🚪 and 📦, the way back's ポートフォリオ and GitHub リポジトリ (catalogue
@@ -1318,22 +1318,22 @@ four explicitly selected sets. The header defaults to hiragana (64); the larger 
 | 64 | hiragana | 6 bits, 3 bytes | 19 | 4,616 | writing down and typing back |
 | `"kana"` | hiragana + katakana (128 distinct characters) | 7 bits | 17 | — | no Latin letters |
 | 128 | hiragana + katakana + A–Z | 7 bits | 17 | 3,957 | a little shorter to read |
-| 4096 | all: mixed kana, A–Z and JIS kanji | 12 bits, 3 bytes | 10 | 2,309 | pasting: notes, a user dictionary, the browser's storage |
+| 4096 | all（＋漢字）, the 128 alphabet plus JIS kanji | 12 bits, 3 bytes | 10 | 2,309 | pasting: notes, a user dictionary, the browser's storage |
 
 ```python
 data = PSWB.spell_bytes(spell)   # the 12 bytes of the spell above
 PSWB.spell_text(data, "kana")  # hiragana and katakana only, 17 characters
 PSWB.spell_text(data, 128)     # けヨだあに ヨSああぬをみ あびちのを             17 characters
-PSWB.spell_text(data, 4096)    # 荏懐わ帝あ ホみたギ菟                           10
-text = PSWB.save_text({"schema": "world-save/1", "bag": ["🍠"] * 40}, 4096)   # the whole state as kanji: its JSON, deflated when that is shorter
+PSWB.spell_text(data, 4096)    # 越碍わ擢あ ホみた唖搭                           10
+text = PSWB.save_text({"schema": "world-save/1", "bag": ["🍠"] * 40}, 4096)   # the whole state in all mode, deflated when that is shorter
 PSWB.save_state(text, 4096)                                                   # … as it was
 ```
 
 `save_text(state, kinds)` / `save_state(text, kinds)` write the state as such a spell: a format/compression byte followed by the JSON, deflated if shorter (0/1 for the numeric modes, 2/3 for `"kana"`). This distinguishes the two 128-character alphabets during automatic restoration, and is
 what makes a long JSON short (the line itself is not deflated, and stays as it was). In records.js `saveText(state, kinds)` and
 `saveState(text, kinds)` are then Promises (browsers deflate asynchronously); without `kinds` they return at once, as before. The 128
-add を ん, the katakana no hiragana looks like (no ウ カ キ セ ヘ モ ヤ リ ヲ ン) and A–Z; all (4096) combines both kana sets and A–Z, then adds the first 3942 JIS X 0208 kanji in
-their own order, which every Japanese font has (no table: both languages make them from EUC-JP). The `"kana"` alphabet uses the first 102 symbols of the mixed set, followed by 26 voiced or semi-voiced katakana, instead of A–Z. The all alphabet is now the union of the smaller sets plus kanji; older 4096-character spells are not guaranteed to restore. A spell of `"kana"`, 128 or 4096 is the bytes,
+add を ん, the katakana no hiragana looks like (no ウ カ キ セ ヘ モ ヤ リ ヲ ン) and A–Z. The `"kana"` alphabet uses the first 102 symbols of the 128 alphabet, followed by 26 voiced or semi-voiced katakana in place of A–Z.
+The all（＋漢字） alphabet uses the 128 alphabet followed by the first 3968 JIS X 0208 kanji in JIS order. Both languages generate those characters from EUC-JP. Previously issued 4096-mode spells use this same order. A spell of `"kana"`, 128 or 4096 is the bytes,
 the check and a 1, so its end is known: one wrong character or two swapped neighbours never pass in 128 either; any other change
 (and any in 4096, which is for pasting) passes once in 65,536. Not for secrets: whoever has the text has the state.
 

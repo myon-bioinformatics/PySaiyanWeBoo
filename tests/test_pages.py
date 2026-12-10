@@ -8309,7 +8309,7 @@ def test_settings_ends_with_the_restore_spell_in_eleven_languages():
     assert 'data-spell-config="{&quot;scope&quot;:&quot;world-test&quot;,' in html
     settings = html[html.index("⚙️"):html.index("☰")]
     assert settings.index('<a href="./phone/">') < settings.index('class="ui-chrome-spell"') and settings.count("data-spell=") == 2
-    assert '<option value="64">ひらがな</option><option value="kana">ひらがな＋カタカナ</option><option value="128">ひらがな＋カタカナ＋英字</option><option value="4096">all</option>' in settings
+    assert '<option value="64">ひらがな</option><option value="kana">ひらがな＋カタカナ</option><option value="128">ひらがな＋カタカナ＋英字</option><option value="4096">all（＋漢字）</option>' in settings
     assert all(len(ui._CHROME_WORDS[k]) == len(ui.CHROME_LANGS) for k in ("spell", "spell-write", "spell-cast", "spell-kinds", "spell-wrong", "spell-failed", "spell-partial"))
     module, records = ui.js_source("chrome.js"), ui.js_source("records.js")
     for name in ("saveText", "saveState", "spellText", "spellBytes"):
@@ -10710,7 +10710,7 @@ console.log(JSON.stringify({out,refused:refused(wrong),cut,fit,flag:[...bitsPack
             self.assertEqual((js["state"], js["save"]), (ui.save_state(case["save"]), case["save"]))            # the same line from both
 
     def test_a_spell_draws_from_four_character_sets(self):
-        """📜 Four alphabets: hiragana, kana, kana and A–Z, and all (including JIS kanji).
+        """📜 Four alphabets: hiragana, kana, kana and A–Z, and the 128 alphabet plus JIS kanji.
         Python and records.js write the same spell and read each other's, a spell of 128 with one character off or two neighbours
         swapped is never read, and a long JSON saved as kanji is a fraction of its base64url line."""
         rng = random.Random(20261127)
@@ -10723,8 +10723,10 @@ console.log(JSON.stringify({out,refused:refused(wrong),cut,fit,flag:[...bitsPack
         self.assertEqual((len(kana), len(set(full)), ui._spell_kinds(64), ui._spell_kinds(128)), (128, 4096, kana[:64], kana))
         self.assertEqual(kana[:64], "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわがぎぐげござじずぜぞだぢづでどばびぶべぼ")   # 64: as it was
         self.assertTrue(kana[64:66] == "をん" and all("ァ" <= c <= "ヶ" or "A" <= c <= "Z" for c in kana[66:]) and not set(kana) & set("ウカキセヘモヤリヲン"))   # no katakana a hiragana looks like
-        self.assertTrue(set(kana_only) | set(kana) <= set(full))
-        self.assertEqual((full[154:162], full[-1]), ("亜唖娃阿哀愛挨姶", "敕"))                 # JIS X 0208 in its own order: level 1, then level 2
+        self.assertEqual(full[:128], kana)
+        kanji = full[128:]
+        self.assertTrue(all("\u4e00" <= c <= "\u9fff" for c in kanji))
+        self.assertEqual((kanji[:8], kanji[-1]), ("亜唖娃阿哀愛挨姶", "昊"))  # JIS X 0208 order: level 1, then level 2
         self.assertTrue(all(len(c.encode("utf-16-le")) == 2 and unicodedata.normalize("NFKC", c) == c for c in full))   # one unit each, and pasting keeps them
         with self.assertRaisesRegex(ValueError, "kinds is 64, kana, 128 or 4096"):
             ui.spell_text(b"", 256)
@@ -10732,7 +10734,7 @@ console.log(JSON.stringify({out,refused:refused(wrong),cut,fit,flag:[...bitsPack
         state = {"version": 1, "level": 12, "gold": 3456, "hp": 87, "mp": 30, "items": 45, "flags": 126991}
         packed = ui.bits_pack(layout, state)
         spells = {kinds: ui.spell_text(packed, kinds) for kinds in (64, 128, 4096)}
-        self.assertEqual(spells, {64: "ういむつむ ふあうぐえごあ あかるいび\nあび", 128: "けヨだあに ヨSああぬをみ あびちのを", 4096: "荏懐わ帝あ ホみたギ菟"})   # 19, 17, 10
+        self.assertEqual(spells, {64: "ういむつむ ふあうぐえごあ あかるいび\nあび", 128: "けヨだあに ヨSああぬをみ あびちのを", 4096: "越碍わ擢あ ホみた唖搭"})   # 19, 17, 10
         spells["kana"] = ui.spell_text(packed, "kana")
         self.assertEqual(len(re.sub(r"\s", "", spells["kana"])), 17)
         self.assertLessEqual(set(spells["kana"]) - {" ", "\n"}, set(kana_only))
@@ -10773,6 +10775,11 @@ console.log(JSON.stringify({out,refused:refused(wrong),cut,fit,flag:[...bitsPack
             kinds, data = (64, 128, 4096, "kana")[index % 4], rng.randbytes(rng.randint(0, 40))
             saved = {"n": [rng.randrange(1 << 40) for _ in range(rng.randint(0, 6))], "t": "じゅもん🍠" * rng.randint(0, 12)}
             cases.append({"kinds": kinds, "bytes": list(data), "spell": ui.spell_text(data, kinds), "state": saved, "save": ui.save_text(saved, kinds)})
+        # A 4096-character-mode save produced before the kana mode was added.
+        existing_save = "く愉娠眼窪 堝碩"
+        self.assertEqual(ui.save_text({"a": 1}, 4096), existing_save)
+        self.assertEqual(ui.save_state(existing_save, 4096), {"a": 1})
+        cases.append({"kinds": 4096, "bytes": list(packed), "spell": spells[4096], "state": {"a": 1}, "save": existing_save})
         wrong = rng.sample(wrong[:-7], 300) + wrong[-7:]                          # Node takes a sample (an argument has a size)
         script = r"""import {saveText,saveState,spellText,spellBytes} from "./js/records.js";
 const cases=JSON.parse(process.argv[2]),wrong=JSON.parse(process.argv[3]),out=[];
