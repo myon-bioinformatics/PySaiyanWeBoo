@@ -1086,6 +1086,12 @@ the page (`chat_react` in Python is the rule, `chatReact` in chat.js its twin) a
 🔗 `chat_html(share=True)`: your bubbles get 🔗, which puts the link to that message in the address bar and on the clipboard (✅, or 📋 where copying is
 refused) with a `ui-chat-link` event, and a page opened as `chat_link("chat.html", "/onto ギター")` (`chat.html#%2Fonto%20…`, `chatLink` in chat.js) sends
 the message once, when the bot is in (`ready()` with a `respond`).
+💾 `chat_html(keep=True)`: the conversation is kept in this browser the way the journal keeps its entries (keeper `ui-chat:CHAT_ID`,
+`{"version": 1, "messages": [...]}`, best effort) and comes back on a reload. Each message is `{"who": "you" | "bot", "text", "at"}`, `at` the exact
+moment as `toISOString` writes it (`chat_message` in Python, `chatMessage` in chat.js); an answer is kept once it is done, as its text. ↓ JSON
+(`{"kind": "ui-chat", "id", "version": 1, "exported_at", "messages"}`) and ↓ Markdown (`chat_markdown`, `chatMarkdown`: each message in a backtick fence longer than any run of backticks in it, so a message never becomes Markdown structure) download it through
+records.js's `downloadText`, and 🗑️ (pressed twice) forgets it (an answer still on its way is dropped). A stored value that cannot be read says ⚠️ and is written over by the next message;
+storage that is off, full or private keeps nothing and says ⚠️ (↓ JSON still works). Off by default.
 
 🐍 `chat_html(python={"runtime", "sources", "module", "setup", "reply", "warm"})`: a Python module answers, in the shared room, with no script
 on the page. Each message goes to `reply` (default `"reply"`), with `chat.context()` as keyword arguments when the page sets one; `chat.python(name,
