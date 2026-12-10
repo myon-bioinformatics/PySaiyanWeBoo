@@ -66,6 +66,25 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
     return renderers
 
 
+def fragment_css(fragment, *, ascii_artist=None, theme="github-like"):
+    """Return host styles for rendered rich blocks, without re-rendering them.
+
+    Add external-provider styles only when their generated markup is present.
+    DRAgoWing keeps ownership of figure geometry; the host keeps the image at
+    native width in a locally scrolling figure instead of shrinking labels.
+    """
+    css = ui.page_fragment_css(fragment)
+    if ascii_artist is not None and 'class="ui-flow' in fragment:
+        css += ascii_artist.flow_fragment_css(theme=theme)
+    if 'class="dragowing-figure"' in fragment:
+        css += (
+            "figure.dragowing-figure{box-sizing:border-box;max-width:100%;margin:16px 0;"
+            "overflow-x:auto;border:1px solid var(--ui-border);border-radius:8px}"
+            "figure.dragowing-figure img{display:block;max-width:none!important}"
+        )
+    return css
+
+
 def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon=None,
                     theme="github-like", figure_renderer=None, title="RenderMarket", cards=()):
     """Delegate Markdown parsing and provider validation; compose the PSWB host.
@@ -94,9 +113,7 @@ def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon
         body = tag("div", *(trusted_html(ui.card(title=heading, trusted_html=fragment(text)))
                             for heading, text in cards), attrs={"class": "ui-grid"})
     body += fragment(source)
-    css = ui.core_css(theme) + ui.page_fragment_css(body)
-    if ascii_artist is not None:
-        css += ascii_artist.flow_fragment_css(theme=theme)
+    css = ui.core_css(theme) + fragment_css(body, ascii_artist=ascii_artist, theme=theme)
     return ui.render_document(
         title=title, theme=theme, css=css,
         trusted_html=tag("main", trusted_html(body), attrs={"class": "ui-page"}),
