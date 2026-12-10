@@ -7777,7 +7777,7 @@ def test_one_way_to_bind_once(tmp_path):
     assert take.startswith("function once(kind,el){")
     holds = {name for name, source in ui._JS.items() if "function once(" in source}
     assert holds == {"ui.js", "records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "coachmark.js", "compare.js", "controls.js", "scroll.js",
-                     "switch.js", "file-capacity.js"}
+                     "switch.js", "file-capacity.js", "chrome.js"}
     for name, source in ui._JS.items():
         assert source.count("new WeakSet()") == source.count("function once("), name
         assert source.count("Symbol.for(") == source.count("function once("), name

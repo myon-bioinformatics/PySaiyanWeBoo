@@ -10700,6 +10700,7 @@ def stamp_page_size(page: str) -> str:
 # (ui-world-*), so a world and a tool page look alike. Nothing is sent; ⭐ and 🌐 are kept in this browser, under the chrome's id.
 CHROME_LANGS = (('ja', '日本語'), ('en', 'English'), ('fr', 'Français'), ('es', 'Español'), ('pt', 'Português'), ('ar', 'العربية'), ('zh', '中文'), ('ru', 'Русский'), ('id', 'Bahasa Indonesia'), ('de', 'Deutsch'), ('sw', 'Kiswahili'))
 _CHROME_WORDS = {
+    "field-hint": ("入力してください", "Enter a value", "Saisissez une valeur", "Introduce un valor", "Digite um valor", "أدخل قيمة", "请输入内容", "Введите значение", "Masukkan nilai", "Wert eingeben", "Weka thamani"),
     "home": ("ホーム", "Home", "Accueil", "Inicio", "Início", "الرئيسية", "首页", "Главная", "Beranda", "Startseite", "Mwanzo"),
     "favorites": ("お気に入り", "Favorites", "Favoris", "Favoritos", "Favoritos", "المفضلة", "收藏", "Избранное", "Favorit", "Favoriten", "Vipendwa"),
     "settings": ("全体設定", "Settings", "Réglages", "Ajustes", "Configurações", "الإعدادات", "设置", "Настройки", "Pengaturan", "Einstellungen", "Mipangilio"),
@@ -22989,6 +22990,7 @@ _JS["chrome.js"] = (shell_js() +
                     "// 🎨 ⚙️'s colors: ui.js's bindTheme, the same lines (one choice, pswb-theme, for every page of this origin)\n" +
                     re.search(r"^export function bindTheme\(.*$", _JS["ui.js"], re.M)[0] + "\n" +
                     _js_take("ui.js", "copyText") +
+                    _js_take("ui.js", "once") +
                     "// 📜 ⚙️'s spell: records.js's saveText / saveState and what they stand on, the same lines\n" +
                     re.search(r"^const KANA=.*?(?=^function layoutBits)", _JS["records.js"], re.M | re.S)[0].replace("export function ", "function ") + r"""// 🧰 The chrome of a tool page: the board, the menus and 🌐 of a world's shell, with no map.
 // ☰ is this page — on a screen of views, the view that shows: itself (📍), its sections (the h2 of <main>) and the rows it gave, each with a ☆. ⭐ lists the starred places of
@@ -23051,7 +23053,73 @@ export function pageMarkdown(root){if(!root)return'';
    if(flow&&![...n.children].some(c=>/^(?:h[1-6]|p|ul|ol|table|pre|blockquote|div|section|article|details|figure|form|fieldset|header|footer|main|nav|aside|hr|dl)$/.test(c.localName))){const v=kids(n,inline).trim();return v?v+'\n\n':''}
    return kids(n,block)};
  return block(root).replace(/\n{3,}/g,'\n\n').trim()}
-export function bindChrome(root=document){return[...root.querySelectorAll('[data-ui-chrome]')].map(el=>{if(el.hasAttribute('data-js'))return el;el.dataset.js='';
+/** Native hints on the site shell, including later views. Keep authored hints and never change a field's value. */
+function bindFieldHints(root=document){
+ if(!root?.documentElement||!once("field-hints",root))return;
+ const fields="input,textarea", selector=fields+",a[href]";
+ const generatedTitles=new WeakMap(), generatedPlaceholders=new WeakMap();
+ let pageLang=root.documentElement.lang;
+ const types=new Set(["text","search","tel","url","email","password","number"]);
+ const clean=text=>(text||"").trim().replace(/\s+/g," ");
+ const label=el=>{
+  const named=clean((el.getAttribute("aria-labelledby")||"").split(/\s+/)
+   .map(id=>root.getElementById(id)?.textContent).join(" "));
+  return named||clean(el.getAttribute("aria-label"))||
+   clean([...(el.labels||[])].map(node=>node.textContent).join(" "));
+ };
+ const link=el=>{
+  const title=el.getAttribute("title"), previous=generatedTitles.get(el);
+  if(title!==null&&title!==previous)return;
+  if(title===null&&el.parentElement?.closest("[title]"))return;
+  const href=el.getAttribute("href")?.trim();
+  let hint="";
+  if(href?.startsWith("#"))hint=href;
+  else if(href){try{
+   const url=new URL(href,root.baseURI);
+   if(["https:","http:","mailto:","tel:"].includes(url.protocol)){
+    url.username="";url.password="";hint=url.href;
+   }
+  }catch{}}
+  if(hint){el.setAttribute("title",hint);generatedTitles.set(el,hint)}
+  else if(previous!==undefined){el.removeAttribute("title");generatedTitles.delete(el)}
+ };
+ const field=el=>{
+  const placeholder=el.getAttribute("placeholder");
+  if((placeholder!==null&&placeholder!==generatedPlaceholders.get(el))||el.readOnly||el.disabled||
+     (el.localName==="input"&&!types.has(el.type)))return;
+  const lang=el.closest("[lang]:not(html)")?.lang||pageLang;
+  const hint=label(el)||chromeWord(lang.toLowerCase().split("-")[0],"field-hint");
+  const value=hint.length<=120?hint:hint.slice(0,119)+"…";
+  if(value!==placeholder)el.setAttribute("placeholder",value);
+  generatedPlaceholders.set(el,value);
+ };
+ const apply=el=>el.localName==="a"?link(el):field(el);
+ const scan=node=>{
+  if(node.matches?.(selector))apply(node);
+  node.querySelectorAll?.(selector).forEach(apply);
+ };
+ const frame=el=>{
+  if(!el.matches?.("iframe.ui-view-frame[srcdoc]"))return;
+  const doc=el.contentDocument;
+  if(doc?.URL.startsWith("about:srcdoc"))bindFieldHints(doc);
+ };
+ root.addEventListener("load",event=>frame(event.target),true);
+ root.addEventListener("ui-lang",event=>{
+  if(!event.detail?.lang)return;
+  pageLang=event.detail.lang;
+  root.querySelectorAll(fields).forEach(field);
+ });
+ root.querySelectorAll("iframe.ui-view-frame[srcdoc]").forEach(frame);
+ scan(root);
+ if(typeof MutationObserver==="undefined")return;
+ new MutationObserver(records=>{
+  for(const change of records){
+   if(change.type==="attributes"){if(change.target.localName==="a")link(change.target)}
+   else for(const node of change.addedNodes)scan(node);
+  }
+ }).observe(root.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:["href"]});
+}
+export function bindChrome(root=document){bindFieldHints(root.ownerDocument||root);return[...root.querySelectorAll('[data-ui-chrome]')].map(el=>{if(el.hasAttribute('data-js'))return el;el.dataset.js='';
  const shut=bindMenus(el),[load,save]=stored('ui-chrome:'+el.id),kept=load(),sel=el.querySelector('[data-lang]'),page=p=>p.replace(/index\.html$/,'');let lang=el.lang;
  if(el.dataset.words)addWords(JSON.parse(el.dataset.words),true);   // 🌐 the site's own names
  // 🌐 reaches what this chrome brought along (the door's foot, 🫧, the way back) and tells the rest (sayAround).
