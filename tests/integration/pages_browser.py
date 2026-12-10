@@ -6638,6 +6638,44 @@ class ChromeBrowserTests(unittest.TestCase):
                 finally:
                     browser.close()
 
+    def test_joined_view_preserves_nested_frame_csp(self):
+        """A real nested document enforces its policy after the view is mounted."""
+        remote = "https://example.invalid/pswb-csp-probe.svg"
+        policy = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:">'
+        image = f'<img id="probe" src="{remote}" alt="probe">'
+        # Trusted consumer source. The joined-view builder must not strip the
+        # literal meta in the inline module that constructs the preview.
+        source = ('<!doctype html><html><head><title>Nested preview</title></head><body>'
+                  '<iframe id="preview" sandbox="allow-same-origin"></iframe>'
+                  '<iframe id="control" sandbox="allow-same-origin"></iframe>'
+                  '<script type="module">const preview = document.getElementById("preview");'
+                  'preview.srcdoc = ' + "\x60" + '<!doctype html>' + policy + image + "\x60" + ';'
+                  'document.getElementById("control").srcdoc = ' + "\x60" + '<!doctype html>' + image + "\x60" +
+                  ';</script></body></html>')
+        page_html = ui.add_part(ui.render_document(title="Host", trusted_html=""),
+                                ui.component_parts("views", [{"source": "nested.html", "document": source}], at="index.html"))
+        with serve_pages({"index.html": page_html}) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    page = browser.new_page()
+                    asked = []
+                    def respond(route):
+                        asked.append(route.request.url)
+                        route.fulfill(status=200, content_type="image/svg+xml",
+                                      body='<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>')
+                    page.route(remote, respond)
+                    page.goto(origin + "/index.html#nested")
+                    preview = page.frame_locator("#preview")
+                    control = page.frame_locator("#control")
+                    expect(control.locator("#probe")).to_have_js_property("naturalWidth", 1)
+                    self.assertIn("default-src 'none'", preview.locator('meta[http-equiv="Content-Security-Policy"]').get_attribute("content"))
+                    expect(preview.locator("#probe")).to_have_js_property("complete", True)
+                    self.assertEqual(preview.locator("#probe").evaluate("image => image.naturalWidth"), 0)
+                    self.assertEqual(asked, [remote])
+                finally:
+                    browser.close()
+
     def test_plain_sections_switch_with_views_js_and_their_tabs_follow(self):
         """🗂️ One way to switch views: view_tabs + <section id data-ui-view> + views.js (no navigation.js). The first section shows,
         a tab opens its view and is marked aria-current, a #section inside a view opens it, an unknown hash keeps the open view (a page

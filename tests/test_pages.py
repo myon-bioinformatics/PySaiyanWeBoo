@@ -8385,6 +8385,22 @@ def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
     assert "document.dispatchEvent(new CustomEvent('ui-chrome-view'" in parts["js"] and "'ui-view-frame'" in parts["js"]
 
 
+def test_joined_views_keep_literal_script_metadata_and_only_strip_document_metadata():
+    nested = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'">'
+    # Literal metadata for a nested document is source, not host metadata.
+    head_script = '<script>const nested = ' + "\x60" + nested + "\x60" + ';</script>'
+    body_script = '<script type="module">const documentSource = ' + "\x60" + nested + '<title>Nested</title><link rel="icon" href="nested.png">' + "\x60" + ';</script>'
+    page = ('<!doctype html><html><head><title>Host</title><meta charset="utf-8">'
+            '<link rel="icon" href="host.png">' + head_script + '</head><body>'
+            '<iframe id="preview" sandbox="allow-same-origin"></iframe>' + body_script + '</body></html>')
+    result = ui.views_html([{"source": "tools/#preview-host", "document": page}])
+    assert 'class="ui-view-frame"' not in result
+    assert 'data-title="Host"' in result
+    assert head_script in result and body_script in result
+    assert '<meta charset="utf-8">' not in result and '<title>Host</title>' not in result
+    assert 'href="host.png"' not in result
+
+
 def test_every_word_the_chrome_brings_is_in_eleven_languages():
     """🌐 The catalogue: every word in all eleven languages (a format keeps its {0} in each), every key a part writes is in it, a
     catalogue word in a link's label is found (formats are not), and the languages a page, a board item or a door page can carry."""
