@@ -1243,6 +1243,8 @@ class RunbookBrowserTests(unittest.TestCase):
 
     def test_the_overlay_draws_red_boxes_for_collisions_from_published_css(self):
         """Identical pages can still collide: real CSS overlaps two siblings and the PNG must mark their boxes in red."""
+        from btklib.element_overlay import overlay_collisions
+
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / 'site'
             root.mkdir()
@@ -1254,7 +1256,9 @@ class RunbookBrowserTests(unittest.TestCase):
                     '<section id="first">First</section><section id="second">Second</section></main></body></html>')
             entry, pictures = root / 'index.html', Path(tmp) / 'evidence'
             entry.write_text(html, encoding='utf-8')
-            found = ui.page_overlay(html, entry, site_root=root, widths=(360,), pictures=pictures)
+            with mock.patch('btklib.element_overlay.overlay_collisions', wraps=overlay_collisions) as collisions:
+                found = ui.page_overlay(html, entry, site_root=root, widths=(360,), pictures=pictures)
+                collisions.assert_called_once()
             self.assertEqual(len(found), 1, found)
             self.assertIn('360px 💥 ぶつかる', found[0])
             self.assertIn('section#first', found[0])
@@ -1339,7 +1343,9 @@ class RunbookBrowserTests(unittest.TestCase):
     def test_the_lab_draws_one_display_per_tank_and_one_knob_per_pipe_on_one_grid(self):
         """🐍 pylab without Pyodide (a stand-in Worker answers the module's JSON): 📊 one per item that says what it holds and 🎛 one per
         knob, both on one grid of equal cells. A case with 8 tanks and 13 pipes adds cells on the same columns, and at 360 and 1280 px
-        nothing lies on anything (overlay_frame → overlay_collisions)."""
+        nothing lies on anything (overlay_frame → BTK overlay_collisions)."""
+        from btklib.element_overlay import overlay_collisions
+
         def answer(tanks, pipes):
             return json.dumps({"figures": [], "status": f"{tanks} 槽 · {pipes} 管", "details": "", "focus": "t0", "text": "",
                                "items": [[f"t{i}", f"槽{i}", f"{i * 1.5:g} L"] for i in range(tanks)],
@@ -1384,7 +1390,7 @@ class RunbookBrowserTests(unittest.TestCase):
                             for top in {round(t) for *_, t, _ in row}:
                                 self.assertEqual(len({round(f) for *_, t, f in row if round(t) == top}), 1, (width, top))
                         self.assertGreaterEqual(len(columns), 2)                                       # 📱 two columns even at 360 px
-                        self.assertEqual(ui.overlay_collisions(ui.overlay_frame(page)["groups"]), ([], []), width)   # 💥 nothing lies on anything
+                        self.assertEqual(overlay_collisions(ui.overlay_frame(page)["groups"]), ([], []), width)   # 💥 nothing lies on anything
                         self.assertEqual(errors, [])
                         context.close()
                 finally:

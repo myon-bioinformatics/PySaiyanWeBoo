@@ -11460,16 +11460,6 @@ def test_pylab_is_one_component_its_config_says_what_to_run():
             ui.pylab_html(**{**PYLAB, **bad})
 
 
-def test_overlay_collisions_say_which_parts_lie_on_each_other():
-    """💥 overlay_collisions: two boxes of one group that overlap by more than 1 px both ways are said (and drawn), boxes that only touch,
-    or sit in different groups, are not."""
-    box = lambda x, y, w=100, h=20: [x, y, w, h, False]
-    assert ui.overlay_collisions([[["a", box(0, 0)], ["b", box(0, 20)], ["c", box(100, 0)]]]) == ([], [])       # touching is not lying on
-    said, marks = ui.overlay_collisions([[["a", box(0, 0)], ["b", box(0, 10)], ["c", box(0, 40)]], [["d", box(0, 0)], ["e", box(50, 0)]]])
-    assert said == ["💥 ぶつかる a × b", "💥 ぶつかる d × e"] and marks == [[box(0, 0), True], [box(0, 10), True], [box(0, 0), True], [box(50, 0), True]]
-    assert ui.overlay_collisions([[["a", box(0, 0)], ["b", box(0, 19.5)]]]) == ([], [])                       # within the slack
-
-
 def test_pylab_draws_its_displays_and_knobs_on_one_grid():
     """📊 🎛 pylab: the displays (one per item that says what it holds) and the knobs (one per coefficient) are one grid of equal cells."""
     html = ui.pylab_html(**PYLAB)

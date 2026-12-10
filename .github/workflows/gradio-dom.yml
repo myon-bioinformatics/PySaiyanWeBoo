@@ -122,6 +122,7 @@ jobs:
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
         run: npm ci --prefix .test-deps/makimono/tools/build/browser-modules --ignore-scripts
       - name: Build the canonical renderer once for existing browser cases
+        id: pylab_ready
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
         run: python -S .test-deps/makimono/tools/build/browser-modules/build.py plotly build/browser-modules --adopt-tool .test-deps/js-adopt/tools/js_adopt.py
       - name: Pages in Chromium (controls, layout presets, route table and source panel offline and over HTTP, canonical Plotly ESM)
@@ -131,7 +132,7 @@ jobs:
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
         run: uv run --locked --group gradio python tests/integration/pylab_bfcache.py
       - name: Pylab recovery and post-GC retention across 60 real Pyodide cycles
-        if: ${{ !cancelled() && (needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')) }}
+        if: ${{ !cancelled() && steps.pylab_ready.outcome == 'success' && (needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')) }}
         run: uv run --locked --group gradio python tests/integration/pylab_retention.py
       - name: Stage pinned providers for the existing browser contracts
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'module-diff')
