@@ -6648,6 +6648,32 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                                 panel.locator('[data-spell="cast"]').click()
                                 expect(panel.locator('[data-spell-said]')).to_contain_text('⚠️')
                                 self.assertEqual(page.evaluate("localStorage.getItem('hero')"), "hero-changed")
+                                # Switch during decompression, before the restore can commit. This
+                                # exercises the real async boundary without a timed sleep.
+                                delayed = ui.save_text({"scope": "adventure", "📜": {"hero": "stale" * 256}}, 64)
+                                self.assertEqual(ui.spell_bytes(delayed, 64)[0], 1)
+                                panel.locator('[data-spell-text]').fill(delayed)
+                                page.evaluate("""() => {
+                                  const original = Response.prototype.arrayBuffer;
+                                  Response.prototype.arrayBuffer = async function() {
+                                    const bytes = await original.call(this);
+                                    Response.prototype.arrayBuffer = original;
+                                    show('song');
+                                    setTimeout(() => { document.body.dataset.spellRaceSettled = 'yes' }, 0);
+                                    return bytes;
+                                  };
+                                }""")
+                                panel.locator('[data-spell="cast"]').click()
+                                page.wait_for_function("document.body.dataset.spellRaceSettled === 'yes'")
+                                self.assertEqual(page.evaluate("""() => Object.fromEntries(
+                                  ['hero','world','song-draft','theme-test'].map(k=>[k,localStorage.getItem(k)]))"""),
+                                    {"hero": "hero-changed", "world": "world-original",
+                                     "song-draft": "song-original", "theme-test": "theme-original"})
+                                page.evaluate("show('world')")
+                                if not opening.evaluate("el => el.open"):
+                                    opening.locator(':scope > summary').click()
+                                panel = opening.locator('[data-artifact-spell]')
+                                panel.locator('summary').click()
                                 panel.locator('[data-spell-text]').fill(spell)
                                 with page.expect_navigation():
                                     panel.locator('[data-spell="cast"]').click()
