@@ -8364,6 +8364,29 @@ def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
     assert "document.dispatchEvent(new CustomEvent('ui-chrome-view'" in parts["js"] and "'ui-view-frame'" in parts["js"]
 
 
+def test_views_preserve_metadata_literals_inside_scripts():
+    """Joined host metadata is removed; nested document source in scripts is not."""
+    policy = '<meta http-equiv="Content-Security-Policy" content="default-src none">'
+    literal = '<title>Nested</title><link rel="icon" href="nested.png">'
+    head_script = '<script type="module">const policy = `' + policy + '`;</script>'
+    body_script = '<script type="module">const nested = `' + policy + literal + '`;</script>'
+    source = ('<!doctype html><html><head><meta charset="utf-8"><title>Host</title>'
+              '<link rel="icon" href="host.png">' + head_script + '</head><body>'
+              '<main>Body</main>' + body_script + '</body></html>')
+    page = ui.views_html([{"source": "tools/#preview", "document": source}])
+    assert '<section id="preview" data-ui-view data-title="Host"' in page
+    assert 'class="ui-view-frame"' not in page
+    assert head_script in page and body_script in page
+    assert page.count(policy) == 2 and literal in page
+    assert '<meta charset="utf-8">' not in page
+    assert '<title>Host</title>' not in page and 'href="host.png"' not in page
+
+    # Actual head CSP still selects the isolated document even with the literal.
+    protected = source.replace('<meta charset="utf-8">', policy, 1)
+    framed = ui.views_html([{"source": "tools/#preview", "document": protected}])
+    assert 'class="ui-view-frame"' in framed
+
+
 def test_every_word_the_chrome_brings_is_in_eleven_languages():
     """🌐 The catalogue: every word in all eleven languages (a format keeps its {0} in each), every key a part writes is in it, a
     catalogue word in a link's label is found (formats are not), and the languages a page, a board item or a door page can carry."""
