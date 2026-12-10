@@ -47,6 +47,46 @@ class RenderMarketTests(unittest.TestCase):
         self.assertIn('<main class="ui-page"><p>body</p></main>', page)
         self.assertNotIn("<script", page)
 
+    def test_fragment_css_only_for_rendered_components(self):
+        ascii_artist = SimpleNamespace(
+            figure_fence_html=Mock(),
+            flow_fragment_css=Mock(return_value="/* flow fixture */"),
+        )
+        plain = "<p>ordinary Markdown</p>"
+        self.assertEqual(market.fragment_css(plain, ascii_artist=ascii_artist),
+                         ui.page_fragment_css(plain))
+        ascii_artist.flow_fragment_css.assert_not_called()
+
+        flow = '<figure class="ui-flow"></figure>'
+        self.assertEqual(market.fragment_css(flow, ascii_artist=ascii_artist, theme="terminal"),
+                         ui.page_fragment_css(flow) + "/* flow fixture */")
+        ascii_artist.flow_fragment_css.assert_called_once_with(theme="terminal")
+
+        chart = '<figure class="dragowing-figure"><img alt="chart"></figure>'
+        css = market.fragment_css(chart, ascii_artist=ascii_artist)
+        self.assertTrue(css.startswith(ui.page_fragment_css(chart)))
+        self.assertIn("figure.dragowing-figure{box-sizing:border-box;max-width:100%", css)
+        self.assertIn("overflow-x:auto", css)
+        self.assertIn("figure.dragowing-figure img{display:block;max-width:none!important}", css)
+        self.assertNotIn("/* flow fixture */", css)
+        self.assertNotIn("dragowing-figure", market.fragment_css(plain))
+
+        # A document already produced by Markdown is composed once; selecting
+        # a figure provider does not force unrelated CSS into ordinary prose.
+        markdown = SimpleNamespace(markdown_to_html=Mock(return_value=plain))
+        page = market.render_document("ordinary Markdown", markdown=markdown, ascii_artist=ascii_artist)
+        markdown.markdown_to_html.assert_called_once()
+        self.assertNotIn("/* flow fixture */", page)
+        self.assertNotIn("figure.dragowing-figure{", page)
+        ascii_artist.flow_fragment_css.assert_called_once_with(theme="terminal")
+
+        markdown.markdown_to_html.reset_mock(return_value=True)
+        markdown.markdown_to_html.return_value = chart
+        page = market.render_document("chart", markdown=markdown)
+        markdown.markdown_to_html.assert_called_once()
+        self.assertIn(chart, page)
+        self.assertIn("figure.dragowing-figure img{display:block;max-width:none!important}", page)
+
     def test_comparison_cards_delegate_and_escape_headings(self):
         markdown = SimpleNamespace(markdown_to_html=Mock(
             side_effect=["<p>first</p>", "<p>second</p>", "<p>footer</p>"]))
