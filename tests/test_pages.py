@@ -9596,6 +9596,56 @@ class ComponentStateSampleTests(unittest.TestCase):
             done = pswb_cli('--catalog', str(path), timeout=60)
         self.assertEqual((done.returncode, done.stdout), (0, ui.catalog_document(ui.state_catalog())))
 
+    GOLDEN = json.loads((ROOT / 'tests/fixtures/state_samples.json').read_text(encoding='utf-8'))
+
+    @staticmethod
+    def main_of(page):
+        return re.search(r'<main.*</main>', page, re.S).group(0)
+
+    def test_the_markup_and_wording_of_every_sample_is_pinned(self):
+        """The 12 samples, their section and the catalog are reviewed output (tests/fixtures/state_samples.json), so a changed word, class or attribute is a visible diff."""
+        for entry in ui.state_samples():
+            self.assertEqual(ui.state_sample_html(entry['component'], entry['state']), self.GOLDEN['samples'][entry['id']], entry['id'])
+        self.assertEqual(set(self.GOLDEN['samples']), {e['id'] for e in ui.state_samples()})
+        self.assertEqual(ui.state_samples_html(), self.GOLDEN['section'])
+        self.assertEqual(ui.state_catalog(), self.GOLDEN['catalog'])
+        self.assertEqual(self.main_of(ui.catalog_document(ui.state_catalog())), self.GOLDEN['catalog_main'])
+        self.assertEqual(self.main_of(ui.catalog_document(ui.example_data('catalog-report'))), self.GOLDEN['catalog_report_main'], 'a catalog without samples is as it was')
+
+    def test_a_catalog_without_samples_carries_no_sample_sheet_or_residue(self):
+        page = ui.catalog_document(ui.example_data('catalog-report'))
+        style = re.search(r'<style>(.*?)</style>', page, re.S).group(1)
+        self.assertTrue(style.endswith('.ui-catalog section{scroll-margin-top:1rem}'))
+        self.assertNotIn(ui.css_source('states.css'), page)
+        with_samples = re.search(r'<style>(.*?)</style>', ui.catalog_document(ui.state_catalog()), re.S).group(1)
+        self.assertTrue(with_samples.endswith(ui.css_source('states.css')))
+
+    def test_text_from_the_tables_is_escaped(self):
+        hostile = '<b>&"x'
+        with mock.patch.dict(ui._STATE_NOTES['card'], {'empty': hostile, 'error': hostile}), \
+                mock.patch.dict(ui._STATE_NOTES['field'], {'empty': hostile, 'error': hostile, 'narrow': hostile}), \
+                mock.patch.dict(ui._STATE_NOTES['list'], {'empty': hostile, 'error': hostile}), \
+                mock.patch.dict(ui._STATE_TITLES, {'card': hostile, 'field': hostile, 'list': hostile}), \
+                mock.patch.object(ui, '_STATE_LIST_LINKS', (hostile,)):
+            for component, state in (('card', 'empty'), ('card', 'error'), ('field', 'empty'), ('field', 'error'), ('field', 'narrow'),
+                                     ('list', 'empty'), ('list', 'error'), ('list', 'narrow')):
+                html = ui.state_sample_html(component, state)
+                self.assertNotIn('<b>', html, (component, state))
+                self.assertIn('&lt;b&gt;&amp;', html, (component, state))
+
+    def test_the_sample_fields_name_their_error(self):
+        item = {'id': 'a', 'title': 'a', 'component': 'card'}
+        for items, message in (([item], 'component and state go together'), ([{**item, 'state': 'empty'}, {**item, 'id': 'b', 'state': 'empty'}], 'duplicate state sample'),
+                               ([{**item, 'extra': 1}], 'invalid item fields')):
+            with self.assertRaisesRegex(ValueError, message):
+                ui.catalog_document({'schema': 'pswb-catalog/1', 'title': 'T', 'items': items})
+        with self.assertRaisesRegex(ValueError, 'unknown state sample'):
+            ui.state_sample_html('table', 'empty')
+
+    def test_the_cards_are_the_grid_then_the_samples(self):
+        cards = ui._example_cards('./examples/')
+        self.assertTrue(cards[:-len(ui.state_samples_html())].endswith('</article></section>'))
+
     def test_the_sheet_lifts_every_control_to_44px_and_keeps_the_narrow_frame_at_320px(self):
         css = ui.css_source('states.css')
         for rule in ('.ui-state-narrow{width:320px}', 'min-height:44px', '.ui-state-index a,.ui-state-list a,.ui-catalog a{display:inline-flex;align-items:center;min-height:44px}',

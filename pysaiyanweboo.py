@@ -4062,6 +4062,7 @@ _STATE_NOTES = {
     "list": {"empty": "No links saved yet.", "error": "Could not load the links: the server did not answer.",
              "long-title": "", "narrow": ""},
 }
+_STATE_LIST_LINKS = ("Read later", "Archive")
 _STATE_ACTIONS = {"empty": "Add the first item", "error": "Try again"}      # the other states: Save on a field, Open elsewhere
 _STATE_SUMMARIES = {
     "empty": "Nothing to show yet: the sample says so and offers the first action.",
@@ -4106,7 +4107,7 @@ def state_sample_html(component: str, state: str, *, heading_level: int = 3) -> 
                             error=note if state == "error" else None)
         body = f'<div class="ui-state-field">{field}{shown}{action}</div>'
     else:
-        links = ('<ul class="ui-state-list">' + "".join(f'<li><a href="#{key}">{escape(label)}</a></li>' for label in ("Read later", "Archive"))
+        links = ('<ul class="ui-state-list">' + "".join(f'<li><a href="#{key}">{escape(label)}</a></li>' for label in _STATE_LIST_LINKS)
                  + "</ul>") if state in ("long-title", "narrow") else action
         body = f"<h{heading_level}>{escape(title)}</h{heading_level}>{shown}{links}"
     width = f' data-ui-width="{STATE_NARROW_WIDTH}"' if state == "narrow" else ""
