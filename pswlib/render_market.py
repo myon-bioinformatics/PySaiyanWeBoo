@@ -113,7 +113,13 @@ def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon
         body = tag("div", *(trusted_html(ui.card(title=heading, trusted_html=fragment(text)))
                             for heading, text in cards), attrs={"class": "ui-grid"})
     body += fragment(source)
-    css = ui.core_css(theme) + fragment_css(body, ascii_artist=ascii_artist, theme=theme)
+    # Plain Markdown also contains long words, commands and tables. Constrain
+    # the document, not the figure's intrinsic geometry or the code text.
+    css = ui.core_css(theme) + (
+        "main.ui-page{min-width:0;overflow-wrap:anywhere}"
+        "main.ui-page pre{max-width:100%;overflow-x:auto}"
+        "main.ui-page table:not([class]){width:100%;table-layout:fixed}"
+    ) + fragment_css(body, ascii_artist=ascii_artist, theme=theme)
     return ui.render_document(
         title=title, theme=theme, css=css,
         trusted_html=tag("main", trusted_html(body), attrs={"class": "ui-page"}),
