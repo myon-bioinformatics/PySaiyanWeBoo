@@ -170,31 +170,55 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                     self.assertLessEqual(state["extent"], state["width"] + 1)
                                     self.assertTrue(contains_box(scroll.bounding_box(), last.bounding_box()))
 
-                                # At narrow widths only the first visible pair is sampled for overlap;
-                                # all labels still have SVG-local bounds and paint observations above.
-                                visible = selectors if width == 1280 else selectors[:2]
-                                layout = layout_checkpoint(page, visible, duration_ms=100, targets=[])
-                                self.assertTrue(layout["ok"], layout)
+                                # BTK observes every pair in one checkpoint, including pairs
+                                # outside the local scroll viewport. Only viewport displacement
+                                # is expected on mobile; overlap/clipping is never waived.
+                                def clean_layout(receipt):
+                                    verdict = evaluate_layout_checkpoint(receipt)
+                                    self.assertTrue(verdict["complete"], receipt)
+                                    self.assertEqual(receipt["selectors"], selectors)
+                                    self.assertFalse(receipt["overlaps"], receipt)
+                                    self.assertFalse(receipt["unmatched"], receipt)
+                                    allowed = {"outside:" + s for s in selectors} if width == 320 else set()
+                                    self.assertLessEqual(set(verdict["failed"]), allowed, receipt)
+                                    svg_box = svg.bounding_box()
+                                    for endpoint in ("boxes", "final_boxes"):
+                                        self.assertEqual([box["selector"] for box in receipt[endpoint]], selectors)
+                                        self.assertTrue(all(contains_box(svg_box, box)
+                                                            for box in receipt[endpoint]), receipt)
+                                    return verdict
+
+                                layout = layout_checkpoint(page, selectors, duration_ms=100, targets=[])
+                                layout_verdict = clean_layout(layout)
+                                if width == 320:
+                                    self.assertIn("outside:" + selectors[-1], layout_verdict["failed"])
                                 with _mutate_style(first, {"font-size": ".1px"}):
                                     tiny = read()
                                     self.assertEqual(tiny["status"], "fail", tiny)
                                     self.assertIn("font_css_px", tiny["items"][0]["failed"])
-                                # Copy the first label's geometry onto the second without changing
-                                # the text or source contract; restore exact attributes afterwards.
-                                second = text.nth(1)
-                                attrs = {key: first.get_attribute(key) for key in ("x", "y", "transform")}
-                                saved = {key: second.get_attribute(key) for key in attrs}
+                                # Inject an overlap at the far end: the previous mobile
+                                # first-pair-only observation could not detect this defect.
+                                # Preserve label text and restore exact geometry afterwards.
+                                penultimate = text.nth(len(labels) - 2)
+                                attrs = {key: penultimate.get_attribute(key) for key in ("x", "y", "transform")}
+                                saved = {key: last.get_attribute(key) for key in attrs}
                                 def geometry(values):
-                                    second.evaluate("""(e, attrs) => {
+                                    last.evaluate("""(e, attrs) => {
                                         for (const [key, value] of Object.entries(attrs))
                                             if (value === null) e.removeAttribute(key);
                                             else e.setAttribute(key, value);
                                     }""", values)
                                 try:
                                     geometry(attrs)
-                                    overlap = layout_checkpoint(page, selectors[:2],
+                                    overlap = layout_checkpoint(page, selectors,
                                                                 duration_ms=100, targets=[])
-                                    self.assertIn("overlap:" + ":".join(selectors[:2]), overlap["failed"], overlap)
+                                    verdict = evaluate_layout_checkpoint(overlap)
+                                    self.assertTrue(verdict["complete"], overlap)
+                                    self.assertFalse(verdict["ok"], overlap)
+                                    self.assertIn("overlap:" + ":".join(selectors[-2:]),
+                                                  verdict["failed"], overlap)
+                                    self.assertIn(selectors[-2:],
+                                                  [w["selectors"] for w in overlap["overlaps"]], overlap)
                                 finally:
                                     geometry(saved)
                                 with _mutate_style(scroll, {"max-height": "1px", "overflow-y": "hidden"}):
@@ -204,8 +228,8 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                 self.assertEqual(restored["status"], "pass", restored)
                                 self.assertEqual([row["label"] for row in restored["items"]], labels)
                                 self.assertTrue(contains_box(scroll.bounding_box(), first.bounding_box()))
-                                restored_layout = layout_checkpoint(page, visible, duration_ms=100, targets=[])
-                                self.assertTrue(restored_layout["ok"], restored_layout)
+                                restored_layout = layout_checkpoint(page, selectors, duration_ms=100, targets=[])
+                                clean_layout(restored_layout)
                                 cases.append({"theme": theme, "width": width, "scroll": state,
                                               "baseline": baseline, "tiny": tiny, "layout": layout,
                                               "overlap": overlap, "clipped": clipped,
