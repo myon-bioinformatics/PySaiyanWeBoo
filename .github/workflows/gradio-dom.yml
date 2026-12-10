@@ -128,11 +128,14 @@ jobs:
       - name: Stage pinned providers for the existing browser contracts
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'module-diff') || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
         run: python -S scripts/ci_checks.py stage-browser-sources
+      - name: Sensory waveform provider and browser regression
+        if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
+        env:
+          PSWB_SENSORY_BROWSER: "1"
+        run: uv run --locked --group gradio python -m unittest discover -s tests -p test_sensory_face.py -v
       - name: Pages in Chromium (controls, layout presets, route table and source panel offline and over HTTP, canonical Plotly ESM)
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
-        run: |
-          PSWB_SENSORY_BROWSER=1 uv run --locked --group gradio python -m unittest discover -s tests -p test_sensory_face.py -v
-          uv run --locked --group gradio python tests/integration/pages_browser.py -v
+        run: uv run --locked --group gradio python tests/integration/pages_browser.py -v
       - name: Pylab restoration through real Chromium BFCache
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
         run: uv run --locked --group gradio python tests/integration/pylab_bfcache.py
