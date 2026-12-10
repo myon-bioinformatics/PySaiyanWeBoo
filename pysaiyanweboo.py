@@ -10688,6 +10688,7 @@ def stamp_page_size(page: str) -> str:
 # (ui-world-*), so a world and a tool page look alike. Nothing is sent; ⭐ and 🌐 are kept in this browser, under the chrome's id.
 CHROME_LANGS = (('ja', '日本語'), ('en', 'English'), ('fr', 'Français'), ('es', 'Español'), ('pt', 'Português'), ('ar', 'العربية'), ('zh', '中文'), ('ru', 'Русский'), ('id', 'Bahasa Indonesia'), ('de', 'Deutsch'), ('sw', 'Kiswahili'))
 _CHROME_WORDS = {
+    "field-hint": ("入力してください", "Enter a value", "Saisissez une valeur", "Introduce un valor", "Digite um valor", "أدخل قيمة", "请输入内容", "Введите значение", "Masukkan nilai", "Wert eingeben", "Weka thamani"),
     "home": ("ホーム", "Home", "Accueil", "Inicio", "Início", "الرئيسية", "首页", "Главная", "Beranda", "Startseite", "Mwanzo"),
     "favorites": ("お気に入り", "Favorites", "Favoris", "Favoritos", "Favoritos", "المفضلة", "收藏", "Избранное", "Favorit", "Favoriten", "Vipendwa"),
     "settings": ("全体設定", "Settings", "Réglages", "Ajustes", "Configurações", "الإعدادات", "设置", "Настройки", "Pengaturan", "Einstellungen", "Mipangilio"),
@@ -22884,6 +22885,7 @@ _JS["chrome.js"] = (shell_js() +
                     "// 🎨 ⚙️'s colors: ui.js's bindTheme, the same lines (one choice, pswb-theme, for every page of this origin)\n" +
                     re.search(r"^export function bindTheme\(.*$", _JS["ui.js"], re.M)[0] + "\n" +
                     _js_take("ui.js", "copyText") +
+                    _js_take("ui.js", "once") +
                     "// 📜 ⚙️'s spell: records.js's saveText / saveState and what they stand on, the same lines\n" +
                     re.search(r"^const KANA=.*?(?=^function layoutBits)", _JS["records.js"], re.M | re.S)[0].replace("export function ", "function ") + r"""// 🧰 The chrome of a tool page: the board, the menus and 🌐 of a world's shell, with no map.
 // ☰ is this page — on a screen of views, the view that shows: itself (📍), its sections (the h2 of <main>) and the rows it gave, each with a ☆. ⭐ lists the starred places of
@@ -22979,7 +22981,7 @@ function bindFieldHints(root=document){
   if(el.hasAttribute("placeholder")||el.readOnly||el.disabled||
      (el.localName==="input"&&!types.has(el.type)))return;
   const lang=el.closest("[lang]")?.getAttribute("lang")||root.documentElement.lang;
-  const hint=label(el)||(/^(ja)(-|$)/i.test(lang)?"入力してください":"Enter a value");
+  const hint=label(el)||chromeWord(lang.toLowerCase().split("-")[0],"field-hint");
   el.setAttribute("placeholder",hint.length<=120?hint:hint.slice(0,119)+"…");
  };
  const scan=node=>{
@@ -26919,7 +26921,7 @@ for (_from, _name), _into in {("ui.js", "copyText"): ("chat.js", "coordinates.js
                               ("ui.js", "keeper"): ("theme.js", "records.js", "journal.js", "coordinates.js", "formatlab.js", "chat.js"),
                               ("records.js", "downloadText"): ("chat.js",),
                               ("ui.js", "once"): ("records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "coachmark.js", "compare.js", "controls.js", "file-capacity.js",
-                                                  "scroll.js", "switch.js", "chrome.js"),
+                                                  "scroll.js", "switch.js"),
                               ("confirm.js", "askConfirm"): ("formatlab.js", "imagestudio.js")}.items():
     for _module in _into:
         _JS[_module] = _js_after_header(_JS[_module], _js_take(_from, _name))
