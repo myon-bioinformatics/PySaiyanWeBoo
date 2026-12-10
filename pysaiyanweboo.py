@@ -4048,12 +4048,121 @@ def parts_document(*, spec: Any = None, layouts: Any = None, themes: Sequence[st
     return render_document(trusted_html=body, title="PySaiyanWeBoo parts", css=css)
 
 
+STATE_COMPONENTS = ("card", "field", "list")
+STATE_NAMES = ("empty", "error", "long-title", "narrow")
+STATE_NARROW_WIDTH = 320
+_STATE_LONG_TITLE = ("Quarterly_report_of_the_regional_sequencing_consortium_without_any_break "
+                     "とても長い日本語のタイトルでも途中で折り返して最後まで読める見本です")
+_STATE_TITLES = {"card": "Inbox", "field": "Display name", "list": "Reading list"}
+_STATE_NOTES = {
+    "card": {"empty": "Nothing here yet.", "error": "Could not load the inbox: the server did not answer.",
+             "long-title": "Three messages are waiting.", "narrow": "Three messages are waiting."},
+    "field": {"empty": "Nothing entered yet.", "error": "Enter a name before saving.",
+              "long-title": "Shown on your profile.", "narrow": "Shown on your profile."},
+    "list": {"empty": "No links saved yet.", "error": "Could not load the links: the server did not answer.",
+             "long-title": "", "narrow": ""},
+}
+_STATE_LIST_LINKS = ("Read later", "Archive")
+_STATE_ACTIONS = {"empty": "Add the first item", "error": "Try again"}      # the other states: Save on a field, Open elsewhere
+_STATE_SUMMARIES = {
+    "empty": "Nothing to show yet: the sample says so and offers the first action.",
+    "error": "Something failed: the sample says what and offers a retry.",
+    "long-title": "A very long title, Japanese included, wraps instead of overflowing.",
+    "narrow": "A 320px frame: nothing is wider than the frame.",
+}
+
+
+def state_samples() -> list[dict[str, Any]]:
+    """The component state samples as data: one entry per component and state, in the order they are drawn.
+
+    Each entry names the sample's element (``id`` and the same ``selector``, ``data-ui-component`` and ``data-ui-state``) and
+    its ``width`` (``STATE_NARROW_WIDTH`` for the narrow state, else ``None``: the sample takes the width it is given). A
+    checker walks this list instead of scraping the page; every sample holds real controls and text (a button, an input, links,
+    a heading and a message) that a contrast or tap-target check can measure."""
+    return [{"id": f"state-{component}-{state}", "selector": f"#state-{component}-{state}", "component": component,
+             "state": state, "width": STATE_NARROW_WIDTH if state == "narrow" else None}
+            for component in STATE_COMPONENTS for state in STATE_NAMES]
+
+
+def state_sample_html(component: str, state: str, *, heading_level: int = 3) -> str:
+    """One component in one state: ``component`` is one of ``STATE_COMPONENTS`` (card, field, list) and ``state`` one of
+    ``STATE_NAMES`` (empty, error, long-title, narrow). The element is ``id="state-COMPONENT-STATE"`` with
+    ``data-ui-component`` and ``data-ui-state`` (and ``data-ui-width="320"`` for narrow, whose frame is 320px wide at most).
+    The error message is an alert, the field's input is marked invalid and points at its message, and every control is at
+    least 44px high."""
+    if component not in STATE_COMPONENTS or state not in STATE_NAMES:
+        raise ValueError(f"unknown state sample: {component!r} {state!r}")
+    key = f"state-{component}-{state}"
+    title = _STATE_LONG_TITLE if state == "long-title" else _STATE_TITLES[component]
+    note = _STATE_NOTES[component][state]
+    action = button(_STATE_ACTIONS.get(state, "Save" if component == "field" else "Open"))
+    if state == "error":
+        shown = "" if component == "field" else status_html(note, tone="error")       # a field's message is its input's own
+    else:
+        shown = f'<p class="ui-muted">{escape(note)}</p>' if state == "empty" else (f"<p>{escape(note)}</p>" if note else "")
+    if component == "card":
+        body = card(title=title, trusted_html=shown + action, heading_level=heading_level)
+    elif component == "field":
+        field = input_field(id=f"{key}-input", label=title, value="" if state in ("empty", "error") else "Mika",
+                            error=note if state == "error" else None)
+        body = f'<div class="ui-state-field">{field}{shown}{action}</div>'
+    else:
+        links = ('<ul class="ui-state-list">' + "".join(f'<li><a href="#{key}">{escape(label)}</a></li>' for label in _STATE_LIST_LINKS)
+                 + "</ul>") if state in ("long-title", "narrow") else action
+        body = f"<h{heading_level}>{escape(title)}</h{heading_level}>{shown}{links}"
+    width = f' data-ui-width="{STATE_NARROW_WIDTH}"' if state == "narrow" else ""
+    return (f'<div class="ui-state-sample" id="{key}" role="group" aria-label="{component} · {state}" '
+            f'data-ui-component="{component}" data-ui-state="{state}"{width}>'
+            f'<div class="ui-state-frame{" ui-state-narrow" if state == "narrow" else ""}">'
+            f'<p class="ui-state-name ui-muted">{component} · {state}</p>{body}</div></div>')
+
+
+def state_samples_html(*, heading_level: int = 3) -> str:
+    """Every state sample under one heading, with an index of links to them (``data-ui-state-index``; each link names its
+    sample in ``data-ui-sample``) and the samples in a grid. Script-free; the sheet is ``css_source("states.css")``."""
+    samples = state_samples()
+    index = "".join(f'<li><a href="#{sample["id"]}" data-ui-sample="{sample["id"]}">{sample["component"]} · {sample["state"]}</a></li>'
+                    for sample in samples)
+    return (f'<section class="ui-states" id="states" data-ui-state-samples><h{heading_level}>Component states</h{heading_level}>'
+            '<p class="ui-muted">Each component empty, in error, with a very long title (Japanese too) and in a 320px frame. Every sample has a stable '
+            'id and data-ui-component / data-ui-state, so a check can find it and measure its text, contrast and tap targets.</p>'
+            f'<nav aria-label="Component states"><ul class="ui-state-index" data-ui-state-index>{index}</ul></nav>'
+            '<div class="ui-state-grid">'
+            + "".join(state_sample_html(sample["component"], sample["state"], heading_level=heading_level + 1) for sample in samples)
+            + "</div></section>")
+
+
+def state_catalog() -> dict[str, Any]:
+    """The state samples as a ``pswb-catalog/1`` spec: one item per component and state, naming it (``component``, ``state``),
+    for ``catalog_document``."""
+    return {"schema": "pswb-catalog/1", "title": "Component states",
+            "description": "Each component empty, in error, with a very long title and in a 320px frame.",
+            "items": [{"id": sample["id"], "title": f'{sample["component"]} · {sample["state"]}', "category": sample["component"],
+                       "summary": _STATE_SUMMARIES[sample["state"]], "component": sample["component"], "state": sample["state"]}
+                      for sample in state_samples()]}
+
+
+_CSS["states.css"] = (
+    "@layer components{.ui-states,.ui-state-grid,.ui-state-sample,.ui-state-frame{min-width:0;overflow-wrap:anywhere}"
+    ".ui-state-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:.75rem}"
+    ".ui-state-frame{max-width:100%;padding:.5rem .75rem;border:1px dashed var(--ui-border)}.ui-state-narrow{width:320px}"
+    ".ui-state-name{margin:0 0 .25rem;font-size:.875rem}.ui-state-field{display:grid;gap:.5rem}"
+    ".ui-state-sample .ui-card{margin:0}"
+    ".ui-state-sample .ui-button,.ui-state-sample .ui-input{min-height:44px;max-width:100%}"
+    ".ui-state-sample .ui-input{width:100%}"
+    ".ui-state-index{display:flex;flex-wrap:wrap;gap:.25rem .75rem;margin:0;padding:0;list-style:none}"
+    ".ui-state-list{margin:.5rem 0;padding:0;list-style:none}"
+    ".ui-state-index a,.ui-state-list a,.ui-catalog a{display:inline-flex;align-items:center;min-height:44px}}\n")
+
+
 def catalog_document(spec: Any, *, theme: str = "modern") -> str:
     """Build a self-contained, script-free catalog from consumer-owned data.
 
     ``pswb-catalog/1`` accepts title, optional description and items. Each
     item has id/title and optional summary/category/details/links. Links have
     label/href. Text is never HTML; links are relative paths or HTTPS URLs.
+    An item may instead name a state sample, ``component`` and ``state`` together (``state_catalog()`` lists
+    them all): its card then holds that component in that state (``state_sample_html``).
     File writing, data collection and publication remain consumer-owned.
     """
     def mapping(value: Any, required: set[str], optional: set[str], label: str) -> dict:
@@ -4071,9 +4180,9 @@ def catalog_document(spec: Any, *, theme: str = "modern") -> str:
     items = spec["items"]
     if not isinstance(items, list) or len(items) > 512:
         raise ValueError("items must be a list of at most 512 entries")
-    seen, navigation, articles = set(), [], []
+    seen, samples, navigation, articles = set(), [], [], []
     for item in items:
-        mapping(item, {"id", "title"}, {"summary", "category", "details", "links"}, "item")
+        mapping(item, {"id", "title"}, {"summary", "category", "details", "links", "component", "state"}, "item")
         identity = _element_id(text(item["id"], "item id", limit=128, required=True))
         if identity in seen:
             raise ValueError("duplicate item id")
@@ -4085,13 +4194,21 @@ def catalog_document(spec: Any, *, theme: str = "modern") -> str:
         links = item.get("links", [])
         if not isinstance(links, list) or len(links) > 32:
             raise ValueError("links must be a list of at most 32 entries")
+        if ("component" in item) != ("state" in item):
+            raise ValueError("component and state go together")
+        sample = ""
+        if "component" in item:
+            sample = state_sample_html(item["component"], item["state"])
+            if sample in samples:
+                raise ValueError("duplicate state sample")
+            samples.append(sample)
         rendered_links = []
         for link in links:
             mapping(link, {"label", "href"}, set(), "link")
             label = text(link["label"], "link label", limit=200, required=True)
             target = href(link["href"])
             rendered_links.append(f'<li><a href="{escape(target, quote=True)}">{escape(label)}</a></li>')
-        content = ((badge(category) if category else "") + f'<p>{escape(summary)}</p>'
+        content = ((badge(category) if category else "") + f'<p>{escape(summary)}</p>' + sample
                    + (details(heading, extra) if extra else "")
                    + ("<ul>" + "".join(rendered_links) + "</ul>" if rendered_links else ""))
         # Prefix consumer IDs so names like 'top' cannot collide with our index.
@@ -4107,6 +4224,7 @@ def catalog_document(spec: Any, *, theme: str = "modern") -> str:
     names = (*_CSS_CORE, f"themes/{theme}.css") if theme in THEMES else _CSS_CORE
     css = "@layer base,components,theme;" + "".join(css_source(name) for name in names)
     css += ".ui-catalog{overflow-wrap:anywhere}.ui-catalog section{scroll-margin-top:1rem}"
+    css += css_source("states.css") if samples else ""
     return render_document(title=title, theme=theme, css=css, trusted_html=body)
 
 def table(headers: Sequence[str], rows: Sequence[Sequence[Any]], *, caption: str | None = None, id: str | None = None,
@@ -26997,7 +27115,7 @@ export function bindAudio(planNotes,root=document){if(typeof planNotes!=="functi
 
 
 def _example_cards(base: str = "./") -> str:
-    """The example pages as cards; ``base`` is the way to examples/ (``./examples/`` from the front page)."""
+    """The example pages as cards, then the component state samples (empty, error, a very long title, 320px); ``base`` is the way to examples/ (``./examples/`` from the front page)."""
     return ('<section class="ui-grid"><article class="ui-card"><h2>Components</h2><p>Tokens, panels, cards, tags, controls and output surfaces.</p>'
             '<span class="ui-tag">modern</span> <span class="ui-tag">static</span></article>'
             '<article class="ui-card"><h2>🌍 World</h2><p>Built in the portfolio on these parts: <a href="https://myon-bioinformatics.github.io/tools/demos/world.html">'
@@ -27016,7 +27134,7 @@ def _example_cards(base: str = "./") -> str:
             '<article class="ui-card"><h2>MCP lab</h2><p><a href=\"' + base + 'mcp-lab.html\">An MCP server in the page: both protocol eras, PKCE, header names, Bearer and OAuth metadata</a>.</p></article>'
             '<article class="ui-card"><h2>792 patterns</h2><p><a href=\"' + base + 'patterns.html\">The flutter_navigation_basic catalogue and the processing behind it: filter, sort, page, validate, convert, workflow</a>.</p></article>'
             '<article class="ui-card"><h2>198 screens</h2><p><a href=\"' + base + 'screens.html\">The Hub and every numbered screen of flutter_navigation_basic in eleven languages, and its native examples: counters, drag to reorder or swap, insert, select, a sum in a Web Worker</a>.</p></article>'
-            '<article class="ui-card"><h2>Image studio</h2><p><a href=\"' + base + 'image-studio.html\">Layer shapes, text, photos and heatmaps; export SVG, PNG or Base64; keep the history</a>.</p></article></section>')
+            '<article class="ui-card"><h2>Image studio</h2><p><a href=\"' + base + 'image-studio.html\">Layer shapes, text, photos and heatmaps; export SVG, PNG or Base64; keep the history</a>.</p></article></section>' + state_samples_html())
 
 
 def current_item_document() -> str:
@@ -27267,6 +27385,7 @@ EXAMPLES.update({
              "links": [{"label": "Method", "href": "./evidence/method.txt"}]},
         ],
     },
+    "catalog-states": state_catalog(),      # the component state samples, one item per component and state
     "catalog-projects": {
         "schema": "pswb-catalog/1", "title": "Project directory",
         "description": "Synthetic example: repository-owned metadata, shared presentation.",

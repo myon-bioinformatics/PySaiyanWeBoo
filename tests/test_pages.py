@@ -9511,6 +9511,241 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual(bad.stdout, '')
 
 
+class ComponentStateSampleTests(unittest.TestCase):
+    """🧩 Component state samples: empty, error, a very long title (Japanese too) and a 320px frame, per component, for catalog_document and the front page."""
+    PAIRS = [(c, s) for c in ('card', 'field', 'list') for s in ('empty', 'error', 'long-title', 'narrow')]
+
+    def parse(self, html):
+        return Tags(html).tags
+
+    def test_the_list_names_every_component_and_state_once(self):
+        listed = ui.state_samples()
+        self.assertEqual([(e['component'], e['state']) for e in listed], self.PAIRS)
+        self.assertEqual((ui.STATE_COMPONENTS, ui.STATE_NAMES), (('card', 'field', 'list'), ('empty', 'error', 'long-title', 'narrow')))
+        self.assertEqual(len(listed), len(self.PAIRS), 'covered + unreachable + uncovered = total: 12 + 0 + 0')
+        for entry in listed:
+            identity = f"state-{entry['component']}-{entry['state']}"
+            self.assertEqual(entry, {'id': identity, 'selector': '#' + identity, 'component': entry['component'], 'state': entry['state'],
+                                     'width': 320 if entry['state'] == 'narrow' else None})
+        self.assertEqual(ui.STATE_NARROW_WIDTH, 320)
+
+    def test_each_sample_is_found_by_its_id_and_data_attributes(self):
+        for component, state in self.PAIRS:
+            with self.subTest(component=component, state=state):
+                tags = self.parse(ui.state_sample_html(component, state))
+                root = tags[0][1]
+                self.assertEqual((tags[0][0], root['id'], root['role'], root['aria-label']), ('div', f'state-{component}-{state}', 'group', f'{component} · {state}'))
+                self.assertEqual((root['data-ui-component'], root['data-ui-state']), (component, state))
+                self.assertEqual(root.get('data-ui-width'), '320' if state == 'narrow' else None)
+                frame = tags[1][1]['class'].split()
+                self.assertEqual('ui-state-narrow' in frame, state == 'narrow')
+                ids = [a['id'] for _, a in tags if 'id' in a]
+                self.assertEqual(len(ids), len(set(ids)))
+                self.assertFalse(any(tag in ('script', 'img', 'iframe', 'link') for tag, _ in tags))
+
+    def test_every_sample_has_real_text_and_a_real_control(self):
+        for component, state in self.PAIRS:
+            with self.subTest(component=component, state=state):
+                html = ui.state_sample_html(component, state)
+                tags = self.parse(html)
+                names = [tag for tag, _ in tags]
+                controls = names.count('button') + names.count('input') + names.count('a')
+                self.assertGreaterEqual(controls, 1)
+                self.assertEqual(names.count('button'), 0 if component == 'list' and state in ('long-title', 'narrow') else 1)
+                self.assertEqual(names.count('a'), 2 if component == 'list' and state in ('long-title', 'narrow') else 0)
+                self.assertEqual(names.count('input'), 1 if component == 'field' else 0)
+                self.assertEqual(sum(tag in ('h3', 'label') for tag in names), 1, 'one heading, or one label for the field')
+                self.assertGreater(len(re.sub(r'<[^>]+>', '', html).strip()), 10)
+
+    def test_empty_says_so_and_offers_the_first_action(self):
+        for component in ui.STATE_COMPONENTS:
+            html = ui.state_sample_html(component, 'empty')
+            self.assertIn('Add the first item', html)
+            self.assertIn('class="ui-muted"', html)
+            self.assertNotIn('role="alert"', html)
+
+    def test_error_is_announced_and_offers_a_retry_or_ties_the_message_to_the_input(self):
+        for component in ('card', 'list'):
+            html = ui.state_sample_html(component, 'error')
+            self.assertEqual(html.count('role="alert"'), 1)
+            self.assertIn('Try again', html)
+        field = self.parse(ui.state_sample_html('field', 'error'))
+        inputs = [a for tag, a in field if tag == 'input']
+        self.assertEqual((inputs[0]['aria-invalid'], inputs[0]['aria-describedby']), ('true', 'state-field-error-input-error'))
+        self.assertIn('state-field-error-input-error', [a.get('id') for _, a in field])
+        self.assertEqual(ui.state_sample_html('field', 'error').count('Enter a name before saving.'), 1)
+        self.assertIn('Try again', ui.state_sample_html('field', 'error'))
+
+    def test_a_very_long_title_is_japanese_and_has_a_token_with_no_break(self):
+        for component in ui.STATE_COMPONENTS:
+            html = ui.state_sample_html(component, 'long-title')
+            self.assertIn(ui._STATE_LONG_TITLE, html)
+            self.assertRegex(html, r'[ぁ-ん]')
+            self.assertRegex(html, r'[A-Za-z_]{60}')
+        self.assertLessEqual(len(ui._STATE_LONG_TITLE), 200)
+
+    def test_normal_titles_stay_short(self):
+        for component, title in (('card', 'Inbox'), ('field', 'Display name'), ('list', 'Reading list')):
+            for state in ('empty', 'error', 'narrow'):
+                self.assertIn(title, ui.state_sample_html(component, state))
+                self.assertNotIn(ui._STATE_LONG_TITLE, ui.state_sample_html(component, state))
+
+    def test_heading_level_follows_the_page_outline(self):
+        self.assertIn('<h3>Inbox</h3>', ui.state_sample_html('card', 'empty'))
+        self.assertIn('<h5>Inbox</h5>', ui.state_sample_html('card', 'empty', heading_level=5))
+        self.assertIn('<h5>Reading list</h5>', ui.state_sample_html('list', 'empty', heading_level=5))
+
+    def test_unknown_samples_fail_closed(self):
+        for component, state in (('table', 'empty'), ('card', 'loading'), ('', ''), (None, 'empty'), ('card', None), (['card'], 'empty'), ('card', {})):
+            with self.subTest(component=component, state=state):
+                with self.assertRaises(ValueError):
+                    ui.state_sample_html(component, state)
+
+    def test_the_section_indexes_every_sample(self):
+        html = ui.state_samples_html()
+        tags = self.parse(html)
+        ids = [a['id'] for _, a in tags if 'id' in a]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual([a['id'] for tag, a in tags if a.get('data-ui-component')], [e['id'] for e in ui.state_samples()])
+        links = [a for tag, a in tags if tag == 'a' and 'data-ui-sample' in a]
+        self.assertEqual([a['data-ui-sample'] for a in links], [e['id'] for e in ui.state_samples()])
+        for link in links:
+            self.assertEqual(link['href'], '#' + link['data-ui-sample'])
+            self.assertIn(link['data-ui-sample'], ids)
+        self.assertEqual(html.count('data-ui-state-index'), 1)
+        self.assertEqual(html.count('data-ui-state-samples'), 1)
+        self.assertEqual(html.count('<h3>Component states</h3>'), 1)
+        self.assertEqual(html.count('<h4>'), 8)
+        self.assertEqual(ui.state_samples_html(heading_level=2).count('<h2>Component states</h2>'), 1)
+        self.assertIn('<h3>Inbox</h3>', ui.state_samples_html(heading_level=2))
+        self.assertFalse(any(tag in ('script', 'img', 'iframe', 'link') for tag, _ in tags))
+
+    def test_the_front_page_cards_carry_the_samples(self):
+        cards = ui._example_cards('./examples/')
+        self.assertTrue(cards.endswith(ui.state_samples_html()))
+        self.assertEqual(cards.count('data-ui-component='), 12)
+        page = (ROOT / 'ui.html').read_text(encoding='utf-8')
+        self.assertIn(ui.state_samples_html(), page)
+        self.assertEqual(page.count('data-ui-state-samples'), 1)
+        self.assertIn(ui.css_source('states.css'), page)
+        ids = re.findall(r' id="([^"]+)"', page)
+        self.assertEqual(len(ids), len(set(ids)), 'one DOM id per element on the front page')
+
+    def test_the_catalog_names_each_sample_and_renders_it(self):
+        spec = ui.state_catalog()
+        before = copy.deepcopy(spec)
+        self.assertEqual(ui.example_data('catalog-states'), spec)
+        self.assertEqual([(i['component'], i['state']) for i in spec['items']], self.PAIRS)
+        self.assertEqual([i['id'] for i in spec['items']], [e['id'] for e in ui.state_samples()])
+        page = ui.catalog_document(spec)
+        self.assertEqual(spec, before)
+        self.assertEqual(page, ui.catalog_document(spec))
+        tags = self.parse(page)
+        ids = [a['id'] for _, a in tags if 'id' in a]
+        self.assertEqual(len(ids), len(set(ids)))
+        for entry in ui.state_samples():
+            self.assertIn(entry['id'], ids)
+            self.assertIn('catalog-item-' + entry['id'], ids)
+            self.assertEqual(page.count(ui.state_sample_html(entry['component'], entry['state'])), 1)
+        self.assertEqual(sum(tag == 'h1' for tag, _ in tags), 1)
+        self.assertFalse(any(tag in ('script', 'link', 'img', 'iframe', 'base') for tag, _ in tags))
+        self.assertEqual(page.count(ui.css_source('states.css')), 1)
+        for tag, attrs in tags:
+            if tag == 'a' and attrs['href'].startswith('#'):
+                self.assertIn(attrs['href'][1:], ids)
+
+    def test_a_catalog_without_samples_is_unchanged(self):
+        for name in ('catalog-report', 'catalog-projects'):
+            self.assertNotIn('ui-state', ui.catalog_document(ui.example_data(name)))
+
+    def test_a_catalog_may_mix_samples_with_plain_items(self):
+        spec = ui.example_data('catalog-report')
+        spec['items'].append({'id': 'one', 'title': 'One sample', 'component': 'card', 'state': 'empty'})
+        page = ui.catalog_document(spec)
+        self.assertEqual(page.count('data-ui-component='), 1)
+        self.assertIn('catalog-item-comparison', page)
+
+    def test_bad_sample_fields_fail_closed(self):
+        base = {'schema': 'pswb-catalog/1', 'title': 'T', 'items': []}
+        bad = ([{'id': 'a', 'title': 'a', 'component': 'card'}, {'id': 'a', 'title': 'a', 'state': 'empty'},
+                {'id': 'a', 'title': 'a', 'component': 'table', 'state': 'empty'}, {'id': 'a', 'title': 'a', 'component': 'card', 'state': 'later'},
+                {'id': 'a', 'title': 'a', 'component': ['card'], 'state': 'empty'}, {'id': 'a', 'title': 'a', 'component': 'card', 'state': None}],
+               [{'id': 'a', 'title': 'a', 'component': 'card', 'state': 'empty'}, {'id': 'b', 'title': 'b', 'component': 'card', 'state': 'empty'}])
+        for items in bad:
+            with self.subTest(items=items):
+                with self.assertRaises(ValueError):
+                    ui.catalog_document({**base, 'items': items})
+
+    def test_the_cli_prints_and_renders_the_states(self):
+        shown = pswb_cli('--example', 'catalog-states', timeout=60)
+        self.assertEqual((shown.returncode, json.loads(shown.stdout)), (0, ui.state_catalog()))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'states.json'
+            path.write_text(shown.stdout, encoding='utf-8')
+            done = pswb_cli('--catalog', str(path), timeout=60)
+        self.assertEqual((done.returncode, done.stdout), (0, ui.catalog_document(ui.state_catalog())))
+
+    GOLDEN = json.loads((ROOT / 'tests/fixtures/state_samples.json').read_text(encoding='utf-8'))
+
+    @staticmethod
+    def main_of(page):
+        return re.search(r'<main.*</main>', page, re.S).group(0)
+
+    def test_the_markup_and_wording_of_every_sample_is_pinned(self):
+        """The 12 samples, their section and the catalog are reviewed output (tests/fixtures/state_samples.json), so a changed word, class or attribute is a visible diff."""
+        for entry in ui.state_samples():
+            self.assertEqual(ui.state_sample_html(entry['component'], entry['state']), self.GOLDEN['samples'][entry['id']], entry['id'])
+        self.assertEqual(set(self.GOLDEN['samples']), {e['id'] for e in ui.state_samples()})
+        self.assertEqual(ui.state_samples_html(), self.GOLDEN['section'])
+        self.assertEqual(ui.state_catalog(), self.GOLDEN['catalog'])
+        self.assertEqual(ui.css_source('states.css'), self.GOLDEN['css'])
+        self.assertEqual(self.main_of(ui.catalog_document(ui.state_catalog())), self.GOLDEN['catalog_main'])
+        self.assertEqual(self.main_of(ui.catalog_document(ui.example_data('catalog-report'))), self.GOLDEN['catalog_report_main'], 'a catalog without samples is as it was')
+
+    def test_a_catalog_without_samples_carries_no_sample_sheet_or_residue(self):
+        page = ui.catalog_document(ui.example_data('catalog-report'))
+        style = re.search(r'<style>(.*?)</style>', page, re.S).group(1)
+        self.assertTrue(style.endswith('.ui-catalog section{scroll-margin-top:1rem}'))
+        self.assertNotIn(ui.css_source('states.css'), page)
+        with_samples = re.search(r'<style>(.*?)</style>', ui.catalog_document(ui.state_catalog()), re.S).group(1)
+        self.assertTrue(with_samples.endswith(ui.css_source('states.css')))
+
+    def test_text_from_the_tables_is_escaped(self):
+        hostile = '<b>&"x'
+        with mock.patch.dict(ui._STATE_NOTES['card'], {'empty': hostile, 'error': hostile}), \
+                mock.patch.dict(ui._STATE_NOTES['field'], {'empty': hostile, 'error': hostile, 'narrow': hostile}), \
+                mock.patch.dict(ui._STATE_NOTES['list'], {'empty': hostile, 'error': hostile}), \
+                mock.patch.dict(ui._STATE_TITLES, {'card': hostile, 'field': hostile, 'list': hostile}), \
+                mock.patch.object(ui, '_STATE_LIST_LINKS', (hostile,)):
+            for component, state in (('card', 'empty'), ('card', 'error'), ('field', 'empty'), ('field', 'error'), ('field', 'narrow'),
+                                     ('list', 'empty'), ('list', 'error'), ('list', 'narrow')):
+                html = ui.state_sample_html(component, state)
+                self.assertNotIn('<b>', html, (component, state))
+                self.assertIn('&lt;b&gt;&amp;', html, (component, state))
+
+    def test_the_sample_fields_name_their_error(self):
+        item = {'id': 'a', 'title': 'a', 'component': 'card'}
+        for items, message in (([item], '^component and state go together$'), ([{**item, 'state': 'empty'}, {**item, 'id': 'b', 'state': 'empty'}], '^duplicate state sample$'),
+                               ([{**item, 'extra': 1}], '^invalid item fields$')):
+            with self.assertRaisesRegex(ValueError, message):
+                ui.catalog_document({'schema': 'pswb-catalog/1', 'title': 'T', 'items': items})
+        with self.assertRaisesRegex(ValueError, "^unknown state sample: 'table' 'empty'$"):
+            ui.state_sample_html('table', 'empty')
+        page = ui.catalog_document({'schema': 'pswb-catalog/1', 'title': 'T', 'items': [{**item, 'title': 'tt', 'summary': 'S', 'state': 'empty'}]})
+        self.assertIn('<h2>tt</h2><p>S</p><div class="ui-state-sample"', page, 'no category, no badge')
+
+    def test_the_cards_are_the_grid_then_the_samples(self):
+        cards = ui._example_cards('./examples/')
+        self.assertTrue(cards[:-len(ui.state_samples_html())].endswith('</article></section>'))
+
+    def test_the_sheet_lifts_every_control_to_44px_and_keeps_the_narrow_frame_at_320px(self):
+        css = ui.css_source('states.css')
+        for rule in ('.ui-state-narrow{width:320px}', 'min-height:44px', '.ui-state-index a,.ui-state-list a,.ui-catalog a{display:inline-flex;align-items:center;min-height:44px}',
+                     '.ui-state-frame{max-width:100%'):
+            self.assertIn(rule, css)
+        self.assertTrue(css.startswith('@layer components{'))
+
+
 # ═══ 🔎 collection filter ═════════════════════════════════════════════════════════════════════════════════
 
 FILTER_CASES = json.loads((ROOT / "tests/fixtures/collection_filter_cases.json").read_text(encoding="utf-8"))
