@@ -107,9 +107,10 @@ export function bindChoice(root=document){const fields=fresh("choice",root.query
    65,536. pysaiyanweboo's save_text, save_state, spell_text, spell_bytes, bits_pack and bits_unpack are their twins and read what these
    write. Numbers must fit in JavaScript’s safe range. */
 const KANA="あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわがぎぐげござじずぜぞだぢづでどばびぶべぼをんアイエオクケコサシスソタチツテトナニヌネノハヒフホマミムメユヨラルレロワABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const KANA_ONLY_EXTRA="ガギグゲゴザジズゼゾダヂヅデドバビブベボパピプペポヴ";
 let KANJI="";
-/** The characters of a spell of kinds 64, 128 or 4096: KANA's first 64 (hiragana), all of it (を ん, the katakana no hiragana looks like, A–Z), or it and the first 3968 JIS X 0208 kanji in their own (EUC-JP) order — in every Japanese font, and no table to carry. */
-function spellKinds(kinds){if(kinds===64||kinds===128)return KANA.slice(0,kinds);if(kinds!==4096)throw new Error("kinds is 64, 128 or 4096");
+/** 64: hiragana; kana: 128 hiragana/katakana; 128: hiragana/katakana/A–Z; 4096: all, including JIS kanji. */
+function spellKinds(kinds){if(kinds==="kana")return KANA.slice(0,102)+KANA_ONLY_EXTRA;if(kinds===64||kinds===128)return KANA.slice(0,kinds);if(kinds!==4096)throw new Error("kinds is 64, kana, 128 or 4096");
  if(!KANJI){const jis=new TextDecoder("euc-jp",{fatal:true});let found="";for(let row=16;row<85;row++)for(let cell=1;cell<95;cell++)try{found+=jis.decode(Uint8Array.of(160+row,160+cell))}catch{}KANJI=found.slice(0,3968)}return KANA+KANJI}
 function crc16(bytes){let c=0xFFFF;for(const b of bytes){c^=b<<8;for(let i=0;i<8;i++)c=(c&0x8000?c<<1^0x1021:c<<1)&0xFFFF}return c}
 function checked(bytes){const c=crc16(bytes),out=new Uint8Array(bytes.length+2);out[0]=c>>8;out[1]=c&255;out.set(bytes,2);return out}
@@ -120,22 +121,22 @@ function portableNumber(_,value){
 }
 
 async function through(bytes,stream){return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer())}
-/** Portable JSON as one base64url line: a 16-bit check, then its compact UTF-8 JSON. With kinds (64, 128 or 4096) a Promise of a spell instead: 0 and the JSON, or 1 and it deflated when that is shorter. */
+/** Portable JSON as one base64url line: a 16-bit check, then its compact UTF-8 JSON. With kinds (64, kana, 128 or 4096) a Promise of a spell instead: a format/compression byte and the JSON, deflated when shorter. */
 export function saveText(state,kinds){const bytes=()=>{const json=JSON.stringify(state,portableNumber);if(typeof json!=="string")throw new Error("a save must be a JSON value");return new TextEncoder().encode(json)};
- if(kinds)return (async()=>{const raw=bytes(),small=await through(raw,new CompressionStream("deflate")),body=small.length<raw.length?small:raw,out=new Uint8Array(body.length+1);out[0]=body===small?1:0;out.set(body,1);return spellText(out,kinds)})();
+ if(kinds)return (async()=>{const raw=bytes(),small=await through(raw,new CompressionStream("deflate")),body=small.length<raw.length?small:raw,out=new Uint8Array(body.length+1);out[0]=(kinds==="kana"?2:0)+(body===small?1:0);out.set(body,1);return spellText(out,kinds)})();
  let text="";for(const b of checked(bytes()))text+=String.fromCharCode(b);return btoa(text).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
 /** The value saveText (or save_text) wrote, with the same kinds (a Promise then); an Error when the text was cut or changed. Spaces and line breaks in it are ignored. */
 export function saveState(text,kinds){const wrong="the save text is cut or changed",parse=raw=>JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(raw),portableNumber);
- if(kinds)return (async()=>{try{const bytes=spellBytes(text,kinds);if(!bytes.length||bytes[0]>1)throw 0;return parse(bytes[0]?await through(bytes.subarray(1),new DecompressionStream("deflate")):bytes.subarray(1))}catch{throw new Error(wrong)}})();
+ if(kinds)return (async()=>{try{const bytes=spellBytes(text,kinds),tag=kinds==="kana"?2:0;if(!bytes.length||(bytes[0]!==tag&&bytes[0]!==tag+1))throw 0;return parse(bytes[0]===tag+1?await through(bytes.subarray(1),new DecompressionStream("deflate")):bytes.subarray(1))}catch{throw new Error(wrong)}})();
  try{const raw=atob(String(text).replace(/[ \t\r\n]/g,"").replace(/-/g,"+").replace(/_/g,"/"));return parse(unchecked(Uint8Array.from(raw,c=>c.charCodeAt(0)),wrong))}catch{throw new Error(wrong)}}
-/** Bytes (a Uint8Array or an array of 0..255) as a spell of kinds 64 (the default), 128 or 4096, in lines of 5 7 5. 12 bytes are 19, 17 or 10 characters. */
-export function spellText(data,kinds=64){const chars=spellKinds(kinds),width=Math.log2(kinds),bytes=Uint8Array.from(data),byte=b=>b.toString(2).padStart(8,"0");let bits="";
+/** Bytes (a Uint8Array or an array of 0..255) as a spell of kinds 64 (default), kana, 128 or 4096, in lines of 5 7 5. 12 bytes are 19, 17, 17 or 10 characters. */
+export function spellText(data,kinds=64){const chars=spellKinds(kinds),width=Math.log2(chars.length),bytes=Uint8Array.from(data),byte=b=>b.toString(2).padStart(8,"0");let bits="";
  if(kinds===64)for(const b of checked(bytes))bits+=byte(b);                                                  // 64: the check, the bytes
  else{for(const b of bytes)bits+=byte(b);bits+=crc16(bytes).toString(2).padStart(16,"0")+"1"}                // 128, 4096: the bytes, the check, a 1 (so their end is known)
  bits+="0".repeat((width-bits.length%width)%width);let text="";for(let i=0;i<bits.length;i+=width)text+=chars[parseInt(bits.slice(i,i+width),2)];const lines=[];
  for(let i=0;i<text.length;i+=17)lines.push([text.slice(i,i+5),text.slice(i+5,i+12),text.slice(i+12,i+17)].filter(Boolean).join(" "));return lines.join("\n")}
 /** The bytes spellText (or spell_text) wrote with the same kinds, as a Uint8Array; spaces and line breaks are ignored, and in a spell of 64 katakana reads as hiragana. A spell that is not one throws Error("じゅもんが ちがいます"). */
-export function spellBytes(text,kinds=64){const wrong="じゅもんが ちがいます",chars=spellKinds(kinds),width=Math.log2(kinds),at=new Map([...chars].map((c,i)=>[c,i]));let bits="";
+export function spellBytes(text,kinds=64){const wrong="じゅもんが ちがいます",chars=spellKinds(kinds),width=Math.log2(chars.length),at=new Map([...chars].map((c,i)=>[c,i]));let bits="";
  for(let c of String(text)){if(" \t\r\n　".includes(c))continue;if(kinds===64&&c>="ァ"&&c<="ヶ")c=String.fromCharCode(c.charCodeAt(0)-96);if(!at.has(c))throw new Error(wrong);bits+=at.get(c).toString(2).padStart(width,"0")}
  const bytes=n=>Uint8Array.from({length:n},(_,i)=>parseInt(bits.slice(i*8,i*8+8),2));
  if(kinds===64){const n=bits.length>>3;if(!bits.length||bits.length-n*8>=6||bits.slice(n*8).includes("1"))throw new Error(wrong);return unchecked(bytes(n),wrong)}
@@ -4704,9 +4705,9 @@ def _load_portable_save(raw: bytes) -> Any:
                       parse_constant=lambda token: number(token, float))
 
 
-def save_text(state: Any, kinds: int | None = None) -> str:
+def save_text(state: Any, kinds: int | str | None = None) -> str:
     """📦 Portable JSON as one base64url line to copy or keep in a file: a 16-bit check, then its compact UTF-8 JSON. With ``kinds``
-    (64, 128 or 4096) a spell instead (``spell_text``): 0 and the JSON, or 1 and it deflated when that is shorter — as kanji (4096) a
+    (64, "kana", 128 or 4096) a spell instead (``spell_text``): a format/compression byte and the JSON, deflated when shorter — as all (4096) a
     long JSON is a fraction of the line's characters, to paste into notes or let the browser remember. ``save_state`` (and records.js's
     ``saveState``) read it back. So a page can go on where it stopped on another device or after its storage is gone. Use strings for
     exact numbers outside JavaScript’s safe range."""
@@ -4714,19 +4715,21 @@ def save_text(state: Any, kinds: int | None = None) -> str:
     _load_portable_save(raw)
     if kinds:
         small = zlib.compress(raw, 9)
-        return spell_text(b"\1" + small if len(small) < len(raw) else b"\0" + raw, kinds)
+        tag = 2 if kinds == "kana" else 0
+        return spell_text(bytes((tag + 1,)) + small if len(small) < len(raw) else bytes((tag,)) + raw, kinds)
     return base64.urlsafe_b64encode(binascii.crc_hqx(raw, 0xFFFF).to_bytes(2, "big") + raw).decode("ascii").rstrip("=")
 
 
-def save_state(text: str, kinds: int | None = None) -> Any:
+def save_state(text: str, kinds: int | str | None = None) -> Any:
     """📦 The value ``save_text`` (or records.js's ``saveText``) wrote with the same ``kinds``; ValueError when the text was cut or
     changed. Spaces and line breaks in it are ignored."""
     try:
         if kinds:
             data = spell_bytes(text, kinds)
-            if data[:1] not in (b"\0", b"\1"):
+            tag = 2 if kinds == "kana" else 0
+            if not data or data[0] not in (tag, tag + 1):
                 raise ValueError
-            return _load_portable_save((zlib.decompress(data[1:]) if data[0] else data[1:]).decode("utf-8"))
+            return _load_portable_save((zlib.decompress(data[1:]) if data[0] == tag + 1 else data[1:]).decode("utf-8"))
         line = re.sub(r"[ \t\r\n]", "", text)
         raw = base64.b64decode(line + "=" * (-len(line) % 4), altchars=b"-_", validate=True)
         if len(raw) < 2 or binascii.crc_hqx(raw[2:], 0xFFFF) != int.from_bytes(raw[:2], "big"):
@@ -4736,37 +4739,39 @@ def save_state(text: str, kinds: int | None = None) -> Any:
         raise ValueError("the save text is cut or changed") from exc
 
 
-def _spell_kinds(kinds: int) -> str:
-    """The characters of a spell of ``kinds`` 64, 128 or 4096, each kind holding the one before: records.js's KANA (its first 64 are
-    hiragana; then を ん, the katakana no hiragana looks like, and A–Z), then the first 3968 JIS X 0208 kanji in their own (EUC-JP)
-    order — in every Japanese font, and no table to carry."""
+def _spell_kinds(kinds: int | str) -> str:
+    """64 hiragana, kana (128 kana), 128 kana and A–Z, or 4096 including JIS kanji. The alphabets come from records.js."""
     kana = re.search(r'const KANA="([^"]{128})"', _JS["records.js"])[1]
+    if kinds == "kana":
+        return kana[:102] + re.search(r'const KANA_ONLY_EXTRA="([^"]{26})"', _JS["records.js"])[1]
     if kinds in (64, 128):
         return kana[:kinds]
     if kinds != 4096:
-        raise ValueError("kinds is 64, 128 or 4096")
+        raise ValueError("kinds is 64, kana, 128 or 4096")
     return kana + "".join(bytes((160 + row, 160 + cell)).decode("euc_jp", "ignore") for row in range(16, 85) for cell in range(1, 95))[:3968]
 
 
-def spell_text(data: bytes, kinds: int = 64) -> str:
-    """📜 ``data`` as a spell (ふっかつのじゅもん) in lines of 5 7 5. ``kinds`` is how many characters it draws from: 64 (hiragana, 6
-    bits each: to write down and type back), 128 (with を ん, katakana and A–Z: 7 bits) or 4096 (with JIS kanji, 12 bits: half the
-    characters of base64 — to paste, not to type); 12 bytes are 19, 17 or 10 characters. A spell of 64 is a 16-bit check and the
-    bytes; one of 128 or 4096 is the bytes, the check and a 1 (so their end is known). The check is CRC-16/CCITT-FALSE: in a spell of
+def spell_text(data: bytes, kinds: int | str = 64) -> str:
+    """📜 ``data`` as a spell (ふっかつのじゅもん) in lines of 5 7 5. ``kinds`` selects 64 (hiragana, 6 bits),
+    "kana" (hiragana and katakana, 7 bits), 128 (kana and A–Z, 7 bits) or 4096 (all, including JIS kanji, 12 bits).
+    12 bytes are 19, 17, 17 or 10 characters. A spell of 64 is a 16-bit check and the bytes;
+    the other modes use the bytes, the check and a 1 (so their end is known). The check is CRC-16/CCITT-FALSE: in a spell of
     64 or 128, one wrong character or two swapped neighbours never pass; any other change passes once in 65,536. records.js's
     ``spellText`` is the twin; ``spell_bytes`` reads it back and ``bits_pack`` makes the bytes."""
-    chars, width, data = _spell_kinds(kinds), kinds.bit_length() - 1, bytes(data)
+    chars, data = _spell_kinds(kinds), bytes(data)
+    width = len(chars).bit_length() - 1
     check = binascii.crc_hqx(data, 0xFFFF).to_bytes(2, "big")
     bits = "".join(f"{byte:08b}" for byte in (check + data if kinds == 64 else data + check)) + ("" if kinds == 64 else "1")
     text = "".join(chars[int(bits[i:i + width].ljust(width, "0"), 2)] for i in range(0, len(bits), width))
     return "\n".join(" ".join(filter(None, (text[i:i + 5], text[i + 5:i + 12], text[i + 12:i + 17]))) for i in range(0, len(text), 17))
 
 
-def spell_bytes(text: str, kinds: int = 64) -> bytes:
+def spell_bytes(text: str, kinds: int | str = 64) -> bytes:
     """📜 The bytes ``spell_text`` (or records.js's ``spellText``) wrote with the same ``kinds``. Spaces and line breaks are ignored,
     and in a spell of 64 katakana reads as hiragana; a spell that is not one (a character off, two swapped, one missing) is
     ValueError("じゅもんが ちがいます")."""
-    chars, width = _spell_kinds(kinds), kinds.bit_length() - 1
+    chars = _spell_kinds(kinds)
+    width = len(chars).bit_length() - 1
     at = {char: f"{index:0{width}b}" for index, char in enumerate(chars)}
     letters = [chr(ord(c) - 96) if kinds == 64 and "ァ" <= c <= "ヶ" else c for c in text if c not in " \t\r\n\u3000"]
     bits = "".join(at.get(c, "x") for c in letters)
@@ -11370,7 +11375,7 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
 
 def _chrome_spell_html(spell: dict[str, Any], mode: str = "both", *, root: bool = False) -> str:
     """📜 One recovery UI: settings have both actions; an artifact has write in 💾, cast in 📂."""
-    kinds = "".join(f'<option value="{n}">{mark}</option>' for n, mark in ((4096, "漢"), (128, "ア"), (64, "あ")))
+    kinds = "".join(f'<option value="{n}">{mark}</option>' for n, mark in ((64, "ひらがな"), ("kana", "ひらがな＋カタカナ"), (128, "ひらがな＋カタカナ＋英字"), (4096, "all")))
     config = escape(json.dumps(spell, separators=(",", ":")), quote=True)
     attrs = (' data-artifact-spell' if mode != "both" else "") + (' data-artifact-spell-root' if root else "")
     write = (f'<select data-spell-kinds {_chrome_said("spell-kinds")}>{kinds}</select>'
@@ -23074,9 +23079,9 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
    tell('🔮 ⚠️ '+chromeWord(lang,complete?'spell-failed':'spell-partial'));return false;
   };
    try{if(b.dataset.spell==='write'){const values=Object.fromEntries(keys.map(k=>[k,keeper(k)[0]()]).filter(([,v])=>v!==null));
-     const text=await saveText({'📜':values,scope},Number(kinds.value));if(active()){box.value=text;tell('📜 '+Object.keys(values).length)}return}
+     const text=await saveText({'📜':values,scope},kinds.value==="kana"?"kana":Number(kinds.value));if(active()){box.value=text;tell('📜 '+Object.keys(values).length)}return}
     const text=box.value;let got=null;
-    for(const n of/[\u4e00-\u9fff]/.test(text)?[4096]:[64,128,4096]){try{got=await saveState(text,n);break}catch{}}
+    for(const n of/[\u4e00-\u9fff]/.test(text)?[4096]:[64,"kana",128,4096]){try{got=await saveState(text,n);break}catch{}}
     if(!got||typeof got!=='object'||!Object.hasOwn(got,'📜'))throw new Error('not a spell of this site');   // 📜 the one way, nothing passed on
     const values=got['📜'];
     if(got.scope!==scope||!values||typeof values!=='object'||Array.isArray(values))throw new Error('spell scope or shape');
@@ -23158,7 +23163,7 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
    shown=()=>view&&view!==document?(view.body||view):(document.querySelector('main')||document.body),
    out=(ext,text,type)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name()+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);tell('💾 '+a.download)},
    state=()=>held?{scope:held.scope,'📜':Object.fromEntries(held.keys.map(k=>[k,keeper(k)[0]()]).filter(([,v])=>v!==null))}:null,
-   page=async(includeState=true)=>{const st=includeState?state():null,spell=st?await saveText({'📜':st['📜'],scope:st.scope},4096):null;
+   page=async(includeState=true)=>{const st=includeState?state():null,spell=st?await saveText({'📜':st['📜'],scope:st.scope},64):null;
     return{schema:'pswb-page-save/1',title:document.title,url:location.href,lang:document.documentElement.lang||lang,saved:new Date().toISOString(),markdown:pageMarkdown(shown()),state:st,spell}},
    told=made=>'> '+made.url+' · '+made.saved+'\n\n'+made.markdown+(made.spell?'\n\n---\n\n📜 '+chromeWord(lang,'spell')+'\n\n```\n'+made.spell+'\n```':'');
   shownNow=async()=>{const made=await page(!artifactMode),markdown=told(made);return{title:made.title,saved:made.saved,markdown,blocks:markdownBlocks(markdown)}};

@@ -6437,11 +6437,11 @@ class ChromeBrowserTests(unittest.TestCase):
                         'inside',
                         'typed <here>')))
                     self.assertNotIn('secret', markdown)
-                    self.assertEqual(ui.save_state(spell, 4096), {'📜': kept, 'scope': scope})           # Python reads the spell in the file
+                    self.assertEqual(ui.save_state(spell, 64), {'📜': kept, 'scope': scope})           # Python reads the spell in the file
                     name, text = save('json')
                     saved = json.loads(text)
                     self.assertEqual((name, saved['schema'], saved['title'], saved['url'], saved['markdown']), ('P save.json', 'pswb-page-save/1', 'P / "save"?', origin + '/top.html', shown))
-                    self.assertEqual((saved['state'], ui.save_state(saved['spell'], 4096)), ({'scope': scope, '📜': kept}, {'📜': kept, 'scope': scope}))
+                    self.assertEqual((saved['state'], ui.save_state(saved['spell'], 64)), ({'scope': scope, '📜': kept}, {'📜': kept, 'scope': scope}))
                     name, html = save('html')
                     self.assertTrue(name == 'P save.html' and html.startswith('<!doctype html>\n<html') and f'<head><base href="{origin}/top.html">' in html)
                     self.assertTrue('<h1>巻物 &amp; <em>Scroll</em></h1>' in html and 'data-menu="save" open' not in html)
@@ -6631,11 +6631,12 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                                 save.locator(':scope > summary').click()
                                 panel = save.locator('[data-artifact-spell]')
                                 panel.locator('summary').click()
-                                panel.locator('[data-spell-kinds]').select_option("64")
+                                expect(panel.locator('[data-spell-kinds]')).to_have_value("64")
+                                panel.locator('[data-spell-kinds]').select_option("kana")
                                 panel.locator('[data-spell="write"]').click()
                                 expect(panel.locator('[data-spell-said]')).to_have_text('📜 2')
                                 spell = panel.locator('[data-spell-text]').input_value()
-                                self.assertEqual(ui.save_state(spell, 64), {
+                                self.assertEqual(ui.save_state(spell, "kana"), {
                                     "scope": "adventure", "📜": {"hero": "hero-original", "world": "world-original"}})
                                 page.evaluate("show('song')")
                                 self.assertEqual(save.locator('[data-artifact-spell]').count(), 1)
