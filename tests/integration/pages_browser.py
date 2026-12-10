@@ -5399,13 +5399,14 @@ class SiteChromeBrowserTests(unittest.TestCase):
 
     # 🌐 What the test reads: every word the chrome brought (the chrome, 🫧, the door's foot), shown or said (text, option, aria-label,
     # title, placeholder), menus closed or open. A copy hidden from readers (the board's second lap) is the first one again.
+    ADDRESS_TITLE = "(el, attr) => attr === 'title' && el.matches('a[href]') && [el.href, el.getAttribute('href')].includes(el.title)"
     WORDS = """() => [...document.querySelectorAll('.ui-chrome, .ui-door-foot')].flatMap(root => {
-        const out = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        const out = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), addressTitle = (""" + ADDRESS_TITLE + """);
         for (let t; (t = walk.nextNode());) { const p = t.parentElement, s = t.textContent.trim();
             if (s && !p.closest('script,style,[aria-hidden=true]')) out.push({where: p.closest('option') ? 'option' : 'text', s,
                 skip: !!p.closest('[data-clock], [data-lang], [data-ui-theme-switch] option[value]:not([value=""])')}) }
         for (const n of [root, ...root.querySelectorAll('*')]) for (const a of ['aria-label', 'title', 'placeholder'])
-            if (n.getAttribute(a)?.trim()) out.push({where: a, s: n.getAttribute(a).trim(), skip: false});
+            if (n.getAttribute(a)?.trim()) out.push({where: a, s: n.getAttribute(a).trim(), skip: addressTitle(n, a)});
         return out })"""
 
     def test_every_word_the_chrome_brings_follows_every_language(self):
@@ -5487,10 +5488,10 @@ class SiteChromeBrowserTests(unittest.TestCase):
         jp = re.compile(r'[぀-ヿ㐀-鿿]+')
         own = set(jp.findall(json.dumps(spec, ensure_ascii=False) + module.read_text(encoding='utf-8')))
         ends = {name for _, name in CHROME_LANGS}                                                    # 日本語 and 中文 are names
-        SAID = """() => { const out = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        SAID = """() => { const out = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), addressTitle = (""" + self.ADDRESS_TITLE + """);
             for (let t; (t = walk.nextNode());) { const p = t.parentElement; if (!p.closest('script,style,pre,[aria-hidden=true]')) out.push(t.nodeValue) }
             for (const n of document.querySelectorAll('*')) for (const a of ['aria-label','title','placeholder','alt','data-ui-copied','data-ui-copy-failed','data-ui-msg-loaded','data-ui-msg-stale','data-ui-msg-bad'])
-                if (n.hasAttribute(a)) out.push(n.getAttribute(a));
+                if (n.hasAttribute(a) && !addressTitle(n, a)) out.push(n.getAttribute(a));
             return out }"""
         origin = self.enterContext(serve_pages({'index.html': page}))
         try:

@@ -22951,7 +22951,9 @@ export function pageMarkdown(root){if(!root)return'';
 /** Native hints on the site shell, including later views. Keep authored hints and never change a field's value. */
 function bindFieldHints(root=document){
  if(!root?.documentElement||!once("field-hints",root))return;
- const selector="input,textarea,a[href]", generated=new WeakMap();
+ const fields="input,textarea", selector=fields+",a[href]";
+ const generatedTitles=new WeakMap(), generatedPlaceholders=new WeakMap();
+ let pageLang=root.documentElement.lang;
  const types=new Set(["text","search","tel","url","email","password","number"]);
  const clean=text=>(text||"").trim().replace(/\s+/g," ");
  const label=el=>{
@@ -22961,7 +22963,7 @@ function bindFieldHints(root=document){
    clean([...(el.labels||[])].map(node=>node.textContent).join(" "));
  };
  const link=el=>{
-  const title=el.getAttribute("title"), previous=generated.get(el);
+  const title=el.getAttribute("title"), previous=generatedTitles.get(el);
   if(title!==null&&title!==previous)return;
   if(title===null&&el.parentElement?.closest("[title]"))return;
   const href=el.getAttribute("href")?.trim();
@@ -22973,17 +22975,20 @@ function bindFieldHints(root=document){
     url.username="";url.password="";hint=url.href;
    }
   }catch{}}
-  if(hint){el.setAttribute("title",hint);generated.set(el,hint)}
-  else if(previous!==undefined){el.removeAttribute("title");generated.delete(el)}
+  if(hint){el.setAttribute("title",hint);generatedTitles.set(el,hint)}
+  else if(previous!==undefined){el.removeAttribute("title");generatedTitles.delete(el)}
  };
- const apply=el=>{
-  if(el.localName==="a"){link(el);return}
-  if(el.hasAttribute("placeholder")||el.readOnly||el.disabled||
+ const field=el=>{
+  const placeholder=el.getAttribute("placeholder");
+  if((placeholder!==null&&placeholder!==generatedPlaceholders.get(el))||el.readOnly||el.disabled||
      (el.localName==="input"&&!types.has(el.type)))return;
-  const lang=el.closest("[lang]")?.getAttribute("lang")||root.documentElement.lang;
+  const lang=el.closest("[lang]:not(html)")?.lang||pageLang;
   const hint=label(el)||chromeWord(lang.toLowerCase().split("-")[0],"field-hint");
-  el.setAttribute("placeholder",hint.length<=120?hint:hint.slice(0,119)+"…");
+  const value=hint.length<=120?hint:hint.slice(0,119)+"…";
+  if(value!==placeholder)el.setAttribute("placeholder",value);
+  generatedPlaceholders.set(el,value);
  };
+ const apply=el=>el.localName==="a"?link(el):field(el);
  const scan=node=>{
   if(node.matches?.(selector))apply(node);
   node.querySelectorAll?.(selector).forEach(apply);
@@ -22994,6 +22999,11 @@ function bindFieldHints(root=document){
   if(doc?.URL.startsWith("about:srcdoc"))bindFieldHints(doc);
  };
  root.addEventListener("load",event=>frame(event.target),true);
+ root.addEventListener("ui-lang",event=>{
+  if(!event.detail?.lang)return;
+  pageLang=event.detail.lang;
+  root.querySelectorAll(fields).forEach(field);
+ });
  root.querySelectorAll("iframe.ui-view-frame[srcdoc]").forEach(frame);
  scan(root);
  if(typeof MutationObserver==="undefined")return;
