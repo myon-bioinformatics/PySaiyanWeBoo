@@ -81,3 +81,18 @@ Playwright/Chromium dependencies. This opens Python-generated HTML over loopback
 HTTP and checks auto-mount, duplicate labels, change/full-text restoration, inert
 hostile text, clear/destroy, zero external requests and the no-JS fallback.
 Missing browser dependencies fail this explicitly invoked test instead of skipping.
+
+## Help and recorded manuals in the shared chrome
+
+Use the existing tour and sheet parts in each view. No chat, Worker or extra page is required.
+
+```python
+hint = component_parts("tour", [{"target": "#run", "title": "実行", "text": "ここから開始します。"}],
+                       id="run-hint", open=False, chrome_help=True)
+manual = component_parts("sheet", page_fragment([
+    {"type": "image", "src": "manual.gif", "alt": "実行から保存までの操作"},
+    {"type": "text", "text": "実行して結果を確認し、保存します。"},
+]), id="run-manual", title="操作マニュアル", open_label="📖 マニュアル", chrome_help=True)
+```
+
+Place these parts using the existing page composition API. Give their IDs a unique scope per view. The chrome moves the opted-in openers into ⋯ for the displayed view; the original tour and sheet still own the dialogs. Leaving a view closes its guide. Without chrome, their ordinary openers remain. A manual is trusted host content; pass the reviewed BTK GIF and explanatory text rather than recording the browser at visitor runtime. The actual GIF capture and annotation remain BrowserTestKit's responsibility.

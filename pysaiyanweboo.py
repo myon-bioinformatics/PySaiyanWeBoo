@@ -2972,6 +2972,10 @@ def page_fragment_css(fragment: str) -> str:
         css += css_source("busy.css")
     if "ui-params" in fragment:
         css += css_source("params.css")
+    if "data-ui-keyboard" in fragment:
+        css += css_source("keyboard.css")
+    if "data-ui-trackpad" in fragment:
+        css += css_source("trackpad.css")
     return css
 
 
@@ -7880,6 +7884,123 @@ def parameter_controls_html(
     identity = f' id="{identity}"' if identity is not None else ""
     return f'<section class="ui-params"{identity}>{"".join(parts)}</section>'
 
+
+DEFAULT_KEYBOARD_ROWS = (
+    ("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"),
+    ("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
+    ("a", "s", "d", "f", "g", "h", "j", "k", "l"),
+    ("Shift", "z", "x", "c", "v", "b", "n", "m", "Backspace"),
+    ("Space", "Enter"),
+)
+
+_CSS["keyboard.css"] = (
+    "@layer components{"
+    ".ui-keyboard{display:grid;gap:6px;padding:10px;background:var(--ui-panel);border:1px solid var(--ui-border);"
+    "border-radius:var(--ui-radius);box-sizing:border-box;user-select:none}"
+    ".ui-keyboard-row{display:flex;gap:4px;justify-content:center}"
+    ".ui-keyboard-key{flex:1 1 0;min-width:0;min-height:44px;padding:0 6px;border:1px solid var(--ui-border);"
+    "border-radius:var(--ui-radius);background:var(--ui-bg);color:var(--ui-fg);font:inherit;font-weight:600;cursor:pointer}"
+    ".ui-keyboard-key[data-ui-wide=true]{flex:2 1 0}"
+    ".ui-keyboard-key[aria-pressed=true]{background:var(--ui-accent);color:#fff;border-color:var(--ui-accent)}"
+    "}\n"
+)
+
+
+def keyboard_css() -> str:
+    """CSS for ``keyboard_html``."""
+    return css_source("keyboard.css")
+
+
+def keyboard_html(
+    rows: Any = None,
+    *,
+    target_id: str | None = None,
+    label: str = "Keyboard",
+    id: str | None = None,
+) -> str:
+    """⌨️ On-screen keyboard component with optional custom row layout and target input binding."""
+    if not isinstance(label, str) or not label.strip():
+        raise ValueError("keyboard_html requires a non-empty label")
+    layout = DEFAULT_KEYBOARD_ROWS if rows is None else rows
+    if not isinstance(layout, (list, tuple)) or not layout:
+        raise ValueError("keyboard_html requires a non-empty list of rows")
+    row_html = []
+    for row in layout:
+        if not isinstance(row, (list, tuple)) or not row:
+            raise ValueError("each keyboard row must be non-empty")
+        keys_html = []
+        for item in row:
+            if isinstance(item, str):
+                key, text, wide = item, item, item in ("Space", "Shift", "Backspace", "Enter")
+            elif isinstance(item, dict) and isinstance(item.get("key"), str) and item["key"]:
+                key = item["key"]
+                text = item.get("label", key)
+                if not isinstance(text, str) or not text:
+                    raise ValueError("keyboard key label must be non-empty text")
+                wide = bool(item.get("wide", key in ("Space", "Shift", "Backspace", "Enter")))
+            else:
+                raise ValueError("each keyboard key must be a string or {key, label?}")
+            ekey = escape(key, quote=True)
+            etext = escape(text)
+            w_attr = ' data-ui-wide="true"' if wide else ""
+            p_attr = ' aria-pressed="false"' if key == "Shift" else ""
+            keys_html.append(
+                f'<button type="button" class="ui-keyboard-key" data-ui-key="{ekey}"{w_attr}{p_attr}>{etext}</button>'
+            )
+        row_html.append(f'<div class="ui-keyboard-row">{"".join(keys_html)}</div>')
+    t_attr = f' data-ui-keyboard-target="{_element_id(target_id)}"' if target_id is not None else ""
+    id_attr = f' id="{_element_id(id)}"' if id is not None else ""
+    return (
+        f'<section class="ui-keyboard" role="group" aria-label="{escape(label, quote=True)}"'
+        f' data-ui-keyboard{t_attr}{id_attr}>{"".join(row_html)}</section>'
+    )
+
+
+_CSS["trackpad.css"] = (
+    "@layer components{"
+    ".ui-trackpad{--ui-cursor-x:50;--ui-cursor-y:50;display:grid;gap:8px;padding:12px;background:var(--ui-panel);"
+    "border:1px solid var(--ui-border);border-radius:var(--ui-radius);box-sizing:border-box}"
+    ".ui-trackpad-surface{position:relative;height:180px;background:var(--ui-bg);border:1px solid var(--ui-border);"
+    "border-radius:var(--ui-radius);touch-action:none;overflow:hidden;cursor:crosshair}"
+    ".ui-trackpad-cursor{position:absolute;left:calc(var(--ui-cursor-x) * 1%);top:calc(var(--ui-cursor-y) * 1%);"
+    "width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--ui-accent);"
+    "border:2px solid var(--ui-bg);pointer-events:none}"
+    ".ui-trackpad-bar{display:flex;justify-content:space-between;align-items:center;gap:8px}"
+    ".ui-trackpad-pos{color:var(--ui-muted);font-size:.85rem;font-variant-numeric:tabular-nums}"
+    "}\n"
+)
+
+
+def trackpad_css() -> str:
+    """CSS for ``trackpad_html``."""
+    return css_source("trackpad.css")
+
+
+def trackpad_html(
+    *,
+    label: str = "Trackpad",
+    x: int | float = 50,
+    y: int | float = 50,
+    id: str | None = None,
+) -> str:
+    """🖱️ Virtual trackpad / mousepad surface moving a cursor via pointer drag, mouse move, or arrow keys."""
+    if not isinstance(label, str) or not label.strip():
+        raise ValueError("trackpad_html requires a non-empty label")
+    if not _finite_number(x) or not _finite_number(y) or not (0 <= float(x) <= 100 and 0 <= float(y) <= 100):
+        raise ValueError("trackpad x and y must be finite numbers in [0, 100]")
+    xf, yf = round(float(x), 2), round(float(y), 2)
+    id_attr = f' id="{_element_id(id)}"' if id is not None else ""
+    return (
+        f'<section class="ui-trackpad" role="group" aria-label="{escape(label, quote=True)}"'
+        f' style="--ui-cursor-x:{xf};--ui-cursor-y:{yf}" data-ui-trackpad{id_attr}>'
+        f'<div class="ui-trackpad-surface" tabindex="0" role="application" aria-label="{escape(label, quote=True)}" data-ui-trackpad-surface>'
+        f'<span class="ui-trackpad-cursor" data-ui-cursor aria-hidden="true"></span></div>'
+        f'<div class="ui-trackpad-bar">'
+        f'<span class="ui-trackpad-pos" data-ui-trackpad-pos>x: {xf:.0f}% · y: {yf:.0f}%</span>'
+        f'<button type="button" class="ui-button" data-ui-trackpad-click>Click</button>'
+        f'</div></section>'
+    )
+
 _JS["compare.js"] = r"""/* 🔀 compare_slider_html: the native range moves the cut (--ui-compare on the figure) and says both shares in aria-valuetext; each move sends
    ui-compare {value}. setCompare(box, value?) sets it from a script (0 to 100, whole numbers, as the range steps). Nothing stored or sent. */
 export function setCompare(box,value){
@@ -7903,6 +8024,89 @@ export function bindCompare(root=document){
   }
 }
 if(typeof document!=="undefined")bindCompare();
+"""
+
+_JS["keyboard.js"] = r"""/* ⌨️ keyboard_html: pressKey(box, key) updates target input/textarea and dispatches ui-key {key, value, shift}. */
+export function pressKey(box,key){
+  const shiftBtn=box.querySelector('[data-ui-key="Shift"]');
+  if(key==="Shift"){
+    const on=shiftBtn?shiftBtn.getAttribute("aria-pressed")!=="true":false;
+    if(shiftBtn)shiftBtn.setAttribute("aria-pressed",String(on));
+    box.dispatchEvent(new CustomEvent("ui-key",{bubbles:true,detail:{key,value:null,shift:on}}));
+    return null;
+  }
+  const shift=shiftBtn?shiftBtn.getAttribute("aria-pressed")==="true":false;
+  const targetId=box.dataset.uiKeyboardTarget;
+  const target=targetId?document.getElementById(targetId):null;
+  let value=target&&typeof target.value==="string"?target.value:null;
+  if(target&&value!==null){
+    if(key==="Backspace")value=value.slice(0,-1);
+    else if(key==="Space")value+=" ";
+    else if(key==="Enter"){if(target.tagName==="TEXTAREA")value+="\n";}
+    else value+=shift?key.toUpperCase():key;
+    target.value=value;
+    target.dispatchEvent(new Event("input",{bubbles:true}));
+  }
+  box.dispatchEvent(new CustomEvent("ui-key",{bubbles:true,detail:{key,value,shift}}));
+  return value;
+}
+export function bindKeyboard(root=document){
+  for(const box of root.querySelectorAll("[data-ui-keyboard]")){
+    if(!once("keyboard",box))continue;
+    box.addEventListener("click",event=>{
+      const btn=event.target.closest("[data-ui-key]");
+      if(btn&&box.contains(btn))pressKey(box,btn.dataset.uiKey);
+    });
+  }
+}
+if(typeof document!=="undefined")bindKeyboard();
+"""
+
+_JS["trackpad.js"] = r"""/* 🖱️ trackpad_html: moveCursor(box, x, y) moves cursor in [0..100]% via drag, mouse move, or arrow keys; dispatches ui-cursor. */
+const clamp=v=>Math.max(0,Math.min(100,Math.round(v*100)/100));
+export function moveCursor(box,x,y,clicked=false){
+  const nx=clamp(x),ny=clamp(y);
+  box.style.setProperty("--ui-cursor-x",String(nx));
+  box.style.setProperty("--ui-cursor-y",String(ny));
+  const pos=box.querySelector("[data-ui-trackpad-pos]");
+  if(pos)pos.textContent=`x: ${Math.round(nx)}% · y: ${Math.round(ny)}%`;
+  box.dispatchEvent(new CustomEvent("ui-cursor",{bubbles:true,detail:{x:nx,y:ny,clicked}}));
+  return{x:nx,y:ny,clicked};
+}
+export function bindTrackpad(root=document){
+  for(const box of root.querySelectorAll("[data-ui-trackpad]")){
+    if(!once("trackpad",box))continue;
+    const surface=box.querySelector("[data-ui-trackpad-surface]");
+    const clickBtn=box.querySelector("[data-ui-trackpad-click]");
+    const cur=()=>({x:Number(box.style.getPropertyValue("--ui-cursor-x")||50),y:Number(box.style.getPropertyValue("--ui-cursor-y")||50)});
+    let last=null;
+    surface.addEventListener("pointerdown",e=>{last={x:e.clientX,y:e.clientY};surface.setPointerCapture?.(e.pointerId);});
+    surface.addEventListener("pointermove",e=>{
+      const rect=surface.getBoundingClientRect();
+      if(!rect.width||!rect.height)return;
+      if(last){
+        const dx=((e.clientX-last.x)/rect.width)*100,dy=((e.clientY-last.y)/rect.height)*100;
+        last={x:e.clientX,y:e.clientY};
+        const p=cur();moveCursor(box,p.x+dx,p.y+dy,false);
+      }else if(e.pointerType==="mouse"){
+        moveCursor(box,((e.clientX-rect.left)/rect.width)*100,((e.clientY-rect.top)/rect.height)*100,false);
+      }
+    });
+    const end=()=>{last=null;};
+    surface.addEventListener("pointerup",end);
+    surface.addEventListener("pointercancel",end);
+    surface.addEventListener("keydown",e=>{
+      const p=cur(),step=e.shiftKey?10:2;
+      if(e.key==="ArrowLeft"){e.preventDefault();moveCursor(box,p.x-step,p.y);}
+      else if(e.key==="ArrowRight"){e.preventDefault();moveCursor(box,p.x+step,p.y);}
+      else if(e.key==="ArrowUp"){e.preventDefault();moveCursor(box,p.x,p.y-step);}
+      else if(e.key==="ArrowDown"){e.preventDefault();moveCursor(box,p.x,p.y+step);}
+      else if(e.key==="Enter"||e.key===" "){e.preventDefault();moveCursor(box,p.x,p.y,true);}
+    });
+    if(clickBtn)clickBtn.addEventListener("click",()=>{const p=cur();moveCursor(box,p.x,p.y,true);});
+  }
+}
+if(typeof document!=="undefined")bindTrackpad();
 """
 
 
@@ -8456,18 +8660,23 @@ export function bindCapture(root = document) {
 
 
 # --- 🪟 A bottom sheet (#269 15): a modal <dialog> that opens from the bottom edge on a phone and on a PC; ✕, Esc and the backdrop close it ---
-def sheet_html(trusted_html: str, *, id: str, title: str, open_label: str = "Open", close_label: str = "Close") -> str:
+def sheet_html(trusted_html: str, *, id: str, title: str, open_label: str = "Open", close_label: str = "Close",
+               chrome_help: bool = False) -> str:
     """🪟 A button and the sheet it opens: a modal ``<dialog>`` held to the bottom edge (full width on a phone, up to 640px in the middle
     on a PC), with ``title`` as its heading and ``trusted_html`` under it. sheet.js (it binds itself, ``bindSheets()``) opens it with
     ``showModal()`` and keeps Tab and Shift+Tab inside it; ✕ (a ``<form method="dialog">``, so it closes with no script too), Esc and
-    a tap or click on the backdrop close it, and the focus goes back to the button. ``close_label`` is what ✕ says to screen readers."""
+    a tap or click on the backdrop close it, and the focus goes back to the button. ``close_label`` is what ✕ says to screen readers.
+    ``chrome_help=True`` offers this manual in the current view's chrome ⋯; without chrome it keeps its ordinary opener."""
+    if type(chrome_help) is not bool:
+        raise ValueError("chrome_help is True or False")
     if not isinstance(trusted_html, str):
         raise ValueError("a sheet's content is trusted HTML text")
     for name, text in (("title", title), ("open_label", open_label), ("close_label", close_label)):
         if not isinstance(text, str) or not text.strip():
             raise ValueError(f"a sheet's {name} is some text")
     key, close = _element_id(id), escape(close_label, quote=True)
-    return (f'<button type="button" class="ui-button ui-sheet-open" data-ui-sheet-open="{key}" aria-haspopup="dialog" aria-controls="{key}">'
+    help_attr = ' data-chrome-help="manual"' if chrome_help else ""
+    return (f'<button type="button" class="ui-button ui-sheet-open" data-ui-sheet-open="{key}" aria-haspopup="dialog" aria-controls="{key}"{help_attr}>'
             f'{escape(open_label)}</button>' + _sheet_dialog(trusted_html, key, escape(title), f'aria-label="{close}" title="{close}"'))
 
 
@@ -8484,7 +8693,7 @@ _CSS["sheet.css"] = (
     "overflow:auto;overscroll-behavior:contain;padding:0 16px max(16px,env(safe-area-inset-bottom));color:var(--ui-fg);background:var(--ui-panel);"
     "border:1px solid var(--ui-border);border-bottom:0;border-radius:16px 16px 0 0}.ui-sheet::backdrop{background:rgba(0,0,0,.5)}"
     ".ui-sheet-head{position:sticky;top:0;display:flex;align-items:center;gap:8px;padding:12px 0 8px;background:var(--ui-panel)}"
-    ".ui-sheet-title{flex:1 1 auto;min-width:0;margin:0;font-size:1.1rem;overflow-wrap:anywhere}.ui-sheet-head form{margin:0}.ui-sheet-body{overflow-wrap:anywhere}"
+    ".ui-sheet-title{flex:1 1 auto;min-width:0;margin:0;font-size:1.1rem;overflow-wrap:anywhere}.ui-sheet-head form{margin:0}.ui-sheet-body{overflow-wrap:anywhere}:where(.ui-sheet-body) img{max-width:100%;height:auto}"
     ".ui-sheet-close{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0;font:inherit;font-size:20px;"
     "line-height:1;color:var(--ui-fg);background:transparent;border:1px solid var(--ui-border);border-radius:var(--ui-radius);cursor:pointer}"
     "body:has(.ui-sheet:modal){overflow:hidden}}\n")
@@ -8625,11 +8834,19 @@ def coachmark_html(target: str, text: str, *, id: str, title: str, step: int = 1
 
 
 def tour_html(steps: Sequence[dict[str, str]], *, id: str, open: bool = True, ok_label: str = "OK", next_label: str = "次へ",
-              skip_label: str | None = "スキップ", close_label: str = "閉じる") -> str:
+              skip_label: str | None = "スキップ", close_label: str = "閉じる",
+              open_label: str | None = None, chrome_help: bool = False) -> str:
     """🔦 A tour: ``steps`` (``{"target", "title", "text"}`` each) as coachmarks shown one at a time in order (``n/m``, 次へ, OK on the
     last, skip). 次へ opens the next, a dot opens its step, and OK, skip, ✕ and Esc end it: coachmark.js sends ``ui-tour``
     (``detail: {action, step, steps}``, action ``done`` for OK, else ``skip``, ``close``, ``escape`` or ``replaced``). ``open`` starts it when the
-    page loads; ``startTour(element, step)`` starts it again (a 「案内を見る」 button of the page's own)."""
+    page loads; ``startTour(element, step)`` starts it again. ``open_label`` creates a reusable opener; ``chrome_help=True`` with
+    ``open=False`` places the opener in the current view's ⋯ menu, or leaves it inline when there is no chrome."""
+    if type(chrome_help) is not bool or (chrome_help and open):
+        raise ValueError("chrome_help requires a boolean and open=False")
+    if chrome_help and open_label is None:
+        open_label = "💡 ヒント"
+    if open_label is not None and (not isinstance(open_label, str) or not open_label.strip()):
+        raise ValueError("open_label is nonempty text or None")
     if not isinstance(steps, (list, tuple)) or not steps:
         raise ValueError("a tour is a list of one or more steps")
     if type(open) is not bool:
@@ -8641,7 +8858,10 @@ def tour_html(steps: Sequence[dict[str, str]], *, id: str, open: bool = True, ok
             raise ValueError("a tour step is {target, title, text}")
         marks.append(coachmark_html(row["target"], row["text"], id=f"{key}-{n}", title=row["title"], step=n, steps=count, open=False,
                                     ok_label=ok_label, next_label=next_label, skip_label=skip_label, close_label=close_label))
-    return f'<div class="ui-tour" id="{key}" data-ui-tour{" data-ui-tour-open" if open else ""}>' + "".join(marks) + "</div>"
+    help_attr = ' data-chrome-help="hint"' if chrome_help else ""
+    opener = (f'<button type="button" class="ui-button" data-ui-tour-start="{key}" aria-haspopup="dialog" aria-controls="{key}"{help_attr}>{escape(open_label)}</button>'
+              if open_label is not None else "")
+    return opener + f'<div class="ui-tour" id="{key}" data-ui-tour{" data-ui-tour-open" if open else ""}>' + "".join(marks) + "</div>"
 
 
 _CSS["coachmark.css"] = (
@@ -8733,6 +8953,12 @@ if(typeof document!=="undefined"){
   document.addEventListener("keydown",event=>{if(event.key==="Escape")for(const d of document.querySelectorAll("[data-ui-coach]>dialog[open]"))d.close("escape")});
   const all=()=>{for(const box of document.querySelectorAll("[data-ui-coach]"))placeCoachmark(box)};
   addEventListener("resize",all);addEventListener("scroll",all,{capture:true,passive:true});
+  document.addEventListener("click",event=>{
+    const button=event.target instanceof Element&&event.target.closest("[data-ui-tour-start]");
+    if(!button)return;
+    const tour=document.getElementById(button.dataset.uiTourStart);
+    if(tour?.hasAttribute("data-ui-tour")){bindCoachmarks();bindTours();startTour(tour);}
+  });
   bindCoachmarks();bindTours();
 }
 """
@@ -23154,7 +23380,30 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
  const tint=()=>{const doc=view&&(view.ownerDocument||view),b=doc&&doc!==document&&doc.body,top=document.body;if(!b)return;   // 🎨 into a framed view
   if(b.dataset.uiThemePage===undefined)b.dataset.uiThemePage=b.dataset.uiTheme||'';
   if(top.dataset.uiThemeChosen!==undefined){b.dataset.uiThemeChosen=top.dataset.uiThemeChosen;b.dataset.uiTheme=top.dataset.uiThemeChosen}else{delete b.dataset.uiThemeChosen;b.dataset.uiTheme=b.dataset.uiThemePage}},
-  host=(name,root)=>{spellEpoch++;for(const n of el.querySelectorAll('[data-chrome-hosted]'))n.remove();view=root||document;
+  // Adopt opt-in PSWB guide openers, not their contents or behavior.
+  helpSources='button[data-chrome-help="hint"],button[data-chrome-help="manual"]',
+  helpTarget=(root,src)=>{const target=src.ownerDocument.getElementById(src.getAttribute('aria-controls')||'');
+   return target&&root.contains(target)&&target.matches(src.dataset.chromeHelp==='hint'?'[data-ui-tour]':'dialog[data-ui-sheet]')?target:null},
+  closeHelp=root=>{for(const src of root.querySelectorAll(helpSources)){const target=helpTarget(root,src);if(!target)continue;
+   if(target.matches('dialog[open]'))target.close('replaced');
+   for(const dialog of target.querySelectorAll('dialog[open]'))dialog.close('replaced')}},
+  adoptHelp=()=>{const menu=el.querySelector('[data-menu="more"]'),panel=menu?.querySelector('.ui-world-panel');if(!panel)return;
+   for(const n of panel.querySelectorAll('[data-chrome-help-row]'))n.remove();
+   const root=view||document;
+   for(const src of root.querySelectorAll(helpSources)){
+    if(el.contains(src)||src.disabled||src.closest('[hidden],[aria-hidden="true"]')||!helpTarget(root,src))continue;
+    const rows=document.createElement('ul'),li=document.createElement('li'),a=document.createElement('a');
+    rows.className='ui-world-rows';rows.dataset.chromeHelpRow=src.dataset.chromeHelp;
+    a.href='#';a.setAttribute('role','button');a.setAttribute('aria-haspopup','dialog');a.textContent=src.textContent.trim();
+    a.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();
+     if((view||document)!==root||!src.isConnected||src.disabled||src.closest('[hidden],[aria-hidden="true"]')||!helpTarget(root,src))return;
+     shut();menu.querySelector('summary')?.focus();src.click()});
+    a.addEventListener('keydown',e=>{if(e.key===' '){e.preventDefault();a.click()}});
+    li.append(a);rows.append(li);panel.append(rows);
+    src.style.setProperty('display','none','important');src.dataset.chromeAdopted='';
+   }},
+  host=(name,root)=>{spellEpoch++;if(view&&view!==(root||document))closeHelp(view);
+  for(const n of el.querySelectorAll('[data-chrome-hosted]'))n.remove();view=root||document;
   const own=[...el.querySelectorAll('template[data-chrome-view]')].filter(t=>t.dataset.chromeView===name),
    auto=[...el.querySelectorAll('template[data-chrome-auto]')].filter(t=>view.querySelector(t.dataset.chromeAuto));
   activeFormats=own[0]?.dataset.pageFormats!==undefined?own[0].dataset.pageFormats.split(',').filter(Boolean):hostFormats;
@@ -23164,7 +23413,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
   for(const t of[...own,...auto]){for(const part of t.content.querySelectorAll('[data-chrome-slot]')){const panel=el.querySelector('[data-menu="'+part.dataset.chromeSlot+'"] .ui-world-panel');
    if(panel)for(const n of part.children){const c=n.cloneNode(true),k=c.querySelector('[data-chrome-action]')?.dataset.chromeAction;   // a key once: a declared row wins
     if(k&&auto.includes(t)&&el.querySelector('[data-chrome-hosted] [data-chrome-action="'+k+'"]'))continue;c.dataset.chromeHosted='';panel.append(c)}}hide(view,t.dataset.replaces)}
-  adopt();tint();say(el)},
+  adopt();adoptHelp();tint();say(el)},
   // 📂 💾 A page's own way in and out moves into the header: what it marks data-chrome-io="label" is listed in 📂 (a file input) or
   // 💾 (a save link, a download button) while it shows, and the page's own control is put out of sight. The row works that control:
   // the chosen files are given to the input (its change is the page's to hear), the save control is pressed. A row is there only
@@ -23248,6 +23497,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
  // ↔️ Only offer a shortcut to a rendered, overflowing scroll_html region of the current view.
  // The actual horizontal movement, arrows and keyboard controls remain owned by scroll.js.
  const more=el.querySelector('[data-menu="more"]'),jump=more?.querySelector('[data-scroll-region]');
+ more?.addEventListener('toggle',()=>{if(more.open){adoptHelp();say(el)}});
  if(jump){
   const nearest=()=>{
    let best=null,distance=Infinity;

@@ -7098,6 +7098,91 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                     browser.close()
 
 
+class ChromeHelpBrowserTests(unittest.TestCase):
+    def test_help_and_manual_follow_the_view_and_reuse_the_existing_dialogs(self):
+        """Existing BTK server and Chromium; 320/1280 × light/dark. No chat or worker."""
+        def view(key, label):
+            steps = [{"target": f"#{key}-target", "title": label + " ヒント", "text": "操作対象"},
+                     {"target": f"#{key}-target", "title": label + " 次の手順", "text": "確認"}]
+            guide = ui.tour_html(steps, id=key + "-hint", open=False, chrome_help=True)
+            # A tiny image fixture tests the sheet's display boundary, not BTK recording.
+            image = ('<img width="960" height="480" alt="操作手順" src="data:image/gif;base64,'
+                     'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">')
+            manual = ui.sheet_html(image, id=key + "-manual", title=label + " マニュアル",
+                                   open_label="📖 マニュアル", chrome_help=True)
+            return f'<button id="{key}-target">操作</button>' + guide + manual
+
+        body = ('<main class="ui-page"><section id="first">' + view("a", "A") + '</section>'
+                '<section id="second" hidden>' + view("b", "B") + '</section></main>'
+                + ui.module_script(ui.js_source("sheet.js"))
+                + ui.module_script(ui.js_source("coachmark.js")))
+        def page_html(theme, chrome=True):
+            page = ui.render_document(trusted_html=body, title="Help", theme=theme, css=bundled_css())
+            return ui.add_part(page, ui.component_parts("chrome", {}), at="top", scope=".ui-chrome") if chrome else page
+
+        pages = {theme + ".html": page_html(theme) for theme in ("github-like", "terminal")}
+        pages["standalone.html"] = page_html("github-like", chrome=False)
+        with serve_pages(pages) as origin, sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            try:
+                for theme in ("github-like", "terminal"):
+                    for width in (320, 1280):
+                        with browser.new_context(viewport={"width": width, "height": 900}) as context:
+                            page = context.new_page()
+                            errors = []
+                            page.on("pageerror", lambda error: errors.append(str(error)))
+                            page.goto(origin + "/" + theme + ".html")
+                            more = page.locator('[data-ui-chrome] [data-menu="more"] > summary')
+                            hint = page.locator('[data-chrome-help-row="hint"] a')
+                            manual = page.locator('[data-chrome-help-row="manual"] a')
+                            expect(hint).to_have_count(1)
+                            expect(manual).to_have_count(1)
+                            expect(page.locator('#first [data-chrome-help]').first).to_be_hidden()
+                            expect(page.locator("dialog[open]")).to_have_count(0)
+                            more.click()
+                            manual.click()
+                            expect(page.locator("#a-manual")).to_be_visible()
+                            expect(page.locator("#a-manual img")).to_be_visible()
+                            assert page.locator("#a-manual img").evaluate("n => n.complete && n.naturalWidth > 0")
+                            assert page.locator("#a-manual").evaluate("n => n.scrollWidth <= n.clientWidth + 1")
+                            page.keyboard.press("Escape")
+                            expect(page.locator("#a-manual")).not_to_be_visible()
+                            more.click()
+                            hint.click()
+                            expect(page.locator("#a-hint-1")).to_be_visible()
+                            expect(page.locator("#a-hint [data-ui-coach-ring]").first).to_be_visible()
+                            page.locator('#a-hint-1 [value="next"]').click()
+                            expect(page.locator("#a-hint-2")).to_be_visible()
+                            page.evaluate("""() => {
+                                document.getElementById('first').hidden = true;
+                                const root = document.getElementById('second');
+                                root.hidden = false;
+                                document.dispatchEvent(new CustomEvent('ui-chrome-view',{detail:{name:'second',root}}));
+                            }""")
+                            expect(page.locator("dialog[open]")).to_have_count(0)
+                            expect(hint).to_have_count(1)
+                            expect(manual).to_have_count(1)
+                            more.click()
+                            hint.click()
+                            expect(page.locator("#b-hint-1")).to_be_visible()
+                            page.keyboard.press("Escape")
+                            more.click()
+                            manual.click()
+                            expect(page.locator("#b-manual")).to_be_visible()
+                            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+                            assert not errors, errors
+                with browser.new_context(viewport={"width": 320, "height": 900}) as context:
+                    page = context.new_page()
+                    page.goto(origin + "/standalone.html")
+                    page.locator('#first [data-chrome-help="hint"]').click()
+                    expect(page.locator("#a-hint-1")).to_be_visible()
+                    page.keyboard.press("Escape")
+                    page.locator('#first [data-chrome-help="manual"]').click()
+                    expect(page.locator("#a-manual")).to_be_visible()
+            finally:
+                browser.close()
+
+
 class BubbleBrowserTests(unittest.TestCase):
     """bubble_html (#269 投稿3-15) in Chromium on a phone (390x844) and a PC (1440x900): beside the body text on a PC (either side, tail
     toward the text), full width between paragraphs on a phone; the slot holds a card, an image and a link without spilling; readable in

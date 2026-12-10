@@ -7911,6 +7911,28 @@ def test_coachmark_lights_one_target_with_the_sheet_and_the_pager():
         assert ui.COMPONENTS[name] == {"html": f"{name}_html", "css": ("shared.css", "sheet.css", "pager.css", "coachmark.css"), "js": ("coachmark.js",)}
 
 
+def test_opt_in_chrome_help_reuses_sheet_and_tour_openers():
+    steps = [{"target": "#save", "title": "保存", "text": "保存する"}]
+    hint = ui.tour_html(steps, id="hint", open=False, chrome_help=True)
+    assert 'data-ui-tour-start="hint"' in hint
+    assert 'aria-controls="hint" data-chrome-help="hint"' in hint
+    assert 'data-ui-tour-open' not in hint
+    assert '💡 ヒント' in hint
+    inline = ui.tour_html(steps, id="inline", open=False, open_label="案内")
+    assert 'data-ui-tour-start="inline"' in inline and "data-chrome-help" not in inline
+    manual = ui.sheet_html(ui.page_fragment([{"type": "image", "src": "manual.gif", "alt": "操作手順"}]),
+                           id="manual", title="操作手順", open_label="📖 マニュアル", chrome_help=True)
+    assert 'data-ui-sheet-open="manual"' in manual and 'data-chrome-help="manual"' in manual
+    assert '<img src="manual.gif" alt="操作手順">' in manual
+    assert "data-chrome-help" not in ui.sheet_html("", id="plain", title="Plain")
+    for kwargs in ({"chrome_help": True}, {"open": False, "chrome_help": 1},
+                   {"open": False, "open_label": ""}):
+        with pytest.raises(ValueError):
+            ui.tour_html(steps, id="bad", **kwargs)
+    with pytest.raises(ValueError):
+        ui.sheet_html("", id="bad", title="Bad", chrome_help=1)
+
+
 def test_compare_slider_is_two_images_and_a_native_range():
     """🔀 compare_slider_html: the after image, the before image over it cut at value percent, a still line and two tags, and a native range
     (0 to 100, step 1) named by the label with both shares in aria-valuetext. Image sources are checked as carousel_html's are (_door_href);
