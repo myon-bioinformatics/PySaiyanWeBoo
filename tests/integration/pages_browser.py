@@ -6537,7 +6537,8 @@ class ChromeBrowserTests(unittest.TestCase):
                 "save": [{"label": "Base64", "key": "base64", "native": True}, {"label": "Deck JSON", "key": "json", "native": True}]}),
             "document": '<main>Document</main>' + ui.chrome_rows_script({"page_formats": ["markdown"],
                 "save": [{"label": "Word", "key": "docx"}]}),
-            "empty": "<main>Empty</main>",
+            "file": '<main><label>TXT<input id="artifact-file" type="file" data-chrome-io="TXT" accept=".txt"></label></main>',
+            "empty": '<main><input type="file" data-chrome-io="Disabled" disabled></main>',
         }
         body = "".join(f'<section id="{name}" hidden>{page}</section>' for name, page in views.items())
         body += """<script>
@@ -6573,7 +6574,19 @@ document.addEventListener('ui-chrome-action',e=>{window.heard=e.detail});
                         page.wait_for_function("heard.key === 'docx'")
                         self.assertNotIn("must not export", page.evaluate("JSON.stringify(heard)"))
                         self.assertNotIn("secret-settings", page.evaluate("JSON.stringify(heard)"))
+                        page.evaluate("show('file')")
+                        opening = page.locator('.ui-chrome [data-menu="open"]')
+                        self.assertTrue(opening.is_visible())
+                        self.assertFalse(page.locator('.ui-chrome [data-menu="save"]').is_visible())
+                        opening.locator(':scope > summary').click()
+                        self.assertTrue(opening.locator('label.ui-chrome-load').is_visible())
+                        self.assertFalse(opening.locator('input[type=file]').is_visible())
+                        with page.expect_file_chooser() as chooser:
+                            opening.locator('label.ui-chrome-load').click()
+                        chooser.value.set_files([{"name": "probe.txt", "mimeType": "text/plain", "buffer": b"declared artifact"}])
+                        self.assertEqual(page.locator('#artifact-file').evaluate("async e => await e.files[0].text()"), "declared artifact")
                         page.evaluate("show('empty')")
+                        self.assertFalse(opening.is_visible())
                         self.assertFalse(page.locator('.ui-chrome [data-menu="save"]').is_visible())
                         self.assertEqual(page.locator('[data-spell-config]').count(), 1)
                         page.close()

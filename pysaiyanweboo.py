@@ -23134,7 +23134,9 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
    const ownJson=!!saving?.querySelector('[data-chrome-action="json"]');
    for(const a of saving?.querySelectorAll('[data-save]')||[])a.parentElement.hidden=!activeFormats.includes(a.dataset.save)||!!saving.querySelector('[data-chrome-action="'+a.dataset.save+'"]');
    const restore=opening?.querySelector('[data-save-load]');if(restore){restore.disabled=artifactMode||!activeFormats.includes('json')||ownJson;restore.closest('li').hidden=restore.disabled}
-   const hasRows=menu=>[...menu.querySelectorAll('.ui-world-rows a,.ui-world-rows input[type=file],.ui-world-lang select,[data-artifact-spell]')].some(n=>!n.disabled&&!n.hidden&&!n.closest('li[hidden]'));
+   // A file picker is intentionally hidden; its label is the operable row.
+   const hasRows=menu=>[...menu.querySelectorAll('.ui-world-rows a,.ui-world-rows input[type=file],.ui-world-lang select,[data-artifact-spell]')].some(n=>
+    !n.disabled&&!n.closest('li[hidden]')&&(n.matches('input[type=file]')?!!n.closest('label.ui-chrome-load:not([hidden])'):!n.hidden));
    if(opening){opening.hidden=!hasRows(opening);if(opening.hidden)opening.open=false}
    if(saving){const potential=[...root.querySelectorAll('[data-chrome-io],textarea[data-chrome-copy],pre[data-chrome-copy]')].some(n=>!el.contains(n)&&!n.matches('input[type=file]'));
     saving.hidden=!hasRows(saving)&&!potential;if(saving.hidden)saving.open=false}},
