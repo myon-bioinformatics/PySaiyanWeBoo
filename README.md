@@ -42,6 +42,7 @@ Generic JavaScript handles browser behavior and rendering helpers. MCP/API proto
 settings and evidence links using the existing shared components. Analysis reports
 and project directories use the same entry; data collection and Pages publication
 stay with each consumer. [Schema, examples and adoption boundary](docs/catalog-pages.md).
+Component state samples (empty, error, a very long title, a 320px frame) are named in the `catalog-states` example and shown in the front page's 🧩 Parts: [state samples](docs/catalog-pages.md#component-state-samples).
 
 ## Python-first flow replacement
 
