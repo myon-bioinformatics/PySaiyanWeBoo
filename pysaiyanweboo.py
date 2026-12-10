@@ -11278,7 +11278,7 @@ def chat_message(raw: Any) -> dict[str, str]:
     if not isinstance(text, str):
         raise ValueError("a chat message's text is a string")
     try:
-        when = datetime.strptime(at, "%Y-%m-%dT%H:%M:%S.%fZ") if isinstance(at, str) and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z", at) else None
+        when = datetime.strptime(at, "%Y-%m-%dT%H:%M:%S.%fZ") if isinstance(at, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z", at) else None
     except ValueError:
         when = None
     if when is None or when.year < 1900:
@@ -11288,13 +11288,15 @@ def chat_message(raw: Any) -> dict[str, str]:
 
 def chat_markdown(messages: Sequence[Any], *, title: str = "chat") -> str:
     """💾 A conversation as Markdown (chat.js's ↓ Markdown, ``chatMarkdown`` its twin): ``# 💬 title``, then for each message a
-    ``### who · at`` heading (the exact time kept) and its text as it was said. The text is not escaped: it is the transcript."""
+    ``### who · at`` heading (the exact time kept) and its text as it was said, inside a backtick fence longer than any run of backticks
+    in it (at least three), so a heading-like line or an unclosed fence in a message stays that message's text and never becomes structure."""
     if not isinstance(title, str) or not title.strip() or "\n" in title:
         raise ValueError("a chat transcript's title is one line of text")
     if not isinstance(messages, (list, tuple)):
         raise ValueError("messages are a list")
     said = [chat_message(m) for m in messages]
-    return "\n\n".join(["# 💬 " + title] + [f"### {m['who']} · {m['at']}\n\n{m['text']}" for m in said]) + "\n"
+    fence = lambda text: "`" * max([3, *(len(run) + 1 for run in re.findall(r"`+", text))])
+    return "\n\n".join(["# 💬 " + title] + [f"### {m['who']} · {m['at']}\n\n{fence(m['text'])}\n{m['text']}\n{fence(m['text'])}" for m in said]) + "\n"
 
 
 def _chat_python(spec: dict[str, Any]) -> dict:
@@ -11549,8 +11551,9 @@ export function chatMessage(raw){if(!raw||typeof raw!=="object"||Array.isArray(r
  const t=typeof at==="string"&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(at)?new Date(at):null;
  if(!t||Number.isNaN(t.getTime())||t.toISOString()!==at||t.getUTCFullYear()<1900)throw new Error("a chat message's at is an ISO time as toISOString writes it (YYYY-MM-DDTHH:MM:SS.sssZ)");
  return{who,text,at}}
-/** 💾 A conversation as Markdown: # 💬 title, then ### who · at and the text of each message. */
-export function chatMarkdown(messages,title="chat"){return["# 💬 "+title,...messages.map(chatMessage).map(m=>"### "+m.who+" · "+m.at+"\n\n"+m.text)].join("\n\n")+"\n"}
+/** 💾 A conversation as Markdown: # 💬 title, then ### who · at and the text of each message inside a backtick fence longer than any run of backticks in it (at least three). */
+export function chatMarkdown(messages,title="chat"){const fence=t=>"`".repeat(Math.max(3,...(t.match(/`+/g)||[]).map(r=>r.length+1)));
+ return["# 💬 "+title,...messages.map(chatMessage).map(m=>"### "+m.who+" · "+m.at+"\n\n"+fence(m.text)+"\n"+m.text+"\n"+fence(m.text))].join("\n\n")+"\n"}
 export function chatLink(href,text){text=String(text??"");if(!text.trim()||[...text].length>2000)throw new Error("a shared message is 1 to 2000 characters");
  return String(href).split("#")[0]+"#"+encodeURIComponent(text)}
 export function chatReact(state,emoji,who="me",on=null){
@@ -11590,7 +11593,7 @@ function makeChat(box){const $=s=>box.querySelector(s),log=$("[data-chat-log]"),
   if(!bar)return;bar.hidden=!part;bar.setAttribute("aria-label",text);
   if(part?.max>0){bar.max=part.max;bar.value=Math.min(Math.max(part.value||0,0),part.max)}else bar.removeAttribute("value")};
  // 💾 data-chat-keep: every message said (yours, and each answer once it is done) as {who, text, at}, kept like the journal's entries
- const keep="chatKeep" in box.dataset,[read,write]=keeper("ui-chat:"+box.id),io=$("[data-chat-io]");chat.messages=[];
+ const keep="chatKeep" in box.dataset,[read,write]=keeper("ui-chat:"+box.id),io=$("[data-chat-io]");chat.messages=[];chat.forgot=0;   // forgot counts the 🗑️s: an answer still on its way when one happens is not kept
  const persist=()=>!keep||write(JSON.stringify({version:1,messages:chat.messages}))||(chat.status("⚠️ ブラウザに保存できない（↓ JSON で残す）"),false);
  const note=(who,text)=>{const at=new Date().toISOString();chat.messages.push({who,text,at});persist();return at};
  if(keep){io.hidden=false;
@@ -11602,7 +11605,7 @@ function makeChat(box){const $=s=>box.querySelector(s),log=$("[data-chat-log]"),
     downloadText(box.id+(md?".md":".json"),md?chatMarkdown(chat.messages,box.id):JSON.stringify({kind:"ui-chat",id:box.id,version:1,exported_at:new Date().toISOString(),messages:chat.messages},null,2),
      md?"text/markdown":"application/json");chat.status("↓ "+chat.messages.length)}
    if(forget){if(forget.dataset.armed===undefined){forget.dataset.armed="";forget.textContent="🗑️?";return}
-    delete forget.dataset.armed;forget.textContent="🗑️";chat.messages=[];log.replaceChildren();write(null);chat.status("🗑️ 削除")}})}
+    delete forget.dataset.armed;forget.textContent="🗑️";chat.messages=[];chat.forgot++;log.replaceChildren();write(null);chat.status("🗑️ 削除")}})}
  chat.ready=(on=true)=>{send.disabled=!on;send.textContent=on?"➤":"⏳";box.dataset.chatReady=String(!!on);chat.fromLink()};
  chat.fromLink=()=>{if(!share||chat.shared||!chat.respond||send.disabled)return;chat.shared=true;   // #message: sent once, when the bot is in
   let text="";try{text=decodeURIComponent(location.hash.slice(1))}catch{return}if(text.trim()&&[...text].length<=2000)chat.say(text)};
@@ -11619,11 +11622,11 @@ function makeChat(box){const $=s=>box.querySelector(s),log=$("[data-chat-log]"),
  chat.say=async (text,{clearInput=false}={})=>{text=String(text??"");if(!text.trim()||send.disabled||chat.busy)return null;
   if(clearInput)input.value="";chat.bubble("you",{text}).dataset.chatAt=note("you",text);
   box.dispatchEvent(new CustomEvent("ui-chat-say",{bubbles:true,detail:{text}}));if(!chat.respond)return null;
-  chat.busy=true;send.disabled=true;const node=chat.bubble("bot",{text:"⏳"}),body=node.querySelector(".ui-chat-body");
+  const era=chat.forgot;chat.busy=true;send.disabled=true;const node=chat.bubble("bot",{text:"⏳"}),body=node.querySelector(".ui-chat-body");
   const reply={node,text:t=>{body.textContent=t;scroll()},html:h=>{body.innerHTML=h;scroll()}};
   await new Promise(done=>setTimeout(done,0));   // paint the question before a slow answer blocks
   try{const out=await chat.respond(text,reply);if(out!==undefined&&out!==null)reply.html(String(out))}catch(error){reply.text("⚠️ "+(error?.message??error))}
-  node.dataset.chatAt=note("bot",body.textContent);chat.busy=false;send.disabled=false;input.focus();return node};
+  if(era===chat.forgot)node.dataset.chatAt=note("bot",body.textContent);chat.busy=false;send.disabled=false;input.focus();return node};
  form.addEventListener("submit",e=>{e.preventDefault();chat.say(input.value,{clearInput:true})});
  input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();form.requestSubmit()}});
  box.addEventListener("click",e=>{const chip=e.target.closest("[data-chat-say]");if(chip&&box.contains(chip)){chat.say(chip.dataset.chatSay);return}

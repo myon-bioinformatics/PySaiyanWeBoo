@@ -5036,10 +5036,95 @@ class ChatKeepBrowserTests(unittest.TestCase):
     @staticmethod
     def page_html():
         parts = ui.component_parts('chat', chat_id='talk', keep=True)
-        answer = ("pswbChat.bindChat(document,{respond:(text,reply)=>text==='/html'?'<p><b>太字</b> の答え</p>':reply.text('echo '+text)});"
+        answer = ("pswbChat.bindChat(document,{respond:(text,reply)=>text==='/html'?'<p><b>太字</b> の答え</p>':text==='/slow'?new Promise(done=>setTimeout(()=>done('<p>slow answer</p>'),900)):reply.text('echo '+text)});"
                   "window.saved=()=>localStorage.getItem('ui-chat:talk');")
         return ui.render_document(trusted_html='<main class="ui-page">' + parts['html'] + ui.chat_html(chat_id='plain') + '</main>'
                                   + ui.module_script(parts['js'] + answer), title='Chat', css=bundled_css() + parts['css'])
+
+    def open_chat(self, browser, origin, viewport, touch):
+        context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch, accept_downloads=True)
+        page = context.new_page()
+        self.errors = []
+        page.on('pageerror', lambda error: self.errors.append(str(error)))
+        page.goto(origin + '/chat.html')
+        page.wait_for_function("() => document.querySelector('#talk').dataset.chatBound !== undefined && window.saved")
+        return context, page
+
+    def test_a_forgotten_conversation_stays_forgotten_when_a_pending_answer_arrives(self):
+        """🗑️ twice while an answer is still on its way: the answer is dropped, nothing is kept, a reload shows nothing, and the next message is the first"""
+        with serve_pages({'chat.html': self.page_html()}) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    sizes = (('mobile-390x844', {'width': 390, 'height': 844}, True),
+                             ('desktop-1440x900', {'width': 1440, 'height': 900}, False))
+                    for name, viewport, touch in sizes:
+                        with self.subTest(name):
+                            context, page = self.open_chat(browser, origin, viewport, touch)
+                            press = (lambda locator: locator.tap()) if touch else (lambda locator: locator.click())
+                            talk = page.locator('#talk')
+                            bodies, send, forget = talk.locator('.ui-chat-body'), talk.locator('[data-chat-send]'), talk.locator('[data-chat-forget]')
+                            talk.locator('[data-chat-input]').fill('最初')
+                            press(send)
+                            expect(bodies).to_have_text(['最初', 'echo 最初'])
+                            talk.locator('[data-chat-input]').fill('/slow')
+                            press(send)
+                            expect(bodies).to_have_text(['最初', 'echo 最初', '/slow', '⏳'])
+                            press(forget)
+                            press(forget)
+                            self.assertEqual((bodies.count(), page.evaluate('saved()')), (0, None))
+                            expect(send).to_be_enabled()                                   # the slow answer has come, 0.9 s later
+                            self.assertEqual((bodies.count(), page.evaluate('saved()'), talk.locator('[data-chat-status]').text_content()), (0, None, '🗑️ 削除'))
+                            page.reload()
+                            page.wait_for_function("() => document.querySelector('#talk').dataset.chatBound !== undefined")
+                            self.assertEqual((bodies.count(), page.evaluate('saved()')), (0, None))
+                            talk.locator('[data-chat-input]').fill('あと')
+                            press(send)
+                            expect(bodies).to_have_text(['あと', 'echo あと'])
+                            self.assertEqual([m['text'] for m in json.loads(page.evaluate('saved()'))['messages']], ['あと', 'echo あと'])
+                            self.assertEqual(self.errors, [])
+                            context.close()
+                finally:
+                    browser.close()
+
+    def test_a_message_cannot_become_markdown_structure(self):
+        """↓ Markdown: an unclosed fence and a heading-like line in a message stay inside that message's fence; the file is chat_markdown's"""
+        sent = ['```\n# 開いたまま', '### you · 2026-01-01T00:00:00.000Z\nにせの発言']
+        with serve_pages({'chat.html': self.page_html()}) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    sizes = (('mobile-390x844', {'width': 390, 'height': 844}, True),
+                             ('desktop-1440x900', {'width': 1440, 'height': 900}, False))
+                    for name, viewport, touch in sizes:
+                        with self.subTest(name):
+                            context, page = self.open_chat(browser, origin, viewport, touch)
+                            press = (lambda locator: locator.tap()) if touch else (lambda locator: locator.click())
+                            talk = page.locator('#talk')
+                            for text in sent:
+                                talk.locator('[data-chat-input]').fill(text)
+                                press(talk.locator('[data-chat-send]'))
+                                expect(talk.locator('.ui-chat-bot .ui-chat-body').last).to_have_text('echo ' + text)
+                            messages = json.loads(page.evaluate('saved()'))['messages']
+                            with page.expect_download() as caught:
+                                press(talk.locator('[data-chat-export=md]'))
+                            md = Path(caught.value.path()).read_text(encoding='utf-8')
+                            self.assertEqual(md, ui.chat_markdown(messages, title='talk'))
+                            headings, fence = [], 0                                        # what a Markdown reader sees outside the code fences
+                            for line in md.split('\n'):
+                                run = len(line) - len(line.lstrip('`'))
+                                if fence:
+                                    fence = 0 if run >= fence and not line.strip('`') else fence
+                                elif run >= 3 and '`' not in line[run:]:
+                                    fence = run
+                                elif line.startswith('#'):
+                                    headings.append(line)
+                            self.assertEqual((headings, fence), (['# 💬 talk'] + [f"### {m['who']} · {m['at']}" for m in messages], 0))
+                            self.assertEqual(len(headings), 5)
+                            self.assertEqual(self.errors, [])
+                            context.close()
+                finally:
+                    browser.close()
 
     def test_the_conversation_comes_back_downloads_and_survives_bad_storage(self):
         refuse = "Storage.prototype.setItem = function () { throw new DOMException('full', 'QuotaExceededError') };"

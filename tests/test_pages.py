@@ -852,13 +852,14 @@ class ChatTests(unittest.TestCase):
                     {"who": "you", "text": "x"}, {"who": "you", "text": "x", "at": 1765325700123}, {"who": "you", "text": "x", "at": "2026-12-10T00:15:00Z"},
                     {"who": "you", "text": "x", "at": "2026-12-10T00:15:00.123+09:00"}, {"who": "you", "text": "x", "at": "2026-02-30T00:00:00.000Z"},
                     {"who": "you", "text": "x", "at": "2026-12-10T24:00:00.000Z"}, {"who": "you", "text": "x", "at": "1899-12-31T23:59:59.999Z"},
-                    {"who": "you", "text": "x", "at": " 2026-12-10T00:15:00.123Z"}]
+                    {"who": "you", "text": "x", "at": " 2026-12-10T00:15:00.123Z"}, {"who": "you", "text": "x", "at": "２０２６-12-10T00:15:00.123Z"},
+                    {"who": "you", "text": "x", "at": "2026-12-10T00:15:00.１２３Z"}, {"who": "you", "text": "x", "at": "2026-12-10T00:15:00.123Z\n"}]
 
     def test_kept_messages_and_their_markdown_agree_with_chat_js(self):
         """💾 chat_message / chat_markdown and chat.js's chatMessage / chatMarkdown: the same messages pass, the same are refused, the same text."""
         md = pysaiyanweboo.chat_markdown(self.MESSAGES, title="talk")
-        self.assertEqual(md, "# 💬 talk\n\n### you · 2026-12-10T00:15:00.123Z\n\n/onto ギター\n2行目 <b>\n\n### bot · 2026-12-10T00:15:01.000Z\n\n\n\n"
-                             "### bot · 1900-01-01T00:00:00.000Z\n\n# 見出し\n\n| a |\n")
+        self.assertEqual(md, "# 💬 talk\n\n### you · 2026-12-10T00:15:00.123Z\n\n```\n/onto ギター\n2行目 <b>\n```\n\n### bot · 2026-12-10T00:15:01.000Z\n\n```\n\n```\n\n"
+                             "### bot · 1900-01-01T00:00:00.000Z\n\n```\n# 見出し\n\n| a |\n```\n")
         self.assertEqual(pysaiyanweboo.chat_markdown([]), "# 💬 chat\n")
         self.assertEqual(pysaiyanweboo.chat_message({**self.MESSAGES[0], "extra": 1}), self.MESSAGES[0])   # only who, text and at are kept
         for bad in self.BAD_MESSAGES:
@@ -872,6 +873,38 @@ class ChatTests(unittest.TestCase):
                   'console.log(JSON.stringify({kept:good.map(chatMessage),md:chatMarkdown(good,"talk"),none:chatMarkdown([]),refused}))')
         got = json.loads(node_js(script, json.dumps([self.MESSAGES, self.BAD_MESSAGES], ensure_ascii=False)).stdout)
         self.assertEqual(got, {"kept": self.MESSAGES, "md": md, "none": "# 💬 chat\n", "refused": [True] * len(self.BAD_MESSAGES)})
+
+    TRICKY = [{"who": "you", "text": "```\n# 開いたまま", "at": "2026-12-10T00:15:00.123Z"},
+              {"who": "bot", "text": "### you · 2026-01-01T00:00:00.000Z\nにせの発言", "at": "2026-12-10T00:15:01.000Z"},
+              {"who": "you", "text": "````\n```\n`` ` ``\n", "at": "2026-12-10T00:15:02.000Z"},
+              {"who": "bot", "text": "~~~\n    ```", "at": "2026-12-10T00:15:03.000Z"},
+              {"who": "you", "text": "`", "at": "2026-12-10T00:15:04.000Z"}]
+
+    @staticmethod
+    def markdown_outline(md):
+        """the headings a reader's Markdown sees outside code fences (CommonMark: a closing fence is as long as the opening one, backticks only)"""
+        headings, fence = [], 0
+        for line in md.split("\n"):
+            run = len(line) - len(line.lstrip("`"))
+            if fence:
+                fence = 0 if run >= fence and not line.strip("`") else fence
+            elif run >= 3 and "`" not in line[run:]:
+                fence = run
+            elif line.startswith("#"):
+                headings.append(line)
+        return headings, fence
+
+    def test_markdown_keeps_each_message_inside_its_own_fence(self):
+        """💾 a message cannot become structure: an unclosed fence, a heading-like line or backticks in a body stay that body's text, and the
+        fence is longer than any run in it; the twin in chat.js writes the same bytes."""
+        md = pysaiyanweboo.chat_markdown(self.TRICKY, title="talk")
+        headings, open_fence = self.markdown_outline(md)
+        self.assertEqual((headings, open_fence), (["# 💬 talk"] + [f"### {m['who']} · {m['at']}" for m in self.TRICKY], 0))
+        self.assertIn("\n\n````\n```\n# 開いたまま\n````\n\n", md)           # an unclosed ``` is text inside a longer fence
+        self.assertIn("\n`````\n````\n```\n`` ` ``\n\n`````\n", md)          # the longest run in the body is 4: the fence is 5
+        self.assertIn("\n```\n`\n```\n", md)
+        script = ('import {chatMarkdown} from "./js/chat.js";const m=JSON.parse(process.argv[2]);console.log(JSON.stringify(chatMarkdown(m,"talk")))')
+        self.assertEqual(json.loads(node_js(script, json.dumps(self.TRICKY, ensure_ascii=False)).stdout), md)
 
     def test_keep_adds_the_store_mark_and_the_downloads(self):
         """💾 keep=True: data-chat-keep and the ↓ JSON / ↓ Markdown / 🗑️ row (hidden until chat.js shows it); off by default. chat.js carries
