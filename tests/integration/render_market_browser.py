@@ -9,6 +9,7 @@ import unittest
 from playwright.sync_api import sync_playwright
 from btklib.platform_adapter import contains_box, evaluate_layout_checkpoint, layout_checkpoint
 
+import pysaiyanweboo as ui
 from pswlib import mathml as m
 from pswlib import render_market as market
 from scripts.pswb_support import cli_args
@@ -58,6 +59,51 @@ def _scroll_state(locator):
 def _scroll_contract(state):
     return (state["overflow"] in ("auto", "scroll")
             and state["documentWidth"] <= state["viewport"] + 1)
+
+
+class RenderMarketMarkdownBrowserTests(unittest.TestCase):
+    def test_native_markdown_blocks_keep_document_within_viewport(self):
+        md = _markdown()
+        command = "python -S " + "record_" * 16 + " --jsonl records.jsonl"
+        name = "external_electron_packet_count_" * 4
+        source = "\n\n".join((
+            "# Recorded observations",
+            "Recorded field: `" + name + "`",
+            md.code_block(command, "sh"),
+            "| Condition | Recorded field |\n| --- | --- |\n| porous | `" + name + "` |",
+        ))
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            try:
+                for theme in ui.PARTS_THEMES:
+                    for width in (320, 1280):
+                        with self.subTest(theme=theme, width=width):
+                            page = browser.new_page(viewport={"width": width, "height": 900})
+                            try:
+                                page.set_content(market.render_document(source, markdown=md, theme=theme))
+                                page.evaluate("document.fonts.ready")
+                                self.assertEqual(page.locator("body").get_attribute("data-ui-theme"), theme)
+                                # Use BTK's established root-overflow/visible-heading
+                                # contract, rather than a second page-width algorithm.
+                                receipt = layout_checkpoint(page, ["main h1"], duration_ms=100, targets=[])
+                                self.assertTrue(receipt["ok"], receipt)
+                                pre = page.locator("main pre")
+                                self.assertEqual(pre.count(), 1)
+                                self.assertEqual(pre.inner_text().rstrip("\n"), command)
+                                state = _scroll_state(pre)
+                                self.assertTrue(_scroll_contract(state), state)
+                                if width == 320:
+                                    self.assertGreater(state["extent"], state["width"])
+                                    pre.evaluate("e => { e.scrollLeft = e.scrollWidth; }")
+                                    self.assertGreater(_scroll_state(pre)["offset"], 0)
+                                table = page.locator("main table")
+                                self.assertEqual(table.count(), 1)
+                                self.assertEqual(table.locator("td").last.inner_text(), name)
+                                self.assertTrue(contains_box(_box(page, "main"), _box(page, "main table")))
+                            finally:
+                                page.close()
+            finally:
+                browser.close()
 
 
 class RenderMarketMathBrowserTests(unittest.TestCase):
