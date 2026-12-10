@@ -60,6 +60,48 @@ def _scroll_contract(state):
             and state["documentWidth"] <= state["viewport"] + 1)
 
 
+class RenderMarketMarkdownBrowserTests(unittest.TestCase):
+    def test_native_markdown_blocks_keep_document_within_viewport(self):
+        md = _markdown()
+        command = "python -S " + "record_" * 16 + " --jsonl records.jsonl"
+        name = "external_electron_packet_count_" * 4
+        source = "\n\n".join((
+            "# Recorded observations",
+            "Recorded field: `" + name + "`",
+            md.code_block(command, "sh"),
+            "| Condition | Recorded field |\n| --- | --- |\n| porous | `" + name + "` |",
+        ))
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            try:
+                for theme in ("github-like", "terminal"):
+                    for width in (320, 1280):
+                        with self.subTest(theme=theme, width=width):
+                            page = browser.new_page(viewport={"width": width, "height": 900})
+                            try:
+                                page.set_content(market.render_document(source, markdown=md, theme=theme))
+                                page.evaluate("document.fonts.ready")
+                                pre = page.locator("main pre")
+                                self.assertEqual(pre.count(), 1)
+                                self.assertEqual(pre.inner_text().rstrip("\n"), command)
+                                state = _scroll_state(pre)
+                                self.assertTrue(_scroll_contract(state), state)
+                                if width == 320:
+                                    self.assertGreater(state["extent"], state["width"])
+                                    pre.evaluate("e => { e.scrollLeft = e.scrollWidth; }")
+                                    self.assertGreater(_scroll_state(pre)["offset"], 0)
+                                table = page.locator("main table")
+                                self.assertEqual(table.count(), 1)
+                                self.assertEqual(table.locator("td").last.inner_text(), name)
+                                self.assertTrue(contains_box(_box(page, "main"), _box(page, "main table")))
+                                self.assertTrue(page.evaluate(
+                                    "document.documentElement.scrollWidth <= innerWidth + 1"))
+                            finally:
+                                page.close()
+            finally:
+                browser.close()
+
+
 class RenderMarketMathBrowserTests(unittest.TestCase):
     def test_native_math_geometry_and_mutations(self):
         evidence = Path('build/platform/mathml-evidence.json')
