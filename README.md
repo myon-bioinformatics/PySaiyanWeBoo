@@ -883,6 +883,12 @@ native output actions, including Base64. A row with `native: True` sends only ke
 reading the DOM or serializing settings. The image/slide workbench derives those rows from its existing toolbar and hides
 its duplicate import/export controls only when hosted.
 
+For related tools on a single screen, pass `groups=[("document", "convert"), ("image", "gif")]` to
+`component_parts("views", ...)`. Each group uses the existing `view_tabs` links; only its active tab strip is shown.
+The first view is the group's Door-to-Door destination when the other members have no individual Door row.
+The selected hash switches the whole lazy work area and its chrome rows, not just the tab highlight.
+No second routing table, nested view engine or new HTML entrance is needed.
+
 📂 is the other way: what a page takes in. A page's own way in and out moves into the header without a row being declared:
 a file input it marks `data-chrome-io="🖼 画像"` is listed in 📂, and any other control so marked (a save link, a download
 button) in 💾, while that page or view shows; the page's own control is put out of sight, and the row works it (the chosen

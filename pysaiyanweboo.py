@@ -6080,13 +6080,14 @@ def source_link(input_id: str, *, link_id: str = "source-open", label: str = "�
             f'{escape(label)}</a>')
 
 
-def view_tabs(views: tuple[tuple[str, str], ...]) -> str:
+def view_tabs(views: tuple[tuple[str, str], ...], *, grouped: bool = False) -> str:
     """🗂️ Escaped tabs for views.js: pair with ``<section id="name" data-ui-view>`` panels (the first, or ``#home``, shows by default);
     the open view's tab is marked ``aria-current``."""
     names = [_element_id(name) for name, _ in views]
     if not names or len(set(names)) != len(names):
         raise ValueError("views require unique names")
-    return '<nav aria-label="Views">' + ' '.join(
+    attrs = f' class="ui-view-tabs" data-ui-view-group="{escape(names[0], quote=True)}" hidden' if grouped else ""
+    return f'<nav aria-label="Views"{attrs}>' + ' '.join(
         f'<a class="ui-button" href="#{escape(name)}" data-ui-nav="{escape(name)}">{escape(label)}</a>'
         for name, label in views) + '</nav>'
 
@@ -8221,7 +8222,10 @@ COMPONENTS: dict[str, dict[str, Any]] = {
 _COMPONENT_CSS = {"showcase_css": lambda *a: showcase_css(showcase_validate(a[0])),
                   "front_css": lambda *a: front_css(), "gaze_avatar_css": lambda: GAZE_AVATAR_CSS, "tabs_css": lambda *a, **k: tabs_css(), "study_css": lambda *a, **k: study_css(),
                   "views_css": lambda *a, **k: ".ui-view-index{display:grid;gap:8px;padding:0;list-style:none}"
-                                               ".ui-view-frame{display:block;width:100%;height:calc(100dvh - 72px);border:0}"}
+                                               ".ui-view-frame{display:block;width:100%;height:calc(100dvh - 72px);border:0}"
+                                               ".ui-view-tabs{display:flex;gap:8px;align-items:center;overflow-x:auto;max-width:100%;padding:8px}"
+                                               ".ui-view-tabs[hidden]{display:none}.ui-view-tabs a{flex:none;white-space:nowrap;min-height:44px}"
+                                               ".ui-view-tabs a[aria-current=page]{font-weight:bold;outline:2px solid currentColor;outline-offset:-2px}"}
 
 
 def component_parts(name: str, /, *args: Any, module_base: str | None = None, **kwargs: Any) -> dict[str, str]:
@@ -11242,7 +11246,7 @@ def _view_about(text: Any) -> list[str]:
 
 
 def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html", site: str = "", home: dict[str, Any] | None = None,
-               reserved: Sequence[str] = ()) -> str:
+               reserved: Sequence[str] = (), groups: Sequence[Sequence[str]] = ()) -> str:
     """🧰 One page of many views: 🏠 ``#home`` lists them, ``#name`` shows one. ``component_parts("views", views, …)`` gives it with its
     styles and views.js (it binds the page when it loads); the page around it (a chrome, a door) is the host's.
 
@@ -11256,6 +11260,10 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
     rebased from ``source`` to ``at`` (the screen's path); a framed app's links to the screen, its views (``site``: this site's
     address, for absolute ones) and their #sections open them on the screen. ``#section`` opens the view that holds it.
 
+    ``groups`` is a sequence of disjoint groups of two or more existing view names. The first name is the group's Door destination;
+    only the active group's view_tabs appear above the work area. The same hashes, lazy views and ui-chrome-view events
+    switch content and I/O; no extra route, state or HTML page is created.
+
     🆔 One owner per id (``reserved``: the host's own, ``home`` and the names), the site's own views first: a joined view that shares
     one stops the build, unless it names its ``repository``: that one shows ⏸ in its place (another repository's tool must not break
     the screen). ⏸ also stands for another repository's view with no ``document`` (a build that did not make it)."""
@@ -11264,6 +11272,14 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
     names = [view["name"] for view in views]
     if len(set(names)) != len(names) or "home" in names or any(not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name) for name in names):
         raise ValueError(f"views need distinct lowercase names other than home: {names}")
+    if (not isinstance(groups, (list, tuple)) or any(
+            not isinstance(group, (list, tuple)) or len(group) < 2
+            or any(not isinstance(name, str) or name not in names for name in group)
+            for group in groups)):
+        raise ValueError("groups must contain at least two existing view names each")
+    members = [name for group in groups for name in group]
+    if len(set(members)) != len(members):
+        raise ValueError("view groups must be disjoint")
     for view in views:
         if not view.get("document"):                                      # ⏸ another repository's tool this build did not make
             if not view["repository"]:
@@ -11292,16 +11308,18 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
             ids = set()
         owners.update(dict.fromkeys(ids, name))
         made[name] = title, markup, classes, set()
-    index, sections = [], []
+    index, sections, titles = [], [], {}
     for view in views:
         name, (title, markup, classes, own) = view["name"], made[view["name"]]
         title, about = view["title"] or title, _view_about(view["about"])
+        titles[name] = title
         index.append(f'<li><a href="#{name}">{escape(title, quote=False)}</a></li>')
         sections.append(f'<section id="{name}"' + (f' class="{escape(classes)}"' if classes else "") + f' data-ui-view data-title="{escape(title)}"'
                         + (f' data-about="{escape(json.dumps(about, ensure_ascii=False))}"' if about else "")
                         + (f' data-routes="{" ".join(sorted(own))}"' if own else "") + f" hidden><template>{markup}</template></section>")
     heading = f"<h1>{escape(home['heading'], quote=False)}</h1>" if home["heading"] else ""
-    return (f'<section id="home" data-ui-view data-title="{escape(home["title"])}" data-about="{escape(json.dumps(_view_about(home["about"]), ensure_ascii=False))}">'
+    tabs = "".join(view_tabs(tuple((name, titles[name]) for name in group), grouped=True) for group in groups)
+    return (tabs + f'<section id="home" data-ui-view data-title="{escape(home["title"])}" data-about="{escape(json.dumps(_view_about(home["about"]), ensure_ascii=False))}">'
             f'<main class="ui-page">{heading}<ul class="ui-view-index">{"".join(index)}</ul></main></section>' + "".join(sections))
 
 
@@ -23691,7 +23709,7 @@ export function bindViews(){
  if(!views.length||globalThis.uiViews)return globalThis.uiViews;
  const framed='iframe.ui-view-frame';   // 🖼 a framed app is the view's own frame: a frame a joined view holds (a preview) is that view's
  const mark=()=>{const door=document.querySelector('[data-door-select]');if(!door?.options.length)return;   // 🚪 where you are: the place inside the view (#tokyo) if it has a row, else the view, else the page the door marks as this one, else its first (🏠: no row of its own)
-  const at=name=>name&&[...door.options].find(o=>o.value.endsWith('#'+name));let here='';try{here=decodeURIComponent(location.hash.slice(1))}catch(e){}door.value=(at(here)||at(current)||door.querySelector('option:disabled')||door.options[0]).value};
+  const at=name=>name&&[...door.options].find(o=>o.value.endsWith('#'+name));let here='';try{here=decodeURIComponent(location.hash.slice(1))}catch(e){}door.value=(at(here)||at(current)||at(document.querySelector('[data-ui-view-group]:not([hidden])')?.dataset.uiViewGroup)||door.querySelector('option:disabled')||door.options[0]).value};
  const inside=(view,target,fragment)=>{const frame=view.querySelector(framed);if(!frame)return(document.getElementById(target)||view).scrollIntoView();
   const go=()=>{if(location.hash===fragment)frame.contentWindow.location.replace('about:srcdoc'+fragment)};
   if(frame.dataset.ready)go();else frame.addEventListener('load',go,{once:true})};   // 🖼️ a framed app's own #section
@@ -23715,6 +23733,7 @@ export function bindViews(){
  document.addEventListener('ui-chrome-ready',()=>{const view=current&&document.getElementById(current);if(view)host(view)});   // a chrome bound after the first view showed
  const show=(view,target,fragment)=>{mount(view);for(const v of views)v.hidden=v!==view;if(view.dataset.title)document.title=view.dataset.title;tell(view);
   for(const n of document.querySelectorAll('[data-ui-nav]'))if(n.dataset.uiNav===view.id)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');
+  for(const tabs of document.querySelectorAll('[data-ui-view-group]'))tabs.hidden=!tabs.querySelector('[data-ui-nav][aria-current=page]');
   if(target)inside(view,target,fragment);else if(current&&current!==view.id)scrollTo(0,0);current=view.id;mark();host(view)};
  const route=()=>{const fragment=location.hash;let name='';
   try{name=decodeURIComponent(fragment.slice(1).split('?',1)[0])}catch{}
@@ -29412,6 +29431,13 @@ function press(name, value) {
   if (acts[name]) return run(acts[name]);
 }
 const toolbar = PySaiyanWeBoo.bindToolbar($("slides-toolbar"), press);
+// The shared header invokes the same owner as the standalone toolbar.
+const fileActions = new Set([...$("slides-toolbar").querySelectorAll('[data-act="import"],[data-act="export"]')]
+  .flatMap(control => control.dataset.acts.split(" ")));
+document.addEventListener("ui-chrome-action", event => {
+  const key = event.detail?.key;
+  if (fileActions.has(key)) press(key);
+});
 const pasteBox = $("slides-paste-text"), pasteDialog = $("slides-paste");
 async function acceptPaste(value) {
   const ok = await run(async () => {

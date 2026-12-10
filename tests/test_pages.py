@@ -8194,7 +8194,7 @@ def test_a_pages_own_way_in_and_out_moves_into_the_header():
     js = ui.js_source("chrome.js")
     assert "root.querySelectorAll('[data-chrome-io],textarea[data-chrome-copy],pre[data-chrome-copy]')" in js and "src.files=given.files" in js and "src.click()" in js
     assert ui._js_take("ui.js", "copyText") in js
-    assert "opening.hidden=!opening.querySelector('input[type=file]')" in js
+    assert "opening.hidden=!hasRows(opening)" in js and "input[type=file],.ui-world-lang select" in js
     marked = lambda html: re.findall(r'<(input|a|button)\b[^>]*data-chrome-io="([^"]+)"', html)
     assert marked(ui.gif_maker_html()) == [("input", "🖼 画像"), ("input", "👆 ポインタ画像"), ("a", "🎞 GIF")]
     assert marked(ui.html_import_files()["index.html"].decode("utf-8")) == [("input", "📄 HTML"), ("button", "🧾 結果 JSON")]
@@ -8227,7 +8227,8 @@ def test_a_save_row_hears_what_is_shown_as_blocks():
     assert node_value('import {markdownBlocks} from "./js/chrome.js";', "data.map(markdownBlocks)", [markdown, "", "a\r\nb", "```\nopen to the end"]) == [
         blocks, [], [{"kind": "text", "text": "a\nb"}], [{"kind": "code", "lang": "", "text": "open to the end"}]]
     js = ui.js_source("chrome.js")
-    assert "shownNow().then(shown=>send(act,{key,...shown}),()=>send(act,{key}))" in js and "blocks:markdownBlocks(markdown)" in js
+    assert "shownNow().then(shown=>" in js and "view===requested&&act.isConnected" in js
+    assert "send(act,{key,...shown})" in js and "blocks:markdownBlocks(markdown)" in js
     assert not any(mark in js for mark in ("w:document", "p:spTree", "[Content_Types]", "worksheet"))
 
 
@@ -11545,3 +11546,25 @@ def test_artifact_io_can_disable_page_snapshots_and_declare_native_rows():
             ui.chrome_validate({"page_formats": bad})
     with pytest.raises(ValueError, match="native"):
         ui.chrome_validate({"save": [{"label": "bad", "key": "bad", "native": False}]})
+
+
+
+def test_grouped_views_reuse_existing_hashes_and_tab_renderer():
+    entries = [{"source": f"tools/#{name}", "document": f"<main>{name}</main>", "title": title}
+               for name, title in (("document", "文書"), ("convert", "変換"), ("image", "画像"), ("gif", "GIF"), ("map", "地図"))]
+    groups = [("document", "convert"), ("image", "gif")]
+    part = ui.component_parts("views", entries, groups=groups)
+    markup = part["html"]
+    assert re.findall(r'data-ui-view-group="([^"]+)" hidden', markup) == ["document", "image"]
+    for group in groups:
+        for name in group:
+            assert markup.count(f'data-ui-nav="{name}"') == 1
+            assert markup.count(f'id="{name}" data-ui-view') == 1
+    assert 'data-ui-nav="map"' not in markup and 'data-ui-view-group="map"' not in markup
+    assert 'data-ui-view-group="home"' not in markup
+    assert markup.index('data-ui-view-group=') < markup.index('id="home"')
+    assert "overflow-x:auto" in part["css"]
+    for bad in ([("document",)], [("document", "unknown")], [("document", "convert"), ("image", "convert")],
+                [("document", "document")], ["document"]):
+        with pytest.raises(ValueError, match="group"):
+            ui.views_html(entries, groups=bad)

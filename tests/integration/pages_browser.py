@@ -6622,6 +6622,71 @@ document.addEventListener('ui-chrome-action',e=>{window.heard=e.detail});
         if os.environ.get('PSWB_GIFS'):
             ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-view-tabs'])['component-view-tabs'].write_bytes(gif)
 
+    def test_grouped_tabs_switch_the_entire_view_and_its_header_under_one_door_destination(self):
+        source = {
+            "document": "<main><textarea id='draft'>原稿</textarea></main>" + ui.chrome_rows_script(
+                {"page_formats": [], "save": [{"label": "Word", "key": "docx", "native": True}]}),
+            "convert": "<main><p id='converted'>HTML変換</p></main>" + ui.chrome_rows_script(
+                {"page_formats": [], "save": [{"label": "HTML", "key": "html", "native": True}]}),
+            "image": "<main><p id='canvas'>画像</p></main>" + ui.chrome_rows_script(
+                {"page_formats": [], "save": [{"label": "PNG", "key": "png", "native": True}]}),
+            "gif": "<main><p id='animation'>GIF</p></main>" + ui.chrome_rows_script(
+                {"page_formats": [], "save": [{"label": "GIF", "key": "gif", "native": True}]}),
+            "map": "<main><p id='map-content'>地図</p></main>",
+        }
+        views = [{"source": f"#{name}", "name": name, "document": html, "title": name, "framed": name == "gif"}
+                 for name, html in source.items()]
+        door = ui.door_html({"schema": ui.DOOR_SCHEMA, "k": 0, "pages": [
+            {"emoji": "🏠", "label": "Home", "href": "./index.html#home"},
+            {"emoji": "📝", "label": "Document", "href": "./index.html#document"},
+            {"emoji": "🖼️", "label": "Image", "href": "./index.html#image"},
+            {"emoji": "📍", "label": "Map", "href": "./index.html#map"}]}, foot=True)
+        built = ui.render_document(title="Grouped workshops", trusted_html=door, css=ui.bundled_css())
+        built = ui.add_part(built, ui.component_parts("chrome", ui.chrome_hosting({"page_formats": []}, views=source)), at="top")
+        built = ui.add_part(built, ui.component_parts("views", views, at="index.html",
+                            groups=[("document", "convert"), ("image", "gif")]))
+        with serve_pages({"index.html": built}) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for width in (320, 1280):
+                        page = browser.new_page(viewport={"width": width, "height": 848})
+                        errors = []
+                        page.on("pageerror", lambda error: errors.append(str(error)))
+                        page.goto(origin + "/index.html#document")
+                        page.wait_for_function("globalThis.uiViews?.current === 'document'")
+                        tabs = page.locator('[data-ui-view-group]:visible')
+                        save = page.locator('.ui-chrome [data-menu="save"] [data-chrome-action]')
+                        self.assertEqual(tabs.get_attribute("data-ui-view-group"), "document")
+                        self.assertEqual(save.evaluate_all("rows => rows.map(a=>a.dataset.chromeAction)"), ["docx"])
+                        page.locator("#draft").fill("変更中")
+                        page.locator('[data-ui-nav="convert"]').click()
+                        page.wait_for_function("uiViews.current === 'convert'")
+                        self.assertTrue(page.locator("#converted").is_visible())
+                        self.assertFalse(page.locator("#draft").is_visible())
+                        self.assertEqual(save.evaluate_all("rows => rows.map(a=>a.dataset.chromeAction)"), ["html"])
+                        self.assertEqual(page.input_value("#door-select"), "./index.html#document")
+                        self.assertEqual(page.locator('[data-ui-nav="convert"]').get_attribute("aria-current"), "page")
+                        page.locator('[data-ui-nav="document"]').click()
+                        self.assertEqual(page.locator("#draft").input_value(), "変更中")
+                        page.select_option("#door-select", "./index.html#image")
+                        page.wait_for_function("uiViews.current === 'image'")
+                        self.assertEqual(tabs.get_attribute("data-ui-view-group"), "image")
+                        self.assertEqual(save.evaluate_all("rows => rows.map(a=>a.dataset.chromeAction)"), ["png"])
+                        page.locator('[data-ui-nav="gif"]').click()
+                        page.wait_for_function("uiViews.current === 'gif' && document.querySelector('.ui-chrome [data-chrome-action=gif]')")
+                        self.assertTrue(page.frame_locator("#gif iframe").locator("#animation").is_visible())
+                        self.assertEqual(page.input_value("#door-select"), "./index.html#image")
+                        page.select_option("#door-select", "./index.html#map")
+                        page.wait_for_function("uiViews.current === 'map'")
+                        self.assertEqual(tabs.count(), 0)
+                        self.assertEqual(save.count(), 0)
+                        self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+                        self.assertEqual(errors, [])
+                        page.close()
+                finally:
+                    browser.close()
+
     def test_each_view_of_a_screen_brings_its_rows_and_its_keys_go_to_it(self):
         """🧰 A screen of two views: a panel of its own and a framed app. Each declares its rows (chrome_rows_script); the chrome places
         the shown one's in ⚙️ and ⋯ (chrome_hosting), sends its keys to that view (the frame's document for the app), and hides what
