@@ -844,6 +844,59 @@ class ChatTests(unittest.TestCase):
         self.assertIn(".ui-chat-reaction[aria-pressed=true]", page)
         self.assertIn("chat.js", pysaiyanweboo.js_modules())
 
+    MESSAGES = [{"who": "you", "text": "/onto ギター\n2行目 <b>", "at": "2026-12-10T00:15:00.123Z"},
+                {"who": "bot", "text": "", "at": "2026-12-10T00:15:01.000Z"},
+                {"who": "bot", "text": "# 見出し\n\n| a |", "at": "1900-01-01T00:00:00.000Z"}]
+    BAD_MESSAGES = [None, [], "x", {"who": "me", "text": "x", "at": "2026-12-10T00:15:00.123Z"}, {"text": "x", "at": "2026-12-10T00:15:00.123Z"},
+                    {"who": "you", "text": 1, "at": "2026-12-10T00:15:00.123Z"}, {"who": "you", "at": "2026-12-10T00:15:00.123Z"},
+                    {"who": "you", "text": "x"}, {"who": "you", "text": "x", "at": 1765325700123}, {"who": "you", "text": "x", "at": "2026-12-10T00:15:00Z"},
+                    {"who": "you", "text": "x", "at": "2026-12-10T00:15:00.123+09:00"}, {"who": "you", "text": "x", "at": "2026-02-30T00:00:00.000Z"},
+                    {"who": "you", "text": "x", "at": "2026-12-10T24:00:00.000Z"}, {"who": "you", "text": "x", "at": "1899-12-31T23:59:59.999Z"},
+                    {"who": "you", "text": "x", "at": " 2026-12-10T00:15:00.123Z"}]
+
+    def test_kept_messages_and_their_markdown_agree_with_chat_js(self):
+        """💾 chat_message / chat_markdown and chat.js's chatMessage / chatMarkdown: the same messages pass, the same are refused, the same text."""
+        md = pysaiyanweboo.chat_markdown(self.MESSAGES, title="talk")
+        self.assertEqual(md, "# 💬 talk\n\n### you · 2026-12-10T00:15:00.123Z\n\n/onto ギター\n2行目 <b>\n\n### bot · 2026-12-10T00:15:01.000Z\n\n\n\n"
+                             "### bot · 1900-01-01T00:00:00.000Z\n\n# 見出し\n\n| a |\n")
+        self.assertEqual(pysaiyanweboo.chat_markdown([]), "# 💬 chat\n")
+        self.assertEqual(pysaiyanweboo.chat_message({**self.MESSAGES[0], "extra": 1}), self.MESSAGES[0])   # only who, text and at are kept
+        for bad in self.BAD_MESSAGES:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                pysaiyanweboo.chat_message(bad)
+        for bad in ({"messages": "x"}, {"messages": [], "title": ""}, {"messages": [], "title": "a\nb"}, {"messages": [], "title": 1}, {"messages": [None]}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                pysaiyanweboo.chat_markdown(bad.pop("messages"), **bad)
+        script = ('import {chatMessage,chatMarkdown} from "./js/chat.js";const [good,bad]=JSON.parse(process.argv[2]);'
+                  'const refused=bad.map(m=>{try{chatMessage(m);return false}catch(e){return e instanceof Error}});'
+                  'console.log(JSON.stringify({kept:good.map(chatMessage),md:chatMarkdown(good,"talk"),none:chatMarkdown([]),refused}))')
+        got = json.loads(node_js(script, json.dumps([self.MESSAGES, self.BAD_MESSAGES], ensure_ascii=False)).stdout)
+        self.assertEqual(got, {"kept": self.MESSAGES, "md": md, "none": "# 💬 chat\n", "refused": [True] * len(self.BAD_MESSAGES)})
+
+    def test_keep_adds_the_store_mark_and_the_downloads(self):
+        """💾 keep=True: data-chat-keep and the ↓ JSON / ↓ Markdown / 🗑️ row (hidden until chat.js shows it); off by default. chat.js carries
+        ui.js's keeper and records.js's downloadText (one source each), and keeps under ui-chat:ID as the journal does under ui-journal:ID."""
+        kept, plain = pysaiyanweboo.chat_html(chat_id="talk", keep=True), pysaiyanweboo.chat_html(chat_id="talk")
+        self.assertIn(' data-chat-keep>', kept)
+        self.assertIn('</form><p class="ui-chat-chips" data-chat-io hidden><button class="ui-button" type="button" data-chat-export="json">↓ JSON</button>'
+                      '<button class="ui-button" type="button" data-chat-export="md">↓ Markdown</button>'
+                      '<button class="ui-button" type="button" data-chat-forget>🗑️</button></p><p class="ui-muted" role="status"', kept)
+        self.assertNotIn("data-chat-keep", plain)
+        self.assertNotIn("data-chat-io", plain)
+        self.assertEqual(kept.replace(' data-chat-keep', '').replace(kept[kept.index('<p class="ui-chat-chips" data-chat-io'):kept.index('<p class="ui-muted"')], ''), plain)
+        for bad in (1, None, "yes"):
+            with self.subTest(keep=bad), self.assertRaises(ValueError):
+                pysaiyanweboo.chat_html(keep=bad)
+        js = pysaiyanweboo.js_source("chat.js")
+        for helper in ("keeper", "downloadText"):
+            self.assertEqual(js.count(f"function {helper}("), 1)
+        self.assertIn(pysaiyanweboo._js_take("records.js", "downloadText"), js)
+        self.assertIn(pysaiyanweboo._js_take("ui.js", "keeper"), js)
+        self.assertIn('keeper("ui-chat:"+box.id)', js)
+        self.assertIn('keeper(key)', pysaiyanweboo.js_source("journal.js"))
+        for still in ("transition", "animation", "@keyframes"):
+            self.assertNotIn(still, js)
+
 
 class DoorTests(unittest.TestCase):
     """Page emoji, the go/return notation, the seeded draw and the pull-down."""
@@ -7645,13 +7698,13 @@ def test_one_way_to_copy_and_one_way_to_ask():
 
 
 def test_one_way_to_keep_in_this_browser(tmp_path):
-    """💾 ui.js's keeper is the one door to this browser's storage: every module that keeps something (🎨 💻⇄📱 🌱 📝 📓 📍 🧪, the
+    """💾 ui.js's keeper is the one door to this browser's storage: every module that keeps something (🎨 💻⇄📱 🌱 📝 📓 📍 🧪 💬, the
     shell's cache that a world and the chrome share, ⚙️ 📜) carries its lines once, and no other line names localStorage. Off,
     throwing or full storage keeps nothing and throws nothing; null lets a value go ("" is a value: a cleared draft stays cleared)."""
     take = ui._js_take("ui.js", "keeper")
     assert take.startswith("function keeper(key){")
     keeps = {name for name, source in ui._JS.items() if "function keeper(" in source}
-    assert keeps == {"ui.js", "theme.js", "records.js", "journal.js", "coordinates.js", "formatlab.js", "chrome.js"}
+    assert keeps == {"ui.js", "theme.js", "records.js", "journal.js", "coordinates.js", "formatlab.js", "chrome.js", "chat.js"}
     for name, source in ui._JS.items():
         assert source.count("localStorage") == source.count("function keeper("), name
         assert name == "ui.js" or name not in keeps or take in source, name
@@ -7996,7 +8049,8 @@ def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
     assert 'placeholder="やり方を聞く"' in side and 'data-chat-say="このページの使い方は？">❓ 使い方</button>' in side
     assert 'data-chat-send disabled>⏳</button>' in side and '<p class="ui-muted" role="status" data-chat-status>⏳</p>' in side
     assert ui.css_source("chat.css") + ui.css_source("busy.css") + ui.css_source("shared.css") + ui.css_source("sheet.css") in parts["css"] and "globalThis.pswbChat=" in parts["js"]
-    assert ui.js_source("chat.js") + "\n" + ui.js_source("sheet.js") + "\n" + ui.js_source("chrome.js") in parts["js"] and parts["js"].rstrip().endswith("bindChrome();")
+    assert ui._js_join([ui.js_source("chat.js") + "\n", ui.js_source("sheet.js") + "\n", ui.js_source("chrome.js")]) in parts["js"] and parts["js"].rstrip().endswith("bindChrome();")
+    assert parts["js"].count("function keeper(") == 1                  # 💾 chat.js and chrome.js both keep: ui.js's keeper is said once
     plain = ui.component_parts("chrome", {"tools": {"🗼": {"body": "x"}}})
     assert ".ui-chat-log" not in plain["css"].replace("[data-menu=chat] .ui-chat-log", "") and "pswbChat" not in plain["js"]
     assert ".ui-sheet{" not in plain["css"] and "bindSheets" not in plain["js"]

@@ -5024,6 +5024,165 @@ class ChatBrowserTests(unittest.TestCase):
                     browser.close()
 
 
+class ChatKeepBrowserTests(unittest.TestCase):
+    """💾 chat_html(keep=True) on a phone (mobile-390x844, touch) and a PC (desktop-1440x900): each message is kept under ui-chat:ID as
+    {who, text, at} ({version: 1, messages}, as the journal keeps its entries) and comes back on a reload; ↓ JSON and ↓ Markdown download
+    exactly what is kept (the Markdown is Python's chat_markdown); 🗑️ twice forgets it; a stored value that cannot be read, storage that
+    refuses to write and storage that is not there at all are each said and never break the chat; a chat without keep stores nothing;
+    nothing moves and nothing spills out of the window."""
+
+    ISO = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z')
+
+    @staticmethod
+    def page_html():
+        parts = ui.component_parts('chat', chat_id='talk', keep=True)
+        answer = ("pswbChat.bindChat(document,{respond:(text,reply)=>text==='/html'?'<p><b>太字</b> の答え</p>':reply.text('echo '+text)});"
+                  "window.saved=()=>localStorage.getItem('ui-chat:talk');")
+        return ui.render_document(trusted_html='<main class="ui-page">' + parts['html'] + ui.chat_html(chat_id='plain') + '</main>'
+                                  + ui.module_script(parts['js'] + answer), title='Chat', css=bundled_css() + parts['css'])
+
+    def test_the_conversation_comes_back_downloads_and_survives_bad_storage(self):
+        refuse = "Storage.prototype.setItem = function () { throw new DOMException('full', 'QuotaExceededError') };"
+        absent = "Object.defineProperty(window, 'localStorage', {get() { throw new DOMException('denied', 'SecurityError') }});"
+        unread = "Storage.prototype.getItem = function () { throw new DOMException('denied', 'SecurityError') };" + refuse
+        missing = "Object.defineProperty(window, 'localStorage', {get() { return null }});"
+        with serve_pages({'chat.html': self.page_html()}) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    sizes = (('mobile-390x844', {'width': 390, 'height': 844}, True),
+                             ('desktop-1440x900', {'width': 1440, 'height': 900}, False))
+                    for name, viewport, touch in sizes:
+                        with self.subTest(name):
+                            context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch, accept_downloads=True)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            press = (lambda locator: locator.tap()) if touch else (lambda locator: locator.click())
+                            talk, plain = page.locator('#talk'), page.locator('#plain')
+                            status, bodies = talk.locator('[data-chat-status]'), talk.locator('.ui-chat-body')
+
+                            def open_page():
+                                page.goto(origin + '/chat.html')
+                                page.wait_for_function("() => document.querySelector('#talk').dataset.chatBound !== undefined && window.saved")
+
+                            def say(text, box=None):
+                                box = box or talk                               # the chat of the page open now
+                                box.locator('[data-chat-input]').fill(text)
+                                press(box.locator('[data-chat-send]'))
+
+                            def kept():
+                                return json.loads(page.evaluate('saved()'))
+
+                            # nothing kept yet: an empty log, the downloads shown, no word on the status line
+                            open_page()
+                            expect(talk.locator('[data-chat-io]')).to_be_visible()
+                            expect(plain.locator('[data-chat-io]')).to_have_count(0)
+                            self.assertEqual((bodies.count(), status.text_content(), page.evaluate('saved()')), (0, '', None))
+                            start = page.evaluate('Date.now()')
+                            say('こんにちは')
+                            expect(bodies).to_have_text(['こんにちは', 'echo こんにちは'])
+                            say('/html')
+                            expect(talk.locator('.ui-chat-bot .ui-chat-body b')).to_have_text('太字')
+                            end = page.evaluate('Date.now()')
+                            store = kept()
+                            self.assertEqual(sorted(store), ['messages', 'version'])
+                            self.assertEqual(store['version'], 1)
+                            self.assertEqual([(m['who'], m['text']) for m in store['messages']],
+                                             [('you', 'こんにちは'), ('bot', 'echo こんにちは'), ('you', '/html'), ('bot', '太字 の答え')])
+                            ats = [m['at'] for m in store['messages']]
+                            self.assertTrue(all(self.ISO.fullmatch(at) for at in ats), ats)
+                            times = page.evaluate('ats => ats.map(a => Date.parse(a))', ats)
+                            self.assertEqual(times, sorted(times))
+                            self.assertTrue(start <= times[0] and times[-1] <= end, (start, times, end))
+                            self.assertEqual(talk.locator('.ui-chat-msg').evaluate_all('ns => ns.map(n => n.dataset.chatAt)'), ats)
+                            # a chat without keep keeps nothing
+                            say('ひとりごと', plain)
+                            expect(plain.locator('.ui-chat-body')).to_have_text(['ひとりごと', 'echo ひとりごと'])
+                            self.assertEqual(page.evaluate('Object.keys(localStorage)'), ['ui-chat:talk'])
+                            # a reload brings the conversation back as it was said (the answers as text), with its times
+                            open_page()
+                            expect(bodies).to_have_text(['こんにちは', 'echo こんにちは', '/html', '太字 の答え'])
+                            self.assertEqual(talk.locator('.ui-chat-msg').evaluate_all('ns => ns.map(n => [n.dataset.chatWho, n.dataset.chatAt])'),
+                                             [[m['who'], m['at']] for m in store['messages']])
+                            self.assertEqual(talk.locator('.ui-chat-bot .ui-chat-body b').count(), 0)
+                            self.assertEqual(plain.locator('.ui-chat-msg').count(), 0)
+                            self.assertEqual(status.text_content(), '')
+                            say('つづき')
+                            expect(bodies.last).to_have_text('echo つづき')
+                            store = kept()
+                            self.assertEqual([m['text'] for m in store['messages']][-2:], ['つづき', 'echo つづき'])
+                            # ↓ JSON and ↓ Markdown: what is kept, to the millisecond
+                            with page.expect_download() as caught:
+                                press(talk.locator('[data-chat-export=json]'))
+                            got = caught.value
+                            self.assertEqual(got.suggested_filename, 'talk.json')
+                            data = json.loads(Path(got.path()).read_text(encoding='utf-8'))
+                            self.assertEqual({k: data[k] for k in ('kind', 'id', 'version', 'messages')},
+                                             {'kind': 'ui-chat', 'id': 'talk', 'version': 1, 'messages': store['messages']})
+                            self.assertTrue(self.ISO.fullmatch(data['exported_at']))
+                            self.assertEqual(status.text_content(), '↓ 6')
+                            with page.expect_download() as caught:
+                                press(talk.locator('[data-chat-export=md]'))
+                            got = caught.value
+                            self.assertEqual(got.suggested_filename, 'talk.md')
+                            self.assertEqual(Path(got.path()).read_text(encoding='utf-8'), ui.chat_markdown(store['messages'], title='talk'))
+                            page.wait_for_timeout(1100)                                         # downloadText lets the file's link go after 1 s
+                            # 🗑️ asks once, then forgets: the log, the store and, after a reload, still nothing
+                            forget = talk.locator('[data-chat-forget]')
+                            press(forget)
+                            expect(forget).to_have_text('🗑️?')
+                            self.assertEqual(len(kept()['messages']), 6)
+                            press(forget)
+                            expect(forget).to_have_text('🗑️')
+                            self.assertEqual((bodies.count(), page.evaluate('saved()'), status.text_content()), (0, None, '🗑️ 削除'))
+                            open_page()
+                            self.assertEqual((bodies.count(), status.text_content()), (0, ''))
+                            # a stored value that cannot be read is said, shows nothing, and the next message writes over it
+                            for bad in ('{bad', 'null', '[]', '{"version":2,"messages":[]}', '{"version":1,"messages":{}}', '{"version":1,"messages":[null]}',
+                                        '{"version":1,"messages":[{"who":"you","text":1,"at":"2026-12-10T00:15:00.123Z"}]}',
+                                        '{"version":1,"messages":[{"who":"x","text":"a","at":"2026-12-10T00:15:00.123Z"}]}',
+                                        '{"version":1,"messages":[{"who":"you","text":"a","at":"2026-12-10 00:15"}]}'):
+                                page.evaluate('v => localStorage.setItem("ui-chat:talk", v)', bad)
+                                open_page()
+                                self.assertEqual((bodies.count(), status.text_content()), (0, '⚠️ 保存した会話を読めない（次に話すと上書き）'), bad)
+                                self.assertEqual(page.evaluate('saved()'), bad)
+                            say('やり直し')
+                            expect(bodies).to_have_text(['やり直し', 'echo やり直し'])
+                            self.assertEqual([m['text'] for m in kept()['messages']], ['やり直し', 'echo やり直し'])
+                            # no motion, no overflow, the row reachable
+                            self.assertEqual(page.evaluate('document.getAnimations().length'), 0)
+                            self.assertEqual(page.evaluate("[...document.querySelectorAll('[data-chat-io], [data-chat-io] button')]"
+                                                           ".flatMap(e => { const s = getComputedStyle(e); return [s.transitionDuration, s.animationName] })"
+                                                           ".filter(v => !['0s', 'none'].includes(v))"), [])
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), viewport['width'])
+                            self.assertEqual(errors, [])
+                            context.close()
+                            # storage that refuses to write, and storage that is not there at all: said, and the chat goes on
+                            for script, label in ((refuse, 'full'), (absent, 'absent'), (unread, 'unreadable'), (missing, 'missing')):
+                                context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch, accept_downloads=True)
+                                context.add_init_script(script)
+                                page = context.new_page()
+                                errors = []
+                                page.on('pageerror', lambda error: errors.append(str(error)))
+                                talk = page.locator('#talk')
+                                status, bodies = talk.locator('[data-chat-status]'), talk.locator('.ui-chat-body')
+                                page.goto(origin + '/chat.html')
+                                page.wait_for_function("() => document.querySelector('#talk').dataset.chatBound !== undefined")
+                                self.assertEqual(status.text_content(), '', label)
+                                say('保存できる？')
+                                expect(bodies).to_have_text(['保存できる？', 'echo 保存できる？'])
+                                expect(status).to_have_text('⚠️ ブラウザに保存できない（↓ JSON で残す）')
+                                with page.expect_download() as caught:
+                                    press(talk.locator('[data-chat-export=json]'))
+                                messages = json.loads(Path(caught.value.path()).read_text(encoding='utf-8'))['messages']
+                                self.assertEqual([m['text'] for m in messages], ['保存できる？', 'echo 保存できる？'], label)
+                                self.assertEqual(errors, [], label)
+                                context.close()
+                finally:
+                    browser.close()
+
+
 class SiteChromeBrowserTests(unittest.TestCase):
     """🧰 add_back_nav(chrome=True) on a guide page (what --page --repository writes): the board runs its clock, 🫧 follows the pointer,
     ☰ lists the page's own sections, 🚪 leads to the links, and nothing scrolls sideways on a phone. ``PSWB_GIFS`` keeps site-chrome.gif."""
