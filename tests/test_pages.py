@@ -8324,7 +8324,10 @@ def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
     gif = ('<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>🎞 GIF工房</title><style>' + ui.bundled_css() + '.g{}</style>'
            '<link rel="icon" href="x.png"></head><body class="ui-elements"><main id="gif-main"><a href="./">↺</a><a href="./?w=8">8</a>'
            '<img src="../media/a.gif"></main><script type="module" src="./gif.js"></script></body></html>')
-    app = ('<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="script-src \'self\'"><title>App</title></head><body>'
+    nested_policy = '<meta http-equiv="Content-Security-Policy" content="default-src none">'
+    head_script = '<script type="module">const nested = `' + nested_policy + '`;</script>'
+    app = ('<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="script-src \'self\'"><title>App</title>'
+           + head_script + '</head><body>'
            '<a href="#part">part</a><section id="part">p</section><a href="../#gif">🎞</a><a href="https://me.example/tools/#gif">abs</a>'
            '<a href="https://other.example/">↗</a><a href="./other.html">file</a><script src="app.js"></script></body></html>')
     page = ui.views_html([{"source": "tools/#gif", "document": gif, "about": "画像を並べて GIF に。端末の中で。"},
@@ -8340,6 +8343,7 @@ def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
     assert '<a href="#gif">↺</a><a href="./?w=8">8</a><img src="./../media/a.gif">' in joined and '<script type="module" src="./gif.js">' in joined
     framed = unescape(page[page.index('srcdoc="') + 8:page.index('"></iframe>')])
     assert '<section id="app" data-ui-view data-title="🖼️ 工房" data-routes="part" hidden><template><iframe class="ui-view-frame" title="🖼️ 工房"' in page
+    assert head_script in framed
     assert framed.index('<base href="./app/">') < framed.index("Content-Security-Policy")         # before its own CSP, which governs what follows
     assert '<a href="#part">' in framed and '<a target="_top" href="/tools/#gif">🎞</a><a target="_top" href="/tools/#gif">abs</a>' in framed
     assert '<a target="_top" href="https://other.example/">' in framed and '<a target="_top" href="/tools/app/other.html">' in framed
