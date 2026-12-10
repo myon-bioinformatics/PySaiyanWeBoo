@@ -10724,15 +10724,18 @@ def _chrome_tools(tools_in: Any) -> dict[str, dict[str, Any]]:
             built["links"] = _chrome_rows(tool["links"], "tool links")
         elif "chat" in tool:
             chat = tool["chat"]
-            if not isinstance(chat, dict) or set(chat) - {"placeholder", "chips", "status", "ready", "python"} or any("chat" in other for other in tools.values()):
-                raise ValueError("a chrome has one chat, with placeholder, chips, status, ready and python")
+            if not isinstance(chat, dict) or set(chat) - {"placeholder", "chips", "status", "ready", "python", "keep"} or any("chat" in other for other in tools.values()):
+                raise ValueError("a chrome has one chat, with placeholder, chips, status, ready, python and keep")
             chips = chat.get("chips", [])
             if not isinstance(chips, list) or len(chips) > 8 or not isinstance(chat.get("ready", True), bool):
                 raise ValueError("a chat has up to 8 chips, and ready is true or false")
+            if type(chat.get("keep", False)) is not bool:
+                raise ValueError("a chat's keep is true or false")
             built["chat"] = {"placeholder": _chrome_text(chat.get("placeholder", emoji), "placeholder", 80), "ready": chat.get("ready", True),
                              "chips": [chip if isinstance(chip, str) else tuple(chip) for chip in chips],
                              **({"status": _chrome_text(chat["status"], "status", 120)} if chat.get("status") else {}),
-                             **({"python": _chat_python(chat["python"])} if chat.get("python") is not None else {})}
+                             **({"python": _chat_python(chat["python"])} if chat.get("python") is not None else {}),
+                             **({"keep": True} if chat.get("keep") else {})}
             chat_html(**built["chat"])                                 # 💬 a chip's own checks
         else:
             built["body"] = _chrome_text(tool["body"], "body", 400)
