@@ -22768,6 +22768,7 @@ export function sayAround(lang,mine=()=>true){for(const f of document.querySelec
 _JS["chrome.js"] = (shell_js() +
                     "// 🎨 ⚙️'s colors: ui.js's bindTheme, the same lines (one choice, pswb-theme, for every page of this origin)\n" +
                     re.search(r"^export function bindTheme\(.*$", _JS["ui.js"], re.M)[0] + "\n" +
+                    _js_take("ui.js", "copyText") +
                     "// 📜 ⚙️'s spell: records.js's saveText / saveState and what they stand on, the same lines\n" +
                     re.search(r"^const KANA=.*?(?=^function layoutBits)", _JS["records.js"], re.M | re.S)[0].replace("export function ", "function ") + r"""// 🧰 The chrome of a tool page: the board, the menus and 🌐 of a world's shell, with no map.
 // ☰ is this page — on a screen of views, the view that shows: itself (📍), its sections (the h2 of <main>) and the rows it gave, each with a ☆. ⭐ lists the starred places of
@@ -22888,18 +22889,25 @@ export function bindChrome(root=document){return[...root.querySelectorAll('[data
   // while its control could be used (not hidden, not disabled, a link with an address); 📂 shows only while it has a row.
   adopt=()=>{for(const n of el.querySelectorAll('[data-chrome-io-row]'))n.remove();
    const root=view&&view!==document?(view.body||view):document;
-   for(const src of root.querySelectorAll('[data-chrome-io]')){if(el.contains(src))continue;
-    const file=src.matches('input[type=file]'),panel=el.querySelector('[data-menu="'+(file?'open':'save')+'"] .ui-world-panel');if(!panel)continue;
-    for(const own of[src.closest('label')||src,...(src.id?root.querySelectorAll('label[for="'+CSS.escape(src.id)+'"]'):[])]){own.style.display='none';own.dataset.chromeAdopted=''}   // out of sight, and out of what 💾 says is shown
-    if(!file&&(src.hidden||src.disabled||src.matches('a:not([href])')))continue;
+   const copyable=src=>!src.disabled&&!src.closest('[hidden],[aria-hidden="true"]')&&src.dataset.chromeCopy.trim();
+   for(const src of root.querySelectorAll('[data-chrome-io],textarea[data-chrome-copy],pre[data-chrome-copy]')){if(el.contains(src))continue;
+    const copy=src.matches('textarea[data-chrome-copy],pre[data-chrome-copy]'),file=!copy&&src.matches('input[type=file]'),panel=el.querySelector('[data-menu="'+(file?'open':'save')+'"] .ui-world-panel');if(!panel)continue;
+    if(copy){if(!copyable(src))continue}   // an explicitly declared text source stays visible; only its action belongs in the header
+    else{
+     for(const own of[src.closest('label')||src,...(src.id?root.querySelectorAll('label[for="'+CSS.escape(src.id)+'"]'):[])]){own.style.display='none';own.dataset.chromeAdopted=''}   // out of sight, and out of what 💾 says is shown
+     if(!file&&(src.hidden||src.disabled||src.matches('a:not([href])')))continue;}
     const rows=document.createElement('ul'),li=document.createElement('li');rows.className='ui-world-rows';rows.dataset.chromeIoRow='';rows.append(li);
     if(file){const label=document.createElement('label'),input=document.createElement('input');label.className='ui-chrome-load';label.textContent=src.dataset.chromeIo;
      input.type='file';input.hidden=true;input.accept=src.accept;input.multiple=src.multiple;label.append(input);li.append(label);
      input.addEventListener('change',()=>{if(!input.files.length)return;const win=src.ownerDocument.defaultView,given=new win.DataTransfer();
       for(const f of input.files)given.items.add(f);input.value='';src.files=given.files;
       for(const type of['input','change'])src.dispatchEvent(new win.Event(type,{bubbles:true}));shut()})}
-    else{const a=document.createElement('a');a.href='#';a.setAttribute('role','button');a.textContent=src.dataset.chromeIo;li.append(a);
-     a.addEventListener('click',e=>{e.preventDefault();src.click();shut()})}
+    else{const a=document.createElement('a');a.href='#';a.setAttribute('role','button');a.textContent=copy?'📋 '+src.dataset.chromeCopy:src.dataset.chromeIo;li.append(a);
+     if(copy){a.dataset.chromeCopyRow='';a.addEventListener('click',async e=>{e.preventDefault();e.stopPropagation();const said=panel.querySelector('[data-save-said]');said.textContent='';
+      try{if(!src.isConnected||!copyable(src))throw new Error('copy source unavailable');
+       await copyText(src.matches('textarea')?src.value:src.textContent);if(a.isConnected)said.textContent='📋 ✅'}
+      catch{if(a.isConnected)said.textContent='📋 ⚠️'}})}
+     else a.addEventListener('click',e=>{e.preventDefault();src.click();shut()})}
     panel.append(rows)}
    const opening=el.querySelector('[data-menu="open"]');if(opening){opening.hidden=!opening.querySelector('input[type=file]');if(opening.hidden)opening.open=false}},
   send=(n,detail)=>{const to=n.closest('[data-chrome-hosted]')&&view&&view!==document?view:el,win=(to.ownerDocument||to).defaultView||window;
