@@ -894,7 +894,7 @@ def test_one_locked_snapshot_and_one_product_suite_without_repository_writes():
     assert test[download]["with"]["name"] == snapshot["with"]["name"]
     assert test[verify]["run"] == "python -S .vendor-sync-tools/tools/vendor_sync.py check --manifest vendor.lock.json"
     node = next(s for s in test if s.get("uses", "").startswith("actions/setup-node@"))
-    assert node["with"]["node-version"] == "26"
+    assert node["with"]["node-version"] == "26.15.0"
     evidence = next(s for s in test if s.get("name") == "Preserve vendor lock used by this run")
     assert evidence["if"] == "always()" and evidence["with"]["name"] == "vendor-lock-py3.15"
     for upload in (snapshot, evidence):
