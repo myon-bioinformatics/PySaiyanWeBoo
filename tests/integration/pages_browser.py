@@ -439,25 +439,66 @@ class DangerTokenBrowserTests(unittest.TestCase):
 class ComponentStateBrowserTests(unittest.TestCase):
     """🧩 The component state samples (empty, error, very long title, 320px) on the front page and in a catalog: found by their ids, they read at 4.5:1,
     every control is 40px or more, and nothing is wider than the page or the sample's frame, at 320px and wider and in every theme."""
-    MEASURE = r"""(box) => {
-        const g = Object.assign(document.createElement('canvas'), {width: 1, height: 1}).getContext('2d');
-        const rgb = c => { g.clearRect(0, 0, 1, 1); g.fillStyle = '#000'; g.fillStyle = c; g.fillRect(0, 0, 1, 1);
-                           return '#' + [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join(''); };
-        const back = el => { for (let n = el; n; n = n.parentElement) { const c = getComputedStyle(n).backgroundColor; if (!/rgba?\(.*,\s*0\)$|transparent/.test(c)) return c; }
-                             return getComputedStyle(document.body).backgroundColor; };
+    CONTROL_SELECTOR = 'a, button, input, select, textarea, summary'
+    LAYOUT = r"""({box, selector}) => {
         const root = document.querySelector(box), samples = [...root.querySelectorAll('[data-ui-component]')];
-        const controls = el => [...el.querySelectorAll('a, button, input, select, textarea, summary')].map(c => {
-            const r = c.getBoundingClientRect(); return {tag: c.localName, width: r.width, height: r.height}; });
-        const texts = el => { const out = [], walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-            for (let n; (n = walk.nextNode());) if (n.textContent.trim()) out.push({text: n.textContent.trim().slice(0, 40), fg: rgb(getComputedStyle(n.parentElement).color), bg: rgb(back(n.parentElement))});
-            for (const c of el.querySelectorAll('input')) out.push({text: 'input ' + c.id, fg: rgb(getComputedStyle(c).color), bg: rgb(back(c))});
-            return out; };
-        return {width: document.documentElement.scrollWidth,
-                nav: controls(root.querySelector('nav')),
+        // Product-specific direct size rule: labels and inline exceptions cannot stand in for a sample control.
+        const direct = el => {
+            const controls = [...el.querySelectorAll(selector)];
+            return {count: controls.length, fits: controls.every(c => {
+                const r = c.getBoundingClientRect(); return r.width >= 40 && r.height >= 40;
+            })};
+        };
+        return {width: document.documentElement.scrollWidth, nav: direct(root.querySelector('nav')),
                 samples: samples.map(el => { const frame = el.querySelector('.ui-state-frame'), r = frame.getBoundingClientRect();
                     return {id: el.id, component: el.dataset.uiComponent, state: el.dataset.uiState, uiWidth: el.dataset.uiWidth || null,
-                            frame: r.width, overflow: frame.scrollWidth - frame.clientWidth, controls: controls(el), texts: texts(el)}; })};
+                            frame: r.width, overflow: frame.scrollWidth - frame.clientWidth, direct: direct(el)}; })};
     }"""
+
+    def assert_quality(self, page, scope, identity, direct, *, text=False):
+        from btklib.ui_contracts import check, validate
+
+        self.assertGreaterEqual(direct['count'], 1, identity)
+        self.assertTrue(direct['fits'], identity)
+        tap = check(page, {'contract': 'tap_target', 'scope': 'css:' + scope, 'name': identity,
+                           'selector': self.CONTROL_SELECTOR, 'min': 40}, touch=False)
+        self.assertEqual(validate(tap), 'pass', tap)
+        self.assertFalse(tap.get('not_checked'), tap)
+        self.assertEqual(tap['counts'], {'total': direct['count'], 'observed': direct['count'],
+                                         'skipped': 0, 'unchecked': 0}, tap)
+        if text:
+            contrast = check(page, {'contract': 'contrast', 'scope': 'css:' + scope, 'name': identity,
+                                    'normal': 4.5, 'large': 4.5}, touch=False)
+            self.assertEqual(validate(contrast), 'pass', contrast)
+            self.assertFalse(contrast.get('not_checked'), contrast)
+            self.assertGreaterEqual(contrast['counts']['observed'], 3, contrast)
+            self.assertEqual(contrast['counts']['skipped'], 0, contrast)
+
+    def assert_quality_faults(self, page):
+        from btklib.ui_contracts import check, validate
+
+        scope = 'css:#state-card-empty'
+        button = page.locator('#state-card-empty button')
+        style = button.get_attribute('style')
+        for contract, props, expected in (
+            ('contrast', {'color': 'transparent', '-webkit-text-fill-color': 'transparent'}, 'contrast_normal'),
+            ('tap_target', {'width': '10px', 'height': '10px', 'min-width': '0', 'min-height': '0',
+                            'padding': '0', 'border': '0', 'box-sizing': 'border-box'}, 'tap_target_size'),
+        ):
+            entry = {'contract': contract, 'scope': scope, 'name': 'intentional-' + contract}
+            if contract == 'contrast':
+                entry.update(normal=4.5, large=4.5)
+            else:
+                entry.update(selector=self.CONTROL_SELECTOR, min=40)
+            try:
+                button.evaluate('(e, props) => Object.entries(props).forEach(([k,v]) => e.style.setProperty(k,v,"important"))', props)
+                result = check(page, entry, touch=False)
+                self.assertEqual(validate(result), 'fail', result)
+                self.assertIn(expected, [c['name'] for c in result['checks'] if not c['ok']], result)
+            finally:
+                button.evaluate('(e, s) => s === null ? e.removeAttribute("style") : e.setAttribute("style", s)', style)
+            restored = check(page, entry, touch=False)
+            self.assertEqual(validate(restored), 'pass', restored)
 
     def pages(self):
         return {'ui.html': (ROOT / 'ui.html').read_text(encoding='utf-8'),
@@ -478,20 +519,16 @@ class ComponentStateBrowserTests(unittest.TestCase):
                                 for theme in (*THEMES, *CANDIDATE_THEMES):
                                     with self.subTest(page=name, width=width, theme=theme):
                                         page.evaluate('t => document.body.dataset.uiTheme = t', theme)
-                                        found = page.evaluate(self.MEASURE, box)
+                                        found = page.evaluate(self.LAYOUT, {'box': box, 'selector': self.CONTROL_SELECTOR})
                                         self.assertEqual([(s['id'], s['component'], s['state'], s['uiWidth']) for s in found['samples']], wanted)
                                         self.assertLessEqual(found['width'], width)
-                                        for link in found['nav']:
-                                            self.assertGreaterEqual(min(link['width'], link['height']), 40, link)
+                                        self.assert_quality(page, box + ' nav', f'{name}/{theme}/nav', found['nav'])
                                         for sample in found['samples']:
-                                            self.assertGreaterEqual(len(sample['controls']), 1, sample['id'])
                                             self.assertEqual(sample['overflow'], 0, sample['id'])
                                             self.assertLessEqual(sample['frame'], 320 if sample['uiWidth'] else width, sample['id'])
-                                            for control in sample['controls']:
-                                                self.assertGreaterEqual(min(control['width'], control['height']), 40, (sample['id'], control))
-                                            self.assertGreaterEqual(len(sample['texts']), 3, sample['id'])
-                                            for text in sample['texts']:
-                                                self.assertGreaterEqual(contrast_ratio(text['fg'], text['bg']), 4.5, (sample['id'], text))
+                                            self.assert_quality(page, '#' + sample['id'], f'{name}/{theme}/{sample["id"]}', sample['direct'], text=True)
+                                        if name == 'ui.html' and width == 320 and theme == THEMES[0]:
+                                            self.assert_quality_faults(page)
                             finally:
                                 page.close()
                 finally:
