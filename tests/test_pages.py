@@ -418,6 +418,10 @@ class BundledCssTests(unittest.TestCase):
             if f"themes/{name}.css" in pysaiyanweboo._CSS:
                 self.assertNotIn("--ui-bg:", pysaiyanweboo.css_source(f"themes/{name}.css"))
         self.assertEqual(pysaiyanweboo.CANDIDATE_THEMES, ("green", "red", "blue", "purple", "terminal"))
+        # The button's real label is sufficient; do not add unmeasurable pseudo text.
+        selector = 'body[data-ui-theme="terminal"] .ui-button::before'
+        self.assertNotIn(selector, pysaiyanweboo.css_source("themes/terminal.css"))
+        self.assertNotIn(selector, (ROOT / "ui.html").read_text(encoding="utf-8"))
         for hand in ("green", "purple"):                     # Ironmate's green and flutter_navigation_basic's purple, measured by hand
             self.assertEqual(pysaiyanweboo.check_theme(pysaiyanweboo.theme_palettes()[hand]), [], hand)
         for hue in (0.0, 0.08, 0.33, 0.6, 0.83):
@@ -7338,6 +7342,12 @@ def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
     ({"board": {"items": []}}, "1..12 items"), ({"board": {"items": [{"text": "x", "at": "25:00"}]}}, "HH:MM"),
     ({"board": {"items": [{"text": "x"}], "post": True}}, "1..12 items"),
     ({"tools": {"🏠": {"href": "./"}}}, "already used"), ({"tools": {"⚙️": {"href": "./"}}}, "already used"),
+    ({"tools": {"🗺": {"body": "a"}, "🗺️": {"body": "b"}}}, "already used"),
+    ({"tools": {"🗺️": {"body": "a"}, "🗺︎": {"body": "b"}}}, "already used"),
+    ({"tools": {"\ufe0f": {"body": "a"}}}, "emoji identity is empty"),
+    ({"tools": {"💬": {"chat": {"chat_id": "tools-chrome"}}}}, "duplicates the chrome element id"),
+    ({"tools": {"💬": {"chat": {"chat_id": None}}}}, "element id"),
+    ({"tools": {"💬": {"chat": {"chat_id": "not valid"}}}}, "element id"),
     ({"tools": {"x": {"href": "./"}}}, "emoji"), ({"tools": {"🗼": {"href": "./", "body": "x"}}}, "exactly one of"),
     ({"tools": {"🗼": {"links": []}}}, "links"), ({"tools": {"🗼": {"body": "x", "slot": "foot"}}}, "slot"),
     ({"tools": {"🗼": {"body": "x", "labels": {"ja": "x"}}}}, "labels"),
@@ -7347,6 +7357,8 @@ def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
     ({"tools": {"💬": {"chat": {"log": "x"}}}}, "one chat"), ({"tools": {"💬": {"chat": {}}, "🗨": {"chat": {}}}}, "one chat"),
     ({"tools": {"💬": {"chat": {"chips": ["x"] * 9}}}}, "up to 8 chips"), ({"tools": {"💬": {"chat": {"ready": "no"}}}}, "ready is"),
     ({"tools": {"💬": {"chat": {"chips": [["only a label"]]}}}}, "a chip is"), ({"tools": {"💬": {"chat": {}, "body": "x"}}}, "exactly one of"),
+    ({"tools": {"💬": {"chat": {"keep": "yes"}}}}, "a chat's keep is true or false"), ({"tools": {"💬": {"chat": {"keep": 1}}}}, "a chat's keep is true or false"),
+    ({"tools": {"💬": {"chat": {"keep": None}}}}, "a chat's keep is true or false"),
 ])
 def test_the_chrome_refuses(spec, word):
     with pytest.raises(ValueError, match=re.escape(word)):
@@ -8098,6 +8110,41 @@ def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
     assert 'className:"ui-progress-bar"' in parts["js"] and ui.component_parts("chat")["css"] == ui.css_source("chat.css") + ui.css_source("busy.css")
 
 
+def test_the_chromes_chat_takes_keep_and_keeps_under_the_chrome_id_and_chat():
+    """💾 a tool of kind ``chat`` with ``keep``: the chat in the shared sheet is chat_html(keep=True), its box id ``<chrome id>-chat``, so chat.js keeps
+    the conversation under ui-chat:<chrome id>-chat (keeper); without keep (or keep false) the chat is as before."""
+    chat = lambda **more: {"tools": {"💬": {"label": "チャット", "label_en": "Chat", "slot": "side", "chat": more}}}
+    for spec_id, box in ((None, "tools-chat"), ("tools", "tools-chat"), ("site", "site-chat")):
+        spec = chat(keep=True)
+        if spec_id:
+            spec["id"] = spec_id
+        checked = ui.chrome_validate(spec)
+        assert checked["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": [], "keep": True}
+        html = ui.component_parts("chrome", spec)["html"]
+        assert ui.chat_html(chat_id=box, placeholder="💬", keep=True) in html and ui.chat_html(chat_id=box, placeholder="💬") not in html   # the placeholder is the emoji
+        assert f'<section class="ui-chat" id="{box}" data-ui-chat ' in html and 'data-chat-keep' in html and html.count('data-chat-export=') == 2
+    assert ui.chrome_validate(chat(keep=False))["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": []}
+    assert ui.chrome_validate(chat())["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": []}
+    assert "data-chat-keep" not in ui.component_parts("chrome", chat(keep=False))["html"]
+    assert 'keeper("ui-chat:"+box.id)' in ui.js_source("chat.js")
+    assert ui.chat_html(chat_id="tools-chat", placeholder="💬", keep=True) in ui.chrome_html(chat(keep=True))
+
+
+def test_header_chat_id_is_independent_of_the_shared_chrome():
+    # The same header identity keeps language/favorites site-wide. The chat has its own identity.
+    for chat_id in ("front-chat", "workbench-chat"):
+        spec = {"tools": {"💬": {"chat": {"chat_id": chat_id, "keep": True}}}}
+        checked = ui.chrome_validate(spec)
+        assert checked["tools"]["💬"]["chat"]["chat_id"] == chat_id
+        assert ui.chrome_validate(checked) == checked
+        markup = ui.chrome_html(spec)
+        assert 'id="tools-chrome" data-ui-chrome' in markup
+        assert ui.chat_html(chat_id=chat_id, placeholder="💬", keep=True) in markup
+        assert f'id="{chat_id}-sheet" aria-labelledby="{chat_id}-sheet-title"' in markup
+        assert 'id="tools-chat"' not in markup
+    assert set(ui.chrome_validate({"tools": {"🗺": {"body": "a"}, "🧪": {"body": "b"}}})["tools"]) == {"🗺", "🧪"}
+
+
 def test_the_chrome_takes_actions_and_rows_for_settings_and_this_screen():
     """💾 one emoji, the choices in its panel: a row is a link or an action the page answers; ⚙️ and ⋯ take the page's rows too."""
     spec = {"id": "studio", "tools": {"💾": {"label": "保存", "label_en": "Save", "links": [{"label": "🖼 PNG <1x>", "key": "png"}, {"label": "📦 JSON", "key": "json"}, {"label": "Docs", "href": "./docs/"}]}},
@@ -8190,11 +8237,11 @@ def test_a_pages_own_way_in_and_out_moves_into_the_header():
     assert plain.index('data-menu="open"') < plain.index('data-menu="save"') and plain.count("📂") == 1      # 📂 then 💾, one of each
     assert len(ui._CHROME_WORDS["open"]) == len(ui.CHROME_LANGS) == 11
     with pytest.raises(ValueError):
-        ui.chrome_validate({"open": []})                                    # no rows to declare: the page marks its controls
+        ui.chrome_validate({"open": [{"label": "invalid"}]})               # open actions require a key or link
     js = ui.js_source("chrome.js")
     assert "root.querySelectorAll('[data-chrome-io],textarea[data-chrome-copy],pre[data-chrome-copy]')" in js and "src.files=given.files" in js and "src.click()" in js
     assert ui._js_take("ui.js", "copyText") in js
-    assert "opening.hidden=!opening.querySelector('input[type=file]')" in js
+    assert "opening.hidden=!hasRows(opening)" in js and "input[type=file],.ui-world-lang select" in js
     marked = lambda html: re.findall(r'<(input|a|button)\b[^>]*data-chrome-io="([^"]+)"', html)
     assert marked(ui.gif_maker_html()) == [("input", "🖼 画像"), ("input", "👆 ポインタ画像"), ("a", "🎞 GIF")]
     assert marked(ui.html_import_files()["index.html"].decode("utf-8")) == [("input", "📄 HTML"), ("button", "🧾 結果 JSON")]
@@ -8227,7 +8274,8 @@ def test_a_save_row_hears_what_is_shown_as_blocks():
     assert node_value('import {markdownBlocks} from "./js/chrome.js";', "data.map(markdownBlocks)", [markdown, "", "a\r\nb", "```\nopen to the end"]) == [
         blocks, [], [{"kind": "text", "text": "a\nb"}], [{"kind": "code", "lang": "", "text": "open to the end"}]]
     js = ui.js_source("chrome.js")
-    assert "shownNow().then(shown=>send(act,{key,...shown}),()=>send(act,{key}))" in js and "blocks:markdownBlocks(markdown)" in js
+    assert "shownNow().then(shown=>" in js and "view===requested&&act.isConnected" in js
+    assert "send(act,{key,...shown})" in js and "blocks:markdownBlocks(markdown)" in js
     assert not any(mark in js for mark in ("w:document", "p:spTree", "[Content_Types]", "worksheet"))
 
 
@@ -8261,13 +8309,41 @@ def test_settings_ends_with_the_restore_spell_in_eleven_languages():
     assert 'data-spell-config="{&quot;scope&quot;:&quot;world-test&quot;,' in html
     settings = html[html.index("⚙️"):html.index("☰")]
     assert settings.index('<a href="./phone/">') < settings.index('class="ui-chrome-spell"') and settings.count("data-spell=") == 2
-    assert '<option value="4096">漢</option><option value="128">ア</option><option value="64">あ</option>' in settings
+    assert '<option value="64">ひらがな</option><option value="kana">ひらがな＋カタカナ</option><option value="128">ひらがな＋カタカナ＋英字</option><option value="4096">all（＋漢字）</option>' in settings
     assert all(len(ui._CHROME_WORDS[k]) == len(ui.CHROME_LANGS) for k in ("spell", "spell-write", "spell-cast", "spell-kinds", "spell-wrong", "spell-failed", "spell-partial"))
     module, records = ui.js_source("chrome.js"), ui.js_source("records.js")
     for name in ("saveText", "saveState", "spellText", "spellBytes"):
         assert module.count(f"function {name}(") == 1 and f"export function {name}(" in records
     lines = records[records.index("const KANA="):records.index("function layoutBits")].replace("export function ", "function ")
     assert lines in module and "localStorage.length" not in module and "ui-spell" not in module   # 📜 a spell it cannot read goes nowhere
+
+
+def test_artifact_spell_is_declared_once_and_is_not_a_site_setting():
+    site = {"scope": "settings", "keys": ["theme"]}
+    world = {"scope": "adventure", "keys": ["hero", "world"]}
+    music = {"scope": "song", "keys": ["draft"]}
+    page = ui.chrome_rows_script({"page_formats": [], "artifact_spell": world})
+    spec = ui.chrome_hosting({"page_formats": [], "spell": site}, views={
+        "world": page, "other-world": page, "music": ui.chrome_rows_script({"artifact_spell": music})})
+    checked = ui.chrome_validate(spec)
+    assert checked["views"]["world"]["artifact_spell"] == world
+    assert checked["views"]["other-world"]["artifact_spell"] == world  # explicit shared hero/state owner
+    html = ui.chrome_html(spec)
+    assert html.count('data-artifact-spell>') == 6  # write and cast, each of the three declared views
+    assert html.count('data-spell-config=') == 7   # site settings remain distinct
+    assert html.count('data-spell="write"') == html.count('data-spell="cast"') == 4
+    root = ui.chrome_html(ui.chrome_hosting({}, page))
+    assert root.count('data-artifact-spell-root') == 2 and root.count('data-spell-config=') == 2
+    assert 'data-page-formats=""' in root
+    for bad in ({"scope": "settings", "keys": ["theme"]},
+                {"scope": "separate", "keys": ["theme"]},
+                {"scope": "adventure", "keys": ["draft"]},
+                {"scope": "separate", "keys": ["world"]},
+                {"scope": "", "keys": ["draft"]},
+                {"scope": "duplicate", "keys": ["draft", "draft"]}):
+        with pytest.raises(ValueError, match="spell"):
+            ui.chrome_validate({"spell": site, "artifact_spell": world,
+                                "views": {"bad": {"artifact_spell": bad}}})
 
 
 def test_a_spell_restores_only_registered_keys_and_a_page_reads_only_its_schema():
@@ -8323,7 +8399,10 @@ def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
     gif = ('<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>🎞 GIF工房</title><style>' + ui.bundled_css() + '.g{}</style>'
            '<link rel="icon" href="x.png"></head><body class="ui-elements"><main id="gif-main"><a href="./">↺</a><a href="./?w=8">8</a>'
            '<img src="../media/a.gif"></main><script type="module" src="./gif.js"></script></body></html>')
-    app = ('<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="script-src \'self\'"><title>App</title></head><body>'
+    nested_policy = '<meta http-equiv="Content-Security-Policy" content="default-src none">'
+    head_script = '<script type="module">const nested = `' + nested_policy + '`;</script>'
+    app = ('<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="script-src \'self\'"><title>App</title>'
+           + head_script + '</head><body>'
            '<a href="#part">part</a><section id="part">p</section><a href="../#gif">🎞</a><a href="https://me.example/tools/#gif">abs</a>'
            '<a href="https://other.example/">↗</a><a href="./other.html">file</a><script src="app.js"></script></body></html>')
     page = ui.views_html([{"source": "tools/#gif", "document": gif, "about": "画像を並べて GIF に。端末の中で。"},
@@ -8339,6 +8418,7 @@ def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
     assert '<a href="#gif">↺</a><a href="./?w=8">8</a><img src="./../media/a.gif">' in joined and '<script type="module" src="./gif.js">' in joined
     framed = unescape(page[page.index('srcdoc="') + 8:page.index('"></iframe>')])
     assert '<section id="app" data-ui-view data-title="🖼️ 工房" data-routes="part" hidden><template><iframe class="ui-view-frame" title="🖼️ 工房"' in page
+    assert head_script in framed
     assert framed.index('<base href="./app/">') < framed.index("Content-Security-Policy")         # before its own CSP, which governs what follows
     assert '<a href="#part">' in framed and '<a target="_top" href="/tools/#gif">🎞</a><a target="_top" href="/tools/#gif">abs</a>' in framed
     assert '<a target="_top" href="https://other.example/">' in framed and '<a target="_top" href="/tools/app/other.html">' in framed
@@ -8361,6 +8441,22 @@ def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
     assert ".ui-view-frame{" in parts["css"] and "export function bindViews()" in parts["js"]
     assert parts["js"].rstrip().endswith('if(typeof document==="object"&&document.querySelector("[data-ui-view]"))bindViews();')   # 🔁 binds on load
     assert "document.dispatchEvent(new CustomEvent('ui-chrome-view'" in parts["js"] and "'ui-view-frame'" in parts["js"]
+
+
+def test_joined_views_keep_literal_script_metadata_and_only_strip_document_metadata():
+    nested = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'">'
+    # Literal metadata for a nested document is source, not host metadata.
+    head_script = '<script>const nested = ' + "\x60" + nested + "\x60" + ';</script>'
+    body_script = '<script type="module">const documentSource = ' + "\x60" + nested + '<title>Nested</title><link rel="icon" href="nested.png">' + "\x60" + ';</script>'
+    page = ('<!doctype html><html><head><title>Host</title><meta charset="utf-8">'
+            '<link rel="icon" href="host.png">' + head_script + '</head><body>'
+            '<iframe id="preview" sandbox="allow-same-origin"></iframe>' + body_script + '</body></html>')
+    result = ui.views_html([{"source": "tools/#preview-host", "document": page}])
+    assert 'class="ui-view-frame"' not in result
+    assert 'data-title="Host"' in result
+    assert head_script in result and body_script in result
+    assert '<meta charset="utf-8">' not in result and '<title>Host</title>' not in result
+    assert 'href="host.png"' not in result
 
 
 def test_every_word_the_chrome_brings_is_in_eleven_languages():
@@ -10613,28 +10709,38 @@ console.log(JSON.stringify({out,refused:refused(wrong),cut,fit,flag:[...bitsPack
             self.assertEqual(js["back"], {name: case["values"].get(name, 0) for name, _ in case["layout"]})
             self.assertEqual((js["state"], js["save"]), (ui.save_state(case["save"]), case["save"]))            # the same line from both
 
-    def test_a_spell_draws_from_64_128_or_4096_characters(self):
-        """📜 kinds: a spell of 64 stays what it was (a spell written before still reads); 128 adds を ん, katakana and A–Z; 4096 adds JIS
-        kanji. Python and records.js write the same spell and read each other's, a spell of 128 with one character off or two neighbours
+    def test_a_spell_draws_from_four_character_sets(self):
+        """📜 Four alphabets: hiragana, kana, kana and A–Z, and the 128 alphabet plus JIS kanji.
+        Python and records.js write the same spell and read each other's, a spell of 128 with one character off or two neighbours
         swapped is never read, and a long JSON saved as kanji is a fraction of its base64url line."""
         rng = random.Random(20261127)
         kana = re.search(r'const KANA="([^"]+)"', ui.js_source("records.js"))[1]
         full = ui._spell_kinds(4096)
+        kana_only = ui._spell_kinds("kana")
+        self.assertEqual(len(set(kana_only)), 128)
+        self.assertTrue(all("ぁ" <= c <= "ゖ" or "ァ" <= c <= "ヶ" for c in kana_only))
+        self.assertEqual(kana_only[:102], kana[:102])
         self.assertEqual((len(kana), len(set(full)), ui._spell_kinds(64), ui._spell_kinds(128)), (128, 4096, kana[:64], kana))
         self.assertEqual(kana[:64], "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわがぎぐげござじずぜぞだぢづでどばびぶべぼ")   # 64: as it was
         self.assertTrue(kana[64:66] == "をん" and all("ァ" <= c <= "ヶ" or "A" <= c <= "Z" for c in kana[66:]) and not set(kana) & set("ウカキセヘモヤリヲン"))   # no katakana a hiragana looks like
-        self.assertEqual((full[128:136], full[-1]), ("亜唖娃阿哀愛挨姶", "昊"))                 # JIS X 0208 in its own order: level 1, then level 2
+        self.assertEqual(full[:128], kana)
+        kanji = full[128:]
+        self.assertTrue(all("\u4e00" <= c <= "\u9fff" for c in kanji))
+        self.assertEqual((kanji[:8], kanji[-1]), ("亜唖娃阿哀愛挨姶", "昊"))  # JIS X 0208 order: level 1, then level 2
         self.assertTrue(all(len(c.encode("utf-16-le")) == 2 and unicodedata.normalize("NFKC", c) == c for c in full))   # one unit each, and pasting keeps them
-        with self.assertRaisesRegex(ValueError, "kinds is 64, 128 or 4096"):
+        with self.assertRaisesRegex(ValueError, "kinds is 64, kana, 128 or 4096"):
             ui.spell_text(b"", 256)
         layout = [("version", 4), ("level", 7), ("gold", 16), ("hp", 10), ("mp", 10), ("items", 24), ("flags", 25)]
         state = {"version": 1, "level": 12, "gold": 3456, "hp": 87, "mp": 30, "items": 45, "flags": 126991}
         packed = ui.bits_pack(layout, state)
         spells = {kinds: ui.spell_text(packed, kinds) for kinds in (64, 128, 4096)}
         self.assertEqual(spells, {64: "ういむつむ ふあうぐえごあ あかるいび\nあび", 128: "けヨだあに ヨSああぬをみ あびちのを", 4096: "越碍わ擢あ ホみた唖搭"})   # 19, 17, 10
+        spells["kana"] = ui.spell_text(packed, "kana")
+        self.assertEqual(len(re.sub(r"\s", "", spells["kana"])), 17)
+        self.assertLessEqual(set(spells["kana"]) - {" ", "\n"}, set(kana_only))
         for kinds, spell in spells.items():
             self.assertEqual(ui.bits_unpack(layout, ui.spell_bytes(spell, kinds)), state)
-        self.assertEqual([ui.spell_bytes(ui.spell_text(b"", kinds), kinds) for kinds in (64, 128, 4096)], [b"", b"", b""])
+        self.assertEqual([ui.spell_bytes(ui.spell_text(b"", kinds), kinds) for kinds in (64, 128, 4096, "kana")], [b""] * 4)
         letters, chars = spells[128].replace(" ", ""), kana
         wrong = [letters[:i] + other + letters[i + 1:] for i in range(len(letters)) for other in chars if other != letters[i]]   # every one-character slip
         wrong += [letters[:i] + letters[i + 1] + letters[i] + letters[i + 2:] for i in range(len(letters) - 1) if letters[i] != letters[i + 1]]
@@ -10651,8 +10757,13 @@ console.log(JSON.stringify({out,refused:refused(wrong),cut,fit,flag:[...bitsPack
                 ui.spell_bytes(text, kinds)
         values = [None, 0, -1.5, "", "🍠 やくそう \"x\"", [], {}, {"schema": "world-save/1", "level": 12, "bag": ["🍠", "やくそう"] * 40, "flags": {"a": True}}]
         for value in values:
-            for kinds in (64, 128, 4096):
+            for kinds in (64, 128, 4096, "kana"):
                 self.assertEqual(ui.save_state(ui.save_text(value, kinds), kinds), value)
+        self.assertEqual(ui.spell_bytes(ui.save_text({"a": 1}, "kana"), "kana"), b'\2{"a":1}')
+        self.assertEqual(ui.spell_bytes(ui.save_text(values[-1], "kana"), "kana")[0], 3)
+        for mode, tag in ((128, 2), ("kana", 0)):
+            with self.assertRaisesRegex(ValueError, "cut or changed"):
+                ui.save_state(ui.spell_text(bytes([tag]) + b'{"a":1}', mode), mode)
         line, kanji = ui.save_text(values[-1]), ui.save_text(values[-1], 4096)
         self.assertLess(len(re.sub(r"\s", "", kanji)), len(line) // 8)                            # 🈶 deflated, and 12 bits a character against 6
         self.assertEqual(ui.spell_bytes(ui.save_text({"a": 1}, 128), 128), b'\0{"a":1}')          # too short to deflate: kept as it is
@@ -10661,9 +10772,14 @@ console.log(JSON.stringify({out,refused:refused(wrong),cut,fit,flag:[...bitsPack
                 ui.save_state(text, kinds)
         cases = []                                                                # 🎲 random bytes and states through both languages
         for index in range(60):
-            kinds, data = (64, 128, 4096)[index % 3], rng.randbytes(rng.randint(0, 40))
+            kinds, data = (64, 128, 4096, "kana")[index % 4], rng.randbytes(rng.randint(0, 40))
             saved = {"n": [rng.randrange(1 << 40) for _ in range(rng.randint(0, 6))], "t": "じゅもん🍠" * rng.randint(0, 12)}
             cases.append({"kinds": kinds, "bytes": list(data), "spell": ui.spell_text(data, kinds), "state": saved, "save": ui.save_text(saved, kinds)})
+        # A 4096-character-mode save produced before the kana mode was added.
+        existing_save = "く愉娠眼窪 堝碩"
+        self.assertEqual(ui.save_text({"a": 1}, 4096), existing_save)
+        self.assertEqual(ui.save_state(existing_save, 4096), {"a": 1})
+        cases.append({"kinds": 4096, "bytes": list(packed), "spell": spells[4096], "state": {"a": 1}, "save": existing_save})
         wrong = rng.sample(wrong[:-7], 300) + wrong[-7:]                          # Node takes a sample (an argument has a size)
         script = r"""import {saveText,saveState,spellText,spellBytes} from "./js/records.js";
 const cases=JSON.parse(process.argv[2]),wrong=JSON.parse(process.argv[3]),out=[];
@@ -10671,7 +10787,7 @@ for(const c of cases)out.push({spell:spellText(c.bytes,c.kinds),bytes:[...spellB
 const refused=wrong.filter(t=>{try{spellBytes(t,128);return false}catch(e){return e.message==="じゅもんが ちがいます"}}).length;
 let cut=0;for(const [t,kinds] of [[cases[2].save.slice(0,-1),4096],[cases[2].save,128],[spellText([2,123,125],128),128],[spellText([1,9,9,9],128),128],[spellText([],4096),4096]])
  try{await saveState(t,kinds)}catch(e){cut+=/cut or changed/.test(e.message)}
-let fit=0;for(const f of [()=>spellText([],256),()=>spellBytes("あ",32)])try{f()}catch(e){fit+=/kinds is 64, 128 or 4096/.test(e.message)}
+let fit=0;for(const f of [()=>spellText([],256),()=>spellBytes("あ",32)])try{f()}catch(e){fit+=/kinds is 64, kana, 128 or 4096/.test(e.message)}
 const line=saveText({a:1});
 console.log(JSON.stringify({out,refused,cut,fit,sync:[typeof line,saveState(line)],promise:saveText({a:1},64) instanceof Promise}))"""
         got = json.loads(node_js(script, json.dumps(cases, ensure_ascii=False), json.dumps(wrong, ensure_ascii=False)).stdout)
@@ -11521,3 +11637,49 @@ def test_journal_spec_is_checked_and_the_page_brings_its_script():
     page = ui.page_document({"schema": "pswb-page/1", "title": "🧾", "blocks": [dict(_journal_block(), type="journal")]})
     assert "export function bindJournal" in page and ".ui-journal-form{" in page and 'data-ui-journal="lab"' in page
     assert "export function bindJournal" in ui.component_parts("journal", _journal_block())["js"]
+
+
+
+def test_artifact_io_can_disable_page_snapshots_and_declare_native_rows():
+    spell = {"scope": "demo", "keys": ["settings"]}
+    native = {"label": "Base64", "key": "base64", "native": True}
+    own = {"page_formats": [], "open": [{"label": "Clipboard", "key": "clipboard", "native": True}],
+           "save": [native]}
+    page = ui.chrome_rows_script(own)
+    hosted = ui.chrome_hosting({"spell": spell}, page)
+    assert hosted["page_formats"] == [] and hosted["save"] == [native]
+    html = ui.chrome_html(hosted)
+    assert 'data-page-formats=""' in html and "data-save-load" not in html
+    assert not re.findall(r'data-save="[a-z]+"', html)
+    assert 'data-chrome-action="base64" data-chrome-native' in html and 'data-chrome-action="clipboard" data-chrome-native' in html
+    assert "data-spell-config" in html  # settings recovery is still separate
+    spec = ui.chrome_hosting({"page_formats": [], "spell": spell}, views={"image": page, "document": ui.chrome_rows_script({"page_formats": ["markdown"]})})
+    assert spec["views"]["image"]["page_formats"] == [] and spec["views"]["document"]["page_formats"] == ["markdown"]
+    assert re.findall(r'data-save="([a-z]+)"', ui.chrome_html(spec)) == ["markdown"]
+    for bad in (["exe"], ["json", "json"], "json", [False]):
+        with pytest.raises(ValueError, match="page_formats"):
+            ui.chrome_validate({"page_formats": bad})
+    with pytest.raises(ValueError, match="native"):
+        ui.chrome_validate({"save": [{"label": "bad", "key": "bad", "native": False}]})
+
+
+
+def test_grouped_views_reuse_existing_hashes_and_tab_renderer():
+    entries = [{"source": f"tools/#{name}", "document": f"<main>{name}</main>", "title": title}
+               for name, title in (("document", "文書"), ("convert", "変換"), ("image", "画像"), ("gif", "GIF"), ("map", "地図"))]
+    groups = [("document", "convert"), ("image", "gif")]
+    part = ui.component_parts("views", entries, groups=groups)
+    markup = part["html"]
+    assert re.findall(r'data-ui-view-group="([^"]+)" hidden', markup) == ["document", "image"]
+    for group in groups:
+        for name in group:
+            assert markup.count(f'data-ui-nav="{name}"') == 1
+            assert markup.count(f'id="{name}" data-ui-view') == 1
+    assert 'data-ui-nav="map"' not in markup and 'data-ui-view-group="map"' not in markup
+    assert 'data-ui-view-group="home"' not in markup
+    assert markup.index('data-ui-view-group=') < markup.index('id="home"')
+    assert "overflow-x:auto" in part["css"]
+    for bad in ([("document",)], [("document", "unknown")], [("document", "convert"), ("image", "convert")],
+                [("document", "document")], ["document"]):
+        with pytest.raises(ValueError, match="group"):
+            ui.views_html(entries, groups=bad)

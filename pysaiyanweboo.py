@@ -107,10 +107,11 @@ export function bindChoice(root=document){const fields=fresh("choice",root.query
    65,536. pysaiyanweboo's save_text, save_state, spell_text, spell_bytes, bits_pack and bits_unpack are their twins and read what these
    write. Numbers must fit in JavaScript’s safe range. */
 const KANA="あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわがぎぐげござじずぜぞだぢづでどばびぶべぼをんアイエオクケコサシスソタチツテトナニヌネノハヒフホマミムメユヨラルレロワABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const KANA_ONLY_EXTRA="ガギグゲゴザジズゼゾダヂヅデドバビブベボパピプペポヴ";
 let KANJI="";
-/** The characters of a spell of kinds 64, 128 or 4096: KANA's first 64 (hiragana), all of it (を ん, the katakana no hiragana looks like, A–Z), or it and the first 3968 JIS X 0208 kanji in their own (EUC-JP) order — in every Japanese font, and no table to carry. */
-function spellKinds(kinds){if(kinds===64||kinds===128)return KANA.slice(0,kinds);if(kinds!==4096)throw new Error("kinds is 64, 128 or 4096");
- if(!KANJI){const jis=new TextDecoder("euc-jp",{fatal:true});let found="";for(let row=16;row<85;row++)for(let cell=1;cell<95;cell++)try{found+=jis.decode(Uint8Array.of(160+row,160+cell))}catch{}KANJI=found.slice(0,3968)}return KANA+KANJI}
+/** Spell alphabets: hiragana (64), hiragana/katakana ("kana"), hiragana/katakana/A–Z (128), and the 128 alphabet plus JIS kanji (4096). */
+function spellKinds(kinds){if(kinds==="kana")return KANA.slice(0,102)+KANA_ONLY_EXTRA;if(kinds===64||kinds===128)return KANA.slice(0,kinds);if(kinds!==4096)throw new Error("kinds is 64, kana, 128 or 4096");
+ if(!KANJI){const jis=new TextDecoder("euc-jp",{fatal:true});let found="";for(let row=16;row<85;row++)for(let cell=1;cell<95;cell++)try{found+=jis.decode(Uint8Array.of(160+row,160+cell))}catch{}KANJI=found.slice(0,4096-KANA.length)}return KANA+KANJI}
 function crc16(bytes){let c=0xFFFF;for(const b of bytes){c^=b<<8;for(let i=0;i<8;i++)c=(c&0x8000?c<<1^0x1021:c<<1)&0xFFFF}return c}
 function checked(bytes){const c=crc16(bytes),out=new Uint8Array(bytes.length+2);out[0]=c>>8;out[1]=c&255;out.set(bytes,2);return out}
 function unchecked(raw,wrong){if(raw.length<2||crc16(raw.subarray(2))!==(raw[0]<<8|raw[1]))throw new Error(wrong);return raw.subarray(2)}
@@ -120,22 +121,22 @@ function portableNumber(_,value){
 }
 
 async function through(bytes,stream){return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer())}
-/** Portable JSON as one base64url line: a 16-bit check, then its compact UTF-8 JSON. With kinds (64, 128 or 4096) a Promise of a spell instead: 0 and the JSON, or 1 and it deflated when that is shorter. */
+/** Portable JSON as one base64url line: a 16-bit check, then its compact UTF-8 JSON. With kinds (64, kana, 128 or 4096) a Promise of a spell instead: a format/compression byte and the JSON, deflated when shorter. */
 export function saveText(state,kinds){const bytes=()=>{const json=JSON.stringify(state,portableNumber);if(typeof json!=="string")throw new Error("a save must be a JSON value");return new TextEncoder().encode(json)};
- if(kinds)return (async()=>{const raw=bytes(),small=await through(raw,new CompressionStream("deflate")),body=small.length<raw.length?small:raw,out=new Uint8Array(body.length+1);out[0]=body===small?1:0;out.set(body,1);return spellText(out,kinds)})();
+ if(kinds)return (async()=>{const raw=bytes(),small=await through(raw,new CompressionStream("deflate")),body=small.length<raw.length?small:raw,out=new Uint8Array(body.length+1);out[0]=(kinds==="kana"?2:0)+(body===small?1:0);out.set(body,1);return spellText(out,kinds)})();
  let text="";for(const b of checked(bytes()))text+=String.fromCharCode(b);return btoa(text).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
 /** The value saveText (or save_text) wrote, with the same kinds (a Promise then); an Error when the text was cut or changed. Spaces and line breaks in it are ignored. */
 export function saveState(text,kinds){const wrong="the save text is cut or changed",parse=raw=>JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(raw),portableNumber);
- if(kinds)return (async()=>{try{const bytes=spellBytes(text,kinds);if(!bytes.length||bytes[0]>1)throw 0;return parse(bytes[0]?await through(bytes.subarray(1),new DecompressionStream("deflate")):bytes.subarray(1))}catch{throw new Error(wrong)}})();
+ if(kinds)return (async()=>{try{const bytes=spellBytes(text,kinds),tag=kinds==="kana"?2:0;if(!bytes.length||(bytes[0]!==tag&&bytes[0]!==tag+1))throw 0;return parse(bytes[0]===tag+1?await through(bytes.subarray(1),new DecompressionStream("deflate")):bytes.subarray(1))}catch{throw new Error(wrong)}})();
  try{const raw=atob(String(text).replace(/[ \t\r\n]/g,"").replace(/-/g,"+").replace(/_/g,"/"));return parse(unchecked(Uint8Array.from(raw,c=>c.charCodeAt(0)),wrong))}catch{throw new Error(wrong)}}
-/** Bytes (a Uint8Array or an array of 0..255) as a spell of kinds 64 (the default), 128 or 4096, in lines of 5 7 5. 12 bytes are 19, 17 or 10 characters. */
-export function spellText(data,kinds=64){const chars=spellKinds(kinds),width=Math.log2(kinds),bytes=Uint8Array.from(data),byte=b=>b.toString(2).padStart(8,"0");let bits="";
+/** Bytes (a Uint8Array or an array of 0..255) as a spell of kinds 64 (default), kana, 128 or 4096, in lines of 5 7 5. 12 bytes are 19, 17, 17 or 10 characters. */
+export function spellText(data,kinds=64){const chars=spellKinds(kinds),width=Math.log2(chars.length),bytes=Uint8Array.from(data),byte=b=>b.toString(2).padStart(8,"0");let bits="";
  if(kinds===64)for(const b of checked(bytes))bits+=byte(b);                                                  // 64: the check, the bytes
  else{for(const b of bytes)bits+=byte(b);bits+=crc16(bytes).toString(2).padStart(16,"0")+"1"}                // 128, 4096: the bytes, the check, a 1 (so their end is known)
  bits+="0".repeat((width-bits.length%width)%width);let text="";for(let i=0;i<bits.length;i+=width)text+=chars[parseInt(bits.slice(i,i+width),2)];const lines=[];
  for(let i=0;i<text.length;i+=17)lines.push([text.slice(i,i+5),text.slice(i+5,i+12),text.slice(i+12,i+17)].filter(Boolean).join(" "));return lines.join("\n")}
 /** The bytes spellText (or spell_text) wrote with the same kinds, as a Uint8Array; spaces and line breaks are ignored, and in a spell of 64 katakana reads as hiragana. A spell that is not one throws Error("じゅもんが ちがいます"). */
-export function spellBytes(text,kinds=64){const wrong="じゅもんが ちがいます",chars=spellKinds(kinds),width=Math.log2(kinds),at=new Map([...chars].map((c,i)=>[c,i]));let bits="";
+export function spellBytes(text,kinds=64){const wrong="じゅもんが ちがいます",chars=spellKinds(kinds),width=Math.log2(chars.length),at=new Map([...chars].map((c,i)=>[c,i]));let bits="";
  for(let c of String(text)){if(" \t\r\n　".includes(c))continue;if(kinds===64&&c>="ァ"&&c<="ヶ")c=String.fromCharCode(c.charCodeAt(0)-96);if(!at.has(c))throw new Error(wrong);bits+=at.get(c).toString(2).padStart(width,"0")}
  const bytes=n=>Uint8Array.from({length:n},(_,i)=>parseInt(bits.slice(i*8,i*8+8),2));
  if(kinds===64){const n=bits.length>>3;if(!bits.length||bits.length-n*8>=6||bits.slice(n*8).includes("1"))throw new Error(wrong);return unchecked(bytes(n),wrong)}
@@ -1144,8 +1145,8 @@ body[data-ui-theme="github-like"] .ui-tag{
 }
 }
 """,
-    "themes/terminal.css": r"""/* terminal: glyphs for the token-only terminal palette in tokens.css (# titles, [tags], > buttons, dark output). */
-@layer theme{body[data-ui-theme="terminal"] .ui-title::before{content:"# ";color:var(--ui-accent)}body[data-ui-theme="terminal"] .ui-tag:not(.ui-pass,.ui-fail)::before{content:"["}body[data-ui-theme="terminal"] .ui-tag:not(.ui-pass,.ui-fail)::after{content:"]"}body[data-ui-theme="terminal"] .ui-button::before{content:"> ";color:var(--ui-accent)}body[data-ui-theme="terminal"] .ui-button:hover{border-color:var(--ui-accent)}body[data-ui-theme="terminal"] .ui-output{background:#05080a;color:var(--ui-fg);border:1px solid var(--ui-border);border-radius:0}body[data-ui-theme="terminal"] .ui-panel,body[data-ui-theme="terminal"] .ui-card{box-shadow:none}}""",
+    "themes/terminal.css": r"""/* terminal: glyphs for the token-only terminal palette in tokens.css (# titles, [tags], dark output). */
+@layer theme{body[data-ui-theme="terminal"] .ui-title::before{content:"# ";color:var(--ui-accent)}body[data-ui-theme="terminal"] .ui-tag:not(.ui-pass,.ui-fail)::before{content:"["}body[data-ui-theme="terminal"] .ui-tag:not(.ui-pass,.ui-fail)::after{content:"]"}body[data-ui-theme="terminal"] .ui-button:hover{border-color:var(--ui-accent)}body[data-ui-theme="terminal"] .ui-output{background:#05080a;color:var(--ui-fg);border:1px solid var(--ui-border);border-radius:0}body[data-ui-theme="terminal"] .ui-panel,body[data-ui-theme="terminal"] .ui-card{box-shadow:none}}""",
     "themes/modern.css": r"""@layer theme{body[data-ui-theme="modern"]{color-scheme:dark;--ui-danger:#f85149}body[data-ui-theme="modern"] .ui-title::before,body[data-ui-theme="modern"] .ui-card>h2::before{content:"> ";color:var(--ui-accent)}body[data-ui-theme="modern"] .ui-panel,body[data-ui-theme="modern"] .ui-card{background:var(--ui-panel);box-shadow:4px 4px 0 rgba(88,166,255,.16)}body[data-ui-theme="modern"] .ui-tag:not(.ui-pass,.ui-fail)::before{content:"#";color:var(--ui-accent)}}""",
 }
 _CSS["records.css"] = ("@layer components{.ui-records table.ui-table{margin:8px 0}.ui-records .ui-table th,.ui-records .ui-table td{border:thin solid var(--ui-border);padding:8px}"
@@ -3065,8 +3066,8 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     if '<div class="ui-door-foot">' in page:
         return page
     site = {} if site is None else site
-    if not isinstance(site, dict) or set(site) - {"home", "tools", "items", "words", "door", "here", "foot", "spell"} or ("here" in site and "door" not in site):
-        raise ValueError("site has home, tools, items, words, door (and here, one of its hrefs) foot and spell")
+    if not isinstance(site, dict) or set(site) - {"home", "tools", "items", "words", "door", "here", "foot", "spell", "page_formats", "artifact_spell"} or ("here" in site and "door" not in site):
+        raise ValueError("site has home, tools, items, words, door (and here, one of its hrefs) foot, spell, page_formats and artifact_spell")
     least = 0 if "door" in site else 1
     if not isinstance(links, list) or not least <= len(links) <= 8 or any(not isinstance(l, dict) or set(l) != {"label", "href"} for l in links):
         raise ValueError(f"links lists {least} to 8 {{label, href}}")
@@ -3083,7 +3084,7 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     items = site.get("items", [{"text": f"{mark} {words}"[:120]} for mark, words, _ in places])
     spec = {"lang": lang, **({"home": home} if home else {}),
             "tools": {**{mark: {"label": words, "href": href} for mark, words, href in places[1:]}, **site.get("tools", {})},
-            "words": site.get("words", {}), "spell": site.get("spell"), "board": {"title": title, "items": (lines + list(items))[:12]}}
+            "words": site.get("words", {}), "spell": site.get("spell"), **{k: site[k] for k in ("page_formats", "artifact_spell") if k in site}, "board": {"title": title, "items": (lines + list(items))[:12]}}
     face, head = component_parts("gaze-avatar", label=_CHROME_WORDS["blink"][0]), component_parts("chrome", chrome_hosting(spec, page, views))
     face["html"] = face["html"].replace(' aria-label="', ' data-t="blink" aria-label="', 1)
     tools_nav = '<nav class="ui-world-tools">'
@@ -4704,9 +4705,9 @@ def _load_portable_save(raw: bytes) -> Any:
                       parse_constant=lambda token: number(token, float))
 
 
-def save_text(state: Any, kinds: int | None = None) -> str:
+def save_text(state: Any, kinds: int | str | None = None) -> str:
     """📦 Portable JSON as one base64url line to copy or keep in a file: a 16-bit check, then its compact UTF-8 JSON. With ``kinds``
-    (64, 128 or 4096) a spell instead (``spell_text``): 0 and the JSON, or 1 and it deflated when that is shorter — as kanji (4096) a
+    (64, "kana", 128 or 4096) a spell instead (``spell_text``): a format/compression byte and the JSON, deflated when shorter — as all (4096) a
     long JSON is a fraction of the line's characters, to paste into notes or let the browser remember. ``save_state`` (and records.js's
     ``saveState``) read it back. So a page can go on where it stopped on another device or after its storage is gone. Use strings for
     exact numbers outside JavaScript’s safe range."""
@@ -4714,19 +4715,21 @@ def save_text(state: Any, kinds: int | None = None) -> str:
     _load_portable_save(raw)
     if kinds:
         small = zlib.compress(raw, 9)
-        return spell_text(b"\1" + small if len(small) < len(raw) else b"\0" + raw, kinds)
+        tag = 2 if kinds == "kana" else 0
+        return spell_text(bytes((tag + 1,)) + small if len(small) < len(raw) else bytes((tag,)) + raw, kinds)
     return base64.urlsafe_b64encode(binascii.crc_hqx(raw, 0xFFFF).to_bytes(2, "big") + raw).decode("ascii").rstrip("=")
 
 
-def save_state(text: str, kinds: int | None = None) -> Any:
+def save_state(text: str, kinds: int | str | None = None) -> Any:
     """📦 The value ``save_text`` (or records.js's ``saveText``) wrote with the same ``kinds``; ValueError when the text was cut or
     changed. Spaces and line breaks in it are ignored."""
     try:
         if kinds:
             data = spell_bytes(text, kinds)
-            if data[:1] not in (b"\0", b"\1"):
+            tag = 2 if kinds == "kana" else 0
+            if not data or data[0] not in (tag, tag + 1):
                 raise ValueError
-            return _load_portable_save((zlib.decompress(data[1:]) if data[0] else data[1:]).decode("utf-8"))
+            return _load_portable_save((zlib.decompress(data[1:]) if data[0] == tag + 1 else data[1:]).decode("utf-8"))
         line = re.sub(r"[ \t\r\n]", "", text)
         raw = base64.b64decode(line + "=" * (-len(line) % 4), altchars=b"-_", validate=True)
         if len(raw) < 2 or binascii.crc_hqx(raw[2:], 0xFFFF) != int.from_bytes(raw[:2], "big"):
@@ -4736,37 +4739,40 @@ def save_state(text: str, kinds: int | None = None) -> Any:
         raise ValueError("the save text is cut or changed") from exc
 
 
-def _spell_kinds(kinds: int) -> str:
-    """The characters of a spell of ``kinds`` 64, 128 or 4096, each kind holding the one before: records.js's KANA (its first 64 are
-    hiragana; then を ん, the katakana no hiragana looks like, and A–Z), then the first 3968 JIS X 0208 kanji in their own (EUC-JP)
-    order — in every Japanese font, and no table to carry."""
+def _spell_kinds(kinds: int | str) -> str:
+    """Use the records.js kana alphabets. The 4096 mode adds JIS kanji to the 128 alphabet."""
     kana = re.search(r'const KANA="([^"]{128})"', _JS["records.js"])[1]
+    if kinds == "kana":
+        extra = re.search(r'const KANA_ONLY_EXTRA="([^"]{26})"', _JS["records.js"])[1]
+        return kana[:102] + extra
     if kinds in (64, 128):
         return kana[:kinds]
     if kinds != 4096:
-        raise ValueError("kinds is 64, 128 or 4096")
-    return kana + "".join(bytes((160 + row, 160 + cell)).decode("euc_jp", "ignore") for row in range(16, 85) for cell in range(1, 95))[:3968]
+        raise ValueError("kinds is 64, kana, 128 or 4096")
+    return kana + "".join(bytes((160 + row, 160 + cell)).decode("euc_jp", "ignore") for row in range(16, 85) for cell in range(1, 95))[:4096 - len(kana)]
 
 
-def spell_text(data: bytes, kinds: int = 64) -> str:
-    """📜 ``data`` as a spell (ふっかつのじゅもん) in lines of 5 7 5. ``kinds`` is how many characters it draws from: 64 (hiragana, 6
-    bits each: to write down and type back), 128 (with を ん, katakana and A–Z: 7 bits) or 4096 (with JIS kanji, 12 bits: half the
-    characters of base64 — to paste, not to type); 12 bytes are 19, 17 or 10 characters. A spell of 64 is a 16-bit check and the
-    bytes; one of 128 or 4096 is the bytes, the check and a 1 (so their end is known). The check is CRC-16/CCITT-FALSE: in a spell of
+def spell_text(data: bytes, kinds: int | str = 64) -> str:
+    """📜 ``data`` as a spell (ふっかつのじゅもん) in lines of 5 7 5. ``kinds`` selects 64 (hiragana, 6 bits),
+    "kana" (hiragana and katakana, 7 bits), 128 (kana and A–Z, 7 bits) or 4096 (the 128 alphabet plus JIS kanji, 12 bits).
+    12 bytes are 19, 17, 17 or 10 characters. A spell of 64 is a 16-bit check and the bytes;
+    the other modes use the bytes, the check and a 1 (so their end is known). The check is CRC-16/CCITT-FALSE: in a spell of
     64 or 128, one wrong character or two swapped neighbours never pass; any other change passes once in 65,536. records.js's
     ``spellText`` is the twin; ``spell_bytes`` reads it back and ``bits_pack`` makes the bytes."""
-    chars, width, data = _spell_kinds(kinds), kinds.bit_length() - 1, bytes(data)
+    chars, data = _spell_kinds(kinds), bytes(data)
+    width = len(chars).bit_length() - 1
     check = binascii.crc_hqx(data, 0xFFFF).to_bytes(2, "big")
     bits = "".join(f"{byte:08b}" for byte in (check + data if kinds == 64 else data + check)) + ("" if kinds == 64 else "1")
     text = "".join(chars[int(bits[i:i + width].ljust(width, "0"), 2)] for i in range(0, len(bits), width))
     return "\n".join(" ".join(filter(None, (text[i:i + 5], text[i + 5:i + 12], text[i + 12:i + 17]))) for i in range(0, len(text), 17))
 
 
-def spell_bytes(text: str, kinds: int = 64) -> bytes:
+def spell_bytes(text: str, kinds: int | str = 64) -> bytes:
     """📜 The bytes ``spell_text`` (or records.js's ``spellText``) wrote with the same ``kinds``. Spaces and line breaks are ignored,
     and in a spell of 64 katakana reads as hiragana; a spell that is not one (a character off, two swapped, one missing) is
     ValueError("じゅもんが ちがいます")."""
-    chars, width = _spell_kinds(kinds), kinds.bit_length() - 1
+    chars = _spell_kinds(kinds)
+    width = len(chars).bit_length() - 1
     at = {char: f"{index:0{width}b}" for index, char in enumerate(chars)}
     letters = [chr(ord(c) - 96) if kinds == 64 and "ァ" <= c <= "ヶ" else c for c in text if c not in " \t\r\n\u3000"]
     bits = "".join(at.get(c, "x") for c in letters)
@@ -6080,13 +6086,14 @@ def source_link(input_id: str, *, link_id: str = "source-open", label: str = "�
             f'{escape(label)}</a>')
 
 
-def view_tabs(views: tuple[tuple[str, str], ...]) -> str:
+def view_tabs(views: tuple[tuple[str, str], ...], *, grouped: bool = False) -> str:
     """🗂️ Escaped tabs for views.js: pair with ``<section id="name" data-ui-view>`` panels (the first, or ``#home``, shows by default);
     the open view's tab is marked ``aria-current``."""
     names = [_element_id(name) for name, _ in views]
     if not names or len(set(names)) != len(names):
         raise ValueError("views require unique names")
-    return '<nav aria-label="Views">' + ' '.join(
+    attrs = f' class="ui-view-tabs" data-ui-view-group="{escape(names[0], quote=True)}" hidden' if grouped else ""
+    return f'<nav aria-label="Views"{attrs}>' + ' '.join(
         f'<a class="ui-button" href="#{escape(name)}" data-ui-nav="{escape(name)}">{escape(label)}</a>'
         for name, label in views) + '</nav>'
 
@@ -8014,6 +8021,8 @@ def toolbar_html(groups: Any, *, label: str = "道具", id: str | None = None, c
                 attrs = f'data-acts="{acts}" data-words="{escape(words, quote=True)}" ' + attrs
             if c["close"]:
                 attrs = "data-close " + attrs
+        if id is not None:
+            attrs += f' id="{escape(id, quote=True)}-{c["act"]}"'
         return f'<button type="button" {attrs}>{escape(c["face"])}</button>'
 
     klass = "ui-toolbar-row" + (f" {row_class}" if row_class else "")
@@ -8219,7 +8228,10 @@ COMPONENTS: dict[str, dict[str, Any]] = {
 _COMPONENT_CSS = {"showcase_css": lambda *a: showcase_css(showcase_validate(a[0])),
                   "front_css": lambda *a: front_css(), "gaze_avatar_css": lambda: GAZE_AVATAR_CSS, "tabs_css": lambda *a, **k: tabs_css(), "study_css": lambda *a, **k: study_css(),
                   "views_css": lambda *a, **k: ".ui-view-index{display:grid;gap:8px;padding:0;list-style:none}"
-                                               ".ui-view-frame{display:block;width:100%;height:calc(100dvh - 72px);border:0}"}
+                                               ".ui-view-frame{display:block;width:100%;height:calc(100dvh - 72px);border:0}"
+                                               ".ui-view-tabs{display:flex;gap:8px;align-items:center;overflow-x:auto;max-width:100%;padding:8px}"
+                                               ".ui-view-tabs[hidden]{display:none}.ui-view-tabs a{flex:none;white-space:nowrap;min-height:44px}"
+                                               ".ui-view-tabs a[aria-current=page]{font-weight:bold;outline:2px solid currentColor;outline-offset:-2px}"}
 
 
 def component_parts(name: str, /, *args: Any, module_base: str | None = None, **kwargs: Any) -> dict[str, str]:
@@ -10776,19 +10788,22 @@ def _chrome_rows(rows: Any, name: str, limit: int = 16, least: int = 1) -> list[
     choice, as 🌐 and 🎨 are: a pull-down of 2..16 ``{label, value}``; picking one sends ``detail.key`` and ``detail.value``, and the
     page shows what is in effect by setting the pull-down's value: ``[data-chrome-choice=key]``)."""
     if (not isinstance(rows, list) or not least <= len(rows) <= limit
-            or any(not isinstance(r, dict) or set(r) not in ({"label", "href"}, {"label", "key"}, {"label", "key", "options"}) for r in rows)):
+            or any(not isinstance(r, dict) or set(r) not in ({"label", "href"}, {"label", "key"}, {"label", "key", "options"}, {"label", "key", "native"}) for r in rows)):
         raise ValueError(f"{name} lists {least}..{limit} {{label, href}}, {{label, key}} or {{label, key, options}}")
     built = []
     for r in rows:
         if "key" in r and (not isinstance(r["key"], str) or not _CHROME_TOKEN.fullmatch(r["key"])):
             raise ValueError(f"{name}: a key is a short lowercase token")
+        if "native" in r and r["native"] is not True:
+            raise ValueError(f"{name}: native must be true for an artifact action")
         options = r.get("options")
         if options is not None and (not isinstance(options, list) or not 2 <= len(options) <= 16 or any(
                 not isinstance(o, dict) or set(o) != {"label", "value"} or not isinstance(o["value"], str) or not _CHROME_TOKEN.fullmatch(o["value"]) for o in options)
                 or len({o["value"] for o in options}) != len(options)):
             raise ValueError(f"{name}: options are 2..16 {{label, value}}, each value a different short lowercase token")
         built.append({"label": _chrome_text(r["label"], "label", 40), **({"href": _chrome_href(r["href"])} if "href" in r else {"key": r["key"]}),
-                      **({"options": [{"label": _chrome_text(o["label"], "label", 40), "value": o["value"]} for o in options]} if options else {})})
+                      **({"options": [{"label": _chrome_text(o["label"], "label", 40), "value": o["value"]} for o in options]} if options else {}),
+                      **({"native": True} if r.get("native") else {})})
     return built
 
 
@@ -10807,25 +10822,29 @@ def _chrome_rows_html(rows: list[dict[str, Any]]) -> str:
     rows = [r for r in rows if "options" not in r]
     return choices + (('<ul class="ui-world-rows">' + "".join(
         f'<li><a href="{escape(r["href"], quote=True)}">{escape(r["label"])}</a></li>' if "href" in r
-        else f'<li><a href="#" role="button" data-chrome-action="{r["key"]}">{escape(r["label"])}</a></li>' for r in rows) + '</ul>') if rows else "")
+        else f'<li><a href="#" role="button" data-chrome-action="{r["key"]}"{(" data-chrome-native" if r.get("native") else "")}>{escape(r["label"])}</a></li>' for r in rows) + '</ul>') if rows else "")
 
 
 def _chrome_tools(tools_in: Any) -> dict[str, dict[str, Any]]:
     """Up to 8 emoji of a page's own, key → one feature: ``href`` (the button is a link), ``links`` (a panel of up to 16 rows,
     ``_chrome_rows``: links, or actions the page answers, such as the formats a 💾 saves), ``body`` (a panel of words) or ``chat``
-    (💬 a conversation in the shared sheet, ``sheet_html``'s dialog: ``chat_html``'s ``placeholder``, ``chips``, ``status``, ``ready`` and ``python``;
+    (💬 a conversation in the shared sheet, ``sheet_html``'s dialog: ``chat_html``'s ``placeholder``, ``chips``, ``status``, ``ready``, ``python``, ``keep`` and optional ``chat_id``;
     one per chrome. A modal sheet on a phone; from 960px it stays open beside the page while you work there. The page answers:
-    ``pswbChat.bindChat(document, {respond})``, and its address is its box's id, ``#<chrome id>-chat``: a link to it opens it); ``label``,
+    ``pswbChat.bindChat(document, {respond})``, and its address is its box's id, ``#<chrome id>-chat`` by default: a link to it opens it); ``label``,
     ``label_en``, ``labels`` (other languages) and ``slot`` (head | side)."""
     if not isinstance(tools_in, dict) or len(tools_in) > 8:
         raise ValueError("tools maps up to 8 emoji to a feature")
     tools: dict[str, dict[str, Any]] = {}
-    plain = [t.replace("\ufe0e", "").replace("\ufe0f", "") for t in _CHROME_TAKEN]
+    plain = {emoji_key(t) for t in _CHROME_TAKEN}
     for emoji, tool in tools_in.items():
         if not isinstance(emoji, str) or not 1 <= len(emoji) <= 16 or any(c.isascii() for c in emoji):
             raise ValueError("emoji must be 1..16 non-ASCII characters")
-        if emoji.replace("\ufe0e", "").replace("\ufe0f", "") in plain or emoji in tools:
+        identity = emoji_key(emoji)
+        if not identity:
+            raise ValueError("emoji identity is empty")
+        if identity in plain:
             raise ValueError(f"{emoji} is already used by the page itself; tools take other emoji")
+        plain.add(identity)
         kinds = ("href", "links", "body", "chat")
         if not isinstance(tool, dict) or set(tool) - {"label", "label_en", "labels", "slot", *kinds} or sum(k in tool for k in kinds) != 1:
             raise ValueError("a tool has label, label_en, labels, slot and exactly one of href, links, body, chat")
@@ -10843,15 +10862,19 @@ def _chrome_tools(tools_in: Any) -> dict[str, dict[str, Any]]:
             built["links"] = _chrome_rows(tool["links"], "tool links")
         elif "chat" in tool:
             chat = tool["chat"]
-            if not isinstance(chat, dict) or set(chat) - {"placeholder", "chips", "status", "ready", "python"} or any("chat" in other for other in tools.values()):
-                raise ValueError("a chrome has one chat, with placeholder, chips, status, ready and python")
+            if not isinstance(chat, dict) or set(chat) - {"placeholder", "chips", "status", "ready", "python", "keep", "chat_id"} or any("chat" in other for other in tools.values()):
+                raise ValueError("a chrome has one chat, with placeholder, chips, status, ready, python, keep and chat_id")
             chips = chat.get("chips", [])
             if not isinstance(chips, list) or len(chips) > 8 or not isinstance(chat.get("ready", True), bool):
                 raise ValueError("a chat has up to 8 chips, and ready is true or false")
+            if type(chat.get("keep", False)) is not bool:
+                raise ValueError("a chat's keep is true or false")
             built["chat"] = {"placeholder": _chrome_text(chat.get("placeholder", emoji), "placeholder", 80), "ready": chat.get("ready", True),
                              "chips": [chip if isinstance(chip, str) else tuple(chip) for chip in chips],
                              **({"status": _chrome_text(chat["status"], "status", 120)} if chat.get("status") else {}),
-                             **({"python": _chat_python(chat["python"])} if chat.get("python") is not None else {})}
+                             **({"python": _chat_python(chat["python"])} if chat.get("python") is not None else {}),
+                             **({"keep": True} if chat.get("keep") else {}),
+                             **({"chat_id": _element_id(chat["chat_id"])} if "chat_id" in chat else {})}
             chat_html(**built["chat"])                                 # 💬 a chip's own checks
         else:
             built["body"] = _chrome_text(tool["body"], "body", 400)
@@ -10865,7 +10888,8 @@ def _chrome_tool(emoji: str, tool: dict[str, Any], chrome_id: str = "tools") -> 
         words = {"ja": tool["label"], "en": tool["label_en"], **tool.get("labels", {})}
         name = escape(tool["label"]) if set(words.values()) == {tool["label"]} else (
             f'<span data-texts="{escape(json.dumps(words, ensure_ascii=False, separators=(",", ":")), quote=True)}">{escape(tool["label"])}</span>')
-        return _chrome_menu("chat", escape(emoji), attrs, _sheet_dialog(chat_html(chat_id=f"{chrome_id}-chat", **tool["chat"]), f"{chrome_id}-chat-sheet",
+        chat = {"chat_id": f"{chrome_id}-chat", **tool["chat"]}
+        return _chrome_menu("chat", escape(emoji), attrs, _sheet_dialog(chat_html(**chat), f'{chat["chat_id"]}-sheet',
                                                                         f"{escape(emoji)} {name}", f'data-chat-shut {_chrome_said("close")}'))
     if "href" in tool:
         return f'<a class="ui-world-tool" href="{escape(tool["href"], quote=True)}" {attrs}>{escape(emoji)}</a>'
@@ -10874,6 +10898,47 @@ def _chrome_tool(emoji: str, tool: dict[str, Any], chrome_id: str = "tools") -> 
     else:
         panel = f'<p>{escape(tool["body"])}</p>'
     return _chrome_menu("tool", escape(emoji), attrs, panel)
+
+
+_PAGE_FORMATS = ("markdown", "html", "json")
+
+
+def _chrome_page_formats(value: Any) -> list[str]:
+    """Explicit page snapshots, separate from the artifact's native formats."""
+    if (not isinstance(value, list) or any(not isinstance(key, str) or key not in _PAGE_FORMATS for key in value)
+            or len(set(value)) != len(value)):
+        raise ValueError("page_formats lists distinct markdown, html, json formats")
+    return list(value)
+
+
+def _chrome_spell_spec(spell: Any) -> dict[str, Any] | None:
+    if spell is not None:
+        if (not isinstance(spell, dict) or set(spell) != {"scope", "keys"}
+                or not isinstance(spell["scope"], str) or not _CHROME_TOKEN.fullmatch(spell["scope"])
+                or not isinstance(spell["keys"], (list, tuple)) or not 1 <= len(spell["keys"]) <= 256
+                or any(not isinstance(key, str) or not key or len(key) > 256 for key in spell["keys"])
+                or len(set(spell["keys"])) != len(spell["keys"])):
+            raise ValueError("spell requires a scope token and 1..256 distinct storage keys")
+    return spell
+
+
+def _chrome_spell_scopes(site: Any, artifacts: Sequence[Any]) -> None:
+    """A scope denotes one state owner. Repeating the exact artifact contract is deliberate sharing."""
+    owners: dict[str, set[str]] = {}
+    claimed: dict[str, str] = {}
+    if site:
+        owners[site["scope"]] = set(site["keys"])
+        claimed.update((key, site["scope"]) for key in site["keys"])
+    for artifact in artifacts:
+        if artifact is None:
+            continue
+        scope, keys = artifact["scope"], set(artifact["keys"])
+        if (site and scope == site["scope"]) or (scope in owners and owners[scope] != keys):
+            raise ValueError("spell scope must have exactly one state owner and key set")
+        if any(key in claimed and claimed[key] != scope for key in keys):
+            raise ValueError("spell storage keys overlap across scopes")
+        owners[scope] = keys
+        claimed.update((key, scope) for key in keys)
 
 
 def chrome_validate(spec: Any = None) -> dict[str, Any]:
@@ -10902,15 +10967,21 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
     in 📂 and any other control so marked (a save link, a download button) in 💾, while that page or view shows, and the page's own
     control is put out of sight. The row works the page's control (the chosen files are given to its input; the save control is
     pressed), so the page's script does not change, and without a header the page keeps its controls
-    ``spell``   opt-in ``{"scope": "project-id", "keys": ["one-exact-key", …]}``; only these keys are exported and restored.
+    ``open``    native input actions, such as a camera or clipboard; file inputs can still declare data-chrome-io.
+    ``page_formats`` selects generic page snapshots (markdown, html, json); [] means only declared artifact formats.
+                A view may override this list. The site's settings spell is independent; page-derived rows in artifact mode
+                do not include it. A ``{label, key, native: True}`` row dispatches directly with title/saved, no DOM serialization.
+    ``spell``   opt-in site settings recovery in ⚙️; only its registered keys are restored.
+    ``artifact_spell``   the same {scope, keys} contract, offered in 💾 and 📂 of this page or view, never mixed into other formats.
+                Different scopes must have disjoint keys; the same artifact scope and key set may be shared intentionally.
     ``replaces`` ``"#id,#id"``: the page's own controls these rows stand in for, hidden once the script runs (without it they stay)
     ``views``   ``{name: {"settings", "screen", "replaces", "words"}}`` (up to 32): the rows of each view of a screen (a panel, a framed
                 app), in ⚙️ and ⋯ while that view shows; the screen tells the chrome which (``ui-chrome-view``), and a view's keys go
                 to it. ``chrome_rows_of(page)`` reads what a page declares; ``chrome_hosting`` joins it in
     """
     spec = {} if spec is None else spec
-    if not isinstance(spec, dict) or set(spec) - {"id", "lang", "words", "board", "home", "places", "tools", "settings", "screen", "save", "replaces", "views", "spell"}:
-        raise ValueError("a chrome has id, lang, words, board, home, places, tools, settings, screen, save, replaces, views and spell")
+    if not isinstance(spec, dict) or set(spec) - {"id", "lang", "words", "board", "home", "places", "tools", "settings", "screen", "open", "save", "page_formats", "replaces", "views", "spell", "artifact_spell"}:
+        raise ValueError("a chrome has id, lang, words, board, home, places, tools, settings, screen, open, save, page_formats, replaces, views, spell and artifact_spell")
     codes = [code for code, _ in CHROME_LANGS]
     if spec.get("lang", "ja") not in codes:
         raise ValueError(f"lang is one of {', '.join(codes)}")
@@ -10936,19 +11007,20 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
     chrome_id = spec.get("id", "tools")
     if not isinstance(chrome_id, str) or not _CHROME_TOKEN.fullmatch(chrome_id):
         raise ValueError(f"chrome id must be a lowercase token: {chrome_id!r}")
-    spell = spec.get("spell")
-    if spell is not None:
-        if (not isinstance(spell, dict) or set(spell) != {"scope", "keys"}
-                or not isinstance(spell["scope"], str) or not _CHROME_TOKEN.fullmatch(spell["scope"])
-                or not isinstance(spell["keys"], (list, tuple)) or not 1 <= len(spell["keys"]) <= 256
-                or any(not isinstance(key, str) or not key or len(key) > 256 for key in spell["keys"])
-                or len(set(spell["keys"])) != len(spell["keys"])):
-            raise ValueError("spell requires a scope token and 1..256 distinct storage keys")
+    spell = _chrome_spell_spec(spec.get("spell"))
+    artifact_spell = _chrome_spell_spec(spec.get("artifact_spell"))
+    _chrome_spell_scopes(spell, [artifact_spell, *(v.get("artifact_spell") for v in views.values())])
+    tools = _chrome_tools(spec.get("tools", {}))
+    if any(tool.get("chat", {}).get("chat_id") == f"{chrome_id}-chrome" for tool in tools.values()):
+        raise ValueError("chat_id duplicates the chrome element id")
     return {"id": chrome_id, "spell": spell, "lang": spec.get("lang", "ja"), "words": words, "board": board, "home": None if spec.get("home") is None else _chrome_href(spec["home"]),
             "places": [{"label": _chrome_text(p["label"], "label", 40), "href": _chrome_href(p["href"])} for p in places],
-            "tools": _chrome_tools(spec.get("tools", {})),
+            "tools": tools,
             "settings": _chrome_rows(spec.get("settings", []), "settings", 8, 0), "screen": _chrome_rows(spec.get("screen", []), "screen", 8, 0),
+            "open": _chrome_rows(spec.get("open", []), "open", 16, 0),
             "save": _chrome_rows(spec.get("save", []), "save", 16, 0),
+            "page_formats": _chrome_page_formats(spec.get("page_formats", list(_PAGE_FORMATS))),
+            "artifact_spell": artifact_spell,
             "replaces": _chrome_replaces(spec.get("replaces", "")), "views": views}
 
 
@@ -10969,12 +11041,15 @@ def _chrome_replaces(value: Any) -> str:
 def _chrome_view(rows: Any, name: str, tools: bool = True) -> dict[str, Any]:
     """What a page asks a host's header to show for it: ``tools`` (a page's own; a view has none), ``settings`` and ``screen`` rows,
     ``save`` rows (formats of its own in 💾), ``replaces`` and ``words``."""
-    keys = {"settings", "screen", "save", "replaces", "words", *(("tools",) if tools else ())}
+    keys = {"settings", "screen", "open", "save", "page_formats", "artifact_spell", "replaces", "words", *(("tools",) if tools else ())}
     if not isinstance(rows, dict) or set(rows) - keys:
         raise ValueError(f"{name} has {', '.join(sorted(keys))}")
     return {**({"tools": _chrome_tools(rows.get("tools", {}))} if tools else {}),
             "settings": _chrome_rows(rows.get("settings", []), "settings", 8, 0), "screen": _chrome_rows(rows.get("screen", []), "screen", 8, 0),
+            "open": _chrome_rows(rows.get("open", []), "open", 16, 0),
             "save": _chrome_rows(rows.get("save", []), "save", 16, 0),
+            **({"page_formats": _chrome_page_formats(rows["page_formats"])} if "page_formats" in rows else {}),
+            **({"artifact_spell": _chrome_spell_spec(rows["artifact_spell"])} if "artifact_spell" in rows else {}),
             "replaces": _chrome_replaces(rows.get("replaces", "")), "words": _chrome_words(rows.get("words", {}))}
 
 
@@ -11053,24 +11128,24 @@ def _chrome_save_links(tools: dict[str, Any]) -> list[dict[str, Any]]:
     return list(tools.get("💾", {}).get("links", []))
 
 
-def _chrome_save_html(rows: list[dict[str, Any]], spell: Any) -> str:
+def _chrome_save_html(rows: list[dict[str, Any]], spell: Any, available: set[str]) -> str:
     """💾 This page as a file, on every page: 📝 Markdown (what is shown), 🌐 HTML (the page itself) and 🧾 JSON (what is shown and
     what the page keeps in this browser, the registered keys of ``spell``), then the page's own formats. A site with a ``spell``
     also gets the spell written into the Markdown and JSON (📂 takes that JSON back: ``_chrome_open_html``). Nothing is sent anywhere."""
     own = {row.get("key") for row in rows}
     formats = "".join(f'<li><a href="#" role="button" data-save="{key}">{label}</a></li>'
-                      for key, label in (("markdown", "📝 Markdown"), ("html", "🌐 HTML"), ("json", "🧾 JSON")) if key not in own)
+                      for key, label in (("markdown", "📝 Markdown"), ("html", "🌐 HTML"), ("json", "🧾 JSON")) if key in available and key not in own)
     return (f'<ul class="ui-world-rows" data-save-rows>{formats}</ul>{_chrome_rows_html(rows)}'
             '<output data-save-said aria-live="polite"></output>')
 
 
-def _chrome_open_html(spell: Any, own_json: bool) -> str:
+def _chrome_open_html(spell: Any, own_json: bool, rows: list[dict[str, Any]]) -> str:
     """📂 What this page takes in, the other way from 💾: a saved 🧾 JSON back (a site with a ``spell``, unless the page saves a
     ``json`` of its own), then the page's own file inputs, which the script lists here (``data-chrome-io``). The menu shows only
     while it has a row."""
     load = (f'<ul class="ui-world-rows"><li><label class="ui-chrome-load">🧾 JSON<input type="file" accept=".json,application/json" data-save-load hidden '
             f'{_chrome_said("save-load")}></label></li></ul>') if spell and not own_json else ""
-    return f'{load}<output data-open-said aria-live="polite"></output>'
+    return f'{load}{_chrome_rows_html(rows)}<output data-open-said aria-live="polite"></output>'
 
 
 def chrome_hosting(spec: Any, page: str = "", views: dict[str, str] | None = None) -> dict[str, Any]:
@@ -11079,8 +11154,11 @@ def chrome_hosting(spec: Any, page: str = "", views: dict[str, str] | None = Non
     So a host writes no rows of its own: a page that declares them is placed, here or as a panel."""
     spec = dict(spec or {})
     own = chrome_rows_of(page)
-    for key in ("settings", "screen", "save"):
+    for key in ("settings", "screen", "open", "save"):
         spec[key] = [*spec.get(key, []), *own.get(key, [])]
+    for key in ("page_formats", "artifact_spell"):
+        if key in own:
+            spec[key] = own[key]
     spec["tools"] = {**spec.get("tools", {}), **own.get("tools", {})}
     spec["words"] = {**spec.get("words", {}), **own.get("words", {})}
     if own.get("replaces"):
@@ -11091,7 +11169,7 @@ def chrome_hosting(spec: Any, page: str = "", views: dict[str, str] | None = Non
         spec["views"] = {**spec.get("views", {}), **{name: {**{k: v for k, v in rows.items() if k != "tools"},
                                                         "save": [*rows.get("save", []), *_chrome_save_links(rows.get("tools", {}))]}
                                                  for name, rows in found.items()}}
-    return {k: v for k, v in spec.items() if v not in ({}, [], "")}
+    return {k: v for k, v in spec.items() if k == "page_formats" or v not in ({}, [], "")}
 
 
 # ── 🧰 views: one page, many #views (a site's tools as panels of one screen) ──────────────────────────────────────────────────────
@@ -11140,7 +11218,9 @@ def _view_join(page: str, source: str, name: str, at: str) -> tuple[str, str, st
     body = re.search(r"<body\b([^>]*)>(.*)</body>", page, re.S)
     classes = re.search(r'\bclass="([^"]*)"', body[1]) if body else None
     head, body = (head[1] if head else ""), (body[2] if body else page[head.end():] if head else page)
-    head, body = (re.sub(r'<meta\b[^>]*>|<title>.*?</title>|<link rel="(?:icon|apple-touch-icon|manifest)"[^>]*>', "", part, flags=re.S) for part in (head, body))
+    # Strip document metadata, never literal markup inside a script (e.g. a nested frame's CSP).
+    metadata = re.compile("(" + _VIEW_SCRIPT.pattern + r')|<meta\b[^>]*>|<title>.*?</title>|<link rel="(?:icon|apple-touch-icon|manifest)"[^>]*>', re.S)
+    head, body = (metadata.sub(lambda match: match[1] or "", part) for part in (head, body))
     for shared in (bundled_css(), core_css()):                                        # 🎨 the screen links the shared sheet once
         head = head.replace("<style>" + shared, "<style>")
     return title, _view_rebase(head.replace("<style></style>", "") + body, source, name, at), classes[1] if classes else ""
@@ -11217,7 +11297,7 @@ def _view_about(text: Any) -> list[str]:
 
 
 def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html", site: str = "", home: dict[str, Any] | None = None,
-               reserved: Sequence[str] = ()) -> str:
+               reserved: Sequence[str] = (), groups: Sequence[Sequence[str]] = ()) -> str:
     """🧰 One page of many views: 🏠 ``#home`` lists them, ``#name`` shows one. ``component_parts("views", views, …)`` gives it with its
     styles and views.js (it binds the page when it loads); the page around it (a chrome, a door) is the host's.
 
@@ -11231,6 +11311,10 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
     rebased from ``source`` to ``at`` (the screen's path); a framed app's links to the screen, its views (``site``: this site's
     address, for absolute ones) and their #sections open them on the screen. ``#section`` opens the view that holds it.
 
+    ``groups`` is a sequence of disjoint groups of two or more existing view names. The first name is the group's Door destination;
+    only the active group's view_tabs appear above the work area. The same hashes, lazy views and ui-chrome-view events
+    switch content and I/O; no extra route, state or HTML page is created.
+
     🆔 One owner per id (``reserved``: the host's own, ``home`` and the names), the site's own views first: a joined view that shares
     one stops the build, unless it names its ``repository``: that one shows ⏸ in its place (another repository's tool must not break
     the screen). ⏸ also stands for another repository's view with no ``document`` (a build that did not make it)."""
@@ -11239,13 +11323,22 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
     names = [view["name"] for view in views]
     if len(set(names)) != len(names) or "home" in names or any(not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name) for name in names):
         raise ValueError(f"views need distinct lowercase names other than home: {names}")
+    if (not isinstance(groups, (list, tuple)) or any(
+            not isinstance(group, (list, tuple)) or len(group) < 2
+            or any(not isinstance(name, str) or name not in names for name in group)
+            for group in groups)):
+        raise ValueError("groups must contain at least two existing view names each")
+    members = [name for group in groups for name in group]
+    if len(set(members)) != len(members):
+        raise ValueError("view groups must be disjoint")
     for view in views:
         if not view.get("document"):                                      # ⏸ another repository's tool this build did not make
             if not view["repository"]:
                 raise ValueError(f"the {view['name']} view has no document")
             view["document"], view["framed"] = _view_paused(view, "、このビルドでは作っていない。"), False
         if view.get("framed") is None:                                    # 🔒 an app that owns its document runs framed
-            view["framed"] = bool(_OWN_CSP.search(view["document"].partition("</head>")[0]))
+            # A script may describe a nested document's policy without owning the host document.
+            view["framed"] = bool(_OWN_CSP.search(_VIEW_SCRIPT.sub("", view["document"].partition("</head>")[0])))
     owners = {name: name for name in ("home", *names, *reserved)}
     routes = {view["name"]: _view_routes(view["document"]) - set(owners) for view in views if view["framed"]}
     targets = {view["source"]: (view["name"], routes.get(view["name"])) for view in views}
@@ -11267,29 +11360,37 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
             ids = set()
         owners.update(dict.fromkeys(ids, name))
         made[name] = title, markup, classes, set()
-    index, sections = [], []
+    index, sections, titles = [], [], {}
     for view in views:
         name, (title, markup, classes, own) = view["name"], made[view["name"]]
         title, about = view["title"] or title, _view_about(view["about"])
+        titles[name] = title
         index.append(f'<li><a href="#{name}">{escape(title, quote=False)}</a></li>')
         sections.append(f'<section id="{name}"' + (f' class="{escape(classes)}"' if classes else "") + f' data-ui-view data-title="{escape(title)}"'
                         + (f' data-about="{escape(json.dumps(about, ensure_ascii=False))}"' if about else "")
                         + (f' data-routes="{" ".join(sorted(own))}"' if own else "") + f" hidden><template>{markup}</template></section>")
     heading = f"<h1>{escape(home['heading'], quote=False)}</h1>" if home["heading"] else ""
-    return (f'<section id="home" data-ui-view data-title="{escape(home["title"])}" data-about="{escape(json.dumps(_view_about(home["about"]), ensure_ascii=False))}">'
+    tabs = "".join(view_tabs(tuple((name, titles[name]) for name in group), grouped=True) for group in groups)
+    return (tabs + f'<section id="home" data-ui-view data-title="{escape(home["title"])}" data-about="{escape(json.dumps(_view_about(home["about"]), ensure_ascii=False))}">'
             f'<main class="ui-page">{heading}<ul class="ui-view-index">{"".join(index)}</ul></main></section>' + "".join(sections))
 
 
-def _chrome_spell_html(spell: dict[str, Any]) -> str:
-    """📜 ⚙️'s 復活の呪文: a box, 📜 (everything this site keeps in this browser, as a spell) and 🔮 (a spell back), and which characters
-    it is written in: 漢 (JIS kanji, the shortest: to paste), ア (kana and A–Z) or あ (hiragana: to write down and type back)."""
-    kinds = "".join(f'<option value="{n}">{mark}</option>' for n, mark in ((4096, "漢"), (128, "ア"), (64, "あ")))
+def _chrome_spell_html(spell: dict[str, Any], mode: str = "both", *, root: bool = False) -> str:
+    """📜 One recovery UI: settings have both actions; an artifact has write in 💾, cast in 📂."""
+    kinds = "".join(f'<option value="{n}">{mark}</option>' for n, mark in ((64, "ひらがな"), ("kana", "ひらがな＋カタカナ"), (128, "ひらがな＋カタカナ＋英字"), (4096, "all（＋漢字）")))
     config = escape(json.dumps(spell, separators=(",", ":")), quote=True)
-    return (f'<details class="ui-chrome-spell" data-spell-config="{config}"><summary>📜 {_CHROME_WORDS["spell"][0]}</summary>'
+    attrs = (' data-artifact-spell' if mode != "both" else "") + (' data-artifact-spell-root' if root else "")
+    write = (f'<select data-spell-kinds {_chrome_said("spell-kinds")}>{kinds}</select>'
+             f'<button type="button" data-spell="write" {_chrome_said("spell-write")}>📜</button>') if mode != "cast" else ""
+    cast = f'<button type="button" data-spell="cast" {_chrome_said("spell-cast")}>🔮</button>' if mode != "write" else ""
+    return (f'<details class="ui-chrome-spell" data-spell-config="{config}"{attrs}><summary>📜 {_CHROME_WORDS["spell"][0]}</summary>'
             f'<textarea class="ui-input" rows="4" data-spell-text spellcheck="false" autocomplete="off" {_chrome_said("spell")}></textarea>'
-            f'<p><select data-spell-kinds {_chrome_said("spell-kinds")}>{kinds}</select>'
-            f'<button type="button" data-spell="write" {_chrome_said("spell-write")}>📜</button>'
-            f'<button type="button" data-spell="cast" {_chrome_said("spell-cast")}>🔮</button><output data-spell-said aria-live="polite"></output></p></details>')
+            f'<p>{write}{cast}<output data-spell-said aria-live="polite"></output></p></details>')
+
+
+def _chrome_artifact_spell(spec: dict[str, Any], mode: str, *, root: bool = False) -> str:
+    spell = spec.get("artifact_spell")
+    return _chrome_spell_html(spell, mode, root=root) if spell else ""
 
 
 def chrome_html(spec: Any = None) -> str:
@@ -11314,10 +11415,13 @@ def chrome_html(spec: Any = None) -> str:
                 "".join(f'<option value="{name}">{marks.get(name, "🎨")} {name}</option>' for name in (*THEMES, *CANDIDATE_THEMES)) +
                 '</select></label>' + _chrome_rows_html(chrome["settings"]) + (_chrome_spell_html(chrome["spell"]) if chrome["spell"] else ""))
     saves = [*chrome["save"], *_chrome_save_links(tools)]                 # 💾 what goes out; 📂 beside it is what comes in
+    available = set(chrome["page_formats"]).union(*(view.get("page_formats", []) for view in chrome["views"].values()))
+    def format_attr(formats):
+        return f' data-page-formats="{",".join(formats)}"'
     head = ((f'<a class="ui-world-home" href="{escape(chrome["home"], quote=True)}" {_chrome_said("home")}>🏠</a>' if chrome["home"] else "") +
             "".join(_chrome_tool(e, t, chrome["id"]) for e, t in tools.items() if t["slot"] == "head" and not (e == "💾" and "links" in t)) +
-            _chrome_menu("open", "📂", _chrome_said("open"), _chrome_open_html(chrome["spell"], any(r.get("key") == "json" for r in saves)), hidden=True) +
-            _chrome_menu("save", "💾", _chrome_said("save"), _chrome_save_html(saves, chrome["spell"]), hidden=True) +
+            _chrome_menu("open", "📂", _chrome_said("open"), _chrome_open_html(chrome["spell"] if "json" in available else None, any(r.get("key") == "json" for r in saves), chrome["open"]) + _chrome_artifact_spell(chrome, "cast", root=True), hidden=True) +
+            _chrome_menu("save", "💾", _chrome_said("save"), _chrome_save_html(saves, chrome["spell"], available) + _chrome_artifact_spell(chrome, "write", root=True), hidden=True) +
             _chrome_menu("favorites", "⭐", _chrome_said("favorites"), '<p class="ui-world-empty" aria-hidden="true">☆</p><ul class="ui-world-rows ui-world-favs"></ul>', hidden=True) +
             _chrome_menu("settings", "⚙️", _chrome_said("settings"), settings, hidden=True))
     side = (_chrome_menu("spots", "☰", _chrome_said("places"), f'<ul class="ui-world-rows ui-world-spots">{rows}</ul>', hidden=not rows) +
@@ -11342,10 +11446,11 @@ def chrome_html(spec: Any = None) -> str:
     # 💻 ⇄ 📱 wherever a view holds PySaiyanWeBoo's switch (labels_switch_html), ⋯ says it too: the view need not declare it
     auto = (f'<template data-chrome-auto="[data-ui-labels-switch]"><div data-chrome-slot="more">'
             f'{_chrome_rows_html([{"label": "💻 To textual ⇄ 📱 To iconic", "key": "labels"}])}</div></template>')
-    views = "".join(f'<template data-chrome-view="{name}"{hides(view["replaces"])}><div data-chrome-slot="settings">{_chrome_rows_html(view["settings"])}</div>'
+    views = "".join(f'<template data-chrome-view="{name}"{hides(view["replaces"])}{format_attr(view["page_formats"]) if "page_formats" in view else ""}><div data-chrome-slot="settings">{_chrome_rows_html(view["settings"])}</div>'
                     f'<div data-chrome-slot="more">{_chrome_rows_html(view["screen"])}</div>'
-                    f'<div data-chrome-slot="save">{_chrome_rows_html(view["save"])}</div></template>' for name, view in chrome["views"].items())
-    return (f'<div class="ui-chrome ui-world-head" id="{chrome["id"]}-chrome" data-ui-chrome lang="{chrome["lang"]}"{words}{hides(chrome["replaces"])}>{shown}'
+                    f'<div data-chrome-slot="save">{_chrome_rows_html(view["save"])}{_chrome_artifact_spell(view, "write")}</div>'
+                    f'<div data-chrome-slot="open">{_chrome_rows_html(view["open"])}{_chrome_artifact_spell(view, "cast")}</div></template>' for name, view in chrome["views"].items())
+    return (f'<div class="ui-chrome ui-world-head" id="{chrome["id"]}-chrome" data-ui-chrome lang="{chrome["lang"]}"{words}{hides(chrome["replaces"])}{format_attr(chrome["page_formats"]) if "page_formats" in (spec or {}) else ""}>{shown}'
             f'<nav class="ui-world-tools">{head}</nav><div class="ui-world-side">{side}</div>{views}{auto}</div>')
 
 
@@ -23024,11 +23129,14 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
    sayAround(to,mine)};
  bindTheme(el);   // 🎨 its controls are in ⚙️
  // 📜 Only a host's explicitly registered keys are portable, even when other sites share its origin.
- const spell=el.querySelector('[data-spell-config]');
- if(spell){const {scope,keys}=JSON.parse(spell.dataset.spellConfig),allowed=new Set(keys),
-  box=spell.querySelector('[data-spell-text]'),said=spell.querySelector('[data-spell-said]'),
-  kinds=spell.querySelector('[data-spell-kinds]'),tell=t=>{said.textContent=t};
-  let busy=false;
+ let spellBusy=false,spellEpoch=0;
+ el.addEventListener('click',async e=>{const b=e.target.closest('[data-spell]'),spell=b?.closest('[data-spell-config]');
+  if(!spell||spellBusy||spell.hidden)return;
+  const {scope,keys}=JSON.parse(spell.dataset.spellConfig),allowed=new Set(keys),
+   box=spell.querySelector('[data-spell-text]'),said=spell.querySelector('[data-spell-said]'),
+   kinds=spell.querySelector('[data-spell-kinds]'),tell=t=>{said.textContent=t},epoch=spellEpoch,
+   active=()=>spell.isConnected&&!spell.hidden&&(!spell.hasAttribute('data-artifact-spell')||epoch===spellEpoch);
+  spellBusy=true;tell('');
   const restore=entries=>{
    const slots=entries.map(([key,value])=>[keeper(key),value]),old=slots.map(([[read]])=>read()),written=[];
    for(const [[,write],value] of slots){if(!write(value))break;written.push(write)}
@@ -23039,29 +23147,33 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
    written.forEach((write,i)=>{if(old[i]!==null)complete=write(old[i])&&complete});
    tell('🔮 ⚠️ '+chromeWord(lang,complete?'spell-failed':'spell-partial'));return false;
   };
-  spell.addEventListener('click',async e=>{const b=e.target.closest('[data-spell]');if(!b||busy)return;busy=true;tell('');
    try{if(b.dataset.spell==='write'){const values=Object.fromEntries(keys.map(k=>[k,keeper(k)[0]()]).filter(([,v])=>v!==null));
-     box.value=await saveText({'📜':values,scope},Number(kinds.value));tell('📜 '+Object.keys(values).length);return}
+     const text=await saveText({'📜':values,scope},kinds.value==="kana"?"kana":Number(kinds.value));if(active()){box.value=text;tell('📜 '+Object.keys(values).length)}return}
     const text=box.value;let got=null;
-    for(const n of/[\u4e00-\u9fff]/.test(text)?[4096]:[64,128,4096]){try{got=await saveState(text,n);break}catch{}}
+    for(const n of/[\u4e00-\u9fff]/.test(text)?[4096]:[64,"kana",128,4096]){try{got=await saveState(text,n);break}catch{}}
     if(!got||typeof got!=='object'||!Object.hasOwn(got,'📜'))throw new Error('not a spell of this site');   // 📜 the one way, nothing passed on
     const values=got['📜'];
     if(got.scope!==scope||!values||typeof values!=='object'||Array.isArray(values))throw new Error('spell scope or shape');
     const entries=Object.entries(values);
     if(entries.some(([key,value])=>!allowed.has(key)||typeof value!=='string'))throw new Error('unregistered spell data');
-    if(restore(entries))location.reload();
-   }catch{tell('⚠️ '+chromeWord(lang,'spell-wrong'))}finally{busy=false}})}
+    if(active()&&restore(entries))location.reload();
+   }catch{if(active())tell('⚠️ '+chromeWord(lang,'spell-wrong'))}finally{spellBusy=false}})
  // 🧰 What the rows stand in for hides once this runs (data-replaces). A view of a screen (a panel, a framed app) brings its own rows:
  // in ⚙️ and ⋯ while it shows, its keys go to it, and what they replace hides there. The screen says which (ui-chrome-view: {name, root}).
  // A part of PySaiyanWeBoo's found in the view (💻 ⇄ 📱) brings its row on its own (data-chrome-auto), and a framed view takes 🎨 too.
  const hide=(root,sel)=>{if(sel)for(const n of root.querySelectorAll(sel)){n.hidden=true;n.style.setProperty('display','none','important')}};   // CSSOM: a frame's CSP allows it
- let view=null;
+ const hostFormats=(el.dataset.pageFormats??'markdown,html,json').split(',').filter(Boolean);
+ let view=null,activeFormats=hostFormats,artifactMode=el.hasAttribute('data-page-formats')||!!el.querySelector('[data-artifact-spell-root]');
  const tint=()=>{const doc=view&&(view.ownerDocument||view),b=doc&&doc!==document&&doc.body,top=document.body;if(!b)return;   // 🎨 into a framed view
   if(b.dataset.uiThemePage===undefined)b.dataset.uiThemePage=b.dataset.uiTheme||'';
   if(top.dataset.uiThemeChosen!==undefined){b.dataset.uiThemeChosen=top.dataset.uiThemeChosen;b.dataset.uiTheme=top.dataset.uiThemeChosen}else{delete b.dataset.uiThemeChosen;b.dataset.uiTheme=b.dataset.uiThemePage}},
-  host=(name,root)=>{for(const n of el.querySelectorAll('[data-chrome-hosted]'))n.remove();view=root||document;
+  host=(name,root)=>{spellEpoch++;for(const n of el.querySelectorAll('[data-chrome-hosted]'))n.remove();view=root||document;
   const own=[...el.querySelectorAll('template[data-chrome-view]')].filter(t=>t.dataset.chromeView===name),
    auto=[...el.querySelectorAll('template[data-chrome-auto]')].filter(t=>view.querySelector(t.dataset.chromeAuto));
+  activeFormats=own[0]?.dataset.pageFormats!==undefined?own[0].dataset.pageFormats.split(',').filter(Boolean):hostFormats;
+  const ownSpell=!!own[0]?.content.querySelector('[data-artifact-spell]');
+  for(const n of el.querySelectorAll('[data-artifact-spell-root]')){n.hidden=!!(name&&name!=='home')||ownSpell;if(n.hidden){n.open=false;n.querySelector('[data-spell-text]').value=''}}
+  artifactMode=el.hasAttribute('data-page-formats')||own[0]?.dataset.pageFormats!==undefined||ownSpell||!!el.querySelector('[data-artifact-spell-root]');
   for(const t of[...own,...auto]){for(const part of t.content.querySelectorAll('[data-chrome-slot]')){const panel=el.querySelector('[data-menu="'+part.dataset.chromeSlot+'"] .ui-world-panel');
    if(panel)for(const n of part.children){const c=n.cloneNode(true),k=c.querySelector('[data-chrome-action]')?.dataset.chromeAction;   // a key once: a declared row wins
     if(k&&auto.includes(t)&&el.querySelector('[data-chrome-hosted] [data-chrome-action="'+k+'"]'))continue;c.dataset.chromeHosted='';panel.append(c)}}hide(view,t.dataset.replaces)}
@@ -23080,8 +23192,8 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
      for(const own of[src.closest('label')||src,...(src.id?root.querySelectorAll('label[for="'+CSS.escape(src.id)+'"]'):[])]){own.style.display='none';own.dataset.chromeAdopted=''}   // out of sight, and out of what 💾 says is shown
      if(!file&&(src.hidden||src.disabled||src.matches('a:not([href])')))continue;}
     const rows=document.createElement('ul'),li=document.createElement('li');rows.className='ui-world-rows';rows.dataset.chromeIoRow='';rows.append(li);
-    if(file){const label=document.createElement('label'),input=document.createElement('input');label.className='ui-chrome-load';label.textContent=src.dataset.chromeIo;
-     input.type='file';input.hidden=true;input.accept=src.accept;input.multiple=src.multiple;label.append(input);li.append(label);
+    if(file){if(src.disabled)continue;const label=document.createElement('label'),input=document.createElement('input');label.className='ui-chrome-load';label.textContent=src.dataset.chromeIo;
+     input.type='file';input.hidden=true;input.accept=src.accept;input.multiple=src.multiple;if(src.hasAttribute('capture'))input.setAttribute('capture',src.getAttribute('capture'));label.append(input);li.append(label);
      input.addEventListener('change',()=>{if(!input.files.length)return;const win=src.ownerDocument.defaultView,given=new win.DataTransfer();
       for(const f of input.files)given.items.add(f);input.value='';src.files=given.files;
       for(const type of['input','change'])src.dispatchEvent(new win.Event(type,{bubbles:true}));shut()})}
@@ -23092,7 +23204,16 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
       catch{if(a.isConnected)said.textContent='📋 ⚠️'}})}
      else a.addEventListener('click',e=>{e.preventDefault();src.click();shut()})}
     panel.append(rows)}
-   const opening=el.querySelector('[data-menu="open"]');if(opening){opening.hidden=!opening.querySelector('input[type=file]');if(opening.hidden)opening.open=false}},
+   const saving=el.querySelector('[data-menu="save"]'),opening=el.querySelector('[data-menu="open"]');
+   const ownJson=!!saving?.querySelector('[data-chrome-action="json"]');
+   for(const a of saving?.querySelectorAll('[data-save]')||[])a.parentElement.hidden=!activeFormats.includes(a.dataset.save)||!!saving.querySelector('[data-chrome-action="'+a.dataset.save+'"]');
+   const restore=opening?.querySelector('[data-save-load]');if(restore){restore.disabled=artifactMode||!activeFormats.includes('json')||ownJson;restore.closest('li').hidden=restore.disabled}
+   // A file picker is intentionally hidden; its label is the operable row.
+   const hasRows=menu=>[...menu.querySelectorAll('.ui-world-rows a,.ui-world-rows input[type=file],.ui-world-lang select,[data-artifact-spell]')].some(n=>
+    !n.disabled&&!n.closest('li[hidden]')&&(n.matches('input[type=file]')?!!n.closest('label.ui-chrome-load:not([hidden])'):!n.hidden));
+   if(opening){opening.hidden=!hasRows(opening);if(opening.hidden)opening.open=false}
+   if(saving){const potential=[...root.querySelectorAll('[data-chrome-io],textarea[data-chrome-copy],pre[data-chrome-copy]')].some(n=>!el.contains(n)&&!n.matches('input[type=file]'));
+    saving.hidden=!hasRows(saving)&&!potential;if(saving.hidden)saving.open=false}},
   send=(n,detail)=>{const to=n.closest('[data-chrome-hosted]')&&view&&view!==document?view:el,win=(to.ownerDocument||to).defaultView||window;
    to.dispatchEvent(new win.CustomEvent('ui-chrome-action',{bubbles:true,detail}))};
  document.addEventListener('ui-chrome-view',e=>host(e.detail?.name,e.detail?.root));
@@ -23106,30 +23227,28 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
  // whoever owns that format only has to write it; the chrome makes no such file itself.
  let shownNow=null;
  const saving=el.querySelector('[data-menu="save"]');
- if(saving){const held=JSON.parse(el.querySelector('[data-spell-config]')?.dataset.spellConfig||'null'),said=saving.querySelector('[data-save-said]'),
+ if(saving){const held=JSON.parse(el.querySelector('[data-menu="settings"] [data-spell-config]')?.dataset.spellConfig||'null'),said=saving.querySelector('[data-save-said]'),
    tell=t=>{said.textContent=t},name=()=>(document.title||'page').replace(/[\\/:*?"<>|\u0000-\u001f\s]+/g,' ').trim().slice(0,80)||'page',
    shown=()=>view&&view!==document?(view.body||view):(document.querySelector('main')||document.body),
    out=(ext,text,type)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name()+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);tell('💾 '+a.download)},
    state=()=>held?{scope:held.scope,'📜':Object.fromEntries(held.keys.map(k=>[k,keeper(k)[0]()]).filter(([,v])=>v!==null))}:null,
-   page=async()=>{const st=state(),spell=st?await saveText({'📜':st['📜'],scope:st.scope},4096):null;
+   page=async(includeState=true)=>{const st=includeState?state():null,spell=st?await saveText({'📜':st['📜'],scope:st.scope},64):null;
     return{schema:'pswb-page-save/1',title:document.title,url:location.href,lang:document.documentElement.lang||lang,saved:new Date().toISOString(),markdown:pageMarkdown(shown()),state:st,spell}},
    told=made=>'> '+made.url+' · '+made.saved+'\n\n'+made.markdown+(made.spell?'\n\n---\n\n📜 '+chromeWord(lang,'spell')+'\n\n```\n'+made.spell+'\n```':'');
-  shownNow=async()=>{const made=await page(),markdown=told(made);return{title:made.title,saved:made.saved,markdown,blocks:markdownBlocks(markdown)}};
-  const stand=()=>{for(const a of saving.querySelectorAll('[data-save]'))a.parentElement.hidden=!!saving.querySelector('[data-chrome-action="'+a.dataset.save+'"]')};
-  document.addEventListener('ui-chrome-view',stand);stand();
-  saving.addEventListener('click',async e=>{const a=e.target.closest('[data-save]');if(!a)return;e.preventDefault();tell('');
+  shownNow=async()=>{const made=await page(!artifactMode),markdown=told(made);return{title:made.title,saved:made.saved,markdown,blocks:markdownBlocks(markdown)}};
+  saving.addEventListener('click',async e=>{const a=e.target.closest('[data-save]');if(!a)return;e.preventDefault();if(a.parentElement.hidden)return;tell('');
    try{const kind=a.dataset.save;
     if(kind==='html'){saving.open=false;   // as it reads now, with the address its links start from; written as text, so nothing is loaded again
      const base='<base href="'+location.href.replace(/&/g,'&amp;').replace(/"/g,'&quot;')+'">';
      out('html','<!doctype html>\n'+document.documentElement.outerHTML.replace(/<head(\s[^>]*)?>/i,m=>m+base),'text/html');return}
-    const made=await page();
+    const made=await page(!artifactMode);
     if(kind==='json'){out('json',JSON.stringify(made,null,1),'application/json');return}
     out('md','# '+made.title+'\n\n'+told(made)+'\n','text/markdown')
    }catch{tell('💾 ⚠️')}});
   const heard=t=>{const o=el.querySelector('[data-open-said]');if(o)o.textContent=t};   // 📂 says its own in its own menu
-  el.querySelector('[data-save-load]')?.addEventListener('change',async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;heard('');
+  el.querySelector('[data-save-load]')?.addEventListener('change',async e=>{const file=e.target.files[0];e.target.value='';if(!file||e.target.disabled)return;const epoch=spellEpoch;heard('');
    try{const got=JSON.parse(await file.text()),st=got&&got.schema==='pswb-page-save/1'?got.state:null,values=st&&st['📜'];
-    if(!held||!st||st.scope!==held.scope||!values||typeof values!=='object'||Array.isArray(values))throw new Error('not a save of this site');
+    if(artifactMode||epoch!==spellEpoch||!held||!st||st.scope!==held.scope||!values||typeof values!=='object'||Array.isArray(values))throw new Error('not a save of this site');
     const entries=Object.entries(values);
     if(entries.some(([key,value])=>!held.keys.includes(key)||typeof value!=='string'))throw new Error('unregistered saved data');
     const slots=entries.map(([key,value])=>[keeper(key),value]),old=slots.map(([[read]])=>read());let done=0;
@@ -23203,7 +23322,8 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
   if(s){shut();scrollTo({top:s.dataset.scroll==='top'?0:document.documentElement.scrollHeight,behavior:'smooth'})}
   const act=e.target.closest('[data-chrome-action]');
   if(act){e.preventDefault();
-   if(shownNow&&act.closest('[data-menu="save"]')){const key=act.dataset.chromeAction;shownNow().then(shown=>send(act,{key,...shown}),()=>send(act,{key}))}
+   if(act.hasAttribute('data-chrome-native'))send(act,{key:act.dataset.chromeAction,title:document.title,saved:new Date().toISOString()})
+   else if(shownNow&&act.closest('[data-menu="save"]')){const key=act.dataset.chromeAction,requested=view;shownNow().then(shown=>{if(view===requested&&act.isConnected)send(act,{key,...shown})},()=>{if(view===requested&&act.isConnected)send(act,{key})})}
    else send(act,{key:act.dataset.chromeAction})}
   if(e.target.closest('.ui-world-rows a'))shut()});
  // ⭐ a page stars its own places too (a world's spots, a map's pins): ui-chrome-fav {href, label, on} adds (on true) or drops one,
@@ -23722,7 +23842,7 @@ export function bindViews(){
  if(!views.length||globalThis.uiViews)return globalThis.uiViews;
  const framed='iframe.ui-view-frame';   // 🖼 a framed app is the view's own frame: a frame a joined view holds (a preview) is that view's
  const mark=()=>{const door=document.querySelector('[data-door-select]');if(!door?.options.length)return;   // 🚪 where you are: the place inside the view (#tokyo) if it has a row, else the view, else the page the door marks as this one, else its first (🏠: no row of its own)
-  const at=name=>name&&[...door.options].find(o=>o.value.endsWith('#'+name));let here='';try{here=decodeURIComponent(location.hash.slice(1))}catch(e){}door.value=(at(here)||at(current)||door.querySelector('option:disabled')||door.options[0]).value};
+  const at=name=>name&&[...door.options].find(o=>o.value.endsWith('#'+name));let here='';try{here=decodeURIComponent(location.hash.slice(1))}catch(e){}door.value=(at(here)||at(current)||at(document.querySelector('[data-ui-view-group]:not([hidden])')?.dataset.uiViewGroup)||door.querySelector('option:disabled')||door.options[0]).value};
  const inside=(view,target,fragment)=>{const frame=view.querySelector(framed);if(!frame)return(document.getElementById(target)||view).scrollIntoView();
   const go=()=>{if(location.hash===fragment)frame.contentWindow.location.replace('about:srcdoc'+fragment)};
   if(frame.dataset.ready)go();else frame.addEventListener('load',go,{once:true})};   // 🖼️ a framed app's own #section
@@ -23746,6 +23866,7 @@ export function bindViews(){
  document.addEventListener('ui-chrome-ready',()=>{const view=current&&document.getElementById(current);if(view)host(view)});   // a chrome bound after the first view showed
  const show=(view,target,fragment)=>{mount(view);for(const v of views)v.hidden=v!==view;if(view.dataset.title)document.title=view.dataset.title;tell(view);
   for(const n of document.querySelectorAll('[data-ui-nav]'))if(n.dataset.uiNav===view.id)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');
+  for(const tabs of document.querySelectorAll('[data-ui-view-group]'))tabs.hidden=!tabs.querySelector('[data-ui-nav][aria-current=page]');
   if(target)inside(view,target,fragment);else if(current&&current!==view.id)scrollTo(0,0);current=view.id;mark();host(view)};
  const route=()=>{const fragment=location.hash;let name='';
   try{name=decodeURIComponent(fragment.slice(1).split('?',1)[0])}catch{}
@@ -28363,7 +28484,14 @@ def workbench_rows() -> dict:
     """🧰 What the editor declares for a host's header (PySaiyanWeBoo's ``chrome_rows_script``; the portfolio's screen places it while the
     editor's panel is open): ⋯ 💻 To textual ⇄ 📱 To iconic (``labels``, answered by ``bindLabels``). The host hides what it replaces:
     the page's own 💻."""
-    return {"screen": [{"label": "💻 To textual ⇄ 📱 To iconic", "key": "labels"}], "replaces": "#labels-switch"}
+    groups, _, _ = workbench_toolbar()
+    controls = {control["act"]: control for _, group in groups for control in group}
+    def formats(act):
+        return [{"label": candidate["words"], "key": candidate["act"], "native": True}
+                for candidate in controls[act]["candidates"]]
+    return {"screen": [{"label": "💻 To textual ⇄ 📱 To iconic", "key": "labels"}],
+            "open": formats("import"), "save": formats("export"), "page_formats": [],
+            "replaces": "#labels-switch,#slides-toolbar-import,#slides-toolbar-export"}
 
 
 def workbench_toolbar() -> tuple[list, dict[str, str], dict[str, str]]:
@@ -28407,11 +28535,11 @@ def workbench_toolbar() -> tuple[list, dict[str, str], dict[str, str]]:
         "new": ("🆕", "新規", "最初から（白紙 1 枚）"),
         # 📥 📤 then the format, in words (a file one has its chooser: PySaiyanWeBoo's accept / capture)
         "import": ("📥", "インポート", "インポート（どの形式から？ 候補から選ぶ）", "画像 カメラ クリップボード Markdown JSON", "image camera clipboard markdown open",
-                   "画像（PNG・JPEG・WebP をこのページに）|カメラ（撮った写真をこのページに）|クリップボード（画像・画像Base64、またはFormat LabのMarkdown）"
-                   "|Markdown（.md を編集できるテキストのスライドに）|JSON（全スライド、またはシーン 1 枚：画像工房・DRAgoWing のヒートマップ）"),
+                   "画像（PNG・JPEG・WebP をこのページに）|カメラ（撮った写真をこのページに）|クリップボード（画像・Base64・Markdown）"
+                   "|Markdown（.md を編集できるテキストのスライドに）|JSON（全スライド・シーン1枚）"),
         "export": ("📤", "エクスポート", "エクスポート（どの形式に？ 候補から選ぶ）", "PPTX JSON Markdown HTML PNG SVG Base64", "pptx json save-md save-html png svg base64",
                    "PPTX（全スライド、PowerPoint で編集できる）|JSON（全スライド、また開ける）|Markdown（全スライドの文字）|HTML（全スライドの見た目、オフラインで閲覧）|PNG（このページ）|SVG（このページ）"
-                   "|Base64（このページの PNG を data URI でコピー、Flutter などへ）"),
+                   "|Base64（PNG data URI をコピー）"),
         "inspect": ("🎛️", "詳細", "詳細（選んだものの位置・大きさ・種類別の設定。何も選んでいなければページの大きさ・背景）"),
         "grid": ("⊞", "4枚表示", "4枚表示（その場で編集）"),
     }
@@ -29436,6 +29564,13 @@ function press(name, value) {
   if (acts[name]) return run(acts[name]);
 }
 const toolbar = PySaiyanWeBoo.bindToolbar($("slides-toolbar"), press);
+// The shared header invokes the same owner as the standalone toolbar.
+const fileActions = new Set([...$("slides-toolbar").querySelectorAll('[data-act="import"],[data-act="export"]')]
+  .flatMap(control => control.dataset.acts.split(" ")));
+document.addEventListener("ui-chrome-action", event => {
+  const key = event.detail?.key;
+  if (fileActions.has(key)) press(key);
+});
 const pasteBox = $("slides-paste-text"), pasteDialog = $("slides-paste");
 async function acceptPaste(value) {
   const ok = await run(async () => {

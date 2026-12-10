@@ -90,8 +90,7 @@ and state). On the front page they are under `#states` (open `ui.html#parts`), w
 whose links name each sample in `data-ui-sample`; in the catalog each item's section is `#catalog-item-` plus the same id.
 Each sample holds real text and controls (a heading or label, a message, a button, an input or links), every control is at least
 44px high and wide, the error message is an alert (a field's message is tied to its input with `aria-describedby`),
-and nothing is wider than its frame at 320px. `tests/integration/pages_browser.py` measures contrast (4.5:1), tap targets (40px)
-and overflow in every theme at 320, 390 and 1280px on both pages.
+and nothing is wider than its frame at 320px. `tests/integration/pages_browser.py` delegates contrast (4.5:1 for every text size) and tap-target quality (40px) to the pinned BrowserTestKit `ui_contracts` API. Each named sample must have nonempty, complete observations; the existing PSWB-specific direct-control minimum (without label or inline exceptions), exact sample identities and frame overflow remain product assertions. The existing Chromium lane covers every theme at 320, 390 and 1280px on both pages and rejects deliberately low-contrast and undersized controls before restoring them.
 
 ## Adoption boundary
 
