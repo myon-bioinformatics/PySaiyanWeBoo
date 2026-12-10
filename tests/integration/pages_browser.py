@@ -5351,27 +5351,28 @@ class ChromeChatKeepBrowserTests(unittest.TestCase):
     """💾 A chat among the header's emoji (a tool of kind ``chat``) with ``keep``: in the shared sheet (modal at the foot on a phone,
     a column beside the side bar from 960px), on a phone (mobile-390x844, touch) and a PC (desktop-1440x900). The conversation is kept
     under ui-chat:<chrome id>-chat and comes back on a reload, while the status line still says 💤 and ➤ is still off; ↓ JSON and
-    ↓ Markdown download what is kept; 🗑️ twice forgets it; two chromes of one page (two ids) keep their own conversations; nothing
+    ↓ Markdown download what is kept; 🗑️ twice forgets it; two pages with one chrome id and different chat ids keep their own conversations; nothing
     moves and nothing spills out of the window."""
 
     ISO = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z')
 
     @staticmethod
-    def page_html(key='tools'):
+    def page_html(key='tools', chat_id=None):
         """one page with a chrome of that id; the chats' status starts 💤 🐍 and ➤ off (ready False), as where Python answers in the page"""
         answer = ("for (const box of document.querySelectorAll('[data-ui-chat]')) pswbChat.bindChat(document, {respond: (text, reply) =>"
                   " text === '/html' ? '<p><b>太字</b> の答え</p>' : reply.text('echo ' + text)});")
         built = ui.render_document(trusted_html='<main class="ui-page"><h1>🎞</h1></main>', title='💬', css=ui.bundled_css())
         for key in (key,):
             chrome = {'id': key, 'tools': {'💬': {'label': 'チャット', 'label_en': 'Chat', 'slot': 'side', 'chat': {
-                'ready': False, 'status': '💤 🐍 開くと Python（Pyodide）を読み込む', 'keep': True}}}}
+                'ready': False, 'status': '💤 🐍 開くと Python（Pyodide）を読み込む', 'keep': True,
+                **({'chat_id': chat_id} if chat_id is not None else {})}}}}
             built = ui.add_part(built, ui.component_parts('chrome', chrome), at='top', scope='.ui-chrome')
         return built.replace('</body>', ui.module_script(answer) + '</body>', 1)    # after the chrome's modules
 
     def test_the_header_chat_keeps_its_conversation_downloads_and_forgets_it(self):
-        chat_of = lambda key: '.ui-chrome[id="' + key + '-chrome"] [data-menu=chat] .ui-chat[id="' + key + '-chat"]'
+        chat_of = lambda key: '.ui-chrome[id="tools-chrome"] [data-menu=chat] .ui-chat[id="' + key + '-chat"]'
         is_open = lambda key: f"document.querySelector('{chat_of(key)}').closest('[data-menu=chat]').open"
-        with serve_pages({'page.html': self.page_html(), 'other.html': self.page_html('site')}) as origin:
+        with serve_pages({'page.html': self.page_html(), 'other.html': self.page_html(chat_id='site-chat')}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -5393,7 +5394,7 @@ class ChromeChatKeepBrowserTests(unittest.TestCase):
 
                             def open_chat(key='tools'):
                                 if not page.evaluate(is_open(key)):
-                                    press(page.locator(f'.ui-chrome[id="{key}-chrome"] [data-menu=chat] > summary'))
+                                    press(page.locator('.ui-chrome[id="tools-chrome"] [data-menu=chat] > summary'))
                                 page.wait_for_function(is_open(key))
 
                             def say(text):
@@ -5439,8 +5440,12 @@ class ChromeChatKeepBrowserTests(unittest.TestCase):
                             got = caught.value
                             self.assertEqual(got.suggested_filename, 'tools-chat.md')
                             self.assertEqual(Path(got.path()).read_text(encoding='utf-8'), ui.chat_markdown(saved['messages'], title='tools-chat'))
-                            # another page of the site (its chrome id is site, so its key is ui-chat:site-chat) keeps its own conversation
+                            # Same chrome, different chat id: the site preferences remain shared, not the conversation.
+                            page.evaluate("localStorage.setItem('ui-chrome:tools-chrome', JSON.stringify({lang:'en',fav:[{href:'/saved/',label:'Saved'}]}))")
                             open_page('other')
+                            expect(page.locator('[data-ui-chrome]')).to_have_attribute('id', 'tools-chrome')
+                            expect(page.locator('[data-ui-chrome]')).to_have_attribute('lang', 'en')
+                            expect(page.locator('#site-chat .ui-chat-body')).to_have_count(0)
                             open_chat('site')
                             other = page.locator(chat_of('site'))
                             page.evaluate("document.querySelector('#site-chat [data-chat-send]').disabled = false")
@@ -5457,6 +5462,8 @@ class ChromeChatKeepBrowserTests(unittest.TestCase):
                             press(forget)
                             self.assertEqual(bodies.count(), 0)
                             self.assertEqual(sorted(page.evaluate(f'Object.keys({stored})')), ['ui-chat:site-chat'])
+                            self.assertEqual(page.evaluate("JSON.parse(localStorage.getItem('ui-chrome:tools-chrome'))"),
+                                             {'lang': 'en', 'fav': [{'href': '/saved/', 'label': 'Saved'}]})
                             open_page()
                             self.assertEqual(bodies.count(), 0)
                             open_page('other')

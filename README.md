@@ -1145,14 +1145,16 @@ in the shared bottom sheet (`sheet_html`'s dialog, the tool's emoji and name as 
 window's foot; ✕, Escape or a tap beside it shuts it. From 960px it is a column beside the side bar that stays open while you work beside it: a click on
 the page does not shut it; ✕, Escape, its own emoji or another menu does. The conversation is still there when it opens again. `component_parts("chrome", spec)`
 brings the chat's and the sheet's styles and scripts with it, and the page answers as any chat's does. `ui-chrome-chat` (`{open, box}`) says when it opens or shuts, so a page
-starts a heavy answerer (a Python in a worker, a model) only then. Its address is its box's id, `#<chrome id>-chat` (`#tools-chat`): a link to it on
+starts a heavy answerer (a Python in a worker, a model) only then. Its address is its box's id, `#<chat_id>` (`#tools-chat` by default): a link to it on
 the page opens it where you are (the address does not change, so a screen of views keeps its view), and a page opened at it starts with it open.
 Its emoji wears the first sign of the chat's status line (💤 → ⏳ → ✅, ⚠️), so what the chat is doing shows while it is shut, too: start the status
 with the sign.
 💾 `keep` (true or false, off by default) is `chat_html(keep=True)` in the header's sheet: the conversation is kept and comes back on a reload,
-with ↓ JSON, ↓ Markdown and 🗑️ under the box. Its box id is `<chrome id>-chat` (the chrome's `id`, `tools` when it names none), so the key is
-`ui-chat:<chrome id>-chat`: pages of one site whose chromes have different ids keep their own conversations in this browser, and pages with the
-same chrome id share one. Messages saved before the page starts its answerer (💤, ➤ off) still come back.
+with ↓ JSON, ↓ Markdown and 🗑️ under the box. Set `chat_id` in the chat spec to a distinct identifier (e.g. `front-chat`, `tools-chat`)
+when conversations must be separated. Its box id, anchor, export identity and `ui-chat:<chat_id>` storage key all follow that identifier.
+If omitted, the box id is `<chrome id>-chat` (default `tools-chat`). Pages that use the same chat id on one origin intentionally share a
+conversation. The chrome id still controls ⭐ and 🌐; do not change it to separate chats. Messages saved before the page starts its answerer
+(💤, ➤ off) still come back.
 
 ```python
 chrome = {"tools": {"💬": {"label": "チャット", "label_en": "Chat", "slot": "side", "chat": {"placeholder": "やり方を聞く", "ready": False, "status": "⏳"}}}}
