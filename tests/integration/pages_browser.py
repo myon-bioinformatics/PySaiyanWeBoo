@@ -6007,7 +6007,7 @@ class ChromeBrowserTests(unittest.TestCase):
                         + '<input type="password" data-chrome-copy="Password" value="secret">'); }""")
                     page.click(menu)
                     copy_rows = page.locator('.ui-chrome [data-menu="save"] [data-chrome-copy-row]')
-                    self.assertEqual(copy_rows.all_text_contents(), ['📋 Markdown', '📋 JSON'])
+                    expect(copy_rows).to_have_text(['📋 Markdown', '📋 JSON'])
                     self.assertTrue(page.locator('#copy-source').is_visible())
                     text = "巻物 <raw>\n  **edited**"
                     page.evaluate("(text) => { document.getElementById('copy-source').value = text }", text)
