@@ -439,25 +439,66 @@ class DangerTokenBrowserTests(unittest.TestCase):
 class ComponentStateBrowserTests(unittest.TestCase):
     """🧩 The component state samples (empty, error, very long title, 320px) on the front page and in a catalog: found by their ids, they read at 4.5:1,
     every control is 40px or more, and nothing is wider than the page or the sample's frame, at 320px and wider and in every theme."""
-    MEASURE = r"""(box) => {
-        const g = Object.assign(document.createElement('canvas'), {width: 1, height: 1}).getContext('2d');
-        const rgb = c => { g.clearRect(0, 0, 1, 1); g.fillStyle = '#000'; g.fillStyle = c; g.fillRect(0, 0, 1, 1);
-                           return '#' + [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join(''); };
-        const back = el => { for (let n = el; n; n = n.parentElement) { const c = getComputedStyle(n).backgroundColor; if (!/rgba?\(.*,\s*0\)$|transparent/.test(c)) return c; }
-                             return getComputedStyle(document.body).backgroundColor; };
+    CONTROL_SELECTOR = 'a, button, input, select, textarea, summary'
+    LAYOUT = r"""({box, selector}) => {
         const root = document.querySelector(box), samples = [...root.querySelectorAll('[data-ui-component]')];
-        const controls = el => [...el.querySelectorAll('a, button, input, select, textarea, summary')].map(c => {
-            const r = c.getBoundingClientRect(); return {tag: c.localName, width: r.width, height: r.height}; });
-        const texts = el => { const out = [], walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-            for (let n; (n = walk.nextNode());) if (n.textContent.trim()) out.push({text: n.textContent.trim().slice(0, 40), fg: rgb(getComputedStyle(n.parentElement).color), bg: rgb(back(n.parentElement))});
-            for (const c of el.querySelectorAll('input')) out.push({text: 'input ' + c.id, fg: rgb(getComputedStyle(c).color), bg: rgb(back(c))});
-            return out; };
-        return {width: document.documentElement.scrollWidth,
-                nav: controls(root.querySelector('nav')),
+        // Product-specific direct size rule: labels and inline exceptions cannot stand in for a sample control.
+        const direct = el => {
+            const controls = [...el.querySelectorAll(selector)];
+            return {count: controls.length, fits: controls.every(c => {
+                const r = c.getBoundingClientRect(); return r.width >= 40 && r.height >= 40;
+            })};
+        };
+        return {width: document.documentElement.scrollWidth, nav: direct(root.querySelector('nav')),
                 samples: samples.map(el => { const frame = el.querySelector('.ui-state-frame'), r = frame.getBoundingClientRect();
                     return {id: el.id, component: el.dataset.uiComponent, state: el.dataset.uiState, uiWidth: el.dataset.uiWidth || null,
-                            frame: r.width, overflow: frame.scrollWidth - frame.clientWidth, controls: controls(el), texts: texts(el)}; })};
+                            frame: r.width, overflow: frame.scrollWidth - frame.clientWidth, direct: direct(el)}; })};
     }"""
+
+    def assert_quality(self, page, scope, identity, direct, *, text=False):
+        from btklib.ui_contracts import check, validate
+
+        self.assertGreaterEqual(direct['count'], 1, identity)
+        self.assertTrue(direct['fits'], identity)
+        tap = check(page, {'contract': 'tap_target', 'scope': 'css:' + scope, 'name': identity,
+                           'selector': self.CONTROL_SELECTOR, 'min': 40}, touch=False)
+        self.assertEqual(validate(tap), 'pass', tap)
+        self.assertFalse(tap.get('not_checked'), tap)
+        self.assertEqual(tap['counts'], {'total': direct['count'], 'observed': direct['count'],
+                                         'skipped': 0, 'unchecked': 0}, tap)
+        if text:
+            contrast = check(page, {'contract': 'contrast', 'scope': 'css:' + scope, 'name': identity,
+                                    'normal': 4.5, 'large': 4.5}, touch=False)
+            self.assertEqual(validate(contrast), 'pass', contrast)
+            self.assertFalse(contrast.get('not_checked'), contrast)
+            self.assertGreaterEqual(contrast['counts']['observed'], 3, contrast)
+            self.assertEqual(contrast['counts']['skipped'], 0, contrast)
+
+    def assert_quality_faults(self, page):
+        from btklib.ui_contracts import check, validate
+
+        scope = 'css:#state-card-empty'
+        button = page.locator('#state-card-empty button')
+        style = button.get_attribute('style')
+        for contract, props, expected in (
+            ('contrast', {'color': 'transparent', '-webkit-text-fill-color': 'transparent'}, 'contrast_normal'),
+            ('tap_target', {'width': '10px', 'height': '10px', 'min-width': '0', 'min-height': '0',
+                            'padding': '0', 'border': '0', 'box-sizing': 'border-box'}, 'tap_target_size'),
+        ):
+            entry = {'contract': contract, 'scope': scope, 'name': 'intentional-' + contract}
+            if contract == 'contrast':
+                entry.update(normal=4.5, large=4.5)
+            else:
+                entry.update(selector=self.CONTROL_SELECTOR, min=40)
+            try:
+                button.evaluate('(e, props) => Object.entries(props).forEach(([k,v]) => e.style.setProperty(k,v,"important"))', props)
+                result = check(page, entry, touch=False)
+                self.assertEqual(validate(result), 'fail', result)
+                self.assertIn(expected, [c['name'] for c in result['checks'] if not c['ok']], result)
+            finally:
+                button.evaluate('(e, s) => s === null ? e.removeAttribute("style") : e.setAttribute("style", s)', style)
+            restored = check(page, entry, touch=False)
+            self.assertEqual(validate(restored), 'pass', restored)
 
     def pages(self):
         return {'ui.html': (ROOT / 'ui.html').read_text(encoding='utf-8'),
@@ -478,20 +519,16 @@ class ComponentStateBrowserTests(unittest.TestCase):
                                 for theme in (*THEMES, *CANDIDATE_THEMES):
                                     with self.subTest(page=name, width=width, theme=theme):
                                         page.evaluate('t => document.body.dataset.uiTheme = t', theme)
-                                        found = page.evaluate(self.MEASURE, box)
+                                        found = page.evaluate(self.LAYOUT, {'box': box, 'selector': self.CONTROL_SELECTOR})
                                         self.assertEqual([(s['id'], s['component'], s['state'], s['uiWidth']) for s in found['samples']], wanted)
                                         self.assertLessEqual(found['width'], width)
-                                        for link in found['nav']:
-                                            self.assertGreaterEqual(min(link['width'], link['height']), 40, link)
+                                        self.assert_quality(page, box + ' nav', f'{name}/{theme}/nav', found['nav'])
                                         for sample in found['samples']:
-                                            self.assertGreaterEqual(len(sample['controls']), 1, sample['id'])
                                             self.assertEqual(sample['overflow'], 0, sample['id'])
                                             self.assertLessEqual(sample['frame'], 320 if sample['uiWidth'] else width, sample['id'])
-                                            for control in sample['controls']:
-                                                self.assertGreaterEqual(min(control['width'], control['height']), 40, (sample['id'], control))
-                                            self.assertGreaterEqual(len(sample['texts']), 3, sample['id'])
-                                            for text in sample['texts']:
-                                                self.assertGreaterEqual(contrast_ratio(text['fg'], text['bg']), 4.5, (sample['id'], text))
+                                            self.assert_quality(page, '#' + sample['id'], f'{name}/{theme}/{sample["id"]}', sample['direct'], text=True)
+                                        if name == 'ui.html' and width == 320 and theme == THEMES[0]:
+                                            self.assert_quality_faults(page)
                             finally:
                                 page.close()
                 finally:
@@ -6400,11 +6437,11 @@ class ChromeBrowserTests(unittest.TestCase):
                         'inside',
                         'typed <here>')))
                     self.assertNotIn('secret', markdown)
-                    self.assertEqual(ui.save_state(spell, 4096), {'📜': kept, 'scope': scope})           # Python reads the spell in the file
+                    self.assertEqual(ui.save_state(spell, 64), {'📜': kept, 'scope': scope})           # Python reads the spell in the file
                     name, text = save('json')
                     saved = json.loads(text)
                     self.assertEqual((name, saved['schema'], saved['title'], saved['url'], saved['markdown']), ('P save.json', 'pswb-page-save/1', 'P / "save"?', origin + '/top.html', shown))
-                    self.assertEqual((saved['state'], ui.save_state(saved['spell'], 4096)), ({'scope': scope, '📜': kept}, {'📜': kept, 'scope': scope}))
+                    self.assertEqual((saved['state'], ui.save_state(saved['spell'], 64)), ({'scope': scope, '📜': kept}, {'📜': kept, 'scope': scope}))
                     name, html = save('html')
                     self.assertTrue(name == 'P save.html' and html.startswith('<!doctype html>\n<html') and f'<head><base href="{origin}/top.html">' in html)
                     self.assertTrue('<h1>巻物 &amp; <em>Scroll</em></h1>' in html and 'data-menu="save" open' not in html)
@@ -6490,6 +6527,175 @@ class ChromeBrowserTests(unittest.TestCase):
                     self.assertEqual(page.evaluate(stored), {**kept, foreign: 'foreign draft'})
                     self.assertEqual(page.evaluate("document.body.dataset.uiTheme"), 'green')
                     self.assertEqual(errors, [])
+                finally:
+                    browser.close()
+
+    def test_artifact_formats_switch_without_site_snapshot_or_spell_payload(self):
+        views = {
+            "image": '<main>Image</main>' + ui.chrome_rows_script({"page_formats": [],
+                "open": [{"label": "Clipboard", "key": "clipboard", "native": True}],
+                "save": [{"label": "Base64", "key": "base64", "native": True}, {"label": "Deck JSON", "key": "json", "native": True}]}),
+            "document": '<main>Document</main>' + ui.chrome_rows_script({"page_formats": ["markdown"],
+                "save": [{"label": "Word", "key": "docx"}]}),
+            "file": '<main><label>TXT<input id="artifact-file" type="file" data-chrome-io="TXT" accept=".txt"></label></main>',
+            "empty": '<main><input type="file" data-chrome-io="Disabled" disabled></main>',
+        }
+        body = "".join(f'<section id="{name}" hidden>{page}</section>' for name, page in views.items())
+        body += """<script>
+function show(name){for(const section of document.querySelectorAll('section'))section.hidden=section.id!==name;
+ document.dispatchEvent(new CustomEvent('ui-chrome-view',{detail:{name,root:document.getElementById(name)}}))}
+document.addEventListener('ui-chrome-action',e=>{window.heard=e.detail});
+</script>"""
+        built = ui.render_document(trusted_html=body, title="Artifacts", css=ui.bundled_css())
+        spec = ui.chrome_hosting({"page_formats": [], "spell": {"scope": "test", "keys": ["secret-settings"]}}, views=views)
+        built = ui.add_part(built, ui.component_parts("chrome", spec), at="top", scope=".ui-chrome")
+        with serve_pages({"screen.html": built}) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for width in (320, 1280):
+                        page = browser.new_page(viewport={"width": width, "height": 848})
+                        page.goto(origin + "/screen.html")
+                        page.wait_for_selector(".ui-chrome[data-js]")
+                        page.evaluate("localStorage.setItem('secret-settings','must not export');show('image')")
+                        page.click('.ui-chrome [data-menu="open"] > summary')
+                        page.click('.ui-chrome [data-chrome-action="clipboard"]')
+                        self.assertEqual(page.evaluate("heard.key"), "clipboard")
+                        page.click('.ui-chrome [data-menu="save"] > summary')
+                        self.assertEqual(page.locator('.ui-chrome [data-save]:visible').count(), 0)
+                        page.click('.ui-chrome [data-chrome-action="base64"]')
+                        self.assertEqual(sorted(page.evaluate("Object.keys(heard)")), ["key", "saved", "title"])
+                        page.evaluate("show('document')")
+                        self.assertFalse(page.locator('.ui-chrome [data-menu="open"]').is_visible())
+                        page.click('.ui-chrome [data-menu="save"] > summary')
+                        self.assertEqual(page.locator('.ui-chrome [data-save]:visible').evaluate_all("rows=>rows.map(a=>a.dataset.save)"), ["markdown"])
+                        self.assertEqual(page.locator('.ui-chrome [data-chrome-action="base64"]').count(), 0)
+                        page.click('.ui-chrome [data-chrome-action="docx"]')
+                        page.wait_for_function("heard.key === 'docx'")
+                        self.assertNotIn("must not export", page.evaluate("JSON.stringify(heard)"))
+                        self.assertNotIn("secret-settings", page.evaluate("JSON.stringify(heard)"))
+                        page.evaluate("show('file')")
+                        opening = page.locator('.ui-chrome [data-menu="open"]')
+                        self.assertTrue(opening.is_visible())
+                        self.assertFalse(page.locator('.ui-chrome [data-menu="save"]').is_visible())
+                        opening.locator(':scope > summary').click()
+                        self.assertTrue(opening.locator('label.ui-chrome-load').is_visible())
+                        self.assertFalse(opening.locator('input[type=file]').is_visible())
+                        with page.expect_file_chooser() as chooser:
+                            opening.locator('label.ui-chrome-load').click()
+                        chooser.value.set_files([{"name": "probe.txt", "mimeType": "text/plain", "buffer": b"declared artifact"}])
+                        self.assertEqual(page.locator('#artifact-file').evaluate("async e => await e.files[0].text()"), "declared artifact")
+                        page.evaluate("show('empty')")
+                        self.assertFalse(opening.is_visible())
+                        self.assertFalse(page.locator('.ui-chrome [data-menu="save"]').is_visible())
+                        self.assertEqual(page.locator('[data-spell-config]').count(), 1)
+                        page.close()
+                finally:
+                    browser.close()
+
+
+    def test_artifact_spell_menus_follow_the_view_and_restore_only_its_owner(self):
+        import pysaiyanweboo as ui
+
+        world = {"scope": "adventure", "keys": ["hero", "world"]}
+        song = {"scope": "song", "keys": ["song-draft"]}
+        settings = {"scope": "settings", "keys": ["theme-test"]}
+        views = {
+            "world": "<main>World</main>" + ui.chrome_rows_script({"page_formats": [], "artifact_spell": world}),
+            "song": "<main>Song</main>" + ui.chrome_rows_script({"page_formats": [], "artifact_spell": song}),
+            "empty": "<main>Empty</main>",
+        }
+        body = "".join(f'<section id="{name}" hidden>{markup}</section>' for name, markup in views.items())
+        body += """<script>
+function show(name){for(const section of document.querySelectorAll('section'))section.hidden=section.id!==name;
+ document.dispatchEvent(new CustomEvent('ui-chrome-view',{detail:{name,root:document.getElementById(name)}}))}
+</script>"""
+        built = ui.render_document(trusted_html=body, title="Artifacts", css=ui.bundled_css())
+        spec = ui.chrome_hosting({"page_formats": [], "spell": settings}, views=views)
+        built = ui.add_part(built, ui.component_parts("chrome", spec), at="top", scope=".ui-chrome")
+        with serve_pages({"screen.html": built}) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for width in (320, 1280):
+                        for theme in ("light", "dark"):
+                            with self.subTest(width=width, theme=theme):
+                                page = browser.new_page(viewport={"width": width, "height": 848}, color_scheme=theme)
+                                page.goto(origin + "/screen.html")
+                                page.wait_for_selector(".ui-chrome[data-js]")
+                                page.evaluate("""() => {for(const [key,value] of Object.entries({
+                                  hero:'hero-original',world:'world-original','song-draft':'song-original','theme-test':'theme-original'}))
+                                  localStorage.setItem(key,value);show('world')}""")
+                                save = page.locator('.ui-chrome [data-menu="save"]')
+                                opening = page.locator('.ui-chrome [data-menu="open"]')
+                                save.locator(':scope > summary').click()
+                                panel = save.locator('[data-artifact-spell]')
+                                panel.locator('summary').click()
+                                expect(panel.locator('[data-spell-kinds]')).to_have_value("64")
+                                panel.locator('[data-spell-kinds]').select_option("kana")
+                                panel.locator('[data-spell="write"]').click()
+                                expect(panel.locator('[data-spell-said]')).to_have_text('📜 2')
+                                spell = panel.locator('[data-spell-text]').input_value()
+                                self.assertEqual(ui.save_state(spell, "kana"), {
+                                    "scope": "adventure", "📜": {"hero": "hero-original", "world": "world-original"}})
+                                page.evaluate("show('song')")
+                                self.assertEqual(save.locator('[data-artifact-spell]').count(), 1)
+                                if not opening.evaluate("el => el.open"):
+                                    opening.locator(':scope > summary').click()
+                                panel = opening.locator('[data-artifact-spell]')
+                                panel.locator('summary').click()
+                                panel.locator('[data-spell-text]').fill(spell)
+                                panel.locator('[data-spell="cast"]').click()
+                                expect(panel.locator('[data-spell-said]')).to_contain_text('⚠️')
+                                self.assertEqual(page.evaluate("localStorage.getItem('song-draft')"), "song-original")
+                                page.evaluate("show('empty')")
+                                self.assertFalse(save.is_visible())
+                                self.assertFalse(opening.is_visible())
+                                self.assertEqual(page.locator('[data-artifact-spell]').count(), 0)
+                                self.assertEqual(page.locator('[data-menu="settings"] [data-spell-config]').count(), 1)
+                                page.evaluate("show('world');localStorage.setItem('hero','hero-changed')")
+                                opening.locator(':scope > summary').click()
+                                panel = opening.locator('[data-artifact-spell]')
+                                panel.locator('summary').click()
+                                forged = ui.save_text({"scope": "adventure", "📜": {"hero": "bad", "song-draft": "bad"}}, 64)
+                                panel.locator('[data-spell-text]').fill(forged)
+                                panel.locator('[data-spell="cast"]').click()
+                                expect(panel.locator('[data-spell-said]')).to_contain_text('⚠️')
+                                self.assertEqual(page.evaluate("localStorage.getItem('hero')"), "hero-changed")
+                                # Switch during decompression, before the restore can commit. This
+                                # exercises the real async boundary without a timed sleep.
+                                delayed = ui.save_text({"scope": "adventure", "📜": {"hero": "stale" * 256}}, 64)
+                                self.assertEqual(ui.spell_bytes(delayed, 64)[0], 1)
+                                panel.locator('[data-spell-text]').fill(delayed)
+                                page.evaluate("""() => {
+                                  const original = Response.prototype.arrayBuffer;
+                                  Response.prototype.arrayBuffer = async function() {
+                                    const bytes = await original.call(this);
+                                    Response.prototype.arrayBuffer = original;
+                                    show('song');
+                                    setTimeout(() => { document.body.dataset.spellRaceSettled = 'yes' }, 0);
+                                    return bytes;
+                                  };
+                                }""")
+                                panel.locator('[data-spell="cast"]').click()
+                                page.wait_for_function("document.body.dataset.spellRaceSettled === 'yes'")
+                                self.assertEqual(page.evaluate("""() => Object.fromEntries(
+                                  ['hero','world','song-draft','theme-test'].map(k=>[k,localStorage.getItem(k)]))"""),
+                                    {"hero": "hero-changed", "world": "world-original",
+                                     "song-draft": "song-original", "theme-test": "theme-original"})
+                                page.evaluate("show('world')")
+                                if not opening.evaluate("el => el.open"):
+                                    opening.locator(':scope > summary').click()
+                                panel = opening.locator('[data-artifact-spell]')
+                                panel.locator('summary').click()
+                                panel.locator('[data-spell-text]').fill(spell)
+                                with page.expect_navigation():
+                                    panel.locator('[data-spell="cast"]').click()
+                                self.assertEqual(page.evaluate("""() => Object.fromEntries(
+                                  ['hero','world','song-draft','theme-test'].map(k=>[k,localStorage.getItem(k)]))"""),
+                                    {"hero": "hero-original", "world": "world-original",
+                                     "song-draft": "song-original", "theme-test": "theme-original"})
+                                page.close()
                 finally:
                     browser.close()
 
@@ -6742,6 +6948,73 @@ class ChromeBrowserTests(unittest.TestCase):
         self.assertTrue(gif.startswith(b'GIF89a'))
         if os.environ.get('PSWB_GIFS'):
             ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-view-tabs'])['component-view-tabs'].write_bytes(gif)
+
+    def test_grouped_tabs_switch_the_entire_view_and_its_header_under_one_door_destination(self):
+        source = {
+            "document": "<main><textarea id='draft'>原稿</textarea></main>" + ui.chrome_rows_script(
+                {"page_formats": [], "save": [{"label": "Word", "key": "docx", "native": True}]}),
+            "convert": "<main><p id='converted'>HTML変換</p></main>" + ui.chrome_rows_script(
+                {"page_formats": [], "save": [{"label": "HTML", "key": "html", "native": True}]}),
+            "image": "<main><p id='canvas'>画像</p></main>" + ui.chrome_rows_script(
+                {"page_formats": [], "save": [{"label": "PNG", "key": "png", "native": True}]}),
+            "gif": "<main><p id='animation'>GIF</p></main>" + ui.chrome_rows_script(
+                {"page_formats": [], "save": [{"label": "GIF", "key": "gif", "native": True}]}),
+            "map": "<main><p id='map-content'>地図</p></main>",
+        }
+        views = [{"source": f"#{name}", "name": name, "document": html, "title": name, "framed": name == "gif"}
+                 for name, html in source.items()]
+        door = {"schema": ui.DOOR_SCHEMA, "k": 0, "pages": [
+            {"emoji": "🏠", "label": "Home", "href": "./index.html#home"},
+            {"emoji": "📝", "label": "Document", "href": "./index.html#document"},
+            {"emoji": "🖼️", "label": "Image", "href": "./index.html#image"},
+            {"emoji": "📍", "label": "Map", "href": "./index.html#map"}]}
+        built = ui.render_document(title="Grouped workshops", trusted_html="", css=ui.bundled_css())
+        built = ui.add_part(built, ui.component_parts("door", door, foot=True), scope=".ui-door-foot")
+        built = ui.add_part(built, ui.component_parts("chrome", ui.chrome_hosting({"page_formats": []}, views=source)), at="top")
+        built = ui.add_part(built, ui.component_parts("views", views, at="index.html",
+                            groups=[("document", "convert"), ("image", "gif")]))
+        with serve_pages({"index.html": built}) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for width in (320, 1280):
+                        page = browser.new_page(viewport={"width": width, "height": 848})
+                        errors = []
+                        page.on("pageerror", lambda error: errors.append(str(error)))
+                        page.goto(origin + "/index.html#document")
+                        page.wait_for_selector("#door[data-door_ready]")
+                        page.wait_for_function("globalThis.uiViews?.current === 'document'")
+                        tabs = page.locator('[data-ui-view-group]:visible')
+                        save = page.locator('.ui-chrome [data-menu="save"] [data-chrome-action]')
+                        self.assertEqual(tabs.get_attribute("data-ui-view-group"), "document")
+                        self.assertEqual(save.evaluate_all("rows => rows.map(a=>a.dataset.chromeAction)"), ["docx"])
+                        page.locator("#draft").fill("変更中")
+                        page.locator('[data-ui-nav="convert"]').click()
+                        page.wait_for_function("uiViews.current === 'convert'")
+                        self.assertTrue(page.locator("#converted").is_visible())
+                        self.assertFalse(page.locator("#draft").is_visible())
+                        self.assertEqual(save.evaluate_all("rows => rows.map(a=>a.dataset.chromeAction)"), ["html"])
+                        self.assertEqual(page.input_value("#door-select"), "./index.html#document")
+                        self.assertEqual(page.locator('[data-ui-nav="convert"]').get_attribute("aria-current"), "page")
+                        page.locator('[data-ui-nav="document"]').click()
+                        self.assertEqual(page.locator("#draft").input_value(), "変更中")
+                        page.select_option("#door-select", "./index.html#image")
+                        page.wait_for_function("uiViews.current === 'image'")
+                        self.assertEqual(tabs.get_attribute("data-ui-view-group"), "image")
+                        self.assertEqual(save.evaluate_all("rows => rows.map(a=>a.dataset.chromeAction)"), ["png"])
+                        page.locator('[data-ui-nav="gif"]').click()
+                        page.wait_for_function("uiViews.current === 'gif' && document.querySelector('.ui-chrome [data-chrome-action=gif]')")
+                        self.assertTrue(page.frame_locator("#gif iframe").locator("#animation").is_visible())
+                        self.assertEqual(page.input_value("#door-select"), "./index.html#image")
+                        page.select_option("#door-select", "./index.html#map")
+                        page.wait_for_function("uiViews.current === 'map'")
+                        self.assertEqual(tabs.count(), 0)
+                        self.assertEqual(save.count(), 0)
+                        self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+                        self.assertEqual(errors, [])
+                        page.close()
+                finally:
+                    browser.close()
 
     def test_each_view_of_a_screen_brings_its_rows_and_its_keys_go_to_it(self):
         """🧰 A screen of two views: a panel of its own and a framed app. Each declares its rows (chrome_rows_script); the chrome places
