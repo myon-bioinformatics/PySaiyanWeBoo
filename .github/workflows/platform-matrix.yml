@@ -48,6 +48,7 @@ on:
       - '.github/workflows/platform-matrix.yml'
   schedule:
     - cron: '41 3 * * 1'
+    - cron: '11 21 * * *'  # 🔁 follow-main daily (the matrix stays weekly)
 
 permissions:
   contents: read
@@ -58,6 +59,7 @@ concurrency:
 jobs:
   lane:
     name: ${{ matrix.name }}
+    if: github.event.schedule != '11 21 * * *'
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     strategy:
@@ -152,7 +154,7 @@ jobs:
   report:
     timeout-minutes: 30
     needs: lane
-    if: always()
+    if: always() && github.event.schedule != '11 21 * * *'
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -190,7 +192,7 @@ jobs:
 
   # 🔁 own sources follow main: on schedule / manual run, take main of own repositories and push to main
   follow-main:
-    if: github.event_name == 'schedule'
+    if: github.event.schedule == '11 21 * * *'
     uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-follow-main.yml@main
     permissions:
       contents: write
