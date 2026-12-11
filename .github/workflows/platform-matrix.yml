@@ -49,6 +49,7 @@ on:
   schedule:
     - cron: '41 3 * * 1'
     - cron: '11 21 * * *'  # 🔁 follow-main daily (the matrix stays weekly)
+    - cron: '11 0-20,22-23 * * *'  # 📜 hourly: follow main only when the parent's AGENTS.md template moved
 
 permissions:
   contents: read
@@ -59,7 +60,7 @@ concurrency:
 jobs:
   lane:
     name: ${{ matrix.name }}
-    if: github.event.schedule != '11 21 * * *'
+    if: ${{ (github.event.schedule != '11 21 * * *') && github.event.schedule != '11 0-20,22-23 * * *' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     strategy:
@@ -154,7 +155,7 @@ jobs:
   report:
     timeout-minutes: 30
     needs: lane
-    if: always() && github.event.schedule != '11 21 * * *'
+    if: ${{ (always() && github.event.schedule != '11 21 * * *') && github.event.schedule != '11 0-20,22-23 * * *' }}
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -192,11 +193,12 @@ jobs:
 
   # 🔁 own sources follow main: on schedule / manual run, take main of own repositories and push to main
   follow-main:
-    if: github.event.schedule == '11 21 * * *'
+    if: (github.event.schedule == '11 21 * * *' || github.event.schedule == '11 0-20,22-23 * * *')
     uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-follow-main.yml@main
     permissions:
       contents: write
     with:
+      agents-check-cron: "11 0-20,22-23 * * *"
       node-version: "26.15.0"
       check: python3 -S scripts/ci_checks.py follow-main-check
 
