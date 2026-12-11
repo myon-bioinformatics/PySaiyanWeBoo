@@ -62,6 +62,42 @@ print(json.dumps(dw.heatmap_scene(source), ensure_ascii=False))
         self.assertEqual(converted.returncode, 0, converted.stderr)
         self.assertEqual(json.loads(converted.stdout), scene)
 
+    def test_observed_comparison_card(self):
+        """Fixed display fixture; the renderer does not obtain CI timings or infer improvement."""
+        code = r'''
+import base64, json, sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+root, staged = map(Path, sys.argv[1:])
+sys.path[:0] = [str(root), *(str(staged / name) for name in ("DRAgoWing", "markdown", "BlueProbe"))]
+import dragowing as dw
+import markdown as md
+from blueprobe import HtmlTree
+from pswlib import render_market as market
+
+assert Path(dw.__file__).resolve() == staged / "DRAgoWing/dragowing.py"
+chart = dw.figure_markdown("bar", labels=["#201 統合後", "#202 統合後"],
+                           values=[416, 369], orientation="h", value_suffix=" 秒")
+stats = md.code_block(json.dumps([{"type": "stats", "items": [
+    ["観測時間差", "−47 秒"], ["観測短縮率", "11.3%"]]}], ensure_ascii=False), "pswb-blocks")
+note = "固定表示例。ランナー負荷を統制した比較ではありません。"
+for theme in ("github-like", "terminal"):
+    doc = market.render_document(note, markdown=md, dragowing=dw, theme=theme,
+        cards=[("Python 3.15・JUnit テスト工程", chart + "\n\n" + stats)])
+    tree = HtmlTree(doc)
+    image, = tree.css("main .ui-card figure.dragowing-figure img")
+    svg = ET.fromstring(base64.b64decode(image.attributes["src"].split(",", 1)[1], validate=True))
+    labels = {"".join(node.itertext()) for node in svg.iter() if node.tag.endswith("}text")}
+    assert {"416 秒", "369 秒"} <= labels, labels
+    assert [n.text() for n in tree.css("main .ui-stat-value")] == ["−47 秒", "11.3%"]
+    assert note in tree.css_first("main").text()
+    assert not tree.css("script")
+'''
+        compile(code, "<comparison-card>", "exec")
+        result = cli_args.run_cli("-c", code, str(ROOT), str(Path(SOURCES).resolve()),
+                                  python_options=("-I", "-S"), cwd=ROOT, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_generated_asset_observation(self):
         """Measure actual PSWB output in an isolated process, using pinned providers."""
         code = r'''

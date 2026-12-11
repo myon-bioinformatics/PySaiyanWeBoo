@@ -93,6 +93,47 @@ class RenderMarketMarkdownBrowserTests(unittest.TestCase):
 
 class RenderMarketMathBrowserTests(unittest.TestCase):
 
+    def test_comparison_card_native_chart_and_metrics(self):
+        """Keep the existing static chart and stats inside a responsive card."""
+        staged = Path(os.environ["RENDER_MARKET_SOURCE_ROOT"])
+        dw = cli_args.load_vendored("render_market_browser_dragowing",
+                                    staged / "DRAgoWing/dragowing.py")
+        md = _markdown()
+        chart = dw.figure_markdown("bar", labels=["基準", "変更後"], values=[416, 369],
+                                   orientation="h", value_suffix=" 秒")
+        stats = md.code_block(json.dumps([{"type": "stats", "items": [
+            ["観測時間差", "−47 秒"], ["観測短縮率", "11.3%"]]}], ensure_ascii=False), "pswb-blocks")
+        for theme in ("github-like", "terminal"):
+            document = market.render_document("固定表示例（新規実測ではない）",
+                markdown=md, dragowing=dw, theme=theme,
+                cards=[("Python 3.15・JUnit", chart + "\n\n" + stats)])
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch()
+                try:
+                    for width in (320, 1280):
+                        with self.subTest(theme=theme, width=width):
+                            page = browser.new_page(viewport={"width": width, "height": 900})
+                            try:
+                                page.set_content(document)
+                                page.evaluate("document.fonts.ready")
+                                card = "main > .ui-grid > article.ui-card"
+                                figure = page.locator(card + " figure.dragowing-figure")
+                                self.assertEqual(figure.count(), 1)
+                                image = figure.locator("img")
+                                self.assertTrue(image.evaluate("e => e.complete && e.naturalWidth > 0"))
+                                self.assertEqual(page.locator(card + " .ui-stat-value").all_text_contents(),
+                                                 ["−47 秒", "11.3%"])
+                                receipt = layout_checkpoint(page, [card + " h2"], targets=[], duration_ms=100)
+                                self.assertTrue(receipt["ok"], receipt)
+                                self.assertTrue(contains_box(_box(page, card), figure.bounding_box()))
+                                scroll = horizontal_scroll_checkpoint(figure, require_scroll=width == 320)
+                                self.assertTrue(scroll["ok"], scroll)
+                                self.assertTrue(scroll["restored"], scroll)
+                            finally:
+                                page.close()
+                finally:
+                    browser.close()
+
     def test_native_grid_svg_label_geometry_and_mutations(self):
         """Observe the actual staged ascii_artist Markdown projection, not handcrafted SVG."""
         evidence = Path("build/platform/svg-grid-evidence.json")

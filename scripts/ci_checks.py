@@ -272,7 +272,7 @@ def platform_tests():
                 "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py"
             )
             pins = tuple(row for row in render_market_pins(provider)
-                         if row[0] in {"markdown", "ascii_artist", "toon-format/toon-python"})
+                         if row[0] in {"markdown", "ascii_artist", "DRAgoWing", "toon-format/toon-python"})
             if any(sum(row[0] == name for row in pins) != 1
                    for name in ("markdown", "ascii_artist")) or not any(
                 row[0] == "toon-format/toon-python" for row in pins
