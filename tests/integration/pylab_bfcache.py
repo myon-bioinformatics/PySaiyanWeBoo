@@ -26,8 +26,6 @@ from datetime import datetime, timezone
 from playwright.sync_api import Error as PlaywrightError, sync_playwright
 
 
-RUNTIME = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/"
-
 # Appended to the existing integration fixture only. The first tick stays quick;
 # the second executes real synchronous Python until pagehide terminates its
 # Worker. A third tick queued in the UI must never be posted after restoration.
@@ -127,21 +125,21 @@ def fixture(ui, *, lab_source=None, gate=False, mirror=None):
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         if lab_source is not None:
-            from pages_browser import PylabRecoveryBrowserTests
+            from support import PYLAB_RENDERER, PYLAB_RENDERER_OPTIONS, PYLAB_RUNTIME
 
             if mirror:
                 (root / "assets").symlink_to(Path(mirror).resolve(), target_is_directory=True)
             document = ui.component_document(
-                "pylab", sources="python.json", module="lab", pyodide=RUNTIME,
-                renderer="./plotly.min.mjs", renderer_options=PylabRecoveryBrowserTests.RENDERER_OPTIONS,
+                "pylab", sources="python.json", module="lab", pyodide=PYLAB_RUNTIME,
+                renderer="./plotly.min.mjs", renderer_options=PYLAB_RENDERER_OPTIONS,
                 presets=[{"label": "BFCache", "text": "original"}],
             )
-            (root / "plotly.min.mjs").write_bytes(PylabRecoveryBrowserTests.RENDERER.read_bytes())
+            (root / "plotly.min.mjs").write_bytes(PYLAB_RENDERER.read_bytes())
             if mirror:
                 # The public generator validates HTTPS CDN URLs. Only this
                 # local fixture repoints those same real assets to its server,
                 # avoiding DevTools request interception during navigation.
-                document = document.replace(RUNTIME, "./assets/pyodide/")
+                document = document.replace(PYLAB_RUNTIME, "./assets/pyodide/")
             (root / "lab.html").write_text(document, encoding="utf-8")
             (root / "python.json").write_text(json.dumps({"lab.py": lab_source}), encoding="utf-8")
         else:
@@ -323,13 +321,13 @@ def main():
     parser.add_argument("--minimal-only", action="store_true")
     args = parser.parse_args()
     sys.path.insert(0, str(args.repo.resolve()))
-    sys.path.insert(0, str(args.repo.resolve() / "tests/integration"))
+    sys.path.insert(0, str(args.repo.resolve() / "tests"))
     import pysaiyanweboo as ui
-    from pages_browser import PylabRecoveryBrowserTests
+    from support import PYLAB_LAB, PYLAB_RUNTIME
 
     evidence = {"browser": {}, "cases": [], "at": datetime.now(timezone.utc).isoformat(),
                 "commit": subprocess.check_output(["git", "-C", str(args.repo), "rev-parse", "HEAD"], text=True).strip(),
-                "playwright": importlib.metadata.version("playwright"), "runtime": RUNTIME}
+                "playwright": importlib.metadata.version("playwright"), "runtime": PYLAB_RUNTIME}
     def save():
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -348,8 +346,8 @@ def main():
                                    "launch": options}
             cases = [("minimal", lambda result: minimal(browser, ui, result))]
             if not args.minimal_only:
-                cases += [("pylab_ready", lambda result: pylab(browser, ui, result, lab_source=PylabRecoveryBrowserTests.LAB, mirror=args.mirror)),
-                          ("pylab_booting", lambda result: pylab(browser, ui, result, lab_source=PylabRecoveryBrowserTests.LAB, gate=True, mirror=args.mirror))]
+                cases += [("pylab_ready", lambda result: pylab(browser, ui, result, lab_source=PYLAB_LAB, mirror=args.mirror)),
+                          ("pylab_booting", lambda result: pylab(browser, ui, result, lab_source=PYLAB_LAB, gate=True, mirror=args.mirror))]
             try:
                 for name, run in cases:
                     result = {"name": name, "passed": False}

@@ -32,6 +32,35 @@ except ImportError:  # `python -S -m unittest discover -p test_pages.py -k Class
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# Shared real Pylab input; browser probes must not import another test suite.
+PYLAB_RUNTIME = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/'
+PYLAB_RENDERER = ROOT / 'build/browser-modules/plotly.min.mjs'
+PYLAB_RENDERER_OPTIONS = {'inheritTheme': True, 'layout': {'autosize': True, 'margin': {'t': 48, 'l': 48, 'r': 16, 'b': 40}},
+                        'config': {'responsive': True, 'displaylogo': False}}
+PYLAB_LAB = '''import json
+
+ticks = 0
+definition = ""
+
+def view(*args):
+    return json.dumps({"figures": [{"data": [{"type": "scatter", "x": [0], "y": [ticks], "mode": "markers"}],
+                                   "layout": {"title": {"text": "Python recovery"}}}],
+                       "status": f"tick {ticks}: {definition}", "details": "", "items": [["tank", "Tank"]],
+                       "focus": "tank", "knobs": [], "text": definition})
+
+def load(text):
+    global ticks, definition
+    if text == "invalid":
+        raise ValueError("initial definition rejected")
+    ticks, definition = 0, text
+    return view()
+
+def tick(amount=1):
+    global ticks
+    ticks += amount
+    return view()
+'''
+
 
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
