@@ -66,7 +66,7 @@ Python・Plotly の版、起動条件、ケース別 snapshot、Worker の履歴
 
 ## 60回の復旧と GC 後の保持量
 
-既存の `PylabRecoveryBrowserTests.LAB` を再利用する。warm-up 6回の後に60回、
+`tests/support.py` の共通 Pylab fixture を Pages・BFCache・保持量検査が直接再利用する。別テストの import や AST 解析は不要。warm-up 6回の後に60回、
 毎回明示適用、実 tick、5秒の連続実行、停止を行う。停止経路は合成 pagehide、
 実 Python load 例外、実 Worker 内の未捕捉例外を順に回し、各20回を測る。
 この合成 pagehide は停止処理の保持量測定用で、実 BFCache の証拠には使わない。

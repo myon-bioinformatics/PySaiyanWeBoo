@@ -60,6 +60,7 @@ from pysaiyanweboo import (
     theme_wall_document, write_js,
 )
 from btk import serve_static
+from support import PYLAB_LAB, PYLAB_RENDERER, PYLAB_RENDERER_OPTIONS, PYLAB_RUNTIME
 
 
 # ═══ 🎛️ controls ═════════════════════════════════════════════════════════════════════════════════════════
@@ -1403,34 +1404,6 @@ class PylabRecoveryBrowserTests(unittest.TestCase):
     once into build/browser-modules; every test serves those exact bytes. No Worker, Python function or renderer is simulated.
     """
 
-    RUNTIME = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/'
-    RENDERER = ROOT / 'build/browser-modules/plotly.min.mjs'
-    RENDERER_OPTIONS = {'inheritTheme': True, 'layout': {'autosize': True, 'margin': {'t': 48, 'l': 48, 'r': 16, 'b': 40}},
-                        'config': {'responsive': True, 'displaylogo': False}}
-    LAB = '''import json
-
-ticks = 0
-definition = ""
-
-def view(*args):
-    return json.dumps({"figures": [{"data": [{"type": "scatter", "x": [0], "y": [ticks], "mode": "markers"}],
-                                   "layout": {"title": {"text": "Python recovery"}}}],
-                       "status": f"tick {ticks}: {definition}", "details": "", "items": [["tank", "Tank"]],
-                       "focus": "tank", "knobs": [], "text": definition})
-
-def load(text):
-    global ticks, definition
-    if text == "invalid":
-        raise ValueError("initial definition rejected")
-    ticks, definition = 0, text
-    return view()
-
-def tick(amount=1):
-    global ticks
-    ticks += amount
-    return view()
-'''
-
     @classmethod
     def setUpClass(cls):
         cls.browser = ui.launch_chromium(sync_playwright().start())
@@ -1444,12 +1417,12 @@ def tick(amount=1):
         self.addCleanup(temporary.cleanup)
         root = Path(temporary.name)
         definition = 'invalid' if fault == 'load' else 'valid'
-        document = ui.component_document('pylab', sources='python.json', module='lab', pyodide=self.RUNTIME,
-                                         renderer='./plotly.min.mjs', renderer_options=self.RENDERER_OPTIONS,
+        document = ui.component_document('pylab', sources='python.json', module='lab', pyodide=PYLAB_RUNTIME,
+                                         renderer='./plotly.min.mjs', renderer_options=PYLAB_RENDERER_OPTIONS,
                                          presets=[{'label': 'Recovery', 'text': definition}])
-        shutil.copyfile(self.RENDERER, root / 'plotly.min.mjs')
+        shutil.copyfile(PYLAB_RENDERER, root / 'plotly.min.mjs')
         (root / 'lab.html').write_text(document, encoding='utf-8')
-        (root / 'python.json').write_text(json.dumps({'lab.py': self.LAB if lab_source is None else lab_source}), encoding='utf-8')
+        (root / 'python.json').write_text(json.dumps({'lab.py': PYLAB_LAB if lab_source is None else lab_source}), encoding='utf-8')
         origin = self.enterContext(serve_static(root))
         context = self.browser.new_context(viewport={'width': 640, 'height': 960})
         self.addCleanup(context.close)
@@ -1464,8 +1437,8 @@ def tick(amount=1):
                 if fault == 'renderer' and requests['renderer'] == 1:
                     return route.abort('failed')
                 return route.continue_()
-            elif url.startswith(self.RUNTIME):
-                name = url.removeprefix(self.RUNTIME).split('?')[0]
+            elif url.startswith(PYLAB_RUNTIME):
+                name = url.removeprefix(PYLAB_RUNTIME).split('?')[0]
                 if name == 'pyodide.mjs':
                     requests['pyodide'] += 1
                     if fault == 'boot' and requests['pyodide'] == 1:
@@ -1504,6 +1477,37 @@ def tick(amount=1):
         expect(page.locator('[data-pylab-status]')).to_have_text('tick 1: valid')
         self.assertEqual(page.locator('[data-pylab-figures] > div').evaluate('el => el.data[0].y'), [1])
         expect(page.locator('[data-ui-pylab]')).to_have_attribute('aria-busy', 'false')
+
+    def test_heap_snapshot_identity_uses_one_exact_read(self):
+        # The parser is pure observation; do not start a Worker or another browser.
+        from pylab_retention import parse_snapshot
+
+        document = {
+            "snapshot": {"meta": {
+                "node_fields": ["type", "name", "self_size", "edge_count"],
+                "node_types": [["object"], "string", "number", "number"],
+                "edge_fields": ["type", "name_or_index", "to_node"],
+                "edge_types": [["property", "weak"], "string_or_number", "node"],
+            }},
+            "strings": ["root", "Worker", "__pswbRetentionWorker", "held", "marker"],
+            "nodes": [0, 0, 0, 1, 0, 1, 16, 1, 0, 4, 0, 0],
+            "edges": [0, 3, 4, 0, 2, 8],
+        }
+        for weak in (False, True):
+            with self.subTest(weak=weak):
+                document["edges"][0] = int(weak)
+                raw = (json.dumps(document) + "\n").encode("utf-8")
+                path = mock.Mock(spec=Path, name="snapshot")
+                path.name = "fixture.heapsnapshot"
+                path.read_bytes.return_value = raw
+                report = parse_snapshot(path)
+                path.read_bytes.assert_called_once_with()
+                path.read_text.assert_not_called()
+                path.stat.assert_not_called()
+                self.assertEqual(report["bytes"], len(raw))
+                self.assertEqual(report["sha256"], hashlib.sha256(raw).hexdigest())
+                self.assertEqual(report["marked_worker_wrappers"], 1)
+                self.assertEqual(report["marked_worker_paths"][0]["strong_path_found"], not weak)
 
     def test_renderer_initial_request_failure_retries_on_explicit_apply(self):
         page, requests = self.lab_page('renderer')
@@ -1590,7 +1594,7 @@ def tick(amount=1):
 
     def test_range_knob_commits_and_rejects_via_real_worker(self):
         # A generic numeric fixture, not a duplicate scientific wave engine.
-        source = self.LAB + '''
+        source = PYLAB_LAB + '''
 held = 0.5
 def view(*args):
     return json.dumps({"figures": [{"data": [{"type": "scatter", "x": [0], "y": [held], "mode": "markers"}],
@@ -1634,7 +1638,7 @@ def retune(index, value):
         self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), 640)
 
     def test_invalid_range_definition_is_not_silently_clamped(self):
-        source = self.LAB + '''
+        source = PYLAB_LAB + '''
 def view(*args):
     return json.dumps({"figures": [], "status": "invalid", "items": [], "focus": "",
                        "knobs": [{"index": 0, "label": "Value", "control": "range",
@@ -13271,7 +13275,7 @@ class PlotlyBrowserTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.raw = PylabRecoveryBrowserTests.RENDERER.read_bytes()
+        cls.raw = PYLAB_RENDERER.read_bytes()
         cls.provider = json.loads((ROOT / 'build/browser-modules/plotly.build.json').read_text(encoding='utf-8'))
         if hashlib.sha256(cls.raw).hexdigest() != cls.provider['bundle']['sha256']:
             raise ValueError('renderer differs from the canonical build receipt')

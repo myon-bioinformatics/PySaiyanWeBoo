@@ -10,7 +10,6 @@ because it would itself terminate Workers and mask product cleanup failures.
 from __future__ import annotations
 
 import argparse
-import ast
 from collections import deque
 from datetime import datetime, timezone
 import hashlib
@@ -55,18 +54,6 @@ INIT = r"""(() => {
 
 def json_write(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-
-
-def fixture(repo):
-    """Read exact recovery fixture constants, without importing the whole test suite."""
-    tree = ast.parse((repo / 'tests/integration/pages_browser.py').read_text())
-    cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'PylabRecoveryBrowserTests')
-    result = {}
-    for n in cls.body:
-        if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name):
-            if n.targets[0].id in {'RUNTIME', 'LAB', 'RENDERER_OPTIONS'}:
-                result[n.targets[0].id] = ast.literal_eval(n.value)
-    return result
 
 
 class WorkerCDP:
@@ -124,7 +111,10 @@ class WorkerCDP:
 
 def parse_snapshot(path):
     """Find marked Worker wrappers and strong paths, without creating remote handles."""
-    data = json.loads(path.read_text())
+    raw = path.read_bytes()
+    size, digest = len(raw), hashlib.sha256(raw).hexdigest()
+    data = json.loads(raw.decode('utf-8'))
+    del raw
     meta, strings = data['snapshot']['meta'], data['strings']
     nodes, edges = data['nodes'], data['edges']
     nf, ef = meta['node_fields'], meta['edge_fields']
@@ -176,7 +166,7 @@ def parse_snapshot(path):
             chain.append({'node': strings[nodes[at * width + nname]], 'via': str(name), 'edge_type': kind})
             at = parents[at]
         paths.append({'node_index': target, 'strong_path_found': at == 0, 'path_from_root': list(reversed(chain))})
-    return {'file': path.name, 'bytes': path.stat().st_size, 'sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
+    return {'file': path.name, 'bytes': size, 'sha256': digest,
             'node_count': count, 'marked_worker_wrappers': len(marked), 'marked_worker_paths': paths,
             'worker_named_nodes': named_workers}
 
@@ -394,23 +384,26 @@ class Probe:
         assert all(checks.values()), self.result['verification']
 
     def execute(self):
-        config = fixture(self.args.repo)
-        sys.path.insert(0, str(self.args.repo))
+        sys.path.insert(0, str(self.args.repo.resolve()))
+        sys.path.insert(0, str(self.args.repo.resolve() / 'tests'))
+        from support import PYLAB_LAB, PYLAB_RENDERER, PYLAB_RENDERER_OPTIONS, PYLAB_RUNTIME
         import pysaiyanweboo as ui
         website = self.output / 'fixture'
         website.mkdir(exist_ok=True)
-        document = ui.component_document('pylab', sources='python.json', module='lab', pyodide=config['RUNTIME'],
-                                        renderer='./plotly.min.mjs', renderer_options=config['RENDERER_OPTIONS'],
+        document = ui.component_document('pylab', sources='python.json', module='lab', pyodide=PYLAB_RUNTIME,
+                                        renderer='./plotly.min.mjs', renderer_options=PYLAB_RENDERER_OPTIONS,
                                         presets=[{'label': 'Recovery', 'text': 'valid'}], interval_ms=100)
-        renderer = self.args.repo / 'build/browser-modules/plotly.min.mjs'
-        (website / 'plotly.min.mjs').write_bytes(renderer.read_bytes())
+        renderer_bytes = PYLAB_RENDERER.read_bytes()
+        (website / 'plotly.min.mjs').write_bytes(renderer_bytes)
+        self.result['renderer_sha256'] = hashlib.sha256(renderer_bytes).hexdigest()
+        del renderer_bytes
         (website / 'lab.html').write_text(document, encoding='utf-8')
         # Version-scoped measurement only: public fixture behavior is unchanged.
         # A scalar copy of the real Emscripten heap length avoids holding a
         # WebAssembly.Memory/ArrayBuffer/PyProxy through a debugger remote handle.
         # Runtime.queryObjects(WebAssembly.Memory.prototype) crashed the 153
         # headless-shell renderer during calibration, so do not use it here.
-        lab = config['LAB'] + '''
+        lab = PYLAB_LAB + '''
 _retention_original_view = view
 def view(*args):
     from js import globalThis
@@ -422,9 +415,8 @@ def view(*args):
         self.result['assets'] = {str(p.relative_to(self.args.mirror)): {'bytes': p.stat().st_size,
                                 'sha256': hashlib.sha256(p.read_bytes()).hexdigest()}
                                 for p in self.args.mirror.rglob('*') if p.is_file()} if self.args.mirror else {}
-        self.result['runtime_url'] = config['RUNTIME']
-        self.result['renderer_sha256'] = hashlib.sha256(renderer.read_bytes()).hexdigest()
-        self.result['fixture_original_sha256'] = hashlib.sha256(config['LAB'].encode()).hexdigest()
+        self.result['runtime_url'] = PYLAB_RUNTIME
+        self.result['fixture_original_sha256'] = hashlib.sha256(PYLAB_LAB.encode()).hexdigest()
         self.result['wasm_measurement'] = 'Test-only view wrapper copies pyodide_js._module.HEAP8.buffer.byteLength to Worker global scalar; CDP returns it by value'
         requests = {}
         types = {'.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm'}
@@ -432,8 +424,8 @@ def view(*args):
         def record_asset(url):
             if url.split('?')[0] == f'{origin}/plotly.min.mjs':
                 relative = Path('plotly.min.mjs')
-            elif url.startswith(config['RUNTIME']):
-                relative = Path('pyodide') / url.removeprefix(config['RUNTIME']).split('?')[0]
+            elif url.startswith(PYLAB_RUNTIME):
+                relative = Path('pyodide') / url.removeprefix(PYLAB_RUNTIME).split('?')[0]
             else:
                 return None
             requests[str(relative)] = requests.get(str(relative), 0) + 1
