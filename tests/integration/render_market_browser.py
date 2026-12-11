@@ -49,20 +49,6 @@ def _font_px(locator):
     return locator.evaluate("(e) => parseFloat(getComputedStyle(e).fontSize)")
 
 
-def _scroll_state(locator):
-    return locator.evaluate("""e => ({
-        width:e.clientWidth, extent:e.scrollWidth, offset:e.scrollLeft,
-        overflow:getComputedStyle(e).overflowX,
-        documentWidth:document.documentElement.scrollWidth,
-        viewport:document.documentElement.clientWidth
-    })""")
-
-
-def _scroll_contract(state):
-    return (state["overflow"] in ("auto", "scroll")
-            and state["documentWidth"] <= state["viewport"] + 1)
-
-
 class RenderMarketMarkdownBrowserTests(unittest.TestCase):
     def test_native_markdown_blocks_keep_document_within_viewport(self):
         md = _markdown()
@@ -92,12 +78,9 @@ class RenderMarketMarkdownBrowserTests(unittest.TestCase):
                                 pre = page.locator("main pre")
                                 self.assertEqual(pre.count(), 1)
                                 self.assertEqual(pre.inner_text().rstrip("\n"), command)
-                                state = _scroll_state(pre)
-                                self.assertTrue(_scroll_contract(state), state)
-                                if width == 320:
-                                    self.assertGreater(state["extent"], state["width"])
-                                    pre.evaluate("e => { e.scrollLeft = e.scrollWidth; }")
-                                    self.assertGreater(_scroll_state(pre)["offset"], 0)
+                                state = horizontal_scroll_checkpoint(pre, require_scroll=width == 320)
+                                self.assertTrue(state["ok"], state)
+                                self.assertTrue(state["restored"], state)
                                 table = page.locator("main table")
                                 self.assertEqual(table.count(), 1)
                                 self.assertEqual(table.locator("td").last.inner_text(), name)
@@ -320,42 +303,43 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
 
                                 long = blocks.nth(3)
                                 long.scroll_into_view_if_needed()
-                                state = _scroll_state(long)
-                                self.assertTrue(_scroll_contract(state), state)
                                 self.assertEqual(long.get_attribute("tabindex"), "0")
-                                first = long.locator("mi").first
-                                last = long.locator("mi").last
-                                first_font = _font_px(first)
-                                last_font = _font_px(last)
+                                terms = long.locator("mi")
+                                self.assertEqual(terms.all_text_contents(), ["x"] * 32 + ["z"])
+                                term_selectors = [f"math > mrow > mi:nth-of-type({i})"
+                                                  for i in range(1, 34)]
+                                first, last = terms.first, terms.last
+                                first_font, last_font = _font_px(first), _font_px(last)
                                 self.assertGreaterEqual(first_font, 12)
                                 self.assertGreaterEqual(last_font, 12)
-                                hidden_scroll = None
-                                self.assertTrue(contains_box(long.bounding_box(), first.bounding_box()))
                                 if width == 320:
-                                    self.assertGreater(state["extent"], state["width"])
                                     long.focus()
                                     self.assertTrue(long.evaluate("e => document.activeElement === e"))
-                                    long.evaluate("e => { e.scrollLeft = e.scrollWidth; }")
-                                    scrolled = _scroll_state(long)
-                                    self.assertGreater(scrolled["offset"], 0)
-                                    self.assertTrue(contains_box(long.bounding_box(), last.bounding_box()))
-                                    # A clipped but still programmatically scrollable box is
-                                    # not equivalent to a usable local scrolling region.
+                                state = horizontal_scroll_checkpoint(
+                                    long, require_scroll=width == 320, selectors=term_selectors)
+                                self.assertTrue(state["ok"], state)
+                                self.assertTrue(state["restored"], state)
+                                self.assertEqual(state["offset"], 0, state)
+                                self.assertEqual(state["moved"], width == 320, state)
+                                self.assertTrue(contains_box(state["targets"][0]["wrapper"],
+                                                             state["targets"][0]["initial_box"]), state)
+                                hidden_scroll = None
+                                if width == 320:
+                                    # Hidden overflow is not a usable scroll region even
+                                    # when programmatic scrolling might otherwise move it.
                                     with _mutate_style(long, {"overflow-x": "hidden"}):
-                                        hidden = _scroll_state(long)
-                                        self.assertFalse(_scroll_contract(hidden))
+                                        hidden = horizontal_scroll_checkpoint(
+                                            long, require_scroll=True, selectors=term_selectors)
+                                        self.assertFalse(hidden["ok"], hidden)
+                                        self.assertIn("not_local_scroller", hidden["failed"])
                                         self.assertEqual(hidden["overflow"], "hidden")
                                         self.assertLessEqual(hidden["documentWidth"], hidden["viewport"] + 1)
-                                    scroll_restored = _scroll_state(long)
-                                    self.assertTrue(_scroll_contract(scroll_restored))
-                                    self.assertEqual(scroll_restored, scrolled)
-                                    hidden_scroll = {"scrolled": scrolled, "mutated": hidden,
+                                    scroll_restored = horizontal_scroll_checkpoint(
+                                        long, require_scroll=True, selectors=term_selectors)
+                                    self.assertTrue(scroll_restored["ok"], scroll_restored)
+                                    self.assertEqual(scroll_restored, state)
+                                    hidden_scroll = {"baseline": state, "mutated": hidden,
                                                      "restored": scroll_restored}
-                                    long.evaluate("e => { e.scrollLeft = 0; }")
-                                    self.assertTrue(contains_box(long.bounding_box(), first.bounding_box()))
-                                else:
-                                    self.assertLessEqual(state["extent"], state["width"] + 1)
-                                    self.assertTrue(contains_box(long.bounding_box(), last.bounding_box()))
                                 # Negative font-size and actual overlap, not malformed XML.
                                 with _mutate_style(first, {"font-size": "4px"}):
                                     tiny_font = _font_px(first)
