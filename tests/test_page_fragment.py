@@ -295,6 +295,35 @@ console.log(JSON.stringify(actual));
         with self.assertRaises(ValueError):
             ui.trackpad_html(x=101, y=50)
 
+    def test_page_fence_params_block(self):
+        import json
+        spec = [{
+            "type": "params",
+            "id": "filter-params",
+            "title": "ろ材パラメータ",
+            "choices": [
+                {"label": "流動性ろ材 (エア循環)", "value": "fluidized", "selected": True},
+                {"label": "ロールろ材 (固定式)", "value": "roll"},
+            ],
+            "buttons": [{"id": "clean", "label": "週1掃除 (リセット)"}],
+            "controls": [
+                {"id": "air", "label": "エアレーション流量", "unit": "[L/min]", "min": 0, "max": 20, "step": 1, "value": 12},
+            ],
+            "metrics": [
+                {"id": "clog", "label": "目詰まり率", "value": "0%"},
+                {"id": "eff", "label": "硝化効率", "value": "74%"},
+            ],
+            "note": "エアレーションでろ材が循環し目詰まりを防ぎます。",
+        }]
+        html = ui.page_fence_html(json.dumps(spec))
+        self.assertIn('class="ui-params"', html)
+        self.assertIn('data-ui-choice="fluidized" aria-pressed="true"', html)
+        self.assertIn('id="air"', html)
+        self.assertIn('id="clog"', html)
+        self.assertIn(ui.parameter_controls_css(), ui.page_fragment_css(html))
+        with self.assertRaises(ValueError):
+            ui.page_fence_html(json.dumps([{"type": "params", "unknown": 1}]))
+
 
 if __name__ == "__main__":
     unittest.main()

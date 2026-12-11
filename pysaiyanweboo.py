@@ -2714,9 +2714,9 @@ def media_timeline_html(tracks: Any, *, duration_us: int, position_us: int = 0,
 
 
 PAGE_SCHEMA = "pswb-page/1"
-PAGE_BLOCKS = ("heading", "text", "output", "table", "card", "links", "image", "kv", "badges", "section", "tabs", "runbook", "journal", "stats", "progress", "details", "study", "media-timeline", "revision", "file-capacity")
+PAGE_BLOCKS = ("heading", "text", "output", "table", "card", "links", "image", "kv", "badges", "section", "tabs", "runbook", "journal", "stats", "progress", "details", "study", "media-timeline", "revision", "file-capacity", "params")
 _STATIC_PAGE_BLOCKS = frozenset({"heading", "text", "output", "table", "card", "links", "image", "kv",
-                                 "badges", "section", "tabs", "stats", "progress", "details", "media-timeline", "revision"})
+                                 "badges", "section", "tabs", "stats", "progress", "details", "media-timeline", "revision", "params"})
 # 🗂️ tabs: CSS-only radio tabs (no script), up to this many per block; page_document adds the rules below.
 _TABS_MAX = 8
 _TABS_CSS = (".ui-tabs{margin:var(--ui-space) 0}.ui-tab-input{position:absolute;opacity:0;pointer-events:none}"
@@ -2764,7 +2764,8 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
                "file-capacity": {"id", "label"},
                "revision": {"old", "new", "old_label", "new_label", "id"},
                "details": {"summary", "open", "blocks"},
-                "study": {"id", "title", "questions", "page_size"}}[kind] | {"type"}
+                "study": {"id", "title", "questions", "page_size"},
+                "params": {"controls", "choices", "buttons", "metrics", "note", "note_id", "title", "id"}}[kind] | {"type"}
     if block.keys() - allowed:
         raise ValueError(f"{kind}: unknown field {sorted(block.keys() - allowed)}")
     if kind == "heading":
@@ -2875,6 +2876,17 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
                                    label=block.get("label", "タイムライン"))
     if kind == "file-capacity":
         return file_capacity_html(id=block.get("id"), label=block.get("label", "ファイルを選択"))
+    if kind == "params":
+        return parameter_controls_html(
+            block.get("controls", ()),
+            choices=block.get("choices", ()),
+            buttons=block.get("buttons", ()),
+            metrics=block.get("metrics", ()),
+            note=block.get("note"),
+            note_id=block.get("note_id"),
+            title=block.get("title"),
+            id=block.get("id"),
+        )
     if kind == "details":
         opened = block.get("open", False)
         if type(opened) is not bool:
