@@ -19,7 +19,7 @@ AUDIT_PIN = (
     "cccclib/distribution.py", "d6288f9fe880a3ab9a43fd3d8fec563f91fd86a1",
 )
 LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market.py", "pswlib/mathml.py", "pswlib/tonejs.py", "pswlib/html.py", "pswlib/browser.py", "pswlib/sensory_face.py",
-                 "pswlib/makimono_pyodide.py")   # 🐍 MAKIMONO's Pyodide room, vendored: async-task.js's pythonRoom
+                 "pswlib/xml_structure.py", "pswlib/makimono_pyodide.py")   # 🐍 MAKIMONO's Pyodide room, vendored: async-task.js's pythonRoom
 FORBIDDEN = (
     "tests/*", "docs/*", "examples/*", "reports/*", "build/*",
     "scripts/*", "tools/*", "vendor/*", "contract/*", "workbench/*",
@@ -141,6 +141,14 @@ for module, relative in (
 ):
     assert Path(module.__file__).resolve() == base / relative
 assert html_authoring.tag("x-test", "A < B") == "<x-test>A &lt; B</x-test>"
+assert ui.junit_cases('<testsuite><testcase name="installed" /></testsuite>')[0]["name"] == "installed"
+assert Path(sys.modules["pswlib.xml_structure"].__file__).resolve() == base / "pswlib/xml_structure.py"
+try:
+    ui.junit_cases("<testsuite>")
+except ValueError as error:
+    assert str(error) == "missing or malformed JUnit XML", error
+else:
+    raise AssertionError("a malformed suite must not be accepted")
 assert 'provider["setCurrentItem"]' in browser.mount_html("ol", id="items",
     module="./js/current-item.js", entry="setCurrentItem", args=[0])
 audio = tonejs.player_html([tonejs.note("A4", 250000)], id="audio",

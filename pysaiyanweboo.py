@@ -12590,11 +12590,16 @@ def _junit_root(text: str, *, max_bytes: int = JUNIT_MAX_BYTES):
         text = text[1:]
     if len(text.encode("utf-8", "surrogatepass")) > max_bytes:
         raise ValueError("JUnit exceeds the byte limit")
-    if re.search(r"<![ \t\n\r\f\v]*(?:DOCTYPE|ENTITY)", text, re.I | re.A):
+    if re.search(r"<![ \t\n\r\f\v]*(?:DOCTYPE|ENTITY)", text, re.I | re.A):   # same test as the browser's junitRoot
         raise ValueError("DTD and entity declarations are unsupported")
+    from pswlib.xml_structure import parse_xml_element   # 🏷 Ironmate's bounded XML parse (fixed-SHA vendor)
+
+    # The text is already decoded, so a declared encoding is inert (as in the browser's DOMParser); Ironmate reads UTF-8.
+    raw = re.sub(r"""\A(<\?xml\b[^>]*?)\s+encoding\s*=\s*("[^"]*"|'[^']*')""", r"\1", text).encode("utf-8", "surrogatepass")
     try:
-        root = ET.fromstring(text)
-    except ET.ParseError:
+        root = parse_xml_element(raw)
+    except ValueError:
+        # Same public reason as the browser parser, not the provider detail.
         raise ValueError("missing or malformed JUnit XML") from None
     if root.tag not in ("testsuite", "testsuites"):
         raise ValueError("not a JUnit testsuite")
