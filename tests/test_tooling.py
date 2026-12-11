@@ -180,10 +180,14 @@ def test_the_only_committed_html_is_the_front_page():
 # Keep tooling probe failures red while exporting compact failure identities.
 
 def test_tooling_probe_child_keeps_exit_status_with_junit(tmp_path):
-    importer = ROOT / ".junit-tools" / "xprobe.py"
+    from scripts.ci_checks import JUNIT_IMPORTER_PIN
+    from pswlib.xml_structure import parse_xml_element
+    importer = ROOT / ".junit-tools" / "xprobe" / "xprobe.py"
     if not importer.is_file() and os.environ.get("GITHUB_ACTIONS") != "true":
         pytest.skip("optional local JUnit regression: fetch the pinned importer (TOOLING.md, Python JUnit evidence)")
     assert importer.is_file(), "CI must provision the pinned test-only JUnit importer"
+    ghi = cli_args.load_vendored("pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py")
+    assert ghi.git_blob_sha(importer.read_bytes()) == JUNIT_IMPORTER_PIN[3]
     evidence = ROOT / "build" / "controlled-failure"  # ci.yml uploads this folder as junit-controlled-python-3.15
     evidence.mkdir(parents=True, exist_ok=True)
     fixture = tmp_path / "test_probe.py"
@@ -223,12 +227,20 @@ def test_skip():
     (evidence / "exit.json").write_text(json.dumps({"without_junit": plain.returncode,
                                                 "with_junit": reported.returncode}), encoding="utf-8")
     assert plain.returncode == reported.returncode == 1, plain.stdout + plain.stderr + reported.stdout + reported.stderr
-    # 🔁 the importer is xprobe main (CI checks it out); its bytes follow main
+    # The fixed provider has already been verified; XML parsing belongs to Ironmate.
     spec = importlib.util.spec_from_file_location("probe_junit_xprobe", importer)
     xprobe = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(xprobe)
-    raw = (evidence / "junit.xml").read_text(encoding="utf-8")
-    imported = xprobe.cases_from_junit(raw, repository="myon-bioinformatics/PySaiyanWeBoo", report_id="controlled-probe")
+    with (evidence / "junit.xml").open("rb") as stream:
+        raw = stream.read(1_000_001)
+    assert len(raw) <= 1_000_000
+    imported = xprobe.cases_from_junit(parse_xml_element(raw), repository="myon-bioinformatics/PySaiyanWeBoo", report_id="controlled-probe")
+    for invalid in (b"<testsuite>", b"<!DOCTYPE testsuite><testsuite/>", b"<testsuite>\xff</testsuite>"):
+        with pytest.raises(ValueError):
+            parse_xml_element(invalid)
+    with pytest.raises(TypeError, match="ElementTree root"):
+        xprobe.cases_from_junit("<testsuite/>")
+    raw = raw.decode("utf-8")  # redaction sentinels only
     assert imported["truncated"] is False
     cases = imported["cases"]
     assert {(c["value"]["test"], c["value"]["kind"]) for c in cases} == {
@@ -238,6 +250,32 @@ def test_skip():
     assert all(c["context"]["commit_sha"] is None for c in cases)
     for sentinel in ("PARAMETER_SENTINEL", "STDOUT_SENTINEL", "ASSERTION_SENTINEL", "SETUP_SENTINEL"):
         assert sentinel in raw and sentinel not in compact
+
+
+def test_junit_provider_staging_uses_one_fixed_pin(tmp_path, monkeypatch):
+    from scripts import ci_checks
+    ghi = cli_args.load_vendored("pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py")
+    calls = []
+    payload = b"fixture only"
+    pin = ("xprobe", "a" * 40, "xprobe.py", ghi.git_blob_sha(payload))
+    monkeypatch.setattr(ci_checks, "JUNIT_IMPORTER_PIN", pin)
+
+    def fetch(repository, path, revision):
+        calls.append((repository, path, revision))
+        return payload
+
+    monkeypatch.setattr(ghi, "public_github_raw_bytes", fetch)
+    for root in (tmp_path / "baseline", tmp_path / "moved root"):
+        ci_checks.stage_junit_importer(root)
+        assert (root / ".junit-tools/xprobe/xprobe.py").read_bytes() == payload
+        assert [p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()] == [
+            ".junit-tools/xprobe/xprobe.py"]
+    assert calls == [("myon-bioinformatics/xprobe", "xprobe.py", pin[1])] * 2
+    monkeypatch.setattr(ghi, "public_github_raw_bytes", lambda *args: b"wrong")
+    rejected = tmp_path / "rejected"
+    with pytest.raises(ValueError, match="source blob mismatch"):
+        ci_checks.stage_junit_importer(rejected)
+    assert not rejected.exists()
 
 
 # ═══ 🧪 junit workflow contract ═══════════════════════════════════════════════════════════════════════════

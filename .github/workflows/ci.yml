@@ -158,14 +158,7 @@ jobs:
       - name: Verify GitHub CLI
         run: gh --version
       - name: Fetch pinned test-only JUnit importer
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: myon-bioinformatics/xprobe
-          ref: eff4d2562aa99bb94f3be02e5df6d7536ddaf11b # verified JUnit importer before xprobe #160
-          path: .junit-tools
-          persist-credentials: false
-          sparse-checkout: xprobe.py
-          sparse-checkout-cone-mode: false
+        run: python -S scripts/ci_checks.py stage-junit-importer
       - name: Run pytest
         run: uv run --group stagehand pytest -v --junitxml=build/test-results/pytest-3.15.xml
         env:

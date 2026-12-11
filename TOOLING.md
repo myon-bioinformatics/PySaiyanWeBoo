@@ -194,13 +194,15 @@ to check failure/setup-error identities and sentinel redaction. Compact context
 has `commit_sha=null`; this lane does not infer provenance from Git or connect the
 canonical metadata producer.
 
-The importer is test-only and byte-verified before loading. CI checks out upstream
-xprobe at `7e7015b2df69ad446b968f6fa49711b5b1dbdd3f` into `.junit-tools`.
-Local `uv run pytest` runs skip this optional integration regression when the importer
-is absent. CI and explicit evidence runs require it and fail if it is missing.
-To exercise the regression locally, place that commit's `xprobe.py` in
-`.junit-tools/xprobe.py` first (Git blob `dbc5b7d55005d6288c072a7612584d6170c216f4`).
-No runtime import or dependency is added.
+The importer is test-only. Both the ordinary tooling lane and follow-main
+use the same immutable `JUNIT_IMPORTER_PIN` in `scripts/ci_checks.py`, and the
+existing gh_identity-backed source staging verifies the Git blob before writing.
+The test checks the blob again before importing it. Ironmate's existing
+`pswlib.xml_structure.parse_xml_element` supplies the parsed root to xprobe.
+The controlled report retains the former one-million-byte limit.
+For local integration, run `python -S scripts/ci_checks.py stage-junit-importer`
+before `uv run pytest`. Without the importer the optional local integration
+is skipped; CI requires it. No runtime import or dependency is added.
 
 The regression exercises the existing missing-command tooling probe with
 deterministic monkeypatching. The locked vendor job runs the regression too,
