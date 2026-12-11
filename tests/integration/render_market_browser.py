@@ -7,7 +7,8 @@ import sys
 import unittest
 
 from playwright.sync_api import sync_playwright
-from btklib.platform_adapter import contains_box, evaluate_layout_checkpoint, layout_checkpoint
+from btklib.platform_adapter import (contains_box, evaluate_layout_checkpoint,
+                                     horizontal_scroll_checkpoint, layout_checkpoint)
 from btklib.svg_text import evaluate_svg_text, observe_svg_text
 
 import pysaiyanweboo as ui
@@ -142,9 +143,6 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                 self.assertEqual(scroll.count(), 1)
                                 self.assertEqual(text.count(), len(labels))
                                 self.assertEqual(page.locator("body").get_attribute("data-ui-theme"), theme)
-                                state = _scroll_state(scroll)
-                                self.assertTrue(_scroll_contract(state), state)
-
                                 def read():
                                     return observe_svg_text(text, background_selector="body", **thresholds)
 
@@ -160,74 +158,32 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                     strict = evaluate_svg_text(row, minimum_css_px=30, minimum_contrast=4.5)
                                     self.assertEqual(strict["status"], "fail", strict)
                                 first, last = text.first, text.last
-                                viewport = {"x": 0, "y": 0, **page.viewport_size}
-                                wrapper = scroll.bounding_box()
-                                self.assertTrue(contains_box(wrapper, baseline["items"][0]["box"]))
-                                reachability = []
+                                # One canonical scroll observation covers every label and
+                                # restores the original offset without scrolling page ancestors.
+                                # The same policy handles a fitting desktop and a narrow scroller.
+                                def observe_layout():
+                                    receipt = layout_checkpoint(page, selectors, duration_ms=100, targets=[])
+                                    reach = horizontal_scroll_checkpoint(
+                                        scroll, require_scroll=width == 320, selectors=selectors)
+                                    verdict = evaluate_layout_checkpoint(
+                                        receipt, within={"svg": svg.bounding_box()}, local_scroll=reach)
+                                    return receipt, reach, verdict
+
+                                layout, state, layout_verdict = observe_layout()
+                                self.assertTrue(state["ok"], state)
+                                self.assertEqual(state["moved"], width == 320, state)
+                                self.assertTrue(layout_verdict["ok"], layout_verdict)
+                                self.assertEqual(layout["selectors"], selectors)
+                                self.assertEqual([row["selector"] for row in state["targets"]], selectors)
+                                if width == 320:
+                                    self.assertIn("outside:" + selectors[-1], layout_verdict["accepted"])
                                 hidden_scroll = None
                                 if width == 320:
-                                    self.assertGreater(state["extent"], state["width"])
-                                    # Distinct scroll positions are real interactions, not
-                                    # additional timed layout checkpoints. The local wrapper
-                                    # and the viewport must both contain each observed label.
-                                    for index, label in enumerate(labels):
-                                        target = text.nth(index)
-                                        target.scroll_into_view_if_needed(timeout=5000)
-                                        receipt = {"label": label, "box": target.bounding_box(),
-                                                   "wrapper": scroll.bounding_box(),
-                                                   "scroll": _scroll_state(scroll)}
-                                        self.assertTrue(_scroll_contract(receipt["scroll"]), receipt)
-                                        self.assertTrue(contains_box(receipt["wrapper"], receipt["box"]), receipt)
-                                        self.assertTrue(contains_box(viewport, receipt["box"]), receipt)
-                                        reachability.append(receipt)
-                                    self.assertGreater(reachability[-1]["scroll"]["offset"], 0)
-                                    # Hidden overflow may still scroll programmatically, so
-                                    # geometry alone is insufficient for the user contract.
-                                    before_hidden = _scroll_state(scroll)
                                     with _mutate_style(scroll, {"overflow-x": "hidden"}):
-                                        hidden = _scroll_state(scroll)
-                                        self.assertFalse(_scroll_contract(hidden), hidden)
-                                        self.assertEqual(hidden["overflow"], "hidden")
-                                    after_hidden = _scroll_state(scroll)
-                                    self.assertEqual(before_hidden, after_hidden)
-                                    hidden_scroll = {"before": before_hidden, "mutated": hidden,
-                                                     "restored": after_hidden}
-                                    scroll.evaluate("e => { e.scrollLeft = 0; }")
-                                    self.assertEqual(_scroll_state(scroll)["offset"], 0)
-                                    self.assertTrue(contains_box(scroll.bounding_box(), first.bounding_box()))
-                                else:
-                                    self.assertLessEqual(state["extent"], state["width"] + 1)
-                                    # The existing baseline already observed all label boxes.
-                                    for row in baseline["items"]:
-                                        receipt = {"label": row["label"], "box": row["box"],
-                                                   "wrapper": wrapper, "scroll": state}
-                                        self.assertTrue(contains_box(wrapper, row["box"]), receipt)
-                                        self.assertTrue(contains_box(viewport, row["box"]), receipt)
-                                        reachability.append(receipt)
-                                self.assertEqual([row["label"] for row in reachability], labels)
-
-                                # BTK observes every pair in one checkpoint, including pairs
-                                # outside the local scroll viewport. Only viewport displacement
-                                # is expected on mobile; overlap/clipping is never waived.
-                                def clean_layout(receipt):
-                                    verdict = evaluate_layout_checkpoint(receipt)
-                                    self.assertTrue(verdict["complete"], receipt)
-                                    self.assertEqual(receipt["selectors"], selectors)
-                                    self.assertFalse(receipt["overlaps"], receipt)
-                                    self.assertFalse(receipt["unmatched"], receipt)
-                                    allowed = {"outside:" + s for s in selectors} if width == 320 else set()
-                                    self.assertLessEqual(set(verdict["failed"]), allowed, receipt)
-                                    svg_box = svg.bounding_box()
-                                    for endpoint in ("boxes", "final_boxes"):
-                                        self.assertEqual([box["selector"] for box in receipt[endpoint]], selectors)
-                                        self.assertTrue(all(contains_box(svg_box, box)
-                                                            for box in receipt[endpoint]), receipt)
-                                    return verdict
-
-                                layout = layout_checkpoint(page, selectors, duration_ms=100, targets=[])
-                                layout_verdict = clean_layout(layout)
-                                if width == 320:
-                                    self.assertIn("outside:" + selectors[-1], layout_verdict["failed"])
+                                        hidden_scroll = horizontal_scroll_checkpoint(
+                                            scroll, require_scroll=True, selectors=selectors)
+                                        self.assertFalse(hidden_scroll["ok"], hidden_scroll)
+                                        self.assertIn("not_local_scroller", hidden_scroll["failed"])
                                 with _mutate_style(first, {"font-size": ".1px"}):
                                     tiny = read()
                                     self.assertEqual(tiny["status"], "fail", tiny)
@@ -258,19 +214,24 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                 finally:
                                     geometry(saved)
                                 with _mutate_style(scroll, {"max-height": "1px", "overflow-y": "hidden"}):
-                                    clipped = {"wrapper": scroll.bounding_box(), "label": first.bounding_box()}
-                                    self.assertFalse(contains_box(clipped["wrapper"], clipped["label"]), clipped)
+                                    clipped = horizontal_scroll_checkpoint(
+                                        scroll, selectors=selectors)
+                                    self.assertFalse(clipped["ok"], clipped)
+                                    self.assertIn("outside_local:" + selectors[0], clipped["failed"])
                                 restored = read()
                                 self.assertEqual(restored["status"], "pass", restored)
                                 self.assertEqual([row["label"] for row in restored["items"]], labels)
-                                self.assertTrue(contains_box(scroll.bounding_box(), first.bounding_box()))
-                                restored_layout = layout_checkpoint(page, selectors, duration_ms=100, targets=[])
-                                clean_layout(restored_layout)
+                                restored_layout, restored_scroll, restored_verdict = observe_layout()
+                                self.assertTrue(restored_verdict["ok"], restored_verdict)
+                                self.assertEqual(restored_scroll["offset"], state["offset"])
                                 cases.append({"theme": theme, "width": width, "scroll": state,
                                               "baseline": baseline, "tiny": tiny, "layout": layout,
+                                              "layout_verdict": layout_verdict,
                                               "overlap": overlap, "clipped": clipped,
-                                              "reachability": reachability, "hidden_scroll": hidden_scroll,
-                                              "restored": restored, "restored_layout": restored_layout})
+                                              "hidden_scroll": hidden_scroll, "restored": restored,
+                                              "restored_layout": restored_layout,
+                                              "restored_scroll": restored_scroll,
+                                              "restored_verdict": restored_verdict})
                             finally:
                                 page.close()
             finally:
