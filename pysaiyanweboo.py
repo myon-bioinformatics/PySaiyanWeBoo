@@ -12595,7 +12595,10 @@ def _junit_root(text: str, *, max_bytes: int = JUNIT_MAX_BYTES):
     try:
         root = parse_xml_element(text.encode("utf-8", "surrogatepass"))
     except ValueError as error:
-        raise ValueError(f"missing or malformed JUnit XML: {error}") from None
+        # Keep the same public reason as the browser parser, not the provider detail.
+        if str(error) == "DTD and entity declarations are unsupported":
+            raise ValueError(str(error)) from None
+        raise ValueError("missing or malformed JUnit XML") from None
     if root.tag not in ("testsuite", "testsuites"):
         raise ValueError("not a JUnit testsuite")
     return root
