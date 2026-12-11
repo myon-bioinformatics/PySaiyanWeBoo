@@ -229,6 +229,32 @@ MathML structure and both themes. It publishes topology JSON and HTML for
 Python 3.12 and 3.15 to the existing runtime evidence artifact and verifies
 semantic parity. No browser-pixel equivalence or live CI topology is claimed.
 
+## Comparison cards with observed values
+
+Compose the existing bar figure and stat tiles in one responsive card. No
+second bar renderer or percentage calculation is necessary. The following
+numbers are fixed display inputs (not a new CI measurement). The producer
+supplies both the observations and the reported difference.
+
+```python
+chart = dw.figure_markdown("bar", labels=["#201 統合後", "#202 統合後"],
+                           values=[416, 369], orientation="h", value_suffix=" 秒")
+stats = md.code_block(json.dumps([{"type": "stats", "items": [
+    ["観測時間差", "−47 秒"], ["観測短縮率", "11.3%"]]}],
+    ensure_ascii=False), "pswb-blocks")
+page = market.render_document(
+    "固定表示例。ランナー負荷を統制した比較ではありません。",
+    markdown=md, dragowing=dw,
+    cards=[("Python 3.15・JUnit テスト工程", chart + "\n\n" + stats)])
+```
+
+The same fences are usable inside a trusted Markdown card container with
+`markdown="1"`. DRAgoWing owns the numeric axis and SVG; PSWB owns the card,
+stats and local scrolling; Markdown owns prose and tables. The fixture tests
+the actual pinned renderers on Python 3.12/3.15 and checks the card and local
+scroll with the existing BTK Chromium lane at 320/1280 px and both themes.
+No new page, runtime API, dependency or rendering engine.
+
 ## Native display mathematics and composed diagrams
 
 Use expression values for authoring. A fraction with the subscripted numerator
