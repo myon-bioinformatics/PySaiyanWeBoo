@@ -851,6 +851,8 @@ def test_vendor_lock_lists_expected_sources():
         ("myon-bioinformatics/BrowserTestKit", "fixtures/page_text/alpine-code-dom.json", "docs/evidence/alpine-code-dom.json"),
         ("myon-bioinformatics/BrowserTestKit", "fixtures/page_text/deno-doc-dom.json", "docs/evidence/deno-doc-dom.json"),
         ("myon-bioinformatics/markdown", "fixtures/contracts/slide-split.json", "tests/fixtures/formatlab-slide-split.json"),  # ✂ the shared slide-split contract
+        ("myon-bioinformatics/Ironmate", "ironlib/html_structure.py", "pswlib/html.py"),   # 🏷 HTML structure is Ironmate's (shipped in the wheel; same LICENSE text as ours)
+        ("myon-bioinformatics/Ironmate", "ironlib/mathml.py", "pswlib/mathml.py"),         # ∑ MathML structure is Ironmate's (shipped in the wheel)
     }
     actual = {(e["repository"], e["source"], e["destination"]) for e in _lock_entries()}
     assert actual == expected
@@ -962,10 +964,6 @@ def test_pinned_parent_staging_command_and_real_payload(tmp_path, job_name):
         data = (output / member).read_bytes()
         assert data == (tmp_path / member).read_bytes()
         assert hashlib.sha256(data).hexdigest() == evidence["sha256"][member]
-
-
-def test_no_ironmate_copies_remain():
-    assert not [e for e in _lock_entries() if e["repository"] == "myon-bioinformatics/Ironmate"]
 
 
 # ═══ 🔒 vendor lock ═══════════════════════════════════════════════════════════════════════════════════════
