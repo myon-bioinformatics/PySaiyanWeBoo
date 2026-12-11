@@ -850,6 +850,7 @@ def test_vendor_lock_lists_expected_sources():
         ("myon-bioinformatics/MAKIMONO", "LICENSE", "vendor/MAKIMONO-LICENSE"),
         ("myon-bioinformatics/BrowserTestKit", "fixtures/page_text/alpine-code-dom.json", "docs/evidence/alpine-code-dom.json"),
         ("myon-bioinformatics/BrowserTestKit", "fixtures/page_text/deno-doc-dom.json", "docs/evidence/deno-doc-dom.json"),
+        ("myon-bioinformatics/markdown", "fixtures/contracts/slide-split.json", "tests/fixtures/formatlab-slide-split.json"),  # ✂ the shared slide-split contract
     }
     actual = {(e["repository"], e["source"], e["destination"]) for e in _lock_entries()}
     assert actual == expected
