@@ -12590,12 +12590,12 @@ def _junit_root(text: str, *, max_bytes: int = JUNIT_MAX_BYTES):
         text = text[1:]
     if len(text.encode("utf-8", "surrogatepass")) > max_bytes:
         raise ValueError("JUnit exceeds the byte limit")
-    if re.search(r"<![ \t\n\r\f\v]*(?:DOCTYPE|ENTITY)", text, re.I | re.A):
-        raise ValueError("DTD and entity declarations are unsupported")
+    from pswlib.xml_structure import parse_xml_element   # 🏷 Ironmate's bounded XML parse (fixed-SHA vendor)
+
     try:
-        root = ET.fromstring(text)
-    except ET.ParseError:
-        raise ValueError("missing or malformed JUnit XML") from None
+        root = parse_xml_element(text.encode("utf-8", "surrogatepass"))
+    except ValueError as error:
+        raise ValueError(f"missing or malformed JUnit XML: {error}") from None
     if root.tag not in ("testsuite", "testsuites"):
         raise ValueError("not a JUnit testsuite")
     return root
