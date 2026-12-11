@@ -28,12 +28,13 @@
 ## Validation and delivery
 
 - Run the smallest relevant checks already supported by the repository.
-- Work on a feature branch and open a pull request; do not merge without explicit approval.
+- Push to `main`, or merge your pull request, once its checks pass; no separate approval is needed.
+- Keep one open pull request toward `main` per repository: merge the others into its branch, then merge it once.
 - In each PR, summarize the change, verification performed, and any known limitations.
 
 ## Fleet rules
 
-The parent's [AGENTS.md](https://github.com/myon-bioinformatics/myon-bioinformatics/blob/main/AGENTS.md) and [small-runtime principles](https://github.com/myon-bioinformatics/myon-bioinformatics/blob/main/docs/small-runtime-principles.md) bind every repository: declarative CI (宣言型CI以外NG), specialist reuse, CI composition and delegation, Python import order, queue and worker boundaries, acquisition and evidence handoff, bounded parallelism. Read the relevant section before changing CI, placement or tests. Each repository's role is one row of the [30-repository responsibility table](https://github.com/myon-bioinformatics/myon-bioinformatics/blob/main/docs/fleet-records.md#30リポジトリの役割と適用条件).
+The parent's [AGENTS.md](https://github.com/myon-bioinformatics/myon-bioinformatics/blob/main/AGENTS.md) and [small-runtime principles](https://github.com/myon-bioinformatics/myon-bioinformatics/blob/main/docs/small-runtime-principles.md) bind every repository: declarative CI (宣言型CI以外NG), specialist reuse, CI composition and delegation, Python import order, queue and worker boundaries, acquisition and evidence handoff, bounded parallelism. Read the relevant section before changing CI, placement or tests. Each repository's role is one row of the [30-repository responsibility table](https://github.com/myon-bioinformatics/myon-bioinformatics/blob/main/docs/fleet-records.md#30%E3%83%AA%E3%83%9D%E3%82%B8%E3%83%88%E3%83%AA%E3%81%AE%E5%BD%B9%E5%89%B2%E3%81%A8%E9%81%A9%E7%94%A8%E6%9D%A1%E4%BB%B6).
 
 ## RFP: cross-repository capability reuse and handoff
 
@@ -52,4 +53,5 @@ For every feature PR, include a concise **RFP / responsibility placement** note:
 - 🎯 Role: pages and shared UI assembled from Python (`pysaiyanweboo.py`: `render_document`, `page_document`, `repository_diagnostics_page`, `guide_site`).
 - ✅ Required when: diagnostics or metrics are shown on an existing screen. A new public page is never required.
 - 📏 Reusable supporting modules live in `pswlib/`; keep `pysaiyanweboo.py` standalone, without mandatory imports of optional providers. Grow the Python side rather than adding `.js`, `.mjs`, `.cjs` or `.css` files. No tracked `examples/` or standalone demo/report scripts: compose reports from canonical providers in existing workflows and their regression tests, with test inputs only in `tests/fixtures/`. No old-path compatibility modules.
-- 🚫 Not here: asset bundling, runtimes, plotting engines (DRAgoWing), static DOM observation (BlueProbe), browser verification (BrowserTestKit).
+- 🏷 `pswlib/html.py` and `pswlib/mathml.py` are fixed-SHA vendor copies of Ironmate's `ironlib/html_structure.py` and `ironlib/mathml.py`; change them in Ironmate, never here.
+- 🚫 Not here: generic markup structure generation, validation or serialization (Ironmate), asset bundling, runtimes, plotting engines (DRAgoWing), static DOM observation (BlueProbe), browser verification (BrowserTestKit).
