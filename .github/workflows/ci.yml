@@ -50,9 +50,10 @@ jobs:
       - name: Verify minimum Python page syntax and rendering
         run: python -S -m unittest discover -s tests -p test_pages.py -v -k PageHeadingCompatibilityTests
 
+      - name: Stage pinned JUnit provider on Python 3.12
+        run: python -S scripts/ci_checks.py stage-junit-importer
       - name: Verify JUnit provider contract on Python 3.12
         run: >-
-          python -S scripts/ci_checks.py stage-junit-importer &&
           uv run --locked pytest -q tests/test_tooling.py
           -k 'junit_provider_staging or tooling_probe_child_keeps_exit_status_with_junit'
 

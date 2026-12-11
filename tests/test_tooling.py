@@ -300,6 +300,14 @@ def _upload(job, name):
 
 
 def _assert_contract(workflow):
+    floor = workflow["jobs"]["python-floor-page-contract"]
+    stage = _step(floor, "Stage pinned JUnit provider on Python 3.12")
+    verify = _step(floor, "Verify JUnit provider contract on Python 3.12")
+    assert floor["steps"].index(stage) < floor["steps"].index(verify)
+    assert stage["run"] == "python -S scripts/ci_checks.py stage-junit-importer"
+    for step in (stage, verify):
+        assert step.get("if") is None
+        assert step.get("continue-on-error", False) is False
     producer = workflow["jobs"]["tooling"]
     run = _step(producer, "Run pytest")
     assert producer.get("continue-on-error", False) is False
@@ -348,7 +356,12 @@ def test_failure_evidence_contract_rejects_unsafe_mutations():
     job_path = ("jobs", "tooling")
     run_path = job_path + ("steps", run_index)
     collector_path = ("jobs", "failure-identity")
+    floor = workflow["jobs"]["python-floor-page-contract"]
+    stage_index = floor["steps"].index(_step(floor, "Stage pinned JUnit provider on Python 3.12"))
+    stage_path = ("jobs", "python-floor-page-contract", "steps", stage_index)
     mutations = [
+        ("floor stage masks failure", stage_path + ("continue-on-error",), True),
+        ("floor stage skips staging", stage_path + ("if",), "false"),
         ("job masks failure", job_path + ("continue-on-error",), True),
         ("step masks failure", run_path + ("continue-on-error",), True),
         ("shell masks failure", run_path + ("run",), COMMAND + " || true"),
