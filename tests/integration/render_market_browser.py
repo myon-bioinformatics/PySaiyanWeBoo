@@ -151,7 +151,8 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                 baseline = read()
                                 self.assertEqual(baseline["status"], "pass", baseline)
                                 self.assertEqual([row["label"] for row in baseline["items"]], labels)
-                                self.assertTrue(all(contains_box(svg.bounding_box(), row["box"])
+                                svg_box = svg.bounding_box()
+                                self.assertTrue(all(contains_box(svg_box, row["box"])
                                                     for row in baseline["items"]), baseline)
                                 # A different threshold uses the same receipt, not another observation.
                                 for row in baseline["items"]:
@@ -159,16 +160,51 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                     strict = evaluate_svg_text(row, minimum_css_px=30, minimum_contrast=4.5)
                                     self.assertEqual(strict["status"], "fail", strict)
                                 first, last = text.first, text.last
-                                self.assertTrue(contains_box(scroll.bounding_box(), first.bounding_box()))
+                                viewport = {"x": 0, "y": 0, **page.viewport_size}
+                                wrapper = scroll.bounding_box()
+                                self.assertTrue(contains_box(wrapper, baseline["items"][0]["box"]))
+                                reachability = []
+                                hidden_scroll = None
                                 if width == 320:
                                     self.assertGreater(state["extent"], state["width"])
-                                    scroll.evaluate("e => { e.scrollLeft = e.scrollWidth; }")
-                                    self.assertGreater(_scroll_state(scroll)["offset"], 0)
-                                    self.assertTrue(contains_box(scroll.bounding_box(), last.bounding_box()))
+                                    # Distinct scroll positions are real interactions, not
+                                    # additional timed layout checkpoints. The local wrapper
+                                    # and the viewport must both contain each observed label.
+                                    for index, label in enumerate(labels):
+                                        target = text.nth(index)
+                                        target.scroll_into_view_if_needed(timeout=5000)
+                                        receipt = {"label": label, "box": target.bounding_box(),
+                                                   "wrapper": scroll.bounding_box(),
+                                                   "scroll": _scroll_state(scroll)}
+                                        self.assertTrue(_scroll_contract(receipt["scroll"]), receipt)
+                                        self.assertTrue(contains_box(receipt["wrapper"], receipt["box"]), receipt)
+                                        self.assertTrue(contains_box(viewport, receipt["box"]), receipt)
+                                        reachability.append(receipt)
+                                    self.assertGreater(reachability[-1]["scroll"]["offset"], 0)
+                                    # Hidden overflow may still scroll programmatically, so
+                                    # geometry alone is insufficient for the user contract.
+                                    before_hidden = _scroll_state(scroll)
+                                    with _mutate_style(scroll, {"overflow-x": "hidden"}):
+                                        hidden = _scroll_state(scroll)
+                                        self.assertFalse(_scroll_contract(hidden), hidden)
+                                        self.assertEqual(hidden["overflow"], "hidden")
+                                    after_hidden = _scroll_state(scroll)
+                                    self.assertEqual(before_hidden, after_hidden)
+                                    hidden_scroll = {"before": before_hidden, "mutated": hidden,
+                                                     "restored": after_hidden}
                                     scroll.evaluate("e => { e.scrollLeft = 0; }")
+                                    self.assertEqual(_scroll_state(scroll)["offset"], 0)
+                                    self.assertTrue(contains_box(scroll.bounding_box(), first.bounding_box()))
                                 else:
                                     self.assertLessEqual(state["extent"], state["width"] + 1)
-                                    self.assertTrue(contains_box(scroll.bounding_box(), last.bounding_box()))
+                                    # The existing baseline already observed all label boxes.
+                                    for row in baseline["items"]:
+                                        receipt = {"label": row["label"], "box": row["box"],
+                                                   "wrapper": wrapper, "scroll": state}
+                                        self.assertTrue(contains_box(wrapper, row["box"]), receipt)
+                                        self.assertTrue(contains_box(viewport, row["box"]), receipt)
+                                        reachability.append(receipt)
+                                self.assertEqual([row["label"] for row in reachability], labels)
 
                                 # BTK observes every pair in one checkpoint, including pairs
                                 # outside the local scroll viewport. Only viewport displacement
@@ -233,6 +269,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                 cases.append({"theme": theme, "width": width, "scroll": state,
                                               "baseline": baseline, "tiny": tiny, "layout": layout,
                                               "overlap": overlap, "clipped": clipped,
+                                              "reachability": reachability, "hidden_scroll": hidden_scroll,
                                               "restored": restored, "restored_layout": restored_layout})
                             finally:
                                 page.close()
