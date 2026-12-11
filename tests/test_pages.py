@@ -8268,6 +8268,13 @@ def test_a_pages_own_way_in_and_out_moves_into_the_header():
     assert marked(ui.gif_maker_html()) == [("input", "🖼 画像"), ("input", "👆 ポインタ画像"), ("a", "🎞 GIF")]
     assert marked(ui.html_import_files()["index.html"].decode("utf-8")) == [("input", "📄 HTML"), ("button", "🧾 結果 JSON")]
     assert marked(ui.report_html()) == [("input", "🧾 テスト結果")]
+    # the shared parts that take or save files say so too: a records board, the Python lab and the format lab
+    assert marked(ui.records_io(export_label="記録を JSON で保存", import_label="記録を読み込む")) == [("button", "記録を JSON で保存"), ("input", "記録を読み込む")]
+    assert marked(ui.formatlab_html()) == [("button", "🗂 作業 JSON"), ("input", "🗂 作業 JSON"), ("button", "🌐 HTML（原本入り）"), ("button", "📝 原稿（slides.md）"),
+                                           ("input", "⏱ 計測結果（benchmark.json）"), ("input", "🌐 HTML から原本"), ("input", "🖼 全ページ PNG")]
+    lab = ui.pylab_html(**{**PYLAB, "text_label": "📜 TTL（定義）", "accept": ".ttl"})
+    assert marked(lab) == [("input", "📜 TTL（定義）")]
+    assert "if(src.parentElement?.closest('[hidden],[aria-hidden=\"true\"]'))continue;" in js   # one choice's input, not every choice's
 
 def test_a_save_row_hears_what_is_shown_as_blocks():
     """🧱 A 💾 row of the page's own hears what is shown with its key: the title, the Markdown and that Markdown read into blocks of
@@ -10649,7 +10656,7 @@ class RecordsBoardTests(unittest.TestCase):
         html = ui.records_board(ui.records_io(filename="audit.json"), id="board")
         self.assertIn('<section class="ui-records" id="board" data-ui-records>', html)
         self.assertIn('data-ui-export="audit.json"', html)
-        self.assertIn('accept="application/json" data-ui-import hidden', html)
+        self.assertIn('accept="application/json" data-ui-import data-chrome-io="↑ JSON" hidden', html)
         with self.assertRaises(ValueError):
             ui.records_io(filename="../x.json")
 

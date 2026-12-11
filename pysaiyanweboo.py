@@ -4826,12 +4826,12 @@ def bits_unpack(layout: Sequence[tuple[str, int]], data: bytes) -> dict[str, int
 
 
 def records_io(*, export_label: str = "↓ JSON", import_label: str = "↑ JSON", filename: str = "records.json") -> str:
-    """Export/import controls for the drafts on a records board (records.js)."""
+    """Export/import controls for the drafts on a records board (records.js); under a chrome they are its 💾 and 📂 rows (``data-chrome-io``)."""
     if not re.fullmatch(r"[A-Za-z0-9_.-]+\.json", filename):
         raise ValueError("filename must be a plain .json name")
-    return (f'<span class="ui-records-io"><button class="ui-button" type="button" data-ui-export="{escape(filename, quote=True)}">'
-            f'{escape(export_label)}</button><label class="ui-button">{escape(import_label)}'
-            f'<input type="file" accept="application/json" data-ui-import hidden></label></span>')
+    return (f'<span class="ui-records-io"><button class="ui-button" type="button" data-ui-export="{escape(filename, quote=True)}" '
+            f'data-chrome-io="{escape(export_label, quote=True)}">{escape(export_label)}</button><label class="ui-button">{escape(import_label)}'
+            f'<input type="file" accept="application/json" data-ui-import data-chrome-io="{escape(import_label, quote=True)}" hidden></label></span>')
 
 
 def records_board(trusted_html: str, *, id: str = "records", source: str | None = None) -> str:
@@ -13285,24 +13285,24 @@ def formatlab_html(*, title: str = "🗃️ 形式変換・検証", files: dict[
               '<p class="ui-muted" data-fl-stats></p></section>'
               '<section><h3><span data-fl-output-title>〈/〉 HTML</span> <select class="ui-input" data-fl-mode aria-label="出力の表示"><option>プレビュー</option><option>ソース</option></select></h3>'
               '<div class="ui-formatlab-preview" data-fl-preview></div><pre class="ui-output" data-fl-code hidden></pre>'
-              '<p><button class="ui-button" type="button" data-fl-artifact>💾 HTML（原本入り）</button> '
+              '<p><button class="ui-button" type="button" data-fl-artifact data-chrome-io="🌐 HTML（原本入り）">💾 HTML（原本入り）</button> '
               '<button class="ui-button" type="button" data-fl-copy-md hidden>📋 MarkdownのBase64をコピー</button></p></section></div>'
               '<details data-fl-bench><summary>📽️ Markdown → PPTX ベンチマーク</summary>'
               '<p class="ui-muted">原稿と計測 CLI を同じフォルダーに置き、Marp CLI と Ironmate のある環境で実行します（成果物は slides.pptx と benchmark.json）。'
               '<code>--preview</code> で全ページの PDF と PNG（LibreOffice・Poppler）、<code>--table-slide 2</code> で最初の表を PowerPoint の表に。</p>'
-              '<p><button class="ui-button" type="button" data-fl-slides>💾 原稿（slides.md）</button>' + link("bench", "計測 CLI")
+              '<p><button class="ui-button" type="button" data-fl-slides data-chrome-io="📝 原稿（slides.md）">💾 原稿（slides.md）</button>' + link("bench", "計測 CLI")
               + ' <a href="https://github.com/myon-bioinformatics/Ironmate/blob/main/docs/pptx-cli-prototype.md">Ironmate の変換手順</a></p>'
               '<pre class="ui-output">python pptx_bench.py slides.md --ironmate ../Ironmate --out result</pre>'
-              '<label>📥 計測結果（benchmark.json）を記録へ <input class="ui-input" type="file" accept=".json" data-fl-pptx></label></details>'
+              '<label>📥 計測結果（benchmark.json）を記録へ <input class="ui-input" type="file" accept=".json" data-fl-pptx data-chrome-io="⏱ 計測結果（benchmark.json）"></label></details>'
               '<details data-fl-roundtrip><summary>🔁 Base64・復元・差分</summary><label>Base64（編集して比べる）'
               '<textarea class="ui-input" data-fl-base64 spellcheck="false"></textarea></label>'
               '<p>復元した原本</p><pre class="ui-output" data-fl-decoded></pre><p>原本との行差分</p><pre class="ui-output" data-fl-diff></pre>'
               '<p><button class="ui-button" type="button" data-fl-reset>↩️ 原本から作り直す</button></p></details>'
-              '<label>📥 保存した HTML から原本を戻す <input class="ui-input" type="file" accept=".html" data-fl-fromhtml></label>')
+              '<label>📥 保存した HTML から原本を戻す <input class="ui-input" type="file" accept=".html" data-fl-fromhtml data-chrome-io="🌐 HTML から原本"></label>')
     links = '<p class="ui-muted">抜き出した参照ごとに、確かめた結果と根拠を残します。</p><div class="ui-formatlab-refs" data-fl-refs></div>'
     record = ('<p class="ui-muted">書き出した JSON は <code>python verify.py markdown-workspace.json</code> でもう一度確かめられます。' + link("verify", "検証 CLI") + '</p>'
               '<p data-fl-deck-summary></p><section data-fl-deck hidden><h3>完成 PPTX の各ページ</h3>'
-              '<label>計測と一緒に作った全ページの PNG <input class="ui-input" type="file" multiple accept="image/png" data-fl-deck-images></label>'
+              '<label>計測と一緒に作った全ページの PNG <input class="ui-input" type="file" multiple accept="image/png" data-fl-deck-images data-chrome-io="🖼 全ページ PNG"></label>'
               '<p role="status" data-fl-deck-status></p><div class="ui-formatlab-deck" data-fl-deck-pages></div></section>'
               '<div class="ui-formatlab-fields" data-fl-fields></div>')
     # A real href is rebased by views when the lab is mounted in a host document.
@@ -13310,8 +13310,8 @@ def formatlab_html(*, title: str = "🗃️ 形式変換・検証", files: dict[
             f'<div class="ui-formatlab-row ui-formatlab-bar"><h2>{escape(title)}</h2>'
             '<select class="ui-input" data-fl-docs aria-label="📄 文書"></select>'
             '<button class="ui-button" type="button" data-fl-add title="文書を追加" aria-label="文書を追加">➕📄</button>'
-            '<button class="ui-button" type="button" data-fl-export title="JSON に書き出す" aria-label="JSON に書き出す">💾</button>'
-            '<label class="ui-button" title="JSON を読み込む">📂<input type="file" accept=".json,application/json" data-fl-import hidden></label>'
+            '<button class="ui-button" type="button" data-fl-export title="JSON に書き出す" aria-label="JSON に書き出す" data-chrome-io="🗂 作業 JSON">💾</button>'
+            '<label class="ui-button" title="JSON を読み込む">📂<input type="file" accept=".json,application/json" data-fl-import data-chrome-io="🗂 作業 JSON" hidden></label>'
             + link("bundle", "📦 最小構成") +
             f'<select class="ui-input" data-fl-state aria-label="進行状態">{states}</select><small data-fl-saved></small></div>'
             '<ol class="ui-formatlab-stages" data-fl-stages aria-label="変換の段階"></ol><p><b data-fl-match></b></p>'
@@ -13812,7 +13812,7 @@ def pylab_html(*, sources: str, module: str, pyodide: str, renderer: str, preset
             '<div class="ui-pylab-figures" data-pylab-figures></div><pre class="ui-output" data-pylab-details></pre>'
             f'<details><summary>{escape(text_label)}</summary><textarea class="ui-input" rows="12" spellcheck="false" data-pylab-text'
             f' aria-label="{escape(text_label, quote=True)}"></textarea><div class="ui-pylab-row">'
-            f'<label>📂 <input class="ui-input" type="file" accept="{escape(accept, quote=True)}" data-pylab-file></label>'
+            f'<label>📂 <input class="ui-input" type="file" accept="{escape(accept, quote=True)}" data-pylab-file data-chrome-io="{escape(text_label, quote=True)}"></label>'
             '<button class="ui-button" type="button" data-pylab-load disabled>✅ 適用</button></div></details></section>')
 
 
@@ -23434,7 +23434,8 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
   // 📂 💾 A page's own way in and out moves into the header: what it marks data-chrome-io="label" is listed in 📂 (a file input) or
   // 💾 (a save link, a download button) while it shows, and the page's own control is put out of sight. The row works that control:
   // the chosen files are given to the input (its change is the page's to hear), the save control is pressed. A row is there only
-  // while its control could be used (not hidden, not disabled, a link with an address); 📂 shows only while it has a row.
+  // while its control could be used (not hidden, not disabled, a link with an address, not inside a hidden part of the page, where a
+  // file input may hide itself); 📂 shows only while it has a row.
   adopt=()=>{for(const n of el.querySelectorAll('[data-chrome-io-row]'))n.remove();
    const root=view&&view!==document?(view.body||view):document;
    const copyable=src=>!src.disabled&&!src.closest('[hidden],[aria-hidden="true"]')&&src.dataset.chromeCopy.trim();
@@ -23443,7 +23444,8 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
     if(copy){if(!copyable(src))continue}   // an explicitly declared text source stays visible; only its action belongs in the header
     else{
      for(const own of[src.closest('label')||src,...(src.id?root.querySelectorAll('label[for="'+CSS.escape(src.id)+'"]'):[])]){own.style.display='none';own.dataset.chromeAdopted=''}   // out of sight, and out of what 💾 says is shown
-     if(!file&&(src.hidden||src.disabled||src.matches('a:not([href])')))continue;}
+     if(!file&&(src.hidden||src.disabled||src.matches('a:not([href])')))continue;
+     if(src.parentElement?.closest('[hidden],[aria-hidden="true"]'))continue;}   // a file input may hide itself, but not the part of the page it is in (another choice, a section not yet shown)
     const rows=document.createElement('ul'),li=document.createElement('li');rows.className='ui-world-rows';rows.dataset.chromeIoRow='';rows.append(li);
     if(file){if(src.disabled)continue;const label=document.createElement('label'),input=document.createElement('input');label.className='ui-chrome-load';label.textContent=src.dataset.chromeIo;
      input.type='file';input.hidden=true;input.accept=src.accept;input.multiple=src.multiple;if(src.hasAttribute('capture'))input.setAttribute('capture',src.getAttribute('capture'));label.append(input);li.append(label);
