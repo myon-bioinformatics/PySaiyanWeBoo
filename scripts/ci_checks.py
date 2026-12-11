@@ -347,14 +347,18 @@ def platform_report():
     shutil.copytree(ROOT / "collected", matrix / "collected")
 
 
+JUNIT_IMPORTER_PIN = ("xprobe", "48d62fcb7c70ecd65c1969a68b47ed1e9b5895ee", "xprobe.py", "2fba6ad7c52d1eb212656c8c853fb82da62fdb43")
+
+
+def stage_junit_importer(root=ROOT):
+    provider = _cli_args.load_vendored(
+        "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py"
+    )
+    stage_render_sources(root / ".junit-tools", provider, pins=(JUNIT_IMPORTER_PIN,))
+
+
 def follow_main_check():
-    if not (ROOT / ".junit-tools/xprobe.py").is_file():
-        _run(
-            ["git", "clone", "--quiet", "--depth", "1", "--filter=blob:none", "--sparse",
-             "https://github.com/myon-bioinformatics/xprobe", ".junit-tools"],
-            cwd=ROOT,
-        )
-        _run(["git", "-C", ".junit-tools", "sparse-checkout", "set", "--no-cone", "/xprobe.py"], cwd=ROOT)
+    stage_junit_importer()
     res = _run(["uv", "run", "--locked", "pytest", "-q"], cwd=ROOT, check=False)
     return int(res.returncode if res.returncode is not None else 1)
 
@@ -363,7 +367,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("render-market", "stage-browser-sources", "capture-ui", "seal-ui", "check-ui", "probe-ui",
                                             "configure-webkit-apt", "platform-tests", "platform-probe",
-                                            "platform-report", "follow-main-check"))
+                                            "platform-report", "follow-main-check", "stage-junit-importer"))
     args = parser.parse_args(argv)
     if args.command == "render-market":
         render_market()
@@ -379,6 +383,8 @@ def main(argv=None):
         return platform_probe()
     elif args.command == "platform-report":
         platform_report()
+    elif args.command == "stage-junit-importer":
+        stage_junit_importer()
     elif args.command == "follow-main-check":
         return follow_main_check()
     else:
