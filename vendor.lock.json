@@ -99,6 +99,33 @@
       "destination": "AGENTS.md",
       "blob_sha": "5086a9dde4eee331435ba5aec042b2f9e8cf0712",
       "sha256": "fd4dd518d34ae0620fc8fc3a41c28a75bbc0ab1318ec580aa195e008e75ffde1"
+    },
+    {
+      "repository": "myon-bioinformatics/markdown",
+      "ref": "main",
+      "commit": "497d7a69668dcf3eb5f0e022c186f71f1211fd08",
+      "source": "fixtures/contracts/slide-split.json",
+      "destination": "tests/fixtures/formatlab-slide-split.json",
+      "blob_sha": "f499d10a10e35991a54ffcce2a1ff79f100d6c55",
+      "sha256": "16b4f7c65a87289b5f8887c1cafe53019e4b5ffae41e3d98b93f967b1492fa46"
+    },
+    {
+      "repository": "myon-bioinformatics/Ironmate",
+      "ref": "main",
+      "commit": "933be339fbb201758db54bc1b9517e4f36ae52f0",
+      "source": "ironlib/html_structure.py",
+      "destination": "pswlib/html.py",
+      "blob_sha": "9ee7edd0d81d6a186c3c89595dbc700b1804535e",
+      "sha256": "72a9d8929345d9df69bac2d112b770dd0ae1ad995a213c2c56a803f5178c95d1"
+    },
+    {
+      "repository": "myon-bioinformatics/Ironmate",
+      "ref": "main",
+      "commit": "933be339fbb201758db54bc1b9517e4f36ae52f0",
+      "source": "ironlib/mathml.py",
+      "destination": "pswlib/mathml.py",
+      "blob_sha": "76682781a625d4d151fd39a19be54c1c6b8b88ad",
+      "sha256": "bf7ac482fef130ebbeabbbbe311f11ec7d495567ebd30d679a90ced246c03bd3"
     }
   ]
 }
