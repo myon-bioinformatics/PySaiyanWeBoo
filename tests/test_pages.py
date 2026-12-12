@@ -2754,11 +2754,11 @@ class ReportTests(unittest.TestCase):
                   {"type": "testDone", "testID": 3, "result": "success", "skipped": True}, {"type": "testStart", "test": {"id": 4, "suiteID": 0, "name": "empty failure"}},
                   {"type": "testDone", "testID": 4, "result": "error"}, {"type": "done", "success": False}]
         xml = self.convert(events)["xml"]
-        self.assertEqual(xml, '<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="flutter" tests="4">\n'
-                              '  <testcase name="x &lt; y &amp; &quot;z&quot;&#09;tab" classname="test/&lt;a&gt;&amp;&quot;b&quot;.dart" />\n'
-                              '  <testcase name="bad" classname="test/&lt;a&gt;&amp;&quot;b&quot;.dart">\n    <failure message="Flutter test failure">boom �[31mred�[0m &lt; &amp; &gt;\nline1\nline2</failure>\n  </testcase>\n'
-                              '  <testcase name="gap" classname="test/&lt;a&gt;&amp;&quot;b&quot;.dart">\n    <skipped message="xfail: &quot;q&quot;" />\n  </testcase>\n'
-                              '  <testcase name="empty failure" classname="test/&lt;a&gt;&amp;&quot;b&quot;.dart">\n    <error message="Flutter test error" />\n  </testcase>\n</testsuite>\n')
+        self.assertEqual(xml, '<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="flutter" tests="4">\n'   # 🏷 written by Ironmate's structure_to_xml
+                              '  <testcase name=\'x &lt; y &amp; "z"&#9;tab\' classname=\'test/&lt;a&gt;&amp;"b".dart\'></testcase>\n'
+                              '  <testcase name="bad" classname=\'test/&lt;a&gt;&amp;"b".dart\'><failure message="Flutter test failure">boom \ufffd[31mred\ufffd[0m &lt; &amp; &gt;\nline1\nline2</failure></testcase>\n'
+                              '  <testcase name="gap" classname=\'test/&lt;a&gt;&amp;"b".dart\'><skipped message=\'xfail: "q"\'></skipped></testcase>\n'
+                              '  <testcase name="empty failure" classname=\'test/&lt;a&gt;&amp;"b".dart\'><error message="Flutter test error"></error></testcase>\n</testsuite>\n')
         root = self.parse(xml)
         self.assertEqual(root.findall("testcase")[0].get("name"), 'x < y & "z"\ttab')
         report = pysaiyanweboo.junit_report(xml)
@@ -8249,6 +8249,28 @@ def test_the_chrome_saves_this_page_from_every_header():
     assert "export function pageMarkdown(root)" in js and "schema:'pswb-page-save/1'" in js and "URL.createObjectURL(new Blob([text],{type}))" in js
 
 
+def test_a_pages_copies_move_into_the_sides_clipboard():
+    """📋 Copies, not files: the side holds 📋 beside ⋯, with what the page copied (🕘, newest first, by session_clip_save's rules) and 🧹.
+    A text field, a link or a button marked ``data-chrome-copy`` gives its row there, not in 💾; ``copyText`` says what it copied."""
+    plain = ui.chrome_html({})
+    side = plain[plain.index('<div class="ui-world-side">'):]
+    clip = re.search(r'<details class="ui-world-menu" data-menu="clip" hidden>.*?</details>', side, re.S)[0]
+    assert side.index('data-menu="clip"') < side.index('data-menu="more"') and plain.count('data-menu="clip"') == 1
+    assert '<summary aria-label="クリップボード" title="クリップボード" data-t="clip">📋</summary>' in clip
+    assert '<ol class="ui-world-rows" data-clip-held></ol>' in clip and 'data-clip-clear hidden' in clip and '<output data-clip-said aria-live="polite"></output>' in clip
+    assert len(ui._CHROME_WORDS["clip"]) == len(ui._CHROME_WORDS["clip-clear"]) == len(ui.CHROME_LANGS)
+    js = ui.js_source("chrome.js")
+    assert js.startswith(ui.shell_js()) and ui._js_take("shelf.js", "sessionClipSave") in js
+    assert f"SESSION_CLIP_MAX_ENTRIES={ui.SESSION_CLIP_MAX_ENTRIES},SESSION_CLIP_MAX_CHARS={ui.SESSION_CLIP_MAX_CHARS};" in js
+    assert "COPIES='textarea[data-chrome-copy],pre[data-chrome-copy],a[data-chrome-copy],button[data-chrome-copy]'" in js
+    assert "doc.addEventListener('pswb-copied',keep)" in js and "clipMenu.hidden" not in js and "clipping" not in js   # 📋 stays put, like ⋯
+    assert "saving.hidden=!hasRows(saving)&&!potential('[data-chrome-io]')" in js                       # a copy no longer keeps 💾 up
+    assert 'document.dispatchEvent(new CustomEvent("pswb-copied",{detail:{text}}))' in ui._js_take("ui.js", "copyText")
+    marked = lambda html: re.findall(r'<(a|button|textarea|pre)\b[^>]*data-chrome-copy="([^"]+)"', html)
+    assert marked(ui.formatlab_html()) == [("button", "Ｍ↓ Base64")]
+    assert [label for _, label in marked(ui.photo_html())][:4] == ["▭ Rectangle", "▭ CSV", "🖼 Base64 (data URL)", "🖼 Base64"]
+
+
 def test_a_pages_own_way_in_and_out_moves_into_the_header():
     """📂 is what a page takes in, beside 💾 (what goes out). A page marks its own controls ``data-chrome-io="label"``: a file input is
     listed in 📂, any other control in 💾, and the chrome works the page's control, so the page's script does not change. The
@@ -8261,7 +8283,7 @@ def test_a_pages_own_way_in_and_out_moves_into_the_header():
     with pytest.raises(ValueError):
         ui.chrome_validate({"open": [{"label": "invalid"}]})               # open actions require a key or link
     js = ui.js_source("chrome.js")
-    assert "root.querySelectorAll('[data-chrome-io],textarea[data-chrome-copy],pre[data-chrome-copy]')" in js and "src.files=given.files" in js and "src.click()" in js
+    assert "root.querySelectorAll('[data-chrome-io],'+COPIES)" in js and "src.files=given.files" in js and "src.click()" in js
     assert ui._js_take("ui.js", "copyText") in js
     assert "opening.hidden=!hasRows(opening)" in js and "input[type=file],.ui-world-lang select" in js
     marked = lambda html: re.findall(r'<(input|a|button)\b[^>]*data-chrome-io="([^"]+)"', html)
@@ -8565,7 +8587,11 @@ def test_the_coordinate_tool_takes_places_pins_and_share_from_a_spec():
     assert 'id="map-lat" data-lat value="35.681340"' in full and 'id="map-name" data-name maxlength="80" autocomplete="off" value="東京駅"' in full
     assert full.count('type="radio" name="map-preset"') == 7 and '<input type="radio" name="map-preset" value="0"> 地点のみ</label>' in full       # 0: the point only
     assert '<button class="ui-button" type="button" data-pin>📌 ピン留め</button>' in full and full.count("data-copy=") == 3 and "data-share>" in full
-    assert full.count('target="_blank" rel="noopener noreferrer"') == 3 and '<a class="ui-button" data-open="place" target="_blank" rel="noopener noreferrer" hidden>' in full
+    assert full.count('target="_blank" rel="noopener noreferrer"') == 3 and '<a class="ui-button" data-open="place" target="_blank" rel="noopener noreferrer" data-chrome-copy="Open this place" hidden>' in full
+    # 📋 a chrome takes its copies: the open links (🔗 + their address), the point link and the share text; the address buttons are the links' twins
+    assert re.findall(r'<(a|button|textarea)\b[^>]*data-chrome-copy="([^"]+)"', full) == [("a", "Open Google Maps"), ("a", "Open Apple Maps"), ("a", "Open this place"),
+                                                                                    ("button", "Copy the link to this point"), ("textarea", "Text to share")]
+    assert full.count("data-chrome-twin") == 2 and "data-chrome-copy" not in plain
     assert "<details><summary>All formats</summary><dl data-out></dl></details></section>" in full and len(re.findall(r'\bid="([^"]+)"', full)) == len(set(re.findall(r'\bid="([^"]+)"', full)))
     for part, spec in (("data-place", {"places": COORD_SPEC["places"]}), ("data-pins-list", {"pins": "x/1"}), ("data-share-text", {"share": True})):
         only = ui.coordinates_html(spec)

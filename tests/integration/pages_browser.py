@@ -5574,6 +5574,62 @@ class SiteChromeBrowserTests(unittest.TestCase):
                     browser.close()
 
 
+    def test_common_share_uses_current_public_view_without_map_state(self):
+        spec = {"schema": "pswb-page/1", "title": "Start", "blocks": [{"type": "heading", "text": "Map"}]}
+        built = ui.add_back_nav(ui.page_document(spec), "myon-bioinformatics/xprobe", chrome=True)
+        built = built.replace("</body>", '<span id="map"></span></body>', 1)
+        with serve_pages({'index.html': built}) as origin, sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            try:
+                for width in (320, 1280):
+                    with self.subTest(width=width):
+                        page = browser.new_page(viewport={'width': width, 'height': 760}, locale='en-US')
+                        try:
+                            page.set_default_timeout(4000)
+                            page.route('https://x.com/**', lambda route: route.abort())
+                            page.add_init_script("""(() => {
+                                window.copies = []; window.intents = [];
+                                Object.defineProperty(navigator, 'clipboard', {value: {
+                                    writeText: async text => window.copies.push(text)
+                                }});
+                                document.addEventListener('click', event => {
+                                    const link = event.target.closest('[data-share-x]');
+                                    if (link) { event.preventDefault(); window.intents.push(link.href); }
+                                });
+                            })();""")
+                            address = origin + '/index.html'
+                            page.goto(address)
+                            menu = page.locator('.ui-chrome [data-menu="share"]')
+                            menu.locator('summary').click()
+                            quote = menu.get_by_role('button', name='Copy quote')
+                            quote.press('Space')
+                            expect(menu.locator('[data-share-said]')).to_have_text('📤 ✅')
+                            page.evaluate("""() => {
+                                history.pushState(null, '', '?lat=35.1&lon=139.2#map');
+                                document.title = 'Map view';
+                            }""")
+                            expect(menu).to_have_attribute('open', '')
+                            quote.press('Enter')
+                            expect(menu.locator('[data-share-said]')).to_have_text('📤 ✅')
+                            self.assertEqual(page.evaluate('window.copies'), ['Start\n' + address, 'Map view\n' + address + '#map'])
+                            page.evaluate("""() => {
+                                history.replaceState(null, '', '?lat=35.1&lon=139.2#lat=35.1&lon=139.2');
+                                document.title = 'Map page';
+                            }""")
+                            menu.get_by_role('link', name='Share on X').press('Enter')
+                            expected = ['https://x.com/intent/tweet', 'Map page', address]
+                            self.assertEqual(page.evaluate("""() => window.intents.map(href => {
+                                const url = new URL(href);
+                                return [url.origin+url.pathname,url.searchParams.get('text'),url.searchParams.get('url')];
+                            })"""), [expected])
+                            self.assertEqual(len(page.context.pages), 1)
+                            self.assertFalse(page.evaluate('document.documentElement.scrollWidth > innerWidth + 1'))
+                        finally:
+                            page.context.close()
+            finally:
+                browser.close()
+
+
     # 🌐 What the test reads: every word the chrome brought (the chrome, 🫧, the door's foot), shown or said (text, option, aria-label,
     # title, placeholder), menus closed or open. A copy hidden from readers (the board's second lap) is the first one again.
     ADDRESS_TITLE = "(el, attr) => attr === 'title' && el.matches('a[href]') && [el.href, el.getAttribute('href')].includes(el.title)"
@@ -6497,31 +6553,59 @@ class ChromeBrowserTests(unittest.TestCase):
                     self.assertEqual(page.evaluate(rows), ['🧮 CSV'])
                     page.click('.ui-chrome [data-menu="save"] [data-chrome-io-row] a')
                     self.assertEqual(page.evaluate("[document.body.dataset.pressed, document.querySelector('.ui-chrome [data-menu=save]').open]"), ['csv', False])
-                    # 📋 A declared source needs no button or listener in the consumer. Use the current value, not the initial DOM text.
+                    # 📋 Copies, not files, go to the side's 📋: a declared text source needs no button or listener in the consumer (it copies the
+                    # current value, not the initial DOM text, and stays in place); a link leaves for 🔗 + 📋 (its address); a button leaves and
+                    # its row presses it; a twin leaves. 🕘 keeps what was copied (pswb-copied), newest first; 🧹 forgets it.
                     page.context.grant_permissions(['clipboard-read', 'clipboard-write'], origin=origin)
                     page.evaluate("""() => { document.querySelector('main').insertAdjacentHTML('beforeend',
                         '<textarea id="copy-source" data-chrome-copy="Markdown">initial</textarea>'
                         + '<pre data-chrome-copy="JSON">{&quot;a&quot;:1}</pre>'
                         + '<textarea hidden data-chrome-copy="Hidden">secret</textarea>'
                         + '<textarea disabled data-chrome-copy="Disabled">disabled</textarea>'
-                        + '<input type="password" data-chrome-copy="Password" value="secret">'); }""")
-                    page.click(menu)
-                    copy_rows = page.locator('.ui-chrome [data-menu="save"] [data-chrome-copy-row]')
-                    expect(copy_rows).to_have_text(['📋 Markdown', '📋 JSON'])
+                        + '<input type="password" data-chrome-copy="Password" value="secret">'
+                        + '<a id="copy-link" href="https://example.com/a?b=1" data-chrome-copy="Example">Open example</a>'
+                        + '<button id="copy-button" type="button" data-chrome-copy="Point">Copy the point</button>'
+                        + '<button id="twin" type="button" data-chrome-twin>Copy the example address</button>');
+                      document.getElementById('copy-button').addEventListener('click', async () => { await navigator.clipboard.writeText('point-link');
+                        document.dispatchEvent(new CustomEvent('pswb-copied', {detail: {text: 'point-link'}})) }); }""")
+                    clip_menu = '.ui-chrome [data-menu="clip"]'
+                    page.click(clip_menu + ' > summary')                                                 # 📋 is always in the side; opening it reads the page as it is now
+                    page.wait_for_function("document.querySelector('.ui-chrome [data-menu=clip]').open")
+                    expect(page.locator(clip_menu + ' [data-chrome-io-row] a')).to_have_text(['📋 Markdown', '📋 JSON', '🔗 Example', '📋 Point'])
+                    self.assertEqual(page.locator('.ui-chrome [data-menu="save"] [data-chrome-copy-row]').count(), 0)   # 💾 is files only
                     self.assertTrue(page.locator('#copy-source').is_visible())
+                    self.assertEqual(page.evaluate("['copy-link', 'copy-button', 'twin'].map(id => getComputedStyle(document.getElementById(id)).display)"), ['none'] * 3)
+                    said = "document.querySelector('.ui-chrome [data-clip-said]').textContent"
+                    held = f"[...document.querySelectorAll('{clip_menu} [data-clip-held] a')].map(a => a.title)"
                     text = "巻物 <raw>\n  **edited**"
                     page.evaluate("(text) => { document.getElementById('copy-source').value = text }", text)
+                    copy_rows = page.locator(clip_menu + ' [data-chrome-io-row] a')
                     copy_rows.nth(0).click()
-                    page.wait_for_function("document.querySelector('[data-save-said]').textContent === '📋 ✅'")
+                    page.wait_for_function(said + " === '📋 ✅'")
                     self.assertEqual(page.evaluate('navigator.clipboard.readText()'), text)
                     copy_rows.nth(1).click()
-                    page.wait_for_function("document.querySelector('[data-save-said]').textContent === '📋 ✅'")
+                    page.wait_for_function(held + ".length === 2")
                     self.assertEqual(page.evaluate('navigator.clipboard.readText()'), '{"a":1}')
+                    page.click(clip_menu + ' [data-chrome-io-row] button.ui-chrome-clip-copy')            # 📋 beside 🔗: the link's address
+                    page.wait_for_function(held + ".length === 3")
+                    self.assertEqual(page.evaluate('navigator.clipboard.readText()'), 'https://example.com/a?b=1')
+                    copy_rows.nth(3).click()                                                             # the page's own button copies
+                    page.wait_for_function(held + ".length === 4")
+                    self.assertEqual(page.evaluate(held), ['point-link', 'https://example.com/a?b=1', '{"a":1}', text])
+                    page.locator(clip_menu + ' [data-clip-held] a').nth(3).click()                       # 🕘 copied again: back on top, not twice
+                    page.wait_for_function(held + "[0] === " + json.dumps(text))
+                    self.assertEqual(page.evaluate(held), [text, 'point-link', 'https://example.com/a?b=1', '{"a":1}'])
+                    self.assertEqual(page.evaluate('navigator.clipboard.readText()'), text)
+                    self.assertEqual(page.evaluate("location.pathname"), '/top.html')                    # nothing opened or left
+                    page.click(clip_menu + ' [data-clip-clear]')
+                    self.assertEqual(page.evaluate(held), [])
+                    self.assertTrue(page.evaluate(f"document.querySelector('{clip_menu} [data-clip-clear]').hidden"))
                     page.evaluate("""() => { Object.defineProperty(navigator, 'clipboard', {configurable: true,
                         value: {writeText: async () => { throw Error('denied') }}}); document.execCommand = () => false; }""")
                     copy_rows.nth(0).click()
-                    page.wait_for_function("document.querySelector('[data-save-said]').textContent === '📋 ⚠️'")
+                    page.wait_for_function(said + " === '📋 ⚠️'")
                     self.assertEqual(page.input_value('#copy-source'), text)
+                    self.assertEqual(page.evaluate(held), [])                                            # refused: nothing kept
                     self.assertEqual([url for url in asked if not url.startswith('blob:')], [])
                     page.click(menu)
                     take = lambda data: page.set_input_files('.ui-chrome [data-save-load]', {'name': 'save.json', 'mimeType': 'application/json', 'buffer': json.dumps(data).encode()})

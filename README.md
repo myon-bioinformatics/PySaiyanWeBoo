@@ -908,11 +908,20 @@ files are given to the input, whose `change` the page hears as ever; the save co
 change, and with no header it keeps its controls. A 💾 row is there only while its control could be used; 📂 shows only while
 it has a row. The GIF maker, the HTML import and the test report mark theirs.
 
-📋 A consumer that wants to copy a text source declares `data-chrome-copy="Markdown 原稿"` on its textarea or pre.
-The same 💾 menu lists that source as a clipboard destination while its view shows; the source stays visible. The header
-uses `ui.js`'s `copyText` on the live textarea value or pre text, on an explicit press only. Hidden or disabled sources
-are not listed, and other elements (including password inputs) are not accepted. Nothing is sent or stored, and the
-consumer does not need to write a copy button or event listener.
+📋 Copies that are not files go to the side's 📋 (beside ⋯, on every page with JavaScript, so the side never moves when a view
+brings copies or takes them away), the same way 📂 💾 take a page's files. A page marks
+`data-chrome-copy="label"` on what it copies:
+
+- 📝 a `<textarea>` or `<pre>`: the row copies its live value or text with `ui.js`'s `copyText`; the source stays visible;
+- 🔗 a link: it leaves the page for a row that opens it as the page did (🔗) and copies its address (📋 beside it);
+- 🔘 a button (the page works out what to copy, as a map's point link): it leaves the page and its row presses it;
+- 👯 `data-chrome-twin` puts out of sight a page control that a row already does (a "copy the address" button beside its link).
+
+🕘 Below the rows, every text the page copied with `copyText` (which says `pswb-copied` on its document, framed views too),
+newest first under `session_clip_save`'s rules (30 texts, 100,000 characters each, a repeat moves to the top): press one to
+copy it again, 🧹 forgets them. Hidden or disabled sources are not listed, and other elements (including password inputs)
+are not accepted. It lives in the page only: a reload empties it, and nothing is sent or stored. The coordinate tool (open
+links, point link, share text), the photo tool and the format lab mark theirs.
 
 🧱 Such a row hears what is shown with its key: `ui-chrome-action`'s detail carries `title`, `saved`, `markdown` (the
 Markdown file without its title line) and `blocks`, that Markdown read into plain words (`markdownBlocks`; Python's
