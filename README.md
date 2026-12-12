@@ -34,7 +34,9 @@ tests/
 
 There are no css/ files and no example HTML files: the stylesheets are Python data (`pysaiyanweboo.css_source()`), the example pages are built by `pysaiyanweboo.example_pages()` (`python -S pysaiyanweboo.py --site DIR` writes them). Modern is the default theme, not the only theme. `github-like` is the first alternate theme using the same semantic `ui-*` / `stub-*` contract.
 
-Generic JavaScript handles browser behavior and rendering helpers. MCP/API protocol semantics remain in consuming repositories.
+Prefer the current [HTML Living Standard](https://html.spec.whatwg.org/) and supported browser CSS/JavaScript features before adding shared UI behavior. Use semantic elements and attributes to organize existing functions, remove the custom behavior they replace, and add only capabilities the page needs. Browser-owned behavior is verified in a real browser; application state and domain actions remain with their owners. MCP/API protocol semantics remain in consuming repositories.
+
+The chrome menus use an exclusive [`<details name>` group](https://html.spec.whatwg.org/multipage/interactive-elements.html#attr-details-name) derived from the chrome ID. Each independent shell uses its own group; a shell consuming `shell_js()` must declare the group in its menu markup. The browser closes sibling menus, including without JavaScript. The script still reveals ready controls and closes menus for navigation, Escape and outside clicks; chat keeps its responsive modal/non-modal behavior.
 
 ## Consumer-owned catalog pages
 
