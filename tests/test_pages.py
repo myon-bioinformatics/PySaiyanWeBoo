@@ -7322,7 +7322,7 @@ def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
     assert head.index(">🏠<") < head.index(">🗼<") < head.index(">⭐<") < head.index(">📤<") < head.index(">⚙️<") and "☰" not in head
     assert all(f'data-menu="{kind}"' not in head for kind in ("open", "clip", "save"))
     assert 'name="tools-chrome-menus" data-menu="share"' in head
-    assert side.index(">☰<") < side.index(">🧭<") < side.index(">📂<") < side.index(">📋<") < side.index(">💾<") < side.index(">⋯<")
+    assert side.index(">☰<") < side.index(">🧭<") < side.index(">📂<") < side.index(">💾<") < side.index(">📋<") < side.index(">⋯<")
     assert '<a class="ui-world-tool" href="https://myon-bioinformatics.github.io/myon-bioinformatics/"' in side
     assert '<li><a href="../maps/tokyo.html">🗼 パラレル東京</a></li>' in head
     assert '<li><a href="#export"><span class="ui-world-arrow" aria-hidden="true"></span>🧾 出力のしかた</a><button type="button" class="ui-world-star"' in side
@@ -8257,7 +8257,7 @@ def test_a_pages_copies_move_into_the_sides_clipboard():
     plain = ui.chrome_html({})
     side = plain[plain.index('<div class="ui-world-side">'):]
     clip = re.search(r'<details class="ui-world-menu" name="[^"]+" data-menu="clip" hidden>.*?</details>', side, re.S)[0]
-    assert side.index('data-menu="clip"') < side.index('data-menu="more"') and plain.count('data-menu="clip"') == 1
+    assert side.index('data-menu="save"') < side.index('data-menu="clip"') < side.index('data-menu="more"') and plain.count('data-menu="clip"') == 1   # 📂 💾 📋 ⋯
     assert '<summary aria-label="クリップボード" title="クリップボード" data-t="clip">📋</summary>' in clip
     assert '<ol class="ui-world-rows" data-clip-held></ol>' in clip and 'data-clip-clear hidden' in clip and '<output data-clip-said aria-live="polite"></output>' in clip
     assert len(ui._CHROME_WORDS["clip"]) == len(ui._CHROME_WORDS["clip-clear"]) == len(ui.CHROME_LANGS)
@@ -8265,6 +8265,7 @@ def test_a_pages_copies_move_into_the_sides_clipboard():
     assert js.startswith(ui.shell_js()) and ui._js_take("shelf.js", "sessionClipSave") in js
     assert f"SESSION_CLIP_MAX_ENTRIES={ui.SESSION_CLIP_MAX_ENTRIES},SESSION_CLIP_MAX_CHARS={ui.SESSION_CLIP_MAX_CHARS};" in js
     assert "COPIES='textarea[data-chrome-copy],pre[data-chrome-copy],a[data-chrome-copy],button[data-chrome-copy]'" in js
+    assert "keeper('pswb-clip')" in js                                                                # 🕘 kept through a reload
     assert "doc.addEventListener('pswb-copied',keep)" in js and "clipMenu.hidden" not in js and "clipping" not in js   # 📋 stays put, like ⋯
     assert "saving.hidden=!hasRows(saving)&&!potential('[data-chrome-io]')" in js                       # a copy no longer keeps 💾 up
     assert 'document.dispatchEvent(new CustomEvent("pswb-copied",{detail:{text}}))' in ui._js_take("ui.js", "copyText")

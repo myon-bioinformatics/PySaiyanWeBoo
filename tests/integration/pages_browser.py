@@ -6610,7 +6610,7 @@ class ChromeBrowserTests(unittest.TestCase):
                     self.assertEqual(page.evaluate("[document.body.dataset.pressed, document.querySelector('.ui-chrome [data-menu=save]').open]"), ['csv', False])
                     # 📋 Copies, not files, go to the side's 📋: a declared text source needs no button or listener in the consumer (it copies the
                     # current value, not the initial DOM text, and stays in place); a link leaves for 🔗 + 📋 (its address); a button leaves and
-                    # its row presses it; a twin leaves. 🕘 keeps what was copied (pswb-copied), newest first; 🧹 forgets it.
+                    # its row presses it; a twin leaves. 🕘 keeps what was copied (pswb-copied), newest first, through a reload; 🧹 forgets it.
                     page.context.grant_permissions(['clipboard-read', 'clipboard-write'], origin=origin)
                     page.evaluate("""() => { document.querySelector('main').insertAdjacentHTML('beforeend',
                         '<textarea id="copy-source" data-chrome-copy="Markdown">initial</textarea>'
@@ -6652,8 +6652,17 @@ class ChromeBrowserTests(unittest.TestCase):
                     self.assertEqual(page.evaluate(held), [text, 'point-link', 'https://example.com/a?b=1', '{"a":1}'])
                     self.assertEqual(page.evaluate('navigator.clipboard.readText()'), text)
                     self.assertEqual(page.evaluate("location.pathname"), '/top.html')                    # nothing opened or left
+                    kept_now = [text, 'point-link', 'https://example.com/a?b=1', '{"a":1}']
+                    self.assertEqual(json.loads(page.evaluate("localStorage.getItem('pswb-clip')")), kept_now)     # 🕘 kept in this browser
+                    with page.context.expect_page() as opened:                                           # another load of the page (the same browser)
+                        page.evaluate("window.open(location.href)")
+                    again = opened.value
+                    again.wait_for_function(held + ".length === 4")
+                    self.assertEqual(again.evaluate(held), kept_now)                                     # what was copied is there after a load
+                    again.close()
                     page.click(clip_menu + ' [data-clip-clear]')
                     self.assertEqual(page.evaluate(held), [])
+                    self.assertIsNone(page.evaluate("localStorage.getItem('pswb-clip')"))                # 🧹 lets it go
                     self.assertTrue(page.evaluate(f"document.querySelector('{clip_menu} [data-clip-clear]').hidden"))
                     page.evaluate("""() => { Object.defineProperty(navigator, 'clipboard', {configurable: true,
                         value: {writeText: async () => { throw Error('denied') }}}); document.execCommand = () => false; }""")
