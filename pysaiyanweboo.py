@@ -22296,9 +22296,11 @@ def svg_rasterize(data: Any, width: int | None = None, *, max_bytes: int = 1024 
     lowered = data.lower()
     if b'<!doctype' in lowered or b'<!entity' in lowered:
         raise SvgError('DOCTYPE/ENTITY declarations are not allowed')
+    from pswlib.xml_structure import parse_xml_element   # 🏷 Ironmate's bounded XML parse (fixed-SHA vendor)
+
     try:
-        root = ET.fromstring(data)
-    except ET.ParseError as exc:
+        root = parse_xml_element(data, max_bytes=max_bytes)
+    except ValueError as exc:
         raise SvgError(f'invalid XML: {exc}') from None
     if _svgr_local(root.tag) != 'svg':
         raise SvgError('root element must be <svg>')
