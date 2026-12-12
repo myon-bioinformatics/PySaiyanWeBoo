@@ -10921,7 +10921,12 @@ def page_doors(page: str) -> list[dict[str, Any]]:
 def stamp_page_size(page: str) -> str:
     """📦 The page with its own HTML size (KB, what the browser downloads first) written into the door's foot
     (``door_html(..., foot=True, size=True)``). Call it once more after a step that changes the page: it rewrites the number."""
-    return re.sub(r'(<span class="ui-door-size"[^>]*>)[^<]*(</span>)', lambda m: f'{m[1]}📦 {len(page.encode("utf-8")) / 1024:.0f} KB{m[2]}', page)
+    for _ in range(3):   # the number is part of the page: measure again until the page it is written into says the same
+        stamped = re.sub(r'(<span class="ui-door-size"[^>]*>)[^<]*(</span>)', lambda m: f'{m[1]}📦 {len(page.encode("utf-8")) / 1024:.0f} KB{m[2]}', page)
+        if stamped == page:
+            break
+        page = stamped
+    return page
 
 
 # ── 🧰 The chrome: the header and side of a page that is not a world ───────────────────────────────────────────────────────────────
