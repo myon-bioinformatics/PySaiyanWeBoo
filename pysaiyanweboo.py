@@ -23424,7 +23424,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
  let held=[];
  const drawHeld=()=>{if(!heldList)return;heldList.replaceChildren(...held.map((t,i)=>{const li=document.createElement('li'),a=document.createElement('a'),line=t.replace(/\s+/g,' ').trim();
    a.href='#';a.setAttribute('role','button');a.dataset.clipCopy=String(i);a.title=t.slice(0,512);a.textContent='🕘 '+(line.slice(0,64)||'␣');li.append(a);return li}));
-  clipMenu.querySelector('[data-clip-clear]').hidden=!held.length;if(held.length)clipMenu.hidden=false},
+  clipMenu.querySelector('[data-clip-clear]').hidden=!held.length},
   keep=e=>{const text=e.detail?.text;if(typeof text!=='string')return;held=sessionClipSave(held,text)[0];drawHeld()},
   listen=doc=>{if(doc?.addEventListener&&once('clip:'+el.id,doc))doc.addEventListener('pswb-copied',keep)},
   clip=async(at,read)=>{clipSaid('');try{await copyText(read());if(at.isConnected)clipSaid('📋 ✅')}catch{if(at.isConnected)clipSaid('📋 ⚠️')}};
@@ -23505,7 +23505,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
      else if(copy){a.dataset.chromeCopyRow='';a.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();panel.querySelector('[data-clip-said]').textContent='';src.click()})}   // the page copies; 🕘 keeps what it copied
      else a.addEventListener('click',e=>{e.preventDefault();src.click();shut()})}
     const below=panel.querySelector(':scope>[data-clip-held]');if(below)below.before(rows);else panel.append(rows)}
-   const saving=el.querySelector('[data-menu="save"]'),opening=el.querySelector('[data-menu="open"]'),clipping=el.querySelector('[data-menu="clip"]');
+   const saving=el.querySelector('[data-menu="save"]'),opening=el.querySelector('[data-menu="open"]');
    const ownJson=!!saving?.querySelector('[data-chrome-action="json"]');
    for(const a of saving?.querySelectorAll('[data-save]')||[])a.parentElement.hidden=!activeFormats.includes(a.dataset.save)||!!saving.querySelector('[data-chrome-action="'+a.dataset.save+'"]');
    const restore=opening?.querySelector('[data-save-load]');if(restore){restore.disabled=artifactMode||!activeFormats.includes('json')||ownJson;restore.closest('li').hidden=restore.disabled}
@@ -23515,7 +23515,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
    if(opening){opening.hidden=!hasRows(opening);if(opening.hidden)opening.open=false}
    const potential=sel=>[...root.querySelectorAll(sel)].some(n=>!el.contains(n)&&!n.matches('input[type=file]'));
    if(saving){saving.hidden=!hasRows(saving)&&!potential('[data-chrome-io]');if(saving.hidden)saving.open=false}
-   if(clipping){clipping.hidden=!hasRows(clipping)&&!potential(COPIES);if(clipping.hidden)clipping.open=false}},
+   },   // 📋 stays on every page: a place, like ⋯, so the side never moves when a view brings copies or takes them away
   send=(n,detail)=>{const to=n.closest('[data-chrome-hosted]')&&view&&view!==document?view:el,win=(to.ownerDocument||to).defaultView||window;
    to.dispatchEvent(new win.CustomEvent('ui-chrome-action',{bubbles:true,detail}))};
  document.addEventListener('ui-chrome-view',e=>host(e.detail?.name,e.detail?.root));
