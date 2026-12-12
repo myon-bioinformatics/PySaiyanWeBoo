@@ -6513,6 +6513,7 @@ class ChromeBrowserTests(unittest.TestCase):
                       document.getElementById('copy-button').addEventListener('click', async () => { await navigator.clipboard.writeText('point-link');
                         document.dispatchEvent(new CustomEvent('pswb-copied', {detail: {text: 'point-link'}})) }); }""")
                     clip_menu = '.ui-chrome [data-menu="clip"]'
+                    page.click(menu)                                                                     # the side looks at the page as it is now
                     page.click(clip_menu + ' > summary')
                     page.wait_for_function("document.querySelector('.ui-chrome [data-menu=clip]').open")
                     expect(page.locator(clip_menu + ' [data-chrome-io-row] a')).to_have_text(['📋 Markdown', '📋 JSON', '🔗 Example', '📋 Point'])
