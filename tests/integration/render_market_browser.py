@@ -215,6 +215,28 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                         evaluate_layout_checkpoint(
                                             layout, allow_overlap=policy, within=within,
                                             local_scroll={**state, "bounds": bounds})
+                                same_frame_mutations = []
+                                if width == 320:
+                                    # Keep the accepted target and all other receipts intact.
+                                    event = next(e for e in layout["events"]
+                                                 if e["reason"] == "outside:" + selectors[-1])
+                                    self.assertEqual([box["selector"] for box in event["boxes"]], selectors)
+                                    for name, boxes in (
+                                        ("missing_unrelated", event["boxes"][1:]),
+                                        ("reordered", list(reversed(event["boxes"]))),
+                                    ):
+                                        altered = {**layout, "events": [
+                                            {**e, "boxes": boxes} if e is event else e
+                                            for e in layout["events"]]}
+                                        for policy in (False, True):
+                                            with self.assertRaisesRegex(
+                                                ValueError, "complete finite positive boxes in every event"
+                                            ):
+                                                evaluate_layout_checkpoint(
+                                                    altered, allow_overlap=policy, within=within,
+                                                    local_scroll=state)
+                                            same_frame_mutations.append({"mutation": name, "allow_overlap": policy})
+                                    self.assertEqual(len(same_frame_mutations), 4)
                                 self.assertEqual(json.dumps([layout, state], sort_keys=True), snapshot)
                                 hidden_scroll = None
                                 if width == 320:
@@ -269,6 +291,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                               "baseline": baseline, "tiny": tiny, "layout": layout,
                                               "layout_verdict": layout_verdict,
                                               "invalid_scroll_bounds": {"bounds": bounds, "rejected_policies": [False, True]},
+                                              "same_frame_mutations": same_frame_mutations,
                                               "overlap": overlap, "clipped": clipped,
                                               "hidden_scroll": hidden_scroll, "restored": restored,
                                               "restored_layout": restored_layout,
