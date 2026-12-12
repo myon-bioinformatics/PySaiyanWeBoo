@@ -5574,6 +5574,62 @@ class SiteChromeBrowserTests(unittest.TestCase):
                     browser.close()
 
 
+    def test_common_share_uses_current_public_view_without_map_state(self):
+        spec = {"schema": "pswb-page/1", "title": "Start", "blocks": [{"type": "heading", "text": "Map"}]}
+        built = ui.add_back_nav(ui.page_document(spec), "myon-bioinformatics/xprobe", chrome=True)
+        built = built.replace("</body>", '<span id="map"></span></body>', 1)
+        with serve_pages({'index.html': built}) as origin, sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            try:
+                for width in (320, 1280):
+                    with self.subTest(width=width):
+                        page = browser.new_page(viewport={'width': width, 'height': 760}, locale='en-US')
+                        try:
+                            page.set_default_timeout(4000)
+                            page.route('https://x.com/**', lambda route: route.abort())
+                            page.add_init_script("""(() => {
+                                window.copies = []; window.intents = [];
+                                Object.defineProperty(navigator, 'clipboard', {value: {
+                                    writeText: async text => window.copies.push(text)
+                                }});
+                                document.addEventListener('click', event => {
+                                    const link = event.target.closest('[data-share-x]');
+                                    if (link) { event.preventDefault(); window.intents.push(link.href); }
+                                });
+                            })();""")
+                            address = origin + '/index.html'
+                            page.goto(address)
+                            menu = page.locator('.ui-chrome [data-menu="share"]')
+                            menu.locator('summary').click()
+                            quote = menu.get_by_role('button', name='Copy quote')
+                            quote.press('Space')
+                            expect(menu.locator('[data-share-said]')).to_have_text('📤 ✅')
+                            page.evaluate("""() => {
+                                history.pushState(null, '', '?lat=35.1&lon=139.2#map');
+                                document.title = 'Map view';
+                            }""")
+                            expect(menu).to_have_attribute('open', '')
+                            quote.press('Enter')
+                            expect(menu.locator('[data-share-said]')).to_have_text('📤 ✅')
+                            self.assertEqual(page.evaluate('window.copies'), ['Start\n' + address, 'Map view\n' + address + '#map'])
+                            page.evaluate("""() => {
+                                history.replaceState(null, '', '?lat=35.1&lon=139.2#lat=35.1&lon=139.2');
+                                document.title = 'Map page';
+                            }""")
+                            menu.get_by_role('link', name='Share on X').press('Enter')
+                            expected = ['https://x.com/intent/tweet', 'Map page', address]
+                            self.assertEqual(page.evaluate("""() => window.intents.map(href => {
+                                const url = new URL(href);
+                                return [url.origin+url.pathname,url.searchParams.get('text'),url.searchParams.get('url')];
+                            })"""), [expected])
+                            self.assertEqual(len(page.context.pages), 1)
+                            self.assertFalse(page.evaluate('document.documentElement.scrollWidth > innerWidth + 1'))
+                        finally:
+                            page.context.close()
+            finally:
+                browser.close()
+
+
     # 🌐 What the test reads: every word the chrome brought (the chrome, 🫧, the door's foot), shown or said (text, option, aria-label,
     # title, placeholder), menus closed or open. A copy hidden from readers (the board's second lap) is the first one again.
     ADDRESS_TITLE = "(el, attr) => attr === 'title' && el.matches('a[href]') && [el.href, el.getAttribute('href')].includes(el.title)"
