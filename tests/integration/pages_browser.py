@@ -1140,6 +1140,28 @@ class RunbookBrowserTests(unittest.TestCase):
             self.assertGreater(red, 200)
 
 
+    def test_guide_overlay_keeps_optional_runbook_actions_out_of_shared_navigation(self):
+        # The model keeps the verification tab but omits its interactive records.
+        spec = {"schema": ui.PAGE_SCHEMA, "title": "Widget", "blocks": [
+            {"type": "tabs", "id": "guide", "tabs": [
+                {"label": "🧩 機能一覧", "blocks": [
+                    {"type": "section", "title": "📥 取得", "blocks": [{"type": "text", "text": "Get"}]},
+                    {"type": "section", "title": "▶️ 実行", "blocks": [{"type": "text", "text": "Run"}]}]},
+                {"label": "🔬 検証ガイド", "blocks": [
+                    {"type": "runbook", "id": "check", "books": [
+                        {"label": "Check", "runbook": {"key": "guide/check", "steps": [
+                            {"id": "check", "title": "Check", "command": "python --version"}]}}]}]}]}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "page.json"
+            source.write_text(json.dumps(spec), encoding="utf-8")
+            ui.guide_site(source, root / "site", repository="example/widget", features=["-"])
+            actual = root / "site" / "index.html"
+            effective = json.loads(actual.with_name("guide.page.json").read_text(encoding="utf-8"))
+            model = ui.guide_model(effective, "example/widget")
+            self.assertIn('data-chrome-io', actual.read_text(encoding="utf-8"))
+            self.assertEqual(ui.page_overlay(model, actual, widths=(320, 360, 1280)), [])
+
     def test_the_overlay_loads_the_published_assets_at_the_same_document_url(self):
         """Both pages load real relative CSS, images and module imports over HTTP, including an authored base href.
         The model gets the actual page's URL without writing into the published tree; browser storage stays isolated."""
