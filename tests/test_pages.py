@@ -7320,7 +7320,8 @@ def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
     assert '<span class="ui-board-clock" data-clock>--:--:--</span>' in html and html.count('<span class="ui-board-min" data-at="09:30"></span>') == 2
     head, side = html.split('<div class="ui-world-side">')
     assert head.index(">🏠<") < head.index(">🗼<") < head.index(">⭐<") < head.index(">⚙️<") and "☰" not in head
-    assert side.index(">☰<") < side.index(">🧭<") < side.index(">⋯<")
+    assert 'data-menu="open"' not in head and 'data-menu="save"' not in head
+    assert side.index(">☰<") < side.index(">🧭<") < side.index(">📂<") < side.index(">💾<") < side.index(">⋯<")
     assert '<a class="ui-world-tool" href="https://myon-bioinformatics.github.io/myon-bioinformatics/"' in side
     assert '<li><a href="../maps/tokyo.html">🗼 パラレル東京</a></li>' in head
     assert '<li><a href="#export"><span class="ui-world-arrow" aria-hidden="true"></span>🧾 出力のしかた</a><button type="button" class="ui-world-star"' in side
