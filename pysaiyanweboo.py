@@ -10971,6 +10971,9 @@ _CHROME_WORDS = {
     "spell-failed": ("復元できませんでした。元のデータは残っています", "Restore failed. Original data was kept", "Restauration impossible. Les données d’origine sont conservées", "No se pudo restaurar. Se conservaron los datos originales", "Não foi possível restaurar. Os dados originais foram mantidos", "تعذرت الاستعادة. تم الاحتفاظ بالبيانات الأصلية", "恢复失败。原有数据已保留", "Не удалось восстановить. Исходные данные сохранены", "Pemulihan gagal. Data asli tetap tersimpan", "Wiederherstellung fehlgeschlagen. Die ursprünglichen Daten blieben erhalten", "Urejeshaji umeshindwa. Data ya awali imehifadhiwa"),
     "spell-partial": ("一部の値を元に戻せませんでした", "Some values could not be rolled back", "Certaines valeurs n’ont pas pu être rétablies", "No se pudieron revertir algunos valores", "Alguns valores não puderam ser revertidos", "تعذّر التراجع عن بعض القيم", "部分值无法回滚", "Не удалось откатить некоторые значения", "Beberapa nilai tidak dapat dikembalikan", "Einige Werte konnten nicht zurückgesetzt werden", "Baadhi ya thamani hazikuweza kurejeshwa"),
     "about2": ("🚪 でほかの場所へ、🏠 で戻れます。", "🚪 takes you elsewhere, 🏠 back home.", "🚪 mène ailleurs, 🏠 ramène à l'accueil.", "🚪 lleva a otro lugar, 🏠 vuelve al inicio.", "🚪 leva a outro lugar, 🏠 volta ao início.", "🚪 إلى مكان آخر، و🏠 للعودة.", "🚪 前往别处，🏠 返回首页。", "🚪 — в другое место, 🏠 — обратно.", "🚪 ke tempat lain, 🏠 kembali ke beranda.", "🚪 führt woandershin, 🏠 zurück.", "🚪 kwenda kwingine, 🏠 kurudi mwanzo."),
+    "share": ("共有", "Share", "Partager", "Compartir", "Compartilhar", "مشاركة", "分享", "Поделиться", "Bagikan", "Teilen", "Shiriki"),
+    "share-quote": ("引用文をコピー", "Copy quote", "Copier la citation", "Copiar cita", "Copiar citação", "نسخ الاقتباس", "复制引用", "Копировать цитату", "Salin kutipan", "Zitat kopieren", "Nakili nukuu"),
+    "share-x": ("X で共有", "Share on X", "Partager sur X", "Compartir en X", "Compartilhar no X", "مشاركة على X", "分享到 X", "Поделиться в X", "Bagikan di X", "Auf X teilen", "Shiriki kwenye X"),
 }
 def chrome_word(key: str, lang: str = "ja", *args: Any) -> str:
     """🌐 One catalogue word in a language, its {0} {1} filled in (a word missing there is the English one): Python's chromeWord, for
@@ -11666,9 +11669,14 @@ def chrome_html(spec: Any = None) -> str:
     available = set(chrome["page_formats"]).union(*(view.get("page_formats", []) for view in chrome["views"].values()))
     def format_attr(formats):
         return f' data-page-formats="{",".join(formats)}"'
+    share_panel = ('<ul class="ui-world-rows">'
+                   f'<li><button type="button" data-share-quote data-t="share-quote">{_CHROME_WORDS["share-quote"][0]}</button></li>'
+                   f'<li><a href="https://x.com/intent/tweet" target="_blank" rel="noopener noreferrer" data-share-x data-t="share-x">{_CHROME_WORDS["share-x"][0]}</a></li>'
+                   '</ul><p class="ui-world-empty" data-share-said aria-live="polite"></p>')
     head = ((f'<a class="ui-world-home" href="{escape(chrome["home"], quote=True)}" {_chrome_said("home")}>🏠</a>' if chrome["home"] else "") +
             "".join(_chrome_tool(e, t, chrome["id"]) for e, t in tools.items() if t["slot"] == "head" and not (e == "💾" and "links" in t)) +
             _chrome_menu(chrome["id"], "favorites", "⭐", _chrome_said("favorites"), '<p class="ui-world-empty" aria-hidden="true">☆</p><ul class="ui-world-rows ui-world-favs"></ul>', hidden=True) +
+            _chrome_menu(chrome["id"], "share", "📤", _chrome_said("share"), share_panel, hidden=True) +
             _chrome_menu(chrome["id"], "settings", "⚙️", _chrome_said("settings"), settings, hidden=True))
     side = (_chrome_menu(chrome["id"], "spots", "☰", _chrome_said("places"), f'<ul class="ui-world-rows ui-world-spots">{rows}</ul>', hidden=not rows) +
             "".join(_chrome_tool(e, t, chrome["id"]) for e, t in tools.items() if t["slot"] == "side" and not (e == "💾" and "links" in t)) +
@@ -23020,6 +23028,8 @@ _CSS["chrome.css"] = (
     ":where(.ui-chrome) .ui-world-panel{position:absolute;top:8px;right:72px;width:min(320px,calc(100% - 88px));max-height:calc(100% - 16px);overflow:auto;box-sizing:border-box;padding:16px;border:1px solid var(--ui-border);background:var(--ui-panel);color:var(--ui-fg);border-radius:var(--ui-radius);box-shadow:0 8px 24px rgb(0 0 0 / .25)}"
     ":where(.ui-chrome) .ui-world-panel h3{margin:0 0 8px}:where(.ui-chrome) .ui-world-panel button{min-height:40px}:where(.ui-chrome) .ui-world-rows{list-style:none;margin:0;padding:0}"
     ":where(.ui-chrome) .ui-world-rows a{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 8px;color:inherit;text-decoration:none;border-radius:var(--ui-radius)}"
+    ":where(.ui-chrome) [data-share-quote]{width:100%;padding:0 8px;border:0;border-radius:var(--ui-radius);background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}"
+    ":where(.ui-chrome) [data-share-quote]:is(:hover,:focus-visible){background:var(--ui-bg)}"
     ":where(.ui-chrome) .ui-chrome-load{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 8px;cursor:pointer;border-radius:var(--ui-radius)}"
     ":where(.ui-chrome) .ui-chrome-load:hover,:where(.ui-chrome) .ui-chrome-load:focus-within{background:var(--ui-bg)}:where(.ui-chrome) [data-save-said],:where(.ui-chrome) [data-open-said],:where(.ui-chrome) [data-clip-said]{display:block}"
     ":where(.ui-chrome) [data-clip-held] a{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:40px}"
@@ -23450,6 +23460,25 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
     slots.slice(0,done).forEach(([[,write]],i)=>{write(null);if(old[i]!==null)write(old[i])});   // 📂 all of it or none of it
     heard('📂 ⚠️ '+chromeWord(lang,'spell-failed'))
    }catch{heard('📂 ⚠️ '+chromeWord(lang,'spell-wrong'))}})}
+ const sharing=el.querySelector('[data-menu="share"]');
+ if(sharing){sharing.hidden=false;
+  const said=sharing.querySelector('[data-share-said]'),xLink=sharing.querySelector('[data-share-x]');
+  // Generic page sharing never carries query or custom fragment state (e.g. a map pin).
+  const sharedPage=()=>{
+   const url=new URL(location.href),hash=url.hash.slice(1);
+   url.search='';
+   if(!/^[a-z][a-z0-9_-]*$/i.test(hash)||!document.getElementById(hash))url.hash='';
+   return {title:(document.title||'').trim(),url:url.href}
+  };
+  const syncX=()=>{if(xLink){const {title,url}=sharedPage();xLink.href='https://x.com/intent/tweet?'+new URLSearchParams({text:title,url})}};
+  sharing.addEventListener('toggle',()=>{if(sharing.open)syncX();else if(said)said.textContent=''});
+  document.addEventListener('ui-chrome-view',syncX);
+  window.addEventListener('hashchange',syncX);
+  for(const event of ['focus','pointerdown','click','auxclick','contextmenu'])xLink?.addEventListener(event,syncX);
+  sharing.querySelector('[data-share-quote]')?.addEventListener('click',async ()=>{if(said)said.textContent='';
+   const {title,url}=sharedPage();
+   try{await copyText(title+'\n'+url);if(said)said.textContent='📤 ✅'}catch{if(said)said.textContent='📤 ⚠️'}});
+  syncX()}
  hide(document,el.dataset.replaces);host(null,document);   // the page itself is the view until a screen names one
  // ↔️ Only offer a shortcut to a rendered, overflowing scroll_html region of the current view.
  // The actual horizontal movement, arrows and keyboard controls remain owned by scroll.js.
@@ -27022,7 +27051,8 @@ function mount(root){
   if(n!==paint)return;
   let out=svg(doc,imageSource);const l=doc.layers.find(l=>l.id===selected);
   if(l)out=out.replace(/<\/svg>$/,selectionSVG(l)+"</svg>");
-  el.board.innerHTML=out;el.board.style.aspectRatio=`${doc.width} / ${doc.height}`;inspect();root.dataset.painted=String(++paints)}
+  // The SVG owns the aspect ratio. A second ratio on its bordered wrapper clips fractional rows.
+  el.board.innerHTML=out;inspect();root.dataset.painted=String(++paints)}
  const report=e=>say(e.message||String(e),true);
  function change(fn){const next=copy(scene);fn(next);validate(next);history.commit(next);scene=next;dirty=true;if(!current())selected=null;render().catch(report)}
  function add(layer){if(scene.layers.length>=100)throw new StudioError("レイヤーは100件までです");selected=layer.id;change(doc=>doc.layers.push(layer));say(`Added ${layer.name||layer.kind}`)}
