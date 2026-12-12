@@ -922,8 +922,8 @@ brings copies or takes them away), the same way 📂 💾 take a page's files. A
 🕘 Below the rows, every text the page copied with `copyText` (which says `pswb-copied` on its document, framed views too),
 newest first under `session_clip_save`'s rules (30 texts, 100,000 characters each, a repeat moves to the top): press one to
 copy it again, 🧹 forgets them. Hidden or disabled sources are not listed, and other elements (including password inputs)
-are not accepted. It is kept in this browser (keeper): a reload or another page of the site keeps it, 🧹 lets it go,
-and nothing is sent. The coordinate tool (open
+are not accepted. The history lives only in the current page and is not stored or sent. Reloading clears the list without
+changing the system clipboard. The coordinate tool (open
 links, point link, share text), the photo tool and the format lab mark theirs.
 
 🧱 Such a row hears what is shown with its key: `ui-chrome-action`'s detail carries `title`, `saved`, `markdown` (the
