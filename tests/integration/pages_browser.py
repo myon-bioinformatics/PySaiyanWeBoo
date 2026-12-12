@@ -6732,12 +6732,27 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                     page.wait_for_selector('.ui-chrome[data-js]')
                     page.click(settings)
                     page.select_option('.ui-chrome [data-ui-theme-switch]', 'green')                    # 🎨 and 🌐: the chrome's own keys
+                    page.click(spell + ' > summary')
+                    kinds_select = page.locator('.ui-chrome [data-spell-kinds]')
+                    page.select_option('.ui-chrome [data-lang]', 'ja')
+                    kinds_select.select_option('kana')
+                    expect(kinds_select.locator('option')).to_have_text([
+                        'ひらがな', 'ひらがな＋カタカナ', 'ひらがな＋カタカナ＋英字', 'all（＋漢字）'])
+                    page.select_option('.ui-chrome [data-lang]', 'en')
+                    expect(kinds_select.locator('option')).to_have_text([
+                        'Hiragana', 'Hiragana + Katakana', 'Hiragana + Katakana + Latin letters', 'All (+ Kanji)'])
+                    expect(kinds_select).to_have_value('kana')
+                    expect(kinds_select.locator('option')).to_have_count(4)
+                    self.assertEqual(kinds_select.locator('option').evaluate_all('(nodes) => nodes.map(n => n.value)'), ['64', 'kana', '128', '4096'])
+                    page.select_option('.ui-chrome [data-lang]', 'ja')
+                    expect(kinds_select.locator('option')).to_have_text([
+                        'ひらがな', 'ひらがな＋カタカナ', 'ひらがな＋カタカナ＋英字', 'all（＋漢字）'])
+                    kinds_select.select_option('64')
                     page.select_option('.ui-chrome [data-lang]', 'fr')
                     page.evaluate("localStorage.setItem('ui-world:village', JSON.stringify({gold: 65, bag: ['やくそう']}))")   # a page's own
                     page.evaluate("key => localStorage.setItem(key,'foreign draft')", foreign)
                     kept = {k: v for k, v in page.evaluate(stored).items() if k in keys}
                     self.assertEqual(set(kept) >= {'pswb-theme', 'ui-world:village'}, True)
-                    page.click(spell + ' > summary')
                     texts = {}
                     for kinds, mark in ((64, 'あ'), (4096, '漢')):
                         page.select_option('.ui-chrome [data-spell-kinds]', str(kinds))

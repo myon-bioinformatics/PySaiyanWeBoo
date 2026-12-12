@@ -10956,6 +10956,10 @@ _CHROME_WORDS = {
     "spell": ("復活の呪文", "Restore spell", "Formule de reprise", "Hechizo de reanudación", "Feitiço de retomada", "تعويذة الاستئناف", "复活咒语", "Заклинание возврата", "Mantra pemulihan", "Wiederherstellungsformel", "Uchawi wa kurejesha"),
     "spell-write": ("いまの状態を呪文に", "Spell out this browser's state", "Écrire l'état de ce navigateur", "Escribir el estado de este navegador", "Escrever o estado deste navegador", "اكتب حالة هذا المتصفح", "把当前状态写成咒语", "Записать состояние браузера", "Tulis keadaan peramban ini", "Zustand dieses Browsers aufschreiben", "Andika hali ya kivinjari hiki"),
     "spell-cast": ("呪文を唱えて戻す", "Cast it to restore", "Lancer pour restaurer", "Lanzarlo para restaurar", "Lançar para restaurar", "ألقِها للاستعادة", "念咒恢复", "Произнести и восстановить", "Rapalkan untuk memulihkan", "Sprechen und wiederherstellen", "Tamka ili kurejesha"),
+    "spell-hiragana": ("ひらがな", "Hiragana", "Hiragana", "Hiragana", "Hiragana", "هيراغانا", "平假名", "Хирагана", "Hiragana", "Hiragana", "Hiragana"),
+    "spell-kana": ("ひらがな＋カタカナ", "Hiragana + Katakana", "Hiragana + Katakana", "Hiragana + Katakana", "Hiragana + Katakana", "هيراغانا + كاتاكانا", "平假名 + 片假名", "Хирагана + Катакана", "Hiragana + Katakana", "Hiragana + Katakana", "Hiragana + Katakana"),
+    "spell-latin": ("ひらがな＋カタカナ＋英字", "Hiragana + Katakana + Latin letters", "Hiragana + Katakana + lettres latines", "Hiragana + Katakana + letras latinas", "Hiragana + Katakana + letras latinas", "هيراغانا + كاتاكانا + حروف لاتينية", "平假名 + 片假名 + 拉丁字母", "Хирагана + Катакана + латиница", "Hiragana + Katakana + huruf Latin", "Hiragana + Katakana + lateinische Buchstaben", "Hiragana + Katakana + herufi za Kilatini"),
+    "spell-all": ("all（＋漢字）", "All (+ Kanji)", "Tout (+ Kanji)", "Todo (+ Kanji)", "Tudo (+ Kanji)", "الكل (+ كانجي)", "全部（加汉字）", "Все (+ Кандзи)", "Semua (+ Kanji)", "Alle (+ Kanji)", "Zote (+ Kanji)"),
     "spell-kinds": ("呪文の文字", "Spell characters", "Caractères de la formule", "Caracteres del hechizo", "Caracteres do feitiço", "حروف التعويذة", "咒语的字符", "Символы заклинания", "Huruf mantra", "Zeichen der Formel", "Herufi za uchawi"),
     "spell-wrong": ("じゅもんが ちがいます", "That spell is not right", "Cette formule n'est pas la bonne", "Ese hechizo no es correcto", "Esse feitiço não está certo", "هذه التعويذة غير صحيحة", "咒语不对", "Заклинание неверное", "Mantra itu salah", "Die Formel stimmt nicht", "Uchawi huo si sahihi"),
     "spell-failed": ("復元できませんでした。元のデータは残っています", "Restore failed. Original data was kept", "Restauration impossible. Les données d’origine sont conservées", "No se pudo restaurar. Se conservaron los datos originales", "Não foi possível restaurar. Os dados originais foram mantidos", "تعذرت الاستعادة. تم الاحتفاظ بالبيانات الأصلية", "恢复失败。原有数据已保留", "Не удалось восстановить. Исходные данные сохранены", "Pemulihan gagal. Data asli tetap tersimpan", "Wiederherstellung fehlgeschlagen. Die ursprünglichen Daten blieben erhalten", "Urejeshaji umeshindwa. Data ya awali imehifadhiwa"),
@@ -11602,7 +11606,7 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
 
 def _chrome_spell_html(spell: dict[str, Any], mode: str = "both", *, root: bool = False) -> str:
     """📜 One recovery UI: settings have both actions; an artifact has write in 💾, cast in 📂."""
-    kinds = "".join(f'<option value="{n}">{mark}</option>' for n, mark in ((64, "ひらがな"), ("kana", "ひらがな＋カタカナ"), (128, "ひらがな＋カタカナ＋英字"), (4096, "all（＋漢字）")))
+    kinds = "".join(f'<option value="{n}">{_CHROME_WORDS[key][0]}</option>' for n, key in ((64, "spell-hiragana"), ("kana", "spell-kana"), (128, "spell-latin"), (4096, "spell-all")))
     config = escape(json.dumps(spell, separators=(",", ":")), quote=True)
     attrs = (' data-artifact-spell' if mode != "both" else "") + (' data-artifact-spell-root' if root else "")
     write = (f'<select data-spell-kinds {_chrome_said("spell-kinds")}>{kinds}</select>'
