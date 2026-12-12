@@ -759,7 +759,7 @@ from pswlib import render_market as market
 blocks = [{"type":"stats", "items":[["全体",24],["成功",21],["残り",3]]},
           {"type":"progress", "id":"done", "label":"処理状況", "value":21, "maximum":24}]
 source = md.section("処理状況", ["\n", md.code_block(toon_format.dumps({
-    "renderer": "pswb-blocks", "value": blocks,
+    "blocks": blocks,
 }), "toon")], level=1)
 body = md.markdown_to_html(source, fence_renderers=market.fence_renderers(
     markdown=md, toon=toon_format))
@@ -771,8 +771,7 @@ For hand-authored mathematics, write values without opening and closing tags:
 
 ````markdown
 ```toon
-renderer: math
-value:
+math:
   frac[2]:
     - sub[2]: x,1
     - 2
@@ -783,7 +782,7 @@ This renders the fraction with numerator `x₁` and denominator `2` as native
 MathML. Python can pass the same data directly to
 `pswlib.mathml.formula({"frac": [{"sub": ["x", 1]}, 2]})`.
 ∑ `pswlib/mathml.py` is a fixed-SHA vendor copy of Ironmate's `ironlib/mathml.py`, the owner of MathML construction and validation.
-The build-time source definition is owned by [MAKIMONO](https://github.com/myon-bioinformatics/MAKIMONO/blob/217aa93c024b94bdcb446226437a781dc423868b/makimonolib/render_sources.json). Markdown's `toon_fence_renderer` owns the structured envelope, bounds and dispatch; PSWB supplies selected HTML callbacks and embeds the completed HTML.
+The build-time source definition is owned by [MAKIMONO](https://github.com/myon-bioinformatics/MAKIMONO/blob/6080fcf293fc93f5c82db9ca9bf2cdd8cfce50da/makimonolib/render_sources.json). Markdown's `toon_fence_renderer` owns the single-name record, bounds and dispatch; PSWB supplies selected HTML callbacks and embeds the completed HTML.
 
 Build headings, tables, disclosures and fences with Markdown's `section`,
 `table`, `details` and `code_block`. For explicitly trusted authored layouts,
@@ -795,8 +794,10 @@ the resulting document can join an existing PSWB `views` component. See the
 
 The host explicitly supplies the official `toon_format` codec; PSWB does not
 automatically import it or add a mandatory package dependency. Machine callers
-use its `dumps()` to write array counts and quoting. The same TOON envelope
-accepts `ascii-figure` and `dragowing-figure` when their providers are selected.
+use its `dumps()` to write array counts and quoting. A single display name selects
+the value: `math`, `blocks`, and the existing figure kinds such as `diagram` and
+`bar` when their providers are selected. Authors do
+not repeat `renderer`, `value`, `schema`, `kind`, `data` or `args`.
 
 The host registers trusted callbacks explicitly; TOON input cannot specify code,
 imports, CSS or HTML. Progress IDs and tab IDs should be unique in the host
