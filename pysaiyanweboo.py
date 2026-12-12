@@ -8,7 +8,7 @@ acquisition and ESM assembly belong to the reviewed MAKIMONO build.
 from __future__ import annotations
 
 from collections.abc import Mapping
-import argparse, ast, base64, binascii, colorsys, errno, hashlib, heapq, hmac, http.client, http.server, importlib.util, io, json, math, os, posixpath, random, re, shlex, shutil, struct, subprocess, sys, tempfile, time, unicodedata, urllib.error, urllib.request, xml.etree.ElementTree as ET, zlib
+import argparse, ast, base64, binascii, colorsys, errno, hashlib, heapq, hmac, http.client, http.server, importlib.util, io, json, math, os, posixpath, random, re, shlex, shutil, struct, subprocess, sys, tempfile, time, unicodedata, urllib.error, urllib.request, zlib
 from collections import Counter, defaultdict; from datetime import date, datetime, timezone; from decimal import Decimal; from html import escape, unescape; from html.parser import HTMLParser; from pathlib import Path; from typing import Any, Sequence; from urllib.parse import parse_qsl, quote, urlsplit, urlunsplit
 
 THEMES = ("modern", "github-like")
@@ -12521,18 +12521,6 @@ def flutter_outcomes(text: str) -> dict[str, int]:
     return counts
 
 
-def _xml_clean(text: str) -> str:
-    return _XML_BAD.sub("\ufffd", text)
-
-
-def _xml_text(text: str) -> str:
-    return _xml_clean(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-
-
-def _xml_attr(text: str) -> str:
-    return _xml_text(text).replace('"', "&quot;").replace("\n", "&#10;").replace("\r", "&#13;").replace("\t", "&#09;")
-
-
 def flutter_machine_junit(text: str) -> dict[str, Any]:
     """Convert Flutter machine JSON test events into per-case JUnit XML.
 
@@ -12584,18 +12572,22 @@ def flutter_machine_junit(text: str) -> dict[str, Any]:
     visible = [t for _, t in sorted(tests.items()) if not t["hidden"]]
     if not visible:
         raise ValueError("Flutter machine report contains no visible tests")
-    rows = []
+    from pswlib.xml_structure import SCHEMA, structure_to_xml   # 🏷 Ironmate writes the XML (fixed-SHA vendor); characters XML cannot hold become U+FFFD
+
+    def node(name: str, attributes: dict[str, str], *children: dict[str, Any]) -> dict[str, Any]:
+        return {"kind": "element", "name": name, "attributes": {k: _XML_BAD.sub("\ufffd", v) for k, v in attributes.items()}, "children": list(children)}
+
+    cases = []
     for item in visible:
-        head = f'<testcase name="{_xml_attr(item["name"])}" classname="{_xml_attr(item["suite"])}"'
+        inner = []
         if item["result"] in ("failure", "error"):
-            body = _xml_text("\n\n".join(item["errors"]))
-            tag = f'<{item["result"]} message="Flutter test {item["result"]}"'
-            rows.append(f"  {head}>\n    {tag}>{body}</{item['result']}>\n  </testcase>" if body else f"  {head}>\n    {tag} />\n  </testcase>")
+            body = _XML_BAD.sub("\ufffd", "\n\n".join(item["errors"]))
+            inner.append(node(item["result"], {"message": f'Flutter test {item["result"]}'}, *([{"kind": "text", "text": body}] if body else [])))
         elif item["skipped"]:
-            rows.append(f'  {head}>\n    <skipped message="{_xml_attr(item["skip_reason"])}" />\n  </testcase>')
-        else:
-            rows.append(f"  {head} />")
-    xml = f'<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="flutter" tests="{len(visible)}">\n' + "\n".join(rows) + "\n</testsuite>\n"
+            inner.append(node("skipped", {"message": item["skip_reason"]}))
+        cases += [{"kind": "text", "text": "\n  "}, node("testcase", {"name": item["name"], "classname": item["suite"]}, *inner)]
+    suite = node("testsuite", {"name": "flutter", "tests": str(len(visible))}, *cases, {"kind": "text", "text": "\n"})
+    xml = '<?xml version="1.0" encoding="UTF-8"?>\n' + structure_to_xml({"schema": SCHEMA, "children": [suite]}).decode("utf-8") + "\n"
     return {"xml": xml, "tests": len(visible)}
 
 
