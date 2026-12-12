@@ -10965,6 +10965,7 @@ _CHROME_WORDS = {
     "spell-failed": ("復元できませんでした。元のデータは残っています", "Restore failed. Original data was kept", "Restauration impossible. Les données d’origine sont conservées", "No se pudo restaurar. Se conservaron los datos originales", "Não foi possível restaurar. Os dados originais foram mantidos", "تعذرت الاستعادة. تم الاحتفاظ بالبيانات الأصلية", "恢复失败。原有数据已保留", "Не удалось восстановить. Исходные данные сохранены", "Pemulihan gagal. Data asli tetap tersimpan", "Wiederherstellung fehlgeschlagen. Die ursprünglichen Daten blieben erhalten", "Urejeshaji umeshindwa. Data ya awali imehifadhiwa"),
     "spell-partial": ("一部の値を元に戻せませんでした", "Some values could not be rolled back", "Certaines valeurs n’ont pas pu être rétablies", "No se pudieron revertir algunos valores", "Alguns valores não puderam ser revertidos", "تعذّر التراجع عن بعض القيم", "部分值无法回滚", "Не удалось откатить некоторые значения", "Beberapa nilai tidak dapat dikembalikan", "Einige Werte konnten nicht zurückgesetzt werden", "Baadhi ya thamani hazikuweza kurejeshwa"),
     "about2": ("🚪 でほかの場所へ、🏠 で戻れます。", "🚪 takes you elsewhere, 🏠 back home.", "🚪 mène ailleurs, 🏠 ramène à l'accueil.", "🚪 lleva a otro lugar, 🏠 vuelve al inicio.", "🚪 leva a outro lugar, 🏠 volta ao início.", "🚪 إلى مكان آخر، و🏠 للعودة.", "🚪 前往别处，🏠 返回首页。", "🚪 — в другое место, 🏠 — обратно.", "🚪 ke tempat lain, 🏠 kembali ke beranda.", "🚪 führt woandershin, 🏠 zurück.", "🚪 kwenda kwingine, 🏠 kurudi mwanzo."),
+    "copy": ("コピー", "Copy", "Copier", "Copiar", "Copiar", "نسخ", "复制", "Копировать", "Salin", "Kopieren", "Nakili"),
 }
 def chrome_word(key: str, lang: str = "ja", *args: Any) -> str:
     """🌐 One catalogue word in a language, its {0} {1} filled in (a word missing there is the English one): Python's chromeWord, for
@@ -11654,6 +11655,7 @@ def chrome_html(spec: Any = None) -> str:
     side = (_chrome_menu("spots", "☰", _chrome_said("places"), f'<ul class="ui-world-rows ui-world-spots">{rows}</ul>', hidden=not rows) +
             "".join(_chrome_tool(e, t, chrome["id"]) for e, t in tools.items() if t["slot"] == "side" and not (e == "💾" and "links" in t)) +
             _chrome_menu("open", "📂", _chrome_said("open"), _chrome_open_html(chrome["spell"] if "json" in available else None, any(r.get("key") == "json" for r in saves), chrome["open"]) + _chrome_artifact_spell(chrome, "cast", root=True), hidden=True) +
+            _chrome_menu("copy", "📋", _chrome_said("copy"), '<p class="ui-world-empty" data-copy-said aria-live="polite"></p>', hidden=True) +
             _chrome_menu("save", "💾", _chrome_said("save"), _chrome_save_html(saves, chrome["spell"], available) + _chrome_artifact_spell(chrome, "write", root=True), hidden=True) +
             _chrome_menu("more", "⋯", _chrome_said("screen"), move + _chrome_rows_html(chrome["screen"]), hidden=True))
     shown = ""
@@ -23447,8 +23449,8 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
    const root=view&&view!==document?(view.body||view):document;
    const copyable=src=>!src.disabled&&!src.closest('[hidden],[aria-hidden="true"]')&&src.dataset.chromeCopy.trim();
    for(const src of root.querySelectorAll('[data-chrome-io],textarea[data-chrome-copy],pre[data-chrome-copy]')){if(el.contains(src))continue;
-    const copy=src.matches('textarea[data-chrome-copy],pre[data-chrome-copy]'),file=!copy&&src.matches('input[type=file]'),panel=el.querySelector('[data-menu="'+(file?'open':'save')+'"] .ui-world-panel');if(!panel)continue;
-    if(copy){if(!copyable(src))continue}   // an explicitly declared text source stays visible; only its action belongs in the header
+    const copy=src.matches('textarea[data-chrome-copy],pre[data-chrome-copy]'),file=!copy&&src.matches('input[type=file]'),panel=el.querySelector('[data-menu="'+(copy?'copy':file?'open':'save')+'"] .ui-world-panel');if(!panel)continue;
+    if(copy){if(!copyable(src))continue}   // an explicitly declared text source stays visible; only its action belongs in the sidebar
     else{
      for(const own of[src.closest('label')||src,...(src.id?root.querySelectorAll('label[for="'+CSS.escape(src.id)+'"]'):[])]){own.style.display='none';own.dataset.chromeAdopted=''}   // out of sight, and out of what 💾 says is shown
      if(!file&&(src.hidden||src.disabled||src.matches('a:not([href])')))continue;
@@ -23460,13 +23462,13 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
       for(const f of input.files)given.items.add(f);input.value='';src.files=given.files;
       for(const type of['input','change'])src.dispatchEvent(new win.Event(type,{bubbles:true}));shut()})}
     else{const a=document.createElement('a');a.href='#';a.setAttribute('role','button');a.textContent=copy?'📋 '+src.dataset.chromeCopy:src.dataset.chromeIo;li.append(a);
-     if(copy){a.dataset.chromeCopyRow='';a.addEventListener('click',async e=>{e.preventDefault();e.stopPropagation();const said=panel.querySelector('[data-save-said]');said.textContent='';
+     if(copy){a.dataset.chromeCopyRow='';a.addEventListener('click',async e=>{e.preventDefault();e.stopPropagation();const said=panel.querySelector('[data-copy-said]');said.textContent='';
       try{if(!src.isConnected||!copyable(src))throw new Error('copy source unavailable');
        await copyText(src.matches('textarea')?src.value:src.textContent);if(a.isConnected)said.textContent='📋 ✅'}
       catch{if(a.isConnected)said.textContent='📋 ⚠️'}})}
      else a.addEventListener('click',e=>{e.preventDefault();src.click();shut()})}
     panel.append(rows)}
-   const saving=el.querySelector('[data-menu="save"]'),opening=el.querySelector('[data-menu="open"]');
+   const saving=el.querySelector('[data-menu="save"]'),opening=el.querySelector('[data-menu="open"]'),copying=el.querySelector('[data-menu="copy"]');
    const ownJson=!!saving?.querySelector('[data-chrome-action="json"]');
    for(const a of saving?.querySelectorAll('[data-save]')||[])a.parentElement.hidden=!activeFormats.includes(a.dataset.save)||!!saving.querySelector('[data-chrome-action="'+a.dataset.save+'"]');
    const restore=opening?.querySelector('[data-save-load]');if(restore){restore.disabled=artifactMode||!activeFormats.includes('json')||ownJson;restore.closest('li').hidden=restore.disabled}
@@ -23474,7 +23476,8 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
    const hasRows=menu=>[...menu.querySelectorAll('.ui-world-rows a,.ui-world-rows input[type=file],.ui-world-lang select,[data-artifact-spell]')].some(n=>
     !n.disabled&&!n.closest('li[hidden]')&&(n.matches('input[type=file]')?!!n.closest('label.ui-chrome-load:not([hidden])'):!n.hidden));
    if(opening){opening.hidden=!hasRows(opening);if(opening.hidden)opening.open=false}
-   if(saving){const potential=[...root.querySelectorAll('[data-chrome-io],textarea[data-chrome-copy],pre[data-chrome-copy]')].some(n=>!el.contains(n)&&!n.matches('input[type=file]'));
+   if(copying){copying.hidden=!hasRows(copying);if(copying.hidden)copying.open=false}
+   if(saving){const potential=[...root.querySelectorAll('[data-chrome-io]')].some(n=>!el.contains(n)&&!n.matches('input[type=file]'));
     saving.hidden=!hasRows(saving)&&!potential;if(saving.hidden)saving.open=false}},
   send=(n,detail)=>{const to=n.closest('[data-chrome-hosted]')&&view&&view!==document?view:el,win=(to.ownerDocument||to).defaultView||window;
    to.dispatchEvent(new win.CustomEvent('ui-chrome-action',{bubbles:true,detail}))};

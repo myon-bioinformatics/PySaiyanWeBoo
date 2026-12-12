@@ -6505,22 +6505,22 @@ class ChromeBrowserTests(unittest.TestCase):
                         + '<textarea hidden data-chrome-copy="Hidden">secret</textarea>'
                         + '<textarea disabled data-chrome-copy="Disabled">disabled</textarea>'
                         + '<input type="password" data-chrome-copy="Password" value="secret">'); }""")
-                    page.click(menu)
-                    copy_rows = page.locator('.ui-chrome [data-menu="save"] [data-chrome-copy-row]')
+                    page.click('.ui-chrome [data-menu="copy"] > summary')
+                    copy_rows = page.locator('.ui-chrome [data-menu="copy"] [data-chrome-copy-row]')
                     expect(copy_rows).to_have_text(['📋 Markdown', '📋 JSON'])
                     self.assertTrue(page.locator('#copy-source').is_visible())
                     text = "巻物 <raw>\n  **edited**"
                     page.evaluate("(text) => { document.getElementById('copy-source').value = text }", text)
                     copy_rows.nth(0).click()
-                    page.wait_for_function("document.querySelector('[data-save-said]').textContent === '📋 ✅'")
+                    page.wait_for_function("document.querySelector('[data-copy-said]').textContent === '📋 ✅'")
                     self.assertEqual(page.evaluate('navigator.clipboard.readText()'), text)
                     copy_rows.nth(1).click()
-                    page.wait_for_function("document.querySelector('[data-save-said]').textContent === '📋 ✅'")
+                    page.wait_for_function("document.querySelector('[data-copy-said]').textContent === '📋 ✅'")
                     self.assertEqual(page.evaluate('navigator.clipboard.readText()'), '{"a":1}')
                     page.evaluate("""() => { Object.defineProperty(navigator, 'clipboard', {configurable: true,
                         value: {writeText: async () => { throw Error('denied') }}}); document.execCommand = () => false; }""")
                     copy_rows.nth(0).click()
-                    page.wait_for_function("document.querySelector('[data-save-said]').textContent === '📋 ⚠️'")
+                    page.wait_for_function("document.querySelector('[data-copy-said]').textContent === '📋 ⚠️'")
                     self.assertEqual(page.input_value('#copy-source'), text)
                     self.assertEqual([url for url in asked if not url.startswith('blob:')], [])
                     page.click(menu)
