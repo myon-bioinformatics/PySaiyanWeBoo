@@ -6497,31 +6497,60 @@ class ChromeBrowserTests(unittest.TestCase):
                     self.assertEqual(page.evaluate(rows), ['🧮 CSV'])
                     page.click('.ui-chrome [data-menu="save"] [data-chrome-io-row] a')
                     self.assertEqual(page.evaluate("[document.body.dataset.pressed, document.querySelector('.ui-chrome [data-menu=save]').open]"), ['csv', False])
-                    # 📋 A declared source needs no button or listener in the consumer. Use the current value, not the initial DOM text.
+                    # 📋 Copies, not files, go to the side's 📋: a declared text source needs no button or listener in the consumer (it copies the
+                    # current value, not the initial DOM text, and stays in place); a link leaves for 🔗 + 📋 (its address); a button leaves and
+                    # its row presses it; a twin leaves. 🕘 keeps what was copied (pswb-copied), newest first; 🧹 forgets it.
                     page.context.grant_permissions(['clipboard-read', 'clipboard-write'], origin=origin)
                     page.evaluate("""() => { document.querySelector('main').insertAdjacentHTML('beforeend',
                         '<textarea id="copy-source" data-chrome-copy="Markdown">initial</textarea>'
                         + '<pre data-chrome-copy="JSON">{&quot;a&quot;:1}</pre>'
                         + '<textarea hidden data-chrome-copy="Hidden">secret</textarea>'
                         + '<textarea disabled data-chrome-copy="Disabled">disabled</textarea>'
-                        + '<input type="password" data-chrome-copy="Password" value="secret">'); }""")
-                    page.click(menu)
-                    copy_rows = page.locator('.ui-chrome [data-menu="save"] [data-chrome-copy-row]')
-                    expect(copy_rows).to_have_text(['📋 Markdown', '📋 JSON'])
+                        + '<input type="password" data-chrome-copy="Password" value="secret">'
+                        + '<a id="copy-link" href="https://example.com/a?b=1" data-chrome-copy="Example">Open example</a>'
+                        + '<button id="copy-button" type="button" data-chrome-copy="Point">Copy the point</button>'
+                        + '<button id="twin" type="button" data-chrome-twin>Copy the example address</button>');
+                      document.getElementById('copy-button').addEventListener('click', async () => { await navigator.clipboard.writeText('point-link');
+                        document.dispatchEvent(new CustomEvent('pswb-copied', {detail: {text: 'point-link'}})) }); }""")
+                    clip_menu = '.ui-chrome [data-menu="clip"]'
+                    page.click(menu)                                                                     # the side looks at the page as it is now
+                    page.click(clip_menu + ' > summary')
+                    page.wait_for_function("document.querySelector('.ui-chrome [data-menu=clip]').open")
+                    expect(page.locator(clip_menu + ' [data-chrome-io-row] a')).to_have_text(['📋 Markdown', '📋 JSON', '🔗 Example', '📋 Point'])
+                    self.assertEqual(page.locator('.ui-chrome [data-menu="save"] [data-chrome-copy-row]').count(), 0)   # 💾 is files only
                     self.assertTrue(page.locator('#copy-source').is_visible())
+                    self.assertEqual(page.evaluate("['copy-link', 'copy-button', 'twin'].map(id => getComputedStyle(document.getElementById(id)).display)"), ['none'] * 3)
+                    said = "document.querySelector('.ui-chrome [data-clip-said]').textContent"
+                    held = f"[...document.querySelectorAll('{clip_menu} [data-clip-held] a')].map(a => a.title)"
                     text = "巻物 <raw>\n  **edited**"
                     page.evaluate("(text) => { document.getElementById('copy-source').value = text }", text)
+                    copy_rows = page.locator(clip_menu + ' [data-chrome-io-row] a')
                     copy_rows.nth(0).click()
-                    page.wait_for_function("document.querySelector('[data-save-said]').textContent === '📋 ✅'")
+                    page.wait_for_function(said + " === '📋 ✅'")
                     self.assertEqual(page.evaluate('navigator.clipboard.readText()'), text)
                     copy_rows.nth(1).click()
-                    page.wait_for_function("document.querySelector('[data-save-said]').textContent === '📋 ✅'")
+                    page.wait_for_function(held + ".length === 2")
                     self.assertEqual(page.evaluate('navigator.clipboard.readText()'), '{"a":1}')
+                    page.click(clip_menu + ' [data-chrome-io-row] button.ui-chrome-clip-copy')            # 📋 beside 🔗: the link's address
+                    page.wait_for_function(held + ".length === 3")
+                    self.assertEqual(page.evaluate('navigator.clipboard.readText()'), 'https://example.com/a?b=1')
+                    copy_rows.nth(3).click()                                                             # the page's own button copies
+                    page.wait_for_function(held + ".length === 4")
+                    self.assertEqual(page.evaluate(held), ['point-link', 'https://example.com/a?b=1', '{"a":1}', text])
+                    page.locator(clip_menu + ' [data-clip-held] a').nth(3).click()                       # 🕘 copied again: back on top, not twice
+                    page.wait_for_function(held + "[0] === " + json.dumps(text))
+                    self.assertEqual(page.evaluate(held), [text, 'point-link', 'https://example.com/a?b=1', '{"a":1}'])
+                    self.assertEqual(page.evaluate('navigator.clipboard.readText()'), text)
+                    self.assertEqual(page.evaluate("location.pathname"), '/top.html')                    # nothing opened or left
+                    page.click(clip_menu + ' [data-clip-clear]')
+                    self.assertEqual(page.evaluate(held), [])
+                    self.assertTrue(page.evaluate(f"document.querySelector('{clip_menu} [data-clip-clear]').hidden"))
                     page.evaluate("""() => { Object.defineProperty(navigator, 'clipboard', {configurable: true,
                         value: {writeText: async () => { throw Error('denied') }}}); document.execCommand = () => false; }""")
                     copy_rows.nth(0).click()
-                    page.wait_for_function("document.querySelector('[data-save-said]').textContent === '📋 ⚠️'")
+                    page.wait_for_function(said + " === '📋 ⚠️'")
                     self.assertEqual(page.input_value('#copy-source'), text)
+                    self.assertEqual(page.evaluate(held), [])                                            # refused: nothing kept
                     self.assertEqual([url for url in asked if not url.startswith('blob:')], [])
                     page.click(menu)
                     take = lambda data: page.set_input_files('.ui-chrome [data-save-load]', {'name': 'save.json', 'mimeType': 'application/json', 'buffer': json.dumps(data).encode()})
