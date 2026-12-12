@@ -23119,6 +23119,7 @@ _CSS["chrome.css"] = (
     ".ui-chrome[data-js] .ui-world-star{display:inline-flex;align-items:center;justify-content:center}"
     ".ui-chrome[data-motion-paused] .ui-board-run{animation-play-state:paused!important}"
     ".ui-chrome .ui-world-panel{top:100%;right:8px;width:min(320px,calc(100% - 16px));max-height:min(60vh,384px)}"
+    ".ui-chrome [data-menu=settings][open] .ui-world-panel{z-index:3}"  # keep the open settings panel above side controls
     ".ui-chrome .ui-world-rows a[aria-current]{font-weight:700}"
     ".ui-chrome .ui-world-panel>button{min-width:48px;border:1px solid var(--ui-border);border-radius:var(--ui-radius);background:var(--ui-bg);color:var(--ui-fg);font-size:1.25rem;line-height:1;cursor:pointer}"
     ".ui-chrome .ui-world-panel>button[aria-pressed=true]{background:var(--ui-accent);color:var(--ui-bg)}"
