@@ -10965,6 +10965,9 @@ _CHROME_WORDS = {
     "spell-failed": ("復元できませんでした。元のデータは残っています", "Restore failed. Original data was kept", "Restauration impossible. Les données d’origine sont conservées", "No se pudo restaurar. Se conservaron los datos originales", "Não foi possível restaurar. Os dados originais foram mantidos", "تعذرت الاستعادة. تم الاحتفاظ بالبيانات الأصلية", "恢复失败。原有数据已保留", "Не удалось восстановить. Исходные данные сохранены", "Pemulihan gagal. Data asli tetap tersimpan", "Wiederherstellung fehlgeschlagen. Die ursprünglichen Daten blieben erhalten", "Urejeshaji umeshindwa. Data ya awali imehifadhiwa"),
     "spell-partial": ("一部の値を元に戻せませんでした", "Some values could not be rolled back", "Certaines valeurs n’ont pas pu être rétablies", "No se pudieron revertir algunos valores", "Alguns valores não puderam ser revertidos", "تعذّر التراجع عن بعض القيم", "部分值无法回滚", "Не удалось откатить некоторые значения", "Beberapa nilai tidak dapat dikembalikan", "Einige Werte konnten nicht zurückgesetzt werden", "Baadhi ya thamani hazikuweza kurejeshwa"),
     "about2": ("🚪 でほかの場所へ、🏠 で戻れます。", "🚪 takes you elsewhere, 🏠 back home.", "🚪 mène ailleurs, 🏠 ramène à l'accueil.", "🚪 lleva a otro lugar, 🏠 vuelve al inicio.", "🚪 leva a outro lugar, 🏠 volta ao início.", "🚪 إلى مكان آخر، و🏠 للعودة.", "🚪 前往别处，🏠 返回首页。", "🚪 — в другое место, 🏠 — обратно.", "🚪 ke tempat lain, 🏠 kembali ke beranda.", "🚪 führt woandershin, 🏠 zurück.", "🚪 kwenda kwingine, 🏠 kurudi mwanzo."),
+    "share": ("共有", "Share", "Partager", "Compartir", "Compartilhar", "مشاركة", "分享", "Поделиться", "Bagikan", "Teilen", "Shiriki"),
+    "share-quote": ("引用文をコピー", "Copy quote", "Copier la citation", "Copiar cita", "Copiar citação", "نسخ الاقتباس", "复制引用", "Копировать цитату", "Salin kutipan", "Zitat kopieren", "Nakili nukuu"),
+    "share-x": ("X で共有", "Share on X", "Partager sur X", "Compartir en X", "Compartilhar no X", "مشاركة على X", "分享到 X", "Поделиться в X", "Bagikan di X", "Auf X teilen", "Shiriki kwenye X"),
 }
 def chrome_word(key: str, lang: str = "ja", *args: Any) -> str:
     """🌐 One catalogue word in a language, its {0} {1} filled in (a word missing there is the English one): Python's chromeWord, for
@@ -11647,11 +11650,16 @@ def chrome_html(spec: Any = None) -> str:
     available = set(chrome["page_formats"]).union(*(view.get("page_formats", []) for view in chrome["views"].values()))
     def format_attr(formats):
         return f' data-page-formats="{",".join(formats)}"'
+    share_panel = ('<ul class="ui-world-rows">'
+                   f'<li><a href="#" role="button" data-share-quote data-t="share-quote">{_CHROME_WORDS["share-quote"][0]}</a></li>'
+                   f'<li><a href="https://x.com/intent/tweet" target="_blank" rel="noopener noreferrer" data-share-x data-t="share-x">{_CHROME_WORDS["share-x"][0]}</a></li>'
+                   '</ul><p class="ui-world-empty" data-share-said aria-live="polite"></p>')
     head = ((f'<a class="ui-world-home" href="{escape(chrome["home"], quote=True)}" {_chrome_said("home")}>🏠</a>' if chrome["home"] else "") +
             "".join(_chrome_tool(e, t, chrome["id"]) for e, t in tools.items() if t["slot"] == "head" and not (e == "💾" and "links" in t)) +
             _chrome_menu("open", "📂", _chrome_said("open"), _chrome_open_html(chrome["spell"] if "json" in available else None, any(r.get("key") == "json" for r in saves), chrome["open"]) + _chrome_artifact_spell(chrome, "cast", root=True), hidden=True) +
             _chrome_menu("save", "💾", _chrome_said("save"), _chrome_save_html(saves, chrome["spell"], available) + _chrome_artifact_spell(chrome, "write", root=True), hidden=True) +
             _chrome_menu("favorites", "⭐", _chrome_said("favorites"), '<p class="ui-world-empty" aria-hidden="true">☆</p><ul class="ui-world-rows ui-world-favs"></ul>', hidden=True) +
+            _chrome_menu("share", "📤", _chrome_said("share"), share_panel, hidden=True) +
             _chrome_menu("settings", "⚙️", _chrome_said("settings"), settings, hidden=True))
     side = (_chrome_menu("spots", "☰", _chrome_said("places"), f'<ul class="ui-world-rows ui-world-spots">{rows}</ul>', hidden=not rows) +
             "".join(_chrome_tool(e, t, chrome["id"]) for e, t in tools.items() if t["slot"] == "side" and not (e == "💾" and "links" in t)) +
@@ -23519,6 +23527,15 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
     slots.slice(0,done).forEach(([[,write]],i)=>{write(null);if(old[i]!==null)write(old[i])});   // 📂 all of it or none of it
     heard('📂 ⚠️ '+chromeWord(lang,'spell-failed'))
    }catch{heard('📂 ⚠️ '+chromeWord(lang,'spell-wrong'))}})}
+ const sharing=el.querySelector('[data-menu="share"]');
+ if(sharing){sharing.hidden=false;
+  const said=sharing.querySelector('[data-share-said]'),xLink=sharing.querySelector('[data-share-x]');
+  const shareTitle=()=>(document.title||'').trim(),shareUrl=()=>location.href;
+  const syncX=()=>{if(xLink)xLink.href='https://x.com/intent/tweet?text='+encodeURIComponent(shareTitle())+'&url='+encodeURIComponent(shareUrl())};
+  sharing.addEventListener('toggle',()=>{if(sharing.open){if(said)said.textContent='';syncX()}});
+  sharing.querySelector('[data-share-quote]')?.addEventListener('click',async e=>{e.preventDefault();if(said)said.textContent='';
+   try{await copyText(shareTitle()+'\n'+shareUrl());if(said)said.textContent='📤 ✅'}catch{if(said)said.textContent='📤 ⚠️'}});
+  syncX()}
  hide(document,el.dataset.replaces);host(null,document);   // the page itself is the view until a screen names one
  // ↔️ Only offer a shortcut to a rendered, overflowing scroll_html region of the current view.
  // The actual horizontal movement, arrows and keyboard controls remain owned by scroll.js.
