@@ -505,6 +505,54 @@ class ComponentStateBrowserTests(unittest.TestCase):
         return {'ui.html': (ROOT / 'ui.html').read_text(encoding='utf-8'),
                 'states.html': ui.catalog_document(ui.example_data('catalog-states'))}
 
+    def test_parameter_choices_keep_their_selected_colors_in_light_and_dark_themes(self):
+        from btklib.ui_contracts import check, validate
+
+        fragment = ui.parameter_controls_html(choices=[
+            {'id': 'fluidized', 'label': '流動性ろ材 (エア循環)', 'value': 'fluidized', 'selected': True},
+            {'id': 'roll', 'label': 'ロールろ材 (固定式)', 'value': 'roll'},
+        ], title='ろ材の条件', id='parameters')
+        body = '<main class="ui-page">' + fragment + '<button class="ui-button" id="ordinary">通常の操作</button></main>'
+        pages = {f'{mode}-{theme}.html': render_document(
+            trusted_html=body, title='Parameter choice colors', theme=theme,
+            css=bundled_css() if mode == 'bundle' else ui.core_css(theme) + ui.parameter_controls_css(),
+        ) for mode in ('fragment', 'bundle') for theme in ('github-like', 'terminal')}
+        colors = (f"e => {{ const rgb = {DangerTokenBrowserTests.RGB}, s = getComputedStyle(e);"
+                  "return {fg: rgb(s.color), bg: rgb(s.backgroundColor),"
+                  "accent: rgb(s.getPropertyValue('--ui-accent')), base: rgb(s.getPropertyValue('--ui-bg'))}; }")
+        with serve_pages(pages) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for name in pages:
+                        for width in (320, 1280):
+                            with self.subTest(page=name, width=width):
+                                page = browser.new_page(viewport={'width': width, 'height': 800})
+                                try:
+                                    self.assertTrue(page.goto(f'{origin}/{name}').ok)
+                                    ordinary = page.locator('#ordinary').evaluate(colors)
+                                    for selected in ('fluidized', 'roll'):
+                                        # The caller owns the state; the static component owns how it reads.
+                                        page.locator('#parameters button').evaluate_all(
+                                            '(buttons, id) => buttons.forEach(b => b.setAttribute("aria-pressed", String(b.id === id)))', selected)
+                                        for identity in ('fluidized', 'roll'):
+                                            button = page.locator('#' + identity)
+                                            expect(button).to_be_visible()
+                                            observed = button.evaluate(colors)
+                                            expected = (observed['base'], observed['accent']) if identity == selected else (ordinary['fg'], ordinary['bg'])
+                                            self.assertEqual((observed['fg'], observed['bg']), expected, (name, width, identity, observed))
+                                        report = check(page, {'contract': 'contrast', 'scope': 'css:#parameters .ui-params-choices',
+                                                              'name': 'parameter-choices', 'normal': 4.5, 'large': 4.5}, touch=False)
+                                        self.assertEqual(validate(report), 'pass', report)
+                                        self.assertFalse(report.get('not_checked'), report)
+                                        self.assertEqual(report['counts'], {'total': 2, 'observed': 2, 'skipped': 0, 'unchecked': 0}, report)
+                                        self.assertEqual(page.locator('#ordinary').evaluate(colors), ordinary)
+                                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), width)
+                                finally:
+                                    page.close()
+                finally:
+                    browser.close()
+
     def test_every_sample_reads_is_tappable_and_fits_at_320px_in_every_theme(self):
         from pysaiyanweboo import CANDIDATE_THEMES, THEMES
         wanted = [(e['id'], e['component'], e['state'], None if e['width'] is None else str(e['width'])) for e in ui.state_samples()]
