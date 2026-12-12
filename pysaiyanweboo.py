@@ -11393,7 +11393,7 @@ def _chrome_clip_html() -> str:
     works out, as a map's point link) leaves the page and its row presses it. ``data-chrome-twin`` puts out of sight a page control that
     a row here already does (a "copy the address" button beside its link). Below the rows, 🕘 every text this page copied (ui.js's
     ``copyText`` says ``pswb-copied``), newest first, under ``session_clip_save``'s rules: press one to copy it again, 🧹 forgets them.
-    Kept in this browser (keeper): a reload or another page of the site keeps it, 🧹 lets it go; nothing is sent."""
+    Kept only in this page: reloading or closing it forgets the list; nothing is stored or sent."""
     return ('<ol class="ui-world-rows" data-clip-held></ol>'
             f'<button type="button" data-clip-clear hidden {_chrome_said("clip-clear")}>🧹</button><output data-clip-said aria-live="polite"></output>')
 
@@ -23319,13 +23319,11 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
  // 🧰 What the rows stand in for hides once this runs (data-replaces). A view of a screen (a panel, a framed app) brings its own rows:
  // in ⚙️ and ⋯ while it shows, its keys go to it, and what they replace hides there. The screen says which (ui-chrome-view: {name, root}).
  // A part of PySaiyanWeBoo's found in the view (💻 ⇄ 📱) brings its row on its own (data-chrome-auto), and a framed view takes 🎨 too.
- // 📋 🕘 What was copied (pswb-copied), newest first, as Python's session_clip_save keeps it; kept in this browser (keeper),
- // so a reload or another page of the site keeps it, and 🧹 lets it go.
+ // 📋 🕘 The current page keeps its copy list in memory, not in browser storage.
  const COPIES='textarea[data-chrome-copy],pre[data-chrome-copy],a[data-chrome-copy],button[data-chrome-copy]',
   clipMenu=el.querySelector('[data-menu="clip"]'),heldList=clipMenu?.querySelector('[data-clip-held]'),clipSaid=t=>{const o=clipMenu?.querySelector('[data-clip-said]');if(o)o.textContent=t};
- const[heldRead,heldWrite]=keeper('pswb-clip');
- let held=(()=>{try{const v=JSON.parse(heldRead());return Array.isArray(v)?v.filter(t=>typeof t==='string'&&t&&t.length<=SESSION_CLIP_MAX_CHARS).slice(0,SESSION_CLIP_MAX_ENTRIES):[]}catch{return[]}})();
- const drawHeld=()=>{heldWrite(held.length?JSON.stringify(held):null);if(!heldList)return;heldList.replaceChildren(...held.map((t,i)=>{const li=document.createElement('li'),a=document.createElement('a'),line=t.replace(/\s+/g,' ').trim();
+ let held=[];
+ const drawHeld=()=>{if(!heldList)return;heldList.replaceChildren(...held.map((t,i)=>{const li=document.createElement('li'),a=document.createElement('a'),line=t.replace(/\s+/g,' ').trim();
    a.href='#';a.setAttribute('role','button');a.dataset.clipCopy=String(i);a.title=t.slice(0,512);a.textContent='🕘 '+(line.slice(0,64)||'␣');li.append(a);return li}));
   clipMenu.querySelector('[data-clip-clear]').hidden=!held.length},
   keep=e=>{const text=e.detail?.text;if(typeof text!=='string')return;held=sessionClipSave(held,text)[0];drawHeld()},
