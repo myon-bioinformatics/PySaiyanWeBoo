@@ -27051,7 +27051,8 @@ function mount(root){
   if(n!==paint)return;
   let out=svg(doc,imageSource);const l=doc.layers.find(l=>l.id===selected);
   if(l)out=out.replace(/<\/svg>$/,selectionSVG(l)+"</svg>");
-  el.board.innerHTML=out;el.board.style.aspectRatio=`${doc.width} / ${doc.height}`;inspect();root.dataset.painted=String(++paints)}
+  // The SVG owns the aspect ratio. A second ratio on its bordered wrapper clips fractional rows.
+  el.board.innerHTML=out;inspect();root.dataset.painted=String(++paints)}
  const report=e=>say(e.message||String(e),true);
  function change(fn){const next=copy(scene);fn(next);validate(next);history.commit(next);scene=next;dirty=true;if(!current())selected=null;render().catch(report)}
  function add(layer){if(scene.layers.length>=100)throw new StudioError("レイヤーは100件までです");selected=layer.id;change(doc=>doc.layers.push(layer));say(`Added ${layer.name||layer.kind}`)}

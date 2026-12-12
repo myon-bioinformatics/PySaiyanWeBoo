@@ -242,6 +242,8 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                         scroll, selectors=selectors)
                                     self.assertFalse(clipped["ok"], clipped)
                                     self.assertIn("outside_local:" + selectors[0], clipped["failed"])
+                                    self.assertIn("vertical_clipping", clipped["failed"])
+                                    self.assertGreater(clipped["vertical_extent"], clipped["height"])
                                 restored = read()
                                 self.assertEqual(restored["status"], "pass", restored)
                                 self.assertEqual([row["label"] for row in restored["items"]], labels)

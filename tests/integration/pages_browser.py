@@ -11819,6 +11819,20 @@ class ImageStudioBrowserTests(PageCase):
         page.wait_for_selector('[data-ui-imagestudio][data-ready]')
         return page
 
+    def test_board_fits_its_svg_at_fractional_heights(self):
+        from btklib.platform_adapter import layout_checkpoint
+
+        page = self.page()
+        selector = '#imagestudio [data-is="board"]'
+        board = page.locator(selector)
+        expect(board.locator(':scope > svg')).to_be_visible()
+        for width in (320, 384, 1280):
+            with self.subTest(width=width):
+                page.set_viewport_size({'width': width, 'height': 800})
+                receipt = layout_checkpoint(page, [selector], targets=[], duration_ms=64)
+                self.assertTrue(receipt['ok'], receipt)
+                self.assertEqual(board.evaluate("e => getComputedStyle(e).overflowY"), 'hidden')
+
     # --- helpers ------------------------------------------------------------------------------------------------------------------------------
     def upload(self, page, selector, name, data):
         """⚡ The file goes as a path on disk: Playwright hands a local browser the path instead of sending the bytes as base64 (~200 MB for the size limits)."""
