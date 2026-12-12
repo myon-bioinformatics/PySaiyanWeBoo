@@ -2,6 +2,7 @@
 import json
 import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -35,7 +36,7 @@ class ToonBoundaryTests(unittest.TestCase):
         factory.assert_called_once()
         self.assertEqual(factory.call_args.args, (codec,))
         options = factory.call_args.kwargs
-        self.assertEqual(options["text_renderers"], {"pswb-blocks": renderers["pswb-blocks"]})
+        self.assertEqual(options["text_renderers"], {"blocks": renderers["pswb-blocks"]})
         self.assertEqual(set(options["value_renderers"]), {"math"})
         self.assertEqual(options["value_renderers"]["math"]({"frac": ["x", 2]}),
                          market.mathml_block_html(m.math(m.mfrac("x", 2))))
@@ -43,6 +44,37 @@ class ToonBoundaryTests(unittest.TestCase):
                       market.render_document("source", markdown=markdown, toon=codec))
         callback.assert_called_once_with("source")
         codec.loads.assert_not_called()
+
+    def test_lightweight_selection_never_imports_the_page_host(self):
+        code = r'''
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from pswlib import render_market as market
+assert set(market.fence_renderers(blocks=False)) == {"mathml"}
+assert "<mfrac>" in market.mathml_block_html(market.formula({"frac": ["x", 2]}))
+assert "pysaiyanweboo" not in sys.modules
+assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
+'''
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "pswlib"
+            target.mkdir()
+            for name in ("render_market.py", "html.py", "mathml.py"):
+                (target / name).write_bytes((ROOT / "pswlib" / name).read_bytes())
+            result = cli_args.run_cli("-c", code, directory,
+                                      python_options=("-I", "-S"), cwd=directory)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_conflicting_provider_names_are_rejected_before_dispatch(self):
+        markdown = SimpleNamespace(toon_fence_renderer=Mock())
+        ascii_artist = SimpleNamespace(FIGURE_KINDS=("bar",), figure_fence_html=Mock())
+        dragowing = SimpleNamespace(figure_fence_html=Mock())
+        with self.assertRaisesRegex(ValueError, "conflicting TOON figure names"):
+            market.fence_renderers(markdown=markdown, toon=object(),
+                                   ascii_artist=ascii_artist, dragowing=dragowing)
+        markdown.toon_fence_renderer.assert_not_called()
+        ascii_artist.figure_fence_html.assert_not_called()
+        dragowing.figure_fence_html.assert_not_called()
 
 
 _IMPORTS = r'''
@@ -83,13 +115,14 @@ from unittest.mock import Mock
 
 renderer = Mock(return_value="<p>unexpected dispatch</p>")
 render = market.fence_renderers(
-    markdown=md, toon=toon, ascii_artist=SimpleNamespace(figure_fence_html=renderer),
+    markdown=md, toon=toon, ascii_artist=SimpleNamespace(figure_fence_html=renderer,
+        FIGURE_KINDS=("diagram",), FIGURE_SCHEMA="ascii-artist-figure/1"),
 )["toon"]
 # A compact nested header repeats an object tree for every row. The second
 # source repeats a long key instead; its object count fits but JSON bytes do not.
-nested = ("renderer: ascii-figure\nvalue[512]{" + "x{" * 50 + "v" + "}" * 50
+nested = ("diagram[512]{" + "x{" * 50 + "v" + "}" * 50
           + "}:\n" + "\n".join(["  1"] * 512))
-long_key = ("renderer: ascii-figure\nvalue[128]{" + "x" * 4096
+long_key = ("diagram[128]{" + "x" * 4096
             + "}:\n" + "\n".join(["  1"] * 128))
 assert len(nested.encode("utf-8")) < 2300
 assert len(long_key.encode("utf-8")) < 4700
@@ -106,7 +139,7 @@ for source, message in (
     renderer.assert_not_called()
 
 # Rejecting either source must not exhaust a later fence's decode budget.
-small = "renderer: math\nvalue:\n  frac[2]: x,2"
+small = "math:\n  frac[2]: x,2"
 assert render(small) == market.mathml_block_html(m.math(m.mfrac("x", 2)))
 print("both official-codec expansion cases rejected before dispatch")
 '''
@@ -118,17 +151,17 @@ print("both official-codec expansion cases rejected before dispatch")
     def test_handwritten_math_and_machine_authored_roundtrip(self):
         code = _IMPORTS + r'''
 cases = [
-    ("renderer: math\nvalue:\n  frac[2]: x,2", {"frac": ["x", 2]},
+    ("math:\n  frac[2]: x,2", {"frac": ["x", 2]},
      m.math(m.mfrac("x", 2))),
-    ("renderer: math\nvalue:\n  frac[2]:\n    - sub[2]: x,1\n    - 2",
+    ("math:\n  frac[2]:\n    - sub[2]: x,1\n    - 2",
      {"frac": [{"sub": ["x", 1]}, 2]}, m.math(m.mfrac(m.msub("x", 1), 2))),
-    ("renderer: math\nvalue:\n  matrix[2]:\n    - [2]: 1,0\n    - [2]: 0,1",
+    ("math:\n  matrix[2]:\n    - [2]: 1,0\n    - [2]: 0,1",
      {"matrix": [[1, 0], [0, 1]]}, m.math(m.matrix([[1, 0], [0, 1]]))),
 ]
 renderers = market.fence_renderers(markdown=md, toon=toon)
 handwritten, generated, native = [], [], []
 for source, value, mathml in cases:
-    envelope = {"renderer": "math", "value": value}
+    envelope = {"math": value}
     assert toon.loads(source, strict=True) == envelope
     encoded = toon.dumps(envelope)
     assert toon.loads(encoded, strict=True) == envelope
@@ -180,15 +213,36 @@ chart = {"kind": "bar", "args": {"labels": ["一", "二"], "values": [1.25, 2.5]
                                   "orientation": "h"}}
 renderers = market.fence_renderers(markdown=md, toon=toon, ascii_artist=aa, dragowing=dw)
 toon_fences, json_fences = [], []
-for name, value in (("pswb-blocks", blocks), ("ascii-figure", figure),
-                    ("dragowing-figure", chart)):
-    envelope = {"renderer": name, "value": value}
-    encoded = toon.dumps(envelope)
-    assert toon.loads(encoded, strict=True) == envelope
-    native = json.dumps(value, ensure_ascii=False, allow_nan=False)
-    assert renderers["toon"](encoded) == renderers[name](native), name
+for name, value, native_name, record in (("blocks", blocks, "pswb-blocks", blocks),
+    ("flow", figure["data"], "ascii-figure", figure),
+    ("bar", chart["args"], "dragowing-figure", chart)):
+    document = {name: value}
+    encoded = toon.dumps(document)
+    assert toon.loads(encoded, strict=True) == document
+    native = json.dumps(record, ensure_ascii=False, allow_nan=False)
+    assert renderers["toon"](encoded) == renderers[native_name](native), name
     toon_fences.append(md.code_block(encoded, "toon"))
-    json_fences.append(md.code_block(native, name))
+    json_fences.append(md.code_block(native, native_name))
+
+# Every existing schematic kind uses the same owner; the compact authoring
+# record drops machine metadata even for a panel's child figures and axes.
+from copy import deepcopy
+
+def named(spec):
+    data = deepcopy(spec["data"])
+    if spec["kind"] == "axis":
+        data.pop("schema")
+    if spec["kind"] == "panel":
+        data["figures"] = [named(child) for child in data["figures"]]
+    return {spec["kind"]: data}
+
+for kind in aa.FIGURE_KINDS:
+    record = aa.figure_template(kind)
+    before = deepcopy(record)
+    compact = named(record)
+    assert "schema" not in toon.dumps(compact)
+    assert renderers["toon"](toon.dumps(compact)) == aa.figure_html(record), kind
+    assert record == before
 
 for theme in ("modern", "github-like"):
     options = dict(markdown=md, toon=toon, ascii_artist=aa, dragowing=dw, theme=theme)
@@ -234,29 +288,33 @@ print("three native routes and document-scoped interactive IDs agree")
         code = _IMPORTS + r'''
 options = dict(markdown=md, toon=toon, ascii_artist=aa, dragowing=dw)
 invalid = [
-    ("duplicate renderer", "renderer: math\nrenderer: math\nvalue: x"),
-    ("declared count", "renderer: math\nvalue:\n  frac[2]: x"),
-    ("nested duplicate", "renderer: math\nvalue:\n  frac[2]: x,2\n  frac[2]: y,3"),
-    ("tab indentation", "renderer: math\nvalue:\n\tfrac[2]: x,2"),
-    ("extra envelope key", "renderer: math\nvalue: x\nextra: 1"),
+    ("duplicate name", "math: x\nmath: y"),
+    ("declared count", "math:\n  frac[2]: x"),
+    ("nested duplicate", "math:\n  frac[2]: x,2\n  frac[2]: y,3"),
+    ("tab indentation", "math:\n\tfrac[2]: x,2"),
+    ("extra envelope key", "math: x\nextra: 1"),
     ("top array", "[2]: math,x"),
-    ("missing renderer", "value: x"),
-    ("missing value", "renderer: math"),
+    ("unregistered name", "value: x"),
+    ("old envelope", "renderer: math\nvalue: x"),
 ]
 for value in (None, True, [], {"raw": "<math/>"}, {"mathml": "<math/>"},
               {"frac": ["x"]}, {"sub": ["x", 1, 2]}, {"row": []},
               {"matrix": [[1, 2], [3]]}, {"frac": ["x", 2], "op": "+"}):
-    invalid.append(("math schema " + repr(value), toon.dumps({"renderer": "math", "value": value})))
+    invalid.append(("math schema " + repr(value), toon.dumps({"math": value})))
 for name in ("mathml", "html", "raw", "toon", "not-selected"):
     invalid.append(("unavailable renderer " + name,
-                    toon.dumps({"renderer": name, "value": "<script>bad()</script>"})))
+                    toon.dumps({name: "<script>bad()</script>"})))
 for name, value in (
-    ("pswb-blocks", [{"type": "raw_html", "text": "<script>bad()</script>"}]),
-    ("pswb-blocks", [{"type": "progress", "id": "bad", "label": "bad", "value": 2, "maximum": 1}]),
-    ("ascii-figure", {"schema": "ascii-artist-figure/1", "kind": "raw", "data": {}}),
-    ("dragowing-figure", {"kind": "raw", "args": {}}),
+    ("blocks", [{"type": "raw_html", "text": "<script>bad()</script>"}]),
+    ("blocks", [{"type": "progress", "id": "bad", "label": "bad", "value": 2, "maximum": 1}]),
+    ("diagram", {"kind": "raw", "data": {}}),
+    ("bar", {"kind": "raw", "args": {}}),
+    ("panel", {"title": "old child", "figures": [aa.figure_template("flow")]}),
+    ("panel", {"title": "nested", "figures": [{"panel": {"title": "nested", "figures": []}}]}),
+    ("axis", {"schema": "foreign", "title": "bad", "min": 0, "max": 1, "rows": []}),
+    ("bar", {"labels": ["one"], "values": [1], "value_format": "999999999f"}),
 ):
-    invalid.append(("provider schema " + name, toon.dumps({"renderer": name, "value": value})))
+    invalid.append(("provider schema " + name, toon.dumps({name: value})))
 for label, source in invalid:
     try:
         market.render_document(md.code_block(source, "toon"), **options)
@@ -266,9 +324,9 @@ for label, source in invalid:
         raise AssertionError("accepted " + label)
 
 # Importing modules does not select them as renderer providers.
-for name in ("ascii-figure", "dragowing-figure"):
+for name in ("diagram", "bar"):
     try:
-        market.fence_renderers(markdown=md, toon=toon)["toon"](toon.dumps({"renderer": name, "value": {}}))
+        market.fence_renderers(markdown=md, toon=toon)["toon"](toon.dumps({name: {}}))
     except ValueError:
         pass
     else:
@@ -276,9 +334,9 @@ for name in ("ascii-figure", "dragowing-figure"):
 
 # Tag-looking strings remain data in both the UI and math token schemas.
 hostile = '</script><script>bad()</script><img src=x onerror=bad()> & 日本語'
-for name, value in (("pswb-blocks", [{"type": "text", "text": hostile}]),
+for name, value in (("blocks", [{"type": "text", "text": hostile}]),
                     ("math", {"text": hostile})):
-    source = md.code_block(toon.dumps({"renderer": name, "value": value}), "toon")
+    source = md.code_block(toon.dumps({name: value}), "toon")
     tree = bp.HtmlTree(market.render_document(source, **options))
     assert hostile in tree.css_first("main").text()
     assert not tree.css("script") and not tree.css("img") and not tree.css("[onerror]")
@@ -288,7 +346,7 @@ print(json.dumps({"rejected": len(invalid), "escaped": 2}))
         result = cli_args.run_cli("-c", code, str(ROOT), str(Path(SOURCES).resolve()),
                                   python_options=("-I", "-S"), cwd=ROOT, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout), {"rejected": 27, "escaped": 2})
+        self.assertEqual(json.loads(result.stdout), {"rejected": 31, "escaped": 2})
 
 
 if __name__ == "__main__":

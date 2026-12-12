@@ -161,7 +161,7 @@ sys.path.insert(0, str(provider.parent / "toon-format/toon-python/src"))
 import toon_format
 assert Path(toon_format.__file__).resolve() == provider.parent / "toon-format/toon-python/src/toon_format/__init__.py"
 native = mathml.math(mathml.mfrac(1, 2))
-encoded = toon_format.dumps({"renderer": "math", "value": {"row": [
+encoded = toon_format.dumps({"math": {"row": [
     {"frac": [{"sub": ["x", 1]}, 2]}, {"text": "&lt;caption>"},
 ]}})
 caption = "Caption &lt;source&gt; &amp; value"

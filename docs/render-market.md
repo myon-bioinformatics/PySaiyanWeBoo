@@ -11,20 +11,23 @@ an illustration of roles, not a measured dependency graph.
 | `ascii-figure` | ascii_artist | existing checklist, card flow, grouped card DAG and number-line/axis renderers via one canonical figure entry |
 | `dragowing-figure` | DRAgoWing | bar, series, matrix, graph/spine |
 | `pswb-blocks` | PySaiyanWeBoo | page blocks, stats, progress, revision, card, details, tabs |
-| `mathml` | PSWB / browser-native MathML | bounded presentation MathML, no TeX parser or JS |
-| `toon` | markdown / official `toon_format` / selected providers | Markdown owns the bounded envelope and dispatch; the codec decodes; providers validate their own values |
+| `mathml` | Ironmate / browser-native MathML | bounded presentation MathML vendored by PSWB, no TeX parser or JS |
+| `toon` | markdown / official `toon_format` / selected providers | Markdown owns the bounded single-name record and dispatch; the codec decodes; providers validate their own values |
 | Ordinary Markdown | markdown | prose, headings, lists, tables, existing syntax |
 
 `pswlib/render_market.py` is the reusable, optional PSWB composition module. It accepts
 canonical provider modules explicitly; no provider is imported or discovered by
 RenderMarket. `fence_renderers()` supplies PSWB blocks and adds only the
-selected providers. Markdown builds the document's headings, tables, disclosures
+selected providers. `fence_renderers(..., blocks=False)` omits page blocks and
+does not import `pysaiyanweboo`; a lightweight editor needs only the existing
+`pswlib/render_market.py`, `html.py` and `mathml.py` plus its selected providers.
+Markdown builds the document's headings, tables, disclosures
 and authored containers; `pysaiyanweboo.render_document(trusted_html=...)`
 embeds the completed HTML. The existing CI workflow runs the isolated integration
 regression to assemble reports from SHA-verified providers and test-only inputs.
 There is no examples directory, standalone report generator, or demo CLI.
 Do not copy the provider implementations. The existing staging path reads
-[MAKIMONO's pinned provider definition](https://github.com/myon-bioinformatics/MAKIMONO/blob/217aa93c024b94bdcb446226437a781dc423868b/makimonolib/render_sources.json),
+[MAKIMONO's pinned provider definition](https://github.com/myon-bioinformatics/MAKIMONO/blob/6080fcf293fc93f5c82db9ca9bf2cdd8cfce50da/makimonolib/render_sources.json),
 checks its Git blob identity before parsing, and verifies the selected source
 files with gh_identity. PSWB owns fixture-only inputs and HTML composition;
 Markdown owns `toon_fence_renderer`, including its transport limits.
@@ -83,8 +86,7 @@ source = """<div class="ui-grid" markdown="1">
 ### Fraction {#fraction}
 
 ```toon
-renderer: math
-value:
+math:
   frac[2]: x,2
 ```
 
@@ -113,17 +115,38 @@ wheel outside the repository. No extra renderer or runtime is required.
 
 ## TOON input for rich blocks
 
-Authors use a `toon` fence with exactly two fields: `renderer` selects a data
-contract already enabled by the host, and `value` holds that contract's data.
-The renderer names are `math`, `pswb-blocks`, `ascii-figure` and
-`dragowing-figure`. The last two require their corresponding providers.
+Authors use a `toon` fence with exactly one display name. Its value is the
+content for that display. `math` takes expression data, `blocks` takes a PSWB
+block list, and selected figure providers add their existing kinds:
+
+| Provider selected by the host | Display names |
+| --- | --- |
+| Native mathematics | `math` |
+| PSWB page blocks (`blocks=True`) | `blocks` |
+| ascii_artist | `flow`, `axis`, `checklist`, `diagram`, `grid`, `panel`, `set-relation` |
+| DRAgoWing | `bar`, `stacked-bar`, `series`, `multi-series`, `gif-series`, `needle`, `matrix`, `graph`, `grid-height` |
+
+Write `diagram:` or `bar:` with the corresponding fields indented under that
+name. There are no `renderer`, `value`, `schema`, `kind`, `data` or `args`
+wrappers in authored TOON. An axis gets its machine schema internally. A panel's
+`figures` list contains the same single-name records, for example `grid` and
+`axis`; the existing owner still rejects a panel nested in another panel.
+Conflicting names from selected providers are rejected rather than overwritten.
+The display name is explicit: numeric fields do not guess a chart type.
+The old two-field TOON envelope is rejected. Existing JSON figure fences retain
+their separate machine interchange contract.
+These names select existing constructors; the host's chosen revision and source
+subset still control availability. `multi-series` and `gif-series` need a
+DRAgoWing revision that implements them. GIF output also needs its optional GIF
+module, and newer numeric matrix validation needs its selected SakAnalytics source.
+The compact adapter does not fetch missing modules or substitute another
+implementation. A live editor may retain refused input as escaped source.
 
 For example, a card with text can be written without JSON braces or quoted keys:
 
 ````markdown
 ```toon
-renderer: pswb-blocks
-value[1]:
+blocks[1]:
   - type: card
     title: 進捗
     blocks[1]{type,text}:
@@ -138,20 +161,22 @@ counts for machine-generated input. Pass a Python value through that codec:
 ```python
 blocks = [{"type": "text", "text": "処理が完了しました"}]
 source = md.code_block(toon_format.dumps({
-    "renderer": "pswb-blocks", "value": blocks,
+    "blocks": blocks,
 }), "toon")
 page = market.render_document(source, markdown=md, toon=toon_format)
 ```
 
 Markdown's TOON adapter checks a 65,536-byte UTF-8 input limit before strict decoding and requires
-the exact two-field envelope. The provider's `object_hook` counts each completed
+exactly one registered display name. The provider's `object_hook` counts each completed
 object plus its members, stopping above 8,192; this bounds repeated tabular
 object expansion during decoding. The internal JSON transfer is capped at
 262,144 UTF-8 bytes while encoding, including repeated column names. These are
 composition limits; each existing renderer retains its own schema,
 size limits and escaping. A document cannot select an import, raw HTML or an
-unregistered renderer. Chart and UI data reuse their existing figure/block
-schemas; JSON is only the internal adapter to those existing callbacks.
+unregistered renderer. RenderMarket supplies the existing figure envelopes
+internally, then calls the original bounded figure callbacks. Chart constructor checks, schema checks and
+interactive figure IDs remain with the same providers. JSON is the internal
+transfer to those existing callbacks; no alternative parser or renderer is added.
 
 The existing source acquisition stages the official
 [`toon-format/toon-python` at `536a508`](https://github.com/toon-format/toon-python/tree/536a508d486847cb01ec1869cf21d1f7556b0db0)
@@ -262,8 +287,7 @@ Use expression values for authoring. A fraction with the subscripted numerator
 
 ````markdown
 ```toon
-renderer: math
-value:
+math:
   frac[2]:
     - sub[2]: x,1
     - 2
@@ -274,8 +298,7 @@ A matrix uses ordinary rows of values:
 
 ````markdown
 ```toon
-renderer: math
-value:
+math:
   matrix[2]:
     - [2]: 1,0
     - [2]: 0,1
@@ -290,7 +313,7 @@ from pswlib import mathml as m
 expression = {"frac": [{"sub": ["x", 1]}, 2]}
 mathml = m.formula(expression)
 source = md.code_block(toon_format.dumps({
-    "renderer": "math", "value": expression,
+    "math": expression,
 }), "toon")
 ```
 

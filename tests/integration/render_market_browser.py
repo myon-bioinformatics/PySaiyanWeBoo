@@ -288,7 +288,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
         )
         self.assertEqual(tuple(m.formula(spec) for spec in specs), formulas)
         source = "\n\n".join(md.code_block(toon_format.dumps(
-            {"renderer": "math", "value": spec}), "toon") for spec in specs)
+            {"math": spec}), "toon") for spec in specs)
         native_source = "\n\n".join(md.code_block(formula, "mathml") for formula in formulas)
         frac = ["main mfrac > :nth-child(1)", "main mfrac > :nth-child(2)"]
         sub = ["main msub > :nth-child(1)", "main msub > :nth-child(2)"]
