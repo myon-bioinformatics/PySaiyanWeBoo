@@ -189,11 +189,12 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                     receipt = layout_checkpoint(page, selectors, duration_ms=100, targets=[])
                                     reach = horizontal_scroll_checkpoint(
                                         scroll, require_scroll=width == 320, selectors=selectors)
+                                    within = {"svg": svg.bounding_box()}
                                     verdict = evaluate_layout_checkpoint(
-                                        receipt, within={"svg": svg.bounding_box()}, local_scroll=reach)
-                                    return receipt, reach, verdict
+                                        receipt, within=within, local_scroll=reach)
+                                    return receipt, reach, verdict, within
 
-                                layout, state, layout_verdict = observe_layout()
+                                layout, state, layout_verdict, within = observe_layout()
                                 self.assertTrue(state["ok"], state)
                                 self.assertEqual(state["moved"], width == 320, state)
                                 self.assertTrue(layout_verdict["ok"], layout_verdict)
@@ -201,6 +202,20 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                 self.assertEqual([row["selector"] for row in state["targets"]], selectors)
                                 if width == 320:
                                     self.assertIn("outside:" + selectors[-1], layout_verdict["accepted"])
+                                # Mutate only a detached copy of the real scroll receipt.
+                                # Both policies must reject inconsistent evidence without observing again.
+                                snapshot = json.dumps([layout, state], sort_keys=True)
+                                wrapper = state["targets"][0]["wrapper"]
+                                bounds = {**state["bounds"], "right": wrapper["x"] + wrapper["width"] - 1}
+                                self.assertLess(bounds["left"], bounds["right"])
+                                for policy in (False, True):
+                                    self.assertTrue(evaluate_layout_checkpoint(
+                                        layout, allow_overlap=policy, within=within, local_scroll=state)["ok"])
+                                    with self.assertRaisesRegex(ValueError, "inconsistent successful local scroll receipt"):
+                                        evaluate_layout_checkpoint(
+                                            layout, allow_overlap=policy, within=within,
+                                            local_scroll={**state, "bounds": bounds})
+                                self.assertEqual(json.dumps([layout, state], sort_keys=True), snapshot)
                                 hidden_scroll = None
                                 if width == 320:
                                     with _mutate_style(scroll, {"overflow-x": "hidden"}):
@@ -247,12 +262,13 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                 restored = read()
                                 self.assertEqual(restored["status"], "pass", restored)
                                 self.assertEqual([row["label"] for row in restored["items"]], labels)
-                                restored_layout, restored_scroll, restored_verdict = observe_layout()
+                                restored_layout, restored_scroll, restored_verdict, _ = observe_layout()
                                 self.assertTrue(restored_verdict["ok"], restored_verdict)
                                 self.assertEqual(restored_scroll["offset"], state["offset"])
                                 cases.append({"theme": theme, "width": width, "scroll": state,
                                               "baseline": baseline, "tiny": tiny, "layout": layout,
                                               "layout_verdict": layout_verdict,
+                                              "invalid_scroll_bounds": {"bounds": bounds, "rejected_policies": [False, True]},
                                               "overlap": overlap, "clipped": clipped,
                                               "hidden_scroll": hidden_scroll, "restored": restored,
                                               "restored_layout": restored_layout,
