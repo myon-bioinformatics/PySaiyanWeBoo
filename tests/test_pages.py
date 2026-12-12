@@ -8264,7 +8264,7 @@ def test_a_pages_copies_move_into_the_sides_clipboard():
     assert js.startswith(ui.shell_js()) and ui._js_take("shelf.js", "sessionClipSave") in js
     assert f"SESSION_CLIP_MAX_ENTRIES={ui.SESSION_CLIP_MAX_ENTRIES},SESSION_CLIP_MAX_CHARS={ui.SESSION_CLIP_MAX_CHARS};" in js
     assert "COPIES='textarea[data-chrome-copy],pre[data-chrome-copy],a[data-chrome-copy],button[data-chrome-copy]'" in js
-    assert "doc.addEventListener('pswb-copied',keep)" in js and "clipping.hidden=!hasRows(clipping)&&!potential(COPIES)" in js
+    assert "doc.addEventListener('pswb-copied',keep)" in js and "clipMenu.hidden" not in js and "clipping" not in js   # 📋 stays put, like ⋯
     assert "saving.hidden=!hasRows(saving)&&!potential('[data-chrome-io]')" in js                       # a copy no longer keeps 💾 up
     assert 'document.dispatchEvent(new CustomEvent("pswb-copied",{detail:{text}}))' in ui._js_take("ui.js", "copyText")
     marked = lambda html: re.findall(r'<(a|button|textarea|pre)\b[^>]*data-chrome-copy="([^"]+)"', html)

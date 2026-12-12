@@ -910,7 +910,8 @@ files are given to the input, whose `change` the page hears as ever; the save co
 change, and with no header it keeps its controls. A 💾 row is there only while its control could be used; 📂 shows only while
 it has a row. The GIF maker, the HTML import and the test report mark theirs.
 
-📋 Copies that are not files go to the side's 📋 (beside ⋯), the same way 📂 💾 take a page's files. A page marks
+📋 Copies that are not files go to the side's 📋 (beside ⋯, on every page with JavaScript, so the side never moves when a view
+brings copies or takes them away), the same way 📂 💾 take a page's files. A page marks
 `data-chrome-copy="label"` on what it copies:
 
 - 📝 a `<textarea>` or `<pre>`: the row copies its live value or text with `ui.js`'s `copyText`; the source stays visible;
