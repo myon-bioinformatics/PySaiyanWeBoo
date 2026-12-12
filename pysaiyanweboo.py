@@ -8,7 +8,7 @@ acquisition and ESM assembly belong to the reviewed MAKIMONO build.
 from __future__ import annotations
 
 from collections.abc import Mapping
-import argparse, ast, base64, binascii, colorsys, errno, hashlib, heapq, hmac, http.client, http.server, importlib.util, io, json, math, os, posixpath, random, re, shlex, shutil, struct, subprocess, sys, tempfile, time, unicodedata, urllib.error, urllib.request, xml.etree.ElementTree as ET, zlib
+import argparse, ast, base64, binascii, colorsys, errno, hashlib, heapq, hmac, http.client, http.server, importlib.util, io, json, math, os, posixpath, random, re, shlex, shutil, struct, subprocess, sys, tempfile, time, unicodedata, urllib.error, urllib.request, zlib
 from collections import Counter, defaultdict; from datetime import date, datetime, timezone; from decimal import Decimal; from html import escape, unescape; from html.parser import HTMLParser; from pathlib import Path; from typing import Any, Sequence; from urllib.parse import parse_qsl, quote, urlsplit, urlunsplit
 
 THEMES = ("modern", "github-like")
@@ -11012,8 +11012,8 @@ def _chrome_said(key: str, labels: dict[str, str] | None = None) -> str:
     return said + (f' data-labels="{escape(json.dumps(labels, ensure_ascii=False, separators=(",", ":")), quote=True)}"' if labels else f' data-t="{key}"')
 
 
-def _chrome_menu(kind: str, glyph: str, attrs: str, panel: str, hidden: bool = False) -> str:
-    return (f'<details class="ui-world-menu" data-menu="{kind}"{" hidden" if hidden else ""}><summary {attrs}>{glyph}</summary>'
+def _chrome_menu(chrome_id: str, kind: str, glyph: str, attrs: str, panel: str, hidden: bool = False) -> str:
+    return (f'<details class="ui-world-menu" name="{chrome_id}-chrome-menus" data-menu="{kind}"{" hidden" if hidden else ""}><summary {attrs}>{glyph}</summary>'
             f'<div class="ui-world-panel">{panel}</div></details>')
 
 
@@ -11124,7 +11124,7 @@ def _chrome_tool(emoji: str, tool: dict[str, Any], chrome_id: str = "tools") -> 
         name = escape(tool["label"]) if set(words.values()) == {tool["label"]} else (
             f'<span data-texts="{escape(json.dumps(words, ensure_ascii=False, separators=(",", ":")), quote=True)}">{escape(tool["label"])}</span>')
         chat = {"chat_id": f"{chrome_id}-chat", **tool["chat"]}
-        return _chrome_menu("chat", escape(emoji), attrs, _sheet_dialog(chat_html(**chat), f'{chat["chat_id"]}-sheet',
+        return _chrome_menu(chrome_id, "chat", escape(emoji), attrs, _sheet_dialog(chat_html(**chat), f'{chat["chat_id"]}-sheet',
                                                                         f"{escape(emoji)} {name}", f'data-chat-shut {_chrome_said("close")}'))
     if "href" in tool:
         return f'<a class="ui-world-tool" href="{escape(tool["href"], quote=True)}" {attrs}>{escape(emoji)}</a>'
@@ -11132,7 +11132,7 @@ def _chrome_tool(emoji: str, tool: dict[str, Any], chrome_id: str = "tools") -> 
         panel = _chrome_rows_html(tool["links"])
     else:
         panel = f'<p>{escape(tool["body"])}</p>'
-    return _chrome_menu("tool", escape(emoji), attrs, panel)
+    return _chrome_menu(chrome_id, "tool", escape(emoji), attrs, panel)
 
 
 _PAGE_FORMATS = ("markdown", "html", "json")
@@ -11641,8 +11641,9 @@ def _chrome_artifact_spell(spec: dict[str, Any], mode: str, *, root: bool = Fals
 
 
 def chrome_html(spec: Any = None) -> str:
-    """🧰 The chrome as one ``<div>`` (the page's own ``<header>`` stays the page's): the board, then 🏠, the page's header emoji, 💾
-    (this page as a file: ``_chrome_save_html``), ⭐ and ⚙️; the side holds ☰, the page's side emoji and ⋯. ``component_parts("chrome", spec)`` gives it with chrome.css and
+    """🧰 The chrome as one ``<div>`` (the page's own ``<header>`` stays the page's): the board, then 🏠, the page's header emoji,
+    ⭐ and ⚙️; the side holds ☰, the page's side emoji, 📂, 📋, 💾 and ⋯. Menus share a native ``<details name>`` group for this chrome ID.
+    ``component_parts("chrome", spec)`` gives it with chrome.css and
     chrome.js (``bindChrome()``); ``add_part(page, parts, at="top", scope=".ui-chrome")`` puts it on a built page.
 
     Without JavaScript the board scrolls (one lap in 24 s; the script sets the lap by its length), 🏠 and the link emoji lead, and a ☰
@@ -11667,14 +11668,14 @@ def chrome_html(spec: Any = None) -> str:
         return f' data-page-formats="{",".join(formats)}"'
     head = ((f'<a class="ui-world-home" href="{escape(chrome["home"], quote=True)}" {_chrome_said("home")}>🏠</a>' if chrome["home"] else "") +
             "".join(_chrome_tool(e, t, chrome["id"]) for e, t in tools.items() if t["slot"] == "head" and not (e == "💾" and "links" in t)) +
-            _chrome_menu("favorites", "⭐", _chrome_said("favorites"), '<p class="ui-world-empty" aria-hidden="true">☆</p><ul class="ui-world-rows ui-world-favs"></ul>', hidden=True) +
-            _chrome_menu("settings", "⚙️", _chrome_said("settings"), settings, hidden=True))
-    side = (_chrome_menu("spots", "☰", _chrome_said("places"), f'<ul class="ui-world-rows ui-world-spots">{rows}</ul>', hidden=not rows) +
+            _chrome_menu(chrome["id"], "favorites", "⭐", _chrome_said("favorites"), '<p class="ui-world-empty" aria-hidden="true">☆</p><ul class="ui-world-rows ui-world-favs"></ul>', hidden=True) +
+            _chrome_menu(chrome["id"], "settings", "⚙️", _chrome_said("settings"), settings, hidden=True))
+    side = (_chrome_menu(chrome["id"], "spots", "☰", _chrome_said("places"), f'<ul class="ui-world-rows ui-world-spots">{rows}</ul>', hidden=not rows) +
             "".join(_chrome_tool(e, t, chrome["id"]) for e, t in tools.items() if t["slot"] == "side" and not (e == "💾" and "links" in t)) +
-            _chrome_menu("open", "📂", _chrome_said("open"), _chrome_open_html(chrome["spell"] if "json" in available else None, any(r.get("key") == "json" for r in saves), chrome["open"]) + _chrome_artifact_spell(chrome, "cast", root=True), hidden=True) +
-            _chrome_menu("clip", "📋", _chrome_said("clip"), _chrome_clip_html(), hidden=True) +
-            _chrome_menu("save", "💾", _chrome_said("save"), _chrome_save_html(saves, chrome["spell"], available) + _chrome_artifact_spell(chrome, "write", root=True), hidden=True) +
-            _chrome_menu("more", "⋯", _chrome_said("screen"), move + _chrome_rows_html(chrome["screen"]), hidden=True))
+            _chrome_menu(chrome["id"], "open", "📂", _chrome_said("open"), _chrome_open_html(chrome["spell"] if "json" in available else None, any(r.get("key") == "json" for r in saves), chrome["open"]) + _chrome_artifact_spell(chrome, "cast", root=True), hidden=True) +
+            _chrome_menu(chrome["id"], "clip", "📋", _chrome_said("clip"), _chrome_clip_html(), hidden=True) +
+            _chrome_menu(chrome["id"], "save", "💾", _chrome_said("save"), _chrome_save_html(saves, chrome["spell"], available) + _chrome_artifact_spell(chrome, "write", root=True), hidden=True) +
+            _chrome_menu(chrome["id"], "more", "⋯", _chrome_said("screen"), move + _chrome_rows_html(chrome["screen"]), hidden=True))
     shown = ""
     if board:
         def item(e: dict[str, Any], hidden: bool) -> str:           # the line twice, the second copy hidden: the loop has no seam
@@ -12540,18 +12541,6 @@ def flutter_outcomes(text: str) -> dict[str, int]:
     return counts
 
 
-def _xml_clean(text: str) -> str:
-    return _XML_BAD.sub("\ufffd", text)
-
-
-def _xml_text(text: str) -> str:
-    return _xml_clean(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-
-
-def _xml_attr(text: str) -> str:
-    return _xml_text(text).replace('"', "&quot;").replace("\n", "&#10;").replace("\r", "&#13;").replace("\t", "&#09;")
-
-
 def flutter_machine_junit(text: str) -> dict[str, Any]:
     """Convert Flutter machine JSON test events into per-case JUnit XML.
 
@@ -12603,18 +12592,22 @@ def flutter_machine_junit(text: str) -> dict[str, Any]:
     visible = [t for _, t in sorted(tests.items()) if not t["hidden"]]
     if not visible:
         raise ValueError("Flutter machine report contains no visible tests")
-    rows = []
+    from pswlib.xml_structure import SCHEMA, structure_to_xml   # 🏷 Ironmate writes the XML (fixed-SHA vendor); characters XML cannot hold become U+FFFD
+
+    def node(name: str, attributes: dict[str, str], *children: dict[str, Any]) -> dict[str, Any]:
+        return {"kind": "element", "name": name, "attributes": {k: _XML_BAD.sub("\ufffd", v) for k, v in attributes.items()}, "children": list(children)}
+
+    cases = []
     for item in visible:
-        head = f'<testcase name="{_xml_attr(item["name"])}" classname="{_xml_attr(item["suite"])}"'
+        inner = []
         if item["result"] in ("failure", "error"):
-            body = _xml_text("\n\n".join(item["errors"]))
-            tag = f'<{item["result"]} message="Flutter test {item["result"]}"'
-            rows.append(f"  {head}>\n    {tag}>{body}</{item['result']}>\n  </testcase>" if body else f"  {head}>\n    {tag} />\n  </testcase>")
+            body = _XML_BAD.sub("\ufffd", "\n\n".join(item["errors"]))
+            inner.append(node(item["result"], {"message": f'Flutter test {item["result"]}'}, *([{"kind": "text", "text": body}] if body else [])))
         elif item["skipped"]:
-            rows.append(f'  {head}>\n    <skipped message="{_xml_attr(item["skip_reason"])}" />\n  </testcase>')
-        else:
-            rows.append(f"  {head} />")
-    xml = f'<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="flutter" tests="{len(visible)}">\n' + "\n".join(rows) + "\n</testsuite>\n"
+            inner.append(node("skipped", {"message": item["skip_reason"]}))
+        cases += [{"kind": "text", "text": "\n  "}, node("testcase", {"name": item["name"], "classname": item["suite"]}, *inner)]
+    suite = node("testsuite", {"name": "flutter", "tests": str(len(visible))}, *cases, {"kind": "text", "text": "\n"})
+    xml = '<?xml version="1.0" encoding="UTF-8"?>\n' + structure_to_xml({"schema": SCHEMA, "children": [suite]}).decode("utf-8") + "\n"
     return {"xml": xml, "tests": len(visible)}
 
 
@@ -22362,8 +22355,8 @@ def svg_rasterize(data: Any, width: int | None = None, *, max_bytes: int = 1024 
 # 📽️ Several scenes of the image studio as one deck (Ironmate's one slide editor, first written there): 1 to 20
 # scenes of one size and a title, kept as JSON, pages added, copied, deleted and moved. The refusals are the page's text
 # (Japanese), as ``StudioError``. ``js/slide-deck.js`` (``slideDeck(core, shell)``) is the same functions for a page. 🏭 This is the
-# ability to build a studio: its writer (``slide_deck_pptx``, ``zip_stored``) is the one place this file assembles Office XML, into
-# a package shell the consumer supplies; every other PPTX here is PptxGenJS's (docs/lightweight-js.md).
+# ability to build a studio: 🐍 the Office XML is written by Ironmate's ``page_ooxml.deck_pptx`` (vendored in pswlib/), into a
+# package shell the consumer supplies; slide-deck.js must write the same bytes. Every other PPTX here is PptxGenJS's (docs/lightweight-js.md).
 SLIDE_DECK_SCHEMA = "ironmate-slide-deck/1"
 _SLIDE_DECK_LIMIT = 32 * 1024 * 1024
 
@@ -22439,139 +22432,37 @@ def slide_deck_edit(deck: Any, action: str, active: int = 0) -> tuple[dict[str, 
 
 def slide_layer_native(layer: dict[str, Any]) -> bool:
     """Whether the layer is a plain shape or text box, which a slide file can keep editable, and not something only a picture can
-    carry: rectangles, ellipses, triangles, text that is not a stamp, arrows with a triangular head."""
-    return (layer.get("kind") in ("rect", "ellipse", "triangle") or (layer.get("kind") == "text" and not layer.get("mono"))
-            or (layer.get("kind") == "arrow" and layer.get("headStyle") != "beginner"))
+    carry: rectangles, ellipses, triangles, text that is not a stamp, arrows with a triangular head (Ironmate's ``deck_layer_native``)."""
+    from pswlib.page_ooxml import deck_layer_native   # 🏷 Ironmate's deck writer (fixed-SHA vendor)
+    return deck_layer_native(layer)
 
 
 def zip_stored(files: dict[str, Any]) -> bytes:
     """A ZIP of ``files`` (name to text or bytes) in their order, stored without compression, UTF-8 names, one fixed date
-    (2000-01-01), so the same files give the same bytes; at most 32 MiB. What a PPTX, a DOCX or an XLSX is packed in."""
-    entries = [(name.encode("utf-8"), data.encode("utf-8") if isinstance(data, str) else data) for name, data in files.items()]
-    _stu_need(all(isinstance(data, (bytes, bytearray)) for _, data in entries), "ZIPデータが不正です。")
-    _stu_need(22 + sum(76 + 2 * len(name) + len(data) for name, data in entries) <= _SLIDE_DECK_LIMIT, "PPTXは32MiB以下にしてください。")
-    date, out, central = (20 << 9) | (1 << 5) | 1, bytearray(), bytearray()
-    for name, data in entries:
-        fields = (0x800, 0, 0, date, zlib.crc32(data), len(data), len(data), len(name), 0)
-        central += struct.pack("<IHHHHHHIIIHHHHHII", 0x02014B50, 20, 20, *fields, 0, 0, 0, 0, len(out)) + name
-        out += struct.pack("<IHHHHHIIIHH", 0x04034B50, 20, *fields) + name + data
-    return bytes(out + central + struct.pack("<IHHHHIIH", 0x06054B50, 0, 0, len(entries), len(entries), len(central), len(out), 0))
+    (2000-01-01), so the same files give the same bytes; at most 32 MiB (Ironmate's ``zip_stored``)."""
+    from pswlib import page_ooxml   # 🏷 Ironmate's deck writer (fixed-SHA vendor)
+    try:
+        return page_ooxml.zip_stored(files)
+    except ValueError as error:
+        raise StudioError(str(error)) from None
 
 
 def slide_deck_pptx(deck: Any, shell: dict[str, str], image_for_layer: Any = None) -> dict[str, Any]:
     """The deck as a PPTX: ``{"data": bytes, "native", "images", "slides"}``. ``shell`` is the empty package the slides go into, part
-    name to text (content types, presentation, master, layout, theme; Ironmate makes its own with PptxGenJS). Text boxes (Meiryo,
-    or MS Gothic for the mono face; the lines ``studio_text_layout`` makes, so a browser that measures real glyphs may break them
-    elsewhere), rectangles, ellipses, triangles and arrows (a group of shaft and head) stay editable and are counted in ``native``;
-    for any other layer ``image_for_layer(layer, scene)`` gives PNG bytes, and equal pictures are stored once. A whole slide is
-    never one picture."""
+    name to text (content types, presentation, master, layout, theme; Ironmate makes its own with PptxGenJS). The deck is checked
+    here and its text laid out by ``studio_text_layout`` (a browser that measures real glyphs may break lines elsewhere); 🐍 Ironmate's
+    ``deck_pptx`` writes the Office XML. Text boxes, rectangles, ellipses, triangles and arrows stay editable and are counted in
+    ``native``; for any other layer ``image_for_layer(layer, scene)`` gives PNG bytes, and equal pictures are stored once."""
+    from pswlib import page_ooxml   # 🏷 Ironmate's deck writer (fixed-SHA vendor)
     deck = slide_deck_validate(deck)
-    files = dict(shell)
-    _stu_need(all(isinstance(files.get(part), str) for part in ("[Content_Types].xml", "ppt/presentation.xml", "ppt/_rels/presentation.xml.rels", "docProps/core.xml")),
-              "PPTXの空パッケージが不正です。")
-    a, pres, rel = "http://schemas.openxmlformats.org/drawingml/2006/main", "http://schemas.openxmlformats.org/presentationml/2006/main", "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-    declaration = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-    unit = 9144000 / max(deck["slides"][0]["width"], deck["slides"][0]["height"])
-
-    def emu(n: Any) -> int:
-        return _math_round(n * unit)
-
-    def xml(value: Any) -> str:
-        text = js_string(value)
-        _stu_need(not any((ord(c) < 32 and ord(c) not in (9, 10, 13)) or 0xD800 <= ord(c) <= 0xDFFF or ord(c) in (0xFFFE, 0xFFFF) for c in text),
-                  "PPTXに保存できない制御文字が含まれています。")
-        return studio_escape(text)
-
-    def nv(shape_id: int, name: Any, tx: bool = False) -> str:
-        box = ' txBox="1"' if tx else ""             # 🐍 3.11: no quote of the f-string's own kind, no backslash, inside {}
-        return f'<p:nvSpPr><p:cNvPr id="{shape_id}" name="{xml(name)}"/><p:cNvSpPr{box}/><p:nvPr/></p:nvSpPr>'
-
-    def transform(l: dict[str, Any]) -> str:
-        return f'<a:xfrm rot="{_math_round(l["rotation"] * 60000)}"><a:off x="{emu(l["x"])}" y="{emu(l["y"])}"/><a:ext cx="{emu(l["w"])}" cy="{emu(l["h"])}"/></a:xfrm>'
-
-    def fill(color: str, opacity: Any) -> str:
-        return "<a:noFill/>" if color == "none" else f'<a:solidFill><a:srgbClr val="{color[1:].upper()}"><a:alpha val="{_math_round(opacity * 100000)}"/></a:srgbClr></a:solidFill>'
-
-    def line(l: dict[str, Any]) -> str:
-        return f'<a:ln w="{emu(l["strokeWidth"])}">{fill(l["stroke"], l["opacity"]) if l["strokeWidth"] else "<a:noFill/>"}<a:prstDash val="solid"/></a:ln>'
-
-    media: dict[bytes, str] = {}
-    native = images = 0
-    slide_ids, pres_rels = [], []
-    for number, scene in enumerate(deck["slides"], 1):
-        parts, rels, next_id = [], [f'<Relationship Id="rIdLayout" Type="{rel}/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>'], 2
-        for layer in scene["layers"]:
-            l = studio_clone(layer)
-            name = l.get("name") or l["id"]
-            if l["kind"] == "text" and not l.get("mono"):
-                size = _math_round(l["fontSize"] * unit / 127)
-                font = "MS Gothic" if l.get("font") == "mono" else "Meiryo"
-                _stu_need(100 <= size <= 400000, "PPTXの文字サイズが1〜4000ptの範囲を超えています。キャンバスまたは文字サイズを調整してください。")
-                italic = ' i="1"' if l.get("italic") else ""
-                properties = f'<a:rPr lang="ja-JP" sz="{size}" b="{1 if l.get("bold") else 0}"{italic}>{fill(l["fill"], l["opacity"])}<a:latin typeface="{font}"/><a:ea typeface="{font}"/></a:rPr>'
-                paragraphs = "".join(                                    # a typed newline is a paragraph, a measured wrap an editable line break
-                    f'<a:p><a:pPr><a:lnSpc><a:spcPts val="{_math_round(size * 1.3)}"/></a:lnSpc><a:spcBef><a:spcPts val="0"/></a:spcBef><a:spcAft><a:spcPts val="0"/></a:spcAft></a:pPr>'
-                    + f"<a:br>{properties}</a:br>".join(f'<a:r>{properties}<a:t xml:space="preserve">{xml(t)}</a:t></a:r>' for t in lines)
-                    + f'<a:endParaRPr lang="ja-JP" sz="{size}"/></a:p>' for lines in studio_text_layout(l))
-                parts.append(f'<p:sp>{nv(next_id, name, True)}<p:spPr>{transform(l)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'
-                             f'<p:txBody><a:bodyPr wrap="{"square" if l.get("wrap") else "none"}" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t" vertOverflow="overflow"><a:noAutofit/></a:bodyPr>'
-                             f"<a:lstStyle/>{paragraphs}</p:txBody></p:sp>")
-                next_id += 1
-                native += 1
-            elif l["kind"] in ("rect", "ellipse", "triangle"):
-                parts.append(f'<p:sp>{nv(next_id, name)}<p:spPr>{transform(l)}<a:prstGeom prst="{l["kind"]}"><a:avLst/></a:prstGeom>{fill(l["fill"], l["opacity"])}{line(l)}</p:spPr></p:sp>')
-                next_id += 1
-                native += 1
-            elif l["kind"] == "arrow" and l.get("headStyle") != "beginner":
-                points = studio_arrow_geometry(l["w"], l["h"], l.get("headSize", 28), l.get("headPlacement", "tip"))["points"]
-                group_id, shaft_id, head_id = next_id, next_id + 1, next_id + 2
-                next_id += 3
-                group = (f'<a:xfrm rot="{_math_round(l["rotation"] * 60000)}"><a:off x="{emu(l["x"])}" y="{emu(l["y"])}"/><a:ext cx="{emu(l["w"])}" cy="{emu(l["h"])}"/>'
-                         f'<a:chOff x="0" y="0"/><a:chExt cx="{emu(l["w"])}" cy="{emu(l["h"])}"/></a:xfrm>')
-                local = {**l, "x": 0, "y": 0, "rotation": 0}
-                shaft = {**local, "y": l["h"] / 2, "h": 0}
-                custom = (f'<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="0" t="0" r="r" b="b"/><a:pathLst><a:path w="{emu(l["w"])}" h="{emu(l["h"])}">'
-                          f'<a:moveTo><a:pt x="{emu(points[0][0])}" y="{emu(points[0][1])}"/></a:moveTo>'
-                          + "".join(f'<a:lnTo><a:pt x="{emu(p[0])}" y="{emu(p[1])}"/></a:lnTo>' for p in points[1:]) + "<a:close/></a:path></a:pathLst></a:custGeom>")
-                parts.append(f'<p:grpSp><p:nvGrpSpPr><p:cNvPr id="{group_id}" name="{xml(name)}"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr>{group}</p:grpSpPr>'
-                             f'<p:sp>{nv(shaft_id, "Arrow shaft")}<p:spPr>{transform(shaft)}<a:prstGeom prst="line"><a:avLst/></a:prstGeom><a:noFill/>{line(l)}</p:spPr></p:sp>'
-                             f'<p:sp>{nv(head_id, "Arrow head")}<p:spPr>{transform(local)}{custom}{fill(l["fill"], l["opacity"])}<a:ln><a:noFill/></a:ln></p:spPr></p:sp></p:grpSp>')
-                native += 2
-            else:
-                _stu_need(callable(image_for_layer), "画像化が必要なレイヤーがあります。ブラウザから書き出してください。")
-                png = image_for_layer(l, scene)
-                _stu_need(isinstance(png, (bytes, bytearray)) and bytes(png[:8]) == b"\x89PNG\r\n\x1a\n", "埋め込み画像はPNGが必要です。")
-                png = bytes(png)
-                if png not in media:
-                    media[png] = f"image{len(media) + 1}.png"
-                    files["ppt/media/" + media[png]] = png
-                images += 1
-                rels.append(f'<Relationship Id="rIdImage{images}" Type="{rel}/image" Target="../media/{media[png]}"/>')
-                parts.append(f'<p:pic><p:nvPicPr><p:cNvPr id="{next_id}" name="{xml(name)}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>'
-                             f'<p:blipFill><a:blip r:embed="rIdImage{images}"><a:alphaModFix amt="{_math_round(l["opacity"] * 100000)}"/></a:blip><a:stretch><a:fillRect/></a:stretch></p:blipFill>'
-                             f'<p:spPr>{transform(l)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>')
-                next_id += 1
-        background = "<a:noFill/>" if scene["background"] == "none" else f'<a:solidFill><a:srgbClr val="{scene["background"][1:]}"/></a:solidFill>'
-        files[f"ppt/slides/slide{number}.xml"] = (
-            declaration + f'<p:sld xmlns:a="{a}" xmlns:r="{rel}" xmlns:p="{pres}"><p:cSld name="Slide {number}"><p:bg><p:bgPr>{background}<a:effectLst/></p:bgPr></p:bg>'
-            '<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/>'
-            f'<a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>{"".join(parts)}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>')
-        files[f"ppt/slides/_rels/slide{number}.xml.rels"] = declaration + f'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{"".join(rels)}</Relationships>'
-        slide_ids.append(f'<p:sldId id="{255 + number}" r:id="rIdBrowserSlide{number}"/>')
-        pres_rels.append(f'<Relationship Id="rIdBrowserSlide{number}" Type="{rel}/slide" Target="slides/slide{number}.xml"/>')
-    first = deck["slides"][0]
-    files["ppt/presentation.xml"] = re.sub(r"<p:sldSz[^>]*/>", lambda _: f'<p:sldSz cx="{emu(first["width"])}" cy="{emu(first["height"])}"/>', re.sub(
-        r"<p:sldIdLst>[\s\S]*?</p:sldIdLst>", lambda _: f'<p:sldIdLst>{"".join(slide_ids)}</p:sldIdLst>', files["ppt/presentation.xml"], count=1), count=1)
-    files["ppt/_rels/presentation.xml.rels"] = re.sub(r'<Relationship\b[^>]*Type="[^"]*/slide"[^>]*/>', "", files["ppt/_rels/presentation.xml.rels"]).replace(
-        "</Relationships>", "".join(pres_rels) + "</Relationships>", 1)
-    overrides = "".join(f'<Override PartName="/ppt/slides/slide{i}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>'
-                        for i in range(1, len(deck["slides"]) + 1))
-    files["[Content_Types].xml"] = re.sub(r'<Override\b[^>]*PartName="/ppt/slides/[^"]*"[^>]*/>', "", files["[Content_Types].xml"]).replace("</Types>", overrides + "</Types>", 1)
-    title = xml(deck["title"])
-    files["docProps/core.xml"] = re.sub(r"<dc:title>[\s\S]*?</dc:title>", lambda _: f"<dc:title>{title}</dc:title>", files["docProps/core.xml"], count=1)
-    files["docProps/app.xml"] = (declaration + '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Ironmate</Application>'
-                                 f"<Slides>{len(deck['slides'])}</Slides><Notes>0</Notes><HiddenSlides>0</HiddenSlides></Properties>")
-    return {"data": zip_stored(files), "native": native, "images": images, "slides": len(deck["slides"])}
+    picture = (lambda layer, scene: image_for_layer(studio_clone(layer), scene)) if callable(image_for_layer) else None
+    try:
+        return page_ooxml.deck_pptx(deck, shell, picture, text_lines=studio_text_layout, arrow_points=lambda l: studio_arrow_geometry(
+            l["w"], l["h"], l.get("headSize", 28), l.get("headPlacement", "tip"))["points"])
+    except ValueError as error:
+        if isinstance(error, StudioError):
+            raise
+        raise StudioError(str(error)) from None
 
 # 🏭 The pages of Ironmate's studio as Ironmate draws them (image studio, browser tools, the one slide editor), by
 # ``<body data-page="studio">`` / ``"tools"`` / ``"slides"``: the three-column workspace, the
@@ -23207,8 +23098,8 @@ export function utcOffsetLabel(offset){if(offset===0)return"UTC";const a=Math.ab
 export function bindBoard(board){const hm=t=>{const[h,m]=t.split(":").map(Number);return h*60+m},clockNow=()=>{const d=new Date(),off=board.dataset.offset===""?(-Math.round(d.getTimezoneOffset())||0):Number(board.dataset.offset);return{...boardClock(d.getTime()/1000,off),off}},chips=[...board.querySelectorAll("[data-zone-id]")].map(z=>({id:z.dataset.zoneId,rows:JSON.parse(z.dataset.rows),out:z.querySelector("[data-zone-clock]")})),tick=()=>{const clock=clockNow(),t=new Date().getTime()/1000,zones=new Map(chips.map(z=>{const c=boardClock(t,zoneOffset(z.rows,t));z.out.textContent=c.clock.slice(0,5);return[z.id,c]})),at=m=>(m.dataset.zone?zones.get(m.dataset.zone):clock).minutes,c=board.querySelector("[data-clock]");c.textContent=clock.clock+(board.dataset.offsetLabel!==undefined?" "+utcOffsetLabel(clock.off):"");for(const m of board.querySelectorAll("[data-at]")){const left=minutesUntil(at(m),hm(m.dataset.at));const lang=board.closest('[lang]')?.lang;m.textContent=left===0?chromeWord(lang,"now"):chromeWord(lang,"in",left)}for(const g of board.querySelectorAll(".ui-board-gauge")){const cells=Number(g.dataset.cells),[filled,pct]=gaugeState(Math.floor(at(g)),hm(g.dataset.from),hm(g.dataset.to),cells);g.querySelector(".ui-board-cells").textContent=gaugeCells(filled,cells,g.dataset.done,g.dataset.todo);g.querySelector(".ui-board-pct").textContent=pct+"%"}};
 const run=board.querySelector(".ui-board-run");if(run)run.style.animationDuration=boardSeconds(Number(board.dataset.chars))+"s";   // also where a strict CSP drops the style attribute
 tick();const timer=setInterval(()=>{if(board.isConnected)tick();else clearInterval(timer)},1000);return{tick,clockNow}}
-// ☰ ⋯ ⭐ ⚙️ and the emoji of your own: the menus show once the script runs, one open at a time; the returned shut(keep) closes them all, but ``keep``.
-function bindMenus(el){const menus=[...el.querySelectorAll('.ui-world-menu')];for(const m of menus){m.hidden=false;m.addEventListener('toggle',()=>{if(m.open)for(const o of menus)if(o!==m)o.open=false})}return keep=>{for(const m of menus)if(m!==keep)m.open=false}}
+// ☰ ⋯ ⭐ ⚙️ and the emoji of your own: shared <details name> groups provide exclusive opening; show ready menus and keep explicit dismissal.
+function bindMenus(el){const menus=[...el.querySelectorAll('.ui-world-menu')];for(const m of menus)m.hidden=false;return keep=>{for(const m of menus)if(m!==keep)m.open=false}}
 // A small cache in this browser, one key per world or chrome: [load, save(part)], kept by ui.js's keeper (its lines). Nothing else is written.
 """ + _js_take("ui.js", "keeper") + r"""const stored=slot=>{const[read,write]=keeper(slot),load=()=>{try{const v=JSON.parse(read());return v&&typeof v==='object'?v:{}}catch{return{}}};return[load,part=>write(JSON.stringify({...load(),...part}))]};
 // 🌐 The words in one of eleven languages: aria-labels and tooltips (data-t names a catalogue word, data-labels carries a part's own

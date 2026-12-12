@@ -2754,11 +2754,11 @@ class ReportTests(unittest.TestCase):
                   {"type": "testDone", "testID": 3, "result": "success", "skipped": True}, {"type": "testStart", "test": {"id": 4, "suiteID": 0, "name": "empty failure"}},
                   {"type": "testDone", "testID": 4, "result": "error"}, {"type": "done", "success": False}]
         xml = self.convert(events)["xml"]
-        self.assertEqual(xml, '<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="flutter" tests="4">\n'
-                              '  <testcase name="x &lt; y &amp; &quot;z&quot;&#09;tab" classname="test/&lt;a&gt;&amp;&quot;b&quot;.dart" />\n'
-                              '  <testcase name="bad" classname="test/&lt;a&gt;&amp;&quot;b&quot;.dart">\n    <failure message="Flutter test failure">boom �[31mred�[0m &lt; &amp; &gt;\nline1\nline2</failure>\n  </testcase>\n'
-                              '  <testcase name="gap" classname="test/&lt;a&gt;&amp;&quot;b&quot;.dart">\n    <skipped message="xfail: &quot;q&quot;" />\n  </testcase>\n'
-                              '  <testcase name="empty failure" classname="test/&lt;a&gt;&amp;&quot;b&quot;.dart">\n    <error message="Flutter test error" />\n  </testcase>\n</testsuite>\n')
+        self.assertEqual(xml, '<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="flutter" tests="4">\n'   # 🏷 written by Ironmate's structure_to_xml
+                              '  <testcase name=\'x &lt; y &amp; "z"&#9;tab\' classname=\'test/&lt;a&gt;&amp;"b".dart\'></testcase>\n'
+                              '  <testcase name="bad" classname=\'test/&lt;a&gt;&amp;"b".dart\'><failure message="Flutter test failure">boom \ufffd[31mred\ufffd[0m &lt; &amp; &gt;\nline1\nline2</failure></testcase>\n'
+                              '  <testcase name="gap" classname=\'test/&lt;a&gt;&amp;"b".dart\'><skipped message=\'xfail: "q"\'></skipped></testcase>\n'
+                              '  <testcase name="empty failure" classname=\'test/&lt;a&gt;&amp;"b".dart\'><error message="Flutter test error"></error></testcase>\n</testsuite>\n')
         root = self.parse(xml)
         self.assertEqual(root.findall("testcase")[0].get("name"), 'x < y & "z"\ttab')
         report = pysaiyanweboo.junit_report(xml)
@@ -7320,7 +7320,7 @@ def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
     assert '<span class="ui-board-clock" data-clock>--:--:--</span>' in html and html.count('<span class="ui-board-min" data-at="09:30"></span>') == 2
     head, side = html.split('<div class="ui-world-side">')
     assert head.index(">🏠<") < head.index(">🗼<") < head.index(">⭐<") < head.index(">⚙️<") and "☰" not in head
-    assert not any(f'data-menu="{menu}"' in head for menu in ("open", "clip", "save"))
+    assert all(f'data-menu="{kind}"' not in head for kind in ("open", "clip", "save"))
     assert side.index(">☰<") < side.index(">🧭<") < side.index(">📂<") < side.index(">📋<") < side.index(">💾<") < side.index(">⋯<")
     assert '<a class="ui-world-tool" href="https://myon-bioinformatics.github.io/myon-bioinformatics/"' in side
     assert '<li><a href="../maps/tokyo.html">🗼 パラレル東京</a></li>' in head
@@ -8105,7 +8105,7 @@ def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
         "placeholder": "やり方を聞く", "chips": ["/help", ["❓ 使い方", "このページの使い方は？"]], "ready": False, "status": "⏳"}}}}
     parts = ui.component_parts("chrome", spec)
     side = parts["html"].split('<div class="ui-world-side">', 1)[1]
-    assert '<details class="ui-world-menu" data-menu="chat"><summary aria-label="チャット"' in side
+    assert '<details class="ui-world-menu" name="site-chrome-menus" data-menu="chat"><summary aria-label="チャット"' in side
     assert ('<div class="ui-world-panel"><dialog class="ui-sheet" id="site-chat-sheet" aria-labelledby="site-chat-sheet-title" data-ui-sheet><div class="ui-sheet-head">'
             '<h2 class="ui-sheet-title" id="site-chat-sheet-title">💬 <span data-texts="{&quot;ja&quot;:&quot;チャット&quot;,&quot;en&quot;:&quot;Chat&quot;}">チャット</span></h2>'
             '<form method="dialog"><button class="ui-sheet-close" value="close" data-chat-shut aria-label="閉じる" title="閉じる" data-t="close">✕</button></form></div>'
@@ -8214,8 +8214,8 @@ def test_the_speaking_face_refuses(kwargs, word):
 def test_the_chrome_saves_this_page_from_every_header():
     """💾 is the chrome's own on every page: 📝 Markdown, 🌐 HTML and 🧾 JSON, then the page's formats. A site with a spell takes the
     JSON back in 📂, the menu beside it."""
-    menu = lambda html: re.search(r'<details class="ui-world-menu" data-menu="save" hidden>.*?</details>', html, re.S)[0]
-    opens = lambda html: re.search(r'<details class="ui-world-menu" data-menu="open" hidden>.*?</details>', html, re.S)[0]
+    menu = lambda html: re.search(r'<details class="ui-world-menu" name="[^"]+" data-menu="save" hidden>.*?</details>', html, re.S)[0]
+    opens = lambda html: re.search(r'<details class="ui-world-menu" name="[^"]+" data-menu="open" hidden>.*?</details>', html, re.S)[0]
     formats = lambda html: re.findall(r'data-save="([a-z]+)">([^<]+)<', menu(html))
     plain = menu(ui.chrome_html({}))
     assert formats(plain) == [("markdown", "📝 Markdown"), ("html", "🌐 HTML"), ("json", "🧾 JSON")]
@@ -8255,7 +8255,7 @@ def test_a_pages_copies_move_into_the_sides_clipboard():
     A text field, a link or a button marked ``data-chrome-copy`` gives its row there, not in 💾; ``copyText`` says what it copied."""
     plain = ui.chrome_html({})
     side = plain[plain.index('<div class="ui-world-side">'):]
-    clip = re.search(r'<details class="ui-world-menu" data-menu="clip" hidden>.*?</details>', side, re.S)[0]
+    clip = re.search(r'<details class="ui-world-menu" name="[^"]+" data-menu="clip" hidden>.*?</details>', side, re.S)[0]
     assert side.index('data-menu="clip"') < side.index('data-menu="more"') and plain.count('data-menu="clip"') == 1
     assert '<summary aria-label="クリップボード" title="クリップボード" data-t="clip">📋</summary>' in clip
     assert '<ol class="ui-world-rows" data-clip-held></ol>' in clip and 'data-clip-clear hidden' in clip and '<output data-clip-said aria-live="polite"></output>' in clip
@@ -8276,7 +8276,7 @@ def test_a_pages_own_way_in_and_out_moves_into_the_header():
     """📂 is what a page takes in, beside 💾 (what goes out). A page marks its own controls ``data-chrome-io="label"``: a file input is
     listed in 📂, any other control in 💾, and the chrome works the page's control, so the page's script does not change. The
     components that take or save files say so: 🎞 the GIF maker, 📄 the HTML import, 🧾 the test report."""
-    opens = lambda html: re.search(r'<details class="ui-world-menu" data-menu="open" hidden>.*?</details>', html, re.S)[0]
+    opens = lambda html: re.search(r'<details class="ui-world-menu" name="[^"]+" data-menu="open" hidden>.*?</details>', html, re.S)[0]
     plain = ui.chrome_html({})
     assert "<input" not in opens(plain) and 'data-t="open"' in opens(plain) and '<output data-open-said aria-live="polite"></output>' in opens(plain)
     assert plain.index('data-menu="open"') < plain.index('data-menu="save"') and plain.count("📂") == 1      # 📂 then 💾, one of each
@@ -8657,7 +8657,7 @@ def test_the_chrome_sheet_is_plain_and_its_module_asks_the_network_for_nothing()
 
 
 def test_node26_the_chrome_counts_seconds_and_binds_a_fake_page():
-    """The board's clock in seconds, menus one at a time, ☰ this page and its sections, ⭐ of another page kept (unsafe entries dropped), ⋯ ⬇️, ⏯️."""
+    """The board's clock in seconds, explicit menu dismissal, ☰ this page and its sections, ⭐ of another page kept (unsafe entries dropped), ⋯ ⬇️, ⏯️."""
     node26()
     harness = r"""
 import assert from 'node:assert/strict';
@@ -8690,7 +8690,7 @@ globalThis.document={title:' 🎞 GIF工房 ',body:{dataset:{}},documentElement:
 assert.deepEqual(bindChrome(),[el]);assert.equal(el.dataset.js,'');assert.equal(el.dataset.favRemove,'');
 assert.match(clock.textContent,/^\d\d:\d\d:\d\d$/);
 assert.deepEqual(menus.map(m=>m.hidden),[false,false,false]);
-menus[0].open=true;menus[1].open=true;menus[1].events.toggle();assert.deepEqual(menus.map(m=>m.open),[false,true,false]);   // one at a time
+menus[0].open=true;menus[1].open=true;   // native group exclusivity is tested in a browser; this fake tree checks explicit dismissal only
 el.events.keydown({key:'Escape'});assert.deepEqual(menus.map(m=>m.open),[false,false,false]);
 // ☰ this page: itself (📍), its sections, then the row the page gave
 const rows=spots.querySelectorAll('a');
