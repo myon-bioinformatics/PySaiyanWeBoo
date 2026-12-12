@@ -5953,6 +5953,61 @@ class ChromeBrowserTests(unittest.TestCase):
     (itself, its sections), ⭐ and 🌐 follow through the door to the next page, ⋯ ⬇️ goes to the end, and a phone or a desktop keeps
     the page's width. ``PSWB_GIFS`` keeps component-chrome.gif (pysaiyanweboo.gif_targets_from)."""
 
+    def test_native_menu_groups_keep_shells_independent_with_and_without_scripts(self):
+        """Generated details names provide exclusive opening, including before JS; explicit Escape/link dismissal stays in the shell."""
+        shells = [ui.component_parts('chrome', {'id': key, 'tools': {
+            '🧪': {'label': key + ' first', 'body': 'First panel'},
+            '🔬': {'label': key + ' second', 'links': [{'label': 'Continue', 'href': '#after'}]},
+        }}) for key in ('first', 'second')]
+        body = ''.join(part['html'] for part in shells) + '<main><h1>Native menus</h1><p id="after">After</p></main>'
+        body += ui.module_script(shells[0]['js'])
+        pages = {theme + '.html': ui.render_document(trusted_html=body, theme=theme,
+                    css=ui.bundled_css() + shells[0]['css'] + '.ui-chrome{margin-bottom:160px}')
+                 for theme in ('modern', 'github-like')}
+        with serve_pages(pages) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for theme in ('modern', 'github-like'):
+                        for width in (320, 1280):
+                            for scripted in (False, True):
+                                with self.subTest(theme=theme, width=width, scripted=scripted):
+                                    context = browser.new_context(viewport={'width': width, 'height': 900}, java_script_enabled=scripted)
+                                    page = context.new_page()
+                                    errors = []
+                                    page.on('pageerror', lambda error: errors.append(str(error)))
+                                    page.goto(origin + '/' + theme + '.html')
+                                    if scripted:
+                                        expect(page.locator('[data-ui-chrome][data-js]')).to_have_count(2)
+                                    first = page.locator('#first-chrome [data-menu="tool"]')
+                                    second = page.locator('#second-chrome [data-menu="tool"]')
+                                    for menus, group in ((first, 'first-chrome-menus'), (second, 'second-chrome-menus')):
+                                        for i in range(2):
+                                            expect(menus.nth(i)).to_have_attribute('name', group)
+                                    first.nth(0).locator('summary').click()
+                                    expect(first.nth(0)).to_have_attribute('open', '')
+                                    first.nth(1).locator('summary').press('Enter')
+                                    expect(first.nth(0)).not_to_have_attribute('open', '')
+                                    expect(first.nth(1)).to_have_attribute('open', '')
+                                    second.nth(0).locator('summary').press('Space')
+                                    expect(first.nth(1)).to_have_attribute('open', '')
+                                    expect(second.nth(0)).to_have_attribute('open', '')
+                                    second.nth(1).locator('summary').press('Enter')
+                                    expect(second.nth(0)).not_to_have_attribute('open', '')
+                                    expect(second.nth(1)).to_have_attribute('open', '')
+                                    expect(first.nth(1)).to_have_attribute('open', '')
+                                    if scripted:
+                                        second.nth(1).locator('summary').press('Escape')
+                                        expect(second.nth(1)).not_to_have_attribute('open', '')
+                                        expect(first.nth(1)).to_have_attribute('open', '')
+                                        first.nth(1).get_by_role('link', name='Continue').click()
+                                        expect(first.nth(1)).not_to_have_attribute('open', '')
+                                        self.assertTrue(page.url.endswith('#after'))
+                                    self.assertEqual(errors, [])
+                                    context.close()
+                finally:
+                    browser.close()
+
     @staticmethod
     def pages():
         def page(name, title, parts):
