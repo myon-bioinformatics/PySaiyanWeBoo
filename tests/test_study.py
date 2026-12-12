@@ -1,10 +1,10 @@
 """Regression tests for the generic study component, no domain data."""
 import copy
-from html.parser import HTMLParser
 
 import pytest
 
 import pysaiyanweboo as ui
+from support import blueprobe
 
 
 SPEC = {"id": "affine", "title": "計算演習", "questions": [
@@ -67,18 +67,9 @@ def test_study_page_size_is_optional_and_does_not_hide_static_questions():
     assert html.count('class="ui-card ui-study-card"') == 2
     assert 'data-study-nav hidden' in html
     assert 'data-ui-pager-count="2"' in html
-    class AttrNames(HTMLParser):
-        def __init__(self):
-            super().__init__()
-            self.names = set()
-
-        def handle_starttag(self, tag, attrs):
-            self.names.update(name for name, _ in attrs)
-
-    attrs = AttrNames()
-    attrs.feed(html)
-    assert "data-study-page-size" in attrs.names
-    assert attrs.names.isdisjoint({"data-study-next", "data-study-prev", "data-study-page"})
+    tree = blueprobe.HtmlTree(html)
+    assert tree.css("[data-study-page-size]")
+    assert not any(tree.css(f"[{name}]") for name in ("data-study-next", "data-study-prev", "data-study-page"))
     assert 'data-study-empty hidden' in html
     page = ui.page_document({"schema": ui.PAGE_SCHEMA, "title": "Example", "blocks": [
         {"type": "study", **SPEC, "page_size": 1}]})

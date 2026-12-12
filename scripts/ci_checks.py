@@ -42,7 +42,6 @@ RENDER_MARKET_FIXTURE_PINS = (
     ("QueRyu", "03b7b8196f07695a84f0f59db60e226010390a6d", "queryulib/__init__.py", "2446b45f5d896685b038b61bb82043fbf3eb4b45"),
     ("QueRyu", "03b7b8196f07695a84f0f59db60e226010390a6d", "queryulib/task_queue.py", "fe9361f05d2828ae0f411dee18a6ec743d4dd261"),
     ("QueRyu", "03b7b8196f07695a84f0f59db60e226010390a6d", "queryulib/diagram_records.py", "4509ce232ff3c532b34d646eeb54c99c228e5d23"),
-    ("BlueProbe", "0b676ee8143dca62d029932682acd2a176f3d3b2", "blueprobe.py", "c6d250e25acb5d27940667ffbb4c9ccfd3d96387"),
     ("SakAnalytics", "6d2a4975cc087eb332a22e0574c2618cc1520387", "sakanalytics.py", "72f0807ddf90b74c4bac34d45e4827d9f94cbada"),
     ("xprobe", "c65c8770e2aaf2726d1fe13324f176e1aa211488", "xprobe.py", "2c6887988da89030ed94430ae0fd976696e198d3"),
     ("yourself", "9250d94b2b0ceb1326481dc67b3548ec4eba8572", "yourself.py", "85eabe1fbb083d5b4facf46b284196b3eb41e36a"),
@@ -95,6 +94,12 @@ def render_market_pins(provider):
         for source in spec["files"]:
             pins.append((repository, spec["commit"], source["path"], source["blob_sha"]))
     pins.extend(RENDER_MARKET_FIXTURE_PINS)
+    # Ordinary DOM tests and isolated renderer/browser fixtures share one
+    # accepted BlueProbe revision from the existing vendor lock.
+    dom, = (row for row in json.loads((ROOT / "vendor.lock.json").read_text())["files"]
+            if row["destination"] == "vendor/blueprobe.py")
+    pins.append((dom["repository"].removeprefix("myon-bioinformatics/"),
+                 dom["commit"], dom["source"], dom["blob_sha"]))
     destinations = [(row[0], row[2]) for row in pins]
     if len(destinations) != len(set(destinations)):
         raise ValueError("duplicate render source destination")

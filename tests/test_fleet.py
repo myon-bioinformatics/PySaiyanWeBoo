@@ -165,6 +165,10 @@ class CanonicalCI(unittest.TestCase):
             self.assertEqual(pins[0], ("markdown", "1" * 40, "markdown.py", "2" * 40))
             self.assertEqual(calls, [(repository, path, revision)])
             self.assertFalse(any(row[0] == "PySaiyanWeBoo" for row in pins))
+            dom, = (row for row in json.loads((ROOT / "vendor.lock.json").read_text())["files"]
+                    if row["destination"] == "vendor/blueprobe.py")
+            self.assertEqual([row for row in pins if row[0] == "BlueProbe"], [
+                ("BlueProbe", dom["commit"], dom["source"], dom["blob_sha"])])
             data += b" "
             with self.assertRaisesRegex(ValueError, "definition blob mismatch"):
                 ci_checks.render_market_pins(provider)
