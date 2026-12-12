@@ -2754,11 +2754,11 @@ class ReportTests(unittest.TestCase):
                   {"type": "testDone", "testID": 3, "result": "success", "skipped": True}, {"type": "testStart", "test": {"id": 4, "suiteID": 0, "name": "empty failure"}},
                   {"type": "testDone", "testID": 4, "result": "error"}, {"type": "done", "success": False}]
         xml = self.convert(events)["xml"]
-        self.assertEqual(xml, '<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="flutter" tests="4">\n'
-                              '  <testcase name="x &lt; y &amp; &quot;z&quot;&#09;tab" classname="test/&lt;a&gt;&amp;&quot;b&quot;.dart" />\n'
-                              '  <testcase name="bad" classname="test/&lt;a&gt;&amp;&quot;b&quot;.dart">\n    <failure message="Flutter test failure">boom �[31mred�[0m &lt; &amp; &gt;\nline1\nline2</failure>\n  </testcase>\n'
-                              '  <testcase name="gap" classname="test/&lt;a&gt;&amp;&quot;b&quot;.dart">\n    <skipped message="xfail: &quot;q&quot;" />\n  </testcase>\n'
-                              '  <testcase name="empty failure" classname="test/&lt;a&gt;&amp;&quot;b&quot;.dart">\n    <error message="Flutter test error" />\n  </testcase>\n</testsuite>\n')
+        self.assertEqual(xml, '<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="flutter" tests="4">\n'   # 🏷 written by Ironmate's structure_to_xml
+                              '  <testcase name=\'x &lt; y &amp; "z"&#9;tab\' classname=\'test/&lt;a&gt;&amp;"b".dart\'></testcase>\n'
+                              '  <testcase name="bad" classname=\'test/&lt;a&gt;&amp;"b".dart\'><failure message="Flutter test failure">boom \ufffd[31mred\ufffd[0m &lt; &amp; &gt;\nline1\nline2</failure></testcase>\n'
+                              '  <testcase name="gap" classname=\'test/&lt;a&gt;&amp;"b".dart\'><skipped message=\'xfail: "q"\'></skipped></testcase>\n'
+                              '  <testcase name="empty failure" classname=\'test/&lt;a&gt;&amp;"b".dart\'><error message="Flutter test error"></error></testcase>\n</testsuite>\n')
         root = self.parse(xml)
         self.assertEqual(root.findall("testcase")[0].get("name"), 'x < y & "z"\ttab')
         report = pysaiyanweboo.junit_report(xml)
