@@ -236,3 +236,4 @@ jobs:
       producer-failed: ${{ contains(needs.*.result, 'failure') }}
       commit-sha: ${{ github.event.pull_request.head.sha || github.sha }}
       expected-reports: '["junit-python-3.15/pytest-3.15.xml", "junit-controlled-python-3.15/junit.xml"]'
+      transport-artifacts: ${{ needs.tooling.result != 'skipped' && '["tooling-meta/tooling-meta.json","tooling-meta/repository-metadata.json"]' || '[]' }}
