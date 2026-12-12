@@ -7783,7 +7783,6 @@ _CSS["params.css"] = (
     "border-radius:var(--ui-radius);box-sizing:border-box}"
     ".ui-params-choices{display:grid;gap:6px}"
     ".ui-params-choices .ui-button{width:100%;min-height:44px;text-align:left}"
-    ".ui-params-choices .ui-button[aria-pressed=true]{background:var(--ui-accent);color:#fff;border-color:var(--ui-accent)}"
     ".ui-params-actions{display:flex;flex-wrap:wrap;gap:8px}"
     ".ui-params-actions .ui-button{flex:1;min-height:44px}"
     ".ui-params-row{display:grid;gap:6px}"
@@ -7798,6 +7797,9 @@ _CSS["params.css"] = (
     ".ui-params-metric dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums}"
     ".ui-params-note{margin:0;color:var(--ui-muted);font-size:.85rem}"
     "}\n"
+    # Keep the selected face above a theme's generic button background.
+    "@layer theme{.ui-params-choices .ui-button[aria-pressed=true]{background:var(--ui-accent);"
+    "color:var(--ui-bg);border-color:var(--ui-accent)}}\n"
 )
 
 
