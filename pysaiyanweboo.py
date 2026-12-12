@@ -23058,7 +23058,9 @@ _CSS["chrome.css"] = (
     ".ui-chrome [data-menu=chat] .ui-chat-form{position:static;padding:0;background:none}"
     ".ui-chrome .ui-world-side{flex-direction:row;padding:4px 8px 4px 0;border-left:0;background:none}"
     ".ui-chrome .ui-world-side .ui-world-menu>summary,.ui-chrome .ui-world-side .ui-world-tool{width:40px;height:40px}"
-    "@media(max-width:600px){.ui-chrome .ui-world-tools{width:auto;flex:1}}"
+    # Keep optional sidebar actions from squeezing the shared navigation into extra rows.
+    "@media(max-width:600px){.ui-chrome .ui-world-tools{width:auto;flex:1}"
+    ".ui-chrome .ui-world-side{flex-basis:100%;flex-wrap:wrap;justify-content:flex-end}}"
     "@media not all and (max-width:960px){.ui-chrome .ui-world-side{position:fixed;right:0;top:50%;transform:translateY(-50%);flex-direction:column;padding:8px;border:1px solid var(--ui-border);border-right:0;background:var(--ui-panel)}"
     ".ui-chrome .ui-world-side .ui-world-menu>summary,.ui-chrome .ui-world-side .ui-world-tool{width:48px;height:48px}"
     ".ui-chrome .ui-world-side .ui-world-panel{top:50%;right:72px;transform:translateY(-50%);width:min(320px,calc(100vw - 88px));max-height:min(80vh,480px)}"
