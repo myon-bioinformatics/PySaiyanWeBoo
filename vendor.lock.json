@@ -144,6 +144,24 @@
       "destination": "pswlib/page_ooxml.py",
       "blob_sha": "509318abeb798c3999fbd21a68a338254831fda5",
       "sha256": "28e187152cd8a38328fa37707d8381ad3462005112a05983407aa3a90784dd33"
+    },
+    {
+      "repository": "myon-bioinformatics/BlueProbe",
+      "ref": "main",
+      "commit": "ef1c78283dd7eae19782437712e689f1160a8c5e",
+      "source": "blueprobe.py",
+      "destination": "vendor/blueprobe.py",
+      "blob_sha": "d6c7fa67e97ab8a97d27b40cb456e70adfa776e2",
+      "sha256": "63f0a074564a4c55d0fdea017b4672f391768ce7d66e3adf89e8927ec8fa0069"
+    },
+    {
+      "repository": "myon-bioinformatics/BlueProbe",
+      "ref": "main",
+      "commit": "ef1c78283dd7eae19782437712e689f1160a8c5e",
+      "source": "LICENSE",
+      "destination": "vendor/BlueProbe-LICENSE",
+      "blob_sha": "4ec4989b801bf1a3df6184d21f79e6e7ed5931f6",
+      "sha256": "15f66204c4a6a1ce0c94f0ed4319ff9400f872e85fd32c95f21695c2f231af59"
     }
   ]
 }

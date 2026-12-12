@@ -1,9 +1,9 @@
 """Shared renderer contracts for the workbench layout, controls, and distributed assets."""
 import re
-from html.parser import HTMLParser
 from pathlib import Path
 
 import pysaiyanweboo as ui
+from support import blueprobe, pytest
 
 
 ASSETS = ui.workbench_pages({}, ([], {"grids": {}}))
@@ -78,25 +78,15 @@ def test_slides_page_is_emoji_only_and_every_control_is_bound():
     assert 'data-act="studio"' not in html and 'data-act="image-studio"' not in html
     assert 'data-mode="slides"' not in SCRIPT and 'studio slides' not in SCRIPT + ui.workbench_slides_html(ui.workbench_parts())   # no PC slide code left
 
-    class Controls(HTMLParser):
-        def __init__(self):
-            super().__init__(); self.items, self.open = [], None
-        def handle_starttag(self, tag, attrs):
-            a = dict(attrs)
-            if {'data-act', 'data-ui-pager-go', 'data-ui-pager-to'} & set(a):
-                self.open = {'tag': tag, **a, 'face': ''}; self.items.append(self.open)
-        def handle_endtag(self, tag):
-            if self.open and tag == self.open['tag']:
-                self.open = None
-        def handle_data(self, data):
-            if self.open:
-                self.open['face'] += data.strip()
-    parser = Controls(); parser.feed(html)
-    acts = [i['data-act'] for i in parser.items if 'data-act' in i]
+    tree = blueprobe.HtmlTree(html)
+    controls = dict.fromkeys(node for name in ('data-act', 'data-ui-pager-go', 'data-ui-pager-to')
+                             for node in tree.css(f'[{name}]'))
+    items = [{'tag': node.tag, **node.attributes, 'face': node.text().strip()} for node in controls]
+    acts = [i['data-act'] for i in items if 'data-act' in i]
     groups, _inside, after = ui.workbench_toolbar()
     assert acts == [c['act'] for _group, row in groups for c in row]
     # 💻 ⇄ 📱 every control has a short word for the words view (PySaiyanWeBoo's bindLabels); rows are CRUD-like groups
-    short = {i['data-act']: i.get('data-ui-word') for i in parser.items if 'data-act' in i}
+    short = {i['data-act']: i.get('data-ui-word') for i in items if 'data-act' in i}
     assert short == {c['act']: c['word'] for _group, row in groups for c in row} and all(short.values()), short
     assert all(len(word) <= 12 for word in short.values()), short                                # short: it replaces a face
     assert re.findall(r'class="ui-toolbar-row" data-ui-group="(\w+)"', html) == ['create', 'adjust', 'update', 'order', 'pages', 'file', 'detail']
@@ -108,10 +98,10 @@ def test_slides_page_is_emoji_only_and_every_control_is_bound():
     assert html.count('id="labels-switch" data-ui-labels-switch') == 1 and html.index('id="labels-switch"') > html.index('data-ui-group="file"')
     assert "PySaiyanWeBoo.bindLabels();" in SCRIPT
     words = re.compile(r'[\u3040-\u30ff\u4e00-\u9fffA-Za-z0-9]')
-    for item in parser.items:
+    for item in items:
         assert item['face'] and not words.search(item['face']), item  # 🙅 no words on the face
         assert item['aria-label'] and item['title'] == item['aria-label'], item
-    assert [(i['data-ui-pager-go'], i['face']) for i in parser.items if 'data-ui-pager-go' in i] == [
+    assert [(i['data-ui-pager-go'], i['face']) for i in items if 'data-ui-pager-go' in i] == [
         ('first', '⬆️'), ('first', '⏮️'), ('prev', '⬅️'), ('next', '➡️'), ('last', '⏭️'), ('last', '⬇️')]   # every shape is in the markup
     assert ui.workbench_parts()['pager'] in html and 'data-ui-pager="arrows"' in html and 'data-ui-pager-keys' in html   # ⬅️ 1/N ➡️ first, ← → too
     assert ui.workbench_parts()['stage'].split('{slide}')[0] + '<div id="slides-svg" class="slides-svg" data-ui-fill>' in html
@@ -151,29 +141,30 @@ def test_slides_page_is_emoji_only_and_every_control_is_bound():
     assert '<select data-property="sampling" data-kinds="image"><option value="pixelated">' in html
 
 
-class _Controls(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.ids = {}
-
-    def handle_starttag(self, tag, attrs):
-        attrs = dict(attrs)
-        if "id" in attrs:
-            self.ids.setdefault(attrs["id"], []).append(tag)
-
-
 def test_studio_html_contains_unique_controls_used_by_initialization():
     html = ASSETS["index.html"].decode("utf-8")
     assets = ASSETS
-    pages = _Controls()
-    pages.feed(html)
+    ids = [node.attributes['id'] for node in blueprobe.HtmlTree(html).css('[id]')]
     editor_ui = SCRIPT[SCRIPT.index('(data-page~="slides")'):]            # the editor's UI block is headed by its page name
     required = set(re.findall(r'(?:\$|byId)\("([a-z][a-z0-9-]*)"\)', editor_ui))
     required.update({"pixel-editor", "pixel-status", "pixels"})          # ▦ the dot-art editor is on the editor (ONE-EDITOR P4)
-    assert not {"digest", "message", "images"} & set(pages.ids)          # 🧹 the retired tools page's controls are not here
-    assert all(len(pages.ids.get(name, [])) == 1 for name in required), sorted(n for n in required if len(pages.ids.get(n, [])) != 1)
+    assert not {"digest", "message", "images"} & set(ids)          # 🧹 the retired tools page's controls are not here
+    assert all(ids.count(name) == 1 for name in required), sorted(n for n in required if ids.count(n) != 1)
     assert 'digest' not in SCRIPT and 'data-page~="tools"' not in SCRIPT
     assert 'data-close data-acts="pptx json save-md save-html png svg base64"' in assets["index.html"].decode("utf-8")
+
+
+@pytest.mark.parametrize("corruption", ("missing", "duplicate"))
+def test_studio_control_observation_rejects_missing_and_duplicate_ids(monkeypatch, corruption):
+    html = ASSETS["index.html"].decode("utf-8")
+    assert html.count('id="pixel-editor"') == 1
+    if corruption == "missing":
+        html = html.replace('id="pixel-editor"', 'id="removed-editor"')
+    else:
+        html += '<div id="pixel-editor"></div>'
+    monkeypatch.setitem(ASSETS, "index.html", html.encode("utf-8"))
+    with pytest.raises(AssertionError, match="pixel-editor"):
+        test_studio_html_contains_unique_controls_used_by_initialization()
 
 
 

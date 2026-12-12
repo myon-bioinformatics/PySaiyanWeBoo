@@ -23,7 +23,6 @@ import xml.etree.ElementTree as ET
 import unicodedata
 import zipfile
 import zlib
-from html.parser import HTMLParser
 from pathlib import Path
 from posixpath import normpath
 from unittest import mock
@@ -36,7 +35,7 @@ from pysaiyanweboo import (
     EMBEDDED_UI_JS, bundled_css, filter_request, module_asset, module_csp_hash, module_script, render_document,
     shared_scripts,
 )
-from support import cli_args, fleet, flutter_case, node26, node_js, node_value, pswb_cli, pytest  # pytest: the real one, or a stand-in under python -S
+from support import blueprobe, cli_args, fleet, flutter_case, node26, node_js, node_value, pswb_cli, pytest  # pytest: the real one, or a stand-in under python -S
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -6614,40 +6613,7 @@ def _contrast_ratio(foreground, background):
     return (light + 0.05) / (dark + 0.05)
 
 
-class ContractParser(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.hrefs = []
-        self.icon_links = []
-        self.classes = []
-        self.ids = set()
-        self.labels_for = set()
-        self.stack = []
-        self.class_parents = {}
-
-    def handle_starttag(self, tag, attrs):
-        values = dict(attrs)
-        if tag == "link" and "icon" in values.get("rel", "").split():
-            self.icon_links.append(values)
-        if tag == "a" and values.get("href"):
-            self.hrefs.append(values["href"])
-        if values.get("class"):
-            self.classes.extend(values["class"].split())
-        if values.get("id"):
-            self.ids.add(values["id"])
-        if tag == "label" and values.get("for"):
-            self.labels_for.add(values["for"])
-
-
 class StaticContractTest(unittest.TestCase):
-    def parsed(self, path):
-        return self.parsed_text(path.read_text(encoding="utf-8"))
-
-    def parsed_text(self, text):
-        parser = ContractParser()
-        parser.feed(text)
-        return parser
-
     def test_html_contract_v1_manifest_matches_fixture_and_css(self):
         manifest = json.loads((CONTRACT / "contract.json").read_text(encoding="utf-8"))
         fixture = PAGES["contract/v1/example.html"]
@@ -6694,7 +6660,8 @@ class StaticContractTest(unittest.TestCase):
         self.assertTrue(favicon.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
         for path in [ROOT / "ui.html"]:
             with self.subTest(page=str(path.relative_to(ROOT))):
-                links = self.parsed(path).icon_links
+                links = [node.attributes for node in blueprobe.HtmlTree(path.read_text(encoding="utf-8")).css("link[rel]")
+                         if "icon" in (node.attributes["rel"] or "").split()]
                 self.assertEqual(len(links), 1)
                 self.assertEqual(links[0].get("type"), "image/png")
                 href = links[0]["href"]
@@ -6729,8 +6696,9 @@ class StaticContractTest(unittest.TestCase):
         self.assertEqual(PAGES[path], pysaiyanweboo.component_document("studio"))
         self.assertIn("Metronome", PAGES[path])
         for gallery in ("ui.html", "examples/index.html"):
-            self.assertNotIn("composition-studio.html", self.parsed_text(PAGES[gallery]).hrefs)
-            self.assertNotIn("examples/composition-studio.html", self.parsed_text(PAGES[gallery]).hrefs)
+            hrefs = [node.attributes["href"] for node in blueprobe.HtmlTree(PAGES[gallery]).css("a[href]")]
+            self.assertNotIn("composition-studio.html", hrefs)
+            self.assertNotIn("examples/composition-studio.html", hrefs)
 
     def test_theme_examples_keep_semantic_markup(self):
         text = PAGES["examples/github-like.html"]
@@ -6746,7 +6714,10 @@ class StaticContractTest(unittest.TestCase):
 
     def test_local_links_exist(self):
         for name, text in PAGES.items():
-            for href in self.parsed_text(text).hrefs:
+            for node in blueprobe.HtmlTree(text).css("a[href]"):
+                href = node.attributes["href"]
+                if not href:
+                    continue
                 parsed = urlsplit(href)
                 if parsed.scheme or parsed.netloc or href.startswith("#"):
                     continue
@@ -6758,14 +6729,18 @@ class StaticContractTest(unittest.TestCase):
 
     def test_ui_classes_follow_namespaces(self):
         for name, text in PAGES.items():
-            for cls in self.parsed_text(text).classes:
+            classes = [cls for node in blueprobe.HtmlTree(text).css("[class]")
+                       for cls in (node.attributes["class"] or "").split()]
+            for cls in classes:
                 self.assertTrue(cls.startswith(("ui-", "stub-")), f"{name}: unnamespaced class {cls}")
 
     def test_labels_target_existing_controls(self):
         for name in ("examples/coordinates.html", "contract/v1/example.html"):
-            parsed = self.parsed_text(PAGES[name])
-            self.assertTrue(parsed.labels_for)
-            self.assertTrue(parsed.labels_for <= parsed.ids)
+            tree = blueprobe.HtmlTree(PAGES[name])
+            labels = {node.attributes["for"] for node in tree.css("label[for]") if node.attributes["for"]}
+            ids = {node.attributes["id"] for node in tree.css("[id]") if node.attributes["id"]}
+            self.assertTrue(labels)
+            self.assertTrue(labels <= ids)
 
     def test_the_stub_layout_classes_stay_for_any_tool_workspace(self):
         """🤖🔁 the stubs moved to the portfolio; their layout classes (stub.css) stay here for any tool workspace."""
@@ -6870,11 +6845,6 @@ def test_text_tokens_meet_wcag_aa_in_every_theme():
 # Contracts of the Python-only build, without reintroducing source-file twins.
 
 def test_generated_site_local_assets_and_links_exist(tmp_path):
-    class Links(HTMLParser):
-        def __init__(self):
-            super().__init__(); self.links = []
-        def handle_starttag(self, tag, attrs):
-            self.links.extend(v for k, v in attrs if k in ('src', 'href') and v)
     written = pysaiyanweboo.write_site(tmp_path)
     assert len(written) == len(set(written))
     for name in written:
@@ -6882,8 +6852,15 @@ def test_generated_site_local_assets_and_links_exist(tmp_path):
         assert path.is_file(), name
         if path.suffix != '.html':
             continue
-        parser = Links(); parser.feed(path.read_text())
-        for link in parser.links:
+        tree = blueprobe.HtmlTree(path.read_text())
+        links = [node.attributes[attr] for attr in ('src', 'href')
+                 for node in tree.css(f'[{attr}]') if node.attributes[attr]]
+        # The node dictionary keeps the last value; the observer also retains
+        # earlier duplicate attributes, which must resolve to real assets too.
+        links.extend(value for repeated in tree.duplicate_attributes
+                     if repeated['attribute'] in ('src', 'href')
+                     for value in repeated['values'][:-1] if value)
+        for link in links:
             url = urlsplit(link)
             if url.scheme or url.netloc or not url.path:
                 continue
@@ -6892,6 +6869,29 @@ def test_generated_site_local_assets_and_links_exist(tmp_path):
             assert (path.parent / url.path).is_file(), (name, link)
     for name in ('icon.png', 'favicon.png'):
         assert (tmp_path / 'docs/brand' / name).read_bytes() == (Path(pysaiyanweboo.__file__).parent / 'docs/brand' / name).read_bytes()
+
+
+@pytest.mark.parametrize('attribute,tag', (('src', 'img'), ('href', 'a')))
+@pytest.mark.parametrize('first_exists', (True, False))
+def test_generated_site_checks_every_repeated_asset_reference(tmp_path, monkeypatch, attribute, tag, first_exists):
+    write_site = pysaiyanweboo.write_site
+    first = 'docs/brand/icon.png' if first_exists else 'missing-local-asset.png'
+
+    def write_with_repeated_reference(target):
+        written = write_site(target)
+        page = Path(target) / 'ui.html'
+        extra = f'<{tag} {attribute}="{first}" {attribute}="docs/brand/favicon.png">'
+        if tag == 'a':
+            extra += '</a>'
+        page.write_text(page.read_text() + extra)
+        return written
+
+    monkeypatch.setattr(pysaiyanweboo, 'write_site', write_with_repeated_reference)
+    if first_exists:
+        test_generated_site_local_assets_and_links_exist(tmp_path)
+    else:
+        with pytest.raises(AssertionError, match='missing-local-asset.png'):
+            test_generated_site_local_assets_and_links_exist(tmp_path)
 
 
 @pytest.mark.parametrize('args,stdin', [(['--help'], ''), (['--bogus'], ''), ([], '<b>&安全</b>'),
@@ -9091,15 +9091,6 @@ def test_the_table_from_the_shell_and_node():
 
 # ═══ 🎛️ controls ═════════════════════════════════════════════════════════════════════════════════════════
 
-class Elements(HTMLParser):
-    def __init__(self, source):
-        super().__init__()
-        self.tags = []
-        self.feed(source)
-    def handle_starttag(self, tag, attrs):
-        self.tags.append((tag, dict(attrs)))
-
-
 class FileCapacityTests(unittest.TestCase):
     @staticmethod
     def spec():
@@ -9110,14 +9101,14 @@ class FileCapacityTests(unittest.TestCase):
 
     def test_file_capacity_uses_native_labeled_input_and_text_output(self):
         fragment = ui.file_capacity_html(id="capacity", label='<script>&"')
-        tags = Elements(fragment).tags
-        self.assertNotIn("script", [tag for tag, _ in tags])
+        tree = blueprobe.HtmlTree(fragment)
+        self.assertFalse(tree.css("script"))
         self.assertIn("&lt;script&gt;&amp;&quot;", fragment)
-        self.assertEqual([attrs["for"] for tag, attrs in tags if tag == "label"], ["capacity-file"])
-        self.assertEqual([attrs for tag, attrs in tags if tag == "input"], [{
+        self.assertEqual([node.attributes["for"] for node in tree.css("label")], ["capacity-file"])
+        self.assertEqual([node.attributes for node in tree.css("input")], [{
             "class": "ui-input", "type": "file", "id": "capacity-file",
             "aria-describedby": "capacity-result"}])
-        output = next(attrs for tag, attrs in tags if tag == "output")
+        output = tree.css_first("output").attributes
         self.assertEqual((output["for"], output["aria-live"]), ("capacity-file", "polite"))
         self.assertNotIn("accept=", fragment)
         for kwargs in ({"id": ""}, {"id": "x y"}, {"id": 'x" onclick="x'}, {"id": None},
@@ -9139,8 +9130,7 @@ class FileCapacityTests(unittest.TestCase):
         self.assertEqual(page.count('export function base64Length('), 1)
         self.assertEqual(page.count('export function bindFileCapacity('), 1)
         self.assertEqual(page.count("bindFileCapacity(document, base64Length);"), 1)
-        self.assertEqual(sum(tag == "input" and attrs.get("type") == "file"
-                             for tag, attrs in Elements(page).tags), 2)
+        self.assertEqual(len(blueprobe.HtmlTree(page).css('input[type="file"]')), 2)
         hosted = ui.page_document(self.spec(), module_base="./vendor/pswb")
         self.assertIn('import {base64Length} from "./vendor/pswb/js/pixel-grid.js";', hosted)
         self.assertNotIn("export function base64Length(", hosted)
@@ -9215,11 +9205,11 @@ class ControlsTests(unittest.TestCase):
         source += ui.input_field(id='text', label=hostile, value=hostile)
         source += ui.textarea(id='body', label=hostile, value='</textarea>' + hostile)
         source += ui.checkbox(hostile, id='flag') + ui.details(hostile, hostile)
-        elements = Elements(source)
-        self.assertNotIn('script', [tag for tag, _ in elements.tags])
-        self.assertEqual([attrs['value'] for tag, attrs in elements.tags if tag == 'option'], [hostile])
-        self.assertEqual([attrs['value'] for tag, attrs in elements.tags if tag == 'input' and attrs['type'] == 'text'], [hostile])
-        labels = [attrs['for'] for tag, attrs in elements.tags if tag == 'label']
+        tree = blueprobe.HtmlTree(source)
+        self.assertFalse(tree.css('script'))
+        self.assertEqual([node.attributes['value'] for node in tree.css('option')], [hostile])
+        self.assertEqual([node.attributes['value'] for node in tree.css('input[type="text"]')], [hostile])
+        labels = [node.attributes['for'] for node in tree.css('label')]
         self.assertEqual(labels, ['choice', 'text', 'body', 'flag'])
         self.assertIn('type="button"', source)
 
@@ -9267,12 +9257,15 @@ class ControlsTests(unittest.TestCase):
             '<span>通知</span><span class="ui-switch-state" aria-hidden="true" data-on="オン" data-off="オフ"></span></label>'))
         hostile = '"><script>x</script>'
         source = ui.switch_html(hostile, id='dark', checked=True, disabled=True, on=hostile, off='Off')
-        elements = Elements(source)
-        self.assertNotIn('script', [tag for tag, _ in elements.tags])
-        self.assertEqual([attrs for tag, attrs in elements.tags if tag == 'input'], [
+        tree = blueprobe.HtmlTree(source)
+        self.assertFalse(tree.css('script'))
+        self.assertEqual([node.attributes for node in tree.css('input')], [
             {'class': 'ui-switch-input', 'type': 'checkbox', 'role': 'switch', 'id': 'dark', 'name': 'dark', 'checked': None, 'disabled': None}])
         self.assertNotIn('aria-checked', source)                                     # the checkbox's own state; ARIA in HTML forbids repeating it
-        self.assertEqual(elements.tags[-1][1]['data-on'], hostile)
+        switch, = tree.root.iter()
+        state = list(switch.iter())[-1]
+        self.assertFalse(list(state.iter()))
+        self.assertEqual(state.attributes['data-on'], hostile)
         for kwargs in ({'id': 'a b'}, {'id': 'x', 'checked': 1}, {'id': 'x', 'disabled': 'yes'}, {'id': 'x', 'on': ''}, {'id': 'x', 'off': ' '}):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 ui.switch_html('x', **kwargs)
@@ -9290,8 +9283,8 @@ class ControlsTests(unittest.TestCase):
     def test_section_data_is_inert_and_duplicate_labels_have_distinct_values(self):
         body = '</script><script>danger()</script>&\u2028'
         source = ui.section_browser((('同名', body), ('同名', 'second')), full_text=body)
-        elements = Elements(source)
-        self.assertEqual(sum(tag == 'script' for tag, _ in elements.tags), 1)
+        tree = blueprobe.HtmlTree(source)
+        self.assertEqual(len(tree.css('script')), 1)
         payload = source.split('data-ui-section-data>', 1)[1].split('</script>', 1)[0]
         self.assertNotIn('<', payload)
         data = json.loads(payload)
@@ -9524,16 +9517,6 @@ def test_page_layouts_drive_the_core_and_live_in_pswb():
 # ═══ 🗂️ catalog ══════════════════════════════════════════════════════════════════════════════════════════
 # Consumer data stays data: catalog generation needs only the standard library.
 
-class Tags(HTMLParser):
-    def __init__(self, page):
-        super().__init__()
-        self.tags = []
-        self.feed(page)
-
-    def handle_starttag(self, tag, attrs):
-        self.tags.append((tag, dict(attrs)))
-
-
 class CatalogTests(unittest.TestCase):
     def spec(self):
         return ui.example_data('catalog-report')
@@ -9546,10 +9529,10 @@ class CatalogTests(unittest.TestCase):
                 page = ui.catalog_document(spec)
                 self.assertEqual(page, ui.catalog_document(spec))
                 self.assertEqual(spec, before)
-                tags = Tags(page).tags
-                self.assertEqual(sum(tag == 'h1' for tag, _ in tags), 1)
-                self.assertEqual(sum(tag == 'article' for tag, _ in tags), 2)
-                self.assertFalse(any(tag in ('script', 'link', 'img', 'iframe', 'base') for tag, _ in tags))
+                tree = blueprobe.HtmlTree(page)
+                self.assertEqual(len(tree.css('h1')), 1)
+                self.assertEqual(len(tree.css('article')), 2)
+                self.assertFalse(any(tree.css(tag) for tag in ('script', 'link', 'img', 'iframe', 'base')))
 
     def test_hostile_text_is_escaped_in_all_fields(self):
         hostile = '\"</style><script>alert(1)</script><img src=x> 日本語 🧪'
@@ -9561,17 +9544,19 @@ class CatalogTests(unittest.TestCase):
         page = ui.catalog_document(spec)
         self.assertNotIn(hostile, page)
         self.assertIn('&lt;script&gt;', page)
-        self.assertFalse(any(tag in ('script', 'img') for tag, _ in Tags(page).tags))
+        tree = blueprobe.HtmlTree(page)
+        self.assertFalse(any(tree.css(tag) for tag in ('script', 'img')))
 
     def test_ids_are_unique_prefixed_and_match_navigation(self):
         spec = self.spec()
         spec['items'][0]['id'] = 'top'
-        tags = Tags(ui.catalog_document(spec)).tags
-        ids = [attrs['id'] for _, attrs in tags if 'id' in attrs]
+        tree = blueprobe.HtmlTree(ui.catalog_document(spec))
+        ids = [node.attributes['id'] for node in tree.css('[id]')]
         self.assertEqual(len(ids), len(set(ids)))
         self.assertIn('catalog-item-top', ids)
-        for tag, attrs in tags:
-            if tag == 'a' and attrs['href'].startswith('#'):
+        for node in tree.css('a'):
+            attrs = node.attributes
+            if attrs['href'].startswith('#'):
                 self.assertIn(attrs['href'][1:], ids)
         spec['items'][1]['id'] = 'top'
         with self.assertRaises(ValueError):
@@ -9602,7 +9587,7 @@ class CatalogTests(unittest.TestCase):
         expected = ['?q=foo:bar', './evidence/result.json?view=1#ok', '../guide.html', '#catalog-item-timing',
                     'https://example.com/reference?q=1&lang=ja']
         spec['items'][0]['links'] = [{'label': str(i), 'href': target} for i, target in enumerate(expected)]
-        hrefs = [attrs['href'] for tag, attrs in Tags(ui.catalog_document(spec)).tags if tag == 'a']
+        hrefs = [node.attributes['href'] for node in blueprobe.HtmlTree(ui.catalog_document(spec)).css('a')]
         for target in expected:
             self.assertIn(target, hrefs)
         for base in ('https://owner.github.io/repo-a/', 'https://owner.github.io/repo-b/nested/'):
@@ -9669,9 +9654,6 @@ class ComponentStateSampleTests(unittest.TestCase):
     """🧩 Component state samples: empty, error, a very long title (Japanese too) and a 320px frame, per component, for catalog_document and the front page."""
     PAIRS = [(c, s) for c in ('card', 'field', 'list') for s in ('empty', 'error', 'long-title', 'narrow')]
 
-    def parse(self, html):
-        return Tags(html).tags
-
     def test_the_list_names_every_component_and_state_once(self):
         listed = ui.state_samples()
         self.assertEqual([(e['component'], e['state']) for e in listed], self.PAIRS)
@@ -9686,30 +9668,31 @@ class ComponentStateSampleTests(unittest.TestCase):
     def test_each_sample_is_found_by_its_id_and_data_attributes(self):
         for component, state in self.PAIRS:
             with self.subTest(component=component, state=state):
-                tags = self.parse(ui.state_sample_html(component, state))
-                root = tags[0][1]
-                self.assertEqual((tags[0][0], root['id'], root['role'], root['aria-label']), ('div', f'state-{component}-{state}', 'group', f'{component} · {state}'))
-                self.assertEqual((root['data-ui-component'], root['data-ui-state']), (component, state))
-                self.assertEqual(root.get('data-ui-width'), '320' if state == 'narrow' else None)
-                frame = tags[1][1]['class'].split()
+                tree = blueprobe.HtmlTree(ui.state_sample_html(component, state))
+                root = next(tree.root.iter())
+                attrs = root.attributes
+                self.assertEqual((root.tag, attrs['id'], attrs['role'], attrs['aria-label']), ('div', f'state-{component}-{state}', 'group', f'{component} · {state}'))
+                self.assertEqual((attrs['data-ui-component'], attrs['data-ui-state']), (component, state))
+                self.assertEqual(attrs.get('data-ui-width'), '320' if state == 'narrow' else None)
+                frame = next(root.iter()).attributes['class'].split()
                 self.assertEqual('ui-state-narrow' in frame, state == 'narrow')
-                ids = [a['id'] for _, a in tags if 'id' in a]
+                ids = [node.attributes['id'] for node in tree.css('[id]')]
                 self.assertEqual(len(ids), len(set(ids)))
-                self.assertFalse(any(tag in ('script', 'img', 'iframe', 'link') for tag, _ in tags))
+                self.assertFalse(any(tree.css(tag) for tag in ('script', 'img', 'iframe', 'link')))
 
     def test_every_sample_has_real_text_and_a_real_control(self):
         for component, state in self.PAIRS:
             with self.subTest(component=component, state=state):
                 html = ui.state_sample_html(component, state)
-                tags = self.parse(html)
-                names = [tag for tag, _ in tags]
-                controls = names.count('button') + names.count('input') + names.count('a')
+                tree = blueprobe.HtmlTree(html)
+                counts = {tag: len(tree.css(tag)) for tag in ('button', 'input', 'a', 'h3', 'label')}
+                controls = counts['button'] + counts['input'] + counts['a']
                 self.assertGreaterEqual(controls, 1)
-                self.assertEqual(names.count('button'), 0 if component == 'list' and state in ('long-title', 'narrow') else 1)
-                self.assertEqual(names.count('a'), 2 if component == 'list' and state in ('long-title', 'narrow') else 0)
-                self.assertEqual(names.count('input'), 1 if component == 'field' else 0)
-                self.assertEqual(sum(tag in ('h3', 'label') for tag in names), 1, 'one heading, or one label for the field')
-                self.assertGreater(len(re.sub(r'<[^>]+>', '', html).strip()), 10)
+                self.assertEqual(counts['button'], 0 if component == 'list' and state in ('long-title', 'narrow') else 1)
+                self.assertEqual(counts['a'], 2 if component == 'list' and state in ('long-title', 'narrow') else 0)
+                self.assertEqual(counts['input'], 1 if component == 'field' else 0)
+                self.assertEqual(counts['h3'] + counts['label'], 1, 'one heading, or one label for the field')
+                self.assertGreater(len(tree.root.text().strip()), 10)
 
     def test_empty_says_so_and_offers_the_first_action(self):
         for component in ui.STATE_COMPONENTS:
@@ -9723,10 +9706,10 @@ class ComponentStateSampleTests(unittest.TestCase):
             html = ui.state_sample_html(component, 'error')
             self.assertEqual(html.count('role="alert"'), 1)
             self.assertIn('Try again', html)
-        field = self.parse(ui.state_sample_html('field', 'error'))
-        inputs = [a for tag, a in field if tag == 'input']
+        tree = blueprobe.HtmlTree(ui.state_sample_html('field', 'error'))
+        inputs = [node.attributes for node in tree.css('input')]
         self.assertEqual((inputs[0]['aria-invalid'], inputs[0]['aria-describedby']), ('true', 'state-field-error-input-error'))
-        self.assertIn('state-field-error-input-error', [a.get('id') for _, a in field])
+        self.assertIn('state-field-error-input-error', [node.attributes['id'] for node in tree.css('[id]')])
         self.assertEqual(ui.state_sample_html('field', 'error').count('Enter a name before saving.'), 1)
         self.assertIn('Try again', ui.state_sample_html('field', 'error'))
 
@@ -9757,11 +9740,11 @@ class ComponentStateSampleTests(unittest.TestCase):
 
     def test_the_section_indexes_every_sample(self):
         html = ui.state_samples_html()
-        tags = self.parse(html)
-        ids = [a['id'] for _, a in tags if 'id' in a]
+        tree = blueprobe.HtmlTree(html)
+        ids = [node.attributes['id'] for node in tree.css('[id]')]
         self.assertEqual(len(ids), len(set(ids)))
-        self.assertEqual([a['id'] for tag, a in tags if a.get('data-ui-component')], [e['id'] for e in ui.state_samples()])
-        links = [a for tag, a in tags if tag == 'a' and 'data-ui-sample' in a]
+        self.assertEqual([node.attributes['id'] for node in tree.css('[data-ui-component]')], [e['id'] for e in ui.state_samples()])
+        links = [node.attributes for node in tree.css('a[data-ui-sample]')]
         self.assertEqual([a['data-ui-sample'] for a in links], [e['id'] for e in ui.state_samples()])
         for link in links:
             self.assertEqual(link['href'], '#' + link['data-ui-sample'])
@@ -9772,7 +9755,7 @@ class ComponentStateSampleTests(unittest.TestCase):
         self.assertEqual(html.count('<h4>'), 8)
         self.assertEqual(ui.state_samples_html(heading_level=2).count('<h2>Component states</h2>'), 1)
         self.assertIn('<h3>Inbox</h3>', ui.state_samples_html(heading_level=2))
-        self.assertFalse(any(tag in ('script', 'img', 'iframe', 'link') for tag, _ in tags))
+        self.assertFalse(any(tree.css(tag) for tag in ('script', 'img', 'iframe', 'link')))
 
     def test_the_front_page_cards_carry_the_samples(self):
         cards = ui._example_cards('./examples/')
@@ -9794,18 +9777,19 @@ class ComponentStateSampleTests(unittest.TestCase):
         page = ui.catalog_document(spec)
         self.assertEqual(spec, before)
         self.assertEqual(page, ui.catalog_document(spec))
-        tags = self.parse(page)
-        ids = [a['id'] for _, a in tags if 'id' in a]
+        tree = blueprobe.HtmlTree(page)
+        ids = [node.attributes['id'] for node in tree.css('[id]')]
         self.assertEqual(len(ids), len(set(ids)))
         for entry in ui.state_samples():
             self.assertIn(entry['id'], ids)
             self.assertIn('catalog-item-' + entry['id'], ids)
             self.assertEqual(page.count(ui.state_sample_html(entry['component'], entry['state'])), 1)
-        self.assertEqual(sum(tag == 'h1' for tag, _ in tags), 1)
-        self.assertFalse(any(tag in ('script', 'link', 'img', 'iframe', 'base') for tag, _ in tags))
+        self.assertEqual(len(tree.css('h1')), 1)
+        self.assertFalse(any(tree.css(tag) for tag in ('script', 'link', 'img', 'iframe', 'base')))
         self.assertEqual(page.count(ui.css_source('states.css')), 1)
-        for tag, attrs in tags:
-            if tag == 'a' and attrs['href'].startswith('#'):
+        for node in tree.css('a'):
+            attrs = node.attributes
+            if attrs['href'].startswith('#'):
                 self.assertIn(attrs['href'][1:], ids)
 
     def test_a_catalog_without_samples_is_unchanged(self):
@@ -10627,16 +10611,6 @@ assert.equal(records.importDrafts(board, []), "bad");
 console.log("records.js ok");"""
 
 
-class BoardElements(HTMLParser):
-    def __init__(self, source):
-        super().__init__()
-        self.tags = []
-        self.feed(source)
-
-    def handle_starttag(self, tag, attrs):
-        self.tags.append((tag, dict(attrs)))
-
-
 class RecordsBoardTests(unittest.TestCase):
     hostile = '"><script>alert(1)</script>&'
 
@@ -10667,14 +10641,19 @@ class RecordsBoardTests(unittest.TestCase):
             ui.stat_tiles((("too", "many", "parts", "here"),))
 
     def test_filter_and_drafts_declare_records_js_hooks(self):
-        tags = BoardElements(ui.filter_input("t", id="q", count_id="n")).tags
-        attrs = dict(tags)["input"]
+        inputs = blueprobe.HtmlTree(ui.filter_input("t", id="q", count_id="n")).css("input")
+        self.assertEqual(len(inputs), 1)
+        attrs = inputs[0].attributes
         self.assertEqual(attrs["data-ui-filter"], "#t")
         self.assertEqual(attrs["data-ui-filter-count"], "#n")
         self.assertEqual(attrs["type"], "search")
-        area = dict(BoardElements(ui.draft_textarea(key="Aoi#1:notes", id="n1", label="メモ")).tags)["textarea"]
+        areas = blueprobe.HtmlTree(ui.draft_textarea(key="Aoi#1:notes", id="n1", label="メモ")).css("textarea")
+        self.assertEqual(len(areas), 1)
+        area = areas[0].attributes
         self.assertEqual(area["data-ui-draft"], "Aoi#1:notes")
-        sel = dict(BoardElements(ui.draft_select((("todo", "未着手"), ("done", "完了")), key="Aoi#1:state", id="s1", label="状態", selected="done")).tags)["select"]
+        selects = blueprobe.HtmlTree(ui.draft_select((("todo", "未着手"), ("done", "完了")), key="Aoi#1:state", id="s1", label="状態", selected="done")).css("select")
+        self.assertEqual(len(selects), 1)
+        sel = selects[0].attributes
         self.assertEqual(sel["data-ui-draft"], "Aoi#1:state")
         with self.assertRaises(ValueError):
             ui.draft_textarea(key="bad key with spaces", id="n2", label="x")
@@ -10882,6 +10861,14 @@ console.log(JSON.stringify([saveState(ok),refused]));"""
             self.assertIn("." + cls, css)
 
 
+@pytest.mark.parametrize('component,tag', (('filter_input', 'input'), ('draft_textarea', 'textarea'), ('draft_select', 'select')))
+def test_records_control_observation_rejects_extra_controls(monkeypatch, component, tag):
+    render = getattr(ui, component)
+    monkeypatch.setattr(ui, component, lambda *args, **kwargs: render(*args, **kwargs) + f'<{tag}></{tag}>')
+    with pytest.raises(AssertionError):
+        RecordsBoardTests().test_filter_and_drafts_declare_records_js_hooks()
+
+
 class RunbookTests(unittest.TestCase):
     """steps_html() and its parts: the runbook olnm's guide and Component Ops' steps were written as by hand."""
     hostile = '"><script>alert(1)</script>&'
@@ -10908,8 +10895,8 @@ class RunbookTests(unittest.TestCase):
         self.assertIn('data-ui-filter-status="#steps-olnm-uvfile-list"', html)
         self.assertIn('data-ui-export="olnm-uvfile.json"', html)
         self.assertEqual(html.count("<details"), 1)                                     # only the step with trouble has one
-        tags = BoardElements(html).tags
-        self.assertEqual(len({a["id"] for _, a in tags if "id" in a}), len([a for _, a in tags if "id" in a]))   # ids are unique
+        ids = [node.attributes["id"] for node in blueprobe.HtmlTree(html).css('[id]')]
+        self.assertEqual(len(set(ids)), len(ids))   # ids are unique
 
     def test_labels_statuses_and_switches(self):
         html = ui.steps_html(self.spec(statuses=[["todo", "未移管"], ["pass", "移管済み"], ["block", "ブロッカー"]], labels={"record": "判断"}))

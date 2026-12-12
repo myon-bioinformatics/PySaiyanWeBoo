@@ -476,7 +476,7 @@ Use `write_js(output_dir)` when only browser modules are needed; source checkout
 ## UI verification
 
 Run the unittest-compatible subset of the static contract checks locally
-(13 cases in the validated snapshot). Module-level pytest functions in the same
+(14 cases in the validated snapshot). Module-level pytest functions in the same
 file remain part of the full pytest lane:
 
 ```sh
@@ -488,6 +488,12 @@ Pytest lanes, including those contract modules, run with uv:
 ```sh
 uv run pytest -v
 ```
+
+Static HTML contracts load the locked test-only `vendor/blueprobe.py` through
+`tests/support.py`. BlueProbe's `HtmlTree` supplies DOM observations; the tests
+check PSWB's controls, labels, links and escaping. RenderMarket and browser
+fixtures read the same BlueProbe revision from `vendor.lock.json` when staging
+their sources. A missing required observer fails the tests.
 
 Stagehand is an opt-in dependency group, so the default sync does not install it. The Stagehand tests run in the CI lane (`ci.yml`, job `tooling`) with `uv run --group stagehand pytest -v`.
 
