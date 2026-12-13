@@ -94,6 +94,98 @@ class RenderMarketMarkdownBrowserTests(unittest.TestCase):
 
 class RenderMarketMathBrowserTests(unittest.TestCase):
 
+    def test_static_caption_overlays_use_native_css_and_btk(self):
+        md = _markdown()
+        staged = Path(os.environ["RENDER_MARKET_SOURCE_ROOT"])
+        sys.path.insert(0, str(staged / "toon-format/toon-python/src"))
+        import toon_format
+        self.assertEqual(Path(toon_format.__file__).resolve(),
+                         staged.resolve() / "toon-format/toon-python/src/toon_format/__init__.py")
+        image_url = "https://example.test/frame.svg"
+        image = "![背景](" + image_url + ")"
+        cases = (
+            {"text": "白文字に黒縁", "image": image, "outline": "thick"},
+            {"image": image, "surface": "translucent", "position": "top", "align": "start",
+             "runs": [{"text": "残り "}, {"text": "5分", "tone": "yellow", "size": "large"}]},
+            {"text": "全幅の帯", "image": image, "surface": "band", "align": "end"},
+            {"text": "縦長\n日本語の長いテロップを折り返す" * 8,
+             "image": image, "ratio": "9:16", "surface": "white"},
+            {"text": "章の始まり", "surface": "blue", "position": "center"},
+        )
+        evidence = Path("build/platform/caption-layout-evidence.json")
+        evidence.unlink(missing_ok=True)
+        receipts = []
+        frame, caption, picture = "main .ui-caption", "main .ui-caption > figcaption", "main .ui-caption > img"
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            try:
+                for theme in ("github-like", "modern"):
+                    for width in (320, 1280):
+                        page = browser.new_page(viewport={"width": width, "height": 1000})
+                        try:
+                            # A deterministic light/dark frame, not the posted photo.
+                            page.route(image_url, lambda route: route.fulfill(
+                                content_type="image/svg+xml",
+                                body='<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360">'
+                                     '<rect width="640" height="360" fill="white"/>'
+                                     '<rect x="320" width="320" height="360" fill="black"/></svg>'))
+                            for index, spec in enumerate(cases):
+                                with self.subTest(theme=theme, width=width, index=index):
+                                    source = md.code_block(toon_format.dumps({"caption": spec}), "toon")
+                                    page.set_content(market.render_document(
+                                        source, markdown=md, toon=toon_format, theme=theme))
+                                    page.evaluate("document.fonts.ready")
+                                    label = page.locator(caption)
+                                    expected = spec.get("text") if "text" in spec else "".join(
+                                        run["text"] for run in spec["runs"])
+                                    self.assertEqual(label.text_content(), expected)
+                                    self.assertEqual(page.locator("main script").count(), 0)
+                                    self.assertTrue(contains_box(_box(page, frame), _box(page, caption)))
+                                    selectors = [caption]
+                                    allowed = []
+                                    if "image" in spec:
+                                        page.locator(picture).evaluate("e => e.decode()")
+                                        selectors.append(picture)
+                                        allowed.append((caption, picture))
+                                    observed = layout_checkpoint(page, selectors, targets=[], duration_ms=64)
+                                    evaluated = evaluate_layout_checkpoint(observed, allow_overlap=allowed)
+                                    self.assertTrue(evaluated["ok"], evaluated)
+                                    if allowed:
+                                        self.assertFalse(observed["ok"], observed)
+                                    if spec.get("outline") == "thick":
+                                        self.assertGreater(label.locator("span").evaluate(
+                                            "e => parseFloat(getComputedStyle(e).webkitTextStrokeWidth)"), 0)
+                                    if spec.get("surface") == "translucent":
+                                        self.assertEqual(label.evaluate("e => getComputedStyle(e).backgroundColor"),
+                                                         "rgba(0, 0, 0, 0.75)")
+                                        runs = label.locator("span")
+                                        self.assertEqual(runs.nth(1).evaluate("e => getComputedStyle(e).color"),
+                                                         "rgb(255, 230, 109)")
+                                        self.assertGreater(_font_px(runs.nth(1)), _font_px(runs.nth(0)))
+                                    if spec.get("surface") == "band":
+                                        self.assertAlmostEqual(_box(page, frame)["width"],
+                                                               _box(page, caption)["width"], delta=1)
+                                    if spec.get("surface") == "white":
+                                        self.assertEqual(label.evaluate("e => getComputedStyle(e).backgroundColor"),
+                                                         "rgb(255, 255, 255)")
+                                    # CSS is static: there is no animation, transition or scripted player.
+                                    self.assertEqual(label.evaluate("e => getComputedStyle(e).animationName"), "none")
+                                    with _mutate_style(label, {"transform": "translateX(100vw)"}):
+                                        broken = layout_checkpoint(page, selectors, targets=[], duration_ms=64)
+                                        self.assertFalse(evaluate_layout_checkpoint(
+                                            broken, allow_overlap=allowed)["ok"], broken)
+                                        self.assertIn("outside:" + caption, broken["failed"])
+                                    receipts.append({"theme": theme, "width": width, "case": index,
+                                                     "layout": observed, "evaluation": evaluated,
+                                                     "negative": broken})
+                        finally:
+                            page.close()
+            finally:
+                browser.close()
+        self.assertEqual(len(receipts), 20)
+        evidence.parent.mkdir(parents=True, exist_ok=True)
+        evidence.write_text(json.dumps(receipts, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
     def test_comparison_card_native_chart_and_metrics(self):
         """Keep the existing static chart and stats inside a responsive card."""
         staged = Path(os.environ["RENDER_MARKET_SOURCE_ROOT"])
