@@ -27,7 +27,7 @@ embeds the completed HTML. The existing CI workflow runs the isolated integratio
 regression to assemble reports from SHA-verified providers and test-only inputs.
 There is no examples directory, standalone report generator, or demo CLI.
 Do not copy the provider implementations. The existing staging path reads
-[MAKIMONO's pinned provider definition](https://github.com/myon-bioinformatics/MAKIMONO/blob/6080fcf293fc93f5c82db9ca9bf2cdd8cfce50da/makimonolib/render_sources.json),
+[MAKIMONO's pinned provider definition](https://github.com/myon-bioinformatics/MAKIMONO/blob/15503e22d940a666a598ef19f1ca8e2cb005e5f4/makimonolib/render_sources.json),
 checks its Git blob identity before parsing, and verifies the selected source
 files with gh_identity. PSWB owns fixture-only inputs and HTML composition;
 Markdown owns `toon_fence_renderer`, including its transport limits.
@@ -124,8 +124,8 @@ block list, and selected figure providers add their existing kinds:
 | Native mathematics | `math` |
 | PSWB page blocks (`blocks=True`) | `blocks` |
 | PSWB static caption composition | `caption` |
-| ascii_artist | `flow`, `axis`, `checklist`, `diagram`, `grid`, `panel`, `set-relation` |
-| DRAgoWing | `bar`, `stacked-bar`, `series`, `multi-series`, `gif-series`, `needle`, `matrix`, `graph`, `grid-height` |
+| ascii_artist | its `FIGURE_KINDS` (`flow`, `axis`, `tree`, `terminal`, …) |
+| DRAgoWing | its `FIGURE_KINDS` (`bar`, `series`, `matrix`, `graph`, …) |
 | The host's own owners (`kinds=`) | names the host passes, e.g. `ffss` for an FFSS circuit drawn by DRAgoWing |
 
 Write `diagram:` or `bar:` with the corresponding fields indented under that

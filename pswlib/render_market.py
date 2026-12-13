@@ -213,8 +213,7 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
                 return draw
             text_renderers.update({kind: figure(kind) for kind in ascii_artist.FIGURE_KINDS})
         if dragowing is not None:
-            chart_kinds = ("bar", "stacked-bar", "series", "multi-series", "gif-series",
-                           "needle", "matrix", "graph", "grid-height")
+            chart_kinds = tuple(dragowing.FIGURE_KINDS)
             if text_renderers.keys() & set(chart_kinds):
                 raise ValueError("selected providers have conflicting TOON figure names")
             def chart(kind):
