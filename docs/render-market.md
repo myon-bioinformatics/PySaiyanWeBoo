@@ -27,7 +27,7 @@ embeds the completed HTML. The existing CI workflow runs the isolated integratio
 regression to assemble reports from SHA-verified providers and test-only inputs.
 There is no examples directory, standalone report generator, or demo CLI.
 Do not copy the provider implementations. The existing staging path reads
-[MAKIMONO's pinned provider definition](https://github.com/myon-bioinformatics/MAKIMONO/blob/15503e22d940a666a598ef19f1ca8e2cb005e5f4/makimonolib/render_sources.json),
+[MAKIMONO's pinned provider definition](https://github.com/myon-bioinformatics/MAKIMONO/blob/fb23ef47ece1d15206dc86cbe1462428b93d8180/makimonolib/render_sources.json),
 checks its Git blob identity before parsing, and verifies the selected source
 files with gh_identity. PSWB owns fixture-only inputs and HTML composition;
 Markdown owns `toon_fence_renderer`, including its transport limits.
@@ -284,6 +284,23 @@ Python 3.12/3.15 topology evidence includes the chosen margins. These are SVG
 structure checks; the consuming page still needs browser layout verification.
 Review controls compose PSWB's existing `card`, `table`, `checkbox` and
 `ui.js` `copyText`; BrowserTestKit owns measured geometry and overlap policy.
+
+## The same document in a terminal
+
+`render_terminal` is the terminal counterpart of `render_document`: the same
+Markdown source and providers, drawn by Markdown's `markdown_to_terminal`.
+`terminal_fence_renderers` gives each owner's text callback. ascii_artist draws
+its figures as ANSI, or plain text with `color=False`, through `figure_render`
+(the `ascii-figure` fence and the TOON figure names alike). A kind whose owner
+has no text form yet (DRAgoWing charts, page blocks, captions, TOON math)
+returns `None`, so Markdown keeps that fence as readable source. A caller's
+`kinds` callback returns text or `None`.
+
+```python
+text = market.render_terminal(source, markdown=md, toon=toon_format,
+                              ascii_artist=aa, dragowing=dw, width=80)
+print(text)
+```
 
 ## Compare independent graph records
 

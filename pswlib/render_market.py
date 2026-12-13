@@ -234,6 +234,68 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
     return renderers
 
 
+def terminal_fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=None, blocks=True,
+                             kinds=None, color=True, width=80):
+    """Return the terminal counterparts of fence_renderers for markdown_to_terminal.
+
+    The same document and providers as the HTML page: ascii_artist draws its
+    figures as ANSI (or plain text without color) through figure_render, and
+    every other selected kind returns None, so Markdown keeps that fence as
+    readable source until its owner has a text form (DRAgoWing charts, page
+    blocks, captions and TOON math). mathml and dragowing-figure fences are
+    left to Markdown. Optional kinds map further TOON names to the caller's
+    owners; each callback receives the decoded value and returns text or None.
+    """
+    kinds = dict(kinds or {})
+    if kinds and (toon is None or any(not isinstance(name, str) or not name or not callable(callback)
+                                      for name, callback in kinds.items())):
+        raise ValueError("kinds require TOON and named callables")
+    if toon is not None and not callable(getattr(markdown, "toon_fence_renderer", None)):
+        raise TypeError("TOON rendering requires the Markdown toon_fence_renderer provider")
+    target = "ansi" if color else "text"
+    renderers = {}
+    if ascii_artist is not None:
+        renderers["ascii-figure"] = ascii_artist.figure_fence_renderer(target, width=width)
+    if toon is not None:
+        def source(_):
+            return None
+        text_renderers = {"blocks": source} if blocks else {}
+        if ascii_artist is not None:
+            if text_renderers.keys() & set(ascii_artist.FIGURE_KINDS):
+                raise ValueError("selected providers have conflicting TOON figure names")
+            def figure(kind):
+                def draw(body):
+                    record = _ascii_record(kind, json.loads(body), ascii_artist)
+                    return ascii_artist.figure_render(record, target, width=width)
+                return draw
+            text_renderers.update({kind: figure(kind) for kind in ascii_artist.FIGURE_KINDS})
+        if dragowing is not None:
+            chart_kinds = tuple(dragowing.FIGURE_KINDS)
+            if text_renderers.keys() & set(chart_kinds):
+                raise ValueError("selected providers have conflicting TOON figure names")
+            text_renderers.update(dict.fromkeys(chart_kinds, source))
+        value_renderers = {"math": source, "caption": source}
+        if kinds.keys() & (text_renderers.keys() | value_renderers.keys()):
+            raise ValueError("selected providers have conflicting TOON figure names")
+        renderers["toon"] = markdown.toon_fence_renderer(
+            toon,
+            text_renderers=text_renderers,
+            value_renderers=value_renderers | kinds,
+        )
+    return renderers
+
+
+def render_terminal(source, *, markdown, ascii_artist=None, dragowing=None, toon=None, kinds=None,
+                    color=True, width=80):
+    """The terminal counterpart of render_document: the same Markdown source,
+    drawn by Markdown's markdown_to_terminal with terminal_fence_renderers."""
+    renderers = terminal_fence_renderers(
+        markdown=markdown, ascii_artist=ascii_artist, dragowing=dragowing,
+        toon=toon, kinds=kinds, color=color, width=width,
+    )
+    return markdown.markdown_to_terminal(source, color=color, width=width, fence_renderers=renderers)
+
+
 def fragment_css(fragment, *, ascii_artist=None, theme="github-like"):
     """Return host styles for rendered rich blocks, without re-rendering them.
 
