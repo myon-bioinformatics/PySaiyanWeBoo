@@ -27,6 +27,109 @@ def mathml_block_html(source):
     })
 
 
+
+# Static caption composition: one native figure, not a video or text-layout engine.
+_CAPTION_CSS = (
+    ".ui-caption{position:relative;isolation:isolate;display:grid;"
+    "grid-template-columns:minmax(0,1fr);box-sizing:border-box;inline-size:100%;"
+    "max-inline-size:42rem;aspect-ratio:16/9;margin:1rem auto;background:#161616;color:#fff}"
+    ".ui-caption[data-ratio='9:16']{max-inline-size:20rem;aspect-ratio:9/16}"
+    ".ui-caption>img{position:absolute;inset:0;inline-size:100%;block-size:100%;"
+    "object-fit:contain;z-index:-1}"
+    ".ui-caption>figcaption{box-sizing:border-box;grid-area:1/1;align-self:end;"
+    "justify-self:center;text-align:center;min-inline-size:0;max-inline-size:100%;"
+    "margin:0;padding:.35em .65em;font-size:clamp(1rem,3vw,1.75rem);font-weight:700;"
+    "line-height:1.35;white-space:pre-wrap;overflow-wrap:anywhere;color:#fff}"
+    ".ui-caption[data-position=top]>figcaption{align-self:start}"
+    ".ui-caption[data-position=center]>figcaption{align-self:center}"
+    ".ui-caption[data-align=start]>figcaption{justify-self:start;text-align:start}"
+    ".ui-caption[data-align=end]>figcaption{justify-self:end;text-align:end}"
+    ".ui-caption[data-surface=white]>figcaption{background:#fff;color:#111}"
+    ".ui-caption[data-surface=black]>figcaption,.ui-caption[data-surface=band]>figcaption{background:#000}"
+    ".ui-caption[data-surface=band]>figcaption{justify-self:stretch}"
+    ".ui-caption[data-surface=translucent]>figcaption{background:rgb(0 0 0/.75)}"
+    ".ui-caption[data-surface=outline]>figcaption{border:2px solid #fff}"
+    ".ui-caption[data-surface=blue]>figcaption{background:#173c83}"
+    ".ui-caption [data-tone=yellow]{color:#ffe66d}"
+    ".ui-caption [data-tone=red]{color:#ff8080}"
+    ".ui-caption [data-tone=blue]{color:#8ed8ff}"
+    ".ui-caption[data-surface=white] [data-tone=yellow]{color:#725000}"
+    ".ui-caption[data-surface=white] [data-tone=red]{color:#a40000}"
+    ".ui-caption[data-surface=white] [data-tone=blue]{color:#00478b}"
+    ".ui-caption [data-size=large]{font-size:1.3em}"
+    ".ui-caption[data-outline=thin]>figcaption,.ui-caption[data-outline=thick]>figcaption{"
+    "paint-order:stroke fill;-webkit-text-stroke:.075em #000}"
+    ".ui-caption[data-outline=thick]>figcaption{-webkit-text-stroke:.14em #000}"
+)
+
+
+def caption_html(value, *, markdown=None):
+    """Compose one static, accessible caption frame from plain text or styled runs.
+
+    Optional image is the canonical Markdown image syntax (or a path), delegated
+    to that provider's image conversion and URL policy. CSS values are selected
+    by fixed enums; input cannot supply styles, HTML, scripts or a timeline.
+    The aspect ratio is preferred, not a clipping limit for long text.
+    """
+    if type(value) is not dict or value.keys() - {
+        "text", "runs", "image", "ratio", "position", "align", "surface", "outline",
+    } or ("text" in value) == ("runs" in value):
+        raise ValueError("caption requires text or runs and optional frame settings")
+
+    def choice(record, key, default, allowed):
+        result = record.get(key, default)
+        if not isinstance(result, str) or result not in allowed:
+            raise ValueError(f"invalid caption {key}")
+        return result
+
+    def plain(text, limit):
+        if (not isinstance(text, str) or not text.strip() or len(text) > limit
+                or any((ord(c) < 32 and c not in "\n\t") or 0xD800 <= ord(c) <= 0xDFFF
+                       for c in text)):
+            raise ValueError("invalid caption text")
+        return text
+
+    surface = choice(value, "surface", "none",
+                     ("none", "white", "black", "band", "translucent", "outline", "blue"))
+    outline = choice(value, "outline", "thin" if surface in ("none", "outline") else "none",
+                     ("none", "thin", "thick"))
+    attrs = {
+        "class": "ui-caption",
+        "data-ratio": choice(value, "ratio", "16:9", ("16:9", "9:16")),
+        "data-position": choice(value, "position", "bottom", ("top", "center", "bottom")),
+        "data-align": choice(value, "align", "center", ("start", "center", "end")),
+        "data-surface": surface,
+        "data-outline": outline,
+    }
+    runs = [{"text": value["text"]}] if "text" in value else value["runs"]
+    if type(runs) is not list or not 1 <= len(runs) <= 16:
+        raise ValueError("caption requires 1..16 runs")
+    children = []
+    length = 0
+    for run in runs:
+        if type(run) is not dict or run.keys() - {"text", "tone", "size"} or "text" not in run:
+            raise ValueError("caption run requires text and optional tone/size")
+        text = plain(run["text"], 600)
+        length += len(text)
+        if length > 600:
+            raise ValueError("caption text exceeds 600 characters")
+        children.append(tag("span", text, attrs={
+            "data-tone": choice(run, "tone", "normal", ("normal", "yellow", "red", "blue")),
+            "data-size": choice(run, "size", "normal", ("normal", "large")),
+        }))
+    image = ()
+    if "image" in value:
+        source = plain(value["image"], 2048)
+        converter = getattr(markdown, "markdown_image_to_html", None)
+        if not callable(converter):
+            raise ValueError("caption image requires the Markdown image provider")
+        rendered = converter(source)
+        if not isinstance(rendered, str) or not rendered.startswith("<img "):
+            raise ValueError("caption image was refused by Markdown")
+        image = (trusted_html(rendered),)
+    return tag("figure", *image, tag("figcaption", *children), attrs=attrs)
+
+
 def _ascii_record(kind, value, provider):
     """Supply the owner's machine envelope for one explicitly named figure."""
     if type(value) is not dict:
@@ -109,7 +212,8 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
         renderers["toon"] = markdown.toon_fence_renderer(
             toon,
             text_renderers=text_renderers,
-            value_renderers={"math": lambda value: mathml_block_html(formula(value))},
+            value_renderers={"math": lambda value: mathml_block_html(formula(value)),
+                             "caption": lambda value: caption_html(value, markdown=markdown)},
         )
     return renderers
 
@@ -123,6 +227,8 @@ def fragment_css(fragment, *, ascii_artist=None, theme="github-like"):
     """
     import pysaiyanweboo as ui
     css = ui.page_fragment_css(fragment)
+    if 'class="ui-caption"' in fragment:
+        css += _CAPTION_CSS
     if ascii_artist is not None and 'class="ui-flow' in fragment:
         css += ascii_artist.flow_fragment_css(theme=theme)
     if 'class="dragowing-figure"' in fragment:
