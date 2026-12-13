@@ -899,9 +899,11 @@ def observe_static(page):
     assert "true" in relations[2].text() and "false" in relations[3].text()
     assert [(n.attributes["data-diagram-line-source"], n.attributes["data-diagram-line-target"])
             for n in tree.css("figure.ascii-artist-card-diagram [data-diagram-line-source]")] == [
-                ("form", "agent"), ("agent", "decision"), ("report-entry", "report-render")]
+                ("form", "agent"), ("agent", "decision"), ("decision", "invite"), ("decision", "update"),
+                ("report-entry", "report-render")]
     assert [n.attributes["data-diagram-arrow-target"] for n in tree.css(
-        "figure.ascii-artist-card-diagram [data-diagram-arrow-target]")] == ["agent", "decision", "report-render"]
+        "figure.ascii-artist-card-diagram [data-diagram-arrow-target]")] == [
+        "agent", "decision", "invite", "update", "report-render"]
     assert "実行成功や権限を示さない" in diagrams[0].text()
 
     # Check the actual producer order and status, rather than generating
@@ -1344,7 +1346,7 @@ assert len(tree.css('main [data-diagram-node="attempt-1"][data-diagram-tone="dan
 assert "取得順は依存・真偽を意味しない" in main[0].text()
 assert "record-hidden-" not in main[0].text()
 assert len(tree.css("main figure.ascii-artist-card-diagram [data-diagram-edge-style=dashed]")) == 4
-assert len(tree.css("main figure.ascii-artist-card-diagram [data-diagram-arrow-target]")) == 3
+assert len(tree.css("main figure.ascii-artist-card-diagram [data-diagram-arrow-target]")) == 5
 progress = tree.css("main progress")
 assert len(progress) == 1
 assert (progress[0].attributes["value"], progress[0].attributes["max"]) == ("21", "24")
