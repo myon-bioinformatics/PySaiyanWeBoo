@@ -47,6 +47,34 @@ class ToonBoundaryTests(unittest.TestCase):
         callback.assert_called_once_with("source")
         codec.loads.assert_not_called()
 
+    def test_terminal_selection_mirrors_the_page_and_declines_what_has_no_text_form(self):
+        self.assertEqual(market.terminal_fence_renderers(), {})
+        drawn = Mock(return_value="drawn")
+        ascii_artist = SimpleNamespace(figure_fence_renderer=Mock(return_value=drawn), figure_render=Mock(return_value="fig"),
+                                       FIGURE_KINDS=("flow",), FIGURE_SCHEMA="ascii-artist-figure/1")
+        factory = Mock(return_value="toon")
+        markdown = SimpleNamespace(toon_fence_renderer=factory)
+        renderers = market.terminal_fence_renderers(markdown=markdown, toon=object(), ascii_artist=ascii_artist,
+                                                    dragowing=SimpleNamespace(FIGURE_KINDS=("bar",)), color=False, width=40)
+        self.assertEqual(renderers, {"ascii-figure": drawn, "toon": "toon"})
+        ascii_artist.figure_fence_renderer.assert_called_once_with("text", width=40)
+        options = factory.call_args.kwargs
+        self.assertEqual(set(options["text_renderers"]), {"blocks", "flow", "bar"})
+        self.assertIsNone(options["text_renderers"]["bar"]("{}"))
+        self.assertIsNone(options["text_renderers"]["blocks"]("[]"))
+        self.assertEqual(options["text_renderers"]["flow"]("{}"), "fig")
+        ascii_artist.figure_render.assert_called_once_with(
+            {"schema": "ascii-artist-figure/1", "kind": "flow", "data": {}}, "text", width=40)
+        self.assertEqual({name: callback({}) for name, callback in options["value_renderers"].items()},
+                         {"math": None, "caption": None})
+        with self.assertRaisesRegex(TypeError, "Markdown toon_fence_renderer"):
+            market.terminal_fence_renderers(toon=object())
+        with self.assertRaisesRegex(ValueError, "conflicting"):
+            market.terminal_fence_renderers(markdown=markdown, toon=object(), kinds={"math": print})
+        terminal = Mock(return_value="out")
+        self.assertEqual(market.render_terminal("# x", markdown=SimpleNamespace(markdown_to_terminal=terminal)), "out")
+        terminal.assert_called_once_with("# x", color=True, width=80, fence_renderers={})
+
     def test_lightweight_selection_never_imports_the_page_host(self):
         code = r'''
 import sys
@@ -319,6 +347,44 @@ print("three native routes and document-scoped interactive IDs agree")
         result = cli_args.run_cli("-c", code, str(ROOT), str(Path(SOURCES).resolve()),
                                   python_options=("-I", "-S"), cwd=ROOT, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_terminal_draws_the_same_document_with_the_same_owners(self):
+        code = _IMPORTS + r'''
+figure = aa.make_figure("flow", title="入力から表示へ",
+                        sources=[{"title": "TOON", "note": "構造化データ"}],
+                        steps=[{"title": "PSWB", "note": "既存の表示"}])
+chart = {"labels": ["一", "二"], "values": [1.25, 2.5]}
+seen = []
+def run_summary(value):
+    seen.append(value)
+    return "run: " + value["name"]
+source = "\n\n".join((
+    "# 端末とHTML",
+    md.code_block(toon.dumps({"flow": figure["data"]}), "toon"),
+    md.code_block(json.dumps(figure, ensure_ascii=False), "ascii-figure"),
+    md.code_block(toon.dumps({"bar": chart}), "toon"),
+    md.code_block(toon.dumps({"math": {"frac": ["x", 2]}}), "toon"),
+    md.code_block(toon.dumps({"run": {"name": "回路"}}), "toon"),
+))
+options = dict(markdown=md, toon=toon, ascii_artist=aa, dragowing=dw, kinds={"run": run_summary})
+plain = market.render_terminal(source, color=False, width=60, **options)
+drawn = aa.figure_render(figure, "text", width=60)
+assert plain.count(drawn.rstrip("\n").splitlines()[0]) == 2, plain
+assert "┌─ toon" in plain and "│ bar:" in plain and "│ math:" in plain, plain
+assert "run: 回路" in plain and seen == [{"name": "回路"}]
+assert "\x1b[" not in plain
+coloured = market.render_terminal(source, color=True, width=60, **options)
+assert "\x1b[" in coloured and aa.figure_render(figure, "ansi", width=60).splitlines()[0] in coloured
+# The page takes the same source with the HTML callbacks of the same owners.
+page = market.render_document(source, **{**options, "kinds": {"run": lambda value: "<p>run</p>"}})
+assert page.count('class="ui-flow') >= 2 and 'class="dragowing-figure"' in page and "<mfrac>" in page
+print("terminal and page")
+'''
+        compile(code, "<render-market-terminal>", "exec")
+        result = cli_args.run_cli("-c", code, str(ROOT), str(Path(SOURCES).resolve()),
+                                  python_options=("-I", "-S"), cwd=ROOT, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "terminal and page")
 
     def test_strict_syntax_schemas_and_text_escaping(self):
         code = _IMPORTS + r'''

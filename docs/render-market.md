@@ -285,6 +285,23 @@ structure checks; the consuming page still needs browser layout verification.
 Review controls compose PSWB's existing `card`, `table`, `checkbox` and
 `ui.js` `copyText`; BrowserTestKit owns measured geometry and overlap policy.
 
+## The same document in a terminal
+
+`render_terminal` is the terminal counterpart of `render_document`: the same
+Markdown source and providers, drawn by Markdown's `markdown_to_terminal`.
+`terminal_fence_renderers` gives each owner's text callback. ascii_artist draws
+its figures as ANSI, or plain text with `color=False`, through `figure_render`
+(the `ascii-figure` fence and the TOON figure names alike). A kind whose owner
+has no text form yet (DRAgoWing charts, page blocks, captions, TOON math)
+returns `None`, so Markdown keeps that fence as readable source. A caller's
+`kinds` callback returns text or `None`.
+
+```python
+text = market.render_terminal(source, markdown=md, toon=toon_format,
+                              ascii_artist=aa, dragowing=dw, width=80)
+print(text)
+```
+
 ## Compare independent graph records
 
 The optional `cards=[(title, markdown_source), ...]` argument to
