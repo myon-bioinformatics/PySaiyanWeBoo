@@ -33,8 +33,8 @@ def _run(argv: list[str], *, cwd: Path | None = None, env: dict[str, str] | None
 # The scroll owns reusable renderer/provider source definitions. The host
 # owns the fixture-only sources used by its integration tests.
 RENDER_SOURCE_DEFINITION = (
-    "myon-bioinformatics/MAKIMONO", "6080fcf293fc93f5c82db9ca9bf2cdd8cfce50da",
-    "makimonolib/render_sources.json", "9f709c400e6c5d34280d023e3ef82ce1be913980",
+    "myon-bioinformatics/MAKIMONO", "1aa42b0e21321dbeb6cca9d4b2956ba884839fac",
+    "makimonolib/render_sources.json", "232d803b98d8b16763beb3bf8d79d21b619d9c0b",
 )
 
 RENDER_MARKET_FIXTURE_PINS = (
