@@ -37,7 +37,9 @@ class ToonBoundaryTests(unittest.TestCase):
         self.assertEqual(factory.call_args.args, (codec,))
         options = factory.call_args.kwargs
         self.assertEqual(options["text_renderers"], {"blocks": renderers["pswb-blocks"]})
-        self.assertEqual(set(options["value_renderers"]), {"math"})
+        self.assertEqual(set(options["value_renderers"]), {"math", "caption"})
+        self.assertEqual(options["value_renderers"]["caption"]({"text": "字幕"}),
+                         market.caption_html({"text": "字幕"}))
         self.assertEqual(options["value_renderers"]["math"]({"frac": ["x", 2]}),
                          market.mathml_block_html(m.math(m.mfrac("x", 2))))
         self.assertIn("<p>from Markdown</p>",
@@ -53,6 +55,17 @@ sys.path.insert(0, sys.argv[1])
 from pswlib import render_market as market
 assert set(market.fence_renderers(blocks=False)) == {"mathml"}
 assert "<mfrac>" in market.mathml_block_html(market.formula({"frac": ["x", 2]}))
+from types import SimpleNamespace
+def dispatch(codec, *, text_renderers, value_renderers):
+    assert not text_renderers
+    return value_renderers["caption"]
+live = market.fence_renderers(
+    markdown=SimpleNamespace(toon_fence_renderer=dispatch), toon=object(), blocks=False)
+assert set(live) == {"mathml", "toon"}
+assert live["toon"]({"text": "字幕", "surface": "band"}) == market.caption_html(
+    {"text": "字幕", "surface": "band"})
+assert ".ui-caption" in market.caption_css()
+
 assert "pysaiyanweboo" not in sys.modules
 assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
 '''
