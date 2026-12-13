@@ -37,7 +37,7 @@ class ToonBoundaryTests(unittest.TestCase):
         self.assertEqual(factory.call_args.args, (codec,))
         options = factory.call_args.kwargs
         self.assertEqual(options["text_renderers"], {"blocks": renderers["pswb-blocks"]})
-        self.assertEqual(set(options["value_renderers"]), {"math", "caption", "terminal"})
+        self.assertEqual(set(options["value_renderers"]), {"math", "caption"})
         self.assertEqual(options["value_renderers"]["caption"]({"text": "字幕"}),
                          market.caption_html({"text": "字幕"}))
         self.assertEqual(options["value_renderers"]["math"]({"frac": ["x", 2]}),
@@ -98,10 +98,10 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
         renderers = market.fence_renderers(markdown=markdown, toon=object(), blocks=False,
                                            kinds={"ffss": simulation})
         values = factory.call_args.kwargs["value_renderers"]
-        self.assertEqual(set(values), {"math", "caption", "terminal", "ffss"})
+        self.assertEqual(set(values), {"math", "caption", "ffss"})
         self.assertIs(values["ffss"], simulation)
         self.assertIs(renderers["toon"], callback)
-        for bad in ({"math": simulation}, {"caption": simulation}, {"terminal": simulation}, {"": simulation}, {"ffss": "not callable"}):
+        for bad in ({"math": simulation}, {"caption": simulation}, {"": simulation}, {"ffss": "not callable"}):
             with self.assertRaises(ValueError, msg=bad):
                 market.fence_renderers(markdown=markdown, toon=object(), blocks=False, kinds=bad)
         with self.assertRaisesRegex(ValueError, "kinds require TOON"):

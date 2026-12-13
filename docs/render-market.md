@@ -124,7 +124,6 @@ block list, and selected figure providers add their existing kinds:
 | Native mathematics | `math` |
 | PSWB page blocks (`blocks=True`) | `blocks` |
 | PSWB static caption composition | `caption` |
-| PSWB rich terminal (screens stepped by hand) | `terminal` |
 | ascii_artist | `flow`, `axis`, `checklist`, `diagram`, `grid`, `panel`, `set-relation` |
 | DRAgoWing | `bar`, `stacked-bar`, `series`, `multi-series`, `gif-series`, `needle`, `matrix`, `graph`, `grid-height` |
 | The host's own owners (`kinds=`) | names the host passes, e.g. `ffss` for an FFSS circuit drawn by DRAgoWing |
@@ -197,37 +196,6 @@ rendered fragment contains a caption. A host accepting live edits can preload
 `market.caption_css()` independently, including with `blocks=False`, so
 newly typed captions receive the existing CSS even if none was in its initial
 document. This does not import the full PSWB host to decode a caption.
-
-### Rich terminal (screens stepped by hand)
-
-`terminal` shows text screens in a dark terminal frame, one screen at a time.
-Any document can use it, e.g. to follow how quantities move from moment to
-moment. Each screen has a label; readers press a label, or use the arrow keys,
-to step through the screens. It is built from native radio buttons and
-`:checked` only, so it has no script, no timeline and no autoplay, and the
-static rules of hosts that forbid animation still hold.
-
-````markdown
-```toon
-terminal:
-  title: 水位の動き
-  frames[2]:
-    - label: ⏱️ 0
-      lines[2]: 🟦🟦🟦🟦 100,⬜⬜⬜⬜ 0
-    - label: ⏱️ 5
-      lines[2]: 🟦🟦⬜⬜ 50,🟦🟦⬜⬜ 50
-```
-````
-
-Give an optional `title` (up to 120 characters) and 1–64 `frames`, each with a
-distinct non-empty `label` (up to 40 characters) and up to 200 `lines` of up to
-400 characters. Text is escaped; control characters other than tab are refused.
-The radio group name is derived from the value, so a build and a preview of the
-same value draw the same HTML. `render_document` and `fragment_css` include the
-terminal CSS when the fragment contains a terminal; a live editor can preload
-`market.terminal_css()`. An owner that computes the screens (for example FFSS
-for a fluid circuit) returns this value as plain data; RenderMarket only lays
-it out.
 
 BlueProbe checks emitted caption text, placement attributes and escaping.
 BrowserTestKit checks the real layout at 320/1280 px in both existing themes,
