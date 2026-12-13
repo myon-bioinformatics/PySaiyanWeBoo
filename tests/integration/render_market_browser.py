@@ -237,6 +237,28 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                                     local_scroll=state)
                                             same_frame_mutations.append({"mutation": name, "allow_overlap": policy})
                                     self.assertEqual(len(same_frame_mutations), 4)
+                                auxiliary_mutations = []
+                                if width == 320:
+                                    # Reuse the native outside event and keep the original receipt.
+                                    for field in ("occlusions", "shifts", "unmatched"):
+                                        self.assertIn(field, layout)
+                                        self.assertIn(field, event)
+                                        without_global = {k: v for k, v in layout.items() if k != field}
+                                        without_event = {**layout, "events": [
+                                            {k: v for k, v in e.items() if k != field} if e is event else e
+                                            for e in layout["events"]]}
+                                        for policy in (False, True):
+                                            for scope, altered in (("global", without_global),
+                                                                   ("event", without_event)):
+                                                with self.assertRaisesRegex(
+                                                    ValueError, f"inconsistent layout checkpoint {field} evidence"
+                                                ):
+                                                    evaluate_layout_checkpoint(
+                                                        altered, allow_overlap=policy, within=within,
+                                                        local_scroll=state)
+                                                auxiliary_mutations.append(
+                                                    {"field": field, "scope": scope, "allow_overlap": policy})
+                                    self.assertEqual(len(auxiliary_mutations), 12)
                                 self.assertEqual(json.dumps([layout, state], sort_keys=True), snapshot)
                                 hidden_scroll = None
                                 if width == 320:
@@ -292,6 +314,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                               "layout_verdict": layout_verdict,
                                               "invalid_scroll_bounds": {"bounds": bounds, "rejected_policies": [False, True]},
                                               "same_frame_mutations": same_frame_mutations,
+                                              "auxiliary_mutations": auxiliary_mutations,
                                               "overlap": overlap, "clipped": clipped,
                                               "hidden_scroll": hidden_scroll, "restored": restored,
                                               "restored_layout": restored_layout,
