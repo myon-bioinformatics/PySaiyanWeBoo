@@ -81,7 +81,7 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
     def test_conflicting_provider_names_are_rejected_before_dispatch(self):
         markdown = SimpleNamespace(toon_fence_renderer=Mock())
         ascii_artist = SimpleNamespace(FIGURE_KINDS=("bar",), figure_fence_html=Mock())
-        dragowing = SimpleNamespace(figure_fence_html=Mock())
+        dragowing = SimpleNamespace(FIGURE_KINDS=("bar", "graph"), figure_fence_html=Mock())
         with self.assertRaisesRegex(ValueError, "conflicting TOON figure names"):
             market.fence_renderers(markdown=markdown, toon=object(),
                                    ascii_artist=ascii_artist, dragowing=dragowing)
@@ -106,7 +106,7 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
                 market.fence_renderers(markdown=markdown, toon=object(), blocks=False, kinds=bad)
         with self.assertRaisesRegex(ValueError, "kinds require TOON"):
             market.fence_renderers(kinds={"ffss": simulation})
-        dragowing = SimpleNamespace(figure_fence_html=Mock())
+        dragowing = SimpleNamespace(FIGURE_KINDS=("bar", "graph"), figure_fence_html=Mock())
         with self.assertRaisesRegex(ValueError, "conflicting TOON figure names"):
             market.fence_renderers(markdown=markdown, toon=object(), blocks=False,
                                    dragowing=dragowing, kinds={"graph": simulation})
