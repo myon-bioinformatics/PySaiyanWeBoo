@@ -63,6 +63,11 @@ _CAPTION_CSS = (
 )
 
 
+def caption_css():
+    """Native caption rules; a live editor may preload them before new fences exist."""
+    return _CAPTION_CSS
+
+
 def caption_html(value, *, markdown=None):
     """Compose one static, accessible caption frame from plain text or styled runs.
 
@@ -228,7 +233,7 @@ def fragment_css(fragment, *, ascii_artist=None, theme="github-like"):
     import pysaiyanweboo as ui
     css = ui.page_fragment_css(fragment)
     if 'class="ui-caption"' in fragment:
-        css += _CAPTION_CSS
+        css += caption_css()
     if ascii_artist is not None and 'class="ui-flow' in fragment:
         css += ascii_artist.flow_fragment_css(theme=theme)
     if 'class="dragowing-figure"' in fragment:
