@@ -14,6 +14,73 @@ SOURCES = os.environ.get("RENDER_MARKET_SOURCE_ROOT")
 
 @unittest.skipUnless(SOURCES, "explicit RenderMarket source fixture not staged")
 class RenderMarketIntegrationTests(unittest.TestCase):
+    def test_toon_caption_static_semantics_with_blueprobe(self):
+        code = r'''
+import sys
+from pathlib import Path
+root, staged = map(Path, sys.argv[1:])
+sys.path[:0] = [str(root), str(staged / "markdown"), str(staged / "BlueProbe"),
+                str(staged / "toon-format/toon-python/src")]
+import markdown as md
+import toon_format
+from blueprobe import HtmlTree
+from pswlib import render_market as market
+
+specs = [
+    {"text": "背景を選ばず読む"},
+    {"runs": [{"text": "ここだけ", "tone": "yellow"}], "outline": "thick"},
+    {"text": "やさしく見せる", "surface": "white"},
+    {"text": "映画風", "surface": "band"},
+    {"text": "映像を隠さない", "surface": "translucent"},
+    {"runs": [{"text": "編集は "}, {"text": "5分", "tone": "yellow"}]},
+    {"runs": [{"text": "月額 "}, {"text": "1,980円", "tone": "red"}]},
+    {"runs": [{"text": "ここが\n"}, {"text": "重要", "size": "large"}]},
+    {"runs": [{"text": "音量には "}, {"text": "注意", "tone": "blue"}]},
+    {"text": "顔を避けた上部", "position": "top", "align": "start"},
+    {"text": "章の始まり", "surface": "blue", "position": "center"},
+    {"text": "枠線だけ", "surface": "outline"},
+    {"text": "縦画面\n大きな文字", "ratio": "9:16"},
+    {"text": "<script>悪意のある文字</script>", "image": "![背景](frame.png)"},
+]
+source = "\n\n".join(md.code_block(toon_format.dumps({"caption": spec}), "toon")
+                      for spec in specs)
+doc = market.render_document(source, markdown=md, toon=toon_format)
+tree = HtmlTree(doc)
+frames = tree.css("main figure.ui-caption")
+assert len(frames) == len(specs), len(frames)
+captions = tree.css("main figure.ui-caption > figcaption")
+assert len(captions) == len(specs)
+for i, spec in enumerate(specs):
+    runs = spec.get("runs", [{"text": spec.get("text")}])
+    assert captions[i].text().strip() == "".join(run["text"] for run in runs).strip()
+    assert frames[i].attributes["data-ratio"] == spec.get("ratio", "16:9")
+    assert frames[i].attributes["data-surface"] == spec.get("surface", "none")
+    assert frames[i].attributes["data-position"] == spec.get("position", "bottom")
+    assert frames[i].attributes["data-align"] == spec.get("align", "center")
+image, = tree.css("main figure.ui-caption > img")
+assert image.attributes["src"] == "frame.png" and image.attributes["alt"] == "背景"
+assert not tree.css("script") and not tree.css("[onerror]")
+assert len(tree.css("main .ui-caption span[data-tone=yellow]")) == 2
+assert len(tree.css("main .ui-caption span[data-tone=red]")) == 1
+assert len(tree.css("main .ui-caption span[data-tone=blue]")) == 1
+assert len(tree.css("main .ui-caption span[data-size=large]")) == 1
+# The same named input must remain available in the lightweight editor mode.
+live = market.fence_renderers(markdown=md, toon=toon_format, blocks=False)
+assert "pswb-blocks" not in live
+assert live["toon"](toon_format.dumps({"caption": specs[0]})) == market.caption_html(specs[0])
+for image in ("javascript:alert(1)", "![x](javascript:evil)", "data:text/html,bad"):
+    try:
+        market.caption_html({"text": "caption", "image": image}, markdown=md)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("unsafe image accepted")
+'''
+        compile(code, "<toon-caption-static>", "exec")
+        result = cli_args.run_cli("-c", code, str(ROOT), str(Path(SOURCES).resolve()),
+                                  python_options=("-I", "-S"), cwd=ROOT, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_canonical_heatmap_converter_and_editor_boundary(self):
         code = r'''
 import copy, json, sys
