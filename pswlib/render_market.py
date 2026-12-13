@@ -9,7 +9,7 @@ import json
 from itertools import count
 
 from .html import tag, trusted_html
-from .mathml import formula, mathml_fence_html
+from .mathml import formula, mathml_fence_html, mathml_text
 
 def mathml_block_html(source):
     """Wrap validated native MathML in a focusable, locally scrolling block.
@@ -135,6 +135,46 @@ def caption_html(value, *, markdown=None):
     return tag("figure", *image, tag("figcaption", *children), attrs=attrs)
 
 
+def caption_text(value, *, markdown=None, color=True, width=80):
+    """🖥️ The same caption as terminal text: checked by caption_html first.
+
+    Runs keep their order; with color, a tone is an ANSI color and large is
+    bold. The frame's alignment places the text within width; an image is
+    named by its Markdown source, above the text unless the caption is on top.
+    """
+    import unicodedata
+    caption_html(value, markdown=markdown)
+    runs = [{"text": value["text"]}] if "text" in value else value["runs"]
+    tones = {"yellow": "33", "red": "31", "blue": "34"}
+    lines, current = [], []
+    for run in runs:
+        style = ";".join(code for code in (
+            "1" if run.get("size") == "large" else "", tones.get(run.get("tone"), "")) if code)
+        for index, piece in enumerate(run["text"].split("\n")):
+            if index:
+                lines.append(current)
+                current = []
+            if piece:
+                current.append((piece, style))
+    lines.append(current)
+
+    def cells(text):
+        return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in text)
+
+    align = value.get("align", "center")
+    out = []
+    for parts in lines:
+        visible = "".join(text for text, _ in parts)
+        gap = max(0, width - cells(visible))
+        left = 0 if align == "start" else gap if align == "end" else gap // 2
+        shown = "".join(f"\x1b[{style}m{text}\x1b[0m" if color and style else text for text, style in parts)
+        out.append((" " * left + shown).rstrip())
+    image = [f"🖼️ {value['image']}"] if "image" in value else []
+    head = [f"🎬 {value.get('ratio', '16:9')}"]
+    body = out + image if value.get("position") == "top" else image + out
+    return "\n".join(head + body) + "\n"
+
+
 def _ascii_record(kind, value, provider):
     """Supply the owner's machine envelope for one explicitly named figure."""
     if type(value) is not dict:
@@ -238,13 +278,14 @@ def terminal_fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None
                              kinds=None, color=True, width=80):
     """Return the terminal counterparts of fence_renderers for markdown_to_terminal.
 
-    The same document and providers as the HTML page: ascii_artist draws its
-    figures as ANSI (or plain text without color) through figure_render, and
-    every other selected kind returns None, so Markdown keeps that fence as
-    readable source until its owner has a text form (DRAgoWing charts, page
-    blocks, captions and TOON math). mathml and dragowing-figure fences are
-    left to Markdown. Optional kinds map further TOON names to the caller's
-    owners; each callback receives the decoded value and returns text or None.
+    The same document and providers as the HTML page, each drawn by its owner:
+    ascii_artist figures as ANSI (or plain text without color) through
+    figure_render, DRAgoWing charts through figure_fence_text, page blocks
+    through page_fence_text, captions through caption_text and math through
+    Ironmate's mathml_text (vendored here). A DRAgoWing without
+    figure_fence_text keeps its charts as source (the callback returns None).
+    Optional kinds map further TOON names to the caller's owners; each
+    callback receives the decoded value and returns text or None.
     """
     kinds = dict(kinds or {})
     if kinds and (toon is None or any(not isinstance(name, str) or not name or not callable(callback)
@@ -253,13 +294,24 @@ def terminal_fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None
     if toon is not None and not callable(getattr(markdown, "toon_fence_renderer", None)):
         raise TypeError("TOON rendering requires the Markdown toon_fence_renderer provider")
     target = "ansi" if color else "text"
-    renderers = {}
+    renderers = {"mathml": mathml_text}
+    if blocks:
+        import pysaiyanweboo as ui
+
+        def page(body):
+            return ui.page_fence_text(body, width=width)
+        renderers["pswb-blocks"] = page
     if ascii_artist is not None:
         renderers["ascii-figure"] = ascii_artist.figure_fence_renderer(target, width=width)
+    charts = None
+    if dragowing is not None and callable(getattr(dragowing, "figure_fence_text", None)):
+        def charts(body):
+            return dragowing.figure_fence_text(body, width=width)
+        renderers["dragowing-figure"] = charts
     if toon is not None:
         def source(_):
             return None
-        text_renderers = {"blocks": source} if blocks else {}
+        text_renderers = {"blocks": renderers["pswb-blocks"]} if blocks else {}
         if ascii_artist is not None:
             if text_renderers.keys() & set(ascii_artist.FIGURE_KINDS):
                 raise ValueError("selected providers have conflicting TOON figure names")
@@ -273,8 +325,16 @@ def terminal_fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None
             chart_kinds = tuple(dragowing.FIGURE_KINDS)
             if text_renderers.keys() & set(chart_kinds):
                 raise ValueError("selected providers have conflicting TOON figure names")
-            text_renderers.update(dict.fromkeys(chart_kinds, source))
-        value_renderers = {"math": source, "caption": source}
+            def chart(kind):
+                def draw(body):
+                    return charts(json.dumps({"kind": kind, "args": json.loads(body)},
+                                             ensure_ascii=False, allow_nan=False))
+                return draw
+            text_renderers.update({kind: chart(kind) if charts else source for kind in chart_kinds})
+        value_renderers = {
+            "math": lambda value: mathml_text(formula(value)),
+            "caption": lambda value: caption_text(value, markdown=markdown, color=color, width=width),
+        }
         if kinds.keys() & (text_renderers.keys() | value_renderers.keys()):
             raise ValueError("selected providers have conflicting TOON figure names")
         renderers["toon"] = markdown.toon_fence_renderer(

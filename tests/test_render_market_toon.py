@@ -47,33 +47,55 @@ class ToonBoundaryTests(unittest.TestCase):
         callback.assert_called_once_with("source")
         codec.loads.assert_not_called()
 
-    def test_terminal_selection_mirrors_the_page_and_declines_what_has_no_text_form(self):
-        self.assertEqual(market.terminal_fence_renderers(), {})
+    def test_terminal_selection_mirrors_the_page_with_each_owners_text_form(self):
+        import pysaiyanweboo as ui
+        bare = market.terminal_fence_renderers(width=40)
+        self.assertEqual(set(bare), {"mathml", "pswb-blocks"})
+        self.assertIs(bare["mathml"], market.mathml_text)
+        blocks = '[{"type": "heading", "text": "見出し"}]'
+        self.assertEqual(bare["pswb-blocks"](blocks), ui.page_fence_text(blocks, width=40))
+        self.assertEqual(set(market.terminal_fence_renderers(blocks=False)), {"mathml"})
         drawn = Mock(return_value="drawn")
         ascii_artist = SimpleNamespace(figure_fence_renderer=Mock(return_value=drawn), figure_render=Mock(return_value="fig"),
                                        FIGURE_KINDS=("flow",), FIGURE_SCHEMA="ascii-artist-figure/1")
         factory = Mock(return_value="toon")
         markdown = SimpleNamespace(toon_fence_renderer=factory)
+        charts = SimpleNamespace(FIGURE_KINDS=("bar",), figure_fence_text=Mock(return_value="chart"))
         renderers = market.terminal_fence_renderers(markdown=markdown, toon=object(), ascii_artist=ascii_artist,
-                                                    dragowing=SimpleNamespace(FIGURE_KINDS=("bar",)), color=False, width=40)
-        self.assertEqual(renderers, {"ascii-figure": drawn, "toon": "toon"})
+                                                    dragowing=charts, color=False, width=40)
+        self.assertEqual(set(renderers), {"mathml", "pswb-blocks", "ascii-figure", "dragowing-figure", "toon"})
         ascii_artist.figure_fence_renderer.assert_called_once_with("text", width=40)
         options = factory.call_args.kwargs
         self.assertEqual(set(options["text_renderers"]), {"blocks", "flow", "bar"})
-        self.assertIsNone(options["text_renderers"]["bar"]("{}"))
-        self.assertIsNone(options["text_renderers"]["blocks"]("[]"))
+        self.assertEqual(options["text_renderers"]["bar"]('{"labels": ["a"]}'), "chart")
+        charts.figure_fence_text.assert_called_once_with('{"kind": "bar", "args": {"labels": ["a"]}}', width=40)
+        self.assertEqual(options["text_renderers"]["blocks"](blocks), ui.page_fence_text(blocks, width=40))
         self.assertEqual(options["text_renderers"]["flow"]("{}"), "fig")
         ascii_artist.figure_render.assert_called_once_with(
             {"schema": "ascii-artist-figure/1", "kind": "flow", "data": {}}, "text", width=40)
-        self.assertEqual({name: callback({}) for name, callback in options["value_renderers"].items()},
-                         {"math": None, "caption": None})
+        values = options["value_renderers"]
+        self.assertEqual(values["math"]({"frac": [{"sub": ["x", 1]}, 2]}), "x₁/2")
+        self.assertEqual(values["caption"]({"text": "字幕", "align": "start"}), "🎬 16:9\n字幕\n")
+        # A DRAgoWing without a text form keeps its charts as source.
+        market.terminal_fence_renderers(markdown=markdown, toon=object(), dragowing=SimpleNamespace(FIGURE_KINDS=("bar",)))
+        self.assertIsNone(factory.call_args.kwargs["text_renderers"]["bar"]("{}"))
         with self.assertRaisesRegex(TypeError, "Markdown toon_fence_renderer"):
             market.terminal_fence_renderers(toon=object())
         with self.assertRaisesRegex(ValueError, "conflicting"):
             market.terminal_fence_renderers(markdown=markdown, toon=object(), kinds={"math": print})
         terminal = Mock(return_value="out")
         self.assertEqual(market.render_terminal("# x", markdown=SimpleNamespace(markdown_to_terminal=terminal)), "out")
-        terminal.assert_called_once_with("# x", color=True, width=80, fence_renderers={})
+        self.assertEqual(set(terminal.call_args.kwargs["fence_renderers"]), {"mathml", "pswb-blocks"})
+
+    def test_caption_text_keeps_runs_alignment_and_the_page_checks(self):
+        value = {"runs": [{"text": "注意", "tone": "red", "size": "large"}, {"text": " 本文\n二行目"}], "align": "end"}
+        self.assertEqual(market.caption_text(value, color=False, width=12),
+                         "🎬 16:9\n   注意 本文\n      二行目\n")
+        self.assertIn("\x1b[1;31m注意\x1b[0m", market.caption_text(value, width=12))
+        with self.assertRaisesRegex(ValueError, "caption"):
+            market.caption_text({"text": "x", "surface": "neon"})
+        with self.assertRaisesRegex(ValueError, "image requires"):
+            market.caption_text({"text": "x", "image": "a.png"})
 
     def test_lightweight_selection_never_imports_the_page_host(self):
         code = r'''
@@ -365,12 +387,17 @@ source = "\n\n".join((
     md.code_block(toon.dumps({"bar": chart}), "toon"),
     md.code_block(toon.dumps({"math": {"frac": ["x", 2]}}), "toon"),
     md.code_block(toon.dumps({"run": {"name": "回路"}}), "toon"),
+    md.code_block(toon.dumps({"blocks": [{"type": "kv", "rows": [["担当", "myon"]]}]}), "toon"),
+    md.code_block(toon.dumps({"caption": {"text": "字幕の一行"}}), "toon"),
+    dw.figure_markdown("needle", value=3, lo=0, hi=10, unit="℃"),
 ))
 options = dict(markdown=md, toon=toon, ascii_artist=aa, dragowing=dw, kinds={"run": run_summary})
 plain = market.render_terminal(source, color=False, width=60, **options)
 drawn = aa.figure_render(figure, "text", width=60)
 assert plain.count(drawn.rstrip("\n").splitlines()[0]) == 2, plain
-assert "┌─ toon" in plain and "│ bar:" in plain and "│ math:" in plain, plain
+assert "┌─ toon" not in plain and "dragowing-figure" not in plain, plain
+assert dw.figure_fence_text(json.dumps({"kind": "bar", "args": chart}), width=60) in plain
+assert "x/2" in plain and "担当  myon" in plain and "字幕の一行" in plain and "3℃" in plain, plain
 assert "run: 回路" in plain and seen == [{"name": "回路"}]
 assert "\x1b[" not in plain
 coloured = market.render_terminal(source, color=True, width=60, **options)

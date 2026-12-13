@@ -325,5 +325,35 @@ console.log(JSON.stringify(actual));
             ui.page_fence_html(json.dumps([{"type": "params", "unknown": 1}]))
 
 
+class PageTextTests(unittest.TestCase):
+    """🖥️ The same pswb-blocks fence as terminal text, checked by page_fence_html first."""
+
+    def test_static_blocks_read_as_plain_text(self):
+        blocks = [
+            {"type": "heading", "text": "記録", "level": 1},
+            {"type": "card", "title": "カード", "blocks": [{"type": "kv", "rows": [["担当", "myon"], ["件数", 3]]}]},
+            {"type": "table", "headers": ["名前", "値"], "rows": [["α", 1]]},
+            {"type": "links", "items": [{"label": "GitHub", "href": "https://github.com/"}]},
+            {"type": "badges", "items": ["新", {"text": "CI", "status": "pass"}]},
+            {"type": "progress", "id": "p1", "label": "進み", "value": 3, "maximum": 10},
+            {"type": "details", "summary": "詳しく", "blocks": [{"type": "output", "text": "ok"}]},
+            {"type": "revision", "old": "1.0", "new": "1.1"},
+        ]
+        text = ui.page_fence_text(json.dumps(blocks, ensure_ascii=False), width=40)
+        for expected in ("記録\n════", "┌─ カード ", "│ 担当  myon", "│ 名前 │ 値 │", "│ α    │ 1  │",
+                         "🔗 GitHub <https://github.com/>", "[新] ✅ [CI]", "進み ▕██████░░░░░░░░░░░░░░▏ 3 / 10",
+                         "▾ 詳しく\n    ok", "✏️ 旧: 1.0 → 新: 1.1"):
+            self.assertIn(expected, text)
+        self.assertNotIn("<", text.replace("<https://github.com/>", ""))
+        self.assertNotIn("\x1b", text)
+
+    def test_the_page_checks_come_first(self):
+        for bad in ('[{"type": "raw_html", "text": "x"}]', '[{"type": "runbook"}]', "{", '[{"type": "text"}]'):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                ui.page_fence_text(bad)
+        with self.assertRaises(ValueError):
+            ui.page_fence_text("[]", width=8)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -27,7 +27,7 @@ embeds the completed HTML. The existing CI workflow runs the isolated integratio
 regression to assemble reports from SHA-verified providers and test-only inputs.
 There is no examples directory, standalone report generator, or demo CLI.
 Do not copy the provider implementations. The existing staging path reads
-[MAKIMONO's pinned provider definition](https://github.com/myon-bioinformatics/MAKIMONO/blob/fb23ef47ece1d15206dc86cbe1462428b93d8180/makimonolib/render_sources.json),
+[MAKIMONO's pinned provider definition](https://github.com/myon-bioinformatics/MAKIMONO/blob/fa8dbedcdefd468a2ea706bfecf988083a8b91c8/makimonolib/render_sources.json),
 checks its Git blob identity before parsing, and verifies the selected source
 files with gh_identity. PSWB owns fixture-only inputs and HTML composition;
 Markdown owns `toon_fence_renderer`, including its transport limits.
@@ -291,10 +291,15 @@ Review controls compose PSWB's existing `card`, `table`, `checkbox` and
 Markdown source and providers, drawn by Markdown's `markdown_to_terminal`.
 `terminal_fence_renderers` gives each owner's text callback. ascii_artist draws
 its figures as ANSI, or plain text with `color=False`, through `figure_render`
-(the `ascii-figure` fence and the TOON figure names alike). A kind whose owner
-has no text form yet (DRAgoWing charts, page blocks, captions, TOON math)
-returns `None`, so Markdown keeps that fence as readable source. A caller's
-`kinds` callback returns text or `None`.
+(the `ascii-figure` fence and the TOON figure names alike). DRAgoWing draws its
+charts with `figure_fence_text` (█ bars, ▁▂▃ series, shaded grids, edge lists),
+PSWB draws page blocks with `ui.page_fence_text` (boxes, ruled tables, ▕██░░▏
+progress) and captions with `caption_text` (tone colors only with `color=True`),
+and math reads as one line through Ironmate's `mathml_text` (`x₁/2`, `E = mc²`),
+for the `mathml` fence and TOON `math` alike. Each text form is checked by the
+same function as its HTML form first. A DRAgoWing without `figure_fence_text`
+keeps its charts as source (`None`). A caller's `kinds` callback returns text
+or `None`.
 
 ```python
 text = market.render_terminal(source, markdown=md, toon=toon_format,
