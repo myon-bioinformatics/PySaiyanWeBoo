@@ -2965,6 +2965,117 @@ def page_fence_html(source: str) -> str:
     return page_fragment(blocks)
 
 
+def page_fence_text(source: str, *, width: int = 80) -> str:
+    """🖥️ The same ``pswb-blocks`` fence as plain terminal text (no color, no script).
+
+    The fence is checked by page_fence_html first, so the same blocks, fields and
+    limits are accepted. Headings are underlined, cards and sections are boxes,
+    tables are ruled, links show their address, progress is a ▕██░░▏ bar and
+    disclosure, tabs and revisions are all shown open. Not a second page engine.
+    """
+    import unicodedata
+    if type(width) is not int or width < 24:
+        raise ValueError("page text width must be an integer >= 24")
+    page_fence_html(source)
+    blocks = json.loads(source)
+
+    def cells(text):
+        return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in text)
+
+    def pad(text, size):
+        return text + " " * max(0, size - cells(text))
+
+    def show(value):
+        return "" if value is None else str(value)
+
+    def boxed(title, inner, room):
+        top = f"┌─ {title} " if title else "┌"
+        lines = [top + "─" * max(1, room - cells(top) - 1) + "┐"]
+        lines += [f"│ {line}" for line in inner]
+        return lines + ["└" + "─" * (room - 2) + "┘"]
+
+    def draw(block, room):
+        kind = block["type"]
+        if kind == "heading":
+            text = block["text"]
+            level = block.get("level", 2)
+            if level <= 2:
+                return [text, ("═" if level == 1 else "─") * min(room, cells(text))]
+            return ["▸ " + text]
+        if kind == "text":
+            return "\n\n".join(block["text"].split("\n\n")).split("\n")
+        if kind == "output":
+            return ["  " + line for line in block.get("text", "").split("\n")]
+        if kind == "table":
+            headers = [show(h) for h in block["headers"]]
+            rows = [[show(c) for c in row] for row in block["rows"]]
+            count = max([len(headers)] + [len(r) for r in rows])
+            widths = [max([cells(r[i]) if i < len(r) else 0 for r in [headers] + rows] + [1]) for i in range(count)]
+
+            def line(row):
+                return "│ " + " │ ".join(pad(row[i] if i < len(row) else "", w) for i, w in enumerate(widths)) + " │"
+            rule = lambda left, mid, right: left + mid.join("─" * (w + 2) for w in widths) + right
+            out = ([block["caption"]] if "caption" in block else []) + [rule("┌", "┬", "┐")]
+            if headers:
+                out += [line(headers), rule("├", "┼", "┤")]
+            return out + [line(r) for r in rows] + [rule("└", "┴", "┘")]
+        if kind in ("card", "section"):
+            inner = ([block["text"]] if "text" in block else []) + nested(block.get("blocks", []), room - 2)
+            return boxed(block.get("title", ""), inner, room)
+        if kind == "details":
+            return ["▾ " + block["summary"]] + ["  " + line for line in nested(block.get("blocks", []), room - 2)]
+        if kind == "tabs":
+            out = []
+            for tab in block["tabs"]:
+                out += ["▸ " + tab["label"]] + ["  " + line for line in nested(tab.get("blocks", []), room - 2)]
+            return out
+        if kind == "links":
+            return [f"🔗 {item.get('label', item['href'])} <{item['href']}>" for item in block["items"]]
+        if kind == "image":
+            return [f"🖼️ {block.get('alt') or block['src']} <{block['src']}>"]
+        if kind == "kv":
+            key_w = max(cells(k) for k, _ in block["rows"])
+            return [f"{pad(k, key_w)}  {show(v)}" for k, v in block["rows"]]
+        if kind == "badges":
+            parts = []
+            for item in block["items"]:
+                status = item.get("status") if isinstance(item, dict) else None
+                text = item["text"] if isinstance(item, dict) else item
+                parts.append({"pass": "✅ ", "fail": "❌ "}.get(status, "") + f"[{text}]")
+            return [" ".join(parts)]
+        if kind == "stats":
+            label_w = max(cells(item[0]) for item in block["items"])
+            return [f"{pad(item[0], label_w)}  {show(item[1])}" + (f"  ({item[2]})" if len(item) > 2 else "")
+                    for item in block["items"]]
+        if kind == "progress":
+            value, maximum = block.get("value"), block.get("maximum", 1)
+            if value is None:
+                return [f"{block['label']} ▕{'╱' * 10}▏ {block.get('indeterminate', '不定')}"]
+            filled = round(value / maximum * 20) if maximum else 0
+            return [f"{block['label']} ▕{'█' * filled}{'░' * (20 - filled)}▏ {show(value)} / {show(maximum)}"]
+        if kind == "revision":
+            return [f"✏️ {block.get('old_label', '旧')}: {block['old']} → {block.get('new_label', '新')}: {block['new']}"]
+        if kind == "media-timeline":
+            tracks = block.get("tracks")
+            seconds = block["duration_us"] / 1_000_000
+            return [f"🎞️ {block.get('label', 'タイムライン')}: {len(tracks)} トラック, {seconds:g} 秒"]
+        # params
+        counts = [(name, len(block.get(key) or ())) for name, key in (
+            ("スライダー", "controls"), ("選択", "choices"), ("ボタン", "buttons"), ("指標", "metrics"))]
+        summary = ", ".join(f"{name} {n}" for name, n in counts if n)
+        return [f"🎛️ {block.get('title') or 'パラメータ'}" + (f": {summary}" if summary else "")]
+
+    def nested(items, room):
+        out = []
+        for index, block in enumerate(items):
+            if index:
+                out.append("")
+            out += draw(block, room)
+        return out
+
+    return "\n".join(nested(blocks, width)) + "\n"
+
+
 _PAGE_FRAGMENT_CSS = ".ui-kv{display:grid;grid-template-columns:max-content 1fr;gap:.25rem var(--ui-space)}.ui-kv dt{color:var(--ui-muted)}.ui-kv dd{margin:0}.ui-badges .ui-tag{margin-right:.25rem}"
 
 def page_fragment_css(fragment: str) -> str:
