@@ -5,7 +5,6 @@ module never discovers packages, parses Markdown, or implements chart layout.
 """
 from __future__ import annotations
 
-import hashlib
 import json
 from itertools import count
 
@@ -136,70 +135,6 @@ def caption_html(value, *, markdown=None):
     return tag("figure", *image, tag("figcaption", *children), attrs=attrs)
 
 
-# 🖥️ A text terminal whose screens are stepped by hand: radio buttons and :checked, no script and no timeline.
-# Each screen follows its own radio and label; flex order lines the labels up as tabs above the shown screen,
-# and the arrow keys move between screens like a terminal replay.
-_TERMINAL_CSS = (
-    ".ui-terminal{position:relative;box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px;max-width:100%;"
-    "margin:16px 0;padding:0 0 8px;border:1px solid #30363d;border-radius:8px;background:#0d1117;color:#e6edf3;"
-    "overflow:hidden}"
-    ".ui-terminal>figcaption{order:-1;flex-basis:100%;padding:4px 12px;background:#161b22;color:#8b949e;font-size:.85em}"
-    ".ui-terminal>input{position:absolute;inline-size:1px;block-size:1px;margin:0;opacity:0;pointer-events:none}"
-    ".ui-terminal>label{margin-inline-start:8px;padding:0 8px;border:1px solid #30363d;border-radius:4px;color:#8b949e;"
-    "cursor:pointer;font-size:.85em;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,Meiryo,monospace;}"
-    ".ui-terminal>pre{order:1;display:none;box-sizing:border-box;flex-basis:100%;min-width:0;margin:0;padding:4px 12px;"
-    "overflow-x:auto;background:none;color:inherit;line-height:1.35;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,Meiryo,monospace;}"
-    ".ui-terminal>input:checked+label{background:#e6edf3;color:#0d1117}"
-    ".ui-terminal>input:focus-visible+label{outline:2px solid #58a6ff;outline-offset:1px}"
-    ".ui-terminal>input:checked+label+pre{display:block}"
-)
-
-
-def terminal_css():
-    """Rich terminal rules; a live editor may preload them before a terminal block exists."""
-    return _TERMINAL_CSS
-
-
-def terminal_html(value):
-    """Compose one rich text terminal from its screens: {"title"?, "frames": [{"label", "lines": [...]}, ...]}.
-
-    Readers step between screens (click a label, or the arrow keys); nothing moves by itself, so a document
-    stays still until someone steps it. Text is escaped; up to 64 screens of up to 200 lines each.
-    Two identical blocks on one page share their buttons."""
-    if type(value) is not dict or value.keys() - {"title", "frames"} or "frames" not in value:
-        raise ValueError("terminal requires frames and an optional title")
-
-    def plain(text, limit):
-        if (not isinstance(text, str) or len(text) > limit
-                or any((ord(c) < 32 and c != "\t") or 0xD800 <= ord(c) <= 0xDFFF for c in text)):
-            raise ValueError("invalid terminal text")
-        return text
-
-    frames = value["frames"]
-    if type(frames) is not list or not 1 <= len(frames) <= 64:
-        raise ValueError("terminal requires 1..64 frames")
-    labels, screens = [], []
-    for frame in frames:
-        if type(frame) is not dict or set(frame) != {"label", "lines"} or type(frame["lines"]) is not list \
-                or len(frame["lines"]) > 200:
-            raise ValueError("terminal frame requires a label and up to 200 lines")
-        label = plain(frame["label"], 40)
-        if not label.strip() or label in labels:
-            raise ValueError("terminal frame labels are non-empty and distinct")
-        labels.append(label)
-        screens.append("\n".join(plain(line, 400) for line in frame["lines"]))
-    title = plain(value["title"], 120) if "title" in value else None
-    if title is not None and not title.strip():
-        raise ValueError("invalid terminal text")
-    name = "ui-terminal-" + hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:12]
-    children = [tag("figcaption", title)] if title is not None else []
-    for k, (label, screen) in enumerate(zip(labels, screens), 1):
-        children += [tag("input", attrs={"type": "radio", "name": name, "id": f"{name}-{k}", "checked": k == 1}),
-                     tag("label", label, attrs={"for": f"{name}-{k}"}),
-                     tag("pre", screen, attrs={"tabindex": 0, "aria-label": label})]
-    return tag("figure", *children, attrs={"class": "ui-terminal"})
-
-
 def _ascii_record(kind, value, provider):
     """Supply the owner's machine envelope for one explicitly named figure."""
     if type(value) is not dict:
@@ -289,8 +224,7 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
                 return draw
             text_renderers.update({kind: chart(kind) for kind in chart_kinds})
         value_renderers = {"math": lambda value: mathml_block_html(formula(value)),
-                           "caption": lambda value: caption_html(value, markdown=markdown),
-                           "terminal": terminal_html}
+                           "caption": lambda value: caption_html(value, markdown=markdown)}
         if kinds.keys() & (text_renderers.keys() | value_renderers.keys()):
             raise ValueError("selected providers have conflicting TOON figure names")
         renderers["toon"] = markdown.toon_fence_renderer(
@@ -312,8 +246,6 @@ def fragment_css(fragment, *, ascii_artist=None, theme="github-like"):
     css = ui.page_fragment_css(fragment)
     if 'class="ui-caption"' in fragment:
         css += caption_css()
-    if 'class="ui-terminal"' in fragment:
-        css += terminal_css()
     if ascii_artist is not None and 'class="ui-flow' in fragment:
         css += ascii_artist.flow_fragment_css(theme=theme)
     if 'class="dragowing-figure"' in fragment:
