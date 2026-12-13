@@ -123,6 +123,7 @@ block list, and selected figure providers add their existing kinds:
 | --- | --- |
 | Native mathematics | `math` |
 | PSWB page blocks (`blocks=True`) | `blocks` |
+| PSWB static caption composition | `caption` |
 | ascii_artist | `flow`, `axis`, `checklist`, `diagram`, `grid`, `panel`, `set-relation` |
 | DRAgoWing | `bar`, `stacked-bar`, `series`, `multi-series`, `gif-series`, `needle`, `matrix`, `graph`, `grid-height` |
 
@@ -153,6 +154,51 @@ blocks[1]:
       text,入力形式をTOONに変更しました
 ```
 ````
+
+### Static captions (no animation)
+
+Use one `caption` value rather than a different block for every typographic
+preset. The `figure`/`figcaption` pair is native HTML; the image, when present,
+is delegated to Markdown's image converter and its URL policy. The browser
+handles the native CSS layout, wrapping, outline, paint order, and aspect ratio.
+Use ordinary Markdown or existing card/table/list/bubble/flow components for
+structured information instead of putting diagrams or slide layouts in captions.
+
+````markdown
+```toon
+caption:
+  surface: translucent
+  position: bottom
+  runs[2]:
+    - text: "編集は "
+    - text: 5分
+      tone: yellow
+      size: large
+```
+````
+
+Use either `text` or 1–16 `runs` with `text`, optional `tone` (`normal`,
+`yellow`, `red`, `blue`) and `size` (`normal`, `large`). Text is escaped,
+newlines are preserved, and the combined text is limited to 600 characters.
+Choose `surface` (`none`, `white`, `black`, `band`, `translucent`, `outline`,
+`blue`), `outline` (`none`, `thin`, `thick`), `position` (`top`, `center`,
+`bottom`), `align` (`start`, `center`, `end`), or `ratio` (`16:9`, `9:16`).
+Optional `image` is a Markdown image, e.g. `![背景](frame.png)`, or a path
+(decorative, empty alt). Without an image the frame has a dark background.
+Ratios are preferred; long captions may grow rather than being clipped.
+
+`render_document` and `fragment_css` include the same caption CSS when the
+rendered fragment contains a caption. A host accepting live edits can preload
+`market.caption_css()` independently, including with `blocks=False`, so
+newly typed captions receive the existing CSS even if none was in its initial
+document. This does not import the full PSWB host to decode a caption.
+
+BlueProbe checks emitted caption text, placement attributes and escaping.
+BrowserTestKit checks the real layout at 320/1280 px in both existing themes,
+allowing only the explicitly intended image/caption overlap; a displaced
+caption must fail. The static style choices are not proof of pixel-perfect
+reproduction, contrast on every photo, face detection or video export. There
+is no media player, animation, timeline or new dependency.
 
 The official codec owns indentation, quoting, arrays and strict decoding.
 `[n]` declares the number of array items; its `dumps()` function writes these
