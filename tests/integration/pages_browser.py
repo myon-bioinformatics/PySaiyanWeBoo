@@ -8915,7 +8915,7 @@ class BtkAdapterBrowserTests(unittest.TestCase):
     def test_every_adapter_fits_its_page_and_its_click_does_what_it_says(self):
         import pysaiyanweboo
         from btklib.interaction import press, press_point
-        from btklib.platform_adapter import layout
+        from btklib.platform_adapter import click_check, layout
         pages = pysaiyanweboo.example_pages()
         with serve_pages({pysaiyanweboo.BTK_ADAPTERS[i]['page']: pages['examples/' + pysaiyanweboo.BTK_ADAPTERS[i]['page']] for i in pysaiyanweboo.BTK_ADAPTERS}) as origin:
             with sync_playwright() as playwright:
@@ -8945,6 +8945,23 @@ class BtkAdapterBrowserTests(unittest.TestCase):
                                             press_point(altered, page.viewport_size, ratio=0.2)
                                     read = lambda: page.locator(click['observe']).inner_text() if click['attribute'] == 'textContent' else page.locator(click['observe']).get_attribute(click['attribute'])
                                     self.assertEqual(read(), click['before'])
+                                    if adapter_id == 'pswb-showcase' and width in (320, 1280):
+                                        # Exercise the actual adapter, not only a copied rectangle.
+                                        target = page.locator(click['target'])
+                                        previous = target.evaluate("(e, dx) => { const old = e.getAttribute('style'); e.style.setProperty('transform', 'translateX(' + dx + 'px)', 'important'); return old; }",
+                                                                   -(box['x'] + box['width'] / 2 + 0.25))
+                                        try:
+                                            moved = target.bounding_box()
+                                            self.assertIsNotNone(moved)
+                                            centre = moved['x'] + moved['width'] / 2
+                                            self.assertTrue(-1 < centre < 0, moved)
+                                            rejected = click_check(page, config, False)
+                                            self.assertFalse(rejected['ok'], rejected)
+                                            self.assertEqual((rejected['point'], rejected['count']), ([], 0))
+                                            self.assertEqual(read(), click['before'])
+                                        finally:
+                                            target.evaluate("(e, old) => old === null ? e.removeAttribute('style') : e.setAttribute('style', old)", previous)
+                                        self.assertTrue(layout(page, config)['ok'])
                                     pointer = press(page, page.locator(click['target']), touch=False)
                                     self.assertTrue(pointer['hit']['self'], pointer)
                                     page.wait_for_timeout(150)
