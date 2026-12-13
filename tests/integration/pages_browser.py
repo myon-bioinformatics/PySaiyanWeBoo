@@ -8912,22 +8912,10 @@ class BtkAdapterBrowserTests(unittest.TestCase):
     """Each adapter against its page, with BrowserTestKit's own checks: one element per selector, all visible inside the screen without clipping or overlap, and the click
     changes exactly what the adapter says. (The probe itself runs in the platform-matrix workflow, on every engine and profile.)"""
 
-    LAYOUT = """cfg => { const failed = [], boxes = [], de = document.documentElement;
-        if (de.scrollWidth > de.clientWidth + .5) failed.push('horizontal_overflow');
-        for (const selector of cfg.elements) { const found = document.querySelectorAll(selector);
-          if (found.length !== 1) { failed.push('missing_or_ambiguous:' + selector + ':' + found.length); continue }
-          const e = found[0], r = e.getBoundingClientRect(), s = getComputedStyle(e);
-          if (r.width <= 0 || r.height <= 0 || s.visibility === 'hidden' || s.display === 'none') failed.push('invisible:' + selector);
-          if (r.left < -.5 || r.right > innerWidth + .5 || r.top < -.5 || r.bottom > innerHeight + .5) failed.push('outside:' + selector);
-          if (e.scrollWidth > e.clientWidth + .5) failed.push('clipped:' + selector); boxes.push({selector, x: r.x, y: r.y, width: r.width, height: r.height}) }
-        for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) { const a = boxes[i], b = boxes[j];
-          if (Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) > .5 && Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) > .5) failed.push('overlap:' + a.selector + ':' + b.selector) }
-        const t = document.querySelector(cfg.click.target), r = t.getBoundingClientRect(), top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-        if (!top || !(t === top || t.contains(top))) failed.push('occluded:' + cfg.click.target);
-        return failed }"""
-
     def test_every_adapter_fits_its_page_and_its_click_does_what_it_says(self):
         import pysaiyanweboo
+        from btklib.interaction import press, press_point
+        from btklib.platform_adapter import layout
         pages = pysaiyanweboo.example_pages()
         with serve_pages({pysaiyanweboo.BTK_ADAPTERS[i]['page']: pages['examples/' + pysaiyanweboo.BTK_ADAPTERS[i]['page']] for i in pysaiyanweboo.BTK_ADAPTERS}) as origin:
             with sync_playwright() as playwright:
@@ -8943,12 +8931,22 @@ class BtkAdapterBrowserTests(unittest.TestCase):
                                 try:
                                     page.goto(config['url'])
                                     page.wait_for_timeout(100)
-                                    self.assertEqual(page.evaluate(self.LAYOUT, config), [])
+                                    receipt = layout(page, config)
+                                    self.assertTrue(receipt['ok'], receipt)
+                                    self.assertEqual(receipt['failed'], [])
+                                    self.assertEqual([box['selector'] for box in receipt['boxes']], config['elements'])
                                     click = config['click']
+                                    if adapter_id == 'pswb-showcase' and width in (320, 1280):
+                                        # Move a copy of the measured box, not the page or its state.
+                                        # A permissive visibility ratio cannot authorize an off-screen centre.
+                                        box = next(box for box in receipt['boxes'] if box['selector'] == click['target'])
+                                        altered = {**box, 'x': width - box['width'] / 4}
+                                        with self.assertRaisesRegex(ValueError, 'centre .* outside the viewport'):
+                                            press_point(altered, page.viewport_size, ratio=0.2)
                                     read = lambda: page.locator(click['observe']).inner_text() if click['attribute'] == 'textContent' else page.locator(click['observe']).get_attribute(click['attribute'])
                                     self.assertEqual(read(), click['before'])
-                                    box = page.locator(click['target']).bounding_box()
-                                    page.mouse.click(int(box['x'] + box['width'] / 2), int(box['y'] + box['height'] / 2))
+                                    pointer = press(page, page.locator(click['target']), touch=False)
+                                    self.assertTrue(pointer['hit']['self'], pointer)
                                     page.wait_for_timeout(150)
                                     self.assertEqual(read(), click['after'])
                                     self.assertEqual(errors, [])
