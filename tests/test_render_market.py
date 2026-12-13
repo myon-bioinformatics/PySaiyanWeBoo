@@ -37,6 +37,34 @@ class RenderMarketTests(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 market.caption_html(bad)
 
+    def test_rich_terminal_steps_its_screens_without_script_or_motion(self):
+        import re
+        value = {"title": "放電 <b>", "frames": [{"label": "⏱️ 0", "lines": ["🟦🟦🟦 100", "<script>x</script>"]},
+                                                 {"label": "⏱️ 2", "lines": ["🟦⬜⬜ 37"]}]}
+        html = market.terminal_html(value)
+        self.assertTrue(html.startswith('<figure class="ui-terminal"><figcaption>放電 &lt;b&gt;</figcaption>'))
+        self.assertEqual(html.count('type="radio"'), 2)
+        self.assertEqual(html.count(" checked"), 1)                       # the first screen shows first
+        name = re.search(r'name="(ui-terminal-[0-9a-f]{12})"', html).group(1)
+        self.assertEqual(html, market.terminal_html(dict(value)))       # build and preview draw the same page
+        self.assertIn(f'<label for="{name}-2">⏱️ 2</label><pre tabindex="0" aria-label="⏱️ 2">🟦⬜⬜ 37</pre>', html)
+        self.assertIn("&lt;script&gt;x&lt;/script&gt;", html)
+        self.assertNotIn("<script", html)
+        css = market.fragment_css(html)
+        self.assertIn(".ui-terminal>input:checked+label+pre{display:block}", css)
+        self.assertNotIn(".ui-terminal", market.fragment_css("<p>plain</p>"))
+        self.assertIsNone(re.search(r"@keyframes|animation|transition", market.terminal_css()))
+        for bad in (
+            {}, {"frames": []}, {"frames": [{"label": "a", "lines": []}] * 2},
+            {"frames": [{"label": "", "lines": []}]}, {"frames": [{"label": "a"}]},
+            {"frames": [{"label": "a", "lines": ["x\0"]}]}, {"frames": [{"label": "a", "lines": "x"}]},
+            {"frames": [{"label": "a", "lines": [], "style": "x"}]}, {"title": " ", "frames": [{"label": "a", "lines": []}]},
+            {"frames": [{"label": str(k), "lines": []} for k in range(65)]},
+            {"frames": [{"label": "a", "lines": ["x"] * 201}]}, {"frames": [{"label": "a", "lines": ["x" * 401]}]},
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                market.terminal_html(bad)
+
     def test_canonical_package_and_retired_demo(self):
         root = Path(__file__).resolve().parents[1]
         self.assertEqual(Path(market.__file__).resolve(), root / 'pswlib/render_market.py')
