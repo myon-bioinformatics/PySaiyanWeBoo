@@ -1,5 +1,6 @@
 """Real native MathML and SVG geometry in the existing Chromium platform lane."""
 from contextlib import contextmanager
+from itertools import combinations
 import json
 import os
 from pathlib import Path
@@ -259,6 +260,27 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                                 auxiliary_mutations.append(
                                                     {"field": field, "scope": scope, "allow_overlap": policy})
                                     self.assertEqual(len(auxiliary_mutations), 12)
+                                combined_auxiliary_removal = []
+                                if width == 320:
+                                    fields = ("occlusions", "shifts", "unmatched")
+                                    # Remove the same nonempty subset from both views.
+                                    # The native receipt must still reject missing projections.
+                                    for size in range(1, len(fields) + 1):
+                                        for removed in combinations(fields, size):
+                                            altered = {k: v for k, v in layout.items() if k not in removed}
+                                            altered["events"] = [
+                                                {k: v for k, v in e.items() if k not in removed}
+                                                for e in layout["events"]]
+                                            for policy in (False, True):
+                                                with self.assertRaisesRegex(
+                                                    ValueError, f"inconsistent layout checkpoint {removed[0]} evidence"
+                                                ):
+                                                    evaluate_layout_checkpoint(
+                                                        altered, allow_overlap=policy, within=within,
+                                                        local_scroll=state)
+                                                combined_auxiliary_removal.append(
+                                                    {"fields": removed, "allow_overlap": policy})
+                                    self.assertEqual(len(combined_auxiliary_removal), 14)
                                 self.assertEqual(json.dumps([layout, state], sort_keys=True), snapshot)
                                 hidden_scroll = None
                                 if width == 320:
@@ -315,6 +337,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                               "invalid_scroll_bounds": {"bounds": bounds, "rejected_policies": [False, True]},
                                               "same_frame_mutations": same_frame_mutations,
                                               "auxiliary_mutations": auxiliary_mutations,
+                                              "combined_auxiliary_removal": combined_auxiliary_removal,
                                               "overlap": overlap, "clipped": clipped,
                                               "hidden_scroll": hidden_scroll, "restored": restored,
                                               "restored_layout": restored_layout,
