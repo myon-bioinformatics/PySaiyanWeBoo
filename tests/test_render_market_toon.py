@@ -37,7 +37,9 @@ class ToonBoundaryTests(unittest.TestCase):
         self.assertEqual(factory.call_args.args, (codec,))
         options = factory.call_args.kwargs
         self.assertEqual(options["text_renderers"], {"blocks": renderers["pswb-blocks"]})
-        self.assertEqual(set(options["value_renderers"]), {"math"})
+        self.assertEqual(set(options["value_renderers"]), {"math", "caption"})
+        self.assertEqual(options["value_renderers"]["caption"]({"text": "字幕"}),
+                         market.caption_html({"text": "字幕"}))
         self.assertEqual(options["value_renderers"]["math"]({"frac": ["x", 2]}),
                          market.mathml_block_html(m.math(m.mfrac("x", 2))))
         self.assertIn("<p>from Markdown</p>",
@@ -53,6 +55,17 @@ sys.path.insert(0, sys.argv[1])
 from pswlib import render_market as market
 assert set(market.fence_renderers(blocks=False)) == {"mathml"}
 assert "<mfrac>" in market.mathml_block_html(market.formula({"frac": ["x", 2]}))
+from types import SimpleNamespace
+def dispatch(codec, *, text_renderers, value_renderers):
+    assert not text_renderers
+    return value_renderers["caption"]
+live = market.fence_renderers(
+    markdown=SimpleNamespace(toon_fence_renderer=dispatch), toon=object(), blocks=False)
+assert set(live) == {"mathml", "toon"}
+assert live["toon"]({"text": "字幕", "surface": "band"}) == market.caption_html(
+    {"text": "字幕", "surface": "band"})
+assert ".ui-caption" in market.caption_css()
+
 assert "pysaiyanweboo" not in sys.modules
 assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
 '''
@@ -75,6 +88,29 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
         markdown.toon_fence_renderer.assert_not_called()
         ascii_artist.figure_fence_html.assert_not_called()
         dragowing.figure_fence_html.assert_not_called()
+
+
+    def test_caller_kinds_join_the_value_renderers_and_never_replace_a_provider(self):
+        callback = Mock(return_value="<p>dispatched</p>")
+        factory = Mock(return_value=callback)
+        markdown = SimpleNamespace(toon_fence_renderer=factory)
+        simulation = Mock(return_value="<figure>run</figure>")
+        renderers = market.fence_renderers(markdown=markdown, toon=object(), blocks=False,
+                                           kinds={"ffss": simulation})
+        values = factory.call_args.kwargs["value_renderers"]
+        self.assertEqual(set(values), {"math", "caption", "ffss"})
+        self.assertIs(values["ffss"], simulation)
+        self.assertIs(renderers["toon"], callback)
+        for bad in ({"math": simulation}, {"caption": simulation}, {"": simulation}, {"ffss": "not callable"}):
+            with self.assertRaises(ValueError, msg=bad):
+                market.fence_renderers(markdown=markdown, toon=object(), blocks=False, kinds=bad)
+        with self.assertRaisesRegex(ValueError, "kinds require TOON"):
+            market.fence_renderers(kinds={"ffss": simulation})
+        dragowing = SimpleNamespace(figure_fence_html=Mock())
+        with self.assertRaisesRegex(ValueError, "conflicting TOON figure names"):
+            market.fence_renderers(markdown=markdown, toon=object(), blocks=False,
+                                   dragowing=dragowing, kinds={"graph": simulation})
+        simulation.assert_not_called()
 
 
 _IMPORTS = r'''

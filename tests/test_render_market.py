@@ -12,6 +12,31 @@ from pswlib.mathml import mathml_fence_html
 
 
 class RenderMarketTests(unittest.TestCase):
+    def test_static_caption_native_composition_and_refused_input(self):
+        value = {"runs": [{"text": "残り "}, {"text": "5分", "tone": "yellow", "size": "large"},
+                          {"text": "\n<script>alert(1)</script>"}],
+                 "surface": "translucent", "ratio": "9:16", "position": "top", "align": "start"}
+        html = market.caption_html(value)
+        self.assertIn('<figure class="ui-caption" data-ratio="9:16" data-position="top"', html)
+        self.assertIn('data-surface="translucent" data-outline="none"', html)
+        self.assertIn('<span data-tone="yellow" data-size="large">5分</span>', html)
+        self.assertIn('&lt;script&gt;alert(1)&lt;/script&gt;', html)
+        self.assertNotIn("<script", html)
+        self.assertIn("aspect-ratio:9/16", market.fragment_css(html))
+        self.assertNotIn(".ui-caption", market.fragment_css("<p>plain</p>"))
+        self.assertIn('data-outline="thin"', market.caption_html({"text": "通常"}))
+        for bad in (
+            {}, {"text": ""}, {"text": "a", "runs": []}, {"text": "a", "style": "color:red"},
+            {"text": "a", "ratio": "1:1"}, {"text": "a", "position": []},
+            {"text": "a", "surface": "url(evil)"}, {"text": "a", "outline": 1},
+            {"text": "a", "image": "frame.png"}, {"text": "x" * 601},
+            {"text": "a\0b"}, {"runs": []}, {"runs": [{"text": "a", "tone": "pink"}]},
+            {"runs": [{"text": "a", "size": True}]}, {"runs": [{"text": "a"}] * 17},
+            {"runs": [{"text": "x" * 301}, {"text": "x" * 300}]},
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                market.caption_html(bad)
+
     def test_canonical_package_and_retired_demo(self):
         root = Path(__file__).resolve().parents[1]
         self.assertEqual(Path(market.__file__).resolve(), root / 'pswlib/render_market.py')
