@@ -126,6 +126,7 @@ block list, and selected figure providers add their existing kinds:
 | PSWB static caption composition | `caption` |
 | ascii_artist | `flow`, `axis`, `checklist`, `diagram`, `grid`, `panel`, `set-relation` |
 | DRAgoWing | `bar`, `stacked-bar`, `series`, `multi-series`, `gif-series`, `needle`, `matrix`, `graph`, `grid-height` |
+| The host's own owners (`kinds=`) | names the host passes, e.g. `ffss` for an FFSS circuit drawn by DRAgoWing |
 
 Write `diagram:` or `bar:` with the corresponding fields indented under that
 name. There are no `renderer`, `value`, `schema`, `kind`, `data` or `args`
@@ -133,6 +134,9 @@ wrappers in authored TOON. An axis gets its machine schema internally. A panel's
 `figures` list contains the same single-name records, for example `grid` and
 `axis`; the existing owner still rejects a panel nested in another panel.
 Conflicting names from selected providers are rejected rather than overwritten.
+`kinds={name: callback}` lets a host route one more display name to the
+provider that owns it: the callback receives the decoded value and returns
+trusted HTML. RenderMarket only composes; it neither computes nor draws.
 The display name is explicit: numeric fields do not guess a chart type.
 The old two-field TOON envelope is rejected. Existing JSON figure fences retain
 their separate machine interchange contract.

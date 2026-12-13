@@ -90,6 +90,29 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
         dragowing.figure_fence_html.assert_not_called()
 
 
+    def test_caller_kinds_join_the_value_renderers_and_never_replace_a_provider(self):
+        callback = Mock(return_value="<p>dispatched</p>")
+        factory = Mock(return_value=callback)
+        markdown = SimpleNamespace(toon_fence_renderer=factory)
+        simulation = Mock(return_value="<figure>run</figure>")
+        renderers = market.fence_renderers(markdown=markdown, toon=object(), blocks=False,
+                                           kinds={"ffss": simulation})
+        values = factory.call_args.kwargs["value_renderers"]
+        self.assertEqual(set(values), {"math", "caption", "ffss"})
+        self.assertIs(values["ffss"], simulation)
+        self.assertIs(renderers["toon"], callback)
+        for bad in ({"math": simulation}, {"caption": simulation}, {"": simulation}, {"ffss": "not callable"}):
+            with self.assertRaises(ValueError, msg=bad):
+                market.fence_renderers(markdown=markdown, toon=object(), blocks=False, kinds=bad)
+        with self.assertRaisesRegex(ValueError, "kinds require TOON"):
+            market.fence_renderers(kinds={"ffss": simulation})
+        dragowing = SimpleNamespace(figure_fence_html=Mock())
+        with self.assertRaisesRegex(ValueError, "conflicting TOON figure names"):
+            market.fence_renderers(markdown=markdown, toon=object(), blocks=False,
+                                   dragowing=dragowing, kinds={"graph": simulation})
+        simulation.assert_not_called()
+
+
 _IMPORTS = r'''
 import json, sys
 from pathlib import Path

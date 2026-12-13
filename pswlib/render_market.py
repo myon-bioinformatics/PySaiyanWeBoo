@@ -158,7 +158,8 @@ def _ascii_record(kind, value, provider):
     return {"schema": provider.FIGURE_SCHEMA, "kind": kind, "data": data}
 
 
-def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=None, figure_renderer=None, blocks=True):
+def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=None, figure_renderer=None, blocks=True,
+                    kinds=None):
     """Return a fresh map of trusted callbacks for the selected providers.
 
     Unregistered fences remain the Markdown owner's responsibility. An optional
@@ -167,7 +168,15 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
     Markdown owns the optional named TOON fence and dispatch. The host supplies
     the explicit codec and selected HTML/value callbacks. blocks=False omits
     page blocks without importing the full PSWB host in lightweight editors.
+    Optional kinds maps further TOON names to the caller's owners: each
+    callback receives the decoded value and returns trusted HTML (for
+    example a simulation that its owner computes and DRAgoWing draws). A
+    name already taken by a selected provider is refused, not replaced.
     """
+    kinds = dict(kinds or {})
+    if kinds and (toon is None or any(not isinstance(name, str) or not name or not callable(callback)
+                                      for name, callback in kinds.items())):
+        raise ValueError("kinds require TOON and named callables")
     if figure_renderer is not None and (dragowing is None or not callable(figure_renderer)):
         raise ValueError("figure_renderer requires a callable and a DRAgoWing provider")
     if toon is not None and not callable(getattr(markdown, "toon_fence_renderer", None)):
@@ -214,11 +223,14 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
                                              ensure_ascii=False, allow_nan=False))
                 return draw
             text_renderers.update({kind: chart(kind) for kind in chart_kinds})
+        value_renderers = {"math": lambda value: mathml_block_html(formula(value)),
+                           "caption": lambda value: caption_html(value, markdown=markdown)}
+        if kinds.keys() & (text_renderers.keys() | value_renderers.keys()):
+            raise ValueError("selected providers have conflicting TOON figure names")
         renderers["toon"] = markdown.toon_fence_renderer(
             toon,
             text_renderers=text_renderers,
-            value_renderers={"math": lambda value: mathml_block_html(formula(value)),
-                             "caption": lambda value: caption_html(value, markdown=markdown)},
+            value_renderers=value_renderers | kinds,
         )
     return renderers
 
@@ -246,7 +258,7 @@ def fragment_css(fragment, *, ascii_artist=None, theme="github-like"):
 
 
 def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon=None,
-                    theme="github-like", figure_renderer=None, title="RenderMarket", cards=()):
+                    theme="github-like", figure_renderer=None, title="RenderMarket", cards=(), kinds=None):
     """Delegate Markdown parsing and provider validation; compose the PSWB host.
 
     Pass canonical provider modules explicitly. Module selection stays with
@@ -254,6 +266,7 @@ def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon
     Supply toon=toon_format to accept TOON as the rich-block input format.
     Optional cards are up to eight (plain title, Markdown source) pairs.
     Their bodies precede source, in the existing responsive UI grid.
+    Optional kinds are the caller's further TOON names (see fence_renderers).
     """
     import pysaiyanweboo as ui
     if not isinstance(cards, (list, tuple)) or len(cards) > 8 or any(
@@ -264,7 +277,7 @@ def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon
         raise ValueError("cards require up to eight (title, Markdown source) pairs")
     renderers = fence_renderers(
         markdown=markdown, ascii_artist=ascii_artist, dragowing=dragowing,
-        toon=toon, figure_renderer=figure_renderer,
+        toon=toon, figure_renderer=figure_renderer, kinds=kinds,
     )
     def fragment(text):
         return markdown.markdown_to_html(text, fence_renderers=renderers)
