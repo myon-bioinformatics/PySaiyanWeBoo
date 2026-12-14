@@ -216,12 +216,34 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                 self.assertTrue(image.evaluate("e => e.complete && e.naturalWidth > 0"))
                                 self.assertEqual(page.locator(card + " .ui-stat-value").all_text_contents(),
                                                  ["−47 秒", "11.3%"])
-                                receipt = layout_checkpoint(page, [card + " h2"], targets=[], duration_ms=100)
+                                figure_selector = card + " figure.dragowing-figure"
+                                values = [card + f" .ui-stats > .ui-stat:nth-child({i}) .ui-stat-value"
+                                          for i in (1, 2)]
+                                selectors = [card + " h2", figure_selector, *values]
+
+                                def observe():
+                                    return layout_checkpoint(page, selectors, targets=[], duration_ms=100)
+
+                                receipt = observe()
                                 self.assertTrue(receipt["ok"], receipt)
                                 self.assertTrue(contains_box(_box(page, card), figure.bounding_box()))
                                 scroll = horizontal_scroll_checkpoint(figure, require_scroll=width == 320)
                                 self.assertTrue(scroll["ok"], scroll)
                                 self.assertTrue(scroll["restored"], scroll)
+                                # Loaded images and DOM text can exist without being visible.
+                                # Reuse BTK's ancestor-aware visibility, then verify restoration.
+                                for locator, hidden in ((figure, [figure_selector]),
+                                                        (page.locator(card + " .ui-stats"), values)):
+                                    with _mutate_style(locator, {"opacity": "0"}):
+                                        self.assertTrue(image.evaluate("e => e.complete && e.naturalWidth > 0"))
+                                        self.assertEqual(page.locator(card + " .ui-stat-value").all_text_contents(),
+                                                         ["−47 秒", "11.3%"])
+                                        broken = observe()
+                                        self.assertFalse(broken["ok"], broken)
+                                        for selector in hidden:
+                                            self.assertIn("invisible:" + selector, broken["failed"])
+                                    restored = observe()
+                                    self.assertTrue(restored["ok"], restored)
                             finally:
                                 page.close()
                 finally:
