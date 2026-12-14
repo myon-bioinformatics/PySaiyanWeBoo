@@ -280,7 +280,8 @@ def terminal_fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None
 
     The same document and providers as the HTML page, each drawn by its owner:
     ascii_artist figures as ANSI (or plain text without color) through
-    figure_render, DRAgoWing charts through figure_fence_text, page blocks
+    figure_render, DRAgoWing charts through figure_fence_text (with the selected
+    ascii_artist for tables and width), page blocks
     through page_fence_text, captions through caption_text and math through
     Ironmate's mathml_text (vendored here). A DRAgoWing without
     figure_fence_text keeps its charts as source (the callback returns None).
@@ -306,7 +307,7 @@ def terminal_fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None
     charts = None
     if dragowing is not None and callable(getattr(dragowing, "figure_fence_text", None)):
         def charts(body):
-            return dragowing.figure_fence_text(body, width=width)
+            return dragowing.figure_fence_text(body, width=width, ascii_artist=ascii_artist)
         renderers["dragowing-figure"] = charts
     if toon is not None:
         def source(_):
