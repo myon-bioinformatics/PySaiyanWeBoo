@@ -995,6 +995,17 @@ very long finite recordings can still require substantial memory and output.
 comes out once; BrowserTestKit's `evidence_gif.py` is that driver. The encoder (`UiGif.Encoder`) also runs in Node from the file
 `--site` writes; `tests/test_media.py` runs it in Node and reads every GIF back in Python (its own block walk, Pillow's LZW), `GifBrowserTests` in each engine with Pillow.
 
+GIF input: `UiGif.readGifFrames(blob, visit, limits)` uses the native secure-context `ImageDecoder` to visit full composited
+frames in source order (the visitor borrows the VideoFrame until its callback returns). The maker accepts mixed GIFs and stills,
+retains the decoder's per-frame durations for animated GIFs, and applies the chosen still delay to stills or a single-frame GIF.
+Forward/reverse/pingpong act on the flattened frame sequence, keeping each state's duration. The existing Composer/Encoder
+composites alpha onto its background, merges identical rendered states, quantizes if required, and rounds delays (20 ms minimum);
+this is not a lossless GIF copy or a preservation of the input's loop count. Other formats still use the single-bitmap path.
+If GIF decoding is not supported, the maker reports an error rather than quietly reading just the first frame.
+The maker bounds the selection to 32 MiB, 256 input frames, 64 million decoded source pixels (GIF checked before frame decoding;
+other image dimensions checked after bitmap creation), and 32 million prepared output pixels before ordering. No new runtime
+dependency or independent GIF decoder is needed.
+
 🎞 `gif_maker_html()` is the same encoder for people: 📂 pick images → 📐 size / ⏱ delay / 🏷 file-name captions → ▶ one looping GIF
 in the page → ⬇ save; nothing leaves the browser (gif.js's `UiGif.bindMaker` binds it). `gif_maker_document()` is a page of one
 (the portfolio's 🎞 GIF工房). 🔁 Its order control plays the pictures forward, in reverse or there and back (pingpong); `gif_frame_order(n, order)` and gif.js's `frameOrder` give the indices, and `encode_gif(shots, order=)` does the same for recordings (#269 idea B). 👆 One pointer overlay goes over every frame with its hotspot on X %, Y % of the picture: its asset is any picture, SVG or text (`UiGif.pointerAsset({image | svg | text | preset, hotspot, size, x, y})`), and the finger emoji, the arrow and the callout with its words are only presets (`UiGif.POINTERS`), next to the visitor's own picture. 📱 `home_label(page, label, icon=, touch_icon=)` names any page's home-screen shortcut (a long title

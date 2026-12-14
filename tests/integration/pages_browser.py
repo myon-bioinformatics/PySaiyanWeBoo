@@ -13164,6 +13164,76 @@ class GifBrowserTests(unittest.TestCase):
     """gif.js in this engine (PSWB_BROWSER): the browser decodes, fits, captions, patches and zooms screenshots on a canvas,
     the encoder writes one GIF89a, and both this browser and Pillow (an independent decoder) read it back."""
 
+    def test_gif_maker_imports_composited_frames_with_their_own_durations(self):
+        import io
+        from PIL import Image, ImageDraw
+        from pysaiyanweboo import gif_maker_document
+
+        source = []
+        for color, rect in (("red", (0, 0, 15, 15)), ("green", (4, 4, 7, 7)), ("blue", (8, 8, 11, 11))):
+            image = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+            ImageDraw.Draw(image).rectangle(rect, fill=color)
+            source.append(image)
+        raw = io.BytesIO()
+        source[0].save(raw, format="GIF", save_all=True, append_images=source[1:],
+                       duration=[100, 250, 400], disposal=[1, 3, 2], loop=0, optimize=True)
+        still = io.BytesIO()
+        Image.new("RGB", (16, 16), "black").save(still, format="PNG")
+        expected = []
+        with Image.open(io.BytesIO(raw.getvalue())) as image:
+            for index in range(image.n_frames):
+                image.seek(index)
+                expected.append(image.convert("RGBA"))
+        self.assertEqual(len(expected), 3)
+        expected.append(Image.new("RGBA", (16, 16), "black"))
+        durations = [100, 250, 400, 200]
+        rendered = []
+        for image in expected:
+            bg = Image.new("RGBA", (320, 240), "#eceff1")
+            bg.alpha_composite(image, (152, 112))
+            rendered.append(bg.convert("RGB").tobytes())
+
+        origin = self.enterContext(serve_pages({"gif.html": gif_maker_document()}))
+        with sync_playwright() as playwright:
+            browser = photo_engine(playwright).launch()
+            try:
+                for width in (320, 1280):
+                    page = browser.new_page(viewport={"width": width, "height": 800})
+                    page.goto(origin + "/gif.html")
+                    supported = page.evaluate("async () => typeof ImageDecoder === 'function' && await ImageDecoder.isTypeSupported('image/gif')")
+                    page.set_input_files("#gif-files", [
+                        {"name": "clip.gif", "mimeType": "image/gif", "buffer": raw.getvalue()},
+                        {"name": "still.png", "mimeType": "image/png", "buffer": still.getvalue()}])
+                    page.select_option("#gif-size", "320x240")
+                    page.select_option("#gif-delay", "200")
+                    if browser.browser_type.name == "chromium":
+                        self.assertTrue(supported, "Chromium secure-context GIF decoder required for this regression")
+                    if supported:
+                        for order, indices in (("forward", [0, 1, 2, 3]), ("reverse", [3, 2, 1, 0]),
+                                               ("pingpong", [0, 1, 2, 3, 2, 1])):
+                            page.select_option("#gif-order", order)
+                            page.locator("#gif-make").click()
+                            expect(page.locator("#gif-status")).to_contain_text("✅ 2枚 · 🎞 4")
+                            data = base64.b64decode(page.evaluate("""async () => {
+                                const r=await fetch(document.querySelector('#gif-preview').src);
+                                const b=new Uint8Array(await r.arrayBuffer());let s='';for(const c of b)s+=String.fromCharCode(c);
+                                return btoa(s);
+                            }"""))
+                            with Image.open(io.BytesIO(data)) as output:
+                                self.assertEqual(output.n_frames, len(indices))
+                                for k, index in enumerate(indices):
+                                    output.seek(k)
+                                    self.assertEqual(output.info["duration"], durations[index])
+                                    self.assertEqual(output.convert("RGB").tobytes(), rendered[index])
+                        page.evaluate("window.ImageDecoder = undefined")
+                    page.locator("#gif-make").click()
+                    expect(page.locator("#gif-status")).to_contain_text("GIF frame decoding is not supported")
+                    expect(page.locator("#gif-preview")).to_be_hidden()
+                    expect(page.locator("#gif-save")).to_be_hidden()
+                    page.close()
+            finally:
+                browser.close()
+
     def test_the_gif_maker_turns_picked_images_into_one_looping_gif(self):
         """🎞 gif_maker_document: two picked PNGs (one size, one delay, file names as captions) → one GIF89a in the page, ⬇ saved.
         ``PSWB_GIFS`` keeps page-gif-maker.gif of it."""
