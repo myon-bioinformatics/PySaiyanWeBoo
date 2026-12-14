@@ -124,7 +124,7 @@ block list, and selected figure providers add their existing kinds:
 | Native mathematics | `math` |
 | PSWB page blocks (`blocks=True`) | `blocks` |
 | PSWB static caption composition | `caption` |
-| PSWB sheet of several blocks | `sheet` |
+| PSWB montage of several blocks | `montage` |
 | ascii_artist | its `FIGURE_KINDS` (`flow`, `axis`, `tree`, `terminal`, …) |
 | DRAgoWing | its `FIGURE_KINDS` (`bar`, `series`, `matrix`, `graph`, …) |
 | The host's own owners (`kinds=`) | names the host passes, e.g. `ffss` for an FFSS circuit drawn by DRAgoWing |
@@ -205,19 +205,19 @@ caption must fail. The static style choices are not proof of pixel-perfect
 reproduction, contrast on every photo, face detection or video export. There
 is no media player, animation, timeline or new dependency.
 
-### 🗂 Sheets: several blocks side by side
+### 🗂 Montages: several blocks side by side
 
-`sheet` puts several blocks of the same page on one responsive grid of
+`montage` puts several blocks of the same page on one responsive grid of
 `.ui-card` cards, each with an optional corner `tag`. Every block is written with
 the page's own display names (`graph`, `caption`, `diagram`, …) and is still
-drawn by its owner; the sheet only places the cards. Wide pages show up to
+drawn by its owner; the montage only places the cards. Wide pages show up to
 `columns` (1–4, default 3) cards per row; narrow pages fall back to fewer
 columns through the native CSS grid, and DRAgoWing images shrink to their card
 (scroll-strip packets stay on their edges because they are placed in percent).
 
 ````markdown
 ```toon
-sheet:
+montage:
   title: ネットワークの動き
   columns: 2
   items[2]:
@@ -235,8 +235,8 @@ sheet:
 ````
 
 An item holds an optional `tag` (up to 24 characters) and 1–3 named blocks,
-drawn in the written order; a sheet has 1–16 items, an optional `title`, and
-never contains another sheet. In a terminal the cards follow one another as
+drawn in the written order; a montage has 1–16 items, an optional `title`, and
+never contains another montage. In a terminal the cards follow one another as
 `── ① [L2] ──` sections, each block in its own owner's text form.
 
 The official codec owns indentation, quoting, arrays and strict decoding.
