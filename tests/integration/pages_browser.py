@@ -5753,8 +5753,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
                         if same:
                             left[code] = same
                         self.assertEqual(page.evaluate("[document.querySelector('.ui-chrome').lang, document.querySelector('.ui-door-foot').lang, document.documentElement.lang]"), [code, code, 'ja'])
-                        here = page.locator('.ui-door-foot option:disabled').text_content()
-                        self.assertTrue(here.startswith('📌 xprobe ガイド') and not kana.search(here.removeprefix('📌 xprobe ガイド')), (code, here))
+                        self.assertFalse(kana.search(page.locator('.ui-door-foot [data-page-size]').get_attribute('aria-label') or ''), code)   # 📦, the foot's one word
                     self.assertEqual(left, {})                                                      # nothing the chrome brought stayed behind
                     page.select_option('.ui-chrome [data-lang]', 'ja')
                     unclocked = lambda words: [w for w in words if not re.fullmatch(r'\d\d:\d\d:\d\d', w['s'])]
@@ -5825,7 +5824,9 @@ class SiteChromeBrowserTests(unittest.TestCase):
                     expect(tab).to_have_count(1)
                     tab.click()
                     copy = page_.locator('.ui-step [data-ui-copy]').first
-                    expect(copy).to_have_text('Copy')
+                    expect(copy).to_have_text('📋')                                                   # 📋 itself, its name in the language
+                    expect(copy).to_have_attribute('aria-label', 'Copy')
+                    expect(copy).to_have_attribute('title', 'Copy')
                     copy.click()
                     expect(copy).to_have_text(re.compile(r'^(Copied|Could not copy)$'))              # the message it shows is the language's
                     expect(page_.locator('.ui-step [data-ui-status-tag]').first).to_have_text('Investigating')
