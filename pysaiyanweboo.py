@@ -11993,8 +11993,10 @@ _CSS["chat.css"] = ("@layer components{.ui-chat{display:flex;flex-direction:colu
                     "background:transparent;color:inherit;cursor:pointer}"
                     ".ui-chat-reaction[aria-pressed=true]{border-color:var(--ui-accent);background:var(--ui-panel)}"
                     ".ui-chat-react,.ui-chat-link{opacity:.64}.ui-chat-msg:hover :is(.ui-chat-react,.ui-chat-link),.ui-chat-react:focus-visible,"
-                    ".ui-chat-link:focus-visible,.ui-chat-react[aria-expanded=true]{opacity:1}"
-                    ".ui-chat-picker{display:inline-flex;flex-wrap:wrap;gap:8px}.ui-chat-picker[hidden]{display:none}"
+                    ".ui-chat-link:focus-visible,.ui-chat-reactions:has(:popover-open) .ui-chat-react{opacity:1}"
+                    ".ui-chat-picker{margin:4px 0 0;inset:auto;position-area:block-end span-inline-end;position-try-fallbacks:flip-block,flip-inline;"
+                    "padding:8px;border:1px solid var(--ui-border);border-radius:16px;background:var(--ui-panel);color:inherit}"
+                    ".ui-chat-picker:popover-open{display:flex;flex-wrap:wrap;gap:8px}"
                     ".ui-chat-form{display:flex;gap:8px;position:sticky;bottom:0;padding:8px 0;background:var(--ui-bg)}"
                     ".ui-chat-form textarea{flex:1;min-height:48px;font:inherit}"
                     ".ui-chat-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0}.ui-chat-chips:empty{display:none}}")
@@ -12180,8 +12182,8 @@ function makeChat(box){const $=s=>box.querySelector(s),log=$("[data-chat-log]"),
  chat.bubble=(who,{html,text}={})=>{const node=make("div",{className:"ui-chat-msg ui-chat-"+who},{chatWho:who,chatId:String(++chat.count)}),body=make("div",{className:"ui-chat-body"});
   if(text!==undefined)body.textContent=text;else body.innerHTML=html??"";
   const bar=make("div",{className:"ui-chat-reactions"},{chatReactions:""}),plus=make("button",{type:"button",className:"ui-chat-react",textContent:"😀＋"},{chatReact:""});
-  plus.setAttribute("aria-label","react");plus.setAttribute("aria-expanded","false");
-  const picker=make("span",{className:"ui-chat-picker",hidden:true},{chatPicker:""});bar.append(plus,picker);node.append(body,bar);node.chatReactions={};
+  plus.setAttribute("aria-label","react");
+  const picker=make("span",{className:"ui-chat-picker",popover:"auto"},{chatPicker:""});plus.popoverTargetElement=picker;bar.append(plus,picker);node.append(body,bar);node.chatReactions={};
   if(share&&who==="you"){const link=make("button",{type:"button",className:"ui-chat-link",textContent:"🔗"},{chatLink:""});link.setAttribute("aria-label","copy a link");bar.prepend(link)}
   paint(chat,node);log.append(node);scroll();return node};
  chat.react=(node,emoji,who="me",on=null)=>react(chat,node,emoji,who,on);
@@ -12230,9 +12232,8 @@ function makeChat(box){const $=s=>box.querySelector(s),log=$("[data-chat-log]"),
  input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();form.requestSubmit()}});
  box.addEventListener("click",e=>{const chip=e.target.closest("[data-chat-say]");if(chip&&box.contains(chip)){chat.say(chip.dataset.chatSay);return}
   const node=e.target.closest(".ui-chat-msg");if(!node)return;const plus=e.target.closest("[data-chat-react]"),pick=e.target.closest("[data-chat-pick]"),has=e.target.closest("[data-chat-reaction]");
-  const picker=node.querySelector("[data-chat-picker]"),toggle=node.querySelector("[data-chat-react]");
-  if(plus){const open=picker.hidden;picker.hidden=!open;toggle.setAttribute("aria-expanded",String(open));return}
-  if(pick){react(chat,node,pick.dataset.chatPick);picker.hidden=true;toggle.setAttribute("aria-expanded","false");return}
+  if(plus)return;   // 😀＋ opens its picker as a popover (popovertarget): the browser toggles it, closes it on Esc or outside
+  if(pick){react(chat,node,pick.dataset.chatPick);node.querySelector("[data-chat-picker]").hidePopover();return}
   const link=e.target.closest("[data-chat-link]");
   if(link){const text=node.querySelector(".ui-chat-body").textContent,url=chatLink(location.href,text);
    try{history.replaceState(null,"",url)}catch{}                  // the address bar holds the link even where copying is refused
