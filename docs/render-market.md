@@ -124,6 +124,7 @@ block list, and selected figure providers add their existing kinds:
 | Native mathematics | `math` |
 | PSWB page blocks (`blocks=True`) | `blocks` |
 | PSWB static caption composition | `caption` |
+| PSWB sheet of several blocks | `sheet` |
 | ascii_artist | its `FIGURE_KINDS` (`flow`, `axis`, `tree`, `terminal`, …) |
 | DRAgoWing | its `FIGURE_KINDS` (`bar`, `series`, `matrix`, `graph`, …) |
 | The host's own owners (`kinds=`) | names the host passes, e.g. `ffss` for an FFSS circuit drawn by DRAgoWing |
@@ -203,6 +204,40 @@ allowing only the explicitly intended image/caption overlap; a displaced
 caption must fail. The static style choices are not proof of pixel-perfect
 reproduction, contrast on every photo, face detection or video export. There
 is no media player, animation, timeline or new dependency.
+
+### 🗂 Sheets: several blocks side by side
+
+`sheet` puts several blocks of the same page on one responsive grid of
+`.ui-card` cards, each with an optional corner `tag`. Every block is written with
+the page's own display names (`graph`, `caption`, `diagram`, …) and is still
+drawn by its owner; the sheet only places the cards. Wide pages show up to
+`columns` (1–4, default 3) cards per row; narrow pages fall back to fewer
+columns through the native CSS grid, and DRAgoWing images shrink to their card
+(scroll-strip packets stay on their edges because they are placed in percent).
+
+````markdown
+```toon
+sheet:
+  title: ネットワークの動き
+  columns: 2
+  items[2]:
+    - tag: L2
+      graph:
+        title: ARP
+        nodes[3]: pc-a,sw,pc-b
+        edges[2]:
+          - [2]: pc-a,sw
+          - [2]: sw,pc-b
+    - tag: L3
+      caption:
+        text: DHCP
+```
+````
+
+An item holds an optional `tag` (up to 24 characters) and 1–3 named blocks,
+drawn in the written order; a sheet has 1–16 items, an optional `title`, and
+never contains another sheet. In a terminal the cards follow one another as
+`── ① [L2] ──` sections, each block in its own owner's text form.
 
 The official codec owns indentation, quoting, arrays and strict decoding.
 `[n]` declares the number of array items; its `dumps()` function writes these
