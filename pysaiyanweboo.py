@@ -937,6 +937,39 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
     encodeBase64(opts) { const r = this.encode(opts); return {gif: toBase64(r.bytes), report: {...r.report, ...this.stats}}; }
   }
 
+  function isGifHeader(bytes) {
+    return bytes.length >= 6 && ["GIF87a", "GIF89a"].includes(String.fromCharCode(...bytes.subarray(0, 6)));
+  }
+
+  /** Visit complete, composited GIF frames using the native decoder. Borrow each VideoFrame only until visit returns. */
+  async function readGifFrames(blob, visit, {maxFrames = 256, maxPixels = 64000000, maxBytes = 32 * 1024 * 1024} = {}) {
+    if (![maxFrames, maxPixels, maxBytes].every(v => Number.isSafeInteger(v) && v >= 0)) throw new RangeError("invalid GIF input limits");
+    if (blob.size > maxBytes) throw new RangeError("GIF input byte limit exceeded");
+    const data = await blob.arrayBuffer(), bytes = new Uint8Array(data);
+    if (bytes.length < 13 || !isGifHeader(bytes)) throw new Error("invalid GIF header");
+    const width = bytes[6] | bytes[7] << 8, height = bytes[8] | bytes[9] << 8;
+    if (!width || !height || width * height > maxPixels) throw new RangeError("GIF decoded pixel limit exceeded");
+    if (typeof ImageDecoder !== "function" || !await ImageDecoder.isTypeSupported("image/gif"))
+      throw new Error("GIF frame decoding is not supported in this browser");
+    const decoder = new ImageDecoder({data, type: "image/gif", preferAnimation: true});
+    try {
+      await Promise.all([decoder.tracks.ready, decoder.completed]);
+      const frameCount = decoder.tracks.selectedTrack?.frameCount;
+      if (!Number.isSafeInteger(frameCount) || frameCount < 1) throw new Error("GIF has no decoded frames");
+      if (frameCount > maxFrames || width * height * frameCount > maxPixels) throw new RangeError("GIF frame or decoded pixel limit exceeded");
+      for (let index = 0; index < frameCount; index++) {
+        const {image, complete} = await decoder.decode({frameIndex: index, completeFramesOnly: true});
+        try {
+          if (!complete || image.displayWidth !== width || image.displayHeight !== height) throw new Error("incomplete GIF frame");
+          const durationMs = image.duration === null ? null : image.duration / 1000;
+          if (frameCount > 1 && (durationMs === null || !Number.isFinite(durationMs) || durationMs < 0)) throw new Error("invalid GIF frame duration");
+          await visit({image, index, frameCount, durationMs, width, height});
+        } finally { image.close(); }
+      }
+      return {width, height, frameCount};
+    } finally { decoder.close(); }
+  }
+
   /** 🎞 gif_maker_html's [data-ui-gif-maker]: the images the visitor picks become one looping GIF, made and kept in the page
    *  (nothing is sent or stored); the size, the delay, an optional file-name caption, the playback order (forward, reverse,
    *  pingpong) and an optional pointer (a preset or the visitor's own picture, at X%, Y% of every frame) come from its controls. */
@@ -946,11 +979,6 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
     return [...doc.querySelectorAll("[data-ui-gif-maker]")].map(box => {
       const $ = role => box.querySelector(`[data-ui-gif="${role}"]`), files = $("files"), status = $("status"), say = text => { status.textContent = text; };
       let url = null;
-      const png = async file => {   // 🖼 any image the browser opens → PNG, so the encoder sees one format
-        const bitmap = await createImageBitmap(file), c = document.createElement("canvas");
-        c.width = bitmap.width; c.height = bitmap.height; c.getContext("2d").drawImage(bitmap, 0, 0);
-        return c.toDataURL("image/png").split(",")[1];
-      };
       files.addEventListener("change", () => say(`🖼 ${files.files.length}${box.dataset.uiGifUnit || ""}`));
       $("make").addEventListener("click", async () => {
         const picked = [...files.files], unit = box.dataset.uiGifUnit || "";
@@ -958,26 +986,56 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
         const [width, height] = $("size").value.split("x").map(Number), delay = Number($("delay").value), named = $("names").checked;
         const kind = $("pointer").value, own = $("pointer-file").files[0];
         if (kind === "custom" && !own) { say(box.dataset.uiGifPointerEmpty); return; }
+        const order = $("order").value, captionHeight = named ? 32 : 0;
+        $("make").disabled = true;
+        if (url) URL.revokeObjectURL(url);
+        url = null;
+        $("preview").hidden = true; $("preview").removeAttribute("src");
+        $("save").hidden = true; $("save").removeAttribute("href");
         say(`⏳ ${picked.length}${unit}…`);
         try {
-          const recorder = new Recorder({width, height, caption: named ? 32 : 0}), frames = [], pngs = [];
+          const maxFrames = Math.min(256, Math.floor(32000000 / (width * (height + captionHeight))));
+          if (picked.length > maxFrames || picked.reduce((n, file) => n + file.size, 0) > 32 * 1024 * 1024)
+            throw new RangeError("image input byte or frame limit exceeded");
+          const composer = new Composer({width, height, caption: captionHeight}), frames = [];
+          let sourcePixels = 64000000;
           const pointer = kind === "none" ? null : await pointerAsset({...(kind === "custom" ? {image: own} : {preset: kind, label: $("pointer-label").value}),
             size: Math.round(Math.min(width, height) / 6), x: Number($("pointer-x").value) / 100, y: Number($("pointer-y").value) / 100});
-          for (const file of picked) pngs.push(await png(file));
-          for (const i of frameOrder(picked.length, $("order").value)) frames.push({png: pngs[i], caption: named ? picked[i].name : "", ok: true, delay, pointer});
-          await recorder.add(frames);
-          const bytes = fromBase64(recorder.encodeBase64({}).gif);
-          if (url) URL.revokeObjectURL(url);
+          for (const file of picked) {
+            const caption = named ? file.name : "";
+            const add = (image, duration, rect) => {
+              if (frames.length >= maxFrames) throw new RangeError("image frame limit exceeded");
+              frames.push({data: composer.frame(image, {caption, pointer, rect}), delay: duration});
+            };
+            const header = new Uint8Array(await file.slice(0, 6).arrayBuffer());
+            if (file.type === "image/gif" || isGifHeader(header)) {
+              const info = await readGifFrames(file, ({image, frameCount, durationMs, width, height}) =>
+                add(image, frameCount > 1 ? durationMs : delay, {x: 0, y: 0, w: width, h: height}),
+                {maxFrames: maxFrames - frames.length, maxPixels: sourcePixels});
+              sourcePixels -= info.width * info.height * info.frameCount;
+            } else {
+              const bitmap = await createImageBitmap(file);
+              try {
+                sourcePixels -= bitmap.width * bitmap.height;
+                if (sourcePixels < 0) throw new RangeError("image decoded pixel limit exceeded");
+                add(bitmap, delay);
+              } finally { bitmap.close(); }
+            }
+          }
+          const encoder = new Encoder({width, height: height + captionHeight});
+          for (const i of frameOrder(frames.length, order)) encoder.add(frames[i].data, frames[i].delay);
+          const {bytes} = encoder.encode();
           url = URL.createObjectURL(new Blob([bytes], {type: "image/gif"}));
           $("preview").src = url; $("preview").hidden = false; $("save").href = url; $("save").hidden = false;
-          say(`✅ ${picked.length}${unit} · ${Math.max(1, Math.round(bytes.length / 1024))} KiB`);
+          say(`✅ ${picked.length}${unit} · 🎞 ${frames.length} · ${Math.max(1, Math.round(bytes.length / 1024))} KiB`);
         } catch (error) { say("⛔ " + error.message); }
+        finally { $("make").disabled = false; }
       });
       return box;
     });
   }
 
-  const api = {MIN_DELAY_CS, FONT, POINTERS, Encoder, Composer, Recorder, palette, lzw, assemble, bitsFor, fromBase64, toBase64, bindMaker, frameOrder, pointerAsset};
+  const api = {MIN_DELAY_CS, FONT, POINTERS, Encoder, Composer, Recorder, palette, lzw, assemble, bitsFor, fromBase64, toBase64, bindMaker, frameOrder, pointerAsset, readGifFrames};
   if (typeof module === "object" && module.exports) module.exports = api;
   root.UiGif = api;
   if (typeof document === "object" && document.querySelector) {   // a page with a maker binds it once the markup is there
