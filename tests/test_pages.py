@@ -276,7 +276,7 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
 
     def test_site_chrome_gives_a_built_page_the_header_side_and_foot_once(self):
         """🧰 add_site_chrome (and add_back_nav(chrome=True), --page --repository): the board says what the page is and where the links
-        lead, 🫧 follows it, 🏠 is the first link and each other link its emoji, 🚪 lists the links and 📌 this page with 📦 its size."""
+        lead, 🫧 follows it, 🏠 is the first link and each other link its emoji; the foot is 📦 its size, with no 🚪 to list the header's links again."""
         ui = pysaiyanweboo
         links = [{"label": "🏠 ポートフォリオ", "href": "https://myon-bioinformatics.github.io/"}, {"label": "🐙 GitHub リポジトリ", "href": "https://github.com/myon-bioinformatics/xprobe"}]
         spec = {"schema": "pswb-page/1", "title": "xprobe ガイド", "description": "単一ファイルのテスト支援。まずは 1 行で。", "blocks": [{"type": "heading", "text": "使い方"}]}
@@ -304,14 +304,13 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
         self.assertIn('</div><button type="button" class="ui-gaze"', body[:body.index('<nav class="ui-world-tools" aria-label="関連リンク" data-t="links" data-ui-back>')])        # 🫧 after the board
         self.assertIn('<a class="ui-world-home" href="https://myon-bioinformatics.github.io/"', body)
         self.assertRegex(body, r'href="https://github.com/myon-bioinformatics/xprobe"[^>]*>🐙')
-        options = re.findall(r'<option value="([^"]*)"[^>]*>([^<]*)</option>', body[body.index('<div class="ui-door-foot">'):])
-        self.assertEqual([(href, html.unescape(label).replace(" (current)", "")) for href, label in options],
-                         [("https://myon-bioinformatics.github.io/", "🏠 ポートフォリオ"), ("https://github.com/myon-bioinformatics/xprobe", "🐙 GitHub リポジトリ"), ("./", "📌 xprobe ガイド")])
+        self.assertNotIn('id="door"', body)                                                           # 🏠 🐙 are the header's: no 🚪 repeats them
+        self.assertNotIn("bindDoor", body)                                                            # nor door.js, with nothing to bind
         self.assertRegex(body, rf'📦 {len(page.encode("utf-8")) / 1024:.0f} KB')
         bare = ui.add_site_chrome("<!doctype html><html><head><title>T &amp; U</title></head><body><main><p>x</p></main></body></html>", links[:1], title="DOCS")
         said = [json.loads(html.unescape(t)) for t in re.findall(r'<span class="ui-board-item"><span data-texts="([^"]*)">', bare)]
-        self.assertEqual([t["ja"] for t in said], ["T & U：このページの案内。", "🚪 でほかの場所へ、🏠 で戻れます。"])            # 📟 nothing of its own to say: a line any page can,
-        self.assertEqual([t["en"] for t in said], ["T & U: a guide to this page.", "🚪 takes you elsewhere, 🏠 back home."])   # in every language
+        self.assertEqual([t["ja"] for t in said], ["T & U：このページの案内。", "🏠 で戻れます。"])            # 📟 nothing of its own to say: a line any page can,
+        self.assertEqual([t["en"] for t in said], ["T & U: a guide to this page.", "🏠 takes you back home."])   # in every language
         self.assertEqual({len(t) for t in said}, {len(ui.CHROME_LANGS)})
         self.assertIn('<html><head>', bare)                                                            # a page with no Japanese of its own keeps its <html>,
         self.assertIn('data-ui-chrome lang="en">', bare)                                               # and the chrome starts in English
@@ -7319,14 +7318,14 @@ def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
     assert "<header" not in html and "<footer" not in html and ' style="' not in html            # the page's own header; no style attribute for a strict CSP
     assert '<span class="ui-board-clock" data-clock>--:--:--</span>' in html and html.count('<span class="ui-board-min" data-at="09:30"></span>') == 2
     head, side = html.split('<div class="ui-world-side">')
-    assert head.index(">🏠<") < head.index(">🗼<") < head.index(">⭐<") < head.index(">📤<") < head.index(">⚙️<") and "☰" not in head
-    assert all(f'data-menu="{kind}"' not in head for kind in ("open", "clip", "save"))
-    assert 'name="tools-chrome-menus" data-menu="share"' in head
-    assert side.index(">☰<") < side.index(">🧭<") < side.index(">📂<") < side.index(">💾<") < side.index(">📋<") < side.index(">⋯<")
+    assert head.index(">🏠<") < head.index(">🗼<") < head.index(">⭐<") < head.index(">⚙️<") and "☰" not in head
+    assert all(f'data-menu="{kind}"' not in html for kind in ("share", "clip")) and all(f'data-menu="{kind}"' not in head for kind in ("open", "save"))
+    assert side.index(">☰<") < side.index(">🧭<") < side.index(">📂<") < side.index(">💾<") < side.index(">⋯<")   # 📤 and 📋 are inside 💾
+    assert side.index('data-save-rows') < side.index('data-share-quote') < side.index('data-clip-held') < side.index('data-menu="more"')
     assert '<a class="ui-world-tool" href="https://myon-bioinformatics.github.io/myon-bioinformatics/"' in side
     assert '<li><a href="../maps/tokyo.html">🗼 パラレル東京</a></li>' in head
     assert '<li><a href="#export"><span class="ui-world-arrow" aria-hidden="true"></span>🧾 出力のしかた</a><button type="button" class="ui-world-star"' in side
-    for waits in ('data-menu="favorites" hidden', 'data-menu="share" hidden', 'data-menu="settings" hidden', 'data-menu="more" hidden'):
+    for waits in ('data-menu="favorites" hidden', 'data-menu="save" hidden', 'data-menu="settings" hidden', 'data-menu="more" hidden'):
         assert waits in html
     assert 'data-pause="⏯️" data-resume="▶️"' in html and html.count('<option value="') - html.count("<option value=\"\"") == len(ui.CHROME_LANGS) + len(ui.THEMES) + len(ui.CANDIDATE_THEMES) == 18   # no spell controls without explicit registration
     assert '<select data-ui-theme-switch aria-label="配色" title="配色" data-t="theme"><option value="">このページの色</option><option value="modern">⬛ modern</option>' in html
@@ -8251,22 +8250,23 @@ def test_the_chrome_saves_this_page_from_every_header():
     assert "export function pageMarkdown(root)" in js and "schema:'pswb-page-save/1'" in js and "URL.createObjectURL(new Blob([text],{type}))" in js
 
 
-def test_a_pages_copies_move_into_the_sides_clipboard():
-    """📋 Copies, not files: the side holds 📋 beside ⋯, with what the page copied (🕘, newest first, by session_clip_save's rules) and 🧹.
-    A text field, a link or a button marked ``data-chrome-copy`` gives its row there, not in 💾; ``copyText`` says what it copied."""
+def test_a_pages_copies_move_into_the_save_menu():
+    """📋 Copies go out too: 💾 holds them at its foot, below the files and 📤, with what the page copied (🕘, newest first, by
+    session_clip_save's rules) and 🧹. A text field, a link or a button marked ``data-chrome-copy`` gives its row there; ``copyText``
+    says what it copied. 📋 and 📤 are no buttons of their own, so the side is ☰ 📂 💾 ⋯ on every page."""
     plain = ui.chrome_html({})
     side = plain[plain.index('<div class="ui-world-side">'):]
-    clip = re.search(r'<details class="ui-world-menu" name="[^"]+" data-menu="clip" hidden>.*?</details>', side, re.S)[0]
-    assert side.index('data-menu="save"') < side.index('data-menu="clip"') < side.index('data-menu="more"') and plain.count('data-menu="clip"') == 1   # 📂 💾 📋 ⋯
-    assert '<summary aria-label="クリップボード" title="クリップボード" data-t="clip">📋</summary>' in clip
-    assert '<ol class="ui-world-rows" data-clip-held></ol>' in clip and 'data-clip-clear hidden' in clip and '<output data-clip-said aria-live="polite"></output>' in clip
-    assert len(ui._CHROME_WORDS["clip"]) == len(ui._CHROME_WORDS["clip-clear"]) == len(ui.CHROME_LANGS)
+    save = re.search(r'<details class="ui-world-menu" name="[^"]+" data-menu="save" hidden>.*?</details>', side, re.S)[0]
+    assert 'data-menu="clip"' not in plain and 'data-menu="share"' not in plain and "clip" not in ui._CHROME_WORDS and "share" not in ui._CHROME_WORDS
+    assert save.index("data-save-rows") < save.index("data-share-quote") < save.index("data-clip-held")
+    assert '<ol class="ui-world-rows" data-clip-held></ol>' in save and 'data-clip-clear hidden' in save and '<output data-clip-said aria-live="polite"></output>' in save
+    assert len(ui._CHROME_WORDS["clip-clear"]) == len(ui.CHROME_LANGS)
     js = ui.js_source("chrome.js")
     assert js.startswith(ui.shell_js()) and ui._js_take("shelf.js", "sessionClipSave") in js
     assert f"SESSION_CLIP_MAX_ENTRIES={ui.SESSION_CLIP_MAX_ENTRIES},SESSION_CLIP_MAX_CHARS={ui.SESSION_CLIP_MAX_CHARS};" in js
     assert "COPIES='textarea[data-chrome-copy],pre[data-chrome-copy],a[data-chrome-copy],button[data-chrome-copy]'" in js
     assert "keeper('pswb-clip')" in js                                                                # 🕘 kept through a reload
-    assert "doc.addEventListener('pswb-copied',keep)" in js and "clipMenu.hidden" not in js and "clipping" not in js   # 📋 stays put, like ⋯
+    assert "doc.addEventListener('pswb-copied',keep)" in js and "clipMenu.hidden" not in js and "clipping" not in js   # 💾 stays put, like ⋯
     assert "saving.hidden=!hasRows(saving)&&!potential('[data-chrome-io]')" in js                       # a copy no longer keeps 💾 up
     assert 'document.dispatchEvent(new CustomEvent("pswb-copied",{detail:{text}}))' in ui._js_take("ui.js", "copyText")
     marked = lambda html: re.findall(r'<(a|button|textarea|pre)\b[^>]*data-chrome-copy="([^"]+)"', html)
@@ -8525,7 +8525,7 @@ def test_every_word_the_chrome_brings_is_in_eleven_languages():
     page = ui.add_back_nav(ui.page_document(spec), "myon-bioinformatics/xprobe", chrome=True)
     stand_in = ui.add_site_chrome("<!doctype html><html><head><title>T</title></head><body><main></main></body></html>", [{"label": "🏠 ポートフォリオ", "href": "https://x.test/"}])
     keys = set(re.findall(r'data-t="(\w+)"', page + stand_in))
-    assert keys >= {"home", "settings", "language", "theme", "blink", "links", "door", "size"} and keys <= set(ui._CHROME_WORDS) and "data-tx" not in page
+    assert keys >= {"home", "settings", "language", "theme", "blink", "links", "size"} and keys <= set(ui._CHROME_WORDS) and "data-tx" not in page
     module = ui.js_source("chrome.js")
     catalogue = json.loads(re.search(r"CHROME_TEXT=(\{.*?\});", module)[1])
     assert not set(ui._CHROME_WORDS) & set(ui._PAGE_WORDS) and set(catalogue) == (set(ui._CHROME_WORDS) | set(ui._PAGE_WORDS)) - {"about", "about2"}
@@ -10932,7 +10932,8 @@ class RunbookTests(unittest.TestCase):
             ui.notice("x", tone="red")
         block = ui.code_block("rm -rf <x>")
         self.assertIn('<pre class="ui-output">rm -rf &lt;x&gt;</pre>', block)
-        self.assertIn('data-ui-copy data-ui-copied="コピー済み"', block)
+        self.assertIn('data-ui-copy aria-label="コピー" title="コピー" data-ui-copied="コピー済み"', block)
+        self.assertIn('>📋</button>', block)
         self.assertIn('data-ui-draft="k:date"', ui.draft_input(key="k:date", id="d", label="日", type="date"))
         status = ui.status_filter("list", id="state")
         self.assertIn('<select data-ui-filter-status="#list" class="ui-input" id="state"', status)

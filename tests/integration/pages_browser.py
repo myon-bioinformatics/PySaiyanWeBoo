@@ -5600,7 +5600,7 @@ class ChromeChatKeepBrowserTests(unittest.TestCase):
 
 class SiteChromeBrowserTests(unittest.TestCase):
     """🧰 add_back_nav(chrome=True) on a guide page (what --page --repository writes): the board runs its clock, 🫧 follows the pointer,
-    ☰ lists the page's own sections, 🚪 leads to the links, and nothing scrolls sideways on a phone. ``PSWB_GIFS`` keeps site-chrome.gif."""
+    ☰ lists the page's own sections, the foot keeps 📦 alone (🏠 🐙 are the header's), and nothing scrolls sideways on a phone. ``PSWB_GIFS`` keeps site-chrome.gif."""
 
     def test_a_guide_page_carries_the_header_side_and_foot(self):
         from pysaiyanweboo import add_back_nav, page_document
@@ -5634,8 +5634,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
                     expect(page.locator('.ui-world-spots a').filter(has_text='使い方')).to_be_visible()             # ☰ the page's own sections
                     cam.hold(500)
                     page.keyboard.press('Escape')
-                    door = page.locator('.ui-door-foot select')
-                    self.assertEqual(door.locator('option').all_text_contents()[:2], ['🏠 ポートフォリオ', '🐙 GitHub リポジトリ'])
+                    expect(page.locator('.ui-door-foot select')).to_have_count(0)                         # 🏠 🐙 are the header's: no 🚪 repeats them
                     expect(page.locator('.ui-door-foot .ui-door-size')).to_have_text(re.compile(r'^📦 \d+ KB$'))
                     page.evaluate('window.scrollTo(0, document.body.scrollHeight)')
                     cam.hold(500)
@@ -5674,7 +5673,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
                             })();""")
                             address = origin + '/index.html'
                             page.goto(address)
-                            menu = page.locator('.ui-chrome [data-menu="share"]')
+                            menu = page.locator('.ui-chrome [data-menu="save"]')                # 📤 is inside 💾
                             menu.locator('summary').click()
                             quote = menu.get_by_role('button', name='Copy quote')
                             quote.press('Space')
@@ -5754,8 +5753,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
                         if same:
                             left[code] = same
                         self.assertEqual(page.evaluate("[document.querySelector('.ui-chrome').lang, document.querySelector('.ui-door-foot').lang, document.documentElement.lang]"), [code, code, 'ja'])
-                        here = page.locator('.ui-door-foot option:disabled').text_content()
-                        self.assertTrue(here.startswith('📌 xprobe ガイド') and not kana.search(here.removeprefix('📌 xprobe ガイド')), (code, here))
+                        self.assertFalse(kana.search(page.locator('.ui-door-foot [data-page-size]').get_attribute('aria-label') or ''), code)   # 📦, the foot's one word
                     self.assertEqual(left, {})                                                      # nothing the chrome brought stayed behind
                     page.select_option('.ui-chrome [data-lang]', 'ja')
                     unclocked = lambda words: [w for w in words if not re.fullmatch(r'\d\d:\d\d:\d\d', w['s'])]
@@ -5826,7 +5824,9 @@ class SiteChromeBrowserTests(unittest.TestCase):
                     expect(tab).to_have_count(1)
                     tab.click()
                     copy = page_.locator('.ui-step [data-ui-copy]').first
-                    expect(copy).to_have_text('Copy')
+                    expect(copy).to_have_text('📋')                                                   # 📋 itself, its name in the language
+                    expect(copy).to_have_attribute('aria-label', 'Copy')
+                    expect(copy).to_have_attribute('title', 'Copy')
                     copy.click()
                     expect(copy).to_have_text(re.compile(r'^(Copied|Could not copy)$'))              # the message it shows is the language's
                     expect(page_.locator('.ui-step [data-ui-status-tag]').first).to_have_text('Investigating')
@@ -6683,7 +6683,7 @@ class ChromeBrowserTests(unittest.TestCase):
                     self.assertEqual(page.evaluate(rows), ['🧮 CSV'])
                     page.click('.ui-chrome [data-menu="save"] [data-chrome-io-row] a')
                     self.assertEqual(page.evaluate("[document.body.dataset.pressed, document.querySelector('.ui-chrome [data-menu=save]').open]"), ['csv', False])
-                    # 📋 Copies, not files, go to the side's 📋: a declared text source needs no button or listener in the consumer (it copies the
+                    # 📋 Copies go to 💾 too, below the files and 📤: a declared text source needs no button or listener in the consumer (it copies the
                     # current value, not the initial DOM text, and stays in place); a link leaves for 🔗 + 📋 (its address); a button leaves and
                     # its row presses it; a twin leaves. 🕘 keeps what was copied (pswb-copied), newest first, through a reload; 🧹 forgets it.
                     page.context.grant_permissions(['clipboard-read', 'clipboard-write'], origin=origin)
@@ -6698,18 +6698,20 @@ class ChromeBrowserTests(unittest.TestCase):
                         + '<button id="twin" type="button" data-chrome-twin>Copy the example address</button>');
                       document.getElementById('copy-button').addEventListener('click', async () => { await navigator.clipboard.writeText('point-link');
                         document.dispatchEvent(new CustomEvent('pswb-copied', {detail: {text: 'point-link'}})) }); }""")
-                    clip_menu = '.ui-chrome [data-menu="clip"]'
-                    page.click(clip_menu + ' > summary')                                                 # 📋 is always in the side; opening it reads the page as it is now
-                    page.wait_for_function("document.querySelector('.ui-chrome [data-menu=clip]').open")
-                    expect(page.locator(clip_menu + ' [data-chrome-io-row] a')).to_have_text(['📋 Markdown', '📋 JSON', '🔗 Example', '📋 Point'])
-                    self.assertEqual(page.locator('.ui-chrome [data-menu="save"] [data-chrome-copy-row]').count(), 0)   # 💾 is files only
+                    clip_menu = '.ui-chrome [data-menu="save"]'
+                    copies = clip_menu + ' [data-chrome-io-row]:has([data-chrome-copy-row]) > li > a'
+                    page.click(clip_menu + ' > summary')                                                 # 💾 is always in the side; opening it reads the page as it is now
+                    page.wait_for_function("document.querySelector('.ui-chrome [data-menu=save]').open")
+                    expect(page.locator(copies)).to_have_text(['📋 Markdown', '📋 JSON', '🔗 Example', '📋 Point'])
+                    self.assertTrue(page.evaluate(f"[...document.querySelectorAll('{clip_menu} .ui-world-panel > *')].findIndex(n => n.querySelector('[data-share-quote]'))"
+                                                  f" < [...document.querySelectorAll('{clip_menu} .ui-world-panel > *')].findIndex(n => n.querySelector('[data-chrome-copy-row]'))"))   # files, 📤, then 📋
                     self.assertTrue(page.locator('#copy-source').is_visible())
                     self.assertEqual(page.evaluate("['copy-link', 'copy-button', 'twin'].map(id => getComputedStyle(document.getElementById(id)).display)"), ['none'] * 3)
                     said = "document.querySelector('.ui-chrome [data-clip-said]').textContent"
                     held = f"[...document.querySelectorAll('{clip_menu} [data-clip-held] a')].map(a => a.title)"
                     text = "巻物 <raw>\n  **edited**"
                     page.evaluate("(text) => { document.getElementById('copy-source').value = text }", text)
-                    copy_rows = page.locator(clip_menu + ' [data-chrome-io-row] a')
+                    copy_rows = page.locator(copies)
                     copy_rows.nth(0).click()
                     page.wait_for_function(said + " === '📋 ✅'")
                     self.assertEqual(page.evaluate('navigator.clipboard.readText()'), text)
@@ -6811,7 +6813,7 @@ document.addEventListener('ui-chrome-action',e=>{window.heard=e.detail});
                         page.evaluate("show('file')")
                         opening = page.locator('.ui-chrome [data-menu="open"]')
                         self.assertTrue(opening.is_visible())
-                        self.assertFalse(page.locator('.ui-chrome [data-menu="save"]').is_visible())
+                        self.assertEqual(page.locator('.ui-chrome [data-menu="save"] :is([data-save],[data-chrome-action],[data-artifact-spell]):visible').count(), 0)   # 💾 stays for 📤, with no files
                         opening.locator(':scope > summary').click()
                         self.assertTrue(opening.locator('label.ui-chrome-load').is_visible())
                         self.assertFalse(opening.locator('input[type=file]').is_visible())
@@ -6821,7 +6823,7 @@ document.addEventListener('ui-chrome-action',e=>{window.heard=e.detail});
                         self.assertEqual(page.locator('#artifact-file').evaluate("async e => await e.files[0].text()"), "declared artifact")
                         page.evaluate("show('empty')")
                         self.assertFalse(opening.is_visible())
-                        self.assertFalse(page.locator('.ui-chrome [data-menu="save"]').is_visible())
+                        self.assertEqual(page.locator('.ui-chrome [data-menu="save"] :is([data-save],[data-chrome-action],[data-artifact-spell]):visible').count(), 0)   # 💾 stays for 📤, with no files
                         self.assertEqual(page.locator('[data-spell-config]').count(), 1)
                         page.close()
                 finally:
@@ -6883,7 +6885,7 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                                 expect(panel.locator('[data-spell-said]')).to_contain_text('⚠️')
                                 self.assertEqual(page.evaluate("localStorage.getItem('song-draft')"), "song-original")
                                 page.evaluate("show('empty')")
-                                self.assertFalse(save.is_visible())
+                                self.assertEqual(save.locator(':is([data-save],[data-chrome-action]):visible').count(), 0)   # 💾 stays for 📤, with no files
                                 self.assertFalse(opening.is_visible())
                                 self.assertEqual(page.locator('[data-artifact-spell]').count(), 0)
                                 self.assertEqual(page.locator('[data-menu="settings"] [data-spell-config]').count(), 1)
