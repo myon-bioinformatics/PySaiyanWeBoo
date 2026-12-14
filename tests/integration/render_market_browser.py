@@ -440,7 +440,6 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
             finally:
                 browser.close()
         self.assertEqual(len(cases), 4)
-        evidence.parent.mkdir(parents=True, exist_ok=True)
         evidence.write_text(json.dumps(cases, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     def test_native_math_geometry_and_mutations(self):
@@ -667,3 +666,75 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
         evidence.parent.mkdir(parents=True, exist_ok=True)
         evidence.write_text(json.dumps(cases, ensure_ascii=False, indent=2) + '\n',
                             encoding='utf-8')
+
+    def test_sheet_places_owner_figures_on_one_grid_and_packets_stay_on_scaled_edges(self):
+        """🗂 Several blocks on one native CSS grid: shrunken DRAgoWing images keep their scroll-strip packets on the nodes."""
+        md = _markdown()
+        staged = Path(os.environ["RENDER_MARKET_SOURCE_ROOT"])
+        sys.path.insert(0, str(staged / "toon-format/toon-python/src"))
+        import toon_format
+        import re
+        dw = cli_args.load_vendored("render_market_browser_dragowing", staged / "DRAgoWing/dragowing.py")
+        graph = dict(nodes=["a", "sw", "b"], edges=[["a", "sw"], ["sw", "b"]],
+                     positions={"a": [0, 0], "sw": [2, 0], "b": [4, 0]}, directed=True, title="ARP")
+        steps = [{"from": "a", "to": "sw", "text": "誰？"}, {"from": "sw", "to": "b", "text": "届ける"}]
+        svg = dw.figure_svg(dw.graph_figure(**graph)).decode()
+        svg_width = float(re.search(r'<svg[^>]* width="([^"]+)"', svg).group(1))
+        centers = [(float(x), float(y)) for x, y in re.findall(r'<circle cx="([^"]+)" cy="([^"]+)"', svg)[:3]]
+        sheet = {"title": "ネットワークの動き", "columns": 3, "items": [
+            {"tag": "L2", "graph": {**graph, "steps": steps},
+             "caption": {"runs": [{"text": "問い合わせは "}, {"text": "全員へ", "tone": "yellow"}]}},
+            {"tag": "L3", "graph": {**graph, "title": "DHCP"}},
+            {"math": {"frac": ["x", 2]}},
+        ]}
+        source = md.code_block(toon_format.dumps({"sheet": sheet}), "toon")
+        evidence = Path("build/platform/sheet-evidence.json")
+        evidence.unlink(missing_ok=True)
+        evidence.parent.mkdir(parents=True, exist_ok=True)
+        cases = []
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            try:
+                for width, columns in ((1280, 3), (390, 1)):
+                    with self.subTest(width=width):
+                        page = browser.new_page(viewport={"width": width, "height": 900})
+                        try:
+                            page.set_content(market.render_document(source, markdown=md, toon=toon_format,
+                                                                    dragowing=dw))
+                            page.evaluate("document.fonts.ready")
+                            seen = page.evaluate("""() => {
+                              const cards = [...document.querySelectorAll('.ui-sheet-grid > .ui-card')];
+                              const img = cards[0].querySelector('.dragowing-figure img').getBoundingClientRect();
+                              return {tops: cards.map(c => Math.round(c.getBoundingClientRect().top)),
+                                      lefts: cards.map(c => Math.round(c.getBoundingClientRect().left)),
+                                      card: cards[0].getBoundingClientRect().width, img: img.width,
+                                      tags: [...document.querySelectorAll('.ui-sheet .ui-tag')].map(t => t.textContent),
+                                      page: document.documentElement.scrollWidth, view: innerWidth}}""")
+                            self.assertEqual(seen["tags"], ["L2", "L3"])
+                            self.assertLessEqual(seen["page"], seen["view"] + 1, seen)
+                            self.assertLessEqual(seen["img"], seen["card"], seen)
+                            row = sum(top == seen["tops"][0] for top in seen["tops"])
+                            self.assertEqual(row, columns, seen)
+                            if columns == 1:
+                                self.assertEqual(len(set(seen["lefts"])), 1, seen)
+                            scale = seen["img"] / svg_width
+                            for step, node in ((1, 1), (2, 2)):
+                                page.evaluate("n => { const s = document.querySelector('.ui-sheet .dw-read');"
+                                              " s.scrollLeft = n * s.clientWidth }", step)
+                                page.wait_for_timeout(200)
+                                x, y, opacity = page.evaluate("""() => {
+                                  const plot = document.querySelector('.ui-sheet .dw-plot').getBoundingClientRect();
+                                  const p = document.querySelector('.ui-sheet .dw-packet'), r = p.getBoundingClientRect();
+                                  return [r.left + r.width / 2 - plot.left, r.top + r.height / 2 - plot.top,
+                                          +getComputedStyle(p).opacity] }""")
+                                cx, cy = centers[node]
+                                self.assertGreater(opacity, 0.99)
+                                self.assertAlmostEqual(x, cx * scale, delta=1.5)
+                                self.assertAlmostEqual(y, cy * scale, delta=1.5)
+                            cases.append(dict(seen, width=width, scale=scale))
+                            page.screenshot(path=str(evidence.with_name(f"sheet-{width}.png")), full_page=True)
+                        finally:
+                            page.close()
+            finally:
+                browser.close()
+        evidence.write_text(json.dumps(cases, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
