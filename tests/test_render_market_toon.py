@@ -75,6 +75,18 @@ class ToonBoundaryTests(unittest.TestCase):
             {"schema": "ascii-artist-figure/1", "kind": "flow", "data": {}}, "text", width=40)
         values = options["value_renderers"]
         self.assertEqual(values["math"]({"frac": [{"sub": ["x", 1]}, 2]}), "x₁/2")
+        # The same canonical MathML subtree must retain its grouping in both
+        # native fences and the TOON value callback.
+        for spec, expected in (
+            ({"sup": [{"row": ["a", {"op": "+"}, "b"]}, 2]}, "(a + b)²"),
+            ({"sup": [{"frac": ["a", "b"]}, 2]}, "(a/b)²"),
+            ({"sup": [{"sup": ["x", 2]}, 3]}, "(x²)³"),
+            ({"sup": ["ab", 2]}, "ab²"),
+            ({"sup": [{"row": ["a", "b"]}, 2]}, "(ab)²"),
+        ):
+            with self.subTest(spec=spec):
+                self.assertEqual(bare["mathml"](m.formula(spec)), expected)
+                self.assertEqual(values["math"](spec), expected)
         self.assertEqual(values["caption"]({"text": "字幕", "align": "start"}), "🎬 16:9\n字幕\n")
         # A DRAgoWing without a text form keeps its charts as source.
         market.terminal_fence_renderers(markdown=markdown, toon=object(), dragowing=SimpleNamespace(FIGURE_KINDS=("bar",)))
@@ -115,6 +127,10 @@ assert set(live) == {"mathml", "toon"}
 assert live["toon"]({"text": "字幕", "surface": "band"}) == market.caption_html(
     {"text": "字幕", "surface": "band"})
 assert ".ui-caption" in market.caption_css()
+
+spec = {"sup": [{"row": ["a", {"op": "+"}, "b"]}, 2]}
+terminal = market.terminal_fence_renderers(blocks=False)
+assert terminal["mathml"](market.formula(spec)) == "(a + b)²"
 
 assert "pysaiyanweboo" not in sys.modules
 assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
