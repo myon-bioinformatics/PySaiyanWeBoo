@@ -821,6 +821,33 @@ console.log(JSON.stringify({got:cases.map(([n,o])=>G.frameOrder(n,o)),plain:G.fr
     assert 'width="744"' in out["wide"] and out["empty"].startswith('<svg xmlns="http://www.w3.org/2000/svg" width="64"')   # 40 characters at most
 
 
+def test_gif_input_reader_checks_timeline_bounds_and_releases_native_frames():
+    node26() or pytest.skip("run_node requires Node 26+")
+    script = r"""const G=require('./js/gif.js'), assert=require('node:assert/strict');
+const b=new Blob([Uint8Array.from([71,73,70,56,57,97,2,0,3,0,0,0,0])]);
+let closed=0, framesClosed=0, visits=[];
+class Decoder {
+  static async isTypeSupported(type){assert.equal(type,'image/gif');return true}
+  constructor(o){assert.equal(o.preferAnimation,true);this.completed=Promise.resolve();this.tracks={ready:Promise.resolve(),selectedTrack:{frameCount:3}}}
+  async decode({frameIndex,completeFramesOnly}){assert.equal(completeFramesOnly,true);return {complete:true,image:{displayWidth:2,displayHeight:3,duration:[100000,250000,400000][frameIndex],close(){framesClosed++}}}}
+  close(){closed++}
+}
+globalThis.ImageDecoder=Decoder;
+assert.deepEqual(await G.readGifFrames(b,({index,durationMs})=>visits.push([index,durationMs])),{width:2,height:3,frameCount:3});
+assert.deepEqual(visits,[[0,100],[1,250],[2,400]]);assert.equal(closed,1);assert.equal(framesClosed,3);
+await assert.rejects(()=>G.readGifFrames(b,()=>assert.fail(),{maxFrames:2}),/frame or decoded pixel limit/);
+await assert.rejects(()=>G.readGifFrames(b,()=>assert.fail(),{maxPixels:5}),/decoded pixel limit/);
+await assert.rejects(()=>G.readGifFrames(b,()=>assert.fail(),{maxBytes:12}),/byte limit/);
+await assert.rejects(()=>G.readGifFrames(b,()=>assert.fail(),{maxFrames:Infinity}),/invalid GIF input limits/);
+await assert.rejects(()=>G.readGifFrames(new Blob(['GIF89a']),()=>assert.fail()),/invalid GIF header/);
+await assert.rejects(()=>G.readGifFrames(b,()=>{throw Error('visitor failed')}),/visitor failed/);
+assert.equal(closed,3);assert.equal(framesClosed,4);
+globalThis.ImageDecoder=undefined;
+await assert.rejects(()=>G.readGifFrames(b,()=>assert.fail()),/not supported/);
+"""
+    node_js(script)
+
+
 def test_gif_maker_is_markup_gif_js_binds_and_its_options_are_checked():
     html = pysaiyanweboo.gif_maker_html(id="k", sizes=("320x240", "480x360"), delays=(400, 600), filename="a.gif")
     for role in ("files", "size", "delay", "names", "order", "pointer", "pointer-x", "pointer-y", "pointer-label", "pointer-file", "make", "save", "status", "preview"):
