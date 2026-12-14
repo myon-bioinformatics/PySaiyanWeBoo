@@ -5674,7 +5674,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
                             })();""")
                             address = origin + '/index.html'
                             page.goto(address)
-                            menu = page.locator('.ui-chrome [data-menu="share"]')
+                            menu = page.locator('.ui-chrome [data-menu="save"]')                # 📤 is inside 💾
                             menu.locator('summary').click()
                             quote = menu.get_by_role('button', name='Copy quote')
                             quote.press('Space')
@@ -6683,7 +6683,7 @@ class ChromeBrowserTests(unittest.TestCase):
                     self.assertEqual(page.evaluate(rows), ['🧮 CSV'])
                     page.click('.ui-chrome [data-menu="save"] [data-chrome-io-row] a')
                     self.assertEqual(page.evaluate("[document.body.dataset.pressed, document.querySelector('.ui-chrome [data-menu=save]').open]"), ['csv', False])
-                    # 📋 Copies, not files, go to the side's 📋: a declared text source needs no button or listener in the consumer (it copies the
+                    # 📋 Copies go to 💾 too, below the files and 📤: a declared text source needs no button or listener in the consumer (it copies the
                     # current value, not the initial DOM text, and stays in place); a link leaves for 🔗 + 📋 (its address); a button leaves and
                     # its row presses it; a twin leaves. 🕘 keeps what was copied (pswb-copied), newest first, through a reload; 🧹 forgets it.
                     page.context.grant_permissions(['clipboard-read', 'clipboard-write'], origin=origin)
@@ -6698,18 +6698,20 @@ class ChromeBrowserTests(unittest.TestCase):
                         + '<button id="twin" type="button" data-chrome-twin>Copy the example address</button>');
                       document.getElementById('copy-button').addEventListener('click', async () => { await navigator.clipboard.writeText('point-link');
                         document.dispatchEvent(new CustomEvent('pswb-copied', {detail: {text: 'point-link'}})) }); }""")
-                    clip_menu = '.ui-chrome [data-menu="clip"]'
-                    page.click(clip_menu + ' > summary')                                                 # 📋 is always in the side; opening it reads the page as it is now
-                    page.wait_for_function("document.querySelector('.ui-chrome [data-menu=clip]').open")
-                    expect(page.locator(clip_menu + ' [data-chrome-io-row] a')).to_have_text(['📋 Markdown', '📋 JSON', '🔗 Example', '📋 Point'])
-                    self.assertEqual(page.locator('.ui-chrome [data-menu="save"] [data-chrome-copy-row]').count(), 0)   # 💾 is files only
+                    clip_menu = '.ui-chrome [data-menu="save"]'
+                    copies = clip_menu + ' [data-chrome-io-row]:has([data-chrome-copy-row]) > li > a'
+                    page.click(clip_menu + ' > summary')                                                 # 💾 is always in the side; opening it reads the page as it is now
+                    page.wait_for_function("document.querySelector('.ui-chrome [data-menu=save]').open")
+                    expect(page.locator(copies)).to_have_text(['📋 Markdown', '📋 JSON', '🔗 Example', '📋 Point'])
+                    self.assertTrue(page.evaluate(f"[...document.querySelectorAll('{clip_menu} .ui-world-panel > *')].findIndex(n => n.querySelector('[data-share-quote]'))"
+                                                  f" < [...document.querySelectorAll('{clip_menu} .ui-world-panel > *')].findIndex(n => n.querySelector('[data-chrome-copy-row]'))"))   # files, 📤, then 📋
                     self.assertTrue(page.locator('#copy-source').is_visible())
                     self.assertEqual(page.evaluate("['copy-link', 'copy-button', 'twin'].map(id => getComputedStyle(document.getElementById(id)).display)"), ['none'] * 3)
                     said = "document.querySelector('.ui-chrome [data-clip-said]').textContent"
                     held = f"[...document.querySelectorAll('{clip_menu} [data-clip-held] a')].map(a => a.title)"
                     text = "巻物 <raw>\n  **edited**"
                     page.evaluate("(text) => { document.getElementById('copy-source').value = text }", text)
-                    copy_rows = page.locator(clip_menu + ' [data-chrome-io-row] a')
+                    copy_rows = page.locator(copies)
                     copy_rows.nth(0).click()
                     page.wait_for_function(said + " === '📋 ✅'")
                     self.assertEqual(page.evaluate('navigator.clipboard.readText()'), text)
