@@ -276,7 +276,7 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
 
     def test_site_chrome_gives_a_built_page_the_header_side_and_foot_once(self):
         """🧰 add_site_chrome (and add_back_nav(chrome=True), --page --repository): the board says what the page is and where the links
-        lead, 🫧 follows it, 🏠 is the first link and each other link its emoji, 🚪 lists the links and 📌 this page with 📦 its size."""
+        lead, 🫧 follows it, 🏠 is the first link and each other link its emoji; the foot is 📦 its size, with no 🚪 to list the header's links again."""
         ui = pysaiyanweboo
         links = [{"label": "🏠 ポートフォリオ", "href": "https://myon-bioinformatics.github.io/"}, {"label": "🐙 GitHub リポジトリ", "href": "https://github.com/myon-bioinformatics/xprobe"}]
         spec = {"schema": "pswb-page/1", "title": "xprobe ガイド", "description": "単一ファイルのテスト支援。まずは 1 行で。", "blocks": [{"type": "heading", "text": "使い方"}]}
@@ -304,14 +304,13 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
         self.assertIn('</div><button type="button" class="ui-gaze"', body[:body.index('<nav class="ui-world-tools" aria-label="関連リンク" data-t="links" data-ui-back>')])        # 🫧 after the board
         self.assertIn('<a class="ui-world-home" href="https://myon-bioinformatics.github.io/"', body)
         self.assertRegex(body, r'href="https://github.com/myon-bioinformatics/xprobe"[^>]*>🐙')
-        options = re.findall(r'<option value="([^"]*)"[^>]*>([^<]*)</option>', body[body.index('<div class="ui-door-foot">'):])
-        self.assertEqual([(href, html.unescape(label).replace(" (current)", "")) for href, label in options],
-                         [("https://myon-bioinformatics.github.io/", "🏠 ポートフォリオ"), ("https://github.com/myon-bioinformatics/xprobe", "🐙 GitHub リポジトリ"), ("./", "📌 xprobe ガイド")])
+        self.assertNotIn('id="door"', body)                                                           # 🏠 🐙 are the header's: no 🚪 repeats them
+        self.assertNotIn("bindDoor", body)                                                            # nor door.js, with nothing to bind
         self.assertRegex(body, rf'📦 {len(page.encode("utf-8")) / 1024:.0f} KB')
         bare = ui.add_site_chrome("<!doctype html><html><head><title>T &amp; U</title></head><body><main><p>x</p></main></body></html>", links[:1], title="DOCS")
         said = [json.loads(html.unescape(t)) for t in re.findall(r'<span class="ui-board-item"><span data-texts="([^"]*)">', bare)]
-        self.assertEqual([t["ja"] for t in said], ["T & U：このページの案内。", "🚪 でほかの場所へ、🏠 で戻れます。"])            # 📟 nothing of its own to say: a line any page can,
-        self.assertEqual([t["en"] for t in said], ["T & U: a guide to this page.", "🚪 takes you elsewhere, 🏠 back home."])   # in every language
+        self.assertEqual([t["ja"] for t in said], ["T & U：このページの案内。", "🏠 で戻れます。"])            # 📟 nothing of its own to say: a line any page can,
+        self.assertEqual([t["en"] for t in said], ["T & U: a guide to this page.", "🏠 takes you back home."])   # in every language
         self.assertEqual({len(t) for t in said}, {len(ui.CHROME_LANGS)})
         self.assertIn('<html><head>', bare)                                                            # a page with no Japanese of its own keeps its <html>,
         self.assertIn('data-ui-chrome lang="en">', bare)                                               # and the chrome starts in English
@@ -8526,7 +8525,7 @@ def test_every_word_the_chrome_brings_is_in_eleven_languages():
     page = ui.add_back_nav(ui.page_document(spec), "myon-bioinformatics/xprobe", chrome=True)
     stand_in = ui.add_site_chrome("<!doctype html><html><head><title>T</title></head><body><main></main></body></html>", [{"label": "🏠 ポートフォリオ", "href": "https://x.test/"}])
     keys = set(re.findall(r'data-t="(\w+)"', page + stand_in))
-    assert keys >= {"home", "settings", "language", "theme", "blink", "links", "door", "size"} and keys <= set(ui._CHROME_WORDS) and "data-tx" not in page
+    assert keys >= {"home", "settings", "language", "theme", "blink", "links", "size"} and keys <= set(ui._CHROME_WORDS) and "data-tx" not in page
     module = ui.js_source("chrome.js")
     catalogue = json.loads(re.search(r"CHROME_TEXT=(\{.*?\});", module)[1])
     assert not set(ui._CHROME_WORDS) & set(ui._PAGE_WORDS) and set(catalogue) == (set(ui._CHROME_WORDS) | set(ui._PAGE_WORDS)) - {"about", "about2"}
@@ -10933,7 +10932,8 @@ class RunbookTests(unittest.TestCase):
             ui.notice("x", tone="red")
         block = ui.code_block("rm -rf <x>")
         self.assertIn('<pre class="ui-output">rm -rf &lt;x&gt;</pre>', block)
-        self.assertIn('data-ui-copy data-ui-copied="コピー済み"', block)
+        self.assertIn('data-ui-copy aria-label="コピー" title="コピー" data-ui-copied="コピー済み"', block)
+        self.assertIn('>📋</button>', block)
         self.assertIn('data-ui-draft="k:date"', ui.draft_input(key="k:date", id="d", label="日", type="date"))
         status = ui.status_filter("list", id="state")
         self.assertIn('<select data-ui-filter-status="#list" class="ui-input" id="state"', status)

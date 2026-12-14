@@ -5600,7 +5600,7 @@ class ChromeChatKeepBrowserTests(unittest.TestCase):
 
 class SiteChromeBrowserTests(unittest.TestCase):
     """🧰 add_back_nav(chrome=True) on a guide page (what --page --repository writes): the board runs its clock, 🫧 follows the pointer,
-    ☰ lists the page's own sections, 🚪 leads to the links, and nothing scrolls sideways on a phone. ``PSWB_GIFS`` keeps site-chrome.gif."""
+    ☰ lists the page's own sections, the foot keeps 📦 alone (🏠 🐙 are the header's), and nothing scrolls sideways on a phone. ``PSWB_GIFS`` keeps site-chrome.gif."""
 
     def test_a_guide_page_carries_the_header_side_and_foot(self):
         from pysaiyanweboo import add_back_nav, page_document
@@ -5634,8 +5634,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
                     expect(page.locator('.ui-world-spots a').filter(has_text='使い方')).to_be_visible()             # ☰ the page's own sections
                     cam.hold(500)
                     page.keyboard.press('Escape')
-                    door = page.locator('.ui-door-foot select')
-                    self.assertEqual(door.locator('option').all_text_contents()[:2], ['🏠 ポートフォリオ', '🐙 GitHub リポジトリ'])
+                    expect(page.locator('.ui-door-foot select')).to_have_count(0)                         # 🏠 🐙 are the header's: no 🚪 repeats them
                     expect(page.locator('.ui-door-foot .ui-door-size')).to_have_text(re.compile(r'^📦 \d+ KB$'))
                     page.evaluate('window.scrollTo(0, document.body.scrollHeight)')
                     cam.hold(500)
