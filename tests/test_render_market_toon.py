@@ -83,6 +83,10 @@ class ToonBoundaryTests(unittest.TestCase):
             ({"sup": [{"sup": ["x", 2]}, 3]}, "(x²)³"),
             ({"sup": ["ab", 2]}, "ab²"),
             ({"sup": [{"row": ["a", "b"]}, 2]}, "(ab)²"),
+            ({"sqrt": {"row": ["a", "b"]}}, "√(ab)"),
+            ({"sqrt": {"sup": ["x", 2]}}, "√(x²)"),
+            ({"root": [{"sup": ["x", 2]}, 3]}, "³√(x²)"),
+            ({"sqrt": "ab"}, "√ab"),
         ):
             with self.subTest(spec=spec):
                 self.assertEqual(bare["mathml"](m.formula(spec)), expected)
@@ -131,6 +135,8 @@ assert ".ui-caption" in market.caption_css()
 spec = {"sup": [{"row": ["a", {"op": "+"}, "b"]}, 2]}
 terminal = market.terminal_fence_renderers(blocks=False)
 assert terminal["mathml"](market.formula(spec)) == "(a + b)²"
+assert terminal["mathml"](market.formula({"sqrt": {"row": ["a", "b"]}})) == "√(ab)"
+assert terminal["mathml"](market.formula({"root": [{"sup": ["x", 2]}, 3]})) == "³√(x²)"
 
 assert "pysaiyanweboo" not in sys.modules
 assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
@@ -402,6 +408,10 @@ source = "\n\n".join((
     md.code_block(json.dumps(figure, ensure_ascii=False), "ascii-figure"),
     md.code_block(toon.dumps({"bar": chart}), "toon"),
     md.code_block(toon.dumps({"math": {"frac": ["x", 2]}}), "toon"),
+    md.code_block(toon.dumps({"math": {"sqrt": {"row": ["a", "b"]}}}), "toon"),
+    md.code_block(m.formula({"sqrt": {"row": ["a", "b"]}}), "mathml"),
+    md.code_block(toon.dumps({"math": {"root": [{"sup": ["x", 2]}, 3]}}), "toon"),
+    md.code_block(m.formula({"root": [{"sup": ["x", 2]}, 3]}), "mathml"),
     md.code_block(toon.dumps({"run": {"name": "回路"}}), "toon"),
     md.code_block(toon.dumps({"blocks": [{"type": "kv", "rows": [["担当", "myon"]]}]}), "toon"),
     md.code_block(toon.dumps({"caption": {"text": "字幕の一行"}}), "toon"),
@@ -414,6 +424,7 @@ assert plain.count(drawn.rstrip("\n").splitlines()[0]) == 2, plain
 assert "┌─ toon" not in plain and "dragowing-figure" not in plain, plain
 assert dw.figure_fence_text(json.dumps({"kind": "bar", "args": chart}), width=60) in plain
 assert "x/2" in plain and "担当  myon" in plain and "字幕の一行" in plain and "3℃" in plain, plain
+assert plain.count("√(ab)") == 2 and plain.count("³√(x²)") == 2, plain
 assert "run: 回路" in plain and seen == [{"name": "回路"}]
 assert "\x1b[" not in plain
 coloured = market.render_terminal(source, color=True, width=60, **options)
@@ -421,6 +432,9 @@ assert "\x1b[" in coloured and aa.figure_render(figure, "ansi", width=60).splitl
 # The page takes the same source with the HTML callbacks of the same owners.
 page = market.render_document(source, **{**options, "kinds": {"run": lambda value: "<p>run</p>"}})
 assert page.count('class="ui-flow') >= 2 and 'class="dragowing-figure"' in page and "<mfrac>" in page
+tree = bp.HtmlTree(page)
+assert len(tree.css("main math msqrt")) == 2
+assert len(tree.css("main math mroot msup")) == 2
 print("terminal and page")
 '''
         compile(code, "<render-market-terminal>", "exec")
