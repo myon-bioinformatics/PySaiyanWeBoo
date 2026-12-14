@@ -667,7 +667,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
         evidence.write_text(json.dumps(cases, ensure_ascii=False, indent=2) + '\n',
                             encoding='utf-8')
 
-    def test_sheet_places_owner_figures_on_one_grid_and_packets_stay_on_scaled_edges(self):
+    def test_montage_places_owner_figures_on_one_grid_and_packets_stay_on_scaled_edges(self):
         """🗂 Several blocks on one native CSS grid: shrunken DRAgoWing images keep their scroll-strip packets on the nodes."""
         md = _markdown()
         staged = Path(os.environ["RENDER_MARKET_SOURCE_ROOT"])
@@ -681,14 +681,14 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
         svg = dw.figure_svg(dw.graph_figure(**graph)).decode()
         svg_width = float(re.search(r'<svg[^>]* width="([^"]+)"', svg).group(1))
         centers = [(float(x), float(y)) for x, y in re.findall(r'<circle cx="([^"]+)" cy="([^"]+)"', svg)[:3]]
-        sheet = {"title": "ネットワークの動き", "columns": 3, "items": [
+        montage = {"title": "ネットワークの動き", "columns": 3, "items": [
             {"tag": "L2", "graph": {**graph, "steps": steps},
              "caption": {"runs": [{"text": "問い合わせは "}, {"text": "全員へ", "tone": "yellow"}]}},
             {"tag": "L3", "graph": {**graph, "title": "DHCP"}},
             {"math": {"frac": ["x", 2]}},
         ]}
-        source = md.code_block(toon_format.dumps({"sheet": sheet}), "toon")
-        evidence = Path("build/platform/sheet-evidence.json")
+        source = md.code_block(toon_format.dumps({"montage": montage}), "toon")
+        evidence = Path("build/platform/montage-evidence.json")
         evidence.unlink(missing_ok=True)
         evidence.parent.mkdir(parents=True, exist_ok=True)
         cases = []
@@ -705,12 +705,12 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                 page.evaluate("document.fonts.ready")
                                 self.assertEqual(page.locator("body").get_attribute("data-ui-theme"), theme)
                                 seen = page.evaluate("""() => {
-                                  const cards = [...document.querySelectorAll('.ui-sheet-grid > .ui-card')];
+                                  const cards = [...document.querySelectorAll('.ui-montage-grid > .ui-card')];
                                   const img = cards[0].querySelector('.dragowing-figure img').getBoundingClientRect();
                                   return {tops: cards.map(c => Math.round(c.getBoundingClientRect().top)),
                                           lefts: cards.map(c => Math.round(c.getBoundingClientRect().left)),
                                           card: cards[0].getBoundingClientRect().width, img: img.width,
-                                          tags: [...document.querySelectorAll('.ui-sheet .ui-tag')].map(t => t.textContent),
+                                          tags: [...document.querySelectorAll('.ui-montage .ui-tag')].map(t => t.textContent),
                                           page: document.documentElement.scrollWidth, view: innerWidth}}""")
                                 self.assertEqual(seen["tags"], ["L2", "L3"])
                                 self.assertLessEqual(seen["page"], seen["view"] + 1, seen)
@@ -721,14 +721,14 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                 if columns == 1:
                                     self.assertEqual(len(set(seen["lefts"])), 1, seen)
                                 scale = seen["img"] / svg_width
-                                packet = page.locator(".ui-sheet .dw-packet")
+                                packet = page.locator(".ui-montage .dw-packet")
                                 self.assertEqual(packet.count(), 1)
 
                                 def faults(node):
                                     """Independent reasons a packet is not seen on its node; empty means seen."""
                                     got = page.evaluate("""() => {
-                                      const plot = document.querySelector('.ui-sheet .dw-plot').getBoundingClientRect();
-                                      const p = document.querySelector('.ui-sheet .dw-packet'), r = p.getBoundingClientRect();
+                                      const plot = document.querySelector('.ui-montage .dw-plot').getBoundingClientRect();
+                                      const p = document.querySelector('.ui-montage .dw-packet'), r = p.getBoundingClientRect();
                                       const cs = getComputedStyle(p);
                                       return {box: {x: r.left, y: r.top, width: r.width, height: r.height},
                                               plot: {x: plot.left, y: plot.top, width: plot.width, height: plot.height},
@@ -749,7 +749,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                     return bad
 
                                 for step, node in ((1, 1), (2, 2)):
-                                    page.evaluate("n => { const s = document.querySelector('.ui-sheet .dw-read');"
+                                    page.evaluate("n => { const s = document.querySelector('.ui-montage .dw-read');"
                                                   " s.scrollLeft = n * s.clientWidth }", step)
                                     page.wait_for_timeout(200)
                                     self.assertEqual(faults(node), [], (theme, width, step))
@@ -758,7 +758,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                     self.assertIn("visibility", faults(2))
                                 self.assertEqual(faults(2), [])
                                 cases.append(dict(seen, theme=theme, width=width, scale=scale))
-                                page.screenshot(path=str(evidence.with_name(f"sheet-{theme}-{width}.png")),
+                                page.screenshot(path=str(evidence.with_name(f"montage-{theme}-{width}.png")),
                                                 full_page=True)
                             finally:
                                 page.close()

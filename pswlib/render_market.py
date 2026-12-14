@@ -176,71 +176,71 @@ def caption_text(value, *, markdown=None, color=True, width=80):
 
 
 
-# 🗂 A sheet: several blocks of the same page side by side, each card with an
+# 🗂 A montage: several blocks of the same page side by side, each card with an
 # optional corner tag. Layout is the native CSS grid of .ui-card; every block
 # is still drawn by its own owner (no chart or figure layout happens here).
-_SHEET_CSS = (
-    ".ui-sheet{min-width:0;margin:16px 0}"
-    ".ui-sheet>figcaption{font-weight:700;margin:0 0 8px}"
-    ".ui-sheet-grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,"
-    "minmax(min(100%,max(240px,calc(100% / var(--ui-sheet-cols) - 16px))),1fr))}"
-    ".ui-sheet-grid>.ui-card{min-width:0;margin:0}"
-    ".ui-sheet-grid>.ui-card>header{display:flex;justify-content:flex-end;margin:0 0 8px}"
-    ".ui-sheet figure.dragowing-figure{margin:0;border:0}"
-    ".ui-sheet figure.dragowing-figure img{max-width:100%!important;height:auto}"
+_MONTAGE_CSS = (
+    ".ui-montage{min-width:0;margin:16px 0}"
+    ".ui-montage>figcaption{font-weight:700;margin:0 0 8px}"
+    ".ui-montage-grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,"
+    "minmax(min(100%,max(240px,calc(100% / var(--ui-montage-cols) - 16px))),1fr))}"
+    ".ui-montage-grid>.ui-card{min-width:0;margin:0}"
+    ".ui-montage-grid>.ui-card>header{display:flex;justify-content:flex-end;margin:0 0 8px}"
+    ".ui-montage figure.dragowing-figure{margin:0;border:0}"
+    ".ui-montage figure.dragowing-figure img{max-width:100%!important;height:auto}"
 )
-_SHEET_MARKS = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯"
+_MONTAGE_MARKS = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯"
 
 
-def _sheet_items(value, names):
-    """Check a sheet: optional title and columns (1..4), then 1..16 items,
+def _montage_items(value, names):
+    """Check a montage: optional title and columns (1..4), then 1..16 items,
     each an optional tag and 1..3 blocks named like the page's own TOON
-    names (drawn in the written order). A sheet never holds a sheet."""
+    names (drawn in the written order). A montage never holds a montage."""
     if type(value) is not dict or value.keys() - {"title", "columns", "items"} or "items" not in value:
-        raise ValueError("sheet requires items and optional title/columns")
+        raise ValueError("montage requires items and optional title/columns")
 
     def label(text, limit):
         if (not isinstance(text, str) or not text.strip() or len(text) > limit
                 or any(ord(c) < 32 or 0xD800 <= ord(c) <= 0xDFFF for c in text)):
-            raise ValueError("invalid sheet title or tag")
+            raise ValueError("invalid montage title or tag")
         return text
 
     columns = value.get("columns", 3)
     if type(columns) is not int or not 1 <= columns <= 4:
-        raise ValueError("sheet columns must be 1..4")
+        raise ValueError("montage columns must be 1..4")
     items = value["items"]
-    if type(items) is not list or not 1 <= len(items) <= len(_SHEET_MARKS):
-        raise ValueError("sheet requires 1..16 items")
+    if type(items) is not list or not 1 <= len(items) <= len(_MONTAGE_MARKS):
+        raise ValueError("montage requires 1..16 items")
     checked = []
     for item in items:
         if type(item) is not dict:
-            raise ValueError("sheet item requires an object")
+            raise ValueError("montage item requires an object")
         blocks = [(name, block) for name, block in item.items() if name != "tag"]
-        if not 1 <= len(blocks) <= 3 or any(name == "sheet" or name not in names for name, _ in blocks):
-            raise ValueError("sheet item requires 1..3 blocks named by this page")
+        if not 1 <= len(blocks) <= 3 or any(name == "montage" or name not in names for name, _ in blocks):
+            raise ValueError("montage item requires 1..3 blocks named by this page")
         checked.append((label(item["tag"], 24) if "tag" in item else None, blocks))
     return (label(value["title"], 120) if "title" in value else None), columns, checked
 
 
-def sheet_html(value, draw, names):
+def montage_html(value, draw, names):
     """🗂 One figure whose cards sit on a responsive grid; draw(name, value) is the page's own dispatch."""
-    title, columns, items = _sheet_items(value, names)
+    title, columns, items = _montage_items(value, names)
     cards = []
     for corner, blocks in items:
         head = (tag("header", tag("span", corner, attrs={"class": "ui-tag"})),) if corner else ()
         cards.append(tag("article", *head, *(trusted_html(draw(name, block)) for name, block in blocks),
                          attrs={"class": "ui-card"}))
     caption = (tag("figcaption", title),) if title else ()
-    return tag("figure", *caption, tag("div", *cards, attrs={"class": "ui-sheet-grid"}),
-               attrs={"class": "ui-sheet", "style": f"--ui-sheet-cols:{columns}"})
+    return tag("figure", *caption, tag("div", *cards, attrs={"class": "ui-montage-grid"}),
+               attrs={"class": "ui-montage", "style": f"--ui-montage-cols:{columns}"})
 
 
-def sheet_text(value, draw, names):
-    """🖥️ The same sheet as terminal text: numbered cards one after another, tag in brackets.
+def montage_text(value, draw, names):
+    """🖥️ The same montage as terminal text: numbered cards one after another, tag in brackets.
     A block without a text form keeps its value as JSON."""
-    title, _columns, items = _sheet_items(value, names)
+    title, _columns, items = _montage_items(value, names)
     out = [f"🗂 {title}"] if title else []
-    for mark, (corner, blocks) in zip(_SHEET_MARKS, items):
+    for mark, (corner, blocks) in zip(_MONTAGE_MARKS, items):
         out.append(f"── {mark}" + (f" [{corner}]" if corner else "") + " ──")
         for name, block in blocks:
             text = draw(name, block)
@@ -337,7 +337,7 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
             text_renderers.update({kind: chart(kind) for kind in chart_kinds})
         value_renderers = {"math": lambda value: mathml_block_html(formula(value)),
                            "caption": lambda value: caption_html(value, markdown=markdown),
-                           "sheet": lambda value: sheet_html(value, block, names)}
+                           "montage": lambda value: montage_html(value, block, names)}
         if kinds.keys() & (text_renderers.keys() | value_renderers.keys()):
             raise ValueError("selected providers have conflicting TOON figure names")
         names = text_renderers.keys() | value_renderers.keys() | kinds.keys()
@@ -415,7 +415,7 @@ def terminal_fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None
         value_renderers = {
             "math": lambda value: mathml_text(formula(value)),
             "caption": lambda value: caption_text(value, markdown=markdown, color=color, width=width),
-            "sheet": lambda value: sheet_text(value, block, names),
+            "montage": lambda value: montage_text(value, block, names),
         }
         if kinds.keys() & (text_renderers.keys() | value_renderers.keys()):
             raise ValueError("selected providers have conflicting TOON figure names")
@@ -463,8 +463,8 @@ def fragment_css(fragment, *, ascii_artist=None, theme="github-like"):
             "overflow-x:auto;border:1px solid var(--ui-border);border-radius:8px}"
             "figure.dragowing-figure img{display:block;max-width:none!important}"
         )
-    if 'class="ui-sheet"' in fragment:
-        css += _SHEET_CSS
+    if 'class="ui-montage"' in fragment:
+        css += _MONTAGE_CSS
     return css
 
 

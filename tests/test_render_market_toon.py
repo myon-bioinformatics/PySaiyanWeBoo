@@ -37,7 +37,7 @@ class ToonBoundaryTests(unittest.TestCase):
         self.assertEqual(factory.call_args.args, (codec,))
         options = factory.call_args.kwargs
         self.assertEqual(options["text_renderers"], {"blocks": renderers["pswb-blocks"]})
-        self.assertEqual(set(options["value_renderers"]), {"math", "caption", "sheet"})
+        self.assertEqual(set(options["value_renderers"]), {"math", "caption", "montage"})
         self.assertEqual(options["value_renderers"]["caption"]({"text": "字幕"}),
                          market.caption_html({"text": "字幕"}))
         self.assertEqual(options["value_renderers"]["math"]({"frac": ["x", 2]}),
@@ -171,10 +171,10 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
         renderers = market.fence_renderers(markdown=markdown, toon=object(), blocks=False,
                                            kinds={"ffss": simulation})
         values = factory.call_args.kwargs["value_renderers"]
-        self.assertEqual(set(values), {"math", "caption", "sheet", "ffss"})
+        self.assertEqual(set(values), {"math", "caption", "montage", "ffss"})
         self.assertIs(values["ffss"], simulation)
         self.assertIs(renderers["toon"], callback)
-        for bad in ({"math": simulation}, {"caption": simulation}, {"sheet": simulation}, {"": simulation},
+        for bad in ({"math": simulation}, {"caption": simulation}, {"montage": simulation}, {"": simulation},
                     {"ffss": "not callable"}):
             with self.assertRaises(ValueError, msg=bad):
                 market.fence_renderers(markdown=markdown, toon=object(), blocks=False, kinds=bad)
@@ -187,7 +187,7 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
         simulation.assert_not_called()
 
 
-    def test_sheet_places_named_blocks_with_their_owners_and_refuses_strays(self):
+    def test_montage_places_named_blocks_with_their_owners_and_refuses_strays(self):
         factory = Mock(side_effect=lambda codec, *, text_renderers, value_renderers: (text_renderers, value_renderers))
         markdown = SimpleNamespace(toon_fence_renderer=factory)
         drawn = []
@@ -198,25 +198,27 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
         simulation = Mock(return_value="<p>run</p>")
         texts, values = market.fence_renderers(markdown=markdown, toon=object(), blocks=False,
                                                dragowing=dragowing, kinds={"ffss": simulation})["toon"]
-        sheet = {"title": "ネットワーク", "columns": 2, "items": [
+        montage = {"title": "ネットワーク", "columns": 2, "items": [
             {"tag": "L2", "graph": {"nodes": ["a"]}, "caption": {"text": "字幕"}},
             {"ffss": {"run": 1}}, {"math": {"frac": ["x", 2]}}]}
-        page = values["sheet"](sheet)
-        self.assertTrue(page.startswith('<figure class="ui-sheet" style="--ui-sheet-cols:2"><figcaption>ネットワーク'))
+        page = values["montage"](montage)
+        self.assertTrue(page.startswith('<figure class="ui-montage" style="--ui-montage-cols:2"><figcaption>ネットワーク'))
         self.assertEqual(page.count('<article class="ui-card">'), 3)
         self.assertIn('<header><span class="ui-tag">L2</span></header><figure class="dragowing-figure">chart</figure>'
                       + market.caption_html({"text": "字幕"}), page)
         self.assertEqual(drawn, [{"kind": "graph", "args": {"nodes": ["a"]}}])
         simulation.assert_called_once_with({"run": 1})
         self.assertIn(market.mathml_block_html(m.math(m.mfrac("x", 2))), page)
-        self.assertIn(".ui-sheet-grid{", market.fragment_css(page))
-        self.assertNotIn(".ui-sheet-grid{", market.fragment_css("<p>x</p>"))
-        tag = values["sheet"]({"items": [{"tag": "<b>", "math": {"frac": ["x", 2]}}]})
+        self.assertIn(".ui-montage-grid{", market.fragment_css(page))
+        self.assertNotIn(".ui-montage-grid{", market.fragment_css("<p>x</p>"))
+        # Its classes are its own: no PSWB component (the fixed bottom .ui-sheet, the records .ui-board) styles them too.
+        self.assertNotIn(".ui-montage", (ROOT / "pysaiyanweboo.py").read_text(encoding="utf-8"))
+        tag = values["montage"]({"items": [{"tag": "<b>", "math": {"frac": ["x", 2]}}]})
         self.assertIn('<span class="ui-tag">&lt;b&gt;</span>', tag)
-        self.assertIn("--ui-sheet-cols:3", tag)
+        self.assertIn("--ui-montage-cols:3", tag)
         for bad in (
             [], {"items": []}, {"items": [{}] * 17}, {"items": [{"tag": "L2"}]},
-            {"items": [{"sheet": {"items": [{"math": {}}]}}]}, {"items": [{"unknown": {}}]},
+            {"items": [{"montage": {"items": [{"math": {}}]}}]}, {"items": [{"unknown": {}}]},
             {"items": [{"math": {}, "caption": {}, "ffss": {}, "graph": {}}]},
             {"items": [{"math": {"frac": ["x", 2]}}], "columns": 5},
             {"items": [{"math": {"frac": ["x", 2]}}], "title": " "},
@@ -224,15 +226,15 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
             {"items": [{"math": {"frac": ["x", 2]}}], "style": "x"},
         ):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
-                values["sheet"](bad)
+                values["montage"](bad)
 
-    def test_sheet_text_numbers_cards_and_keeps_blocks_without_a_text_form(self):
+    def test_montage_text_numbers_cards_and_keeps_blocks_without_a_text_form(self):
         factory = Mock(side_effect=lambda codec, *, text_renderers, value_renderers: value_renderers)
         markdown = SimpleNamespace(toon_fence_renderer=factory)
         dragowing = SimpleNamespace(FIGURE_KINDS=("graph",))
         values = market.terminal_fence_renderers(markdown=markdown, toon=object(), blocks=False,
                                                  dragowing=dragowing, color=False, width=40)["toon"]
-        text = values["sheet"]({"title": "動き", "items": [
+        text = values["montage"]({"title": "動き", "items": [
             {"tag": "L2", "graph": {"nodes": ["a"]}}, {"math": {"frac": ["x", 2]}}]})
         self.assertEqual(text, '🗂 動き\n── ① [L2] ──\n{"graph": {"nodes": ["a"]}}\n── ② ──\nx/2\n')
 
