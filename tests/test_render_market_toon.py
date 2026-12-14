@@ -68,7 +68,8 @@ class ToonBoundaryTests(unittest.TestCase):
         options = factory.call_args.kwargs
         self.assertEqual(set(options["text_renderers"]), {"blocks", "flow", "bar"})
         self.assertEqual(options["text_renderers"]["bar"]('{"labels": ["a"]}'), "chart")
-        charts.figure_fence_text.assert_called_once_with('{"kind": "bar", "args": {"labels": ["a"]}}', width=40)
+        charts.figure_fence_text.assert_called_once_with('{"kind": "bar", "args": {"labels": ["a"]}}',
+                                                         width=40, ascii_artist=ascii_artist)
         self.assertEqual(options["text_renderers"]["blocks"](blocks), ui.page_fence_text(blocks, width=40))
         self.assertEqual(options["text_renderers"]["flow"]("{}"), "fig")
         ascii_artist.figure_render.assert_called_once_with(
@@ -412,7 +413,7 @@ plain = market.render_terminal(source, color=False, width=60, **options)
 drawn = aa.figure_render(figure, "text", width=60)
 assert plain.count(drawn.rstrip("\n").splitlines()[0]) == 2, plain
 assert "┌─ toon" not in plain and "dragowing-figure" not in plain, plain
-assert dw.figure_fence_text(json.dumps({"kind": "bar", "args": chart}), width=60) in plain
+assert dw.figure_fence_text(json.dumps({"kind": "bar", "args": chart}), width=60, ascii_artist=aa) in plain
 assert "x/2" in plain and "担当  myon" in plain and "字幕の一行" in plain and "3℃" in plain, plain
 assert "run: 回路" in plain and seen == [{"name": "回路"}]
 assert "\x1b[" not in plain
@@ -428,6 +429,31 @@ print("terminal and page")
                                   python_options=("-I", "-S"), cwd=ROOT, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "terminal and page")
+
+    def test_terminal_chart_transports_reuse_ascii_owner_at_narrow_width(self):
+        code = _IMPORTS + r'''
+args = {"labels": ["日本語の長い項目名" * 3, "減少"], "values": [1.25, -2.5],
+        "title": "流量", "value_suffix": " L"}
+record = {"kind": "bar", "args": args}
+native = json.dumps(record, ensure_ascii=False)
+named = toon.dumps({"bar": args})
+for color in (False, True):
+    for width in (24, 40, 80):
+        callbacks = market.terminal_fence_renderers(markdown=md, toon=toon, ascii_artist=aa,
+                                                   dragowing=dw, color=color, width=width)
+        expected = dw.figure_fence_text(native, width=width, ascii_artist=aa)
+        assert callbacks["dragowing-figure"](native) == callbacks["toon"](named) == expected
+        assert all(aa.display_width(line) <= width for line in expected.splitlines()), expected
+        assert "-2.5" in expected and " L" in expected and "減少" in expected
+        assert "\x1b[" not in expected
+        assert "┌" in expected  # table or wrapped long line from ascii_artist
+print("native and TOON delegate to ascii_artist")
+'''
+        compile(code, "<render-market-terminal-chart-width>", "exec")
+        result = cli_args.run_cli("-c", code, str(ROOT), str(Path(SOURCES).resolve()),
+                                  python_options=("-I", "-S"), cwd=ROOT, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "native and TOON delegate to ascii_artist")
 
     def test_strict_syntax_schemas_and_text_escaping(self):
         code = _IMPORTS + r'''
