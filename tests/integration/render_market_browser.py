@@ -186,6 +186,112 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
         evidence.parent.mkdir(parents=True, exist_ok=True)
         evidence.write_text(json.dumps(receipts, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
+    def test_trajectory_smear_gif_preserves_native_frames_through_markdown(self):
+        """Observe the pinned DRAgoWing GIF through both existing fence paths."""
+        import base64
+        import hashlib
+        evidence = Path("build/platform/trajectory-gif-evidence.json")
+        evidence.unlink(missing_ok=True)
+        receipts = []
+        staged = Path(os.environ["RENDER_MARKET_SOURCE_ROOT"])
+        dw = cli_args.load_vendored("render_market_browser_dragowing",
+                                    staged / "DRAgoWing/dragowing.py")
+        md = _markdown()
+        sys.path.insert(0, str(staged / "toon-format/toon-python/src"))
+        import toon_format
+        self.assertEqual(Path(toon_format.__file__).resolve(),
+                         staged.resolve() / "toon-format/toon-python/src/toon_format/__init__.py")
+        args = dict(series=[{"name": "軌跡", "x": [0, 1, 2, 2, 2],
+                             "y": [0, 1, 0, 0, 0], "color": "#38bdf8"}],
+                    title="折れ曲がりと停止", width=160, height=120,
+                    frames=2, delay_cs=8, smear=True)
+        expected = dw.figure_gif(dw.gif_series_figure(**args))
+        sources = (
+            ("json", dw.figure_markdown("gif-series", **args)),
+            ("toon", md.code_block(toon_format.dumps({"gif-series": args}), "toon")),
+        )
+        # Route a fixture-only HTTPS origin so Chromium's native decoder is
+        # available without a network server, custom player or GIF decoder.
+        origin = "https://trajectory-gif.invalid/"
+        selector = "main figure.dragowing-figure img"
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            try:
+                for theme in ("github-like", "terminal"):
+                    for width in (320, 1280):
+                        page = browser.new_page(viewport={"width": width, "height": 900})
+                        try:
+                            for kind, source in sources:
+                                with self.subTest(theme=theme, width=width, kind=kind):
+                                    document = market.render_document(
+                                        source, markdown=md, dragowing=dw, toon=toon_format, theme=theme)
+                                    page.route(origin, lambda route: route.fulfill(
+                                        content_type="text/html; charset=utf-8", body=document))
+                                    try:
+                                        page.goto(origin)
+                                    finally:
+                                        page.unroute(origin)
+                                    image = page.locator(selector)
+                                    self.assertEqual(image.count(), 1)
+                                    self.assertIn(args["title"], image.get_attribute("alt"))
+                                    self.assertEqual(page.locator("main script").count(), 0)
+                                    image.evaluate("e => e.decode()")
+                                    self.assertEqual(image.evaluate("e => [e.naturalWidth,e.naturalHeight]"),
+                                                     [160, 120])
+                                    mime, encoded = image.get_attribute("src").split(",", 1)
+                                    self.assertEqual(mime, "data:image/gif;base64")
+                                    self.assertEqual(base64.b64decode(encoded, validate=True), expected)
+                                    receipt = layout_checkpoint(page, [selector], targets=[], duration_ms=100)
+                                    self.assertTrue(receipt["ok"], receipt)
+                                    # Native decoder observes exact frame durations (microseconds)
+                                    # and two known on/off-path pixels, not a wall-clock sleep.
+                                    observed = image.evaluate("""async e => {
+                                      const data = Uint8Array.from(atob(e.src.split(',')[1]), c => c.charCodeAt(0));
+                                      const decoder = new ImageDecoder({data, type:'image/gif'});
+                                      try {
+                                        await decoder.tracks.ready;
+                                        const result = [];
+                                        const canvas = document.createElement('canvas');
+                                        canvas.width = e.naturalWidth;
+                                        canvas.height = e.naturalHeight;
+                                        const ctx = canvas.getContext('2d', {willReadFrequently:true});
+                                        for (let i=0; i<decoder.tracks.selectedTrack.frameCount; i++) {
+                                          const {image} = await decoder.decode({frameIndex:i});
+                                          try {
+                                            ctx.drawImage(image, 0, 0);
+                                            result.push({duration:image.duration,
+                                              trail:Array.from(ctx.getImageData(48,60,1,1).data),
+                                              off:Array.from(ctx.getImageData(48,103,1,1).data)});
+                                          } finally { image.close(); }
+                                        }
+                                        return result;
+                                      } finally { decoder.close(); }
+                                    }""")
+                                    self.assertEqual(observed, [
+                                        {"duration": 80000, "trail": [148, 163, 184, 255],
+                                         "off": [15, 23, 42, 255]},
+                                        {"duration": 80000, "trail": [56, 189, 248, 255],
+                                         "off": [15, 23, 42, 255]},
+                                    ])
+                                    with _mutate_style(image, {"opacity": "0"}):
+                                        hidden = layout_checkpoint(page, [selector], targets=[], duration_ms=100)
+                                        self.assertFalse(hidden["ok"], hidden)
+                                        self.assertIn("invisible:" + selector, hidden["failed"])
+                                    restored = layout_checkpoint(page, [selector], targets=[], duration_ms=100)
+                                    self.assertTrue(restored["ok"], restored)
+                                    receipts.append({"kind": kind, "theme": theme, "width": width,
+                                                     "bytes": len(expected),
+                                                     "sha256": hashlib.sha256(expected).hexdigest(),
+                                                     "frames": observed, "layout": receipt,
+                                                     "negative": hidden, "restored": restored})
+                        finally:
+                            page.close()
+            finally:
+                browser.close()
+        self.assertEqual(len(receipts), 8)
+        evidence.parent.mkdir(parents=True, exist_ok=True)
+        evidence.write_text(json.dumps(receipts, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
     def test_comparison_card_native_chart_and_metrics(self):
         """Keep the existing static chart and stats inside a responsive card."""
         staged = Path(os.environ["RENDER_MARKET_SOURCE_ROOT"])
@@ -216,12 +322,54 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                 self.assertTrue(image.evaluate("e => e.complete && e.naturalWidth > 0"))
                                 self.assertEqual(page.locator(card + " .ui-stat-value").all_text_contents(),
                                                  ["−47 秒", "11.3%"])
-                                receipt = layout_checkpoint(page, [card + " h2"], targets=[], duration_ms=100)
+                                figure_selector = card + " figure.dragowing-figure"
+                                values = [card + f" .ui-stats > .ui-stat:nth-child({i}) .ui-stat-value"
+                                          for i in (1, 2)]
+                                # The figure is an intentional local scrollport at 320px.
+                                # A timed layout checkpoint rejects its scroll extent as clipped;
+                                # use BTK's scrollport contract instead, without waiving failures.
+                                selectors = [card + " h2", *values]
+
+                                def observe_text():
+                                    return layout_checkpoint(page, selectors, targets=[], duration_ms=100)
+
+                                def observe_chart():
+                                    return horizontal_scroll_checkpoint(figure, require_scroll=width == 320)
+
+                                receipt = observe_text()
                                 self.assertTrue(receipt["ok"], receipt)
                                 self.assertTrue(contains_box(_box(page, card), figure.bounding_box()))
-                                scroll = horizontal_scroll_checkpoint(figure, require_scroll=width == 320)
+                                self.assertTrue(contains_box(
+                                    {"x": 0, "y": 0, "width": width, "height": 900},
+                                    figure.bounding_box()))
+                                scroll = observe_chart()
                                 self.assertTrue(scroll["ok"], scroll)
                                 self.assertTrue(scroll["restored"], scroll)
+                                # A loaded image can be invisible; inspect the actual
+                                # scrollport with the same BTK ancestor-aware check.
+                                with _mutate_style(figure, {"opacity": "0"}):
+                                    self.assertTrue(image.evaluate("e => e.complete && e.naturalWidth > 0"))
+                                    broken = observe_chart()
+                                    self.assertFalse(broken["ok"], broken)
+                                    self.assertIn("invisible", broken["failed"])
+                                restored = observe_chart()
+                                self.assertTrue(restored["ok"], restored)
+                                if width == 320:
+                                    with _mutate_style(figure, {"overflow-x": "hidden"}):
+                                        broken = observe_chart()
+                                        self.assertFalse(broken["ok"], broken)
+                                        self.assertIn("not_local_scroller", broken["failed"])
+                                    restored = observe_chart()
+                                    self.assertTrue(restored["ok"], restored)
+                                with _mutate_style(page.locator(card + " .ui-stats"), {"opacity": "0"}):
+                                    self.assertEqual(page.locator(card + " .ui-stat-value").all_text_contents(),
+                                                     ["−47 秒", "11.3%"])
+                                    broken = observe_text()
+                                    self.assertFalse(broken["ok"], broken)
+                                    for selector in values:
+                                        self.assertIn("invisible:" + selector, broken["failed"])
+                                restored = observe_text()
+                                self.assertTrue(restored["ok"], restored)
                             finally:
                                 page.close()
                 finally:
