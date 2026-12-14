@@ -354,6 +354,44 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                     self.assertIn("invisible", broken["failed"])
                                 restored = observe_chart()
                                 self.assertTrue(restored["ok"], restored)
+                                # The scrollport can remain healthy while only its image
+                                # disappears. Observe that target independently. At 320px,
+                                # a wide image may legitimately be outside horizontally;
+                                # this is a visibility proposition, not a full layout pass.
+                                image_selector = figure_selector + " img"
+
+                                def observe_image():
+                                    state = layout_checkpoint(page, [image_selector],
+                                                              targets=[], duration_ms=100)
+                                    self.assertTrue(state["complete"], state)
+                                    self.assertGreater(state["frames"], 0)
+                                    self.assertEqual(state["selectors"], [image_selector])
+                                    self.assertEqual(state["unmatched"], [])
+                                    self.assertEqual(len(state["final_boxes"]), 1)
+                                    return state
+
+                                def assert_image_visible(state):
+                                    self.assertNotIn("invisible:" + image_selector, state["failed"])
+                                    if width == 1280:
+                                        self.assertTrue(state["ok"], state)
+                                    else:
+                                        self.assertFalse(set(state["failed"]) -
+                                                         {"outside:" + image_selector}, state)
+                                        # Only horizontal displacement is legitimate here.
+                                        for box in (state["boxes"] + state["final_boxes"]):
+                                            self.assertTrue(contains_box(
+                                                {"x": box["x"], "width": box["width"],
+                                                 "y": 0, "height": 900}, box), state)
+
+                                assert_image_visible(observe_image())
+                                with _mutate_style(image, {"opacity": "0"}):
+                                    self.assertTrue(image.evaluate("e => e.complete && e.naturalWidth > 0"))
+                                    healthy_scrollport = observe_chart()
+                                    self.assertTrue(healthy_scrollport["ok"], healthy_scrollport)
+                                    hidden_image = observe_image()
+                                    self.assertFalse(hidden_image["ok"], hidden_image)
+                                    self.assertIn("invisible:" + image_selector, hidden_image["failed"])
+                                assert_image_visible(observe_image())
                                 if width == 320:
                                     with _mutate_style(figure, {"overflow-x": "hidden"}):
                                         broken = observe_chart()
