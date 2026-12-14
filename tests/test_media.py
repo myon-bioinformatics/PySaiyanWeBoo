@@ -850,8 +850,9 @@ await assert.rejects(()=>G.readGifFrames(b,()=>assert.fail()),/not supported/);
 
 def test_gif_maker_is_markup_gif_js_binds_and_its_options_are_checked():
     html = pysaiyanweboo.gif_maker_html(id="k", sizes=("320x240", "480x360"), delays=(400, 600), filename="a.gif")
-    for role in ("files", "size", "delay", "names", "order", "pointer", "pointer-x", "pointer-y", "pointer-label", "pointer-file", "make", "save", "status", "preview"):
+    for role in ("files", "size", "delay", "names", "smear", "order", "pointer", "pointer-x", "pointer-y", "pointer-label", "pointer-file", "make", "save", "status", "preview"):
         assert f'id="k-{role}" data-ui-gif="{role}"' in html
+    assert 'id="gif-smear" data-ui-gif="smear" type="checkbox" checked' in pysaiyanweboo.gif_maker_html(smear=True)
     assert '<option value="forward" selected>▶ 順再生</option><option value="reverse">◀ 逆再生</option><option value="pingpong">🔁 往復</option>' in html
     assert '<option value="none" selected>なし</option><option value="finger">👆 指</option>' in html and 'data-ui-gif-pointer-empty="🖼' in html
     assert '<option value="pingpong" selected>' in pysaiyanweboo.gif_maker_html(order="pingpong")
@@ -859,9 +860,26 @@ def test_gif_maker_is_markup_gif_js_binds_and_its_options_are_checked():
     assert "<script" not in html                                                        # the page brings gif.js once
     page = pysaiyanweboo.gif_maker_document(title="🎞 T")
     assert "function bindMaker" in page and page.count("<div class=\"ui-gif-maker\" data-ui-gif-maker") == 1 and "<h1 class=\"ui-title\">🎞 T</h1>" in page
-    for bad in ({"size": "100x100"}, {"sizes": ("4x4x4",), "size": "4x4x4"}, {"delay": 5}, {"delays": (5,), "delay": 5}, {"order": "backward"}):
+    for bad in ({"size": "100x100"}, {"sizes": ("4x4x4",), "size": "4x4x4"}, {"delay": 5}, {"delays": (5,), "delay": 5}, {"order": "backward"}, {"smear": "yes"}):
         with pytest.raises(ValueError):
             pysaiyanweboo.gif_maker_html(**bad)
+
+
+def test_gif_js_smear_rgba_blends_shifted_frames_in_node(tmp_path):
+    js_dir = tmp_path / "js"
+    js_dir.mkdir()
+    (js_dir / "gif.js").write_text(pysaiyanweboo.js_source("gif.js"), encoding="utf-8")
+    script = (
+        "const G=require('./js/gif.js');"
+        "const w=8,h=2,a=new Uint8ClampedArray(w*h*4),b=new Uint8ClampedArray(w*h*4);"
+        "a[0]=200;a[3]=255;b[7*4]=200;b[7*4+3]=255;"
+        "const s=G.smearRgba(a,b,w,h);"
+        "if(!(s instanceof Uint8ClampedArray)||s.length!==a.length)throw new Error('bad len');"
+        "if(s[3*4]<=0||s[4*4]<=0)throw new Error('missing smear trail');"
+        "console.log('ok');"
+    )
+    out = subprocess.run(["node", "-e", script], cwd=tmp_path, check=True, capture_output=True, text=True)
+    assert out.stdout.strip() == "ok"
 
 
 def test_home_label_names_the_shortcut_and_replaces_icons_once():

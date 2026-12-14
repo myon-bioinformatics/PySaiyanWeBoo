@@ -970,9 +970,26 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
     } finally { decoder.close(); }
   }
 
+  function smearRgba(prev, next, width, height) {
+    const out = new Uint8ClampedArray(prev.length);
+    for (let y = 0; y < height; y++) {
+      const row = y * width;
+      for (let x = 0; x < width; x++) {
+        const i = (row + x) * 4;
+        const xl = (row + (x >= 3 ? x - 3 : 0)) * 4;
+        const xr = (row + (x + 3 < width ? x + 3 : width - 1)) * 4;
+        for (let c = 0; c < 4; c++) {
+          out[i + c] = Math.round(prev[xl + c] * 0.2 + prev[i + c] * 0.25 + next[i + c] * 0.3 + next[xr + c] * 0.25);
+        }
+      }
+    }
+    return out;
+  }
+
   /** 🎞 gif_maker_html's [data-ui-gif-maker]: the images the visitor picks become one looping GIF, made and kept in the page
-   *  (nothing is sent or stored); the size, the delay, an optional file-name caption, the playback order (forward, reverse,
-   *  pingpong) and an optional pointer (a preset or the visitor's own picture, at X%, Y% of every frame) come from its controls. */
+   *  (nothing is sent or stored); the size, the delay, an optional file-name caption, an optional smear transition frame,
+   *  the playback order (forward, reverse, pingpong) and an optional pointer (a preset or the visitor's own picture, at X%, Y%
+   *  of every frame) come from its controls. */
   function bindMaker(scope) {
     const doc = scope || (typeof document === "object" ? document : null);
     if (!doc) return [];
@@ -984,6 +1001,7 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
         const picked = [...files.files], unit = box.dataset.uiGifUnit || "";
         if (!picked.length) { say(box.dataset.uiGifEmpty || "📂"); return; }
         const [width, height] = $("size").value.split("x").map(Number), delay = Number($("delay").value), named = $("names").checked;
+        const smeared = Boolean($("smear") && $("smear").checked);
         const kind = $("pointer").value, own = $("pointer-file").files[0];
         if (kind === "custom" && !own) { say(box.dataset.uiGifPointerEmpty); return; }
         const order = $("order").value, captionHeight = named ? 32 : 0;
@@ -1023,7 +1041,14 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
             }
           }
           const encoder = new Encoder({width, height: height + captionHeight});
-          for (const i of frameOrder(frames.length, order)) encoder.add(frames[i].data, frames[i].delay);
+          const ordered = frameOrder(frames.length, order);
+          const smearDelay = Math.max(40, Math.min(80, Math.round(delay / 5)));
+          for (let k = 0; k < ordered.length; k++) {
+            if (smeared && k > 0 && ordered[k] !== ordered[k - 1]) {
+              encoder.add(smearRgba(frames[ordered[k - 1]].data, frames[ordered[k]].data, width, height + captionHeight), smearDelay);
+            }
+            encoder.add(frames[ordered[k]].data, frames[ordered[k]].delay);
+          }
           const {bytes} = encoder.encode();
           url = URL.createObjectURL(new Blob([bytes], {type: "image/gif"}));
           $("preview").src = url; $("preview").hidden = false; $("save").href = url; $("save").hidden = false;
@@ -1035,7 +1060,7 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
     });
   }
 
-  const api = {MIN_DELAY_CS, FONT, POINTERS, Encoder, Composer, Recorder, palette, lzw, assemble, bitsFor, fromBase64, toBase64, bindMaker, frameOrder, pointerAsset, readGifFrames};
+  const api = {MIN_DELAY_CS, FONT, POINTERS, Encoder, Composer, Recorder, palette, lzw, assemble, bitsFor, fromBase64, toBase64, bindMaker, frameOrder, pointerAsset, readGifFrames, smearRgba};
   if (typeof module === "object" && module.exports) module.exports = api;
   root.UiGif = api;
   if (typeof document === "object" && document.querySelector) {   // a page with a maker binds it once the markup is there
@@ -1538,15 +1563,18 @@ def gif_frame_order(n: int, order: str = "forward") -> list[int]:
 
 def gif_maker_html(*, id: str = "gif", sizes: Sequence[str] = ("240x432", "320x240", "480x360", "640x480", "392x704"),
                    size: str = "480x360", delays: Sequence[int] = (200, 400, 600, 1000, 1500), delay: int = 600,
-                   filename: str = "gif.gif", order: str = "forward") -> str:
+                   filename: str = "gif.gif", order: str = "forward", smear: bool = False) -> str:
     """🎞 Images → one looping GIF in the page: 📂 pick images, 📐 a canvas size (``WxH``, the default ones multiples of 8),
-    ⏱ a delay in ms, 🏷 the file name as a caption, 🔁 the playback ``order`` (▶ forward, ◀ reverse, 🔁 pingpong — #269 idea B),
+    ⏱ a delay in ms, 🏷 the file name as a caption, 💨 a motion-smear transition frame between consecutive frames,
+    🔁 the playback ``order`` (▶ forward, ◀ reverse, 🔁 pingpong — #269 idea B),
     👆 a pointer over every frame (none, a finger emoji, an arrow or a callout with its 💬 words — presets of one overlay — or 🖼 the
     visitor's own picture) at X %, Y % of the picture, ▶ make, ⬇ save (``filename``). gif.js's ``UiGif.bindMaker`` binds it (on
     load, when the page carries gif.js — ``gif_maker_document`` does); nothing leaves the browser. Ids are ``{id}-files``,
-    ``{id}-size``, ``{id}-delay``, ``{id}-names``, ``{id}-order``, ``{id}-pointer``, ``{id}-pointer-x``, ``{id}-pointer-y``,
+    ``{id}-size``, ``{id}-delay``, ``{id}-names``, ``{id}-smear``, ``{id}-order``, ``{id}-pointer``, ``{id}-pointer-x``, ``{id}-pointer-y``,
     ``{id}-pointer-label``, ``{id}-pointer-file``, ``{id}-make``, ``{id}-save``, ``{id}-status`` and ``{id}-preview``."""
     key = _element_id(id)
+    if type(smear) is not bool:
+        raise ValueError("smear must be a boolean")
     if order not in GIF_ORDERS:
         raise ValueError(f"a GIF order is one of {', '.join(GIF_ORDERS)}")
     if size not in sizes or delay not in delays or not all(re.fullmatch(r"[1-9]\d{1,3}x[1-9]\d{1,3}", s) for s in sizes):
@@ -1559,7 +1587,8 @@ def gif_maker_html(*, id: str = "gif", sizes: Sequence[str] = ("240x432", "320x2
             f'<p><label>📂 <input id="{key}-files" data-ui-gif="files" data-chrome-io="🖼 画像" type="file" accept="image/*" multiple></label></p>'
             f'<p><label>📐 <select id="{key}-size" data-ui-gif="size">' + "".join(option(s, s.replace("x", "×"), s == size) for s in sizes)
             + f'</select></label> <label>⏱ <select id="{key}-delay" data-ui-gif="delay">' + "".join(option(d, f"{d} ms", d == delay) for d in delays)
-            + f'</select></label> <label>🏷 <input id="{key}-names" data-ui-gif="names" type="checkbox"> ファイル名</label></p>'
+            + f'</select></label> <label>🏷 <input id="{key}-names" data-ui-gif="names" type="checkbox"> ファイル名</label>'
+            f' <label>💨 <input id="{key}-smear" data-ui-gif="smear" type="checkbox"{" checked" if smear else ""}> スミア</label></p>'
             f'<p><label>🔁 <select id="{key}-order" data-ui-gif="order">' + "".join(option(o, GIF_ORDERS[o], o == order) for o in GIF_ORDERS)
             + f'</select></label> <label>👆 <select id="{key}-pointer" data-ui-gif="pointer">'
             + "".join(option(k, v, k == "none") for k, v in (("none", "なし"), ("finger", "👆 指"), ("arrow", "↖ 矢印"), ("callout", "💬 吹き出し"), ("custom", "🖼 画像")))
