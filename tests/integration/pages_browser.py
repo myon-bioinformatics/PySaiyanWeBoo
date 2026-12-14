@@ -5101,6 +5101,11 @@ class ChatBrowserTests(unittest.TestCase):
                     first = page.locator('.ui-chat-bot').first
                     first.locator('[data-chat-react]').click()
                     expect(first.locator('[data-chat-pick]')).to_have_text(['👍', '❤️', '😂', '🎉', '🤔', '👀'])
+                    # the picker is a native popover: Esc closes it with no script of ours, and 😀＋ opens it again
+                    page.keyboard.press('Escape')
+                    expect(first.locator('[data-chat-picker]')).to_be_hidden()
+                    first.locator('[data-chat-react]').click()
+                    expect(first.locator('[data-chat-picker]')).to_be_visible()
                     cam.hold(300)
                     first.locator('[data-chat-pick="👍"]').click()
                     expect(first.locator('[data-chat-picker]')).to_be_hidden()
