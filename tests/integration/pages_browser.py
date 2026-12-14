@@ -6812,7 +6812,7 @@ document.addEventListener('ui-chrome-action',e=>{window.heard=e.detail});
                         page.evaluate("show('file')")
                         opening = page.locator('.ui-chrome [data-menu="open"]')
                         self.assertTrue(opening.is_visible())
-                        self.assertFalse(page.locator('.ui-chrome [data-menu="save"]').is_visible())
+                        self.assertEqual(page.locator('.ui-chrome [data-menu="save"] :is([data-save],[data-chrome-action],[data-artifact-spell]):visible').count(), 0)   # 💾 stays for 📤, with no files
                         opening.locator(':scope > summary').click()
                         self.assertTrue(opening.locator('label.ui-chrome-load').is_visible())
                         self.assertFalse(opening.locator('input[type=file]').is_visible())
@@ -6822,7 +6822,7 @@ document.addEventListener('ui-chrome-action',e=>{window.heard=e.detail});
                         self.assertEqual(page.locator('#artifact-file').evaluate("async e => await e.files[0].text()"), "declared artifact")
                         page.evaluate("show('empty')")
                         self.assertFalse(opening.is_visible())
-                        self.assertFalse(page.locator('.ui-chrome [data-menu="save"]').is_visible())
+                        self.assertEqual(page.locator('.ui-chrome [data-menu="save"] :is([data-save],[data-chrome-action],[data-artifact-spell]):visible').count(), 0)   # 💾 stays for 📤, with no files
                         self.assertEqual(page.locator('[data-spell-config]').count(), 1)
                         page.close()
                 finally:
@@ -6884,7 +6884,7 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                                 expect(panel.locator('[data-spell-said]')).to_contain_text('⚠️')
                                 self.assertEqual(page.evaluate("localStorage.getItem('song-draft')"), "song-original")
                                 page.evaluate("show('empty')")
-                                self.assertFalse(save.is_visible())
+                                self.assertEqual(save.locator(':is([data-save],[data-chrome-action]):visible').count(), 0)   # 💾 stays for 📤, with no files
                                 self.assertFalse(opening.is_visible())
                                 self.assertEqual(page.locator('[data-artifact-spell]').count(), 0)
                                 self.assertEqual(page.locator('[data-menu="settings"] [data-spell-config]').count(), 1)
