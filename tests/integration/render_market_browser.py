@@ -721,43 +721,55 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                 if columns == 1:
                                     self.assertEqual(len(set(seen["lefts"])), 1, seen)
                                 scale = seen["img"] / svg_width
-                                packet = page.locator(".ui-montage .dw-packet")
+                                packet_selector = ".ui-montage .dw-packet"
+                                plot_selector = ".ui-montage-grid > .ui-card:first-child .dw-plot"
+                                packet = page.locator(packet_selector)
+                                plot = page.locator(plot_selector)
                                 self.assertEqual(packet.count(), 1)
+                                receipts = []
 
-                                def faults(node):
-                                    """Independent reasons a packet is not seen on its node; empty means seen."""
-                                    got = page.evaluate("""() => {
-                                      const plot = document.querySelector('.ui-montage .dw-plot').getBoundingClientRect();
-                                      const p = document.querySelector('.ui-montage .dw-packet'), r = p.getBoundingClientRect();
-                                      const cs = getComputedStyle(p);
-                                      return {box: {x: r.left, y: r.top, width: r.width, height: r.height},
-                                              plot: {x: plot.left, y: plot.top, width: plot.width, height: plot.height},
-                                              visibility: cs.visibility, display: cs.display, opacity: +cs.opacity}}""")
-                                    box, plot, (cx, cy) = got["box"], got["plot"], centers[node]
-                                    bad = []
-                                    if not (box["width"] > 0 and box["height"] > 0):
-                                        bad.append("size")
-                                    if got["visibility"] != "visible" or got["display"] == "none":
-                                        bad.append("visibility")
-                                    if not got["opacity"] > .99:
-                                        bad.append("opacity")
-                                    if not contains_box(plot, box, tolerance=1):
-                                        bad.append("outside plot")
-                                    if (abs(box["x"] + box["width"] / 2 - plot["x"] - cx * scale) > 1.5
-                                            or abs(box["y"] + box["height"] / 2 - plot["y"] - cy * scale) > 1.5):
-                                        bad.append("off node")
+                                def faults(node, label):
+                                    """Use BTK for geometry/visibility; retain the graph's node and opacity contract."""
+                                    receipt = layout_checkpoint(
+                                        page, [plot_selector, packet_selector], targets=[], duration_ms=64)
+                                    verdict = evaluate_layout_checkpoint(
+                                        receipt, allow_overlap=[(plot_selector, packet_selector)])
+                                    bad = list(verdict["failed"])
+                                    opacity = None
+                                    if verdict["ok"]:
+                                        cx, cy = centers[node]
+                                        for plot_box, box in (receipt["boxes"], receipt["final_boxes"]):
+                                            if not contains_box(plot_box, box, tolerance=1):
+                                                if "outside plot" not in bad:
+                                                    bad.append("outside plot")
+                                            if (abs(box["x"] + box["width"] / 2 - plot_box["x"] - cx * scale) > 1.5
+                                                    or abs(box["y"] + box["height"] / 2 - plot_box["y"] - cy * scale) > 1.5):
+                                                if "off node" not in bad:
+                                                    bad.append("off node")
+                                        # Full opacity at a selected node is a graph-specific requirement,
+                                        # beyond the canonical generic visibility (nonzero opacity) check.
+                                        opacity = packet.evaluate("(e) => +getComputedStyle(e).opacity")
+                                        if not opacity > .99:
+                                            bad.append("opacity")
+                                    receipts.append(dict(label=label, node=node, layout=receipt,
+                                                         verdict=verdict, opacity=opacity, faults=bad))
                                     return bad
 
                                 for step, node in ((1, 1), (2, 2)):
                                     page.evaluate("n => { const s = document.querySelector('.ui-montage .dw-read');"
                                                   " s.scrollLeft = n * s.clientWidth }", step)
                                     page.wait_for_timeout(200)
-                                    self.assertEqual(faults(node), [], (theme, width, step))
-                                # The check must reject a packet that is on its node but not drawn, then recover.
-                                with _mutate_style(packet, {"visibility": "hidden"}):
-                                    self.assertIn("visibility", faults(2))
-                                self.assertEqual(faults(2), [])
-                                cases.append(dict(seen, theme=theme, width=width, scale=scale))
+                                    self.assertEqual(faults(node, f"step-{step}"), [], (theme, width, step))
+                                # A packet can remain on its node while an ancestor makes it invisible.
+                                for label, locator, properties in (
+                                        ("hidden-packet", packet, {"visibility": "hidden"}),
+                                        ("collapsed-packet", packet, {"transform": "scale(0)"}),
+                                        ("transparent-plot", plot, {"opacity": "0"})):
+                                    with _mutate_style(locator, properties):
+                                        self.assertIn("invisible:" + packet_selector, faults(2, label))
+                                    self.assertEqual(faults(2, label + "-restored"), [])
+                                cases.append(dict(seen, theme=theme, width=width, scale=scale,
+                                                  packet_checks=receipts))
                                 page.screenshot(path=str(evidence.with_name(f"montage-{theme}-{width}.png")),
                                                 full_page=True)
                             finally:
