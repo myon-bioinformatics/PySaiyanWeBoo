@@ -695,46 +695,73 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
         with sync_playwright() as pw:
             browser = pw.chromium.launch()
             try:
-                for width, columns in ((1280, 3), (390, 1)):
-                    with self.subTest(width=width):
-                        page = browser.new_page(viewport={"width": width, "height": 900})
-                        try:
-                            page.set_content(market.render_document(source, markdown=md, toon=toon_format,
-                                                                    dragowing=dw))
-                            page.evaluate("document.fonts.ready")
-                            seen = page.evaluate("""() => {
-                              const cards = [...document.querySelectorAll('.ui-sheet-grid > .ui-card')];
-                              const img = cards[0].querySelector('.dragowing-figure img').getBoundingClientRect();
-                              return {tops: cards.map(c => Math.round(c.getBoundingClientRect().top)),
-                                      lefts: cards.map(c => Math.round(c.getBoundingClientRect().left)),
-                                      card: cards[0].getBoundingClientRect().width, img: img.width,
-                                      tags: [...document.querySelectorAll('.ui-sheet .ui-tag')].map(t => t.textContent),
-                                      page: document.documentElement.scrollWidth, view: innerWidth}}""")
-                            self.assertEqual(seen["tags"], ["L2", "L3"])
-                            self.assertLessEqual(seen["page"], seen["view"] + 1, seen)
-                            self.assertLessEqual(seen["img"], seen["card"], seen)
-                            row = sum(top == seen["tops"][0] for top in seen["tops"])
-                            self.assertEqual(row, columns, seen)
-                            if columns == 1:
-                                self.assertEqual(len(set(seen["lefts"])), 1, seen)
-                            scale = seen["img"] / svg_width
-                            for step, node in ((1, 1), (2, 2)):
-                                page.evaluate("n => { const s = document.querySelector('.ui-sheet .dw-read');"
-                                              " s.scrollLeft = n * s.clientWidth }", step)
-                                page.wait_for_timeout(200)
-                                x, y, opacity = page.evaluate("""() => {
-                                  const plot = document.querySelector('.ui-sheet .dw-plot').getBoundingClientRect();
-                                  const p = document.querySelector('.ui-sheet .dw-packet'), r = p.getBoundingClientRect();
-                                  return [r.left + r.width / 2 - plot.left, r.top + r.height / 2 - plot.top,
-                                          +getComputedStyle(p).opacity] }""")
-                                cx, cy = centers[node]
-                                self.assertGreater(opacity, 0.99)
-                                self.assertAlmostEqual(x, cx * scale, delta=1.5)
-                                self.assertAlmostEqual(y, cy * scale, delta=1.5)
-                            cases.append(dict(seen, width=width, scale=scale))
-                            page.screenshot(path=str(evidence.with_name(f"sheet-{width}.png")), full_page=True)
-                        finally:
-                            page.close()
+                for theme in ui.PARTS_THEMES:
+                    for width, columns in ((1280, 3), (320, 1)):
+                        with self.subTest(theme=theme, width=width):
+                            page = browser.new_page(viewport={"width": width, "height": 900})
+                            try:
+                                page.set_content(market.render_document(source, markdown=md, toon=toon_format,
+                                                                        dragowing=dw, theme=theme))
+                                page.evaluate("document.fonts.ready")
+                                self.assertEqual(page.locator("body").get_attribute("data-ui-theme"), theme)
+                                seen = page.evaluate("""() => {
+                                  const cards = [...document.querySelectorAll('.ui-sheet-grid > .ui-card')];
+                                  const img = cards[0].querySelector('.dragowing-figure img').getBoundingClientRect();
+                                  return {tops: cards.map(c => Math.round(c.getBoundingClientRect().top)),
+                                          lefts: cards.map(c => Math.round(c.getBoundingClientRect().left)),
+                                          card: cards[0].getBoundingClientRect().width, img: img.width,
+                                          tags: [...document.querySelectorAll('.ui-sheet .ui-tag')].map(t => t.textContent),
+                                          page: document.documentElement.scrollWidth, view: innerWidth}}""")
+                                self.assertEqual(seen["tags"], ["L2", "L3"])
+                                self.assertLessEqual(seen["page"], seen["view"] + 1, seen)
+                                self.assertGreater(seen["img"], 0, seen)
+                                self.assertLessEqual(seen["img"], seen["card"] + .5, seen)
+                                row = sum(top == seen["tops"][0] for top in seen["tops"])
+                                self.assertEqual(row, columns, seen)
+                                if columns == 1:
+                                    self.assertEqual(len(set(seen["lefts"])), 1, seen)
+                                scale = seen["img"] / svg_width
+                                packet = page.locator(".ui-sheet .dw-packet")
+                                self.assertEqual(packet.count(), 1)
+
+                                def faults(node):
+                                    """Independent reasons a packet is not seen on its node; empty means seen."""
+                                    got = page.evaluate("""() => {
+                                      const plot = document.querySelector('.ui-sheet .dw-plot').getBoundingClientRect();
+                                      const p = document.querySelector('.ui-sheet .dw-packet'), r = p.getBoundingClientRect();
+                                      const cs = getComputedStyle(p);
+                                      return {box: {x: r.left, y: r.top, width: r.width, height: r.height},
+                                              plot: {x: plot.left, y: plot.top, width: plot.width, height: plot.height},
+                                              visibility: cs.visibility, display: cs.display, opacity: +cs.opacity}}""")
+                                    box, plot, (cx, cy) = got["box"], got["plot"], centers[node]
+                                    bad = []
+                                    if not (box["width"] > 0 and box["height"] > 0):
+                                        bad.append("size")
+                                    if got["visibility"] != "visible" or got["display"] == "none":
+                                        bad.append("visibility")
+                                    if not got["opacity"] > .99:
+                                        bad.append("opacity")
+                                    if not contains_box(plot, box, tolerance=1):
+                                        bad.append("outside plot")
+                                    if (abs(box["x"] + box["width"] / 2 - plot["x"] - cx * scale) > 1.5
+                                            or abs(box["y"] + box["height"] / 2 - plot["y"] - cy * scale) > 1.5):
+                                        bad.append("off node")
+                                    return bad
+
+                                for step, node in ((1, 1), (2, 2)):
+                                    page.evaluate("n => { const s = document.querySelector('.ui-sheet .dw-read');"
+                                                  " s.scrollLeft = n * s.clientWidth }", step)
+                                    page.wait_for_timeout(200)
+                                    self.assertEqual(faults(node), [], (theme, width, step))
+                                # The check must reject a packet that is on its node but not drawn, then recover.
+                                with _mutate_style(packet, {"visibility": "hidden"}):
+                                    self.assertIn("visibility", faults(2))
+                                self.assertEqual(faults(2), [])
+                                cases.append(dict(seen, theme=theme, width=width, scale=scale))
+                                page.screenshot(path=str(evidence.with_name(f"sheet-{theme}-{width}.png")),
+                                                full_page=True)
+                            finally:
+                                page.close()
             finally:
                 browser.close()
         evidence.write_text(json.dumps(cases, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
