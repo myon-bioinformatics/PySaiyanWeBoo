@@ -3884,10 +3884,11 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
 
 
 def repository_oss(root: Any = ".", repository: str | None = None) -> list[dict[str, str]]:
-    """📜 The OSS a repository's checkout says it uses, as the side's 🚪 rows (``{label, href}``, ``📜 name (license)``): what
-    ``vendor.lock.json`` (``vendor-lock/1``) pins, a row per repository and commit (its license from a ``LICENSE`` copied at that commit;
-    ``repository`` itself left out), then the direct npm packages ``package-lock.json`` locks, at their versions. 32 at most; none
-    without those files. The guide's 🚪 (``guide_site``) lists them, so a lock that changes changes the guide on its next build."""
+    """📜 The OSS a repository's checkout says it uses, as the side's 🚪 rows (``{label, href}``: ``📜 name`` and the OSS's GitHub
+    page): each repository ``vendor.lock.json`` (``vendor-lock/1``) pins (``repository`` itself left out), then the direct npm packages
+    ``package-lock.json`` locks, at the GitHub repository their ``package.json`` names (``node_modules``' copy, else the npm registry's
+    for the locked version; its npm page when neither says). One row per repository, 32 at most; none without those files. The
+    guide's 🚪 (``guide_site``) lists them, so a lock that changes changes the guide on its next build."""
     root, rows = Path(root), {}
 
     def read(name):
@@ -3896,39 +3897,34 @@ def repository_oss(root: Any = ".", repository: str | None = None) -> list[dict[
         except (OSError, ValueError):
             return {}
 
-    def spdx(path):                                                     # 📜 the license a copied LICENSE names, by its opening words
-        try:
-            head = " ".join((root / path).read_text(encoding="utf-8", errors="replace").split()[:60])
-        except OSError:
-            return ""
-        gnu = re.search(r"GNU (LESSER |AFFERO )?GENERAL PUBLIC LICENSE Version (\d)", head, re.I)
-        bsd = re.search(r"BSD (\d)-Clause", head)
-        return ("MIT" if head.startswith("MIT License") or "Permission is hereby granted, free of charge" in head else
-                "Apache-2.0" if "Apache License" in head else f"BSD-{bsd[1]}-Clause" if bsd else
-                f"{({'LESSER ': 'L', 'AFFERO ': 'A'}.get((gnu[1] or '').upper(), ''))}GPL-{gnu[2]}.0" if gnu else "")
+    def github(name, version):                                          # 🐙 owner/repo, as the package's own package.json says it
+        said = read(f"node_modules/{name}/package.json").get("repository")
+        if said is None:
+            try:
+                request = urllib.request.Request(f"https://registry.npmjs.org/{name.replace('/', '%2F')}/{version}",
+                                                 headers={"User-Agent": "PySaiyanWeBoo/1.0 (guide OSS)"})
+                with urllib.request.urlopen(request, timeout=5) as response:
+                    said = json.loads(response.read(1 << 20)).get("repository")
+            except (OSError, ValueError):
+                said = None
+        found = re.search(r"(?:github\.com[/:]|^github:|^)([\w.-]+/[\w.-]+?)(?:\.git)?(?:[/#]|$)",
+                          str(said.get("url", "") if isinstance(said, dict) else said or ""))
+        return found[1] if found else None
 
-    def row(name, license_id, href):
-        rows.setdefault(href, {"label": (f"📜 {name} ({license_id})" if license_id else f"📜 {name}")[:40], "href": href})
+    def row(name, href):
+        rows.setdefault(href, {"label": f"📜 {name}"[:40], "href": href})
 
-    pins = defaultdict(list)
-    for entry in read("vendor.lock.json").get("files", []):
-        if isinstance(entry, dict) and entry.get("repository") and entry.get("commit") and entry["repository"] != repository:
-            pins[entry["repository"], entry["commit"]].append(entry)
-    revisions = Counter(owner for owner, _ in pins)
-    for (owner, commit), files in pins.items():
-        license_id = next((spdx(f.get("destination", "")) for f in files
-                           if Path(str(f.get("source", ""))).name.upper().startswith(("LICENSE", "COPYING"))), "")
-        name = owner.rpartition("/")[2]
-        if revisions[owner] > 1:
-            name = f"{name[:22]}@{commit[:7]}"
-        row(name, license_id, f"https://github.com/{owner}/tree/{commit}")
+    for owner in dict.fromkeys(entry["repository"] for entry in read("vendor.lock.json").get("files", [])
+                               if isinstance(entry, dict) and entry.get("repository") and entry["repository"] != repository):
+        row(owner.rpartition("/")[2], f"https://github.com/{owner}")
     packages = read("package-lock.json").get("packages", {})
     top = packages.get("", {}) if isinstance(packages, dict) else {}
     for name in sorted({**top.get("dependencies", {}), **top.get("devDependencies", {})}):
-        locked = packages.get(f"node_modules/{name}", {})
-        if locked.get("version"):
-            row(name, locked.get("license", "") if isinstance(locked.get("license"), str) else "",
-                f"https://www.npmjs.com/package/{name}/v/{locked['version']}")
+        version = packages.get(f"node_modules/{name}", {}).get("version")
+        if version:
+            place = github(name, version)
+            row(place.rpartition("/")[2] if place else name,
+                f"https://github.com/{place}" if place else f"https://www.npmjs.com/package/{name}/v/{version}")
     return list(rows.values())[:32]
 
 
