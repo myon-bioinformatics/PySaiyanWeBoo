@@ -110,6 +110,43 @@ class CanonicalCI(unittest.TestCase):
         self.assertIn('needs: [changes, python-floor-page-contract, vendor-locked, tooling, actionlint, python-result-parity]', text)
 
 
+    def test_render_market_checkout_requires_current_event_identity(self):
+        import os
+        from unittest.mock import Mock, patch
+        from scripts import ci_checks
+
+        checkout = {
+            "schema": "gh-identity-checkout-tree/1",
+            "repository": "myon-bioinformatics/PySaiyanWeBoo",
+            "commit_sha": "1" * 40,
+            "root_tree_sha": "2" * 40,
+            "remote": "origin",
+            "remote_reason": None,
+        }
+        event = {"repository": checkout["repository"], "event_sha": checkout["commit_sha"]}
+        provider = Mock()
+        provider.checkout_tree_identity.return_value = checkout
+        provider.actions_environment_identity.return_value = event
+        with patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}, clear=True):
+            self.assertEqual(ci_checks.render_market_checkout(provider), checkout)
+            provider.checkout_tree_identity.assert_called_once_with(ci_checks.ROOT)
+            provider.actions_environment_identity.assert_called_once_with()
+            for changed in ({"event_sha": "3" * 40}, {"event_sha": None},
+                            {"repository": "other/repo"}, {"repository": None}):
+                with self.subTest(changed=changed):
+                    provider.actions_environment_identity.return_value = dict(event, **changed)
+                    with self.assertRaisesRegex(ValueError, "checkout differs"):
+                        ci_checks.render_market_checkout(provider)
+            provider.actions_environment_identity.return_value = event
+            provider.checkout_tree_identity.return_value = dict(checkout, repository=None)
+            with self.assertRaisesRegex(ValueError, "checkout differs"):
+                ci_checks.render_market_checkout(provider)
+        provider.actions_environment_identity.reset_mock()
+        provider.checkout_tree_identity.return_value = checkout
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(ci_checks.render_market_checkout(provider), checkout)
+        provider.actions_environment_identity.assert_not_called()
+
     def test_render_market_source_gate_rejects_mismatched_blobs(self):
         from scripts import ci_checks
         from tempfile import TemporaryDirectory

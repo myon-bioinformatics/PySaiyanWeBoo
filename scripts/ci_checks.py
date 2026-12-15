@@ -148,29 +148,50 @@ def stage_browser_sources():
                          pins=pins + figures + SENSORY_FACE_FIXTURE_PINS)
 
 
+def render_market_checkout(provider):
+    """Observe the shared checkout once, independently of the Actions event."""
+    checkout = provider.checkout_tree_identity(ROOT)
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        event = provider.actions_environment_identity()
+        # This workflow uses the default actions/checkout ref. Do not use the
+        # event SHA as a replacement for the locally observed commit or tree.
+        if (not event["repository"] or not event["event_sha"]
+                or checkout["commit_sha"] != event["event_sha"]
+                or (checkout["repository"] or "").casefold() != event["repository"].casefold()):
+            raise ValueError("RenderMarket checkout differs from Actions event")
+    return checkout
+
+
 def render_market():
     provider = _cli_args.load_vendored(
         "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py"
     )
     evidence = ROOT / "build/test-results/render-market-runtime"
     evidence.mkdir(parents=True, exist_ok=True)
+    artifacts = {
+        version: (
+            f"assets-python-{version}.json", f"assets-python-{version}.html",
+            f"topology-python-{version}.json",
+            f"topology-python-{version}-modern.html",
+            f"topology-python-{version}-github-like.html",
+        )
+        for version in ("3.12", "3.15")
+    }
+    # Clear both lanes before acquisition or checkout verification can fail.
+    for version, artifact_names in artifacts.items():
+        for name in (f"python-{version}.json", *artifact_names):
+            (evidence / name).unlink(missing_ok=True)
+    checkout = render_market_checkout(provider)
+    checkout_json = json.dumps(checkout, sort_keys=True)
     with tempfile.TemporaryDirectory(prefix="render-market-", dir=os.environ.get("RUNNER_TEMP")) as directory:
         sources = Path(directory)
         stage_render_sources(sources, provider)
-        for version in ("3.12", "3.15"):
+        for version, artifact_names in artifacts.items():
             destination = evidence / f"python-{version}.json"
-            destination.unlink(missing_ok=True)
-            artifact_names = (
-                f"assets-python-{version}.json", f"assets-python-{version}.html",
-                f"topology-python-{version}.json",
-                f"topology-python-{version}-modern.html",
-                f"topology-python-{version}-github-like.html",
-            )
-            for name in artifact_names:
-                (evidence / name).unlink(missing_ok=True)
             env = dict(os.environ, RENDER_MARKET_SOURCE_ROOT=str(sources),
                        RENDER_MARKET_EVIDENCE_DIR=str(evidence),
-                       RENDER_MARKET_EXPECTED_PYTHON=version)
+                       RENDER_MARKET_EXPECTED_PYTHON=version,
+                       RENDER_MARKET_CHECKOUT=checkout_json)
             _run(
                 ["uv", "run", "--no-project", "--python", version, "python", "-S",
                  "-m", "unittest", "discover", "-s", "tests", "-p",
@@ -179,6 +200,8 @@ def render_market():
             )
             if not destination.is_file() or not destination.stat().st_size:
                 raise ValueError(f"missing runtime evidence: {destination}")
+            if json.loads(destination.read_text(encoding="utf-8"))["checkout"] != checkout:
+                raise ValueError(f"checkout evidence differs for Python {version}")
             for name in artifact_names:
                 artifact = evidence / name
                 if not artifact.is_file() or not artifact.stat().st_size:

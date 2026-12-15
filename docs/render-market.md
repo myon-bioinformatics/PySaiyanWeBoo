@@ -649,9 +649,16 @@ The `render-market-runtime/1` records now use the merged
 `3ed0e38494cbb72dd6e23cdbb520b4254239d6b5`). The actual subprocess
 checks the timezone-aware `observed_at_utc` and its allowlisted GitHub
 repository, run ID, attempt, job and event SHA against the executing job.
-The event SHA is explicitly not assumed to be checkout HEAD. The evidence
-contains the observed Python and runner image information, not raw environment
-values. It is retained as a short-lived Actions artifact; missing version or
+The event SHA is explicitly not assumed to be checkout HEAD. The existing
+vendored gh_identity `checkout_tree_identity()` observes the parent checkout
+commit and root tree once, before either Python lane. The default Actions
+checkout must agree with the event repository and SHA; missing or mismatched
+identity fails before execution. Both subprocess records carry the same parent
+`checkout` observation, and the orchestrator checks their equality with its
+original observation. This identifies the committed tree, not clean or complete
+worktree bytes. Both lanes' previous artifacts are removed before acquisition
+or identity checks. The evidence contains the observed Python and runner image
+information and checkout identity, not raw environment values. It is retained as a short-lived Actions artifact; missing version or
 run identity fails the CI lane, while artifact upload on failure remains
 best-effort. Username, hostname, raw DMI, package inventory and IMDS data are
 not published.
