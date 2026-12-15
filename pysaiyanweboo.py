@@ -3280,7 +3280,7 @@ def add_back_nav(page: str, back: Any, *, test_id: str | None = None, chrome: bo
     if chrome and '<div class="ui-door-foot">' not in page:
         links = _back_links(back)
         top = links[0]["href"] if links and links[0]["label"] == "🏠 ポートフォリオ" else None   # 🏠 the portfolio's top, then its 🧰 Tools and projects
-        site = {"home": [{"label": "🏠 ポートフォリオ", "href": top}, {"label": "🧰 Tools", "href": top + "#tools"},
+        site = {"home": [{"label": "🏠 ポートフォリオ", "href": top}, {"label": "🧰 ツール", "href": top + "#tools"},
                          {"label": "🗂️ プロジェクト", "href": top + "#projects"}]} if top else None
         return add_site_chrome(page, links, site=site, _back_nav=True, _test_id=test_id)
     nav = back_nav_html(back, test_id=test_id)
@@ -11221,6 +11221,7 @@ _CHROME_WORDS = {
     "blink": ("まばたき", "Blink", "Cligner des yeux", "Parpadear", "Piscar", "رمش", "眨眼", "Моргнуть", "Berkedip", "Blinzeln", "Pepesa"),
     "links": ("関連リンク", "Related links", "Liens associés", "Enlaces relacionados", "Links relacionados", "روابط ذات صلة", "相关链接", "Связанные ссылки", "Tautan terkait", "Verwandte Links", "Viungo vinavyohusiana"),
     "portfolio": ("ポートフォリオ", "Portfolio", "Portfolio", "Portafolio", "Portfólio", "معرض الأعمال", "作品集", "Портфолио", "Portofolio", "Portfolio", "Mkusanyiko wa kazi"),
+    "tools": ("ツール", "Tools", "Outils", "Herramientas", "Ferramentas", "الأدوات", "工具", "Инструменты", "Alat", "Werkzeuge", "Zana"),
     "projects": ("プロジェクト", "Projects", "Projets", "Proyectos", "Projetos", "المشاريع", "项目", "Проекты", "Proyek", "Projekte", "Miradi"),
     "repository": ("GitHub リポジトリ", "GitHub repository", "Dépôt GitHub", "Repositorio de GitHub", "Repositório no GitHub", "مستودع GitHub", "GitHub 仓库", "Репозиторий GitHub", "Repositori GitHub", "GitHub-Repository", "Hazina ya GitHub"),
     "door": ("ドア to ドア", "Door-to-Door", "De porte à porte", "De puerta en puerta", "De porta em porta", "من باب إلى باب", "门到门", "От двери к двери", "Dari pintu ke pintu", "Von Tür zu Tür", "Mlango kwa mlango"),
@@ -11475,7 +11476,7 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
     ``board``   ``{"title", "items": [{"text", "at"?, "labels"?}]}``: a title (up to 24), 1..12 items (up to 120; ``at`` HH:MM gives
                 "in N min"; ``labels``, language code → the item in that language, follows 🌐)
     ``home``    where 🏠 leads (left out: no 🏠): an address, or 1..8 ``{label, href}`` (the first is the top), which 🏠 then offers
-                as a menu of its own: the top, then the other useful places (the portfolio's 🧰 Tools, its projects)
+                as a menu of its own: the top, then the other useful places (the portfolio's 🧰 tools, its projects)
     ``doors``   🚪 in the side: up to 32 ``{label, href}``, where the page points outside itself (the papers and OSS it cites);
                 ``add_site_chrome`` reads them from the page (``page_doors``), so a link added to the page is a door
     ``places``  rows this page adds to its ☰, each ``{"label", "href"}`` with a ☆ (up to 32); the script lists the page itself (📍)

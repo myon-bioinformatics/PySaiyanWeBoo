@@ -5661,7 +5661,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
                     page.locator('.ui-chrome [data-menu="links"] > summary').click()
                     expect(page.locator('.ui-chrome [data-menu="links"] a')).to_have_attribute('href', 'https://github.com/myon-bioinformatics/xprobe')   # 🐙 in 🔗
                     page.locator('.ui-chrome [data-menu="home"] > summary').click()
-                    expect(page.locator('.ui-chrome [data-menu="home"] a')).to_have_text(['🏠 ポートフォリオ', '🧰 Tools', '🗂️ プロジェクト'])   # 🏠 the top, then what helps
+                    expect(page.locator('.ui-chrome [data-menu="home"] a')).to_have_text(['🏠 ポートフォリオ', '🧰 ツール', '🗂️ プロジェクト'])   # 🏠 the top, then what helps
                     expect(page.locator('.ui-chrome [data-menu="home"] a[data-home-top]')).to_have_attribute('href', 'https://myon-bioinformatics.github.io/')
                     page.keyboard.press('Escape')
                     page.locator('.ui-world-side [data-menu="spots"] > summary, .ui-world-side [data-menu="spots"] > button').first.click()
