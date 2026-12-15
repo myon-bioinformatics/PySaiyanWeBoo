@@ -2834,7 +2834,8 @@ _STATIC_PAGE_BLOCKS = frozenset({"heading", "text", "output", "table", "card", "
                                  "badges", "section", "tabs", "stats", "progress", "details", "media-timeline", "revision", "params"})
 # 🗂️ tabs: CSS-only radio tabs (no script), up to this many per block; page_document adds the rules below.
 _TABS_MAX = 8
-_TABS_CSS = (".ui-tabs{margin:var(--ui-space) 0}.ui-tab-input{position:absolute;opacity:0;pointer-events:none}"
+_TABS_CSS = (".ui-tabs{margin:var(--ui-space) 0}.ui-tab-input{position:absolute;inline-size:1px;block-size:1px;"
+             "margin:0;overflow:hidden;clip-path:inset(50%);opacity:0;pointer-events:none}"
              ".ui-tab{display:inline-block;padding:.4rem .8rem;margin:0 .25rem .5rem 0;border:1px solid var(--ui-border);"
              "border-radius:var(--ui-radius);cursor:pointer;color:var(--ui-muted)}.ui-tab-input:checked+.ui-tab{color:var(--ui-fg);"
              "border-color:var(--ui-accent);background:var(--ui-panel)}.ui-tab-input:focus-visible+.ui-tab{outline:2px solid var(--ui-accent);"
