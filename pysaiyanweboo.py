@@ -11228,6 +11228,7 @@ _CHROME_WORDS = {
     "spell-failed": ("復元できませんでした。元のデータは残っています", "Restore failed. Original data was kept", "Restauration impossible. Les données d’origine sont conservées", "No se pudo restaurar. Se conservaron los datos originales", "Não foi possível restaurar. Os dados originais foram mantidos", "تعذرت الاستعادة. تم الاحتفاظ بالبيانات الأصلية", "恢复失败。原有数据已保留", "Не удалось восстановить. Исходные данные сохранены", "Pemulihan gagal. Data asli tetap tersimpan", "Wiederherstellung fehlgeschlagen. Die ursprünglichen Daten blieben erhalten", "Urejeshaji umeshindwa. Data ya awali imehifadhiwa"),
     "spell-partial": ("一部の値を元に戻せませんでした", "Some values could not be rolled back", "Certaines valeurs n’ont pas pu être rétablies", "No se pudieron revertir algunos valores", "Alguns valores não puderam ser revertidos", "تعذّر التراجع عن بعض القيم", "部分值无法回滚", "Не удалось откатить некоторые значения", "Beberapa nilai tidak dapat dikembalikan", "Einige Werte konnten nicht zurückgesetzt werden", "Baadhi ya thamani hazikuweza kurejeshwa"),
     "about2": ("🏠 で戻れます。", "🏠 takes you back home.", "🏠 ramène à l'accueil.", "🏠 vuelve al inicio.", "🏠 volta ao início.", "🏠 للعودة.", "🏠 返回首页。", "🏠 — обратно.", "🏠 kembali ke beranda.", "🏠 zurück.", "🏠 kurudi mwanzo."),
+    "share": ("共有", "Share", "Partager", "Compartir", "Compartilhar", "مشاركة", "分享", "Поделиться", "Bagikan", "Teilen", "Shiriki"),
     "share-quote": ("引用文をコピー", "Copy quote", "Copier la citation", "Copiar cita", "Copiar citação", "نسخ الاقتباس", "复制引用", "Копировать цитату", "Salin kutipan", "Zitat kopieren", "Nakili nukuu"),
     "share-x": ("X で共有", "Share on X", "Partager sur X", "Compartir en X", "Compartilhar no X", "مشاركة على X", "分享到 X", "Поделиться в X", "Bagikan di X", "Auf X teilen", "Shiriki kwenye X"),
 }
@@ -11657,7 +11658,7 @@ def _chrome_open_html(spell: Any, own_json: bool, rows: list[dict[str, Any]]) ->
 
 
 def _chrome_clip_html() -> str:
-    """📋 What is copied, at the foot of 💾 (below the files and 📤): the page's own copies move here, the way 📂 💾 take its files. A ``<textarea>`` or
+    """📋 What is copied, at the foot of 💾 (below the files): the page's own copies move here, the way 📂 💾 take its files. A ``<textarea>`` or
     ``<pre>`` marked ``data-chrome-copy="label"`` gives a row that copies its text (the field stays where it is); a link so marked gives
     🔗 (open it, as the page did) with 📋 (copy its address) and leaves the page; a button so marked (the page copies something it
     works out, as a map's point link) leaves the page and its row presses it. ``data-chrome-twin`` puts out of sight a page control that
@@ -11915,8 +11916,9 @@ def _chrome_artifact_spell(spec: dict[str, Any], mode: str, *, root: bool = Fals
 
 def chrome_html(spec: Any = None) -> str:
     """🧰 The chrome as one ``<div>`` (the page's own ``<header>`` stays the page's): the board, then 🏠, the page's header emoji,
-    ⭐ and ⚙️; the side holds ☰, the page's side emoji, 📂, 💾 and ⋯. 💾 is everything that goes out: files, then 📤 (a quote to copy,
-    a post on X), then 📋 (the page's copies and 🕘 what was copied). Menus share a native ``<details name>`` group for this chrome ID.
+    ⭐ and ⚙️; the side holds ☰, the page's side emoji, 📂, 💾, 📤 and ⋯. 💾 is the page's files, then 📋 (its copies and 🕘 what was
+    copied); 📤 shares the page on every page (a quote to copy, a post on X). Every page built with the chrome gets the side as this
+    module writes it, so a site that rebuilds with PySaiyanWeBoo main follows it. Menus share a native ``<details name>`` group for this chrome ID.
     ``component_parts("chrome", spec)`` gives it with chrome.css and
     chrome.js (``bindChrome()``); ``add_part(page, parts, at="top", scope=".ui-chrome")`` puts it on a built page.
 
@@ -11952,7 +11954,8 @@ def chrome_html(spec: Any = None) -> str:
             "".join(_chrome_tool(e, t, chrome["id"]) for e, t in tools.items() if t["slot"] == "side" and not (e == "💾" and "links" in t)) +
             _chrome_menu(chrome["id"], "open", "📂", _chrome_said("open"), _chrome_open_html(chrome["spell"] if "json" in available else None, any(r.get("key") == "json" for r in saves), chrome["open"]) + _chrome_artifact_spell(chrome, "cast", root=True), hidden=True) +
             _chrome_menu(chrome["id"], "save", "💾", _chrome_said("save"), _chrome_save_html(saves, chrome["spell"], available) + _chrome_artifact_spell(chrome, "write", root=True)
-                         + share_panel + _chrome_clip_html(), hidden=True) +
+                         + _chrome_clip_html(), hidden=True) +
+            _chrome_menu(chrome["id"], "share", "📤", _chrome_said("share"), share_panel, hidden=True) +
             _chrome_menu(chrome["id"], "more", "⋯", _chrome_said("screen"), move + _chrome_rows_html(chrome["screen"]), hidden=True))
     shown = ""
     if board:
@@ -23693,7 +23696,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
       a.addEventListener('click',e=>{e.preventDefault();src.click();shut()})}
      else if(copy){a.dataset.chromeCopyRow='';a.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();panel.querySelector('[data-clip-said]').textContent='';src.click()})}   // the page copies; 🕘 keeps what it copied
      else a.addEventListener('click',e=>{e.preventDefault();src.click();shut()})}
-    const below=copy&&panel.querySelector(':scope>[data-clip-held]');if(below)below.before(rows);else{const share=panel.querySelector(':scope>ul:has([data-share-quote])');if(share)share.before(rows);else panel.append(rows)}}
+    const below=copy&&panel.querySelector(':scope>[data-clip-held]');if(below)below.before(rows);else panel.append(rows)}
    const saving=el.querySelector('[data-menu="save"]'),opening=el.querySelector('[data-menu="open"]');
    const ownJson=!!saving?.querySelector('[data-chrome-action="json"]');
    for(const a of saving?.querySelectorAll('[data-save]')||[])a.parentElement.hidden=!activeFormats.includes(a.dataset.save)||!!saving.querySelector('[data-chrome-action="'+a.dataset.save+'"]');
@@ -23704,7 +23707,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
    if(opening){opening.hidden=!hasRows(opening);if(opening.hidden)opening.open=false}
    const potential=sel=>[...root.querySelectorAll(sel)].some(n=>!el.contains(n)&&!n.matches('input[type=file]'));
    if(saving){saving.hidden=!hasRows(saving)&&!potential('[data-chrome-io]');if(saving.hidden)saving.open=false}
-   },   // 💾 stays on every page (📤 is always there): the side never moves when a view brings copies or takes them away
+   },   // 📂 💾 show while they have rows; 📤 is on every page
   send=(n,detail)=>{const to=n.closest('[data-chrome-hosted]')&&view&&view!==document?view:el,win=(to.ownerDocument||to).defaultView||window;
    to.dispatchEvent(new win.CustomEvent('ui-chrome-action',{bubbles:true,detail}))};
  document.addEventListener('ui-chrome-view',e=>host(e.detail?.name,e.detail?.root));
@@ -23748,7 +23751,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
     slots.slice(0,done).forEach(([[,write]],i)=>{write(null);if(old[i]!==null)write(old[i])});   // 📂 all of it or none of it
     heard('📂 ⚠️ '+chromeWord(lang,'spell-failed'))
    }catch{heard('📂 ⚠️ '+chromeWord(lang,'spell-wrong'))}})}
- const sharing=el.querySelector('[data-share-quote]')?.closest('[data-menu]');   // 📤 rows inside 💾, so 💾 is on every page
+ const sharing=el.querySelector('[data-menu="share"]');   // 📤 on every page, between 💾 and ⋯
  if(sharing){sharing.hidden=false;
   const said=sharing.querySelector('[data-share-said]'),xLink=sharing.querySelector('[data-share-x]');
   // Generic page sharing never carries query or custom fragment state (e.g. a map pin).
