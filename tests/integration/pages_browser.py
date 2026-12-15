@@ -5628,7 +5628,7 @@ class ChromeChatKeepBrowserTests(unittest.TestCase):
 
 class SiteChromeBrowserTests(unittest.TestCase):
     """🧰 add_back_nav(chrome=True) on a guide page (what --page --repository writes): the board runs its clock, 🫧 follows the pointer,
-    ☰ lists the page's own sections, the foot keeps 📦 alone (🏠 🐙 are the header's), and nothing scrolls sideways on a phone. ``PSWB_GIFS`` keeps site-chrome.gif."""
+    🔗 ⭐ ⚙️ 🏠 lead (🐙 in 🔗, 🏠 offers the top and what helps), ☰ lists the page's own sections, the foot keeps 📦 alone (🏠 🐙 are the header's), and nothing scrolls sideways on a phone. ``PSWB_GIFS`` keeps site-chrome.gif."""
 
     def test_a_guide_page_carries_the_header_side_and_foot(self):
         from pysaiyanweboo import add_back_nav, page_document
@@ -5657,7 +5657,13 @@ class SiteChromeBrowserTests(unittest.TestCase):
                     page.mouse.move(380, 20)
                     cam.hold(300)
                     self.assertNotEqual(face.evaluate("e => e.style.getPropertyValue('--gaze-x')"), left)      # 🫧 it looks where the pointer went
-                    expect(page.locator('.ui-chrome a.ui-world-home')).to_have_attribute('href', 'https://myon-bioinformatics.github.io/')
+                    expect(page.locator('.ui-world-tools .ui-world-menu > summary')).to_have_text(['🔗', '⭐', '⚙️', '🏠'])   # 🔗 ⭐ ⚙️ 🏠 on every guide
+                    page.locator('.ui-chrome [data-menu="links"] > summary').click()
+                    expect(page.locator('.ui-chrome [data-menu="links"] a')).to_have_attribute('href', 'https://github.com/myon-bioinformatics/xprobe')   # 🐙 in 🔗
+                    page.locator('.ui-chrome [data-menu="home"] > summary').click()
+                    expect(page.locator('.ui-chrome [data-menu="home"] a')).to_have_text(['🏠 ポートフォリオ', '🧰 Tools', '🗂️ プロジェクト'])   # 🏠 the top, then what helps
+                    expect(page.locator('.ui-chrome [data-menu="home"] a[data-home-top]')).to_have_attribute('href', 'https://myon-bioinformatics.github.io/')
+                    page.keyboard.press('Escape')
                     page.locator('.ui-world-side [data-menu="spots"] > summary, .ui-world-side [data-menu="spots"] > button').first.click()
                     expect(page.locator('.ui-world-spots a').filter(has_text='使い方')).to_be_visible()             # ☰ the page's own sections
                     cam.hold(500)
