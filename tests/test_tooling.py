@@ -108,16 +108,21 @@ PARENT = "myon-bioinformatics/myon-bioinformatics"
 def test_browser_fixture_server_uses_verified_shared_checkout():
     """Static HTTP fixtures use the same pinned BTK source in all existing lanes."""
     pins = set()
+    workflows = {}
     for filename, job, command in (
         ("ui-smoke.yml", "screenshot", "scripts/ci_checks.py capture-ui"),
         ("platform-matrix.yml", "lane", "scripts/ci_checks.py platform-probe"),
+        ("platform-matrix.yml", "report", "btklib.platform_probe merge"),
+        ("platform-matrix.yml", "report", "btklib.platform_probe render"),
         ("gradio-dom.yml", "gradio-dom", "tests/integration/pages_browser.py"),
         ("gradio-dom.yml", "gradio-dom", "tests/integration/pylab_bfcache.py"),
         ("gradio-dom.yml", "gradio-dom", "tests/integration/pylab_retention.py"),
         ("gradio-dom.yml", "gradio-dom", "tests/integration/hosted_modules_browser.py"),
         ("successor-studios.yml", "successor", "tests/integration/flutter_browser.py"),
     ):
-        lane = yaml.safe_load((ROOT / ".github/workflows" / filename).read_text(encoding="utf-8"))["jobs"][job]
+        if filename not in workflows:
+            workflows[filename] = yaml.safe_load((ROOT / ".github/workflows" / filename).read_text(encoding="utf-8"))
+        lane = workflows[filename]["jobs"][job]
         steps = lane["steps"]
         checkout, = [step for step in steps if step.get("with", {}).get("repository") == "myon-bioinformatics/BrowserTestKit"]
         run, = [step for step in steps if command in step.get("run", "")]
