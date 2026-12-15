@@ -3277,10 +3277,11 @@ _PORTFOLIO_HOME_LINKS = (
 )
 
 
-def add_back_nav(page: str, back: Any, *, test_id: str | None = None, chrome: bool = False) -> str:
+def add_back_nav(page: str, back: Any, *, test_id: str | None = None, chrome: bool = False, doors: Any = None) -> str:
     """🏠 Put ``back_nav_html(back)`` right after the opening ``<main>`` (else ``<body>``) of a built page (a page that
     already has a way back keeps it). With ``chrome=True``, put the links in the new common header instead of adding a second
-    navigation block. From the shell: ``--page spec.json --repository OWNER/REPO``."""
+    navigation block, and ``doors`` (📜 ``repository_oss``'s rows) after the page's own in the side's 🚪. From the shell:
+    ``--page spec.json --repository OWNER/REPO``."""
     if "data-ui-back" in page:
         return page
     if chrome and '<div class="ui-door-foot">' not in page:
@@ -3293,6 +3294,8 @@ def add_back_nav(page: str, back: Any, *, test_id: str | None = None, chrome: bo
                 home.append({"label": f"{mark} {words[0]}", "href": top + fragment,
                              "labels": {code: f"{mark} {word}" for (code, _), word in zip(CHROME_LANGS[1:], words[1:])}})
             site = {"home": home}
+        if doors:
+            site = {**(site or {}), "doors": list(doors)}
         return add_site_chrome(page, links, site=site, _back_nav=True, _test_id=test_id)
     nav = back_nav_html(back, test_id=test_id)
     for tag in ("<main", "<body"):
@@ -3366,12 +3369,20 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     tops = [home] if isinstance(home, str) else [r["href"] for r in home] if isinstance(home, list) else []
     own = {urlsplit(h).netloc for h in tops if h.startswith(("http://", "https://"))}
     known = {*tops, *(href for _, _, href in places)}
-    doors = [{"label": f'{d["emoji"]} {d["label"]}', "href": d["href"]} for d in page_doors(page)
-             if d["href"].startswith(("http://", "https://")) and d["href"] not in known and urlsplit(d["href"]).netloc not in own]
-    for d in site.get("doors", []):                                        # 📜 then the OSS the site names, each once
-        if isinstance(d, dict) and d.get("href") not in known and all(d.get("href") != e["href"] for e in doors):
-            doors.append(d)
-    doors = doors[:32]
+    declared = {}
+    for d in site.get("doors", []):                                        # 📜 reserve room for the site's OSS rows
+        if isinstance(d, dict) and d.get("href") not in known:
+            declared.setdefault(d.get("href"), d)
+            if len(declared) == 32:
+                break
+    cited = [{"label": f'{d["emoji"]} {d["label"]}', "href": d["href"]} for d in page_doors(page)
+             if d["href"].startswith(("http://", "https://")) and d["href"] not in known
+             and urlsplit(d["href"]).netloc not in own]
+    other = [d["href"] for d in cited if d["href"] not in declared]
+    included = set(other[:32 - len(declared)]) | declared.keys()
+    doors = [d for d in cited if d["href"] in included]
+    cited_hrefs = {d["href"] for d in doors}
+    doors.extend(d for href, d in declared.items() if href not in cited_hrefs)
     spec = {"lang": lang, **({"home": home} if home else {}), **({"doors": doors} if doors else {}),
             "tools": {**{mark: {"label": words, "href": href} for mark, words, href in places[1:]}, **site.get("tools", {})},
             "words": site.get("words", {}), "spell": site.get("spell"), **{k: site[k] for k in ("page_formats", "artifact_spell") if k in site}, "board": {"title": title, "items": (lines + list(items))[:12]}}
@@ -3854,7 +3865,8 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
         if " data-ui-file-capacity>" in built:
             imports.update(COMPONENTS["file-capacity"]["imports"])
         files.update((f"{js_dir}/{name}", js_source(name).encode("utf-8")) for name in imports)
-    files["index.html"] = (add_back_nav(built, repository, chrome=True) if repository else built).encode("utf-8")
+    files["index.html"] = (add_back_nav(built, repository, chrome=True, doors=repository_oss(root, repository))
+                           if repository else built).encode("utf-8")
     for name, data in files.items():
         (site / name).write_bytes(data)
     written = [site / name for name in files]
@@ -3869,6 +3881,55 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
             guide_overlay(model, site / "index.html", site_root=overlay_root, output_dir=overlay, title=spec["title"])
             written += sorted(Path(overlay).glob("overlay-*.png")) + [Path(overlay) / "overlay.md"]
     return written
+
+
+def repository_oss(root: Any = ".", repository: str | None = None) -> list[dict[str, str]]:
+    """📜 The OSS a repository's checkout says it uses, as the side's 🚪 rows (``{label, href}``, ``📜 name (license)``): what
+    ``vendor.lock.json`` (``vendor-lock/1``) pins, a row per repository and commit (its license from a ``LICENSE`` copied at that commit;
+    ``repository`` itself left out), then the direct npm packages ``package-lock.json`` locks, at their versions. 32 at most; none
+    without those files. The guide's 🚪 (``guide_site``) lists them, so a lock that changes changes the guide on its next build."""
+    root, rows = Path(root), {}
+
+    def read(name):
+        try:
+            return json.loads((root / name).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def spdx(path):                                                     # 📜 the license a copied LICENSE names, by its opening words
+        try:
+            head = " ".join((root / path).read_text(encoding="utf-8", errors="replace").split()[:60])
+        except OSError:
+            return ""
+        gnu = re.search(r"GNU (LESSER |AFFERO )?GENERAL PUBLIC LICENSE Version (\d)", head, re.I)
+        bsd = re.search(r"BSD (\d)-Clause", head)
+        return ("MIT" if head.startswith("MIT License") or "Permission is hereby granted, free of charge" in head else
+                "Apache-2.0" if "Apache License" in head else f"BSD-{bsd[1]}-Clause" if bsd else
+                f"{({'LESSER ': 'L', 'AFFERO ': 'A'}.get((gnu[1] or '').upper(), ''))}GPL-{gnu[2]}.0" if gnu else "")
+
+    def row(name, license_id, href):
+        rows.setdefault(href, {"label": (f"📜 {name} ({license_id})" if license_id else f"📜 {name}")[:40], "href": href})
+
+    pins = defaultdict(list)
+    for entry in read("vendor.lock.json").get("files", []):
+        if isinstance(entry, dict) and entry.get("repository") and entry.get("commit") and entry["repository"] != repository:
+            pins[entry["repository"], entry["commit"]].append(entry)
+    revisions = Counter(owner for owner, _ in pins)
+    for (owner, commit), files in pins.items():
+        license_id = next((spdx(f.get("destination", "")) for f in files
+                           if Path(str(f.get("source", ""))).name.upper().startswith(("LICENSE", "COPYING"))), "")
+        name = owner.rpartition("/")[2]
+        if revisions[owner] > 1:
+            name = f"{name[:22]}@{commit[:7]}"
+        row(name, license_id, f"https://github.com/{owner}/tree/{commit}")
+    packages = read("package-lock.json").get("packages", {})
+    top = packages.get("", {}) if isinstance(packages, dict) else {}
+    for name in sorted({**top.get("dependencies", {}), **top.get("devDependencies", {})}):
+        locked = packages.get(f"node_modules/{name}", {})
+        if locked.get("version"):
+            row(name, locked.get("license", "") if isinstance(locked.get("license"), str) else "",
+                f"https://www.npmjs.com/package/{name}/v/{locked['version']}")
+    return list(rows.values())[:32]
 
 
 def guide_overlay(model: str, actual: Path, *, output_dir: Path | str, site_root: Path | str | None = None,
