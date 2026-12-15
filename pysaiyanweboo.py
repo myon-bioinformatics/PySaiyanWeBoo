@@ -3271,6 +3271,12 @@ def back_nav_html(back: Any, *, test_id: str | None = None) -> str:
     return f'<nav class="ui-back" aria-label="関連リンク" data-ui-back{test}>{_page_block({"type": "links", "items": back}, depth=0)}</nav>'
 
 
+_PORTFOLIO_HOME_LINKS = (
+    ("#tools", "🧰", ("ツール", "Toolbox", "Boîte à outils", "Caja de herramientas", "Caixa de ferramentas", "صندوق الأدوات", "工具箱", "Набор инструментов", "Kotak alat", "Werkzeugkasten", "Sanduku la zana")),
+    ("#projects", "🗂️", ("プロジェクト", "Projects", "Projets", "Proyectos", "Projetos", "المشاريع", "项目", "Проекты", "Proyek", "Projekte", "Miradi")),
+)
+
+
 def add_back_nav(page: str, back: Any, *, test_id: str | None = None, chrome: bool = False) -> str:
     """🏠 Put ``back_nav_html(back)`` right after the opening ``<main>`` (else ``<body>``) of a built page (a page that
     already has a way back keeps it). With ``chrome=True``, put the links in the new common header instead of adding a second
@@ -3280,8 +3286,13 @@ def add_back_nav(page: str, back: Any, *, test_id: str | None = None, chrome: bo
     if chrome and '<div class="ui-door-foot">' not in page:
         links = _back_links(back)
         top = links[0]["href"] if links and links[0]["label"] == "🏠 ポートフォリオ" else None   # 🏠 the portfolio's top, then its 🧰 Tools and projects
-        site = {"home": [{"label": "🏠 ポートフォリオ", "href": top}, {"label": "🧰 ツール", "href": top + "#tools"},
-                         {"label": "🗂️ プロジェクト", "href": top + "#projects"}]} if top else None
+        site = None
+        if top:
+            home = [{"label": "🏠 ポートフォリオ", "href": top}]
+            for fragment, mark, words in _PORTFOLIO_HOME_LINKS:
+                home.append({"label": f"{mark} {words[0]}", "href": top + fragment,
+                             "labels": {code: f"{mark} {word}" for (code, _), word in zip(CHROME_LANGS[1:], words[1:])}})
+            site = {"home": home}
         return add_site_chrome(page, links, site=site, _back_nav=True, _test_id=test_id)
     nav = back_nav_html(back, test_id=test_id)
     for tag in ("<main", "<body"):
@@ -11221,8 +11232,6 @@ _CHROME_WORDS = {
     "blink": ("まばたき", "Blink", "Cligner des yeux", "Parpadear", "Piscar", "رمش", "眨眼", "Моргнуть", "Berkedip", "Blinzeln", "Pepesa"),
     "links": ("関連リンク", "Related links", "Liens associés", "Enlaces relacionados", "Links relacionados", "روابط ذات صلة", "相关链接", "Связанные ссылки", "Tautan terkait", "Verwandte Links", "Viungo vinavyohusiana"),
     "portfolio": ("ポートフォリオ", "Portfolio", "Portfolio", "Portafolio", "Portfólio", "معرض الأعمال", "作品集", "Портфолио", "Portofolio", "Portfolio", "Mkusanyiko wa kazi"),
-    "toolbox": ("ツール", "Toolbox", "Boîte à outils", "Caja de herramientas", "Caixa de ferramentas", "صندوق الأدوات", "工具箱", "Набор инструментов", "Kotak alat", "Werkzeugkasten", "Sanduku la zana"),   # not "Tools": a view of that name keeps it
-    "projects": ("プロジェクト", "Projects", "Projets", "Proyectos", "Projetos", "المشاريع", "项目", "Проекты", "Proyek", "Projekte", "Miradi"),
     "repository": ("GitHub リポジトリ", "GitHub repository", "Dépôt GitHub", "Repositorio de GitHub", "Repositório no GitHub", "مستودع GitHub", "GitHub 仓库", "Репозиторий GitHub", "Repositori GitHub", "GitHub-Repository", "Hazina ya GitHub"),
     "door": ("ドア to ドア", "Door-to-Door", "De porte à porte", "De puerta en puerta", "De porta em porta", "من باب إلى باب", "门到门", "От двери к двери", "Dari pintu ke pintu", "Von Tür zu Tür", "Mlango kwa mlango"),
     "current": ("（いまのページ）", " (current)", " (actuelle)", " (actual)", " (atual)", " (الحالية)", "（当前）", " (текущая)", " (saat ini)", " (aktuell)", " (ya sasa)"),
@@ -11311,8 +11320,11 @@ def _chrome_rows(rows: Any, name: str, limit: int = 16, least: int = 1) -> list[
     ``detail.key`` from the chrome, and the page does the rest: save as this format, open that panel) or ``{label, key, options}`` (a
     choice, as 🌐 and 🎨 are: a pull-down of 2..16 ``{label, value}``; picking one sends ``detail.key`` and ``detail.value``, and the
     page shows what is in effect by setting the pull-down's value: ``[data-chrome-choice=key]``)."""
+    fields = ({"label", "href"}, {"label", "key"}, {"label", "key", "options"}, {"label", "key", "native"})
+    if name == "home":
+        fields += ({"label", "href", "labels"},)
     if (not isinstance(rows, list) or not least <= len(rows) <= limit
-            or any(not isinstance(r, dict) or set(r) not in ({"label", "href"}, {"label", "key"}, {"label", "key", "options"}, {"label", "key", "native"}) for r in rows)):
+            or any(not isinstance(r, dict) or set(r) not in fields for r in rows)):
         raise ValueError(f"{name} lists {least}..{limit} {{label, href}}, {{label, key}} or {{label, key, options}}")
     built = []
     for r in rows:
@@ -11327,7 +11339,9 @@ def _chrome_rows(rows: Any, name: str, limit: int = 16, least: int = 1) -> list[
             raise ValueError(f"{name}: options are 2..16 {{label, value}}, each value a different short lowercase token")
         built.append({"label": _chrome_text(r["label"], "label", 40), **({"href": _chrome_href(r["href"])} if "href" in r else {"key": r["key"]}),
                       **({"options": [{"label": _chrome_text(o["label"], "label", 40), "value": o["value"]} for o in options]} if options else {}),
-                      **({"native": True} if r.get("native") else {})})
+                      **({"native": True} if r.get("native") else {}),
+                      **({"labels": _chrome_labels(r["labels"], "home labels", 40, [c for c, _ in CHROME_LANGS[1:]])}
+                         if "labels" in r else {})})
     return built
 
 
@@ -11475,7 +11489,7 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
                 arrow around it, it reads in the visitor's language
     ``board``   ``{"title", "items": [{"text", "at"?, "labels"?}]}``: a title (up to 24), 1..12 items (up to 120; ``at`` HH:MM gives
                 "in N min"; ``labels``, language code → the item in that language, follows 🌐)
-    ``home``    where 🏠 leads (left out: no 🏠): an address, or 1..8 ``{label, href}`` (the first is the top), which 🏠 then offers
+    ``home``    where 🏠 leads (left out: no 🏠): an address, or 1..8 ``{label, href, labels?}`` (the first is the top), which 🏠 then offers
                 as a menu of its own: the top, then the other useful places (the portfolio's 🧰 tools, its projects)
     ``doors``   🚪 in the side: up to 32 ``{label, href}``, where the page points outside itself (the papers and OSS it cites);
                 ``add_site_chrome`` reads them from the page (``page_doors``), so a link added to the page is a door
@@ -11976,9 +11990,18 @@ def chrome_html(spec: Any = None) -> str:
     leads = [*(linked["links"] if linked else []), *({"label": f"{e} {own.pop(e)['label']}", "href": t["href"]} for e, t in list(own.items()) if "href" in t)]
     links_said = _chrome_said("", {"ja": linked["label"], "en": linked["label_en"], **linked.get("labels", {})}) if linked else _chrome_said("links")
     homes = chrome["home"] if isinstance(chrome["home"], list) else [{"label": "🏠", "href": chrome["home"]}] if chrome["home"] else []
-    home = (_chrome_menu(chrome["id"], "home", "🏠", _chrome_said("home"), '<ul class="ui-world-rows">' + "".join(
-                f'<li><a href="{escape(r["href"], quote=True)}"{" data-home-top" if i == 0 else ""}>{escape(r["label"])}</a></li>' for i, r in enumerate(homes)) + '</ul>')
-            if len(homes) > 1 else f'<a class="ui-world-home" href="{escape(homes[0]["href"], quote=True)}" {_chrome_said("home")}>🏠</a>' if homes else "")
+    home = ""
+    if len(homes) > 1:
+        home_rows = []
+        for index, row in enumerate(homes):
+            attrs = " data-home-top" if index == 0 else ""
+            if row.get("labels"):
+                labels = json.dumps({"ja": row["label"], **row["labels"]}, ensure_ascii=False, separators=(",", ":"))
+                attrs += f' data-texts="{escape(labels, quote=True)}"'
+            home_rows.append(f'<li><a href="{escape(row["href"], quote=True)}"{attrs}>{escape(row["label"])}</a></li>')
+        home = _chrome_menu(chrome["id"], "home", "🏠", _chrome_said("home"), '<ul class="ui-world-rows">' + "".join(home_rows) + '</ul>')
+    elif homes:
+        home = f'<a class="ui-world-home" href="{escape(homes[0]["href"], quote=True)}" {_chrome_said("home")}>🏠</a>'
     head = ((_chrome_menu(chrome["id"], "links", "🔗", links_said, _chrome_rows_html(leads)) if leads else "") +
             "".join(_chrome_tool(e, t, chrome["id"]) for e, t in own.items()) +
             _chrome_menu(chrome["id"], "favorites", "⭐", _chrome_said("favorites"), '<p class="ui-world-empty" aria-hidden="true">☆</p><ul class="ui-world-rows ui-world-favs"></ul>', hidden=True) +
