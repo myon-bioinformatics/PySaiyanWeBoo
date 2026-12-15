@@ -8980,6 +8980,45 @@ class BtkAdapterBrowserTests(unittest.TestCase):
     """Each adapter against its page, with BrowserTestKit's own checks: one element per selector, all visible inside the screen without clipping or overlap, and the click
     changes exactly what the adapter says. (The probe itself runs in the platform-matrix workflow, on every engine and profile.)"""
 
+    def test_frame_relative_asset_survives_page_relocation(self):
+        """A visible formula is not evidence that its CSS image loaded."""
+        from types import SimpleNamespace
+        from pswlib import render_market as market
+
+        markdown = SimpleNamespace(
+            toon_fence_renderer=lambda codec, **kw: kw["value_renderers"]["frame"],
+            markdown_to_html=mock.Mock(),
+        )
+        render = market.fence_renderers(markdown=markdown, toon=object(), blocks=False)["toon"]
+        fragment = render({"image": "assets/trim.svg", "slice": 8, "math": {"frac": ["x", 2]}})
+        document = '<!doctype html><meta charset="utf-8">' + fragment
+        svg = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect width="24" height="24" fill="navy"/></svg>'
+        pages = {"index.html": document, "assets/trim.svg": svg,
+                 "moved/index.html": document, "moved/assets/trim.svg": svg,
+                 "missing/index.html": document}
+        with serve_pages(pages) as origin, sync_playwright() as playwright:
+            browser = photo_engine(playwright).launch()
+            try:
+                for prefix, status in (("", 200), ("moved/", 200), ("missing/", 404)):
+                    with self.subTest(prefix=prefix, status=status):
+                        page = browser.new_page(viewport={"width": 320, "height": 640})
+                        try:
+                            expected = origin + "/" + prefix + "assets/trim.svg"
+                            with page.expect_response(lambda response: response.url == expected, timeout=10000) as asset:
+                                self.assertTrue(page.goto(origin + "/" + prefix + "index.html").ok)
+                            response = asset.value
+                            self.assertEqual(response.status, status)
+                            if status == 200:
+                                self.assertEqual(response.body(), svg.encode("utf-8"))
+                            frame = page.locator(".ui-frame")
+                            expect(frame.locator("mfrac")).to_have_count(1)
+                            self.assertIn(expected, frame.evaluate("(e) => getComputedStyle(e).borderImageSource"))
+                        finally:
+                            page.close()
+            finally:
+                browser.close()
+        markdown.markdown_to_html.assert_not_called()
+
     def test_current_step_feedback_in_btk_gif(self):
         """Record actual input and highlight the resulting current step separately."""
         from btklib.evidence_gif import check_plan, record
