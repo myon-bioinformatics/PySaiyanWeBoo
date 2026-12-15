@@ -6583,6 +6583,13 @@ class ChromeBrowserTests(unittest.TestCase):
                         page.click('.ui-chrome [data-menu="spots"] > summary')
                         box = page.locator('.ui-chrome [data-menu="spots"] .ui-world-panel').bounding_box()
                         self.assertTrue(box['x'] >= 0 and box['x'] + box['width'] <= width and box['y'] + box['height'] <= height, (width, box))
+                        if width >= 960:                                                            # ⚙️ in the header opens beside the side bar,
+                            page.click('.ui-chrome .ui-world-tools [data-menu="settings"] > summary')   # … so ☰ under it can still be pressed
+                            panel = page.locator('.ui-chrome .ui-world-tools [data-menu="settings"] .ui-world-panel').bounding_box()
+                            side = page.locator('.ui-chrome .ui-world-side').bounding_box()
+                            self.assertLessEqual(panel['x'] + panel['width'], side['x'], (width, panel, side))
+                            page.click('.ui-chrome [data-menu="spots"] > summary')
+                            self.assertTrue(page.evaluate("document.querySelector('.ui-chrome [data-menu=spots]').open"))
                 finally:
                     browser.close()
 
