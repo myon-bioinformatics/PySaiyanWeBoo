@@ -37,7 +37,7 @@ class ToonBoundaryTests(unittest.TestCase):
         self.assertEqual(factory.call_args.args, (codec,))
         options = factory.call_args.kwargs
         self.assertEqual(options["text_renderers"], {"blocks": renderers["pswb-blocks"]})
-        self.assertEqual(set(options["value_renderers"]), {"math", "caption", "montage", "hypothesis"})
+        self.assertEqual(set(options["value_renderers"]), {"math", "caption", "frame", "montage", "hypothesis"})
         self.assertEqual(options["value_renderers"]["caption"]({"text": "字幕"}),
                          market.caption_html({"text": "字幕"}))
         self.assertEqual(options["value_renderers"]["math"]({"frac": ["x", 2]}),
@@ -213,10 +213,10 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
         renderers = market.fence_renderers(markdown=markdown, toon=object(), blocks=False,
                                            kinds={"ffss": simulation})
         values = factory.call_args.kwargs["value_renderers"]
-        self.assertEqual(set(values), {"math", "caption", "montage", "ffss"})
+        self.assertEqual(set(values), {"math", "caption", "frame", "montage", "ffss"})
         self.assertIs(values["ffss"], simulation)
         self.assertIs(renderers["toon"], callback)
-        for bad in ({"math": simulation}, {"caption": simulation}, {"montage": simulation}, {"": simulation},
+        for bad in ({"math": simulation}, {"caption": simulation}, {"frame": simulation}, {"montage": simulation}, {"": simulation},
                     {"ffss": "not callable"}):
             with self.assertRaises(ValueError, msg=bad):
                 market.fence_renderers(markdown=markdown, toon=object(), blocks=False, kinds=bad)
@@ -228,6 +228,29 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
                                    dragowing=dragowing, kinds={"graph": simulation})
         simulation.assert_not_called()
 
+
+    def test_frame_only_decorates_one_checked_block(self):
+        md = SimpleNamespace(toon_fence_renderer=lambda codec, **kw: kw["value_renderers"]["frame"],
+                             markdown_to_html=Mock(return_value="<p>本文</p>"))
+        options = dict(markdown=md, toon=object(), blocks=False)
+        page = market.fence_renderers(**options)["toon"]
+        terminal = market.terminal_fence_renderers(**options)["toon"]
+        spec = {"image": "/assets/a.png", "slice": [4, 8, 6, 10], "repeat": "repeat", "fill": True}
+        html = page(dict(spec, markdown="本文"))
+        self.assertIn("border-width:4px 8px 6px 10px;border-image:url(/assets/a.png) 4 8 6 10 fill repeat", html)
+        self.assertIn("<p>本文</p>", html)
+        value = dict(spec, math={"frac": ["x", 2]})
+        self.assertIn("<mfrac>", page(value))
+        self.assertEqual(terminal(value), "x/2")
+        for bad in ({"image": "//host/x.png"}, {"image": "a.png);color:red;/*"}, {"image": "https://host/x.png"},
+                    {"image": "data:image/svg+xml;base64,AAAA"}, {"slice": True}, {"slice": [0]}, {"slice": 65},
+                    {"slice": [1]*5}, {"repeat": "round;display:none"}, {"fill": 1}, {"markdown": "extra"}):
+            for render in (page, terminal):
+                with self.assertRaises(ValueError, msg=bad):
+                    render(value | bad)
+        for body in ({}, {"frame": value}, {"montage": {}}, {"unknown": {}}, {"markdown": " "}):
+            with self.assertRaises(ValueError):
+                page(spec | body)
 
     def test_montage_places_named_blocks_with_their_owners_and_refuses_strays(self):
         factory = Mock(side_effect=lambda codec, *, text_renderers, value_renderers: (text_renderers, value_renderers))
@@ -544,6 +567,8 @@ source = "\n\n".join((
     md.code_block(toon.dumps({"run": {"name": "回路"}}), "toon"),
     md.code_block(toon.dumps({"blocks": [{"type": "kv", "rows": [["担当", "myon"]]}]}), "toon"),
     md.code_block(toon.dumps({"caption": {"text": "字幕の一行"}}), "toon"),
+    md.code_block(toon.dumps({"frame": {"image": "trim.png", "slice": 8,
+                                      "markdown": "**枠内** <script>bad()</script>"}}), "toon"),
     dw.figure_markdown("needle", value=3, lo=0, hi=10, unit="℃"),
 ))
 options = dict(markdown=md, toon=toon, ascii_artist=aa, dragowing=dw, kinds={"run": run_summary})
@@ -553,6 +578,7 @@ assert plain.count(drawn.rstrip("\n").splitlines()[0]) == 2, plain
 assert "┌─ toon" not in plain and "dragowing-figure" not in plain, plain
 assert dw.figure_fence_text(json.dumps({"kind": "bar", "args": chart}), width=60, ascii_artist=aa) in plain
 assert "x/2" in plain and "担当  myon" in plain and "字幕の一行" in plain and "3℃" in plain, plain
+assert "枠内" in plain and "trim.png" not in plain, plain
 assert plain.count("√(ab)") == 2 and plain.count("³√(x²)") == 2, plain
 assert "run: 回路" in plain and seen == [{"name": "回路"}]
 assert "\x1b[" not in plain
@@ -560,6 +586,8 @@ coloured = market.render_terminal(source, color=True, width=60, **options)
 assert "\x1b[" in coloured and aa.figure_render(figure, "ansi", width=60).splitlines()[0] in coloured
 # The page takes the same source with the HTML callbacks of the same owners.
 page = market.render_document(source, **{**options, "kinds": {"run": lambda value: "<p>run</p>"}})
+assert "border-image:url(trim.png) 8 round" in page and "<strong>枠内</strong>" in page
+assert "<script>bad()" not in page
 assert page.count('class="ui-flow') >= 2 and 'class="dragowing-figure"' in page and "<mfrac>" in page
 tree = bp.HtmlTree(page)
 assert len(tree.css("main math msqrt")) == 2

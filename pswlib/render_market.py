@@ -6,6 +6,7 @@ module never discovers packages, parses Markdown, or implements chart layout.
 from __future__ import annotations
 
 import json
+import re
 from itertools import count
 
 from .html import tag, trusted_html
@@ -190,6 +191,50 @@ _MONTAGE_CSS = (
     ".ui-montage figure.dragowing-figure img{max-width:100%!important;height:auto}"
 )
 _MONTAGE_MARKS = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯"
+
+
+def _frame(value, draw, names, prose, *, terminal=False):
+    """Decorate one Markdown fragment or provider block. Only the browser slices the image."""
+    if type(value) is not dict:
+        raise ValueError("frame requires an object")
+    image = value.get("image")
+    # A CSS url() has a different grammar from an HTML src. Accept only local
+    # asset paths and portable raster data, never arbitrary CSS or remote URLs.
+    if not isinstance(image, str) or not re.fullmatch(
+            r"/?(?:[\w.-]+/)*[\w.-]+\.(?:png|gif|webp|jpe?g|svg)|"
+            r"data:image/(?:png|gif|webp|jpeg);base64,[A-Za-z0-9+/]+=*", image, re.ASCII | re.I):
+        raise ValueError("invalid frame image")
+    cuts = value.get("slice")
+    if type(cuts) is int:
+        cuts = [cuts]
+    if type(cuts) is not list or not 1 <= len(cuts) <= 4 or any(
+            type(n) is not int or not 1 <= n <= 64 for n in cuts):
+        raise ValueError("frame slice requires 1..4 pixel widths in 1..64")
+    repeat, fill = value.get("repeat", "round"), value.get("fill", False)
+    if repeat not in ("round", "repeat", "stretch", "space") or type(fill) is not bool:
+        raise ValueError("invalid frame repeat or fill")
+    children = value.keys() - {"image", "slice", "repeat", "fill"}
+    if len(children) != 1:
+        raise ValueError("frame requires one block")
+    name = children.pop()
+    body = value[name]
+    if name == "markdown":
+        if not isinstance(body, str) or not body.strip():
+            raise ValueError("frame requires Markdown text")
+        content = prose(body)
+    elif name in names and name not in ("frame", "montage"):
+        content = draw(name, body)
+    else:
+        raise ValueError("invalid frame block")
+    if terminal:
+        return content
+    widths = " ".join(f"{n}px" for n in cuts)
+    slices = " ".join(map(str, cuts)) + (" fill" if fill else "")
+    return tag("div", trusted_html(content), attrs={
+        "class": "ui-frame",
+        "style": f"box-sizing:border-box;max-width:100%;overflow-wrap:anywhere;overflow-x:auto;"
+                 f"border:solid transparent;border-width:{widths};border-image:url({image}) {slices} {repeat}",
+    })
 
 
 def _montage_items(value, names):
@@ -413,6 +458,7 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
                 return draw
             text_renderers.update({kind: chart(kind) for kind in chart_kinds})
         value_renderers = {"math": lambda value: mathml_block_html(formula(value)),
+                           "frame": lambda value: _frame(value, block, names, markdown.markdown_to_html),
                            "caption": lambda value: caption_html(value, markdown=markdown),
                            "montage": lambda value: montage_html(value, block, names)}
         if blocks:
@@ -494,6 +540,8 @@ def terminal_fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None
             text_renderers.update({kind: chart(kind) if charts else source for kind in chart_kinds})
         value_renderers = {
             "math": lambda value: mathml_text(formula(value)),
+            "frame": lambda value: _frame(value, block, names, lambda text: markdown.markdown_to_terminal(
+                text, color=color, width=width), terminal=True),
             "caption": lambda value: caption_text(value, markdown=markdown, color=color, width=width),
             "montage": lambda value: montage_text(value, block, names),
         }

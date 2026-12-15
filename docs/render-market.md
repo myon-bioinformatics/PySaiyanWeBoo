@@ -160,6 +160,33 @@ blocks[1]:
 ```
 ````
 
+### Nine-slice decoration
+
+Wrap one Markdown fragment or one selected block such as `math`, `bar` or
+`caption` in `frame`. The document supplies its own image.
+
+````markdown
+```toon
+frame:
+  image: /assets/trim.png
+  slice: 8
+  markdown: "**確認** 内容に合わせて高さが変わります。"
+```
+````
+
+The browser keeps the corners and tiles the edges with CSS `border-image`.
+`slice` sets the source cuts and visible border widths in pixels (1–64).
+Use `slice[4]: 8,12,8,12` for top, right, bottom and left in CSS order.
+`repeat` defaults to `round` (whole tiles). Choose `repeat` for unscaled tiles,
+`stretch` to extend each edge or `space` to distribute gaps.
+The center is transparent unless `fill: true` is set.
+
+Use a local PNG, GIF, WebP, JPEG or SVG path (ASCII letters, digits, dot,
+underscore, slash and hyphen), or a quoted raster data URL with Base64
+within the TOON fence limit. No external URLs or custom CSS. Markdown uses
+the provider's default escaping. Nested frames and montages inside frames
+are rejected. A terminal renders the content without decoration.
+
 ### Static captions (no animation)
 
 Use one `caption` value rather than a different block for every typographic
