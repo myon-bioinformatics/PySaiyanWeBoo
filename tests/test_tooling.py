@@ -134,6 +134,11 @@ def test_browser_fixture_server_uses_verified_shared_checkout():
         assert env["PYTHONPATH"] == "${{ github.workspace }}/" + checkout["with"]["path"]
         assert checkout["with"]["persist-credentials"] is False
         if command.endswith("/pylab_retention.py"):
+            # A new main snapshot must not queue behind an unrelated 60-cycle probe.
+            assert workflows[filename]["concurrency"] == {
+                "group": "${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}",
+                "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
+            }
             ready, = [step for step in steps if step.get("id") == "pylab_ready"]
             assert "build.py plotly" in ready["run"] and steps.index(ready) < steps.index(run)
             assert run["if"] == ("${{ !cancelled() && matrix.lane == 'retention' && steps.pylab_ready.outcome == 'success' && ("
