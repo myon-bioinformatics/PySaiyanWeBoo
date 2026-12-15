@@ -7319,13 +7319,13 @@ def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
     assert '<span class="ui-board-clock" data-clock>--:--:--</span>' in html and html.count('<span class="ui-board-min" data-at="09:30"></span>') == 2
     head, side = html.split('<div class="ui-world-side">')
     assert head.index(">🏠<") < head.index(">🗼<") < head.index(">⭐<") < head.index(">⚙️<") and "☰" not in head
-    assert all(f'data-menu="{kind}"' not in html for kind in ("share", "clip")) and all(f'data-menu="{kind}"' not in head for kind in ("open", "save"))
-    assert side.index(">☰<") < side.index(">🧭<") < side.index(">📂<") < side.index(">💾<") < side.index(">⋯<")   # 📤 and 📋 are inside 💾
-    assert side.index('data-save-rows') < side.index('data-share-quote') < side.index('data-clip-held') < side.index('data-menu="more"')
+    assert 'data-menu="clip"' not in html and all(f'data-menu="{kind}"' not in head for kind in ("open", "save", "share"))
+    assert side.index(">☰<") < side.index(">🧭<") < side.index(">📂<") < side.index(">💾<") < side.index(">📤<") < side.index(">⋯<")   # 📋 is inside 💾
+    assert side.index('data-save-rows') < side.index('data-clip-held') < side.index('data-menu="share"') < side.index('data-share-quote') < side.index('data-menu="more"')
     assert '<a class="ui-world-tool" href="https://myon-bioinformatics.github.io/myon-bioinformatics/"' in side
     assert '<li><a href="../maps/tokyo.html">🗼 パラレル東京</a></li>' in head
     assert '<li><a href="#export"><span class="ui-world-arrow" aria-hidden="true"></span>🧾 出力のしかた</a><button type="button" class="ui-world-star"' in side
-    for waits in ('data-menu="favorites" hidden', 'data-menu="save" hidden', 'data-menu="settings" hidden', 'data-menu="more" hidden'):
+    for waits in ('data-menu="favorites" hidden', 'data-menu="save" hidden', 'data-menu="share" hidden', 'data-menu="settings" hidden', 'data-menu="more" hidden'):
         assert waits in html
     assert 'data-pause="⏯️" data-resume="▶️"' in html and html.count('<option value="') - html.count("<option value=\"\"") == len(ui.CHROME_LANGS) + len(ui.THEMES) + len(ui.CANDIDATE_THEMES) == 18   # no spell controls without explicit registration
     assert '<select data-ui-theme-switch aria-label="配色" title="配色" data-t="theme"><option value="">このページの色</option><option value="modern">⬛ modern</option>' in html
@@ -8251,14 +8251,15 @@ def test_the_chrome_saves_this_page_from_every_header():
 
 
 def test_a_pages_copies_move_into_the_save_menu():
-    """📋 Copies go out too: 💾 holds them at its foot, below the files and 📤, with what the page copied (🕘, newest first, by
+    """📋 Copies go out too: 💾 holds them at its foot, below the files, with what the page copied (🕘, newest first, by
     session_clip_save's rules) and 🧹. A text field, a link or a button marked ``data-chrome-copy`` gives its row there; ``copyText``
-    says what it copied. 📋 and 📤 are no buttons of their own, so the side is ☰ 📂 💾 ⋯ on every page."""
+    says what it copied. 📋 is no button of its own; 📤 is, between 💾 and ⋯, so the side is ☰ 📂 💾 📤 ⋯."""
     plain = ui.chrome_html({})
     side = plain[plain.index('<div class="ui-world-side">'):]
     save = re.search(r'<details class="ui-world-menu" name="[^"]+" data-menu="save" hidden>.*?</details>', side, re.S)[0]
-    assert 'data-menu="clip"' not in plain and 'data-menu="share"' not in plain and "clip" not in ui._CHROME_WORDS and "share" not in ui._CHROME_WORDS
-    assert save.index("data-save-rows") < save.index("data-share-quote") < save.index("data-clip-held")
+    assert 'data-menu="clip"' not in plain and "clip" not in ui._CHROME_WORDS and len(ui._CHROME_WORDS["share"]) == len(ui.CHROME_LANGS)
+    assert save.index("data-save-rows") < save.index("data-clip-held") and "data-share-quote" not in save
+    assert side.index('data-menu="save"') < side.index('data-menu="share"') < side.index('data-menu="more"')
     assert '<ol class="ui-world-rows" data-clip-held></ol>' in save and 'data-clip-clear hidden' in save and '<output data-clip-said aria-live="polite"></output>' in save
     assert len(ui._CHROME_WORDS["clip-clear"]) == len(ui.CHROME_LANGS)
     js = ui.js_source("chrome.js")
