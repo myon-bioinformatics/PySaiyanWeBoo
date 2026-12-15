@@ -11221,7 +11221,7 @@ _CHROME_WORDS = {
     "blink": ("まばたき", "Blink", "Cligner des yeux", "Parpadear", "Piscar", "رمش", "眨眼", "Моргнуть", "Berkedip", "Blinzeln", "Pepesa"),
     "links": ("関連リンク", "Related links", "Liens associés", "Enlaces relacionados", "Links relacionados", "روابط ذات صلة", "相关链接", "Связанные ссылки", "Tautan terkait", "Verwandte Links", "Viungo vinavyohusiana"),
     "portfolio": ("ポートフォリオ", "Portfolio", "Portfolio", "Portafolio", "Portfólio", "معرض الأعمال", "作品集", "Портфолио", "Portofolio", "Portfolio", "Mkusanyiko wa kazi"),
-    "tools": ("ツール", "Tools", "Outils", "Herramientas", "Ferramentas", "الأدوات", "工具", "Инструменты", "Alat", "Werkzeuge", "Zana"),
+    "toolbox": ("ツール", "Toolbox", "Boîte à outils", "Caja de herramientas", "Caixa de ferramentas", "صندوق الأدوات", "工具箱", "Набор инструментов", "Kotak alat", "Werkzeugkasten", "Sanduku la zana"),   # not "Tools": a view of that name keeps it
     "projects": ("プロジェクト", "Projects", "Projets", "Proyectos", "Projetos", "المشاريع", "项目", "Проекты", "Proyek", "Projekte", "Miradi"),
     "repository": ("GitHub リポジトリ", "GitHub repository", "Dépôt GitHub", "Repositorio de GitHub", "Repositório no GitHub", "مستودع GitHub", "GitHub 仓库", "Репозиторий GitHub", "Repositori GitHub", "GitHub-Repository", "Hazina ya GitHub"),
     "door": ("ドア to ドア", "Door-to-Door", "De porte à porte", "De puerta en puerta", "De porta em porta", "من باب إلى باب", "门到门", "От двери к двери", "Dari pintu ke pintu", "Von Tür zu Tür", "Mlango kwa mlango"),
