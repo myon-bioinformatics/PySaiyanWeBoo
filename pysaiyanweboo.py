@@ -986,8 +986,31 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
     return out;
   }
 
+  function encodeMakerFrames(frames, {width, height, order, delay, smeared}) {
+    const encoder = new Encoder({width, height});
+    const ordered = frameOrder(frames.length, order);
+    const preferred = Math.max(40, Math.min(80, Math.round(delay / 5)));
+    const minMs = MIN_DELAY_CS * 10;
+    for (let k = 0; k < ordered.length; k++) {
+      const frame = frames[ordered[k]], next = frames[ordered[k + 1]];
+      // Spend part of this frame's delay, keeping the next observation at its original time.
+      // Skip stationary composed images and short intervals that cannot fit two GIF frames.
+      const transition = Math.min(preferred, frame.delay - minMs);
+      if (smeared && next && transition >= minMs) {
+        const before = frame.data.data || frame.data, after = next.data.data || next.data;
+        if (before.some((value, i) => i % 4 !== 3 && value !== after[i])) {
+          encoder.add(frame.data, frame.delay - transition);
+          encoder.add(smearRgba(before, after, width, height), transition);
+          continue;
+        }
+      }
+      encoder.add(frame.data, frame.delay);
+    }
+    return encoder.encode();
+  }
+
   /** 🎞 gif_maker_html's [data-ui-gif-maker]: the images the visitor picks become one looping GIF, made and kept in the page
-   *  (nothing is sent or stored); the size, the delay, an optional file-name caption, an optional smear transition frame,
+   *  (nothing is sent or stored); the size, the delay, an optional file-name caption, an optional smear transition within the selected delay,
    *  the playback order (forward, reverse, pingpong) and an optional pointer (a preset or the visitor's own picture, at X%, Y%
    *  of every frame) come from its controls. */
   function bindMaker(scope) {
@@ -1040,16 +1063,7 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
               } finally { bitmap.close(); }
             }
           }
-          const encoder = new Encoder({width, height: height + captionHeight});
-          const ordered = frameOrder(frames.length, order);
-          const smearDelay = Math.max(40, Math.min(80, Math.round(delay / 5)));
-          for (let k = 0; k < ordered.length; k++) {
-            if (smeared && k > 0 && ordered[k] !== ordered[k - 1]) {
-              encoder.add(smearRgba(frames[ordered[k - 1]].data, frames[ordered[k]].data, width, height + captionHeight), smearDelay);
-            }
-            encoder.add(frames[ordered[k]].data, frames[ordered[k]].delay);
-          }
-          const {bytes} = encoder.encode();
+          const {bytes} = encodeMakerFrames(frames, {width, height: height + captionHeight, order, delay, smeared});
           url = URL.createObjectURL(new Blob([bytes], {type: "image/gif"}));
           $("preview").src = url; $("preview").hidden = false; $("save").href = url; $("save").hidden = false;
           say(`✅ ${picked.length}${unit} · 🎞 ${frames.length} · ${Math.max(1, Math.round(bytes.length / 1024))} KiB`);
@@ -1060,7 +1074,7 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
     });
   }
 
-  const api = {MIN_DELAY_CS, FONT, POINTERS, Encoder, Composer, Recorder, palette, lzw, assemble, bitsFor, fromBase64, toBase64, bindMaker, frameOrder, pointerAsset, readGifFrames, smearRgba};
+  const api = {MIN_DELAY_CS, FONT, POINTERS, Encoder, Composer, Recorder, palette, lzw, assemble, bitsFor, fromBase64, toBase64, bindMaker, frameOrder, pointerAsset, readGifFrames, smearRgba, encodeMakerFrames};
   if (typeof module === "object" && module.exports) module.exports = api;
   root.UiGif = api;
   if (typeof document === "object" && document.querySelector) {   // a page with a maker binds it once the markup is there
@@ -1565,7 +1579,7 @@ def gif_maker_html(*, id: str = "gif", sizes: Sequence[str] = ("240x432", "320x2
                    size: str = "480x360", delays: Sequence[int] = (200, 400, 600, 1000, 1500), delay: int = 600,
                    filename: str = "gif.gif", order: str = "forward", smear: bool = False) -> str:
     """🎞 Images → one looping GIF in the page: 📂 pick images, 📐 a canvas size (``WxH``, the default ones multiples of 8),
-    ⏱ a delay in ms, 🏷 the file name as a caption, 💨 a motion-smear transition frame between consecutive frames,
+    ⏱ a delay in ms, 🏷 the file name as a caption, 💨 a motion-smear transition inside the original delay between different composed frames,
     🔁 the playback ``order`` (▶ forward, ◀ reverse, 🔁 pingpong — #269 idea B),
     👆 a pointer over every frame (none, a finger emoji, an arrow or a callout with its 💬 words — presets of one overlay — or 🖼 the
     visitor's own picture) at X %, Y % of the picture, ▶ make, ⬇ save (``filename``). gif.js's ``UiGif.bindMaker`` binds it (on
