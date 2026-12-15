@@ -37,7 +37,7 @@ class ToonBoundaryTests(unittest.TestCase):
         self.assertEqual(factory.call_args.args, (codec,))
         options = factory.call_args.kwargs
         self.assertEqual(options["text_renderers"], {"blocks": renderers["pswb-blocks"]})
-        self.assertEqual(set(options["value_renderers"]), {"math", "caption", "montage"})
+        self.assertEqual(set(options["value_renderers"]), {"math", "caption", "montage", "hypothesis"})
         self.assertEqual(options["value_renderers"]["caption"]({"text": "字幕"}),
                          market.caption_html({"text": "字幕"}))
         self.assertEqual(options["value_renderers"]["math"]({"frac": ["x", 2]}),
@@ -103,6 +103,48 @@ class ToonBoundaryTests(unittest.TestCase):
         terminal = Mock(return_value="out")
         self.assertEqual(market.render_terminal("# x", markdown=SimpleNamespace(markdown_to_terminal=terminal)), "out")
         self.assertEqual(set(terminal.call_args.kwargs["fence_renderers"]), {"mathml", "pswb-blocks"})
+
+    def test_hypothesis_plan_and_recorded_timeline_share_axis_definitions(self):
+        plan = {"title": "変化を比べる", "substance": "A & B", "phenomenon": "<増加>",
+                "conditions": "短時間と持続", "criterion": "最大値を比べる",
+                "variables": [{"id": "t", "label": "経過", "unit": "min"},
+                              {"id": "n", "label": "在庫", "unit": "個"}],
+                "arguments": [{"id": "a", "label": "初期量", "value": 0},
+                              {"id": "b", "label": "係数", "value": None}]}
+        plan["axes"] = {"x": "t", "y": "n"}
+        factory = Mock()
+        md = SimpleNamespace(toon_fence_renderer=factory)
+        outputs = []
+        for register in (market.fence_renderers, market.terminal_fence_renderers):
+            register(markdown=md, toon=object())
+            draw = factory.call_args.kwargs["value_renderers"]["hypothesis"]
+            outputs.append(draw(plan))
+            with self.assertRaisesRegex(ValueError, "conflicting"):
+                register(markdown=md, toon=object(), kinds={"hypothesis": print})
+        html, text = outputs
+        self.assertIn("A &amp; B", html)
+        self.assertIn("&lt;増加&gt;", html)
+        self.assertIn("<増加>", text)
+        for out in outputs:
+            for item in ("変化を比べる", "仮説物質", "仮説現象", "比較条件", "検証基準",
+                         "横軸", "経過 (min)", "縦軸", "在庫 (個)", "未設定", "0"):
+                self.assertIn(item, out)
+            self.assertNotIn("dragowing-figure", out)
+        cases = {"A": [{"t": 0, "n": 0}]}
+        provider = Mock(return_value={"chart": {"title": "在庫"}, "terminal": [{"frames": []}]})
+        records = market.hypothesis_records(plan, timeline=provider, cases=cases)
+        provider.assert_called_once_with(cases, x="t", x_label="経過", x_unit="min", y="n", label="在庫", unit="個")
+        self.assertEqual(records, market.hypothesis_records(plan) + [
+            {"multi-series": {"title": "在庫"}}, {"terminal": {"frames": []}}])
+        for bad in ({"solver": "call"}, {"variables": plan["variables"] * 2},
+                    {"axes": {"x": "t", "y": "a"}}, {"axes": {"x": "n", "y": "n"}},
+                    {"title": "a\x1b[31m"}, {"arguments": [{"id": "k", "label": "k", "value": float("nan")}]},
+                    {"arguments": [{"id": "n", "label": "N"}]}, {"variables": []}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                market.hypothesis_records(plan | bad, timeline=provider, cases=cases)
+        self.assertEqual(provider.call_count, 1)
+        with self.assertRaises(ValueError):
+            market.hypothesis_records(plan, cases=cases)
 
     def test_caption_text_keeps_runs_alignment_and_the_page_checks(self):
         value = {"runs": [{"text": "注意", "tone": "red", "size": "large"}, {"text": " 本文\n二行目"}], "align": "end"}
@@ -306,6 +348,39 @@ assert render(small) == market.mathml_block_html(m.math(m.mfrac("x", 2)))
 print("both official-codec expansion cases rejected before dispatch")
 '''
         compile(code, "<render-market-toon-expansion>", "exec")
+        result = cli_args.run_cli("-c", code, str(ROOT), str(Path(SOURCES).resolve()),
+                                  python_options=("-I", "-S"), cwd=ROOT, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_hypothesis_toon_matches_portable_blocks_without_results(self):
+        code = _IMPORTS + r'''
+body = """hypothesis:
+  title: 条件ごとの減少を比べる
+  phenomenon: 残量の推移
+  variables[2]{id,label,unit}:
+    t,経過時間,min
+    n,残量,個
+  arguments[2]{id,label,value,unit}:
+    start,開始,0,min
+    end,終了,null,min
+  axes:
+    x: t
+    y: n"""
+plan = toon.loads(body, strict=True)["hypothesis"]
+plain, = market.hypothesis_records(plan)
+source = md.code_block(body, "toon")
+portable = md.code_block(toon.dumps(plain), "toon")
+kw = dict(markdown=md, toon=toon, ascii_artist=aa, dragowing=dw)
+page = market.render_document(source, **kw)
+assert page == market.render_document(portable, **kw)
+tree = bp.HtmlTree(page)
+assert len(tree.css("main table")) == 2
+assert not tree.css("main figure") and not tree.css("main script")
+for color in (True, False):
+    text = market.render_terminal(source, **kw, color=color)
+    assert text == market.render_terminal(portable, **kw, color=color)
+    assert all(v in text for v in ("経過時間 (min)", "残量 (個)", "未設定", "開始"))
+'''
         result = cli_args.run_cli("-c", code, str(ROOT), str(Path(SOURCES).resolve()),
                                   python_options=("-I", "-S"), cwd=ROOT, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)

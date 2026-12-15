@@ -749,3 +749,38 @@ No new page, workflow, renderer, dependency or browser layout claim.
 [relocation_diagnostics.md](../tests/fixtures/relocation_diagnostics.md) は、最小チェックアウト、公開入口集約、ZIP名、CSS/DOM参照、資産移設、隔離実行、変異結果行列の固定作例です。既存の `ascii-figure` と `pswb-blocks` だけを使用し、数値・状態はCI実測ではありません。新しい描画器・依存・公開ページは不要です。
 
 既存のCI内で固定fixtureを読み込み、固定SHAによる横断回帰で図の節点・辺・状態、35セル、明暗テーマのHTMLを確認します。ブラウザでの実寸・重なりはこのDOM検査だけでは保証しません。
+
+## 仮説の原稿と計算後の時系列
+
+`blocks=True`（既定）で `hypothesis` を使うと、計算前に見出し、物質・現象、条件、検証基準、軸と変数・引数の表を書ける。HTML と端末で同じ PSWB の見出し・定義リスト・表に展開する。
+
+```toon
+hypothesis:
+  title: 入力が止まってから在庫が半分になるまでの時間は変わるか
+  phenomenon: 在庫の減少
+  conditions: 流出量を変え、開始時の在庫を揃える。
+  criterion: 半分以下になった最初の観測時刻を比べる。
+  variables[2]{id,label,unit}:
+    t,経過時間,min
+    stock,在庫,個
+  arguments[2]{id,label,value,unit}:
+    initial,初期在庫,100,個
+    rate,流出量,null,個/min
+  axes:
+    x: t
+    y: stock
+```
+
+必須項目は `title`、`phenomenon`、`variables`、`axes`。物質を扱うときは `substance` を指定する。`arguments`、`conditions`、`criterion` は任意。各変数と引数の `id` は重複させない。軸は変数の ID を参照する。単位の省略は「—」、引数値の省略と null は「未設定」と表示する。引数は検証計画の記述用で、値や式を実行しない。
+
+計算後はホストから、デコード済みの `plan`（`hypothesis` の中身）と同じ単位の観測行を渡す。既存の FFSS `timeline_views` に横軸・縦軸の列名とラベル、単位を一度だけ渡す。計算結果や仮説の採否を自動生成する処理はない。
+
+```python
+from fluidlib.timeline import timeline_views
+from pswlib.render_market import hypothesis_records
+
+records = hypothesis_records(plan, cases=observations, timeline=timeline_views)
+source = "\n\n".join(markdown.code_block(toon_format.dumps(item), "toon") for item in records)
+```
+
+`observations` は条件名をキーとし、各条件で時刻順に並べた行のリストを値とする。上記の原稿なら各行に `t` と `stock` が必要。出力は標準の `blocks`、DRAgoWing の `multi-series`、ascii_artist の `terminal` の順となる。計画だけを既存のホストで使うときは `hypothesis_records(plan)` で `blocks` を取り出す。

@@ -271,6 +271,83 @@ def _ascii_record(kind, value, provider):
     return {"schema": provider.FIGURE_SCHEMA, "kind": kind, "data": data}
 
 
+def hypothesis_records(value, *, cases=None, timeline=None):
+    """Expand a plan into portable blocks, optionally followed by a provider's observations.
+
+    The caller supplies both the already computed rows and a trusted timeline_views
+    provider. The document never selects a solver or calls its arguments.
+    """
+    import math
+    import unicodedata
+
+    def plain(s, *, empty=False):
+        if (not isinstance(s, str) or len(s) > 300 or (not empty and not s.strip())
+                or any(unicodedata.category(c) in ("Cc", "Cs", "Zl", "Zp")
+                       or unicodedata.bidirectional(c) in ("RLO", "LRO", "RLE", "LRE", "PDF") for c in s)):
+            raise ValueError("hypothesis needs single-line plain text")
+        return s
+
+    required = {"title", "phenomenon", "variables", "axes"}
+    optional = {"substance", "arguments", "conditions", "criterion"}
+    if not isinstance(value, dict) or not required <= value.keys() <= required | optional:
+        raise ValueError("invalid hypothesis fields")
+    axes = value["axes"]
+    if not isinstance(axes, dict) or set(axes) != {"x", "y"}:
+        raise ValueError("hypothesis requires x and y")
+    blocks = [{"type": "heading", "text": plain(value["title"])},
+              {"type": "kv", "rows": [[label, plain(value[key])] for key, label in (
+                  ("substance", "仮説物質"), ("phenomenon", "仮説現象"),
+                  ("conditions", "比較条件"), ("criterion", "検証基準")) if key in value]}]
+    fields = {}
+    for key, caption in (("variables", "変数"), ("arguments", "引数")):
+        entries = value.get(key, [])
+        if not isinstance(entries, list) or len(entries) > 200:
+            raise ValueError("hypothesis fields must be lists of up to 200 entries")
+        rows = []
+        for entry in entries:
+            allowed = {"id", "label", "unit"}
+            if key == "arguments":
+                allowed.add("value")
+            if not isinstance(entry, dict) or entry.keys() - allowed:
+                raise ValueError("invalid hypothesis entry")
+            name = plain(entry.get("id"))
+            label = plain(entry.get("label"))
+            unit = plain(entry.get("unit", ""), empty=True)
+            if name in fields:
+                raise ValueError("duplicate hypothesis id")
+            fields[name] = (key, label, unit)
+            row = [name, label, unit or "—"]
+            if key == "arguments":
+                arg = entry.get("value")
+                if arg is None:
+                    arg = "未設定"
+                elif type(arg) in (int, bool) or type(arg) is float and math.isfinite(arg):
+                    arg = json.dumps(arg)
+                row.append(plain(arg))
+            rows.append(row)
+        if rows:
+            headers = ["ID", "ラベル", "単位"] + (["値"] if key == "arguments" else [])
+            blocks.append({"type": "table", "caption": caption, "headers": headers, "rows": rows})
+
+    x, y = plain(axes["x"]), plain(axes["y"])
+    if x == y or any(k not in fields or fields[k][0] != "variables" for k in (x, y)):
+        raise ValueError("axes must reference two distinct variables")
+    axis_rows = []
+    for key, name in (("横軸", x), ("縦軸", y)):
+        _, label, unit = fields[name]
+        axis_rows.append([key, f"{label} ({unit})" if unit else label])
+    blocks.insert(2, {"type": "kv", "rows": axis_rows})
+    records = [{"blocks": blocks}]
+    if (cases is None) != (timeline is None):
+        raise ValueError("supply cases and a timeline provider together")
+    if cases is not None:
+        views = timeline(cases, x=x, x_label=fields[x][1], x_unit=fields[x][2],
+                         y=y, label=fields[y][1], unit=fields[y][2])
+        records.append({"multi-series": views["chart"]})
+        records.extend({"terminal": screen} for screen in views["terminal"])
+    return records
+
+
 def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=None, figure_renderer=None, blocks=True,
                     kinds=None):
     """Return a fresh map of trusted callbacks for the selected providers.
@@ -338,7 +415,10 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
         value_renderers = {"math": lambda value: mathml_block_html(formula(value)),
                            "caption": lambda value: caption_html(value, markdown=markdown),
                            "montage": lambda value: montage_html(value, block, names)}
-        if kinds.keys() & (text_renderers.keys() | value_renderers.keys()):
+        if blocks:
+            value_renderers["hypothesis"] = lambda value: block("blocks", hypothesis_records(value)[0]["blocks"])
+        if (text_renderers.keys() & value_renderers.keys()
+                or kinds.keys() & (text_renderers.keys() | value_renderers.keys())):
             raise ValueError("selected providers have conflicting TOON figure names")
         names = text_renderers.keys() | value_renderers.keys() | kinds.keys()
 
@@ -417,7 +497,10 @@ def terminal_fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None
             "caption": lambda value: caption_text(value, markdown=markdown, color=color, width=width),
             "montage": lambda value: montage_text(value, block, names),
         }
-        if kinds.keys() & (text_renderers.keys() | value_renderers.keys()):
+        if blocks:
+            value_renderers["hypothesis"] = lambda value: block("blocks", hypothesis_records(value)[0]["blocks"])
+        if (text_renderers.keys() & value_renderers.keys()
+                or kinds.keys() & (text_renderers.keys() | value_renderers.keys())):
             raise ValueError("selected providers have conflicting TOON figure names")
         names = text_renderers.keys() | value_renderers.keys() | kinds.keys()
 
