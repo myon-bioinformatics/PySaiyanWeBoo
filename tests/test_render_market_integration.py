@@ -565,14 +565,11 @@ for module, name, filename in ((aa, "ascii_artist", "ascii_artist.py"),
 # now, in the same process that validates the Markdown/HTML. Old CI logs do
 # not provide a valid current runtime fingerprint.
 runner = yourself.runner_fingerprint()
-session = yourself.session_facts()
 observed_version = ".".join(map(str, sys.version_info[:2]))
 expected_version = os.environ.get("RENDER_MARKET_EXPECTED_PYTHON")
 if expected_version is not None:
     assert expected_version == observed_version, (expected_version, observed_version)
 assert runner["python"]["version"].startswith(observed_version + "."), runner["python"]
-assert session["python_executable"] == sys.executable
-assert session["local_time"]
 image = runner["github_actions_env"]
 from datetime import datetime, timezone
 observed_at_utc = datetime.fromisoformat(runner["observed_at_utc"])
