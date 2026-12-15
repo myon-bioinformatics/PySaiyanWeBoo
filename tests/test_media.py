@@ -893,7 +893,7 @@ const solid = Uint8ClampedArray.from({length: width * 4}, (_, i) => i % 4 === 3 
 const left = solid.slice(), right = solid.slice();
 left[0] = right[28] = 200;
 const encode = (images, smeared, ms=600, order='forward') => Buffer.from(G.encodeMakerFrames(
-  images.map(data => ({data, delay: ms})), {width, height, order, delay: 600, smeared}
+  images.map(data => ({data: {data}, delay: ms})), {width, height, order, delay: 600, smeared}
 ).bytes).toString('base64');
 console.log(JSON.stringify({
   flat: [encode([solid, solid], false), encode([solid, solid], true)],

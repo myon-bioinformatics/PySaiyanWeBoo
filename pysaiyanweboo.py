@@ -996,13 +996,15 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
       // Spend part of this frame's delay, keeping the next observation at its original time.
       // Skip stationary composed images and short intervals that cannot fit two GIF frames.
       const transition = Math.min(preferred, frame.delay - minMs);
-      const changed = () => frame.data.some((value, i) => i % 4 !== 3 && value !== next.data[i]);
-      if (smeared && next && transition >= minMs && changed()) {
-        encoder.add(frame.data, frame.delay - transition);
-        encoder.add(smearRgba(frame.data, next.data, width, height), transition);
-      } else {
-        encoder.add(frame.data, frame.delay);
+      if (smeared && next && transition >= minMs) {
+        const before = frame.data.data || frame.data, after = next.data.data || next.data;
+        if (before.some((value, i) => i % 4 !== 3 && value !== after[i])) {
+          encoder.add(frame.data, frame.delay - transition);
+          encoder.add(smearRgba(before, after, width, height), transition);
+          continue;
+        }
       }
+      encoder.add(frame.data, frame.delay);
     }
     return encoder.encode();
   }
