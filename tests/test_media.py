@@ -882,6 +882,48 @@ def test_gif_js_smear_rgba_blends_shifted_frames_in_node(tmp_path):
     assert out.stdout.strip() == "ok"
 
 
+def test_gif_maker_smear_preserves_encoded_timeline(tmp_path):
+    js_dir = tmp_path / "js"
+    js_dir.mkdir()
+    (js_dir / "gif.js").write_text(pysaiyanweboo.js_source("gif.js"), encoding="utf-8")
+    script = r"""
+const G = require('./js/gif.js');
+const width = 8, height = 1;
+const solid = Uint8ClampedArray.from({length: width * 4}, (_, i) => i % 4 === 3 ? 255 : 0);
+const left = solid.slice(), right = solid.slice();
+left[0] = right[28] = 200;
+const encode = (images, smeared, ms=600, order='forward') => Buffer.from(G.encodeMakerFrames(
+  images.map(data => ({data, delay: ms})), {width, height, order, delay: 600, smeared}
+).bytes).toString('base64');
+console.log(JSON.stringify({
+  flat: [encode([solid, solid], false), encode([solid, solid], true)],
+  stationary: [encode([left, left], false), encode([left, left.slice()], true)],
+  movement: [encode([left, right], false), encode([left, right], true)],
+  short: [encode([left, right], false, 25), encode([left, right], true, 25)],
+  reverse: [encode([left, right], false, 600, 'reverse'), encode([left, right], true, 600, 'reverse')],
+  pingpong: encode([left, right, solid], true, 600, 'pingpong'),
+}));
+"""
+    result = subprocess.run(["node", "-e", script], cwd=tmp_path, check=True, capture_output=True, text=True)
+    cases = json.loads(result.stdout)
+
+    def delays(data):
+        return [f["delay"] for f in walk(base64.b64decode(data))["frames"]]
+
+    for unchanged in ("flat", "stationary", "short"):
+        plain, smear = cases[unchanged]
+        assert plain == smear
+    assert delays(cases["flat"][1]) == delays(cases["stationary"][1]) == [120]
+    for moving in ("movement", "reverse"):
+        plain, smear = cases[moving]
+        assert delays(plain) == [60, 60]
+        assert delays(smear) == [52, 8, 60]  # next original still begins at 60 cs
+        original = pictures(base64.b64decode(plain))
+        rendered = pictures(base64.b64decode(smear))
+        assert [rendered[0], rendered[-1]] == original
+    assert delays(cases["pingpong"]) == [52, 8, 52, 8, 52, 8, 60]
+
+
 def test_home_label_names_the_shortcut_and_replaces_icons_once():
     page = '<head><title>A very long title</title><meta name="application-name" content="old"><link rel="icon" href="a.ico"></head>'
     once = pysaiyanweboo.home_label(page, "🎞 GIF", icon="../f.png", touch_icon="../t.png")
