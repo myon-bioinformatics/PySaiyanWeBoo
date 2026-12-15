@@ -174,7 +174,7 @@ class ControlsBrowserTests(unittest.TestCase):
             write_js(root)
             with serve_static(directory) as origin:
                 with sync_playwright() as playwright:
-                    browser = playwright.chromium.launch()
+                    browser = _KeptEngine(playwright.chromium).launch()
                     try:
                         page = browser.new_page()
                         external, errors = [], []
@@ -288,7 +288,7 @@ class UiHelpersBrowserTests(unittest.TestCase):
             write_js(root)
             with serve_static(directory) as origin:
                 with sync_playwright() as playwright:
-                    browser = playwright.chromium.launch()
+                    browser = _KeptEngine(playwright.chromium).launch()
                     try:
                         page = browser.new_page(viewport={'width': 800, 'height': 600})
                         errors = []
@@ -325,7 +325,7 @@ class UiHelpersBrowserTests(unittest.TestCase):
             shutil.copyfile(ROOT / 'docs/brand/favicon.png', root / 'b.png')
             with serve_static(directory) as origin:
                 with sync_playwright() as playwright:
-                    browser = playwright.chromium.launch()
+                    browser = _KeptEngine(playwright.chromium).launch()
                     try:
                         page = browser.new_page(viewport={'width': 800, 'height': 600})
                         errors, external = [], []
@@ -13570,10 +13570,6 @@ def source_page_files(directory):
     return root / 'index.html'
 
 
-def launch(playwright):
-    return playwright.chromium.launch()
-
-
 class SourcePanelBrowserTests(unittest.TestCase):
     def walk(self, page, url):
         errors, requests = [], []
@@ -13647,7 +13643,7 @@ class SourcePanelBrowserTests(unittest.TestCase):
             index = source_page_files(directory)
             with serve_static(directory) as origin:
                 with sync_playwright() as playwright:
-                    browser = launch(playwright)
+                    browser = _KeptEngine(playwright.chromium).launch()
                     try:
                         for url in (index.as_uri(), f'{origin}/index.html'):
                             context = browser.new_context()
