@@ -564,16 +564,15 @@ for module, name, filename in ((aa, "ascii_artist", "ascii_artist.py"),
 # Observe the actual Python interpreter, job image and collection timestamp
 # now, in the same process that validates the Markdown/HTML. Old CI logs do
 # not provide a valid current runtime fingerprint.
-facts = yourself.collect()
+runner = yourself.runner_fingerprint()
 session = yourself.session_facts()
 observed_version = ".".join(map(str, sys.version_info[:2]))
 expected_version = os.environ.get("RENDER_MARKET_EXPECTED_PYTHON")
 if expected_version is not None:
     assert expected_version == observed_version, (expected_version, observed_version)
-assert facts["runtime"]["version"].startswith(observed_version + "."), facts["runtime"]
+assert runner["python"]["version"].startswith(observed_version + "."), runner["python"]
 assert session["python_executable"] == sys.executable
 assert session["local_time"]
-runner = yourself.runner_fingerprint()
 image = runner["github_actions_env"]
 from datetime import datetime, timezone
 observed_at_utc = datetime.fromisoformat(runner["observed_at_utc"])
@@ -597,7 +596,7 @@ runtime_evidence = {
     "run_attempt": image["GITHUB_RUN_ATTEMPT"].get("value"),
     "github_job": image["GITHUB_JOB"].get("value"),
     "observed_at_utc": runner["observed_at_utc"],
-    "python": facts["runtime"],
+    "python": runner["python"],
     "runner_image": {
         key: (image[key]["value"] if image[key].get("ok") else None)
         for key in ("RUNNER_OS", "RUNNER_ARCH", "ImageOS", "ImageVersion")

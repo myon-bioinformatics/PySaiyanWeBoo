@@ -637,16 +637,16 @@ new runtime import or adopted vendor entry is introduced.
 
 The canonical `yourself.py` (test-only source at an explicitly recorded Git
 commit and verified Git blob) now runs in the **same subprocess** as each 3.12
-and 3.15 RenderMarket regression. The test checks that `collect()` reports
-the actual interpreter version, `session_facts()` reports the same executable
-and local observation time, and `runner_fingerprint()` reports the available
-GitHub Actions image identity. The CI job exports its expected minor Python
+and 3.15 RenderMarket regression. The test checks that `runner_fingerprint()` reports both the actual interpreter
+version and the available GitHub Actions image identity, reusing the same
+Python facts in the evidence instead of calling `collect()` again.
+`session_facts()` separately checks the executable and local observation time. The CI job exports its expected minor Python
 version rather than assuming the image has it installed.
 
 The `render-market-runtime/1` records now use the merged
 `yourself.py` runner observation API (Git commit
-`9250d94b2b0ceb1326481dc67b3548ec4eba8572`, verified Git blob
-`85eabe1fbb083d5b4facf46b284196b3eb41e36a`). The actual subprocess
+`1c0f13fb0baa95310c41042b1d4f86b1a8f3e0ea`, verified Git blob
+`3ed0e38494cbb72dd6e23cdbb520b4254239d6b5`). The actual subprocess
 checks the timezone-aware `observed_at_utc` and its allowlisted GitHub
 repository, run ID, attempt, job and event SHA against the executing job.
 The event SHA is explicitly not assumed to be checkout HEAD. The evidence
