@@ -588,8 +588,16 @@ for key in ci_keys:
         assert actual and record == {"ok": True, "value": actual}, (key, record)
     elif actual is not None:
         assert record == {"ok": True, "value": actual}, (key, record)
+# The orchestrator observed the shared checkout once before both Python lanes.
+# This is a parent observation, not a second Git probe in this subprocess.
+checkout = json.loads(os.environ.get("RENDER_MARKET_CHECKOUT", "null"))
+if expected_version is not None:
+    assert checkout and checkout["schema"] == "gh-identity-checkout-tree/1"
+    assert checkout["commit_sha"] == image["GITHUB_SHA"]["value"]
+    assert checkout["repository"].casefold() == image["GITHUB_REPOSITORY"]["value"].casefold()
 runtime_evidence = {
     "schema": "render-market-runtime/1",
+    "checkout": checkout,
     "repository": image["GITHUB_REPOSITORY"].get("value"),
     "event_sha": image["GITHUB_SHA"].get("value"), # GitHub event SHA is not checkout HEAD
     "run_id": image["GITHUB_RUN_ID"].get("value"),
