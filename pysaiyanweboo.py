@@ -3885,7 +3885,7 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
 
 def repository_oss(root: Any = ".", repository: str | None = None) -> list[dict[str, str]]:
     """📜 The OSS a repository's checkout says it uses, as the side's 🚪 rows (``{label, href}``, ``📜 name (license)``): what
-    ``vendor.lock.json`` (``vendor-lock/1``) pins, a row per repository at its commit (its license from the ``LICENSE`` copied with it;
+    ``vendor.lock.json`` (``vendor-lock/1``) pins, a row per repository and commit (its license from a ``LICENSE`` copied at that commit;
     ``repository`` itself left out), then the direct npm packages ``package-lock.json`` locks, at their versions. 32 at most; none
     without those files. The guide's 🚪 (``guide_site``) lists them, so a lock that changes changes the guide on its next build."""
     root, rows = Path(root), {}
@@ -3910,12 +3910,18 @@ def repository_oss(root: Any = ".", repository: str | None = None) -> list[dict[
     def row(name, license_id, href):
         rows.setdefault(href, {"label": (f"📜 {name} ({license_id})" if license_id else f"📜 {name}")[:40], "href": href})
 
-    pinned = [f for f in read("vendor.lock.json").get("files", []) if isinstance(f, dict) and f.get("repository") and f.get("commit")]
-    for owner in dict.fromkeys(f["repository"] for f in pinned if f["repository"] != repository):
-        files = [f for f in pinned if f["repository"] == owner]
+    pins = defaultdict(list)
+    for entry in read("vendor.lock.json").get("files", []):
+        if isinstance(entry, dict) and entry.get("repository") and entry.get("commit") and entry["repository"] != repository:
+            pins[entry["repository"], entry["commit"]].append(entry)
+    revisions = Counter(owner for owner, _ in pins)
+    for (owner, commit), files in pins.items():
         license_id = next((spdx(f.get("destination", "")) for f in files
                            if Path(str(f.get("source", ""))).name.upper().startswith(("LICENSE", "COPYING"))), "")
-        row(owner.rpartition("/")[2], license_id, f"https://github.com/{owner}/tree/{files[0]['commit']}")
+        name = owner.rpartition("/")[2]
+        if revisions[owner] > 1:
+            name = f"{name[:22]}@{commit[:7]}"
+        row(name, license_id, f"https://github.com/{owner}/tree/{commit}")
     packages = read("package-lock.json").get("packages", {})
     top = packages.get("", {}) if isinstance(packages, dict) else {}
     for name in sorted({**top.get("dependencies", {}), **top.get("devDependencies", {})}):

@@ -1053,16 +1053,19 @@ def test_documented_stdlib_unittest_recipes_still_run(name):
 
 
 def test_the_guide_door_lists_the_oss_its_repository_pins(tmp_path):
-    """📜 repository_oss: what vendor.lock.json pins (a row per repository at its commit, the license from the LICENSE copied
-    with it, the guide's own repository left out), then the direct npm packages package-lock.json locks; guide_site puts them
+    """📜 repository_oss: what vendor.lock.json pins (a row per repository and commit, with the license copied at that commit,
+    the guide's own repository left out), then the direct npm packages package-lock.json locks; guide_site puts them
     in the side's 🚪 after the page's own links. No locks: no rows."""
     assert pysaiyanweboo.repository_oss(tmp_path) == []
     (tmp_path / "vendor").mkdir()
     (tmp_path / "vendor/xprobe-LICENSE").write_text("MIT License\n\nCopyright (c) 2026 myon\n", encoding="utf-8")
     (tmp_path / "vendor/gpl-LICENSE").write_text("                    GNU GENERAL PUBLIC LICENSE\n                       Version 3, 29 June 2007\n", encoding="utf-8")
-    pin = lambda repo, source, destination: {"repository": repo, "ref": "main", "commit": "a" * 40, "source": source, "destination": destination}
+    def pin(repo, source, destination, commit="a" * 40):
+        return {"repository": repo, "ref": "main", "commit": commit, "source": source, "destination": destination}
+
     (tmp_path / "vendor.lock.json").write_text(json.dumps({"schema": "vendor-lock/1", "files": [
         pin("o/xprobe", "xprobe.py", "vendor/xprobe.py"), pin("o/xprobe", "LICENSE", "vendor/xprobe-LICENSE"),
+        pin("o/xprobe", "xprobe.py", "vendor/xprobe-next.py", "b" * 40),
         pin("o/Seq", "LICENSE", "vendor/gpl-LICENSE"), pin("o/bare", "bare.py", "vendor/bare.py"),
         pin("o/Self", "x.py", "vendor/x.py")]}), encoding="utf-8")
     (tmp_path / "package-lock.json").write_text(json.dumps({"packages": {
@@ -1070,7 +1073,8 @@ def test_the_guide_door_lists_the_oss_its_repository_pins(tmp_path):
         "node_modules/marked": {"version": "1.2.3", "license": "MIT"}, "node_modules/exceljs": {"version": "4.4.0", "license": "MIT"},
         "node_modules/inner": {"version": "9.9.9", "license": "ISC"}}}), encoding="utf-8")
     rows = pysaiyanweboo.repository_oss(tmp_path, "o/Self")
-    assert rows == [{"label": "📜 xprobe (MIT)", "href": "https://github.com/o/xprobe/tree/" + "a" * 40},
+    assert rows == [{"label": "📜 xprobe@aaaaaaa (MIT)", "href": "https://github.com/o/xprobe/tree/" + "a" * 40},
+                    {"label": "📜 xprobe@bbbbbbb", "href": "https://github.com/o/xprobe/tree/" + "b" * 40},
                     {"label": "📜 Seq (GPL-3.0)", "href": "https://github.com/o/Seq/tree/" + "a" * 40},
                     {"label": "📜 bare", "href": "https://github.com/o/bare/tree/" + "a" * 40},          # 📜 no LICENSE pinned: no license named
                     {"label": "📜 exceljs (MIT)", "href": "https://www.npmjs.com/package/exceljs/v/4.4.0"},
