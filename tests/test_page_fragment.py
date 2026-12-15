@@ -146,6 +146,34 @@ console.log(JSON.stringify(actual));
         self.assertIn(ui.media_timeline_css(), full)
         self.assertNotIn("<script", html)
 
+    def test_media_timeline_at_half_open_boundaries(self):
+        notes = ui.media_audio_track([{"note": "D4", "start_us": 6, "duration_us": 3},
+                                      {"note": "C4", "start_us": 1, "duration_us": 5}])
+        contact = {"id": "lf", "label": "左前", "clips": [
+            {"id": "on", "label": "接地", "start_us": 4, "duration_us": 4}]}
+        tracks = [notes, contact, {"id": "empty", "label": "空", "clips": []}]
+        block = {"type": "media-timeline", "tracks": tracks, "duration_us": 10}
+        for at, expected in [(0, {}), (1, {"audio": "note-1"}), (5, {"audio": "note-1", "lf": "on"}),
+                             (6, {"audio": "note-0", "lf": "on"}), (8, {"audio": "note-0"}), (10, {})]:
+            with self.subTest(at=at):
+                self.assertEqual(ui.media_timeline_at(tracks, duration_us=10, position_us=at), expected)
+                source = json.dumps([dict(block, position_us=at)])
+                self.assertEqual(ui.page_fence_html(source).count('aria-current="time"'), len(expected))
+                self.assertEqual(ui.page_fence_text(source).count("* ["), len(expected))
+        text = ui.page_fence_text(json.dumps([dict(block, position_us=6)]), width=24)
+        self.assertIn("* [6,9) D4 (note-0)", text)
+        self.assertIn("* [4,8) 接地 (on)", text)
+        self.assertIn("空 (empty)", text)
+        self.assertNotIn("\x1b", text)
+        self.assertLess(text.index("C4"), text.index("D4"))
+        unsafe = dict(block, label="位置\x9b31m\x7f")
+        self.assertIn("位置\ufffd31m\ufffd", ui.page_fence_text(json.dumps([unsafe])))
+        for at in (-1, True, None, 1.5, 11):
+            with self.subTest(at=at), self.assertRaises(ValueError):
+                ui.media_timeline_at(tracks, duration_us=10, position_us=at)
+        with self.assertRaises(ValueError):
+            ui.media_timeline_at([contact, contact], duration_us=10, position_us=0)
+
     def test_media_timeline_boundaries_and_frame_order(self):
         import copy
         track = ui.media_frame_track([100, 200, 300], order="pingpong")

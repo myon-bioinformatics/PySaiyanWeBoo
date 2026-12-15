@@ -249,6 +249,34 @@ class UiHelpersBrowserTests(unittest.TestCase):
         '</script>'
     )
 
+    def test_media_position_selects_every_lane_and_clears_without_a_clock(self):
+        tracks = [ui.media_frame_track([200, 300, 500]),
+                  ui.media_audio_track([{"note": "C4", "start_us": 200000, "duration_us": 300000}]),
+                  {"id": "lf", "label": "左前", "clips": [
+                      {"id": "on", "label": "接地", "start_us": 0, "duration_us": 350000}]}]
+        times = [0, 199999, 200000, 349999, 350000, 500000, 999999, 1000000, 1000001, None, 0, 200000]
+        with sync_playwright() as playwright, ui.launch_chromium(playwright) as browser:
+            page = browser.new_page()
+            page.set_content('<div id="host"></div>')
+            page.add_script_tag(type="module", content=ui.js_source("media-timeline.js")
+                                + '\nwindow.timeline = createMediaTimeline(document.querySelector("#host"));')
+            page.wait_for_function("() => !!window.timeline")
+            page.evaluate("tracks => timeline.render(tracks, 1000000)", tracks)
+            for at in times:
+                with self.subTest(at=at):
+                    expected = {} if at is None else ui.media_timeline_at(
+                        tracks, duration_us=1000000, position_us=min(at, 1000000))
+                    self.assertEqual(page.evaluate("t => timeline.position(t)", at), expected)
+                    self.assertEqual(page.locator('[aria-current=time]').count(), len(expected))
+                    current = page.locator('[aria-current=time]').evaluate_all(
+                        "els => Object.fromEntries(els.map(e => [e.closest('[data-track]').dataset.track, e.dataset.clip]))")
+                    self.assertEqual(current, expected)
+            page.evaluate("tracks => timeline.render(tracks, 1000000)", tracks[:1])
+            self.assertEqual(page.evaluate("timeline.position(200000)"), {"video": "frame-1"})
+            page.evaluate("timeline.clear()")
+            self.assertEqual(page.evaluate("timeline.position(0)"), {})
+            self.assertEqual(page.locator("[data-ui-media-timeline]").count(), 0)
+
     def test_page_option_follows_the_pages_own_theme_until_a_palette_is_chosen(self):
         """theme_switch_html(control="select", page_option=...): the palettes recolour only when picked; pageTheme() reports the page's own look."""
         from pysaiyanweboo import theme_switch_html
