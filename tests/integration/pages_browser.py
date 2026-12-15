@@ -8980,6 +8980,33 @@ class BtkAdapterBrowserTests(unittest.TestCase):
     """Each adapter against its page, with BrowserTestKit's own checks: one element per selector, all visible inside the screen without clipping or overlap, and the click
     changes exactly what the adapter says. (The probe itself runs in the platform-matrix workflow, on every engine and profile.)"""
 
+    def test_current_step_feedback_in_btk_gif(self):
+        """Record actual input and highlight the resulting current step separately."""
+        from btklib.evidence_gif import check_plan, record
+
+        spec = ui.BTK_ADAPTERS['pswb-current-item']
+        click = spec['click']
+        current = f'[{click["attribute"]}="{click["after"]}"]'
+        mark = {'pad': 1, 'width': 2, 'color': '#28a745'}
+        plan = [{'label': 'Next step', 'url': '/' + spec['page'], 'viewport': viewport,
+                 'steps': [
+                     {'frame': {**mark, 'selector': '#process-steps > li:first-child' + current}},
+                     {'pointer': {'selector': click['target'], 'action': action}},
+                     {'frame': {**mark, 'selector': click['observe'] + current}},
+                 ]} for viewport, action in [('480x576', 'click'), ('320x576', 'tap')]]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / spec['page']).write_text(ui.current_item_document(), encoding='utf-8')
+            receipt = record(ROOT / 'build/gradio-dom/current-step.gif', check_plan(plan), plan=plan,
+                             serve_dir=root, width=480, height=576, executable='bundled')
+        self.assertEqual(receipt['summary'], {'pass': 2, 'fail': 0}, receipt['shots'])
+        self.assertGreater(receipt['bytes'], 0)
+        self.assertEqual(receipt['frames'], 8)
+        for shot, action in zip(receipt['shots'], ('click', 'tap'), strict=True):
+            pointer, = shot['pointer_actions']
+            self.assertEqual((pointer['action'], pointer['status']), (action, 'observed'))
+            self.assertEqual(pointer['marker']['preset'], 'finger')
+
     def test_every_adapter_fits_its_page_and_its_click_does_what_it_says(self):
         import pysaiyanweboo
         from btklib.interaction import press, press_point
@@ -9032,7 +9059,11 @@ class BtkAdapterBrowserTests(unittest.TestCase):
                                         self.assertTrue(layout(page, config)['ok'])
                                     pointer = press(page, page.locator(click['target']), touch=False)
                                     self.assertTrue(pointer['hit']['self'], pointer)
-                                    page.wait_for_timeout(150)
+                                    observed = page.locator(click['observe'])
+                                    if click['attribute'] == 'textContent':
+                                        expect(observed).to_have_text(click['after'], use_inner_text=True)
+                                    else:
+                                        expect(observed).to_have_attribute(click['attribute'], click['after'])
                                     self.assertEqual(read(), click['after'])
                                     self.assertEqual(errors, [])
                                 finally:
