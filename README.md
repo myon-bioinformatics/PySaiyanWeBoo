@@ -877,8 +877,11 @@ For a hosted guide, `--hosted-modules` publishes the runbook modules under `vend
 
 🧰 With the way back, `--repository` now gives the page the header, side and foot every page of the site carries, so a repository's
 guide looks and moves like the portfolio's pages: 📟 a board that says what the page is (its description, else a line any page can
-carry) and where the links lead, 🫧 the round face that follows the pointer, 🏠 (the first link) and the other links by their emoji,
-⭐ ⚙️, ☰ the page's own sections, ⋯, and as the foot 🚪 the links and 📌 this page with 📦 its size. ⭐, 🌐 and 🎨 are kept per origin, so
+carry) and where the links lead, 🫧 the round face that follows the pointer, then 🔗 ⭐ ⚙️ 🏠 on every page: 🔗 holds where the site
+leads (🐙 the repository, a link emoji of the page is a row of it), and 🏠 offers the top and what else helps (a guide's: 🏠 the
+portfolio, 🧰 ツール (tools), 🗂️ its projects; `home` as 1..8 `{label, href}`, the first the top; one place stays a plain 🏠 link). The side
+holds ☰ the page's own sections, 📂 💾 📤, 🚪 where the page points outside itself (the papers and OSS it cites, read from its own
+links by `page_doors`, so a link added to the page is a door; `chrome_html`'s `doors`) and ⋯, and the foot 📌 this page with 📦 its size. ⭐, 🌐 and 🎨 are kept per origin, so
 the guides and the portfolio share them. `add_back_nav(page, back, chrome=True)` and `add_site_chrome(page, links, title="GUIDE", site=None, views=None)` (a site of its own says its 🏠, emoji, board lines, names, 🚪 and foot in `site`, and on each of its pages `here`, which of 🚪's pages it is; what the page declares is placed; `board_sentences` reads a description as the board does) give
 them to a page built some other way; a page that has them keeps them, and without `chrome` the page is what it was.
 
@@ -917,7 +920,7 @@ change, and with no header it keeps its controls. A 💾 row is there only while
 it has a row. The GIF maker, the HTML import and the test report mark theirs.
 
 📋 Copies go to 💾 too, at its foot below the files, the same way 📂 💾 take a page's files. 📤 sits between 💾 and ⋯ on every page
-with JavaScript (copy a quote of this page, post it on X), so the side reads ☰ 📂 💾 📤 ⋯. A page marks
+with JavaScript (copy a quote of this page, post it on X), so the side reads ☰ 📂 💾 📤 🚪 ⋯ (🚪 where the page cites something). A page marks
 `data-chrome-copy="label"` on what it copies:
 
 - 📝 a `<textarea>` or `<pre>`: the row copies its live value or text with `ui.js`'s `copyText`; the source stays visible;

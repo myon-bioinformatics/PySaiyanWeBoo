@@ -297,12 +297,19 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
         self.assertLess(body.index("</main>"), body.index('<div class="ui-door-foot">'))
         items = [html.unescape(t) for t in re.findall(r'<span class="ui-board-item">([^<]*)</span>', body)]
         self.assertEqual(items, ["単一ファイルのテスト支援。", "まずは 1 行で。", "🏠 ポートフォリオ", "🐙 GitHub リポジトリ"])   # 🌐 finds the way back's catalogue words
-        self.assertRegex(body, r'href="https://github.com/myon-bioinformatics/xprobe" aria-label="GitHub リポジトリ" title="GitHub リポジトリ">🐙')   # just said: no words of its own
+        self.assertRegex(body, r'data-menu="links"><summary aria-label="関連リンク"[^>]*>🔗</summary><div class="ui-world-panel"><ul class="ui-world-rows">'
+                               r'<li><a href="https://github.com/myon-bioinformatics/xprobe">🐙 GitHub リポジトリ</a>')   # 🐙 is a row of 🔗
         self.assertIn('<html lang="ja">', page)                                                        # the page's own words are Japanese
         self.assertIn('data-t="blink" aria-label="まばたき"', body)
         self.assertIn('<strong>GUIDE</strong>', body)
         self.assertIn('</div><button type="button" class="ui-gaze"', body[:body.index('<nav class="ui-world-tools" aria-label="関連リンク" data-t="links" data-ui-back>')])        # 🫧 after the board
-        self.assertIn('<a class="ui-world-home" href="https://myon-bioinformatics.github.io/"', body)
+        self.assertIn('data-menu="home"><summary aria-label="ホーム" title="ホーム" data-t="home">🏠</summary><div class="ui-world-panel"><ul class="ui-world-rows">'
+                      '<li><a href="https://myon-bioinformatics.github.io/" data-home-top>🏠 ポートフォリオ</a></li>', body)
+        self.assertRegex(body, r'<a href="https://myon-bioinformatics.github.io/#tools" data-texts="[^"]+">🧰 ツール</a>')
+        self.assertRegex(body, r'<a href="https://myon-bioinformatics.github.io/#projects" data-texts="[^"]+">🗂️ プロジェクト</a>')   # 🏠 the top, then what else helps
+        tools = body[body.index('<nav class="ui-world-tools"'):body.index('<div class="ui-world-side">')]
+        self.assertEqual(re.findall(r'<summary[^>]*>([^<]+)</summary>', tools), ["🔗", "⭐", "⚙️", "🏠"])          # 🔗 ⭐ ⚙️ 🏠 on every guide
+        self.assertNotIn('data-menu="door"', body)                                                    # 🚪 only where the page points outside
         self.assertRegex(body, r'href="https://github.com/myon-bioinformatics/xprobe"[^>]*>🐙')
         self.assertNotIn('id="door"', body)                                                           # 🏠 🐙 are the header's: no 🚪 repeats them
         self.assertNotIn("bindDoor", body)                                                            # nor door.js, with nothing to bind
@@ -323,6 +330,28 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
             with self.subTest(bad=str(bad)[:20]), self.assertRaisesRegex(ValueError, "links lists 1 to 8"):
                 ui.add_site_chrome(plain, bad)
 
+    def test_the_side_door_lists_where_the_page_points_outside(self):
+        """🚪 in the side: the papers and OSS a page cites, read from the page itself (``page_doors``), between 📤 and ❓; the portfolio's
+        own pages and the header's 🔗 rows are not doors, and a page that cites nothing has no 🚪 (the script shows every menu it finds)."""
+        spec = {"schema": "pswb-page/1", "title": "参考", "blocks": [{"type": "links", "items": [
+            {"label": "📄 論文", "href": "https://doi.org/10.1000/xyz"}, {"label": "🧮 Temml", "href": "https://temml.org/"},
+            {"label": "🏠 Aoi", "href": "https://myon-bioinformatics.github.io/Aoi/"},
+            {"label": "🐙 GitHub", "href": "https://github.com/myon-bioinformatics/xprobe"}]}]}
+        built = ui.add_back_nav(ui.page_document(spec), "myon-bioinformatics/xprobe", chrome=True)
+        side = built[built.index('<div class="ui-world-side">'):]
+        door = re.search(r'data-menu="door"><summary aria-label="出典・参考リンク"[^>]*>🚪</summary><div class="ui-world-panel">(.*?)</div></details>', side)
+        self.assertEqual(re.findall(r'<a href="([^"]*)">([^<]*)</a>', door[1]), [("https://doi.org/10.1000/xyz", "📄 論文"), ("https://temml.org/", "🧮 Temml")])
+        self.assertLess(side.index('data-menu="share"'), side.index('data-menu="door"'))
+        self.assertLess(side.index('data-menu="door"'), side.index('data-menu="help"'))
+        plain = ui.add_back_nav(ui.page_document({"schema": "pswb-page/1", "title": "T", "blocks": [{"type": "text", "text": "x"}]}), "myon-bioinformatics/xprobe", chrome=True)
+        self.assertNotIn('data-menu="door"', plain)
+        rows = ui.chrome_html({"home": "/", "doors": [{"label": "📄 a", "href": "https://doi.org/1"}]})
+        self.assertIn('<a class="ui-world-home" href="/"', rows)                                         # one place: 🏠 is a link, as it was
+        self.assertIn('data-menu="door"', rows)
+        for bad in ({"doors": [{"label": "x", "key": "y"}]}, {"home": [{"label": "x", "key": "y"}]}, {"home": []}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                ui.chrome_html(bad)
+
     def test_a_site_of_its_own_says_its_home_emoji_board_door_and_foot(self):
         """🧰 add_site_chrome(site=…): one shell for the guides and for a site of its own (the portfolio's front page and its 🧰 screen):
         no 🏠 on the home itself, its emoji, the board's lines, its names in 🌐's languages, 🚪's pages and the foot's links; what the
@@ -338,7 +367,7 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
         body = built[built.index("<body"):]
         self.assertNotIn('class="ui-world-home"', body)
         self.assertEqual([html.unescape(t) for t in re.findall(r'<span class="ui-board-item">([^<]*)</span>', body)], ["道具の画面。", "🧰 道具"])
-        self.assertIn('data-menu="tool"', body)
+        self.assertIn('data-menu="links"><summary aria-label="リンク" title="リンク" data-labels=', body)        # the site's 🔗 tool is the header's 🔗
         self.assertIn("&quot;道具&quot;:[&quot;Tools&quot;", body)                                        # 🌐 the site's names
         self.assertIn('data-chrome-choice="mode"', body)                                                 # the page's own declaration
         self.assertIn('<template data-chrome-view="studio">', body)                                       # a screen's view
@@ -7312,13 +7341,13 @@ def test_a_bubble_refuses(args, kwargs, word):
 
 
 def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
-    """🧰 chrome_html: 📟 the board (HH:MM:SS), 🏠, the page's own emoji, ⭐ ⚙️ in the header; ☰ (this page's own), its side emoji, ⋯ in the side."""
+    """🧰 chrome_html: 📟 the board (HH:MM:SS), the page's own emoji, ⭐ ⚙️ 🏠 in the header; ☰ (this page's own), its side emoji, ⋯ in the side."""
     html = ui.chrome_html(CHROME)
     assert html.startswith('<div class="ui-chrome ui-world-head" id="tools-chrome" data-ui-chrome lang="ja"><div class="ui-board"')
     assert "<header" not in html and "<footer" not in html and ' style="' not in html            # the page's own header; no style attribute for a strict CSP
     assert '<span class="ui-board-clock" data-clock>--:--:--</span>' in html and html.count('<span class="ui-board-min" data-at="09:30"></span>') == 2
     head, side = html.split('<div class="ui-world-side">')
-    assert head.index(">🏠<") < head.index(">🗼<") < head.index(">⭐<") < head.index(">⚙️<") and "☰" not in head
+    assert head.index(">🗼<") < head.index(">⭐<") < head.index(">⚙️<") < head.index(">🏠<") and "☰" not in head   # 🏠 last: 🔗 ⭐ ⚙️ 🏠
     assert 'data-menu="clip"' not in html and all(f'data-menu="{kind}"' not in head for kind in ("open", "save", "share"))
     assert side.index(">☰<") < side.index(">🧭<") < side.index(">📂<") < side.index(">💾<") < side.index(">📤<") < side.index(">⋯<")   # 📋 is inside 💾
     assert side.index('data-save-rows') < side.index('data-clip-held') < side.index('data-menu="share"') < side.index('data-share-quote') < side.index('data-menu="more"')

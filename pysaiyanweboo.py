@@ -3271,6 +3271,12 @@ def back_nav_html(back: Any, *, test_id: str | None = None) -> str:
     return f'<nav class="ui-back" aria-label="関連リンク" data-ui-back{test}>{_page_block({"type": "links", "items": back}, depth=0)}</nav>'
 
 
+_PORTFOLIO_HOME_LINKS = (
+    ("#tools", "🧰", ("ツール", "Toolbox", "Boîte à outils", "Caja de herramientas", "Caixa de ferramentas", "صندوق الأدوات", "工具箱", "Набор инструментов", "Kotak alat", "Werkzeugkasten", "Sanduku la zana")),
+    ("#projects", "🗂️", ("プロジェクト", "Projects", "Projets", "Proyectos", "Projetos", "المشاريع", "项目", "Проекты", "Proyek", "Projekte", "Miradi")),
+)
+
+
 def add_back_nav(page: str, back: Any, *, test_id: str | None = None, chrome: bool = False) -> str:
     """🏠 Put ``back_nav_html(back)`` right after the opening ``<main>`` (else ``<body>``) of a built page (a page that
     already has a way back keeps it). With ``chrome=True``, put the links in the new common header instead of adding a second
@@ -3278,7 +3284,16 @@ def add_back_nav(page: str, back: Any, *, test_id: str | None = None, chrome: bo
     if "data-ui-back" in page:
         return page
     if chrome and '<div class="ui-door-foot">' not in page:
-        return add_site_chrome(page, _back_links(back), _back_nav=True, _test_id=test_id)
+        links = _back_links(back)
+        top = links[0]["href"] if links and links[0]["label"] == "🏠 ポートフォリオ" else None   # 🏠 the portfolio's top, then its 🧰 Tools and projects
+        site = None
+        if top:
+            home = [{"label": "🏠 ポートフォリオ", "href": top}]
+            for fragment, mark, words in _PORTFOLIO_HOME_LINKS:
+                home.append({"label": f"{mark} {words[0]}", "href": top + fragment,
+                             "labels": {code: f"{mark} {word}" for (code, _), word in zip(CHROME_LANGS[1:], words[1:])}})
+            site = {"home": home}
+        return add_site_chrome(page, links, site=site, _back_nav=True, _test_id=test_id)
     nav = back_nav_html(back, test_id=test_id)
     for tag in ("<main", "<body"):
         start = page.find(tag)
@@ -3346,7 +3361,13 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     lang = page_language(f"<body>{escape(name)} {said[1]}</body>" if said else page)   # 🌐 what the page says of itself, not its tables
     home = site.get("home", places[0][2] if places else None)
     items = site.get("items", [{"text": f"{mark} {words}"[:120]} for mark, words, _ in places])
-    spec = {"lang": lang, **({"home": home} if home else {}),
+    # 🚪 the side's doors: where the page itself points outside the site (the papers and OSS it cites), so a link added is a door
+    tops = [home] if isinstance(home, str) else [r["href"] for r in home] if isinstance(home, list) else []
+    own = {urlsplit(h).netloc for h in tops if h.startswith(("http://", "https://"))}
+    known = {*tops, *(href for _, _, href in places)}
+    doors = [{"label": f'{d["emoji"]} {d["label"]}', "href": d["href"]} for d in page_doors(page)
+             if d["href"].startswith(("http://", "https://")) and d["href"] not in known and urlsplit(d["href"]).netloc not in own][:32]
+    spec = {"lang": lang, **({"home": home} if home else {}), **({"doors": doors} if doors else {}),
             "tools": {**{mark: {"label": words, "href": href} for mark, words, href in places[1:]}, **site.get("tools", {})},
             "words": site.get("words", {}), "spell": site.get("spell"), **{k: site[k] for k in ("page_formats", "artifact_spell") if k in site}, "board": {"title": title, "items": (lines + list(items))[:12]}}
     face, head = component_parts("gaze-avatar", label=_CHROME_WORDS["blink"][0]), component_parts("chrome", chrome_hosting(spec, page, views))
@@ -11230,6 +11251,7 @@ _CHROME_WORDS = {
     "spell-failed": ("復元できませんでした。元のデータは残っています", "Restore failed. Original data was kept", "Restauration impossible. Les données d’origine sont conservées", "No se pudo restaurar. Se conservaron los datos originales", "Não foi possível restaurar. Os dados originais foram mantidos", "تعذرت الاستعادة. تم الاحتفاظ بالبيانات الأصلية", "恢复失败。原有数据已保留", "Не удалось восстановить. Исходные данные сохранены", "Pemulihan gagal. Data asli tetap tersimpan", "Wiederherstellung fehlgeschlagen. Die ursprünglichen Daten blieben erhalten", "Urejeshaji umeshindwa. Data ya awali imehifadhiwa"),
     "spell-partial": ("一部の値を元に戻せませんでした", "Some values could not be rolled back", "Certaines valeurs n’ont pas pu être rétablies", "No se pudieron revertir algunos valores", "Alguns valores não puderam ser revertidos", "تعذّر التراجع عن بعض القيم", "部分值无法回滚", "Не удалось откатить некоторые значения", "Beberapa nilai tidak dapat dikembalikan", "Einige Werte konnten nicht zurückgesetzt werden", "Baadhi ya thamani hazikuweza kurejeshwa"),
     "about2": ("🏠 で戻れます。", "🏠 takes you back home.", "🏠 ramène à l'accueil.", "🏠 vuelve al inicio.", "🏠 volta ao início.", "🏠 للعودة.", "🏠 返回首页。", "🏠 — обратно.", "🏠 kembali ke beranda.", "🏠 zurück.", "🏠 kurudi mwanzo."),
+    "doors": ("出典・参考リンク", "Sources and references", "Sources et références", "Fuentes y referencias", "Fontes e referências", "المصادر والمراجع", "出处与参考", "Источники и ссылки", "Sumber dan rujukan", "Quellen und Verweise", "Vyanzo na marejeo"),
     "share": ("共有", "Share", "Partager", "Compartir", "Compartilhar", "مشاركة", "分享", "Поделиться", "Bagikan", "Teilen", "Shiriki"),
     "share-quote": ("引用文をコピー", "Copy quote", "Copier la citation", "Copiar cita", "Copiar citação", "نسخ الاقتباس", "复制引用", "Копировать цитату", "Salin kutipan", "Zitat kopieren", "Nakili nukuu"),
     "share-x": ("X で共有", "Share on X", "Partager sur X", "Compartir en X", "Compartilhar no X", "مشاركة على X", "分享到 X", "Поделиться в X", "Bagikan di X", "Auf X teilen", "Shiriki kwenye X"),
@@ -11298,8 +11320,11 @@ def _chrome_rows(rows: Any, name: str, limit: int = 16, least: int = 1) -> list[
     ``detail.key`` from the chrome, and the page does the rest: save as this format, open that panel) or ``{label, key, options}`` (a
     choice, as 🌐 and 🎨 are: a pull-down of 2..16 ``{label, value}``; picking one sends ``detail.key`` and ``detail.value``, and the
     page shows what is in effect by setting the pull-down's value: ``[data-chrome-choice=key]``)."""
+    fields = ({"label", "href"}, {"label", "key"}, {"label", "key", "options"}, {"label", "key", "native"})
+    if name == "home":
+        fields += ({"label", "href", "labels"},)
     if (not isinstance(rows, list) or not least <= len(rows) <= limit
-            or any(not isinstance(r, dict) or set(r) not in ({"label", "href"}, {"label", "key"}, {"label", "key", "options"}, {"label", "key", "native"}) for r in rows)):
+            or any(not isinstance(r, dict) or set(r) not in fields for r in rows)):
         raise ValueError(f"{name} lists {least}..{limit} {{label, href}}, {{label, key}} or {{label, key, options}}")
     built = []
     for r in rows:
@@ -11314,7 +11339,9 @@ def _chrome_rows(rows: Any, name: str, limit: int = 16, least: int = 1) -> list[
             raise ValueError(f"{name}: options are 2..16 {{label, value}}, each value a different short lowercase token")
         built.append({"label": _chrome_text(r["label"], "label", 40), **({"href": _chrome_href(r["href"])} if "href" in r else {"key": r["key"]}),
                       **({"options": [{"label": _chrome_text(o["label"], "label", 40), "value": o["value"]} for o in options]} if options else {}),
-                      **({"native": True} if r.get("native") else {})})
+                      **({"native": True} if r.get("native") else {}),
+                      **({"labels": _chrome_labels(r["labels"], "home labels", 40, [c for c, _ in CHROME_LANGS[1:]])}
+                         if "labels" in r else {})})
     return built
 
 
@@ -11462,7 +11489,10 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
                 arrow around it, it reads in the visitor's language
     ``board``   ``{"title", "items": [{"text", "at"?, "labels"?}]}``: a title (up to 24), 1..12 items (up to 120; ``at`` HH:MM gives
                 "in N min"; ``labels``, language code → the item in that language, follows 🌐)
-    ``home``    where 🏠 leads (left out: no 🏠)
+    ``home``    where 🏠 leads (left out: no 🏠): an address, or 1..8 ``{label, href, labels?}`` (the first is the top), which 🏠 then offers
+                as a menu of its own: the top, then the other useful places (the portfolio's 🧰 tools, its projects)
+    ``doors``   🚪 in the side: up to 32 ``{label, href}``, where the page points outside itself (the papers and OSS it cites);
+                ``add_site_chrome`` reads them from the page (``page_doors``), so a link added to the page is a door
     ``places``  rows this page adds to its ☰, each ``{"label", "href"}`` with a ☆ (up to 32); the script lists the page itself (📍)
                 and its sections ahead of them — on a screen of views, the view that shows (``ui-chrome-view``) and its own sections.
                 ☰ is this page's own: moving between pages is the door's (``door_html``)
@@ -11491,8 +11521,8 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
                 to it. ``chrome_rows_of(page)`` reads what a page declares; ``chrome_hosting`` joins it in
     """
     spec = {} if spec is None else spec
-    if not isinstance(spec, dict) or set(spec) - {"id", "lang", "words", "board", "home", "places", "tools", "settings", "screen", "open", "save", "page_formats", "replaces", "views", "spell", "artifact_spell"}:
-        raise ValueError("a chrome has id, lang, words, board, home, places, tools, settings, screen, open, save, page_formats, replaces, views, spell and artifact_spell")
+    if not isinstance(spec, dict) or set(spec) - {"id", "lang", "words", "board", "home", "doors", "places", "tools", "settings", "screen", "open", "save", "page_formats", "replaces", "views", "spell", "artifact_spell"}:
+        raise ValueError("a chrome has id, lang, words, board, home, doors, places, tools, settings, screen, open, save, page_formats, replaces, views, spell and artifact_spell")
     codes = [code for code, _ in CHROME_LANGS]
     if spec.get("lang", "ja") not in codes:
         raise ValueError(f"lang is one of {', '.join(codes)}")
@@ -11524,7 +11554,12 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
     tools = _chrome_tools(spec.get("tools", {}))
     if any(tool.get("chat", {}).get("chat_id") == f"{chrome_id}-chrome" for tool in tools.values()):
         raise ValueError("chat_id duplicates the chrome element id")
-    return {"id": chrome_id, "spell": spell, "lang": spec.get("lang", "ja"), "words": words, "board": board, "home": None if spec.get("home") is None else _chrome_href(spec["home"]),
+    home = spec.get("home")
+    home = _chrome_rows(home, "home", 8) if isinstance(home, list) else None if home is None else _chrome_href(home)
+    doors = _chrome_rows(spec.get("doors", []), "doors", 32, 0)
+    if any("href" not in r for r in [*(home if isinstance(home, list) else []), *doors]):
+        raise ValueError("home and doors are places: {label, href}")
+    return {"id": chrome_id, "spell": spell, "lang": spec.get("lang", "ja"), "words": words, "board": board, "home": home, "doors": doors,
             "places": [{"label": _chrome_text(p["label"], "label", 40), "href": _chrome_href(p["href"])} for p in places],
             "tools": tools,
             "settings": _chrome_rows(spec.get("settings", []), "settings", 8, 0), "screen": _chrome_rows(spec.get("screen", []), "screen", 8, 0),
@@ -11917,14 +11952,15 @@ def _chrome_artifact_spell(spec: dict[str, Any], mode: str, *, root: bool = Fals
 
 
 def chrome_html(spec: Any = None) -> str:
-    """🧰 The chrome as one ``<div>`` (the page's own ``<header>`` stays the page's): the board, then 🏠, the page's header emoji,
-    ⭐ and ⚙️; the side holds ☰, the page's side emoji, 📂, 💾, 📤 and ⋯. 💾 is the page's files, then 📋 (its copies and 🕘 what was
+    """🧰 The chrome as one ``<div>`` (the page's own ``<header>`` stays the page's): the board, then 🔗 (where the site leads: a link
+    emoji of the page, such as 🐙, is a row of it), the page's other header emoji, ⭐, ⚙️ and 🏠 (a menu when ``home`` lists more than
+    the top); the side holds ☰, the page's side emoji, 📂, 💾, 📤, 🚪 (``doors``: the papers and OSS the page cites) and ⋯. 💾 is the page's files, then 📋 (its copies and 🕘 what was
     copied); 📤 shares the page on every page (a quote to copy, a post on X). Every page built with the chrome gets the side as this
     module writes it, so a site that rebuilds with PySaiyanWeBoo main follows it. Menus share a native ``<details name>`` group for this chrome ID.
     ``component_parts("chrome", spec)`` gives it with chrome.css and
     chrome.js (``bindChrome()``); ``add_part(page, parts, at="top", scope=".ui-chrome")`` puts it on a built page.
 
-    Without JavaScript the board scrolls (one lap in 24 s; the script sets the lap by its length), 🏠 and the link emoji lead, and a ☰
+    Without JavaScript the board scrolls (one lap in 24 s; the script sets the lap by its length), 🔗 🏠 and 🚪 lead, and a ☰
     that has rows of its own opens (a ``<details>``); ⭐ ⚙️ ⋯, the ☆ and the listed sections wait for the script."""
     chrome = chrome_validate(spec)
     board, tools = chrome["board"], chrome["tools"]
@@ -11948,16 +11984,35 @@ def chrome_html(spec: Any = None) -> str:
                    f'<li><button type="button" data-share-quote data-t="share-quote">{_CHROME_WORDS["share-quote"][0]}</button></li>'
                    f'<li><a href="https://x.com/intent/tweet" target="_blank" rel="noopener noreferrer" data-share-x data-t="share-x">{_CHROME_WORDS["share-x"][0]}</a></li>'
                    '</ul><p class="ui-world-empty" data-share-said aria-live="polite"></p>')
-    head = ((f'<a class="ui-world-home" href="{escape(chrome["home"], quote=True)}" {_chrome_said("home")}>🏠</a>' if chrome["home"] else "") +
-            "".join(_chrome_tool(e, t, chrome["id"]) for e, t in tools.items() if t["slot"] == "head" and not (e == "💾" and "links" in t)) +
+    # 🔗 ⭐ ⚙️ 🏠 on every page: 🔗 holds where the site leads (🐙 its repository, a 🔗 tool's rows), 🏠 the top and what else is useful
+    own = {e: t for e, t in tools.items() if t["slot"] == "head" and not (e == "💾" and "links" in t)}
+    linked = own.pop("🔗") if "links" in own.get("🔗", {}) else None
+    leads = [*(linked["links"] if linked else []), *({"label": f"{e} {own.pop(e)['label']}", "href": t["href"]} for e, t in list(own.items()) if "href" in t)]
+    links_said = _chrome_said("", {"ja": linked["label"], "en": linked["label_en"], **linked.get("labels", {})}) if linked else _chrome_said("links")
+    homes = chrome["home"] if isinstance(chrome["home"], list) else [{"label": "🏠", "href": chrome["home"]}] if chrome["home"] else []
+    home = ""
+    if len(homes) > 1:
+        home_rows = []
+        for index, row in enumerate(homes):
+            attrs = " data-home-top" if index == 0 else ""
+            if row.get("labels"):
+                labels = json.dumps({"ja": row["label"], **row["labels"]}, ensure_ascii=False, separators=(",", ":"))
+                attrs += f' data-texts="{escape(labels, quote=True)}"'
+            home_rows.append(f'<li><a href="{escape(row["href"], quote=True)}"{attrs}>{escape(row["label"])}</a></li>')
+        home = _chrome_menu(chrome["id"], "home", "🏠", _chrome_said("home"), '<ul class="ui-world-rows">' + "".join(home_rows) + '</ul>')
+    elif homes:
+        home = f'<a class="ui-world-home" href="{escape(homes[0]["href"], quote=True)}" {_chrome_said("home")}>🏠</a>'
+    head = ((_chrome_menu(chrome["id"], "links", "🔗", links_said, _chrome_rows_html(leads)) if leads else "") +
+            "".join(_chrome_tool(e, t, chrome["id"]) for e, t in own.items()) +
             _chrome_menu(chrome["id"], "favorites", "⭐", _chrome_said("favorites"), '<p class="ui-world-empty" aria-hidden="true">☆</p><ul class="ui-world-rows ui-world-favs"></ul>', hidden=True) +
-            _chrome_menu(chrome["id"], "settings", "⚙️", _chrome_said("settings"), settings, hidden=True))
+            _chrome_menu(chrome["id"], "settings", "⚙️", _chrome_said("settings"), settings, hidden=True) + home)
     side = (_chrome_menu(chrome["id"], "spots", "☰", _chrome_said("places"), f'<ul class="ui-world-rows ui-world-spots">{rows}</ul>', hidden=not rows) +
             "".join(_chrome_tool(e, t, chrome["id"]) for e, t in tools.items() if t["slot"] == "side" and not (e == "💾" and "links" in t)) +
             _chrome_menu(chrome["id"], "open", "📂", _chrome_said("open"), _chrome_open_html(chrome["spell"] if "json" in available else None, any(r.get("key") == "json" for r in saves), chrome["open"]) + _chrome_artifact_spell(chrome, "cast", root=True), hidden=True) +
             _chrome_menu(chrome["id"], "save", "💾", _chrome_said("save"), _chrome_save_html(saves, chrome["spell"], available) + _chrome_artifact_spell(chrome, "write", root=True)
                          + _chrome_clip_html(), hidden=True) +
             _chrome_menu(chrome["id"], "share", "📤", _chrome_said("share"), share_panel, hidden=True) +
+            (_chrome_menu(chrome["id"], "door", "🚪", _chrome_said("doors"), _chrome_rows_html(chrome["doors"])) if chrome["doors"] else "") +
             _chrome_menu(chrome["id"], "help", "❓", _chrome_said("help"), "", hidden=True) +
             _chrome_menu(chrome["id"], "hint", "💡", _chrome_said("hint"), "", hidden=True) +
             _chrome_menu(chrome["id"], "more", "⋯", _chrome_said("screen"), move + _chrome_rows_html(chrome["screen"]), hidden=True))

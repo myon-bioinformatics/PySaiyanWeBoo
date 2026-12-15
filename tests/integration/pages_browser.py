@@ -5628,7 +5628,7 @@ class ChromeChatKeepBrowserTests(unittest.TestCase):
 
 class SiteChromeBrowserTests(unittest.TestCase):
     """🧰 add_back_nav(chrome=True) on a guide page (what --page --repository writes): the board runs its clock, 🫧 follows the pointer,
-    ☰ lists the page's own sections, the foot keeps 📦 alone (🏠 🐙 are the header's), and nothing scrolls sideways on a phone. ``PSWB_GIFS`` keeps site-chrome.gif."""
+    🔗 ⭐ ⚙️ 🏠 lead (🐙 in 🔗, 🏠 offers the top and what helps), ☰ lists the page's own sections, the foot keeps 📦 alone (🏠 🐙 are the header's), and nothing scrolls sideways on a phone. ``PSWB_GIFS`` keeps site-chrome.gif."""
 
     def test_a_guide_page_carries_the_header_side_and_foot(self):
         from pysaiyanweboo import add_back_nav, page_document
@@ -5657,7 +5657,21 @@ class SiteChromeBrowserTests(unittest.TestCase):
                     page.mouse.move(380, 20)
                     cam.hold(300)
                     self.assertNotEqual(face.evaluate("e => e.style.getPropertyValue('--gaze-x')"), left)      # 🫧 it looks where the pointer went
-                    expect(page.locator('.ui-chrome a.ui-world-home')).to_have_attribute('href', 'https://myon-bioinformatics.github.io/')
+                    expect(page.locator('.ui-world-tools .ui-world-menu > summary')).to_have_text(['🔗', '⭐', '⚙️', '🏠'])   # 🔗 ⭐ ⚙️ 🏠 on every guide
+                    page.locator('.ui-chrome [data-menu="links"] > summary').click()
+                    expect(page.locator('.ui-chrome [data-menu="links"] a')).to_have_attribute('href', 'https://github.com/myon-bioinformatics/xprobe')   # 🐙 in 🔗
+                    page.locator('.ui-chrome [data-menu="home"] > summary').click()
+                    expect(page.locator('.ui-chrome [data-menu="home"] a')).to_have_text(['🏠 ポートフォリオ', '🧰 ツール', '🗂️ プロジェクト'])   # 🏠 the top, then what helps
+                    expect(page.locator('.ui-chrome [data-menu="home"] a[data-home-top]')).to_have_attribute('href', 'https://myon-bioinformatics.github.io/')
+                    page.keyboard.press('Escape')
+                    page.locator('.ui-chrome [data-menu="settings"] > summary').click()
+                    page.locator('.ui-chrome [data-lang]').select_option('en')
+                    page.locator('.ui-chrome [data-menu="home"] > summary').click()
+                    expect(page.locator('.ui-chrome [data-menu="home"] a')).to_have_text(['🏠 Portfolio', '🧰 Toolbox', '🗂️ Projects'])
+                    page.keyboard.press('Escape')
+                    page.locator('.ui-chrome [data-menu="settings"] > summary').click()
+                    page.locator('.ui-chrome [data-lang]').select_option('ja')
+                    page.keyboard.press('Escape')
                     page.locator('.ui-world-side [data-menu="spots"] > summary, .ui-world-side [data-menu="spots"] > button').first.click()
                     expect(page.locator('.ui-world-spots a').filter(has_text='使い方')).to_be_visible()             # ☰ the page's own sections
                     cam.hold(500)
@@ -6126,7 +6140,7 @@ class ChromeBrowserTests(unittest.TestCase):
         return {'gif.html': page('gif.html', '🎞 GIF', ['えらぶ', 'ならべる', 'つくる']), 'flow.html': page('flow.html', '🌊 Flow', [])}
 
     @staticmethod
-    def screen():
+    def screen(title="🧰 Tools"):
         """One page of views (``views``): 🏠 a short one, 🎞 one of sections, 🖼 a framed app. A world is on the page too: its sheet (in
         a layer, as the portfolio's) hides its own ``.ui-world-spots``. 地点 is a heading in the tool's own words (translate=no, as
         the coordinate tool's) that happens to be a catalogue word (places, in Chinese): its row reads as the heading does. A closed
@@ -6137,9 +6151,9 @@ class ChromeBrowserTests(unittest.TestCase):
         views = [{'source': 'gif.html', 'document': gif}, {'source': 'studio/index.html', 'document': studio, 'framed': True, 'title': '🖼 Studio'}]
         door = {'schema': 'pswb-door/1', 'current': './screen.html', 'k': 0, 'pages': [
             {'emoji': '🧰', 'label': 'Tools', 'href': './screen.html'}, {'emoji': '🎞', 'label': 'GIF', 'href': './screen.html#gif'}]}
-        built = ui.render_document(trusted_html='', title='🧰 Tools', css=ui.bundled_css() + '@layer components{.ui-world-spots{display:none}}')
+        built = ui.render_document(trusted_html='', title=title, css=ui.bundled_css() + '@layer components{.ui-world-spots{display:none}}')
         # the views first, as the portfolio puts them: their module runs (and shows the first view) before the chrome's binds
-        built = ui.add_part(built, ui.component_parts('views', views, at='screen.html', home={'title': '🧰 Tools', 'heading': '🧰 Tools', 'about': 'short'}))
+        built = ui.add_part(built, ui.component_parts('views', views, at='screen.html', home={'title': title, 'heading': title, 'about': 'short'}))
         built = ui.add_part(built, ui.component_parts('chrome', {'board': {'title': 'TOOLS', 'items': [{'text': '🎞 GIF'}]}}), at='top', scope='.ui-chrome')
         return ui.add_part(built, ui.component_parts('door', door, foot=True, size=True), scope='.ui-door-foot')
 
@@ -6166,6 +6180,19 @@ class ChromeBrowserTests(unittest.TestCase):
                         self.assertTrue(page.evaluate(chosen)[1].startswith('🛰️ Screen'), address)
                 finally:
                     browser.close()
+
+    def test_view_names_do_not_use_the_home_menu_translations(self):
+        pages = {f"{index}.html": self.screen(name) for index, name in enumerate(("🗂️ Projects", "🧰 Toolbox"))}
+        with serve_pages(pages) as origin, sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            try:
+                page = browser.new_page(locale="ja-JP")
+                for index, name in enumerate(("🗂️ Projects", "🧰 Toolbox")):
+                    with self.subTest(name=name):
+                        page.goto(f"{origin}/{index}.html")
+                        expect(page.locator(".ui-chrome .ui-world-spots a").first).to_have_text(f"📍{name}")
+            finally:
+                browser.close()
 
     def test_the_menu_is_the_view_that_shows_and_the_foot_stays_at_the_windows_foot(self):
         """☰ on a screen of views: the open view under its own name and its sections (a framed view: itself alone), ☆ keeps a
