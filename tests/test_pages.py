@@ -8658,6 +8658,49 @@ def test_the_chrome_sheet_is_plain_and_its_module_asks_the_network_for_nothing()
     assert re.search(r'<body[^>]*><div class="ui-chrome ui-world-head"', page) and page.rstrip().endswith("bindChrome();\n</script></body></html>")
 
 
+def test_board_clock_projects_one_observed_instant():
+    cases = [[0, 0, "00:00:00"], [86399, 540, "08:59:59"],
+             [1800000000.7, -210, "04:30:00"], [86399.75, 345, "05:44:59"]]
+    assert [ui.board_clock(n, o)["clock"] for n, o, _ in cases] == [c[2] for c in cases]
+    for n, o in [(True, 0), (float("nan"), 0), (float("inf"), 0), (-1, 0), (0, 841), (0, True), (0, .5)]:
+        with pytest.raises(ValueError):
+            ui.board_clock(n, o)
+    node26()
+    result = node_js(r"""
+import assert from 'node:assert/strict';
+import {boardClock, clockObservation, bindBoard} from './js/chrome.js';
+const fixed=clockObservation(new Date("2026-12-15T18:20:59.000Z"),345);
+assert.deepEqual(fixed,{unix_seconds:1797358859, observed_at_utc:"2026-12-15T18:20:59.000Z",
+  local_time:"2026-12-16T00:05:59.000+05:45",timezone:null,offset_minutes:345});
+assert.equal(boardClock(fixed.unix_seconds,fixed.offset_minutes).clock,"00:05:59");
+const local=clockObservation(new Date("2026-12-15T18:20:59.000Z"));
+assert.equal(Date.parse(local.local_time),Date.parse(local.observed_at_utc));
+assert.equal(local.timezone,Intl.DateTimeFormat().resolvedOptions().timeZone||null);
+const NativeDate=Date, start=NativeDate.parse("2026-12-15T03:59:59.900Z");
+let reads=0, tick;
+globalThis.Date=class extends NativeDate {
+  constructor(...args){super(...(args.length?args:[start+200*reads++]));}
+};
+globalThis.setInterval=fn=>{tick=fn;return 1};
+globalThis.clearInterval=()=>{};
+const clock={},chip={},transition=Math.floor(start/1000)+1,
+  zone={dataset:{zoneId:"zone",rows:JSON.stringify([0,0,transition,60])},querySelector:()=>chip};
+const board={dataset:{offset:"540",offsetLabel:""},isConnected:true,
+  querySelector:s=>s==="[data-clock]"?clock:null,
+  querySelectorAll:s=>s==="[data-zone-id]"?[zone]:[]};
+bindBoard(board);
+assert.equal(reads,1);
+assert.equal(clock.textContent,"12:59:59 UTC+9");
+assert.equal(chip.textContent,"03:59");
+tick();
+assert.equal(reads,2);
+assert.equal(clock.textContent,"13:00:00 UTC+9");
+assert.equal(chip.textContent,"05:00");
+console.log("ok");
+""")
+    assert result.stdout.strip() == "ok"
+
+
 def test_node26_the_chrome_counts_seconds_and_binds_a_fake_page():
     """The board's clock in seconds, explicit menu dismissal, ☰ this page and its sections, ⭐ of another page kept (unsafe entries dropped), ⋯ ⬇️, ⏯️."""
     node26()

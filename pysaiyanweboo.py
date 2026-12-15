@@ -11231,6 +11231,20 @@ _CHROME_WORDS = {
     "share-quote": ("引用文をコピー", "Copy quote", "Copier la citation", "Copiar cita", "Copiar citação", "نسخ الاقتباس", "复制引用", "Копировать цитату", "Salin kutipan", "Zitat kopieren", "Nakili nukuu"),
     "share-x": ("X で共有", "Share on X", "Partager sur X", "Compartir en X", "Compartilhar no X", "مشاركة على X", "分享到 X", "Поделиться в X", "Bagikan di X", "Auf X teilen", "Shiriki kwenye X"),
 }
+def board_clock(now: float, offset_minutes: int) -> dict[str, Any]:
+    """Project observed Unix seconds and UTC-offset minutes as a digital clock.
+
+    The source (e.g. yourself.clock_facts) owns time acquisition. Preserve
+    fractional minutes for the existing board's countdowns and gauges.
+    """
+    if type(now) not in (int, float) or not 0 <= now <= 253402214400:
+        raise ValueError("now (Unix seconds) must be finite and from 0 to 253402214400")
+    offset_minutes = _bounded_int(offset_minutes, "offset_minutes", -840, 840)
+    seconds = (float(now) + offset_minutes * 60) % 86400
+    whole = math.floor(seconds)
+    return {"clock": f"{whole // 3600:02d}:{whole // 60 % 60:02d}:{whole % 60:02d}", "minutes": seconds / 60}
+
+
 def chrome_word(key: str, lang: str = "ja", *args: Any) -> str:
     """🌐 One catalogue word in a language, its {0} {1} filled in (a word missing there is the English one): Python's chromeWord, for
     markup built with the catalogue's words (a world's header says ⭐ and ⚙️ in them, so 🌐 finds them)."""
@@ -23363,8 +23377,21 @@ export function gaugeCells(filled,cells,done,todo){return done.repeat(filled)+to
 export function clockLabel(minutes){const h=Math.floor(minutes/60)%24,m=minutes%60;return String(h).padStart(2,"0")+":"+String(m).padStart(2,"0")}
 export function zoneOffset(rows,t){let lo=0,hi=rows.length/2-1;while(lo<hi){const mid=(lo+hi+1)>>1;if(rows[2*mid]<=t)lo=mid;else hi=mid-1}return rows[2*lo+1]}
 export function utcOffsetLabel(offset){if(offset===0)return"UTC";const a=Math.abs(offset),h=Math.floor(a/60),m=a%60;return"UTC"+(offset>0?"+":"-")+h+(m?":"+String(m).padStart(2,"0"):"")}
+// Browser's standard clock adapter follows the same observation fields as yourself.clock_facts.
+// The device is the time source on a static website, not the build or server host.
+export function clockObservation(date=new Date(),fixedOffset=null){
+  const ms=date.getTime();
+  if(!Number.isFinite(ms))throw new RangeError("invalid clock instant");
+  const offset_minutes=fixedOffset===null?(-Math.round(date.getTimezoneOffset())||0):fixedOffset;
+  if(!Number.isInteger(offset_minutes)||Math.abs(offset_minutes)>840)throw new RangeError("invalid clock offset");
+  const sign=offset_minutes<0?"-":"+",a=Math.abs(offset_minutes),p=n=>String(n).padStart(2,"0");
+  const timezone=fixedOffset===null?(Intl.DateTimeFormat().resolvedOptions().timeZone||null):null;
+  return {unix_seconds:ms/1000,observed_at_utc:date.toISOString(),
+    local_time:new Date(ms+offset_minutes*60000).toISOString().slice(0,-1)+sign+p(Math.floor(a/60))+":"+p(a%60),
+    timezone,offset_minutes};
+}
 // The info board: its clock (HH:MM:SS, once a second), "in N min", gauges and zone clocks (HH:MM). Returns {tick, clockNow}.
-export function bindBoard(board){const hm=t=>{const[h,m]=t.split(":").map(Number);return h*60+m},clockNow=()=>{const d=new Date(),off=board.dataset.offset===""?(-Math.round(d.getTimezoneOffset())||0):Number(board.dataset.offset);return{...boardClock(d.getTime()/1000,off),off}},chips=[...board.querySelectorAll("[data-zone-id]")].map(z=>({id:z.dataset.zoneId,rows:JSON.parse(z.dataset.rows),out:z.querySelector("[data-zone-clock]")})),tick=()=>{const clock=clockNow(),t=new Date().getTime()/1000,zones=new Map(chips.map(z=>{const c=boardClock(t,zoneOffset(z.rows,t));z.out.textContent=c.clock.slice(0,5);return[z.id,c]})),at=m=>(m.dataset.zone?zones.get(m.dataset.zone):clock).minutes,c=board.querySelector("[data-clock]");c.textContent=clock.clock+(board.dataset.offsetLabel!==undefined?" "+utcOffsetLabel(clock.off):"");for(const m of board.querySelectorAll("[data-at]")){const left=minutesUntil(at(m),hm(m.dataset.at));const lang=board.closest('[lang]')?.lang;m.textContent=left===0?chromeWord(lang,"now"):chromeWord(lang,"in",left)}for(const g of board.querySelectorAll(".ui-board-gauge")){const cells=Number(g.dataset.cells),[filled,pct]=gaugeState(Math.floor(at(g)),hm(g.dataset.from),hm(g.dataset.to),cells);g.querySelector(".ui-board-cells").textContent=gaugeCells(filled,cells,g.dataset.done,g.dataset.todo);g.querySelector(".ui-board-pct").textContent=pct+"%"}};
+export function bindBoard(board){const hm=t=>{const[h,m]=t.split(":").map(Number);return h*60+m},clockNow=()=>{const sample=clockObservation(new Date(),board.dataset.offset===""?null:Number(board.dataset.offset));return{...sample,...boardClock(sample.unix_seconds,sample.offset_minutes)}},chips=[...board.querySelectorAll("[data-zone-id]")].map(z=>({id:z.dataset.zoneId,rows:JSON.parse(z.dataset.rows),out:z.querySelector("[data-zone-clock]")})),tick=()=>{const clock=clockNow(),t=clock.unix_seconds,zones=new Map(chips.map(z=>{const c=boardClock(t,zoneOffset(z.rows,t));z.out.textContent=c.clock.slice(0,5);return[z.id,c]})),at=m=>(m.dataset.zone?zones.get(m.dataset.zone):clock).minutes,c=board.querySelector("[data-clock]");c.textContent=clock.clock+(board.dataset.offsetLabel!==undefined?" "+utcOffsetLabel(clock.offset_minutes):"");for(const m of board.querySelectorAll("[data-at]")){const left=minutesUntil(at(m),hm(m.dataset.at));const lang=board.closest('[lang]')?.lang;m.textContent=left===0?chromeWord(lang,"now"):chromeWord(lang,"in",left)}for(const g of board.querySelectorAll(".ui-board-gauge")){const cells=Number(g.dataset.cells),[filled,pct]=gaugeState(Math.floor(at(g)),hm(g.dataset.from),hm(g.dataset.to),cells);g.querySelector(".ui-board-cells").textContent=gaugeCells(filled,cells,g.dataset.done,g.dataset.todo);g.querySelector(".ui-board-pct").textContent=pct+"%"}};
 const run=board.querySelector(".ui-board-run");if(run)run.style.animationDuration=boardSeconds(Number(board.dataset.chars))+"s";   // also where a strict CSP drops the style attribute
 tick();const timer=setInterval(()=>{if(board.isConnected)tick();else clearInterval(timer)},1000);return{tick,clockNow}}
 // ☰ ⋯ ⭐ ⚙️ and the emoji of your own: shared <details name> groups provide exclusive opening; show ready menus and keep explicit dismissal.

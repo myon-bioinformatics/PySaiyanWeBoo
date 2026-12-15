@@ -664,6 +664,18 @@ video encoder, scheduler, live editor, or replacement for the existing UTC
 appointment timeline. Music/video hosts can later feed their actual player
 position into the same contract. The sample and DOM checks are synthetic.
 
+### Clock observations and digital display
+
+Use yourself's `clock_facts()` (Unix seconds, UTC/local timestamp,
+timezone and offset) on a Python host. `board_clock(unix_seconds,
+offset_minutes)` is the digital projection and retains fractional minutes
+for countdowns. A static website obtains the same fields from native
+`Date` and `Intl.DateTimeFormat` on the visitor's device; a fixed-offset
+world supplies an offset explicitly. The existing board reads exactly one
+instant per update, including every zone and gauge. DRAgoWing can consume
+the supplied local timestamp for its analog projection. Neither renderer
+needs a separate clock or scheduler.
+
 ### Reading simultaneous clips
 
 Use the same `tracks` and `duration_us` with
