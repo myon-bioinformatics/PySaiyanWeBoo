@@ -131,8 +131,17 @@ def test_browser_fixture_server_uses_verified_shared_checkout():
         if command.endswith("/pylab_retention.py"):
             ready, = [step for step in steps if step.get("id") == "pylab_ready"]
             assert "build.py plotly" in ready["run"] and steps.index(ready) < steps.index(run)
-            assert run["if"] == ("${{ !cancelled() && steps.pylab_ready.outcome == 'success' && ("
+            assert run["if"] == ("${{ !cancelled() && matrix.lane == 'retention' && steps.pylab_ready.outcome == 'success' && ("
                                  + ready["if"] + ") }}")
+            strategy = lane["strategy"]
+            assert strategy["fail-fast"] is False
+            assert strategy["matrix"]["lane"] == (
+                "${{ fromJSON((" + ready["if"] + """) && '["browser","retention"]' || '["browser"]') }}""")
+            upload, = [s for s in steps if s.get("uses", "").startswith("actions/upload-artifact@")]
+            assert upload["with"]["name"] == (
+                "${{ matrix.lane == 'retention' && 'pylab-retention-evidence' || 'gradio-dom-evidence' }}")
+        elif job == "gradio-dom":
+            assert run["if"].startswith("matrix.lane == 'browser' && (")
     assert len(pins) == 1
     # Compile without importing Playwright; a missing old fixture import must not
     # pass the offline tooling lane simply because browser files are not collected.
