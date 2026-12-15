@@ -364,6 +364,19 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 ui.chrome_html(bad)
 
+    def test_the_side_door_keeps_the_sites_oss_on_a_page_with_many_citations(self):
+        citations = [{"label": f"Reference {i}", "href": f"https://example.org/ref/{i}"} for i in range(40)]
+        oss = [{"label": "📜 Library (MIT)", "href": citations[-1]["href"]},
+               {"label": "📜 Math (MIT)", "href": "https://example.org/math"}]
+        spec = {"schema": "pswb-page/1", "title": "Catalog", "blocks": [{"type": "links", "items": citations}]}
+        page = ui.add_site_chrome(ui.page_document(spec), [{"label": "🏠 Home", "href": "/"}],
+                                  site={"doors": [*oss, oss[0]]})
+        door = re.search(r'data-menu="door"><summary[^>]*>🚪</summary><div class="ui-world-panel">(.*?)</div></details>', page)
+        self.assertIsNotNone(door)
+        links = re.findall(r'<a href="([^"]*)">([^<]*)</a>', door[1])
+        self.assertEqual([href for href, _ in links[:-2]], [row["href"] for row in citations[:30]])
+        self.assertEqual(links[-2:], [(oss[0]["href"], "🔗 Reference 39"), (oss[1]["href"], oss[1]["label"])])
+
     def test_a_site_of_its_own_says_its_home_emoji_board_door_and_foot(self):
         """🧰 add_site_chrome(site=…): one shell for the guides and for a site of its own (the portfolio's front page and its 🧰 screen):
         no 🏠 on the home itself, its emoji, the board's lines, its names in 🌐's languages, 🚪's pages and the foot's links; what the

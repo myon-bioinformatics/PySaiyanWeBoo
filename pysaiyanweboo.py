@@ -3366,12 +3366,20 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     tops = [home] if isinstance(home, str) else [r["href"] for r in home] if isinstance(home, list) else []
     own = {urlsplit(h).netloc for h in tops if h.startswith(("http://", "https://"))}
     known = {*tops, *(href for _, _, href in places)}
-    doors = [{"label": f'{d["emoji"]} {d["label"]}', "href": d["href"]} for d in page_doors(page)
-             if d["href"].startswith(("http://", "https://")) and d["href"] not in known and urlsplit(d["href"]).netloc not in own]
-    for d in site.get("doors", []):                                        # 📜 then the OSS the site names, each once
-        if isinstance(d, dict) and d.get("href") not in known and all(d.get("href") != e["href"] for e in doors):
-            doors.append(d)
-    doors = doors[:32]
+    declared = {}
+    for d in site.get("doors", []):                                        # 📜 reserve room for the site's OSS rows
+        if isinstance(d, dict) and d.get("href") not in known:
+            declared.setdefault(d.get("href"), d)
+            if len(declared) == 32:
+                break
+    cited = [{"label": f'{d["emoji"]} {d["label"]}', "href": d["href"]} for d in page_doors(page)
+             if d["href"].startswith(("http://", "https://")) and d["href"] not in known
+             and urlsplit(d["href"]).netloc not in own]
+    other = [d["href"] for d in cited if d["href"] not in declared]
+    included = set(other[:32 - len(declared)]) | declared.keys()
+    doors = [d for d in cited if d["href"] in included]
+    cited_hrefs = {d["href"] for d in doors}
+    doors.extend(d for href, d in declared.items() if href not in cited_hrefs)
     spec = {"lang": lang, **({"home": home} if home else {}), **({"doors": doors} if doors else {}),
             "tools": {**{mark: {"label": words, "href": href} for mark, words, href in places[1:]}, **site.get("tools", {})},
             "words": site.get("words", {}), "spell": site.get("spell"), **{k: site[k] for k in ("page_formats", "artifact_spell") if k in site}, "board": {"title": title, "items": (lines + list(items))[:12]}}
