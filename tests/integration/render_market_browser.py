@@ -1,5 +1,4 @@
 """Real native MathML and SVG geometry in the existing Chromium platform lane."""
-from contextlib import contextmanager
 from itertools import combinations
 import json
 import os
@@ -9,7 +8,7 @@ import unittest
 
 from playwright.sync_api import sync_playwright
 from btklib.platform_adapter import (contains_box, evaluate_layout_checkpoint,
-                                     horizontal_scroll_checkpoint, layout_checkpoint)
+                                     horizontal_scroll_checkpoint, layout_checkpoint, temporary_style)
 from btklib.svg_text import evaluate_svg_text, observe_svg_text
 
 import pysaiyanweboo as ui
@@ -31,19 +30,6 @@ def _box(page, selector):
 
 def _font(page, selector):
     return _font_px(page.locator(selector))
-
-
-@contextmanager
-def _mutate_style(locator, properties):
-    """Restore the exact inline style even when an assertion fails."""
-    original = locator.get_attribute("style")
-    locator.evaluate("(e, props) => { for (const [k,v] of Object.entries(props)) e.style.setProperty(k,v); }",
-                     properties)
-    try:
-        yield
-    finally:
-        locator.evaluate("(e, style) => { if (style === null) e.removeAttribute('style'); else e.setAttribute('style', style); }",
-                         original)
 
 
 def _font_px(locator):
@@ -170,7 +156,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                                          "rgb(255, 255, 255)")
                                     # CSS is static: there is no animation, transition or scripted player.
                                     self.assertEqual(label.evaluate("e => getComputedStyle(e).animationName"), "none")
-                                    with _mutate_style(label, {"transform": "translateX(100vw)"}):
+                                    with temporary_style(label, {"transform": "translateX(100vw)"}):
                                         broken = layout_checkpoint(page, selectors, targets=[], duration_ms=64)
                                         self.assertFalse(evaluate_layout_checkpoint(
                                             broken, allow_overlap=allowed)["ok"], broken)
@@ -273,7 +259,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                         {"duration": 80000, "trail": [56, 189, 248, 255],
                                          "off": [15, 23, 42, 255]},
                                     ])
-                                    with _mutate_style(image, {"opacity": "0"}):
+                                    with temporary_style(image, {"opacity": "0"}):
                                         hidden = layout_checkpoint(page, [selector], targets=[], duration_ms=100)
                                         self.assertFalse(hidden["ok"], hidden)
                                         self.assertIn("invisible:" + selector, hidden["failed"])
@@ -347,7 +333,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                 self.assertTrue(scroll["restored"], scroll)
                                 # A loaded image can be invisible; inspect the actual
                                 # scrollport with the same BTK ancestor-aware check.
-                                with _mutate_style(figure, {"opacity": "0"}):
+                                with temporary_style(figure, {"opacity": "0"}):
                                     self.assertTrue(image.evaluate("e => e.complete && e.naturalWidth > 0"))
                                     broken = observe_chart()
                                     self.assertFalse(broken["ok"], broken)
@@ -384,7 +370,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                                  "y": 0, "height": 900}, box), state)
 
                                 assert_image_visible(observe_image())
-                                with _mutate_style(image, {"opacity": "0"}):
+                                with temporary_style(image, {"opacity": "0"}):
                                     self.assertTrue(image.evaluate("e => e.complete && e.naturalWidth > 0"))
                                     healthy_scrollport = observe_chart()
                                     self.assertTrue(healthy_scrollport["ok"], healthy_scrollport)
@@ -393,13 +379,13 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                     self.assertIn("invisible:" + image_selector, hidden_image["failed"])
                                 assert_image_visible(observe_image())
                                 if width == 320:
-                                    with _mutate_style(figure, {"overflow-x": "hidden"}):
+                                    with temporary_style(figure, {"overflow-x": "hidden"}):
                                         broken = observe_chart()
                                         self.assertFalse(broken["ok"], broken)
                                         self.assertIn("not_local_scroller", broken["failed"])
                                     restored = observe_chart()
                                     self.assertTrue(restored["ok"], restored)
-                                with _mutate_style(page.locator(card + " .ui-stats"), {"opacity": "0"}):
+                                with temporary_style(page.locator(card + " .ui-stats"), {"opacity": "0"}):
                                     self.assertEqual(page.locator(card + " .ui-stat-value").all_text_contents(),
                                                      ["−47 秒", "11.3%"])
                                     broken = observe_text()
@@ -562,12 +548,12 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                 self.assertEqual(json.dumps([layout, state], sort_keys=True), snapshot)
                                 hidden_scroll = None
                                 if width == 320:
-                                    with _mutate_style(scroll, {"overflow-x": "hidden"}):
+                                    with temporary_style(scroll, {"overflow-x": "hidden"}):
                                         hidden_scroll = horizontal_scroll_checkpoint(
                                             scroll, require_scroll=True, selectors=selectors)
                                         self.assertFalse(hidden_scroll["ok"], hidden_scroll)
                                         self.assertIn("not_local_scroller", hidden_scroll["failed"])
-                                with _mutate_style(first, {"font-size": ".1px"}):
+                                with temporary_style(first, {"font-size": ".1px"}):
                                     tiny = read()
                                     self.assertEqual(tiny["status"], "fail", tiny)
                                     self.assertIn("font_css_px", tiny["items"][0]["failed"])
@@ -596,7 +582,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                                   [w["selectors"] for w in overlap["overlaps"]], overlap)
                                 finally:
                                     geometry(saved)
-                                with _mutate_style(scroll, {"max-height": "1px", "overflow-y": "hidden"}):
+                                with temporary_style(scroll, {"max-height": "1px", "overflow-y": "hidden"}):
                                     clipped = horizontal_scroll_checkpoint(
                                         scroll, selectors=selectors)
                                     self.assertFalse(clipped["ok"], clipped)
@@ -732,7 +718,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                 if width == 320:
                                     # Hidden overflow is not a usable scroll region even
                                     # when programmatic scrolling might otherwise move it.
-                                    with _mutate_style(long, {"overflow-x": "hidden"}):
+                                    with temporary_style(long, {"overflow-x": "hidden"}):
                                         hidden = horizontal_scroll_checkpoint(
                                             long, require_scroll=True, selectors=term_selectors)
                                         self.assertFalse(hidden["ok"], hidden)
@@ -746,7 +732,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                     hidden_scroll = {"baseline": state, "mutated": hidden,
                                                      "restored": scroll_restored}
                                 # Negative font-size and actual overlap, not malformed XML.
-                                with _mutate_style(first, {"font-size": "4px"}):
+                                with temporary_style(first, {"font-size": "4px"}):
                                     tiny_font = _font_px(first)
                                     self.assertLess(tiny_font, 12)
                                 restored_font = _font_px(first)
@@ -761,7 +747,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                                "leaves": [_box(page, s) for s in frac]}
                                 self.assertTrue(all(contains_box(clip_before["wrapper"], box)
                                                     for box in clip_before["leaves"]))
-                                with _mutate_style(fraction, {"max-height": "1px", "overflow-y": "hidden"}):
+                                with temporary_style(fraction, {"max-height": "1px", "overflow-y": "hidden"}):
                                     clip_extent = fraction.evaluate("""e => ({
                                         height: e.clientHeight, extent: e.scrollHeight,
                                         overflow: getComputedStyle(e).overflowY
@@ -791,7 +777,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                 self.assertTrue(baseline["ok"], baseline)
                                 a, b = (_box(page, s) for s in frac)
                                 transform = f"translate({a['x']-b['x']}px,{a['y']-b['y']}px)"
-                                with _mutate_style(page.locator(frac[1]), {"transform": transform}):
+                                with temporary_style(page.locator(frac[1]), {"transform": transform}):
                                     broken = layout_checkpoint(page, frac, duration_ms=100, targets=[])
                                     self.assertIn("overlap:" + ":".join(frac), broken["failed"], broken)
                                 # Reevaluate the same measured receipts; do not sample the page again.
@@ -951,7 +937,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                         ("hidden-packet", packet, {"visibility": "hidden"}),
                                         ("collapsed-packet", packet, {"transform": "scale(0)"}),
                                         ("transparent-plot", plot, {"opacity": "0"})):
-                                    with _mutate_style(locator, properties):
+                                    with temporary_style(locator, properties):
                                         self.assertIn("invisible:" + packet_selector, faults(2, label))
                                     self.assertEqual(faults(2, label + "-restored"), [])
                                 cases.append(dict(seen, theme=theme, width=width, scale=scale,
