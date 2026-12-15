@@ -11196,6 +11196,8 @@ _CHROME_WORDS = {
     "save-load": ("保存した JSON から戻す", "Restore from a saved JSON", "Restaurer depuis un JSON enregistré", "Restaurar desde un JSON guardado", "Restaurar de um JSON salvo", "الاستعادة من JSON محفوظ", "从保存的 JSON 恢复", "Восстановить из сохранённого JSON", "Pulihkan dari JSON tersimpan", "Aus gespeichertem JSON wiederherstellen", "Rejesha kutoka JSON iliyohifadhiwa"),
     "clip-clear": ("コピー履歴を消す", "Clear the copies", "Effacer les copies", "Borrar las copias", "Apagar as cópias", "مسح النسخ", "清除复制记录", "Очистить копии", "Hapus salinan", "Kopien löschen", "Futa nakala"),
     "places": ("行き先の一覧", "Places", "Lieux", "Lugares", "Lugares", "الأماكن", "地点", "Места", "Tempat", "Orte", "Maeneo"),
+    "help": ("使い方", "How to use", "Mode d'emploi", "Cómo se usa", "Como usar", "طريقة الاستخدام", "使用方法", "Как пользоваться", "Cara pakai", "Bedienung", "Jinsi ya kutumia"),
+    "hint": ("ヒント", "Hints", "Astuces", "Pistas", "Dicas", "تلميحات", "提示", "Подсказки", "Petunjuk", "Tipps", "Vidokezo"),
     "screen": ("この画面の操作", "This screen", "Cet écran", "Esta pantalla", "Esta tela", "هذه الشاشة", "本屏幕", "Этот экран", "Layar ini", "Dieser Bildschirm", "Skrini hii"),
     "pause": ("動きを止める", "Pause motion", "Arrêter le mouvement", "Pausar el movimiento", "Pausar o movimento", "إيقاف الحركة", "暂停动态", "Остановить движение", "Jeda gerakan", "Bewegung anhalten", "Simamisha mwendo"),
     "language": ("言語", "Language", "Langue", "Idioma", "Idioma", "اللغة", "语言", "Язык", "Bahasa", "Sprache", "Lugha"),
@@ -11259,7 +11261,7 @@ def _chrome_labels(value: Any, label: str, limit: int, codes: Sequence[str]) -> 
     if not isinstance(value, dict) or set(value) - set(codes):
         raise ValueError(f"{label} maps language codes ({', '.join(codes)}) to words")
     return {code: _chrome_text(text, label, limit) for code, text in value.items()}
-_CHROME_TAKEN = ('🏠', '⭐', '🎒', '⚙', '🌐', '☰', '⋯', '🚪', '🖼', '📷', '🧹')   # emoji the chrome or a world uses itself; a tool of your own takes another
+_CHROME_TAKEN = ('🏠', '⭐', '🎒', '⚙', '🌐', '☰', '❓', '💡', '⋯', '🚪', '🖼', '📷', '🧹')   # emoji the chrome or a world uses itself; a tool of your own takes another
 _CHROME_TOKEN = re.compile(r"[a-z0-9][a-z0-9-]{0,47}")
 
 
@@ -11956,6 +11958,8 @@ def chrome_html(spec: Any = None) -> str:
             _chrome_menu(chrome["id"], "save", "💾", _chrome_said("save"), _chrome_save_html(saves, chrome["spell"], available) + _chrome_artifact_spell(chrome, "write", root=True)
                          + _chrome_clip_html(), hidden=True) +
             _chrome_menu(chrome["id"], "share", "📤", _chrome_said("share"), share_panel, hidden=True) +
+            _chrome_menu(chrome["id"], "help", "❓", _chrome_said("help"), "", hidden=True) +
+            _chrome_menu(chrome["id"], "hint", "💡", _chrome_said("hint"), "", hidden=True) +
             _chrome_menu(chrome["id"], "more", "⋯", _chrome_said("screen"), move + _chrome_rows_html(chrome["screen"]), hidden=True))
     shown = ""
     if board:
@@ -23636,11 +23640,14 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
   closeHelp=root=>{for(const src of root.querySelectorAll(helpSources)){const target=helpTarget(root,src);if(!target)continue;
    if(target.matches('dialog[open]'))target.close('replaced');
    for(const dialog of target.querySelectorAll('dialog[open]'))dialog.close('replaced')}},
-  adoptHelp=()=>{const menu=el.querySelector('[data-menu="more"]'),panel=menu?.querySelector('.ui-world-panel');if(!panel)return;
-   for(const n of panel.querySelectorAll('[data-chrome-help-row]'))n.remove();
+  // ❓ the view's manuals (sheet_html) and 💡 its hints (tour_html) in their own side menus, each shown while the view has one;
+  // with one, its emoji opens it at once
+  helpMenus={manual:'help',hint:'hint'},
+  adoptHelp=()=>{for(const n of el.querySelectorAll('[data-chrome-help-row]'))n.remove();
    const root=view||document;
    for(const src of root.querySelectorAll(helpSources)){
-    if(el.contains(src)||src.disabled||src.closest('[hidden],[aria-hidden="true"]')||!helpTarget(root,src))continue;
+    const menu=el.querySelector('[data-menu="'+helpMenus[src.dataset.chromeHelp]+'"]'),panel=menu?.querySelector('.ui-world-panel');
+    if(!panel||el.contains(src)||src.disabled||src.closest('[hidden],[aria-hidden="true"]')||!helpTarget(root,src))continue;
     const rows=document.createElement('ul'),li=document.createElement('li'),a=document.createElement('a');
     rows.className='ui-world-rows';rows.dataset.chromeHelpRow=src.dataset.chromeHelp;
     a.href='#';a.setAttribute('role','button');a.setAttribute('aria-haspopup','dialog');a.textContent=src.textContent.trim();
@@ -23650,7 +23657,9 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
     a.addEventListener('keydown',e=>{if(e.key===' '){e.preventDefault();a.click()}});
     li.append(a);rows.append(li);panel.append(rows);
     src.style.setProperty('display','none','important');src.dataset.chromeAdopted='';
-   }},
+   }
+   for(const kind of Object.values(helpMenus)){const menu=el.querySelector('[data-menu="'+kind+'"]');
+    if(menu){menu.hidden=!menu.querySelector('[data-chrome-help-row]');if(menu.hidden)menu.open=false}}},
   host=(name,root)=>{spellEpoch++;if(view&&view!==(root||document))closeHelp(view);listen(root?.ownerDocument||root);
   for(const n of el.querySelectorAll('[data-chrome-hosted]'))n.remove();view=root||document;
   const own=[...el.querySelectorAll('template[data-chrome-view]')].filter(t=>t.dataset.chromeView===name),
@@ -23711,7 +23720,9 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
   send=(n,detail)=>{const to=n.closest('[data-chrome-hosted]')&&view&&view!==document?view:el,win=(to.ownerDocument||to).defaultView||window;
    to.dispatchEvent(new win.CustomEvent('ui-chrome-action',{bubbles:true,detail}))};
  document.addEventListener('ui-chrome-view',e=>host(e.detail?.name,e.detail?.root));
- for(const m of el.querySelectorAll('[data-menu="open"],[data-menu="save"]'))m.addEventListener('toggle',()=>{if(m.open)adopt()});   // as the page is now: a save that has just become possible
+ for(const m of el.querySelectorAll('[data-menu="open"],[data-menu="save"]'))m.addEventListener('toggle',()=>{if(m.open)adopt()});
+ for(const m of el.querySelectorAll('[data-menu="help"],[data-menu="hint"]'))m.querySelector('summary').addEventListener('click',e=>{
+  const one=m.querySelectorAll('[data-chrome-help-row] a');if(one.length===1&&!m.open){e.preventDefault();one[0].click()}});   // ❓ 💡 one: open it   // as the page is now: a save that has just become possible
  el.querySelector('[data-ui-theme-switch]')?.addEventListener('change',tint);
  // 💾 This page as a file, made here and sent nowhere: 📝 what the view shows as Markdown (pageMarkdown), 🌐 the page itself as HTML,
  // 🧾 both the Markdown and what the site keeps in this browser (only the spell's registered keys) as JSON, which 📂 (the menu beside

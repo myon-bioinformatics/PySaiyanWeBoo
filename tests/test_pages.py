@@ -7932,6 +7932,14 @@ def test_opt_in_chrome_help_reuses_sheet_and_tour_openers():
             ui.tour_html(steps, id="bad", **kwargs)
     with pytest.raises(ValueError):
         ui.sheet_html("", id="bad", title="Bad", chrome_help=1)
+    chrome = ui.chrome_html()                                                  # ❓ manuals and 💡 hints: side menus of their own, hidden until a view has one
+    side = chrome[chrome.index('<div class="ui-world-side">'):]
+    assert side.index('data-menu="help"') < side.index('data-menu="hint"') < side.index('data-menu="more"')
+    assert '<details class="ui-world-menu" name="tools-chrome-menus" data-menu="help" hidden><summary aria-label="使い方" title="使い方" data-t="help">❓</summary>' in side
+    assert '<details class="ui-world-menu" name="tools-chrome-menus" data-menu="hint" hidden><summary aria-label="ヒント" title="ヒント" data-t="hint">💡</summary>' in side
+    for emoji in ("❓", "💡"):
+        with pytest.raises(ValueError):
+            ui.chrome_html({"tools": {emoji: {"href": "#x"}}})
 
 
 def test_compare_slider_is_two_images_and_a_native_range():
