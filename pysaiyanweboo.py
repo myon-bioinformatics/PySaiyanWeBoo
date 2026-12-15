@@ -3884,12 +3884,14 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
 
 
 def repository_oss(root: Any = ".", repository: str | None = None) -> list[dict[str, str]]:
-    """📜 The OSS a repository's checkout says it uses, as the side's 🚪 rows (``{label, href}``: ``📜 name`` and the OSS's GitHub
-    page): each repository ``vendor.lock.json`` (``vendor-lock/1``) pins (``repository`` itself left out), then the direct npm packages
-    ``package-lock.json`` locks, at the GitHub repository their ``package.json`` names (``node_modules``' copy, else the npm registry's
-    for the locked version; its npm page when neither says). One row per repository, 32 at most; none without those files. The
-    guide's 🚪 (``guide_site``) lists them, so a lock that changes changes the guide on its next build."""
+    """📜 The OSS a repository's checkout says it uses, as the side's 🚪 rows (``{label, href}``: ``📜 name`` and where the OSS is
+    developed): each repository ``vendor.lock.json`` (``vendor-lock/1``) pins (``repository`` itself left out), then the direct npm
+    packages ``package-lock.json`` locks, at the source their ``package.json`` names (``node_modules``' copy, else the npm registry's
+    for the locked version): its ``repository`` on GitHub, GitLab, Bitbucket or any git host, else its ``homepage``. A package that
+    names neither is left out rather than guessed. One row per source, 32 at most; none without those files. The guide's 🚪
+    (``guide_site``) lists them, so a lock that changes changes the guide on its next build."""
     root, rows = Path(root), {}
+    hosts = {"github": "github.com", "gitlab": "gitlab.com", "bitbucket": "bitbucket.org"}
 
     def read(name):
         try:
@@ -3897,19 +3899,28 @@ def repository_oss(root: Any = ".", repository: str | None = None) -> list[dict[
         except (OSError, ValueError):
             return {}
 
-    def github(name, version):                                          # 🐙 owner/repo, as the package's own package.json says it
-        said = read(f"node_modules/{name}/package.json").get("repository")
-        if said is None:
+    def source(name, version):                                          # 🐙 (label, page) where the package says it is developed
+        said = read(f"node_modules/{name}/package.json")
+        if not (said.get("repository") or said.get("homepage")):
             try:
                 request = urllib.request.Request(f"https://registry.npmjs.org/{name.replace('/', '%2F')}/{version}",
                                                  headers={"User-Agent": "PySaiyanWeBoo/1.0 (guide OSS)"})
                 with urllib.request.urlopen(request, timeout=5) as response:
-                    said = json.loads(response.read(1 << 20)).get("repository")
+                    said = json.loads(response.read(1 << 20))
             except (OSError, ValueError):
-                said = None
-        found = re.search(r"(?:github\.com[/:]|^github:|^)([\w.-]+/[\w.-]+?)(?:\.git)?(?:[/#]|$)",
-                          str(said.get("url", "") if isinstance(said, dict) else said or ""))
-        return found[1] if found else None
+                said = {}
+        place = said.get("repository")
+        place = str(place.get("url", "") if isinstance(place, dict) else place or "").strip()
+        found = (re.fullmatch(r"(?:(github|gitlab|bitbucket):)?([\w.-]+/[\w.-]+?)(?:\.git)?", place)
+                 or re.fullmatch(r"(?:git\+)?(?:https?|git|ssh)://(?:[^@/]+@)?([\w.-]+)(?::\d+)?/([^#?]+?)(?:\.git)?/?(?:[#?].*)?", place)
+                 or re.fullmatch(r"(?:[\w.-]+@)?([\w.-]+):([^#?/][^#?]*?)(?:\.git)?", place))
+        if found:
+            host, path = hosts.get(found[1] or "github", found[1]), found[2]
+            return path.rstrip("/").rpartition("/")[2], f"https://{host}/{path.rstrip('/')}"
+        homepage = said.get("homepage")
+        if isinstance(homepage, str) and homepage.startswith(("https://", "http://")):
+            return name, homepage.partition("#")[0].rstrip("/")
+        return None
 
     def row(name, href):
         rows.setdefault(href, {"label": f"📜 {name}"[:40], "href": href})
@@ -3921,10 +3932,9 @@ def repository_oss(root: Any = ".", repository: str | None = None) -> list[dict[
     top = packages.get("", {}) if isinstance(packages, dict) else {}
     for name in sorted({**top.get("dependencies", {}), **top.get("devDependencies", {})}):
         version = packages.get(f"node_modules/{name}", {}).get("version")
-        if version:
-            place = github(name, version)
-            row(place.rpartition("/")[2] if place else name,
-                f"https://github.com/{place}" if place else f"https://www.npmjs.com/package/{name}/v/{version}")
+        found = version and source(name, version)
+        if found:
+            row(*found)
     return list(rows.values())[:32]
 
 

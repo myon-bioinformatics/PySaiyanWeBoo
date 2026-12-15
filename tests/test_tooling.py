@@ -1062,10 +1062,11 @@ def test_documented_stdlib_unittest_recipes_still_run(name):
     assert done.returncode == 0 and ran and int(ran.group(1)) > 0, done.stderr[-2000:]
 
 
-def test_the_guide_door_lists_the_oss_its_repository_pins(tmp_path):
+def test_the_guide_door_lists_the_oss_its_repository_pins(tmp_path, monkeypatch):
     """📜 repository_oss: each repository vendor.lock.json pins (the guide's own left out), then the direct npm packages
-    package-lock.json locks, each a row of its name and its GitHub page (an npm package's, as its package.json says), once per
-    repository; guide_site puts them in the side's 🚪 after the page's own links. No locks: no rows."""
+    package-lock.json locks, each a row of its name and where it is developed (an npm package's repository on any git host, else
+    its homepage, as its package.json says; one that says neither is left out), once per source; guide_site puts them in the
+    side's 🚪 after the page's own links. No locks: no rows."""
     assert pysaiyanweboo.repository_oss(tmp_path) == []
     def pin(repo, source, destination, commit="a" * 40):
         return {"repository": repo, "ref": "main", "commit": commit, "source": source, "destination": destination}
@@ -1075,19 +1076,29 @@ def test_the_guide_door_lists_the_oss_its_repository_pins(tmp_path):
         pin("o/xprobe", "xprobe.py", "vendor/xprobe-next.py", "b" * 40), pin("o/Seq", "LICENSE", "vendor/gpl-LICENSE"),
         pin("o/Self", "x.py", "vendor/x.py")]}), encoding="utf-8")
     (tmp_path / "package-lock.json").write_text(json.dumps({"packages": {
-        "": {"devDependencies": {"marked": "^1", "@scope/tool": "^2"}, "dependencies": {"exceljs": "^4"}},
+        "": {"devDependencies": {"marked": "^1", "@scope/tool": "^2", "lab": "^1", "home": "^1", "lost": "^1"},
+             "dependencies": {"exceljs": "^4"}},
         "node_modules/marked": {"version": "1.2.3"}, "node_modules/exceljs": {"version": "4.4.0"},
-        "node_modules/@scope/tool": {"version": "2.0.0"}, "node_modules/inner": {"version": "9.9.9"}}}), encoding="utf-8")
-    for name, said in (("marked", {"type": "git", "url": "git+https://github.com/markedjs/marked.git"}),
-                       ("exceljs", "git+ssh://git@github.com/exceljs/exceljs.git"), ("@scope/tool", "github:acme/tool")):
+        "node_modules/@scope/tool": {"version": "2.0.0"}, "node_modules/inner": {"version": "9.9.9"},
+        **{f"node_modules/{name}": {"version": "1.0.0"} for name in ("lab", "home", "lost")}}}), encoding="utf-8")
+    for name, said in (("marked", {"repository": {"type": "git", "url": "git+https://github.com/markedjs/marked.git"}}),
+                       ("exceljs", {"repository": "git+ssh://git@github.com/exceljs/exceljs.git"}),
+                       ("@scope/tool", {"repository": "github:acme/tool"}), ("lab", {"repository": "gitlab:team/lab-kit"}),
+                       ("home", {"homepage": "https://home.example/#readme"}), ("lost", {})):
         (tmp_path / "node_modules" / name).mkdir(parents=True)
-        (tmp_path / "node_modules" / name / "package.json").write_text(json.dumps({"repository": said}), encoding="utf-8")
+        (tmp_path / "node_modules" / name / "package.json").write_text(json.dumps(said), encoding="utf-8")
+
+    def offline(*args, **kwargs):                                      # 🔌 "lost" names nothing, and the registry is out of reach
+        raise OSError("offline")
+    monkeypatch.setattr(pysaiyanweboo.urllib.request, "urlopen", offline)
     rows = pysaiyanweboo.repository_oss(tmp_path, "o/Self")
     assert rows == [{"label": "📜 xprobe", "href": "https://github.com/o/xprobe"},      # 📜 two pinned commits: one repository
                     {"label": "📜 Seq", "href": "https://github.com/o/Seq"},
                     {"label": "📜 tool", "href": "https://github.com/acme/tool"},
                     {"label": "📜 exceljs", "href": "https://github.com/exceljs/exceljs"},
-                    {"label": "📜 marked", "href": "https://github.com/markedjs/marked"}]
+                    {"label": "📜 home", "href": "https://home.example"},                  # 🏠 no repository: its homepage
+                    {"label": "📜 lab-kit", "href": "https://gitlab.com/team/lab-kit"},   # 🦊 any git host
+                    {"label": "📜 marked", "href": "https://github.com/markedjs/marked"}]   # 🔍 "lost" says nothing: left out
     (tmp_path / "page.json").write_text(json.dumps({"schema": "pswb-page/1", "title": "🧪 Demo", "blocks": [{"type": "text", "text": "x"}]}), encoding="utf-8")
     pysaiyanweboo.guide_site(tmp_path / "page.json", tmp_path / "site", repository="o/Self", root=tmp_path, features=["-"])
     page = (tmp_path / "site/index.html").read_text(encoding="utf-8")
