@@ -625,6 +625,118 @@ print("native and TOON delegate to ascii_artist")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "native and TOON delegate to ascii_artist")
 
+    def test_real_link_chain_keeps_every_observation_in_gif_html_and_terminal(self):
+        code = _IMPORTS + r'''
+import base64, copy, math, re
+sys.path[:0] = [str(staged / name) for name in ("FluidFullSpeedSimulation", "PythDRagoras")]
+from fluidlib import link_chain
+from pythlib import conditions
+assert Path(link_chain.__file__).resolve() == staged / "FluidFullSpeedSimulation/fluidlib/link_chain.py"
+assert Path(conditions.__file__).resolve() == staged / "PythDRagoras/pythlib/conditions.py"
+case = json.loads((root / "tests/fixtures/link_chain.json").read_text())
+result = link_chain.simulate_link_chain(**case)
+frames = result["frames"]
+args = dict(frames=frames, title="連結物体 🐍", width=160, height=120, delay_cs=11, color="#38bdf8",
+            axes={axis: {"type": "continuous", "unit": "cm", "label": label}
+                  for axis, label in (("x", "横 & 奥"), ("y", "高さ"))})
+native = json.dumps({"kind": "gif-chain", "args": args}, ensure_ascii=False)
+named = toon.dumps({"gif-chain": args})
+options = dict(markdown=md, toon=toon, ascii_artist=aa, dragowing=dw)
+assert dw.FIGURE_KINDS["gif-chain"] is dw.gif_chain_figure
+spec = dw.figure_fence_spec(native)
+gif = spec["layout"]["meta"]["gif"]
+expected_nodes = [frame["nodes"] for frame in frames]
+expected_steps = [frame["step"] for frame in frames]
+turns, errors = [], []
+for points in expected_nodes:
+    segments = [(x2-x1, y2-y1) for (x1,y1),(x2,y2) in zip(points, points[1:])]
+    errors.extend(abs(math.hypot(*v) - case["link_length"]) for v in segments)
+    angles = [math.atan2(y, x) for x, y in segments]
+    turns.extend(abs(math.degrees(math.remainder(b-a, math.tau))) for a,b in zip(angles, angles[1:]))
+facts = {"steps": gif["steps"], "nodes": gif["frames"], "heads": [p[0] for p in gif["frames"]],
+         "max_length_error": max(errors), "max_bend": max(turns),
+         "hold1": gif["frames"][1], "hold2": gif["frames"][4],
+         "delay": gif["delay_cs"], "axes": spec["layout"]["meta"]["axes"] == args["axes"]}
+checks = {
+    "step_order": {"col":"steps","op":"sequence_equals","value":expected_steps},
+    "all_coordinates": {"col":"nodes","op":"sequence_equals","value":expected_nodes},
+    "head_path": {"col":"heads","op":"sequence_equals","value":case["head_path"]},
+    "length": {"col":"max_length_error","op":"<=","value":1e-12},
+    "bend": {"col":"max_bend","op":"<=","value":case["max_bend_deg"] + 1e-9},
+    "hold1": {"col":"hold1","op":"sequence_equals","value":expected_nodes[2]},
+    "hold2": {"col":"hold2","op":"sequence_equals","value":expected_nodes[5]},
+    "interval": {"col":"delay","op":"==","value":11},
+    "units": {"col":"axes","op":"==","value":True},
+}
+verdict = conditions.compare_conditions(facts, checks)
+assert all(v is True for v in verdict.values()), verdict
+assert conditions.compare_conditions(dict(facts, steps=gif["steps"][:-1]), checks)["step_order"] is False
+assert conditions.compare_conditions(dict(facts, nodes=gif["frames"][:1]), checks)["all_coordinates"] is False
+assert conditions.compare_conditions(dict(facts, nodes=list(reversed(gif["frames"]))), checks)["all_coordinates"] is False
+
+# Chain GIF carries the existing fence record in the leading standard comment.
+raw = dw.figure_gif(spec)
+assert raw.startswith(b"GIF89a")
+offset = 13 + 3 * (2 << (raw[10] & 7))
+assert raw[offset:offset+2] == b"\x21\xfe"
+offset += 2
+comment = bytearray()
+while raw[offset]:
+    size = raw[offset]
+    comment.extend(raw[offset+1:offset+1+size])
+    offset += 1 + size
+restored = json.loads(comment)
+assert restored == {"kind": "gif-chain", "args": args}
+assert dw.figure_gif(dw.figure_fence_spec(json.dumps(restored))) == raw
+assert raw.count(b"\x21\xf9\x04\x04\x0b\0\0\0") == len(frames)
+
+html_callbacks = market.fence_renderers(**options)
+for fragment in (html_callbacks["dragowing-figure"](native), html_callbacks["toon"](named)):
+    assert base64.b64decode(re.search(r'base64,([^"]+)', fragment)[1], validate=True) == raw
+    assert "横 &amp; 奥 (cm)" in fragment and "高さ (cm)" in fragment
+    assert re.findall(r"step (\d+) · (\d+) ms", fragment) == [(str(i), str(i*110)) for i in expected_steps]
+    observed = re.findall(r"<span>#(\d+)　([^,]+), ([^<]+)</span>", fragment)
+    assert observed == [(str(n), str(x), str(y)) for points in expected_nodes for n,(x,y) in enumerate(points)]
+
+sources = (md.code_block(native, "dragowing-figure"), md.code_block(named, "toon"))
+for color in (False, True):
+    for width in (24, 40, 80):
+        for source in sources:
+            terminal = market.render_terminal(source, **options, color=color, width=width)
+            assert all(aa.display_width(line) <= width for line in terminal.splitlines()), terminal
+            assert "横 & 奥 (cm)" in terminal and "高さ (cm)" in terminal and "再生間隔 110 ms" in terminal
+            assert re.findall(r"step (\d+) · (\d+) ms", terminal) == [(str(i), str(i*110)) for i in expected_steps]
+            chunks = re.split(r"step \d+ · \d+ ms\n", terminal)[1:]
+            for chunk, points in zip(chunks, expected_nodes, strict=True):
+                # At narrow widths DRAgoWing displays vertical rows, otherwise ascii_artist draws the table.
+                rows = re.findall(r"#(\d+)\n[xX]:\s*([^\n]+)\n[yY]:\s*([^\n]+)", chunk)
+                if not rows:
+                    rows = re.findall(r"#(\d+)\s*│\s*([^│]+?)\s*│\s*([^│]+?)\s*│", chunk)
+                assert [(n, x.strip(), y.strip()) for n,x,y in rows] == [
+                    (str(n), str(x), str(y)) for n,(x,y) in enumerate(points)], chunk
+# Corrupt a middle frame only; both registered paths must reject it before rasterizing.
+broken = copy.deepcopy(args)
+broken["frames"][2]["nodes"].pop()
+for color in (False, True):
+    callbacks = market.terminal_fence_renderers(**options, color=color)
+    for callback, payload in ((callbacks["dragowing-figure"], json.dumps({"kind":"gif-chain","args":broken})),
+                              (callbacks["toon"], toon.dumps({"gif-chain":broken})),
+                              (html_callbacks["dragowing-figure"], json.dumps({"kind":"gif-chain","args":broken})),
+                              (html_callbacks["toon"], toon.dumps({"gif-chain":broken}))):
+        try:
+            callback(payload)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("damaged middle frame was rendered")
+print("FFSS link-chain round trip")
+'''
+        compile(code, "<render-market-link-chain>", "exec")
+        result = cli_args.run_cli("-c", code, str(ROOT), str(Path(SOURCES).resolve()),
+                                  python_options=("-I", "-S"), cwd=ROOT, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "FFSS link-chain round trip")
+
     def test_strict_syntax_schemas_and_text_escaping(self):
         code = _IMPORTS + r'''
 options = dict(markdown=md, toon=toon, ascii_artist=aa, dragowing=dw)

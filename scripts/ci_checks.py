@@ -33,8 +33,8 @@ def _run(argv: list[str], *, cwd: Path | None = None, env: dict[str, str] | None
 # The scroll owns reusable renderer/provider source definitions. The host
 # owns the fixture-only sources used by its integration tests.
 RENDER_SOURCE_DEFINITION = (
-    "myon-bioinformatics/MAKIMONO", "5f0e0f89476731e52a40a362232bbe8e42e2b87e",
-    "makimonolib/render_sources.json", "ea0c977129d4265bd5d6a0f1b4d9f0680293a199",
+    "myon-bioinformatics/MAKIMONO", "e98bd1665dcb4388e1743b2f7ee0f45acc766938",
+    "makimonolib/render_sources.json", "24a52c5f712bcfb0e209d1ed5304878246f7733b",
 )
 
 RENDER_MARKET_FIXTURE_PINS = (
@@ -47,7 +47,8 @@ RENDER_MARKET_FIXTURE_PINS = (
     ("yourself", "1c0f13fb0baa95310c41042b1d4f86b1a8f3e0ea", "yourself.py", "3ed0e38494cbb72dd6e23cdbb520b4254239d6b5"),
     ("PythDRagoras", "b09e47688f9b2678835dfd485ef065e7cd071e14", "pythdragoras.py", "dc7427cdf7769c8a67a5de8a19deec5ece16bd87"),
     ("PythDRagoras", "b09e47688f9b2678835dfd485ef065e7cd071e14", "pythlib/matrix_factors.py", "b558ba373f8de8714740793291346ee7315c04ed"),
-    ("PythDRagoras", "72361debd8b4aec0e96ea4b264643f4706331f14", "pythlib/conditions.py", "249e484e98e87ac7de94bbff42d4a4549da5d1fb"),
+    ("PythDRagoras", "8b4e349a0110eca1fcb369753117948fb81ebb7d", "pythlib/conditions.py", "56dbfdf73b135def21d80225d54bb56d706d03f9"),
+    ("FluidFullSpeedSimulation", "5609cca8df9bd3fac43555bc4770fbb115174c2e", "fluidlib/link_chain.py", "a78182aee2a402eac7ac9dff768c76dc700afb6d"),
     ("TalkCompress", "7fabad65dbb48125515a92a2984b948e518c4245", "RulePeerCodec/numeric_rows.py", "f6bc58a01599d2d3887644ee6f2f4b408fd291da"),
     ("CaChereCyCle", "fef40f5bdf613baa831e4c1ffb421be01b43f51e", "cacherecycle.py", "8ae404d3ec14010fc00237f0b47cf1f383b079d8"),
     ("TopOntoLogy", "3f4e4573f5bda9b71d634d4ea5aa8613477cf656", "topontology.py", "c52fc025857740113bfa7cad45a0c6d7c79521ec"),
@@ -300,7 +301,8 @@ def platform_tests():
                 "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py"
             )
             pins = tuple(row for row in render_market_pins(provider)
-                         if row[0] in {"markdown", "ascii_artist", "DRAgoWing", "toon-format/toon-python"})
+                         if row[0] in {"markdown", "ascii_artist", "DRAgoWing", "toon-format/toon-python",
+                                       "FluidFullSpeedSimulation"})
             if any(sum(row[0] == name for row in pins) != 1
                    for name in ("markdown", "ascii_artist")) or not any(
                 row[0] == "toon-format/toon-python" for row in pins
