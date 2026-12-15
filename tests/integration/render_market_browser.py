@@ -278,6 +278,111 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
         evidence.parent.mkdir(parents=True, exist_ok=True)
         evidence.write_text(json.dumps(receipts, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
+    def test_real_link_chain_gif_frames_and_native_readings(self):
+        import base64
+        import hashlib
+        staged = Path(os.environ["RENDER_MARKET_SOURCE_ROOT"]).resolve()
+        ff = cli_args.load_vendored("render_market_browser_link_chain",
+                                    staged / "FluidFullSpeedSimulation/fluidlib/link_chain.py")
+        dw = cli_args.load_vendored("render_market_browser_dragowing", staged / "DRAgoWing/dragowing.py")
+        md = _markdown()
+        sys.path.insert(0, str(staged / "toon-format/toon-python/src"))
+        import toon_format
+        case = json.loads((Path(__file__).resolve().parents[1] / "fixtures/link_chain.json").read_text())
+        frames = ff.simulate_link_chain(**case)["frames"]
+        args = dict(frames=frames, title="連結物体 🐍", width=160, height=120, delay_cs=11, color="#38bdf8",
+                    axes={axis: {"type": "continuous", "unit": "cm", "label": label}
+                          for axis, label in (("x", "横 & 奥"), ("y", "高さ"))})
+        raw = dw.figure_gif(dw.gif_chain_figure(**args))
+        sources = (dw.figure_markdown("gif-chain", **args),
+                   md.code_block(toon_format.dumps({"gif-chain": args}), "toon"))
+        # Independent screen-space oracle: a single scale fits the full
+        # physical bounding rectangle into the established 20px margin.
+        points = [pt for frame in frames for pt in frame["nodes"]]
+        xs, ys = zip(*points)
+        scale = min(120 / (max(xs)-min(xs)), 80 / (max(ys)-min(ys)))
+        cx, cy = (min(xs)+max(xs))/2, (min(ys)+max(ys))/2
+        probes = [[[round(80+(x-cx)*scale), round(60-(y-cy)*scale)]
+                   for x,y in frame["nodes"]] for frame in frames]
+        origin = "https://link-chain-gif.invalid/"
+        selector = "main figure.dragowing-figure img"
+        evidence = Path("build/platform/link-chain-gif-evidence.json")
+        evidence.unlink(missing_ok=True)
+        receipts = []
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            try:
+                for theme, width, (transport, source) in (
+                    (theme, width, item) for theme in ("github-like", "terminal")
+                    for width in (320, 1280) for item in zip(("json", "toon"), sources)
+                ):
+                    with self.subTest(theme=theme, width=width, transport=transport):
+                        page = browser.new_page(viewport={"width":width, "height":900})
+                        try:
+                            document = market.render_document(source, markdown=md, dragowing=dw,
+                                                              toon=toon_format, theme=theme)
+                            page.route(origin, lambda route: route.fulfill(
+                                content_type="text/html; charset=utf-8", body=document))
+                            page.goto(origin)
+                            image = page.locator(selector)
+                            image.evaluate("e => e.decode()")
+                            self.assertEqual(image.evaluate("e => [e.naturalWidth,e.naturalHeight]"), [160,120])
+                            self.assertEqual(base64.b64decode(image.get_attribute("src").split(",",1)[1],
+                                                             validate=True), raw)
+                            receipt = layout_checkpoint(page, [selector], targets=[], duration_ms=100)
+                            self.assertTrue(receipt["ok"], receipt)
+                            observed = image.evaluate("""async (e, probes) => {
+                              const data = Uint8Array.from(atob(e.src.split(',')[1]), c => c.charCodeAt(0));
+                              const decoder = new ImageDecoder({data, type:'image/gif'});
+                              try {
+                                await decoder.tracks.ready;
+                                const canvas = document.createElement('canvas');
+                                canvas.width = e.naturalWidth; canvas.height = e.naturalHeight;
+                                const ctx = canvas.getContext('2d', {willReadFrequently:true});
+                                const out = [];
+                                for (let i=0;i<decoder.tracks.selectedTrack.frameCount;i++) {
+                                  const {image} = await decoder.decode({frameIndex:i});
+                                  try {
+                                    ctx.drawImage(image,0,0);
+                                    out.push({duration:image.duration, pixels:probes[i].map(([x,y]) =>
+                                      Array.from(ctx.getImageData(x,y,1,1).data))});
+                                  } finally { image.close(); }
+                                }
+                                return out;
+                              } finally { decoder.close(); }
+                            }""", probes)
+                            self.assertEqual(observed, [
+                                {"duration":110000, "pixels":[[255,255,255,255],
+                                    *([[56,189,248,255]]*(len(frame["nodes"])-1))]} for frame in frames])
+                            self.assertEqual(sum(f["duration"] for f in observed), 660000)
+                            read = page.locator("main .dw-read")
+                            page.locator("main details summary").click()
+                            self.assertEqual(read.locator("li b").all_text_contents(),
+                                             [f"step {f['step']} · {i*110} ms" for i,f in enumerate(frames)])
+                            self.assertEqual(read.locator("li span").all_text_contents(),
+                                             [f"#{n}　{x}, {y}" for f in frames
+                                              for n,(x,y) in enumerate(f["nodes"])])
+                            caption = page.locator("main figcaption").inner_text()
+                            self.assertIn("横 & 奥 (cm)", caption)
+                            self.assertIn("高さ (cm)", caption)
+                            scroll = horizontal_scroll_checkpoint(read, require_scroll=True)
+                            self.assertTrue(scroll["ok"], scroll)
+                            with temporary_style(read, {"opacity":"0"}):
+                                hidden = horizontal_scroll_checkpoint(read, require_scroll=True)
+                                self.assertFalse(hidden["ok"], hidden)
+                                self.assertIn("invisible", hidden["failed"])
+                            self.assertTrue(horizontal_scroll_checkpoint(read, require_scroll=True)["ok"])
+                            receipts.append({"transport":transport, "theme":theme, "width":width,
+                                             "sha256":hashlib.sha256(raw).hexdigest(), "frames":observed,
+                                             "layout":receipt, "scroll":scroll, "negative":hidden})
+                        finally:
+                            page.close()
+            finally:
+                browser.close()
+        self.assertEqual(len(receipts), 8)
+        evidence.parent.mkdir(parents=True, exist_ok=True)
+        evidence.write_text(json.dumps(receipts, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
     def test_comparison_card_native_chart_and_metrics(self):
         """Keep the existing static chart and stats inside a responsive card."""
         staged = Path(os.environ["RENDER_MARKET_SOURCE_ROOT"])
