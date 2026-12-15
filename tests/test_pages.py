@@ -345,6 +345,18 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
         self.assertLess(side.index('data-menu="door"'), side.index('data-menu="help"'))
         plain = ui.add_back_nav(ui.page_document({"schema": "pswb-page/1", "title": "T", "blocks": [{"type": "text", "text": "x"}]}), "myon-bioinformatics/xprobe", chrome=True)
         self.assertNotIn('data-menu="door"', plain)
+        oss = [{"label": "📜 temml (MIT)", "href": "https://www.npmjs.com/package/temml/v/0.14.0"},          # 📜 a site's OSS (MAKIMONO's oss())
+               {"label": "📜 again", "href": "https://temml.org/"}]                                       # a door the page has keeps its own name
+        site = ui.add_site_chrome(ui.page_document(spec), [{"label": "🏠 Aoi", "href": "https://myon-bioinformatics.github.io/Aoi/"}], site={"doors": oss})
+        door = re.search(r'data-menu="door">.*?<div class="ui-world-panel">(.*?)</div></details>', site[site.index('<div class="ui-world-side">'):])
+        self.assertEqual(re.findall(r'<a href="([^"]*)">([^<]*)</a>', door[1]), [
+            ("https://doi.org/10.1000/xyz", "📄 論文"), ("https://temml.org/", "🧮 Temml"), ("https://github.com/myon-bioinformatics/xprobe", "🐙 GitHub"),
+            ("https://www.npmjs.com/package/temml/v/0.14.0", "📜 temml (MIT)")])
+        only = ui.add_site_chrome(ui.page_document({"schema": "pswb-page/1", "title": "T", "blocks": [{"type": "text", "text": "x"}]}),
+                                  [{"label": "🏠 Aoi", "href": "/"}], site={"doors": oss[:1]})
+        self.assertIn('href="https://www.npmjs.com/package/temml/v/0.14.0">📜 temml (MIT)</a>', only)        # a page that cites nothing still shows its OSS
+        with self.assertRaises(ValueError):
+            ui.add_site_chrome(ui.page_document(spec), [{"label": "🏠 Aoi", "href": "/"}], site={"doors": [{"label": "x", "key": "y"}]})
         rows = ui.chrome_html({"home": "/", "doors": [{"label": "📄 a", "href": "https://doi.org/1"}]})
         self.assertIn('<a class="ui-world-home" href="/"', rows)                                         # one place: 🏠 is a link, as it was
         self.assertIn('data-menu="door"', rows)
