@@ -3341,12 +3341,13 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     board's lines after the page's own; default the links), ``words`` (its names in 🌐's languages), ``door`` (🚪's pages, each
     ``{emoji, label, href}``; without it the foot has no 🚪, since the links are already the header's), ``here`` (with ``door``: the href, among them, of the page itself,
     which 🚪 then shows as the current one — a site of several pages says it on each) and ``foot`` (links after the pull-down, as
-    ``door_html``'s), and ``spell`` (the site’s explicit recovery scope and storage keys, see ``chrome_validate``)."""
+    ``door_html``'s), ``doors`` (more rows for the side's 🚪 after the page's own outside links, each ``{label, href}``: 📜 the OSS
+    its modules are built from, as MAKIMONO's ``oss()`` lists them), and ``spell`` (the site’s explicit recovery scope and storage keys, see ``chrome_validate``)."""
     if '<div class="ui-door-foot">' in page:
         return page
     site = {} if site is None else site
-    if not isinstance(site, dict) or set(site) - {"home", "tools", "items", "words", "door", "here", "foot", "spell", "page_formats", "artifact_spell"} or ("here" in site and "door" not in site):
-        raise ValueError("site has home, tools, items, words, door (and here, one of its hrefs) foot, spell, page_formats and artifact_spell")
+    if not isinstance(site, dict) or set(site) - {"home", "tools", "items", "words", "door", "doors", "here", "foot", "spell", "page_formats", "artifact_spell"} or ("here" in site and "door" not in site):
+        raise ValueError("site has home, tools, items, words, door (and here, one of its hrefs), doors, foot, spell, page_formats and artifact_spell")
     least = 0 if "door" in site else 1
     if not isinstance(links, list) or not least <= len(links) <= 8 or any(not isinstance(l, dict) or set(l) != {"label", "href"} for l in links):
         raise ValueError(f"links lists {least} to 8 {{label, href}}")
@@ -3366,7 +3367,11 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     own = {urlsplit(h).netloc for h in tops if h.startswith(("http://", "https://"))}
     known = {*tops, *(href for _, _, href in places)}
     doors = [{"label": f'{d["emoji"]} {d["label"]}', "href": d["href"]} for d in page_doors(page)
-             if d["href"].startswith(("http://", "https://")) and d["href"] not in known and urlsplit(d["href"]).netloc not in own][:32]
+             if d["href"].startswith(("http://", "https://")) and d["href"] not in known and urlsplit(d["href"]).netloc not in own]
+    for d in site.get("doors", []):                                        # 📜 then the OSS the site names, each once
+        if isinstance(d, dict) and d.get("href") not in known and all(d.get("href") != e["href"] for e in doors):
+            doors.append(d)
+    doors = doors[:32]
     spec = {"lang": lang, **({"home": home} if home else {}), **({"doors": doors} if doors else {}),
             "tools": {**{mark: {"label": words, "href": href} for mark, words, href in places[1:]}, **site.get("tools", {})},
             "words": site.get("words", {}), "spell": site.get("spell"), **{k: site[k] for k in ("page_formats", "artifact_spell") if k in site}, "board": {"title": title, "items": (lines + list(items))[:12]}}
