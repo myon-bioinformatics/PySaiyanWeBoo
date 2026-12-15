@@ -664,6 +664,24 @@ video encoder, scheduler, live editor, or replacement for the existing UTC
 appointment timeline. Music/video hosts can later feed their actual player
 position into the same contract. The sample and DOM checks are synthetic.
 
+### Reading simultaneous clips
+
+Use the same `tracks` and `duration_us` with
+`ui.media_timeline_at(tracks, duration_us=1_000_000, position_us=500_000)`.
+The result maps each active track ID to its clip ID. A clip is active on
+`[start_us, start_us + duration_us)`. Gaps and the final endpoint select nothing.
+Split a wraparound clip at the cycle boundary. The caller chooses whether to loop.
+A foot contact, subtitle or job can occupy a lane just like a note or frame.
+
+The existing browser `createMediaTimeline(host).position(us)` returns the same
+mapping after `render` and sets `aria-current="time"` on the selected clips.
+The host supplies one sample from its player or scrubber to update all views.
+As before, overshoot clamps to the end and `null` resets the cursor to zero.
+A stopped cursor selects nothing, whereas an explicit zero selects the first
+sample. Static Markdown uses the TOON `blocks` list with `type: media-timeline`.
+Terminal output lists all intervals in microseconds and marks the current ones
+with an asterisk. The source retains the exact timing and labels.
+
 ## Numeric array composition and approximation
 
 The existing RenderMarket CI integration now generates one grid and uses its actual matrix for ASCII/cells, heatmap and the optional 3D height graph. The existing dual-runtime regression exercises merged PythDRagoras #109, TalkCompress #258 and CCCC #47 using exact commit and blob checks in ci.yml. It preserves the exact source figure and numeric packet, stores the optional SVD factor record separately, validates the measured reconstruction error and rejects a corrupt cache and an over-budget approximation. It renders restored arrays through the original producers; no new solver, codec, cache, HTML parser, public page or workflow. This is a 3D coordinate spec/HTML host contract, not browser-rendered voxel evidence. The numerical packet encodes binary64, not arbitrary JSON types; shape and display metadata remain in the original figure.

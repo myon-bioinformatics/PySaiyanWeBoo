@@ -2735,6 +2735,17 @@ def media_timeline_spec(tracks: Any, *, duration_us: int) -> dict:
     return {"duration_us": total, "tracks": rows}
 
 
+def _media_active(spec, position_us):
+    at = _bounded_int(position_us, "position_us", 0, spec["duration_us"])
+    return {row["id"]: clip["id"] for row in spec["tracks"] for clip in row["clips"]
+            if clip["start_us"] <= at < clip["start_us"] + clip["duration_us"]}
+
+
+def media_timeline_at(tracks: Any, *, duration_us: int, position_us: int) -> dict[str, str]:
+    """Active track ID → clip ID at one supplied time. Gaps and the exclusive end are empty."""
+    return _media_active(media_timeline_spec(tracks, duration_us=duration_us), position_us)
+
+
 def media_audio_track(notes: Any, *, id: str = "audio", label: str = "音符") -> dict:
     """Project a caller-supplied integer-microsecond score; retain exact note timing."""
     if not isinstance(notes, list) or len(notes) > MEDIA_MAX_CLIPS:
@@ -2776,6 +2787,7 @@ _MEDIA_TIMELINE_CSS = (
     ".ui-media-lane{position:relative;min-width:0;height:2rem;margin:0;padding:0;list-style:none;background:var(--ui-panel);border:1px solid var(--ui-border)}"
     ".ui-media-clip{position:absolute;inset-block:.15rem;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;"
     "border:1px solid var(--ui-accent);background:var(--ui-panel);color:var(--ui-fg);border-radius:.25rem;box-sizing:border-box}"
+    ".ui-media-clip[aria-current=time]{box-shadow:inset 0 -3px var(--ui-accent);font-weight:700}"
     ".ui-media-lane::after{content:'';position:absolute;inset-block:0;left:var(--ui-media-position);border-left:2px solid var(--ui-danger);pointer-events:none}"
     ".ui-media-axis{display:flex;justify-content:space-between;gap:1rem;margin-left:7.5rem;font-size:.8em;color:var(--ui-muted)}"
     "@media(max-width:600px){.ui-media-track{grid-template-columns:minmax(0,4.5rem) minmax(0,1fr)}.ui-media-axis{margin-left:5rem}}"
@@ -2791,14 +2803,14 @@ def media_timeline_html(tracks: Any, *, duration_us: int, position_us: int = 0,
     """Static track/clip view; the caller owns the observed playback position."""
     spec = media_timeline_spec(tracks, duration_us=duration_us)
     total = spec["duration_us"]
-    position = _bounded_int(position_us, "position_us", 0, total)
+    active = _media_active(spec, position_us)
     title = escape(_spec_text(label, "timeline label", limit=120, required=True), quote=True)
     def pct(value):
         return f"{value * 100 / total:.12f}%"
     def sec(value):
         return f"{value // 1_000_000}.{value % 1_000_000:06d}".rstrip("0").rstrip(".")
-    parts = [f'<figure class="ui-media-timeline" data-ui-media-timeline data-duration-us="{total}" data-position-us="{position}"'
-             f' style="--ui-media-position:{pct(position)}"><figcaption>{title}</figcaption>',
+    parts = [f'<figure class="ui-media-timeline" data-ui-media-timeline data-duration-us="{total}" data-position-us="{position_us}"'
+             f' style="--ui-media-position:{pct(position_us)}"><figcaption>{title}</figcaption>',
              f'<div class="ui-media-axis"><span>0 s</span><span>{sec(total)} s</span></div>']
     for track in spec["tracks"]:
         name = escape(track["label"], quote=True)
@@ -2808,7 +2820,8 @@ def media_timeline_html(tracks: Any, *, duration_us: int, position_us: int = 0,
             start, length = clip["start_us"], clip["duration_us"]
             text = escape(clip["label"], quote=True)
             description = f"{text}: {sec(start)}–{sec(start + length)} s"
-            parts.append(f'<li class="ui-media-clip" data-clip="{clip["id"]}" data-start-us="{start}" data-duration-us="{length}"'
+            current = ' aria-current="time"' if active.get(track["id"]) == clip["id"] else ""
+            parts.append(f'<li class="ui-media-clip" data-clip="{clip["id"]}" data-start-us="{start}" data-duration-us="{length}"{current}'
                          f' style="left:{pct(start)};width:{pct(length)}" title="{description}" aria-label="{description}">{text}</li>')
         parts.append("</ol></div>")
     parts.append("</figure>")
@@ -3157,9 +3170,31 @@ def page_fence_text(source: str, *, width: int = 80) -> str:
         if kind == "revision":
             return [f"✏️ {block.get('old_label', '旧')}: {block['old']} → {block.get('new_label', '新')}: {block['new']}"]
         if kind == "media-timeline":
-            tracks = block.get("tracks")
-            seconds = block["duration_us"] / 1_000_000
-            return [f"🎞️ {block.get('label', 'タイムライン')}: {len(tracks)} トラック, {seconds:g} 秒"]
+            spec = media_timeline_spec(block["tracks"], duration_us=block["duration_us"])
+            at = block.get("position_us", 0)
+            active = _media_active(spec, at)
+            lines = [block.get("label", "タイムライン"), f'{at} / {spec["duration_us"]} µs', '* 現在  [開始,終了)']
+            for row in spec["tracks"]:
+                lines.append(f'{row["label"]} ({row["id"]})' + ("" if row["clips"] else " —"))
+                for clip in row["clips"]:
+                    start = clip["start_us"]
+                    mark = "*" if active.get(row["id"]) == clip["id"] else " "
+                    lines.append(f'{mark} [{start},{start + clip["duration_us"]}) {clip["label"]} ({clip["id"]})')
+            # A narrow terminal must still retain both IDs and exact intervals.
+            out = []
+            for line in lines:
+                part, used = "", 0
+                for char in line.replace("\n", " ").replace("\t", " "):
+                    if unicodedata.category(char) == "Cc":
+                        char = "\ufffd"
+                    size = cells(char)
+                    if part and used + size > room:
+                        out.append(part)
+                        part, used = "", 0
+                    part += char
+                    used += size
+                out.append(part)
+            return out
         # params
         counts = [(name, len(block.get(key) or ())) for name, key in (
             ("スライダー", "controls"), ("選択", "choices"), ("ボタン", "buttons"), ("指標", "metrics"))]
@@ -28390,9 +28425,29 @@ export function createMediaTimeline(host) {
   const template = host.ownerDocument.createElement("template");
   template.innerHTML = TEMPLATE; // trusted, escaped PSWB-generated HTML; never interpolate caller text here
   const prototype = template.content.firstElementChild;
-  let figure = null, duration = 0;
+  let figure = null, duration = 0, lanes = [];
   const pct = (value, total) => `${value * 100 / total}%`;
   const sec = value => String(value / 1e6);
+  // One external sample for the cursor and all consumers. null means stopped, not t = 0.
+  function position(position_us) {
+    if (!figure) return {};
+    const value = position_us === null ? 0 : Math.min(integer(position_us, 0, Number.MAX_SAFE_INTEGER), duration);
+    figure.dataset.positionUs = String(value);
+    figure.style.setProperty("--ui-media-position", pct(value, duration));
+    const active = [];
+    for (const lane of lanes) {
+      const index = position_us === null ? -1 : lane.track.clips.findIndex(
+        c => c.start_us <= value && value < c.start_us + c.duration_us);
+      const item = lane.items[index];
+      if (lane.current !== item) {
+        lane.current?.removeAttribute("aria-current");
+        item?.setAttribute("aria-current", "time");
+        lane.current = item;
+      }
+      if (item) active.push([lane.track.id, lane.track.clips[index].id]);
+    }
+    return Object.fromEntries(active);
+  }
   return {
     render(tracks, duration_us, {label = "タイムライン"} = {}) {
       const spec = mediaTimelineSpec(tracks, duration_us);
@@ -28402,7 +28457,9 @@ export function createMediaTimeline(host) {
       next.querySelector(".ui-media-axis span:last-child").textContent = `${sec(spec.duration_us)} s`;
       const trackTemplate = next.querySelector(".ui-media-track");
       const clipTemplate = trackTemplate.querySelector(".ui-media-clip").cloneNode(true);
+      clipTemplate.removeAttribute("aria-current");
       trackTemplate.remove();
+      const rows = [];
       for (const track of spec.tracks) {
         const row = trackTemplate.cloneNode(true), lane = row.querySelector(".ui-media-lane");
         row.dataset.track = track.id;
@@ -28421,24 +28478,23 @@ export function createMediaTimeline(host) {
           item.style.width = pct(clip.duration_us, spec.duration_us);
           return item;
         }));
+        rows.push({track, items: Array.from(lane.children)});
         next.append(row);
       }
       host.replaceChildren(next);
       figure = next;
       duration = spec.duration_us;
+      lanes = rows;
+      position(0);
       host.hidden = false;
     },
-    position(position_us) {
-      if (!figure) return;
-      const value = position_us === null ? 0 : Math.min(integer(position_us, 0, Number.MAX_SAFE_INTEGER), duration);
-      figure.dataset.positionUs = String(value);
-      figure.style.setProperty("--ui-media-position", pct(value, duration));
-    },
+    position,
     clear() {
       host.replaceChildren();
       host.hidden = true;
       figure = null;
       duration = 0;
+      lanes = [];
     },
   };
 }
