@@ -3,7 +3,7 @@
 [Issue #331](https://github.com/myon-bioinformatics/PySaiyanWeBoo/issues/331) の追加検証。
 既存の `Local Gradio DOM` の pages suite で、次の2本を実行する。
 本番コードの Worker、Pyodide、Python の計算、Plotly の描画を使い、結果は
-`gradio-dom-evidence` artifact の `pylab/` に保存する。失敗や途中経過も JSON に残す。
+BFCache は `gradio-dom-evidence` の `pylab/`、60 周の検査は別ランナーの `pylab-retention-evidence` の `pylab/retention/` に保存する。失敗や途中経過も JSON に残す。
 
 ## 再実行
 
