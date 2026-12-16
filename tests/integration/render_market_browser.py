@@ -1054,3 +1054,71 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
             finally:
                 browser.close()
         evidence.write_text(json.dumps(cases, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+class RenderMarketPreviewBrowserTests(unittest.TestCase):
+    def test_two_layouts_touch_keyboard_and_spell_round_trip(self):
+        md = _markdown()
+        staged = Path(os.environ["RENDER_MARKET_SOURCE_ROOT"])
+        sys.path.insert(0, str(staged / "toon-format/toon-python/src"))
+        import toon_format
+        dragowing = cli_args.load_vendored("render_market_browser_dragowing", staged / "DRAgoWing/dragowing.py")
+        spec = json.loads((Path(__file__).resolve().parents[1] /
+                           "fixtures/interactive_preview.json").read_text())
+        source = "\n\n".join(md.code_block(toon_format.dumps(
+            {"preview": dict(spec, layout=layout)}), "toon") for layout in ("handheld", "standard"))
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            try:
+                for theme in ui.THEMES:
+                    for width in (320, 1280):
+                        with self.subTest(theme=theme, width=width):
+                            page = browser.new_page(viewport={"width": width, "height": 900},
+                                                    has_touch=width == 320)
+                            errors = []
+                            page.on("pageerror", lambda error: errors.append(str(error)))
+                            try:
+                                page.set_content(market.render_document(source, markdown=md, theme=theme,
+                                                     dragowing=dragowing, toon=toon_format))
+                                first, second = (page.locator(".ui-preview").nth(i) for i in range(2))
+
+                                def current(root):
+                                    return root.locator("[data-frame]:visible").get_attribute("data-frame")
+
+                                def press(locator):
+                                    locator.tap() if width == 320 else locator.click()
+
+                                press(first.locator(".ui-preview-pad [data-action=next]"))
+                                self.assertEqual(current(first), "2")
+                                self.assertEqual(current(second), "1")
+                                first.locator(".ui-preview-pad [data-action=next]").focus()
+                                page.keyboard.press("ArrowLeft")
+                                self.assertEqual(current(first), "1")
+                                first.locator("input[type=range]").focus()
+                                page.keyboard.press("Home")
+                                self.assertEqual(current(first), "0")
+                                first.locator("[data-choice]").select_option("2")
+                                self.assertEqual(current(first), "2")
+                                first.locator("[data-seed]").fill("3")
+                                first.locator("[data-seed]").press("Tab")
+                                self.assertEqual(current(first), "0")
+                                press(first.locator("[data-export]"))
+                                page.wait_for_function("document.querySelector('[data-spell-status]').textContent==='保存済み'")
+                                spell = first.locator("[data-spell]").input_value()
+                                second.locator("[data-spell]").fill(spell)
+                                press(second.locator("[data-import]"))
+                                page.wait_for_function("document.querySelectorAll('[data-spell-status]')[1].textContent==='復元済み'")
+                                self.assertEqual(current(second), "0")
+                                self.assertEqual(second.locator("[data-seed]").input_value(), "3")
+                                self.assertEqual(ui.save_state(spell, 64)["frame"], 0)
+                                second.locator("[data-spell]").fill("壊れた")
+                                press(second.locator("[data-import]"))
+                                page.wait_for_function("document.querySelectorAll('[data-spell-status]')[1].textContent==='復活の呪文が違います'")
+                                self.assertEqual(current(second), "0")
+                                receipt = layout_checkpoint(page, ["#market-preview-1", "#market-preview-2"], duration_ms=100, targets=[])
+                                self.assertTrue(receipt["ok"], receipt)
+                                self.assertFalse(errors, errors)
+                            finally:
+                                page.close()
+            finally:
+                browser.close()

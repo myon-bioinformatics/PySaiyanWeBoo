@@ -37,7 +37,7 @@ class ToonBoundaryTests(unittest.TestCase):
         self.assertEqual(factory.call_args.args, (codec,))
         options = factory.call_args.kwargs
         self.assertEqual(options["text_renderers"], {"blocks": renderers["pswb-blocks"]})
-        self.assertEqual(set(options["value_renderers"]), {"math", "caption", "frame", "montage", "hypothesis"})
+        self.assertEqual(set(options["value_renderers"]), {"math", "caption", "frame", "montage", "hypothesis", "preview"})
         self.assertEqual(options["value_renderers"]["caption"]({"text": "字幕"}),
                          market.caption_html({"text": "字幕"}))
         self.assertEqual(options["value_renderers"]["math"]({"frac": ["x", 2]}),
@@ -807,6 +807,58 @@ print(json.dumps({"rejected": len(invalid), "escaped": 2}))
                                   python_options=("-I", "-S"), cwd=ROOT, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), {"rejected": 31, "escaped": 2})
+
+
+    def test_interactive_preview_delegates_real_stick_pose_figures(self):
+        code = _IMPORTS + r'''
+from copy import deepcopy
+from pswlib.interactive_preview import preview_spec
+spec = json.loads((root / "tests/fixtures/interactive_preview.json").read_text())
+options = dict(markdown=md, toon=toon, dragowing=dw)
+source = md.code_block(toon.dumps({"preview": spec}), "toon")
+assert toon.loads(toon.dumps({"preview": spec}), strict=True) == {"preview": spec}
+page = market.render_document(source, **options)
+tree = bp.HtmlTree(page)
+assert len(tree.css(".ui-preview-screen figure")) == 3
+assert len(tree.css(".ui-preview-screen [data-frame][hidden]")) == 2
+assert len(tree.css("section.ui-preview")) == 1
+assert len(tree.css(".ui-preview-controls input[type=range]")) == 1
+assert len(tree.css(".ui-preview-controls select option")) == 3
+assert page.count("image/svg+xml;base64,") == 3
+for frame in spec["frames"]:
+    record = frame["screen"]
+    actual = dw.figure_fence_html(json.dumps({"kind": "spatial", "args": record["spatial"]}))
+    assert actual in page
+text = market.render_terminal(source, color=False, **options)
+for frame in spec["frames"]:
+    assert frame["label"] in text
+assert "Static projection" in text and "Seed 1" in text
+standard = dict(spec, layout="standard")
+assert preview_spec(spec, dw.FIGURE_KINDS)["identity"] == preview_spec(standard, dw.FIGURE_KINDS)["identity"]
+for field, bad in (("seed", True), ("seed", -1), ("frames", []), ("frames", spec["frames"] * 11),
+                   ("layout", "unknown"), ("revision", ""), ("direction", 1),
+                   ("buttons", [{"action": "eval", "label": "x"}])):
+    try:
+        preview_spec(dict(spec, **{field: bad}), dw.FIGURE_KINDS)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(field)
+damaged = deepcopy(spec)
+damaged["frames"][1]["screen"] = {"spatial": {"elements": [{"type": "line", "points": [[0, 0], ["bad", 1]]}]}}
+try:
+    market.fence_renderers(**options)["toon"](toon.dumps({"preview": damaged}))
+except ValueError:
+    pass
+else:
+    raise AssertionError("invalid geometry was rendered")
+print("preview provider round trip")
+'''
+        compile(code, "<render-market-preview>", "exec")
+        result = cli_args.run_cli("-c", code, str(ROOT), str(Path(SOURCES).resolve()),
+                                  python_options=("-I", "-S"), cwd=ROOT, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "preview provider round trip")
 
 
 if __name__ == "__main__":
