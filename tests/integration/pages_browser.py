@@ -6608,6 +6608,20 @@ class ChromeBrowserTests(unittest.TestCase):
                     page.click('.ui-chrome [data-scroll="bottom"]')                               # ⋯ ⬇️
                     page.wait_for_function('() => scrollY + innerHeight >= document.documentElement.scrollHeight - 1')
                     cam.hold(700)
+                    page.evaluate("""() => new Promise(done => { const f = document.createElement('iframe');   // 🖼️ a preview the page shows
+                        f.setAttribute('sandbox', 'allow-same-origin'); f.style.cssText = 'display:block;width:100%;height:1600px;border:0';
+                        f.srcdoc = '<h2 id="frame-one">枠の一</h2><p style="height:1200px"></p><h3 id="frame-two">枠の二</h3><h4>名なし</h4>';
+                        f.onload = done; document.querySelector('main').append(f); scrollTo(0, 0) })""")
+                    page.click('.ui-chrome [data-menu="spots"] > summary')                     # ☰ reads again as it opens
+                    texts = [t.replace('\n', '') for t in rows.locator('a').all_inner_texts()]
+                    self.assertEqual(texts[-2:], ['枠の一', '枠の二'])                             # its headings with an id, after the page's own
+                    self.assertLess(texts.index('つくる'), texts.index('枠の一'))
+                    self.assertTrue(rows.locator('li', has_text='枠の二').locator('.ui-world-star').is_hidden())   # no ☆: a preview comes and goes
+                    rows.locator('a', has_text='枠の二').click()
+                    self.assertFalse(page.evaluate("document.querySelector('.ui-chrome [data-menu=spots]').open"))
+                    page.wait_for_function("""() => { const f = document.querySelector('main iframe'), h = f.contentDocument.getElementById('frame-two');
+                        const top = f.getBoundingClientRect().top + h.getBoundingClientRect().top; return top >= -1 && top < innerHeight }""")
+                    self.assertTrue(page.evaluate("location.hash !== '#frame-two'"))                # the page's own address stays
                     self.assertEqual(errors, [])
                     gif = ui.encode_gif(cam.shots)
                     self.assertTrue(gif.startswith(b'GIF89a'))
