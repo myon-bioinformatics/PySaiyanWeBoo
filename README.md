@@ -953,7 +953,7 @@ reloads only on success. A spell that is not one of these is refused (⚠️): n
 the chrome's tooltips, the board's "in N min", 🫧, the foot's 🚪 and 📦, the way back's ポートフォリオ and GitHub リポジトリ (catalogue
 words, found by their words) and the stand-in line of a page that says nothing of itself — and every word this module writes into the page's
 own body, found by its words (a format such as `⌨️ x.py · 全 3 コマンド` by its shape): a runbook's labels, states, 🤖 and copy messages,
-🧩 the full list's titles and headers, and the tabs and headings every guide shares (🧩 機能一覧 🔬 検証ガイド 🎞 GIF デモ 🔗 リンク 📥 取得
+🧩 the full list's titles and headers, and the tabs and headings every guide shares (🧩 機能一覧 🔬 検証ガイド / 検証結果 🎞 GIF デモ 🔗 リンク 📥 取得
 ▶️ 実行 🐍 Python から呼ぶ). A page carries only the words it holds (`add_part` keeps them, whoever adds the chrome). A site's own names
 join them through the chrome's `words` (`{"GIF工房": ["GIF studio", …]}`, the ten other languages in order): on the board, in ☰ and 🚪,
 on a card, alone or with an emoji or an arrow around them.
@@ -1257,19 +1257,24 @@ journal.js `checkEntry` give the same result and message for the same entry.
 
 <img src="docs/demo/component-journal.gif" width="240" alt="A journal on a phone: an entry refused until its run is done, recorded, the pair table filled, filtered, edited, kept over a reload, saved as JSON, deleted with two taps and read back">
 
-🔬 Any usage guide can have olnm's 検証ガイド: the `runbook` page block (`runbook_html`) is `{"type": "runbook", "books": [{label, intro, runbook}]}`
-— one runbook per environment or way to run it — and with two or more, a pulldown (`choice`, default 実行方法, kept in this browser) shows one
-at a time. 🧭 olnm's layout is an option: `env` (`{label?, options: [{label, note?}]}`) adds a 環境 pulldown whose note follows it,
-`notice` a note beside them, and `layout: "side"` keeps the pulldowns in a sticky column next to the steps (one column on a phone),
-coloured by the page's theme like every other guide. 🤖 A step with `"run": true` is one that needs no network or input: `--page guide.page.json --run-steps` (`run_steps(spec, cwd=)`)
-runs those with `bash -e -o pipefail -c` before rendering and shows ✅/❌, the exit code, the seconds, the commit, the date, the machine and the real output
-(its last 4000 characters) under the step; a failure is shown, not raised, and a step without `run` stays a command to copy.
+🔬 A published usage guide with recorded runs opens the verification tab as 検証結果. It shows the counts and actual output
+for every method together, including failures. The exit code, duration, date, commit and machine identify each run.
+An expected stdout fragment must also match for that step to pass. Missing evidence and manual steps have separate counts.
+Open 手元で再現する for commands, troubleshooting, local records and JSON import/export. Without recorded runs, 検証ガイド
+opens directly on the instructions. Search and status filters belong to the standalone `steps_html` board.
+
+The `runbook` block (`runbook_html`) accepts `books` with a `label`, optional `intro` and `runbook` per method.
+With multiple books the browser remembers the local method (`choice`, default 実行方法). An optional `env` selector
+(`{label?, options: [{label, note?}]}`) switches environment notes. Use `notice` for shared guidance and `layout: "side"`
+for a sticky column on wide screens. `--page guide.page.json --run-steps` runs commands marked `"run": true` with
+`bash -e -o pipefail -c` before rendering. Mark only commands that need no network or input. A failed command leaves
+a result on the page. Each transcript retains up to the last 4000 characters.
 Use `sed -n '1,8p'` instead of `head -8` to preview lines while consuming the producer's complete output.
 Set `expect_stdout_contains` to a nonblank literal fragment to require it in the full UTF-8 stdout of a command that exits 0.
 The check is case-sensitive and runs before truncation. For these steps the transcript shows stdout followed by stderr.
 The existing `expect` field supplies the displayed example.
 
-<img src="docs/demo/page-verify-guide.gif" width="240" alt="A 検証ガイド tab on a phone: steps that ran in CI show their real output, the 実行方法 and 環境 pulldowns switch the steps and the note and are kept over a reload">
+<img src="docs/demo/page-verify-guide.gif" width="240" alt="A phone shows all verification results, then local commands and environment options">
 <img src="docs/demo/component-steps.gif" width="240" alt="A runbook on a phone: copy a command, record a step as verified, filter by state, switch view, reload, import a record from another version and see its state reset">
 
 The rest of an operations page is parts too: `page_heading(title, eyebrow=, lead=, chips=[label | (label, href)], stamp={label, value, note})`

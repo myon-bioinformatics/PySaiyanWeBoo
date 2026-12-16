@@ -736,11 +736,11 @@ self.onmessage = async ({{data: [id, command]}}) => {{
         finally:
             output.write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-    def test_guide_builds_match_after_copy_filter_status_and_reload(self):
+    def test_guide_builds_match_after_results_copy_status_and_reload(self):
         spec = {"schema": ui.PAGE_SCHEMA, "title": "Guide", "blocks": [
             {"type": "runbook", "id": "sample", "books": [
                 {"label": name, "runbook": {"key": f"guide/{name}", "steps": [
-                    {"id": "one", "title": "Step", "command": f"echo {name}"}]}}
+                    {"id": "one", "title": "Step", "command": f"echo {name}", "run": True}]}}
                 for name in ("first", "second")]}]}
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -769,23 +769,25 @@ self.onmessage = async ({{data: [id, command]}}) => {{
         page.add_init_script("""window.copies = [];
             Object.defineProperty(navigator, 'clipboard', {value: {writeText: async text => copies.push(text)}});""")
         page.goto(url)
+        outputs = page.locator(".ui-results .ui-output")
+        expect(outputs).to_have_text(["first", "second"])
+        expect(page.locator("[data-ui-filter], [data-ui-filter-status]")).to_have_count(0)
+        page.locator(".ui-reproduce > summary").click()
         choice = page.locator("#runbook-sample-choice")
         choice.select_option("1")
         panel = page.locator('.ui-choice-panel[data-ui-choice-value="1"]')
-        search = panel.locator("input[data-ui-filter]")
         item = panel.locator("[data-ui-item]")
-        search.fill("missing-text")
-        expect(item).to_be_hidden()
-        search.fill("")
         expect(item).to_be_visible()
         panel.locator("[data-ui-copy]").click()
         page.wait_for_function("copies.length > 0")
         copies = page.evaluate("copies")
         self.assertEqual(copies, ["echo second"])
+        item.locator("details > summary").click()
         field = panel.locator("select[data-ui-status]")
         field.select_option("pass")
         expect(item).to_have_attribute("data-status", "pass")
         page.reload()
+        expect(outputs).to_have_text(["first", "second"])
         expect(choice).to_have_value("1")
         expect(field).to_have_value("pass")
         return copies, choice.input_value(), field.input_value()

@@ -1064,20 +1064,25 @@ class RunbookBrowserTests(unittest.TestCase):
 
 
     def test_a_guide_tab_pulldown_and_steps_that_really_ran(self):
-        """🔬 The runbook page block in a 🔬 検証ガイド tab: the pulldown shows one way to run at a time and is kept over a reload, and the
+        """🔬 The runbook page block in a 🔬 検証結果 tab: the pulldown shows one way to run at a time and is kept over a reload, and the
         steps run_steps executed show their real output (✅ and ❌). ``PSWB_GIFS`` keeps page-verify-guide.gif."""
         from pysaiyanweboo import PAGE_SCHEMA, page_document, run_steps
         step = lambda i, t, c, **k: {'id': i, 'title': t, 'command': c, **k}
-        spec = {'schema': PAGE_SCHEMA, 'title': '🔬 検証ガイド', 'blocks': [{'type': 'tabs', 'tabs': [
+        spec = {'schema': PAGE_SCHEMA, 'title': '🔬 検証結果', 'blocks': [{'type': 'tabs', 'tabs': [
             {'label': '🎞 GIF', 'blocks': [{'type': 'text', 'text': 'demo'}]},
-            {'label': '🔬 検証ガイド', 'blocks': [{'type': 'runbook', 'id': 'demo', 'layout': 'side', 'notice': 'ブラウザからは実行しません。',
+            {'label': '🔬 検証結果', 'blocks': [{'type': 'runbook', 'id': 'demo', 'layout': 'side', 'notice': 'ブラウザからは実行しません。',
              'env': {'options': [{'label': '🐧 Linux（bash）', 'note': 'bash のターミナルで実行します。'}, {'label': '🪟 Windows', 'note': 'WSL の bash で実行します。'}]},
              'books': [
                 {'label': '🐍 python', 'intro': 'python で直接', 'runbook': {'key': 'demo/python', 'steps': [
-                    step('ver', '版を見る', 'python3 -c "import sys; print(sys.version_info[0])"', expect='3', run=True),
+                    step('ver', '版を見る', 'python3 -c "import sys; print(sys.version_info[0])"', expect='3', expect_stdout_contains='3', run=True),
                     step('bad', '失敗を見る', 'echo nope >&2; exit 2', run=True),
                     step('net', 'ネットが要る', 'curl -fsS https://example.invalid')]}},
-                {'label': '⚡ uv', 'runbook': {'key': 'demo/uv', 'steps': [step('uv', 'uv で動かす', 'uv run x.py', needs='uv')]}}]}]}]}]}
+                {'label': '⚡ uv', 'runbook': {'key': 'demo/uv', 'steps': [
+                    step('env', '出力を確認', 'printf ready', run=True),
+                    step('uv', 'uv で動かす', 'uv run x.py', needs='uv')]}}]}]}]}]}
+        # A guide may also give the full commit outside the runbook, as in olnm's evidence note.
+        spec['blocks'][0]['tabs'][1]['blocks'].append(
+            {'type': 'section', 'title': '根拠', 'blocks': [{'type': 'text', 'muted': True, 'text': 'a' * 40}]})
         with serve_pages({'guide.html': page_document(run_steps(spec, cwd=ROOT))}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -1087,27 +1092,50 @@ class RunbookBrowserTests(unittest.TestCase):
                     page.on('pageerror', lambda error: errors.append(str(error)))
                     page.goto(origin + '/guide.html')
                     cam = ui.GifCamera(page)
-                    page.get_by_text('🔬 検証ガイド', exact=True).last.click()
+                    page.get_by_text('🔬 検証結果', exact=True).last.click()
                     python, uv = (page.locator(f'section[data-ui-choice-panel="runbook-demo"][data-ui-choice-value="{i}"]') for i in (0, 1))
+                    results = page.locator('.ui-results')
+                    expect(results.locator('.ui-output')).to_have_text(['3', 'nope', 'ready'])
+                    expect(results.locator('[data-ran="fail"] summary')).to_contain_text('❌ exit 2')
+                    expect(results.locator('.ui-output').last).to_be_visible()
+                    expect(page.locator('.ui-runbook input[type=search], .ui-runbook [data-ui-filter-status]')).to_have_count(0)
+                    expect(python).to_be_hidden()
+                    expect(uv).to_be_hidden()
+                    cam.hold(1600)
+                    page.set_viewport_size({'width': 320, 'height': 760})
+                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+                    reopen = page.locator('.ui-reproduce > summary')
+                    reopen.click()
                     expect(python).to_be_visible()
                     expect(uv).to_be_hidden()
-                    expect(python.locator('.ui-ran[data-ran="pass"] .ui-output')).to_have_text('3')
-                    expect(python.locator('.ui-ran[data-ran="fail"] summary')).to_contain_text('❌ exit 2')
-                    expect(python.locator('.ui-ran[data-ran="fail"] .ui-output')).to_have_text('nope')
-                    self.assertEqual(python.locator('#steps-demo-python-net .ui-ran').count(), 0)   # not marked: never run
-                    cam.hold(600)
+                    expect(page.locator('.ui-runbook .ui-ran')).to_have_count(0)
+                    expect(python.locator('#steps-demo-python-net')).to_be_visible()
+                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+                    page.set_viewport_size({'width': 392, 'height': 760})
+                    record = python.locator('#steps-demo-python-ver-status')
+                    expect(record).to_be_hidden()
+                    python.locator('#steps-demo-python-ver details > summary').click()
+                    record.select_option('block')
+                    expect(results.locator('[data-ran="pass"] .ui-output').first).to_have_text('3')
+                    python.locator('#steps-demo-python-ver details > summary').click()
+                    reopen.evaluate("e => e.scrollIntoView()")
+                    cam.hold(1200)
                     page.locator('#runbook-demo-choice').select_option('1')
                     expect(uv).to_be_visible()
                     expect(python).to_be_hidden()
-                    cam.hold(500)
+                    expect(results.locator('[data-ran="fail"] .ui-output')).to_be_visible()
+                    cam.hold(1000)
                     page.reload()
-                    page.get_by_text('🔬 検証ガイド', exact=True).last.click()
+                    page.get_by_text('🔬 検証結果', exact=True).last.click()
+                    expect(results.locator('.ui-output')).to_have_text(['3', 'nope', 'ready'])
+                    reopen.click()
                     expect(page.locator('#runbook-demo-choice')).to_have_value('1')
                     expect(uv).to_be_visible()
                     expect(python).to_be_hidden()
                     self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
                     page.locator('#runbook-demo-choice').select_option('0')
                     expect(python).to_be_visible()
+                    expect(record).to_have_value('block')
                     # 🧭 環境: its note follows the pulldown and is kept over a reload
                     note = page.locator('[data-ui-choice-panel="runbook-demo-env"]')
                     expect(note.nth(0)).to_be_visible()
@@ -5825,11 +5853,12 @@ class SiteChromeBrowserTests(unittest.TestCase):
         module.write_text('"""小さな道具。"""\nimport argparse\n\n\ndef greet(name):\n    """あいさつする。"""\n    return name\n\n\n'
                           'if __name__ == "__main__":\n    p = argparse.ArgumentParser(description="あいさつ")\n    p.add_argument("--name", help="名前")\n    p.parse_args()\n', encoding='utf-8')
         step = {"id": "help", "title": "❓ ヘルプ", "command": "python tiny.py --help", "expect": "usage: が出る", "needs": "🐍 Python",
-                "trouble": {"seen": "見つからない", "check": "場所", "fix": "置き直す"}, "run": True}
+                "trouble": {"seen": "見つからない", "check": "場所", "fix": "置き直す"}, "run": True,
+                "ran": {"exit": 0, "stdout_matches": True, "output": "usage: tiny.py"}}
         spec = {"schema": "pswb-page/1", "title": "tiny ガイド", "description": "小さな道具の使い方。",
                 "blocks": [{"type": "tabs", "id": "guide", "tabs": [
                     {"label": "🧩 機能一覧", "blocks": [{"type": "section", "title": "▶️ 実行", "blocks": [{"type": "output", "text": "python tiny.py"}]}]},
-                    {"label": "🔬 検証ガイド", "blocks": [{"type": "runbook", "id": "verify", "books": [{"label": "🐍 python", "runbook": {"key": "tiny/python", "steps": [step]}}]}]},
+                    {"label": "🔬 検証結果", "blocks": [{"type": "runbook", "id": "verify", "books": [{"label": "🐍 python", "runbook": {"key": "tiny/python", "steps": [step]}}]}]},
                     {"label": "🎞 GIF デモ", "blocks": [{"type": "text", "text": "まだありません。\n次の行も。"}]}]},   # a text over two lines
                     {"type": "section", "title": "🔗 リンク", "blocks": [{"type": "text", "text": "リポジトリへ。"}]}]}
         page = add_back_nav(page_document(add_features(spec, module)), "myon-bioinformatics/tiny", chrome=True)
@@ -5862,18 +5891,21 @@ class SiteChromeBrowserTests(unittest.TestCase):
                             left[code] = stray
                     self.assertEqual(left, {})                                                        # nothing this module wrote stayed in Japanese
                     page_.evaluate("() => { const s = document.querySelector('.ui-chrome [data-lang]'); s.value = 'en'; s.dispatchEvent(new Event('change')) }")
-                    tab = page_.locator('label.ui-tab', has_text='Verification guide')
+                    tab = page_.locator('label.ui-tab', has_text='Verification results')
                     expect(tab).to_have_count(1)
                     tab.click()
+                    expect(page_.locator('.ui-results')).to_contain_text('Expected text found in stdout')
+                    page_.get_by_text('Reproduce locally', exact=True).click()
                     copy = page_.locator('.ui-step [data-ui-copy]').first
                     expect(copy).to_have_text('📋')                                                   # 📋 itself, its name in the language
                     expect(copy).to_have_attribute('aria-label', 'Copy')
                     expect(copy).to_have_attribute('title', 'Copy')
                     copy.click()
                     expect(copy).to_have_text(re.compile(r'^(Copied|Could not copy)$'))              # the message it shows is the language's
-                    expect(page_.locator('.ui-step [data-ui-status-tag]').first).to_have_text('Investigating')
+                    expect(page_.locator('.ui-step [data-ui-status-tag]')).to_have_count(0)
+                    expect(page_.locator('.ui-step [data-ui-status] option').first).to_have_text('Investigating')
                     page_.evaluate("() => { const s = document.querySelector('.ui-chrome [data-lang]'); s.value = 'ja'; s.dispatchEvent(new Event('change')) }")
-                    expect(page_.locator('label.ui-tab', has_text='🔬 検証ガイド')).to_have_count(1)   # and back
+                    expect(page_.locator('label.ui-tab', has_text='🔬 検証結果')).to_have_count(1)   # and back
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()

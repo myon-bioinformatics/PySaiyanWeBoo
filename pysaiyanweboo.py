@@ -3509,7 +3509,11 @@ def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = N
     css += _REGISTERED_THEME_CSS.get(theme, "") + (layout_presets_css(layouts) if layouts is not None else "")
     css += page_fragment_css("".join(body))
     if "data-ui-choices" in "".join(body):   # 🔬 a runbook: its CSS, the copy buttons and records.js (drafts, states, filters, the pulldown)
-        css += (".ui-ran summary{cursor:pointer}.ui-ran pre{max-height:24rem;overflow:auto}"
+        css += (".ui-ran summary,.ui-runbook summary,.ui-reproduce>summary{cursor:pointer}"
+                ".ui-ran pre{max-height:24rem;overflow:auto}.ui-results .ui-ran pre{max-height:12rem}"
+                ".ui-tab-panel:has(.ui-runbook),.ui-results,.ui-runbook{overflow-wrap:anywhere}.ui-results .ui-ran{margin:8px 0 16px}"
+                ".ui-results .ui-tag{max-width:100%;white-space:normal}.ui-results summary b{margin-right:8px}"
+                ".ui-runbook .ui-records-io{flex-wrap:wrap}.ui-runbook .ui-step{min-width:0}"
                 # 🧭 layout side (olnm's guide): the pulldowns in a sticky column beside the steps; one column on a phone
                 ".ui-runbook[data-layout=side]{display:grid;grid-template-columns:272px minmax(0,1fr);gap:24px;align-items:start}"
                 ".ui-runbook-side{position:sticky;top:16px}.ui-runbook-side .ui-card{margin:0}.ui-runbook-side label{display:block;margin-top:8px}"
@@ -3826,13 +3830,23 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
             modules = feature_modules((repository or root.resolve().name).rpartition("/")[2], root)
         for module in modules if modules != [Path("-")] else []:
             spec = add_features(spec, module)
+    if '"run": true' in json.dumps(spec):
+        spec = run_steps(spec, cwd=root, log=log)
     guide = next((b for b in spec["blocks"] if b.get("type") == "tabs" and b.get("id") == "guide"), None)
     if guide:
         tabs = guide["tabs"]
+        # The published spec, tab and overlay model must agree. Keep instructions-only tabs as guides.
+        for tab in tabs:
+            if tab["label"] == _PAGE_WORDS["guide-verify"][0] and any(
+                step.get("ran") is not None for block in tab["blocks"] if block.get("type") == "runbook"
+                for book in block.get("books", []) for step in book.get("runbook", {}).get("steps", [])
+            ):
+                tab["label"] = _PAGE_WORDS["guide-results"][0]
         labels = {tab["label"] for tab in tabs}
         workflow = Path(root) / ".github/workflows/ci.yml"
-        if repository and workflow.is_file() and "🔬 検証ガイド" not in labels and len(tabs) < _TABS_MAX:
-            tabs.append({"label": "🔬 検証ガイド", "blocks": [{"type": "links", "items": [
+        if repository and workflow.is_file() and len(tabs) < _TABS_MAX and labels.isdisjoint(
+                {_PAGE_WORDS["guide-verify"][0], _PAGE_WORDS["guide-results"][0]}):
+            tabs.append({"label": _PAGE_WORDS["guide-verify"][0], "blocks": [{"type": "links", "items": [
                 {"label": "CI の検証結果", "href": f"https://github.com/{repository}/actions/workflows/ci.yml"}]}]})
         # 🎞 every guide has the tab: the GIF when there is one, else PSWB's words that wait for it (a spec that still carries
         # those words gets the GIF in their place; a tab of the repository's own words stays as written)
@@ -3846,8 +3860,6 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
         tabs.sort(key=_guide_rank)
         if _guide_rank(tabs[0]) == 0:                                   # 🧩 opens with 📥 取得 · ▶️ 実行, the repository's own after
             tabs[0]["blocks"].sort(key=_guide_rank)
-    if '"run": true' in json.dumps(spec):
-        spec = run_steps(spec, cwd=root, log=log)
     site.mkdir(parents=True, exist_ok=True)
     files = {}
     icon = spec.get("icon")
@@ -3963,6 +3975,8 @@ def _guide_rank(part: dict) -> int:
     sections 📥 取得 · ▶️ 実行 (every 🧩 opens with them), each in ``_PAGE_WORDS``'s words; then the repository's own, in their order."""
     keys = ("guide-features", "guide-verify", "guide-gif") if "label" in part else ("guide-get", "guide-run")
     name = part.get("label", part.get("title") if part.get("type") == "section" else None)
+    if "label" in part and name == _PAGE_WORDS["guide-results"][0]:
+        return 1
     words = [_PAGE_WORDS[key][0] for key in keys]
     return 0 if name == "📚 機能全一覧" else words.index(name) if name in words else len(words)
 
@@ -5002,6 +5016,15 @@ _PAGE_WORDS = {
     # the tabs and headings every repository's guide shares
     "guide-features": ("🧩 機能一覧", "🧩 Features", "🧩 Fonctionnalités", "🧩 Funciones", "🧩 Recursos", "🧩 الميزات", "🧩 功能一览", "🧩 Возможности", "🧩 Fitur", "🧩 Funktionen", "🧩 Vipengele"),
     "guide-verify": ("🔬 検証ガイド", "🔬 Verification guide", "🔬 Guide de vérification", "🔬 Guía de verificación", "🔬 Guia de verificação", "🔬 دليل التحقق", "🔬 验证指南", "🔬 Руководство по проверке", "🔬 Panduan verifikasi", "🔬 Prüfanleitung", "🔬 Mwongozo wa uthibitishaji"),
+    "guide-results": ("🔬 検証結果", "🔬 Verification results", "🔬 Résultats de vérification", "🔬 Resultados de verificación", "🔬 Resultados da verificação", "🔬 نتائج التحقق", "🔬 验证结果", "🔬 Результаты проверки", "🔬 Hasil verifikasi", "🔬 Prüfergebnisse", "🔬 Matokeo ya uthibitishaji"),
+    "guide-reproduce": ("手元で再現する", "Reproduce locally", "Reproduire en local", "Reproducir localmente", "Reproduzir localmente", "إعادة التنفيذ محليًا", "在本地复现", "Повторить локально", "Ulangi secara lokal", "Lokal nachvollziehen", "Rudia kwenye kifaa chako"),
+    "result-pass": ("成功", "Passed", "Réussite", "Correcto", "Sucesso", "نجح", "成功", "Успешно", "Berhasil", "Erfolgreich", "Imefaulu"),
+    "result-fail": ("失敗", "Failed", "Échec", "Error", "Falha", "فشل", "失败", "Ошибка", "Gagal", "Fehlgeschlagen", "Imeshindwa"),
+    "result-missing": ("結果なし", "No result", "Aucun résultat", "Sin resultado", "Sem resultado", "لا توجد نتيجة", "无结果", "Нет результата", "Tanpa hasil", "Kein Ergebnis", "Hakuna matokeo"),
+    "result-manual": ("手動の手順", "Manual steps", "Étapes manuelles", "Pasos manuales", "Etapas manuais", "خطوات يدوية", "手动步骤", "Ручные шаги", "Langkah manual", "Manuelle Schritte", "Hatua za mkono"),
+    "result-match": ("指定文字列あり", "Expected text found in stdout", "Texte attendu trouvé dans stdout", "Texto esperado en stdout", "Texto esperado em stdout", "النص المتوقع موجود في stdout", "标准输出包含预期文本", "Ожидаемый текст найден в stdout", "Teks yang diharapkan ada di stdout", "Erwarteter Text in stdout gefunden", "Maandishi yaliyotarajiwa yapo katika stdout"),
+    "result-mismatch": ("指定文字列なし", "Expected text missing from stdout", "Texte attendu absent de stdout", "Falta el texto esperado en stdout", "Texto esperado ausente em stdout", "النص المتوقع غير موجود في stdout", "标准输出缺少预期文本", "В stdout нет ожидаемого текста", "Teks yang diharapkan tidak ada di stdout", "Erwarteter Text fehlt in stdout", "Maandishi yaliyotarajiwa hayapo katika stdout"),
+    "result-empty": ("出力なし", "No output", "Aucune sortie", "Sin salida", "Sem saída", "لا توجد مخرجات", "无输出", "Нет вывода", "Tanpa keluaran", "Keine Ausgabe", "Hakuna matokeo yaliyoandikwa"),
     "guide-gif": ("🎞 GIF デモ", "🎞 GIF demo", "🎞 Démo GIF", "🎞 Demo en GIF", "🎞 Demonstração em GIF", "🎞 عرض GIF", "🎞 GIF 演示", "🎞 GIF-демо", "🎞 Demo GIF", "🎞 GIF-Demo", "🎞 Onyesho la GIF"),
     "guide-links": ("🔗 リンク", "🔗 Links", "🔗 Liens", "🔗 Enlaces", "🔗 Ligações", "🔗 روابط", "🔗 链接", "🔗 Ссылки", "🔗 Tautan", "🔗 Verweise", "🔗 Viungo"),
     "guide-get": ("📥 取得", "📥 Get it", "📥 Obtenir", "📥 Obtener", "📥 Obter", "📥 الحصول عليه", "📥 获取", "📥 Получить", "📥 Dapatkan", "📥 Holen", "📥 Pata"),
@@ -5380,17 +5403,63 @@ def steps_validate(spec: Any) -> dict[str, Any]:
     return {"key": key, "steps": steps, "statuses": statuses, "source": source, **flags, "labels": {**STEP_LABELS, **labels}}
 
 
-def _ran_html(step: dict[str, Any], text: dict[str, str]) -> str:
-    """🤖 A step's CI run: ✅/❌ with the exit code, the time, the commit, the date and the machine, then its output (open)."""
-    ran = step.get("ran")
+def _step_outcome(step: dict[str, Any]) -> str:
+    ran = step["ran"]
     if ran is None:
-        return f'<p class="ui-badges"><span class="ui-tag">{escape(text["run"])}</span></p>' if step.get("run") else ""
-    ok = ran["exit"] == 0 and ran.get("stdout_matches") is not False
-    head = " · ".join(x for x in (f'{"✅" if ok else "❌"} {"exit " + str(ran["exit"]) if ran["exit"] != "timeout" else "⏱ timeout"}',
-                                  "標準出力が期待値と不一致" if ran.get("stdout_matches") is False else "",
-                                  f'{ran["seconds"]:g} s', ran["commit"], ran["at"], ran["where"]) if x)
-    return (f'<details class="ui-ran" open data-ran="{"pass" if ok else "fail"}"><summary>{escape(text["ran"])} '
-            f'<span class="ui-tag ui-{"pass" if ok else "fail"}">{escape(head)}</span></summary><pre class="ui-output">{escape(ran["output"])}</pre></details>')
+        return "missing" if step["run"] else "manual"
+    if ran["exit"] != 0 or ran.get("stdout_matches") is False:
+        return "fail"
+    if "expect_stdout_contains" in step and "stdout_matches" not in ran:
+        return "missing"
+    return "pass"
+
+
+def _run_stamp(ran: dict[str, Any]) -> str:
+    return " · ".join(value for value in (ran["at"], ran["commit"], ran["where"]) if value)
+
+
+def _ran_html(step: dict[str, Any], text: dict[str, str], *, report: bool = False, shared_stamp: bool = False) -> str:
+    """A recorded result is independent of the visitor's local verification status."""
+    ran = step["ran"]
+    if ran is None:
+        return f'<p class="ui-badges"><span class="ui-tag">{escape(text["run"])}</span></p>' if step["run"] else ""
+    outcome = _step_outcome(step)
+    icon = {"pass": "✅", "fail": "❌", "missing": "—"}[outcome]
+    code = "⏱ timeout" if ran["exit"] == "timeout" else f'exit {ran["exit"]}'
+    match = ran.get("stdout_matches")
+    status = {True: "result-match", False: "result-mismatch"}.get(match)
+    if outcome == "missing":
+        status = "result-missing"
+    check = f' · <span>{_PAGE_WORDS[status][0]}</span>' if status else ""
+    stamp = "" if shared_stamp else _run_stamp(ran)
+    title = step["title"] if report else text["ran"]
+    output = (f'<pre class="ui-output">{escape(ran["output"])}</pre>' if ran["output"]
+              else f'<p class="ui-muted">{_PAGE_WORDS["result-empty"][0]}</p>')
+    return (f'<details class="ui-ran" open data-ran="{outcome}"><summary><b>{escape(title)}</b> '
+            f'<span class="ui-tag ui-{outcome}">{icon} {code}{check}</span> · {ran["seconds"]:g} s'
+            f'{" · " + escape(stamp) if stamp else ""}</summary>{output}</details>')
+
+
+def _runbook_results(books: list[tuple[str, dict[str, Any]]]) -> str:
+    """Keep all methods visible together, including failures outside the selected local method."""
+    counts = dict.fromkeys(("pass", "fail", "missing", "manual"), 0)
+    stamps = {_run_stamp(step["ran"]) for _, book in books for step in book["steps"] if step["ran"]}
+    common = next(iter(stamps)) if len(stamps) == 1 else ""
+    groups = [f'<p class="ui-muted">{escape(common)}</p>'] if common else []
+    for label, book in books:
+        rows = []
+        for step in book["steps"]:
+            outcome = _step_outcome(step)
+            counts[outcome] += 1
+            if step["ran"] is not None:
+                rows.append(_ran_html(step, book["labels"], report=True, shared_stamp=bool(common)))
+            elif outcome == "missing":
+                rows.append(f'<p data-ran="missing">{escape(step["title"])} · {badge(_PAGE_WORDS["result-missing"][0])}</p>')
+        if rows:
+            groups.append(f'<h3>{escape(label)}</h3>' + "".join(rows))
+    summary = " ".join(f'<span class="ui-tag{" ui-" + state if count else ""}"><span>{_PAGE_WORDS["result-" + state][0]}</span> <b>{count}</b></span>'
+                      for state, count in counts.items() if count or state in ("pass", "fail"))
+    return f'<section class="ui-results"><p class="ui-badges">{summary}</p>{"".join(groups)}</section>'
 
 
 def steps_html(spec: Any) -> str:
@@ -5398,7 +5467,10 @@ def steps_html(spec: Any) -> str:
     fails (``<details>``), and a record kept in this browser (state, date, actual output, note: drafts under ``key:id:field``). The toolbar
     searches the cards, filters them by state and saves or loads the records as JSON; with ``source`` a file from another version comes back
     with its states reset. Everything is escaped; ui.js (``bindCopy``) and records.js bind it, and without JS it is a readable list."""
-    book = steps_validate(spec)
+    return _steps_board(steps_validate(spec), guide=False)
+
+
+def _steps_board(book: dict[str, Any], *, guide: bool) -> str:
     text, key = book["labels"], book["key"]
     eid = "steps-" + re.sub(r"[^A-Za-z0-9_-]", "-", key)
     first_token, first_label = book["statuses"][0]
@@ -5413,29 +5485,38 @@ def steps_html(spec: Any) -> str:
         trouble = facts([(k, step["trouble"].get(k, "")) for k in ("seen", "check", "fix")])
         record = ""
         if book["record"]:
-            record = (f'<div class="ui-step-record"><h4>{escape(text["record"])}</h4>'
+            heading = "" if guide else f'<h4>{escape(text["record"])}</h4>'
+            record = (f'<div class="ui-step-record">{heading}'
                       + draft_select(tuple(book["statuses"]), key=f"{key}:{sid}:status", id=f"{base}-status", label=text["status"], status=True)
                       + draft_input(key=f"{key}:{sid}:date", id=f"{base}-date", label=text["date"], type="date")
                       + draft_textarea(key=f"{key}:{sid}:actual", id=f"{base}-actual", label=text["actual"], rows=2)
                       + draft_textarea(key=f"{key}:{sid}:note", id=f"{base}-note", label=text["note"], rows=2) + "</div>")
+        marker = "🤖 " if guide and step["ran"] and step["run"] else ""
+        tag = f'<span class="ui-tag" data-ui-status-tag>{escape(first_label)}</span>'
+        if guide and record:
+            record = details(text["record"], trusted_html=record)
         cards.append(f'<article class="ui-card ui-step" id="{base}" data-ui-item data-status="{first_token}">'
-                     f'<header class="ui-step-head"><h3>{n}. {escape(step["title"])}</h3><span class="ui-tag" data-ui-status-tag>{escape(first_label)}</span></header>'
+                     f'<header class="ui-step-head"><h3>{n}. {marker}{escape(step["title"])}</h3>{"" if guide else tag}</header>'
                      + code_block(step["command"], copy_label=text["copy"], copied_label=text["copied"], failed_label=text["copy_failed"])
-                     + facts([("expect", step["expect"]), ("needs", step["needs"])]) + _ran_html(step, text)
+                     + facts([("expect", step["expect"]), ("needs", step["needs"])]) + ("" if guide and step["ran"] else _ran_html(step, text))
                      + (details(text["trouble"], trusted_html=trouble) if trouble else "") + record + "</article>")
     toolbar = ""
-    if book["toolbar"]:
-        toolbar = ('<div class="ui-records-bar">' + filter_input(f"{eid}-list", id=f"{eid}-search", label=text["search"])
-                   + (status_filter(f"{eid}-list", tuple(book["statuses"]), id=f"{eid}-state", label=text["filter"], all_label=text["all"]) if book["record"] else "")
+    if book["toolbar"] and (not guide or book["record"]):
+        filters = "" if guide else filter_input(f"{eid}-list", id=f"{eid}-search", label=text["search"])
+        if book["record"] and not guide:
+            filters += status_filter(f"{eid}-list", tuple(book["statuses"]), id=f"{eid}-state", label=text["filter"], all_label=text["all"])
+        toolbar = ('<div class="ui-records-bar">' + filters
                    + (records_io(export_label=text["export"], import_label=text["import"], filename=re.sub(r"[^A-Za-z0-9_.-]", "-", key) + ".json") if book["record"] else "")
                    + '</div>' + (f'<p class="ui-muted" role="status" data-ui-records-message data-ui-msg-loaded="{escape(text["loaded"], quote=True)}" '
                                  f'data-ui-msg-stale="{escape(text["stale"], quote=True)}" data-ui-msg-bad="{escape(text["bad"], quote=True)}"></p>' if book["record"] else ""))
-    return records_board(toolbar + f'<div class="ui-steps" id="{eid}-list">' + "".join(cards) + "</div>", id=eid, source=book["source"])
+    body = f'<div class="ui-steps" id="{eid}-list">' + "".join(cards) + "</div>"
+    return records_board(body + toolbar if guide else toolbar + body, id=eid, source=book["source"])
 
 
 def runbook_html(block: Any) -> str:
     """🔬 A verification guide: ``books`` is 1..8 ``{label, intro?, runbook}`` (``runbook`` a ``steps_validate`` spec, each with its own ``key``).
-    With two or more a pulldown (``choice``, default 実行方法; kept as a draft) shows one book at a time — without JS they all show, one after another.
+    Recorded results from all books appear first. For local reproduction with multiple books, a pulldown
+    (``choice``, default 実行方法; kept as a draft) shows one book at a time — without JS they all show, one after another.
     ``env`` (``{label?, options: [{label, note?}]}``, 2..8; label default 環境) adds a second pulldown whose option shows its note, ``notice``
     a note next to them, and ``layout: "side"`` puts the pulldowns in a sticky side column on a wide screen (olnm's guide; one column on a
     phone). Colours come from the theme. In a ``pswb-page/1`` spec it is the ``runbook`` block (``page_document`` then carries ui.js's copy
@@ -5448,6 +5529,7 @@ def runbook_html(block: Any) -> str:
     if not isinstance(key, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", key):
         raise ValueError("runbook id is 1..40 of a-z, 0-9 and -")
     name, options, panels, keys = f"runbook-{key}", [], [], set()
+    checked = []
     for i, book in enumerate(books):
         if not isinstance(book, dict) or set(book) - {"label", "intro", "runbook"} or not isinstance(book.get("runbook"), dict):
             raise ValueError("a book is {label, intro, runbook}")
@@ -5457,8 +5539,10 @@ def runbook_html(block: Any) -> str:
         keys.add(book["runbook"].get("key"))
         intro = f'<p class="ui-muted">{escape(_spec_text(book["intro"], "book intro", limit=1000))}</p>' if "intro" in book else ""
         options.append((str(i), label))
+        validated = steps_validate(book["runbook"])
+        checked.append((label, validated))
         panels.append(f'<section class="ui-choice-panel" data-ui-choice-panel="{name}" data-ui-choice-value="{i}"><h3>{escape(label)}</h3>{intro}'
-                      f'{steps_html(book["runbook"])}</section>')
+                      f'{_steps_board(validated, guide=True)}</section>')
     layout = block.get("layout", "stack")
     if layout not in ("stack", "side"):
         raise ValueError("runbook layout is stack or side")
@@ -5483,10 +5567,14 @@ def runbook_html(block: Any) -> str:
         controls.append(notice(_spec_text(block["notice"], "runbook notice", limit=2000, required=True)))
     main = "".join(panels)
     if layout == "side":
-        return (f'<div class="ui-runbook" data-ui-choices data-layout="side"><aside class="ui-runbook-side"><div class="ui-card">{"".join(controls)}</div></aside>'
-                f'<div class="ui-runbook-main">{main}</div></div>')
-    bar = f'<div class="ui-records-bar">{"".join(controls)}</div>' if controls else ""
-    return f'<div class="ui-runbook" data-ui-choices>{bar}{main}</div>'
+        local = (f'<div class="ui-runbook" data-ui-choices data-layout="side"><aside class="ui-runbook-side"><div class="ui-card">{"".join(controls)}</div></aside>'
+                 f'<div class="ui-runbook-main">{main}</div></div>')
+    else:
+        bar = f'<div class="ui-records-bar">{"".join(controls)}</div>' if controls else ""
+        local = f'<div class="ui-runbook" data-ui-choices>{bar}{main}</div>'
+    if not any(step["ran"] for _, book in checked for step in book["steps"]):
+        return local
+    return (_runbook_results(checked) + f'<details class="ui-reproduce"><summary>{_PAGE_WORDS["guide-reproduce"][0]}</summary>{local}</details>')
 
 
 def _run_step(command: str, *, cwd: Any, timeout: float, shell: str, expected_stdout: str | None) -> dict[str, Any]:

@@ -11168,7 +11168,65 @@ class RunbookBlockTests(unittest.TestCase):
                 self.assertIs(step["ran"].get("stdout_matches"), matches)
         self.assertTrue(results[0]["ran"]["output"].startswith("…"))
         self.assertIn("❌ Shell · mismatch · exit 0 · stdout mismatch", log.getvalue())
-        self.assertIn("❌ exit 0 · 標準出力が期待値と不一致", ui.page_document(ran))
+        self.assertIn("❌ exit 0 · <span>指定文字列なし</span>", ui.page_document(ran))
+
+    def test_guide_site_shows_all_methods_and_keeps_reproduction_separate(self):
+        spec = self.page()
+        tabs = spec["blocks"][0]
+        tabs["id"] = "guide"
+        tabs["tabs"][0]["label"] = "🧩 機能一覧"
+        block = tabs["tabs"][1]["blocks"][0]
+        other = block["books"][1]["runbook"]
+        other["steps"].append({"id": "other", "title": "Second", "command": "printf x >> count; printf second", "run": True})
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source, site = root / "source.json", root / "site"
+            source.write_text(json.dumps(spec), encoding="utf-8")
+            ui.guide_site(source, site, root=root, features=["-"])
+            self.assertEqual((root / "count").read_text(), "x")
+            self.assertEqual(json.loads(source.read_text(encoding="utf-8")), spec)
+            effective = json.loads((site / "guide.page.json").read_text(encoding="utf-8"))
+            self.assertEqual([tab["label"] for tab in effective["blocks"][0]["tabs"]],
+                             ["🧩 機能一覧", "🔬 検証結果", "🎞 GIF デモ"])
+            self.assertIn("🔬 検証結果", ui.guide_model(effective))
+            html = (site / "index.html").read_text(encoding="utf-8")
+            report, local = html.split('<details class="ui-reproduce">')
+            self.assertEqual(report.count('data-ran="pass"'), 2)
+            self.assertEqual(report.count('data-ran="fail"'), 1)
+            self.assertIn("v&lt;1&gt;", report)
+            self.assertIn(">second</pre>", report)
+            self.assertIn("手動の手順</span> <b>2</b>", report)
+            self.assertNotIn("curl https://example.com", report)
+            self.assertIn("curl https://example.com", local)
+            self.assertNotIn('class="ui-ran"', local)
+            tree = blueprobe.HtmlTree(html)
+            self.assertFalse(tree.css('[data-ui-filter]'))
+            self.assertFalse(tree.css('[data-ui-filter-status]'))
+            self.assertIn('data-ui-draft="g/py:ver:status"', local)
+
+    def test_partial_results_never_infer_a_pass_from_a_missing_check(self):
+        def step(key, **fields):
+            return {"id": key, "title": key, "command": "echo test", "run": True, **fields}
+        steps = [step("pending"), step("unchecked", expect_stdout_contains="test", ran={"exit": 0, "output": "test"}),
+                 step("slow", ran={"exit": "timeout", "output": "<script>bad</script>"}),
+                 step("empty", ran={"exit": 0})]
+        book = {"key": "t", "steps": steps, "record": False}
+        block = {"books": [{"label": "<shell>", "runbook": book}]}
+        html = ui.runbook_html(block)
+        self.assertEqual(html.count('data-ran="missing"'), 2)
+        self.assertEqual(html.count('data-ran="pass"'), 1)
+        self.assertEqual(html.count('data-ran="fail"'), 1)
+        for value in ("⏱ timeout", "&lt;script&gt;bad&lt;/script&gt;", "&lt;shell&gt;", "出力なし"):
+            self.assertIn(value, html)
+        for value in ("<script>", "data-ui-filter", "ui-records-bar", "data-ui-status-tag"):
+            self.assertNotIn(value, html)
+        book["steps"] = [step("manual", run=False)]
+        local = ui.runbook_html(block)
+        self.assertIn("echo test", local)
+        self.assertNotIn("ui-results", local)
+        self.assertNotIn("ui-reproduce", local)
+        self.assertNotIn("data-ui-filter", local)
+        self.assertIn("data-ui-filter", ui.steps_html(book))
 
     def test_bad_runbooks_are_refused(self):
         book = self.page()["blocks"][0]["tabs"][1]["blocks"][0]["books"][0]
