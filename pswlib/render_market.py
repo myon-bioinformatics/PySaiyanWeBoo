@@ -419,7 +419,7 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
 
     renderers = {"mathml": mathml_block_html}
     if blocks:
-        import pysaiyanweboo as ui
+        import pswb as ui
         renderers["pswb-blocks"] = ui.page_fence_html
     if ascii_artist is not None:
         renderers["ascii-figure"] = ascii_artist.figure_fence_html
@@ -503,7 +503,7 @@ def terminal_fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None
     target = "ansi" if color else "text"
     renderers = {"mathml": mathml_text}
     if blocks:
-        import pysaiyanweboo as ui
+        import pswb as ui
 
         def page(body):
             return ui.page_fence_text(body, width=width)
@@ -582,7 +582,7 @@ def fragment_css(fragment, *, ascii_artist=None, theme="github-like"):
     DRAgoWing keeps ownership of figure geometry; the host keeps the image at
     native width in a locally scrolling figure instead of shrinking labels.
     """
-    import pysaiyanweboo as ui
+    import pswb as ui
     css = ui.page_fragment_css(fragment)
     if 'class="ui-caption"' in fragment:
         css += caption_css()
@@ -610,7 +610,7 @@ def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon
     Their bodies precede source, in the existing responsive UI grid.
     Optional kinds are the caller's further TOON names (see fence_renderers).
     """
-    import pysaiyanweboo as ui
+    import pswb as ui
     if not isinstance(cards, (list, tuple)) or len(cards) > 8 or any(
         not isinstance(card, (list, tuple)) or len(card) != 2
         or not isinstance(card[0], str) or not card[0].strip()

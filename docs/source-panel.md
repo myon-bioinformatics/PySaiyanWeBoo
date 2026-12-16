@@ -1,19 +1,19 @@
 # Source panel
 
 A reusable panel that reads **one JSON response** (asked for by name, or pasted) into **Markdown tables**. The consumer supplies only a small JSON `spec`; the panel, its
-script and its stylesheet are `pysaiyanweboo.py` data, so a consumer writes no JavaScript or CSS for it.
+script and its stylesheet are `pswb.py` data, so a consumer writes no JavaScript or CSS for it.
 
 ```python
-import pysaiyanweboo
+import pswb
 spec = json.loads(Path("pokeapi.spec.json").read_text(encoding="utf-8"))
-page_html = pysaiyanweboo.source_panel_html(spec)          # the panel (the spec rides in a data attribute)
-pysaiyanweboo.bundled_css()                                  # includes source.css (or css_source / --css-bundle)
-pysaiyanweboo.js_source("source.js")                         # classic <script>; binds every [data-ui-source]
-extract = pysaiyanweboo.source_extract(spec, response_text)  # {"title", "tables": [{"headers", "rows"}]}
-markdown = pysaiyanweboo.source_markdown(extract)
+page_html = pswb.source_panel_html(spec)          # the panel (the spec rides in a data attribute)
+pswb.bundled_css()                                  # includes source.css (or css_source / --css-bundle)
+pswb.js_source("source.js")                         # classic <script>; binds every [data-ui-source]
+extract = pswb.source_extract(spec, response_text)  # {"title", "tables": [{"headers", "rows"}]}
+markdown = pswb.source_markdown(extract)
 ```
 
-`python -S pysaiyanweboo.py --site DIR` writes `DIR/js/source.js`. The panel never ships a network address of its own: the spec names it.
+`python -S pswb.py --site DIR` writes `DIR/js/source.js`. The panel never ships a network address of its own: the spec names it.
 
 ## The spec
 

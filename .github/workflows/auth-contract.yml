@@ -3,14 +3,14 @@ name: Local auth contract
 on:
   pull_request:
     paths:
-      - 'pysaiyanweboo.py'
+      - 'pswb.py'
       - 'tests/test_mock_auth.py'
       - 'tests/fixtures/mock_auth_contract.json'
       - '.github/workflows/auth-contract.yml'
   push:
     branches: [main]
     paths:
-      - 'pysaiyanweboo.py'
+      - 'pswb.py'
       - 'tests/test_mock_auth.py'
       - 'tests/fixtures/mock_auth_contract.json'
       - '.github/workflows/auth-contract.yml'

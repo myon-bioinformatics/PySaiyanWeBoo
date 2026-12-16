@@ -18,7 +18,7 @@ AUDIT_PIN = (
     "CaChereCyCle", "db6044fbabd2d83337bfdf2e71ab700a2edc62f9",
     "cccclib/distribution.py", "d6288f9fe880a3ab9a43fd3d8fec563f91fd86a1",
 )
-LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market.py", "pswlib/mathml.py", "pswlib/tonejs.py", "pswlib/html.py", "pswlib/browser.py", "pswlib/sensory_face.py",
+LIBRARY_PATHS = ("pswb.py", "pswlib/__init__.py", "pswlib/render_market.py", "pswlib/mathml.py", "pswlib/tonejs.py", "pswlib/html.py", "pswlib/browser.py", "pswlib/sensory_face.py",
                  "pswlib/cacherecycle.py", "pswlib/rgba.py", "pswlib/json_structure.py", "pswlib/xml_structure.py", "pswlib/page_ooxml.py", "pswlib/makimono_pyodide.py")   # 🐍 MAKIMONO's Pyodide room, vendored: async-task.js's pythonRoom
 FORBIDDEN = (
     "tests/*", "docs/*", "examples/*", "reports/*", "build/*",
@@ -121,7 +121,7 @@ from pathlib import Path
 
 base, provider = (Path(arg).resolve() for arg in sys.argv[1:])
 sys.path[:0] = [str(base), str(provider)]
-import pysaiyanweboo as ui
+import pswb as ui
 assert "pswlib" not in sys.modules and "markdown" not in sys.modules
 assert importlib.util.find_spec("render_market") is None
 for kinds in (64, 128, 4096, "kana"):
@@ -140,7 +140,7 @@ import pswlib
 assert "markdown" not in sys.modules and "toon_format" not in sys.modules
 assert "ssislib" not in sys.modules and "dragowing" not in sys.modules
 for module, relative in (
-    (ui, "pysaiyanweboo.py"),
+    (ui, "pswb.py"),
     (pswlib, "pswlib/__init__.py"),
     (market, "pswlib/render_market.py"),
     (mathml, "pswlib/mathml.py"),

@@ -14,7 +14,7 @@
 ]}
 ```
 
-`python -S pysaiyanweboo.py --page spec.json` または `component_parts("study", spec)`。
+`python -S pswb.py --page spec.json` または `component_parts("study", spec)`。
 数式は当面 Unicode のプレーンテキストで、HTML/TeX の実行や外部 CDN は不要。
 同じページで複数セットを置く場合は一意の id を指定する。
 単一画面・長い選択肢は折り返し、ネイティブ radio、回答数の進捗、採点・誤答のみ表示、解説の開閉を提供する。

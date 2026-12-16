@@ -2,7 +2,7 @@
 import json, unittest
 from unittest.mock import patch
 
-import pysaiyanweboo as ui
+import pswb as ui
 from pswlib import json_structure
 
 

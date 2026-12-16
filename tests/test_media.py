@@ -16,10 +16,10 @@ from unittest.mock import patch
 import pytest
 from PIL import Image, ImageSequence
 
-import pysaiyanweboo
-import pysaiyanweboo as ui
+import pswb
+import pswb as ui
 from pswlib.browser import mount_html
-from pysaiyanweboo import classic_script, pptx_arrow_geometry, pptx_connector, pptx_presentation, remote_scripts, render_document
+from pswb import classic_script, pptx_arrow_geometry, pptx_connector, pptx_presentation, remote_scripts, render_document
 from support import node26, node_js, pswb_cli
 from tools.check_visual_regression import compare, rgb_png
 
@@ -63,7 +63,7 @@ class BrowserScriptTests(unittest.TestCase):
 
     def test_module_document_without_optional_packages(self):
         code = (
-            "from pswlib.browser import mount_html; from pysaiyanweboo import render_document; "
+            "from pswlib.browser import mount_html; from pswb import render_document; "
             "spec={'data':[{'type':'scatter','x':[1],'y':[2]}], 'layout':{'title':'</script>日本語'}}; "
             "print(render_document(trusted_html=mount_html('div', id='chart', "
             "module='./assets/plotly.min.mjs', entry='renderFigure', args=[spec], "
@@ -499,9 +499,9 @@ class PptxPresentationTests(unittest.TestCase):
         self.assertEqual(table["rows"][0][1]["options"]["fontFace"], "Meiryo")
 
     def test_python_source_does_not_assemble_office_xml(self):
-        """No Office XML in pysaiyanweboo.py: 🐍 the studio's deck goes through Ironmate's ``page_ooxml.deck_pptx`` (vendored in pswlib/),
+        """No Office XML in pswb.py: 🐍 the studio's deck goes through Ironmate's ``page_ooxml.deck_pptx`` (vendored in pswlib/),
         and one part is set apart, 🏭 the page's copy of that writer in js/slide-deck.js, which must write the same bytes."""
-        source = (ROOT / "pysaiyanweboo.py").read_text(encoding="utf-8")
+        source = (ROOT / "pswb.py").read_text(encoding="utf-8")
         start = source.index('\n_JS["slide-deck.js"] = ')
         stop = source.index('"""\n', source.index('r"""', start))
         studio, source = source[start:stop], source[:start] + source[stop:]
@@ -519,7 +519,7 @@ class PptxPresentationTests(unittest.TestCase):
         self.assertIn(PPTX_SRI, run.stdout)
         self.assertIn("writeFile", run.stdout)
         code = (
-            "from pysaiyanweboo import pptx_connector, pptx_presentation, render_document, remote_scripts; "
+            "from pswb import pptx_connector, pptx_presentation, render_document, remote_scripts; "
             "spec={'slides':[{'items':["
             "{'id':'a','kind':'shape','shape':'rect','x':0.5,'y':1,'w':2,'h':1},"
             "{'id':'b','kind':'shape','shape':'rect','x':4,'y':1,'w':2,'h':1},"
@@ -669,8 +669,8 @@ out.lzw=[['noise',8,Array.from({length:150000},()=>rand()*256|0)],['run',8,new A
  const c=a.slice();for(let y=12;y<17;y++)for(let x=25;x<30;x++){const p=(y*W+x)*4;c[p]=200;c[p+1]=20;c[p+2]=24}
  const e=new G.Encoder({width:W,height:H}),added=[e.add({data:a},1000),e.add({data:a.slice()},500)];
  e.add({data:c},33);e.add({data:a},33);e.add({data:c},1034);
- const r=e.encode({comment:'pysaiyanweboo gif.js test'});
- out.timeline={added,...gif(r),again:b64(e.encode({comment:'pysaiyanweboo gif.js test'}).bytes)===b64(r.bytes)}}
+ const r=e.encode({comment:'pswb gif.js test'});
+ out.timeline={added,...gif(r),again:b64(e.encode({comment:'pswb gif.js test'}).bytes)===b64(r.bytes)}}
 // More colours than a palette holds.
 {const W=64,H=64,a=new Uint8Array(W*H*4);
  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const p=(y*W+x)*4;if(y<16){a[p]=250;a[p+1]=250;a[p+2]=250}else{a[p]=x*4;a[p+1]=y*4;a[p+2]=(x*y)&255}a[p+3]=255}
@@ -724,7 +724,7 @@ def test_exact_colours_merged_repeats_delta_frames_and_the_timeline(encoded):
     a = paint(rgb(40, 30, (236, 240, 244)), 40, range(20), range(10), (28, 92, 32))
     c = paint(bytearray(a), 40, range(25, 30), range(12, 17), (200, 20, 24))
     assert t["added"] == [True, False]                                    # looks the same: the first frame lasts longer
-    assert (g["W"], g["H"], g["loop"], g["comment"]) == (40, 30, 0, "pysaiyanweboo gif.js test")
+    assert (g["W"], g["H"], g["loop"], g["comment"]) == (40, 30, 0, "pswb gif.js test")
     assert [f["delay"] for f in g["frames"]] == [150, 3, 4, 103]          # rounded on the timeline: 1533 → 153, 1566 → 157
     assert sum(f["delay"] for f in g["frames"]) == round((1000 + 500 + 33 + 33 + 1034) / 10)
     assert frames == [bytes(a), bytes(c), bytes(a), bytes(c)]
@@ -787,23 +787,23 @@ def test_errors_and_base64(encoded):
 
 
 def test_recorder_page_is_one_blank_self_contained_page():
-    page = pysaiyanweboo.gif_recorder_document()
+    page = pswb.gif_recorder_document()
     assert page.startswith("<!doctype html>") and "<main></main>" in page and "root.UiGif = api" in page
     assert "<link" not in page and "src=" not in page and "https://" not in page      # nothing to fetch
-    assert "gif.js" in pysaiyanweboo.js_modules() and pysaiyanweboo.js_source("gif.js").startswith("/* gif.js")
-    source = pysaiyanweboo.js_source("gif.js")
+    assert "gif.js" in pswb.js_modules() and pswb.js_source("gif.js").startswith("/* gif.js")
+    source = pswb.js_source("gif.js")
     assert "MIN_DELAY_CS = 2" in source and "createImageBitmap" in source and "NETSCAPE2.0" in source
 
 
 def test_gif_frame_order_plays_forward_backward_or_there_and_back_and_gif_js_agrees():
     """🔁 gif_frame_order (#269 idea B) and gif.js's frameOrder give the same indices; pingpong never shows an end twice in a row."""
-    assert pysaiyanweboo.gif_frame_order(4) == [0, 1, 2, 3] and pysaiyanweboo.gif_frame_order(4, "reverse") == [3, 2, 1, 0]
-    assert pysaiyanweboo.gif_frame_order(4, "pingpong") == [0, 1, 2, 3, 2, 1]
-    assert [pysaiyanweboo.gif_frame_order(n, "pingpong") for n in (0, 1, 2, 3)] == [[], [0], [0, 1], [0, 1, 2, 1]]
+    assert pswb.gif_frame_order(4) == [0, 1, 2, 3] and pswb.gif_frame_order(4, "reverse") == [3, 2, 1, 0]
+    assert pswb.gif_frame_order(4, "pingpong") == [0, 1, 2, 3, 2, 1]
+    assert [pswb.gif_frame_order(n, "pingpong") for n in (0, 1, 2, 3)] == [[], [0], [0, 1], [0, 1, 2, 1]]
     for bad in ((-1, "forward"), (2.0, "forward"), (True, "forward"), (2, "backward")):
         with pytest.raises(ValueError):
-            pysaiyanweboo.gif_frame_order(*bad)
-    cases = [[n, order] for n in range(6) for order in pysaiyanweboo.GIF_ORDERS]
+            pswb.gif_frame_order(*bad)
+    cases = [[n, order] for n in range(6) for order in pswb.GIF_ORDERS]
     script = r"""const G=require('./js/gif.js');const cases=JSON.parse(process.argv[2]);
 const error=f=>{try{f();return null}catch(e){return e.message}};
 console.log(JSON.stringify({got:cases.map(([n,o])=>G.frameOrder(n,o)),plain:G.frameOrder(3),
@@ -812,7 +812,7 @@ console.log(JSON.stringify({got:cases.map(([n,o])=>G.frameOrder(n,o)),plain:G.fr
  finger:G.POINTERS.finger.asset(),arrow:G.POINTERS.arrow.asset().svg.slice(0,63)}))"""
     node26() or pytest.skip("run_node requires Node 26+")
     out = json.loads(node_js(script, json.dumps(cases)).stdout)
-    assert out["got"] == [pysaiyanweboo.gif_frame_order(n, order) for n, order in cases] and out["plain"] == [0, 1, 2]
+    assert out["got"] == [pswb.gif_frame_order(n, order) for n, order in cases] and out["plain"] == [0, 1, 2]
     assert out["errors"] == ["frameOrder needs a frame count", "frameOrder needs a frame count", "unknown frame order: backward"]
     assert out["presets"] == ["finger", "arrow", "callout"]                                  # presets are data of one overlay
     assert '>&lt;a&amp;&quot;b&gt;</text>' in out["callout"] and 'width="132"' in out["callout"]   # the words are escaped and size the box
@@ -849,26 +849,26 @@ await assert.rejects(()=>G.readGifFrames(b,()=>assert.fail()),/not supported/);
 
 
 def test_gif_maker_is_markup_gif_js_binds_and_its_options_are_checked():
-    html = pysaiyanweboo.gif_maker_html(id="k", sizes=("320x240", "480x360"), delays=(400, 600), filename="a.gif")
+    html = pswb.gif_maker_html(id="k", sizes=("320x240", "480x360"), delays=(400, 600), filename="a.gif")
     for role in ("files", "size", "delay", "names", "smear", "order", "pointer", "pointer-x", "pointer-y", "pointer-label", "pointer-file", "make", "save", "status", "preview"):
         assert f'id="k-{role}" data-ui-gif="{role}"' in html
-    assert 'id="gif-smear" data-ui-gif="smear" type="checkbox" checked' in pysaiyanweboo.gif_maker_html(smear=True)
+    assert 'id="gif-smear" data-ui-gif="smear" type="checkbox" checked' in pswb.gif_maker_html(smear=True)
     assert '<option value="forward" selected>▶ 順再生</option><option value="reverse">◀ 逆再生</option><option value="pingpong">🔁 往復</option>' in html
     assert '<option value="none" selected>なし</option><option value="finger">👆 指</option>' in html and 'data-ui-gif-pointer-empty="🖼' in html
-    assert '<option value="pingpong" selected>' in pysaiyanweboo.gif_maker_html(order="pingpong")
+    assert '<option value="pingpong" selected>' in pswb.gif_maker_html(order="pingpong")
     assert '<option value="480x360" selected>480×360</option>' in html and 'download="a.gif"' in html
     assert "<script" not in html                                                        # the page brings gif.js once
-    page = pysaiyanweboo.gif_maker_document(title="🎞 T")
+    page = pswb.gif_maker_document(title="🎞 T")
     assert "function bindMaker" in page and page.count("<div class=\"ui-gif-maker\" data-ui-gif-maker") == 1 and "<h1 class=\"ui-title\">🎞 T</h1>" in page
     for bad in ({"size": "100x100"}, {"sizes": ("4x4x4",), "size": "4x4x4"}, {"delay": 5}, {"delays": (5,), "delay": 5}, {"order": "backward"}, {"smear": "yes"}):
         with pytest.raises(ValueError):
-            pysaiyanweboo.gif_maker_html(**bad)
+            pswb.gif_maker_html(**bad)
 
 
 def test_gif_js_smear_rgba_blends_shifted_frames_in_node(tmp_path):
     js_dir = tmp_path / "js"
     js_dir.mkdir()
-    (js_dir / "gif.js").write_text(pysaiyanweboo.js_source("gif.js"), encoding="utf-8")
+    (js_dir / "gif.js").write_text(pswb.js_source("gif.js"), encoding="utf-8")
     script = (
         "const G=require('./js/gif.js');"
         "const w=8,h=2,a=new Uint8ClampedArray(w*h*4),b=new Uint8ClampedArray(w*h*4);"
@@ -885,7 +885,7 @@ def test_gif_js_smear_rgba_blends_shifted_frames_in_node(tmp_path):
 def test_gif_maker_smear_preserves_encoded_timeline(tmp_path):
     js_dir = tmp_path / "js"
     js_dir.mkdir()
-    (js_dir / "gif.js").write_text(pysaiyanweboo.js_source("gif.js"), encoding="utf-8")
+    (js_dir / "gif.js").write_text(pswb.js_source("gif.js"), encoding="utf-8")
     script = r"""
 const G = require('./js/gif.js');
 const width = 8, height = 1;
@@ -926,13 +926,13 @@ console.log(JSON.stringify({
 
 def test_home_label_names_the_shortcut_and_replaces_icons_once():
     page = '<head><title>A very long title</title><meta name="application-name" content="old"><link rel="icon" href="a.ico"></head>'
-    once = pysaiyanweboo.home_label(page, "🎞 GIF", icon="../f.png", touch_icon="../t.png")
-    assert pysaiyanweboo.home_label(once, "🎞 GIF", icon="../f.png", touch_icon="../t.png") == once     # idempotent
+    once = pswb.home_label(page, "🎞 GIF", icon="../f.png", touch_icon="../t.png")
+    assert pswb.home_label(once, "🎞 GIF", icon="../f.png", touch_icon="../t.png") == once     # idempotent
     assert once.count("application-name") == 1 and "old" not in once and "a.ico" not in once
     assert '</title><meta name="apple-mobile-web-app-title" content="🎞 GIF">' in once
     assert '<link rel="apple-touch-icon" type="image/png" href="../t.png">' in once
     with pytest.raises(ValueError):
-        pysaiyanweboo.home_label("<p>no head</p>", "x")
+        pswb.home_label("<p>no head</p>", "x")
 
 
 # ═══ 🖼️ png writer ═══════════════════════════════════════════════════════════════════════════════════════
@@ -1069,45 +1069,45 @@ JST_RUN = datetime(2026, 11, 8, 20, 34, 12, tzinfo=timezone(timedelta(hours=9)))
 
 
 def test_output_names_live_in_pysaiyanweboo_for_every_recorder(tmp_path):
-    """The naming rules are pysaiyanweboo's, for every recorder: .png stills too, and git-commit of a chosen checkout."""
-    import pysaiyanweboo
-    assert pysaiyanweboo.gif_targets(tmp_path, ["top"], prefix="p-", suffix="-dark", ext=".png") == {"top": tmp_path / "p-top-dark.png"}
-    assert pysaiyanweboo.gif_targets_from(f"{tmp_path} --suffix=-x --git-commit", ["top"], revision="abc1234", ext=".png") == {
+    """The naming rules are pswb's, for every recorder: .png stills too, and git-commit of a chosen checkout."""
+    import pswb
+    assert pswb.gif_targets(tmp_path, ["top"], prefix="p-", suffix="-dark", ext=".png") == {"top": tmp_path / "p-top-dark.png"}
+    assert pswb.gif_targets_from(f"{tmp_path} --suffix=-x --git-commit", ["top"], revision="abc1234", ext=".png") == {
         "top": tmp_path / "top-x-abc1234.png"}
     for bad in ("png", ".PNG", "", ".toolongext"):
         with pytest.raises(ValueError):
-            pysaiyanweboo.gif_targets(tmp_path, ["top"], ext=bad)
+            pswb.gif_targets(tmp_path, ["top"], ext=bad)
     with pytest.raises(ValueError, match="needs a git checkout"):
-        pysaiyanweboo.gif_targets(tmp_path, ["top"], run_details=["git-commit"], root=tmp_path, force=True)
+        pswb.gif_targets(tmp_path, ["top"], run_details=["git-commit"], root=tmp_path, force=True)
 
 
 def test_recorders_name_files_with_a_prefix_a_suffix_and_run_details_in_order(tmp_path):
     """gif_targets(): <prefix><stem><suffix>[-<run detail>...].gif, the details left to right in the order given; one timestamp and commit per batch."""
-    plain = pysaiyanweboo.gif_targets(tmp_path / "new", ["school-pick", "school-keys"])
+    plain = pswb.gif_targets(tmp_path / "new", ["school-pick", "school-keys"])
     assert plain == {"school-pick": tmp_path / "new/school-pick.gif", "school-keys": tmp_path / "new/school-keys.gif"} and (tmp_path / "new").is_dir()
-    assert pysaiyanweboo.gif_targets(tmp_path, ["school-pick"], prefix="ci-", suffix="-chrome") == {"school-pick": tmp_path / "ci-school-pick-chrome.gif"}
-    both = pysaiyanweboo.gif_targets(tmp_path, ["school-pick", "school-keys"], prefix="ci-", suffix="-chrome", run_details=["timestamp", "git-commit"],
+    assert pswb.gif_targets(tmp_path, ["school-pick"], prefix="ci-", suffix="-chrome") == {"school-pick": tmp_path / "ci-school-pick-chrome.gif"}
+    both = pswb.gif_targets(tmp_path, ["school-pick", "school-keys"], prefix="ci-", suffix="-chrome", run_details=["timestamp", "git-commit"],
                                   now=JST_RUN, revision="288cbed")
     assert both == {"school-pick": tmp_path / "ci-school-pick-chrome-20261108T113412Z-288cbed.gif",
                     "school-keys": tmp_path / "ci-school-keys-chrome-20261108T113412Z-288cbed.gif"}
-    swapped = pysaiyanweboo.gif_targets(tmp_path, ["school-pick"], suffix="-chrome", run_details=["git-commit", "timestamp"], now=JST_RUN, revision="288cbed")
+    swapped = pswb.gif_targets(tmp_path, ["school-pick"], suffix="-chrome", run_details=["git-commit", "timestamp"], now=JST_RUN, revision="288cbed")
     assert swapped["school-pick"].name == "school-pick-chrome-288cbed-20261108T113412Z.gif"          # the order given is the order in the name
-    assert pysaiyanweboo.run_timestamp(JST_RUN) == "20261108T113412Z"                        # 20:34:12 in Tokyo is 11:34:12 UTC
-    assert pysaiyanweboo.run_timestamp(JST_RUN) < pysaiyanweboo.run_timestamp(JST_RUN + timedelta(seconds=1))   # names sort in recording order
+    assert pswb.run_timestamp(JST_RUN) == "20261108T113412Z"                        # 20:34:12 in Tokyo is 11:34:12 UTC
+    assert pswb.run_timestamp(JST_RUN) < pswb.run_timestamp(JST_RUN + timedelta(seconds=1))   # names sort in recording order
     with pytest.raises(ValueError, match="time zone"):
-        pysaiyanweboo.run_timestamp(datetime(2026, 11, 8, 20, 34, 12))
+        pswb.run_timestamp(datetime(2026, 11, 8, 20, 34, 12))
     (tmp_path / "school-pick-20261108T113412Z.gif").write_bytes(b"GIF89a")
     with pytest.raises(FileExistsError, match="--timestamp"):                               # the same second twice is still refused
-        pysaiyanweboo.gif_targets(tmp_path, ["school-pick"], run_details=["timestamp"], now=JST_RUN)
-    assert pysaiyanweboo.gif_targets(tmp_path, ["school-pick"], run_details=["timestamp"], now=JST_RUN, force=True)["school-pick"].name == "school-pick-20261108T113412Z.gif"
+        pswb.gif_targets(tmp_path, ["school-pick"], run_details=["timestamp"], now=JST_RUN)
+    assert pswb.gif_targets(tmp_path, ["school-pick"], run_details=["timestamp"], now=JST_RUN, force=True)["school-pick"].name == "school-pick-20261108T113412Z.gif"
     for bad in ({"prefix": "a/b"}, {"suffix": "a b"}):
         with pytest.raises(argparse.ArgumentTypeError):
-            pysaiyanweboo.gif_targets(tmp_path, ["x"], **bad)
+            pswb.gif_targets(tmp_path, ["x"], **bad)
     with pytest.raises(ValueError, match="distinct"):
-        pysaiyanweboo.gif_targets(tmp_path, ["x", "x"])
+        pswb.gif_targets(tmp_path, ["x", "x"])
     for bad in (["timestamp", "timestamp"], ["commit"]):
         with pytest.raises(ValueError, match="run_details"):
-            pysaiyanweboo.gif_targets(tmp_path, ["x"], run_details=bad)
+            pswb.gif_targets(tmp_path, ["x"], run_details=bad)
 
 
 def test_recorders_read_the_commit_from_git(tmp_path):
@@ -1119,31 +1119,31 @@ def test_recorders_read_the_commit_from_git(tmp_path):
     git("add", "page.txt")
     git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "one")
     head = subprocess.run(["git", "-C", str(tmp_path), "rev-parse", "--short=7", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
-    assert pysaiyanweboo.checkout_commit(tmp_path) == head and len(head) == 7
+    assert pswb.checkout_commit(tmp_path) == head and len(head) == 7
     (tmp_path / "untracked.txt").write_text("x", encoding="utf-8")
-    assert pysaiyanweboo.checkout_commit(tmp_path) == head                                     # untracked files do not count
+    assert pswb.checkout_commit(tmp_path) == head                                     # untracked files do not count
     (tmp_path / "page.txt").write_text("two\n", encoding="utf-8")
-    assert pysaiyanweboo.checkout_commit(tmp_path) == head + "-dirty"
+    assert pswb.checkout_commit(tmp_path) == head + "-dirty"
     with pytest.raises(ValueError, match="--git-commit needs a git checkout"):
-        pysaiyanweboo.checkout_commit(tmp_path / "missing")
+        pswb.checkout_commit(tmp_path / "missing")
 
 
 def test_recorder_setting_string_is_parsed_by_the_same_argparse_rules(tmp_path):
     """PSWB_GIFS="DIR --prefix P --suffix=-S --timestamp --git-commit" goes through add_gif_arguments too: same checks, same order, errors raised, no abbreviations."""
-    target = pysaiyanweboo.gif_targets_from(f"{tmp_path} --prefix ci- --suffix=-chromium --timestamp --git-commit", ["component-table"],
+    target = pswb.gif_targets_from(f"{tmp_path} --prefix ci- --suffix=-chromium --timestamp --git-commit", ["component-table"],
                                           now=JST_RUN, revision="288cbed")["component-table"]
     assert target == tmp_path / "ci-component-table-chromium-20261108T113412Z-288cbed.gif"
-    swapped = pysaiyanweboo.gif_targets_from(f"{tmp_path} --git-commit --suffix=-chromium --timestamp --git-commit --prefix ci-", ["component-table"],
+    swapped = pswb.gif_targets_from(f"{tmp_path} --git-commit --suffix=-chromium --timestamp --git-commit --prefix ci-", ["component-table"],
                                            now=JST_RUN, revision="288cbed")["component-table"]
     assert swapped.name == "ci-component-table-chromium-288cbed-20261108T113412Z.gif"       # prefix leftmost and suffix after the base name
                                                                                              # wherever they are given; details in order, a repeat adds nothing
-    assert pysaiyanweboo.gif_targets_from(f"'{tmp_path / 'a dir'}'", ["component-table"])["component-table"] == tmp_path / "a dir/component-table.gif"
+    assert pswb.gif_targets_from(f"'{tmp_path / 'a dir'}'", ["component-table"])["component-table"] == tmp_path / "a dir/component-table.gif"
     for spec, message in ((f"{tmp_path} --time", "unrecognized"), (f"{tmp_path} --timestamp=yes", "ignored explicit argument"),
                           (f"{tmp_path} --prefix a/b", "letters"), (f"{tmp_path} --suffix -chrome", "expected one argument"),
                           ("", "required: out"), (f"{tmp_path} --number", "unrecognized"), (f"{tmp_path} --commit", "unrecognized"),
                           (f"{tmp_path} --git", "unrecognized")):                     # the old name and an abbreviation are both refused
         with pytest.raises(argparse.ArgumentError, match=message):
-            pysaiyanweboo.gif_targets_from(spec, ["x"])
+            pswb.gif_targets_from(spec, ["x"])
 
 
 # ═══ 🎞 GifCamera and encode_gif (were tools/record_demo.py's Camera and encode) ═══
@@ -1163,7 +1163,7 @@ def test_gif_keeps_real_timing_and_decodes_to_the_same_pictures():
     pytest.importorskip("PIL")
     from PIL import Image, ImageChops
     shots = [(10.0, _gif_png((13, 17, 23))), (10.003, _gif_png((13, 17, 23), (255, 0, 0))), (10.5, _gif_png((13, 17, 23), (0, 255, 0))), (11.0, _gif_png((0, 0, 255)))]
-    gif = pysaiyanweboo.encode_gif(shots, tail_ms=700)
+    gif = pswb.encode_gif(shots, tail_ms=700)
     image = Image.open(io.BytesIO(gif))
     assert gif[:6] == b"GIF89a" and image.n_frames == 4 and image.info["loop"] == 0
     delays = []
@@ -1185,7 +1185,7 @@ def test_gif_plays_the_shots_backwards_or_there_and_back_with_their_own_gaps():
     shots = [(t, _gif_png(c)) for t, c in zip((0.0, 0.1, 0.4, 1.0), colours)]
 
     def played(order):
-        image = Image.open(io.BytesIO(pysaiyanweboo.encode_gif(shots, tail_ms=900, order=order)))
+        image = Image.open(io.BytesIO(pswb.encode_gif(shots, tail_ms=900, order=order)))
         seen = []
         for index in range(image.n_frames):
             image.seek(index)
@@ -1194,17 +1194,17 @@ def test_gif_plays_the_shots_backwards_or_there_and_back_with_their_own_gaps():
     assert played("forward") == [(0, 100), (1, 300), (2, 600), (3, 900)]
     assert played("reverse") == [(3, 600), (2, 300), (1, 100), (0, 900)]
     assert played("pingpong") == [(0, 100), (1, 300), (2, 600), (3, 900), (2, 300), (1, 100)]   # the turnaround holds; back to 0 at the real gap
-    one = Image.open(io.BytesIO(pysaiyanweboo.encode_gif(shots[:1], tail_ms=900, order="pingpong")))
+    one = Image.open(io.BytesIO(pswb.encode_gif(shots[:1], tail_ms=900, order="pingpong")))
     assert one.n_frames == 1 and one.info["duration"] == 900
     with pytest.raises(ValueError):
-        pysaiyanweboo.encode_gif(shots, order="sideways")
+        pswb.encode_gif(shots, order="sideways")
 
 
 def test_gif_merges_still_frames_and_can_shrink():
     pytest.importorskip("PIL")
     from PIL import Image
     shots = [(0.0, _gif_png("black")), (0.1, _gif_png("black")), (0.2, _gif_png("black")), (0.3, _gif_png("white"))]
-    image = Image.open(io.BytesIO(pysaiyanweboo.encode_gif(shots, width=32)))
+    image = Image.open(io.BytesIO(pswb.encode_gif(shots, width=32)))
     assert image.size == (32, 24) and image.n_frames == 2
 
 
@@ -1213,9 +1213,9 @@ def test_gif_reuses_identical_png_preparation_without_changing_the_timeline(orde
     # The bytearray input exercises the uncached, independently decoded path as the output oracle.
     a, b, c = (_gif_png(color) for color in ((200, 0, 0), (0, 200, 0), (0, 0, 200)))
     shots = [(0.0, a), (0.1, a), (0.2, b), (0.4, c), (0.7, a)]
-    expected = pysaiyanweboo.encode_gif([(t, bytearray(png)) for t, png in shots], width=32, order=order)
+    expected = pswb.encode_gif([(t, bytearray(png)) for t, png in shots], width=32, order=order)
     with patch.object(Image, "open", wraps=Image.open) as opened:
-        actual = pysaiyanweboo.encode_gif(shots, width=32, order=order)
+        actual = pswb.encode_gif(shots, width=32, order=order)
     assert opened.call_count == 3
     assert actual == expected
 
@@ -1226,7 +1226,7 @@ def test_a_still_picture_zooms_in_and_back_out_for_each_anchor():
     from PIL import Image
     from tools.check_visual_regression import rgb_png
     png = rgb_png(40, 40, (0, 0, 255), rectangles=[((0, 20, 20, 40), (255, 0, 0)), ((20, 0, 40, 20), (0, 255, 0))])   # red bottom left, green top right
-    shots = pysaiyanweboo.zoom_shots(png, anchors=["↙️", (1, 0)], factor=2, steps=4)
+    shots = pswb.zoom_shots(png, anchors=["↙️", (1, 0)], factor=2, steps=4)
     assert len(shots) == 1 + 2 * 4 * 2                          # the whole picture, then four in and four out for each anchor
     frames = [Image.open(io.BytesIO(shot)).convert("RGB") for _, shot in shots]
     assert frames[0].tobytes() == frames[8].tobytes() == frames[16].tobytes() == Image.open(io.BytesIO(png)).convert("RGB").tobytes()
@@ -1234,16 +1234,16 @@ def test_a_still_picture_zooms_in_and_back_out_for_each_anchor():
     assert [frames[i].tobytes() for i in (1, 2, 3)] == [frames[i].tobytes() for i in (7, 6, 5)]            # out is in, backwards
     gaps = [round((b - a) * 1000) for (a, _), (b, _) in zip(shots, shots[1:])]
     assert gaps == [460, 60, 60, 60, 460, 60, 60, 60] * 2      # the whole picture and each peak stay 400 ms longer
-    image = Image.open(io.BytesIO(pysaiyanweboo.encode_gif(shots, tail_ms=460)))
+    image = Image.open(io.BytesIO(pswb.encode_gif(shots, tail_ms=460)))
     assert image.n_frames == 17 and image.size == (40, 40)
-    clear = pysaiyanweboo.studio_png_encode(2, 2, bytes(16))    # a clear picture lies on the background: a GIF keeps no partial alpha
-    assert Image.open(io.BytesIO(pysaiyanweboo.zoom_shots(clear, steps=2, background=(1, 2, 3))[0][1])).convert("RGB").getpixel((0, 0)) == (1, 2, 3)
+    clear = pswb.studio_png_encode(2, 2, bytes(16))    # a clear picture lies on the background: a GIF keeps no partial alpha
+    assert Image.open(io.BytesIO(pswb.zoom_shots(clear, steps=2, background=(1, 2, 3))[0][1])).convert("RGB").getpixel((0, 0)) == (1, 2, 3)
     for bad in ({"factor": 1}, {"factor": True}, {"factor": 65}, {"steps": 1}, {"steps": 2.0}, {"anchors": []}, {"anchors": ["nowhere"]},
                 {"anchors": [(0, 2)]}, {"anchors": "center"}, {"background": (0, 0)}, {"frame_ms": 5}, {"hold_ms": -1}):
         with pytest.raises(ValueError):
-            pysaiyanweboo.zoom_shots(png, **bad)
+            pswb.zoom_shots(png, **bad)
     with pytest.raises(ValueError, match="32000000"):
-        pysaiyanweboo.zoom_shots(rgb_png(800, 800, (0, 0, 0)), steps=120)
+        pswb.zoom_shots(rgb_png(800, 800, (0, 0, 0)), steps=120)
 
 
 def test_gif_zoom_goes_in_toward_the_anchor_and_stays_on_the_real_clock():
@@ -1255,7 +1255,7 @@ def test_gif_zoom_goes_in_toward_the_anchor_and_stays_on_the_real_clock():
             from tools.check_visual_regression import rgb_png
             return rgb_png(40, 40, (0, 0, 255), rectangles=[((0, 20, 20, 40), (255, 0, 0))])
 
-    camera = pysaiyanweboo.GifCamera(Page())
+    camera = pswb.GifCamera(Page())
     camera.zoom(anchor=(0, 1), factor=2, steps=4, hold_ms=300)
     assert len(camera.shots) == 4                               # three steps in, then the peak
     times = [t for t, _ in camera.shots]
@@ -1264,11 +1264,11 @@ def test_gif_zoom_goes_in_toward_the_anchor_and_stays_on_the_real_clock():
     assert frames[3].getpixel((20, 20)) == (255, 0, 0)          # at the peak the bottom-left corner fills the picture
     assert time.monotonic() >= times[-1] + 0.3      # the real clock was let catch up (the peak is held 300 ms)
     for anchor in ("↙️", "↙", "bottom-left", (0, 1)):          # an arrow emoji, an anchor name or a fraction: the same corner
-        camera = pysaiyanweboo.GifCamera(Page())
+        camera = pswb.GifCamera(Page())
         camera.zoom(anchor=anchor, factor=2, steps=2, hold_ms=20)
         assert Image.open(io.BytesIO(camera.shots[-1][1])).convert("RGB").getpixel((20, 20)) == (255, 0, 0), anchor
     with pytest.raises(ValueError):
-        pysaiyanweboo.GifCamera(Page()).zoom(anchor="x")
+        pswb.GifCamera(Page()).zoom(anchor="x")
 
 
 def test_pixel_grid_rgba_reuses_exact_palette_bytes_for_preview_and_png():

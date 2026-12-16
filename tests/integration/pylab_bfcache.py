@@ -322,7 +322,7 @@ def main():
     args = parser.parse_args()
     sys.path.insert(0, str(args.repo.resolve()))
     sys.path.insert(0, str(args.repo.resolve() / "tests"))
-    import pysaiyanweboo as ui
+    import pswb as ui
     from support import PYLAB_LAB, PYLAB_RUNTIME
 
     evidence = {"browser": {}, "cases": [], "at": datetime.now(timezone.utc).isoformat(),

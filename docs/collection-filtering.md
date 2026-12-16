@@ -1,6 +1,6 @@
 # Collection filtering (portable JavaScript)
 
-The `collection.js` module (Python data in `pysaiyanweboo.py`; `python -S pysaiyanweboo.py --site DIR` writes `DIR/js/collection.js`) is a dependency-free UMD module for browsers and Node.
+The `collection.js` module (Python data in `pswb.py`; `python -S pswb.py --site DIR` writes `DIR/js/collection.js`) is a dependency-free UMD module for browsers and Node.
 It does not fetch data, access DOM/storage, or define domain-specific fields.
 
 Browser: `<script src="collection.js"></script>` exposes `pswbCollections`.
@@ -32,12 +32,12 @@ Run: `python -m pytest tests/test_pages.py -k collection_js` (Node 26+).
 ## Build-free collection filtering: Python and Node
 
 This extends the browser `collection.js` module with a JSON input/output contract that
-Python implements (`pysaiyanweboo.py --collection` (`filter_request`)); Node reaches it through `vendor/py_launch.cjs`, with no
+Python implements (`pswb.py --collection` (`filter_request`)); Node reaches it through `vendor/py_launch.cjs`, with no
 Node twin. Neither route requires npm, pip, compilation or a network connection.
 
 ```sh
-printf '%s\n' '{"items":[{"name":"Aoi","topics":["python"]},{"name":"Ironmate","topics":["js"]}],"query":"PYTHON","text_fields":["name","topics"]}' | python -S pysaiyanweboo.py --collection
-printf '%s\n' '{"items":[{"name":"Aoi","topics":["python"]},{"name":"Ironmate","topics":["js"]}],"query":"PYTHON","text_fields":["name","topics"]}' | node vendor/py_launch.cjs -- pysaiyanweboo.py --collection
+printf '%s\n' '{"items":[{"name":"Aoi","topics":["python"]},{"name":"Ironmate","topics":["js"]}],"query":"PYTHON","text_fields":["name","topics"]}' | python -S pswb.py --collection
+printf '%s\n' '{"items":[{"name":"Aoi","topics":["python"]},{"name":"Ironmate","topics":["js"]}],"query":"PYTHON","text_fields":["name","topics"]}' | node vendor/py_launch.cjs -- pswb.py --collection
 ```
 
 Both print `[{"name":"Aoi","topics":["python"]}]` and a newline. Contract:
@@ -72,6 +72,6 @@ Both print `[{"name":"Aoi","topics":["python"]}]` and a newline. Contract:
   JavaScript functions are **not** serialized into the JSON contract.
 
 `tests/fixtures/collection_filter_cases.json` is shared across both languages.
-Run `python -S pysaiyanweboo.py --collection` with JSON stdin, `uv run pytest
+Run `python -S pswb.py --collection` with JSON stdin, `uv run pytest
 tests/test_pages.py` (it also runs the Node route).
 A consumer should pin the source revision and verify its bytes before vendoring.

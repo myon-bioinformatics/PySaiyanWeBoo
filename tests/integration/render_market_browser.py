@@ -11,7 +11,7 @@ from btklib.platform_adapter import (contains_box, evaluate_layout_checkpoint,
                                      horizontal_scroll_checkpoint, layout_checkpoint, temporary_style)
 from btklib.svg_text import evaluate_svg_text, observe_svg_text
 
-import pysaiyanweboo as ui
+import pswb as ui
 from pswlib import mathml as m
 from pswlib import render_market as market
 from scripts.pswb_support import cli_args

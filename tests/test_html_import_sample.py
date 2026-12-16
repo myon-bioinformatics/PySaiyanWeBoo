@@ -2,7 +2,7 @@
 
 import unittest
 
-import pysaiyanweboo as ui
+import pswb as ui
 
 
 class HTMLImportSampleTests(unittest.TestCase):

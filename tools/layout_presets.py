@@ -11,7 +11,7 @@ radio like a person would, and checks the layout: no horizontal overflow, and th
 items neither overlap nor leave the viewport. Several presets may pass; all passing presets
 are candidates. Node reaches this tool through vendor/py_launch.cjs (no Node twin).
 
-    python -S tools/layout_presets.py css layout-presets.json   # python -S pysaiyanweboo.py --example layout-presets > layout-presets.json
+    python -S tools/layout_presets.py css layout-presets.json   # python -S pswb.py --example layout-presets > layout-presets.json
     python tools/layout_presets.py sweep viewer.html --presets layout-presets.json \\
         --widths 320 384 768 1280 --items ".ui-matrix-tiles li" --out candidates.json
 """
@@ -21,14 +21,14 @@ import argparse, json, re, sys
 from html import escape; from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import pysaiyanweboo  # noqa: E402  (the presets API lives in the installable module; this tool keeps the sweep)
+import pswb  # noqa: E402  (the presets API lives in the installable module; this tool keeps the sweep)
 
-SCHEMA = pysaiyanweboo.LAYOUT_PRESETS_SCHEMA
-CANDIDATES = pysaiyanweboo.LAYOUT_CANDIDATES_SCHEMA
-MAX_PRESETS = pysaiyanweboo.MAX_LAYOUT_PRESETS
-validate = pysaiyanweboo.validate_layout_presets
-css = pysaiyanweboo.layout_presets_css
-controls_html = pysaiyanweboo.layout_switch_html
+SCHEMA = pswb.LAYOUT_PRESETS_SCHEMA
+CANDIDATES = pswb.LAYOUT_CANDIDATES_SCHEMA
+MAX_PRESETS = pswb.MAX_LAYOUT_PRESETS
+validate = pswb.validate_layout_presets
+css = pswb.layout_presets_css
+controls_html = pswb.layout_switch_html
 
 
 _CHECK_JS = r"""items => {

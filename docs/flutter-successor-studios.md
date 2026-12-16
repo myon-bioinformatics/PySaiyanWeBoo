@@ -101,7 +101,7 @@ With that checkout available locally, build and serve the asset explicitly
 
 ```sh
 MAKIMONO=/path/to/MAKIMONO
-python -S pysaiyanweboo.py --site build/site
+python -S pswb.py --site build/site
 npm ci --prefix "$MAKIMONO/tools/build/browser-modules" --ignore-scripts
 python -S "$MAKIMONO/tools/build/browser-modules/build.py" tone build/site/vendor
 python -m http.server 8000 --directory build/site

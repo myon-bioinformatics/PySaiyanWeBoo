@@ -9,7 +9,7 @@
     {
       "type": "badges",
       "items": [
-        "📄 単一ファイル（pysaiyanweboo.py）",
+        "📄 単一ファイル（pswb.py）",
         "🧰 標準ライブラリのみ",
         "🐍 Python 3.12+",
         "🟩 Node は py_launch.cjs 経由"
@@ -32,7 +32,7 @@
                 },
                 {
                   "type": "output",
-                  "text": "uv add \"pysaiyanweboo @ git+https://github.com/myon-bioinformatics/PySaiyanWeBoo@<commit>\"\ncurl -fsSLO https://raw.githubusercontent.com/myon-bioinformatics/PySaiyanWeBoo/main/pysaiyanweboo.py"
+                  "text": "uv add \"pysaiyanweboo @ git+https://github.com/myon-bioinformatics/PySaiyanWeBoo@<commit>\"\ncurl -fsSLO https://raw.githubusercontent.com/myon-bioinformatics/PySaiyanWeBoo/main/pswb.py"
                 }
               ]
             },
@@ -47,7 +47,7 @@
                   "blocks": [
                     {
                       "type": "output",
-                      "text": "$ python -S pysaiyanweboo.py --page demo.page.json > demo.html\n$ wc -c < demo.html\n6273"
+                      "text": "$ python -S pswb.py --page demo.page.json > demo.html\n$ wc -c < demo.html\n6273"
                     }
                   ]
                 },
@@ -58,7 +58,7 @@
                   "blocks": [
                     {
                       "type": "output",
-                      "text": "$ python -S pysaiyanweboo.py --page docs/guide.page.json --features xprobe.py > index.html"
+                      "text": "$ python -S pswb.py --page docs/guide.page.json --features xprobe.py > index.html"
                     }
                   ]
                 },
@@ -69,7 +69,7 @@
                   "blocks": [
                     {
                       "type": "output",
-                      "text": "$ python -S pysaiyanweboo.py --page guide.page.json --home-screen _site > _site/index.html"
+                      "text": "$ python -S pswb.py --page guide.page.json --home-screen _site > _site/index.html"
                     }
                   ]
                 },
@@ -80,7 +80,7 @@
                   "blocks": [
                     {
                       "type": "output",
-                      "text": "$ python -S pysaiyanweboo.py --component gaze-avatar --part json\n{\"html\": \"<button type=\\\"button\\\" class=\\\"ui-gaze\\\" aria-label=\\\"Blink\\\">…"
+                      "text": "$ python -S pswb.py --component gaze-avatar --part json\n{\"html\": \"<button type=\\\"button\\\" class=\\\"ui-gaze\\\" aria-label=\\\"Blink\\\">…"
                     }
                   ]
                 },
@@ -91,7 +91,7 @@
                   "blocks": [
                     {
                       "type": "output",
-                      "text": "$ python -S pysaiyanweboo.py --example layout-presets\n{\n  \"schema\": \"pswb-layout-presets/1\",\n  \"default\": \"grid8\",\n  …"
+                      "text": "$ python -S pswb.py --example layout-presets\n{\n  \"schema\": \"pswb-layout-presets/1\",\n  \"default\": \"grid8\",\n  …"
                     }
                   ]
                 },
@@ -102,7 +102,7 @@
                   "blocks": [
                     {
                       "type": "output",
-                      "text": "$ python -S pysaiyanweboo.py --site site\n$ ls site\ncontract  docs  examples  index.html  js"
+                      "text": "$ python -S pswb.py --site site\n$ ls site\ncontract  docs  examples  index.html  js"
                     }
                   ]
                 }
@@ -133,11 +133,11 @@
               "blocks": [
                 {
                   "type": "output",
-                  "text": "import pysaiyanweboo as PSWB\nhtml = PSWB.page_document(spec)                  # 📄\nspec = PSWB.add_features(spec, \"xprobe.py\")      # 📚"
+                  "text": "import pswb as PSWB\nhtml = PSWB.page_document(spec)                  # 📄\nspec = PSWB.add_features(spec, \"xprobe.py\")      # 📚"
                 },
                 {
                   "type": "output",
-                  "text": "const { call } = require(\"./vendor/py_launch.cjs\");\ncall(\"pysaiyanweboo.py\", \"page_document\", { args: [spec] });"
+                  "text": "const { call } = require(\"./vendor/py_launch.cjs\");\ncall(\"pswb.py\", \"page_document\", { args: [spec] });"
                 }
               ]
             },
@@ -151,7 +151,7 @@
                 },
                 {
                   "type": "output",
-                  "text": "from markdown import markdown_to_html\nfrom pysaiyanweboo import page_fence_html\nhtml = markdown_to_html(source, fence_renderers={\"pswb-blocks\": page_fence_html})"
+                  "text": "from markdown import markdown_to_html\nfrom pswb import page_fence_html\nhtml = markdown_to_html(source, fence_renderers={\"pswb-blocks\": page_fence_html})"
                 },
                 {
                   "type": "links",
@@ -182,7 +182,7 @@
                       {
                         "id": "presets",
                         "title": "📐 レイアウトの候補",
-                        "command": "python3 -S pysaiyanweboo.py --example layout-presets | sed -n '1,12p'",
+                        "command": "python3 -S pswb.py --example layout-presets | sed -n '1,12p'",
                         "expect": "{\n  \"schema\": \"pswb-layout-presets/1\",\n  \"default\": \"grid8\",\n…",
                         "expect_stdout_contains": "{\n  \"schema\": \"pswb-layout-presets/1\",\n  \"default\": \"grid8\",",
                         "run": true
@@ -190,7 +190,7 @@
                       {
                         "id": "component",
                         "title": "🧩 部品をひとつ",
-                        "command": "python3 -S pysaiyanweboo.py --component gaze-avatar --part json | { head -c 200 && cat >/dev/null; }",
+                        "command": "python3 -S pswb.py --component gaze-avatar --part json | { head -c 200 && cat >/dev/null; }",
                         "expect_stdout_contains": "{\"html\":",
                         "run": true
                       },
@@ -198,7 +198,7 @@
                         "id": "page",
                         "title": "📄 JSON → ページ",
                         "run": true,
-                        "command": "printf '%s' '{\"schema\": \"pswb-page/1\", \"title\": \"👋\", \"blocks\": [{\"type\": \"text\", \"text\": \"hello\"}]}' > /tmp/pswb-page.json\npython3 -S pysaiyanweboo.py --page /tmp/pswb-page.json | grep -o '<title>[^<]*</title>'",
+                        "command": "printf '%s' '{\"schema\": \"pswb-page/1\", \"title\": \"👋\", \"blocks\": [{\"type\": \"text\", \"text\": \"hello\"}]}' > /tmp/pswb-page.json\npython3 -S pswb.py --page /tmp/pswb-page.json | grep -o '<title>[^<]*</title>'",
                         "expect": "<title>👋</title>",
                         "expect_stdout_contains": "<title>👋</title>"
                       }
@@ -377,8 +377,8 @@
               "href": "./ui.html"
             },
             {
-              "label": "📄 pysaiyanweboo.py",
-              "href": "https://github.com/myon-bioinformatics/PySaiyanWeBoo/blob/main/pysaiyanweboo.py"
+              "label": "📄 pswb.py",
+              "href": "https://github.com/myon-bioinformatics/PySaiyanWeBoo/blob/main/pswb.py"
             }
           ]
         }

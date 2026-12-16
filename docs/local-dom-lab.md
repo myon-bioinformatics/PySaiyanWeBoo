@@ -1,6 +1,6 @@
 # Local Gradio DOM regression
 
-The optional lab wraps an audited HTML fragment using `pysaiyanweboo.render_document`
+The optional lab wraps an audited HTML fragment using `pswb.render_document`
 and displays it in a sandboxed srcdoc iframe inside Gradio. The iframe isolates
 fixture CSS. No scripts are enabled inside it. This is deterministic local
 reproduction, not proof that an inaccessible upstream site rendered identically.
@@ -31,7 +31,7 @@ uv run --group gradio pytest tests/integration/test_gradio_dom.py   # evidence: 
 The CI lane supplies BrowserTestKit commit
 `9d3183ab9244c763be519ee18ca513205c4d3374`. The parser is not copied
 into PSWB. Gradio and Playwright are optional test dependencies, not requirements
-of `pysaiyanweboo.py`. GHI's Markdown fixture exporter can supply the input HTML; there
+of `pswb.py`. GHI's Markdown fixture exporter can supply the input HTML; there
 is no new Markdown converter or CORS workaround here. The earlier Markdown
 round-trip code-block extra-LF finding remains distinct from text extraction.
 

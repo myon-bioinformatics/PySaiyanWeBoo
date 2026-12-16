@@ -3,7 +3,7 @@ import copy
 
 import pytest
 
-import pysaiyanweboo as ui
+import pswb as ui
 from support import blueprobe
 
 

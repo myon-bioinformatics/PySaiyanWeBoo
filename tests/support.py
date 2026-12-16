@@ -76,21 +76,21 @@ def node26() -> str | None:
 
 
 def pswb_cli(*args, python_options=("-S",), **kwargs):
-    """``python -S pysaiyanweboo.py ARGS`` once, through the vendored ``cli_args.run_cli`` (keywords: stdin, cwd, env, timeout).
+    """``python -S pswb.py ARGS`` once, through the vendored ``cli_args.run_cli`` (keywords: stdin, cwd, env, timeout).
 
     The result has ``returncode``, ``stdout`` and ``stderr`` (UTF-8 text; a timeout is ``returncode`` None, not an exception)."""
-    return cli_args.run_cli(ROOT / "pysaiyanweboo.py", *args, python_options=python_options, **kwargs)
+    return cli_args.run_cli(ROOT / "pswb.py", *args, python_options=python_options, **kwargs)
 
 
 def node_js(source: str, *argv: str, timeout: float = 60) -> subprocess.CompletedProcess[str]:
     """Run ``source``, an ES module kept as a string in a Python test, in Node 26+; returns the finished process, or raises AssertionError with Node's stderr.
 
-    There are no .js test files: like pysaiyanweboo.py's browser modules, the Node side of a test is Python data. pysaiyanweboo writes the modules beside the
+    There are no .js test files: like pswb.py's browser modules, the Node side of a test is Python data. pswb writes the modules beside the
     script under ``./js/``; ``require`` (for the UMD modules: ``require("./js/gif.js")``) and ``REPO`` (this repository, for fixtures) are bound
     first, and ``argv`` follows the script in ``process.argv``."""
-    import pysaiyanweboo
+    import pswb
     with tempfile.TemporaryDirectory(prefix="pswb-node-") as tmp:
-        pysaiyanweboo.write_js(tmp)
+        pswb.write_js(tmp)
         script = Path(tmp) / "check.mjs"
         script.write_text('import {createRequire} from "node:module";const require=createRequire(import.meta.url);'
                           f"const REPO={json.dumps(str(ROOT))};\n" + source, encoding="utf-8")

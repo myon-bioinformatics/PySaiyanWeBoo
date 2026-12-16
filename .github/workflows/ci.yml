@@ -23,7 +23,7 @@ jobs:
         with:
           candidate-versions: "3.12"
           case: >-
-            {"script":"pysaiyanweboo.py","args":["--title","Cross-version HTML"],"stdin":"Hello <world> & 日本語\n"}
+            {"script":"pswb.py","args":["--title","Cross-version HTML"],"stdin":"Hello <world> & 日本語\n"}
 
   changes:
     permissions:
@@ -62,7 +62,7 @@ jobs:
         with:
           candidate-versions: "3.12"
           case: >-
-            {"script":"pysaiyanweboo.py","args":["--page","docs/guide.page.json","--repository","${{ github.repository }}"]}
+            {"script":"pswb.py","args":["--page","docs/guide.page.json","--repository","${{ github.repository }}"]}
 
       - name: Verify RenderMarket composition using existing producer sources
         env:

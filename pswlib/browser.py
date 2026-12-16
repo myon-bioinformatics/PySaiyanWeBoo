@@ -6,7 +6,7 @@ cross-runtime dispatch or the imported module's lifecycle.
 from collections.abc import Mapping
 import json
 
-import pysaiyanweboo as ui
+import pswb as ui
 from .html import tag, trusted_html
 
 __all__ = ["mount_html"]

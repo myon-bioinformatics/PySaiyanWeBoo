@@ -70,7 +70,7 @@ class SensoryFaceTests(unittest.TestCase):
                      "real providers and Chromium are staged by Local Gradio DOM")
 class SensoryFaceBrowserTests(unittest.TestCase):
     def test_canonical_providers_and_browser_matrix(self):
-        import pysaiyanweboo as ui
+        import pswb as ui
         from btk import serve_static
         from btklib.platform_adapter import layout_checkpoint
         from playwright.sync_api import sync_playwright, expect

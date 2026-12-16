@@ -35,7 +35,7 @@ external destinations appropriately. Links open in the same tab.
 
 There is no base URL rewriting: `./evidence/result.json` stays beside the generated
 page under `/repo-a/` or `/repo-b/nested/`. Consumers must emit the referenced
-files at the corresponding paths. A copied `pysaiyanweboo.py` is sufficient; the output
+files at the corresponding paths. A copied `pswb.py` is sufficient; the output
 embeds only core CSS and its selected theme, and requires no PSWB gallery,
 brand image, CDN, JavaScript, Python server or storage at runtime.
 
@@ -47,7 +47,7 @@ research. Both use the same API:
 
 ```python
 from pathlib import Path
-from pysaiyanweboo import catalog_document, example_data
+from pswb import catalog_document, example_data
 
 for name in ("catalog-report", "catalog-projects"):
     page = catalog_document(example_data(name))
@@ -57,8 +57,8 @@ for name in ("catalog-report", "catalog-projects"):
 Or use the thin CLI:
 
 ```sh
-python -S pysaiyanweboo.py --example catalog-report > report.json
-python -S pysaiyanweboo.py --catalog report.json > report.html
+python -S pswb.py --example catalog-report > report.json
+python -S pswb.py --catalog report.json > report.html
 ```
 
 `--site` retains its existing role and page set: it writes PSWB's own gallery.
@@ -71,7 +71,7 @@ research outputs or documentation at their targets.
 ## Component state samples
 
 A third example, `catalog-states`, names the component state samples the front page's 🧩 Parts shows
-(`state_catalog()`; `python -S pysaiyanweboo.py --example catalog-states`). Its items carry two more optional fields,
+(`state_catalog()`; `python -S pswb.py --example catalog-states`). Its items carry two more optional fields,
 `component` and `state`, which go together: the item's card then holds that component in that state
 (`state_sample_html`). `component` is `card`, `field` or `list`; `state` is `empty`, `error`, `long-title`
 (a very long title, Japanese too, with an unbroken token) or `narrow` (a frame 320px wide at most). Unknown values and a repeated

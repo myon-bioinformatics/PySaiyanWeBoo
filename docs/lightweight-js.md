@@ -15,18 +15,18 @@ Acceptable lightweight JS meets all of:
    source KB/MB and network transfer size alone do not define lightweight
 
 PSWB’s first-party ES modules (`ui.js`, `stub.js`,
-`repository-diagnostics.js`, Python data in `pysaiyanweboo.py`, written by `--site`) already sit inside this bar. Execution JS must
+`repository-diagnostics.js`, Python data in `pswb.py`, written by `--site`) already sit inside this bar. Execution JS must
 be owned and version-pinned by the project. Do not execute arbitrary JavaScript
 found inside API responses.
 
 ## Python layout wrapper
 
-`pysaiyanweboo.py` is the stdlib one-liner surface for layout-including static output:
+`pswb.py` is the stdlib one-liner surface for layout-including static output:
 
 ```sh
-python -S -c 'from pysaiyanweboo import render_document; print(render_document("Hello"))'
-printf 'Hello' | python -S pysaiyanweboo.py --title Demo > demo.html
-printf 'Hello' | python -S pysaiyanweboo.py --asset-base . --with-scripts ui.js > demo.html
+python -S -c 'from pswb import render_document; print(render_document("Hello"))'
+printf 'Hello' | python -S pswb.py --title Demo > demo.html
+printf 'Hello' | python -S pswb.py --asset-base . --with-scripts ui.js > demo.html
 ```
 
 Scripts are omitted by default. `--with-scripts` / `shared_scripts()` only emit
@@ -66,9 +66,9 @@ integrity)` and `fetch_pinned_asset(url, integrity)` take either a 64-hex SHA-25
 an SRI value (`sha256-`/`sha384-`/`sha512-`), so one pin serves both the
 `<script integrity>` attribute and offline embedding. `verify_remote_script(name,
 raw)` checks local bytes of an allowlisted script against `REMOTE_SCRIPT_INTEGRITY`.
-`python pysaiyanweboo.py --sri FILE` prints the sha384 SRI and SHA-256 hex for a new pin.
+`python pswb.py --sri FILE` prints the sha384 SRI and SHA-256 hex for a new pin.
 On 2026-10-17 the `pptxgenjs` pin also matched `package/dist/pptxgen.bundle.js`
-from `npm pack pptxgenjs@4.0.1` (460,889 bytes); `python pysaiyanweboo.py --sri FILE` only prints hashes; it does not verify the recorded pin.
+from `npm pack pptxgenjs@4.0.1` (460,889 bytes); `python pswb.py --sri FILE` only prints hashes; it does not verify the recorded pin.
 To fail on a mismatched bundle, run
 `PSWB_PPTXGENJS_TEST_FILE=/path/to/pptxgen.bundle.js python -m pytest tests/test_media.py -k actual_pptxgenjs_bundle_matches_pin`.
 Stylesheet links retain their existing local/HTTPS behavior.
@@ -92,8 +92,8 @@ renderers do not download packages or assemble Office XML.
 ## Node wrapping for pytest
 
 Browser protocol behavior stays outside PSWB. There are no .js test files: like the
-modules in pysaiyanweboo.py, the Node side of a test is a Python string, and `node_js()` in
-`tests/support.py` writes pysaiyanweboo's modules beside it and runs it through the locked `cli_args.run_node`:
+modules in pswb.py, the Node side of a test is a Python string, and `node_js()` in
+`tests/support.py` writes pswb's modules beside it and runs it through the locked `cli_args.run_node`:
 
 ```python
 from support import node_js
@@ -141,7 +141,7 @@ side-effect ES module). It never fetches URLs or writes storage. Python emits
 escaped controls in one call; the consumer pins/copies the module and opts in:
 
 ```sh
-python -S -c 'from pysaiyanweboo import source_link; print(source_link("source-url"))'
+python -S -c 'from pswb import source_link; print(source_link("source-url"))'
 ```
 
 Pair `source_link()` with a caller-authored input whose id matches `input_id`.
@@ -163,7 +163,7 @@ and new-tab policy to existing buttons.
 `views.js` is the one view switcher, for `views_html` pages and for plain sections alike:
 
 ```sh
-python -S -c 'from pysaiyanweboo import view_tabs; print(view_tabs((("queue","📥 Queue"),("done","✅ Done"))))'
+python -S -c 'from pswb import view_tabs; print(view_tabs((("queue","📥 Queue"),("done","✅ Done"))))'
 ```
 
 Pair `view_tabs()` with `<section id="queue" data-ui-view>` panels and load `views.js`
@@ -177,7 +177,7 @@ A section's `data-title` becomes the page title while it is open.
 ### Route tables: move by emoji or name, offline and online
 
 ```sh
-python -S -c 'from pysaiyanweboo import route_links; print(route_links({"/": "\U0001F3E0", "/map": "\U0001F5FA\ufe0f"}))'
+python -S -c 'from pswb import route_links; print(route_links({"/": "\U0001F3E0", "/map": "\U0001F5FA\ufe0f"}))'
 ```
 
 `route_links(registry)` validates a route table (the `{"/route": key}` registry
@@ -203,7 +203,7 @@ No Python Plotly package or library-specific PSWB renderer is needed.
 
 ```python
 from pswlib.browser import mount_html
-from pysaiyanweboo import UI_FONT, render_document
+from pswb import UI_FONT, render_document
 
 figure = {
     "data": [{"type": "scatter", "x": [1, 2], "y": [3, 4]}],
@@ -238,7 +238,7 @@ That writer is the only place the library assembles Office XML; it patches nothi
 (content types, master, layout, theme) stays the consumer's (Ironmate generates its own with PptxGenJS).
 
 ```sh
-python -S -c 'from pysaiyanweboo import pptx_connector, pptx_presentation, render_document, remote_scripts; spec={"fileName":"flow.pptx","layout":"LAYOUT_WIDE","slides":[{"items":[{"id":"a","kind":"text","text":"A","x":0.5,"y":1.5,"w":2.2,"h":0.8,"options":{"shape":"roundRect","align":"center","valign":"middle"}},{"id":"b","kind":"text","text":"B","x":4.0,"y":1.5,"w":2.2,"h":0.8,"options":{"shape":"roundRect","align":"center","valign":"middle"}},{"id":"c","kind":"text","text":"C","x":2.2,"y":3.4,"w":2.2,"h":0.8},pptx_connector("a","b"),pptx_connector("b","c"),{"kind":"table","rows":[["Step","Note"],["1","Generic"]],"x":7.0,"y":1.5,"w":5.0,"h":1.2}]}]}; print(render_document(trusted_html=pptx_presentation(spec), remote_scripts=remote_scripts("pptxgenjs")))' > deck.html
+python -S -c 'from pswb import pptx_connector, pptx_presentation, render_document, remote_scripts; spec={"fileName":"flow.pptx","layout":"LAYOUT_WIDE","slides":[{"items":[{"id":"a","kind":"text","text":"A","x":0.5,"y":1.5,"w":2.2,"h":0.8,"options":{"shape":"roundRect","align":"center","valign":"middle"}},{"id":"b","kind":"text","text":"B","x":4.0,"y":1.5,"w":2.2,"h":0.8,"options":{"shape":"roundRect","align":"center","valign":"middle"}},{"id":"c","kind":"text","text":"C","x":2.2,"y":3.4,"w":2.2,"h":0.8},pptx_connector("a","b"),pptx_connector("b","c"),{"kind":"table","rows":[["Step","Note"],["1","Generic"]],"x":7.0,"y":1.5,"w":5.0,"h":1.2}]}]}; print(render_document(trusted_html=pptx_presentation(spec), remote_scripts=remote_scripts("pptxgenjs")))' > deck.html
 ```
 
 Item `kind` is `text`, `shape`, `line`, `table`, `image`, or `connector`.

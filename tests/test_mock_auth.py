@@ -7,7 +7,7 @@ import base64, http.client, json, sys, threading, unittest
 from concurrent.futures import ThreadPoolExecutor; from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import pysaiyanweboo as ui
+import pswb as ui
 
 NOW = 1789387200
 
@@ -206,7 +206,7 @@ class AuthBridgeTests(unittest.TestCase):
         for page in (ui.patterns_html(), ui.component_document("patterns"),
                      ui.example_pages()['examples/patterns.html']):
             self.assertNotIn('href="/auth.html"',page)
-            self.assertIn('python3 pysaiyanweboo.py --pattern-serve',page)
+            self.assertIn('python3 pswb.py --pattern-serve',page)
         conn=http.client.HTTPConnection('127.0.0.1',self.port,timeout=10)
         conn.request('GET','/')
         response=conn.getresponse();page=response.read().decode();conn.close()

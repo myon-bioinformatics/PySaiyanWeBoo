@@ -58,7 +58,7 @@ class VendorLock(unittest.TestCase):
                                       python_options=("-E", "-S"), cwd=cwd, timeout=20)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("render-market", result.stdout)
-            self.assertFalse((root / "pysaiyanweboo.py").exists())
+            self.assertFalse((root / "pswb.py").exists())
 
 
 # 🧰 Scripts: 📝 each one describes itself and ⌨️ one that reads sys.argv declares its arguments (argparse /
@@ -212,7 +212,7 @@ class CanonicalCI(unittest.TestCase):
 
     def test_platform_adapter_set_and_declared_test_selection(self):
         from scripts import ci_checks
-        import pysaiyanweboo as ui
+        import pswb as ui
         from unittest.mock import patch
         from types import SimpleNamespace
 

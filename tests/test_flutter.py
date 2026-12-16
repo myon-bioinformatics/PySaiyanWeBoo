@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-import pysaiyanweboo as u
+import pswb as u
 from support import cli_args, node26, node_value
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -438,7 +438,7 @@ def test_every_function_the_inventory_names_as_a_successor_exists():
                 if part.replace('_', '').isalnum() and part.islower() and ' ' not in part:
                     named.add(part)
     assert {'screen_view', 'pattern_run', 'parse_curl', 'junit_inspect'} <= named
-    assert not [name for name in sorted(named) if not hasattr(u, name)], 'a target that is not a function of pysaiyanweboo.py'
+    assert not [name for name in sorted(named) if not hasattr(u, name)], 'a target that is not a function of pswb.py'
 
 
 @pytest.mark.parametrize('status', [None, 'pending', 'unreviewed', 'proposed_retirement', 'successor'])
@@ -572,9 +572,9 @@ class DartShapeTests(unittest.TestCase):
 
 sys.path.insert(0, str(ROOT / "tools"))
 import capture_matrix as cm  # noqa: E402
-import pysaiyanweboo  # noqa: E402
+import pswb  # noqa: E402
 
-PAGES = pysaiyanweboo.example_data("flutter-pages")
+PAGES = pswb.example_data("flutter-pages")
 # BrowserTestKit adapters/flutter-*.json (contract shared by fixture, not by import).
 BTK_ADAPTERS = {"flutter-home": "/", "flutter-hub": "/hub", "flutter-clipboard-shelf": "/core/clipboard-shelf",
                 "flutter-now-timeline": "/tools/time/now-timeline", "flutter-photo-studio": "/tools/media/photo-studio",
@@ -593,7 +593,7 @@ def report(**extra):
 
 def test_page_table_is_the_btk_page_set_and_a_valid_route_table():
     assert PAGES["schema"] == "pswb-flutter-pages/1"
-    rows = pysaiyanweboo.route_table(PAGES["pages"])
+    rows = pswb.route_table(PAGES["pages"])
     assert {p["adapter"]: p["route"] for p in PAGES["pages"]} == BTK_ADAPTERS
     assert [r["identity"] for r in rows][:3] == ["\U0001F3E0", "\U0001F5FA", "\U0001F4CB"]
     for page in PAGES["pages"]:
@@ -650,9 +650,9 @@ def test_viewer_does_not_infer_verdict_from_pixel_difference():
 
 
 def test_matrix_css_defaults_are_on_the_8px_grid():
-    # Defaults only: layout presets (pysaiyanweboo.EXAMPLES["layout-presets"]) may switch to other values.
+    # Defaults only: layout presets (pswb.EXAMPLES["layout-presets"]) may switch to other values.
     import re
-    css = pysaiyanweboo.css_source("matrix.css")
+    css = pswb.css_source("matrix.css")
     sizes = [int(v) for v in re.findall(r"(?<![\d.])(\d+)px", css) if v not in ("1", "2")]  # borders/outlines
     assert sizes and all(v % 8 == 0 for v in sizes) and "rem" not in css.replace(".8rem", "")
 

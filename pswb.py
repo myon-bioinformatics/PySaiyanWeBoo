@@ -105,7 +105,7 @@ export function bindChoice(root=document){const fields=fresh("choice",root.query
    kind holds the one before. bitsPack / bitsUnpack: whole numbers packed by a layout into a few bytes (JSON is too long to type). Every
    text carries a 16-bit check (CRC-16/CCITT-FALSE; the line and a spell of 64 start with it, a spell of 128 or 4096 ends its bytes with
    it, then a 1): in a spell of 64 or 128, one wrong character or two swapped neighbours never pass; any other change passes once in
-   65,536. pysaiyanweboo's save_text, save_state, spell_text, spell_bytes, bits_pack and bits_unpack are their twins and read what these
+   65,536. pswb's save_text, save_state, spell_text, spell_bytes, bits_pack and bits_unpack are their twins and read what these
    write. Numbers must fit in JavaScript’s safe range. */
 const KANA="あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわがぎぐげござじずぜぞだぢづでどばびぶべぼをんアイエオクケコサシスソタチツテトナニヌネノハヒフホマミムメユヨラルレロワABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const KANA_ONLY_EXTRA="ガギグゲゴザジズゼゾダヂヅデドバビブベボパピプペポヴ";
@@ -441,8 +441,8 @@ if(typeof document!=="undefined")document.addEventListener("ui-chrome-view",even
   global.RepositoryDiagnostics = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
 """,
-    "gif.js": r"""/* gif.js — animated GIF from canvas frames, for pages and tools built with pysaiyanweboo. No dependencies.
- * Browser: classic script, sets window.UiGif. Node: require() the file `pysaiyanweboo.py --site DIR` writes (the encoder needs
+    "gif.js": r"""/* gif.js — animated GIF from canvas frames, for pages and tools built with pswb. No dependencies.
+ * Browser: classic script, sets window.UiGif. Node: require() the file `pswb.py --site DIR` writes (the encoder needs
  * no DOM; Composer and Recorder need a canvas).
  *
  * The browser does what it already does well: decode the PNG (createImageBitmap), resize and crop it (drawImage) and
@@ -1362,7 +1362,7 @@ def write_bundle(path: Path | str, *, theme: str | None = "modern", brand: tuple
                  extra_css: str = "", layouts: Any = None, note: str = "") -> dict[str, str]:
     """Write ``bundle_css(...)`` to ``path`` under a one-line provenance header (schema, this module's commit, the
     sha256 of the body, ``note``). The file is meant to be committed, so stdlib-only consumers can serve it without
-    pysaiyanweboo installed; ``check_bundle`` with the same arguments says when it is stale. Returns the header fields."""
+    pswb installed; ``check_bundle`` with the same arguments says when it is stale. Returns the header fields."""
     body = bundle_css(theme=theme, brand=brand, extra_css=extra_css, layouts=layouts)
     if "*/" in note or "\n" in note:
         raise ValueError("note must be one line without */")
@@ -1390,7 +1390,7 @@ def check_bundle(path: Path | str, *, theme: str | None = "modern", brand: tuple
     if hashlib.sha256(body.encode("utf-8")).hexdigest() != match.group(3):
         problems.append(f"{path}: body does not match its sha256 (edited by hand?)")
     if body != bundle_css(theme=theme, brand=brand, extra_css=extra_css, layouts=layouts):
-        problems.append(f"{path}: stale against pysaiyanweboo {(source_commit() or 'unknown')[:8]} (header commit {match.group(2)[:8]}); run write_bundle")
+        problems.append(f"{path}: stale against pswb {(source_commit() or 'unknown')[:8]} (header commit {match.group(2)[:8]}); run write_bundle")
     return problems
 
 
@@ -1551,7 +1551,7 @@ def module_asset(name: str = "ui.js") -> tuple[bytes, str]:
     return EMBEDDED_UI_JS.encode("utf-8"), "text/javascript; charset=utf-8"
 
 
-def gif_recorder_document(*, title: str = "pysaiyanweboo GIF recorder") -> str:
+def gif_recorder_document(*, title: str = "pswb GIF recorder") -> str:
     """A blank page carrying ``gif.js`` (``window.UiGif``) for a browser driver to build animated GIFs in.
 
     The driver opens it in a context of its own (no routes, no network), creates ``new UiGif.Recorder({width, height,
@@ -1771,7 +1771,7 @@ GENERATOR_META = re.compile(r'<meta name="generator" content="pysaiyanweboo ([0-
 
 
 def generator_meta() -> str:
-    """The ``<meta name="generator">`` every rendered page carries: which pysaiyanweboo commit drew it, so a screenshot or
+    """The ``<meta name="generator">`` every rendered page carries: which pswb commit drew it, so a screenshot or
     a GIF receipt (BrowserTestKit's evidence_gif reads it as ``generator``) says what it is evidence of. The commit
     is the installed module's (pip's install record); a checkout says ``checkout``, because a page committed from a
     checkout cannot name the commit that will contain it."""
@@ -3467,7 +3467,7 @@ def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = N
     (id, label; selected file metadata and standard padded Base64 length, without reading or uploading the file).
     Text is never HTML; links and images are relative paths or HTTPS. The theme is one
     of ours, ``auto`` or a brand registered with ``theme_css`` (its CSS is appended when registered in this process);
-    ``layouts`` adds switchable presets. The same from the shell or Node: ``python -S pysaiyanweboo.py --page spec.json``.
+    ``layouts`` adds switchable presets. The same from the shell or Node: ``python -S pswb.py --page spec.json``.
     🏠 ``home`` (written by ``home_screen``) links the square icons and the manifest next to the page, so "Add to Home
     Screen" and shortcuts show the repository's own icon and short name.
     """
@@ -7170,7 +7170,7 @@ def theme_wall_document(count: int) -> str:
 
 # The seed dial: random_theme() is the reference, theme.js is Python's own generator written out for the page (CPython's Mersenne Twister, seeded the way
 # random.Random(int) seeds it, then the same steps in the same order), so one seed gives the same tokens here and there (checked on thousands of seeds).
-_JS["theme.js"] = r"""/* PSWB theme: a seeded palette in the page. Python (pysaiyanweboo.random_theme) is the reference: the same Mersenne Twister as random.Random(seed) and the same steps, so a seed gives the same tokens. */
+_JS["theme.js"] = r"""/* PSWB theme: a seeded palette in the page. Python (pswb.random_theme) is the reference: the same Mersenne Twister as random.Random(seed) and the same steps, so a seed gives the same tokens. */
 const N=624;
 function mersenne(seed){if(!Number.isSafeInteger(seed))throw new RangeError("seed must be a safe integer");const s=new Uint32Array(N),key=[];let n=Math.abs(seed),i,j,k;
  do{key.push(n%4294967296);n=Math.floor(n/4294967296)}while(n>0);
@@ -7191,7 +7191,7 @@ export function luminance(color){const lin=[1,3,5].map(i=>{const c=parseInt(colo
 export function contrast(a,b){const x=luminance(a),y=luminance(b);return(Math.max(x,y)+0.05)/(Math.min(x,y)+0.05)}
 function readable(hue,sat,grounds,minimum){const step=grounds.reduce((t,g)=>t+luminance(g),0)/grounds.length>0.18?-0.02:0.02;let light=0.5;
  for(let i=0;i<50;i++){const c=hsl(hue,sat,light);if(grounds.every(g=>contrast(c,g)>=minimum))return c;light+=step}return step<0?"#000000":"#ffffff"}
-/** The --ui-* tokens of a seed: the same object, in the same order, as pysaiyanweboo.random_theme(seed). Every text pair meets WCAG AA by construction. */
+/** The --ui-* tokens of a seed: the same object, in the same order, as pswb.random_theme(seed). Every text pair meets WCAG AA by construction. */
 export function randomTheme(seed){const r=mersenne(seed),hue=r(),dark=r()<0.5,sat=0.15+r()*0.35,bgL=dark?0.07+r()*0.07:0.92+r()*0.06;
  const bg=hsl(hue,sat,bgL),panel=hsl(hue,sat,Math.min(1,bgL+(dark?0.05:0.04))),grounds=[bg,panel];
  const fg=readable(hue+(r()-0.5)*0.1,0.25,grounds,7),muted=readable(hue,0.12,grounds,4.5),border=hsl(hue,0.2,bgL+(dark?0.16:-0.16));
@@ -8875,7 +8875,7 @@ def _component_parts(name: str, args: tuple[Any, ...], kwargs: dict[str, Any], *
     css = "".join(_COMPONENT_CSS[n](*args) if n in _COMPONENT_CSS else "" if bundled else css_source(n) for n in part["css"])
     imports = part.get("imports", {})
     if _python_room() is None and ("pythonRoom" in imports.get("async-task.js", ()) or (name == "chrome" and "data-chat-python" in html)):
-        raise ValueError(f"{name} needs pythonRoom: pswlib/makimono_pyodide.py (MAKIMONO's Pyodide room) is not beside pysaiyanweboo.py")
+        raise ValueError(f"{name} needs pythonRoom: pswlib/makimono_pyodide.py (MAKIMONO's Pyodide room) is not beside pswb.py")
     js = _component_source(part, module_base)
     if name == "chrome" and "data-ui-chat" in html:                    # 💬 a chat among the header's emoji: the chat's and the sheet's styles and scripts too
         css = css + ("" if bundled else "".join(css_source(n) for n in (*COMPONENTS["chat"]["css"], *COMPONENTS["sheet"]["css"])))
@@ -12488,7 +12488,7 @@ _JS["chat.js"] = r"""/* 💬 PSWB chat: bubbles in a log, a box that sends on En
    🔥 chat.warm({ask, run}): something heavy done before the first question, after a 🔥 on the bubble that offers it.
    With data-chat-keep: 💾 the conversation is kept in this browser (keeper: ui-chat:ID, as the journal keeps its entries) and comes back
    on a reload; ↓ JSON / ↓ Markdown download it (records.js's downloadText), 🗑️ twice forgets it.
-   chatReact, chatLink, chatMessage and chatMarkdown are pysaiyanweboo.chat_react's, chat_link's, chat_message's and chat_markdown's twins. */
+   chatReact, chatLink, chatMessage and chatMarkdown are pswb.chat_react's, chat_link's, chat_message's and chat_markdown's twins. */
 /** 💾 One kept message {who, text, at} (who: you or bot; at: toISOString's exact time, year 1900 or later), or an Error. */
 export function chatMessage(raw){if(!raw||typeof raw!=="object"||Array.isArray(raw))throw new Error("a chat message is an object");
  const{who,text,at}=raw;if(who!=="you"&&who!=="bot")throw new Error("a chat message's who is you or bot");
@@ -13813,7 +13813,7 @@ def formatlab_html(*, title: str = "🗃️ 形式変換・検証", files: dict[
 _CSS["formatlab.css"] = '@layer components{.ui-formatlab{display:grid;gap:8px}.ui-formatlab h2,.ui-formatlab h3{margin:0}.ui-formatlab-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.ui-formatlab-bar h2{flex:1 1 auto}.ui-formatlab-stages{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0;padding:0}.ui-formatlab-stages li{border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:0 8px}.ui-formatlab-stages li+li::before{content:"→ "}.ui-formatlab-split{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}.ui-formatlab-split section{display:grid;gap:8px;align-content:start}.ui-formatlab textarea{width:100%;box-sizing:border-box;min-height:240px;font-family:ui-monospace,monospace}.ui-formatlab .fl-slide{border-bottom:1px solid var(--ui-border);padding:8px 0}.ui-formatlab pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}.ui-formatlab-preview{border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:8px;min-height:240px;overflow:auto}.ui-formatlab-refs{display:grid;gap:8px}.ui-formatlab-ref{display:grid;gap:8px;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center}.ui-formatlab-ref code{overflow-wrap:anywhere}.ui-formatlab-fields{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}.ui-formatlab-fields label{display:grid;gap:8px}.ui-formatlab-deck img{max-width:100%}.ui-formatlab label.ui-button{cursor:pointer}@media(max-width:600px){.ui-formatlab-ref{grid-template-columns:1fr}}}'
 _JS["formatlab.js"] = ("/* PSWB formatlab: one text's round trip in the page (nothing is sent): its format, a static check, Markdown → HTML with the references it names, "
                        "UTF-8 Base64 there and back and the line diff of the two, and its verification record; the documents are kept in this browser and go out and in as "
-                       "version 1 JSON (the parent repository's verify.py checks it). Python (pysaiyanweboo.format_of, text_base64, text_from_base64, line_diff, markdown_preview) "
+                       "version 1 JSON (the parent repository's verify.py checks it). Python (pswb.format_of, text_base64, text_from_base64, line_diff, markdown_preview) "
                        "is the reference; this must agree. */\n"
                        f"export const FORMATLAB_STATES={json.dumps(list(FORMATLAB_STATES), ensure_ascii=False)},FORMATLAB_FIELDS={json.dumps([list(f) for f in FORMATLAB_FIELDS], ensure_ascii=False)},"
                        f"FORMAT_NAMES={json.dumps(FORMAT_NAMES, ensure_ascii=False)};\n"
@@ -15482,7 +15482,7 @@ def mcp_html() -> str:
 # the Dart app displays are their checked-in outputs (tests/fixtures/pattern_assets.json). Each takes a JSON request and returns a JSON result or raises ``ValueError``; nothing is
 # evaluated, nothing is persisted. Python is the reference; ``patterns.js`` equals it for the families that need no Python-only behaviour (see the README for which).
 # Differences from the originals: none of behaviour on any request they accept or refuse with ValueError; where they crashed with a TypeError (an unhashable ``operation``, say) these raise ValueError too.
-# Their command-line wrappers became ``pysaiyanweboo.py --pattern FAMILY``, reading one JSON request from stdin.
+# Their command-line wrappers became ``pswb.py --pattern FAMILY``, reading one JSON request from stdin.
 PATTERN_MAX_INPUT = 2_000_000
 _PAT_MISSING = object()
 _PAT_TYPES = {"null": lambda x: x is None, "boolean": lambda x: type(x) is bool, "integer": lambda x: type(x) is int, "number": lambda x: type(x) in (int, float),
@@ -19572,7 +19572,7 @@ if(typeof document!=="undefined")bindScreens();
 """
 
 _JS["screens.js"] = ("/* PSWB screens: the Hub, the 198 numbered screens and the native examples of flutter_navigation_basic in the page (memory only; nothing is sent). The rules are Python's "
-                     "(pysaiyanweboo.screen_*, native_*); this must agree on every request, with the same refusal text. The page on top is the browser's: routes in the address, a Web Worker for patterns 136-137, "
+                     "(pswb.screen_*, native_*); this must agree on every request, with the same refusal text. The page on top is the browser's: routes in the address, a Web Worker for patterns 136-137, "
                      "pointer drags with a half-second hold for 173 and 184 and a button for every drag. */\n" + _screens_core_js() + _SCREENS_PAGE_SRC)
 
 
@@ -19629,7 +19629,7 @@ def patterns_html(bridge: str | None = None) -> str:
     names = ", ".join(stay[:-1]) + " and " + stay[-1]
     note = (f'<p class="ui-muted" data-patterns-bridge-note>{names.capitalize()} run in Python through the local bridge that serves this page.</p>' if bridge else
             f'<p class="ui-muted">{len(PATTERN_TWINS)} families run in this page. {names.capitalize()} stay in Python: the page shows what Python answers to their example '
-            '(<code>python3 pysaiyanweboo.py --pattern-serve</code> serves this page with a bridge that runs them).</p>')
+            '(<code>python3 pswb.py --pattern-serve</code> serves this page with a bridge that runs them).</p>')
     categories = "".join(f'<option value="{key}">{letter} · {escape(label)}</option>' for key, letter, label in PATTERN_CATEGORIES)
     families = "".join(f'<option value="{name}">{name}</option>' for name in sorted(PATTERN_RUNNERS))
     run_families = "".join(f'<option value="{name}"{" selected" if name == "query" else ""}>{name}</option>' for name in sorted(PATTERN_RUNNERS))
@@ -19651,7 +19651,7 @@ def patterns_html(bridge: str | None = None) -> str:
 
 
 # --- The pattern bridge: the references over loopback HTTP, for the pages that cannot run them -------------------------------------------------------------------
-# Succeeds python/validation_http.py, the opt-in local HTTP bridge that let a page reach the Python validation producer of patterns 091-099: ``pysaiyanweboo.py --pattern-serve`` serves the
+# Succeeds python/validation_http.py, the opt-in local HTTP bridge that let a page reach the Python validation producer of patterns 091-099: ``pswb.py --pattern-serve`` serves the
 # patterns page and answers ``POST /pattern/FAMILY`` with what ``--pattern FAMILY`` prints, for every family, so the ones that stay in Python (search, convert, validate, contract and
 # score's tf-idf) run from the page too. It binds 127.0.0.1 only. Kept from the original: the Host header must name the bound loopback address and port (no DNS rebinding); a browser's
 # Origin must be the bridge's own origin (either loopback name) or one that ``--allow-origin`` lists, and a CORS answer repeats that one origin, never ``*``; the body must be JSON
@@ -24286,7 +24286,7 @@ def mask_curl(result: dict[str, Any]) -> dict[str, Any]:
 
 
 
-_JS["coordinates.js"] = r"""/* PSWB coordinates: validate and format a point, read it from a Maps URL, frame a tolerance area, find its XYZ tile. Python (pysaiyanweboo.parse_coordinate, tolerance_area, ...) is the reference. */
+_JS["coordinates.js"] = r"""/* PSWB coordinates: validate and format a point, read it from a Maps URL, frame a tolerance area, find its XYZ tile. Python (pswb.parse_coordinate, tolerance_area, ...) is the reference. */
 const strip=s=>pyStrip(s.startsWith("\ufeff")?s.slice(1):s);
 const NUMBER=/^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/,WS="[ \\t\\r\\n\\f\\v]",N="(-?[0-9]+(?:\\.[0-9]+)?)";
 const PATTERNS=[new RegExp("[?&#]ll="+N+WS+"*,"+WS+"*"+N,"i"),new RegExp("[?&#](?:query|q)="+N+WS+"*,"+WS+"*"+N,"i"),new RegExp("!3d"+N+"!4d"+N),new RegExp("@"+N+WS+"*,"+WS+"*"+N+"(?:,|/|z|\\?|#|$)")];
@@ -24400,7 +24400,7 @@ globalThis.pswbCoordinates={fixed,parseCoordinate,tryParseMapsUrl,toDms,coordina
 if(typeof document!=="undefined")bindCoordinates();
 """
 
-_JS["composition.js"] = r"""/* PSWB composition: chord theory, metronome timing, tap tempo, note sequences and a seeded song seed. Python (pysaiyanweboo.chord_with_inversion, metronome_position, ...) is the reference. */
+_JS["composition.js"] = r"""/* PSWB composition: chord theory, metronome timing, tap tempo, note sequences and a seeded song seed. Python (pswb.chord_with_inversion, metronome_position, ...) is the reference. */
 export const FLAT_KEYS=["C","D♭","D","E♭","E","F","G♭","G","A♭","A","B♭","B"],SHARP_KEYS=["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"];
 export const SELECTABLE_KEYS=["C","C♯","D♭","D","D♯","E♭","E","F","F♯","G♭","G","G♯","A♭","A","A♯","B♭","B"];
 export const CHORD_MODIFIERS=["triad","6","m6","7","maj7","m7","m7♭5","sus2","sus4","add9","add11","dim","aug"];
@@ -24527,7 +24527,7 @@ if(typeof document==="object"&&document.querySelector("[data-ui-view]"))bindView
 """
 
 
-_JS["door.js"] = r"""/* PSWB door: a Door-to-Door pull-down, emoji transitions ("A → B", "A ↔ B") and a seeded draw. Python (pysaiyanweboo.door_options, emoji_path, door_draw) is the reference. */
+_JS["door.js"] = r"""/* PSWB door: a Door-to-Door pull-down, emoji transitions ("A → B", "A ↔ B") and a seeded draw. Python (pswb.door_options, emoji_path, door_draw) is the reference. */
 const DROP="\\ufe0e\\ufe0f \\t\\n\\v\\f\\r\\x1c-\\x1f\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
 export const emojiKey=e=>e.replace(new RegExp("["+DROP+"]","g"),"");
 export function emojiPath(notation,pages){
@@ -24562,7 +24562,7 @@ globalThis.pswbDoor={emojiKey,emojiPath,mulberry32,doorDraw,doorOptions,bindDoor
 if(typeof document!=="undefined")bindDoor();
 """
 
-_JS["playground.js"] = r"""/* PSWB playground: the Counter Playground, the hold-to-repeat button and the Irony generator in the page. Python (pysaiyanweboo.counter_apply, hold_repeat_count, irony_drop, ...) is the reference; this must agree. */
+_JS["playground.js"] = r"""/* PSWB playground: the Counter Playground, the hold-to-repeat button and the Irony generator in the page. Python (pswb.counter_apply, hold_repeat_count, irony_drop, ...) is the reference; this must agree. */
 export const COUNTER_MIN=-100,COUNTER_MAX=100,COUNTER_STEPS=[1,5,10],COUNTER_HISTORY=8,HOLD_DELAY=350,HOLD_INTERVAL=70,IRONY_PADDING=8;
 const ATTACK=["🔥","💧","🌳","💡","🔮"],HEAL=["❤️","💚","✨"],MAX_ORBS=6,ACTIONS=["step","increment","decrement","change","restore","undo","reset"];
 const int=(v,n)=>{if(!Number.isInteger(v))throw new Error(n+" must be an integer");return v};
@@ -24736,7 +24736,7 @@ if(typeof document!=="undefined")bindReport();
 """
 
 
-_JS["mcp.js"] = r"""/* PSWB mcp: JSON-RPC, the MCP Streamable HTTP rules, an in-page server, a client, OAuth metadata, PKCE and a Bearer audience check (nothing is sent). Python (pysaiyanweboo.McpFoundation, McpRoutes, McpClient, ...) is the reference; this must agree. */
+_JS["mcp.js"] = r"""/* PSWB mcp: JSON-RPC, the MCP Streamable HTTP rules, an in-page server, a client, OAuth metadata, PKCE and a Bearer audience check (nothing is sent). Python (pswb.McpFoundation, McpRoutes, McpClient, ...) is the reference; this must agree. */
 export const MCP_CURRENT_VERSION="2026-07-28",MCP_META_VERSION="io.modelcontextprotocol/protocolVersion",MCP_META_CLIENT_INFO="io.modelcontextprotocol/clientInfo",MCP_META_CLIENT_CAPS="io.modelcontextprotocol/clientCapabilities";
 export const RPC={PARSE_ERROR:-32700,INVALID_REQUEST:-32600,METHOD_NOT_FOUND:-32601,INVALID_PARAMS:-32602,INTERNAL_ERROR:-32603,UNAUTHORIZED:-32001,FORBIDDEN:-32003,HEADER_MISMATCH:-32020,UNSUPPORTED_VERSION:-32022};
 export const MCP_HEADERS={protocol:"mcp-protocol-version",session:"mcp-session-id",method:"mcp-method",name:"mcp-name"};
@@ -24931,7 +24931,7 @@ def _patterns_js_constants() -> str:
     return "".join(f"export const {name}=" + json.dumps(value, ensure_ascii=False, separators=(",", ":")).replace("<", chr(92) + "u003c") + ";\n" for name, value in data.items())
 
 
-_JS["patterns.js"] = "/* PSWB patterns: the pattern references of flutter_navigation_basic in the page (query, page, score's min-heap, reduce, workflow, transform, select, order, text, window, collection, structure) and the 792-pattern catalogue. Python (pysaiyanweboo.pattern_*) is the reference; this must agree on every request, with the same refusal text. Three families (search, convert, validate) stay in Python: they lean on CPython's Unicode case folding, int parsing and urlsplit. JSON cannot tell 1 from 1.0 here: an integral number is an int, so a float written 1.0 reads as 1. */\n" + _patterns_js_constants() + _screens_core_js() + r"""export class PatternError extends Error{}
+_JS["patterns.js"] = "/* PSWB patterns: the pattern references of flutter_navigation_basic in the page (query, page, score's min-heap, reduce, workflow, transform, select, order, text, window, collection, structure) and the 792-pattern catalogue. Python (pswb.pattern_*) is the reference; this must agree on every request, with the same refusal text. Three families (search, convert, validate) stay in Python: they lean on CPython's Unicode case folding, int parsing and urlsplit. JSON cannot tell 1 from 1.0 here: an integral number is an int, so a float written 1.0 reads as 1. */\n" + _patterns_js_constants() + _screens_core_js() + r"""export class PatternError extends Error{}
 const need=(c,m)=>{if(!c)throw new PatternError(m)};
 const has=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const isObj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
@@ -25535,7 +25535,7 @@ export const PATTERN_RUNNERS={query:patternQuery,native:r=>viaScreens("native",r
 const pyRepr=s=>s.includes("'")&&!s.includes('"')?'"'+s.replace(/\\/g,"\\\\")+'"':"'"+s.replace(/\\/g,"\\\\").replace(/'/g,"\\'")+"'";
 export function patternRun(family,request){
  if(!has(PATTERN_RUNNERS,family)){
-  if(PATTERN_FAMILIES.includes(family))throw new PatternError(family+" runs in Python only: python3 pysaiyanweboo.py --pattern "+family);
+  if(PATTERN_FAMILIES.includes(family))throw new PatternError(family+" runs in Python only: python3 pswb.py --pattern "+family);
   throw new PatternError("unknown pattern family: "+pyRepr(String(family))+"; one of "+PATTERN_FAMILIES.join(", "))}
  const wrap=e=>e instanceof PatternError?e:(e instanceof TypeError||e instanceof RangeError)?new PatternError("invalid "+family+" request: "+e.message):e;
  try{const out=PATTERN_RUNNERS[family](request);return out instanceof Promise?out.catch(e=>{throw wrap(e)}):out}
@@ -25599,12 +25599,12 @@ export function bindPatterns(root=document){return[...root.querySelectorAll("[da
      if(code===200&&json){out.textContent=pretty(data);status.textContent="Run by Python through the local bridge.";box.dataset.run="ok"}
      else if(code===400&&data&&typeof data.error==="string"){out.textContent="";status.textContent="Refused: "+data.error;box.dataset.run="refused"}
      else{out.textContent="";status.textContent="The bridge answered "+code+(data&&typeof data.error==="string"?": "+data.error:"")+".";box.dataset.run="error"}},
-     ()=>{if(ticket!==runs)return;out.textContent="";status.textContent="The Python bridge cannot be reached; start it with: python3 pysaiyanweboo.py --pattern-serve";box.dataset.run="unreachable"});
+     ()=>{if(ticket!==runs)return;out.textContent="";status.textContent="The Python bridge cannot be reached; start it with: python3 pswb.py --pattern-serve";box.dataset.run="unreachable"});
    return}
   if(pythonOnly){
    box.dataset.engine="python";
    if(pyJson(request)===pyJson(example.request)){out.textContent=pretty(example.result);status.textContent="Computed by Python when this page was made; this page does not run "+family+" itself.";box.dataset.run="ok"}
-   else{out.textContent="";status.textContent=family+" runs in Python only: printf '%s' '"+JSON.stringify(request).replace(/'/g,"'\\''")+"' | python3 pysaiyanweboo.py --pattern "+family;box.dataset.run="python"}
+   else{out.textContent="";status.textContent=family+" runs in Python only: printf '%s' '"+JSON.stringify(request).replace(/'/g,"'\\''")+"' | python3 pswb.py --pattern "+family;box.dataset.run="python"}
    return}
    box.dataset.engine="browser";
   const ticket=++runs,done=value=>{if(ticket!==runs)return;out.textContent=pretty(value);status.textContent="Run in this page.";box.dataset.run="ok"},
@@ -25618,7 +25618,7 @@ if(typeof document!=="undefined")bindPatterns();
 """
 
 
-_JS["shelf.js"] = r"""/* PSWB shelf: a clipboard shelf in the page (memory only). The rules are Python's (pysaiyanweboo.shelf_classify, decode_image_text, ...); this must agree. */
+_JS["shelf.js"] = r"""/* PSWB shelf: a clipboard shelf in the page (memory only). The rules are Python's (pswb.shelf_classify, decode_image_text, ...); this must agree. */
 const lines=t=>t.replace(/\r\n/g,"\n").replace(/\r/g,"\n").split("\n");
 const URLRE=/^https?:\/\/[^ \t\r\n\f\v<>"]+$/i,LINE_MD=/^[ \t]{0,3}(?:#{1,6}[ \t]|[-*+][ \t]|>[ \t]|```)/,LINK_MD=/\[[^\]]+\]\([^)]+\)/;
 export function shelfClassify(text){if(URLRE.test(strip(text)))return"url";return lines(text).some(l=>LINE_MD.test(l))||LINK_MD.test(text)?"markdown":"text"}
@@ -25717,7 +25717,7 @@ globalThis.pswbShelf={shelfClassify,markdownPlain,looksLikeImage,decodeImageText
 if(typeof document!=="undefined"){bindShelf();bindTempClip()}
 """
 
-_JS["curl.js"] = r"""/* PSWB curl: the editor's curl subset, read in the page and never run or sent. Python (pysaiyanweboo.parse_curl) is the reference; this must agree with it. */
+_JS["curl.js"] = r"""/* PSWB curl: the editor's curl subset, read in the page and never run or sent. Python (pswb.parse_curl) is the reference; this must agree with it. */
 const P="httpDraft.curl.",MAX_BYTES=65536,MAX_TOKENS=4096;
 const fail=n=>{throw new Error(P+"error."+n)};
 const OPTIONS=new Map(Object.entries({"-X":"method","--request":"method","--url":"url","-H":"header","--header":"header","-d":"data","--data":"data","--data-raw":"data","--data-binary":"data","--data-urlencode":"urlencode","-u":"user","--user":"user","-A":"agent","--user-agent":"agent","-e":"referer","--referer":"referer"}));
@@ -25809,7 +25809,7 @@ def curl_panel_html(sample: str = CURL_SAMPLE, *, heading_level: int = 2) -> str
     level = heading_level if type(heading_level) is int and 1 <= heading_level <= 6 else 2
     return (f'<section class="ui-panel" id="curl" data-ui-curl><h{level}>{escape(COMPONENTS["curl"]["title"])}</h{level}><p class="ui-muted">Paste a curl command: it is read in this '
             'page and never run or sent. Credentials show as <code>***</code>; the body is shown as written, so do not paste real secrets. '
-            'Python reads it the same way (<code>pysaiyanweboo.parse_curl</code>).</p>'
+            'Python reads it the same way (<code>pswb.parse_curl</code>).</p>'
             f'<textarea class="ui-input" data-curl-input rows="4" aria-label="curl command">{escape(sample)}</textarea> '
             '<button class="ui-button" type="button" data-curl-run>Parse</button><pre class="ui-output" data-curl-output aria-live="polite"></pre></section>')
 
@@ -25992,7 +25992,7 @@ _CSS["source.css"] = ("@layer components{.ui-source label{display:block;margin:8
                       ".ui-source-row .ui-input{flex:1 1 192px;min-width:0}.ui-source>textarea.ui-input{width:100%;box-sizing:border-box;margin-bottom:8px}"
                       ".ui-source-error{margin:8px 0;color:var(--ui-danger);font-weight:600;overflow-wrap:anywhere}.ui-source-error[hidden],.ui-source .ui-output[hidden]{display:none}}")
 
-_JS["source.js"] = r"""/** PSWB source: read a name (one GET per press, never retried) or JSON you pasted, through a consumer's declarative spec, in the page. Nothing is stored. Python (pysaiyanweboo.source_*) is the reference; this must agree. */
+_JS["source.js"] = r"""/** PSWB source: read a name (one GET per press, never retried) or JSON you pasted, through a consumer's declarative spec, in the page. Nothing is stored. Python (pswb.source_*) is the reference; this must agree. */
 (function(root,factory){
   const api=factory();
   if(typeof module==='object' && module.exports) module.exports=api;
@@ -26098,7 +26098,7 @@ _JS["source.js"] = r"""/** PSWB source: read a name (one GET per press, never re
 
 
 _JS["photo.js"] = r"""/* PSWB photo: the photo studio in the page (memory only). Format hints, header sizes, EXIF orientation, import rules, frame and stamp geometry, undo history and the editing state machine.
-   The rules are Python's (pysaiyanweboo.photo_sniff, photo_decide, PhotoStudio, ...); this must agree. Nothing is stored or sent. */
+   The rules are Python's (pswb.photo_sniff, photo_decide, PhotoStudio, ...); this must agree. Nothing is stored or sent. */
 const MAX_BYTES=32*1024*1024,MAX_PIXELS=40000000,MAX_EDGE=4096,DOWNSCALE=2/3,MIN_SIZE=0.04,HISTORY_LIMIT=20,HANDLE_SLOP=18,STAMP_MIN_HIT=18;
 export const EXPORT_NAME="photo-studio.png";
 export const LABELS={empty:"empty",png:"PNG",jpeg:"JPEG",webp:"WebP",gif:"GIF",avif:"AVIF",heic:"HEIC",unknown:"unknown"};
@@ -26439,7 +26439,7 @@ _JS["heatmap-color.js"] = f"const heatmapDefaultPalette={json.dumps(STUDIO_PALET
 
 
 # 🟦 The pixel grid for a page (Ironmate's browser tools): the functions of pixel_grid_* and base64_length, the same values.
-_JS["pixel-grid.js"] = "/* PSWB pixel-grid: a dot-art grid checked, resized, drawn as SVG and described for a PNG; Base64 length; PNG chunks. pysaiyanweboo.py (pixel_grid_*, base64_length) is the reference; this must agree. */\n" + f"export const PIXEL_GRID_SCHEMA={json.dumps(PIXEL_GRID_SCHEMA)};\n" + r"""export function pixelGridValidate(value){
+_JS["pixel-grid.js"] = "/* PSWB pixel-grid: a dot-art grid checked, resized, drawn as SVG and described for a PNG; Base64 length; PNG chunks. pswb.py (pixel_grid_*, base64_length) is the reference; this must agree. */\n" + f"export const PIXEL_GRID_SCHEMA={json.dumps(PIXEL_GRID_SCHEMA)};\n" + r"""export function pixelGridValidate(value){
  const g=JSON.parse(JSON.stringify(value));
  if(!g||typeof g!=="object"||Array.isArray(g)||g.schema!==PIXEL_GRID_SCHEMA||![g.width,g.height].every(n=>Number.isInteger(n)&&n>=1&&n<=256))throw new Error("グリッドは1〜256セル／辺です。");
  if(!Array.isArray(g.colors)||!g.colors.length||g.colors.length>65536||g.colors.some(c=>typeof c!=="string"||!/^#[0-9a-f]{8}$/i.test(c)))throw new Error("色表は#RRGGBBAAで指定してください。");
@@ -26694,7 +26694,7 @@ _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gr
 
 
 # 📽️ The slide deck for a page (Ironmate's one slide editor): the functions of slide_deck_*, the same values.
-_JS["slide-deck.js"] = '/* PSWB slide-deck: several scenes of the image studio as one deck (checked, kept as JSON, pages added, copied, deleted and moved) and written as a PPTX in the page: text, rectangles, ellipses, triangles and arrows stay editable, anything else is a picture. slideDeck(core, shell): core is js/imagestudio.js (or the same functions), shell the empty package the slides go into (part name to text). pysaiyanweboo.py (slide_deck_*) is the reference; this must agree. */\n' + r"""export function slideDeck(C, shell) {
+_JS["slide-deck.js"] = '/* PSWB slide-deck: several scenes of the image studio as one deck (checked, kept as JSON, pages added, copied, deleted and moved) and written as a PPTX in the page: text, rectangles, ellipses, triangles and arrows stay editable, anything else is a picture. slideDeck(core, shell): core is js/imagestudio.js (or the same functions), shell the empty package the slides go into (part name to text). pswb.py (slide_deck_*) is the reference; this must agree. */\n' + r"""export function slideDeck(C, shell) {
   const SCHEMA = "ironmate-slide-deck/1",
     LIMIT = 32 * 1024 * 1024;
   const encoder = new TextEncoder(),
@@ -27121,7 +27121,7 @@ _JS["slide-deck.js"] = '/* PSWB slide-deck: several scenes of the image studio a
 }
 """
 
-_JS["imagestudio.js"] = "/* PSWB imagestudio: the Ironmate image studio in the page (memory only). Scene checks, SVG, history, workspace files and the layers a click places are the functions of pysaiyanweboo.py (studio_*) and give the same text; the editor on top is the page's. Python is the reference; this must agree. Differences: text is measured with the installed fonts here (a fixed 0.65 em / 1 em estimate in Python), words and graphemes follow the same rules as Python (Latin, Hangul, kana and Han; the Japanese dictionary of Intl.Segmenter is not used, so every engine gives the same lines), and the clock hands use fdlibm's sin and cos written out here and in Python (V8's of Node 22), not the engine's Math.sin and Math.cos, which differ in the last bit between engines and versions. */\n" + _studio_js_constants() + _JS["heatmap-color.js"] + r"""export class StudioError extends Error{}
+_JS["imagestudio.js"] = "/* PSWB imagestudio: the Ironmate image studio in the page (memory only). Scene checks, SVG, history, workspace files and the layers a click places are the functions of pswb.py (studio_*) and give the same text; the editor on top is the page's. Python is the reference; this must agree. Differences: text is measured with the installed fonts here (a fixed 0.65 em / 1 em estimate in Python), words and graphemes follow the same rules as Python (Latin, Hangul, kana and Han; the Japanese dictionary of Intl.Segmenter is not used, so every engine gives the same lines), and the clock hands use fdlibm's sin and cos written out here and in Python (V8's of Node 22), not the engine's Math.sin and Math.cos, which differ in the last bit between engines and versions. */\n" + _studio_js_constants() + _JS["heatmap-color.js"] + r"""export class StudioError extends Error{}
 const fail=message=>{throw new StudioError(message)};
 export const clone=x=>JSON.parse(JSON.stringify(x));
 export const escape=x=>String(x).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"})[c]);
@@ -28100,7 +28100,7 @@ EXAMPLES: dict[str, Any] = {'flutter-pages': {'schema': 'pswb-flutter-pages/1',
                               'url': 'https://myon-bioinformatics.github.io/flutter_navigation_basic/#/screen1'}]},
  'page': {'schema': 'pswb-page/1',
           'title': 'Run report',
-          'description': 'A page built from data: the consumer owns the JSON, pysaiyanweboo the HTML and CSS.',
+          'description': 'A page built from data: the consumer owns the JSON, pswb the HTML and CSS.',
           'blocks': [{'type': 'badges', 'items': ['chromium', {'text': '12 pass', 'status': 'pass'}, {'text': '1 fail', 'status': 'fail'}]},
                      {'type': 'kv', 'rows': [['commit', 'abc1234'], ['recorded', '2026-11-08']]},
                      {'type': 'table', 'headers': ['environment', 'verdict'], 'caption': 'per environment',
@@ -28471,7 +28471,7 @@ def _index_page() -> str:
     tiles = "".join(f"<li>tile {i}</li>" for i in range(1, 9))
     main = ('<div class="ui-front-view"><div class="ui-page"><section class="ui-panel" id="try"><h2>🎛️ Try it</h2><p class="ui-muted">The switches act at once: '
             'no reload. The theme and the seed are saved in this browser; the layout is plain CSS. The seed is the same palette Python draws '
-            f'(<code>pysaiyanweboo.random_theme</code>).</p>{theme_switch_html()}{seed_dial_html()}{layout_presets.controls_html(presets, _INDEX_LAYOUT_CANDIDATES)}'
+            f'(<code>pswb.random_theme</code>).</p>{theme_switch_html()}{seed_dial_html()}{layout_presets.controls_html(presets, _INDEX_LAYOUT_CANDIDATES)}'
             f'<ul class="ui-matrix-tiles">{tiles}</ul></section><section class="ui-panel" id="wall"><h2>🎲 Random themes, side by side</h2>'
             f'<p class="ui-muted">Twelve seeded palettes at once; tap one to wear it. Every text pair meets WCAG AA by construction.</p>{theme_wall(range(12))}'
             '</section></div></div>')
@@ -28489,7 +28489,7 @@ def _index_page() -> str:
                      ("🌍 World", "world.html"), ("🏫 School", "world.html#school"), ("🗼 Parallel cities", "world.html#tokyo"), ("🎬 Camera", "world.html#camera"))) + "</p></section>"},
         {"id": "guide", "emoji": "🧩", "title": "機能一覧", "text": "Every CLI option and public name, read from the code.",
          "link": "Open the guide", "html": '<section class="ui-panel" id="guide"><h2>🧩 機能一覧</h2><p class="ui-muted">The usage guide lists '
-                                           'every option and every public name of pysaiyanweboo.py, read from the code at build time.</p>'
+                                           'every option and every public name of pswb.py, read from the code at build time.</p>'
                                            '<p class="ui-links"><a href="./">🧩 機能一覧</a></p></section>'},
     ]
     css = layout_presets.css(presets) + _WALL_CSS
@@ -28666,7 +28666,7 @@ export function createMediaTimeline(host) {
 
 def _python_room() -> str | None:
     """🐍 MAKIMONO's Pyodide room (``pythonRoom``): pswlib/makimono_pyodide.py, its pyodide.py vendored byte-for-byte, loaded on first use.
-    None in a lone copied pysaiyanweboo.py, whose components that need the room then refuse."""
+    None in a lone copied pswb.py, whose components that need the room then refuse."""
     try:
         from pswlib.makimono_pyodide import python_room_source
     except ModuleNotFoundError:
@@ -28843,7 +28843,7 @@ def main(argv: list[str] | None = None) -> int:
     bundle.add_argument("--bundle-check", type=Path, metavar="FILE", help="exit 1 if FILE is not what --bundle would write now")
     bundle.add_argument("--brand", type=Path, metavar="FILE", help="with --bundle: a JSON {\"name\": ..., \"tokens\": {\"--ui-bg\": ...}} palette appended as theme_css")
     bundle.add_argument("--extra-css", type=Path, metavar="FILE", help="with --bundle: the consumer's own rules appended after the theme")
-    bundle.add_argument("--layouts", type=Path, metavar="FILE", help="with --bundle: a pswb-layout-presets/1 JSON (python -S pysaiyanweboo.py --example page-layouts) made switchable in the sheet")
+    bundle.add_argument("--layouts", type=Path, metavar="FILE", help="with --bundle: a pswb-layout-presets/1 JSON (python -S pswb.py --example page-layouts) made switchable in the sheet")
     bundle.add_argument("--note", default="", help="with --bundle: one line kept in the header (who generated it)")
     bundle.add_argument("--check-theme", type=Path, metavar="FILE", help="exit 1 listing why the --brand-shaped JSON palette in FILE would not read (see check_theme)")
     parser.add_argument("--asset-base", help="local or pinned HTTPS shared asset directory")

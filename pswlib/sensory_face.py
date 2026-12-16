@@ -17,7 +17,7 @@ import json
 import math
 from collections.abc import Callable
 
-import pysaiyanweboo as ui
+import pswb as ui
 from pswlib.html import tag, trusted_html
 
 SENSES: tuple[dict[str, str], ...] = (

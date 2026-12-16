@@ -8,7 +8,9 @@
 
 [Icon](https://myon-bioinformatics.github.io/PySaiyanWeBoo/icon.png) · [Favicon](https://myon-bioinformatics.github.io/PySaiyanWeBoo/favicon.png)
 
-Shared CSS themes, semantic UI components, and small browser modules for static interfaces across myon-bioinformatics projects, all built by one standard-library Python module (`pysaiyanweboo.py`) that keeps them as Python data.
+Shared CSS themes, semantic UI components, and small browser modules for static interfaces across myon-bioinformatics projects, all built by one standard-library Python module (`pswb.py`) that keeps them as Python data.
+
+Install the `PySaiyanWeBoo` distribution, then import `pswb` or run `python -m pswb`. The distribution name and public browser asset URLs are unchanged.
 
 **Static-first · build-free runtime · dependency-light · cross-repository**
 
@@ -25,14 +27,14 @@ PySaiyanWeBoo combines Py (Python), Saiyan, Web, and Boo. Like Majin Buu in Drag
 ## v1 foundation
 
 ```text
-pysaiyanweboo.py the one Python module: CSS (in memory), pages, themes, and shared helpers beyond the web UI
+pswb.py the one Python module: CSS (in memory), pages, themes, and shared helpers beyond the web UI
 ui.html          the front page: front_document() over the library's own builders, kept equal by a test (nothing is written for the page alone)
-                 (example data is Python too: pysaiyanweboo.EXAMPLES, example_data(), --example NAME; no examples/ directory)
+                 (example data is Python too: pswb.EXAMPLES, example_data(), --example NAME; no examples/ directory)
                  (the browser modules are Python data too: js_modules(), write_js(); there is no js/ directory)
 tests/
 ```
 
-There are no css/ files and no example HTML files: the stylesheets are Python data (`pysaiyanweboo.css_source()`), the example pages are built by `pysaiyanweboo.example_pages()` (`python -S pysaiyanweboo.py --site DIR` writes them). Modern is the default theme, not the only theme. `github-like` is the first alternate theme using the same semantic `ui-*` / `stub-*` contract.
+There are no css/ files and no example HTML files: the stylesheets are Python data (`pswb.css_source()`), the example pages are built by `pswb.example_pages()` (`python -S pswb.py --site DIR` writes them). Modern is the default theme, not the only theme. `github-like` is the first alternate theme using the same semantic `ui-*` / `stub-*` contract.
 
 Prefer the current [HTML Living Standard](https://html.spec.whatwg.org/) and supported browser CSS/JavaScript features before adding shared UI behavior. Use semantic elements and attributes to organize existing functions, remove the custom behavior they replace, and add only capabilities the page needs. Browser-owned behavior is verified in a real browser; application state and domain actions remain with their owners. MCP/API protocol semantics remain in consuming repositories.
 
@@ -61,8 +63,8 @@ Current themes:
 - `github-like` — generic light presentation intentionally using familiar GitHub visual cues
 - `green`, `red`, `blue`, `purple`, `terminal` — candidates, token-only: palettes (green first built by hand in Ironmate's studio; purple is flutter_navigation_basic's Material 3 baseline, kept before that repository is archived; red and blue are `theme_palette(hue)`, and any hue works; terminal is MAKIMONO's dark terminal-lite returned here, mono body font) whose values are generated into `tokens.css` (no theme files, not in contract v1 yet)
 
-Single-file pages: `render_document(css=bundled_css())` (or `python -S pysaiyanweboo.py --css-bundle`) embeds every
-stylesheet and theme, built in memory from the sources in `pysaiyanweboo.py`; nothing is written to the repository. Because all themes ship
+Single-file pages: `render_document(css=bundled_css())` (or `python -S pswb.py --css-bundle`) embeds every
+stylesheet and theme, built in memory from the sources in `pswb.py`; nothing is written to the repository. Because all themes ship
 together, `bindTheme()` from `ui.js` switches `data-ui-theme` live, with no stylesheet swap and no reload.
 In the same way `bindLabels()` switches `data-ui-labels` between emoji faces (the default) and short words, as on a PC: a
 control carries both (`data-ui-word="エクスポート"` beside its `📤`), the 💻 To textual ⇄ 📱 To iconic button is `labels_switch_html()` (or a header
@@ -75,7 +77,7 @@ checked by `toolbar_validate`), each control an emoji face with its short word, 
 `capture: "environment"` for a camera) gets the toolbar's own hidden file chooser: the pick opens it and the chosen File runs
 `run("image", file)`, so a page writes no `<input type="file">` of its own; `choose(act)` opens one from the page. Every press calls
 `run`; the page decides.
-From Node, run `node vendor/py_launch.cjs -- pysaiyanweboo.py --css-bundle`.
+From Node, run `node vendor/py_launch.cjs -- pswb.py --css-bundle`.
 
 `component_parts("file-capacity", id="capacity", label="ファイルを選択")` supplies a native file chooser and a live
 size display. The `pswb-page/1` block `{"type":"file-capacity","id":"capacity","label":"ファイルを選択"}` uses the
@@ -104,7 +106,7 @@ pass `shared_base="../vendor/pswb"`. This emits only `index.html` and `extract.m
 The small face in the center of the header looks toward the pointer or a tap, wanders after 1.5 seconds of inactivity, and blinks when pressed.
 Pass `gaze_label="Blink"` to an existing `front_document(...)` call to add the face, its styles and its behavior. With reduced motion enabled it stays still.
 The component defaults to the accessible name `Blink`. For a standalone HTML page, call `component_document("gaze-avatar")` or run
-`python -S pysaiyanweboo.py --component gaze-avatar > avatar.html`.
+`python -S pswb.py --component gaze-avatar > avatar.html`.
 For a custom layout, `component_parts("gaze-avatar")` returns the button HTML, CSS and JavaScript as strings.
 💬 `gaze_avatar_html(speaks="id", lines=[...])` lets the face talk through any element (#269 idea A): a bubble, a card, a text frame or a plain paragraph, with no dependency on a bubble component. Each tap, click, Enter or Space writes the next line into the element's `[data-ui-slot]` (or the element itself), shows it if it was `hidden` and makes it `aria-live="polite"`. Page code can say anything else, text or a DOM node, with `face.dispatchEvent(new CustomEvent("ui-gaze-say", {detail}))`. The words appear at once, without motion.
 Place the button wherever needed and include the CSS and module once per page.
@@ -150,7 +152,7 @@ spec = {"id": "map", "point": {"lat": 35.68134, "lon": 139.7665, "label": "東�
         "pins": "site-map-pins/1",      # 📌 up to 100 points with their names and radii, kept in this browser under this key
         "share": True,                  # open / copy the Maps addresses, the link to this point (?lat=&lon=&name=&radius_m=, read on load), a text to share
         "words": {"title": "📍 地図URL・座標ピン留め", "pin": "📌 ピン留め", "radius": "半径: {n} m"}}   # any word of the markup or of coordinates.js; the rest stays English
-page = pysaiyanweboo.component_document("coordinates", spec)          # or component_parts("coordinates", spec) with add_part
+page = pswb.component_document("coordinates", spec)          # or component_parts("coordinates", spec) with add_part
 ```
 
 A place's `href` that is a `#fragment` of this page keeps the point in its address, so the page it opens can read it back. `coordinates.js` also exports
@@ -199,7 +201,7 @@ worker explicitly to retry; calls are never replayed automatically.
 
 🐍 `pythonRoom({runtime, sources, module, setup, packages, onLost})` from the same module is the one Pyodide room every page that runs Python
 uses (the chat, the Python lab). MAKIMONO owns it: `pswlib/makimono_pyodide.py` is its `pyodide.py`, vendored byte-for-byte, and a lone
-copied `pysaiyanweboo.py` without it refuses the components that need the room. A module worker loads `pyodide.mjs` from `runtime`,
+copied `pswb.py` without it refuses the components that need the room. A module worker loads `pyodide.mjs` from `runtime`,
 loads `packages` (e.g. `["numpy"]`, Pyodide's own build) and writes the JSON `{file: text}` at `sources` (a
 package's file as `folder/file`), imports `module` and calls `setup` (`[name, ...args]`) once. `boot()` starts it once and answers
 `{python, setup}`; `call(name, args, kwargs)` calls a function (keyword arguments too) and never starts it; `onLost(error)` says the
@@ -265,7 +267,7 @@ failed load kept, `classname` is the suite path, anything incomplete is an error
 parameter suffix removed, kind) and say what is new, recurring or resolved between two runs; `failure_ledger_update` and `attempt_history` keep fingerprints and the "a retry never masks
 the first failure" record; `runner_command`, `run_test_suite` and `node_test_run` are the allowlisted Deno / Playwright / Node runners (no shell, files inside the repository, stale reports
 removed first, a missing or all-skipped report fails closed); `expected_child_failure` runs a command that is *meant* to fail and keeps bounded evidence. The command line:
-`pysaiyanweboo.py --junit FILE... [--previous FILE]`, `--flutter-events FILE [--to JUNIT.xml]`, `--run-tests RUNNER --test-file F`, `--expect-exit CODE --output-dir DIR -- command`.
+`pswb.py --junit FILE... [--previous FILE]`, `--flutter-events FILE [--to JUNIT.xml]`, `--run-tests RUNNER --test-file F`, `--expect-exit CODE --output-dir DIR -- command`.
 The browser report accepts JUnit XML only; the separate Python/CLI Flutter conversion is not a browser input path. `report.js` equals Python on about 800 JUnit documents
 (generated, damaged and hand-picked: namespaces, CDATA, comments, entities, a DTD, the 1 MB edge, 250-emoji names) and seeded history and ledger runs; its SHA-256 is the page's own
 (no `crypto.subtle`, which needs a secure context) and equals `hashlib`. Deliberate differences: a failed, non-hidden `loading <file>` test is an `error` (the tally used to skip
@@ -299,7 +301,7 @@ dates, units, UTF-8/Base64, masks), `validate` (a named-regex allowlist, never a
 pub/sub, CQRS, checkpoints), `transform` (a typed schema, `true`, `1` and `1.0` kept apart), `select`, `order`, `text`, `window`, `collection`, `structure`; and `future` (Promise basics, all, race,
 timeout), `stream`, `concurrency` (queue, semaphore, mutex, cancel, progress), `event_loop` (sync, microtask, promise, timer) and `interaction` (`pattern_virtual_window`, a debounce through
 `PatternDebouncer` on a virtual clock). The JavaScript ones are modelled without a clock: a task has a delay, and what finishes first is a sort on (delay, creation order), as Node's timers do
-(0 ms waits 1 ms, a tie goes to the earlier created); numbers read as JavaScript reads them (`1.0` is the integer 1). `python3 pysaiyanweboo.py --pattern FAMILY` runs one on stdin (`list`, `catalogue`;
+(0 ms waits 1 ms, a tie goes to the earlier created); numbers read as JavaScript reads them (`1.0` is the integer 1). `python3 pswb.py --pattern FAMILY` runs one on stdin (`list`, `catalogue`;
 NaN, Infinity and numbers beyond the float range are refused). The golden values are the originals' own outputs, never this code's: the 34 files of `assets/data_processing/` that the Dart app
 shows are reproduced exactly (`tests/fixtures/pattern_assets.json`), and 1,145 requests recorded from the originals (the Python oracles, and the Node modules for the JavaScript five), answers and
 refusals with their text, are reproduced exactly (`tests/fixtures/pattern_golden.json`, taken at 39d659e); during development every family was also run against the originals themselves on
@@ -308,7 +310,7 @@ seeded requests (3 x 4,000 per Python family, 1,500 + 3,000 per Node family), wi
 page (the seventeen above, and `screen` and `native` below): the sync ones answer 1,200 seeded requests per family like Python, refusal text included, and the five JavaScript ones run on real promises and timers (a virtual clock in the tests) and
 answer 700 seeded requests each; every cap is tried at its edge in both languages. `search`, `convert` and `validate` stay in Python because they rest on CPython's case folding, integer parsing
 and `urlsplit`, and so does TF-IDF (the min-heap runs in the page), and so does `contract` (below); the static page shows what Python answers to their examples, and the page that
-`python3 pysaiyanweboo.py --pattern-serve` serves runs them in Python (see the bridge below). Limits of a page: JSON cannot tell `1` from `1.0` (an integral number
+`python3 pswb.py --pattern-serve` serves runs them in Python (see the bridge below). Limits of a page: JSON cannot tell `1` from `1.0` (an integral number
 is an int), integers beyond 2^53 are not exact, and the catalogue search lower-cases where Python case-folds. The Flutter-native patterns (136-137, 151-175, 183-184) and the screens of every pattern are the next section. Not absorbed: the 594
 `view.dart` files of the navigation, API and UI patterns (the inventory detects one shared heuristic shape across all three categories; this does not prove behavioral equivalence or completed migration) and the Digest/HMAC auth matrix mock (not yet).
 BTK adapters: `pswb-patterns`, `pswb-pattern-run`.
@@ -325,7 +327,7 @@ press, the search text and count across resizes from 1180 to 320 px (the origina
 the screens' data and texts are embedded in the page (no load-error state), screen 5 (the URL-parameter tool) is its generic screen with a note, and the native examples count notifications and rebuilds,
 which the Dart ones do not display. BTK adapters: `pswb-screens`, `pswb-native-patterns`.
 
-Contracts (`pattern_run("contract", ...)`, `python3 pysaiyanweboo.py --pattern contract`): flutter_navigation_basic's `metadata_contracts.py` (the 198 screens and the eleven locale tables),
+Contracts (`pattern_run("contract", ...)`, `python3 pswb.py --pattern contract`): flutter_navigation_basic's `metadata_contracts.py` (the 198 screens and the eleven locale tables),
 `header_contracts.py` (measured box geometry: inside the viewport, aligned on one row, stacked with a minimum height) and `gesture_paint.py` (a swap of two cards judged on saved PNGs: exact RGBA
 comparison with changed pixels, ratio, bounding box and largest difference). `operation` is `screens`, `locales`, `layout` or `swap`; the answer is `{ok, failures, ...}` (at most 50 reasons, `truncated`
 counts the rest), and a request that is not a well-formed measurement is a `ValueError`. Python only: a page cannot decode a screenshot the way a Playwright run saved it, and these are checks that a
@@ -334,7 +336,7 @@ mutated document), taken at ae3c4cb; `python3 tools/contract_golden.py CHECKOUT 
 Deliberate differences: every failure is listed, not the first; `count` allows a smaller catalogue; locale placeholders must equal English's for every key; the header's title-emoji identity belongs to Flutter's
 shared header and is left out; PNGs are decoded by `studio_png_decode` (8 bits, not interlaced, at most 4 MP); a bool where a number is wanted is refused.
 
-Bridge (`python3 pysaiyanweboo.py --pattern-serve [--port N] [--allow-origin ORIGIN]`): flutter_navigation_basic's `validation_http.py` (a loopback HTTP server that runs a reference), for every family.
+Bridge (`python3 pswb.py --pattern-serve [--port N] [--allow-origin ORIGIN]`): flutter_navigation_basic's `validation_http.py` (a loopback HTTP server that runs a reference), for every family.
 It serves the patterns page at `/` with its Run box wired to `POST /pattern/FAMILY` (a JSON request in, the result out, `{"error": text}` with 400 for what the command line refuses), so `search`,
 `convert`, `validate`, `contract` and TF-IDF run in Python from the page. It binds 127.0.0.1 only; the Host must be `127.0.0.1:PORT` or `localhost:PORT` (a name that resolves to loopback is refused:
 DNS rebinding), a browser's Origin must be the bridge's own or one given with `--allow-origin` (an origin, no wildcard; the answer echoes that one origin with `Vary: Origin`, and the Private Network
@@ -353,7 +355,7 @@ Heatmap layers may carry an optional `palette` array of 2–256 `#RRGGBB` stops 
 Without `palette`, existing scenes use the original five-stop scale. Other browser tools can use `js/heatmap-color.js` (`heatmapColor(value, low, high, levels, palette)`)
 without loading the editor. Python callers can use `studio_heat_color` with the same arguments. The grid of Ironmate's browser tools (dot art) is here too, Python first: `pixel_grid_validate`, `pixel_grid_resize` (nearest neighbour), `pixel_grid_svg`, `pixel_grid_header` and `pixel_grid_png` (the same bytes for the same grid; its header as a `tEXt` chunk), with `base64_length` (the characters a file takes as Base64); `js/pixel-grid.js` is the same functions for a page and is checked against Python on random grids. Two images are compared in numbers one can work out by hand (Ironmate's `image_compare` and `studio_image_quality`): `image_error` (colour and alpha error, pixel for pixel), `image_blend`, `image_foreground`, `image_edge_energy`, `image_translate`, `mask_overlap` (IoU, Dice, near misses, edge-weighted Dice) and `image_compare` (overlap, channel similarity and, reported apart, the shift that overlaps best); an image is `(width, height, RGBA bytes)`, what `studio_png_decode` returns. None of them judges how an image looks to a person. Many images with a status each become one small page (Ironmate's `image_digest`): `image_digest(spec, images)` returns the page (a table of rows x columns, every image a thumbnail inside the file, shrunk until the page fits `max_bytes`), a Markdown summary for a pull request and what was done; `image_digest_validate`, `image_digest_html`, `image_digest_markdown` and `image_thumbnail` are its parts. A status only colours and counts; nothing reads it from the pixels. A small, safe part of SVG is drawn to pixels with the standard library alone (Ironmate's `svg_raster`): `svg_rasterize(svg, width=None)` returns `(width, height, RGBA bytes)` for `<rect>` (exact area), `<circle>`, `<ellipse>`, `<polygon>` (4 x 4 samples a pixel), `<g>` with a translate and solid fills, and refuses the rest with `SvgError` naming the element or attribute (paths, strokes, text, gradients, CSS, scripts, images, a DOCTYPE); what `pixel_grid_svg` writes comes back as the grid's own pixels. A still picture becomes a zoom for `encode_gif` (Ironmate's `png_zoom_gif`; needs Pillow): `zoom_shots(png, anchors=["↙️", "🎯"])` goes into each anchor of `ZOOM_ANCHORS` in turn and back out the same way, the whole picture and each peak held; `GifCamera.zoom` is the same zoom on a live page. Several scenes are one deck (Ironmate's slide studio and 📱 phone slides): `slide_deck_validate` (1 to 20 scenes of one size, a title), `slide_deck_text` and `slide_deck_parse` (the saved JSON), `slide_template` (a title and a body; a deck from pages of text is one `slide_template` a page), `slide_deck_edit(deck, "add" | "duplicate" | "delete" | "up" | "down", page)` and `slide_layer_native` (which layers a slide file can keep as shapes). 🏭 The ability to build a studio: `slide_deck_pptx(deck, shell, image_for_layer)` writes the deck as a PPTX in which text (bold, italic), rectangles, ellipses, triangles and arrows stay editable and any other layer is a PNG the caller draws; `shell` is the empty package the slides go into (the consumer's), and `zip_stored` packs it (no compression, one fixed date: the same files give the same bytes). This writer is the one place the library assembles Office XML. `js/slide-deck.js` is the same for a page, `slideDeck(core, shell)` on `js/imagestudio.js`, checked against Python byte for byte on random decks. Python and a page without a canvas measure text alike; a browser measures real glyphs, so a wrapped line may break elsewhere there. The pages of Ironmate's studio itself (image studio, browser tools, slide studio, 📱 phone slides) are drawn by `css_source("studio-pages.css")`: their layout as Ironmate draws it, every selector under its `data-page`, every colour a theme token (only the picture's checker and the white slide keep theirs), so the pages read under every palette, light or dark.
 
-`python3 pysaiyanweboo.py --studio-render FILE [--format svg|json] [--scale N]` and `--studio-base64 FILE [--data-uri]`, each with `-o FILE` (never replaces a file
+`python3 pswb.py --studio-render FILE [--format svg|json] [--scale N]` and `--studio-base64 FILE [--data-uri]`, each with `-o FILE` (never replaces a file
 without `--force`); a bad input is exit 2 with a message. Generate editable heatmap scenes from a matrix or Plotly input using DRAgoWing's `heatmap_scene(source)` or `python dragowing.py --heatmap FILE`, then pass the resulting scene to PSWB for validation, rendering or editing. PSWB does not provide a second standalone converter. The golden values are Ironmate's own `core.js` run by Node, never this code: 1,859 results (`tests/fixtures/studio_golden.json`, taken at Ironmate 3b7c07d) cover every
 function on seeded scenes and on the cases of Ironmate's own tests (`test_image_studio.py`, `studio_workspace.test.cjs`), each limit at its edge, each rule of the text breaker, both of its demos (ids aside) and 471
 sines and cosines; during development the Python port was also run against `core.js` itself on random scenes (5 x 2,500 per function) with no difference. `imagestudio.js` gives the same answers in the page: Chromium
@@ -391,10 +393,10 @@ Typography is shared, not per theme: `--ui-font` (Meiryo, メイリオ, then `sa
 `--ui-font-mono` for `pre`, `code`, `kbd` and `samp`. The code rule is `!important` so it also wins over
 an adapted page's own `pre, code { font-family: inherit }`. No font file is bundled (Meiryo cannot be
 redistributed), so systems without it, such as macOS, iOS and Linux, fall back to their `sans-serif`.
-Callers can use `pysaiyanweboo.UI_FONT` for figure layout fonts. PPTX output defaults to `Meiryo`.
+Callers can use `pswb.UI_FONT` for figure layout fonts. PPTX output defaults to `Meiryo`.
 
 The alternate-theme example page is `example_pages()["examples/github-like.html"]`; CI writes the example pages
-with `python -S pysaiyanweboo.py --site build/site` and captures desktop/mobile screenshots of them.
+with `python -S pswb.py --site build/site` and captures desktop/mobile screenshots of them.
 
 Theme screenshot filenames follow
 `pswb-<theme>-<viewport-name>.png`, for example
@@ -464,7 +466,7 @@ MCP or API semantics.
 ## Local preview
 
 ```sh
-python -S pysaiyanweboo.py --site build/site
+python -S pswb.py --site build/site
 python -m http.server 8000 --directory build/site
 ```
 
@@ -532,9 +534,9 @@ The first phase intentionally treats screenshots as observable test evidence rat
 🔁 Re-record:
 
 ```sh
-python3 -S pysaiyanweboo.py --site build/site
+python3 -S pswb.py --site build/site
 cp -R docs/demo docs/evidence build/site/docs/   # 🎞 the guide's GIFs (Pages serves the whole repository)
-python3 -S -c "import pysaiyanweboo as p; p.guide_site(site='build/site', repository='myon-bioinformatics/PySaiyanWeBoo', **p.guide_inputs())"   # 📘 index.html, as Pages
+python3 -S -c "import pswb as p; p.guide_site(site='build/site', repository='myon-bioinformatics/PySaiyanWeBoo', **p.guide_inputs())"   # 📘 index.html, as Pages
 uvx --from git+https://github.com/myon-bioinformatics/BrowserTestKit evidence-gif docs/evidence/browser.gif --serve build/site --force   # 🧾 plan: browser.json
 ```
 
@@ -606,20 +608,20 @@ Python and JavaScript run everywhere; what differs is the engine, the device and
 - **Layer 1, the rules**: Python is the reference and the page's module gives identical answers (Chromium compares them on seeded fuzz; a one-character change in a rule fails a test).
   Engine and OS do not enter, so this layer is the same everywhere by construction.
 - **Layer 2, the page in an engine**: the photo studio's page tests (upright pixels equal Pillow, drawing, history, export, import outcomes) and BrowserTestKit's probe
-  (`python pysaiyanweboo.py --btk-adapter list`, one `btk-platform-adapter/1` per page that has state, built from Python; key elements fit without overflow, overlap or clipping at
+  (`python pswb.py --btk-adapter list`, one `btk-platform-adapter/1` per page that has state, built from Python; key elements fit without overflow, overlap or clipping at
   320-1280 px and a real click or tap changes what the page promises). `.github/workflows/platform-matrix.yml` runs both on Chromium, Firefox, WebKit, a Pixel 7 profile and an
   iPhone 13 profile on Linux runners and keeps each engine's own decode report (`Check this browser`) as an artifact. Chromium and its Pixel profile also run locally.
 - **Layer 3, a real device**: not run. Pixel and iPhone profiles are emulation; Playwright's WebKit is not Safari. iOS Safari (HEIC, camera, Share, `download`, the paste bubble)
   is **not verified** until the page's JSON is kept from a device. Nothing here says otherwise.
 
-Running the probe against the local pages: `python -S pysaiyanweboo.py --site build/site`, serve it on port 8000, then
-`python -S pysaiyanweboo.py --btk-adapter pswb-photo-studio > adapter.json` and `PYTHONPATH=BrowserTestKit python -m btklib.platform_probe collect --browser chromium --profile pixel --adapter adapter.json
+Running the probe against the local pages: `python -S pswb.py --site build/site`, serve it on port 8000, then
+`python -S pswb.py --btk-adapter pswb-photo-studio > adapter.json` and `PYTHONPATH=BrowserTestKit python -m btklib.platform_probe collect --browser chromium --profile pixel --adapter adapter.json
 --widths 320 384 --out out`. It found a real defect while this was written: the showcase title was clipped at 320 px (it now wraps). The examples are generated, not published, so the probe
 uses `http://127.0.0.1:8000/examples/...` (`--url` overrides it); the page viewer for multi-browser captures needs https pages and stays Flutter-only for now.
 
 ## Multi-browser captures of Flutter pages
 
-`pysaiyanweboo.EXAMPLES["flutter-pages"]` (`--example flutter-pages`) lists the representative flutter_navigation_basic pages by emoji
+`pswb.EXAMPLES["flutter-pages"]` (`--example flutter-pages`) lists the representative flutter_navigation_basic pages by emoji
 (route table + published URL), and `tools/capture_matrix.py` turns BrowserTestKit captures and
 BrowserTestKit's comparison sheet (`btk-browser-matrix/1`) into a static viewer opened by emoji. See [capture matrix](docs/capture-matrix.md).
 Its tile layout switches live between presets (8px grid, compact, device width, wide); see [layout presets](docs/layout-presets.md)
@@ -627,7 +629,7 @@ for the JSON, the CSS generator (Python; Node reaches it through `vendor/py_laun
 
 ## Python static wrapper
 
-`pysaiyanweboo.py` is a portable, stdlib-only HTML emitter. Standalone users copy the
+`pswb.py` is a portable, stdlib-only HTML emitter. Standalone users copy the
 file from GitHub and run that copy with Python 3.12+. The copy accepts text or
 explicitly authored HTML and CSS, and it needs no npm, Deno, browser, or
 installed package. The repository root is also an installable project for
@@ -638,11 +640,11 @@ modules may be linked explicitly. Node checks in the same pytest lane start Node
 through the locked `vendor/cli_args.py` (`run_node`).
 
 ```sh
-python -S -c 'from pysaiyanweboo import render_document; print(render_document("Hello"))'
-printf 'Hello <world>' | python -S pysaiyanweboo.py --title Demo > demo.html
-printf '<main class="ui-page">Demo</main>' | python -S pysaiyanweboo.py --trusted-html --css palette.css > demo.html
-printf 'Result' | python -S pysaiyanweboo.py --css-bundle --theme github-like > demo.html
-printf 'Result' | python -S pysaiyanweboo.py --asset-base . --with-scripts ui.js > demo.html
+python -S -c 'from pswb import render_document; print(render_document("Hello"))'
+printf 'Hello <world>' | python -S pswb.py --title Demo > demo.html
+printf '<main class="ui-page">Demo</main>' | python -S pswb.py --trusted-html --css palette.css > demo.html
+printf 'Result' | python -S pswb.py --css-bundle --theme github-like > demo.html
+printf 'Result' | python -S pswb.py --asset-base . --with-scripts ui.js > demo.html
 ```
 
 The first examples escape input as text. `--trusted-html` and `--css` accept
@@ -657,7 +659,7 @@ and imports; the wrapper checks path syntax, not file identity. Authored
 `trusted_html` is outside this link policy. See [the JS contract](docs/lightweight-js.md).
 
 ```python
-from pysaiyanweboo import bundled_css, render_document, shared_scripts
+from pswb import bundled_css, render_document, shared_scripts
 print(render_document("Hello", title="Demo", css=bundled_css()))
 print(render_document("Hello", scripts=shared_scripts("./vendor/pswb")))
 # Caller-supplied CSS can also be passed directly: render_document("Hello", css="body {color:#000}")
@@ -666,7 +668,7 @@ print(render_document("Hello", scripts=shared_scripts("./vendor/pswb")))
 Existing `ui.js` text/clipboard helpers and
 `repository-diagnostics.js` rendering remain in use by examples or consumers.
 
-📋 `pysaiyanweboo.table(headers, rows, caption=…, row_classes=…)` renders a `.ui-table` (escaped cells; `trusted_html=True` for
+📋 `pswb.table(headers, rows, caption=…, row_classes=…)` renders a `.ui-table` (escaped cells; `trusted_html=True` for
 cells that are already HTML). Consumers' report pages (BrowserTestKit's platform matrix and app digest, markdown's
 real-world report, ascii_artist's captures) build on `render_document` + `core_css()` + this instead of their own CSS.
 `core_css(theme="modern")` is the ~4 KB bundle (tokens, base, components, one theme) for such pages; `bundled_css()` is every
@@ -677,15 +679,15 @@ palette registers it as `theme_css("ironmate", {"--ui-bg": …})` next to `core_
 A page whose forms are plain `<button>` / `<input>` / `<select>` / `<textarea>` / `<table>` elements (hand-written or
 built by its own script) opts them into the component look with `class="ui-elements"` on `<body>` or a container.
 
-📦 A consumer ships one committed stylesheet: `pysaiyanweboo.write_bundle("static/site.css", theme="terminal", brand=("acme", tokens),
+📦 A consumer ships one committed stylesheet: `pswb.write_bundle("static/site.css", theme="terminal", brand=("acme", tokens),
 extra_css=LAYOUT)` writes `core_css` + the brand palette + the consumer's own layout rules under a one-line provenance header
 (`pswb-bundle/1 commit=… sha256=…`), and `check_bundle(...)` with the same arguments lists why it is stale (moved pin, hand
-edit, changed layout) — a two-line test per repository. The same from the shell or Node: `python -S pysaiyanweboo.py --bundle FILE
+edit, changed layout) — a two-line test per repository. The same from the shell or Node: `python -S pswb.py --bundle FILE
 --theme terminal --brand brand.json --extra-css layout.css` / `--bundle-check FILE`. `source_commit()` is the commit the
 installed module came from (pip's install record, or the checkout's HEAD).
 Before a brand palette ships, `check_theme(tokens)` lists every text token that misses WCAG AA (4.5) on `--ui-bg` or
 `--ui-panel` and a border that would vanish; `theme_palette(hue, dark=…)` builds a palette from one hue that passes by
-construction. CLI: `python -S pysaiyanweboo.py --check-theme brand.json`.
+construction. CLI: `python -S pswb.py --check-theme brand.json`.
 Every rendered page carries `<meta name="generator" content="pysaiyanweboo <commit>">` (`generator_meta()`; the installed commit, `checkout` in a checkout), so a screenshot or a
 GIF receipt says which PySaiyanWeBoo commit drew it; BrowserTestKit's `evidence_gif.py` records it as `generator`.
 Layout is a preset too: the core reads `--ui-text` / `--ui-space` / `--ui-max`, `EXAMPLES["page-layouts"]` names four
@@ -695,7 +697,7 @@ one that holds as a candidate.
 📄 A whole page from data: `page_document(spec)` renders a `pswb-page/1` JSON — title, description, icon and blocks
 (`heading`, `text`, `output`, `table` (↔️ in its own scroll box, as a Markdown table), `card`, `section`, `links`, `image`, `kv`, `badges`, 🗂️ `tabs` — 2..8 `{label, blocks}` switched by radios with no script, e.g. 🎞 GIF demo / 🧩 features — 🔬 `runbook`, below — and 🧾 `journal`) — as one self-contained page,
 every string escaped and every link relative or HTTPS, with a brand theme (`theme_css`) and switchable layouts
-(`layouts=`). `python -S pysaiyanweboo.py --example page` prints a spec; `--page spec.json [--brand brand.json --layouts
+(`layouts=`). `python -S pswb.py --example page` prints a spec; `--page spec.json [--brand brand.json --layouts
 page-layouts.json]` renders it from the shell or Node, so a report script owns only its data. 🏠 `--repository OWNER/REPO`
 puts the way back first (🏠 portfolio · 🐙 GitHub); `add_back_nav(page, "OWNER/REPO")` gives a page built some other way the same nav.
 ### Python-authored browser modules
@@ -705,7 +707,7 @@ a dedicated Python wrapper for each JavaScript library.
 
 ```python
 from pswlib import browser, html as h
-import pysaiyanweboo as ui
+import pswb as ui
 
 body = browser.mount_html(
     "ol", h.tag("li", "First"), h.tag("li", "Second"),
@@ -763,7 +765,7 @@ not accepted inside static fragments.
 ```python
 import markdown as md
 import toon_format
-import pysaiyanweboo as ui
+import pswb as ui
 from pswlib import render_market as market
 
 blocks = [{"type":"stats", "items":[["全体",24],["成功",21],["残り",3]]},
@@ -829,7 +831,7 @@ The overlay serves the published files over HTTP with BrowserTestKit's `btklib.e
 
 ```python
 from pathlib import Path
-import pysaiyanweboo as ui
+import pswb as ui
 
 # spec is the definition used to build this guide.
 findings = ui.page_overlay(
@@ -847,7 +849,7 @@ Overlay checks need the optional Playwright client, Chromium, and BrowserTestKit
 ```sh
 uv run --with playwright \
   --with 'browsertestkit @ git+https://github.com/myon-bioinformatics/BrowserTestKit@main' \
-  python pysaiyanweboo.py --page docs/guide.page.json --site build/site/guide \
+  python pswb.py --page docs/guide.page.json --site build/site/guide \
   --overlay strict --overlay-root build/site --output-dir build/overlay
 ```
 
@@ -860,10 +862,10 @@ It opens no browser. The model remains the guide's structural template; it does 
 Keep this reference outside the public tree so a later build cannot replace it along with `guide.page.json`.
 
 ```sh
-python -m pysaiyanweboo --page docs/guide.page.json --site build/site/guide \
+python -m pswb --page docs/guide.page.json --site build/site/guide \
   --overlay-root build/site --model-output build/reference/guide-model.html
 # Run the repository's additional build command here.
-python -m pysaiyanweboo --overlay-model build/reference/guide-model.html \
+python -m pswb --overlay-model build/reference/guide-model.html \
   --site build/site/guide --overlay-root build/site --overlay strict --output-dir build/overlay
 ```
 
@@ -1033,7 +1035,7 @@ the checkout, never from Actions refs; an unobserved or truncated status is `dir
 renders it as one `<p id="build-meta" class="ui-muted">` line. Consumers (markdown, MAKIMONO) collect with gh_identity and write the record
 as `build_meta.json` themselves.
 
-🩺 The repository-diagnostics page itself is one function: `pysaiyanweboo.repository_diagnostics_page("owner/repo")`
+🩺 The repository-diagnostics page itself is one function: `pswb.repository_diagnostics_page("owner/repo")`
 returns the self-contained HTML (bundled CSS and `repository-diagnostics.js` embedded, nothing from a CDN) that
 reads `./repository-diagnostics.json` next to it via `RepositoryDiagnostics.mount`. Consumers (markdown,
 ascii_artist, MAKIMONO) write their own JSON/JSONL with gh_identity and call this for the page, pinning
@@ -1049,12 +1051,12 @@ between static discovery and execution evidence.
 
 ### Single-file embedded ES modules (experimental)
 
-The browser modules (`ui.js` and the rest) are Python data inside `pysaiyanweboo.py`; `python -S pysaiyanweboo.py --site DIR` writes them under `DIR/js/`.
+The browser modules (`ui.js` and the rest) are Python data inside `pswb.py`; `python -S pswb.py --site DIR` writes them under `DIR/js/`.
 No npm, pip dependencies or runtime download is needed. JavaScript remains opt-in.
 
 ```sh
-printf 'Hello' | python -S pysaiyanweboo.py --embed-ui > demo.html
-python -S -c 'from pysaiyanweboo import render_document; print(render_document("Hello", embedded_modules=("ui.js",)))' > demo.html
+printf 'Hello' | python -S pswb.py --embed-ui > demo.html
+python -S -c 'from pswb import render_document; print(render_document("Hello", embedded_modules=("ui.js",)))' > demo.html
 ```
 
 The output HTML contains the ES module body. The module exports `setText`,
@@ -1096,7 +1098,7 @@ Spec values for those properties override the defaults. Layouts beyond that
 stay in the caller spec.
 
 ```sh
-python -S -c 'from pysaiyanweboo import pptx_presentation, render_document, remote_scripts; spec={"slides":[{"items":[{"kind":"text","text":"Hello","x":0.5,"y":0.5,"w":4,"h":0.6}]}]}; print(render_document(trusted_html=pptx_presentation(spec), remote_scripts=remote_scripts("pptxgenjs")))' > deck.html
+python -S -c 'from pswb import pptx_presentation, render_document, remote_scripts; spec={"slides":[{"items":[{"kind":"text","text":"Hello","x":0.5,"y":0.5,"w":4,"h":0.6}]}]}; print(render_document(trusted_html=pptx_presentation(spec), remote_scripts=remote_scripts("pptxgenjs")))' > deck.html
 ```
 
 See [docs/lightweight-js.md](docs/lightweight-js.md) for the slide spec,
@@ -1121,17 +1123,17 @@ boundary](docs/python-controls.md).
 `front`, `repository-diagnostics`, `table`, `steps`, `scroll`, `stage`, `status`, `pager`, `chrome`, `tabs`; `components()` lists them as data), and two calls wrap them:
 
 ```python
-import pysaiyanweboo                            # in another repository: pinned by commit in pyproject.toml (uv)
-parts = pysaiyanweboo.component_parts("dial", "volume", maximum=11, label="Volume")   # {"html", "css", "js"}: place them where your page wants them
-page = pysaiyanweboo.component_document("dial", "volume", maximum=11, document_title="Volume")  # or one single-file page: bundled_css() + the stylesheet, the HTML, the module inline
+import pswb                            # in another repository: pinned by commit in pyproject.toml (uv)
+parts = pswb.component_parts("dial", "volume", maximum=11, label="Volume")   # {"html", "css", "js"}: place them where your page wants them
+page = pswb.component_document("dial", "volume", maximum=11, document_title="Volume")  # or one single-file page: bundled_css() + the stylesheet, the HTML, the module inline
 ```
 
 `parts["css"]` is what the component needs beyond `bundled_css()`; `parts["js"]` is the module source, which binds its own elements when the page loads it
 (`[data-ui-dial]`, `[data-ui-door]`, …), so a page lists it once with `module_script()` or `render_document(embedded_modules=...)`. A spec goes first for the
 components that take one (`door`, `source`, `showcase`); keyword arguments reach the builder (`heading_level=`, a dial's `minimum=`/`maximum=`/`step=`).
-From Node or a shell, the same calls by name: `python -S pysaiyanweboo.py --component dial --set name=volume --set maximum=11 --part json` prints the three as
+From Node or a shell, the same calls by name: `python -S pswb.py --component dial --set name=volume --set maximum=11 --part json` prints the three as
 JSON (`--part page|html|css|js|json`, `--spec FILE` or `--spec -` for a spec, `--set KEY=VALUE` with JSON values, `--component list` for the table);
-from Node, `require("./vendor/py_launch.cjs").run("vendor/pysaiyanweboo.py", ["--component", ...], {noSite: true}).stdout`.
+from Node, `require("./vendor/py_launch.cjs").run("vendor/pswb.py", ["--component", ...], {noSite: true}).stdout`.
 
 🐍 `pylab` is the desk of a Python lab: Pyodide runs a module in the shared room (`async-task.js`'s `pythonRoom`) beside the files of a JSON
 `{file: text}` (`sources`), and each call — `load(text)`, `tick(n)`, `reset()`, `view(dims, focus)`, `retune(index, value)`, `pick(seed)`,
@@ -1191,9 +1193,9 @@ its scripts or styles without `'unsafe-inline'` gets the two hashes added to tha
 | 🗂️ `tabs` | `tabs_html([(label, html), …], id="profile")`: 2..8 tabs with no script (radio inputs and labels). A panel's animations start each time it is shown, so a bar can grow on its own when its tab opens. The page spec's `tabs` block is the same markup; a page that links its own sheets adds `tabs_css()` |
 
 ```python
-page = pysaiyanweboo.add_part(page, pysaiyanweboo.component_parts("chrome", {"home": "../../index.html#tools", "board": {"title": "TOOLS", "items": [{"text": "🎞 GIF"}]}}), at="top", scope=".ui-chrome")
-page = pysaiyanweboo.add_part(page, pysaiyanweboo.component_parts("door", door, foot=True, links=[{"emoji": "🐦", "label": "X", "href": "https://x.com/me"}], size=True), scope=".ui-door-foot")
-page = pysaiyanweboo.stamp_page_size(page)
+page = pswb.add_part(page, pswb.component_parts("chrome", {"home": "../../index.html#tools", "board": {"title": "TOOLS", "items": [{"text": "🎞 GIF"}]}}), at="top", scope=".ui-chrome")
+page = pswb.add_part(page, pswb.component_parts("door", door, foot=True, links=[{"emoji": "🐦", "label": "X", "href": "https://x.com/me"}], size=True), scope=".ui-door-foot")
+page = pswb.stamp_page_size(page)
 ```
 
 ![🧰 chrome and 🚪 the door's foot: ☆ a section, 🌐 English, the door to the next page keeps both, ⭐ leads back, ⋯ ⬇️](docs/evidence/component-chrome.gif)
@@ -1218,7 +1220,7 @@ conversation. The chrome id still controls ⭐ and 🌐; do not change it to sep
 
 ```python
 chrome = {"tools": {"💬": {"label": "チャット", "label_en": "Chat", "slot": "side", "chat": {"placeholder": "やり方を聞く", "ready": False, "status": "⏳"}}}}
-page = pysaiyanweboo.add_part(page, pysaiyanweboo.component_parts("chrome", chrome), at="top", scope=".ui-chrome")
+page = pswb.add_part(page, pswb.component_parts("chrome", chrome), at="top", scope=".ui-chrome")
 # in the page: document.addEventListener("ui-chrome-chat", e => { if (e.detail.open) start() })   // start(): pswbChat.bindChat(document, {respond})[0].ready()
 ```
 
@@ -1226,8 +1228,8 @@ page = pysaiyanweboo.add_part(page, pysaiyanweboo.component_parts("chrome", chro
 
 ![💬 chat: Enter sends, the answer streams, 😀＋ reactions toggle](docs/evidence/component-chat.gif)
 ![🔗 chat share: #message waits for the bot, then 🔗 copies a link](docs/evidence/component-chat-share.gif)
-`css_source(name)` and `js_source(name)` stay the raw sources by file name; `write_js()` still writes the modules out for pages that link files (`python -S pysaiyanweboo.py --css-bundle` the stylesheets).
-MAKIMONO is the model consumer: it vendors `pysaiyanweboo.py` through the parent repository's `vendor_sync.py` (`vendor-consumers.json`, `vendor.lock.json`)
+`css_source(name)` and `js_source(name)` stay the raw sources by file name; `write_js()` still writes the modules out for pages that link files (`python -S pswb.py --css-bundle` the stylesheets).
+MAKIMONO is the model consumer: it vendors `pswb.py` through the parent repository's `vendor_sync.py` (`vendor-consumers.json`, `vendor.lock.json`)
 and builds its Pokémon panel from `source_panel_html(spec)` + `css_source("source.css")` + `js_source("source.js")`; `component_parts("source", spec)` is the
 same three in one call. `tests/test_pages.py` renders every entry.
 
@@ -1242,7 +1244,7 @@ one `no-store` GET fills `#metadata`, `#summary` and one escaped card per observ
 "missing"})` is `table()` (the one table renderer, `.ui-table`) from a JSON spec, in its own horizontal scroller, no script; `table(headers, rows,
 row_headers=, missing=)` takes the same rich cells from Python. A cell is text (line breaks kept), a finite number (right-aligned, `data-num`), `null` (the `missing` text, muted) or
 `{text, href, image: {src, alt, width, height}, status, num}`; `status` is a token written as `data-status` for the page to color, hrefs and image
-sources are relative paths or http(s) addresses. `python -S pysaiyanweboo.py --component table --spec table.json --part html` from the shell or Node.
+sources are relative paths or http(s) addresses. `python -S pswb.py --component table --spec table.json --part html` from the shell or Node.
 
 `steps` is a runbook (olnm's guide and Component Ops' operations steps had one each, written by hand): `steps_html({"key", "steps": [{id, title,
 command, expect, needs, trouble: {seen, check, fix}}], "statuses", "source"})` gives one card per step with its command (📋 `code_block()`,
@@ -1322,11 +1324,11 @@ data (`table()` with an `id`; `row_ids=` puts `data-ui-row` on each row); the op
 and no HTML from data: GitHub or other observations are gathered by the Python producer.
 
 ```bash
-python -S -c 'import pysaiyanweboo as PSWB
+python -S -c 'import pswb as PSWB
 rows=[("Aoi", "#1", PSWB.badge("失敗")), ("markdown", "#2", PSWB.badge("成功"))]
 body=PSWB.stat_tiles((("PR", len(rows)), ("CI失敗", 1)))+PSWB.filter_input("prs", count_id="n")+"<span id=n></span>"+PSWB.table(("repo","PR","CI"), rows, id="prs", trusted_html=True, row_ids=("Aoi#1","markdown#2"))+PSWB.draft_textarea(key="Aoi#1:notes", id="notes", label="メモ")+PSWB.records_io()
 print(PSWB.render_document(trusted_html=PSWB.records_board(body), css=PSWB.bundled_css(), scripts=PSWB.shared_scripts(".", names=("records.js",))))' > board.html
-python -S pysaiyanweboo.py --site .   # writes js/records.js next to it
+python -S pswb.py --site .   # writes js/records.js next to it
 ```
 
 ### 📦📜 A saved state as text (`save_text`, `spell_text`, `bits_pack`)
@@ -1344,7 +1346,7 @@ Numbers must be finite and between −(2⁵³−1) and 2⁵³−1. Use strings f
 | 🧮 | `bits_pack(layout, values)` / `bits_unpack(layout, data)` | `bitsPack` / `bitsUnpack` | whole numbers packed into those few bytes (JSON is too long to type) |
 
 ```python
-import pysaiyanweboo as PSWB
+import pswb as PSWB
 layout = [("version", 4), ("level", 7), ("gold", 16), ("hp", 10), ("mp", 10), ("items", 24), ("flags", 25)]   # 96 bits: 12 bytes
 spell = PSWB.spell_text(PSWB.bits_pack(layout, {"version": 1, "level": 12, "gold": 3456, "hp": 87, "mp": 30, "items": 45, "flags": 126991}))
 # ういむつむ ふあうぐえごあ あかるいび

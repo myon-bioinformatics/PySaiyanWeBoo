@@ -2,24 +2,24 @@
 
 Pixel values in a layout are choices, not facts. PSWB keeps them as **presets**: named
 sets of CSS custom properties in one JSON file (`pswb-layout-presets/1`, for example
-`pysaiyanweboo.EXAMPLES["layout-presets"]`; `python -S pysaiyanweboo.py --example layout-presets` prints it). Any preset may be the right one for a screen; the page
+`pswb.EXAMPLES["layout-presets"]`; `python -S pswb.py --example layout-presets` prints it). Any preset may be the right one for a screen; the page
 lets people switch, and tests try them all.
 
 ## The page itself is a preset too
 
 The core reads three layout tokens: `--ui-text` (body font size), `--ui-space` (page, panel
 and card padding; the 8 px grid: 8 / 16 px) and `--ui-max` (page width). `EXAMPLES["page-layouts"]`
-(`python -S pysaiyanweboo.py --example page-layouts`) is the preset file for them — `comfortable`
+(`python -S pswb.py --example page-layouts`) is the preset file for them — `comfortable`
 (default), `compact`, `wide`, `device` — and the same `css` / radios switch them live. A consumer
 ships them in its stylesheet with `write_bundle(..., layouts=spec)` (CLI `--layouts FILE`) and
 puts `layout_switch_html(spec)` on the page; the sweep below then says which presets hold at
 which widths. The presets API (`validate_layout_presets`, `layout_presets_css`,
-`layout_switch_html`) lives in `pysaiyanweboo`; `tools/layout_presets.py` delegates to it and keeps the sweep.
+`layout_switch_html`) lives in `pswb`; `tools/layout_presets.py` delegates to it and keeps the sweep.
 
 ## Switch live, without reloading
 
 ```sh
-python -S pysaiyanweboo.py --example layout-presets > layout-presets.json
+python -S pswb.py --example layout-presets > layout-presets.json
 python -S tools/layout_presets.py css layout-presets.json   # Node: node vendor/py_launch.cjs -- tools/layout_presets.py css ...
 python -S tools/layout_presets.py html layout-presets.json  # radio buttons, default checked
 ```
@@ -62,14 +62,14 @@ and judge for themselves. A machine (Playwright) can do the same by clicking the
 ## On the Pages front page
 
 `index.html` carries a live demo in its 🎛️ Try it room (open `index.html#try`): the generated `<style>` (the `css` output) and the radios (the `html`
-output, labeled from the sweep result kept in `pysaiyanweboo._INDEX_LAYOUT_CANDIDATES`). `index.html` itself is
-written by `pysaiyanweboo.example_pages()` (`front_document()` over the library's builders) and a test keeps them equal; unit tests keep the CSS and the radios equal
+output, labeled from the sweep result kept in `pswb._INDEX_LAYOUT_CANDIDATES`). `index.html` itself is
+written by `pswb.example_pages()` (`front_document()` over the library's builders) and a test keeps them equal; unit tests keep the CSS and the radios equal
 to the presets. After changing the presets or the page, run the sweep, update the labels, and regenerate:
 
 ```sh
 python tools/layout_presets.py sweep "file://$PWD/index.html#try" --presets layout-presets.json \
   --items ".ui-matrix-tiles li" --widths 320 384 768 1280 --out /tmp/candidates.json
-python -S pysaiyanweboo.py --site build/site && cp build/site/index.html index.html
+python -S pswb.py --site build/site && cp build/site/index.html index.html
 ```
 
 The theme radios beside it use `bindTheme()` from the `ui.js` module. Every theme ships in the same CSS, so the

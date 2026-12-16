@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-import pysaiyanweboo
+import pswb
 from support import cli_args, node_js, pswb_cli
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -192,7 +192,7 @@ def test_the_only_committed_html_is_the_front_page():
     tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files", "*.html"], capture_output=True, text=True)
     if tracked.returncode == 0 and tracked.stdout:   # a checkout; an sdist has no index to ask
         assert tracked.stdout.split() == ["ui.html"]
-    assert yaml.safe_load((ROOT / ".github/workflows/pages.yml").read_text(encoding="utf-8"))["jobs"]["deploy"]["with"]["build"] == "python3 -S pysaiyanweboo.py --site ."
+    assert yaml.safe_load((ROOT / ".github/workflows/pages.yml").read_text(encoding="utf-8"))["jobs"]["deploy"]["with"]["build"] == "python3 -S pswb.py --site ."
 
 
 # ═══ 🧪 junit evidence ════════════════════════════════════════════════════════════════════════════════════
@@ -421,11 +421,11 @@ def test_failure_evidence_contract_rejects_unsafe_mutations():
 # ═══ 🩺 repository diagnostics ════════════════════════════════════════════════════════════════════════════
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import pysaiyanweboo  # noqa: E402
+import pswb  # noqa: E402
 import pytest  # noqa: E402
 from support import node26, node_js  # noqa: E402
-JS = pysaiyanweboo.js_source("repository-diagnostics.js")
-CSS = pysaiyanweboo.css_source("repository-diagnostics.css")
+JS = pswb.js_source("repository-diagnostics.js")
+CSS = pswb.css_source("repository-diagnostics.css")
 
 
 @pytest.mark.skipif(not node26(), reason="run_node requires Node 26+")
@@ -543,16 +543,16 @@ def test_renderer_requires_repository_identity():
 def test_the_page_body_is_also_the_component():
     """repository_diagnostics_body() is the page's body (the page itself is unchanged), so a page of your own or COMPONENTS reuse it."""
     import pytest
-    body = pysaiyanweboo.repository_diagnostics_body("myon-bioinformatics/ascii_artist")
-    page = pysaiyanweboo.repository_diagnostics_page("myon-bioinformatics/ascii_artist")
+    body = pswb.repository_diagnostics_body("myon-bioinformatics/ascii_artist")
+    page = pswb.repository_diagnostics_page("myon-bioinformatics/ascii_artist")
     assert '<main class="ui-page">' + body + "</main>" in page and "<script" not in body
     assert body.startswith('<img src="./icon.png" width="80" height="80"') and 'id="metadata"' in body and 'id="observations"' in body
-    parts = pysaiyanweboo.component_parts("repository-diagnostics", "x/y")
-    assert parts["html"] == pysaiyanweboo.repository_diagnostics_body("x/y") and parts["css"] == CSS
+    parts = pswb.component_parts("repository-diagnostics", "x/y")
+    assert parts["html"] == pswb.repository_diagnostics_body("x/y") and parts["css"] == CSS
     assert parts["js"] == JS + '\nRepositoryDiagnostics.mount(document, "./repository-diagnostics.json");\n'
     for bad in ({"icon": "data:image/png;base64,AAAA"}, {"json_name": "../x.json?y"}):
         with pytest.raises(ValueError):
-            pysaiyanweboo.repository_diagnostics_body("o/r", **bad)
+            pswb.repository_diagnostics_body("o/r", **bad)
     assert "<span>' + esc(url) + '</span>" in JS                                   # a link only for https://, other URLs as text
 
 
@@ -568,24 +568,24 @@ def test_build_meta_assembles_real_gh_identity_observations(tmp_path):
     (tmp_path / "_site/index.html").write_text("out\n")
     head = ghi.checkout_head(tmp_path)
     env = {"GITHUB_REPOSITORY": "o/r", "GITHUB_SHA": "a" * 40, "GITHUB_REF_NAME": "87/merge"}
-    meta = pysaiyanweboo.build_meta(head, status=ghi.git_status(tmp_path), env=env, version=1, ignore=("_site",))
+    meta = pswb.build_meta(head, status=ghi.git_status(tmp_path), env=env, version=1, ignore=("_site",))
     assert list(meta) == ["version", "sha", "shortSha", "ref", "committedAt", "subject", "commitUrl", "dirty"]
     assert (meta["version"], meta["sha"], meta["shortSha"], meta["ref"]) == ("1", head["sha"], head["sha"][:8], "main")
     assert meta["commitUrl"] == "https://github.com/o/r/commit/" + head["sha"] and meta["dirty"] is False
     (tmp_path / "b.txt").write_text("b\n")
-    assert pysaiyanweboo.build_meta(head, status=ghi.git_status(tmp_path), env=env, ignore=("_site",))["dirty"] is True
-    assert pysaiyanweboo.build_meta(head, status=ghi.git_status(tmp_path), env={})["commitUrl"] is None
-    html = pysaiyanweboo.build_meta_html(meta)
+    assert pswb.build_meta(head, status=ghi.git_status(tmp_path), env=env, ignore=("_site",))["dirty"] is True
+    assert pswb.build_meta(head, status=ghi.git_status(tmp_path), env={})["commitUrl"] is None
+    html = pswb.build_meta_html(meta)
     assert html.startswith('<p id="build-meta" class="ui-muted">Version 1 · <a href="https://github.com/o/r/commit/')
     assert "first &lt;line&gt;" in html and "(dirty" not in html
 
 
 def test_build_meta_is_unknown_rather_than_clean_when_unobserved():
-    meta = pysaiyanweboo.build_meta(None, env={"GITHUB_REPOSITORY": "o/r"})
+    meta = pswb.build_meta(None, env={"GITHUB_REPOSITORY": "o/r"})
     assert meta == dict.fromkeys(("version", "sha", "shortSha", "ref", "committedAt", "subject", "commitUrl", "dirty"))
-    assert pysaiyanweboo.build_meta(None, status={"truncated": True, "records": []}, env={})["dirty"] is None
-    assert pysaiyanweboo.build_meta_html(meta) == '<p id="build-meta" class="ui-muted"><span>Commit unknown</span> · (dirty unknown)</p>'
-    assert pysaiyanweboo.build_meta_html({**meta, "dirty": True}).endswith(" · (dirty)</p>")
+    assert pswb.build_meta(None, status={"truncated": True, "records": []}, env={})["dirty"] is None
+    assert pswb.build_meta_html(meta) == '<p id="build-meta" class="ui-muted"><span>Commit unknown</span> · (dirty unknown)</p>'
+    assert pswb.build_meta_html({**meta, "dirty": True}).endswith(" · (dirty)</p>")
 
 
 def test_renderer_mounts_the_page_from_one_json():
@@ -595,7 +595,7 @@ def test_renderer_mounts_the_page_from_one_json():
 
 
 def test_repository_diagnostics_page_is_self_contained():
-    html = pysaiyanweboo.repository_diagnostics_page("myon-bioinformatics/markdown")
+    html = pswb.repository_diagnostics_page("myon-bioinformatics/markdown")
     assert html.startswith("<!doctype html>")
     assert "<title>myon-bioinformatics/markdown repository diagnostics</title>" in html
     assert "cdn.jsdelivr.net" not in html and "<link rel=\"stylesheet\"" not in html
@@ -609,72 +609,72 @@ def test_repository_diagnostics_page_is_self_contained():
 
 def test_repository_diagnostics_page_options_and_rejections():
     import pytest
-    html = pysaiyanweboo.repository_diagnostics_page("o/r", theme="github-like", icon=None, favicon=None, json_name="d.json", jsonl_name="d.jsonl")
+    html = pswb.repository_diagnostics_page("o/r", theme="github-like", icon=None, favicon=None, json_name="d.json", jsonl_name="d.jsonl")
     assert '<body data-ui-theme="github-like">' in html and "<img" not in html and 'mount(document, "./d.json")' in html
     for repository in ("markdown", "o/r/x", "<b>/r", ""):
         with pytest.raises(ValueError):
-            pysaiyanweboo.repository_diagnostics_page(repository)
+            pswb.repository_diagnostics_page(repository)
     with pytest.raises(ValueError):
-        pysaiyanweboo.repository_diagnostics_page("o/r", json_name="../x.json?y")
+        pswb.repository_diagnostics_page("o/r", json_name="../x.json?y")
     with pytest.raises(ValueError):
-        pysaiyanweboo.repository_diagnostics_page("o/r", theme="nope")
+        pswb.repository_diagnostics_page("o/r", theme="nope")
 
 
 def test_table_escapes_and_classes():
     import pytest
-    html = pysaiyanweboo.table(("Env", "Verdict"), [("linux-chromium", "pass"), ("<x>", None)], caption="c", id="facts",
+    html = pswb.table(("Env", "Verdict"), [("linux-chromium", "pass"), ("<x>", None)], caption="c", id="facts",
                         row_classes=["ui-pass", None])
     assert html.startswith('<table class="ui-table" id="facts"><caption>c</caption><thead><tr><th scope="col">Env</th>')
     assert '<tr class="ui-pass"><td>linux-chromium</td><td>pass</td></tr><tr><td>&lt;x&gt;</td><td></td></tr>' in html
-    assert pysaiyanweboo.table(("a",), [("<b>bold</b>",)], trusted_html=True).count("<b>bold</b>") == 1
+    assert pswb.table(("a",), [("<b>bold</b>",)], trusted_html=True).count("<b>bold</b>") == 1
     with pytest.raises(ValueError):
-        pysaiyanweboo.table(("a",), [("1", "2")])
+        pswb.table(("a",), [("1", "2")])
     with pytest.raises(ValueError):
-        pysaiyanweboo.table(("a",), [("1",)], row_classes=[])
-    assert ".ui-table,.ui-elements table{" in pysaiyanweboo.css_source("components.css")
+        pswb.table(("a",), [("1",)], row_classes=[])
+    assert ".ui-table,.ui-elements table{" in pswb.css_source("components.css")
 
 
 def test_terminal_is_a_token_only_theme():
-    tokens = pysaiyanweboo.css_source("tokens.css")
-    assert "terminal" in pysaiyanweboo.CANDIDATE_THEMES
+    tokens = pswb.css_source("tokens.css")
+    assert "terminal" in pswb.CANDIDATE_THEMES
     assert 'body[data-ui-theme="terminal"]{--ui-bg:#0a0e10;' in tokens and "--ui-font:var(--ui-font-mono)" in tokens
     assert "color-scheme:dark" in tokens.split('body[data-ui-theme="terminal"]')[1].split("}")[0]
-    assert '<body data-ui-theme="terminal">' in pysaiyanweboo.render_document("x", theme="terminal")
-    glyphs = pysaiyanweboo.css_source("themes/terminal.css")  # presentation only; the palette stays in tokens.css
+    assert '<body data-ui-theme="terminal">' in pswb.render_document("x", theme="terminal")
+    glyphs = pswb.css_source("themes/terminal.css")  # presentation only; the palette stays in tokens.css
     assert "--ui-" not in glyphs.split("{", 1)[0] and 'body[data-ui-theme="terminal"] .ui-title::before{content:"# "' in glyphs
-    assert "/* css/themes/terminal.css */" in pysaiyanweboo.core_css("terminal")
+    assert "/* css/themes/terminal.css */" in pswb.core_css("terminal")
 
 
 def test_core_css_is_the_small_bundle():
     import pytest
-    core = pysaiyanweboo.core_css()
+    core = pswb.core_css()
     assert core.startswith("@layer base,components,theme;") and "/* css/themes/modern.css */" in core
     assert ".ui-table,.ui-elements table{" in core and ".ui-pass{" in core and "/* css/shell.css */" not in core
     # 6150 keeps the small-bundle cap after modern's --ui-danger token (4.5:1 on the dark ground) and the 28-byte
     # `.ui-title{text-wrap:balance}` rule (the bundle was 6098 bytes before it, 6126 with it).
-    assert len(core) < 6150 < len(pysaiyanweboo.bundled_css())
-    assert 'body[data-ui-theme="terminal"]' in pysaiyanweboo.core_css("terminal") and 'body[data-ui-theme="green"]' in pysaiyanweboo.core_css("green")
+    assert len(core) < 6150 < len(pswb.bundled_css())
+    assert 'body[data-ui-theme="terminal"]' in pswb.core_css("terminal") and 'body[data-ui-theme="green"]' in pswb.core_css("green")
     with pytest.raises(ValueError):
-        pysaiyanweboo.core_css("nope")
-    assert ".ui-tag.ui-pass{" in pysaiyanweboo.css_source("components.css")
+        pswb.core_css("nope")
+    assert ".ui-tag.ui-pass{" in pswb.css_source("components.css")
 
 
 def test_theme_css_registers_a_consumer_palette():
     import pytest
-    css = pysaiyanweboo.theme_css("ironmate", {"--ui-bg": "#edf0ec", "--ui-fg": "#213a3c", "--ui-accent": "#087d79"})
+    css = pswb.theme_css("ironmate", {"--ui-bg": "#edf0ec", "--ui-fg": "#213a3c", "--ui-accent": "#087d79"})
     assert css == '@layer theme{body[data-ui-theme="ironmate"]{--ui-bg:#edf0ec;--ui-fg:#213a3c;--ui-accent:#087d79;color-scheme:light}}\n'
-    assert "color-scheme:dark" in pysaiyanweboo.theme_css("night", {"--ui-bg": "#000000"})
+    assert "color-scheme:dark" in pswb.theme_css("night", {"--ui-bg": "#000000"})
     for name, tokens in (("Bad", {"--ui-bg": "#fff"}), ("x", {"--ui-fg": "#fff"}), ("x", {"--ui-bg": "#fff", "color": "red"})):
         with pytest.raises(ValueError):
-            pysaiyanweboo.theme_css(name, tokens)
-    assert '<body data-ui-theme="ironmate">' in pysaiyanweboo.render_document("x", theme="ironmate")  # registered above
+            pswb.theme_css(name, tokens)
+    assert '<body data-ui-theme="ironmate">' in pswb.render_document("x", theme="ironmate")  # registered above
     with pytest.raises(ValueError):
-        pysaiyanweboo.render_document("x", theme="never-registered")
-    assert '<body data-ui-theme="auto">' in pysaiyanweboo.render_document("x", theme="auto")
+        pswb.render_document("x", theme="never-registered")
+    assert '<body data-ui-theme="auto">' in pswb.render_document("x", theme="auto")
 
 
 def test_ui_elements_opt_in_styles_bare_form_elements():
-    css = pysaiyanweboo.css_source("components.css")
+    css = pswb.css_source("components.css")
     assert ".ui-elements button," in css and ".ui-elements textarea," in css and ".ui-elements table{" in css
     assert "[type=checkbox],[type=radio],[type=range],[type=color],[type=file])" in css
     assert ".ui-elements button:hover{border-color:var(--ui-accent)}" in css
@@ -685,24 +685,24 @@ def test_write_bundle_and_check_bundle_round_trip(tmp_path):
     import sys
     brand = ("acme", {"--ui-bg": "#ffffff", "--ui-fg": "#000000"})
     target = tmp_path / "site.css"
-    fields = pysaiyanweboo.write_bundle(target, theme="terminal", brand=brand, extra_css=".x{}", note="scripts/x.py")
+    fields = pswb.write_bundle(target, theme="terminal", brand=brand, extra_css=".x{}", note="scripts/x.py")
     text = target.read_text(encoding="utf-8")
     head, body = text.split("\n", 1)
     assert head == f"/* pswb-bundle/1 commit={fields['commit']} sha256={hashlib.sha256(body.encode()).hexdigest()} scripts/x.py*/"
-    assert fields["commit"] == (pysaiyanweboo.source_commit() or "unknown")
-    assert body == pysaiyanweboo.core_css("terminal") + pysaiyanweboo.theme_css(*brand) + ".x{}"
-    assert pysaiyanweboo.check_bundle(target, theme="terminal", brand=brand, extra_css=".x{}") == []
-    assert "stale" in pysaiyanweboo.check_bundle(target, theme="terminal")[0]
+    assert fields["commit"] == (pswb.source_commit() or "unknown")
+    assert body == pswb.core_css("terminal") + pswb.theme_css(*brand) + ".x{}"
+    assert pswb.check_bundle(target, theme="terminal", brand=brand, extra_css=".x{}") == []
+    assert "stale" in pswb.check_bundle(target, theme="terminal")[0]
     target.write_text(text + "/*hand*/", encoding="utf-8")
-    assert "sha256" in pysaiyanweboo.check_bundle(target, theme="terminal", brand=brand, extra_css=".x{}")[0]
-    assert pysaiyanweboo.check_bundle(tmp_path / "none.css")
+    assert "sha256" in pswb.check_bundle(target, theme="terminal", brand=brand, extra_css=".x{}")[0]
+    assert pswb.check_bundle(tmp_path / "none.css")
     import pytest
     with pytest.raises(ValueError):
-        pysaiyanweboo.write_bundle(target, note="two\nlines")
+        pswb.write_bundle(target, note="two\nlines")
     second = tmp_path / "second.css"
-    pysaiyanweboo.write_bundle(second, theme=None, extra_css=".y{}")  # a sheet loaded after the first: no second core
+    pswb.write_bundle(second, theme=None, extra_css=".y{}")  # a sheet loaded after the first: no second core
     assert second.read_text(encoding="utf-8").split("\n", 1)[1] == ".y{}"
-    assert pysaiyanweboo.check_bundle(second, theme=None, extra_css=".y{}") == []
+    assert pswb.check_bundle(second, theme=None, extra_css=".y{}") == []
     # The CLI is the same two calls, so Node (vendor/py_launch.cjs) and python -S consumers get the same bytes.
     spec = tmp_path / "brand.json"
     spec.write_text('{"name": "acme", "tokens": {"--ui-bg": "#ffffff", "--ui-fg": "#000000"}}', encoding="utf-8")
@@ -715,62 +715,62 @@ def test_write_bundle_and_check_bundle_round_trip(tmp_path):
 
 
 def test_source_commit_is_the_checkout_head_or_the_install_record():
-    commit = pysaiyanweboo.source_commit()
+    commit = pswb.source_commit()
     assert commit is None or (len(commit) == 40 and int(commit, 16) >= 0)
 
 
 def test_check_theme_reads_every_palette_we_ship_and_names_what_fails():
-    for name, tokens in pysaiyanweboo.theme_palettes().items():
-        assert pysaiyanweboo.check_theme(tokens) == [], name
+    for name, tokens in pswb.theme_palettes().items():
+        assert pswb.check_theme(tokens) == [], name
     for hue in (0.0, 0.17, 0.5, 0.83):
         for dark in (False, True):
-            assert pysaiyanweboo.check_theme(pysaiyanweboo.theme_palette(hue, dark=dark)) == [], (hue, dark)
+            assert pswb.check_theme(pswb.theme_palette(hue, dark=dark)) == [], (hue, dark)
     pale = {"--ui-bg": "#edf0ec", "--ui-panel": "#ffffff", "--ui-fg": "#213a3c", "--ui-muted": "#657970",
             "--ui-border": "#d9e0d9", "--ui-accent": "#087d79", "--ui-danger": "#bc4e40"}
-    problems = pysaiyanweboo.check_theme(pale)
+    problems = pswb.check_theme(pale)
     assert any(p.startswith("--ui-muted #657970 on --ui-bg #edf0ec: contrast 4.04 < 4.5") for p in problems)
     assert any(p.startswith("--ui-border") for p in problems) and not any("--ui-fg" in p for p in problems)
-    assert pysaiyanweboo.check_theme(pale, minimum=4.0, border_minimum=1.1) == []
-    assert pysaiyanweboo.check_theme({"--ui-bg": "#fff"})[0] == "--ui-bg: '#fff' is not #rrggbb"
+    assert pswb.check_theme(pale, minimum=4.0, border_minimum=1.1) == []
+    assert pswb.check_theme({"--ui-bg": "#fff"})[0] == "--ui-bg: '#fff' is not #rrggbb"
 
 
 def test_every_page_says_which_pswb_drew_it():
-    page = pysaiyanweboo.render_document("x")
-    match = pysaiyanweboo.GENERATOR_META.search(page)
-    assert match and match.group(1) == (pysaiyanweboo.installed_commit() or "checkout")  # never the checkout's HEAD: it moves
+    page = pswb.render_document("x")
+    match = pswb.GENERATOR_META.search(page)
+    assert match and match.group(1) == (pswb.installed_commit() or "checkout")  # never the checkout's HEAD: it moves
     assert page.index('name="generator"') < page.index("<title>")
-    assert pysaiyanweboo.GENERATOR_META.search(pysaiyanweboo.repository_diagnostics_page("o/r"))
+    assert pswb.GENERATOR_META.search(pswb.repository_diagnostics_page("o/r"))
 
 
 def test_core_prints_and_respects_reduced_motion_and_auto_scheme():
-    base = pysaiyanweboo.css_source("base.css")
+    base = pswb.css_source("base.css")
     assert "@media print{body{background:#fff;color:#000}" in base and ".ui-no-print{display:none}" in base
     assert ".ui-print-only{display:none}" in base and "@media(prefers-reduced-motion:reduce)" in base
-    tokens = pysaiyanweboo.css_source("tokens.css")
+    tokens = pswb.css_source("tokens.css")
     assert 'body[data-ui-theme="auto"]{color-scheme:dark light}' in tokens
     light = tokens.split('@media(prefers-color-scheme:light){body[data-ui-theme="auto"]{', 1)[1].split("}", 1)[0]
     assert "--ui-bg:#ffffff" in light and "--ui-accent:#0969da" in light  # the github-like palette, not a copy
-    assert "/* css/tokens.css */" in pysaiyanweboo.core_css("auto") and "themes/" not in pysaiyanweboo.core_css("auto")
+    assert "/* css/tokens.css */" in pswb.core_css("auto") and "themes/" not in pswb.core_css("auto")
 
 
 def test_page_document_tabs_switch_without_a_script():
     import pytest
     tabs = {"type": "tabs", "tabs": [{"label": "🎞 <GIF>", "blocks": [{"type": "image", "src": "demo.gif", "alt": "demo"}]},
                                      {"label": "🧩 機能一覧", "blocks": [{"type": "table", "headers": ["機能"], "rows": [["検索"]]}]}]}
-    page = pysaiyanweboo.page_document({"schema": "pswb-page/1", "title": "Guide", "blocks": [tabs]})
+    page = pswb.page_document({"schema": "pswb-page/1", "title": "Guide", "blocks": [tabs]})
     name = re.search(r'name="(ui-tabs-[0-9a-f]{8})"', page).group(1)
     assert page.count(f'name="{name}"') == 2 and f'id="{name}-0" checked>' in page and f'id="{name}-1">' in page
     assert f'<label class="ui-tab" for="{name}-0">🎞 &lt;GIF&gt;</label>' in page and page.count('<div class="ui-tab-panel">') == 2
     assert "<script" not in page and ".ui-tabs>.ui-tab-input:nth-of-type(2):checked~.ui-tab-panel:nth-of-type(2){display:block}" in page
-    assert f'name="{name}"' in pysaiyanweboo.page_document({"schema": "pswb-page/1", "title": "Guide", "blocks": [tabs]})   # stable
-    named = pysaiyanweboo.page_document({"schema": "pswb-page/1", "title": "Guide", "blocks": [{**tabs, "id": "demo"}]})
+    assert f'name="{name}"' in pswb.page_document({"schema": "pswb-page/1", "title": "Guide", "blocks": [tabs]})   # stable
+    named = pswb.page_document({"schema": "pswb-page/1", "title": "Guide", "blocks": [{**tabs, "id": "demo"}]})
     assert 'name="ui-tabs-demo"' in named
-    plain = pysaiyanweboo.page_document({"schema": "pswb-page/1", "title": "Guide", "blocks": [{"type": "text", "text": "x"}]})
+    plain = pswb.page_document({"schema": "pswb-page/1", "title": "Guide", "blocks": [{"type": "text", "text": "x"}]})
     assert ".ui-tab-panel" not in plain   # the rules come only with a tabs block
     for bad in ({**tabs, "tabs": tabs["tabs"][:1]}, {**tabs, "tabs": tabs["tabs"] * 5}, {**tabs, "id": "Bad id"},
                 {**tabs, "tabs": [{"label": "x", "blocks": [], "extra": 1}, tabs["tabs"][1]]}, {**tabs, "extra": 1}):
         with pytest.raises(ValueError):
-            pysaiyanweboo.page_document({"schema": "pswb-page/1", "title": "Guide", "blocks": [bad]})
+            pswb.page_document({"schema": "pswb-page/1", "title": "Guide", "blocks": [bad]})
 
 
 def test_home_screen_icons_manifest_and_base64_cache(tmp_path):
@@ -782,31 +782,31 @@ def test_home_screen_icons_manifest_and_base64_cache(tmp_path):
     import sys
     w, h = 3, 2                                            # top-left see-through, one opaque red pixel
     rgba = bytes([0, 0, 0, 0] * 5 + [255, 0, 0, 255])
-    (tmp_path / "icon.png").write_bytes(pysaiyanweboo.studio_png_encode(w, h, rgba))
+    (tmp_path / "icon.png").write_bytes(pswb.studio_png_encode(w, h, rgba))
     spec = {"schema": "pswb-page/1", "title": "🧪 Demo 利用ガイド", "icon": "./icon.png", "blocks": [{"type": "text", "text": "x"}]}
-    cached, files = pysaiyanweboo.home_screen(spec, tmp_path)
+    cached, files = pswb.home_screen(spec, tmp_path)
     assert sorted(files) == ["icon-180.png", "icon-192.png", "icon-512.png", "manifest.webmanifest"]
-    for size in pysaiyanweboo.HOME_SIZES:
-        sw, sh, pixels = pysaiyanweboo.studio_png_decode(files[f"icon-{size}.png"])
+    for size in pswb.HOME_SIZES:
+        sw, sh, pixels = pswb.studio_png_decode(files[f"icon-{size}.png"])
         assert (sw, sh) == (size, size) and set(pixels[3::4]) == {255}                       # square and opaque
         assert pixels[:3] == b"\xff\xff\xff" and base64.b64decode(cached["home"]["icons"][str(size)]) == files[f"icon-{size}.png"]
     manifest = json.loads(files["manifest.webmanifest"])
     assert manifest["short_name"] == cached["home"]["short_name"] == "🧪 Demo" and manifest["icons"][2]["sizes"] == "512x512"
-    page = pysaiyanweboo.page_document(cached)
+    page = pswb.page_document(cached)
     assert '<link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">' in page and 'href="./icon.png">' not in page.split("</head>")[0]
     assert '<link rel="manifest" href="./manifest.webmanifest">' in page and 'content="🧪 Demo"' in page
     stale = {**cached, "home": {**cached["home"], "icons": {**cached["home"]["icons"], "180": "AAAA"}}}
-    assert pysaiyanweboo.home_screen(stale, tmp_path)[0]["home"]["icons"]["180"] == "AAAA"           # same source: cache kept
-    assert pysaiyanweboo.home_screen({**stale, "home": {**stale["home"], "source_sha256": "0"}}, tmp_path)[0] == cached
-    given = pysaiyanweboo.studio_png_encode(1, 1, b"\x00\x80\x00\xff")                     # 📐 a size made elsewhere is kept
+    assert pswb.home_screen(stale, tmp_path)[0]["home"]["icons"]["180"] == "AAAA"           # same source: cache kept
+    assert pswb.home_screen({**stale, "home": {**stale["home"], "source_sha256": "0"}}, tmp_path)[0] == cached
+    given = pswb.studio_png_encode(1, 1, b"\x00\x80\x00\xff")                     # 📐 a size made elsewhere is kept
     (tmp_path / "icon-512.png").write_bytes(given)
-    kept, files = pysaiyanweboo.home_screen(spec, tmp_path)
+    kept, files = pswb.home_screen(spec, tmp_path)
     assert files["icon-512.png"] == given and kept["home"]["icons"]["180"] == cached["home"]["icons"]["180"]
     (tmp_path / "icon-512.png").unlink()
     with pytest.raises(ValueError):
-        pysaiyanweboo.page_document({**cached, "home": {"short_name": "x", "icons": {}}})
+        pswb.page_document({**cached, "home": {"short_name": "x", "icons": {}}})
     (tmp_path / "page.json").write_text(json.dumps(spec), encoding="utf-8")
-    page_result = cli_args.run_cli(ROOT / "pysaiyanweboo.py", "--page", str(tmp_path / "page.json"),
+    page_result = cli_args.run_cli(ROOT / "pswb.py", "--page", str(tmp_path / "page.json"),
                                    "--home-screen", str(tmp_path), python_options=("-S",))
     assert page_result.returncode == 0, page_result.stderr
     out = page_result.stdout
@@ -818,15 +818,15 @@ def test_page_document_builds_a_page_from_a_spec(tmp_path):
     import pytest
     import subprocess
     import sys
-    spec = pysaiyanweboo.EXAMPLES["page"]
-    page = pysaiyanweboo.page_document(spec, layouts=pysaiyanweboo.EXAMPLES["page-layouts"])
+    spec = pswb.EXAMPLES["page"]
+    page = pswb.page_document(spec, layouts=pswb.EXAMPLES["page-layouts"])
     assert page.startswith("<!doctype html>") and '<h1 class="ui-title">Run report</h1>' in page
     assert '<span class="ui-tag ui-pass">12 pass</span>' in page and '<dl class="ui-kv"><dt>commit</dt><dd>abc1234</dd>' in page
     assert '<caption>per environment</caption>' in page and '<section class="ui-panel"><h2>Detail</h2><p class="ui-muted">Two paragraphs,</p><p class="ui-muted">separated' in page
     assert '<pre class="ui-output">$ run\nok</pre>' in page and '<a href="./receipt.json">receipt</a>' in page
     assert 'name="ui-layout"' in page and ":root{--ui-text:16px" in page and "/* css/components.css */" in page
     hostile = {"schema": "pswb-page/1", "title": "<b>", "blocks": [{"type": "text", "text": "<script>"}, {"type": "table", "headers": ["<h>", "n"], "rows": [["<c>", 1]]}]}
-    out = pysaiyanweboo.page_document(hostile)
+    out = pswb.page_document(hostile)
     assert "<script>" not in out and "&lt;b&gt;" in out and "&lt;h&gt;" in out and "<td>1</td>" in out
     # ↔️ a spec table scrolls sideways in its own box, as a Markdown table does (named by its caption, else 表)
     assert '<div class="ui-shell-scroll" data-ui-scroll="table" data-scroll-label="per environment"><table' in page
@@ -838,35 +838,36 @@ def test_page_document_builds_a_page_from_a_spec(tmp_path):
                 {**spec, "blocks": [{"type": "card", "blocks": [{"type": "card", "blocks": [{"type": "card", "blocks": [{"type": "card", "blocks": []}]}]}]}]},
                 {**spec, "blocks": [{"type": "what"}]}):
         with pytest.raises(ValueError):
-            pysaiyanweboo.page_document(bad)
-    pysaiyanweboo.theme_css("acme", {"--ui-bg": "#ffffff", "--ui-fg": "#000000"})
-    branded = pysaiyanweboo.page_document({**spec, "theme": "acme"})
+            pswb.page_document(bad)
+    pswb.theme_css("acme", {"--ui-bg": "#ffffff", "--ui-fg": "#000000"})
+    branded = pswb.page_document({**spec, "theme": "acme"})
     assert '<body data-ui-theme="acme">' in branded and 'body[data-ui-theme="acme"]{--ui-bg:#ffffff' in branded
     (tmp_path / "spec.json").write_text(json.dumps(spec), encoding="utf-8")
     done = pswb_cli("--page", tmp_path / "spec.json")
-    assert done.returncode == 0 and pysaiyanweboo.GENERATOR_META.sub("", done.stdout) == pysaiyanweboo.GENERATOR_META.sub("", pysaiyanweboo.page_document(spec))
+    assert done.returncode == 0 and pswb.GENERATOR_META.sub("", done.stdout) == pswb.GENERATOR_META.sub("", pswb.page_document(spec))
 
 
 def test_parts_document_shows_every_theme_in_its_own_frame():
     import pytest
-    page = pysaiyanweboo.parts_document()
-    assert page.count("<iframe") == len(pysaiyanweboo.PARTS_THEMES) == 8 and 'sandbox="allow-same-origin"' in page   # purple joined the candidates
-    for theme in pysaiyanweboo.PARTS_THEMES:
+    page = pswb.parts_document()
+    assert page.count("<iframe") == len(pswb.PARTS_THEMES) == 8 and 'sandbox="allow-same-origin"' in page   # purple joined the candidates
+    for theme in pswb.PARTS_THEMES:
         assert f'id="theme-{theme}"' in page and f'data-ui-theme=&quot;{theme}&quot;' in page
-    assert "<script" not in page and page.count("type=&quot;radio&quot; name=&quot;ui-layout&quot;") == len(pysaiyanweboo.PARTS_THEMES) * 4
-    pysaiyanweboo.theme_css("acme", {"--ui-bg": "#ffffff", "--ui-fg": "#000000"})
-    assert pysaiyanweboo.parts_document(themes=("modern", "acme")).count("<iframe") == 2
+    assert "<script" not in page and page.count("type=&quot;radio&quot; name=&quot;ui-layout&quot;") == len(pswb.PARTS_THEMES) * 4
+    pswb.theme_css("acme", {"--ui-bg": "#ffffff", "--ui-fg": "#000000"})
+    assert pswb.parts_document(themes=("modern", "acme")).count("<iframe") == 2
     with pytest.raises(ValueError):
-        pysaiyanweboo.parts_document(themes=("never",))
-    assert "examples/parts.html" in pysaiyanweboo.example_pages()
+        pswb.parts_document(themes=("never",))
+    assert "examples/parts.html" in pswb.example_pages()
 
 
 # ═══ 📄 single file ═══════════════════════════════════════════════════════════════════════════════════════
 # Exercise copied artifacts in isolated stdlib-only interpreters.
 
 def test_copied_artifact_renders_without_node_or_vendor(tmp_path):
-    shutil.copyfile(ROOT / 'pysaiyanweboo.py', tmp_path / 'pysaiyanweboo.py')
-    code = ("import pysaiyanweboo as u\nu.shutil.which = lambda *a: None\nassert 'hello' in u.render_document('hello')\n"
+    shutil.copyfile(ROOT / 'pswb.py', tmp_path / 'pswb.py')
+    code = ("import importlib.util\nassert importlib.util.find_spec('pysaiyanweboo') is None\n"
+            "import pswb as u\nu.shutil.which = lambda *a: None\nassert 'hello' in u.render_document('hello')\n"
             "assert 'hello' in u.page_fragment([{'type': 'text', 'text': 'hello'}])\n")
     done = subprocess.run([sys.executable, '-I', '-S', '-c',
                            'import sys; sys.path.insert(0, ' + repr(str(tmp_path)) + ');' + code],
@@ -875,10 +876,13 @@ def test_copied_artifact_renders_without_node_or_vendor(tmp_path):
 
 
 def test_one_module_and_no_old_name():
-    """pysaiyanweboo.py is the only module: the forwarding file web_ui.py is gone and is not installed."""
+    """pswb.py is the only module: the forwarding file web_ui.py is gone and is not installed."""
     import tomllib
     project = tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))
-    assert project['tool']['setuptools']['py-modules'] == ['pysaiyanweboo']
+    assert project['name'] == 'PySaiyanWeBoo'
+    assert project['tool']['setuptools']['py-modules'] == ['pswb']
+    assert not (ROOT / 'pysaiyanweboo.py').exists()
+    assert not (ROOT / 'web_ui.py').exists()
 
 
 # ═══ 🤖 vendor automation ═════════════════════════════════════════════════════════════════════════════════
@@ -1071,7 +1075,7 @@ def test_the_guide_door_lists_the_oss_its_repository_pins(tmp_path, monkeypatch)
     package-lock.json locks, each a row of its name and where it is developed (an npm package's repository on any git host, else
     its homepage, as its package.json says; one that says neither is left out), once per source; guide_site puts them in the
     side's 🚪 after the page's own links. No locks: no rows."""
-    assert pysaiyanweboo.repository_oss(tmp_path) == []
+    assert pswb.repository_oss(tmp_path) == []
     def pin(repo, source, destination, commit="a" * 40):
         return {"repository": repo, "ref": "main", "commit": commit, "source": source, "destination": destination}
 
@@ -1094,8 +1098,8 @@ def test_the_guide_door_lists_the_oss_its_repository_pins(tmp_path, monkeypatch)
 
     def offline(*args, **kwargs):                                      # 🔌 "lost" names nothing, and the registry is out of reach
         raise OSError("offline")
-    monkeypatch.setattr(pysaiyanweboo.urllib.request, "urlopen", offline)
-    rows = pysaiyanweboo.repository_oss(tmp_path, "o/Self")
+    monkeypatch.setattr(pswb.urllib.request, "urlopen", offline)
+    rows = pswb.repository_oss(tmp_path, "o/Self")
     assert rows == [{"label": "📜 xprobe", "href": "https://github.com/o/xprobe"},      # 📜 two pinned commits: one repository
                     {"label": "📜 Seq", "href": "https://github.com/o/Seq"},
                     {"label": "📜 tool", "href": "https://github.com/acme/tool"},
@@ -1104,7 +1108,7 @@ def test_the_guide_door_lists_the_oss_its_repository_pins(tmp_path, monkeypatch)
                     {"label": "📜 lab-kit", "href": "https://gitlab.com/team/lab-kit"},   # 🦊 any git host
                     {"label": "📜 marked", "href": "https://github.com/markedjs/marked"}]   # 🔍 "lost" says nothing: left out
     (tmp_path / "page.json").write_text(json.dumps({"schema": "pswb-page/1", "title": "🧪 Demo", "blocks": [{"type": "text", "text": "x"}]}), encoding="utf-8")
-    pysaiyanweboo.guide_site(tmp_path / "page.json", tmp_path / "site", repository="o/Self", root=tmp_path, features=["-"])
+    pswb.guide_site(tmp_path / "page.json", tmp_path / "site", repository="o/Self", root=tmp_path, features=["-"])
     page = (tmp_path / "site/index.html").read_text(encoding="utf-8")
     side = page[page.index('<div class="ui-world-side">'):]
     assert '<a href="https://github.com/o/Seq">📜 Seq</a>' in side and "📜 marked" in side and "github.com/o/Self" not in side
@@ -1122,30 +1126,30 @@ def test_guide_site_builds_the_guide_as_the_pages_workflow_does(tmp_path):
     spec = {"schema": "pswb-page/1", "title": "🧪 Demo 利用ガイド", "icon": "./icon.png",
             "blocks": [{"type": "runbook", "books": [{"label": "📗", "runbook": {"key": "k/b", "steps": [{"id": "a", "title": "echo", "command": "echo found-it", "run": True}]}}]}]}
     (repo / "page.json").write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
-    assert pysaiyanweboo.feature_modules("Search-Tool", repo) == [repo / "st.py"] and pysaiyanweboo.feature_modules("x", repo) == []
-    written = pysaiyanweboo.guide_site(repo / "page.json", site, repository="me/Search-Tool", root=repo)
+    assert pswb.feature_modules("Search-Tool", repo) == [repo / "st.py"] and pswb.feature_modules("x", repo) == []
+    written = pswb.guide_site(repo / "page.json", site, repository="me/Search-Tool", root=repo)
     page = (site / "index.html").read_text(encoding="utf-8")
     assert sorted(p.name for p in written) == ["guide.page.json", "index.html"] and "found-it" in page and "find" in page
     assert "data-ui-back" in page and json.loads((repo / "page.json").read_text(encoding="utf-8")) == spec   # 📘 keep the authored source
-    (site / "icon.png").write_bytes(pysaiyanweboo.studio_png_encode(1, 1, b"\xff\x00\x00\xff"))
-    names = sorted(p.name for p in pysaiyanweboo.guide_site(repo / "page.json", site, features=["-"], root=repo))
+    (site / "icon.png").write_bytes(pswb.studio_png_encode(1, 1, b"\xff\x00\x00\xff"))
+    names = sorted(p.name for p in pswb.guide_site(repo / "page.json", site, features=["-"], root=repo))
     assert names == ["guide.page.json", "icon-180.png", "icon-192.png", "icon-512.png", "index.html", "manifest.webmanifest"]
     assert "home" in json.loads((site / "guide.page.json").read_text(encoding="utf-8"))
     assert ">find<" not in (site / "index.html").read_text(encoding="utf-8")                    # 🧩 "-": no module read
-    out = subprocess.run([sys.executable, str(Path(pysaiyanweboo.__file__)), "--page", str(repo / "page.json"), "--site", str(tmp_path / "cli")],
+    out = subprocess.run([sys.executable, str(Path(pswb.__file__)), "--page", str(repo / "page.json"), "--site", str(tmp_path / "cli")],
                          cwd=repo, capture_output=True, text=True, timeout=120)
     assert out.returncode == 0 and (tmp_path / "cli" / "index.html").is_file(), out.stderr
     hosted = tmp_path / "hosted"
-    out = subprocess.run([sys.executable, str(Path(pysaiyanweboo.__file__)), "--page", str(repo / "page.json"),
+    out = subprocess.run([sys.executable, str(Path(pswb.__file__)), "--page", str(repo / "page.json"),
                           "--site", str(hosted), "--hosted-modules"], cwd=repo, capture_output=True, text=True, timeout=120)
     assert out.returncode == 0, out.stderr
     hosted_page = (hosted / "index.html").read_text(encoding="utf-8")
     for name in ("ui.js", "records.js"):
         assert f'from "./vendor/pswb/js/{name}"' in hosted_page
-        assert (hosted / "vendor/pswb/js" / name).read_text(encoding="utf-8") == pysaiyanweboo.js_source(name)
+        assert (hosted / "vendor/pswb/js" / name).read_text(encoding="utf-8") == pswb.js_source(name)
     import pytest
     with pytest.raises(ValueError, match="not both"):
-        pysaiyanweboo.guide_site(repo / "page.json", site, features=["st.py"], features_config=repo / "page.json")
+        pswb.guide_site(repo / "page.json", site, features=["st.py"], features_config=repo / "page.json")
 
 
 @pytest.mark.parametrize("icon", [None, "missing", "present"])
@@ -1169,10 +1173,10 @@ def test_published_guide_spec_keeps_build_results_for_a_later_overlay(tmp_path, 
         spec["icon"] = "./icon.png"
     if icon == "present":
         site.mkdir()
-        (site / "icon.png").write_bytes(pysaiyanweboo.studio_png_encode(1, 1, b"\xff\x00\x00\xff"))
+        (site / "icon.png").write_bytes(pswb.studio_png_encode(1, 1, b"\xff\x00\x00\xff"))
     original = json.dumps(spec, ensure_ascii=False)
     source.write_text(original, encoding="utf-8")
-    pysaiyanweboo.guide_site(source, site, repository="example/widget", root=tmp_path, features=[module])
+    pswb.guide_site(source, site, repository="example/widget", root=tmp_path, features=[module])
 
     published = json.loads((site / "guide.page.json").read_text(encoding="utf-8"))
     tabs = published["blocks"][0]["tabs"]
@@ -1187,10 +1191,10 @@ def test_published_guide_spec_keeps_build_results_for_a_later_overlay(tmp_path, 
     def no_run(*args, **kwargs):
         pytest.fail("a final-artifact overlay must reuse the recorded runbook results")
 
-    monkeypatch.setattr(pysaiyanweboo, "run_steps", no_run)
-    model = pysaiyanweboo.guide_model(published, "example/widget")
+    monkeypatch.setattr(pswb, "run_steps", no_run)
+    model = pswb.guide_model(published, "example/widget")
     assert "widget.py" in model and "observed-once" in model
-    rebuilt = pysaiyanweboo.add_back_nav(pysaiyanweboo.page_document(published), "example/widget", chrome=True)
+    rebuilt = pswb.add_back_nav(pswb.page_document(published), "example/widget", chrome=True)
     assert rebuilt == (site / "index.html").read_text(encoding="utf-8")
     assert (tmp_path / "executions.txt").read_text() == "x"
 
@@ -1205,23 +1209,23 @@ def test_guide_inputs_read_the_pages_workflow_and_guide_site_places_the_assets(t
         "      artifact_path: _site\n      guide_page: docs/guide.page.json\n"
         "      guide_assets: docs/evidence/browser.gif=demos/browser.gif docs/shots=shots   # 🎞 the GIF tab\n"
         "      guide_features: \"-\"\n      guide_dir: guide\n      guide_hosted_modules: true\n", encoding="utf-8")
-    assert pysaiyanweboo.guide_inputs(tmp_path) == {"page": tmp_path / "docs/guide.page.json", "assets": ["docs/evidence/browser.gif=demos/browser.gif", "docs/shots=shots"],
+    assert pswb.guide_inputs(tmp_path) == {"page": tmp_path / "docs/guide.page.json", "assets": ["docs/evidence/browser.gif=demos/browser.gif", "docs/shots=shots"],
                                                     "features": ["-"], "dir": "guide", "hosted_modules": True}
-    assert pysaiyanweboo.guide_inputs(tmp_path / "nowhere") == {}
+    assert pswb.guide_inputs(tmp_path / "nowhere") == {}
     folded = tmp_path / "folded"
     (folded / ".github/workflows").mkdir(parents=True)
     (folded / ".github/workflows/pages.yml").write_text(
         "jobs:\n  pages:\n    uses: o/r/.github/workflows/reusable-pages-static.yml@main\n    with:\n      guide_page: docs/guide.page.json\n"
         "      guide_assets: >-\n        docs/demos=demos\n        favicon.ico=favicon.ico\n      guide_brand: X\n", encoding="utf-8")
-    assert pysaiyanweboo.guide_inputs(folded)["assets"] == ["docs/demos=demos", "favicon.ico=favicon.ico"]   # FFSS's >- list
-    assert pysaiyanweboo.guide_inputs(folded)["brand"] == "X"
+    assert pswb.guide_inputs(folded)["assets"] == ["docs/demos=demos", "favicon.ico=favicon.ico"]   # FFSS's >- list
+    assert pswb.guide_inputs(folded)["brand"] == "X"
     (tmp_path / "docs/evidence").mkdir(parents=True)
     (tmp_path / "docs/shots").mkdir()
     (tmp_path / "docs/evidence/browser.gif").write_bytes(b"GIF89a")
     (tmp_path / "docs/shots/a.png").write_bytes(b"png")
     (tmp_path / "docs/guide.page.json").write_text(json.dumps({"schema": "pswb-page/1", "title": "W",
                                                                 "blocks": [{"type": "image", "src": "./demos/browser.gif", "alt": "demo"}]}), encoding="utf-8")
-    written = pysaiyanweboo.guide_site(site=tmp_path / "site", root=tmp_path, **pysaiyanweboo.guide_inputs(tmp_path))
+    written = pswb.guide_site(site=tmp_path / "site", root=tmp_path, **pswb.guide_inputs(tmp_path))
     assert (tmp_path / "site/guide/demos/browser.gif").read_bytes() == b"GIF89a" and (tmp_path / "site/guide/shots/a.png").is_file()
     assert tmp_path / "site/guide/index.html" in written
     store = tmp_path / "cccc/cacherecycle.py"                       # ♻️ guide_brand: CaChereCyCle's sync, as the workflow runs it
@@ -1229,13 +1233,13 @@ def test_guide_inputs_read_the_pages_workflow_and_guide_site_places_the_assets(t
     store.write_text("import sys, pathlib\nargs = sys.argv[2:]\ncache = pathlib.Path(args[args.index('--cache') + 1])\n"
                      "for pair in args[:args.index('--cache')]:\n    (cache / pair.split('=')[0]).write_text(pair)\n"
                      "(cache / '.cacherecycle.json').write_text('{}')\n", encoding="utf-8")
-    pysaiyanweboo.guide_site(tmp_path / "docs/guide.page.json", tmp_path / "branded", root=tmp_path, brand="X", cacherecycle=store)
+    pswb.guide_site(tmp_path / "docs/guide.page.json", tmp_path / "branded", root=tmp_path, brand="X", cacherecycle=store)
     assert (tmp_path / "branded/favicon.png").read_text() == "favicon.png=X.favicon" and (tmp_path / "branded/icon-512.png").is_file()
     assert not (tmp_path / "branded/.cacherecycle.json").exists()
     import pytest
     for bad in ({"assets": ["nodest"]}, {"dir": "../out"}):
         with pytest.raises(ValueError):
-            pysaiyanweboo.guide_site(tmp_path / "docs/guide.page.json", tmp_path / "site", root=tmp_path, **bad)
+            pswb.guide_site(tmp_path / "docs/guide.page.json", tmp_path / "site", root=tmp_path, **bad)
 
 
 def test_guide_site_fills_missing_tabs_from_published_assets_and_ci(tmp_path):
@@ -1249,7 +1253,7 @@ def test_guide_site_fills_missing_tabs_from_published_assets_and_ci(tmp_path):
     workflow.touch()
     (tmp_path / "demo.gif").touch()
     site = tmp_path / "site"
-    pysaiyanweboo.guide_site(source, site, repository="example/Aoi", root=tmp_path,
+    pswb.guide_site(source, site, repository="example/Aoi", root=tmp_path,
                              assets=["demo.gif=demos/browser.gif"])
     page = (site / "index.html").read_text(encoding="utf-8")
     labels = re.findall(r'<label class="ui-tab"[^>]*>(.*?)</label>', page)
@@ -1258,18 +1262,18 @@ def test_guide_site_fills_missing_tabs_from_published_assets_and_ci(tmp_path):
     # 🎞 every guide has the tab: words that wait for the GIF when there is none, and the GIF in their place once it is there
     wait = "🎞 まだ GIF はありません。ブラウザテストや実行の様子を GIF にしたら、ここに並びます。"
     (tmp_path / "demo.gif").unlink()
-    pysaiyanweboo.guide_site(source, tmp_path / "bare", repository="example/Aoi", root=tmp_path)
+    pswb.guide_site(source, tmp_path / "bare", repository="example/Aoi", root=tmp_path)
     assert wait in (tmp_path / "bare/index.html").read_text(encoding="utf-8")
     spec = json.loads(source.read_text(encoding="utf-8"))
     assert '<p class="ui-muted">' + wait in (tmp_path / "bare/index.html").read_text(encoding="utf-8")   # 🎞 quiet, as the specs wrote it
     spec["blocks"][0]["tabs"].append({"label": "🎞 GIF デモ", "blocks": [{"type": "text", "text": wait, "muted": True}]})
     source.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
     (tmp_path / "demo.gif").touch()
-    pysaiyanweboo.guide_site(source, tmp_path / "now", repository="example/Aoi", root=tmp_path, assets=["demo.gif=demos/browser.gif"])
+    pswb.guide_site(source, tmp_path / "now", repository="example/Aoi", root=tmp_path, assets=["demo.gif=demos/browser.gif"])
     now = (tmp_path / "now/index.html").read_text(encoding="utf-8")
     assert 'src="./demos/browser.gif"' in now and wait not in now
     spec["blocks"][0]["tabs"][-1]["blocks"] = [{"type": "text", "text": "🎞 動く様子はポートフォリオにあります。"}]
     source.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
-    pysaiyanweboo.guide_site(source, tmp_path / "own", repository="example/Aoi", root=tmp_path, assets=["demo.gif=demos/browser.gif"])
+    pswb.guide_site(source, tmp_path / "own", repository="example/Aoi", root=tmp_path, assets=["demo.gif=demos/browser.gif"])
     own = (tmp_path / "own/index.html").read_text(encoding="utf-8")
     assert "ポートフォリオにあります" in own and 'src="./demos/browser.gif"' not in own   # the repository's own words stay

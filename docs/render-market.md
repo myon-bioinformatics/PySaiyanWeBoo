@@ -20,16 +20,16 @@ UTF-8 text. Each call decodes the input once with Ironmate's `parse_json` and
 checks the blocks with PSWB's `page_fragment`. The wheel and sdist include the
 pinned parser. If copying files by hand, include `pswlib/json_structure.py`
 for these fences. Rendering a page directly from Python blocks still works
-with `pysaiyanweboo.py` alone.
+with `pswb.py` alone.
 
 `pswlib/render_market.py` is the reusable, optional PSWB composition module. It accepts
 canonical provider modules explicitly; no provider is imported or discovered by
 RenderMarket. `fence_renderers()` supplies PSWB blocks and adds only the
 selected providers. `fence_renderers(..., blocks=False)` omits page blocks and
-does not import `pysaiyanweboo`; a lightweight editor needs only the existing
+does not import `pswb`; a lightweight editor needs only the existing
 `pswlib/render_market.py`, `html.py` and `mathml.py` plus its selected providers.
 Markdown builds the document's headings, tables, disclosures
-and authored containers; `pysaiyanweboo.render_document(trusted_html=...)`
+and authored containers; `pswb.render_document(trusted_html=...)`
 embeds the completed HTML. The existing CI workflow runs the isolated integration
 regression to assemble reports from SHA-verified providers and test-only inputs.
 There is no examples directory, standalone report generator, or demo CLI.
@@ -59,7 +59,7 @@ import markdown as md
 import ascii_artist as aa
 import dragowing as dw
 import toon_format
-import pysaiyanweboo as ui
+import pswb as ui
 from pswlib import render_market as market
 
 body = md.markdown_to_html(source, fence_renderers=market.fence_renderers(

@@ -89,9 +89,9 @@ from pathlib import Path
 root, staged = map(Path, sys.argv[1:])
 sys.path[:0] = [str(root), str(staged / "DRAgoWing")]
 import dragowing as dw
-import pysaiyanweboo as ui
+import pswb as ui
 assert Path(dw.__file__).resolve() == staged / "DRAgoWing/dragowing.py"
-assert Path(ui.__file__).resolve() == root / "pysaiyanweboo.py"
+assert Path(ui.__file__).resolve() == root / "pswb.py"
 source = {"data": [{"type": "heatmap", "z": [[-2.123456789012345, None], [0, 2]],
                    "x": ["列A", "列B"], "y": ["行1", "行2"], "zmin": -4, "zmax": 8}]}
 original = copy.deepcopy(source)
@@ -180,7 +180,7 @@ import sakanalytics as sa
 import xprobe
 import dragowing as dw
 import markdown as md
-import pysaiyanweboo as ui
+import pswb as ui
 from pswlib import render_market as market
 
 for module, path in ((bp, staged / "BlueProbe/blueprobe.py"),
@@ -188,7 +188,7 @@ for module, path in ((bp, staged / "BlueProbe/blueprobe.py"),
                      (xprobe, staged / "xprobe/xprobe.py"),
                      (dw, staged / "DRAgoWing/dragowing.py"),
                      (md, staged / "markdown/markdown.py"),
-                     (ui, root / "pysaiyanweboo.py"),
+                     (ui, root / "pswb.py"),
                      (market, root / "pswlib/render_market.py")):
     assert Path(module.__file__).resolve() == path
 
@@ -529,7 +529,7 @@ sys.path[:0] = [str(root), *(str(staged / name) for name in
 import ascii_artist as aa
 import dragowing as dw
 import markdown as md
-import pysaiyanweboo as ui
+import pswb as ui
 from pswlib import render_market as market
 from functools import partial
 import queryu
@@ -543,7 +543,7 @@ import pythdragoras
 from pythlib import matrix_factors
 from RulePeerCodec import numeric_rows
 import cacherecycle
-assert Path(ui.__file__).resolve() == root / "pysaiyanweboo.py"
+assert Path(ui.__file__).resolve() == root / "pswb.py"
 assert Path(market.__file__).resolve() == root / "pswlib" / "render_market.py"
 for module, name, filename in ((aa, "ascii_artist", "ascii_artist.py"),
                                (dw, "DRAgoWing", "dragowing.py"),

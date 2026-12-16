@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-import pysaiyanweboo as ui
+import pswb as ui
 from support import cli_args
 
 # Resolve the repository's own orchestration by file, before a sibling checkout

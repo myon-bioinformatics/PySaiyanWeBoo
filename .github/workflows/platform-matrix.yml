@@ -10,7 +10,7 @@ name: Platform matrix
 on:
   pull_request:
     paths:
-      - 'pysaiyanweboo.py'
+      - 'pswb.py'
       - 'tests/integration/pages_browser.py'
       - 'tests/integration/render_market_browser.py'
       - 'pswlib/mathml.py'
@@ -30,7 +30,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'pysaiyanweboo.py'
+      - 'pswb.py'
       - 'tests/integration/pages_browser.py'
       - 'tests/integration/render_market_browser.py'
       - 'pswlib/mathml.py'
@@ -137,7 +137,7 @@ jobs:
           TESTS: ${{ matrix.tests }}
         run: python3 -S scripts/ci_checks.py platform-tests
       - name: Build the example pages
-        run: python3 -S pysaiyanweboo.py --site build/site
+        run: python3 -S pswb.py --site build/site
       - name: BrowserTestKit probe (layout at several widths and a real click, per page)
         env:
           PYTHONPATH: ${{ github.workspace }}/.browsertestkit

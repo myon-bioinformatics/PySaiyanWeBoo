@@ -54,9 +54,9 @@ sys.path.insert(0, str(ROOT / 'tools'))
 
 import capture_matrix
 import layout_presets
-import pysaiyanweboo
-import pysaiyanweboo as ui
-from pysaiyanweboo import (
+import pswb
+import pswb as ui
+from pswb import (
     bundled_css, contrast_ratio, render_document, route_links, section_browser, shared_scripts, showcase_document, source_panel_html,
     theme_wall_document, write_js,
 )
@@ -280,7 +280,7 @@ class UiHelpersBrowserTests(unittest.TestCase):
 
     def test_page_option_follows_the_pages_own_theme_until_a_palette_is_chosen(self):
         """theme_switch_html(control="select", page_option=...): the palettes recolour only when picked; pageTheme() reports the page's own look."""
-        from pysaiyanweboo import theme_switch_html
+        from pswb import theme_switch_html
         html = (theme_switch_html(control='select', page_option='Mode')
                 + '<script type="module">import{bindTheme,pageTheme}from"./js/ui.js";globalThis.ui={pageTheme};bindTheme()</script>')
         with tempfile.TemporaryDirectory() as directory:
@@ -438,7 +438,7 @@ class DangerTokenBrowserTests(unittest.TestCase):
            " return '#' + [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('') }")
 
     def test_danger_reads_on_the_page_and_the_panel_in_every_theme(self):
-        from pysaiyanweboo import CANDIDATE_THEMES, THEMES
+        from pswb import CANDIDATE_THEMES, THEMES
         body = '<main class="ui-page"><div class="ui-panel" id="panel">panel</div></main>'
         with serve_pages({'danger.html': render_document(trusted_html=body, title='Danger token', css=bundled_css())}) as origin:
             with sync_playwright() as playwright:
@@ -583,7 +583,7 @@ class ComponentStateBrowserTests(unittest.TestCase):
                     browser.close()
 
     def test_every_sample_reads_is_tappable_and_fits_at_320px_in_every_theme(self):
-        from pysaiyanweboo import CANDIDATE_THEMES, THEMES
+        from pswb import CANDIDATE_THEMES, THEMES
         wanted = [(e['id'], e['component'], e['state'], None if e['width'] is None else str(e['width'])) for e in ui.state_samples()]
         with serve_pages(self.pages()) as origin:
             with sync_playwright() as playwright:
@@ -635,7 +635,7 @@ class CurlBrowserTests(unittest.TestCase):
     def test_curl_in_the_page_reads_exactly_like_python_and_masks_credentials(self):
         sys.path.insert(0, str(ROOT / 'tests'))
         from test_pages import CURL_CASES, curl_fuzz_inputs
-        from pysaiyanweboo import mask_curl, parse_curl
+        from pswb import mask_curl, parse_curl
         with serve_pages({'ui.html': (ROOT / 'ui.html').read_text(encoding='utf-8')}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -795,20 +795,20 @@ class FrontPageBrowserTests(unittest.TestCase):
         page.close()
 
     def test_the_seed_dial_wears_the_palette_python_draws_for_that_seed(self):
-        import pysaiyanweboo
+        import pswb
         page = self.open(hash='#try')
         expect(page.locator('[data-ui-seed-out]')).to_have_text('–')
         self.assertEqual(self.tokens(page), {name: '' for name in self.TOKENS})                                          # no seed: the named theme rules
         for seed in (7, 0, 99, 3):
             page.locator('[data-ui-seed]').fill(str(seed))
-            self.assertEqual(self.tokens(page), pysaiyanweboo.random_theme(seed), seed)
+            self.assertEqual(self.tokens(page), pswb.random_theme(seed), seed)
             expect(page.locator('[data-ui-seed-out]')).to_have_text(str(seed))
             expect(page.locator('body')).to_have_attribute('data-ui-seeded', str(seed))
-            bg = pysaiyanweboo.random_theme(seed)['--ui-bg']
+            bg = pswb.random_theme(seed)['--ui-bg']
             self.assertEqual(page.evaluate('getComputedStyle(document.body).backgroundColor'),
                              'rgb(%d, %d, %d)' % tuple(int(bg[i:i + 2], 16) for i in (1, 3, 5)))                       # the page really repaints
         page.reload()                                                                                                       # remembered in this browser
-        self.assertEqual(self.tokens(page), pysaiyanweboo.random_theme(3))
+        self.assertEqual(self.tokens(page), pswb.random_theme(3))
         expect(page.locator('[data-ui-seed]')).to_have_value('3')
         page.check('input[name="ui-theme"][value="green"]')                                                                 # a named theme takes over
         self.assertEqual(self.tokens(page), {name: '' for name in self.TOKENS})
@@ -821,17 +821,17 @@ class FrontPageBrowserTests(unittest.TestCase):
         page.close()
 
     def test_the_bar_dice_rolls_a_seed_and_a_wall_cell_is_picked_by_a_tap(self):
-        import pysaiyanweboo
+        import pswb
         page = self.open()
         page.evaluate('Math.random = () => 0.5')
         page.click('.ui-front-bar [data-ui-seed-roll]')                                                                     # 🎲 on the main page: floor(0.5 * 100)
-        self.assertEqual(self.tokens(page), pysaiyanweboo.random_theme(50))
-        bg = pysaiyanweboo.random_theme(50)['--ui-bg']
+        self.assertEqual(self.tokens(page), pswb.random_theme(50))
+        bg = pswb.random_theme(50)['--ui-bg']
         self.assertEqual(page.evaluate('getComputedStyle(document.querySelector(".ui-front")).backgroundColor'),
                          'rgb(%d, %d, %d)' % tuple(int(bg[i:i + 2], 16) for i in (1, 3, 5)))
         page.goto(f'{self.origin}/ui.html#wall')
         page.click('.ui-wall-cell[data-seed="5"] h3')
-        self.assertEqual(self.tokens(page), pysaiyanweboo.random_theme(5))
+        self.assertEqual(self.tokens(page), pswb.random_theme(5))
         expect(page.locator('.ui-wall-cell[data-picked]')).to_have_count(1)
         expect(page.locator('.ui-wall-cell[data-seed="5"]')).to_have_attribute('data-picked', '')
         page.click('.ui-wall-cell[data-seed="11"] h3')
@@ -842,7 +842,7 @@ class FrontPageBrowserTests(unittest.TestCase):
 
 class GeneratedSiteBrowserTests(unittest.TestCase):
     def test_generated_front_page_works_offline_without_external_modules(self):
-        from pysaiyanweboo import write_site
+        from pswb import write_site
         with tempfile.TemporaryDirectory() as directory:
             write_site(directory)
             with sync_playwright() as pw:
@@ -867,7 +867,7 @@ class CatalogBrowserTests(unittest.TestCase):
     """The same data adapter works at project subpaths and with JavaScript off."""
 
     def test_catalog_native_navigation_and_disclosure(self):
-        from pysaiyanweboo import catalog_document, example_data
+        from pswb import catalog_document, example_data
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for name in ('catalog-report', 'catalog-projects'):
@@ -940,7 +940,7 @@ class RepositoryDiagnosticsBrowserTests(unittest.TestCase):
 
     def test_the_page_reads_its_json_once_and_fills_three_slots(self):
         import json
-        from pysaiyanweboo import repository_diagnostics_page
+        from pswb import repository_diagnostics_page
         record = json.loads((ROOT / 'tests' / 'fixtures' / 'repository_metadata_v1.json').read_text(encoding='utf-8'))
         payload = {'metadata': record, 'resolver': {'auth': 'anonymous', 'status': 'ok', 'observations': [
             {'kind': 'repository', 'status': 'public', 'http_status': 200, 'url': 'https://github.com/myon-bioinformatics/Ironmate'},
@@ -973,7 +973,7 @@ class RepositoryDiagnosticsBrowserTests(unittest.TestCase):
 
 def runbook_showcase():
     """olnm's guide as PSWB data: one section per way to run it, a runbook in each (the shape Component Ops' steps take too)."""
-    from pysaiyanweboo import SHOWCASE_SCHEMA
+    from pswb import SHOWCASE_SCHEMA
     fetch = {'id': 'file', 'title': 'olnm.py を用意する', 'command': 'mkdir -p "$HOME/.local/share/olnm"\ncurl -fL https://example.invalid/olnm.py -o "$HOME/.local/share/olnm/olnm.py"',
              'expect': 'ダウンロードが成功する。', 'needs': 'Python 3.12 以降、curl。', 'trouble': {'seen': 'curl: command not found', 'fix': 'curl を入れて再実行。'}}
     run = {'id': 'run', 'title': 'uv で実行する', 'command': 'uv run --no-project "$OLNM_PY" calc 6 mul 7', 'expect': '42（終了コード 0）'}
@@ -992,7 +992,7 @@ class RunbookBrowserTests(unittest.TestCase):
     def test_copy_record_filter_and_reload_on_a_phone(self):
         sys.path.insert(0, str(ROOT / 'tools'))
         import json
-        from pysaiyanweboo import showcase_document
+        from pswb import showcase_document
         with serve_pages({'guide.html': showcase_document(runbook_showcase())}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -1067,7 +1067,7 @@ class RunbookBrowserTests(unittest.TestCase):
     def test_a_guide_tab_pulldown_and_steps_that_really_ran(self):
         """🔬 The runbook page block in a 🔬 検証結果 tab: the pulldown shows one way to run at a time and is kept over a reload, and the
         steps run_steps executed show their real output (✅ and ❌). ``PSWB_GIFS`` keeps page-verify-guide.gif."""
-        from pysaiyanweboo import PAGE_SCHEMA, page_document, run_steps
+        from pswb import PAGE_SCHEMA, page_document, run_steps
         step = lambda i, t, c, **k: {'id': i, 'title': t, 'command': c, **k}
         spec = {'schema': PAGE_SCHEMA, 'title': '🔬 検証結果', 'blocks': [{'type': 'tabs', 'tabs': [
             {'label': '🎞 GIF', 'blocks': [{'type': 'text', 'text': 'demo'}]},
@@ -1787,7 +1787,7 @@ AUDIT_STATES = (('fail', '失敗'), ('pass', '成功'), ('running', '実行中')
 def operations_page():
     """The Observatory's audit view as PSWB parts: heading with a stamp, a notice, a table whose rows carry a state, a state filter and
     the page's data as a JSON download. No script of its own: records.js binds the filter and the download."""
-    from pysaiyanweboo import (bundled_css, download_json, filter_input, module_script, js_source, notice, page_heading, records_board,
+    from pswb import (bundled_css, download_json, filter_input, module_script, js_source, notice, page_heading, records_board,
                         render_document, status_filter, table)
     state = {label: token for token, label in AUDIT_STATES}
     data = {'schema': 'audit-demo/1', 'rows': [dict(zip(('repo', 'ci', 'issue'), r)) for r in AUDIT_ROWS]}
@@ -1868,11 +1868,11 @@ def table_spec():
 class StagePagerBrowserTests(unittest.TestCase):
     """🖼️ stage_html + 🧭 pager_html on a phone: the slide keeps 16:9 and stays at the top while the page scrolls, every pager variant is one
     data-ui-pager word away (no reload) and fits without overflow or overlap, each moves the page its own way, a tap keeps a text field's focus,
-    and on its side the stage takes the whole height. ``PSWB_GIFS`` keeps component-stage-pager.gif (pysaiyanweboo.gif_targets_from naming)."""
+    and on its side the stage takes the whole height. ``PSWB_GIFS`` keeps component-stage-pager.gif (pswb.gif_targets_from naming)."""
 
     def test_the_stage_stays_put_and_every_pager_variant_moves_the_page(self):
         sys.path.insert(0, str(ROOT / 'tools'))
-        from pysaiyanweboo import PAGER_PARTS, bundled_css, component_parts, module_script, pager_variants, render_document
+        from pswb import PAGER_PARTS, bundled_css, component_parts, module_script, pager_variants, render_document
         faces = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣']
         svg = ('<svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg"><rect width="160" height="90" fill="#fff"/>'
                '<text id="face" x="80" y="58" text-anchor="middle" font-size="40">1️⃣</text></svg>')
@@ -2097,7 +2097,7 @@ class InputErrorBrowserTests(unittest.TestCase):
                                                            " try { setInputError(document.body, 'x') } catch (e) { out.push(e.name) } return out }"),
                                              ['TypeError', 'TypeError'])
                             page.evaluate('setInputError(document.querySelector("#mail"), "形式が違います")')
-                            from pysaiyanweboo import CANDIDATE_THEMES, THEMES
+                            from pswb import CANDIDATE_THEMES, THEMES
                             def error_colours():
                                 return page.evaluate(
                                     """() => { const rgb = RGB_FN;
@@ -2414,7 +2414,7 @@ class JournalBrowserTests(unittest.TestCase):
 class FormatLabBrowserTests(unittest.TestCase):
     """component_document("formatlab"): the parent repository's format lab as one component. On a phone: the demo's round trip matches byte for byte,
     a broken Base64 shows where it differs and ↩️ mends it, a JSON document is checked, the references and the record are filled, and the workspace goes
-    out as version 1 JSON and back in. ``PSWB_GIFS`` keeps component-formatlab.gif (pysaiyanweboo.gif_targets_from naming)."""
+    out as version 1 JSON and back in. ``PSWB_GIFS`` keeps component-formatlab.gif (pswb.gif_targets_from naming)."""
 
     def test_mounted_lab_preserves_its_module_and_loads_yaml_beside_the_tool(self):
         tool = ui.component_document("formatlab")
@@ -2577,7 +2577,7 @@ class FormatLabBrowserTests(unittest.TestCase):
 
     def test_a_text_goes_round_and_its_workspace_out_and_back_on_a_phone(self):
         from PIL import Image
-        from pysaiyanweboo import component_document
+        from pswb import component_document
         files = {"inspect": "inspect_format.py", "bench": "pptx_bench.py", "verify": "verify.py"}
         fake_yaml = "globalThis.jsyaml={CORE_SCHEMA:{},loadAll(text,each){for(const part of text.split(/^---$/m))each(part)}};"
         with serve_pages({"lab.html": component_document("formatlab", files=files, document_title="🗃️"), "vendor/js-yaml/js-yaml.min.js": fake_yaml}) as origin:
@@ -2670,7 +2670,7 @@ class RowsBrowserTests(unittest.TestCase):
         return page.eval_on_selector_all('[data-ui-row]', 'rows => rows.map(r => r.dataset.uiRow)')
 
     def test_rows_delete_and_move_by_tap_click_and_keys_at_both_sizes(self):
-        from pysaiyanweboo import component_document
+        from pswb import component_document
         html = component_document('rows', ['Alpha', 'Beta <b>', 'Gamma', 'Delta' + 'wide' * 40], label='Layers', document_title='Rows')
         parts = ui.component_parts('rows', ['One', 'Two'], label='Linked')
         linked = ui.render_document(trusted_html='<main class="ui-page">' + parts['html'] + '</main><script type="module">import {bindRows, refreshRows} from "./rows.js";'
@@ -3106,13 +3106,13 @@ class ProgressShapesBrowserTests(unittest.TestCase):
 class TableBrowserTests(unittest.TestCase):
     """component_document("table", spec): an escaped table in its own scroller, styled by shell.css under every theme, no script.
     The GIF walks the themes and scrolls the table sideways on a phone; ``PSWB_GIFS="DIR [--prefix P] [--suffix S] [--timestamp] [--git-commit] [--force]"``
-    keeps it as DIR/<P>component-table<S>[-<run detail>...].gif through pysaiyanweboo.gif_targets_from (the recorders' shared naming rules)."""
+    keeps it as DIR/<P>component-table<S>[-<run detail>...].gif through pswb.gif_targets_from (the recorders' shared naming rules)."""
 
     def test_the_table_scrolls_inside_its_box_on_a_phone_and_follows_every_theme(self):
         table_tile = '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="40"><rect width="64" height="40" fill="#3fb950"/></svg>'
         sys.path.insert(0, str(ROOT / 'tools'))
         from PIL import Image
-        from pysaiyanweboo import CANDIDATE_THEMES, THEMES, component_document
+        from pswb import CANDIDATE_THEMES, THEMES, component_document
         with serve_pages({'table.html': component_document('table', table_spec(), document_title='Table'), 'tile.svg': table_tile}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -3171,7 +3171,7 @@ class CarouselBrowserTests(unittest.TestCase):
         session.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
 
     def test_the_carousel_moves_by_tap_swipe_click_and_keys_at_both_sizes(self):
-        from pysaiyanweboo import component_document
+        from pswb import component_document
         slides = [{'src': 'red.svg', 'alt': 'Red', 'caption': 'A red card ' + 'wide' * 30}, {'src': 'green.svg', 'alt': 'Green'}, {'src': 'blue.svg', 'alt': 'Blue'}]
         files = {f'{c}.svg': self.SVG.format(c) for c in ('red', 'green', 'blue')}
         parts = ui.component_parts('carousel', slides, label='Linked', wrap=True)
@@ -3461,7 +3461,7 @@ class ShowcaseBrowserTests(unittest.TestCase):
     """The app shell in Chromium: sections switch with no reload, the rail gives way to the bottom bar, nothing overflows, every theme reads."""
 
     def pages(self):
-        from pysaiyanweboo import example_data
+        from pswb import example_data
         return serve_pages({'showcase.html': showcase_document(example_data('showcase'))})
 
     def test_sections_switch_by_rail_bottom_bar_and_keyboard_without_a_reload(self):
@@ -3616,7 +3616,7 @@ class CountBadgeBrowserTests(unittest.TestCase):
                             self.assertEqual(names, ['通知、3件', 'Alerts, 3', 'メール、0件', '未読、1000件'])
                             expect(page.get_by_role('button', name='Alerts, 3')).to_have_count(1)
                             expect(page.locator('.ui-count-badge-count').nth(3)).to_have_text('1000')
-                            from pysaiyanweboo import CANDIDATE_THEMES, THEMES
+                            from pswb import CANDIDATE_THEMES, THEMES
                             def count_colours():
                                 return page.evaluate(
                                     """() => { const rgb = RGB_FN;
@@ -3814,7 +3814,7 @@ class SheetBrowserTests(unittest.TestCase):
             '<button type="button" disabled>Off</button><p>Last line</p><div style="height:1600px"></div><span hidden><button type="button">Hidden</button></span>')
 
     def test_the_sheet_opens_from_the_bottom_and_closes_by_tap_click_and_keys_at_both_sizes(self):
-        from pysaiyanweboo import component_document
+        from pswb import component_document
         page_html = component_document('sheet', self.BODY, id='share', title='Share ' + 'far' * 40, open_label='📤 Share', document_title='Sheet')
         page_html = page_html.replace('<main class="ui-page">', '<main class="ui-page"><button type="button" id="behind">Behind</button>', 1)
         parts = ui.component_parts('sheet', '<p>Linked</p>', id='linked', title='Linked')
@@ -4328,7 +4328,7 @@ class CaptureOverlayBrowserTests(unittest.TestCase):
                     seed: q('[data-ui-seed]') && [q('[data-ui-seed]').value, q('[data-ui-seed-out]').textContent]} }""")
 
     def test_the_overlay_on_both_sizes(self):
-        from pysaiyanweboo import CANDIDATE_THEMES
+        from pswb import CANDIDATE_THEMES
         images = [(self.PNG, "Phone"), ("shot.svg", "PC"), (self.PNG, "Theme A"), (self.PNG, "Theme B")]
         page_html = ui.capture_overlay_document('<h1 id="under">Page under capture</h1>' + self.FIELDS + '<p>' + "Body text. " * 80 + "</p>", title="Capture",
                                                 step=1, steps=4, elapsed_ms=1234, images=images)
@@ -4459,7 +4459,7 @@ class CaptureOverlayBrowserTests(unittest.TestCase):
     def test_the_live_badge_has_no_tag_glyph_in_any_theme_and_tags_keep_theirs(self):
         """● LIVE is not a .ui-tag: no theme puts "#" (modern) or "[ ]" (terminal) around it, and it stays white on red; a .ui-tag on the same
         page keeps its glyphs exactly as before. On a phone (390x844) and a PC (1440x900)."""
-        from pysaiyanweboo import CANDIDATE_THEMES, THEMES
+        from pswb import CANDIDATE_THEMES, THEMES
         page_html = ui.capture_overlay_document('<p><span class="ui-tag" id="plain">tag</span> <span class="ui-tag ui-pass" id="pass">ok</span></p>')
         glyphs = f"""theme => {{ document.body.dataset.uiTheme = theme; const rgb = {self.RGB}, look = (e, p) => getComputedStyle(document.querySelector(e), p);
             return {{live: [look('[data-ui-capture-live]', '::before').content, look('[data-ui-capture-live]', '::after').content,
@@ -4536,14 +4536,14 @@ class ShelfBrowserTests(unittest.TestCase):
     """The clipboard shelf in Chromium: its rules equal Python's, and the shelf works and keeps nothing."""
 
     def serve_page(self):
-        from pysaiyanweboo import component_document
+        from pswb import component_document
         return serve_pages({'shelf.html': component_document("shelf")})
 
     def test_the_pages_rules_equal_pythons_on_ironmates_cases_and_a_seeded_fuzz(self):
         sys.path.insert(0, str(ROOT / 'tests'))
         from test_pages import BASE64_CASES, PNG_B64, shelf_fuzz_texts
         import random
-        import pysaiyanweboo
+        import pswb
         with self.serve_page() as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -4555,10 +4555,10 @@ class ShelfBrowserTests(unittest.TestCase):
                     limit = BASE64_CASES['limits']['maxInputBytes']
                     texts = [c['text'] for c in BASE64_CASES['cases']]
                     got = page.evaluate('([texts, limit]) => texts.map(t => pswbShelf.decodeImageText(t, limit))', [texts, limit])
-                    self.assertEqual(got, [pysaiyanweboo.decode_image_text(t, limit) for t in texts])
+                    self.assertEqual(got, [pswb.decode_image_text(t, limit) for t in texts])
                     fuzz = shelf_fuzz_texts()
-                    for name, py in (('shelfClassify', pysaiyanweboo.shelf_classify), ('markdownPlain', pysaiyanweboo.markdown_plain), ('looksLikeImage', pysaiyanweboo.looks_like_image),
-                                     ('decodeImageText', pysaiyanweboo.decode_image_text)):
+                    for name, py in (('shelfClassify', pswb.shelf_classify), ('markdownPlain', pswb.markdown_plain), ('looksLikeImage', pswb.looks_like_image),
+                                     ('decodeImageText', pswb.decode_image_text)):
                         got = page.evaluate(f'texts => texts.map(t => pswbShelf.{name}(t))', fuzz)
                         for text, result in zip(fuzz, got):
                             self.assertEqual(result, py(text), (name, text))
@@ -4566,19 +4566,19 @@ class ShelfBrowserTests(unittest.TestCase):
                     size = len(__import__('base64').b64decode(PNG_B64))
                     limits = [1, size - 1, size, size + 1, 3, 4, 5]
                     got = page.evaluate('([t, limits]) => limits.map(n => pswbShelf.decodeImageText(t, n))', [PNG_B64, limits])
-                    self.assertEqual(got, [pysaiyanweboo.decode_image_text(PNG_B64, n) for n in limits])
+                    self.assertEqual(got, [pswb.decode_image_text(PNG_B64, n) for n in limits])
                     # Prompts and bundles from random fields and items.
                     rng = random.Random(7)
                     pool = ['', ' ', 'Goal \u3000', '\ufeffx', 'line1\nline2', '  pad  ', '\t\n', 'あ', '## h']
                     fields = [{k: rng.choice(pool) for k in ('goal', 'context', 'must', 'avoid', 'format', 'raw') if rng.random() < 0.7} for _ in range(300)]
                     images = [None if rng.random() < 0.5 else {'mime': rng.choice(['image/png', '', 'image/webp']), 'bytes': rng.randint(1, 10 ** 6)} for _ in fields]
                     got = page.evaluate('pairs => pairs.map(([f, i]) => pswbShelf.buildPrompt(f, i))', [[f, i] for f, i in zip(fields, images)])
-                    self.assertEqual(got, [pysaiyanweboo.build_prompt(f, i) for f, i in zip(fields, images)])
+                    self.assertEqual(got, [pswb.build_prompt(f, i) for f, i in zip(fields, images)])
                     bundles = [[rng.choice([{'kind': 'text', 'text': 'a\nb'}, {'kind': 'url', 'text': 'https://x/'}, {'kind': 'markdown', 'text': '# h'},
                                             {'kind': 'image', 'mime': 'image/png', 'data': 'QQ=='}]) for _ in range(rng.randint(0, 4))] for _ in range(100)]
                     got = page.evaluate('lists => lists.map(l => pswbShelf.shelfBundle(l))', bundles)
-                    self.assertEqual(got, [pysaiyanweboo.shelf_bundle(b) for b in bundles])
-                    self.assertEqual(page.evaluate('pswbShelf.shelfMaxChars(33554432)'), pysaiyanweboo.shelf_max_chars(33554432))
+                    self.assertEqual(got, [pswb.shelf_bundle(b) for b in bundles])
+                    self.assertEqual(page.evaluate('pswbShelf.shelfMaxChars(33554432)'), pswb.shelf_max_chars(33554432))
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
@@ -4587,7 +4587,7 @@ class ShelfBrowserTests(unittest.TestCase):
         sys.path.insert(0, str(ROOT / 'tests'))
         from test_pages import PNG_B64
         import base64
-        import pysaiyanweboo
+        import pswb
         with self.serve_page() as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -4643,12 +4643,12 @@ class ShelfBrowserTests(unittest.TestCase):
                     page.locator('.ui-shelf-item[data-id="3"] [data-act="copy"]').click()
                     page.locator('.ui-shelf-item[data-id="3"] [data-act="plain"]').click()
                     page.wait_for_function('window.__copied.length === 2')
-                    self.assertEqual(copied(), ['# Heading\n- point [l](http://u)', pysaiyanweboo.markdown_plain('# Heading\n- point [l](http://u)')])
+                    self.assertEqual(copied(), ['# Heading\n- point [l](http://u)', pswb.markdown_plain('# Heading\n- point [l](http://u)')])
                     page.locator('.ui-shelf-item[data-id="1"] input[type=checkbox]').check()
                     page.locator('.ui-shelf-item[data-id="3"] input[type=checkbox]').check()
                     page.locator('[data-shelf-bundle]').click()
                     page.wait_for_function('window.__copied.length === 3')
-                    self.assertEqual(copied()[2], pysaiyanweboo.shelf_bundle([{'kind': 'markdown', 'text': '# Heading\n- point [l](http://u)'}, {'kind': 'text', 'text': 'first note'}]))
+                    self.assertEqual(copied()[2], pswb.shelf_bundle([{'kind': 'markdown', 'text': '# Heading\n- point [l](http://u)'}, {'kind': 'text', 'text': 'first note'}]))
                     # Pasting from the clipboard goes through the same rules.
                     page.evaluate("window.__paste = 'https://example.org/pasted'")
                     page.locator('[data-shelf-paste]').click()
@@ -4657,11 +4657,11 @@ class ShelfBrowserTests(unittest.TestCase):
                     page.locator('summary', has_text='Prompt workbench').click()
                     page.locator('[name=goal]').fill('  Summarize  ')
                     page.locator('[name=raw]').fill('raw text')
-                    self.assertEqual(page.locator('[data-shelf-prompt]').text_content(), pysaiyanweboo.build_prompt({'goal': 'Summarize', 'raw': 'raw text'}))
+                    self.assertEqual(page.locator('[data-shelf-prompt]').text_content(), pswb.build_prompt({'goal': 'Summarize', 'raw': 'raw text'}))
                     page.locator('[data-shelf-attach]').click()
                     size = len(base64.b64decode(PNG_B64))
                     self.assertEqual(page.locator('[data-shelf-prompt]').text_content(),
-                                     pysaiyanweboo.build_prompt({'goal': 'Summarize', 'raw': 'raw text'}, {'mime': 'image/png', 'bytes': size}))
+                                     pswb.build_prompt({'goal': 'Summarize', 'raw': 'raw text'}, {'mime': 'image/png', 'bytes': size}))
                     page.locator('[data-shelf-copy-prompt]').click()
                     page.wait_for_function('window.__copied.length === 4')
                     self.assertTrue(copied()[3].startswith('# System Prompt Draft'))
@@ -4818,7 +4818,7 @@ class HighlightBrowserTests(unittest.TestCase):
            " return '#' + [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('') }")
 
     def test_the_marker_is_readable_in_every_theme_and_wraps_at_both_sizes(self):
-        from pysaiyanweboo import CANDIDATE_THEMES, THEMES, component_document
+        from pswb import CANDIDATE_THEMES, THEMES, component_document
         text = 'Plain words, then a key phrase that is long enough to break over two lines on a narrow phone screen, and a deadline at the end.'
         page_html = component_document('highlight', text, ['a key phrase that is long enough to break over two lines on a narrow phone screen', 'words'],
                                        document_title='Highlight')
@@ -4890,7 +4890,7 @@ class AnnotationBrowserTests(unittest.TestCase):
         return ui.render_document(trusted_html=main + js, title='Annotations', css=bundled_css() + ui.css_source('highlight.css') + ui.css_source('annotate.css'))
 
     def test_the_strokes_stand_where_they_point_take_no_tap_and_never_move(self):
-        from pysaiyanweboo import CANDIDATE_THEMES, THEMES
+        from pswb import CANDIDATE_THEMES, THEMES
         box = 'e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] }'
         boxes = f"id => ['.ui-leader-part', '.ui-leader-line', '.ui-leader-note'].map(s => ({box})(document.getElementById(id).querySelector(s)))"
         with serve_pages({'notes.html': self.page_html()}) as origin:
@@ -5087,7 +5087,7 @@ class ChatBrowserTests(unittest.TestCase):
                     browser.close()
 
     def test_send_answer_stream_and_react_on_a_phone(self):
-        from pysaiyanweboo import chat_react, component_document
+        from pswb import chat_react, component_document
         page_html = component_document('chat', chips=('/help', ('🎨 ascii', '/ascii HI')), placeholder='💬 /help', ready=False,
                                        status='⏳ bot', document_title='💬 chat')
         with serve_pages({'chat.html': page_html}) as origin:
@@ -5208,7 +5208,7 @@ class ChatBrowserTests(unittest.TestCase):
         arguments; chat.python calls any function. A worker that dies says ⚠️ 🐍, and the next ➤ starts a new one. A stand-in Pyodide
         (the same loadPyodide, FS, runPython, pyimport and callKwargs) answers here: the real one is the portfolio's test. ``PSWB_GIFS``
         keeps component-chat-python.gif."""
-        from pysaiyanweboo import component_document
+        from pswb import component_document
         pyodide = r"""export async function loadPyodide({indexURL}) {
   const files = {};
   const bot = {configure: (url, n) => `${n} 🔎 ${url.split("/").pop()}`,
@@ -5669,7 +5669,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
     🔗 ⭐ ⚙️ 🏠 lead (🐙 in 🔗, 🏠 offers the top and what helps), ☰ lists the page's own sections, the foot keeps 📦 alone (🏠 🐙 are the header's), and nothing scrolls sideways on a phone. ``PSWB_GIFS`` keeps site-chrome.gif."""
 
     def test_a_guide_page_carries_the_header_side_and_foot(self):
-        from pysaiyanweboo import add_back_nav, page_document
+        from pswb import add_back_nav, page_document
         spec = {"schema": "pswb-page/1", "title": "xprobe ガイド", "description": "単一ファイルのテスト支援。まずは 1 行で。",
                 "blocks": [{"type": "heading", "text": "はじめに"}, {"type": "text", "text": "pip も設定もいりません。"},
                            {"type": "heading", "text": "使い方"}, {"type": "output", "text": "python xprobe.py --help"}]}
@@ -5801,7 +5801,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
         (the page's own words stay as they are; endonyms and theme names are names). The door relabels its pull-down, the board says
         "in N min" in the language, and the page says ja in <html lang> while the chrome and the foot say the visitor's.
         ``PSWB_GIFS`` keeps site-chrome-languages.gif (⚙️ open, language by language)."""
-        from pysaiyanweboo import CHROME_LANGS, add_back_nav, add_part, component_parts, page_document
+        from pswb import CHROME_LANGS, add_back_nav, add_part, component_parts, page_document
         spec = {"schema": "pswb-page/1", "title": "xprobe ガイド", "description": "単一ファイルのテスト支援。まずは 1 行で。",
                 "blocks": [{"type": "heading", "text": "使い方"}, {"type": "text", "text": "pip も設定もいりません。"}]}
         own = {"xprobe ガイド", "単一ファイルのテスト支援。", "まずは 1 行で。", "GUIDE", "📌 xprobe ガイド", "使い方"}   # the page's own words (☰ lists its headings)
@@ -5857,7 +5857,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
         """🌐 The body too: a guide with the tabs every guide shares, a runbook (labels, states, 🤖, copy) and 🧩 the full list
         (titles, headers, ☰'s copies of them) reads in each of the eleven languages, and no Japanese is left but the page's own words,
         the module's (docstrings, help), the code and the language names. Copying says so in the language."""
-        from pysaiyanweboo import CHROME_LANGS, add_back_nav, add_features, page_document
+        from pswb import CHROME_LANGS, add_back_nav, add_features, page_document
         tmp = Path(tempfile.mkdtemp())
         module = tmp / 'tiny.py'
         module.write_text('"""小さな道具。"""\nimport argparse\n\n\ndef greet(name):\n    """あいさつする。"""\n    return name\n\n\n'
@@ -5926,7 +5926,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
         """🌐 ``words``: the site's own names (a tool's) switch wherever they show — on the board with an emoji, on a card with an
         arrow, in 🚪's pull-down, in a path of names (``🧰 道具箱 › 🎞 GIF工房``: name by name, one it has no words for stays) — and
         come back in Japanese."""
-        from pysaiyanweboo import add_part, component_parts
+        from pswb import add_part, component_parts
         gif = ['GIF studio', 'Atelier GIF', 'Taller GIF', 'Oficina GIF', 'استوديو GIF', 'GIF 工坊', 'Студия GIF', 'Studio GIF', 'GIF-Werkstatt', 'Studio ya GIF']
         door = {'schema': ui.DOOR_SCHEMA, 'k': 0, 'pages': [{'emoji': '🏠', 'label': 'Tools', 'href': './'}, {'emoji': '🎞', 'label': 'GIF工房', 'href': './gif.html'}], 'current': './'}
         built = render_document(trusted_html='<main><h1>t</h1><p><a href="./gif.html">GIF工房 →</a></p>'
@@ -5957,7 +5957,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
     def test_settings_colors_follow_from_page_to_page(self):
         """🎨 ⚙️'s colors: a theme recolours the page (its tokens on <body>), the next page of the origin opens in it, and "this page's
         own" gives the page back its theme (a guide's is auto)."""
-        from pysaiyanweboo import add_back_nav, page_document, theme_palettes
+        from pswb import add_back_nav, page_document, theme_palettes
         spec = lambda title: {"schema": "pswb-page/1", "title": title, "theme": "auto", "description": "色の見本。", "blocks": [{"type": "heading", "text": "見出し"}]}
         bg = "getComputedStyle(document.body).getPropertyValue('--ui-bg').trim()"
         with serve_pages({'index.html': add_back_nav(page_document(spec("一")), "myon-bioinformatics/xprobe", chrome=True),
@@ -5991,7 +5991,7 @@ class ChatShareBrowserTests(unittest.TestCase):
     the link (clipboard and address bar) with a ui-chat-link event. ``PSWB_GIFS`` keeps component-chat-share.gif."""
 
     def test_open_with_a_link_and_copy_one(self):
-        from pysaiyanweboo import chat_link, component_document
+        from pswb import chat_link, component_document
         with serve_pages({'chat.html': component_document('chat', share=True, ready=False, document_title='🔗 chat')}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -6040,7 +6040,7 @@ class GazeSpeaksBrowserTests(unittest.TestCase):
     without a slot takes them itself, page code can make it say a DOM node, a missing target is harmless; the words appear without motion."""
 
     def test_the_face_speaks_through_a_slot_a_card_or_page_code_by_tap_click_and_keys(self):
-        from pysaiyanweboo import component_document
+        from pswb import component_document
         page_html = component_document('gaze-avatar', label='Ren', speaks='say', lines=['First line', 'Second line'], document_title='Speaks')
         extra = (ui.gaze_avatar_html(label='Card face', speaks='card', lines=['Card line'])
                  + ui.gaze_avatar_html(label='Lost face', speaks='nobody', lines=['Nobody hears'])
@@ -6110,7 +6110,7 @@ class GazeSpeaksBrowserTests(unittest.TestCase):
 class ChromeBrowserTests(unittest.TestCase):
     """🧰 The chrome and 🚪 the door's foot on two pages of one site, as add_part puts them: the clock counts seconds, ☰ is this page
     (itself, its sections), ⭐ and 🌐 follow through the door to the next page, ⋯ ⬇️ goes to the end, and a phone or a desktop keeps
-    the page's width. ``PSWB_GIFS`` keeps component-chrome.gif (pysaiyanweboo.gif_targets_from)."""
+    the page's width. ``PSWB_GIFS`` keeps component-chrome.gif (pswb.gif_targets_from)."""
 
     def test_native_menu_groups_keep_shells_independent_with_and_without_scripts(self):
         """Generated details names provide exclusive opening, including before JS; explicit Escape/link dismissal stays in the shell."""
@@ -6941,7 +6941,7 @@ document.addEventListener('ui-chrome-action',e=>{window.heard=e.detail});
 
 
     def test_artifact_spell_menus_follow_the_view_and_restore_only_its_owner(self):
-        import pysaiyanweboo as ui
+        import pswb as ui
 
         world = {"scope": "adventure", "keys": ["hero", "world"]}
         song = {"scope": "song", "keys": ["song-draft"]}
@@ -7549,7 +7549,7 @@ class BubbleBrowserTests(unittest.TestCase):
               " return [lines.length, lines.every(l => l.right <= box.left - 20 || l.left >= box.right + 20)] }")
 
     def test_the_bubble_stands_beside_the_text_on_a_pc_and_between_paragraphs_on_a_phone(self):
-        from pysaiyanweboo import CANDIDATE_THEMES, THEMES, card, component_document
+        from pswb import CANDIDATE_THEMES, THEMES, card, component_document
         words = ' '.join(['The body text goes on and on so that it wraps around the bubble for a few lines on a wide screen.'] * 4)
         image = ('<img alt="wide" width="1200" height="300" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22'
                  ' width=%221200%22 height=%22300%22%3E%3Crect width=%221200%22 height=%22300%22 fill=%22teal%22/%3E%3C/svg%3E">')
@@ -7637,7 +7637,7 @@ class BubbleBrowserTests(unittest.TestCase):
     def test_the_bubble_follows_the_writing_direction_and_keeps_its_corner_in_forced_colors(self):
         """side= is logical: in a right-to-left page "end" is on the left and "start" on the right, and every tail still points at the
         text (the square turns the other way and the coloured edges are logical), also when forced colours paint them CanvasText."""
-        from pysaiyanweboo import component_document
+        from pswb import component_document
         words = ' '.join(['The body text goes on and on so that it wraps around the bubble for a few lines on a wide screen.'] * 4)
         page_html = component_document('bubble', 'A remark.', speaker='Myon', id='b1', document_title='Bubble')
         page_html = page_html.replace('</main>', f'<p id="p1">{words}</p>{ui.bubble_html("Another.", side="start", id="b2")}<p id="p2">{words}</p></main>', 1)
@@ -7689,8 +7689,8 @@ class DoorBrowserTests(unittest.TestCase):
 
     def test_the_seeded_draw_the_options_and_the_notation_equal_pythons(self):
         import random
-        import pysaiyanweboo
-        from pysaiyanweboo import component_document, door_draw, door_options, door_validate, emoji_path, example_data, mulberry32
+        import pswb
+        from pswb import component_document, door_draw, door_options, door_validate, emoji_path, example_data, mulberry32
         door = door_validate(example_data('door'))
         with serve_pages({'door.html': component_document("door", door)}) as origin:
             with sync_playwright() as playwright:
@@ -7726,7 +7726,7 @@ class DoorBrowserTests(unittest.TestCase):
                         self.assertEqual(result, expected, repr(note))
                     self.assertGreater(sum('ok' in r for r in got), 50)
                     self.assertGreater(sum('error' in r for r in got), 50)
-                    self.assertEqual(page.evaluate('pswbDoor.emojiKey("🗺\ufe0f\u3000 \ufe0e")'), pysaiyanweboo.emoji_key('🗺\ufe0f\u3000 \ufe0e'))
+                    self.assertEqual(page.evaluate('pswbDoor.emojiKey("🗺\ufe0f\u3000 \ufe0e")'), pswb.emoji_key('🗺\ufe0f\u3000 \ufe0e'))
                     # The page's first render equals the Python-rendered options.
                     html = component_document("door", door)
                     import re
@@ -7741,17 +7741,17 @@ class DoorBrowserTests(unittest.TestCase):
         """🚪 A door whose pages stand under headings (path): door.js draws the groups and names door_html wrote, and 🌐's words reach
         the group, the second heading and the name. 📱 On a narrow window a heading that leads a name is its emoji, the row it showed
         stays, and as the page's foot the pull-down takes 📦's room."""
-        import pysaiyanweboo
+        import pswb
         spec = {'schema': 'pswb-door/1', 'current': './a.html', 'k': 0, 'pages': [
             {'emoji': '🏠', 'label': 'Home', 'href': './home.html'}, {'emoji': '🅰️', 'label': 'A', 'href': './a.html', 'path': ['🧰 道具']},
             {'emoji': '🅱️', 'label': '地図', 'href': './b.html', 'path': ['🧰 道具', '🪐 エリア']}, {'emoji': '🅱️', 'label': 'C', 'href': './c.html', 'path': ['🚀 Projects']}]}
-        row = pysaiyanweboo.door_html(spec, compact=True)
-        doc = pysaiyanweboo.render_document(trusted_html='<main class="ui-page"><h1>A</h1></main>' + row
-                                            + pysaiyanweboo.module_script(pysaiyanweboo.js_source('door.js')), title='A', css=pysaiyanweboo.bundled_css())
-        foot = pysaiyanweboo.stamp_page_size(pysaiyanweboo.render_document(      # the same door as the page's foot, with a link and 📦
+        row = pswb.door_html(spec, compact=True)
+        doc = pswb.render_document(trusted_html='<main class="ui-page"><h1>A</h1></main>' + row
+                                            + pswb.module_script(pswb.js_source('door.js')), title='A', css=pswb.bundled_css())
+        foot = pswb.stamp_page_size(pswb.render_document(      # the same door as the page's foot, with a link and 📦
             trusted_html='<main class="ui-page"><h1>A</h1></main>'
-            + pysaiyanweboo.door_html(spec, foot=True, links=[{'emoji': '🐦', 'label': 'X', 'href': 'https://example.com/'}], size=True)
-            + pysaiyanweboo.module_script(pysaiyanweboo.js_source('door.js')), title='A', css=pysaiyanweboo.bundled_css()))
+            + pswb.door_html(spec, foot=True, links=[{'emoji': '🐦', 'label': 'X', 'href': 'https://example.com/'}], size=True)
+            + pswb.module_script(pswb.js_source('door.js')), title='A', css=pswb.bundled_css()))
         with serve_pages({'a.html': doc, 'foot.html': foot}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -7794,14 +7794,14 @@ class DoorBrowserTests(unittest.TestCase):
     def test_the_compact_pulldown_goes_there_and_the_same_door_opens_after_the_way_back(self):
         """🚪 door_html(compact=True) on two pages: only 🚪 and the pull-down are drawn (one 56px row), a choice goes there, the browser's
         own way back shows the current page again, the same door opens a second time, and a guard can still stop a trip."""
-        import pysaiyanweboo
-        from pysaiyanweboo import door_html
+        import pswb
+        from pswb import door_html
         pages_of = lambda current: {'schema': 'pswb-door/1', 'current': current, 'k': 0, 'pages': [
             {'emoji': '🏠', 'label': 'Home', 'href': './home.html'}, {'emoji': '🅰️', 'label': 'A', 'href': './a.html'},
             {'emoji': '🅱️', 'label': 'B', 'href': './b.html'}]}
-        doc = lambda current, words: pysaiyanweboo.render_document(
+        doc = lambda current, words: pswb.render_document(
             trusted_html=f'<main class="ui-page"><h1 id="here">{words}</h1></main>' + door_html(pages_of(current), compact=True)
-            + pysaiyanweboo.module_script(pysaiyanweboo.js_source('door.js')), title=words, css=pysaiyanweboo.bundled_css())
+            + pswb.module_script(pswb.js_source('door.js')), title=words, css=pswb.bundled_css())
         shown = "() => document.querySelector('[data-door-select]').selectedOptions[0].textContent"
         with serve_pages({'a.html': doc('./a.html', 'A'), 'b.html': doc('./b.html', 'B'), 'home.html': '<p id=here>HOME</p>'}) as origin:
             with sync_playwright() as playwright:
@@ -7847,7 +7847,7 @@ class DoorBrowserTests(unittest.TestCase):
 
     def test_the_pulldown_goes_there_can_be_stopped_and_draws_again(self):
         import json
-        from pysaiyanweboo import component_document, door_options, door_validate
+        from pswb import component_document, door_options, door_validate
         spec = {'schema': 'pswb-door/1', 'current': './door.html', 'k': 2, 'seed': 3, 'pages': [
             {'emoji': '🏠', 'label': 'Home', 'href': './home.html'}, {'emoji': '🚪', 'label': 'Door', 'href': './door.html'},
             {'emoji': '🅰️', 'label': 'A', 'href': './a.html', 'group': 'discover'}, {'emoji': '🅱️', 'label': 'B', 'href': './b.html', 'group': 'discover'},
@@ -7906,7 +7906,7 @@ class ConclusionBrowserTests(unittest.TestCase):
            " return '#' + [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('') }")
 
     def test_the_box_is_full_width_and_readable_in_every_theme(self):
-        from pysaiyanweboo import CANDIDATE_THEMES, THEMES, component_document
+        from pswb import CANDIDATE_THEMES, THEMES, component_document
         page_html = component_document('conclusion', 'A_conclusion_with_a_long_unbroken_word_' * 4, document_title='Conclusion')
         warn = ui.conclusion_html(trusted_html='<ul><li>Check the deadline.</li></ul>', title='Caution', tone='warn')
         page_html = page_html.replace('</main>', f'<p id="before">Body text.</p>{warn}</main>', 1)
@@ -7969,12 +7969,12 @@ class StudioBrowserTests(unittest.TestCase):
     """The composition studio in Chromium: every rule equals Python's, and the controls drive them."""
 
     def serve_page(self):
-        from pysaiyanweboo import component_document
+        from pswb import component_document
         return serve_pages({'studio.html': component_document("studio")})
 
     def test_every_rule_in_the_page_equals_pythons(self):
         import random
-        import pysaiyanweboo as w
+        import pswb as w
         with self.serve_page() as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -8044,7 +8044,7 @@ class StudioBrowserTests(unittest.TestCase):
                     browser.close()
 
     def test_the_controls_drive_the_rules(self):
-        import pysaiyanweboo as w
+        import pswb as w
         with self.serve_page() as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -8112,7 +8112,7 @@ class StudioBrowserTests(unittest.TestCase):
                     browser.close()
 
     def test_the_metronome_follows_elapsed_time_and_tap_tempo_sets_the_tempo(self):
-        import pysaiyanweboo as w
+        import pswb as w
         with self.serve_page() as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -8168,7 +8168,7 @@ class NoticeBrowserTests(unittest.TestCase):
            " return '#' + [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('') }")
 
     def test_the_band_stands_still_wraps_and_its_link_works_by_tap_click_and_keys(self):
-        from pysaiyanweboo import CANDIDATE_THEMES, THEMES, component_document
+        from pswb import CANDIDATE_THEMES, THEMES, component_document
         text = 'Scheduled maintenance tonight from 22:00 to 23:00; saving may fail during that hour, so please save your work first.'
         page_html = component_document('notice', text, href='#news', link_label='Read more', id='n1', document_title='Notice')
         pinned = ui.notice_html('Pinned_band_with_an_unbroken_word_' * 3, label='Warning', tone='warn', pinned=True, id='n2', href='#end', link_label='›')
@@ -8263,13 +8263,13 @@ class CoordinatesBrowserTests(unittest.TestCase):
     """The coordinate tool in Chromium: every rule equals Python's (and so the Dart tests'), and the page works."""
 
     def serve_page(self):
-        from pysaiyanweboo import component_document
+        from pswb import component_document
         return serve_pages({'coord.html': component_document("coordinates")})
 
     def test_places_pins_and_share_from_a_spec_in_another_language(self):
         """📍 coordinates_html(spec): a place picked from the list fills the point, 📌 pins stay in this browser (and come back after a reload),
         the link to a point opens it with its name and radius, the places inside the radius are listed, and the words are the spec's own.
-        ``PSWB_GIFS`` keeps component-coordinates.gif (pysaiyanweboo.gif_targets_from)."""
+        ``PSWB_GIFS`` keeps component-coordinates.gif (pswb.gif_targets_from)."""
         spec = {'id': 'map', 'point': {'lat': 35.68134, 'lon': 139.7665, 'label': '東京駅'}, 'pins': 'pswb-test-pins/1', 'share': True,
                 'places': [{'id': 'tokyo-station', 'label': '東京駅', 'lat': 35.68134, 'lon': 139.7665, 'href': '#cities-spot-station'},
                            {'id': 'tokyo-tower', 'label': '東京タワー', 'lat': 35.658581, 'lon': 139.745433}],
@@ -8372,7 +8372,7 @@ class CoordinatesBrowserTests(unittest.TestCase):
 
     def test_every_rule_in_the_page_equals_pythons(self):
         import random
-        import pysaiyanweboo as w
+        import pswb as w
         sys.path.insert(0, str(ROOT / 'tests'))
         from test_pages import AREA_CASES, coordinate_fuzz_urls
         with self.serve_page() as origin:
@@ -8434,7 +8434,7 @@ class CoordinatesBrowserTests(unittest.TestCase):
                     browser.close()
 
     def test_the_page_checks_formats_and_reads_urls(self):
-        import pysaiyanweboo as w
+        import pswb as w
         with self.serve_page() as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -8523,13 +8523,13 @@ class PhotoBrowserTests(unittest.TestCase):
         return blobs
 
     def serve_page(self):
-        from pysaiyanweboo import component_document
+        from pswb import component_document
         return serve_pages({'photo.html': component_document("photo")})
 
     def test_every_rule_in_the_page_equals_pythons(self):
         import json
         import random
-        import pysaiyanweboo as w
+        import pswb as w
         sys.path.insert(0, str(ROOT / 'tests'))
         from test_pages import PHOTO_FIXTURE, photo_file
         with self.serve_page() as origin:
@@ -8618,7 +8618,7 @@ class PhotoBrowserTests(unittest.TestCase):
 
     def test_the_editing_state_machine_equals_pythons_step_by_step(self):
         import random
-        import pysaiyanweboo as w
+        import pswb as w
         with self.serve_page() as origin:
             with sync_playwright() as playwright:
                 browser = photo_engine(playwright).launch()
@@ -8677,7 +8677,7 @@ class PhotoBrowserTests(unittest.TestCase):
 
     def test_evidence_and_the_probe_pictures_equal_pythons(self):
         import io
-        import pysaiyanweboo as w
+        import pswb as w
         from PIL import Image
         probes = w.photo_probes()
         self.assertEqual([p['id'] for p in probes], ['png', 'jpeg', 'jpeg_exif_orientation_6', 'webp_lossy', 'webp_lossless', 'webp_alpha', 'gif', 'avif', 'heic'])
@@ -8713,7 +8713,7 @@ class PhotoPageBrowserTests(PageCase):
         sys.path.insert(0, str(ROOT / 'tests'))
         from test_pages import PHOTO_CASES, photo_file
         self.cases, self.file = PHOTO_CASES, photo_file
-        from pysaiyanweboo import component_document
+        from pswb import component_document
         self.origin = self.enterContext(serve_pages({'photo.html': component_document("photo")}))
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
@@ -8753,7 +8753,7 @@ class PhotoPageBrowserTests(PageCase):
         return self.page.eval_on_selector('[data-ui-photo]', f'b => b.dataset.{name}')
 
     def test_import_outcomes_equal_what_flutter_measured(self):
-        import pysaiyanweboo as w
+        import pswb as w
         for case_id, case in self.cases.items():
             expected = case['flutter_test_ci']
             if not case['data'] or expected in (None, 'not_verified'):
@@ -8777,7 +8777,7 @@ class PhotoPageBrowserTests(PageCase):
 
     def test_every_exif_orientation_is_turned_upright_like_pillow(self):
         import io
-        import pysaiyanweboo
+        import pswb
         from PIL import Image, ImageOps
         quadrants = ((0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75))
         for orientation in range(1, 9):
@@ -8788,7 +8788,7 @@ class PhotoPageBrowserTests(PageCase):
                 with Image.open(io.BytesIO(self.file(case_id))) as original:
                     expected = ImageOps.exif_transpose(original).convert('RGB')
                 ow, oh = expected.size
-                self.assertEqual(self.data('documentSize'), '%dx%d' % pysaiyanweboo.photo_document_size(ow, oh))
+                self.assertEqual(self.data('documentSize'), '%dx%d' % pswb.photo_document_size(ow, oh))
                 got = self.page.evaluate("""quadrants => { const b = document.querySelector('[data-ui-photo]').photo, c = b.docs.get(b.studio.state.image).canvas, g = c.getContext('2d');
                     return quadrants.map(([fx, fy]) => Array.from(g.getImageData(Math.floor(fx * c.width), Math.floor(fy * c.height), 1, 1).data)) }""", [list(q) for q in quadrants])
                 for (fx, fy), pixel in zip(quadrants, got):
@@ -8824,7 +8824,7 @@ class PhotoPageBrowserTests(PageCase):
         shown = json.loads(self.page.inner_text('[data-check-out]'))
         self.assertEqual((shown['schemaVersion'], shown['environmentId'], shown['entryPoint']), (2, 'pswb_photo_studio', 'loader_browser_canvas_adapter'))
         self.assertEqual(shown, report)
-        import pysaiyanweboo as w
+        import pswb as w
         self.assertEqual(set(shown), set(w.photo_evidence()))
         self.assertIn(shown['verifiedAt'][:2], ('20',))
 
@@ -8885,7 +8885,7 @@ class PhotoPageBrowserTests(PageCase):
 
     def test_export_is_a_png_of_the_photo_frames_and_stamps(self):
         import io
-        import pysaiyanweboo as w
+        import pswb as w
         from PIL import Image
         self.assertEqual(self.pick('png_markers_64x32'), ['success', 'supported'])
         self.page.click('label[for="photo-shape-rectangle"]')
@@ -9000,7 +9000,7 @@ class PhotoPageBrowserTests(PageCase):
 
     def test_paste_and_drop_take_images_and_the_page_keeps_nothing(self):
         import base64 as b64
-        import pysaiyanweboo as w
+        import pswb as w
         if not self.synthetic_events_work():
             self.skipTest('this engine ignores clipboardData / dataTransfer on events a page builds; real paste and drop are Layer 3 (a device)')
         png = b64.b64encode(self.file('png_markers_64x32')).decode()
@@ -9175,18 +9175,18 @@ class BtkAdapterBrowserTests(unittest.TestCase):
                         load_adapter(target)
 
     def test_every_adapter_fits_its_page_and_its_click_does_what_it_says(self):
-        import pysaiyanweboo
+        import pswb
         from btklib.interaction import press, press_point
         from btklib.platform_adapter import click_check, layout
-        pages = pysaiyanweboo.example_pages()
-        with serve_pages({pysaiyanweboo.BTK_ADAPTERS[i]['page']: pages['examples/' + pysaiyanweboo.BTK_ADAPTERS[i]['page']] for i in pysaiyanweboo.BTK_ADAPTERS}) as origin:
+        pages = pswb.example_pages()
+        with serve_pages({pswb.BTK_ADAPTERS[i]['page']: pages['examples/' + pswb.BTK_ADAPTERS[i]['page']] for i in pswb.BTK_ADAPTERS}) as origin:
             with sync_playwright() as playwright:
                 browser = photo_engine(playwright).launch()
                 try:
-                    for adapter_id in sorted(pysaiyanweboo.BTK_ADAPTERS):
+                    for adapter_id in sorted(pswb.BTK_ADAPTERS):
                         for width, height in ((1280, 800), (412, 839), (390, 664), (320, 664)):
                             with self.subTest(adapter=adapter_id, viewport=(width, height)):
-                                config = pysaiyanweboo.btk_adapter(adapter_id, pysaiyanweboo.btk_adapter_url(pysaiyanweboo.BTK_ADAPTERS[adapter_id], origin + '/'))
+                                config = pswb.btk_adapter(adapter_id, pswb.btk_adapter_url(pswb.BTK_ADAPTERS[adapter_id], origin + '/'))
                                 page = browser.new_page(viewport={'width': width, 'height': height})
                                 errors = []
                                 page.on('pageerror', lambda error: errors.append(str(error)))
@@ -9274,7 +9274,7 @@ class ClipboardBrowserTests(PageCase):
         sys.path.insert(0, str(ROOT / 'tests'))
         import test_pages as t
         self.t = t
-        from pysaiyanweboo import component_document
+        from pswb import component_document
         self.origin = self.enterContext(serve_pages({'shelf.html': component_document("shelf"), 'photo.html': component_document("photo")}))
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
@@ -9572,8 +9572,8 @@ class ClipboardBrowserTests(PageCase):
 
 
 def pswb_module():
-    import pysaiyanweboo
-    return pysaiyanweboo
+    import pswb
+    return pswb
 
 
 class PlaygroundBrowserTests(PageCase):
@@ -9582,7 +9582,7 @@ class PlaygroundBrowserTests(PageCase):
     SEED = 7
 
     def setUp(self):
-        from pysaiyanweboo import component_document
+        from pswb import component_document
         html = component_document("playground").replace('data-ui-play ', f'data-ui-play data-play-seed="{self.SEED}" ', 1)
         self.origin = self.enterContext(serve_pages({'play.html': html}))
         self.playwright_manager = sync_playwright()
@@ -9813,7 +9813,7 @@ class ReportBrowserTests(PageCase):
     """The JUnit report in a real browser: SHA-256, JUnit reading and failure history equal Python's on seeded fuzz, and the page works."""
 
     def setUp(self):
-        from pysaiyanweboo import component_document
+        from pswb import component_document
         self.origin = self.enterContext(serve_pages({'report.html': component_document("report")}))
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
@@ -10052,7 +10052,7 @@ class McpBrowserTests(PageCase):
     NOW = 1789387200
 
     def setUp(self):
-        from pysaiyanweboo import component_document
+        from pswb import component_document
         self.origin = self.enterContext(serve_pages({'mcp.html': component_document("mcp")}))
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
@@ -10638,9 +10638,9 @@ PAT_SCREEN_LOCALES = ['eng', 'jpn', 'fra', 'spa', 'por', 'ara', 'zho', 'rus', 'i
 
 def pat_screen_events(r, screen, count):
     """Events for a screen: mostly the ones its template has, some it does not, some malformed."""
-    import pysaiyanweboo
-    row = pysaiyanweboo.screen_row(screen)
-    template = pysaiyanweboo.screen_template(screen, row['templateOverride'])
+    import pswb
+    row = pswb.screen_row(screen)
+    template = pswb.screen_template(screen, row['templateOverride'])
     own = {'tab': {'type': 'tab', 'tab': r.choice(['usecase', 'ui', 'x'])}, 'input': {'type': 'input', 'value': r.choice(PAT_SCREEN_TEXTS)}, 'clear': {'type': 'clear'}, 'submit': {'type': 'submit'},
            'select': {'type': 'select', 'index': r.choice([0, 1, 2, 3, -1])}, 'open': {'type': 'open'}, 'close': {'type': 'close'}, 'start': {'type': 'start'}, 'tick': {'type': 'tick', 'ms': r.choice([0, 100, 250, 499, 500, 501, 60000, 60001, -1])},
            'toggle': {'type': 'toggle', 'value': r.choice([True, False, 1, None])}}
@@ -10660,7 +10660,7 @@ def pat_screen_events(r, screen, count):
 
 def pat_screen_request(r):
     pat_screen_args = ['n', 'title', 'v', 'screenDataId', 'value', 'query', 'route', 'x', '', 'urlParamCaseId', 'example']
-    import pysaiyanweboo
+    import pswb
     op = r.choice(['view', 'view', 'view', 'hub', 'search', 'text', 'route', 'links', 'bogus'])
     screen = r.choice([r.randint(1, 198), r.randint(1, 198), r.choice([6, 5, 91, 99, 103, 110, 136, 171, 198]), r.choice([0, 199, -1, 'a', None, True, 3.5])])
     request = {'operation': op}
@@ -10677,7 +10677,7 @@ def pat_screen_request(r):
     elif op == 'search':
         request['query'] = r.choice(PAT_SCREEN_TEXTS + [5, None])
     elif op == 'text':
-        keys = list(pysaiyanweboo.SCREEN_TEXT_KEYS) + ['constructor', '__proto__', 'toString', '', 'nope', 5]
+        keys = list(pswb.SCREEN_TEXT_KEYS) + ['constructor', '__proto__', 'toString', '', 'nope', 5]
         request.update(key=r.choice(keys), locale=r.choice(PAT_SCREEN_LOCALES), arguments=[[r.choice(pat_screen_args), r.choice([None, 'v', 5, -5, 0, 2 ** 53, -2 ** 53, '{n}', True, 0.5, [1]])] for _ in range(r.randint(0, 4))])
         if r.random() < 0.15:
             request['arguments'] = r.choice([[['n']], [5], 'n', [['n', 1, 2]], [[5, 1]], [['n', 1]] * 21])
@@ -10691,8 +10691,8 @@ def pat_screen_request(r):
 
 
 def pat_native_request(r):
-    import pysaiyanweboo
-    number = r.choice(pysaiyanweboo.NATIVE_NUMBERS) if r.random() < 0.93 else r.choice([0, 1, 150, 164, 176, 5, 'a', None, True, 171.5])
+    import pswb
+    number = r.choice(pswb.NATIVE_NUMBERS) if r.random() < 0.93 else r.choice([0, 1, 150, 164, 176, 5, 'a', None, True, 171.5])
     if number in (136, 137):
         values = r.choice([[1, 2, 3, 4, 5], [], [0], [-3, 4], [r.randint(-50, 50) for _ in range(r.randint(0, 8))], [94906265], [94906266], [94906265, 1], [0.5], [True], ['1'], None, 'x', [1] * 4097, [3] * 5000])
         request = {'pattern': number}
@@ -10701,11 +10701,11 @@ def pat_native_request(r):
         if r.random() < 0.6:
             request['engine'] = r.choice(['worker', 'fallback', 'fallback', 'x', None, 5])
         return request
-    if number in pysaiyanweboo.NATIVE_STATE:
-        kind = pysaiyanweboo.NATIVE_STATE[number][0]
+    if number in pswb.NATIVE_STATE:
+        kind = pswb.NATIVE_STATE[number][0]
         pool = ['left', 'right'] if kind in ('scope', 'model', 'atom') else ['increment', 'reset']
         actions = [r.choice(pool) if r.random() < 0.97 else r.choice(['increment', 'left', 'reset', 'x', '', 5, None, {'type': 'insert'}, ['increment']]) for _ in range(r.randint(0, 9))]
-    elif number in pysaiyanweboo.NATIVE_INTERACTIVE:
+    elif number in pswb.NATIVE_INTERACTIVE:
         names = ['A', 'B', 'C', 'A', 'B', 'C', 'N1', 'N2', 'N3', 'Z', '']
         index = lambda: r.randint(0, 3) if r.random() < 0.88 else r.choice([4, -1, 5, 0.5, 'a', None])
         makers = {'reorder': lambda: {'type': 'reorder', 'old': index(), 'new': index()}, 'swap': lambda: {'type': 'swap', 'a': r.choice(names + [5]), 'b': r.choice(names + [None])},
@@ -10769,9 +10769,9 @@ def pat_request(family, r):
                 request['offset'] = r.choice([0, 1, 3, 9, 10, -1, True])
         elif op in ('cursor', 'infinite'):
             if r.random() < 0.5:
-                import pysaiyanweboo
+                import pswb
                 try:
-                    cursor = pysaiyanweboo.pattern_run('page', {'operation': op, 'items': items, 'limit': 2}).get('next_cursor')
+                    cursor = pswb.pattern_run('page', {'operation': op, 'items': items, 'limit': 2}).get('next_cursor')
                 except ValueError:
                     cursor = None
                 if cursor is not None:
@@ -10798,8 +10798,8 @@ def pat_request(family, r):
         request = {'mode': r.choice(['event_state', 'redux'] * 6 + ['x']), 'initial': r.choice([0, 3, -2, 5, 10 ** 9] * 3 + [10 ** 9 + 1, 1.5, True]), 'actions': actions}
         return pat_mutate(r, request, 0.15) if r.random() < 0.97 else pat_value(r)
     if family == 'workflow':
-        import pysaiyanweboo
-        op = r.choice(sorted(pysaiyanweboo._PAT_WORKFLOW_OPS) + ['bogus'])
+        import pswb
+        op = r.choice(sorted(pswb._PAT_WORKFLOW_OPS) + ['bogus'])
         values = [r.choice([1, 2, 3, 5, 8, 'a', 2.5]) for _ in range(r.randint(0, 5))]
         if op == 'insert_sorted' and r.random() < 0.7:
             values = sorted(r.randint(0, 9) for _ in range(r.randint(0, 5)))
@@ -10873,8 +10873,8 @@ def pat_request(family, r):
                     request['equals'] = 1
         return pat_mutate(r, request, 0.15) if r.random() < 0.95 else pat_value(r)
     if family == 'order':
-        import pysaiyanweboo
-        mode = r.choice(sorted(pysaiyanweboo.PATTERN_ORDER_EXAMPLES) + ['bogus'])
+        import pswb
+        mode = r.choice(sorted(pswb.PATTERN_ORDER_EXAMPLES) + ['bogus'])
         values = None
         if r.random() < 0.5:
             values = [r.choice([3, 1, 2, 2.5, True, 'a', None]) for _ in range(r.randint(0, 5))]
@@ -10891,13 +10891,13 @@ def pat_request(family, r):
     if family == 'structure':
         return {'mode': r.choice(['sticky', 'section', 'grouped', 'tree', 'flat', 'bogus'])} if r.random() < 0.9 else pat_value(r)
     if family == 'window':
-        import pysaiyanweboo
+        import pswb
         commands = ['next', 'previous', 'load-more', 'prefetch', 'reset', 'page-size-3', 'offset-6', 'refresh', 'x']
-        request = {'mode': r.choice(list(pysaiyanweboo.PATTERN_WINDOW_MODES) + ['bogus']), 'commands': [r.choice(commands) for _ in range(r.randint(0, 6))]}
+        request = {'mode': r.choice(list(pswb.PATTERN_WINDOW_MODES) + ['bogus']), 'commands': [r.choice(commands) for _ in range(r.randint(0, 6))]}
         return pat_mutate(r, request, 0.1) if r.random() < 0.95 else pat_value(r)
     if family == 'collection':
-        import pysaiyanweboo
-        request = {'mode': r.choice(list(pysaiyanweboo.PATTERN_COLLECTION_MODES) + ['bogus']),
+        import pswb
+        request = {'mode': r.choice(list(pswb.PATTERN_COLLECTION_MODES) + ['bogus']),
                    'commands': [[r.choice(['select', 'toggle', 'delete', 'move-first', 'x']), r.choice(['a', 'b', 'c', 'e'])][:r.choice([1, 2, 2, 2])] for _ in range(r.randint(0, 5))]}
         return pat_mutate(r, request, 0.1) if r.random() < 0.95 else pat_value(r)
     raise AssertionError(family)
@@ -10910,7 +10910,7 @@ class PatternBrowserTests(PageCase):
     FAMILIES = ('collection', 'interaction', 'native', 'order', 'page', 'query', 'reduce', 'score', 'screen', 'select', 'structure', 'text', 'transform', 'window', 'workflow')
 
     def setUp(self):
-        from pysaiyanweboo import component_document
+        from pswb import component_document
         self.origin = self.enterContext(serve_pages({'patterns.html': component_document("patterns")}))
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
@@ -10952,9 +10952,9 @@ class PatternBrowserTests(PageCase):
 
     @staticmethod
     def python_outcome(family, request):
-        import pysaiyanweboo
+        import pswb
         try:
-            return {'ok': pysaiyanweboo.pattern_run(family, request)}
+            return {'ok': pswb.pattern_run(family, request)}
         except ValueError as error:
             return {'error': str(error)}
 
@@ -11093,7 +11093,7 @@ class PatternBrowserTests(PageCase):
                  ('query', {'operation': 'tag', 'items': [{'t': 'x'}], 'key': 't', 'selected': ['x']})]
         states = [{'mode': 'keyset', 'offset': 0, 'limit': 4, 'total': 0}, {'mode': 'keyset', 'offset': 0, 'limit': 4, 'total': 4}, {'mode': 'keyset', 'offset': 3, 'limit': 4, 'total': 12},
                   {'mode': 'keyset', 'offset': 0, 'limit': 1, 'total': 1}, {'mode': 'window', 'offset': 0, 'limit': 4, 'total': 0}, {'mode': 'window', 'offset': 5, 'limit': 3, 'total': 2}]
-        import pysaiyanweboo
+        import pswb
         windows = [[state, command] for state in states for command in ('next', 'previous', 'page-size-3', 'offset-6', 'refresh', 'reset')]
         page = self.page()
         got = page.evaluate(self.RUN, [list(x) for x in pairs])
@@ -11102,7 +11102,7 @@ class PatternBrowserTests(PageCase):
         got = page.evaluate("""w => w.map(([s, cmd]) => { try { return {ok: pswbPatterns.patternWindowRender(pswbPatterns.patternWindowStep(s, cmd))} } catch (e) { return {error: e.message} } })""", windows)
         for (state, command), outcome in zip(windows, got):
             try:
-                python = {'ok': pysaiyanweboo.pattern_window_render(pysaiyanweboo.pattern_window_step(state, command))}
+                python = {'ok': pswb.pattern_window_render(pswb.pattern_window_step(state, command))}
             except ValueError as error:
                 python = {'error': str(error)}
             self.same('window-state', [state, command], python, outcome)
@@ -11123,15 +11123,15 @@ class PatternBrowserTests(PageCase):
         self.assertEqual(got, {'size': 1, 'afterFire': ['last'], 'left': 0, 'errors': ['TypeError: invalid debounce arguments'] * 3, 'window': {'start': 9, 'end': 16, 'topPadding': 180, 'bottomPadding': 1680}})
 
     def test_the_states_of_windows_and_collections_agree_on_every_command(self):
-        import pysaiyanweboo
+        import pswb
         rng = random.Random('patterns-states')
         windows, collections = [], []
         for _ in range(800):
-            state = {'mode': rng.choice(pysaiyanweboo.PATTERN_WINDOW_MODES), 'offset': rng.choice([0, 3, 4, 20, -1, True, '1']), 'limit': rng.choice([4, 3, 0, True, 0.5]), 'total': rng.choice([12, 0, 5, -1])}
+            state = {'mode': rng.choice(pswb.PATTERN_WINDOW_MODES), 'offset': rng.choice([0, 3, 4, 20, -1, True, '1']), 'limit': rng.choice([4, 3, 0, True, 0.5]), 'total': rng.choice([12, 0, 5, -1])}
             if rng.random() < 0.2:
                 state.pop(rng.choice(list(state)))
             windows.append([state, rng.choice(['next', 'previous', 'load-more', 'prefetch', 'reset', 'page-size-3', 'offset-6', 'refresh', 'x'])])
-            collections.append([{'mode': rng.choice(pysaiyanweboo.PATTERN_COLLECTION_MODES), 'items': rng.choice([['a', 'b'], ['a', 'a'], [], ['a', 1], ['a', 'b', 'c', 'd']]), 'selected': rng.choice([[], ['a'], ['z'], ['a', 'a']])},
+            collections.append([{'mode': rng.choice(pswb.PATTERN_COLLECTION_MODES), 'items': rng.choice([['a', 'b'], ['a', 'a'], [], ['a', 1], ['a', 'b', 'c', 'd']]), 'selected': rng.choice([[], ['a'], ['z'], ['a', 'a']])},
                                 rng.choice(['select', 'toggle', 'delete', 'move-first', 'x']), rng.choice(['a', 'b', 'z'])])
         page = self.page()
         got = page.evaluate("""([w, c]) => [w.map(([s, cmd]) => { try { return {ok: pswbPatterns.patternWindowRender(pswbPatterns.patternWindowStep(s, cmd))} } catch (e) { return {error: e.message} } }),
@@ -11139,14 +11139,14 @@ class PatternBrowserTests(PageCase):
         okay = 0
         for (state, command), outcome in zip(windows, got[0]):
             try:
-                python = {'ok': pysaiyanweboo.pattern_window_render(pysaiyanweboo.pattern_window_step(state, command))}
+                python = {'ok': pswb.pattern_window_render(pswb.pattern_window_step(state, command))}
             except (ValueError, TypeError) as error:
                 python = {'error': str(error)}
             okay += 'ok' in python
             self.same('window-state', [state, command], python, outcome)
         for (state, command, item), outcome in zip(collections, got[1]):
             try:
-                python = {'ok': pysaiyanweboo.pattern_collection_render(pysaiyanweboo.pattern_collection_step(state, command, item))}
+                python = {'ok': pswb.pattern_collection_render(pswb.pattern_collection_step(state, command, item))}
             except (ValueError, TypeError) as error:
                 python = {'error': str(error)}
             okay += 'ok' in python
@@ -11154,7 +11154,7 @@ class PatternBrowserTests(PageCase):
         self.assertGreater(okay, 150)
 
     def test_text_search_helpers(self):
-        import pysaiyanweboo
+        import pswb
         rng = random.Random('patterns-text')
         words = ['Flutter', 'portable', 'search', 'the', 'And', 'a', 'x_1', 'Ａ', 'cat', 'Dog', '123', 'indexes']
         queries = [' '.join(rng.choice(words) for _ in range(rng.randint(0, 4))) + rng.choice(['', '!', '  ']) for _ in range(400)]
@@ -11162,9 +11162,9 @@ class PatternBrowserTests(PageCase):
         got = self.page().evaluate("""([queries, docs]) => queries.map((q, i) => [pswbPatterns.patternTokens(q), pswbPatterns.patternWithoutStopWords(pswbPatterns.patternTokens(q)), pswbPatterns.patternTextSearch(docs[i], q),
             pswbPatterns.patternInvertedIndex(docs[i])])""", [queries, docs])
         for query, documents, outcome in zip(queries, docs, got):
-            tokens = pysaiyanweboo.pattern_tokens(query)
-            index = pysaiyanweboo.pattern_inverted_index(documents)
-            self.assertEqual(outcome, [tokens, pysaiyanweboo.pattern_without_stop_words(tokens), pysaiyanweboo.pattern_text_search(documents, query), [[t, ids] for t, ids in index.items()]], (query, documents))
+            tokens = pswb.pattern_tokens(query)
+            index = pswb.pattern_inverted_index(documents)
+            self.assertEqual(outcome, [tokens, pswb.pattern_without_stop_words(tokens), pswb.pattern_text_search(documents, query), [[t, ids] for t, ids in index.items()]], (query, documents))
 
     # --- the helpers the twins stand on
     def test_pyjson_writes_what_python_writes(self):
@@ -11203,36 +11203,36 @@ class PatternBrowserTests(PageCase):
         for name, outcome in zip(names, got):
             self.assertEqual(outcome['error'], self.python_outcome(name, {})['error'], name)
         for name in ('search', 'convert', 'validate'):
-            self.assertEqual(self.page().evaluate(self.RUN, [[name, {}]])[0]['error'], f'{name} runs in Python only: python3 pysaiyanweboo.py --pattern {name}')
+            self.assertEqual(self.page().evaluate(self.RUN, [[name, {}]])[0]['error'], f'{name} runs in Python only: python3 pswb.py --pattern {name}')
         self.assertEqual(self.page().evaluate(self.RUN, [['score', {'operation': 'tfidf', 'documents': []}]])[0]['error'], 'tfidf runs in Python only')
 
     # --- the catalogue
     def test_the_catalogue_is_python_catalogue(self):
-        import pysaiyanweboo
+        import pswb
         page = self.page()
-        self.assertEqual(page.evaluate("pswbPatterns.patternCatalogue()"), pysaiyanweboo.pattern_catalogue())
+        self.assertEqual(page.evaluate("pswbPatterns.patternCatalogue()"), pswb.pattern_catalogue())
         numbers = list(range(-2, 203))
         got = page.evaluate("""n => n.map(x => { const out = [pswbPatterns.patternFamily(x), pswbPatterns.patternOwner(x)]; for (const c of ['navigation', 'api', 'ui', 'data']) { try { out.push(pswbPatterns.patternTheme(c, x)) } catch (e) { out.push(e.message) } } return out })""", numbers)
         for number, outcome in zip(numbers, got):
             themes = []
             for category in ('navigation', 'api', 'ui', 'data'):
                 try:
-                    themes.append(pysaiyanweboo.pattern_theme(category, number))
+                    themes.append(pswb.pattern_theme(category, number))
                 except ValueError as error:
                     themes.append(str(error))
-            self.assertEqual(outcome, [pysaiyanweboo.pattern_family(number), pysaiyanweboo.pattern_owner(number), *themes], number)
+            self.assertEqual(outcome, [pswb.pattern_family(number), pswb.pattern_owner(number), *themes], number)
 
     def test_searching_the_catalogue_agrees(self):
-        import pysaiyanweboo
+        import pswb
         rng = random.Random('patterns-find')
-        rows = pysaiyanweboo.pattern_catalogue()
+        rows = pswb.pattern_catalogue()
         words = ['filter', 'FILTER', 'ＦＩＬＴＥＲ', 'd003', 'push', 'pop', 'ページング', 'Navigation', ' ', 'theme', 'Cupertino', 'ａｐｉ', '001', 'フィルタ', 'Json', 'a', 'の', 'xyzzy', 'Material', 'ダーク']
         queries = [[' '.join(rng.choice(words) for _ in range(rng.randint(0, 3))), rng.choice(['', '', 'navigation', 'api', 'ui', 'data', 'nope']), rng.choice(['', '', '', 'select', 'workflow', 'query', 'nope'])]
                    for _ in range(600)]
         got = self.page().evaluate("""qs => { const rows = pswbPatterns.patternCatalogue(); return qs.map(([q, c, f]) => pswbPatterns.patternFind(rows, q, c, f).map(r => r.id)) }""", queries)
         counts = set()
         for (query, category, family), outcome in zip(queries, got):
-            expected = [r['id'] for r in pysaiyanweboo.pattern_find(rows, query, category, family)]
+            expected = [r['id'] for r in pswb.pattern_find(rows, query, category, family)]
             self.assertEqual(outcome, expected, (query, category, family))
             counts.add(min(len(expected), 3))
         self.assertEqual(counts, {0, 1, 2, 3})
@@ -11260,22 +11260,22 @@ class PatternBrowserTests(PageCase):
         self.assertEqual(page.text_content('[data-patterns-count]'), '0 of 792 patterns')
 
     def test_the_runner_runs_twins_here_and_shows_python_for_the_rest(self):
-        import pysaiyanweboo
+        import pswb
         page = self.page()
         self.assertEqual((page.get_attribute('#patterns', 'data-engine'), page.get_attribute('#patterns', 'data-run'), page.get_attribute('#patterns', 'data-family')), ('browser', 'ok', 'query'))
-        self.assertEqual(pat_canon(json.loads(page.text_content('[data-patterns-result]'))), pat_canon(pysaiyanweboo.pattern_run('query', pysaiyanweboo.PATTERN_EXAMPLES['query'])))
-        for family in sorted(pysaiyanweboo.PATTERN_RUNNERS):
+        self.assertEqual(pat_canon(json.loads(page.text_content('[data-patterns-result]'))), pat_canon(pswb.pattern_run('query', pswb.PATTERN_EXAMPLES['query'])))
+        for family in sorted(pswb.PATTERN_RUNNERS):
             page.select_option('[data-patterns-run-family]', family)
-            engine = 'browser' if family in pysaiyanweboo.PATTERN_TWINS else 'python'
+            engine = 'browser' if family in pswb.PATTERN_TWINS else 'python'
             if family in PAT_ASYNC:
                 expect(page.locator('#patterns')).to_have_attribute('data-run', 'ok')
             self.assertEqual((page.get_attribute('#patterns', 'data-engine'), page.get_attribute('#patterns', 'data-run')), (engine, 'ok'), family)
-            self.assertEqual(pat_canon(json.loads(page.text_content('[data-patterns-result]'))), pat_canon(pysaiyanweboo.pattern_run(family, pysaiyanweboo.PATTERN_EXAMPLES[family])), family)
+            self.assertEqual(pat_canon(json.loads(page.text_content('[data-patterns-result]'))), pat_canon(pswb.pattern_run(family, pswb.PATTERN_EXAMPLES[family])), family)
         page.select_option('[data-patterns-run-family]', 'search')
         page.fill('[data-patterns-request]', '{"operation": "stem", "text": "walking it\'s"}')
         page.click('[data-patterns-run]')
         self.assertEqual(page.get_attribute('#patterns', 'data-run'), 'python')
-        self.assertIn("python3 pysaiyanweboo.py --pattern search", page.text_content('[data-patterns-status]'))
+        self.assertIn("python3 pswb.py --pattern search", page.text_content('[data-patterns-status]'))
         self.assertIn("'\\''", page.text_content('[data-patterns-status]'), 'a quote in the request is escaped for the shell')
         page.select_option('[data-patterns-run-family]', 'order')
         page.fill('[data-patterns-request]', '{"mode": "shuffle"}')
@@ -11318,7 +11318,7 @@ STUDIO_TEXTS = ['hello world', "Hello, world! can't stop", 'a very long line of 
 
 
 def studio_random_scene(r, wrap=True):
-    import pysaiyanweboo as w
+    import pswb as w
     scene = w.studio_blank()
     scene.update(width=r.randint(64, 900), height=r.randint(64, 700), background=r.choice(['none', '#FFFFFF', '#18A7A1', '#f8f7f2']))
     number = lambda low, high: r.choice([r.randint(low, high), round(r.uniform(low, high), r.choice([1, 2, 3]))])
@@ -11354,7 +11354,7 @@ def studio_random_scene(r, wrap=True):
 
 
 def studio_damage(r, scene):
-    import pysaiyanweboo as w
+    import pswb as w
     scene = w.studio_clone(scene)
     bad = [None, 0, -1, 9999, 'x', True, [], {}, 1.5, '#12345g', '', 2 ** 40, 0.5, 100000, 'none', '#FFFFFF']
     layers = scene['layers']
@@ -11403,21 +11403,21 @@ def bridge_mutate(rng, value, depth=0):
 
 def bridge_expected(family, text):
     """What Python says to the request text, the way a page shows it: ``("ok", value)`` or ``("refused", message)``; numbers past 2**53 are doubles, as in the page."""
-    import pysaiyanweboo
+    import pswb
     try:
-        answer = pysaiyanweboo.pattern_run(family, pysaiyanweboo.pattern_parse(text))
+        answer = pswb.pattern_run(family, pswb.pattern_parse(text))
         return 'ok', json.loads(json.dumps(answer, ensure_ascii=False, allow_nan=False), parse_int=lambda s: int(s) if abs(int(s)) <= 2 ** 53 else float(s))
     except ValueError as error:
         return 'refused', str(error)
 
 
 class PatternBridgeBrowserTests(unittest.TestCase):
-    """``pysaiyanweboo.py --pattern-serve`` in a real browser: the patterns page it serves runs the families that stay in Python through the bridge and shows exactly Python's answer; the bridge
+    """``pswb.py --pattern-serve`` in a real browser: the patterns page it serves runs the families that stay in Python through the bridge and shows exactly Python's answer; the bridge
     does not answer a page of another origin, a form post, a rebinding host or a request that is not JSON."""
 
     def setUp(self):
-        import pysaiyanweboo
-        self.pysaiyanweboo = pysaiyanweboo
+        import pswb
+        self.pswb = pswb
         self.bridges = []
         self.server = self.start_bridge()
         self.port = self.server.server_address[1]
@@ -11429,7 +11429,7 @@ class PatternBridgeBrowserTests(unittest.TestCase):
         self.errors, self.external, self.posts = [], [], []
 
     def start_bridge(self, allow=()):
-        server = self.pysaiyanweboo.pattern_bridge(0, allow)
+        server = self.pswb.pattern_bridge(0, allow)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.bridges.append(server)
         return server
@@ -11470,14 +11470,14 @@ class PatternBridgeBrowserTests(unittest.TestCase):
         return page.get_attribute('#patterns', 'data-run'), page.get_attribute('#patterns', 'data-engine'), page.text_content('[data-patterns-status]'), page.text_content('[data-patterns-result]')
 
     def test_the_families_that_stay_in_python_run_there_and_show_its_answer(self):
-        pysaiyanweboo = self.pysaiyanweboo
+        pswb = self.pswb
         page = self.page()
         self.assertEqual(page.get_attribute('#patterns', 'data-patterns-bridge'), '/pattern/')
         self.assertIn('run in Python through the local bridge', page.text_content('[data-patterns-bridge-note]'))
-        stays = sorted(set(pysaiyanweboo.PATTERN_RUNNERS) - set(pysaiyanweboo.PATTERN_TWINS))
+        stays = sorted(set(pswb.PATTERN_RUNNERS) - set(pswb.PATTERN_TWINS))
         self.assertEqual(stays, ['contract', 'convert', 'search', 'validate'])
         for family in stays + ['score']:
-            example = pysaiyanweboo.PATTERN_EXAMPLES[family] if family != 'score' else {'operation': 'tfidf', 'documents': ['a b', 'b c']}
+            example = pswb.PATTERN_EXAMPLES[family] if family != 'score' else {'operation': 'tfidf', 'documents': ['a b', 'b c']}
             before = len(self.posts)
             outcome, engine, status, result = self.send(page, family, json.dumps(example))
             self.assertEqual((outcome, engine, status), ('ok', 'bridge' if family in stays or family == 'score' else 'browser', 'Run by Python through the local bridge.'), family)
@@ -11487,11 +11487,11 @@ class PatternBridgeBrowserTests(unittest.TestCase):
             self.assertTrue(all(url == self.origin + '/pattern/' + family for method, url in self.posts[before:]), self.posts[before:])
 
     def test_twins_still_run_in_the_page_and_ask_nobody(self):
-        pysaiyanweboo = self.pysaiyanweboo
+        pswb = self.pswb
         page = self.page()
         before = len(self.posts)
         for family in ('query', 'page', 'screen', 'native', 'select'):
-            outcome, engine, status, result = self.send(page, family, json.dumps(pysaiyanweboo.PATTERN_EXAMPLES[family]))
+            outcome, engine, status, result = self.send(page, family, json.dumps(pswb.PATTERN_EXAMPLES[family]))
             self.assertEqual((outcome, engine, status), ('ok', 'browser', 'Run in this page.'), family)
         self.assertEqual(len(self.posts), before, 'a family the page runs itself is not sent anywhere')
         # score is a twin except for tf-idf, which goes to Python
@@ -11503,10 +11503,10 @@ class PatternBridgeBrowserTests(unittest.TestCase):
         self.assertEqual(len(self.posts), before + 1)
 
     def test_random_requests_get_the_answer_or_the_refusal_python_gives(self):
-        pysaiyanweboo = self.pysaiyanweboo
+        pswb = self.pswb
         rng = random.Random('bridge-page')
         page = self.page()
-        bases = {family: pysaiyanweboo.PATTERN_EXAMPLES[family] for family in ('contract', 'convert', 'search', 'validate')}
+        bases = {family: pswb.PATTERN_EXAMPLES[family] for family in ('contract', 'convert', 'search', 'validate')}
         bases['score'] = {'operation': 'tfidf', 'documents': ['the cat', 'the dog sat'], 'query': 'cat'}
         seen = {'ok': 0, 'refused': 0}
         for _ in range(25):
@@ -11543,22 +11543,22 @@ class PatternBridgeBrowserTests(unittest.TestCase):
         self.settled(page)
         self.bridges[0].shutdown()
         self.bridges[0].server_close()
-        outcome, engine, status, result = self.send(page, 'search', json.dumps(self.pysaiyanweboo.PATTERN_EXAMPLES['search']))
+        outcome, engine, status, result = self.send(page, 'search', json.dumps(self.pswb.PATTERN_EXAMPLES['search']))
         self.assertEqual((outcome, engine, result), ('unreachable', 'bridge', ''))
-        self.assertEqual(status, 'The Python bridge cannot be reached; start it with: python3 pysaiyanweboo.py --pattern-serve')
-        outcome, engine, status, result = self.send(page, 'query', json.dumps(self.pysaiyanweboo.PATTERN_EXAMPLES['query']))
+        self.assertEqual(status, 'The Python bridge cannot be reached; start it with: python3 pswb.py --pattern-serve')
+        outcome, engine, status, result = self.send(page, 'query', json.dumps(self.pswb.PATTERN_EXAMPLES['query']))
         self.assertEqual((outcome, engine), ('ok', 'browser'), 'the page still runs what it can run itself')
 
     def test_a_later_answer_does_not_overwrite_a_newer_request(self):
         page = self.page()
         slow = threading.Event()
-        original = self.pysaiyanweboo.pattern_run
+        original = self.pswb.pattern_run
 
         def held(family, request):
             if family == 'search' and isinstance(request, dict) and request.get('operation') == 'stem' and request.get('text') == 'slow':
                 slow.wait(10)
             return original(family, request)
-        with mock.patch.object(self.pysaiyanweboo, 'pattern_run', held):
+        with mock.patch.object(self.pswb, 'pattern_run', held):
             page.select_option('[data-patterns-run-family]', 'search')
             self.settled(page)
             page.fill('[data-patterns-request]', json.dumps({'operation': 'stem', 'text': 'slow'}))
@@ -11592,7 +11592,7 @@ class PatternBridgeBrowserTests(unittest.TestCase):
         page.goto(self.origin + '/')
         page.wait_for_selector('[data-patterns-ready]')
         self.settled(page)
-        outcome, engine, status, result = self.send(page, 'search', json.dumps(self.pysaiyanweboo.PATTERN_EXAMPLES['search']))
+        outcome, engine, status, result = self.send(page, 'search', json.dumps(self.pswb.PATTERN_EXAMPLES['search']))
         self.assertEqual((outcome, engine), ('ok', 'bridge'))
         self.assertGreaterEqual(len(sent), 1)
         for request in sent:
@@ -11605,7 +11605,7 @@ class PatternBridgeBrowserTests(unittest.TestCase):
         page = self.page()
         page.select_option('[data-patterns-run-family]', 'search')
         self.settled(page)
-        with mock.patch.object(self.pysaiyanweboo, 'pattern_run', return_value=None):
+        with mock.patch.object(self.pswb, 'pattern_run', return_value=None):
             outcome, engine, status, result = self.send(page, 'search', '{"operation": "stem", "text": "walking"}')
         self.assertEqual((outcome, engine, status, result), ('ok', 'bridge', 'Run by Python through the local bridge.', 'null'))
         page.route('**/pattern/search', lambda route: route.fulfill(status=200, content_type='text/html', body='<html>not the bridge</html>'))
@@ -11653,13 +11653,13 @@ class PatternBridgeBrowserTests(unittest.TestCase):
 
     def test_a_page_of_another_origin_cannot_run_anything(self):
         calls = []
-        original = self.pysaiyanweboo.pattern_run
-        with mock.patch.object(self.pysaiyanweboo, 'pattern_run', lambda *a: (calls.append(a), original(*a))[1]):
+        original = self.pswb.pattern_run
+        with mock.patch.object(self.pswb, 'pattern_run', lambda *a: (calls.append(a), original(*a))[1]):
             origin = self.other_origin()
             page = self.context.new_page()
             page.goto(origin + '/other.html')
             url = self.origin + '/pattern/search'
-            body = json.dumps(self.pysaiyanweboo.PATTERN_EXAMPLES['search'])
+            body = json.dumps(self.pswb.PATTERN_EXAMPLES['search'])
             json_post = self.foreign_fetch(page, url, method='POST', headers={'Content-Type': 'application/json'}, body=body)
             self.assertEqual(json_post, {'error': 'TypeError'}, 'the preflight is refused, so the request is never sent')
             simple = self.foreign_fetch(page, url, method='POST', mode='no-cors', headers={'Content-Type': 'text/plain'}, body=body)
@@ -11677,9 +11677,9 @@ class PatternBridgeBrowserTests(unittest.TestCase):
         url = f'http://127.0.0.1:{server.server_address[1]}/pattern/search'
         page = self.context.new_page()
         page.goto(origin + '/other.html')
-        body = json.dumps(self.pysaiyanweboo.PATTERN_EXAMPLES['search'])
+        body = json.dumps(self.pswb.PATTERN_EXAMPLES['search'])
         allowed = self.foreign_fetch(page, url, method='POST', headers={'Content-Type': 'application/json'}, body=body)
-        self.assertEqual((allowed['status'], pat_canon(json.loads(allowed['text']))), (200, pat_canon(self.pysaiyanweboo.pattern_run('search', self.pysaiyanweboo.PATTERN_EXAMPLES['search']))))
+        self.assertEqual((allowed['status'], pat_canon(json.loads(allowed['text']))), (200, pat_canon(self.pswb.pattern_run('search', self.pswb.PATTERN_EXAMPLES['search']))))
         self.assertEqual(self.foreign_fetch(page, self.origin + '/pattern/search', method='POST', headers={'Content-Type': 'application/json'}, body=body), {'error': 'TypeError'},
                          'the first bridge was not told about this origin')
 
@@ -11699,7 +11699,7 @@ class PatternBridgeBrowserTests(unittest.TestCase):
 
     def test_localhost_is_the_same_loopback_origin_as_127_0_0_1(self):
         page = self.page(f'http://localhost:{self.port}/')
-        outcome, engine, status, result = self.send(page, 'search', json.dumps(self.pysaiyanweboo.PATTERN_EXAMPLES['search']))
+        outcome, engine, status, result = self.send(page, 'search', json.dumps(self.pswb.PATTERN_EXAMPLES['search']))
         self.assertEqual((outcome, engine), ('ok', 'bridge'))
 
     def test_the_page_lists_the_families_the_bridge_knows(self):
@@ -11714,7 +11714,7 @@ class ScreensBrowserTests(PageCase):
     layout. What the page shows is what Python's `screen_*` and `native_*` say; the requests themselves are checked against Python in PatternBrowserTests."""
 
     def setUp(self):
-        from pysaiyanweboo import component_document
+        from pswb import component_document
         self.origin = self.enterContext(serve_pages({'screens.html': component_document("screens")}))
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
@@ -11739,11 +11739,11 @@ class ScreensBrowserTests(PageCase):
         page.wait_for_function('n => document.querySelector("#screens").dataset.route === String(n)', arg=number)
 
     def test_the_hub_lists_searches_and_switches_between_list_and_grid(self):
-        import pysaiyanweboo
+        import pswb
         page = self.page()
         self.assertEqual((page.text_content('[data-screens-count]'), page.get_attribute('#screens', 'data-count'), page.get_attribute('#screens', 'data-mode')), ('198 / 198', '198', 'grid'))
         self.assertEqual(page.eval_on_selector_all('[data-screens-items] a', 'els => els.map(e => e.getAttribute("href"))')[:3], ['#screen1', '#screen2', '#screen3'])
-        self.assertEqual(page.text_content('[data-screens-title]'), pysaiyanweboo.screen_text('eng', 'hub.title'))
+        self.assertEqual(page.text_content('[data-screens-title]'), pswb.screen_text('eng', 'hub.title'))
         page.click('[data-screens-mode="list"]')
         self.assertEqual((page.get_attribute('#screens', 'data-mode'), page.get_attribute('[data-screens-mode="list"]', 'aria-pressed'), page.get_attribute('[data-screens-items]', 'data-mode')), ('list', 'true', 'list'))
         page.fill('[data-screens-query]', 'Transformed Result List')
@@ -11751,7 +11751,7 @@ class ScreensBrowserTests(PageCase):
         page.click('[data-screens-mode="grid"]')
         self.assertEqual(page.input_value('[data-screens-query]'), 'Transformed Result List', 'the search survives a change of view')
         page.fill('[data-screens-query]', 'このような画面はありません')
-        self.assertEqual((page.text_content('[data-screens-empty]'), page.is_visible('[data-screens-empty]')), (pysaiyanweboo.screen_text('eng', 'hub.empty'), True))
+        self.assertEqual((page.text_content('[data-screens-empty]'), page.is_visible('[data-screens-empty]')), (pswb.screen_text('eng', 'hub.empty'), True))
         page.click('[data-screens-clear]')
         self.assertEqual((page.input_value('[data-screens-query]'), page.text_content('[data-screens-count]'), page.is_hidden('[data-screens-clear]')), ('', '198 / 198', True))
         page.fill('[data-screens-query]', '  SCREEN198 ')
@@ -11760,15 +11760,15 @@ class ScreensBrowserTests(PageCase):
         self.assertTrue(page.url.endswith('#screen198'))
         page.click('[data-screens-back]')
         page.wait_for_function('document.querySelector("#screens").dataset.route === ""')
-        self.assertEqual(page.text_content('[data-screens-title]'), pysaiyanweboo.screen_text('eng', 'hub.title'))
+        self.assertEqual(page.text_content('[data-screens-title]'), pswb.screen_text('eng', 'hub.title'))
         self.assertEqual({page.get_attribute(f'a[href="./{name}.html"]', 'href') for name in ('mcp-lab', 'api-stub', 'index')}, {'./mcp-lab.html', './api-stub.html', './index.html'})
 
     def test_the_hub_speaks_every_language_and_arabic_runs_right_to_left(self):
-        import pysaiyanweboo
+        import pswb
         page = self.page()
-        for locale in pysaiyanweboo.SCREEN_LOCALES:
+        for locale in pswb.SCREEN_LOCALES:
             page.select_option('[data-screens-locale]', locale)
-            hub = pysaiyanweboo.screen_hub(locale)
+            hub = pswb.screen_hub(locale)
             self.assertEqual((page.text_content('[data-screens-title]'), page.get_attribute('[data-screens-stage]', 'lang'), page.get_attribute('[data-screens-stage]', 'dir')), (hub['title'], hub['lang'], hub['dir']), locale)
             self.assertEqual(page.get_attribute('[data-screens-query]', 'placeholder'), hub['hint'], locale)
             self.assertEqual(page.get_attribute('[data-screens-mode="list"]', 'title') or page.text_content('[data-screens-mode="list"]'), hub['tooltips']['list'], locale)
@@ -11778,14 +11778,14 @@ class ScreensBrowserTests(PageCase):
         self.assertEqual((page.get_attribute('[data-screens-stage]', 'dir'), page.evaluate('getComputedStyle(document.querySelector("[data-screens-stage]")).direction')), ('rtl', 'rtl'))
 
     def test_screens_show_what_python_says_in_random_languages(self):
-        import pysaiyanweboo
+        import pswb
         rng = random.Random('screens-page')
         page = self.page()
-        generic = [n for n in range(1, 199) if pysaiyanweboo.screen_route(n)['kind'] == 'generic']
+        generic = [n for n in range(1, 199) if pswb.screen_route(n)['kind'] == 'generic']
         for _ in range(40):
-            number, locale = rng.choice(generic), rng.choice(pysaiyanweboo.SCREEN_LOCALES)
+            number, locale = rng.choice(generic), rng.choice(pswb.SCREEN_LOCALES)
             self.route(page, number, locale)
-            view = pysaiyanweboo.screen_view(number, locale)
+            view = pswb.screen_view(number, locale)
             self.assertEqual(page.text_content('[data-screens-title]'), view['title'], (number, locale))
             self.assertEqual(page.eval_on_selector('.ui-screens-headline', 'e => e.textContent'), view['headline'], (number, locale))
             self.assertEqual(page.text_content('[data-screens-back]'), '← ' + view['back'], (number, locale))
@@ -11796,7 +11796,7 @@ class ScreensBrowserTests(PageCase):
             chips = view['chips'] or (view['useCase'] or {}).get('chips') or []
             self.assertEqual(page.eval_on_selector_all('.ui-screens-chips > li', 'els => els.map(e => e.textContent)'), [f"{c['avatar']} {c['text']}" for c in chips], (number, locale))
         self.route(page, 3, 'jpn')
-        view = pysaiyanweboo.screen_view(3, 'jpn')
+        view = pswb.screen_view(3, 'jpn')
         self.assertEqual(page.eval_on_selector_all('.ui-screens-chips > li', 'els => els.map(e => e.textContent)'), [f"{c['avatar']} {c['text']}" for c in view['chips']])
         self.assertEqual((view['chips'][0]['text'].startswith('ナビゲーション: '), page.text_content('[data-screens-back]')), (True, '← ハブに戻る'))
         page.click('[data-screens-back]')
@@ -11804,15 +11804,15 @@ class ScreensBrowserTests(PageCase):
 
     def test_each_template_reacts_to_real_clicks_and_typing(self):
         screens_fixture = json.loads((Path(__file__).resolve().parents[1] / 'fixtures' / 'screens_asset.json').read_text(encoding='utf-8'))['screens']
-        import pysaiyanweboo
+        import pswb
         page = self.page()
         # 22 screens carry a detail: their use case comes first and the template sits on the UI sample tab; every other number shows the template at once
         self.assertEqual(sorted(n for n in range(1, 199) if screens_fixture[n - 1].get('detail')), [1, 2, 19, 20, 37, 38, 55, 56, 73, 74, 91, 92, 109, 110, 127, 128, 145, 146, 163, 164, 181, 182])
         # a list and a detail
         self.route(page, 4)
-        self.assertEqual(page.eval_on_selector_all('.ui-screens-list > li', 'els => els.length'), len(pysaiyanweboo.screen_view(4, 'eng')['body']['items']))
+        self.assertEqual(page.eval_on_selector_all('.ui-screens-list > li', 'els => els.length'), len(pswb.screen_view(4, 'eng')['body']['items']))
         self.route(page, 21)
-        self.assertEqual(page.text_content('[data-template="detail"] p.ui-muted'), pysaiyanweboo.screen_text('eng', 'patternTemplate.screenIdLabel', (('screenDataId', 21),)))
+        self.assertEqual(page.text_content('[data-template="detail"] p.ui-muted'), pswb.screen_text('eng', 'patternTemplate.screenIdLabel', (('screenDataId', 21),)))
         # a detail screen: use case first, the template after a click on the second tab, which keeps the focus
         self.route(page, 37)
         self.assertEqual((page.get_attribute('[data-tab="usecase"]', 'aria-selected'), page.is_visible('[data-screens-usecase]'), page.locator('[data-template="form"]').count()), ('true', True, 0))
@@ -11824,23 +11824,23 @@ class ScreensBrowserTests(PageCase):
         self.route(page, 39)
         page.fill('[data-screens-input]', 'こんにちは')
         page.click('[data-screens-submit]')
-        self.assertEqual(page.text_content('[data-screens-snackbar]'), pysaiyanweboo.screen_text('eng', 'patternTemplate.submitted', (('value', 'こんにちは'),)))
+        self.assertEqual(page.text_content('[data-screens-snackbar]'), pswb.screen_text('eng', 'patternTemplate.submitted', (('value', 'こんにちは'),)))
         page.fill('[data-screens-input]', 'again')
         page.press('[data-screens-input]', 'Enter')
-        self.assertEqual(page.text_content('[data-screens-snackbar]'), pysaiyanweboo.screen_text('eng', 'patternTemplate.submitted', (('value', 'again'),)))
+        self.assertEqual(page.text_content('[data-screens-snackbar]'), pswb.screen_text('eng', 'patternTemplate.submitted', (('value', 'again'),)))
         self.assertEqual(page.input_value('[data-screens-input]'), 'again')
         # a search
         self.route(page, 57)
-        self.assertEqual(page.text_content('[data-screens-result]'), pysaiyanweboo.screen_text('eng', 'patternTemplate.typeToFilter'))
+        self.assertEqual(page.text_content('[data-screens-result]'), pswb.screen_text('eng', 'patternTemplate.typeToFilter'))
         page.fill('[data-screens-input]', 'abc')
-        self.assertEqual(page.text_content('[data-screens-result]'), pysaiyanweboo.screen_text('eng', 'patternTemplate.resultFor', (('query', 'abc'),)))
+        self.assertEqual(page.text_content('[data-screens-result]'), pswb.screen_text('eng', 'patternTemplate.resultFor', (('query', 'abc'),)))
         page.fill('[data-screens-input]', '   ')
-        self.assertEqual(page.text_content('[data-screens-result]'), pysaiyanweboo.screen_text('eng', 'patternTemplate.resultFor', (('query', '   '),)), 'only the empty string is no query, as in the original')
+        self.assertEqual(page.text_content('[data-screens-result]'), pswb.screen_text('eng', 'patternTemplate.resultFor', (('query', '   '),)), 'only the empty string is no query, as in the original')
         page.fill('[data-screens-input]', '')
-        self.assertEqual(page.text_content('[data-screens-result]'), pysaiyanweboo.screen_text('eng', 'patternTemplate.typeToFilter'))
+        self.assertEqual(page.text_content('[data-screens-result]'), pswb.screen_text('eng', 'patternTemplate.typeToFilter'))
         # tabs: click, arrow keys and End
         self.route(page, 75)
-        views = pysaiyanweboo.screen_view(75, 'eng')['body']
+        views = pswb.screen_view(75, 'eng')['body']
         page.click('[data-focus="tpl-2"]')
         self.assertEqual((page.get_attribute('[data-screens-panel]', 'data-screens-panel'), page.get_attribute('[data-focus="tpl-2"]', 'aria-selected')), ('2', 'true'))
         page.press('[data-focus="tpl-2"]', 'ArrowRight')
@@ -11878,13 +11878,13 @@ class ScreensBrowserTests(PageCase):
         self.assertTrue(page.is_enabled('[data-screens-start]'))
         # a settings switch starts on, as the view says
         self.route(page, 185)
-        self.assertEqual(pysaiyanweboo.screen_view(185, 'eng')['body']['enabled'], True)
+        self.assertEqual(pswb.screen_view(185, 'eng')['body']['enabled'], True)
         self.assertTrue(page.is_checked('[data-screens-switch]'))
         page.click('[data-screens-switch]')
         self.assertFalse(page.is_checked('[data-screens-switch]'))
 
     def test_screen_6_searches_the_real_catalogue_and_opens_a_route(self):
-        import pysaiyanweboo
+        import pswb
         page = self.page()
         self.route(page, 6)
         self.assertEqual(page.text_content('[data-screens-count]'), '198 / 198')
@@ -11896,16 +11896,16 @@ class ScreensBrowserTests(PageCase):
         self.assertIn('Screen5Page', page.text_content('[data-screens-dedicated]'))
         self.route(page, 6, 'jpn')
         page.fill('[data-screens-input]', '存在しない検索語')
-        self.assertEqual((page.text_content('[data-screens-count]'), page.text_content('[data-screens-empty]')), ('0 / 198', pysaiyanweboo.screen_text('jpn', 'hub.empty')))
+        self.assertEqual((page.text_content('[data-screens-count]'), page.text_content('[data-screens-empty]')), ('0 / 198', pswb.screen_text('jpn', 'hub.empty')))
         page.click('[data-screens-clear]')
         self.assertEqual((page.text_content('[data-screens-count]'), page.input_value('[data-screens-input]'), page.evaluate('document.activeElement.hasAttribute("data-screens-input")')), ('198 / 198', '', True))
 
     def test_the_validation_and_conversion_screens_link_to_pinned_sources_and_request_nothing(self):
-        import pysaiyanweboo
+        import pswb
         page = self.page()
         for number in (91, 99, 103, 110):
             self.route(page, number)
-            view = pysaiyanweboo.screen_links_view(number)
+            view = pswb.screen_links_view(number)
             self.assertEqual(page.text_content('[data-screens-title]'), view['title'])
             self.assertEqual(page.eval_on_selector_all('[data-screens-link]', 'els => els.map(e => e.href)'), [link['url'] for link in view['links']])
             self.assertEqual(page.eval_on_selector_all('[data-screens-link]', 'els => els.every(e => e.rel === "noopener noreferrer" && e.target === "_blank")'), True)
@@ -11925,12 +11925,12 @@ class ScreensBrowserTests(PageCase):
         return page.locator(f'[data-native="{number}"]')
 
     def test_the_counters_and_pairs_count_like_the_original_widgets(self):
-        import pysaiyanweboo
+        import pswb
         page = self.page()
         self.assertEqual(page.get_attribute('[data-screens-native]', 'data-count'), '27')
         for number in (151, 156, 158, 159, 162, 163, 166, 167, 168, 169):
             card = self.card(page, number)
-            self.assertEqual(card.locator('h4').text_content(), pysaiyanweboo.native_view(number, pysaiyanweboo.native_initial(number))['title'])
+            self.assertEqual(card.locator('h4').text_content(), pswb.native_view(number, pswb.native_initial(number))['title'])
             self.assertIn('カウント: 0', card.text_content())
             card.locator('[data-native-action="increment"]').click()
             self.assertEqual((card.get_attribute('data-count'), 'カウント: 1' in card.text_content()), ('1', True), number)
@@ -11945,13 +11945,13 @@ class ScreensBrowserTests(PageCase):
         self.assertEqual(notified(158) - before[158], 1, 'a ChangeNotifier notifies on every call')
         # two values: a scope or a model, an atom or a state: what each rebuilds, taken from Python's own steps
         for number in (157, 160, 161, 170):
-            card, state = self.card(page, number), pysaiyanweboo.native_initial(number)
+            card, state = self.card(page, number), pswb.native_initial(number)
             for action in ('left', 'right', 'left', 'left'):
                 card.locator(f'[data-native-action="{action}"]').click()
-                state = pysaiyanweboo.native_step(number, state, action)
+                state = pswb.native_step(number, state, action)
                 self.assertEqual(card.get_attribute('data-order') or '', '')
                 shown = card.text_content()
-                for line in pysaiyanweboo.native_view(number, state)['lines']:
+                for line in pswb.native_view(number, state)['lines']:
                     self.assertIn(line, shown, (number, action))
         self.assertIn('再ビルド left: 3 / right: 1', self.card(page, 161).text_content(), 'a model rebuilds only the side that changed')
         self.assertIn('再ビルド left: 4 / right: 4', self.card(page, 160).text_content(), 'a scope rebuilds both sides every time')
@@ -12108,8 +12108,8 @@ class ScreensBrowserTests(PageCase):
 
 
     def test_a_native_card_has_an_address_the_page_scrolls_to(self):
-        import pysaiyanweboo
-        for number in pysaiyanweboo.NATIVE_NUMBERS:
+        import pswb
+        for number in pswb.NATIVE_NUMBERS:
             page = self.page('#native-' + str(number))
             page.set_viewport_size({'width': 390, 'height': 664})
             page.wait_for_timeout(50)
@@ -12171,7 +12171,7 @@ class ImageStudioBrowserTests(PageCase):
     editor places, moves, edits, imports, exports and restores layers."""
 
     def setUp(self):
-        from pysaiyanweboo import component_document
+        from pswb import component_document
         self.origin = self.enterContext(serve_pages({'image-studio.html': component_document("imagestudio")}))
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
@@ -12305,7 +12305,7 @@ class ImageStudioBrowserTests(PageCase):
         self.assertGreaterEqual(len(cases), 500)
 
     def test_random_scenes_draw_the_same_svg_in_python_and_the_page(self):
-        import pysaiyanweboo as w
+        import pswb as w
         page = self.page()
         r = random.Random('studio-svg')
         jobs, expect = [], []
@@ -12325,7 +12325,7 @@ class ImageStudioBrowserTests(PageCase):
         self.assertGreater(sum('ok' in e for e in expect), 200, 'most random scenes are valid')
 
     def test_damaged_scenes_are_refused_with_the_same_text(self):
-        import pysaiyanweboo as w
+        import pswb as w
         page = self.page()
         r = random.Random('studio-validate')
         jobs, expect = [], []
@@ -12345,7 +12345,7 @@ class ImageStudioBrowserTests(PageCase):
         self.assertTrue(100 < refused < 390, refused)
 
     def test_wrapped_text_breaks_the_same_in_python_and_the_page_for_latin_and_hangul(self):
-        import pysaiyanweboo as w
+        import pswb as w
         page = self.page()
         r = random.Random('studio-wrap')
         jobs, expect = [], []
@@ -12372,7 +12372,7 @@ class ImageStudioBrowserTests(PageCase):
             self.assertEqual(out.get('ok'), want, job)
 
     def test_layers_demos_history_and_workspace_text_are_the_same(self):
-        import pysaiyanweboo as w
+        import pswb as w
         page = self.page()
         r = random.Random('studio-factories')
         jobs, expect = [], []
@@ -12416,7 +12416,7 @@ class ImageStudioBrowserTests(PageCase):
 
     def test_sin_and_cos_are_the_same_ports_in_python_and_the_page(self):
         import math
-        import pysaiyanweboo as w
+        import pswb as w
         page = self.page()
         r = random.Random('studio-sincos')
         xs = [r.uniform(-8, 8) for _ in range(4000)] + [r.uniform(0, 0.8) for _ in range(300)] + [i * math.pi / 6 for i in range(-12, 13)] + [0, 1e-9, math.pi / 2, -math.pi / 2, math.pi, 2 * math.pi, 8, -8, 2.5, -2.5]
@@ -12429,7 +12429,7 @@ class ImageStudioBrowserTests(PageCase):
                 w.studio_sin(x)
 
     def test_every_limit_is_exact_and_the_same_in_the_page(self):
-        import pysaiyanweboo as w
+        import pswb as w
         page = self.page()
         blank = lambda **patch: {'schema': w.STUDIO_SCHEMA, 'width': 64, 'height': 64, 'background': 'none', 'layers': [], **patch}
         layer = lambda i=0, **patch: {**w.studio_base_layer('rect', f'r{i}'), 'fill': 'none', 'stroke': 'none', 'strokeWidth': 0, **patch}
@@ -12529,7 +12529,7 @@ class ImageStudioBrowserTests(PageCase):
         self.assertEqual(heavy['payload'], [32 * 1024 * 1024, '32MiB以下のPNGが必要です', 8, '32MiB以下のPNGが必要です'])
 
     def test_random_histories_step_the_same_in_python_and_the_page(self):
-        import pysaiyanweboo as w
+        import pswb as w
         page = self.page()
         r = random.Random('studio-history')
         jobs, expect = [], []
@@ -12561,7 +12561,7 @@ class ImageStudioBrowserTests(PageCase):
         self.assertEqual([entry[:2] for entry in expect[-1][-4:]], [[39, 40], [38, 40], [39, 40], [39, 40]])
 
     def test_mosaic_and_png_payload_agree_on_random_input(self):
-        import pysaiyanweboo as w
+        import pswb as w
         page = self.page()
         r = random.Random('studio-mosaic')
         jobs, expect = [], []
@@ -12584,7 +12584,7 @@ class ImageStudioBrowserTests(PageCase):
 
     # --- the editor ----------------------------------------------------------------------------------------------------------------------------
     def test_the_page_starts_with_the_example_and_exports_the_python_svg(self):
-        import pysaiyanweboo as w
+        import pswb as w
         page = self.page()
         self.assertEqual((self.data(page, 'layers'), self.data(page, 'tool'), self.data(page, 'metrics'), self.status(page)), ('8', 'select', 'canvas', 'Ready.'))
         self.assertEqual((page.input_value('[data-is="cell"]'), page.inner_text('[data-is="cellout"]'), page.input_value('[data-is="levels"]'), page.inner_text('[data-is="levelsout"]')), ('1', '1 px', '256', '256'), 'with nothing selected the sliders rest at their defaults')
@@ -12602,7 +12602,7 @@ class ImageStudioBrowserTests(PageCase):
         self.assertEqual(self.data(page, 'error'), '1', '1280 x 8 is wider than 8192 pixels')
 
     def test_each_tool_places_its_layer_where_the_canvas_was_pressed(self):
-        import pysaiyanweboo as w
+        import pswb as w
         page = self.page()
         self.blank(page)
         page.fill('[data-is="fill"]', '#112233')
@@ -12905,7 +12905,7 @@ class ImageStudioBrowserTests(PageCase):
         self.assertFalse(page.is_disabled('[data-is="redo"]'))
 
     def test_a_photo_is_added_kept_exactly_and_mosaicked_from_the_original(self):
-        import pysaiyanweboo as w
+        import pswb as w
         page = self.page()
         self.blank(page)
         rng = random.Random(5)
@@ -12938,7 +12938,7 @@ class ImageStudioBrowserTests(PageCase):
         self.assertEqual(self.data(page, 'layers'), '1')
 
     def test_base64_text_is_added_as_an_image_and_a_bad_one_is_refused(self):
-        import pysaiyanweboo as w
+        import pswb as w
         page = self.page()
         self.blank(page)
         png = w.studio_png_encode(4, 4, bytes([200, 30, 60, 255]) * 16)
@@ -12959,7 +12959,7 @@ class ImageStudioBrowserTests(PageCase):
         self.assertEqual(self.data(page, 'layers'), '3')
 
     def test_pasting_an_image_from_the_clipboard(self):
-        import pysaiyanweboo as w
+        import pswb as w
         page = self.page()
         self.blank(page)
         png = w.studio_png_encode(2, 2, bytes([1, 2, 3, 255]) * 4)
@@ -12973,7 +12973,7 @@ class ImageStudioBrowserTests(PageCase):
         self.assertEqual(self.data(page, 'layers'), '1')
 
     def test_png_and_base64_exports_hold_what_the_board_shows(self):
-        import pysaiyanweboo as w
+        import pswb as w
         page = self.page()
         scene = w.studio_blank()
         scene.update(width=128, height=96, background='#FFFFFF')
@@ -13015,7 +13015,7 @@ class ImageStudioBrowserTests(PageCase):
         self.assertEqual(saved.decode(), text.split(',', 1)[1])
 
     def test_json_and_workspace_files_round_trip_and_bad_files_change_nothing(self):
-        import pysaiyanweboo as w
+        import pswb as w
         page = self.page()
         self.blank(page)
         for tool, x in (('rect', 100), ('ellipse', 300), ('text', 500)):
@@ -13119,7 +13119,7 @@ class ImageStudioBrowserTests(PageCase):
         self.assertEqual(order(), [ids[0], ids[1], ids[2]], 'the top layer stays at the top')
 
     def test_an_image_that_is_too_large_to_draw_is_reported_in_the_status_line(self):
-        import pysaiyanweboo as w
+        import pswb as w
         page = self.page()
         self.blank(page)
         def attempt(png, cell):
@@ -13141,7 +13141,7 @@ class ImageStudioBrowserTests(PageCase):
         self.assertEqual(self.data(page, 'error'), '', '4 MP exactly is drawn')
 
     def test_files_of_exactly_32_mib_are_read_and_one_byte_more_is_refused(self):
-        import pysaiyanweboo as w
+        import pswb as w
         limit = 32 * 1024 * 1024
         page = self.page()
         self.blank(page)
@@ -13192,7 +13192,7 @@ class ImageStudioBrowserTests(PageCase):
         self.assertEqual(accepting.evaluate('() => pswbImageStudio.app.history.items.length'), 1)
 
     def test_the_examples_and_text_measuring(self):
-        import pysaiyanweboo as w
+        import pswb as w
         page = self.page()
         self.paint(page, lambda: page.click('[data-is="stampdemo"]'))
         scene = self.scene(page)
@@ -13246,14 +13246,14 @@ class MockAuthBrowserTests(unittest.TestCase):
 
     def test_all_demo_presets_and_actual_http_status_headers(self):
         page = self.page()
-        statuses = dict(zip(self.pysaiyanweboo.AUTH_SCENARIOS, [404,200,401,403,200,200,200,401,200,200,429]))
+        statuses = dict(zip(self.pswb.AUTH_SCENARIOS, [404,200,401,403,200,200,200,401,200,200,429]))
         for scenario, status in statuses.items():
             with self.subTest(scenario=scenario):
                 self.prepare(page, scenario)
                 result = self.run_mock(page)
                 self.assertEqual(result['status'], status)
                 if scenario == 'digestChallengeOnly':
-                    self.assertEqual(result['headers']['www-authenticate'], self.pysaiyanweboo.AUTH_DIGEST_CHALLENGE)
+                    self.assertEqual(result['headers']['www-authenticate'], self.pswb.AUTH_DIGEST_CHALLENGE)
                 if scenario == 'rateLimited':
                     self.assertEqual(result['headers']['retry-after'], '1')
                 if scenario in ('digest', 'hmac'):
@@ -13297,7 +13297,7 @@ class GifOrderPointerBrowserTests(unittest.TestCase):
         import io
         import tempfile
         from PIL import Image, ImageSequence
-        from pysaiyanweboo import gif_maker_document
+        from pswb import gif_maker_document
         near = lambda pixel, rgb, tolerance=40: sum(abs(a - b) for a, b in zip(pixel, rgb)) < tolerance  # noqa: E731
         with tempfile.TemporaryDirectory() as tmp, sync_playwright() as playwright:
             pngs = []
@@ -13381,7 +13381,7 @@ class GifOrderPointerBrowserTests(unittest.TestCase):
                 browser.close()
 
     def test_a_pointer_asset_comes_from_a_preset_svg_image_or_text_and_says_what_is_wrong(self):
-        from pysaiyanweboo import gif_recorder_document
+        from pswb import gif_recorder_document
         origin = self.enterContext(serve_pages({'rec.html': gif_recorder_document()}))
         with sync_playwright() as playwright:
             browser = photo_engine(playwright).launch()
@@ -13439,7 +13439,7 @@ class GifBrowserTests(unittest.TestCase):
     def test_gif_maker_imports_composited_frames_with_their_own_durations(self):
         import io
         from PIL import Image, ImageDraw
-        from pysaiyanweboo import gif_maker_document
+        from pswb import gif_maker_document
 
         source = []
         for color, rect in (("red", (0, 0, 15, 15)), ("green", (4, 4, 7, 7)), ("blue", (8, 8, 11, 11))):
@@ -13512,7 +13512,7 @@ class GifBrowserTests(unittest.TestCase):
         import io
         import tempfile
         from PIL import Image, ImageSequence
-        from pysaiyanweboo import gif_maker_document
+        from pswb import gif_maker_document
         with tempfile.TemporaryDirectory() as tmp, sync_playwright() as playwright:
             pngs = []
             for name, colour in (("red", (198, 40, 40)), ("blue", (21, 101, 192))):
@@ -13559,7 +13559,7 @@ class GifBrowserTests(unittest.TestCase):
     def test_recorder_builds_a_gif_every_decoder_opens(self):
         import io
         from PIL import Image, ImageSequence
-        from pysaiyanweboo import gif_recorder_document
+        from pswb import gif_recorder_document
         near = lambda pixel, rgb, tolerance=24: sum(abs(a - b) for a, b in zip(pixel, rgb)) < tolerance  # noqa: E731
         with sync_playwright() as playwright:
             browser = photo_engine(playwright).launch()
@@ -13585,7 +13585,7 @@ class GifBrowserTests(unittest.TestCase):
                        {'png': b64(second), 'cssWidth': 400, 'caption': '✅ two', 'delay': 400},
                        {'patch': {'png': b64(patch), 'x': 240, 'y': 160}, 'caption': '⏺ patch', 'delay': 100, 'group': 1},
                        {'zoom': box, 'caption': '🔍 #a', 'steps': 4, 'ms': 400, 'hold': 800, 'ok': False}])
-                result = page.evaluate("() => rec.encodeBase64({comment: 'pysaiyanweboo gif.js browser test'})")
+                result = page.evaluate("() => rec.encodeBase64({comment: 'pswb gif.js browser test'})")
                 gif = base64.b64decode(result['gif'])
                 evidence = ROOT / 'build' / 'platform' / 'photo-evidence'                   # platform-matrix.yml uploads it
                 evidence.mkdir(parents=True, exist_ok=True)
@@ -13626,8 +13626,8 @@ class GifBrowserTests(unittest.TestCase):
 # sweep clicks every preset at every width: several presets may pass, a broken one is caught.
 # Invoked explicitly by the browser CI job; missing Playwright/browser is an error.
 
-PAGES = pysaiyanweboo.example_data("flutter-pages")
-LAYOUT_SPEC = pysaiyanweboo.example_data("layout-presets")
+PAGES = pswb.example_data("flutter-pages")
+LAYOUT_SPEC = pswb.example_data("layout-presets")
 # A preset meant to break on phones: tiles wider than the screen.
 BROKEN = {**LAYOUT_SPEC, "presets": LAYOUT_SPEC["presets"] + [{"id": "poster", "label": "Poster",
           "vars": {"--ui-matrix-col": "480px", "--ui-matrix-gap": "8px", "--ui-matrix-pad": "8px"}}]}
@@ -13766,7 +13766,7 @@ class RouteTableBrowserTests(unittest.TestCase):
 
 # ═══ 📥 source panel ══════════════════════════════════════════════════════════════════════════════════════
 #
-# The generic source panel (pysaiyanweboo.source_panel_html + source.js) with the Pokémon spec, offline (file://) and over HTTP: pasted JSON is read with no
+# The generic source panel (pswb.source_panel_html + source.js) with the Pokémon spec, offline (file://) and over HTTP: pasted JSON is read with no
 # request, Fetch asks the spec's one address once (answered here by the browser's own network layer, never the live site), and every failure is a visible
 # message. Invoked explicitly by the browser CI job; missing Playwright/browser is an error.
 

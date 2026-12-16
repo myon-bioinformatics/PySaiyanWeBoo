@@ -23,4 +23,4 @@ jobs:
       # 📚 index.html is the usage guide (🧩 機能一覧 / 🔬 検証ガイド / 🎞 GIF デモ, like every repository); the front (the UI) is ui.html
       guide_page: docs/guide.page.json
       guide_brand: PySaiyanWeBoo
-      build: "python3 -S pysaiyanweboo.py --site ."
+      build: "python3 -S pswb.py --site ."

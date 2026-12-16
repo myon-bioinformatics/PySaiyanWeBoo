@@ -44,7 +44,7 @@ jobs:
           install-deps: "false"
           cache: "true"
       - name: Build example pages in memory and write them for capture
-        run: python3 -S pysaiyanweboo.py --site build/site
+        run: python3 -S pswb.py --site build/site
       - name: Capture desktop and mobile with Chromium
         env:
           PYTHONPATH: ${{ github.workspace }}/.browsertestkit

@@ -38,5 +38,5 @@ override-dependencies = [
 ]
 
 [tool.setuptools]
-py-modules = ["pysaiyanweboo"]
+py-modules = ["pswb"]
 packages = ["pswlib"]

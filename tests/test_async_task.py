@@ -82,8 +82,8 @@ for (const action of ["cancel", "timeout", "error", "messageerror"]) {
 
 def test_python_room_is_makimonos_source_byte_for_byte():
     """🐍 async-task.js = PSWB's workerClient + MAKIMONO's room (pswlib/makimono_pyodide.py); its lifecycle tests live in MAKIMONO."""
-    import pysaiyanweboo
+    import pswb
     from pswlib.makimono_pyodide import python_room_source
-    source = pysaiyanweboo.js_source("async-task.js")
+    source = pswb.js_source("async-task.js")
     assert source.endswith(python_room_source()) and "export function workerClient" in source
     assert source.count("export function pythonRoom") == 1

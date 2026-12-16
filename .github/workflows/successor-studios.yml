@@ -2,7 +2,7 @@ name: Successor studios
 on:
   pull_request:
     paths:
-      - pysaiyanweboo.py
+      - pswb.py
       - tools/flutter_migration_inventory.py
       - docs/flutter-migration-inventory.json
       - tests/test_flutter.py

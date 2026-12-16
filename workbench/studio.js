@@ -1,5 +1,5 @@
 const WorkbenchPixelGrid = (() => {
-/* PSWB pixel-grid: a dot-art grid checked, resized, drawn as SVG and described for a PNG; Base64 length; PNG chunks. pysaiyanweboo.py (pixel_grid_*, base64_length) is the reference; this must agree. */
+/* PSWB pixel-grid: a dot-art grid checked, resized, drawn as SVG and described for a PNG; Base64 length; PNG chunks. pswb.py (pixel_grid_*, base64_length) is the reference; this must agree. */
 const PIXEL_GRID_SCHEMA="ironmate-pixel-grid/1";
 function pixelGridValidate(value){
  const g=JSON.parse(JSON.stringify(value));

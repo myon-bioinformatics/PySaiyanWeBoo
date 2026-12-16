@@ -1,6 +1,6 @@
 from pathlib import Path
 
-import pysaiyanweboo as ui
+import pswb as ui
 
 
 def test_workbench_distribution_matches_provider():

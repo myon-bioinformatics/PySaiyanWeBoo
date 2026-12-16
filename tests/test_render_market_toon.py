@@ -48,7 +48,7 @@ class ToonBoundaryTests(unittest.TestCase):
         codec.loads.assert_not_called()
 
     def test_terminal_selection_mirrors_the_page_with_each_owners_text_form(self):
-        import pysaiyanweboo as ui
+        import pswb as ui
         bare = market.terminal_fence_renderers(width=40)
         self.assertEqual(set(bare), {"mathml", "pswb-blocks"})
         self.assertIs(bare["mathml"], market.mathml_text)
@@ -181,8 +181,8 @@ assert terminal["mathml"](market.formula(spec)) == "(a + b)²"
 assert terminal["mathml"](market.formula({"sqrt": {"row": ["a", "b"]}})) == "√(ab)"
 assert terminal["mathml"](market.formula({"root": [{"sup": ["x", 2]}, 3]})) == "³√(x²)"
 
-assert "pysaiyanweboo" not in sys.modules
-assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
+assert "pswb" not in sys.modules
+assert not (Path(sys.argv[1]) / "pswb.py").exists()
 '''
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "pswlib"
@@ -277,7 +277,7 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
         self.assertIn(".ui-montage-grid{", market.fragment_css(page))
         self.assertNotIn(".ui-montage-grid{", market.fragment_css("<p>x</p>"))
         # Its classes are its own: no PSWB component (the fixed bottom .ui-sheet, the records .ui-board) styles them too.
-        self.assertNotIn(".ui-montage", (ROOT / "pysaiyanweboo.py").read_text(encoding="utf-8"))
+        self.assertNotIn(".ui-montage", (ROOT / "pswb.py").read_text(encoding="utf-8"))
         tag = values["montage"]({"items": [{"tag": "<b>", "math": {"frac": ["x", 2]}}]})
         self.assertIn('<span class="ui-tag">&lt;b&gt;</span>', tag)
         self.assertIn("--ui-montage-cols:3", tag)
@@ -317,7 +317,7 @@ import markdown as md
 import ascii_artist as aa
 import dragowing as dw
 import blueprobe as bp
-import pysaiyanweboo as ui
+import pswb as ui
 from pswlib import mathml as m
 from pswlib import render_market as market
 
@@ -326,7 +326,7 @@ for module, path in ((toon, staged / "toon-format/toon-python/src/toon_format/__
                      (aa, staged / "ascii_artist/ascii_artist.py"),
                      (dw, staged / "DRAgoWing/dragowing.py"),
                      (bp, staged / "BlueProbe/blueprobe.py"),
-                     (ui, root / "pysaiyanweboo.py"),
+                     (ui, root / "pswb.py"),
                      (m, root / "pswlib/mathml.py"),
                      (market, root / "pswlib/render_market.py")):
     assert Path(module.__file__).resolve() == path

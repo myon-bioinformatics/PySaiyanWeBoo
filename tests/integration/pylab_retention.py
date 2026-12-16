@@ -387,7 +387,7 @@ class Probe:
         sys.path.insert(0, str(self.args.repo.resolve()))
         sys.path.insert(0, str(self.args.repo.resolve() / 'tests'))
         from support import PYLAB_LAB, PYLAB_RENDERER, PYLAB_RENDERER_OPTIONS, PYLAB_RUNTIME
-        import pysaiyanweboo as ui
+        import pswb as ui
         website = self.output / 'fixture'
         website.mkdir(exist_ok=True)
         document = ui.component_document('pylab', sources='python.json', module='lab', pyodide=PYLAB_RUNTIME,

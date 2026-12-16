@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-import pysaiyanweboo as ui
+import pswb as ui
 from pswlib import render_market as market
 from pswlib import mathml as m
 from pswlib.mathml import mathml_fence_html
@@ -42,7 +42,7 @@ class RenderMarketTests(unittest.TestCase):
         self.assertEqual(Path(market.__file__).resolve(), root / 'pswlib/render_market.py')
         config = tomllib.loads((root / 'pyproject.toml').read_text(encoding='utf-8'))
         self.assertEqual(config['tool']['setuptools']['packages'], ['pswlib'])
-        self.assertEqual(config['tool']['setuptools']['py-modules'], ['pysaiyanweboo'])
+        self.assertEqual(config['tool']['setuptools']['py-modules'], ['pswb'])
         self.assertEqual(config['project']['dependencies'], [])
         for retired in ('render_market.py', 'rich_markdown.py', 'examples'):
             self.assertFalse((root / retired).exists(), retired)

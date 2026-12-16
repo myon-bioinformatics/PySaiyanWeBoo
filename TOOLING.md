@@ -256,7 +256,7 @@ MAKIMONO owns verified browser-library builds and entry module generation. PSWB 
 Regenerate checked-in `workbench/` assets directly from the canonical `workbench_static_assets()` API (from the repository root):
 
 ```sh
-python -S -c 'from pathlib import Path; from pysaiyanweboo import workbench_static_assets; [Path("workbench", name).write_bytes(data) for name, data in workbench_static_assets().items()]'
+python -S -c 'from pathlib import Path; from pswb import workbench_static_assets; [Path("workbench", name).write_bytes(data) for name, data in workbench_static_assets().items()]'
 ```
 
 The existing `tests/test_workbench_distribution.py` checks the exact emitted bytes; no separate generator entry point is needed.
