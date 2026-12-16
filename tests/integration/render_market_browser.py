@@ -1056,8 +1056,11 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
         evidence.write_text(json.dumps(cases, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-class RenderMarketPreviewBrowserTests(unittest.TestCase):
     def test_two_layouts_touch_keyboard_and_spell_round_trip(self):
+        evidence = Path("build/platform/interactive-preview-evidence.json")
+        evidence.parent.mkdir(parents=True, exist_ok=True)
+        evidence.unlink(missing_ok=True)
+        cases = []
         md = _markdown()
         staged = Path(os.environ["RENDER_MARKET_SOURCE_ROOT"])
         sys.path.insert(0, str(staged / "toon-format/toon-python/src"))
@@ -1118,7 +1121,15 @@ class RenderMarketPreviewBrowserTests(unittest.TestCase):
                                 receipt = layout_checkpoint(page, ["#market-preview-1", "#market-preview-2"], duration_ms=100, targets=[])
                                 self.assertTrue(receipt["ok"], receipt)
                                 self.assertFalse(errors, errors)
+                                cases.append(dict(theme=theme, width=width, touch=width == 320,
+                                                  layouts=["handheld", "standard"], layout=receipt,
+                                                  independent=True, keyboard=True, slider=True,
+                                                  choice=True, seed=True, restored=True,
+                                                  corrupt_rejected=True, page_errors=errors))
+                                page.screenshot(path=str(evidence.with_name(
+                                    f"interactive-preview-{theme}-{width}.png")), full_page=True)
                             finally:
                                 page.close()
             finally:
                 browser.close()
+        evidence.write_text(json.dumps(cases, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
