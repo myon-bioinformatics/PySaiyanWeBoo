@@ -866,7 +866,8 @@ def test_parts_document_shows_every_theme_in_its_own_frame():
 
 def test_copied_artifact_renders_without_node_or_vendor(tmp_path):
     shutil.copyfile(ROOT / 'pysaiyanweboo.py', tmp_path / 'pysaiyanweboo.py')
-    code = "import pysaiyanweboo as u\nu.shutil.which = lambda *a: None\nassert 'hello' in u.render_document('hello')\n"
+    code = ("import pysaiyanweboo as u\nu.shutil.which = lambda *a: None\nassert 'hello' in u.render_document('hello')\n"
+            "assert 'hello' in u.page_fragment([{'type': 'text', 'text': 'hello'}])\n")
     done = subprocess.run([sys.executable, '-I', '-S', '-c',
                            'import sys; sys.path.insert(0, ' + repr(str(tmp_path)) + ');' + code],
                           cwd=tmp_path, capture_output=True, text=True, timeout=20)
@@ -927,6 +928,7 @@ def test_vendor_lock_lists_expected_sources():
         ("myon-bioinformatics/markdown", "fixtures/contracts/slide-split.json", "tests/fixtures/formatlab-slide-split.json"),  # ✂ the shared slide-split contract
         ("myon-bioinformatics/Ironmate", "ironlib/html_structure.py", "pswlib/html.py"),   # 🏷 HTML structure is Ironmate's (shipped in the wheel; same LICENSE text as ours)
         ("myon-bioinformatics/Ironmate", "ironlib/mathml.py", "pswlib/mathml.py"),         # ∑ MathML structure is Ironmate's (shipped in the wheel)
+        ("myon-bioinformatics/Ironmate", "ironlib/json_structure.py", "pswlib/json_structure.py"),
         ("myon-bioinformatics/Ironmate", "ironlib/xml_structure.py", "pswlib/xml_structure.py"),  # 🧾 bounded XML parsing is Ironmate's (JUnit reader)
         ("myon-bioinformatics/Ironmate", "ironlib/page_ooxml.py", "pswlib/page_ooxml.py"),  # canonical OOXML writing
     }

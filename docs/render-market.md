@@ -15,6 +15,13 @@ an illustration of roles, not a measured dependency graph.
 | `toon` | markdown / official `toon_format` / selected providers | Markdown owns the bounded single-name record and dispatch; the codec decodes; providers validate their own values |
 | Ordinary Markdown | markdown | prose, headings, lists, tables, existing syntax |
 
+For `pswb-blocks`, both HTML and terminal rendering accept up to 256 KiB of
+UTF-8 text. Each call decodes the input once with Ironmate's `parse_json` and
+checks the blocks with PSWB's `page_fragment`. The wheel and sdist include the
+pinned parser. If copying files by hand, include `pswlib/json_structure.py`
+for these fences. Rendering a page directly from Python blocks still works
+with `pysaiyanweboo.py` alone.
+
 `pswlib/render_market.py` is the reusable, optional PSWB composition module. It accepts
 canonical provider modules explicitly; no provider is imported or discovered by
 RenderMarket. `fence_renderers()` supplies PSWB blocks and adds only the

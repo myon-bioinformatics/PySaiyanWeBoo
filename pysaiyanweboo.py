@@ -3045,8 +3045,10 @@ def page_fragment(blocks: list) -> str:
                    for block in _blocks(blocks, 0))
 
 
-def page_fence_html(source: str) -> str:
-    """Strict JSON list of existing static page blocks for Markdown delegation."""
+def _page_fence_blocks(source: str) -> list:
+    """Apply the page fence's text budget before Ironmate decodes the JSON."""
+    from pswlib.json_structure import parse_json
+
     if not isinstance(source, str):
         raise ValueError("page fence must be JSON text")
     try:
@@ -3055,35 +3057,18 @@ def page_fence_html(source: str) -> str:
     except UnicodeError as exc:
         raise ValueError("page fence must be UTF-8") from exc
 
-    def pairs(items):
-        result = {}
-        for key, value in items:
-            if key in result:
-                raise ValueError(f"duplicate page JSON key: {key}")
-            result[key] = value
-        return result
+    return parse_json(source)
 
-    def invalid_number(value):
-        raise ValueError(f"invalid page number: {value}")
 
-    def finite_float(text):
-        value = float(text)
-        if not math.isfinite(value):
-            invalid_number(text)
-        return value
-
-    try:
-        blocks = json.loads(source, object_pairs_hook=pairs, parse_constant=invalid_number,
-                            parse_float=finite_float)
-    except (RecursionError, json.JSONDecodeError) as exc:
-        raise ValueError("invalid page JSON") from exc
-    return page_fragment(blocks)
+def page_fence_html(source: str) -> str:
+    """Strict JSON list of existing static page blocks for Markdown delegation."""
+    return page_fragment(_page_fence_blocks(source))
 
 
 def page_fence_text(source: str, *, width: int = 80) -> str:
     """🖥️ The same ``pswb-blocks`` fence as plain terminal text (no color, no script).
 
-    The fence is checked by page_fence_html first, so the same blocks, fields and
+    Both targets pass the decoded blocks to page_fragment, so the same fields and
     limits are accepted. Headings are underlined, cards and sections are boxes,
     tables are ruled, links show their address, progress is a ▕██░░▏ bar and
     disclosure, tabs and revisions are all shown open. Not a second page engine.
@@ -3091,8 +3076,8 @@ def page_fence_text(source: str, *, width: int = 80) -> str:
     import unicodedata
     if type(width) is not int or width < 24:
         raise ValueError("page text width must be an integer >= 24")
-    page_fence_html(source)
-    blocks = json.loads(source)
+    blocks = _page_fence_blocks(source)
+    page_fragment(blocks)
 
     def cells(text):
         return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in text)

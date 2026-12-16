@@ -19,7 +19,7 @@ AUDIT_PIN = (
     "cccclib/distribution.py", "d6288f9fe880a3ab9a43fd3d8fec563f91fd86a1",
 )
 LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market.py", "pswlib/mathml.py", "pswlib/tonejs.py", "pswlib/html.py", "pswlib/browser.py", "pswlib/sensory_face.py",
-                 "pswlib/cacherecycle.py", "pswlib/rgba.py", "pswlib/xml_structure.py", "pswlib/page_ooxml.py", "pswlib/makimono_pyodide.py")   # 🐍 MAKIMONO's Pyodide room, vendored: async-task.js's pythonRoom
+                 "pswlib/cacherecycle.py", "pswlib/rgba.py", "pswlib/json_structure.py", "pswlib/xml_structure.py", "pswlib/page_ooxml.py", "pswlib/makimono_pyodide.py")   # 🐍 MAKIMONO's Pyodide room, vendored: async-task.js's pythonRoom
 FORBIDDEN = (
     "tests/*", "docs/*", "examples/*", "reports/*", "build/*",
     "scripts/*", "tools/*", "vendor/*", "contract/*", "workbench/*",
@@ -196,6 +196,8 @@ assert '<h1>確認 &lt;fixture&gt;</h1>' in body
 assert '<h3 id="native">Native</h3>' in body and '<h3 id="toon">TOON</h3>' in body
 assert '<td>配布検査</td><td>&lt;fixture&gt;</td>' in body
 assert ui.page_fence_html(blocks) in body and 'class="ui-stat-value"' in body
+assert "検証済み" in ui.page_fence_text(blocks)
+assert Path(sys.modules["pswlib.json_structure"].__file__).resolve() == base / "pswlib/json_structure.py"
 assert '<details>\n<summary>説明</summary>' in body
 assert body.count('<p>Caption &lt;source&gt; &amp; value</p>') == 3
 assert 'markdown="1"' not in body
