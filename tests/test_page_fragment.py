@@ -1,7 +1,9 @@
 """Static Markdown blocks share the existing PSWB component/page implementation."""
-import json
-import unittest
+import json, unittest
+from unittest.mock import patch
+
 import pysaiyanweboo as ui
+from pswlib import json_structure
 
 
 class PageFragmentTests(unittest.TestCase):
@@ -208,16 +210,33 @@ console.log(JSON.stringify(actual));
                 with self.subTest(dynamic=dynamic, block=block), self.assertRaisesRegex(ValueError, "static"):
                     ui.page_fragment([block])
 
+    def test_both_fences_use_one_ironmate_decode_at_the_utf8_limit(self):
+        blocks = [{"type": "text", "text": "日本語🍠"}]
+        source = json.dumps(blocks, ensure_ascii=False)
+        source += " " * (256 * 1024 - len(source.encode("utf-8")))
+        for render, expected in ((ui.page_fence_html, ui.page_fragment(blocks)),
+                                 (ui.page_fence_text, "日本語🍠\n")):
+            with self.subTest(render=render.__name__), \
+                 patch.object(json_structure, "parse_json", wraps=json_structure.parse_json) as parse, \
+                 patch.object(ui, "json", wraps=json) as local:
+                self.assertEqual(render(source), expected)
+                parse.assert_called_once_with(source)
+                local.loads.assert_not_called()
+                with self.assertRaisesRegex(ValueError, "256 KiB"):
+                    render(source + " ")
+
     def test_malformed_inputs_are_not_raw_html(self):
-        for source in ("{}", "null", '[{"type":"raw_html","text":"<script>"}]',
+        for source in (b"[]", "{", "{}", "null", '[{"type":"raw_html","text":"<script>"}]',
+                       '[{"type":"text","text":"\ud800"}]', r'[{"type":"text","text":"\ud800"}]',
                        '[{"type":"text","type":"output","text":"x"}]',
                        '[{"type":"stats","items":[["bad",NaN]]}]',
                        '[{"type":"stats","items":[["bad",1e999]]}]',
                        '[{"type":"progress","id":"x","label":"x","value":9,"maximum":3}]',
                        '[{"type":"details","summary":"x","open":"yes"}]',
                        " " * (256 * 1024 + 1)):
-            with self.subTest(source=source[:120]), self.assertRaises(ValueError):
-                ui.page_fence_html(source)
+            for render in (ui.page_fence_html, ui.page_fence_text):
+                with self.subTest(render=render.__name__, source=source[:120]), self.assertRaises(ValueError):
+                    render(source)
         self.assertIn("&lt;script&gt;", ui.page_fence_html('[{"type":"text","text":"<script>"}]'))
 
     def test_indeterminate_ring_and_zero(self):
@@ -354,7 +373,7 @@ console.log(JSON.stringify(actual));
 
 
 class PageTextTests(unittest.TestCase):
-    """🖥️ The same pswb-blocks fence as terminal text, checked by page_fence_html first."""
+    """🖥️ The same pswb-blocks fence as terminal text, checked by page_fragment first."""
 
     def test_static_blocks_read_as_plain_text(self):
         blocks = [
