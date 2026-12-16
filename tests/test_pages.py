@@ -11805,7 +11805,7 @@ def test_tool_screen_patterns_compose_existing_parts_without_motion():
     kanban = ui.kanban_html(ex["kanban"]["columns"])
     assert 'data-ui-tool-screen="kanban"' in kanban and 'data-status="doing"' in kanban and "A社LP" in kanban
     gantt = ui.gantt_html(ex["gantt"]["rows"], start=ex["gantt"]["start"], end=ex["gantt"]["end"], ticks=ex["gantt"]["ticks"])
-    assert 'data-ui-tool-screen="gantt"' in gantt and "ui-gantt-bar" in gantt and "left:" in gantt
+    assert 'data-ui-tool-screen="gantt"' in gantt and "ui-gantt-bar" in gantt and "grid-column:" in gantt
     cal = ui.calendar_month_html(ex["calendar"]["year"], ex["calendar"]["month"], ex["calendar"]["events"])
     assert 'data-ui-tool-screen="calendar"' in cal and "datetime=\"2026-12-16\"" in cal
     timeline = ui.activity_timeline_html(ex["timeline"]["entries"])
@@ -11878,20 +11878,28 @@ def test_tool_screen_kanban_composition_has_no_document_global_status_ids():
 
 
 def test_gantt_bars_use_inclusive_days_and_stay_inside_the_track():
-    """gantt_html: start/end are inclusive calendar days; same-day and last-day bars stay within 100%."""
+    """gantt_html: start/end are inclusive calendar days; same-day and last-day bars terminate at the correct grid lines."""
     import re
     html = ui.gantt_html([
         {"id": "first", "title": "初日", "start": "2026-12-01", "end": "2026-12-01"},
         {"id": "last", "title": "最終日", "start": "2026-12-31", "end": "2026-12-31"},
         {"id": "span", "title": "全期間", "start": "2026-12-01", "end": "2026-12-31"},
     ], start="2026-12-01", end="2026-12-31")
-    bars = re.findall(r'style="left:([^;]+)%;width:([^"]+)%"', html)
-    assert bars == [("0", "3.226"), ("96.77", "3.226"), ("0", "100")]
-    for left, width in ((float(a), float(b)) for a, b in bars):
-        assert 0 <= left < 100 and width > 0 and left + width <= 100.01
+    assert '--ui-gantt-days:31' in html
+    assert re.findall(r'grid-column:(\d+)/(\d+)', html) == [("1", "2"), ("31", "32"), ("1", "32")]
+    assert "left:" not in html and "width:" not in html
     one = ui.gantt_html([{"id": "d", "title": "一日", "start": "2026-06-15", "end": "2026-06-15"}],
                         start="2026-06-15", end="2026-06-15")
-    assert 'left:0%;width:100%' in one
+    assert '--ui-gantt-days:1' in one and 'grid-column:1/2' in one
+    # 160 days: the previous four-significant-digit percentages summed to 100.01%.
+    long = ui.gantt_html([{"id": "edge", "title": "終端", "start": "2026-02-19", "end": "2026-06-09"}],
+                         start="2026-01-01", end="2026-06-09")
+    assert '--ui-gantt-days:160' in long and 'grid-column:50/161' in long
+    leap = ui.gantt_html([{"id": "edge", "title": "閏年", "start": "2028-12-31", "end": "2028-12-31"}],
+                         start="2028-01-01", end="2028-12-31")
+    assert '--ui-gantt-days:366' in leap and 'grid-column:366/367' in leap
+    sheet = ui.css_source("tool-screens.css")
+    assert "repeat(var(--ui-gantt-days),minmax(0,1fr))" in sheet
     with pytest.raises(ValueError, match="inclusive"):
         ui.gantt_html([{"id": "x", "title": "x", "start": "2026-01-01", "end": "2027-01-02"}],
                       start="2026-01-01", end="2027-01-02")
