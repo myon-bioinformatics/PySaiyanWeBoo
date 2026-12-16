@@ -446,6 +446,13 @@ for theme in ("modern", "github-like"):
     assert all(node.attributes.get("display") == "block" for node in tree.css("main math"))
     assert not tree.css("script") and not tree.css("main pre")
 
+    folded_source = md.details("数式の詳細", handwritten[0])
+    folded = bp.HtmlTree(market.render_document(folded_source, **options))
+    assert len(folded.css("main details math mfrac")) == 1
+    assert not folded.css("main details pre")
+    terminal = market.render_terminal(folded_source, markdown=md, toon=toon, color=False)
+    assert "数式の詳細" in terminal and "x" in terminal and "2" in terminal and "frac[2]" not in terminal
+
     # Without explicit injection the existing Markdown owner shows code.
     fallback = market.render_document(source, markdown=md, theme=theme)
     tree = bp.HtmlTree(fallback)
