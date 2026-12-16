@@ -24534,7 +24534,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
   const rows=[row(name?'#'+name:'#',title,'📍'),...all.map(([at,h])=>{const li=row(at===h?'#'+h.id:name?'#'+name:'#',h.textContent.trim().slice(0,40)),a=li.querySelector('a');
     li.dataset.level=h.tagName[1];a.setAttribute('translate','no');   // a section reads as its heading does, not as a catalogue word it happens to spell
     if(at===h)a.dataset.head=h.id;
-    else{a.dataset.frameHead=h.id;li.querySelector('.ui-world-star').hidden=true;
+    else{a.dataset.frameHead=h.id;li.querySelector('.ui-world-star').remove();
      a.addEventListener('click',e=>{e.preventDefault();at.contentDocument?.getElementById(h.id)?.scrollIntoView({block:'start',behavior:'instant'})})}
     return li})];
   for(const li of rows)li.dataset.here='';spots.prepend(...rows);rows[0].querySelector('a').setAttribute('aria-current','page')},
@@ -24550,7 +24550,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
  // Let callers detect the explicit favorite removal event.
  el.dataset.favRemove='';
  const notifyRemoval=href=>document.dispatchEvent(new CustomEvent('ui-chrome-fav-remove',{detail:{id:el.id,href}}));
- const words=a=>a.lastChild.textContent,show=()=>{for(const a of spots.querySelectorAll('a')){const on=fav.some(f=>f.href===key(a)),b=a.parentElement.querySelector('.ui-world-star');b.setAttribute('aria-pressed',String(on));b.textContent=on?'★':'☆'}
+ const words=a=>a.lastChild.textContent,show=()=>{for(const a of spots.querySelectorAll('a')){const on=fav.some(f=>f.href===key(a)),b=a.parentElement.querySelector('.ui-world-star');if(b){b.setAttribute('aria-pressed',String(on));b.textContent=on?'★':'☆'}}
   const pin=el.querySelector('[data-pin-page]'),at=spots.querySelector('li[data-here] a');   // 📌 in ⋯ is the ☆ of the page that shows
   if(pin)pin.setAttribute('aria-pressed',String(!!at&&fav.some(f=>f.href===key(at))));
   favs.replaceChildren(...fav.slice(-32).map(f=>{const li=row(f.href,f.label.slice(0,80),f.href===here?'📍':''),b=li.querySelector('button');b.setAttribute('aria-pressed','true');b.textContent='★';return li}));say(el)};

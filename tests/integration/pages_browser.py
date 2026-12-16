@@ -6617,7 +6617,7 @@ class ChromeBrowserTests(unittest.TestCase):
                     texts = [t.replace('\n', '') for t in rows.locator('a').all_inner_texts()]
                     self.assertEqual(texts[-2:], ['枠の一', '枠の二'])                             # its headings with an id, after the page's own
                     self.assertLess(texts.index('つくる'), texts.index('枠の一'))
-                    self.assertTrue(rows.locator('li', has_text='枠の二').locator('.ui-world-star').is_hidden())   # no ☆: a preview comes and goes
+                    self.assertEqual(rows.locator('li', has_text='枠の二').locator('.ui-world-star').count(), 0)   # no ☆: a preview comes and goes
                     rows.locator('a', has_text='枠の二').click()
                     self.assertFalse(page.evaluate("document.querySelector('.ui-chrome [data-menu=spots]').open"))
                     page.wait_for_function("""() => { const f = document.querySelector('main iframe'), h = f.contentDocument.getElementById('frame-two');
