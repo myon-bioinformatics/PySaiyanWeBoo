@@ -11369,6 +11369,12 @@ _CHROME_WORDS = {
     "doors": ("出典・参考リンク", "Sources and references", "Sources et références", "Fuentes y referencias", "Fontes e referências", "المصادر والمراجع", "出处与参考", "Источники и ссылки", "Sumber dan rujukan", "Quellen und Verweise", "Vyanzo na marejeo"),
     "share": ("共有", "Share", "Partager", "Compartir", "Compartilhar", "مشاركة", "分享", "Поделиться", "Bagikan", "Teilen", "Shiriki"),
     "share-quote": ("引用文をコピー", "Copy quote", "Copier la citation", "Copiar cita", "Copiar citação", "نسخ الاقتباس", "复制引用", "Копировать цитату", "Salin kutipan", "Zitat kopieren", "Nakili nukuu"),
+    "clip": ("クリップボード", "Clipboard", "Presse-papiers", "Portapapeles", "Área de transferência", "الحافظة", "剪贴板", "Буфер обмена", "Papan klip", "Zwischenablage", "Ubao wa kunakili"),
+    "pin": ("このページをピン留め", "Pin this page", "Épingler cette page", "Fijar esta página", "Fixar esta página", "تثبيت هذه الصفحة", "固定此页", "Закрепить эту страницу", "Sematkan halaman ini", "Diese Seite anheften", "Bandika ukurasa huu"),
+    "print": ("印刷", "Print", "Imprimer", "Imprimir", "Imprimir", "طباعة", "打印", "Печать", "Cetak", "Drucken", "Chapisha"),
+    "fullscreen": ("全画面", "Full screen", "Plein écran", "Pantalla completa", "Tela cheia", "ملء الشاشة", "全屏", "Во весь экран", "Layar penuh", "Vollbild", "Skrini nzima"),
+    "share-native": ("端末の共有メニュー", "Share from this device", "Partager depuis cet appareil", "Compartir desde este dispositivo", "Compartilhar deste dispositivo", "المشاركة من هذا الجهاز", "用本设备分享", "Поделиться с устройства", "Bagikan dari perangkat ini", "Von diesem Gerät teilen", "Shiriki kutoka kifaa hiki"),
+    "share-link": ("アドレスをコピー", "Copy the address", "Copier l'adresse", "Copiar la dirección", "Copiar o endereço", "نسخ العنوان", "复制地址", "Копировать адрес", "Salin alamat", "Adresse kopieren", "Nakili anwani"),
     "share-x": ("X で共有", "Share on X", "Partager sur X", "Compartir en X", "Compartilhar no X", "مشاركة على X", "分享到 X", "Поделиться в X", "Bagikan di X", "Auf X teilen", "Shiriki kwenye X"),
 }
 def board_clock(now: float, offset_minutes: int) -> dict[str, Any]:
@@ -11810,13 +11816,15 @@ def _chrome_open_html(spell: Any, own_json: bool, rows: list[dict[str, Any]]) ->
 
 
 def _chrome_clip_html() -> str:
-    """📋 What is copied, at the foot of 💾 (below the files): the page's own copies move here, the way 📂 💾 take its files. A ``<textarea>`` or
+    """📋 The side's clipboard, on every page: the page's own copies move here, the way 📂 💾 take its files. A ``<textarea>`` or
     ``<pre>`` marked ``data-chrome-copy="label"`` gives a row that copies its text (the field stays where it is; one also marked ``data-chrome-share`` is listed in
-    📤 instead, above the page's quote, as a map's point and its addresses are); a link so marked gives
+    ⋯ instead, above the page's quote, as a map's point and its addresses are); a link so marked gives
     🔗 (open it, as the page did) with 📋 (copy its address) and leaves the page; a button so marked (the page copies something it
     works out, as a map's point link) leaves the page and its row presses it. ``data-chrome-twin`` puts out of sight a page control that
     a row here already does (a "copy the address" button beside its link). Below the rows, 🕘 every text this page copied (ui.js's
-    ``copyText`` says ``pswb-copied``), newest first, under ``session_clip_save``'s rules: press one to copy it again, 🧹 forgets them.
+    ``copyText`` says ``pswb-copied``) and every text typed into its fields (a ``change`` of a textarea or a text, search, URL or
+    number input; never a password, a field marked ``autocomplete="off"``, a one-time code, a card or ``data-chrome-private``),
+    newest first, under ``session_clip_save``'s rules: press one to copy it again, 🧹 forgets them.
     Kept in this browser (keeper): a reload or another page of the site keeps it, 🧹 lets it go; nothing is sent."""
     return ('<ol class="ui-world-rows" data-clip-held></ol>'
             f'<button type="button" data-clip-clear hidden {_chrome_said("clip-clear")}>🧹</button><output data-clip-said aria-live="polite"></output>')
@@ -12070,8 +12078,10 @@ def _chrome_artifact_spell(spec: dict[str, Any], mode: str, *, root: bool = Fals
 def chrome_html(spec: Any = None) -> str:
     """🧰 The chrome as one ``<div>`` (the page's own ``<header>`` stays the page's): the board, then 🔗 (where the site leads: a link
     emoji of the page, such as 🐙, is a row of it), the page's other header emoji, ⭐, ⚙️ and 🏠 (a menu when ``home`` lists more than
-    the top); the side holds ☰, the page's side emoji, 📂, 💾, 📤, 🚪 (``doors``: the papers and OSS the page cites) and ⋯. 💾 is the page's files, then 📋 (its copies and 🕘 what was
-    copied); 📤 shares the page on every page (a quote to copy, a post on X). Every page built with the chrome gets the side as this
+    the top); the side holds ☰ (the places, then the view's contents: its h2 to h4), the page's side emoji, 📂, 💾, 📋, 🚪 (``doors``:
+    the papers and OSS the page cites), ❓, 💡 and ⋯. 💾 is the page's files; 📋 its copies and 🕘 what was copied or typed; ⋯ what this
+    screen does on every page: 🔝 🔚 ↔️, 📌 pin it (⭐), 🖨️ print, ⛶ full screen, 📲 the device's own share, then its address, a quote to
+    copy and a post on X, then the page's own rows. Every page built with the chrome gets the side as this
     module writes it, so a site that rebuilds with PySaiyanWeBoo main follows it. Menus share a native ``<details name>`` group for this chrome ID.
     ``component_parts("chrome", spec)`` gives it with chrome.css and
     chrome.js (``bindChrome()``); ``add_part(page, parts, at="top", scope=".ui-chrome")`` puts it on a built page.
@@ -12084,6 +12094,10 @@ def chrome_html(spec: Any = None) -> str:
                    f'<button type="button" class="ui-world-star" aria-pressed="false" {_chrome_said("star")}>☆</button></li>' for p in chrome["places"])
     move = "".join(f'<button type="button" data-scroll="{to}" {_chrome_said(word)}>{glyph}</button>' for to, word, glyph in (("top", "up", "🔝"), ("bottom", "down", "🔚")))
     move += f'<button type="button" data-scroll-region hidden {_chrome_said("scroll-region")}>↔️</button>'
+    move += (f'<button type="button" data-pin-page aria-pressed="false" {_chrome_said("pin")}>📌</button>'
+             f'<button type="button" data-print {_chrome_said("print")}>🖨️</button>'
+             f'<button type="button" data-fullscreen hidden {_chrome_said("fullscreen")}>⛶</button>'
+             f'<button type="button" data-share-native hidden {_chrome_said("share-native")}>📲</button>')
     marks = {"modern": "⬛", "github-like": "⬜", **{name: "⬛" if _luminance(tokens["--ui-bg"]) < 0.18 else "⬜" for name, tokens in theme_palettes().items()}}
     settings = ((f'<button type="button" class="ui-world-pause" aria-pressed="false" data-pause="⏯️" data-resume="▶️" {_chrome_said("pause")}>⏯️</button>' if board else "") +
                 f'<label class="ui-world-lang">🌐 <select data-lang {_chrome_said("language")}>' +
@@ -12096,7 +12110,8 @@ def chrome_html(spec: Any = None) -> str:
     available = set(chrome["page_formats"]).union(*(view.get("page_formats", []) for view in chrome["views"].values()))
     def format_attr(formats):
         return f' data-page-formats="{",".join(formats)}"'
-    share_panel = ('<ul class="ui-world-rows">'
+    share_panel = ('<ul class="ui-world-rows" data-share-rows>'
+                   f'<li><button type="button" data-share-link data-t="share-link">{_CHROME_WORDS["share-link"][0]}</button></li>'
                    f'<li><button type="button" data-share-quote data-t="share-quote">{_CHROME_WORDS["share-quote"][0]}</button></li>'
                    f'<li><a href="https://x.com/intent/tweet" target="_blank" rel="noopener noreferrer" data-share-x data-t="share-x">{_CHROME_WORDS["share-x"][0]}</a></li>'
                    '</ul><p class="ui-world-empty" data-share-said aria-live="polite"></p>')
@@ -12125,13 +12140,12 @@ def chrome_html(spec: Any = None) -> str:
     side = (_chrome_menu(chrome["id"], "spots", "☰", _chrome_said("places"), f'<ul class="ui-world-rows ui-world-spots">{rows}</ul>', hidden=not rows) +
             "".join(_chrome_tool(e, t, chrome["id"]) for e, t in tools.items() if t["slot"] == "side" and not (e == "💾" and "links" in t)) +
             _chrome_menu(chrome["id"], "open", "📂", _chrome_said("open"), _chrome_open_html(chrome["spell"] if "json" in available else None, any(r.get("key") == "json" for r in saves), chrome["open"]) + _chrome_artifact_spell(chrome, "cast", root=True), hidden=True) +
-            _chrome_menu(chrome["id"], "save", "💾", _chrome_said("save"), _chrome_save_html(saves, chrome["spell"], available) + _chrome_artifact_spell(chrome, "write", root=True)
-                         + _chrome_clip_html(), hidden=True) +
-            _chrome_menu(chrome["id"], "share", "📤", _chrome_said("share"), share_panel, hidden=True) +
+            _chrome_menu(chrome["id"], "save", "💾", _chrome_said("save"), _chrome_save_html(saves, chrome["spell"], available) + _chrome_artifact_spell(chrome, "write", root=True), hidden=True) +
+            _chrome_menu(chrome["id"], "clip", "📋", _chrome_said("clip"), _chrome_clip_html(), hidden=True) +
             (_chrome_menu(chrome["id"], "door", "🚪", _chrome_said("doors"), _chrome_rows_html(chrome["doors"])) if chrome["doors"] else "") +
             _chrome_menu(chrome["id"], "help", "❓", _chrome_said("help"), "", hidden=True) +
             _chrome_menu(chrome["id"], "hint", "💡", _chrome_said("hint"), "", hidden=True) +
-            _chrome_menu(chrome["id"], "more", "⋯", _chrome_said("screen"), move + _chrome_rows_html(chrome["screen"]), hidden=True))
+            _chrome_menu(chrome["id"], "more", "⋯", _chrome_said("screen"), move + share_panel + _chrome_rows_html(chrome["screen"]), hidden=True))
     shown = ""
     if board:
         def item(e: dict[str, Any], hidden: bool) -> str:           # the line twice, the second copy hidden: the loop has no seam
@@ -23392,8 +23406,9 @@ _CSS["chrome.css"] = (
     ":where(.ui-chrome) .ui-world-panel{position:absolute;top:8px;right:72px;width:min(320px,calc(100% - 88px));max-height:calc(100% - 16px);overflow:auto;box-sizing:border-box;padding:16px;border:1px solid var(--ui-border);background:var(--ui-panel);color:var(--ui-fg);border-radius:var(--ui-radius);box-shadow:0 8px 24px rgb(0 0 0 / .25)}"
     ":where(.ui-chrome) .ui-world-panel h3{margin:0 0 8px}:where(.ui-chrome) .ui-world-panel button{min-height:40px}:where(.ui-chrome) .ui-world-rows{list-style:none;margin:0;padding:0}"
     ":where(.ui-chrome) .ui-world-rows a{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 8px;color:inherit;text-decoration:none;border-radius:var(--ui-radius)}"
-    ":where(.ui-chrome) [data-share-quote]{width:100%;padding:0 8px;border:0;border-radius:var(--ui-radius);background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}"
-    ":where(.ui-chrome) [data-share-quote]:is(:hover,:focus-visible){background:var(--ui-bg)}"
+    ":where(.ui-chrome) .ui-world-spots li[data-level='3']>a{padding-inline-start:16px}:where(.ui-chrome) .ui-world-spots li[data-level='4']>a{padding-inline-start:32px}"
+    ":where(.ui-chrome) :is([data-share-quote],[data-share-link]){width:100%;padding:0 8px;border:0;border-radius:var(--ui-radius);background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}"
+    ":where(.ui-chrome) :is([data-share-quote],[data-share-link]):is(:hover,:focus-visible){background:var(--ui-bg)}"
     ":where(.ui-chrome) .ui-chrome-load{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 8px;cursor:pointer;border-radius:var(--ui-radius)}"
     ":where(.ui-chrome) .ui-chrome-load:hover,:where(.ui-chrome) .ui-chrome-load:focus-within{background:var(--ui-bg)}:where(.ui-chrome) [data-save-said],:where(.ui-chrome) [data-open-said],:where(.ui-chrome) [data-clip-said]{display:block}"
     ":where(.ui-chrome) [data-clip-held] a{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:40px}"
@@ -23699,18 +23714,22 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
  // 🧰 What the rows stand in for hides once this runs (data-replaces). A view of a screen (a panel, a framed app) brings its own rows:
  // in ⚙️ and ⋯ while it shows, its keys go to it, and what they replace hides there. The screen says which (ui-chrome-view: {name, root}).
  // A part of PySaiyanWeBoo's found in the view (💻 ⇄ 📱) brings its row on its own (data-chrome-auto), and a framed view takes 🎨 too.
- // 📋 🕘 What was copied (pswb-copied), newest first, as Python's session_clip_save keeps it; kept in this browser (keeper),
- // so a reload or another page of the site keeps it, and 🧹 lets it go.
+ // 📋 🕘 What was copied (pswb-copied) or typed into the page's fields, newest first, as Python's session_clip_save keeps it;
+ // kept in this browser (keeper), so a reload or another page of the site keeps it, and 🧹 lets it go.
  const COPIES='textarea[data-chrome-copy],pre[data-chrome-copy],a[data-chrome-copy],button[data-chrome-copy]',
-  clipMenu=el.querySelector('[data-menu="save"]'),heldList=clipMenu?.querySelector('[data-clip-held]'),clipSaid=t=>{const o=clipMenu?.querySelector('[data-clip-said]');if(o)o.textContent=t};
+  clipMenu=el.querySelector('[data-menu="clip"]'),heldList=clipMenu?.querySelector('[data-clip-held]'),clipSaid=t=>{const o=clipMenu?.querySelector('[data-clip-said]');if(o)o.textContent=t};
  const[heldRead,heldWrite]=keeper('pswb-clip');
  let held=(()=>{try{const v=JSON.parse(heldRead());return Array.isArray(v)?v.filter(t=>typeof t==='string'&&t&&t.length<=SESSION_CLIP_MAX_CHARS).slice(0,SESSION_CLIP_MAX_ENTRIES):[]}catch{return[]}})();
  const drawHeld=()=>{heldWrite(held.length?JSON.stringify(held):null);if(!heldList)return;heldList.replaceChildren(...held.map((t,i)=>{const li=document.createElement('li'),a=document.createElement('a'),line=t.replace(/\s+/g,' ').trim();
    a.href='#';a.setAttribute('role','button');a.dataset.clipCopy=String(i);a.title=t.slice(0,512);a.textContent='🕘 '+(line.slice(0,64)||'␣');li.append(a);return li}));
   clipMenu.querySelector('[data-clip-clear]').hidden=!held.length},
   keep=e=>{const text=e.detail?.text;if(typeof text!=='string')return;held=sessionClipSave(held,text)[0];drawHeld()},
-  listen=doc=>{if(doc?.addEventListener&&once('clip:'+el.id,doc))doc.addEventListener('pswb-copied',keep)},
-  clip=async(at,read)=>{const tell=t=>{const o=at.closest('[data-menu]')?.querySelector('[data-clip-said],[data-share-said]');if(o)o.textContent=t};   // 📋 in 💾, 📤 for its own
+  // ✏️ a field's text once it is changed: never a secret (a password, autocomplete off, a one-time code, a card) or data-chrome-private
+  typed=e=>{const f=e.target;if(!f?.matches?.('textarea,input:is([type=text],[type=search],[type=url],[type=number],:not([type]))')||el.contains(f)||f.readOnly||f.closest('[data-chrome-private]'))return;
+   if(/^(off|one-time-code|cc-|current-password|new-password)/.test((f.getAttribute('autocomplete')||'').trim()))return;
+   const text=f.value.trim();if(text)keep({detail:{text}})},
+  listen=doc=>{if(doc?.addEventListener&&once('clip:'+el.id,doc)){doc.addEventListener('pswb-copied',keep);doc.addEventListener('change',typed)}},
+  clip=async(at,read)=>{const tell=t=>{const o=at.closest('[data-menu]')?.querySelector('[data-clip-said],[data-share-said]');if(o)o.textContent=t};   // 📋 its own, ⋯ the page's
    tell('');try{await copyText(read());if(at.isConnected)tell('📋 ✅')}catch{if(at.isConnected)tell('📋 ⚠️')}};
  listen(document);drawHeld();
  heldList?.addEventListener('click',e=>{const a=e.target.closest('[data-clip-copy]');if(!a)return;e.preventDefault();e.stopPropagation();const t=held[Number(a.dataset.clipCopy)];if(t!==undefined)clip(heldList,()=>t)});
@@ -23765,16 +23784,16 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
   // the chosen files are given to the input (its change is the page's to hear), the save control is pressed. A row is there only
   // while its control could be used (not hidden, not disabled, a link with an address, not inside a hidden part of the page, where a
   // file input may hide itself); 📂 shows only while it has a row.
-  // 📋 Copies go to 💾 too, above 🕘 (_chrome_clip_html): a text field stays and its row copies what it holds now,
+  // 📋 Copies go to 📋, above 🕘 (_chrome_clip_html): a text field stays and its row copies what it holds now,
   // a link leaves for 🔗 (open) and 📋 (its address), a button leaves and its row presses it (what it copies is kept below the rows).
-  // 📤 A copy also marked data-chrome-share (a map's point and its Maps addresses) is listed in 📤 instead, above the page's quote and X.
+  // ⋯ A copy also marked data-chrome-share (a map's point and its Maps addresses) is listed in ⋯ instead, above the page's address, quote and X.
   adopt=()=>{for(const n of el.querySelectorAll('[data-chrome-io-row]'))n.remove();
    const root=view&&view!==document?(view.body||view):document;
    const copyable=src=>!src.disabled&&!src.closest('[hidden],[aria-hidden="true"]')&&src.dataset.chromeCopy.trim();
    for(const n of root.querySelectorAll('[data-chrome-twin]'))if(!el.contains(n)&&el.querySelector('[data-clip-held]')){n.style.display='none';n.dataset.chromeAdopted=''}
    for(const src of root.querySelectorAll('[data-chrome-io],'+COPIES)){if(el.contains(src))continue;
     const copy=src.matches(COPIES),text=copy&&src.matches('textarea,pre'),file=!copy&&src.matches('input[type=file]'),shared=copy&&src.hasAttribute('data-chrome-share'),
-     panel=el.querySelector('[data-menu="'+(file?'open':shared?'share':'save')+'"] .ui-world-panel');if(!panel)continue;
+     panel=el.querySelector('[data-menu="'+(file?'open':shared?'more':copy?'clip':'save')+'"] .ui-world-panel');if(!panel)continue;
     if(text){if(!copyable(src))continue}   // an explicitly declared text source stays visible; only its action belongs in the side
     else{
      for(const own of[src.closest('label')||src,...(src.id?root.querySelectorAll('label[for="'+CSS.escape(src.id)+'"]'):[])]){own.style.display='none';own.dataset.chromeAdopted=''}   // out of sight, and out of what 💾 says is shown
@@ -23795,7 +23814,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
       a.addEventListener('click',e=>{e.preventDefault();src.click();shut()})}
      else if(copy){a.dataset.chromeCopyRow='';a.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const o=panel.querySelector('[data-clip-said],[data-share-said]');if(o)o.textContent='';src.click()})}   // the page copies; 🕘 keeps what it copied
      else a.addEventListener('click',e=>{e.preventDefault();src.click();shut()})}
-    const below=copy&&panel.querySelector(shared?':scope>.ui-world-rows:not([data-chrome-io-row])':':scope>[data-clip-held]');if(below)below.before(rows);else panel.append(rows)}
+    const below=copy&&panel.querySelector(shared?':scope>[data-share-rows]':':scope>[data-clip-held]');if(below)below.before(rows);else panel.append(rows)}
    const saving=el.querySelector('[data-menu="save"]'),opening=el.querySelector('[data-menu="open"]');
    const ownJson=!!saving?.querySelector('[data-chrome-action="json"]');
    for(const a of saving?.querySelectorAll('[data-save]')||[])a.parentElement.hidden=!activeFormats.includes(a.dataset.save)||!!saving.querySelector('[data-chrome-action="'+a.dataset.save+'"]');
@@ -23806,11 +23825,11 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
    if(opening){opening.hidden=!hasRows(opening);if(opening.hidden)opening.open=false}
    const potential=sel=>[...root.querySelectorAll(sel)].some(n=>!el.contains(n)&&!n.matches('input[type=file]'));
    if(saving){saving.hidden=!hasRows(saving)&&!potential('[data-chrome-io]');if(saving.hidden)saving.open=false}
-   },   // 📂 💾 show while they have rows; 📤 is on every page
+   },   // 📂 💾 show while they have rows; 📋 and ⋯ are on every page
   send=(n,detail)=>{const to=n.closest('[data-chrome-hosted]')&&view&&view!==document?view:el,win=(to.ownerDocument||to).defaultView||window;
    to.dispatchEvent(new win.CustomEvent('ui-chrome-action',{bubbles:true,detail}))};
  document.addEventListener('ui-chrome-view',e=>host(e.detail?.name,e.detail?.root));
- for(const m of el.querySelectorAll('[data-menu="open"],[data-menu="save"],[data-menu="share"]'))m.addEventListener('toggle',()=>{if(m.open)adopt()});
+ for(const m of el.querySelectorAll('[data-menu="open"],[data-menu="save"],[data-menu="clip"],[data-menu="more"]'))m.addEventListener('toggle',()=>{if(m.open)adopt()});
  for(const m of el.querySelectorAll('[data-menu="help"],[data-menu="hint"]'))m.querySelector('summary').addEventListener('click',e=>{
   const one=m.querySelectorAll('[data-chrome-help-row] a');if(one.length===1&&!m.open){e.preventDefault();one[0].click()}});   // ❓ 💡 one: open it   // as the page is now: a save that has just become possible
  el.querySelector('[data-ui-theme-switch]')?.addEventListener('change',tint);
@@ -23852,7 +23871,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
     slots.slice(0,done).forEach(([[,write]],i)=>{write(null);if(old[i]!==null)write(old[i])});   // 📂 all of it or none of it
     heard('📂 ⚠️ '+chromeWord(lang,'spell-failed'))
    }catch{heard('📂 ⚠️ '+chromeWord(lang,'spell-wrong'))}})}
- const sharing=el.querySelector('[data-menu="share"]');   // 📤 on every page, between 💾 and ⋯
+ const sharing=el.querySelector('[data-menu="more"]');   // ⋯ shares on every page: 📲 the device's sheet, the address, a quote, X
  if(sharing){sharing.hidden=false;
   const said=sharing.querySelector('[data-share-said]'),xLink=sharing.querySelector('[data-share-x]');
   // Generic page sharing never carries query or custom fragment state (e.g. a map pin).
@@ -23867,9 +23886,17 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
   document.addEventListener('ui-chrome-view',syncX);
   window.addEventListener('hashchange',syncX);
   for(const event of ['focus','pointerdown','click','auxclick','contextmenu'])xLink?.addEventListener(event,syncX);
-  sharing.querySelector('[data-share-quote]')?.addEventListener('click',async ()=>{if(said)said.textContent='';
-   const {title,url}=sharedPage();
-   try{await copyText(title+'\n'+url);if(said)said.textContent='📤 ✅'}catch{if(said)said.textContent='📤 ⚠️'}});
+  const copyShared=text=>async()=>{if(said)said.textContent='';
+   try{await copyText(text(sharedPage()));if(said)said.textContent='📤 ✅'}catch{if(said)said.textContent='📤 ⚠️'}};
+  sharing.querySelector('[data-share-quote]')?.addEventListener('click',copyShared(({title,url})=>title+'\n'+url));
+  sharing.querySelector('[data-share-link]')?.addEventListener('click',copyShared(({url})=>url));
+  const native=sharing.querySelector('[data-share-native]'),full=sharing.querySelector('[data-fullscreen]');
+  // 📲 the device's own share sheet and ⛶ full screen, where this browser has them (navigator.share, the Fullscreen API)
+  if(native&&typeof navigator.share==='function'){native.hidden=false;native.addEventListener('click',()=>{shut();navigator.share(sharedPage()).catch(()=>{})})}
+  if(full&&document.fullscreenEnabled){full.hidden=false;
+   const pressed=()=>full.setAttribute('aria-pressed',String(!!document.fullscreenElement));pressed();document.addEventListener('fullscreenchange',pressed);
+   full.addEventListener('click',()=>{shut();(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>{})})}
+  sharing.querySelector('[data-print]')?.addEventListener('click',()=>{shut();print()});
   syncX()}
  hide(document,el.dataset.replaces);host(null,document);   // the page itself is the view until a screen names one
  // ↔️ Only offer a shortcut to a rendered, overflowing scroll_html region of the current view.
@@ -23903,14 +23930,15 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
  let here,title,pend='';const key=a=>a.origin===location.origin?page(a.pathname)+a.hash:a.href,
   row=(href,text,mark='')=>{const li=document.createElement('li'),a=document.createElement('a'),arrow=document.createElement('span'),b=document.createElement('button');a.href=href;arrow.className='ui-world-arrow';arrow.setAttribute('aria-hidden','true');arrow.textContent=mark;a.append(arrow,text);b.type='button';b.className='ui-world-star';b.dataset.t='star';li.append(a,b);return li},
   spots=el.querySelector('.ui-world-spots'),favs=el.querySelector('.ui-world-favs');
- // ☰ is what shows: the page, or the view a screen says is open (ui-chrome-view) — its #name under the tab's title, then the h2 of
- // its own root (a framed view keeps its sections to itself). A section with no id gets <view>-part-N (the page's: <chrome>-part-N).
+ // ☰ is what shows: the page, or the view a screen says is open (ui-chrome-view) — its #name under the tab's title, then its contents,
+ // the h2 to h4 of its own root, each level set in (a framed view keeps its sections to itself). A heading with no id gets
+ // <view>-part-N (the page's: <chrome>-part-N).
  const place=(name,root)=>{for(const li of spots.querySelectorAll('[data-here]'))li.remove();
   const scope=!name||!root||root===document?document:root.ownerDocument===document?root:null;
   here=page(location.pathname)+(name?'#'+name:'');title=(document.title.trim()||here).slice(0,40);
-  const heads=scope?[...scope.querySelectorAll(scope===document?'main h2':'h2')].filter(h=>!el.contains(h)&&h.textContent.trim()&&(scope===document||h.getClientRects().length)):[],   // a view's: those it shows
+  const heads=scope?[...scope.querySelectorAll(scope===document?'main :is(h2,h3,h4)':'h2,h3,h4')].filter(h=>!el.contains(h)&&h.textContent.trim()&&(scope===document||h.getClientRects().length)):[],   // a view's: those it shows
    rows=[row(name?'#'+name:'#',title,'📍'),...heads.map((h,i)=>{if(!h.id||h.dataset.part!==undefined){h.id=(name||el.id)+'-part-'+(i+1);h.dataset.part=''}   // an id given here follows the view once it is named
-    const li=row('#'+h.id,h.textContent.trim().slice(0,40)),a=li.querySelector('a');
+    const li=row('#'+h.id,h.textContent.trim().slice(0,40)),a=li.querySelector('a');li.dataset.level=h.tagName[1];
     a.dataset.head=h.id;a.setAttribute('translate','no');return li})];   // a section reads as its heading does, not as a catalogue word it happens to spell
   for(const li of rows)li.dataset.here='';spots.prepend(...rows);rows[0].querySelector('a').setAttribute('aria-current','page')},
  // 🔖 #<view>-part-N from elsewhere (⭐, a link): the screen knows #<view>, so that opens first; the section is there once its view shows.
@@ -23925,8 +23953,11 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
  el.dataset.favRemove='';
  const notifyRemoval=href=>document.dispatchEvent(new CustomEvent('ui-chrome-fav-remove',{detail:{id:el.id,href}}));
  const words=a=>a.lastChild.textContent,show=()=>{for(const a of spots.querySelectorAll('a')){const on=fav.some(f=>f.href===key(a)),b=a.parentElement.querySelector('.ui-world-star');b.setAttribute('aria-pressed',String(on));b.textContent=on?'★':'☆'}
+  const pin=el.querySelector('[data-pin-page]'),at=spots.querySelector('li[data-here] a');   // 📌 in ⋯ is the ☆ of the page that shows
+  if(pin)pin.setAttribute('aria-pressed',String(!!at&&fav.some(f=>f.href===key(at))));
   favs.replaceChildren(...fav.slice(-32).map(f=>{const li=row(f.href,f.label.slice(0,80),f.href===here?'📍':''),b=li.querySelector('button');b.setAttribute('aria-pressed','true');b.textContent='★';return li}));say(el)};
  el.addEventListener('click',e=>{const b=e.target.closest('.ui-world-star'),s=e.target.closest('[data-scroll]');
+  if(e.target.closest('[data-pin-page]'))spots.querySelector('li[data-here] .ui-world-star')?.click();
   if(b){const a=b.parentElement.querySelector('a'),k=key(a),item=fav.find(f=>f.href===k);
    if(item){
     fav=fav.filter(f=>f.href!==k);

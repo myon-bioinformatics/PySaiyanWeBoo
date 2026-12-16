@@ -341,7 +341,7 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
         side = built[built.index('<div class="ui-world-side">'):]
         door = re.search(r'data-menu="door"><summary aria-label="出典・参考リンク"[^>]*>🚪</summary><div class="ui-world-panel">(.*?)</div></details>', side)
         self.assertEqual(re.findall(r'<a href="([^"]*)">([^<]*)</a>', door[1]), [("https://doi.org/10.1000/xyz", "📄 論文"), ("https://temml.org/", "🧮 Temml")])
-        self.assertLess(side.index('data-menu="share"'), side.index('data-menu="door"'))
+        self.assertLess(side.index('data-menu="clip"'), side.index('data-menu="door"'))
         self.assertLess(side.index('data-menu="door"'), side.index('data-menu="help"'))
         plain = ui.add_back_nav(ui.page_document({"schema": "pswb-page/1", "title": "T", "blocks": [{"type": "text", "text": "x"}]}), "myon-bioinformatics/xprobe", chrome=True)
         self.assertNotIn('data-menu="door"', plain)
@@ -7336,18 +7336,23 @@ def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
     assert '<span class="ui-board-clock" data-clock>--:--:--</span>' in html and html.count('<span class="ui-board-min" data-at="09:30"></span>') == 2
     head, side = html.split('<div class="ui-world-side">')
     assert head.index(">🗼<") < head.index(">⭐<") < head.index(">⚙️<") < head.index(">🏠<") and "☰" not in head   # 🏠 last: 🔗 ⭐ ⚙️ 🏠
-    assert 'data-menu="clip"' not in html and all(f'data-menu="{kind}"' not in head for kind in ("open", "save", "share"))
-    assert side.index(">☰<") < side.index(">🧭<") < side.index(">📂<") < side.index(">💾<") < side.index(">📤<") < side.index(">⋯<")   # 📋 is inside 💾
-    assert side.index('data-save-rows') < side.index('data-clip-held') < side.index('data-menu="share"') < side.index('data-share-quote') < side.index('data-menu="more"')
+    assert 'data-menu="share"' not in html and all(f'data-menu="{kind}"' not in head for kind in ("open", "save", "clip"))
+    assert side.index(">☰<") < side.index(">🧭<") < side.index(">📂<") < side.index(">💾<") < side.index(">📋<") < side.index(">⋯<")   # 📤 is inside ⋯
+    assert side.index('data-save-rows') < side.index('data-menu="clip"') < side.index('data-clip-held') < side.index('data-menu="more"') < side.index('data-share-quote')
     assert '<a class="ui-world-tool" href="https://myon-bioinformatics.github.io/myon-bioinformatics/"' in side
     assert '<li><a href="../maps/tokyo.html">🗼 パラレル東京</a></li>' in head
     assert '<li><a href="#export"><span class="ui-world-arrow" aria-hidden="true"></span>🧾 出力のしかた</a><button type="button" class="ui-world-star"' in side
-    for waits in ('data-menu="favorites" hidden', 'data-menu="save" hidden', 'data-menu="share" hidden', 'data-menu="settings" hidden', 'data-menu="more" hidden'):
+    for waits in ('data-menu="favorites" hidden', 'data-menu="save" hidden', 'data-menu="clip" hidden', 'data-menu="settings" hidden', 'data-menu="more" hidden'):
         assert waits in html
     assert 'data-pause="⏯️" data-resume="▶️"' in html and html.count('<option value="') - html.count("<option value=\"\"") == len(ui.CHROME_LANGS) + len(ui.THEMES) + len(ui.CANDIDATE_THEMES) == 18   # no spell controls without explicit registration
     assert '<select data-ui-theme-switch aria-label="配色" title="配色" data-t="theme"><option value="">このページの色</option><option value="modern">⬛ modern</option>' in html
     assert re.findall(r'data-scroll="(top|bottom)"[^>]*>([^<]+)</button>', side) == [("top", "🔝"), ("bottom", "🔚")]
     assert re.search(r'data-scroll-region hidden[^>]*data-t="scroll-region">↔️</button>', side)
+    more = side[side.index('data-menu="more"'):]                                   # ⋯ this screen: 📌 🖨️ ⛶ 📲, then the address, a quote and X
+    assert re.findall(r'<button type="button" data-(pin-page|print|fullscreen|share-native)\b[^>]*>([^<]+)</button>', more) == [
+        ("pin-page", "📌"), ("print", "🖨️"), ("fullscreen", "⛶"), ("share-native", "📲")]
+    assert "data-fullscreen hidden" in more and "data-share-native hidden" in more
+    assert more.index("data-share-link") < more.index("data-share-quote") < more.index("data-share-x") < more.index("data-share-said")
     assert side.count("data-scroll=") == 2 and 'data-labels="{&quot;ja&quot;:&quot;パラレル都市&quot;,&quot;en&quot;:&quot;Parallel cities&quot;}"' in head
     bare = ui.chrome_html()
     assert "ui-board" not in bare and "ui-world-home" not in bare and "⏯️" not in bare and 'data-menu="spots" hidden><summary' in bare
@@ -8275,17 +8280,17 @@ def test_the_chrome_saves_this_page_from_every_header():
     assert "export function pageMarkdown(root)" in js and "schema:'pswb-page-save/1'" in js and "URL.createObjectURL(new Blob([text],{type}))" in js
 
 
-def test_a_pages_copies_move_into_the_save_menu():
-    """📋 Copies go out too: 💾 holds them at its foot, below the files, with what the page copied (🕘, newest first, by
+def test_a_pages_copies_move_into_the_clip_menu():
+    """📋 Copies go out too: 📋, beside 💾, holds them with what the page copied or had typed into it (🕘, newest first, by
     session_clip_save's rules) and 🧹. A text field, a link or a button marked ``data-chrome-copy`` gives its row there; ``copyText``
-    says what it copied. 📋 is no button of its own; 📤 is, between 💾 and ⋯, so the side is ☰ 📂 💾 📤 ⋯."""
+    says what it copied. 📤 is no button of its own: ⋯ shares, so the side is ☰ 📂 💾 📋 ⋯."""
     plain = ui.chrome_html({})
     side = plain[plain.index('<div class="ui-world-side">'):]
-    save = re.search(r'<details class="ui-world-menu" name="[^"]+" data-menu="save" hidden>.*?</details>', side, re.S)[0]
-    assert 'data-menu="clip"' not in plain and "clip" not in ui._CHROME_WORDS and len(ui._CHROME_WORDS["share"]) == len(ui.CHROME_LANGS)
-    assert save.index("data-save-rows") < save.index("data-clip-held") and "data-share-quote" not in save
-    assert side.index('data-menu="save"') < side.index('data-menu="share"') < side.index('data-menu="more"')
-    assert '<ol class="ui-world-rows" data-clip-held></ol>' in save and 'data-clip-clear hidden' in save and '<output data-clip-said aria-live="polite"></output>' in save
+    clip = re.search(r'<details class="ui-world-menu" name="[^"]+" data-menu="clip" hidden>.*?</details>', side, re.S)[0]
+    assert 'data-menu="share"' not in plain and "data-clip-held" not in side[:side.index('data-menu="clip"')]
+    assert all(len(ui._CHROME_WORDS[w]) == len(ui.CHROME_LANGS) for w in ("clip", "pin", "print", "fullscreen", "share-native", "share-link"))
+    assert side.index('data-menu="save"') < side.index('data-menu="clip"') < side.index('data-menu="more"') and "data-share-quote" not in clip
+    assert '<ol class="ui-world-rows" data-clip-held></ol>' in clip and 'data-clip-clear hidden' in clip and '<output data-clip-said aria-live="polite"></output>' in clip
     assert len(ui._CHROME_WORDS["clip-clear"]) == len(ui.CHROME_LANGS)
     js = ui.js_source("chrome.js")
     assert js.startswith(ui.shell_js()) and ui._js_take("shelf.js", "sessionClipSave") in js
@@ -8758,9 +8763,9 @@ const given=node('li'),link=node('a'),star=node('button');star.className='ui-wor
 const board=node('div',{isConnected:true,querySelector:s=>s==='[data-clock]'?clock:null});board.dataset.offset='540';
 const el=node('div',{id:'tools-chrome',querySelector:s=>s==='.ui-board'?board:s==='.ui-world-pause'?pause:s==='.ui-world-spots'?spots:s==='.ui-world-favs'?favs:null,
  querySelectorAll:s=>s==='.ui-world-menu'?menus:[]});
-const heading=node('h2',{id:''});heading.textContent=' 地点 ';
+const heading=node('h2',{id:'',tagName:'H2'});heading.textContent=' 地点 ';
 const heard=[],docOn={};
-globalThis.document={title:' 🎞 GIF工房 ',body:{dataset:{}},documentElement:{scrollHeight:4096},querySelectorAll:s=>s==='[data-ui-chrome]'?[el]:s==='main h2'?[heading]:[],addEventListener(t,f){docOn[t]=f},createElement:t=>node(t),dispatchEvent:e=>heard.push(e.type==='ui-lang'?[e.type,e.detail.lang,e.detail.word('in',5)]:[e.type,e.detail.id,...(e.type==='ui-chrome-fav-remove'?[e.detail.href]:[])])};
+globalThis.document={title:' 🎞 GIF工房 ',body:{dataset:{}},documentElement:{scrollHeight:4096},querySelectorAll:s=>s==='[data-ui-chrome]'?[el]:s==='main :is(h2,h3,h4)'?[heading]:[],addEventListener(t,f){docOn[t]=f},createElement:t=>node(t),dispatchEvent:e=>heard.push(e.type==='ui-lang'?[e.type,e.detail.lang,e.detail.word('in',5)]:[e.type,e.detail.id,...(e.type==='ui-chrome-fav-remove'?[e.detail.href]:[])])};
 assert.deepEqual(bindChrome(),[el]);assert.equal(el.dataset.js,'');assert.equal(el.dataset.favRemove,'');
 assert.match(clock.textContent,/^\d\d:\d\d:\d\d$/);
 assert.deepEqual(menus.map(m=>m.hidden),[false,false,false]);

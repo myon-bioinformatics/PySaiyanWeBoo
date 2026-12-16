@@ -5753,7 +5753,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
                             })();""")
                             address = origin + '/index.html'
                             page.goto(address)
-                            menu = page.locator('.ui-chrome [data-menu="share"]')               # 📤 between 💾 and ⋯
+                            menu = page.locator('.ui-chrome [data-menu="more"]')                # 📤 inside ⋯
                             menu.locator('summary').click()
                             quote = menu.get_by_role('button', name='Copy quote')
                             quote.press('Space')
@@ -6803,18 +6803,18 @@ class ChromeBrowserTests(unittest.TestCase):
                         + '<a id="share-link" href="https://example.com/?lat=1" data-chrome-copy="Map point" data-chrome-share>Open the map point</a>');
                       document.getElementById('copy-button').addEventListener('click', async () => { await navigator.clipboard.writeText('point-link');
                         document.dispatchEvent(new CustomEvent('pswb-copied', {detail: {text: 'point-link'}})) }); }""")
-                    share_menu = '.ui-chrome [data-menu="share"]'                                      # 📤 a copy marked data-chrome-share is listed there, above the quote
+                    share_menu = '.ui-chrome [data-menu="more"]'                                       # ⋯ a copy marked data-chrome-share is listed there, above the address and the quote
                     page.click(share_menu + ' > summary')
-                    page.wait_for_function("document.querySelector('.ui-chrome [data-menu=share]').open")
+                    page.wait_for_function("document.querySelector('.ui-chrome [data-menu=more]').open")
                     expect(page.locator(share_menu + ' [data-chrome-io-row] > li > a')).to_have_text(['🔗 Map point'])
                     self.assertEqual(page.locator(share_menu + ' .ui-world-rows').first.locator('a').first.inner_text(), '🔗 Map point')
                     self.assertEqual(page.evaluate("getComputedStyle(document.getElementById('share-link')).display"), 'none')
-                    clip_menu = '.ui-chrome [data-menu="save"]'
+                    clip_menu = '.ui-chrome [data-menu="clip"]'
                     copies = clip_menu + ' [data-chrome-io-row]:has([data-chrome-copy-row]) > li > a'
-                    page.click(clip_menu + ' > summary')                                                 # 💾 has the CSV row; opening it reads the page as it is now
-                    page.wait_for_function("document.querySelector('.ui-chrome [data-menu=save]').open")
+                    page.click(clip_menu + ' > summary')                                                 # 📋 beside 💾; opening it reads the page as it is now
+                    page.wait_for_function("document.querySelector('.ui-chrome [data-menu=clip]').open")
                     expect(page.locator(copies)).to_have_text(['📋 Markdown', '📋 JSON', '🔗 Example', '📋 Point'])
-                    self.assertEqual(page.locator(clip_menu + ' [data-share-quote]').count(), 0)          # 📤 is its own, between 💾 and ⋯
+                    self.assertEqual(page.locator(clip_menu + ' [data-share-quote]').count(), 0)          # 📤 is inside ⋯
                     self.assertTrue(page.locator('#copy-source').is_visible())
                     self.assertEqual(page.evaluate("['copy-link', 'copy-button', 'twin'].map(id => getComputedStyle(document.getElementById(id)).display)"), ['none'] * 3)
                     said = "document.querySelector('.ui-chrome [data-clip-said]').textContent"

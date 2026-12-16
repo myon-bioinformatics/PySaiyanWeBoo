@@ -882,7 +882,7 @@ guide looks and moves like the portfolio's pages: 📟 a board that says what th
 carry) and where the links lead, 🫧 the round face that follows the pointer, then 🔗 ⭐ ⚙️ 🏠 on every page: 🔗 holds where the site
 leads (🐙 the repository, a link emoji of the page is a row of it), and 🏠 offers the top and what else helps (a guide's: 🏠 the
 portfolio, 🧰 ツール (tools), 🗂️ its projects; `home` as 1..8 `{label, href}`, the first the top; one place stays a plain 🏠 link). The side
-holds ☰ the page's own sections, 📂 💾 📤, 🚪 where the page points outside itself (the papers and OSS it cites, read from its own
+holds ☰ where the page is and its contents (h2–h4, indented), 📂 💾 📋, 🚪 where the page points outside itself (the papers and OSS it cites, read from its own
 links by `page_doors`, so a link added to the page is a door, then 📜 the OSS a site names in `add_site_chrome(site={"doors": …})`, as MAKIMONO's `oss()` lists them — a guide's are `repository_oss(root)`: what its `vendor.lock.json` pins and its `package-lock.json` locks, each its name and where it is developed (an npm package's repository on any git host, else its homepage; one that names neither is left out). The menu reserves space for these explicit rows within its 32-link limit) and ⋯, and the foot 📌 this page with 📦 its size. ⭐, 🌐 and 🎨 are kept per origin, so
 the guides and the portfolio share them. `add_back_nav(page, back, chrome=True)` and `add_site_chrome(page, links, title="GUIDE", site=None, views=None)` (a site of its own says its 🏠, emoji, board lines, names, 🚪 and foot in `site`, and on each of its pages `here`, which of 🚪's pages it is; what the page declares is placed; `board_sentences` reads a description as the board does) give
 them to a page built some other way; a page that has them keeps them, and without `chrome` the page is what it was.
@@ -921,8 +921,9 @@ files are given to the input, whose `change` the page hears as ever; the save co
 change, and with no header it keeps its controls. A 💾 row is there only while its control could be used; 📂 shows only while
 it has a row. The GIF maker, the HTML import and the test report mark theirs.
 
-📋 Copies go to 💾 too, at its foot below the files, the same way 📂 💾 take a page's files. 📤 sits between 💾 and ⋯ on every page
-with JavaScript (copy a quote of this page, post it on X), so the side reads ☰ 📂 💾 📤 🚪 ⋯ (🚪 where the page cites something). A page marks
+📋 Copies have their own menu beside 💾, the same way 📂 💾 take a page's files. ⋯ holds what this screen does: 🔝 🔚 ↔️, 📌 this page
+(its ⭐), 🖨️ print, ⛶ full screen and 📲 the device's share sheet where the browser has them, then 📤 copy the address, copy a quote,
+post it on X, then the page's own rows; so the side reads ☰ 📂 💾 📋 🚪 ❓ 💡 ⋯ (🚪 where the page cites something). A page marks
 `data-chrome-copy="label"` on what it copies:
 
 - 📝 a `<textarea>` or `<pre>`: the row copies its live value or text with `ui.js`'s `copyText`; the source stays visible;
@@ -930,8 +931,9 @@ with JavaScript (copy a quote of this page, post it on X), so the side reads ☰
 - 🔘 a button (the page works out what to copy, as a map's point link): it leaves the page and its row presses it;
 - 👯 `data-chrome-twin` puts out of sight a page control that a row already does (a "copy the address" button beside its link).
 
-🕘 Below the rows, every text the page copied with `copyText` (which says `pswb-copied` on its document, framed views too),
-newest first under `session_clip_save`'s rules (30 texts, 100,000 characters each, a repeat moves to the top): press one to
+🕘 Below the rows, every text the page copied with `copyText` (which says `pswb-copied` on its document, framed views too) and
+what was typed into a text field when it changes (not the chrome's own, a read-only one, one marked `data-chrome-private`, or one whose
+`autocomplete` says it is a password, a one-time code or a card), newest first under `session_clip_save`'s rules (30 texts, 100,000 characters each, a repeat moves to the top): press one to
 copy it again, 🧹 forgets them. Hidden or disabled sources are not listed, and other elements (including password inputs)
 are not accepted. It is kept in this browser (keeper): a reload or another page of the site keeps it, 🧹 lets it go,
 and nothing is sent. The coordinate tool (open
