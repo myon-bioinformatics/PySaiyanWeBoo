@@ -18,6 +18,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from functools import cache
 from pathlib import Path
 from unittest import mock
 
@@ -4998,6 +4999,25 @@ class AnnotationBrowserTests(unittest.TestCase):
                     browser.close()
 
 
+@cache
+def _browser_propositions():
+    """Share the two verified modules between browser contracts, never the observed facts."""
+    from scripts import ci_checks
+    from scripts.pswb_support import cli_args
+
+    identity = cli_args.load_vendored("pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py")
+    wanted = {("PythDRagoras", "pythlib/conditions.py"), ("OnTautoLogy", "ontautology.py")}
+    pins = tuple(row for row in ci_checks.RENDER_MARKET_FIXTURE_PINS if (row[0], row[2]) in wanted)
+    if len(pins) != len(wanted) or {(row[0], row[2]) for row in pins} != wanted:
+        raise ValueError("expected one pinned source per proposition provider")
+    with tempfile.TemporaryDirectory(prefix="pswb-browser-conditions-") as directory:
+        sources = Path(directory)
+        ci_checks.stage_render_sources(sources, identity, pins=pins)
+        conditions = cli_args.load_vendored("pswb_browser_conditions", sources / "PythDRagoras/pythlib/conditions.py")
+        logic = cli_args.load_vendored("pswb_browser_logic", sources / "OnTautoLogy/ontautology.py")
+    return conditions, logic
+
+
 class ChatBrowserTests(unittest.TestCase):
     """💬 chat_html() + chat.js in Chromium on a phone: Enter sends (Shift+Enter and an IME's Enter do not), chips send, the page's responder
     answers (streamed, then HTML; an error becomes ⚠️), and 😀＋ reactions toggle like Python's chat_react with a ui-chat-react event for each
@@ -5006,18 +5026,8 @@ class ChatBrowserTests(unittest.TestCase):
     def test_send_conditions_match_shared_propositions(self):
         """PythDRagoras names the observations; OnTautoLogy judges the rule; the browser sends or preserves the draft."""
         from itertools import product
-        from scripts import ci_checks
-        from scripts.pswb_support import cli_args
 
-        identity = cli_args.load_vendored("pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py")
-        wanted = {("PythDRagoras", "pythlib/conditions.py"), ("OnTautoLogy", "ontautology.py")}
-        pins = tuple(row for row in ci_checks.RENDER_MARKET_FIXTURE_PINS if (row[0], row[2]) in wanted)
-        self.assertEqual({(row[0], row[2]) for row in pins}, wanted)
-        with tempfile.TemporaryDirectory(prefix="pswb-chat-conditions-") as directory:
-            sources = Path(directory)
-            ci_checks.stage_render_sources(sources, identity, pins=pins)
-            conditions = cli_args.load_vendored("pswb_chat_conditions", sources / "PythDRagoras/pythlib/conditions.py")
-            logic = cli_args.load_vendored("pswb_chat_logic", sources / "OnTautoLogy/ontautology.py")
+        conditions, logic = _browser_propositions()
         declared = {
             "nonempty": {"col": "trimmed_length", "op": ">", "value": 0},
             "enabled": {"col": "disabled", "op": "==", "value": False},
@@ -9060,23 +9070,31 @@ class BtkAdapterBrowserTests(unittest.TestCase):
 
     def test_current_step_feedback_in_btk_gif(self):
         """Record actual input and highlight the resulting current step separately."""
-        from btklib.evidence_gif import check_plan, record
+        from btklib import evidence_gif, input_hud
+
+        conditions, logic = _browser_propositions()
+        record = self.enterContext(mock.patch.object(evidence_gif, 'record', wraps=evidence_gif.record))
+        mounts = self.enterContext(mock.patch.object(input_hud, 'mount_observed_hud', wraps=input_hud.mount_observed_hud))
+        sha = os.environ.get('PSWB_CHECKOUT_SHA')
+        if sha is not None:
+            self.assertRegex(sha, r'^[0-9a-f]{40}\Z')
 
         spec = ui.BTK_ADAPTERS['pswb-current-item']
         click = spec['click']
         current = f'[{click["attribute"]}="{click["after"]}"]'
         mark = {'pad': 1, 'width': 2, 'color': '#28a745'}
+        # Leave room below both lists for the HUD at the original phone widths.
         plan = [{'label': 'Next step', 'url': '/' + spec['page'], 'viewport': viewport,
                  'steps': [
                      {'frame': {**mark, 'selector': '#process-steps > li:first-child' + current}},
                      {'pointer': {'selector': click['target'], 'action': action}},
                      {'frame': {**mark, 'selector': click['observe'] + current}},
-                 ]} for viewport, action in [('480x576', 'click'), ('320x576', 'tap')]]
+                 ]} for viewport, action in [('480x864', 'click'), ('320x864', 'tap')]]
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / spec['page']).write_text(ui.current_item_document(), encoding='utf-8')
-            receipt = record(ROOT / 'build/gradio-dom/current-step.gif', check_plan(plan), plan=plan,
-                             serve_dir=root, width=480, height=576, executable='bundled')
+            receipt = record(ROOT / 'build/gradio-dom/current-step.gif', evidence_gif.check_plan(plan), plan=plan, sha=sha,
+                             serve_dir=root, width=480, height=864, executable='bundled', show_input_hud=True)
             # The input HUD describes the key. The focused button and current item
             # independently establish that the browser acted on it.
             keyboard = [{**plan[0], 'viewport': '864x992', 'steps': [
@@ -9084,18 +9102,60 @@ class BtkAdapterBrowserTests(unittest.TestCase):
                 {'frame': {**mark, 'selector': click['target'] + ':focus'}},
                 {'press': 'Enter'}, plan[0]['steps'][-1],
             ]}]
-            keys = record(ROOT / 'build/gradio-dom/current-step-keys.gif', check_plan(keyboard), plan=keyboard,
+            keys = record(ROOT / 'build/gradio-dom/current-step-keys.gif', evidence_gif.check_plan(keyboard), plan=keyboard, sha=sha,
                           serve_dir=root, width=864, height=992, executable='bundled', show_input_hud=True)
+        self.assertEqual((receipt['commit'], keys['commit']), (sha, sha))
         self.assertEqual(keys['summary'], {'pass': 1, 'fail': 0}, keys['shots'])
         self.assertEqual(keys['frames'], 6)
         self.assertGreater(keys['bytes'], 0)
         self.assertEqual(receipt['summary'], {'pass': 2, 'fail': 0}, receipt['shots'])
         self.assertGreater(receipt['bytes'], 0)
         self.assertEqual(receipt['frames'], 8)
-        for shot, action in zip(receipt['shots'], ('click', 'tap'), strict=True):
+        # Only the two actual pointer actions may show a hit, never the annotations or keys.
+        states = [call.args[1] for call in mounts.call_args_list]
+        hits = [s for s in states if s['hit_test']['status'] == 'hit']
+        for shot, hud, action, device in zip(receipt['shots'], hits, ('click', 'tap'), ('mouse', 'touch'), strict=True):
+            self.assertEqual(hud['step']['action'], 'pointer')
+            self.assertEqual(hud['touch']['active'], device == 'touch')
+            self.assertEqual((hud['hit_test']['target'], hud['hit_test']['actual']), (click['target'], 'button'))
             pointer, = shot['pointer_actions']
-            self.assertEqual((pointer['action'], pointer['status']), (action, 'observed'))
-            self.assertEqual(pointer['marker']['preset'], 'finger')
+            events = pointer['events']
+            # A tap ends on touch release. Its subsequent compatibility click can report a mouse.
+            order = ['pointerdown', 'pointerup', 'click'] if action == 'tap' else ['pointerdown', 'click']
+            contact = events[1]
+            self.assertEqual(contact['input'], device)
+            if action == 'tap':
+                self.assertIs(contact['same_target'], True)
+                self.assertIs(type(contact['pointer_id']), int)
+                self.assertEqual(contact['pointer_id'], events[0]['pointer_id'])
+                point, = hud['touch']['points']
+                self.assertEqual(point['id'], contact['pointer_id'])
+            self.assertEqual({k: pointer['marker'][k] for k in ('x', 'y')}, contact['position'])
+            facts = {'action': pointer['action'], 'status': pointer['status'], 'shot': shot['status'],
+                     'events': [e['event'] for e in events], 'input': events[0].get('input'),
+                     'cursor': contact.get('cursor'), 'marker': pointer['marker']['preset']}
+            declared = {
+                'action': {'col': 'action', 'op': '==', 'value': action},
+                'status': {'col': 'status', 'op': '==', 'value': 'observed'},
+                'shot': {'col': 'shot', 'op': '==', 'value': 'pass'},
+                'events': {'col': 'events', 'op': 'sequence_equals', 'value': order},
+                'input': {'col': 'input', 'op': '==', 'value': device},
+                'cursor': {'col': 'cursor', 'op': '==', 'value': 'pointer'},
+                'marker': {'col': 'marker', 'op': '==', 'value': 'finger'},
+            }
+            judge = logic.prepare_fact_evaluator(['AND', *declared])
+            observed = conditions.compare_conditions(facts, declared)
+            self.assertEqual(judge(observed)['verdict'], 'holds', observed)
+            # Change one recorded fact at a time. A valid marker cannot establish
+            # contact, a successful transition, or a missing CSS observation.
+            for key, value in (('action', 'hover'), ('status', 'not_observed'), ('shot', 'fail'),
+                               ('events', []), ('events', order[::-1]), ('events', order[:1] + order[2:]),
+                               ('input', 'pen'), ('cursor', None), ('marker', 'arrow')):
+                with self.subTest(action=action, key=key, value=value):
+                    changed = conditions.compare_conditions({**facts, key: value}, declared)
+                    self.assertEqual(changed, {**observed, key: None if value is None else False})
+                    self.assertEqual(judge(changed)['verdict'], 'unknown' if value is None else 'violated')
+        self.assertEqual(record.call_count, 2)  # one pointer plan and one keyboard plan
 
     def test_btk_loads_the_exported_adapter_set_and_rejects_broken_clicks_and_urls(self):
         from btklib.platform_adapter import load_adapter, load_adapters
