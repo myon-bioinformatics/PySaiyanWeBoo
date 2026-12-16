@@ -24466,7 +24466,7 @@ export function bindCoordinates(root=document){return[...root.querySelectorAll("
   if(!current){if(place)place.value="";return}
   const u=mapsUrls(current.lat,current.lon),spot=places.find(p=>same(p,current)),open=(k,href,here)=>{const a=$('[data-open="'+k+'"]');if(a&&href){a.href=href;a.hidden=false;if(here)a.removeAttribute("target");else a.target="_blank"}};
   if(place)place.value=spot?spot.id:"";open("google",u.google);open("apple",u.apple);if(spot)open("place",placeLink(current,spot),(spot.href||"").startsWith("#"));   // a place of this page opens here
-  if(near&&current.radius_m>0){const hits=places.map(p=>({p,m:distanceMeters(current,p)})).filter(x=>x.m<=current.radius_m).sort((a,b)=>a.m-b.m);near.hidden=!hits.length;   // none inside: nothing to list$("[data-nearby-count]").textContent=w("within",hits.length);
+  if(near&&current.radius_m>0){const hits=places.map(p=>({p,m:distanceMeters(current,p)})).filter(x=>x.m<=current.radius_m).sort((a,b)=>a.m-b.m);near.hidden=!hits.length;$("[data-nearby-count]").textContent=w("within",hits.length);
    for(const{p,m}of hits){const li=document.createElement("li"),href=placeLink(current,p),el=document.createElement(href?"a":"span");if(href)el.href=href;el.textContent=p.label+" ("+w("meters",Math.round(m))+")";li.append(el);$("[data-nearby-list]").append(li)}}
   if(shareText)shareText.value=text(current);const pin=$("[data-pin]");if(pin)pin.textContent=pins.some(p=>same(p,current))?w("repin"):w("pin")};
  const show=()=>{out.replaceChildren();current=null;if(note)note.textContent="";try{const[la,lo]=parseCoordinate(lat.value,lon.value);status.textContent=w("valid");
