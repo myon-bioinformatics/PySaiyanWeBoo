@@ -1118,8 +1118,34 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                 press(second.locator("[data-import]"))
                                 page.wait_for_function("document.querySelectorAll('[data-spell-status]')[1].textContent==='復活の呪文が違います'")
                                 self.assertEqual(current(second), "0")
-                                receipt = layout_checkpoint(page, ["#market-preview-1", "#market-preview-2"], duration_ms=100, targets=[])
-                                self.assertTrue(receipt["ok"], receipt)
+                                # The two independent panels are vertically stacked, not required
+                                # to fit in one viewport. Check document-width containment and
+                                # panel order, then observe each visible screen at its own scroll.
+                                geometry = page.evaluate("""() => ({
+                                    viewport: document.documentElement.clientWidth,
+                                    scrollWidth: document.documentElement.scrollWidth,
+                                    panels: [...document.querySelectorAll('.ui-preview')].map(el => {
+                                        const r = el.getBoundingClientRect();
+                                        return {left:r.left, right:r.right, top:r.top, bottom:r.bottom,
+                                                width:r.width, height:r.height};
+                                    })
+                                })""")
+                                self.assertLessEqual(geometry["scrollWidth"], geometry["viewport"] + 1)
+                                a, b = geometry["panels"]
+                                self.assertLessEqual(a["bottom"], b["top"] + 1)
+                                for box in (a, b):
+                                    self.assertGreater(box["width"], 0)
+                                    self.assertGreater(box["height"], 0)
+                                    self.assertGreaterEqual(box["left"], -1)
+                                    self.assertLessEqual(box["right"], geometry["viewport"] + 1)
+                                receipt = {"geometry": geometry, "screens": []}
+                                for selector in ("#market-preview-1", "#market-preview-2"):
+                                    screen = selector + " .ui-preview-screen"
+                                    page.locator(screen).scroll_into_view_if_needed()
+                                    observed = layout_checkpoint(page, [screen], duration_ms=100, targets=[])
+                                    self.assertTrue(observed["ok"], observed)
+                                    receipt["screens"].append(observed)
+                                receipt["ok"] = True
                                 self.assertFalse(errors, errors)
                                 cases.append(dict(theme=theme, width=width, touch=width == 320,
                                                   layouts=["handheld", "standard"], layout=receipt,

@@ -187,7 +187,7 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "pswlib"
             target.mkdir()
-            for name in ("render_market.py", "html.py", "mathml.py"):
+            for name in ("render_market.py", "interactive_preview.py", "html.py", "mathml.py"):
                 (target / name).write_bytes((ROOT / "pswlib" / name).read_bytes())
             result = cli_args.run_cli("-c", code, directory,
                                       python_options=("-I", "-S"), cwd=directory)
