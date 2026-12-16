@@ -2526,8 +2526,10 @@ def kanban_html(columns: Sequence[Any], *, id: str | None = None, label: str = "
             aside = f'<p class="ui-muted">{escape(_tool_text(meta, "kanban meta", limit=120))}</p>' if meta is not None else ""
             cards.append(f'<article class="ui-card ui-kanban-card" data-ui-item data-status="{cid}" data-ui-row="{escape(iid, quote=True)}">'
                          f'<h3>{escape(_tool_text(item.get("title"), "kanban title", limit=120))}</h3>{aside}</article>')
-        parts.append(f'<section class="ui-kanban-col" data-status="{cid}" aria-labelledby="{escape(cid, quote=True)}-title">'
-                     f'<h3 id="{escape(cid, quote=True)}-title">{escape(_tool_text(col.get("title"), "column title", limit=80))}'
+        title = _tool_text(col.get("title"), "column title", limit=80)
+        accessible_name = escape(f"{title} ({len(items)})", quote=True)
+        parts.append(f'<section class="ui-kanban-col" data-status="{cid}" aria-label="{accessible_name}">'
+                     f'<h3>{escape(title)}'
                      f' <span class="ui-muted">({len(items)})</span></h3><div class="ui-kanban-stack">{"".join(cards)}</div></section>')
     identity = f' id="{_element_id(id)}"' if id is not None else ""
     return (f'<div class="ui-kanban" data-ui-tool-screen="kanban"{identity} aria-label="{escape(_tool_text(label, "kanban label"), quote=True)}">'

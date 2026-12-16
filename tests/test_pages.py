@@ -11838,6 +11838,26 @@ def test_tool_screen_patterns_compose_existing_parts_without_motion():
     assert ui.COMPONENTS["tool-screen"]["html"] == "tool_screen_html"
 
 
+
+def test_tool_screen_kanban_composition_has_no_document_global_status_ids():
+    # Identical local status tokens are valid in independent boards. The
+    # optional outer ID may be omitted; neither board owns a global status ID.
+    for ids in ((None, None), ("firstBoard", "secondBoard")):
+        fragments = [
+            ui.kanban_html([{"id": "todo", "title": title, "items": []}], id=identity)
+            for title, identity in zip(('案件 A & <確認>', '案件 B "確認"'), ids)
+        ]
+        tree = blueprobe.HtmlTree("".join(fragments))
+        observed_ids = [node.attributes["id"] for node in tree.css("[id]")]
+        assert observed_ids == [identity for identity in ids if identity is not None]
+        columns = tree.css("section.ui-kanban-col")
+        assert [node.attributes["aria-label"] for node in columns] == [
+            '案件 A & <確認> (0)', '案件 B "確認" (0)',
+        ]
+        assert all(node.attributes["data-status"] == "todo" for node in columns)
+        assert all("aria-labelledby" not in node.attributes for node in columns)
+
+
 def _journal_block(**extra):
     return {"id": "lab", "title": "🧾 記録", "fields": [
         {"name": "date", "label": "📅", "kind": "datetime", "required": True},
