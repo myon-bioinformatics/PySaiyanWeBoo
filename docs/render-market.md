@@ -645,8 +645,8 @@ version rather than assuming the image has it installed.
 
 The `render-market-runtime/1` records now use the merged
 `yourself.py` runner observation API (Git commit
-`1c0f13fb0baa95310c41042b1d4f86b1a8f3e0ea`, verified Git blob
-`3ed0e38494cbb72dd6e23cdbb520b4254239d6b5`). The actual subprocess
+`b5b12f9cdc449b677411e604c52a95b1170ca057`, verified Git blob
+`9d29b7d2accf39e3996761566fe8cf86a98fb5ed`). The actual subprocess
 checks the timezone-aware `observed_at_utc` and its allowlisted GitHub
 repository, run ID, attempt, job and event SHA against the executing job.
 The event SHA is explicitly not assumed to be checkout HEAD. The existing
