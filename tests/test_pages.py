@@ -8378,6 +8378,11 @@ def test_a_settings_row_can_be_a_choice_beside_the_language_and_the_colors():
     for bad in ([{"label": "A", "value": "a"}], [{"label": "A", "value": "a"}] * 2, [{"label": "A", "value": "A b"}, {"label": "B", "value": "b"}], "ab"):
         with pytest.raises(ValueError, match="options are"):
             ui.chrome_validate({"settings": [{**notation, "options": bad}]})
+    # A long catalogue (Portfolio notes beside the handbook) still fits one pull-down; 25 does not.
+    many = [{"label": f"N{i}", "value": f"n{i}"} for i in range(24)]
+    assert len(ui.chrome_validate({"settings": [{**notation, "options": many}]})["settings"][0]["options"]) == 24
+    with pytest.raises(ValueError, match="options are"):
+        ui.chrome_validate({"settings": [{**notation, "options": many + [{"label": "N24", "value": "n24"}]}]})
     module = ui.js_source("chrome.js")
     assert "send(c,{key:c.dataset.chromeChoice,value:c.value})" in module
 
