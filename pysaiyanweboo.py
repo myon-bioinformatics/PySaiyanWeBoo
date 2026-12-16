@@ -3914,7 +3914,7 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
             declared.setdefault(d.get("href"), d)
             if len(declared) == 32:
                 break
-    cited = [{"label": f'{d["emoji"]} {d["label"]}', "href": d["href"]} for d in page_doors(page)
+    cited = [{"label": f'{d["emoji"]} {d["label"]}'[:40], "href": d["href"]} for d in page_doors(page)
              if d["href"].startswith(("http://", "https://")) and d["href"] not in known
              and urlsplit(d["href"]).netloc not in own]
     other = [d["href"] for d in cited if d["href"] not in declared]

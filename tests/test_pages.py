@@ -364,6 +364,25 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 ui.chrome_html(bad)
 
+    def test_the_side_door_fits_discovered_labels_including_emoji(self):
+        home = [{"label": "🏠 Home", "href": "/"}]
+        for prefix, emoji in (("", "🔗"), ("🛰️ ", "🛰️")):
+            for length in (37, 38, 39, 40, 41, 72):
+                with self.subTest(prefix=prefix, length=length):
+                    label = prefix + "x" * length
+                    href = "https://github.com/example/project/actions/runs/123"
+                    plain = ('<!doctype html><html><head><title>T</title></head><body><main>'
+                             f'<a href="{href}">{label}</a></main></body></html>')
+                    built = ui.add_site_chrome(plain, home)
+                    door = re.search(r'data-menu="door">.*?<div class="ui-world-panel">(.*?)</div></details>', built)
+                    self.assertIsNotNone(door)
+                    self.assertEqual(re.findall(r'<a href="([^"]*)">([^<]*)</a>', door[1]),
+                                     [(href, (emoji + " " + "x" * length)[:40])])
+                    self.assertIn(f'<a href="{href}">{label}</a></main>', built)
+        with self.assertRaisesRegex(ValueError, "label must be 1..40 characters"):
+            ui.add_site_chrome('<html><head><title>T</title></head><body><main></main></body></html>',
+                               home, site={"doors": [{"label": "x" * 41, "href": "https://example.org/"}]})
+
     def test_the_side_door_keeps_the_sites_oss_on_a_page_with_many_citations(self):
         citations = [{"label": f"Reference {i}", "href": f"https://example.org/ref/{i}"} for i in range(40)]
         oss = [{"label": "📜 Library (MIT)", "href": citations[-1]["href"]},
