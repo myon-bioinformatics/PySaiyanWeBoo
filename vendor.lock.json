@@ -129,7 +129,7 @@
     },
     {
       "repository": "myon-bioinformatics/Ironmate",
-      "ref": "0802279b09fde22ef584895f16b8316d8c886d4c",
+      "ref": "main",
       "commit": "0802279b09fde22ef584895f16b8316d8c886d4c",
       "source": "ironlib/json_structure.py",
       "destination": "pswlib/json_structure.py",
@@ -138,7 +138,7 @@
     },
     {
       "repository": "myon-bioinformatics/Ironmate",
-      "ref": "0802279b09fde22ef584895f16b8316d8c886d4c",
+      "ref": "main",
       "commit": "0802279b09fde22ef584895f16b8316d8c886d4c",
       "source": "ironlib/xml_structure.py",
       "destination": "pswlib/xml_structure.py",
