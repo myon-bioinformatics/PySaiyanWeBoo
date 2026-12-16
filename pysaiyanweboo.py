@@ -23936,7 +23936,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
  const place=(name,root)=>{for(const li of spots.querySelectorAll('[data-here]'))li.remove();
   const scope=!name||!root||root===document?document:root.ownerDocument===document?root:null;
   here=page(location.pathname)+(name?'#'+name:'');title=(document.title.trim()||here).slice(0,40);
-  const heads=scope?[...scope.querySelectorAll(scope===document?'main :is(h2,h3,h4)':'h2,h3,h4')].filter(h=>!el.contains(h)&&h.textContent.trim()&&(scope===document||h.getClientRects().length)):[],   // a view's: those it shows
+  const heads=scope?[...scope.querySelectorAll(scope===document?'main :is(h2,h3,h4)':'h2,h3,h4')].filter(h=>!el.contains(h)&&h.textContent.trim()&&(h.tagName==='H2'||h.id&&h.dataset.part===undefined)&&(scope===document||h.getClientRects().length)):[],   // a view's: those it shows; h3, h4 by the id the page gave them
    rows=[row(name?'#'+name:'#',title,'📍'),...heads.map((h,i)=>{if(!h.id||h.dataset.part!==undefined){h.id=(name||el.id)+'-part-'+(i+1);h.dataset.part=''}   // an id given here follows the view once it is named
     const li=row('#'+h.id,h.textContent.trim().slice(0,40)),a=li.querySelector('a');li.dataset.level=h.tagName[1];
     a.dataset.head=h.id;a.setAttribute('translate','no');return li})];   // a section reads as its heading does, not as a catalogue word it happens to spell
