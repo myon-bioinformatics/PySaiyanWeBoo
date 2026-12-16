@@ -1313,6 +1313,31 @@ The GIFs come from the browser tests (`PSWB_GIFS=docs/demo python -m pytest test
 `PSWB_GIFS` takes the recorder's output options too, parsed by the same argparse definitions: `PSWB_GIFS="runs --suffix=-chromium --timestamp --git-commit"`
 writes `runs/component-table-chromium-20261108T113412Z-288cbed.gif` (the suffix after the base name, then when the run started, in UTC, and the commit it ran, in the order given), so repeated runs keep every file without `--force`.
 
+### Named tool-screen patterns (社内ツールの画面の型)
+
+Ask for a screen by pattern name. `tool_screen_patterns()` lists twelve layouts built from the
+existing parts (`card`, `table`, `stat_tiles`, `revision_html`, `draft_*`, `facet_*`, records boards).
+Markup and CSS only — no animation, no plotting engine (Gantt bars are percentage widths), and no
+domain actions (approve, save, drag, dependency shifts stay with the consumer).
+
+| Pattern | Helper | Built from |
+| --- | --- | --- |
+| kanban | `kanban_html` | status columns of `ui-card` items |
+| gantt | `gantt_html` | CSS bars over a date range |
+| calendar | `calendar_month_html` | month grid + day events |
+| timeline | `activity_timeline_html` | newest-first event list |
+| master-detail | `master_detail_html` | radios + `:has()` detail pane |
+| inline-table | `inline_table_html` | `table` + `draft_input` / `draft_select` |
+| inbox | `inbox_html` | cards with approve / reject buttons |
+| wizard | `wizard_html` | radios + `:has()` step panels |
+| dashboard | `dashboard_html` | `stat_tiles` (+ optional host HTML) |
+| facets | `facet_checks` | checkbox facets with counts (OR in `records.js`) |
+| bulk | `bulk_html` | row checkboxes + `:has(:checked)` action bar |
+| history | `history_html` | `revision_html` before → after log |
+
+`tool_screen_html("kanban", spec)` and the `tool-screen` page block call the same helpers.
+`python -S pysaiyanweboo.py --example tool-screens` prints the sample project list in all twelve shapes.
+
 ### Records boards from Python
 
 `stat_tiles`, `table`, `filter_input`, `draft_textarea`, `draft_select`, `records_io` and

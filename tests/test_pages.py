@@ -11762,6 +11762,69 @@ def test_revision_strikes_the_old_value_and_says_old_and_new():
     assert ui.COMPONENTS["revision"] == {"html": "revision_html", "css": ("shared.css", "revision.css"), "js": ()}
 
 
+def test_tool_screen_patterns_compose_existing_parts_without_motion():
+    """🖥 Twelve named internal-tool layouts from existing parts (no animation, no plotting engine)."""
+    assert ui.tool_screen_patterns() == (
+        "kanban", "gantt", "calendar", "timeline", "master-detail", "inline-table",
+        "inbox", "wizard", "dashboard", "facets", "bulk", "history",
+    )
+    ex = ui.example_data("tool-screens")
+    assert ex["schema"] == "pswb-tool-screens/1" and ex["patterns"] == list(ui.TOOL_SCREEN_PATTERNS)
+    kanban = ui.kanban_html(ex["kanban"]["columns"])
+    assert 'data-ui-tool-screen="kanban"' in kanban and 'data-status="doing"' in kanban and "A社LP" in kanban
+    gantt = ui.gantt_html(ex["gantt"]["rows"], start=ex["gantt"]["start"], end=ex["gantt"]["end"], ticks=ex["gantt"]["ticks"])
+    assert 'data-ui-tool-screen="gantt"' in gantt and "ui-gantt-bar" in gantt and "left:" in gantt
+    cal = ui.calendar_month_html(ex["calendar"]["year"], ex["calendar"]["month"], ex["calendar"]["events"])
+    assert 'data-ui-tool-screen="calendar"' in cal and "datetime=\"2026-12-16\"" in cal
+    timeline = ui.activity_timeline_html(ex["timeline"]["entries"])
+    assert 'data-ui-tool-screen="timeline"' in timeline and "初稿を提出した" in timeline
+    master = ui.master_detail_html(ex["master-detail"]["items"], id="mdDemo")
+    assert 'data-ui-tool-screen="master-detail"' in master and ":has(#mdDemo-" in master and "data-ui-md-for=" in master
+    inbox = ui.inbox_html(ex["inbox"]["items"])
+    assert 'data-ui-inbox-act="approve"' in inbox and 'data-ui-inbox-act="reject"' in inbox
+    wizard = ui.wizard_html(ex["wizard"]["steps"], id="wizDemo")
+    assert 'data-ui-tool-screen="wizard"' in wizard and 'data-ui-wizard-step="1"' in wizard
+    dash = ui.dashboard_html(ex["dashboard"]["stats"])
+    assert 'data-ui-tool-screen="dashboard"' in dash and "ui-stat-value" in dash
+    bulk = ui.bulk_html(ex["bulk"]["headers"], ex["bulk"]["rows"], id="bulkDemo")
+    assert 'data-ui-tool-screen="bulk"' in bulk and "ui-bulk-check" in bulk and ":has(.ui-bulk-check:checked)" in ui.css_source("tool-screens.css")
+    history = ui.history_html(ex["history"]["entries"])
+    assert 'data-ui-tool-screen="history"' in history and "ui-revision" in history and "12/16" in history
+    facets = ui.facet_checks("rows", "status", [("doing", "進行中", 2), ("todo", "未着手", 1)], id="fc", label="状態")
+    assert 'data-ui-tool-screen="facets"' in facets and 'data-ui-facet="status"' in facets and "(2)" in facets
+    inline = ui.inline_table_html(
+        ["案件", "担当"],
+        [["A社LP", {"draft": "a:owner", "label": "担当", "value": "tanaka",
+                    "options": [("tanaka", "田中"), ("sato", "佐藤")]}]],
+        id="itDemo",
+    )
+    assert 'data-ui-tool-screen="inline-table"' in inline and 'data-ui-draft="a:owner"' in inline
+    assert ui.tool_screen_html("kanban", ex["kanban"]) == kanban
+    frag = ui.page_fragment([{"type": "tool-screen", "pattern": "dashboard", "stats": [["進行中", 2]]}])
+    assert 'data-ui-tool-screen="dashboard"' in frag
+    assert ".ui-kanban" in ui.page_fragment_css(kanban)
+    sheet = ui.css_source("tool-screens.css")
+    assert sheet in ui.bundled_css() and "animation" not in sheet and "transition" not in sheet
+    assert "filterItems" in ui.js_source("records.js") and "Array.isArray(v)" in ui.js_source("records.js")
+    for bad in (
+        lambda: ui.tool_screen_html("nope", {}),
+        lambda: ui.kanban_html([]),
+        lambda: ui.gantt_html([], start="2026-12-01", end="2026-12-02"),
+        lambda: ui.gantt_html([{"id": "a", "title": "x", "start": "2026-11-01", "end": "2026-12-02"}],
+                              start="2026-12-01", end="2026-12-31"),
+        lambda: ui.calendar_month_html(2026, 13),
+        lambda: ui.master_detail_html([], id="x"),
+        lambda: ui.wizard_html([{"title": "only", "html": ""}], id="w"),
+        lambda: ui.bulk_html(["a"], [{"id": "1", "cells": ["x", "y"]}], id="b"),
+        lambda: ui.history_html([{"id": "1", "when": "x", "who": "y", "field": "z"}]),
+        lambda: ui.facet_checks("t", "Bad", ["a"], id="f", label="x"),
+    ):
+        with pytest.raises(ValueError):
+            bad()
+    assert ui.COMPONENTS["kanban"]["html"] == "kanban_html"
+    assert ui.COMPONENTS["tool-screen"]["html"] == "tool_screen_html"
+
+
 def _journal_block(**extra):
     return {"id": "lab", "title": "🧾 記録", "fields": [
         {"name": "date", "label": "📅", "kind": "datetime", "required": True},
