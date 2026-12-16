@@ -71,14 +71,14 @@ function value(field){return field.type==="checkbox"?(field.checked?"1":""):fiel
 function assign(field,text){if(field.type==="checkbox")field.checked=text==="1";else field.value=text;field.dispatchEvent(new Event("input",{bubbles:true}))}
 /** The rows of a table's bodies, or the [data-ui-item] elements of a board. */
 function items(target){return target.tBodies?[...target.tBodies].flatMap(body=>[...body.rows]):[...target.querySelectorAll("[data-ui-item]")]}
-/** Show the items of target whose text has the query, whose data-status is status (when given) and, for each facets key with a value, whose data-facet-KEY lists it ("|" between values); returns the number still shown. */
-export function filterItems(target,query="",status="",facets={}){const q=String(query||"").trim().toLowerCase(),wanted=Object.entries(facets).filter(([,v])=>v);let shown=0;for(const item of items(target)){const hit=(!q||item.textContent.toLowerCase().includes(q))&&(!status||item.dataset.status===status)&&wanted.every(([k,v])=>(item.getAttribute("data-facet-"+k)||"").split("|").includes(v));item.hidden=!hit;if(hit)shown++}return shown}
-/** input[data-ui-filter="#target"] (text), select[data-ui-filter-status="#target"] (status) and the facets (select or checkbox[data-ui-filter-facet="#target"][data-ui-facet=KEY]: a select gives its value, a checkbox its value when checked and data-ui-facet-off when not) filter one target together; data-ui-filter-count="#out" receives the shown count. One run function per target. */
+/** Show the items of target whose text has the query, whose data-status is status (when given) and, for each facets key with values, whose data-facet-KEY lists at least one of them ("|" between values on the item; multiple checked boxes for one key OR together); returns the number still shown. */
+export function filterItems(target,query="",status="",facets={}){const q=String(query||"").trim().toLowerCase(),wanted=Object.entries(facets).map(([k,v])=>[k,Array.isArray(v)?v.filter(Boolean):v?[v]:[]]).filter(([,v])=>v.length);let shown=0;for(const item of items(target)){const hit=(!q||item.textContent.toLowerCase().includes(q))&&(!status||item.dataset.status===status)&&wanted.every(([k,vals])=>{const have=(item.getAttribute("data-facet-"+k)||"").split("|");return vals.some(v=>have.includes(v))});item.hidden=!hit;if(hit)shown++}return shown}
+/** input[data-ui-filter="#target"] (text), select[data-ui-filter-status="#target"] (status) and the facets (select or checkbox[data-ui-filter-facet="#target"][data-ui-facet=KEY]: a select gives its value, a checkbox its value when checked and data-ui-facet-off when not; several checkboxes that share a KEY OR together) filter one target together; data-ui-filter-count="#out" receives the shown count. One run function per target. */
 /** 🔁 Each element is bound once, whichever mount() reaches it first: a page may mount the document, then each view as it opens; and
  * whichever copy of this module does it: views joined into one page may inline it and import the file (two module instances), so
  * the memory of what is bound is the page's, not the copy's. */
 const fresh=(kind,list)=>[...list].filter(e=>once(kind,e));
-export function bindFilter(root=document){const targets=new Map();for(const control of fresh("filter",[...root.querySelectorAll("input[data-ui-filter]"),...root.querySelectorAll("select[data-ui-filter-status]"),...root.querySelectorAll("[data-ui-filter-facet]")])){const target=root.querySelector(control.dataset.uiFilter||control.dataset.uiFilterStatus||control.dataset.uiFilterFacet);if(!target)continue;const t=targets.get(target)||{text:null,status:null,count:null,facets:[]};targets.set(target,t);if(control.dataset.uiFilterFacet!==undefined)t.facets.push(control);else if(control.dataset.uiFilterStatus!==undefined)t.status=control;else t.text=control;if(control.dataset.uiFilterCount)t.count=root.querySelector(control.dataset.uiFilterCount)}const facet=c=>c.type==="checkbox"?(c.checked?c.value:c.dataset.uiFacetOff||""):c.value;return[...targets].map(([target,t])=>{const run=()=>{const n=filterItems(target,t.text?t.text.value:"",t.status?t.status.value:"",Object.fromEntries(t.facets.map(c=>[c.dataset.uiFacet,facet(c)])));if(t.count)t.count.textContent=String(n)};if(t.text)t.text.addEventListener("input",run);if(t.status)t.status.addEventListener("change",run);for(const c of t.facets)c.addEventListener("change",run);target.addEventListener("ui-status",run);run();return run})}
+export function bindFilter(root=document){const targets=new Map();for(const control of fresh("filter",[...root.querySelectorAll("input[data-ui-filter]"),...root.querySelectorAll("select[data-ui-filter-status]"),...root.querySelectorAll("[data-ui-filter-facet]")])){const target=root.querySelector(control.dataset.uiFilter||control.dataset.uiFilterStatus||control.dataset.uiFilterFacet);if(!target)continue;const t=targets.get(target)||{text:null,status:null,count:null,facets:[]};targets.set(target,t);if(control.dataset.uiFilterFacet!==undefined)t.facets.push(control);else if(control.dataset.uiFilterStatus!==undefined)t.status=control;else t.text=control;if(control.dataset.uiFilterCount)t.count=root.querySelector(control.dataset.uiFilterCount)}const facet=c=>c.type==="checkbox"?(c.checked?c.value:c.dataset.uiFacetOff||""):c.value;return[...targets].map(([target,t])=>{const run=()=>{const bag={};for(const c of t.facets){const k=c.dataset.uiFacet,v=facet(c);if(!v)continue;(bag[k]??=[]).push(v)}const n=filterItems(target,t.text?t.text.value:"",t.status?t.status.value:"",bag);if(t.count)t.count.textContent=String(n)};if(t.text)t.text.addEventListener("input",run);if(t.status)t.status.addEventListener("change",run);for(const c of t.facets)c.addEventListener("change",run);target.addEventListener("ui-status",run);run();return run})}
 /** select[data-ui-status] (a step's state) writes its value to the closest [data-ui-item] (or table row) as data-status and its option's text to that item's [data-ui-status-tag], then tells the filters (event ui-status). */
 export function bindStatus(root=document){const fields=fresh("status",root.querySelectorAll("select[data-ui-status]"));for(const field of fields){const item=field.closest?field.closest("[data-ui-item],tr"):null;if(!item)continue;const tag=item.querySelector("[data-ui-status-tag]");const sync=()=>{item.dataset.status=field.value;const option=field.selectedOptions&&field.selectedOptions[0];if(tag)tag.textContent=option?option.textContent:field.value;item.dispatchEvent(new Event("ui-status",{bubbles:true}))};field.addEventListener("input",sync);field.addEventListener("change",sync);sync()}return fields}
 /** Fields with data-ui-draft="key" restore from and save to this browser (keeper) under scope:key. Returns the bound fields. */
@@ -2462,6 +2462,544 @@ _CSS["revision.css"] = (
     "@media(forced-colors:active){.ui-revision del,.ui-revision ins{color:CanvasText}}}\n")
 
 
+# --- Tool-screen patterns (社内ツールの画面の型): named layouts from existing parts -----------------
+# Request by pattern name. Markup + CSS only (no animation, no plotting engine, no domain actions).
+# Kanban / master-detail / wizard / bulk use native radios or :has(:checked). Approve, save, drag and
+# dependency shifting stay with the consumer. Gantt bars are percentage CSS, not DRAgoWing charts.
+
+TOOL_SCREEN_PATTERNS = (
+    "kanban", "gantt", "calendar", "timeline", "master-detail", "inline-table",
+    "inbox", "wizard", "dashboard", "facets", "bulk", "history",
+)
+
+_TOOL_SCREEN_ID = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,39}")
+_TOOL_SCREEN_STATUS = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
+_GANTT_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def tool_screen_patterns() -> tuple[str, ...]:
+    """The twelve named internal-tool screen patterns ``tool_screen_html`` builds from existing parts."""
+    return TOOL_SCREEN_PATTERNS
+
+
+def _tool_id(value: Any, label: str = "id") -> str:
+    if not isinstance(value, str) or not _TOOL_SCREEN_ID.fullmatch(value):
+        raise ValueError(f"a tool-screen {label} is 1..40 of A-Za-z0-9_- starting with a letter")
+    return value
+
+
+def _tool_status(value: Any) -> str:
+    if not isinstance(value, str) or not _TOOL_SCREEN_STATUS.fullmatch(value):
+        raise ValueError("a column or item status is a lowercase token of up to 32 characters")
+    return value
+
+
+def _tool_text(value: Any, label: str, *, limit: int = 200, required: bool = True) -> str:
+    return _spec_text(value, label, limit=limit, required=required)
+
+
+def kanban_html(columns: Sequence[Any], *, id: str | None = None, label: str = "カンバン") -> str:
+    """🗂 Columns of status cards (pattern 1). Each column is ``{id, title, items:[{id, title, meta?}]}``.
+    Layout only: moving a card is the consumer's. Cards are ``data-ui-item`` with ``data-status`` for ``status_filter``."""
+    if not isinstance(columns, (list, tuple)) or not 1 <= len(columns) <= 12:
+        raise ValueError("kanban has 1..12 columns")
+    seen_cols, seen_items, parts = set(), set(), []
+    for col in columns:
+        if not isinstance(col, dict) or set(col) - {"id", "title", "items"}:
+            raise ValueError("a kanban column is {id, title, items}")
+        cid = _tool_status(col.get("id"))
+        if cid in seen_cols:
+            raise ValueError(f"duplicate kanban column {cid!r}")
+        seen_cols.add(cid)
+        items = col.get("items", [])
+        if not isinstance(items, list) or len(items) > 64:
+            raise ValueError("a kanban column has up to 64 items")
+        cards = []
+        for item in items:
+            if not isinstance(item, dict) or set(item) - {"id", "title", "meta"}:
+                raise ValueError("a kanban item is {id, title, meta?}")
+            iid = _tool_id(item.get("id"), "item id")
+            if iid in seen_items:
+                raise ValueError(f"duplicate kanban item {iid!r}")
+            seen_items.add(iid)
+            meta = item.get("meta")
+            aside = f'<p class="ui-muted">{escape(_tool_text(meta, "kanban meta", limit=120))}</p>' if meta is not None else ""
+            cards.append(f'<article class="ui-card ui-kanban-card" data-ui-item data-status="{cid}" data-ui-row="{escape(iid, quote=True)}">'
+                         f'<h3>{escape(_tool_text(item.get("title"), "kanban title", limit=120))}</h3>{aside}</article>')
+        title = _tool_text(col.get("title"), "column title", limit=80)
+        accessible_name = escape(f"{title} ({len(items)})", quote=True)
+        parts.append(f'<section class="ui-kanban-col" data-status="{cid}" aria-label="{accessible_name}">'
+                     f'<h3>{escape(title)}'
+                     f' <span class="ui-muted">({len(items)})</span></h3><div class="ui-kanban-stack">{"".join(cards)}</div></section>')
+    identity = f' id="{_element_id(id)}"' if id is not None else ""
+    return (f'<div class="ui-kanban" data-ui-tool-screen="kanban"{identity} aria-label="{escape(_tool_text(label, "kanban label"), quote=True)}">'
+            + "".join(parts) + "</div>")
+
+
+def gantt_html(rows: Sequence[Any], *, start: str, end: str, id: str | None = None, label: str = "ガントチャート",
+               ticks: Sequence[str] = ()) -> str:
+    """📊 Schedule bars across a date range (pattern 2). Each row is ``{id, title, start, end, status?}`` with ISO dates.
+
+    The chart and each bar use **inclusive calendar days** (``start``/``end`` both count): a same-day bar is one day
+    wide, and a bar on the chart's last day stays inside 100%. CSS percentage layout only — not a plotting engine
+    (DRAgoWing keeps generic bars/axes). Shifting dependents is the consumer's."""
+    if not _GANTT_DAY.fullmatch(start if isinstance(start, str) else "") or not _GANTT_DAY.fullmatch(end if isinstance(end, str) else ""):
+        raise ValueError("gantt start and end are YYYY-MM-DD")
+    import datetime as dt
+    origin, finish = dt.date.fromisoformat(start), dt.date.fromisoformat(end)
+    if finish < origin:
+        raise ValueError("gantt end must be on or after start")
+    days = (finish - origin).days + 1
+    if days > 366:
+        raise ValueError("gantt spans 1..366 inclusive days")
+    if not isinstance(rows, (list, tuple)) or not 1 <= len(rows) <= 64:
+        raise ValueError("gantt has 1..64 rows")
+    if not isinstance(ticks, (list, tuple)) or len(ticks) > 16 or any(not isinstance(t, str) or not t or len(t) > 20 for t in ticks):
+        raise ValueError("gantt ticks are up to 16 short labels")
+    marks = ticks or [origin.isoformat(), finish.isoformat()]
+    head = "".join(f"<span>{escape(t)}</span>" for t in marks)
+    seen, body = set(), []
+    for row in rows:
+        if not isinstance(row, dict) or set(row) - {"id", "title", "start", "end", "status"}:
+            raise ValueError("a gantt row is {id, title, start, end, status?}")
+        rid = _tool_id(row.get("id"), "row id")
+        if rid in seen:
+            raise ValueError(f"duplicate gantt row {rid!r}")
+        seen.add(rid)
+        a, b = row.get("start"), row.get("end")
+        if not isinstance(a, str) or not _GANTT_DAY.fullmatch(a) or not isinstance(b, str) or not _GANTT_DAY.fullmatch(b):
+            raise ValueError("a gantt row's start and end are YYYY-MM-DD")
+        left, right = dt.date.fromisoformat(a), dt.date.fromisoformat(b)
+        if right < left or left < origin or right > finish:
+            raise ValueError("a gantt bar must lie inside the chart range")
+        pct_left = (left - origin).days / days * 100
+        pct_width = ((right - left).days + 1) / days * 100
+        status = row.get("status")
+        mark = f' data-status="{_tool_status(status)}"' if status is not None else ""
+        body.append(f'<div class="ui-gantt-row" data-ui-row="{escape(rid, quote=True)}"{mark}>'
+                    f'<div class="ui-gantt-label">{escape(_tool_text(row.get("title"), "gantt title", limit=120))}</div>'
+                    f'<div class="ui-gantt-track" role="img" aria-label="{escape(a)} – {escape(b)}">'
+                    f'<span class="ui-gantt-bar" style="left:{pct_left:.4g}%;width:{pct_width:.4g}%"></span></div></div>')
+    identity = f' id="{_element_id(id)}"' if id is not None else ""
+    return (f'<div class="ui-gantt" data-ui-tool-screen="gantt"{identity} aria-label="{escape(_tool_text(label, "gantt label"), quote=True)}">'
+            f'<div class="ui-gantt-axis" aria-hidden="true"><span class="ui-gantt-label"></span><div class="ui-gantt-ticks">{head}</div></div>'
+            + "".join(body) + "</div>")
+
+
+def calendar_month_html(year: int, month: int, events: Sequence[Any] = (), *, id: str | None = None,
+                        label: str | None = None, weekdays: Sequence[str] = ("月", "火", "水", "木", "金", "土", "日")) -> str:
+    """📅 A month grid with day events (pattern 3). Each event is ``{day, title, id?}`` (day 1..31). Adding schedules is the consumer's."""
+    import calendar as cal
+    if type(year) is not int or not 1970 <= year <= 2100 or type(month) is not int or not 1 <= month <= 12:
+        raise ValueError("calendar needs a year 1970..2100 and month 1..12")
+    if not isinstance(weekdays, (list, tuple)) or len(weekdays) != 7 or any(not isinstance(w, str) or not w or len(w) > 8 for w in weekdays):
+        raise ValueError("weekdays are seven short labels (Monday first)")
+    if not isinstance(events, (list, tuple)) or len(events) > 128:
+        raise ValueError("a calendar has up to 128 events")
+    by_day: dict[int, list[tuple[str, str]]] = {}
+    seen = set()
+    last = cal.monthrange(year, month)[1]
+    for event in events:
+        if not isinstance(event, dict) or set(event) - {"day", "title", "id"}:
+            raise ValueError("a calendar event is {day, title, id?}")
+        day = event.get("day")
+        if type(day) is not int or not 1 <= day <= last:
+            raise ValueError(f"a calendar day is 1..{last} for that month")
+        eid = event.get("id", f"d{day}-{len(by_day.get(day, ()))}")
+        eid = _tool_id(eid if isinstance(eid, str) else str(eid), "event id")
+        if eid in seen:
+            raise ValueError(f"duplicate calendar event {eid!r}")
+        seen.add(eid)
+        by_day.setdefault(day, []).append((eid, _tool_text(event.get("title"), "event title", limit=80)))
+    title = label if label is not None else f"{year}年{month}月"
+    head = "".join(f"<th scope=\"col\">{escape(w)}</th>" for w in weekdays)
+    weeks = cal.Calendar(firstweekday=0).monthdayscalendar(year, month)
+    rows = []
+    for week in weeks:
+        cells = []
+        for day in week:
+            if day == 0:
+                cells.append('<td class="ui-cal-empty"></td>')
+                continue
+            pins = "".join(f'<li data-ui-row="{escape(eid, quote=True)}">{escape(text)}</li>' for eid, text in by_day.get(day, ()))
+            pins = f'<ul class="ui-cal-events">{pins}</ul>' if pins else ""
+            cells.append(f'<td class="ui-cal-day"><time datetime="{year:04d}-{month:02d}-{day:02d}">{day}</time>{pins}</td>')
+        rows.append("<tr>" + "".join(cells) + "</tr>")
+    identity = f' id="{_element_id(id)}"' if id is not None else ""
+    return (f'<div class="ui-calendar" data-ui-tool-screen="calendar"{identity}>'
+            f'<h3>{escape(_tool_text(title, "calendar label", limit=80))}</h3>'
+            f'<table class="ui-table ui-cal-grid"><thead><tr>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>')
+
+
+def activity_timeline_html(entries: Sequence[Any], *, id: str | None = None, label: str = "タイムライン") -> str:
+    """📜 Newest-first project events (pattern 4). Each entry is ``{id, when, title, detail?}``. Distinct from the zoned ``timeline_document``."""
+    if not isinstance(entries, (list, tuple)) or not 1 <= len(entries) <= 128:
+        raise ValueError("a timeline has 1..128 entries")
+    seen, items = set(), []
+    for entry in entries:
+        if not isinstance(entry, dict) or set(entry) - {"id", "when", "title", "detail"}:
+            raise ValueError("a timeline entry is {id, when, title, detail?}")
+        eid = _tool_id(entry.get("id"), "entry id")
+        if eid in seen:
+            raise ValueError(f"duplicate timeline entry {eid!r}")
+        seen.add(eid)
+        detail = entry.get("detail")
+        body = f'<p>{escape(_tool_text(detail, "timeline detail", limit=400))}</p>' if detail is not None else ""
+        items.append(f'<li class="ui-activity-item" data-ui-row="{escape(eid, quote=True)}">'
+                     f'<time class="ui-muted">{escape(_tool_text(entry.get("when"), "timeline when", limit=40))}</time>'
+                     f'<div><b>{escape(_tool_text(entry.get("title"), "timeline title", limit=120))}</b>{body}</div></li>')
+    identity = f' id="{_element_id(id)}"' if id is not None else ""
+    return (f'<div class="ui-activity" data-ui-tool-screen="timeline"{identity}>'
+            f'<h3>{escape(_tool_text(label, "timeline label", limit=80))}</h3>'
+            f'<ol class="ui-activity-list">{"".join(items)}</ol></div>')
+
+
+def master_detail_html(items: Sequence[Any], *, id: str, selected: str | None = None, list_label: str = "一覧",
+                       empty: str = "案件を選ぶと詳細がここに出ます") -> str:
+    """◫ List left, details right (pattern 5). Each item is ``{id, title, facts: [[label, value], ...]``, summary?}``.
+    Native radios + ``:has()`` CSS (no script): picking a row shows its panel. On a narrow screen the panels stack."""
+    key = _element_id(id)
+    if not isinstance(items, (list, tuple)) or not 1 <= len(items) <= 64:
+        raise ValueError("master-detail has 1..64 items")
+    seen, radios, panels, rules = set(), [], [], []
+    for index, item in enumerate(items):
+        if not isinstance(item, dict) or set(item) - {"id", "title", "summary", "facts"}:
+            raise ValueError("a master-detail item is {id, title, summary?, facts?}")
+        iid = _tool_id(item.get("id"), "item id")
+        if iid in seen:
+            raise ValueError(f"duplicate master-detail item {iid!r}")
+        seen.add(iid)
+        title = _tool_text(item.get("title"), "item title", limit=120)
+        summary = item.get("summary")
+        facts = item.get("facts", [])
+        if not isinstance(facts, list) or len(facts) > 32:
+            raise ValueError("facts are up to 32 [label, value] pairs")
+        pairs = []
+        for fact in facts:
+            if not isinstance(fact, (list, tuple)) or len(fact) != 2:
+                raise ValueError("a fact is [label, value]")
+            pairs.append((_tool_text(fact[0], "fact label", limit=80),
+                          _tool_text(str(fact[1]) if isinstance(fact[1], (int, float)) else fact[1], "fact value", limit=400)))
+        checked = selected == iid if selected is not None else index == 0
+        rid = f"{key}-{iid}"
+        radios.append(f'<label class="ui-md-row"><input type="radio" class="ui-md-input" name="{key}" id="{rid}" value="{escape(iid, quote=True)}"'
+                      f'{" checked" if checked else ""}>'
+                      f'<span class="ui-md-pick"><b>{escape(title)}</b>'
+                      + (f'<span class="ui-muted">{escape(_tool_text(summary, "summary", limit=120))}</span>' if summary is not None else "")
+                      + "</span></label>")
+        fact_html = ('<dl class="ui-facts">' + "".join(f"<dt>{escape(a)}</dt><dd>{escape(b)}</dd>" for a, b in pairs) + "</dl>") if pairs else ""
+        panels.append(f'<article class="ui-md-panel" data-ui-md-for="{escape(iid, quote=True)}">'
+                      f'<h3>{escape(title)}</h3>{fact_html}</article>')
+        rules.append(f'#{key}:has(#{rid}:checked) [data-ui-md-for="{escape(iid, quote=True)}"]{{display:block}}'
+                     f'#{key}:has(#{rid}:checked) .ui-md-empty{{display:none}}')
+    if selected is not None and selected not in seen:
+        raise ValueError("selected must name one of the items")
+    style = f'<style data-ui-md="{key}">{" ".join(rules)}</style>' if rules else ""
+    return (style + f'<div class="ui-master-detail" data-ui-tool-screen="master-detail" id="{key}">'
+            f'<div class="ui-md-list" role="listbox" aria-label="{escape(_tool_text(list_label, "list label"), quote=True)}">{"".join(radios)}</div>'
+            f'<div class="ui-md-detail"><p class="ui-md-empty ui-muted">{escape(_tool_text(empty, "empty", limit=120))}</p>'
+            + "".join(panels) + "</div></div>")
+
+
+def inline_table_html(headers: Sequence[str], rows: Sequence[Sequence[Any]], *, id: str, caption: str | None = None) -> str:
+    """🖊 A table whose cells may be draft fields (pattern 6). A cell is text, or ``{draft, label, value?, type?, options?}``
+    (``options`` makes a ``draft_select``; otherwise ``draft_input``). Saving remains the consumer's / records.js drafts."""
+    if not isinstance(headers, (list, tuple)) or not headers or len(headers) > 16:
+        raise ValueError("inline-table has 1..16 headers")
+    if not isinstance(rows, (list, tuple)) or not 1 <= len(rows) <= 64:
+        raise ValueError("inline-table has 1..64 rows")
+    key = _element_id(id)
+    rendered = []
+    for r_index, row in enumerate(rows):
+        if not isinstance(row, (list, tuple)) or len(row) != len(headers):
+            raise ValueError(f"row {r_index} must have one cell per header")
+        cells = []
+        for c_index, cell in enumerate(row):
+            if isinstance(cell, dict):
+                if set(cell) - {"draft", "label", "value", "type", "options"} or "draft" not in cell or "label" not in cell:
+                    raise ValueError("an editable cell is {draft, label, value?, type?, options?}")
+                draft, label = cell["draft"], cell["label"]
+                field_id = f"{key}-r{r_index}c{c_index}"
+                if "options" in cell:
+                    options = cell["options"]
+                    if not isinstance(options, (list, tuple)) or not options:
+                        raise ValueError("editable options are a nonempty list of values or (value, label) pairs")
+                    pairs = tuple(o if isinstance(o, tuple) else (o, o) for o in options)
+                    cells.append(draft_select(pairs, key=str(draft), id=field_id, label=str(label),
+                                              selected=None if cell.get("value") is None else str(cell.get("value"))))
+                else:
+                    cells.append(draft_input(key=str(draft), id=field_id, label=str(label),
+                                             value="" if cell.get("value") is None else str(cell.get("value")),
+                                             type=str(cell.get("type", "text"))))
+            else:
+                cells.append("" if cell is None else str(cell))
+        rendered.append(cells)
+    return (f'<div class="ui-inline-table" data-ui-tool-screen="inline-table">'
+            + table(tuple(str(h) for h in headers), rendered, caption=caption, id=key, trusted_html=True) + "</div>")
+
+
+def inbox_html(items: Sequence[Any], *, id: str | None = None, label: str = "承認待ち",
+               approve_label: str = "承認", reject_label: str = "差戻") -> str:
+    """📥 Approval queue with on-the-spot actions (pattern 7). Each item is ``{id, title, meta?, by?}``.
+    Buttons carry ``data-ui-inbox-act`` (approve|reject) and ``data-ui-row``; the consumer handles the click."""
+    if not isinstance(items, (list, tuple)) or not 1 <= len(items) <= 64:
+        raise ValueError("inbox has 1..64 items")
+    seen, cards = set(), []
+    for item in items:
+        if not isinstance(item, dict) or set(item) - {"id", "title", "meta", "by"}:
+            raise ValueError("an inbox item is {id, title, meta?, by?}")
+        iid = _tool_id(item.get("id"), "item id")
+        if iid in seen:
+            raise ValueError(f"duplicate inbox item {iid!r}")
+        seen.add(iid)
+        bits = []
+        if item.get("meta") is not None:
+            bits.append(escape(_tool_text(item["meta"], "inbox meta", limit=120)))
+        if item.get("by") is not None:
+            bits.append(escape(_tool_text(item["by"], "inbox by", limit=80)))
+        meta = f'<p class="ui-muted">{" · ".join(bits)}</p>' if bits else ""
+        cards.append(f'<article class="ui-card ui-inbox-item" data-ui-item data-status="pending" data-ui-row="{escape(iid, quote=True)}">'
+                     f'<div class="ui-inbox-body"><h3>{escape(_tool_text(item.get("title"), "inbox title", limit=120))}</h3>{meta}</div>'
+                     f'<div class="ui-inbox-acts">'
+                     f'<button class="ui-button" type="button" data-ui-inbox-act="approve" data-ui-row="{escape(iid, quote=True)}">'
+                     f'{escape(_tool_text(approve_label, "approve label", limit=40))}</button>'
+                     f'<button class="ui-button" type="button" data-ui-inbox-act="reject" data-ui-row="{escape(iid, quote=True)}">'
+                     f'{escape(_tool_text(reject_label, "reject label", limit=40))}</button></div></article>')
+    identity = f' id="{_element_id(id)}"' if id is not None else ""
+    return (f'<section class="ui-inbox" data-ui-tool-screen="inbox"{identity}>'
+            f'<h3>{escape(_tool_text(label, "inbox label", limit=80))}</h3>{"".join(cards)}</section>')
+
+
+def wizard_html(steps: Sequence[Any], *, id: str, current: int = 0, next_label: str = "次へ") -> str:
+    """🧙 Multi-step registration (pattern 8). Each step is ``{title, html}`` (trusted host HTML for the step body).
+    Native radios + ``:has()`` show one step; the consumer owns validation and advancing (or a form submit on the last step)."""
+    key = _element_id(id)
+    if not isinstance(steps, (list, tuple)) or not 2 <= len(steps) <= 8:
+        raise ValueError("a wizard has 2..8 steps")
+    if type(current) is not int or not 0 <= current < len(steps):
+        raise ValueError("current is a step index")
+    markers, panels, rules = [], [], []
+    for index, step in enumerate(steps):
+        if not isinstance(step, dict) or set(step) - {"title", "html"} or "html" not in step:
+            raise ValueError("a wizard step is {title, html}")
+        if not isinstance(step["html"], str):
+            raise ValueError("a wizard step's html is trusted host HTML as text")
+        title = _tool_text(step.get("title"), "step title", limit=80)
+        sid = f"{key}-s{index}"
+        markers.append(f'<label class="ui-wizard-mark"><input type="radio" class="ui-wizard-input" name="{key}" id="{sid}" value="{index}"'
+                       f'{" checked" if index == current else ""}><span>{index + 1}. {escape(title)}</span></label>')
+        foot = "" if index >= len(steps) - 1 else (
+            f'<p class="ui-wizard-next"><label class="ui-button" for="{key}-s{index + 1}">{escape(_tool_text(next_label, "next label", limit=40))}</label></p>')
+        panels.append(f'<section class="ui-wizard-panel" data-ui-wizard-step="{index}">'
+                      f'<h3>{escape(title)}</h3>{step["html"]}{foot}</section>')
+        rules.append(f'#{key}:has(#{sid}:checked) [data-ui-wizard-step="{index}"]{{display:block}}')
+    style = f'<style data-ui-wizard="{key}">{" ".join(rules)}</style>'
+    return (style + f'<div class="ui-wizard" data-ui-tool-screen="wizard" id="{key}">'
+            f'<div class="ui-wizard-marks" aria-label="手順">{"".join(markers)}</div>'
+            + "".join(panels) + "</div>")
+
+
+def dashboard_html(stats: Sequence[Any], *, id: str | None = None, label: str = "ダッシュボード",
+                   trusted_html: str = "") -> str:
+    """📈 Opening overview (pattern 9): ``stat_tiles`` plus optional trusted host HTML (a table, a figure from DRAgoWing)."""
+    if not isinstance(stats, (list, tuple)) or not 1 <= len(stats) <= 12:
+        raise ValueError("dashboard has 1..12 stats")
+    if not isinstance(trusted_html, str):
+        raise ValueError("dashboard trusted_html is host HTML as text")
+    tiles = []
+    for item in stats:
+        if not isinstance(item, (list, tuple)) or len(item) not in (2, 3):
+            raise ValueError("a dashboard stat is (label, value) or (label, value, hint)")
+        tiles.append(tuple(item))
+    identity = f' id="{_element_id(id)}"' if id is not None else ""
+    return (f'<section class="ui-dashboard" data-ui-tool-screen="dashboard"{identity}>'
+            f'<h3>{escape(_tool_text(label, "dashboard label", limit=80))}</h3>'
+            + stat_tiles(tuple(tiles)) + trusted_html + "</section>")
+
+
+def facet_checks(target_id: str, key: str, options: Sequence[Any], *, id: str, label: str) -> str:
+    """🏷️ Checkbox facets with counts (pattern 10 companion). Each option is ``value``, ``(value, label)`` or
+    ``(value, label, count)``. Same ``key`` ORs together in records.js; unchecked means no limit on that option."""
+    _facet_key(key)
+    if not isinstance(options, (list, tuple)) or not 1 <= len(options) <= 32:
+        raise ValueError("facet checks have 1..32 options")
+    boxes, seen = [], set()
+    base = _element_id(id)
+    for index, option in enumerate(options):
+        count = None
+        if isinstance(option, tuple) and len(option) == 3:
+            value, text, count = option
+            if type(count) is not int or count < 0:
+                raise ValueError("a facet count is an integer of 0 or more")
+        elif isinstance(option, tuple) and len(option) == 2:
+            value, text = option
+        elif isinstance(option, str):
+            value = text = option
+        else:
+            raise ValueError("a facet option is value, (value, label) or (value, label, count)")
+        if not isinstance(value, str) or not value or "|" in value or value in seen:
+            raise ValueError("facet values are unique nonempty text without |")
+        seen.add(value)
+        oid = f"{base}-{index}"
+        said = escape(str(text)) + (f' <span class="ui-muted">({count})</span>' if count is not None else "")
+        boxes.append(f'<label class="ui-check"><input type="checkbox" id="{oid}" data-ui-filter-facet="#{_element_id(target_id)}" '
+                     f'data-ui-facet="{key}" value="{escape(value, quote=True)}" data-ui-facet-off=""> {said}</label>')
+    return (f'<fieldset class="ui-facet-checks" data-ui-tool-screen="facets"><legend>{escape(_tool_text(label, "facet label", limit=80))}</legend>'
+            + "".join(boxes) + "</fieldset>")
+
+
+def bulk_html(headers: Sequence[str], rows: Sequence[Any], *, id: str, action_label: str = "担当を変更",
+              selected_label: str = "件選択", caption: str | None = None) -> str:
+    """☑️ Multi-select rows with a bulk action bar (pattern 11). Each row is ``{id, cells: [...]}``.
+    The bar appears via CSS ``:has(:checked)`` when any row is checked; the consumer owns the action."""
+    if not isinstance(headers, (list, tuple)) or not headers or len(headers) > 16:
+        raise ValueError("bulk has 1..16 headers")
+    if not isinstance(rows, (list, tuple)) or not 1 <= len(rows) <= 64:
+        raise ValueError("bulk has 1..64 rows")
+    key = _element_id(id)
+    body, order, seen = [], [], set()
+    for row in rows:
+        if not isinstance(row, dict) or set(row) - {"id", "cells"} or "cells" not in row:
+            raise ValueError("a bulk row is {id, cells}")
+        rid = _tool_id(row.get("id"), "row id")
+        if rid in seen:
+            raise ValueError(f"duplicate bulk row {rid!r}")
+        seen.add(rid)
+        order.append(rid)
+        cells = row["cells"]
+        if not isinstance(cells, (list, tuple)) or len(cells) != len(headers):
+            raise ValueError("each bulk row needs one cell per header")
+        check = (f'<input class="ui-bulk-check" type="checkbox" id="{key}-{rid}" name="{key}" value="{escape(rid, quote=True)}" '
+                 f'data-ui-row="{escape(rid, quote=True)}" aria-label="選択">')
+        body.append([check, *[escape("" if c is None else str(c)) for c in cells]])
+    table_html_body = table(("選択", *[str(h) for h in headers]), body, caption=caption, id=f"{key}-table",
+                            trusted_html=True, row_ids=tuple(order))
+    return (f'<div class="ui-bulk" data-ui-tool-screen="bulk" id="{key}">{table_html_body}'
+            f'<div class="ui-bulk-bar" role="status">'
+            f'<span class="ui-bulk-count"><span class="ui-bulk-n" aria-hidden="true"></span>'
+            f'{escape(_tool_text(selected_label, "selected label", limit=40))}</span>'
+            f'<button class="ui-button" type="button" data-ui-bulk-act="{escape(_tool_text(action_label, "action label", limit=40), quote=True)}">'
+            f'{escape(_tool_text(action_label, "action label", limit=40))}</button></div></div>')
+
+
+def history_html(entries: Sequence[Any], *, id: str | None = None, label: str = "変更履歴") -> str:
+    """🕑 Who changed what, with before → after (pattern 12). Each entry is
+    ``{id, when, who, field, old, new}`` and reuses ``revision_html`` for the values."""
+    if not isinstance(entries, (list, tuple)) or not 1 <= len(entries) <= 128:
+        raise ValueError("history has 1..128 entries")
+    seen, items = set(), []
+    for entry in entries:
+        if not isinstance(entry, dict) or set(entry) - {"id", "when", "who", "field", "old", "new"}:
+            raise ValueError("a history entry is {id, when, who, field, old, new}")
+        eid = _tool_id(entry.get("id"), "entry id")
+        if eid in seen:
+            raise ValueError(f"duplicate history entry {eid!r}")
+        seen.add(eid)
+        items.append(f'<li class="ui-history-item" data-ui-row="{escape(eid, quote=True)}">'
+                     f'<header><time class="ui-muted">{escape(_tool_text(entry.get("when"), "when", limit=40))}</time>'
+                     f' <span>{escape(_tool_text(entry.get("who"), "who", limit=80))}</span></header>'
+                     f'<p><b>{escape(_tool_text(entry.get("field"), "field", limit=80))}</b> '
+                     + revision_html(str(entry.get("old", "")), str(entry.get("new", ""))) + "</p></li>")
+    identity = f' id="{_element_id(id)}"' if id is not None else ""
+    return (f'<section class="ui-history" data-ui-tool-screen="history"{identity}>'
+            f'<h3>{escape(_tool_text(label, "history label", limit=80))}</h3>'
+            f'<ol class="ui-history-list">{"".join(items)}</ol></section>')
+
+
+_TOOL_SCREEN_BUILDERS = {
+    "kanban": lambda spec: kanban_html(spec["columns"], id=spec.get("id"), label=spec.get("label", "カンバン")),
+    "gantt": lambda spec: gantt_html(spec["rows"], start=spec["start"], end=spec["end"], id=spec.get("id"),
+                                     label=spec.get("label", "ガントチャート"), ticks=spec.get("ticks", ())),
+    "calendar": lambda spec: calendar_month_html(spec["year"], spec["month"], spec.get("events", ()), id=spec.get("id"),
+                                                 label=spec.get("label"), weekdays=spec.get("weekdays", ("月", "火", "水", "木", "金", "土", "日"))),
+    "timeline": lambda spec: activity_timeline_html(spec["entries"], id=spec.get("id"), label=spec.get("label", "タイムライン")),
+    "master-detail": lambda spec: master_detail_html(spec["items"], id=spec["id"], selected=spec.get("selected"),
+                                                     list_label=spec.get("list_label", "一覧"), empty=spec.get("empty", "案件を選ぶと詳細がここに出ます")),
+    "inline-table": lambda spec: inline_table_html(spec["headers"], spec["rows"], id=spec["id"], caption=spec.get("caption")),
+    "inbox": lambda spec: inbox_html(spec["items"], id=spec.get("id"), label=spec.get("label", "承認待ち"),
+                                     approve_label=spec.get("approve_label", "承認"), reject_label=spec.get("reject_label", "差戻")),
+    "wizard": lambda spec: wizard_html(spec["steps"], id=spec["id"], current=spec.get("current", 0),
+                                       next_label=spec.get("next_label", "次へ")),
+    "dashboard": lambda spec: dashboard_html(spec["stats"], id=spec.get("id"), label=spec.get("label", "ダッシュボード"),
+                                             trusted_html=spec.get("html", "")),
+    "facets": lambda spec: (facet_checks(spec["target"], spec["key"], spec["options"], id=spec["id"], label=spec["label"])
+                            + (spec["list_html"] if isinstance(spec.get("list_html"), str) else "")),
+    "bulk": lambda spec: bulk_html(spec["headers"], spec["rows"], id=spec["id"], action_label=spec.get("action_label", "担当を変更"),
+                                   selected_label=spec.get("selected_label", "件選択"), caption=spec.get("caption")),
+    "history": lambda spec: history_html(spec["entries"], id=spec.get("id"), label=spec.get("label", "変更履歴")),
+}
+
+
+def tool_screen_html(pattern: str, spec: Any = None, **fields: Any) -> str:
+    """Build one of ``TOOL_SCREEN_PATTERNS`` from a dict (or keyword fields). Prefer the named helpers when the
+    pattern is known at call time; this entry is for page blocks and ``--example tool-screens``."""
+    if pattern not in TOOL_SCREEN_PATTERNS:
+        raise ValueError(f"unknown tool-screen pattern {pattern!r}; one of {', '.join(TOOL_SCREEN_PATTERNS)}")
+    data = {} if spec is None else dict(spec)
+    if fields:
+        data.update(fields)
+    if not isinstance(data, dict):
+        raise ValueError("a tool-screen spec is an object")
+    return _TOOL_SCREEN_BUILDERS[pattern](data)
+
+
+_CSS["tool-screens.css"] = (
+    "@layer components{"
+    # 1 kanban
+    ".ui-kanban{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:start;margin:8px 0}"
+    ".ui-kanban-col{min-width:0}.ui-kanban-stack{display:grid;gap:8px}.ui-kanban-card{margin:0}"
+    # 2 gantt
+    ".ui-gantt{display:grid;gap:4px;margin:8px 0}.ui-gantt-axis,.ui-gantt-row{display:grid;grid-template-columns:minmax(96px,28%) minmax(0,1fr);gap:8px;align-items:center}"
+    ".ui-gantt-label{min-width:0;overflow-wrap:anywhere;font-size:.9rem}.ui-gantt-ticks{display:flex;justify-content:space-between;color:var(--ui-muted);font-size:.75rem}"
+    ".ui-gantt-track{position:relative;height:28px;background:color-mix(in srgb,var(--ui-muted) 18%,transparent);border:1px solid var(--ui-border);border-radius:var(--ui-radius)}"
+    ".ui-gantt-bar{position:absolute;top:4px;bottom:4px;background:var(--ui-accent);border-radius:2px}"
+    # 3 calendar
+    ".ui-calendar{margin:8px 0}.ui-cal-grid th,.ui-cal-grid td{width:14.28%;vertical-align:top}.ui-cal-day{min-height:4.5rem}"
+    ".ui-cal-day time{display:block;font-weight:600;margin-bottom:4px}.ui-cal-events{list-style:none;margin:0;padding:0;font-size:.75rem}"
+    ".ui-cal-events li{margin:2px 0;overflow-wrap:anywhere}.ui-cal-empty{background:transparent}"
+    # 4 timeline
+    ".ui-activity{margin:8px 0}.ui-activity-list{list-style:none;margin:0;padding:0;border-left:2px solid var(--ui-border)}"
+    ".ui-activity-item{display:grid;grid-template-columns:minmax(64px,max-content) minmax(0,1fr);gap:8px 16px;margin:0;padding:8px 0 8px 16px;position:relative}"
+    ".ui-activity-item::before{content:\"\";position:absolute;left:-5px;top:1.1em;width:8px;height:8px;border-radius:50%;background:var(--ui-accent)}"
+    # 5 master-detail
+    ".ui-master-detail{display:grid;grid-template-columns:minmax(160px,32%) minmax(0,1fr);gap:12px;margin:8px 0;align-items:start}"
+    ".ui-md-list{display:grid;gap:4px;min-width:0}.ui-md-row{display:block;margin:0}.ui-md-input{position:absolute;inline-size:1px;block-size:1px;margin:0;overflow:hidden;clip-path:inset(50%);opacity:0}"
+    ".ui-md-pick{display:grid;gap:2px;padding:8px 12px;border:1px solid var(--ui-border);border-radius:var(--ui-radius);cursor:pointer;min-height:44px}"
+    ".ui-md-input:checked+.ui-md-pick{border-color:var(--ui-accent);outline:2px solid var(--ui-accent);outline-offset:-2px}"
+    ".ui-md-input:focus-visible+.ui-md-pick{outline:2px solid var(--ui-accent);outline-offset:2px}"
+    ".ui-md-detail{min-width:0;border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:12px;background:var(--ui-panel)}"
+    ".ui-md-panel{display:none}.ui-md-empty{margin:0}"
+    "@media(max-width:600px){.ui-master-detail{grid-template-columns:1fr}}"
+    # 7 inbox
+    ".ui-inbox{display:grid;gap:8px;margin:8px 0}.ui-inbox-item{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin:0}"
+    ".ui-inbox-body{min-width:0;flex:1 1 200px}.ui-inbox-acts{display:flex;flex-wrap:wrap;gap:8px}"
+    ".ui-inbox-acts .ui-button[data-ui-inbox-act=approve]{border-color:var(--ui-accent);font-weight:600}"
+    # 8 wizard
+    ".ui-wizard{margin:8px 0}.ui-wizard-marks{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}"
+    ".ui-wizard-mark{display:inline-block}.ui-wizard-input{position:absolute;inline-size:1px;block-size:1px;margin:0;overflow:hidden;clip-path:inset(50%);opacity:0}"
+    ".ui-wizard-mark span{display:inline-block;padding:8px 12px;border:1px solid var(--ui-border);border-radius:var(--ui-radius);min-height:44px;box-sizing:border-box}"
+    ".ui-wizard-input:checked+span{border-color:var(--ui-accent);font-weight:700;outline:2px solid var(--ui-accent);outline-offset:-2px}"
+    ".ui-wizard-panel{display:none;border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:12px;background:var(--ui-panel)}"
+    ".ui-wizard-next{margin:16px 0 0;text-align:end}.ui-wizard-next .ui-button{cursor:pointer}"
+    # 9 dashboard
+    ".ui-dashboard{margin:8px 0}"
+    # 10 facets
+    ".ui-facet-checks{border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:8px 12px;margin:8px 0}"
+    ".ui-facet-checks legend{padding:0 4px}.ui-facet-checks .ui-check{display:flex;align-items:center;gap:8px;min-height:44px}"
+    # 11 bulk (count via CSS counters: no script)
+    ".ui-bulk{margin:8px 0;counter-reset:ui-bulk}.ui-bulk-check:checked{counter-increment:ui-bulk}"
+    ".ui-bulk-bar{display:none;flex-wrap:wrap;align-items:center;gap:12px;margin-top:8px;padding:8px 12px;"
+    "border:1px solid var(--ui-border);border-radius:var(--ui-radius);background:var(--ui-panel)}"
+    ".ui-bulk:has(.ui-bulk-check:checked) .ui-bulk-bar{display:flex}"
+    ".ui-bulk-n::before{content:counter(ui-bulk)}"
+    ".ui-bulk-check{width:1.25rem;height:1.25rem;accent-color:var(--ui-accent)}"
+    # 12 history
+    ".ui-history{margin:8px 0}.ui-history-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}"
+    ".ui-history-item{border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:8px 12px;background:var(--ui-panel)}"
+    ".ui-history-item header{display:flex;flex-wrap:wrap;gap:8px 16px;margin-bottom:4px}"
+    "@media(forced-colors:active){.ui-gantt-bar{background:Mark}.ui-activity-item::before{background:CanvasText}}"
+    "}\n")
+
 
 def card(
     text: str = "", *, title: str | None = None, trusted_html: str | None = None, heading_level: int = 2
@@ -2829,9 +3367,9 @@ def media_timeline_html(tracks: Any, *, duration_us: int, position_us: int = 0,
 
 
 PAGE_SCHEMA = "pswb-page/1"
-PAGE_BLOCKS = ("heading", "text", "output", "table", "card", "links", "image", "kv", "badges", "section", "tabs", "runbook", "journal", "stats", "progress", "details", "study", "media-timeline", "revision", "file-capacity", "params")
+PAGE_BLOCKS = ("heading", "text", "output", "table", "card", "links", "image", "kv", "badges", "section", "tabs", "runbook", "journal", "stats", "progress", "details", "study", "media-timeline", "revision", "file-capacity", "params", "tool-screen")
 _STATIC_PAGE_BLOCKS = frozenset({"heading", "text", "output", "table", "card", "links", "image", "kv",
-                                 "badges", "section", "tabs", "stats", "progress", "details", "media-timeline", "revision", "params"})
+                                 "badges", "section", "tabs", "stats", "progress", "details", "media-timeline", "revision", "params", "tool-screen"})
 # 🗂️ tabs: CSS-only radio tabs (no script), up to this many per block; page_document adds the rules below.
 _TABS_MAX = 8
 _TABS_CSS = (".ui-tabs{margin:var(--ui-space) 0}.ui-tab-input{position:absolute;inline-size:1px;block-size:1px;"
@@ -2881,7 +3419,11 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
                "revision": {"old", "new", "old_label", "new_label", "id"},
                "details": {"summary", "open", "blocks"},
                 "study": {"id", "title", "questions", "page_size"},
-                "params": {"controls", "choices", "buttons", "metrics", "note", "note_id", "title", "id"}}[kind] | {"type"}
+                "params": {"controls", "choices", "buttons", "metrics", "note", "note_id", "title", "id"},
+                "tool-screen": {"pattern", "id", "label", "columns", "rows", "start", "end", "ticks", "year", "month",
+                                "events", "weekdays", "entries", "items", "selected", "list_label", "empty", "headers",
+                                "caption", "approve_label", "reject_label", "steps", "current", "next_label", "stats",
+                                "html", "target", "key", "options", "list_html", "action_label", "selected_label"}}[kind] | {"type"}
     if block.keys() - allowed:
         raise ValueError(f"{kind}: unknown field {sorted(block.keys() - allowed)}")
     if kind == "heading":
@@ -2901,6 +3443,11 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
                              old_label=_spec_text(block.get("old_label", "旧"), "revision old label", limit=100, required=True),
                              new_label=_spec_text(block.get("new_label", "新"), "revision new label", limit=100, required=True),
                              id=block.get("id"))
+    if kind == "tool-screen":
+        pattern = block.get("pattern")
+        if pattern not in TOOL_SCREEN_PATTERNS:
+            raise ValueError(f"tool-screen pattern is one of {', '.join(TOOL_SCREEN_PATTERNS)}")
+        return tool_screen_html(pattern, {k: v for k, v in block.items() if k not in ("type", "pattern")})
     if kind == "table":
         headers, rows = block.get("headers"), block.get("rows")
         if not isinstance(headers, list) or not isinstance(rows, list) or len(rows) > 2000:
@@ -3155,6 +3702,8 @@ def page_fence_text(source: str, *, width: int = 80) -> str:
             return [f"{block['label']} ▕{'█' * filled}{'░' * (20 - filled)}▏ {show(value)} / {show(maximum)}"]
         if kind == "revision":
             return [f"✏️ {block.get('old_label', '旧')}: {block['old']} → {block.get('new_label', '新')}: {block['new']}"]
+        if kind == "tool-screen":
+            return [f"🖥 tool-screen:{block.get('pattern', '?')}"]
         if kind == "media-timeline":
             spec = media_timeline_spec(block["tracks"], duration_us=block["duration_us"])
             at = block.get("position_us", 0)
@@ -3208,6 +3757,10 @@ def page_fragment_css(fragment: str) -> str:
     css = _PAGE_FRAGMENT_CSS
     if 'class="ui-revision"' in fragment:
         css += css_source("shared.css") + css_source("revision.css")
+    if "data-ui-tool-screen" in fragment:
+        css += css_source("shared.css") + css_source("records.css") + css_source("tool-screens.css")
+        if "ui-revision" in fragment or 'data-ui-tool-screen="history"' in fragment:
+            css += css_source("revision.css")
     if "data-ui-media-timeline" in fragment:
         css += media_timeline_css()
     if "data-ui-tabs" in fragment:
@@ -3361,7 +3914,7 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
             declared.setdefault(d.get("href"), d)
             if len(declared) == 32:
                 break
-    cited = [{"label": f'{d["emoji"]} {d["label"]}', "href": d["href"]} for d in page_doors(page)
+    cited = [{"label": f'{d["emoji"]} {d["label"]}'[:40], "href": d["href"]} for d in page_doors(page)
              if d["href"].startswith(("http://", "https://")) and d["href"] not in known
              and urlsplit(d["href"]).netloc not in own]
     other = [d["href"] for d in cited if d["href"] not in declared]
@@ -4178,17 +4731,38 @@ def _overlay_compare(model: dict, actual: dict) -> tuple[list[str], list]:
 
 def _brand_icons(brand: str, site: Path, cacherecycle: Any, root: Path, log: Any) -> None:
     """♻️ guide_site's ``brand``: CaChereCyCle's ``sync`` of the icon and favicon into ``site``, the workflow's own command."""
-    near = [Path(cacherecycle)] if cacherecycle else [root / "cacherecycle.py", root / ".cacherecycle" / "cacherecycle.py",
-                                                       root.resolve().parent / "CaChereCyCle" / "cacherecycle.py"]
+    import tomllib
+
+    def declared_cli(provider: Path) -> Path | None:
+        manifest = provider / "pyproject.toml"
+        if not manifest.is_file():
+            return None
+        with manifest.open("rb") as config:
+            entry = tomllib.load(config).get("project", {}).get("scripts", {}).get("cacherecycle")
+        if entry is None:
+            return None
+        module, sep, function = entry.partition(":")
+        if not sep or not module.isidentifier() or function != "main":
+            raise ValueError("Invalid CaChereCyCle console entry")
+        path = provider / (module + ".py")
+        if not path.is_file():
+            raise FileNotFoundError(path)
+        return path
+
     with tempfile.TemporaryDirectory(prefix="pswb-cacherecycle-") as clone:
-        cli = next((path for path in near if path.is_file()), None)
-        if cli is None and not cacherecycle:
-            fetched = subprocess.run(["git", "clone", "-q", "--depth", "1", "https://github.com/myon-bioinformatics/CaChereCyCle", clone],
-                                     capture_output=True)
-            cli = Path(clone) / "cacherecycle.py" if fetched.returncode == 0 else None
+        if cacherecycle:
+            explicit = Path(cacherecycle)
+            cli = explicit if explicit.is_file() else None
+        else:
+            near = (root, root / ".cacherecycle", root.resolve().parent / "CaChereCyCle")
+            cli = next((path for provider in near if (path := declared_cli(provider)) is not None), None)
+            if cli is None:
+                fetched = subprocess.run(["git", "clone", "-q", "--depth", "1", "https://github.com/myon-bioinformatics/CaChereCyCle", clone],
+                                         capture_output=True)
+                cli = declared_cli(Path(clone)) if fetched.returncode == 0 else None
         if cli is None:
             if log:
-                print(f"♻️ {brand}: no cacherecycle.py: no brand icons", file=log)
+                print(f"♻️ {brand}: no declared CaChereCyCle console entry: no brand icons", file=log)
             return
         site.mkdir(parents=True, exist_ok=True)
         subprocess.run([sys.executable, "-S", str(cli), "sync", f"icon.png={brand}.icon", f"favicon.png={brand}.favicon",
@@ -8757,6 +9331,17 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "skeleton": {"html": "skeleton_html", "css": ("shared.css", "skeleton.css",), "js": ()},
     "count-badge": {"html": "count_badge_html", "css": ("shared.css", "count-badge.css",), "js": ()},
     "revision": {"html": "revision_html", "css": ("shared.css", "revision.css",), "js": ()},
+    "tool-screen": {"html": "tool_screen_html", "css": ("shared.css", "records.css", "tool-screens.css",), "js": ("records.js",)},
+    "kanban": {"html": "kanban_html", "css": ("shared.css", "tool-screens.css",), "js": ()},
+    "gantt": {"html": "gantt_html", "css": ("shared.css", "tool-screens.css",), "js": ()},
+    "calendar": {"html": "calendar_month_html", "css": ("shared.css", "tool-screens.css",), "js": ()},
+    "activity-timeline": {"html": "activity_timeline_html", "css": ("shared.css", "tool-screens.css",), "js": ()},
+    "master-detail": {"html": "master_detail_html", "css": ("shared.css", "records.css", "tool-screens.css",), "js": ()},
+    "inbox": {"html": "inbox_html", "css": ("shared.css", "tool-screens.css",), "js": ()},
+    "wizard": {"html": "wizard_html", "css": ("shared.css", "tool-screens.css",), "js": ()},
+    "dashboard": {"html": "dashboard_html", "css": ("shared.css", "records.css", "tool-screens.css",), "js": ()},
+    "bulk": {"html": "bulk_html", "css": ("shared.css", "records.css", "tool-screens.css",), "js": ()},
+    "history": {"html": "history_html", "css": ("shared.css", "revision.css", "tool-screens.css",), "js": ()},
     "gaze-avatar": {"html": "gaze_avatar_html", "css": ("gaze_avatar_css",), "js": ("gaze-avatar.js",)},
     "stage": {"html": "stage_html", "css": ("stage.css",), "js": ()},
     "status": {"html": "status_html", "css": ("status.css",), "js": ()},
@@ -28236,6 +28821,53 @@ EXAMPLES.update({
              "summary": "Inspect results and limitations.",
              "links": [{"label": "Reports", "href": "./reports/index.html"}]},
         ],
+    },
+    # Named internal-tool screen patterns (社内ツールの画面の型): same project list, twelve layouts.
+    "tool-screens": {
+        "schema": "pswb-tool-screens/1",
+        "patterns": list(TOOL_SCREEN_PATTERNS),
+        "kanban": {"columns": [
+            {"id": "todo", "title": "未着手", "items": [{"id": "p1", "title": "B社動画", "meta": "佐藤"}]},
+            {"id": "doing", "title": "進行中", "items": [{"id": "p2", "title": "A社LP", "meta": "田中"}, {"id": "p3", "title": "C社バナー", "meta": "鈴木"}]},
+            {"id": "pass", "title": "完了", "items": [{"id": "p4", "title": "D社チラシ", "meta": "高橋"}]},
+        ]},
+        "gantt": {"start": "2026-12-01", "end": "2026-12-31", "ticks": ["12/1", "12/15", "12/31"], "rows": [
+            {"id": "g1", "title": "A社LP", "start": "2026-12-01", "end": "2026-12-12", "status": "doing"},
+            {"id": "g2", "title": "B社動画", "start": "2026-12-08", "end": "2026-12-20", "status": "todo"},
+            {"id": "g3", "title": "C社バナー", "start": "2026-12-14", "end": "2026-12-24", "status": "doing"},
+        ]},
+        "calendar": {"year": 2026, "month": 12, "events": [
+            {"day": 12, "title": "A社LP", "id": "c1"}, {"day": 16, "title": "C社バナー", "id": "c2"},
+            {"day": 20, "title": "B社動画", "id": "c3"},
+        ]},
+        "timeline": {"entries": [
+            {"id": "t1", "when": "12/14", "title": "修正依頼を受けた"},
+            {"id": "t2", "when": "12/11", "title": "初稿を提出した"},
+            {"id": "t3", "when": "12/09", "title": "要件を確定した"},
+        ]},
+        "master-detail": {"id": "mdDemo", "items": [
+            {"id": "m1", "title": "A社LP", "summary": "進行中", "facts": [["担当", "田中"], ["締切", "12/12"], ["予算", "480000"]]},
+            {"id": "m2", "title": "C社バナー", "summary": "進行中", "facts": [["担当", "鈴木"], ["締切", "12/16"], ["予算", "300000"]]},
+            {"id": "m3", "title": "B社動画", "summary": "未着手", "facts": [["担当", "佐藤"], ["締切", "12/20"], ["予算", "750000"]]},
+        ]},
+        "inbox": {"items": [
+            {"id": "i1", "title": "外注費 80,000", "meta": "C社バナー", "by": "鈴木"},
+            {"id": "i2", "title": "追加撮影 45,000", "meta": "B社動画", "by": "佐藤"},
+        ]},
+        "wizard": {"id": "wizDemo", "steps": [
+            {"title": "案件", "html": "<p>案件名と締切を入れます。</p>"},
+            {"title": "担当", "html": "<p>担当者と予算を入れます。</p>"},
+            {"title": "確認", "html": "<p>内容を確認して登録します。</p>"},
+        ]},
+        "dashboard": {"stats": [["進行中", 2], ["今月売上", "178万"], ["締切間近", 1]]},
+        "bulk": {"id": "bulkDemo", "headers": ["案件", "担当"], "rows": [
+            {"id": "b1", "cells": ["A社LP", "田中"]}, {"id": "b2", "cells": ["B社動画", "佐藤"]},
+            {"id": "b3", "cells": ["C社バナー", "鈴木"]},
+        ]},
+        "history": {"entries": [
+            {"id": "h1", "when": "12/14 10:02", "who": "田中", "field": "締切", "old": "12/16", "new": "12/19"},
+            {"id": "h2", "when": "12/13 16:40", "who": "鈴木", "field": "担当", "old": "佐藤", "new": "田中"},
+        ]},
     },
 })
 

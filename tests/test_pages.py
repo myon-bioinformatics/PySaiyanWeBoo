@@ -364,6 +364,25 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 ui.chrome_html(bad)
 
+    def test_the_side_door_fits_discovered_labels_including_emoji(self):
+        home = [{"label": "🏠 Home", "href": "/"}]
+        for prefix, emoji in (("", "🔗"), ("🛰️ ", "🛰️")):
+            for length in (37, 38, 39, 40, 41, 72):
+                with self.subTest(prefix=prefix, length=length):
+                    label = prefix + "x" * length
+                    href = "https://github.com/example/project/actions/runs/123"
+                    plain = ('<!doctype html><html><head><title>T</title></head><body><main>'
+                             f'<a href="{href}">{label}</a></main></body></html>')
+                    built = ui.add_site_chrome(plain, home)
+                    door = re.search(r'data-menu="door">.*?<div class="ui-world-panel">(.*?)</div></details>', built)
+                    self.assertIsNotNone(door)
+                    self.assertEqual(re.findall(r'<a href="([^"]*)">([^<]*)</a>', door[1]),
+                                     [(href, (emoji + " " + "x" * length)[:40])])
+                    self.assertIn(f'<a href="{href}">{label}</a></main>', built)
+        with self.assertRaisesRegex(ValueError, "label must be 1..40 characters"):
+            ui.add_site_chrome('<html><head><title>T</title></head><body><main></main></body></html>',
+                               home, site={"doors": [{"label": "x" * 41, "href": "https://example.org/"}]})
+
     def test_the_side_door_keeps_the_sites_oss_on_a_page_with_many_citations(self):
         citations = [{"label": f"Reference {i}", "href": f"https://example.org/ref/{i}"} for i in range(40)]
         oss = [{"label": "📜 Library (MIT)", "href": citations[-1]["href"]},
@@ -7036,7 +7055,20 @@ def args_for(name):
             "study": (({"id": "test", "questions": [{"question": "2+2?", "choices": ["3", "4"], "answer": 1, "explain": "2+2=4"}]},), {}),
             "rows": ((["Alpha", "Beta"],), {"label": "Layers"}),
             "pylab": ((), {"sources": "python.json", "module": "lab", "pyodide": "https://cdn.jsdelivr.net/npm/pyodide@314.0.8/full/",
-                            "renderer": "./renderer.mjs"})}.get(name, ((), {}))
+                            "renderer": "./renderer.mjs"}),
+            "tool-screen": (("dashboard", {"stats": [["進行中", 2]]}), {}),
+            "kanban": (([{"id": "todo", "title": "未着手", "items": [{"id": "p1", "title": "A社LP"}]}],), {}),
+            "gantt": (([{"id": "g1", "title": "A社LP", "start": "2026-12-01", "end": "2026-12-10"}],),
+                      {"start": "2026-12-01", "end": "2026-12-31"}),
+            "calendar": ((2026, 12), {"events": [{"day": 12, "title": "締切", "id": "c1"}]}),
+            "activity-timeline": (([{"id": "t1", "when": "12/14", "title": "提出した"}],), {}),
+            "master-detail": (([{"id": "m1", "title": "A社LP", "facts": [["担当", "田中"]]}],), {"id": "mdDemo"}),
+            "inbox": (([{"id": "i1", "title": "外注費", "by": "鈴木"}],), {}),
+            "wizard": (([{"title": "案件", "html": "<p>1</p>"}, {"title": "確認", "html": "<p>2</p>"}],), {"id": "wizDemo"}),
+            "dashboard": (([("進行中", 2), ("売上", "178万")],), {}),
+            "bulk": ((["案件"], [{"id": "b1", "cells": ["A社LP"]}]), {"id": "bulkDemo"}),
+            "history": (([{"id": "h1", "when": "12/14", "who": "田中", "field": "締切", "old": "12/16", "new": "12/19"}],), {}),
+            }.get(name, ((), {}))
 
 
 @pytest.mark.parametrize("name", sorted(ui.COMPONENTS))
@@ -11760,6 +11792,112 @@ def test_revision_strikes_the_old_value_and_says_old_and_new():
     assert sheet in ui.bundled_css() and "#" not in sheet.replace("#{", "") and "animation" not in sheet and "transition" not in sheet
     assert "line-through" in sheet and "clip-path:inset(50%)" in ui.css_source("shared.css")
     assert ui.COMPONENTS["revision"] == {"html": "revision_html", "css": ("shared.css", "revision.css"), "js": ()}
+
+
+def test_tool_screen_patterns_compose_existing_parts_without_motion():
+    """🖥 Twelve named internal-tool layouts from existing parts (no animation, no plotting engine)."""
+    assert ui.tool_screen_patterns() == (
+        "kanban", "gantt", "calendar", "timeline", "master-detail", "inline-table",
+        "inbox", "wizard", "dashboard", "facets", "bulk", "history",
+    )
+    ex = ui.example_data("tool-screens")
+    assert ex["schema"] == "pswb-tool-screens/1" and ex["patterns"] == list(ui.TOOL_SCREEN_PATTERNS)
+    kanban = ui.kanban_html(ex["kanban"]["columns"])
+    assert 'data-ui-tool-screen="kanban"' in kanban and 'data-status="doing"' in kanban and "A社LP" in kanban
+    gantt = ui.gantt_html(ex["gantt"]["rows"], start=ex["gantt"]["start"], end=ex["gantt"]["end"], ticks=ex["gantt"]["ticks"])
+    assert 'data-ui-tool-screen="gantt"' in gantt and "ui-gantt-bar" in gantt and "left:" in gantt
+    cal = ui.calendar_month_html(ex["calendar"]["year"], ex["calendar"]["month"], ex["calendar"]["events"])
+    assert 'data-ui-tool-screen="calendar"' in cal and "datetime=\"2026-12-16\"" in cal
+    timeline = ui.activity_timeline_html(ex["timeline"]["entries"])
+    assert 'data-ui-tool-screen="timeline"' in timeline and "初稿を提出した" in timeline
+    master = ui.master_detail_html(ex["master-detail"]["items"], id="mdDemo")
+    assert 'data-ui-tool-screen="master-detail"' in master and ":has(#mdDemo-" in master and "data-ui-md-for=" in master
+    inbox = ui.inbox_html(ex["inbox"]["items"])
+    assert 'data-ui-inbox-act="approve"' in inbox and 'data-ui-inbox-act="reject"' in inbox
+    wizard = ui.wizard_html(ex["wizard"]["steps"], id="wizDemo")
+    assert 'data-ui-tool-screen="wizard"' in wizard and 'data-ui-wizard-step="1"' in wizard
+    dash = ui.dashboard_html(ex["dashboard"]["stats"])
+    assert 'data-ui-tool-screen="dashboard"' in dash and "ui-stat-value" in dash
+    bulk = ui.bulk_html(ex["bulk"]["headers"], ex["bulk"]["rows"], id="bulkDemo")
+    assert 'data-ui-tool-screen="bulk"' in bulk and "ui-bulk-check" in bulk and ":has(.ui-bulk-check:checked)" in ui.css_source("tool-screens.css")
+    history = ui.history_html(ex["history"]["entries"])
+    assert 'data-ui-tool-screen="history"' in history and "ui-revision" in history and "12/16" in history
+    facets = ui.facet_checks("rows", "status", [("doing", "進行中", 2), ("todo", "未着手", 1)], id="fc", label="状態")
+    assert 'data-ui-tool-screen="facets"' in facets and 'data-ui-facet="status"' in facets and "(2)" in facets
+    inline = ui.inline_table_html(
+        ["案件", "担当"],
+        [["A社LP", {"draft": "a:owner", "label": "担当", "value": "tanaka",
+                    "options": [("tanaka", "田中"), ("sato", "佐藤")]}]],
+        id="itDemo",
+    )
+    assert 'data-ui-tool-screen="inline-table"' in inline and 'data-ui-draft="a:owner"' in inline
+    assert ui.tool_screen_html("kanban", ex["kanban"]) == kanban
+    frag = ui.page_fragment([{"type": "tool-screen", "pattern": "dashboard", "stats": [["進行中", 2]]}])
+    assert 'data-ui-tool-screen="dashboard"' in frag
+    assert ".ui-kanban" in ui.page_fragment_css(kanban)
+    sheet = ui.css_source("tool-screens.css")
+    assert sheet in ui.bundled_css() and "animation" not in sheet and "transition" not in sheet
+    assert "filterItems" in ui.js_source("records.js") and "Array.isArray(v)" in ui.js_source("records.js")
+    for bad in (
+        lambda: ui.tool_screen_html("nope", {}),
+        lambda: ui.kanban_html([]),
+        lambda: ui.gantt_html([], start="2026-12-01", end="2026-12-02"),
+        lambda: ui.gantt_html([{"id": "a", "title": "x", "start": "2026-11-01", "end": "2026-12-02"}],
+                              start="2026-12-01", end="2026-12-31"),
+        lambda: ui.calendar_month_html(2026, 13),
+        lambda: ui.master_detail_html([], id="x"),
+        lambda: ui.wizard_html([{"title": "only", "html": ""}], id="w"),
+        lambda: ui.bulk_html(["a"], [{"id": "1", "cells": ["x", "y"]}], id="b"),
+        lambda: ui.history_html([{"id": "1", "when": "x", "who": "y", "field": "z"}]),
+        lambda: ui.facet_checks("t", "Bad", ["a"], id="f", label="x"),
+    ):
+        with pytest.raises(ValueError):
+            bad()
+    assert ui.COMPONENTS["kanban"]["html"] == "kanban_html"
+    assert ui.COMPONENTS["tool-screen"]["html"] == "tool_screen_html"
+
+
+
+def test_tool_screen_kanban_composition_has_no_document_global_status_ids():
+    # Identical local status tokens are valid in independent boards. The
+    # optional outer ID may be omitted; neither board owns a global status ID.
+    for ids in ((None, None), ("firstBoard", "secondBoard")):
+        fragments = [
+            ui.kanban_html([{"id": "todo", "title": title, "items": []}], id=identity)
+            for title, identity in zip(('案件 A & <確認>', '案件 B "確認"'), ids)
+        ]
+        tree = blueprobe.HtmlTree("".join(fragments))
+        observed_ids = [node.attributes["id"] for node in tree.css("[id]")]
+        assert observed_ids == [identity for identity in ids if identity is not None]
+        columns = tree.css("section.ui-kanban-col")
+        assert [node.attributes["aria-label"] for node in columns] == [
+            '案件 A & <確認> (0)', '案件 B "確認" (0)',
+        ]
+        assert all(node.attributes["data-status"] == "todo" for node in columns)
+        assert all("aria-labelledby" not in node.attributes for node in columns)
+
+
+def test_gantt_bars_use_inclusive_days_and_stay_inside_the_track():
+    """gantt_html: start/end are inclusive calendar days; same-day and last-day bars stay within 100%."""
+    import re
+    html = ui.gantt_html([
+        {"id": "first", "title": "初日", "start": "2026-12-01", "end": "2026-12-01"},
+        {"id": "last", "title": "最終日", "start": "2026-12-31", "end": "2026-12-31"},
+        {"id": "span", "title": "全期間", "start": "2026-12-01", "end": "2026-12-31"},
+    ], start="2026-12-01", end="2026-12-31")
+    bars = re.findall(r'style="left:([^;]+)%;width:([^"]+)%"', html)
+    assert bars == [("0", "3.226"), ("96.77", "3.226"), ("0", "100")]
+    for left, width in ((float(a), float(b)) for a, b in bars):
+        assert 0 <= left < 100 and width > 0 and left + width <= 100.01
+    one = ui.gantt_html([{"id": "d", "title": "一日", "start": "2026-06-15", "end": "2026-06-15"}],
+                        start="2026-06-15", end="2026-06-15")
+    assert 'left:0%;width:100%' in one
+    with pytest.raises(ValueError, match="inclusive"):
+        ui.gantt_html([{"id": "x", "title": "x", "start": "2026-01-01", "end": "2027-01-02"}],
+                      start="2026-01-01", end="2027-01-02")
+    with pytest.raises(ValueError, match="on or after"):
+        ui.gantt_html([{"id": "x", "title": "x", "start": "2026-12-02", "end": "2026-12-02"}],
+                      start="2026-12-02", end="2026-12-01")
 
 
 def _journal_block(**extra):
