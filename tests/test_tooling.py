@@ -918,6 +918,8 @@ def test_vendor_lock_lists_expected_sources():
         ("myon-bioinformatics/gh_identity", "LICENSE", "vendor/gh_identity-LICENSE"),
         ("myon-bioinformatics/MAKIMONO", "makimonolib/pyodide.py", "pswlib/makimono_pyodide.py"),   # 🐍 the Pyodide room (shipped in the wheel)
         ("myon-bioinformatics/MAKIMONO", "LICENSE", "vendor/MAKIMONO-LICENSE"),
+        ("myon-bioinformatics/CaChereCyCle", "cacherecycle.py", "pswlib/cacherecycle.py"),
+        ("myon-bioinformatics/BrowserTestKit", "btklib/rgba.py", "pswlib/rgba.py"),
         ("myon-bioinformatics/BrowserTestKit", "fixtures/page_text/alpine-code-dom.json", "docs/evidence/alpine-code-dom.json"),
         ("myon-bioinformatics/BrowserTestKit", "fixtures/page_text/deno-doc-dom.json", "docs/evidence/deno-doc-dom.json"),
         ("myon-bioinformatics/BlueProbe", "blueprobe.py", "vendor/blueprobe.py"),  # test-only static DOM observation

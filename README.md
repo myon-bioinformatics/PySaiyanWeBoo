@@ -347,7 +347,7 @@ triangle, text, image, heatmap, arrow and clock layers, at most 100 layers and 4
 `studio_svg` (the one function the page, its exports and the command line all draw with), and kept in `StudioHistory` (40 states; an edit that changes nothing is not recorded) and in a workspace file
 (`studio_workspace_text`, `ironmate-studio-workspace/1`, every state with its images, at most 32 MiB of UTF-8). Around them: the five-stop heat colour with optional levels, `studio_matrix` (a numeric matrix or a Plotly
 heatmap trace into heatmap data: row 0 on top, `null` kept as a gap), the alpha-weighted mosaic (`studio_mosaic_rgba`, always recomputed from the kept original, never from a mosaic), arrow geometry, output size
-(0.25 to 8 times, at most 8192 px a side and 16 MP), the PNG payload for Base64 hand-off, and a small PNG reader and writer (`studio_png_decode`: 8 bits, not interlaced, every filter and colour type) so the command line
+(0.25 to 8 times, at most 8192 px a side and 16 MP), the PNG payload for Base64 hand-off, and CaChereCyCle’s PNG reader and writer (`studio_png_decode`: 8 bits, not interlaced, every filter and colour type) so the command line
 can mosaic photo layers. `studio_place`, `studio_text_layer`, `studio_matrix_layer`, `studio_image_layer`, `studio_demo_scene` and `studio_stamp_demo_scene` are what a click or a button puts on the canvas. Command line:
 Heatmap layers may carry an optional `palette` array of 2–256 `#RRGGBB` stops in display order. Stops are evenly spaced; reverse the array to reverse the scale.
 Without `palette`, existing scenes use the original five-stop scale. Other browser tools can use `js/heatmap-color.js` (`heatmapColor(value, low, high, levels, palette)`)
@@ -714,6 +714,8 @@ body = browser.mount_html(
 )
 page = ui.render_document(trusted_html=body)
 ```
+
+Image operations load two fixed-SHA sources on demand. CaChereCyCle supplies PNG I/O and opaque nearest-neighbour home icons. The studio sets a 4 MP decode budget and translates input errors. BrowserTestKit’s [RGBA operations](https://github.com/myon-bioinformatics/BrowserTestKit/blob/main/btklib/rgba.py) supply thumbnail sampling and RGB/alpha comparisons through `pswlib/rgba.py`. Both modules ship in the wheel and sdist. When copying a checkout by hand, include `pswlib` for these features.
 
 🏷 `pswlib.html` (`tag`, `trusted_html`) is a fixed-SHA vendor copy of [Ironmate](https://github.com/myon-bioinformatics/Ironmate)'s
 `ironlib/html_structure.py`, the owner of HTML structure; change it there. PSWB owns the page and browser side.
@@ -1326,6 +1328,8 @@ python -S pysaiyanweboo.py --site .   # writes js/records.js next to it
 ```
 
 ### 📦📜 A saved state as text (`save_text`, `spell_text`, `bits_pack`)
+
+Python uses the locked [CaChereCyCle](https://github.com/myon-bioinformatics/CaChereCyCle) module in `pswlib/cacherecycle.py` for spell checksums and alphabets. PSWB supplies the page-specific kana selection, JSON tags and the whitespace rules shared with records.js. The default Base64URL save and page rendering still work with the single Python file.
 
 So a page can go on where it stopped on another device, or after its browser storage is gone. No DOM and no storage: the page decides
 what its state is, these turn it into text and back. Python and records.js can read each other's save text. The checksum covers the original JSON bytes.

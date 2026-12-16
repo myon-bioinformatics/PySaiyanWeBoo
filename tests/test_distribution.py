@@ -19,7 +19,7 @@ AUDIT_PIN = (
     "cccclib/distribution.py", "d6288f9fe880a3ab9a43fd3d8fec563f91fd86a1",
 )
 LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market.py", "pswlib/mathml.py", "pswlib/tonejs.py", "pswlib/html.py", "pswlib/browser.py", "pswlib/sensory_face.py",
-                 "pswlib/xml_structure.py", "pswlib/page_ooxml.py", "pswlib/makimono_pyodide.py")   # 🐍 MAKIMONO's Pyodide room, vendored: async-task.js's pythonRoom
+                 "pswlib/cacherecycle.py", "pswlib/rgba.py", "pswlib/xml_structure.py", "pswlib/page_ooxml.py", "pswlib/makimono_pyodide.py")   # 🐍 MAKIMONO's Pyodide room, vendored: async-task.js's pythonRoom
 FORBIDDEN = (
     "tests/*", "docs/*", "examples/*", "reports/*", "build/*",
     "scripts/*", "tools/*", "vendor/*", "contract/*", "workbench/*",
@@ -124,6 +124,16 @@ sys.path[:0] = [str(base), str(provider)]
 import pysaiyanweboo as ui
 assert "pswlib" not in sys.modules and "markdown" not in sys.modules
 assert importlib.util.find_spec("render_market") is None
+for kinds in (64, 128, 4096, "kana"):
+    state = {"文字": "保存🍠" * 20}
+    assert ui.save_state(ui.save_text(state, kinds), kinds) == state
+assert "pswlib.rgba" not in sys.modules
+pixel = (1, 1, bytes((60, 80, 120, 127)))
+assert ui.studio_png_decode(ui.photo_png(*pixel)) == pixel
+assert ui.image_error(pixel, ui.image_thumbnail(pixel, 1, 1))["exact_rgba_pixels"] == 1
+for name in ("cacherecycle", "rgba"):
+    assert Path(sys.modules["pswlib." + name].__file__).resolve() == base / "pswlib" / (name + ".py")
+assert "btklib" not in sys.modules and "PIL" not in sys.modules
 from pswlib import render_market as market
 from pswlib import browser, html as html_authoring, mathml, sensory_face, tonejs
 import pswlib
