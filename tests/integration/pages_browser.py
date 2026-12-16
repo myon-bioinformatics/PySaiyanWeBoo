@@ -3170,6 +3170,55 @@ class CarouselBrowserTests(unittest.TestCase):
             session.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': x0 + (x1 - x0) * f, 'y': y0 + (y1 - y0) * f}]})
         session.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
 
+    def test_the_console_shelf_swipes_sideways_and_each_console_opens_its_page(self):
+        """🎮 carousel_html(shelf=True): on a phone the row of consoles scrolls sideways by a finger (the page itself never gets wider),
+        each console snaps to the start, ✚ screen ●● sit in one line with the name under them, and a tap opens the console's own page.
+        ``PSWB_GIFS`` keeps component-console-shelf.gif."""
+        from pysaiyanweboo import component_document
+        cards = [{'title': name, 'href': f'{name.lower()}.html', 'text': text, 'emoji': emoji} for name, text, emoji in
+                 (('SSIS', '科学計算', '🧪'), ('DRAgoWing', '描画', '🐉'), ('PSWB', '共通UI', '🧩'), ('MAKIMONO', '巻物', '📜'))]
+        pages = {f'{c["title"].lower()}.html': ui.render_document(trusted_html=f'<main class="ui-page"><h1>{c["title"]}</h1></main>', title=c['title'])
+                 for c in cards}
+        with serve_pages({'shelf.html': component_document('carousel', cards, label='Repos', shelf=True, document_title='Shelf'), **pages}) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    context = browser.new_context(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True)
+                    page = context.new_page()
+                    errors = []
+                    page.on('pageerror', lambda error: errors.append(str(error)))
+                    page.goto(origin + '/shelf.html')
+                    cam = ui.GifCamera(page)
+                    row = page.locator('.ui-shelf-row')
+                    self.assertEqual(page.evaluate('document.documentElement.scrollWidth'), 390)
+                    self.assertGreater(row.evaluate('r => r.scrollWidth - r.clientWidth'), 0)
+                    first = page.locator('.ui-console').first
+                    boxes = {part: first.locator(f'.ui-console-{part}').bounding_box() for part in ('pad', 'screen', 'keys', 'name')}
+                    self.assertTrue(boxes['pad']['x'] < boxes['screen']['x'] < boxes['keys']['x'], boxes)
+                    self.assertGreaterEqual(boxes['name']['y'], boxes['screen']['y'] + boxes['screen']['height'], boxes)
+                    cam.hold(500)
+                    session = context.new_cdp_session(page)
+                    y = boxes['screen']['y'] + boxes['screen']['height'] / 2
+                    for _ in range(2):
+                        session.send('Input.synthesizeScrollGesture', {'x': 300, 'y': y, 'xDistance': -240, 'yDistance': 0, 'gestureSourceType': 'touch', 'speed': 1200})
+                        page.wait_for_timeout(400)
+                        cam.hold(400)
+                    left = row.evaluate('r => r.scrollLeft')
+                    self.assertGreater(left, 200)
+                    starts = row.evaluate('r => [...r.children].map(li => li.offsetLeft - r.offsetLeft)')
+                    self.assertTrue(any(abs(left - x) <= 16 for x in starts), (left, starts))                    # snapped to a console's start
+                    self.assertEqual(page.evaluate('scrollX'), 0)
+                    page.locator('.ui-console', has_text='MAKIMONO').tap()
+                    expect(page.locator('h1')).to_have_text('MAKIMONO')
+                    cam.hold(500)
+                    self.assertEqual(errors, [])
+                    gif = ui.encode_gif(cam.shots)
+                    self.assertTrue(gif.startswith(b'GIF89a'))
+                    if os.environ.get('PSWB_GIFS'):
+                        ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-console-shelf'])['component-console-shelf'].write_bytes(gif)
+                finally:
+                    browser.close()
+
     def test_the_carousel_moves_by_tap_swipe_click_and_keys_at_both_sizes(self):
         from pysaiyanweboo import component_document
         slides = [{'src': 'red.svg', 'alt': 'Red', 'caption': 'A red card ' + 'wide' * 30}, {'src': 'green.svg', 'alt': 'Green'}, {'src': 'blue.svg', 'alt': 'Blue'}]
