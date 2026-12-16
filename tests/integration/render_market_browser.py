@@ -1141,7 +1141,10 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                 receipt = {"geometry": geometry, "screens": []}
                                 for selector in ("#market-preview-1", "#market-preview-2"):
                                     screen = selector + " .ui-preview-screen"
-                                    page.locator(screen).scroll_into_view_if_needed()
+                                    # Center the screen, rather than accepting a partially visible
+                                    # element at a fractional viewport boundary (Chromium may
+                                    # consider 0.65 px clipped to be fully visible).
+                                    page.locator(screen).evaluate("el => el.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'})")
                                     observed = layout_checkpoint(page, [screen], duration_ms=100, targets=[])
                                     self.assertTrue(observed["ok"], observed)
                                     receipt["screens"].append(observed)
