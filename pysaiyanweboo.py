@@ -8587,15 +8587,23 @@ CAROUSEL_WORDS = {"prev": "Previous slide", "next": "Next slide", "slide": "Slid
 
 
 def carousel_html(slides: Any, *, label: str, index: int = 0, wrap: bool = False, words: dict[str, str] | None = None,
-                  id: str | None = None) -> str:
+                  id: str | None = None, shelf: bool = False) -> str:
     """🎠 An image slider: one slide shown at a time, ⬅️ ➡️ and a dot per slide (●, the current one with ``aria-current``) under it,
     and ``n/N``. ``slides`` are ``{"src", "alt", "caption"?}`` (``src`` a relative path or an http(s) address); ``index`` is the first
     one shown and ``wrap`` lets ⬅️ on the first go to the last. carousel.js (it binds itself) also takes a horizontal swipe of 48px on the
     slide (a finger or a pen; the page still scrolls up and down) and ←/→/Home/End while the focus is in the slider, and sends
     ``ui-carousel`` (detail: {index, count}). The steps are pager_index's. ``words`` (prev, next, slide, slides) are what screen
-    readers and the tooltips say. No motion: a slide replaces the last one."""
+    readers and the tooltips say. No motion: a slide replaces the last one.
+
+    🎮 ``shelf=True`` is the other kind: every slide shown side by side as a handheld game console (✚ a pad, its screen, ●● keys,
+    its name and a line under it) in one row the page swipes and scrolls sideways, each console a link to its own page. Its slides
+    are ``{"title", "href", "text"?, "emoji"?, "src"?}`` (the screen shows ``src``, an image, else ``emoji``, else 🎮); only
+    ``label`` and ``id`` apply. Plain HTML and CSS (scroll-snap), no script: a list of links any page reads as one, each said as its
+    emoji and name (✚ and ●● are hidden from screen readers and 🚪 ``page_doors``), with ``text`` under the console, outside it."""
     if not isinstance(slides, (list, tuple)) or not slides:
         raise ValueError("a carousel has at least one slide")
+    if shelf:
+        return _console_shelf(slides, label=label, id=id)
     if type(index) is not int or not 0 <= index < len(slides):
         raise ValueError("a carousel starts on one of its slides")
     if not isinstance(label, str) or not label.strip():
@@ -8628,6 +8636,27 @@ def carousel_html(slides: Any, *, label: str, index: int = 0, wrap: bool = False
             f'{go("next", "➡️")}<output class="ui-carousel-at" aria-live="polite">{index + 1}/{count}</output></div></section>')
 
 
+def _console_shelf(cards: Any, *, label: str, id: str | None) -> str:
+    """🎮 carousel_html(shelf=True): one ``<li>`` per console in a ``<ul>`` the page scrolls sideways."""
+    if not isinstance(label, str) or not label.strip():
+        raise ValueError("a carousel needs a label")
+    rows = []
+    for card in cards:
+        if not isinstance(card, dict) or set(card) - {"title", "href", "text", "emoji", "src"} \
+                or not all(isinstance(card.get(k, ""), str) for k in ("title", "href", "text", "emoji", "src")) \
+                or not card.get("title", "").strip() or not card.get("href", "").strip():
+            raise ValueError(f"a console is {{title, href, text?, emoji?, src?}}, each some text: {card!r}")
+        screen = (f'<img src="{escape(_door_href(card["src"]), quote=True)}" alt="" loading="lazy" decoding="async">' if card.get("src")
+                  else escape(card.get("emoji") or "🎮"))
+        text = f'<small class="ui-console-text">{escape(card["text"])}</small>' if card.get("text") else ""
+        rows.append(f'<li><a class="ui-console" href="{escape(_door_href(card["href"]), quote=True)}">'
+                    f'<span class="ui-console-pad" aria-hidden="true">✚</span><span class="ui-console-screen">{screen}</span> '
+                    f'<span class="ui-console-keys" aria-hidden="true">●●</span><strong class="ui-console-name">{escape(card["title"])}</strong></a>{text}</li>')
+    identity = f' id="{_element_id(id)}"' if id is not None else ""
+    return (f'<section class="ui-carousel ui-shelf" aria-label="{escape(label, quote=True)}"{identity}>'
+            f'<ul class="ui-shelf-row">{"".join(rows)}</ul></section>')
+
+
 _CSS["carousel.css"] = (
     "@layer components{.ui-carousel{max-width:100%;margin:var(--ui-space) 0}"
     ".ui-carousel-slides{touch-action:pan-y;user-select:none}.ui-carousel-slide{margin:0}.ui-carousel-slide[hidden]{display:none}"
@@ -8640,7 +8669,20 @@ _CSS["carousel.css"] = (
     "cursor:pointer;touch-action:manipulation}.ui-carousel-go{font-size:22px;background:var(--ui-panel);border-color:var(--ui-border)}"
     ".ui-carousel-dot{font-size:16px;color:var(--ui-muted)}.ui-carousel-dot[aria-current]{color:var(--ui-accent)}"
     ".ui-carousel-go:disabled{opacity:.35;cursor:default}"
-    ".ui-carousel-at{min-width:3em;text-align:center;color:var(--ui-muted)}}\n")
+    ".ui-carousel-at{min-width:3em;text-align:center;color:var(--ui-muted)}"
+    ".ui-shelf-row{display:flex;gap:16px;margin:0;padding:8px 0 16px;list-style:none;overflow-x:auto;overscroll-behavior-x:contain;"
+    "scroll-snap-type:x mandatory;scroll-padding-inline:8px}.ui-shelf-row>li{display:grid;justify-items:center;align-content:start;gap:8px;flex:0 0 auto;width:256px;scroll-snap-align:start}"
+    ".ui-console{display:grid;grid-template-columns:32px 160px 32px;grid-template-areas:'pad screen keys' 'name name name';"
+    "align-items:center;gap:8px;box-sizing:border-box;width:256px;padding:16px 8px;border-radius:24px;color:var(--ui-fg);text-decoration:none;"
+    "background:color-mix(in srgb,var(--ui-accent) 24%,var(--ui-panel));border:1px solid var(--ui-border)}"
+    ".ui-console:focus-visible{border-color:var(--ui-accent)}"
+    ".ui-console-pad{grid-area:pad;font-size:24px;text-align:center;color:var(--ui-muted)}"
+    ".ui-console-keys{grid-area:keys;font-size:16px;letter-spacing:-2px;text-align:center;color:var(--ui-accent)}"
+    ".ui-console-screen{grid-area:screen;display:grid;place-items:center;height:112px;overflow:hidden;font-size:48px;line-height:1;"
+    "background:var(--ui-bg);border-radius:8px;border:8px solid color-mix(in srgb,var(--ui-fg) 24%,var(--ui-bg))}"
+    ".ui-console-screen img{width:100%;height:100%;object-fit:cover}"
+    ".ui-console-name{grid-area:name;text-align:center;overflow-wrap:anywhere}"
+    ".ui-console-text{text-align:center;color:var(--ui-muted);overflow-wrap:anywhere}}\n")
 
 _JS["carousel.js"] = r"""/* PSWB carousel (#269 12): ⬅️ ➡️, a dot per slide, a 48px horizontal swipe (finger or pen) and ←/→/Home/End in the slider; one slide shown, no motion. carousel_html builds it; Python's pager_index is the reference for carouselIndex. */
 export function carouselIndex(index,count,action,wrap=false){
@@ -11842,6 +11884,7 @@ class _DoorReader(HTMLParser):
         self.headings: dict[int, list] = {}                                # level → [text, depth of the element it stands in]
         self.found: list[tuple[list, str, str, bool]] = []                 # (headings above, label, href, the heading's own link)
         self.quiet, self.heading, self.link, self.text = 0, 0, None, ""
+        self.hidden: list[int] = []                                        # where an aria-hidden element opened: its words are not said
 
     def handle_starttag(self, tag, attrs):
         if tag in ("script", "style"):
@@ -11854,11 +11897,14 @@ class _DoorReader(HTMLParser):
             said = dict(attrs)
             self.link, self.text = [said["href"], said.get("aria-label") or said.get("title") or "", self.text], self.text if self.heading else ""
         if tag not in ("area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"):
+            if dict(attrs).get("aria-hidden") == "true":
+                self.hidden.append(len(self.open))
             self.open.append(tag)
 
     def handle_endtag(self, tag):
         if tag in self.open:                                               # an element left open (<p>, <li>) ends with the one around it
             del self.open[len(self.open) - 1 - self.open[::-1].index(tag):]
+            self.hidden = [depth for depth in self.hidden if depth < len(self.open)]
             self.headings = {level: said for level, said in self.headings.items() if said[1] <= len(self.open) or level == self.heading}
         if tag in ("script", "style"):
             self.quiet -= 1
@@ -11873,7 +11919,7 @@ class _DoorReader(HTMLParser):
             self.found.append(([said for level, said in sorted(self.headings.items()) if level > 1], label, href, bool(self.heading)))
 
     def handle_data(self, data):
-        if not self.quiet:
+        if not self.quiet and not self.hidden:
             self.text += data
 
 

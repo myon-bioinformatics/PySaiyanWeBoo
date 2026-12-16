@@ -7337,6 +7337,26 @@ def test_the_carousel_refuses(slides, kwargs, word):
         ui.carousel_html(slides, **{"label": "P", **kwargs})
 
 
+def test_the_carousel_shelf_is_a_row_of_game_consoles_each_a_link():
+    """🎮 carousel_html(shelf=True): every console shown side by side (✚ pad, screen, ●● keys, name, line), a link each; no script."""
+    html = ui.carousel_html([{"title": "SSIS <1>", "href": "https://example.test/ssis/", "text": "科学計算", "emoji": "🧪"},
+                             {"title": "Tools", "href": "./tools/", "src": "media/a.gif"}, {"title": "Bare", "href": "#bare"}],
+                            label="Repos", shelf=True, id="repos")
+    assert html.startswith('<section class="ui-carousel ui-shelf" aria-label="Repos" id="repos"><ul class="ui-shelf-row"><li><a class="ui-console" '
+                           'href="https://example.test/ssis/"><span class="ui-console-pad" aria-hidden="true">✚</span>'
+                           '<span class="ui-console-screen">🧪</span> <span class="ui-console-keys" aria-hidden="true">●●</span>'
+                           '<strong class="ui-console-name">SSIS &lt;1&gt;</strong></a><small class="ui-console-text">科学計算</small></li>')
+    assert '<img src="media/a.gif" alt="" loading="lazy" decoding="async">' in html and '>🎮</span>' in html and html.endswith("</ul></section>")
+    assert "data-ui-carousel" not in html and "<button" not in html
+    assert [(d["emoji"], d["label"], d["href"]) for d in ui.page_doors(html)] == [            # 🚪 said as its emoji and name: ✚ ●● are hidden
+        ("🧪", "SSIS <1>", "https://example.test/ssis/"), ("🔗", "Tools", "./tools/"), ("🎮", "Bare", "#bare")][:2]
+    css = ui.css_source("carousel.css")
+    assert "scroll-snap-type:x mandatory" in css and "grid-template-columns:32px 160px 32px" in css and ":hover" not in css
+    for bad in ([{"title": "A"}], [{"href": "#a"}], [{"title": "A", "href": "#a", "alt": "x"}], [{"title": "A", "href": "javascript:x"}]):
+        with pytest.raises(ValueError):
+            ui.carousel_html(bad, label="P", shelf=True)
+
+
 CAROUSEL_STEPS = [(index, count, action, wrap) for count in (0, 1, 3) for index in range(max(1, count)) for wrap in (False, True)
                   for action in ("first", "prev", "next", "last", 0, 2, -1, 9)]
 
