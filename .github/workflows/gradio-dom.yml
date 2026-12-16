@@ -40,6 +40,7 @@ jobs:
       PSWB_BROWSER_DEPS: ${{ needs.changes.outputs.run_all == 'false' && needs.changes.outputs.selected_suites == '["module-diff"]' && '--only-group world-test' || '--group gradio' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: pswb
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
@@ -47,7 +48,7 @@ jobs:
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'gradio') || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'module-diff') || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
         with:
           repository: myon-bioinformatics/BrowserTestKit
-          ref: f16b4be12d61eefb28d9cc4b95982bb04214be12 # BTK input HUD with observed focus
+          ref: 3a36c9a1da2fdb5657005b15cfb3e4703325746a # BTK HUD from observed pointer events and focus
           path: .browsertestkit-dom
           persist-credentials: false
       - name: Fetch canonical font package helper
@@ -141,6 +142,8 @@ jobs:
         run: uv run --locked --group gradio python -m unittest discover -s tests -p test_sensory_face.py -v
       - name: Pages in Chromium (controls, layout presets, route table and source panel offline and over HTTP, canonical Plotly ESM)
         if: matrix.lane == 'browser' && (needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages'))
+        env:
+          PSWB_CHECKOUT_SHA: ${{ steps.pswb.outputs.commit }}
         run: uv run --locked --group gradio python tests/integration/pages_browser.py -v
       - name: Pylab restoration through real Chromium BFCache
         if: matrix.lane == 'browser' && (needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages'))
