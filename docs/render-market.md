@@ -825,3 +825,76 @@ source = "\n\n".join(markdown.code_block(toon_format.dumps(item), "toon") for it
 ```
 
 `observations` は条件名をキーとし、各条件で時刻順に並べた行のリストを値とする。上記の原稿なら各行に `t` と `stock` が必要。出力は標準の `blocks`、DRAgoWing の `multi-series`、ascii_artist の `terminal` の順となる。計画だけを既存のホストで使うときは `hypothesis_records(plan)` で `blocks` を取り出す。
+
+## Interactive preview (standard / handheld)
+
+The named TOON record `preview` is a PSWB host component (enabled with page
+blocks). It places already-rendered provider screens inside either a plain
+panel (`standard`) or an original handheld-inspired frame (`handheld`).
+No game engine, physics solver, external JS, or new public page is required.
+The first regression input is [three stick-figure poses](../tests/fixtures/interactive_preview.json):
+DRAgoWing's existing `spatial` figure draws the supplied lines and circles.
+The fixed coordinates are artwork, not an FFSS gait calculation or a
+measurement. Use FFSS / PythDRagoras / SSIS output instead when physical
+observations are needed.
+
+```toon
+preview:
+  layout: handheld
+  revision: stick-pose/1
+  seed: 0
+  direction: true
+  slider: true
+  choices: true
+  spell: true
+  buttons[2]{action,label}:
+    reset,リセット
+    next,次へ
+  frames[2]:
+    - label: 直立
+      screen:
+        spatial:
+          show_anchors: false
+          elements[2]:
+            - type: circle
+              center[2]: 0,3
+              rx: 0.4
+              name: 頭
+            - type: line
+              points[2]:
+                - [2]: 0,2.6
+                - [2]: 0,0
+              name: 体
+    - label: 腕
+      screen:
+        spatial:
+          show_anchors: false
+          elements[1]:
+            - type: line
+              points[2]:
+                - [2]: -1,2
+                - [2]: 1,2
+              name: 腕
+```
+
+Each frame has a label and one already-selected, non-composite provider
+record. Use the official codec to serialize the complete stick-figure fixture:
+`markdown.code_block(toon_format.dumps({"preview": spec}), "toon")`.
+There are 1–32 frames; the four boolean controls default to true.
+Previous/next wrap around, up/down advance/decrement the unsigned 32-bit
+seed, and changing the seed selects `seed % frame_count`. The slider and
+choices select the frame directly. Buttons declare a label and one of
+`previous`, `next`, `reset`, `seed`. No author-provided JavaScript is evaluated.
+The portable save uses the existing PSWB records.js `saveText/saveState`
+kana codec. It records schema version, frame index, seed and a SHA-256
+identity of the ordered frames and source revision. It does not contain the
+screen data: the same source revision and frame definition must be available
+when restoring, but the layout can differ. Invalid or foreign spells leave
+the current state unchanged.
+
+The terminal retains a static ordered view of all provider screens.
+The HTML host includes a trusted local module for UI state binding; a
+script-disabled host still shows the selected initial frame. As with other
+interactive PSWB components, the host must permit the trusted inline module.
+This finite-frame implementation does not interpolate, execute arbitrary
+programs or provide a continuous simulation loop.

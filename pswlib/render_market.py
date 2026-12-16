@@ -11,6 +11,7 @@ from itertools import count
 
 from .html import tag, trusted_html
 from .mathml import formula, mathml_fence_html, mathml_text
+from .interactive_preview import preview_css, preview_html, preview_text
 
 def mathml_block_html(source):
     """Wrap validated native MathML in a focusable, locally scrolling block.
@@ -463,6 +464,8 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
                            "montage": lambda value: montage_html(value, block, names)}
         if blocks:
             value_renderers["hypothesis"] = lambda value: block("blocks", hypothesis_records(value)[0]["blocks"])
+            previews = count(1)
+            value_renderers["preview"] = lambda value: preview_html(value, block, names, id=f"market-preview-{next(previews)}")
         if (text_renderers.keys() & value_renderers.keys()
                 or kinds.keys() & (text_renderers.keys() | value_renderers.keys())):
             raise ValueError("selected providers have conflicting TOON figure names")
@@ -547,6 +550,7 @@ def terminal_fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None
         }
         if blocks:
             value_renderers["hypothesis"] = lambda value: block("blocks", hypothesis_records(value)[0]["blocks"])
+            value_renderers["preview"] = lambda value: preview_text(value, block, names)
         if (text_renderers.keys() & value_renderers.keys()
                 or kinds.keys() & (text_renderers.keys() | value_renderers.keys())):
             raise ValueError("selected providers have conflicting TOON figure names")
@@ -594,6 +598,8 @@ def fragment_css(fragment, *, ascii_artist=None, theme="github-like"):
             "overflow-x:auto;border:1px solid var(--ui-border);border-radius:8px}"
             "figure.dragowing-figure img{display:block;max-width:none!important}"
         )
+    if 'class="ui-preview"' in fragment:
+        css += preview_css()
     if 'class="ui-montage"' in fragment:
         css += _MONTAGE_CSS
     return css
