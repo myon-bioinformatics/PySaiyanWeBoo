@@ -12217,7 +12217,8 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
     ``doors``   🚪 in the side: up to 32 ``{label, href}``, where the page points outside itself (the papers and OSS it cites);
                 ``add_site_chrome`` reads them from the page (``page_doors``), so a link added to the page is a door
     ``places``  rows this page adds to its ☰, each ``{"label", "href"}`` with a ☆ (up to 32); the script lists the page itself (📍)
-                and its sections ahead of them — on a screen of views, the view that shows (``ui-chrome-view``) and its own sections.
+                and its sections ahead of them — on a screen of views, the view that shows (``ui-chrome-view``) and its own sections,
+                with the headings (that have an id) of a frame it shows and may read, such as a preview; ☰ reads them again as it opens.
                 ☰ is this page's own: moving between pages is the door's (``door_html``)
     ``tools``   emoji of the page's own (``_chrome_tools``)
     ``settings`` rows the page adds to ⚙️ (up to 8, ``_chrome_rows``): another layout of the same page, a mode
@@ -24538,14 +24539,25 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
   spots=el.querySelector('.ui-world-spots'),favs=el.querySelector('.ui-world-favs');
  // ☰ is what shows: the page, or the view a screen says is open (ui-chrome-view) — its #name under the tab's title, then its contents,
  // the h2 to h4 of its own root, each level set in (a framed view keeps its sections to itself). A heading with no id gets
- // <view>-part-N (the page's: <chrome>-part-N).
- const place=(name,root)=>{for(const li of spots.querySelectorAll('[data-here]'))li.remove();
-  const scope=!name||!root||root===document?document:root.ownerDocument===document?root:null;
+ // <view>-part-N (the page's: <chrome>-part-N). 🖼️ A frame it shows and may read (a preview; not a framed view's own app) adds its
+ // h2 to h4 that have an id, in its place: such a row scrolls to its heading and has no ☆ (what a preview shows comes and goes).
+ // ☰ reads again each time it opens.
+ let shown=[];
+ const place=(name,root)=>{shown=[name,root];for(const li of spots.querySelectorAll('[data-here]'))li.remove();
+  const scope=!name||!root||root===document?document:root.ownerDocument===document?root:null,whole=scope===document;
   here=page(location.pathname)+(name?'#'+name:'');title=(document.title.trim()||here).slice(0,40);
-  const heads=scope?[...scope.querySelectorAll(scope===document?'main :is(h2,h3,h4)':'h2,h3,h4')].filter(h=>!el.contains(h)&&h.textContent.trim()&&(h.tagName==='H2'||h.id&&h.dataset.part===undefined)&&(scope===document||h.getClientRects().length)):[],   // a view's: those it shows; h3, h4 by the id the page gave them
-   rows=[row(name?'#'+name:'#',title,'📍'),...heads.map((h,i)=>{if(!h.id||h.dataset.part!==undefined){h.id=(name||el.id)+'-part-'+(i+1);h.dataset.part=''}   // an id given here follows the view once it is named
-    const li=row('#'+h.id,h.textContent.trim().slice(0,40)),a=li.querySelector('a');li.dataset.level=h.tagName[1];
-    a.dataset.head=h.id;a.setAttribute('translate','no');return li})];   // a section reads as its heading does, not as a catalogue word it happens to spell
+  const heads=scope?[...scope.querySelectorAll(whole?'main :is(h2,h3,h4)':'h2,h3,h4')].filter(h=>!el.contains(h)&&h.textContent.trim()&&(h.tagName==='H2'||h.id&&h.dataset.part===undefined)&&(whole||h.getClientRects().length)):[];   // a view's: those it shows; h3, h4 by the id the page gave them
+  heads.forEach((h,i)=>{if(!h.id||h.dataset.part!==undefined){h.id=(name||el.id)+'-part-'+(i+1);h.dataset.part=''}});   // an id given here follows the view once it is named
+  const framed=scope?[...scope.querySelectorAll(whole?'main iframe:not(.ui-view-frame)':'iframe:not(.ui-view-frame)')].flatMap(f=>{let d=null;try{d=f.contentDocument}catch{}
+    return d&&f.getClientRects().length?[...d.querySelectorAll('h2[id],h3[id],h4[id]')].filter(h=>h.textContent.trim()&&h.getClientRects().length).map(h=>[f,h]):[]}):[],
+   all=heads.map(h=>[h,h]).concat(framed);
+  if(framed.length)all.sort(([a],[b])=>a===b?0:a.compareDocumentPosition(b)&4?-1:1);   // stable: a frame's headings stay in their order
+  const rows=[row(name?'#'+name:'#',title,'📍'),...all.map(([at,h])=>{const li=row(at===h?'#'+h.id:name?'#'+name:'#',h.textContent.trim().slice(0,40)),a=li.querySelector('a');
+    li.dataset.level=h.tagName[1];a.setAttribute('translate','no');   // a section reads as its heading does, not as a catalogue word it happens to spell
+    if(at===h)a.dataset.head=h.id;
+    else{a.dataset.frameHead=h.id;li.querySelector('.ui-world-star').remove();
+     a.addEventListener('click',e=>{e.preventDefault();at.contentDocument?.getElementById(h.id)?.scrollIntoView({block:'start',behavior:'instant'})})}
+    return li})];
   for(const li of rows)li.dataset.here='';spots.prepend(...rows);rows[0].querySelector('a').setAttribute('aria-current','page')},
  // 🔖 #<view>-part-N from elsewhere (⭐, a link): the screen knows #<view>, so that opens first; the section is there once its view shows.
   part=name=>{if(pend&&name&&pend.startsWith(name+'-part-')){const at=document.getElementById(pend);if(at){history.replaceState(null,'','#'+pend);at.scrollIntoView()}pend='';return}
@@ -24553,12 +24565,13 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
    const m=/^(.+)-part-\d+$/.exec(want),at=m&&document.getElementById(want);
    if(at)at.scrollIntoView();else if(m&&m[1]!==name&&m[1]!==el.id&&document.getElementById(m[1])){pend=want;location.replace('#'+m[1])}};
  place();
+ const spotsMenu=spots.closest('details');spotsMenu?.querySelector('summary')?.addEventListener('click',()=>{if(!spotsMenu.open){place(...shown);show()}});   // read before it shows
  let fav=(Array.isArray(kept.fav)?kept.fav:[]).filter(f=>f&&typeof f.label==='string'&&typeof f.href==='string'&&/^(\/(?!\/)|https:\/\/)/.test(f.href));
  const removed=new Set(Array.isArray(kept.favRemoved)?kept.favRemoved:[]);
  // Let callers detect the explicit favorite removal event.
  el.dataset.favRemove='';
  const notifyRemoval=href=>document.dispatchEvent(new CustomEvent('ui-chrome-fav-remove',{detail:{id:el.id,href}}));
- const words=a=>a.lastChild.textContent,show=()=>{for(const a of spots.querySelectorAll('a')){const on=fav.some(f=>f.href===key(a)),b=a.parentElement.querySelector('.ui-world-star');b.setAttribute('aria-pressed',String(on));b.textContent=on?'★':'☆'}
+ const words=a=>a.lastChild.textContent,show=()=>{for(const a of spots.querySelectorAll('a')){const on=fav.some(f=>f.href===key(a)),b=a.parentElement.querySelector('.ui-world-star');if(b){b.setAttribute('aria-pressed',String(on));b.textContent=on?'★':'☆'}}
   const pin=el.querySelector('[data-pin-page]'),at=spots.querySelector('li[data-here] a');   // 📌 in ⋯ is the ☆ of the page that shows
   if(pin)pin.setAttribute('aria-pressed',String(!!at&&fav.some(f=>f.href===key(at))));
   favs.replaceChildren(...fav.slice(-32).map(f=>{const li=row(f.href,f.label.slice(0,80),f.href===here?'📍':''),b=li.querySelector('button');b.setAttribute('aria-pressed','true');b.textContent='★';return li}));say(el)};
