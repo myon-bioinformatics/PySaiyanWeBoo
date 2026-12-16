@@ -24535,7 +24535,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
     li.dataset.level=h.tagName[1];a.setAttribute('translate','no');   // a section reads as its heading does, not as a catalogue word it happens to spell
     if(at===h)a.dataset.head=h.id;
     else{a.dataset.frameHead=h.id;li.querySelector('.ui-world-star').hidden=true;
-     a.addEventListener('click',e=>{e.preventDefault();at.contentDocument?.getElementById(h.id)?.scrollIntoView({block:'start'})})}
+     a.addEventListener('click',e=>{e.preventDefault();at.contentDocument?.getElementById(h.id)?.scrollIntoView({block:'start',behavior:'instant'})})}
     return li})];
   for(const li of rows)li.dataset.here='';spots.prepend(...rows);rows[0].querySelector('a').setAttribute('aria-current','page')},
  // 🔖 #<view>-part-N from elsewhere (⭐, a link): the screen knows #<view>, so that opens first; the section is there once its view shows.
