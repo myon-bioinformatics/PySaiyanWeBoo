@@ -8598,7 +8598,8 @@ def carousel_html(slides: Any, *, label: str, index: int = 0, wrap: bool = False
     🎮 ``shelf=True`` is the other kind: every slide shown side by side as a handheld game console (✚ a pad, its screen, ●● keys,
     its name and a line under it) in one row the page swipes and scrolls sideways, each console a link to its own page. Its slides
     are ``{"title", "href", "text"?, "emoji"?, "src"?}`` (the screen shows ``src``, an image, else ``emoji``, else 🎮); only
-    ``label`` and ``id`` apply. Plain HTML and CSS (scroll-snap), no script: a list of links any page reads as one."""
+    ``label`` and ``id`` apply. Plain HTML and CSS (scroll-snap), no script: a list of links any page reads as one, each said as its
+    emoji and name (✚ and ●● are hidden from screen readers and 🚪 ``page_doors``), with ``text`` under the console, outside it."""
     if not isinstance(slides, (list, tuple)) or not slides:
         raise ValueError("a carousel has at least one slide")
     if shelf:
@@ -8649,8 +8650,8 @@ def _console_shelf(cards: Any, *, label: str, id: str | None) -> str:
                   else escape(card.get("emoji") or "🎮"))
         text = f'<small class="ui-console-text">{escape(card["text"])}</small>' if card.get("text") else ""
         rows.append(f'<li><a class="ui-console" href="{escape(_door_href(card["href"]), quote=True)}">'
-                    f'<span class="ui-console-pad" aria-hidden="true">✚</span><span class="ui-console-screen" aria-hidden="true">{screen}</span>'
-                    f'<span class="ui-console-keys" aria-hidden="true">●●</span><strong class="ui-console-name">{escape(card["title"])}</strong>{text}</a></li>')
+                    f'<span class="ui-console-pad" aria-hidden="true">✚</span><span class="ui-console-screen">{screen}</span> '
+                    f'<span class="ui-console-keys" aria-hidden="true">●●</span><strong class="ui-console-name">{escape(card["title"])}</strong></a>{text}</li>')
     identity = f' id="{_element_id(id)}"' if id is not None else ""
     return (f'<section class="ui-carousel ui-shelf" aria-label="{escape(label, quote=True)}"{identity}>'
             f'<ul class="ui-shelf-row">{"".join(rows)}</ul></section>')
@@ -8670,8 +8671,8 @@ _CSS["carousel.css"] = (
     ".ui-carousel-go:disabled{opacity:.35;cursor:default}"
     ".ui-carousel-at{min-width:3em;text-align:center;color:var(--ui-muted)}"
     ".ui-shelf-row{display:flex;gap:16px;margin:0;padding:8px 0 16px;list-style:none;overflow-x:auto;overscroll-behavior-x:contain;"
-    "scroll-snap-type:x mandatory;scroll-padding-inline:8px}.ui-shelf-row>li{flex:0 0 auto;scroll-snap-align:start}"
-    ".ui-console{display:grid;grid-template-columns:32px 160px 32px;grid-template-areas:'pad screen keys' 'name name name' 'text text text';"
+    "scroll-snap-type:x mandatory;scroll-padding-inline:8px}.ui-shelf-row>li{display:grid;justify-items:center;align-content:start;gap:8px;flex:0 0 auto;width:256px;scroll-snap-align:start}"
+    ".ui-console{display:grid;grid-template-columns:32px 160px 32px;grid-template-areas:'pad screen keys' 'name name name';"
     "align-items:center;gap:8px;box-sizing:border-box;width:256px;padding:16px 8px;border-radius:24px;color:var(--ui-fg);text-decoration:none;"
     "background:color-mix(in srgb,var(--ui-accent) 24%,var(--ui-panel));border:1px solid var(--ui-border)}"
     ".ui-console:focus-visible{border-color:var(--ui-accent)}"
@@ -8681,7 +8682,7 @@ _CSS["carousel.css"] = (
     "background:var(--ui-bg);border-radius:8px;border:8px solid color-mix(in srgb,var(--ui-fg) 24%,var(--ui-bg))}"
     ".ui-console-screen img{width:100%;height:100%;object-fit:cover}"
     ".ui-console-name{grid-area:name;text-align:center;overflow-wrap:anywhere}"
-    ".ui-console-text{grid-area:text;text-align:center;color:var(--ui-muted);overflow-wrap:anywhere}}\n")
+    ".ui-console-text{text-align:center;color:var(--ui-muted);overflow-wrap:anywhere}}\n")
 
 _JS["carousel.js"] = r"""/* PSWB carousel (#269 12): ⬅️ ➡️, a dot per slide, a 48px horizontal swipe (finger or pen) and ←/→/Home/End in the slider; one slide shown, no motion. carousel_html builds it; Python's pager_index is the reference for carouselIndex. */
 export function carouselIndex(index,count,action,wrap=false){
@@ -11883,6 +11884,7 @@ class _DoorReader(HTMLParser):
         self.headings: dict[int, list] = {}                                # level → [text, depth of the element it stands in]
         self.found: list[tuple[list, str, str, bool]] = []                 # (headings above, label, href, the heading's own link)
         self.quiet, self.heading, self.link, self.text = 0, 0, None, ""
+        self.hidden: list[int] = []                                        # where an aria-hidden element opened: its words are not said
 
     def handle_starttag(self, tag, attrs):
         if tag in ("script", "style"):
@@ -11895,11 +11897,14 @@ class _DoorReader(HTMLParser):
             said = dict(attrs)
             self.link, self.text = [said["href"], said.get("aria-label") or said.get("title") or "", self.text], self.text if self.heading else ""
         if tag not in ("area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"):
+            if dict(attrs).get("aria-hidden") == "true":
+                self.hidden.append(len(self.open))
             self.open.append(tag)
 
     def handle_endtag(self, tag):
         if tag in self.open:                                               # an element left open (<p>, <li>) ends with the one around it
             del self.open[len(self.open) - 1 - self.open[::-1].index(tag):]
+            self.hidden = [depth for depth in self.hidden if depth < len(self.open)]
             self.headings = {level: said for level, said in self.headings.items() if said[1] <= len(self.open) or level == self.heading}
         if tag in ("script", "style"):
             self.quiet -= 1
@@ -11914,7 +11919,7 @@ class _DoorReader(HTMLParser):
             self.found.append(([said for level, said in sorted(self.headings.items()) if level > 1], label, href, bool(self.heading)))
 
     def handle_data(self, data):
-        if not self.quiet:
+        if not self.quiet and not self.hidden:
             self.text += data
 
 
