@@ -11439,7 +11439,7 @@ def _chrome_menu(chrome_id: str, kind: str, glyph: str, attrs: str, panel: str, 
 def _chrome_rows(rows: Any, name: str, limit: int = 16, least: int = 1) -> list[dict[str, Any]]:
     """The rows of a panel, each ``{label, href}`` (a link), ``{label, key}`` (an action: pressing it sends ``ui-chrome-action`` with
     ``detail.key`` from the chrome, and the page does the rest: save as this format, open that panel) or ``{label, key, options}`` (a
-    choice, as 🌐 and 🎨 are: a pull-down of 2..16 ``{label, value}``; picking one sends ``detail.key`` and ``detail.value``, and the
+    choice, as 🌐 and 🎨 are: a pull-down of 2..24 ``{label, value}``; picking one sends ``detail.key`` and ``detail.value``, and the
     page shows what is in effect by setting the pull-down's value: ``[data-chrome-choice=key]``)."""
     fields = ({"label", "href"}, {"label", "key"}, {"label", "key", "options"}, {"label", "key", "native"})
     if name == "home":
@@ -11454,10 +11454,10 @@ def _chrome_rows(rows: Any, name: str, limit: int = 16, least: int = 1) -> list[
         if "native" in r and r["native"] is not True:
             raise ValueError(f"{name}: native must be true for an artifact action")
         options = r.get("options")
-        if options is not None and (not isinstance(options, list) or not 2 <= len(options) <= 16 or any(
+        if options is not None and (not isinstance(options, list) or not 2 <= len(options) <= 24 or any(
                 not isinstance(o, dict) or set(o) != {"label", "value"} or not isinstance(o["value"], str) or not _CHROME_TOKEN.fullmatch(o["value"]) for o in options)
                 or len({o["value"] for o in options}) != len(options)):
-            raise ValueError(f"{name}: options are 2..16 {{label, value}}, each value a different short lowercase token")
+            raise ValueError(f"{name}: options are 2..24 {{label, value}}, each value a different short lowercase token")
         built.append({"label": _chrome_text(r["label"], "label", 40), **({"href": _chrome_href(r["href"])} if "href" in r else {"key": r["key"]}),
                       **({"options": [{"label": _chrome_text(o["label"], "label", 40), "value": o["value"]} for o in options]} if options else {}),
                       **({"native": True} if r.get("native") else {}),
