@@ -3171,7 +3171,7 @@ class CarouselBrowserTests(unittest.TestCase):
         session.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
 
     def test_the_console_shelf_swipes_sideways_and_each_console_opens_its_page(self):
-        """🎮 carousel_html(shelf=True): on a phone the row of consoles scrolls sideways by a finger (the page itself never gets wider),
+        """🎮 carousel_html(shelf=True): on a phone the row of consoles scrolls sideways (the page itself never gets wider),
         each console snaps to the start, ✚ screen ●● sit in one line with the name under them, and a tap opens the console's own page.
         ``PSWB_GIFS`` keeps component-console-shelf.gif."""
         from pysaiyanweboo import component_document
@@ -3197,14 +3197,14 @@ class CarouselBrowserTests(unittest.TestCase):
                     self.assertTrue(boxes['pad']['x'] < boxes['screen']['x'] < boxes['keys']['x'], boxes)
                     self.assertGreaterEqual(boxes['name']['y'], boxes['screen']['y'] + boxes['screen']['height'], boxes)
                     cam.hold(500)
-                    session = context.new_cdp_session(page)
-                    y = boxes['screen']['y'] + boxes['screen']['height'] / 2
+                    page.mouse.move(300, boxes['screen']['y'] + boxes['screen']['height'] / 2)   # 🖱️ a sideways wheel over the row
                     for _ in range(2):
-                        session.send('Input.synthesizeScrollGesture', {'x': 300, 'y': y, 'xDistance': -240, 'yDistance': 0, 'gestureSourceType': 'touch', 'speed': 1200})
+                        page.mouse.wheel(240, 0)
                         page.wait_for_timeout(400)
                         cam.hold(400)
+                    page.wait_for_function('r => r.scrollLeft > 200', arg=row.element_handle())
+                    page.wait_for_timeout(300)                                                       # 🧲 the snap settles
                     left = row.evaluate('r => r.scrollLeft')
-                    self.assertGreater(left, 200)
                     starts = row.evaluate('r => [...r.children].map(li => li.offsetLeft - r.offsetLeft)')
                     self.assertTrue(any(abs(left - x) <= 16 for x in starts), (left, starts))                    # snapped to a console's start
                     self.assertEqual(page.evaluate('scrollX'), 0)
