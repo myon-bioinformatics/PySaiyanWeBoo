@@ -44,7 +44,7 @@ RENDER_MARKET_FIXTURE_PINS = (
     ("QueRyu", "03b7b8196f07695a84f0f59db60e226010390a6d", "queryulib/diagram_records.py", "4509ce232ff3c532b34d646eeb54c99c228e5d23"),
     ("SakAnalytics", "6d2a4975cc087eb332a22e0574c2618cc1520387", "sakanalytics.py", "72f0807ddf90b74c4bac34d45e4827d9f94cbada"),
     ("xprobe", "c65c8770e2aaf2726d1fe13324f176e1aa211488", "xprobe.py", "2c6887988da89030ed94430ae0fd976696e198d3"),
-    ("yourself", "1c0f13fb0baa95310c41042b1d4f86b1a8f3e0ea", "yourself.py", "3ed0e38494cbb72dd6e23cdbb520b4254239d6b5"),
+    ("yourself", "b5b12f9cdc449b677411e604c52a95b1170ca057", "yourself.py", "9d29b7d2accf39e3996761566fe8cf86a98fb5ed"),
     ("PythDRagoras", "b09e47688f9b2678835dfd485ef065e7cd071e14", "pythdragoras.py", "dc7427cdf7769c8a67a5de8a19deec5ece16bd87"),
     ("PythDRagoras", "b09e47688f9b2678835dfd485ef065e7cd071e14", "pythlib/matrix_factors.py", "b558ba373f8de8714740793291346ee7315c04ed"),
     ("PythDRagoras", "8b4e349a0110eca1fcb369753117948fb81ebb7d", "pythlib/conditions.py", "56dbfdf73b135def21d80225d54bb56d706d03f9"),
