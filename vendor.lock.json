@@ -162,6 +162,24 @@
       "destination": "vendor/BlueProbe-LICENSE",
       "blob_sha": "4ec4989b801bf1a3df6184d21f79e6e7ed5931f6",
       "sha256": "15f66204c4a6a1ce0c94f0ed4319ff9400f872e85fd32c95f21695c2f231af59"
+    },
+    {
+      "repository": "myon-bioinformatics/CaChereCyCle",
+      "ref": "main",
+      "commit": "fec0961e6603b612eaf90886c3f3c4eb32c1ff46",
+      "source": "cacherecycle.py",
+      "destination": "pswlib/cacherecycle.py",
+      "blob_sha": "522c3d462c8f06fbaba40059e0f5ef54f8668fe3",
+      "sha256": "1b348988bafdec580135b88b29f98edde42cd8020d6d1389f6e3e2d54e5050a8"
+    },
+    {
+      "repository": "myon-bioinformatics/BrowserTestKit",
+      "ref": "main",
+      "commit": "7239f34bd101e47b9f97d6566c0d8d6bc030a866",
+      "source": "btklib/rgba.py",
+      "destination": "pswlib/rgba.py",
+      "blob_sha": "8be4129a54aad8121fc4d70206ec0f4f91250ddd",
+      "sha256": "b87e8c9aff6c590c80d14b5efb94681e558e9f5215662bb1f1585e7d815b4462"
     }
   ]
 }

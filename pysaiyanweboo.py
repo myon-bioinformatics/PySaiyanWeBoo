@@ -3568,22 +3568,9 @@ def _home_spec(home: Any) -> dict[str, Any]:
 def home_screen_icon(png: bytes, size: int) -> bytes:
     """One square, opaque ``size`` px PNG from an 8-bit PNG: padded to a square and its transparency flattened onto its
     top-left colour (white if that is see-through — iOS would paint it black), scaled by nearest neighbour."""
-    width, height, rgba = studio_png_decode(png)
-    bg = rgba[0:3] if rgba[3] == 255 else b"\xff\xff\xff"
-    side = max(width, height)
-    ox, oy = (side - width) // 2, (side - height) // 2
-    columns = [x * side // size - ox for x in range(size)]
-    out = bytearray()
-    for y in range(size):
-        sy = y * side // size - oy
-        for sx in columns:
-            if 0 <= sx < width and 0 <= sy < height:
-                i = (sy * width + sx) * 4
-                a = rgba[i + 3]
-                out += bytes((rgba[i + k] * a + bg[k] * (255 - a)) // 255 for k in range(3)) + b"\xff"
-            else:
-                out += bg + b"\xff"
-    return studio_png_encode(size, size, bytes(out))
+    from pswlib.cacherecycle import resize_pixels
+
+    return resize_pixels(*studio_png_decode(png), size, opaque=True, nearest=True)
 
 
 def home_screen(spec: Any, root: Path | str) -> tuple[dict[str, Any], dict[str, bytes]]:
@@ -5110,15 +5097,14 @@ def save_state(text: str, kinds: int | str | None = None) -> Any:
 
 def _spell_kinds(kinds: int | str) -> str:
     """Use the records.js kana alphabets. The 4096 mode adds JIS kanji to the 128 alphabet."""
-    kana = re.search(r'const KANA="([^"]{128})"', _JS["records.js"])[1]
+    from pswlib.cacherecycle import spell_alphabet
+
     if kinds == "kana":
         extra = re.search(r'const KANA_ONLY_EXTRA="([^"]{26})"', _JS["records.js"])[1]
-        return kana[:102] + extra
-    if kinds in (64, 128):
-        return kana[:kinds]
-    if kinds != 4096:
+        return spell_alphabet(128)[:102] + extra
+    if kinds not in (64, 128, 4096):
         raise ValueError("kinds is 64, kana, 128 or 4096")
-    return kana + "".join(bytes((160 + row, 160 + cell)).decode("euc_jp", "ignore") for row in range(16, 85) for cell in range(1, 95))[:4096 - len(kana)]
+    return spell_alphabet(kinds)
 
 
 def spell_text(data: bytes, kinds: int | str = 64) -> str:
@@ -5128,30 +5114,21 @@ def spell_text(data: bytes, kinds: int | str = 64) -> str:
     the other modes use the bytes, the check and a 1 (so their end is known). The check is CRC-16/CCITT-FALSE: in a spell of
     64 or 128, one wrong character or two swapped neighbours never pass; any other change passes once in 65,536. records.js's
     ``spellText`` is the twin; ``spell_bytes`` reads it back and ``bits_pack`` makes the bytes."""
-    chars, data = _spell_kinds(kinds), bytes(data)
-    width = len(chars).bit_length() - 1
-    check = binascii.crc_hqx(data, 0xFFFF).to_bytes(2, "big")
-    bits = "".join(f"{byte:08b}" for byte in (check + data if kinds == 64 else data + check)) + ("" if kinds == 64 else "1")
-    text = "".join(chars[int(bits[i:i + width].ljust(width, "0"), 2)] for i in range(0, len(bits), width))
-    return "\n".join(" ".join(filter(None, (text[i:i + 5], text[i + 5:i + 12], text[i + 12:i + 17]))) for i in range(0, len(text), 17))
+    from pswlib.cacherecycle import spell
+
+    return spell(data, _spell_kinds(kinds))
 
 
 def spell_bytes(text: str, kinds: int | str = 64) -> bytes:
     """📜 The bytes ``spell_text`` (or records.js's ``spellText``) wrote with the same ``kinds``. Spaces and line breaks are ignored,
     and in a spell of 64 katakana reads as hiragana; a spell that is not one (a character off, two swapped, one missing) is
     ValueError("じゅもんが ちがいます")."""
-    chars = _spell_kinds(kinds)
-    width = len(chars).bit_length() - 1
-    at = {char: f"{index:0{width}b}" for index, char in enumerate(chars)}
-    letters = [chr(ord(c) - 96) if kinds == 64 and "ァ" <= c <= "ヶ" else c for c in text if c not in " \t\r\n\u3000"]
-    bits = "".join(at.get(c, "x") for c in letters)
-    end = len(bits) // 8 * 8 if kinds == 64 else bits.rfind("1")        # 64: whole bytes, then less than a character of zeros; else up to the 1
-    spare = bits[end:] if kinds == 64 else bits[end + 1:]
-    raw = bytes(int(bits[i:i + 8], 2) for i in range(0, end, 8)) if "x" not in bits and end >= 16 and end % 8 == 0 and len(spare) < width and "1" not in spare else b""
-    data, check = (raw[2:], raw[:2]) if kinds == 64 else (raw[:-2], raw[-2:])
-    if len(raw) < 2 or binascii.crc_hqx(data, 0xFFFF) != int.from_bytes(check, "big"):
+    from pswlib.cacherecycle import unspell
+
+    # records.js accepts only these five spaces. The numeric 64 mode enables katakana folding.
+    if not isinstance(text, str) or re.search(r"[^\S \t\r\n\u3000]", text):
         raise ValueError("じゅもんが ちがいます")
-    return data
+    return unspell(text, 64 if kinds == 64 else _spell_kinds(kinds))
 
 
 def _layout_bits(layout: Sequence[tuple[str, int]]) -> int:
@@ -10080,22 +10057,12 @@ def photo_decide(data: bytes, decode: Any = None, declared_mime: str | None = No
 
 def photo_png(width: int, height: int, rgba: bytes | None = None) -> bytes:
     """A PNG built in memory (8-bit RGBA, filter 0): ``rgba`` is ``width * height * 4`` bytes, or all transparent black."""
+    from pswlib.cacherecycle import png_encode
+
     rows = rgba if rgba is not None else bytes(width * height * 4)
     if len(rows) != width * height * 4:
         raise ValueError("rgba must hold width * height * 4 bytes")
-    return _rgba_png(width, height, rows, compression=zlib.Z_DEFAULT_COMPRESSION)
-
-
-def _rgba_png(width: int, height: int, rgba: bytes, *, compression: int) -> bytes:
-    """Encode validated RGBA pixels as filter-0 scanlines."""
-    def chunk(kind: bytes, data: bytes) -> bytes:
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-
-    stride = width * 4
-    raw = b"".join(b"\x00" + rgba[y * stride:(y + 1) * stride] for y in range(height))
-    header = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
-            + chunk(b"IDAT", zlib.compress(raw, compression)) + chunk(b"IEND", b""))
+    return png_encode(width, height, rows, compression=zlib.Z_DEFAULT_COMPRESSION)
 
 
 # Normalised rectangles are ``{"left", "top", "right", "bottom"}`` in 0..1 of the canvas.
@@ -21075,86 +21042,26 @@ def studio_stamp_demo_scene() -> dict[str, Any]:
 
 def studio_png_decode(data: bytes) -> tuple[int, int, bytes]:
     """Width, height and RGBA bytes of a PNG: 8 bits a sample, not interlaced (what a browser writes and what the studio embeds); anything else is refused."""
-    if data[:8] != bytes([137, 80, 78, 71, 13, 10, 26, 10]):
+    from pswlib.cacherecycle import UnsupportedPNG, png_decode
+
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
         raise StudioError("PNGではありません")
-    pos, header, palette, trns, idat = 8, None, b"", b"", []
-    while pos + 8 <= len(data):
-        length, kind = struct.unpack(">I4s", data[pos:pos + 8])
-        chunk = data[pos + 8:pos + 8 + length]
-        if len(chunk) != length or pos + 12 + length > len(data) or zlib.crc32(kind + chunk) != struct.unpack(">I", data[pos + 8 + length:pos + 12 + length])[0]:
-            raise StudioError("PNGが壊れています")
-        pos += 12 + length
-        if kind == b"IHDR":
-            header = struct.unpack(">IIBBBBB", chunk)
-        elif kind == b"PLTE":
-            palette = chunk
-        elif kind == b"tRNS":
-            trns = chunk
-        elif kind == b"IDAT":
-            idat.append(chunk)
-        elif kind == b"IEND":
-            break
-    if header is None or not idat:
-        raise StudioError("PNGが壊れています")
-    width, height, depth, color, _compression, _filter, interlace = header
-    channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}.get(color)
-    if channels is None or depth != 8 or interlace != 0 or not 1 <= width * height <= 4194304:
-        raise StudioError("8ビット・非インターレースの4MP以下のPNGに対応しています")
     try:
-        raw = zlib.decompress(b"".join(idat))
-    except zlib.error as error:
-        raise StudioError("PNGが壊れています") from error
-    stride = width * channels
-    if len(raw) != height * (stride + 1):
-        raise StudioError("PNGが壊れています")
-    rows: list[bytearray] = []
-    previous = bytearray(stride)
-    for y in range(height):
-        kind, line = raw[y * (stride + 1)], bytearray(raw[y * (stride + 1) + 1:(y + 1) * (stride + 1)])
-        if kind == 1:
-            for i in range(channels, stride):
-                line[i] = (line[i] + line[i - channels]) & 255
-        elif kind == 2:
-            for i in range(stride):
-                line[i] = (line[i] + previous[i]) & 255
-        elif kind == 3:
-            for i in range(stride):
-                line[i] = (line[i] + (((line[i - channels] if i >= channels else 0) + previous[i]) >> 1)) & 255
-        elif kind == 4:
-            for i in range(stride):
-                a = line[i - channels] if i >= channels else 0
-                b = previous[i]
-                c = previous[i - channels] if i >= channels else 0
-                p = a + b - c
-                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
-                line[i] = (line[i] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
-        elif kind != 0:
-            raise StudioError("PNGが壊れています")
-        rows.append(line)
-        previous = line
-    out = bytearray(width * height * 4)
-    for y, line in enumerate(rows):
-        for x in range(width):
-            o = (y * width + x) * 4
-            if color == 6:
-                out[o:o + 4] = line[x * 4:x * 4 + 4]
-            elif color == 2:
-                out[o:o + 4] = bytes(line[x * 3:x * 3 + 3]) + b"\xff"
-            elif color == 0:
-                out[o:o + 4] = bytes((line[x],) * 3) + b"\xff"
-            elif color == 4:
-                out[o:o + 4] = bytes((line[x * 2],) * 3) + bytes((line[x * 2 + 1],))
-            else:
-                index = line[x]
-                out[o:o + 4] = palette[index * 3:index * 3 + 3] + bytes((trns[index] if index < len(trns) else 255,))
-    return width, height, bytes(out)
+        return png_decode(data, max_pixels=IMAGE_MAX_PIXELS)
+    except UnsupportedPNG as exc:
+        raise StudioError("8ビット・非インターレースの4MP以下のPNGに対応しています") from exc
+    except ValueError as exc:
+        raise StudioError("PNGが壊れています") from exc
 
 
 def studio_png_encode(width: int, height: int, rgba: bytes) -> bytes:
     """RGBA bytes as a PNG (8 bits, no interlace, no filter)."""
-    if len(rgba) != width * height * 4:
-        raise StudioError("PNGの大きさが合いません")
-    return _rgba_png(width, height, rgba, compression=9)
+    from pswlib.cacherecycle import png_encode
+
+    try:
+        return png_encode(width, height, rgba)
+    except ValueError as exc:
+        raise StudioError("PNGの大きさが合いません") from exc
 
 
 def studio_image_source(scene: dict[str, Any]) -> Any:
@@ -21308,7 +21215,7 @@ def pixel_grid_png(grid: Any, scale: Any = 1) -> bytes:
     _stu_need(_js_int(scale) and 1 <= scale <= 64, "倍率は1〜64です。")
     scale = int(scale)
     rgba = _pixel_grid_rgba(g, scale, False)
-    png = _rgba_png(g["width"] * scale, g["height"] * scale, rgba, compression=9)
+    png = studio_png_encode(g["width"] * scale, g["height"] * scale, rgba)
     text = b"tEXt" + b"ironmate\x00" + js_json(pixel_grid_header(g)).encode("ascii")
     return png[:33] + struct.pack(">I", len(text) - 4) + text + struct.pack(">I", zlib.crc32(text)) + png[33:]
 
@@ -22012,7 +21919,7 @@ def image_size_estimate(
             pw, ph, prows = pixels
             xs = [(2 * i + 1) * pw // (2 * w2) for i in range(w2)]
             rgba = b"".join(b"".join(prows[(2 * j + 1) * ph // (2 * h2)][4 * x:4 * x + 4] for x in xs) for j in range(h2))
-            actual = len(_rgba_png(w2, h2, rgba, compression=9)) + (mp if meta else 0)
+            actual = len(studio_png_encode(w2, h2, rgba)) + (mp if meta else 0)
             out.update(actual_bytes=actual, actual_chars=base64_length(actual, data_uri), meta=meta)
         return out
 
@@ -22180,20 +22087,9 @@ def _image(image: Any, other: Any = None) -> tuple[int, int, bytes]:
 def image_error(reference: Any, candidate: Any, background: Sequence[int] = (255, 255, 255)) -> dict[str, Any]:
     """How far ``candidate`` is from ``reference``, pixel for pixel: ``rgb_mae`` and ``rgb_rmse`` (0 to 255, of the colours once both lie
     on ``background``), ``alpha_mae``, ``exact_rgba_pixels`` and ``pixels``."""
-    width, height, a = _image(reference, candidate)
-    b = bytes(candidate[2])
-    if len(background) != 3 or any(type(c) is not int or not 0 <= c <= 255 for c in background):
-        raise ValueError("background needs three integer bytes")
-    absolute = squared = alpha = exact = 0
-    for i in range(0, len(a), 4):
-        exact += a[i:i + 4] == b[i:i + 4]
-        alpha += abs(a[i + 3] - b[i + 3])
-        for c in range(3):
-            d = (a[i + c] * a[i + 3] + background[c] * (255 - a[i + 3]) + 127) // 255 - (b[i + c] * b[i + 3] + background[c] * (255 - b[i + 3]) + 127) // 255
-            absolute += abs(d)
-            squared += d * d
-    count = width * height
-    return {"rgb_mae": absolute / (count * 3), "rgb_rmse": math.sqrt(squared / (count * 3)), "alpha_mae": alpha / count, "exact_rgba_pixels": exact, "pixels": count}
+    from pswlib.rgba import metrics
+
+    return metrics(_image(reference, candidate), candidate, background)
 
 
 def image_blend(left: Any, right: Any, numerator: int, denominator: int = 10) -> tuple[int, int, bytes]:
@@ -22488,23 +22384,9 @@ def image_thumbnail(image: Any, width: int, height: int) -> tuple[int, int, byte
         raise ValueError("an image is (width, height, RGBA bytes) of 1 to 16777216 pixels")
     if any(type(v) is not int or not 1 <= v <= 4096 for v in (width, height)):
         raise ValueError("a thumbnail is 1 to 4096 pixels a side")
-    w, h, rgba = image
-    scaled = max(1, round(h * width / w))
-    out = bytearray(b"\xff\xff\xff\xff" * (width * height))
-    for ty in range(min(height, scaled)):
-        y0, y1 = ty * h // scaled, max(ty * h // scaled + 1, (ty + 1) * h // scaled)
-        ys = range(y0, y1, max(1, (y1 - y0) // 4))
-        for tx in range(width):
-            x0, x1 = tx * w // width, max(tx * w // width + 1, (tx + 1) * w // width)
-            xs = range(x0, x1, max(1, (x1 - x0) // 4))
-            total, n = [0, 0, 0, 0], len(ys) * len(xs)
-            for y in ys:
-                for x in xs:
-                    i = (y * w + x) * 4
-                    for c in range(4):
-                        total[c] += rgba[i + c]
-            out[(ty * width + tx) * 4:(ty * width + tx) * 4 + 4] = bytes((v + n // 2) // n for v in total)
-    return width, height, bytes(out)
+    from pswlib.rgba import tile
+
+    return tile(*image, width, height)
 
 
 def image_digest_validate(spec: Any) -> dict[str, Any]:
@@ -22623,7 +22505,7 @@ def image_digest(spec: Any, images: dict[str, Any], *, max_bytes: int = 1_000_00
                 if len(source) > 32 * 1024 * 1024:
                     raise ValueError(f"{name}: larger than 32MiB")
                 source = studio_png_decode(bytes(source))
-            made[name] = {size: _rgba_png(*image_thumbnail(source, *size), compression=9) for size in sizes}
+            made[name] = {size: studio_png_encode(*image_thumbnail(source, *size)) for size in sizes}
         for size in sizes:
             thumbnails[size][cell["row"], cell["col"]] = made[name][size]
     for size in sizes:

@@ -9097,6 +9097,23 @@ class BtkAdapterBrowserTests(unittest.TestCase):
             self.assertEqual((pointer['action'], pointer['status']), (action, 'observed'))
             self.assertEqual(pointer['marker']['preset'], 'finger')
 
+    def test_btk_loads_the_exported_adapter_set_and_rejects_broken_clicks_and_urls(self):
+        from btklib.platform_adapter import load_adapter, load_adapters
+        from scripts.ci_checks import platform_adapter_document
+
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "adapters.json"
+            document = platform_adapter_document()
+            target.write_text(json.dumps(document), encoding="utf-8")
+            self.assertEqual(load_adapters(target), document["adapters"])
+            door = document["adapters"]["pswb-door"]
+            click = door["click"]
+            for change in ({"url": "file:///x.html"}, {"click": {**click, "after": click["before"]}}):
+                with self.subTest(change=change):
+                    target.write_text(json.dumps({**door, **change}), encoding="utf-8")
+                    with self.assertRaises(ValueError):
+                        load_adapter(target)
+
     def test_every_adapter_fits_its_page_and_its_click_does_what_it_says(self):
         import pysaiyanweboo
         from btklib.interaction import press, press_point

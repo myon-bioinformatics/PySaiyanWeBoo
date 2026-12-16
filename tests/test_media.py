@@ -1298,3 +1298,50 @@ console.log(JSON.stringify({plain:Array.from(P.pixelGridRGBA(g)),scaled:Array.fr
     assert bytes(out["scaled"]) == expected
     assert bytes(out["scan"]) == ui.pixel_grid_rgba(grid, 2, scanlines=True)
     assert out["bad"] == [True, True]
+
+
+def test_page_spells_keep_the_browser_alphabet_and_space_policy():
+    from pswlib import cacherecycle as cache
+
+    raw = bytes(range(256))
+    for kind in (64, 128, 4096, "kana"):
+        chars = ui._spell_kinds(kind) if kind == "kana" else kind
+        with patch.object(cache, "spell", wraps=cache.spell) as write, patch.object(cache, "unspell", wraps=cache.unspell) as read:
+            text = ui.spell_text(raw, kind)
+            assert ui.spell_bytes("　 " + text, kind) == raw
+            assert write.call_count == read.call_count == 1
+        assert cache.spell(raw, chars) == text
+        assert cache.unspell(text, chars) == raw
+        with pytest.raises(ValueError, match="じゅもん"):
+            ui.spell_bytes("\u00a0" + text, kind)
+    with pytest.raises(ValueError, match="kinds"):
+        ui.spell_text(raw, "abcd")
+
+
+def test_image_digest_uses_shared_codecs_and_btk_sampling():
+    from pswlib import cacherecycle as cache, rgba
+
+    pixels = bytes((255, 0, 0, 0, 0, 0, 255, 255)) * 2
+    source = (2, 2, pixels)
+    expected = cache.png_encode(*source)
+    photo = cache.png_encode(*source, compression=-1)
+    with patch.object(cache, "png_encode", wraps=cache.png_encode) as encode:
+        png = ui.studio_png_encode(*source)
+        assert png == expected
+        assert ui.photo_png(*source) == photo
+        assert encode.call_count == 2
+    with patch.object(cache, "png_decode", wraps=cache.png_decode) as decode:
+        assert ui.studio_png_decode(png) == source
+        decode.assert_called_once_with(png, max_pixels=4_194_304)
+    with patch.object(cache, "resize_pixels", wraps=cache.resize_pixels) as resize:
+        assert ui.studio_png_decode(ui.home_screen_icon(png, 1)) == (1, 1, bytes([255]) * 4)
+        resize.assert_called_once_with(*source, 1, opaque=True, nearest=True)
+    with patch.object(rgba, "tile", wraps=rgba.tile) as tile, patch.object(rgba, "metrics", wraps=rgba.metrics) as metrics:
+        thumbnail = ui.image_thumbnail(source, 1, 2)
+        assert thumbnail == (1, 2, bytes((128, 0, 128, 128)) + bytes([255]) * 4)
+        assert ui.image_error(thumbnail, thumbnail)["exact_rgba_pixels"] == 2
+        assert tile.call_count == metrics.call_count == 1
+    with pytest.raises(ValueError):
+        ui.image_thumbnail((2, 2, pixels[:-1]), 1, 1)
+    with pytest.raises(ValueError):
+        ui.image_error(source, (1, 4, pixels))
