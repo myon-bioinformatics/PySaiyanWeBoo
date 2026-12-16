@@ -6613,6 +6613,7 @@ class ChromeBrowserTests(unittest.TestCase):
                         f.srcdoc = '<h2 id="frame-one">枠の一</h2><p style="height:1200px"></p><h3 id="frame-two">枠の二</h3><h4>名なし</h4>';
                         f.onload = done; document.querySelector('main').append(f); scrollTo(0, 0) })""")
                     page.click('.ui-chrome [data-menu="spots"] > summary')                     # ☰ reads again as it opens
+                    expect(rows.locator('a').last).to_have_text('枠の二')
                     texts = [t.replace('\n', '') for t in rows.locator('a').all_inner_texts()]
                     self.assertEqual(texts[-2:], ['枠の一', '枠の二'])                             # its headings with an id, after the page's own
                     self.assertLess(texts.index('つくる'), texts.index('枠の一'))

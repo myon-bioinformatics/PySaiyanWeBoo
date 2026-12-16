@@ -24544,7 +24544,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
    const m=/^(.+)-part-\d+$/.exec(want),at=m&&document.getElementById(want);
    if(at)at.scrollIntoView();else if(m&&m[1]!==name&&m[1]!==el.id&&document.getElementById(m[1])){pend=want;location.replace('#'+m[1])}};
  place();
- spots.closest('details')?.addEventListener('toggle',e=>{if(e.target.open){place(...shown);show()}});
+ const spotsMenu=spots.closest('details');spotsMenu?.querySelector('summary')?.addEventListener('click',()=>{if(!spotsMenu.open){place(...shown);show()}});   // read before it shows
  let fav=(Array.isArray(kept.fav)?kept.fav:[]).filter(f=>f&&typeof f.label==='string'&&typeof f.href==='string'&&/^(\/(?!\/)|https:\/\/)/.test(f.href));
  const removed=new Set(Array.isArray(kept.favRemoved)?kept.favRemoved:[]);
  // Let callers detect the explicit favorite removal event.
