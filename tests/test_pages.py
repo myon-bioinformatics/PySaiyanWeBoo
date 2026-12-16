@@ -8656,12 +8656,15 @@ def test_the_coordinate_tool_takes_places_pins_and_share_from_a_spec():
     assert 'id="map-lat" data-lat value="35.681340"' in full and 'id="map-name" data-name maxlength="80" autocomplete="off" value="東京駅"' in full
     assert full.count('type="radio" name="map-preset"') == 7 and '<input type="radio" name="map-preset" value="0"> 地点のみ</label>' in full       # 0: the point only
     assert '<button class="ui-button" type="button" data-pin>📌 ピン留め</button>' in full and full.count("data-copy=") == 3 and "data-share>" in full
-    assert full.count('target="_blank" rel="noopener noreferrer"') == 3 and '<a class="ui-button" data-open="place" target="_blank" rel="noopener noreferrer" data-chrome-copy="Open this place" hidden>' in full
-    # 📋 a chrome takes its copies: the open links (🔗 + their address), the point link and the share text; the address buttons are the links' twins
-    assert re.findall(r'<(a|button|textarea)\b[^>]*data-chrome-copy="([^"]+)"', full) == [("a", "Open Google Maps"), ("a", "Open Apple Maps"), ("a", "Open this place"),
-                                                                                    ("button", "Copy the link to this point"), ("textarea", "Text to share")]
+    assert full.count('target="_blank" rel="noopener noreferrer"') == 3 and '<a class="ui-button" data-open="place" target="_blank" rel="noopener noreferrer" data-chrome-copy="Open this place" data-chrome-share hidden>' in full
+    # 📤 a chrome's share takes its copies: the point link, the open links (🔗 + their address) and the share text; the address buttons are the links' twins
+    assert re.findall(r'<(a|button|textarea)\b[^>]*data-chrome-copy="([^"]+)" data-chrome-share', full) == [
+        ("button", "Copy the link to this point"), ("a", "Open Google Maps"), ("a", "Open Apple Maps"), ("a", "Open this place"), ("textarea", "Text to share")]
     assert full.count("data-chrome-twin") == 2 and "data-chrome-copy" not in plain
-    assert "<details><summary>All formats</summary><dl data-out></dl></details></section>" in full and len(re.findall(r'\bid="([^"]+)"', full)) == len(set(re.findall(r'\bid="([^"]+)"', full)))
+    assert 'data-chrome-share></textarea><dl data-out></dl></details></section>' in full and "<details><summary>All formats</summary><label" in full
+    # 📌 read top down: the place list, the point, then 📌 and the pins, before the URL and the tolerance
+    order = [full.index(part) for part in ('data-place>', 'data-lat ', 'data-name ', 'data-pin>', 'data-pins-list', 'data-url ', '<fieldset')]
+    assert order == sorted(order) and plain.index('data-url ') < plain.index('data-status') < plain.index('<fieldset') and len(re.findall(r'\bid="([^"]+)"', full)) == len(set(re.findall(r'\bid="([^"]+)"', full)))
     for part, spec in (("data-place", {"places": COORD_SPEC["places"]}), ("data-pins-list", {"pins": "x/1"}), ("data-share-text", {"share": True})):
         only = ui.coordinates_html(spec)
         assert part in only and sum(word in only for word in ("data-place>", "data-pins-list", "data-share-text")) == 1, part
