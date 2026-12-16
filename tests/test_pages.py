@@ -7036,7 +7036,20 @@ def args_for(name):
             "study": (({"id": "test", "questions": [{"question": "2+2?", "choices": ["3", "4"], "answer": 1, "explain": "2+2=4"}]},), {}),
             "rows": ((["Alpha", "Beta"],), {"label": "Layers"}),
             "pylab": ((), {"sources": "python.json", "module": "lab", "pyodide": "https://cdn.jsdelivr.net/npm/pyodide@314.0.8/full/",
-                            "renderer": "./renderer.mjs"})}.get(name, ((), {}))
+                            "renderer": "./renderer.mjs"}),
+            "tool-screen": (("dashboard", {"stats": [["進行中", 2]]}), {}),
+            "kanban": (([{"id": "todo", "title": "未着手", "items": [{"id": "p1", "title": "A社LP"}]}],), {}),
+            "gantt": (([{"id": "g1", "title": "A社LP", "start": "2026-12-01", "end": "2026-12-10"}],),
+                      {"start": "2026-12-01", "end": "2026-12-31"}),
+            "calendar": ((2026, 12), {"events": [{"day": 12, "title": "締切", "id": "c1"}]}),
+            "activity-timeline": (([{"id": "t1", "when": "12/14", "title": "提出した"}],), {}),
+            "master-detail": (([{"id": "m1", "title": "A社LP", "facts": [["担当", "田中"]]}],), {"id": "mdDemo"}),
+            "inbox": (([{"id": "i1", "title": "外注費", "by": "鈴木"}],), {}),
+            "wizard": (([{"title": "案件", "html": "<p>1</p>"}, {"title": "確認", "html": "<p>2</p>"}],), {"id": "wizDemo"}),
+            "dashboard": (([("進行中", 2), ("売上", "178万")],), {}),
+            "bulk": ((["案件"], [{"id": "b1", "cells": ["A社LP"]}]), {"id": "bulkDemo"}),
+            "history": (([{"id": "h1", "when": "12/14", "who": "田中", "field": "締切", "old": "12/16", "new": "12/19"}],), {}),
+            }.get(name, ((), {}))
 
 
 @pytest.mark.parametrize("name", sorted(ui.COMPONENTS))
