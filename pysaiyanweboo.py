@@ -2465,7 +2465,7 @@ _CSS["revision.css"] = (
 # --- Tool-screen patterns (社内ツールの画面の型): named layouts from existing parts -----------------
 # Request by pattern name. Markup + CSS only (no animation, no plotting engine, no domain actions).
 # Kanban / master-detail / wizard / bulk use native radios or :has(:checked). Approve, save, drag and
-# dependency shifting stay with the consumer. Gantt bars are percentage CSS, not DRAgoWing charts.
+# dependency shifting stay with the consumer. Gantt uses native CSS Grid day tracks, not DRAgoWing charts.
 
 TOOL_SCREEN_PATTERNS = (
     "kanban", "gantt", "calendar", "timeline", "master-detail", "inline-table",
@@ -2541,7 +2541,7 @@ def gantt_html(rows: Sequence[Any], *, start: str, end: str, id: str | None = No
     """📊 Schedule bars across a date range (pattern 2). Each row is ``{id, title, start, end, status?}`` with ISO dates.
 
     The chart and each bar use **inclusive calendar days** (``start``/``end`` both count): a same-day bar is one day
-    wide, and a bar on the chart's last day stays inside 100%. CSS percentage layout only — not a plotting engine
+    wide, and a bar on the chart's last day ends at the final grid line. Native CSS Grid — not a plotting engine
     (DRAgoWing keeps generic bars/axes). Shifting dependents is the consumer's."""
     if not _GANTT_DAY.fullmatch(start if isinstance(start, str) else "") or not _GANTT_DAY.fullmatch(end if isinstance(end, str) else ""):
         raise ValueError("gantt start and end are YYYY-MM-DD")
@@ -2572,16 +2572,16 @@ def gantt_html(rows: Sequence[Any], *, start: str, end: str, id: str | None = No
         left, right = dt.date.fromisoformat(a), dt.date.fromisoformat(b)
         if right < left or left < origin or right > finish:
             raise ValueError("a gantt bar must lie inside the chart range")
-        pct_left = (left - origin).days / days * 100
-        pct_width = ((right - left).days + 1) / days * 100
+        first_line = (left - origin).days + 1
+        last_line = (right - origin).days + 2
         status = row.get("status")
         mark = f' data-status="{_tool_status(status)}"' if status is not None else ""
         body.append(f'<div class="ui-gantt-row" data-ui-row="{escape(rid, quote=True)}"{mark}>'
                     f'<div class="ui-gantt-label">{escape(_tool_text(row.get("title"), "gantt title", limit=120))}</div>'
                     f'<div class="ui-gantt-track" role="img" aria-label="{escape(a)} – {escape(b)}">'
-                    f'<span class="ui-gantt-bar" style="left:{pct_left:.4g}%;width:{pct_width:.4g}%"></span></div></div>')
+                    f'<span class="ui-gantt-bar" style="grid-column:{first_line}/{last_line}"></span></div></div>')
     identity = f' id="{_element_id(id)}"' if id is not None else ""
-    return (f'<div class="ui-gantt" data-ui-tool-screen="gantt"{identity} aria-label="{escape(_tool_text(label, "gantt label"), quote=True)}">'
+    return (f'<div class="ui-gantt" data-ui-tool-screen="gantt"{identity} style="--ui-gantt-days:{days}" aria-label="{escape(_tool_text(label, "gantt label"), quote=True)}">'
             f'<div class="ui-gantt-axis" aria-hidden="true"><span class="ui-gantt-label"></span><div class="ui-gantt-ticks">{head}</div></div>'
             + "".join(body) + "</div>")
 
@@ -2951,8 +2951,8 @@ _CSS["tool-screens.css"] = (
     # 2 gantt
     ".ui-gantt{display:grid;gap:4px;margin:8px 0}.ui-gantt-axis,.ui-gantt-row{display:grid;grid-template-columns:minmax(96px,28%) minmax(0,1fr);gap:8px;align-items:center}"
     ".ui-gantt-label{min-width:0;overflow-wrap:anywhere;font-size:.9rem}.ui-gantt-ticks{display:flex;justify-content:space-between;color:var(--ui-muted);font-size:.75rem}"
-    ".ui-gantt-track{position:relative;height:28px;background:color-mix(in srgb,var(--ui-muted) 18%,transparent);border:1px solid var(--ui-border);border-radius:var(--ui-radius)}"
-    ".ui-gantt-bar{position:absolute;top:4px;bottom:4px;background:var(--ui-accent);border-radius:2px}"
+    ".ui-gantt-track{display:grid;grid-template-columns:repeat(var(--ui-gantt-days),minmax(0,1fr));height:28px;background:color-mix(in srgb,var(--ui-muted) 18%,transparent);border:1px solid var(--ui-border);border-radius:var(--ui-radius)}"
+    ".ui-gantt-bar{min-width:0;margin-block:4px;background:var(--ui-accent);border-radius:2px}"
     # 3 calendar
     ".ui-calendar{margin:8px 0}.ui-cal-grid th,.ui-cal-grid td{width:14.28%;vertical-align:top}.ui-cal-day{min-height:4.5rem}"
     ".ui-cal-day time{display:block;font-weight:600;margin-bottom:4px}.ui-cal-events{list-style:none;margin:0;padding:0;font-size:.75rem}"
