@@ -9,6 +9,11 @@ description = "Shared CSS themes, semantic UI components, and small JavaScript u
 requires-python = ">=3.12"
 dependencies = []
 
+
+# Source-checkout entry points for OLNM; does not install or package this repository.
+[project.entry-points."olnm.checkout"]
+pysaiyanweboo = "pysaiyanweboo:main"
+
 [dependency-groups]
 # Optional focused test profile; default/full CI remains unchanged.
 # The browser lane (successor-studios) adds the Python Playwright client, which installs
