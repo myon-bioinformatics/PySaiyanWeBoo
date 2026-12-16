@@ -6789,9 +6789,16 @@ class ChromeBrowserTests(unittest.TestCase):
                         + '<input type="password" data-chrome-copy="Password" value="secret">'
                         + '<a id="copy-link" href="https://example.com/a?b=1" data-chrome-copy="Example">Open example</a>'
                         + '<button id="copy-button" type="button" data-chrome-copy="Point">Copy the point</button>'
-                        + '<button id="twin" type="button" data-chrome-twin>Copy the example address</button>');
+                        + '<button id="twin" type="button" data-chrome-twin>Copy the example address</button>'
+                        + '<a id="share-link" href="https://example.com/?lat=1" data-chrome-copy="Map point" data-chrome-share>Open the map point</a>');
                       document.getElementById('copy-button').addEventListener('click', async () => { await navigator.clipboard.writeText('point-link');
                         document.dispatchEvent(new CustomEvent('pswb-copied', {detail: {text: 'point-link'}})) }); }""")
+                    share_menu = '.ui-chrome [data-menu="share"]'                                      # 📤 a copy marked data-chrome-share is listed there, above the quote
+                    page.click(share_menu + ' > summary')
+                    page.wait_for_function("document.querySelector('.ui-chrome [data-menu=share]').open")
+                    expect(page.locator(share_menu + ' [data-chrome-io-row] > li > a')).to_have_text(['🔗 Map point'])
+                    self.assertEqual(page.locator(share_menu + ' .ui-world-rows').first.locator('a').first.inner_text(), '🔗 Map point')
+                    self.assertEqual(page.evaluate("getComputedStyle(document.getElementById('share-link')).display"), 'none')
                     clip_menu = '.ui-chrome [data-menu="save"]'
                     copies = clip_menu + ' [data-chrome-io-row]:has([data-chrome-copy-row]) > li > a'
                     page.click(clip_menu + ' > summary')                                                 # 💾 has the CSV row; opening it reads the page as it is now

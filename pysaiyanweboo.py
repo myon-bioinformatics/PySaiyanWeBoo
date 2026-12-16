@@ -9650,7 +9650,7 @@ def coordinates_validate(spec: Any = None) -> dict[str, Any]:
     ``words``   says the tool in another language: any of the keys ``coordinates_html`` and ``coordinates.js`` use, up to 120 characters each
     ``point``   ``{"lat", "lon", "label"?}``: where the tool starts
     ``radius``  the tolerance it starts with: 0 (the point only), 25, 100, 350, 1000 or 3000 metres
-    ``places``  1..200 named points ``{"id", "label", "lat", "lon", "href"?}``: a list to pick from, and the places inside the radius.
+    ``places``  1..200 named points ``{"id", "label", "lat", "lon", "href"?}``: a list to pick from, and the places inside the radius (listed when one is).
                 ``href`` (a path of this site, an https address, or a ``#fragment`` of this page that keeps the point in its address) opens the place
     ``pins``    a key (``site-map-pins/1``): 📌 keeps up to 100 points with their names and radii in this browser under it
     ``share``   ``True``: open and copy the Maps addresses, a link back to this point (``?lat=&lon=&name=&radius_m=``, read on load), a text to share
@@ -9723,30 +9723,32 @@ def coordinates_html(spec: Any = None) -> str:
              + "".join(f'<option value="{escape(p["id"], quote=True)}">{escape(p["label"])}</option>' for p in spec["places"]) + "</select>") if spec["places"] else ""
     name = (f'<label for="{key}-name">{w("name")}</label><input class="ui-input" id="{key}-name" data-name maxlength="80" autocomplete="off" '
             f'value="{escape(at["label"], quote=True)}">') if extras else ""
-    # 📋 a chrome takes the open links (🔗 with 📋 their address), the point link and the share text; the address buttons are its twins
-    link = lambda kind, hidden="": (f'<a class="ui-button" data-open="{kind}" target="_blank" rel="noopener noreferrer" data-chrome-copy="{w("open_" + kind)}"{hidden}>'
+    # 📤 a chrome's share takes the open links (🔗 with 📋 their address), the point link and the share text; the address buttons are its twins
+    link = lambda kind, hidden="": (f'<a class="ui-button" data-open="{kind}" target="_blank" rel="noopener noreferrer" data-chrome-copy="{w("open_" + kind)}" data-chrome-share{hidden}>'
                                     f'{w("open_" + kind)}</a>')
     opens = f'<p class="ui-coord-bar">{link("google")}{link("apple")}{link("place", " hidden") if spec["places"] else ""}</p>' if spec["share"] else ""
     button = lambda attr, word, clip="": f'<button class="ui-button" type="button" {attr}{clip}>{w(word)}</button>'
     acts = (f'<p class="ui-coord-bar">{button("data-pin", "pin") if "pins" in spec else ""}'
             + (button('data-copy="google"', "copy_google", " data-chrome-twin") + button('data-copy="apple"', "copy_apple", " data-chrome-twin")
-               + button('data-copy="link"', "copy_link", f' data-chrome-copy="{w("link") if "link" in say else w("copy_link")}"') + button("data-share", "share")
+               + button('data-copy="link"', "copy_link", f' data-chrome-copy="{w("link") if "link" in say else w("copy_link")}" data-chrome-share') + button("data-share", "share")
                if spec["share"] else "") + "</p>") if extras else ""
-    text = (f'<label for="{key}-share">{w("share_text")}</label><textarea class="ui-input" id="{key}-share" data-share-text rows="6" readonly data-chrome-copy="{w("share_text")}"></textarea>') if spec["share"] else ""
+    text = (f'<label for="{key}-share">{w("share_text")}</label><textarea class="ui-input" id="{key}-share" data-share-text rows="6" readonly data-chrome-copy="{w("share_text")}" data-chrome-share></textarea>') if spec["share"] else ""
     note = '<p class="ui-muted" role="status" aria-live="polite" data-note></p>' if extras else ""
     near = f'<div data-nearby hidden><h3>{w("nearby")}</h3><p class="ui-muted" data-nearby-count></p><ul data-nearby-list></ul></div>' if spec["places"] else ""
     pins = f'<h3>{w("pins")}</h3><p class="ui-muted" data-pin-storage>{w("pin_note")}</p><ul class="ui-coord-pins" data-pins-list></ul>' if "pins" in spec else ""
-    out = "<dl data-out></dl>" if plain else f'<details><summary>{w("details")}</summary><dl data-out></dl></details>'
-    return (f'<section class="ui-panel ui-coord" id="{key}" data-ui-coord{data}><h2>{w("title")}</h2><p class="ui-muted">{w("lead")}</p>{place}'
-            f'<label for="{key}-lat">{w("lat")}</label><input class="ui-input" id="{key}-lat" data-lat value="{fixed(at["lat"], 6)}" inputmode="decimal" autocomplete="off">'
-            f'<label for="{key}-lon">{w("lon")}</label><input class="ui-input" id="{key}-lon" data-lon value="{fixed(at["lon"], 6)}" inputmode="decimal" autocomplete="off">{name}'
-            f'<label for="{key}-url">{w("url")}</label><input class="ui-input" id="{key}-url" data-url autocomplete="off">'
-            f'<p><button class="ui-button" type="button" data-use-url>{w("use")}</button></p>'
-            '<p class="ui-muted" role="status" aria-live="polite" data-status></p>'
+    # 📌 a spec's tool reads top down: the point (typed, or a place from the list) and its pins, then the URL, the tolerance, and at the foot the share text
+    out = "<dl data-out></dl>" if plain else f'<details><summary>{w("details")}</summary>{text}<dl data-out></dl></details>'
+    point = (f'<label for="{key}-lat">{w("lat")}</label><input class="ui-input" id="{key}-lat" data-lat value="{fixed(at["lat"], 6)}" inputmode="decimal" autocomplete="off">'
+             f'<label for="{key}-lon">{w("lon")}</label><input class="ui-input" id="{key}-lon" data-lon value="{fixed(at["lon"], 6)}" inputmode="decimal" autocomplete="off">{name}')
+    status = '<p class="ui-muted" role="status" aria-live="polite" data-status></p>'
+    url = (f'<label for="{key}-url">{w("url")}</label><input class="ui-input" id="{key}-url" data-url autocomplete="off">'
+           f'<p><button class="ui-button" type="button" data-use-url>{w("use")}</button></p>')
+    top = point + url + status if plain else place + point + status + acts + note + pins + url
+    return (f'<section class="ui-panel ui-coord" id="{key}" data-ui-coord{data}><h2>{w("title")}</h2><p class="ui-muted">{w("lead")}</p>{top}'
             f'<fieldset class="ui-coord-bar"><legend>{w("tolerance")}</legend>{radios}</fieldset>'
             f'<label for="{key}-radius">{w("custom_radius")}</label><input class="ui-input" id="{key}-radius" data-radius type="number" min="1" step="any" value="500">'
             f'<label for="{key}-zoom">{w("zoom")}</label><input class="ui-input" id="{key}-zoom" data-zoom type="number" min="0" max="22" step="1" value="16">'
-            f'{opens}{acts}{text}{note}{near}{pins}{out}</section>')
+            f'{opens}{near}{out}</section>')
 
 
 # --- Photo studio: import rules, image format sniffing, EXIF orientation, frame and stamp geometry, undo history ------------------------------
@@ -11857,7 +11859,8 @@ def _chrome_open_html(spell: Any, own_json: bool, rows: list[dict[str, Any]]) ->
 
 def _chrome_clip_html() -> str:
     """📋 What is copied, at the foot of 💾 (below the files): the page's own copies move here, the way 📂 💾 take its files. A ``<textarea>`` or
-    ``<pre>`` marked ``data-chrome-copy="label"`` gives a row that copies its text (the field stays where it is); a link so marked gives
+    ``<pre>`` marked ``data-chrome-copy="label"`` gives a row that copies its text (the field stays where it is; one also marked ``data-chrome-share`` is listed in
+    📤 instead, above the page's quote, as a map's point and its addresses are); a link so marked gives
     🔗 (open it, as the page did) with 📋 (copy its address) and leaves the page; a button so marked (the page copies something it
     works out, as a map's point link) leaves the page and its row presses it. ``data-chrome-twin`` puts out of sight a page control that
     a row here already does (a "copy the address" button beside its link). Below the rows, 🕘 every text this page copied (ui.js's
@@ -23840,7 +23843,8 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
   clipMenu.querySelector('[data-clip-clear]').hidden=!held.length},
   keep=e=>{const text=e.detail?.text;if(typeof text!=='string')return;held=sessionClipSave(held,text)[0];drawHeld()},
   listen=doc=>{if(doc?.addEventListener&&once('clip:'+el.id,doc))doc.addEventListener('pswb-copied',keep)},
-  clip=async(at,read)=>{clipSaid('');try{await copyText(read());if(at.isConnected)clipSaid('📋 ✅')}catch{if(at.isConnected)clipSaid('📋 ⚠️')}};
+  clip=async(at,read)=>{const tell=t=>{const o=at.closest('[data-menu]')?.querySelector('[data-clip-said],[data-share-said]');if(o)o.textContent=t};   // 📋 in 💾, 📤 for its own
+   tell('');try{await copyText(read());if(at.isConnected)tell('📋 ✅')}catch{if(at.isConnected)tell('📋 ⚠️')}};
  listen(document);drawHeld();
  heldList?.addEventListener('click',e=>{const a=e.target.closest('[data-clip-copy]');if(!a)return;e.preventDefault();e.stopPropagation();const t=held[Number(a.dataset.clipCopy)];if(t!==undefined)clip(heldList,()=>t)});
  clipMenu?.querySelector('[data-clip-clear]').addEventListener('click',e=>{e.stopPropagation();held=[];drawHeld();clipSaid('🧹 ✅')});
@@ -23896,12 +23900,14 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
   // file input may hide itself); 📂 shows only while it has a row.
   // 📋 Copies go to 💾 too, above 🕘 (_chrome_clip_html): a text field stays and its row copies what it holds now,
   // a link leaves for 🔗 (open) and 📋 (its address), a button leaves and its row presses it (what it copies is kept below the rows).
+  // 📤 A copy also marked data-chrome-share (a map's point and its Maps addresses) is listed in 📤 instead, above the page's quote and X.
   adopt=()=>{for(const n of el.querySelectorAll('[data-chrome-io-row]'))n.remove();
    const root=view&&view!==document?(view.body||view):document;
    const copyable=src=>!src.disabled&&!src.closest('[hidden],[aria-hidden="true"]')&&src.dataset.chromeCopy.trim();
    for(const n of root.querySelectorAll('[data-chrome-twin]'))if(!el.contains(n)&&el.querySelector('[data-clip-held]')){n.style.display='none';n.dataset.chromeAdopted=''}
    for(const src of root.querySelectorAll('[data-chrome-io],'+COPIES)){if(el.contains(src))continue;
-    const copy=src.matches(COPIES),text=copy&&src.matches('textarea,pre'),file=!copy&&src.matches('input[type=file]'),panel=el.querySelector('[data-menu="'+(file?'open':'save')+'"] .ui-world-panel');if(!panel)continue;
+    const copy=src.matches(COPIES),text=copy&&src.matches('textarea,pre'),file=!copy&&src.matches('input[type=file]'),shared=copy&&src.hasAttribute('data-chrome-share'),
+     panel=el.querySelector('[data-menu="'+(file?'open':shared?'share':'save')+'"] .ui-world-panel');if(!panel)continue;
     if(text){if(!copyable(src))continue}   // an explicitly declared text source stays visible; only its action belongs in the side
     else{
      for(const own of[src.closest('label')||src,...(src.id?root.querySelectorAll('label[for="'+CSS.escape(src.id)+'"]'):[])]){own.style.display='none';own.dataset.chromeAdopted=''}   // out of sight, and out of what 💾 says is shown
@@ -23920,9 +23926,9 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
       b.setAttribute('aria-label','📋 '+src.dataset.chromeCopy);b.title=src.href;li.append(b);
       b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();clip(b,()=>{if(!src.isConnected||!src.href)throw new Error('link gone');return src.href})});
       a.addEventListener('click',e=>{e.preventDefault();src.click();shut()})}
-     else if(copy){a.dataset.chromeCopyRow='';a.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();panel.querySelector('[data-clip-said]').textContent='';src.click()})}   // the page copies; 🕘 keeps what it copied
+     else if(copy){a.dataset.chromeCopyRow='';a.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const o=panel.querySelector('[data-clip-said],[data-share-said]');if(o)o.textContent='';src.click()})}   // the page copies; 🕘 keeps what it copied
      else a.addEventListener('click',e=>{e.preventDefault();src.click();shut()})}
-    const below=copy&&panel.querySelector(':scope>[data-clip-held]');if(below)below.before(rows);else panel.append(rows)}
+    const below=copy&&panel.querySelector(shared?':scope>.ui-world-rows:not([data-chrome-io-row])':':scope>[data-clip-held]');if(below)below.before(rows);else panel.append(rows)}
    const saving=el.querySelector('[data-menu="save"]'),opening=el.querySelector('[data-menu="open"]');
    const ownJson=!!saving?.querySelector('[data-chrome-action="json"]');
    for(const a of saving?.querySelectorAll('[data-save]')||[])a.parentElement.hidden=!activeFormats.includes(a.dataset.save)||!!saving.querySelector('[data-chrome-action="'+a.dataset.save+'"]');
@@ -23937,7 +23943,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
   send=(n,detail)=>{const to=n.closest('[data-chrome-hosted]')&&view&&view!==document?view:el,win=(to.ownerDocument||to).defaultView||window;
    to.dispatchEvent(new win.CustomEvent('ui-chrome-action',{bubbles:true,detail}))};
  document.addEventListener('ui-chrome-view',e=>host(e.detail?.name,e.detail?.root));
- for(const m of el.querySelectorAll('[data-menu="open"],[data-menu="save"]'))m.addEventListener('toggle',()=>{if(m.open)adopt()});
+ for(const m of el.querySelectorAll('[data-menu="open"],[data-menu="save"],[data-menu="share"]'))m.addEventListener('toggle',()=>{if(m.open)adopt()});
  for(const m of el.querySelectorAll('[data-menu="help"],[data-menu="hint"]'))m.querySelector('summary').addEventListener('click',e=>{
   const one=m.querySelectorAll('[data-chrome-help-row] a');if(one.length===1&&!m.open){e.preventDefault();one[0].click()}});   // ❓ 💡 one: open it   // as the page is now: a save that has just become possible
  el.querySelector('[data-ui-theme-switch]')?.addEventListener('change',tint);
@@ -24460,7 +24466,7 @@ export function bindCoordinates(root=document){return[...root.querySelectorAll("
   if(!current){if(place)place.value="";return}
   const u=mapsUrls(current.lat,current.lon),spot=places.find(p=>same(p,current)),open=(k,href,here)=>{const a=$('[data-open="'+k+'"]');if(a&&href){a.href=href;a.hidden=false;if(here)a.removeAttribute("target");else a.target="_blank"}};
   if(place)place.value=spot?spot.id:"";open("google",u.google);open("apple",u.apple);if(spot)open("place",placeLink(current,spot),(spot.href||"").startsWith("#"));   // a place of this page opens here
-  if(near&&current.radius_m>0){const hits=places.map(p=>({p,m:distanceMeters(current,p)})).filter(x=>x.m<=current.radius_m).sort((a,b)=>a.m-b.m);near.hidden=false;$("[data-nearby-count]").textContent=w("within",hits.length);
+  if(near&&current.radius_m>0){const hits=places.map(p=>({p,m:distanceMeters(current,p)})).filter(x=>x.m<=current.radius_m).sort((a,b)=>a.m-b.m);near.hidden=!hits.length;$("[data-nearby-count]").textContent=w("within",hits.length);
    for(const{p,m}of hits){const li=document.createElement("li"),href=placeLink(current,p),el=document.createElement(href?"a":"span");if(href)el.href=href;el.textContent=p.label+" ("+w("meters",Math.round(m))+")";li.append(el);$("[data-nearby-list]").append(li)}}
   if(shareText)shareText.value=text(current);const pin=$("[data-pin]");if(pin)pin.textContent=pins.some(p=>same(p,current))?w("repin"):w("pin")};
  const show=()=>{out.replaceChildren();current=null;if(note)note.textContent="";try{const[la,lo]=parseCoordinate(lat.value,lon.value);status.textContent=w("valid");
@@ -24480,7 +24486,7 @@ export function bindCoordinates(root=document){return[...root.querySelectorAll("
    open.textContent=label(p);open.addEventListener("click",()=>setPoint(p));range.textContent=p.radius_m>0?w("radius",p.radius_m):w("point_only");remove.textContent=w("unpin");remove.setAttribute("aria-label",w("unpin")+": "+label(p));
    remove.addEventListener("click",()=>{pins=pins.filter(v=>!same(v,p));save();drawPins();show()});li.append(open,range,remove);list.append(li)}};
  // Copy: the clipboard, else the old way (a selected field and execCommand); when neither works the text is left selected for the reader to copy.
- const copy=async t=>{try{await copyText(t)}catch{if(shareText){shareText.value=t;shareText.focus();shareText.select()}note.textContent=w("uncopied");return}note.textContent=w("copied")};
+ const copy=async t=>{try{await copyText(t)}catch{if(shareText){const d=shareText.closest("details");if(d)d.open=true;shareText.value=t;shareText.focus();shareText.select()}note.textContent=w("uncopied");return}note.textContent=w("copied")};   // the share text sits in the closed details: open them to select it
  for(const el of[lat,lon,radius,zoom,...(name?[name]:[])])el.addEventListener("input",show);for(const r of radios)r.addEventListener("change",show);
  $("[data-use-url]").addEventListener("click",()=>{const p=tryParseMapsUrl(url.value);if(!p){status.textContent=w("bad_url");return}setPoint({lat:p[0],lon:p[1],label:""})});
  if(place)place.addEventListener("change",()=>{const p=places.find(p=>p.id===place.value);if(p)setPoint({lat:p.lat,lon:p.lon,label:p.label})});
