@@ -1068,7 +1068,7 @@ from datetime import datetime, timedelta, timezone  # noqa: E402
 JST_RUN = datetime(2026, 11, 8, 20, 34, 12, tzinfo=timezone(timedelta(hours=9)))
 
 
-def test_output_names_live_in_pysaiyanweboo_for_every_recorder(tmp_path):
+def test_output_names_live_in_pswb_for_every_recorder(tmp_path):
     """The naming rules are pswb's, for every recorder: .png stills too, and git-commit of a chosen checkout."""
     import pswb
     assert pswb.gif_targets(tmp_path, ["top"], prefix="p-", suffix="-dark", ext=".png") == {"top": tmp_path / "p-top-dark.png"}

@@ -33,13 +33,13 @@ FORBIDDEN = (
 def test_built_distribution_outside_checkout(tmp_path):
     """Build once, audit with CCCC, and verify actual installed imports and rendering."""
     provider = cli_args.load_vendored(
-        "pysaiyanweboo_distribution_gh_identity", ROOT / "vendor/gh_identity.py")
+        "pswb_distribution_gh_identity", ROOT / "vendor/gh_identity.py")
     staged = tmp_path / "sources"
     pins = tuple(pin for pin in render_market_pins(provider)
                  if pin[0] in {"markdown", "toon-format/toon-python"})
     stage_render_sources(staged, provider, pins=(AUDIT_PIN, *pins))
     audit = cli_args.load_vendored(
-        "pysaiyanweboo_distribution_audit",
+        "pswb_distribution_audit",
         staged / AUDIT_PIN[0] / AUDIT_PIN[2],
     ).audit_distribution
 

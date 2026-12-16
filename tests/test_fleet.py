@@ -22,7 +22,7 @@ class VendorLock(unittest.TestCase):
         self.assertIs(pswb_support._load_cli_args(), cli_args)
         self.assertIs(runpy.run_path(str(ROOT / "scripts/ci_checks.py"))["_cli_args"], cli_args)
         self.assertEqual(Path(cli_args.__file__).resolve(), ROOT / "vendor/cli_args.py")
-        self.assertIs(cli_args.load_vendored("pysaiyanweboo_vendor_fleet_check",
+        self.assertIs(cli_args.load_vendored("pswb_vendor_fleet_check",
                                             ROOT / "vendor/fleet_check.py"), fleet)
         self.assertNotIn("pswb_ci_cli_args", sys.modules)
         self.assertNotIn("_pswb_ci_gh_identity", sys.modules)

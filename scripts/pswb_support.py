@@ -4,7 +4,7 @@ import runpy, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-_NAME = "pysaiyanweboo_vendor_cli_args"
+_NAME = "pswb_vendor_cli_args"
 
 
 def _load_cli_args():

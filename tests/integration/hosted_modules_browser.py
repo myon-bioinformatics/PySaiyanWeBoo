@@ -18,7 +18,7 @@ from support import cli_args
 
 # Resolve the repository's own orchestration by file, before a sibling checkout
 # can introduce another scripts.ci_checks into the import search path.
-ci_checks = cli_args.load_vendored("pysaiyanweboo_ci_checks", ROOT / "scripts/ci_checks.py")
+ci_checks = cli_args.load_vendored("pswb_ci_checks", ROOT / "scripts/ci_checks.py")
 
 btk_root = ROOT / ".browsertestkit-dom"
 if btk_root.is_dir():
@@ -366,7 +366,7 @@ class HostedModulesBrowserTests(unittest.TestCase):
         from pswlib import render_market
 
         identity = cli_args.load_vendored(
-            "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py")
+            "pswb_vendor_gh_identity", ROOT / "vendor/gh_identity.py")
         source_pins = ci_checks.render_market_pins(identity)
         providers, pins = {}, {}
         for name in ("ascii_artist", "markdown"):
@@ -618,7 +618,7 @@ self.onmessage = async ({{data: [id, command]}}) => {{
         btk = cli_args.load_vendored("btk", btk_root / "btk.py")
         self.assertEqual(Path(ci_checks.__file__).resolve(), ROOT / "scripts/ci_checks.py")
         identity = cli_args.load_vendored(
-            "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py")
+            "pswb_vendor_gh_identity", ROOT / "vendor/gh_identity.py")
         pin, = [row for row in ci_checks.render_market_pins(identity) if row[0] == "BlueProbe"]
         source = ROOT / "build/browser-sources" / pin[0] / pin[2]
         self.assertEqual(identity.git_blob_sha(source.read_bytes()), pin[3])

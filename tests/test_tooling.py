@@ -205,7 +205,7 @@ def test_tooling_probe_child_keeps_exit_status_with_junit(tmp_path):
     if not importer.is_file() and os.environ.get("GITHUB_ACTIONS") != "true":
         pytest.skip("optional local JUnit regression: fetch the pinned importer (TOOLING.md, Python JUnit evidence)")
     assert importer.is_file(), "CI must provision the pinned test-only JUnit importer"
-    ghi = cli_args.load_vendored("pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py")
+    ghi = cli_args.load_vendored("pswb_vendor_gh_identity", ROOT / "vendor/gh_identity.py")
     assert ghi.git_blob_sha(importer.read_bytes()) == JUNIT_IMPORTER_PIN[3]
     evidence = ROOT / "build" / "controlled-failure"  # ci.yml uploads this folder as junit-controlled-python-3.15
     evidence.mkdir(parents=True, exist_ok=True)
@@ -273,7 +273,7 @@ def test_skip():
 
 def test_junit_provider_staging_uses_one_fixed_pin(tmp_path, monkeypatch):
     from scripts import ci_checks
-    ghi = cli_args.load_vendored("pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py")
+    ghi = cli_args.load_vendored("pswb_vendor_gh_identity", ROOT / "vendor/gh_identity.py")
     calls = []
     payload = b"fixture only"
     pin = ("xprobe", "a" * 40, "xprobe.py", ghi.git_blob_sha(payload))
@@ -558,7 +558,7 @@ def test_the_page_body_is_also_the_component():
 
 def test_build_meta_assembles_real_gh_identity_observations(tmp_path):
     """🏷️ Identity and dirty status come from a real checkout through gh_identity; Actions refs never replace them."""
-    ghi = cli_args.load_vendored("pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py")
+    ghi = cli_args.load_vendored("pswb_vendor_gh_identity", ROOT / "vendor/gh_identity.py")
     git = lambda *args: subprocess.run(["git", "-C", str(tmp_path), *args], check=True, capture_output=True)
     git("init", "-q", "-b", "main")
     (tmp_path / "a.txt").write_text("a\n")
@@ -879,7 +879,7 @@ def test_one_module_and_no_old_name():
     """pswb.py is the only module: the forwarding file web_ui.py is gone and is not installed."""
     import tomllib
     project = tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))
-    assert project['name'] == 'PySaiyanWeBoo'
+    assert project['project']['name'] == 'PySaiyanWeBoo'
     assert project['tool']['setuptools']['py-modules'] == ['pswb']
     assert not (ROOT / 'pysaiyanweboo.py').exists()
     assert not (ROOT / 'web_ui.py').exists()

@@ -5005,7 +5005,7 @@ def _browser_propositions():
     from scripts import ci_checks
     from scripts.pswb_support import cli_args
 
-    identity = cli_args.load_vendored("pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py")
+    identity = cli_args.load_vendored("pswb_vendor_gh_identity", ROOT / "vendor/gh_identity.py")
     wanted = {("PythDRagoras", "pythlib/conditions.py"), ("OnTautoLogy", "ontautology.py")}
     pins = tuple(row for row in ci_checks.RENDER_MARKET_FIXTURE_PINS if (row[0], row[2]) in wanted)
     if len(pins) != len(wanted) or {(row[0], row[2]) for row in pins} != wanted:

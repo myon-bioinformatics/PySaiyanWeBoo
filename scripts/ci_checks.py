@@ -136,7 +136,7 @@ def stage_browser_sources():
     """Stage the same reviewed browser-test providers used by RenderMarket."""
     names = {"BlueProbe", "ascii_artist", "markdown"}
     provider = _cli_args.load_vendored(
-        "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py"
+        "pswb_vendor_gh_identity", ROOT / "vendor/gh_identity.py"
     )
     reviewed = render_market_pins(provider)
     pins = tuple(row for row in reviewed if row[0] in names)
@@ -165,7 +165,7 @@ def render_market_checkout(provider):
 
 def render_market():
     provider = _cli_args.load_vendored(
-        "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py"
+        "pswb_vendor_gh_identity", ROOT / "vendor/gh_identity.py"
     )
     evidence = ROOT / "build/test-results/render-market-runtime"
     evidence.mkdir(parents=True, exist_ok=True)
@@ -298,7 +298,7 @@ def platform_tests():
         )))
         if "RenderMarketMathBrowserTests" in names:
             provider = _cli_args.load_vendored(
-                "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py"
+                "pswb_vendor_gh_identity", ROOT / "vendor/gh_identity.py"
             )
             pins = tuple(row for row in render_market_pins(provider)
                          if row[0] in {"markdown", "ascii_artist", "DRAgoWing", "toon-format/toon-python",
@@ -382,7 +382,7 @@ JUNIT_IMPORTER_PIN = ("xprobe", "48d62fcb7c70ecd65c1969a68b47ed1e9b5895ee", "xpr
 
 def stage_junit_importer(root=ROOT):
     provider = _cli_args.load_vendored(
-        "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py"
+        "pswb_vendor_gh_identity", ROOT / "vendor/gh_identity.py"
     )
     stage_render_sources(root / ".junit-tools", provider, pins=(JUNIT_IMPORTER_PIN,))
 
