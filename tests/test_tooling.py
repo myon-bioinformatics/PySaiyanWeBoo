@@ -1232,7 +1232,23 @@ def test_guide_inputs_read_the_pages_workflow_and_guide_site_places_the_assets(t
     pysaiyanweboo.guide_site(tmp_path / "docs/guide.page.json", tmp_path / "branded", root=tmp_path, brand="X", cacherecycle=store)
     assert (tmp_path / "branded/favicon.png").read_text() == "favicon.png=X.favicon" and (tmp_path / "branded/icon-512.png").is_file()
     assert not (tmp_path / "branded/.cacherecycle.json").exists()
+    # Unspecified source resolves exactly one declared entry from the staged provider.
+    provider = tmp_path / ".cacherecycle"
+    provider.mkdir()
+    for module in ("cacherecycle", "cccc"):
+        (provider / "pyproject.toml").write_text(
+            f'[project.scripts]\ncacherecycle = "{module}:main"\n', encoding="utf-8")
+        canonical = provider / f"{module}.py"
+        canonical.write_bytes(store.read_bytes())
+        destination = tmp_path / f"brand-{module}"
+        pysaiyanweboo._brand_icons("X", destination, None, tmp_path, None)
+        assert (destination / "favicon.png").read_text() == "favicon.png=X.favicon"
+        assert (destination / "icon-512.png").is_file()
+        assert not (destination / ".cacherecycle.json").exists()
+        canonical.unlink()
     import pytest
+    with pytest.raises(FileNotFoundError):
+        pysaiyanweboo._brand_icons("X", tmp_path / "missing-brand", None, tmp_path, None)
     for bad in ({"assets": ["nodest"]}, {"dir": "../out"}):
         with pytest.raises(ValueError):
             pysaiyanweboo.guide_site(tmp_path / "docs/guide.page.json", tmp_path / "site", root=tmp_path, **bad)

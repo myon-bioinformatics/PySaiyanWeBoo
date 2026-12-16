@@ -4724,17 +4724,38 @@ def _overlay_compare(model: dict, actual: dict) -> tuple[list[str], list]:
 
 def _brand_icons(brand: str, site: Path, cacherecycle: Any, root: Path, log: Any) -> None:
     """♻️ guide_site's ``brand``: CaChereCyCle's ``sync`` of the icon and favicon into ``site``, the workflow's own command."""
-    near = [Path(cacherecycle)] if cacherecycle else [root / "cacherecycle.py", root / ".cacherecycle" / "cacherecycle.py",
-                                                       root.resolve().parent / "CaChereCyCle" / "cacherecycle.py"]
+    import tomllib
+
+    def declared_cli(provider: Path) -> Path | None:
+        manifest = provider / "pyproject.toml"
+        if not manifest.is_file():
+            return None
+        with manifest.open("rb") as config:
+            entry = tomllib.load(config).get("project", {}).get("scripts", {}).get("cacherecycle")
+        if entry is None:
+            return None
+        module, sep, function = entry.partition(":")
+        if not sep or not module.isidentifier() or function != "main":
+            raise ValueError("Invalid CaChereCyCle console entry")
+        path = provider / (module + ".py")
+        if not path.is_file():
+            raise FileNotFoundError(path)
+        return path
+
     with tempfile.TemporaryDirectory(prefix="pswb-cacherecycle-") as clone:
-        cli = next((path for path in near if path.is_file()), None)
-        if cli is None and not cacherecycle:
-            fetched = subprocess.run(["git", "clone", "-q", "--depth", "1", "https://github.com/myon-bioinformatics/CaChereCyCle", clone],
-                                     capture_output=True)
-            cli = Path(clone) / "cacherecycle.py" if fetched.returncode == 0 else None
+        if cacherecycle:
+            explicit = Path(cacherecycle)
+            cli = explicit if explicit.is_file() else None
+        else:
+            near = (root, root / ".cacherecycle", root.resolve().parent / "CaChereCyCle")
+            cli = next((path for provider in near if (path := declared_cli(provider)) is not None), None)
+            if cli is None:
+                fetched = subprocess.run(["git", "clone", "-q", "--depth", "1", "https://github.com/myon-bioinformatics/CaChereCyCle", clone],
+                                         capture_output=True)
+                cli = declared_cli(Path(clone)) if fetched.returncode == 0 else None
         if cli is None:
             if log:
-                print(f"♻️ {brand}: no cacherecycle.py: no brand icons", file=log)
+                print(f"♻️ {brand}: no declared CaChereCyCle console entry: no brand icons", file=log)
             return
         site.mkdir(parents=True, exist_ok=True)
         subprocess.run([sys.executable, "-S", str(cli), "sync", f"icon.png={brand}.icon", f"favicon.png={brand}.favicon",
