@@ -9650,7 +9650,7 @@ def coordinates_validate(spec: Any = None) -> dict[str, Any]:
     ``words``   says the tool in another language: any of the keys ``coordinates_html`` and ``coordinates.js`` use, up to 120 characters each
     ``point``   ``{"lat", "lon", "label"?}``: where the tool starts
     ``radius``  the tolerance it starts with: 0 (the point only), 25, 100, 350, 1000 or 3000 metres
-    ``places``  1..200 named points ``{"id", "label", "lat", "lon", "href"?}``: a list to pick from, and the places inside the radius.
+    ``places``  1..200 named points ``{"id", "label", "lat", "lon", "href"?}``: a list to pick from, and the places inside the radius (listed when one is).
                 ``href`` (a path of this site, an https address, or a ``#fragment`` of this page that keeps the point in its address) opens the place
     ``pins``    a key (``site-map-pins/1``): 📌 keeps up to 100 points with their names and radii in this browser under it
     ``share``   ``True``: open and copy the Maps addresses, a link back to this point (``?lat=&lon=&name=&radius_m=``, read on load), a text to share
@@ -24466,7 +24466,7 @@ export function bindCoordinates(root=document){return[...root.querySelectorAll("
   if(!current){if(place)place.value="";return}
   const u=mapsUrls(current.lat,current.lon),spot=places.find(p=>same(p,current)),open=(k,href,here)=>{const a=$('[data-open="'+k+'"]');if(a&&href){a.href=href;a.hidden=false;if(here)a.removeAttribute("target");else a.target="_blank"}};
   if(place)place.value=spot?spot.id:"";open("google",u.google);open("apple",u.apple);if(spot)open("place",placeLink(current,spot),(spot.href||"").startsWith("#"));   // a place of this page opens here
-  if(near&&current.radius_m>0){const hits=places.map(p=>({p,m:distanceMeters(current,p)})).filter(x=>x.m<=current.radius_m).sort((a,b)=>a.m-b.m);near.hidden=false;$("[data-nearby-count]").textContent=w("within",hits.length);
+  if(near&&current.radius_m>0){const hits=places.map(p=>({p,m:distanceMeters(current,p)})).filter(x=>x.m<=current.radius_m).sort((a,b)=>a.m-b.m);near.hidden=!hits.length;   // none inside: nothing to list$("[data-nearby-count]").textContent=w("within",hits.length);
    for(const{p,m}of hits){const li=document.createElement("li"),href=placeLink(current,p),el=document.createElement(href?"a":"span");if(href)el.href=href;el.textContent=p.label+" ("+w("meters",Math.round(m))+")";li.append(el);$("[data-nearby-list]").append(li)}}
   if(shareText)shareText.value=text(current);const pin=$("[data-pin]");if(pin)pin.textContent=pins.some(p=>same(p,current))?w("repin"):w("pin")};
  const show=()=>{out.replaceChildren();current=null;if(note)note.textContent="";try{const[la,lo]=parseCoordinate(lat.value,lon.value);status.textContent=w("valid");
