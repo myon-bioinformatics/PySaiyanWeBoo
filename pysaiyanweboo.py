@@ -3868,7 +3868,8 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     Header: the chrome (``chrome_html``) — 📟 a board named ``title`` that says what the page is (its ``<meta name="description">``,
     else the muted line under its heading, else a line any page can carry: its title and where 🚪 🏠 lead) and where the links lead,
     🫧 the round face that follows the pointer, 🏠, the other links by their emoji, ⭐ ⚙️. Side: ☰ the page's own sections, ⋯.
-    Foot: the door (``door_html(foot=True)``) — 🚪 the links and 📌 this page as a pull-down, 📦 the page's size. ⭐ and 🌐 are kept
+    Foot: the door (``door_html(foot=True)``) — 🚪 the links and 📌 this page as a pull-down, ``site['foot']``'s icons (a link, or 🐦 a card
+    that opens over the page), 📦 the page's size. ⭐ and 🌐 are kept
     under the chrome's default id, so every page of one origin shares them, as 🎨 (⚙️'s colors, bindTheme's choice) is. A page whose
     CSP lists its scripts or styles gets the parts' hashes listed (``add_part``).
 
@@ -11777,19 +11778,35 @@ def door_html(spec: Any, *, compact: bool = False, foot: bool = False, links: An
 
     ``foot=True`` is that row as the page's foot (``.ui-door-foot``: it stays at the window's foot), followed by ``links``
     (``[{"emoji", "label", "href"}]``, up to 8: an icon each, ``label`` read and shown on hover; an address of another site opens
-    apart) and, with ``size=True``, 📦 this page's HTML size, which ``stamp_page_size`` writes once the page is whole. A foot with
-    ``spec=None`` has no pull-down: a page whose only ways out are the header's own (🏠 🐙) needs no 🚪 to repeat them."""
+    apart) and, with ``size=True``, 📦 this page's HTML size, which ``stamp_page_size`` writes once the page is whole. A link may
+    instead be ``{"emoji", "label", "text", "links"}``: its icon is a button that opens a card (HTML's ``popover``, no script) with
+    ``text`` (a string, or ``{language: text}`` that follows ⚙️'s language) and its own ``links`` (``[{"label", "href"}]``, up to 8),
+    say 🐦 who made the site and where else to find them. A foot with ``spec=None`` has no pull-down: a page whose only ways out are
+    the header's own (🏠 🐙) needs no 🚪 to repeat them."""
     if (links or size) and not foot:
         raise ValueError("links and size belong to the door's foot (foot=True)")
-    if not isinstance(links, (list, tuple)) or len(links) > 8 or any(not isinstance(l, dict) or set(l) != {"emoji", "label", "href"} for l in links):
-        raise ValueError("links lists up to 8 {emoji, label, href}")
+    card = lambda l: (set(l) == {"emoji", "label", "text", "links"} and isinstance(l["links"], (list, tuple)) and 0 < len(l["links"]) <= 8
+                      and all(isinstance(r, dict) and set(r) == {"label", "href"} for r in l["links"])
+                      and (isinstance(l["text"], str) or isinstance(l["text"], dict) and l["text"] and all(isinstance(t, str) for t in l["text"].values())))
+    if not isinstance(links, (list, tuple)) or len(links) > 8 or any(not isinstance(l, dict) or set(l) != {"emoji", "label", "href"} and not card(l) for l in links):
+        raise ValueError("links lists up to 8 {emoji, label, href} or {emoji, label, text, links}")
     if foot:
         apart = ' target="_blank" rel="noopener noreferrer"'                     # an address of another site opens apart
-        extra = "".join(f'<a href="{escape(_door_href(l["href"]), quote=True)}" title="{escape(str(l["label"])[:80], quote=True)}" '
-                        f'aria-label="{escape(str(l["label"])[:80], quote=True)}"{apart if urlsplit(l["href"]).scheme else ""}>'
-                        f'{escape(str(l["emoji"])[:16])}</a>' for l in links)
+        link = lambda href, label, inner: (f'<a href="{escape(_door_href(href), quote=True)}" title="{escape(str(label)[:80], quote=True)}" '
+                                           f'aria-label="{escape(str(label)[:80], quote=True)}"{apart if urlsplit(href).scheme else ""}>{inner}</a>')
+        extra, cards = "", ""
+        for n, l in enumerate(links):
+            name, mark = escape(str(l["label"])[:80], quote=True), escape(str(l["emoji"])[:16])
+            if "href" in l:
+                extra += link(l["href"], l["label"], mark)
+                continue
+            texts = l["text"] if isinstance(l["text"], dict) else {"": l["text"]}
+            said = (f' data-texts="{escape(json.dumps(texts, ensure_ascii=False, separators=(",", ":")), quote=True)}"' if "" not in texts else "")
+            extra += f'<button type="button" class="ui-door-card-open" popovertarget="ui-door-card-{n}" title="{name}" aria-label="{name}">{mark}</button>'
+            cards += (f'<div class="ui-door-card" id="ui-door-card-{n}" popover aria-label="{name}"><p dir="auto"{said}>{escape(texts.get("ja", next(iter(texts.values()))))}</p>'
+                      '<ul>' + "".join(f'<li>{link(r["href"], r["label"], escape(str(r["label"])[:80]))}</li>' for r in l["links"]) + '</ul></div>')
         extra += '<span class="ui-door-size" data-page-size title="HTML" data-t="size">📦</span>' if size else ""
-        return ('<div class="ui-door-foot">' + ("" if spec is None else door_html(spec, compact=True)) + (f'<p class="ui-door-extras">{extra}</p>' if extra else "") + '</div>')
+        return ('<div class="ui-door-foot">' + ("" if spec is None else door_html(spec, compact=True)) + (f'<p class="ui-door-extras">{extra}</p>' if extra else "") + cards + '</div>')
     door = door_validate(spec)
     options, heading = "", ""                                               # 🧭 a page under headings: its first is the group, its second leads its name
     for o in door_options(door):
@@ -23943,8 +23960,12 @@ _CSS["door.css"] = ("@layer components{.ui-door label{display:block;margin:8px 0
                     ".ui-door-foot select{margin:0;padding:0 8px;font:inherit;color:var(--ui-fg);background:var(--ui-bg);border:1px solid var(--ui-border);"
                     "border-radius:var(--ui-radius)}"
                     ".ui-door-extras{display:flex;align-items:center;gap:8px;margin:0;padding:0 8px;font-size:.75rem;white-space:nowrap}"
-                    ".ui-door-extras a{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;font-size:1.25rem;"
-                    "text-decoration:none}"
+                    ".ui-door-extras a,.ui-door-card-open{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;font-size:1.25rem;"
+                    "text-decoration:none}.ui-door-card-open{padding:0;border:0;background:none;color:inherit;font-family:inherit;cursor:pointer}"
+                    # 🐦 a foot's card (popover): who made the site and where else to find them, over the page in the top layer
+                    ".ui-door-card{max-inline-size:min(448px,calc(100vw - 32px));padding:16px;border:1px solid var(--ui-border);border-radius:var(--ui-radius);"
+                    "background:var(--ui-panel);color:var(--ui-fg);font-family:var(--ui-font);line-height:1.5}"
+                    ".ui-door-card p{margin:0 0 8px}.ui-door-card ul{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}"
                     ".ui-door-foot select{text-overflow:ellipsis}"
                     "@media(max-width:600px){.ui-door-extras:has(a):has(.ui-door-size){position:relative;padding-bottom:1em;min-inline-size:10ch}"
                     ".ui-door-extras:has(a) .ui-door-size{position:absolute;bottom:0;inset-inline-end:0;inline-size:max-content;min-inline-size:100%;text-align:center;line-height:1}}}")

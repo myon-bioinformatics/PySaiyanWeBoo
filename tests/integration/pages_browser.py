@@ -6223,6 +6223,47 @@ class ChromeBrowserTests(unittest.TestCase):
                 finally:
                     browser.close()
 
+    def test_a_foot_card_opens_over_the_page(self):
+        """🐦 A foot link that is a card (``door_html(links=[{emoji, label, text, links}])``): its button opens the card over the page
+        (popover, no script of its own), the message carries its languages for ⚙️, its links are links, and Esc closes it.
+        ``PSWB_GIFS`` keeps component-door-card.gif."""
+        me = {'emoji': '🐦', 'label': 'About', 'text': {'ja': 'はじめまして。道具を作っています。', 'en': 'Hello. I build tools.'},
+              'links': [{'label': '🐙 GitHub', 'href': 'https://example.test/gh'}, {'label': '🌳 Linktree', 'href': 'https://example.test/lt'}]}
+        built = ui.render_document(trusted_html='<main class="ui-page"><h1>Card</h1></main>', title='Card', css=ui.bundled_css())
+        built = ui.add_part(built, ui.component_parts('chrome', {'board': {'title': 'TOOLS', 'items': [{'text': 'Card'}]}}), at='top', scope='.ui-chrome')
+        built = ui.stamp_page_size(ui.add_part(built, ui.component_parts('door', None, foot=True, links=[me], size=True), scope='.ui-door-foot'))
+        with serve_pages({'card.html': built}) as origin, sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            try:
+                page = browser.new_page(viewport={'width': 560, 'height': 480}, locale='ja-JP')
+                errors = []
+                page.on('pageerror', lambda error: errors.append(str(error)))
+                page.goto(origin + '/card.html')
+                page.wait_for_selector('.ui-chrome[data-js]')
+                cam = ui.GifCamera(page)
+                card = page.locator('#ui-door-card-0')
+                expect(card).to_be_hidden()
+                cam.hold(400)
+                page.get_by_role('button', name='About').click()
+                expect(card).to_be_visible()
+                expect(card.locator('p')).to_have_text('はじめまして。道具を作っています。')
+                self.assertEqual([a.get_attribute('href') for a in card.locator('a').all()], ['https://example.test/gh', 'https://example.test/lt'])
+                self.assertEqual(card.locator('a').first.get_attribute('target'), '_blank')
+                cam.hold(800)
+                page.keyboard.press('Escape')
+                expect(card).to_be_hidden()
+                self.assertEqual(json.loads(card.locator('p').get_attribute('data-texts'))['en'], 'Hello. I build tools.')   # 🌐 ⚙️ picks its language
+                page.get_by_role('button', name='About').click()                       # and it opens again
+                expect(card).to_be_visible()
+                cam.hold(600)
+                self.assertEqual(errors, [])
+                gif = ui.encode_gif(cam.shots)
+                self.assertTrue(gif.startswith(b'GIF89a'))
+                if os.environ.get('PSWB_GIFS'):
+                    ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-door-card'])['component-door-card'].write_bytes(gif)
+            finally:
+                browser.close()
+
     def test_view_names_do_not_use_the_home_menu_translations(self):
         pages = {f"{index}.html": self.screen(name) for index, name in enumerate(("🗂️ Projects", "🧰 Toolbox"))}
         with serve_pages(pages) as origin, sync_playwright() as playwright:
