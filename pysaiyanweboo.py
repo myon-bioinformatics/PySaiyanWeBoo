@@ -2969,7 +2969,7 @@ _CSS["tool-screens.css"] = (
     ".ui-md-input:focus-visible+.ui-md-pick{outline:2px solid var(--ui-accent);outline-offset:2px}"
     ".ui-md-detail{min-width:0;border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:12px;background:var(--ui-panel)}"
     ".ui-md-panel{display:none}.ui-md-empty{margin:0}"
-    "@media(max-width:720px){.ui-master-detail{grid-template-columns:1fr}}"
+    "@media(max-width:600px){.ui-master-detail{grid-template-columns:1fr}}"
     # 7 inbox
     ".ui-inbox{display:grid;gap:8px;margin:8px 0}.ui-inbox-item{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin:0}"
     ".ui-inbox-body{min-width:0;flex:1 1 200px}.ui-inbox-acts{display:flex;flex-wrap:wrap;gap:8px}"
