@@ -27,7 +27,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: myon-bioinformatics/BrowserTestKit
-          ref: 5bbe7399a50ae9b903e679b12159c966de0964a8 # BTK main CI 49519298853
+          ref: f16b4be12d61eefb28d9cc4b95982bb04214be12 # BTK input HUD with observed focus
           path: .browsertestkit
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

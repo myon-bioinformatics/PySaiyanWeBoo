@@ -9038,6 +9038,18 @@ class BtkAdapterBrowserTests(unittest.TestCase):
             (root / spec['page']).write_text(ui.current_item_document(), encoding='utf-8')
             receipt = record(ROOT / 'build/gradio-dom/current-step.gif', check_plan(plan), plan=plan,
                              serve_dir=root, width=480, height=576, executable='bundled')
+            # The input HUD describes the key. The focused button and current item
+            # independently establish that the browser acted on it.
+            keyboard = [{**plan[0], 'viewport': '864x992', 'steps': [
+                plan[0]['steps'][0], {'press': 'Tab'},
+                {'frame': {**mark, 'selector': click['target'] + ':focus'}},
+                {'press': 'Enter'}, plan[0]['steps'][-1],
+            ]}]
+            keys = record(ROOT / 'build/gradio-dom/current-step-keys.gif', check_plan(keyboard), plan=keyboard,
+                          serve_dir=root, width=864, height=992, executable='bundled', show_input_hud=True)
+        self.assertEqual(keys['summary'], {'pass': 1, 'fail': 0}, keys['shots'])
+        self.assertEqual(keys['frames'], 6)
+        self.assertGreater(keys['bytes'], 0)
         self.assertEqual(receipt['summary'], {'pass': 2, 'fail': 0}, receipt['shots'])
         self.assertGreater(receipt['bytes'], 0)
         self.assertEqual(receipt['frames'], 8)
@@ -9096,6 +9108,17 @@ class BtkAdapterBrowserTests(unittest.TestCase):
                                         finally:
                                             target.evaluate("(e, old) => old === null ? e.removeAttribute('style') : e.setAttribute('style', old)", previous)
                                         self.assertTrue(layout(page, config)['ok'])
+                                    if adapter_id == 'pswb-current-item' and width == 320:
+                                        # Consume just one trusted click without advancing the list.
+                                        target = page.locator(click['target'])
+                                        target.evaluate("""el => el.addEventListener('click', event => {
+                                            event.stopImmediatePropagation();
+                                            el.dataset.blocked = String(event.isTrusted);
+                                        }, {capture: true, once: true})""")
+                                        self.assertTrue(press(page, target, touch=False)['hit']['self'])
+                                        self.assertEqual(target.get_attribute('data-blocked'), 'true')
+                                        self.assertEqual(read(), click['before'])
+                                        self.assertEqual(page.locator('#process-steps > li:first-child').get_attribute('aria-current'), 'step')
                                     pointer = press(page, page.locator(click['target']), touch=False)
                                     self.assertTrue(pointer['hit']['self'], pointer)
                                     observed = page.locator(click['observe'])
