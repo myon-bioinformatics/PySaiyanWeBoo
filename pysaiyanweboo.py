@@ -2539,14 +2539,19 @@ def kanban_html(columns: Sequence[Any], *, id: str | None = None, label: str = "
 def gantt_html(rows: Sequence[Any], *, start: str, end: str, id: str | None = None, label: str = "ガントチャート",
                ticks: Sequence[str] = ()) -> str:
     """📊 Schedule bars across a date range (pattern 2). Each row is ``{id, title, start, end, status?}`` with ISO dates.
-    Bars are CSS percentages of ``[start, end]`` — not a plotting engine. Shifting dependents is the consumer's."""
+
+    The chart and each bar use **inclusive calendar days** (``start``/``end`` both count): a same-day bar is one day
+    wide, and a bar on the chart's last day stays inside 100%. CSS percentage layout only — not a plotting engine
+    (DRAgoWing keeps generic bars/axes). Shifting dependents is the consumer's."""
     if not _GANTT_DAY.fullmatch(start if isinstance(start, str) else "") or not _GANTT_DAY.fullmatch(end if isinstance(end, str) else ""):
         raise ValueError("gantt start and end are YYYY-MM-DD")
     import datetime as dt
     origin, finish = dt.date.fromisoformat(start), dt.date.fromisoformat(end)
-    span = (finish - origin).days
-    if span < 1 or span > 366:
-        raise ValueError("gantt spans 1..366 days")
+    if finish < origin:
+        raise ValueError("gantt end must be on or after start")
+    days = (finish - origin).days + 1
+    if days > 366:
+        raise ValueError("gantt spans 1..366 inclusive days")
     if not isinstance(rows, (list, tuple)) or not 1 <= len(rows) <= 64:
         raise ValueError("gantt has 1..64 rows")
     if not isinstance(ticks, (list, tuple)) or len(ticks) > 16 or any(not isinstance(t, str) or not t or len(t) > 20 for t in ticks):
@@ -2567,8 +2572,8 @@ def gantt_html(rows: Sequence[Any], *, start: str, end: str, id: str | None = No
         left, right = dt.date.fromisoformat(a), dt.date.fromisoformat(b)
         if right < left or left < origin or right > finish:
             raise ValueError("a gantt bar must lie inside the chart range")
-        pct_left = (left - origin).days / span * 100
-        pct_width = max((right - left).days, 1) / span * 100
+        pct_left = (left - origin).days / days * 100
+        pct_width = ((right - left).days + 1) / days * 100
         status = row.get("status")
         mark = f' data-status="{_tool_status(status)}"' if status is not None else ""
         body.append(f'<div class="ui-gantt-row" data-ui-row="{escape(rid, quote=True)}"{mark}>'

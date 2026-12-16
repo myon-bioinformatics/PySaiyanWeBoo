@@ -11858,6 +11858,29 @@ def test_tool_screen_kanban_composition_has_no_document_global_status_ids():
         assert all("aria-labelledby" not in node.attributes for node in columns)
 
 
+def test_gantt_bars_use_inclusive_days_and_stay_inside_the_track():
+    """gantt_html: start/end are inclusive calendar days; same-day and last-day bars stay within 100%."""
+    import re
+    html = ui.gantt_html([
+        {"id": "first", "title": "初日", "start": "2026-12-01", "end": "2026-12-01"},
+        {"id": "last", "title": "最終日", "start": "2026-12-31", "end": "2026-12-31"},
+        {"id": "span", "title": "全期間", "start": "2026-12-01", "end": "2026-12-31"},
+    ], start="2026-12-01", end="2026-12-31")
+    bars = re.findall(r'style="left:([^;]+)%;width:([^"]+)%"', html)
+    assert bars == [("0", "3.226"), ("96.77", "3.226"), ("0", "100")]
+    for left, width in ((float(a), float(b)) for a, b in bars):
+        assert 0 <= left < 100 and width > 0 and left + width <= 100.01
+    one = ui.gantt_html([{"id": "d", "title": "一日", "start": "2026-06-15", "end": "2026-06-15"}],
+                        start="2026-06-15", end="2026-06-15")
+    assert 'left:0%;width:100%' in one
+    with pytest.raises(ValueError, match="inclusive"):
+        ui.gantt_html([{"id": "x", "title": "x", "start": "2026-01-01", "end": "2027-01-02"}],
+                      start="2026-01-01", end="2027-01-02")
+    with pytest.raises(ValueError, match="on or after"):
+        ui.gantt_html([{"id": "x", "title": "x", "start": "2026-12-02", "end": "2026-12-02"}],
+                      start="2026-12-02", end="2026-12-01")
+
+
 def _journal_block(**extra):
     return {"id": "lab", "title": "🧾 記録", "fields": [
         {"name": "date", "label": "📅", "kind": "datetime", "required": True},
