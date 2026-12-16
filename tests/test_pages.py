@@ -1093,6 +1093,20 @@ class DoorTests(unittest.TestCase):
                          '<a href="../README.md" title="README" aria-label="README">📜</a>'
                          '<span class="ui-door-size" data-page-size title="HTML" data-t="size">📦</span></p></div>')
         self.assertEqual(pysaiyanweboo.door_html(DOOR, foot=True), '<div class="ui-door-foot">' + pysaiyanweboo.door_html(DOOR, compact=True) + '</div>')
+        # 🐦 a link may be a card instead: its icon a button that opens a popover with a message (in its languages) and links
+        me = {"emoji": "🐦", "label": "About", "text": {"ja": "<こんにちは>", "en": "Hello"}, "links": [{"label": "🐙 GitHub", "href": "https://github.com/me"}]}
+        card = pysaiyanweboo.door_html(None, foot=True, links=[me, x[1]], size=True)
+        self.assertEqual(card, '<div class="ui-door-foot"><p class="ui-door-extras">'
+                         '<button type="button" class="ui-door-card-open" popovertarget="ui-door-card-0" title="About" aria-label="About">🐦</button>'
+                         '<a href="../README.md" title="README" aria-label="README">📜</a>'
+                         '<span class="ui-door-size" data-page-size title="HTML" data-t="size">📦</span></p>'
+                         '<div class="ui-door-card" id="ui-door-card-0" popover aria-label="About">'
+                         '<p dir="auto" data-texts="{&quot;ja&quot;:&quot;&lt;こんにちは&gt;&quot;,&quot;en&quot;:&quot;Hello&quot;}">&lt;こんにちは&gt;</p>'
+                         '<ul><li><a href="https://github.com/me" title="🐙 GitHub" aria-label="🐙 GitHub" target="_blank" rel="noopener noreferrer">🐙 GitHub</a></li></ul></div></div>')
+        self.assertIn('<p dir="auto">plain</p>', pysaiyanweboo.door_html(None, foot=True, links=[{**me, "text": "plain"}]))
+        for bad in ({**me, "links": []}, {**me, "links": [{"label": "x", "href": "javascript:alert(1)"}]}, {**me, "text": {}}, {**me, "href": "../"}):
+            with self.subTest(card=bad), self.assertRaises(ValueError):
+                pysaiyanweboo.door_html(None, foot=True, links=[bad])
         page = pysaiyanweboo.render_document(trusted_html="<main></main>" + foot, title="t")
         stamped = pysaiyanweboo.stamp_page_size(page)
         size = int(re.search(r'data-page-size title="HTML" data-t="size">📦 (\d+) KB</span>', stamped)[1])
@@ -1104,7 +1118,7 @@ class DoorTests(unittest.TestCase):
                 pysaiyanweboo.door_html(DOOR, **bad)
         css = pysaiyanweboo.css_source("door.css")
         self.assertIn("body:has(>.ui-door-foot){min-height:100dvh}.ui-door-foot{position:sticky;top:calc(100dvh - 56px - 1px);bottom:0;z-index:32;", css)   # a short page too
-        self.assertEqual([int(px) % 8 for px in re.findall(r"(\d+)px", css[css.index(".ui-door-foot{"):]) if px != "1"], [0] * 7)
+        self.assertEqual([int(px) % 8 for px in re.findall(r"(\d+)px", css[css.index(".ui-door-foot{"):]) if px != "1"], [0] * 12)
         self.assertNotIn(".ui-door-size{display:none}", css)
         door = pysaiyanweboo.js_source("door.js")                           # 📱 and there a heading that leads a name is its emoji; the row it showed stays
         self.assertIn('narrow=matchMedia("(max-width:600px)")', door)
