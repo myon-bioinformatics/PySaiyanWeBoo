@@ -27,7 +27,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: myon-bioinformatics/BrowserTestKit
-          ref: 5dda91dae1843d7c50e40781e766dfade7a5c31c # BTK validated native button evidence
+          ref: 8cbf21726bb6263b348fe2061fcaa3fc78e17d41 # BTK validated native button evidence
           path: .browsertestkit
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
