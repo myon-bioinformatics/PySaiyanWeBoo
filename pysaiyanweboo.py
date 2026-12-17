@@ -12653,9 +12653,10 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
     rebased from ``source`` to ``at`` (the screen's path); a framed app's links to the screen, its views (``site``: this site's
     address, for absolute ones) and their #sections open them on the screen. ``#section`` opens the view that holds it.
 
-    ``groups`` is a sequence of disjoint groups of two or more existing view names. The first name is the group's Door destination;
-    only the active group's view_tabs appear above the work area. The same hashes, lazy views and ui-chrome-view events
-    switch content and I/O; no extra route, state or HTML page is created.
+    ``groups`` is a sequence of disjoint groups of two or more existing view names. The first name is the group's Home and Door
+    destination; only the active group's view_tabs appear above the work area. ``home["entry_titles"]`` optionally names Home
+    entries (including group parents) without renaming the individual views or their controls. The same hashes, lazy views and
+    ui-chrome-view events switch content and I/O; no extra route, state or HTML page is created.
 
     🆔 One owner per id (``reserved``: the host's own, ``home`` and the names), the site's own views first: a joined view that shares
     one stops the build, unless it names its ``repository``: that one shows ⏸ in its place (another repository's tool must not break
@@ -12673,6 +12674,11 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
     members = [name for group in groups for name in group]
     if len(set(members)) != len(members):
         raise ValueError("view groups must be disjoint")
+    children = {name for group in groups for name in group[1:]}
+    entry_titles = home.get("entry_titles", {})
+    if not isinstance(entry_titles, dict) or any(name not in names or name in children or not isinstance(title, str) or not title.strip()
+                                                for name, title in entry_titles.items()):
+        raise ValueError("home entry_titles must name top-level view entries with non-empty titles")
     for view in views:
         if not view.get("document"):                                      # ⏸ another repository's tool this build did not make
             if not view["repository"]:
@@ -12707,7 +12713,8 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
         name, (title, markup, classes, own) = view["name"], made[view["name"]]
         title, about = view["title"] or title, _view_about(view["about"])
         titles[name] = title
-        index.append(f'<li><a href="#{name}">{escape(title, quote=False)}</a></li>')
+        if name not in children:
+            index.append(f'<li><a href="#{name}">{escape(entry_titles.get(name, title), quote=False)}</a></li>')
         sections.append(f'<section id="{name}"' + (f' class="{escape(classes)}"' if classes else "") + f' data-ui-view data-title="{escape(title)}"'
                         + (f' data-about="{escape(json.dumps(about, ensure_ascii=False))}"' if about else "")
                         + (f' data-routes="{" ".join(sorted(own))}"' if own else "") + f" hidden><template>{markup}</template></section>")
