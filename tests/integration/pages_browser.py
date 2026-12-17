@@ -7453,7 +7453,8 @@ function show(name){for(const section of document.querySelectorAll('section'))se
         built = ui.add_part(built, ui.component_parts("door", door, foot=True), scope=".ui-door-foot")
         built = ui.add_part(built, ui.component_parts("chrome", ui.chrome_hosting({"page_formats": []}, views=source)), at="top")
         built = ui.add_part(built, ui.component_parts("views", views, at="index.html",
-                            groups=[("document", "convert"), ("image", "gif")]))
+                            groups=[("document", "convert"), ("image", "gif")],
+                            home={"entry_titles": {"document": "Document workshop", "image": "Image workshop"}}))
         with serve_pages({"index.html": built}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -7462,8 +7463,12 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                         page = browser.new_page(viewport={"width": width, "height": 848})
                         errors = []
                         page.on("pageerror", lambda error: errors.append(str(error)))
-                        page.goto(origin + "/index.html#document")
+                        page.goto(origin + "/index.html#home")
                         page.wait_for_selector("#door[data-door_ready]")
+                        home = page.locator("#home .ui-view-index a")
+                        self.assertEqual(home.evaluate_all("rows => rows.map(a=>[a.getAttribute('href'),a.textContent])"),
+                                         [["#document", "Document workshop"], ["#image", "Image workshop"], ["#map", "map"]])
+                        home.first.click()
                         page.wait_for_function("globalThis.uiViews?.current === 'document'")
                         tabs = page.locator('[data-ui-view-group]:visible')
                         save = page.locator('.ui-chrome [data-menu="save"] [data-chrome-action]')

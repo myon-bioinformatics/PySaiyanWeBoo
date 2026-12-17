@@ -12030,8 +12030,18 @@ def test_grouped_views_reuse_existing_hashes_and_tab_renderer():
     entries = [{"source": f"tools/#{name}", "document": f"<main>{name}</main>", "title": title}
                for name, title in (("document", "文書"), ("convert", "変換"), ("image", "画像"), ("gif", "GIF"), ("map", "地図"))]
     groups = [("document", "convert"), ("image", "gif")]
-    part = ui.component_parts("views", entries, groups=groups)
+    part = ui.component_parts("views", entries, groups=groups,
+                              home={"entry_titles": {"document": "文書 & 作成", "image": "画像工房"}})
     markup = part["html"]
+    home = markup.split('class="ui-view-index">', 1)[1].split('</ul>', 1)[0]
+    assert re.findall(r'<a href="#([^"]+)">([^<]+)</a>', home) == [
+        ("document", "文書 &amp; 作成"), ("image", "画像工房"), ("map", "地図")]
+    assert 'data-title="文書"' in markup and 'data-title="変換"' in markup
+    default_home = ui.views_html(entries, groups=groups).split('class="ui-view-index">', 1)[1].split('</ul>', 1)[0]
+    assert re.findall(r'<a href="#([^"]+)">', default_home) == ["document", "image", "map"]
+    for bad in ({"convert": "子"}, {"missing": "無"}, {"map": " "}, {"map": None}, ["文書"]):
+        with pytest.raises(ValueError, match="entry_titles"):
+            ui.views_html(entries, groups=groups, home={"entry_titles": bad})
     assert re.findall(r'data-ui-view-group="([^"]+)" hidden', markup) == ["document", "image"]
     for group in groups:
         for name in group:
