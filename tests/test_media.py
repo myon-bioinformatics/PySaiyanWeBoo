@@ -850,6 +850,9 @@ await assert.rejects(()=>G.readGifFrames(b,()=>assert.fail()),/not supported/);
 
 def test_gif_maker_is_markup_gif_js_binds_and_its_options_are_checked():
     html = pysaiyanweboo.gif_maker_html(id="k", sizes=("320x240", "480x360"), delays=(400, 600), filename="a.gif")
+    assert 'class="ui-grid" data-ui-gif-workspace' in html
+    assert html.index("data-ui-gif-controls") < html.index('data-ui-gif="files"') < html.index("data-ui-gif-result")
+    assert html.index("data-ui-gif-result") < html.index('data-ui-gif="make"') < html.index('data-ui-gif="preview"')
     for role in ("files", "size", "delay", "names", "smear", "order", "pointer", "pointer-x", "pointer-y", "pointer-label", "pointer-file", "make", "save", "status", "preview"):
         assert f'id="k-{role}" data-ui-gif="{role}"' in html
     assert 'id="gif-smear" data-ui-gif="smear" type="checkbox" checked' in pysaiyanweboo.gif_maker_html(smear=True)

@@ -1598,28 +1598,31 @@ def gif_maker_html(*, id: str = "gif", sizes: Sequence[str] = ("240x432", "320x2
     option = lambda value, label, chosen: f'<option value="{value}"{" selected" if chosen else ""}>{escape(label)}</option>'
     return (f'<div class="ui-gif-maker" data-ui-gif-maker data-ui-gif-unit="枚" data-ui-gif-empty="📂 画像を選んでください"'
             ' data-ui-gif-pointer-empty="🖼 指し示す画像を選んでください">'
-            f'<p><label>📂 <input id="{key}-files" data-ui-gif="files" data-chrome-io="🖼 画像" type="file" accept="image/*" multiple></label></p>'
-            f'<p><label>📐 <select id="{key}-size" data-ui-gif="size">' + "".join(option(s, s.replace("x", "×"), s == size) for s in sizes)
+            '<div class="ui-grid" data-ui-gif-workspace><section aria-label="画像と生成条件" data-ui-gif-controls style="min-width:0">'
+            f'<div class="ui-studio-row"><label style="min-width:0;max-width:100%">📂 <input id="{key}-files" data-ui-gif="files" data-chrome-io="🖼 画像" type="file" accept="image/*" multiple style="max-width:calc(100% - 2em)"></label></div>'
+            f'<div class="ui-studio-row"><label>📐 <select id="{key}-size" data-ui-gif="size">' + "".join(option(s, s.replace("x", "×"), s == size) for s in sizes)
             + f'</select></label> <label>⏱ <select id="{key}-delay" data-ui-gif="delay">' + "".join(option(d, f"{d} ms", d == delay) for d in delays)
             + f'</select></label> <label>🏷 <input id="{key}-names" data-ui-gif="names" type="checkbox"> ファイル名</label>'
-            f' <label>💨 <input id="{key}-smear" data-ui-gif="smear" type="checkbox"{" checked" if smear else ""}> スミア</label></p>'
-            f'<p><label>🔁 <select id="{key}-order" data-ui-gif="order">' + "".join(option(o, GIF_ORDERS[o], o == order) for o in GIF_ORDERS)
+            f' <label>💨 <input id="{key}-smear" data-ui-gif="smear" type="checkbox"{" checked" if smear else ""}> スミア</label></div>'
+            f'<div class="ui-studio-row"><label>🔁 <select id="{key}-order" data-ui-gif="order">' + "".join(option(o, GIF_ORDERS[o], o == order) for o in GIF_ORDERS)
             + f'</select></label> <label>👆 <select id="{key}-pointer" data-ui-gif="pointer">'
             + "".join(option(k, v, k == "none") for k, v in (("none", "なし"), ("finger", "👆 指"), ("arrow", "↖ 矢印"), ("callout", "💬 吹き出し"), ("custom", "🖼 画像")))
             + f'</select></label> <label>X <input id="{key}-pointer-x" data-ui-gif="pointer-x" type="number" min="0" max="100" value="50" style="width:5em"> %</label>'
             f' <label>Y <input id="{key}-pointer-y" data-ui-gif="pointer-y" type="number" min="0" max="100" value="50" style="width:5em"> %</label>'
             f' <label>💬 <input id="{key}-pointer-label" data-ui-gif="pointer-label" type="text" maxlength="40" value="ここ" style="width:8em"></label>'
-            f' <label>🖼 <input id="{key}-pointer-file" data-ui-gif="pointer-file" data-chrome-io="👆 ポインタ画像" type="file" accept="image/*"></label></p>'
-            f'<p><button id="{key}-make" data-ui-gif="make" type="button" class="ui-button">▶ つくる</button> '
+            f' <label style="min-width:0;max-width:100%">🖼 <input id="{key}-pointer-file" data-ui-gif="pointer-file" data-chrome-io="👆 ポインタ画像" type="file" accept="image/*" style="max-width:calc(100% - 2em)"></label></div></section>'
+            '<section aria-label="生成結果" data-ui-gif-result style="min-width:0">'
+            f'<div class="ui-studio-row"><button id="{key}-make" data-ui-gif="make" type="button" class="ui-button">▶ つくる</button> '
             f'<a id="{key}-save" data-ui-gif="save" data-chrome-io="🎞 GIF" class="ui-button" download="{escape(filename, quote=True)}" hidden>⬇ 保存</a> '
-            f'<span id="{key}-status" data-ui-gif="status" role="status"></span></p>'
-            f'<p><img id="{key}-preview" data-ui-gif="preview" alt="🎞 できた GIF" hidden style="max-width:100%;height:auto"></p></div>')
+            f'<span id="{key}-status" data-ui-gif="status" role="status"></span></div>'
+            f'<img id="{key}-preview" data-ui-gif="preview" alt="🎞 できた GIF" hidden style="max-width:100%;height:auto"></section></div></div>')
 
 
 def gif_maker_document(*, title: str = "🎞 GIF工房", intro: str = "🖼 画像を選ぶ → ▶ つくる → ⬇ 保存。端末の中だけで作り、画像はどこにも送らず、残しもしない。",
                        css: str | None = None, **maker: Any) -> str:
     """🎞 A page of one ``gif_maker_html`` (``maker`` are its options) with gif.js; ``css`` defaults to ``bundled_css()``."""
-    body = (f'<main class="ui-page"><h1 class="ui-title">{escape(title)}</h1><p class="ui-muted">{escape(intro)}</p>'
+    body = (f'<main class="ui-page"><h1 class="ui-title">{escape(title)}</h1>'
+            + (f'<p class="ui-muted">{escape(intro)}</p>' if intro else "")
             + gif_maker_html(**maker) + "</main>" + classic_script(js_source("gif.js")))
     return render_document(trusted_html=body, title=title, css=bundled_css() if css is None else css)
 
