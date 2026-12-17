@@ -8675,10 +8675,10 @@ COORD_SPEC = {"id": "map", "point": {"lat": 35.68134, "lon": 139.7665, "label": 
 
 
 def test_the_coordinate_tool_takes_places_pins_and_share_from_a_spec():
-    """📍 coordinates_html(spec): the plain tool is the markup it always was; a spec adds the list of places, 📌 pins, open / copy / share and
+    """📍 coordinates_html(spec): both forms use the same workspace; a spec adds the list of places, 📌 pins, open / copy / share and
     the words of another language, each only when asked for. Everything is escaped and the fields' ids follow ``id``."""
     plain = ui.coordinates_html()
-    assert plain.startswith('<section class="ui-panel ui-coord" id="coord" data-ui-coord><h2>Coordinates</h2>') and plain.endswith("<dl data-out></dl></section>")
+    assert plain.startswith('<section class="ui-panel ui-coord" id="coord" data-ui-coord><h2>Coordinates</h2>') and plain.endswith("<dl data-out></dl></div></div></section>")
     assert plain == ui.component_parts("coordinates")["html"] == ui.coordinates_html(None)
     for word in ("data-words", "data-places", "data-pins", "data-link", "data-name", "data-open", "data-share", "<details", 'value="0"'):
         assert word not in plain, word
@@ -8691,16 +8691,20 @@ def test_the_coordinate_tool_takes_places_pins_and_share_from_a_spec():
     assert json.loads(html.unescape(re.search(r"data-words='([^']*)'", full)[1])) == COORD_SPEC["words"]
     assert 'id="map-lat" data-lat value="35.681340"' in full and 'id="map-name" data-name maxlength="80" autocomplete="off" value="東京駅"' in full
     assert full.count('type="radio" name="map-preset"') == 7 and '<input type="radio" name="map-preset" value="0"> 地点のみ</label>' in full       # 0: the point only
-    assert '<button class="ui-button" type="button" data-pin>📌 ピン留め</button>' in full and full.count("data-copy=") == 3 and "data-share>" in full
+    assert '<button class="ui-button" type="button" data-pin>📌 ピン留め</button>' in full and full.count("data-copy=") == 3 and 'data-share data-chrome-share="Share"' in full
     assert full.count('target="_blank" rel="noopener noreferrer"') == 3 and '<a class="ui-button" data-open="place" target="_blank" rel="noopener noreferrer" data-chrome-copy="Open this place" data-chrome-share hidden>' in full
     # 📤 a chrome's share takes its copies: the point link, the open links (🔗 + their address) and the share text; the address buttons are the links' twins
     assert re.findall(r'<(a|button|textarea)\b[^>]*data-chrome-copy="([^"]+)" data-chrome-share', full) == [
         ("button", "Copy the link to this point"), ("a", "Open Google Maps"), ("a", "Open Apple Maps"), ("a", "Open this place"), ("textarea", "Text to share")]
     assert full.count("data-chrome-twin") == 2 and "data-chrome-copy" not in plain
-    assert 'data-chrome-share></textarea><dl data-out></dl></details></section>' in full and "<details><summary>All formats</summary><label" in full
-    # 📌 read top down: the place list, the point, then 📌 and the pins, before the URL and the tolerance
-    order = [full.index(part) for part in ('data-place>', 'data-lat ', 'data-name ', 'data-pin>', 'data-pins-list', 'data-url ', '<fieldset')]
-    assert order == sorted(order) and plain.index('data-url ') < plain.index('data-status') < plain.index('<fieldset') and len(re.findall(r'\bid="([^"]+)"', full)) == len(set(re.findall(r'\bid="([^"]+)"', full)))
+    assert 'data-chrome-share></textarea><dl data-out></dl></details></div></div></section>' in full and "<details><summary>All formats</summary><label" in full
+    # One workspace, grouped input fields, and one shared result surface, for both variants.
+    for markup in (plain, full):
+        assert markup.count('class="ui-coord-workspace"') == markup.count('class="ui-coord-result"') == 1
+        assert 'data-point-preview aria-live="polite"' in markup
+        assert markup.index('data-lat ') < markup.index('data-lon ') < markup.index('data-url ') < markup.index('data-point-preview') < markup.index('data-out')
+        assert len(re.findall(r'\bid="([^"]+)"', markup)) == len(set(re.findall(r'\bid="([^"]+)"', markup)))
+    assert full.index('data-point-preview') < full.index('data-pin>') < full.index('data-pins-list')
     for part, spec in (("data-place", {"places": COORD_SPEC["places"]}), ("data-pins-list", {"pins": "x/1"}), ("data-share-text", {"share": True})):
         only = ui.coordinates_html(spec)
         assert part in only and sum(word in only for word in ("data-place>", "data-pins-list", "data-share-text")) == 1, part

@@ -10226,8 +10226,14 @@ def area_texts(area: dict[str, Any]) -> dict[str, str]:
 
 
 _CSS["coordinates.css"] = ("@layer components{.ui-coord label{display:block;margin:8px 0 4px}.ui-coord .ui-input{width:100%;box-sizing:border-box}"
-                           ".ui-coord-bar{display:flex;flex-wrap:wrap;gap:8px 16px;margin:8px 0;padding:0;border:0}.ui-coord-bar label{display:inline-block;margin:0}"
+                           ".ui-coord-workspace{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:var(--ui-space);align-items:start}"
+                           ".ui-coord-workspace>*{min-width:0}.ui-coord-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}"
+                           ".ui-coord-fields>*{min-width:0}.ui-coord-result{background:var(--ui-bg);border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:var(--ui-space);overflow-wrap:anywhere}"
+                           ".ui-coord-result output{display:block;white-space:pre-line;font-weight:600}.ui-coord-result h3{margin:12px 0 4px}"
+                           ".ui-coord [data-status]:empty,.ui-coord [data-note]:empty{display:none}.ui-coord [data-status],.ui-coord [data-note]{margin:4px 0}"
+                           ".ui-coord-bar{display:flex;flex-wrap:wrap;gap:8px 16px;margin:8px 0;padding:0;border:0;min-width:0}.ui-coord-bar label{display:inline-block;margin:0}"
                            ".ui-coord dt{margin:16px 0 4px}.ui-coord dd{margin:0}.ui-coord dd pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}"
+                           ".ui-coord-bar:not(:has(>:not([hidden],[data-chrome-adopted]))){display:none}"
                            ".ui-coord-bar .ui-button{display:inline-flex;align-items:center;min-height:48px;box-sizing:border-box;max-width:100%}.ui-coord textarea{overflow-wrap:anywhere}"
                            ".ui-coord-pins{padding:0;list-style:none}.ui-coord-pins li{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:8px 0}"
                            ".ui-coord [hidden]{display:none}.ui-coord details{margin-top:16px}}")
@@ -10320,25 +10326,28 @@ def coordinates_html(spec: Any = None) -> str:
     button = lambda attr, word, clip="": f'<button class="ui-button" type="button" {attr}{clip}>{w(word)}</button>'
     acts = (f'<p class="ui-coord-bar">{button("data-pin", "pin") if "pins" in spec else ""}'
             + (button('data-copy="google"', "copy_google", " data-chrome-twin") + button('data-copy="apple"', "copy_apple", " data-chrome-twin")
-               + button('data-copy="link"', "copy_link", f' data-chrome-copy="{w("link") if "link" in say else w("copy_link")}" data-chrome-share') + button("data-share", "share")
+               + button('data-copy="link"', "copy_link", f' data-chrome-copy="{w("link") if "link" in say else w("copy_link")}" data-chrome-share') + button("data-share", "share", f' data-chrome-share="{w("share")}"')
                if spec["share"] else "") + "</p>") if extras else ""
     text = (f'<label for="{key}-share">{w("share_text")}</label><textarea class="ui-input" id="{key}-share" data-share-text rows="6" readonly data-chrome-copy="{w("share_text")}" data-chrome-share></textarea>') if spec["share"] else ""
     note = '<p class="ui-muted" role="status" aria-live="polite" data-note></p>' if extras else ""
     near = f'<div data-nearby hidden><h3>{w("nearby")}</h3><p class="ui-muted" data-nearby-count></p><ul data-nearby-list></ul></div>' if spec["places"] else ""
     pins = f'<h3>{w("pins")}</h3><p class="ui-muted" data-pin-storage>{w("pin_note")}</p><ul class="ui-coord-pins" data-pins-list></ul>' if "pins" in spec else ""
-    # 📌 a spec's tool reads top down: the point (typed, or a place from the list) and its pins, then the URL, the tolerance, and at the foot the share text
-    out = "<dl data-out></dl>" if plain else f'<details><summary>{w("details")}</summary>{text}<dl data-out></dl></details>'
-    point = (f'<label for="{key}-lat">{w("lat")}</label><input class="ui-input" id="{key}-lat" data-lat value="{fixed(at["lat"], 6)}" inputmode="decimal" autocomplete="off">'
-             f'<label for="{key}-lon">{w("lon")}</label><input class="ui-input" id="{key}-lon" data-lon value="{fixed(at["lon"], 6)}" inputmode="decimal" autocomplete="off">{name}')
+    # The current point and stored points share one output surface. Inputs are grouped, not a panel per field.
+    field = lambda label, control: f'<div><label for="{key}-{label}">{w(label)}</label>{control}</div>'
+    point = '<div class="ui-coord-fields">' + field("lat", f'<input class="ui-input" id="{key}-lat" data-lat value="{fixed(at["lat"], 6)}" inputmode="decimal" autocomplete="off">') + field("lon", f'<input class="ui-input" id="{key}-lon" data-lon value="{fixed(at["lon"], 6)}" inputmode="decimal" autocomplete="off">') + "</div>"
+    names = (f'<div class="ui-coord-fields">{"<div>" + place + "</div>" if place else ""}{"<div>" + name + "</div>" if name else ""}</div>') if place or name else ""
     status = '<p class="ui-muted" role="status" aria-live="polite" data-status></p>'
     url = (f'<label for="{key}-url">{w("url")}</label><input class="ui-input" id="{key}-url" data-url autocomplete="off">'
-           f'<p><button class="ui-button" type="button" data-use-url>{w("use")}</button></p>')
-    top = point + url + status if plain else place + point + status + acts + note + pins + url
-    return (f'<section class="ui-panel ui-coord" id="{key}" data-ui-coord{data}><h2>{w("title")}</h2><p class="ui-muted">{w("lead")}</p>{top}'
-            f'<fieldset class="ui-coord-bar"><legend>{w("tolerance")}</legend>{radios}</fieldset>'
-            f'<label for="{key}-radius">{w("custom_radius")}</label><input class="ui-input" id="{key}-radius" data-radius type="number" min="1" step="any" value="500">'
-            f'<label for="{key}-zoom">{w("zoom")}</label><input class="ui-input" id="{key}-zoom" data-zoom type="number" min="0" max="22" step="1" value="16">'
-            f'{opens}{near}{out}</section>')
+           f'<p class="ui-coord-bar"><button class="ui-button" type="button" data-use-url>{w("use")}</button></p>')
+    radius = f'<label for="{key}-radius">{w("custom_radius")}</label><input class="ui-input" id="{key}-radius" data-radius type="number" min="1" step="any" value="500">'
+    zoom = f'<label for="{key}-zoom">{w("zoom")}</label><input class="ui-input" id="{key}-zoom" data-zoom type="number" min="0" max="22" step="1" value="16">'
+    inputs = (f'{names}{point}<fieldset class="ui-coord-bar"><legend>{w("tolerance")}</legend>{radios}</fieldset>'
+              f'<div class="ui-coord-fields"><div>{radius}</div><div>{zoom}</div></div>{url}{status}')
+    out = "<dl data-out></dl>" if plain else f'<details><summary>{w("details")}</summary>{text}<dl data-out></dl></details>'
+    result = f'<output data-point-preview aria-live="polite"></output>{acts}{opens}{note}{near}{pins}{out}'
+    return (f'<section class="ui-panel ui-coord" id="{key}" data-ui-coord{data}><h2>{w("title")}</h2><p class="ui-muted">{w("lead")}</p>'
+            f'<div class="ui-coord-workspace"><div>{inputs}</div><div class="ui-coord-result">{result}</div></div></section>')
+
 
 
 # --- Photo studio: import rules, image format sniffing, EXIF orientation, frame and stamp geometry, undo history ------------------------------
@@ -12470,7 +12479,7 @@ def _chrome_clip_html() -> str:
     ⋯ instead, above the page's quote, as a map's point and its addresses are); a link so marked gives
     🔗 (open it, as the page did) with 📋 (copy its address) and leaves the page; a button so marked (the page copies something it
     works out, as a map's point link) leaves the page and its row presses it. ``data-chrome-twin`` puts out of sight a page control that
-    a row here already does (a "copy the address" button beside its link). Below the rows, 🕘 every text this page copied (ui.js's
+    a row here already does (a "copy the address" button beside its link). A button with data-chrome-share="label" delegates its own native share action to ⋯. Below the rows, 🕘 every text this page copied (ui.js's
     ``copyText`` says ``pswb-copied``) and every text typed into its fields (a ``change`` of a textarea or a text, search, URL or
     number input; never a password, a field marked ``autocomplete="off"``, a one-time code, a card or ``data-chrome-private``),
     newest first, under ``session_clip_save``'s rules: press one to copy it again, 🧹 forgets them.
@@ -24444,8 +24453,8 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
    const root=view&&view!==document?(view.body||view):document;
    const copyable=src=>!src.disabled&&!src.closest('[hidden],[aria-hidden="true"]')&&src.dataset.chromeCopy.trim();
    for(const n of root.querySelectorAll('[data-chrome-twin]'))if(!el.contains(n)&&el.querySelector('[data-clip-held]')){n.style.display='none';n.dataset.chromeAdopted=''}
-   for(const src of root.querySelectorAll('[data-chrome-io],'+COPIES)){if(el.contains(src))continue;
-    const copy=src.matches(COPIES),text=copy&&src.matches('textarea,pre'),file=!copy&&src.matches('input[type=file]'),shared=copy&&src.hasAttribute('data-chrome-share'),
+   for(const src of root.querySelectorAll('[data-chrome-io],button[data-chrome-share]:not([data-chrome-copy]),'+COPIES)){if(el.contains(src))continue;
+    const copy=src.matches(COPIES),text=copy&&src.matches('textarea,pre'),file=!copy&&src.matches('input[type=file]'),shared=src.hasAttribute('data-chrome-share'),
      panel=el.querySelector('[data-menu="'+(file?'open':shared?'more':copy?'clip':'save')+'"] .ui-world-panel');if(!panel)continue;
     if(text){if(!copyable(src))continue}   // an explicitly declared text source stays visible; only its action belongs in the side
     else{
@@ -24458,7 +24467,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
      input.addEventListener('change',()=>{if(!input.files.length)return;const win=src.ownerDocument.defaultView,given=new win.DataTransfer();
       for(const f of input.files)given.items.add(f);input.value='';src.files=given.files;
       for(const type of['input','change'])src.dispatchEvent(new win.Event(type,{bubbles:true}));shut()})}
-    else{const a=document.createElement('a'),link=copy&&src.matches('a');a.href='#';a.setAttribute('role','button');a.textContent=copy?(link?'🔗 ':'📋 ')+src.dataset.chromeCopy:src.dataset.chromeIo;li.append(a);
+    else{const a=document.createElement('a'),link=copy&&src.matches('a');a.href='#';a.setAttribute('role','button');a.textContent=copy?(link?'🔗 ':'📋 ')+src.dataset.chromeCopy:shared?'📲 '+src.dataset.chromeShare:src.dataset.chromeIo;li.append(a);
      if(text){a.dataset.chromeCopyRow='';a.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();
       clip(a,()=>{if(!src.isConnected||!copyable(src))throw new Error('copy source unavailable');return src.matches('textarea')?src.value:src.textContent})})}
      else if(link){const b=document.createElement('button');b.type='button';b.className='ui-chrome-clip-copy';b.textContent='📋';b.dataset.chromeCopyRow='';
@@ -24466,8 +24475,8 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
       b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();clip(b,()=>{if(!src.isConnected||!src.href)throw new Error('link gone');return src.href})});
       a.addEventListener('click',e=>{e.preventDefault();src.click();shut()})}
      else if(copy){a.dataset.chromeCopyRow='';a.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const o=panel.querySelector('[data-clip-said],[data-share-said]');if(o)o.textContent='';src.click()})}   // the page copies; 🕘 keeps what it copied
-     else a.addEventListener('click',e=>{e.preventDefault();src.click();shut()})}
-    const below=copy&&panel.querySelector(shared?':scope>[data-share-rows]':':scope>[data-clip-held]');if(below)below.before(rows);else panel.append(rows)}
+     else{if(shared)a.dataset.chromeShareAction='';a.addEventListener('click',e=>{e.preventDefault();src.click();shut()})}}
+    const below=(copy||shared)&&panel.querySelector(shared?':scope>[data-share-rows]':':scope>[data-clip-held]');if(below)below.before(rows);else panel.append(rows)}
    const saving=el.querySelector('[data-menu="save"]'),opening=el.querySelector('[data-menu="open"]');
    const ownJson=!!saving?.querySelector('[data-chrome-action="json"]');
    for(const a of saving?.querySelectorAll('[data-save]')||[])a.parentElement.hidden=!activeFormats.includes(a.dataset.save)||!!saving.querySelector('[data-chrome-action="'+a.dataset.save+'"]');
@@ -25023,7 +25032,8 @@ export function bindCoordinates(root=document){return[...root.querySelectorAll("
  const text=p=>{const u=mapsUrls(p.lat,p.lon),t=[label(p),"Google Maps: "+u.google,"Apple Maps: "+u.apple];
   if(p.radius_m>0){const a=areaTexts(toleranceArea(p.lat,p.lon,p.radius_m));t.push(w("radius",p.radius_m),w("g_area")+": "+a.google_area_url,w("a_area")+": "+a.apple_area_url)}
   t.push(w("link")+": "+pointLink(p,location.href));return t.join("\n")};
- const extras=()=>{for(const a of box.querySelectorAll("[data-open]")){a.removeAttribute("href");if(a.dataset.open==="place")a.hidden=true}
+ const preview=$("[data-point-preview]");
+ const extras=()=>{if(preview)preview.textContent=current?[current.label,coordinateText(current.lat,current.lon),current.radius_m>0?w("radius",current.radius_m):w("point_only")].filter(Boolean).join("\n"):"";for(const a of box.querySelectorAll("[data-open]")){a.removeAttribute("href");if(a.dataset.open==="place")a.hidden=true}
   if(near){near.hidden=true;$("[data-nearby-list]").replaceChildren()}if(shareText)shareText.value="";
   for(const b of box.querySelectorAll("[data-pin],[data-copy],[data-share]"))b.disabled=!current;
   if(!current){if(place)place.value="";return}
