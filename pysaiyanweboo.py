@@ -10298,8 +10298,7 @@ def coordinates_html(spec: Any = None) -> str:
     another language (and the tool is ``translate="no"``: a chrome's 🌐 leaves it alone). ``bindCoordinates()`` binds whichever of these the markup holds."""
     plain = spec is None
     spec = coordinates_validate(spec)
-    say = {"title": "Coordinates", "lead": "Check a point, read it from a Google or Apple Maps URL, and frame a tolerance area around it. Everything is computed in this page; "
-                                           "short links (maps.app.goo.gl) are not expanded: paste the full address.",
+    say = {"title": "Coordinates", "lead": "Enter coordinates or paste a full Google or Apple Maps URL. Short links are not expanded.",
            "lat": "Latitude", "lon": "Longitude", "url": "Or paste a Maps URL", "use": "Use this URL", "tolerance": "Tolerance", "custom_radius": "Custom radius (metres)",
            "zoom": "Tile zoom (0 to 22)", "r0": "Point only", "r25": "Exact / GPS", "r100": "Building / facility", "r350": "Station / campus", "r1000": "Park / large facility",
            "r3000": "District / loose area", "custom": "Custom", "place": "Place", "free": "Free input", "name": "Name (optional)", "open_google": "Open Google Maps",
@@ -10341,8 +10340,8 @@ def coordinates_html(spec: Any = None) -> str:
            f'<p class="ui-coord-bar"><button class="ui-button" type="button" data-use-url>{w("use")}</button></p>')
     radius = f'<label for="{key}-radius">{w("custom_radius")}</label><input class="ui-input" id="{key}-radius" data-radius type="number" min="1" step="any" value="500">'
     zoom = f'<label for="{key}-zoom">{w("zoom")}</label><input class="ui-input" id="{key}-zoom" data-zoom type="number" min="0" max="22" step="1" value="16">'
-    inputs = (f'{names}{point}<fieldset class="ui-coord-bar"><legend>{w("tolerance")}</legend>{radios}</fieldset>'
-              f'<div class="ui-coord-fields"><div>{radius}</div><div>{zoom}</div></div>{url}{status}')
+    inputs = (f'{names}{point}{url}{status}<fieldset class="ui-coord-bar"><legend>{w("tolerance")}</legend>{radios}</fieldset>'
+              f'<div class="ui-coord-fields"><div>{radius}</div><div>{zoom}</div></div>')
     out = "<dl data-out></dl>" if plain else f'<details><summary>{w("details")}</summary>{text}<dl data-out></dl></details>'
     result = f'<output data-point-preview aria-live="polite"></output>{acts}{opens}{note}{near}{pins}{out}'
     return (f'<section class="ui-panel ui-coord" id="{key}" data-ui-coord{data}><h2>{w("title")}</h2><p class="ui-muted">{w("lead")}</p>'

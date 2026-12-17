@@ -8383,7 +8383,8 @@ def test_a_pages_own_way_in_and_out_moves_into_the_header():
     with pytest.raises(ValueError):
         ui.chrome_validate({"open": [{"label": "invalid"}]})               # open actions require a key or link
     js = ui.js_source("chrome.js")
-    assert "root.querySelectorAll('[data-chrome-io],'+COPIES)" in js and "src.files=given.files" in js and "src.click()" in js
+    assert "root.querySelectorAll('[data-chrome-io],button[data-chrome-share]:not([data-chrome-copy]),'+COPIES)" in js
+    assert "src.files=given.files" in js and "src.click()" in js and "a.dataset.chromeShareAction=" in js
     assert ui._js_take("ui.js", "copyText") in js
     assert "opening.hidden=!hasRows(opening)" in js and "input[type=file],.ui-world-lang select" in js
     marked = lambda html: re.findall(r'<(input|a|button)\b[^>]*data-chrome-io="([^"]+)"', html)
@@ -8703,6 +8704,7 @@ def test_the_coordinate_tool_takes_places_pins_and_share_from_a_spec():
         assert markup.count('class="ui-coord-workspace"') == markup.count('class="ui-coord-result"') == 1
         assert 'data-point-preview aria-live="polite"' in markup
         assert markup.index('data-lat ') < markup.index('data-lon ') < markup.index('data-url ') < markup.index('data-point-preview') < markup.index('data-out')
+        assert markup.index('data-use-url') < markup.index('data-status') < markup.index('data-radius ') < markup.index('data-point-preview')
         assert len(re.findall(r'\bid="([^"]+)"', markup)) == len(set(re.findall(r'\bid="([^"]+)"', markup)))
     assert full.index('data-point-preview') < full.index('data-pin>') < full.index('data-pins-list')
     for part, spec in (("data-place", {"places": COORD_SPEC["places"]}), ("data-pins-list", {"pins": "x/1"}), ("data-share-text", {"share": True})):
