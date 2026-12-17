@@ -1,4 +1,5 @@
 """Real native MathML and SVG geometry in the existing Chromium platform lane."""
+from contextlib import ExitStack
 from itertools import combinations
 import json
 import os
@@ -15,6 +16,21 @@ import pysaiyanweboo as ui
 from pswlib import mathml as m
 from pswlib import render_market as market
 from scripts.pswb_support import cli_args
+
+
+def setUpModule():
+    # Run all cases on one Chromium. browser.new_page() creates a separate
+    # context per case, and the existing finally blocks close those contexts.
+    global browser
+    stack = ExitStack()
+    unittest.addModuleCleanup(stack.close)
+    browser = stack.enter_context(ui.launch_chromium(stack.enter_context(sync_playwright())))
+
+    def check_contexts_released():
+        if browser.contexts:
+            raise AssertionError("RenderMarket left browser contexts open")
+
+    unittest.addModuleCleanup(check_contexts_released)
 
 
 def _markdown():
@@ -47,35 +63,30 @@ class RenderMarketMarkdownBrowserTests(unittest.TestCase):
             md.code_block(command, "sh"),
             "| Condition | Recorded field |\n| --- | --- |\n| porous | `" + name + "` |",
         ))
-        with sync_playwright() as pw:
-            browser = pw.chromium.launch()
-            try:
-                for theme in ui.PARTS_THEMES:
-                    for width in (320, 1280):
-                        with self.subTest(theme=theme, width=width):
-                            page = browser.new_page(viewport={"width": width, "height": 900})
-                            try:
-                                page.set_content(market.render_document(source, markdown=md, theme=theme))
-                                page.evaluate("document.fonts.ready")
-                                self.assertEqual(page.locator("body").get_attribute("data-ui-theme"), theme)
-                                # Use BTK's established root-overflow/visible-heading
-                                # contract, rather than a second page-width algorithm.
-                                receipt = layout_checkpoint(page, ["main h1"], duration_ms=100, targets=[])
-                                self.assertTrue(receipt["ok"], receipt)
-                                pre = page.locator("main pre")
-                                self.assertEqual(pre.count(), 1)
-                                self.assertEqual(pre.inner_text().rstrip("\n"), command)
-                                state = horizontal_scroll_checkpoint(pre, require_scroll=width == 320)
-                                self.assertTrue(state["ok"], state)
-                                self.assertTrue(state["restored"], state)
-                                table = page.locator("main table")
-                                self.assertEqual(table.count(), 1)
-                                self.assertEqual(table.locator("td").last.inner_text(), name)
-                                self.assertTrue(contains_box(_box(page, "main"), _box(page, "main table")))
-                            finally:
-                                page.close()
-            finally:
-                browser.close()
+        for theme in ui.PARTS_THEMES:
+            for width in (320, 1280):
+                with self.subTest(theme=theme, width=width):
+                    page = browser.new_page(viewport={"width": width, "height": 900})
+                    try:
+                        page.set_content(market.render_document(source, markdown=md, theme=theme))
+                        page.evaluate("document.fonts.ready")
+                        self.assertEqual(page.locator("body").get_attribute("data-ui-theme"), theme)
+                        # Use BTK's established root-overflow/visible-heading
+                        # contract, rather than a second page-width algorithm.
+                        receipt = layout_checkpoint(page, ["main h1"], duration_ms=100, targets=[])
+                        self.assertTrue(receipt["ok"], receipt)
+                        pre = page.locator("main pre")
+                        self.assertEqual(pre.count(), 1)
+                        self.assertEqual(pre.inner_text().rstrip("\n"), command)
+                        state = horizontal_scroll_checkpoint(pre, require_scroll=width == 320)
+                        self.assertTrue(state["ok"], state)
+                        self.assertTrue(state["restored"], state)
+                        table = page.locator("main table")
+                        self.assertEqual(table.count(), 1)
+                        self.assertEqual(table.locator("td").last.inner_text(), name)
+                        self.assertTrue(contains_box(_box(page, "main"), _box(page, "main table")))
+                    finally:
+                        page.close()
 
 
 class RenderMarketMathBrowserTests(unittest.TestCase):
@@ -102,72 +113,67 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
         evidence.unlink(missing_ok=True)
         receipts = []
         frame, caption, picture = "main .ui-caption", "main .ui-caption > figcaption", "main .ui-caption > img"
-        with sync_playwright() as pw:
-            browser = pw.chromium.launch()
-            try:
-                for theme in ("github-like", "modern"):
-                    for width in (320, 1280):
-                        page = browser.new_page(viewport={"width": width, "height": 1000})
-                        try:
-                            # A deterministic light/dark frame, not the posted photo.
-                            page.route(image_url, lambda route: route.fulfill(
-                                content_type="image/svg+xml",
-                                body='<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360">'
-                                     '<rect width="640" height="360" fill="white"/>'
-                                     '<rect x="320" width="320" height="360" fill="black"/></svg>'))
-                            for index, spec in enumerate(cases):
-                                with self.subTest(theme=theme, width=width, index=index):
-                                    source = md.code_block(toon_format.dumps({"caption": spec}), "toon")
-                                    page.set_content(market.render_document(
-                                        source, markdown=md, toon=toon_format, theme=theme))
-                                    page.evaluate("document.fonts.ready")
-                                    label = page.locator(caption)
-                                    expected = spec.get("text") if "text" in spec else "".join(
-                                        run["text"] for run in spec["runs"])
-                                    self.assertEqual(label.text_content(), expected)
-                                    self.assertEqual(page.locator("main script").count(), 0)
-                                    self.assertTrue(contains_box(_box(page, frame), _box(page, caption)))
-                                    selectors = [caption]
-                                    allowed = []
-                                    if "image" in spec:
-                                        page.locator(picture).evaluate("e => e.decode()")
-                                        selectors.append(picture)
-                                        allowed.append((caption, picture))
-                                    observed = layout_checkpoint(page, selectors, targets=[], duration_ms=64)
-                                    evaluated = evaluate_layout_checkpoint(observed, allow_overlap=allowed)
-                                    self.assertTrue(evaluated["ok"], evaluated)
-                                    if allowed:
-                                        self.assertFalse(observed["ok"], observed)
-                                    if spec.get("outline") == "thick":
-                                        self.assertGreater(label.locator("span").evaluate(
-                                            "e => parseFloat(getComputedStyle(e).webkitTextStrokeWidth)"), 0)
-                                    if spec.get("surface") == "translucent":
-                                        self.assertEqual(label.evaluate("e => getComputedStyle(e).backgroundColor"),
-                                                         "rgba(0, 0, 0, 0.75)")
-                                        runs = label.locator("span")
-                                        self.assertEqual(runs.nth(1).evaluate("e => getComputedStyle(e).color"),
-                                                         "rgb(255, 230, 109)")
-                                        self.assertGreater(_font_px(runs.nth(1)), _font_px(runs.nth(0)))
-                                    if spec.get("surface") == "band":
-                                        self.assertAlmostEqual(_box(page, frame)["width"],
-                                                               _box(page, caption)["width"], delta=1)
-                                    if spec.get("surface") == "white":
-                                        self.assertEqual(label.evaluate("e => getComputedStyle(e).backgroundColor"),
-                                                         "rgb(255, 255, 255)")
-                                    # CSS is static: there is no animation, transition or scripted player.
-                                    self.assertEqual(label.evaluate("e => getComputedStyle(e).animationName"), "none")
-                                    with temporary_style(label, {"transform": "translateX(100vw)"}):
-                                        broken = layout_checkpoint(page, selectors, targets=[], duration_ms=64)
-                                        self.assertFalse(evaluate_layout_checkpoint(
-                                            broken, allow_overlap=allowed)["ok"], broken)
-                                        self.assertIn("outside:" + caption, broken["failed"])
-                                    receipts.append({"theme": theme, "width": width, "case": index,
-                                                     "layout": observed, "evaluation": evaluated,
-                                                     "negative": broken})
-                        finally:
-                            page.close()
-            finally:
-                browser.close()
+        for theme in ("github-like", "modern"):
+            for width in (320, 1280):
+                page = browser.new_page(viewport={"width": width, "height": 1000})
+                try:
+                    # A deterministic light/dark frame, not the posted photo.
+                    page.route(image_url, lambda route: route.fulfill(
+                        content_type="image/svg+xml",
+                        body='<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360">'
+                             '<rect width="640" height="360" fill="white"/>'
+                             '<rect x="320" width="320" height="360" fill="black"/></svg>'))
+                    for index, spec in enumerate(cases):
+                        with self.subTest(theme=theme, width=width, index=index):
+                            source = md.code_block(toon_format.dumps({"caption": spec}), "toon")
+                            page.set_content(market.render_document(
+                                source, markdown=md, toon=toon_format, theme=theme))
+                            page.evaluate("document.fonts.ready")
+                            label = page.locator(caption)
+                            expected = spec.get("text") if "text" in spec else "".join(
+                                run["text"] for run in spec["runs"])
+                            self.assertEqual(label.text_content(), expected)
+                            self.assertEqual(page.locator("main script").count(), 0)
+                            self.assertTrue(contains_box(_box(page, frame), _box(page, caption)))
+                            selectors = [caption]
+                            allowed = []
+                            if "image" in spec:
+                                page.locator(picture).evaluate("e => e.decode()")
+                                selectors.append(picture)
+                                allowed.append((caption, picture))
+                            observed = layout_checkpoint(page, selectors, targets=[], duration_ms=64)
+                            evaluated = evaluate_layout_checkpoint(observed, allow_overlap=allowed)
+                            self.assertTrue(evaluated["ok"], evaluated)
+                            if allowed:
+                                self.assertFalse(observed["ok"], observed)
+                            if spec.get("outline") == "thick":
+                                self.assertGreater(label.locator("span").evaluate(
+                                    "e => parseFloat(getComputedStyle(e).webkitTextStrokeWidth)"), 0)
+                            if spec.get("surface") == "translucent":
+                                self.assertEqual(label.evaluate("e => getComputedStyle(e).backgroundColor"),
+                                                 "rgba(0, 0, 0, 0.75)")
+                                runs = label.locator("span")
+                                self.assertEqual(runs.nth(1).evaluate("e => getComputedStyle(e).color"),
+                                                 "rgb(255, 230, 109)")
+                                self.assertGreater(_font_px(runs.nth(1)), _font_px(runs.nth(0)))
+                            if spec.get("surface") == "band":
+                                self.assertAlmostEqual(_box(page, frame)["width"],
+                                                       _box(page, caption)["width"], delta=1)
+                            if spec.get("surface") == "white":
+                                self.assertEqual(label.evaluate("e => getComputedStyle(e).backgroundColor"),
+                                                 "rgb(255, 255, 255)")
+                            # CSS is static: there is no animation, transition or scripted player.
+                            self.assertEqual(label.evaluate("e => getComputedStyle(e).animationName"), "none")
+                            with temporary_style(label, {"transform": "translateX(100vw)"}):
+                                broken = layout_checkpoint(page, selectors, targets=[], duration_ms=64)
+                                self.assertFalse(evaluate_layout_checkpoint(
+                                    broken, allow_overlap=allowed)["ok"], broken)
+                                self.assertIn("outside:" + caption, broken["failed"])
+                            receipts.append({"theme": theme, "width": width, "case": index,
+                                             "layout": observed, "evaluation": evaluated,
+                                             "negative": broken})
+                finally:
+                    page.close()
         self.assertEqual(len(receipts), 20)
         evidence.parent.mkdir(parents=True, exist_ok=True)
         evidence.write_text(json.dumps(receipts, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -200,38 +206,35 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
         # available without a network server, custom player or GIF decoder.
         origin = "https://trajectory-gif.invalid/"
         selector = "main figure.dragowing-figure img"
-        with sync_playwright() as pw:
-            browser = pw.chromium.launch()
-            try:
-                for theme in ("github-like", "terminal"):
-                    for width in (320, 1280):
-                        page = browser.new_page(viewport={"width": width, "height": 900})
-                        try:
-                            for kind, source in sources:
-                                with self.subTest(theme=theme, width=width, kind=kind):
-                                    document = market.render_document(
-                                        source, markdown=md, dragowing=dw, toon=toon_format, theme=theme)
-                                    page.route(origin, lambda route: route.fulfill(
-                                        content_type="text/html; charset=utf-8", body=document))
-                                    try:
-                                        page.goto(origin)
-                                    finally:
-                                        page.unroute(origin)
-                                    image = page.locator(selector)
-                                    self.assertEqual(image.count(), 1)
-                                    self.assertIn(args["title"], image.get_attribute("alt"))
-                                    self.assertEqual(page.locator("main script").count(), 0)
-                                    image.evaluate("e => e.decode()")
-                                    self.assertEqual(image.evaluate("e => [e.naturalWidth,e.naturalHeight]"),
-                                                     [160, 120])
-                                    mime, encoded = image.get_attribute("src").split(",", 1)
-                                    self.assertEqual(mime, "data:image/gif;base64")
-                                    self.assertEqual(base64.b64decode(encoded, validate=True), expected)
-                                    receipt = layout_checkpoint(page, [selector], targets=[], duration_ms=100)
-                                    self.assertTrue(receipt["ok"], receipt)
-                                    # Native decoder observes exact frame durations (microseconds)
-                                    # and two known on/off-path pixels, not a wall-clock sleep.
-                                    observed = image.evaluate("""async e => {
+        for theme in ("github-like", "terminal"):
+            for width in (320, 1280):
+                page = browser.new_page(viewport={"width": width, "height": 900})
+                try:
+                    for kind, source in sources:
+                        with self.subTest(theme=theme, width=width, kind=kind):
+                            document = market.render_document(
+                                source, markdown=md, dragowing=dw, toon=toon_format, theme=theme)
+                            page.route(origin, lambda route: route.fulfill(
+                                content_type="text/html; charset=utf-8", body=document))
+                            try:
+                                page.goto(origin)
+                            finally:
+                                page.unroute(origin)
+                            image = page.locator(selector)
+                            self.assertEqual(image.count(), 1)
+                            self.assertIn(args["title"], image.get_attribute("alt"))
+                            self.assertEqual(page.locator("main script").count(), 0)
+                            image.evaluate("e => e.decode()")
+                            self.assertEqual(image.evaluate("e => [e.naturalWidth,e.naturalHeight]"),
+                                             [160, 120])
+                            mime, encoded = image.get_attribute("src").split(",", 1)
+                            self.assertEqual(mime, "data:image/gif;base64")
+                            self.assertEqual(base64.b64decode(encoded, validate=True), expected)
+                            receipt = layout_checkpoint(page, [selector], targets=[], duration_ms=100)
+                            self.assertTrue(receipt["ok"], receipt)
+                            # Native decoder observes exact frame durations (microseconds)
+                            # and two known on/off-path pixels, not a wall-clock sleep.
+                            observed = image.evaluate("""async e => {
                                       const data = Uint8Array.from(atob(e.src.split(',')[1]), c => c.charCodeAt(0));
                                       const decoder = new ImageDecoder({data, type:'image/gif'});
                                       try {
@@ -253,27 +256,25 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                         return result;
                                       } finally { decoder.close(); }
                                     }""")
-                                    self.assertEqual(observed, [
-                                        {"duration": 80000, "trail": [148, 163, 184, 255],
-                                         "off": [15, 23, 42, 255]},
-                                        {"duration": 80000, "trail": [56, 189, 248, 255],
-                                         "off": [15, 23, 42, 255]},
-                                    ])
-                                    with temporary_style(image, {"opacity": "0"}):
-                                        hidden = layout_checkpoint(page, [selector], targets=[], duration_ms=100)
-                                        self.assertFalse(hidden["ok"], hidden)
-                                        self.assertIn("invisible:" + selector, hidden["failed"])
-                                    restored = layout_checkpoint(page, [selector], targets=[], duration_ms=100)
-                                    self.assertTrue(restored["ok"], restored)
-                                    receipts.append({"kind": kind, "theme": theme, "width": width,
-                                                     "bytes": len(expected),
-                                                     "sha256": hashlib.sha256(expected).hexdigest(),
-                                                     "frames": observed, "layout": receipt,
-                                                     "negative": hidden, "restored": restored})
-                        finally:
-                            page.close()
-            finally:
-                browser.close()
+                            self.assertEqual(observed, [
+                                {"duration": 80000, "trail": [148, 163, 184, 255],
+                                 "off": [15, 23, 42, 255]},
+                                {"duration": 80000, "trail": [56, 189, 248, 255],
+                                 "off": [15, 23, 42, 255]},
+                            ])
+                            with temporary_style(image, {"opacity": "0"}):
+                                hidden = layout_checkpoint(page, [selector], targets=[], duration_ms=100)
+                                self.assertFalse(hidden["ok"], hidden)
+                                self.assertIn("invisible:" + selector, hidden["failed"])
+                            restored = layout_checkpoint(page, [selector], targets=[], duration_ms=100)
+                            self.assertTrue(restored["ok"], restored)
+                            receipts.append({"kind": kind, "theme": theme, "width": width,
+                                             "bytes": len(expected),
+                                             "sha256": hashlib.sha256(expected).hexdigest(),
+                                             "frames": observed, "layout": receipt,
+                                             "negative": hidden, "restored": restored})
+                finally:
+                    page.close()
         self.assertEqual(len(receipts), 8)
         evidence.parent.mkdir(parents=True, exist_ok=True)
         evidence.write_text(json.dumps(receipts, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -309,29 +310,26 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
         evidence = Path("build/platform/link-chain-gif-evidence.json")
         evidence.unlink(missing_ok=True)
         receipts = []
-        with sync_playwright() as pw:
-            browser = pw.chromium.launch()
-            try:
-                for theme, width, (transport, source) in (
-                    (theme, width, item) for theme in ("github-like", "terminal")
-                    for width in (320, 1280) for item in zip(("json", "toon"), sources)
-                ):
-                    with self.subTest(theme=theme, width=width, transport=transport):
-                        page = browser.new_page(viewport={"width":width, "height":900})
-                        try:
-                            document = market.render_document(source, markdown=md, dragowing=dw,
-                                                              toon=toon_format, theme=theme)
-                            page.route(origin, lambda route: route.fulfill(
-                                content_type="text/html; charset=utf-8", body=document))
-                            page.goto(origin)
-                            image = page.locator(selector)
-                            image.evaluate("e => e.decode()")
-                            self.assertEqual(image.evaluate("e => [e.naturalWidth,e.naturalHeight]"), [160,120])
-                            self.assertEqual(base64.b64decode(image.get_attribute("src").split(",",1)[1],
-                                                             validate=True), raw)
-                            receipt = layout_checkpoint(page, [selector], targets=[], duration_ms=100)
-                            self.assertTrue(receipt["ok"], receipt)
-                            observed = image.evaluate("""async (e, probes) => {
+        for theme, width, (transport, source) in (
+            (theme, width, item) for theme in ("github-like", "terminal")
+            for width in (320, 1280) for item in zip(("json", "toon"), sources)
+        ):
+            with self.subTest(theme=theme, width=width, transport=transport):
+                page = browser.new_page(viewport={"width":width, "height":900})
+                try:
+                    document = market.render_document(source, markdown=md, dragowing=dw,
+                                                      toon=toon_format, theme=theme)
+                    page.route(origin, lambda route: route.fulfill(
+                        content_type="text/html; charset=utf-8", body=document))
+                    page.goto(origin)
+                    image = page.locator(selector)
+                    image.evaluate("e => e.decode()")
+                    self.assertEqual(image.evaluate("e => [e.naturalWidth,e.naturalHeight]"), [160,120])
+                    self.assertEqual(base64.b64decode(image.get_attribute("src").split(",",1)[1],
+                                                     validate=True), raw)
+                    receipt = layout_checkpoint(page, [selector], targets=[], duration_ms=100)
+                    self.assertTrue(receipt["ok"], receipt)
+                    observed = image.evaluate("""async (e, probes) => {
                               const data = Uint8Array.from(atob(e.src.split(',')[1]), c => c.charCodeAt(0));
                               const decoder = new ImageDecoder({data, type:'image/gif'});
                               try {
@@ -351,34 +349,32 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                 return out;
                               } finally { decoder.close(); }
                             }""", probes)
-                            self.assertEqual(observed, [
-                                {"duration":110000, "pixels":[[255,255,255,255],
-                                    *([[56,189,248,255]]*(len(frame["nodes"])-1))]} for frame in frames])
-                            self.assertEqual(sum(f["duration"] for f in observed), 660000)
-                            read = page.locator("main .dw-read")
-                            page.locator("main details summary").click()
-                            self.assertEqual(read.locator("li b").all_text_contents(),
-                                             [f"step {f['step']} · {i*110} ms" for i,f in enumerate(frames)])
-                            self.assertEqual(read.locator("li span").all_text_contents(),
-                                             [f"#{n}　{x}, {y}" for f in frames
-                                              for n,(x,y) in enumerate(f["nodes"])])
-                            caption = page.locator("main figcaption").inner_text()
-                            self.assertIn("横 & 奥 (cm)", caption)
-                            self.assertIn("高さ (cm)", caption)
-                            scroll = horizontal_scroll_checkpoint(read, require_scroll=True)
-                            self.assertTrue(scroll["ok"], scroll)
-                            with temporary_style(read, {"opacity":"0"}):
-                                hidden = horizontal_scroll_checkpoint(read, require_scroll=True)
-                                self.assertFalse(hidden["ok"], hidden)
-                                self.assertIn("invisible", hidden["failed"])
-                            self.assertTrue(horizontal_scroll_checkpoint(read, require_scroll=True)["ok"])
-                            receipts.append({"transport":transport, "theme":theme, "width":width,
-                                             "sha256":hashlib.sha256(raw).hexdigest(), "frames":observed,
-                                             "layout":receipt, "scroll":scroll, "negative":hidden})
-                        finally:
-                            page.close()
-            finally:
-                browser.close()
+                    self.assertEqual(observed, [
+                        {"duration":110000, "pixels":[[255,255,255,255],
+                            *([[56,189,248,255]]*(len(frame["nodes"])-1))]} for frame in frames])
+                    self.assertEqual(sum(f["duration"] for f in observed), 660000)
+                    read = page.locator("main .dw-read")
+                    page.locator("main details summary").click()
+                    self.assertEqual(read.locator("li b").all_text_contents(),
+                                     [f"step {f['step']} · {i*110} ms" for i,f in enumerate(frames)])
+                    self.assertEqual(read.locator("li span").all_text_contents(),
+                                     [f"#{n}　{x}, {y}" for f in frames
+                                      for n,(x,y) in enumerate(f["nodes"])])
+                    caption = page.locator("main figcaption").inner_text()
+                    self.assertIn("横 & 奥 (cm)", caption)
+                    self.assertIn("高さ (cm)", caption)
+                    scroll = horizontal_scroll_checkpoint(read, require_scroll=True)
+                    self.assertTrue(scroll["ok"], scroll)
+                    with temporary_style(read, {"opacity":"0"}):
+                        hidden = horizontal_scroll_checkpoint(read, require_scroll=True)
+                        self.assertFalse(hidden["ok"], hidden)
+                        self.assertIn("invisible", hidden["failed"])
+                    self.assertTrue(horizontal_scroll_checkpoint(read, require_scroll=True)["ok"])
+                    receipts.append({"transport":transport, "theme":theme, "width":width,
+                                     "sha256":hashlib.sha256(raw).hexdigest(), "frames":observed,
+                                     "layout":receipt, "scroll":scroll, "negative":hidden})
+                finally:
+                    page.close()
         self.assertEqual(len(receipts), 8)
         evidence.parent.mkdir(parents=True, exist_ok=True)
         evidence.write_text(json.dumps(receipts, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -393,116 +389,111 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                    orientation="h", value_suffix=" 秒")
         stats = md.code_block(json.dumps([{"type": "stats", "items": [
             ["観測時間差", "−47 秒"], ["観測短縮率", "11.3%"]]}], ensure_ascii=False), "pswb-blocks")
-        with sync_playwright() as pw:
-            browser = pw.chromium.launch()
-            try:
-                for theme in ("github-like", "terminal"):
-                    document = market.render_document("固定表示例（新規実測ではない）",
-                        markdown=md, dragowing=dw, theme=theme,
-                        cards=[("Python 3.15・JUnit", chart + "\n\n" + stats)])
-                    for width in (320, 1280):
-                        with self.subTest(theme=theme, width=width):
-                            page = browser.new_page(viewport={"width": width, "height": 900})
-                            try:
-                                page.set_content(document)
-                                page.evaluate("document.fonts.ready")
-                                card = "main > .ui-grid > article.ui-card"
-                                figure = page.locator(card + " figure.dragowing-figure")
-                                self.assertEqual(figure.count(), 1)
-                                image = figure.locator("img")
-                                self.assertTrue(image.evaluate("e => e.complete && e.naturalWidth > 0"))
-                                self.assertEqual(page.locator(card + " .ui-stat-value").all_text_contents(),
-                                                 ["−47 秒", "11.3%"])
-                                figure_selector = card + " figure.dragowing-figure"
-                                values = [card + f" .ui-stats > .ui-stat:nth-child({i}) .ui-stat-value"
-                                          for i in (1, 2)]
-                                # The figure is an intentional local scrollport at 320px.
-                                # A timed layout checkpoint rejects its scroll extent as clipped;
-                                # use BTK's scrollport contract instead, without waiving failures.
-                                selectors = [card + " h2", *values]
+        for theme in ("github-like", "terminal"):
+            document = market.render_document("固定表示例（新規実測ではない）",
+                markdown=md, dragowing=dw, theme=theme,
+                cards=[("Python 3.15・JUnit", chart + "\n\n" + stats)])
+            for width in (320, 1280):
+                with self.subTest(theme=theme, width=width):
+                    page = browser.new_page(viewport={"width": width, "height": 900})
+                    try:
+                        page.set_content(document)
+                        page.evaluate("document.fonts.ready")
+                        card = "main > .ui-grid > article.ui-card"
+                        figure = page.locator(card + " figure.dragowing-figure")
+                        self.assertEqual(figure.count(), 1)
+                        image = figure.locator("img")
+                        self.assertTrue(image.evaluate("e => e.complete && e.naturalWidth > 0"))
+                        self.assertEqual(page.locator(card + " .ui-stat-value").all_text_contents(),
+                                         ["−47 秒", "11.3%"])
+                        figure_selector = card + " figure.dragowing-figure"
+                        values = [card + f" .ui-stats > .ui-stat:nth-child({i}) .ui-stat-value"
+                                  for i in (1, 2)]
+                        # The figure is an intentional local scrollport at 320px.
+                        # A timed layout checkpoint rejects its scroll extent as clipped;
+                        # use BTK's scrollport contract instead, without waiving failures.
+                        selectors = [card + " h2", *values]
 
-                                def observe_text():
-                                    return layout_checkpoint(page, selectors, targets=[], duration_ms=100)
+                        def observe_text():
+                            return layout_checkpoint(page, selectors, targets=[], duration_ms=100)
 
-                                def observe_chart():
-                                    return horizontal_scroll_checkpoint(figure, require_scroll=width == 320)
+                        def observe_chart():
+                            return horizontal_scroll_checkpoint(figure, require_scroll=width == 320)
 
-                                receipt = observe_text()
-                                self.assertTrue(receipt["ok"], receipt)
-                                self.assertTrue(contains_box(_box(page, card), figure.bounding_box()))
-                                self.assertTrue(contains_box(
-                                    {"x": 0, "y": 0, "width": width, "height": 900},
-                                    figure.bounding_box()))
-                                scroll = observe_chart()
-                                self.assertTrue(scroll["ok"], scroll)
-                                self.assertTrue(scroll["restored"], scroll)
-                                # A loaded image can be invisible; inspect the actual
-                                # scrollport with the same BTK ancestor-aware check.
-                                with temporary_style(figure, {"opacity": "0"}):
-                                    self.assertTrue(image.evaluate("e => e.complete && e.naturalWidth > 0"))
-                                    broken = observe_chart()
-                                    self.assertFalse(broken["ok"], broken)
-                                    self.assertIn("invisible", broken["failed"])
-                                restored = observe_chart()
-                                self.assertTrue(restored["ok"], restored)
-                                # The scrollport can remain healthy while only its image
-                                # disappears. Observe that target independently. At 320px,
-                                # a wide image may legitimately be outside horizontally;
-                                # this is a visibility proposition, not a full layout pass.
-                                image_selector = figure_selector + " img"
+                        receipt = observe_text()
+                        self.assertTrue(receipt["ok"], receipt)
+                        self.assertTrue(contains_box(_box(page, card), figure.bounding_box()))
+                        self.assertTrue(contains_box(
+                            {"x": 0, "y": 0, "width": width, "height": 900},
+                            figure.bounding_box()))
+                        scroll = observe_chart()
+                        self.assertTrue(scroll["ok"], scroll)
+                        self.assertTrue(scroll["restored"], scroll)
+                        # A loaded image can be invisible; inspect the actual
+                        # scrollport with the same BTK ancestor-aware check.
+                        with temporary_style(figure, {"opacity": "0"}):
+                            self.assertTrue(image.evaluate("e => e.complete && e.naturalWidth > 0"))
+                            broken = observe_chart()
+                            self.assertFalse(broken["ok"], broken)
+                            self.assertIn("invisible", broken["failed"])
+                        restored = observe_chart()
+                        self.assertTrue(restored["ok"], restored)
+                        # The scrollport can remain healthy while only its image
+                        # disappears. Observe that target independently. At 320px,
+                        # a wide image may legitimately be outside horizontally;
+                        # this is a visibility proposition, not a full layout pass.
+                        image_selector = figure_selector + " img"
 
-                                def observe_image():
-                                    state = layout_checkpoint(page, [image_selector],
-                                                              targets=[], duration_ms=100)
-                                    self.assertTrue(state["complete"], state)
-                                    self.assertGreater(state["frames"], 0)
-                                    self.assertEqual(state["selectors"], [image_selector])
-                                    self.assertEqual(state["unmatched"], [])
-                                    self.assertEqual(len(state["final_boxes"]), 1)
-                                    return state
+                        def observe_image():
+                            state = layout_checkpoint(page, [image_selector],
+                                                      targets=[], duration_ms=100)
+                            self.assertTrue(state["complete"], state)
+                            self.assertGreater(state["frames"], 0)
+                            self.assertEqual(state["selectors"], [image_selector])
+                            self.assertEqual(state["unmatched"], [])
+                            self.assertEqual(len(state["final_boxes"]), 1)
+                            return state
 
-                                def assert_image_visible(state):
-                                    self.assertNotIn("invisible:" + image_selector, state["failed"])
-                                    if width == 1280:
-                                        self.assertTrue(state["ok"], state)
-                                    else:
-                                        self.assertFalse(set(state["failed"]) -
-                                                         {"outside:" + image_selector}, state)
-                                        # Only horizontal displacement is legitimate here.
-                                        for box in (state["boxes"] + state["final_boxes"]):
-                                            self.assertTrue(contains_box(
-                                                {"x": box["x"], "width": box["width"],
-                                                 "y": 0, "height": 900}, box), state)
+                        def assert_image_visible(state):
+                            self.assertNotIn("invisible:" + image_selector, state["failed"])
+                            if width == 1280:
+                                self.assertTrue(state["ok"], state)
+                            else:
+                                self.assertFalse(set(state["failed"]) -
+                                                 {"outside:" + image_selector}, state)
+                                # Only horizontal displacement is legitimate here.
+                                for box in (state["boxes"] + state["final_boxes"]):
+                                    self.assertTrue(contains_box(
+                                        {"x": box["x"], "width": box["width"],
+                                         "y": 0, "height": 900}, box), state)
 
-                                assert_image_visible(observe_image())
-                                with temporary_style(image, {"opacity": "0"}):
-                                    self.assertTrue(image.evaluate("e => e.complete && e.naturalWidth > 0"))
-                                    healthy_scrollport = observe_chart()
-                                    self.assertTrue(healthy_scrollport["ok"], healthy_scrollport)
-                                    hidden_image = observe_image()
-                                    self.assertFalse(hidden_image["ok"], hidden_image)
-                                    self.assertIn("invisible:" + image_selector, hidden_image["failed"])
-                                assert_image_visible(observe_image())
-                                if width == 320:
-                                    with temporary_style(figure, {"overflow-x": "hidden"}):
-                                        broken = observe_chart()
-                                        self.assertFalse(broken["ok"], broken)
-                                        self.assertIn("not_local_scroller", broken["failed"])
-                                    restored = observe_chart()
-                                    self.assertTrue(restored["ok"], restored)
-                                with temporary_style(page.locator(card + " .ui-stats"), {"opacity": "0"}):
-                                    self.assertEqual(page.locator(card + " .ui-stat-value").all_text_contents(),
-                                                     ["−47 秒", "11.3%"])
-                                    broken = observe_text()
-                                    self.assertFalse(broken["ok"], broken)
-                                    for selector in values:
-                                        self.assertIn("invisible:" + selector, broken["failed"])
-                                restored = observe_text()
-                                self.assertTrue(restored["ok"], restored)
-                            finally:
-                                page.close()
-            finally:
-                browser.close()
+                        assert_image_visible(observe_image())
+                        with temporary_style(image, {"opacity": "0"}):
+                            self.assertTrue(image.evaluate("e => e.complete && e.naturalWidth > 0"))
+                            healthy_scrollport = observe_chart()
+                            self.assertTrue(healthy_scrollport["ok"], healthy_scrollport)
+                            hidden_image = observe_image()
+                            self.assertFalse(hidden_image["ok"], hidden_image)
+                            self.assertIn("invisible:" + image_selector, hidden_image["failed"])
+                        assert_image_visible(observe_image())
+                        if width == 320:
+                            with temporary_style(figure, {"overflow-x": "hidden"}):
+                                broken = observe_chart()
+                                self.assertFalse(broken["ok"], broken)
+                                self.assertIn("not_local_scroller", broken["failed"])
+                            restored = observe_chart()
+                            self.assertTrue(restored["ok"], restored)
+                        with temporary_style(page.locator(card + " .ui-stats"), {"opacity": "0"}):
+                            self.assertEqual(page.locator(card + " .ui-stat-value").all_text_contents(),
+                                             ["−47 秒", "11.3%"])
+                            broken = observe_text()
+                            self.assertFalse(broken["ok"], broken)
+                            for selector in values:
+                                self.assertIn("invisible:" + selector, broken["failed"])
+                        restored = observe_text()
+                        self.assertTrue(restored["ok"], restored)
+                    finally:
+                        page.close()
 
     def test_native_grid_svg_label_geometry_and_mutations(self):
         """Observe the actual staged ascii_artist Markdown projection, not handcrafted SVG."""
@@ -520,202 +511,197 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                      for i in range(len(labels))]
         thresholds = {"minimum_css_px": 12, "minimum_contrast": 4.5}
         cases = []
-        with sync_playwright() as pw:
-            browser = pw.chromium.launch()
-            try:
-                for theme in ("github-like", "terminal"):
-                    for width in (320, 1280):
-                        with self.subTest(theme=theme, width=width):
-                            page = browser.new_page(viewport={"width": width, "height": 900})
-                            try:
-                                page.set_content(market.render_document(source, markdown=md,
-                                                                         ascii_artist=aa, theme=theme))
-                                page.evaluate("document.fonts.ready")
-                                scroll = page.locator("main [data-grid-scroll]")
-                                svg = scroll.locator("svg")
-                                text = svg.locator("text[data-grid-column-label]")
-                                self.assertEqual(scroll.count(), 1)
-                                self.assertEqual(text.count(), len(labels))
-                                self.assertEqual(page.locator("body").get_attribute("data-ui-theme"), theme)
-                                def read():
-                                    return observe_svg_text(text, background_selector="body", **thresholds)
+        for theme in ("github-like", "terminal"):
+            for width in (320, 1280):
+                with self.subTest(theme=theme, width=width):
+                    page = browser.new_page(viewport={"width": width, "height": 900})
+                    try:
+                        page.set_content(market.render_document(source, markdown=md,
+                                                                 ascii_artist=aa, theme=theme))
+                        page.evaluate("document.fonts.ready")
+                        scroll = page.locator("main [data-grid-scroll]")
+                        svg = scroll.locator("svg")
+                        text = svg.locator("text[data-grid-column-label]")
+                        self.assertEqual(scroll.count(), 1)
+                        self.assertEqual(text.count(), len(labels))
+                        self.assertEqual(page.locator("body").get_attribute("data-ui-theme"), theme)
+                        def read():
+                            return observe_svg_text(text, background_selector="body", **thresholds)
 
-                                baseline = read()
-                                self.assertEqual(baseline["status"], "pass", baseline)
-                                self.assertEqual([row["label"] for row in baseline["items"]], labels)
-                                svg_box = svg.bounding_box()
-                                self.assertTrue(all(contains_box(svg_box, row["box"])
-                                                    for row in baseline["items"]), baseline)
-                                # A different threshold uses the same receipt, not another observation.
-                                for row in baseline["items"]:
-                                    self.assertEqual(evaluate_svg_text(row, **thresholds)["status"], "pass")
-                                    strict = evaluate_svg_text(row, minimum_css_px=30, minimum_contrast=4.5)
-                                    self.assertEqual(strict["status"], "fail", strict)
-                                first, last = text.first, text.last
-                                # One canonical scroll observation covers every label and
-                                # restores the original offset without scrolling page ancestors.
-                                # The same policy handles a fitting desktop and a narrow scroller.
-                                def observe_layout():
-                                    receipt = layout_checkpoint(page, selectors, duration_ms=100, targets=[])
-                                    reach = horizontal_scroll_checkpoint(
-                                        scroll, require_scroll=width == 320, selectors=selectors)
-                                    within = {"svg": svg.bounding_box()}
-                                    verdict = evaluate_layout_checkpoint(
-                                        receipt, within=within, local_scroll=reach)
-                                    return receipt, reach, verdict, within
+                        baseline = read()
+                        self.assertEqual(baseline["status"], "pass", baseline)
+                        self.assertEqual([row["label"] for row in baseline["items"]], labels)
+                        svg_box = svg.bounding_box()
+                        self.assertTrue(all(contains_box(svg_box, row["box"])
+                                            for row in baseline["items"]), baseline)
+                        # A different threshold uses the same receipt, not another observation.
+                        for row in baseline["items"]:
+                            self.assertEqual(evaluate_svg_text(row, **thresholds)["status"], "pass")
+                            strict = evaluate_svg_text(row, minimum_css_px=30, minimum_contrast=4.5)
+                            self.assertEqual(strict["status"], "fail", strict)
+                        first, last = text.first, text.last
+                        # One canonical scroll observation covers every label and
+                        # restores the original offset without scrolling page ancestors.
+                        # The same policy handles a fitting desktop and a narrow scroller.
+                        def observe_layout():
+                            receipt = layout_checkpoint(page, selectors, duration_ms=100, targets=[])
+                            reach = horizontal_scroll_checkpoint(
+                                scroll, require_scroll=width == 320, selectors=selectors)
+                            within = {"svg": svg.bounding_box()}
+                            verdict = evaluate_layout_checkpoint(
+                                receipt, within=within, local_scroll=reach)
+                            return receipt, reach, verdict, within
 
-                                layout, state, layout_verdict, within = observe_layout()
-                                self.assertTrue(state["ok"], state)
-                                self.assertEqual(state["moved"], width == 320, state)
-                                self.assertTrue(layout_verdict["ok"], layout_verdict)
-                                self.assertEqual(layout["selectors"], selectors)
-                                self.assertEqual([row["selector"] for row in state["targets"]], selectors)
-                                if width == 320:
-                                    self.assertIn("outside:" + selectors[-1], layout_verdict["accepted"])
-                                # Mutate only a detached copy of the real scroll receipt.
-                                # Both policies must reject inconsistent evidence without observing again.
-                                snapshot = json.dumps([layout, state], sort_keys=True)
-                                wrapper = state["targets"][0]["wrapper"]
-                                bounds = {**state["bounds"], "right": wrapper["x"] + wrapper["width"] - 1}
-                                self.assertLess(bounds["left"], bounds["right"])
+                        layout, state, layout_verdict, within = observe_layout()
+                        self.assertTrue(state["ok"], state)
+                        self.assertEqual(state["moved"], width == 320, state)
+                        self.assertTrue(layout_verdict["ok"], layout_verdict)
+                        self.assertEqual(layout["selectors"], selectors)
+                        self.assertEqual([row["selector"] for row in state["targets"]], selectors)
+                        if width == 320:
+                            self.assertIn("outside:" + selectors[-1], layout_verdict["accepted"])
+                        # Mutate only a detached copy of the real scroll receipt.
+                        # Both policies must reject inconsistent evidence without observing again.
+                        snapshot = json.dumps([layout, state], sort_keys=True)
+                        wrapper = state["targets"][0]["wrapper"]
+                        bounds = {**state["bounds"], "right": wrapper["x"] + wrapper["width"] - 1}
+                        self.assertLess(bounds["left"], bounds["right"])
+                        for policy in (False, True):
+                            self.assertTrue(evaluate_layout_checkpoint(
+                                layout, allow_overlap=policy, within=within, local_scroll=state)["ok"])
+                            with self.assertRaisesRegex(ValueError, "inconsistent successful local scroll receipt"):
+                                evaluate_layout_checkpoint(
+                                    layout, allow_overlap=policy, within=within,
+                                    local_scroll={**state, "bounds": bounds})
+                        same_frame_mutations = []
+                        if width == 320:
+                            # Keep the accepted target and all other receipts intact.
+                            event = next(e for e in layout["events"]
+                                         if e["reason"] == "outside:" + selectors[-1])
+                            self.assertEqual([box["selector"] for box in event["boxes"]], selectors)
+                            for name, boxes in (
+                                ("missing_unrelated", event["boxes"][1:]),
+                                ("reordered", list(reversed(event["boxes"]))),
+                            ):
+                                altered = {**layout, "events": [
+                                    {**e, "boxes": boxes} if e is event else e
+                                    for e in layout["events"]]}
                                 for policy in (False, True):
-                                    self.assertTrue(evaluate_layout_checkpoint(
-                                        layout, allow_overlap=policy, within=within, local_scroll=state)["ok"])
-                                    with self.assertRaisesRegex(ValueError, "inconsistent successful local scroll receipt"):
-                                        evaluate_layout_checkpoint(
-                                            layout, allow_overlap=policy, within=within,
-                                            local_scroll={**state, "bounds": bounds})
-                                same_frame_mutations = []
-                                if width == 320:
-                                    # Keep the accepted target and all other receipts intact.
-                                    event = next(e for e in layout["events"]
-                                                 if e["reason"] == "outside:" + selectors[-1])
-                                    self.assertEqual([box["selector"] for box in event["boxes"]], selectors)
-                                    for name, boxes in (
-                                        ("missing_unrelated", event["boxes"][1:]),
-                                        ("reordered", list(reversed(event["boxes"]))),
+                                    with self.assertRaisesRegex(
+                                        ValueError, "complete finite positive boxes in every event"
                                     ):
-                                        altered = {**layout, "events": [
-                                            {**e, "boxes": boxes} if e is event else e
-                                            for e in layout["events"]]}
-                                        for policy in (False, True):
-                                            with self.assertRaisesRegex(
-                                                ValueError, "complete finite positive boxes in every event"
-                                            ):
-                                                evaluate_layout_checkpoint(
-                                                    altered, allow_overlap=policy, within=within,
-                                                    local_scroll=state)
-                                            same_frame_mutations.append({"mutation": name, "allow_overlap": policy})
-                                    self.assertEqual(len(same_frame_mutations), 4)
-                                auxiliary_mutations = []
-                                if width == 320:
-                                    # Reuse the native outside event and keep the original receipt.
-                                    for field in ("occlusions", "shifts", "unmatched"):
-                                        self.assertIn(field, layout)
-                                        self.assertIn(field, event)
-                                        without_global = {k: v for k, v in layout.items() if k != field}
-                                        without_event = {**layout, "events": [
-                                            {k: v for k, v in e.items() if k != field} if e is event else e
-                                            for e in layout["events"]]}
-                                        for policy in (False, True):
-                                            for scope, altered in (("global", without_global),
-                                                                   ("event", without_event)):
-                                                with self.assertRaisesRegex(
-                                                    ValueError, f"inconsistent layout checkpoint {field} evidence"
-                                                ):
-                                                    evaluate_layout_checkpoint(
-                                                        altered, allow_overlap=policy, within=within,
-                                                        local_scroll=state)
-                                                auxiliary_mutations.append(
-                                                    {"field": field, "scope": scope, "allow_overlap": policy})
-                                    self.assertEqual(len(auxiliary_mutations), 12)
-                                combined_auxiliary_removal = []
-                                if width == 320:
-                                    fields = ("occlusions", "shifts", "unmatched")
-                                    # Remove the same nonempty subset from both views.
-                                    # The native receipt must still reject missing projections.
-                                    for size in range(1, len(fields) + 1):
-                                        for removed in combinations(fields, size):
-                                            altered = {k: v for k, v in layout.items() if k not in removed}
-                                            altered["events"] = [
-                                                {k: v for k, v in e.items() if k not in removed}
-                                                for e in layout["events"]]
-                                            for policy in (False, True):
-                                                with self.assertRaisesRegex(
-                                                    ValueError, f"inconsistent layout checkpoint {removed[0]} evidence"
-                                                ):
-                                                    evaluate_layout_checkpoint(
-                                                        altered, allow_overlap=policy, within=within,
-                                                        local_scroll=state)
-                                                combined_auxiliary_removal.append(
-                                                    {"fields": removed, "allow_overlap": policy})
-                                    self.assertEqual(len(combined_auxiliary_removal), 14)
-                                self.assertEqual(json.dumps([layout, state], sort_keys=True), snapshot)
-                                hidden_scroll = None
-                                if width == 320:
-                                    with temporary_style(scroll, {"overflow-x": "hidden"}):
-                                        hidden_scroll = horizontal_scroll_checkpoint(
-                                            scroll, require_scroll=True, selectors=selectors)
-                                        self.assertFalse(hidden_scroll["ok"], hidden_scroll)
-                                        self.assertIn("not_local_scroller", hidden_scroll["failed"])
-                                with temporary_style(first, {"font-size": ".1px"}):
-                                    tiny = read()
-                                    self.assertEqual(tiny["status"], "fail", tiny)
-                                    self.assertIn("font_css_px", tiny["items"][0]["failed"])
-                                # Inject an overlap at the far end: the previous mobile
-                                # first-pair-only observation could not detect this defect.
-                                # Preserve label text and restore exact geometry afterwards.
-                                penultimate = text.nth(len(labels) - 2)
-                                attrs = {key: penultimate.get_attribute(key) for key in ("x", "y", "transform")}
-                                saved = {key: last.get_attribute(key) for key in attrs}
-                                def geometry(values):
-                                    last.evaluate("""(e, attrs) => {
+                                        evaluate_layout_checkpoint(
+                                            altered, allow_overlap=policy, within=within,
+                                            local_scroll=state)
+                                    same_frame_mutations.append({"mutation": name, "allow_overlap": policy})
+                            self.assertEqual(len(same_frame_mutations), 4)
+                        auxiliary_mutations = []
+                        if width == 320:
+                            # Reuse the native outside event and keep the original receipt.
+                            for field in ("occlusions", "shifts", "unmatched"):
+                                self.assertIn(field, layout)
+                                self.assertIn(field, event)
+                                without_global = {k: v for k, v in layout.items() if k != field}
+                                without_event = {**layout, "events": [
+                                    {k: v for k, v in e.items() if k != field} if e is event else e
+                                    for e in layout["events"]]}
+                                for policy in (False, True):
+                                    for scope, altered in (("global", without_global),
+                                                           ("event", without_event)):
+                                        with self.assertRaisesRegex(
+                                            ValueError, f"inconsistent layout checkpoint {field} evidence"
+                                        ):
+                                            evaluate_layout_checkpoint(
+                                                altered, allow_overlap=policy, within=within,
+                                                local_scroll=state)
+                                        auxiliary_mutations.append(
+                                            {"field": field, "scope": scope, "allow_overlap": policy})
+                            self.assertEqual(len(auxiliary_mutations), 12)
+                        combined_auxiliary_removal = []
+                        if width == 320:
+                            fields = ("occlusions", "shifts", "unmatched")
+                            # Remove the same nonempty subset from both views.
+                            # The native receipt must still reject missing projections.
+                            for size in range(1, len(fields) + 1):
+                                for removed in combinations(fields, size):
+                                    altered = {k: v for k, v in layout.items() if k not in removed}
+                                    altered["events"] = [
+                                        {k: v for k, v in e.items() if k not in removed}
+                                        for e in layout["events"]]
+                                    for policy in (False, True):
+                                        with self.assertRaisesRegex(
+                                            ValueError, f"inconsistent layout checkpoint {removed[0]} evidence"
+                                        ):
+                                            evaluate_layout_checkpoint(
+                                                altered, allow_overlap=policy, within=within,
+                                                local_scroll=state)
+                                        combined_auxiliary_removal.append(
+                                            {"fields": removed, "allow_overlap": policy})
+                            self.assertEqual(len(combined_auxiliary_removal), 14)
+                        self.assertEqual(json.dumps([layout, state], sort_keys=True), snapshot)
+                        hidden_scroll = None
+                        if width == 320:
+                            with temporary_style(scroll, {"overflow-x": "hidden"}):
+                                hidden_scroll = horizontal_scroll_checkpoint(
+                                    scroll, require_scroll=True, selectors=selectors)
+                                self.assertFalse(hidden_scroll["ok"], hidden_scroll)
+                                self.assertIn("not_local_scroller", hidden_scroll["failed"])
+                        with temporary_style(first, {"font-size": ".1px"}):
+                            tiny = read()
+                            self.assertEqual(tiny["status"], "fail", tiny)
+                            self.assertIn("font_css_px", tiny["items"][0]["failed"])
+                        # Inject an overlap at the far end: the previous mobile
+                        # first-pair-only observation could not detect this defect.
+                        # Preserve label text and restore exact geometry afterwards.
+                        penultimate = text.nth(len(labels) - 2)
+                        attrs = {key: penultimate.get_attribute(key) for key in ("x", "y", "transform")}
+                        saved = {key: last.get_attribute(key) for key in attrs}
+                        def geometry(values):
+                            last.evaluate("""(e, attrs) => {
                                         for (const [key, value] of Object.entries(attrs))
                                             if (value === null) e.removeAttribute(key);
                                             else e.setAttribute(key, value);
                                     }""", values)
-                                try:
-                                    geometry(attrs)
-                                    overlap = layout_checkpoint(page, selectors,
-                                                                duration_ms=100, targets=[])
-                                    verdict = evaluate_layout_checkpoint(overlap)
-                                    self.assertTrue(verdict["complete"], overlap)
-                                    self.assertFalse(verdict["ok"], overlap)
-                                    self.assertIn("overlap:" + ":".join(selectors[-2:]),
-                                                  verdict["failed"], overlap)
-                                    self.assertIn(selectors[-2:],
-                                                  [w["selectors"] for w in overlap["overlaps"]], overlap)
-                                finally:
-                                    geometry(saved)
-                                with temporary_style(scroll, {"max-height": "1px", "overflow-y": "hidden"}):
-                                    clipped = horizontal_scroll_checkpoint(
-                                        scroll, selectors=selectors)
-                                    self.assertFalse(clipped["ok"], clipped)
-                                    self.assertIn("outside_local:" + selectors[0], clipped["failed"])
-                                    self.assertIn("vertical_clipping", clipped["failed"])
-                                    self.assertGreater(clipped["vertical_extent"], clipped["height"])
-                                restored = read()
-                                self.assertEqual(restored["status"], "pass", restored)
-                                self.assertEqual([row["label"] for row in restored["items"]], labels)
-                                restored_layout, restored_scroll, restored_verdict, _ = observe_layout()
-                                self.assertTrue(restored_verdict["ok"], restored_verdict)
-                                self.assertEqual(restored_scroll["offset"], state["offset"])
-                                cases.append({"theme": theme, "width": width, "scroll": state,
-                                              "baseline": baseline, "tiny": tiny, "layout": layout,
-                                              "layout_verdict": layout_verdict,
-                                              "invalid_scroll_bounds": {"bounds": bounds, "rejected_policies": [False, True]},
-                                              "same_frame_mutations": same_frame_mutations,
-                                              "auxiliary_mutations": auxiliary_mutations,
-                                              "combined_auxiliary_removal": combined_auxiliary_removal,
-                                              "overlap": overlap, "clipped": clipped,
-                                              "hidden_scroll": hidden_scroll, "restored": restored,
-                                              "restored_layout": restored_layout,
-                                              "restored_scroll": restored_scroll,
-                                              "restored_verdict": restored_verdict})
-                            finally:
-                                page.close()
-            finally:
-                browser.close()
+                        try:
+                            geometry(attrs)
+                            overlap = layout_checkpoint(page, selectors,
+                                                        duration_ms=100, targets=[])
+                            verdict = evaluate_layout_checkpoint(overlap)
+                            self.assertTrue(verdict["complete"], overlap)
+                            self.assertFalse(verdict["ok"], overlap)
+                            self.assertIn("overlap:" + ":".join(selectors[-2:]),
+                                          verdict["failed"], overlap)
+                            self.assertIn(selectors[-2:],
+                                          [w["selectors"] for w in overlap["overlaps"]], overlap)
+                        finally:
+                            geometry(saved)
+                        with temporary_style(scroll, {"max-height": "1px", "overflow-y": "hidden"}):
+                            clipped = horizontal_scroll_checkpoint(
+                                scroll, selectors=selectors)
+                            self.assertFalse(clipped["ok"], clipped)
+                            self.assertIn("outside_local:" + selectors[0], clipped["failed"])
+                            self.assertIn("vertical_clipping", clipped["failed"])
+                            self.assertGreater(clipped["vertical_extent"], clipped["height"])
+                        restored = read()
+                        self.assertEqual(restored["status"], "pass", restored)
+                        self.assertEqual([row["label"] for row in restored["items"]], labels)
+                        restored_layout, restored_scroll, restored_verdict, _ = observe_layout()
+                        self.assertTrue(restored_verdict["ok"], restored_verdict)
+                        self.assertEqual(restored_scroll["offset"], state["offset"])
+                        cases.append({"theme": theme, "width": width, "scroll": state,
+                                      "baseline": baseline, "tiny": tiny, "layout": layout,
+                                      "layout_verdict": layout_verdict,
+                                      "invalid_scroll_bounds": {"bounds": bounds, "rejected_policies": [False, True]},
+                                      "same_frame_mutations": same_frame_mutations,
+                                      "auxiliary_mutations": auxiliary_mutations,
+                                      "combined_auxiliary_removal": combined_auxiliary_removal,
+                                      "overlap": overlap, "clipped": clipped,
+                                      "hidden_scroll": hidden_scroll, "restored": restored,
+                                      "restored_layout": restored_layout,
+                                      "restored_scroll": restored_scroll,
+                                      "restored_verdict": restored_verdict})
+                    finally:
+                        page.close()
         self.assertEqual(len(cases), 4)
         evidence.write_text(json.dumps(cases, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
@@ -749,194 +735,189 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
         sub = ["main msub > :nth-child(1)", "main msub > :nth-child(2)"]
         cells = [f"main mtr:nth-child({r}) > mtd:nth-child({c})"
                  for r in (1, 2) for c in (1, 2)]
-        with sync_playwright() as pw:
-            browser = pw.chromium.launch()
-            try:
-                for theme in ("github-like", "terminal"):
-                    sizes = {}
-                    for width in (320, 1280):
-                        with self.subTest(theme=theme, width=width):
-                            page = browser.new_page(viewport={"width": width, "height": 900})
-                            try:
-                                document = market.render_document(source, markdown=md,
-                                                                  toon=toon_format, theme=theme)
-                                self.assertEqual(document, market.render_document(
-                                    native_source, markdown=md, theme=theme))
-                                page.set_content(document)
-                                page.evaluate("document.fonts.ready")
-                                blocks = page.locator("main .ui-math-scroll")
-                                self.assertEqual(blocks.count(), 4)
-                                self.assertEqual(page.locator("main math").evaluate_all(
-                                    "(nodes) => nodes.map(n => n.namespaceURI)"),
-                                    ["http://www.w3.org/1998/Math/MathML"] * 4)
-                                self.assertEqual([page.locator(s).text_content() for s in cells],
-                                                 ["1", "2", "3", "4"])
-                                # Only leaf/cell boxes: expected parent-child containment is
-                                # not mistaken for an overlap. Geometry, not six-point hits.
-                                receipt = layout_checkpoint(page, frac + sub + cells,
-                                                            duration_ms=100, targets=[])
-                                self.assertTrue(receipt["ok"], receipt)
-                                a, b = (_box(page, s) for s in frac)
-                                self.assertLess(a["y"] + a["height"], b["y"])
-                                a, b = (_box(page, s) for s in sub)
-                                self.assertGreaterEqual(b["x"], a["x"] + a["width"] - .5)
-                                self.assertGreater(b["y"], a["y"])
-                                boxes = [_box(page, s) for s in cells]
-                                for i, j in ((0, 1), (2, 3)):
-                                    self.assertGreaterEqual(boxes[j]["x"], boxes[i]["x"] + boxes[i]["width"] - .5)
-                                    self.assertAlmostEqual(boxes[i]["y"], boxes[j]["y"], delta=.5)
-                                for i, j in ((0, 2), (1, 3)):
-                                    self.assertGreaterEqual(boxes[j]["y"], boxes[i]["y"] + boxes[i]["height"] - .5)
-                                    self.assertAlmostEqual(boxes[i]["x"], boxes[j]["x"], delta=.5)
-                                for i, selectors in enumerate((frac, sub, cells)):
-                                    outer = blocks.nth(i).bounding_box()
-                                    for selector in selectors:
-                                        self.assertTrue(contains_box(outer, _box(page, selector)), selector)
-                                fonts = [_font(page, s) for s in frac + sub + cells]
-                                self.assertGreaterEqual(min(fonts), 9)
-                                self.assertGreaterEqual(_font(page, sub[0]), 12)
-                                sizes[width] = fonts
+        for theme in ("github-like", "terminal"):
+            sizes = {}
+            for width in (320, 1280):
+                with self.subTest(theme=theme, width=width):
+                    page = browser.new_page(viewport={"width": width, "height": 900})
+                    try:
+                        document = market.render_document(source, markdown=md,
+                                                          toon=toon_format, theme=theme)
+                        self.assertEqual(document, market.render_document(
+                            native_source, markdown=md, theme=theme))
+                        page.set_content(document)
+                        page.evaluate("document.fonts.ready")
+                        blocks = page.locator("main .ui-math-scroll")
+                        self.assertEqual(blocks.count(), 4)
+                        self.assertEqual(page.locator("main math").evaluate_all(
+                            "(nodes) => nodes.map(n => n.namespaceURI)"),
+                            ["http://www.w3.org/1998/Math/MathML"] * 4)
+                        self.assertEqual([page.locator(s).text_content() for s in cells],
+                                         ["1", "2", "3", "4"])
+                        # Only leaf/cell boxes: expected parent-child containment is
+                        # not mistaken for an overlap. Geometry, not six-point hits.
+                        receipt = layout_checkpoint(page, frac + sub + cells,
+                                                    duration_ms=100, targets=[])
+                        self.assertTrue(receipt["ok"], receipt)
+                        a, b = (_box(page, s) for s in frac)
+                        self.assertLess(a["y"] + a["height"], b["y"])
+                        a, b = (_box(page, s) for s in sub)
+                        self.assertGreaterEqual(b["x"], a["x"] + a["width"] - .5)
+                        self.assertGreater(b["y"], a["y"])
+                        boxes = [_box(page, s) for s in cells]
+                        for i, j in ((0, 1), (2, 3)):
+                            self.assertGreaterEqual(boxes[j]["x"], boxes[i]["x"] + boxes[i]["width"] - .5)
+                            self.assertAlmostEqual(boxes[i]["y"], boxes[j]["y"], delta=.5)
+                        for i, j in ((0, 2), (1, 3)):
+                            self.assertGreaterEqual(boxes[j]["y"], boxes[i]["y"] + boxes[i]["height"] - .5)
+                            self.assertAlmostEqual(boxes[i]["x"], boxes[j]["x"], delta=.5)
+                        for i, selectors in enumerate((frac, sub, cells)):
+                            outer = blocks.nth(i).bounding_box()
+                            for selector in selectors:
+                                self.assertTrue(contains_box(outer, _box(page, selector)), selector)
+                        fonts = [_font(page, s) for s in frac + sub + cells]
+                        self.assertGreaterEqual(min(fonts), 9)
+                        self.assertGreaterEqual(_font(page, sub[0]), 12)
+                        sizes[width] = fonts
 
-                                long = blocks.nth(3)
-                                long.scroll_into_view_if_needed()
-                                self.assertEqual(long.get_attribute("tabindex"), "0")
-                                terms = long.locator("mi")
-                                self.assertEqual(terms.all_text_contents(), ["x"] * 32 + ["z"])
-                                term_selectors = [f"math > mrow > mi:nth-of-type({i})"
-                                                  for i in range(1, 34)]
-                                first, last = terms.first, terms.last
-                                first_font, last_font = _font_px(first), _font_px(last)
-                                self.assertGreaterEqual(first_font, 12)
-                                self.assertGreaterEqual(last_font, 12)
-                                if width == 320:
-                                    long.focus()
-                                    self.assertTrue(long.evaluate("e => document.activeElement === e"))
-                                state = horizontal_scroll_checkpoint(
-                                    long, require_scroll=width == 320, selectors=term_selectors)
-                                self.assertTrue(state["ok"], state)
-                                self.assertTrue(state["restored"], state)
-                                self.assertEqual(state["offset"], 0, state)
-                                self.assertEqual(state["moved"], width == 320, state)
-                                self.assertTrue(contains_box(state["targets"][0]["wrapper"],
-                                                             state["targets"][0]["initial_box"]), state)
-                                hidden_scroll = None
-                                if width == 320:
-                                    # Hidden overflow is not a usable scroll region even
-                                    # when programmatic scrolling might otherwise move it.
-                                    with temporary_style(long, {"overflow-x": "hidden"}):
-                                        hidden = horizontal_scroll_checkpoint(
-                                            long, require_scroll=True, selectors=term_selectors)
-                                        self.assertFalse(hidden["ok"], hidden)
-                                        self.assertIn("not_local_scroller", hidden["failed"])
-                                        self.assertEqual(hidden["overflow"], "hidden")
-                                        self.assertLessEqual(hidden["documentWidth"], hidden["viewport"] + 1)
-                                    scroll_restored = horizontal_scroll_checkpoint(
-                                        long, require_scroll=True, selectors=term_selectors)
-                                    self.assertTrue(scroll_restored["ok"], scroll_restored)
-                                    self.assertEqual(scroll_restored, state)
-                                    hidden_scroll = {"baseline": state, "mutated": hidden,
-                                                     "restored": scroll_restored}
-                                # Negative font-size and actual overlap, not malformed XML.
-                                with temporary_style(first, {"font-size": "4px"}):
-                                    tiny_font = _font_px(first)
-                                    self.assertLess(tiny_font, 12)
-                                restored_font = _font_px(first)
-                                self.assertGreaterEqual(restored_font, 12)
-                                self.assertEqual(restored_font, first_font)
+                        long = blocks.nth(3)
+                        long.scroll_into_view_if_needed()
+                        self.assertEqual(long.get_attribute("tabindex"), "0")
+                        terms = long.locator("mi")
+                        self.assertEqual(terms.all_text_contents(), ["x"] * 32 + ["z"])
+                        term_selectors = [f"math > mrow > mi:nth-of-type({i})"
+                                          for i in range(1, 34)]
+                        first, last = terms.first, terms.last
+                        first_font, last_font = _font_px(first), _font_px(last)
+                        self.assertGreaterEqual(first_font, 12)
+                        self.assertGreaterEqual(last_font, 12)
+                        if width == 320:
+                            long.focus()
+                            self.assertTrue(long.evaluate("e => document.activeElement === e"))
+                        state = horizontal_scroll_checkpoint(
+                            long, require_scroll=width == 320, selectors=term_selectors)
+                        self.assertTrue(state["ok"], state)
+                        self.assertTrue(state["restored"], state)
+                        self.assertEqual(state["offset"], 0, state)
+                        self.assertEqual(state["moved"], width == 320, state)
+                        self.assertTrue(contains_box(state["targets"][0]["wrapper"],
+                                                     state["targets"][0]["initial_box"]), state)
+                        hidden_scroll = None
+                        if width == 320:
+                            # Hidden overflow is not a usable scroll region even
+                            # when programmatic scrolling might otherwise move it.
+                            with temporary_style(long, {"overflow-x": "hidden"}):
+                                hidden = horizontal_scroll_checkpoint(
+                                    long, require_scroll=True, selectors=term_selectors)
+                                self.assertFalse(hidden["ok"], hidden)
+                                self.assertIn("not_local_scroller", hidden["failed"])
+                                self.assertEqual(hidden["overflow"], "hidden")
+                                self.assertLessEqual(hidden["documentWidth"], hidden["viewport"] + 1)
+                            scroll_restored = horizontal_scroll_checkpoint(
+                                long, require_scroll=True, selectors=term_selectors)
+                            self.assertTrue(scroll_restored["ok"], scroll_restored)
+                            self.assertEqual(scroll_restored, state)
+                            hidden_scroll = {"baseline": state, "mutated": hidden,
+                                             "restored": scroll_restored}
+                        # Negative font-size and actual overlap, not malformed XML.
+                        with temporary_style(first, {"font-size": "4px"}):
+                            tiny_font = _font_px(first)
+                            self.assertLess(tiny_font, 12)
+                        restored_font = _font_px(first)
+                        self.assertGreaterEqual(restored_font, 12)
+                        self.assertEqual(restored_font, first_font)
 
-                                # Compare the real leaf boxes against the local wrapper,
-                                # not just the document viewport or the math root.
-                                fraction = blocks.nth(0)
-                                fraction.scroll_into_view_if_needed()
-                                clip_before = {"wrapper": fraction.bounding_box(),
-                                               "leaves": [_box(page, s) for s in frac]}
-                                self.assertTrue(all(contains_box(clip_before["wrapper"], box)
-                                                    for box in clip_before["leaves"]))
-                                with temporary_style(fraction, {"max-height": "1px", "overflow-y": "hidden"}):
-                                    clip_extent = fraction.evaluate("""e => ({
+                        # Compare the real leaf boxes against the local wrapper,
+                        # not just the document viewport or the math root.
+                        fraction = blocks.nth(0)
+                        fraction.scroll_into_view_if_needed()
+                        clip_before = {"wrapper": fraction.bounding_box(),
+                                       "leaves": [_box(page, s) for s in frac]}
+                        self.assertTrue(all(contains_box(clip_before["wrapper"], box)
+                                            for box in clip_before["leaves"]))
+                        with temporary_style(fraction, {"max-height": "1px", "overflow-y": "hidden"}):
+                            clip_extent = fraction.evaluate("""e => ({
                                         height: e.clientHeight, extent: e.scrollHeight,
                                         overflow: getComputedStyle(e).overflowY
                                     })""")
-                                    self.assertGreater(clip_extent["extent"], clip_extent["height"])
-                                    self.assertEqual(clip_extent["overflow"], "hidden")
-                                    clip_outer = fraction.bounding_box()
-                                    clip_leaves = [_box(page, s) for s in frac]
-                                    self.assertFalse(all(contains_box(clip_outer, box) for box in clip_leaves))
-                                clip_after = {"wrapper": fraction.bounding_box(),
-                                              "leaves": [_box(page, s) for s in frac]}
-                                self.assertTrue(all(contains_box(clip_after["wrapper"], box)
-                                                    for box in clip_after["leaves"]))
-                                # Compare relative geometry: a legitimate page scroll must
-                                # not be mistaken for failed restoration of the fraction.
-                                for dimension in ("width", "height"):
-                                    self.assertAlmostEqual(clip_before["wrapper"][dimension],
-                                                           clip_after["wrapper"][dimension], delta=.5)
-                                for before, after in zip(clip_before["leaves"], clip_after["leaves"], strict=True):
-                                    for dimension in ("width", "height"):
-                                        self.assertAlmostEqual(before[dimension], after[dimension], delta=.5)
-                                    for axis in ("x", "y"):
-                                        self.assertAlmostEqual(before[axis] - clip_before["wrapper"][axis],
-                                                               after[axis] - clip_after["wrapper"][axis], delta=.5)
+                            self.assertGreater(clip_extent["extent"], clip_extent["height"])
+                            self.assertEqual(clip_extent["overflow"], "hidden")
+                            clip_outer = fraction.bounding_box()
+                            clip_leaves = [_box(page, s) for s in frac]
+                            self.assertFalse(all(contains_box(clip_outer, box) for box in clip_leaves))
+                        clip_after = {"wrapper": fraction.bounding_box(),
+                                      "leaves": [_box(page, s) for s in frac]}
+                        self.assertTrue(all(contains_box(clip_after["wrapper"], box)
+                                            for box in clip_after["leaves"]))
+                        # Compare relative geometry: a legitimate page scroll must
+                        # not be mistaken for failed restoration of the fraction.
+                        for dimension in ("width", "height"):
+                            self.assertAlmostEqual(clip_before["wrapper"][dimension],
+                                                   clip_after["wrapper"][dimension], delta=.5)
+                        for before, after in zip(clip_before["leaves"], clip_after["leaves"], strict=True):
+                            for dimension in ("width", "height"):
+                                self.assertAlmostEqual(before[dimension], after[dimension], delta=.5)
+                            for axis in ("x", "y"):
+                                self.assertAlmostEqual(before[axis] - clip_before["wrapper"][axis],
+                                                       after[axis] - clip_after["wrapper"][axis], delta=.5)
 
-                                baseline = layout_checkpoint(page, frac, duration_ms=100, targets=[])
-                                self.assertTrue(baseline["ok"], baseline)
-                                a, b = (_box(page, s) for s in frac)
-                                transform = f"translate({a['x']-b['x']}px,{a['y']-b['y']}px)"
-                                with temporary_style(page.locator(frac[1]), {"transform": transform}):
-                                    broken = layout_checkpoint(page, frac, duration_ms=100, targets=[])
-                                    self.assertIn("overlap:" + ":".join(frac), broken["failed"], broken)
-                                # Reevaluate the same measured receipts; do not sample the page again.
-                                original = json.dumps((baseline, broken), sort_keys=True)
-                                self.assertTrue(evaluate_layout_checkpoint(baseline)["ok"])
-                                self.assertFalse(evaluate_layout_checkpoint(broken)["ok"])
-                                missing = dict(baseline, final_boxes=baseline["final_boxes"][:-1])
-                                with self.assertRaises(ValueError):
-                                    evaluate_layout_checkpoint(missing, allow_overlap=True)
-                                inconsistent = dict(broken, overlaps=[])
-                                with self.assertRaises(ValueError):
-                                    evaluate_layout_checkpoint(inconsistent, allow_overlap=True)
-                                zero_width = json.loads(json.dumps(broken))
-                                for event in zero_width["events"]:
-                                    for witness in event["overlaps"]:
-                                        witness["width"] = 0
-                                zero_width["overlaps"] = [
-                                    witness for event in zero_width["events"] for witness in event["overlaps"]
-                                ]
-                                self.assertTrue(zero_width["overlaps"], broken)
-                                relaxed_invalid = evaluate_layout_checkpoint(zero_width, allow_overlap=True)
-                                self.assertFalse(relaxed_invalid["ok"], relaxed_invalid)
-                                self.assertIn("overlap:" + ":".join(frac), relaxed_invalid["failed"])
-                                self.assertEqual(json.dumps((baseline, broken), sort_keys=True), original)
-                                restored = layout_checkpoint(page, frac, duration_ms=100, targets=[],
-                                                             reference=baseline["boxes"])
-                                self.assertTrue(restored["ok"], restored)
-                                cases.append({
-                                    "theme": theme, "width": width,
-                                    "font_css_px": fonts, "scroll": state,
-                                    "long_formula_font_css_px": {"first": first_font, "last": last_font,
-                                                                 "mutated": tiny_font, "restored": restored_font},
-                                    "hidden_scroll": hidden_scroll,
-                                    "vertical_clipping": {
-                                        "baseline": clip_before,
-                                        "mutated": {"scroll": clip_extent, "wrapper": clip_outer,
-                                                    "leaves": clip_leaves},
-                                        "restored": clip_after,
-                                    },
-                                    "layout": receipt, "fraction_baseline": baseline,
-                                    "fraction_overlap": broken, "fraction_restored": restored,
-                                    "receipt_mutations": {
-                                        "missing_final_box": "rejected",
-                                        "inconsistent_overlap_list": "rejected",
-                                        "zero_width_overlap": relaxed_invalid,
-                                    },
-                                    "detected": ["tiny-font", "vertical-clipping", "fraction-overlap"]
-                                    + (["hidden-horizontal-scroll"] if width == 320 else []),
-                                })
-                            finally:
-                                page.close()
-                    self.assertEqual(sizes[320], sizes[1280], theme)
-            finally:
-                browser.close()
+                        baseline = layout_checkpoint(page, frac, duration_ms=100, targets=[])
+                        self.assertTrue(baseline["ok"], baseline)
+                        a, b = (_box(page, s) for s in frac)
+                        transform = f"translate({a['x']-b['x']}px,{a['y']-b['y']}px)"
+                        with temporary_style(page.locator(frac[1]), {"transform": transform}):
+                            broken = layout_checkpoint(page, frac, duration_ms=100, targets=[])
+                            self.assertIn("overlap:" + ":".join(frac), broken["failed"], broken)
+                        # Reevaluate the same measured receipts; do not sample the page again.
+                        original = json.dumps((baseline, broken), sort_keys=True)
+                        self.assertTrue(evaluate_layout_checkpoint(baseline)["ok"])
+                        self.assertFalse(evaluate_layout_checkpoint(broken)["ok"])
+                        missing = dict(baseline, final_boxes=baseline["final_boxes"][:-1])
+                        with self.assertRaises(ValueError):
+                            evaluate_layout_checkpoint(missing, allow_overlap=True)
+                        inconsistent = dict(broken, overlaps=[])
+                        with self.assertRaises(ValueError):
+                            evaluate_layout_checkpoint(inconsistent, allow_overlap=True)
+                        zero_width = json.loads(json.dumps(broken))
+                        for event in zero_width["events"]:
+                            for witness in event["overlaps"]:
+                                witness["width"] = 0
+                        zero_width["overlaps"] = [
+                            witness for event in zero_width["events"] for witness in event["overlaps"]
+                        ]
+                        self.assertTrue(zero_width["overlaps"], broken)
+                        relaxed_invalid = evaluate_layout_checkpoint(zero_width, allow_overlap=True)
+                        self.assertFalse(relaxed_invalid["ok"], relaxed_invalid)
+                        self.assertIn("overlap:" + ":".join(frac), relaxed_invalid["failed"])
+                        self.assertEqual(json.dumps((baseline, broken), sort_keys=True), original)
+                        restored = layout_checkpoint(page, frac, duration_ms=100, targets=[],
+                                                     reference=baseline["boxes"])
+                        self.assertTrue(restored["ok"], restored)
+                        cases.append({
+                            "theme": theme, "width": width,
+                            "font_css_px": fonts, "scroll": state,
+                            "long_formula_font_css_px": {"first": first_font, "last": last_font,
+                                                         "mutated": tiny_font, "restored": restored_font},
+                            "hidden_scroll": hidden_scroll,
+                            "vertical_clipping": {
+                                "baseline": clip_before,
+                                "mutated": {"scroll": clip_extent, "wrapper": clip_outer,
+                                            "leaves": clip_leaves},
+                                "restored": clip_after,
+                            },
+                            "layout": receipt, "fraction_baseline": baseline,
+                            "fraction_overlap": broken, "fraction_restored": restored,
+                            "receipt_mutations": {
+                                "missing_final_box": "rejected",
+                                "inconsistent_overlap_list": "rejected",
+                                "zero_width_overlap": relaxed_invalid,
+                            },
+                            "detected": ["tiny-font", "vertical-clipping", "fraction-overlap"]
+                            + (["hidden-horizontal-scroll"] if width == 320 else []),
+                        })
+                    finally:
+                        page.close()
+            self.assertEqual(sizes[320], sizes[1280], theme)
         self.assertEqual([(case['theme'], case['width']) for case in cases],
                          [(theme, width) for theme in ('github-like', 'terminal')
                           for width in (320, 1280)])
@@ -969,19 +950,16 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
         evidence.unlink(missing_ok=True)
         evidence.parent.mkdir(parents=True, exist_ok=True)
         cases = []
-        with sync_playwright() as pw:
-            browser = pw.chromium.launch()
-            try:
-                for theme in ui.PARTS_THEMES:
-                    for width, columns in ((1280, 3), (320, 1)):
-                        with self.subTest(theme=theme, width=width):
-                            page = browser.new_page(viewport={"width": width, "height": 900})
-                            try:
-                                page.set_content(market.render_document(source, markdown=md, toon=toon_format,
-                                                                        dragowing=dw, theme=theme))
-                                page.evaluate("document.fonts.ready")
-                                self.assertEqual(page.locator("body").get_attribute("data-ui-theme"), theme)
-                                seen = page.evaluate("""() => {
+        for theme in ui.PARTS_THEMES:
+            for width, columns in ((1280, 3), (320, 1)):
+                with self.subTest(theme=theme, width=width):
+                    page = browser.new_page(viewport={"width": width, "height": 900})
+                    try:
+                        page.set_content(market.render_document(source, markdown=md, toon=toon_format,
+                                                                dragowing=dw, theme=theme))
+                        page.evaluate("document.fonts.ready")
+                        self.assertEqual(page.locator("body").get_attribute("data-ui-theme"), theme)
+                        seen = page.evaluate("""() => {
                                   const cards = [...document.querySelectorAll('.ui-montage-grid > .ui-card')];
                                   const img = cards[0].querySelector('.dragowing-figure img').getBoundingClientRect();
                                   return {tops: cards.map(c => Math.round(c.getBoundingClientRect().top)),
@@ -989,70 +967,68 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                           card: cards[0].getBoundingClientRect().width, img: img.width,
                                           tags: [...document.querySelectorAll('.ui-montage .ui-tag')].map(t => t.textContent),
                                           page: document.documentElement.scrollWidth, view: innerWidth}}""")
-                                self.assertEqual(seen["tags"], ["L2", "L3"])
-                                self.assertLessEqual(seen["page"], seen["view"] + 1, seen)
-                                self.assertGreater(seen["img"], 0, seen)
-                                self.assertLessEqual(seen["img"], seen["card"] + .5, seen)
-                                row = sum(top == seen["tops"][0] for top in seen["tops"])
-                                self.assertEqual(row, columns, seen)
-                                if columns == 1:
-                                    self.assertEqual(len(set(seen["lefts"])), 1, seen)
-                                scale = seen["img"] / svg_width
-                                packet_selector = ".ui-montage .dw-packet"
-                                plot_selector = ".ui-montage-grid > .ui-card:first-child .dw-plot"
-                                packet = page.locator(packet_selector)
-                                plot = page.locator(plot_selector)
-                                self.assertEqual(packet.count(), 1)
-                                receipts = []
+                        self.assertEqual(seen["tags"], ["L2", "L3"])
+                        self.assertLessEqual(seen["page"], seen["view"] + 1, seen)
+                        self.assertGreater(seen["img"], 0, seen)
+                        self.assertLessEqual(seen["img"], seen["card"] + .5, seen)
+                        row = sum(top == seen["tops"][0] for top in seen["tops"])
+                        self.assertEqual(row, columns, seen)
+                        if columns == 1:
+                            self.assertEqual(len(set(seen["lefts"])), 1, seen)
+                        scale = seen["img"] / svg_width
+                        packet_selector = ".ui-montage .dw-packet"
+                        plot_selector = ".ui-montage-grid > .ui-card:first-child .dw-plot"
+                        packet = page.locator(packet_selector)
+                        plot = page.locator(plot_selector)
+                        self.assertEqual(packet.count(), 1)
+                        receipts = []
 
-                                def faults(node, label):
-                                    """Use BTK for geometry/visibility; retain the graph's node and opacity contract."""
-                                    receipt = layout_checkpoint(
-                                        page, [plot_selector, packet_selector], targets=[], duration_ms=64)
-                                    verdict = evaluate_layout_checkpoint(
-                                        receipt, allow_overlap=[(plot_selector, packet_selector)])
-                                    bad = list(verdict["failed"])
-                                    opacity = None
-                                    if verdict["ok"]:
-                                        cx, cy = centers[node]
-                                        for plot_box, box in (receipt["boxes"], receipt["final_boxes"]):
-                                            if not contains_box(plot_box, box, tolerance=1):
-                                                if "outside plot" not in bad:
-                                                    bad.append("outside plot")
-                                            if (abs(box["x"] + box["width"] / 2 - plot_box["x"] - cx * scale) > 1.5
-                                                    or abs(box["y"] + box["height"] / 2 - plot_box["y"] - cy * scale) > 1.5):
-                                                if "off node" not in bad:
-                                                    bad.append("off node")
-                                        # Full opacity at a selected node is a graph-specific requirement,
-                                        # beyond the canonical generic visibility (nonzero opacity) check.
-                                        opacity = packet.evaluate("(e) => +getComputedStyle(e).opacity")
-                                        if not opacity > .99:
-                                            bad.append("opacity")
-                                    receipts.append(dict(label=label, node=node, layout=receipt,
-                                                         verdict=verdict, opacity=opacity, faults=bad))
-                                    return bad
+                        def faults(node, label):
+                            """Use BTK for geometry/visibility; retain the graph's node and opacity contract."""
+                            receipt = layout_checkpoint(
+                                page, [plot_selector, packet_selector], targets=[], duration_ms=64)
+                            verdict = evaluate_layout_checkpoint(
+                                receipt, allow_overlap=[(plot_selector, packet_selector)])
+                            bad = list(verdict["failed"])
+                            opacity = None
+                            if verdict["ok"]:
+                                cx, cy = centers[node]
+                                for plot_box, box in (receipt["boxes"], receipt["final_boxes"]):
+                                    if not contains_box(plot_box, box, tolerance=1):
+                                        if "outside plot" not in bad:
+                                            bad.append("outside plot")
+                                    if (abs(box["x"] + box["width"] / 2 - plot_box["x"] - cx * scale) > 1.5
+                                            or abs(box["y"] + box["height"] / 2 - plot_box["y"] - cy * scale) > 1.5):
+                                        if "off node" not in bad:
+                                            bad.append("off node")
+                                # Full opacity at a selected node is a graph-specific requirement,
+                                # beyond the canonical generic visibility (nonzero opacity) check.
+                                opacity = packet.evaluate("(e) => +getComputedStyle(e).opacity")
+                                if not opacity > .99:
+                                    bad.append("opacity")
+                            receipts.append(dict(label=label, node=node, layout=receipt,
+                                                 verdict=verdict, opacity=opacity, faults=bad))
+                            return bad
 
-                                for step, node in ((1, 1), (2, 2)):
-                                    page.evaluate("n => { const s = document.querySelector('.ui-montage .dw-read');"
-                                                  " s.scrollLeft = n * s.clientWidth }", step)
-                                    page.wait_for_timeout(200)
-                                    self.assertEqual(faults(node, f"step-{step}"), [], (theme, width, step))
-                                # A packet can remain on its node while an ancestor makes it invisible.
-                                for label, locator, properties in (
-                                        ("hidden-packet", packet, {"visibility": "hidden"}),
-                                        ("collapsed-packet", packet, {"transform": "scale(0)"}),
-                                        ("transparent-plot", plot, {"opacity": "0"})):
-                                    with temporary_style(locator, properties):
-                                        self.assertIn("invisible:" + packet_selector, faults(2, label))
-                                    self.assertEqual(faults(2, label + "-restored"), [])
-                                cases.append(dict(seen, theme=theme, width=width, scale=scale,
-                                                  packet_checks=receipts))
-                                page.screenshot(path=str(evidence.with_name(f"montage-{theme}-{width}.png")),
-                                                full_page=True)
-                            finally:
-                                page.close()
-            finally:
-                browser.close()
+                        for step, node in ((1, 1), (2, 2)):
+                            page.evaluate("n => { const s = document.querySelector('.ui-montage .dw-read');"
+                                          " s.scrollLeft = n * s.clientWidth }", step)
+                            page.wait_for_timeout(200)
+                            self.assertEqual(faults(node, f"step-{step}"), [], (theme, width, step))
+                        # A packet can remain on its node while an ancestor makes it invisible.
+                        for label, locator, properties in (
+                                ("hidden-packet", packet, {"visibility": "hidden"}),
+                                ("collapsed-packet", packet, {"transform": "scale(0)"}),
+                                ("transparent-plot", plot, {"opacity": "0"})):
+                            with temporary_style(locator, properties):
+                                self.assertIn("invisible:" + packet_selector, faults(2, label))
+                            self.assertEqual(faults(2, label + "-restored"), [])
+                        cases.append(dict(seen, theme=theme, width=width, scale=scale,
+                                          packet_checks=receipts))
+                        page.screenshot(path=str(evidence.with_name(f"montage-{theme}-{width}.png")),
+                                        full_page=True)
+                    finally:
+                        page.close()
         evidence.write_text(json.dumps(cases, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
@@ -1070,58 +1046,55 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                            "fixtures/interactive_preview.json").read_text())
         source = "\n\n".join(md.code_block(toon_format.dumps(
             {"preview": dict(spec, layout=layout)}), "toon") for layout in ("handheld", "standard"))
-        with sync_playwright() as pw:
-            browser = pw.chromium.launch()
-            try:
-                for theme in ui.THEMES:
-                    for width in (320, 1280):
-                        with self.subTest(theme=theme, width=width):
-                            page = browser.new_page(viewport={"width": width, "height": 900},
-                                                    has_touch=width == 320)
-                            errors = []
-                            page.on("pageerror", lambda error: errors.append(str(error)))
-                            try:
-                                page.set_content(market.render_document(source, markdown=md, theme=theme,
-                                                     dragowing=dragowing, toon=toon_format))
-                                first, second = (page.locator(".ui-preview").nth(i) for i in range(2))
+        for theme in ui.THEMES:
+            for width in (320, 1280):
+                with self.subTest(theme=theme, width=width):
+                    page = browser.new_page(viewport={"width": width, "height": 900},
+                                            has_touch=width == 320)
+                    errors = []
+                    page.on("pageerror", lambda error: errors.append(str(error)))
+                    try:
+                        page.set_content(market.render_document(source, markdown=md, theme=theme,
+                                             dragowing=dragowing, toon=toon_format))
+                        first, second = (page.locator(".ui-preview").nth(i) for i in range(2))
 
-                                def current(root):
-                                    return root.locator("[data-frame]:visible").get_attribute("data-frame")
+                        def current(root):
+                            return root.locator("[data-frame]:visible").get_attribute("data-frame")
 
-                                def press(locator):
-                                    locator.tap() if width == 320 else locator.click()
+                        def press(locator):
+                            locator.tap() if width == 320 else locator.click()
 
-                                press(first.locator(".ui-preview-pad [data-action=next]"))
-                                self.assertEqual(current(first), "2")
-                                self.assertEqual(current(second), "1")
-                                first.locator(".ui-preview-pad [data-action=next]").focus()
-                                page.keyboard.press("ArrowLeft")
-                                self.assertEqual(current(first), "1")
-                                first.locator("input[type=range]").focus()
-                                page.keyboard.press("Home")
-                                self.assertEqual(current(first), "0")
-                                first.locator("[data-choice]").select_option("2")
-                                self.assertEqual(current(first), "2")
-                                first.locator("[data-seed]").fill("3")
-                                first.locator("[data-seed]").press("Tab")
-                                self.assertEqual(current(first), "0")
-                                press(first.locator("[data-export]"))
-                                page.wait_for_function("document.querySelector('[data-spell-status]').textContent==='保存済み'")
-                                spell = first.locator("[data-spell]").input_value()
-                                second.locator("[data-spell]").fill(spell)
-                                press(second.locator("[data-import]"))
-                                page.wait_for_function("document.querySelectorAll('[data-spell-status]')[1].textContent==='復元済み'")
-                                self.assertEqual(current(second), "0")
-                                self.assertEqual(second.locator("[data-seed]").input_value(), "3")
-                                self.assertEqual(ui.save_state(spell, 64)["frame"], 0)
-                                second.locator("[data-spell]").fill("壊れた")
-                                press(second.locator("[data-import]"))
-                                page.wait_for_function("document.querySelectorAll('[data-spell-status]')[1].textContent==='復活の呪文が違います'")
-                                self.assertEqual(current(second), "0")
-                                # The two independent panels are vertically stacked, not required
-                                # to fit in one viewport. Check document-width containment and
-                                # panel order, then observe each visible screen at its own scroll.
-                                geometry = page.evaluate("""() => ({
+                        press(first.locator(".ui-preview-pad [data-action=next]"))
+                        self.assertEqual(current(first), "2")
+                        self.assertEqual(current(second), "1")
+                        first.locator(".ui-preview-pad [data-action=next]").focus()
+                        page.keyboard.press("ArrowLeft")
+                        self.assertEqual(current(first), "1")
+                        first.locator("input[type=range]").focus()
+                        page.keyboard.press("Home")
+                        self.assertEqual(current(first), "0")
+                        first.locator("[data-choice]").select_option("2")
+                        self.assertEqual(current(first), "2")
+                        first.locator("[data-seed]").fill("3")
+                        first.locator("[data-seed]").press("Tab")
+                        self.assertEqual(current(first), "0")
+                        press(first.locator("[data-export]"))
+                        page.wait_for_function("document.querySelector('[data-spell-status]').textContent==='保存済み'")
+                        spell = first.locator("[data-spell]").input_value()
+                        second.locator("[data-spell]").fill(spell)
+                        press(second.locator("[data-import]"))
+                        page.wait_for_function("document.querySelectorAll('[data-spell-status]')[1].textContent==='復元済み'")
+                        self.assertEqual(current(second), "0")
+                        self.assertEqual(second.locator("[data-seed]").input_value(), "3")
+                        self.assertEqual(ui.save_state(spell, 64)["frame"], 0)
+                        second.locator("[data-spell]").fill("壊れた")
+                        press(second.locator("[data-import]"))
+                        page.wait_for_function("document.querySelectorAll('[data-spell-status]')[1].textContent==='復活の呪文が違います'")
+                        self.assertEqual(current(second), "0")
+                        # The two independent panels are vertically stacked, not required
+                        # to fit in one viewport. Check document-width containment and
+                        # panel order, then observe each visible screen at its own scroll.
+                        geometry = page.evaluate("""() => ({
                                     viewport: document.documentElement.clientWidth,
                                     scrollWidth: document.documentElement.scrollWidth,
                                     panels: [...document.querySelectorAll('.ui-preview')].map(el => {
@@ -1130,35 +1103,33 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                                 width:r.width, height:r.height};
                                     })
                                 })""")
-                                self.assertLessEqual(geometry["scrollWidth"], geometry["viewport"] + 1)
-                                a, b = geometry["panels"]
-                                self.assertLessEqual(a["bottom"], b["top"] + 1)
-                                for box in (a, b):
-                                    self.assertGreater(box["width"], 0)
-                                    self.assertGreater(box["height"], 0)
-                                    self.assertGreaterEqual(box["left"], -1)
-                                    self.assertLessEqual(box["right"], geometry["viewport"] + 1)
-                                receipt = {"geometry": geometry, "screens": []}
-                                for selector in ("#market-preview-1", "#market-preview-2"):
-                                    screen = selector + " .ui-preview-screen"
-                                    # Center the screen, rather than accepting a partially visible
-                                    # element at a fractional viewport boundary (Chromium may
-                                    # consider 0.65 px clipped to be fully visible).
-                                    page.locator(screen).evaluate("el => el.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'})")
-                                    observed = layout_checkpoint(page, [screen], duration_ms=100, targets=[])
-                                    self.assertTrue(observed["ok"], observed)
-                                    receipt["screens"].append(observed)
-                                receipt["ok"] = True
-                                self.assertFalse(errors, errors)
-                                cases.append(dict(theme=theme, width=width, touch=width == 320,
-                                                  layouts=["handheld", "standard"], layout=receipt,
-                                                  independent=True, keyboard=True, slider=True,
-                                                  choice=True, seed=True, restored=True,
-                                                  corrupt_rejected=True, page_errors=errors))
-                                page.screenshot(path=str(evidence.with_name(
-                                    f"interactive-preview-{theme}-{width}.png")), full_page=True)
-                            finally:
-                                page.close()
-            finally:
-                browser.close()
+                        self.assertLessEqual(geometry["scrollWidth"], geometry["viewport"] + 1)
+                        a, b = geometry["panels"]
+                        self.assertLessEqual(a["bottom"], b["top"] + 1)
+                        for box in (a, b):
+                            self.assertGreater(box["width"], 0)
+                            self.assertGreater(box["height"], 0)
+                            self.assertGreaterEqual(box["left"], -1)
+                            self.assertLessEqual(box["right"], geometry["viewport"] + 1)
+                        receipt = {"geometry": geometry, "screens": []}
+                        for selector in ("#market-preview-1", "#market-preview-2"):
+                            screen = selector + " .ui-preview-screen"
+                            # Center the screen, rather than accepting a partially visible
+                            # element at a fractional viewport boundary (Chromium may
+                            # consider 0.65 px clipped to be fully visible).
+                            page.locator(screen).evaluate("el => el.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'})")
+                            observed = layout_checkpoint(page, [screen], duration_ms=100, targets=[])
+                            self.assertTrue(observed["ok"], observed)
+                            receipt["screens"].append(observed)
+                        receipt["ok"] = True
+                        self.assertFalse(errors, errors)
+                        cases.append(dict(theme=theme, width=width, touch=width == 320,
+                                          layouts=["handheld", "standard"], layout=receipt,
+                                          independent=True, keyboard=True, slider=True,
+                                          choice=True, seed=True, restored=True,
+                                          corrupt_rejected=True, page_errors=errors))
+                        page.screenshot(path=str(evidence.with_name(
+                            f"interactive-preview-{theme}-{width}.png")), full_page=True)
+                    finally:
+                        page.close()
         evidence.write_text(json.dumps(cases, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
