@@ -393,13 +393,13 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                    orientation="h", value_suffix=" 秒")
         stats = md.code_block(json.dumps([{"type": "stats", "items": [
             ["観測時間差", "−47 秒"], ["観測短縮率", "11.3%"]]}], ensure_ascii=False), "pswb-blocks")
-        for theme in ("github-like", "terminal"):
-            document = market.render_document("固定表示例（新規実測ではない）",
-                markdown=md, dragowing=dw, theme=theme,
-                cards=[("Python 3.15・JUnit", chart + "\n\n" + stats)])
-            with sync_playwright() as pw:
-                browser = pw.chromium.launch()
-                try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            try:
+                for theme in ("github-like", "terminal"):
+                    document = market.render_document("固定表示例（新規実測ではない）",
+                        markdown=md, dragowing=dw, theme=theme,
+                        cards=[("Python 3.15・JUnit", chart + "\n\n" + stats)])
                     for width in (320, 1280):
                         with self.subTest(theme=theme, width=width):
                             page = browser.new_page(viewport={"width": width, "height": 900})
@@ -501,8 +501,8 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                 self.assertTrue(restored["ok"], restored)
                             finally:
                                 page.close()
-                finally:
-                    browser.close()
+            finally:
+                browser.close()
 
     def test_native_grid_svg_label_geometry_and_mutations(self):
         """Observe the actual staged ascii_artist Markdown projection, not handcrafted SVG."""
