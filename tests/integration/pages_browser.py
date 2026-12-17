@@ -13641,6 +13641,17 @@ class GifBrowserTests(unittest.TestCase):
                 errors = []
                 page.on('pageerror', lambda error: errors.append(str(error)))
                 page.goto(origin + '/gif.html')
+                for width in (320, 1280):
+                    page.set_viewport_size({"width": width, "height": 760})
+                    controls = page.locator("[data-ui-gif-controls]").bounding_box()
+                    result = page.locator("[data-ui-gif-result]").bounding_box()
+                    self.assertTrue(controls and result)
+                    if width == 1280:
+                        self.assertGreaterEqual(result["x"] + 1, controls["x"] + controls["width"])
+                    else:
+                        self.assertGreaterEqual(result["y"] + 1, controls["y"] + controls["height"])
+                    self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+                page.set_viewport_size({"width": 392, "height": 760})
                 cam = ui.GifCamera(page)
                 page.locator('#gif-make').click()
                 expect(page.locator('#gif-status')).to_have_text('📂 画像を選んでください')
