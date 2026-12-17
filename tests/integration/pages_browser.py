@@ -8396,6 +8396,8 @@ class CoordinatesBrowserTests(unittest.TestCase):
                     cam = ui.GifCamera(page)
                     self.assertEqual(box.locator('h2').inner_text(), '📍 地図URL・座標ピン留め')
                     self.assertEqual(box.locator('[data-status]').inner_text(), '有効です。')
+                    self.assertIn('東京駅', box.locator('[data-point-preview]').inner_text())
+                    self.assertIn('35.681340', box.locator('[data-point-preview]').inner_text())
                     self.assertEqual(box.locator('[data-place]').input_value(), 'tokyo-station')                 # the starting point is a place of the list
                     self.assertIn('35.681340', box.locator('[data-open="google"]').get_attribute('href'))
                     link = origin + '/map.html?lat=35.681340&lon=139.766500&name=%E6%9D%B1%E4%BA%AC%E9%A7%85&radius_m=100'
@@ -8466,6 +8468,14 @@ class CoordinatesBrowserTests(unittest.TestCase):
                     self.assertEqual(box.locator('[data-pin-storage]').inner_text(), 'The saved pins could not be read.')   # a word the spec did not give: English
                     for width in (320, 390, 1280):
                         page.set_viewport_size({'width': width, 'height': 640})
+                        fields = box.locator('.ui-coord-fields').nth(1)
+                        self.assertEqual(fields.locator('[data-lat]').bounding_box()['y'], fields.locator('[data-lon]').bounding_box()['y'])
+                        result = box.locator('.ui-coord-result').bounding_box()
+                        inputs = box.locator('.ui-coord-workspace > div').first.bounding_box()
+                        if width == 1280:
+                            self.assertGreaterEqual(result['x'], inputs['x'] + inputs['width'])
+                        else:
+                            self.assertGreaterEqual(result['y'], inputs['y'] + inputs['height'])
                         self.assertEqual(page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'), 0, width)
                     self.assertEqual(errors, [])
                     gif = ui.encode_gif(cam.shots)
