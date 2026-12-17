@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 
-from playwright.sync_api import expect
+from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -33,6 +33,16 @@ except ModuleNotFoundError as error:
 
 
 class HostedModulesBrowserTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.browser = cls.enterClassContext(ui.launch_chromium(cls.enterClassContext(sync_playwright())))
+
+        def check_contexts_released():
+            if cls.browser.contexts:
+                raise AssertionError("hosted modules left browser contexts open")
+
+        cls.addClassCleanup(check_contexts_released)
+
     def test_scroll_focus_reveals_svg_cells_inside_borders_and_gutters(self):
         """Keyboard focus uses the client box in inline and hosted scroll.js."""
         from btklib.platform_adapter import contains_box
@@ -121,7 +131,7 @@ class HostedModulesBrowserTests(unittest.TestCase):
                                 self.assertTrue(contains_box(observed["clip"], observed["cell"]), case)
                                 self.assertTrue(contains_box(observed["clip"], observed["value"]), case)
                         return receipts
-                    reference, candidate = compare_pages(origin + "/inline.html", origin + "/hosted.html", exercise)
+                    reference, candidate = compare_pages(origin + "/inline.html", origin + "/hosted.html", exercise, browser=self.browser)
                     for receipt in (reference, candidate):
                         self.assertEqual(receipt.page_errors, ())
                         self.assertTrue(all(url.startswith(origin + "/") for url in receipt.requests))
@@ -176,7 +186,7 @@ class HostedModulesBrowserTests(unittest.TestCase):
                                              page.locator("#choice [data-ui-choice-value=b]").inner_text()])
                     return receipts
                 reference, candidate = compare_pages(origin + "/index.html",
-                    origin + "/deep/view/index.html", exercise)
+                    origin + "/deep/view/index.html", exercise, browser=self.browser)
                 for receipt in (reference, candidate):
                     self.assertEqual(receipt.page_errors, ())
                     self.assertTrue(all(url.startswith(origin + "/") for url in receipt.requests))
@@ -186,7 +196,6 @@ class HostedModulesBrowserTests(unittest.TestCase):
         from unittest.mock import Mock
         from btklib.platform_adapter import evaluate_layout_checkpoint, layout_checkpoint
         from btklib.svg_text import evaluate_svg_text, observe_svg_text
-        from playwright.sync_api import sync_playwright
 
         output = ROOT / "build/gradio-dom/stage-svg-visibility.json"
         output.parent.mkdir(parents=True, exist_ok=True)
@@ -194,154 +203,154 @@ class HostedModulesBrowserTests(unittest.TestCase):
         selectors = ["#label-first", "#label-second"]
         labels = ["移設耐性ABC123長い名前", "処理結果XYZ456日本語"]
         try:
-            with sync_playwright() as playwright, playwright.chromium.launch() as browser:
-                for width in (320, 1280):
-                    for theme, fg, bg in (
-                        ("modern", "#ffffff", "#18202b"),
-                        ("github-like", "#111827", "#ffffff"),
-                    ):
-                        with self.subTest(width=width, theme=theme):
-                            case = {"width": width, "theme": theme}
-                            evidence["cases"].append(case)
-                            # Consumer-owned static test fixture, not another renderer.
-                            svg = (
-                                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 140" style="overflow:hidden">'
-                                f'<rect id="paint" width="280" height="140" fill="{bg}"/>'
-                                '<defs><clipPath id="narrow"><rect width="4" height="4"/></clipPath></defs>'
-                                f'<g fill="{fg}" font-size="18" text-anchor="middle">'
-                                f'<text id="label-first" x="140" y="45">{labels[0]}</text>'
-                                f'<text id="label-second" x="140" y="100">{labels[1]}</text>'
-                                '</g></svg>'
-                            )
-                            page = browser.new_page(viewport={"width": width, "height": 720})
-                            try:
-                                page.route("**/*", lambda route: route.abort())
-                                page.set_content(ui.render_document(
-                                    trusted_html=ui.stage_html(svg, label="SVG labels", ratio=(2, 1), pin=False),
-                                    theme=theme, css=ui.core_css(theme) + ui.STAGE_CSS))
-                                page.evaluate("document.fonts.ready")
-                                text = page.locator(".ui-stage svg text")
-                                def paint():
-                                    return observe_svg_text(text, background_selector="#paint",
-                                        background_kind="svg_rect", minimum_css_px=12,
-                                        minimum_contrast=4.5)
-                                def layout(selected=selectors):
-                                    return layout_checkpoint(page, selected, targets=[], duration_ms=64)
-                                paint, layout = Mock(wraps=paint), Mock(wraps=layout)
-                                baseline = case["baseline"] = {"paint": paint(), "layout": layout()}
-                                snapshot = json.dumps(baseline, sort_keys=True)
-                                self.assertEqual(baseline["paint"]["status"], "pass", baseline)
-                                self.assertEqual(baseline["paint"]["count"], len(labels))
-                                self.assertEqual([item["label"] for item in baseline["paint"]["items"]], labels)
-                                self.assertTrue(evaluate_layout_checkpoint(baseline["layout"])["ok"], baseline)
-                                item = baseline["paint"]["items"][0]
-                                case["strict_size"] = evaluate_svg_text(item,
-                                    minimum_css_px=item["font_css_px"] + 1, minimum_contrast=4.5)
-                                self.assertEqual(case["strict_size"]["status"], "fail")
-                                self.assertTrue(evaluate_layout_checkpoint(baseline["layout"], allow_overlap=True)["ok"])
-                                self.assertEqual(json.dumps(baseline, sort_keys=True), snapshot)
-                                self.assertEqual((paint.call_count, layout.call_count), (1, 1))
-                                # Computed paint does not prove Japanese glyph coverage.
-                                # Keep actual pixels for review with the same baseline.
-                                image_name = f"stage-svg-{width}-{theme}.png"
-                                page.screenshot(path=str(output.parent / image_name))
-                                case["baseline_png"] = image_name
+            browser = self.browser
+            for width in (320, 1280):
+                for theme, fg, bg in (
+                    ("modern", "#ffffff", "#18202b"),
+                    ("github-like", "#111827", "#ffffff"),
+                ):
+                    with self.subTest(width=width, theme=theme):
+                        case = {"width": width, "theme": theme}
+                        evidence["cases"].append(case)
+                        # Consumer-owned static test fixture, not another renderer.
+                        svg = (
+                            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 140" style="overflow:hidden">'
+                            f'<rect id="paint" width="280" height="140" fill="{bg}"/>'
+                            '<defs><clipPath id="narrow"><rect width="4" height="4"/></clipPath></defs>'
+                            f'<g fill="{fg}" font-size="18" text-anchor="middle">'
+                            f'<text id="label-first" x="140" y="45">{labels[0]}</text>'
+                            f'<text id="label-second" x="140" y="100">{labels[1]}</text>'
+                            '</g></svg>'
+                        )
+                        page = browser.new_page(viewport={"width": width, "height": 720})
+                        try:
+                            page.route("**/*", lambda route: route.abort())
+                            page.set_content(ui.render_document(
+                                trusted_html=ui.stage_html(svg, label="SVG labels", ratio=(2, 1), pin=False),
+                                theme=theme, css=ui.core_css(theme) + ui.STAGE_CSS))
+                            page.evaluate("document.fonts.ready")
+                            text = page.locator(".ui-stage svg text")
+                            def paint():
+                                return observe_svg_text(text, background_selector="#paint",
+                                    background_kind="svg_rect", minimum_css_px=12,
+                                    minimum_contrast=4.5)
+                            def layout(selected=selectors):
+                                return layout_checkpoint(page, selected, targets=[], duration_ms=64)
+                            paint, layout = Mock(wraps=paint), Mock(wraps=layout)
+                            baseline = case["baseline"] = {"paint": paint(), "layout": layout()}
+                            snapshot = json.dumps(baseline, sort_keys=True)
+                            self.assertEqual(baseline["paint"]["status"], "pass", baseline)
+                            self.assertEqual(baseline["paint"]["count"], len(labels))
+                            self.assertEqual([item["label"] for item in baseline["paint"]["items"]], labels)
+                            self.assertTrue(evaluate_layout_checkpoint(baseline["layout"])["ok"], baseline)
+                            item = baseline["paint"]["items"][0]
+                            case["strict_size"] = evaluate_svg_text(item,
+                                minimum_css_px=item["font_css_px"] + 1, minimum_contrast=4.5)
+                            self.assertEqual(case["strict_size"]["status"], "fail")
+                            self.assertTrue(evaluate_layout_checkpoint(baseline["layout"], allow_overlap=True)["ok"])
+                            self.assertEqual(json.dumps(baseline, sort_keys=True), snapshot)
+                            self.assertEqual((paint.call_count, layout.call_count), (1, 1))
+                            # Computed paint does not prove Japanese glyph coverage.
+                            # Keep actual pixels for review with the same baseline.
+                            image_name = f"stage-svg-{width}-{theme}.png"
+                            page.screenshot(path=str(output.parent / image_name))
+                            case["baseline_png"] = image_name
 
-                                first, second = map(page.locator, selectors)
-                                original = page.locator(".ui-stage svg").evaluate("e => e.outerHTML")
-                                first.evaluate("e => e.setAttribute('font-size', '2')")
-                                case["small"] = paint()
-                                self.assertEqual(case["small"]["status"], "fail", case["small"])
-                                first.evaluate("e => e.removeAttribute('font-size')")
+                            first, second = map(page.locator, selectors)
+                            original = page.locator(".ui-stage svg").evaluate("e => e.outerHTML")
+                            first.evaluate("e => e.setAttribute('font-size', '2')")
+                            case["small"] = paint()
+                            self.assertEqual(case["small"]["status"], "fail", case["small"])
+                            first.evaluate("e => e.removeAttribute('font-size')")
 
-                                # One independent paint fault; reuse the same BTK
-                                # receipt to distinguish the strict and relaxed policies.
-                                first.evaluate("(e, fill) => e.setAttribute('fill', fill)", bg)
-                                contrast = case["contrast"] = paint()
-                                self.assertEqual(contrast["status"], "fail", contrast)
-                                self.assertEqual(contrast["count"], 2)
-                                item, control = contrast["items"]
-                                self.assertEqual(item["label"], labels[0])
-                                self.assertEqual(item["failed"], ["contrast_ratio"], item)
-                                self.assertEqual(control["status"], "pass", control)
-                                snap = json.dumps(contrast, sort_keys=True)
-                                calls = paint.call_count
-                                relaxed = case["contrast_relaxed"] = evaluate_svg_text(
-                                    item, minimum_css_px=12, minimum_contrast=1)
-                                self.assertEqual(relaxed["status"], "pass", relaxed)
-                                self.assertEqual(json.dumps(contrast, sort_keys=True), snap)
-                                self.assertEqual(paint.call_count, calls)
-                                first.evaluate("e => e.removeAttribute('fill')")
+                            # One independent paint fault; reuse the same BTK
+                            # receipt to distinguish the strict and relaxed policies.
+                            first.evaluate("(e, fill) => e.setAttribute('fill', fill)", bg)
+                            contrast = case["contrast"] = paint()
+                            self.assertEqual(contrast["status"], "fail", contrast)
+                            self.assertEqual(contrast["count"], 2)
+                            item, control = contrast["items"]
+                            self.assertEqual(item["label"], labels[0])
+                            self.assertEqual(item["failed"], ["contrast_ratio"], item)
+                            self.assertEqual(control["status"], "pass", control)
+                            snap = json.dumps(contrast, sort_keys=True)
+                            calls = paint.call_count
+                            relaxed = case["contrast_relaxed"] = evaluate_svg_text(
+                                item, minimum_css_px=12, minimum_contrast=1)
+                            self.assertEqual(relaxed["status"], "pass", relaxed)
+                            self.assertEqual(json.dumps(contrast, sort_keys=True), snap)
+                            self.assertEqual(paint.call_count, calls)
+                            first.evaluate("e => e.removeAttribute('fill')")
 
-                                second.evaluate("e => e.setAttribute('y', '45')")
-                                overlap = case["overlap"] = layout()
-                                snap = json.dumps(overlap, sort_keys=True)
-                                self.assertFalse(evaluate_layout_checkpoint(overlap)["ok"], overlap)
-                                relaxed = case["overlap_allowed"] = evaluate_layout_checkpoint(overlap, allow_overlap=True)
-                                self.assertTrue(relaxed["ok"] and relaxed["accepted"], relaxed)
-                                self.assertEqual(json.dumps(overlap, sort_keys=True), snap)
-                                self.assertEqual((paint.call_count, layout.call_count), (3, 2))
-                                second.evaluate("e => e.setAttribute('y', '100')")
+                            second.evaluate("e => e.setAttribute('y', '45')")
+                            overlap = case["overlap"] = layout()
+                            snap = json.dumps(overlap, sort_keys=True)
+                            self.assertFalse(evaluate_layout_checkpoint(overlap)["ok"], overlap)
+                            relaxed = case["overlap_allowed"] = evaluate_layout_checkpoint(overlap, allow_overlap=True)
+                            self.assertTrue(relaxed["ok"] and relaxed["accepted"], relaxed)
+                            self.assertEqual(json.dumps(overlap, sort_keys=True), snap)
+                            self.assertEqual((paint.call_count, layout.call_count), (3, 2))
+                            second.evaluate("e => e.setAttribute('y', '100')")
 
-                                first.evaluate("e => e.setAttribute('clip-path', 'url(#narrow)')")
-                                case["clip_path"] = paint()
-                                self.assertNotEqual(case["clip_path"]["status"], "pass", case["clip_path"])
-                                first.evaluate("e => e.removeAttribute('clip-path')")
-                                first.evaluate("e => e.setAttribute('x', '-300')")
-                                outside = case["outside"] = layout()
-                                self.assertIn("outside:" + selectors[0], outside["failed"])
-                                self.assertIn("clipped:" + selectors[0], outside["failed"])
-                                self.assertFalse(evaluate_layout_checkpoint(outside, allow_overlap=True)["ok"], outside)
-                                first.evaluate("e => e.setAttribute('x', '140')")
-                                self.assertEqual(page.locator(".ui-stage svg").evaluate("e => e.outerHTML"), original)
-                                case["restored"] = {"paint": paint(), "layout": layout()}
-                                self.assertEqual(case["restored"]["paint"]["status"], "pass", case)
-                                self.assertTrue(case["restored"]["layout"]["ok"], case)
-                                self.assertEqual((paint.call_count, layout.call_count), (5, 4))
-                                case["observation_calls"] = {"paint": paint.call_count,
-                                                             "layout": layout.call_count}
+                            first.evaluate("e => e.setAttribute('clip-path', 'url(#narrow)')")
+                            case["clip_path"] = paint()
+                            self.assertNotEqual(case["clip_path"]["status"], "pass", case["clip_path"])
+                            first.evaluate("e => e.removeAttribute('clip-path')")
+                            first.evaluate("e => e.setAttribute('x', '-300')")
+                            outside = case["outside"] = layout()
+                            self.assertIn("outside:" + selectors[0], outside["failed"])
+                            self.assertIn("clipped:" + selectors[0], outside["failed"])
+                            self.assertFalse(evaluate_layout_checkpoint(outside, allow_overlap=True)["ok"], outside)
+                            first.evaluate("e => e.setAttribute('x', '140')")
+                            self.assertEqual(page.locator(".ui-stage svg").evaluate("e => e.outerHTML"), original)
+                            case["restored"] = {"paint": paint(), "layout": layout()}
+                            self.assertEqual(case["restored"]["paint"]["status"], "pass", case)
+                            self.assertTrue(case["restored"]["layout"]["ok"], case)
+                            self.assertEqual((paint.call_count, layout.call_count), (5, 4))
+                            case["observation_calls"] = {"paint": paint.call_count,
+                                                         "layout": layout.call_count}
 
-                                if width == 320 and theme == "modern":
-                                    # One independent identifier-only mutation. The stage
-                                    # and rendered labels do not change; selectors are
-                                    # explicitly rebound, not recovered from observations.
-                                    renamed = ["#relocated-label-a", "#relocated-label-b"]
-                                    nodes = (first, second)
-                                    for node, selector in zip(nodes, renamed, strict=True):
-                                        node.evaluate("(e, name) => e.id = name", selector[1:])
-                                    try:
-                                        mutation = case["identifier_mutation"] = {
-                                            "paint": paint(),
-                                            "layout": layout(renamed),
-                                            "stale": layout(),
-                                        }
-                                        self.assertEqual(mutation["paint"]["status"], "pass", mutation)
-                                        self.assertEqual(
-                                            [item["label"] for item in mutation["paint"]["items"]], labels)
-                                        for before, after in zip(case["restored"]["paint"]["items"],
-                                                                 mutation["paint"]["items"], strict=True):
-                                            for key in ("font_css_px", "contrast_ratio"):
-                                                self.assertAlmostEqual(before[key], after[key], delta=.01)
-                                        self.assertTrue(evaluate_layout_checkpoint(mutation["layout"])["ok"])
-                                        self.assertEqual(mutation["stale"]["unmatched"],
-                                            [{"selector": selector, "count": 0} for selector in selectors])
-                                        self.assertFalse(evaluate_layout_checkpoint(mutation["stale"])["ok"])
-                                        self.assertFalse(evaluate_layout_checkpoint(
-                                            mutation["stale"], allow_overlap=True)["ok"])
-                                    finally:
-                                        for selector, original_selector in zip(renamed, selectors, strict=True):
-                                            page.locator(selector).evaluate(
-                                                "(e, name) => e.id = name", original_selector[1:])
-                                    self.assertEqual(page.locator(".ui-stage svg").evaluate("e => e.outerHTML"),
-                                                     original)
-                                    mutation["additional_observations"] = {
-                                        "paint": paint.call_count - case["observation_calls"]["paint"],
-                                        "layout": layout.call_count - case["observation_calls"]["layout"],
+                            if width == 320 and theme == "modern":
+                                # One independent identifier-only mutation. The stage
+                                # and rendered labels do not change; selectors are
+                                # explicitly rebound, not recovered from observations.
+                                renamed = ["#relocated-label-a", "#relocated-label-b"]
+                                nodes = (first, second)
+                                for node, selector in zip(nodes, renamed, strict=True):
+                                    node.evaluate("(e, name) => e.id = name", selector[1:])
+                                try:
+                                    mutation = case["identifier_mutation"] = {
+                                        "paint": paint(),
+                                        "layout": layout(renamed),
+                                        "stale": layout(),
                                     }
-                                    self.assertEqual(mutation["additional_observations"], {"paint": 1, "layout": 2})
-                                    mutation["restored"] = True
-                            finally:
-                                page.close()
+                                    self.assertEqual(mutation["paint"]["status"], "pass", mutation)
+                                    self.assertEqual(
+                                        [item["label"] for item in mutation["paint"]["items"]], labels)
+                                    for before, after in zip(case["restored"]["paint"]["items"],
+                                                             mutation["paint"]["items"], strict=True):
+                                        for key in ("font_css_px", "contrast_ratio"):
+                                            self.assertAlmostEqual(before[key], after[key], delta=.01)
+                                    self.assertTrue(evaluate_layout_checkpoint(mutation["layout"])["ok"])
+                                    self.assertEqual(mutation["stale"]["unmatched"],
+                                        [{"selector": selector, "count": 0} for selector in selectors])
+                                    self.assertFalse(evaluate_layout_checkpoint(mutation["stale"])["ok"])
+                                    self.assertFalse(evaluate_layout_checkpoint(
+                                        mutation["stale"], allow_overlap=True)["ok"])
+                                finally:
+                                    for selector, original_selector in zip(renamed, selectors, strict=True):
+                                        page.locator(selector).evaluate(
+                                            "(e, name) => e.id = name", original_selector[1:])
+                                self.assertEqual(page.locator(".ui-stage svg").evaluate("e => e.outerHTML"),
+                                                 original)
+                                mutation["additional_observations"] = {
+                                    "paint": paint.call_count - case["observation_calls"]["paint"],
+                                    "layout": layout.call_count - case["observation_calls"]["layout"],
+                                }
+                                self.assertEqual(mutation["additional_observations"], {"paint": 1, "layout": 2})
+                                mutation["restored"] = True
+                        finally:
+                            page.close()
             # unittest subTest failures are collected instead of propagating:
             # retain a case-level terminal witness before declaring success.
             evidence["verified"] = len(evidence["cases"]) == 4 and all(
@@ -362,7 +371,6 @@ class HostedModulesBrowserTests(unittest.TestCase):
         from unittest.mock import Mock
         from btklib.platform_adapter import contains_box, evaluate_layout_checkpoint, layout_checkpoint
         from btklib.svg_text import evaluate_svg_text, observe_svg_text
-        from playwright.sync_api import sync_playwright
         from pswlib import render_market
 
         identity = cli_args.load_vendored(
@@ -385,50 +393,50 @@ class HostedModulesBrowserTests(unittest.TestCase):
         output.parent.mkdir(parents=True, exist_ok=True)
         evidence = {"providers": pins, "input_kind": "illustrative", "cases": [], "verified": False}
         try:
-            with sync_playwright() as playwright, playwright.chromium.launch() as browser:
-                for width in (320, 1280):
-                    for theme in ("modern", "github-like"):
-                        with self.subTest(width=width, theme=theme):
-                            case = {"width": width, "theme": theme}
-                            evidence["cases"].append(case)
-                            page = browser.new_page(viewport={"width": width, "height": 720})
-                            try:
-                                page.route("**/*", lambda route: route.abort())
-                                page.set_content(render_market.render_document(
-                                    fragment, theme=theme, **providers))
-                                page.evaluate("document.fonts.ready")
-                                selector = "figure.ascii-artist-axis [data-axis-scroll] svg > text"
-                                texts = page.locator(selector)
-                                observe = Mock(wraps=observe_svg_text)
-                                paint = case["paint"] = observe(texts, background_selector="body",
-                                    background_kind="css_ancestor", minimum_css_px=12, minimum_contrast=4.5)
-                                self.assertEqual(paint["status"], "pass", paint)
-                                self.assertGreater(paint["count"], 4)
-                                snapshot = json.dumps(paint, sort_keys=True)
-                                first = paint["items"][0]
-                                case["strict_size"] = evaluate_svg_text(first,
-                                    minimum_css_px=first["font_css_px"] + 1, minimum_contrast=4.5)
-                                self.assertEqual(case["strict_size"]["status"], "fail")
-                                self.assertEqual(json.dumps(paint, sort_keys=True), snapshot)
-                                self.assertEqual(observe.call_count, 1)
-                                case["paint_observation_calls"] = observe.call_count
-                                access = case["scroll_access"] = []
-                                scroller = page.locator("[data-axis-scroll]")
-                                expect(scroller).to_have_attribute("tabindex", "0")
-                                for index in range(paint["count"]):
-                                    label = selector + f":nth-of-type({index + 1})"
-                                    page.locator(label).scroll_into_view_if_needed()
-                                    receipt = layout_checkpoint(page, [label], targets=[], duration_ms=64)
-                                    access.append(receipt)
-                                    self.assertTrue(evaluate_layout_checkpoint(receipt)["ok"], receipt)
-                                    self.assertTrue(all(contains_box(scroller.bounding_box(), box)
-                                                        for box in receipt["final_boxes"]), receipt)
-                                scroller.evaluate("e => e.scrollLeft = 0")
-                                image_name = f"axis-markdown-{width}-{theme}.png"
-                                page.screenshot(path=str(output.parent / image_name))
-                                case["baseline_png"], case["verified"] = image_name, True
-                            finally:
-                                page.close()
+            browser = self.browser
+            for width in (320, 1280):
+                for theme in ("modern", "github-like"):
+                    with self.subTest(width=width, theme=theme):
+                        case = {"width": width, "theme": theme}
+                        evidence["cases"].append(case)
+                        page = browser.new_page(viewport={"width": width, "height": 720})
+                        try:
+                            page.route("**/*", lambda route: route.abort())
+                            page.set_content(render_market.render_document(
+                                fragment, theme=theme, **providers))
+                            page.evaluate("document.fonts.ready")
+                            selector = "figure.ascii-artist-axis [data-axis-scroll] svg > text"
+                            texts = page.locator(selector)
+                            observe = Mock(wraps=observe_svg_text)
+                            paint = case["paint"] = observe(texts, background_selector="body",
+                                background_kind="css_ancestor", minimum_css_px=12, minimum_contrast=4.5)
+                            self.assertEqual(paint["status"], "pass", paint)
+                            self.assertGreater(paint["count"], 4)
+                            snapshot = json.dumps(paint, sort_keys=True)
+                            first = paint["items"][0]
+                            case["strict_size"] = evaluate_svg_text(first,
+                                minimum_css_px=first["font_css_px"] + 1, minimum_contrast=4.5)
+                            self.assertEqual(case["strict_size"]["status"], "fail")
+                            self.assertEqual(json.dumps(paint, sort_keys=True), snapshot)
+                            self.assertEqual(observe.call_count, 1)
+                            case["paint_observation_calls"] = observe.call_count
+                            access = case["scroll_access"] = []
+                            scroller = page.locator("[data-axis-scroll]")
+                            expect(scroller).to_have_attribute("tabindex", "0")
+                            for index in range(paint["count"]):
+                                label = selector + f":nth-of-type({index + 1})"
+                                page.locator(label).scroll_into_view_if_needed()
+                                receipt = layout_checkpoint(page, [label], targets=[], duration_ms=64)
+                                access.append(receipt)
+                                self.assertTrue(evaluate_layout_checkpoint(receipt)["ok"], receipt)
+                                self.assertTrue(all(contains_box(scroller.bounding_box(), box)
+                                                    for box in receipt["final_boxes"]), receipt)
+                            scroller.evaluate("e => e.scrollLeft = 0")
+                            image_name = f"axis-markdown-{width}-{theme}.png"
+                            page.screenshot(path=str(output.parent / image_name))
+                            case["baseline_png"], case["verified"] = image_name, True
+                        finally:
+                            page.close()
             evidence["verified"] = len(evidence["cases"]) == 4 and all(
                 case.get("verified") for case in evidence["cases"])
         finally:
@@ -601,7 +609,7 @@ self.onmessage = async ({{data: [id, command]}}) => {{
 
                 for name in ("page", "worker", "asset", "combined"):
                     with self.subTest(layout=name):
-                        reference, candidate = compare_pages(urls["baseline"], urls[name], exercise)
+                        reference, candidate = compare_pages(urls["baseline"], urls[name], exercise, browser=self.browser)
                         self.assertEqual(reference.page_errors, ())
                         self.assertEqual(candidate.page_errors, ())
                         for observation in (reference, candidate):
@@ -610,8 +618,66 @@ self.onmessage = async ({{data: [id, command]}}) => {{
                 # The exact negative witness was checked inside the exercise;
                 # only an observation difference from BTK is expected here.
                 with self.assertRaisesRegex(AssertionError, "Page observations differ"):
-                    compare_pages(urls["baseline"], urls["stale"], exercise)
+                    compare_pages(urls["baseline"], urls["stale"], exercise, browser=self.browser)
 
+    def test_guide_builds_match_after_results_copy_status_and_reload(self):
+        spec = {"schema": ui.PAGE_SCHEMA, "title": "Guide", "blocks": [
+            {"type": "runbook", "id": "sample", "books": [
+                {"label": name, "runbook": {"key": f"guide/{name}", "steps": [
+                    {"id": "one", "title": "Step", "command": f"echo {name}", "run": True}]}}
+                for name in ("first", "second")]}]}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "guide.json"
+            source.write_text(json.dumps(spec), encoding="utf-8")
+            for mode, hosted in (("inline", False), ("hosted", True)):
+                ui.guide_site(source, root / mode, features=["-"], dir="preview", hosted_modules=hosted)
+            self.assertLess((root / "hosted/preview/index.html").stat().st_size,
+                            (root / "inline/preview/index.html").stat().st_size)
+            with serve_static(root) as origin:
+                # Both the initial navigation and the reload request the modules.
+                self._compare_delivery(
+                    origin + "/inline/preview/", origin + "/hosted/preview/",
+                    self._check_guide, "/vendor/pswb/js/", ["records.js", "ui.js"] * 2,
+                )
+
+    def _compare_delivery(self, inline, hosted, exercise, module_path, expected_modules):
+        reference, candidate = compare_pages(inline, hosted, exercise, browser=self.browser)
+        self.assertEqual(reference.page_errors, ())
+        self.assertEqual(candidate.page_errors, ())
+        self.assertEqual([url for url in reference.requests if module_path in url], [])
+        self.assertEqual(sorted(url.rsplit("/", 1)[-1] for url in candidate.requests if module_path in url),
+                         sorted(expected_modules))
+
+    def _check_guide(self, page, url):
+        page.add_init_script("""window.copies = [];
+            Object.defineProperty(navigator, 'clipboard', {value: {writeText: async text => copies.push(text)}});""")
+        page.goto(url)
+        outputs = page.locator(".ui-results .ui-output")
+        expect(outputs).to_have_text(["first", "second"])
+        expect(page.locator("[data-ui-filter], [data-ui-filter-status]")).to_have_count(0)
+        page.locator(".ui-reproduce > summary").click()
+        choice = page.locator("#runbook-sample-choice")
+        choice.select_option("1")
+        panel = page.locator('.ui-choice-panel[data-ui-choice-value="1"]')
+        item = panel.locator("[data-ui-item]")
+        expect(item).to_be_visible()
+        panel.locator("[data-ui-copy]").click()
+        page.wait_for_function("copies.length > 0")
+        copies = page.evaluate("copies")
+        self.assertEqual(copies, ["echo second"])
+        item.locator("details > summary").click()
+        field = panel.locator("select[data-ui-status]")
+        field.select_option("pass")
+        expect(item).to_have_attribute("data-status", "pass")
+        page.reload()
+        expect(outputs).to_have_text(["first", "second"])
+        expect(choice).to_have_value("1")
+        expect(field).to_have_value("pass")
+        return copies, choice.input_value(), field.input_value()
+
+
+class AssetObservationBrowserTests(unittest.TestCase):
     def test_declared_asset_status_is_independent_of_http_status(self):
         """BlueProbe static ID/asset identity and real BTK HTTP evidence are separate axes."""
         import hashlib
@@ -736,61 +802,6 @@ self.onmessage = async ({{data: [id, command]}}) => {{
         finally:
             output.write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-    def test_guide_builds_match_after_results_copy_status_and_reload(self):
-        spec = {"schema": ui.PAGE_SCHEMA, "title": "Guide", "blocks": [
-            {"type": "runbook", "id": "sample", "books": [
-                {"label": name, "runbook": {"key": f"guide/{name}", "steps": [
-                    {"id": "one", "title": "Step", "command": f"echo {name}", "run": True}]}}
-                for name in ("first", "second")]}]}
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            source = root / "guide.json"
-            source.write_text(json.dumps(spec), encoding="utf-8")
-            for mode, hosted in (("inline", False), ("hosted", True)):
-                ui.guide_site(source, root / mode, features=["-"], dir="preview", hosted_modules=hosted)
-            self.assertLess((root / "hosted/preview/index.html").stat().st_size,
-                            (root / "inline/preview/index.html").stat().st_size)
-            with serve_static(root) as origin:
-                # Both the initial navigation and the reload request the modules.
-                self._compare_delivery(
-                    origin + "/inline/preview/", origin + "/hosted/preview/",
-                    self._check_guide, "/vendor/pswb/js/", ["records.js", "ui.js"] * 2,
-                )
-
-    def _compare_delivery(self, inline, hosted, exercise, module_path, expected_modules):
-        reference, candidate = compare_pages(inline, hosted, exercise)
-        self.assertEqual(reference.page_errors, ())
-        self.assertEqual(candidate.page_errors, ())
-        self.assertEqual([url for url in reference.requests if module_path in url], [])
-        self.assertEqual(sorted(url.rsplit("/", 1)[-1] for url in candidate.requests if module_path in url),
-                         sorted(expected_modules))
-
-    def _check_guide(self, page, url):
-        page.add_init_script("""window.copies = [];
-            Object.defineProperty(navigator, 'clipboard', {value: {writeText: async text => copies.push(text)}});""")
-        page.goto(url)
-        outputs = page.locator(".ui-results .ui-output")
-        expect(outputs).to_have_text(["first", "second"])
-        expect(page.locator("[data-ui-filter], [data-ui-filter-status]")).to_have_count(0)
-        page.locator(".ui-reproduce > summary").click()
-        choice = page.locator("#runbook-sample-choice")
-        choice.select_option("1")
-        panel = page.locator('.ui-choice-panel[data-ui-choice-value="1"]')
-        item = panel.locator("[data-ui-item]")
-        expect(item).to_be_visible()
-        panel.locator("[data-ui-copy]").click()
-        page.wait_for_function("copies.length > 0")
-        copies = page.evaluate("copies")
-        self.assertEqual(copies, ["echo second"])
-        item.locator("details > summary").click()
-        field = panel.locator("select[data-ui-status]")
-        field.select_option("pass")
-        expect(item).to_have_attribute("data-status", "pass")
-        page.reload()
-        expect(outputs).to_have_text(["first", "second"])
-        expect(choice).to_have_value("1")
-        expect(field).to_have_value("pass")
-        return copies, choice.input_value(), field.input_value()
 
 
 if __name__ == "__main__":
