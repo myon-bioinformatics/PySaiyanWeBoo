@@ -175,6 +175,18 @@ assert market.fence_renderers() == {"pswb-blocks": ui.page_fence_html, "mathml":
 sys.path.insert(0, str(provider.parent / "toon-format/toon-python/src"))
 import toon_format
 assert Path(toon_format.__file__).resolve() == provider.parent / "toon-format/toon-python/src/toon_format/__init__.py"
+fields_toon = toon_format.dumps({"blocks": [{"type": "params", "fields": [
+    {"id": "receipt-bpm", "label": "BPM", "type": "number", "value": 120},
+    {"id": "receipt-order", "label": "Order", "type": "text", "value": "A B"},
+]}]})
+assert type(toon_format.loads(fields_toon)["blocks"][0]["fields"][0]["value"]) is int
+fields_markdown = md.code_block(fields_toon, "toon")
+fields_html = market.render_document(fields_markdown, markdown=md, toon=toon_format)
+fields_terminal = market.render_terminal(fields_markdown, markdown=md, toon=toon_format, color=False)
+assert fields_html.index('id="receipt-bpm"') < fields_html.index('id="receipt-order"')
+assert 'value="120" enterkeyhint="next"' in fields_html
+assert 'value="A B" enterkeyhint="done"' in fields_html
+assert fields_terminal.index("BPM: 120") < fields_terminal.index("Order: A B")
 native = mathml.math(mathml.mfrac(1, 2))
 encoded = toon_format.dumps({"math": {"row": [
     {"frac": [{"sub": ["x", 1]}, 2]}, {"text": "&lt;caption>"},
