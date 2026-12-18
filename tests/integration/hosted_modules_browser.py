@@ -1017,6 +1017,13 @@ class SfxBrowserTests(unittest.TestCase):
                 self.assertGreater(receipt["bytes"], 0)
                 evidence["gif"] = {"path": "sfx-lifecycle.gif", "bytes": receipt["bytes"], "frames": receipt["frames"]}
             evidence["verified"] = True
+            # 🧾 the cost line also goes to the job log, readable without downloading the artifact
+            print("sfx cost:", json.dumps({key: evidence[key] for key in ("module_bytes", "startup_ms", "cpu_seconds")}
+                                          | {"js_heap_running_delta_bytes": ram["js_heap_running_delta_bytes"],
+                                             "process_rss_bytes": ram["process_rss_total_bytes"],
+                                             "estimated_joules": evidence["energy"]["estimated_joules"],
+                                             "energy_basis": evidence["energy"].get("energy_time_basis")}),
+                  file=sys.stderr)
         finally:
             output.write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
