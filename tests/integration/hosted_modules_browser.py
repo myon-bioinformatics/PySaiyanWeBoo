@@ -803,6 +803,230 @@ class AssetObservationBrowserTests(unittest.TestCase):
             output.write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+class SfxBrowserTests(unittest.TestCase):
+    """PSWB Sfx (sfx.js + pswlib.sfx) in real Chromium, MAKIMONO #380."""
+
+    # Test-only observer: counts contexts and the event being dispatched when each is constructed.
+    # Playwright's evaluate runs with a user gesture, so userActivation alone cannot tell a real
+    # click from a script one; window.event.isTrusted can.
+    AUDIT = """(() => {
+      const Native = window.AudioContext, audit = window.sfxAudit = {rows: [], clicks: []};
+      window.sfxContexts = [];
+      document.addEventListener('click', e => audit.clicks.push({t: performance.now(), trusted: e.isTrusted}), true);
+      window.AudioContext = class extends Native {
+        constructor(...args) {
+          super(...args);
+          const event = window.event;
+          const row = {created: performance.now(), activation: navigator.userActivation.isActive,
+                       event: event ? {type: event.type, trusted: event.isTrusted} : null, initial: this.state, running: this.state === 'running' ? performance.now() : null};
+          audit.rows.push(row);
+          window.sfxContexts.push(this);
+          this.addEventListener('statechange', () => {
+            if (this.state === 'running' && row.running === null) row.running = performance.now();
+          });
+        }
+      };
+    })();"""
+    READ = """() => ({rows: sfxAudit.rows, clicks: sfxAudit.clicks,
+        states: sfxContexts.map(c => c.state), clocks: sfxContexts.map(c => c.currentTime),
+        status: document.querySelector('[data-sfx-status]').textContent,
+        activated: navigator.userActivation.hasBeenActive})"""
+
+    def test_sfx_user_gesture_lifecycle_cost_and_gif(self):
+        """Play starts audio only from a trusted click; repeat Play keeps one context; Stop closes it; Play rebuilds.
+
+        The cost receipt follows MAKIMONO's summoning-cost dimensions: bytes and startup are measured
+        here, RAM is the page heap after GC plus the browser processes' RSS (BTK's pinned yourself),
+        and joules are NagoyAction's CI estimate from the browser processes' CPU seconds. A value
+        that cannot be observed stays null with its reason."""
+        from btklib import evidence_gif
+        from pswlib import sfx
+
+        output = ROOT / "build/gradio-dom/sfx-lifecycle.json"
+        output.parent.mkdir(parents=True, exist_ok=True)
+        evidence = {"schema": "pswb-sfx-browser/1", "issue": "myon-bioinformatics/MAKIMONO#380",
+                    "scope": "PSWB effect_html('tone') page over loopback HTTP, headless Chromium, "
+                             "one Play-hold-Stop cycle", "verified": False}
+        yourself = cli_args.load_vendored("btk_vendor_yourself", btk_root / "vendor/yourself.py")
+        hosted = os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+        nagoya_pin, = [row for row in ci_checks.BROWSER_FIXTURE_PINS if row[0] == "NagoyAction"]
+        nagoya_source = ROOT / "build/browser-sources" / nagoya_pin[0] / nagoya_pin[2]
+        try:
+            with tempfile.TemporaryDirectory(prefix="pswb-sfx-") as directory:
+                root = Path(directory)
+                module = ui.js_source("sfx.js").encode("utf-8")
+                (root / "js").mkdir()
+                (root / "js/sfx.js").write_bytes(module)
+                (root / "sfx.html").write_text(ui.render_document(
+                    trusted_html=sfx.effect_html("tone", id="sfx-live", module_base=".", title="🔊 Sfx"),
+                    css=ui.core_css()), encoding="utf-8")
+                evidence["module_bytes"] = len(module)
+
+                def processes(cdp):
+                    try:
+                        rows = cdp.send("SystemInfo.getProcessInfo")["processInfo"]
+                    except Exception as error:
+                        return {"error": type(error).__name__}
+                    return {row["id"]: {"type": row["type"], "cpu_s": row["cpuTime"],
+                                        "rss": yourself.process_resident_rss(row["id"])} for row in rows}
+
+                def heap(cdp):
+                    cdp.send("HeapProfiler.collectGarbage")
+                    usage = cdp.send("Runtime.getHeapUsage")
+                    return usage["usedSize"] + usage.get("embedderHeapUsedSize", 0)
+
+                def rss_total(snapshot):
+                    rows = [row["rss"] for row in snapshot.values()] if "error" not in snapshot else []
+                    if not rows or not all(row["measured"] for row in rows):
+                        return None
+                    return sum(row["resident_rss_bytes"] for row in rows)
+
+                with serve_static(root) as origin, sync_playwright() as playwright:
+                    browser = ui.launch_chromium(playwright)
+                    try:
+                        context = browser.new_context()
+                        context.route("**/*", lambda route: route.continue_()
+                                      if route.request.url.startswith(origin + "/") else route.abort())
+                        context.add_init_script(self.AUDIT)
+                        page = context.new_page()
+                        errors = []
+                        page.on("pageerror", lambda error: errors.append(str(error)))
+                        page.goto(origin + "/sfx.html")
+                        page.wait_for_function("() => typeof document.querySelector('[data-sfx-play]').onclick === 'function'")
+                        play, stop = page.locator("[data-sfx-play]"), page.locator("[data-sfx-stop]")
+                        before = page.evaluate(self.READ)
+                        # 🔇 nothing is created before the user presses Play
+                        self.assertEqual((before["rows"], before["status"]), ([], ""))
+
+                        pcdp, bcdp = context.new_cdp_session(page), browser.new_browser_cdp_session()
+                        idle = {"heap": heap(pcdp), "processes": processes(bcdp)}
+                        play.click()                                   # 👆 trusted input: real transient activation
+                        page.wait_for_function("() => sfxContexts.length === 1 && sfxContexts[0].state === 'running'"
+                                               " && sfxContexts[0].currentTime > 0.05")
+                        play.click()                                   # 🔁 duplicate gesture init
+                        page.wait_for_function("() => sfxAudit.clicks.length === 2")
+                        running = page.evaluate(self.READ)
+                        self.assertEqual(len(running["rows"]), 1, running)
+                        self.assertEqual(running["states"], ["running"])
+                        self.assertEqual(running["status"], "running")
+                        self.assertEqual(running["rows"][0]["event"], {"type": "click", "trusted": True})
+                        self.assertTrue(running["rows"][0]["activation"])
+                        self.assertEqual([c["trusted"] for c in running["clicks"]], [True, True])
+                        live = {"heap": heap(pcdp), "processes": processes(bcdp)}
+
+                        stop.click()                                   # ⏹ dispose closes and releases
+                        expect(page.locator("[data-sfx-status]")).to_have_text("stopped")
+                        stopped = page.evaluate(self.READ)
+                        self.assertEqual(stopped["states"], ["closed"])
+                        released = {"heap": heap(pcdp), "processes": processes(bcdp)}
+
+                        cycles = []
+                        for cycle in range(4):                         # ♻️ re-init after release, repeatedly
+                            play.click()
+                            page.wait_for_function("n => sfxContexts.length === n && sfxContexts[n - 1].state === 'running'",
+                                                   arg=cycle + 2)
+                            stop.click()
+                            expect(page.locator("[data-sfx-status]")).to_have_text("stopped")
+                            expect(play).to_be_enabled()
+                            seen = page.evaluate(self.READ)
+                            cycles.append(seen["states"])
+                            self.assertEqual(seen["states"], ["closed"] * (cycle + 2), seen)
+                            self.assertTrue(all(row["event"] == {"type": "click", "trusted": True}
+                                                for row in seen["rows"]), seen)
+                        self.assertEqual(errors, [])
+
+                        # 🧪 negative control: a script click is not a trusted input event, and the audit sees it.
+                        synthetic = context.new_page()
+                        synthetic.goto(origin + "/sfx.html")
+                        synthetic.wait_for_function("() => typeof document.querySelector('[data-sfx-play]').onclick === 'function'")
+                        synthetic.evaluate("() => document.querySelector('[data-sfx-play]').click()")
+                        unprompted = synthetic.evaluate(self.READ)
+                        self.assertEqual([c["trusted"] for c in unprompted["clicks"]], [False])
+                        self.assertEqual(len(unprompted["rows"]), 1)
+                        self.assertEqual(unprompted["rows"][0]["event"], {"type": "click", "trusted": False})
+                        synthetic.evaluate("() => document.querySelector('[data-sfx-stop]').click()")
+                        expect(synthetic.locator("[data-sfx-status]")).to_have_text("stopped")
+
+                        resource = page.evaluate("""() => performance.getEntriesByType('resource')
+                            .filter(e => e.name.endsWith('/js/sfx.js'))
+                            .map(e => ({duration: e.duration, decoded: e.decodedBodySize}))""")
+                        self.assertEqual(len(resource), 1, resource)
+                        self.assertEqual(resource[0]["decoded"], len(module))
+                        first = running["rows"][0]
+                        self.assertIsNotNone(first["running"], first)
+                        startup = {"module_fetch_ms": resource[0]["duration"],
+                                   "click_to_context_ms": first["created"] - running["clicks"][0]["t"],
+                                   "context_to_running_ms": first["running"] - first["created"]}
+                        self.assertTrue(all(value >= 0 for value in startup.values()), startup)
+                        evidence.update(lifecycle={"before": before, "running": running, "stopped": stopped,
+                                                   "cycles": cycles, "synthetic_click": unprompted},
+                                        startup_ms=startup, browser=browser.version)
+                        pcdp.detach()
+                        bcdp.detach()
+                    finally:
+                        browser.close()
+
+                ram = {"js_heap_after_gc_bytes": {"idle": idle["heap"], "running": live["heap"],
+                                                  "stopped": released["heap"]},
+                       "js_heap_running_delta_bytes": live["heap"] - idle["heap"],
+                       "process_rss_total_bytes": {key: rss_total(value["processes"])
+                                                   for key, value in (("idle", idle), ("running", live),
+                                                                      ("stopped", released))},
+                       "processes": {"idle": idle["processes"], "running": live["processes"],
+                                     "stopped": released["processes"]}}
+                totals = ram["process_rss_total_bytes"]
+                ram["process_rss_running_delta_bytes"] = (None if None in (totals["idle"], totals["running"])
+                                                          else totals["running"] - totals["idle"])
+                evidence["ram"] = ram
+                cpu = None
+                if "error" not in idle["processes"] and "error" not in released["processes"]:
+                    # A process started inside the scope (an audio utility) counts from zero; one that
+                    # exited before the last read is lost, so this can only undercount the processes.
+                    cpu = sum(row["cpu_s"] - idle["processes"].get(pid, {"cpu_s": 0})["cpu_s"]
+                              for pid, row in released["processes"].items())
+                evidence["cpu_seconds"] = cpu
+                if not hosted:
+                    evidence["energy"] = {"estimated_joules": None, "reason": "not a GitHub-hosted runner"}
+                elif cpu is None:
+                    evidence["energy"] = {"estimated_joules": None, "reason": "browser process CPU time unavailable"}
+                else:
+                    identity = cli_args.load_vendored(
+                        "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py")
+                    self.assertEqual(identity.git_blob_sha(nagoya_source.read_bytes()), nagoya_pin[3])
+                    nagoya = cli_args.load_vendored("nagoyaction", nagoya_source)
+                    vcpus = yourself.resource_facts()["usable_cpus"]
+                    evidence["energy"] = {
+                        **nagoya.ci_energy_estimate("ubuntu-latest", cpu_seconds=cpu, measured_vcpus=vcpus),
+                        "provider": {"repository": "myon-bioinformatics/NagoyAction",
+                                     "commit": nagoya_pin[1], "blob": nagoya_pin[3]},
+                        "scope": "CPU seconds of every Chromium process from idle to stopped, "
+                                 "including harness polling: an upper-bound estimate, not a measurement"}
+                evidence["unmeasured"] = {
+                    "physical_joules": "no power meter on hosted runners; only the CPU-time estimate above",
+                    "acquisition_ms": "the module is served from loopback; network acquisition is not observed",
+                    "per_node_audio_memory": "RSS and heap are process and isolate totals, not per AudioNode"}
+
+                # 🎞️ README GIF from the same page, recorded by BrowserTestKit's evidence_gif.
+                plan = [{"label": "🔊 Sfx ▶ ⏹ ▶ ⏹", "url": "/sfx.html", "viewport": "480x320", "steps": [
+                    {"click": "[data-sfx-play]"}, {"wait": 300}, {"frame": "[data-sfx-status]"},
+                    {"click": "[data-sfx-stop]"}, {"wait": 300}, {"frame": "[data-sfx-status]"},
+                    {"click": "[data-sfx-play]"}, {"wait": 300}, {"click": "[data-sfx-stop]"}]}]
+                receipt = evidence_gif.record(ROOT / "build/gradio-dom/sfx-lifecycle.gif", evidence_gif.check_plan(plan),
+                                              plan=plan, serve_dir=root, width=480, height=320, executable="bundled")
+                self.assertEqual(receipt["summary"], {"pass": 1, "fail": 0}, receipt["shots"])
+                self.assertGreater(receipt["bytes"], 0)
+                evidence["gif"] = {"path": "sfx-lifecycle.gif", "bytes": receipt["bytes"], "frames": receipt["frames"]}
+            evidence["verified"] = True
+            # 🧾 the cost line also goes to the job log, readable without downloading the artifact
+            print("sfx cost:", json.dumps({key: evidence[key] for key in ("module_bytes", "startup_ms", "cpu_seconds")}
+                                          | {"js_heap_running_delta_bytes": ram["js_heap_running_delta_bytes"],
+                                             "process_rss_bytes": ram["process_rss_total_bytes"],
+                                             "estimated_joules": evidence["energy"]["estimated_joules"],
+                                             "energy_basis": evidence["energy"].get("energy_time_basis")}),
+                  file=sys.stderr)
+        finally:
+            output.write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
 
 if __name__ == "__main__":
     unittest.main()
