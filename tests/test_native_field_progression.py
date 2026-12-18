@@ -15,7 +15,7 @@ class FieldProgression(unittest.TestCase):
 
     def test_rich_markdown_params_use_native_order(self):
         fields = [
-            {"id": "song-bpm", "label": "BPM", "type": "number", "value": "120"},
+            {"id": "song-bpm", "label": "BPM", "type": "number", "value": 120},
             {"id": "song-order", "label": "Order", "value": "A B"},
         ]
         source = json.dumps([{"type": "params", "fields": fields}])
@@ -29,3 +29,12 @@ class FieldProgression(unittest.TestCase):
         self.assertLess(terminal.index("BPM: 120"), terminal.index("Order: A B"))
         with self.assertRaisesRegex(ValueError, "duplicate"):
             ui.page_fence_html(json.dumps([{"type": "params", "fields": [fields[0]] * 2}]))
+
+    def test_numeric_and_control_character_validation(self):
+        for value in (True, float("nan"), float("inf"), "\x1b[31m"):
+            field = {"id": "bpm", "label": "BPM", "type": "number", "value": value}
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    ui.parameter_controls_html(fields=[field])
+                with self.assertRaises(ValueError):
+                    ui.page_fence_text(json.dumps([{"type": "params", "fields": [field]}]))
