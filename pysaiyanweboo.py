@@ -3422,7 +3422,7 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
                "revision": {"old", "new", "old_label", "new_label", "id"},
                "details": {"summary", "open", "blocks"},
                 "study": {"id", "title", "questions", "page_size"},
-                "params": {"controls", "choices", "buttons", "metrics", "note", "note_id", "title", "id"},
+                "params": {"controls", "choices", "buttons", "metrics", "fields", "note", "note_id", "title", "id"},
                 "tool-screen": {"pattern", "id", "label", "columns", "rows", "start", "end", "ticks", "year", "month",
                                 "events", "weekdays", "entries", "items", "selected", "list_label", "empty", "headers",
                                 "caption", "approve_label", "reject_label", "steps", "current", "next_label", "stats",
@@ -3548,6 +3548,7 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
             choices=block.get("choices", ()),
             buttons=block.get("buttons", ()),
             metrics=block.get("metrics", ()),
+            fields=block.get("fields", ()),
             note=block.get("note"),
             note_id=block.get("note_id"),
             title=block.get("title"),
@@ -3737,7 +3738,8 @@ def page_fence_text(source: str, *, width: int = 80) -> str:
         counts = [(name, len(block.get(key) or ())) for name, key in (
             ("スライダー", "controls"), ("選択", "choices"), ("ボタン", "buttons"), ("指標", "metrics"))]
         summary = ", ".join(f"{name} {n}" for name, n in counts if n)
-        return [f"🎛️ {block.get('title') or 'パラメータ'}" + (f": {summary}" if summary else "")]
+        return ([f"🎛️ {block.get('title') or 'パラメータ'}" + (f": {summary}" if summary else "")]
+                + [f"  {label}: {value}" for _, label, value, _ in _native_parameter_fields(block.get("fields", ()))])
 
     def nested(items, room):
         out = []
@@ -5260,8 +5262,18 @@ export function bindFileCapacity(root,length){
 """
 
 
+def input_enterkeyhint(hint: str | None = None) -> str:
+    """Native soft-keyboard hint; does not change focus or intercept keyboard events."""
+    if hint is None:
+        return ""
+    if hint not in ("next", "done"):
+        raise ValueError("input keyboard hint must be next or done")
+    return f' enterkeyhint="{hint}"'
+
+
 def input_field(*, id: str, label: str, value: str = "", type: str = "text",
-                required: bool = False, error: str | None = None) -> str:
+                required: bool = False, error: str | None = None,
+                enterkeyhint: str | None = None) -> str:
     """Labeled native text/search/email/URL/number/date/password input.
 
     ``error`` (optional) is the message shown next to the field (#269 投稿 2-12): the input gets ``aria-invalid="true"`` and
@@ -5275,7 +5287,7 @@ def input_field(*, id: str, label: str, value: str = "", type: str = "text",
     identity = _element_id(id)
     field = (f'<label for="{identity}">{escape(label)}</label> '
              f'<input class="ui-input" id="{identity}" name="{identity}" type="{type}" '
-             f'value="{escape(value, quote=True)}"{" required" if required else ""}')
+             f'value="{escape(value, quote=True)}"{" required" if required else ""}{input_enterkeyhint(enterkeyhint)}')
     if error is None:
         return field + ">"
     key = f"{identity}-error"
@@ -8822,12 +8834,41 @@ def parameter_controls_css() -> str:
     return css_source("params.css")
 
 
+def _native_parameter_fields(fields):
+    """Validate and normalize the same field sequence for HTML and terminal."""
+    import unicodedata
+
+    if not isinstance(fields, (list, tuple)) or len(fields) > 100:
+        raise ValueError("fields must be a sequence of up to 100 native inputs")
+    for item in fields:
+        if not isinstance(item, dict) or item.keys() - {"id", "label", "value", "type"}:
+            raise ValueError("each native field has id, label, value and type")
+        label, value, kind = item.get("label"), item.get("value", ""), item.get("type", "text")
+        if kind not in ("text", "number"):
+            raise ValueError("native parameter fields are text or number")
+        if kind == "number" and (type(value) is int or type(value) is float and math.isfinite(value)):
+            value = str(value)
+        if not isinstance(label, str) or not label.strip() or not isinstance(value, str):
+            raise ValueError("native fields need a label and a text or finite numeric value")
+        if len(label) > 300 or len(value) > 4000:
+            raise ValueError("native parameter field exceeds text limits")
+        if kind == "number" and value and (
+            not re.fullmatch(r"-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", value)
+            or not math.isfinite(float(value))
+        ):
+            raise ValueError("number fields need a finite HTML numeric value")
+        if any(unicodedata.category(char) in {"Cc", "Cs"} for text in (label, value) for char in text):
+            raise ValueError("native parameter fields cannot contain control characters")
+        yield item.get("id"), label, value, kind
+
+
 def parameter_controls_html(
     controls: Any = (),
     *,
     choices: Any = (),
     buttons: Any = (),
     metrics: Any = (),
+    fields: Any = (),
     note: str | None = None,
     note_id: str | None = None,
     title: str | None = None,
@@ -8836,7 +8877,9 @@ def parameter_controls_html(
     """Interactive parameter sliders, mode choices, action buttons, metric slots, and note."""
     if not isinstance(controls, (list, tuple)) or not isinstance(choices, (list, tuple)) or not isinstance(buttons, (list, tuple)) or not isinstance(metrics, (list, tuple)):
         raise ValueError("controls, choices, buttons, and metrics must be sequences")
-    if not any((controls, choices, buttons, metrics)):
+    if not isinstance(fields, (list, tuple)) or len(fields) > 100:
+        raise ValueError("fields must be a sequence of up to 100 native inputs")
+    if not any((controls, choices, buttons, metrics, fields)):
         raise ValueError("parameter_controls_html requires at least one control, choice, button, or metric")
     identity = _element_id(id) if id is not None else None
     used_ids = {identity} if identity is not None else set()
@@ -8897,6 +8940,11 @@ def parameter_controls_html(
             f'min="{ctrl["min"]}" max="{ctrl["max"]}" step="{ctrl["step"]}" value="{ctrl["value"]}">'
             f'</div>'
         )
+    for index, (field_id, label, value, kind) in enumerate(_native_parameter_fields(fields)):
+        parts.append('<div class="ui-params-row">' + input_field(
+            id=claim_id(field_id), label=label, value=value, type=kind,
+            enterkeyhint="next" if index + 1 < len(fields) else "done",
+        ) + "</div>")
     if metrics:
         m_html = []
         for metric in metrics:
