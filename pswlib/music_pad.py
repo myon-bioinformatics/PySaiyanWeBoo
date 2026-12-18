@@ -129,6 +129,38 @@ def _validate_assignments(assignments: Sequence[Mapping], *, midi_note_name) -> 
     return cleaned
 
 
+def _validate_expression(expression: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """Accept SSIS ``expression_from_sensor`` output (or a compatible subset)."""
+    if expression is None:
+        return None
+    if not isinstance(expression, Mapping):
+        raise ValueError("expression must be a mapping")
+    velocity = expression.get("velocity")
+    if type(velocity) not in (int, float) or not 0 < float(velocity) <= 1:
+        raise ValueError("expression.velocity must be in (0, 1]")
+    gate = expression.get("gate", True)
+    if type(gate) is not bool:
+        raise ValueError("expression.gate must be bool")
+    aftertouch = expression.get("aftertouch", 0)
+    if type(aftertouch) is not int or not 0 <= aftertouch <= 127:
+        raise ValueError("expression.aftertouch must be 0..127")
+    cc = expression.get("cc") or {}
+    if not isinstance(cc, Mapping):
+        raise ValueError("expression.cc must be a mapping")
+    cleaned_cc: dict[str, int] = {}
+    for key, value in cc.items():
+        name = str(key)
+        if type(value) is not int or not 0 <= value <= 127:
+            raise ValueError("expression.cc values must be 0..127")
+        cleaned_cc[name] = value
+    return {
+        "velocity": float(velocity),
+        "gate": gate,
+        "aftertouch": aftertouch,
+        "cc": cleaned_cc,
+    }
+
+
 def music_pad_html(
     assignments: Sequence[dict[str, Any]],
     *,
@@ -138,8 +170,18 @@ def music_pad_html(
     step_us: int = DEFAULT_STEP_US,
     title: str = "Virtual MIDI pad",
     midi_note_name: Callable[[int], str] | None = None,
+    expression: Mapping[str, Any] | None = None,
+    sensor_root: str | None = None,
+    module_base: str | None = None,
+    tone_module: str | None = None,
 ) -> str:
-    """Pad bank + compressed timeline + plan export. ``resolve_plan`` is SSIS."""
+    """Pad bank + compressed timeline + plan export. ``resolve_plan`` is SSIS.
+
+    Optional ``expression`` is SSIS ``expression_from_sensor`` output (seed velocity).
+    Optional ``sensor_root`` reads ``data-touch-count`` / ``data-cursor-dist`` from a
+    sensory_face element for live velocity (JS mirror of the SSIS σ map).
+    Optional ``module_base`` + ``tone_module`` wire Play/Stop via studio-audio.
+    """
     if not callable(resolve_plan):
         raise ValueError("resolve_plan must be callable (SSIS resolve_assignment_plan)")
     key = ui._element_id(id)
@@ -148,12 +190,24 @@ def music_pad_html(
         raise ValueError("bank out of range")
     if type(step_us) is not int or not 1_000 <= step_us <= 2_000_000:
         raise ValueError("step_us out of range")
+    if (module_base is None) != (tone_module is None):
+        raise ValueError("module_base and tone_module must be provided together")
+    if sensor_root is not None:
+        sensor_root = ui._element_id(sensor_root)
+    expr = _validate_expression(expression)
     rows = _validate_assignments(assignments, midi_note_name=midi_note_name)
     # Smoke the resolve contract on an empty-safe single-step fixture.
-    demo_events = [{"ref": rows[0]["button"], "start_us": 0, "duration_us": step_us, "velocity": 0.8}]
+    seed_vel = expr["velocity"] if expr else 0.8
+    demo_events = [{"ref": rows[0]["button"], "start_us": 0, "duration_us": step_us, "velocity": seed_vel}]
     resolved = resolve_plan(rows, demo_events)
     if not isinstance(resolved, list) or not resolved or resolved[0].get("midi") != rows[0]["midi"]:
         raise ValueError("resolve_plan must return note_plan-shaped rows for assignments")
+
+    tone_enabled = module_base is not None
+    if tone_enabled:
+        ui._require_local_script_path(tone_module, label="tone_module")
+        if not tone_module.startswith(("./", "../", "/")):
+            tone_module = "./" + tone_module
 
     payload = json.dumps({
         "assignments": rows,
@@ -162,6 +216,9 @@ def music_pad_html(
         "max_buttons": MAX_BUTTONS,
         "step_us": step_us,
         "max_events": MAX_EVENTS,
+        "expression": expr,
+        "sensor_root": sensor_root,
+        "tone": tone_enabled,
     }, ensure_ascii=False, separators=(",", ":"))
 
     pad_buttons = []
@@ -177,6 +234,11 @@ def music_pad_html(
             f' aria-label="Pad {button} {label}"{disabled}>{label}<small>{button}</small></button>'
         )
 
+    tone_row = (
+        '<button type="button" class="ui-button" data-pad-play>Play</button>'
+        '<button type="button" class="ui-button" data-pad-stop>Stop</button>'
+        if tone_enabled else ""
+    )
     controls = (
         f'<h2>{escape(title)}</h2>'
         '<p class="ui-muted">Virtual pads only (MIDI Assignment). Physical devices stay optional peers.</p>'
@@ -186,6 +248,7 @@ def music_pad_html(
         '<button type="button" class="ui-button" data-pad-undo>Undo</button>'
         '<button type="button" class="ui-button" data-pad-clear>Clear</button>'
         '<button type="button" class="ui-button" data-pad-export>Export plan JSON</button>'
+        + tone_row +
         "</div>"
         '<div class="ui-music-pad-timeline" data-pad-timeline role="img" aria-label="Compressed timeline"></div>'
         '<pre class="ui-output" data-pad-plan aria-live="polite"></pre>'
@@ -210,18 +273,53 @@ def music_pad_html(
     .ui-music-pad-timeline span[data-n="8"]{background:var(--ui-accent)}
     """
 
+    tone_boot = ""
+    if tone_enabled:
+        tone_boot = (
+            ui._shared_module_import(module_base, "studio-audio.js", ("createAudioPlayer",))
+            + f"const __padToneLoad = () => import({json.dumps(tone_module)});\n"
+        )
+
     script = f"""
-    (() => {{
+    {tone_boot}(() => {{
       const root = document.getElementById({json.dumps(key)});
       if (!root || root.dataset.padBound) return;
       root.dataset.padBound = "1";
       const cfg = JSON.parse(root.dataset.padConfig);
       const byButton = Object.fromEntries(cfg.assignments.map(a => [a.button, a]));
       const events = [];
+      let hitCount = 0;
+      let dwellStarted = 0;
       const status = root.querySelector("[data-pad-status]");
       const planOut = root.querySelector("[data-pad-plan]");
       const timeline = root.querySelector("[data-pad-timeline]");
       const say = (t) => {{ status.textContent = t; }};
+
+      // Mirror of SSIS expression_from_sensor σ velocity (dwell_s, hit_count).
+      function velocityFromSensor(dwellS, hits) {{
+        const z = dwellS * 2.0 + hits * 0.35 - 1.0;
+        const sig = z >= 0 ? 1 / (1 + Math.exp(-z)) : Math.exp(z) / (1 + Math.exp(z));
+        return Math.max(1e-6, Math.min(1, sig));
+      }}
+
+      function currentVelocity() {{
+        if (cfg.expression && cfg.expression.velocity) return cfg.expression.velocity;
+        let dwell = dwellStarted ? Math.max(0, (performance.now() - dwellStarted) / 1000) : 0;
+        let hits = hitCount;
+        if (cfg.sensor_root) {{
+          const face = document.getElementById(cfg.sensor_root);
+          if (face) {{
+            const t = Number(face.dataset.touchCount || 0);
+            if (Number.isFinite(t) && t > hits) hits = t;
+            const dist = Number(face.dataset.cursorDist);
+            if (Number.isFinite(dist)) {{
+              // Near face (~0) → higher dwell proxy; far → quiet.
+              dwell = Math.max(dwell, Math.max(0, 1 - Math.min(1, dist / 220)));
+            }}
+          }}
+        }}
+        return velocityFromSensor(dwell, hits);
+      }}
 
       function density(list) {{
         const bins = 32;
@@ -236,6 +334,15 @@ def music_pad_html(
         return counts;
       }}
 
+      function planRows() {{
+        return events.map(e => {{
+          const a = byButton[e.ref];
+          return {{note: a.note, midi: a.midi, start_us: e.start_us, duration_us: e.duration_us,
+                   channel: a.channel, voice: a.voice, ref: e.ref, velocity: e.velocity,
+                   aftertouch: e.aftertouch, cc: e.cc}};
+        }});
+      }}
+
       function paint() {{
         timeline.replaceChildren(...density(events).map(n => {{
           const s = document.createElement("span");
@@ -243,30 +350,39 @@ def music_pad_html(
           s.title = n + " hit(s)";
           return s;
         }}));
-        const plan = events.map(e => {{
-          const a = byButton[e.ref];
-          return {{note: a.note, midi: a.midi, start_us: e.start_us, duration_us: e.duration_us,
-                   channel: a.channel, voice: a.voice, ref: e.ref, velocity: e.velocity}};
-        }});
+        const plan = planRows();
         planOut.textContent = JSON.stringify(plan, null, 2);
         root.dataset.padEvents = String(events.length);
         say(events.length ? (events.length + " event(s)") : "Tap pads to record");
       }}
 
+      const bank = root.querySelector(".ui-music-pad-bank");
+      bank.addEventListener("pointerenter", () => {{ dwellStarted = performance.now(); }});
+      bank.addEventListener("pointerleave", () => {{ dwellStarted = 0; }});
+
       root.querySelectorAll("[data-pad]").forEach(btn => {{
         btn.addEventListener("pointerdown", () => {{
           if (btn.disabled) return;
+          if (cfg.expression && cfg.expression.gate === false) {{
+            say("Expression gate closed");
+            return;
+          }}
           if (events.length >= cfg.max_events) {{ say("Event limit reached"); return; }}
+          hitCount += 1;
+          root.dataset.touchCount = String(hitCount);
           const ref = Number(btn.dataset.pad);
           const start_us = events.length ? events[events.length - 1].start_us + cfg.step_us : 0;
-          events.push({{ref, start_us, duration_us: cfg.step_us, velocity: 0.85}});
+          const velocity = currentVelocity();
+          const aftertouch = cfg.expression ? cfg.expression.aftertouch : 0;
+          const cc = cfg.expression ? cfg.expression.cc : {{}};
+          events.push({{ref, start_us, duration_us: cfg.step_us, velocity, aftertouch, cc}});
           btn.setAttribute("aria-pressed", "true");
           setTimeout(() => btn.setAttribute("aria-pressed", "false"), 120);
           paint();
         }});
       }});
       root.querySelector("[data-pad-undo]").onclick = () => {{ events.pop(); paint(); }};
-      root.querySelector("[data-pad-clear]").onclick = () => {{ events.length = 0; paint(); }};
+      root.querySelector("[data-pad-clear]").onclick = () => {{ events.length = 0; hitCount = 0; root.dataset.touchCount = "0"; paint(); }};
       root.querySelector("[data-pad-export]").onclick = async () => {{
         const text = planOut.textContent || "[]";
         try {{
@@ -274,6 +390,30 @@ def music_pad_html(
           say("Plan copied");
         }} catch (e) {{ say("Copy unavailable — select the JSON below"); }}
       }};
+
+      if (cfg.tone && typeof createAudioPlayer === "function") {{
+        let request = 0;
+        const player = createAudioPlayer(__padToneLoad, undefined, 4000, {{
+          end: () => {{ say("Finished"); }}
+        }}, {{gateRatio: 1}});
+        const stop = () => {{ request++; player.stop(); say("Stopped"); }};
+        root.querySelector("[data-pad-play]").onclick = async () => {{
+          const plan = planRows().filter(e => e.note != null);
+          if (!plan.length) {{ say("No events to play"); return; }}
+          const mine = ++request;
+          say("Starting audio");
+          try {{
+            const count = await player.play(plan);
+            if (mine === request && count) say("Scheduled " + count + " notes");
+          }} catch (error) {{
+            if (mine !== request) return;
+            player.stop();
+            say("Audio is unavailable: " + error.message);
+          }}
+        }};
+        root.querySelector("[data-pad-stop]").onclick = stop;
+        window.addEventListener("pagehide", stop);
+      }}
       paint();
     }})();
     """
@@ -287,6 +427,7 @@ def music_pad_html(
             "id": key,
             "class": "ui-music-pad lab",
             "data-pad-config": payload,
+            "data-touch-count": "0",
         },
     )
     return trusted_html(f"<style>{css}</style>") + section + trusted_html(ui.module_script(script))
@@ -300,6 +441,10 @@ def render_music_pad_page(
     title: str = "Virtual MIDI pad",
     bank: int = 0,
     midi_note_name: Callable[[int], str] | None = None,
+    expression: Mapping[str, Any] | None = None,
+    sensor_root: str | None = None,
+    module_base: str | None = None,
+    tone_module: str | None = None,
 ) -> str:
     """Full document wrapping ``music_pad_html`` (no new public gallery card required)."""
     rows = list(assignments) if assignments is not None else default_pad_assignments(
@@ -310,6 +455,10 @@ def render_music_pad_page(
         title=title,
         bank=bank,
         midi_note_name=midi_note_name,
+        expression=expression,
+        sensor_root=sensor_root,
+        module_base=module_base,
+        tone_module=tone_module,
     )
     return ui.render_document(
         title=title,

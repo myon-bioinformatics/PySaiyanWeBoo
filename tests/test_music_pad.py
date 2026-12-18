@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html as html_lib
 import sys
 import unittest
 from pathlib import Path
@@ -48,8 +49,38 @@ class MusicPadTests(unittest.TestCase):
         self.assertIn("ui-music-pad-timeline", html)
         self.assertIn("Virtual pads only", html)
         self.assertIn("data-pad-export", html)
+        self.assertIn("velocityFromSensor", html)
         self.assertEqual(self.resolve.call_count, 1)
         self.assertNotIn("music-pad.js", html)
+        self.assertNotIn('data-pad-play>Play', html)
+
+    def test_expression_and_tone_wiring(self):
+        html = music_pad_html(
+            self.assignments,
+            resolve_plan=self.resolve,
+            expression={"velocity": 0.72, "gate": True, "aftertouch": 40, "cc": {"11": 40}},
+            module_base="./pswb",
+            tone_module="./tone-studio.min.js",
+            sensor_root="sensory-face",
+        )
+        self.assertIn('data-pad-play>Play', html)
+        self.assertIn("createAudioPlayer", html)
+        self.assertIn("./pswb/js/studio-audio.js", html)
+        self.assertIn("./tone-studio.min.js", html)
+        self.assertIn('"velocity":0.72', html_lib.unescape(html))
+        self.assertIn("sensory-face", html)
+        with self.assertRaises(ValueError):
+            music_pad_html(
+                self.assignments,
+                resolve_plan=self.resolve,
+                module_base="./pswb",
+            )
+        with self.assertRaises(ValueError):
+            music_pad_html(
+                self.assignments,
+                resolve_plan=self.resolve,
+                expression={"velocity": 1.5},
+            )
 
     def test_title_escaped_and_bad_inputs_rejected(self):
         html = music_pad_html(
@@ -84,7 +115,11 @@ class MusicPadTests(unittest.TestCase):
 
         if not (SSIS / "ssislib/music_network.py").is_file():
             self.skipTest("SciSeqInfSuites checkout unavailable")
-        from ssislib.music_network import midi_note_name, resolve_assignment_plan
+        from ssislib.music_network import (
+            expression_from_sensor,
+            midi_note_name,
+            resolve_assignment_plan,
+        )
 
         rows = default_pad_assignments(midi_note_name=midi_note_name)
         events = [
@@ -93,9 +128,16 @@ class MusicPadTests(unittest.TestCase):
         ]
         plan = resolve_assignment_plan(rows, events)
         self.assertEqual([p["note"] for p in plan], ["C4", "D4"])
-        html = music_pad_html(rows, resolve_plan=resolve_assignment_plan,
-                              midi_note_name=midi_note_name)
+        expr = expression_from_sensor(dwell_s=0.5, hit_count=2, proximity=0.4, approach=0.2)
+        html = music_pad_html(
+            rows,
+            resolve_plan=resolve_assignment_plan,
+            midi_note_name=midi_note_name,
+            expression=expr,
+        )
         self.assertIn("C4", html)
+        decoded = html_lib.unescape(html)
+        self.assertIn(f'"velocity":{expr["velocity"]}', decoded)
 
 
 if __name__ == "__main__":
