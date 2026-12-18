@@ -123,12 +123,15 @@ def stage_render_sources(root, provider, *, pins=None):
         target.write_bytes(data)
 
 
-# The sensory fixture uses the same immutable source/blob gate as the
-# existing browser contracts. DRAgoWing comes from MAKIMONO's existing pin.
-SENSORY_FACE_FIXTURE_PINS = (
+# Browser-test fixtures use the same immutable source/blob gate as the
+# existing browser contracts (DRAgoWing comes from MAKIMONO's existing pin):
+# the sensory face's SSIS signal, and NagoyAction's CI energy estimate for
+# the Sfx cost receipt (MAKIMONO #380).
+BROWSER_FIXTURE_PINS = (
     ("SciSeqInfSuites", "9b242e9620a7b38a3d57f7bbdcdf2e9f6b3eea72", "ssislib/__init__.py", "597b517ab5ef1c32ce5c34fdfd9cdcedbb588f82"),
     ("SciSeqInfSuites", "9b242e9620a7b38a3d57f7bbdcdf2e9f6b3eea72", "ssislib/signal.py", "db7e624d5237e5deeb3e5a9609c361e0b6df558c"),
     ("SciSeqInfSuites", "9b242e9620a7b38a3d57f7bbdcdf2e9f6b3eea72", "ssislib/waveform_compare.py", "07ed6908871bdfc27e3e61a8f478cc720930203b"),
+    ("NagoyAction", "b50e7f853f2bdbf8aa9db97b9f88689ee41af2af", "nagoyaction.py", "13f13393f5ca018e0bd8c288d82bef4dd6301b38"),
 )
 
 
@@ -146,7 +149,7 @@ def stage_browser_sources():
     if sum(row[2] == "dragowing.py" for row in figures) != 1:
         raise ValueError("expected canonical DRAgoWing source")
     stage_render_sources(ROOT / "build/browser-sources", provider,
-                         pins=pins + figures + SENSORY_FACE_FIXTURE_PINS)
+                         pins=pins + figures + BROWSER_FIXTURE_PINS)
 
 
 def render_market_checkout(provider):
