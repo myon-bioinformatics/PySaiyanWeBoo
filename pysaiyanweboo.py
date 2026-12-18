@@ -28641,7 +28641,7 @@ _JS["sfx.js"] = r"""
 // generated reverb, tone/noise/clink voices, and a pre-rendered glass break.
 // Extracted from balaena01/crunch-code at ace2f05c45c03162a3ccb73d67b9f8a412a8be68
 // (web/js/audio.js Sfx core + web/js/ultimate/glass-sound.js); game-specific
-// sounds, motif tables and the SwarmSfx/readingMusic couplings are not included.
+// sounds, motif tables and the upstream game couplings are not included.
 // Copyright (c) 2026 balaena01. MIT License (see vendor/crunch-code-LICENSE).
 const BASE = 261.63; // C4
 const hz = (semi) => BASE * Math.pow(2, semi / 12);
