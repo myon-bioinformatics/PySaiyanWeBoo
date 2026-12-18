@@ -9,22 +9,36 @@ user gesture that presses Play.
 from __future__ import annotations
 
 import json
+import math
 import pysaiyanweboo as ui
 from .html import tag, trusted_html
 
 __all__ = ["effect_html", "EFFECTS"]
 
-EFFECTS = ("tone", "noise", "clink", "glass")
+# 🎛 Each effect and the values its sfx.js primitive takes (the defaults Play uses); a tuple is a choice, its first the default
+# (``type``: the waveform of a tone, the filter of a noise).
+EFFECTS = {
+    "tone": {"f": 880, "f2": 0, "type": ("triangle", "sine", "square", "sawtooth"), "dur": 0.25, "vol": 0.16, "wet": 0.2, "pan": 0},
+    "noise": {"f": 2400, "f2": 0, "type": ("bandpass", "lowpass", "highpass", "lowshelf", "highshelf", "peaking", "notch", "allpass"),
+              "q": 1.2, "dur": 0.12, "vol": 0.2, "wet": 0.1, "pan": 0},
+    "clink": {"base": 2600, "vol": 0.06, "decay": 0.22, "partials": 5, "wet": 0.18, "pan": 0},
+    "glass": {"gain": 1, "pan": 0},
+}
 
 
 def effect_html(effect: str = "clink", *, id: str, module_base: str,
                 title: str = "Sound effect", volume: float = 0.7,
-                nonce: str | None = None) -> str:
+                nonce: str | None = None, params: dict | None = None,
+                edit: bool = False, wav: str | None = None) -> str:
     """Generate opt-in controls backed by the shared sfx.js primitives.
 
     Serve the existing PSWB js/sfx.js from ``module_base``.  Play calls
     ``Sfx.init()`` inside the click gesture, then the named primitive;
     Stop disposes the context so a later Play re-initializes cleanly.
+    ``params`` overrides the effect's values (keys of ``EFFECTS[effect]``);
+    ``edit`` shows them as fields that Play reads; ``wav`` (a ``.wav`` file
+    name) adds 💾, which renders the same sound offline (``renderSfx``) and
+    downloads it as 16-bit PCM (``wavBlob``).
     """
     key = ui._element_id(id)
     ui._spec_text(title, "title", limit=120, required=True)
@@ -34,32 +48,79 @@ def effect_html(effect: str = "clink", *, id: str, module_base: str,
         raise ValueError("volume must be from 0 to 1")
     if not isinstance(module_base, str):
         raise ValueError("module paths must be text")
-    play = {
-        "tone": "sfx.tone({f:880,type:'triangle',dur:0.25,vol:0.16,wet:0.2});",
-        "noise": "sfx.noise({dur:0.12,vol:0.2,type:'bandpass',f:2400,q:1.2,wet:0.1});",
-        "clink": "sfx._clink({base:2600,vol:0.06,decay:0.22,partials:5});",
-        "glass": "prepareGlass();breakGlass(sfx,1,0);",
+    values = {**{name: value[0] if isinstance(value, tuple) else value for name, value in EFFECTS[effect].items()},
+              **_checked(effect, {} if params is None else params)}
+    if wav is not None and (not isinstance(wav, str) or not wav.endswith(".wav") or not wav[:-4]
+                            or not all(c.isascii() and (c.isalnum() or c in "-_") for c in wav[:-4])):
+        raise ValueError("wav must be a file name such as clink.wav")
+    sound = {
+        "tone": "s.tone(o);",
+        "noise": "s.noise(o);",
+        "clink": "s._clink(o);",
+        "glass": "prepareGlass();breakGlass(s,o.gain,o.pan);",
     }[effect]
-    source = (ui._shared_module_import(module_base, "sfx.js",
-                                       ("Sfx", "prepareGlass", "breakGlass"))
+    bindings = ("Sfx", "prepareGlass", "breakGlass") + (("renderSfx", "wavBlob") if wav else ())
+    source = (ui._shared_module_import(module_base, "sfx.js", bindings)
               + f"const box=document.getElementById({json.dumps(key)}),"
                 "status=box.querySelector('[data-sfx-status]'),"
                 "playButton=box.querySelector('[data-sfx-play]'),"
-                "stopButton=box.querySelector('[data-sfx-stop]');"
+                "stopButton=box.querySelector('[data-sfx-stop]'),"
+                "wavButton=box.querySelector('[data-sfx-wav]');"
+                f"const base={json.dumps(values)};"
+                "const opts=()=>{const o={...base};"
+                "for(const field of box.querySelectorAll?.('[data-sfx-param]')??[])"
+                "o[field.name]=field.type==='number'?Number(field.value):field.value;return o;};"
+                "const sound=(s,o)=>{" + sound + "};"
                 "let sfx=null,stopping=false;"
                 "playButton.onclick=()=>{if(stopping)return;"
                 "if(!sfx)sfx=new Sfx();sfx.setVolume(" + json.dumps(volume) + ");"
-                "sfx.init();" + play +
+                "sfx.init();sound(sfx,opts());"
                 "status.textContent=sfx.soundState().state;};"
                 "stopButton.onclick=async()=>{if(stopping||!sfx)return;"
                 "stopping=true;playButton.disabled=stopButton.disabled=true;"
                 "status.textContent='stopping';"
                 "try{await sfx.dispose();status.textContent='stopped';}"
                 "catch{status.textContent='Could not stop audio.';}"
-                "finally{sfx=null;stopping=false;playButton.disabled=stopButton.disabled=false;}};\n")
-    controls = ('<button type="button" class="ui-button" data-sfx-play>Play</button> '
+                "finally{sfx=null;stopping=false;playButton.disabled=stopButton.disabled=false;}};"
+              + ("if(wavButton)wavButton.onclick=async()=>{wavButton.disabled=true;"
+                 "try{const buffer=await renderSfx(s=>sound(s,opts()),{volume:" + json.dumps(volume) + "});"
+                 "const link=Object.assign(document.createElement('a'),"
+                 "{download:" + json.dumps(wav) + ",href:URL.createObjectURL(wavBlob(buffer))});"
+                 "link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);"
+                 "status.textContent='💾 '+link.download;}"
+                 "catch{status.textContent='Could not render audio.';}"
+                 "finally{wavButton.disabled=false;}};" if wav else "")
+              + "\n")
+    fields = "".join(_field(name, value, EFFECTS[effect][name]) for name, value in values.items()) if edit else ""
+    controls = (('<div class="ui-studio-row">' + fields + '</div>' if fields else "")
+                + '<button type="button" class="ui-button" data-sfx-play>Play</button> '
                 '<button type="button" class="ui-button" data-sfx-stop>Stop</button>'
-                '<p class="ui-status" role="status" data-sfx-status></p>')
+                + (' <button type="button" class="ui-button" data-sfx-wav title="WAV">💾</button>' if wav else "")
+                + '<p class="ui-status" role="status" data-sfx-status></p>')
     return (tag("section", trusted_html(ui.card(title=title, trusted_html=controls)),
                 attrs={"id": key, "data-sfx-effect": effect})
             + ui.module_script(source, nonce=nonce))
+
+
+def _checked(effect: str, params) -> dict:
+    """``params`` for ``effect``: its own keys only, a choice one of its own, every other value a finite number."""
+    if not isinstance(params, dict):
+        raise ValueError("params must be a mapping")
+    for name, value in params.items():
+        if name not in EFFECTS[effect]:
+            raise ValueError(f"{effect} takes no {name!r}")
+        if isinstance(EFFECTS[effect][name], tuple):
+            if value not in EFFECTS[effect][name]:
+                raise ValueError(f"unsupported {effect} {name}")
+        elif type(value) not in (int, float) or not math.isfinite(value):
+            raise ValueError(f"{name} must be a finite number")
+    return params
+
+
+def _field(name: str, value, choices) -> str:
+    """One editable value (its name is a key of ``EFFECTS``): a number field, or a choice (``choices``, a tuple) as a select."""
+    if isinstance(choices, tuple):
+        options = "".join(f'<option{" selected" if kind == value else ""}>{kind}</option>' for kind in choices)
+        return f'<label>{name} <select class="ui-input" name="{name}" data-sfx-param>{options}</select></label>'
+    return (f'<label>{name} <input class="ui-input" type="number" step="any" name="{name}" '
+            f'value="{json.dumps(value)}" data-sfx-param></label>')

@@ -133,3 +133,89 @@ def test_composer_blocks_replay_until_stop_completes():
         script)
     assert result == {"disabled": True, "stopped": [1, 1, 1, "stopped", False, False],
                       "replayed": [2, 1, 2, "running"]}
+
+
+def test_python_sfx_params_edit_and_wav():
+    """Declared values reach Play, ``edit`` shows them as fields, ``wav`` adds 💾 (offline render, then WAV)."""
+    from pswlib import sfx
+
+    markup = sfx.effect_html("tone", id="sfx-zap", module_base="./pswb", title="⚡",
+                             params={"f": 1760, "f2": 220, "type": "sawtooth"}, edit=True, wav="zap.wav")
+    assert 'import {Sfx, prepareGlass, breakGlass, renderSfx, wavBlob} from "./pswb/js/sfx.js";' in markup
+    assert '"f": 1760, "f2": 220, "type": "sawtooth"' in markup
+    assert 'name="f" value="1760" data-sfx-param' in markup and "<option selected>sawtooth</option>" in markup
+    assert "data-sfx-wav" in markup and '"zap.wav"' in markup and "renderSfx(" in markup
+    plain = sfx.effect_html("clink", id="sfx-plain", module_base="./pswb")
+    assert "data-sfx-param" not in plain.split("<script", 1)[0] and "data-sfx-wav" not in plain.split("<script", 1)[0]
+    assert "renderSfx" not in plain
+
+    for params in ({"base": 1}, {"f": float("inf")}, {"f": True}, {"type": "pulse"}, {"vol": "0.1"}, ["f"]):
+        with pytest.raises(ValueError):
+            sfx.effect_html("tone", id="sfx-x", module_base="./pswb", params=params)
+    for wav in ("zap", "zap.mp3", ".wav", "../zap.wav", "ザップ.wav", "a b.wav", 1):
+        with pytest.raises(ValueError):
+            sfx.effect_html("tone", id="sfx-x", module_base="./pswb", wav=wav)
+
+
+_FAKE_AUDIO = """
+let started = 0;
+const param = () => ({value: 0, setValueAtTime() {}, setTargetAtTime() {}, exponentialRampToValueAtTime() {}});
+const node = () => ({connect(n) { return n || node(); }, gain: param(), frequency: param(), Q: param(), pan: param(),
+                     type: "", buffer: null, playbackRate: param(), start() { started++; }, stop() {}});
+globalThis.AudioBuffer = class {
+  constructor({numberOfChannels, length}) { this.data = Array.from({length: numberOfChannels}, () => new Float32Array(length)); }
+  getChannelData(c) { return this.data[c]; }
+};
+globalThis.OfflineAudioContext = class {
+  constructor(channels, length, sampleRate) { Object.assign(this, {channels, length, sampleRate}); this.state = "suspended";
+                                             this.currentTime = 0; this.destination = node(); }
+  async startRendering() { return {channels: this.channels, length: this.length, sampleRate: this.sampleRate, started}; }
+  createGain() { return node(); }
+  createOscillator() { return node(); }
+  createBufferSource() { return node(); }
+  createBiquadFilter() { return node(); }
+  createStereoPanner() { return node(); }
+  createConvolver() { return node(); }
+  createWaveShaper() { return node(); }
+  createDynamicsCompressor() { return Object.assign(node(), {threshold: param(), knee: param(), ratio: param(),
+                                                             attack: param(), release: param()}); }
+  createBuffer(ch, len) { return {getChannelData: () => new Float32Array(len)}; }
+};
+const m = await import("./js/sfx.js");
+"""
+
+
+def test_render_sfx_offline_without_gesture_or_speakers():
+    """renderSfx schedules on an OfflineAudioContext (still 'suspended' before rendering) and resolves to its buffer."""
+    node26() or pytest.skip("Node 26+ required")
+    result = node_value(_FAKE_AUDIO, """await (async () => {
+          const tone = await m.renderSfx(s => s.tone({f: 880, dur: 0.1, vol: 0.1}), {seconds: 0.5, sampleRate: 8000});
+          const glass = await m.renderSfx(s => m.breakGlass(s, 1, 0));
+          return {tone, glass};
+        })()""")
+    assert result["tone"] == {"channels": 2, "length": 4000, "sampleRate": 8000, "started": 1}
+    assert result["glass"]["length"] == 3 * 44100 and result["glass"]["started"] > 1
+
+
+def test_wav_blob_matches_python_pcm():
+    """wavBlob writes the 16-bit PCM WAV Python's wave module writes for the same clamped, scaled samples."""
+    import io
+    import wave
+
+    node26() or pytest.skip("Node 26+ required")
+    left, right = [0, 0.25, -0.5, 1.0, -1.0, 2.0], [0.125, -0.25, 0.5, -2.0, 0, 1.0]
+    got = node_value("const m = await import('./js/sfx.js');", """await (async () => {
+          const buffer = {numberOfChannels: 2, length: 6, sampleRate: 22050,
+                          getChannelData: c => Float32Array.from(data[c])};
+          const blob = m.wavBlob(buffer);
+          return {type: blob.type, bytes: [...new Uint8Array(await blob.arrayBuffer())]};
+        })()""", [left, right])
+    quantized = lambda v: min(32767, round(max(-1.0, min(1.0, v)) * 32768))
+    out = io.BytesIO()
+    with wave.open(out, "wb") as handle:
+        handle.setnchannels(2)
+        handle.setsampwidth(2)
+        handle.setframerate(22050)
+        handle.writeframes(b"".join(quantized(v).to_bytes(2, "little", signed=True)
+                                    for pair in zip(left, right) for v in pair))
+    assert got == {"type": "audio/wav", "bytes": list(out.getvalue())}
