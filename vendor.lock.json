@@ -121,11 +121,11 @@
     {
       "repository": "myon-bioinformatics/Ironmate",
       "ref": "main",
-      "commit": "fdc42bd78fd566cbc723f44e76164dd5ee36e08f",
+      "commit": "e1c22c1ee5a56b0e5a55dc8e7df4650510f3e15b",
       "source": "ironlib/mathml.py",
       "destination": "pswlib/mathml.py",
-      "blob_sha": "4407aaca89d6028a8b1c9cf77d32fe230a13e9f5",
-      "sha256": "354ceeee52a2d3eecbcf258b3a737a1a14e7b31074c12232160cb2b81249c940"
+      "blob_sha": "b74d7410b9977f3b29dd595e0792db8547af6df1",
+      "sha256": "ac8349c2a0de7a499bcd8792f84037649b1ca480ca95adbe39a32aab06ec4d35"
     },
     {
       "repository": "myon-bioinformatics/Ironmate",
@@ -139,11 +139,11 @@
     {
       "repository": "myon-bioinformatics/Ironmate",
       "ref": "main",
-      "commit": "0802279b09fde22ef584895f16b8316d8c886d4c",
+      "commit": "e1c22c1ee5a56b0e5a55dc8e7df4650510f3e15b",
       "source": "ironlib/xml_structure.py",
       "destination": "pswlib/xml_structure.py",
-      "blob_sha": "1b8511212fe70cd3f0e2e637c2da8d6da290838b",
-      "sha256": "d4b1652eea6a9abb0343077f5915d552cba7e038574198ea9f89ea1953b61141"
+      "blob_sha": "e7804313905488cf3a8c227ebd36fb12381eccc1",
+      "sha256": "d2324ef4e0215732d38ab322760006f4ce0c50f57e6843fdf42ada186e2b58c1"
     },
     {
       "repository": "myon-bioinformatics/Ironmate",
