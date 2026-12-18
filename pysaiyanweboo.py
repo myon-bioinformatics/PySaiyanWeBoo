@@ -28635,6 +28635,460 @@ export function bindPlannedAudio(box,load,options={}){
 export function bindAudio(planNotes,root=document){if(typeof planNotes!=="function")throw new TypeError("a caller-supplied note planner is required");for(const box of root.querySelectorAll("[data-ui-studio]")){const row=document.createElement("div");row.className="ui-studio-row";const play=document.createElement("button"),stop=document.createElement("button"),status=document.createElement("p");play.className=stop.className="ui-button";play.textContent="Play notes";stop.textContent="Stop audio";play.type=stop.type="button";play.dataset.audioPlay="";stop.dataset.audioStop="";status.setAttribute("role","status");status.dataset.audioStatus="";let engine=null;const player=createAudioPlayer(async()=>{engine=await import(new URL("../vendor/tone-studio.min.js",document.baseURI).href);return engine});play.onclick=async()=>{let plan;try{plan=await planNotes(box.querySelector("[data-notes]").value,Number(box.querySelector("[data-bpm]").value),Number(box.querySelector("[data-note-unit]").value))}catch(e){player.stop();if(engine)engine.getContext().rawContext.suspend().catch(()=>{});status.textContent="Check notes: "+e.message;return}play.disabled=true;try{const count=await player.play(plan);status.textContent=count?"Scheduled "+count+" notes":"Stopped"}catch(e){box.dataset.audioError=e.name+": "+e.message;box.dataset.audioState=engine?engine.getContext().state:"none";player.stop();if(engine)engine.getContext().rawContext.suspend().catch(()=>{});status.textContent="Audio is unavailable on this page."}finally{play.disabled=false}};stop.onclick=()=>{player.stop();if(engine)engine.getContext().rawContext.suspend().catch(()=>{});status.textContent="Stopped"};window.addEventListener("pagehide",()=>{player.stop();if(engine)engine.getContext().dispose()});const derive=document.createElement("button");derive.className="ui-button";derive.type="button";derive.textContent="Use progression as notes";derive.dataset.progressionNotes="";derive.onclick=()=>{try{box.querySelector("[data-notes]").value=progressionNotes(box.querySelector("[data-key]").value,box.querySelector("[data-prog]").value,box.querySelector('input[name="studio-mode"]:checked').value==="Minor").join(" ");box.querySelector("[data-notes]").dispatchEvent(new Event("input"));status.textContent="Progression converted to notes"}catch(e){status.textContent=e.message}};row.append(derive,play,stop);box.append(row,status)}}
 """
 
+_JS["sfx.js"] = r"""
+// Procedural sound-effect primitives: gesture-safe WebAudio lifecycle (iOS
+// resume/interrupted recovery, stuck-clock rebuild), idle nap, voice budget,
+// generated reverb, tone/noise/clink voices, and a pre-rendered glass break.
+// Extracted from balaena01/crunch-code at ace2f05c45c03162a3ccb73d67b9f8a412a8be68
+// (web/js/audio.js Sfx core + web/js/ultimate/glass-sound.js); game-specific
+// sounds, motif tables and the SwarmSfx/readingMusic couplings are not included.
+// Copyright (c) 2026 balaena01. MIT License (see vendor/crunch-code-LICENSE).
+const BASE = 261.63; // C4
+const hz = (semi) => BASE * Math.pow(2, semi / 12);
+const NAP_AFTER = 10;
+const jitter = (amt = 0.06) => 1 + (Math.random() - 0.5) * 2 * amt;
+
+export class Sfx {
+  constructor() {
+    this.ctx = null;
+    this.volume = 0.7;
+    this.muted = false;
+    this.last = new Map();
+    this.nap = 'awake'; // 'awake' | 'asleep' (suspended by napCheck) | 'waking' (resume() asked for)
+    this.lastSoundAt = 0;
+    this.napOk = () => true;
+    this.napTimer = 0;
+    this.resumeAskedAt = 0; // when a tap first asked a suspended context to resume (init); 0 once it runs
+  }
+
+  // every 2 s: suspend the context when nothing has sounded for NAP_AFTER seconds (see NAP_AFTER)
+  napCheck() {
+    const ctx = this.ctx;
+    if (ctx && this.nap === 'asleep' && ctx.state === 'running') this.nap = 'awake'; // resumed by a tap (init) or the sound test
+    if (!ctx || this.nap !== 'awake' || ctx.state !== 'running' || typeof ctx.suspend !== 'function') return;
+    if (this.held) return; // a held sound (caller-set) keeps the context awake
+    if (performance.now() - this.lastSoundAt < NAP_AFTER * 1000 || !this.napOk()) return;
+    this.nap = 'asleep';
+    this.resumeAskedAt = 0;
+    this.clockMark = null; // the clock stops on purpose: not a stuck clock (clockStuck)
+    ctx.suspend().catch(() => (this.nap = 'awake'));
+  }
+
+  // a sound is being made while the context naps: resume it (the sound waits on the stopped clock)
+  wake() {
+    const ctx = this.ctx;
+    this.nap = 'waking';
+    ctx
+      .resume()
+      .then(() => {
+        this.nap = 'awake';
+        this.clockMark = { wall: performance.now(), audio: ctx.currentTime };
+      })
+      .catch(() => (this.nap = 'awake'));
+  }
+
+  // Called on every tap / key. iPhone (Safari / home-screen app) needs three things:
+  //   - resume() from a gesture iOS counts (touchend / click, not touchstart / pointerdown: main.js listens to both)
+  //   - every state other than "running" resumed: iOS leaves a context "interrupted" (not "suspended") after the
+  //     app was in the background, a call or another app's sound, and the old check never resumed that one
+  //   - a context that says "running" but whose clock stopped (seen on iOS after an audio route change) is
+  //     closed and built again
+  // A one-sample silent sound is played in the gesture too, the usual way to open iOS audio.
+  init() {
+    this.lastSoundAt = performance.now(); // a tap or a key: something may sound now, no nap right after it
+    if (this.ctx) {
+      const st = this.ctx.state;
+      if (st === 'closed') {
+        this.rebuild();
+        return;
+      }
+      if (st !== 'running') {
+        // still "suspended" more than 2 s after an earlier tap asked for resume(): that context does not resume (seen in
+        // headless Chrome on a Windows runner after a reload). A new one, inside this tap. ("interrupted" waits: iOS
+        // gives it back after a call.)
+        const asked = this.resumeAskedAt;
+        if (st === 'suspended' && asked && performance.now() - asked > 2000) {
+          this.rebuild();
+          return;
+        }
+        if (!asked) this.resumeAskedAt = performance.now();
+        if (this.nap === 'asleep') this.wake();
+        else this.ctx.resume().catch(() => {});
+        this.unlockTick();
+      } else if (this.clockStuck()) this.rebuild();
+      else this.clockMark = { wall: performance.now(), audio: this.ctx.currentTime };
+      return;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const ctx = (this.ctx = new AC());
+    this.nap = 'awake';
+    this.resumeAskedAt = 0;
+    // running again: the next suspended state (a nap, the background) starts a new count for init()
+    ctx.addEventListener?.('statechange', () => {
+      if (ctx.state === 'running' && this.ctx === ctx) this.resumeAskedAt = 0;
+    });
+    if (!this.napTimer && typeof document !== 'undefined') this.napTimer = setInterval(() => this.napCheck(), 2000);
+    // Signal chain built for weight:
+    //   bus ─┬─ dry ────────────────────────────────┐
+    //        └─ mids (bandpass) → tanh saturation ──┴→ master → low shelf (body) → presence
+    //                                                         → glue compressor → limiter → out
+    // Parallel saturation adds harmonics to thin sounds without muddying the low end;
+    // the low shelf + sub layers give hits their weight; the limiter keeps big wins clean.
+    this.bus = ctx.createGain();
+    this.master = ctx.createGain();
+    this.master.gain.value = this.muted ? 0 : this.volume;
+    this.bus.connect(this.master);
+    const satIn = ctx.createBiquadFilter();
+    satIn.type = 'bandpass';
+    satIn.frequency.value = 650;
+    satIn.Q.value = 0.55;
+    const shaper = ctx.createWaveShaper();
+    shaper.curve = this._satCurve(3.2);
+    shaper.oversample = '2x';
+    const satOut = ctx.createGain();
+    satOut.gain.value = 0.24;
+    this.bus.connect(satIn).connect(shaper).connect(satOut).connect(this.master);
+    const body = ctx.createBiquadFilter();
+    body.type = 'lowshelf';
+    body.frequency.value = 130;
+    body.gain.value = 5;
+    const presence = ctx.createBiquadFilter();
+    presence.type = 'peaking';
+    presence.frequency.value = 3200;
+    presence.Q.value = 0.8;
+    presence.gain.value = 1.5;
+    const glue = ctx.createDynamicsCompressor();
+    glue.threshold.value = -18;
+    glue.knee.value = 8;
+    glue.ratio.value = 3;
+    glue.attack.value = 0.006;
+    glue.release.value = 0.18;
+    const limit = ctx.createDynamicsCompressor();
+    limit.threshold.value = -2.5;
+    limit.knee.value = 0;
+    limit.ratio.value = 20;
+    limit.attack.value = 0.001;
+    limit.release.value = 0.08;
+    this.master.connect(body).connect(presence).connect(glue).connect(limit).connect(ctx.destination);
+    // darker, longer room so big moments have a tail
+    this.verb = ctx.createConvolver();
+    this.verb.buffer = this._impulse(2.8, 2.8);
+    const verbTone = ctx.createBiquadFilter();
+    verbTone.type = 'lowpass';
+    verbTone.frequency.value = 5200;
+    const verbOut = ctx.createGain();
+    verbOut.gain.value = 0.34;
+    this.verb.connect(verbTone).connect(verbOut).connect(this.master);
+    this.noiseBuf = this._noiseBuffer(2);
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+    this.unlockTick();
+  }
+
+  // a silent one-sample sound, played inside the gesture (opens audio on iOS); also notes the clock
+  unlockTick() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    try {
+      const src = ctx.createBufferSource();
+      src.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+      src.connect(ctx.destination);
+      src.start(0);
+    } catch {
+      /* not now */
+    }
+    this.clockMark = { wall: performance.now(), audio: ctx.currentTime };
+  }
+
+  // "running" but the audio clock has not moved for more than a second of wall time
+  clockStuck() {
+    const m = this.clockMark;
+    if (!m || !this.ctx) return false;
+    const wall = (performance.now() - m.wall) / 1000;
+    return wall > 1.2 && this.ctx.currentTime - m.audio < 0.05;
+  }
+
+  // a new context and signal chain (the old one closed or stuck)
+  rebuild() {
+    const old = this.ctx;
+    this.ctx = null;
+    if (old && old.state !== 'closed' && typeof old.close === 'function') Promise.resolve(old.close()).catch(() => {});
+    this.init();
+  }
+
+  // OPTIONS → SOUND: what the sound is doing now, read without starting anything.
+  // state: 'none' (no tap yet) | 'running' | 'suspended' | 'interrupted' (iOS) | 'closed'
+  soundState() {
+    // a nap (NAP_AFTER) is this page's own pause, not the browser's: the next sound plays, so it reads as running
+    const state = this.ctx ? (this.nap !== 'awake' ? 'running' : this.ctx.state) : 'none';
+    return { state, muted: !!this.muted, volume: this.volume };
+  }
+
+  // OPTIONS → SOUND "Play a test sound": opens the sound inside the tap (init), waits up to 0.8 s for the
+  // context to run, then plays two short notes at the master volume → soundState() after it
+  async testSound() {
+    this.init();
+    const ctx = this.ctx;
+    if (!ctx) return this.soundState();
+    if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => {}), new Promise((r) => setTimeout(r, 800))]);
+    if (this.live && this.volume > 0) {
+      this.tone({ f: hz(12), type: 'triangle', dur: 0.22, vol: 0.14, wet: 0.15 });
+      this.tone({ t: 0.2, f: hz(19), type: 'triangle', dur: 0.35, vol: 0.14, wet: 0.25 });
+    }
+    return this.soundState();
+  }
+
+  // Only schedule while the context is actually running; otherwise sounds
+  // queued during an autoplay block would all fire at once on resume.
+  // A context that naps (NAP_AFTER) counts as running: a sound made then wakes it (_route) and plays from its start.
+  get live() {
+    return !!this.ctx && !this.muted && (this.ctx.state === 'running' || this.nap !== 'awake');
+  }
+
+  setVolume(v) {
+    this.volume = v;
+    if (this.master) this.master.gain.setTargetAtTime(this.muted ? 0 : v, this.ctx.currentTime, 0.03);
+  }
+
+  setMuted(m) {
+    this.muted = m;
+    if (this.master) this.master.gain.setTargetAtTime(m ? 0 : this.volume, this.ctx.currentTime, 0.03);
+  }
+
+  // Voice budget: big moments can schedule thousands of nodes. Past a soft cap, quiet layers
+  // (texture, ticks) are skipped first; past the hard cap only loud, important sounds play.
+  track(node) {
+    this.active = (this.active || 0) + 1;
+    node.onended = () => {
+      this.active--;
+    };
+  }
+
+  overBudget(vol) {
+    const n = this.active || 0;
+    return (n > 280 && vol < 0.06) || (n > 420 && vol < 0.15) || n > 600;
+  }
+
+  // rate limiter so streams of events stay pleasant
+  gate(key, ms) {
+    const now = performance.now();
+    if (now - (this.last.get(key) || 0) < ms) return false;
+    this.last.set(key, now);
+    return true;
+  }
+
+  _impulse(seconds, decay) {
+    const ctx = this.ctx;
+    const len = Math.floor(ctx.sampleRate * seconds);
+    const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = buf.getChannelData(c);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+    }
+    return buf;
+  }
+
+  _satCurve(k) {
+    const n = 1024;
+    const curve = new Float32Array(n);
+    const norm = Math.tanh(k);
+    for (let i = 0; i < n; i++) {
+      const x = (i / (n - 1)) * 2 - 1;
+      curve[i] = Math.tanh(k * x) / norm;
+    }
+    return curve;
+  }
+
+  _noiseBuffer(seconds) {
+    const ctx = this.ctx;
+    const len = Math.floor(ctx.sampleRate * seconds);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    return buf;
+  }
+
+  _route(node, wet, pan) {
+    const ctx = this.ctx;
+    // every sound passes here: it counts as sound now (NAP_AFTER), and wakes a napping context
+    this.lastSoundAt = performance.now();
+    if (this.nap === 'asleep') this.wake();
+    let out = node;
+    if (pan && ctx.createStereoPanner) {
+      const p = ctx.createStereoPanner();
+      p.pan.value = Math.max(-1, Math.min(1, pan));
+      node.connect(p);
+      out = p;
+    }
+    out.connect(this.bus);
+    if (wet > 0) {
+      const s = ctx.createGain();
+      s.gain.value = wet;
+      out.connect(s).connect(this.verb);
+    }
+  }
+
+  tone({ f = 440, f2 = 0, type = 'sine', t = 0, dur = 0.15, vol = 0.2, a = 0.004, wet = 0.15, pan = 0 }) {
+    if (!this.live || this.overBudget(vol)) return;
+    const ctx = this.ctx;
+    const t0 = ctx.currentTime + t;
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(f, t0);
+    if (f2) o.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t0 + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t0 + a);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g);
+    this._route(g, wet, pan);
+    o.start(t0);
+    o.stop(t0 + dur + 0.05);
+    this.track(o);
+  }
+
+  noise({ t = 0, dur = 0.05, vol = 0.2, type = 'bandpass', f = 2000, f2 = 0, q = 1, a = 0.002, wet = 0.1, pan = 0 }) {
+    if (!this.live || this.overBudget(vol)) return;
+    const ctx = this.ctx;
+    const t0 = ctx.currentTime + t;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const flt = ctx.createBiquadFilter();
+    flt.type = type;
+    flt.frequency.setValueAtTime(f, t0);
+    if (f2) flt.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t0 + dur);
+    flt.Q.value = q;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t0 + a);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(flt).connect(g);
+    this._route(g, wet, pan);
+    src.start(t0, Math.random() * 1.5);
+    this.track(src);
+    src.stop(t0 + dur + 0.05);
+  }
+
+  _clink({ t = 0, base = 2600, vol = 0.05, decay = 0.22, pan = 0, partials = 5, wet = 0.18 }) {
+    const R = [1, 1.071, 2.49, 2.68, 4.4];
+    const A = [1, 0.75, 0.5, 0.35, 0.2];
+    const D = [1, 0.85, 0.5, 0.45, 0.28];
+    for (let i = 0; i < partials; i++) {
+      this.tone({ t, f: base * R[i] * jitter(0.006), dur: decay * D[i], vol: vol * A[i], a: 0.0015, wet, pan });
+    }
+    this.noise({ t, dur: 0.009, vol: vol * 1.4, type: 'bandpass', f: Math.min(9000, base * 1.3), q: 2, wet: 0.03, pan });
+  }
+
+  // pitch ladder that climbs while pickups keep coming (Peggle / Balatro style)
+
+  // stop and release: clear the nap timer and close the context; init() can start again
+  dispose() {
+    if (this.napTimer) { clearInterval(this.napTimer); this.napTimer = 0; }
+    const ctx = this.ctx;
+    this.ctx = null;
+    this.nap = 'awake';
+    this.active = 0;
+    if (ctx && ctx.state !== 'closed' && typeof ctx.close === 'function')
+      return Promise.resolve(ctx.close()).catch(() => {});
+    return Promise.resolve();
+  }
+}
+
+// Bake the fracture and all the rebounds into one stereo voice before play.
+// Use a private seed so preparing the sound never advances the game's RNG.
+const rate=32000, length=Math.ceil(rate*.68);
+let crash;
+
+// A damped oscillator only needs two previous samples.
+function ring(left,right,start,hz,life,l,r) {
+  const w=2*Math.PI*hz/rate, damp=Math.exp(-1/life);
+  const a=2*damp*Math.cos(w), b=damp*damp;
+  let last=0, v=Math.sin(w);
+  const end=Math.min(length,start+Math.ceil(6*life));
+  for (let i=start;i<end;i++) {
+    left[i]+=l*v;
+    right[i]+=r*v;
+    const next=a*v-b*last;
+    last=v;
+    v=next;
+  }
+}
+
+function render(buffer) {
+  const left=buffer.getChannelData(0), right=buffer.getChannelData(1);
+  let seed=73019;
+  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+
+  // Each contact excites several damped, non-harmonic modes. The same
+  // fragment keeps its resonances as it skips across the hard surface.
+  function contact(time,hz,level,decay,pan) {
+    const start=Math.floor(time*rate);
+    const l=level*Math.sqrt(1-pan), r=level*Math.sqrt(1+pan);
+    const detune=1+(random()-.5)*.048;
+    for (const ratio of [1,1.39,2.27,3.76]) {
+      const f=hz*ratio*detune;
+      if (f>12100) break;
+      ring(left,right,start,f,rate*decay/Math.sqrt(ratio),l/ratio,r/ratio);
+    }
+    // Short, rough edges between the ringing fragments.
+    const n=Math.min(length-start,Math.floor(rate*(.001+random()*.004)));
+    let prev=0;
+    for (let j=0;j<n;j++) {
+      const noise=random()*2-1;
+      const v=(noise-prev*.65)*(1-j/n);
+      left[start+j]+=l*v;
+      right[start+j]+=r*v;
+      prev=noise;
+    }
+  }
+
+  contact(0,836,1,.009,0);
+  contact(.001,1573,.72,.006,-.11);
+  // Dense cracks travel through the bowl before the pieces separate.
+  for (let i=0;i<64;i++) {
+    const t=random()**2;
+    contact(.002+.086*t,1100+random()*5000,.41*(1-.72*t),.002+random()*.006,(random()-.5)*.58);
+  }
+  for (let i=0;i<32;i++) {
+    const size=random(), hz=1270+5400*(1-size)**2;
+    const side=random()*1.5-.75;
+    let t=.035+.18*random()**1.8, gap=.039+.115*random();
+    let power=(.065+.22*size)*(.6+.6*random());
+    for (let hit=0;hit<4 && t<.54;hit++) {
+      contact(t,hz,power,.007+.016*size,side*(.65+.11*hit));
+      t+=gap;
+      gap*=.48+.24*random();
+      power*=.39+.24*random();
+    }
+  }
+  let peak=0;
+  for (let i=0;i<length;i++) peak=Math.max(peak,Math.abs(left[i]),Math.abs(right[i]));
+  for (let i=0;i<length;i++) {
+    left[i]/=peak;
+    right[i]/=peak;
+  }
+}
+
+export function prepareGlass() {
+  if (crash || typeof AudioBuffer==='undefined') return;
+  crash=new AudioBuffer({numberOfChannels:2,length,sampleRate:rate});
+  render(crash);
+}
+
+export function breakGlass(sfx,gain,pan) {
+  const volume=.065*gain;
+  if (!crash || sfx.overBudget(volume)) return;
+  const source=sfx.ctx.createBufferSource(), mix=sfx.ctx.createGain();
+  source.buffer=crash;
+  source.playbackRate.value=.954+Math.random()*.092;
+  mix.gain.value=volume;
+  source.connect(mix);
+  sfx._route(mix,.23,pan);
+  sfx.track(source);
+  source.start();
+}
+"""
+
 
 
 def _example_cards(base: str = "./") -> str:
