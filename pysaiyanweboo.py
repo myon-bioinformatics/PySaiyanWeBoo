@@ -28729,12 +28729,20 @@ export class Sfx {
       if (ctx.state === 'running' && this.ctx === ctx) this.resumeAskedAt = 0;
     });
     if (!this.napTimer && typeof document !== 'undefined') this.napTimer = setInterval(() => this.napCheck(), 2000);
+    this._build();
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+    this.unlockTick();
+  }
+
+  // the signal chain on this.ctx (a live context from init, or renderSfx's offline one)
+  _build() {
     // Signal chain built for weight:
     //   bus ─┬─ dry ────────────────────────────────┐
     //        └─ mids (bandpass) → tanh saturation ──┴→ master → low shelf (body) → presence
     //                                                         → glue compressor → limiter → out
     // Parallel saturation adds harmonics to thin sounds without muddying the low end;
     // the low shelf + sub layers give hits their weight; the limiter keeps big wins clean.
+    const ctx = this.ctx;
     this.bus = ctx.createGain();
     this.master = ctx.createGain();
     this.master.gain.value = this.muted ? 0 : this.volume;
@@ -28781,8 +28789,6 @@ export class Sfx {
     verbOut.gain.value = 0.34;
     this.verb.connect(verbTone).connect(verbOut).connect(this.master);
     this.noiseBuf = this._noiseBuffer(2);
-    if (ctx.state !== 'running') ctx.resume().catch(() => {});
-    this.unlockTick();
   }
 
   // a silent one-sample sound, played inside the gesture (opens audio on iOS); also notes the clock
@@ -28842,7 +28848,7 @@ export class Sfx {
   // queued during an autoplay block would all fire at once on resume.
   // A context that naps (NAP_AFTER) counts as running: a sound made then wakes it (_route) and plays from its start.
   get live() {
-    return !!this.ctx && !this.muted && (this.ctx.state === 'running' || this.nap !== 'awake');
+    return !!this.ctx && !this.muted && (this.offline || this.ctx.state === 'running' || this.nap !== 'awake');
   }
 
   setVolume(v) {
@@ -29086,6 +29092,35 @@ export function breakGlass(sfx,gain,pan) {
   sfx._route(mix,.23,pan);
   sfx.track(source);
   source.start();
+}
+
+// Render one sound offline (no speakers, no gesture needed): the same chain and primitives on an OfflineAudioContext.
+// play(sfx) schedules the sound as for a live Sfx; resolves to the rendered stereo AudioBuffer (tail included).
+export async function renderSfx(play,{seconds=3,sampleRate=44100,volume=.7}={}) {
+  const sfx=new Sfx();
+  sfx.offline=true;
+  sfx.volume=volume;
+  sfx.ctx=new OfflineAudioContext(2,Math.ceil(seconds*sampleRate),sampleRate);
+  sfx._build();
+  prepareGlass();
+  play(sfx);
+  return sfx.ctx.startRendering();
+}
+
+// An AudioBuffer as 16-bit PCM WAV, interleaved, samples clamped to [-1, 1] and scaled by 32768 (1.0 → 32767),
+// the same PCM SciSeqInfSuites' ssislib.signal.write_wav writes in Python.
+export function wavBlob(buffer) {
+  const channels=buffer.numberOfChannels, frames=buffer.length, rate=buffer.sampleRate, size=frames*channels*2;
+  const view=new DataView(new ArrayBuffer(44+size)), text=(at,word)=>[...word].forEach((c,i)=>view.setUint8(at+i,c.charCodeAt(0)));
+  text(0,'RIFF');view.setUint32(4,36+size,true);text(8,'WAVE');text(12,'fmt ');view.setUint32(16,16,true);
+  view.setUint16(20,1,true);view.setUint16(22,channels,true);view.setUint32(24,rate,true);view.setUint32(28,rate*channels*2,true);
+  view.setUint16(32,channels*2,true);view.setUint16(34,16,true);text(36,'data');view.setUint32(40,size,true);
+  const data=Array.from({length:channels},(_,c)=>buffer.getChannelData(c));
+  for (let i=0,at=44;i<frames;i++) for (const channel of data) {
+    view.setInt16(at,Math.min(32767,Math.round(Math.max(-1,Math.min(1,channel[i]))*32768)),true);
+    at+=2;
+  }
+  return new Blob([view],{type:'audio/wav'});
 }
 """
 
