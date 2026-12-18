@@ -3739,7 +3739,7 @@ def page_fence_text(source: str, *, width: int = 80) -> str:
             ("スライダー", "controls"), ("選択", "choices"), ("ボタン", "buttons"), ("指標", "metrics"))]
         summary = ", ".join(f"{name} {n}" for name, n in counts if n)
         return ([f"🎛️ {block.get('title') or 'パラメータ'}" + (f": {summary}" if summary else "")]
-                + [f"  {field['label']}: {field.get('value', '')}" for field in block.get("fields", ())])
+                + [f"  {label}: {value}" for _, label, value, _ in _native_parameter_fields(block.get("fields", ()))])
 
     def nested(items, room):
         out = []
@@ -8834,6 +8834,29 @@ def parameter_controls_css() -> str:
     return css_source("params.css")
 
 
+def _native_parameter_fields(fields):
+    """Validate and normalize the same field sequence for HTML and terminal."""
+    import unicodedata
+
+    if not isinstance(fields, (list, tuple)) or len(fields) > 100:
+        raise ValueError("fields must be a sequence of up to 100 native inputs")
+    for item in fields:
+        if not isinstance(item, dict) or item.keys() - {"id", "label", "value", "type"}:
+            raise ValueError("each native field has id, label, value and type")
+        label, value, kind = item.get("label"), item.get("value", ""), item.get("type", "text")
+        if kind not in ("text", "number"):
+            raise ValueError("native parameter fields are text or number")
+        if kind == "number" and (type(value) is int or type(value) is float and math.isfinite(value)):
+            value = str(value)
+        if not isinstance(label, str) or not label.strip() or not isinstance(value, str):
+            raise ValueError("native fields need a label and a text or finite numeric value")
+        if len(label) > 300 or len(value) > 4000:
+            raise ValueError("native parameter field exceeds text limits")
+        if any(unicodedata.category(char) in {"Cc", "Cs"} for text in (label, value) for char in text):
+            raise ValueError("native parameter fields cannot contain control characters")
+        yield item.get("id"), label, value, kind
+
+
 def parameter_controls_html(
     controls: Any = (),
     *,
@@ -8912,18 +8935,9 @@ def parameter_controls_html(
             f'min="{ctrl["min"]}" max="{ctrl["max"]}" step="{ctrl["step"]}" value="{ctrl["value"]}">'
             f'</div>'
         )
-    for index, item in enumerate(fields):
-        if not isinstance(item, dict) or item.keys() - {"id", "label", "value", "type"}:
-            raise ValueError("each native field has id, label, value and type")
-        label, value, kind = item.get("label"), item.get("value", ""), item.get("type", "text")
-        if not isinstance(label, str) or not label.strip() or not isinstance(value, str):
-            raise ValueError("each native field needs a non-empty label and text value")
-        if kind not in ("text", "number"):
-            raise ValueError("native parameter fields are text or number")
-        if len(label) > 300 or len(value) > 4000:
-            raise ValueError("native parameter field exceeds text limits")
+    for index, (field_id, label, value, kind) in enumerate(_native_parameter_fields(fields)):
         parts.append('<div class="ui-params-row">' + input_field(
-            id=claim_id(item.get("id")), label=label, value=value, type=kind,
+            id=claim_id(field_id), label=label, value=value, type=kind,
             enterkeyhint="next" if index + 1 < len(fields) else "done",
         ) + "</div>")
     if metrics:
