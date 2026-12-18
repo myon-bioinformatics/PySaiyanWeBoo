@@ -31,7 +31,7 @@ class FieldProgression(unittest.TestCase):
             ui.page_fence_html(json.dumps([{"type": "params", "fields": [fields[0]] * 2}]))
 
     def test_numeric_and_control_character_validation(self):
-        for value in (True, float("nan"), float("inf"), "\x1b[31m"):
+        for value in (True, float("nan"), float("inf"), "abc", "1e309", "+1", "\x1b[31m"):
             field = {"id": "bpm", "label": "BPM", "type": "number", "value": value}
             with self.subTest(value=value):
                 with self.assertRaises(ValueError):
