@@ -8852,6 +8852,11 @@ def _native_parameter_fields(fields):
             raise ValueError("native fields need a label and a text or finite numeric value")
         if len(label) > 300 or len(value) > 4000:
             raise ValueError("native parameter field exceeds text limits")
+        if kind == "number" and value and (
+            not re.fullmatch(r"-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", value)
+            or not math.isfinite(float(value))
+        ):
+            raise ValueError("number fields need a finite HTML numeric value")
         if any(unicodedata.category(char) in {"Cc", "Cs"} for text in (label, value) for char in text):
             raise ValueError("native parameter fields cannot contain control characters")
         yield item.get("id"), label, value, kind
