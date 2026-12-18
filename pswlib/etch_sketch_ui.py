@@ -1,0 +1,240 @@
+"""Python-assembled 2-dial Etch A Sketch UI component (no standalone .js/.css files)."""
+
+from __future__ import annotations
+
+from html import escape
+import json
+import math
+import re
+from typing import Any
+
+__all__ = [
+    "DEFAULT_WIDTH",
+    "DEFAULT_HEIGHT",
+    "etch_sketch_html",
+]
+
+DEFAULT_WIDTH = 400
+DEFAULT_HEIGHT = 300
+
+_STYLE_CLOSE_RE = re.compile(r"</\s*style", re.IGNORECASE)
+_ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
+
+
+def _validate_positive_int(name: str, value: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"{name} must be an int >= 1, got {value!r}")
+    return value
+
+
+def _validate_nonnegative_float(name: str, value: float) -> float:
+    val = float(value)
+    if not math.isfinite(val) or val < 0.0:
+        raise ValueError(f"{name} must be finite and >= 0, got {value!r}")
+    return val
+
+
+def _validate_positive_float(name: str, value: float) -> float:
+    val = float(value)
+    if not math.isfinite(val) or val <= 0.0:
+        raise ValueError(f"{name} must be finite and > 0, got {value!r}")
+    return val
+
+
+def _validate_element_id(value: str) -> str:
+    if not isinstance(value, str) or not _ID_RE.match(value):
+        raise ValueError(f"element_id must match {_ID_RE.pattern!r}, got {value!r}")
+    return value
+
+
+def etch_sketch_html(
+    *,
+    title: str = "Virtual Etch A Sketch",
+    element_id: str = "etch-sketch",
+    width: int = DEFAULT_WIDTH,
+    height: int = DEFAULT_HEIGHT,
+    px_per_rad: float = 48.0,
+    backlash_rad: float = 0.06,
+    max_step_px: float = 1.5,
+    shake_threshold: float = 13.0,
+    shake_gain: float = 0.012,
+    line_width: float = 2.2,
+) -> str:
+    """Return a self-contained HTML fragment with inline CSS/JS for a 2-dial Etch A Sketch UI.
+
+    All rendering, pointer/wheel/keyboard dial controls, aluminum-powder noise recoat,
+    and optional DeviceMotionEvent shake permission handling are emitted from Python.
+    """
+    eid = _validate_element_id(element_id)
+    w = _validate_positive_int("width", width)
+    h = _validate_positive_int("height", height)
+    ppr = _validate_positive_float("px_per_rad", px_per_rad)
+    bl = _validate_nonnegative_float("backlash_rad", backlash_rad)
+    step_px = _validate_positive_float("max_step_px", max_step_px)
+    s_thresh = _validate_nonnegative_float("shake_threshold", shake_threshold)
+    s_gain = _validate_nonnegative_float("shake_gain", shake_gain)
+    lw = _validate_positive_float("line_width", line_width)
+
+    safe_title = escape(str(title), quote=True)
+    config = {
+        "width": w,
+        "height": h,
+        "pxPerRad": ppr,
+        "backlashRad": bl,
+        "maxStepPx": step_px,
+        "shakeThreshold": s_thresh,
+        "shakeGain": s_gain,
+        "lineWidth": lw,
+    }
+    config_json = escape(json.dumps(config, separators=(",", ":")), quote=True)
+
+    css = (
+        f"#{eid}{{display:inline-flex;flex-direction:column;gap:.75rem;padding:1rem;"
+        "border-radius:14px;background:#b91c1c;color:#fef2f2;font-family:system-ui,sans-serif;"
+        "max-width:100%;box-sizing:border-box}"
+        f"#{eid} .es-head{{display:flex;justify-content:space-between;align-items:center;gap:.5rem}}"
+        f"#{eid} .es-canvas{{display:block;max-width:100%;height:auto;border-radius:8px;"
+        "background:#c4c4c8;border:2px solid #7f1d1d}"
+        f"#{eid} .es-controls{{display:flex;justify-content:space-between;align-items:center;gap:1rem}}"
+        f"#{eid} .es-dial{{width:64px;height:64px;border-radius:50%;border:2px solid #cbd5e1;"
+        "background:#f8fafc;color:#0f172a;position:relative;cursor:grab;touch-action:none;"
+        "display:flex;align-items:center;justify-content:center;font-size:.75rem;font-weight:700}"
+        f"#{eid} .es-dial::after{{content:'';position:absolute;top:6px;left:50%;width:4px;height:14px;"
+        "margin-left:-2px;border-radius:2px;background:#0f172a;transform-origin:2px 26px;"
+        "transform:rotate(var(--angle,0rad))}}"
+        f"#{eid} .es-btn{{padding:.45rem .8rem;border-radius:8px;border:1px solid #fecaca;"
+        "background:#7f1d1d;color:#fef2f2;cursor:pointer;font-size:.8rem;font-weight:600}"
+    )
+    if _STYLE_CLOSE_RE.search(css):
+        raise ValueError("Inline CSS must not contain </style>")
+
+    script = f"""(() => {{
+  const root = document.getElementById({json.dumps(eid)});
+  if (!root) return;
+  const cfg = JSON.parse(root.dataset.etchConfig || '{{}}');
+  const canvas = root.querySelector('.es-canvas');
+  const ctx = canvas.getContext('2d');
+  const dialX = root.querySelector('[data-axis="x"]');
+  const dialY = root.querySelector('[data-axis="y"]');
+  const shakeBtn = root.querySelector('.es-shake');
+  const motionBtn = root.querySelector('.es-motion');
+
+  const powder = document.createElement('canvas');
+  powder.width = cfg.width;
+  powder.height = cfg.height;
+  const pctx = powder.getContext('2d');
+  const img = pctx.createImageData(cfg.width, cfg.height);
+  for (let i = 0; i < img.data.length; i += 4) {{
+    const v = Math.max(0, Math.min(255, 196 + (Math.random() - 0.5) * 36));
+    img.data[i] = v; img.data[i + 1] = v; img.data[i + 2] = Math.min(255, v + 4); img.data[i + 3] = 255;
+  }}
+  pctx.putImageData(img, 0, 0);
+  ctx.drawImage(powder, 0, 0);
+
+  let x = cfg.width / 2, y = cfg.height / 2;
+  let angX = 0, angY = 0, dirX = 0, dirY = 0, slackX = 0, slackY = 0;
+  let lastAcc = null;
+
+  function consumeBacklash(delta, axis) {{
+    if (!delta || cfg.backlashRad <= 0) return delta;
+    const d = Math.sign(delta);
+    let last = axis === 'x' ? dirX : dirY;
+    let slack = axis === 'x' ? slackX : slackY;
+    if (last !== 0 && d !== last) slack = cfg.backlashRad;
+    last = d;
+    let eff = delta;
+    const mag = Math.abs(delta);
+    if (slack > 0) {{
+      if (mag <= slack) {{ slack -= mag; eff = 0; }}
+      else {{ eff = d * (mag - slack); slack = 0; }}
+    }}
+    if (axis === 'x') {{ dirX = last; slackX = slack; }} else {{ dirY = last; slackY = slack; }}
+    return eff;
+  }}
+
+  function move(dxRad, dyRad) {{
+    angX += dxRad; angY += dyRad;
+    dialX.style.setProperty('--angle', angX + 'rad');
+    dialY.style.setProperty('--angle', angY + 'rad');
+    const ex = consumeBacklash(dxRad, 'x');
+    const ey = consumeBacklash(dyRad, 'y');
+    const tx = Math.min(cfg.width, Math.max(0, x + ex * cfg.pxPerRad));
+    const ty = Math.min(cfg.height, Math.max(0, y + ey * cfg.pxPerRad));
+    const dist = Math.hypot(tx - x, ty - y);
+    if (dist <= 0) return;
+    const steps = Math.max(1, Math.ceil(dist / cfg.maxStepPx));
+    ctx.save();
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.lineWidth = cfg.lineWidth; ctx.strokeStyle = 'rgba(38,38,42,0.92)';
+    ctx.beginPath(); ctx.moveTo(x, y);
+    for (let i = 1; i <= steps; i++) {{
+      const t = i / steps;
+      ctx.lineTo(x + (tx - x) * t, y + (ty - y) * t);
+    }}
+    ctx.stroke(); ctx.restore();
+    x = tx; y = ty;
+  }}
+
+  function recoat(amount) {{
+    const a = Math.max(0, Math.min(1, amount));
+    if (a <= 0) return;
+    ctx.save(); ctx.globalAlpha = a; ctx.drawImage(powder, 0, 0); ctx.restore();
+  }}
+
+  function bindDial(el, axis) {{
+    let dragging = false, prevX = 0;
+    el.addEventListener('pointerdown', (e) => {{ dragging = true; prevX = e.clientX; el.setPointerCapture(e.pointerId); }});
+    el.addEventListener('pointermove', (e) => {{
+      if (!dragging) return;
+      const d = (e.clientX - prevX) * 0.03; prevX = e.clientX;
+      move(axis === 'x' ? d : 0, axis === 'y' ? d : 0);
+    }});
+    el.addEventListener('pointerup', () => {{ dragging = false; }});
+    el.addEventListener('wheel', (e) => {{
+      e.preventDefault();
+      const d = Math.sign(e.deltaY) * 0.12;
+      move(axis === 'x' ? d : 0, axis === 'y' ? d : 0);
+    }}, {{ passive: false }});
+  }}
+
+  bindDial(dialX, 'x');
+  bindDial(dialY, 'y');
+  root.addEventListener('keydown', (e) => {{
+    const s = 0.12;
+    if (e.key === 'ArrowLeft' || e.key === 'a') move(-s, 0);
+    else if (e.key === 'ArrowRight' || e.key === 'd') move(s, 0);
+    else if (e.key === 'ArrowUp' || e.key === 'w') move(0, -s);
+    else if (e.key === 'ArrowDown' || e.key === 's') move(0, s);
+  }});
+  shakeBtn.addEventListener('click', () => recoat(0.28));
+  motionBtn.addEventListener('click', async () => {{
+    if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {{
+      const st = await DeviceMotionEvent.requestPermission();
+      if (st !== 'granted') return;
+    }}
+    window.addEventListener('devicemotion', (ev) => {{
+      const a = ev.accelerationIncludingGravity;
+      if (!a) return;
+      const cur = {{ x: a.x || 0, y: a.y || 0, z: a.z || 0 }};
+      if (lastAcc) {{
+        const delta = Math.abs(cur.x - lastAcc.x) + Math.abs(cur.y - lastAcc.y) + Math.abs(cur.z - lastAcc.z);
+        if (delta > cfg.shakeThreshold) recoat(Math.min(0.35, (delta - cfg.shakeThreshold) * cfg.shakeGain));
+      }}
+      lastAcc = cur;
+    }});
+  }});
+}})();"""
+
+    return (
+        f"<style>{css}</style>"
+        f'<section id="{eid}" class="etch-sketch" tabindex="0" data-etch-config="{config_json}">'
+        f'<div class="es-head"><strong>{safe_title}</strong>'
+        '<div><button type="button" class="es-btn es-shake">Shake</button> '
+        '<button type="button" class="es-btn es-motion">Sensor</button></div></div>'
+        f'<canvas class="es-canvas" width="{w}" height="{h}"></canvas>'
+        '<div class="es-controls">'
+        '<div class="es-dial" data-axis="x" role="slider" aria-label="Horizontal dial">X</div>'
+        '<div class="es-dial" data-axis="y" role="slider" aria-label="Vertical dial">Y</div>'
+        "</div></section>"
+        f"<script>{script}</script>"
+    )
