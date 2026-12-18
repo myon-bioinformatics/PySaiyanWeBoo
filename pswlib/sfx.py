@@ -43,14 +43,20 @@ def effect_html(effect: str = "clink", *, id: str, module_base: str,
     source = (ui._shared_module_import(module_base, "sfx.js",
                                        ("Sfx", "prepareGlass", "breakGlass"))
               + f"const box=document.getElementById({json.dumps(key)}),"
-                "status=box.querySelector('[data-sfx-status]');let sfx=null;"
-                "box.querySelector('[data-sfx-play]').onclick=()=>{"
+                "status=box.querySelector('[data-sfx-status]'),"
+                "playButton=box.querySelector('[data-sfx-play]'),"
+                "stopButton=box.querySelector('[data-sfx-stop]');"
+                "let sfx=null,stopping=false;"
+                "playButton.onclick=()=>{if(stopping)return;"
                 "if(!sfx)sfx=new Sfx();sfx.setVolume(" + json.dumps(volume) + ");"
                 "sfx.init();" + play +
                 "status.textContent=sfx.soundState().state;};"
-                "box.querySelector('[data-sfx-stop]').onclick=async()=>{"
-                "if(sfx){await sfx.dispose();sfx=null;}"
-                "status.textContent='stopped';};\n")
+                "stopButton.onclick=async()=>{if(stopping||!sfx)return;"
+                "stopping=true;playButton.disabled=stopButton.disabled=true;"
+                "status.textContent='stopping';"
+                "try{await sfx.dispose();status.textContent='stopped';}"
+                "catch{status.textContent='Could not stop audio.';}"
+                "finally{sfx=null;stopping=false;playButton.disabled=stopButton.disabled=false;}};\n")
     controls = ('<button type="button" class="ui-button" data-sfx-play>Play</button> '
                 '<button type="button" class="ui-button" data-sfx-stop>Stop</button>'
                 '<p class="ui-status" role="status" data-sfx-status></p>')

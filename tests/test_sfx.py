@@ -87,3 +87,49 @@ def test_sfx_lifecycle_gesture_dispose_reinit():
         None)
     assert result == {"before": "none", "afterInit": [1, "running"],
                       "afterDispose": "none", "afterReinit": [2, "running"]}
+
+
+def test_composer_blocks_replay_until_stop_completes():
+    """A deferred close must not start audio without a new gesture."""
+    from pswlib.sfx import effect_html
+
+    node26() or pytest.skip("Node 26+ required")
+    markup = effect_html("tone", id="sfx-race", module_base="./pswb")
+    script = markup.split('from "./pswb/js/sfx.js";', 1)[1].split("</script>", 1)[0]
+    result = node_value(
+        """
+        const play = {disabled: false}, stop = {disabled: false}, status = {};
+        globalThis.document = {getElementById: () => ({
+          querySelector: key => ({
+            '[data-sfx-play]': play, '[data-sfx-stop]': stop, '[data-sfx-status]': status
+          })[key]
+        })};
+        let release, opens = 0, closes = 0, sounds = 0;
+        class Sfx {
+          setVolume() { if (this.closed) throw Error('access to closed context'); }
+          init() { opens++; }
+          tone() { sounds++; }
+          soundState() { return {state: 'running'}; }
+          dispose() {
+            this.closed = true;
+            closes++;
+            return new Promise(resolve => { release = resolve; });
+          }
+        }
+        """,
+        """await (async () => {
+          eval(data);
+          play.onclick();
+          const pending = stop.onclick();
+          const disabled = play.disabled && stop.disabled;
+          play.onclick();
+          await stop.onclick();
+          release();
+          await pending;
+          const stopped = [opens, closes, sounds, status.textContent, play.disabled, stop.disabled];
+          play.onclick();
+          return {disabled, stopped, replayed: [opens, closes, sounds, status.textContent]};
+        })()""",
+        script)
+    assert result == {"disabled": True, "stopped": [1, 1, 1, "stopped", False, False],
+                      "replayed": [2, 1, 2, "running"]}
