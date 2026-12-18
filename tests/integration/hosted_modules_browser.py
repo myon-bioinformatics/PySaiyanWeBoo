@@ -806,7 +806,9 @@ class AssetObservationBrowserTests(unittest.TestCase):
 class SfxBrowserTests(unittest.TestCase):
     """PSWB Sfx (sfx.js + pswlib.sfx) in real Chromium, MAKIMONO #380."""
 
-    # Test-only observer: counts contexts and the transient activation at construction.
+    # Test-only observer: counts contexts and the event being dispatched when each is constructed.
+    # Playwright's evaluate runs with a user gesture, so userActivation alone cannot tell a real
+    # click from a script one; window.event.isTrusted can.
     AUDIT = """(() => {
       const Native = window.AudioContext, audit = window.sfxAudit = {rows: [], clicks: []};
       window.sfxContexts = [];
@@ -814,8 +816,9 @@ class SfxBrowserTests(unittest.TestCase):
       window.AudioContext = class extends Native {
         constructor(...args) {
           super(...args);
+          const event = window.event;
           const row = {created: performance.now(), activation: navigator.userActivation.isActive,
-                       initial: this.state, running: this.state === 'running' ? performance.now() : null};
+                       event: event ? {type: event.type, trusted: event.isTrusted} : null, initial: this.state, running: this.state === 'running' ? performance.now() : null};
           audit.rows.push(row);
           window.sfxContexts.push(this);
           this.addEventListener('statechange', () => {
@@ -892,8 +895,8 @@ class SfxBrowserTests(unittest.TestCase):
                         page.wait_for_function("() => typeof document.querySelector('[data-sfx-play]').onclick === 'function'")
                         play, stop = page.locator("[data-sfx-play]"), page.locator("[data-sfx-stop]")
                         before = page.evaluate(self.READ)
-                        # 🔇 nothing is created or activated before the user presses Play
-                        self.assertEqual((before["rows"], before["activated"], before["status"]), ([], False, ""))
+                        # 🔇 nothing is created before the user presses Play
+                        self.assertEqual((before["rows"], before["status"]), ([], ""))
 
                         pcdp, bcdp = context.new_cdp_session(page), browser.new_browser_cdp_session()
                         idle = {"heap": heap(pcdp), "processes": processes(bcdp)}
@@ -906,7 +909,7 @@ class SfxBrowserTests(unittest.TestCase):
                         self.assertEqual(len(running["rows"]), 1, running)
                         self.assertEqual(running["states"], ["running"])
                         self.assertEqual(running["status"], "running")
-                        self.assertTrue(running["activated"])
+                        self.assertEqual(running["rows"][0]["event"], {"type": "click", "trusted": True})
                         self.assertTrue(running["rows"][0]["activation"])
                         self.assertEqual([c["trusted"] for c in running["clicks"]], [True, True])
                         live = {"heap": heap(pcdp), "processes": processes(bcdp)}
@@ -928,10 +931,11 @@ class SfxBrowserTests(unittest.TestCase):
                             seen = page.evaluate(self.READ)
                             cycles.append(seen["states"])
                             self.assertEqual(seen["states"], ["closed"] * (cycle + 2), seen)
-                            self.assertTrue(all(row["activation"] for row in seen["rows"]), seen)
+                            self.assertTrue(all(row["event"] == {"type": "click", "trusted": True}
+                                                for row in seen["rows"]), seen)
                         self.assertEqual(errors, [])
 
-                        # 🧪 negative control: a script click has no user activation, and the audit sees it.
+                        # 🧪 negative control: a script click is not a trusted input event, and the audit sees it.
                         synthetic = context.new_page()
                         synthetic.goto(origin + "/sfx.html")
                         synthetic.wait_for_function("() => typeof document.querySelector('[data-sfx-play]').onclick === 'function'")
@@ -939,8 +943,7 @@ class SfxBrowserTests(unittest.TestCase):
                         unprompted = synthetic.evaluate(self.READ)
                         self.assertEqual([c["trusted"] for c in unprompted["clicks"]], [False])
                         self.assertEqual(len(unprompted["rows"]), 1)
-                        self.assertIs(unprompted["rows"][0]["activation"], False)
-                        self.assertIs(unprompted["activated"], False)
+                        self.assertEqual(unprompted["rows"][0]["event"], {"type": "click", "trusted": False})
                         synthetic.evaluate("() => document.querySelector('[data-sfx-stop]').click()")
                         expect(synthetic.locator("[data-sfx-status]")).to_have_text("stopped")
 
