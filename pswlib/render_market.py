@@ -13,6 +13,57 @@ from .html import tag, trusted_html
 from .mathml import formula, mathml_fence_html, mathml_text
 from .interactive_preview import preview_css, preview_html, preview_text
 
+def document_block(value):
+    """Validate a named prose block; return the source and one appearance set."""
+    from .element_appearance import normalize_element
+
+    if not isinstance(value, dict) or value.keys() - {"id", "label", "text", "appearance"}:
+        raise ValueError("document-block requires id, text, and optional label or appearance")
+    text = value.get("text")
+    if not isinstance(text, str) or not text.strip() or re.search(
+        r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\ud800-\udfff]", text
+    ):
+        raise ValueError("document-block requires Markdown text without control characters")
+    authored = value.get("appearance", {})
+    if not isinstance(authored, dict) or authored.keys() - {"color", "font", "size", "bold", "italic"}:
+        raise ValueError("invalid document-block appearance")
+    flags = {key: authored[key] for key in ("bold", "italic") if key in authored}
+    if any(type(flag) is not bool for flag in flags.values()):
+        raise ValueError("document-block bold and italic must be boolean")
+    block = normalize_element({**value, "appearance": {k: v for k, v in authored.items() if k not in flags}})
+    app = block["appearance"]
+    if not re.fullmatch(r"[\w -]{1,64}", app["font"]):
+        raise ValueError("invalid document-block font family")
+    if not 1 <= app["size"] <= 512:
+        raise ValueError("document-block font size must be between 1 and 512 px")
+    if "color" not in authored:
+        app.pop("color")  # inherit readable text color from the active theme
+    return {**block, "text": text, "appearance": {**app, **flags}}
+
+
+def document_block_html(value, *, markdown):
+    block = document_block(value)
+    app = block["appearance"]
+    style = [f"font-family:'{app['font']}',Meiryo,sans-serif", f"font-size:{app['size']:g}px"]
+    if "color" in app:
+        style.append("color:" + app["color"])
+    if "bold" in app:
+        style.append("font-weight:" + ("bold" if app["bold"] else "normal"))
+    if "italic" in app:
+        style.append("font-style:" + ("italic" if app["italic"] else "normal"))
+    # Nested fences remain ordinary Markdown rather than recursively dispatching TOON.
+    prose = markdown.markdown_to_html(block["text"], raw_html=False)
+    return tag("div", trusted_html(prose), attrs={
+        "data-document-block": block["id"], "style": ";".join(style),
+        "aria-label": block.get("label"),
+    })
+
+
+def document_block_text(value, *, markdown, color=True, width=80):
+    """Keep prose and inline Markdown semantics in a font-independent terminal."""
+    return markdown.markdown_to_terminal(document_block(value)["text"], color=color, width=width)
+
+
 def mathml_block_html(source):
     """Wrap validated native MathML in a focusable, locally scrolling block.
 
@@ -461,6 +512,7 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
         value_renderers = {"math": lambda value: mathml_block_html(formula(value)),
                            "frame": lambda value: _frame(value, block, names, markdown.markdown_to_html),
                            "caption": lambda value: caption_html(value, markdown=markdown),
+                           "document-block": lambda value: document_block_html(value, markdown=markdown),
                            "montage": lambda value: montage_html(value, block, names)}
         if blocks:
             value_renderers["hypothesis"] = lambda value: block("blocks", hypothesis_records(value)[0]["blocks"])
@@ -546,6 +598,7 @@ def terminal_fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None
             "frame": lambda value: _frame(value, block, names, lambda text: markdown.markdown_to_terminal(
                 text, color=color, width=width), terminal=True),
             "caption": lambda value: caption_text(value, markdown=markdown, color=color, width=width),
+            "document-block": lambda value: document_block_text(value, markdown=markdown, color=color, width=width),
             "montage": lambda value: montage_text(value, block, names),
         }
         if blocks:

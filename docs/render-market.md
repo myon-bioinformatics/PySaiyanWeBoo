@@ -120,6 +120,29 @@ this path with the declared Markdown and official TOON sources, then compares
 the complete fragment, document and view bytes from the checkout and installed
 wheel outside the repository. No extra renderer or runtime is required.
 
+## Compact workshop inspector
+
+Hosts that expose intermediate data and per-target appearance can compose
+`pswlib.element_appearance.studio_inspector_html()` in the same preview
+workspace. Its native `details` starts closed; pass only markup produced by
+reviewed renderers. A host supplies its own read-only projections (for example,
+original cells versus evaluated values) and its existing save/open actions.
+
+Use `element_appearance_controls_html()` and its binder for the supported
+target, native color picker, offered font choices, size, and local reset.
+Use `reset_all=False` if reset is scoped to the selected target. Read and
+write only the appearance fields; never replace the host's domain record with
+the appearance projection. Keep the Markdown + TOON original authoritative
+and only transfer appearance to other formats where it can be represented.
+
+Prose may use one named `document-block` per TOON fence. Give it a stable
+`id`, Markdown `text`, and optionally one `appearance` with `color`
+(`#RRGGBB`), `font`, `size` (px), `bold`, and `italic`. With no override,
+text color follows the theme, and the browser uses Meiryo with a system
+fallback. HTML and paged HTML can render the appearance; terminal output
+keeps the Markdown text and does not promise screen typography. Other Office
+formats do not implicitly acquire support.
+
 ## TOON input for rich blocks
 
 Authors use a `toon` fence with exactly one display name. Its value is the
