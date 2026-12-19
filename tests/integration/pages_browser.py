@@ -1006,7 +1006,7 @@ class RunbookBrowserTests(unittest.TestCase):
                     cam = ui.GifCamera(page)
                     cards = page.locator('#steps-guide-uvfile-list .ui-step')
                     expect(cards).to_have_count(2)
-                    expect(page.locator('.ui-notice[data-tone="warn"]')).to_contain_text('記録')
+                    expect(page.locator('.ui-callout[data-tone="warn"]')).to_contain_text('記録')
                     cam.hold(500)
                     # 📋 copy: the command lands on the clipboard and the button says so
                     first = cards.nth(0)
@@ -3196,6 +3196,7 @@ class CarouselBrowserTests(unittest.TestCase):
                     boxes = {part: first.locator(f'.ui-console-{part}').bounding_box() for part in ('pad', 'screen', 'keys', 'name')}
                     self.assertTrue(boxes['pad']['x'] < boxes['screen']['x'] < boxes['keys']['x'], boxes)
                     self.assertGreaterEqual(boxes['name']['y'], boxes['screen']['y'] + boxes['screen']['height'], boxes)
+                    self.assertEqual(first.locator('.ui-console-screen').evaluate('s => [s.clientWidth, s.clientHeight]'), [144, 96])   # 📐 an <img>'s width and height
                     cam.hold(500)
                     page.mouse.move(300, boxes['screen']['y'] + boxes['screen']['height'] / 2)   # 🖱️ a sideways wheel over the row
                     for _ in range(2):
@@ -5736,6 +5737,13 @@ class SiteChromeBrowserTests(unittest.TestCase):
                     expect(board.locator('strong')).to_have_text('GUIDE')
                     expect(board.locator('[data-clock]')).to_have_text(re.compile(r'^\d\d:\d\d:\d\d$'))
                     expect(board.locator('.ui-board-item:not([aria-hidden])')).to_have_text(['単一ファイルのテスト支援。', 'まずは 1 行で。', '🏠 ポートフォリオ', '🐙 GitHub リポジトリ'])
+                    track = board.locator('.ui-board-track')                                    # 🌫 its ends fade, never a hard cut mid-word (#627)
+                    self.assertIn('linear-gradient', track.evaluate('t => getComputedStyle(t).maskImage'))
+                    self.assertEqual(track.evaluate('t => getComputedStyle(t).overflowX'), 'hidden')
+                    page.emulate_media(reduced_motion='reduce')                                  # ⏸️ standing still, it scrolls sideways: every word is reachable
+                    self.assertEqual(track.evaluate('t => getComputedStyle(t).overflowX'), 'auto')
+                    self.assertGreater(track.evaluate('t => t.scrollWidth - t.clientWidth'), 0)
+                    page.emulate_media(reduced_motion='no-preference')
                     face = page.locator('.ui-chrome .ui-gaze')
                     expect(face).to_be_visible()
                     page.mouse.move(40, 600)

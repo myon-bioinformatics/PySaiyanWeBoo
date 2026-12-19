@@ -1251,7 +1251,7 @@ _CSS["records.css"] = ("@layer components{.ui-records table.ui-table{margin:8px 
                        ".ui-records .ui-table caption{font-weight:600;padding:8px 0}.ui-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin:8px 0}"
                        ".ui-stat .ui-stat-value{display:block;font-size:32px;line-height:40px}.ui-stat .ui-stat-label{display:block;color:var(--ui-muted)}.ui-stat .ui-stat-hint{display:block;font-size:.75rem;color:var(--ui-muted)}"
                        ".ui-records-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.ui-records-bar .ui-input{flex:1 1 240px}.ui-records-io{display:inline-flex;gap:8px}.ui-records [data-ui-draft]{width:100%;box-sizing:border-box}"
-                       ".ui-notice{border-left:8px solid var(--ui-border);padding:8px 16px;margin:8px 0;background:var(--ui-panel)}.ui-notice[data-tone=warn]{border-left-color:var(--ui-accent)}.ui-notice[data-tone=block]{border-left-color:var(--ui-danger)}"
+                       ".ui-callout{border-left:8px solid var(--ui-border);padding:8px 16px;margin:8px 0;background:var(--ui-panel)}.ui-callout[data-tone=warn]{border-left-color:var(--ui-accent)}.ui-callout[data-tone=block]{border-left-color:var(--ui-danger)}"
                        ".ui-code{position:relative;margin:8px 0}.ui-code pre{margin:0;padding:16px;padding-right:112px;white-space:pre-wrap;overflow-wrap:anywhere}.ui-code [data-ui-copy]{position:absolute;top:8px;right:8px}"
                        ".ui-steps{display:grid;gap:16px}.ui-step[hidden]{display:none}.ui-step-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}.ui-step-head h3{margin:0}"
                        ".ui-step[data-status=doing] [data-ui-status-tag]{border-style:dashed;color:var(--ui-accent)}.ui-step[data-status=pass] [data-ui-status-tag]{color:var(--ui-accent)}.ui-step[data-status=block] [data-ui-status-tag]{color:var(--ui-danger)}.ui-step[data-status=todo] [data-ui-status-tag]{color:var(--ui-muted)}.ui-step[data-status=hold] [data-ui-status-tag]{border-style:dashed}"
@@ -3985,7 +3985,7 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
         page = re.sub(r'<html lang="en"', '<html lang="ja"', page, count=1)
     # 🚪 only for a site that names its pages: by default it would list the header's own 🏠 🐙 again, so the foot keeps 📦 alone
     door = component_parts("door", {"schema": DOOR_SCHEMA, "k": 0, "pages": site["door"], **({"current": site["here"]} if "here" in site else {})}
-                           if site.get("door") else None, foot=True, size=True, **({"links": site["foot"]} if site.get("foot") else {}))
+                           if site.get("door") else None, foot=True, size=True, lang=lang, **({"links": site["foot"]} if site.get("foot") else {}))
     if not site.get("door"):
         door["js"] = ""                                                    # no pull-down: door.js has nothing to bind
     return stamp_page_size(add_part(page, door))
@@ -5835,11 +5835,11 @@ STEP_LABELS = {**{key: row[0] for key, row in _PAGE_WORDS.items() if "-" not in 
 
 
 def notice(text: str, *, tone: str = "info", title: str | None = None) -> str:
-    """A callout (``.ui-notice``): plain text with an optional bold title; ``tone`` is ``info``, ``warn`` or ``block`` (the edge's colour)."""
+    """A callout (``.ui-callout``; ``.ui-notice`` is notice_html's band): plain text with an optional bold title; ``tone`` is ``info``, ``warn`` or ``block`` (the edge's colour)."""
     if tone not in NOTICE_TONES:
         raise ValueError("tone is info, warn or block")
     head = f"<b>{escape(title)}</b> " if title else ""
-    return f'<p class="ui-notice" data-tone="{tone}">{head}{escape(text)}</p>'
+    return f'<p class="ui-callout" data-tone="{tone}">{head}{escape(text)}</p>'
 
 
 def page_heading(title: str, *, eyebrow: str | None = None, lead: str | None = None, chips: Sequence[str | tuple[str, str]] = (),
@@ -8729,8 +8729,8 @@ def _console_shelf(cards: Any, *, label: str, id: str | None) -> str:
                 or not all(isinstance(card.get(k, ""), str) for k in ("title", "href", "text", "emoji", "src")) \
                 or not card.get("title", "").strip() or not card.get("href", "").strip():
             raise ValueError(f"a console is {{title, href, text?, emoji?, src?}}, each some text: {card!r}")
-        screen = (f'<img src="{escape(_door_href(card["src"]), quote=True)}" alt="" loading="lazy" decoding="async">' if card.get("src")
-                  else escape(card.get("emoji") or "🎮"))
+        screen = (f'<img src="{escape(_door_href(card["src"]), quote=True)}" alt="" width="144" height="96" loading="lazy" decoding="async">'
+                  if card.get("src") else escape(card.get("emoji") or "🎮"))   # 📐 an image sized as the screen's inner box: no shift as it loads
         text = f'<small class="ui-console-text">{escape(card["text"])}</small>' if card.get("text") else ""
         rows.append(f'<li><a class="ui-console" href="{escape(_door_href(card["href"]), quote=True)}">'
                     f'<span class="ui-console-pad" aria-hidden="true">✚</span><span class="ui-console-screen">{screen}</span> '
@@ -11946,7 +11946,7 @@ def door_options(spec: Any, seed: int | None = None) -> list[dict[str, Any]]:
     return [{**p, "current": p["href"] == door["current"], "drawn": p in drawn} for p in [stable[0], *drawn, *stable[1:]]]
 
 
-def door_html(spec: Any, *, compact: bool = False, foot: bool = False, links: Any = (), size: bool = False) -> str:
+def door_html(spec: Any, *, compact: bool = False, foot: bool = False, links: Any = (), size: bool = False, lang: str = "ja") -> str:
     """The Door-to-Door pull-down, a way to try the transition notation, and the data the page script needs (escaped).
 
     ``compact=True`` is the pull-down alone, as one 56px row (🚪 and the select): for a page's header or footer, where the panel's
@@ -11956,7 +11956,8 @@ def door_html(spec: Any, *, compact: bool = False, foot: bool = False, links: An
     (``[{"emoji", "label", "href"}]``, up to 8: an icon each, ``label`` read and shown on hover; an address of another site opens
     apart) and, with ``size=True``, 📦 this page's HTML size, which ``stamp_page_size`` writes once the page is whole. A link may
     instead be ``{"emoji", "label", "text", "links"}``: its icon is a button that opens a card (HTML's ``popover``, no script) with
-    ``text`` (a string, or ``{language: text}`` that follows ⚙️'s language) and its own ``links`` (``[{"label", "href"}]``, up to 8),
+    ``text`` (a string, or ``{language: text}`` that follows ⚙️'s language and is first shown in ``lang``, the page's, else English,
+    else Japanese) and its own ``links`` (``[{"label", "href"}]``, up to 8),
     say 🐦 who made the site and where else to find them. A foot with ``spec=None`` has no pull-down: a page whose only ways out are
     the header's own (🏠 🐙) needs no 🚪 to repeat them."""
     if (links or size) and not foot:
@@ -11979,7 +11980,7 @@ def door_html(spec: Any, *, compact: bool = False, foot: bool = False, links: An
             texts = l["text"] if isinstance(l["text"], dict) else {"": l["text"]}
             said = (f' data-texts="{escape(json.dumps(texts, ensure_ascii=False, separators=(",", ":")), quote=True)}"' if "" not in texts else "")
             extra += f'<button type="button" class="ui-door-card-open" popovertarget="ui-door-card-{n}" title="{name}" aria-label="{name}">{mark}</button>'
-            cards += (f'<div class="ui-door-card" id="ui-door-card-{n}" popover aria-label="{name}"><p dir="auto"{said}>{escape(texts.get("ja", next(iter(texts.values()))))}</p>'
+            cards += (f'<div class="ui-door-card" id="ui-door-card-{n}" popover aria-label="{name}"><p dir="auto"{said}>{escape(texts.get(lang) or texts.get("en") or texts.get("ja") or next(iter(texts.values())))}</p>'
                       '<ul>' + "".join(f'<li>{link(r["href"], r["label"], escape(str(r["label"])[:80]))}</li>' for r in l["links"]) + '</ul></div>')
         extra += '<span class="ui-door-size" data-page-size title="HTML" data-t="size">📦</span>' if size else ""
         return ('<footer class="ui-door-foot">' + ("" if spec is None else door_html(spec, compact=True)) + (f'<p class="ui-door-extras">{extra}</p>' if extra else "") + cards + '</footer>')
@@ -24191,7 +24192,10 @@ _CSS["chrome.css"] = (
     ":where(.ui-chrome) .ui-board:has(.ui-board-shared){flex-wrap:wrap}:where(.ui-chrome) .ui-board-shared{flex-basis:100%;white-space:normal;font-family:var(--ui-font);overflow-wrap:anywhere}"
     ":where(.ui-chrome) .ui-board-shared ul{max-height:14rem;overflow:auto}"
     ":where(.ui-chrome) .ui-board-clock{flex:none;white-space:nowrap;border:1px solid var(--ui-accent);padding:0 .5rem;border-radius:var(--ui-radius);font-variant-numeric:tabular-nums}"
-    ":where(.ui-chrome) .ui-board-track{flex:4 1 14rem;min-width:0;overflow:hidden;white-space:nowrap}"
+    ":where(.ui-chrome) .ui-board-track{flex:4 1 14rem;min-width:0;overflow:hidden;white-space:nowrap;padding-inline:16px;"   # 🌫 the ticker fades at both edges, never cut mid-word (#627)
+    "mask-image:linear-gradient(90deg,transparent,#000 16px,#000 calc(100% - 16px),transparent)}"
+    # ⏸️ a board that stands still (⏯️, or reduced motion) scrolls sideways instead, so every word of it can still be read
+    ":where(.ui-chrome) .ui-world[data-motion-paused] .ui-board-track,.ui-chrome[data-motion-paused] .ui-board-track{overflow-x:auto}"
     ":where(.ui-chrome) .ui-board-run{display:inline-flex;animation:ui-board-scroll 24s linear infinite}:where(.ui-chrome) .ui-board-item{padding-right:3rem}"
     ":where(.ui-chrome) .ui-board-zones{display:flex;flex-wrap:wrap;gap:0 12px}:where(.ui-chrome) .ui-board-zone{flex:none;white-space:nowrap;color:var(--ui-muted)}"
     ":where(.ui-chrome) .ui-board-zone b{color:var(--ui-fg);font-weight:400;font-variant-numeric:tabular-nums}"
@@ -24231,7 +24235,7 @@ _CSS["chrome.css"] = (
     ":where(.ui-chrome) .ui-chrome-load:hover,:where(.ui-chrome) .ui-chrome-load:focus-within{background:var(--ui-bg)}:where(.ui-chrome) [data-save-said],:where(.ui-chrome) [data-open-said],:where(.ui-chrome) [data-clip-said]{display:block}"
     ":where(.ui-chrome) [data-clip-held] li>button{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:40px}"
     ":where(.ui-chrome) .ui-world-rows a:hover,:where(.ui-chrome) .ui-world-rows a:focus-visible{background:var(--ui-bg)}:where(.ui-chrome) .ui-world-arrow{flex:none;width:2em;text-align:center}"
-    "@media(prefers-reduced-motion:reduce){:where(.ui-chrome) .ui-world *{transition:none!important}:where(.ui-chrome) .ui-actor,:where(.ui-chrome) .ui-board-run{animation-play-state:paused!important}}"
+    "@media(prefers-reduced-motion:reduce){:where(.ui-chrome) .ui-world *{transition:none!important}:where(.ui-chrome) .ui-actor,:where(.ui-chrome) .ui-board-run{animation-play-state:paused!important}:where(.ui-chrome) .ui-board-track{overflow-x:auto}}"
     ".ui-chrome{position:relative;z-index:32;margin:0;padding:0;gap:0;font-family:var(--ui-font);font-size:1rem;line-height:1.5;color:var(--ui-fg);text-align:left}"
     ".ui-chrome,.ui-chrome *{box-sizing:border-box}"
     ".ui-chrome .ui-world-tools,.ui-chrome .ui-world-menu,.ui-chrome .ui-world-rows,.ui-chrome .ui-world-rows li{margin:0;border:0;background:none}"
