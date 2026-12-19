@@ -260,6 +260,14 @@ function buildIronmateCatalog() {
   }
   return catalog;
 }
+// 📜 ui-toon (PySaiyanWeBoo's TOON bridge, chrome_html): the page asks; a host that holds Ironmate's TOON reader/writer claims the
+// event (preventDefault) and answers resolve(text or value) / reject(error). Nobody claims it → the caller keeps JSON.
+function toonViaHost(op, input, target = document) {
+  return new Promise((resolve, reject) => {
+    if (target.dispatchEvent(new CustomEvent("ui-toon", { cancelable: true, detail: { op, input, resolve, reject } })))
+      reject(Error("no TOON host"));
+  });
+}
 function save(name, data, type) {
   const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type })),
     a = document.createElement("a");
@@ -455,7 +463,7 @@ function keep() {
     localStorage.setItem(STORE, state());
     saveFailed = false;
   } catch {
-    saveFailed = true; // 端末の自動保存がいっぱい（画像が大きいとき）。📤 で JSON に保存できる
+    saveFailed = true; // 端末の自動保存がいっぱい（画像が大きいとき）。📤 で TOON に保存できる
   }
   saves += 1;
   note();
@@ -1060,7 +1068,16 @@ const acts = {
       + '<title>Ironmate Slides</title><style>body{margin:0;background:#ddd}main{max-width:1280px;margin:auto}section{margin:1em;break-after:page}section:last-child{break-after:auto}img{display:block;width:100%;height:auto}</style><main>'
       + pages.join("\n") + "</main></html>", "text/html;charset=utf-8");
   },
-  json: () => save("ironmate-slides.json", D.deckText(deck), "application/json"),
+  async toon() {
+    // 📜 全スライドの原本を TOON で（Ironmate の dump_toon を、ui-toon で答えるホストが動かす）。ホストがなければ同じ中身を JSON で
+    const text = D.deckText(deck);
+    try {
+      save("ironmate-slides.toon", await toonViaHost("dump", JSON.parse(text)), "text/plain;charset=utf-8");
+    } catch {
+      save("ironmate-slides.json", text, "application/json");
+      note("📤 ✅ JSON");
+    }
+  },
   async svg() {
     const s = slide();
     save(`ironmate-slide-${active + 1}.svg`, C.svg(s, await slideSource(s)), "image/svg+xml");
@@ -1108,9 +1125,11 @@ const files = {
     openMarkdown(new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer()));
   },
   async open(file) {
-    // 📥 JSON: 全スライド、またはシーン 1 枚（画像工房・DRAgoWing のヒートマップ）を 1 ページの資料として。↩️ で前の資料へ
-    if (file.size > 32 * 1024 * 1024) throw Error("全スライドJSONは32MiB以下です。");
-    const data = JSON.parse(await file.text());
+    // 📥 TOON・JSON: 全スライド、またはシーン 1 枚（画像工房・DRAgoWing のヒートマップ）を 1 ページの資料として。↩️ で前の資料へ
+    if (file.size > 32 * 1024 * 1024) throw Error("全スライドは32MiB以下です。");
+    const text = await file.text();
+    const data = /^[{[]/.test(text.trimStart()) ? JSON.parse(text)
+      : await toonViaHost("parse", text).catch(() => { throw Error("TOON を読めませんでした（JSON なら開けます）。"); });
     replaceDeck(data?.schema === C.SCHEMA ? { schema: D.SCHEMA, title: "Ironmate", slides: [data] } : data);
   },
 };
@@ -1172,13 +1191,13 @@ $("slides-paste-form").addEventListener("submit", (event) => {
 });
 // A previous close event may be delivered after a new paste dialog is already open.
 pasteDialog.addEventListener("close", () => { if (!pasteDialog.open) pasteBox.value = ""; });
-// 🖱️ ファイルをスライドに落とす: JSON は 📥 JSON、ほかは 📥 画像（1 つ目だけ）
+// 🖱️ ファイルをスライドに落とす: TOON・JSON は 📥 TOON・JSON、ほかは 📥 画像（1 つ目だけ）
 stage.addEventListener("dragover", (e) => e.dataTransfer?.types.includes("Files") && e.preventDefault());
 stage.addEventListener("drop", (e) => {
   const [file] = e.dataTransfer?.files ?? [];
   if (!file) return;
   e.preventDefault();
-  press(/json/i.test(file.type) || /\.json$/i.test(file.name) ? "open" : /\.(?:md|markdown)$/i.test(file.name) ? "markdown" : "image", file);
+  press(/json/i.test(file.type) || /\.(?:json|toon)$/i.test(file.name) ? "open" : /\.(?:md|markdown)$/i.test(file.name) ? "markdown" : "image", file);
 });
 document.addEventListener("keydown", (e) => {
   if (editing || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return; // ← → Home End: the pager's own keys

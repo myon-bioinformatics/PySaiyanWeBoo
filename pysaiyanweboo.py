@@ -12506,7 +12506,11 @@ def _chrome_save_links(tools: dict[str, Any]) -> list[dict[str, Any]]:
 def _chrome_save_html(rows: list[dict[str, Any]], spell: Any, available: set[str]) -> str:
     """💾 This page as a file, on every page: 📝 Markdown (what is shown), 🌐 HTML (the page itself) and 🧾 JSON (what is shown and
     what the page keeps in this browser, the registered keys of ``spell``), then the page's own formats. A site with a ``spell``
-    also gets the spell written into the Markdown and JSON (📂 takes that JSON back: ``_chrome_open_html``). Nothing is sent anywhere."""
+    also gets the spell written into the Markdown and JSON (📂 takes that JSON back: ``_chrome_open_html``). Nothing is sent anywhere.
+    📜 TOON bridge: the chrome (and the slide workbench's 📤 TOON / 📥) dispatch a cancelable ``ui-toon`` event on their document, detail
+    ``{op: "dump" | "parse" | "probe", input, resolve, reject}``. A host holding Ironmate's TOON reader/writer (``ironlib.json_structure``
+    ``dump_toon`` / ``parse_toon``) claims it with ``preventDefault()`` and answers; then 🧾 JSON reads 📜 TOON and saves a ``.toon``
+    original. Unclaimed, the page keeps JSON: PySaiyanWeBoo itself carries no TOON grammar."""
     own = {row.get("key") for row in rows}
     formats = "".join(f'<li><a href="#" role="button" data-save="{key}">{label}</a></li>'
                       for key, label in (("markdown", "📝 Markdown"), ("html", "🌐 HTML"), ("json", "🧾 JSON")) if key in available and key not in own)
@@ -12518,7 +12522,7 @@ def _chrome_open_html(spell: Any, own_json: bool, rows: list[dict[str, Any]]) ->
     """📂 What this page takes in, the other way from 💾: a saved 🧾 JSON back (a site with a ``spell``, unless the page saves a
     ``json`` of its own), then the page's own file inputs, which the script lists here (``data-chrome-io``). The menu shows only
     while it has a row."""
-    load = (f'<ul class="ui-world-rows"><li><label class="ui-chrome-load">🧾 JSON<input type="file" accept=".json,application/json" data-save-load hidden '
+    load = (f'<ul class="ui-world-rows"><li><label class="ui-chrome-load">🧾 JSON<input type="file" accept=".json,.toon,application/json" data-save-load hidden '
             f'{_chrome_said("save-load")}></label></li></ul>') if spell and not own_json else ""
     return f'{load}{_chrome_rows_html(rows)}<output data-open-said aria-live="polite"></output>'
 
@@ -24558,6 +24562,12 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
  // With a spell, the Markdown and the JSON carry the spell too. A row the page declared with the same key stands in for the chrome's.
  // A row of the page's own (🎼 MIDI, 📄 Word) hears what is shown with its key: title, markdown and blocks (markdownBlocks), so
  // whoever owns that format only has to write it; the chrome makes no such file itself.
+ // 📜 ui-toon: TOON is written and read by a host that claims this event (preventDefault) and answers resolve/reject (the
+ // portfolio's Pyodide room runs Ironmate's dump_toon / parse_toon). With a host, 🧾 JSON becomes 📜 TOON; without one it stays JSON.
+ const toonAsk=(op,input)=>new Promise((resolve,reject)=>{if(document.dispatchEvent(new CustomEvent('ui-toon',{cancelable:true,detail:{op,input,resolve,reject}})))reject(Error('no TOON host'))}),
+  toonRows=()=>{if(document.dispatchEvent(new CustomEvent('ui-toon',{cancelable:true,detail:{op:'probe',resolve(){},reject(){}}})))return;
+   for(const row of el.querySelectorAll('[data-save="json"],.ui-chrome-load:has([data-save-load])'))for(const n of row.childNodes)if(n.nodeType===3&&n.data.includes('🧾 JSON'))n.data=n.data.replace('🧾 JSON','📜 TOON')};
+ for(const menu of el.querySelectorAll('[data-menu="save"],[data-menu="open"]'))menu.addEventListener('toggle',toonRows);
  let shownNow=null;
  const saving=el.querySelector('[data-menu="save"]');
  if(saving){const held=JSON.parse(el.querySelector('[data-menu="settings"] [data-spell-config]')?.dataset.spellConfig||'null'),said=saving.querySelector('[data-save-said]'),
@@ -24575,12 +24585,12 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
      const base='<base href="'+location.href.replace(/&/g,'&amp;').replace(/"/g,'&quot;')+'">';
      out('html','<!doctype html>\n'+document.documentElement.outerHTML.replace(/<head(\s[^>]*)?>/i,m=>m+base),'text/html');return}
     const made=await page(!artifactMode);
-    if(kind==='json'){out('json',JSON.stringify(made,null,1),'application/json');return}
+    if(kind==='json'){try{out('toon',await toonAsk('dump',made),'text/plain;charset=utf-8')}catch{out('json',JSON.stringify(made,null,1),'application/json')}return}   // 📜 a TOON host writes the original; else JSON
     out('md','# '+made.title+'\n\n'+told(made)+'\n','text/markdown')
    }catch{tell('💾 ⚠️')}});
   const heard=t=>{const o=el.querySelector('[data-open-said]');if(o)o.textContent=t};   // 📂 says its own in its own menu
   el.querySelector('[data-save-load]')?.addEventListener('change',async e=>{const file=e.target.files[0];e.target.value='';if(!file||e.target.disabled)return;const epoch=spellEpoch;heard('');
-   try{const got=JSON.parse(await file.text()),st=got&&got.schema==='pswb-page-save/1'?got.state:null,values=st&&st['📜'];
+   try{const text=await file.text(),got=/^[{[]/.test(text.trimStart())?JSON.parse(text):await toonAsk('parse',text),st=got&&got.schema==='pswb-page-save/1'?got.state:null,values=st&&st['📜'];
     if(artifactMode||epoch!==spellEpoch||!held||!st||st.scope!==held.scope||!values||typeof values!=='object'||Array.isArray(values))throw new Error('not a save of this site');
     const entries=Object.entries(values);
     if(entries.some(([key,value])=>!held.keys.includes(key)||typeof value!=='string'))throw new Error('unregistered saved data');
@@ -30473,17 +30483,17 @@ def workbench_toolbar() -> tuple[list, dict[str, str], dict[str, str]]:
         "pages": ("🗂️", "一覧", "ページの一覧（タップでそのページへ）"),
         "new": ("🆕", "新規", "最初から（白紙 1 枚）"),
         # 📥 📤 then the format, in words (a file one has its chooser: PySaiyanWeBoo's accept / capture)
-        "import": ("📥", "インポート", "インポート（どの形式から？ 候補から選ぶ）", "画像 カメラ クリップボード Markdown JSON", "image camera clipboard markdown open",
+        "import": ("📥", "インポート", "インポート（どの形式から？ 候補から選ぶ）", "画像 カメラ クリップボード Markdown TOON", "image camera clipboard markdown open",
                    "画像（PNG・JPEG・WebP をこのページに）|カメラ（撮った写真をこのページに）|クリップボード（画像・Base64・Markdown）"
-                   "|Markdown（.md を編集できるテキストのスライドに）|JSON（全スライド・シーン1枚）"),
-        "export": ("📤", "エクスポート", "エクスポート（どの形式に？ 候補から選ぶ）", "PPTX JSON Markdown HTML PNG SVG Base64", "pptx json save-md save-html png svg base64",
-                   "PPTX（全スライド、PowerPoint で編集できる）|JSON（全スライド、また開ける）|Markdown（全スライドの文字）|HTML（全スライドの見た目、オフラインで閲覧）|PNG（このページ）|SVG（このページ）"
+                   "|Markdown（.md を編集できるテキストのスライドに）|TOON・JSON（全スライド・シーン1枚）"),
+        "export": ("📤", "エクスポート", "エクスポート（どの形式に？ 候補から選ぶ）", "PPTX TOON Markdown HTML PNG SVG Base64", "pptx toon save-md save-html png svg base64",
+                   "PPTX（全スライド、PowerPoint で編集できる）|TOON（全スライドの原本、また開ける。読み書きできない所では JSON）|Markdown（全スライドの文字）|HTML（全スライドの見た目、オフラインで閲覧）|PNG（このページ）|SVG（このページ）"
                    "|Base64（PNG data URI をコピー）"),
         "inspect": ("🎛️", "詳細", "詳細（選んだものの位置・大きさ・種類別の設定。何も選んでいなければページの大きさ・背景）"),
         "grid": ("⊞", "4枚表示", "4枚表示（その場で編集）"),
     }
     picture = "image/png,image/jpeg,image/webp"
-    choosers = {"image": picture, "camera": picture + " environment", "open": ".json,application/json", "markdown": ".md,.markdown,text/markdown"}
+    choosers = {"image": picture, "camera": picture + " environment", "open": ".toon,.json,application/json", "markdown": ".md,.markdown,text/markdown"}
     rows = (("create", "text shape emoji kaomoji clock"), ("adjust", "undo-2 undo redo redo-2"),
             ("update", "edit look turn duplicate delete"), ("order", "forward backward front back"),
             ("pages", "slide-add slide-copy slide-delete pages"), ("file", "new import export"),
@@ -30721,6 +30731,14 @@ _WORKBENCH_TOOLS_JS = r"""function buildIronmateCatalog() {
   }
   return catalog;
 }
+// 📜 ui-toon (PySaiyanWeBoo's TOON bridge, chrome_html): the page asks; a host that holds Ironmate's TOON reader/writer claims the
+// event (preventDefault) and answers resolve(text or value) / reject(error). Nobody claims it → the caller keeps JSON.
+function toonViaHost(op, input, target = document) {
+  return new Promise((resolve, reject) => {
+    if (target.dispatchEvent(new CustomEvent("ui-toon", { cancelable: true, detail: { op, input, resolve, reject } })))
+      reject(Error("no TOON host"));
+  });
+}
 function save(name, data, type) {
   const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type })),
     a = document.createElement("a");
@@ -30819,7 +30837,7 @@ function keep() {
     localStorage.setItem(STORE, state());
     saveFailed = false;
   } catch {
-    saveFailed = true; // 端末の自動保存がいっぱい（画像が大きいとき）。📤 で JSON に保存できる
+    saveFailed = true; // 端末の自動保存がいっぱい（画像が大きいとき）。📤 で TOON に保存できる
   }
   saves += 1;
   note();
@@ -31424,7 +31442,16 @@ const acts = {
       + '<title>Ironmate Slides</title><style>body{margin:0;background:#ddd}main{max-width:1280px;margin:auto}section{margin:1em;break-after:page}section:last-child{break-after:auto}img{display:block;width:100%;height:auto}</style><main>'
       + pages.join("\n") + "</main></html>", "text/html;charset=utf-8");
   },
-  json: () => save("ironmate-slides.json", D.deckText(deck), "application/json"),
+  async toon() {
+    // 📜 全スライドの原本を TOON で（Ironmate の dump_toon を、ui-toon で答えるホストが動かす）。ホストがなければ同じ中身を JSON で
+    const text = D.deckText(deck);
+    try {
+      save("ironmate-slides.toon", await toonViaHost("dump", JSON.parse(text)), "text/plain;charset=utf-8");
+    } catch {
+      save("ironmate-slides.json", text, "application/json");
+      note("📤 ✅ JSON");
+    }
+  },
   async svg() {
     const s = slide();
     save(`ironmate-slide-${active + 1}.svg`, C.svg(s, await slideSource(s)), "image/svg+xml");
@@ -31472,9 +31499,11 @@ const files = {
     openMarkdown(new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer()));
   },
   async open(file) {
-    // 📥 JSON: 全スライド、またはシーン 1 枚（画像工房・DRAgoWing のヒートマップ）を 1 ページの資料として。↩️ で前の資料へ
-    if (file.size > 32 * 1024 * 1024) throw Error("全スライドJSONは32MiB以下です。");
-    const data = JSON.parse(await file.text());
+    // 📥 TOON・JSON: 全スライド、またはシーン 1 枚（画像工房・DRAgoWing のヒートマップ）を 1 ページの資料として。↩️ で前の資料へ
+    if (file.size > 32 * 1024 * 1024) throw Error("全スライドは32MiB以下です。");
+    const text = await file.text();
+    const data = /^[{[]/.test(text.trimStart()) ? JSON.parse(text)
+      : await toonViaHost("parse", text).catch(() => { throw Error("TOON を読めませんでした（JSON なら開けます）。"); });
     replaceDeck(data?.schema === C.SCHEMA ? { schema: D.SCHEMA, title: "Ironmate", slides: [data] } : data);
   },
 };
@@ -31536,13 +31565,13 @@ $("slides-paste-form").addEventListener("submit", (event) => {
 });
 // A previous close event may be delivered after a new paste dialog is already open.
 pasteDialog.addEventListener("close", () => { if (!pasteDialog.open) pasteBox.value = ""; });
-// 🖱️ ファイルをスライドに落とす: JSON は 📥 JSON、ほかは 📥 画像（1 つ目だけ）
+// 🖱️ ファイルをスライドに落とす: TOON・JSON は 📥 TOON・JSON、ほかは 📥 画像（1 つ目だけ）
 stage.addEventListener("dragover", (e) => e.dataTransfer?.types.includes("Files") && e.preventDefault());
 stage.addEventListener("drop", (e) => {
   const [file] = e.dataTransfer?.files ?? [];
   if (!file) return;
   e.preventDefault();
-  press(/json/i.test(file.type) || /\.json$/i.test(file.name) ? "open" : /\.(?:md|markdown)$/i.test(file.name) ? "markdown" : "image", file);
+  press(/json/i.test(file.type) || /\.(?:json|toon)$/i.test(file.name) ? "open" : /\.(?:md|markdown)$/i.test(file.name) ? "markdown" : "image", file);
 });
 document.addEventListener("keydown", (e) => {
   if (editing || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return; // ← → Home End: the pager's own keys

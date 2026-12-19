@@ -62,7 +62,7 @@ def test_one_studio_toolbar_table_gives_each_act_one_face_and_one_meaning():
     assert {'forward', 'backward', 'front', 'back', 'duplicate', 'slide-copy', 'undo-2', 'undo', 'redo', 'redo-2', 'delete'} <= acts
     assert not hasattr(ui, 'PHONE_TOOLS') and not hasattr(ui, 'phone_toolbar') and not hasattr(ui, 'image_toolbar')
     imports = [k['face'] for _g, row in groups for c in row if c['act'] == 'import' for k in c['candidates']]
-    assert imports == ['画像', 'カメラ', 'クリップボード', 'Markdown', 'JSON']
+    assert imports == ['画像', 'カメラ', 'クリップボード', 'Markdown', 'TOON']
 
 
 def test_slides_page_is_emoji_only_and_every_control_is_bound():
@@ -121,10 +121,10 @@ def test_slides_page_is_emoji_only_and_every_control_is_bound():
     # 🔷 💾: a candidate that is an action names it in the markup, and the script has it; 😊 (^^) candidates are only stamped
     named = dict((act, acts_) for acts_, act in re.findall(r'data-acts="([a-z0-9 -]+)" data-words="[^"]*" data-candidates="[^"]*" data-act="([a-z]+)"', html))
     assert named == {'shape': 'rect ellipse triangle arrow', 'look': 'fill stroke fade bold font', 'turn': 'cw ccw upright',
-                     'import': 'image camera clipboard markdown open', 'export': 'pptx json save-md save-html png svg base64'}, named
+                     'import': 'image camera clipboard markdown open', 'export': 'pptx toon save-md save-html png svg base64'}, named
     # 📥 どの形式から？ 📤 どの形式に？ the formats are candidates in words, and a pick hides the row (data-close)
     assert [(a, c) for c, a in re.findall(r'data-close data-acts="[^"]*" data-words="[^"]*" data-candidates="([^"]*)" data-act="(\w+)"', html)] == [
-        ('import', '画像 カメラ クリップボード Markdown JSON'), ('export', 'PPTX JSON Markdown HTML PNG SVG Base64')]
+        ('import', '画像 カメラ クリップボード Markdown TOON'), ('export', 'PPTX TOON Markdown HTML PNG SVG Base64')]
     assert '<select data-format' not in html
     for act in ' '.join(named.values()).split():
         assert re.search(rf'(^|[\s{{,])("{act}"|{act})(\(|:)', script, re.M), act
@@ -151,7 +151,7 @@ def test_studio_html_contains_unique_controls_used_by_initialization():
     assert not {"digest", "message", "images"} & set(ids)          # 🧹 the retired tools page's controls are not here
     assert all(ids.count(name) == 1 for name in required), sorted(n for n in required if ids.count(n) != 1)
     assert 'digest' not in SCRIPT and 'data-page~="tools"' not in SCRIPT
-    assert 'data-close data-acts="pptx json save-md save-html png svg base64"' in assets["index.html"].decode("utf-8")
+    assert 'data-close data-acts="pptx toon save-md save-html png svg base64"' in assets["index.html"].decode("utf-8")
 
 
 @pytest.mark.parametrize("corruption", ("missing", "duplicate"))
@@ -177,3 +177,15 @@ def test_studio_header_formats_are_the_toolbar_actions_not_page_snapshots():
         assert [row["key"] for row in rows[kind]] == [candidate["act"] for candidate in controls[act]["candidates"]]
         assert all(row["native"] for row in rows[kind])
     assert 'document.addEventListener("ui-chrome-action"' in SCRIPT
+
+
+def test_deck_original_is_toon_through_a_host_and_json_without_one():
+    # 📜 📤 TOON asks a host over ui-toon (Ironmate's dump_toon runs there); unclaimed, the same deck is kept as JSON. 📥 reads both.
+    script = SCRIPT[SCRIPT.index('/* Slides UI'):]
+    assert 'save("ironmate-slides.toon", await toonViaHost("dump", JSON.parse(text))' in script
+    assert 'save("ironmate-slides.json", text, "application/json")' in script
+    assert 'await toonViaHost("parse", text)' in script and '\\.(?:json|toon)$' in script
+    assert 'new CustomEvent("ui-toon", { cancelable: true, detail: { op, input, resolve, reject } })' in SCRIPT
+    groups, _, _ = ui.workbench_toolbar()
+    opener = next(c for _, g in groups for control in g if control["act"] == "import" for c in control["candidates"] if c.get("act") == "open")
+    assert opener["accept"] == ".toon,.json,application/json"
