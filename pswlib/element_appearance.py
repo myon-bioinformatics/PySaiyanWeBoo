@@ -36,7 +36,7 @@ def normalize_appearance(raw: Mapping[str, Any] | None) -> dict[str, Any]:
         raise TypeError("appearance must be a mapping")
     if "color" in raw:
         color = raw["color"]
-        if not isinstance(color, str) or not _HEX6.match(color):
+        if not isinstance(color, str) or not _HEX6.fullmatch(color):
             raise ValueError("appearance.color must be #RRGGBB")
         out["color"] = color.lower()
     if "font" in raw:
@@ -60,7 +60,7 @@ def normalize_element(raw: Mapping[str, Any]) -> dict[str, Any]:
     if not isinstance(raw, Mapping):
         raise TypeError("element must be a mapping")
     eid = raw.get("id")
-    if not isinstance(eid, str) or not _ELEMENT_ID.match(eid):
+    if not isinstance(eid, str) or not _ELEMENT_ID.fullmatch(eid):
         raise ValueError("element.id must be a stable identifier")
     label = raw.get("label")
     if label is not None and (not isinstance(label, str) or not label.strip()):
@@ -139,7 +139,7 @@ def apply_appearance_to_studio_layer(layer: dict[str, Any], appearance: Mapping[
 
 
 def _validate_scope(scope: str) -> str:
-    if not isinstance(scope, str) or not _SCOPE.match(scope):
+    if not isinstance(scope, str) or not _SCOPE.fullmatch(scope):
         raise ValueError(f"scope must match {_SCOPE.pattern!r}, got {scope!r}")
     return scope
 
@@ -286,7 +286,7 @@ function bindObjectElementAppearance(scope, hooks) {
     sync();
   };
   elementSel?.addEventListener("change", sync);
-  colorEl.addEventListener("input", () => applyPatch({ color: colorEl.value }));
+  colorEl.addEventListener(hooks.colorCommit ? "change" : "input", () => applyPatch({ color: colorEl.value }));
   fontEl?.addEventListener("change", () => applyPatch({ font: fontEl.value }));
   sizeEl?.addEventListener("change", () => applyPatch({ size: Number(sizeEl.value) }));
   document.getElementById(`${scope}-reset-appearance`)?.addEventListener("click", resetOne);

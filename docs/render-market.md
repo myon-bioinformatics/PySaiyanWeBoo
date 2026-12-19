@@ -135,6 +135,14 @@ write only the appearance fields; never replace the host's domain record with
 the appearance projection. Keep the Markdown + TOON original authoritative
 and only transfer appearance to other formats where it can be represented.
 
+Prose may use one named `document-block` per TOON fence. Give it a stable
+`id`, Markdown `text`, and optionally one `appearance` with `color`
+(`#RRGGBB`), `font`, `size` (px), `bold`, and `italic`. With no override,
+text color follows the theme, and the browser uses Meiryo with a system
+fallback. HTML and paged HTML can render the appearance; terminal output
+keeps the Markdown text and does not promise screen typography. Other Office
+formats do not implicitly acquire support.
+
 ## TOON input for rich blocks
 
 Authors use a `toon` fence with exactly one display name. Its value is the

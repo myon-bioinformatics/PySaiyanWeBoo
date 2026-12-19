@@ -37,7 +37,7 @@ class ToonBoundaryTests(unittest.TestCase):
         self.assertEqual(factory.call_args.args, (codec,))
         options = factory.call_args.kwargs
         self.assertEqual(options["text_renderers"], {"blocks": renderers["pswb-blocks"]})
-        self.assertEqual(set(options["value_renderers"]), {"math", "caption", "frame", "montage", "hypothesis", "preview"})
+        self.assertEqual(set(options["value_renderers"]), {"math", "caption", "frame", "montage", "hypothesis", "preview", "document-block"})
         self.assertEqual(options["value_renderers"]["caption"]({"text": "字幕"}),
                          market.caption_html({"text": "字幕"}))
         self.assertEqual(options["value_renderers"]["math"]({"frac": ["x", 2]}),
@@ -156,6 +156,28 @@ class ToonBoundaryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "image requires"):
             market.caption_text({"text": "x", "image": "a.png"})
 
+    def test_document_block_uses_one_checked_style_without_altering_source(self):
+        md = SimpleNamespace(markdown_to_html=Mock(return_value="<p>本文</p>"),
+                             markdown_to_terminal=Mock(return_value="本文"))
+        prose = "**本文**"
+        value = {"id": "chapter-1", "text": prose,
+                 "appearance": {"color": "#AA3377", "font": "Yu Mincho", "size": 22,
+                                "bold": False, "italic": True}}
+        html = market.document_block_html(value, markdown=md)
+        self.assertIn('data-document-block="chapter-1"', html)
+        self.assertIn("font-size:22px;color:#aa3377;font-weight:normal;font-style:italic", html)
+        md.markdown_to_html.assert_called_once_with(prose, raw_html=False)
+        baseline = market.document_block_html({"id": "other", "text": prose}, markdown=md)
+        self.assertIn("Meiryo", baseline)
+        self.assertNotIn("color:", baseline)
+        self.assertEqual(market.document_block_text(value, markdown=md, color=False), "本文")
+        md.markdown_to_terminal.assert_called_once_with(prose, color=False, width=80)
+        self.assertEqual(value["appearance"]["color"], "#AA3377")
+        for patch in ({"font": "x'; color: red"}, {"size": True}, {"size": 513},
+                      {"color": "#AA3377\n"}, {"italic": "yes"}, {"extra": 1}):
+            with self.subTest(patch=patch), self.assertRaises((TypeError, ValueError)):
+                market.document_block(value | {"appearance": patch})
+
     def test_lightweight_selection_never_imports_the_page_host(self):
         code = r'''
 import sys
@@ -213,7 +235,7 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
         renderers = market.fence_renderers(markdown=markdown, toon=object(), blocks=False,
                                            kinds={"ffss": simulation})
         values = factory.call_args.kwargs["value_renderers"]
-        self.assertEqual(set(values), {"math", "caption", "frame", "montage", "ffss"})
+        self.assertEqual(set(values), {"math", "caption", "frame", "montage", "ffss", "document-block"})
         self.assertIs(values["ffss"], simulation)
         self.assertIs(renderers["toon"], callback)
         for bad in ({"math": simulation}, {"caption": simulation}, {"frame": simulation}, {"montage": simulation}, {"": simulation},
