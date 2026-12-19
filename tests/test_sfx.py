@@ -99,11 +99,12 @@ def test_composer_blocks_replay_until_stop_completes():
     result = node_value(
         """
         const play = {disabled: false}, stop = {disabled: false}, status = {};
-        globalThis.document = {getElementById: () => ({
+        const card = {dataset: {sfxEffect: 'tone', sfxValues: '{"f": 880}', sfxVolume: '0.7'},
           querySelector: key => ({
             '[data-sfx-play]': play, '[data-sfx-stop]': stop, '[data-sfx-status]': status
           })[key]
-        })};
+        };
+        globalThis.document = {querySelectorAll: () => [card]};
         let release, opens = 0, closes = 0, sounds = 0;
         class Sfx {
           setVolume() { if (this.closed) throw Error('access to closed context'); }
@@ -142,7 +143,7 @@ def test_python_sfx_params_edit_and_wav():
     markup = sfx.effect_html("tone", id="sfx-zap", module_base="./pswb", title="⚡",
                              params={"f": 1760, "f2": 220, "type": "sawtooth"}, edit=True, wav="zap.wav")
     assert 'import {Sfx, prepareGlass, breakGlass, renderSfx, wavBlob} from "./pswb/js/sfx.js";' in markup
-    assert '"f": 1760, "f2": 220, "type": "sawtooth"' in markup
+    assert 'data-sfx-values="{&quot;f&quot;: 1760, &quot;f2&quot;: 220, &quot;type&quot;: &quot;sawtooth&quot;' in markup
     assert 'name="f" value="1760" data-sfx-param' in markup and "<option selected>sawtooth</option>" in markup
     assert "data-sfx-wav" in markup and '"zap.wav"' in markup and "renderSfx(" in markup
     plain = sfx.effect_html("clink", id="sfx-plain", module_base="./pswb")
@@ -219,3 +220,36 @@ def test_wav_blob_matches_python_pcm():
         handle.writeframes(b"".join(quantized(v).to_bytes(2, "little", signed=True)
                                     for pair in zip(left, right) for v in pair))
     assert got == {"type": "audio/wav", "bytes": list(out.getvalue())}
+
+
+def test_cards_on_one_page_share_one_script_and_keep_their_own_values():
+    """🧹 #689: every card of a kind runs the same module text; whichever copy runs first binds each card once, with its own values."""
+    from pswlib.sfx import effect_html
+
+    node26() or pytest.skip("Node 26+ required")
+    cards = [effect_html("tone", id="c-tone", module_base="./pswb", params={"f": 440}, volume=0.25),
+             effect_html("clink", id="c-clink", module_base="./pswb")]
+    scripts = [card.split("<script", 1)[1] for card in cards]
+    assert scripts[0] == scripts[1] and effect_html("tone", id="c-wav", module_base="./pswb", wav="t.wav").split("<script", 1)[1] != scripts[0]
+    script = scripts[0].split('from "./pswb/js/sfx.js";', 1)[1].split("</script>", 1)[0]
+    result = node_value(
+        """
+        const played = [];
+        const card = (effect, values, volume) => {
+          const parts = {'[data-sfx-play]': {}, '[data-sfx-stop]': {}, '[data-sfx-status]': {}};
+          return {dataset: {sfxEffect: effect, sfxValues: JSON.stringify(values), sfxVolume: String(volume)},
+                  querySelector: key => parts[key], parts};
+        };
+        const cards = [card('tone', {f: 440}, 0.25), card('clink', {base: 2600}, 0.7)];
+        globalThis.document = {querySelectorAll: () => cards.filter(c => !('sfxBound' in c.dataset))};
+        class Sfx {
+          setVolume(v) { this.v = v; }
+          init() {}
+          tone(o) { played.push(['tone', o.f, this.v]); }
+          _clink(o) { played.push(['clink', o.base, this.v]); }
+          soundState() { return {state: 'running'}; }
+        }
+        """,
+        """(() => { eval(data); eval(data); for (const c of cards) c.parts['[data-sfx-play]'].onclick(); return played; })()""",
+        script)
+    assert result == [["tone", 440, 0.25], ["clink", 2600, 0.7]]

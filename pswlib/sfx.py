@@ -53,27 +53,25 @@ def effect_html(effect: str = "clink", *, id: str, module_base: str,
     if wav is not None and (not isinstance(wav, str) or not wav.endswith(".wav") or not wav[:-4]
                             or not all(c.isascii() and (c.isalnum() or c in "-_") for c in wav[:-4])):
         raise ValueError("wav must be a file name such as clink.wav")
-    sound = {
-        "tone": "s.tone(o);",
-        "noise": "s.noise(o);",
-        "clink": "s._clink(o);",
-        "glass": "prepareGlass();breakGlass(s,o.gain,o.pan);",
-    }[effect]
+    # 🧹 One script for every card of its kind (with 💾 or without): each card carries its own values, so a page that shows several
+    # cards runs the same text, and a view says it once (#689).
     bindings = ("Sfx", "prepareGlass", "breakGlass") + (("renderSfx", "wavBlob") if wav else ())
     source = (ui._shared_module_import(module_base, "sfx.js", bindings)
-              + f"const box=document.getElementById({json.dumps(key)}),"
-                "status=box.querySelector('[data-sfx-status]'),"
+              + "for(const box of document.querySelectorAll('[data-sfx-effect]:not([data-sfx-bound])"
+              + ("[data-sfx-file]" if wav else ":not([data-sfx-file])") + "')){box.dataset.sfxBound='';"
+                "const status=box.querySelector('[data-sfx-status]'),"
                 "playButton=box.querySelector('[data-sfx-play]'),"
                 "stopButton=box.querySelector('[data-sfx-stop]'),"
                 "wavButton=box.querySelector('[data-sfx-wav]');"
-                f"const base={json.dumps(values)};"
+                "const base=JSON.parse(box.dataset.sfxValues),volume=Number(box.dataset.sfxVolume),effect=box.dataset.sfxEffect;"
                 "const opts=()=>{const o={...base};"
                 "for(const field of box.querySelectorAll?.('[data-sfx-param]')??[])"
                 "o[field.name]=field.type==='number'?Number(field.value):field.value;return o;};"
-                "const sound=(s,o)=>{" + sound + "};"
+                "const sound=(s,o)=>{if(effect==='tone')s.tone(o);else if(effect==='noise')s.noise(o);"
+                "else if(effect==='clink')s._clink(o);else{prepareGlass();breakGlass(s,o.gain,o.pan);}};"
                 "let sfx=null,stopping=false;"
                 "playButton.onclick=()=>{if(stopping)return;"
-                "if(!sfx)sfx=new Sfx();sfx.setVolume(" + json.dumps(volume) + ");"
+                "if(!sfx)sfx=new Sfx();sfx.setVolume(volume);"
                 "sfx.init();sound(sfx,opts());"
                 "status.textContent=sfx.soundState().state;};"
                 "stopButton.onclick=async()=>{if(stopping||!sfx)return;"
@@ -82,15 +80,15 @@ def effect_html(effect: str = "clink", *, id: str, module_base: str,
                 "try{await sfx.dispose();status.textContent='stopped';}"
                 "catch{status.textContent='Could not stop audio.';}"
                 "finally{sfx=null;stopping=false;playButton.disabled=stopButton.disabled=false;}};"
-              + ("if(wavButton)wavButton.onclick=async()=>{wavButton.disabled=true;"
-                 "try{const buffer=await renderSfx(s=>sound(s,opts()),{volume:" + json.dumps(volume) + "});"
+              + ("wavButton.onclick=async()=>{wavButton.disabled=true;"
+                 "try{const buffer=await renderSfx(s=>sound(s,opts()),{volume});"
                  "const link=Object.assign(document.createElement('a'),"
-                 "{download:" + json.dumps(wav) + ",href:URL.createObjectURL(wavBlob(buffer))});"
+                 "{download:box.dataset.sfxFile,href:URL.createObjectURL(wavBlob(buffer))});"
                  "link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);"
                  "status.textContent='💾 '+link.download;}"
                  "catch{status.textContent='Could not render audio.';}"
                  "finally{wavButton.disabled=false;}};" if wav else "")
-              + "\n")
+              + "}\n")
     fields = "".join(_field(name, value, EFFECTS[effect][name]) for name, value in values.items()) if edit else ""
     controls = (('<div class="ui-studio-row">' + fields + '</div>' if fields else "")
                 + '<button type="button" class="ui-button" data-sfx-play>Play</button> '
@@ -98,7 +96,8 @@ def effect_html(effect: str = "clink", *, id: str, module_base: str,
                 + (' <button type="button" class="ui-button" data-sfx-wav title="WAV">💾</button>' if wav else "")
                 + '<p class="ui-status" role="status" data-sfx-status></p>')
     return (tag("section", trusted_html(ui.card(title=title, trusted_html=controls)),
-                attrs={"id": key, "data-sfx-effect": effect})
+                attrs={"id": key, "data-sfx-effect": effect, "data-sfx-values": json.dumps(values), "data-sfx-volume": json.dumps(volume),
+                       **({"data-sfx-file": wav} if wav else {})})
             + ui.module_script(source, nonce=nonce))
 
 
