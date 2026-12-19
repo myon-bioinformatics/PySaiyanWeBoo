@@ -1275,6 +1275,16 @@ def css_source(name: str) -> str:
     return text.rstrip("\n") + "\n" + _token_theme_css() if name == "tokens.css" else text
 
 
+def _css_once(css: str, held: str = "") -> str:
+    """``css`` with each stylesheet source (``_CSS``, e.g. ``shared.css``) at most once: its first copy kept, or none where ``held``
+    (the page's ``<head>`` so far) already has it. Parts that each list ``shared.css`` then put it on a page once (#558, #559)."""
+    for text in (t.strip("\n") for t in _CSS.values()):
+        if text and text in css:
+            keep = 0 if text in held else css.index(text) + len(text)
+            css = css[:keep] + css[keep:].replace(text, "")
+    return css
+
+
 def bundled_css() -> str:
     """Every stylesheet as one string, built in memory (nothing is written, there are no css/ files).
 
@@ -3780,7 +3790,7 @@ def page_fragment_css(fragment: str) -> str:
         css += css_source("keyboard.css")
     if "data-ui-trackpad" in fragment:
         css += css_source("trackpad.css")
-    return css
+    return _css_once(css)
 
 
 def _raise(message: str) -> Any:
@@ -3828,7 +3838,7 @@ def add_back_nav(page: str, back: Any, *, test_id: str | None = None, chrome: bo
     ``--page spec.json --repository OWNER/REPO``."""
     if "data-ui-back" in page:
         return page
-    if chrome and '<div class="ui-door-foot">' not in page:
+    if chrome and '<footer class="ui-door-foot">' not in page:
         links = _back_links(back)
         top = links[0]["href"] if links and links[0]["label"] == "🏠 ポートフォリオ" else None   # 🏠 the portfolio's top, then its 🧰 Tools and projects
         site = None
@@ -3891,7 +3901,7 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     which 🚪 then shows as the current one — a site of several pages says it on each) and ``foot`` (links after the pull-down, as
     ``door_html``'s), ``doors`` (more rows for the side's 🚪 after the page's own outside links, each ``{label, href}``: 📜 the OSS
     its modules are built from, as MAKIMONO's ``oss()`` lists them), and ``spell`` (the site’s explicit recovery scope and storage keys, see ``chrome_validate``)."""
-    if '<div class="ui-door-foot">' in page:
+    if '<footer class="ui-door-foot">' in page:
         return page
     site = {} if site is None else site
     if not isinstance(site, dict) or set(site) - {"home", "tools", "items", "words", "door", "doors", "here", "foot", "spell", "page_formats", "artifact_spell"} or ("here" in site and "door" not in site):
@@ -3993,6 +4003,7 @@ def add_part(page: str, part: dict[str, str], *, at: str = "bottom", scope: str 
     if not body or page.count("</head>") != 1 or "</body>" not in page:
         raise ValueError("page has no single <head> and <body> to put the part in")
     head = page[:page.index("</head>")]
+    css = _css_once(css, head)
     if scope and css and "tokens.css" not in head and not re.search(r":root\s*\{[^}]*--ui-bg\s*:", head):
         tokens = re.search(r":root\s*\{([^}]*)\}", css_source("tokens.css"))[1]
         css = f"{scope}{{{tokens}}}" + _unlayer(css)
@@ -8686,7 +8697,7 @@ _CSS["carousel.css"] = (
     ".ui-carousel-go:disabled{opacity:.35;cursor:default}"
     ".ui-carousel-at{min-width:3em;text-align:center;color:var(--ui-muted)}"
     ".ui-shelf-row{display:flex;gap:16px;margin:0;padding:8px 0 16px;list-style:none;overflow-x:auto;overscroll-behavior-x:contain;"
-    "scroll-snap-type:x mandatory;scroll-padding-inline:8px}.ui-shelf-row>li{display:grid;justify-items:center;align-content:start;gap:8px;flex:0 0 auto;width:256px;scroll-snap-align:start}"
+    "scroll-snap-type:x mandatory;scroll-padding-inline:8px}.ui-shelf-row>li{display:grid;grid-template-rows:1fr;justify-items:center;gap:8px;flex:0 0 auto;width:256px;scroll-snap-align:start}"
     ".ui-console{display:grid;grid-template-columns:32px 160px 32px;grid-template-areas:'pad screen keys' 'name name name';"
     "align-items:center;gap:8px;box-sizing:border-box;width:256px;padding:16px 8px;border-radius:24px;color:var(--ui-fg);text-decoration:none;"
     "background:color-mix(in srgb,var(--ui-accent) 24%,var(--ui-panel));border:1px solid var(--ui-border)}"
@@ -9561,7 +9572,7 @@ def _component_parts(name: str, args: tuple[Any, ...], kwargs: dict[str, Any], *
         room = (_shared_module_import(module_base, "async-task.js", COMPONENTS["chat"]["imports"]["async-task.js"]) if module_base is not None
                 else js_source("async-task.js") + "\n") if "data-chat-python" in html else ""   # 🐍 only a chat that Python answers needs the room
         js = _js_join([room, js_source("chat.js") + "\n", js_source("sheet.js") + "\n", js])
-    return {"html": html, "css": css, "js": js + ("\n" + part["mount"] + "\n" if part.get("mount") else "")}
+    return {"html": html, "css": _css_once(css), "js": js + ("\n" + part["mount"] + "\n" if part.get("mount") else "")}
 
 
 def components() -> dict[str, dict[str, Any]]:
@@ -9772,7 +9783,7 @@ def _sheet_dialog(trusted_html: str, key: str, title_html: str, close: str) -> s
     """🪟 The sheet itself, with no button: sheet_html's, and the one a header's 💬 opens (``_chrome_tool``). ``close`` is ✕'s attributes."""
     return (f'<dialog class="ui-sheet" id="{key}" aria-labelledby="{key}-title" data-ui-sheet>'
             f'<div class="ui-sheet-head"><h2 class="ui-sheet-title" id="{key}-title">{title_html}</h2><form method="dialog">'
-            f'<button class="ui-sheet-close" value="close" {close}>✕</button></form></div>'
+            f'<button type="submit" class="ui-sheet-close" value="close" {close}>✕</button></form></div>'
             f'<div class="ui-sheet-body">{trusted_html}</div></dialog>')
 
 
@@ -9863,7 +9874,7 @@ export function askConfirm(message,{title="",confirmLabel="確定",cancelLabel="
   const make=(tag,props={},...kids)=>{const node=Object.assign(document.createElement(tag),props);node.append(...kids);return node};
   const words=String(message),dialog=make("dialog",{className:"ui-sheet"});
   const pick=(value,label,act)=>{const b=make("button",{type:"submit",className:"ui-button",value},label);b.dataset.uiConfirmAct=act;return b};
-  const shut=make("button",{className:"ui-sheet-close",value:"close",title:cancelLabel},"✕");shut.setAttribute("aria-label",cancelLabel);
+  const shut=make("button",{type:"submit",className:"ui-sheet-close",value:"close",title:cancelLabel},"✕");shut.setAttribute("aria-label",cancelLabel);
   dialog.dataset.uiSheet="";dialog.setAttribute("aria-label",title||words);
   dialog.append(make("div",{className:"ui-sheet-head"},...(title?[make("h2",{className:"ui-sheet-title"},title)]:[]),make("form",{method:"dialog"},shut)),
    make("div",{className:"ui-sheet-body"},make("p",{className:"ui-confirm-message"},words),
@@ -11907,7 +11918,7 @@ def door_html(spec: Any, *, compact: bool = False, foot: bool = False, links: An
             cards += (f'<div class="ui-door-card" id="ui-door-card-{n}" popover aria-label="{name}"><p dir="auto"{said}>{escape(texts.get("ja", next(iter(texts.values()))))}</p>'
                       '<ul>' + "".join(f'<li>{link(r["href"], r["label"], escape(str(r["label"])[:80]))}</li>' for r in l["links"]) + '</ul></div>')
         extra += '<span class="ui-door-size" data-page-size title="HTML" data-t="size">📦</span>' if size else ""
-        return ('<div class="ui-door-foot">' + ("" if spec is None else door_html(spec, compact=True)) + (f'<p class="ui-door-extras">{extra}</p>' if extra else "") + cards + '</div>')
+        return ('<footer class="ui-door-foot">' + ("" if spec is None else door_html(spec, compact=True)) + (f'<p class="ui-door-extras">{extra}</p>' if extra else "") + cards + '</footer>')
     door = door_validate(spec)
     options, heading = "", ""                                               # 🧭 a page under headings: its first is the group, its second leads its name
     for o in door_options(door):
