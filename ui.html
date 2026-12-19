@@ -508,8 +508,8 @@ for (const face of (typeof document === 'undefined' ? [] : document.querySelecto
     const dx = x - rect.left - rect.width / 2;
     const dy = y - rect.top - rect.height / 2;
     const distance = Math.max(22, Math.hypot(dx, dy));
-    face.style.setProperty('--gaze-x', (5 * dx / distance) + 'px');
-    face.style.setProperty('--gaze-y', (4 * dy / distance) + 'px');
+    face.style.setProperty('--gaze-x', (5 * dx / distance).toFixed(2) + 'px');
+    face.style.setProperty('--gaze-y', (4 * dy / distance).toFixed(2) + 'px');
     face.dataset.looking = '';
     clearTimeout(idleTimer);
     idleTimer = setTimeout(rest, 1500);
