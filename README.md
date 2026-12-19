@@ -125,7 +125,7 @@ two never meet or miss at a pixel; a script asks `matchMedia` the same words (a 
 
 📌 `conclusion_html(text, trusted_html=, title="Conclusion", tone="accent")` is the box that closes a post (#269 投稿3-16): a bold title line over an escaped paragraph or trusted HTML (a list, a card, a link), a thick bar on the starting edge and a light wash of the theme's accent (`tone="warn"`: the danger colour) behind text that stays readable in every theme. Full width on a phone and a PC, `role="note"` named by the title. CSS only, nothing moves.
 
-🪟 `sheet_html(trusted_html, id=, title=, open_label="Open", close_label="Close")` is a button and the bottom sheet it opens: a modal `<dialog>` held to the bottom edge, full width on a phone and up to 640px in the middle on a PC (#269 15). `sheet.js` (it binds itself, `bindSheets()`; `openSheet(dialog)` opens one from a script) keeps Tab and Shift+Tab inside it; ✕ (a `method="dialog"` form, so it works with no script too), Esc and a tap or click on the backdrop close it, and the focus goes back to the button. `component_parts("sheet", html, id=..., title=...)` gives the HTML, `sheet.css` and the module.
+🪟 `sheet_html(trusted_html, id=, title=, open_label="Open", close_label="Close")` is a button and the bottom sheet it opens: a modal `<dialog>` held to the bottom edge, full width on a phone and up to 640px in the middle on a PC (#269 15). `sheet.js` (it binds itself, `bindSheets()`; `openSheet(dialog)` opens one from a script) keeps Tab and Shift+Tab inside it; ✖️ (a `method="dialog"` form, so it works with no script too), Esc and a tap or click on the backdrop close it, and the focus goes back to the button. `component_parts("sheet", html, id=..., title=...)` gives the HTML, `sheet.css` and the module.
 
 📣 `notice_html(text, label="Notice", tone="info", href=, link_label="Details", pinned=False, id=)` is a notice band (#269 投稿3-19): a bold label, the text and, with `href` (a relative path or an http(s) address), a link at least 44px to tap, click or reach with Tab and Enter. It stands still (no marquee, no scrolling text) and wraps onto more lines on a phone; `tone="warn"` uses the danger colour, `pinned` keeps it at the bottom of the window while the page scrolls. A region named by its label; CSS only.
 
@@ -1202,8 +1202,8 @@ page = pysaiyanweboo.stamp_page_size(page)
 
 💬 A chat among the header's emoji: a tool of kind `chat` (`chat_html`'s `placeholder`, `chips`, `status`, `ready`, `python`, `keep`; one per chrome) opens a conversation
 in the shared bottom sheet (`sheet_html`'s dialog, the tool's emoji and name as its heading). On a phone that is the sheet as it is: modal, at the
-window's foot; ✕, Escape or a tap beside it shuts it. From 960px it is a column beside the side bar that stays open while you work beside it: a click on
-the page does not shut it; ✕, Escape, its own emoji or another menu does. The conversation is still there when it opens again. `component_parts("chrome", spec)`
+window's foot; ✖️, Escape or a tap beside it shuts it. From 960px it is a column beside the side bar that stays open while you work beside it: a click on
+the page does not shut it; ✖️, Escape, its own emoji or another menu does. The conversation is still there when it opens again. `component_parts("chrome", spec)`
 brings the chat's and the sheet's styles and scripts with it, and the page answers as any chat's does. `ui-chrome-chat` (`{open, box}`) says when it opens or shuts, so a page
 starts a heavy answerer (a Python in a worker, a model) only then. Its address is its box's id, `#<chat_id>` (`#tools-chat` by default): a link to it on
 the page opens it where you are (the address does not change, so a screen of views keeps its view), and a page opened at it starts with it open.

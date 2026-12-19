@@ -8040,7 +8040,7 @@ def toast_html(*, label: str = "通知", close: str = "閉じる", id: str | Non
     """🍞 The place for transient notices (#269 07): one per page, near the end of ``<body>``. toast.js shows a notice with
     ``showToast(message, {tone, timeout})`` or a ``ui-toast`` event (``detail: {message, tone, timeout}``), and takes it away again.
     A notice is read from a live region that is always there (polite ``role="status"``, or ``role="alert"`` for ``tone: "error"``), and is
-    shown in a list with a ✕ button (``close``: its words, read with the message) that a tap, a click, Enter, Space or Escape takes away;
+    shown in a list with a ✖️ button (``close``: its words, read with the message) that a tap, a click, Enter, Space or Escape takes away;
     nothing needs a hover. Info notices go after a time that grows with their length (6 to 20 s), paused while the pointer or the focus is
     on them or the page is hidden; errors stay until closed. Nothing slides or fades. Text is escaped."""
     if not all(isinstance(text, str) and text.strip() for text in (label, close)):
@@ -8068,7 +8068,7 @@ _CSS["toast.css"] = (
     "@media(forced-colors:active){.ui-toast{border-color:CanvasText}}}\n")
 
 _JS["toast.js"] = r"""/* 🍞 toast_html (#269 07): showToast(message, {tone, timeout, root}) and the ui-toast event (detail: {message, tone, timeout}) for pages that do not
-   import this module. The message is read from the region's live line (a new node each time, so the same words are read again) and shown with a ✕
+   import this module. The message is read from the region's live line (a new node each time, so the same words are read again) and shown with a ✖️
    button. Info goes after toastTimeout(message) ms, paused while the pointer or the focus is on it or the page is hidden; an error, or timeout 0,
    stays until closed. Escape on a notice closes it. Each close sends ui-toast-close from the region. Nothing stored or sent. */
 const MIN_MS=6000,PER_CHARACTER_MS=80,MAX_MS=20000,open=new Set();
@@ -8082,7 +8082,7 @@ export function showToast(message,{tone="info",timeout,root}={}){
   const item=document.createElement("li"),words=document.createElement("span"),shut=document.createElement("button"),said=document.createElement("span");
   item.className="ui-toast";item.dataset.uiTone=tone;
   words.className="ui-toast-text";words.textContent=text;
-  shut.type="button";shut.className="ui-toast-close";shut.textContent="✕";shut.setAttribute("aria-label",`${box.dataset.uiToastClose}: ${text}`);
+  shut.type="button";shut.className="ui-toast-close";shut.textContent="✖️";shut.setAttribute("aria-label",`${box.dataset.uiToastClose}: ${text}`);
   item.append(words,shut);
   box.querySelector("[data-ui-toast-list]").append(item);
   said.textContent=text;
@@ -9786,13 +9786,13 @@ export function bindCapture(root = document) {
 """
 
 
-# --- 🪟 A bottom sheet (#269 15): a modal <dialog> that opens from the bottom edge on a phone and on a PC; ✕, Esc and the backdrop close it ---
+# --- 🪟 A bottom sheet (#269 15): a modal <dialog> that opens from the bottom edge on a phone and on a PC; ✖️, Esc and the backdrop close it ---
 def sheet_html(trusted_html: str, *, id: str, title: str, open_label: str = "Open", close_label: str = "Close",
                chrome_help: bool = False) -> str:
     """🪟 A button and the sheet it opens: a modal ``<dialog>`` held to the bottom edge (full width on a phone, up to 640px in the middle
     on a PC), with ``title`` as its heading and ``trusted_html`` under it. sheet.js (it binds itself, ``bindSheets()``) opens it with
-    ``showModal()`` and keeps Tab and Shift+Tab inside it; ✕ (a ``<form method="dialog">``, so it closes with no script too), Esc and
-    a tap or click on the backdrop close it, and the focus goes back to the button. ``close_label`` is what ✕ says to screen readers.
+    ``showModal()`` and keeps Tab and Shift+Tab inside it; ✖️ (a ``<form method="dialog">``, so it closes with no script too), Esc and
+    a tap or click on the backdrop close it, and the focus goes back to the button. ``close_label`` is what ✖️ says to screen readers.
     ``chrome_help=True`` offers this manual in the current view's chrome ⋯; without chrome it keeps its ordinary opener."""
     if type(chrome_help) is not bool:
         raise ValueError("chrome_help is True or False")
@@ -9808,10 +9808,10 @@ def sheet_html(trusted_html: str, *, id: str, title: str, open_label: str = "Ope
 
 
 def _sheet_dialog(trusted_html: str, key: str, title_html: str, close: str) -> str:
-    """🪟 The sheet itself, with no button: sheet_html's, and the one a header's 💬 opens (``_chrome_tool``). ``close`` is ✕'s attributes."""
+    """🪟 The sheet itself, with no button: sheet_html's, and the one a header's 💬 opens (``_chrome_tool``). ``close`` is ✖️'s attributes."""
     return (f'<dialog class="ui-sheet" id="{key}" aria-labelledby="{key}-title" data-ui-sheet>'
             f'<div class="ui-sheet-head"><h2 class="ui-sheet-title" id="{key}-title">{title_html}</h2><form method="dialog">'
-            f'<button type="submit" class="ui-sheet-close" value="close" {close}>✕</button></form></div>'
+            f'<button type="submit" class="ui-sheet-close" value="close" {close}>✖️</button></form></div>'
             f'<div class="ui-sheet-body">{trusted_html}</div></dialog>')
 
 
@@ -9825,7 +9825,7 @@ _CSS["sheet.css"] = (
     "line-height:1;color:var(--ui-fg);background:transparent;border:1px solid var(--ui-border);border-radius:var(--ui-radius);cursor:pointer}"
     "body:has(.ui-sheet:modal){overflow:hidden}}\n")
 
-_JS["sheet.js"] = r"""/* PSWB sheet (#269 15): a button opens its bottom sheet (a modal <dialog>); Tab and Shift+Tab stay inside; ✕, Esc and the backdrop close it and the focus goes back to the button. sheet_html builds it. */
+_JS["sheet.js"] = r"""/* PSWB sheet (#269 15): a button opens its bottom sheet (a modal <dialog>); Tab and Shift+Tab stay inside; ✖️, Esc and the backdrop close it and the focus goes back to the button. sheet_html builds it. */
 const FOCUSABLE='a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])';
 export function openSheet(dialog){if(!dialog.open)dialog.showModal()}
 function trap(dialog,event){
@@ -9864,7 +9864,7 @@ if(typeof document!=="undefined"){
 
 def confirm_html(*, id: str, title: str, message: str, open_label: str, confirm_label: str = "確定", cancel_label: str = "やめる") -> str:
     """✅ A confirm step (#269 投稿 2-06): a button opens a bottom sheet (``sheet_html``) that asks to confirm. Confirm and cancel are
-    buttons in a ``method=dialog`` form (so they close the sheet with no script too); ✕, Esc and the backdrop cancel. There is no swipe.
+    buttons in a ``method=dialog`` form (so they close the sheet with no script too); ✖️, Esc and the backdrop cancel. There is no swipe.
     confirm.js (it binds itself, ``bindConfirm()``) sends ``ui-confirm`` with ``detail.confirmed``. Keyboard and a 44px target; no hover-only path."""
     for name, text in (("title", title), ("message", message), ("open_label", open_label),
                        ("confirm_label", confirm_label), ("cancel_label", cancel_label)):
@@ -9897,12 +9897,12 @@ export function bindConfirm(root=document){
   }
 }
 /* askConfirm(message,{title,confirmLabel,cancelLabel}): the same sheet, asked by a script in the middle of a task (built here, so a page needs
-   only the bundle's sheet styles); resolves true for confirm, false for cancel, ✕, Esc or the backdrop. */
+   only the bundle's sheet styles); resolves true for confirm, false for cancel, ✖️, Esc or the backdrop. */
 export function askConfirm(message,{title="",confirmLabel="確定",cancelLabel="やめる"}={}){
   const make=(tag,props={},...kids)=>{const node=Object.assign(document.createElement(tag),props);node.append(...kids);return node};
   const words=String(message),dialog=make("dialog",{className:"ui-sheet"});
   const pick=(value,label,act)=>{const b=make("button",{type:"submit",className:"ui-button",value},label);b.dataset.uiConfirmAct=act;return b};
-  const shut=make("button",{type:"submit",className:"ui-sheet-close",value:"close",title:cancelLabel},"✕");shut.setAttribute("aria-label",cancelLabel);
+  const shut=make("button",{type:"submit",className:"ui-sheet-close",value:"close",title:cancelLabel},"✖️");shut.setAttribute("aria-label",cancelLabel);
   dialog.dataset.uiSheet="";dialog.setAttribute("aria-label",title||words);
   dialog.append(make("div",{className:"ui-sheet-head"},...(title?[make("h2",{className:"ui-sheet-title"},title)]:[]),make("form",{method:"dialog"},shut)),
    make("div",{className:"ui-sheet-body"},make("p",{className:"ui-confirm-message"},words),
@@ -9925,7 +9925,7 @@ def coachmark_html(target: str, text: str, *, id: str, title: str, step: int = 1
     fixed box with ``pointer-events:none``, so the target (and the rest of the page) still takes a tap or a click; the card stands on the
     side of the screen the target leaves free (the foot, or the top when the target is in the lower half). With ``steps`` above 1 the card
     shows ``n/m`` and a dot per step (pager_html's dots); the primary button is ``next_label`` (value ``next``) before the last step and
-    ``ok_label`` (``ok``) on it; ``skip_label`` adds a skip button before the last step. ✕, Esc, OK, 次へ and skip close it, and
+    ``ok_label`` (``ok``) on it; ``skip_label`` adds a skip button before the last step. ✖️, Esc, OK, 次へ and skip close it, and
     coachmark.js sends ``ui-coachmark`` (``detail: {action, step, steps}``; ``to`` with a dot's ``goto``). ``dim=False`` is the hotspot: a
     static 44px 💡 beside the target (outside it: right, left, above or below) that opens the card (ringed, not dimmed) only when pressed. ``open`` (default: ``dim``) opens it when the
     page loads. A target the page lacks, one with no box (``display:none``, zero size) or a selector the browser refuses is no target: the card
@@ -9964,7 +9964,7 @@ def tour_html(steps: Sequence[dict[str, str]], *, id: str, open: bool = True, ok
               skip_label: str | None = "スキップ", close_label: str = "閉じる",
               open_label: str | None = None, chrome_help: bool = False) -> str:
     """🔦 A tour: ``steps`` (``{"target", "title", "text"}`` each) as coachmarks shown one at a time in order (``n/m``, 次へ, OK on the
-    last, skip). 次へ opens the next, a dot opens its step, and OK, skip, ✕ and Esc end it: coachmark.js sends ``ui-tour``
+    last, skip). 次へ opens the next, a dot opens its step, and OK, skip, ✖️ and Esc end it: coachmark.js sends ``ui-tour``
     (``detail: {action, step, steps}``, action ``done`` for OK, else ``skip``, ``close``, ``escape`` or ``replaced``). ``open`` starts it when the
     page loads; ``startTour(element, step)`` starts it again. ``open_label`` creates a reusable opener; ``chrome_help=True`` with
     ``open=False`` places the opener in the current view's ⋯ menu, or leaves it inline when there is no chrome."""
@@ -10008,7 +10008,7 @@ _CSS["coachmark.css"] = (
 
 _JS["coachmark.js"] = r"""/* 🔦 coachmark_html / tour_html: one coachmark open at a time (opening one closes the others with "replaced"); the target is scrolled
    to the middle at once (no smooth scroll) and ringed by a fixed box whose shadow dims the rest, and the card (a non-modal dialog) stands on the
-   free side. ✕, Esc, OK, 次へ, skip and a dot close it and send ui-coachmark {action, step, steps, to?}; a tour opens its next step or sends
+   free side. ✖️, Esc, OK, 次へ, skip and a dot close it and send ui-coachmark {action, step, steps, to?}; a tour opens its next step or sends
    ui-tour. When the last closes, the focus goes back to where it was. Nothing stored or sent. */
 let coachFrom=null,coachChain=false;
 /* The target, or null when there is none to light: a selector the browser refuses (only this coachmark goes without its target; the others
@@ -12227,7 +12227,7 @@ def _chrome_rows_html(rows: list[dict[str, Any]]) -> str:
     rows = [r for r in rows if "options" not in r]
     return choices + (('<ul class="ui-world-rows">' + "".join(
         f'<li><a href="{escape(r["href"], quote=True)}">{escape(r["label"])}</a></li>' if "href" in r
-        else f'<li><a href="#" role="button" data-chrome-action="{r["key"]}"{(" data-chrome-native" if r.get("native") else "")}>{escape(r["label"])}</a></li>' for r in rows) + '</ul>') if rows else "")
+        else f'<li><button type="button" data-chrome-action="{r["key"]}"{(" data-chrome-native" if r.get("native") else "")}>{escape(r["label"])}</button></li>' for r in rows) + '</ul>') if rows else "")
 
 
 def _chrome_tools(tools_in: Any) -> dict[str, dict[str, Any]]:
@@ -12551,7 +12551,7 @@ def _chrome_save_html(rows: list[dict[str, Any]], spell: Any, available: set[str
     ``dump_toon`` / ``parse_toon``) claims it with ``preventDefault()`` and answers; then 🧾 JSON reads 📜 TOON and saves a ``.toon``
     original. Unclaimed, the page keeps JSON: PySaiyanWeBoo itself carries no TOON grammar."""
     own = {row.get("key") for row in rows}
-    formats = "".join(f'<li><a href="#" role="button" data-save="{key}">{label}</a></li>'
+    formats = "".join(f'<li><button type="button" data-save="{key}">{label}</button></li>'
                       for key, label in (("markdown", "📝 Markdown"), ("html", "🌐 HTML"), ("json", "🧾 JSON")) if key in available and key not in own)
     return (f'<ul class="ui-world-rows" data-save-rows>{formats}</ul>{_chrome_rows_html(rows)}'
             '<output data-save-said aria-live="polite"></output>')
@@ -24169,11 +24169,11 @@ _CSS["chrome.css"] = (
     ":where(.ui-chrome) .ui-world-panel h3{margin:0 0 8px}:where(.ui-chrome) .ui-world-panel button{min-height:40px}:where(.ui-chrome) .ui-world-rows{list-style:none;margin:0;padding:0}"
     ":where(.ui-chrome) .ui-world-rows a{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 8px;color:inherit;text-decoration:none;border-radius:var(--ui-radius)}"
     ":where(.ui-chrome) .ui-world-spots li[data-level='3']>a{padding-inline-start:16px}:where(.ui-chrome) .ui-world-spots li[data-level='4']>a{padding-inline-start:32px}"
-    ":where(.ui-chrome) :is([data-share-quote],[data-share-link]){width:100%;padding:0 8px;border:0;border-radius:var(--ui-radius);background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}"
-    ":where(.ui-chrome) :is([data-share-quote],[data-share-link]):is(:hover,:focus-visible){background:var(--ui-bg)}"
+    ":where(.ui-chrome) :where(.ui-world-rows li)>button:not([class]){display:flex;align-items:center;gap:8px;flex:1;min-width:0;width:100%;min-height:40px;padding:0 8px;border:0;border-radius:var(--ui-radius);background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}"
+    ":where(.ui-chrome) :where(.ui-world-rows li)>button:not([class]):is(:hover,:focus-visible){background:var(--ui-bg)}"
     ":where(.ui-chrome) .ui-chrome-load{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 8px;cursor:pointer;border-radius:var(--ui-radius)}"
     ":where(.ui-chrome) .ui-chrome-load:hover,:where(.ui-chrome) .ui-chrome-load:focus-within{background:var(--ui-bg)}:where(.ui-chrome) [data-save-said],:where(.ui-chrome) [data-open-said],:where(.ui-chrome) [data-clip-said]{display:block}"
-    ":where(.ui-chrome) [data-clip-held] a{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:40px}"
+    ":where(.ui-chrome) [data-clip-held] li>button{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:40px}"
     ":where(.ui-chrome) .ui-world-rows a:hover,:where(.ui-chrome) .ui-world-rows a:focus-visible{background:var(--ui-bg)}:where(.ui-chrome) .ui-world-arrow{flex:none;width:2em;text-align:center}"
     "@media(prefers-reduced-motion:reduce){:where(.ui-chrome) .ui-world *{transition:none!important}:where(.ui-chrome) .ui-actor,:where(.ui-chrome) .ui-board-run{animation-play-state:paused!important}}"
     ".ui-chrome{position:relative;z-index:32;margin:0;padding:0;gap:0;font-family:var(--ui-font);font-size:1rem;line-height:1.5;color:var(--ui-fg);text-align:left}"
@@ -24482,8 +24482,8 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
   clipMenu=el.querySelector('[data-menu="clip"]'),heldList=clipMenu?.querySelector('[data-clip-held]'),clipSaid=t=>{const o=clipMenu?.querySelector('[data-clip-said]');if(o)o.textContent=t};
  const[heldRead,heldWrite]=keeper('pswb-clip');
  let held=(()=>{try{const v=JSON.parse(heldRead());return Array.isArray(v)?v.filter(t=>typeof t==='string'&&t&&t.length<=SESSION_CLIP_MAX_CHARS).slice(0,SESSION_CLIP_MAX_ENTRIES):[]}catch{return[]}})();
- const drawHeld=()=>{heldWrite(held.length?JSON.stringify(held):null);if(!heldList)return;heldList.replaceChildren(...held.map((t,i)=>{const li=document.createElement('li'),a=document.createElement('a'),line=t.replace(/\s+/g,' ').trim();
-   a.href='#';a.setAttribute('role','button');a.dataset.clipCopy=String(i);a.title=t.slice(0,512);a.textContent='🕘 '+(line.slice(0,64)||'␣');li.append(a);return li}));
+ const drawHeld=()=>{heldWrite(held.length?JSON.stringify(held):null);if(!heldList)return;heldList.replaceChildren(...held.map((t,i)=>{const li=document.createElement('li'),a=document.createElement('button'),line=t.replace(/\s+/g,' ').trim();
+   a.type='button';a.dataset.clipCopy=String(i);a.title=t.slice(0,512);a.textContent='🕘 '+(line.slice(0,64)||'␣');li.append(a);return li}));
   clipMenu.querySelector('[data-clip-clear]').hidden=!held.length},
   keep=e=>{const text=e.detail?.text;if(typeof text!=='string')return;held=sessionClipSave(held,text)[0];drawHeld()},
   // ✏️ a field's text once it is changed: never a secret (a password, autocomplete off, a one-time code, a card) or data-chrome-private
@@ -24517,13 +24517,12 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
    for(const src of root.querySelectorAll(helpSources)){
     const menu=el.querySelector('[data-menu="'+helpMenus[src.dataset.chromeHelp]+'"]'),panel=menu?.querySelector('.ui-world-panel');
     if(!panel||el.contains(src)||src.disabled||src.closest('[hidden],[aria-hidden="true"]')||!helpTarget(root,src))continue;
-    const rows=document.createElement('ul'),li=document.createElement('li'),a=document.createElement('a');
+    const rows=document.createElement('ul'),li=document.createElement('li'),a=document.createElement('button');
     rows.className='ui-world-rows';rows.dataset.chromeHelpRow=src.dataset.chromeHelp;
-    a.href='#';a.setAttribute('role','button');a.setAttribute('aria-haspopup','dialog');a.textContent=src.textContent.trim();
+    a.type='button';a.setAttribute('aria-haspopup','dialog');a.textContent=src.textContent.trim();
     a.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();
      if((view||document)!==root||!src.isConnected||src.disabled||src.closest('[hidden],[aria-hidden="true"]')||!helpTarget(root,src))return;
      shut();menu.querySelector('summary')?.focus();src.click()});
-    a.addEventListener('keydown',e=>{if(e.key===' '){e.preventDefault();a.click()}});
     li.append(a);rows.append(li);panel.append(rows);
     src.style.setProperty('display','none','important');src.dataset.chromeAdopted='';
    }
@@ -24567,7 +24566,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
      input.addEventListener('change',()=>{if(!input.files.length)return;const win=src.ownerDocument.defaultView,given=new win.DataTransfer();
       for(const f of input.files)given.items.add(f);input.value='';src.files=given.files;
       for(const type of['input','change'])src.dispatchEvent(new win.Event(type,{bubbles:true}));shut()})}
-    else{const a=document.createElement('a'),link=copy&&src.matches('a');a.href='#';a.setAttribute('role','button');a.textContent=copy?(link?'🔗 ':'📋 ')+src.dataset.chromeCopy:shared?'📲 '+src.dataset.chromeShare:src.dataset.chromeIo;li.append(a);
+    else{const a=document.createElement('button'),link=copy&&src.matches('a');a.type='button';a.textContent=copy?(link?'🔗 ':'📋 ')+src.dataset.chromeCopy:shared?'📲 '+src.dataset.chromeShare:src.dataset.chromeIo;li.append(a);
      if(text){a.dataset.chromeCopyRow='';a.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();
       clip(a,()=>{if(!src.isConnected||!copyable(src))throw new Error('copy source unavailable');return src.matches('textarea')?src.value:src.textContent})})}
      else if(link){const b=document.createElement('button');b.type='button';b.className='ui-chrome-clip-copy';b.textContent='📋';b.dataset.chromeCopyRow='';
@@ -24582,7 +24581,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
    for(const a of saving?.querySelectorAll('[data-save]')||[])a.parentElement.hidden=!activeFormats.includes(a.dataset.save)||!!saving.querySelector('[data-chrome-action="'+a.dataset.save+'"]');
    const restore=opening?.querySelector('[data-save-load]');if(restore){restore.disabled=artifactMode||!activeFormats.includes('json')||ownJson;restore.closest('li').hidden=restore.disabled}
    // A file picker is intentionally hidden; its label is the operable row.
-   const hasRows=menu=>[...menu.querySelectorAll('.ui-world-rows a,.ui-world-rows input[type=file],.ui-world-lang select,[data-artifact-spell]')].some(n=>
+   const hasRows=menu=>[...menu.querySelectorAll('.ui-world-rows a,.ui-world-rows li>button:not([class]),.ui-world-rows input[type=file],.ui-world-lang select,[data-artifact-spell]')].some(n=>
     !n.disabled&&!n.closest('li[hidden]')&&(n.matches('input[type=file]')?!!n.closest('label.ui-chrome-load:not([hidden])'):!n.hidden));
    if(opening){opening.hidden=!hasRows(opening);if(opening.hidden)opening.open=false}
    const potential=sel=>[...root.querySelectorAll(sel)].some(n=>!el.contains(n)&&!n.matches('input[type=file]'));
@@ -24593,7 +24592,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
  document.addEventListener('ui-chrome-view',e=>host(e.detail?.name,e.detail?.root));
  for(const m of el.querySelectorAll('[data-menu="open"],[data-menu="save"],[data-menu="clip"],[data-menu="more"]'))m.addEventListener('toggle',()=>{if(m.open)adopt()});
  for(const m of el.querySelectorAll('[data-menu="help"],[data-menu="hint"]'))m.querySelector('summary').addEventListener('click',e=>{
-  const one=m.querySelectorAll('[data-chrome-help-row] a');if(one.length===1&&!m.open){e.preventDefault();one[0].click()}});   // ❓ 💡 one: open it   // as the page is now: a save that has just become possible
+  const one=m.querySelectorAll('[data-chrome-help-row] button');if(one.length===1&&!m.open){e.preventDefault();one[0].click()}});   // ❓ 💡 one: open it   // as the page is now: a save that has just become possible
  el.querySelector('[data-ui-theme-switch]')?.addEventListener('change',tint);
  // 💾 This page as a file, made here and sent nowhere: 📝 what the view shows as Markdown (pageMarkdown), 🌐 the page itself as HTML,
  // 🧾 both the Markdown and what the site keeps in this browser (only the spell's registered keys) as JSON, which 📂 (the menu beside
@@ -24751,7 +24750,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
    if(act.hasAttribute('data-chrome-native'))send(act,{key:act.dataset.chromeAction,title:document.title,saved:new Date().toISOString()})
    else if(shownNow&&act.closest('[data-menu="save"]')){const key=act.dataset.chromeAction,requested=view;shownNow().then(shown=>{if(view===requested&&act.isConnected)send(act,{key,...shown})},()=>{if(view===requested&&act.isConnected)send(act,{key})})}
    else send(act,{key:act.dataset.chromeAction})}
-  if(e.target.closest('.ui-world-rows a'))shut()});
+  if(e.target.closest('.ui-world-rows a')||act||e.target.closest('[data-save]'))shut()});
  // ⭐ a page stars its own places too (a world's spots, a map's pins): ui-chrome-fav {href, label, on} adds (on true) or drops one,
  // kept as a section's is (a path on this site or https://; anything else is ignored), and ⭐ lists it.
  document.addEventListener('ui-chrome-fav',e=>{const d=e.detail||{},a=document.createElement('a');if(typeof d.href!=='string'||typeof d.label!=='string')return;
@@ -24778,7 +24777,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
  document.addEventListener('ui-chrome-view',e=>{place(e.detail?.name,e.detail?.root);show();part(e.detail?.name)});
  document.dispatchEvent(new CustomEvent('ui-chrome-ready',{detail:{id:el.id}}));   // a screen that showed its view before this ran says it again
  const pause=el.querySelector('.ui-world-pause');pause?.addEventListener('click',()=>{const on=el.toggleAttribute('data-motion-paused');pause.setAttribute('aria-pressed',String(on));pause.textContent=on?pause.dataset.resume:pause.dataset.pause});
- // 💬 a chat among the emoji: ✕ or Escape shuts it (on a phone a tap beside it too; from 960px it stays open while you work beside it,
+ // 💬 a chat among the emoji: ✖️ or Escape shuts it (on a phone a tap beside it too; from 960px it stays open while you work beside it,
  // and its own emoji or another menu shuts it). It says when it opens or shuts (ui-chrome-chat {open, box}), so the page that answers
  // can start what it needs then.
  const talk=el.querySelector('[data-menu=chat]');
@@ -25259,7 +25258,8 @@ if(typeof document!=="undefined")bindStudio();
 """
 
 _JS["views.js"] = r"""/* PSWB views: one page of many #views (views_html). 🏠 #home lists them; #name shows one, #section opens the view that holds it.
-A view is an inert <template> until first opened, then its scripts run in the page's order. The page's title is the view's, 🚪 (a door's
+A view is an inert <template> until first opened, then its scripts run in the page's order. A view not shown is hidden and inert, its
+styles off and its dialogs and popovers closed; a framed view goes back to its <template> (its frame unloads, and loads again when shown). The page's title is the view's, 🚪 (a door's
 select) points at it, 📟 the board says what it is, and the chrome hears which view shows (ui-chrome-view). A framed view's frame tells
 the host when it loads (ui-view-frame {name, frame}); globalThis.uiViews {mount, show, current} lets the host move between views.
 🗂️ Plain sections switch the same way: each <section id=name data-ui-view>, the first (or #home) by default, view_tabs' [data-ui-nav]
@@ -25279,7 +25279,9 @@ export function bindViews(){
    else if(s.type==='module'){const id='ui-view-ran-'+Math.random().toString(36).slice(2),done=new Promise(r=>{addEventListener(id,r,{once:true});addEventListener('error',r,{once:true});setTimeout(r,10000)});
     s.textContent=old.textContent+'\n;dispatchEvent(new Event('+JSON.stringify(id)+'))';mark.replaceWith(s);await done}
    else{s.textContent=old.textContent;mark.replaceWith(s)}}};
+ const parked=new WeakMap();   // 🖼 a framed view's <template>, for when it leaves
  const mount=view=>{const inert=view.querySelector(':scope>template');if(!inert)return;const part=document.importNode(inert.content,true);   // 💤 loads when first opened
+  if(part.querySelector(framed))parked.set(view,inert);
   const marks=[...part.querySelectorAll('script')].filter(s=>runs(s.type)).map(s=>{const mark=document.createComment('▶️');s.replaceWith(mark);return[mark,s]});
   view.replaceChildren(part);play(marks);
   for(const frame of view.querySelectorAll(framed))frame.addEventListener('load',()=>{frame.dataset.ready='1';
@@ -25291,7 +25293,11 @@ export function bindViews(){
  const host=view=>{const frame=view.querySelector(framed),say=()=>document.dispatchEvent(new CustomEvent('ui-chrome-view',{detail:{name:view.id,root:frame?frame.contentDocument:view}}));
   if(frame&&!frame.dataset.ready)frame.addEventListener('load',()=>{if(current===view.id)say()},{once:true});else say()};   // ⚙️ ⋯ the view's own rows
  document.addEventListener('ui-chrome-ready',()=>{const view=current&&document.getElementById(current);if(view)host(view)});   // a chrome bound after the first view showed
- const show=(view,target,fragment)=>{mount(view);for(const v of views)v.hidden=v!==view;if(view.dataset.title)document.title=view.dataset.title;tell(view);
+ const rest=v=>{if(parked.has(v)){v.replaceChildren(parked.get(v));parked.delete(v);return}   // 💤 a view not shown: a frame unloads, the rest stays but does nothing
+  for(const n of v.querySelectorAll('[popover]'))try{n.hidePopover()}catch{}for(const d of v.querySelectorAll('dialog[open]'))d.close()};
+ const show=(view,target,fragment)=>{mount(view);for(const v of views){const off=v!==view;if(off&&!v.hidden)rest(v);v.hidden=v.inert=off;
+   for(const s of v.querySelectorAll('style,link[rel~=stylesheet]'))s.disabled=off}   // 🎨 its styles only while it shows
+  if(view.dataset.title)document.title=view.dataset.title;tell(view);
   for(const n of document.querySelectorAll('[data-ui-nav]'))if(n.dataset.uiNav===view.id)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');
   for(const tabs of document.querySelectorAll('[data-ui-view-group]'))tabs.hidden=!tabs.querySelector('[data-ui-nav][aria-current=page]');
   if(target)inside(view,target,fragment);else if(current&&current!==view.id)scrollTo(0,0);current=view.id;mark();host(view)};
