@@ -283,8 +283,9 @@ _SCRIPT = r"""
   function finish() {
     const cps = trace.checkpoints;
     draw(cps[cps.length - 1][1]);
+    // Fast playback can skip the last checkpoint; the record owns the final count.
+    if (trace.operations !== undefined) opsLabel.textContent = `${trace.operations.toLocaleString()} operations`;
     if (trace.status === "capped") {
-      opsLabel.textContent = `${trace.operations.toLocaleString()} operations`;
       statusLabel.textContent = `Capped cleanly at ${trace.step_cap} — ${trace.name} never finished`;
     } else {
       statusLabel.textContent = "Complete";
