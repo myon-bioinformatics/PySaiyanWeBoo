@@ -7310,9 +7310,9 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                     self.assertEqual(page.locator('#example').input_value(), 'F')
                     self.assertEqual(page.locator('#credit').get_attribute('title'), 'Recording: CC BY 3.0')
                     page.evaluate("document.getElementById('a-text').append(Object.assign(document.createElement('a'), {id:'added-link', href:'/source', textContent:'Reference'}))")
-                    expect(page.locator('#added-link')).to_have_attribute('title', origin + '/source')
+                    self.assertEqual(page.locator('#added-link').get_attribute('title'), None)   # 🧹 no mechanical href copy into title (#687)
                     page.evaluate("document.getElementById('added-link').href = '/updated'")
-                    expect(page.locator('#added-link')).to_have_attribute('title', origin + '/updated')
+                    self.assertEqual(page.locator('#added-link').get_attribute('title'), None)
                     page.evaluate("location.hash = 'home'")
                     page.evaluate("location.hash = 'deep'")                                        # a #section opens the view that holds it
                     page.wait_for_function("() => !document.getElementById('a').hidden")
@@ -7326,7 +7326,7 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                     self.assertEqual(page.frame_locator('#app iframe').locator('body').evaluate('() => location.hash'), '#part')
                     self.assertEqual(frame.locator('#out').get_attribute('target'), '_top')
                     self.assertEqual(frame.locator('#out').get_attribute('href'), '/#a')
-                    expect(frame.locator('#out')).to_have_attribute('title', origin + '/#a')
+                    self.assertEqual(frame.locator('#out').get_attribute('title'), None)
                     expect(frame.locator('#test-title')).to_have_attribute('placeholder', 'Title')
                     self.assertEqual(errors, [])
                 finally:
