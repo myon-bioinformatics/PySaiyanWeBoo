@@ -687,6 +687,7 @@ function renderInspector() {
     } else if (input.type === "checkbox") input.checked = Boolean(l[key]);
     else input.value = l[key] ?? (input.tagName === "SELECT" ? input.options[0].value : "");
   }
+  syncLayerAppearance();
 }
 function setPage(key, input) {
   // 🖼️ 幅・高さはすべてのページ（PNG・PPTX もこの大きさ。置いたものはそのまま）、背景・透明はこのページ
@@ -1226,6 +1227,110 @@ try {
 }
 stage.style.setProperty("--k", stage.clientWidth / slide().width);
 PySaiyanWeBoo.bindLabels(); // 💻 To textual ⇄ 📱 To iconic: 絵文字（既定）と短い言葉を、同じページで切り替え（覚えておく）
+
+function bindObjectElementAppearance(scope, hooks) {
+  const root = document.querySelector(`[data-object-appearance-scope="${scope}"]`);
+  const elementSel = document.getElementById(`${scope}-element`);
+  const colorEl = document.getElementById(`${scope}-appearance-color`);
+  const fontEl = document.getElementById(`${scope}-appearance-font`);
+  const sizeEl = document.getElementById(`${scope}-appearance-size`);
+  const fontRow = fontEl?.closest("[data-appearance-font-row]");
+  const sizeRow = sizeEl?.closest("[data-appearance-size-row]");
+  const defaults = hooks.defaults || { color: "#000000", font: "Meiryo", size: 16 };
+  const merge = (base, patch) => ({ ...defaults, ...base, ...patch });
+  const selectedId = () => (hooks.selectedId ? hooks.selectedId() : elementSel?.value);
+  const target = () => {
+    const id = selectedId();
+    return id && hooks.elementById ? hooks.elementById(id) : null;
+  };
+  const sync = () => {
+    const el = target();
+    if (root) root.hidden = hooks.hideWhenEmpty !== false && !el;
+    if (!el) return;
+    const app = merge({}, hooks.read(el));
+    colorEl.value = app.color.slice(0, 7);
+    if (fontRow) fontRow.hidden = !hooks.showFont(el);
+    if (sizeRow) sizeRow.hidden = !hooks.showSize(el);
+    if (fontEl && hooks.showFont(el)) fontEl.value = app.font;
+    if (sizeEl && hooks.showSize(el)) sizeEl.value = app.size;
+  };
+  const applyPatch = patch => {
+    const el = target();
+    if (!el) return;
+    hooks.apply(el, patch);
+    sync();
+  };
+  const resetOne = () => {
+    const el = target();
+    if (!el || !hooks.resetOne) return;
+    hooks.resetOne(el);
+    sync();
+  };
+  const resetAll = () => {
+    if (hooks.resetAll) hooks.resetAll();
+    sync();
+  };
+  elementSel?.addEventListener("change", sync);
+  colorEl.addEventListener("input", () => applyPatch({ color: colorEl.value }));
+  fontEl?.addEventListener("change", () => applyPatch({ font: fontEl.value }));
+  sizeEl?.addEventListener("change", () => applyPatch({ size: Number(sizeEl.value) }));
+  document.getElementById(`${scope}-reset-appearance`)?.addEventListener("click", resetOne);
+  document.getElementById(`${scope}-reset-appearances`)?.addEventListener("click", resetAll);
+  hooks.onSync = sync;
+  if (hooks.onReady) hooks.onReady(sync);
+  sync();
+}
+
+let syncLayerAppearance = () => {};
+const appearanceDefaults = {"color": "#000000", "font": "Meiryo", "size": 16.0};
+const layerAppearanceBaseline = new Map();
+function readStudioLayerAppearance(layer) {
+  const app = { ...appearanceDefaults };
+  if (layer.fill?.startsWith?.("#")) app.color = layer.fill.slice(0, 7).toLowerCase();
+  if (layer.kind === "text") {
+    app.font = layer.font === "mono" ? "mono" : "Meiryo";
+    app.size = layer.fontSize;
+  }
+  return app;
+}
+function applyStudioLayerAppearance(layer, patch) {
+  const app = { ...readStudioLayerAppearance(layer), ...patch };
+  layer.fill = app.color.toUpperCase();
+  if (layer.kind === "text") {
+    layer.fontSize = app.size;
+    layer.font = app.font === "mono" ? "mono" : "sans";
+    fit(layer);
+  }
+}
+function ensureLayerAppearanceBaseline(layer) {
+  if (!layerAppearanceBaseline.has(layer.id))
+    layerAppearanceBaseline.set(layer.id, readStudioLayerAppearance(layer));
+}
+bindObjectElementAppearance("slides-layer", {
+  defaults: appearanceDefaults,
+  hideWhenEmpty: true,
+  selectedId: () => picked()?.id,
+  elementById: id => slide().layers.find(l => l.id === id),
+  read: readStudioLayerAppearance,
+  showFont: l => l.kind === "text",
+  showSize: l => l.kind === "text",
+  apply: (layer, patch) => run(() => change(() => {
+    ensureLayerAppearanceBaseline(layer);
+    applyStudioLayerAppearance(layer, patch);
+  })),
+  resetOne: layer => run(() => change(() => {
+    ensureLayerAppearanceBaseline(layer);
+    applyStudioLayerAppearance(layer, layerAppearanceBaseline.get(layer.id));
+  })),
+  resetAll: () => run(() => change(() => {
+    for (const layer of slide().layers) {
+      ensureLayerAppearanceBaseline(layer);
+      applyStudioLayerAppearance(layer, layerAppearanceBaseline.get(layer.id));
+    }
+  })),
+  onReady: fn => { syncLayerAppearance = fn; },
+});
+
 render();
 window.IronmateSlideStudio = {
   get deck() {
