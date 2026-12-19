@@ -5715,7 +5715,7 @@ class ChromeChatKeepBrowserTests(unittest.TestCase):
 
 class SiteChromeBrowserTests(unittest.TestCase):
     """🧰 add_back_nav(chrome=True) on a guide page (what --page --repository writes): the board runs its clock, 🫧 follows the pointer,
-    🔗 ⭐ ⚙️ 🏠 lead (🐙 in 🔗, 🏠 offers the top and what helps), ☰ lists the page's own sections, the foot keeps 📦 alone (🏠 🐙 are the header's), and nothing scrolls sideways on a phone. ``PSWB_GIFS`` keeps site-chrome.gif."""
+    🔗 ⭐ ⚙️ 🏠 lead (🐙 in 🔗, 🏠 offers the top and what helps), 🗒️ lists the page's own sections, the foot keeps 📦 alone (🏠 🐙 are the header's), and nothing scrolls sideways on a phone. ``PSWB_GIFS`` keeps site-chrome.gif."""
 
     def test_a_guide_page_carries_the_header_side_and_foot(self):
         from pysaiyanweboo import add_back_nav, page_document
@@ -5760,7 +5760,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
                     page.locator('.ui-chrome [data-lang]').select_option('ja')
                     page.keyboard.press('Escape')
                     page.locator('.ui-world-side [data-menu="spots"] > summary, .ui-world-side [data-menu="spots"] > button').first.click()
-                    expect(page.locator('.ui-world-spots a').filter(has_text='使い方')).to_be_visible()             # ☰ the page's own sections
+                    expect(page.locator('.ui-world-spots a').filter(has_text='使い方')).to_be_visible()             # 🗒️ the page's own sections
                     cam.hold(500)
                     page.keyboard.press('Escape')
                     expect(page.locator('.ui-door-foot select')).to_have_count(0)                         # 🏠 🐙 are the header's: no 🚪 repeats them
@@ -5853,7 +5853,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
         from pysaiyanweboo import CHROME_LANGS, add_back_nav, add_part, component_parts, page_document
         spec = {"schema": "pswb-page/1", "title": "xprobe ガイド", "description": "単一ファイルのテスト支援。まずは 1 行で。",
                 "blocks": [{"type": "heading", "text": "使い方"}, {"type": "text", "text": "pip も設定もいりません。"}]}
-        own = {"xprobe ガイド", "単一ファイルのテスト支援。", "まずは 1 行で。", "GUIDE", "📌 xprobe ガイド", "使い方"}   # the page's own words (☰ lists its headings)
+        own = {"xprobe ガイド", "単一ファイルのテスト支援。", "まずは 1 行で。", "GUIDE", "📌 xprobe ガイド", "使い方"}   # the page's own words (🗒️ lists its headings)
         timed = add_part(render_document(trusted_html='<main><h1>t</h1></main>', title='t', css=bundled_css()),
                          component_parts('chrome', {'id': 'timed', 'board': {'title': 'T', 'items': [{'text': '🚌', 'at': '23:59'}]}}), at='top', scope='.ui-chrome')
         kana = re.compile(r'[぀-ヿ]')
@@ -5904,7 +5904,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
 
     def test_every_word_this_module_writes_into_a_guide_follows_every_language(self):
         """🌐 The body too: a guide with the tabs every guide shares, a runbook (labels, states, 🤖, copy) and 🧩 the full list
-        (titles, headers, ☰'s copies of them) reads in each of the eleven languages, and no Japanese is left but the page's own words,
+        (titles, headers, 🗒️'s copies of them) reads in each of the eleven languages, and no Japanese is left but the page's own words,
         the module's (docstrings, help), the code and the language names. Copying says so in the language."""
         from pysaiyanweboo import CHROME_LANGS, add_back_nav, add_features, page_document
         tmp = Path(tempfile.mkdtemp())
@@ -6157,7 +6157,7 @@ class GazeSpeaksBrowserTests(unittest.TestCase):
 
 
 class ChromeBrowserTests(unittest.TestCase):
-    """🧰 The chrome and 🚪 the door's foot on two pages of one site, as add_part puts them: the clock counts seconds, ☰ is this page
+    """🧰 The chrome and 🚪 the door's foot on two pages of one site, as add_part puts them: the clock counts seconds, 🗒️ is this page
     (itself, its sections), ⭐ and 🌐 follow through the door to the next page, ⋯ ⬇️ goes to the end, and a phone or a desktop keeps
     the page's width. ``PSWB_GIFS`` keeps component-chrome.gif (pysaiyanweboo.gif_targets_from)."""
 
@@ -6327,9 +6327,9 @@ class ChromeBrowserTests(unittest.TestCase):
                 browser.close()
 
     def test_the_menu_is_the_view_that_shows_and_the_foot_stays_at_the_windows_foot(self):
-        """☰ on a screen of views: the open view under its own name and its sections (a framed view: itself alone), ☆ keeps a
+        """🗒️ on a screen of views: the open view under its own name and its sections (a framed view: itself alone), ☆ keeps a
         section's address and ⭐ opens its view from anywhere; the rows stay shown beside a world's sheet; and on a short view the
-        foot is at the window's foot, off the chrome's ☰. ``PSWB_GIFS`` keeps component-chrome-views.gif."""
+        foot is at the window's foot, off the chrome's 🗒️. ``PSWB_GIFS`` keeps component-chrome-views.gif."""
         rows = "() => [...document.querySelectorAll('.ui-chrome .ui-world-spots a')].map(a => [a.textContent, a.getAttribute('href')])"
         hit = ("s => { const n = document.querySelector(s), r = n.getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);"
                " return n === t || n.contains(t) }")
@@ -6357,7 +6357,7 @@ class ChromeBrowserTests(unittest.TestCase):
                                      [{'href': '/screen.html#gif-part-1', 'label': '🎞 GIF › えらぶ'}])
                     cam.hold(600)
                     self.assertEqual(page.evaluate(rows)[2], ['地点', '#make'])                      # ☆ redrew the rows: still the heading's own word
-                    page.locator('.ui-chrome .ui-world-spots a', has_text='地点').click()            # a row leads to its section and closes ☰
+                    page.locator('.ui-chrome .ui-world-spots a', has_text='地点').click()            # a row leads to its section and closes 🗒️
                     page.wait_for_url('**/screen.html#make')
                     self.assertLess(page.evaluate("document.getElementById('make').getBoundingClientRect().top"), 240)
                     self.assertFalse(page.evaluate("document.querySelector('.ui-chrome [data-menu=\"spots\"]').open"))
@@ -6393,7 +6393,7 @@ class ChromeBrowserTests(unittest.TestCase):
                         foot = page.locator('.ui-door-foot').bounding_box()
                         self.assertEqual((foot['x'], round(foot['width']), round(foot['y'] + foot['height'])), (0, width, height), (width, height))
                         self.assertEqual(page.evaluate('document.documentElement.scrollHeight - document.documentElement.clientHeight'), 0, (width, height))
-                        if height > 400:                                                            # ☰ ⋯ are not under it
+                        if height > 400:                                                            # 🗒️ ⋯ are not under it
                             self.assertTrue(page.evaluate(hit, '.ui-chrome [data-menu="spots"] > summary'), (width, height))
                             self.assertTrue(page.evaluate(hit, '.ui-chrome [data-menu="more"] > summary'), (width, height))
                         page.goto(origin + '/screen.html#gif')                                      # a long one: there too, from top to end
@@ -6663,7 +6663,7 @@ class ChromeBrowserTests(unittest.TestCase):
                     page.wait_for_function("t => document.querySelector('.ui-chrome [data-clock]').textContent !== t", arg=first, timeout=3000)
                     self.assertEqual(page.evaluate('Object.keys(localStorage)'), [])
                     cam.hold(600)
-                    page.click('.ui-chrome [data-menu="spots"] > summary')                     # ☰ this page, then its sections
+                    page.click('.ui-chrome [data-menu="spots"] > summary')                     # 🗒️ this page, then its sections
                     rows = page.locator('.ui-chrome .ui-world-spots')
                     self.assertEqual([t.replace('\n', '') for t in rows.locator('a').all_inner_texts()], ['📍🎞 GIF', 'えらぶ', 'ならべる', 'つくる'])
                     rows.locator('li', has_text='つくる').locator('.ui-world-star').click()
@@ -6702,7 +6702,7 @@ class ChromeBrowserTests(unittest.TestCase):
                         f.setAttribute('sandbox', 'allow-same-origin'); f.style.cssText = 'display:block;width:100%;height:1600px;border:0';
                         f.srcdoc = '<h2 id="frame-one">枠の一</h2><p style="height:1200px"></p><h3 id="frame-two">枠の二</h3><h4>名なし</h4>';
                         f.onload = done; document.querySelector('main').append(f); scrollTo(0, 0) })""")
-                    page.click('.ui-chrome [data-menu="spots"] > summary')                     # ☰ reads again as it opens
+                    page.click('.ui-chrome [data-menu="spots"] > summary')                     # 🗒️ reads again as it opens
                     expect(rows.locator('a').last).to_have_text('枠の二')
                     texts = [t.replace('\n', '') for t in rows.locator('a').all_inner_texts()]
                     self.assertEqual(texts[-2:], ['枠の一', '枠の二'])                             # its headings with an id, after the page's own
@@ -6731,7 +6731,7 @@ class ChromeBrowserTests(unittest.TestCase):
                         box = page.locator('.ui-chrome [data-menu="spots"] .ui-world-panel').bounding_box()
                         self.assertTrue(box['x'] >= 0 and box['x'] + box['width'] <= width and box['y'] + box['height'] <= height, (width, box))
                         if width >= 960:                                                            # ⚙️ in the header opens beside the side bar,
-                            page.click('.ui-chrome .ui-world-tools [data-menu="settings"] > summary')   # … so ☰ under it can still be pressed
+                            page.click('.ui-chrome .ui-world-tools [data-menu="settings"] > summary')   # … so 🗒️ under it can still be pressed
                             panel = page.locator('.ui-chrome .ui-world-tools [data-menu="settings"] .ui-world-panel').bounding_box()
                             side = page.locator('.ui-chrome .ui-world-side').bounding_box()
                             self.assertLessEqual(panel['x'] + panel['width'], side['x'], (width, panel, side))
@@ -7275,7 +7275,7 @@ function show(name){for(const section of document.querySelectorAll('section'))se
         joined = ('<!doctype html><html><head><title>🅰️ A</title><style>body{outline:3px solid rgb(1, 2, 3)}</style></head><body><main><p id="a-text">a</p><section id="deep">deep</section>'
                   '<label for="test-notes">Notes</label><textarea id="test-notes"></textarea>'
                   '<input id="example" placeholder="e.g. C D E" value="F"><input id="upload" type="file">'
-                  '<a id="credit" title="Recording: CC BY 3.0" href="./credits">©</a></main>'
+                  '<a id="credit" title="Recording: CC BY 3.0" href="./credits">©</a><audio id="a-audio"></audio></main>'
                   '<script src="./a.js"></script><script type="module">document.body.dataset.order+="module;"</script></body></html>')
         app = ('<!doctype html><html><head><title>App</title></head><body><a id="go" href="#part">part</a><section id="part" style="margin-top:2000px">p</section>'
                '<a id="out" href="../index.html#a">a</a><input id="test-title" aria-label="Title"></body></html>')
@@ -7317,8 +7317,10 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                     page.evaluate("location.hash = 'deep'")                                        # a #section opens the view that holds it
                     page.wait_for_function("() => !document.getElementById('a').hidden")
                     self.assertEqual(page.input_value('[data-door-select]'), './index.html#deep')    # 🚪 the place inside the view has a row: that one
+                    page.evaluate("document.getElementById('a-audio').pause = () => { document.body.dataset.paused = 'a' }")
                     page.evaluate("uiViews.show(document.getElementById('app'))")
                     page.wait_for_function("() => document.body.dataset.frame === 'app'")
+                    self.assertEqual(page.get_attribute('body', 'data-paused'), 'a')                # 🔇 its audio and video pause as it leaves
                     self.assertEqual((page.title(), page.get_attribute('body', 'data-chrome')), ('🖼️ App', 'app'))
                     frame, before = page.frame_locator('#app iframe'), page.evaluate('location.hash')
                     frame.locator('#go').click()

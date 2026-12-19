@@ -311,7 +311,7 @@ function save(name, data, type) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
-/* ▦ the dot-art editor (the editor's page): browser only. */
+/* 👾 the dot-art editor (the editor's page): browser only. */
 if (typeof document !== "undefined" && document.getElementById("pixel-editor")) (function () {
 "use strict";
   const $ = (id) => document.getElementById(id);
@@ -338,7 +338,7 @@ if (typeof document !== "undefined" && document.getElementById("pixel-editor")) 
     window.IronmateWorkbench = workbench;
     action("place-grid", async () => {
       const art = new File([await workbench.png()], "ドット絵.png", { type: "image/png" });
-      if (await window.IronmateSlideStudio.act("pixels", art)) editor.open = false; // ▦ → this page, crisp
+      if (await window.IronmateSlideStudio.act("pixels", art)) editor.open = false; // 👾 → this page, crisp
     });
   });
 })();
@@ -725,7 +725,7 @@ function layerList(s) {
   // 📚 奥 → 手前。2 つ以上あるときだけ出し、重なって触れないものもここから選べる（文字は先頭 3 字、ほかは形の記号）
   const row = $("slides-layers"),
     faces = s.layers.map((l) => (l.kind === "text" && [...new Intl.Segmenter().segment(l.text.trim())].slice(0, 3).map((g) => g.segment).join(""))
-      || { text: "🔤", rect: "▭", ellipse: "◯", triangle: "△", arrow: "→", clock: "🕒", image: "🖼️" }[l.kind] || "▫️"),
+      || { text: "🔤", rect: "⬜", ellipse: "⚪", triangle: "🔺", arrow: "➡️", clock: "🕒", image: "🖼️" }[l.kind] || "▫️"),
     key = JSON.stringify([faces, s.layers.map((l) => l.id), selected]);
   if (row.dataset.key === key) return;
   row.dataset.key = key;
@@ -1042,7 +1042,7 @@ const acts = {
     pagesOpen = !pagesOpen; // 🗂️ 見るためのもの: ↩️ にも資料にも入らない
   },
   duplicate: () => record(place((s) => {
-    const l = C.clone(picked()), step = s.width / 40; // ⧉ 少しずらして手前に（1280 なら 32）
+    const l = C.clone(picked()), step = s.width / 40; // 👥 少しずらして手前に（1280 なら 32）
     return Object.assign(l, { id: uid(l.kind), x: l.x + step, y: l.y + step });
   })),
   forward: () => order((i) => i + 1),
@@ -1155,7 +1155,7 @@ const files = {
     });
     record(before);
   },
-  pixels: (file) => files.image(file, slide(), "pixelated"), // ▦ ドット絵はくっきり拡大
+  pixels: (file) => files.image(file, slide(), "pixelated"), // 👾 ドット絵はくっきり拡大
   async markdown(file) {
     if (file.size > 256 * 1024) throw Error("Markdownは256 KiB以下です。");
     openMarkdown(new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer()));
@@ -1186,7 +1186,7 @@ async function run(fn) {
   }
 }
 function press(name, value) {
-  // 🧰 the one way in: a toolbar press (PySaiyanWeBoo's bindToolbar; 🔷 🎨 ↻ 📥 📤 open their candidates themselves), a picked
+  // 🧰 the one way in: a toolbar press (PySaiyanWeBoo's bindToolbar; 🔷 🎨 🔃 📥 📤 open their candidates themselves), a picked
   // 😊 (^^) (its face), a file 📥's chooser (the toolbar's) chose (its File: 画像 カメラ JSON) and IronmateSlideStudio.act — the same act
   if (name !== "edit") finishEdit();
   if (value instanceof Blob) return run(() => files[name === "camera" ? "image" : name](value)); // 📷 a photo is an image

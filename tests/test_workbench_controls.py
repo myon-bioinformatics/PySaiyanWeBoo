@@ -65,6 +65,26 @@ def test_one_studio_toolbar_table_gives_each_act_one_face_and_one_meaning():
     assert imports == ['画像', 'カメラ', 'クリップボード', 'Markdown', 'TOON']
 
 
+def test_toolbar_and_side_faces_draw_on_common_fonts():
+    """🔣 A face is an emoji (above U+1F000, one with VS16, or one shown as emoji by default) or plain text (ASCII, kana, kanji):
+    math and geometric signs (⧉ ⊞ ▭ ◯ △ ↻ ↺ ⏹ ☰ ✕) draw as tofu where no font has them (portfolio #620, #627). A 😊 or (^^)
+    candidate is text the act inserts, not a face, so its own characters are not checked."""
+    import unicodedata
+    as_emoji = set('⌚⌛⏩⏪⏫⏬⏰⏳◽◾☔☕♿⚓⚡⚪⚫⚽⚾⛄⛅⛎⛔⛪⛲⛳⛵⛺⛽✅✊✋✨❌❎❓❔❕❗➕➖➗➰➿⬛⬜⭐⭕')
+
+    def draws(face):
+        return face and all(" " < c < "\x7f" or ord(c) >= 0x1F000 or c in "\ufe0f\u200d" or c in as_emoji or face[i + 1:i + 2] == "\ufe0f"
+                            or unicodedata.name(c, "").startswith(("CJK", "HIRAGANA", "KATAKANA")) for i, c in enumerate(face))
+
+    groups, _inside, _after = ui.workbench_toolbar()
+    faces = [c['face'] for _g, row in groups for c in row] + [
+        k['face'] for _g, row in groups for c in row if c['act'] not in ('emoji', 'kaomoji') for k in c['candidates']]
+    assert [face for face in faces if not draws(face)] == []
+    spots = re.search(r'data-menu="spots"[^>]*><summary [^>]*>([^<]*)<', ui.chrome_html({"id": "faces"}))[1]
+    assert draws(spots), spots
+    assert not set('⧉⊞▭◯△↻↺☰✕') & set(ASSETS['index.html'].decode('utf-8') + SCRIPT)
+
+
 def test_slides_page_is_emoji_only_and_every_control_is_bound():
     """📽️ the one editor (index.html, phone-first): the slide is pinned on top (PySaiyanWeBoo's 🖼️ stage); each control shows only its emoji (the words are
     aria-label/title), PySaiyanWeBoo's 🧭 pager turns pages, and the one browser script handles every data-act."""
@@ -94,7 +114,7 @@ def test_slides_page_is_emoji_only_and_every_control_is_bound():
     parts = ui.workbench_parts()['slides-toolbar']
     assert parts in html and 'id="slides-toolbar"' in parts and 'id="slides-candidates"' in parts and set(after) == {'order', 'pages', 'detail'}
     assert 'PySaiyanWeBoo.bindToolbar($("slides-toolbar"), press)' in SCRIPT and 'function offer(' not in SCRIPT
-    assert 'act: (name, value) => press(name, value)' in SCRIPT   # 🧰 the page's hook (a host, Node, ▦'s ➕)
+    assert 'act: (name, value) => press(name, value)' in SCRIPT   # 🧰 the page's hook (a host, Node, 👾's ➕)
     assert html.count('id="labels-switch" data-ui-labels-switch') == 1 and html.index('id="labels-switch"') > html.index('data-ui-group="file"')
     assert "PySaiyanWeBoo.bindLabels();" in SCRIPT
     words = re.compile(r'[\u3040-\u30ff\u4e00-\u9fffA-Za-z0-9]')
@@ -149,7 +169,7 @@ def test_studio_html_contains_unique_controls_used_by_initialization():
     ids = [node.attributes['id'] for node in blueprobe.HtmlTree(html).css('[id]')]
     editor_ui = SCRIPT[SCRIPT.index('(data-page~="slides")'):]            # the editor's UI block is headed by its page name
     required = set(re.findall(r'(?:\$|byId)\("([a-z][a-z0-9-]*)"\)', editor_ui))
-    required.update({"pixel-editor", "pixel-status", "pixels"})          # ▦ the dot-art editor is on the editor (ONE-EDITOR P4)
+    required.update({"pixel-editor", "pixel-status", "pixels"})          # 👾 the dot-art editor is on the editor (ONE-EDITOR P4)
     assert not {"digest", "message", "images"} & set(ids)          # 🧹 the retired tools page's controls are not here
     assert all(ids.count(name) == 1 for name in required), sorted(n for n in required if ids.count(n) != 1)
     assert 'digest' not in SCRIPT and 'data-page~="tools"' not in SCRIPT
