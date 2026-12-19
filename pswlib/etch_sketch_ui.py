@@ -59,11 +59,16 @@ def etch_sketch_html(
     shake_threshold: float = 13.0,
     shake_gain: float = 0.012,
     line_width: float = 2.2,
+    font: str = "system-ui,sans-serif",
+    words: dict[str, str] | None = None,
 ) -> str:
     """Return a self-contained HTML fragment with inline CSS/JS for a 2-dial Etch A Sketch UI.
 
     All rendering, pointer/wheel/keyboard dial controls, aluminum-powder noise recoat,
     and optional DeviceMotionEvent shake permission handling are emitted from Python.
+    🔤 ``font`` is the CSS font-family stack (e.g. pysaiyanweboo.UI_FONT). 🌐 ``words`` overrides any of the
+    visible and spoken text: shake, sensor (buttons), dial_x, dial_y (dial faces), horizontal, vertical
+    (the dials' aria-labels); each is HTML-escaped. Defaults render exactly as before.
     """
     eid = _validate_element_id(element_id)
     w = _validate_positive_int("width", width)
@@ -76,6 +81,13 @@ def etch_sketch_html(
     lw = _validate_positive_float("line_width", line_width)
 
     safe_title = escape(str(title), quote=True)
+    if not isinstance(font, str) or not font.strip() or any(c in "{};<>\\" or c < " " for c in font):
+        raise ValueError(f"font must be a CSS font-family stack, got {font!r}")
+    say = {"shake": "Shake", "sensor": "Sensor", "dial_x": "X", "dial_y": "Y",
+           "horizontal": "Horizontal dial", "vertical": "Vertical dial", **(words or {})}
+    if len(say) != 6 or not all(isinstance(v, str) and v.strip() for v in say.values()):
+        raise ValueError("etch words are shake, sensor, dial_x, dial_y, horizontal and vertical, each some text")
+    say = {k: escape(v, quote=True) for k, v in say.items()}
     config = {
         "width": w,
         "height": h,
@@ -90,7 +102,7 @@ def etch_sketch_html(
 
     css = (
         f"#{eid}{{display:inline-flex;flex-direction:column;gap:.75rem;padding:1rem;"
-        "border-radius:14px;background:#b91c1c;color:#fef2f2;font-family:system-ui,sans-serif;"
+        f"border-radius:14px;background:#b91c1c;color:#fef2f2;font-family:{font};"
         "max-width:100%;box-sizing:border-box}"
         f"#{eid} .es-head{{display:flex;justify-content:space-between;align-items:center;gap:.5rem}}"
         f"#{eid} .es-canvas{{display:block;max-width:100%;height:auto;border-radius:8px;"
@@ -229,12 +241,12 @@ def etch_sketch_html(
         f"<style>{css}</style>"
         f'<section id="{eid}" class="etch-sketch" tabindex="0" data-etch-config="{config_json}">'
         f'<div class="es-head"><strong>{safe_title}</strong>'
-        '<div><button type="button" class="es-btn es-shake">Shake</button> '
-        '<button type="button" class="es-btn es-motion">Sensor</button></div></div>'
+        f'<div><button type="button" class="es-btn es-shake">{say["shake"]}</button> '
+        f'<button type="button" class="es-btn es-motion">{say["sensor"]}</button></div></div>'
         f'<canvas class="es-canvas" width="{w}" height="{h}"></canvas>'
         '<div class="es-controls">'
-        '<div class="es-dial" data-axis="x" role="slider" aria-label="Horizontal dial">X</div>'
-        '<div class="es-dial" data-axis="y" role="slider" aria-label="Vertical dial">Y</div>'
+        f'<div class="es-dial" data-axis="x" role="slider" aria-label="{say["horizontal"]}">{say["dial_x"]}</div>'
+        f'<div class="es-dial" data-axis="y" role="slider" aria-label="{say["vertical"]}">{say["dial_y"]}</div>'
         "</div></section>"
         f"<script>{script}</script>"
     )
