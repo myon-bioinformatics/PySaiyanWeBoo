@@ -1140,6 +1140,12 @@ class DoorTests(unittest.TestCase):
                          '<p dir="auto" data-texts="{&quot;ja&quot;:&quot;&lt;こんにちは&gt;&quot;,&quot;en&quot;:&quot;Hello&quot;}">&lt;こんにちは&gt;</p>'
                          '<ul><li><a href="https://github.com/me" title="🐙 GitHub" aria-label="🐙 GitHub" target="_blank" rel="noopener noreferrer">🐙 GitHub</a></li></ul></div></footer>')
         self.assertIn('<p dir="auto">plain</p>', pysaiyanweboo.door_html(None, foot=True, links=[{**me, "text": "plain"}]))
+        said = lambda texts, **lang: re.search(r'<p dir="auto"[^>]*>([^<]*)</p>', pysaiyanweboo.door_html(None, foot=True, links=[{**me, "text": texts}], **lang))[1]
+        self.assertEqual(said(me["text"], lang="en"), "Hello")                          # 🌐 first shown in the page's language (#627)
+        self.assertEqual(said({"en": "Hello", "ja": "やあ"}), "やあ")                   # no lang: Japanese, as before
+        self.assertEqual(said({"ja": "やあ", "en": "Hello"}, lang="fr"), "Hello")       # a language it lacks: English, then Japanese
+        self.assertEqual(said({"ja": "やあ"}, lang="fr"), "やあ")
+        self.assertEqual(said({"ko": "안녕"}, lang="fr"), "안녕")                       # else its first
         for bad in ({**me, "links": []}, {**me, "links": [{"label": "x", "href": "javascript:alert(1)"}]}, {**me, "text": {}}, {**me, "href": "../"}):
             with self.subTest(card=bad), self.assertRaises(ValueError):
                 pysaiyanweboo.door_html(None, foot=True, links=[bad])
@@ -7382,7 +7388,7 @@ def test_the_carousel_shelf_is_a_row_of_game_consoles_each_a_link():
                            'href="https://example.test/ssis/"><span class="ui-console-pad" aria-hidden="true">✚</span>'
                            '<span class="ui-console-screen">🧪</span> <span class="ui-console-keys" aria-hidden="true">●●</span>'
                            '<strong class="ui-console-name">SSIS &lt;1&gt;</strong></a><small class="ui-console-text">科学計算</small></li>')
-    assert '<img src="media/a.gif" alt="" loading="lazy" decoding="async">' in html and '>🎮</span>' in html and html.endswith("</ul></section>")
+    assert '<img src="media/a.gif" alt="" width="144" height="96" loading="lazy" decoding="async">' in html   # 📐 sized before it loads and '>🎮</span>' in html and html.endswith("</ul></section>")
     assert "data-ui-carousel" not in html and "<button" not in html
     assert [(d["emoji"], d["label"], d["href"]) for d in ui.page_doors(html)] == [            # 🚪 said as its emoji and name: ✚ ●● are hidden
         ("🧪", "SSIS <1>", "https://example.test/ssis/"), ("🔗", "Tools", "./tools/"), ("🎮", "Bare", "#bare")][:2]
@@ -8864,6 +8870,11 @@ console.log('ok');
 def test_the_chrome_sheet_is_plain_and_its_module_asks_the_network_for_nothing():
     css, js = ui.css_source("chrome.css"), ui.js_source("chrome.js")
     assert "@layer" not in css and ".ui-chrome .ui-world-side{" in css and "@keyframes ui-board-scroll{" in css
+    track = re.search(r":where\(\.ui-chrome\) \.ui-board-track\{([^}]*)\}", css)[1]         # 🌫 the ticker's ends fade, never a hard cut (#627)
+    assert "overflow:hidden" in track and "padding-inline:16px" in track and "mask-image:linear-gradient(90deg,transparent,#000 16px," in track
+    reduced = css[css.index("@media(prefers-reduced-motion:reduce){:where(.ui-chrome)"):]   # ⏸️ standing still, it scrolls sideways instead
+    assert ":where(.ui-chrome) .ui-board-track{overflow-x:auto}}" in reduced
+    assert ".ui-chrome[data-motion-paused] .ui-board-track{overflow-x:auto}" in css
     selectors = [part for head in re.findall(r"(?:^|(?<=[{}]))([^{}@]+)(?=\{)", css) if head not in ("from", "to")
                  for part in re.sub(r"\((?:[^()]|\([^()]*\))*\)", "()", head.replace(":where(.ui-chrome)", "§")).split(",")]   # commas inside :has(…) stay
     assert selectors and all(s.startswith(("§", ".ui-chrome")) for s in selectors), [s for s in selectors if not s.startswith(("§", ".ui-chrome"))]
@@ -11193,7 +11204,12 @@ class RunbookTests(unittest.TestCase):
                 ui.steps_html(bad)
 
     def test_notice_code_block_draft_input_and_status_filter(self):
-        self.assertEqual(ui.notice("a < b", tone="block", title="止まる"), '<p class="ui-notice" data-tone="block"><b>止まる</b> a &lt; b</p>')
+        self.assertEqual(ui.notice("a < b", tone="block", title="止まる"), '<p class="ui-callout" data-tone="block"><b>止まる</b> a &lt; b</p>')
+        # 🏷 one name, one look: the callout (records.css) and notice_html's band (notice.css) never style each other's class (#627)
+        records, band = ui.css_source("records.css"), ui.css_source("notice.css")
+        self.assertIn(".ui-callout[data-tone=block]{", records)
+        self.assertNotRegex(records, r"\.ui-notice\b")
+        self.assertNotIn("ui-callout", band)
         with self.assertRaises(ValueError):
             ui.notice("x", tone="red")
         block = ui.code_block("rm -rf <x>")
@@ -11214,7 +11230,7 @@ class RunbookTests(unittest.TestCase):
              "steps": {"key": "guide/a", "steps": [{"id": "s", "title": "S", "command": "true"}]}},
             {"id": "b", "label": "B", "icon": "info", "heading": "B", "steps": {"key": "guide/b", "steps": [{"id": "s", "title": "S", "command": "true"}]}}]}
         page = ui.showcase_document(spec)
-        self.assertIn('<p class="ui-notice" data-tone="warn">注意</p>', page)
+        self.assertIn('<p class="ui-callout" data-tone="warn">注意</p>', page)
         self.assertIn('class="ui-card ui-stat"', page)
         self.assertEqual(page.count('class="ui-card ui-step"'), 2)
         self.assertIn("bindCopy();", page)
