@@ -47,8 +47,14 @@ return {canonical:pixelGridValidate,resize:pixelGridResize,svg:pixelGridSvg,rgba
 })();
 
 function bindPixelEditor({ root, catalog, gridTools: C, save, pngPayload, status }) {
+  // Palette slots are object parts (pswlib.object_part_colors.grid_slot_*); #ink selects the part.
   const $ = id => root.querySelector("#" + id);
-  let grid, previous = null;
+  let grid, previous = null, baselineColors = null;
+  const snapshotBaseline = colors => {
+    baselineColors = colors.map(c => c);
+  };
+  const inkColorInputValue = hex8 => hex8.slice(0, 7);
+  const mergeInkColor = (hex6, existing) => `${hex6}${(existing.length === 9 ? existing.slice(7) : "ff")}`;
   const action = (id, fn) => $(id).addEventListener("click", () =>
     Promise.resolve().then(fn).catch(error => status(error.message, true))
   );
@@ -108,15 +114,20 @@ function bindPixelEditor({ root, catalog, gridTools: C, save, pngPayload, status
     $("height").value = grid.height;
     $("grid-info").textContent =
       `${grid.width} × ${grid.height} cells · ${grid.colors.length} colors`;
+    const selected = $("ink").value;
     choose(
       "ink",
       grid.colors.map((c, i) => [i, `${i} / ${c}`]),
     );
-    $("ink").value = Math.min(1, grid.colors.length - 1);
+    const index = selected === "" ? -1 : Number(selected);
+    $("ink").value = Number.isInteger(index) && index >= 0 && index < grid.colors.length
+      ? index : Math.min(1, grid.colors.length - 1);
+    if ($("ink-color")) $("ink-color").value = inkColorInputValue(grid.colors[Number($("ink").value)]);
     $("base64-output").value = "";
   }
-  function update(value) {
+  function update(value, { baseline = false } = {}) {
     const next = C.canonical(value);
+    if (baseline || baselineColors === null) snapshotBaseline(next.colors);
     previous = grid;
     grid = next;
     draw();
@@ -137,7 +148,7 @@ function bindPixelEditor({ root, catalog, gridTools: C, save, pngPayload, status
       colors: catalog.palettes[palette],
       pixels: rows.map((r) => Array.from(r, Number)),
       resampling: "procedural_mask",
-    });
+    }, { baseline: true });
     status(
       "Python版のプリセットから生成しました。クリックで色番号を編集できます。",
     );
@@ -194,6 +205,19 @@ function bindPixelEditor({ root, catalog, gridTools: C, save, pngPayload, status
     });
     status("色番号を保持して配色を変更しました。");
   });
+  action("reset-ink-color", () => {
+    if (!baselineColors) return;
+    const i = Number($("ink").value);
+    const colors = grid.colors.slice();
+    colors[i] = baselineColors[i];
+    update({ ...grid, colors });
+    status("選択した色番号を元の色に戻しました。");
+  });
+  action("reset-all-colors", () => {
+    if (!baselineColors) return;
+    update({ ...grid, colors: baselineColors.map(c => c) });
+    status("色表を開いたとき／生成時の色に戻しました。");
+  });
   action("undo-grid", () => {
     if (previous) {
       [grid, previous] = [previous, grid];
@@ -233,15 +257,26 @@ function bindPixelEditor({ root, catalog, gridTools: C, save, pngPayload, status
     next.pixels[y][x] = Number(ink);
     next.resampling = "edited";
     update(next);
-    $("ink").value = ink;
     status("セルを編集しました。");
   });
+  $("ink").addEventListener("change", () => {
+    if ($("ink-color")) $("ink-color").value = inkColorInputValue(grid.colors[Number($("ink").value)]);
+  });
+  if ($("ink-color")) {
+    $("ink-color").addEventListener("input", () => {
+      const i = Number($("ink").value);
+      const colors = grid.colors.slice();
+      colors[i] = mergeInkColor($("ink-color").value, grid.colors[i]);
+      update({ ...grid, colors, resampling: grid.resampling || "edited" });
+      status("色番号の色を変更しました（ピクセル番号はそのまま）。");
+    });
+  }
   $("grid-file").addEventListener("change", async (e) => {
     try {
       const file = e.target.files[0];
       if (!file) return;
       if (file.size > 4 * 1024 * 1024) throw Error("JSONは4MiB以下です。");
-      update(JSON.parse(await file.text()));
+      update(JSON.parse(await file.text()), { baseline: true });
       status("グリッドJSONを読み込みました。");
     } catch (err) {
       status(err.message, true);
@@ -662,6 +697,7 @@ function renderInspector() {
     } else if (input.type === "checkbox") input.checked = Boolean(l[key]);
     else input.value = l[key] ?? (input.tagName === "SELECT" ? input.options[0].value : "");
   }
+  syncLayerAppearance();
 }
 function setPage(key, input) {
   // 🖼️ 幅・高さはすべてのページ（PNG・PPTX もこの大きさ。置いたものはそのまま）、背景・透明はこのページ
@@ -1212,6 +1248,116 @@ try {
 }
 stage.style.setProperty("--k", stage.clientWidth / slide().width);
 PySaiyanWeBoo.bindLabels(); // 💻 To textual ⇄ 📱 To iconic: 絵文字（既定）と短い言葉を、同じページで切り替え（覚えておく）
+
+function bindObjectElementAppearance(scope, hooks) {
+  const root = document.querySelector(`[data-object-appearance-scope="${scope}"]`);
+  const elementSel = document.getElementById(`${scope}-element`);
+  const colorEl = document.getElementById(`${scope}-appearance-color`);
+  const fontEl = document.getElementById(`${scope}-appearance-font`);
+  const sizeEl = document.getElementById(`${scope}-appearance-size`);
+  const fontRow = fontEl?.closest("[data-appearance-font-row]");
+  const sizeRow = sizeEl?.closest("[data-appearance-size-row]");
+  const defaults = hooks.defaults || { color: "#000000", font: "Meiryo", size: 16 };
+  const merge = (base, patch) => ({ ...defaults, ...base, ...patch });
+  const selectedId = () => (hooks.selectedId ? hooks.selectedId() : elementSel?.value);
+  const target = () => {
+    const id = selectedId();
+    return id && hooks.elementById ? hooks.elementById(id) : null;
+  };
+  const sync = () => {
+    const el = target();
+    if (root) root.hidden = hooks.hideWhenEmpty !== false && !el;
+    if (!el) return;
+    const app = merge({}, hooks.read(el));
+    colorEl.value = app.color.slice(0, 7);
+    if (fontRow) fontRow.hidden = !hooks.showFont(el);
+    if (sizeRow) sizeRow.hidden = !hooks.showSize(el);
+    if (fontEl && hooks.showFont(el)) fontEl.value = app.font;
+    if (sizeEl && hooks.showSize(el)) sizeEl.value = app.size;
+  };
+  const applyPatch = patch => {
+    const el = target();
+    if (!el) return;
+    hooks.apply(el, patch);
+    sync();
+  };
+  const resetOne = () => {
+    const el = target();
+    if (!el || !hooks.resetOne) return;
+    hooks.resetOne(el);
+    sync();
+  };
+  const resetAll = () => {
+    if (hooks.resetAll) hooks.resetAll();
+    sync();
+  };
+  elementSel?.addEventListener("change", sync);
+  colorEl.addEventListener("input", () => applyPatch({ color: colorEl.value }));
+  fontEl?.addEventListener("change", () => applyPatch({ font: fontEl.value }));
+  sizeEl?.addEventListener("change", () => applyPatch({ size: Number(sizeEl.value) }));
+  document.getElementById(`${scope}-reset-appearance`)?.addEventListener("click", resetOne);
+  document.getElementById(`${scope}-reset-appearances`)?.addEventListener("click", resetAll);
+  hooks.onSync = sync;
+  if (hooks.onReady) hooks.onReady(sync);
+  sync();
+}
+
+let syncLayerAppearance = () => {};
+const appearanceDefaults = {"color": "#000000", "font": "Meiryo", "size": 16.0};
+// Keyed by the current layer object, not IDs that can recur across slides and decks.
+const layerAppearanceBaseline = new WeakMap();
+function readStudioLayerAppearance(layer) {
+  const app = { ...appearanceDefaults };
+  if (layer.fill?.startsWith?.("#")) app.color = layer.fill.slice(0, 7).toLowerCase();
+  if (layer.kind === "text") {
+    app.font = layer.font === "mono" ? "mono" : "Meiryo";
+    app.size = layer.fontSize;
+  }
+  return app;
+}
+function applyStudioLayerAppearance(layer, patch) {
+  // Keep the picker fallback out of the document. Snapshot only fields actually changed.
+  let baseline = layerAppearanceBaseline.get(layer);
+  if (!baseline) layerAppearanceBaseline.set(layer, baseline = new Map());
+  const set = (key, value) => {
+    if (layer[key] === value) return false;
+    if (!baseline.has(key)) baseline.set(key, {has: Object.hasOwn(layer, key), value: layer[key]});
+    layer[key] = value;
+    return true;
+  };
+  if (Object.hasOwn(patch, "color")) set("fill", patch.color.toUpperCase());
+  if (layer.kind === "text") {
+    const font = Object.hasOwn(patch, "font") && set("font", patch.font === "mono" ? "mono" : "sans");
+    const size = Object.hasOwn(patch, "size") && set("fontSize", patch.size);
+    if (font || size) fit(layer);
+  }
+}
+function resetStudioLayerAppearance(layer) {
+  const baseline = layerAppearanceBaseline.get(layer);
+  if (!baseline) return;
+  let reflow = false;
+  for (const [key, {has, value}] of baseline) {
+    if (layer[key] === value && Object.hasOwn(layer, key) === has) continue;
+    if (has) layer[key] = value;
+    else delete layer[key];
+    reflow ||= key === "font" || key === "fontSize";
+  }
+  if (reflow) fit(layer);
+}
+bindObjectElementAppearance("slides-layer", {
+  defaults: appearanceDefaults,
+  hideWhenEmpty: true,
+  selectedId: () => picked()?.id,
+  elementById: id => slide().layers.find(l => l.id === id),
+  read: readStudioLayerAppearance,
+  showFont: l => l.kind === "text",
+  showSize: l => l.kind === "text",
+  apply: (layer, patch) => run(() => change(() => applyStudioLayerAppearance(layer, patch))),
+  resetOne: layer => run(() => change(() => resetStudioLayerAppearance(layer))),
+  resetAll: () => run(() => change(() => slide().layers.forEach(resetStudioLayerAppearance))),
+  onReady: fn => { syncLayerAppearance = fn; },
+});
+
 render();
 window.IronmateSlideStudio = {
   get deck() {

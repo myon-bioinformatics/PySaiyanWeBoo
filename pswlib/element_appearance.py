@@ -1,0 +1,336 @@
+"""Ordered element appearance for tracks, layers, and similar split objects.
+
+Each element has ``id``, optional ``label``, and one ``appearance`` record
+(``color``, ``font``, ``size``). Omitted fields inherit defaults. Voice, timing,
+and other domain fields stay outside this module.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+from collections.abc import Mapping, Sequence
+from copy import deepcopy
+from typing import Any
+
+from pswlib.html import tag
+
+_ELEMENT_ID = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
+_HEX6 = re.compile(r"^#[0-9a-fA-F]{6}$")
+_SCOPE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
+
+DEFAULT_APPEARANCE: dict[str, Any] = {
+    "color": "#000000",
+    "font": "Meiryo",
+    "size": 16.0,
+}
+
+
+def normalize_appearance(raw: Mapping[str, Any] | None) -> dict[str, Any]:
+    """Merge one appearance record with defaults."""
+    out = dict(DEFAULT_APPEARANCE)
+    if raw is None:
+        return out
+    if not isinstance(raw, Mapping):
+        raise TypeError("appearance must be a mapping")
+    if "color" in raw:
+        color = raw["color"]
+        if not isinstance(color, str) or not _HEX6.match(color):
+            raise ValueError("appearance.color must be #RRGGBB")
+        out["color"] = color.lower()
+    if "font" in raw:
+        font = raw["font"]
+        if not isinstance(font, str) or not font.strip():
+            raise ValueError("appearance.font must be a non-empty string")
+        out["font"] = font.strip()
+    if "size" in raw:
+        size = raw["size"]
+        if isinstance(size, bool) or not isinstance(size, (int, float)):
+            raise TypeError("appearance.size must be a number")
+        val = float(size)
+        if not math.isfinite(val) or val <= 0:
+            raise ValueError("appearance.size must be finite and > 0")
+        out["size"] = val
+    return out
+
+
+def normalize_element(raw: Mapping[str, Any]) -> dict[str, Any]:
+    """Validate one track/layer element."""
+    if not isinstance(raw, Mapping):
+        raise TypeError("element must be a mapping")
+    eid = raw.get("id")
+    if not isinstance(eid, str) or not _ELEMENT_ID.match(eid):
+        raise ValueError("element.id must be a stable identifier")
+    label = raw.get("label")
+    if label is not None and (not isinstance(label, str) or not label.strip()):
+        raise ValueError("element.label must be a non-empty string when provided")
+    appearance = normalize_appearance(raw.get("appearance"))
+    return {
+        "id": eid,
+        **({"label": label.strip()} if isinstance(label, str) else {}),
+        "appearance": appearance,
+    }
+
+
+def normalize_elements(elements: Sequence[Mapping[str, Any]]) -> tuple[dict[str, Any], ...]:
+    if not elements:
+        raise ValueError("elements must be a non-empty sequence")
+    seen: set[str] = set()
+    out: list[dict[str, Any]] = []
+    for raw in elements:
+        item = normalize_element(raw)
+        if item["id"] in seen:
+            raise ValueError(f"duplicate element id {item['id']!r}")
+        seen.add(item["id"])
+        out.append(item)
+    return tuple(out)
+
+
+def apply_appearance(element: Mapping[str, Any], patch: Mapping[str, Any]) -> dict[str, Any]:
+    """Return a copy of ``element`` with appearance fields updated."""
+    base = normalize_element(element)
+    merged = {**base["appearance"], **{k: v for k, v in patch.items() if k in DEFAULT_APPEARANCE}}
+    base["appearance"] = normalize_appearance(merged)
+    return base
+
+
+def reset_element_appearance(
+    element: Mapping[str, Any],
+    baseline: Mapping[str, Any],
+) -> dict[str, Any]:
+    base = normalize_element(element)
+    base["appearance"] = normalize_appearance(baseline.get("appearance", baseline))
+    return base
+
+
+def reset_all_element_appearances(
+    elements: Sequence[Mapping[str, Any]],
+    baseline: Sequence[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    by_id = {normalize_element(b)["id"]: normalize_element(b)["appearance"] for b in baseline}
+    return [reset_element_appearance(e, {"appearance": by_id[normalize_element(e)["id"]]})
+            for e in elements]
+
+
+def appearance_from_studio_layer(layer: Mapping[str, Any]) -> dict[str, Any]:
+    """Extract appearance from an image-studio layer (fill / text font + size)."""
+    if not isinstance(layer, Mapping):
+        raise TypeError("layer must be a mapping")
+    patch: dict[str, Any] = {}
+    fill = layer.get("fill")
+    if isinstance(fill, str) and fill.startswith("#"):
+        patch["color"] = fill[:7].lower()
+    if layer.get("kind") == "text":
+        studio_font = layer.get("font", "sans")
+        patch["font"] = "mono" if studio_font == "mono" else "Meiryo"
+        if "fontSize" in layer:
+            patch["size"] = layer["fontSize"]
+    return normalize_appearance(patch if patch else None)
+
+
+def apply_appearance_to_studio_layer(layer: dict[str, Any], appearance: Mapping[str, Any]) -> None:
+    """Write appearance onto a mutable studio layer dict."""
+    app = normalize_appearance(appearance)
+    layer["fill"] = app["color"].upper()
+    if layer.get("kind") == "text":
+        layer["fontSize"] = app["size"]
+        layer["font"] = "mono" if app["font"].lower() == "mono" else "sans"
+
+
+def _validate_scope(scope: str) -> str:
+    if not isinstance(scope, str) or not _SCOPE.match(scope):
+        raise ValueError(f"scope must match {_SCOPE.pattern!r}, got {scope!r}")
+    return scope
+
+
+def element_appearance_controls_html(
+    *,
+    scope: str,
+    object_label: str = "要素",
+    linked_selection: bool = False,
+    elements: Sequence[Mapping[str, Any]] | None = None,
+) -> str:
+    """Shared appearance row: color, font, size, reset one / all."""
+    sc = _validate_scope(scope)
+    children: list[str] = []
+    if not linked_selection:
+        if not elements:
+            raise ValueError("elements required when linked_selection is false")
+        normalized = normalize_elements(elements)
+        children.append(tag(
+            "label",
+            "要素",
+            tag(
+                "select",
+                *[tag("option", e.get("label", e["id"]), attrs={"value": e["id"]}) for e in normalized],
+                attrs={"id": f"{sc}-element"},
+            ),
+        ))
+    children.extend((
+        tag("label", "色", tag("input", attrs={"type": "color", "id": f"{sc}-appearance-color", "value": DEFAULT_APPEARANCE["color"]})),
+        tag(
+            "label",
+            "フォント",
+            tag(
+                "select",
+                tag("option", "Meiryo", attrs={"value": "Meiryo"}),
+                tag("option", "等幅", attrs={"value": "mono"}),
+                attrs={"id": f"{sc}-appearance-font"},
+            ),
+            attrs={"data-appearance-font-row": "true"},
+        ),
+        tag(
+            "label",
+            "サイズ",
+            tag("input", attrs={"type": "number", "id": f"{sc}-appearance-size", "min": "1", "max": "512", "step": "1",
+                                "value": str(int(DEFAULT_APPEARANCE["size"]))}),
+            attrs={"data-appearance-size-row": "true"},
+        ),
+        tag("button", "見た目をリセット", attrs={"type": "button", "id": f"{sc}-reset-appearance", "class": "ctrl-btn"}),
+        tag("button", "すべてリセット", attrs={"type": "button", "id": f"{sc}-reset-appearances", "class": "ctrl-btn"}),
+    ))
+    return tag(
+        "div",
+        *children,
+        attrs={
+            "class": "object-element-appearance",
+            "role": "group",
+            "aria-label": f"{object_label}の見た目",
+            "data-object-appearance-scope": sc,
+        },
+    )
+
+
+def element_appearance_controls_css(*, host_selector: str) -> str:
+    if not isinstance(host_selector, str) or not host_selector.strip():
+        raise ValueError("host_selector must be a non-empty CSS selector")
+    h = host_selector.strip()
+    return f"""
+    {h} .object-element-appearance {{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }}
+    {h} .object-element-appearance label {{ display: inline-flex; gap: 6px; align-items: center; font-size: 13px; min-height: 44px; }}
+    {h} .object-element-appearance input[type="color"] {{ width: 44px; height: 44px; padding: 0; border: 1px solid var(--ui-border); border-radius: 8px; }}
+    """
+
+
+def element_appearance_client_js() -> str:
+    return r"""
+function bindObjectElementAppearance(scope, hooks) {
+  const root = document.querySelector(`[data-object-appearance-scope="${scope}"]`);
+  const elementSel = document.getElementById(`${scope}-element`);
+  const colorEl = document.getElementById(`${scope}-appearance-color`);
+  const fontEl = document.getElementById(`${scope}-appearance-font`);
+  const sizeEl = document.getElementById(`${scope}-appearance-size`);
+  const fontRow = fontEl?.closest("[data-appearance-font-row]");
+  const sizeRow = sizeEl?.closest("[data-appearance-size-row]");
+  const defaults = hooks.defaults || { color: "#000000", font: "Meiryo", size: 16 };
+  const merge = (base, patch) => ({ ...defaults, ...base, ...patch });
+  const selectedId = () => (hooks.selectedId ? hooks.selectedId() : elementSel?.value);
+  const target = () => {
+    const id = selectedId();
+    return id && hooks.elementById ? hooks.elementById(id) : null;
+  };
+  const sync = () => {
+    const el = target();
+    if (root) root.hidden = hooks.hideWhenEmpty !== false && !el;
+    if (!el) return;
+    const app = merge({}, hooks.read(el));
+    colorEl.value = app.color.slice(0, 7);
+    if (fontRow) fontRow.hidden = !hooks.showFont(el);
+    if (sizeRow) sizeRow.hidden = !hooks.showSize(el);
+    if (fontEl && hooks.showFont(el)) fontEl.value = app.font;
+    if (sizeEl && hooks.showSize(el)) sizeEl.value = app.size;
+  };
+  const applyPatch = patch => {
+    const el = target();
+    if (!el) return;
+    hooks.apply(el, patch);
+    sync();
+  };
+  const resetOne = () => {
+    const el = target();
+    if (!el || !hooks.resetOne) return;
+    hooks.resetOne(el);
+    sync();
+  };
+  const resetAll = () => {
+    if (hooks.resetAll) hooks.resetAll();
+    sync();
+  };
+  elementSel?.addEventListener("change", sync);
+  colorEl.addEventListener("input", () => applyPatch({ color: colorEl.value }));
+  fontEl?.addEventListener("change", () => applyPatch({ font: fontEl.value }));
+  sizeEl?.addEventListener("change", () => applyPatch({ size: Number(sizeEl.value) }));
+  document.getElementById(`${scope}-reset-appearance`)?.addEventListener("click", resetOne);
+  document.getElementById(`${scope}-reset-appearances`)?.addEventListener("click", resetAll);
+  hooks.onSync = sync;
+  if (hooks.onReady) hooks.onReady(sync);
+  sync();
+}
+"""
+
+
+def element_appearance_defaults_json() -> str:
+    return json.dumps(DEFAULT_APPEARANCE, ensure_ascii=True).replace("<", "\\u003c")
+
+
+def studio_layer_appearance_hooks_js(*, scope: str) -> str:
+    """Workbench image-studio layer hooks for ``bindObjectElementAppearance``."""
+    sc = _validate_scope(scope)
+    return f"""
+let syncLayerAppearance = () => {{}};
+const appearanceDefaults = {element_appearance_defaults_json()};
+// Keyed by the current layer object, not IDs that can recur across slides and decks.
+const layerAppearanceBaseline = new WeakMap();
+function readStudioLayerAppearance(layer) {{
+  const app = {{ ...appearanceDefaults }};
+  if (layer.fill?.startsWith?.("#")) app.color = layer.fill.slice(0, 7).toLowerCase();
+  if (layer.kind === "text") {{
+    app.font = layer.font === "mono" ? "mono" : "Meiryo";
+    app.size = layer.fontSize;
+  }}
+  return app;
+}}
+function applyStudioLayerAppearance(layer, patch) {{
+  // Keep the picker fallback out of the document. Snapshot only fields actually changed.
+  let baseline = layerAppearanceBaseline.get(layer);
+  if (!baseline) layerAppearanceBaseline.set(layer, baseline = new Map());
+  const set = (key, value) => {{
+    if (layer[key] === value) return false;
+    if (!baseline.has(key)) baseline.set(key, {{has: Object.hasOwn(layer, key), value: layer[key]}});
+    layer[key] = value;
+    return true;
+  }};
+  if (Object.hasOwn(patch, "color")) set("fill", patch.color.toUpperCase());
+  if (layer.kind === "text") {{
+    const font = Object.hasOwn(patch, "font") && set("font", patch.font === "mono" ? "mono" : "sans");
+    const size = Object.hasOwn(patch, "size") && set("fontSize", patch.size);
+    if (font || size) fit(layer);
+  }}
+}}
+function resetStudioLayerAppearance(layer) {{
+  const baseline = layerAppearanceBaseline.get(layer);
+  if (!baseline) return;
+  let reflow = false;
+  for (const [key, {{has, value}}] of baseline) {{
+    if (layer[key] === value && Object.hasOwn(layer, key) === has) continue;
+    if (has) layer[key] = value;
+    else delete layer[key];
+    reflow ||= key === "font" || key === "fontSize";
+  }}
+  if (reflow) fit(layer);
+}}
+bindObjectElementAppearance({json.dumps(sc)}, {{
+  defaults: appearanceDefaults,
+  hideWhenEmpty: true,
+  selectedId: () => picked()?.id,
+  elementById: id => slide().layers.find(l => l.id === id),
+  read: readStudioLayerAppearance,
+  showFont: l => l.kind === "text",
+  showSize: l => l.kind === "text",
+  apply: (layer, patch) => run(() => change(() => applyStudioLayerAppearance(layer, patch))),
+  resetOne: layer => run(() => change(() => resetStudioLayerAppearance(layer))),
+  resetAll: () => run(() => change(() => slide().layers.forEach(resetStudioLayerAppearance))),
+  onReady: fn => {{ syncLayerAppearance = fn; }},
+}});
+"""

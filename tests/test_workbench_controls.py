@@ -136,8 +136,10 @@ def test_slides_page_is_emoji_only_and_every_control_is_bound():
     assert 'data-property="width" data-kinds="page" min="64" max="4096" step="1"' in html and 'function setPage(' in script
     # 🎛️ Image Studio's detail settings, as fields of the one inspector (ONE-EDITOR P5); a select's first option is the default
     fields = dict(re.findall(r'data-property="(\w+)" data-kinds="([a-z ]*)"', html))
-    assert {k: fields[k] for k in ('rotation', 'opacity', 'fontSize', 'mono', 'headStyle', 'sampling')} == {
-        'rotation': '', 'opacity': '', 'fontSize': 'text', 'mono': 'text image', 'headStyle': 'arrow', 'sampling': 'image'}
+    assert {k: fields[k] for k in ('rotation', 'opacity', 'mono', 'headStyle', 'sampling')} == {
+        'rotation': '', 'opacity': '', 'mono': 'text image', 'headStyle': 'arrow', 'sampling': 'image'}
+    assert 'data-object-appearance-scope="slides-layer"' in html
+    assert 'bindObjectElementAppearance' in SCRIPT
     assert '<select data-property="sampling" data-kinds="image"><option value="pixelated">' in html
 
 

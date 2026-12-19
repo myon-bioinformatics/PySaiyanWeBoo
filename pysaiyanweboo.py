@@ -27227,8 +27227,14 @@ export function pngChunk(type,body){
 
 
 _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gridTools: C, save, pngPayload, status }) {
+  // Palette slots are object parts (pswlib.object_part_colors.grid_slot_*); #ink selects the part.
   const $ = id => root.querySelector("#" + id);
-  let grid, previous = null;
+  let grid, previous = null, baselineColors = null;
+  const snapshotBaseline = colors => {
+    baselineColors = colors.map(c => c);
+  };
+  const inkColorInputValue = hex8 => hex8.slice(0, 7);
+  const mergeInkColor = (hex6, existing) => `${hex6}${(existing.length === 9 ? existing.slice(7) : "ff")}`;
   const action = (id, fn) => $(id).addEventListener("click", () =>
     Promise.resolve().then(fn).catch(error => status(error.message, true))
   );
@@ -27288,15 +27294,20 @@ _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gr
     $("height").value = grid.height;
     $("grid-info").textContent =
       `${grid.width} × ${grid.height} cells · ${grid.colors.length} colors`;
+    const selected = $("ink").value;
     choose(
       "ink",
       grid.colors.map((c, i) => [i, `${i} / ${c}`]),
     );
-    $("ink").value = Math.min(1, grid.colors.length - 1);
+    const index = selected === "" ? -1 : Number(selected);
+    $("ink").value = Number.isInteger(index) && index >= 0 && index < grid.colors.length
+      ? index : Math.min(1, grid.colors.length - 1);
+    if ($("ink-color")) $("ink-color").value = inkColorInputValue(grid.colors[Number($("ink").value)]);
     $("base64-output").value = "";
   }
-  function update(value) {
+  function update(value, { baseline = false } = {}) {
     const next = C.canonical(value);
+    if (baseline || baselineColors === null) snapshotBaseline(next.colors);
     previous = grid;
     grid = next;
     draw();
@@ -27317,7 +27328,7 @@ _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gr
       colors: catalog.palettes[palette],
       pixels: rows.map((r) => Array.from(r, Number)),
       resampling: "procedural_mask",
-    });
+    }, { baseline: true });
     status(
       "Python版のプリセットから生成しました。クリックで色番号を編集できます。",
     );
@@ -27374,6 +27385,19 @@ _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gr
     });
     status("色番号を保持して配色を変更しました。");
   });
+  action("reset-ink-color", () => {
+    if (!baselineColors) return;
+    const i = Number($("ink").value);
+    const colors = grid.colors.slice();
+    colors[i] = baselineColors[i];
+    update({ ...grid, colors });
+    status("選択した色番号を元の色に戻しました。");
+  });
+  action("reset-all-colors", () => {
+    if (!baselineColors) return;
+    update({ ...grid, colors: baselineColors.map(c => c) });
+    status("色表を開いたとき／生成時の色に戻しました。");
+  });
   action("undo-grid", () => {
     if (previous) {
       [grid, previous] = [previous, grid];
@@ -27413,15 +27437,26 @@ _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gr
     next.pixels[y][x] = Number(ink);
     next.resampling = "edited";
     update(next);
-    $("ink").value = ink;
     status("セルを編集しました。");
   });
+  $("ink").addEventListener("change", () => {
+    if ($("ink-color")) $("ink-color").value = inkColorInputValue(grid.colors[Number($("ink").value)]);
+  });
+  if ($("ink-color")) {
+    $("ink-color").addEventListener("input", () => {
+      const i = Number($("ink").value);
+      const colors = grid.colors.slice();
+      colors[i] = mergeInkColor($("ink-color").value, grid.colors[i]);
+      update({ ...grid, colors, resampling: grid.resampling || "edited" });
+      status("色番号の色を変更しました（ピクセル番号はそのまま）。");
+    });
+  }
   $("grid-file").addEventListener("change", async (e) => {
     try {
       const file = e.target.files[0];
       if (!file) return;
       if (file.size > 4 * 1024 * 1024) throw Error("JSONは4MiB以下です。");
-      update(JSON.parse(await file.text()));
+      update(JSON.parse(await file.text()), { baseline: true });
       status("グリッドJSONを読み込みました。");
     } catch (err) {
       status(err.message, true);
@@ -30444,6 +30479,7 @@ def workbench_rows() -> dict:
 
 
 def workbench_toolbar() -> tuple[list, dict[str, str], dict[str, str]]:
+    from pswlib.element_appearance import element_appearance_controls_html
     """🧰 The editor's toolbar as PySaiyanWeBoo's ``toolbar_html`` data, ``(groups, inside, after)``, from one table: an act has one
     face, one word (💻 To textual) and one tip, so a face never means two things (⬆️ ⬇️ one step, ⏫ ⏬ all the way; ⧉ a copy of the
     selected, 📑 of the page). The rows: make / ↩️ / change / order / pages / file / detail, at most 6 a row (390 px: 6 × 48 + 5 × 8 =
@@ -30513,7 +30549,6 @@ def workbench_toolbar() -> tuple[list, dict[str, str], dict[str, str]]:
         ("x", "横の位置", -8192, 8192, "any", ""), ("y", "縦の位置", -8192, 8192, "any", ""),
         ("w", "幅", 1, 8192, "any", ""), ("h", "高さ", 1, 8192, "any", ""),
         ("rotation", "角度", -360, 360, "any", ""), ("opacity", "不透明度", 0, 1, "any", ""),
-        ("fontSize", "文字の大きさ", 4, 512, "any", "text"),
         ("strokeWidth", "線幅", 0, 64, "any", "rect ellipse triangle arrow clock"),
         ("cell", "モザイクの幅", 1, 512, 1, "image"), ("levels", "色の段階", 2, 256, 1, "image"),
         ("levels", "色の段階（0 で連続）", 0, 256, 1, "heatmap"),
@@ -30533,7 +30568,9 @@ def workbench_toolbar() -> tuple[list, dict[str, str], dict[str, str]]:
         + '<label><input type="checkbox" data-property="labels" data-kinds="heatmap">値を表示</label>'
         + "".join(f'<label>{escape(label)}<select data-property="{key}" data-kinds="{kinds}">'
                   + "".join(f'<option value="{value}">{escape(word)}</option>' for value, word in options) + '</select></label>'
-                  for key, label, kinds, options in choices) + '</fieldset>')
+                  for key, label, kinds, options in choices)
+        + element_appearance_controls_html(scope="slides-layer", linked_selection=True, object_label="レイヤー")
+        + '</fieldset>')
     after = {"order": '<div id="slides-layers" class="ui-toolbar-row ui-current-items" role="group" aria-label="レイヤー（奥から手前）" hidden></div>',
              "pages": '<div id="slides-pages" class="ui-toolbar-row ui-current-items" role="group" aria-label="ページの一覧" hidden></div>',
              "detail": inspector}
@@ -30584,12 +30621,21 @@ def workbench_slides_html(parts) -> str:
             </div>
             <button id="resize">最近傍でサイズ変更</button>
             <p class="hint">
-              縮小では細部が失われます。配色変更は5役割のグリッドのみ。
+              縮小では細部が失われます。配色IDの一括置換は5役割のグリッドのみ。
             </p>
             <button id="recolor">選択した配色IDを適用</button>
             <div class="pair">
               <label>描く色番号<select id="ink"></select></label
               ><label
+                >色番号の色<input type="color" id="ink-color" value="#000000"
+              /></label>
+            </div>
+            <div class="pair">
+              <button id="reset-ink-color">色番号をリセット</button
+              ><button id="reset-all-colors">色表をリセット</button>
+            </div>
+            <div class="pair">
+              <label
                 >出力倍率<select id="scale">
                   <option>1</option>
                   <option>2</option>
@@ -30688,9 +30734,15 @@ def workbench_parts():
 
 
 def workbench_css():
+    from pswlib.element_appearance import element_appearance_controls_css
+
     sheets = dict.fromkeys(sheet for name in _WORKBENCH_COMPONENTS for sheet in COMPONENTS[name]["css"])
     extra = [css_source(sheet) for sheet in (*sheets, "current-item.css", "studio-pages.css")]
-    return bundle_css(theme="green", extra_css="\n".join([*extra, _WORKBENCH_CSS]))
+    return bundle_css(theme="green", extra_css="\n".join([
+        *extra,
+        element_appearance_controls_css(host_selector=":where([data-page~=\"slides\"])"),
+        _WORKBENCH_CSS,
+    ]))
 
 
 def _workbench_classic(name):
@@ -30714,13 +30766,24 @@ def workbench_pages(slide_shell, presets):
 
 def workbench_static_assets():
     """Build the distributable CSS and JavaScript in the provider repository."""
+    from pswlib.element_appearance import element_appearance_client_js, studio_layer_appearance_hooks_js
+
     modules = dict.fromkeys(module for name in _WORKBENCH_COMPONENTS for module in COMPONENTS[name]["js"])
     controls = "".join(_workbench_classic(name) for name in modules)
     runtime = ("/* ⬇️ pysaiyanweboo */\n(() => {\n" + controls
                + "globalThis.PySaiyanWeBoo = { pagerSet, pagerIndex, bindLabels, bindToolbar };\n})();\n/* ⬆️ pysaiyanweboo */\n")
     pixel_grid = ("const WorkbenchPixelGrid = (() => {\n" + _workbench_classic("pixel-grid.js")
                   + "return {canonical:pixelGridValidate,resize:pixelGridResize,svg:pixelGridSvg,rgba:pixelGridRGBA,base64Length,pngHeader:pixelGridHeader,pngChunk};\n})();\n")
-    script = "\n".join((pixel_grid, _workbench_classic("pixel-editor.js"), _WORKBENCH_TOOLS_JS, runtime, _WORKBENCH_SLIDES_JS))
+    appearance_boot = (
+        element_appearance_client_js()
+        + studio_layer_appearance_hooks_js(scope="slides-layer")
+    )
+    slides_js = _WORKBENCH_SLIDES_JS.replace(
+        "render();\nwindow.IronmateSlideStudio",
+        appearance_boot + "\nrender();\nwindow.IronmateSlideStudio",
+        1,
+    )
+    script = "\n".join((pixel_grid, _workbench_classic("pixel-editor.js"), _WORKBENCH_TOOLS_JS, runtime, slides_js))
     return {"studio.js": script.encode(), "style.css": workbench_css().encode()}
 
 
@@ -31036,6 +31099,7 @@ function renderInspector() {
     } else if (input.type === "checkbox") input.checked = Boolean(l[key]);
     else input.value = l[key] ?? (input.tagName === "SELECT" ? input.options[0].value : "");
   }
+  syncLayerAppearance();
 }
 function setPage(key, input) {
   // 🖼️ 幅・高さはすべてのページ（PNG・PPTX もこの大きさ。置いたものはそのまま）、背景・透明はこのページ

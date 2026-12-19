@@ -115,6 +115,11 @@ body:where([data-page~="slides"]){margin:0;background:var(--ui-bg)}
 @media(orientation:landscape) and (max-height:560px),not all and (max-width:960px){:where([data-page~="slides"]) .slides{flex-direction:row;max-width:none}:where([data-page~="slides"]) .ui-stage{max-width:72vw;--ui-stage-room:100dvh}:where([data-page~="slides"]) .slides-deck{flex-direction:column;flex-wrap:nowrap}:where([data-page~="slides"]) .slides-tools,:where([data-page~="slides"]) .slides-status{flex:none}}
 @media not all and (max-width:960px){:where([data-page~="slides"]) .ui-stage{max-width:calc(100vw - 376px)}}
 
+
+    :where([data-page~="slides"]) .object-element-appearance { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+    :where([data-page~="slides"]) .object-element-appearance label { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; min-height: 44px; }
+    :where([data-page~="slides"]) .object-element-appearance input[type="color"] { width: 44px; height: 44px; padding: 0; border: 1px solid var(--ui-border); border-radius: 8px; }
+    
 #pixel-editor .workspace{display:block;padding:0}
 #pixel-editor #grid{width:min(100%,320px);height:auto;image-rendering:pixelated;cursor:crosshair}
 #slides-inspector:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
