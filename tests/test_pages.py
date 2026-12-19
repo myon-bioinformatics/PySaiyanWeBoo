@@ -248,6 +248,20 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
             with self.subTest(kw=kw), self.assertRaises(ValueError):
                 pysaiyanweboo.add_part(bad, part, **kw)
 
+    def test_parts_put_each_shared_sheet_on_a_page_once(self):
+        """🧹 #558 #559: parts that each list shared.css / sheet.css put every shared rule on the page once, in the first part's <style>."""
+        page = pysaiyanweboo.render_document(trusted_html="<main><h1>A</h1></main>", title="A", css=pysaiyanweboo.core_css("modern"))
+        confirm = {"id": "c", "title": "T", "message": "M", "open_label": "Go"}
+        for name, args, kw in (("sheet", ("<p>x</p>",), {"id": "s", "title": "T"}), ("confirm", (), confirm), ("toast", (), {})):
+            page = pysaiyanweboo.add_part(page, pysaiyanweboo.component_parts(name, *args, **kw))
+        page = pysaiyanweboo.add_back_nav(page, "o/r", chrome=True)
+        for rule in (".ui-visually-hidden{", ".ui-sheet-close{", ".ui-sheet::backdrop{", "body:has(.ui-sheet:modal)", "):focus-visible{"):
+            self.assertEqual(page.count(rule), 1, rule)
+        both = pysaiyanweboo.page_fragment_css('<div class="ui-revision"></div><div data-ui-tool-screen="history"></div>')
+        for name in ("shared.css", "revision.css"):
+            self.assertEqual(both.count(pysaiyanweboo.css_source(name).strip()), 1, name)
+        self.assertEqual(pysaiyanweboo.component_parts("confirm", **confirm)["css"].count(".ui-visually-hidden{"), 1)
+
     def test_add_part_brings_its_colours_and_hashes_to_another_repositorys_strict_page(self):
         """🎨 A page with its own sheet gets the tokens under the part's root and plain (unlayered) rules; 🔒 a CSP that lists its
         scripts and styles gets the two hashes, and one that allows inline code is left as it is."""
@@ -292,9 +306,9 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
         self.assertEqual(ui.add_back_nav(plain, "myon-bioinformatics/xprobe"), ui.add_back_nav(plain, links))   # without chrome: as it was
         self.assertNotIn("ui-chrome", ui.add_back_nav(plain, links))
         body = page[page.index("<body"):]
-        self.assertEqual([body.count(part) for part in ('<div class="ui-chrome ', '<button type="button" class="ui-gaze"', '<div class="ui-door-foot">', 'data-ui-back')], [1, 1, 1, 1])
+        self.assertEqual([body.count(part) for part in ('<div class="ui-chrome ', '<button type="button" class="ui-gaze"', '<footer class="ui-door-foot">', 'data-ui-back')], [1, 1, 1, 1])
         self.assertLess(body.index('<div class="ui-chrome '), body.index('<main class="ui-page">'))    # the header first, the foot last
-        self.assertLess(body.index("</main>"), body.index('<div class="ui-door-foot">'))
+        self.assertLess(body.index("</main>"), body.index('<footer class="ui-door-foot">'))
         items = [html.unescape(t) for t in re.findall(r'<span class="ui-board-item">([^<]*)</span>', body)]
         self.assertEqual(items, ["単一ファイルのテスト支援。", "まずは 1 行で。", "🏠 ポートフォリオ", "🐙 GitHub リポジトリ"])   # 🌐 finds the way back's catalogue words
         self.assertRegex(body, r'data-menu="links"><summary aria-label="関連リンク"[^>]*>🔗</summary><div class="ui-world-panel"><ul class="ui-world-rows">'
@@ -415,12 +429,12 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
         self.assertIn("&quot;道具&quot;:[&quot;Tools&quot;", body)                                        # 🌐 the site's names
         self.assertIn('data-chrome-choice="mode"', body)                                                 # the page's own declaration
         self.assertIn('<template data-chrome-view="studio">', body)                                       # a screen's view
-        foot = body[body.index('<div class="ui-door-foot">'):]
+        foot = body[body.index('<footer class="ui-door-foot">'):]
         self.assertEqual(re.findall(r'<option value="([^"]*)"', foot), ["./#tools", "./tools/#maps"])     # 🚪 the site's pages, no 📌
         self.assertIn('href="https://twitter.com/x"', foot)
         self.assertNotIn(" selected disabled", foot)                                                     # … and none is the page itself, unless it says so:
         here = ui.add_site_chrome(page, [], title="MYON", site={**site, "here": "./tools/#maps"})         # 📍 a site of several pages, on each of them
-        self.assertIn('<option value="./tools/#maps" selected disabled>🗺️ 地図 (current)</option>', here[here.index('<div class="ui-door-foot">'):])
+        self.assertIn('<option value="./tools/#maps" selected disabled>🗺️ 地図 (current)</option>', here[here.index('<footer class="ui-door-foot">'):])
         with self.assertRaisesRegex(ValueError, "current must be the href of one of the pages"):
             ui.add_site_chrome(page, [], site={**site, "here": "./elsewhere.html"})
         with self.assertRaisesRegex(ValueError, "site has"):
@@ -453,7 +467,7 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
                 if expect:
                     self.assertLess(page.index(marker), page.index('<main class="ui-page">'))
                 self.assertEqual(page.count("data-ui-back"), int(expect))
-                self.assertEqual(('<div class="ui-chrome ' in page, '<div class="ui-door-foot">' in page), (expect, expect))   # 🧰 with the way back, the chrome
+                self.assertEqual(('<div class="ui-chrome ' in page, '<footer class="ui-door-foot">' in page), (expect, expect))   # 🧰 with the way back, the chrome
 
 
 class BundledCssTests(unittest.TestCase):
@@ -1088,21 +1102,21 @@ class DoorTests(unittest.TestCase):
         """🚪 door_html(foot=True): the compact row as the page's foot, its links (another site's opens apart) and 📦 the page's size."""
         x = [{"emoji": "🐦", "label": "X (Twitter) @me", "href": "https://twitter.com/me"}, {"emoji": "📜", "label": "README", "href": "../README.md"}]
         foot = pysaiyanweboo.door_html(DOOR, foot=True, links=x, size=True)
-        self.assertEqual(foot, '<div class="ui-door-foot">' + pysaiyanweboo.door_html(DOOR, compact=True) + '<p class="ui-door-extras">'
+        self.assertEqual(foot, '<footer class="ui-door-foot">' + pysaiyanweboo.door_html(DOOR, compact=True) + '<p class="ui-door-extras">'
                          '<a href="https://twitter.com/me" title="X (Twitter) @me" aria-label="X (Twitter) @me" target="_blank" rel="noopener noreferrer">🐦</a>'
                          '<a href="../README.md" title="README" aria-label="README">📜</a>'
-                         '<span class="ui-door-size" data-page-size title="HTML" data-t="size">📦</span></p></div>')
-        self.assertEqual(pysaiyanweboo.door_html(DOOR, foot=True), '<div class="ui-door-foot">' + pysaiyanweboo.door_html(DOOR, compact=True) + '</div>')
+                         '<span class="ui-door-size" data-page-size title="HTML" data-t="size">📦</span></p></footer>')
+        self.assertEqual(pysaiyanweboo.door_html(DOOR, foot=True), '<footer class="ui-door-foot">' + pysaiyanweboo.door_html(DOOR, compact=True) + '</footer>')
         # 🐦 a link may be a card instead: its icon a button that opens a popover with a message (in its languages) and links
         me = {"emoji": "🐦", "label": "About", "text": {"ja": "<こんにちは>", "en": "Hello"}, "links": [{"label": "🐙 GitHub", "href": "https://github.com/me"}]}
         card = pysaiyanweboo.door_html(None, foot=True, links=[me, x[1]], size=True)
-        self.assertEqual(card, '<div class="ui-door-foot"><p class="ui-door-extras">'
+        self.assertEqual(card, '<footer class="ui-door-foot"><p class="ui-door-extras">'
                          '<button type="button" class="ui-door-card-open" popovertarget="ui-door-card-0" title="About" aria-label="About">🐦</button>'
                          '<a href="../README.md" title="README" aria-label="README">📜</a>'
                          '<span class="ui-door-size" data-page-size title="HTML" data-t="size">📦</span></p>'
                          '<div class="ui-door-card" id="ui-door-card-0" popover aria-label="About">'
                          '<p dir="auto" data-texts="{&quot;ja&quot;:&quot;&lt;こんにちは&gt;&quot;,&quot;en&quot;:&quot;Hello&quot;}">&lt;こんにちは&gt;</p>'
-                         '<ul><li><a href="https://github.com/me" title="🐙 GitHub" aria-label="🐙 GitHub" target="_blank" rel="noopener noreferrer">🐙 GitHub</a></li></ul></div></div>')
+                         '<ul><li><a href="https://github.com/me" title="🐙 GitHub" aria-label="🐙 GitHub" target="_blank" rel="noopener noreferrer">🐙 GitHub</a></li></ul></div></footer>')
         self.assertIn('<p dir="auto">plain</p>', pysaiyanweboo.door_html(None, foot=True, links=[{**me, "text": "plain"}]))
         for bad in ({**me, "links": []}, {**me, "links": [{"label": "x", "href": "javascript:alert(1)"}]}, {**me, "text": {}}, {**me, "href": "../"}):
             with self.subTest(card=bad), self.assertRaises(ValueError):
@@ -7460,7 +7474,7 @@ def test_the_bottom_sheet_is_a_button_and_a_modal_dialog_that_closes_without_a_s
     assert html == ('<button type="button" class="ui-button ui-sheet-open" data-ui-sheet-open="share" aria-haspopup="dialog" aria-controls="share">📤 Share</button>'
                     '<dialog class="ui-sheet" id="share" aria-labelledby="share-title" data-ui-sheet><div class="ui-sheet-head">'
                     '<h2 class="ui-sheet-title" id="share-title">Share &lt;it&gt;</h2><form method="dialog">'
-                    '<button class="ui-sheet-close" value="close" aria-label="閉じる" title="閉じる">✕</button></form></div>'
+                    '<button type="submit" class="ui-sheet-close" value="close" aria-label="閉じる" title="閉じる">✕</button></form></div>'
                     '<div class="ui-sheet-body"><p>Share <b>now</b></p></div></dialog>')
     plain = ui.sheet_html("", id="s", title="T")
     assert ">Open</button>" in plain and 'aria-label="Close" title="Close">✕' in plain and '<div class="ui-sheet-body"></div>' in plain
@@ -8204,10 +8218,10 @@ def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
     assert '<details class="ui-world-menu" name="site-chrome-menus" data-menu="chat"><summary aria-label="チャット"' in side
     assert ('<div class="ui-world-panel"><dialog class="ui-sheet" id="site-chat-sheet" aria-labelledby="site-chat-sheet-title" data-ui-sheet><div class="ui-sheet-head">'
             '<h2 class="ui-sheet-title" id="site-chat-sheet-title">💬 <span data-texts="{&quot;ja&quot;:&quot;チャット&quot;,&quot;en&quot;:&quot;Chat&quot;}">チャット</span></h2>'
-            '<form method="dialog"><button class="ui-sheet-close" value="close" data-chat-shut aria-label="閉じる" title="閉じる" data-t="close">✕</button></form></div>'
+            '<form method="dialog"><button type="submit" class="ui-sheet-close" value="close" data-chat-shut aria-label="閉じる" title="閉じる" data-t="close">✕</button></form></div>'
             '<div class="ui-sheet-body"><section class="ui-chat" id="site-chat" data-ui-chat') in side
     assert ui.sheet_html("<p>x</p>", id="s", title="T").endswith(side[side.index("<dialog"):side.index("<h2")].replace("site-chat-sheet", "s") +
-                                                                 '<h2 class="ui-sheet-title" id="s-title">T</h2><form method="dialog"><button class="ui-sheet-close" value="close" '
+                                                                 '<h2 class="ui-sheet-title" id="s-title">T</h2><form method="dialog"><button type="submit" class="ui-sheet-close" value="close" '
                                                                  'aria-label="Close" title="Close">✕</button></form></div><div class="ui-sheet-body"><p>x</p></div></dialog>')   # one dialog, two users
     assert '<h2 class="ui-sheet-title" id="tools-chat-sheet-title">🗨 Talk</h2>' in ui.chrome_html({"tools": {"🗨": {"label": "Talk", "chat": {}}}})   # one name: just said
     assert 'placeholder="やり方を聞く"' in side and 'data-chat-say="このページの使い方は？">❓ 使い方</button>' in side
