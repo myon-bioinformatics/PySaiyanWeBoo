@@ -6911,11 +6911,11 @@ class ChromeBrowserTests(unittest.TestCase):
                     share_menu = '.ui-chrome [data-menu="more"]'                                       # ⋯ a copy marked data-chrome-share is listed there, above the address and the quote
                     page.click(share_menu + ' > summary')
                     page.wait_for_function("document.querySelector('.ui-chrome [data-menu=more]').open")
-                    expect(page.locator(share_menu + ' [data-chrome-io-row] > li > a')).to_have_text(['🔗 Map point'])
-                    self.assertEqual(page.locator(share_menu + ' .ui-world-rows').first.locator('a').first.inner_text(), '🔗 Map point')
+                    expect(page.locator(share_menu + ' [data-chrome-io-row] > li > button:not([class])')).to_have_text(['🔗 Map point'])
+                    self.assertEqual(page.locator(share_menu + ' .ui-world-rows').first.locator('button').first.inner_text(), '🔗 Map point')
                     self.assertEqual(page.evaluate("getComputedStyle(document.getElementById('share-link')).display"), 'none')
                     clip_menu = '.ui-chrome [data-menu="clip"]'
-                    copies = clip_menu + ' [data-chrome-io-row]:has([data-chrome-copy-row]) > li > a'
+                    copies = clip_menu + ' [data-chrome-io-row]:has([data-chrome-copy-row]) > li > button:not([class])'
                     page.click(clip_menu + ' > summary')                                                 # 📋 beside 💾; opening it reads the page as it is now
                     page.wait_for_function("document.querySelector('.ui-chrome [data-menu=clip]').open")
                     expect(page.locator(copies)).to_have_text(['📋 Markdown', '📋 JSON', '🔗 Example', '📋 Point'])
