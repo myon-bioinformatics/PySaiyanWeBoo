@@ -27284,11 +27284,14 @@ _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gr
     $("height").value = grid.height;
     $("grid-info").textContent =
       `${grid.width} × ${grid.height} cells · ${grid.colors.length} colors`;
+    const selected = $("ink").value;
     choose(
       "ink",
       grid.colors.map((c, i) => [i, `${i} / ${c}`]),
     );
-    $("ink").value = Math.min(1, grid.colors.length - 1);
+    const index = selected === "" ? -1 : Number(selected);
+    $("ink").value = Number.isInteger(index) && index >= 0 && index < grid.colors.length
+      ? index : Math.min(1, grid.colors.length - 1);
     if ($("ink-color")) $("ink-color").value = inkColorInputValue(grid.colors[Number($("ink").value)]);
     $("base64-output").value = "";
   }
@@ -27424,7 +27427,6 @@ _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gr
     next.pixels[y][x] = Number(ink);
     next.resampling = "edited";
     update(next);
-    $("ink").value = ink;
     status("セルを編集しました。");
   });
   $("ink").addEventListener("change", () => {

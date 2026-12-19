@@ -45,3 +45,56 @@ def test_pixel_editor_slot_colors_preserve_indices():
     recolored = {**grid, "colors": [f"#ff00{'ff' if i == 3 else '00'}ff" for i in range(7)]}
     assert ui.pixel_grid_validate(recolored)["pixels"] == before
     assert ui.pixel_grid_svg(recolored) != ui.pixel_grid_svg(grid)
+
+
+def test_pixel_editor_resets_the_selected_slot():
+    import json
+    import shutil
+    import subprocess
+
+    import pytest
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node is needed to exercise the pixel editor JS")
+    scenario = r'''
+    const elements = new Map();
+    const option = function (_, value) { this.value = String(value); };
+    const $ = id => {
+      if (!elements.has(id)) elements.set(id, {
+        value: "", events: {},
+        replaceChildren(...opts) { this.value = opts[0]?.value ?? ""; },
+        addEventListener(event, fn) { this.events[event] = fn; },
+        getContext() { return {createImageData: () => ({data: new Uint8Array(4)}), putImageData() {}}; },
+      });
+      return elements.get(id);
+    };
+    const bind = new Function("Option", source + "\nreturn bindPixelEditor;")(option);
+    const before = ["#00000000", "#112233ff", "#44556680"];
+    const editor = bind({
+      root: {querySelector: $},
+      catalog: {masks: ["cloud"], effects: ["normal"], sizes: [32], palettes: {test: before},
+                labels: {test: "Test"}, grids: {"cloud/normal/32": ["2"]}},
+      gridTools: {canonical: value => JSON.parse(JSON.stringify(value)), rgba: () => []},
+      status(text, error) { if (error) throw Error(text); },
+    });
+    $("#ink").value = "2";
+    $("#ink").events.change();
+    $("#ink-color").value = "#aabbcc";
+    $("#ink-color").events.input();
+    const painted = {index: String($("#ink").value), grid: editor.grid};
+    await $("#reset-ink-color").events.click();
+    return {painted, selected: String($("#ink").value), colors: editor.grid.colors};
+    '''
+    source = ui.js_source("pixel-editor.js").replace("export function bindPixelEditor", "function bindPixelEditor")
+    process = subprocess.run(
+        [node, "--input-type=module"],
+        input="const source = " + json.dumps(source)
+              + ";\nconsole.log(JSON.stringify(await (async () => {" + scenario + "})()));",
+        capture_output=True, text=True, check=True, timeout=10,
+    )
+    result = json.loads(process.stdout)
+    assert result["painted"]["index"] == result["selected"] == "2"
+    assert result["painted"]["grid"]["colors"] == ["#00000000", "#112233ff", "#aabbcc80"]
+    assert result["painted"]["grid"]["pixels"] == [[2]]
+    assert result["colors"] == ["#00000000", "#112233ff", "#44556680"]
