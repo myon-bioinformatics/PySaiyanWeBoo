@@ -10,7 +10,12 @@ import tempfile
 import unittest
 from unittest import mock
 
-from pswlib.sensory_face import SENSES, default_sense_waveforms, render_sensory_face_page
+from pswlib.sensory_face import (
+    FACE_APPEARANCE_PARTS,
+    SENSES,
+    default_sense_waveforms,
+    render_sensory_face_page,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -32,8 +37,16 @@ class SensoryFaceTests(unittest.TestCase):
         html = render_sensory_face_page(waveforms=waves, **self.options)
         for sense in SENSES:
             self.assertIn(f'data-sense-btn="{sense["id"]}"', html)
-        for key in ("sensory-face", "pupil-left", "pupil-right", "sense-ripple-outer", "wave-chart"):
+        for key in ("sensory-face", "pupil-left", "pupil-right", "sense-ripple-outer", "wave-chart",
+                    "face-part", "face-part-color", "reset-face-part", "reset-face-appearance"):
             self.assertIn(f'id="{key}"', html)
+        for part in FACE_APPEARANCE_PARTS:
+            self.assertIn(f'value="{part["id"]}"', html)
+        self.assertIn('fill="#fde68a"', html)
+        self.assertIn('fill="#f87171"', html)
+        for part in FACE_APPEARANCE_PARTS:
+            for node in part["nodes"]:
+                self.assertIn(f'id="{node}"', html)
         self.assertIn('type="module"', html)
         self.assertIn("./plotly.min.mjs", html)
         for removed in ("computeMetrics(", "drawWave(", "wave-canvas", "getContext('2d')"):

@@ -22,3 +22,23 @@ def test_workbench_pixel_editor_uses_shared_grid_projection():
     assert "const bytes = C.rgba(g, scale, true);" in script
     assert "const C = WorkbenchPixelGrid;" in script
     assert "const C = IronmateTools;" not in script
+
+
+def test_pixel_editor_slot_colors_preserve_indices():
+    script = ui.workbench_static_assets()["studio.js"].decode()
+    slides = ui.workbench_slides_html(ui.workbench_parts())
+    for control in ("ink-color", "reset-ink-color", "reset-all-colors"):
+        assert f'id="{control}"' in slides
+    assert "baselineColors" in script and "mergeInkColor" in script
+    colors = [f"#{'%02x' % i}{'%02x' % i}{'%02x' % i}ff" for i in range(7)]
+    grid = {
+        "schema": ui.PIXEL_GRID_SCHEMA,
+        "width": 2,
+        "height": 2,
+        "colors": colors,
+        "pixels": [[0, 1], [2, 3]],
+    }
+    before = ui.pixel_grid_validate(grid)["pixels"]
+    recolored = {**grid, "colors": [f"#ff00{'ff' if i == 3 else '00'}ff" for i in range(7)]}
+    assert ui.pixel_grid_validate(recolored)["pixels"] == before
+    assert ui.pixel_grid_svg(recolored) != ui.pixel_grid_svg(grid)

@@ -48,7 +48,12 @@ return {canonical:pixelGridValidate,resize:pixelGridResize,svg:pixelGridSvg,rgba
 
 function bindPixelEditor({ root, catalog, gridTools: C, save, pngPayload, status }) {
   const $ = id => root.querySelector("#" + id);
-  let grid, previous = null;
+  let grid, previous = null, baselineColors = null;
+  const snapshotBaseline = colors => {
+    baselineColors = colors.map(c => c);
+  };
+  const inkColorInputValue = hex8 => hex8.slice(0, 7);
+  const mergeInkColor = (hex6, existing) => `${hex6}${(existing.length === 9 ? existing.slice(7) : "ff")}`;
   const action = (id, fn) => $(id).addEventListener("click", () =>
     Promise.resolve().then(fn).catch(error => status(error.message, true))
   );
@@ -113,10 +118,12 @@ function bindPixelEditor({ root, catalog, gridTools: C, save, pngPayload, status
       grid.colors.map((c, i) => [i, `${i} / ${c}`]),
     );
     $("ink").value = Math.min(1, grid.colors.length - 1);
+    if ($("ink-color")) $("ink-color").value = inkColorInputValue(grid.colors[Number($("ink").value)]);
     $("base64-output").value = "";
   }
-  function update(value) {
+  function update(value, { baseline = false } = {}) {
     const next = C.canonical(value);
+    if (baseline || baselineColors === null) snapshotBaseline(next.colors);
     previous = grid;
     grid = next;
     draw();
@@ -137,7 +144,7 @@ function bindPixelEditor({ root, catalog, gridTools: C, save, pngPayload, status
       colors: catalog.palettes[palette],
       pixels: rows.map((r) => Array.from(r, Number)),
       resampling: "procedural_mask",
-    });
+    }, { baseline: true });
     status(
       "Python版のプリセットから生成しました。クリックで色番号を編集できます。",
     );
@@ -194,6 +201,19 @@ function bindPixelEditor({ root, catalog, gridTools: C, save, pngPayload, status
     });
     status("色番号を保持して配色を変更しました。");
   });
+  action("reset-ink-color", () => {
+    if (!baselineColors) return;
+    const i = Number($("ink").value);
+    const colors = grid.colors.slice();
+    colors[i] = baselineColors[i];
+    update({ ...grid, colors });
+    status("選択した色番号を元の色に戻しました。");
+  });
+  action("reset-all-colors", () => {
+    if (!baselineColors) return;
+    update({ ...grid, colors: baselineColors.map(c => c) });
+    status("色表を開いたとき／生成時の色に戻しました。");
+  });
   action("undo-grid", () => {
     if (previous) {
       [grid, previous] = [previous, grid];
@@ -236,12 +256,24 @@ function bindPixelEditor({ root, catalog, gridTools: C, save, pngPayload, status
     $("ink").value = ink;
     status("セルを編集しました。");
   });
+  $("ink").addEventListener("change", () => {
+    if ($("ink-color")) $("ink-color").value = inkColorInputValue(grid.colors[Number($("ink").value)]);
+  });
+  if ($("ink-color")) {
+    $("ink-color").addEventListener("input", () => {
+      const i = Number($("ink").value);
+      const colors = grid.colors.slice();
+      colors[i] = mergeInkColor($("ink-color").value, grid.colors[i]);
+      update({ ...grid, colors, resampling: grid.resampling || "edited" });
+      status("色番号の色を変更しました（ピクセル番号はそのまま）。");
+    });
+  }
   $("grid-file").addEventListener("change", async (e) => {
     try {
       const file = e.target.files[0];
       if (!file) return;
       if (file.size > 4 * 1024 * 1024) throw Error("JSONは4MiB以下です。");
-      update(JSON.parse(await file.text()));
+      update(JSON.parse(await file.text()), { baseline: true });
       status("グリッドJSONを読み込みました。");
     } catch (err) {
       status(err.message, true);

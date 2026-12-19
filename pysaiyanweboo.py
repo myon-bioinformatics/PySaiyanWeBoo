@@ -27218,7 +27218,12 @@ export function pngChunk(type,body){
 
 _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gridTools: C, save, pngPayload, status }) {
   const $ = id => root.querySelector("#" + id);
-  let grid, previous = null;
+  let grid, previous = null, baselineColors = null;
+  const snapshotBaseline = colors => {
+    baselineColors = colors.map(c => c);
+  };
+  const inkColorInputValue = hex8 => hex8.slice(0, 7);
+  const mergeInkColor = (hex6, existing) => `${hex6}${(existing.length === 9 ? existing.slice(7) : "ff")}`;
   const action = (id, fn) => $(id).addEventListener("click", () =>
     Promise.resolve().then(fn).catch(error => status(error.message, true))
   );
@@ -27283,10 +27288,12 @@ _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gr
       grid.colors.map((c, i) => [i, `${i} / ${c}`]),
     );
     $("ink").value = Math.min(1, grid.colors.length - 1);
+    if ($("ink-color")) $("ink-color").value = inkColorInputValue(grid.colors[Number($("ink").value)]);
     $("base64-output").value = "";
   }
-  function update(value) {
+  function update(value, { baseline = false } = {}) {
     const next = C.canonical(value);
+    if (baseline || baselineColors === null) snapshotBaseline(next.colors);
     previous = grid;
     grid = next;
     draw();
@@ -27307,7 +27314,7 @@ _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gr
       colors: catalog.palettes[palette],
       pixels: rows.map((r) => Array.from(r, Number)),
       resampling: "procedural_mask",
-    });
+    }, { baseline: true });
     status(
       "Python版のプリセットから生成しました。クリックで色番号を編集できます。",
     );
@@ -27364,6 +27371,19 @@ _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gr
     });
     status("色番号を保持して配色を変更しました。");
   });
+  action("reset-ink-color", () => {
+    if (!baselineColors) return;
+    const i = Number($("ink").value);
+    const colors = grid.colors.slice();
+    colors[i] = baselineColors[i];
+    update({ ...grid, colors });
+    status("選択した色番号を元の色に戻しました。");
+  });
+  action("reset-all-colors", () => {
+    if (!baselineColors) return;
+    update({ ...grid, colors: baselineColors.map(c => c) });
+    status("色表を開いたとき／生成時の色に戻しました。");
+  });
   action("undo-grid", () => {
     if (previous) {
       [grid, previous] = [previous, grid];
@@ -27406,12 +27426,24 @@ _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gr
     $("ink").value = ink;
     status("セルを編集しました。");
   });
+  $("ink").addEventListener("change", () => {
+    if ($("ink-color")) $("ink-color").value = inkColorInputValue(grid.colors[Number($("ink").value)]);
+  });
+  if ($("ink-color")) {
+    $("ink-color").addEventListener("input", () => {
+      const i = Number($("ink").value);
+      const colors = grid.colors.slice();
+      colors[i] = mergeInkColor($("ink-color").value, grid.colors[i]);
+      update({ ...grid, colors, resampling: grid.resampling || "edited" });
+      status("色番号の色を変更しました（ピクセル番号はそのまま）。");
+    });
+  }
   $("grid-file").addEventListener("change", async (e) => {
     try {
       const file = e.target.files[0];
       if (!file) return;
       if (file.size > 4 * 1024 * 1024) throw Error("JSONは4MiB以下です。");
-      update(JSON.parse(await file.text()));
+      update(JSON.parse(await file.text()), { baseline: true });
       status("グリッドJSONを読み込みました。");
     } catch (err) {
       status(err.message, true);
@@ -30574,12 +30606,21 @@ def workbench_slides_html(parts) -> str:
             </div>
             <button id="resize">最近傍でサイズ変更</button>
             <p class="hint">
-              縮小では細部が失われます。配色変更は5役割のグリッドのみ。
+              縮小では細部が失われます。配色IDの一括置換は5役割のグリッドのみ。
             </p>
             <button id="recolor">選択した配色IDを適用</button>
             <div class="pair">
               <label>描く色番号<select id="ink"></select></label
               ><label
+                >色番号の色<input type="color" id="ink-color" value="#000000"
+              /></label>
+            </div>
+            <div class="pair">
+              <button id="reset-ink-color">色番号をリセット</button
+              ><button id="reset-all-colors">色表をリセット</button>
+            </div>
+            <div class="pair">
+              <label
                 >出力倍率<select id="scale">
                   <option>1</option>
                   <option>2</option>
