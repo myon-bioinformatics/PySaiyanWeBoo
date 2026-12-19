@@ -748,6 +748,7 @@ def test_core_prints_and_respects_reduced_motion_and_auto_scheme():
     assert ".ui-print-only{display:none}" in base and "@media(prefers-reduced-motion:reduce)" in base
     tokens = pysaiyanweboo.css_source("tokens.css")
     assert 'body[data-ui-theme="auto"]{color-scheme:dark light}' in tokens
+    assert tokens.index("@layer theme{") < tokens.index('body[data-ui-theme="green"]')  # layered, not unlayered (#687)
     light = tokens.split('@media(prefers-color-scheme:light){body[data-ui-theme="auto"]{', 1)[1].split("}", 1)[0]
     assert "--ui-bg:#ffffff" in light and "--ui-accent:#0969da" in light  # the github-like palette, not a copy
     assert "/* css/tokens.css */" in pysaiyanweboo.core_css("auto") and "themes/" not in pysaiyanweboo.core_css("auto")
