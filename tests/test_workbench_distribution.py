@@ -15,6 +15,18 @@ def test_workbench_pages_load_model_before_controls_and_escape_data():
         assert b'\\u003c/script>' in page
 
 
+def test_workbench_layer_appearance_uses_the_closed_shared_panel():
+    parts = ui.workbench_parts()
+    details = parts["layer-appearance"]
+    assert details.startswith('<details data-studio-inspector="slides-layer"><summary>⋯ レイヤーの表示設定</summary>')
+    assert details in ui.workbench_slides_html(parts)
+    assert all(f'<option value="{name}">{label}</option>' in details for name, label in ui.ELEMENT_FONT_OPTIONS)
+    assert 'id="slides-layer-appearance-bold"' in details
+    assert 'id="slides-layer-appearance-italic"' in details
+    assert 'id="slides-layer-element"' not in details  # follows the existing selected layer
+    assert 'slides-layer-appearance-font' not in parts['slides-toolbar']
+
+
 def test_workbench_pixel_editor_uses_shared_grid_projection():
     script = ui.workbench_static_assets()["studio.js"].decode()
     assert script.count("function pixelGridRGBA(") == 1
@@ -143,12 +155,14 @@ def test_studio_layer_reset_is_local_and_preserves_no_fill():
     hooks.apply(caption(), {color: "#aabbcc"});
     hooks.resetOne(caption());
     const text = {id:"text", kind:"text", fill:"#334455", fontSize:24, font:"mono", h:48};
+    hooks.apply(text, {font:"Yu Mincho", bold:true, italic:true});
+    const mincho = hooks.read(text);
     hooks.apply(text, {font:"Meiryo"});
     hooks.resetOne(text);
     hooks.apply(text, {color:"#aabbcc"});
     hooks.resetOne(text);
     return {first: first.layers[0].fill, secondReset, untouchedOutline, outline,
-            replacement: caption().fill, text, fitCalls};
+            replacement: caption().fill, text, fitCalls, mincho};
     '''
     source = setup + studio_layer_appearance_hooks_js(scope="slides-layer") + scenario
     result = subprocess.run(
@@ -165,4 +179,5 @@ def test_studio_layer_reset_is_local_and_preserves_no_fill():
     assert actual["replacement"] == "#778899"
     assert actual["text"] == {"id": "text", "kind": "text", "fill": "#334455",
                               "fontSize": 24, "font": "mono", "h": 48}
-    assert actual["fitCalls"] == 2  # only change/reset typography; color does not reflow text
+    assert actual["mincho"] == {"color": "#334455", "font": "Yu Mincho", "size": 24, "bold": True, "italic": True}
+    assert actual["fitCalls"] == 3  # only change/reset typography; color does not reflow text

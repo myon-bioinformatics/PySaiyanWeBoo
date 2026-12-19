@@ -20870,6 +20870,12 @@ STUDIO_WORKSPACE_SCHEMA = "ironmate-studio-workspace/1"
 STUDIO_WORKSPACE_MAX_BYTES = 32 * 1024 * 1024
 STUDIO_PALETTE = ("#440154", "#3B528B", "#21918C", "#5EC962", "#FDE725")
 STUDIO_KINDS = ("rect", "ellipse", "triangle", "text", "image", "heatmap", "arrow", "clock")
+_STUDIO_NAMED_FONTS = {
+    "Yu Gothic": ("游ゴシック", "'Yu Gothic', 'Hiragino Sans', Meiryo, sans-serif"),
+    "Yu Mincho": ("游明朝", "'Yu Mincho', 'Hiragino Mincho ProN', 'Noto Serif CJK JP', serif"),
+}
+ELEMENT_FONT_OPTIONS = (("Meiryo", "メイリオ"), *((family, label) for family, (label, _) in _STUDIO_NAMED_FONTS.items()),
+                        ("monospace", "等幅"))
 _STU_UNDEFINED = object()
 _STU_COLOR = re.compile(r"#[0-9a-f]{6}|none", re.I)
 _STU_PNG_URI = re.compile(r"data:image/png;base64,[A-Za-z0-9+/]+={0,2}")
@@ -21196,7 +21202,7 @@ def studio_validate(scene: Any) -> dict[str, Any]:
         if kind == "text":
             _stu_need(not _stu_defined(layer, "wrap") or type(layer["wrap"]) is bool, "折り返しの指定が不正です")
             _stu_need(not _stu_defined(layer, "bold") or type(layer["bold"]) is bool, "太字の指定が不正です")
-            _stu_need(not _stu_defined(layer, "font") or layer["font"] in ("sans", "mono"), "フォント設定が不正です")
+            _stu_need(not _stu_defined(layer, "font") or layer["font"] in ("sans", "mono", *_STUDIO_NAMED_FONTS), "フォント設定が不正です")
             _stu_need(isinstance(layer.get("text"), str) and _stu_len(layer["text"]) <= 2000 and _stu_num(layer.get("fontSize"), 4, 512) and _stu_color(layer.get("fill")), "テキストが不正です")
         elif kind == "image":
             src = layer.get("src")
@@ -21494,6 +21500,9 @@ def studio_graphemes(text: str) -> list[str]:
 def studio_text_font(layer: dict[str, Any]) -> str:
     if layer.get("font") == "mono":
         return ("'MS Gothic', " if layer.get("wrap") else "") + "ui-monospace, 'Noto Sans Mono', monospace"
+    name = layer.get("font")
+    if name in _STUDIO_NAMED_FONTS:
+        return _STUDIO_NAMED_FONTS[name][1]
     return "Meiryo, 'Noto Sans', sans-serif, 'Noto Color Emoji'"
 
 
@@ -23733,7 +23742,7 @@ def imagestudio_html() -> str:
             '<h3 data-is="selection">Select a layer</h3><div class="ui-is-grid">'
             + number("x", "X") + number("y", "Y") + number("w", "Width", min="1") + number("h", "Height", min="1")
             + number("rotation", "Rotation", min="-360", max="360") + number("opacity", "Opacity", min="0", max="1", step="0.05") + number("fontsize", "Font size", min="4", max="512") + '</div>'
-            '<div class="ui-is-bar"><label>Font <select class="ui-input" data-is="fontfamily" disabled><option value="sans">Standard</option><option value="mono">Monospace (ASCII art)</option></select></label>'
+            '<div class="ui-is-bar"><label>Font <select class="ui-input" data-is="fontfamily" disabled><option value="sans">Meiryo</option><option value="Yu Gothic">Yu Gothic</option><option value="Yu Mincho">Yu Mincho</option><option value="mono">Monospace (ASCII art)</option></select></label>'
             '<label><input type="checkbox" data-is="mono" disabled> Draw text and images in one colour</label>'
             '<label>Arrow head <select class="ui-input" data-is="arrowstyle" disabled><option value="beginner">🔰 in black</option><option value="triangle">Triangle</option></select></label>'
             '<label>Head place <select class="ui-input" data-is="arrowplacement" disabled><option value="tip">Tip</option><option value="middle">Middle</option></select></label>'
@@ -27200,6 +27209,7 @@ def _studio_js_constants() -> str:
     """The constants ``imagestudio.js`` shares with the Python above, written from them so the two cannot drift."""
     return (f"export const SCHEMA={json.dumps(STUDIO_SCHEMA)},WORKSPACE_SCHEMA={json.dumps(STUDIO_WORKSPACE_SCHEMA)},WORKSPACE_MAX_BYTES={STUDIO_WORKSPACE_MAX_BYTES},PALETTE={json.dumps(list(STUDIO_PALETTE))};\n"
             f"export const FILL={json.dumps(STUDIO_FILL)},STROKE={json.dumps(STUDIO_STROKE)},BACKGROUND={json.dumps(STUDIO_BACKGROUND)};\n"
+            f"const NAMED_FONTS={json.dumps({name: css for name, (_, css) in _STUDIO_NAMED_FONTS.items()})};\n"
             f"const WSPACE={json.dumps(_STU_WSPACE)},MIDLETTER={json.dumps(_STU_MIDLETTER)},MIDNUM={json.dumps(_STU_MIDNUM)},MIDNUMLET={json.dumps(_STU_MIDNUMLET)},NEWLINE={json.dumps(_STU_NEWLINE)};\n"
             f"const KATAKANA={json.dumps(_STU_KATAKANA)},HAN_HIRAGANA={json.dumps(_STU_HAN_HIRAGANA)},PICTOGRAPHIC={json.dumps(_STU_PICTOGRAPHIC)};\n"
             f"const WORD_OVERRIDES={json.dumps(_STU_WORD_OVERRIDES)},GRAPHEME_OVERRIDES={json.dumps(_STU_GRAPHEME_OVERRIDES)};\n")
@@ -27764,7 +27774,7 @@ _JS["slide-deck.js"] = '/* PSWB slide-deck: several scenes of the image studio a
           name = l.name || l.id;
         if (l.kind === "text" && !l.mono) {
           const size = Math.round((l.fontSize * unit) / 127),
-            font = l.font === "mono" ? "MS Gothic" : "Meiryo";
+            font = l.font === "mono" ? "MS Gothic" : !l.font || l.font === "sans" ? "Meiryo" : xml(l.font);
           if (size < 100 || size > 400000)
             throw Error(
               "PPTXの文字サイズが1〜4000ptの範囲を超えています。キャンバスまたは文字サイズを調整してください。",
@@ -27976,7 +27986,7 @@ export function validate(scene){
   if(l.kind==="text"){
    if(l.wrap!==undefined&&typeof l.wrap!=="boolean")fail("折り返しの指定が不正です");
    if(l.bold!==undefined&&typeof l.bold!=="boolean")fail("太字の指定が不正です");
-   if(l.font!==undefined&&!["sans","mono"].includes(l.font))fail("フォント設定が不正です");
+   if(l.font!==undefined&&!["sans","mono",...Object.keys(NAMED_FONTS)].includes(l.font))fail("フォント設定が不正です");
    if(typeof l.text!=="string"||l.text.length>2000||!num(l.fontSize,4,512)||!color(l.fill))fail("テキストが不正です")}
   else if(l.kind==="image"){
    if(typeof l.src!=="string"||l.src.length>12000000||!/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(l.src))fail("画像は埋め込みPNGが必要です");
@@ -28011,7 +28021,7 @@ export function pngPayload(bytes){
  if(a.length<8||a.length>32*1024*1024||signature.some((v,i)=>a[i]!==v))fail("32MiB以下のPNGが必要です");
  let binary="";for(let i=0;i<a.length;i+=8192)binary+=String.fromCharCode(...a.subarray(i,i+8192));
  const base64=btoa(binary);return{base64,dataUri:"data:image/png;base64,"+base64,mimeType:"image/png",bytes:a.length}}
-export const textFont=l=>l.font==="mono"?`${l.wrap?"'MS Gothic', ":""}ui-monospace, 'Noto Sans Mono', monospace`:"Meiryo, 'Noto Sans', sans-serif, 'Noto Color Emoji'";
+export const textFont=l=>l.font==="mono"?`${l.wrap?"'MS Gothic', ":""}ui-monospace, 'Noto Sans Mono', monospace`:(Object.hasOwn(NAMED_FONTS,l.font)?NAMED_FONTS[l.font]:"Meiryo, 'Noto Sans', sans-serif, 'Noto Color Emoji'");
 // Text width: the installed font's own metrics once the page asks for them (useCanvasMetrics), otherwise the fixed estimate Python uses (0.65 em printable ASCII, 1 em the rest).
 let canvasContext=null;
 export function useCanvasMetrics(on){canvasContext=on?document.createElement("canvas").getContext("2d"):null;return canvasContext!==null}
@@ -30495,6 +30505,8 @@ _WORKBENCH_CSS = """#pixel-editor .workspace{display:block;padding:0}
 #slides-inspector:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
 #slides-inspector label:not([hidden]){display:flex;align-items:center;gap:6px}
 #slides-inspector input:not([type=checkbox]),#slides-inspector select{min-width:0;width:100%;font-size:16px}
+[data-studio-inspector="slides-layer"] select,[data-studio-inspector="slides-layer"] input[type=number]{font-size:16px;max-width:100%}
+[data-studio-inspector="slides-layer"] input[type=number]{width:5em}
 #slides-grid:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:6px;flex:0 0 auto;width:100%}
 #slides-grid>div{min-width:0}
 #slides-grid .ui-stage,#slides-grid button{width:100%;max-width:100%;margin:0;position:relative;top:auto}
@@ -30518,7 +30530,6 @@ def workbench_rows() -> dict:
 
 
 def workbench_toolbar() -> tuple[list, dict[str, str], dict[str, str]]:
-    from pswlib.element_appearance import element_appearance_controls_html
     """🧰 The editor's toolbar as PySaiyanWeBoo's ``toolbar_html`` data, ``(groups, inside, after)``, from one table: an act has one
     face, one word (💻 To textual) and one tip, so a face never means two things (⬆️ ⬇️ one step, ⏫ ⏬ all the way; ⧉ a copy of the
     selected, 📑 of the page). The rows: make / ↩️ / change / order / pages / file / detail, at most 6 a row (390 px: 6 × 48 + 5 × 8 =
@@ -30543,8 +30554,8 @@ def workbench_toolbar() -> tuple[list, dict[str, str], dict[str, str]]:
         "redo": ("↪️", "やり直す", "やり直す"),
         "redo-2": ("⏩", "2つやり直す", "2つやり直す"),
         "edit": ("✏️", "編集", "選んだ文字・時計を編集（選んだものをもう一度タップしても編集。時計は 14:30 のように）"),
-        "look": ("🎨", "見た目", "選んだものの見た目（塗り・線の色・不透明度・太字・等幅）", "🎨 🖌 🌗 🅱️ 🔠", "fill stroke fade bold font",
-                 "塗りを次の色へ|線を次の色へ|不透明度（1 → ¾ → ½ → ¼）|太字|等幅 ⇄ ふつう"),
+        "look": ("🎨", "線・透明度", "選んだものの線の色と不透明度（書体と塗りは下の表示設定）", "🖌 🌗", "stroke fade",
+                 "線を次の色へ|不透明度（1 → ¾ → ½ → ¼）"),
         "turn": ("↻", "回転", "選んだものを回す", "↻ ↺ ⏹", "cw ccw upright", "右へ 15°|左へ 15°|まっすぐに戻す"),
         "duplicate": ("⧉", "複製", "選んだものを複製"),
         "forward": ("⬆️", "前へ", "選んだものをひとつ手前へ"),
@@ -30602,13 +30613,11 @@ def workbench_toolbar() -> tuple[list, dict[str, str], dict[str, str]]:
         for key, label, lo, hi, step, kinds in numbers)
         + '<label>📄 背景<input type="color" data-property="background" data-kinds="page"></label>'
         + '<label><input type="checkbox" data-property="transparent" data-kinds="page">透明</label>'
-        + '<label><input type="checkbox" data-property="italic" data-kinds="text">斜体</label>'
-        + '<label><input type="checkbox" data-property="mono" data-kinds="text image">単色（🎨 の色）</label>'
+        + '<label><input type="checkbox" data-property="mono" data-kinds="text image">単色（塗りの色）</label>'
         + '<label><input type="checkbox" data-property="labels" data-kinds="heatmap">値を表示</label>'
         + "".join(f'<label>{escape(label)}<select data-property="{key}" data-kinds="{kinds}">'
                   + "".join(f'<option value="{value}">{escape(word)}</option>' for value, word in options) + '</select></label>'
                   for key, label, kinds, options in choices)
-        + element_appearance_controls_html(scope="slides-layer", linked_selection=True, object_label="レイヤー")
         + '</fieldset>')
     after = {"order": '<div id="slides-layers" class="ui-toolbar-row ui-current-items" role="group" aria-label="レイヤー（奥から手前）" hidden></div>',
              "pages": '<div id="slides-pages" class="ui-toolbar-row ui-current-items" role="group" aria-label="ページの一覧" hidden></div>',
@@ -30748,6 +30757,7 @@ def workbench_slides_html(parts) -> str:
             f'{parts["pager"]}'
             '<p id="slides-status" class="slides-status" role="status"></p>'
             f'<div class="slides-tools">{parts.get("slides-toolbar", "")}</div>\n'
+            f'{parts["layer-appearance"]}\n'
             '<dialog id="slides-paste" aria-label="クリップボードから貼り付け"><form id="slides-paste-form">'
             '<label>Format LabのMarkdown、または画像のBase64を貼り付け<textarea id="slides-paste-text" rows="4"></textarea></label>'
             '<button type="submit" value="apply">読み込む</button><button type="submit" value="cancel">キャンセル</button>'
@@ -30760,6 +30770,8 @@ _WORKBENCH_COMPONENTS = ("stage", "pager", "labels-switch", "toolbar")
 
 
 def workbench_parts():
+    from pswlib.element_appearance import element_appearance_controls_html, studio_inspector_html
+
     groups, inside, after = workbench_toolbar()
     inside["file"] = inside.get("file", "") + labels_switch_html(id="labels-switch")
     return {
@@ -30768,6 +30780,13 @@ def workbench_parts():
                            "next": "次のページ", "last": "最後のページ", "page": "ページ"}, keys=True, id="slides-pager"),
         "slides-toolbar": toolbar_html(groups, label="道具", id="slides-toolbar", candidates_id="slides-candidates",
                                      inside=inside, after=after),
+        "layer-appearance": studio_inspector_html(
+            scope="slides-layer", label="レイヤーの表示設定",
+            appearance_html=element_appearance_controls_html(
+                scope="slides-layer", linked_selection=True, object_label="レイヤー",
+                font_options=ELEMENT_FONT_OPTIONS, text_bits=True, min_size=4,
+            ),
+        ),
         "slides-rows": chrome_rows_script(workbench_rows()),
     }
 
@@ -31459,21 +31478,14 @@ const acts = {
       fill: "#FFFFFF", stroke: "#183C42", strokeWidth: 4 })));
   },
   edit: () => startEdit(),
-  fill: () => restyle((l) => {
-    l.fill = nextColor(l.fill);
-    if (l.kind === "arrow") l.stroke = l.fill;
-  }),
   stroke: () => restyle((l) => {
     if (!("stroke" in l)) return;
     l.stroke = nextColor(l.stroke);
-    if (l.kind === "arrow") l.fill = l.stroke;
   }),
   fade: () => restyle((l) => {
     const steps = [1, 0.75, 0.5, 0.25];
     l.opacity = steps[(steps.indexOf(steps.reduce((a, b) => (Math.abs(b - l.opacity) < Math.abs(a - l.opacity) ? b : a))) + 1) % steps.length];
   }),
-  bold: () => restyle((l) => l.kind === "text" && ((l.bold = !l.bold), fit(l))),
-  font: () => restyle((l) => l.kind === "text" && ((l.font = l.font === "mono" ? "sans" : "mono"), fit(l))),
   cw: () => restyle((l) => (l.rotation = (l.rotation + 15) % 360)),
   ccw: () => restyle((l) => (l.rotation = (l.rotation - 15) % 360)),
   upright: () => restyle((l) => (l.rotation = 0)),

@@ -1018,21 +1018,14 @@ const acts = {
       fill: "#FFFFFF", stroke: "#183C42", strokeWidth: 4 })));
   },
   edit: () => startEdit(),
-  fill: () => restyle((l) => {
-    l.fill = nextColor(l.fill);
-    if (l.kind === "arrow") l.stroke = l.fill;
-  }),
   stroke: () => restyle((l) => {
     if (!("stroke" in l)) return;
     l.stroke = nextColor(l.stroke);
-    if (l.kind === "arrow") l.fill = l.stroke;
   }),
   fade: () => restyle((l) => {
     const steps = [1, 0.75, 0.5, 0.25];
     l.opacity = steps[(steps.indexOf(steps.reduce((a, b) => (Math.abs(b - l.opacity) < Math.abs(a - l.opacity) ? b : a))) + 1) % steps.length];
   }),
-  bold: () => restyle((l) => l.kind === "text" && ((l.bold = !l.bold), fit(l))),
-  font: () => restyle((l) => l.kind === "text" && ((l.font = l.font === "mono" ? "sans" : "mono"), fit(l))),
   cw: () => restyle((l) => (l.rotation = (l.rotation + 15) % 360)),
   ccw: () => restyle((l) => (l.rotation = (l.rotation - 15) % 360)),
   upright: () => restyle((l) => (l.rotation = 0)),
@@ -1257,6 +1250,7 @@ function bindObjectElementAppearance(scope, hooks) {
   const sizeEl = document.getElementById(`${scope}-appearance-size`);
   const fontRow = fontEl?.closest("[data-appearance-font-row]");
   const sizeRow = sizeEl?.closest("[data-appearance-size-row]");
+  const textBits = ["bold", "italic"].map(key => [key, document.getElementById(`${scope}-appearance-${key}`)]);
   const defaults = hooks.defaults || { color: "#000000", font: "Meiryo", size: 16 };
   const merge = (base, patch) => ({ ...defaults, ...base, ...patch });
   const selectedId = () => (hooks.selectedId ? hooks.selectedId() : elementSel?.value);
@@ -1274,6 +1268,11 @@ function bindObjectElementAppearance(scope, hooks) {
     if (sizeRow) sizeRow.hidden = !hooks.showSize(el);
     if (fontEl && hooks.showFont(el)) fontEl.value = app.font;
     if (sizeEl && hooks.showSize(el)) sizeEl.value = app.size;
+    for (const [key, control] of textBits) {
+      if (!control) continue;
+      control.closest("[data-appearance-text-row]").hidden = !hooks.showFont(el);
+      control.checked = Boolean(app[key]);
+    }
   };
   const applyPatch = patch => {
     const el = target();
@@ -1295,6 +1294,9 @@ function bindObjectElementAppearance(scope, hooks) {
   colorEl.addEventListener(hooks.colorCommit ? "change" : "input", () => applyPatch({ color: colorEl.value }));
   fontEl?.addEventListener("change", () => applyPatch({ font: fontEl.value }));
   sizeEl?.addEventListener("change", () => applyPatch({ size: Number(sizeEl.value) }));
+  for (const [key, control] of textBits) {
+    control?.addEventListener("change", () => applyPatch({ [key]: control.checked }));
+  }
   document.getElementById(`${scope}-reset-appearance`)?.addEventListener("click", resetOne);
   document.getElementById(`${scope}-reset-appearances`)?.addEventListener("click", resetAll);
   hooks.onSync = sync;
@@ -1310,8 +1312,10 @@ function readStudioLayerAppearance(layer) {
   const app = { ...appearanceDefaults };
   if (layer.fill?.startsWith?.("#")) app.color = layer.fill.slice(0, 7).toLowerCase();
   if (layer.kind === "text") {
-    app.font = layer.font === "mono" ? "mono" : "Meiryo";
+    app.font = layer.font === "mono" ? "monospace" : layer.font === "sans" || !layer.font ? "Meiryo" : layer.font;
     app.size = layer.fontSize;
+    app.bold = layer.bold;
+    app.italic = layer.italic;
   }
   return app;
 }
@@ -1327,9 +1331,12 @@ function applyStudioLayerAppearance(layer, patch) {
   };
   if (Object.hasOwn(patch, "color")) set("fill", patch.color.toUpperCase());
   if (layer.kind === "text") {
-    const font = Object.hasOwn(patch, "font") && set("font", patch.font === "mono" ? "mono" : "sans");
+    const font = Object.hasOwn(patch, "font") && set("font", ["mono", "monospace"].includes(patch.font) ? "mono" :
+      patch.font === "Meiryo" ? "sans" : patch.font);
     const size = Object.hasOwn(patch, "size") && set("fontSize", patch.size);
-    if (font || size) fit(layer);
+    const bold = Object.hasOwn(patch, "bold") && set("bold", patch.bold);
+    const italic = Object.hasOwn(patch, "italic") && set("italic", patch.italic);
+    if (font || size || bold || italic) fit(layer);
   }
 }
 function resetStudioLayerAppearance(layer) {
@@ -1340,7 +1347,7 @@ function resetStudioLayerAppearance(layer) {
     if (layer[key] === value && Object.hasOwn(layer, key) === has) continue;
     if (has) layer[key] = value;
     else delete layer[key];
-    reflow ||= key === "font" || key === "fontSize";
+    reflow ||= ["font", "fontSize", "bold", "italic"].includes(key);
   }
   if (reflow) fit(layer);
 }

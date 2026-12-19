@@ -69,6 +69,15 @@ class ElementAppearanceTests(unittest.TestCase):
         self.assertEqual(mutable["font"], "mono")
         self.assertEqual(mutable["fontSize"], 18)
 
+    def test_named_studio_layer_fonts_round_trip(self):
+        for font in ("Yu Gothic", "Yu Mincho"):
+            with self.subTest(font=font):
+                layer = {"kind": "text", "fill": "#336699", "fontSize": 40, "font": font}
+                appearance = appearance_from_studio_layer(layer)
+                self.assertEqual(appearance["font"], font)
+                apply_appearance_to_studio_layer(layer, appearance)
+                self.assertEqual(layer["font"], font)
+
     def test_workbench_hooks_reference_shared_binder(self):
         hooks = studio_layer_appearance_hooks_js(scope="slides-layer")
         self.assertIn("bindObjectElementAppearance", hooks)

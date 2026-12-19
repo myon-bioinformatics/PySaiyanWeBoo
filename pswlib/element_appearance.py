@@ -123,7 +123,7 @@ def appearance_from_studio_layer(layer: Mapping[str, Any]) -> dict[str, Any]:
         patch["color"] = fill[:7].lower()
     if layer.get("kind") == "text":
         studio_font = layer.get("font", "sans")
-        patch["font"] = "mono" if studio_font == "mono" else "Meiryo"
+        patch["font"] = "mono" if studio_font == "mono" else "Meiryo" if studio_font == "sans" else studio_font
         if "fontSize" in layer:
             patch["size"] = layer["fontSize"]
     return normalize_appearance(patch if patch else None)
@@ -135,7 +135,8 @@ def apply_appearance_to_studio_layer(layer: dict[str, Any], appearance: Mapping[
     layer["fill"] = app["color"].upper()
     if layer.get("kind") == "text":
         layer["fontSize"] = app["size"]
-        layer["font"] = "mono" if app["font"].lower() == "mono" else "sans"
+        font = app["font"]
+        layer["font"] = "mono" if font in ("mono", "monospace") else "sans" if font == "Meiryo" else font
 
 
 def _validate_scope(scope: str) -> str:
@@ -178,6 +179,8 @@ def element_appearance_controls_html(
     elements: Sequence[Mapping[str, Any]] | None = None,
     font_options: Sequence[tuple[str, str]] = (("Meiryo", "Meiryo"), ("mono", "等幅")),
     reset_all: bool = True,
+    text_bits: bool = False,
+    min_size: int = 1,
 ) -> str:
     """Shared appearance row: color, font, size, reset one / all."""
     sc = _validate_scope(scope)
@@ -210,12 +213,16 @@ def element_appearance_controls_html(
         tag(
             "label",
             "サイズ",
-            tag("input", attrs={"type": "number", "id": f"{sc}-appearance-size", "min": "1", "max": "512", "step": "1",
+            tag("input", attrs={"type": "number", "id": f"{sc}-appearance-size", "min": str(min_size), "max": "512", "step": "1",
                                 "value": str(int(DEFAULT_APPEARANCE["size"]))}),
             attrs={"data-appearance-size-row": "true"},
         ),
         tag("button", "見た目をリセット", attrs={"type": "button", "id": f"{sc}-reset-appearance", "class": "ctrl-btn"}),
     ))
+    if text_bits:
+        children.extend(tag("label", tag("input", attrs={"type": "checkbox", "id": f"{sc}-appearance-{key}"}), caption,
+                            attrs={"data-appearance-text-row": "true"})
+                        for key, caption in (("bold", "太字"), ("italic", "斜体")))
     if reset_all:
         children.append(tag("button", "すべてリセット", attrs={"type": "button", "id": f"{sc}-reset-appearances", "class": "ctrl-btn"}))
     return tag(
@@ -235,8 +242,8 @@ def element_appearance_controls_css(*, host_selector: str) -> str:
         raise ValueError("host_selector must be a non-empty CSS selector")
     h = host_selector.strip()
     return f"""
-    {h} .object-element-appearance {{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }}
-    {h} .object-element-appearance label {{ display: inline-flex; gap: 6px; align-items: center; font-size: 13px; min-height: 44px; }}
+    {h} .object-element-appearance:not([hidden]) {{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }}
+    {h} .object-element-appearance label:not([hidden]) {{ display: inline-flex; gap: 6px; align-items: center; font-size: 13px; min-height: 44px; }}
     {h} .object-element-appearance input[type="color"] {{ width: 44px; height: 44px; padding: 0; border: 1px solid var(--ui-border); border-radius: 8px; }}
     """
 
@@ -251,6 +258,7 @@ function bindObjectElementAppearance(scope, hooks) {
   const sizeEl = document.getElementById(`${scope}-appearance-size`);
   const fontRow = fontEl?.closest("[data-appearance-font-row]");
   const sizeRow = sizeEl?.closest("[data-appearance-size-row]");
+  const textBits = ["bold", "italic"].map(key => [key, document.getElementById(`${scope}-appearance-${key}`)]);
   const defaults = hooks.defaults || { color: "#000000", font: "Meiryo", size: 16 };
   const merge = (base, patch) => ({ ...defaults, ...base, ...patch });
   const selectedId = () => (hooks.selectedId ? hooks.selectedId() : elementSel?.value);
@@ -268,6 +276,11 @@ function bindObjectElementAppearance(scope, hooks) {
     if (sizeRow) sizeRow.hidden = !hooks.showSize(el);
     if (fontEl && hooks.showFont(el)) fontEl.value = app.font;
     if (sizeEl && hooks.showSize(el)) sizeEl.value = app.size;
+    for (const [key, control] of textBits) {
+      if (!control) continue;
+      control.closest("[data-appearance-text-row]").hidden = !hooks.showFont(el);
+      control.checked = Boolean(app[key]);
+    }
   };
   const applyPatch = patch => {
     const el = target();
@@ -289,6 +302,9 @@ function bindObjectElementAppearance(scope, hooks) {
   colorEl.addEventListener(hooks.colorCommit ? "change" : "input", () => applyPatch({ color: colorEl.value }));
   fontEl?.addEventListener("change", () => applyPatch({ font: fontEl.value }));
   sizeEl?.addEventListener("change", () => applyPatch({ size: Number(sizeEl.value) }));
+  for (const [key, control] of textBits) {
+    control?.addEventListener("change", () => applyPatch({ [key]: control.checked }));
+  }
   document.getElementById(`${scope}-reset-appearance`)?.addEventListener("click", resetOne);
   document.getElementById(`${scope}-reset-appearances`)?.addEventListener("click", resetAll);
   hooks.onSync = sync;
@@ -314,8 +330,10 @@ function readStudioLayerAppearance(layer) {{
   const app = {{ ...appearanceDefaults }};
   if (layer.fill?.startsWith?.("#")) app.color = layer.fill.slice(0, 7).toLowerCase();
   if (layer.kind === "text") {{
-    app.font = layer.font === "mono" ? "mono" : "Meiryo";
+    app.font = layer.font === "mono" ? "monospace" : layer.font === "sans" || !layer.font ? "Meiryo" : layer.font;
     app.size = layer.fontSize;
+    app.bold = layer.bold;
+    app.italic = layer.italic;
   }}
   return app;
 }}
@@ -331,9 +349,12 @@ function applyStudioLayerAppearance(layer, patch) {{
   }};
   if (Object.hasOwn(patch, "color")) set("fill", patch.color.toUpperCase());
   if (layer.kind === "text") {{
-    const font = Object.hasOwn(patch, "font") && set("font", patch.font === "mono" ? "mono" : "sans");
+    const font = Object.hasOwn(patch, "font") && set("font", ["mono", "monospace"].includes(patch.font) ? "mono" :
+      patch.font === "Meiryo" ? "sans" : patch.font);
     const size = Object.hasOwn(patch, "size") && set("fontSize", patch.size);
-    if (font || size) fit(layer);
+    const bold = Object.hasOwn(patch, "bold") && set("bold", patch.bold);
+    const italic = Object.hasOwn(patch, "italic") && set("italic", patch.italic);
+    if (font || size || bold || italic) fit(layer);
   }}
 }}
 function resetStudioLayerAppearance(layer) {{
@@ -344,7 +365,7 @@ function resetStudioLayerAppearance(layer) {{
     if (layer[key] === value && Object.hasOwn(layer, key) === has) continue;
     if (has) layer[key] = value;
     else delete layer[key];
-    reflow ||= key === "font" || key === "fontSize";
+    reflow ||= ["font", "fontSize", "bold", "italic"].includes(key);
   }}
   if (reflow) fit(layer);
 }}

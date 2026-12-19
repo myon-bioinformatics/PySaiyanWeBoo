@@ -120,7 +120,7 @@ def test_slides_page_is_emoji_only_and_every_control_is_bound():
     assert 1 in ui.WORKBENCH_TEXT['scale'] and ui.WORKBENCH_TEXT['size'] % 8 == 0
     # 🔷 💾: a candidate that is an action names it in the markup, and the script has it; 😊 (^^) candidates are only stamped
     named = dict((act, acts_) for acts_, act in re.findall(r'data-acts="([a-z0-9 -]+)" data-words="[^"]*" data-candidates="[^"]*" data-act="([a-z]+)"', html))
-    assert named == {'shape': 'rect ellipse triangle arrow', 'look': 'fill stroke fade bold font', 'turn': 'cw ccw upright',
+    assert named == {'shape': 'rect ellipse triangle arrow', 'look': 'stroke fade', 'turn': 'cw ccw upright',
                      'import': 'image camera clipboard markdown open', 'export': 'pptx toon save-md save-html png svg base64'}, named
     # 📥 どの形式から？ 📤 どの形式に？ the formats are candidates in words, and a pick hides the row (data-close)
     assert [(a, c) for c, a in re.findall(r'data-close data-acts="[^"]*" data-words="[^"]*" data-candidates="([^"]*)" data-act="(\w+)"', html)] == [
