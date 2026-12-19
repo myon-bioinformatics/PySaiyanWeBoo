@@ -7491,15 +7491,15 @@ def test_the_chrome_refuses(spec, word):
 
 
 def test_the_bottom_sheet_is_a_button_and_a_modal_dialog_that_closes_without_a_script():
-    """🪟 sheet_html (#269 15): a button with aria-haspopup/aria-controls, a <dialog> named by its heading, ✕ in a method=dialog form."""
+    """🪟 sheet_html (#269 15): a button with aria-haspopup/aria-controls, a <dialog> named by its heading, ✖️ in a method=dialog form."""
     html = ui.sheet_html('<p>Share <b>now</b></p>', id="share", title="Share <it>", open_label="📤 Share", close_label="閉じる")
     assert html == ('<button type="button" class="ui-button ui-sheet-open" data-ui-sheet-open="share" aria-haspopup="dialog" aria-controls="share">📤 Share</button>'
                     '<dialog class="ui-sheet" id="share" aria-labelledby="share-title" data-ui-sheet><div class="ui-sheet-head">'
                     '<h2 class="ui-sheet-title" id="share-title">Share &lt;it&gt;</h2><form method="dialog">'
-                    '<button type="submit" class="ui-sheet-close" value="close" aria-label="閉じる" title="閉じる">✕</button></form></div>'
+                    '<button type="submit" class="ui-sheet-close" value="close" aria-label="閉じる" title="閉じる">✖️</button></form></div>'
                     '<div class="ui-sheet-body"><p>Share <b>now</b></p></div></dialog>')
     plain = ui.sheet_html("", id="s", title="T")
-    assert ">Open</button>" in plain and 'aria-label="Close" title="Close">✕' in plain and '<div class="ui-sheet-body"></div>' in plain
+    assert ">Open</button>" in plain and 'aria-label="Close" title="Close">✖️' in plain and '<div class="ui-sheet-body"></div>' in plain
     parts = ui.component_parts("sheet", "<p>x</p>", id="s", title="T")
     assert parts["css"] == ui.css_source("shared.css") + ui.css_source("sheet.css") and parts["js"] == ui.js_source("sheet.js") and parts["js"].rstrip().endswith("bindSheets();\n}")
     assert "inset:auto 0 0 0" in parts["css"] and "min-width:44px;min-height:44px" in parts["css"] and ":hover" not in parts["css"]
@@ -8231,7 +8231,7 @@ def test_a_chat_that_python_answers_carries_its_room_and_the_header_brings_it_on
 
 
 def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
-    """💬 a tool of kind ``chat``: its panel holds the shared sheet (sheet_html's dialog: the tool's emoji and name as its heading, ✕) with
+    """💬 a tool of kind ``chat``: its panel holds the shared sheet (sheet_html's dialog: the tool's emoji and name as its heading, ✖️) with
     chat_html in it (named after the chrome); the parts bring the chat's and the sheet's styles and scripts then, and only then."""
     spec = {"id": "site", "tools": {"💬": {"label": "チャット", "label_en": "Chat", "slot": "side", "chat": {
         "placeholder": "やり方を聞く", "chips": ["/help", ["❓ 使い方", "このページの使い方は？"]], "ready": False, "status": "⏳"}}}}
@@ -8240,11 +8240,11 @@ def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
     assert '<details class="ui-world-menu" name="site-chrome-menus" data-menu="chat"><summary aria-label="チャット"' in side
     assert ('<div class="ui-world-panel"><dialog class="ui-sheet" id="site-chat-sheet" aria-labelledby="site-chat-sheet-title" data-ui-sheet><div class="ui-sheet-head">'
             '<h2 class="ui-sheet-title" id="site-chat-sheet-title">💬 <span data-texts="{&quot;ja&quot;:&quot;チャット&quot;,&quot;en&quot;:&quot;Chat&quot;}">チャット</span></h2>'
-            '<form method="dialog"><button type="submit" class="ui-sheet-close" value="close" data-chat-shut aria-label="閉じる" title="閉じる" data-t="close">✕</button></form></div>'
+            '<form method="dialog"><button type="submit" class="ui-sheet-close" value="close" data-chat-shut aria-label="閉じる" title="閉じる" data-t="close">✖️</button></form></div>'
             '<div class="ui-sheet-body"><section class="ui-chat" id="site-chat" data-ui-chat') in side
     assert ui.sheet_html("<p>x</p>", id="s", title="T").endswith(side[side.index("<dialog"):side.index("<h2")].replace("site-chat-sheet", "s") +
                                                                  '<h2 class="ui-sheet-title" id="s-title">T</h2><form method="dialog"><button type="submit" class="ui-sheet-close" value="close" '
-                                                                 'aria-label="Close" title="Close">✕</button></form></div><div class="ui-sheet-body"><p>x</p></div></dialog>')   # one dialog, two users
+                                                                 'aria-label="Close" title="Close">✖️</button></form></div><div class="ui-sheet-body"><p>x</p></div></dialog>')   # one dialog, two users
     assert '<h2 class="ui-sheet-title" id="tools-chat-sheet-title">🗨 Talk</h2>' in ui.chrome_html({"tools": {"🗨": {"label": "Talk", "chat": {}}}})   # one name: just said
     assert 'placeholder="やり方を聞く"' in side and 'data-chat-say="このページの使い方は？">❓ 使い方</button>' in side
     assert 'data-chat-send disabled>⏳</button>' in side and '<p class="ui-muted" role="status" data-chat-status>⏳</p>' in side
@@ -8309,7 +8309,11 @@ def test_the_chrome_takes_actions_and_rows_for_settings_and_this_screen():
     assert (checked["settings"], checked["screen"]) == ([{"label": "📱 スマホ版", "href": "./phone/"}], [{"label": "📋 シェルフ", "key": "shelf"}])
     html = ui.chrome_html(spec)
     shown = re.sub(r"<template\b.*?</template>", "", html, flags=re.S)        # 💻 ⇄ 📱 waits in a template for a view that has the switch
-    assert re.findall(r'<a href="#" role="button" data-chrome-action="([a-z]+)">([^<]*)</a>', shown) == [("png", "🖼 PNG &lt;1x&gt;"), ("json", "📦 JSON"), ("shelf", "📋 シェルフ")]
+    assert re.findall(r'<button type="button" data-chrome-action="([a-z]+)">([^<]*)</button>', shown) == [("png", "🖼 PNG &lt;1x&gt;"), ("json", "📦 JSON"), ("shelf", "📋 シェルフ")]
+    module = ui.js_source("chrome.js")                                    # 🔘 an action row is a <button>, never a link to "#" dressed as one
+    assert 'role="button"' not in html and "'role','button'" not in module and "href='#'" not in module
+    assert not re.search(r'href="#"[^>]*role="button"', ui.chrome_html({"id": "every", "page_formats": ["markdown", "html", "json"], **spec}))
+    assert not re.search(r'href="#"[^>]*role="button"', (ROOT / "ui.html").read_text(encoding="utf-8"))
     settings = html[html.index("⚙️"):html.index("☰")]                     # the page's rows follow the chrome's own in ⚙️, and ⬆️ ⬇️ in ⋯
     assert settings.index("data-lang") < settings.index('<a href="./phone/">📱 スマホ版</a>')
     more = html[html.index("⋯"):]
@@ -8377,7 +8381,7 @@ def test_the_chrome_saves_this_page_from_every_header():
     assert other.count("💾") == 2 and 'data-menu="tool"' in other                       # not a list of formats: it stays the page's
     # a view of a screen brings its formats while it shows, and a framed page's own 💾 becomes that view's rows
     views = ui.chrome_html({"views": {"studio": {"save": [{"label": "🖼 PNG", "key": "png"}]}}})
-    assert '<div data-chrome-slot="save"><ul class="ui-world-rows"><li><a href="#" role="button" data-chrome-action="png">🖼 PNG</a></li></ul></div>' in views
+    assert '<div data-chrome-slot="save"><ul class="ui-world-rows"><li><button type="button" data-chrome-action="png">🖼 PNG</button></li></ul></div>' in views
     framed = ui.render_document(trusted_html="<main></main>" + ui.chrome_rows_script(
         {"tools": {"💾": {"label": "保存", "label_en": "Save", "links": [{"label": "📽 PPTX", "key": "pptx"}]}}}), title="s")
     hosted = ui.chrome_hosting({}, views={"studio": framed})
@@ -8585,7 +8589,7 @@ def test_a_page_declares_its_rows_once_and_every_host_places_them():
         ui.chrome_rows_script({"rows": []})
     module = ui.js_source("chrome.js")
     assert "document.addEventListener('ui-chrome-view',e=>host(e.detail?.name,e.detail?.root))" in module and "hide(document,el.dataset.replaces);host(null,document)" in module
-    auto = '<template data-chrome-auto="[data-ui-labels-switch]"><div data-chrome-slot="more"><ul class="ui-world-rows"><li><a href="#" role="button" data-chrome-action="labels">'
+    auto = '<template data-chrome-auto="[data-ui-labels-switch]"><div data-chrome-slot="more"><ul class="ui-world-rows"><li><button type="button" data-chrome-action="labels">'
     assert auto in ui.chrome_html({}) and auto in html                            # 💻 ⇄ 📱 needs no declaration: the view holds the switch
     assert "if(k&&auto.includes(t)&&el.querySelector('[data-chrome-hosted] [data-chrome-action=\"'+k+'\"]'))continue" in module   # a declared 💻 wins
 
@@ -8597,7 +8601,9 @@ def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
     there. One owner per id."""
     from html import unescape
     views = ui._JS["views.js"]                                # 🖼 only the view's own frame makes it a framed app: a joined view may hold a frame
-    assert views.count("(framed)") == 3 and "framed='iframe.ui-view-frame'" in views and "('iframe')" not in views
+    assert views.count("(framed)") == 4 and "framed='iframe.ui-view-frame'" in views and "('iframe')" not in views
+    assert "v.hidden=v.inert=off" in views and "s.disabled=off" in views          # 💤 a view not shown is hidden, inert and unstyled
+    assert "v.replaceChildren(parked.get(v))" in views and "d.close()" in views     # 🖼 its frame unloads; its dialogs close
     gif = ('<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>🎞 GIF工房</title><style>' + ui.bundled_css() + '.g{}</style>'
            '<link rel="icon" href="x.png"></head><body class="ui-elements"><main id="gif-main"><a href="./">↺</a><a href="./?w=8">8</a>'
            '<img src="../media/a.gif"></main><script type="module" src="./gif.js"></script></body></html>')

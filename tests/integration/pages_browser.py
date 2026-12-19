@@ -2125,7 +2125,7 @@ class InputErrorBrowserTests(unittest.TestCase):
 
 class AskConfirmBrowserTests(unittest.TestCase):
     """✅ askConfirm (confirm.js, carried by Format Lab and the image studio) on a phone (mobile-390x844, touch) and a PC (desktop-1440x900): the shared
-    sheet asks, its confirm says yes, cancel, ✕, Esc and the backdrop say no, and each answer takes the sheet away. ``PSWB_GIFS`` keeps ask-confirm.gif."""
+    sheet asks, its confirm says yes, cancel, ✖️, Esc and the backdrop say no, and each answer takes the sheet away. ``PSWB_GIFS`` keeps ask-confirm.gif."""
 
     def test_the_shared_sheet_asks_and_every_way_out_answers(self):
         body = ('<main class="ui-page"><button id="go" class="ui-button" type="button">go</button><output id="said"></output></main>'
@@ -2156,7 +2156,7 @@ class AskConfirmBrowserTests(unittest.TestCase):
                                     expect(sheet).to_have_count(1)
                                     self.assertEqual(sheet.get_attribute('aria-label'), '置き換えますか？')
                                     self.assertEqual(sheet.locator('.ui-confirm-message').text_content(), '置き換えますか？')
-                                    self.assertEqual(sheet.locator('button').all_text_contents(), ['✕', '置き換える', 'やめる'])
+                                    self.assertEqual(sheet.locator('button').all_text_contents(), ['✖️', '置き換える', 'やめる'])
                                     cam.hold(400)
                                     if way == 'Escape':
                                         page.keyboard.press('Escape')
@@ -3856,8 +3856,8 @@ class SkeletonBrowserTests(unittest.TestCase):
 
 class SheetBrowserTests(unittest.TestCase):
     """component_document("sheet", html, id=, title=) (#269 15): on a phone (390x844, taps) and a PC (1440x900, clicks and keys) the button opens
-    a modal sheet held to the bottom edge; Tab and Shift+Tab stay inside it; ✕, Esc and the backdrop close it and the focus goes back to the
-    button. ✕ also closes it with no script (a method=dialog form)."""
+    a modal sheet held to the bottom edge; Tab and Shift+Tab stay inside it; ✖️, Esc and the backdrop close it and the focus goes back to the
+    button. ✖️ also closes it with no script (a method=dialog form)."""
 
     BODY = ('<p class="plain">Pick where to send it. ' + 'long' * 40 + '</p><a href="#mail">✉️ Mail</a> <input aria-label="Note"> <button type="button" id="act">Do</button> '
             '<button type="button" disabled>Off</button><p>Last line</p><div style="height:1600px"></div><span hidden><button type="button">Hidden</button></span>')
@@ -3901,13 +3901,13 @@ class SheetBrowserTests(unittest.TestCase):
                             self.assertLessEqual(sheet.evaluate('d => d.scrollWidth - d.clientWidth'), 0)             # a long title wraps inside
                             close = page.locator('.ui-sheet-close')
                             self.assertTrue(all(v >= 44 for v in (close.bounding_box()['width'], close.bounding_box()['height'])))
-                            self.assertEqual(focused(), 'Close')                                    # the dialog starts on ✕
+                            self.assertEqual(focused(), 'Close')                                    # the dialog starts on ✖️
                             page.keyboard.press('Tab'); self.assertEqual(focused(), '✉️ Mail')
                             page.keyboard.press('Tab'); self.assertEqual(focused(), 'Note')
                             page.keyboard.type('hi')                                                # other keys are the field's own
                             self.assertEqual(page.locator('#share input').input_value(), 'hi')
                             page.keyboard.press('Tab'); self.assertEqual(focused(), 'Do')
-                            page.keyboard.press('Tab'); self.assertEqual(focused(), 'Close')       # past the last (the disabled one is skipped): round to ✕
+                            page.keyboard.press('Tab'); self.assertEqual(focused(), 'Close')       # past the last (the disabled one is skipped): round to ✖️
                             page.keyboard.press('Shift+Tab'); self.assertEqual(focused(), 'Do')    # and back
                             page.keyboard.press('Shift+Tab'); self.assertEqual(focused(), 'Note')
                             page.keyboard.press('Shift+Tab'); self.assertEqual(focused(), '✉️ Mail')
@@ -3938,7 +3938,7 @@ class SheetBrowserTests(unittest.TestCase):
                             expect(sheet).not_to_be_visible()
                             expect(trigger).to_be_focused()                                         # back to the button
                             press(trigger)
-                            press(close)                                                            # ✕
+                            press(close)                                                            # ✖️
                             expect(sheet).not_to_be_visible()
                             self.assertEqual(page.evaluate("document.querySelector('#share').returnValue"), 'close')
                             expect(trigger).to_be_focused()
@@ -3950,7 +3950,7 @@ class SheetBrowserTests(unittest.TestCase):
                             self.assertEqual(page.evaluate("getComputedStyle(document.body).overflow"), 'visible')
                             self.assertEqual(errors, [])
                             context.close()
-                    page = browser.new_page(viewport={'width': 390, 'height': 844})            # no script: ✕ still closes it
+                    page = browser.new_page(viewport={'width': 390, 'height': 844})            # no script: ✖️ still closes it
                     page.goto(origin + '/bare.html')
                     page.evaluate("document.querySelector('#linked').showModal()")
                     page.locator('.ui-sheet-close').click()
@@ -3985,7 +3985,7 @@ class SheetBrowserTests(unittest.TestCase):
 
 class ConfirmBrowserTests(unittest.TestCase):
     """✅ confirm_html (#269 投稿 2-06) on a phone (mobile-390x844, touch) and a PC (desktop-1440x900): a button opens the bottom
-    sheet; confirm and cancel, ✕, Escape and the backdrop close it; only confirm sends confirmed:true; Tab stays inside; targets are
+    sheet; confirm and cancel, ✖️, Escape and the backdrop close it; only confirm sends confirmed:true; Tab stays inside; targets are
     44px; no swipe or hover-only path. Confirm and cancel still close it with no script (method=dialog)."""
 
     def test_confirm_and_cancel_on_both_sizes(self):
@@ -4096,7 +4096,7 @@ class ConfirmBrowserTests(unittest.TestCase):
 class CoachmarkBrowserTests(unittest.TestCase):
     """🔦 coachmark_html and tour_html (はじめての案内) on a phone (mobile-390x844, touch) and a PC (desktop-1440x900): one target ringed at a
     time with the rest dimmed by a box that takes no pointer, so the target itself still takes a tap or a click; the card (the bottom sheet's
-    markup, not modal) stands on the free side; n/m, 次へ, OK, skip, a dot, ✕ and Esc; a static 💡 hotspot opens a ringed, undimmed card only
+    markup, not modal) stands on the free side; n/m, 次へ, OK, skip, a dot, ✖️ and Esc; a static 💡 hotspot opens a ringed, undimmed card only
     when pressed; nothing transitions or animates; the focus goes back."""
 
     STEPS = [{"target": "#save", "title": "保存", "text": "ここで保存します。"},
@@ -4289,7 +4289,7 @@ class CoachmarkBrowserTests(unittest.TestCase):
                             press(go('tour-3'))
                             opened([])
                             said('tourEvents', [{'action': 'done', 'step': 3, 'steps': 3}])
-                            # 案内を見る starts it again; Esc, skip and ✕ end it, and the focus goes back to the button
+                            # 案内を見る starts it again; Esc, skip and ✖️ end it, and the focus goes back to the button
                             page.evaluate('scrollTo(0, 0)')
                             for end, how in (('escape', lambda: page.keyboard.press('Escape')),
                                              ('skip', lambda: press(page.locator('#tour-1 button[value="skip"]'))),
@@ -4752,7 +4752,7 @@ class ShelfBrowserTests(unittest.TestCase):
 
 class ToastBrowserTests(unittest.TestCase):
     """🍞 toast_html (#269 07) on a phone (mobile-390x844, touch) and a PC (desktop-1440x900), on Playwright's clock: a notice is read from the live
-    line and shown with a ✕ that a tap or a click, Enter and Escape take away; info stays its whole time (paused under the pointer, with the focus,
+    line and shown with a ✖️ that a tap or a click, Enter and Escape take away; info stays its whole time (paused under the pointer, with the focus,
     on a hidden page), an error stays until closed, the ui-toast event shows one too, and the region never takes the page's clicks."""
 
     def test_notices_show_wait_and_close_without_hover_on_both_sizes(self):
@@ -6423,9 +6423,9 @@ class ChromeBrowserTests(unittest.TestCase):
     def test_a_chat_among_the_emoji_stays_open_beside_the_page(self):
         """💬 in the header (a tool of kind ``chat``): it opens a conversation the page answers and says so once (ui-chrome-chat — the page
         starts its answerer then). It sits in the shared bottom sheet (sheet_html's dialog). On a phone that is a modal sheet at the
-        window's foot: Tab stays in it, the page behind does not scroll, and ✕, Escape or a tap beside it shuts it. From 960px it is a
+        window's foot: Tab stays in it, the page behind does not scroll, and ✖️, Escape or a tap beside it shuts it. From 960px it is a
         column beside the side bar that follows the scroll and stays open while you work beside it: a click on the page does not shut
-        it; ✕, Escape, its own emoji or another menu does. The conversation is still there when it opens again, and a window that
+        it; ✖️, Escape, its own emoji or another menu does. The conversation is still there when it opens again, and a window that
         grows or shrinks across 960px keeps it open, the other way. Its address is its box's id: a link to ``#tools-chat`` opens it
         where you are, and a page opened at it starts with it open. ⏳ Its emoji wears the first sign of the status line
         (💤 → ⏳ → ✅), shut or open, and ``status(text, part)`` shows a gauge under the line: at work ({}), how far ({value, max}),
@@ -6487,7 +6487,7 @@ class ChromeBrowserTests(unittest.TestCase):
                     page.click('.ui-chrome [data-menu=chat] > summary')                             # … and the conversation is still there
                     page.wait_for_function(modal)
                     self.assertEqual(len(page.evaluate(bubbles)), 4)
-                    page.click('.ui-chrome [data-chat-shut]')                                       # ✕
+                    page.click('.ui-chrome [data-chat-shut]')                                       # ✖️
                     self.assertFalse(page.evaluate(is_open))
                     page.click('.ui-chrome [data-menu=chat] > summary')
                     page.wait_for_function("document.activeElement.id === 'tools-chat-input'")
@@ -6518,7 +6518,7 @@ class ChromeBrowserTests(unittest.TestCase):
                         box = page.locator('.ui-chrome [data-menu=chat] ' + ('.ui-sheet' if width < 960 else '.ui-world-panel')).bounding_box()
                         self.assertTrue(box['x'] >= 0 and box['y'] >= 0 and box['x'] + box['width'] <= width and box['y'] + box['height'] <= height, (width, height, box))
                         self.assertGreaterEqual(box['height'], 320, (width, height))
-                        for part in ('[data-chat-input]', '[data-chat-send]', '[data-chat-shut]'):   # its box, ➤ and ✕ can be reached
+                        for part in ('[data-chat-input]', '[data-chat-send]', '[data-chat-shut]'):   # its box, ➤ and ✖️ can be reached
                             self.assertTrue(page.evaluate(hit, '.ui-chrome ' + part), (width, height, part))
                         log = page.locator('.ui-chrome .ui-chat-log').bounding_box()                # the log takes the room that is left
                         self.assertGreaterEqual(log['height'], 96, (width, height))
@@ -6875,7 +6875,7 @@ class ChromeBrowserTests(unittest.TestCase):
                     self.assertFalse(page.evaluate("document.querySelector('.ui-chrome [data-menu=open]').hidden"))
                     self.assertEqual(page.evaluate("['wrap', 'for', 'one', 'csv'].map(id => getComputedStyle(document.getElementById(id)).display)"), ['none'] * 4)
                     self.assertEqual(page.evaluate("document.querySelectorAll('.ui-chrome [data-menu=save] input[type=file]').length"), 0)
-                    rows = "[...document.querySelectorAll('.ui-chrome [data-menu=save] [data-chrome-io-row] a')].map(a => a.textContent)"
+                    rows = "[...document.querySelectorAll('.ui-chrome [data-menu=save] [data-chrome-io-row] button')].map(a => a.textContent)"
                     page.click(menu)
                     page.wait_for_function("document.querySelector('.ui-chrome [data-menu=save]').open")
                     self.assertEqual(page.evaluate(rows), [])                                           # 🧮 not ready: no row yet
@@ -6890,7 +6890,7 @@ class ChromeBrowserTests(unittest.TestCase):
                     page.click(menu)                                                                     # 💾 as the page is now: its save became possible
                     page.wait_for_function(rows + ".length === 1")                                       # (the menu looks again when it opens)
                     self.assertEqual(page.evaluate(rows), ['🧮 CSV'])
-                    page.click('.ui-chrome [data-menu="save"] [data-chrome-io-row] a')
+                    page.click('.ui-chrome [data-menu="save"] [data-chrome-io-row] button')
                     self.assertEqual(page.evaluate("[document.body.dataset.pressed, document.querySelector('.ui-chrome [data-menu=save]').open]"), ['csv', False])
                     # 📋 Copies go to 💾 too, below the files: a declared text source needs no button or listener in the consumer (it copies the
                     # current value, not the initial DOM text, and stays in place); a link leaves for 🔗 + 📋 (its address); a button leaves and
@@ -6911,11 +6911,11 @@ class ChromeBrowserTests(unittest.TestCase):
                     share_menu = '.ui-chrome [data-menu="more"]'                                       # ⋯ a copy marked data-chrome-share is listed there, above the address and the quote
                     page.click(share_menu + ' > summary')
                     page.wait_for_function("document.querySelector('.ui-chrome [data-menu=more]').open")
-                    expect(page.locator(share_menu + ' [data-chrome-io-row] > li > a')).to_have_text(['🔗 Map point'])
-                    self.assertEqual(page.locator(share_menu + ' .ui-world-rows').first.locator('a').first.inner_text(), '🔗 Map point')
+                    expect(page.locator(share_menu + ' [data-chrome-io-row] > li > button:not([class])')).to_have_text(['🔗 Map point'])
+                    self.assertEqual(page.locator(share_menu + ' .ui-world-rows').first.locator('button').first.inner_text(), '🔗 Map point')
                     self.assertEqual(page.evaluate("getComputedStyle(document.getElementById('share-link')).display"), 'none')
                     clip_menu = '.ui-chrome [data-menu="clip"]'
-                    copies = clip_menu + ' [data-chrome-io-row]:has([data-chrome-copy-row]) > li > a'
+                    copies = clip_menu + ' [data-chrome-io-row]:has([data-chrome-copy-row]) > li > button:not([class])'
                     page.click(clip_menu + ' > summary')                                                 # 📋 beside 💾; opening it reads the page as it is now
                     page.wait_for_function("document.querySelector('.ui-chrome [data-menu=clip]').open")
                     expect(page.locator(copies)).to_have_text(['📋 Markdown', '📋 JSON', '🔗 Example', '📋 Point'])
@@ -6923,7 +6923,7 @@ class ChromeBrowserTests(unittest.TestCase):
                     self.assertTrue(page.locator('#copy-source').is_visible())
                     self.assertEqual(page.evaluate("['copy-link', 'copy-button', 'twin'].map(id => getComputedStyle(document.getElementById(id)).display)"), ['none'] * 3)
                     said = "document.querySelector('.ui-chrome [data-clip-said]').textContent"
-                    held = f"[...document.querySelectorAll('{clip_menu} [data-clip-held] a')].map(a => a.title)"
+                    held = f"[...document.querySelectorAll('{clip_menu} [data-clip-held] button')].map(a => a.title)"
                     text = "巻物 <raw>\n  **edited**"
                     page.evaluate("(text) => { document.getElementById('copy-source').value = text }", text)
                     copy_rows = page.locator(copies)
@@ -6939,7 +6939,7 @@ class ChromeBrowserTests(unittest.TestCase):
                     copy_rows.nth(3).click()                                                             # the page's own button copies
                     page.wait_for_function(held + ".length === 4")
                     self.assertEqual(page.evaluate(held), ['point-link', 'https://example.com/a?b=1', '{"a":1}', text])
-                    page.locator(clip_menu + ' [data-clip-held] a').nth(3).click()                       # 🕘 copied again: back on top, not twice
+                    page.locator(clip_menu + ' [data-clip-held] button').nth(3).click()                       # 🕘 copied again: back on top, not twice
                     page.wait_for_function(held + "[0] === " + json.dumps(text))
                     self.assertEqual(page.evaluate(held), [text, 'point-link', 'https://example.com/a?b=1', '{"a":1}'])
                     self.assertEqual(page.evaluate('navigator.clipboard.readText()'), text)
@@ -7272,7 +7272,7 @@ function show(name){for(const section of document.querySelectorAll('section'))se
         directory = tempfile.mkdtemp()
         (Path(directory) / 'app').mkdir()
         (Path(directory) / 'a.js').write_text("document.body.dataset.order=(document.body.dataset.order||'')+'src;'", encoding='utf-8')
-        joined = ('<!doctype html><html><head><title>🅰️ A</title></head><body><main><p id="a-text">a</p><section id="deep">deep</section>'
+        joined = ('<!doctype html><html><head><title>🅰️ A</title><style>body{outline:3px solid rgb(1, 2, 3)}</style></head><body><main><p id="a-text">a</p><section id="deep">deep</section>'
                   '<label for="test-notes">Notes</label><textarea id="test-notes"></textarea>'
                   '<input id="example" placeholder="e.g. C D E" value="F"><input id="upload" type="file">'
                   '<a id="credit" title="Recording: CC BY 3.0" href="./credits">©</a></main>'
@@ -7310,9 +7310,9 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                     self.assertEqual(page.locator('#example').input_value(), 'F')
                     self.assertEqual(page.locator('#credit').get_attribute('title'), 'Recording: CC BY 3.0')
                     page.evaluate("document.getElementById('a-text').append(Object.assign(document.createElement('a'), {id:'added-link', href:'/source', textContent:'Reference'}))")
-                    expect(page.locator('#added-link')).to_have_attribute('title', origin + '/source')
+                    self.assertEqual(page.locator('#added-link').get_attribute('title'), None)   # 🧹 no mechanical href copy into title (#687)
                     page.evaluate("document.getElementById('added-link').href = '/updated'")
-                    expect(page.locator('#added-link')).to_have_attribute('title', origin + '/updated')
+                    self.assertEqual(page.locator('#added-link').get_attribute('title'), None)
                     page.evaluate("location.hash = 'home'")
                     page.evaluate("location.hash = 'deep'")                                        # a #section opens the view that holds it
                     page.wait_for_function("() => !document.getElementById('a').hidden")
@@ -7326,8 +7326,17 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                     self.assertEqual(page.frame_locator('#app iframe').locator('body').evaluate('() => location.hash'), '#part')
                     self.assertEqual(frame.locator('#out').get_attribute('target'), '_top')
                     self.assertEqual(frame.locator('#out').get_attribute('href'), '/#a')
-                    expect(frame.locator('#out')).to_have_attribute('title', origin + '/#a')
+                    self.assertEqual(frame.locator('#out').get_attribute('title'), None)
                     expect(frame.locator('#test-title')).to_have_attribute('placeholder', 'Title')
+                    # 💤 a view not shown does nothing: hidden and inert, its styles off, its frame unloaded until it shows again
+                    self.assertEqual(page.evaluate("() => { const a = document.getElementById('a'); return [a.hidden, a.inert, a.querySelector('style').disabled, getComputedStyle(document.body).outlineColor === 'rgb(1, 2, 3)'] }"),
+                                     [True, True, True, False])
+                    page.evaluate("location.hash = 'a'")
+                    page.wait_for_function("() => !document.getElementById('a').hidden")
+                    self.assertEqual(page.evaluate("() => [document.getElementById('a').inert, getComputedStyle(document.body).outlineColor, document.querySelectorAll('#app iframe').length, document.getElementById('app').inert]"),
+                                     [False, 'rgb(1, 2, 3)', 0, True])
+                    page.evaluate("uiViews.show(document.getElementById('app'))")
+                    expect(page.frame_locator('#app iframe').locator('#go')).to_be_visible()    # 🖼 shown again: its frame loads again
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
@@ -7598,8 +7607,8 @@ class ChromeHelpBrowserTests(unittest.TestCase):
                             page.goto(origin + "/" + theme + ".html")
                             ask = page.locator('[data-ui-chrome] [data-menu="help"] > summary')    # ❓ the view's manual
                             tip = page.locator('[data-ui-chrome] [data-menu="hint"] > summary')    # 💡 its hints
-                            hint = page.locator('[data-menu="hint"] [data-chrome-help-row="hint"] a')
-                            manual = page.locator('[data-menu="help"] [data-chrome-help-row="manual"] a')
+                            hint = page.locator('[data-menu="hint"] [data-chrome-help-row="hint"] button')
+                            manual = page.locator('[data-menu="help"] [data-chrome-help-row="manual"] button')
                             expect(hint).to_have_count(1)
                             expect(manual).to_have_count(1)
                             expect(page.locator('[data-menu="more"] [data-chrome-help-row]')).to_have_count(0)
