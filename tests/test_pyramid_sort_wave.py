@@ -180,11 +180,13 @@ globalThis.cancelAnimationFrame = () => { queue = []; };
 const run = () => { for (let guard = 0; queue.length && guard < 10000; guard++) queue.shift()(); };
 new Function(code)();
 run();
-const runs = [{paints: paints.splice(0), status: els["[data-psw-status]"].textContent}];
+const runs = [{paints: paints.splice(0), status: els["[data-psw-status]"].textContent,
+  operations: els["[data-psw-ops]"].textContent}];
 for (const name of press) {
   els[`[data-psw-${name}]`].on();
   run();
-  runs.push({paints: paints.splice(0), status: els["[data-psw-status]"].textContent});
+  runs.push({paints: paints.splice(0), status: els["[data-psw-status]"].textContent,
+  operations: els["[data-psw-ops]"].textContent});
 }
 """
 
@@ -218,3 +220,13 @@ def test_canvas_replays_checkpoints_then_one_wave_bar_per_logical_frame():
     # Slower paints show the same logical frames, each once: frame-indexed, not timed.
     assert replay_in_node(html, 1)[0]["paints"] == expected
     assert [p["wave"] for p in replay_in_node(html, 16)[0]["paints"]] == [-1, -1, 1, 3, 5, -1]
+
+
+@pytest.mark.skipif(not node26(), reason="the replay check needs Node 26+")
+def test_fast_replay_shows_final_operation_count_even_if_checkpoints_are_skipped():
+    html = pyramid_sort_wave_html(traces=TRACES)
+    sorted_run, capped_run, wave_run = replay_in_node(html, 64, press=("next", "wave"))
+    assert (sorted_run["status"], sorted_run["operations"]) == ("Complete", "15 operations")
+    assert capped_run["status"] == "Capped cleanly at 4 — Bogo Sort never finished"
+    assert capped_run["operations"] == "4 operations"
+    assert wave_run["operations"] == "0 operations"
