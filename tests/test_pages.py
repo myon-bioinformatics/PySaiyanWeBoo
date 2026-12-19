@@ -8307,6 +8307,15 @@ def test_the_speaking_face_refuses(kwargs, word):
         ui.gaze_avatar_html(**kwargs)
 
 
+def test_the_chrome_hands_toon_to_a_host_and_keeps_json_without_one():
+    """📜 🧾 JSON becomes 📜 TOON only when a host claims the ui-toon event (its Pyodide room runs Ironmate's dump_toon / parse_toon);
+    PySaiyanWeBoo carries no TOON grammar of its own, and an unclaimed ask keeps the JSON save and load."""
+    script = ui.component_parts("chrome", {})["js"]
+    assert "new CustomEvent('ui-toon',{cancelable:true,detail:{op,input,resolve,reject}})" in script
+    assert "out('toon',await toonAsk('dump',made),'text/plain;charset=utf-8')}catch{out('json'" in script
+    assert "await toonAsk('parse',text)" in script and "n.data.replace('🧾 JSON','📜 TOON')" in script
+
+
 def test_the_chrome_saves_this_page_from_every_header():
     """💾 is the chrome's own on every page: 📝 Markdown, 🌐 HTML and 🧾 JSON, then the page's formats. A site with a spell takes the
     JSON back in 📂, the menu beside it."""
@@ -8318,7 +8327,7 @@ def test_the_chrome_saves_this_page_from_every_header():
     assert "data-save-load" not in ui.chrome_html({}) and plain.count("💾") == 1 and 'data-t="save"' in plain   # no state to take back
     assert '<output data-save-said aria-live="polite"></output>' in plain
     kept = ui.chrome_html({"spell": {"scope": "demo", "keys": ["a"]}})
-    assert 'type="file" accept=".json,application/json" data-save-load hidden' in opens(kept) and 'data-t="save-load"' in opens(kept)
+    assert 'type="file" accept=".json,.toon,application/json" data-save-load hidden' in opens(kept) and 'data-t="save-load"' in opens(kept)
     assert "data-save-load" not in menu(kept) and "📂" not in menu(kept)                 # 💾 is what goes out, and only that
     # the page's formats follow; one named as the chrome's stands in for it (and its 📂); a 💾 of links among tools is the same rows
     spec = {"spell": {"scope": "demo", "keys": ["a"]}, "save": [{"label": "🎼 MIDI", "key": "midi"}],
