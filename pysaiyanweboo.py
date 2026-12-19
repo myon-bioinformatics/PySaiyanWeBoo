@@ -7757,7 +7757,9 @@ def _token_theme_css() -> str:
         tokens = theme_palettes()[name]
         scheme = "dark" if _luminance(tokens["--ui-bg"]) < 0.18 else "light"
         blocks.append(f'body[data-ui-theme="{name}"]{{' + ";".join(f"{k}:{v}" for k, v in tokens.items()) + f";color-scheme:{scheme}}}")
-    return "\n".join(blocks) + "\n"
+    # One @layer theme block, like themes/*.css and theme_css(): unlayered token rules would always
+    # beat a consumer's layered theme, whichever source came first (#687).
+    return "@layer theme{\n" + "\n".join(blocks) + "\n}\n"
 
 
 def _hsl(hue: float, sat: float, light: float) -> str:
