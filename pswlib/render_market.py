@@ -391,10 +391,12 @@ def hypothesis_records(value, *, cases=None, timeline=None):
     axes = value["axes"]
     if not isinstance(axes, dict) or set(axes) != {"x", "y"}:
         raise ValueError("hypothesis requires x and y")
-    blocks = [{"type": "heading", "text": plain(value["title"])},
-              {"type": "kv", "rows": [[label, plain(value[key])] for key, label in (
-                  ("substance", "仮説物質"), ("phenomenon", "仮説現象"),
-                  ("conditions", "比較条件"), ("criterion", "検証基準")) if key in value]}]
+    # The title is the plan's first row, not a heading: a fenced block cannot
+    # see the outline it sits in, and a fixed <h2> skipped levels (h2 to h4).
+    blocks = [{"type": "kv", "rows": [["検証計画", plain(value["title"])]] + [
+        [label, plain(value[key])] for key, label in (
+            ("substance", "仮説物質"), ("phenomenon", "仮説現象"),
+            ("conditions", "比較条件"), ("criterion", "検証基準")) if key in value]}]
     fields = {}
     for key, caption in (("variables", "変数"), ("arguments", "引数")):
         entries = value.get(key, [])
@@ -433,7 +435,7 @@ def hypothesis_records(value, *, cases=None, timeline=None):
     for key, name in (("横軸", x), ("縦軸", y)):
         _, label, unit = fields[name]
         axis_rows.append([key, f"{label} ({unit})" if unit else label])
-    blocks.insert(2, {"type": "kv", "rows": axis_rows})
+    blocks.insert(1, {"type": "kv", "rows": axis_rows})
     records = [{"blocks": blocks}]
     if (cases is None) != (timeline is None):
         raise ValueError("supply cases and a timeline provider together")
@@ -688,6 +690,12 @@ def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon
         body = tag("div", *(trusted_html(ui.card(title=heading, trusted_html=fragment(text)))
                             for heading, text in cards), attrs={"class": "ui-grid"})
     body += fragment(source)
+    # Each figure carries its own <style>; keep every shared block once per
+    # page through its owner (a provider without figure_css_once is left as is).
+    for provider in (ascii_artist, dragowing):
+        once = getattr(provider, "figure_css_once", None)
+        if callable(once):
+            body = once(body)
     css = ui.core_css(theme) + fragment_css(body, ascii_artist=ascii_artist, theme=theme)
     # Native Markdown blocks share the same narrow-page contract as rich
     # figures and MathML. Keep code at its native width, and wrap table

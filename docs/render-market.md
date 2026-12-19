@@ -816,7 +816,7 @@ No new page, workflow, renderer, dependency or browser layout claim.
 
 ## 仮説の原稿と計算後の時系列
 
-`blocks=True`（既定）で `hypothesis` を使うと、計算前に見出し、物質・現象、条件、検証基準、軸と変数・引数の表を書ける。HTML と端末で同じ PSWB の見出し・定義リスト・表に展開する。
+`blocks=True`（既定）で `hypothesis` を使うと、計算前に計画名、物質・現象、条件、検証基準、軸と変数・引数の表を書ける。HTML と端末で同じ PSWB の定義リスト・表に展開する。計画名は見出しにせず定義リストの1行目（`検証計画`）に置くので、どの深さの節に置いても見出しの段が飛ばない。
 
 ```toon
 hypothesis:

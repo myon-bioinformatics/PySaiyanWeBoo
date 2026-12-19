@@ -111,6 +111,54 @@ class RenderMarketTests(unittest.TestCase):
         self.assertIn(chart, page)
         self.assertIn("figure.dragowing-figure img{display:block;max-width:none!important}", page)
 
+    def test_shared_figure_styles_once_per_page_and_hypothesis_outline(self):
+        import re
+
+        def once(shared):
+            def keep(page):
+                seen = set()
+                def drop(m):
+                    if m[1] not in shared or m[1] not in seen:
+                        seen.add(m[1])
+                        return m[0]
+                    return ""
+                return re.sub(r"<style>(.*?)</style>", drop, page)
+            return Mock(side_effect=keep)
+
+        aa_css, dw_css = ".ui-flow{gap:8px}", ".dw-scrub{overflow-x:auto}"
+        figure = f"<style>{aa_css}</style><pre>A</pre>"
+        chart = f'<style>{dw_css}</style><figure class="dragowing-figure"><img alt="c"></figure>'
+        def fragment(source, *, fence_renderers):
+            return figure + chart + "<style>.own{}</style>" + figure + chart
+        markdown = SimpleNamespace(markdown_to_html=fragment)
+        old_aa = SimpleNamespace(figure_fence_html=Mock(), flow_fragment_css=Mock(return_value=""))
+        old_dw = SimpleNamespace(figure_fence_html=Mock(), FIGURE_KINDS=())
+        # Providers without figure_css_once (older pins) leave every copy.
+        page = market.render_document("x", markdown=markdown, ascii_artist=old_aa, dragowing=old_dw)
+        self.assertEqual((page.count(aa_css), page.count(dw_css)), (2, 2))
+        aa = SimpleNamespace(**vars(old_aa), figure_css_once=once({aa_css}))
+        dw = SimpleNamespace(**vars(old_dw), figure_css_once=once({dw_css}))
+        page = market.render_document("x", markdown=markdown, ascii_artist=aa, dragowing=dw)
+        self.assertEqual((page.count(aa_css), page.count(dw_css)), (1, 1))
+        self.assertEqual(page.count("<pre>A</pre>"), 2)
+        self.assertEqual(page.count('<img alt="c">'), 2)
+        self.assertIn("<style>.own{}</style>", page)
+        aa.figure_css_once.assert_called_once()
+        dw.figure_css_once.assert_called_once()
+
+        # A plan's title is a row, so the block adds no heading under any section depth.
+        plan = {"title": "水やりと成長", "phenomenon": "早く育つ",
+                "variables": [{"id": "w", "label": "水", "unit": "mL"}, {"id": "h", "label": "高さ"}],
+                "axes": {"x": "w", "y": "h"}}
+        blocks, = market.hypothesis_records(plan)
+        self.assertNotIn("heading", [b["type"] for b in blocks["blocks"]])
+        html = ui.page_fence_html(__import__("json").dumps(blocks["blocks"]))
+        self.assertIsNone(re.search(r"<h[1-6]", html))
+        self.assertIn("<dt>検証計画</dt><dd>水やりと成長</dd>", html)
+        page = "<h4>部品</h4>" + html + "<h4>次</h4>"
+        levels = [int(n) for n in re.findall(r"<h([1-6])", page)]
+        self.assertTrue(all(b - a <= 1 for a, b in zip(levels, levels[1:])), levels)
+
     def test_comparison_cards_delegate_and_escape_headings(self):
         markdown = SimpleNamespace(markdown_to_html=Mock(
             side_effect=["<p>first</p>", "<p>second</p>", "<p>footer</p>"]))
