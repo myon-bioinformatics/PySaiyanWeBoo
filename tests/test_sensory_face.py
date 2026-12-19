@@ -11,10 +11,11 @@ import unittest
 from unittest import mock
 
 from pswlib.sensory_face import (
-    FACE_APPEARANCE_PARTS,
+    SENSORY_FACE_PART_SCOPE,
     SENSES,
     default_sense_waveforms,
     render_sensory_face_page,
+    sensory_face_object_parts,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,15 +38,16 @@ class SensoryFaceTests(unittest.TestCase):
         html = render_sensory_face_page(waveforms=waves, **self.options)
         for sense in SENSES:
             self.assertIn(f'data-sense-btn="{sense["id"]}"', html)
+        scope = SENSORY_FACE_PART_SCOPE
         for key in ("sensory-face", "pupil-left", "pupil-right", "sense-ripple-outer", "wave-chart",
-                    "face-part", "face-part-color", "reset-face-part", "reset-face-appearance"):
+                    f"{scope}-part", f"{scope}-part-color", f"{scope}-reset-part", f"{scope}-reset-parts"):
             self.assertIn(f'id="{key}"', html)
-        for part in FACE_APPEARANCE_PARTS:
+        for part in sensory_face_object_parts():
             self.assertIn(f'value="{part["id"]}"', html)
         self.assertIn('fill="#fde68a"', html)
         self.assertIn('fill="#f87171"', html)
-        for part in FACE_APPEARANCE_PARTS:
-            for node in part["nodes"]:
+        for part in sensory_face_object_parts():
+            for node in part["targets"]:
                 self.assertIn(f'id="{node}"', html)
         self.assertIn('type="module"', html)
         self.assertIn("./plotly.min.mjs", html)

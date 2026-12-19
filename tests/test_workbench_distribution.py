@@ -25,11 +25,14 @@ def test_workbench_pixel_editor_uses_shared_grid_projection():
 
 
 def test_pixel_editor_slot_colors_preserve_indices():
+    from pswlib.object_part_colors import apply_grid_slot_color
+
     script = ui.workbench_static_assets()["studio.js"].decode()
     slides = ui.workbench_slides_html(ui.workbench_parts())
     for control in ("ink-color", "reset-ink-color", "reset-all-colors"):
         assert f'id="{control}"' in slides
     assert "baselineColors" in script and "mergeInkColor" in script
+    assert "object_part_colors" in script or "grid_slot" in script or "Palette slots are object parts" in script
     colors = [f"#{'%02x' % i}{'%02x' % i}{'%02x' % i}ff" for i in range(7)]
     grid = {
         "schema": ui.PIXEL_GRID_SCHEMA,

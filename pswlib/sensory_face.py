@@ -19,13 +19,25 @@ from collections.abc import Callable
 
 import pysaiyanweboo as ui
 from pswlib.html import tag, trusted_html
-
-FACE_APPEARANCE_PARTS: tuple[dict[str, str | tuple[str, ...]], ...] = (
-    {"id": "head", "label": "頭", "nodes": ("face-head",), "attribute": "fill", "default": "#fde68a"},
-    {"id": "cheeks", "label": "頬", "nodes": ("cheek-left", "cheek-right"), "attribute": "fill", "default": "#f87171"},
-    {"id": "eyes", "label": "目", "nodes": ("eye-left", "eye-right"), "attribute": "fill", "default": "#ffffff"},
-    {"id": "mouth", "label": "口", "nodes": ("face-mouth",), "attribute": "stroke", "default": "#1f2937"},
+from pswlib.object_part_colors import (
+    object_part_color_controls_css,
+    object_part_color_controls_html,
+    object_part_colors_bind_call,
+    object_part_colors_client_js,
 )
+
+SENSORY_FACE_PART_SCOPE = "sensory-face"
+
+
+def sensory_face_object_parts() -> tuple[dict[str, str | tuple[str, ...]], ...]:
+    """Named SVG parts for the round-face lab (one consumer of generic part-color controls)."""
+    return (
+        {"id": "head", "label": "頭", "targets": ("face-head",), "paint": "fill", "default": "#fde68a"},
+        {"id": "cheeks", "label": "頬", "targets": ("cheek-left", "cheek-right"), "paint": "fill", "default": "#f87171"},
+        {"id": "eyes", "label": "目", "targets": ("eye-left", "eye-right"), "paint": "fill", "default": "#ffffff"},
+        {"id": "mouth", "label": "口", "targets": ("face-mouth",), "paint": "stroke", "default": "#1f2937"},
+    )
+
 
 SENSES: tuple[dict[str, str], ...] = (
     {"id": "sight", "label": "視覚 Sight", "desc": "カーソル追従と空間走査波"},
@@ -166,10 +178,7 @@ def render_sensory_face_page(
     states_json = json.dumps(states, ensure_ascii=True, allow_nan=False).replace("<", "\\u003c")
     renderer_json = json.dumps(renderer, ensure_ascii=True).replace("<", "\\u003c")
     senses_json = json.dumps(list(SENSES), ensure_ascii=True).replace("<", "\\u003c")
-    face_parts_json = json.dumps(
-        [{**p, "nodes": list(p["nodes"])} for p in FACE_APPEARANCE_PARTS],
-        ensure_ascii=True,
-    ).replace("<", "\\u003c")
+    face_parts = sensory_face_object_parts()
 
     css = """
     #sensory-root { box-sizing: border-box; max-width: 920px; margin: 0 auto; padding: clamp(8px, 2vw, 20px); color: var(--ui-fg); background: var(--ui-panel); border: 1px solid var(--ui-border); border-radius: 16px; overflow-wrap: anywhere; }
@@ -182,9 +191,7 @@ def render_sensory_face_page(
     #sensory-root .stage { min-width: 0; display: flex; flex-direction: column; align-items: center; padding: 8px; border: 1px solid var(--ui-border); border-radius: 12px; background: var(--ui-bg); }
     #sensory-face { display: block; max-width: 100%; height: auto; cursor: pointer; user-select: none; touch-action: none; }
     #sensory-root .controls { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; justify-content: center; }
-    #sensory-root .appearance { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; justify-content: center; align-items: center; }
-    #sensory-root .appearance label { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; min-height: 44px; }
-    #sensory-root .appearance input[type="color"] { width: 44px; height: 44px; padding: 0; border: 1px solid var(--ui-border); border-radius: 8px; cursor: pointer; }
+    """ + object_part_color_controls_css(host_selector="#sensory-root") + """
     #sensory-root .wave-panel { min-width: 0; }
     #wave-chart { width: 100%; min-width: 0; height: 260px; }
     #sensory-root .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: 8px; margin-top: 12px; }
@@ -372,38 +379,8 @@ def render_sensory_face_page(
       }}
     }});
 
-    const FACE_PARTS = {face_parts_json};
-    const facePartSel = document.getElementById('face-part');
-    const facePartColor = document.getElementById('face-part-color');
-    const partById = id => FACE_PARTS.find(p => p.id === id);
-    const colorInputFrom = (el, attr) => {{
-      const raw = el.getAttribute(attr) || '#000000';
-      return raw.startsWith('#') ? raw.slice(0, 7) : '#000000';
-    }};
-    const syncFacePartColor = () => {{
-      const spec = partById(facePartSel.value);
-      facePartColor.value = colorInputFrom(document.getElementById(spec.nodes[0]), spec.attribute);
-    }};
-    const paintFacePart = hex => {{
-      const spec = partById(facePartSel.value);
-      for (const id of spec.nodes) document.getElementById(id).setAttribute(spec.attribute, hex);
-    }};
-    const resetFacePart = () => {{
-      const spec = partById(facePartSel.value);
-      for (const id of spec.nodes) document.getElementById(id).setAttribute(spec.attribute, spec.default);
-      syncFacePartColor();
-    }};
-    const resetFaceAppearance = () => {{
-      for (const spec of FACE_PARTS) {{
-        for (const id of spec.nodes) document.getElementById(id).setAttribute(spec.attribute, spec.default);
-      }}
-      syncFacePartColor();
-    }};
-    facePartSel.addEventListener('change', syncFacePartColor);
-    facePartColor.addEventListener('input', () => paintFacePart(facePartColor.value));
-    document.getElementById('reset-face-part').addEventListener('click', resetFacePart);
-    document.getElementById('reset-face-appearance').addEventListener('click', resetFaceAppearance);
-    syncFacePartColor();
+    {object_part_colors_client_js()}
+    {object_part_colors_bind_call(scope=SENSORY_FACE_PART_SCOPE, parts=face_parts)}
 
     root.dataset.touchCount = '0';
     root.dataset.alert = 'false';
@@ -426,22 +403,11 @@ def render_sensory_face_page(
                     tag("button", "音を鳴らす (Web Audio)", attrs={"type": "button", "id": "play-tone-btn", "class": "ctrl-btn"}),
                     attrs={"class": "controls"},
                 ),
-                tag(
-                    "div",
-                    tag(
-                        "label",
-                        "部位",
-                        tag(
-                            "select",
-                            *[tag("option", p["label"], attrs={"value": p["id"]}) for p in FACE_APPEARANCE_PARTS],
-                            attrs={"id": "face-part"},
-                        ),
-                    ),
-                    tag("label", "🎨", tag("input", attrs={"type": "color", "id": "face-part-color", "value": "#fde68a"})),
-                    tag("button", "部位をリセット", attrs={"type": "button", "id": "reset-face-part", "class": "ctrl-btn"}),
-                    tag("button", "見た目をリセット", attrs={"type": "button", "id": "reset-face-appearance", "class": "ctrl-btn"}),
-                    attrs={"class": "appearance", "role": "group", "aria-label": "丸顔の部位色"},
-                ),
+                trusted_html(object_part_color_controls_html(
+                    scope=SENSORY_FACE_PART_SCOPE,
+                    parts=face_parts,
+                    object_label="感覚丸顔",
+                )),
                 tag("div", "", attrs={"id": "sense-status", "class": "status-bar"}),
                 attrs={"class": "stage"},
             ),

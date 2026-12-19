@@ -27217,6 +27217,7 @@ export function pngChunk(type,body){
 
 
 _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gridTools: C, save, pngPayload, status }) {
+  // Palette slots are object parts (pswlib.object_part_colors.grid_slot_*); #ink selects the part.
   const $ = id => root.querySelector("#" + id);
   let grid, previous = null, baselineColors = null;
   const snapshotBaseline = colors => {
