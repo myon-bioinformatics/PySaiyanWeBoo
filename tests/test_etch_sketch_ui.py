@@ -59,3 +59,86 @@ class EtchSketchTests(unittest.TestCase):
                         {"words": {"shake": ""}}, {"words": {"shout": "📣"}}, {"words": {"sensor": 1}}):
             with self.subTest(options=options), self.assertRaises(ValueError):
                 etch_sketch_html(**options)
+
+
+def test_sensor_activation_is_single_and_pauses_off_screen():
+    from support import node26, node_js, pytest
+    if not node26():
+        pytest.skip("Node 26+ is required")
+    page = etch_sketch_html(element_id="sensor-fixture", width=8, height=8)
+    fragment = Fragment()
+    fragment.feed(page)
+    config = next(attrs["data-etch-config"] for tag, attrs in fragment.elements if tag == "section")
+    script = page.split("<script>", 1)[1].split("</script>", 1)[0]
+    node_js(r"""
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+function events(target = {}) {
+  const callbacks = new Map();
+  return Object.assign(target, {
+    addEventListener(type, fn) {
+      if (!callbacks.has(type)) callbacks.set(type, []);
+      callbacks.get(type).push(fn);
+    },
+    emit(type, data) { return (callbacks.get(type) || []).map(fn => fn(data)); },
+    listeners(type) { return (callbacks.get(type) || []).length; },
+  });
+}
+let paints = 0;
+const canvas = {getContext: () => ({save(){}, restore(){}, drawImage(){ paints++; }})};
+const powder = {getContext: () => ({createImageData: () => ({data: new Uint8Array(4)}), putImageData(){}})};
+const motion = events(), dial = events(), shake = events();
+let offRoute = false;
+const root = events({dataset:{etchConfig: CONFIG}, isConnected:true,
+  closest: () => offRoute ? {} : null,
+  querySelector: selector => ({
+    '.es-canvas': canvas, '.es-motion': motion, '.es-shake': shake,
+  })[selector] || dial,
+});
+const window = events(), document = events({hidden:false,
+  getElementById: () => root, createElement: () => powder,
+});
+let requests = 0, settle;
+vm.runInNewContext(SCRIPT, {window, document, DeviceMotionEvent:{requestPermission(){
+  requests++;
+  return new Promise(resolve => { settle = resolve; });
+}}});
+const sample = x => window.emit('devicemotion', {accelerationIncludingGravity:{x,y:0,z:0}});
+(async () => {
+  const [denied] = motion.emit('click');
+  const [pendingClick] = motion.emit('click');
+  assert.equal(requests, 1);
+  settle('denied');
+  await Promise.all([denied, pendingClick]);
+  assert.equal(window.listeners('devicemotion'), 0);
+  const [granted] = motion.emit('click');
+  settle('granted');
+  await granted;
+  const [repeat] = motion.emit('click');
+  assert.equal(requests, 2);
+  await repeat;
+  assert.equal(window.listeners('devicemotion'), 1);
+  const baseline = paints;
+  sample(0); sample(30);
+  assert.equal(paints, baseline + 1);
+  offRoute = true;
+  window.emit('hashchange');
+  sample(0); sample(30);
+  assert.equal(paints, baseline + 1);
+  offRoute = false;
+  window.emit('hashchange');
+  sample(0);
+  assert.equal(paints, baseline + 1);
+  sample(30);
+  assert.equal(paints, baseline + 2);
+  document.hidden = true;
+  document.emit('visibilitychange');
+  sample(0);
+  document.hidden = false;
+  document.emit('visibilitychange');
+  sample(0);
+  assert.equal(paints, baseline + 2);
+  shake.emit('click');
+  assert.equal(paints, baseline + 3);
+})().catch(error => { console.error(error); process.exitCode = 1; });
+""".replace("CONFIG", json.dumps(config)).replace("SCRIPT", json.dumps(script)))

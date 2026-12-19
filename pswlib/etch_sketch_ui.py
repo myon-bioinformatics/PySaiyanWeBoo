@@ -219,21 +219,39 @@ def etch_sketch_html(
     else if (e.key === 'ArrowDown' || e.key === 's') move(0, s);
   }});
   shakeBtn.addEventListener('click', () => recoat(0.28));
-  motionBtn.addEventListener('click', async () => {{
-    if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {{
-      const st = await DeviceMotionEvent.requestPermission();
-      if (st !== 'granted') return;
+  let motionEnabled = false, requestingMotion = false;
+  function resetMotionSample() {{ lastAcc = null; }}
+  function onDeviceMotion(ev) {{
+    // The workshop stays mounted when a different tool is selected.
+    if (document.hidden || !root.isConnected || root.closest('[hidden],[inert]')) {{
+      resetMotionSample();
+      return;
     }}
-    window.addEventListener('devicemotion', (ev) => {{
-      const a = ev.accelerationIncludingGravity;
-      if (!a) return;
-      const cur = {{ x: a.x || 0, y: a.y || 0, z: a.z || 0 }};
-      if (lastAcc) {{
-        const delta = Math.abs(cur.x - lastAcc.x) + Math.abs(cur.y - lastAcc.y) + Math.abs(cur.z - lastAcc.z);
-        if (delta > cfg.shakeThreshold) recoat(Math.min(0.35, (delta - cfg.shakeThreshold) * cfg.shakeGain));
+    const a = ev.accelerationIncludingGravity;
+    if (!a) return;
+    const cur = {{ x: a.x || 0, y: a.y || 0, z: a.z || 0 }};
+    if (lastAcc) {{
+      const delta = Math.abs(cur.x - lastAcc.x) + Math.abs(cur.y - lastAcc.y) + Math.abs(cur.z - lastAcc.z);
+      if (delta > cfg.shakeThreshold) recoat(Math.min(0.35, (delta - cfg.shakeThreshold) * cfg.shakeGain));
+    }}
+    lastAcc = cur;
+  }}
+  motionBtn.addEventListener('click', async () => {{
+    if (motionEnabled || requestingMotion) return;
+    requestingMotion = true;
+    try {{
+      if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {{
+        if (await DeviceMotionEvent.requestPermission() !== 'granted') return;
       }}
-      lastAcc = cur;
-    }});
+      window.addEventListener('devicemotion', onDeviceMotion);
+      window.addEventListener('hashchange', resetMotionSample);
+      document.addEventListener('visibilitychange', resetMotionSample);
+      motionEnabled = true;
+    }} catch {{
+      // Denied or unavailable sensor access leaves the manual Shake usable.
+    }} finally {{
+      requestingMotion = false;
+    }}
   }});
 }})();"""
 
