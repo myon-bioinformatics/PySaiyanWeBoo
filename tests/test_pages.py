@@ -262,6 +262,28 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
             self.assertEqual(both.count(pysaiyanweboo.css_source(name).strip()), 1, name)
         self.assertEqual(pysaiyanweboo.component_parts("confirm", **confirm)["css"].count(".ui-visually-hidden{"), 1)
 
+    def test_add_part_does_not_count_inert_or_conditional_css_as_held(self):
+        css = ui.css_source("shared.css")
+        part = {"html": '<div class="ui-x">X</div>', "css": css}
+        for inert in (f"<!--<style>{css}</style>-->", f'<script type="text/plain">{css}</script>',
+                      f"<template><style>{css}</style></template>", f"<noscript><style>{css}</style></noscript>",
+                      f'<style media="print">{css}</style>'):
+            with self.subTest(inert=inert):
+                page = '<html><head>' + inert + '</head><body></body></html>'
+                self.assertIn(f"{inert}<style>{css}</style></head>", ui.add_part(page, part))
+
+    def test_add_part_scoped_css_survives_a_layered_copy_in_the_foreign_head(self):
+        css = ui.css_source("shared.css")
+        part = {"html": '<div class="ui-tool">X</div>', "css": css}
+        page = ('<html><head><meta http-equiv="Content-Security-Policy" content="style-src &apos;self&apos;">'
+                f'<style>{css}</style><style>.ui-tool h3{{margin:0}}</style></head><body></body></html>')
+        built = ui.add_part(page, part, scope=".ui-tool")
+        blocks = re.findall(r"<style>(.*?)</style>", built, re.S)
+        self.assertEqual(len(blocks), 3)
+        self.assertTrue(blocks[-1].startswith(".ui-tool{--ui-bg:"))
+        self.assertTrue(blocks[-1].endswith(ui._unlayer(css)))
+        self.assertIn(ui.module_csp_hash(blocks[-1]), built)
+
     def test_add_part_brings_its_colours_and_hashes_to_another_repositorys_strict_page(self):
         """🎨 A page with its own sheet gets the tokens under the part's root and plain (unlayered) rules; 🔒 a CSP that lists its
         scripts and styles gets the two hashes, and one that allows inline code is left as it is."""

@@ -1275,12 +1275,37 @@ def css_source(name: str) -> str:
     return text.rstrip("\n") + "\n" + _token_theme_css() if name == "tokens.css" else text
 
 
-def _css_once(css: str, held: str = "") -> str:
+class _PageStyles(HTMLParser):
+    """Read only ordinary, unconditional inline sheets in the head."""
+    def __init__(self, head: str):
+        super().__init__(convert_charrefs=False)
+        self.sheets: list[str] = []
+        self._inert = 0
+        self._style = False
+        self.feed(head)
+        self.close()
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("template", "noscript"):
+            self._inert += 1
+        self._style = tag == "style" and not attrs and not self._inert
+
+    def handle_endtag(self, tag):
+        if tag in ("template", "noscript") and self._inert:
+            self._inert -= 1
+        self._style = False
+
+    def handle_data(self, data):
+        if self._style:
+            self.sheets.append(data)
+
+
+def _css_once(css: str, held: Sequence[str] = ()) -> str:
     """``css`` with each stylesheet source (``_CSS``, e.g. ``shared.css``) at most once: its first copy kept, or none where ``held``
     (the page's ``<head>`` so far) already has it. Parts that each list ``shared.css`` then put it on a page once (#558, #559)."""
     for text in (t.strip("\n") for t in _CSS.values()):
         if text and text in css:
-            keep = 0 if text in held else css.index(text) + len(text)
+            keep = 0 if any(text in sheet for sheet in held) else css.index(text) + len(text)
             css = css[:keep] + css[keep:].replace(text, "")
     return css
 
@@ -4003,10 +4028,13 @@ def add_part(page: str, part: dict[str, str], *, at: str = "bottom", scope: str 
     if not body or page.count("</head>") != 1 or "</body>" not in page:
         raise ValueError("page has no single <head> and <body> to put the part in")
     head = page[:page.index("</head>")]
-    css = _css_once(css, head)
     if scope and css and "tokens.css" not in head and not re.search(r":root\s*\{[^}]*--ui-bg\s*:", head):
+        # A prior layered sheet cannot replace this foreign host's scoped tokens and plain rules.
+        css = _css_once(css)
         tokens = re.search(r":root\s*\{([^}]*)\}", css_source("tokens.css"))[1]
         css = f"{scope}{{{tokens}}}" + _unlayer(css)
+    elif css:
+        css = _css_once(css, _PageStyles(head).sheets)
     if at == "top":
         page = page[:body.end()] + html + page[body.end():]
     end = page.rindex("</body>")
