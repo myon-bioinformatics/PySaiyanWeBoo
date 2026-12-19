@@ -6871,7 +6871,7 @@ class ChromeBrowserTests(unittest.TestCase):
 
                     # 📂 💾 the page's own way in and out moved into the header: its controls are out of sight, and the rows work them
                     self.assertEqual(page.evaluate("[...document.querySelectorAll('.ui-chrome [data-menu=open] input[type=file]')].map(i => [i.closest('label').textContent, i.accept, i.multiple])"),
-                                     [['🧾 JSON', '.json,application/json', False], ['🧾 JUnit', '.xml,text/xml', True], ['📃 TXT', '.txt', False]])
+                                     [['🧾 JSON', '.json,.toon,application/json', False], ['🧾 JUnit', '.xml,text/xml', True], ['📃 TXT', '.txt', False]])
                     self.assertFalse(page.evaluate("document.querySelector('.ui-chrome [data-menu=open]').hidden"))
                     self.assertEqual(page.evaluate("['wrap', 'for', 'one', 'csv'].map(id => getComputedStyle(document.getElementById(id)).display)"), ['none'] * 4)
                     self.assertEqual(page.evaluate("document.querySelectorAll('.ui-chrome [data-menu=save] input[type=file]').length"), 0)
