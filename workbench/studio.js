@@ -1292,7 +1292,7 @@ function bindObjectElementAppearance(scope, hooks) {
     sync();
   };
   elementSel?.addEventListener("change", sync);
-  colorEl.addEventListener("input", () => applyPatch({ color: colorEl.value }));
+  colorEl.addEventListener(hooks.colorCommit ? "change" : "input", () => applyPatch({ color: colorEl.value }));
   fontEl?.addEventListener("change", () => applyPatch({ font: fontEl.value }));
   sizeEl?.addEventListener("change", () => applyPatch({ size: Number(sizeEl.value) }));
   document.getElementById(`${scope}-reset-appearance`)?.addEventListener("click", resetOne);
