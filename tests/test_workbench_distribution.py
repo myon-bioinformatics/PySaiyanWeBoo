@@ -98,3 +98,71 @@ def test_pixel_editor_resets_the_selected_slot():
     assert result["painted"]["grid"]["colors"] == ["#00000000", "#112233ff", "#aabbcc80"]
     assert result["painted"]["grid"]["pixels"] == [[2]]
     assert result["colors"] == ["#00000000", "#112233ff", "#44556680"]
+
+
+def test_studio_layer_reset_is_local_and_preserves_no_fill():
+    import json
+    import shutil
+    import subprocess
+
+    import pytest
+    from pswlib.element_appearance import studio_layer_appearance_hooks_js
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node is needed to exercise the slide layer JS")
+    setup = r'''
+    let current;
+    let hooks;
+    let fitCalls = 0;
+    const slide = () => current;
+    const picked = () => current.layers[0];
+    const fit = () => { fitCalls++; };
+    const run = callback => callback();
+    const change = callback => callback();
+    const bindObjectElementAppearance = (_, adapter) => { hooks = adapter; };
+    const rect = (id, fill) => ({id, kind: "rect", fill, stroke: "#224466", strokeWidth: 2, h: 24});
+    const first = {layers: [rect("caption", "#112233")]};
+    const outline = rect("outline", "none");
+    const second = {layers: [rect("caption", "#445566"), outline]};
+    const replacement = {layers: [rect("caption", "#778899")]};
+    const caption = () => current.layers[0];
+    '''
+    scenario = r'''
+    current = first;
+    hooks.apply(caption(), {color: "#aabbcc"});
+    current = second;
+    hooks.apply(caption(), {color: "#aa0000"});
+    hooks.resetOne(caption());
+    const secondReset = caption().fill;
+    hooks.resetAll();
+    const untouchedOutline = outline.fill;
+    hooks.apply(outline, {color: "#ff0000"});
+    hooks.resetOne(outline);
+    current = replacement;
+    hooks.apply(caption(), {color: "#aabbcc"});
+    hooks.resetOne(caption());
+    const text = {id:"text", kind:"text", fill:"#334455", fontSize:24, font:"mono", h:48};
+    hooks.apply(text, {font:"Meiryo"});
+    hooks.resetOne(text);
+    hooks.apply(text, {color:"#aabbcc"});
+    hooks.resetOne(text);
+    return {first: first.layers[0].fill, secondReset, untouchedOutline, outline,
+            replacement: caption().fill, text, fitCalls};
+    '''
+    source = setup + studio_layer_appearance_hooks_js(scope="slides-layer") + scenario
+    result = subprocess.run(
+        [node, "--input-type=module"],
+        input="console.log(JSON.stringify((() => {" + source + "})()));",
+        capture_output=True, text=True, check=True, timeout=10,
+    )
+    actual = json.loads(result.stdout)
+    assert actual["first"] == "#AABBCC"
+    assert actual["secondReset"] == "#445566"
+    assert actual["untouchedOutline"] == "none"
+    assert actual["outline"] == {"id": "outline", "kind": "rect", "fill": "none",
+                                 "stroke": "#224466", "strokeWidth": 2, "h": 24}
+    assert actual["replacement"] == "#778899"
+    assert actual["text"] == {"id": "text", "kind": "text", "fill": "#334455",
+                              "fontSize": 24, "font": "mono", "h": 48}
+    assert actual["fitCalls"] == 2  # only change/reset typography; color does not reflow text

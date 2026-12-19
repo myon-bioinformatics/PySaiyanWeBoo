@@ -1285,7 +1285,8 @@ function bindObjectElementAppearance(scope, hooks) {
 
 let syncLayerAppearance = () => {};
 const appearanceDefaults = {"color": "#000000", "font": "Meiryo", "size": 16.0};
-const layerAppearanceBaseline = new Map();
+// Keyed by the current layer object, not IDs that can recur across slides and decks.
+const layerAppearanceBaseline = new WeakMap();
 function readStudioLayerAppearance(layer) {
   const app = { ...appearanceDefaults };
   if (layer.fill?.startsWith?.("#")) app.color = layer.fill.slice(0, 7).toLowerCase();
@@ -1296,17 +1297,33 @@ function readStudioLayerAppearance(layer) {
   return app;
 }
 function applyStudioLayerAppearance(layer, patch) {
-  const app = { ...readStudioLayerAppearance(layer), ...patch };
-  layer.fill = app.color.toUpperCase();
+  // Keep the picker fallback out of the document. Snapshot only fields actually changed.
+  let baseline = layerAppearanceBaseline.get(layer);
+  if (!baseline) layerAppearanceBaseline.set(layer, baseline = new Map());
+  const set = (key, value) => {
+    if (layer[key] === value) return false;
+    if (!baseline.has(key)) baseline.set(key, {has: Object.hasOwn(layer, key), value: layer[key]});
+    layer[key] = value;
+    return true;
+  };
+  if (Object.hasOwn(patch, "color")) set("fill", patch.color.toUpperCase());
   if (layer.kind === "text") {
-    layer.fontSize = app.size;
-    layer.font = app.font === "mono" ? "mono" : "sans";
-    fit(layer);
+    const font = Object.hasOwn(patch, "font") && set("font", patch.font === "mono" ? "mono" : "sans");
+    const size = Object.hasOwn(patch, "size") && set("fontSize", patch.size);
+    if (font || size) fit(layer);
   }
 }
-function ensureLayerAppearanceBaseline(layer) {
-  if (!layerAppearanceBaseline.has(layer.id))
-    layerAppearanceBaseline.set(layer.id, readStudioLayerAppearance(layer));
+function resetStudioLayerAppearance(layer) {
+  const baseline = layerAppearanceBaseline.get(layer);
+  if (!baseline) return;
+  let reflow = false;
+  for (const [key, {has, value}] of baseline) {
+    if (layer[key] === value && Object.hasOwn(layer, key) === has) continue;
+    if (has) layer[key] = value;
+    else delete layer[key];
+    reflow ||= key === "font" || key === "fontSize";
+  }
+  if (reflow) fit(layer);
 }
 bindObjectElementAppearance("slides-layer", {
   defaults: appearanceDefaults,
@@ -1316,20 +1333,9 @@ bindObjectElementAppearance("slides-layer", {
   read: readStudioLayerAppearance,
   showFont: l => l.kind === "text",
   showSize: l => l.kind === "text",
-  apply: (layer, patch) => run(() => change(() => {
-    ensureLayerAppearanceBaseline(layer);
-    applyStudioLayerAppearance(layer, patch);
-  })),
-  resetOne: layer => run(() => change(() => {
-    ensureLayerAppearanceBaseline(layer);
-    applyStudioLayerAppearance(layer, layerAppearanceBaseline.get(layer.id));
-  })),
-  resetAll: () => run(() => change(() => {
-    for (const layer of slide().layers) {
-      ensureLayerAppearanceBaseline(layer);
-      applyStudioLayerAppearance(layer, layerAppearanceBaseline.get(layer.id));
-    }
-  })),
+  apply: (layer, patch) => run(() => change(() => applyStudioLayerAppearance(layer, patch))),
+  resetOne: layer => run(() => change(() => resetStudioLayerAppearance(layer))),
+  resetAll: () => run(() => change(() => slide().layers.forEach(resetStudioLayerAppearance))),
   onReady: fn => { syncLayerAppearance = fn; },
 });
 
