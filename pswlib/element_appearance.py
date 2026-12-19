@@ -14,7 +14,7 @@ from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from typing import Any
 
-from pswlib.html import tag
+from pswlib.html import tag, trusted_html
 
 _ELEMENT_ID = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
 _HEX6 = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -144,12 +144,40 @@ def _validate_scope(scope: str) -> str:
     return scope
 
 
+def studio_inspector_html(
+    *,
+    scope: str,
+    appearance_html: str = "",
+    intermediate_html: str = "",
+    label: str = "表示設定・中間データ",
+) -> str:
+    """A closed native disclosure for reviewed, already-rendered studio controls.
+
+    The caller owns the record and the intermediate projections. This helper
+    never parses input, serializes a format, or changes the current preview.
+    """
+    sc = _validate_scope(scope)
+    if not isinstance(label, str) or not label.strip():
+        raise ValueError("inspector label must be non-empty")
+    if not appearance_html and not intermediate_html:
+        raise ValueError("inspector must have controls")
+    return tag(
+        "details",
+        tag("summary", "⋯ ", label),
+        trusted_html(appearance_html),
+        trusted_html(intermediate_html),
+        attrs={"data-studio-inspector": sc},
+    )
+
+
 def element_appearance_controls_html(
     *,
     scope: str,
     object_label: str = "要素",
     linked_selection: bool = False,
     elements: Sequence[Mapping[str, Any]] | None = None,
+    font_options: Sequence[tuple[str, str]] = (("Meiryo", "Meiryo"), ("mono", "等幅")),
+    reset_all: bool = True,
 ) -> str:
     """Shared appearance row: color, font, size, reset one / all."""
     sc = _validate_scope(scope)
@@ -160,7 +188,7 @@ def element_appearance_controls_html(
         normalized = normalize_elements(elements)
         children.append(tag(
             "label",
-            "要素",
+            object_label,
             tag(
                 "select",
                 *[tag("option", e.get("label", e["id"]), attrs={"value": e["id"]}) for e in normalized],
@@ -174,8 +202,7 @@ def element_appearance_controls_html(
             "フォント",
             tag(
                 "select",
-                tag("option", "Meiryo", attrs={"value": "Meiryo"}),
-                tag("option", "等幅", attrs={"value": "mono"}),
+                *[tag("option", label, attrs={"value": value}) for value, label in font_options],
                 attrs={"id": f"{sc}-appearance-font"},
             ),
             attrs={"data-appearance-font-row": "true"},
@@ -188,8 +215,9 @@ def element_appearance_controls_html(
             attrs={"data-appearance-size-row": "true"},
         ),
         tag("button", "見た目をリセット", attrs={"type": "button", "id": f"{sc}-reset-appearance", "class": "ctrl-btn"}),
-        tag("button", "すべてリセット", attrs={"type": "button", "id": f"{sc}-reset-appearances", "class": "ctrl-btn"}),
     ))
+    if reset_all:
+        children.append(tag("button", "すべてリセット", attrs={"type": "button", "id": f"{sc}-reset-appearances", "class": "ctrl-btn"}))
     return tag(
         "div",
         *children,

@@ -14,6 +14,7 @@ from pswlib.element_appearance import (
     normalize_elements,
     reset_element_appearance,
     studio_layer_appearance_hooks_js,
+    studio_inspector_html,
 )
 
 
@@ -36,6 +37,25 @@ class ElementAppearanceTests(unittest.TestCase):
         self.assertEqual(changed["appearance"]["size"], 32)
         restored = reset_element_appearance(changed, baseline)
         self.assertEqual(restored["appearance"], baseline["appearance"])
+
+    def test_compact_inspector_uses_native_picker_and_disclosure(self):
+        controls = element_appearance_controls_html(
+            scope="tbl", object_label="表", elements=[{"id": "main", "label": "<表>"}],
+            font_options=[("Meiryo", "ゴシック"), ("Yu Mincho", "明朝")], reset_all=False,
+        )
+        html = studio_inspector_html(
+            scope="tbl", label="設定 <中間>", appearance_html=controls,
+            intermediate_html='<pre hidden id="matrix-data"></pre>',
+        )
+        self.assertTrue(html.startswith('<details data-studio-inspector="tbl"><summary>⋯ 設定 &lt;中間&gt;</summary>'))
+        self.assertIn('type="color"', html)
+        self.assertIn('<option value="main">&lt;表&gt;</option>', html)
+        self.assertIn('<option value="Yu Mincho">明朝</option>', html)
+        self.assertIn('id="tbl-reset-appearance"', html)
+        self.assertNotIn('id="tbl-reset-appearances"', html)
+        self.assertIn('<pre hidden id="matrix-data"></pre>', html)
+        with self.assertRaises(ValueError):
+            studio_inspector_html(scope="tbl")
 
     def test_studio_layer_bridge(self):
         layer = {"kind": "text", "fill": "#336699", "font": "sans", "fontSize": 40}
