@@ -41,7 +41,7 @@ class ElementAppearanceTests(unittest.TestCase):
     def test_compact_inspector_uses_native_picker_and_disclosure(self):
         controls = element_appearance_controls_html(
             scope="tbl", object_label="表", elements=[{"id": "main", "label": "<表>"}],
-            font_options=[("Meiryo", "ゴシック"), ("Yu Mincho", "明朝")], reset_all=False,
+            font_options=[("Meiryo", "ゴシック"), ("serif", "明朝")], reset_all=False,
         )
         html = studio_inspector_html(
             scope="tbl", label="設定 <中間>", appearance_html=controls,
@@ -50,7 +50,7 @@ class ElementAppearanceTests(unittest.TestCase):
         self.assertTrue(html.startswith('<details data-studio-inspector="tbl"><summary>⋯ 設定 &lt;中間&gt;</summary>'))
         self.assertIn('type="color"', html)
         self.assertIn('<option value="main">&lt;表&gt;</option>', html)
-        self.assertIn('<option value="Yu Mincho">明朝</option>', html)
+        self.assertIn('<option value="serif">明朝</option>', html)
         self.assertIn('id="tbl-reset-appearance"', html)
         self.assertNotIn('id="tbl-reset-appearances"', html)
         self.assertIn('<pre hidden id="matrix-data"></pre>', html)
@@ -70,7 +70,7 @@ class ElementAppearanceTests(unittest.TestCase):
         self.assertEqual(mutable["fontSize"], 18)
 
     def test_named_studio_layer_fonts_round_trip(self):
-        for font in ("Yu Gothic", "Yu Mincho"):
+        for font in ("sans-serif", "serif", "Times New Roman"):
             with self.subTest(font=font):
                 layer = {"kind": "text", "fill": "#336699", "fontSize": 40, "font": font}
                 appearance = appearance_from_studio_layer(layer)

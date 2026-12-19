@@ -20871,8 +20871,9 @@ STUDIO_WORKSPACE_MAX_BYTES = 32 * 1024 * 1024
 STUDIO_PALETTE = ("#440154", "#3B528B", "#21918C", "#5EC962", "#FDE725")
 STUDIO_KINDS = ("rect", "ellipse", "triangle", "text", "image", "heatmap", "arrow", "clock")
 _STUDIO_NAMED_FONTS = {
-    "Yu Gothic": ("游ゴシック", "'Yu Gothic', 'Hiragino Sans', Meiryo, sans-serif"),
-    "Yu Mincho": ("游明朝", "'Yu Mincho', 'Hiragino Mincho ProN', 'Noto Serif CJK JP', serif"),
+    "sans-serif": ("ゴシック体", "'Noto Sans JP', 'Noto Sans CJK JP', 'Hiragino Sans', sans-serif"),
+    "serif": ("明朝体", "'Noto Serif JP', 'Noto Serif CJK JP', 'Hiragino Mincho ProN', 'MS Mincho', serif"),
+    "Times New Roman": ("Times New Roman", "'Times New Roman', Times, 'Noto Serif CJK JP', 'Hiragino Mincho ProN', 'MS Mincho', serif"),
 }
 ELEMENT_FONT_OPTIONS = (("Meiryo", "メイリオ"), *((family, label) for family, (label, _) in _STUDIO_NAMED_FONTS.items()),
                         ("monospace", "等幅"))
@@ -23742,7 +23743,7 @@ def imagestudio_html() -> str:
             '<h3 data-is="selection">Select a layer</h3><div class="ui-is-grid">'
             + number("x", "X") + number("y", "Y") + number("w", "Width", min="1") + number("h", "Height", min="1")
             + number("rotation", "Rotation", min="-360", max="360") + number("opacity", "Opacity", min="0", max="1", step="0.05") + number("fontsize", "Font size", min="4", max="512") + '</div>'
-            '<div class="ui-is-bar"><label>Font <select class="ui-input" data-is="fontfamily" disabled><option value="sans">Meiryo</option><option value="Yu Gothic">Yu Gothic</option><option value="Yu Mincho">Yu Mincho</option><option value="mono">Monospace (ASCII art)</option></select></label>'
+            '<div class="ui-is-bar"><label>Font <select class="ui-input" data-is="fontfamily" disabled><option value="sans">Meiryo</option><option value="sans-serif">ゴシック体</option><option value="serif">明朝体</option><option value="Times New Roman">Times New Roman</option><option value="mono">Monospace (ASCII art)</option></select></label>'
             '<label><input type="checkbox" data-is="mono" disabled> Draw text and images in one colour</label>'
             '<label>Arrow head <select class="ui-input" data-is="arrowstyle" disabled><option value="beginner">🔰 in black</option><option value="triangle">Triangle</option></select></label>'
             '<label>Head place <select class="ui-input" data-is="arrowplacement" disabled><option value="tip">Tip</option><option value="middle">Middle</option></select></label>'
@@ -27774,12 +27775,18 @@ _JS["slide-deck.js"] = '/* PSWB slide-deck: several scenes of the image studio a
           name = l.name || l.id;
         if (l.kind === "text" && !l.mono) {
           const size = Math.round((l.fontSize * unit) / 127),
-            font = l.font === "mono" ? "MS Gothic" : !l.font || l.font === "sans" ? "Meiryo" : xml(l.font);
+            fonts = {
+              "mono": ["MS Gothic", "MS Gothic"],
+              "sans-serif": ["Arial", "MS Gothic"],
+              "serif": ["Times New Roman", "MS Mincho"],
+              "Times New Roman": ["Times New Roman", "MS Mincho"],
+            },
+            [latinFont, eastAsianFont] = fonts[l.font] || ["Meiryo", "Meiryo"];
           if (size < 100 || size > 400000)
             throw Error(
               "PPTXの文字サイズが1〜4000ptの範囲を超えています。キャンバスまたは文字サイズを調整してください。",
             );
-          const properties = `<a:rPr lang="ja-JP" sz="${size}" b="${l.bold ? 1 : 0}"${l.italic ? ' i="1"' : ""}>${fill(l.fill, l.opacity)}<a:latin typeface="${font}"/><a:ea typeface="${font}"/></a:rPr>`;
+          const properties = `<a:rPr lang="ja-JP" sz="${size}" b="${l.bold ? 1 : 0}"${l.italic ? ' i="1"' : ""}>${fill(l.fill, l.opacity)}<a:latin typeface="${latinFont}"/><a:ea typeface="${eastAsianFont}"/></a:rPr>`;
           // Explicit input newlines remain paragraphs; measured soft wraps are
           // editable line breaks. Preserve the source text only in deck JSON.
           const paragraphs = C.textLayout(l)

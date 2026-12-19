@@ -155,7 +155,7 @@ def test_studio_layer_reset_is_local_and_preserves_no_fill():
     hooks.apply(caption(), {color: "#aabbcc"});
     hooks.resetOne(caption());
     const text = {id:"text", kind:"text", fill:"#334455", fontSize:24, font:"mono", h:48};
-    hooks.apply(text, {font:"Yu Mincho", bold:true, italic:true});
+    hooks.apply(text, {font:"serif", bold:true, italic:true});
     const mincho = hooks.read(text);
     hooks.apply(text, {font:"Meiryo"});
     hooks.resetOne(text);
@@ -179,5 +179,5 @@ def test_studio_layer_reset_is_local_and_preserves_no_fill():
     assert actual["replacement"] == "#778899"
     assert actual["text"] == {"id": "text", "kind": "text", "fill": "#334455",
                               "fontSize": 24, "font": "mono", "h": 48}
-    assert actual["mincho"] == {"color": "#334455", "font": "Yu Mincho", "size": 24, "bold": True, "italic": True}
+    assert actual["mincho"] == {"color": "#334455", "font": "serif", "size": 24, "bold": True, "italic": True}
     assert actual["fitCalls"] == 3  # only change/reset typography; color does not reflow text
