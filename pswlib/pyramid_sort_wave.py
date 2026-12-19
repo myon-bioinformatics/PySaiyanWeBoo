@@ -1,13 +1,22 @@
 """Python-assembled Pyramid Sort Wave Canvas UI (no committed .html file).
 
-Refs #551. The 280-bar rainbow pyramid sorting visualization and the glowing
-white completion wave sweep are emitted from Python, like
-:mod:`pswlib.etch_sketch_ui`, so ``ui.html`` stays the only committed HTML
-page. Portfolio/Pages integration is a separate step.
+Refs #551, myon-bioinformatics/myon-bioinformatics#684. The 280-bar rainbow
+pyramid and the glowing white completion wave sweep are emitted from Python,
+like :mod:`pswlib.etch_sketch_ui`, so ``ui.html`` stays the only committed
+HTML page.
+
+Responsibility (RFP): no sorting happens here. The caller passes the
+``pyramid-sort-wave/v1`` trace records of FluidFullSpeedSimulation
+(``pyramid_sort_wave_ffss.run_experiment``, as JSON-serialisable mappings);
+they are embedded at build time and the Canvas only replays their checkpoints,
+one logical frame at a time, followed by ``bar_count`` wave frames for a
+sorted trace (ascii_artist's ``pyramid-sort-wave-frames/v1`` order). Without
+traces only the completion wave over the ordered pyramid is offered.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from html import escape
 import json
 import re
@@ -19,17 +28,18 @@ __all__ = [
 ]
 
 DEFAULT_BARS = 280
-ALGORITHMS = (
-    "Pancake Sort",
-    "Tim Sort",
-    "Odd-Even Sort",
-    "Merge Sort",
-    "Patience Sort",
-    "Comb Sort",
-    "PDQ Sort",
-    "Selection Sort",
-    "Bogo Sort",
-)
+# Display labels for FFSS's algorithm ids; an unknown id is shown as written.
+ALGORITHMS = {
+    "pancake_sort": "Pancake Sort",
+    "tim_sort": "Tim Sort",
+    "odd_even_sort": "Odd-Even Sort",
+    "merge_sort": "Merge Sort",
+    "patience_sort": "Patience Sort",
+    "comb_sort": "Comb Sort",
+    "pdq_sort": "PDQ Sort",
+    "selection_sort": "Selection Sort",
+    "bogo_sort": "Bogo Sort",
+}
 
 _STYLE_CLOSE_RE = re.compile(r"</\s*style", re.IGNORECASE)
 _ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
@@ -47,23 +57,80 @@ def _validate_bars(value: int) -> int:
     return value
 
 
+def _count(value: object, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{name} must be an int >= 0, got {value!r}")
+    return value
+
+
+def _replay(traces: Iterable[Mapping[str, object]], bars: int | None) -> tuple[int, list[dict[str, object]]]:
+    """Check FFSS ``pyramid-sort-wave/v1`` records and keep what the replay draws."""
+    replay = []
+    for trace in traces:
+        if not isinstance(trace, Mapping) or trace.get("schema") != "pyramid-sort-wave/v1":
+            raise ValueError("traces must be FFSS pyramid-sort-wave/v1 mappings")
+        n = _validate_bars(trace.get("bar_count"))
+        bars = n if bars is None else bars
+        if n != bars:
+            raise ValueError(f"every trace must have bar_count {bars}, got {n}")
+        status = trace.get("status")
+        if status not in ("sorted", "capped"):
+            raise ValueError(f"trace status must be 'sorted' or 'capped', got {status!r}")
+        checkpoints = trace.get("checkpoints")
+        if not isinstance(checkpoints, list) or not checkpoints:
+            raise ValueError("every trace needs at least one checkpoint")
+        frames = []
+        for checkpoint in checkpoints:
+            order = checkpoint.get("order") if isinstance(checkpoint, Mapping) else None
+            if not isinstance(order, list) or sorted(order) != list(range(n)):
+                raise ValueError(f"every checkpoint order must be a permutation of 0..{n - 1}")
+            frames.append([_count(checkpoint.get("op"), "checkpoint op"), order])
+        if status == "sorted" and frames[-1][1] != list(range(n)):
+            raise ValueError("a sorted trace must end on the ordered pyramid")
+        name = str(trace.get("algorithm"))
+        step_cap = trace.get("step_cap")
+        replay.append({
+            "name": ALGORITHMS.get(name, name),
+            "status": status,
+            "operations": _count(trace.get("operations"), "operations"),
+            "step_cap": None if step_cap is None else _count(step_cap, "step_cap"),
+            "checkpoints": frames,
+            "wave": n if status == "sorted" else 0,
+        })
+    return (DEFAULT_BARS if bars is None else bars), replay
+
+
 def pyramid_sort_wave_html(
     *,
     title: str = "Pyramid Sort Wave",
     element_id: str = "pyramid-sort-wave",
-    bars: int = DEFAULT_BARS,
+    bars: int | None = None,
+    traces: Iterable[Mapping[str, object]] = (),
 ) -> str:
-    """Return a self-contained HTML fragment for the pyramid sort wave demo.
+    """Return a self-contained HTML fragment replaying FFSS sort traces.
 
-    Inline CSS/JS only: algorithm selector, Play/Restart, Next, Wave Sweep
-    preview and a speed slider drive the Canvas rendering. ``title`` is
-    rendered as text.
+    ``traces`` are FluidFullSpeedSimulation ``pyramid-sort-wave/v1`` records
+    (``dataclasses.asdict`` of ``pyramid_sort_wave_ffss.run_experiment()``);
+    their checkpoints are embedded as JSON and replayed on the Canvas, one
+    logical frame per step of the speed slider, then the white completion
+    wave advances one bar per logical frame. ``bars`` defaults to the traces'
+    ``bar_count`` (``DEFAULT_BARS`` without traces) and must match it. With no
+    traces only the wave sweep over the ordered pyramid is offered. ``title``
+    is rendered as text.
     """
     eid = _validate_element_id(element_id)
-    n = _validate_bars(bars)
+    n, replay = _replay(traces, None if bars is None else _validate_bars(bars))
     safe_title = escape(str(title), quote=True)
     config_json = escape(
         json.dumps({"bars": n}, separators=(",", ":")), quote=True)
+    # JSON in a <script> data block: "<" is escaped so no text can close it.
+    replay_json = json.dumps(replay, separators=(",", ":")).replace("<", "\\u003c")
+    options = "".join(
+        f'<option value="{i}">{i + 1}. {escape(item["name"])}</option>'
+        for i, item in enumerate(replay))
+    disabled = "" if replay else " disabled"
+    first = escape(replay[0]["name"]) if replay else "Wave Sweep"
+    start = "shuffled start" if replay else "no FFSS traces, wave sweep only"
 
     css = (
         f"#{eid}{{--bg:#07080d;--panel:#10131d;--line:#23283b;--text:#eef1f8;"
@@ -107,24 +174,25 @@ def pyramid_sort_wave_html(
         f"<style>{css}</style>"
         f'<section id="{eid}" class="pyramid-sort-wave" '
         f'data-pyramid-config="{config_json}" aria-label="{safe_title}">'
+        f'<script type="application/json" data-psw-traces>{replay_json}</script>'
         '<header class="psw-head">'
-        f'<p class="psw-step" data-psw-step>1 / {len(ALGORITHMS)}</p>'
-        f'<h1 class="psw-title" data-psw-title>{escape(ALGORITHMS[0])}</h1>'
+        f'<p class="psw-step" data-psw-step>{min(1, len(replay))} / {len(replay)}</p>'
+        f'<h1 class="psw-title" data-psw-title>{first}</h1>'
         "</header>"
         '<main class="psw-stage">'
         '<canvas data-psw-canvas width="420" height="440"></canvas>'
         '<p class="psw-ops" data-psw-ops>0 operations</p>'
         f'<p class="psw-sub" data-psw-status>Shape: Pyramid · {n} bars · '
-        "shuffled start</p>"
+        f"{start}</p>"
         "</main>"
         '<section class="psw-controls" aria-label="Controls">'
-        '<select data-psw-algo aria-label="Algorithm"></select>'
-        '<button type="button" class="psw-primary" data-psw-play>'
+        f'<select data-psw-algo aria-label="Algorithm"{disabled}>{options}</select>'
+        f'<button type="button" class="psw-primary" data-psw-play{disabled}>'
         "Play / Restart</button>"
-        '<button type="button" data-psw-next>Next</button>'
+        f'<button type="button" data-psw-next{disabled}>Next</button>'
         '<button type="button" data-psw-wave>Wave Sweep</button>'
         '<label class="psw-speed">Speed '
-        '<input type="range" min="1" max="40" value="14" data-psw-speed>'
+        '<input type="range" min="1" max="64" value="8" data-psw-speed>'
         "</label></section></section>"
         f"<script>{script}</script>"
     )
@@ -136,6 +204,8 @@ _SCRIPT = r"""
   if (!root) return;
   const cfg = JSON.parse(root.dataset.pyramidConfig || "{}");
   const N = cfg.bars;
+  // FFSS checkpoints embedded at build time: the page replays, it never sorts.
+  const TRACES = JSON.parse(root.querySelector("[data-psw-traces]").textContent);
   const cv = root.querySelector("[data-psw-canvas]");
   const ctx = cv.getContext("2d");
   const stepLabel = root.querySelector("[data-psw-step]");
@@ -147,52 +217,14 @@ _SCRIPT = r"""
   const nextBtn = root.querySelector("[data-psw-next]");
   const waveBtn = root.querySelector("[data-psw-wave]");
   const speedRange = root.querySelector("[data-psw-speed]");
-
-  const ALGOS = [
-    { id: "pancake", name: "Pancake Sort", fn: pancakeSteps },
-    { id: "tim", name: "Tim Sort", fn: timSteps },
-    { id: "oddeven", name: "Odd-Even Sort", fn: oddEvenSteps },
-    { id: "merge", name: "Merge Sort", fn: mergeSteps },
-    { id: "patience", name: "Patience Sort", fn: patienceSteps },
-    { id: "comb", name: "Comb Sort", fn: combSteps },
-    { id: "pdq", name: "PDQ Sort", fn: pdqSteps },
-    { id: "selection", name: "Selection Sort", fn: selectionSteps },
-    { id: "bogo", name: "Bogo Sort", fn: bogoSteps }
-  ];
-
-  ALGOS.forEach((a, i) => {
-    const opt = document.createElement("option");
-    opt.value = i;
-    opt.textContent = `${i + 1}. ${a.name}`;
-    algoSelect.appendChild(opt);
-  });
-
-  function mulberry32(seed) {
-    let t = seed >>> 0;
-    return () => {
-      t += 0x6D2B79F5;
-      let r = Math.imul(t ^ (t >>> 15), 1 | t);
-      r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
-      return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-
-  function makeShuffled(seed = 20261218) {
-    const arr = Array.from({ length: N }, (_, i) => i);
-    const rng = mulberry32(seed);
-    for (let i = N - 1; i > 0; i--) {
-      const j = Math.floor(rng() * (i + 1));
-      [arr[i], arr[j]] = [arr[j], arr[i]];
-    }
-    return arr;
-  }
+  const ordered = Array.from({ length: N }, (_, i) => i);
 
   function barColor(v) {
     const hue = (v / (N - 1)) * 285;
     return `hsl(${hue} 100% 54%)`;
   }
 
-  function draw(arr, waveIdx = -1, activeIdx = -1) {
+  function draw(arr, waveIdx = -1) {
     const w = cv.width;
     const h = cv.height;
     ctx.fillStyle = "#06070c";
@@ -213,8 +245,6 @@ _SCRIPT = r"""
       const inWave = waveIdx >= 0 && Math.abs(row - waveIdx) <= 4;
       if (inWave) {
         ctx.fillStyle = Math.abs(row - waveIdx) <= 1 ? "#ffffff" : "#bff7ff";
-      } else if (row === activeIdx) {
-        ctx.fillStyle = "#ffffff";
       } else {
         ctx.fillStyle = barColor(v);
       }
@@ -232,328 +262,81 @@ _SCRIPT = r"""
     }
   }
 
-  function* selectionSteps(arr) {
-    let ops = 0;
-    for (let i = 0; i < N; i++) {
-      let min = i;
-      for (let j = i + 1; j < N; j++) {
-        ops++;
-        if (arr[j] < arr[min]) min = j;
-      }
-      if (min !== i) {
-        [arr[i], arr[min]] = [arr[min], arr[i]];
-        ops++;
-        yield { ops, active: i };
-      }
-    }
-    return { ops, done: true };
-  }
-
-  function* pancakeSteps(arr) {
-    let ops = 0;
-    function flip(k) {
-      let l = 0, r = k;
-      while (l < r) {
-        [arr[l], arr[r]] = [arr[r], arr[l]];
-        l++; r--; ops++;
-      }
-    }
-    for (let size = N; size > 1; size--) {
-      let max = 0;
-      for (let i = 1; i < size; i++) {
-        ops++;
-        if (arr[i] > arr[max]) max = i;
-      }
-      if (max !== size - 1) {
-        if (max > 0) {
-          flip(max);
-          yield { ops, active: max };
-        }
-        flip(size - 1);
-        yield { ops, active: size - 1 };
-      }
-    }
-    return { ops, done: true };
-  }
-
-  function* oddEvenSteps(arr) {
-    let ops = 0, sorted = false;
-    while (!sorted) {
-      sorted = true;
-      for (const phase of [1, 0]) {
-        for (let i = phase; i < N - 1; i += 2) {
-          ops++;
-          if (arr[i] > arr[i + 1]) {
-            [arr[i], arr[i + 1]] = [arr[i + 1], arr[i]];
-            ops++;
-            sorted = false;
-            if (ops % 3 === 0) yield { ops, active: i };
-          }
-        }
-      }
-      yield { ops, active: -1 };
-    }
-    return { ops, done: true };
-  }
-
-  function* combSteps(arr) {
-    let ops = 0, gap = N, sorted = false;
-    while (!sorted) {
-      gap = Math.floor(gap / 1.3);
-      if (gap <= 1) { gap = 1; sorted = true; }
-      for (let i = 0; i + gap < N; i++) {
-        ops++;
-        if (arr[i] > arr[i + gap]) {
-          [arr[i], arr[i + gap]] = [arr[i + gap], arr[i]];
-          ops++;
-          sorted = false;
-          if (ops % 2 === 0) yield { ops, active: i };
-        }
-      }
-    }
-    return { ops, done: true };
-  }
-
-  function* mergeSteps(arr) {
-    let ops = 0;
-    function* ms(lo, hi) {
-      if (hi - lo <= 1) return;
-      const mid = (lo + hi) >> 1;
-      yield* ms(lo, mid);
-      yield* ms(mid, hi);
-      const left = arr.slice(lo, mid);
-      const right = arr.slice(mid, hi);
-      let i = 0, j = 0, k = lo;
-      while (i < left.length && j < right.length) {
-        ops++;
-        arr[k++] = left[i] <= right[j] ? left[i++] : right[j++];
-        ops++;
-        if (ops % 2 === 0) yield { ops, active: k - 1 };
-      }
-      while (i < left.length) { arr[k++] = left[i++]; ops++; }
-      while (j < right.length) { arr[k++] = right[j++]; ops++; }
-      yield { ops, active: mid };
-    }
-    yield* ms(0, N);
-    return { ops, done: true };
-  }
-
-  function* timSteps(arr) {
-    let ops = 0;
-    const minRun = 32;
-    for (let start = 0; start < N; start += minRun) {
-      const end = Math.min(start + minRun, N);
-      for (let i = start + 1; i < end; i++) {
-        const key = arr[i];
-        let j = i - 1;
-        while (j >= start && (++ops, arr[j] > key)) {
-          arr[j + 1] = arr[j];
-          j--;
-          ops++;
-        }
-        arr[j + 1] = key;
-        if (i % 2 === 0) yield { ops, active: j + 1 };
-      }
-    }
-    for (let size = minRun; size < N; size *= 2) {
-      for (let left = 0; left < N; left += 2 * size) {
-        const mid = Math.min(N, left + size);
-        const right = Math.min(N, left + 2 * size);
-        if (mid >= right) continue;
-        const lPart = arr.slice(left, mid);
-        const rPart = arr.slice(mid, right);
-        let i = 0, j = 0, k = left;
-        while (i < lPart.length && j < rPart.length) {
-          ops++;
-          arr[k++] = lPart[i] <= rPart[j] ? lPart[i++] : rPart[j++];
-          ops++;
-          if (ops % 2 === 0) yield { ops, active: k - 1 };
-        }
-        while (i < lPart.length) { arr[k++] = lPart[i++]; ops++; }
-        while (j < rPart.length) { arr[k++] = rPart[j++]; ops++; }
-        yield { ops, active: mid };
-      }
-    }
-    return { ops, done: true };
-  }
-
-  function* patienceSteps(arr) {
-    let ops = 0;
-    const piles = [];
-    for (let idx = 0; idx < N; idx++) {
-      const x = arr[idx];
-      let lo = 0, hi = piles.length;
-      while (lo < hi) {
-        const m = (lo + hi) >> 1;
-        ops++;
-        if (piles[m][piles[m].length - 1] < x) lo = m + 1;
-        else hi = m;
-      }
-      if (lo === piles.length) piles.push([x]);
-      else piles[lo].push(x);
-      if (idx % 4 === 0) yield { ops, active: idx };
-    }
-    const out = [];
-    while (out.length < N) {
-      let bestP = -1, bestV = Infinity;
-      for (let p = 0; p < piles.length; p++) {
-        if (piles[p].length > 0) {
-          const v = piles[p][piles[p].length - 1];
-          ops++;
-          if (v < bestV) { bestV = v; bestP = p; }
-        }
-      }
-      piles[bestP].pop();
-      out.push(bestV);
-      arr[out.length - 1] = bestV;
-      if (out.length % 2 === 0) yield { ops, active: out.length - 1 };
-    }
-    return { ops, done: true };
-  }
-
-  function* pdqSteps(arr) {
-    let ops = 0;
-    function* ins(lo, hi) {
-      for (let i = lo + 1; i <= hi; i++) {
-        const key = arr[i];
-        let j = i - 1;
-        while (j >= lo && (++ops, arr[j] > key)) {
-          arr[j + 1] = arr[j];
-          j--;
-          ops++;
-        }
-        arr[j + 1] = key;
-        yield { ops, active: j + 1 };
-      }
-    }
-    function* qs(lo, hi) {
-      while (lo < hi) {
-        if (hi - lo < 24) {
-          yield* ins(lo, hi);
-          return;
-        }
-        const mid = (lo + hi) >> 1;
-        if (arr[mid] < arr[lo]) [arr[lo], arr[mid]] = [arr[mid], arr[lo]];
-        if (arr[hi] < arr[lo]) [arr[lo], arr[hi]] = [arr[hi], arr[lo]];
-        if (arr[hi] < arr[mid]) [arr[mid], arr[hi]] = [arr[hi], arr[mid]];
-        const pivot = arr[mid];
-        let i = lo, j = hi;
-        while (i <= j) {
-          while (arr[i] < pivot) { i++; ops++; }
-          while (arr[j] > pivot) { j--; ops++; }
-          if (i <= j) {
-            [arr[i], arr[j]] = [arr[j], arr[i]];
-            ops++;
-            if (ops % 2 === 0) yield { ops, active: i };
-            i++; j--;
-          }
-        }
-        if (j - lo < hi - i) { yield* qs(lo, j); lo = i; }
-        else { yield* qs(i, hi); hi = j; }
-      }
-    }
-    yield* qs(0, N - 1);
-    return { ops, done: true };
-  }
-
-  function* bogoSteps(arr) {
-    let ops = 0;
-    const rng = mulberry32(99991);
-    while (ops < 220) {
-      for (let i = N - 1; i > 0; i--) {
-        const j = Math.floor(rng() * (i + 1));
-        [arr[i], arr[j]] = [arr[j], arr[i]];
-      }
-      ops++;
-      yield { ops, active: -1 };
-    }
-    return { ops, done: false };
-  }
-
   let rafId = 0;
-  let arr = makeShuffled();
   let currentIdx = 0;
-  let gen = null;
-  let waveIdx = -1;
-  let phase = "idle"; // sorting | wave | done
+  let trace = null;   // the replayed record, or the wave-only one
+  let cursor = 0;     // logical frame position (speed / 8 frames per paint)
+  let shown = -1;
+
+  // Logical frame f: checkpoints first, then trace.wave sweep frames.
+  function show(f) {
+    const cps = trace.checkpoints;
+    if (f < cps.length) {
+      const [op, order] = cps[f];
+      opsLabel.textContent = `${op.toLocaleString()} operations`;
+      draw(order);
+    } else {
+      draw(cps[cps.length - 1][1], f - cps.length);
+    }
+  }
+
+  function finish() {
+    const cps = trace.checkpoints;
+    draw(cps[cps.length - 1][1]);
+    if (trace.status === "capped") {
+      opsLabel.textContent = `${trace.operations.toLocaleString()} operations`;
+      statusLabel.textContent = `Capped cleanly at ${trace.step_cap} — ${trace.name} never finished`;
+    } else {
+      statusLabel.textContent = "Complete";
+    }
+  }
+
+  function play(next) {
+    cancelAnimationFrame(rafId);
+    trace = next;
+    cursor = 0;
+    shown = -1;
+    rafId = requestAnimationFrame(tick);
+  }
 
   function startAlgo(idx) {
-    cancelAnimationFrame(rafId);
     currentIdx = idx;
     algoSelect.value = String(idx);
-    const meta = ALGOS[idx];
-    stepLabel.textContent = `${idx + 1} / ${ALGOS.length}`;
+    const meta = TRACES[idx];
+    stepLabel.textContent = `${idx + 1} / ${TRACES.length}`;
     algoTitle.textContent = meta.name;
-    arr = makeShuffled();
-    gen = meta.fn(arr);
-    waveIdx = -1;
-    phase = "sorting";
     opsLabel.textContent = "0 operations";
-    statusLabel.textContent = meta.id === "bogo"
-      ? "Bogo Sort (step-capped preview)"
-      : `Shape: Pyramid · ${N} bars · shuffled start`;
-    draw(arr);
-    rafId = requestAnimationFrame(tick);
-  }
-
-  function startWaveOnly() {
-    cancelAnimationFrame(rafId);
-    waveIdx = 0;
-    phase = "wave";
-    statusLabel.textContent = "Completion wave sweep";
-    rafId = requestAnimationFrame(tick);
+    statusLabel.textContent = `Shape: Pyramid · ${N} bars · shuffled start`;
+    play(meta);
   }
 
   function tick() {
-    if (phase === "sorting") {
-      const stepsPerFrame = Number(speedRange.value);
-      let last = null;
-      for (let s = 0; s < stepsPerFrame; s++) {
-        const r = gen.next();
-        if (r.done) {
-          last = r.value;
-          if (last.done) {
-            opsLabel.textContent = `${last.ops.toLocaleString()} operations`;
-            phase = "wave";
-            waveIdx = 0;
-            statusLabel.textContent = "Sorted — running white wave sweep";
-          } else {
-            opsLabel.textContent = `${last.ops.toLocaleString()} shuffles (still shuffling)`;
-            phase = "done";
-            statusLabel.textContent = "Capped cleanly — Bogo Sort never finished";
-          }
-          draw(arr, waveIdx, -1);
-          if (phase === "wave") rafId = requestAnimationFrame(tick);
-          return;
-        }
-        last = r.value;
-      }
-      if (last) {
-        opsLabel.textContent = `${last.ops.toLocaleString()} operations`;
-        draw(arr, -1, last.active);
-      }
-      rafId = requestAnimationFrame(tick);
-    } else if (phase === "wave") {
-      draw(arr, waveIdx, -1);
-      waveIdx += 5;
-      if (waveIdx >= N + 8) {
-        draw(arr, -1, -1);
-        phase = "done";
-        statusLabel.textContent = "Complete";
-        return;
-      }
-      rafId = requestAnimationFrame(tick);
+    const total = trace.checkpoints.length + trace.wave;
+    const f = Math.floor(cursor);
+    if (f >= total) {
+      finish();
+      return;
     }
+    if (f !== shown) {
+      if (f === trace.checkpoints.length) {
+        statusLabel.textContent = "Sorted — running white wave sweep";
+      }
+      show(f);
+      shown = f;
+    }
+    cursor += Number(speedRange.value) / 8;
+    rafId = requestAnimationFrame(tick);
   }
 
   algoSelect.addEventListener("change", () => startAlgo(Number(algoSelect.value)));
   playBtn.addEventListener("click", () => startAlgo(currentIdx));
-  nextBtn.addEventListener("click", () => startAlgo((currentIdx + 1) % ALGOS.length));
+  nextBtn.addEventListener("click", () => startAlgo((currentIdx + 1) % TRACES.length));
   waveBtn.addEventListener("click", () => {
-    arr = Array.from({ length: N }, (_, i) => i);
-    startWaveOnly();
+    statusLabel.textContent = "Completion wave sweep";
+    play({ status: "sorted", checkpoints: [[0, ordered]], wave: N });
   });
 
-  startAlgo(0);
+  if (TRACES.length) startAlgo(0);
+  else draw(ordered);
 })();
 """
