@@ -7431,15 +7431,15 @@ def test_a_bubble_refuses(args, kwargs, word):
 
 
 def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
-    """🧰 chrome_html: 📟 the board (HH:MM:SS), the page's own emoji, ⭐ ⚙️ 🏠 in the header; ☰ (this page's own), its side emoji, ⋯ in the side."""
+    """🧰 chrome_html: 📟 the board (HH:MM:SS), the page's own emoji, ⭐ ⚙️ 🏠 in the header; 🗒️ (this page's own), its side emoji, ⋯ in the side."""
     html = ui.chrome_html(CHROME)
     assert html.startswith('<div class="ui-chrome ui-world-head" id="tools-chrome" data-ui-chrome lang="ja"><div class="ui-board"')
     assert "<header" not in html and "<footer" not in html and ' style="' not in html            # the page's own header; no style attribute for a strict CSP
     assert '<span class="ui-board-clock" data-clock>--:--:--</span>' in html and html.count('<span class="ui-board-min" data-at="09:30"></span>') == 2
     head, side = html.split('<div class="ui-world-side">')
-    assert head.index(">🗼<") < head.index(">⭐<") < head.index(">⚙️<") < head.index(">🏠<") and "☰" not in head   # 🏠 last: 🔗 ⭐ ⚙️ 🏠
+    assert head.index(">🗼<") < head.index(">⭐<") < head.index(">⚙️<") < head.index(">🏠<") and "🗒️" not in head   # 🏠 last: 🔗 ⭐ ⚙️ 🏠
     assert 'data-menu="share"' not in html and all(f'data-menu="{kind}"' not in head for kind in ("open", "save", "clip"))
-    assert side.index(">☰<") < side.index(">🧭<") < side.index(">📂<") < side.index(">💾<") < side.index(">📋<") < side.index(">⋯<")   # 📤 is inside ⋯
+    assert side.index(">🗒️<") < side.index(">🧭<") < side.index(">📂<") < side.index(">💾<") < side.index(">📋<") < side.index(">⋯<")   # 📤 is inside ⋯
     assert side.index('data-save-rows') < side.index('data-menu="clip"') < side.index('data-clip-held') < side.index('data-menu="more"') < side.index('data-share-quote')
     assert '<a class="ui-world-tool" href="https://myon-bioinformatics.github.io/myon-bioinformatics/"' in side
     assert '<li><a href="../maps/tokyo.html">🗼 パラレル東京</a></li>' in head
@@ -8314,7 +8314,7 @@ def test_the_chrome_takes_actions_and_rows_for_settings_and_this_screen():
     assert 'role="button"' not in html and "'role','button'" not in module and "href='#'" not in module
     assert not re.search(r'href="#"[^>]*role="button"', ui.chrome_html({"id": "every", "page_formats": ["markdown", "html", "json"], **spec}))
     assert not re.search(r'href="#"[^>]*role="button"', (ROOT / "ui.html").read_text(encoding="utf-8"))
-    settings = html[html.index("⚙️"):html.index("☰")]                     # the page's rows follow the chrome's own in ⚙️, and ⬆️ ⬇️ in ⋯
+    settings = html[html.index("⚙️"):html.index("🗒️")]                     # the page's rows follow the chrome's own in ⚙️, and ⬆️ ⬇️ in ⋯
     assert settings.index("data-lang") < settings.index('<a href="./phone/">📱 スマホ版</a>')
     more = html[html.index("⋯"):]
     assert more.index('data-scroll="bottom"') < more.index('data-chrome-action="shelf"')
@@ -8398,7 +8398,7 @@ def test_the_chrome_saves_this_page_from_every_header():
 def test_a_pages_copies_move_into_the_clip_menu():
     """📋 Copies go out too: 📋, beside 💾, holds them with what the page copied or had typed into it (🕘, newest first, by
     session_clip_save's rules) and 🧹. A text field, a link or a button marked ``data-chrome-copy`` gives its row there; ``copyText``
-    says what it copied. 📤 is no button of its own: ⋯ shares, so the side is ☰ 📂 💾 📋 ⋯."""
+    says what it copied. 📤 is no button of its own: ⋯ shares, so the side is 🗒️ 📂 💾 📋 ⋯."""
     plain = ui.chrome_html({})
     side = plain[plain.index('<div class="ui-world-side">'):]
     clip = re.search(r'<details class="ui-world-menu" name="[^"]+" data-menu="clip" hidden>.*?</details>', side, re.S)[0]
@@ -8487,7 +8487,7 @@ def test_a_settings_row_can_be_a_choice_beside_the_language_and_the_colors():
     spec = {"settings": [{"label": "📱 スマホ版", "href": "./phone/"}, notation]}
     assert ui.chrome_validate(spec)["settings"][1] == notation
     settings = ui.chrome_html(spec)
-    settings = settings[settings.index("⚙️"):settings.index("☰")]
+    settings = settings[settings.index("⚙️"):settings.index("🗒️")]
     choice = '<label class="ui-world-lang">🧾 <select data-chrome-choice="mode" aria-label="Notation" title="Notation"><option value="modern">Modern</option><option value="json">JSON &lt;raw&gt;</option></select></label>'
     assert choice in settings and settings.index("data-ui-theme-switch") < settings.index(choice) < settings.index('<a href="./phone/">')
     assert 'aria-label="表示" title="表示"' in ui.chrome_html({"settings": [{**notation, "label": "表示"}]})   # no emoji: the words show
@@ -8513,7 +8513,7 @@ def test_settings_ends_with_the_restore_spell_in_eleven_languages():
             ui.chrome_validate({"spell": bad})
     html = ui.chrome_html({"settings": [{"label": "📱 スマホ版", "href": "./phone/"}], "spell": spell})
     assert 'data-spell-config="{&quot;scope&quot;:&quot;world-test&quot;,' in html
-    settings = html[html.index("⚙️"):html.index("☰")]
+    settings = html[html.index("⚙️"):html.index("🗒️")]
     assert settings.index('<a href="./phone/">') < settings.index('class="ui-chrome-spell"') and settings.count("data-spell=") == 2
     assert '<option value="64">ひらがな</option><option value="kana">ひらがな＋カタカナ</option><option value="128">ひらがな＋カタカナ＋英字</option><option value="4096">all（＋漢字）</option>' in settings
     assert all(len(ui._CHROME_WORDS[k]) == len(ui.CHROME_LANGS) for k in ("spell", "spell-write", "spell-cast", "spell-kinds", "spell-wrong", "spell-failed", "spell-partial"))
@@ -8603,7 +8603,7 @@ def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
     views = ui._JS["views.js"]                                # 🖼 only the view's own frame makes it a framed app: a joined view may hold a frame
     assert views.count("(framed)") == 4 and "framed='iframe.ui-view-frame'" in views and "('iframe')" not in views
     assert "v.hidden=v.inert=off" in views and "s.disabled=off" in views          # 💤 a view not shown is hidden, inert and unstyled
-    assert "v.replaceChildren(parked.get(v))" in views and "d.close()" in views     # 🖼 its frame unloads; its dialogs close
+    assert "v.replaceChildren(parked.get(v))" in views and "d.close()" in views and "m.pause()" in views   # 🖼 its frame unloads; its dialogs close, its media pause
     gif = ('<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>🎞 GIF工房</title><style>' + ui.bundled_css() + '.g{}</style>'
            '<link rel="icon" href="x.png"></head><body class="ui-elements"><main id="gif-main"><a href="./">↺</a><a href="./?w=8">8</a>'
            '<img src="../media/a.gif"></main><script type="module" src="./gif.js"></script></body></html>')
@@ -8925,7 +8925,7 @@ console.log("ok");
 
 
 def test_node26_the_chrome_counts_seconds_and_binds_a_fake_page():
-    """The board's clock in seconds, explicit menu dismissal, ☰ this page and its sections, ⭐ of another page kept (unsafe entries dropped), ⋯ ⬇️, ⏯️."""
+    """The board's clock in seconds, explicit menu dismissal, 🗒️ this page and its sections, ⭐ of another page kept (unsafe entries dropped), ⋯ ⬇️, ⏯️."""
     node26()
     harness = r"""
 import assert from 'node:assert/strict';
@@ -8960,7 +8960,7 @@ assert.match(clock.textContent,/^\d\d:\d\d:\d\d$/);
 assert.deepEqual(menus.map(m=>m.hidden),[false,false,false]);
 menus[0].open=true;menus[1].open=true;   // native group exclusivity is tested in a browser; this fake tree checks explicit dismissal only
 el.events.keydown({key:'Escape'});assert.deepEqual(menus.map(m=>m.open),[false,false,false]);
-// ☰ this page: itself (📍), its sections, then the row the page gave
+// 🗒️ this page: itself (📍), its sections, then the row the page gave
 const rows=spots.querySelectorAll('a');
 assert.deepEqual(rows.map(a=>[a.href,a.textContent]),[['#','📍🎞 GIF工房'],['#tools-chrome-part-1','地点'],['#export','🧾 出力のしかた']].map(([h,t])=>[new URL(h,location.origin+location.pathname).href,t]));
 assert.equal(rows[0].attrs['aria-current'],'page');assert.equal(heading.id,'tools-chrome-part-1');
@@ -8972,7 +8972,7 @@ press(spots.querySelectorAll('.ui-world-star')[1]);assert.equal(stars(),'☆★�
 press(spots.querySelectorAll('.ui-world-star')[0]);assert.equal(stars(),'★★☆');                    // the page itself (index.html and / are one page)
 assert.deepEqual(JSON.parse(store['ui-chrome:tools-chrome']).fav,[{href:'/tools/flow/#part',label:'流れ › 部品'},{href:'/tools/gif/#tools-chrome-part-1',label:'🎞 GIF工房 › 地点'},{href:'/tools/gif/',label:'🎞 GIF工房'}]);
 assert.deepEqual(favs.querySelectorAll('a').map(a=>a.textContent),['流れ › 部品','🎞 GIF工房 › 地点','📍🎞 GIF工房']);
-press(favs.querySelectorAll('.ui-world-star')[0]);                                                 // ★ in the ⭐ panel: gone, here and in ☰
+press(favs.querySelectorAll('.ui-world-star')[0]);                                                 // ★ in the ⭐ panel: gone, here and in 🗒️
 assert.deepEqual(JSON.parse(store['ui-chrome:tools-chrome']).fav.map(f=>f.href),['/tools/gif/#tools-chrome-part-1','/tools/gif/']);
 const starred=(href,label,on)=>docOn['ui-chrome-fav']({detail:{href,label,on}}),hrefs=()=>JSON.parse(store['ui-chrome:tools-chrome']).fav.map(f=>f.href);
 starred('#village-spot-gate','🌍 村 › 🚪 門',true);starred('#village-spot-gate','🌍 Village › 🚪 Gate',true);   // update the label without duplicating the entry

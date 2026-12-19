@@ -3909,7 +3909,7 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
 
     Header: the chrome (``chrome_html``) — 📟 a board named ``title`` that says what the page is (its ``<meta name="description">``,
     else the muted line under its heading, else a line any page can carry: its title and where 🚪 🏠 lead) and where the links lead,
-    🫧 the round face that follows the pointer, 🏠, the other links by their emoji, ⭐ ⚙️. Side: ☰ the page's own sections, ⋯.
+    🫧 the round face that follows the pointer, 🏠, the other links by their emoji, ⭐ ⚙️. Side: 🗒️ the page's own sections, ⋯.
     Foot: the door (``door_html(foot=True)``) — 🚪 the links and 📌 this page as a pull-down, ``site['foot']``'s icons (a link, or 🐦 a card
     that opens over the page), 📦 the page's size. ⭐ and 🌐 are kept
     under the chrome's default id, so every page of one origin shares them, as 🎨 (⚙️'s colors, bindTheme's choice) is. A page whose
@@ -12100,7 +12100,7 @@ def stamp_page_size(page: str) -> str:
 
 # ── 🧰 The chrome: the header and side of a page that is not a world ───────────────────────────────────────────────────────────────
 # 📟 a board (a title, a scrolling line, the clock HH:MM:SS, "in N min"), 🏠 back, ⭐ starred places of every page that shares the
-# chrome's id, ⚙️ (⏯️ stop the board, 🌐 every word it brings in eleven languages, 🎨 the colors), ☰ this page (itself, its sections, the rows it gives),
+# chrome's id, ⚙️ (⏯️ stop the board, 🌐 every word it brings in eleven languages, 🎨 the colors), 🗒️ this page (itself, its sections, the rows it gives),
 # ⋯ this screen (🔝 🔚 ↔️) and the emoji a page adds, key → feature. The classes are those of the portfolio world's shell
 # (ui-world-*), so a world and a tool page look alike. Nothing is sent; ⭐ and 🌐 are kept in this browser, under the chrome's id.
 CHROME_LANGS = (('ja', '日本語'), ('en', 'English'), ('fr', 'Français'), ('es', 'Español'), ('pt', 'Português'), ('ar', 'العربية'), ('zh', '中文'), ('ru', 'Русский'), ('id', 'Bahasa Indonesia'), ('de', 'Deutsch'), ('sw', 'Kiswahili'))
@@ -12186,7 +12186,7 @@ def _chrome_labels(value: Any, label: str, limit: int, codes: Sequence[str]) -> 
     if not isinstance(value, dict) or set(value) - set(codes):
         raise ValueError(f"{label} maps language codes ({', '.join(codes)}) to words")
     return {code: _chrome_text(text, label, limit) for code, text in value.items()}
-_CHROME_TAKEN = ('🏠', '⭐', '🎒', '⚙', '🌐', '☰', '❓', '💡', '⋯', '🚪', '🖼', '📷', '🧹')   # emoji the chrome or a world uses itself; a tool of your own takes another
+_CHROME_TAKEN = ('🏠', '⭐', '🎒', '⚙', '🌐', '🗒', '❓', '💡', '⋯', '🚪', '🖼', '📷', '🧹')   # emoji the chrome or a world uses itself; a tool of your own takes another
 _CHROME_TOKEN = re.compile(r"[a-z0-9][a-z0-9-]{0,47}")
 
 
@@ -12388,7 +12388,7 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
     ``id``      names the chrome; ⭐ and 🌐 are kept under it in this browser, so pages sharing an id share them (default ``tools``)
     ``lang``    the language the chrome starts in, one of CHROME_LANGS (default ``ja``; a visitor's 🌐 choice wins)
     ``words``   the site's own names 🌐 also switches, ``{"GIF工房": ["GIF studio", …]}``: a Japanese word, then the ten other languages
-                in CHROME_LANGS order (up to 64). Wherever the page shows one (the board, ☰, 🚪, a card), alone or with an emoji or an
+                in CHROME_LANGS order (up to 64). Wherever the page shows one (the board, 🗒️, 🚪, a card), alone or with an emoji or an
                 arrow around it, it reads in the visitor's language
     ``board``   ``{"title", "items": [{"text", "at"?, "labels"?}]}``: a title (up to 24), 1..12 items (up to 120; ``at`` HH:MM gives
                 "in N min"; ``labels``, language code → the item in that language, follows 🌐)
@@ -12396,10 +12396,10 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
                 as a menu of its own: the top, then the other useful places (the portfolio's 🧰 tools, its projects)
     ``doors``   🚪 in the side: up to 32 ``{label, href}``, where the page points outside itself (the papers and OSS it cites);
                 ``add_site_chrome`` reads them from the page (``page_doors``), so a link added to the page is a door
-    ``places``  rows this page adds to its ☰, each ``{"label", "href"}`` with a ☆ (up to 32); the script lists the page itself (📍)
+    ``places``  rows this page adds to its 🗒️, each ``{"label", "href"}`` with a ☆ (up to 32); the script lists the page itself (📍)
                 and its sections ahead of them — on a screen of views, the view that shows (``ui-chrome-view``) and its own sections,
-                with the headings (that have an id) of a frame it shows and may read, such as a preview; ☰ reads them again as it opens.
-                ☰ is this page's own: moving between pages is the door's (``door_html``)
+                with the headings (that have an id) of a frame it shows and may read, such as a preview; 🗒️ reads them again as it opens.
+                🗒️ is this page's own: moving between pages is the door's (``door_html``)
     ``tools``   emoji of the page's own (``_chrome_tools``)
     ``settings`` rows the page adds to ⚙️ (up to 8, ``_chrome_rows``): another layout of the same page, a mode
     ``screen``  rows the page adds to ⋯ (up to 8): what belongs to this screen but not to its main buttons, such as a temporary shelf
@@ -12794,7 +12794,8 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
     is the path the document was written for, under the site's root (``tools/heatmap/index.html``; one written for the screen's own
     folder is ``tools/#gif``), and names the view (``view_name``) unless ``name`` does; ``title`` names it in 🏠 and the tab (else the
     document's ``<title>``); ``about`` says what it is (📟 the board shows it while it is open). A view stays an inert ``<template>``
-    until it is first opened: its styles and scripts load then, its scripts in the page's order. ``framed`` runs an app that owns its
+    until it is first opened: its styles and scripts load then, its scripts in the page's order. 💤 A view not shown is hidden and inert
+    (its styles off, dialogs and popovers closed, audio and video paused); a framed one unloads its frame until it shows again. ``framed`` runs an app that owns its
     document (its CSP, its ids) in an ``<iframe srcdoc>``; else its ``<head>``'s own parts and its ``<body>`` join the page. Without
     ``framed``, a document that carries its own Content-Security-Policy is such an app (a joined one would lose it). Links are
     rebased from ``source`` to ``at`` (the screen's path); a framed app's links to the screen, its views (``site``: this site's
@@ -12892,7 +12893,7 @@ def _chrome_artifact_spell(spec: dict[str, Any], mode: str, *, root: bool = Fals
 def chrome_html(spec: Any = None) -> str:
     """🧰 The chrome as one ``<div>`` (the page's own ``<header>`` stays the page's): the board, then 🔗 (where the site leads: a link
     emoji of the page, such as 🐙, is a row of it), the page's other header emoji, ⭐, ⚙️ and 🏠 (a menu when ``home`` lists more than
-    the top); the side holds ☰ (the places, then the view's contents: its h2 to h4), the page's side emoji, 📂, 💾, 📋, 🚪 (``doors``:
+    the top); the side holds 🗒️ (the places, then the view's contents: its h2 to h4), the page's side emoji, 📂, 💾, 📋, 🚪 (``doors``:
     the papers and OSS the page cites), ❓, 💡 and ⋯. 💾 is the page's files; 📋 its copies and 🕘 what was copied or typed; ⋯ what this
     screen does on every page: 🔝 🔚 ↔️, 📌 pin it (⭐), 🖨️ print, ⛶ full screen, 📲 the device's own share, then its address, a quote to
     copy and a post on X, then the page's own rows. Every page built with the chrome gets the side as this
@@ -12900,7 +12901,7 @@ def chrome_html(spec: Any = None) -> str:
     ``component_parts("chrome", spec)`` gives it with chrome.css and
     chrome.js (``bindChrome()``); ``add_part(page, parts, at="top", scope=".ui-chrome")`` puts it on a built page.
 
-    Without JavaScript the board scrolls (one lap in 24 s; the script sets the lap by its length), 🔗 🏠 and 🚪 lead, and a ☰
+    Without JavaScript the board scrolls (one lap in 24 s; the script sets the lap by its length), 🔗 🏠 and 🚪 lead, and a 🗒️
     that has rows of its own opens (a ``<details>``); ⭐ ⚙️ ⋯, the ☆ and the listed sections wait for the script."""
     chrome = chrome_validate(spec)
     board, tools = chrome["board"], chrome["tools"]
@@ -12951,7 +12952,7 @@ def chrome_html(spec: Any = None) -> str:
             "".join(_chrome_tool(e, t, chrome["id"]) for e, t in own.items()) +
             _chrome_menu(chrome["id"], "favorites", "⭐", _chrome_said("favorites"), '<p class="ui-world-empty" aria-hidden="true">☆</p><ul class="ui-world-rows ui-world-favs"></ul>', hidden=True) +
             _chrome_menu(chrome["id"], "settings", "⚙️", _chrome_said("settings"), settings, hidden=True) + home)
-    side = (_chrome_menu(chrome["id"], "spots", "☰", _chrome_said("places"), f'<ul class="ui-world-rows ui-world-spots">{rows}</ul>', hidden=not rows) +
+    side = (_chrome_menu(chrome["id"], "spots", "🗒️", _chrome_said("places"), f'<ul class="ui-world-rows ui-world-spots">{rows}</ul>', hidden=not rows) +
             "".join(_chrome_tool(e, t, chrome["id"]) for e, t in tools.items() if t["slot"] == "side" and not (e == "💾" and "links" in t)) +
             _chrome_menu(chrome["id"], "open", "📂", _chrome_said("open"), _chrome_open_html(chrome["spell"] if "json" in available else None, any(r.get("key") == "json" for r in saves), chrome["open"]) + _chrome_artifact_spell(chrome, "cast", root=True), hidden=True) +
             _chrome_menu(chrome["id"], "save", "💾", _chrome_said("save"), _chrome_save_html(saves, chrome["spell"], available) + _chrome_artifact_spell(chrome, "write", root=True), hidden=True) +
@@ -24164,7 +24165,7 @@ _CSS["door.css"] = ("@layer components{.ui-door label{display:block;margin:8px 0
                     ".ui-door-compact .ui-input{flex:1 1 auto;min-width:0;max-width:384px;min-height:40px;box-sizing:border-box}"
                     ""
                     # door_html(foot=True): that row as the page's foot, then its links and 📦 the page's size
-                    # a short page: the body reaches the window's foot and top keeps the row (56px + its line) there, off the chrome's ☰ ⋯
+                    # a short page: the body reaches the window's foot and top keeps the row (56px + its line) there, off the chrome's 🗒️ ⋯
                     "body:has(>.ui-door-foot){min-height:100dvh}"
                     ".ui-door-foot{position:sticky;top:calc(100dvh - 56px - 1px);bottom:0;z-index:32;display:flex;align-items:center;margin:0;padding:0;border-top:1px solid var(--ui-border);"
                     "background:var(--ui-panel);color:var(--ui-fg);font-family:var(--ui-font);font-size:1rem;line-height:1.5}.ui-door-foot *{box-sizing:border-box}"
@@ -24199,7 +24200,7 @@ _CSS["chrome.css"] = (
     ":where(.ui-chrome) .ui-board-post .ui-input{flex:1;min-width:0;width:auto;padding:.2rem .5rem}:where(.ui-chrome) .ui-board-post .ui-button{padding:.2rem .6rem}"
     "@keyframes ui-board-scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}"
     ":where(.ui-chrome) .ui-world-side{display:flex;flex-direction:column;gap:8px;padding:8px;z-index:2;border-left:1px solid var(--ui-border);background:var(--ui-panel)}"
-    ":where(.ui-chrome) .ui-world-menu[hidden]{display:none}:where(.ui-chrome) .ui-world-spots{display:block}"   # ☰'s rows: a world on the page hides its own .ui-world-spots per floor
+    ":where(.ui-chrome) .ui-world-menu[hidden]{display:none}:where(.ui-chrome) .ui-world-spots{display:block}"   # 🗒️'s rows: a world on the page hides its own .ui-world-spots per floor
     ":where(.ui-chrome) .ui-world-menu>summary{display:flex;align-items:center;justify-content:center;width:48px;height:48px;box-sizing:border-box;list-style:none;cursor:pointer;user-select:none;-webkit-user-select:none;font-size:1.25rem;line-height:1;border:1px solid var(--ui-border);background:var(--ui-bg);color:var(--ui-fg);border-radius:var(--ui-radius)}"
     ":where(.ui-chrome) .ui-world-menu>summary::-webkit-details-marker{display:none}:where(.ui-chrome) .ui-world-menu[open]>summary{background:var(--ui-accent);color:var(--ui-bg)}"
     ":where(.ui-chrome) .ui-world-home,:where(.ui-chrome) .ui-world-tool{display:flex;align-items:center;justify-content:center;width:48px;height:48px;box-sizing:border-box;text-decoration:none;color:var(--ui-fg);cursor:pointer;font-size:1.25rem;line-height:1;border:1px solid var(--ui-border);background:var(--ui-bg);border-radius:var(--ui-radius)}"
@@ -24320,7 +24321,7 @@ export function clockObservation(date=new Date(),fixedOffset=null){
 export function bindBoard(board){const hm=t=>{const[h,m]=t.split(":").map(Number);return h*60+m},clockNow=()=>{const sample=clockObservation(new Date(),board.dataset.offset===""?null:Number(board.dataset.offset));return{...sample,...boardClock(sample.unix_seconds,sample.offset_minutes)}},chips=[...board.querySelectorAll("[data-zone-id]")].map(z=>({id:z.dataset.zoneId,rows:JSON.parse(z.dataset.rows),out:z.querySelector("[data-zone-clock]")})),tick=()=>{const clock=clockNow(),t=clock.unix_seconds,zones=new Map(chips.map(z=>{const c=boardClock(t,zoneOffset(z.rows,t));z.out.textContent=c.clock.slice(0,5);return[z.id,c]})),at=m=>(m.dataset.zone?zones.get(m.dataset.zone):clock).minutes,c=board.querySelector("[data-clock]");c.textContent=clock.clock+(board.dataset.offsetLabel!==undefined?" "+utcOffsetLabel(clock.offset_minutes):"");for(const m of board.querySelectorAll("[data-at]")){const left=minutesUntil(at(m),hm(m.dataset.at));const lang=board.closest('[lang]')?.lang;m.textContent=left===0?chromeWord(lang,"now"):chromeWord(lang,"in",left)}for(const g of board.querySelectorAll(".ui-board-gauge")){const cells=Number(g.dataset.cells),[filled,pct]=gaugeState(Math.floor(at(g)),hm(g.dataset.from),hm(g.dataset.to),cells);g.querySelector(".ui-board-cells").textContent=gaugeCells(filled,cells,g.dataset.done,g.dataset.todo);g.querySelector(".ui-board-pct").textContent=pct+"%"}};
 const run=board.querySelector(".ui-board-run");if(run)run.style.animationDuration=boardSeconds(Number(board.dataset.chars))+"s";   // also where a strict CSP drops the style attribute
 tick();const timer=setInterval(()=>{if(board.isConnected)tick();else clearInterval(timer)},1000);return{tick,clockNow}}
-// ☰ ⋯ ⭐ ⚙️ and the emoji of your own: shared <details name> groups provide exclusive opening; show ready menus and keep explicit dismissal.
+// 🗒️ ⋯ ⭐ ⚙️ and the emoji of your own: shared <details name> groups provide exclusive opening; show ready menus and keep explicit dismissal.
 function bindMenus(el){const menus=[...el.querySelectorAll('.ui-world-menu')];for(const m of menus)m.hidden=false;return keep=>{for(const m of menus)if(m!==keep)m.open=false}}
 // A small cache in this browser, one key per world or chrome: [load, save(part)], kept by ui.js's keeper (its lines). Nothing else is written.
 """ + _js_take("ui.js", "keeper") + r"""const stored=slot=>{const[read,write]=keeper(slot),load=()=>{try{const v=JSON.parse(read());return v&&typeof v==='object'?v:{}}catch{return{}}};return[load,part=>write(JSON.stringify({...load(),...part}))]};
@@ -24363,7 +24364,7 @@ _JS["chrome.js"] = (shell_js() +
                     _js_take("ui.js", "once") +
                     "// 📜 ⚙️'s spell: records.js's saveText / saveState and what they stand on, the same lines\n" +
                     re.search(r"^const KANA=.*?(?=^function layoutBits)", _JS["records.js"], re.M | re.S)[0].replace("export function ", "function ") + r"""// 🧰 The chrome of a tool page: the board, the menus and 🌐 of a world's shell, with no map.
-// ☰ is this page — on a screen of views, the view that shows: itself (📍), its sections (the h2 of <main>) and the rows it gave, each with a ☆. ⭐ lists the starred places of
+// 🗒️ is this page — on a screen of views, the view that shows: itself (📍), its sections (the h2 of <main>) and the rows it gave, each with a ☆. ⭐ lists the starred places of
 // every page sharing the chrome's id (a place is its path and fragment on this site), so they follow you from tool to tool, as 🌐
 // does. ⏯️ stops the board; ⋯ moves this screen to its top, end or nearest overflowing scroll_html region. Nothing else is kept or sent.
 /** 📝 What an element shows, as Markdown: headings, paragraphs, lists, tables (GFM), quotes, code (a fence, with its language when the
@@ -24475,7 +24476,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
  // 🌐 reaches what this chrome brought along (the door's foot, 🫧, the way back) and tells the rest (sayAround).
  const mine=n=>{const c=n.closest('[data-ui-chrome],[data-ui-world]');return!c||c===el},
   say=r=>sayIn(r,lang,mine),setLang=to=>{if(!CHROME_LANGS.includes(to))return;lang=to;el.lang=to;if(sel)sel.value=to;say(document);
-   for(const a of el.querySelectorAll('[data-head]')){const h=document.getElementById(a.dataset.head);if(h)a.lastChild.textContent=h.textContent.trim().slice(0,40)}   // ☰ says the sections as they read now
+   for(const a of el.querySelectorAll('[data-head]')){const h=document.getElementById(a.dataset.head);if(h)a.lastChild.textContent=h.textContent.trim().slice(0,40)}   // 🗒️ says the sections as they read now
    sayAround(to,mine)};
  bindTheme(el);   // 🎨 its controls are in ⚙️
  // 📜 Only a host's explicitly registered keys are portable, even when other sites share its origin.
@@ -24732,11 +24733,11 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
  let here,title,pend='';const key=a=>a.origin===location.origin?page(a.pathname)+a.hash:a.href,
   row=(href,text,mark='')=>{const li=document.createElement('li'),a=document.createElement('a'),arrow=document.createElement('span'),b=document.createElement('button');a.href=href;arrow.className='ui-world-arrow';arrow.setAttribute('aria-hidden','true');arrow.textContent=mark;a.append(arrow,text);b.type='button';b.className='ui-world-star';b.dataset.t='star';li.append(a,b);return li},
   spots=el.querySelector('.ui-world-spots'),favs=el.querySelector('.ui-world-favs');
- // ☰ is what shows: the page, or the view a screen says is open (ui-chrome-view) — its #name under the tab's title, then its contents,
+ // 🗒️ is what shows: the page, or the view a screen says is open (ui-chrome-view) — its #name under the tab's title, then its contents,
  // the h2 to h4 of its own root, each level set in (a framed view keeps its sections to itself). A heading with no id gets
  // <view>-part-N (the page's: <chrome>-part-N). 🖼️ A frame it shows and may read (a preview; not a framed view's own app) adds its
  // h2 to h4 that have an id, in its place: such a row scrolls to its heading and has no ☆ (what a preview shows comes and goes).
- // ☰ reads again each time it opens.
+ // 🗒️ reads again each time it opens.
  let shown=[];
  const place=(name,root)=>{shown=[name,root];for(const li of spots.querySelectorAll('[data-here]'))li.remove();
   const scope=!name||!root||root===document?document:root.ownerDocument===document?root:null,whole=scope===document;
@@ -25294,7 +25295,7 @@ if(typeof document!=="undefined")bindStudio();
 
 _JS["views.js"] = r"""/* PSWB views: one page of many #views (views_html). 🏠 #home lists them; #name shows one, #section opens the view that holds it.
 A view is an inert <template> until first opened, then its scripts run in the page's order. A view not shown is hidden and inert, its
-styles off and its dialogs and popovers closed; a framed view goes back to its <template> (its frame unloads, and loads again when shown). The page's title is the view's, 🚪 (a door's
+styles off, its dialogs and popovers closed and its audio and video paused; a framed view goes back to its <template> (its frame unloads, and loads again when shown). The page's title is the view's, 🚪 (a door's
 select) points at it, 📟 the board says what it is, and the chrome hears which view shows (ui-chrome-view). A framed view's frame tells
 the host when it loads (ui-view-frame {name, frame}); globalThis.uiViews {mount, show, current} lets the host move between views.
 🗂️ Plain sections switch the same way: each <section id=name data-ui-view>, the first (or #home) by default, view_tabs' [data-ui-nav]
@@ -25329,7 +25330,7 @@ export function bindViews(){
   if(frame&&!frame.dataset.ready)frame.addEventListener('load',()=>{if(current===view.id)say()},{once:true});else say()};   // ⚙️ ⋯ the view's own rows
  document.addEventListener('ui-chrome-ready',()=>{const view=current&&document.getElementById(current);if(view)host(view)});   // a chrome bound after the first view showed
  const rest=v=>{if(parked.has(v)){v.replaceChildren(parked.get(v));parked.delete(v);return}   // 💤 a view not shown: a frame unloads, the rest stays but does nothing
-  for(const n of v.querySelectorAll('[popover]'))try{n.hidePopover()}catch{}for(const d of v.querySelectorAll('dialog[open]'))d.close()};
+  for(const n of v.querySelectorAll('[popover]'))try{n.hidePopover()}catch{}for(const d of v.querySelectorAll('dialog[open]'))d.close();for(const m of v.querySelectorAll('audio,video'))m.pause()};
  const show=(view,target,fragment)=>{mount(view);for(const v of views){const off=v!==view;if(off&&!v.hidden)rest(v);v.hidden=v.inert=off;
    for(const s of v.querySelectorAll('style,link[rel~=stylesheet]'))s.disabled=off}   // 🎨 its styles only while it shows
   if(view.dataset.title)document.title=view.dataset.title;tell(view);
@@ -30561,9 +30562,9 @@ def workbench_rows() -> dict:
 def workbench_toolbar() -> tuple[list, dict[str, str], dict[str, str]]:
     from pswlib.element_appearance import element_appearance_controls_html
     """🧰 The editor's toolbar as PySaiyanWeBoo's ``toolbar_html`` data, ``(groups, inside, after)``, from one table: an act has one
-    face, one word (💻 To textual) and one tip, so a face never means two things (⬆️ ⬇️ one step, ⏫ ⏬ all the way; ⧉ a copy of the
+    face, one word (💻 To textual) and one tip, so a face never means two things (⬆️ ⬇️ one step, ⏫ ⏬ all the way; 👥 a copy of the
     selected, 📑 of the page). The rows: make / ↩️ / change / order / pages / file / detail, at most 6 a row (390 px: 6 × 48 + 5 × 8 =
-    328 of 358) so none wraps on a phone. 🔷 😊 (^^) 🎨 ↻ open candidates under their row; 📥 どの形式から？ 📤 どの形式に？ name the
+    328 of 358) so none wraps on a phone. 🔷 😊 (^^) 🎨 🔃 open candidates under their row; 📥 どの形式から？ 📤 どの形式に？ name the
     formats in words and hide after a pick (a host's header rows are ``studio_rows``). A format read from a file (📥 画像 カメラ JSON) has
     ``accept``: the toolbar holds its chooser. ``after`` places the 📚 layers, 🗂️ pages and the 🎛️ inspector; 💻 ⇄ 📱 ends the file row
     (workbench_parts adds it to the file row)."""
@@ -30572,7 +30573,7 @@ def workbench_toolbar() -> tuple[list, dict[str, str], dict[str, str]]:
     # act: (face, word, tip[, candidate faces, their acts, their words "|"]); a candidate without acts passes its face
     tools = {
         "text": ("🔤", "文字", "文字を置く"),
-        "shape": ("🔷", "図形", "図形（四角・丸・三角・矢印）", "▭ ◯ △ →", "rect ellipse triangle arrow", "四角|丸|三角|矢印"),
+        "shape": ("🔷", "図形", "図形（四角・丸・三角・矢印）", "⬜ ⚪ 🔺 ➡️", "rect ellipse triangle arrow", "四角|丸|三角|矢印"),
         "emoji": ("😊", "絵文字", "絵文字", "❤️ 😊 🌱 📊 ✨ 📌 🔰"),
         "kaomoji": ("(^^)", "顔文字", "顔文字", "(・∀・) (｡•̀ᴗ-)✧ ٩(๑❛ᴗ❛๑)۶"),
         "clock": ("🕒", "時計", "いまの時刻の時計"),
@@ -30586,8 +30587,8 @@ def workbench_toolbar() -> tuple[list, dict[str, str], dict[str, str]]:
         "edit": ("✏️", "編集", "選んだ文字・時計を編集（選んだものをもう一度タップしても編集。時計は 14:30 のように）"),
         "look": ("🎨", "見た目", "選んだものの見た目（塗り・線の色・不透明度・太字・等幅）", "🎨 🖌 🌗 🅱️ 🔠", "fill stroke fade bold font",
                  "塗りを次の色へ|線を次の色へ|不透明度（1 → ¾ → ½ → ¼）|太字|等幅 ⇄ ふつう"),
-        "turn": ("↻", "回転", "選んだものを回す", "↻ ↺ ⏹", "cw ccw upright", "右へ 15°|左へ 15°|まっすぐに戻す"),
-        "duplicate": ("⧉", "複製", "選んだものを複製"),
+        "turn": ("🔃", "回転", "選んだものを回す", "⤵️ ⤴️ ⏹️", "cw ccw upright", "右へ 15°|左へ 15°|まっすぐに戻す"),
+        "duplicate": ("👥", "複製", "選んだものを複製"),
         "forward": ("⬆️", "前へ", "選んだものをひとつ手前へ"),
         "backward": ("⬇️", "後ろへ", "選んだものをひとつ奥へ"),
         "front": ("⏫", "手前へ", "選んだものをいちばん手前へ"),
@@ -30606,7 +30607,7 @@ def workbench_toolbar() -> tuple[list, dict[str, str], dict[str, str]]:
                    "PPTX（全スライド、PowerPoint で編集できる）|TOON（全スライドの原本、また開ける。読み書きできない所では JSON）|Markdown（全スライドの文字）|HTML（全スライドの見た目、オフラインで閲覧）|PNG（このページ）|SVG（このページ）"
                    "|Base64（PNG data URI をコピー）"),
         "inspect": ("🎛️", "詳細", "詳細（選んだものの位置・大きさ・種類別の設定。何も選んでいなければページの大きさ・背景）"),
-        "grid": ("⊞", "4枚表示", "4枚表示（その場で編集）"),
+        "grid": ("🔲", "4枚表示", "4枚表示（その場で編集）"),
     }
     picture = "image/png,image/jpeg,image/webp"
     choosers = {"image": picture, "camera": picture + " environment", "open": ".toon,.json,application/json", "markdown": ".md,.markdown,text/markdown"}
@@ -30659,7 +30660,7 @@ def workbench_toolbar() -> tuple[list, dict[str, str], dict[str, str]]:
 
 def workbench_slides_html(parts) -> str:
     pixel_panel = r"""        <details id="pixel-editor">
-              <summary>▦ ドット絵</summary>
+              <summary>👾 ドット絵</summary>
           <section id="pixels">
         <div class="section-heading">
           <h2>ドット絵</h2>
@@ -30793,7 +30794,7 @@ def workbench_slides_html(parts) -> str:
             '<label>Format LabのMarkdown、または画像のBase64を貼り付け<textarea id="slides-paste-text" rows="4"></textarea></label>'
             '<button type="submit" value="apply">読み込む</button><button type="submit" value="cancel">キャンセル</button>'
             '<p id="slides-paste-status" role="status"></p></form></dialog>'
-            f'{pixel_panel}</div>\n'                                       # ▦ the dot-art editor; its ➕ puts the art on this page
+            f'{pixel_panel}</div>\n'                                       # 👾 the dot-art editor; its ➕ puts the art on this page
             "    </main>\n  </body>\n</html>\n")
 
 
@@ -30890,7 +30891,7 @@ function save(name, data, type) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
-/* ▦ the dot-art editor (the editor's page): browser only. */
+/* 👾 the dot-art editor (the editor's page): browser only. */
 if (typeof document !== "undefined" && document.getElementById("pixel-editor")) (function () {
 "use strict";
   const $ = (id) => document.getElementById(id);
@@ -30917,7 +30918,7 @@ if (typeof document !== "undefined" && document.getElementById("pixel-editor")) 
     window.IronmateWorkbench = workbench;
     action("place-grid", async () => {
       const art = new File([await workbench.png()], "ドット絵.png", { type: "image/png" });
-      if (await window.IronmateSlideStudio.act("pixels", art)) editor.open = false; // ▦ → this page, crisp
+      if (await window.IronmateSlideStudio.act("pixels", art)) editor.open = false; // 👾 → this page, crisp
     });
   });
 })();
@@ -31207,7 +31208,7 @@ function layerList(s) {
   // 📚 奥 → 手前。2 つ以上あるときだけ出し、重なって触れないものもここから選べる（文字は先頭 3 字、ほかは形の記号）
   const row = $("slides-layers"),
     faces = s.layers.map((l) => (l.kind === "text" && [...new Intl.Segmenter().segment(l.text.trim())].slice(0, 3).map((g) => g.segment).join(""))
-      || { text: "🔤", rect: "▭", ellipse: "◯", triangle: "△", arrow: "→", clock: "🕒", image: "🖼️" }[l.kind] || "▫️"),
+      || { text: "🔤", rect: "⬜", ellipse: "⚪", triangle: "🔺", arrow: "➡️", clock: "🕒", image: "🖼️" }[l.kind] || "▫️"),
     key = JSON.stringify([faces, s.layers.map((l) => l.id), selected]);
   if (row.dataset.key === key) return;
   row.dataset.key = key;
@@ -31524,7 +31525,7 @@ const acts = {
     pagesOpen = !pagesOpen; // 🗂️ 見るためのもの: ↩️ にも資料にも入らない
   },
   duplicate: () => record(place((s) => {
-    const l = C.clone(picked()), step = s.width / 40; // ⧉ 少しずらして手前に（1280 なら 32）
+    const l = C.clone(picked()), step = s.width / 40; // 👥 少しずらして手前に（1280 なら 32）
     return Object.assign(l, { id: uid(l.kind), x: l.x + step, y: l.y + step });
   })),
   forward: () => order((i) => i + 1),
@@ -31637,7 +31638,7 @@ const files = {
     });
     record(before);
   },
-  pixels: (file) => files.image(file, slide(), "pixelated"), // ▦ ドット絵はくっきり拡大
+  pixels: (file) => files.image(file, slide(), "pixelated"), // 👾 ドット絵はくっきり拡大
   async markdown(file) {
     if (file.size > 256 * 1024) throw Error("Markdownは256 KiB以下です。");
     openMarkdown(new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer()));
@@ -31668,7 +31669,7 @@ async function run(fn) {
   }
 }
 function press(name, value) {
-  // 🧰 the one way in: a toolbar press (PySaiyanWeBoo's bindToolbar; 🔷 🎨 ↻ 📥 📤 open their candidates themselves), a picked
+  // 🧰 the one way in: a toolbar press (PySaiyanWeBoo's bindToolbar; 🔷 🎨 🔃 📥 📤 open their candidates themselves), a picked
   // 😊 (^^) (its face), a file 📥's chooser (the toolbar's) chose (its File: 画像 カメラ JSON) and IronmateSlideStudio.act — the same act
   if (name !== "edit") finishEdit();
   if (value instanceof Blob) return run(() => files[name === "camera" ? "image" : name](value)); // 📷 a photo is an image
