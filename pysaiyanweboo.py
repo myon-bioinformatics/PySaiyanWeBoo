@@ -1302,8 +1302,9 @@ class _PageStyles(HTMLParser):
 
 def _css_once(css: str, held: Sequence[str] = ()) -> str:
     """``css`` with each stylesheet source (``_CSS``, e.g. ``shared.css``) at most once: its first copy kept, or none where ``held``
-    (the page's ``<head>`` so far) already has it. Parts that each list ``shared.css`` then put it on a page once (#558, #559)."""
-    for text in (t.strip("\n") for t in _CSS.values()):
+    (the page's ``<head>`` so far) already has it. Parts that each list ``shared.css`` then put it on a page once (#558, #559).
+    The sheets built from fixed text count as sources too: the token themes, ``tabs_css()`` and page_fragment_css's own rules (#689)."""
+    for text in (t.strip("\n") for t in (*_CSS.values(), _token_theme_css(), _TABS_CSS, _PAGE_FRAGMENT_CSS)):
         if text and text in css:
             keep = 0 if any(text in sheet for sheet in held) else css.index(text) + len(text)
             css = css[:keep] + css[keep:].replace(text, "")
@@ -1774,6 +1775,7 @@ def render_document(
         raise ValueError("unknown theme")
     if re.search(r"</style(?=[\s/>])", css, re.IGNORECASE):
         raise ValueError("CSS must not contain a style end tag")
+    css = _css_once(css)                                    # 🧹 a sheet the caller joined twice (tabs_css() and a fragment's) once (#689)
     links = []
     for href in stylesheets:
         _require_local_or_https(href, label="stylesheet")
@@ -4004,6 +4006,29 @@ def _unlayer(css: str) -> str:
     return "".join(out) + css[i:]
 
 
+def _js_once(js: str, page: str) -> str:
+    """``js`` without what a module script of ``page`` (outside a ``<template>``) already runs: all of it when it is that script, else
+    each browser module (``js_modules()``) such a script carries whole. Of that module stay only the functions the rest of ``js`` calls
+    (a helper ``_js_join`` said once, such as ``once``), or all of it when the rest names one of its other top-level names. Parts that each
+    bring sheet.js (a manual's ❓ and the header's 💬) then bind the page once; a ``<template>``'s copy is its own (#689)."""
+    held = re.findall(r'<script type="module"[^>]*>(.*?)</script>', re.sub(r"<template\b.*?</template>", "", page, flags=re.S), re.S)
+    if js.strip() in (h.strip() for h in held):
+        return ""
+    for text in js_modules().values():
+        if text not in js or not any(text in h for h in held):
+            continue
+        rest = js.replace(text, "\0", 1)
+        names = re.findall(r"^(?:export )?(?:async )?(?:function\*? ?|class |const |let |var )(\w+)", text, re.M)
+        blocks = {m[1]: m[0].removeprefix("export ") for m in re.finditer(r"^(?:export )?(?:async )?function (\w+)\(.*(?:\n[ \t].*)*(?:\n\})?\n", text, re.M)}
+        kept, said = [], rest
+        while todo := [n for n in names if n not in kept and re.search(rf"\b{n}\b", said)]:
+            kept += todo
+            said += "".join(blocks.get(n, "") for n in todo)
+        if all(n in blocks for n in kept):
+            js = rest.replace("\0", "".join(blocks[n] for n in names if n in kept), 1)
+    return js if js.strip() else ""
+
+
 def add_part(page: str, part: dict[str, str], *, at: str = "bottom", scope: str | None = None) -> str:
     """🧩 A built page with one more component (``component_parts(...)``, or any ``{"html", "css", "js"}``): its HTML right after
     ``<body>`` (``at="top"``) or at the end of ``<body>`` (``at="bottom"``), its CSS in ``<head>``, its module last in ``<body>``.
@@ -4012,6 +4037,7 @@ def add_part(page: str, part: dict[str, str], *, at: str = "bottom", scope: str 
     🎨 A page that does not carry this module's tokens (no tokens.css, no ``:root{--ui-bg…}``: another repository's own sheet) gets
     them under ``scope`` (the part's root, such as ``.ui-door-foot``), and the part's rules out of ``@layer``, so the page's own
     plain rules neither recolour nor outrank it.
+    🧹 Its module goes without what a module script of the page already runs (``_js_once``: sheet.js once on a page).
     🔒 A page whose Content-Security-Policy lists its scripts or styles without ``'unsafe-inline'`` gets the hashes of the part's
     module and sheet added to that list, and nothing wider.
     🌐 The chrome's module (``component_parts("chrome")``) keeps, of the words this module writes into a page's body, only those the
@@ -4028,6 +4054,7 @@ def add_part(page: str, part: dict[str, str], *, at: str = "bottom", scope: str 
     if not body or page.count("</head>") != 1 or "</body>" not in page:
         raise ValueError("page has no single <head> and <body> to put the part in")
     head = page[:page.index("</head>")]
+    js = _js_once(js, page) if js else js                              # 🧹 a module the page already runs: once (#689)
     if scope and css and "tokens.css" not in head and not re.search(r":root\s*\{[^}]*--ui-bg\s*:", head):
         # A prior layered sheet cannot replace this foreign host's scoped tokens and plain rules.
         css = _css_once(css)
@@ -9551,7 +9578,9 @@ _COMPONENT_CSS = {"showcase_css": lambda *a: showcase_css(showcase_validate(a[0]
                                                ".ui-view-frame{display:block;width:100%;height:calc(100dvh - 72px);border:0}"
                                                ".ui-view-tabs{display:flex;gap:8px;align-items:center;overflow-x:auto;max-width:100%;padding:8px}"
                                                ".ui-view-tabs[hidden]{display:none}.ui-view-tabs a{flex:none;white-space:nowrap;min-height:44px}"
-                                               ".ui-view-tabs a[aria-current=page]{font-weight:bold;outline:2px solid currentColor;outline-offset:-2px}"}
+                                               ".ui-view-tabs a[aria-current=page]{font-weight:bold;outline:2px solid currentColor;outline-offset:-2px}"
+                                               # 🧹 the views' tabs and page blocks: their rules once here, not in each view (_view_once)
+                                               + "".join(t for t in (_TABS_CSS, _PAGE_FRAGMENT_CSS) if any(t in (v.get("document") or "") for v in (a[0] if a else ())))}
 
 
 def component_parts(name: str, /, *args: Any, module_base: str | None = None, **kwargs: Any) -> dict[str, str]:
@@ -9597,6 +9626,8 @@ def _component_parts(name: str, args: tuple[Any, ...], kwargs: dict[str, Any], *
     if _python_room() is None and ("pythonRoom" in imports.get("async-task.js", ()) or (name == "chrome" and "data-chat-python" in html)):
         raise ValueError(f"{name} needs pythonRoom: pswlib/makimono_pyodide.py (MAKIMONO's Pyodide room) is not beside pysaiyanweboo.py")
     js = _component_source(part, module_base)
+    if name == "views" and "data-ui-sheet>" in html:                  # 🪟 the joined views' sheets: sheet.js once for all (_view_once)
+        js = _js_join([js_source("sheet.js") + "\n", js])
     if name == "chrome" and "data-ui-chat" in html:                    # 💬 a chat among the header's emoji: the chat's and the sheet's styles and scripts too
         css = css + ("" if bundled else "".join(css_source(n) for n in (*COMPONENTS["chat"]["css"], *COMPONENTS["sheet"]["css"])))
         room = (_shared_module_import(module_base, "async-task.js", COMPONENTS["chat"]["imports"]["async-task.js"]) if module_base is not None
@@ -9829,7 +9860,7 @@ _CSS["sheet.css"] = (
 
 _JS["sheet.js"] = r"""/* PSWB sheet (#269 15): a button opens its bottom sheet (a modal <dialog>); Tab and Shift+Tab stay inside; ✖️, Esc and the backdrop close it and the focus goes back to the button. sheet_html builds it. */
 const FOCUSABLE='a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])';
-export function openSheet(dialog){if(!dialog.open)dialog.showModal()}
+export function openSheet(dialog){bindSheet(dialog);if(!dialog.open)dialog.showModal()}
 function trap(dialog,event){
   if(event.key!=="Tab"||!dialog.matches(":modal"))return;                       // a sheet shown beside the page (show()) lets Tab leave it
   const items=[...dialog.querySelectorAll(FOCUSABLE)].filter(el=>el.getClientRects().length),first=items[0],last=items[items.length-1];
@@ -9839,22 +9870,25 @@ function trap(dialog,event){
   event.preventDefault();
   (event.shiftKey?last:first).focus();
 }
+/* One sheet's keys and backdrop, once: at load, and at its first opening for a sheet added later (a view's <template>, #689). */
+function bindSheet(dialog){
+  if(!once("sheet",dialog))return;
+  dialog.addEventListener("keydown",event=>trap(dialog,event));
+  dialog.addEventListener("click",event=>{
+    // Only a click on the dialog box itself can be the backdrop: Enter or Space on a button or link inside sends a click at 0,0, and
+    // that must never close the sheet. The sheet's own padding is the dialog too, so the point must also be outside its box.
+    if(event.target!==dialog)return;
+    const r=dialog.getBoundingClientRect();
+    if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close("backdrop");
+  });
+}
 /* Bind every sheet under root (its keys and its backdrop); the openers need nothing (one listener on the document). */
 export function bindSheets(root=document){
-  for(const dialog of root.querySelectorAll("dialog[data-ui-sheet]")){
-    if(!once("sheet",dialog))continue;
-    dialog.addEventListener("keydown",event=>trap(dialog,event));
-    dialog.addEventListener("click",event=>{
-      // Only a click on the dialog box itself can be the backdrop: Enter or Space on a button or link inside sends a click at 0,0, and
-      // that must never close the sheet. The sheet's own padding is the dialog too, so the point must also be outside its box.
-      if(event.target!==dialog)return;
-      const r=dialog.getBoundingClientRect();
-      if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close("backdrop");
-    });
-  }
+  for(const dialog of root.querySelectorAll("dialog[data-ui-sheet]"))bindSheet(dialog);
 }
 if(typeof document!=="undefined"){
-  // One listener for every opener, now and added later (openSheet does nothing to a sheet already open).
+  // One listener for every opener, now and added later (openSheet binds a sheet it has not seen and does nothing to one already open),
+  // so one copy of this module serves the whole page.
   document.addEventListener("click",event=>{
     const button=event.target instanceof Element&&event.target.closest("[data-ui-sheet-open]");
     if(button)openSheet(document.getElementById(button.dataset.uiSheetOpen));
@@ -12656,9 +12690,29 @@ def _view_join(page: str, source: str, name: str, at: str) -> tuple[str, str, st
     # Strip document metadata, never literal markup inside a script (e.g. a nested frame's CSP).
     metadata = re.compile("(" + _VIEW_SCRIPT.pattern + r')|<meta\b[^>]*>|<title>.*?</title>|<link rel="(?:icon|apple-touch-icon|manifest)"[^>]*>', re.S)
     head, body = (metadata.sub(lambda match: match[1] or "", part) for part in (head, body))
-    for shared in (bundled_css(), core_css()):                                        # 🎨 the screen links the shared sheet once
-        head = head.replace("<style>" + shared, "<style>")
-    return title, _view_rebase(head.replace("<style></style>", "") + body, source, name, at), classes[1] if classes else ""
+    return title, _view_rebase(_view_once(head + body), source, name, at), classes[1] if classes else ""
+
+
+def _view_once(markup: str) -> str:
+    """🧹 A joined view without what the screen already holds (#689): of its styles, the shared sheet's sources (the
+    screen links the shared sheet once; ``tabs_css()`` and page_fragment_css's own rules go to the views' own sheet, ``views_css``) and a
+    style said twice; of its module scripts, sheet.js (the views' module carries it once, and it binds a sheet when the sheet first opens)
+    and a module said twice (``effect_html``'s cards share one). A view keeps every other style and script it needs when it opens, and a
+    ``<template>`` inside it stays as it is."""
+    shared, seen, sheet = (bundled_css(), _TABS_CSS, _PAGE_FRAGMENT_CSS), set(), js_source("sheet.js")
+    def once(match):
+        if match[0].startswith("<template"):
+            return match[0]
+        if match[1]:                                                  # a script: only an inline module (any nonce) goes
+            if not re.fullmatch(r'<script type="module"(?: nonce="[^"]*")?>', match[1]):
+                return match[0]
+            said, inner = match[2] in seen, match[2]
+        else:
+            inner = re.sub(r"/\* css/[\w./-]+ \*/|@layer base,components,theme;", "", _css_once(match[3], shared)).strip()
+            said, match = not inner or inner in seen, (f"<style>{inner}</style>",)
+        seen.add(inner)
+        return "" if said or inner == sheet else match[0]
+    return re.sub(r"<template\b.*?</template>|(<script\b[^>]*>)(.*?)</script>|<style>(.*?)</style>", once, markup, flags=re.S)
 
 
 def _view_to_top(page: str, source: str, targets: dict[str, tuple[str, set[str] | None]], at: str, site: str) -> str:
@@ -24117,7 +24171,7 @@ _CSS["door.css"] = ("@layer components{.ui-door label{display:block;margin:8px 0
                     "background:var(--ui-panel);color:var(--ui-fg);font-family:var(--ui-font);font-size:1rem;line-height:1.5}.ui-door-foot *{box-sizing:border-box}"
                     ".ui-door-foot .ui-door{flex:1;min-width:0;margin:0;border:0;background:none}"
                     ".ui-door-foot select{margin:0;padding:0 8px;font:inherit;color:var(--ui-fg);background:var(--ui-bg);border:1px solid var(--ui-border);"
-                    "border-radius:var(--ui-radius)}"
+                    "border-radius:var(--ui-radius);text-overflow:ellipsis}"
                     ".ui-door-extras{display:flex;align-items:center;gap:8px;margin:0;padding:0 8px;font-size:.75rem;white-space:nowrap}"
                     ".ui-door-extras a,.ui-door-card-open{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;font-size:1.25rem;"
                     "text-decoration:none}.ui-door-card-open{padding:0;border:0;background:none;color:inherit;font-family:inherit;cursor:pointer}"
@@ -24125,7 +24179,6 @@ _CSS["door.css"] = ("@layer components{.ui-door label{display:block;margin:8px 0
                     ".ui-door-card{max-inline-size:min(448px,calc(100vw - 32px));padding:16px;border:1px solid var(--ui-border);border-radius:var(--ui-radius);"
                     "background:var(--ui-panel);color:var(--ui-fg);font-family:var(--ui-font);line-height:1.5}"
                     ".ui-door-card p{margin:0 0 8px}.ui-door-card ul{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}"
-                    ".ui-door-foot select{text-overflow:ellipsis}"
                     "@media(max-width:600px){.ui-door-extras:has(a):has(.ui-door-size){position:relative;padding-bottom:1em;min-inline-size:10ch}"
                     ".ui-door-extras:has(a) .ui-door-size{position:absolute;bottom:0;inset-inline-end:0;inline-size:max-content;min-inline-size:100%;text-align:center;line-height:1}}}")
 

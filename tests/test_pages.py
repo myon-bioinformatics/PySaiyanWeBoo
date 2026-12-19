@@ -8651,6 +8651,67 @@ def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
     assert "document.dispatchEvent(new CustomEvent('ui-chrome-view'" in parts["js"] and "'ui-view-frame'" in parts["js"]
 
 
+def test_a_shared_sheet_or_module_is_said_once_on_a_page_and_in_its_views():
+    """🧹 #689: a stylesheet source or a browser module that two parts (or two views) bring is emitted once where the page shares it.
+    A view keeps only what is its own; a sheet in a view binds when it first opens (sheet.js serves the whole page)."""
+    from pswlib.sfx import effect_html
+    sheet_js = ui.js_source("sheet.js")
+    front = (ROOT / "ui.html").read_text(encoding="utf-8")                   # 🎛️ the bundle: each source once, one rule per door select
+    assert all(front.count(text.strip()) == 1 for text in pysaiyanweboo._CSS.values() if text.strip()) and front.count(".ui-door-foot select{") == 1
+    # 🎨 render_document: tabs_css() joined with a fragment that carries it too
+    page = ui.render_document(css=ui.tabs_css() + ui.page_fragment_css('<div data-ui-tabs></div><dl class="ui-kv">') + ".x{}")
+    assert page.count(".ui-tab-panel{display:none}") == 1 and page.count(".ui-kv{") == 1 and ".x{}" in page
+    # 🪟 add_part: a manual's sheet and the header's chat, in either order: sheet.js once; the chrome keeps the helper it calls (once)
+    host = ui.render_document(css=ui.bundled_css(), trusted_html="<main></main>")
+    manual = ui.component_parts("sheet", "<p>x</p>", id="m", title="M")
+    chat = ui.component_parts("chrome", {"tools": {"🗨": {"label": "Talk", "chat": {}}}})
+    for first, second in ((manual, chat), (chat, manual)):
+        both = ui.add_part(ui.add_part(host, first), second)
+        modules = re.findall(r'<script type="module">(.*?)</script>', both, re.S)
+        assert both.count("const FOCUSABLE=") == 1 and both.count("export function bindSheets(") == 1 and both.count("PSWB sheet") == 1
+        assert all(m.count("function once(") == 1 for m in modules if "once(" in m.replace("function once(", ""))   # 🔗 each caller declares it
+    once = ui.add_part(host, manual)
+    assert ui.add_part(once, {"js": manual["js"]}) == once                                       # 📦 the same module again: nothing added
+    inert = ui.add_part(host, {"html": f'<template><script type="module">{sheet_js}</script></template>'})
+    assert ui.add_part(inert, manual).count(sheet_js) == 2                                       # 💤 a <template>'s copy is its own
+    # 🧰 views: each view's shared sources, sheet.js and repeated modules leave its <template>; what it shares with others comes once
+    def tool(key, cards=()):
+        page = ui.page_document({"schema": "pswb-page/1", "title": key, "blocks": [{"type": "kv", "rows": [["k", "v"]]}]})
+        page = page.replace("</main>", "".join(effect_html(e, id=f"{key}-{e}", module_base="./pswb", wav=f"{e}.wav") for e in cards) + "</main>")
+        return ui.add_part(page, ui.component_parts("sheet", "<p>x</p>", id=f"{key}-manual", title="?"))
+    views = [{"source": "tools/#a", "document": tool("a", ("clink", "tone", "glass"))}, {"source": "tools/#b", "document": tool("b")}]
+    parts = ui.component_parts("views", views)
+    templates = re.findall(r"<template>(.*?)</template>", parts["html"], re.S)
+    assert len(templates) == 2 and all('data-ui-sheet>' in t and '<dl class="ui-kv">' in t for t in templates)   # each keeps its own markup
+    for t in templates:
+        assert sheet_js not in t and ".ui-kv{" not in t and "@layer base,components,theme" not in t and ".ui-sheet{" not in t
+    assert templates[0].count("import {Sfx") == 1 and templates[0].count("data-sfx-effect=") == 3               # 💥 three cards, one module
+    assert parts["css"].count(".ui-kv{") == 1 and parts["js"].count("const FOCUSABLE=") == 1 and "export function bindViews()" in parts["js"]
+    plain = ui.component_parts("views", [{"source": "tools/#c", "document": "<p>c</p>"}])
+    assert "FOCUSABLE" not in plain["js"] and ".ui-kv{" not in plain["css"]
+
+
+def test_node26_one_sheet_module_binds_a_sheet_added_after_it_loaded():
+    """🪟 sheet.js binds the sheets it finds at load and, through its one listener, a sheet added later when it first opens (#689)."""
+    node26() or pytest.skip("Node 26+ required")
+    result = node_value("""
+        const listeners = {}, made = [];
+        const dialog = id => { const d = {id, open: false, on: {}, matches: () => false, showModal() { this.open = true; },
+                                         addEventListener(k, f) { (this.on[k] ??= []).push(f); }}; made.push(d); return d; };
+        const first = dialog("first"), later = dialog("later");
+        let shown = [first];
+        globalThis.document = {addEventListener: (k, f) => (listeners[k] ??= []).push(f), querySelectorAll: () => shown,
+                               getElementById: id => made.find(d => d.id === id)};
+        globalThis.Element = class {};
+        const opener = id => Object.assign(new Element(), {closest: () => ({dataset: {uiSheetOpen: id}})});
+        await import("./js/sheet.js");
+        const atLoad = [first.on.keydown?.length ?? 0, later.on.keydown?.length ?? 0];
+        shown = [first, later];
+        for (const id of ["later", "later", "first"]) listeners.click[0]({target: opener(id)});
+        """, "{atLoad, after: [first.on.keydown.length, later.on.keydown.length, later.on.click.length], open: [first.open, later.open], listeners: listeners.click.length}")
+    assert result == {"atLoad": [1, 0], "after": [1, 1, 1], "open": [True, True], "listeners": 1}
+
+
 def test_joined_views_keep_literal_script_metadata_and_only_strip_document_metadata():
     nested = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'">'
     # Literal metadata for a nested document is source, not host metadata.
