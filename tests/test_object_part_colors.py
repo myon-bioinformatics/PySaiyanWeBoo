@@ -176,6 +176,45 @@ const root={querySelector:s=>el(s.match(/id="(.+)"/)[1])};globalThis.document={g
         out = subprocess.run(["node", "-e", fake + object_part_colors_client_js() + body], capture_output=True, text=True, check=True)
         return json.loads(out.stdout)
 
+    def test_part_names_ignore_prototype_properties(self):
+        ids = ("partA", "constructor", "toString", "hasOwnProperty", "valueOf",
+               "isPrototypeOf", "propertyIsEnumerable", "toLocaleString")
+        parts = normalize_object_parts(tuple(
+            {"id": name, "label": name, "default": "#21313a"} for name in ids
+        ))
+        got = self.run_node("const ids=" + json.dumps([p["id"] for p in parts]) + r"""
+const assert = require('node:assert/strict');
+let count = 0;
+for (const id of ids) {
+  for (const saved of [{}, Object.create({[id]:'#ffffff'})]) {
+    const painted=[], told=[];
+    el('d-part').value=id;
+    const api=bindObjectPartColors('d',[{id,default:'#21313a'}],{
+      root,saved,paint:(p,h)=>painted.push(h),onChange:c=>told.push(c)
+    });
+    assert.equal(el('d-part-color').value,'#21313a',id);
+    assert.equal(painted.at(-1),null,id);
+    assert.deepEqual(api.changed(),{},id);
+    api.load({[id]:'#ABCDEF'});
+    assert.deepEqual(api.changed(),{[id]:'#abcdef'},id);
+    assert.equal(el('d-part-color').value,'#abcdef',id);
+    assert.equal(painted.at(-1),'#abcdef',id);
+    el('d-reset-part').on.click();
+    assert.equal(el('d-part-color').value,'#21313a',id);
+    assert.equal(painted.at(-1),null,id);
+    assert.deepEqual(api.changed(),{},id);
+    api.set(id,'#123456');
+    el('d-reset-parts').on.click();
+    assert.deepEqual(api.changed(),{},id);
+    assert.equal(painted.at(-1),null,id);
+    assert.deepEqual(told.at(-1),{},id);
+    count++;
+  }
+}
+console.log(JSON.stringify(count));
+""")
+        self.assertEqual(got, len(ids) * 2)
+
     def test_only_changed_parts_are_kept(self):
         parts = object_part_colors_parts_json_for_test()
         got = self.run_node(f"""
