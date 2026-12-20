@@ -10,12 +10,12 @@ import tempfile
 import unittest
 from unittest import mock
 
+import pysaiyanweboo as ui
 from pswlib.sensory_face import (
     SENSORY_FACE_PART_SCOPE,
     SENSES,
     default_sense_waveforms,
     render_sensory_face_page,
-    sensory_face_object_parts,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,11 +42,11 @@ class SensoryFaceTests(unittest.TestCase):
         for key in ("sensory-face", "pupil-left", "pupil-right", "sense-ripple-outer", "wave-chart",
                     f"{scope}-part", f"{scope}-part-color", f"{scope}-reset-part", f"{scope}-reset-parts"):
             self.assertIn(f'id="{key}"', html)
-        for part in sensory_face_object_parts():
+        for part in ui.round_face_parts():
             self.assertIn(f'value="{part["id"]}"', html)
         self.assertIn('fill="#fde68a"', html)
         self.assertIn('fill="#f87171"', html)
-        for part in sensory_face_object_parts():
+        for part in ui.round_face_parts():
             for node in part["targets"]:
                 self.assertIn(f'id="{node}"', html)
         self.assertIn('type="module"', html)

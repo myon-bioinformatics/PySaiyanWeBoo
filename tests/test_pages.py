@@ -6563,7 +6563,7 @@ def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
     assert '<li><a href="#export"><span class="ui-world-arrow" aria-hidden="true"></span>🧾 出力のしかた</a><button type="button" class="ui-world-star"' in side
     for waits in ('data-menu="favorites" hidden', 'data-menu="save" hidden', 'data-menu="clip" hidden', 'data-menu="settings" hidden', 'data-menu="more" hidden'):
         assert waits in html
-    assert 'data-pause="⏯️" data-resume="▶️"' in html and html.count('<option value="') - html.count("<option value=\"\"") - len(ui.gaze_avatar_parts()) == len(ui.CHROME_LANGS) + len(ui.THEMES) + len(ui.CANDIDATE_THEMES) == 18   # no spell controls without explicit registration (🫧's parts are ⚙️'s own)
+    assert 'data-pause="⏯️" data-resume="▶️"' in html and html.count('<option value="') - html.count("<option value=\"\"") - len(ui.round_face_parts()) == len(ui.CHROME_LANGS) + len(ui.THEMES) + len(ui.CANDIDATE_THEMES) == 18   # no spell controls without explicit registration (🫧's parts are ⚙️'s own)
     assert '<select data-ui-theme-switch aria-label="配色" title="配色" data-t="theme"><option value="">このページの色</option><option value="modern">⬛ modern</option>' in html
     assert re.findall(r'data-scroll="(top|bottom)"[^>]*>([^<]+)</button>', side) == [("top", "🔝"), ("bottom", "🔚")]
     assert re.search(r'data-scroll-region hidden[^>]*data-t="scroll-region">↔️</button>', side)
@@ -7445,11 +7445,11 @@ def test_the_face_can_speak_through_any_element_by_id():
     """💬 gaze_avatar_html(speaks=, lines=) (#269 idea A): the face names the element it talks through (aria-controls) and carries its lines
     as JSON; without speaks the button is unchanged. The module finds the slot by the generic [data-ui-slot], never by a bubble class."""
     plain = ui.gaze_avatar_html()
-    assert plain.startswith('<button type="button" class="ui-gaze" aria-label="Blink"><span')
+    assert plain.startswith('<button type="button" class="ui-gaze" aria-label="Blink"><svg')
     talking = ui.gaze_avatar_html(label="Ren", speaks="say", lines=['Hi "you" <b>', "こんにちは"])
     assert talking.startswith('<button type="button" class="ui-gaze" aria-label="Ren" aria-controls="say" data-ui-gaze-speaks="say"'
-                              ' data-ui-gaze-lines="[&quot;Hi \\&quot;you\\&quot; &lt;b&gt;&quot;, &quot;こんにちは&quot;]"><span')
-    assert talking.endswith(plain[plain.index("><span") + 1:])
+                              ' data-ui-gaze-lines="[&quot;Hi \\&quot;you\\&quot; &lt;b&gt;&quot;, &quot;こんにちは&quot;]"><svg')
+    assert talking.endswith(plain[plain.index("><svg") + 1:])
     assert ui.gaze_avatar_html(speaks="say").count('data-ui-gaze-lines="[]"') == 1          # page code may still make it say things
     js = ui.js_source("gaze-avatar.js")
     assert "[data-ui-slot]" in js and "ui-bubble" not in js and "ui-gaze-say" in js

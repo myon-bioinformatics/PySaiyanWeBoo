@@ -10148,6 +10148,8 @@ _CHROME_WORDS = {
     "parts-reset": ("すべて既定に", "All to default", "Tout par défaut", "Todo por defecto", "Tudo ao padrão", "الكل إلى الافتراضي", "全部恢复默认", "Всё по умолчанию", "Semua ke bawaan", "Alles auf Standard", "Zote kwa chaguo-msingi"),
     "head": ("頭", "Head", "Tête", "Cabeza", "Cabeça", "الرأس", "头", "Голова", "Kepala", "Kopf", "Kichwa"),
     "eyes": ("目", "Eyes", "Yeux", "Ojos", "Olhos", "العينان", "眼睛", "Глаза", "Mata", "Augen", "Macho"),
+    "cheeks": ("頬", "Cheeks", "Joues", "Mejillas", "Bochechas", "الخدان", "脸颊", "Щёки", "Pipi", "Wangen", "Mashavu"),
+    "mouth": ("口", "Mouth", "Bouche", "Boca", "Boca", "الفم", "嘴", "Рот", "Mulut", "Mund", "Mdomo"),
     "blink": ("まばたき", "Blink", "Cligner des yeux", "Parpadear", "Piscar", "رمش", "眨眼", "Моргнуть", "Berkedip", "Blinzeln", "Pepesa"),
     "links": ("関連リンク", "Related links", "Liens associés", "Enlaces relacionados", "Links relacionados", "روابط ذات صلة", "相关链接", "Связанные ссылки", "Tautan terkait", "Verwandte Links", "Viungo vinavyohusiana"),
     "portfolio": ("ポートフォリオ", "Portfolio", "Portfolio", "Portafolio", "Portfólio", "معرض الأعمال", "作品集", "Портфолио", "Portofolio", "Portfolio", "Mkusanyiko wa kazi"),
@@ -10913,10 +10915,10 @@ def _chrome_artifact_spell(spec: dict[str, Any], mode: str, *, root: bool = Fals
 
 
 def _chrome_face_parts_html(chrome_id: str) -> str:
-    """⚙️'s 🫧 row: the round face's parts (``gaze_avatar_parts``) on the shared 🎨 picker; ``bindChrome`` paints and keeps them."""
-    return (f'<div class="ui-world-lang" data-chrome-face data-parts="{escape(object_part_colors_parts_json(gaze_avatar_parts()), quote=True)}">'
+    """⚙️'s 🫧 row: the round face's parts (``round_face_parts``) on the shared 🎨 picker; ``bindChrome`` paints and keeps them."""
+    return (f'<div class="ui-world-lang" data-chrome-face data-parts="{escape(object_part_colors_parts_json(round_face_parts()), quote=True)}">'
             '<span aria-hidden="true">🫧</span>' +
-            object_part_color_controls_html(scope=f"{chrome_id}-face", parts=gaze_avatar_parts(), object_label="🫧", label=_CHROME_WORDS["face"][0], compact=True,
+            object_part_color_controls_html(scope=f"{chrome_id}-face", parts=round_face_parts(), object_label="🫧", label=_CHROME_WORDS["face"][0], compact=True,
                                             part_select_label=_CHROME_WORDS["part"][0],
                                             reset_part_label="🧽 " + _CHROME_WORDS["part-reset"][0],
                                             reset_all_label="🧽 " + _CHROME_WORDS["parts-reset"][0]) +   # the picker's own defaults, as 🌐 knows them
@@ -21974,13 +21976,11 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
    for(const a of el.querySelectorAll('[data-head]')){const h=document.getElementById(a.dataset.head);if(h)a.lastChild.textContent=h.textContent.trim().slice(0,40)}   // 🗒️ says the sections as they read now
    sayAround(to,mine)};
  bindTheme(el);   // 🎨 its controls are in ⚙️
- // 🫧 ⚙️'s row of the round face's parts: 🎨 paints the page's --ui-gaze-* (every 🫧 here follows), 🧽 puts a part back; only the
+ // 🫧 ⚙️'s row of the round face's parts: 🎨 paints the page's --ui-gaze-<part> (every 🫧 here follows), 🧽 puts a part back; only the
  // parts that differ from their default are kept, in this browser, for every page of this origin (pswb-face), as 🎨 is.
  for(const row of el.querySelectorAll('[data-chrome-face]')){const style=document.documentElement.style,[readFace,writeFace]=keeper('pswb-face');let saved={};try{saved=JSON.parse(readFace())||{}}catch{}
   bindObjectPartColors(row.querySelector('[data-object-part-scope]').dataset.objectPartScope,JSON.parse(row.dataset.parts),{root:row,saved,
-   paint:(part,hex)=>{const name='--ui-gaze-'+part.id,shade=part.id==='head'?{'-light':'30%,#fff','-dark':'75%,#000'}:{};
-    if(hex)style.setProperty(name,hex);else style.removeProperty(name);
-    for(const[end,mix]of Object.entries(shade))if(hex)style.setProperty(name+end,`color-mix(in srgb,${hex} ${mix})`);else style.removeProperty(name+end)},
+   paint:(part,hex)=>hex?style.setProperty('--ui-gaze-'+part.id,hex):style.removeProperty('--ui-gaze-'+part.id),
    onChange:changed=>writeFace(Object.keys(changed).length?JSON.stringify(changed):null)})}
  // 📜 Only a host's explicitly registered keys are portable, even when other sites share its origin.
  let spellBusy=false,spellEpoch=0;
@@ -26359,16 +26359,36 @@ def gaze_avatar_html(*, label: str = "Blink", speaks: str | None = None, lines: 
     talk = "" if speaks is None else (f' aria-controls="{_element_id(speaks)}" data-ui-gaze-speaks="{speaks}"'
                                       f' data-ui-gaze-lines="{escape(json.dumps(list(lines), ensure_ascii=False), quote=True)}"')
     return (f'<button type="button" class="ui-gaze" aria-label="{escape(label, quote=True)}"{talk}>'
-            '<span class="ui-gaze-face" aria-hidden="true"><span class="ui-gaze-look">'
-            '<span class="ui-gaze-eyes"></span></span></span></button>')
+            f'<svg viewBox="36 36 188 188" aria-hidden="true" focusable="false">{round_face_shapes()}</svg></button>')
 
 
-def gaze_avatar_parts() -> tuple[dict[str, str], ...]:
-    """🎨 The parts of 🫧, the round face (``gaze_avatar_html``): 頭 and 目, each with the color it has by default. ⚙️ in the chrome
-    picks a part and recolors it (``object_part_color_controls_html``); the face reads ``--ui-gaze-head`` (with ``-light`` and
-    ``-dark`` for its shading) and ``--ui-gaze-eyes`` on the page, so every 🫧 of the page follows, and with none set it is as drawn."""
-    return ({"id": "head", "label": _CHROME_WORDS["head"][0], "default": "#83deed"},
-            {"id": "eyes", "label": _CHROME_WORDS["eyes"][0], "default": "#172f40"})
+def round_face_parts() -> tuple[dict[str, Any], ...]:
+    """🎨 The parts of the round face (``round_face_shapes``), each with its default color: 頭, 頬, 目 and 口. 🫧 (``gaze_avatar_html``)
+    reads them as ``--ui-gaze-<id>`` (⚙️'s 🫧 row paints those, for every 🫧 of the page); a face drawn with ``ids=True`` is
+    painted on the ``targets`` (as the sensory face is). One drawing, one set of parts, wherever the face is shown."""
+    return ({"id": "head", "label": _CHROME_WORDS["head"][0], "targets": ("face-head",), "paint": "fill", "default": "#fde68a"},
+            {"id": "cheeks", "label": _CHROME_WORDS["cheeks"][0], "targets": ("cheek-left", "cheek-right"), "paint": "fill", "default": "#f87171"},
+            {"id": "eyes", "label": _CHROME_WORDS["eyes"][0], "targets": ("eye-left", "eye-right"), "paint": "fill", "default": "#ffffff"},
+            {"id": "mouth", "label": _CHROME_WORDS["mouth"][0], "targets": ("face-mouth",), "paint": "stroke", "default": "#1f2937"})
+
+
+def round_face_shapes(*, ids: bool = False) -> str:
+    """🙂 The round face, the one drawing (SVG shapes in a 260×260 box, centred at 130,130): head, cheeks, eyes with pupils, mouth.
+    🫧 wraps it in a small ``<svg>``; the sensory face (``pswlib.sensory_face``) draws it large with ``ids=True``, which gives each
+    shape the id its script and its 🎨 targets use. The classes (``ui-face-*``) are the same either way."""
+    color = {p["id"]: p["default"] for p in round_face_parts()}
+    def at(name: str) -> str:
+        return f' id="{name}"' if ids else ""
+    eyes = "".join(f'<circle{at("eye-" + side)} class="ui-face-eye" cx="{x}" cy="112" r="16" fill="{color["eyes"]}" stroke="#1f2937" stroke-width="3"/>'
+                   for side, x in (("left", 98), ("right", 162)))
+    pupils = "".join(f'<circle{at("pupil-" + side)} class="ui-face-pupil" cx="{x}" cy="112" r="7" fill="#111827"/>'
+                     for side, x in (("left", 98), ("right", 162)))
+    cheeks = "".join(f'<circle{at("cheek-" + side)} class="ui-face-cheek" cx="{x}" cy="148" r="12" fill="{color["cheeks"]}" opacity="0.25"/>'
+                     for side, x in (("left", 84), ("right", 176)))
+    return (f'<circle{at("face-head")} class="ui-face-head" cx="130" cy="130" r="88" fill="{color["head"]}" stroke="#1f2937" stroke-width="4"/>'
+            + cheeks + f'<g class="ui-face-eyes">{eyes}<g class="ui-face-pupils">{pupils}</g></g>'
+            f'<path{at("face-mouth")} class="ui-face-mouth" d="M 98 164 Q 130 184 162 164" fill="none" stroke="{color["mouth"]}" '
+            'stroke-width="4" stroke-linecap="round"/>')
 
 
 GAZE_AVATAR_CSS = """
@@ -26377,26 +26397,19 @@ button.ui-gaze,.ui-front-bar button.ui-gaze {
   background:transparent;border-radius:50%;vertical-align:middle;cursor:pointer;
 }
 .ui-gaze:focus-visible {outline:2px solid currentColor;outline-offset:-2px}
-.ui-gaze-face {
-  display:grid;place-items:center;width:36px;height:34px;border-radius:49% 57% 46% 43%;
-  background:radial-gradient(ellipse at 32% 20%,var(--ui-gaze-head-light,#d8fbff) 0%,var(--ui-gaze-head,#83deed) 45%,var(--ui-gaze-head-dark,#45afcc) 100%);
-  box-shadow:inset 0 -2px 2px #2186a34d;transform:rotate(-6deg);
-}
-.ui-gaze-look {display:grid;place-items:center;animation:ui-gaze-wander 7s ease-in-out infinite}
-.ui-gaze-eyes {display:block;width:15px;height:8px;position:relative;animation:ui-gaze-blink 4.6s linear infinite}
-.ui-gaze-eyes::before,.ui-gaze-eyes::after {
-  content:"";position:absolute;top:0;width:4px;height:100%;border-radius:50%;background:var(--ui-gaze-eyes,#172f40);
-}
-.ui-gaze-eyes::before {left:0}.ui-gaze-eyes::after {right:0}
-.ui-gaze[data-looking] .ui-gaze-look {animation:none;transform:translate(var(--gaze-x),var(--gaze-y));transition:transform 110ms ease-out}
+.ui-gaze svg {display:block;width:40px;height:40px}
+.ui-gaze .ui-face-pupils {animation:ui-gaze-wander 7s ease-in-out infinite}
+.ui-gaze .ui-face-eyes {transform-box:fill-box;transform-origin:center;animation:ui-gaze-blink 4.6s linear infinite}
+.ui-gaze[data-looking] .ui-face-pupils {animation:none;transform:translate(var(--gaze-x),var(--gaze-y));transition:transform 110ms ease-out}
 @keyframes ui-gaze-wander {
-  0%,20%,95%,100% {transform:translate(0,0)} 32%,48% {transform:translate(3px,-1px)} 65%,80% {transform:translate(-3px,1px)}
+  0%,20%,95%,100% {transform:translate(0,0)} 32%,48% {transform:translate(6px,-2px)} 65%,80% {transform:translate(-6px,2px)}
 }
 @keyframes ui-gaze-blink {0%,90%,96%,100% {transform:scaleY(1)} 93% {transform:scaleY(.14)}}
 @media (prefers-reduced-motion:reduce) {
-  .ui-gaze .ui-gaze-eyes,.ui-gaze .ui-gaze-look,.ui-gaze[data-looking] .ui-gaze-look {animation:none;transform:none;transition:none}
+  .ui-gaze .ui-face-eyes,.ui-gaze .ui-face-pupils,.ui-gaze[data-looking] .ui-face-pupils {animation:none;transform:none;transition:none}
 }
-"""
+""" + "".join(f".ui-gaze .{cls} {{{p['paint']}:var(--ui-gaze-{p['id']},{p['default']})}}\n"
+              for p, cls in zip(round_face_parts(), ("ui-face-head", "ui-face-cheek", "ui-face-eye", "ui-face-mouth")))
 
 
 GAZE_AVATAR_JS = """
@@ -26404,7 +26417,7 @@ for (const face of (typeof document === 'undefined' ? [] : document.querySelecto
   if (face.hasAttribute('data-gaze-bound')) continue;
   face.setAttribute('data-gaze-bound', '');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const eyes = face.querySelector('.ui-gaze-eyes');
+  const eyes = face.querySelector('.ui-face-eyes');
   let idleTimer, frame, x, y;
   function rest() {
     cancelAnimationFrame(frame);
@@ -26418,8 +26431,8 @@ for (const face of (typeof document === 'undefined' ? [] : document.querySelecto
     const dx = x - rect.left - rect.width / 2;
     const dy = y - rect.top - rect.height / 2;
     const distance = Math.max(22, Math.hypot(dx, dy));
-    face.style.setProperty('--gaze-x', (5 * dx / distance).toFixed(2) + 'px');
-    face.style.setProperty('--gaze-y', (4 * dy / distance).toFixed(2) + 'px');
+    face.style.setProperty('--gaze-x', (8 * dx / distance).toFixed(2) + 'px');
+    face.style.setProperty('--gaze-y', (6 * dy / distance).toFixed(2) + 'px');
     face.dataset.looking = '';
     clearTimeout(idleTimer);
     idleTimer = setTimeout(rest, 1500);

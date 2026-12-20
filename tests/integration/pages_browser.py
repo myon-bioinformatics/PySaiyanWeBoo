@@ -703,7 +703,7 @@ class FrontPageBrowserTests(unittest.TestCase):
     def test_header_avatar_tracks_mouse_and_touch_then_returns_to_idle(self):
         page = self.open(has_touch=True)
         face = page.get_by_role('button', name='Blink', exact=True)
-        eyes = face.locator('.ui-gaze-eyes')
+        eyes = face.locator('.ui-face-eyes')
         box = face.bounding_box()
         self.assertAlmostEqual(box['x'] + box['width'] / 2, page.viewport_size['width'] / 2, delta=1)
         page.mouse.move(12, 24)
@@ -711,12 +711,12 @@ class FrontPageBrowserTests(unittest.TestCase):
         page.touchscreen.tap(370, 24)
         page.wait_for_function("parseFloat(document.querySelector('.ui-gaze').style.getPropertyValue('--gaze-x')) > 0")
         expect(face).not_to_have_attribute('data-looking', '')
-        expect(face.locator('.ui-gaze-look')).to_have_css('animation-name', 'ui-gaze-wander')
+        expect(face.locator('.ui-face-pupils')).to_have_css('animation-name', 'ui-gaze-wander')
         face.press('Enter')
         self.assertTrue(eyes.evaluate("el => el.getAnimations().some(a => !(a instanceof CSSAnimation))"))
         page.emulate_media(reduced_motion='reduce')
         page.mouse.move(100, 24)
-        expect(face.locator('.ui-gaze-look')).to_have_css('transform', 'none')
+        expect(face.locator('.ui-face-pupils')).to_have_css('transform', 'none')
         expect(eyes).to_have_css('animation-name', 'none')
         page.close()
 
@@ -5781,10 +5781,10 @@ class SiteChromeBrowserTests(unittest.TestCase):
                     page.select_option('.ui-chrome [data-ui-theme-switch]', '')
                     self.assertEqual(page.evaluate('[document.body.dataset.uiTheme, localStorage.getItem("pswb-theme")]'), ['auto', None])
                     # 🫧 the round face's parts: 目 to red on this page, kept for the next, then back to the default
-                    eyes = "getComputedStyle(document.querySelector('.ui-chrome .ui-gaze-eyes'), '::before').backgroundColor"
-                    head = "getComputedStyle(document.querySelector('.ui-chrome .ui-gaze-face')).backgroundImage"
+                    eyes = "getComputedStyle(document.querySelector('.ui-chrome .ui-gaze .ui-face-eye')).fill"
+                    head = "getComputedStyle(document.querySelector('.ui-chrome .ui-gaze .ui-face-head')).fill"
                     drawn = (page.evaluate(eyes), page.evaluate(head))
-                    self.assertEqual(drawn[0], 'rgb(23, 47, 64)')                                      # #172f40, as drawn
+                    self.assertEqual(drawn, ('rgb(255, 255, 255)', 'rgb(253, 230, 138)'))           # the sensory face's #ffffff and #fde68a, as drawn
                     face_row = page.locator('.ui-chrome [data-chrome-face]')
                     cam = ui.GifCamera(page)
                     cam.hold(400)

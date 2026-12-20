@@ -101,7 +101,7 @@ Generate a browser-only HTML import tool with `html_import_files()`. Write its r
 The tool accepts pasted HTML and UTF-8 files, extracts text, headings and links, and downloads JSON. To reuse an existing PSWB asset directory,
 pass `shared_base="../vendor/pswb"`. This emits only `index.html` and `extract.mjs`.
 
-The small face in the center of the header looks toward the pointer or a tap, wanders after 1.5 seconds of inactivity, and blinks when pressed.
+The small face in the center of the header (🫧) is the sensory face's own drawing (`round_face_shapes`, parts `round_face_parts`: 頭・頬・目・口), drawn small: its pupils look toward the pointer or a tap, wander after 1.5 seconds of inactivity, and it blinks when pressed.
 Pass `gaze_label="Blink"` to an existing `front_document(...)` call to add the face, its styles and its behavior. With reduced motion enabled it stays still.
 The component defaults to the accessible name `Blink`. For a standalone HTML page, call `component_document("gaze-avatar")` or run
 `python -S pysaiyanweboo.py --component gaze-avatar > avatar.html`.

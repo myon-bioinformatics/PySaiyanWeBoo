@@ -7,7 +7,7 @@ differ from their default are kept (``changed``: ``{id: "#rrggbb"}``), the way
 a TOON appearance keeps only what was set. This does not auto-segment flat images.
 
 Three consumers use the same picker: the sensory round face (SVG ids), the
-header's 🫧 round face (``gaze_avatar_parts``: CSS custom properties) and a pixel
+header's 🫧 round face (``round_face_parts``, the same parts as the sensory face: CSS custom properties) and a pixel
 grid (``pixel_grid_parts``: each palette slot is a part, named by the grid's own
 ``parts`` list). A consumer that is not painted through DOM attributes passes
 ``paint`` to the binder; one that keeps the changed colors passes ``saved`` and

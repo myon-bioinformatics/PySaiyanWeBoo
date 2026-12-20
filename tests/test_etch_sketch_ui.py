@@ -4,6 +4,7 @@ from html.parser import HTMLParser
 import json
 import unittest
 
+from pysaiyanweboo import UI_FONT
 from pswlib.etch_sketch_ui import etch_sketch_html
 
 
@@ -33,20 +34,20 @@ class EtchSketchTests(unittest.TestCase):
         self.assertIn("<strong>&lt;fixture&gt;</strong>",
                       etch_sketch_html(title="<fixture>"))
 
-    def test_defaults_keep_the_english_words_and_system_font(self):
+    def test_defaults_keep_the_english_words_and_the_shared_font(self):
         page = etch_sketch_html()
-        self.assertIn("font-family:system-ui,sans-serif;", page)
+        self.assertIn(f"font-family:{UI_FONT};", page)
         self.assertIn('<canvas class="es-canvas" width="400" height="300">', page)
         for said in (">Shake<", ">Sensor<", ">X<", ">Y<", '"Horizontal dial"', '"Vertical dial"'):
             self.assertEqual(page.count(said), 1, said)
-        self.assertEqual(page, etch_sketch_html(font="system-ui,sans-serif", words={"shake": "Shake"}))
+        self.assertEqual(page, etch_sketch_html(font=UI_FONT, words={"shake": "Shake"}))
 
     def test_font_and_words_are_set_and_escaped(self):
         words = {"shake": "🫨 振る<b>", "sensor": "📳 センサー", "dial_x": "↔️", "dial_y": "↕️",
                  "horizontal": '横 "dial"', "vertical": "縦 & dial"}
-        page = etch_sketch_html(font="Meiryo,メイリオ,sans-serif", words=words, width=480, height=320)
-        self.assertIn("font-family:Meiryo,メイリオ,sans-serif;", page)
-        self.assertNotIn("system-ui", page)
+        page = etch_sketch_html(font="'MS Gothic',monospace", words=words, width=480, height=320)
+        self.assertIn("font-family:'MS Gothic',monospace;", page)
+        self.assertNotIn(UI_FONT, page)
         for said in (">🫨 振る&lt;b&gt;<", ">📳 センサー<", ">↔️<", ">↕️<",
                      'aria-label="横 &quot;dial&quot;"', 'aria-label="縦 &amp; dial"'):
             self.assertEqual(page.count(said), 1, said)
