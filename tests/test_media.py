@@ -964,6 +964,16 @@ def test_image_digest_uses_shared_codecs_and_btk_sampling():
         assert thumbnail == (1, 2, bytes((128, 0, 128, 128)) + bytes([255]) * 4)
         assert ui.image_error(thumbnail, thumbnail)["exact_rgba_pixels"] == 2
         assert tile.call_count == metrics.call_count == 1
+    for data in (pixels, bytearray(pixels)):
+        original = bytes(data)
+        image = (2, 2, data)
+        for height, expected_pixels in ((1, pixels[:8]), (2, pixels), (3, pixels + b"\xff" * 8)):
+            assert ui.image_thumbnail(image, 2, height) == (2, height, expected_pixels)
+        transparent = (1, 1, bytes((255, 0, 0, 0)))
+        other = (1, 1, bytes((0, 255, 0, 0)))
+        assert ui.image_error(transparent, other) == {"rgb_mae": 0.0, "rgb_rmse": 0.0, "alpha_mae": 0.0,
+                                                     "exact_rgba_pixels": 0, "pixels": 1}
+        assert bytes(data) == original
     with pytest.raises(ValueError):
         ui.image_thumbnail((2, 2, pixels[:-1]), 1, 1)
     with pytest.raises(ValueError):
