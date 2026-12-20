@@ -12127,6 +12127,13 @@ _CHROME_WORDS = {
     "close": ("閉じる", "Close", "Fermer", "Cerrar", "Fechar", "إغلاق", "关闭", "Закрыть", "Tutup", "Schließen", "Funga"),
     "theme": ("配色", "Colors", "Couleurs", "Colores", "Cores", "الألوان", "颜色", "Цвета", "Warna", "Farben", "Rangi"),
     "own": ("このページの色", "This page's own", "Couleurs de la page", "Colores de la página", "Cores da página", "ألوان الصفحة", "页面自带的颜色", "Цвета страницы", "Warna halaman ini", "Farben der Seite", "Rangi za ukurasa"),
+    "face": ("🫧 の部位", "🫧 parts", "🫧 parties", "🫧 partes", "🫧 partes", "🫧 الأجزاء", "🫧 部位", "🫧 части", "🫧 bagian", "🫧 Teile", "🫧 sehemu"),
+    "part": ("部位", "Part", "Partie", "Parte", "Parte", "الجزء", "部位", "Часть", "Bagian", "Teil", "Sehemu"),
+    "part-color": ("部位の色", "Part color", "Couleur de la partie", "Color de la parte", "Cor da parte", "لون الجزء", "部位颜色", "Цвет части", "Warna bagian", "Teilfarbe", "Rangi ya sehemu"),
+    "part-reset": ("既定に戻す", "Back to default", "Par défaut", "Por defecto", "Voltar ao padrão", "الافتراضي", "恢复默认", "По умолчанию", "Kembali ke bawaan", "Standard", "Rudisha chaguo-msingi"),
+    "parts-reset": ("すべて既定に", "All to default", "Tout par défaut", "Todo por defecto", "Tudo ao padrão", "الكل إلى الافتراضي", "全部恢复默认", "Всё по умолчанию", "Semua ke bawaan", "Alles auf Standard", "Zote kwa chaguo-msingi"),
+    "head": ("頭", "Head", "Tête", "Cabeza", "Cabeça", "الرأس", "头", "Голова", "Kepala", "Kopf", "Kichwa"),
+    "eyes": ("目", "Eyes", "Yeux", "Ojos", "Olhos", "العينان", "眼睛", "Глаза", "Mata", "Augen", "Macho"),
     "blink": ("まばたき", "Blink", "Cligner des yeux", "Parpadear", "Piscar", "رمش", "眨眼", "Моргнуть", "Berkedip", "Blinzeln", "Pepesa"),
     "links": ("関連リンク", "Related links", "Liens associés", "Enlaces relacionados", "Links relacionados", "روابط ذات صلة", "相关链接", "Связанные ссылки", "Tautan terkait", "Verwandte Links", "Viungo vinavyohusiana"),
     "portfolio": ("ポートフォリオ", "Portfolio", "Portfolio", "Portafolio", "Portfólio", "معرض الأعمال", "作品集", "Портфолио", "Portofolio", "Portfolio", "Mkusanyiko wa kazi"),
@@ -12891,6 +12898,17 @@ def _chrome_artifact_spell(spec: dict[str, Any], mode: str, *, root: bool = Fals
     return _chrome_spell_html(spell, mode, root=root) if spell else ""
 
 
+def _chrome_face_parts_html(chrome_id: str) -> str:
+    """⚙️'s 🫧 row: the round face's parts (``gaze_avatar_parts``) on the shared 🎨 picker; ``bindChrome`` paints and keeps them."""
+    return (f'<div class="ui-world-lang" data-chrome-face data-parts="{escape(object_part_colors_parts_json(gaze_avatar_parts()), quote=True)}">'
+            f'<span>{_CHROME_WORDS["face"][0]}</span>' +
+            object_part_color_controls_html(scope=f"{chrome_id}-face", parts=gaze_avatar_parts(), object_label="🫧",
+                                            part_select_label=_CHROME_WORDS["part"][0],
+                                            reset_part_label="🧽 " + _CHROME_WORDS["part-reset"][0],
+                                            reset_all_label="🧽 " + _CHROME_WORDS["parts-reset"][0]) +   # the picker's own defaults, as 🌐 knows them
+            '</div>')
+
+
 def chrome_html(spec: Any = None) -> str:
     """🧰 The chrome as one ``<div>`` (the page's own ``<header>`` stays the page's): the board, then 🔗 (where the site leads: a link
     emoji of the page, such as 🐙, is a row of it), the page's other header emoji, ⭐, ⚙️ and 🏠 (a menu when ``home`` lists more than
@@ -12921,7 +12939,8 @@ def chrome_html(spec: Any = None) -> str:
                 f'</select></label><label class="ui-world-lang">🎨 <select data-ui-theme-switch {_chrome_said("theme")}>'
                 f'<option value="">{_CHROME_WORDS["own"][0]}</option>' +
                 "".join(f'<option value="{name}">{marks.get(name, "🎨")} {name}</option>' for name in (*THEMES, *CANDIDATE_THEMES)) +
-                '</select></label>' + _chrome_rows_html(chrome["settings"]) + (_chrome_spell_html(chrome["spell"]) if chrome["spell"] else ""))
+                '</select></label>' + _chrome_face_parts_html(chrome["id"]) +
+                _chrome_rows_html(chrome["settings"]) + (_chrome_spell_html(chrome["spell"]) if chrome["spell"] else ""))
     saves = [*chrome["save"], *_chrome_save_links(tools)]                 # 💾 what goes out; 📂 beside it is what comes in
     available = set(chrome["page_formats"]).union(*(view.get("page_formats", []) for view in chrome["views"].values()))
     def format_attr(formats):
@@ -21951,7 +21970,8 @@ _CSS["imagestudio.css"] = ("@layer components{.ui-imagestudio label{display:bloc
 
 # 🟦 Pixel grid (dot art): what Ironmate's browser tools do with a grid (its IronmateTools: check, resize, SVG, the PNG's header,
 # Base64 length), with Python first. A grid is ``{"schema": "ironmate-pixel-grid/1", "width", "height", "colors": ["#RRGGBBAA", ...],
-# "pixels": [[colour number, ...], ...]}`` plus whatever else it carries (``mask``, ``palette``, ``effect``, ``resampling``); a side is
+# "pixels": [[colour number, ...], ...]}`` plus whatever else it carries (``mask``, ``palette``, ``effect``, ``resampling``, and
+# ``parts``: a name for each colour slot, the parts 🎨 recolors, ``pswlib.object_part_colors.pixel_grid_parts``); a side is
 # 1 to 256 cells. The refusals are the page's text (Japanese), as ``StudioError``. ``js/pixel-grid.js`` is the same functions for a
 # page (pixelGridValidate, pixelGridResize, pixelGridSvg, pixelGridHeader, base64Length, crc32, pngChunk) and gives the same values.
 PIXEL_GRID_SCHEMA = "ironmate-pixel-grid/1"
@@ -21968,6 +21988,9 @@ def pixel_grid_validate(grid: Any) -> dict[str, Any]:
     _stu_need(isinstance(pixels, list) and len(pixels) == g["height"] and all(
         isinstance(row, list) and len(row) == g["width"] and all(_js_int(i) and 0 <= i < len(colors) for i in row) for row in pixels),
         "色番号または行列の寸法が不正です。")
+    _stu_need("parts" not in g or (isinstance(g["parts"], list) and len(g["parts"]) == len(colors)
+                                   and all(n is None or isinstance(n, str) and len(n) <= 64 for n in g["parts"])),
+              "部位の名前（parts）は色表と同じ数だけ並べてください。")
     return g
 
 
@@ -24361,7 +24384,141 @@ export function sayAround(lang,mine=()=>true){for(const f of document.querySelec
 """)
 
 
+# 🎨 Part colors: an object whose edit data already splits named parts (an SVG's ids, 🫧's CSS properties, a pixel grid's palette
+# slots) is recolored part by part on one picker, and put back to its defaults; only what differs from a default is kept. The
+# consumers' data and the pixel-grid helpers are pswlib.object_part_colors; the picker is here, so the chrome's ⚙️ (🫧) has it.
+_OBJECT_PART_PAINT = frozenset({"fill", "stroke"})
+_OBJECT_PART_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")   # a palette slot's id is its number
+_OBJECT_TARGET_ID = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{0,127}$")
+_PART_HEX6 = re.compile(r"^#[0-9a-fA-F]{6}$")
+_OBJECT_PART_SCOPE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
+
+
+def normalize_object_parts(parts: Sequence[Mapping[str, Any]]) -> tuple[dict[str, Any], ...]:
+    """Validate and normalize part definitions. ``targets`` (element ids) and ``paint`` (``fill`` or ``stroke``) go together; a
+    part with neither is painted by the consumer (the binder's ``paint``)."""
+    if not parts:
+        raise ValueError("parts must be a non-empty sequence")
+    seen: set[str] = set()
+    out: list[dict[str, Any]] = []
+    for raw in parts:
+        if not isinstance(raw, Mapping):
+            raise TypeError("each part must be a mapping")
+        pid = raw.get("id")
+        label = raw.get("label")
+        targets = raw.get("targets", raw.get("nodes"))
+        default = raw.get("default", raw.get("default_color"))
+        paint = raw.get("paint", raw.get("attribute"))
+        if not isinstance(pid, str) or not _OBJECT_PART_ID.match(pid) or pid in seen:
+            raise ValueError(f"invalid or duplicate part id {pid!r}")
+        seen.add(pid)
+        if not isinstance(label, str) or not label.strip():
+            raise ValueError(f"part {pid!r} needs a non-empty label")
+        if not targets and paint is None:   # painted by the consumer (binder's paint=): CSS properties, a palette slot
+            norm_targets: tuple[str, ...] = ()
+        else:
+            if not isinstance(targets, (list, tuple)) or not targets:
+                raise TypeError(f"part {pid!r} needs a non-empty targets sequence")
+            norm_targets = tuple(t for t in targets)
+            for t in norm_targets:
+                if not isinstance(t, str) or not _OBJECT_TARGET_ID.match(t):
+                    raise ValueError(f"invalid target id {t!r} on part {pid!r}")
+            if paint not in _OBJECT_PART_PAINT:
+                raise ValueError(f"part {pid!r} paint must be fill or stroke, got {paint!r}")
+        if not isinstance(default, str) or not _PART_HEX6.match(default):
+            raise ValueError(f"part {pid!r} default must be #RRGGBB, got {default!r}")
+        out.append({
+            "id": pid,
+            "label": label.strip(),
+            "targets": norm_targets,
+            "default": default.lower(),
+            "paint": paint,
+        })
+    return tuple(out)
+
+
+def _validate_part_scope(scope: str) -> str:
+    if not isinstance(scope, str) or not _OBJECT_PART_SCOPE.match(scope):
+        raise ValueError(f"scope must match {_OBJECT_PART_SCOPE.pattern!r}, got {scope!r}")
+    return scope
+
+
+def object_part_color_controls_html(
+    *,
+    scope: str,
+    parts: Sequence[Mapping[str, Any]],
+    object_label: str = "オブジェクト",
+    part_select_label: str = "部位",
+    reset_part_label: str = "🧽 既定に戻す",
+    reset_all_label: str = "🧽 すべて既定に",
+    control_class: str = "ctrl-btn",
+    initial_color: str | None = None,
+) -> str:
+    """Shared 🎨 picker row (ids ``{scope}-part``, ``-part-color``, ``-reset-part``, ``-reset-parts``): part select, color input,
+    put the part back to its default, put every part back. ``bindObjectPartColors`` (``OBJECT_PART_COLORS_JS``) binds it."""
+    sc = _validate_part_scope(scope)
+    normalized = normalize_object_parts(parts)
+    first = initial_color if initial_color is not None else normalized[0]["default"]
+    if not isinstance(first, str) or not _PART_HEX6.match(first):
+        raise ValueError("initial_color must be #RRGGBB when provided")
+    e = lambda text: escape(text, quote=True)
+    options = "".join(f'<option value="{e(p["id"])}">{e(p["label"])}</option>' for p in normalized)
+    return (f'<div class="object-part-colors" role="group" aria-label="{e(f"{object_label}の{part_select_label}の色")}" data-object-part-scope="{sc}">'
+            f'<label>{e(part_select_label)}<select id="{sc}-part">{options}</select></label>'
+            f'<label>🎨<input type="color" id="{sc}-part-color" value="{first}" aria-label="{e(part_select_label + "の色")}"></label>'
+            f'<button type="button" id="{sc}-reset-part" class="{e(control_class)}">{e(reset_part_label)}</button>'
+            f'<button type="button" id="{sc}-reset-parts" class="{e(control_class)}">{e(reset_all_label)}</button></div>')
+
+
+# Browser helper ``bindObjectPartColors(scope, parts, options)``: bind the picker row of ``scope`` to its parts.
+#
+# ``options`` (all optional): ``root`` (where the row is, default ``document``; a row not yet on the page works too), ``paint``
+# (``(part, hex)``, ``hex`` null for the default; by default the part's ``targets`` get its ``paint`` attribute), ``saved``
+# (``{id: "#rrggbb"}`` to start from) and ``onChange`` (called with the changed colors, a fresh ``{id: "#rrggbb"}`` holding only
+# the parts that differ from their default). Returns ``{sync, changed, set, load}`` (``load(colors)`` starts over from other kept
+# colors, as a restored file or spell brings them, without onChange).
+OBJECT_PART_COLORS_JS = r"""function bindObjectPartColors(scope, parts, {root = document, paint, saved = {}, onChange} = {}) {
+  const $ = suffix => root.querySelector(`[id="${scope}-${suffix}"]`);
+  const partSel = $('part'), partColor = $('part-color');
+  const partById = id => parts.find(p => p.id === id);
+  const changed = {};
+  const draw = paint || ((spec, hex) => {
+    for (const id of spec.targets) document.getElementById(id)?.setAttribute(spec.paint, hex || spec.default);
+  });
+  const put = (spec, hex) => {
+    const value = typeof hex === 'string' && /^#[0-9a-f]{6}$/i.test(hex) ? hex.toLowerCase() : null;
+    if (value && value !== spec.default) changed[spec.id] = value; else delete changed[spec.id];
+    draw(spec, changed[spec.id] || null);
+  };
+  const sync = () => {
+    const spec = partById(partSel.value);
+    if (spec) partColor.value = changed[spec.id] || spec.default;
+  };
+  const tell = () => { sync(); onChange?.({...changed}); };
+  const set = (id, hex) => { const spec = partById(id); if (spec) { put(spec, hex); tell(); } };
+  const load = colors => { for (const spec of parts) put(spec, colors?.[spec.id]); sync(); };
+  load(saved);
+  partSel.addEventListener('change', sync);
+  partColor.addEventListener('input', () => set(partSel.value, partColor.value));
+  $('reset-part').addEventListener('click', () => set(partSel.value, null));
+  $('reset-parts').addEventListener('click', () => { for (const spec of parts) put(spec, null); tell(); });
+  sync();
+  return {sync, set, load, changed: () => ({...changed})};
+}
+"""
+
+
+def object_part_colors_parts_json(parts: Sequence[Mapping[str, Any]]) -> str:
+    """JSON for embed in module scripts (XSS-safe for <)."""
+    normalized = normalize_object_parts(parts)
+    payload = [
+        {**p, "targets": list(p["targets"])} for p in normalized
+    ]
+    return json.dumps(payload, ensure_ascii=True).replace("<", "\\u003c")
+
+
 _JS["chrome.js"] = (shell_js() +
+                    "// 🎨 ⚙️'s 🫧 parts: OBJECT_PART_COLORS_JS's bindObjectPartColors\n" + OBJECT_PART_COLORS_JS +
                     "// 🎨 ⚙️'s colors: ui.js's bindTheme, the same lines (one choice, pswb-theme, for every page of this origin)\n" +
                     re.search(r"^export function bindTheme\(.*$", _JS["ui.js"], re.M)[0] + "\n" +
                     _js_take("ui.js", "copyText") +
@@ -24483,6 +24640,14 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
    for(const a of el.querySelectorAll('[data-head]')){const h=document.getElementById(a.dataset.head);if(h)a.lastChild.textContent=h.textContent.trim().slice(0,40)}   // 🗒️ says the sections as they read now
    sayAround(to,mine)};
  bindTheme(el);   // 🎨 its controls are in ⚙️
+ // 🫧 ⚙️'s row of the round face's parts: 🎨 paints the page's --ui-gaze-* (every 🫧 here follows), 🧽 puts a part back; only the
+ // parts that differ from their default are kept, in this browser, for every page of this origin (pswb-face), as 🎨 is.
+ for(const row of el.querySelectorAll('[data-chrome-face]')){const style=document.documentElement.style,[readFace,writeFace]=keeper('pswb-face');let saved={};try{saved=JSON.parse(readFace())||{}}catch{}
+  bindObjectPartColors(row.querySelector('[data-object-part-scope]').dataset.objectPartScope,JSON.parse(row.dataset.parts),{root:row,saved,
+   paint:(part,hex)=>{const name='--ui-gaze-'+part.id,shade=part.id==='head'?{'-light':'30%,#fff','-dark':'75%,#000'}:{};
+    if(hex)style.setProperty(name,hex);else style.removeProperty(name);
+    for(const[end,mix]of Object.entries(shade))if(hex)style.setProperty(name+end,`color-mix(in srgb,${hex} ${mix})`);else style.removeProperty(name+end)},
+   onChange:changed=>writeFace(Object.keys(changed).length?JSON.stringify(changed):null)})}
  // 📜 Only a host's explicitly registered keys are portable, even when other sites share its origin.
  let spellBusy=false,spellEpoch=0;
  el.addEventListener('click',async e=>{const b=e.target.closest('[data-spell]'),spell=b?.closest('[data-spell-config]');
@@ -29679,6 +29844,14 @@ def gaze_avatar_html(*, label: str = "Blink", speaks: str | None = None, lines: 
             '<span class="ui-gaze-eyes"></span></span></span></button>')
 
 
+def gaze_avatar_parts() -> tuple[dict[str, str], ...]:
+    """🎨 The parts of 🫧, the round face (``gaze_avatar_html``): 頭 and 目, each with the color it has by default. ⚙️ in the chrome
+    picks a part and recolors it (``object_part_color_controls_html``); the face reads ``--ui-gaze-head`` (with ``-light`` and
+    ``-dark`` for its shading) and ``--ui-gaze-eyes`` on the page, so every 🫧 of the page follows, and with none set it is as drawn."""
+    return ({"id": "head", "label": _CHROME_WORDS["head"][0], "default": "#83deed"},
+            {"id": "eyes", "label": _CHROME_WORDS["eyes"][0], "default": "#172f40"})
+
+
 GAZE_AVATAR_CSS = """
 button.ui-gaze,.ui-front-bar button.ui-gaze {
   display:inline-grid;place-items:center;width:44px;height:44px;padding:0;border:0;
@@ -29687,13 +29860,13 @@ button.ui-gaze,.ui-front-bar button.ui-gaze {
 .ui-gaze:focus-visible {outline:2px solid currentColor;outline-offset:-2px}
 .ui-gaze-face {
   display:grid;place-items:center;width:36px;height:34px;border-radius:49% 57% 46% 43%;
-  background:radial-gradient(ellipse at 32% 20%,#d8fbff 0%,#83deed 45%,#45afcc 100%);
+  background:radial-gradient(ellipse at 32% 20%,var(--ui-gaze-head-light,#d8fbff) 0%,var(--ui-gaze-head,#83deed) 45%,var(--ui-gaze-head-dark,#45afcc) 100%);
   box-shadow:inset 0 -2px 2px #2186a34d;transform:rotate(-6deg);
 }
 .ui-gaze-look {display:grid;place-items:center;animation:ui-gaze-wander 7s ease-in-out infinite}
 .ui-gaze-eyes {display:block;width:15px;height:8px;position:relative;animation:ui-gaze-blink 4.6s linear infinite}
 .ui-gaze-eyes::before,.ui-gaze-eyes::after {
-  content:"";position:absolute;top:0;width:4px;height:100%;border-radius:50%;background:#172f40;
+  content:"";position:absolute;top:0;width:4px;height:100%;border-radius:50%;background:var(--ui-gaze-eyes,#172f40);
 }
 .ui-gaze-eyes::before {left:0}.ui-gaze-eyes::after {right:0}
 .ui-gaze[data-looking] .ui-gaze-look {animation:none;transform:translate(var(--gaze-x),var(--gaze-y));transition:transform 110ms ease-out}

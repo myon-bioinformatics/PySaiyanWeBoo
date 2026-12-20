@@ -5,11 +5,12 @@ import unittest
 
 from pswlib.object_part_colors import (
     apply_grid_slot_color,
-    grid_slot_part_labels,
     normalize_object_parts,
     object_part_color_controls_html,
     object_part_colors_bind_call,
     object_part_colors_client_js,
+    pixel_grid_parts,
+    pixel_grid_with_part_colors,
     reset_all_grid_slots,
     reset_grid_slot,
     snapshot_grid_slot_colors,
@@ -19,7 +20,13 @@ from pswlib.sensory_face import (
     render_sensory_face_page,
     sensory_face_object_parts,
 )
+import json
+import random
+import shutil
+import subprocess
 from unittest import mock
+
+import pysaiyanweboo as ui
 
 
 class ObjectPartColorsTests(unittest.TestCase):
@@ -84,7 +91,7 @@ class ObjectPartColorsTests(unittest.TestCase):
         self.assertIn('fill="#fde68a"', html)
         for part in sensory_face_object_parts():
             self.assertIn(f'value="{part["id"]}"', html)
-        self.assertIn('aria-label="感覚丸顔のパーツ色"', html)
+        self.assertIn('aria-label="感覚丸顔の部位の色"', html)
 
     def test_grid_slot_helpers_preserve_pixel_indices(self):
         colors = [f"#{'%02x' % i}{'%02x' % i}{'%02x' % i}ff" for i in range(7)]
@@ -92,10 +99,107 @@ class ObjectPartColorsTests(unittest.TestCase):
         changed = apply_grid_slot_color(colors, 3, "#ff00aa")
         self.assertEqual(changed[3], "#ff00aaff")
         self.assertEqual(changed[0], colors[0])
-        self.assertEqual(len(grid_slot_part_labels(colors)), 7)
+        self.assertEqual([p["id"] for p in pixel_grid_parts({"colors": colors})], [str(i) for i in range(1, 7)] if colors[0].endswith("00") else [str(i) for i in range(7)])
         partial = reset_grid_slot(changed, baseline, 3)
         self.assertEqual(partial[3], baseline[3])
         self.assertEqual(reset_all_grid_slots(baseline), baseline)
+
+
+    def test_a_part_without_targets_is_painted_by_its_consumer(self):
+        (part,) = normalize_object_parts(({"id": "3", "label": "翼", "default": "#24806F"},))
+        self.assertEqual((part["targets"], part["paint"], part["default"]), ((), None, "#24806f"))
+        with self.assertRaises(TypeError):
+            normalize_object_parts(({"id": "a", "label": "A", "paint": "fill", "default": "#000000"},))
+        with self.assertRaises(ValueError):
+            normalize_object_parts(({"id": "a", "label": "A", "targets": ("x",), "default": "#000000"},))
+
+
+class PixelGridPartsTests(unittest.TestCase):
+    GRID = {"schema": "ironmate-pixel-grid/1", "width": 3, "height": 1,
+            "colors": ["#00000000", "#21313aff", "#24806f80"], "parts": [None, "輪郭", ""], "pixels": [[0, 1, 2]]}
+
+    def test_parts_are_the_grids_own_names_and_slots_that_show(self):
+        parts = pixel_grid_parts(self.GRID)
+        self.assertEqual([(p["id"], p["label"], p["default"]) for p in parts], [("1", "輪郭", "#21313a"), ("2", "色 2", "#24806f")])
+        self.assertEqual(ui.pixel_grid_validate(self.GRID)["parts"], [None, "輪郭", ""])
+        for bad in ([None, "輪郭"], "輪郭", [None, 1, ""]):
+            with self.assertRaises(ValueError):
+                pixel_grid_parts({**self.GRID, "parts": bad})
+            with self.assertRaises(ui.StudioError):
+                ui.pixel_grid_validate({**self.GRID, "parts": bad})
+        self.assertNotIn("parts", ui.pixel_grid_header(self.GRID))      # names are free text: never in the PNG's header
+
+    def test_changed_parts_recolor_the_palette_and_never_a_pixel(self):
+        self.assertEqual(pixel_grid_with_part_colors(self.GRID, {}), self.GRID)
+        for seed in range(5):
+            rng = random.Random(seed)
+            changed = {key: "#%06x" % rng.randrange(1 << 24) for key in rng.sample(["1", "2"], rng.randint(1, 2))}
+            out = pixel_grid_with_part_colors(self.GRID, changed)
+            self.assertEqual(out["pixels"], self.GRID["pixels"])
+            self.assertEqual(out["resampling"], "edited")
+            for key, color in changed.items():
+                self.assertEqual(out["colors"][int(key)], color + self.GRID["colors"][int(key)][7:])   # alpha kept
+            self.assertEqual(ui.pixel_grid_validate(out)["parts"], self.GRID["parts"])
+        with self.assertRaises(ValueError):
+            pixel_grid_with_part_colors(self.GRID, {"0": "#ffffff"})      # the transparent slot is not a part
+
+
+class GazeFacePartsTests(unittest.TestCase):
+    def test_the_chrome_offers_the_faces_parts_in_settings(self):
+        html = ui.add_site_chrome("<!doctype html><html lang=ja><head><title>t</title></head><body><main><h1>t</h1></main></body></html>",
+                                                                             [{"label": "🏠 ホーム", "href": "./"}])
+        self.assertEqual(html.count("<div class=\"ui-world-lang\" data-chrome-face"), 1)
+        for part in ui.gaze_avatar_parts():
+            self.assertIn(f'value="{part["id"]}"', html)
+        self.assertRegex(html, r'id="[\w-]+-face-part-color"')
+        css = ui.GAZE_AVATAR_CSS
+        head, eyes = ui.gaze_avatar_parts()
+        self.assertIn(f"var(--ui-gaze-head,{head['default']})", css)
+        self.assertIn(f"var(--ui-gaze-eyes,{eyes['default']})", css)
+        self.assertIn("function bindObjectPartColors", ui._JS["chrome.js"])
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class BinderInNodeTests(unittest.TestCase):
+    """The binder on a stand-in page: only changed parts are kept, painted and handed back; 🧽 puts one or every part back."""
+
+    def run_node(self, body: str) -> object:
+        fake = r"""
+const els={};const el=id=>els[id]||(els[id]={id,value:'',on:{},addEventListener(t,f){this.on[t]=f},setAttribute(a,v){this[a]=v},getAttribute(a){return this[a]}});
+const root={querySelector:s=>el(s.match(/id="(.+)"/)[1])};globalThis.document={getElementById:el};
+"""
+        out = subprocess.run(["node", "-e", fake + object_part_colors_client_js() + body], capture_output=True, text=True, check=True)
+        return json.loads(out.stdout)
+
+    def test_only_changed_parts_are_kept(self):
+        parts = object_part_colors_parts_json_for_test()
+        got = self.run_node(f"""
+const parts={parts},painted=[],told=[];
+el('d-part').value='1';
+const api=bindObjectPartColors('d',parts,{{root,saved:{{'2':'#ABCDEF','9':'#000000'}},paint:(p,h)=>painted.push([p.id,h]),onChange:c=>told.push(c)}});
+const start=api.changed(),first=el('d-part-color').value;
+el('d-part-color').value='#ff0000';el('d-part-color').on.input();
+el('d-part-color').value='#21313a';el('d-part-color').on.input();   // the default again: not kept
+el('d-part-color').value='#00ff00';el('d-part-color').on.input();
+el('d-reset-part').on.click();
+el('d-part').value='2';el('d-part').on.change();const second=el('d-part-color').value;
+el('d-reset-parts').on.click();
+const end=api.changed();api.load({{'1':'#123456'}});
+console.log(JSON.stringify({{start,first,second,told,painted:painted.slice(0,2),end,loaded:api.changed(),shown:el('d-part-color').value}}));
+""")
+        self.assertEqual(got["start"], {"2": "#abcdef"})                 # a saved color of no part is dropped
+        self.assertEqual(got["first"], "#21313a")
+        self.assertEqual(got["second"], "#abcdef")
+        self.assertEqual(got["painted"], [["1", None], ["2", "#abcdef"]])
+        self.assertEqual(got["told"], [{"1": "#ff0000", "2": "#abcdef"}, {"2": "#abcdef"}, {"1": "#00ff00", "2": "#abcdef"},
+                                       {"2": "#abcdef"}, {}])
+        self.assertEqual(got["end"], {})
+        self.assertEqual((got["loaded"], got["shown"], len(got["told"])), ({"1": "#123456"}, "#24806f", 5))   # load: 2 shown as its default, no onChange
+
+
+def object_part_colors_parts_json_for_test() -> str:
+    from pswlib.object_part_colors import object_part_colors_parts_json
+    return object_part_colors_parts_json(pixel_grid_parts({"colors": ["#00000000", "#21313aff", "#24806fff"]}))
 
 
 if __name__ == "__main__":
