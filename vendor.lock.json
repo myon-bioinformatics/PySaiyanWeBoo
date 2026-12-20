@@ -103,7 +103,7 @@
     {
       "repository": "myon-bioinformatics/Ironmate",
       "ref": "main",
-      "commit": "2b16ba88dda90729f6ae1cb1cf0a20b0e0fe2f3e",
+      "commit": "ede90676770ae0cdc0a112a0b44afc0a40b3934e",
       "source": "ironlib/html_structure.py",
       "destination": "pswlib/html.py",
       "blob_sha": "9ee7edd0d81d6a186c3c89595dbc700b1804535e",
@@ -112,7 +112,7 @@
     {
       "repository": "myon-bioinformatics/Ironmate",
       "ref": "main",
-      "commit": "2b16ba88dda90729f6ae1cb1cf0a20b0e0fe2f3e",
+      "commit": "ede90676770ae0cdc0a112a0b44afc0a40b3934e",
       "source": "ironlib/mathml.py",
       "destination": "pswlib/mathml.py",
       "blob_sha": "b74d7410b9977f3b29dd595e0792db8547af6df1",
@@ -121,7 +121,7 @@
     {
       "repository": "myon-bioinformatics/Ironmate",
       "ref": "main",
-      "commit": "2b16ba88dda90729f6ae1cb1cf0a20b0e0fe2f3e",
+      "commit": "ede90676770ae0cdc0a112a0b44afc0a40b3934e",
       "source": "ironlib/json_structure.py",
       "destination": "pswlib/json_structure.py",
       "blob_sha": "5b9c382ea7e7b464c13171cabb8869b7ff3019a0",
@@ -130,16 +130,16 @@
     {
       "repository": "myon-bioinformatics/Ironmate",
       "ref": "main",
-      "commit": "2b16ba88dda90729f6ae1cb1cf0a20b0e0fe2f3e",
+      "commit": "ede90676770ae0cdc0a112a0b44afc0a40b3934e",
       "source": "ironlib/xml_structure.py",
       "destination": "pswlib/xml_structure.py",
-      "blob_sha": "2175147f65d3a24ff9506d906adfb4efb38bd8da",
-      "sha256": "faa16d6f4cb6bbbbcb6f6e20ad6b3150d2b4adb06fb146ecc1d97f5ad1ecc4c6"
+      "blob_sha": "00300c2bf6b2f4c20e11e765643082fd6b5b9f08",
+      "sha256": "ff8414693d9e45f9b9cf12aa74a6521d425609c9fb74043bc2892bddda00dffc"
     },
     {
       "repository": "myon-bioinformatics/Ironmate",
       "ref": "main",
-      "commit": "2b16ba88dda90729f6ae1cb1cf0a20b0e0fe2f3e",
+      "commit": "ede90676770ae0cdc0a112a0b44afc0a40b3934e",
       "source": "ironlib/page_ooxml.py",
       "destination": "pswlib/page_ooxml.py",
       "blob_sha": "18bbdbb06092fc05ae229f9c6d3eab60b1b5799e",
