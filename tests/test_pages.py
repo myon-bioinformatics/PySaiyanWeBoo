@@ -539,6 +539,17 @@ class BundledCssTests(unittest.TestCase):
                         self.assertGreaterEqual(pysaiyanweboo.contrast_ratio(theme[f"--ui-{text}"], theme[f"--ui-{ground}"]), minimum, (hue, dark, text))
         self.assertEqual(pysaiyanweboo.theme_palette(0.3), pysaiyanweboo.theme_palette(0.3))
 
+    def test_the_auto_theme_hands_its_two_palettes_to_what_is_drawn_once_per_scheme(self):
+        """🌗 auto_theme_tokens: light is github-like's token block, dark the :root palette (modern); auto's CSS is built from the
+        light one, so an SVG drawn with them matches the pages in either scheme."""
+        both = pysaiyanweboo.auto_theme_tokens()
+        self.assertEqual(list(both), ["light", "dark"])
+        self.assertEqual((both["light"]["--ui-bg"], both["dark"]["--ui-bg"]), ("#ffffff", "#0d1117"))
+        self.assertIn(";".join(f"{k}:{v}" for k, v in both["light"].items()), pysaiyanweboo.css_source("tokens.css"))
+        for scheme, tokens in both.items():
+            for text in ("fg", "accent"):
+                self.assertGreaterEqual(pysaiyanweboo.contrast_ratio(tokens[f"--ui-{text}"], tokens["--ui-bg"]), 4.5, (scheme, text))
+
     @unittest.skipUnless(node26(), "Node 26+ not available")
     def test_node_reaches_the_bundle_through_the_shared_launcher(self):
         # No Node twin and no .cjs copy: Node runs pysaiyanweboo.py via vendor/py_launch.cjs, so the bytes cannot differ.
