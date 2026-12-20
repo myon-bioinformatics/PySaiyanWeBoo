@@ -105,6 +105,27 @@ def test_stagehand_v4_python_surface():
 PARENT = "myon-bioinformatics/myon-bioinformatics"
 
 
+def test_platform_matrix_joins_independent_producers_before_upload():
+    """The desktop tests and probe have separate outputs; both must finish before upload."""
+    lane = yaml.safe_load((ROOT / ".github/workflows/platform-matrix.yml").read_text(encoding="utf-8"))["jobs"]["lane"]
+    steps = lane["steps"]
+    engine, = [step for step in steps if "scripts/ci_checks.py platform-tests" in step.get("run", "")]
+    build, = [step for step in steps if "pysaiyanweboo.py --site build/site" in step.get("run", "")]
+    probe, = [step for step in steps if "scripts/ci_checks.py platform-probe" in step.get("run", "")]
+    join, = [step for step in steps if "wait-all" in step]
+    upload, = [step for step in steps if "actions/upload-artifact@" in step.get("uses", "")]
+    assert engine["id"] == "engine-tests"
+    assert engine["background"] is True
+    assert engine["if"] == "matrix.tests != ''"  # emulated-device lanes retain probe-only coverage
+    assert build.get("background", False) is False
+    assert probe.get("background", False) is False
+    assert steps.index(engine) < steps.index(build) < steps.index(probe) < steps.index(join) < steps.index(upload)
+    assert upload["if"] == "always()"
+    assert upload["with"]["path"] == "build/platform"
+    assert upload["with"]["if-no-files-found"] == "error"
+    assert not any(step.get("continue-on-error") for step in (engine, build, probe, join))
+
+
 def test_browser_fixture_server_uses_verified_shared_checkout():
     """Static HTTP fixtures use the same pinned BTK source in all existing lanes."""
     pins = set()

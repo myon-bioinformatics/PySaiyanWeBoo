@@ -127,6 +127,9 @@ jobs:
           path: ~/debs
           key: ${{ steps.debs.outputs.cache-primary-key }}
       - name: Pages in this engine (rules equal Python, the page works)
+        # Independent test fixtures write their own evidence, not the probe's adapters/app-results.
+        id: engine-tests
+        background: true
         # 📱 the emulated-device lanes run the probe only
         if: matrix.tests != ''
         # 🌱 the tests read these names: rename them together with the list in tests/support.py
@@ -142,6 +145,8 @@ jobs:
           BROWSER: ${{ matrix.browser }}
           PROFILE: ${{ matrix.profile }}
         run: python3 -S scripts/ci_checks.py platform-probe
+      # Wait for active desktop tests even on failure before collecting their evidence.
+      - wait-all:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
