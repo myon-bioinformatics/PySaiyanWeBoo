@@ -24419,9 +24419,8 @@ _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gr
   // Palette slots are object parts (pswlib.object_part_colors.grid_slot_*); #ink selects the part.
   const $ = id => root.querySelector("#" + id);
   let grid, previous = null, baselineColors = null;
-  const snapshotBaseline = colors => {
-    baselineColors = colors.map(c => c);
-  };
+  let pendingImport = null, renderedColors = null;
+  const slotIds = ["ink", "region-from", "region-to"];
   const inkColorInputValue = hex8 => hex8.slice(0, 7);
   const mergeInkColor = (hex6, existing) => `${hex6}${(existing.length === 9 ? existing.slice(7) : "ff")}`;
   const action = (id, fn) => $(id).addEventListener("click", () =>
@@ -24483,29 +24482,29 @@ _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gr
     $("height").value = grid.height;
     $("grid-info").textContent =
       `${grid.width} × ${grid.height} cells · ${grid.colors.length} colors`;
-    const selected = $("ink").value;
-    choose(
-      "ink",
-      grid.colors.map((c, i) => [i, `${i} / ${c}`]),
-    );
-    const index = selected === "" ? -1 : Number(selected);
-    $("ink").value = Number.isInteger(index) && index >= 0 && index < grid.colors.length
-      ? index : Math.min(1, grid.colors.length - 1);
+    if (!renderedColors || renderedColors.length !== grid.colors.length ||
+        grid.colors.some((color, i) => color !== renderedColors[i])) {
+      const options = grid.colors.map((color, i) => [i, `${i} / ${color}`]);
+      for (const id of slotIds) {
+        const selected = $(id).value;
+        choose(id, options);
+        const index = selected === "" ? -1 : Number(selected);
+        $(id).value = Number.isInteger(index) && index >= 0 && index < grid.colors.length
+          ? index : id === "ink" ? Math.min(1, grid.colors.length - 1) : 0;
+      }
+      renderedColors = grid.colors;
+    }
     if ($("ink-color")) $("ink-color").value = inkColorInputValue(grid.colors[Number($("ink").value)]);
     $("base64-output").value = "";
-    for (const id of ["region-from", "region-to"]) {
-      const current = $(id).value;
-      choose(id, grid.colors.map((color, index) => [index, `${index} / ${color}`]));
-      if (current !== "" && Number(current) < grid.colors.length) $(id).value = current;
-    }
     for (const id of ["region-x1", "region-x2"]) $(id).max = grid.width;
     for (const id of ["region-y1", "region-y2"]) $(id).max = grid.height;
   }
   function update(value, { baseline = false } = {}) {
     const next = C.canonical(value);
-    if (baseline || baselineColors === null) snapshotBaseline(next.colors);
-    previous = grid;
+    pendingImport = null;
+    if (grid) previous = { grid, baselineColors };
     grid = next;
+    if (baseline || baselineColors === null) baselineColors = next.colors.slice();
     draw();
   }
   function generate() {
@@ -24585,6 +24584,7 @@ _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gr
     if (!baselineColors) return;
     const i = Number($("ink").value);
     const colors = grid.colors.slice();
+    if (i >= baselineColors.length) return status("この色番号に元の色はありません。");
     colors[i] = baselineColors[i];
     update({ ...grid, colors });
     status("選択した色番号を元の色に戻しました。");
@@ -24641,7 +24641,10 @@ _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gr
   });
   action("undo-grid", () => {
     if (previous) {
-      [grid, previous] = [previous, grid];
+      pendingImport = null;
+      const current = { grid, baselineColors };
+      ({ grid, baselineColors } = previous);
+      previous = current;
       draw();
       status("ひとつ前の状態に戻しました。");
     }
@@ -24693,16 +24696,21 @@ _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gr
     });
   }
   $("grid-file").addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    const request = {};
+    pendingImport = request;
     try {
-      const file = e.target.files[0];
-      if (!file) return;
       if (file.size > 4 * 1024 * 1024) throw Error("JSONは4MiB以下です。");
-      update(JSON.parse(await file.text()), { baseline: true });
+      const contents = await file.text();
+      if (pendingImport !== request) return;
+      update(JSON.parse(contents), { baseline: true });
       status("グリッドJSONを読み込みました。");
     } catch (err) {
-      status(err.message, true);
+      if (pendingImport === request) status(err.message, true);
     } finally {
-      e.target.value = "";
+      if (pendingImport === request) pendingImport = null;
     }
   });
   generate();
