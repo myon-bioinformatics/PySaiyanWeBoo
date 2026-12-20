@@ -19,7 +19,7 @@ AUDIT_PIN = (
     "cccclib/distribution.py", "d6288f9fe880a3ab9a43fd3d8fec563f91fd86a1",
 )
 LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market.py", "pswlib/interactive_preview.py", "pswlib/mathml.py", "pswlib/sfx.py", "pswlib/html.py", "pswlib/browser.py", "pswlib/sensory_face.py", "pswlib/etch_sketch_ui.py", "pswlib/pyramid_sort_wave.py",
-                 "pswlib/object_part_colors.py", "pswlib/element_appearance.py",
+                 "pswlib/object_part_colors.py", "pswlib/element_appearance.py", "pswlib/studio_data.py",
                  "pswlib/cacherecycle.py", "pswlib/rgba.py", "pswlib/json_structure.py", "pswlib/xml_structure.py", "pswlib/page_ooxml.py", "pswlib/makimono_pyodide.py")   # 🐍 MAKIMONO's Pyodide room, vendored: async-task.js's pythonRoom
 FORBIDDEN = (
     "tests/*", "docs/*", "examples/*", "reports/*", "build/*",
@@ -136,7 +136,7 @@ for name in ("cacherecycle", "rgba"):
     assert Path(sys.modules["pswlib." + name].__file__).resolve() == base / "pswlib" / (name + ".py")
 assert "btklib" not in sys.modules and "PIL" not in sys.modules
 from pswlib import render_market as market
-from pswlib import browser, etch_sketch_ui, html as html_authoring, mathml, pyramid_sort_wave, sensory_face
+from pswlib import browser, etch_sketch_ui, html as html_authoring, mathml, pyramid_sort_wave, sensory_face, studio_data
 import pswlib
 assert "markdown" not in sys.modules and "toon_format" not in sys.modules
 assert "ssislib" not in sys.modules and "dragowing" not in sys.modules
@@ -150,8 +150,10 @@ for module, relative in (
     (sensory_face, "pswlib/sensory_face.py"),
     (etch_sketch_ui, "pswlib/etch_sketch_ui.py"),
     (pyramid_sort_wave, "pswlib/pyramid_sort_wave.py"),
+    (studio_data, "pswlib/studio_data.py"),
 ):
     assert Path(module.__file__).resolve() == base / relative
+assert 'data-chrome-copy="中間データ"' in studio_data.studio_data_html("installed", {"toon": "TOON"})
 etch = etch_sketch_ui.etch_sketch_html(title="<fixture>", element_id="installed-etch")
 assert 'id="installed-etch"' in etch and '<strong>&lt;fixture&gt;</strong>' in etch
 assert 'data-axis="x"' in etch and 'data-axis="y"' in etch
