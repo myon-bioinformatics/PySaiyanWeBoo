@@ -139,17 +139,12 @@ class PinnedAssetTests(unittest.TestCase):
             ui.main(['--sri', str(path) + '.missing'])
 
 
-def test_shared_js_rounding_and_music_timing():
+def test_shared_js_rounding():
     import math
 
     assert ui._math_round(math.nextafter(0.5, 0.0)) == 0
     assert ui._math_round(0.5) == 1
     assert ui._math_round(-1.5) == -1
-    assert ui.beat_micros(120) == 500_000
-    assert ui.subdivision_micros(120, 3) == 166_667
-    assert ui.duration_label(1_235_000) == "1.24 s"
-    assert ui.duration_label(499_500) == "500 ms"
-    assert ui.tap_tempo([0], 500_000)[1] == 120
 
 
 # ═══ 🖼️ office xml ═══════════════════════════════════════════════════════════════════════════════════

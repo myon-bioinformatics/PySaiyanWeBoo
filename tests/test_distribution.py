@@ -18,7 +18,7 @@ AUDIT_PIN = (
     "CaChereCyCle", "db6044fbabd2d83337bfdf2e71ab700a2edc62f9",
     "cccclib/distribution.py", "d6288f9fe880a3ab9a43fd3d8fec563f91fd86a1",
 )
-LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market.py", "pswlib/interactive_preview.py", "pswlib/mathml.py", "pswlib/tonejs.py", "pswlib/sfx.py", "pswlib/html.py", "pswlib/browser.py", "pswlib/sensory_face.py", "pswlib/music_pad.py", "pswlib/etch_sketch_ui.py", "pswlib/pyramid_sort_wave.py",
+LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market.py", "pswlib/interactive_preview.py", "pswlib/mathml.py", "pswlib/sfx.py", "pswlib/html.py", "pswlib/browser.py", "pswlib/sensory_face.py", "pswlib/etch_sketch_ui.py", "pswlib/pyramid_sort_wave.py",
                  "pswlib/object_part_colors.py", "pswlib/element_appearance.py",
                  "pswlib/cacherecycle.py", "pswlib/rgba.py", "pswlib/json_structure.py", "pswlib/xml_structure.py", "pswlib/page_ooxml.py", "pswlib/makimono_pyodide.py")   # 🐍 MAKIMONO's Pyodide room, vendored: async-task.js's pythonRoom
 FORBIDDEN = (
@@ -136,7 +136,7 @@ for name in ("cacherecycle", "rgba"):
     assert Path(sys.modules["pswlib." + name].__file__).resolve() == base / "pswlib" / (name + ".py")
 assert "btklib" not in sys.modules and "PIL" not in sys.modules
 from pswlib import render_market as market
-from pswlib import browser, etch_sketch_ui, html as html_authoring, mathml, music_pad, pyramid_sort_wave, sensory_face, tonejs
+from pswlib import browser, etch_sketch_ui, html as html_authoring, mathml, pyramid_sort_wave, sensory_face
 import pswlib
 assert "markdown" not in sys.modules and "toon_format" not in sys.modules
 assert "ssislib" not in sys.modules and "dragowing" not in sys.modules
@@ -145,11 +145,9 @@ for module, relative in (
     (pswlib, "pswlib/__init__.py"),
     (market, "pswlib/render_market.py"),
     (mathml, "pswlib/mathml.py"),
-    (tonejs, "pswlib/tonejs.py"),
     (html_authoring, "pswlib/html.py"),
     (browser, "pswlib/browser.py"),
     (sensory_face, "pswlib/sensory_face.py"),
-    (music_pad, "pswlib/music_pad.py"),
     (etch_sketch_ui, "pswlib/etch_sketch_ui.py"),
     (pyramid_sort_wave, "pswlib/pyramid_sort_wave.py"),
 ):
@@ -171,9 +169,6 @@ else:
     raise AssertionError("a malformed suite must not be accepted")
 assert 'provider["setCurrentItem"]' in browser.mount_html("ol", id="items",
     module="./js/current-item.js", entry="setCurrentItem", args=[0])
-audio = tonejs.player_html([tonejs.note("A4", 250000)], id="audio",
-                           module_base="./pswb", tone_module="./tone.js")
-assert "bindPlannedAudio" in audio and "data-tone-plan" in audio
 import markdown as md
 assert Path(md.__file__).resolve() == provider / "markdown.py"
 assert market.fence_renderers() == {"pswb-blocks": ui.page_fence_html, "mathml": market.mathml_block_html}

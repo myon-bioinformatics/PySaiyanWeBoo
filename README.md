@@ -654,30 +654,6 @@ version, cache, package or discover it. Third-party modules without the
 root-first contract use a caller-provided adapter, not a new PSWB engine.
 The normal HTML trust boundary and inline module CSP rules apply.
 
-### Python-authored Tone.js controls
-
-`pswlib.tonejs` generates the existing player controls from explicit note events:
-
-```python
-from pswlib import tonejs as t
-
-html = t.player_html(
-    [t.note("C4", 250_000), t.note("E4", 250_000, start_us=250_000)],
-    id="melody", module_base="./pswb", tone_module="./tone-studio.min.js",
-    oscillator="triangle", volume_db=-24,
-)
-```
-
-Serve the existing PSWB browser module and an approved local Tone.js bundle at
-the supplied paths. No autoplay; the existing player starts on a play gesture,
-and handles stop/pagehide and audio completion. The Python functions accept
-integer-microsecond note events or the existing Ironmate plan, not a duplicate
-BPM/chord planner. `gate_ratio=1` preserves already articulated durations.
-`score` checks non-overlapping intervals with the existing media contract.
-The existing player owns synthesis, scheduling and clock; no new player or
-audio dependency. Tests use a fake Tone implementation to verify exact
-scheduling and disposal, not device audio or sound quality.
-
 ### RenderMarket: rich Markdown with TOON input
 
 `page_fragment(blocks)` renders the existing static `pswb-page/1` block list
@@ -1026,7 +1002,7 @@ boundary](docs/python-controls.md).
 ### Components from Python, in this repository or another
 
 `COMPONENTS` names every component that has an HTML builder, a stylesheet and a module (`dial`, `seed-dial`, `seed-roll`, `theme-switch`, `labels-switch`, `toolbar`, `coordinates`,
-`door`, `playground`, `report`, `mcp`, `screens`, `patterns`, `imagestudio`, `shelf`, `tempclip`, `studio`, `source`, `chat`, `curl`, `showcase`,
+`door`, `playground`, `report`, `mcp`, `screens`, `patterns`, `imagestudio`, `shelf`, `tempclip`, `source`, `chat`, `curl`, `showcase`,
 `front`, `repository-diagnostics`, `table`, `steps`, `scroll`, `stage`, `status`, `pager`, `chrome`, `tabs`; `components()` lists them as data), and two calls wrap them:
 
 ```python

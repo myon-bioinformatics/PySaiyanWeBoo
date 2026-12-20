@@ -8,8 +8,8 @@
   "navigation_api_ui_view_files": 594,
   "navigation_api_ui_view_shapes": 1,
   "status_counts_outside_catalogues": {
-    "not_absorbed": 50,
-    "partial": 56,
+    "not_absorbed": 62,
+    "partial": 44,
     "proposed_retirement": 64,
     "successor": 76,
     "unreviewed": 14
@@ -235,9 +235,9 @@
       "path": "lib/data/composer.dart",
       "sha256": "7f2a07abf5412b783ab274657aa411ce65df1211b183103753becbeece2b00cc",
       "feature": null,
-      "status": "partial",
-      "target": "progression_notes, studio_html, song_seed",
-      "remaining": "The seeded generator differs from Dart Random on purpose"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB composition studio was retired (no consumer); the portfolio's composition screen plans with SciSeqInfSuites (note_plan), QueRyu (arrange_text) and Ironmate, and plays through PSWB's createAudioPlayer"
     },
     {
       "path": "lib/data/ironies.dart",
@@ -267,57 +267,57 @@
       "path": "lib/features/composition_generator/domain/chord_theory.dart",
       "sha256": "e8836dae53771bf84f2c235a66617a3371bcc521a5cfd2070911462eb335b111",
       "feature": "composition_generator",
-      "status": "partial",
-      "target": "studio_html, progression_notes",
-      "remaining": "Audio planning is owned by Ironmate; the seeded generator differs from Dart Random on purpose"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB composition studio was retired (no consumer); the portfolio's composition screen plans with SciSeqInfSuites (note_plan), QueRyu (arrange_text) and Ironmate, and plays through PSWB's createAudioPlayer"
     },
     {
       "path": "lib/features/composition_generator/domain/composition_generator_controller.dart",
       "sha256": "0260b341ffc1a4bea3429a2b2807d795881076be084df76011d486ba821d6536",
       "feature": "composition_generator",
-      "status": "partial",
-      "target": "studio_html, progression_notes",
-      "remaining": "Audio planning is owned by Ironmate; the seeded generator differs from Dart Random on purpose"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB composition studio was retired (no consumer); the portfolio's composition screen plans with SciSeqInfSuites (note_plan), QueRyu (arrange_text) and Ironmate, and plays through PSWB's createAudioPlayer"
     },
     {
       "path": "lib/features/composition_generator/domain/metronome_timing.dart",
       "sha256": "3ec9f082da9261cb1e6675e47917faa64b4a491f8e810cca3dc92b38863e87b7",
       "feature": "composition_generator",
-      "status": "partial",
-      "target": "studio_html, progression_notes",
-      "remaining": "Audio planning is owned by Ironmate; the seeded generator differs from Dart Random on purpose"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB composition studio was retired (no consumer); the portfolio's composition screen plans with SciSeqInfSuites (note_plan), QueRyu (arrange_text) and Ironmate, and plays through PSWB's createAudioPlayer"
     },
     {
       "path": "lib/features/composition_generator/domain/note_sequence.dart",
       "sha256": "e4868ba750541a3ae45c7d4e2bd4566e416868a8ceb72d0b98a180222396beaa",
       "feature": "composition_generator",
-      "status": "partial",
-      "target": "studio_html, progression_notes",
-      "remaining": "Audio planning is owned by Ironmate; the seeded generator differs from Dart Random on purpose"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB composition studio was retired (no consumer); the portfolio's composition screen plans with SciSeqInfSuites (note_plan), QueRyu (arrange_text) and Ironmate, and plays through PSWB's createAudioPlayer"
     },
     {
       "path": "lib/features/composition_generator/domain/song_seed.dart",
       "sha256": "d8b1fceeb35cafe7fe1e96e20c8434c50e06da931ea49694865bd8139c3bed27",
       "feature": "composition_generator",
-      "status": "partial",
-      "target": "studio_html, progression_notes",
-      "remaining": "Audio planning is owned by Ironmate; the seeded generator differs from Dart Random on purpose"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB composition studio was retired (no consumer); the portfolio's composition screen plans with SciSeqInfSuites (note_plan), QueRyu (arrange_text) and Ironmate, and plays through PSWB's createAudioPlayer"
     },
     {
       "path": "lib/features/composition_generator/domain/song_seed_generator.dart",
       "sha256": "1ca133df217525e076cda720db7b6edc954083695b10153c391b1891a1db9909",
       "feature": "composition_generator",
-      "status": "partial",
-      "target": "studio_html, progression_notes",
-      "remaining": "Audio planning is owned by Ironmate; the seeded generator differs from Dart Random on purpose"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB composition studio was retired (no consumer); the portfolio's composition screen plans with SciSeqInfSuites (note_plan), QueRyu (arrange_text) and Ironmate, and plays through PSWB's createAudioPlayer"
     },
     {
       "path": "lib/features/composition_generator/presentation/composition_generator_page.dart",
       "sha256": "e00c397d020ba97ac02f93c34a1c41689aed81c143b748a4e9ce2c303e8f0676",
       "feature": "composition_generator",
-      "status": "partial",
-      "target": "studio_html, progression_notes",
-      "remaining": "Audio planning is owned by Ironmate; the seeded generator differs from Dart Random on purpose"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB composition studio was retired (no consumer); the portfolio's composition screen plans with SciSeqInfSuites (note_plan), QueRyu (arrange_text) and Ironmate, and plays through PSWB's createAudioPlayer"
     },
     {
       "path": "lib/features/coordinate_tool/domain/bounding_box.dart",
@@ -1299,9 +1299,9 @@
       "path": "lib/shared/widgets/chord_theory_card.dart",
       "sha256": "a33e7bd467b75abb57210c375dbe6c0041b64dfc1f80fedae0c83779dbd24bd8",
       "feature": null,
-      "status": "partial",
-      "target": "progression_notes, studio_html",
-      "remaining": ""
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB composition studio was retired (no consumer); the portfolio's composition screen plans with SciSeqInfSuites (note_plan), QueRyu (arrange_text) and Ironmate, and plays through PSWB's createAudioPlayer"
     },
     {
       "path": "lib/shared/widgets/clipboard_prompt_workbench.dart",
@@ -1323,9 +1323,9 @@
       "path": "lib/shared/widgets/composition_studio.dart",
       "sha256": "ce3ada6b2e1c8ea5780fbef6676673bee33e5df139283f817b6042e60fdd337f",
       "feature": null,
-      "status": "partial",
-      "target": "studio_html",
-      "remaining": ""
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB composition studio was retired (no consumer); the portfolio's composition screen plans with SciSeqInfSuites (note_plan), QueRyu (arrange_text) and Ironmate, and plays through PSWB's createAudioPlayer"
     },
     {
       "path": "lib/shared/widgets/custom_app_bar.dart",
@@ -1379,9 +1379,9 @@
       "path": "lib/shared/widgets/note_sequence_card.dart",
       "sha256": "68ce71a21a9803a935ee1ae4ef8e0a484b410590667164d9461141abf53023e6",
       "feature": null,
-      "status": "partial",
-      "target": "progression_notes",
-      "remaining": ""
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB composition studio was retired (no consumer); the portfolio's composition screen plans with SciSeqInfSuites (note_plan), QueRyu (arrange_text) and Ironmate, and plays through PSWB's createAudioPlayer"
     },
     {
       "path": "lib/shared/widgets/session_text_clipboard.dart",
@@ -1395,9 +1395,9 @@
       "path": "lib/shared/widgets/song_seed_panel.dart",
       "sha256": "cfe4bb41be3e5126aab46921c05aae9b5812330db6a87cba3f74b3f746b89d76",
       "feature": null,
-      "status": "partial",
-      "target": "song_seed, studio_html",
-      "remaining": ""
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB composition studio was retired (no consumer); the portfolio's composition screen plans with SciSeqInfSuites (note_plan), QueRyu (arrange_text) and Ironmate, and plays through PSWB's createAudioPlayer"
     },
     {
       "path": "lib/shared/widgets/standard_page_footer.dart",

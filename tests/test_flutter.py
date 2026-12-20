@@ -22,9 +22,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # Golden behavior and cross-runtime checks for the Flutter successor tools.
 
 def js_call(module, expression, payload):
-    """``expression`` over ``m`` (the module) and ``data`` (the payload) in Node, after composition.js (which the studio modules expect loaded)."""
+    """``expression`` over ``m`` (the module) and ``data`` (the payload) in Node."""
     node26() or pytest.skip('Node 26+ required')
-    return node_value(f"await import('./js/composition.js');const m=await import('./js/{module}');", expression, payload)
+    return node_value(f"const m=await import('./js/{module}');", expression, payload)
 
 
 def test_garden_golden_rewards_noop_and_replay():
@@ -66,84 +66,12 @@ PLAYBACK_PLAN = [
 ]
 
 
-def test_python_tonejs_values_use_existing_player():
-    from pswlib import tonejs
-
-    first = tonejs.note("C4", 250000)
-    second = tonejs.note(440, 212500, start_us=500000)
-    plan = tonejs.score(second, first)
-    assert plan == [first, second]
-    assert plan[0] is not first
-    markup = tonejs.player_html(plan, id="score-one", module_base="./pswb",
-                                tone_module="./tone-studio.min.js", oscillator="triangle",
-                                volume_db=-24, title="<score>")
-    # BlueProbe observes the actual decoded attribute in the staged-provider lane.
-    assert 'id="score-one" data-tone-plan=' in markup
-    assert "&lt;score&gt;" in markup
-    assert 'import {bindPlannedAudio} from "./pswb/js/studio-audio.js";' in markup
-    assert '() => import("./tone-studio.min.js")' in markup
-    assert "new Tone" not in markup and "triggerAttackRelease" not in markup
-    assert "autoplay" not in markup
-
-    for pitch in (None, True, "", "C 4", 0, float("inf"), float("nan")):
-        with pytest.raises(ValueError):
-            tonejs.note(pitch, 1)
-    for start, duration in ((-1, 1), (0, 0), (0, True), (u.MEDIA_MAX_US, 1)):
-        with pytest.raises(ValueError):
-            tonejs.note("C4", duration, start_us=start)
-    with pytest.raises(ValueError):
-        tonejs.score(first, first)
-    with pytest.raises(ValueError):
-        tonejs.score()
-    for option in ({"gate_ratio": 0}, {"oscillator": "unknown"}, {"volume_db": 1},
-                   {"tone_module": "https://example.com/tone.js"}, {"module_base": "//remote"}):
-        args = {"id": "score", "module_base": "./pswb", "tone_module": "./tone.js"}
-        with pytest.raises(ValueError):
-            tonejs.player_html(plan, **(args | option))
-
-    result = js_call("studio-audio.js", """await(async()=>{
-        const calls=[], synths=[], buttons={play:{},stop:{},status:{}};
-        let loads=0,disposed=0,hide;
-        globalThis.window={addEventListener:(name,fn)=>{if(name==="pagehide")hide=fn}};
-        globalThis.requestAnimationFrame=()=>1;
-        globalThis.cancelAnimationFrame=()=>{};
-        const engine={start:async()=>{},now:()=>10,getContext:()=>({rawContext:{currentTime:10}}),
-          Synth:class{constructor(options){synths.push(options)}toDestination(){return this}
-          triggerAttackRelease(...args){calls.push(args)}dispose(){disposed++}}};
-        const box={dataset:{tonePlan:JSON.stringify(data)},
-          querySelector:s=>buttons[s.slice(11,-1)]};
-        m.bindPlannedAudio(box,async()=>{loads++;return engine},
-          {gateRatio:1,oscillator:"triangle",volumeDb:-24});
-        const before=loads;
-        await buttons.play.onclick();
-        const playing=buttons.status.textContent;
-        buttons.stop.onclick();
-        const stopped=buttons.status.textContent;
-        await buttons.play.onclick();hide();
-        return {before,loads,disposed,calls,synths,playing,stopped,hidden:buttons.status.textContent};
-    })()""", plan)
-    assert result == {
-        "before": 0, "loads": 2, "disposed": 2,
-        "calls": [["C4", .25, 10.05], [440, .2125, 10.55]] * 2,
-        "synths": [{"volume": -24, "oscillator": {"type": "triangle"}}] * 2,
-        "playing": "Scheduled 2 notes", "stopped": "Stopped", "hidden": "Stopped",
-    }
-
-
 def test_score_planning_is_not_owned_by_pswb():
     assert not any(hasattr(u, name) for name in ("studio_audio_plan", "song_arrangement", "song_audio_plan"))
-    assert js_call('studio-audio.js', '[typeof m.audioPlan, typeof m.arrangeSong, typeof m.planSong]', None) == ["undefined"] * 3
+    assert js_call('studio-audio.js', '[typeof m.audioPlan, typeof m.arrangeSong, typeof m.planSong, typeof m.progressionNotes]', None) == ["undefined"] * 4
 
 
-def test_progression_golden_and_bounds():
-    assert u.progression_notes('C','I V vi IV') == ['C4','E4','G4','G4','B4','D5','A4','C5','E5','F4','A4','C5']
-    with pytest.raises(ValueError):
-        u.progression_notes('C','not-a-chord')
-
-
-def test_progression_and_player_stop_race():
-    cases=[[key,prog,minor,4] for key in u.SEED_KEYS for minor in (False,True) for prog in ('I V vi IV','ii7 V7 Imaj7','i iv v i')]
-    assert js_call('studio-audio.js','data.map(c=>m.progressionNotes(...c))',cases) == [u.progression_notes(k,p,minor=mi,octave=o) for k,p,mi,o in cases]
+def test_player_stop_race():
     expression='''await (async()=>{let resolve,voices=0,disposed=0,calls=[];const tone={start:async()=>{},now:()=>10,Synth:class{constructor(){voices++}toDestination(){return this}triggerAttackRelease(...a){calls.push(a)}dispose(){disposed++}}};const p=m.createAudioPlayer(()=>new Promise(r=>resolve=r));const pending=p.play(data);p.stop();resolve(tone);await pending;const q=m.createAudioPlayer(async()=>tone);await q.play(data);q.stop();return{voices,disposed,calls}})()'''
     result=js_call('studio-audio.js',expression,PLAYBACK_PLAN)
     assert result['voices']==result['disposed']==1

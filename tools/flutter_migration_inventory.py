@@ -22,10 +22,13 @@ from pathlib import Path
 
 REPOSITORY = 'myon-bioinformatics/flutter_navigation_basic'
 
+COMPOSITION_RETIRED = ("The PSWB composition studio was retired (no consumer); the portfolio's composition screen plans with "
+                       "SciSeqInfSuites (note_plan), QueRyu (arrange_text) and Ironmate, and plays through PSWB's createAudioPlayer")
+
 # feature directory (lib/features/NAME) -> status, target, remaining. A path rule below wins over a feature rule.
 TARGETS = {
     'photo_studio': ('not_absorbed', None, 'The PSWB photo studio was retired (no consumer); image editing is Ironmate\'s image studio'),
-    'composition_generator': ('partial', 'studio_html, progression_notes', 'Audio planning is owned by Ironmate; the seeded generator differs from Dart Random on purpose'),
+    'composition_generator': ('not_absorbed', None, COMPOSITION_RETIRED),
     'now_timeline': ('partial', 'timeline_events, timeline_wall_to_utc, the portfolio world_document', 'Recurrence, stored entries, notifications and booking are not migrated'),
     'counter_playground': ('successor', 'counter_garden, play_document', 'New reward model; native hold-repeat timing is not copied'),
     'irony_generator': ('successor', 'irony_round, play_document', 'New authored quiz deck; the original text corpus stays at the source'),
@@ -54,7 +57,7 @@ PATH_RULES = (
     ('lib/screens/mcp_integration_screen.dart', 'successor', 'mcp_html', 'PR #109'),
     ('lib/shared/mcp/', 'successor', 'mcp_* (MCP lab)', 'PR #109; ids and verifiers come from an injected random source'),
     ('lib/screens/ui_showcase_screen.dart', 'successor', 'showcase_document', ''),
-    ('lib/data/composer.dart', 'partial', 'progression_notes, studio_html, song_seed', 'The seeded generator differs from Dart Random on purpose'),
+    ('lib/data/composer.dart', 'not_absorbed', None, COMPOSITION_RETIRED),
     ('lib/data/ironies.dart', 'successor', 'irony_round, play_document', 'New authored quiz deck; the original text corpus stays at the source'),
     ('lib/shared/http/auth_matrix.dart', 'partial', 'auth_matrix, auth_prepare, auth_document (/auth.html)', 'All eleven local presets; RequestDraft sensitive-field metadata and Flutter draft UI are not migrated'),
     ('lib/shared/http/digest_nc.dart', 'successor', 'digest_nc_parse, digest_nc_format', ''),
@@ -67,10 +70,10 @@ PATH_RULES = (
     ('lib/shared/clipboard/', 'partial', 'shelf_html', 'Native clipboard platform behaviour is not equivalent'),
     ('lib/shared/widgets/clipboard_', 'partial', 'shelf_html', 'Native clipboard platform behaviour is not equivalent'),
     ('lib/shared/widgets/session_text_clipboard.dart', 'partial', 'shelf_html', 'Native clipboard platform behaviour is not equivalent'),
-    ('lib/shared/widgets/chord_theory_card.dart', 'partial', 'progression_notes, studio_html', ''),
-    ('lib/shared/widgets/composition_studio.dart', 'partial', 'studio_html', ''),
-    ('lib/shared/widgets/note_sequence_card.dart', 'partial', 'progression_notes', ''),
-    ('lib/shared/widgets/song_seed_panel.dart', 'partial', 'song_seed, studio_html', ''),
+    ('lib/shared/widgets/chord_theory_card.dart', 'not_absorbed', None, COMPOSITION_RETIRED),
+    ('lib/shared/widgets/composition_studio.dart', 'not_absorbed', None, COMPOSITION_RETIRED),
+    ('lib/shared/widgets/note_sequence_card.dart', 'not_absorbed', None, COMPOSITION_RETIRED),
+    ('lib/shared/widgets/song_seed_panel.dart', 'not_absorbed', None, COMPOSITION_RETIRED),
     ('lib/shared/widgets/hold_repeating_button.dart', 'successor', 'counter_garden, hold_repeat_count, play_document', 'Native hold-repeat timing is not copied'),
     ('lib/shared/widgets/tool_door_selector.dart', 'successor', 'door_html', ''),
     ('lib/shared/widgets/home_overview_panel.dart', 'partial', 'door_html', 'Home cards are Flutter widgets'),

@@ -412,11 +412,6 @@
       "viewport": "1280x800"
     },
     {
-      "label": "🎛️ composition-studio",
-      "url": "/examples/composition-studio.html",
-      "viewport": "1280x800"
-    },
-    {
       "label": "🎵 play-studio",
       "url": "/examples/play-studio.html",
       "viewport": "1280x800"

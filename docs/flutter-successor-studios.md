@@ -22,14 +22,14 @@ plain string values, numeric literals and whitespace are ignored, and Pattern-nu
 Single/double/triple and raw strings are recognized; interpolation expressions are retained as nested shapes.
 These are heuristic groups, not proof of equivalent behavior or completed migration. All 594 navigation, API and UI `view.dart` files share one shape). A status says what PSWB did, not that the original was
 reviewed line by line: `successor`, `partial`, `not_absorbed` (with the reason), `pending` (asked for, not done), `proposed_retirement` (Flutter runtime with no counterpart on the web; needs the
-owner's approval) and `unreviewed`. Outside the catalogues: 9 not_absorbed, 96 partial, 3 pending, 64 proposed_retirement, 74 successor, 14 unreviewed. `archive_ready` stays false while anything is pending, unreviewed or an unapproved retirement.
+owner's approval) and `unreviewed`. Outside the catalogues: 62 not_absorbed, 44 partial, 64 proposed_retirement, 76 successor, 14 unreviewed. `archive_ready` stays false while anything is pending, unreviewed or an unapproved retirement.
 `tests/test_flutter.py` checks the file's invariants and that every function it names exists; `python -S tools/flutter_migration_inventory.py CHECKOUT --output docs/flutter-migration-inventory.json --check` confirms the tool writes exactly this file.
 The generator rejects modified tracked files of the directories it reads and performs no download or repository mutation.
 
 | Source | Successor | Remaining / deliberate difference |
 |---|---|---|
 | `features/photo_studio`, `shared/clipboard/base64_image_bridge.dart` | — (PSWB photo studio retired 2026-12-20); `shelf_html` for the clipboard | No consumer; image editing is Ironmate's image studio |
-| `features/composition_generator`, `data/composer.dart` | `studio_html`, `progression_notes`; SSIS `signal.note_plan`, QueRyu `arrange_text` | Same music rules; versioned seeded generator intentionally differs from Dart Random |
+| `features/composition_generator`, `data/composer.dart` | — (PSWB composition studio retired 2026-12-20); the portfolio plans with SSIS `signal.note_plan`, QueRyu `arrange_text` and Ironmate, and plays through `createAudioPlayer` | No consumer of the PSWB studio |
 | `features/now_timeline` | Board zone clocks; `timeline_events`, `timeline_wall_to_utc`, `timeline_document` | Dated events added; stored SharedPreferences entries, recurrence, notifications and actual booking not migrated |
 | `features/counter_playground` | `counter_garden`, `play_document` | +/-1/5/10, clamp +/-100, 8-value history; new seeded garden/reward model; native hold-repeat not copied |
 | `features/irony_generator`, `data/ironies.dart` | `irony_round`, Play studio | New six-card authored quiz, without copying the old text corpus |
@@ -80,23 +80,19 @@ Correct choices are public client data: this is a learning game, not an anti-che
 system. Original CounterBattleEffect's damage/heal strip and native timing have
 not been claimed equivalent.
 
-## Legacy composition audio fixture
+## Optional audio
 
-The browser suite renders `component_document("studio")` into its temporary site for this check. The standalone composition example is theory/metronome only; the optional audio adapter is explicitly mounted with a caller-supplied planner (`bindAudio(planNotes)`; it may be async), here the answers of SciSeqInfSuites' `note_plan`. The public gallery demonstrates the shared current-item display in a review workflow and a preview queue.
-
-The existing key/mode/progression is converted to explicit arpeggiated notes by
-**Use progression as notes**. **Play notes** uses the current notes, BPM and note
-value. SciSeqInfSuites (`ssislib.signal.note_plan`) owns the bounded plan (1..256 notes, MIDI 0..127) in integer microseconds;
-its Python and JS regression tests agree. Stop disposes the voice and cancels a pending asynchronous
-load. Tone owns its standardized audio context (native contexts are not injected). Context startup waits are bounded and Stop cancels pending playback immediately. Stop suspends the context; pagehide disposes it. Next playback and pagehide also dispose the voice. No autoplay or remote samples.
+The browser suite plays an explicit four-note plan through `studio-audio.js`'s `createAudioPlayer` in its temporary site
+(`examples/_audio-fixture.html`) and measures a real Web Audio signal. Score planning is not PSWB's: SciSeqInfSuites
+(`ssislib.signal.note_plan`) owns the bounded plan in integer microseconds. Stop disposes the voice and cancels a pending asynchronous
+load. Tone owns its standardized audio context (native contexts are not injected). Context startup waits are bounded and Stop cancels pending playback immediately. No autoplay or remote samples.
 
 Tone.js is **optional** and loaded locally only after Play. Build-free pages and
 all pure calculations need neither npm nor Tone. MAKIMONO owns the optional
 browser-module build; PSWB owns the player and HTML integration. The existing
 consumer workflows use MAKIMONO commit
 [`cd7a07627787fd57957aef7364d4e87da3b1a608`](https://github.com/myon-bioinformatics/MAKIMONO/tree/cd7a07627787fd57957aef7364d4e87da3b1a608/tools/build/browser-modules).
-With that checkout available locally, build and serve the asset explicitly
-(the host supplies its own planner to `bindAudio`):
+With that checkout available locally, build and serve the asset explicitly:
 
 ```sh
 MAKIMONO=/path/to/MAKIMONO
@@ -166,13 +162,13 @@ sound quality or iOS speaker output.
 ## Verification
 
 `tests/test_flutter.py`: golden values, seeded Python/JS parity, invalid
-replay rejection, reward/no-op boundaries, quest decks, progression, playback contract,
+replay rejection, reward/no-op boundaries, quest decks, playback contract,
 stop-during-load race, UTC ordering, ambiguous and missing wall times.
 
 `tests/integration/flutter_browser.py`: 320/390/1280px garden, rewards, export,
 undo/replay, score stability, local appointment input,
-UTC ordering, repeated-hour choice, optional audio request timing, current
-progression-to-notes, real waveform generation, Stop, no external HTTP requests.
+UTC ordering, repeated-hour choice, optional audio request timing,
+real waveform generation, Stop, no external HTTP requests.
 
 `Successor studios` CI checks out the fixed MAKIMONO provider, compares two builds, then runs the
 acceptance suite in Chromium, Firefox and WebKit with generated audio and preserves the measurement artifacts.

@@ -8844,7 +8844,6 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "imagestudio": {"html": "imagestudio_html", "title": "Image studio", "css": ("shared.css", "imagestudio.css",), "js": ("imagestudio.js",)},
     "shelf": {"html": "shelf_html", "title": "Clipboard shelf", "css": ("shared.css", "shelf.css",), "js": ("shelf.js",)},
     "notice": {"html": "notice_html", "css": ("notice.css",), "js": ()},
-    "studio": {"html": "studio_html", "title": "Composition studio", "css": ("shared.css", "studio.css",), "js": ("composition.js",)},
     "source": {"html": "source_panel_html", "css": ("source.css",), "js": ("source.js",)},
     "chat": {"html": "chat_html", "css": ("chat.css", "busy.css"), "js": ("async-task.js", "chat.js"), "imports": {"async-task.js": ("pythonRoom",)}},   # busy.css: its gauge is the shared progress bar
     "showcase": {"html": "showcase_html", "css": ("shared.css", "showcase_css"), "js": ("ui.js", "records.js"), "mount": "bindTheme();bindToggles();bindCopy();", "spec": "showcase_validate"},
@@ -9765,7 +9764,7 @@ def coordinates_html(spec: Any = None) -> str:
 
 
 def _math_round(value: float) -> int:
-    """JavaScript's Math.round: halves go up (also for negatives); shared by image, music and slide rendering."""
+    """JavaScript's Math.round: halves go up (also for negatives); shared by image and slide rendering."""
     floor = math.floor(value)
     return floor + 1 if value - floor >= 0.5 else floor
 
@@ -9839,279 +9838,8 @@ def btk_adapter(adapter_id: str, url: str | None = None) -> dict[str, Any]:
     return {"schema": "btk-platform-adapter/1", "id": adapter_id, "url": url or btk_adapter_url(spec), "elements": list(spec["elements"]), "click": dict(spec["click"])}
 
 
-# --- Composition studio: chord theory, metronome timing, tap tempo, note sequences and a seeded song seed ---------------------------------
-# Absorbs flutter_navigation_basic's lib/features/composition_generator/domain (chord_theory.dart, metronome_timing.dart, note_sequence.dart,
-# song_seed_generator.dart) and lib/data/composer.dart. Its Dart tests are the golden values below. Python is the reference; ``composition.js`` must agree.
-# Deliberate differences: separators are ASCII whitespace and commas only, rounding is floor(x + 0.5) in both languages, and the seed uses mulberry32.
-
-FLAT_KEYS = ("C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B")
-SHARP_KEYS = ("C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B")
-SELECTABLE_KEYS = ("C", "C♯", "D♭", "D", "D♯", "E♭", "E", "F", "F♯", "G♭", "G", "G♯", "A♭", "A", "A♯", "B♭", "B")
-CHORD_MODIFIERS = ("triad", "6", "m6", "7", "maj7", "m7", "m7♭5", "sus2", "sus4", "add9", "add11", "dim", "aug")
-_MAJOR_STEPS, _MINOR_STEPS = (0, 2, 4, 5, 7, 9, 11), (0, 2, 3, 5, 7, 8, 10)
-_MAJOR_QUALITIES, _MINOR_QUALITIES = ("", "m", "m", "", "", "m", "dim"), ("m", "dim", "", "m", "m", "", "")
-_LETTERS = "CDEFGAB"
-_NATURALS = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
-_CHORD_INTERVALS = {"triad": (0, 4, 7), "6": (0, 4, 7, 9), "m6": (0, 3, 7, 9), "7": (0, 4, 7, 10), "maj7": (0, 4, 7, 11), "m7": (0, 3, 7, 10),
-                    "m7♭5": (0, 3, 6, 10), "sus2": (0, 2, 7), "sus4": (0, 5, 7), "add9": (0, 4, 7, 14), "add11": (0, 4, 7, 17), "dim": (0, 3, 6), "aug": (0, 4, 8)}
-_ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6, "VII": 7}
-METRONOME_MIN_BPM, METRONOME_MAX_BPM = 30, 300
-SEED_KEYS = ("B♭", "B", "C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A")
-SEED_MODES, SEED_TIMES = ("Major", "Minor"), ("4/4", "3/4", "6/8")
-SEED_PROGRESSIONS = {"Major": ("I – V – vi – IV", "I – vi – IV – V", "ii – V – I – vi", "I – IV – V – IV"),
-                     "Minor": ("i – VI – III – VII", "i – iv – VII – III", "i – VII – VI – VII", "i – iv – v – i")}
-
-
-def pitch_class(note: str) -> int:
-    """0..11 for a note name such as ``C``, ``F♯`` or ``B♭♭``; anything else is a ``ValueError``."""
-    match = re.fullmatch(r"([A-G])([♯♭]*)", note) if isinstance(note, str) else None
-    if not match:
-        raise ValueError(f"unsupported note: {note!r}")
-    return (_NATURALS[match.group(1)] + match.group(2).count("♯") - match.group(2).count("♭")) % 12
-
-
-def prefers_sharps(key: str) -> bool:
-    return "♯" in key or key in ("D", "E", "G", "A", "B")
-
-
-def note_for_pitch_class(value: int, *, sharps: bool) -> str:
-    return (SHARP_KEYS if sharps else FLAT_KEYS)[value % 12]
-
-
-def transpose_key(key: str, semitones: int) -> str:
-    return note_for_pitch_class(pitch_class(key) + semitones, sharps=prefers_sharps(key))
-
-
-def fifth_neighbor(key: str, *, clockwise: bool) -> str:
-    return transpose_key(key, 7 if clockwise else -7)
-
-
-def _spell_pitch(letter: str, value: int) -> str:
-    delta = (value % 12) - _NATURALS[letter]
-    delta = delta - 12 if delta > 6 else delta + 12 if delta < -6 else delta
-    if delta not in (-2, -1, 0, 1, 2):
-        raise ValueError(f"cannot spell pitch {value % 12} on {letter}")
-    return letter + {-2: "♭♭", -1: "♭", 0: "", 1: "♯", 2: "♯♯"}[delta]
-
-
-def scale(key: str, *, minor: bool) -> list[str]:
-    """The seven notes of the scale, one letter each (``F♯`` major ends ``E♯``, not ``F``)."""
-    root, first = pitch_class(key), _LETTERS.find(key[:1])
-    if first < 0:
-        raise ValueError(f"unsupported root letter: {key!r}")
-    steps = _MINOR_STEPS if minor else _MAJOR_STEPS
-    return [_spell_pitch(_LETTERS[(first + degree) % 7], root + steps[degree]) for degree in range(7)]
-
-
-def diatonic_chord(key: str, degree: int, *, minor: bool) -> str:
-    if type(degree) is not int or not 1 <= degree <= 7:
-        raise ValueError("degree must be 1 through 7")
-    return scale(key, minor=minor)[degree - 1] + (_MINOR_QUALITIES if minor else _MAJOR_QUALITIES)[degree - 1]
-
-
-def roman_degree(token: str) -> int | None:
-    match = re.match(r"[ivIV]+", token.strip(" \t\r\n\f\v"))
-    return _ROMAN.get(match.group(0).upper()) if match else None
-
-
-def convert_roman_token(key: str, token: str, *, minor: bool) -> str:
-    """A Roman-numeral chord (``vi``, ``IVsus2``, ``viiø7``) as a chord name in ``key``; anything not starting with a numeral is kept as written."""
-    trimmed = token.strip(" \t\r\n\f\v")
-    match = re.fullmatch(r"([ivIV]+)([\s\S]*)", trimmed)
-    degree = roman_degree(trimmed) if match else None
-    if not match or degree is None:
-        return token
-    root, base = scale(key, minor=minor)[degree - 1], diatonic_chord(key, degree, minor=minor)
-    suffix = match.group(2).strip(" \t\r\n\f\v")
-    if not suffix:
-        return base
-    if suffix in ("6", "7"):
-        return base + suffix
-    if suffix == "m6":
-        return root + "m6"
-    if suffix in ("maj7", "M7", "△7"):
-        return root + "maj7"
-    if suffix == "m7":
-        return root + "m7"
-    if suffix in ("m7♭5", "ø7"):
-        return root + "m7♭5"
-    if suffix in ("sus2", "sus4", "add9", "add11"):
-        return root + suffix
-    if suffix in ("dim", "°"):
-        return root + "dim"
-    if suffix in ("aug", "+"):
-        return root + "aug"
-    return base
-
-
-def convert_progression(key: str, progression: str, *, minor: bool) -> list[str]:
-    """``I V vi IV`` (separated by spaces, commas, dashes or bars) as chord names in ``key``."""
-    for dash in "–—-|":
-        progression = progression.replace(dash, " ")
-    return [convert_roman_token(key, token, minor=minor) for token in re.split(r"[ \t\r\n\f\v,]+", progression) if token]
-
-
-def apply_modifier(root: str, modifier: str) -> str:
-    if modifier not in CHORD_MODIFIERS:
-        raise ValueError(f"unsupported chord modifier: {modifier!r}")
-    return root if modifier == "triad" else root + modifier
-
-
-def chord_tones(root: str, modifier: str) -> list[str]:
-    if modifier not in _CHORD_INTERVALS:
-        raise ValueError(f"unsupported chord modifier: {modifier!r}")
-    start, sharps = pitch_class(root), prefers_sharps(root)
-    return [note_for_pitch_class(start + interval, sharps=sharps) for interval in _CHORD_INTERVALS[modifier]]
-
-
-def normalized_inversion(modifier: str, inversion: int) -> int:
-    """0..3 as the studio's four buttons; a triad has no third inversion, so that slot repeats the first."""
-    if type(inversion) is not int or not 0 <= inversion <= 3:
-        raise ValueError("inversion must be 0 through 3")
-    count = len(_CHORD_INTERVALS[modifier])
-    return inversion if inversion < count else 1 if count == 3 and inversion == 3 else inversion % count
-
-
-def chord_with_inversion(root: str, modifier: str, inversion: int) -> str:
-    chord, number = apply_modifier(root, modifier), normalized_inversion(modifier, inversion)
-    return chord if number == 0 else f"{chord}/{chord_tones(root, modifier)[number]}"
-
-
-def beat_micros(bpm: int) -> int:
-    """Microseconds in one beat; ``bpm`` is held to 30..300."""
-    return _math_round(60_000_000 / min(max(bpm, METRONOME_MIN_BPM), METRONOME_MAX_BPM))
-
-
-def subdivision_micros(bpm: int, per_beat: int) -> int:
-    if per_beat <= 0:
-        raise ValueError("subdivisions per beat must be positive")
-    return _math_round(beat_micros(bpm) / per_beat)
-
-
-def bar_micros(bpm: int, beats: int) -> int:
-    if beats <= 0:
-        raise ValueError("beats per bar must be positive")
-    return beat_micros(bpm) * beats
-
-
-def metronome_position(elapsed_micros: int, bpm: int, beats_per_bar: int, per_beat: int) -> tuple[int, int, float]:
-    """``(beat index in the bar, subdivision index in the beat, phase 0..1 within the subdivision)`` from elapsed time, never from a frame count."""
-    if beats_per_bar <= 0 or per_beat <= 0:
-        raise ValueError("beats per bar and subdivisions must be positive")
-    unit, elapsed = subdivision_micros(bpm, per_beat), max(elapsed_micros, 0)
-    steps = elapsed // unit
-    return (steps // per_beat) % beats_per_bar, steps % per_beat, (elapsed % unit) / unit
-
-
-def duration_label(micros: int) -> str:
-    """``500 ms`` below a second, ``2.00 s`` from a second on; rounded half up on integers, so every language prints the same."""
-    if micros >= 1_000_000:
-        hundredths = _math_round(micros / 10_000)
-        return f"{hundredths // 100}.{hundredths % 100:02d} s"
-    return f"{_math_round(micros / 1000)} ms"
-
-
-def tap_tempo(taps: list[int], tap: int, *, reset_gap: int = 2_000_000, max_intervals: int = 5) -> tuple[list[int], int | None]:
-    """Add a tap (microseconds) and give ``(taps kept, bpm or None)``: the average of the last intervals, 30..300; a gap over two seconds starts again."""
-    kept = [] if taps and tap - taps[-1] > reset_gap else list(taps)
-    kept.append(tap)
-    if len(kept) > max_intervals + 1:
-        kept.pop(0)
-    if len(kept) < 2:
-        return kept, None
-    average = (kept[-1] - kept[0]) / (len(kept) - 1)
-    if average <= 0:
-        return kept, None
-    return kept, min(max(_math_round(60_000_000 / average), METRONOME_MIN_BPM), METRONOME_MAX_BPM)
-
-
-def parse_notes(text: str) -> list[str]:
-    """Note tokens like ``C3 d3 F#3 Gb3`` (letter, optional # b ♯ ♭, one octave digit, separated by spaces or commas) as ``C3 D3 F♯3 G♭3``."""
-    notes = []
-    for token in re.split(r"[ \t\r\n\f\v,]+", text):
-        if not token:
-            continue
-        match = re.fullmatch(r"([A-Ga-g])([#b♯♭]?)(-?[0-9])", token)
-        if not match:
-            raise ValueError(f"invalid note: {token}")
-        notes.append(match.group(1).upper() + {"#": "♯", "b": "♭"}.get(match.group(2), match.group(2)) + match.group(3))
-    return notes
-
-
-def notes_per_bar(beats_per_bar: int, beat_unit: int, note_unit: int) -> int:
-    if note_unit not in (4, 8):
-        raise ValueError("only quarter and eighth notes are supported")
-    value = beats_per_bar * note_unit / beat_unit
-    if value != int(value) or value <= 0:
-        raise ValueError("the selected note value does not divide this bar evenly")
-    return int(value)
-
-
-def note_bars(notes: list[str], beats_per_bar: int, beat_unit: int, note_unit: int) -> list[list[str]]:
-    size = notes_per_bar(beats_per_bar, beat_unit, note_unit)
-    return [notes[start:start + size] for start in range(0, len(notes), size)]
-
-
-def song_seed(seed: int, avoid: dict[str, Any] | None = None) -> dict[str, Any]:
-    """A reproducible song seed (``tonic``, ``mode``, ``bpm`` 80..160, ``time``, ``progression``) from ``mulberry32(seed)``; differs from ``avoid`` if it can in 8 tries."""
-    rng = mulberry32(seed)
-    pick = lambda options: options[math.floor(next(rng) * len(options))]
-    for _ in range(8):
-        mode = pick(SEED_MODES)
-        result = {"tonic": pick(SEED_KEYS), "mode": mode, "bpm": 80 + math.floor(next(rng) * 81), "time": pick(SEED_TIMES),
-                  "progression": pick(SEED_PROGRESSIONS[mode])}
-        if avoid is None or result != avoid:
-            break
-    return result
-
-
-def song_seed_text(seed: dict[str, Any]) -> str:
-    return f"Key: {seed['tonic']} {seed['mode']} · BPM: {seed['bpm']} · Time: {seed['time']} · Progression: {seed['progression']}"
-
-
-_CSS["studio.css"] = ("@layer components{.ui-studio label{display:inline-block;margin:8px 8px 4px 0}"
-                      ".ui-studio-bar{display:flex;flex-wrap:wrap;gap:8px 16px;margin:8px 0;padding:0;border:0}.ui-studio-bar legend{padding:0 0 4px}"
-                      ".ui-studio-bar label{margin:0}.ui-studio-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}"
-                      ".ui-studio-row .ui-input{flex:1 1 192px;min-width:0}.ui-studio textarea.ui-input{width:100%;box-sizing:border-box}"
-                      ".ui-beats{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.ui-beat{display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;"
-                      "border:1px solid var(--ui-border);border-radius:50%}.ui-beat[data-on]{background:var(--ui-accent);color:var(--ui-bg)}"
-                      ".ui-studio-bars{margin:8px 0;padding-left:24px}.ui-studio-bars li[data-error]{color:var(--ui-danger)}"
-                      ".ui-studio-chords{margin:8px 0;overflow-wrap:anywhere}.ui-studio-degrees{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}}")
-
-
-def studio_html() -> str:
-    """The composition studio as semantic HTML: metronome, chord theory (keys, circle of fifths, progressions, chord builder), note sequence, song seed."""
-    radios = lambda name, values, checked, label=lambda v: v: "".join(
-        f'<label><input type="radio" name="{name}" value="{escape(str(v), quote=True)}"{" checked" if v == checked else ""}> {escape(label(v))}</label>' for v in values)
-    keys = "".join(f'<option value="{k}">{k}</option>' for k in SELECTABLE_KEYS)
-    mods = "".join(f'<option value="{escape(m, quote=True)}">{escape(m)}</option>' for m in CHORD_MODIFIERS)
-    degrees = "".join(f'<option value="{i}">Degree {i}</option>' for i in range(1, 8))
-    return ('<section class="ui-panel ui-tool ui-studio" id="studio" data-ui-studio><h2>Composition studio</h2>'
-            '<p class="ui-muted">Theory is computed from music rules, not stored. Python is the reference and this page gives the same answers.</p>'
-            '<h3>Metronome</h3><div class="ui-studio-row"><label for="studio-bpm">Tempo</label>'
-            '<input type="range" id="studio-bpm" min="30" max="300" value="120" data-bpm> <output data-bpm-out>120 BPM</output></div>'
-            f'<fieldset class="ui-studio-bar"><legend>Time signature</legend>{radios("studio-sig", SEED_TIMES, "4/4")}</fieldset>'
-            '<div class="ui-beats" data-beats role="img" aria-label="Beat indicator"></div><p class="ui-muted" data-beat-info></p>'
-            '<div class="ui-studio-row"><button class="ui-button" type="button" data-run aria-pressed="false">Start</button>'
-            '<button class="ui-button" type="button" data-tap>Tap tempo</button></div>'
-            '<h3>Chord theory</h3><div class="ui-studio-row"><label for="studio-key">Key</label>'
-            f'<select class="ui-input" id="studio-key" data-key>{keys}</select>'
-            '<button class="ui-button" type="button" data-semi-down>Semitone down</button><button class="ui-button" type="button" data-semi-up>Semitone up</button></div>'
-            f'<fieldset class="ui-studio-bar"><legend>Mode</legend>{radios("studio-mode", ("Major", "Minor"), "Major")}</fieldset>'
-            '<div class="ui-studio-row"><span>Circle of fifths</span><button class="ui-button" type="button" data-fifth-left></button>'
-            '<button class="ui-button" type="button" data-fifth-right></button></div>'
-            '<div class="ui-studio-degrees" data-degrees></div>'
-            '<div class="ui-studio-row"><label for="studio-prog">Progression (Roman numerals)</label>'
-            '<input class="ui-input" id="studio-prog" data-prog value="I V vi IV" autocomplete="off"></div><p class="ui-studio-chords" data-prog-out></p>'
-            f'<div class="ui-studio-row"><label for="studio-degree">Chord builder</label><select class="ui-input" id="studio-degree" data-degree>{degrees}</select>'
-            f'<select class="ui-input" id="studio-mod" aria-label="Quality or extension" data-mod>{mods}</select></div>'
-            f'<fieldset class="ui-studio-bar"><legend>Inversion</legend>{radios("studio-inv", (0, 1, 2, 3), 0, lambda v: ("Root", "1st", "2nd", "3rd")[v])}</fieldset>'
-            '<p class="ui-studio-chords" data-chord></p>'
-            '<h3>Note sequence</h3><div class="ui-studio-row"><label for="studio-notes">Notes</label>'
-            '<select class="ui-input" id="studio-note-unit" aria-label="Note value" data-note-unit><option value="4">Quarter notes</option><option value="8" selected>Eighth notes</option></select></div>'
-            '<textarea class="ui-input" id="studio-notes" rows="2" data-notes>C3 D3 C3 D3 G3 A3 G3 C4</textarea><ol class="ui-studio-bars" data-bars></ol>'
-            '<h3>Song seed</h3><div class="ui-studio-row"><button class="ui-button" type="button" data-new-seed>New song seed</button></div>'
-            '<p class="ui-studio-chords" data-seed-out>Press the button for a key, tempo, time signature and progression.</p></section>')
+# 🎛️ studio.css: the shared row of controls (.ui-studio-row: the GIF maker, the play studio, the portfolio's tools and DRAgoWing's heatmap page).
+_CSS["studio.css"] = "@layer components{.ui-studio-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}.ui-studio-row .ui-input{flex:1 1 192px;min-width:0}}"
 
 
 # --- Door-to-Door and emoji transitions: one emoji per page, a go/return notation, a seeded draw, a pull-down ----------------------------
@@ -22992,83 +22720,6 @@ globalThis.pswbCoordinates={fixed,parseCoordinate,tryParseMapsUrl,toDms,coordina
 if(typeof document!=="undefined")bindCoordinates();
 """
 
-_JS["composition.js"] = r"""/* PSWB composition: chord theory, metronome timing, tap tempo, note sequences and a seeded song seed. Python (pysaiyanweboo.chord_with_inversion, metronome_position, ...) is the reference. */
-export const FLAT_KEYS=["C","D♭","D","E♭","E","F","G♭","G","A♭","A","B♭","B"],SHARP_KEYS=["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"];
-export const SELECTABLE_KEYS=["C","C♯","D♭","D","D♯","E♭","E","F","F♯","G♭","G","G♯","A♭","A","A♯","B♭","B"];
-export const CHORD_MODIFIERS=["triad","6","m6","7","maj7","m7","m7♭5","sus2","sus4","add9","add11","dim","aug"];
-const MAJOR=[0,2,4,5,7,9,11],MINOR=[0,2,3,5,7,8,10],MAJOR_Q=["","m","m","","","m","dim"],MINOR_Q=["m","dim","","m","m","","" ],LETTERS="CDEFGAB",NAT={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
-const INTERVALS={triad:[0,4,7],"6":[0,4,7,9],m6:[0,3,7,9],"7":[0,4,7,10],maj7:[0,4,7,11],m7:[0,3,7,10],"m7♭5":[0,3,6,10],sus2:[0,2,7],sus4:[0,5,7],add9:[0,4,7,14],add11:[0,4,7,17],dim:[0,3,6],dim7:[0,3,6,9],aug:[0,4,8]};
-const ROMAN={I:1,II:2,III:3,IV:4,V:5,VI:6,VII:7},mod=(n,m)=>((n%m)+m)%m,trim=s=>s.replace(/^[ \t\r\n\f\v]+|[ \t\r\n\f\v]+$/g,"");
-export function pitchClass(note){const m=typeof note==="string"?/^([A-G])([♯♭]*)$/.exec(note):null;if(!m)throw new Error("unsupported note: "+note);
- const sharps=(m[2].match(/♯/g)||[]).length,flats=(m[2].match(/♭/g)||[]).length;return mod(NAT[m[1]]+sharps-flats,12)}
-export const prefersSharps=key=>key.includes("♯")||["D","E","G","A","B"].includes(key);
-export const noteForPitchClass=(v,sharps)=>(sharps?SHARP_KEYS:FLAT_KEYS)[mod(v,12)];
-export const transposeKey=(key,n)=>noteForPitchClass(pitchClass(key)+n,prefersSharps(key));
-export const fifthNeighbor=(key,clockwise)=>transposeKey(key,clockwise?7:-7);
-function spell(letter,v){let d=mod(v,12)-NAT[letter];d=d>6?d-12:d<-6?d+12:d;if(![-2,-1,0,1,2].includes(d))throw new Error("cannot spell pitch");return letter+({"-2":"♭♭","-1":"♭","0":"","1":"♯","2":"♯♯"})[d]}
-export function scale(key,minor){const root=pitchClass(key),first=LETTERS.indexOf(key.slice(0,1));if(first<0)throw new Error("unsupported root letter");const steps=minor?MINOR:MAJOR;return steps.map((st,d)=>spell(LETTERS[(first+d)%7],root+st))}
-export function diatonicChord(key,degree,minor){if(!Number.isInteger(degree)||degree<1||degree>7)throw new Error("degree must be 1 through 7");return scale(key,minor)[degree-1]+(minor?MINOR_Q:MAJOR_Q)[degree-1]}
-export function romanDegree(token){const m=/^[ivIV]+/.exec(trim(token));return m&&ROMAN[m[0].toUpperCase()]||null}
-export function convertRomanToken(key,token,minor){const t=trim(token),m=/^([ivIV]+)([\s\S]*)$/.exec(t),degree=m?romanDegree(t):null;if(!m||degree===null)return token;
- const root=scale(key,minor)[degree-1],base=diatonicChord(key,degree,minor),suffix=trim(m[2]);
- if(!suffix)return base;if(suffix==="6"||suffix==="7")return base+suffix;if(suffix==="m6")return root+"m6";if(["maj7","M7","△7"].includes(suffix))return root+"maj7";if(suffix==="m7")return root+"m7";
- if(["m7♭5","ø7"].includes(suffix))return root+"m7♭5";if(["sus2","sus4","add9","add11"].includes(suffix))return root+suffix;if(["dim","°"].includes(suffix))return root+"dim";if(["aug","+"].includes(suffix))return root+"aug";return base}
-export function convertProgression(key,progression,minor){for(const d of "–—-|")progression=progression.split(d).join(" ");return progression.split(/[ \t\r\n\f\v,]+/).filter(Boolean).map(t=>convertRomanToken(key,t,minor))}
-export function applyModifier(root,modifier){if(!CHORD_MODIFIERS.includes(modifier))throw new Error("unsupported chord modifier");return modifier==="triad"?root:root+modifier}
-export function chordTones(root,modifier){if(!Object.hasOwn(INTERVALS,modifier))throw new Error("unsupported chord modifier");const start=pitchClass(root),sharps=prefersSharps(root);return INTERVALS[modifier].map(i=>noteForPitchClass(start+i,sharps))}
-export function normalizedInversion(modifier,inversion){if(!Number.isInteger(inversion)||inversion<0||inversion>3)throw new Error("inversion must be 0 through 3");const n=INTERVALS[modifier].length;return inversion<n?inversion:n===3&&inversion===3?1:inversion%n}
-export function chordWithInversion(root,modifier,inversion){const chord=applyModifier(root,modifier),n=normalizedInversion(modifier,inversion);return n===0?chord:chord+"/"+chordTones(root,modifier)[n]}
-const half=v=>Math.floor(v+0.5);
-export const beatMicros=bpm=>half(60000000/Math.min(Math.max(bpm,30),300));
-export function subdivisionMicros(bpm,per){if(!(per>0))throw new Error("subdivisions per beat must be positive");return half(beatMicros(bpm)/per)}
-export function barMicros(bpm,beats){if(!(beats>0))throw new Error("beats per bar must be positive");return beatMicros(bpm)*beats}
-export function metronomePosition(elapsed,bpm,beats,per){if(!(beats>0&&per>0))throw new Error("beats per bar and subdivisions must be positive");const unit=subdivisionMicros(bpm,per),e=Math.max(elapsed,0),steps=Math.floor(e/unit);return[Math.floor(steps/per)%beats,steps%per,(e%unit)/unit]}
-export function durationLabel(micros){if(micros>=1000000){const h=half(micros/10000);return Math.floor(h/100)+"."+String(h%100).padStart(2,"0")+" s"}return half(micros/1000)+" ms"}
-export function tapTempo(taps,tap,resetGap=2000000,maxIntervals=5){const kept=taps.length&&tap-taps[taps.length-1]>resetGap?[]:[...taps];kept.push(tap);if(kept.length>maxIntervals+1)kept.shift();if(kept.length<2)return[kept,null];
- const avg=(kept[kept.length-1]-kept[0])/(kept.length-1);if(avg<=0)return[kept,null];return[kept,Math.min(Math.max(half(60000000/avg),30),300)]}
-export function parseNotes(text){const out=[];for(const token of text.split(/[ \t\r\n\f\v,]+/)){if(!token)continue;const m=/^([A-Ga-g])([#b♯♭]?)(-?[0-9])$/.exec(token);if(!m)throw new Error("invalid note: "+token);out.push(m[1].toUpperCase()+({"#":"♯",b:"♭"}[m[2]]??m[2])+m[3])}return out}
-export function notesPerBar(beats,unit,noteUnit){if(noteUnit!==4&&noteUnit!==8)throw new Error("only quarter and eighth notes are supported");const v=beats*noteUnit/unit;if(!Number.isInteger(v)||v<=0)throw new Error("the selected note value does not divide this bar evenly");return v}
-export function noteBars(notes,beats,unit,noteUnit){const size=notesPerBar(beats,unit,noteUnit),out=[];for(let i=0;i<notes.length;i+=size)out.push(notes.slice(i,i+size));return out}
-export const SEED_KEYS=["B♭","B","C","D♭","D","E♭","E","F","G♭","G","A♭","A"],SEED_MODES=["Major","Minor"],SEED_TIMES=["4/4","3/4","6/8"];
-export const SEED_PROGRESSIONS={Major:["I – V – vi – IV","I – vi – IV – V","ii – V – I – vi","I – IV – V – IV"],Minor:["i – VI – III – VII","i – iv – VII – III","i – VII – VI – VII","i – iv – v – i"]};
-export function songSeed(seed,avoid=null){const rng=mulberry32(seed),pick=o=>o[Math.floor(rng()*o.length)];let result;
- for(let i=0;i<8;i++){const mode=pick(SEED_MODES);result={tonic:pick(SEED_KEYS),mode,bpm:80+Math.floor(rng()*81),time:pick(SEED_TIMES),progression:pick(SEED_PROGRESSIONS[mode])};
-  if(avoid===null||JSON.stringify(result)!==JSON.stringify(avoid))break}return result}
-export const songSeedText=s=>"Key: "+s.tonic+" "+s.mode+" · BPM: "+s.bpm+" · Time: "+s.time+" · Progression: "+s.progression;
-export function bindStudio(root=document){return[...root.querySelectorAll("[data-ui-studio]")].map(box=>{
- const $=s=>box.querySelector(s),$$=s=>[...box.querySelectorAll(s)],checked=n=>box.querySelector('input[name="'+n+'"]:checked').value;
- const el={bpm:$("[data-bpm]"),bpmOut:$("[data-bpm-out]"),beats:$("[data-beats]"),info:$("[data-beat-info]"),run:$("[data-run]"),tap:$("[data-tap]"),key:$("[data-key]"),prog:$("[data-prog]"),progOut:$("[data-prog-out]"),
-  degrees:$("[data-degrees]"),fifths:$("[data-fifths]"),degree:$("[data-degree]"),mod:$("[data-mod]"),chord:$("[data-chord]"),notes:$("[data-notes]"),noteUnit:$("[data-note-unit]"),bars:$("[data-bars]"),seed:$("[data-seed-out]")};
- const sig=()=>checked("studio-sig").split("/").map(Number),minor=()=>checked("studio-mode")==="Minor";let running=false,t0=0,taps=[],raf=0;
- const text=(n,t)=>{n.textContent=t};
- const drawBeats=()=>{const[b]=sig();el.beats.replaceChildren(...Array.from({length:b},(_,i)=>{const d=document.createElement("span");d.className="ui-beat";d.dataset.i=i;d.textContent=i+1;return d}))};
- const tick=()=>{const[b,u]=sig(),bpm=Number(el.bpm.value),[beat,sub,phase]=metronomePosition((performance.now()-t0)*1000,bpm,b,2);box.dataset.beat=beat;box.dataset.sub=sub;
-  for(const d of el.beats.children)d.toggleAttribute("data-on",Number(d.dataset.i)===beat);
-  text(el.info,"Beat "+(beat+1)+"/"+b+" · "+durationLabel(beatMicros(bpm))+" per beat · bar "+durationLabel(barMicros(bpm,b)));if(running)raf=requestAnimationFrame(tick)};
- const idle=()=>{const[b]=sig(),bpm=Number(el.bpm.value);text(el.bpmOut,bpm+" BPM");text(el.info,b+"/"+sig()[1]+" · beat "+durationLabel(beatMicros(bpm))+" · bar "+durationLabel(barMicros(bpm,b)))};
- const restart=()=>{if(running)t0=performance.now();idle()};
- el.bpm.addEventListener("input",restart);for(const r of $$('input[name="studio-sig"]'))r.addEventListener("change",()=>{drawBeats();restart();notes()});
- el.run.addEventListener("click",()=>{running=!running;el.run.setAttribute("aria-pressed",String(running));el.run.textContent=running?"Stop":"Start";if(running){t0=performance.now();raf=requestAnimationFrame(tick)}else{cancelAnimationFrame(raf);for(const d of el.beats.children)d.removeAttribute("data-on");delete box.dataset.beat;idle()}});
- el.tap.addEventListener("click",()=>{const[kept,bpm]=tapTempo(taps,Math.floor(performance.now()*1000));taps=kept;if(bpm!==null){el.bpm.value=bpm;restart();text(el.tap,"Tap tempo ("+bpm+")")}});
- const theory=()=>{const key=el.key.value,m=minor();text(el.progOut,convertProgression(key,el.prog.value,m).join("  "));
-  el.degrees.replaceChildren(...Array.from({length:7},(_,i)=>{const s=document.createElement("span");s.className="ui-tag";s.textContent=(i+1)+" "+diatonicChord(key,i+1,m);return s}));
-  const left=fifthNeighbor(key,false),right=fifthNeighbor(key,true);text($("[data-fifth-left]"),left);text($("[data-fifth-right]"),right);$("[data-fifth-left]").value=left;$("[data-fifth-right]").value=right;
-  const degree=Number(el.degree.value),root=scale(key,m)[degree-1],inv=Number(checked("studio-inv")),modifier=el.mod.value;
-  text(el.chord,chordWithInversion(root,modifier,inv)+"  ("+chordTones(root,modifier).join(" ")+")")};
- const setKey=k=>{if(![...el.key.options].some(o=>o.value===k))return;el.key.value=k;theory()};
- el.key.addEventListener("change",theory);el.prog.addEventListener("input",theory);el.degree.addEventListener("change",theory);el.mod.addEventListener("change",theory);
- for(const r of $$('input[name="studio-mode"],input[name="studio-inv"]'))r.addEventListener("change",theory);
- $("[data-semi-down]").addEventListener("click",()=>setKey(transposeKey(el.key.value,-1)));$("[data-semi-up]").addEventListener("click",()=>setKey(transposeKey(el.key.value,1)));
- for(const b of $$("[data-fifth-left],[data-fifth-right]"))b.addEventListener("click",()=>setKey(b.value));
- const notes=()=>{try{const[b,u]=sig(),n=parseNotes(el.notes.value),bars=noteBars(n,b,u,Number(el.noteUnit.value));el.bars.replaceChildren(...bars.map((bar,i)=>{const li=document.createElement("li");li.textContent=bar.join(" ");li.dataset.bar=i+1;return li}))}catch(e){el.bars.replaceChildren();const li=document.createElement("li");li.textContent=e.message;li.dataset.error="";el.bars.append(li)}};
- el.notes.addEventListener("input",notes);el.noteUnit.addEventListener("change",notes);
- $("[data-new-seed]").addEventListener("click",()=>{const seed=Math.floor(Math.random()*4294967296),r=songSeed(seed);text(el.seed,songSeedText(r)+" (seed "+seed+")");
-  el.key.value=r.tonic;box.querySelector('input[name="studio-mode"][value="'+r.mode+'"]').checked=true;el.bpm.value=r.bpm;box.querySelector('input[name="studio-sig"][value="'+r.time+'"]').checked=true;el.prog.value=r.progression;drawBeats();restart();theory();notes()});
- drawBeats();idle();theory();notes();return box})}
-globalThis.pswbStudio={pitchClass,transposeKey,fifthNeighbor,scale,diatonicChord,convertProgression,convertRomanToken,applyModifier,chordTones,normalizedInversion,chordWithInversion,beatMicros,subdivisionMicros,barMicros,metronomePosition,durationLabel,tapTempo,parseNotes,notesPerBar,noteBars,mulberry32,songSeed,songSeedText,bindStudio};
-if(typeof document!=="undefined")bindStudio();
-"""
-
 _JS["views.js"] = r"""/* PSWB views: one page of many #views (views_html). 🏠 #home lists them; #name shows one, #section opens the view that holds it.
 A view is an inert <template> until first opened, then its scripts run in the page's order. A view not shown is hidden and inert, its
 styles off, its dialogs and popovers closed and its audio and video paused; a framed view goes back to its <template> (its frame unloads, and loads again when shown). The page's title is the view's, 🚪 (a door's
@@ -26054,7 +25705,7 @@ export const CLIPBOARD_MESSAGES={"clipboard-unsupported":"This browser cannot re
 export function pngBase64Text(bytes,dataUri=true){if(!(bytes.length>=8&&sniffImageMime(bytes)==="image/png"))throw new Error("not a PNG");if(bytes.length>MAX_IMAGE)throw new Error("over 32 MiB");const text=toBase64(bytes);return dataUri?"data:image/png;base64,"+text:text}
 """}
 for _module, _parts in {"coordinates.js": ("space", "pyStrip", "ascii"), "curl.js": ("space", "pyStrip", "ascii"),
-                        "composition.js": ("mulberry32",), "door.js": ("mulberry32",), "playground.js": ("mulberry32",),
+                        "door.js": ("mulberry32",), "playground.js": ("mulberry32",),
                         "report.js": ("space", "pyStrip", "sha256", "el"), "mcp.js": ("sha256", "mulberry32", "el"),
                         "patterns.js": ("sha256", "space", "pyStrip", "el"),
                         "shelf.js": ("space", "pyStrip", "clipboard"),
@@ -26149,31 +25800,6 @@ def irony_round(seed: int, round_index: int) -> dict[str, Any]:
     choices = [wrong1, wrong2]
     choices.insert(correct, answer)
     return {"card": index, "prompt": prompt, "choices": choices, "correct": correct, "explanation": explanation}
-
-
-def progression_notes(key: str, progression: str, *, minor: bool = False, octave: int = 4) -> list[str]:
-    """Arpeggiate the studio's computed chords into explicit octave-bearing notes."""
-    _bounded_int(octave, "octave", 0, 7)
-    if not isinstance(progression, str) or len(progression) > 1024:
-        raise ValueError("progression must be at most 1024 characters")
-    chords = convert_progression(key, progression, minor=minor)
-    if not 1 <= len(chords) <= 32:
-        raise ValueError("provide 1..32 chords")
-    notes = []
-    for chord in chords:
-        match = re.fullmatch(r"([A-G][♯♭]*)(.*)", chord)
-        if not match:
-            raise ValueError("unsupported chord in progression")
-        root, quality = match.groups()
-        intervals = {"m": (0, 3, 7), "dim7": (0, 3, 6, 9)}.get(quality, _CHORD_INTERVALS.get(quality or "triad"))
-        if intervals is None:
-            raise ValueError("unsupported chord in progression")
-        for interval in intervals:
-            midi = (octave + 1) * 12 + pitch_class(root) + interval
-            if midi > 127:
-                raise ValueError("MIDI range")
-            notes.append(SHARP_KEYS[midi % 12] + str(midi // 12 - 1))
-    return notes
 
 
 def timeline_events(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -26292,31 +25918,7 @@ if(typeof document!=="undefined")bindTimeline();
 """
 
 _JS["studio-audio.js"] = r"""
-export function progressionNotes(key,progression,minor=false,octave=4){if(typeof progression!=="string"||progression.length>1024||!Number.isInteger(octave)||octave<0||octave>7)throw new Error("invalid progression");const music=globalThis.pswbStudio,chords=music.convertProgression(key,progression,minor),intervals={"triad":[0,4,7],m:[0,3,7],"6":[0,4,7,9],m6:[0,3,7,9],"7":[0,4,7,10],maj7:[0,4,7,11],m7:[0,3,7,10],"m7♭5":[0,3,6,10],sus2:[0,2,7],sus4:[0,5,7],add9:[0,4,7,14],add11:[0,4,7,17],dim:[0,3,6],dim7:[0,3,6,9],aug:[0,4,8]};if(!chords.length||chords.length>32)throw new Error("provide 1..32 chords");return chords.flatMap(c=>{const m=/^([A-G][♯♭]*)(.*)$/.exec(c);if(!m||!Object.hasOwn(intervals,m[2]||"triad"))throw new Error("unsupported chord");return intervals[m[2]||"triad"].map(i=>{const midi=(octave+1)*12+music.pitchClass(m[1])+i;if(midi>127)throw new Error("MIDI range");return music.noteForPitchClass?music.noteForPitchClass(midi,true)+String(Math.floor(midi/12)-1):["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"][midi%12]+String(Math.floor(midi/12)-1)})})}
 export function createAudioPlayer(load,prepare=()=>{},startTimeout=4000,watch={},{gateRatio=0.85,oscillator="sine",volumeDb=-18}={}){if(!Number.isFinite(gateRatio)||gateRatio<=0||gateRatio>1)throw new RangeError("gateRatio must be a finite number in (0, 1]");if(!["sine","triangle","square","sawtooth"].includes(oscillator)||!Number.isFinite(volumeDb)||volumeDb< -60||volumeDb>0)throw new RangeError("invalid synth options");let synths=[],token=0,frame=0,watching=false,cancel=()=>{};const stop=()=>{token++;cancel();cancel=()=>{};if(watching){watching=false;cancelAnimationFrame(frame);watch.position?.(null)}for(const synth of synths)synth.dispose();synths=[]};const voiced=(tone,voice)=>{const preset=Object.hasOwn(tone.voices??{},voice)?tone.voices[voice]:null,Make=preset&&tone[preset.instrument];if(typeof Make!=="function")throw new RangeError("unknown voice: "+voice);return new Make({...preset.options,volume:volumeDb})};return{stop,async play(plan,voice){stop();const mine=token,cancelled=new Promise(resolve=>{cancel=()=>resolve(null)});prepare();const operation=(async()=>{const tone=await load();if(mine!==token)return null;let timer;try{await Promise.race([tone.start(),cancelled,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error("audio start timeout")),startTimeout)})])}finally{clearTimeout(timer)}if(mine!==token)return null;const made=new Map(),own=e=>JSON.stringify([e.track??null,e.voice??voice??null]);for(const e of plan){const name=e.voice??voice;if(e.note==null||made.has(own(e)))continue;const synth=(name==null?new tone.Synth({volume:volumeDb,oscillator:{type:oscillator}}):voiced(tone,name)).toDestination();made.set(own(e),synth);synths.push(synth)}if(tone.loaded){try{await Promise.race([tone.loaded(),cancelled,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error("audio load timeout")),startTimeout)})])}finally{clearTimeout(timer)}if(mine!==token)return null}const now=tone.now()+0.05;for(const e of plan)if(e.note!=null)made.get(own(e)).triggerAttackRelease(e.note,e.duration_us/1e6*gateRatio,now+e.start_us/1e6);if(watch.position||watch.end){const clock=tone.getContext().rawContext,end=Math.max(0,...plan.map(e=>(e.start_us+e.duration_us)/1e6)),tick=()=>{if(mine!==token)return;const elapsed=clock.currentTime-now;if(elapsed>=end){stop();watch.end?.();return}if(elapsed>=0)watch.position?.(elapsed);frame=requestAnimationFrame(tick)};watching=true;frame=requestAnimationFrame(tick)}return made.size?plan.filter(e=>e.note!=null).length:0})();return Promise.race([operation,cancelled])}}}
-export function bindPlannedAudio(box,load,options={}){
-  const plan=JSON.parse(box.dataset.tonePlan),play=box.querySelector("[data-tone-play]"),
-        stopButton=box.querySelector("[data-tone-stop]"),status=box.querySelector("[data-tone-status]");
-  let request=0;
-  const player=createAudioPlayer(load,undefined,4000,{
-    end:()=>{status.textContent="Finished";}
-  },options);
-  const stop=()=>{request++;player.stop();status.textContent="Stopped";};
-  play.onclick=async()=>{
-    const mine=++request;status.textContent="Starting audio";
-    try{
-      const count=await player.play(plan);
-      if(mine===request&&count)status.textContent="Scheduled "+count+" notes";
-    }catch(error){
-      if(mine!==request)return;
-      player.stop();status.textContent="Audio is unavailable: "+error.message;
-    }
-  };
-  stopButton.onclick=stop;
-  window.addEventListener("pagehide",stop);
-  return {stop};
-}
-export function bindAudio(planNotes,root=document){if(typeof planNotes!=="function")throw new TypeError("a caller-supplied note planner is required");for(const box of root.querySelectorAll("[data-ui-studio]")){const row=document.createElement("div");row.className="ui-studio-row";const play=document.createElement("button"),stop=document.createElement("button"),status=document.createElement("p");play.className=stop.className="ui-button";play.textContent="Play notes";stop.textContent="Stop audio";play.type=stop.type="button";play.dataset.audioPlay="";stop.dataset.audioStop="";status.setAttribute("role","status");status.dataset.audioStatus="";let engine=null;const player=createAudioPlayer(async()=>{engine=await import(new URL("../vendor/tone-studio.min.js",document.baseURI).href);return engine});play.onclick=async()=>{let plan;try{plan=await planNotes(box.querySelector("[data-notes]").value,Number(box.querySelector("[data-bpm]").value),Number(box.querySelector("[data-note-unit]").value))}catch(e){player.stop();if(engine)engine.getContext().rawContext.suspend().catch(()=>{});status.textContent="Check notes: "+e.message;return}play.disabled=true;try{const count=await player.play(plan);status.textContent=count?"Scheduled "+count+" notes":"Stopped"}catch(e){box.dataset.audioError=e.name+": "+e.message;box.dataset.audioState=engine?engine.getContext().state:"none";player.stop();if(engine)engine.getContext().rawContext.suspend().catch(()=>{});status.textContent="Audio is unavailable on this page."}finally{play.disabled=false}};stop.onclick=()=>{player.stop();if(engine)engine.getContext().rawContext.suspend().catch(()=>{});status.textContent="Stopped"};window.addEventListener("pagehide",()=>{player.stop();if(engine)engine.getContext().dispose()});const derive=document.createElement("button");derive.className="ui-button";derive.type="button";derive.textContent="Use progression as notes";derive.dataset.progressionNotes="";derive.onclick=()=>{try{box.querySelector("[data-notes]").value=progressionNotes(box.querySelector("[data-key]").value,box.querySelector("[data-prog]").value,box.querySelector('input[name="studio-mode"]:checked').value==="Minor").join(" ");box.querySelector("[data-notes]").dispatchEvent(new Event("input"));status.textContent="Progression converted to notes"}catch(e){status.textContent=e.message}};row.append(derive,play,stop);box.append(row,status)}}
 """
 
 _JS["sfx.js"] = r"""
@@ -26885,8 +26487,6 @@ def example_pages() -> dict[str, str]:
         "examples/showcase.html": showcase_document(EXAMPLES["showcase"]),
         "examples/clipboard-shelf.html": component_document("shelf"),
         "examples/coordinates.html": component_document("coordinates"),
-        # Keep direct access to the standalone metronome; it is not a gallery card.
-        "examples/composition-studio.html": component_document("studio"),
         "examples/current-item.html": current_item_document(),
         "examples/play-studio.html": play_document(),
         "examples/timeline.html": timeline_document(),
@@ -27585,7 +27185,7 @@ def _python_room() -> str | None:
 
 
 def js_modules() -> dict[str, str]:
-    """Every browser module by file name (ui.js, controls.js, collection.js, navigation.js, repository-diagnostics.js, gif.js, curl.js, theme.js, shelf.js, door.js, source.js, composition.js, coordinates.js, dial.js, pager.js, scroll.js, gaze-avatar.js)."""
+    """Every browser module by file name (ui.js, controls.js, collection.js, navigation.js, repository-diagnostics.js, gif.js, curl.js, theme.js, shelf.js, door.js, source.js, coordinates.js, dial.js, pager.js, scroll.js, gaze-avatar.js)."""
     return {**_JS, "async-task.js": _JS["async-task.js"] + (_python_room() or ""),
             "dial.js": DIAL_JS, "pager.js": PAGER_JS, "gaze-avatar.js": GAZE_AVATAR_JS}
 
