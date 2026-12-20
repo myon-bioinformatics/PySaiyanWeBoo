@@ -926,7 +926,6 @@ def test_vendor_lock_lists_expected_sources():
         ("myon-bioinformatics/BrowserTestKit", "fixtures/page_text/deno-doc-dom.json", "docs/evidence/deno-doc-dom.json"),
         ("myon-bioinformatics/BlueProbe", "blueprobe.py", "vendor/blueprobe.py"),  # test-only static DOM observation
         ("myon-bioinformatics/BlueProbe", "LICENSE", "vendor/BlueProbe-LICENSE"),
-        ("myon-bioinformatics/markdown", "fixtures/contracts/slide-split.json", "tests/fixtures/formatlab-slide-split.json"),  # ✂ the shared slide-split contract
         ("myon-bioinformatics/Ironmate", "ironlib/html_structure.py", "pswlib/html.py"),   # 🏷 HTML structure is Ironmate's (shipped in the wheel; same LICENSE text as ours)
         ("myon-bioinformatics/Ironmate", "ironlib/mathml.py", "pswlib/mathml.py"),         # ∑ MathML structure is Ironmate's (shipped in the wheel)
         ("myon-bioinformatics/Ironmate", "ironlib/json_structure.py", "pswlib/json_structure.py"),

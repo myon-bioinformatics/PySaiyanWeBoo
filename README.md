@@ -864,7 +864,7 @@ what was typed into a text field when it changes (not the chrome's own, a read-o
 copy it again, 🧹 forgets them. Hidden or disabled sources are not listed, and other elements (including password inputs)
 are not accepted. It is kept in this browser (keeper): a reload or another page of the site keeps it, 🧹 lets it go,
 and nothing is sent. The coordinate tool (open
-links, point link, share text) and the format lab mark theirs.
+links, point link, share text) marks its own.
 
 🧱 Such a row hears what is shown with its key: `ui-chrome-action`'s detail carries `title`, `saved`, `markdown` (the
 Markdown file without its title line) and `blocks`, that Markdown read into plain words (`markdownBlocks`; Python's

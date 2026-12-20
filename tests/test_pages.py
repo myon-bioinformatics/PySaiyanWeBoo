@@ -6347,8 +6347,7 @@ class FontTests(unittest.TestCase):
         # 🔤 Browser modules that cannot read the CSS token write the stack out; every copy is UI_FONT itself.
         # (The studio text and heatmap label stacks are pinned by tests/fixtures/studio_golden.json instead.)
         source = Path(pysaiyanweboo.__file__).read_text(encoding="utf-8")
-        for copy in ('const FONT = "%s"', "font:1.15rem %s}"):
-            self.assertIn(copy % pysaiyanweboo.UI_FONT, source)
+        self.assertIn('const FONT = "%s"' % pysaiyanweboo.UI_FONT, source)
 
     def test_base_follows_the_tokens_and_no_stylesheet_hardcodes_a_face(self):
         base = read("base.css")
@@ -7147,9 +7146,9 @@ def test_one_way_to_copy_and_one_way_to_ask():
         writes = source.count("navigator.clipboard.writeText(")
         assert writes == (1 if "async function copyText(" in source else 0), name
         assert not re.search(r"(?<![\w.$])(?:window\.)?(?:confirm|alert|prompt)\(", source), name
-    for name in ("chat.js", "coordinates.js", "formatlab.js", "report.js", "shelf.js", "imagestudio.js"):
+    for name in ("chat.js", "coordinates.js", "report.js", "shelf.js", "imagestudio.js"):
         assert copy in ui._JS[name] and ui._JS[name].startswith("/*"), name
-    assert {name for name, source in ui._JS.items() if "function askConfirm(" in source} == {"confirm.js", "formatlab.js", "imagestudio.js"}
+    assert {name for name, source in ui._JS.items() if "function askConfirm(" in source} == {"confirm.js", "imagestudio.js"}
     with pytest.raises(KeyError):
         ui._js_take("ui.js", "noSuchThing")
     written = (ROOT / "pysaiyanweboo.py").read_text(encoding="utf-8")      # 🔗 the lines several modules share (_JS_LINES): written once,
@@ -7169,7 +7168,7 @@ def test_one_way_to_keep_in_this_browser(tmp_path):
     take = ui._js_take("ui.js", "keeper")
     assert take.startswith("function keeper(key){")
     keeps = {name for name, source in ui._JS.items() if "function keeper(" in source}
-    assert keeps == {"ui.js", "theme.js", "records.js", "journal.js", "coordinates.js", "formatlab.js", "chrome.js", "chat.js"}
+    assert keeps == {"ui.js", "theme.js", "records.js", "journal.js", "coordinates.js", "chrome.js", "chat.js"}
     for name, source in ui._JS.items():
         assert source.count("localStorage") == source.count("function keeper("), name
         assert name == "ui.js" or name not in keeps or take in source, name
@@ -7710,8 +7709,6 @@ def test_a_pages_copies_move_into_the_clip_menu():
     assert "doc.addEventListener('pswb-copied',keep)" in js and "clipMenu.hidden" not in js and "clipping" not in js   # 💾 stays put, like ⋯
     assert "saving.hidden=!hasRows(saving)&&!potential('[data-chrome-io]')" in js                       # a copy no longer keeps 💾 up
     assert 'document.dispatchEvent(new CustomEvent("pswb-copied",{detail:{text}}))' in ui._js_take("ui.js", "copyText")
-    marked = lambda html: re.findall(r'<(a|button|textarea|pre)\b[^>]*data-chrome-copy="([^"]+)"', html)
-    assert marked(ui.formatlab_html()) == [("button", "Ｍ↓ Base64")]
 
 
 def test_a_pages_own_way_in_and_out_moves_into_the_header():
@@ -7734,10 +7731,8 @@ def test_a_pages_own_way_in_and_out_moves_into_the_header():
     assert marked(ui.gif_maker_html()) == [("input", "🖼 画像"), ("input", "👆 ポインタ画像"), ("a", "🎞 GIF")]
     assert marked(ui.html_import_files()["index.html"].decode("utf-8")) == [("input", "📄 HTML"), ("button", "🧾 結果 JSON")]
     assert marked(ui.report_html()) == [("input", "🧾 テスト結果")]
-    # the shared parts that take or save files say so too: a records board, the Python lab and the format lab
+    # the shared parts that take or save files say so too: a records board and the Python lab
     assert marked(ui.records_io(export_label="記録を JSON で保存", import_label="記録を読み込む")) == [("button", "記録を JSON で保存"), ("input", "記録を読み込む")]
-    assert marked(ui.formatlab_html()) == [("button", "🗂 作業 JSON"), ("input", "🗂 作業 JSON"), ("button", "🌐 HTML（原本入り）"), ("button", "📝 原稿（slides.md）"),
-                                           ("input", "⏱ 計測結果（benchmark.json）"), ("input", "🌐 HTML から原本"), ("input", "🖼 全ページ PNG")]
     lab = ui.pylab_html(**{**PYLAB, "text_label": "📜 TTL（定義）", "accept": ".ttl"})
     assert marked(lab) == [("input", "📜 TTL（定義）")]
     assert "if(src.parentElement?.closest('[hidden],[aria-hidden=\"true\"]'))continue;" in js   # one choice's input, not every choice's
@@ -10989,98 +10984,6 @@ if __name__ == "__main__":
     unittest.main()
 
 
-# 🗃️ formatlab: the text functions are Python's and formatlab.js agrees; the page is one component with its CLIs beside it.
-def _formatlab_texts(seed: int, count: int) -> list[str]:
-    """Random texts over the characters that matter: line ends, Markdown marks, escapes, a BOM, wide and combined characters, a lone surrogate."""
-    rng = random.Random(seed)
-    alphabet = ["a", "Z", "0", " ", "\t", "\n", "\r\n", "\r", "#", "# ", "## ", "- ", "* ", "```", "`", "**", "[", "]", "(", ")", "!", "<", ">", "&", '"', "'",
-                "\\", "\x01", "\x7f", "﻿", " ", "あ", "漢", "😀", "é", "http://x.test/a b", "(./a.md)", "javascript:", "mailto:", "ſ", "K"]
-    return ["".join(rng.choice(alphabet) for _ in range(rng.randint(0, 40))) for _ in range(count)] + ["", "\n", "x\n", "\ud800", "a\ud800b\n"]
-
-
-def test_formatlab_text_functions_agree_with_the_module():
-    texts = _formatlab_texts(20261128, 300)
-    pairs = [[a, b] for a, b in zip(texts, texts[1:] + texts[:1])] + [[t, t] for t in texts[:5]]
-    names = ["a.md", "B.JSON", "x.yml", "noext", "a.b.ndjson", ".toml", "ü.ttl", "a.tar.gz"]
-    bad = ["", "=", "QQ", "QQ=", "Q===", "QUJD\n", "QUJ*", "/w==", "gA==", "7aCA"]   # padding, the alphabet, bytes that are not UTF-8 (0xFF, a lone continuation, a surrogate)
-    script = ('import {formatOf,textBase64,textFromBase64,lineDiff,markdownPreview} from "./js/formatlab.js";const d=JSON.parse(process.argv[2]);'
-              'const decode=v=>{try{return [true,textFromBase64(v)]}catch(e){return [false,e.message]}};'
-              'console.log(JSON.stringify({names:d.names.map(formatOf),b64:d.texts.map(textBase64),back:d.texts.map(t=>decode(textBase64(t))),bad:d.bad.map(decode),'
-              'diff:d.pairs.map(([a,b])=>lineDiff(a,b)),md:d.texts.map(markdownPreview)}))')
-    if not node26():
-        pytest.skip("Node 26+ not available")
-    got = json.loads(node_js(script, json.dumps({"names": names, "texts": texts, "pairs": pairs, "bad": bad}, allow_nan=False)).stdout)
-
-    def decode(value):
-        try:
-            return [True, ui.text_from_base64(value)]
-        except ValueError as error:
-            return [False, str(error)]
-    whole = lambda t: t.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
-    assert got["names"] == [ui.format_of(n) for n in names] == ["Markdown", "JSON", "YAML", "Text", "JSONL", "TOML", "Turtle", "Text"]
-    assert got["b64"] == [ui.text_base64(t) for t in texts]
-    assert got["back"] == [decode(ui.text_base64(t)) for t in texts] == [[True, whole(t)] for t in texts]   # a lone surrogate comes back as U+FFFD
-    assert got["bad"] == [decode(b) for b in bad] and [ok for ok, _ in got["bad"]] == [True] + [False] * 9
-    plain = [i for i, (a, b) in enumerate(pairs) if "\ud800" not in a + b]             # JSON.stringify writes a lone surrogate as \ud800, json.dumps as itself
-    assert [got["diff"][i] for i in plain] == [ui.line_diff(*pairs[i]) for i in plain] and len(plain) > 300
-    assert got["md"] == [ui.markdown_preview(t) for t in texts]
-
-
-def test_formatlab_markdown_preview_escapes_and_keeps_unsafe_references_as_words():
-    got = ui.markdown_preview('# T <b>\n\n- [ok](https://x.test/a?b=1&c=2)\n* ![img](./a.png) [bad](javascript:alert(1)) [mail](MAILTO:a@x.test)\n\n'
-                              'a `<i>` **"b"** `\n\n```\n<raw> & `\n')
-    assert got["body"] == ('<h1>T &lt;b&gt;</h1>\n<ul>\n<li><a href="https://x.test/a?b=1&amp;c=2">ok</a></li>\n<li><img src="./a.png" alt="img" /> bad) '
-                           '<a href="MAILTO:a@x.test">mail</a></li>\n</ul>\n<p>a <code>&lt;i&gt;</code> <strong>"b"</strong> `</p>\n<pre><code>&lt;raw&gt; &amp; `\n</code></pre>\n')
-    assert got["refs"] == [{"url": "https://x.test/a?b=1&c=2", "img": False}, {"url": "./a.png", "img": True}, {"url": "javascript:alert(1", "img": False}, {"url": "MAILTO:a@x.test", "img": False}]
-    assert ui.markdown_preview("[x](vbscript:1) [y](./ok)")["body"] == '<p>x <a href="./ok">y</a></p>\n'
-    assert ui.line_diff("a\nb\nc", "a\nB\nc") == '変更開始行 2\n- "b\\n"\n+ "B\\n"' and ui.line_diff("x", "x") == "差分なし"
-    with pytest.raises(ValueError, match="Base64形式"):
-        ui.text_from_base64("QQ")
-
-
-def test_formatlab_upstream_markdown_contract():
-    cases = json.loads((ROOT / "tests/fixtures/formatlab-markdown.json").read_text(encoding="utf-8"))
-    for case in cases:
-        expected = {key: case[key] for key in ("body", "refs")}
-        assert ui.markdown_preview(case["source"]) == expected, case["name"]
-
-
-def test_formatlab_browser_module_matches_upstream_contract():
-    if not node26():
-        pytest.skip("Node 26+ not available")
-    cases = json.loads((ROOT / "tests/fixtures/formatlab-markdown.json").read_text(encoding="utf-8"))
-    script = ('import {markdownPreview} from "./js/formatlab.js";'
-              'console.log(JSON.stringify(JSON.parse(process.argv[2]).map(markdownPreview)))')
-    results = json.loads(node_js(script, json.dumps([c["source"] for c in cases])).stdout)
-    assert results == [{key: c[key] for key in ("body", "refs")} for c in cases]
-
-
-def test_formatlab_slide_boundaries_match_the_published_markdown_contract():
-    cases = json.loads((ROOT / "tests/fixtures/formatlab-slide-split.json").read_text(encoding="utf-8"))["cases"]
-    script = ('import {markdownSlides} from "./js/formatlab.js";'
-              'console.log(JSON.stringify(JSON.parse(process.argv[2]).map(markdownSlides)))')
-    results = json.loads(node_js(script, json.dumps([case["input"] for case in cases])).stdout)
-    for case, result in zip(cases, results, strict=True):
-        assert result == case["expected"], case["id"]
-
-
-def test_formatlab_is_one_component_with_its_clis_beside_it():
-    files = {"inspect": "inspect_format.py", "bench": "pptx_bench.py", "verify": "verify.py", "bundle": "format-lab.zip"}
-    parts = ui.component_parts("formatlab", files=files)
-    page = ui.component_document("formatlab", files=files)
-    assert parts["html"] in page and parts["js"] in page and "<title>🗃️ 形式変換・検証</title>" in page and ui.tabs_css() in parts["css"]
-    for name in files.values():
-        assert f'download href="{name}"' in parts["html"]
-    assert not re.search(r'download href=', ui.formatlab_html())                                   # without files, no CLI links
-    assert re.findall(r'<option>([^<]*)</option>', ui.formatlab_html())[:5] == list(ui.FORMATLAB_STATES)
-    assert ' id="' not in parts["html"].replace('id="ui-tabs-format-lab-', "")                      # no ids of its own: it joins any page
-    for bad in ({"inspect": "javascript:alert(1)"}, {"nope": "a.py"}, {"bench": "http://x.test/a.py"}):
-        with pytest.raises(ValueError):
-            ui.formatlab_html(files=bad)
-    js = parts["js"]
-    assert f"FORMATLAB_STATES={json.dumps(list(ui.FORMATLAB_STATES), ensure_ascii=False)}" in js and json.dumps(ui.FORMAT_NAMES, ensure_ascii=False) in js
-
-
 PYLAB = {"sources": "../media/flow/python.json", "module": "flow_lab", "pyodide": "https://cdn.jsdelivr.net/npm/pyodide@314.0.8/full/",
          "renderer": "../vendor/plotly.min.mjs"}
 
@@ -11145,31 +11048,6 @@ assert.equal(typeof bindPylab, "function");
 assert.equal(pylabError(new Error("Traceback (most recent call last):\\n  File x\\nValueError: TTL: 未定義の接頭辞 ex:\\n")), "⚠️ ValueError: TTL: 未定義の接頭辞 ex:");
 assert.equal(pylabError("plain"), "⚠️ plain");
 """)
-
-
-def test_formatlab_workspace_and_pptx_stages_in_node():
-    if not node26():
-        pytest.skip("Node 26+ not available")
-    deck = {"schema": "format-lab-pptx/2", "bytes": 10, "pptx_sha256": "a" * 64, "slides": [1, 2], "exit_code": 0, "elapsed_seconds": 1.5,
-            "generation": {"status": "passed"}, "inspection": {"status": "passed"}, "rendering": {"status": "passed", "requested": True},
-            "preview_pages": [{"file": "slide-1.png", "sha256": "b" * 64}, {"file": "slide-2.png", "sha256": "c" * 64}]}
-    script = ('import {formatlabWorkspace,formatlabDocument,pptxStages,pptxSummary,inspectText} from "./js/formatlab.js";const deck=JSON.parse(process.argv[2]);'
-              'const tryit=f=>{try{return f()}catch(e){return "! "+e.message}};const doc=formatlabDocument("a.md","é");'
-              'const sha=Buffer.from("ok").toString("base64"),hash=require("node:crypto").createHash("sha256").update("ok").digest("hex");'
-              'console.log(JSON.stringify({doc,read:tryit(()=>formatlabWorkspace(JSON.stringify({version:1,documents:[{...doc,state:"完了",evidence:{command:"x",bogus:"y"},checks:{"./a":{state:"保留",note:"n"},"./b":{state:"?",note:""}}}]}))),'
-              'v2:tryit(()=>formatlabWorkspace(JSON.stringify({version:2,documents:[doc]}))),stages:pptxStages(deck),summary:pptxSummary(deck,pptxStages(deck)),'
-              'short:pptxStages({...deck,preview_pages:deck.preview_pages.slice(0,1)}),bad:tryit(()=>pptxStages({...deck,schema:"x"})),'
-              'jsonl:await inspectText(JSON.stringify({id:"a",b64:sha,sha256:hash})+"\\n"+JSON.stringify({id:"b",b64:sha,sha256:"0".repeat(64)})+"\\n","JSONL"),'
-              'json:await inspectText("{}","JSON"),md:await inspectText("```\\nx","Markdown"),py:await inspectText("x","Python"),xml:await inspectText("<a/>","XML / JUnit")}))')
-    got = json.loads(node_js(script, json.dumps(deck)).stdout)
-    assert got["doc"] == {"name": "a.md", "source": "é", "base64": ui.text_base64("é"), "state": "調査中", "evidence": {}, "checks": {}}
-    assert got["read"][0]["state"] == "完了" and got["read"][0]["evidence"] == {"command": "x"} and got["read"][0]["checks"] == {"./a": {"state": "保留", "note": "n"}}
-    assert got["v2"] == "! version 1 のワークスペースJSONを指定してください"
-    assert got["stages"] == {"generation": "passed", "inspection": "passed", "rendering": "passed"} and got["short"]["rendering"] == "page_count_mismatch"
-    assert got["summary"] == "PPTX生成 成功 ／ 構造検査 成功 ／ 最終描画 成功 ／ 2 枚 ／ 10 B ／ 1.5 秒 ／ 終了コード 0" and got["bad"] == "! 計測形式が一致しません"
-    assert got["jsonl"].startswith("JSON解析 2 件 ／ SHA-256 一致 1 件 ／ エラー 1 件\n2 行　SHA-256 不一致　b")
-    assert (got["json"], got["md"]) == ("JSON 構文確認済み", "Markdown 簡易検査　フェンスの終わりを確認してください")
-    assert got["py"].startswith("ブラウザでは構文未検証") and got["xml"] == "構文未検証　この環境では XML を読めません"
 
 
 def test_facet_filters_name_their_target_key_and_values():
