@@ -7058,12 +7058,20 @@ def layout_switch_html(spec: Any, candidates: dict[str, Any] | None = None, *, l
     return f'<fieldset class="ui-layout-switch"><legend>{escape(legend)}</legend>' + "".join(items) + "</fieldset>"
 
 
+def auto_theme_tokens() -> dict[str, dict[str, str]]:
+    """🌗 The two palettes of ``data-ui-theme="auto"``, by scheme: ``dark`` is the :root palette (modern), ``light`` the
+    github-like token block. For something drawn once per scheme (a light and a dark SVG) that should match the pages."""
+    def tokens(block: str) -> dict[str, str]:
+        return {name: value.strip() for name, value in re.findall(r"(--ui-[\w-]+):([^;]+)", block)}
+    root = re.match(r":root\{([^}]*)\}", _CSS["tokens.css"]).group(1)
+    light = re.search(r'body\[data-ui-theme="github-like"\]\{([^}]*)\}', _CSS["themes/github-like.css"]).group(1)
+    return {"light": tokens(light), "dark": tokens(root)}
+
+
 def _auto_theme_css() -> str:
     """``data-ui-theme="auto"``: the dark :root palette (modern) unless the browser prefers light, then the
-    github-like palette — the token block of themes/github-like.css, so the two never drift."""
-    source = _CSS["themes/github-like.css"]
-    block = re.search(r'body\[data-ui-theme="github-like"\]\{([^}]*)\}', source).group(1)
-    tokens = ";".join(line.strip().rstrip(";") for line in block.strip().splitlines() if line.strip())
+    github-like palette (``auto_theme_tokens()["light"]``, the token block of themes/github-like.css, so the two never drift)."""
+    tokens = ";".join(f"{name}:{value}" for name, value in auto_theme_tokens()["light"].items())
     return ('/* auto: dark, or the github-like palette when the browser prefers light. */\n'
             'body[data-ui-theme="auto"]{color-scheme:dark light}'
             f'@media(prefers-color-scheme:light){{body[data-ui-theme="auto"]{{{tokens}}}}}\n')
