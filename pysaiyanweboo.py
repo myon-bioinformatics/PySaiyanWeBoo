@@ -12901,8 +12901,8 @@ def _chrome_artifact_spell(spec: dict[str, Any], mode: str, *, root: bool = Fals
 def _chrome_face_parts_html(chrome_id: str) -> str:
     """⚙️'s 🫧 row: the round face's parts (``gaze_avatar_parts``) on the shared 🎨 picker; ``bindChrome`` paints and keeps them."""
     return (f'<div class="ui-world-lang" data-chrome-face data-parts="{escape(object_part_colors_parts_json(gaze_avatar_parts()), quote=True)}">'
-            f'<span>{_CHROME_WORDS["face"][0]}</span>' +
-            object_part_color_controls_html(scope=f"{chrome_id}-face", parts=gaze_avatar_parts(), object_label="🫧", label=_CHROME_WORDS["face"][0],
+            '<span aria-hidden="true">🫧</span>' +
+            object_part_color_controls_html(scope=f"{chrome_id}-face", parts=gaze_avatar_parts(), object_label="🫧", label=_CHROME_WORDS["face"][0], compact=True,
                                             part_select_label=_CHROME_WORDS["part"][0],
                                             reset_part_label="🧽 " + _CHROME_WORDS["part-reset"][0],
                                             reset_all_label="🧽 " + _CHROME_WORDS["parts-reset"][0]) +   # the picker's own defaults, as 🌐 knows them
@@ -24454,10 +24454,12 @@ def object_part_color_controls_html(
     control_class: str = "ctrl-btn",
     initial_color: str | None = None,
     label: str | None = None,
+    compact: bool = False,
 ) -> str:
     """Shared 🎨 picker row (ids ``{scope}-part``, ``-part-color``, ``-reset-part``, ``-reset-parts``): part select, color input,
     put the part back to its default, put every part back. ``bindObjectPartColors`` (``OBJECT_PART_COLORS_JS``) binds it.
-    ``label`` names the row (by default "{object_label}の{part_select_label}の色"); a chrome passes a catalogue word, so 🌐 says it."""
+    ``label`` names the row (by default "{object_label}の{part_select_label}の色"); a chrome passes a catalogue word, so 🌐 says it.
+    ``compact`` shows icons only (🧽 one part, 🧽🧽 every part; the words stay their names and tooltips), for a narrow menu."""
     sc = _validate_part_scope(scope)
     normalized = normalize_object_parts(parts)
     first = initial_color if initial_color is not None else normalized[0]["default"]
@@ -24466,11 +24468,15 @@ def object_part_color_controls_html(
     e = lambda text: escape(text, quote=True)
     options = "".join(f'<option value="{e(p["id"])}">{e(p["label"])}</option>' for p in normalized)
     named = label if label is not None else f"{object_label}の{part_select_label}の色"
+    def reset(kind, said, icon):
+        shown = f'aria-label="{e(said)}" title="{e(said)}">{icon}' if compact else f'>{e(said)}'
+        return f'<button type="button" id="{sc}-{kind}" class="{e(control_class)}" {shown}</button>'
+    words = "" if compact else e(part_select_label)
     return (f'<div class="object-part-colors" role="group" aria-label="{e(named)}" data-object-part-scope="{sc}">'
-            f'<label>{e(part_select_label)}<select id="{sc}-part" aria-label="{e(part_select_label)}">{options}</select></label>'
+            f'<label>{words}<select id="{sc}-part" aria-label="{e(part_select_label)}">{options}</select></label>'
             f'<label>🎨<input type="color" id="{sc}-part-color" value="{first}" aria-label="{e(part_select_label + "の色")}"></label>'
-            f'<button type="button" id="{sc}-reset-part" class="{e(control_class)}">{e(reset_part_label)}</button>'
-            f'<button type="button" id="{sc}-reset-parts" class="{e(control_class)}">{e(reset_all_label)}</button></div>')
+            + reset("reset-part", reset_part_label.removeprefix("🧽 ") if compact else reset_part_label, "🧽")
+            + reset("reset-parts", reset_all_label.removeprefix("🧽 ") if compact else reset_all_label, "🧽🧽") + '</div>')
 
 
 # Browser helper ``bindObjectPartColors(scope, parts, options)``: bind the picker row of ``scope`` to its parts.

@@ -157,6 +157,11 @@ class GazeFacePartsTests(unittest.TestCase):
         self.assertIn(f"var(--ui-gaze-head,{head['default']})", css)
         self.assertIn(f"var(--ui-gaze-eyes,{eyes['default']})", css)
         self.assertIn("function bindObjectPartColors", ui._JS["chrome.js"])
+        row = html[html.index('<div class="ui-world-lang" data-chrome-face'):]
+        row = row[:row.index("</div></div>")]
+        self.assertIn('aria-label="既定に戻す" title="既定に戻す">🧽</button>', row)        # compact: icons, the words are names
+        self.assertIn('aria-label="すべて既定に" title="すべて既定に">🧽🧽</button>', row)
+        self.assertNotIn(">部位<", row)
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
