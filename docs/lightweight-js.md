@@ -197,10 +197,10 @@ ordered or awaited calls, pass MAKIMONO's `entry_module()` source to PSWB's
 
 ## PowerPoint decks of studio scenes
 
-One part is set apart as the ability to build a studio: `slide_deck_pptx` (and the same writer in `js/slide-deck.js`)
-writes a deck of image-studio scenes as slides into a package shell the consumer supplies, and `zip_stored` packs it.
-That writer is the only place the library assembles Office XML; it patches nothing PptxGenJS wrote, and the shell
-(content types, master, layout, theme) stays the consumer's (Ironmate generates its own with PptxGenJS).
+One part is set apart as the ability to build a studio: `slide_deck_pptx` writes a deck of image-studio scenes as
+slides into a package shell the consumer supplies (through Ironmate's `page_ooxml.deck_pptx`, vendored in `pswlib/`),
+and `zip_stored` packs it. That writer is the only place the library assembles Office XML; the shell (content types,
+master, layout, theme) stays the consumer's (Ironmate generates its own with PptxGenJS).
 
 For an existing **trusted static export**, Python can reuse presentation in one
 call instead of cloning the theme: `adopt_document(page,

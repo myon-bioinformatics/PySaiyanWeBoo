@@ -150,15 +150,10 @@ def test_shared_js_rounding():
 # ═══ 🖼️ office xml ═══════════════════════════════════════════════════════════════════════════════════
 
 def test_python_source_does_not_assemble_office_xml():
-    """No Office XML in pysaiyanweboo.py: 🐍 the studio's deck goes through Ironmate's ``page_ooxml.deck_pptx`` (vendored in pswlib/),
-    and one part is set apart, 🏭 the page's copy of that writer in js/slide-deck.js, which must write the same bytes."""
+    """No Office XML in pysaiyanweboo.py: 🐍 the studio's deck goes through Ironmate's ``page_ooxml.deck_pptx`` (vendored in pswlib/)."""
     source = (ROOT / "pysaiyanweboo.py").read_text(encoding="utf-8")
-    start = source.index('\n_JS["slide-deck.js"] = ')
-    stop = source.index('"""\n', source.index('r"""', start))
-    studio, source = source[start:stop], source[:start] + source[stop:]
     for marker in ("p:spTree", "a:xfrm", "[Content_Types]", "ppt/slides"):
         assert marker not in source
-        assert marker in studio                                        # the page's writer is where it says it is
     assert "page_ooxml.deck_pptx(" in source
 
 
