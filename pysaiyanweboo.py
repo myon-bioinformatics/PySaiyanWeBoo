@@ -24490,7 +24490,7 @@ OBJECT_PART_COLORS_JS = r"""function bindObjectPartColors(scope, parts, {root = 
   const $ = suffix => root.querySelector(`[id="${scope}-${suffix}"]`);
   const partSel = $('part'), partColor = $('part-color');
   const partById = id => parts.find(p => p.id === id);
-  const changed = {};
+  const changed = Object.create(null);
   const draw = paint || ((spec, hex) => {
     for (const id of spec.targets) document.getElementById(id)?.setAttribute(spec.paint, hex || spec.default);
   });
@@ -24505,7 +24505,7 @@ OBJECT_PART_COLORS_JS = r"""function bindObjectPartColors(scope, parts, {root = 
   };
   const tell = () => { sync(); onChange?.({...changed}); };
   const set = (id, hex) => { const spec = partById(id); if (spec) { put(spec, hex); tell(); } };
-  const load = colors => { for (const spec of parts) put(spec, colors?.[spec.id]); sync(); };
+  const load = colors => { for (const spec of parts) put(spec, colors != null && Object.hasOwn(colors, spec.id) ? colors[spec.id] : null); sync(); };
   load(saved);
   partSel.addEventListener('change', sync);
   partColor.addEventListener('input', () => set(partSel.value, partColor.value));
