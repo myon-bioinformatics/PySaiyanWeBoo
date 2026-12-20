@@ -61,7 +61,8 @@ def test_pixel_editor_resets_the_selected_slot():
         pytest.skip("Node is needed to exercise the pixel editor JS")
     scenario = r'''
     const elements = new Map();
-    const option = function (_, value) { this.value = String(value); };
+    let optionCount = 0;
+    const option = function (_, value) { optionCount++; this.value = String(value); };
     const $ = id => {
       if (!elements.has(id)) elements.set(id, {
         value: "", events: {},
@@ -99,12 +100,57 @@ def test_pixel_editor_resets_the_selected_slot():
     for (const [id, value] of Object.entries({
       "region-x1": 1, "region-y1": 1, "region-x2": 2, "region-y2": 2
     })) $("#"+id).value = String(value);
+    const beforeOptions = optionCount;
     await $("#region-recolor").events.click();
+    const regionalOptions = optionCount - beforeOptions;
     const regional = editor.grid;
     $("#region-from").value = "3"; // absent from the chosen area
     await $("#region-recolor").events.click();
     await $("#undo-grid").events.click();
-    return {painted, selected, colors, original, suggested, afterSuggestion, regional, undone: editor.grid};
+    const undone = editor.grid;
+
+    const other = {schema: original.schema, width: 1, height: 1,
+      colors: ["#00000000", "#abcdef80"], pixels: [[1]]};
+    const open = text => $("#grid-file").events.change({target: {files: [{size: 900, text}]}});
+    const deferred = () => {
+      let resolve, reject;
+      const pending = open(() => new Promise((ok, fail) => { resolve = ok; reject = fail; }));
+      return {pending, resolve, reject};
+    };
+    $("#ink").value = "1";
+    $("#ink-color").value = "#788899";
+    $("#ink-color").events.input();
+    const editedOriginal = editor.grid;
+    await open(async () => JSON.stringify(other));
+    await $("#undo-grid").events.click();
+    const restored = editor.grid;
+    await $("#reset-all-colors").events.click();
+    const restoredReset = editor.grid;
+
+    const stale = deferred();
+    $("#ink").value = "1";
+    $("#ink-color").value = "#ffccdd";
+    $("#ink-color").events.input();
+    const editedDuringImport = editor.grid;
+    stale.resolve(JSON.stringify(other));
+    await stale.pending;
+    const afterStale = editor.grid;
+    const superseded = deferred(), current = deferred();
+    current.resolve(JSON.stringify(other));
+    await current.pending;
+    superseded.reject(Error("a superseded read must not report an error"));
+    await superseded.pending;
+    const latest = editor.grid;
+
+    await $("#undo-grid").events.click();
+    await $("#undo-grid").events.click(); // existing one-step toggle also returns to the imported image
+    $("#ink").value = "1";
+    $("#ink-color").value = "#334455";
+    $("#ink-color").events.input();
+    await $("#reset-ink-color").events.click();
+    const latestReset = editor.grid;
+    return {painted, selected, colors, original, suggested, afterSuggestion, regional, undone, regionalOptions,
+            editedOriginal, restored, restoredReset, editedDuringImport, afterStale, other, latest, latestReset};
     '''
     source = ui.js_source("pixel-editor.js").replace("export function bindPixelEditor", "function bindPixelEditor")
     process = subprocess.run(
@@ -123,6 +169,12 @@ def test_pixel_editor_resets_the_selected_slot():
     assert result["regional"]["pixels"] == [[2, 2, 1], [2, 2, 3]]
     assert result["regional"]["colors"] == result["original"]["colors"]
     assert result["undone"] == result["original"]
+    assert result["regionalOptions"] == 0  # unchanged palette: don't rebuild the three selects
+    assert result["restored"] == result["editedOriginal"]
+    assert result["restoredReset"] == {**result["original"], "resampling": "edited"}
+    assert result["afterStale"] == result["editedDuringImport"]
+    assert result["latest"] == result["other"]
+    assert result["latestReset"] == {**result["other"], "resampling": "edited"}
 
 
 def test_studio_layer_reset_is_local_and_preserves_no_fill():
