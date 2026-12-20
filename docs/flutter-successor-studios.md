@@ -28,7 +28,7 @@ The generator rejects modified tracked files of the directories it reads and per
 
 | Source | Successor | Remaining / deliberate difference |
 |---|---|---|
-| `features/photo_studio`, `shared/clipboard/base64_image_bridge.dart` | `photo_html`, `PhotoStudio` | Native camera, clipboard, HEIC, real-device share/export remain platform-specific |
+| `features/photo_studio`, `shared/clipboard/base64_image_bridge.dart` | — (PSWB photo studio retired 2026-12-20); `shelf_html` for the clipboard | No consumer; image editing is Ironmate's image studio |
 | `features/composition_generator`, `data/composer.dart` | `studio_html`, `progression_notes`; SSIS `signal.note_plan`, QueRyu `arrange_text` | Same music rules; versioned seeded generator intentionally differs from Dart Random |
 | `features/now_timeline` | Board zone clocks; `timeline_events`, `timeline_wall_to_utc`, `timeline_document` | Dated events added; stored SharedPreferences entries, recurrence, notifications and actual booking not migrated |
 | `features/counter_playground` | `counter_garden`, `play_document` | +/-1/5/10, clamp +/-100, 8-value history; new seeded garden/reward model; native hold-repeat not copied |
@@ -67,8 +67,7 @@ initial state. +/- steps are logged; saturating steps are no-ops. Undo removes t
 last logged step; Reset empties the counter action list. Neither resets the quiz.
 
 Every accepted counter change plants a reproducible glyph on an 8x8 board. Every
-8 unique cells unlocks a reusable emoji stamp; links arm that stamp in Photo
-studio. Repeated placement in an existing cell does not increase coverage. The
+8 unique cells unlocks a reusable emoji stamp. Repeated placement in an existing cell does not increase coverage. The
 64-bit occupancy mask is a fixed-width **hex string**, avoiding JSON integer
 precision loss. Export generated test input gives both replay and the resulting
 mask/cells/history, usable as seeded test specimens. It is not cryptographic
@@ -171,7 +170,7 @@ replay rejection, reward/no-op boundaries, quest decks, progression, playback co
 stop-during-load race, UTC ordering, ambiguous and missing wall times.
 
 `tests/integration/flutter_browser.py`: 320/390/1280px garden, rewards, export,
-undo/replay, score stability, reward-to-photo handoff, local appointment input,
+undo/replay, score stability, local appointment input,
 UTC ordering, repeated-hour choice, optional audio request timing, current
 progression-to-notes, real waveform generation, Stop, no external HTTP requests.
 
@@ -185,11 +184,6 @@ PulseAudio null sink (no speakers) before the real-signal tests, with an explici
 infrastructure, not a runtime dependency of the static site; autoplay blocking
 is not disabled. A bare AudioContext stayed suspended in the no-device probe,
 so that condition is distinguished from a Tone.js failure.
-
-A sporadic existing WebKit ResizeObserver loop during EXIF imports was also
-observed. Photo studio now observes a zero-height width probe rather than the
-canvas parent whose height changes during imports; existing orientation/resize
-acceptance tests cover this behavior without filtering browser errors.
 
 The lexical shape repair changes only data-processing group counts at the pinned source:
 `service.dart` 2 → 1 and `view.dart` 23 → 22. Whitespace and comment placement no longer create extra groups.

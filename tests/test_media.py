@@ -4,7 +4,6 @@ import base64
 import hashlib
 import io
 import json
-import os
 import struct
 import subprocess
 import sys
@@ -20,7 +19,7 @@ import pysaiyanweboo
 import pysaiyanweboo as ui
 from pswlib.browser import mount_html
 from pysaiyanweboo import classic_script, render_document
-from support import node26, node_js, pswb_cli
+from support import node26, node_js
 from tools.check_visual_regression import compare, rgb_png
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -960,12 +959,10 @@ def test_image_digest_uses_shared_codecs_and_btk_sampling():
     pixels = bytes((255, 0, 0, 0, 0, 0, 255, 255)) * 2
     source = (2, 2, pixels)
     expected = cache.png_encode(*source)
-    photo = cache.png_encode(*source, compression=-1)
     with patch.object(cache, "png_encode", wraps=cache.png_encode) as encode:
         png = ui.studio_png_encode(*source)
         assert png == expected
-        assert ui.photo_png(*source) == photo
-        assert encode.call_count == 2
+        encode.assert_called_once_with(*source)
     with patch.object(cache, "png_decode", wraps=cache.png_decode) as decode:
         assert ui.studio_png_decode(png) == source
         decode.assert_called_once_with(png, max_pixels=4_194_304)

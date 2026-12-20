@@ -24,7 +24,7 @@ REPOSITORY = 'myon-bioinformatics/flutter_navigation_basic'
 
 # feature directory (lib/features/NAME) -> status, target, remaining. A path rule below wins over a feature rule.
 TARGETS = {
-    'photo_studio': ('partial', 'PhotoStudio, photo_html', 'Native camera, clipboard, share and HEIC stay platform-specific'),
+    'photo_studio': ('not_absorbed', None, 'The PSWB photo studio was retired (no consumer); image editing is Ironmate\'s image studio'),
     'composition_generator': ('partial', 'studio_html, progression_notes', 'Audio planning is owned by Ironmate; the seeded generator differs from Dart Random on purpose'),
     'now_timeline': ('partial', 'timeline_events, timeline_wall_to_utc, the portfolio world_document', 'Recurrence, stored entries, notifications and booking are not migrated'),
     'counter_playground': ('successor', 'counter_garden, play_document', 'New reward model; native hold-repeat timing is not copied'),
@@ -64,7 +64,7 @@ PATH_RULES = (
     ('lib/shared/http/curl_runtime_transport', 'not_absorbed', None, 'Sends real HTTP requests; PSWB tools send nothing'),
     ('lib/shared/http/', 'partial', 'parse_curl, mask_curl, the portfolio stub_document', "The editor's subset of curl; nothing is executed"),
     ('lib/screens/clipboard_shelf_screen.dart', 'partial', 'shelf_html', 'Native clipboard platform behaviour is not equivalent'),
-    ('lib/shared/clipboard/', 'partial', 'photo_html, shelf_html', 'Native clipboard platform behaviour is not equivalent'),
+    ('lib/shared/clipboard/', 'partial', 'shelf_html', 'Native clipboard platform behaviour is not equivalent'),
     ('lib/shared/widgets/clipboard_', 'partial', 'shelf_html', 'Native clipboard platform behaviour is not equivalent'),
     ('lib/shared/widgets/session_text_clipboard.dart', 'partial', 'shelf_html', 'Native clipboard platform behaviour is not equivalent'),
     ('lib/shared/widgets/chord_theory_card.dart', 'partial', 'progression_notes, studio_html', ''),

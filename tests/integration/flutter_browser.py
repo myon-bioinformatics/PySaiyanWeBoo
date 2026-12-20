@@ -53,7 +53,6 @@ class SuccessorBrowser(unittest.TestCase):
                 self.assertEqual(json.loads(replay)['actions'],expected['actions'])
                 page.locator('[data-generated-export]').click()
                 self.assertEqual(json.loads(page.locator('[data-generated]').inner_text())['specimen']['mask'],expected['mask'])
-                reward_url=page.locator('[data-reward-links] a').first.get_attribute('href')
                 before=page.locator('[data-garden]').inner_text()
                 page.locator('[data-undo]').click();expect(page.locator('[data-value]')).to_contain_text('Count: 19')
                 page.locator('[data-import]').click();self.assertEqual(page.locator('[data-garden]').inner_text(),before)
@@ -82,14 +81,6 @@ class SuccessorBrowser(unittest.TestCase):
                 self.assertEqual(page.evaluate('localStorage.length+sessionStorage.length'),0)
                 self.assertEqual(external,[]);self.assertEqual(errors,[])
                 page.reload();expect(page.locator('[data-value]')).to_contain_text('Count: 0')
-                page.goto(self.origin+'/examples/'+reward_url.removeprefix('./'))
-                expect(page.locator('[data-ui-photo]')).to_have_attribute('data-armed','⭐')
-                for index,glyph in enumerate(('👩\u200d💻','👨\u200d👩\u200d👧\u200d👦','🇯🇵','1️⃣')):
-                    page.locator('[data-custom]').fill(glyph)
-                    page.locator('[data-arm]').click()
-                    expect(page.locator('[data-ui-photo]')).to_have_attribute('data-armed',glyph)
-                    page.locator('[data-stage]').click(position={'x':40+index*45,'y':80})
-                    self.assertEqual(page.locator('[data-ui-photo]').evaluate('b=>b.photo.studio.state.stamps.at(-1).emoji'),glyph)
                 page.close()
 
     def test_timeline_local_entry_sorted_utc_and_dst_validation(self):

@@ -69,8 +69,8 @@ from support import PYLAB_LAB, PYLAB_RENDERER, PYLAB_RENDERER_OPTIONS, PYLAB_RUN
 # Invoked explicitly by the browser CI job; missing Playwright/browser is an error.
 # The ordinary dependency-light unit suite does not discover this module.
 
-def photo_engine(playwright):
-    """The browser the photo studio tests run in: ``PSWB_BROWSER`` = chromium (default), firefox or webkit. CI runs each engine; a laptop usually has only Chromium.
+def browser_engine(playwright):
+    """The browser the page tests run in: ``PSWB_BROWSER`` = chromium (default), firefox or webkit. CI runs each engine; a laptop usually has only Chromium.
     ⚡ ``.launch()`` keeps one browser per engine for the run (Firefox and WebKit take seconds to start; ~130 tests started their own). Each test still gets new contexts,
     and its ``close()`` closes only those."""
     return _KeptEngine(getattr(playwright, os.environ.get('PSWB_BROWSER', 'chromium')))
@@ -113,16 +113,6 @@ class _KeptBrowser:
 
     def __getattr__(self, name):
         return getattr(self._browser, name)
-
-
-def photo_device(playwright):
-    """Context options of a Playwright device named by ``PSWB_DEVICE`` (for example Pixel 7 or iPhone 13), else a desktop window. Emulation, not a device."""
-    name = os.environ.get('PSWB_DEVICE')
-    if not name:
-        return {'viewport': {'width': 800, 'height': 900}}
-    options = dict(playwright.devices[name])
-    options.pop('default_browser_type', None)
-    return options
 
 
 def answer_sheets(page, accept=True):
@@ -1983,7 +1973,7 @@ class FileCapacityBrowserTests(unittest.TestCase):
                                   features=["-"], hosted_modules=hosted)
             with serve_static(root) as origin:
                 with sync_playwright() as playwright:
-                    browser = photo_engine(playwright).launch()
+                    browser = browser_engine(playwright).launch()
                     try:
                         for theme in ("modern", "github-like"):
                             for width in (320, 1280):
@@ -8662,546 +8652,6 @@ class CoordinatesBrowserTests(unittest.TestCase):
                     browser.close()
 
 
-class PhotoBrowserTests(unittest.TestCase):
-    """The photo studio in Chromium: every rule in the page equals Python's (and so the Dart tests' and Pillow's), and the page works and keeps nothing."""
-
-    @staticmethod
-    def corpus():
-        import io
-        import random
-        sys.path.insert(0, str(ROOT / 'tests'))
-        from PIL import Image
-        from test_pages import PHOTO_FIXTURE, photo_file
-        rng = random.Random(8)
-        blobs = []
-        for case in PHOTO_FIXTURE['cases']:
-            data = photo_file(case['id']) if case['data'] else b''
-            blobs.append(data)
-            blobs += [data[:n] for n in range(0, len(data), max(1, len(data) // 25))]
-            for _ in range(25):
-                mutated = bytearray(data)
-                for _ in range(rng.randint(1, 4)):
-                    if mutated:
-                        mutated[rng.randrange(len(mutated))] = rng.randrange(256)
-                blobs.append(bytes(mutated))
-        for marker in range(0xC0, 0xD0):                                                    # every start-of-frame marker, in a JPEG header only
-            sof = bytes([0xFF, marker, 0, 17, 8, 1, 224, 2, 128, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1])
-            blobs.append(b'\xff\xd8\xff\xe0\x00\x04\x00\x00' + sof + b'\xff\xd9')
-        for width, height in [(1, 1), (3, 2), (255, 256), (257, 255), (16383, 1), (1, 16383)] + [(rng.randint(1, 200), rng.randint(1, 200)) for _ in range(12)]:
-            rgb = Image.new('RGB', (width, height), (9, 99, 199))
-            rgba = rgb.convert('RGBA')
-            for image, fmt, options in ((rgb, 'PNG', {}), (rgba, 'PNG', {}), (rgb.convert('P'), 'GIF', {}), (rgb, 'JPEG', {'quality': 60}), (rgb, 'JPEG', {'progressive': True}),
-                                        (rgb, 'WEBP', {'quality': 50}), (rgb, 'WEBP', {'lossless': True}), (rgba, 'WEBP', {'quality': 50}), (rgba, 'WEBP', {'lossless': True})):
-                if fmt == 'WEBP' and max(width, height) > 16383:
-                    continue
-                buffer = io.BytesIO()
-                image.save(buffer, fmt, **options)
-                blobs.append(buffer.getvalue())
-        return blobs
-
-    def serve_page(self):
-        from pysaiyanweboo import component_document
-        return serve_pages({'photo.html': component_document("photo")})
-
-    def test_every_rule_in_the_page_equals_pythons(self):
-        import json
-        import random
-        import pysaiyanweboo as w
-        sys.path.insert(0, str(ROOT / 'tests'))
-        from test_pages import PHOTO_FIXTURE, photo_file
-        with self.serve_page() as origin:
-            with sync_playwright() as playwright:
-                browser = photo_engine(playwright).launch()
-                try:
-                    page = browser.new_page()
-                    errors = []
-                    page.on('pageerror', lambda error: errors.append(str(error)))
-                    page.goto(origin + '/photo.html')
-                    blobs = self.corpus()
-                    lists = [list(b) for b in blobs]
-                    self.assertGreater(len(lists), 1500)
-                    got = page.evaluate('lists => lists.map(a => { const b = Uint8Array.from(a); return [pswbPhoto.sniff(b), pswbPhoto.headerSize(b), Array.from(pswbPhoto.neutralizeOrientation(b)), pswbPhoto.pngComplete(b)] })', lists)
-                    for blob, (sniffed, header, neutral, complete) in zip(blobs, got):
-                        self.assertEqual(sniffed, w.photo_sniff(blob))
-                        self.assertEqual(complete, w.photo_png_complete(blob))
-                        self.assertEqual(header, (list(w.photo_header_size(blob)) if w.photo_header_size(blob) else None))
-                        self.assertEqual(bytes(neutral), w.photo_neutralize_orientation(blob))
-                    # The decision: the same bytes, the same engine answer (none, a size, an oversize), the same declared type.
-                    declared = [None, '', 'image/png', 'image/jpeg', 'image/avif', 'application/octet-stream', 'text/plain', 'image/x-icon']
-                    answers = [None, [64, 32], [1, 1], [9000, 9000], [0, 5], [40000000, 1], [40000001, 1]]
-                    rng = random.Random(4)
-                    jobs = [[rng.randrange(len(lists)), rng.choice(declared), rng.choice(answers)] for _ in range(1500)]
-                    got = page.evaluate("""([lists, jobs]) => Promise.all(jobs.map(([i, mime, answer]) =>
-                        pswbPhoto.decide(Uint8Array.from(lists[i]), answer === null ? null : async () => answer, mime === null ? undefined : mime)))""", [lists, jobs])
-                    for (index, mime, answer), result in zip(jobs, got):
-                        expected = w.photo_decide(blobs[index], (lambda data, a=answer: tuple(a)) if answer else None, mime)
-                        expected = {**expected, **({"document": list(expected["document"])} if "document" in expected else {})}
-                        self.assertEqual(result, expected, (index, mime, answer))
-                    self.assertEqual(page.evaluate('n => pswbPhoto.decide(new Uint8Array(0), null, undefined)', 0), w.photo_decide(b''))
-                    # Limits, orientation and sizes.
-                    lengths = [-1, 0, 1, 33554431, 33554432, 33554433, 10 ** 9]
-                    self.assertEqual(page.evaluate('v => v.map(n => pswbPhoto.rejectBytes(n))', lengths), [w.photo_reject_bytes(n) for n in lengths])
-                    sizes = [[a, b] for a in (-3, 0, 1, 64, 8000, 10000, 40000000, 40000001) for b in (-1, 0, 1, 5, 5000, 5001, 10000)]
-                    self.assertEqual(page.evaluate('v => v.map(s => pswbPhoto.rejectSize(...s))', sizes), [w.photo_reject_size(*s) for s in sizes])
-                    rng = random.Random(6)
-                    docs = [[a, b] for a in (1, 2, 3, 4, 63, 64, 4095, 4096, 4097, 6144, 24576, 36864) for b in (1, 2, 3, 5, 64, 6144)] + [[rng.randint(1, 12000), rng.randint(1, 12000)] for _ in range(1500)]
-                    self.assertEqual(page.evaluate('v => v.map(s => pswbPhoto.documentSize(...s))', docs), [list(w.photo_document_size(*s)) for s in docs])
-                    cases = [[o, a, b] for o in range(0, 10) for a, b in ((64, 32), (5, 3), (1, 1), (7, 2))]
-                    self.assertEqual(page.evaluate('v => v.map(([o, a, b]) => [pswbPhoto.orientationMatrix(o, a, b), pswbPhoto.orientedSize(a, b, o)])', cases),
-                                     [[list(w.photo_orientation_matrix(o, a, b)), list(w.photo_oriented_size(a, b, o))] for o, a, b in cases])
-                    self.assertEqual(page.evaluate('v => v.map(o => pswbPhoto.orientationOp(o))', list(range(-1, 11))), [w.photo_orientation_op(o) for o in range(-1, 11)])
-                    for rejection in ('empty', 'tooLargeBytes', 'tooManyPixels', 'undecodable', 'heicConversionFailed'):
-                        self.assertEqual(page.evaluate('r => pswbPhoto.failure(r)', rejection), w.photo_failure(rejection))
-                    # Rectangles and shapes: the same arithmetic in the same order, so exactly the same numbers.
-                    rng = random.Random(12)
-                    unit = lambda: rng.choice([0, 1, 0.04, 0.5, 0.2, 0.8, rng.random(), rng.uniform(-0.5, 1.5), rng.uniform(0, 1)])
-                    rects = [{'left': unit(), 'top': unit(), 'right': unit(), 'bottom': unit()} for _ in range(600)]
-                    moves = [[unit() - 0.5, unit() - 0.5] for _ in rects]
-                    handles = [rng.choice(w.PHOTO_HANDLES) for _ in rects]
-                    shapes = [rng.choice(w.PHOTO_SHAPES) for _ in rects]
-                    slops = [rng.choice([0, 0, 0.01, 0.0133, 0.05]) for _ in rects]
-                    points = [[unit(), unit()] for _ in rects]
-                    got = page.evaluate("""([rects, moves, handles, shapes, slops, points]) => rects.map((r, i) => ({
-                        sanitized: pswbPhoto.rectSanitized(r), moved: pswbPhoto.rectTranslated(r, ...moves[i]), resized: pswbPhoto.rectResized(r, handles[i], ...moves[i]),
-                        diagonal: pswbPhoto.rectFromDiagonal(r.left, r.top, r.right, r.bottom), text: pswbPhoto.rectText(r), csv: pswbPhoto.rectCsv(r),
-                        edges: pswbPhoto.rectEdgeMidpoints(r), circle: pswbPhoto.circle(r), triangle: pswbPhoto.triangle(r), trimids: pswbPhoto.triangleMidpoints(r),
-                        contains: pswbPhoto.shapeContains(r, shapes[i], ...points[i], slops[i]), describe: pswbPhoto.describe(r, shapes[i]),
-                        cross: pswbPhoto.segmentIntersection(r.left, r.top, r.right, r.bottom, r.left, r.bottom, r.right, r.top)}))""", [rects, moves, handles, shapes, slops, points])
-                    for i, r in enumerate(rects):
-                        expected = {'sanitized': w.photo_rect_sanitized(r), 'moved': w.photo_rect_translated(r, *moves[i]), 'resized': w.photo_rect_resized(r, handles[i], *moves[i]),
-                                    'diagonal': w.photo_rect_from_diagonal(r['left'], r['top'], r['right'], r['bottom']), 'text': w.photo_rect_text(r), 'csv': w.photo_rect_csv(r),
-                                    'edges': w.photo_rect_edge_midpoints(r), 'circle': w.photo_circle(r), 'triangle': w.photo_triangle(r), 'trimids': w.photo_triangle_midpoints(r),
-                                    'contains': w.photo_shape_contains(r, shapes[i], *points[i], slops[i]), 'describe': w.photo_describe(r, shapes[i]),
-                                    'cross': w.photo_segment_intersection(r['left'], r['top'], r['right'], r['bottom'], r['left'], r['bottom'], r['right'], r['top'])}
-                        self.assertEqual(got[i], expected, (i, r, handles[i], shapes[i]))
-                    # Hit targets, with the canvas sizes the page really has, and the export arithmetic.
-                    jobs = []
-                    for _ in range(800):
-                        width, height = rng.choice([(400, 300), (760, 280), (320, 240), (1000.5, 333.25), (0, 10)])
-                        frames = [{'id': f'f{k}', 'rect': {'left': unit(), 'top': unit(), 'right': unit(), 'bottom': unit()}, 'shape': rng.choice(w.PHOTO_SHAPES)} for k in range(rng.randint(0, 3))]
-                        stamps = [{'id': f's{k}', 'x': unit(), 'y': unit(), 'scale': rng.choice([0.4, 1, 3, rng.uniform(0.4, 3)])} for k in range(rng.randint(0, 3))]
-                        jobs.append([width, height, frames, stamps, rng.uniform(-20, width + 20), rng.uniform(-20, height + 20)])
-                    got = page.evaluate("""jobs => jobs.map(([w, h, frames, stamps, x, y]) => [pswbPhoto.hitFrame(frames, w, h, x, y), pswbPhoto.hitStamp(stamps, w, h, x, y),
-                        frames.map(f => pswbPhoto.hitHandle(f.rect, w, h, x, y))])""", jobs)
-                    for (width, height, frames, stamps, x, y), result in zip(jobs, got):
-                        self.assertEqual(result, [w.photo_hit_frame(frames, width, height, x, y), w.photo_hit_stamp(stamps, width, height, x, y),
-                                                  [w.photo_hit_handle(f['rect'], width, height, x, y) for f in frames]], (width, height, x, y))
-                    sizes = [[rng.uniform(0.1, 5000), rng.uniform(0.1, 5000)] for _ in range(300)] + [[760, 280], [400.25, 300.2], [0.1, 0.1], [3000, 100], [1, 1]]
-                    self.assertEqual(page.evaluate('v => v.map(([a, b]) => [pswbPhoto.exportSize(a, b), pswbPhoto.exportSize(a, b, 1.5), pswbPhoto.stampPx(a, b, 2.5), pswbPhoto.containRect(a, b, 300, 200), pswbPhoto.containRect(b, a, 300, 200)])', sizes),
-                                     [[list(w.photo_export_size(a, b)), list(w.photo_export_size(a, b, 1.5)), w.photo_stamp_px(a, b, 2.5), list(w.photo_contain_rect(a, b, 300, 200)), list(w.photo_contain_rect(b, a, 300, 200))] for a, b in sizes])
-                    self.assertEqual(errors, [])
-                finally:
-                    browser.close()
-
-    def test_the_editing_state_machine_equals_pythons_step_by_step(self):
-        import random
-        import pysaiyanweboo as w
-        with self.serve_page() as origin:
-            with sync_playwright() as playwright:
-                browser = photo_engine(playwright).launch()
-                try:
-                    page = browser.new_page()
-                    errors = []
-                    page.on('pageerror', lambda error: errors.append(str(error)))
-                    page.goto(origin + '/photo.html')
-                    rng = random.Random(33)
-                    names = {'pointerDown': 'pointer_down', 'pointerMove': 'pointer_move', 'pointerUp': 'pointer_up', 'pointerCancel': 'pointer_cancel', 'setShape': 'set_shape', 'armStamp': 'arm_stamp',
-                             'setColor': 'set_color', 'undo': 'undo', 'redo': 'redo', 'nudge': 'nudge', 'deleteSelectedFrame': 'delete_selected_frame', 'resetSelectedFrame': 'reset_selected_frame',
-                             'setStampScale': 'set_stamp_scale', 'setImage': 'set_image'}
-                    scripts = []
-                    edge = [[400, 400, [['armStamp', ['🔥']], ['pointerDown', [1, 100, 100]], ['pointerMove', [1, 120, 100]], ['pointerMove', [1, 127.9, 100]], ['pointerMove', [1, 128, 100]],
-                                        ['pointerMove', [1, 155.9, 100]], ['pointerMove', [1, 156, 100]], ['pointerUp', [1]]]],
-                            [400, 400, [['armStamp', ['⭐']], ['pointerDown', [1, 100, 100]], ['pointerMove', [1, 103.9, 100]], ['pointerUp', [1]], ['pointerDown', [1, 200, 200]], ['pointerMove', [1, 204, 200]],
-                                        ['pointerCancel', [1]], ['undo', []], ['undo', []], ['redo', []]]],
-                            [400, 300, [['setShape', ['rectangle']], ['pointerDown', [1, 40, 30]], ['pointerMove', [1, 160, 120]], ['pointerUp', [1]], ['setShape', [None]],
-                                        ['pointerDown', [1, 40, 30]], ['pointerMove', [1, 41, 30]], ['pointerMove', [1, 60, 50]], ['pointerUp', [1]], ['pointerDown', [2, 58, 46]], ['pointerMove', [2, 100, 100]],
-                                        ['pointerUp', [2]], ['nudge', [0.5, 0.5]], ['resetSelectedFrame', []], ['undo', []], ['undo', []], ['undo', []], ['redo', []]]]]
-                    scripts.extend(edge)
-                    for _ in range(120):
-                        width, height = rng.choice([(400, 300), (760, 280), (320, 240), (500.5, 333.25)])
-                        ops = []
-                        for _ in range(90):
-                            kind = rng.choice(['pointerDown', 'pointerMove', 'pointerMove', 'pointerMove', 'pointerUp', 'pointerCancel', 'setShape', 'armStamp', 'setColor', 'undo', 'redo', 'nudge',
-                                               'deleteSelectedFrame', 'resetSelectedFrame', 'setStampScale', 'setImage'])
-                            pointer = rng.choice([1, 2])
-                            x, y = rng.uniform(-20, width + 20), rng.uniform(-20, height + 20)
-                            args = {'pointerDown': [pointer, x, y], 'pointerMove': [pointer, x, y], 'pointerUp': [pointer], 'pointerCancel': [pointer],
-                                    'setShape': [rng.choice([None, None, 'rectangle', 'circle', 'triangle', 'star'])], 'armStamp': [rng.choice(['⭐', '🔥', ' ', '', '⭐'])],
-                                    'setColor': [rng.choice([c for _, c in w.PHOTO_COLORS])], 'undo': [], 'redo': [], 'nudge': [rng.uniform(-0.2, 0.2), rng.uniform(-0.2, 0.2)],
-                                    'deleteSelectedFrame': [], 'resetSelectedFrame': [], 'setStampScale': [rng.uniform(-1, 5)], 'setImage': [rng.choice([None, 1, 2, 3])]}[kind]
-                            if kind == 'pointerMove' and ops and ops[-1][0] in ('pointerDown', 'pointerMove') and rng.random() < 0.6:
-                                args = [ops[-1][1][0], ops[-1][1][1] + rng.uniform(-60, 60), ops[-1][1][2] + rng.uniform(-60, 60)] if len(ops[-1][1]) == 3 else args
-                            ops.append([kind, args])
-                        scripts.append([width, height, ops])
-                    got = page.evaluate("""scripts => scripts.map(([w, h, ops]) => { const s = new pswbPhoto.PhotoStudio(w, h), trace = [];
-                        for (const [op, args] of ops) { try { s[op](...args) } catch (e) { trace.push('error'); continue }
-                          trace.push([s.state, s.history.depth, s.history.canUndo, s.history.canRedo, s.pendingEmoji]) } return trace })""", scripts)
-                    steps = 0
-                    for script_number, ((width, height, ops), trace) in enumerate(zip(scripts, got)):
-                        s = w.PhotoStudio(width, height)
-                        for step, ((op, args), seen) in enumerate(zip(ops, trace)):
-                            try:
-                                getattr(s, names[op])(*args)
-                            except ValueError:
-                                self.assertEqual(seen, 'error', (script_number, step, op, args))
-                                continue
-                            self.assertEqual(seen, [s.state, s.history.depth, s.history.can_undo, s.history.can_redo, s.pending_emoji], (script_number, step, op, args))
-                            steps += 1
-                    self.assertGreater(steps, 9000)
-                    self.assertEqual(errors, [])
-                finally:
-                    browser.close()
-
-    def test_evidence_and_the_probe_pictures_equal_pythons(self):
-        import io
-        import pysaiyanweboo as w
-        from PIL import Image
-        probes = w.photo_probes()
-        self.assertEqual([p['id'] for p in probes], ['png', 'jpeg', 'jpeg_exif_orientation_6', 'webp_lossy', 'webp_lossless', 'webp_alpha', 'gif', 'avif', 'heic'])
-        for probe in probes:                                                                # every probe is a real file, and says what it is
-            data = base64.b64decode(probe['data'])
-            kind = w.photo_sniff(data)['kind']
-            self.assertEqual('image/' + kind, probe['mime'])
-            if kind != 'heic':
-                with Image.open(io.BytesIO(data)) as image:
-                    image.load()
-        outcomes = {'png': 'supported', 'heic': 'unsupported_by_runtime'}
-        features = {'pointerEvents': True, 'devicePixelRatio': 2}
-        with self.serve_page() as origin:
-            with sync_playwright() as playwright:
-                browser = photo_engine(playwright).launch()
-                try:
-                    page = browser.new_page()
-                    page.goto(origin + '/photo.html')
-                    for applied in (None, True, False):
-                        got = page.evaluate('([o, f, a]) => pswbPhoto.evidence({userAgent: "UA", outcomes: o, features: f, verifiedAt: "2026-11-03", exifAppliedByEngine: a})', [outcomes, features, applied])
-                        self.assertEqual(got, w.photo_evidence('UA', outcomes, features, '2026-11-03', applied))
-                    self.assertEqual(page.evaluate('() => pswbPhoto.evidence({})'), w.photo_evidence())
-                finally:
-                    browser.close()
-        with self.assertRaises(ValueError):
-            w.photo_evidence(outcomes={'png': 'works'})
-
-
-class PhotoPageBrowserTests(PageCase):
-    """The photo studio page in Chromium: import outcomes, upright pixels, drawing, history, export, and keeping nothing."""
-
-    def setUp(self):
-        sys.path.insert(0, str(ROOT / 'tests'))
-        from test_pages import PHOTO_CASES, photo_file
-        self.cases, self.file = PHOTO_CASES, photo_file
-        from pysaiyanweboo import component_document
-        self.origin = self.enterContext(serve_pages({'photo.html': component_document("photo")}))
-        self.playwright_manager = sync_playwright()
-        self.playwright = self.playwright_manager.__enter__()
-        self.browser = photo_engine(self.playwright).launch()
-        self.engine = self.browser.browser_type.name
-        self.context = self.browser.new_context(accept_downloads=True, **photo_device(self.playwright))
-        self.page = self.context.new_page()
-        self.errors, self.external = [], []
-        self.watch(self.page)
-        self.page.on('console', lambda message: self.errors.append('console: ' + message.text) if message.type == 'error' else None)
-        self.page.goto(self.origin + '/photo.html')
-
-    def mime(self, case_id):
-        return {'png': 'image/png', 'jpeg': 'image/jpeg', 'webp': 'image/webp', 'gif': 'image/gif', 'avif': 'image/avif', 'heic': 'image/heic'}.get(self.cases[case_id]['format'], 'image/png')
-
-    def pick(self, case_id):
-        self.page.set_input_files('#photo-file', files=[{'name': case_id, 'mimeType': self.mime(case_id), 'buffer': self.file(case_id)}])
-        self.page.wait_for_function("() => document.querySelector('[data-ui-photo]').dataset.photoPhase !== 'loading'")
-        return self.page.eval_on_selector('[data-ui-photo]', 'b => [b.dataset.photoPhase, b.dataset.photoOutcome]')
-
-    def stage(self):
-        self.page.locator('[data-stage]').scroll_into_view_if_needed()                        # a pointer outside the viewport reaches nothing
-        return self.page.locator('[data-stage]').bounding_box()
-
-    def drag(self, a, b, steps=6):
-        box = self.stage()
-        self.page.mouse.move(box['x'] + a[0] * box['width'], box['y'] + a[1] * box['height'])
-        self.page.mouse.down()
-        self.page.mouse.move(box['x'] + b[0] * box['width'], box['y'] + b[1] * box['height'], steps=steps)
-        self.page.mouse.up()
-
-    def tap(self, at):
-        box = self.stage()
-        self.page.mouse.click(box['x'] + at[0] * box['width'], box['y'] + at[1] * box['height'])
-
-    def data(self, name):
-        return self.page.eval_on_selector('[data-ui-photo]', f'b => b.dataset.{name}')
-
-    def test_import_outcomes_equal_what_flutter_measured(self):
-        import pysaiyanweboo as w
-        for case_id, case in self.cases.items():
-            expected = case['flutter_test_ci']
-            if not case['data'] or expected in (None, 'not_verified'):
-                continue
-            with self.subTest(case_id):
-                phase, outcome = self.pick(case_id)
-                if case_id == 'heic_synthetic_markers_64x32':                               # a real HEIC: Chromium and Firefox have no decoder for it, Safari's engine may
-                    self.assertIn(outcome, ('rejected:heicConversionFailed',) if self.engine != 'webkit' else ('rejected:heicConversionFailed', 'supported'))
-                    continue
-                self.assertEqual(outcome, expected)
-                self.assertEqual(phase, 'success' if expected == 'supported' else 'failure')
-                self.assertEqual(self.page.inner_text('[data-status]'), w.PHOTO_MESSAGES['success'] if expected == 'supported' else w.photo_failure(expected.split(':')[1])['message'])
-        self.pick('png_markers_64x32')
-        self.assertEqual((self.page.inner_text('[data-meta]'), self.data('photoSize'), self.data('documentSize')), ('PNG · 64 × 32', '64x32', '43x21'))
-        self.pick('png_claim_10000x10000')                                                  # a refused import leaves the photo that was there
-        self.assertEqual((self.page.inner_text('[data-status]'), self.data('documentSize')), (w.PHOTO_MESSAGES['tooManyPixels'], '43x21'))
-        self.assertTrue(self.page.locator('[data-retry]').is_visible())
-        self.page.set_input_files('#photo-file', files=[{'name': 'a.txt', 'mimeType': 'text/plain', 'buffer': self.file('png_markers_64x32')}])    # a declared type that is not an image
-        self.page.wait_for_function("() => document.querySelector('[data-ui-photo]').dataset.photoPhase !== 'loading'")
-        self.assertEqual(self.page.inner_text('[data-status]'), w.PHOTO_MESSAGES['unsupportedFormat'])
-
-    def test_every_exif_orientation_is_turned_upright_like_pillow(self):
-        import io
-        import pysaiyanweboo
-        from PIL import Image, ImageOps
-        quadrants = ((0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75))
-        for orientation in range(1, 9):
-            case_id = f'jpeg_exif_orientation_{orientation}_markers_64x32'
-            with self.subTest(orientation=orientation):
-                self.assertEqual(self.pick(case_id), ['success', 'supported'])
-                self.assertEqual(self.data('orientation'), str(orientation))
-                with Image.open(io.BytesIO(self.file(case_id))) as original:
-                    expected = ImageOps.exif_transpose(original).convert('RGB')
-                ow, oh = expected.size
-                self.assertEqual(self.data('documentSize'), '%dx%d' % pysaiyanweboo.photo_document_size(ow, oh))
-                got = self.page.evaluate("""quadrants => { const b = document.querySelector('[data-ui-photo]').photo, c = b.docs.get(b.studio.state.image).canvas, g = c.getContext('2d');
-                    return quadrants.map(([fx, fy]) => Array.from(g.getImageData(Math.floor(fx * c.width), Math.floor(fy * c.height), 1, 1).data)) }""", [list(q) for q in quadrants])
-                for (fx, fy), pixel in zip(quadrants, got):
-                    want = expected.getpixel((int(fx * ow), int(fy * oh)))
-                    for channel in range(3):
-                        self.assertLessEqual(abs(pixel[channel] - want[channel]), 24, (orientation, fx, fy, pixel, want))
-                    self.assertEqual(pixel[3], 255)
-
-    def test_what_this_engine_does_to_orientation_is_measured_not_assumed(self):
-        import json
-        self.page.click('.ui-photo-check summary')
-        self.page.click('[data-check]')
-        self.page.wait_for_function("() => document.querySelector('[data-ui-photo]').dataset.check")
-        report = json.loads(self.data('check'))
-        self.assertIn(report['exifOrientationAppliedByEngine'], (True, False))                # measured, whatever it is: the page neutralises it, so its pixels do not depend on it
-        measured = {key: value['loader_browser_canvas_adapter'] for key, value in report['outcomes'].items()}
-        for probe in ('png', 'jpeg', 'jpeg_exif_orientation_6', 'webp_lossy', 'webp_lossless', 'webp_alpha', 'gif'):                  # the formats every engine reads
-            self.assertEqual(measured[probe], 'supported', (self.engine, probe))
-        for probe in ('avif', 'heic'):
-            self.assertIn(measured[probe], ('supported', 'unsupported_by_runtime'))
-        if self.engine == 'chromium':                                                       # Chromium here: exact
-            self.assertEqual(report['exifOrientationAppliedByEngine'], True)
-            self.assertEqual((measured['avif'], measured['heic']), ('supported', 'unsupported_by_runtime'))
-        for feature in ('pointerEvents', 'touchActionNone', 'createImageBitmap', 'canvasToBlob', 'anchorDownload', 'canvas4096'):
-            self.assertTrue(report['features'][feature], (self.engine, feature))
-        evidence = ROOT / 'build' / 'platform' / 'photo-evidence'                           # what each engine said, as a file (platform-matrix.yml uploads it)
-        evidence.mkdir(parents=True, exist_ok=True)
-        name = self.engine + ('-' + os.environ['PSWB_DEVICE'].replace(' ', '') if os.environ.get('PSWB_DEVICE') else '-desktop')
-        print('photo-evidence', name, json.dumps({'decoded': measured, 'exifAppliedByEngine': report['exifOrientationAppliedByEngine'],
-                                                   'features': {k: v for k, v in report['features'].items() if k != 'devicePixelRatio'}}, ensure_ascii=False, sort_keys=True))   # also in the log
-        with open(evidence / (name + '.json'), 'w', encoding='utf-8') as out:
-            json.dump({**report, 'environmentId': name, 'emulation': bool(os.environ.get('PSWB_DEVICE'))}, out, indent=2, ensure_ascii=False)
-        shown = json.loads(self.page.inner_text('[data-check-out]'))
-        self.assertEqual((shown['schemaVersion'], shown['environmentId'], shown['entryPoint']), (2, 'pswb_photo_studio', 'loader_browser_canvas_adapter'))
-        self.assertEqual(shown, report)
-        import pysaiyanweboo as w
-        self.assertEqual(set(shown), set(w.photo_evidence()))
-        self.assertIn(shown['verifiedAt'][:2], ('20',))
-
-    def test_drawing_moving_history_keyboard_and_stamps(self):
-        page = self.page
-        page.click('label[for="photo-shape-rectangle"]')
-        self.drag((0.1, 0.2), (0.5, 0.7))
-        self.assertEqual((self.data('frames'), self.data('depth')), ('1', '2'))              # choosing the tool is a step, so is the drag
-        left, top, right, bottom = (float(v) for v in self.data('rect').split(', '))
-        for got, want in zip((left, top, right, bottom), (0.1, 0.2, 0.5, 0.7)):
-            self.assertAlmostEqual(got, want, delta=0.02)
-        self.assertIn('shape: rectangle', page.inner_text('[data-geometry]'))
-        self.assertIn('mid.top:', page.inner_text('[data-geometry]'))
-        page.click('label[for="photo-shape-none"]')
-        self.drag((0.3, 0.45), (0.4, 0.55))                                                  # inside the frame: it moves
-        moved = [float(v) for v in self.data('rect').split(', ')]
-        self.assertGreater(moved[0], left + 0.05)
-        page.click('[data-undo]')
-        self.assertEqual([float(v) for v in self.data('rect').split(', ')], [left, top, right, bottom])
-        page.click('[data-redo]')
-        self.assertEqual([float(v) for v in self.data('rect').split(', ')], moved)
-        page.focus('[data-stage]')
-        page.keyboard.press('ArrowRight')
-        nudged = [float(v) for v in self.data('rect').split(', ')]
-        self.assertAlmostEqual(nudged[0], moved[0] + 0.01, places=3)
-        page.keyboard.press('Control+z')
-        self.assertEqual([float(v) for v in self.data('rect').split(', ')], moved)
-        page.keyboard.press('Control+Shift+z')
-        self.assertAlmostEqual([float(v) for v in self.data('rect').split(', ')][0], moved[0] + 0.01, places=3)
-        page.click('label[for="photo-color-#e53935"]')
-        self.assertEqual(page.evaluate("() => document.querySelector('[data-ui-photo]').photo.studio.state.frames[0].color"), '#e53935')
-        page.click('[data-reset]')
-        self.assertEqual(self.data('rect'), '0.2000, 0.2000, 0.8000, 0.8000')
-        page.click('[data-delete]')
-        self.assertEqual(self.data('frames'), '0')
-        self.assertEqual(page.inner_text('[data-geometry]'), 'No frame selected.')
-        page.click('[data-stamp="⭐"]')                                                      # arm, then tap twice, then spray
-        self.assertEqual((page.get_attribute('[data-stamp="⭐"]', 'aria-pressed'), self.data('armed')), ('true', '⭐'))
-        self.tap((0.2, 0.3))
-        self.tap((0.8, 0.7))
-        self.assertEqual(self.data('stamps'), '2')
-        before = int(self.data('depth'))
-        self.drag((0.1, 0.5), (0.9, 0.5), steps=20)
-        self.assertGreaterEqual(int(self.data('stamps')), 5)
-        self.assertEqual(int(self.data('depth')), before + 1)                                # one spray is one undo step
-        page.click('[data-undo]')
-        self.assertEqual(self.data('stamps'), '2')
-        page.fill('#photo-custom', 'OK')
-        page.click('[data-arm]')
-        self.assertEqual(self.data('armed'), 'OK')
-        page.click('[data-stamp="⭐"]')
-        self.assertEqual(self.data('armed'), '⭐')
-        page.fill('#photo-scale', '2.5')
-        self.assertEqual(page.inner_text('[data-scale-out]'), '2.5')
-        label = page.get_attribute('[data-stage]', 'aria-label')
-        self.assertIn('2 stamps', label)
-        self.assertIn('armed', label)
-
-    def test_export_is_a_png_of_the_photo_frames_and_stamps(self):
-        import io
-        import pysaiyanweboo as w
-        from PIL import Image
-        self.assertEqual(self.pick('png_markers_64x32'), ['success', 'supported'])
-        self.page.click('label[for="photo-shape-rectangle"]')
-        self.drag((0.1, 0.1), (0.9, 0.9))
-        self.page.click('[data-stamp="🔥"]')
-        self.tap((0.5, 0.5))
-        box = self.stage()
-        with self.page.expect_download() as download:
-            self.page.click('[data-export]')
-        self.assertEqual(download.value.suggested_filename, w.PHOTO_EXPORT_NAME)
-        data = open(download.value.path(), 'rb').read()
-        self.assertEqual(w.photo_sniff(data)['kind'], 'png')
-        ew, eh = w.photo_export_size(box['width'], box['height'])
-        self.assertEqual(self.data('exportSize'), f'{ew}x{eh}')
-        self.assertEqual(w.photo_header_size(data), (ew, eh))
-        with Image.open(io.BytesIO(data)) as image:
-            image.load()
-            rgb = image.convert('RGB')
-        near = lambda a, b: all(abs(x - y) <= 6 for x, y in zip(a, b))
-        left_edge = round(0.1 * ew)
-        self.assertTrue(near(rgb.getpixel((int(0.25 * ew), int(0.3 * eh))), (255, 0, 0)), rgb.getpixel((int(0.25 * ew), int(0.3 * eh))))      # the photo, upright, fitted whole
-        self.assertTrue(near(rgb.getpixel((int(0.75 * ew), int(0.3 * eh))), (0, 255, 0)))
-        self.assertTrue(near(rgb.getpixel((int(0.25 * ew), int(0.7 * eh))), (0, 0, 255)))
-        self.assertTrue(near(rgb.getpixel((int(0.75 * ew), int(0.7 * eh))), (255, 255, 0)))
-        self.assertTrue(near(rgb.getpixel((left_edge, int(0.5 * eh))), (0x7e, 0x57, 0xc2)), rgb.getpixel((left_edge, int(0.5 * eh))))        # the frame's stroke, in its colour
-        self.assertIn('Saved as PNG.', self.page.inner_text('[data-live]'))
-
-    def test_a_newer_import_replaces_an_older_one_and_clearing_cancels_a_load(self):
-        import base64 as b64
-        a, b = b64.b64encode(self.file('png_markers_64x32')).decode(), b64.b64encode(self.file('webp_lossy_64x32')).decode()
-        self.page.evaluate("""async ([a, b]) => { const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)), box = document.querySelector('[data-ui-photo]').photo;
-            const first = box.importBytes(bytes(a), 'image/png', 'pick'), second = box.importBytes(bytes(b), 'image/webp', 'pick'); await Promise.all([first, second]) }""", [a, b])
-        self.assertEqual((self.page.inner_text('[data-meta]'), self.data('photoPhase'), self.data('depth')), ('WebP · 64 × 32', 'success', '1'))
-        self.assertEqual(self.page.evaluate("() => document.querySelector('[data-ui-photo]').photo.docs.size"), 1)
-        self.page.evaluate("""async a => { const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)), box = document.querySelector('[data-ui-photo]').photo;
-            window.__pending = box.importBytes(bytes(a), 'image/png', 'pick'); document.querySelector('[data-clear]').click(); await window.__pending }""", a)
-        self.assertEqual((self.data('photoPhase'), self.page.inner_text('[data-status]')), ('superseded', 'A newer import replaced this load.'))
-        self.assertEqual(self.page.evaluate("() => document.querySelector('[data-ui-photo]').photo.studio.state.image"), None)
-        self.page.click('[data-undo]')                                                      # undo brings the photo back, from history
-        self.assertEqual(self.page.evaluate("() => document.querySelector('[data-ui-photo]').photo.studio.state.image !== null"), True)
-
-    def test_the_stage_follows_the_window_width_without_observer_loops(self):
-        """Fitting the canvas changes the page's height; the resize observer must not be notified again in the same frame (WebKit reports that loop as a page error, which tearDown rejects)."""
-        self.assertEqual(self.pick('png_markers_64x32'), ['success', 'supported'])
-        for width in (800, 520, 1000, 360, 800):
-            self.page.set_viewport_size({'width': width, 'height': 900})
-            self.page.wait_for_function("w => { const s = document.querySelector('[data-stage]'); return Math.abs(s.getBoundingClientRect().width - s.parentElement.clientWidth) < 1 }", arg=width)
-            self.page.evaluate('() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))')
-            box = self.stage()
-            self.assertAlmostEqual(box['height'] / box['width'], 21 / 43, delta=0.01)             # the picture's shape (the stored 43 x 21)
-        self.assertEqual(self.page.evaluate("() => { const s = document.querySelector('[data-stage]'); return Math.round(s.width / parseFloat(s.style.width)) }"), self.page.evaluate('() => Math.round(devicePixelRatio)'))
-
-    def test_touch_drags_draw_a_frame_and_do_not_scroll_the_page(self):
-        """On a phone the finger must edit the canvas, not scroll the page: pointer events plus ``touch-action: none`` (Chromium's Pixel emulation drags with CDP; WebKit's iPhone
-        emulation taps; a device is a separate claim)."""
-        if self.engine == 'firefox':
-            self.skipTest('Playwright has no touch emulation for Firefox')
-        if self.engine == 'webkit':
-            return self.touch_taps_in_iphone_emulation()
-        context = self.browser.new_context(**self.playwright.devices['Pixel 7'])
-        try:
-            page = context.new_page()
-            page.on('pageerror', lambda error: self.errors.append(str(error)))
-            page.goto(self.origin + '/photo.html')
-            page.tap('label[for="photo-shape-rectangle"]')
-            page.locator('[data-stage]').scroll_into_view_if_needed()
-            box = page.locator('[data-stage]').bounding_box()
-            self.assertLessEqual(box['width'], 412)                                         # laid out for the phone, not a desktop
-            scroll = page.evaluate('() => window.scrollY')
-            cdp = context.new_cdp_session(page)
-            touch = lambda kind, fx=None, fy=None: cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [] if fx is None else [{'x': box['x'] + fx * box['width'], 'y': box['y'] + fy * box['height']}]})
-            touch('touchStart', 0.2, 0.2)
-            for step in range(1, 9):
-                touch('touchMove', 0.2 + step * 0.06, 0.2 + step * 0.05)
-            touch('touchEnd')
-            self.assertEqual(page.eval_on_selector('[data-ui-photo]', 'b => b.dataset.frames'), '1')
-            left, top, right, bottom = (float(v) for v in page.eval_on_selector('[data-ui-photo]', 'b => b.dataset.rect').split(', '))
-            for got, want in zip((left, top, right, bottom), (0.2, 0.2, 0.68, 0.6)):
-                self.assertAlmostEqual(got, want, delta=0.03)
-            self.assertEqual(page.evaluate('() => window.scrollY'), scroll)                  # the drag did not move the page
-            page.click('[data-stamp="⭐"]')                                                    # (a tap right after raw CDP touches gets no click from Chromium's recognizer: a harness matter)
-            page.locator('[data-stage]').scroll_into_view_if_needed()
-            box = page.locator('[data-stage]').bounding_box()
-            page.touchscreen.tap(box['x'] + 0.8 * box['width'], box['y'] + 0.8 * box['height'])
-            self.assertEqual(page.eval_on_selector('[data-ui-photo]', 'b => b.dataset.stamps'), '1')
-        finally:
-            context.close()
-
-    def touch_taps_in_iphone_emulation(self):
-        context = self.browser.new_context(**{k: v for k, v in self.playwright.devices['iPhone 13'].items() if k != 'default_browser_type'})
-        try:
-            page = context.new_page()
-            page.on('pageerror', lambda error: self.errors.append(str(error)))
-            page.goto(self.origin + '/photo.html')
-            page.tap('[data-stamp="⭐"]')
-            self.assertEqual(page.eval_on_selector('[data-ui-photo]', 'b => b.dataset.armed'), '⭐')
-            page.locator('[data-stage]').scroll_into_view_if_needed()
-            box = page.locator('[data-stage]').bounding_box()
-            self.assertLessEqual(box['width'], 390)
-            scroll = page.evaluate('() => window.scrollY')
-            for fx, fy in ((0.3, 0.4), (0.7, 0.6)):
-                page.touchscreen.tap(box['x'] + fx * box['width'], box['y'] + fy * box['height'])
-            self.assertEqual(page.eval_on_selector('[data-ui-photo]', 'b => b.dataset.stamps'), '2')
-            self.assertEqual(page.evaluate('() => window.scrollY'), scroll)
-        finally:
-            context.close()
-
-    def synthetic_events_work(self):
-        """Whether this engine lets a page build paste and drop events that carry files (some ignore ``clipboardData`` / ``dataTransfer`` in the constructor)."""
-        return self.page.evaluate("""() => { try { const dt = new DataTransfer(); dt.items.add(new File(['x'], 'x.png', {type: 'image/png'}));
-            return new ClipboardEvent('paste', {clipboardData: dt}).clipboardData === dt && new DragEvent('drop', {dataTransfer: dt}).dataTransfer === dt } catch (e) { return false } }""")
-
-    def test_paste_and_drop_take_images_and_the_page_keeps_nothing(self):
-        import base64 as b64
-        import pysaiyanweboo as w
-        if not self.synthetic_events_work():
-            self.skipTest('this engine ignores clipboardData / dataTransfer on events a page builds; real paste and drop are Layer 3 (a device)')
-        png = b64.b64encode(self.file('png_markers_64x32')).decode()
-        script = """([png, how]) => { const bytes = Uint8Array.from(atob(png), c => c.charCodeAt(0)), dt = new DataTransfer(); dt.items.add(new File([bytes], 'x.png', {type: 'image/png'}));
-            const target = document.querySelector('[data-ui-photo]');
-            if (how === 'paste') document.dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true}));
-            else target.dispatchEvent(new DragEvent('drop', {dataTransfer: dt, bubbles: true, cancelable: true})) }"""
-        self.page.evaluate(script, [png, 'paste'])
-        self.page.wait_for_function("() => document.querySelector('[data-ui-photo]').dataset.photoPhase === 'success'")
-        self.assertEqual((self.data('source'), self.page.inner_text('[data-meta]')), ('paste', 'PNG · 64 × 32'))
-        self.page.click('[data-clear]')
-        self.page.evaluate(script, [png, 'drop'])
-        self.page.wait_for_function("() => document.querySelector('[data-ui-photo]').dataset.photoPhase === 'success'")
-        self.assertEqual(self.data('source'), 'insert')
-        self.page.evaluate("() => document.dispatchEvent(new ClipboardEvent('paste', {clipboardData: new DataTransfer(), bubbles: true, cancelable: true}))")
-        self.assertEqual(self.page.inner_text('[data-status]'), w.PHOTO_MESSAGES['noClipboardImage'])
-        self.page.fill('#photo-custom', 'x')                                                # pasting into a text box is the text box's business
-        before = self.page.inner_text('[data-status]')
-        self.page.evaluate("() => { const e = new ClipboardEvent('paste', {clipboardData: new DataTransfer(), bubbles: true, cancelable: true}); document.querySelector('#photo-custom').dispatchEvent(e) }")
-        self.assertEqual(self.page.inner_text('[data-status]'), before)
-        self.assertEqual(self.page.evaluate("() => [localStorage.length, sessionStorage.length, document.cookie]"), [0, 0, ''])
-        self.assertEqual(self.page.evaluate("() => [...document.querySelectorAll('a[href]')].length"), 0)
-
-
 class BtkAdapterBrowserTests(unittest.TestCase):
     """Each adapter against its page, with BrowserTestKit's own checks: one element per selector, all visible inside the screen without clipping or overlap, and the click
     changes exactly what the adapter says. (The probe itself runs in the platform-matrix workflow, on every engine and profile.)"""
@@ -9223,7 +8673,7 @@ class BtkAdapterBrowserTests(unittest.TestCase):
                  "moved/index.html": document, "moved/assets/trim.svg": svg,
                  "missing/index.html": document}
         with serve_pages(pages) as origin, sync_playwright() as playwright:
-            browser = photo_engine(playwright).launch()
+            browser = browser_engine(playwright).launch()
             try:
                 for prefix, status in (("", 200), ("moved/", 200), ("missing/", 404)):
                     with self.subTest(prefix=prefix, status=status):
@@ -9358,7 +8808,7 @@ class BtkAdapterBrowserTests(unittest.TestCase):
         pages = pysaiyanweboo.example_pages()
         with serve_pages({pysaiyanweboo.BTK_ADAPTERS[i]['page']: pages['examples/' + pysaiyanweboo.BTK_ADAPTERS[i]['page']] for i in pysaiyanweboo.BTK_ADAPTERS}) as origin:
             with sync_playwright() as playwright:
-                browser = photo_engine(playwright).launch()
+                browser = browser_engine(playwright).launch()
                 try:
                     for adapter_id in sorted(pysaiyanweboo.BTK_ADAPTERS):
                         for width, height in ((1280, 800), (412, 839), (390, 664), (320, 664)):
@@ -9428,8 +8878,8 @@ class BtkAdapterBrowserTests(unittest.TestCase):
 
 
 class ClipboardBrowserTests(PageCase):
-    """The clipboard loops in Chromium: the read order, error codes and text rules equal Python's (and so Ironmate's and Dart's), and the shelf, the temporary clipboard and the
-    photo studio use them."""
+    """The clipboard loops in Chromium: the read order, error codes and text rules equal Python's (and so Ironmate's and Dart's), and the shelf and the temporary
+    clipboard use them."""
 
     DOUBLE = """
         const PNG = %s;
@@ -9452,10 +8902,10 @@ class ClipboardBrowserTests(PageCase):
         import test_pages as t
         self.t = t
         from pysaiyanweboo import component_document
-        self.origin = self.enterContext(serve_pages({'shelf.html': component_document("shelf"), 'photo.html': component_document("photo")}))
+        self.origin = self.enterContext(serve_pages({'shelf.html': component_document("shelf")}))
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
-        self.browser = photo_engine(self.playwright).launch()
+        self.browser = browser_engine(self.playwright).launch()
         self.context = self.browser.new_context(viewport={'width': 800, 'height': 900}, accept_downloads=True)
         self.errors, self.external = [], []
 
@@ -9539,7 +8989,7 @@ class ClipboardBrowserTests(PageCase):
         self.assertEqual(got, [w.shelf_text_size(s) for s in samples])
         rooms = [[c, u, s] for c in (0, 19, 20, 25) for u in (0, 100, w.SHELF_MAX_TOTAL_BYTES - 5, w.SHELF_MAX_TOTAL_BYTES) for s in (0, 5, 6, w.SHELF_MAX_TOTAL_BYTES)]
         self.assertEqual(page.evaluate("v => v.map(a => pswbShelf.shelfRoom(...a))", rooms), [w.shelf_room(*a) for a in rooms])
-        blobs = [w.photo_png(3, 2, bytes(range(24))), w.photo_png(1, 1), b'\x89PNG\r\n\x1a\n' + bytes(range(256)) * 8, b'GIF89a', b'', b'\x89PNG\r\n\x1a\n']
+        blobs = [w.studio_png_encode(3, 2, bytes(range(24))), w.studio_png_encode(1, 1, bytes(4)), b'\x89PNG\r\n\x1a\n' + bytes(range(256)) * 8, b'GIF89a', b'', b'\x89PNG\r\n\x1a\n']
         for data in blobs:
             for as_uri in (True, False):
                 try:
@@ -9679,75 +9129,6 @@ class ClipboardBrowserTests(PageCase):
         self.assertEqual(count(), 2)
         page.click('[data-shelf-clear]')
 
-    def test_the_photo_page_reads_the_clipboard_and_hands_a_png_back_as_base64(self):
-        import io
-        t = self.t
-        w = pswb_module()
-        from PIL import Image
-        photo = self.page('photo.html')
-        status = lambda p: p.inner_text('[data-status]')
-        phase = lambda p: p.get_attribute('[data-ui-photo]', 'data-photo-phase')
-        self.stub_clipboard(photo, t.CLIP_URI)
-        self.press(photo, '[data-paste]', '[data-ui-photo]')
-        photo.wait_for_function("() => document.querySelector('[data-ui-photo]').dataset.photoPhase === 'success'")
-        self.assertEqual((photo.get_attribute('[data-ui-photo]', 'data-source'), photo.inner_text('[data-meta]')), ('paste', 'PNG · 3 × 1'))
-        self.stub_clipboard(photo, '', [{'type': 'image/png', 'base64': base64.b64encode(t.clip_png(5, 4, [9, 8, 7, 255])).decode()}])
-        self.press(photo, '[data-paste]', '[data-ui-photo]')
-        photo.wait_for_function("() => document.querySelector('[data-meta]').textContent === 'PNG · 5 × 4'")
-        self.stub_clipboard(photo, None, None)
-        self.press(photo, '[data-paste]', '[data-ui-photo]')
-        self.assertEqual((status(photo), photo.is_visible('[data-retry]')), (w.CLIPBOARD_MESSAGES['clipboard-denied'], True))
-        self.stub_clipboard(photo, 'data:image/png;base64,!!!')
-        self.press(photo, '[data-paste]', '[data-ui-photo]')
-        self.assertEqual(status(photo), w.CLIPBOARD_MESSAGES['clipboard-invalid-image'])
-        truncated = t.photo_file('png_truncated')
-        self.stub_clipboard(photo, '', [{'type': 'image/png', 'base64': base64.b64encode(truncated).decode()}])
-        self.press(photo, '[data-paste]', '[data-ui-photo]')                                                         # the page's own reason is kept: this PNG stops short
-        photo.wait_for_function("() => document.querySelector('[data-status]').textContent === 'That image format could not be decoded.'")
-        self.assertEqual(phase(photo), 'failure')
-        self.stub_clipboard(photo, '', [])
-        self.press(photo, '[data-paste]', '[data-ui-photo]')
-        self.assertEqual(status(photo), w.CLIPBOARD_MESSAGES['clipboard-no-image'])
-        # the whole loop: draw, export as Base64, put it on the shelf, copy it back from there, paste it into the photo page
-        self.stub_clipboard(photo, t.CLIP_URI)
-        self.press(photo, '[data-paste]', '[data-ui-photo]')
-        photo.wait_for_function("() => document.querySelector('[data-meta]').textContent === 'PNG · 3 × 1'")
-        photo.click('label[for="photo-shape-rectangle"]')
-        box = photo.locator('[data-stage]').bounding_box()
-        photo.mouse.move(box['x'] + 0.2 * box['width'], box['y'] + 0.2 * box['height'])
-        photo.mouse.down()
-        photo.mouse.move(box['x'] + 0.8 * box['width'], box['y'] + 0.8 * box['height'], steps=5)
-        photo.mouse.up()
-        photo.evaluate("() => { window.__written = [] }")
-        photo.click('[data-copy-b64-uri]')
-        photo.wait_for_function('() => window.__written.length === 1')
-        as_uri = photo.evaluate('() => window.__written[0]')
-        photo.click('[data-copy-b64]')
-        photo.wait_for_function('() => window.__written.length === 2')
-        plain = photo.evaluate('() => window.__written[1]')
-        self.assertEqual((as_uri.startswith('data:image/png;base64,'), as_uri.split(',', 1)[1] == plain), (True, True))
-        self.assertIn('characters', photo.inner_text('[data-live]'))
-        back = w.decode_image_text(as_uri)
-        self.assertTrue(back['ok'])
-        with Image.open(io.BytesIO(base64.b64decode(back['data']))) as image:
-            image.load()
-            ew, eh = w.photo_export_size(box['width'], box['height'])
-            self.assertEqual(image.size, (ew, eh))
-        shelf = self.page('shelf.html')
-        shelf.fill('#shelf-input', as_uri)
-        shelf.click('[data-shelf-add]')
-        self.assertEqual((shelf.get_attribute('[data-ui-shelf]', 'data-items'), shelf.locator('[data-kind="image"]').count()), ('1', 1))
-        self.stub_clipboard(shelf, '', [])
-        shelf.click('[data-kind="image"] button[data-act="copy"]')
-        shelf.wait_for_function('() => window.__written.length === 1')
-        shelf_text = shelf.evaluate('() => window.__written[0]')
-        self.assertEqual(shelf_text, as_uri)                                                  # the shelf gives back exactly what it was given
-        self.stub_clipboard(photo, shelf_text)
-        self.press(photo, '[data-paste]', '[data-ui-photo]')
-        photo.wait_for_function("(size) => document.querySelector('[data-meta]').textContent === 'PNG · ' + size", arg=f'{ew} × {eh}')
-        self.assertEqual(phase(photo), 'success')
-
-
 def pswb_module():
     import pysaiyanweboo
     return pysaiyanweboo
@@ -9764,7 +9145,7 @@ class PlaygroundBrowserTests(PageCase):
         self.origin = self.enterContext(serve_pages({'play.html': html}))
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
-        self.browser = photo_engine(self.playwright).launch()
+        self.browser = browser_engine(self.playwright).launch()
         self.context = self.browser.new_context(viewport={'width': 800, 'height': 1700})
         self.errors, self.external = [], []
 
@@ -9994,7 +9375,7 @@ class ReportBrowserTests(PageCase):
         self.origin = self.enterContext(serve_pages({'report.html': component_document("report")}))
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
-        self.browser = photo_engine(self.playwright).launch()
+        self.browser = browser_engine(self.playwright).launch()
         self.context = self.browser.new_context(viewport={'width': 900, 'height': 1200})
         self.errors, self.external = [], []
 
@@ -10233,7 +9614,7 @@ class McpBrowserTests(PageCase):
         self.origin = self.enterContext(serve_pages({'mcp.html': component_document("mcp")}))
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
-        self.browser = photo_engine(self.playwright).launch()
+        self.browser = browser_engine(self.playwright).launch()
         self.context = self.browser.new_context(viewport={'width': 900, 'height': 1200})
         self.errors, self.external = [], []
 
@@ -11091,7 +10472,7 @@ class PatternBrowserTests(PageCase):
         self.origin = self.enterContext(serve_pages({'patterns.html': component_document("patterns")}))
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
-        self.browser = photo_engine(self.playwright).launch()
+        self.browser = browser_engine(self.playwright).launch()
         self.context = self.browser.new_context(viewport={'width': 900, 'height': 1200})
         self.errors, self.external = [], []
 
@@ -11601,7 +10982,7 @@ class PatternBridgeBrowserTests(unittest.TestCase):
         self.origin = f'http://127.0.0.1:{self.port}'
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
-        self.browser = photo_engine(self.playwright).launch()
+        self.browser = browser_engine(self.playwright).launch()
         self.context = self.browser.new_context(viewport={'width': 900, 'height': 1200})
         self.errors, self.external, self.posts = [], [], []
 
@@ -11895,7 +11276,7 @@ class ScreensBrowserTests(PageCase):
         self.origin = self.enterContext(serve_pages({'screens.html': component_document("screens")}))
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
-        self.browser = photo_engine(self.playwright).launch()
+        self.browser = browser_engine(self.playwright).launch()
         self.context = self.browser.new_context(viewport={'width': 900, 'height': 1200})
         self.errors, self.external = [], []
 
@@ -12352,7 +11733,7 @@ class ImageStudioBrowserTests(PageCase):
         self.origin = self.enterContext(serve_pages({'image-studio.html': component_document("imagestudio")}))
         self.playwright_manager = sync_playwright()
         self.playwright = self.playwright_manager.__enter__()
-        self.browser = photo_engine(self.playwright).launch()
+        self.browser = browser_engine(self.playwright).launch()
         self.context = self.browser.new_context(viewport={'width': 900, 'height': 1400}, accept_downloads=True)
         self.errors, self.external = [], []
 
@@ -13483,7 +12864,7 @@ class GifOrderPointerBrowserTests(unittest.TestCase):
                 pngs.append(str(Path(tmp, f'{name}.png')))
             Image.new('RGB', (30, 30), (255, 0, 255)).save(Path(tmp, 'own.png'))
             origin = self.enterContext(serve_pages({'gif.html': gif_maker_document()}))
-            browser = photo_engine(playwright).launch()
+            browser = browser_engine(playwright).launch()
             try:
                 for viewport, touch in (({'width': 390, 'height': 844}, True), ({'width': 1440, 'height': 900}, False)):
                     with self.subTest(viewport=viewport):
@@ -13561,7 +12942,7 @@ class GifOrderPointerBrowserTests(unittest.TestCase):
         from pysaiyanweboo import gif_recorder_document
         origin = self.enterContext(serve_pages({'rec.html': gif_recorder_document()}))
         with sync_playwright() as playwright:
-            browser = photo_engine(playwright).launch()
+            browser = browser_engine(playwright).launch()
             try:
                 page = browser.new_page()
                 page.goto(origin + '/rec.html')
@@ -13644,7 +13025,7 @@ class GifBrowserTests(unittest.TestCase):
 
         origin = self.enterContext(serve_pages({"gif.html": gif_maker_document()}))
         with sync_playwright() as playwright:
-            browser = photo_engine(playwright).launch()
+            browser = browser_engine(playwright).launch()
             try:
                 for width in (320, 1280):
                     page = browser.new_page(viewport={"width": width, "height": 800})
@@ -13697,7 +13078,7 @@ class GifBrowserTests(unittest.TestCase):
                 Image.new("RGB", (64, 48), colour).save(path)
                 pngs.append(str(path))
             origin = self.enterContext(serve_pages({'gif.html': gif_maker_document()}))
-            browser = photo_engine(playwright).launch()
+            browser = browser_engine(playwright).launch()
             try:
                 page = browser.new_page(viewport={'width': 392, 'height': 760})
                 errors = []
@@ -13750,7 +13131,7 @@ class GifBrowserTests(unittest.TestCase):
         from pysaiyanweboo import gif_recorder_document
         near = lambda pixel, rgb, tolerance=24: sum(abs(a - b) for a, b in zip(pixel, rgb)) < tolerance  # noqa: E731
         with sync_playwright() as playwright:
-            browser = photo_engine(playwright).launch()
+            browser = browser_engine(playwright).launch()
             try:
                 shot = browser.new_page(viewport={'width': 400, 'height': 300})
                 shot.set_content("<body style='margin:0;background:#fff'><div id=a style='position:absolute;left:40px;top:40px;width:120px;height:80px;background:#1565c0'></div>"
@@ -13775,7 +13156,7 @@ class GifBrowserTests(unittest.TestCase):
                        {'zoom': box, 'caption': '🔍 #a', 'steps': 4, 'ms': 400, 'hold': 800, 'ok': False}])
                 result = page.evaluate("() => rec.encodeBase64({comment: 'pysaiyanweboo gif.js browser test'})")
                 gif = base64.b64decode(result['gif'])
-                evidence = ROOT / 'build' / 'platform' / 'photo-evidence'                   # platform-matrix.yml uploads it
+                evidence = ROOT / 'build' / 'platform' / 'gif-evidence'                     # platform-matrix.yml uploads it
                 evidence.mkdir(parents=True, exist_ok=True)
                 (evidence / 'gif-recorder.gif').write_bytes(gif)
                 opened = page.evaluate("""async src => {
@@ -14271,7 +13652,7 @@ class HTMLImportSampleBrowserTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(data)
             origin = self.enterContext(serve_static(root))
-            browser = photo_engine(playwright).launch()
+            browser = browser_engine(playwright).launch()
             self.addCleanup(browser.close)
             page = browser.new_page(accept_downloads=True, viewport={"width": 390, "height": 840})
             page.goto(origin)

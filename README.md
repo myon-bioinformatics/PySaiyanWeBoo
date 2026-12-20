@@ -162,89 +162,15 @@ A place's `href` that is a `#fragment` of this page keeps the point in its addre
 
 🗓️ 2026-11-28 · `PSWB_GIFS=docs/evidence uv run --locked --group world-test python tests/integration/pages_browser.py CoordinatesBrowserTests` writes `component-coordinates.gif`.
 
-Photo studio (`examples/photo-studio.html`): frames and stamps on a photo, all in the page and in memory. Python is the reference: `photo_sniff` (PNG, JPEG, WebP, GIF, AVIF, HEIC
-from the magic bytes; JPEG progressive and EXIF Orientation 1-8 with the marker scan that skips an XMP block and fill bytes), `photo_header_size` (the width and height a PNG, GIF,
-JPEG or WebP header declares, read without decoding, so the 40-megapixel budget is checked before any engine decode), `photo_decide` (Flutter's order: a declared type that is not
-`image/*`, empty or over 32 MiB, the budget, the engine decode, the budget again; HEIC that cannot be decoded says so), `photo_document_size` (two thirds, long side at most 4096),
-rectangles and shapes (`photo_rect_*`, `photo_shape_contains`, `photo_describe`, hit targets), `PhotoHistory` (20 steps, gestures as one step) and `PhotoStudio` (drag to create,
-move, resize, stamps, spray, undo) as one state machine, from flutter_navigation_basic's `lib/features/photo_studio`. Its Dart tests and `import_compat` fixtures are the golden
-values (`tests/fixtures/photo_import_cases.json`, bytes copied unchanged with their sha256 and the outcome Flutter measured for each), and Pillow is the independent oracle for sizes,
-orientation and progressive flags. `photo.js` equals Python exactly on 1,500+ damaged and generated files, 1,500 import decisions, 600 random rectangles and 90-step random
-edit sessions (about 10,000 steps compared state by state); a mutation in any rule fails those tests.
-**Platform differences absorbed.** EXIF Orientation is neutralised in the bytes (two bytes) and the page turns the picture itself with `photo_orientation_matrix`, so engines that turn
-EXIF pictures on their own and engines that do not draw the same upright pixels (the page's pixels equal Pillow's `exif_transpose`); the blob is given the type the bytes show, not the
-one the file claims; pointer events with `touch-action: none` and a pointer capture, so a finger edits the canvas instead of scrolling the page; the canvas is kept under 16 million
-pixels; the PNG is saved with `a[download]` (opened in a tab where that is missing) and shared where `navigator.canShare` allows. **What is not claimed.** "Check this browser" decodes
-nine tiny pictures and reports, as JSON shaped like the Flutter app's `evidence/*.json`, what *this* browser decodes (`loader_browser_canvas_adapter`) and whether it turns EXIF pictures
-itself. Chromium results are measured here; Firefox and WebKit run in CI; iOS Safari (HEIC, camera, Share, `download`) is **not verified** until the page is opened on a device and
-its JSON is kept; a browser emulation is not a device (see the platform notes below).
-
-Successor tools (`examples/play-studio.html`, `examples/timeline.html`): seeded Counter garden,
-reusable reward stamps, Irony quest, replay/test-input export, and dated appointments sorted
-by explicit UTC instants with IANA zone labels. [Setup and migration inventory](docs/flutter-successor-studios.md).
-
-Current item (`examples/current-item.html`): `current_items_html` renders an ordered list and
-`setCurrentItem(list, index)` from `current-item.js` marks a zero-based position with `aria-current="step"`.
-Pass `null` to clear it. Use it for a review workflow, a preview queue or the active section of a song.
-The caller supplies the position. Styling is in `current-item.css`.
-
-`startTask(run, {timeoutMs})` from `async-task.js` runs an operation with an `AbortSignal`.
-The returned `promise` settles on completion, cancellation (`AbortError`) or expiration (`TimeoutError`).
-Call `cancel()` when replacing a request or leaving the page. The operation can check its signal
-between steps when the browser API it calls cannot itself be interrupted.
-
-`workerClient(worker, {timeoutMs})` uses the same task contract for `[id, ...payload]`
-requests and `[id, error, value]` replies. `request(payload)` returns `{promise, cancel}`;
-completed requests leave its pending map. `close()`, a worker error, cancellation or a
-deadline settles every outstanding request and terminates the worker. Initialise a new
-worker explicitly to retry; calls are never replayed automatically.
-
-🐍 `pythonRoom({runtime, sources, module, setup, packages, onLost})` from the same module is the one Pyodide room every page that runs Python
-uses (the chat, the Python lab). MAKIMONO owns it: `pswlib/makimono_pyodide.py` is its `pyodide.py`, vendored byte-for-byte, and a lone
-copied `pysaiyanweboo.py` without it refuses the components that need the room. A module worker loads `pyodide.mjs` from `runtime`,
-loads `packages` (e.g. `["numpy"]`, Pyodide's own build) and writes the JSON `{file: text}` at `sources` (a
-package's file as `folder/file`), imports `module` and calls `setup` (`[name, ...args]`) once. `boot()` starts it once and answers
-`{python, setup}`; `call(name, args, kwargs)` calls a function (keyword arguments too) and never starts it; `onLost(error)` says the
-live worker died, and the next `boot()` makes a new one. A function answers a str, a number, a bool or None (JSON text for more).
-
-`component_document("studio")` and the original Flutter music APIs stay for the
-migration regression suite. The public example gallery uses the current-item demo.
-The [standalone metronome and composition demo](https://myon-bioinformatics.github.io/PySaiyanWeBoo/examples/composition-studio.html)
-is still available by direct link.
-
-Door-to-Door and emoji transitions (`examples/door.html`): `door_validate` keeps one emoji per page (variation selectors and spaces do not count, so `🗺️` and
-`🗺` collide) and only safe targets (a relative path or an http(s) address); `emoji_path("🏠 → 🗺️ → 🌍 ↔ 🕶️", pages)` expands `A → B` (go) and `A ↔ B` (go and come
-back) into the hrefs visited, and an unknown emoji returns nothing at all; `door_options` orders the pull-down as Home, the drawn discoveries, then the rest.
-The draw is seeded (`mulberry32`, `door_draw`): the same seed draws the same pages in Python and in the page (`door.js`), checked bit for bit in Chromium.
-A listener on `ui-door-leave` can cancel a trip (a "really leave?" guard) without a dialog.
-`door_html(spec, compact=True)` is the pull-down alone, as one 56px row (🚪 and the select) for a page's header or footer; the same `door.js` binds
-it. After the browser's own way back the pull-down shows the current page again, so the same door opens twice.
-`door_html(spec, foot=True, links=[{"emoji", "label", "href"}], size=True)` is that row as the page's foot (`.ui-door-foot`, it stays at the window's
-foot, on a page shorter than the window too): 🚪 and the pull-down, the links as icons (another site's opens apart) and 📦 the page's HTML size, which `stamp_page_size(page)` writes.
-📱 On a narrow window (600px or less) the pull-down takes 📦's room and a longer name ends in `…`.
-
-🧭 `page_doors(page)` reads the door's pages from a page itself: every place it leads to in one step, each named by the headings it
-stands under (`path`: up to two headings, then its `label`). A page with a `path` is listed under its first heading (an
-`<optgroup>`), its second heading leads its name (`🪐 エリア › 🗼 東京`), and pages under headings may share an emoji. A link
-added to the page is a door: nothing is listed twice by hand. 📱 On a narrow window the heading that leads a name is its emoji
-(`🪐 › 🗼 東京`; the whole name stays the row's `aria-label`), so the closed row shows the name.
-
-Clipboard shelf (`examples/clipboard-shelf.html`): paste text, a URL, Markdown or a Base64 image into a shelf that lives in the page only (no storage, no
-requests; a reload empties it). Python is the reference: `shelf_classify`, `markdown_plain`, `looks_like_image`, `decode_image_text` (strict: PNG, JPEG,
-WebP by their first bytes, a declared type must agree, URL-safe Base64, `%3D` and missing padding are refused, 32 MiB cap), `build_prompt` (the prompt
-workbench) and `shelf_bundle`. `shelf.js` gives identical answers; Chromium checks it on Ironmate's 19 Base64 cases
-(`tests/fixtures/base64_bridge_cases.json`, Ironmate@56020aef) and on seeded fuzz. Filtering and ordering are radio buttons, so they are CSS.
-
-Clipboard loops (cut, paste, copy back, repeat), on the shelf page and the photo studio: the shelf takes text, images from a file, a drop, a paste or Base64, keeps at most 20
+Clipboard loops (cut, paste, copy back, repeat), on the shelf page: the shelf takes text, images from a file, a drop, a paste or Base64, keeps at most 20
 items and 32 MiB (Ironmate's budget; Flutter had none; the page checks again when a slow read finishes) and drops a read that a Clear overtook. `clipboard_pick` reads the
 system clipboard in Ironmate's order, with injected `read_text` / `read` so every case is testable: image text first (an invalid `data:image` or an image signature is an
 error, never a stale older image), then the first PNG, JPEG or WebP item (a denied text read does not stop it; an oversized item is never read), then (shelf only) plain text;
 the failure is one of `clipboard-unsupported`, `-denied`, `-invalid-image`, `-read-failed`, `-no-image`. Ironmate's 35 scenarios (`tests/studio_clipboard.cjs`) are the golden
-values, and the same code in `shelf.js` and `photo.js` equals Python on them, on damaged texts and on the 32 MiB boundary (raw, URL, binary, over by one byte). The
+values, and the same code in `shelf.js` equals Python on them, on damaged texts and on the 32 MiB boundary (raw, URL, binary, over by one byte). The
 temporary clipboard (`session_clip_save`, from Flutter's `SessionTextClipboard` and its Dart tests): 30 entries, 100,000 UTF-16 units each (an emoji counts 2), a repeat moves
-to the top. It lives in the page, so a reload empties it and, with no storage, it does not follow you to another page (Flutter kept it while you navigated). The photo studio's
-`Paste photo` uses the same reading order, and `Copy as Base64` hands the exported PNG back as `data:image/png;base64,...` or plain Base64, which the shelf reads back byte for
-byte (`png_base64_text`). The Image studio below takes in Ironmate's image editor: it reads photos the same way, and what it exports comes back to the shelf unchanged.
+to the top. It lives in the page, so a reload empties it and, with no storage, it does not follow you to another page (Flutter kept it while you navigated).
+`png_base64_text` hands a PNG back as `data:image/png;base64,...` or plain Base64, which the shelf reads back byte for byte. The Image studio below takes in Ironmate's image editor: it reads photos the same way, and what it exports comes back to the shelf unchanged.
 
 Playground (`examples/playground.html`): the Counter Playground, its hold-to-repeat button and the Irony generator, from flutter_navigation_basic's `counter_playground`,
 `hold_repeating_button` and `irony_generator`. `counter_apply(state, action, value)` is the controller as a pure function (clamped to -100..100, steps 1, 5 and 10, a history of the
@@ -607,15 +533,14 @@ Python and JavaScript run everywhere; what differs is the engine, the device and
 
 - **Layer 1, the rules**: Python is the reference and the page's module gives identical answers (Chromium compares them on seeded fuzz; a one-character change in a rule fails a test).
   Engine and OS do not enter, so this layer is the same everywhere by construction.
-- **Layer 2, the page in an engine**: the photo studio's page tests (upright pixels equal Pillow, drawing, history, export, import outcomes) and BrowserTestKit's probe
+- **Layer 2, the page in an engine**: the pages' browser tests (`tests/integration/pages_browser.py`) and BrowserTestKit's probe
   (`python pysaiyanweboo.py --btk-adapter list`, one `btk-platform-adapter/1` per page that has state, built from Python; key elements fit without overflow, overlap or clipping at
-  320-1280 px and a real click or tap changes what the page promises). `.github/workflows/platform-matrix.yml` runs both on Chromium, Firefox, WebKit, a Pixel 7 profile and an
-  iPhone 13 profile on Linux runners and keeps each engine's own decode report (`Check this browser`) as an artifact. Chromium and its Pixel profile also run locally.
-- **Layer 3, a real device**: not run. Pixel and iPhone profiles are emulation; Playwright's WebKit is not Safari. iOS Safari (HEIC, camera, Share, `download`, the paste bubble)
-  is **not verified** until the page's JSON is kept from a device. Nothing here says otherwise.
+  320-1280 px and a real click or tap changes what the page promises). `.github/workflows/platform-matrix.yml` runs both on Chromium, Firefox and WebKit, and the probe
+  on a Pixel 7 profile and an iPhone 13 profile too, on Linux runners. Chromium and its Pixel profile also run locally.
+- **Layer 3, a real device**: not run. Pixel and iPhone profiles are emulation; Playwright's WebKit is not Safari. Nothing here says otherwise.
 
 Running the probe against the local pages: `python -S pysaiyanweboo.py --site build/site`, serve it on port 8000, then
-`python -S pysaiyanweboo.py --btk-adapter pswb-photo-studio > adapter.json` and `PYTHONPATH=BrowserTestKit python -m btklib.platform_probe collect --browser chromium --profile pixel --adapter adapter.json
+`python -S pysaiyanweboo.py --btk-adapter pswb-clipboard-shelf > adapter.json` and `PYTHONPATH=BrowserTestKit python -m btklib.platform_probe collect --browser chromium --profile pixel --adapter adapter.json
 --widths 320 384 --out out`. It found a real defect while this was written: the showcase title was clipped at 320 px (it now wraps). The examples are generated, not published, so the probe
 uses `http://127.0.0.1:8000/examples/...` (`--url` overrides it); the page viewer for multi-browser captures needs https pages and stays Flutter-only for now.
 
@@ -939,7 +864,7 @@ what was typed into a text field when it changes (not the chrome's own, a read-o
 copy it again, 🧹 forgets them. Hidden or disabled sources are not listed, and other elements (including password inputs)
 are not accepted. It is kept in this browser (keeper): a reload or another page of the site keeps it, 🧹 lets it go,
 and nothing is sent. The coordinate tool (open
-links, point link, share text), the photo tool and the format lab mark theirs.
+links, point link, share text) and the format lab mark theirs.
 
 🧱 Such a row hears what is shown with its key: `ui-chrome-action`'s detail carries `title`, `saved`, `markdown` (the
 Markdown file without its title line) and `blocks`, that Markdown read into plain words (`markdownBlocks`; Python's
@@ -1101,7 +1026,7 @@ boundary](docs/python-controls.md).
 ### Components from Python, in this repository or another
 
 `COMPONENTS` names every component that has an HTML builder, a stylesheet and a module (`dial`, `seed-dial`, `seed-roll`, `theme-switch`, `labels-switch`, `toolbar`, `coordinates`,
-`door`, `playground`, `report`, `mcp`, `screens`, `patterns`, `imagestudio`, `shelf`, `tempclip`, `photo`, `studio`, `source`, `chat`, `curl`, `showcase`,
+`door`, `playground`, `report`, `mcp`, `screens`, `patterns`, `imagestudio`, `shelf`, `tempclip`, `studio`, `source`, `chat`, `curl`, `showcase`,
 `front`, `repository-diagnostics`, `table`, `steps`, `scroll`, `stage`, `status`, `pager`, `chrome`, `tabs`; `components()` lists them as data), and two calls wrap them:
 
 ```python
