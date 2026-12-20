@@ -393,7 +393,7 @@ Typography is shared, not per theme: `--ui-font` (Meiryo, メイリオ, then `sa
 `--ui-font-mono` for `pre`, `code`, `kbd` and `samp`. The code rule is `!important` so it also wins over
 an adapted page's own `pre, code { font-family: inherit }`. No font file is bundled (Meiryo cannot be
 redistributed), so systems without it, such as macOS, iOS and Linux, fall back to their `sans-serif`.
-Callers can use `pysaiyanweboo.UI_FONT` for figure layout fonts. PPTX output defaults to `Meiryo`.
+Callers can use `pysaiyanweboo.UI_FONT` for figure layout fonts.
 
 The alternate-theme example page is `example_pages()["examples/github-like.html"]`; CI writes the example pages
 with `python -S pysaiyanweboo.py --site build/site` and captures desktop/mobile screenshots of them.
@@ -1078,31 +1078,13 @@ Module bodies containing HTML `</script>` terminators are rejected.
 separate served JS file; embedded inline/data mode creates one HTML artifact;
 `module_asset` allows a single Python source to serve a separate JS response.
 CDN dependencies stay a deliberate consumer choice. Local module `scripts=` and
-`shared_scripts()` still reject remote URLs. Opt in to documented HTTPS classic
-scripts with `remote_scripts()` and `render_document(remote_scripts=...)`. See
+`shared_scripts()` reject remote URLs. See
 [docs/lightweight-js.md](docs/lightweight-js.md).
 
 Plotly figure JSON is mounted through the existing `pswlib.browser.mount_html()`
 and MAKIMONO's `renderFigure` export. The caller supplies the local module path,
 figure dimensions, fonts and configuration; PSWB only composes the HTML and
 module call. See the [figure mounting example](docs/lightweight-js.md#figure-json-with-caller-supplied-browser-modules).
-
-Browser `.pptx` download from a JSON slide spec (no `python-pptx`, no Office
-XML in Python). `pptxgenjs` is the pinned PptxGenJS 4.0.1 bundle with SRI.
-Each slide is one `items` list; array order is z-order. Center-mode connectors
-move to the start of that list so they paint behind later objects. Connectors
-are a straight line plus an unfilled triangle arrowhead, not the built-in
-arrow connector. Generated text, shapes, lines, arrowheads, and tables default
-to black `000000` text and borders, no fill, and `fontFace` `Meiryo` (メイリオ).
-Spec values for those properties override the defaults. Layouts beyond that
-stay in the caller spec.
-
-```sh
-python -S -c 'from pysaiyanweboo import pptx_presentation, render_document, remote_scripts; spec={"slides":[{"items":[{"kind":"text","text":"Hello","x":0.5,"y":0.5,"w":4,"h":0.6}]}]}; print(render_document(trusted_html=pptx_presentation(spec), remote_scripts=remote_scripts("pptxgenjs")))' > deck.html
-```
-
-See [docs/lightweight-js.md](docs/lightweight-js.md) for the slide spec,
-`pptx_connector()`, and the edge/center arrow convention.
 
 Run `python -m unittest tests.test_embedded_modules -v` or `uv run pytest`. Browser
 verification should check the resulting module in Chromium under the chosen CSP;

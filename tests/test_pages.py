@@ -7054,7 +7054,6 @@ class FontTests(unittest.TestCase):
     def test_token_matches_the_python_constant_and_puts_meiryo_first(self):
         self.assertEqual(token("ui-font").replace(" ", ""), pysaiyanweboo.UI_FONT.replace(" ", ""))
         self.assertTrue(pysaiyanweboo.UI_FONT.startswith("Meiryo"))
-        self.assertEqual(pysaiyanweboo._PPTX_DEFAULT_FONT, pysaiyanweboo.UI_FONT.split(",")[0])
         # 🔤 Browser modules that cannot read the CSS token write the stack out; every copy is UI_FONT itself.
         # (The studio text and heatmap label stacks are pinned by tests/fixtures/studio_golden.json instead.)
         source = Path(pysaiyanweboo.__file__).read_text(encoding="utf-8")

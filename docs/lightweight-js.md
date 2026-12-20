@@ -37,44 +37,17 @@ the same validation: relative or root-relative paths, no scheme/authority,
 query, fragment, whitespace, control characters or backslashes. HTTPS URLs are
 rejected on the local module path even if they look versioned.
 
-### Opt-in remote classic scripts
-
-`remote_scripts()` is the separate, explicit allowlist for HTTPS classic scripts
-that are not ES modules. It does not weaken `shared_scripts()` or local
-`scripts=` validation. Each name maps to one documented URL; callers opt in by
-name and pass the returned tuple to `render_document(remote_scripts=...)`.
-Remote tags are emitted in `<head>` so trusted body inline initializers can
-depend on them. There is no generic remote URL API and no caller-supplied SRI
-argument. Entries are emitted with `integrity` and `crossorigin="anonymous"`.
-Consumers own CSP and network access.
-
-Current allowlist entries:
-
-- `pptxgenjs` → `https://cdn.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js`
-  (pinned 4.0.1 browser bundle, JSZip included;
-  `sha384-qb0Xhi7LLYpvW1HCK6oMrmDLSY9sy7vwm6ZlV6KjtrlL9yg30+YN4neTwnmX+Kp8`)
+### Pinned assets
 
 For browser-library assets, use [MAKIMONO's verified browser modules](https://github.com/myon-bioinformatics/MAKIMONO/blob/217aa93c024b94bdcb446226437a781dc423868b/docs/browser-modules.md): `plotly.min.mjs` and `entry_module()` supply the runtime and native imports. PSWB composes HTML through `mount_html()` or `module_script()`. Rendering performs no download.
 
-The separate `pptxgen.min.js` build expects a global `JSZip` and is not the
-allowlist entry. Recompute the sha384 from the pinned bundle bytes before
-changing the version. Further allowlist names can be added without changing
-the local module policy.
-
-The same contract is available for any pinned asset: `verify_pinned_asset(raw,
-integrity)` and `fetch_pinned_asset(url, integrity)` take either a 64-hex SHA-256 or
-an SRI value (`sha256-`/`sha384-`/`sha512-`), so one pin serves both the
-`<script integrity>` attribute and offline embedding. `verify_remote_script(name,
-raw)` checks local bytes of an allowlisted script against `REMOTE_SCRIPT_INTEGRITY`.
+`verify_pinned_asset(raw, integrity)` and `fetch_pinned_asset(url, integrity)` take
+either a 64-hex SHA-256 or an SRI value (`sha256-`/`sha384-`/`sha512-`), so one pin
+serves both a `<script integrity>` attribute and offline embedding.
 `python pysaiyanweboo.py --sri FILE` prints the sha384 SRI and SHA-256 hex for a new pin.
-On 2026-10-17 the `pptxgenjs` pin also matched `package/dist/pptxgen.bundle.js`
-from `npm pack pptxgenjs@4.0.1` (460,889 bytes); `python pysaiyanweboo.py --sri FILE` only prints hashes; it does not verify the recorded pin.
-To fail on a mismatched bundle, run
-`PSWB_PPTXGENJS_TEST_FILE=/path/to/pptxgen.bundle.js python -m pytest tests/test_media.py -k actual_pptxgenjs_bundle_matches_pin`.
 Stylesheet links retain their existing local/HTTPS behavior.
 
-Remote tags enforce the recorded SRI in supporting browsers. Local module
-links guarantee syntax and opt-in emission, not bytes or provenance. Before opting in, callers must vendor audited modules at an exact
+Local module links guarantee syntax and opt-in emission, not bytes or provenance. Before opting in, callers must vendor audited modules at an exact
 commit, retain/verify their lock and hashes, and serve that snapshot alongside
 the document. Callers also own module imports and must avoid remote redirects
 or a remote document base. A local filename alone is not evidence of a pin.
@@ -86,8 +59,8 @@ emitted verbatim and can contain script tags, event handlers or a `<base>` that
 changes relative URL resolution. Its caller must audit all of that HTML; link
 validation is not an HTML sanitizer or a document-wide execution sandbox.
 The wrapper generates inline classic scripts only through explicit helpers such
-as `classic_script()` and `pptx_presentation()`; these
-renderers do not download packages or assemble Office XML.
+as `classic_script()`; these renderers do not download packages or assemble
+Office XML.
 
 ## Node wrapping for pytest
 
@@ -222,68 +195,12 @@ module export call; it does not acquire assets or change figure fields. For
 ordered or awaited calls, pass MAKIMONO's `entry_module()` source to PSWB's
 `module_script()`.
 
-## PowerPoint files from a JSON slide spec
-
-`pptx_presentation()` is the generic browser download helper for PptxGenJS.
-Python validates a JSON slide spec and emits a button plus an inline classic
-script. The browser constructs the `.pptx` with `writeFile`. PSWB does not
-unzip the package, post-process OOXML, or patch PowerPoint-app compatibility
-markup; that stays in the consumer repository (Ironmate, for example). Diagram
-layouts and visual styles also stay in the consumer spec. This repository only
-provides the allowlist entry, the spec helper, and the arrow geometry below.
+## PowerPoint decks of studio scenes
 
 One part is set apart as the ability to build a studio: `slide_deck_pptx` (and the same writer in `js/slide-deck.js`)
 writes a deck of image-studio scenes as slides into a package shell the consumer supplies, and `zip_stored` packs it.
 That writer is the only place the library assembles Office XML; it patches nothing PptxGenJS wrote, and the shell
 (content types, master, layout, theme) stays the consumer's (Ironmate generates its own with PptxGenJS).
-
-```sh
-python -S -c 'from pysaiyanweboo import pptx_connector, pptx_presentation, render_document, remote_scripts; spec={"fileName":"flow.pptx","layout":"LAYOUT_WIDE","slides":[{"items":[{"id":"a","kind":"text","text":"A","x":0.5,"y":1.5,"w":2.2,"h":0.8,"options":{"shape":"roundRect","align":"center","valign":"middle"}},{"id":"b","kind":"text","text":"B","x":4.0,"y":1.5,"w":2.2,"h":0.8,"options":{"shape":"roundRect","align":"center","valign":"middle"}},{"id":"c","kind":"text","text":"C","x":2.2,"y":3.4,"w":2.2,"h":0.8},pptx_connector("a","b"),pptx_connector("b","c"),{"kind":"table","rows":[["Step","Note"],["1","Generic"]],"x":7.0,"y":1.5,"w":5.0,"h":1.2}]}]}; print(render_document(trusted_html=pptx_presentation(spec), remote_scripts=remote_scripts("pptxgenjs")))' > deck.html
-```
-
-Item `kind` is `text`, `shape`, `line`, `table`, `image`, or `connector`.
-Each slide has one `items` array. Array order is z-order, the same order
-PptxGenJS and OOXML paint: index 0 is behind, and the last item is in front.
-Positions are inches. Pass `remote_scripts("pptxgenjs")` or
-`--with-remote-scripts pptxgenjs` so the pinned bundle loads before the click
-handler runs. Images use an HTTPS `path` or an `image/...;base64,...` `data`
-value.
-
-Generated text, shapes, lines, connector arrowheads, and tables use black
-(`000000`) text and borders, no fill (`{"type": "none"}`), and `fontFace`
-`Meiryo`. Meiryo is the same family as メイリオ. PptxGenJS writes that one
-`fontFace` string into the Latin, East Asian, and complex-script typeface
-slots; it has no separate East Asian font field. A spec value for the same
-property replaces the default. A partial `line` or table `border` keeps the
-unspecified default fields (black, 1.25 pt). Connector `color` replaces the
-black stroke only; the arrowhead stays unfilled. `fontFace` may be any plain
-font name, including `メイリオ`.
-
-### Arrows are a line plus a triangle
-
-`pptx_connector("a", "b")` does not use PptxGenJS line arrows
-(`endArrowType` / `beginArrowType`) or the built-in connector shape. The helper
-expands the connector into a straight `line` shape and a separate `triangle`
-centered on the midpoint (half the segment length). The triangle starts
-pointing up; `rotate` turns it clockwise to the line angle (approximate degrees
-are enough).
-
-- `mode="edge"` (default) follows the center-to-center ray and stops on each
-  box boundary. Side-by-side boxes join the facing sides (right edge to left
-  edge when the target is to the right). A box below or above another joins the
-  bottom and top edges when that is the edge the ray crosses. Overlapping
-  boxes, edges that only touch, and a zero-length gap raise `ValueError`
-  because the facing edges do not leave a positive gap.
-- `mode="center"` joins the centers. Normalization moves that connector's
-  line and triangle to the start of the slide `items` list, in the order the
-  connectors appeared, so later objects cover the part of the line inside each
-  box. The visible remainder between the objects is the arrow. A shared center
-  is rejected; distinct centers are allowed when the boxes overlap. Edge-mode
-  connectors stay where they were written and expand to a line followed by its
-  triangle.
-
-`pptx_arrow_geometry(source_box, target_box)` returns the same coordinates
-without HTML, for a consumer that wants to place the line and triangle itself.
 
 For an existing **trusted static export**, Python can reuse presentation in one
 call instead of cloning the theme: `adopt_document(page,
