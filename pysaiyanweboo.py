@@ -11171,7 +11171,7 @@ def chat_html(*, chat_id: str = "chat", placeholder: str = "", chips: Sequence[s
             f'<p class="ui-chat-chips" data-chat-chips>{chip_html}</p>'
             f'<form class="ui-chat-form" data-chat-form><textarea class="ui-input" id="{chat_id}-input" rows="2" aria-label="💬 message"'
             f' placeholder="{escape(placeholder, quote=True)}" data-chat-input></textarea>'
-            f'<button class="ui-button" type="submit" aria-label="send" data-chat-send{off}>{"➤" if ready else "⏳"}</button></form>'
+            f'<button class="ui-button" type="submit" aria-label="send" data-chat-send{off}>{"Send" if ready else "⏳"}</button></form>'
             f'{io}<p class="ui-muted" role="status" data-chat-status>{escape(status)}</p></section>')
 
 
@@ -11192,8 +11192,8 @@ _CSS["chat.css"] = ("@layer components{.ui-chat{display:flex;flex-direction:colu
                     ".ui-chat-picker{margin:4px 0 0;inset:auto;position-area:block-end span-inline-end;position-try-fallbacks:flip-block,flip-inline;"
                     "padding:8px;border:1px solid var(--ui-border);border-radius:16px;background:var(--ui-panel);color:inherit}"
                     ".ui-chat-picker:popover-open{display:flex;flex-wrap:wrap;gap:8px}"
-                    ".ui-chat-form{display:flex;gap:8px;position:sticky;bottom:0;padding:8px 0;background:var(--ui-bg)}"
-                    ".ui-chat-form textarea{flex:1;min-height:48px;font:inherit}"
+                    ".ui-chat-form{display:flex;gap:8px;align-items:flex-end;position:sticky;bottom:0;padding:8px 0;background:var(--ui-bg)}"
+                    ".ui-chat-form textarea{flex:1;min-width:0;min-height:48px;font:inherit}"
                     ".ui-chat-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0}.ui-chat-chips:empty{display:none}}")
 
 
@@ -11402,7 +11402,7 @@ function makeChat(box){const $=s=>box.querySelector(s),log=$("[data-chat-log]"),
      md?"text/markdown":"application/json");chat.status("↓ "+chat.messages.length)}
    if(forget){if(forget.dataset.armed===undefined){forget.dataset.armed="";forget.textContent="🗑️?";return}
     delete forget.dataset.armed;forget.textContent="🗑️";chat.messages=[];chat.forgot++;log.replaceChildren();write(null);chat.status("🗑️ 削除")}})}
- chat.ready=(on=true)=>{send.disabled=!on;send.textContent=on?"➤":"⏳";box.dataset.chatReady=String(!!on);chat.fromLink()};
+ chat.ready=(on=true)=>{send.disabled=!on;send.textContent=on?"Send":"⏳";box.dataset.chatReady=String(!!on);chat.fromLink()};
  chat.fromLink=()=>{if(!share||chat.shared||!chat.respond||send.disabled)return;chat.shared=true;   // #message: sent once, when the bot is in
   let text="";try{text=decodeURIComponent(location.hash.slice(1))}catch{return}if(text.trim()&&[...text].length<=2000)chat.say(text)};
  // 🔥 chat.warm({ask, run}): something heavy the answers need (a model's weights) that can start before the first question, only on a yes:
