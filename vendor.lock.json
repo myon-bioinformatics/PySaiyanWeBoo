@@ -175,11 +175,11 @@
     {
       "repository": "myon-bioinformatics/BrowserTestKit",
       "ref": "main",
-      "commit": "d804d92a6813181d781b117761b2433d77cfded4",
+      "commit": "d2ab75134324aca3c1aaabdcf412f6be3ccc01f9",
       "source": "btklib/rgba.py",
       "destination": "pswlib/rgba.py",
-      "blob_sha": "0a94904a4da42cccf4a1f55798980ddd7d151fed",
-      "sha256": "1ca516a040a16b92ce42e0c776bced50e1bfc0c888e0005382428c88f6025917"
+      "blob_sha": "a3a20bf3b31dca74a9bb21e66d3777455c763121",
+      "sha256": "8f1f42f52a9c57d0f172d3b7b6590731cbc61880f7119259ff26dc6a44a22872"
     }
   ]
 }
