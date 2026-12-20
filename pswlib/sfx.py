@@ -1,10 +1,8 @@
 """Compose procedural sound effects from explicit Python values.
 
 Synthesis and lifecycle belong to the shared ``sfx.js`` module (extracted
-crunch-code primitives, MIT; see ``vendor/crunch-code-LICENSE``).  This is
-the effect/event-sync complement to the Tone.js score player in
-``pswlib.tonejs``: no samples, no autoplay, playback starts only from the
-user gesture that presses Play.
+crunch-code primitives, MIT; see ``vendor/crunch-code-LICENSE``): no samples,
+no autoplay, playback starts only from the user gesture that presses Play.
 """
 from __future__ import annotations
 

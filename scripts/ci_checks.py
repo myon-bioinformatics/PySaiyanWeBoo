@@ -376,7 +376,7 @@ def platform_probe():
 def platform_report():
     matrix = ROOT / "matrix"
     platform_summary(matrix / "dataset.json", matrix / "summary.txt",
-                     "Per-engine decode evidence: artifact platform-pswb-matrix, collected/*/photo-evidence/*.json")
+                     "Per-engine evidence: artifact platform-pswb-matrix, collected/*/")
     shutil.copytree(ROOT / "collected", matrix / "collected")
 
 

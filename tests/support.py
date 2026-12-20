@@ -1,12 +1,9 @@
 """Helpers the test modules share (a test module imports them as ``from support import ...``; pytest puts this directory on the path)."""
 from __future__ import annotations
 
-# 🌱 Runtime test settings (optional real-asset inputs below are retained for manual verification).
-#    PSWB_PPTXGENJS_TEST_FILE: explicit local bundle file; no network fetch.
 # 🌱 The environment variables the tests read (everything else is a fixed path: build/… for evidence, .browsertestkit-dom for BTK).
 #    ⚙️ = a workflow sets it, so rename both together. Every variable here uses PSWB_.
 #    ⚙️ PSWB_BROWSER   platform-matrix.yml, successor-studios.yml (the engine of the matrix row) → integration/pages_browser.py, integration/flutter_browser.py
-#    ⚙️ PSWB_DEVICE    platform-matrix.yml (the emulated device of the row)                      → integration/pages_browser.py
 #    ⚙️ GITHUB_ACTIONS  GitHub itself (CI must have the JUnit importer; locally the test skips)   → test_tooling.py
 #    🟢 NODE           by hand: the Node to use instead of the one on PATH (vendor/fleet_check.py node(), like cli_args.run_node) → node26 below
 #    🎞️ PSWB_GIFS     by hand: "DIR [--prefix P] [--suffix S] [--timestamp] [--git-commit] [--force]" keeps the demo GIFs → integration/pages_browser.py

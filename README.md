@@ -101,7 +101,7 @@ Generate a browser-only HTML import tool with `html_import_files()`. Write its r
 The tool accepts pasted HTML and UTF-8 files, extracts text, headings and links, and downloads JSON. To reuse an existing PSWB asset directory,
 pass `shared_base="../vendor/pswb"`. This emits only `index.html` and `extract.mjs`.
 
-The small face in the center of the header looks toward the pointer or a tap, wanders after 1.5 seconds of inactivity, and blinks when pressed.
+The small face in the center of the header (🫧) is the sensory face's own drawing (`round_face_shapes`, parts `round_face_parts`: 頭・頬・目・口), drawn small: its pupils look toward the pointer or a tap, wander after 1.5 seconds of inactivity, and it blinks when pressed.
 Pass `gaze_label="Blink"` to an existing `front_document(...)` call to add the face, its styles and its behavior. With reduced motion enabled it stays still.
 The component defaults to the accessible name `Blink`. For a standalone HTML page, call `component_document("gaze-avatar")` or run
 `python -S pysaiyanweboo.py --component gaze-avatar > avatar.html`.
@@ -162,89 +162,15 @@ A place's `href` that is a `#fragment` of this page keeps the point in its addre
 
 🗓️ 2026-11-28 · `PSWB_GIFS=docs/evidence uv run --locked --group world-test python tests/integration/pages_browser.py CoordinatesBrowserTests` writes `component-coordinates.gif`.
 
-Photo studio (`examples/photo-studio.html`): frames and stamps on a photo, all in the page and in memory. Python is the reference: `photo_sniff` (PNG, JPEG, WebP, GIF, AVIF, HEIC
-from the magic bytes; JPEG progressive and EXIF Orientation 1-8 with the marker scan that skips an XMP block and fill bytes), `photo_header_size` (the width and height a PNG, GIF,
-JPEG or WebP header declares, read without decoding, so the 40-megapixel budget is checked before any engine decode), `photo_decide` (Flutter's order: a declared type that is not
-`image/*`, empty or over 32 MiB, the budget, the engine decode, the budget again; HEIC that cannot be decoded says so), `photo_document_size` (two thirds, long side at most 4096),
-rectangles and shapes (`photo_rect_*`, `photo_shape_contains`, `photo_describe`, hit targets), `PhotoHistory` (20 steps, gestures as one step) and `PhotoStudio` (drag to create,
-move, resize, stamps, spray, undo) as one state machine, from flutter_navigation_basic's `lib/features/photo_studio`. Its Dart tests and `import_compat` fixtures are the golden
-values (`tests/fixtures/photo_import_cases.json`, bytes copied unchanged with their sha256 and the outcome Flutter measured for each), and Pillow is the independent oracle for sizes,
-orientation and progressive flags. `photo.js` equals Python exactly on 1,500+ damaged and generated files, 1,500 import decisions, 600 random rectangles and 90-step random
-edit sessions (about 10,000 steps compared state by state); a mutation in any rule fails those tests.
-**Platform differences absorbed.** EXIF Orientation is neutralised in the bytes (two bytes) and the page turns the picture itself with `photo_orientation_matrix`, so engines that turn
-EXIF pictures on their own and engines that do not draw the same upright pixels (the page's pixels equal Pillow's `exif_transpose`); the blob is given the type the bytes show, not the
-one the file claims; pointer events with `touch-action: none` and a pointer capture, so a finger edits the canvas instead of scrolling the page; the canvas is kept under 16 million
-pixels; the PNG is saved with `a[download]` (opened in a tab where that is missing) and shared where `navigator.canShare` allows. **What is not claimed.** "Check this browser" decodes
-nine tiny pictures and reports, as JSON shaped like the Flutter app's `evidence/*.json`, what *this* browser decodes (`loader_browser_canvas_adapter`) and whether it turns EXIF pictures
-itself. Chromium results are measured here; Firefox and WebKit run in CI; iOS Safari (HEIC, camera, Share, `download`) is **not verified** until the page is opened on a device and
-its JSON is kept; a browser emulation is not a device (see the platform notes below).
-
-Successor tools (`examples/play-studio.html`, `examples/timeline.html`): seeded Counter garden,
-reusable reward stamps, Irony quest, replay/test-input export, and dated appointments sorted
-by explicit UTC instants with IANA zone labels. [Setup and migration inventory](docs/flutter-successor-studios.md).
-
-Current item (`examples/current-item.html`): `current_items_html` renders an ordered list and
-`setCurrentItem(list, index)` from `current-item.js` marks a zero-based position with `aria-current="step"`.
-Pass `null` to clear it. Use it for a review workflow, a preview queue or the active section of a song.
-The caller supplies the position. Styling is in `current-item.css`.
-
-`startTask(run, {timeoutMs})` from `async-task.js` runs an operation with an `AbortSignal`.
-The returned `promise` settles on completion, cancellation (`AbortError`) or expiration (`TimeoutError`).
-Call `cancel()` when replacing a request or leaving the page. The operation can check its signal
-between steps when the browser API it calls cannot itself be interrupted.
-
-`workerClient(worker, {timeoutMs})` uses the same task contract for `[id, ...payload]`
-requests and `[id, error, value]` replies. `request(payload)` returns `{promise, cancel}`;
-completed requests leave its pending map. `close()`, a worker error, cancellation or a
-deadline settles every outstanding request and terminates the worker. Initialise a new
-worker explicitly to retry; calls are never replayed automatically.
-
-🐍 `pythonRoom({runtime, sources, module, setup, packages, onLost})` from the same module is the one Pyodide room every page that runs Python
-uses (the chat, the Python lab). MAKIMONO owns it: `pswlib/makimono_pyodide.py` is its `pyodide.py`, vendored byte-for-byte, and a lone
-copied `pysaiyanweboo.py` without it refuses the components that need the room. A module worker loads `pyodide.mjs` from `runtime`,
-loads `packages` (e.g. `["numpy"]`, Pyodide's own build) and writes the JSON `{file: text}` at `sources` (a
-package's file as `folder/file`), imports `module` and calls `setup` (`[name, ...args]`) once. `boot()` starts it once and answers
-`{python, setup}`; `call(name, args, kwargs)` calls a function (keyword arguments too) and never starts it; `onLost(error)` says the
-live worker died, and the next `boot()` makes a new one. A function answers a str, a number, a bool or None (JSON text for more).
-
-`component_document("studio")` and the original Flutter music APIs stay for the
-migration regression suite. The public example gallery uses the current-item demo.
-The [standalone metronome and composition demo](https://myon-bioinformatics.github.io/PySaiyanWeBoo/examples/composition-studio.html)
-is still available by direct link.
-
-Door-to-Door and emoji transitions (`examples/door.html`): `door_validate` keeps one emoji per page (variation selectors and spaces do not count, so `🗺️` and
-`🗺` collide) and only safe targets (a relative path or an http(s) address); `emoji_path("🏠 → 🗺️ → 🌍 ↔ 🕶️", pages)` expands `A → B` (go) and `A ↔ B` (go and come
-back) into the hrefs visited, and an unknown emoji returns nothing at all; `door_options` orders the pull-down as Home, the drawn discoveries, then the rest.
-The draw is seeded (`mulberry32`, `door_draw`): the same seed draws the same pages in Python and in the page (`door.js`), checked bit for bit in Chromium.
-A listener on `ui-door-leave` can cancel a trip (a "really leave?" guard) without a dialog.
-`door_html(spec, compact=True)` is the pull-down alone, as one 56px row (🚪 and the select) for a page's header or footer; the same `door.js` binds
-it. After the browser's own way back the pull-down shows the current page again, so the same door opens twice.
-`door_html(spec, foot=True, links=[{"emoji", "label", "href"}], size=True)` is that row as the page's foot (`.ui-door-foot`, it stays at the window's
-foot, on a page shorter than the window too): 🚪 and the pull-down, the links as icons (another site's opens apart) and 📦 the page's HTML size, which `stamp_page_size(page)` writes.
-📱 On a narrow window (600px or less) the pull-down takes 📦's room and a longer name ends in `…`.
-
-🧭 `page_doors(page)` reads the door's pages from a page itself: every place it leads to in one step, each named by the headings it
-stands under (`path`: up to two headings, then its `label`). A page with a `path` is listed under its first heading (an
-`<optgroup>`), its second heading leads its name (`🪐 エリア › 🗼 東京`), and pages under headings may share an emoji. A link
-added to the page is a door: nothing is listed twice by hand. 📱 On a narrow window the heading that leads a name is its emoji
-(`🪐 › 🗼 東京`; the whole name stays the row's `aria-label`), so the closed row shows the name.
-
-Clipboard shelf (`examples/clipboard-shelf.html`): paste text, a URL, Markdown or a Base64 image into a shelf that lives in the page only (no storage, no
-requests; a reload empties it). Python is the reference: `shelf_classify`, `markdown_plain`, `looks_like_image`, `decode_image_text` (strict: PNG, JPEG,
-WebP by their first bytes, a declared type must agree, URL-safe Base64, `%3D` and missing padding are refused, 32 MiB cap), `build_prompt` (the prompt
-workbench) and `shelf_bundle`. `shelf.js` gives identical answers; Chromium checks it on Ironmate's 19 Base64 cases
-(`tests/fixtures/base64_bridge_cases.json`, Ironmate@56020aef) and on seeded fuzz. Filtering and ordering are radio buttons, so they are CSS.
-
-Clipboard loops (cut, paste, copy back, repeat), on the shelf page and the photo studio: the shelf takes text, images from a file, a drop, a paste or Base64, keeps at most 20
+Clipboard loops (cut, paste, copy back, repeat), on the shelf page: the shelf takes text, images from a file, a drop, a paste or Base64, keeps at most 20
 items and 32 MiB (Ironmate's budget; Flutter had none; the page checks again when a slow read finishes) and drops a read that a Clear overtook. `clipboard_pick` reads the
 system clipboard in Ironmate's order, with injected `read_text` / `read` so every case is testable: image text first (an invalid `data:image` or an image signature is an
 error, never a stale older image), then the first PNG, JPEG or WebP item (a denied text read does not stop it; an oversized item is never read), then (shelf only) plain text;
 the failure is one of `clipboard-unsupported`, `-denied`, `-invalid-image`, `-read-failed`, `-no-image`. Ironmate's 35 scenarios (`tests/studio_clipboard.cjs`) are the golden
-values, and the same code in `shelf.js` and `photo.js` equals Python on them, on damaged texts and on the 32 MiB boundary (raw, URL, binary, over by one byte). The
+values, and the same code in `shelf.js` equals Python on them, on damaged texts and on the 32 MiB boundary (raw, URL, binary, over by one byte). The
 temporary clipboard (`session_clip_save`, from Flutter's `SessionTextClipboard` and its Dart tests): 30 entries, 100,000 UTF-16 units each (an emoji counts 2), a repeat moves
-to the top. It lives in the page, so a reload empties it and, with no storage, it does not follow you to another page (Flutter kept it while you navigated). The photo studio's
-`Paste photo` uses the same reading order, and `Copy as Base64` hands the exported PNG back as `data:image/png;base64,...` or plain Base64, which the shelf reads back byte for
-byte (`png_base64_text`). The Image studio below takes in Ironmate's image editor: it reads photos the same way, and what it exports comes back to the shelf unchanged.
+to the top. It lives in the page, so a reload empties it and, with no storage, it does not follow you to another page (Flutter kept it while you navigated).
+`png_base64_text` hands a PNG back as `data:image/png;base64,...` or plain Base64, which the shelf reads back byte for byte. The Image studio below takes in Ironmate's image editor: it reads photos the same way, and what it exports comes back to the shelf unchanged.
 
 Playground (`examples/playground.html`): the Counter Playground, its hold-to-repeat button and the Irony generator, from flutter_navigation_basic's `counter_playground`,
 `hold_repeating_button` and `irony_generator`. `counter_apply(state, action, value)` is the controller as a pure function (clamped to -100..100, steps 1, 5 and 10, a history of the
@@ -353,7 +279,7 @@ heatmap trace into heatmap data: row 0 on top, `null` kept as a gap), the alpha-
 can mosaic photo layers. `studio_place`, `studio_text_layer`, `studio_matrix_layer`, `studio_image_layer`, `studio_demo_scene` and `studio_stamp_demo_scene` are what a click or a button puts on the canvas. Command line:
 Heatmap layers may carry an optional `palette` array of 2–256 `#RRGGBB` stops in display order. Stops are evenly spaced; reverse the array to reverse the scale.
 Without `palette`, existing scenes use the original five-stop scale. Other browser tools can use `js/heatmap-color.js` (`heatmapColor(value, low, high, levels, palette)`)
-without loading the editor. Python callers can use `studio_heat_color` with the same arguments. The grid of Ironmate's browser tools (dot art) is here too, Python first: `pixel_grid_validate`, `pixel_grid_resize` (nearest neighbour), `pixel_grid_svg`, `pixel_grid_header` and `pixel_grid_png` (the same bytes for the same grid; its header as a `tEXt` chunk), with `base64_length` (the characters a file takes as Base64); `js/pixel-grid.js` is the same functions for a page and is checked against Python on random grids. Two images are compared in numbers one can work out by hand (Ironmate's `image_compare` and `studio_image_quality`): `image_error` (colour and alpha error, pixel for pixel), `image_blend`, `image_foreground`, `image_edge_energy`, `image_translate`, `mask_overlap` (IoU, Dice, near misses, edge-weighted Dice) and `image_compare` (overlap, channel similarity and, reported apart, the shift that overlaps best); an image is `(width, height, RGBA bytes)`, what `studio_png_decode` returns. None of them judges how an image looks to a person. Many images with a status each become one small page (Ironmate's `image_digest`): `image_digest(spec, images)` returns the page (a table of rows x columns, every image a thumbnail inside the file, shrunk until the page fits `max_bytes`), a Markdown summary for a pull request and what was done; `image_digest_validate`, `image_digest_html`, `image_digest_markdown` and `image_thumbnail` are its parts. A status only colours and counts; nothing reads it from the pixels. A small, safe part of SVG is drawn to pixels with the standard library alone (Ironmate's `svg_raster`): `svg_rasterize(svg, width=None)` returns `(width, height, RGBA bytes)` for `<rect>` (exact area), `<circle>`, `<ellipse>`, `<polygon>` (4 x 4 samples a pixel), `<g>` with a translate and solid fills, and refuses the rest with `SvgError` naming the element or attribute (paths, strokes, text, gradients, CSS, scripts, images, a DOCTYPE); what `pixel_grid_svg` writes comes back as the grid's own pixels. A still picture becomes a zoom for `encode_gif` (Ironmate's `png_zoom_gif`; needs Pillow): `zoom_shots(png, anchors=["↙️", "🎯"])` goes into each anchor of `ZOOM_ANCHORS` in turn and back out the same way, the whole picture and each peak held; `GifCamera.zoom` is the same zoom on a live page. Several scenes are one deck (Ironmate's slide studio and 📱 phone slides): `slide_deck_validate` (1 to 20 scenes of one size, a title), `slide_deck_text` and `slide_deck_parse` (the saved JSON), `slide_template` (a title and a body; a deck from pages of text is one `slide_template` a page), `slide_deck_edit(deck, "add" | "duplicate" | "delete" | "up" | "down", page)` and `slide_layer_native` (which layers a slide file can keep as shapes). 🏭 The ability to build a studio: `slide_deck_pptx(deck, shell, image_for_layer)` writes the deck as a PPTX in which text (bold, italic), rectangles, ellipses, triangles and arrows stay editable and any other layer is a PNG the caller draws; `shell` is the empty package the slides go into (the consumer's), and `zip_stored` packs it (no compression, one fixed date: the same files give the same bytes). This writer is the one place the library assembles Office XML. `js/slide-deck.js` is the same for a page, `slideDeck(core, shell)` on `js/imagestudio.js`, checked against Python byte for byte on random decks. Python and a page without a canvas measure text alike; a browser measures real glyphs, so a wrapped line may break elsewhere there. The pages of Ironmate's studio itself (image studio, browser tools, slide studio, 📱 phone slides) are drawn by `css_source("studio-pages.css")`: their layout as Ironmate draws it, every selector under its `data-page`, every colour a theme token (only the picture's checker and the white slide keep theirs), so the pages read under every palette, light or dark.
+without loading the editor. Python callers can use `studio_heat_color` with the same arguments. The grid of Ironmate's browser tools (dot art) is here too, Python first: `pixel_grid_validate`, `pixel_grid_resize` (nearest neighbour), `pixel_grid_svg`, `pixel_grid_header` and `pixel_grid_png` (the same bytes for the same grid; its header as a `tEXt` chunk), with `base64_length` (the characters a file takes as Base64); `js/pixel-grid.js` is the same functions for a page and is checked against Python on random grids. Two images are compared in numbers one can work out by hand (Ironmate's `image_compare` and `studio_image_quality`): `image_error` (colour and alpha error, pixel for pixel), `image_blend`, `image_foreground`, `image_edge_energy`, `image_translate`, `mask_overlap` (IoU, Dice, near misses, edge-weighted Dice) and `image_compare` (overlap, channel similarity and, reported apart, the shift that overlaps best); an image is `(width, height, RGBA bytes)`, what `studio_png_decode` returns. None of them judges how an image looks to a person. Many images with a status each become one small page (Ironmate's `image_digest`): `image_digest(spec, images)` returns the page (a table of rows x columns, every image a thumbnail inside the file, shrunk until the page fits `max_bytes`), a Markdown summary for a pull request and what was done; `image_digest_validate`, `image_digest_html`, `image_digest_markdown` and `image_thumbnail` are its parts. A status only colours and counts; nothing reads it from the pixels. A small, safe part of SVG is drawn to pixels with the standard library alone (Ironmate's `svg_raster`): `svg_rasterize(svg, width=None)` returns `(width, height, RGBA bytes)` for `<rect>` (exact area), `<circle>`, `<ellipse>`, `<polygon>` (4 x 4 samples a pixel), `<g>` with a translate and solid fills, and refuses the rest with `SvgError` naming the element or attribute (paths, strokes, text, gradients, CSS, scripts, images, a DOCTYPE); what `pixel_grid_svg` writes comes back as the grid's own pixels. A still picture becomes a zoom for `encode_gif` (Ironmate's `png_zoom_gif`; needs Pillow): `zoom_shots(png, anchors=["↙️", "🎯"])` goes into each anchor of `ZOOM_ANCHORS` in turn and back out the same way, the whole picture and each peak held; `GifCamera.zoom` is the same zoom on a live page. Several scenes are one deck (Ironmate's slide studio and 📱 phone slides): `slide_deck_validate` (1 to 20 scenes of one size, a title), `slide_deck_text` and `slide_deck_parse` (the saved JSON), `slide_template` (a title and a body; a deck from pages of text is one `slide_template` a page), `slide_deck_edit(deck, "add" | "duplicate" | "delete" | "up" | "down", page)` and `slide_layer_native` (which layers a slide file can keep as shapes). 🏭 The ability to build a studio: `slide_deck_pptx(deck, shell, image_for_layer)` writes the deck as a PPTX in which text (bold, italic), rectangles, ellipses, triangles and arrows stay editable and any other layer is a PNG the caller draws; `shell` is the empty package the slides go into (the consumer's), and `zip_stored` packs it (no compression, one fixed date: the same files give the same bytes). This writer is the one place the library assembles Office XML. Python and a page without a canvas measure text alike; a browser measures real glyphs, so a wrapped line may break elsewhere there. The pages of Ironmate's studio itself (image studio, browser tools, slide studio, 📱 phone slides) are drawn by `css_source("studio-pages.css")`: their layout as Ironmate draws it, every selector under its `data-page`, every colour a theme token (only the picture's checker and the white slide keep theirs), so the pages read under every palette, light or dark.
 
 `python3 pysaiyanweboo.py --studio-render FILE [--format svg|json] [--scale N]` and `--studio-base64 FILE [--data-uri]`, each with `-o FILE` (never replaces a file
 without `--force`); a bad input is exit 2 with a message. Generate editable heatmap scenes from a matrix or Plotly input using DRAgoWing's `heatmap_scene(source)` or `python dragowing.py --heatmap FILE`, then pass the resulting scene to PSWB for validation, rendering or editing. PSWB does not provide a second standalone converter. The golden values are Ironmate's own `core.js` run by Node, never this code: 1,859 results (`tests/fixtures/studio_golden.json`, taken at Ironmate 3b7c07d) cover every
@@ -393,7 +319,7 @@ Typography is shared, not per theme: `--ui-font` (Meiryo, メイリオ, then `sa
 `--ui-font-mono` for `pre`, `code`, `kbd` and `samp`. The code rule is `!important` so it also wins over
 an adapted page's own `pre, code { font-family: inherit }`. No font file is bundled (Meiryo cannot be
 redistributed), so systems without it, such as macOS, iOS and Linux, fall back to their `sans-serif`.
-Callers can use `pysaiyanweboo.UI_FONT` for figure layout fonts. PPTX output defaults to `Meiryo`.
+Callers can use `pysaiyanweboo.UI_FONT` for figure layout fonts.
 
 The alternate-theme example page is `example_pages()["examples/github-like.html"]`; CI writes the example pages
 with `python -S pysaiyanweboo.py --site build/site` and captures desktop/mobile screenshots of them.
@@ -607,15 +533,14 @@ Python and JavaScript run everywhere; what differs is the engine, the device and
 
 - **Layer 1, the rules**: Python is the reference and the page's module gives identical answers (Chromium compares them on seeded fuzz; a one-character change in a rule fails a test).
   Engine and OS do not enter, so this layer is the same everywhere by construction.
-- **Layer 2, the page in an engine**: the photo studio's page tests (upright pixels equal Pillow, drawing, history, export, import outcomes) and BrowserTestKit's probe
+- **Layer 2, the page in an engine**: the pages' browser tests (`tests/integration/pages_browser.py`) and BrowserTestKit's probe
   (`python pysaiyanweboo.py --btk-adapter list`, one `btk-platform-adapter/1` per page that has state, built from Python; key elements fit without overflow, overlap or clipping at
-  320-1280 px and a real click or tap changes what the page promises). `.github/workflows/platform-matrix.yml` runs both on Chromium, Firefox, WebKit, a Pixel 7 profile and an
-  iPhone 13 profile on Linux runners and keeps each engine's own decode report (`Check this browser`) as an artifact. Chromium and its Pixel profile also run locally.
-- **Layer 3, a real device**: not run. Pixel and iPhone profiles are emulation; Playwright's WebKit is not Safari. iOS Safari (HEIC, camera, Share, `download`, the paste bubble)
-  is **not verified** until the page's JSON is kept from a device. Nothing here says otherwise.
+  320-1280 px and a real click or tap changes what the page promises). `.github/workflows/platform-matrix.yml` runs both on Chromium, Firefox and WebKit, and the probe
+  on a Pixel 7 profile and an iPhone 13 profile too, on Linux runners. Chromium and its Pixel profile also run locally.
+- **Layer 3, a real device**: not run. Pixel and iPhone profiles are emulation; Playwright's WebKit is not Safari. Nothing here says otherwise.
 
 Running the probe against the local pages: `python -S pysaiyanweboo.py --site build/site`, serve it on port 8000, then
-`python -S pysaiyanweboo.py --btk-adapter pswb-photo-studio > adapter.json` and `PYTHONPATH=BrowserTestKit python -m btklib.platform_probe collect --browser chromium --profile pixel --adapter adapter.json
+`python -S pysaiyanweboo.py --btk-adapter pswb-clipboard-shelf > adapter.json` and `PYTHONPATH=BrowserTestKit python -m btklib.platform_probe collect --browser chromium --profile pixel --adapter adapter.json
 --widths 320 384 --out out`. It found a real defect while this was written: the showcase title was clipped at 320 px (it now wraps). The examples are generated, not published, so the probe
 uses `http://127.0.0.1:8000/examples/...` (`--url` overrides it); the page viewer for multi-browser captures needs https pages and stays Flutter-only for now.
 
@@ -728,30 +653,6 @@ path; the module handles behavior and cleanup. PSWB does not acquire,
 version, cache, package or discover it. Third-party modules without the
 root-first contract use a caller-provided adapter, not a new PSWB engine.
 The normal HTML trust boundary and inline module CSP rules apply.
-
-### Python-authored Tone.js controls
-
-`pswlib.tonejs` generates the existing player controls from explicit note events:
-
-```python
-from pswlib import tonejs as t
-
-html = t.player_html(
-    [t.note("C4", 250_000), t.note("E4", 250_000, start_us=250_000)],
-    id="melody", module_base="./pswb", tone_module="./tone-studio.min.js",
-    oscillator="triangle", volume_db=-24,
-)
-```
-
-Serve the existing PSWB browser module and an approved local Tone.js bundle at
-the supplied paths. No autoplay; the existing player starts on a play gesture,
-and handles stop/pagehide and audio completion. The Python functions accept
-integer-microsecond note events or the existing Ironmate plan, not a duplicate
-BPM/chord planner. `gate_ratio=1` preserves already articulated durations.
-`score` checks non-overlapping intervals with the existing media contract.
-The existing player owns synthesis, scheduling and clock; no new player or
-audio dependency. Tests use a fake Tone implementation to verify exact
-scheduling and disposal, not device audio or sound quality.
 
 ### RenderMarket: rich Markdown with TOON input
 
@@ -939,7 +840,7 @@ what was typed into a text field when it changes (not the chrome's own, a read-o
 copy it again, 🧹 forgets them. Hidden or disabled sources are not listed, and other elements (including password inputs)
 are not accepted. It is kept in this browser (keeper): a reload or another page of the site keeps it, 🧹 lets it go,
 and nothing is sent. The coordinate tool (open
-links, point link, share text), the photo tool and the format lab mark theirs.
+links, point link, share text) marks its own.
 
 🧱 Such a row hears what is shown with its key: `ui-chrome-action`'s detail carries `title`, `saved`, `markdown` (the
 Markdown file without its title line) and `blocks`, that Markdown read into plain words (`markdownBlocks`; Python's
@@ -1078,31 +979,13 @@ Module bodies containing HTML `</script>` terminators are rejected.
 separate served JS file; embedded inline/data mode creates one HTML artifact;
 `module_asset` allows a single Python source to serve a separate JS response.
 CDN dependencies stay a deliberate consumer choice. Local module `scripts=` and
-`shared_scripts()` still reject remote URLs. Opt in to documented HTTPS classic
-scripts with `remote_scripts()` and `render_document(remote_scripts=...)`. See
+`shared_scripts()` reject remote URLs. See
 [docs/lightweight-js.md](docs/lightweight-js.md).
 
 Plotly figure JSON is mounted through the existing `pswlib.browser.mount_html()`
 and MAKIMONO's `renderFigure` export. The caller supplies the local module path,
 figure dimensions, fonts and configuration; PSWB only composes the HTML and
 module call. See the [figure mounting example](docs/lightweight-js.md#figure-json-with-caller-supplied-browser-modules).
-
-Browser `.pptx` download from a JSON slide spec (no `python-pptx`, no Office
-XML in Python). `pptxgenjs` is the pinned PptxGenJS 4.0.1 bundle with SRI.
-Each slide is one `items` list; array order is z-order. Center-mode connectors
-move to the start of that list so they paint behind later objects. Connectors
-are a straight line plus an unfilled triangle arrowhead, not the built-in
-arrow connector. Generated text, shapes, lines, arrowheads, and tables default
-to black `000000` text and borders, no fill, and `fontFace` `Meiryo` (メイリオ).
-Spec values for those properties override the defaults. Layouts beyond that
-stay in the caller spec.
-
-```sh
-python -S -c 'from pysaiyanweboo import pptx_presentation, render_document, remote_scripts; spec={"slides":[{"items":[{"kind":"text","text":"Hello","x":0.5,"y":0.5,"w":4,"h":0.6}]}]}; print(render_document(trusted_html=pptx_presentation(spec), remote_scripts=remote_scripts("pptxgenjs")))' > deck.html
-```
-
-See [docs/lightweight-js.md](docs/lightweight-js.md) for the slide spec,
-`pptx_connector()`, and the edge/center arrow convention.
 
 Run `python -m unittest tests.test_embedded_modules -v` or `uv run pytest`. Browser
 verification should check the resulting module in Chromium under the chosen CSP;
@@ -1119,7 +1002,7 @@ boundary](docs/python-controls.md).
 ### Components from Python, in this repository or another
 
 `COMPONENTS` names every component that has an HTML builder, a stylesheet and a module (`dial`, `seed-dial`, `seed-roll`, `theme-switch`, `labels-switch`, `toolbar`, `coordinates`,
-`door`, `playground`, `report`, `mcp`, `screens`, `patterns`, `imagestudio`, `shelf`, `tempclip`, `photo`, `studio`, `source`, `chat`, `curl`, `showcase`,
+`door`, `playground`, `report`, `mcp`, `screens`, `patterns`, `imagestudio`, `shelf`, `tempclip`, `source`, `chat`, `curl`, `showcase`,
 `front`, `repository-diagnostics`, `table`, `steps`, `scroll`, `stage`, `status`, `pager`, `chrome`, `tabs`; `components()` lists them as data), and two calls wrap them:
 
 ```python

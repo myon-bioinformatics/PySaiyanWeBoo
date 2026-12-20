@@ -8,8 +8,8 @@
   "navigation_api_ui_view_files": 594,
   "navigation_api_ui_view_shapes": 1,
   "status_counts_outside_catalogues": {
-    "not_absorbed": 9,
-    "partial": 97,
+    "not_absorbed": 62,
+    "partial": 44,
     "proposed_retirement": 64,
     "successor": 76,
     "unreviewed": 14
@@ -235,9 +235,9 @@
       "path": "lib/data/composer.dart",
       "sha256": "7f2a07abf5412b783ab274657aa411ce65df1211b183103753becbeece2b00cc",
       "feature": null,
-      "status": "partial",
-      "target": "progression_notes, studio_html, song_seed",
-      "remaining": "The seeded generator differs from Dart Random on purpose"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB composition studio was retired (no consumer); the portfolio's composition screen plans with SciSeqInfSuites (note_plan), QueRyu (arrange_text) and Ironmate, and plays through PSWB's createAudioPlayer"
     },
     {
       "path": "lib/data/ironies.dart",
@@ -267,57 +267,57 @@
       "path": "lib/features/composition_generator/domain/chord_theory.dart",
       "sha256": "e8836dae53771bf84f2c235a66617a3371bcc521a5cfd2070911462eb335b111",
       "feature": "composition_generator",
-      "status": "partial",
-      "target": "studio_html, progression_notes",
-      "remaining": "Audio planning is owned by Ironmate; the seeded generator differs from Dart Random on purpose"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB composition studio was retired (no consumer); the portfolio's composition screen plans with SciSeqInfSuites (note_plan), QueRyu (arrange_text) and Ironmate, and plays through PSWB's createAudioPlayer"
     },
     {
       "path": "lib/features/composition_generator/domain/composition_generator_controller.dart",
       "sha256": "0260b341ffc1a4bea3429a2b2807d795881076be084df76011d486ba821d6536",
       "feature": "composition_generator",
-      "status": "partial",
-      "target": "studio_html, progression_notes",
-      "remaining": "Audio planning is owned by Ironmate; the seeded generator differs from Dart Random on purpose"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB composition studio was retired (no consumer); the portfolio's composition screen plans with SciSeqInfSuites (note_plan), QueRyu (arrange_text) and Ironmate, and plays through PSWB's createAudioPlayer"
     },
     {
       "path": "lib/features/composition_generator/domain/metronome_timing.dart",
       "sha256": "3ec9f082da9261cb1e6675e47917faa64b4a491f8e810cca3dc92b38863e87b7",
       "feature": "composition_generator",
-      "status": "partial",
-      "target": "studio_html, progression_notes",
-      "remaining": "Audio planning is owned by Ironmate; the seeded generator differs from Dart Random on purpose"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB composition studio was retired (no consumer); the portfolio's composition screen plans with SciSeqInfSuites (note_plan), QueRyu (arrange_text) and Ironmate, and plays through PSWB's createAudioPlayer"
     },
     {
       "path": "lib/features/composition_generator/domain/note_sequence.dart",
       "sha256": "e4868ba750541a3ae45c7d4e2bd4566e416868a8ceb72d0b98a180222396beaa",
       "feature": "composition_generator",
-      "status": "partial",
-      "target": "studio_html, progression_notes",
-      "remaining": "Audio planning is owned by Ironmate; the seeded generator differs from Dart Random on purpose"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB composition studio was retired (no consumer); the portfolio's composition screen plans with SciSeqInfSuites (note_plan), QueRyu (arrange_text) and Ironmate, and plays through PSWB's createAudioPlayer"
     },
     {
       "path": "lib/features/composition_generator/domain/song_seed.dart",
       "sha256": "d8b1fceeb35cafe7fe1e96e20c8434c50e06da931ea49694865bd8139c3bed27",
       "feature": "composition_generator",
-      "status": "partial",
-      "target": "studio_html, progression_notes",
-      "remaining": "Audio planning is owned by Ironmate; the seeded generator differs from Dart Random on purpose"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB composition studio was retired (no consumer); the portfolio's composition screen plans with SciSeqInfSuites (note_plan), QueRyu (arrange_text) and Ironmate, and plays through PSWB's createAudioPlayer"
     },
     {
       "path": "lib/features/composition_generator/domain/song_seed_generator.dart",
       "sha256": "1ca133df217525e076cda720db7b6edc954083695b10153c391b1891a1db9909",
       "feature": "composition_generator",
-      "status": "partial",
-      "target": "studio_html, progression_notes",
-      "remaining": "Audio planning is owned by Ironmate; the seeded generator differs from Dart Random on purpose"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB composition studio was retired (no consumer); the portfolio's composition screen plans with SciSeqInfSuites (note_plan), QueRyu (arrange_text) and Ironmate, and plays through PSWB's createAudioPlayer"
     },
     {
       "path": "lib/features/composition_generator/presentation/composition_generator_page.dart",
       "sha256": "e00c397d020ba97ac02f93c34a1c41689aed81c143b748a4e9ce2c303e8f0676",
       "feature": "composition_generator",
-      "status": "partial",
-      "target": "studio_html, progression_notes",
-      "remaining": "Audio planning is owned by Ironmate; the seeded generator differs from Dart Random on purpose"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB composition studio was retired (no consumer); the portfolio's composition screen plans with SciSeqInfSuites (note_plan), QueRyu (arrange_text) and Ironmate, and plays through PSWB's createAudioPlayer"
     },
     {
       "path": "lib/features/coordinate_tool/domain/bounding_box.dart",
@@ -499,329 +499,329 @@
       "path": "lib/features/photo_studio/data/clipboard_image_read.dart",
       "sha256": "677bdd803c96179cc5304854d8d55f03de4c58583f6af71a6908820e9aaeb9c0",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/data/gal_photo_sink.dart",
       "sha256": "4bb3b26e04e8a525fed2f24f9a7d84b7720cbc2b82da32f3dac3c137db0669d9",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/data/image_format_sniff.dart",
       "sha256": "29111495b6fd3da9f2674bd6ee4ddca50909f57e57e2daa30900b9293026678c",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/data/image_picker_photo_source.dart",
       "sha256": "c3ce7dfa0f4a7d10e7b1bc5b832b72fa916f096d8a85532aee9bb4bc08347f90",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/data/native_image_normalize_adapter.dart",
       "sha256": "94be33d843fad8f1eee095ea036d9c387fe2d9e5db4c641e403473fb0a869c79",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/data/native_image_normalize_adapter_io.dart",
       "sha256": "f34c58afddc0ec8f9310b323d5e8746a9fb9f84ff0eedb141d32edce40a4dd1e",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/data/native_image_normalize_adapter_stub.dart",
       "sha256": "1176b7802134adae71dd70731dae174a0dd46c5c0ca9ed9219b50addd5840f6a",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/data/photo_import_limits.dart",
       "sha256": "00fccbf8c286dd33bfe44979f2aadfb5494ce3d20411638f24ba16e02e3b6e6e",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/data/photo_media_ports.dart",
       "sha256": "d3195770da33731f7a3727ecd29566a128e1176317e617771d369b28e6d06c4e",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/domain/emoji_stamp.dart",
       "sha256": "c4a5d86f87f66b31bd2a010f2ad4901369bb26e3123d8c34d12bf061b31ead2b",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/domain/normalized_rect.dart",
       "sha256": "a31c3c2f94c7fa71e22998a82187fce17e806ec5339be8fb6a8d06132930a03a",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/domain/photo_import_status.dart",
       "sha256": "8599bdb5e1c5296b946552920c467377aaf6fdbde50c07ab4a6c70eff3308e43",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/domain/photo_studio_history.dart",
       "sha256": "4455e32e022daeb0a311e2a6e746be97d8611feae8fd67a56a43ebaa3e27d204",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/domain/photo_studio_state.dart",
       "sha256": "153c83ca66a95c429bea119d6b3bc167b0e534dcc792e552a7c18ad77e127eb7",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
-      "path": "lib/features/photo_studio/domain/studio_html.dart",
+      "path": "lib/features/photo_studio/domain/studio_document.dart",
       "sha256": "c8f272d8f323c8b2fa9176fab18a1e81b8ed864f4662a4c519278b37079e67ff",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/domain/studio_export_result.dart",
       "sha256": "1f24a7f58029aeb445e61f9088062fe4f3be9b4048635e091b859599f06660bb",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/domain/studio_frame.dart",
       "sha256": "ac948836db528abb4fbadfaf02f369a0504cdf204f540b666a52265a6204bdc7",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/domain/studio_frame_style.dart",
       "sha256": "d2c0d7a8722c9ac643127a42c3b43f07af743aeefabaa8faa804aef9703cab50",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/domain/studio_geometry.dart",
       "sha256": "864c1a602a9d2c04f383be0345339408644c505d1a1072563d8ab20c930636d8",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/presentation/browser_image_decode_adapter.dart",
       "sha256": "55597f3c2c1ed7229faed5a7f318177a92f5997375aafcab2d874344f045aa79",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/presentation/browser_image_decode_adapter_stub.dart",
       "sha256": "6d6ce68898031f20c78ef807ffad980e4417ff9b9cbfb4064bcac1959c731d0e",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/presentation/browser_image_decode_adapter_web.dart",
       "sha256": "3c70705704a685379b37a4c37745a23ddabeba3aaa4688931eaa11908213c4f7",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/presentation/compose_studio_image.dart",
       "sha256": "ebc642086d0c648daa0f7e36c01ec680556c66922bf4f61392827a45cd2300ad",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/presentation/export_studio_png.dart",
       "sha256": "3ececa5a3c929e14fbd0ee75a270a843d3dad3269dadab1047929930878998c5",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/presentation/photo_rect_canvas.dart",
       "sha256": "8bd0d018076790131a736b741e5eb1705e106c962ce71be3eea0782c2217c1a7",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/presentation/photo_studio_page.dart",
       "sha256": "fe63a164d17f94a80084d95509762410a566f1d8a947d9ebc47356a1dae44081",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/presentation/pick_local_image_bytes.dart",
       "sha256": "e2efc29f65f87c68fe8e7d2f6f93be993b512c591b1d4e2b92dd18416bac1033",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/presentation/pick_local_image_bytes_io.dart",
       "sha256": "a46b739c8ba1852dd3ba2ef9e6b69bae7093c6a717830c391624bdac55c4a63d",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/presentation/pick_local_image_bytes_stub.dart",
       "sha256": "f190ba2d1454331780d493744c868b8e605032cdd4a9e8bc85efd88d63de968e",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/presentation/pick_local_image_bytes_web.dart",
       "sha256": "b47886dec687b9a4f65846d014ff61abc67fcc690906edfe3abb702963f21e55",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/presentation/read_web_clipboard_image_bytes.dart",
       "sha256": "f8597ef6e56e8a5ff873139497e9a626597737f28664f33e7f9634f31684585f",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/presentation/read_web_clipboard_image_bytes_stub.dart",
       "sha256": "5166c759f40c516025f5dbabf3505d15953c2e5ef7b46521c46495b8177ee661",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/presentation/read_web_clipboard_image_bytes_web.dart",
       "sha256": "b1a3284a30db9a4299facaf35295b8421a9b2cd595c95d3de80ff5ad92f6dd9a",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/presentation/save_image_bytes.dart",
       "sha256": "ead7c40e25193e368ca760d76b7a982592d6161ceffddeb8e1ea15ba5b6f8ce2",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/presentation/save_image_bytes_io.dart",
       "sha256": "7ae4e12855c2527ded22f5990767c292b0e5ee0852df8aa9ceae7400e5d3bd22",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/presentation/save_image_bytes_stub.dart",
       "sha256": "85bd0e5d1ed71d5a7997f399b71ce416b8cf5fe666bd1d9b479d3a2ea414f9f0",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/presentation/save_image_bytes_web.dart",
       "sha256": "1901b71a8c3f665d0297ddacaec1dcbf295fdd48f3a15299436488b894ad7924",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/presentation/studio_canvas_capture.dart",
       "sha256": "c0fa8532b0140d462e3decdfebf95346a13cc5ba3b4805e5cbad2a661bceabd7",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/presentation/studio_image_loader.dart",
       "sha256": "d0f02390a11382ae205623c069aad303a5ba63091a8c406443f1338f4d75fc34",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/presentation/studio_image_preview.dart",
       "sha256": "c9c6b96a611a6c457a4c8397e4957887fb66e68eba34adeb3c38570657dd531a",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/photo_studio/presentation/studio_png_encode.dart",
       "sha256": "9f8aa87470e6aadf29054a4956ef2bc8598f320bdd468d8b84fec4181b837102",
       "feature": "photo_studio",
-      "status": "partial",
-      "target": "PhotoStudio, photo_html",
-      "remaining": "Native camera, clipboard, share and HEIC stay platform-specific"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB photo studio was retired (no consumer); image editing is Ironmate's image studio"
     },
     {
       "path": "lib/features/screen5/domain/screen5_controller.dart",
@@ -980,7 +980,7 @@
       "sha256": "109ac7aae960f3250db2bb83d941bb7f25421aa0e1535f38f5481a828eb5b366",
       "feature": null,
       "status": "partial",
-      "target": "photo_html, shelf_html",
+      "target": "shelf_html",
       "remaining": "Native clipboard platform behaviour is not equivalent"
     },
     {
@@ -1299,9 +1299,9 @@
       "path": "lib/shared/widgets/chord_theory_card.dart",
       "sha256": "a33e7bd467b75abb57210c375dbe6c0041b64dfc1f80fedae0c83779dbd24bd8",
       "feature": null,
-      "status": "partial",
-      "target": "progression_notes, studio_html",
-      "remaining": ""
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB composition studio was retired (no consumer); the portfolio's composition screen plans with SciSeqInfSuites (note_plan), QueRyu (arrange_text) and Ironmate, and plays through PSWB's createAudioPlayer"
     },
     {
       "path": "lib/shared/widgets/clipboard_prompt_workbench.dart",
@@ -1323,9 +1323,9 @@
       "path": "lib/shared/widgets/composition_studio.dart",
       "sha256": "ce3ada6b2e1c8ea5780fbef6676673bee33e5df139283f817b6042e60fdd337f",
       "feature": null,
-      "status": "partial",
-      "target": "studio_html",
-      "remaining": ""
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB composition studio was retired (no consumer); the portfolio's composition screen plans with SciSeqInfSuites (note_plan), QueRyu (arrange_text) and Ironmate, and plays through PSWB's createAudioPlayer"
     },
     {
       "path": "lib/shared/widgets/custom_app_bar.dart",
@@ -1379,9 +1379,9 @@
       "path": "lib/shared/widgets/note_sequence_card.dart",
       "sha256": "68ce71a21a9803a935ee1ae4ef8e0a484b410590667164d9461141abf53023e6",
       "feature": null,
-      "status": "partial",
-      "target": "progression_notes",
-      "remaining": ""
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB composition studio was retired (no consumer); the portfolio's composition screen plans with SciSeqInfSuites (note_plan), QueRyu (arrange_text) and Ironmate, and plays through PSWB's createAudioPlayer"
     },
     {
       "path": "lib/shared/widgets/session_text_clipboard.dart",
@@ -1395,9 +1395,9 @@
       "path": "lib/shared/widgets/song_seed_panel.dart",
       "sha256": "cfe4bb41be3e5126aab46921c05aae9b5812330db6a87cba3f74b3f746b89d76",
       "feature": null,
-      "status": "partial",
-      "target": "song_seed, studio_html",
-      "remaining": ""
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB composition studio was retired (no consumer); the portfolio's composition screen plans with SciSeqInfSuites (note_plan), QueRyu (arrange_text) and Ironmate, and plays through PSWB's createAudioPlayer"
     },
     {
       "path": "lib/shared/widgets/standard_page_footer.dart",

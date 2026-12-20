@@ -18,7 +18,6 @@ from pswlib.object_part_colors import (
 from pswlib.sensory_face import (
     SENSORY_FACE_PART_SCOPE,
     render_sensory_face_page,
-    sensory_face_object_parts,
 )
 import json
 import random
@@ -61,7 +60,7 @@ class ObjectPartColorsTests(unittest.TestCase):
         """Another object's parts use the same DOM helper contract as the round-face consumer."""
         face_scope = SENSORY_FACE_PART_SCOPE
         demo_scope = "demo-badge"
-        face_html = object_part_color_controls_html(scope=face_scope, parts=sensory_face_object_parts(), object_label="感覚丸顔")
+        face_html = object_part_color_controls_html(scope=face_scope, parts=ui.round_face_parts(), object_label="感覚丸顔")
         demo_html = object_part_color_controls_html(
             scope=demo_scope,
             parts=({"id": "body", "label": "本体", "targets": ("badge-body",), "paint": "fill", "default": "#fedcba"},),
@@ -73,7 +72,7 @@ class ObjectPartColorsTests(unittest.TestCase):
             self.assertIn(f"{scope}-reset-parts", html)
         self.assertIn("bindObjectPartColors", object_part_colors_client_js())
         self.assertIn('bindObjectPartColors("sensory-face"', object_part_colors_bind_call(
-            scope=face_scope, parts=sensory_face_object_parts(),
+            scope=face_scope, parts=ui.round_face_parts(),
         ))
 
     def test_sensory_face_wires_generic_controls(self):
@@ -89,7 +88,7 @@ class ObjectPartColorsTests(unittest.TestCase):
         self.assertNotIn('id="face-part-color"', html)
         self.assertIn("function bindObjectPartColors", html)
         self.assertIn('fill="#fde68a"', html)
-        for part in sensory_face_object_parts():
+        for part in ui.round_face_parts():
             self.assertIn(f'value="{part["id"]}"', html)
         self.assertIn('aria-label="感覚丸顔の部位の色"', html)
 
@@ -149,13 +148,16 @@ class GazeFacePartsTests(unittest.TestCase):
         html = ui.add_site_chrome("<!doctype html><html lang=ja><head><title>t</title></head><body><main><h1>t</h1></main></body></html>",
                                                                              [{"label": "🏠 ホーム", "href": "./"}])
         self.assertEqual(html.count("<div class=\"ui-world-lang\" data-chrome-face"), 1)
-        for part in ui.gaze_avatar_parts():
+        for part in ui.round_face_parts():
             self.assertIn(f'value="{part["id"]}"', html)
         self.assertRegex(html, r'id="[\w-]+-face-part-color"')
         css = ui.GAZE_AVATAR_CSS
-        head, eyes = ui.gaze_avatar_parts()
-        self.assertIn(f"var(--ui-gaze-head,{head['default']})", css)
-        self.assertIn(f"var(--ui-gaze-eyes,{eyes['default']})", css)
+        for part in ui.round_face_parts():                                     # one drawing: 🫧 paints the same parts as the sensory face
+            self.assertIn(f"{part['paint']}:var(--ui-gaze-{part['id']},{part['default']})", css)
+        avatar = ui.gaze_avatar_html()
+        self.assertIn(ui.round_face_shapes(), avatar)
+        self.assertNotIn(' id="', avatar)                                        # many 🫧 on a page: classes, no ids
+        self.assertNotIn("ui-gaze-face", css + ui.GAZE_AVATAR_JS)              # the CSS-drawn face is gone
         self.assertIn("function bindObjectPartColors", ui._JS["chrome.js"])
         row = html[html.index('<div class="ui-world-lang" data-chrome-face'):]
         row = row[:row.index("</div></div>")]

@@ -773,114 +773,6 @@ class CoordinatesTests(unittest.TestCase):
         self.assertGreater(sum(f is None for f in found), 100)
 
 
-class CompositionTests(unittest.TestCase):
-    """The studio's rules. Expected values are the ones in flutter_navigation_basic's Dart tests (chord_theory, metronome_timing, note_sequence)."""
-
-    def test_chord_theory_as_the_dart_tests_say(self):
-        w = pysaiyanweboo
-        self.assertEqual(w.convert_progression("C", "I V vi IV", minor=False), ["C", "G", "Am", "F"])
-        key = w.transpose_key("C", 2)
-        self.assertEqual((key, w.convert_progression(key, "I V vi IV", minor=False)), ("D", ["D", "A", "Bm", "G"]))
-        self.assertEqual(w.transpose_key("C", -1), "B")
-        self.assertEqual([w.fifth_neighbor("C", clockwise=False), w.fifth_neighbor("C", clockwise=True), w.fifth_neighbor("D♭", clockwise=False),
-                          w.fifth_neighbor("D♭", clockwise=True)], ["F", "G", "G♭", "A♭"])
-        self.assertEqual(w.scale("F♯", minor=False), ["F♯", "G♯", "A♯", "B", "C♯", "D♯", "E♯"])           # one letter per degree: E♯, not F
-        self.assertEqual(w.convert_progression("C", "I6 IV6 Imaj7 V7 ii7 viiø7 IVsus2 IVadd9 Vaug", minor=False),
-                         ["C6", "F6", "Cmaj7", "G7", "Dm7", "Bm7♭5", "Fsus2", "Fadd9", "Gaug"])
-        self.assertEqual(w.convert_progression("C", "ii6 vi6", minor=False), ["Dm6", "Am6"])
-        self.assertEqual([w.apply_modifier(r, m) for r, m in (("C", "6"), ("C", "m6"), ("B", "m7♭5"), ("C", "sus2"), ("C", "sus4"), ("F", "add9"),
-                                                              ("F", "add11"), ("D", "dim"), ("E", "aug"), ("G", "7"))],
-                         ["C6", "Cm6", "Bm7♭5", "Csus2", "Csus4", "Fadd9", "Fadd11", "Ddim", "Eaug", "G7"])
-        self.assertEqual([w.chord_with_inversion("C", "maj7", i) for i in range(4)], ["Cmaj7", "Cmaj7/E", "Cmaj7/G", "Cmaj7/B"])
-        self.assertEqual(w.chord_with_inversion("C", "6", 3), "C6/A")
-        self.assertEqual((w.normalized_inversion("triad", 3), w.chord_with_inversion("C", "triad", 3), w.chord_with_inversion("C", "sus4", 3)), (1, "C/E", "Csus4/F"))
-        self.assertEqual([w.diatonic_chord("C", d, minor=False) for d in range(1, 8)], ["C", "Dm", "Em", "F", "G", "Am", "Bdim"])
-
-    def test_every_key_and_chord_is_spelled_consistently_and_bad_input_is_refused(self):
-        w = pysaiyanweboo
-        for key in w.SELECTABLE_KEYS:
-            for minor in (False, True):
-                notes = w.scale(key, minor=minor)
-                self.assertEqual((notes[0], [n[0] for n in notes]), (key, [("CDEFGAB" * 2)[("CDEFGAB".index(key[0]) + i)] for i in range(7)]), (key, minor))
-                steps = (0, 2, 3, 5, 7, 8, 10) if minor else (0, 2, 4, 5, 7, 9, 11)
-                self.assertEqual([w.pitch_class(n) for n in notes], [(w.pitch_class(key) + st) % 12 for st in steps])
-                for neighbor in (w.fifth_neighbor(key, clockwise=True), w.fifth_neighbor(key, clockwise=False)):
-                    self.assertIn(neighbor, w.SELECTABLE_KEYS)                                         # the circle never leaves the key list
-                for modifier in w.CHORD_MODIFIERS:
-                    for root in notes:
-                        for inversion in range(4):
-                            chord = w.chord_with_inversion(root, modifier, inversion)
-                            self.assertTrue(chord.startswith(w.apply_modifier(root, modifier)))
-        for bad in ("H", "c", "C#", "", "C♯♭x", None, 5):
-            with self.subTest(bad=bad), self.assertRaises(ValueError):
-                w.pitch_class(bad)
-        for call in (lambda: w.diatonic_chord("C", 0, minor=False), lambda: w.diatonic_chord("C", 8, minor=False), lambda: w.apply_modifier("C", "9"),
-                     lambda: w.chord_tones("C", "nope"), lambda: w.normalized_inversion("triad", 4), lambda: w.normalized_inversion("triad", -1), lambda: w.scale("H", minor=False)):
-            with self.assertRaises(ValueError):
-                call()
-        self.assertEqual(w.convert_progression("C", "I – V | vi, IV", minor=False), ["C", "G", "Am", "F"])
-        self.assertEqual(w.convert_progression("C", "x I y", minor=False), ["x", "C", "y"])                  # not a numeral: kept as written
-        self.assertEqual(w.convert_progression("A", "i iv v i", minor=True), ["Am", "Dm", "Em", "Am"])
-        self.assertEqual(w.convert_progression("C", "", minor=False), [])
-
-    def test_metronome_and_tap_tempo_as_the_dart_tests_say(self):
-        w = pysaiyanweboo
-        self.assertEqual((w.beat_micros(120), w.bar_micros(120, 4), w.subdivision_micros(120, 2)), (500_000, 2_000_000, 250_000))
-        self.assertEqual(w.metronome_position(750_000, 120, 4, 2), (1, 1, 0.0))                              # position comes from elapsed time
-        self.assertEqual(w.metronome_position(2_250_000, 120, 4, 2)[:2], (0, 1))                             # and wraps at the end of the bar
-        self.assertEqual(w.metronome_position(-5, 120, 4, 2), (0, 0, 0.0))
-        self.assertEqual((w.beat_micros(1), w.beat_micros(30), w.beat_micros(9999), w.beat_micros(300)), (2_000_000, 2_000_000, 200_000, 200_000))
-        for bad in ((lambda: w.subdivision_micros(120, 0)), (lambda: w.bar_micros(120, 0)), (lambda: w.metronome_position(0, 120, 0, 2))):
-            with self.assertRaises(ValueError):
-                bad()
-        taps, bpms = [], []
-        for ms in (0, 500, 1000, 1500):
-            taps, bpm = w.tap_tempo(taps, ms * 1000)
-            bpms.append(bpm)
-        self.assertEqual(bpms, [None, 120, 120, 120])
-        taps, _ = w.tap_tempo([], 0)
-        taps, bpm = w.tap_tempo(taps, 500_000)
-        taps, bpm2 = w.tap_tempo(taps, 3_000_000)                                                            # more than two seconds: start again
-        self.assertEqual((bpm, bpm2, len(taps)), (120, None, 1))
-        self.assertEqual(w.tap_tempo([0], 100_000)[1], 300)                                                  # clamped to the supported range
-        self.assertEqual(w.tap_tempo([0], 1_900_000)[1], 32)
-        self.assertEqual(w.tap_tempo([5], 5)[1], None)                                                       # no time passed
-        taps = []
-        for ms in range(0, 3000, 400):                                                                       # only the last five intervals count
-            taps, bpm = w.tap_tempo(taps, ms * 1000)
-        self.assertEqual((len(taps), bpm), (6, 150))
-        self.assertEqual([w.duration_label(m) for m in (500_000, 2_000_000, 1_125_000, 999_999, 1_000_000, 0)],
-                         ["500 ms", "2.00 s", "1.13 s", "1000 ms", "1.00 s", "0 ms"])
-
-    def test_note_sequences_as_the_dart_tests_say(self):
-        w = pysaiyanweboo
-        self.assertEqual(w.parse_notes("C3 d3 F#3 Gb3"), ["C3", "D3", "F♯3", "G♭3"])
-        self.assertEqual(w.note_bars(w.parse_notes("C3 D3 C3 D3 G3 A3 G3 C4"), 4, 4, 8), [["C3", "D3", "C3", "D3", "G3", "A3", "G3", "C4"]])
-        self.assertEqual(w.note_bars(w.parse_notes("C3 D3 E3 F3 G3 A3 B3 C4"), 4, 4, 4), [["C3", "D3", "E3", "F3"], ["G3", "A3", "B3", "C4"]])
-        self.assertEqual((w.notes_per_bar(6, 8, 8), w.notes_per_bar(6, 8, 4), w.notes_per_bar(3, 4, 8)), (6, 3, 6))
-        self.assertEqual(w.parse_notes("C3,D3,\tE-1\n"), ["C3", "D3", "E-1"])
-        self.assertEqual((w.parse_notes(""), w.note_bars([], 4, 4, 8)), ([], []))
-        for bad in ("C3 nope D3", "C", "C33", "H3", "C3#", "c♯♭3", "٣"):
-            with self.subTest(bad=bad), self.assertRaises(ValueError):
-                w.parse_notes(bad)
-        for args in ((4, 4, 16), (5, 8, 4), (4, 4, 2), (0, 4, 4)):
-            with self.subTest(args=args), self.assertRaises(ValueError):
-                w.notes_per_bar(*args)
-
-    def test_the_seeded_song_seed(self):
-        w = pysaiyanweboo
-        seeds = [w.song_seed(n) for n in range(2000)]
-        self.assertEqual(w.song_seed(5), w.song_seed(5))
-        self.assertTrue(all(80 <= x["bpm"] <= 160 and x["tonic"] in w.SEED_KEYS and x["time"] in w.SEED_TIMES and x["progression"] in w.SEED_PROGRESSIONS[x["mode"]] for x in seeds))
-        for field, options in (("tonic", w.SEED_KEYS), ("mode", w.SEED_MODES), ("time", w.SEED_TIMES)):
-            self.assertEqual({x[field] for x in seeds}, set(options))
-        self.assertEqual({x["bpm"] for x in seeds}, set(range(80, 161)))
-        self.assertTrue(all(w.song_seed(n, avoid=w.song_seed(n)) != w.song_seed(n) for n in range(300)))          # asked to differ, it does
-        self.assertEqual(w.song_seed_text({"tonic": "E♭", "mode": "Minor", "bpm": 100, "time": "6/8", "progression": "i – iv – v – i"}),
-                         "Key: E♭ Minor · BPM: 100 · Time: 6/8 · Progression: i – iv – v – i")
-        self.assertEqual(w.song_seed(1), {"tonic": "B♭", "mode": "Minor", "bpm": 122, "time": "6/8", "progression": "i – iv – v – i"})   # frozen: the page must agree
-
-
 DOOR = pysaiyanweboo.example_data("door")
 
 
@@ -1484,723 +1376,13 @@ class RepairRegressionTests(unittest.TestCase):
             self.assertEqual(error.exception.code, 2)
 
 
-PHOTO_FIXTURE = json.loads((Path(__file__).resolve().parent / "fixtures" / "photo_import_cases.json").read_text(encoding="utf-8"))
-PHOTO_CASES = {case["id"]: case for case in PHOTO_FIXTURE["cases"]}
-
-
-def photo_file(case_id):
-    data = PHOTO_CASES[case_id]["data"]
-    return base64.b64decode(data) if data else b""
-
-
-def photo_pillow_engine(data):
-    """An engine to decode with: Pillow, fully (so a truncated file fails), as ``(width, height)`` or ``None``."""
-    import io
-    from PIL import Image
-    try:
-        with Image.open(io.BytesIO(data)) as image:
-            image.load()
-            return image.size
-    except Exception:
-        return None
-
-
-class PhotoSniffTests(unittest.TestCase):
-    """Format hints, with flutter_navigation_basic's Dart sniff tests and Pillow as the oracle."""
-
-    def test_the_fixtures_are_the_bytes_that_were_copied(self):
-        import hashlib
-        for case in PHOTO_FIXTURE["cases"]:
-            if case["data"]:
-                with self.subTest(case["id"]):
-                    self.assertEqual(hashlib.sha256(photo_file(case["id"])).hexdigest(), case["sha256"])
-                    self.assertEqual(len(photo_file(case["id"])), case["bytes"])
-        self.assertEqual(PHOTO_FIXTURE["limits"], {"maxInputBytes": pysaiyanweboo.PHOTO_MAX_BYTES, "maxPixels": pysaiyanweboo.PHOTO_MAX_PIXELS, "maxDocumentLongEdge": pysaiyanweboo.PHOTO_MAX_EDGE})
-        self.assertEqual(tuple(PHOTO_FIXTURE["outcomeVocabulary"]), pysaiyanweboo.PHOTO_OUTCOMES)
-
-    def test_the_dart_sniff_tests(self):
-        w = pysaiyanweboo
-        kinds = {"png_opaque_2x2": None, "png_opaque_64x32": "png", "png_alpha_64x32": "png", "png_markers_64x32": "png", "jpeg_baseline_markers_64x32": "jpeg",
-                 "webp_lossy_64x32": "webp", "webp_lossless_64x32": "webp", "webp_alpha_8x4": "webp", "gif_still_1x1": "gif", "avif_ftyp_only": "avif",
-                 "heic_synthetic_markers_64x32": "heic", "empty": "empty", "png_truncated": "png", "png_claim_10000x10000": "png"}
-        for case_id, kind in kinds.items():
-            if kind:
-                with self.subTest(case_id):
-                    self.assertEqual(w.photo_sniff(photo_file(case_id))["kind"], kind)
-        for brand in ("heic", "heif", "mif1", "msf1", "heix"):
-            info = w.photo_sniff(photo_file(f"heic_ftyp_{brand}"))
-            self.assertEqual((info["kind"], info["brand"], info["label"]), ("heic", brand, "HEIC"))
-        self.assertEqual(w.photo_sniff(photo_file("avif_ftyp_only"))["brand"], "avif")
-        self.assertEqual(w.photo_sniff(b"")["label"], "empty")
-        self.assertEqual(w.photo_sniff(bytes([1, 2, 3, 4]))["kind"], "unknown")
-        self.assertEqual([w.photo_sniff(photo_file(i))["label"] for i in ("png_markers_64x32", "jpeg_baseline_markers_64x32", "webp_lossy_64x32", "gif_still_1x1")],
-                         ["PNG", "JPEG", "WebP", "GIF"])
-        self.assertTrue(w.photo_sniff(photo_file("jpeg_progressive_markers_64x32"))["progressive"])
-        self.assertFalse(w.photo_sniff(photo_file("jpeg_baseline_markers_64x32"))["progressive"])
-        for orientation in range(1, 9):
-            with self.subTest(orientation=orientation):
-                info = w.photo_sniff(photo_file(f"jpeg_exif_orientation_{orientation}_markers_64x32"))
-                self.assertEqual((info["kind"], info["orientation"]), ("jpeg", orientation))
-        self.assertIsNone(w.photo_sniff(photo_file("jpeg_baseline_markers_64x32"))["orientation"])
-        for tail in (b"\x00" * 3, b"\x89PNG", b"RIFF\0\0\0\0WEB", b"GIF8", b"GIF87a", b"\xff\xd8"):
-            self.assertIn(w.photo_sniff(tail)["kind"], ("gif", "unknown", "png", "jpeg", "webp"))
-
-    def test_marker_scanning_like_the_dart_tests(self):
-        base = photo_file("jpeg_exif_orientation_6_markers_64x32")
-        xmp = "http://ns.adobe.com/xap/1.0/\u0000<x/>".encode("latin-1")
-        length = len(xmp) + 2
-        with_xmp = base[:2] + bytes([0xFF, 0xE1, length >> 8, length & 0xFF]) + xmp + base[2:]
-        self.assertEqual(pysaiyanweboo.photo_sniff(with_xmp)["orientation"], 6)                    # an XMP APP1 before the EXIF one
-        self.assertEqual(pysaiyanweboo.photo_sniff(base[:2] + b"\xff\xff" + base[2:])["orientation"], 6)   # fill bytes before a marker
-        self.assertEqual(pysaiyanweboo.photo_sniff(base[:2] + b"\xff\xff" + base[2:])["kind"], "jpeg")
-
-    @staticmethod
-    def jpeg_with(marker, width=640, height=480):
-        sof = bytes([0xFF, marker, 0, 17, 8, height >> 8, height & 255, width >> 8, width & 255, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1])
-        return b"\xff\xd8" + b"\xff\xe0\x00\x04\x00\x00" + sof + b"\xff\xd9"
-
-    def test_every_start_of_frame_marker(self):
-        for marker in range(0xC0, 0xD0):
-            data = self.jpeg_with(marker)
-            with self.subTest(marker=hex(marker)):
-                self.assertEqual(pysaiyanweboo.photo_sniff(data)["progressive"], marker in (0xC2, 0xC6, 0xCA, 0xCE))        # Huffman or arithmetic progressive; the rest scan on
-                self.assertEqual(pysaiyanweboo.photo_header_size(data), (640, 480) if marker not in (0xC4, 0xC8, 0xCC) else None)   # DHT, JPG and DAC are not frames
-        self.assertEqual(pysaiyanweboo.photo_header_size(self.jpeg_with(0xC0, 65535, 65535)), (65535, 65535))
-
-    def test_progressive_and_orientation_agree_with_pillow(self):
-        import io
-        from PIL import Image
-        for case in PHOTO_FIXTURE["cases"]:
-            if case["format"] != "jpeg":
-                continue
-            with self.subTest(case["id"]):
-                data = photo_file(case["id"])
-                with Image.open(io.BytesIO(data)) as image:
-                    self.assertEqual(pysaiyanweboo.photo_sniff(data)["progressive"], bool(image.info.get("progressive")))
-                    self.assertEqual(pysaiyanweboo.photo_sniff(data)["orientation"], image.getexif().get(0x0112))
-
-    def test_orientation_is_neutralised_in_two_bytes_only(self):
-        for orientation in range(1, 9):
-            data = photo_file(f"jpeg_exif_orientation_{orientation}_markers_64x32")
-            neutral = pysaiyanweboo.photo_neutralize_orientation(data)
-            with self.subTest(orientation=orientation):
-                self.assertEqual(len(neutral), len(data))
-                self.assertEqual(pysaiyanweboo.photo_sniff(neutral)["orientation"], 1)
-                self.assertLessEqual(sum(a != b for a, b in zip(data, neutral)), 1 if orientation > 1 else 0)
-                self.assertEqual(pysaiyanweboo.photo_neutralize_orientation(neutral), neutral)
-        for case_id in ("png_markers_64x32", "jpeg_baseline_markers_64x32", "empty", "heic_ftyp_heic"):
-            self.assertEqual(pysaiyanweboo.photo_neutralize_orientation(photo_file(case_id)), photo_file(case_id))
-        big = bytearray(photo_file("jpeg_exif_orientation_6_markers_64x32"))                  # big-endian TIFF: the value is 00 06
-        self.assertEqual(pysaiyanweboo.photo_sniff(bytes(big))["orientation_big_endian"] in (True, False), True)
-
-    def test_damaged_files_never_raise(self):
-        rng = random.Random(5)
-        for case in PHOTO_FIXTURE["cases"]:
-            data = photo_file(case["id"]) if case["data"] else b""
-            variants = [data[:n] for n in range(0, len(data) + 1, max(1, len(data) // 60))]
-            for _ in range(40):
-                mutated = bytearray(data)
-                for _ in range(rng.randint(1, 4)):
-                    if mutated:
-                        mutated[rng.randrange(len(mutated))] = rng.randrange(256)
-                variants.append(bytes(mutated))
-            for variant in variants:
-                info = pysaiyanweboo.photo_sniff(variant)
-                self.assertIn(info["kind"], pysaiyanweboo.PHOTO_LABELS)
-                self.assertIn(info["orientation"], (None, 1, 2, 3, 4, 5, 6, 7, 8))
-                size = pysaiyanweboo.photo_header_size(variant)
-                self.assertTrue(size is None or (len(size) == 2 and all(isinstance(v, int) and v >= 0 for v in size)), (case["id"], size))
-                self.assertEqual(len(pysaiyanweboo.photo_neutralize_orientation(variant)), len(variant))
-                pysaiyanweboo.photo_decide(variant, photo_pillow_engine)
-
-
-class PhotoImportTests(unittest.TestCase):
-    """Header sizes, the pixel budget, the order of checks and the stored size."""
-
-    def test_header_sizes_equal_pillows_for_every_fixture(self):
-        import io
-        from PIL import Image
-        for case in PHOTO_FIXTURE["cases"]:
-            if not case["data"] or case["format"] in ("heic", "avif", "empty") or case["id"] in ("png_claim_10000x10000", "png_truncated"):
-                continue
-            with self.subTest(case["id"]):
-                with Image.open(io.BytesIO(photo_file(case["id"]))) as image:
-                    self.assertEqual(pysaiyanweboo.photo_header_size(photo_file(case["id"])), image.size)
-        self.assertEqual(pysaiyanweboo.photo_header_size(photo_file("png_claim_10000x10000")), (10000, 10000))
-        self.assertEqual(pysaiyanweboo.photo_header_size(photo_file("png_truncated")), (64, 32))      # cut after the sizes: the header alone cannot tell it is damaged
-        for case_id in ("heic_ftyp_heic", "heic_synthetic_markers_64x32", "avif_ftyp_only", "empty"):
-            self.assertIsNone(pysaiyanweboo.photo_header_size(photo_file(case_id)))
-
-    def test_pictures_made_by_pillow_in_every_format_agree(self):
-        import io
-        from PIL import Image
-        rng = random.Random(11)
-        sizes = [(1, 1), (1, 2), (2, 1), (16383, 1), (1, 16383), (255, 256), (257, 255), (640, 480)] + [(rng.randint(1, 300), rng.randint(1, 300)) for _ in range(30)]
-        for width, height in sizes:
-            rgb = Image.frombytes("RGB", (width, height), bytes(rng.randrange(256) for _ in range(3 * width * height)) if width * height <= 4096 else bytes(3 * width * height))
-            rgba = rgb.convert("RGBA")
-            rgba.putalpha(Image.frombytes("L", (width, height), bytes(rng.randrange(256) for _ in range(width * height)) if width * height <= 4096 else bytes(width * height)))
-            made = {"png": (rgb, "PNG", {}), "png-rgba": (rgba, "PNG", {}), "gif": (rgb.convert("P"), "GIF", {}), "jpeg": (rgb, "JPEG", {"quality": 70}),
-                    "jpeg-progressive": (rgb, "JPEG", {"progressive": True}), "webp-lossy": (rgb, "WEBP", {"quality": 60}),
-                    "webp-lossless": (rgb, "WEBP", {"lossless": True}), "webp-alpha-lossy": (rgba, "WEBP", {"quality": 60}),
-                    "webp-alpha-lossless": (rgba, "WEBP", {"lossless": True}), "webp-exif": (rgb, "WEBP", {"exif": b"Exif\x00\x00MM\x00*\x00\x00\x00\x08\x00\x00\x00\x00\x00\x00"})}
-            for name, (image, fmt, options) in made.items():
-                if fmt == "WEBP" and max(width, height) > 16383:
-                    continue
-                buffer = io.BytesIO()
-                image.save(buffer, fmt, **options)
-                with self.subTest(size=(width, height), format=name):
-                    self.assertEqual(pysaiyanweboo.photo_header_size(buffer.getvalue()), (width, height))
-                    self.assertEqual(pysaiyanweboo.photo_sniff(buffer.getvalue())["kind"], {"png": "png", "png-rgba": "png", "gif": "gif", "jpeg": "jpeg", "jpeg-progressive": "jpeg"}.get(name, "webp"))
-        built = pysaiyanweboo.photo_png(3, 2, bytes(range(24)))
-        with Image.open(io.BytesIO(built)) as image:
-            image.load()
-            self.assertEqual((image.size, image.mode, list(image.tobytes())), ((3, 2), "RGBA", list(range(24))))
-        self.assertEqual(pysaiyanweboo.photo_header_size(pysaiyanweboo.photo_png(40001, 1)), (40001, 1))
-        with self.assertRaises(ValueError):
-            pysaiyanweboo.photo_png(2, 2, b"short")
-
-    def test_a_png_must_reach_iend(self):
-        import io
-        from PIL import Image
-        for case in PHOTO_FIXTURE["cases"]:
-            if case["format"] == "png" and case["data"]:
-                with self.subTest(case["id"]):
-                    self.assertEqual(pysaiyanweboo.photo_png_complete(photo_file(case["id"])), case["id"] != "png_truncated")
-        whole = io.BytesIO()
-        Image.new("RGB", (9, 7), (1, 2, 3)).save(whole, "PNG")
-        data = whole.getvalue()
-        self.assertTrue(pysaiyanweboo.photo_png_complete(data))
-        self.assertTrue(pysaiyanweboo.photo_png_complete(data + b"trailing bytes"))                  # what follows IEND is not the picture's business
-        for n in range(len(data)):
-            self.assertFalse(pysaiyanweboo.photo_png_complete(data[:n]), n)                          # every cut-off copy is refused
-        self.assertFalse(pysaiyanweboo.photo_png_complete(b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\x00IEND" + b"\x00" * 4))   # IEND before IHDR
-        self.assertFalse(pysaiyanweboo.photo_png_complete(data[:8] + b"\xff\xff\xff\xff" + data[12:]))          # a length larger than the file
-        cut = pysaiyanweboo.photo_decide(data[:-5], lambda d: (9, 7))                                  # whatever the engine would say
-        self.assertEqual((cut["outcome"], cut["message"]), ("rejected:undecodable", "That image format could not be decoded."))
-        self.assertTrue(pysaiyanweboo.photo_decide(data, lambda d: (9, 7))["ok"])
-
-    def test_the_png_probe_is_a_2x2_picture_and_probes_are_what_they_claim(self):
-        import io
-        from PIL import Image
-        probes = {p["id"]: p for p in pysaiyanweboo.photo_probes()}
-        self.assertEqual(list(probes), ["png", "jpeg", "jpeg_exif_orientation_6", "webp_lossy", "webp_lossless", "webp_alpha", "gif", "avif", "heic"])
-        png = base64.b64decode(probes["png"]["data"])
-        with Image.open(io.BytesIO(png)) as image:
-            image.load()
-            self.assertEqual((image.size, list(image.convert("RGBA").tobytes())), ((2, 2), [255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 0, 128]))
-        self.assertEqual(pysaiyanweboo.photo_header_size(png), (2, 2))
-        for probe in probes.values():
-            data = base64.b64decode(probe["data"])
-            self.assertEqual("image/" + pysaiyanweboo.photo_sniff(data)["kind"], probe["mime"])
-            if probe["id"] != "heic":
-                with Image.open(io.BytesIO(data)) as image:
-                    image.load()
-        self.assertEqual(pysaiyanweboo.photo_sniff(base64.b64decode(probes["jpeg_exif_orientation_6"]["data"]))["orientation"], 6)
-        self.assertEqual(pysaiyanweboo.photo_sniff(base64.b64decode(probes["heic"]["data"]))["brand"] in pysaiyanweboo.PHOTO_HEIC_BRANDS, True)
-
-    def test_the_decision_order_reproduces_what_flutter_measured(self):
-        for case in PHOTO_FIXTURE["cases"]:
-            expected = case["flutter_test_ci"]
-            if expected in (None, "not_verified"):
-                continue
-            with self.subTest(case["id"]):
-                result = pysaiyanweboo.photo_decide(photo_file(case["id"]), photo_pillow_engine)
-                self.assertEqual(result["outcome"], expected)
-                self.assertIn(result["outcome"], pysaiyanweboo.PHOTO_OUTCOMES)
-                self.assertEqual(result["ok"], expected == "supported")
-        ok = pysaiyanweboo.photo_decide(photo_file("png_markers_64x32"), photo_pillow_engine)
-        self.assertEqual((ok["format"], ok["width"], ok["height"], ok["document"], ok["message"], ok["meta"]), ("PNG", 64, 32, (43, 21), "Image loaded", "PNG · 64 × 32"))
-
-    def test_bytes_declared_type_and_pixel_edges(self):
-        w = pysaiyanweboo
-        self.assertEqual([w.photo_reject_bytes(n) for n in (0, 1, w.PHOTO_MAX_BYTES, w.PHOTO_MAX_BYTES + 1)], ["empty", None, None, "tooLargeBytes"])
-        self.assertEqual(w.photo_decide(bytes(w.PHOTO_MAX_BYTES + 1))["outcome"], "rejected:tooLargeBytes")                      # the runtime case in cases.json
-        self.assertEqual([w.photo_reject_size(*s) for s in ((8000, 5000), (8000, 5001), (10000, 10000), (1, 0), (0, 5), (-1, 5), (40_000_000, 1), (1, 40_000_001))],
-                         [None, "tooManyPixels", "tooManyPixels", "undecodable", "undecodable", "undecodable", None, "tooManyPixels"])
-        png = photo_file("png_markers_64x32")
-        self.assertTrue(w.photo_decide(png, photo_pillow_engine, "image/png")["ok"])
-        self.assertTrue(w.photo_decide(png, photo_pillow_engine, "")["ok"])
-        self.assertTrue(w.photo_decide(png, photo_pillow_engine, "image/x-unknown")["ok"])
-        for declared in ("application/octet-stream", "text/plain", "video/mp4"):
-            refused = w.photo_decide(png, photo_pillow_engine, declared)
-            self.assertEqual((refused["outcome"], refused["reason"], refused["message"]), ("rejected:undecodable", "unsupportedFormat", "That image format could not be decoded."))
-        self.assertEqual(w.photo_decide(b"", None, "application/pdf")["reason"], "unsupportedFormat")                           # the declared type is looked at first, as in Flutter
-        self.assertEqual(w.photo_decide(w.photo_png(10000, 10000), lambda d: (_ for _ in ()).throw(AssertionError("decoded before the pixel budget")))["outcome"], "rejected:tooManyPixels")
-        self.assertEqual(w.photo_decide(png, lambda d: (9000, 9000))["outcome"], "rejected:tooManyPixels")                      # an engine size over budget, as for HEIC
-        self.assertEqual(w.photo_decide(png, lambda d: (0, 0))["outcome"], "rejected:undecodable")
-        self.assertEqual(w.photo_decide(bytes([7, 7, 7]), lambda d: (4, 4), "image/avif")["format"], "AVIF")                     # no magic bytes: the declared type names it
-        self.assertEqual(w.photo_decide(bytes([7, 7, 7]), lambda d: (4, 4))["format"], "IMAGE")
-        self.assertEqual(w.photo_decide(photo_file("heic_ftyp_heic"))["message"], w.PHOTO_MESSAGES["heicUnsupported"])
-        self.assertEqual(sorted(w.PHOTO_MESSAGES), sorted(set(w.PHOTO_MESSAGES)))
-        for rejection in ("empty", "tooLargeBytes", "tooManyPixels", "undecodable", "heicConversionFailed"):
-            failure = w.photo_failure(rejection)
-            self.assertIn(failure["reason"], w.PHOTO_MESSAGES)
-            self.assertIn(failure["outcome"], w.PHOTO_OUTCOMES)
-
-    def test_document_size_golden_values_and_exact_arithmetic(self):
-        from fractions import Fraction
-        w = pysaiyanweboo
-        self.assertEqual([w.photo_document_size(*s) for s in ((64, 32), (1, 1), (2, 2), (3, 3), (1080, 1920), (1920, 1080), (8000, 6000), (6000, 8000), (24576, 3), (4096, 4096), (40000000, 1))],
-                         [(43, 21), (1, 1), (1, 1), (2, 2), (720, 1280), (1280, 720), (4096, 3072), (3072, 4096), (4096, 1), (2731, 2731), (4096, 1)])
-
-        def exact(width, height):                                                         # the same rules in exact rational arithmetic
-            half_up = lambda x: math.floor(x + Fraction(1, 2))
-            tw, th = (min(max(half_up(Fraction(2, 3) * v), 1), v) for v in (width, height))
-            long_edge = max(tw, th)
-            if long_edge > 4096:
-                fit = Fraction(4096, long_edge)
-                tw, th = (min(max(half_up(v * fit), 1), s) for v, s in ((tw, width), (th, height)))
-            return tw, th
-        rng = random.Random(3)
-        sizes = [(a, b) for a in (1, 2, 3, 4, 5, 63, 64, 1000, 4095, 4096, 4097, 6143, 6144, 6145, 7000) for b in (1, 2, 3, 7, 64, 1000, 4096, 6144, 9000)]
-        sizes += [(rng.randint(1, 12000), rng.randint(1, 12000)) for _ in range(3000)]
-        for size in sizes:
-            self.assertEqual(w.photo_document_size(*size), exact(*size), size)
-            tw, th = w.photo_document_size(*size)
-            self.assertTrue(1 <= tw <= size[0] and 1 <= th <= size[1] and max(tw, th) <= 4096, size)
-
-
-class PhotoOrientationTests(unittest.TestCase):
-    """EXIF Orientation 1-8: the table, the turn the page applies, and Pillow's own transposes as the oracle."""
-
-    def test_the_operation_table_from_the_dart_tests(self):
-        w = pysaiyanweboo
-        self.assertEqual([w.photo_orientation_op(o) for o in (0, 1, 9, -1, True, None, 2.0)], [None] * 7)
-        self.assertEqual([tuple(w.photo_orientation_op(o).values()) for o in range(2, 9)],
-                         [("flipX", 0, True, False), ("rotate", 180, False, False), ("flipY", 0, False, True), ("transpose", 90, True, False),
-                          ("rotate", 90, False, False), ("transverse", -90, True, False), ("rotate", -90, False, False)])
-        self.assertEqual([w.photo_oriented_size(64, 32, o) for o in range(1, 9)], [(64, 32)] * 4 + [(32, 64)] * 4)
-
-    def test_the_matrix_turns_a_picture_like_pillows_transposes(self):
-        from PIL import Image
-        methods = {2: Image.Transpose.FLIP_LEFT_RIGHT, 3: Image.Transpose.ROTATE_180, 4: Image.Transpose.FLIP_TOP_BOTTOM, 5: Image.Transpose.TRANSPOSE,
-                   6: Image.Transpose.ROTATE_270, 7: Image.Transpose.TRANSVERSE, 8: Image.Transpose.ROTATE_90}
-        for width, height in ((5, 3), (1, 1), (2, 7), (64, 32)):
-            image = Image.new("RGB", (width, height))
-            image.putdata([(x * 3 % 256, y * 5 % 256, (x + y * width) % 256) for y in range(height) for x in range(width)])
-            for orientation in range(1, 9):
-                expected = image if orientation == 1 else image.transpose(methods[orientation])
-                a, b, c, d, e, f = pysaiyanweboo.photo_orientation_matrix(orientation, width, height)
-                self.assertEqual(expected.size, pysaiyanweboo.photo_oriented_size(width, height, orientation))
-                for y in range(height):
-                    for x in range(width):
-                        tx, ty = math.floor(a * (x + .5) + c * (y + .5) + e), math.floor(b * (x + .5) + d * (y + .5) + f)
-                        self.assertEqual(expected.getpixel((tx, ty)), image.getpixel((x, y)), (width, height, orientation, x, y))
-        self.assertEqual(pysaiyanweboo.photo_orientation_matrix(0, 4, 4), (1, 0, 0, 1, 0, 0))
-        self.assertEqual(pysaiyanweboo.photo_orientation_matrix(99, 4, 4), (1, 0, 0, 1, 0, 0))
-
-    def test_neutralised_files_turned_by_the_matrix_equal_pillows_exif_transpose(self):
-        import io
-        from PIL import Image, ImageOps
-        for orientation in range(1, 9):
-            data = photo_file(f"jpeg_exif_orientation_{orientation}_markers_64x32")
-            with Image.open(io.BytesIO(data)) as original:
-                expected = ImageOps.exif_transpose(original).convert("RGB")
-            with Image.open(io.BytesIO(pysaiyanweboo.photo_neutralize_orientation(data))) as stored:
-                stored = stored.convert("RGB")
-            width, height = stored.size
-            a, b, c, d, e, f = pysaiyanweboo.photo_orientation_matrix(orientation, width, height)
-            upright = Image.new("RGB", pysaiyanweboo.photo_oriented_size(width, height, orientation))
-            for y in range(height):
-                for x in range(width):
-                    upright.putpixel((math.floor(a * (x + .5) + c * (y + .5) + e), math.floor(b * (x + .5) + d * (y + .5) + f)), stored.getpixel((x, y)))
-            with self.subTest(orientation=orientation):
-                self.assertEqual(upright.size, expected.size)
-                self.assertEqual(upright.tobytes(), expected.tobytes())
-
-
-class PhotoGeometryTests(unittest.TestCase):
-    """Rectangles, shapes and hit targets: the Dart tests' numbers, and the identities that hold for every box."""
-
-    def test_the_dart_rectangle_tests(self):
-        w, R = pysaiyanweboo, pysaiyanweboo.photo_rect
-        self.assertEqual(w.photo_rect_sanitized(w.PHOTO_INITIAL_RECT), R(0.2, 0.2, 0.8, 0.8))
-        tiny = w.photo_rect_sanitized(R(0.1, 0.1, 0.12, 0.11))
-        self.assertGreaterEqual(tiny["right"] - tiny["left"], 0.04 - 1e-12)
-        self.assertGreaterEqual(tiny["bottom"] - tiny["top"], 0.04 - 1e-12)
-        moved = w.photo_rect_translated(w.PHOTO_INITIAL_RECT, 0.9, -0.5)
-        self.assertTrue(moved["left"] >= 0 and moved["top"] >= 0 and moved["right"] <= 1 and moved["bottom"] <= 1)
-        resized = w.photo_rect_resized(w.PHOTO_INITIAL_RECT, "bottomRight", -0.1, -0.1)
-        for key, value in (("right", 0.7), ("bottom", 0.7), ("left", 0.2), ("top", 0.2)):
-            self.assertAlmostEqual(resized[key], value, places=9)
-        self.assertEqual(w.photo_rect_from_diagonal(.5, .5, .8, .9), R(.5, .5, .8, .9))
-        self.assertEqual(w.photo_rect_from_diagonal(.5, .5, .2, .1), R(.2, .1, .5, .5))
-        self.assertEqual(w.photo_rect_from_diagonal(.5, .5, .7, .2), R(.5, .2, .7, .5))
-        self.assertEqual(w.photo_rect_from_diagonal(.5, .5, .1, .75), R(.1, .5, .5, .75))
-        self.assertEqual(w.photo_rect_from_diagonal(-1, 2, 3, -4), R(0, 0, 1, 1))
-        self.assertEqual(w.photo_rect_text(R(0.2, 0.2, 0.8, 0.8)), "left: 0.2000\ntop: 0.2000\nright: 0.8000\nbottom: 0.8000")
-        self.assertEqual(w.photo_rect_csv(R(1 / 3, 0.00005, 0.99995, 1)), "0.3333, 0.0001, 1.0000, 1.0000")
-        with self.assertRaises(ValueError):
-            w.photo_rect_resized(w.PHOTO_INITIAL_RECT, "middle", 0, 0)
-
-    def test_the_dart_geometry_table(self):
-        w, R = pysaiyanweboo, pysaiyanweboo.photo_rect
-        cases = [(R(0.2, 0.2, 0.8, 0.8), [(0.5, 0.2), (0.8, 0.5), (0.5, 0.8), (0.2, 0.5)], (0.5, 0.5, 0.3), [(0.5, 0.2), (0.8, 0.8), (0.2, 0.8)], [(0.65, 0.5), (0.5, 0.8), (0.35, 0.5)], (0.5, 0.5)),
-                 (R(0.1, 0.25, 0.9, 0.55), [(0.5, 0.25), (0.9, 0.4), (0.5, 0.55), (0.1, 0.4)], (0.5, 0.4, 0.15), [(0.5, 0.25), (0.9, 0.55), (0.1, 0.55)], [(0.7, 0.4), (0.5, 0.55), (0.3, 0.4)], None)]
-        pairs = lambda points: [(p["x"], p["y"]) for p in points]
-        for box, rect_mids, circle, vertices, tri_mids, crossing in cases:
-            for got, want in zip(pairs(w.photo_rect_edge_midpoints(box)) + pairs(w.photo_triangle(box)) + pairs(w.photo_triangle_midpoints(box)), rect_mids + vertices + tri_mids):
-                self.assertAlmostEqual(got[0], want[0], places=9)
-                self.assertAlmostEqual(got[1], want[1], places=9)
-            c = w.photo_circle(box)
-            for got, want in zip((c["cx"], c["cy"], c["radius"]), circle):
-                self.assertAlmostEqual(got, want, places=9)
-            hit = w.photo_segment_intersection(box["left"], box["top"], box["right"], box["bottom"], box["left"], box["bottom"], box["right"], box["top"])
-            if crossing:
-                self.assertAlmostEqual(hit["x"], crossing[0], places=9)
-                self.assertAlmostEqual(hit["y"], crossing[1], places=9)
-        hit = w.photo_segment_intersection(0, 0, 1, 1, 0, 1, 1, 0)
-        self.assertEqual((hit["x"], hit["y"]), (0.5, 0.5))
-        self.assertIsNone(w.photo_segment_intersection(0, 0, 1, 0, 0, 1, 1, 1))              # parallel
-        self.assertIsNone(w.photo_segment_intersection(0, 0, 1, 1, 2, 0, 3, 0))              # misses
-        box = R(0.2, 0.2, 0.8, 0.8)
-        self.assertIn("radius:", w.photo_describe(box, "circle"))
-        self.assertIn("apex:", w.photo_describe(box, "triangle"))
-        self.assertEqual(w.photo_describe(box, "rectangle").splitlines()[0:2], ["shape: rectangle", "left: 0.2000"])
-        self.assertEqual(w.photo_describe(box, "circle"), "shape: circle\ncx: 0.5000\ncy: 0.5000\nradius: 0.3000")
-        with self.assertRaises(ValueError):
-            w.photo_describe(box, "star")
-        self.assertFalse(w.photo_shape_contains(box, "circle", 0.21, 0.21))
-        self.assertTrue(w.photo_shape_contains(box, "circle", 0.5, 0.5))
-        self.assertFalse(w.photo_shape_contains(box, "triangle", 0.21, 0.21))
-        self.assertTrue(w.photo_shape_contains(box, "triangle", 0.5, 0.5))
-        self.assertTrue(w.photo_shape_contains(box, "triangle", 0.33, 0.5, slop=0.05))      # the stroke grab: 0.018 outside the left edge
-        self.assertFalse(w.photo_shape_contains(box, "triangle", 0.2, 0.5, slop=0.05))      # 0.134 outside it
-        self.assertTrue(w.photo_shape_contains(box, "rectangle", 0.19, 0.5, slop=0.02))
-
-    def test_hit_targets_and_the_export_numbers(self):
-        w, R = pysaiyanweboo, pysaiyanweboo.photo_rect
-        box = R(0.25, 0.25, 0.75, 0.75)                                                    # 400 x 400 canvas: the frame spans 100..300
-        grabbed = {(100, 100): "topLeft", (301, 99): "topRight", (95, 305): "bottomLeft", (310, 300): "bottomRight", (100, 200): "left", (300, 200): "right", (200, 100): "top",
-                   (200, 300): "bottom", (200, 200): "move", (110, 110): "topLeft", (104, 200): "left", (150, 150): "move", (50, 50): None, (200, 340): None}
-        for point, handle in grabbed.items():
-            self.assertEqual(w.photo_hit_handle(box, 400, 400, *point), handle, point)
-        tiny = R(0.5, 0.5, 0.54, 0.54)                                                     # 16 x 16: every point is within 18 of some corner; corners are tried in order
-        self.assertEqual(w.photo_hit_handle(tiny, 400, 400, 208, 208), "topLeft")
-        self.assertEqual(w.photo_hit_handle(tiny, 400, 400, 215, 215), "topRight")
-        self.assertEqual(w.photo_hit_handle(R(0.5, 0.5, 0.58, 0.58), 400, 400, 230, 230), "bottomRight")
-        frames = [{"id": "bottom", "rect": R(0.2, 0.2, 0.8, 0.8), "shape": "rectangle"}, {"id": "top", "rect": R(0.15, 0.15, 0.45, 0.45), "shape": "rectangle"}]
-        self.assertEqual(w.photo_hit_frame(frames, 400, 300, 88, 66)["id"], "top")
-        self.assertEqual(w.photo_hit_frame(frames, 400, 300, 300, 200)["id"], "bottom")
-        self.assertIsNone(w.photo_hit_frame(frames, 400, 300, 10, 10))
-        self.assertIsNone(w.photo_hit_frame(frames, 0, 300, 10, 10))
-        stamps = [{"id": "a", "x": 0.5, "y": 0.5, "scale": 1}, {"id": "b", "x": 0.5, "y": 0.5, "scale": 3}]
-        self.assertEqual(w.photo_hit_stamp(stamps, 400, 300, 210, 150)["id"], "b")           # both are hit: topmost wins
-        self.assertEqual(w.photo_hit_stamp(stamps[:1], 400, 300, 200 + 18, 150)["id"], "a")  # at least 18 pixels
-        self.assertIsNone(w.photo_hit_stamp(stamps[:1], 400, 300, 200 + 18.5, 150))
-        self.assertEqual(w.photo_hit_stamp(stamps[1:], 400, 300, 200 + 44, 150)["id"], "b")  # 300 * 0.05 * 3 = 45
-        self.assertEqual([w.photo_export_size(*s) for s in ((760, 280), (400.25, 300.2), (0.1, 0.1), (3000, 100), (1, 1))], [(1520, 560), (801, 600), (1, 1), (4096, 200), (2, 2)])
-        self.assertEqual(w.photo_contain_rect(100, 50, 400, 400), (0, 100, 400, 200))
-        self.assertEqual(w.photo_contain_rect(50, 100, 400, 400), (100, 0, 200, 400))
-        self.assertEqual(w.photo_contain_rect(200, 100, 400, 200), (0, 0, 400, 200))
-        self.assertEqual([w.photo_stamp_px(400, 300, s) for s in (1, 0.1, 0.4, 3, 9)], [30.0, 12.0, 12.0, 90.0, 90.0])
-
-
-class PhotoStudioTests(unittest.TestCase):
-    """Undo history and the editing state machine, with the Dart history and canvas tests as the oracle."""
-
-    @staticmethod
-    def state(**changes):
-        return {"image": None, "frames": [], "selected_frame": None, "draft_color": "#7e57c2", "draft_shape": None, "stamps": [], "selected_stamp": None, "stamp_scale": 1, **changes}
-
-    def test_the_dart_history_tests(self):
-        h = pysaiyanweboo.PhotoHistory()
-        before = self.state(frames=[{"id": "frame-a", "rect": pysaiyanweboo.PHOTO_INITIAL_RECT, "shape": "rectangle", "color": "#7e57c2"}])
-        after = {**before, "frames": [{**before["frames"][0], "rect": pysaiyanweboo.photo_rect(.1, .1, .9, .9)}], "selected_frame": "frame-a"}
-        h.begin_gesture(before)
-        self.assertTrue(h.end_gesture(after))
-        self.assertEqual((h.depth, h.can_undo), (1, True))
-        self.assertEqual(h.undo(after), before)
-        self.assertEqual((h.depth, h.can_redo), (0, True))
-        state = self.state(draft_color="#e53935")
-        h = pysaiyanweboo.PhotoHistory()
-        h.begin_gesture(state)
-        self.assertFalse(h.end_gesture(state))
-        self.assertFalse(h.record_change(state, state))
-        self.assertEqual((h.depth, h.can_undo), (0, False))
-        base, h, current = self.state(), pysaiyanweboo.PhotoHistory(), None
-        for i in range(25):
-            self.assertTrue(h.record_change({**base, "stamp_scale": 1.0 + i * 0.01}, {**base, "stamp_scale": 1.0 + (i + 1) * 0.01}))
-            current = {**base, "stamp_scale": 1.0 + (i + 1) * 0.01}
-        self.assertEqual(h.depth, 20)                                                      # capped at 20 entries
-        first = h.undo(current)
-        self.assertAlmostEqual(first["stamp_scale"], 1.24, places=9)
-        oldest, cursor = None, first
-        while h.can_undo:
-            oldest = cursor = h.undo(cursor)
-        self.assertAlmostEqual(oldest["stamp_scale"], 1.05, places=9)
-        self.assertEqual(h.depth, 0)
-        h = pysaiyanweboo.PhotoHistory()
-        for i in range(20):
-            h.record_change({**base, "stamp_scale": 1.0 + i * 0.01}, {**base, "stamp_scale": 1.0 + (i + 1) * 0.01})
-        same = {**base, "stamp_scale": 9}
-        self.assertFalse(h.record_change(same, same))
-        h.begin_gesture(same)
-        self.assertFalse(h.end_gesture(same))
-        self.assertEqual(h.depth, 20)
-        a, b, c = (self.state(draft_shape=s) for s in (None, "circle", "triangle"))        # multi undo, redo, and a new edit clears redo
-        h = pysaiyanweboo.PhotoHistory()
-        self.assertTrue(h.record_change(a, b) and h.record_change(b, c))
-        self.assertEqual((h.undo(c)["draft_shape"], h.undo(b)["draft_shape"], h.undo(a)), ("circle", None, None))
-        h = pysaiyanweboo.PhotoHistory()
-        h.record_change(a, b), h.record_change(b, c)
-        self.assertEqual(h.undo(c), b)
-        self.assertTrue(h.can_redo)
-        self.assertEqual(h.redo(b), c)
-        self.assertFalse(h.can_redo)
-        self.assertEqual(h.undo(c), b)
-        d = self.state(draft_shape="rectangle")
-        self.assertTrue(h.record_change(b, d))
-        self.assertEqual((h.can_redo, h.redo(d)), (False, None))
-        stale = self.state(frames=[{"id": "x"}])
-        h = pysaiyanweboo.PhotoHistory()
-        h.begin_gesture(stale)
-        h.undo(stale)                                                                      # undo and redo drop an open gesture
-        self.assertFalse(h.end_gesture(self.state()))
-        h.clear()
-        self.assertEqual((h.depth, h.can_undo, h.can_redo), (0, False, False))
-
-    def test_dragging_makes_a_frame_from_the_origin_in_every_direction(self):
-        w = pysaiyanweboo
-        s = w.PhotoStudio(400, 300)
-        s.set_shape("rectangle")
-        s.pointer_down(1, 20, 15)
-        s.pointer_move(1, 180, 165)
-        s.pointer_up(1)
-        (frame,) = s.state["frames"]
-        self.assertEqual((frame["id"], frame["shape"], frame["color"], s.state["selected_frame"]), ("frame-1", "rectangle", "#7e57c2", "frame-1"))
-        self.assertAlmostEqual(frame["rect"]["left"], 0.05, places=9)
-        self.assertAlmostEqual(frame["rect"]["top"], 0.05, places=9)
-        self.assertAlmostEqual(frame["rect"]["right"], 0.45, places=9)
-        self.assertAlmostEqual(frame["rect"]["bottom"], 0.55, places=9)
-        s = w.PhotoStudio(400, 300)                                                         # up and left from the centre, with another frame away in a corner
-        s.state = self.state(draft_shape="rectangle", frames=[{"id": "away", "rect": w.photo_rect(.8, .8, .95, .95), "shape": "rectangle", "color": "#7e57c2"}])
-        s.pointer_down(1, 200, 150)
-        s.pointer_move(1, 80, 60)
-        s.pointer_up(1)
-        created = s.state["frames"][-1]["rect"]
-        self.assertEqual(len(s.state["frames"]), 2)
-        self.assertAlmostEqual(created["right"], 0.5, places=9)
-        self.assertAlmostEqual(created["bottom"], 0.5, places=9)
-        self.assertLess(created["left"], 0.35)
-        self.assertLess(created["top"], 0.35)
-        s = w.PhotoStudio(400, 300)                                                         # no tool: an empty drag creates nothing
-        s.pointer_down(1, 40, 30)
-        s.pointer_move(1, 160, 120)
-        s.pointer_up(1)
-        self.assertEqual((s.state["frames"], s.history.depth), ([], 0))
-        s = w.PhotoStudio(400, 300)
-        s.set_shape("circle")
-        for start, end in (((20, 15), (120, 90)), ((220, 165), (360, 270))):
-            s.pointer_down(1, *start)
-            s.pointer_move(1, *end)
-            s.pointer_up(1)
-        self.assertEqual([f["shape"] for f in s.state["frames"]], ["circle", "circle"])
-        self.assertEqual(s.state["selected_frame"], s.state["frames"][-1]["id"])
-        s.pointer_down(1, 100, 75)                                                         # a click does not move: a small drag below 4 pixels is a tap
-        s.pointer_move(1, 102, 76)
-        s.pointer_up(1)
-        self.assertEqual(s.state["selected_frame"], s.state["frames"][0]["id"])
-
-    def test_moving_resizing_and_overlaps(self):
-        w, R = pysaiyanweboo, pysaiyanweboo.photo_rect
-        s = w.PhotoStudio(400, 300)
-        s.state = self.state(frames=[{"id": "f1", "rect": R(.2, .2, .8, .8), "shape": "rectangle", "color": "#7e57c2"}], selected_frame="f1")
-        s.pointer_down(1, 200, 150)
-        s.pointer_move(1, 248, 174)
-        s.pointer_up(1)
-        moved = s.state["frames"][0]["rect"]
-        self.assertAlmostEqual(moved["left"], 0.2 + 0.12, places=9)
-        self.assertAlmostEqual(moved["top"], 0.2 + 0.08, places=9)
-        self.assertEqual(s.history.depth, 1)
-        self.assertTrue(s.undo())
-        self.assertEqual(s.state["frames"][0]["rect"], R(.2, .2, .8, .8))
-        s.pointer_down(1, 320, 240)                                                        # the bottom-right corner of the frame
-        s.pointer_move(1, 280, 210)
-        s.pointer_up(1)
-        grown = s.state["frames"][0]["rect"]
-        self.assertAlmostEqual(grown["right"], 0.8 - 40 / 400, places=9)
-        self.assertAlmostEqual(grown["bottom"], 0.8 - 30 / 300, places=9)
-        s = w.PhotoStudio(400, 300)                                                         # a buried selected frame's handle does not steal the gesture
-        s.state = self.state(frames=[{"id": "bottom", "rect": R(.2, .2, .8, .8), "shape": "rectangle", "color": "#7e57c2"},
-                                     {"id": "top", "rect": R(.15, .15, .45, .45), "shape": "rectangle", "color": "#7e57c2"}], selected_frame="bottom")
-        s.pointer_down(1, 88, 66)
-        s.pointer_move(1, 112, 84)
-        s.pointer_move(1, 136, 102)
-        s.pointer_up(1)
-        by_id = {f["id"]: f for f in s.state["frames"]}
-        self.assertEqual((s.state["selected_frame"], by_id["bottom"]["rect"]), ("top", R(.2, .2, .8, .8)))
-        self.assertGreater(by_id["top"]["rect"]["left"], 0.15)
-        self.assertGreater(by_id["top"]["rect"]["top"], 0.15)
-        s = w.PhotoStudio(400, 300)                                                         # a circle's empty corner defers to the rectangle under it
-        s.state = self.state(frames=[{"id": "bottom", "rect": R(.1, .1, .9, .9), "shape": "rectangle", "color": "#7e57c2"},
-                                     {"id": "topCircle", "rect": R(.2, .2, .8, .8), "shape": "circle", "color": "#7e57c2"}], selected_frame="topCircle")
-        s.pointer_down(1, 88, 66)
-        s.pointer_move(1, 128, 96)
-        s.pointer_up(1)
-        by_id = {f["id"]: f for f in s.state["frames"]}
-        self.assertEqual(s.state["selected_frame"], "bottom")
-        self.assertGreater(by_id["bottom"]["rect"]["left"], 0.1)
-        self.assertEqual(by_id["topCircle"]["rect"], R(.2, .2, .8, .8))
-
-    def test_stamps_taps_spray_and_one_undo_step_per_gesture(self):
-        from unittest import mock
-        w = pysaiyanweboo
-        s = w.PhotoStudio(400, 400)
-        s.arm_stamp("⭐")
-        for point in ((80, 120), (320, 280)):
-            s.pointer_down(1, *point)
-            s.pointer_up(1)
-        self.assertEqual([x["emoji"] for x in s.state["stamps"]], ["⭐", "⭐"])
-        self.assertEqual((s.state["stamps"][0]["x"], s.state["stamps"][0]["y"], s.pending_emoji), (0.2, 0.3, "⭐"))
-        self.assertEqual((s.state["selected_stamp"], s.history.depth), ("stamp-2", 2))
-        s = w.PhotoStudio(400, 400)                                                         # the spray places a stamp again only 28 pixels on
-        s.arm_stamp("🔥")
-        s.pointer_down(1, 100, 100)
-        s.pointer_move(1, 120, 100)
-        s.pointer_move(1, 127.9, 100)
-        self.assertEqual(len(s.state["stamps"]), 1)
-        s.pointer_move(1, 128, 100)
-        self.assertEqual(len(s.state["stamps"]), 2)
-        s.pointer_up(1)
-        s = w.PhotoStudio(400, 400)                                                         # a press that moves less than 4 pixels is still a tap
-        s.arm_stamp("🔥")
-        s.pointer_down(1, 100, 100)
-        s.pointer_move(1, 103.9, 100)
-        s.pointer_up(1)
-        self.assertEqual((len(s.state["stamps"]), s.state["stamps"][0]["x"]), (1, 0.25))
-        s = w.PhotoStudio(400, 400)
-        s.arm_stamp("🔥")
-        s.pointer_down(1, 100, 100)
-        s.pointer_move(1, 104, 100)
-        s.pointer_up(1)
-        self.assertEqual(len(s.state["stamps"]), 1)                                         # a drag of 4 or more starts at the press point and sprays from there
-        self.assertEqual(s.state["stamps"][0]["x"], 0.25)
-        s = w.PhotoStudio(400, 400)
-        s.arm_stamp("🔥")
-        with mock.patch.object(s.history, "begin_gesture", wraps=s.history.begin_gesture) as begun, mock.patch.object(s.history, "end_gesture", wraps=s.history.end_gesture) as ended:
-            s.pointer_down(1, 40, 200)
-            for x in (140, 260, 360):
-                s.pointer_move(1, x, 200)
-            s.pointer_up(1)
-        self.assertGreaterEqual(len(s.state["stamps"]), 4)
-        self.assertEqual({x["emoji"] for x in s.state["stamps"]}, {"🔥"})
-        self.assertEqual((begun.call_count, ended.call_count, s.history.depth), (1, 1, 1))     # one transaction, one undo step
-        gaps = [s.state["stamps"][i + 1]["x"] * 400 - s.state["stamps"][i]["x"] * 400 for i in range(len(s.state["stamps"]) - 1)]
-        self.assertTrue(all(g >= 28 - 1e-9 for g in gaps), gaps)
-        self.assertTrue(s.undo())
-        self.assertEqual(s.state["stamps"], [])
-        self.assertTrue(s.redo())
-        self.assertEqual(len(s.state["stamps"]), len(gaps) + 1)
-        s = w.PhotoStudio(400, 400)                                                         # cancelling commits what was placed, like lifting the pointer
-        s.arm_stamp("⭐")
-        s.pointer_down(7, 40, 40)
-        s.pointer_move(7, 140, 40)
-        s.pointer_cancel(7)
-        self.assertEqual((len(s.state["stamps"]) >= 2, s.history.depth, s.history.can_undo), (True, 1, True))
-        s.pointer_down(7, 300, 300)                                                         # the next tap is its own step
-        s.pointer_up(7)
-        self.assertEqual(s.history.depth, 2)
-
-    def test_dragging_a_stamp_scale_selection_and_editing_actions(self):
-        w, R = pysaiyanweboo, pysaiyanweboo.photo_rect
-        s = w.PhotoStudio(400, 400)
-        s.arm_stamp("⭐")
-        s.pointer_down(1, 200, 200)
-        s.pointer_up(1)
-        s.arm_stamp("⭐")                                                                   # arming the armed one disarms it
-        self.assertIsNone(s.pending_emoji)
-        depth = s.history.depth
-        s.set_stamp_scale(2)
-        self.assertEqual((s.state["stamps"][0]["scale"], s.state["stamp_scale"], s.history.depth), (2, 2, depth))      # the slider is not an undo step
-        s.set_stamp_scale(99)
-        self.assertEqual(s.state["stamps"][0]["scale"], 3)
-        s.pointer_down(2, 200, 200)                                                         # drag the stamp
-        s.pointer_move(2, 300, 100)
-        s.pointer_up(2)
-        self.assertEqual((s.state["stamps"][0]["x"], s.state["stamps"][0]["y"]), (0.75, 0.25))
-        s.pointer_down(2, 300, 100)                                                         # outside the canvas is clamped
-        s.pointer_move(2, 900, -50)
-        s.pointer_up(2)
-        self.assertEqual((s.state["stamps"][0]["x"], s.state["stamps"][0]["y"]), (1.0, 0.0))
-        s.set_shape("triangle")
-        s.arm_stamp("🍀")
-        self.assertIsNone(s.state["draft_shape"])                                           # arming drops the frame tool
-        s.set_shape("triangle")
-        self.assertIsNone(s.pending_emoji)                                                  # choosing a tool drops the stamp
-        with self.assertRaises(ValueError):
-            s.set_shape("star")
-        s.pointer_down(1, 20, 20)
-        s.pointer_move(1, 120, 120)
-        s.pointer_up(1)
-        frame_id = s.state["selected_frame"]
-        s.set_color("#e53935")
-        self.assertEqual(([f["color"] for f in s.state["frames"] if f["id"] == frame_id], s.state["draft_color"]), (["#e53935"], "#e53935"))
-        depth = s.history.depth
-        s.set_color("#e53935")
-        self.assertEqual(s.history.depth, depth)                                            # nothing changed: no step
-        s.nudge(0.01, 0.02)
-        s.reset_selected_frame()
-        self.assertEqual(s.state["frames"][0]["rect"], R(.2, .2, .8, .8))
-        s.delete_selected_frame()
-        self.assertEqual((s.state["frames"], s.state["selected_frame"]), ([], None))
-        s.delete_selected_frame()
-        s.set_image(7)
-        self.assertEqual(s.state["image"], 7)
-        while s.undo():
-            pass
-        self.assertEqual((s.state["frames"], s.state["image"], s.history.can_redo), ([], None, True))
-        s.set_shape("circle")
-        s.undo()
-        s.arm_stamp("⭐")
-        s.set_shape("circle")
-        s.undo()
-        self.assertIsNone(s.pending_emoji if s.state["draft_shape"] else None)
-
-    def test_any_pointer_sequence_keeps_the_state_sound(self):
-        w = pysaiyanweboo
-        rng = random.Random(21)
-        for run in range(60):
-            s = w.PhotoStudio(rng.choice([400, 320, 760]), rng.choice([300, 280, 500]))
-            ids = set()
-            for _ in range(80):
-                action = rng.choice(["down", "move", "move", "up", "cancel", "shape", "arm", "color", "undo", "redo", "nudge", "delete", "reset", "scale"])
-                p = rng.choice([1, 2])
-                x, y = rng.uniform(-30, s.width + 30), rng.uniform(-30, s.height + 30)
-                if action == "down": s.pointer_down(p, x, y)
-                elif action == "move": s.pointer_move(p, x, y)
-                elif action == "up": s.pointer_up(p)
-                elif action == "cancel": s.pointer_cancel(p)
-                elif action == "shape": s.set_shape(rng.choice([None, "rectangle", "circle", "triangle"]))
-                elif action == "arm": s.arm_stamp(rng.choice(["⭐", "🔥", " ", ""]))
-                elif action == "color": s.set_color(rng.choice([c for _, c in w.PHOTO_COLORS]))
-                elif action == "undo": s.undo()
-                elif action == "redo": s.redo()
-                elif action == "nudge": s.nudge(rng.uniform(-.2, .2), rng.uniform(-.2, .2))
-                elif action == "delete": s.delete_selected_frame()
-                elif action == "reset": s.reset_selected_frame()
-                else: s.set_stamp_scale(rng.uniform(0, 5))
-                state = s.state
-                for frame in state["frames"]:
-                    r = frame["rect"]
-                    self.assertTrue(0 <= r["left"] <= r["right"] <= 1 and 0 <= r["top"] <= r["bottom"] <= 1, (run, r))
-                    ids.add(frame["id"])
-                self.assertEqual(len({f["id"] for f in state["frames"]}), len(state["frames"]))
-                self.assertEqual(len({x["id"] for x in state["stamps"]}), len(state["stamps"]))
-                self.assertTrue(state["selected_frame"] is None or any(f["id"] == state["selected_frame"] for f in state["frames"]))
-                for stamp in state["stamps"]:
-                    self.assertTrue(0 <= stamp["x"] <= 1 and 0 <= stamp["y"] <= 1 and 0.4 <= stamp["scale"] <= 3 or stamp["scale"] == 1)
-                self.assertLessEqual(s.history.depth, 20)
-
-
 class BtkAdapterTests(unittest.TestCase):
     """BrowserTestKit's platform adapters, written from Python: valid by its contract, one per page that has state to observe."""
 
     def test_adapters_meet_the_contract_and_name_real_pages(self):
         w = pysaiyanweboo
         pages = w.example_pages()
-        self.assertEqual(sorted(w.BTK_ADAPTERS), ["pswb-clipboard-shelf", "pswb-coordinates", "pswb-current-item", "pswb-door", "pswb-image-stamp", "pswb-image-studio", "pswb-irony", "pswb-mcp-lab", "pswb-mcp-send", "pswb-native-patterns", "pswb-pattern-run", "pswb-patterns", "pswb-photo-studio", "pswb-playground", "pswb-screens", "pswb-showcase", "pswb-test-report"])
+        self.assertEqual(sorted(w.BTK_ADAPTERS), ["pswb-clipboard-shelf", "pswb-coordinates", "pswb-current-item", "pswb-door", "pswb-image-stamp", "pswb-image-studio", "pswb-irony", "pswb-mcp-lab", "pswb-mcp-send", "pswb-native-patterns", "pswb-pattern-run", "pswb-patterns", "pswb-playground", "pswb-screens", "pswb-showcase", "pswb-test-report"])
         for adapter_id in w.BTK_ADAPTERS:
             config = w.btk_adapter(adapter_id)
             with self.subTest(adapter_id):
@@ -2219,8 +1401,8 @@ class BtkAdapterTests(unittest.TestCase):
     def test_the_command_line_prints_them(self):
         listed = pswb_cli("--btk-adapter", "list", cwd=ROOT, timeout=30)
         self.assertEqual((listed.returncode, listed.stdout.split()), (0, sorted(pysaiyanweboo.BTK_ADAPTERS)))
-        one = pswb_cli("--btk-adapter", "pswb-photo-studio", "--url", "http://127.0.0.1:9/p.html", cwd=ROOT, timeout=30)
-        self.assertEqual((one.returncode, json.loads(one.stdout)), (0, pysaiyanweboo.btk_adapter("pswb-photo-studio", "http://127.0.0.1:9/p.html")))
+        one = pswb_cli("--btk-adapter", "pswb-clipboard-shelf", "--url", "http://127.0.0.1:9/p.html", cwd=ROOT, timeout=30)
+        self.assertEqual((one.returncode, json.loads(one.stdout)), (0, pysaiyanweboo.btk_adapter("pswb-clipboard-shelf", "http://127.0.0.1:9/p.html")))
         bad = pswb_cli("--btk-adapter", "nope", cwd=ROOT, timeout=30)
         self.assertEqual(bad.returncode, 2)
         self.assertIn("unknown adapter", bad.stderr)
@@ -2228,7 +1410,7 @@ class BtkAdapterTests(unittest.TestCase):
 
 def clip_png(width, height, rgba):
     pixels = bytes(rgba[i % len(rgba)] for i in range(width * 4)) * height
-    return pysaiyanweboo.photo_png(width, height, pixels)
+    return pysaiyanweboo.studio_png_encode(width, height, pixels)
 
 
 CLIP_PIXELS = [255, 0, 0, 255, 0, 255, 0, 128, 0, 0, 0, 0]
@@ -4782,66 +3964,6 @@ assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
             with self.assertRaisesRegex(ui.StudioError, message):
                 call()
 
-    @unittest.skipUnless(node26(), "Node 26+ is required")
-    def test_slide_deck_module_writes_what_python_writes(self):
-        """js/slide-deck.js on js/imagestudio.js against slide_deck_* on 12 random decks: the saved text, the PPTX byte for byte, every page operation, the refusals."""
-        ui, rng = pysaiyanweboo, random.Random(20261127)
-        num = lambda a, b: rng.choice([rng.randint(int(a), int(b)), round(rng.uniform(a, b), rng.randint(0, 6))])
-        color = lambda: rng.choice(["#000000", "#ff8800", "#18A7A1"])
-        png = ui.studio_png_encode(1, 1, bytes(4))
-
-        def layer(i: int) -> dict:
-            kind = rng.choice(["text", "text", "rect", "ellipse", "triangle", "arrow", "image"])
-            made = {"id": f"l{i}", "kind": kind, "x": num(-50, 1280), "y": num(-50, 720), "w": num(8, 1280), "h": num(8, 720), "rotation": num(-360, 360), "opacity": num(0, 1)}
-            if kind == "text":
-                made.update(text=rng.choice(["Title <>&", "本文\nSecond line", "long " * 30, "日本語の長い文章をここに書いて折り返しを確かめます。", "", "😀👨‍👩‍👧"]), fill=color(),
-                            fontSize=num(16, 200), font=rng.choice(["sans", "mono"]), mono=rng.random() < .15, bold=rng.random() < .5, **({"wrap": rng.random() < .6} if rng.random() < .7 else {}),
-                            **({"italic": rng.random() < .7} if rng.random() < .5 else {}))
-            elif kind == "image":
-                made = {**ui.studio_image_layer("data:image/png;base64," + base64.b64encode(png).decode(), 1, 1, f"l{i}"), "rotation": num(-360, 360), "opacity": num(0, 1)}
-            else:
-                made.update(fill=rng.choice([color(), "none"]), stroke=color(), strokeWidth=rng.choice([0, num(0, 64)]),
-                            **({"headStyle": rng.choice(["triangle", "beginner"]), "headSize": num(4, 120), "headPlacement": rng.choice(["tip", "middle"])} if kind == "arrow" and rng.random() < .6 else {}))
-            return made
-
-        decks = [{"schema": ui.SLIDE_DECK_SCHEMA, "title": rng.choice(["My deck", "資料 <1> & $& $$"]),
-                  "slides": [{"schema": ui.STUDIO_SCHEMA, "width": 1280, "height": 720, "background": rng.choice(["#FFFFFF", "none"]), "layers": [layer(i) for i in range(rng.randint(0, 4))]}
-                             for _ in range(rng.randint(1, 3))]} for _ in range(12)]
-        bad = [{"schema": "x"}, {**decks[0], "slides": []}, {**decks[0], "title": "x" * 201}, {**decks[0], "title": "bad\x01"}, {**decks[0], "slides": [decks[0]["slides"][0], ui.slide_template(800, 600)]}]
-        steps = [(rng.randrange(12), rng.choice(["add", "duplicate", "delete", "up", "down", "shuffle"]), rng.choice([0, 0, 1, 2, -1, 1.5])) for _ in range(40)]
-
-        def attempt(call) -> object:
-            try:
-                return call()
-            except ui.StudioError as error:
-                return {"error": str(error)}
-
-        def written(deck: dict) -> object:
-            made = ui.slide_deck_pptx(deck, self._slide_shell(), lambda layer, scene: png)
-            return {"text": ui.slide_deck_text(deck), "sha": hashlib.sha256(made["data"]).hexdigest(), "native": made["native"], "images": made["images"]}
-
-        expected = {"decks": [attempt(lambda: written(deck)) for deck in decks + bad],
-                    "steps": [attempt(lambda: (lambda deck, at: {"text": ui.js_json(deck), "at": at})(*ui.slide_deck_edit(decks[i], action, at))) for i, action, at in steps],
-                    "templates": [ui.js_json(ui.slide_template(*size)) for size in ((), (800, 600, "T", "B"), (1920, 1080, "題 <&>", "本文\n2"))]}
-        payload = json.dumps({"decks": decks + bad, "steps": steps, "shell": self._slide_shell(), "png": base64.b64encode(png).decode()})
-        self.assertLess(len(payload), 96 * 1024)                                                         # one command-line argument
-        done = node_js("""
-import { createHash } from "node:crypto";
-import { slideDeck } from "./js/slide-deck.js";
-globalThis.document={ querySelector:()=>null };
-const core=await import("./js/imagestudio.js");
-delete globalThis.document;
-const input=JSON.parse(process.argv[2]), D=slideDeck(core, input.shell), png=Uint8Array.from(atob(input.png), c=>c.charCodeAt(0));
-const attempt=async call=>{ try { return await call(); } catch(error) { return { error:error.message }; } };
-const out={ decks:[], steps:[], templates:[[],[800,600,"T","B"],[1920,1080,"題 <&>","本文\\n2"]].map(size=>JSON.stringify(D.template(...size))) };
-for(const deck of input.decks) out.decks.push(await attempt(async()=>{ const made=await D.exportPptx(deck, ()=>png);
-  return { text:D.deckText(deck), sha:createHash("sha256").update(made.data).digest("hex"), native:made.native, images:made.images }; }));
-for(const [i, action, at] of input.steps) out.steps.push(await attempt(()=>{ const made=D.edit(input.decks[i], action, at); return { text:JSON.stringify(made.deck), at:made.active }; }));
-console.log(JSON.stringify(out));
-""", payload)
-        self.assertEqual(json.loads(done.stdout), expected)
-        self.assertTrue(any("sha" in deck for deck in expected["decks"]) and any("error" in step for step in expected["steps"]))
-
     def test_studio_pages_sheet_waits_for_its_page_and_draws_with_the_theme_only(self):
         """🏭 studio-pages.css (Ironmate's studio pages): every selector waits for a ``data-page`` (nothing happens on another
         page), and every colour is a theme token but the picture's own (transparency checker, the white slide and its shadow)."""
@@ -6342,7 +5464,7 @@ class ContractTests(unittest.TestCase):
                 raster[(y * width + left) * 4:(y * width + left + 12) * 4] = bytes(color) * 12
         before, after = bytearray(gray), bytearray(gray)
         card(before, 8, (10, 20, 30, 255)); card(before, 40, (200, 100, 50, 255)); card(after, 8, (200, 100, 50, 255)); card(after, 40, (10, 20, 30, 255))
-        png = lambda raster: base64.b64encode(pysaiyanweboo.photo_png(width, height, bytes(raster))).decode()
+        png = lambda raster: base64.b64encode(pysaiyanweboo.studio_png_encode(width, height, bytes(raster))).decode()
 
         def swap(first, second):
             return {"operation": "swap", "before": png(before), "after": png(after), "geometry": {"device_scale_factor": 1, "viewport": {"width": width, "height": height}, "slots": [first, second]}}
@@ -6771,22 +5893,13 @@ class StaticContractTest(unittest.TestCase):
                 self.assertEqual((path.parent / href).resolve(), icon.resolve())
 
     def test_example_pages_are_single_files_carrying_the_whole_bundle(self):
-        self.assertEqual(sorted(PAGES), ["contract/v1/example.html", "examples/clipboard-shelf.html", "examples/composition-studio.html", "examples/coordinates.html", "examples/current-item.html", "examples/door.html", "examples/github-like.html",
-                                         "examples/image-studio.html", "examples/index.html", "examples/mcp-lab.html", "examples/parts.html", "examples/patterns.html", "examples/photo-studio.html", "examples/play-studio.html", "examples/playground.html", "examples/screens.html", "examples/showcase.html", "examples/test-report.html", "examples/timeline.html", "ui.html"])
+        self.assertEqual(sorted(PAGES), ["contract/v1/example.html", "examples/clipboard-shelf.html", "examples/coordinates.html", "examples/current-item.html", "examples/door.html", "examples/github-like.html",
+                                         "examples/image-studio.html", "examples/index.html", "examples/mcp-lab.html", "examples/parts.html", "examples/patterns.html", "examples/play-studio.html", "examples/playground.html", "examples/screens.html", "examples/showcase.html", "examples/test-report.html", "examples/timeline.html", "ui.html"])
         self.assertEqual((ROOT / "ui.html").read_text(encoding="utf-8"), PAGES["ui.html"], "run: python -S pysaiyanweboo.py --site DIR; copy DIR/ui.html")
         for name, text in PAGES.items():
             self.assertNotIn('rel="stylesheet"', text, name)
             self.assertIn(pysaiyanweboo.bundled_css(), text, name)
             self.assertNotIn("<script src", text, name)
-
-    def test_composition_keeps_its_direct_url_without_a_gallery_card(self):
-        path = "examples/composition-studio.html"
-        self.assertEqual(PAGES[path], pysaiyanweboo.component_document("studio"))
-        self.assertIn("Metronome", PAGES[path])
-        for gallery in ("ui.html", "examples/index.html"):
-            hrefs = [node.attributes["href"] for node in blueprobe.HtmlTree(PAGES[gallery]).css("a[href]")]
-            self.assertNotIn("composition-studio.html", hrefs)
-            self.assertNotIn("examples/composition-studio.html", hrefs)
 
     def test_theme_examples_keep_semantic_markup(self):
         text = PAGES["examples/github-like.html"]
@@ -7054,12 +6167,10 @@ class FontTests(unittest.TestCase):
     def test_token_matches_the_python_constant_and_puts_meiryo_first(self):
         self.assertEqual(token("ui-font").replace(" ", ""), pysaiyanweboo.UI_FONT.replace(" ", ""))
         self.assertTrue(pysaiyanweboo.UI_FONT.startswith("Meiryo"))
-        self.assertEqual(pysaiyanweboo._PPTX_DEFAULT_FONT, pysaiyanweboo.UI_FONT.split(",")[0])
         # 🔤 Browser modules that cannot read the CSS token write the stack out; every copy is UI_FONT itself.
         # (The studio text and heatmap label stacks are pinned by tests/fixtures/studio_golden.json instead.)
         source = Path(pysaiyanweboo.__file__).read_text(encoding="utf-8")
-        for copy in ('const FONT = "%s"', "font:1.15rem %s}"):
-            self.assertIn(copy % pysaiyanweboo.UI_FONT, source)
+        self.assertIn('const FONT = "%s"' % pysaiyanweboo.UI_FONT, source)
 
     def test_base_follows_the_tokens_and_no_stylesheet_hardcodes_a_face(self):
         base = read("base.css")
@@ -7452,7 +6563,7 @@ def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
     assert '<li><a href="#export"><span class="ui-world-arrow" aria-hidden="true"></span>🧾 出力のしかた</a><button type="button" class="ui-world-star"' in side
     for waits in ('data-menu="favorites" hidden', 'data-menu="save" hidden', 'data-menu="clip" hidden', 'data-menu="settings" hidden', 'data-menu="more" hidden'):
         assert waits in html
-    assert 'data-pause="⏯️" data-resume="▶️"' in html and html.count('<option value="') - html.count("<option value=\"\"") - len(ui.gaze_avatar_parts()) == len(ui.CHROME_LANGS) + len(ui.THEMES) + len(ui.CANDIDATE_THEMES) == 18   # no spell controls without explicit registration (🫧's parts are ⚙️'s own)
+    assert 'data-pause="⏯️" data-resume="▶️"' in html and html.count('<option value="') - html.count("<option value=\"\"") - len(ui.round_face_parts()) == len(ui.CHROME_LANGS) + len(ui.THEMES) + len(ui.CANDIDATE_THEMES) == 18   # no spell controls without explicit registration (🫧's parts are ⚙️'s own)
     assert '<select data-ui-theme-switch aria-label="配色" title="配色" data-t="theme"><option value="">このページの色</option><option value="modern">⬛ modern</option>' in html
     assert re.findall(r'data-scroll="(top|bottom)"[^>]*>([^<]+)</button>', side) == [("top", "🔝"), ("bottom", "🔚")]
     assert re.search(r'data-scroll-region hidden[^>]*data-t="scroll-region">↔️</button>', side)
@@ -7858,9 +6969,9 @@ def test_one_way_to_copy_and_one_way_to_ask():
         writes = source.count("navigator.clipboard.writeText(")
         assert writes == (1 if "async function copyText(" in source else 0), name
         assert not re.search(r"(?<![\w.$])(?:window\.)?(?:confirm|alert|prompt)\(", source), name
-    for name in ("chat.js", "coordinates.js", "formatlab.js", "report.js", "shelf.js", "photo.js", "imagestudio.js"):
+    for name in ("chat.js", "coordinates.js", "report.js", "shelf.js", "imagestudio.js"):
         assert copy in ui._JS[name] and ui._JS[name].startswith("/*"), name
-    assert {name for name, source in ui._JS.items() if "function askConfirm(" in source} == {"confirm.js", "formatlab.js", "imagestudio.js"}
+    assert {name for name, source in ui._JS.items() if "function askConfirm(" in source} == {"confirm.js", "imagestudio.js"}
     with pytest.raises(KeyError):
         ui._js_take("ui.js", "noSuchThing")
     written = (ROOT / "pysaiyanweboo.py").read_text(encoding="utf-8")      # 🔗 the lines several modules share (_JS_LINES): written once,
@@ -7880,7 +6991,7 @@ def test_one_way_to_keep_in_this_browser(tmp_path):
     take = ui._js_take("ui.js", "keeper")
     assert take.startswith("function keeper(key){")
     keeps = {name for name, source in ui._JS.items() if "function keeper(" in source}
-    assert keeps == {"ui.js", "theme.js", "records.js", "journal.js", "coordinates.js", "formatlab.js", "chrome.js", "chat.js"}
+    assert keeps == {"ui.js", "theme.js", "records.js", "journal.js", "coordinates.js", "chrome.js", "chat.js"}
     for name, source in ui._JS.items():
         assert source.count("localStorage") == source.count("function keeper("), name
         assert name == "ui.js" or name not in keeps or take in source, name
@@ -8334,11 +7445,11 @@ def test_the_face_can_speak_through_any_element_by_id():
     """💬 gaze_avatar_html(speaks=, lines=) (#269 idea A): the face names the element it talks through (aria-controls) and carries its lines
     as JSON; without speaks the button is unchanged. The module finds the slot by the generic [data-ui-slot], never by a bubble class."""
     plain = ui.gaze_avatar_html()
-    assert plain.startswith('<button type="button" class="ui-gaze" aria-label="Blink"><span')
+    assert plain.startswith('<button type="button" class="ui-gaze" aria-label="Blink"><svg')
     talking = ui.gaze_avatar_html(label="Ren", speaks="say", lines=['Hi "you" <b>', "こんにちは"])
     assert talking.startswith('<button type="button" class="ui-gaze" aria-label="Ren" aria-controls="say" data-ui-gaze-speaks="say"'
-                              ' data-ui-gaze-lines="[&quot;Hi \\&quot;you\\&quot; &lt;b&gt;&quot;, &quot;こんにちは&quot;]"><span')
-    assert talking.endswith(plain[plain.index("><span") + 1:])
+                              ' data-ui-gaze-lines="[&quot;Hi \\&quot;you\\&quot; &lt;b&gt;&quot;, &quot;こんにちは&quot;]"><svg')
+    assert talking.endswith(plain[plain.index("><svg") + 1:])
     assert ui.gaze_avatar_html(speaks="say").count('data-ui-gaze-lines="[]"') == 1          # page code may still make it say things
     js = ui.js_source("gaze-avatar.js")
     assert "[data-ui-slot]" in js and "ui-bubble" not in js and "ui-gaze-say" in js
@@ -8421,9 +7532,6 @@ def test_a_pages_copies_move_into_the_clip_menu():
     assert "doc.addEventListener('pswb-copied',keep)" in js and "clipMenu.hidden" not in js and "clipping" not in js   # 💾 stays put, like ⋯
     assert "saving.hidden=!hasRows(saving)&&!potential('[data-chrome-io]')" in js                       # a copy no longer keeps 💾 up
     assert 'document.dispatchEvent(new CustomEvent("pswb-copied",{detail:{text}}))' in ui._js_take("ui.js", "copyText")
-    marked = lambda html: re.findall(r'<(a|button|textarea|pre)\b[^>]*data-chrome-copy="([^"]+)"', html)
-    assert marked(ui.formatlab_html()) == [("button", "Ｍ↓ Base64")]
-    assert [label for _, label in marked(ui.photo_html())][:4] == ["▭ Rectangle", "▭ CSV", "🖼 Base64 (data URL)", "🖼 Base64"]
 
 
 def test_a_pages_own_way_in_and_out_moves_into_the_header():
@@ -8446,10 +7554,8 @@ def test_a_pages_own_way_in_and_out_moves_into_the_header():
     assert marked(ui.gif_maker_html()) == [("input", "🖼 画像"), ("input", "👆 ポインタ画像"), ("a", "🎞 GIF")]
     assert marked(ui.html_import_files()["index.html"].decode("utf-8")) == [("input", "📄 HTML"), ("button", "🧾 結果 JSON")]
     assert marked(ui.report_html()) == [("input", "🧾 テスト結果")]
-    # the shared parts that take or save files say so too: a records board, the Python lab and the format lab
+    # the shared parts that take or save files say so too: a records board and the Python lab
     assert marked(ui.records_io(export_label="記録を JSON で保存", import_label="記録を読み込む")) == [("button", "記録を JSON で保存"), ("input", "記録を読み込む")]
-    assert marked(ui.formatlab_html()) == [("button", "🗂 作業 JSON"), ("input", "🗂 作業 JSON"), ("button", "🌐 HTML（原本入り）"), ("button", "📝 原稿（slides.md）"),
-                                           ("input", "⏱ 計測結果（benchmark.json）"), ("input", "🌐 HTML から原本"), ("input", "🖼 全ページ PNG")]
     lab = ui.pylab_html(**{**PYLAB, "text_label": "📜 TTL（定義）", "accept": ".ttl"})
     assert marked(lab) == [("input", "📜 TTL（定義）")]
     assert "if(src.parentElement?.closest('[hidden],[aria-hidden=\"true\"]'))continue;" in js   # one choice's input, not every choice's
@@ -11701,98 +10807,6 @@ if __name__ == "__main__":
     unittest.main()
 
 
-# 🗃️ formatlab: the text functions are Python's and formatlab.js agrees; the page is one component with its CLIs beside it.
-def _formatlab_texts(seed: int, count: int) -> list[str]:
-    """Random texts over the characters that matter: line ends, Markdown marks, escapes, a BOM, wide and combined characters, a lone surrogate."""
-    rng = random.Random(seed)
-    alphabet = ["a", "Z", "0", " ", "\t", "\n", "\r\n", "\r", "#", "# ", "## ", "- ", "* ", "```", "`", "**", "[", "]", "(", ")", "!", "<", ">", "&", '"', "'",
-                "\\", "\x01", "\x7f", "﻿", " ", "あ", "漢", "😀", "é", "http://x.test/a b", "(./a.md)", "javascript:", "mailto:", "ſ", "K"]
-    return ["".join(rng.choice(alphabet) for _ in range(rng.randint(0, 40))) for _ in range(count)] + ["", "\n", "x\n", "\ud800", "a\ud800b\n"]
-
-
-def test_formatlab_text_functions_agree_with_the_module():
-    texts = _formatlab_texts(20261128, 300)
-    pairs = [[a, b] for a, b in zip(texts, texts[1:] + texts[:1])] + [[t, t] for t in texts[:5]]
-    names = ["a.md", "B.JSON", "x.yml", "noext", "a.b.ndjson", ".toml", "ü.ttl", "a.tar.gz"]
-    bad = ["", "=", "QQ", "QQ=", "Q===", "QUJD\n", "QUJ*", "/w==", "gA==", "7aCA"]   # padding, the alphabet, bytes that are not UTF-8 (0xFF, a lone continuation, a surrogate)
-    script = ('import {formatOf,textBase64,textFromBase64,lineDiff,markdownPreview} from "./js/formatlab.js";const d=JSON.parse(process.argv[2]);'
-              'const decode=v=>{try{return [true,textFromBase64(v)]}catch(e){return [false,e.message]}};'
-              'console.log(JSON.stringify({names:d.names.map(formatOf),b64:d.texts.map(textBase64),back:d.texts.map(t=>decode(textBase64(t))),bad:d.bad.map(decode),'
-              'diff:d.pairs.map(([a,b])=>lineDiff(a,b)),md:d.texts.map(markdownPreview)}))')
-    if not node26():
-        pytest.skip("Node 26+ not available")
-    got = json.loads(node_js(script, json.dumps({"names": names, "texts": texts, "pairs": pairs, "bad": bad}, allow_nan=False)).stdout)
-
-    def decode(value):
-        try:
-            return [True, ui.text_from_base64(value)]
-        except ValueError as error:
-            return [False, str(error)]
-    whole = lambda t: t.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
-    assert got["names"] == [ui.format_of(n) for n in names] == ["Markdown", "JSON", "YAML", "Text", "JSONL", "TOML", "Turtle", "Text"]
-    assert got["b64"] == [ui.text_base64(t) for t in texts]
-    assert got["back"] == [decode(ui.text_base64(t)) for t in texts] == [[True, whole(t)] for t in texts]   # a lone surrogate comes back as U+FFFD
-    assert got["bad"] == [decode(b) for b in bad] and [ok for ok, _ in got["bad"]] == [True] + [False] * 9
-    plain = [i for i, (a, b) in enumerate(pairs) if "\ud800" not in a + b]             # JSON.stringify writes a lone surrogate as \ud800, json.dumps as itself
-    assert [got["diff"][i] for i in plain] == [ui.line_diff(*pairs[i]) for i in plain] and len(plain) > 300
-    assert got["md"] == [ui.markdown_preview(t) for t in texts]
-
-
-def test_formatlab_markdown_preview_escapes_and_keeps_unsafe_references_as_words():
-    got = ui.markdown_preview('# T <b>\n\n- [ok](https://x.test/a?b=1&c=2)\n* ![img](./a.png) [bad](javascript:alert(1)) [mail](MAILTO:a@x.test)\n\n'
-                              'a `<i>` **"b"** `\n\n```\n<raw> & `\n')
-    assert got["body"] == ('<h1>T &lt;b&gt;</h1>\n<ul>\n<li><a href="https://x.test/a?b=1&amp;c=2">ok</a></li>\n<li><img src="./a.png" alt="img" /> bad) '
-                           '<a href="MAILTO:a@x.test">mail</a></li>\n</ul>\n<p>a <code>&lt;i&gt;</code> <strong>"b"</strong> `</p>\n<pre><code>&lt;raw&gt; &amp; `\n</code></pre>\n')
-    assert got["refs"] == [{"url": "https://x.test/a?b=1&c=2", "img": False}, {"url": "./a.png", "img": True}, {"url": "javascript:alert(1", "img": False}, {"url": "MAILTO:a@x.test", "img": False}]
-    assert ui.markdown_preview("[x](vbscript:1) [y](./ok)")["body"] == '<p>x <a href="./ok">y</a></p>\n'
-    assert ui.line_diff("a\nb\nc", "a\nB\nc") == '変更開始行 2\n- "b\\n"\n+ "B\\n"' and ui.line_diff("x", "x") == "差分なし"
-    with pytest.raises(ValueError, match="Base64形式"):
-        ui.text_from_base64("QQ")
-
-
-def test_formatlab_upstream_markdown_contract():
-    cases = json.loads((ROOT / "tests/fixtures/formatlab-markdown.json").read_text(encoding="utf-8"))
-    for case in cases:
-        expected = {key: case[key] for key in ("body", "refs")}
-        assert ui.markdown_preview(case["source"]) == expected, case["name"]
-
-
-def test_formatlab_browser_module_matches_upstream_contract():
-    if not node26():
-        pytest.skip("Node 26+ not available")
-    cases = json.loads((ROOT / "tests/fixtures/formatlab-markdown.json").read_text(encoding="utf-8"))
-    script = ('import {markdownPreview} from "./js/formatlab.js";'
-              'console.log(JSON.stringify(JSON.parse(process.argv[2]).map(markdownPreview)))')
-    results = json.loads(node_js(script, json.dumps([c["source"] for c in cases])).stdout)
-    assert results == [{key: c[key] for key in ("body", "refs")} for c in cases]
-
-
-def test_formatlab_slide_boundaries_match_the_published_markdown_contract():
-    cases = json.loads((ROOT / "tests/fixtures/formatlab-slide-split.json").read_text(encoding="utf-8"))["cases"]
-    script = ('import {markdownSlides} from "./js/formatlab.js";'
-              'console.log(JSON.stringify(JSON.parse(process.argv[2]).map(markdownSlides)))')
-    results = json.loads(node_js(script, json.dumps([case["input"] for case in cases])).stdout)
-    for case, result in zip(cases, results, strict=True):
-        assert result == case["expected"], case["id"]
-
-
-def test_formatlab_is_one_component_with_its_clis_beside_it():
-    files = {"inspect": "inspect_format.py", "bench": "pptx_bench.py", "verify": "verify.py", "bundle": "format-lab.zip"}
-    parts = ui.component_parts("formatlab", files=files)
-    page = ui.component_document("formatlab", files=files)
-    assert parts["html"] in page and parts["js"] in page and "<title>🗃️ 形式変換・検証</title>" in page and ui.tabs_css() in parts["css"]
-    for name in files.values():
-        assert f'download href="{name}"' in parts["html"]
-    assert not re.search(r'download href=', ui.formatlab_html())                                   # without files, no CLI links
-    assert re.findall(r'<option>([^<]*)</option>', ui.formatlab_html())[:5] == list(ui.FORMATLAB_STATES)
-    assert ' id="' not in parts["html"].replace('id="ui-tabs-format-lab-', "")                      # no ids of its own: it joins any page
-    for bad in ({"inspect": "javascript:alert(1)"}, {"nope": "a.py"}, {"bench": "http://x.test/a.py"}):
-        with pytest.raises(ValueError):
-            ui.formatlab_html(files=bad)
-    js = parts["js"]
-    assert f"FORMATLAB_STATES={json.dumps(list(ui.FORMATLAB_STATES), ensure_ascii=False)}" in js and json.dumps(ui.FORMAT_NAMES, ensure_ascii=False) in js
-
-
 PYLAB = {"sources": "../media/flow/python.json", "module": "flow_lab", "pyodide": "https://cdn.jsdelivr.net/npm/pyodide@314.0.8/full/",
          "renderer": "../vendor/plotly.min.mjs"}
 
@@ -11857,31 +10871,6 @@ assert.equal(typeof bindPylab, "function");
 assert.equal(pylabError(new Error("Traceback (most recent call last):\\n  File x\\nValueError: TTL: 未定義の接頭辞 ex:\\n")), "⚠️ ValueError: TTL: 未定義の接頭辞 ex:");
 assert.equal(pylabError("plain"), "⚠️ plain");
 """)
-
-
-def test_formatlab_workspace_and_pptx_stages_in_node():
-    if not node26():
-        pytest.skip("Node 26+ not available")
-    deck = {"schema": "format-lab-pptx/2", "bytes": 10, "pptx_sha256": "a" * 64, "slides": [1, 2], "exit_code": 0, "elapsed_seconds": 1.5,
-            "generation": {"status": "passed"}, "inspection": {"status": "passed"}, "rendering": {"status": "passed", "requested": True},
-            "preview_pages": [{"file": "slide-1.png", "sha256": "b" * 64}, {"file": "slide-2.png", "sha256": "c" * 64}]}
-    script = ('import {formatlabWorkspace,formatlabDocument,pptxStages,pptxSummary,inspectText} from "./js/formatlab.js";const deck=JSON.parse(process.argv[2]);'
-              'const tryit=f=>{try{return f()}catch(e){return "! "+e.message}};const doc=formatlabDocument("a.md","é");'
-              'const sha=Buffer.from("ok").toString("base64"),hash=require("node:crypto").createHash("sha256").update("ok").digest("hex");'
-              'console.log(JSON.stringify({doc,read:tryit(()=>formatlabWorkspace(JSON.stringify({version:1,documents:[{...doc,state:"完了",evidence:{command:"x",bogus:"y"},checks:{"./a":{state:"保留",note:"n"},"./b":{state:"?",note:""}}}]}))),'
-              'v2:tryit(()=>formatlabWorkspace(JSON.stringify({version:2,documents:[doc]}))),stages:pptxStages(deck),summary:pptxSummary(deck,pptxStages(deck)),'
-              'short:pptxStages({...deck,preview_pages:deck.preview_pages.slice(0,1)}),bad:tryit(()=>pptxStages({...deck,schema:"x"})),'
-              'jsonl:await inspectText(JSON.stringify({id:"a",b64:sha,sha256:hash})+"\\n"+JSON.stringify({id:"b",b64:sha,sha256:"0".repeat(64)})+"\\n","JSONL"),'
-              'json:await inspectText("{}","JSON"),md:await inspectText("```\\nx","Markdown"),py:await inspectText("x","Python"),xml:await inspectText("<a/>","XML / JUnit")}))')
-    got = json.loads(node_js(script, json.dumps(deck)).stdout)
-    assert got["doc"] == {"name": "a.md", "source": "é", "base64": ui.text_base64("é"), "state": "調査中", "evidence": {}, "checks": {}}
-    assert got["read"][0]["state"] == "完了" and got["read"][0]["evidence"] == {"command": "x"} and got["read"][0]["checks"] == {"./a": {"state": "保留", "note": "n"}}
-    assert got["v2"] == "! version 1 のワークスペースJSONを指定してください"
-    assert got["stages"] == {"generation": "passed", "inspection": "passed", "rendering": "passed"} and got["short"]["rendering"] == "page_count_mismatch"
-    assert got["summary"] == "PPTX生成 成功 ／ 構造検査 成功 ／ 最終描画 成功 ／ 2 枚 ／ 10 B ／ 1.5 秒 ／ 終了コード 0" and got["bad"] == "! 計測形式が一致しません"
-    assert got["jsonl"].startswith("JSON解析 2 件 ／ SHA-256 一致 1 件 ／ エラー 1 件\n2 行　SHA-256 不一致　b")
-    assert (got["json"], got["md"]) == ("JSON 構文確認済み", "Markdown 簡易検査　フェンスの終わりを確認してください")
-    assert got["py"].startswith("ブラウザでは構文未検証") and got["xml"] == "構文未検証　この環境では XML を読めません"
 
 
 def test_facet_filters_name_their_target_key_and_values():

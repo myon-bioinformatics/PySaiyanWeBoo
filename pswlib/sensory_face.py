@@ -29,16 +29,6 @@ from pswlib.object_part_colors import (
 SENSORY_FACE_PART_SCOPE = "sensory-face"
 
 
-def sensory_face_object_parts() -> tuple[dict[str, str | tuple[str, ...]], ...]:
-    """Named SVG parts for the round-face lab (one consumer of generic part-color controls)."""
-    return (
-        {"id": "head", "label": "頭", "targets": ("face-head",), "paint": "fill", "default": "#fde68a"},
-        {"id": "cheeks", "label": "頬", "targets": ("cheek-left", "cheek-right"), "paint": "fill", "default": "#f87171"},
-        {"id": "eyes", "label": "目", "targets": ("eye-left", "eye-right"), "paint": "fill", "default": "#ffffff"},
-        {"id": "mouth", "label": "口", "targets": ("face-mouth",), "paint": "stroke", "default": "#1f2937"},
-    )
-
-
 SENSES: tuple[dict[str, str], ...] = (
     {"id": "sight", "label": "視覚 Sight", "desc": "カーソル追従と空間走査波"},
     {"id": "hearing", "label": "聴覚 Hearing", "desc": "基音・倍音の波形と音声出力"},
@@ -87,6 +77,7 @@ def default_sense_waveforms() -> dict[str, dict[str, list[float]]]:
 
 
 def _build_face_svg() -> str:
+    """The shared round face (``pysaiyanweboo.round_face_shapes``) drawn large, with its ids, inside the lab's two ripples."""
     return (
         '<svg id="sensory-face" viewBox="0 0 260 260" width="260" height="260" '
         'role="img" aria-label="Interactive round face">'
@@ -94,17 +85,7 @@ def _build_face_svg() -> str:
         'stroke-width="2" stroke-dasharray="6 6" opacity="0"/>'
         '<circle id="sense-ripple-inner" cx="130" cy="130" r="102" fill="none" stroke="#ef4444" '
         'stroke-width="2.5" opacity="0"/>'
-        '<g id="face-body" transform="translate(130 130) scale(1 1) translate(-130 -130)">'
-        '<circle id="face-head" cx="130" cy="130" r="88" fill="#fde68a" stroke="#1f2937" stroke-width="4"/>'
-        '<circle id="cheek-left" cx="84" cy="148" r="12" fill="#f87171" opacity="0.25"/>'
-        '<circle id="cheek-right" cx="176" cy="148" r="12" fill="#f87171" opacity="0.25"/>'
-        '<circle id="eye-left" cx="98" cy="112" r="16" fill="#ffffff" stroke="#1f2937" stroke-width="3"/>'
-        '<circle id="eye-right" cx="162" cy="112" r="16" fill="#ffffff" stroke="#1f2937" stroke-width="3"/>'
-        '<circle id="pupil-left" cx="98" cy="112" r="7" fill="#111827"/>'
-        '<circle id="pupil-right" cx="162" cy="112" r="7" fill="#111827"/>'
-        '<path id="face-mouth" d="M 98 164 Q 130 184 162 164" fill="none" stroke="#1f2937" '
-        'stroke-width="4" stroke-linecap="round"/>'
-        '</g>'
+        f'<g id="face-body" transform="translate(130 130) scale(1 1) translate(-130 -130)">{ui.round_face_shapes(ids=True)}</g>'
         '</svg>'
     )
 
@@ -178,7 +159,7 @@ def render_sensory_face_page(
     states_json = json.dumps(states, ensure_ascii=True, allow_nan=False).replace("<", "\\u003c")
     renderer_json = json.dumps(renderer, ensure_ascii=True).replace("<", "\\u003c")
     senses_json = json.dumps(list(SENSES), ensure_ascii=True).replace("<", "\\u003c")
-    face_parts = sensory_face_object_parts()
+    face_parts = ui.round_face_parts()
 
     css = """
     #sensory-root { box-sizing: border-box; max-width: 920px; margin: 0 auto; padding: clamp(8px, 2vw, 20px); color: var(--ui-fg); background: var(--ui-panel); border: 1px solid var(--ui-border); border-radius: 16px; overflow-wrap: anywhere; }

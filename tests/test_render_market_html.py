@@ -41,7 +41,7 @@ from pathlib import Path
 root, staged = map(Path, sys.argv[1:])
 sys.path[:0] = [str(root), str(staged / "BlueProbe")]
 import blueprobe as bp
-from pswlib import browser, html as h, tonejs
+from pswlib import browser, html as h
 assert Path(bp.__file__).resolve() == staged / "BlueProbe/blueprobe.py"
 assert Path(h.__file__).resolve() == root / "pswlib/html.py"
 text = '日本語 < & " </custom-widget><script>bad()</script>'
@@ -59,17 +59,6 @@ for name in ("custom-widget", "another-widget", "article"):
     assert link.attributes["href"] == "./tools/#music"
     assert not tree.css("script")
     assert not bp.HtmlTree(fragment.replace("id=\"tool\"", "id=\"renamed\"", 1)).css("#tool")
-plan = tonejs.score(tonejs.note("C4", 250000), tonejs.note(440, 212500, start_us=500000))
-player = tonejs.player_html(plan, id="score-one", module_base="./pswb", tone_module="./tone.js",
-                            title="<score>", oscillator="triangle")
-tree = bp.HtmlTree(player)
-section, = tree.css("section#score-one")
-assert json.loads(section.attributes["data-tone-plan"]) == plan
-assert "<score>" in section.text()
-assert len(tree.css("#score-one button[data-tone-play]")) == 1
-assert len(tree.css("#score-one button[data-tone-stop]")) == 1
-assert len(tree.css("#score-one [data-tone-status]")) == 1
-assert len(tree.css("script")) == 1
 body = browser.mount_html("custom-widget", h.tag("p", text), id="mount",
                           module="./tool.mjs", entry="init", args=[text, {"count": 3}])
 tree = bp.HtmlTree(body)

@@ -1,5 +1,5 @@
 """Real-browser successor acceptance checks. Audio is generated, not a human listening test."""
-import json, os, runpy, shutil, sys, tempfile, unittest
+import json, os, shutil, sys, tempfile, unittest
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -15,17 +15,16 @@ class SuccessorBrowser(unittest.TestCase):
     def setUpClass(cls):
         site = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
         u.write_site(site)
-        fixture = site / 'examples' / '_composition-fixture.html'
-        # 🎹 The planner is SciSeqInfSuites' note_plan (Python): this page gets its answers for the melody the test plays, at
-        # the studio's default tempo and note value; anything else is the planner's "invalid note". (A real page calls it in Pyodide.)
-        cls.note_plan = staticmethod(runpy.run_path(str(ROOT / '.test-deps/ssis-signal/ssislib/signal.py'))['note_plan'])
-        melody = ' '.join(u.progression_notes('C', 'I V vi IV'))
-        plans = {json.dumps([melody, 120, 8], separators=(',', ':')): cls.note_plan(melody, 120, 8)}   # JSON.stringify's spelling
-        fixture.write_text(u.component_document("studio").replace("</body>", u.module_script(
-            'import {bindAudio} from "../js/studio-audio.js";const plans=' + json.dumps(plans) + ';'
-            'bindAudio(async(text,bpm,unit)=>{const plan=plans[JSON.stringify([text.trim().split(/\\s+/).join(" "),bpm,unit])];'
-            'if(!plan)throw new Error("invalid note");return plan});'
-        ) + "</body>"), encoding='utf-8')
+        # 🎹 studio-audio.js's createAudioPlayer (what the portfolio's composition screen plays through) on an explicit plan: four quarter notes.
+        plan = [{'note': n, 'start_us': i * 500_000, 'duration_us': 500_000} for i, n in enumerate(('C4', 'E4', 'G4', 'C5'))]
+        (site / 'examples' / '_audio-fixture.html').write_text(u.render_document(title='Audio', css=u.bundled_css(), trusted_html=(
+            '<main class="ui-page"><button class="ui-button" type="button" data-audio-play>Play</button>'
+            '<button class="ui-button" type="button" data-audio-stop>Stop</button><p data-audio-status></p></main>' + u.module_script(
+                'import {createAudioPlayer} from "../js/studio-audio.js";const plan=' + json.dumps(plan) + ';'
+                'const player=createAudioPlayer(()=>import("/vendor/tone-studio.min.js")),status=document.querySelector("[data-audio-status]");'
+                'document.querySelector("[data-audio-play]").onclick=async()=>{status.textContent="Starting audio";'
+                'try{status.textContent="Scheduled "+await player.play(plan)+" notes"}catch(e){status.textContent="Audio is unavailable: "+e.message}};'
+                'document.querySelector("[data-audio-stop]").onclick=()=>{player.stop();status.textContent="Stopped"};'))), encoding='utf-8')
         assets=ROOT/'build/site/vendor'  # successor-studios.yml builds it there
         if not (assets/'tone-studio.min.js').is_file():
             raise RuntimeError('Build the optional audio asset before this acceptance suite')
@@ -53,7 +52,6 @@ class SuccessorBrowser(unittest.TestCase):
                 self.assertEqual(json.loads(replay)['actions'],expected['actions'])
                 page.locator('[data-generated-export]').click()
                 self.assertEqual(json.loads(page.locator('[data-generated]').inner_text())['specimen']['mask'],expected['mask'])
-                reward_url=page.locator('[data-reward-links] a').first.get_attribute('href')
                 before=page.locator('[data-garden]').inner_text()
                 page.locator('[data-undo]').click();expect(page.locator('[data-value]')).to_contain_text('Count: 19')
                 page.locator('[data-import]').click();self.assertEqual(page.locator('[data-garden]').inner_text(),before)
@@ -82,14 +80,6 @@ class SuccessorBrowser(unittest.TestCase):
                 self.assertEqual(page.evaluate('localStorage.length+sessionStorage.length'),0)
                 self.assertEqual(external,[]);self.assertEqual(errors,[])
                 page.reload();expect(page.locator('[data-value]')).to_contain_text('Count: 0')
-                page.goto(self.origin+'/examples/'+reward_url.removeprefix('./'))
-                expect(page.locator('[data-ui-photo]')).to_have_attribute('data-armed','⭐')
-                for index,glyph in enumerate(('👩\u200d💻','👨\u200d👩\u200d👧\u200d👦','🇯🇵','1️⃣')):
-                    page.locator('[data-custom]').fill(glyph)
-                    page.locator('[data-arm]').click()
-                    expect(page.locator('[data-ui-photo]')).to_have_attribute('data-armed',glyph)
-                    page.locator('[data-stage]').click(position={'x':40+index*45,'y':80})
-                    self.assertEqual(page.locator('[data-ui-photo]').evaluate('b=>b.photo.studio.state.stamps.at(-1).emoji'),glyph)
                 page.close()
 
     def test_timeline_local_entry_sorted_utc_and_dst_validation(self):
@@ -126,24 +116,16 @@ class SuccessorBrowser(unittest.TestCase):
         finally:
             page.close()
 
-    def test_composition_notes_optional_audio_load_stop_and_real_signal(self):
+    def test_optional_audio_load_stop_and_real_signal(self):
         page=self.browser.new_page(viewport={'width':390,'height':844})
         errors=[];requests=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.on('console',lambda m:print('audio console:',m.type,m.text) if m.type in ('warning','error') else None)
         page.on('request',lambda r:requests.append(r.url))
-        page.goto(self.origin+'/examples/_composition-fixture.html')
-        self.assertFalse(any('tone-studio.min.js' in r for r in requests))
-        with self.assertRaisesRegex(ValueError, 'invalid note'):      # what the planner itself says of this text
-            self.note_plan('not-a-note', 120, 8)
-        page.locator('[data-notes]').fill('not-a-note')
+        page.goto(self.origin+'/examples/_audio-fixture.html')
+        self.assertFalse(any('tone-studio.min.js' in r for r in requests))   # Tone.js loads on the first Play, not with the page
         page.locator('[data-audio-play]').click()
-        expect(page.locator('[data-audio-status]')).to_have_text('Check notes: invalid note')
-        self.assertFalse(any('tone-studio.min.js' in r for r in requests))
-        page.locator('[data-progression-notes]').click()
-        self.assertEqual(page.locator('[data-notes]').input_value().split(),u.progression_notes('C','I V vi IV'))
-        page.locator('[data-audio-play]').click()
-        expect(page.locator('[data-audio-status]')).to_have_text('Scheduled 12 notes',timeout=10000)
+        expect(page.locator('[data-audio-status]')).to_have_text('Scheduled 4 notes',timeout=10000)
         clock = page.evaluate("""async () => (await import('/vendor/tone-studio.min.js')).getContext().clockSource""")
         self.assertEqual(clock, 'timeout')
         page.locator('[data-audio-stop]').click();expect(page.locator('[data-audio-status]')).to_have_text('Stopped')

@@ -8,6 +8,8 @@ import math
 import re
 from typing import Any
 
+from pysaiyanweboo import UI_FONT
+
 __all__ = [
     "DEFAULT_WIDTH",
     "DEFAULT_HEIGHT",
@@ -59,14 +61,14 @@ def etch_sketch_html(
     shake_threshold: float = 13.0,
     shake_gain: float = 0.012,
     line_width: float = 2.2,
-    font: str = "system-ui,sans-serif",
+    font: str = UI_FONT,
     words: dict[str, str] | None = None,
 ) -> str:
     """Return a self-contained HTML fragment with inline CSS/JS for a 2-dial Etch A Sketch UI.
 
     All rendering, pointer/wheel/keyboard dial controls, aluminum-powder noise recoat,
     and optional DeviceMotionEvent shake permission handling are emitted from Python.
-    🔤 ``font`` is the CSS font-family stack (e.g. pysaiyanweboo.UI_FONT). 🌐 ``words`` overrides any of the
+    🔤 ``font`` is the CSS font-family stack, the shared ``pysaiyanweboo.UI_FONT`` unless given. 🌐 ``words`` overrides any of the
     visible and spoken text: shake, sensor (buttons), dial_x, dial_y (dial faces), horizontal, vertical
     (the dials' aria-labels); each is HTML-escaped. Defaults render exactly as before.
     """

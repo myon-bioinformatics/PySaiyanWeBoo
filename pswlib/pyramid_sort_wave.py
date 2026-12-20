@@ -21,6 +21,8 @@ from html import escape
 import json
 import re
 
+from pysaiyanweboo import UI_FONT
+
 __all__ = [
     "ALGORITHMS",
     "DEFAULT_BARS",
@@ -138,7 +140,7 @@ def pyramid_sort_wave_html(
         "align-items:center;padding:20px 14px 32px;box-sizing:border-box;"
         "background:radial-gradient(circle at 50% 25%,#121728 0%,var(--bg) 68%);"
         "color:var(--text);"
-        'font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}'
+        f"font-family:{UI_FONT}}}"
         f"#{eid} *{{box-sizing:border-box}}"
         f"#{eid} .psw-head{{text-align:center;margin-bottom:12px}}"
         f"#{eid} .psw-step{{font-size:13px;letter-spacing:.14em;"

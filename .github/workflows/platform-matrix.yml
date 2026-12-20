@@ -3,10 +3,9 @@ name: Platform matrix
 # Where the pages are tried on other engines and emulated devices (Linux runners; the lab for Firefox and WebKit).
 #
 # Layer 1 (the rules are the same everywhere) is proved by the parity tests: Python is the reference, the page's JavaScript must give identical answers.
-# Layer 2 (the page works in this engine) is the photo studio's and clipboard loops' page tests plus BrowserTestKit's probe: key elements fit the screen at several widths without
+# Layer 2 (the page works in this engine) is the pages' browser tests plus BrowserTestKit's probe: key elements fit the screen at several widths without
 # overflow, overlap or clipping, and a real click (a tap on touch profiles) changes what the page promises.
-# Layer 3 (a real device) is NOT run here. Pixel and iPhone profiles are emulation, and Playwright's WebKit is not Safari: iOS Safari (HEIC, camera, Share, download)
-# stays "not verified" until the page's "Check this browser" JSON is kept from a device.
+# Layer 3 (a real device) is NOT run here. Pixel and iPhone profiles are emulation (the probe only), and Playwright's WebKit is not Safari.
 on:
   pull_request:
     paths:
@@ -17,7 +16,6 @@ on:
       - 'pswlib/render_market.py'
       - 'tests/support.py'
       - 'scripts/ci_checks.py'
-      - 'tests/fixtures/photo_import_cases.json'
       - 'tests/fixtures/pattern_assets.json'
       - 'tests/fixtures/pattern_golden.json'
       - 'tests/fixtures/studio_golden.json'
@@ -37,7 +35,6 @@ on:
       - 'pswlib/render_market.py'
       - 'tests/support.py'
       - 'scripts/ci_checks.py'
-      - 'tests/fixtures/photo_import_cases.json'
       - 'tests/fixtures/pattern_assets.json'
       - 'tests/fixtures/pattern_golden.json'
       - 'tests/fixtures/studio_golden.json'
@@ -69,11 +66,11 @@ jobs:
         # ⏱ Chromium on every run; Firefox / WebKit only on main pushes and the schedule
         include: >-
           ${{ fromJSON(format('[{0}{1}]',
-          '{"name": "chromium / desktop", "browser": "chromium", "profile": "desktop", "device": "", "tests": "PhotoBrowserTests PhotoPageBrowserTests ClipboardBrowserTests PlaygroundBrowserTests ReportBrowserTests McpBrowserTests PatternBrowserTests PatternBridgeBrowserTests MockAuthBrowserTests ScreensBrowserTests ImageStudioBrowserTests GifBrowserTests StudyBrowserTests RunbookBrowserTests RenderMarketMathBrowserTests"},
-          {"name": "chromium / Pixel 7 (emulation)", "browser": "chromium", "profile": "pixel", "device": "Pixel 7", "tests": "PhotoPageBrowserTests"}',
-          github.event_name != 'pull_request' && ', {"name": "firefox / desktop", "browser": "firefox", "profile": "desktop", "device": "", "tests": "PhotoBrowserTests PhotoPageBrowserTests ClipboardBrowserTests PlaygroundBrowserTests ReportBrowserTests McpBrowserTests PatternBrowserTests PatternBridgeBrowserTests MockAuthBrowserTests ScreensBrowserTests ImageStudioBrowserTests GifBrowserTests"},
-          {"name": "webkit / desktop", "browser": "webkit", "profile": "desktop", "device": "", "tests": "PhotoBrowserTests PhotoPageBrowserTests ClipboardBrowserTests PlaygroundBrowserTests ReportBrowserTests McpBrowserTests PatternBrowserTests PatternBridgeBrowserTests MockAuthBrowserTests ScreensBrowserTests ImageStudioBrowserTests GifBrowserTests"},
-          {"name": "webkit / iPhone 13 (emulation)", "browser": "webkit", "profile": "iphone", "device": "iPhone 13", "tests": "PhotoPageBrowserTests"}' || '')) }}
+          '{"name": "chromium / desktop", "browser": "chromium", "profile": "desktop", "tests": "ClipboardBrowserTests PlaygroundBrowserTests ReportBrowserTests McpBrowserTests PatternBrowserTests PatternBridgeBrowserTests MockAuthBrowserTests ScreensBrowserTests ImageStudioBrowserTests GifBrowserTests StudyBrowserTests RunbookBrowserTests RenderMarketMathBrowserTests"},
+          {"name": "chromium / Pixel 7 (emulation)", "browser": "chromium", "profile": "pixel", "tests": ""}',
+          github.event_name != 'pull_request' && ', {"name": "firefox / desktop", "browser": "firefox", "profile": "desktop", "tests": "ClipboardBrowserTests PlaygroundBrowserTests ReportBrowserTests McpBrowserTests PatternBrowserTests PatternBridgeBrowserTests MockAuthBrowserTests ScreensBrowserTests ImageStudioBrowserTests GifBrowserTests"},
+          {"name": "webkit / desktop", "browser": "webkit", "profile": "desktop", "tests": "ClipboardBrowserTests PlaygroundBrowserTests ReportBrowserTests McpBrowserTests PatternBrowserTests PatternBridgeBrowserTests MockAuthBrowserTests ScreensBrowserTests ImageStudioBrowserTests GifBrowserTests"},
+          {"name": "webkit / iPhone 13 (emulation)", "browser": "webkit", "profile": "iphone", "tests": ""}' || '')) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -129,11 +126,12 @@ jobs:
         with:
           path: ~/debs
           key: ${{ steps.debs.outputs.cache-primary-key }}
-      - name: Photo studio in this engine (rules equal Python, upright pixels equal Pillow, drawing, history, export)
+      - name: Pages in this engine (rules equal Python, the page works)
+        # 📱 the emulated-device lanes run the probe only
+        if: matrix.tests != ''
         # 🌱 the tests read these names: rename them together with the list in tests/support.py
         env:
           PSWB_BROWSER: ${{ matrix.browser }}
-          PSWB_DEVICE: ${{ matrix.device }}
           TESTS: ${{ matrix.tests }}
         run: python3 -S scripts/ci_checks.py platform-tests
       - name: Build the example pages
