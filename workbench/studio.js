@@ -124,6 +124,13 @@ function bindPixelEditor({ root, catalog, gridTools: C, save, pngPayload, status
       ? index : Math.min(1, grid.colors.length - 1);
     if ($("ink-color")) $("ink-color").value = inkColorInputValue(grid.colors[Number($("ink").value)]);
     $("base64-output").value = "";
+    for (const id of ["region-from", "region-to"]) {
+      const current = $(id).value;
+      choose(id, grid.colors.map((color, index) => [index, `${index} / ${color}`]));
+      if (current !== "" && Number(current) < grid.colors.length) $(id).value = current;
+    }
+    for (const id of ["region-x1", "region-x2"]) $(id).max = grid.width;
+    for (const id of ["region-y1", "region-y2"]) $(id).max = grid.height;
   }
   function update(value, { baseline = false } = {}) {
     const next = C.canonical(value);
@@ -217,6 +224,51 @@ function bindPixelEditor({ root, catalog, gridTools: C, save, pngPayload, status
     if (!baselineColors) return;
     update({ ...grid, colors: baselineColors.map(c => c) });
     status("色表を開いたとき／生成時の色に戻しました。");
+  });
+  const regionSlot = id => {
+    const raw = $(id).value, index = Number(raw);
+    if (raw === "" || !Number.isInteger(index) || index < 0 || index >= grid.colors.length)
+      throw Error("色番号を選んでください。");
+    return index;
+  };
+  action("region-nearest", () => {
+    const from = regionSlot("region-from");
+    const color = grid.colors[from].toLowerCase();
+    const channels = value => [1, 3, 5].map(pos => parseInt(value.slice(pos, pos + 2), 16));
+    const ref = channels(color);
+    let best = -1, bestScore = Infinity;
+    for (const [index, value] of grid.colors.entries()) {
+      if (index === from || value.toLowerCase().slice(7) !== color.slice(7)) continue;
+      const score = channels(value).reduce((sum, byte, n) => sum + (byte - ref[n]) ** 2, 0);
+      if (score < bestScore) { bestScore = score; best = index; }
+    }
+    if (best === -1) return status("同じ透明度の別の色番号がありません。");
+    $("region-to").value = String(best);
+    status("近い色番号を候補にしました。まだ変更していません。");
+  });
+  action("region-recolor", () => {
+    const from = regionSlot("region-from"), to = regionSlot("region-to");
+    const coordinate = (id, limit) => {
+      const raw = $(id).value, n = Number(raw);
+      if (raw === "" || !Number.isInteger(n) || n < 1 || n > limit)
+        throw Error("範囲は画像内の整数で指定してください。");
+      return n - 1;
+    };
+    const x1 = coordinate("region-x1", grid.width), x2 = coordinate("region-x2", grid.width);
+    const y1 = coordinate("region-y1", grid.height), y2 = coordinate("region-y2", grid.height);
+    if (x1 > x2 || y1 > y2) throw Error("範囲は左上から右下の順で指定してください。");
+    if (from === to) return status("同じ色番号のため、変更していません。");
+    let next = null, changed = 0;
+    for (let y = y1; y <= y2; y++) for (let x = x1; x <= x2; x++) {
+      if (grid.pixels[y][x] !== from) continue;
+      next ??= C.canonical(grid);
+      next.pixels[y][x] = to;
+      changed++;
+    }
+    if (!next) return status("この範囲に指定した色番号はありません。");
+    next.resampling = "edited";
+    update(next);
+    status(`${changed}マスを変更しました。「ひとつ戻す」で元に戻せます。`);
   });
   action("undo-grid", () => {
     if (previous) {
