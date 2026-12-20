@@ -20,6 +20,31 @@ def _id(value: str) -> str:
     return value
 
 
+def studio_data_view_parts(
+    scope: str,
+    views: Mapping[str, str],
+    *,
+    label: str = "🔍 中間データ",
+    preview: str = "📄 仕上がり（プレビュー）",
+    copy_label: str = "中間データ",
+    selector_id: str | None = None,
+) -> tuple[str, str]:
+    """One selector and one copyable view, which a workspace may place apart."""
+    scope = _id(scope)
+    selector_id = _id(selector_id) if selector_id is not None else scope + "-intermediate"
+    if not isinstance(views, Mapping) or not views:
+        raise ValueError("at least one intermediate view is required")
+    opts = [tag("option", preview, attrs={"value": ""})]
+    opts.extend(tag("option", name, attrs={"value": _id(key)}) for key, name in views.items())
+    picker = tag(
+        "div", tag("label", label, attrs={"for": selector_id}),
+        tag("select", *opts, attrs={"id": selector_id, "class": "ui-input", "data-studio-data-select": True}),
+    )
+    view = tag("pre", attrs={"id": selector_id + "-view", "hidden": True, "tabindex": "0",
+                            "data-studio-data-text": True, "data-chrome-copy": copy_label})
+    return picker, view
+
+
 def studio_data_html(
     scope: str,
     views: Mapping[str, str],
@@ -36,18 +61,7 @@ def studio_data_html(
     The empty value returns to the preview. Format-specific adapters own the
     text for each other value, the file validation, and the output filename.
     """
-    scope = _id(scope)
-    if not isinstance(views, Mapping) or not views:
-        raise ValueError("at least one intermediate view is required")
-    selector_id = scope + "-intermediate"
-    opts = [tag("option", preview, attrs={"value": ""})]
-    opts.extend(tag("option", name, attrs={"value": _id(key)}) for key, name in views.items())
-    children = [
-        tag("label", label, attrs={"for": selector_id}),
-        tag("select", *opts, attrs={"id": selector_id, "class": "ui-input", "data-studio-data-select": True}),
-        tag("pre", attrs={"id": selector_id + "-view", "hidden": True, "tabindex": "0",
-                          "data-studio-data-text": True, "data-chrome-copy": copy_label}),
-    ]
+    children = list(studio_data_view_parts(scope, views, label=label, preview=preview, copy_label=copy_label))
     actions = []
     if open_accept:
         ident = scope + "-open-data"
@@ -67,16 +81,22 @@ def studio_data_html(
 def studio_data_client_js() -> str:
     """Bind a particular panel; format handlers remain in the caller."""
     return r"""
-function bindStudioData(panel, { read, open, save, onError = err => { throw err; } }) {
-  const select = panel.querySelector("[data-studio-data-select]");
-  const text = panel.querySelector("[data-studio-data-text]");
+function bindStudioData(panel, {
+  read, open, save, onError = err => { throw err; },
+  select = panel.querySelector("[data-studio-data-select]"),
+  text = panel.querySelector("[data-studio-data-text]"), observe = true,
+}) {
   let version = 0;
   const report = (err, turn) => { if (turn === version) onError(err); };
-  const refresh = () => {
-    const turn = ++version, key = select.value;
+  const clear = () => {
     // Remove the old copy target before waiting for conversion or leaving the view.
+    ++version;
     text.hidden = true;
     text.textContent = "";
+  };
+  const refresh = context => {
+    clear();
+    const turn = version, key = select.value;
     if (!key || !Array.from(select.options).some(option => option.value === key)) return;
     const show = value => {
       if (turn !== version || key !== select.value) return;
@@ -86,13 +106,13 @@ function bindStudioData(panel, { read, open, save, onError = err => { throw err;
       text.hidden = false;
     };
     try {
-      const value = read(key);
+      const value = read(key, context);
       if (value && typeof value.then === "function")
         return Promise.resolve(value).then(show).catch(err => report(err, turn));
       show(value);
     } catch (err) { report(err, turn); }
   };
-  select.addEventListener("change", refresh);
+  if (observe) select.addEventListener("change", () => refresh());
   const run = async (handler, value) => {
     try { await handler(value); }
     catch (err) { onError(err); }
@@ -105,7 +125,8 @@ function bindStudioData(panel, { read, open, save, onError = err => { throw err;
   });
   if (save) for (const control of panel.querySelectorAll("[data-studio-data-save]"))
     control.addEventListener("click", () => void run(save, control.dataset.studioDataSave));
-  refresh();
+  refresh.clear = clear;
+  if (observe) refresh();
   return refresh;
 }
 """

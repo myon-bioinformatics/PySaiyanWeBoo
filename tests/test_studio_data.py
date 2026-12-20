@@ -4,7 +4,7 @@ import subprocess
 import unittest
 
 from pswlib.element_appearance import studio_inspector_html
-from pswlib.studio_data import studio_data_client_js, studio_data_html
+from pswlib.studio_data import studio_data_client_js, studio_data_html, studio_data_view_parts
 
 
 class StudioDataTests(unittest.TestCase):
@@ -18,6 +18,10 @@ class StudioDataTests(unittest.TestCase):
         self.assertIn('data-chrome-copy="中間データ"', wrapped)
         self.assertIn('type="file" accept=".toon,.csv"', wrapped)
         self.assertIn('data-studio-data-save="toon" data-chrome-io="TOON を保存"', wrapped)
+        picker, view = studio_data_view_parts("doc", {"toon": "TOON"}, selector_id="doc-layer")
+        self.assertIn('for="doc-layer"', picker)
+        self.assertNotIn("<pre", picker)
+        self.assertIn('id="doc-layer-view"', view)
         with self.assertRaises(ValueError):
             studio_data_html("table", {"": "ambiguous"})
         with self.assertRaises(ValueError):
@@ -64,6 +68,17 @@ const assert = require("node:assert/strict");
   button.emit("click");
   assert.equal(input.value, "");
   assert.deepEqual(actions, [["open", "matrix.toon"], ["save", "toon"]]);
+  const contexts = [];
+  const hosted = bindStudioData(panel, {select, text, observe:false,
+    read: (key, context) => { contexts.push(context); return new Promise(resolve => pending.push({resolve})); },
+  });
+  select.value = "toon";
+  const rendered = hosted("explicit render turn");
+  hosted.clear();
+  pending[2].resolve("old authored source");
+  await rendered;
+  assert.deepEqual(contexts, ["explicit render turn"]);
+  assert.deepEqual(text, {hidden: true, textContent: ""});
 })().catch(err => { console.error(err); process.exitCode = 1; });
 """
         subprocess.run(["node", "-"], input=studio_data_client_js() + check, text=True, check=True)
