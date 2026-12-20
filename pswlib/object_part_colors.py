@@ -1,13 +1,17 @@
-"""Generic part-color controls for objects whose edit data already splits named parts.
+"""Generic 🎨 part colors for objects whose edit data already splits named parts.
 
-Consumers declare parts (id, label, DOM targets, default color, paint property).
-A shared picker selects a part, recolors it, and resets one part or all parts.
-This does not auto-segment flat images.
+Consumers declare parts (id, label, default color and, for DOM objects, the
+targets and the attribute to paint). One shared picker selects a part, recolors
+it, and puts one part or all parts back to their defaults. Only the parts that
+differ from their default are kept (``changed``: ``{id: "#rrggbb"}``), the way
+a TOON appearance keeps only what was set. This does not auto-segment flat images.
 
-Pixel-grid color indices are the same idea at the data layer: each palette slot is
-a named part of the grid object. The workbench editor uses #ink as the part selector
-and mutates ``grid.colors[i]`` without changing pixel indices; see
-``grid_slot_*`` helpers below. DOM wiring for canvas grids stays in the pixel editor.
+Three consumers use the same picker: the sensory round face (SVG ids), the
+header's 🫧 round face (``gaze_avatar_parts``: CSS custom properties) and a pixel
+grid (``pixel_grid_parts``: each palette slot is a part, named by the grid's own
+``parts`` list). A consumer that is not painted through DOM attributes passes
+``paint`` to the binder; one that keeps the changed colors passes ``saved`` and
+``onChange``.
 """
 
 from __future__ import annotations
@@ -15,102 +19,28 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Mapping, Sequence
-from typing import Any, Literal
+from typing import Any
 
-from pswlib.html import tag
+from pysaiyanweboo import (
+    OBJECT_PART_COLORS_JS,
+    normalize_object_parts,
+    object_part_color_controls_html,
+    object_part_colors_parts_json,
+)
 
-ObjectPartPaint = Literal["fill", "stroke"]
-_PAINT = frozenset({"fill", "stroke"})
-_PART_ID = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
-_TARGET_ID = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{0,127}$")
 _HEX6 = re.compile(r"^#[0-9a-fA-F]{6}$")
 _HEX8 = re.compile(r"^#[0-9a-fA-F]{8}$")
 _SCOPE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
-
-
-def normalize_object_parts(parts: Sequence[Mapping[str, Any]]) -> tuple[dict[str, Any], ...]:
-    """Validate and normalize part definitions for DOM-bound objects."""
-    if not parts:
-        raise ValueError("parts must be a non-empty sequence")
-    seen: set[str] = set()
-    out: list[dict[str, Any]] = []
-    for raw in parts:
-        if not isinstance(raw, Mapping):
-            raise TypeError("each part must be a mapping")
-        pid = raw.get("id")
-        label = raw.get("label")
-        targets = raw.get("targets", raw.get("nodes"))
-        default = raw.get("default", raw.get("default_color"))
-        paint = raw.get("paint", raw.get("attribute"))
-        if not isinstance(pid, str) or not _PART_ID.match(pid) or pid in seen:
-            raise ValueError(f"invalid or duplicate part id {pid!r}")
-        seen.add(pid)
-        if not isinstance(label, str) or not label.strip():
-            raise ValueError(f"part {pid!r} needs a non-empty label")
-        if not isinstance(targets, (list, tuple)) or not targets:
-            raise TypeError(f"part {pid!r} needs a non-empty targets sequence")
-        norm_targets = tuple(t for t in targets)
-        for t in norm_targets:
-            if not isinstance(t, str) or not _TARGET_ID.match(t):
-                raise ValueError(f"invalid target id {t!r} on part {pid!r}")
-        if not isinstance(default, str) or not _HEX6.match(default):
-            raise ValueError(f"part {pid!r} default must be #RRGGBB, got {default!r}")
-        if paint not in _PAINT:
-            raise ValueError(f"part {pid!r} paint must be fill or stroke, got {paint!r}")
-        out.append({
-            "id": pid,
-            "label": label.strip(),
-            "targets": norm_targets,
-            "default": default.lower(),
-            "paint": paint,
-        })
-    return tuple(out)
+__all__ = ["normalize_object_parts", "object_part_color_controls_html", "object_part_colors_parts_json",
+           "object_part_color_controls_css", "object_part_colors_client_js", "object_part_colors_bind_call",
+           "pixel_grid_parts", "pixel_grid_with_part_colors", "snapshot_grid_slot_colors", "normalize_grid_slot_color",
+           "merge_grid_slot_color", "apply_grid_slot_color", "reset_grid_slot", "reset_all_grid_slots"]   # the picker is pysaiyanweboo's
 
 
 def _validate_scope(scope: str) -> str:
     if not isinstance(scope, str) or not _SCOPE.match(scope):
         raise ValueError(f"scope must match {_SCOPE.pattern!r}, got {scope!r}")
     return scope
-
-
-def object_part_color_controls_html(
-    *,
-    scope: str,
-    parts: Sequence[Mapping[str, Any]],
-    object_label: str = "オブジェクト",
-    part_select_label: str = "パーツ",
-    reset_part_label: str = "パーツをリセット",
-    reset_all_label: str = "すべてリセット",
-    control_class: str = "ctrl-btn",
-    initial_color: str | None = None,
-) -> str:
-    """Shared 🎨 picker row: part select, color input, reset one, reset all."""
-    sc = _validate_scope(scope)
-    normalized = normalize_object_parts(parts)
-    first_default = initial_color if initial_color is not None else normalized[0]["default"]
-    if not isinstance(first_default, str) or not _HEX6.match(first_default):
-        raise ValueError("initial_color must be #RRGGBB when provided")
-    return tag(
-        "div",
-        tag(
-            "label",
-            part_select_label,
-            tag(
-                "select",
-                *[tag("option", p["label"], attrs={"value": p["id"]}) for p in normalized],
-                attrs={"id": f"{sc}-part"},
-            ),
-        ),
-        tag("label", "🎨", tag("input", attrs={"type": "color", "id": f"{sc}-part-color", "value": first_default})),
-        tag("button", reset_part_label, attrs={"type": "button", "id": f"{sc}-reset-part", "class": control_class}),
-        tag("button", reset_all_label, attrs={"type": "button", "id": f"{sc}-reset-parts", "class": control_class}),
-        attrs={
-            "class": "object-part-colors",
-            "role": "group",
-            "aria-label": f"{object_label}のパーツ色",
-            "data-object-part-scope": sc,
-        },
-    )
 
 
 def object_part_color_controls_css(*, host_selector: str) -> str:
@@ -126,51 +56,8 @@ def object_part_color_controls_css(*, host_selector: str) -> str:
 
 
 def object_part_colors_client_js() -> str:
-    """Browser helper: bind DOM part picker to SVG (or HTML) targets by element id."""
-    return r"""
-function bindObjectPartColors(scope, parts) {
-  const partSel = document.getElementById(`${scope}-part`);
-  const partColor = document.getElementById(`${scope}-part-color`);
-  const partById = id => parts.find(p => p.id === id);
-  const colorInputFrom = (el, paint) => {
-    const raw = el.getAttribute(paint) || '#000000';
-    return raw.startsWith('#') ? raw.slice(0, 7) : '#000000';
-  };
-  const sync = () => {
-    const spec = partById(partSel.value);
-    partColor.value = colorInputFrom(document.getElementById(spec.targets[0]), spec.paint);
-  };
-  const paint = hex => {
-    const spec = partById(partSel.value);
-    for (const id of spec.targets) document.getElementById(id).setAttribute(spec.paint, hex);
-  };
-  const resetPart = () => {
-    const spec = partById(partSel.value);
-    for (const id of spec.targets) document.getElementById(id).setAttribute(spec.paint, spec.default);
-    sync();
-  };
-  const resetAll = () => {
-    for (const spec of parts) {
-      for (const id of spec.targets) document.getElementById(id).setAttribute(spec.paint, spec.default);
-    }
-    sync();
-  };
-  partSel.addEventListener('change', sync);
-  partColor.addEventListener('input', () => paint(partColor.value));
-  document.getElementById(`${scope}-reset-part`).addEventListener('click', resetPart);
-  document.getElementById(`${scope}-reset-parts`).addEventListener('click', resetAll);
-  sync();
-}
-"""
-
-
-def object_part_colors_parts_json(parts: Sequence[Mapping[str, Any]]) -> str:
-    """JSON for embed in module scripts (XSS-safe for <)."""
-    normalized = normalize_object_parts(parts)
-    payload = [
-        {**p, "targets": list(p["targets"])} for p in normalized
-    ]
-    return json.dumps(payload, ensure_ascii=True).replace("<", "\\u003c")
+    """The browser helper ``bindObjectPartColors`` (``pysaiyanweboo.OBJECT_PART_COLORS_JS``) for a page script of its own."""
+    return OBJECT_PART_COLORS_JS
 
 
 def object_part_colors_bind_call(*, scope: str, parts: Sequence[Mapping[str, Any]]) -> str:
@@ -224,9 +111,37 @@ def reset_all_grid_slots(baseline: Sequence[str]) -> list[str]:
     return snapshot_grid_slot_colors(baseline)
 
 
-def grid_slot_part_labels(colors: Sequence[str]) -> tuple[dict[str, str], ...]:
-    """Describe each palette index as a part (for tests and documentation)."""
-    return tuple(
-        {"id": str(i), "label": f"色番号 {i}", "default": normalize_grid_slot_color(c)}
-        for i, c in enumerate(colors)
-    )
+def pixel_grid_parts(grid: Mapping[str, Any]) -> tuple[dict[str, Any], ...]:
+    """🎨 The parts of an ``ironmate-pixel-grid/1`` grid: one a palette slot that shows (alpha above 0), named by the grid's own
+    ``parts`` (a list beside ``colors``, one name a slot; a slot with no name is called by its number), its default the slot's
+    color. Painted by the consumer (no DOM targets): recoloring a part changes ``colors[i]`` and never a pixel."""
+    colors = grid.get("colors") if isinstance(grid, Mapping) else None
+    if not isinstance(colors, (list, tuple)) or not colors:
+        raise ValueError("a pixel grid needs its colors")
+    names = grid.get("parts", ())
+    if names and (not isinstance(names, (list, tuple)) or len(names) != len(colors)
+                  or not all(n is None or isinstance(n, str) for n in names)):
+        raise ValueError("a pixel grid's parts name each color slot (a list as long as colors)")
+    out = []
+    for index, color in enumerate(colors):
+        color = normalize_grid_slot_color(color)
+        if color.endswith("00"):
+            continue
+        name = names[index].strip() if names and isinstance(names[index], str) and names[index].strip() else f"色 {index}"
+        out.append({"id": str(index), "label": name, "default": color[:7]})
+    return normalize_object_parts(out)
+
+
+def pixel_grid_with_part_colors(grid: Mapping[str, Any], changed: Mapping[str, str]) -> dict[str, Any]:
+    """The grid with the changed parts' colors (``{slot: "#rrggbb"}``, as the picker keeps them) in its palette, each slot's
+    alpha kept and marked ``resampling: "edited"``; with nothing changed, the grid as it is."""
+    parts = {p["id"]: p for p in pixel_grid_parts(grid)}
+    out = json.loads(json.dumps(grid))
+    if not changed:
+        return out
+    for key, hex6 in changed.items():
+        if key not in parts:
+            raise ValueError(f"{key!r} is not a part of this grid")
+        out["colors"] = apply_grid_slot_color(out["colors"], int(key), hex6)
+    out["resampling"] = "edited"
+    return out

@@ -6013,7 +6013,9 @@ class SiteChromeBrowserTests(unittest.TestCase):
 
     def test_settings_colors_follow_from_page_to_page(self):
         """🎨 ⚙️'s colors: a theme recolours the page (its tokens on <body>), the next page of the origin opens in it, and "this page's
-        own" gives the page back its theme (a guide's is auto)."""
+        own" gives the page back its theme (a guide's is auto). 🫧 ⚙️'s round-face parts: 🎨 recolours 目 (only that part is kept),
+        the next page's 🫧 opens so, 🧽 puts it back and nothing is kept. ``PSWB_GIFS`` keeps component-face-parts.gif."""
+        import pysaiyanweboo as ui
         from pysaiyanweboo import add_back_nav, page_document, theme_palettes
         spec = lambda title: {"schema": "pswb-page/1", "title": title, "theme": "auto", "description": "色の見本。", "blocks": [{"type": "heading", "text": "見出し"}]}
         bg = "getComputedStyle(document.body).getPropertyValue('--ui-bg').trim()"
@@ -6039,6 +6041,42 @@ class SiteChromeBrowserTests(unittest.TestCase):
                     self.assertNotEqual(page.evaluate(bg), theme_palettes()['green']['--ui-bg'])
                     page.select_option('.ui-chrome [data-ui-theme-switch]', '')
                     self.assertEqual(page.evaluate('[document.body.dataset.uiTheme, localStorage.getItem("pswb-theme")]'), ['auto', None])
+                    # 🫧 the round face's parts: 目 to red on this page, kept for the next, then back to the default
+                    eyes = "getComputedStyle(document.querySelector('.ui-chrome .ui-gaze-eyes'), '::before').backgroundColor"
+                    head = "getComputedStyle(document.querySelector('.ui-chrome .ui-gaze-face')).backgroundImage"
+                    drawn = (page.evaluate(eyes), page.evaluate(head))
+                    self.assertEqual(drawn[0], 'rgb(23, 47, 64)')                                      # #172f40, as drawn
+                    face_row = page.locator('.ui-chrome [data-chrome-face]')
+                    cam = ui.GifCamera(page)
+                    cam.hold(400)
+                    face_row.get_by_label('部位', exact=True).select_option('eyes')
+                    face_row.get_by_label('部位の色').fill('#ff0000')
+                    cam.hold(500)
+                    self.assertEqual(page.evaluate(eyes), 'rgb(255, 0, 0)')
+                    self.assertEqual(page.evaluate(head), drawn[1])                                     # 頭 untouched
+                    self.assertEqual(json.loads(page.evaluate('localStorage.getItem("pswb-face")')), {'eyes': '#ff0000'})
+                    face_row.get_by_label('部位', exact=True).select_option('head')
+                    face_row.get_by_label('部位の色').fill('#ffa500')
+                    cam.hold(500)
+                    self.assertNotEqual(page.evaluate(head), drawn[1])
+                    page.goto(origin + '/index.html')
+                    page.wait_for_selector('.ui-chrome[data-js]')
+                    self.assertEqual(page.evaluate(eyes), 'rgb(255, 0, 0)')
+                    page.click('.ui-chrome [data-menu="settings"] > summary')
+                    face_row = page.locator('.ui-chrome [data-chrome-face]')
+                    expect(face_row.get_by_label('部位の色')).to_have_value('#ffa500')                # 頭, the first part, as kept
+                    face_row.get_by_role('button', name='🧽 既定に戻す').click()                       # 頭 back
+                    self.assertEqual(page.evaluate(head), drawn[1])
+                    self.assertEqual(json.loads(page.evaluate('localStorage.getItem("pswb-face")')), {'eyes': '#ff0000'})
+                    cam.hold(400)
+                    face_row.get_by_role('button', name='🧽 すべて既定に').click()
+                    self.assertEqual((page.evaluate(eyes), page.evaluate(head)), drawn)
+                    self.assertIsNone(page.evaluate('localStorage.getItem("pswb-face")'))
+                    cam.hold(600)
+                    gif = ui.encode_gif(cam.shots)
+                    self.assertTrue(gif.startswith(b'GIF89a'))
+                    if os.environ.get('PSWB_GIFS'):
+                        ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-face-parts'])['component-face-parts'].write_bytes(gif)
                 finally:
                     browser.close()
 
