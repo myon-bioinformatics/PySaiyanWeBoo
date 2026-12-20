@@ -12902,7 +12902,7 @@ def _chrome_face_parts_html(chrome_id: str) -> str:
     """⚙️'s 🫧 row: the round face's parts (``gaze_avatar_parts``) on the shared 🎨 picker; ``bindChrome`` paints and keeps them."""
     return (f'<div class="ui-world-lang" data-chrome-face data-parts="{escape(object_part_colors_parts_json(gaze_avatar_parts()), quote=True)}">'
             f'<span>{_CHROME_WORDS["face"][0]}</span>' +
-            object_part_color_controls_html(scope=f"{chrome_id}-face", parts=gaze_avatar_parts(), object_label="🫧",
+            object_part_color_controls_html(scope=f"{chrome_id}-face", parts=gaze_avatar_parts(), object_label="🫧", label=_CHROME_WORDS["face"][0],
                                             part_select_label=_CHROME_WORDS["part"][0],
                                             reset_part_label="🧽 " + _CHROME_WORDS["part-reset"][0],
                                             reset_all_label="🧽 " + _CHROME_WORDS["parts-reset"][0]) +   # the picker's own defaults, as 🌐 knows them
@@ -24453,9 +24453,11 @@ def object_part_color_controls_html(
     reset_all_label: str = "🧽 すべて既定に",
     control_class: str = "ctrl-btn",
     initial_color: str | None = None,
+    label: str | None = None,
 ) -> str:
     """Shared 🎨 picker row (ids ``{scope}-part``, ``-part-color``, ``-reset-part``, ``-reset-parts``): part select, color input,
-    put the part back to its default, put every part back. ``bindObjectPartColors`` (``OBJECT_PART_COLORS_JS``) binds it."""
+    put the part back to its default, put every part back. ``bindObjectPartColors`` (``OBJECT_PART_COLORS_JS``) binds it.
+    ``label`` names the row (by default "{object_label}の{part_select_label}の色"); a chrome passes a catalogue word, so 🌐 says it."""
     sc = _validate_part_scope(scope)
     normalized = normalize_object_parts(parts)
     first = initial_color if initial_color is not None else normalized[0]["default"]
@@ -24463,8 +24465,9 @@ def object_part_color_controls_html(
         raise ValueError("initial_color must be #RRGGBB when provided")
     e = lambda text: escape(text, quote=True)
     options = "".join(f'<option value="{e(p["id"])}">{e(p["label"])}</option>' for p in normalized)
-    return (f'<div class="object-part-colors" role="group" aria-label="{e(f"{object_label}の{part_select_label}の色")}" data-object-part-scope="{sc}">'
-            f'<label>{e(part_select_label)}<select id="{sc}-part">{options}</select></label>'
+    named = label if label is not None else f"{object_label}の{part_select_label}の色"
+    return (f'<div class="object-part-colors" role="group" aria-label="{e(named)}" data-object-part-scope="{sc}">'
+            f'<label>{e(part_select_label)}<select id="{sc}-part" aria-label="{e(part_select_label)}">{options}</select></label>'
             f'<label>🎨<input type="color" id="{sc}-part-color" value="{first}" aria-label="{e(part_select_label + "の色")}"></label>'
             f'<button type="button" id="{sc}-reset-part" class="{e(control_class)}">{e(reset_part_label)}</button>'
             f'<button type="button" id="{sc}-reset-parts" class="{e(control_class)}">{e(reset_all_label)}</button></div>')
