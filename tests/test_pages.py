@@ -835,7 +835,7 @@ class ChatTests(unittest.TestCase):
                      'data-chat-status>&lt;⏳&gt;', 'placeholder="&lt;b&gt;&quot;x&quot;&lt;/b&gt;"', 'data-chat-say="/ascii &quot;HI&quot;">🎨 &lt;ascii&gt;',
                      'id="talk-input"', 'data-chat-reactions="[&quot;👍&quot;'):
             self.assertIn(hook, html)
-        self.assertIn("data-chat-send>➤", pysaiyanweboo.chat_html())
+        self.assertIn("data-chat-send>Send", pysaiyanweboo.chat_html())
         for bad in ({"chat_id": "1x"}, {"chat_id": "a b"}, {"chips": ("",)}, {"chips": (("a",),)}, {"chips": ((1, "x"),)},
                     {"reactions": ()}, {"reactions": ("👍", "👍")}, {"reactions": ("",)}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
@@ -7332,7 +7332,7 @@ def test_a_chat_that_python_answers_carries_its_room_and_the_header_brings_it_on
                 {**room, "pyodide": "x"}, {"runtime": "x/", "sources": "s"}, [room]):
         with pytest.raises((ValueError, TypeError)):
             ui.chat_html(python=bad)
-    assert "data-chat-python" not in ui.chat_html() and 'data-chat-send>➤</button>' in ui.chat_html()
+    assert "data-chat-python" not in ui.chat_html() and 'data-chat-send>Send</button>' in ui.chat_html()
     part = ui.component_parts("chat", python=room)
     assert part["js"].startswith(ui.js_source("async-task.js")) and "export function pythonRoom" in part["js"] and "pythonAnswers(chat," in part["js"]
     hosted = ui.component_parts("chat", python=room, module_base="./vendor/pswb")

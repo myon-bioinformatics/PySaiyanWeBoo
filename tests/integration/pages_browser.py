@@ -4905,7 +4905,11 @@ class ChatBrowserTests(unittest.TestCase):
                       chat.status('✅ bot'); chat.ready();
                     }""")
                     self.assertEqual(page.evaluate('pswbChat.bindChat(document).length'), 1)    # bound once, the same controller back
-                    expect(send).to_have_text('➤')
+                    expect(send).to_have_text('Send')
+                    self.assertEqual(send.get_attribute('aria-label'), 'send')
+                    send_box, input_box = send.bounding_box(), box.bounding_box()
+                    self.assertLess(send_box['height'], input_box['height'])
+                    self.assertAlmostEqual(send_box['y'] + send_box['height'], input_box['y'] + input_box['height'], delta=1)
                     box.fill('hello')
                     box.press('Enter')
                     expect(page.locator('.ui-chat-you .ui-chat-body')).to_have_text(['hello'])
@@ -5035,7 +5039,7 @@ class ChatBrowserTests(unittest.TestCase):
                     cam.hold(400)
                     page.locator('[data-chat-chips]').hover()                                   # ✋ near: the room starts
                     expect(line).to_have_text('✅ 🐍 3.fake · 2 🔎 index.json')
-                    expect(send).to_have_text('➤')
+                    expect(send).to_have_text('Send')
                     self.assertTrue({'/pyodide/pyodide.mjs', '/bot.json'} <= set(asked))
                     self.assertEqual(json.loads(page.evaluate("pswbChat.bindChat(document)[0].python('files')")), ['/py/bot.py', '/py/pkg/data.py'])
                     cam.hold(400)
@@ -5049,7 +5053,7 @@ class ChatBrowserTests(unittest.TestCase):
                     cam.hold(500)
                     page.evaluate("pswbChat.bindChat(document)[0].python('die').catch(() => {})")   # 💥 the worker goes
                     expect(line).to_contain_text('⚠️ 🐍')
-                    expect(send).to_have_text('➤')                                              # ➤ starts it again
+                    expect(send).to_have_text('Send')                                              # ➤ starts it again
                     cam.hold(500)
                     box.fill('back')
                     box.press('Enter')
