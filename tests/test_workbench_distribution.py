@@ -29,7 +29,9 @@ def test_pixel_editor_slot_colors_preserve_indices():
 
     script = ui.workbench_static_assets()["studio.js"].decode()
     slides = ui.workbench_slides_html(ui.workbench_parts())
-    for control in ("ink-color", "reset-ink-color", "reset-all-colors"):
+    for control in ("ink-color", "reset-ink-color", "reset-all-colors",
+                    "region-x1", "region-y1", "region-x2", "region-y2",
+                    "region-from", "region-to", "region-nearest", "region-recolor"):
         assert f'id="{control}"' in slides
     assert "baselineColors" in script and "mergeInkColor" in script
     assert "object_part_colors" in script or "grid_slot" in script or "Palette slots are object parts" in script
@@ -84,7 +86,25 @@ def test_pixel_editor_resets_the_selected_slot():
     $("#ink-color").events.input();
     const painted = {index: String($("#ink").value), grid: editor.grid};
     await $("#reset-ink-color").events.click();
-    return {painted, selected: String($("#ink").value), colors: editor.grid.colors};
+    const selected = String($("#ink").value), colors = editor.grid.colors;
+    const original = {schema: "ironmate-pixel-grid/1", width: 3, height: 2,
+      colors: ["#00000000", "#112233ff", "#223344ff", "#11223380"],
+      pixels: [[1, 1, 1], [2, 1, 3]]};
+    await $("#grid-file").events.change({
+      target: {files: [{size: 900, text: async () => JSON.stringify(original)}]}
+    });
+    $("#region-from").value = "1";
+    await $("#region-nearest").events.click();
+    const suggested = $("#region-to").value, afterSuggestion = editor.grid;
+    for (const [id, value] of Object.entries({
+      "region-x1": 1, "region-y1": 1, "region-x2": 2, "region-y2": 2
+    })) $("#"+id).value = String(value);
+    await $("#region-recolor").events.click();
+    const regional = editor.grid;
+    $("#region-from").value = "3"; // absent from the chosen area
+    await $("#region-recolor").events.click();
+    await $("#undo-grid").events.click();
+    return {painted, selected, colors, original, suggested, afterSuggestion, regional, undone: editor.grid};
     '''
     source = ui.js_source("pixel-editor.js").replace("export function bindPixelEditor", "function bindPixelEditor")
     process = subprocess.run(
@@ -98,6 +118,11 @@ def test_pixel_editor_resets_the_selected_slot():
     assert result["painted"]["grid"]["colors"] == ["#00000000", "#112233ff", "#aabbcc80"]
     assert result["painted"]["grid"]["pixels"] == [[2]]
     assert result["colors"] == ["#00000000", "#112233ff", "#44556680"]
+    assert result["suggested"] == "2"  # the RGB-identical slot 3 has different alpha
+    assert result["afterSuggestion"] == result["original"]
+    assert result["regional"]["pixels"] == [[2, 2, 1], [2, 2, 3]]
+    assert result["regional"]["colors"] == result["original"]["colors"]
+    assert result["undone"] == result["original"]
 
 
 def test_studio_layer_reset_is_local_and_preserves_no_fill():
