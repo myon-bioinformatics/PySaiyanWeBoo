@@ -1,8 +1,12 @@
 """Ordered element appearance for tracks, layers, and similar split objects.
 
 Each element has ``id``, optional ``label``, and one ``appearance`` record
-(``color``, ``font``, ``size``). Omitted fields inherit defaults. Voice, timing,
-and other domain fields stay outside this module.
+(``color``, ``font``, ``size``). Omitted fields inherit: an element's own fields,
+else its parent's (🌐 the whole song or plan), else the defaults. An original
+(a TOON document) keeps only what someone set (``explicit_appearance``); what
+is shown is ``resolve_appearance``. The browser twin is ``element-appearance.js``
+(``pysaiyanweboo.js_source``). Voice, timing, and other domain fields stay
+outside this module.
 """
 
 from __future__ import annotations
@@ -25,6 +29,52 @@ DEFAULT_APPEARANCE: dict[str, Any] = {
     "font": "Meiryo",
     "size": 16.0,
 }
+
+
+TRACK_COLORS = (
+    "#2563eb", "#16a34a", "#ea580c", "#9333ea", "#0891b2", "#ca8a04",
+    "#db2777", "#4f46e5", "#059669", "#dc2626", "#7c3aed", "#0d9488",
+    "#c026d3", "#65a30d", "#e11d48", "#0284c7",
+)   # 🎨 a track's default colour by its place (the palette element-appearance.js is handed)
+_FONT_NAME = re.compile(r"^[\w ,.\-]+$")
+
+
+def default_appearance(index: int = 0, *, size: int = 14) -> dict[str, Any]:
+    """The defaults an element in a row of tracks falls back to: the palette colour of its place, Meiryo, ``size`` px."""
+    return {"color": TRACK_COLORS[index % len(TRACK_COLORS)], "font": DEFAULT_APPEARANCE["font"], "size": size}
+
+
+def explicit_appearance(raw: Mapping[str, Any] | None) -> dict[str, Any]:
+    """The fields an original sets, checked: ``{}`` for none. A bad or unknown field is refused, not replaced; size is a
+    whole number of px from 8 to 96."""
+    if raw is None:
+        return {}
+    if not isinstance(raw, Mapping):
+        raise ValueError("appearance must be a mapping")
+    unknown = set(raw) - set(DEFAULT_APPEARANCE)
+    if unknown:
+        raise ValueError(f"appearance takes {', '.join(DEFAULT_APPEARANCE)} (not {', '.join(sorted(unknown))})")
+    out: dict[str, Any] = {}
+    if "color" in raw:
+        if not isinstance(raw["color"], str) or not _HEX6.fullmatch(raw["color"]):
+            raise ValueError("appearance.color must be #RRGGBB")
+        out["color"] = raw["color"].lower()
+    if "font" in raw:
+        if not isinstance(raw["font"], str) or not _FONT_NAME.fullmatch(raw["font"].strip()):
+            raise ValueError("appearance.font must be a font name")
+        out["font"] = raw["font"].strip()
+    if "size" in raw:
+        if type(raw["size"]) is not int or not 8 <= raw["size"] <= 96:
+            raise ValueError("appearance.size must be an integer from 8 to 96")
+        out["size"] = raw["size"]
+    return out
+
+
+def resolve_appearance(own: Mapping[str, Any] | None = None, parent: Mapping[str, Any] | None = None,
+                       base: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """What an element shows: its own fields, else the parent's (🌐), else ``base`` (``default_appearance``, by default
+    the first track's)."""
+    return {**(default_appearance() if base is None else dict(base)), **explicit_appearance(parent), **explicit_appearance(own)}
 
 
 def normalize_appearance(raw: Mapping[str, Any] | None) -> dict[str, Any]:

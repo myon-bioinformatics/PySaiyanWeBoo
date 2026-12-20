@@ -1,10 +1,21 @@
 """Shared element appearance for tracks, layers, and studio consumers."""
 from __future__ import annotations
 
+import json
+import random
+import shutil
+import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 
+import pysaiyanweboo as ui
 from pswlib.element_appearance import (
     DEFAULT_APPEARANCE,
+    TRACK_COLORS,
+    default_appearance,
+    explicit_appearance,
+    resolve_appearance,
     apply_appearance,
     apply_appearance_to_studio_layer,
     appearance_from_studio_layer,
@@ -82,3 +93,45 @@ class ElementAppearanceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class InheritedAppearanceTests(unittest.TestCase):
+    """🌐 An element's own fields over its parent's over the defaults; an original keeps only what was set (Python and JS agree)."""
+
+    def test_unset_fields_inherit_the_parent_then_the_defaults(self):
+        self.assertEqual(resolve_appearance(None, None, default_appearance(1)), {"color": TRACK_COLORS[1], "font": "Meiryo", "size": 14})
+        self.assertEqual(resolve_appearance({"size": 20}, {"font": "Yu Gothic", "color": "#000000"}, default_appearance(1)),
+                         {"color": "#000000", "font": "Yu Gothic", "size": 20})
+        self.assertEqual(resolve_appearance({"color": "#AABBCC"}, {"color": "#000000"})["color"], "#aabbcc")
+        self.assertEqual(default_appearance(len(TRACK_COLORS) + 2, size=36), {"color": TRACK_COLORS[2], "font": "Meiryo", "size": 36})
+
+    def test_an_original_keeps_only_what_it_sets_and_refuses_bad_fields(self):
+        self.assertEqual(explicit_appearance(None), {})
+        self.assertEqual(explicit_appearance({}), {})
+        self.assertEqual(explicit_appearance({"font": " メイリオ "}), {"font": "メイリオ"})
+        for bad in ({"color": "#bad"}, {"size": 7}, {"size": 97}, {"size": 14.5}, {"size": True}, {"font": ""}, {"font": "a;b"},
+                    {"weight": 600}, ["#000000"]):
+            with self.assertRaises(ValueError, msg=bad):
+                explicit_appearance(bad)
+
+    def test_the_module_resolves_like_python(self):
+        """element-appearance.js gives the same records as the Python twin for random own / parent mixes."""
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        rng = random.Random(8)
+        cases = []
+        for _ in range(24):
+            pick = lambda: {k: v for k, v in (("color", "#%06x" % rng.randrange(1 << 24)), ("font", rng.choice(("Meiryo", "Yu Gothic"))),
+                                              ("size", rng.randrange(8, 97))) if rng.random() < .5}
+            cases.append([pick(), pick(), rng.randrange(40)])
+        expected = [[resolve_appearance(own, parent, default_appearance(i)), explicit_appearance(own) or None] for own, parent, i in cases]
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "element-appearance.mjs").write_text(ui.js_source("element-appearance.js"), encoding="utf-8")
+            script = (f"import * as A from {json.dumps(str(Path(tmp, 'element-appearance.mjs')))};"
+                      f"const colors = {json.dumps(list(TRACK_COLORS))};"
+                      f"console.log(JSON.stringify({json.dumps(cases)}.map(([own, parent, i]) =>"
+                      " [A.resolveAppearance(own, parent, A.defaultAppearance(i, colors)), A.keptAppearance(own) ?? null])));"
+                      "console.log(A.appearanceFontCss({size: 36, font: 'Yu Gothic'}));")
+            out = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, check=True).stdout.splitlines()
+        self.assertEqual(json.loads(out[0]), expected)
+        self.assertEqual(out[1], f"600 36px Yu Gothic,{ui.UI_FONT}")       # 🔤 the shared UI font follows the chosen one
