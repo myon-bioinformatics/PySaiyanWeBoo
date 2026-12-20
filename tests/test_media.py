@@ -974,6 +974,14 @@ def test_image_digest_uses_shared_codecs_and_btk_sampling():
         assert ui.image_error(transparent, other) == {"rgb_mae": 0.0, "rgb_rmse": 0.0, "alpha_mae": 0.0,
                                                      "exact_rgba_pixels": 0, "pixels": 1}
         assert bytes(data) == original
+    assert ui.image_thumbnail(source, 2, 2)[2] is pixels
+    mutable = bytearray(pixels)
+    snapshot = ui.image_thumbnail((2, 2, mutable), 2, 2)[2]
+    mutable[0] ^= 255
+    assert type(snapshot) is bytes and snapshot == pixels
+    for invalid in (pixels[:-1], pixels + b"\x00"):
+        with pytest.raises(ValueError):
+            ui.image_thumbnail((2, 2, invalid), 2, 2)
     with pytest.raises(ValueError):
         ui.image_thumbnail((2, 2, pixels[:-1]), 1, 1)
     with pytest.raises(ValueError):
