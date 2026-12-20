@@ -6065,11 +6065,11 @@ class SiteChromeBrowserTests(unittest.TestCase):
                     page.click('.ui-chrome [data-menu="settings"] > summary')
                     face_row = page.locator('.ui-chrome [data-chrome-face]')
                     expect(face_row.get_by_label('部位の色')).to_have_value('#ffa500')                # 頭, the first part, as kept
-                    face_row.get_by_role('button', name='🧽 既定に戻す').click()                       # 頭 back
+                    face_row.get_by_role('button', name='既定に戻す').click()                       # 頭 back
                     self.assertEqual(page.evaluate(head), drawn[1])
                     self.assertEqual(json.loads(page.evaluate('localStorage.getItem("pswb-face")')), {'eyes': '#ff0000'})
                     cam.hold(400)
-                    face_row.get_by_role('button', name='🧽 すべて既定に').click()
+                    face_row.get_by_role('button', name='すべて既定に').click()
                     self.assertEqual((page.evaluate(eyes), page.evaluate(head)), drawn)
                     self.assertIsNone(page.evaluate('localStorage.getItem("pswb-face")'))
                     cam.hold(600)
