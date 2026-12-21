@@ -132,10 +132,32 @@ def test_local_model_memory_guard_context_judge_and_release():
     node_js(r"""
 import assert from "node:assert/strict";
 import {createLocalModel, deviceMemoryGb} from "./js/local-model.js";
-// 🧠 the smaller of deviceMemory and the heap limit; Safari on an iPhone or iPad reports neither and counts as 2
+// 🧠 the smaller of deviceMemory and the heap limit; Safari without either remains unobserved
 assert.equal(deviceMemoryGb({navigator:{deviceMemory:8},performance:{memory:{jsHeapSizeLimit:2**30}}}),1);
 assert.equal(deviceMemoryGb({navigator:{deviceMemory:0.5},performance:{}}),0.5);
 assert.equal(deviceMemoryGb({navigator:{userAgent:"Mozilla/5.0 (X11; Linux x86_64)"}}),undefined);
+// desktop Chrome: an 8 GB bucket and a heap limit 256 KiB short of 4 GiB read as 4, so the default leanGb (4) loads the full model
+const desktop={navigator:{deviceMemory:8},performance:{memory:{jsHeapSizeLimit:4294705152}}};
+assert.equal(deviceMemoryGb(desktop),4);
+assert.equal(createLocalModel({wllama:"https://runtime.test/",model:"https://weights.test/full.gguf"},{memory:()=>deviceMemoryGb(desktop)}).plan().level,"full");
+// a ~2 GiB heap stays lean whatever the bucket; a missing, NaN or negative heap leaves the bucket alone
+assert.equal(deviceMemoryGb({navigator:{deviceMemory:8},performance:{memory:{jsHeapSizeLimit:2172649472}}}),2);
+for(const jsHeapSizeLimit of [undefined,NaN,Infinity,-1,0])
+  assert.equal(deviceMemoryGb({navigator:{deviceMemory:8},performance:{memory:{jsHeapSizeLimit}}}),8);
+// A positive heap ceiling is evidence even if nearest-1/8 rounding would yield zero or cross a guard.
+for(const bucket of [undefined,8]){
+  for(const mib of [32,63,64,960,1023]){
+    const memory=()=>deviceMemoryGb({navigator:{deviceMemory:bucket},performance:{memory:{jsHeapSizeLimit:mib*2**20}}});
+    assert.ok(memory()>0&&memory()<=mib/1024);
+    const plan=createLocalModel({wllama:"https://runtime.test/",model:"https://weights.test/full.gguf"},{memory}).plan();
+    assert.equal(plan.level,"none"); assert.equal(plan.model,null);
+  }
+}
+// Do not promote a substantially smaller ceiling to the full-model threshold.
+for(const mib of [4032,4095.5]){
+  const memory=()=>deviceMemoryGb({navigator:{deviceMemory:8},performance:{memory:{jsHeapSizeLimit:mib*2**20}}});
+  assert.equal(createLocalModel({wllama:"https://runtime.test/",model:"https://weights.test/full.gguf"},{memory}).plan().level,"lean");
+}
 
 const runtime={wllama:"https://runtime.test/",model:"https://weights.test/full.gguf",lite:"https://weights.test/lite.gguf"};
 const msgs=[{role:"user",content:"q"}], show=()=>{};
