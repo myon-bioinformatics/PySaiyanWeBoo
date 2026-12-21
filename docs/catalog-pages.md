@@ -108,10 +108,10 @@ flow generation remains owned by ascii_artist.
 Unicode/escaping, link validation, deterministic output, source immutability,
 portable paths and an isolated `python -I -S` single-file CLI.
 
-The existing Chromium `tests/integration/pages_browser.py` lane also tests
+The opt-in Chromium `tests/integration/pages_browser.py` suite also tests
 both catalogs at mobile/desktop widths over HTTP project subpaths and `file://`,
 with JavaScript disabled. It checks native keyboard/repeated disclosure,
 Back/Forward, evidence navigation and lack of external requests. Its HTTP
-screenshots are preserved under the existing `build/gradio-dom` artifact path.
-Existing tests and CI settings remain unchanged apart from adding test coverage.
+screenshots are written to `build/gradio-dom` for local evidence. The former
+Local Gradio DOM CI lane has been retired; these cases can be invoked by Aoi/BTK.
 Capacity and installation/runtime speed improvements are not claimed.

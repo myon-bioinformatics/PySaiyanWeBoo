@@ -135,10 +135,6 @@ def test_browser_fixture_server_uses_verified_shared_checkout():
         ("platform-matrix.yml", "lane", "scripts/ci_checks.py platform-probe"),
         ("platform-matrix.yml", "report", "btklib.platform_probe merge"),
         ("platform-matrix.yml", "report", "btklib.platform_probe render"),
-        ("gradio-dom.yml", "gradio-dom", "tests/integration/pages_browser.py"),
-        ("gradio-dom.yml", "gradio-dom", "tests/integration/pylab_bfcache.py"),
-        ("gradio-dom.yml", "gradio-dom", "tests/integration/pylab_retention.py"),
-        ("gradio-dom.yml", "gradio-dom", "tests/integration/hosted_modules_browser.py"),
         ("successor-studios.yml", "successor", "tests/integration/flutter_browser.py"),
     ):
         if filename not in workflows:
@@ -154,25 +150,6 @@ def test_browser_fixture_server_uses_verified_shared_checkout():
         env = {**lane.get("env", {}), **run.get("env", {})}
         assert env["PYTHONPATH"] == "${{ github.workspace }}/" + checkout["with"]["path"]
         assert checkout["with"]["persist-credentials"] is False
-        if command.endswith("/pylab_retention.py"):
-            # A new main snapshot must not queue behind an unrelated 60-cycle probe.
-            assert workflows[filename]["concurrency"] == {
-                "group": "${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}",
-                "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
-            }
-            ready, = [step for step in steps if step.get("id") == "pylab_ready"]
-            assert "build.py plotly" in ready["run"] and steps.index(ready) < steps.index(run)
-            assert run["if"] == ("${{ !cancelled() && matrix.lane == 'retention' && steps.pylab_ready.outcome == 'success' && ("
-                                 + ready["if"] + ") }}")
-            strategy = lane["strategy"]
-            assert strategy["fail-fast"] is False
-            assert strategy["matrix"]["lane"] == (
-                "${{ fromJSON((" + ready["if"] + """) && '["browser","retention"]' || '["browser"]') }}""")
-            upload, = [s for s in steps if s.get("uses", "").startswith("actions/upload-artifact@")]
-            assert upload["with"]["name"] == (
-                "${{ matrix.lane == 'retention' && 'pylab-retention-evidence' || 'gradio-dom-evidence' }}")
-        elif job == "gradio-dom":
-            assert run["if"].startswith("matrix.lane == 'browser' && (")
     assert len(pins) == 1
     # Compile without importing Playwright; a missing old fixture import must not
     # pass the offline tooling lane simply because browser files are not collected.
@@ -187,6 +164,28 @@ def test_browser_fixture_server_uses_verified_shared_checkout():
             or isinstance(node, ast.FunctionDef) and node.name == "serve_directory"
             for node in ast.walk(tree)
         ), path
+
+
+def test_browser_ci_does_not_install_gradio_or_repeat_the_aoi_host():
+    """Gradio is an opt-in Aoi integration host, not a PSWB CI dependency."""
+    for path in sorted((ROOT / ".github/workflows").glob("*.yml")):
+        workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
+        assert workflow.get("name") != "Local Gradio DOM", path
+        for job in workflow.get("jobs", {}).values():
+            for step in job.get("steps", []):
+                for command in (step.get("run", ""), step.get("with", {}).get("cli", "")):
+                    assert not re.search(r"--(?:only-)?group\s+gradio\b", command), path
+    assert not (ROOT / "tests/integration/test_gradio_dom.py").exists()
+    # The browser-only commands invoked by platform matrix must not implicitly
+    # sync the local Gradio environment either.
+    tree = ast.parse((ROOT / "scripts/ci_checks.py").read_text(encoding="utf-8"))
+    for name in ("platform_tests", "platform_probe"):
+        function, = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == name]
+        commands = [node for node in ast.walk(function) if isinstance(node, ast.List)
+                    and len(node.elts) > 2 and all(isinstance(x, ast.Constant) for x in node.elts[:2])
+                    and [x.value for x in node.elts[:2]] == ["uv", "run"]]
+        assert len(commands) == 1, name
+        assert [x.value for x in commands[0].elts[:6]] == ["uv", "run", "--locked", "--only-group", "world-test", "python"]
 
 
 def test_parent_workflow_references_use_reviewed_rollout_commit():

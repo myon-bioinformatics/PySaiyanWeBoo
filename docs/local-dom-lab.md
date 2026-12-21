@@ -12,28 +12,17 @@ uv run --locked --group gradio python -m playwright install chromium
 uv run --locked --group gradio python tools/dom_lab.py fixture.html --css fixture.css
 ```
 
-The test actually launches Gradio on loopback, opens Chromium, and compares
-`innerText`, saved DOM and BrowserTestKit `page_text`. It checks saved Alpine
-(hidden copy target), Deno, FFmpeg and Pillow (terminal LF) fragments plus
-Japanese/code whitespace. Tone.js and Remotion use saved real pre DOM but select
-only its code element, excluding filename/copy controls. The static comparison
-explicitly wraps the selected code in a modeled pre to retain the observed
-parent context; evidence marks this wrapper rather than claiming it was captured.
-The media fixtures are read from the pinned BrowserTestKit checkout, not copied.
-Test browser requests outside the local Gradio origin are aborted. Evidence JSON
-is retained even on comparison failure and the browser/server are closed.
+The optional `gradio` dependency group and `tools/dom_lab.py` are kept because
+[Aoi's actual Portfolio integration](https://github.com/myon-bioinformatics/Aoi/blob/main/tests/test_portfolio_gradio.py)
+imports `build_demo` from the PSWB checkout. Aoi owns startup, failure/reload,
+real manuscript and editor verification. PSWB no longer runs a Local Gradio DOM
+workflow; ordinary browser CI uses only `world-test`.
 
-```sh
-git clone https://github.com/myon-bioinformatics/BrowserTestKit .browsertestkit-dom   # the pinned commit: see gradio-dom.yml
-uv run --group gradio pytest tests/integration/test_gradio_dom.py   # evidence: build/gradio-dom/gradio-dom.json
-```
-
-The CI lane supplies BrowserTestKit commit
-`9d3183ab9244c763be519ee18ca513205c4d3374`. The parser is not copied
-into PSWB. Gradio and Playwright are optional test dependencies, not requirements
-of `pysaiyanweboo.py`. GHI's Markdown fixture exporter can supply the input HTML; there
-is no new Markdown converter or CORS workaround here. The earlier Markdown
-round-trip code-block extra-LF finding remains distinct from text extraction.
+The retired PSWB test reproduced saved Alpine, Deno, FFmpeg, Pillow, Tone.js,
+Remotion and Japanese/code whitespace observations. The exact fixture reader
+regressions are already in [BTK's test_page_text.py](https://github.com/myon-bioinformatics/BrowserTestKit/blob/8768bd7aef9e75c246c6adba48659c499845e240/tests/python/test_page_text.py).
+Historical Gradio evidence remains in the original [CI run](https://github.com/myon-bioinformatics/PySaiyanWeBoo/actions/runs/41287053801)
+and is not a current-run guarantee. No new CI or independent parser replaces it.
 
 The separate six-case GHI HTML/Markdown probe now passes against markdown PR #95
 commit `6f69bd59693c81d8796613cc4966b17f6c070d7c`, including this PSWB wrapper

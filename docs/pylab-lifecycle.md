@@ -1,28 +1,26 @@
 # pylab の BFCache 復帰と保持量の検証
 
 [Issue #331](https://github.com/myon-bioinformatics/PySaiyanWeBoo/issues/331) の追加検証。
-既存の `Local Gradio DOM` の pages suite で、次の2本を実行する。
-本番コードの Worker、Pyodide、Python の計算、Plotly の描画を使い、結果は
-BFCache は `gradio-dom-evidence` の `pylab/`、60 周の検査は別ランナーの `pylab-retention-evidence` の `pylab/retention/` に保存する。失敗や途中経過も JSON に残す。
+2026-12-21 に所有者承認で `Local Gradio DOM` CI を廃止した。次の2本は Aoi/BTK から必要時に実行する opt-in の実験として残す。
+本番コードの Worker、Pyodide、Python の計算、Plotly の描画を使い、失敗や途中経過も JSON に残す。
+旧 CI の `gradio-dom-evidence` / `pylab-retention-evidence` は過去の観測（新規 CI 成果物ではない）。
 
 ## 再実行
 
 リポジトリの root で、既存の依存グループと lock を使う。
-既存 CI の固定 MAKIMONO と、親の `main` に追従する js_adopt から、先に `build/browser-modules/plotly.min.mjs` と build receipt を生成する。
+旧 CI が使用した固定 MAKIMONO（`217aa93c024b94bdcb446226437a781dc423868b`）と、親の `main` に追従する js_adopt から、先に `build/browser-modules/plotly.min.mjs` と build receipt を生成する。
 親の revision は実行時に確認する。
 取得・ESM化は同提供元の既存 builder に任せ、3本のブラウザ検査で同じ生成物を共有する。
 
 ```bash
-uv run --locked --group gradio python -m playwright install chromium
-uv run --locked --group gradio python tests/integration/pylab_bfcache.py
-uv run --locked --group gradio python tests/integration/pylab_retention.py
+uv run --locked --only-group world-test python -m playwright install chromium
+uv run --locked --only-group world-test python tests/integration/pylab_bfcache.py
+uv run --locked --only-group world-test python tests/integration/pylab_retention.py
 ```
 
-CI の共有 `setup-chromium` action は pages 実行時だけ `profile: full` を選び、
-通常 Chromium と既存テスト用の headless shell を用意する。
+実験用に通常 Chromium と既存テスト用の headless shell を用意する。
 BFCache は `channel="chromium"`、保持量は既存の `launch_chromium()` を使う。
-全 job の枠は20分。保持量のテストは BFCache テストが失敗しても実行し、
-最終 artifact のアップロードは成功・失敗の両方で行う。
+保持量のテストは BFCache と独立に実行し、成功・失敗にかかわらず観測ファイルを保持する。
 
 ローカルに実ファイルがある場合は、既存の `CHAT_MIRROR` 形式を使える。
 

@@ -75,9 +75,10 @@ Markdown as text, matching the portfolio Wiki extraction view.
 
 ## Browser regression
 
-The required `Local Gradio DOM` CI job runs
-`python tests/integration/pages_browser.py -v` after installing its pinned
-Playwright/Chromium dependencies. This opens Python-generated HTML over loopback
+The existing Platform matrix runs selected PSWB page contracts with pinned BTK.
+The full `tests/integration/pages_browser.py -v` suite (including these controls)
+remains available for Aoi/BTK opt-in integration, using the `world-test` group
+and a pinned BTK checkout on `PYTHONPATH`. It is no longer a required PSWB CI job. This opens Python-generated HTML over loopback
 HTTP and checks auto-mount, duplicate labels, change/full-text restoration, inert
 hostile text, clear/destroy, zero external requests and the no-JS fallback.
 Missing browser dependencies fail this explicitly invoked test instead of skipping.

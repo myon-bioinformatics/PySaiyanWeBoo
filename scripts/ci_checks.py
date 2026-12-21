@@ -314,7 +314,7 @@ def platform_tests():
             stage_render_sources(Path(directory), provider, pins=pins)
             env["RENDER_MARKET_SOURCE_ROOT"] = directory
         res = _run(
-            ["uv", "run", "--locked", "--group", "gradio", "python", "-m", "unittest",
+            ["uv", "run", "--locked", "--only-group", "world-test", "python", "-m", "unittest",
              "-v", *targets], cwd=ROOT, env=env, check=False,
         )
     sys.stdout.write(res.stdout or "")
@@ -359,7 +359,7 @@ def platform_probe():
     browser, profile = os.environ["BROWSER"], os.environ["PROFILE"]
     with serve_static(ROOT / "build/site", port=8000):
         collect = _run(
-            ["uv", "run", "--locked", "--group", "gradio", "python",
+            ["uv", "run", "--locked", "--only-group", "world-test", "python",
              "-m", "btklib.platform_probe", "collect",
              "--browser", browser, "--profile", profile, "--adapter", str(document),
              "--widths", "320", "384", "--width-step", "8", "--out", str(results),
