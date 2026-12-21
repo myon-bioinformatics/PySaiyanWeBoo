@@ -5986,6 +5986,18 @@ def test_output_surface_follows_the_theme_with_high_contrast():
         panel = re.search(r"--ui-panel:\s*(#[0-9a-f]{6})", palette).group(1)
         foreground = re.search(r"--ui-fg:\s*(#[0-9a-f]{6})", palette).group(1)
         assert pysaiyanweboo.contrast_ratio(foreground, panel) >= 7
+    # 🎨 Every other palette too (token-only candidates and auto's two schemes), and a theme file that repaints
+    # .ui-output keeps it readable against that theme's own foreground (#605: no light block left on a dark theme).
+    auto = pysaiyanweboo.auto_theme_tokens()   # auto is modern's dark palette, or github-like's when the browser prefers light
+    palettes = {**pysaiyanweboo.theme_palettes(), "modern": auto["dark"], "github-like": auto["light"]}
+    for name, palette in palettes.items():
+        assert pysaiyanweboo.contrast_ratio(palette["--ui-fg"], palette["--ui-panel"]) >= 7, name
+    for source in (name for name in pysaiyanweboo._CSS if name.startswith("themes/")):
+        theme = source.removeprefix("themes/").removesuffix(".css")
+        foreground = palettes[theme]["--ui-fg"]
+        for rule in re.findall(r"\.ui-output\{([^}]+)\}", pysaiyanweboo.css_source(source)):
+            if background := re.search(r"background:(#[0-9a-f]{6})", rule):
+                assert pysaiyanweboo.contrast_ratio(foreground, background.group(1)) >= 7, theme
 
 
 # --- Definition audit: CSS classes and custom properties may not pile up unnoticed. ---
