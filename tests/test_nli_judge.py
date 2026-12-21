@@ -4,7 +4,13 @@ from support import node_js
 def test_nli_judge_starts_lazily_reuses_worker_and_recovers():
     node_js(r"""
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {createNliJudge} from "./js/nli-judge.js";
+
+// Reject moving source revisions in the generated judge module.
+const source = readFileSync(new URL("./js/nli-judge.js", import.meta.url), "utf8");
+assert.match(source, /q8: \{model: "onnx-community\/multilingual-MiniLMv2-L6-mnli-xnli-ONNX", revision: "ca5daf3d11b6c4b3143b1f4602a2edfb64c3ad7e"/);
+assert.match(source, /fp32: \{model: "MoritzLaurer\/multilingual-MiniLMv2-L6-mnli-xnli", revision: "0a71e92a985b6e1ad1828cf67ce9c459639c1dca"/);
 
 const workers = [];
 globalThis.Worker = class extends EventTarget {

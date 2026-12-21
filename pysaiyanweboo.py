@@ -11352,7 +11352,7 @@ const WASM = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0-dev.20250409-8
 // 🗜️ One MiniLMv2-L6 judge, two precisions with the same labels. q8 (107 MB, a quarter of fp32) is the transformers.js export, which keeps
 // its config and tokenizer at the top; fp32 (428 MB) is the original ONNX export, whose config and tokenizer TalkCompress uses, under onnx/.
 const SOURCES = {
-    q8: {model: "onnx-community/multilingual-MiniLMv2-L6-mnli-xnli-ONNX", revision: "main", path: "{model}/resolve/{revision}/", subfolder: "onnx"},
+    q8: {model: "onnx-community/multilingual-MiniLMv2-L6-mnli-xnli-ONNX", revision: "ca5daf3d11b6c4b3143b1f4602a2edfb64c3ad7e", path: "{model}/resolve/{revision}/", subfolder: "onnx"},
     fp32: {model: "MoritzLaurer/multilingual-MiniLMv2-L6-mnli-xnli", revision: "0a71e92a985b6e1ad1828cf67ce9c459639c1dca",
            path: "{model}/resolve/{revision}/onnx/", subfolder: ""},
 };
