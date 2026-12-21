@@ -11207,28 +11207,63 @@ _CSS["chat.css"] = ("@layer components{.ui-chat{display:flex;flex-direction:colu
 
 _JS["local-model.js"] = r"""
 /** The shared browser answer engine. Construction and warmRuntime() never open the model weights; warm() does, when the person said yes. */
+import {startTask} from "./async-task.js";
+
 export function createLocalModel(runtime, {
  importModule = url => import(url),
  fetchWasm = url => fetch(url),
  connection = () => globalThis.navigator?.connection,
+ loadTimeoutMs = 180000,
 } = {}){
- let llm=null,busy=false,warming=null;
+ let llm=null,busy=false,warming=null,loading=null,retiring=null,releaseFailed=false;
  // Only a question, or warm(), loads the model; concurrent generation is already guarded by busy.
  const wasm=runtime.wllama+"wasm/wllama.wasm",lib=()=>importModule(runtime.wllama+"index.js"),
   load=async show=>{
-    show("⏳ 🤖 llama.cpp…",{});             // show(text, gauge): {} at work, {value, max} how far — only while it loads
-    const {Wllama}=await lib(),engine=new Wllama({default:wasm});
-    try{
-     await engine.loadModelFromUrl(runtime.model,{n_ctx:2048,progressCallback:({loaded,total})=>
-      show(`⏳ 🤖 ${total?Math.round(100*loaded/total):0}% · ${Math.round(loaded/2**20)} / ${Math.round(total/2**20)} MB`,{value:loaded,max:total})});
-    }catch(error){await engine.exit?.();throw error}
-    return llm=engine;
+    if(releaseFailed)throw new Error("モデルを終了できませんでした。ページを開き直してください");
+    if(retiring)throw new Error("モデルの終了待ちです");
+    const task=startTask(async signal=>{
+     show("⏳ 🤖 llama.cpp…",{});
+     const {Wllama}=await lib();
+     signal.throwIfAborted(); // an aborted dynamic import must not construct an engine
+     const engine=new Wllama({default:wasm});
+     let cleanup;
+     const release=()=>Promise.resolve().then(()=>engine.exit?.()).then(()=>true,()=>false);
+     const stop=()=>{
+      cleanup=release(); // do not mask the load failure or timeout
+      retiring=cleanup;
+     };
+     signal.addEventListener("abort",stop,{once:true});
+     let loadedAfterAbort=false;
+     try{
+      let initializing=false;
+      await engine.loadModelFromUrl(runtime.model,{n_ctx:2048,signal,progressCallback:({loaded,total})=>{
+       if(signal.aborted||initializing)return;
+       initializing=total>0&&loaded>=total;
+       if(initializing)show("⏳ 🤖 モデルを初期化中…",{});
+       else show(`⏳ 🤖 ${total?Math.round(100*loaded/total):0}% · ${Math.round(loaded/2**20)} / ${Math.round(total/2**20)} MB`,{value:loaded,max:total});
+      }});
+      loadedAfterAbort=signal.aborted;
+      signal.throwIfAborted();
+      return llm=engine;
+     }catch(error){
+      if(!cleanup)stop();
+      // An early exit can precede the provider's worker creation. If that
+      // load nevertheless resolves, exit the now-initialized engine as well.
+      if(loadedAfterAbort)cleanup=cleanup.then(release);
+      const barrier=retiring=cleanup;
+      // Keep the retirement guard until the underlying load and cleanup both settle.
+      barrier.then(ok=>{if(retiring===barrier){retiring=null;releaseFailed=!ok}});
+      throw error;
+     }finally{signal.removeEventListener("abort",stop)}
+    },{timeoutMs:loadTimeoutMs});
+    loading=task;
+    try{return await task.promise}finally{if(loading===task)loading=null}
   };
  // 🔧 tools {list, call}: first the model may call the advertised tools (call(name, arguments) → {result}); their results join the talk
  const QUIET={temperature:0.3,chat_template_kwargs:{enable_thinking:false}},
   roomy=()=>{const info=llm.getLoadedContextInfo?.()??{};return Math.min(info.n_ctx??0,info.n_ctx_train||info.n_ctx||0)>=2048};   // 🔧 tools need the room
  const generate=async(messages,show,limit=256,tools=null)=>{
-  if(warming){show("⏳ 🔥 …",{});await warming.catch(()=>{})}   // 🔥 a question during warm() waits for it, then reads on from it
+  if(warming){show("⏳ 🔥 …",{});await warming.catch(error=>{if(error?.name==="AbortError"||error?.name==="TimeoutError")throw error})}   // 🔥 a question during warm() waits for it, then reads on from it
   if(busy)throw new Error("生成中です");
   busy=true;
   try{
@@ -11256,6 +11291,18 @@ export function createLocalModel(runtime, {
  let fetched=false;   // the code once: a hand that keeps moving near 💬 fetches nothing more
  generate.warmRuntime=()=>{if(!fetched&&!llm&&!busy&&!frugal()){fetched=true;lib().catch(()=>{});fetchWasm(wasm).catch(()=>{})}};
  generate.frugal=frugal;
+ // Loading can be cancelled; do not interrupt an already-running conversation.
+ generate.unload=async()=>{
+  if(loading){loading.cancel();return}
+  if(busy)throw new Error("生成中です");
+  if(retiring)return retiring;
+  const engine=llm;llm=null;
+  if(engine){
+   const cleanup=retiring=Promise.resolve().then(()=>engine.exit?.());
+   try{await cleanup}catch(error){releaseFailed=true;throw error}
+   finally{if(retiring===cleanup)retiring=null}
+  }
+ };
  // 🔥 warm(messages, show, tools): what the first question would wait for, done ahead — the weights (show as for a question), then one token
  // of these messages, as the first pass of a question sends them: the llama.cpp context keeps the prompt it last read and reuses its common
  // start, so a question whose system prompt (and tools) begin the same reads only the rest. No data-saver check: the caller asked first.
