@@ -288,6 +288,28 @@ class HostedModulesBrowserTests(unittest.TestCase):
                             self.assertFalse(evaluate_layout_checkpoint(overlap)["ok"], overlap)
                             relaxed = case["overlap_allowed"] = evaluate_layout_checkpoint(overlap, allow_overlap=True)
                             self.assertTrue(relaxed["ok"] and relaxed["accepted"], relaxed)
+                            # Reuse the native overlap receipt: deleting both views
+                            # must not be accepted even when overlap is permitted.
+                            from itertools import combinations
+                            auxiliary = ("occlusions", "shifts", "unmatched")
+                            self.assertIn("duration_ms", overlap)
+                            erased = case["auxiliary_removal_without_duration"] = []
+                            for size in range(1, len(auxiliary) + 1):
+                                for removed in combinations(auxiliary, size):
+                                    omitted = (*removed, "duration_ms")
+                                    self.assertTrue(all(key in overlap for key in omitted))
+                                    altered = {k: v for k, v in overlap.items() if k not in omitted}
+                                    altered["events"] = [
+                                        {k: v for k, v in event.items() if k not in removed}
+                                        for event in overlap["events"]
+                                    ]
+                                    for policy in (False, True, [tuple(selectors)]):
+                                        with self.assertRaisesRegex(
+                                            ValueError, f"inconsistent layout checkpoint {removed[0]} evidence"
+                                        ):
+                                            evaluate_layout_checkpoint(altered, allow_overlap=policy)
+                                        erased.append({"fields": removed, "allow_overlap": policy})
+                            self.assertEqual(len(erased), 21)
                             self.assertEqual(json.dumps(overlap, sort_keys=True), snap)
                             self.assertEqual((paint.call_count, layout.call_count), (3, 2))
                             second.evaluate("e => e.setAttribute('y', '100')")
@@ -358,6 +380,7 @@ class HostedModulesBrowserTests(unittest.TestCase):
                 c.get("restored", {}).get("paint", {}).get("status") == "pass" and
                 c.get("contrast", {}).get("status") == "fail" and
                 c.get("contrast_relaxed", {}).get("status") == "pass" and
+                len(c.get("auxiliary_removal_without_duration", [])) == 21 and
                 c.get("observation_calls") == {"paint": 5, "layout": 4}
                 and (c.get("identifier_mutation", {}).get("restored") is True
                      if c["width"] == 320 and c["theme"] == "modern" else True)
