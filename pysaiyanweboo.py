@@ -11212,10 +11212,11 @@ _JS["local-model.js"] = r"""
 /** The shared browser answer engine. Construction and warmRuntime() never open the model weights; warm() does, when the person said yes. */
 import {startTask} from "./async-task.js";
 
-/** 🧠 The smaller available estimate in GiB: deviceMemory (a coarse bucket) and the JS heap limit.
+/** 🧠 The smaller available estimate in GiB: deviceMemory (a coarse bucket the browser reports) and the JS heap limit (a per-tab ceiling).
+ *  The heap limit reads to the nearest 1/8 GiB: desktop Chrome reports its 4 GiB heap as a few pages short of 4 GiB, which is 4, not lean.
  *  A browser that exposes neither (including Safari) has no estimate; device identity is not evidence of usable memory. */
 export function deviceMemoryGb({navigator: nav = globalThis.navigator ?? {}, performance: perf = globalThis.performance} = {}){
- const known=[nav.deviceMemory,perf?.memory?.jsHeapSizeLimit/2**30].filter(gb=>Number.isFinite(gb)&&gb>0);
+ const known=[nav.deviceMemory,Math.round(perf?.memory?.jsHeapSizeLimit/2**27)/8].filter(gb=>Number.isFinite(gb)&&gb>0);
  return known.length?Math.min(...known):undefined;
 }
 
