@@ -12526,7 +12526,7 @@ _CSS["pylab.css"] = ("@layer components{.ui-pylab{display:grid;grid-template-col
                      ".ui-pylab-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(144px,1fr));gap:8px}.ui-pylab-grid:empty{display:none}"
                      ".ui-pylab-grid>*{display:grid;grid-template-rows:1fr auto;gap:8px;min-width:0;overflow-wrap:anywhere}.ui-pylab [data-pylab-knobs] input{width:100%;box-sizing:border-box}"
                      ".ui-pylab [data-pylab-gauges] b,.ui-pylab [data-pylab-range-value]{font-variant-numeric:tabular-nums}"
-                     ".ui-pylab [data-pylab-range-value]{text-align:end}.ui-pylab textarea{width:100%;box-sizing:border-box;font-family:ui-monospace,monospace}"
+                     ".ui-pylab [data-pylab-range-value]{text-align:end}.ui-pylab textarea{width:100%;box-sizing:border-box;font-family:var(--ui-font-mono,monospace)}"
                      ".ui-pylab-figures{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:8px}.ui-pylab-figures>div{width:100%;min-width:0;min-height:320px}"
                      ".ui-pylab pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}}")
 _JS["pylab.js"] = r"""/* PSWB pylab: 🐍 a Python module that Pyodide runs in a worker answers the page as JSON — Plotly figures, a status, details, items, knobs
@@ -26832,7 +26832,7 @@ def _python_room() -> str | None:
     return python_room_source()
 
 
-_JS["element-appearance.js"] = r"""/** 🎨 Element appearance {color, font, size} (pswlib/element_appearance.py's twin): one set per track or layer, its own
+_JS["element-appearance.js"] = r"""/** 🎨 Element appearance {color, font, size, bold?, italic?} (pswlib/element_appearance.py's twin): one set per track or layer, its own
  fields over the parent's (🌐 the song's or the plan's) over the defaults. Only what someone sets is kept, so a TOON
  original stays as short as what was changed. */
 const UI_FONT = UI_FONT_JSON;
@@ -26852,6 +26852,7 @@ export function explicitAppearance(raw) {
   if (typeof raw.font === "string" && FONT.test(raw.font.trim())) out.font = raw.font.trim();
   const size = Number(raw.size);
   if (raw.size !== "" && raw.size != null && Number.isInteger(size) && size >= 8 && size <= 96) out.size = size;
+  for (const key of ["bold", "italic"]) if (typeof raw[key] === "boolean") out[key] = raw[key];   // 𝐁 𝐼 only when set
   return out;
 }
 
@@ -26865,8 +26866,10 @@ export function keptAppearance(raw) {
   return Object.keys(out).length ? out : undefined;
 }
 
+/** CSS / canvas font: 𝐁 bold true → 700, false → 400, unset → the caller's usual weight; 𝐼 italic true → italic. */
 export function appearanceFontCss(appearance, { weight = "600" } = {}) {
-  return `${weight} ${appearance.size}px ${appearance.font},${UI_FONT}`;
+  const face = appearance.bold === true ? "700" : appearance.bold === false ? "400" : weight;
+  return `${appearance.italic === true ? "italic " : ""}${face} ${appearance.size}px ${appearance.font},${UI_FONT}`;
 }
 
 export function applyTrackChrome(box, appearance, cssVar = "--studio-track-color") {
@@ -26885,7 +26888,7 @@ export function paintTimelineAppearances(host, rows) {
   }
 }
 
-/** 🎨 One row: pick 🌐 all (the parent) or a track, then its colour, font and size. A field changed is the only one kept;
+/** 🎨 One row: pick 🌐 all (the parent) or a track, then its colour, font, size, 𝐁 bold and 𝐼 italic. A field changed is the only one kept;
  ↺ lets that slot inherit again. readOwn / writeOwn hold a track's own record, readParent / writeParent the parent's. */
 export function bindStudioTrackAppearance({ words, host, listTracks, readOwn, writeOwn, readParent, writeParent, baseOf, onChange }) {
   const row = document.createElement("div");
@@ -26908,6 +26911,12 @@ export function bindStudioTrackAppearance({ words, host, listTracks, readOwn, wr
   size.max = "96";
   size.step = "1";
   size.setAttribute("aria-label", words.studio_appearance_size);
+  const switches = Object.fromEntries(["bold", "italic"].map(key => {
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.setAttribute("aria-label", words[`studio_appearance_${key}`]);
+    return [key, box];
+  }));
   const reset = document.createElement("button");
   reset.type = "button";
   reset.className = "ui-button";
@@ -26922,6 +26931,8 @@ export function bindStudioTrackAppearance({ words, host, listTracks, readOwn, wr
     labeled("🎨 ", color),
     labeled(words.studio_appearance_font + " ", font),
     labeled(words.studio_appearance_size + " ", size),
+    labeled("𝐁 ", switches.bold),
+    labeled("𝐼 ", switches.italic),
     reset,
   );
   host.append(row);
@@ -26949,6 +26960,7 @@ export function bindStudioTrackAppearance({ words, host, listTracks, readOwn, wr
     color.value = appearance.color;
     font.value = appearance.font;
     size.value = String(appearance.size);
+    for (const [key, box] of Object.entries(switches)) box.checked = appearance[key] === true;
   };
 
   // A field typed is kept only when it is valid; an emptied font or size inherits again.
@@ -26961,6 +26973,7 @@ export function bindStudioTrackAppearance({ words, host, listTracks, readOwn, wr
   color.oninput = () => set("color", color.value);
   font.oninput = () => set("font", font.value);
   size.oninput = () => set("size", size.value === "" ? "" : Number(size.value));
+  for (const [key, box] of Object.entries(switches)) box.onchange = () => set(key, box.checked);
   reset.onclick = () => { keep(slot.value, {}); syncFields(); };
 
   refreshOptions();

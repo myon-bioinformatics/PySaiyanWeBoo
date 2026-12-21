@@ -1,8 +1,9 @@
 """Ordered element appearance for tracks, layers, and similar split objects.
 
 Each element has ``id``, optional ``label``, and one ``appearance`` record
-(``color``, ``font``, ``size``). Omitted fields inherit: an element's own fields,
-else its parent's (🌐 the whole song or plan), else the defaults. An original
+(``color``, ``font``, ``size``, and the switches ``bold`` / ``italic``). Omitted fields inherit: an element's own
+fields, else its parent's (🌐 the whole song or plan), else the defaults. ``bold`` / ``italic`` have no default: left
+unset everywhere, the consumer's usual weight and an upright face stay. An original
 (a TOON document) keeps only what someone set (``explicit_appearance``); what
 is shown is ``resolve_appearance``. The browser twin is ``element-appearance.js``
 (``pysaiyanweboo.js_source``). Voice, timing, and other domain fields stay
@@ -51,9 +52,10 @@ def explicit_appearance(raw: Mapping[str, Any] | None) -> dict[str, Any]:
         return {}
     if not isinstance(raw, Mapping):
         raise ValueError("appearance must be a mapping")
-    unknown = set(raw) - set(DEFAULT_APPEARANCE)
+    fields = (*DEFAULT_APPEARANCE, "bold", "italic")
+    unknown = set(raw) - set(fields)
     if unknown:
-        raise ValueError(f"appearance takes {', '.join(DEFAULT_APPEARANCE)} (not {', '.join(sorted(unknown))})")
+        raise ValueError(f"appearance takes {', '.join(fields)} (not {', '.join(sorted(unknown))})")
     out: dict[str, Any] = {}
     if "color" in raw:
         if not isinstance(raw["color"], str) or not _HEX6.fullmatch(raw["color"]):
@@ -67,6 +69,11 @@ def explicit_appearance(raw: Mapping[str, Any] | None) -> dict[str, Any]:
         if type(raw["size"]) is not int or not 8 <= raw["size"] <= 96:
             raise ValueError("appearance.size must be an integer from 8 to 96")
         out["size"] = raw["size"]
+    for switch in ("bold", "italic"):   # 𝐁 𝐼 true or false, kept only when set (false undoes a parent's true)
+        if switch in raw:
+            if type(raw[switch]) is not bool:
+                raise ValueError(f"appearance.{switch} must be true or false")
+            out[switch] = raw[switch]
     return out
 
 
@@ -102,6 +109,7 @@ def normalize_appearance(raw: Mapping[str, Any] | None) -> dict[str, Any]:
         if not math.isfinite(val) or val <= 0:
             raise ValueError("appearance.size must be finite and > 0")
         out["size"] = val
+    out |= explicit_appearance({k: raw[k] for k in ("bold", "italic") if k in raw})   # 𝐁 𝐼 only when set
     return out
 
 
@@ -140,7 +148,7 @@ def normalize_elements(elements: Sequence[Mapping[str, Any]]) -> tuple[dict[str,
 def apply_appearance(element: Mapping[str, Any], patch: Mapping[str, Any]) -> dict[str, Any]:
     """Return a copy of ``element`` with appearance fields updated."""
     base = normalize_element(element)
-    merged = {**base["appearance"], **{k: v for k, v in patch.items() if k in DEFAULT_APPEARANCE}}
+    merged = {**base["appearance"], **{k: v for k, v in patch.items() if k in (*DEFAULT_APPEARANCE, "bold", "italic")}}
     base["appearance"] = normalize_appearance(merged)
     return base
 
