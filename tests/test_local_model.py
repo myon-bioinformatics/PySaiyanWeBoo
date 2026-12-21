@@ -25,7 +25,7 @@ class Mock {
 }
 const gen=createLocalModel(runtime,{
  importModule:async url=>{requests.push(url);return {Wllama:Mock};},
- fetchWasm:async url=>requests.push(url),connection:()=>line
+ fetchWasm:async url=>requests.push(url),connection:()=>line,memory:()=>8
 });
 assert.deepEqual(requests,[]);
 gen.warmRuntime(); assert.deepEqual(requests,[]);
@@ -48,7 +48,7 @@ const previous=requests.filter(x=>x===runtime.model).length;
 await gen(messages,show);
 assert.equal(requests.filter(x=>x===runtime.model).length,previous);
 // 🔥 warm(): the weights, then one token of the messages (with tools, as a question's first pass); a question meanwhile waits, then answers
-const cold=createLocalModel(runtime,{importModule:async url=>{requests.push(url);return {Wllama:Mock};},fetchWasm:async url=>requests.push(url),connection:()=>line});
+const cold=createLocalModel(runtime,{importModule:async url=>{requests.push(url);return {Wllama:Mock};},fetchWasm:async url=>requests.push(url),connection:()=>line,memory:()=>8});
 calls.length=0;const before=requests.filter(x=>x===runtime.model).length;
 const tools=[{type:"function",function:{name:"safe"}}],warming=cold.warm(messages,show,tools);
 assert.strictEqual(cold.warm(messages,show,tools),warming);            // one warm at a time
@@ -82,7 +82,7 @@ class Model {
     opts.onData?.({choices:[{delta:{content:"ok"}}]});
   }
 }
-const make=()=>createLocalModel(runtime,{importModule:async()=>({Wllama:Model}),loadTimeoutMs:30});
+const make=()=>createLocalModel(runtime,{importModule:async()=>({Wllama:Model}),loadTimeoutMs:30,memory:()=>8});
 const generate=make(), show=(...row)=>rows.push(row);
 const warming=generate.warm(msgs,show), waiting=generate(msgs,show);
 await Promise.all([assert.rejects(warming,{name:"TimeoutError"}),
@@ -108,7 +108,7 @@ let imported;
 const importing=new Promise(resolve=>{imported=resolve;});
 let constructed=0;
 const cancelled=createLocalModel(runtime,{
- importModule:()=>importing,loadTimeoutMs:1000,
+ importModule:()=>importing,loadTimeoutMs:1000,memory:()=>8,
 });
 const loading=cancelled(msgs,show), rejected=assert.rejects(loading,{name:"AbortError"});
 await Promise.resolve();  // let it wait for the runtime import
@@ -122,7 +122,7 @@ class BadModel {
   async loadModelFromUrl(){throw new Error("original load failure")}
   async exit(){throw new Error("cleanup failure")}
 }
-const bad=createLocalModel(runtime,{importModule:async()=>({Wllama:BadModel}),loadTimeoutMs:1000});
+const bad=createLocalModel(runtime,{importModule:async()=>({Wllama:BadModel}),loadTimeoutMs:1000,memory:()=>8});
 await assert.rejects(bad(msgs,show),/original load failure/);
 await assert.rejects(bad(msgs,show),/ページを開き直して/);
 """)
@@ -187,6 +187,25 @@ events=[];
 await assert.rejects(refused(msgs,show),/🧠 0\.5 GB/);
 await settle();
 assert.deepEqual(events,[["judge"]]);
+// Missing or invalid estimates never select the full model or concurrent startup.
+for(const invalid of [undefined,null,NaN,Infinity,-Infinity,-1,0,"8"]){
+  const candidate=make(invalid);events=[];
+  assert.deepEqual(candidate.plan(),{level:"none",gb:undefined,n_ctx:1024,model:runtime.lite});
+  await candidate(msgs,show);await settle();
+  assert.deepEqual(events.slice(0,3),[["load",runtime.lite,1024],["loaded"],["judge"]]);
+  await candidate.unload();
+  const reads=[];
+  const blocked=make(invalid,{runtime:{wllama:runtime.wllama,model:runtime.model},
+    importModule:async url=>reads.push(url),fetchWasm:async url=>reads.push(url),
+    connection:()=>({effectiveType:"4g"})});
+  assert.equal(blocked.plan().model,null);
+  events=[];
+  blocked.warmRuntime();
+  await assert.rejects(blocked(msgs,show),/メモリ未観測/);
+  await settle();
+  assert.deepEqual(reads,[]);
+  assert.deepEqual(events,[]);
+}
 // a judge that cannot start never breaks the answer
 const broken=make(8,{judge:{warm:async()=>{throw new Error("offline")},close(){}}});
 assert.equal((await broken(msgs,show)).output,"ok");
