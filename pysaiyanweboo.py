@@ -10828,7 +10828,9 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
     folder is ``tools/#gif``), and names the view (``view_name``) unless ``name`` does; ``title`` names it in 🏠 and the tab (else the
     document's ``<title>``); ``about`` says what it is (📟 the board shows it while it is open). A view stays an inert ``<template>``
     until it is first opened: its styles and scripts load then, its scripts in the page's order. 💤 A view not shown is hidden and inert
-    (its styles off, dialogs and popovers closed, audio and video paused); a framed one unloads its frame until it shows again. ``framed`` runs an app that owns its
+    (its styles off, dialogs and popovers closed, audio and video paused); a framed one unloads its frame until it shows again; ♻️ a joined
+    one leaves the document once its scripts have run and comes back as it was left, its scripts not run again (switching adds no
+    ``<style>``, ``<script>``, canvas, image, id or listener; one holding a nested frame stays, hidden). ``framed`` runs an app that owns its
     document (its CSP, its ids) in an ``<iframe srcdoc>``; else its ``<head>``'s own parts and its ``<body>`` join the page. Without
     ``framed``, a document that carries its own Content-Security-Policy is such an app (a joined one would lose it). Links are
     rebased from ``source`` to ``at`` (the screen's path); a framed app's links to the screen, its views (``site``: this site's
@@ -22815,7 +22817,9 @@ if(typeof document!=="undefined")bindCoordinates();
 
 _JS["views.js"] = r"""/* PSWB views: one page of many #views (views_html). 🏠 #home lists them; #name shows one, #section opens the view that holds it.
 A view is an inert <template> until first opened, then its scripts run in the page's order. A view not shown is hidden and inert, its
-styles off, its dialogs and popovers closed and its audio and video paused; a framed view goes back to its <template> (its frame unloads, and loads again when shown). The page's title is the view's, 🚪 (a door's
+styles off, its dialogs and popovers closed and its audio and video paused; a framed view goes back to its <template> (its frame unloads, and loads again when shown);
+♻️ a joined view leaves the document once its scripts have run (its styles, scripts, canvases, images and ids with it) and comes back as it was left,
+its scripts not run again, so switching back and forth adds no <style>, <script> or listener (#689). The page's title is the view's, 🚪 (a door's
 select) points at it, 📟 the board says what it is, and the chrome hears which view shows (ui-chrome-view). A framed view's frame tells
 the host when it loads (ui-view-frame {name, frame}); globalThis.uiViews {mount, show, current} lets the host move between views.
 🗂️ Plain sections switch the same way: each <section id=name data-ui-view>, the first (or #home) by default, view_tabs' [data-ui-nav]
@@ -22832,14 +22836,16 @@ export function bindViews(){
  const runs=type=>['','text/javascript','module'].includes(type);
  const play=async marks=>{for(const[mark,old]of marks){const s=document.createElement('script');for(const a of old.attributes)s.setAttribute(a.name,a.value);   // ▶️ in the page's order
    if(old.src){s.async=false;const done=new Promise(r=>{s.onload=s.onerror=r});mark.replaceWith(s);await done}
-   else if(s.type==='module'){const id='ui-view-ran-'+Math.random().toString(36).slice(2),done=new Promise(r=>{addEventListener(id,r,{once:true});addEventListener('error',r,{once:true});setTimeout(r,10000)});
+   else if(s.type==='module'){const id='ui-view-ran-'+Math.random().toString(36).slice(2),stop=new AbortController(),o={signal:stop.signal};let wait;   // 🧹 its listeners and timer go once it ran
+    const done=new Promise(r=>{addEventListener(id,r,o);addEventListener('error',r,o);wait=setTimeout(r,10000)}).then(()=>{stop.abort();clearTimeout(wait)});
     s.textContent=old.textContent+'\n;dispatchEvent(new Event('+JSON.stringify(id)+'))';mark.replaceWith(s);await done}
    else{s.textContent=old.textContent;mark.replaceWith(s)}}};
- const parked=new WeakMap();   // 🖼 a framed view's <template>, for when it leaves
- const mount=view=>{const inert=view.querySelector(':scope>template');if(!inert)return;const part=document.importNode(inert.content,true);   // 💤 loads when first opened
+ const parked=new WeakMap(),held=new WeakMap(),joined=new WeakMap();   // 🖼 a framed view's <template>, for when it leaves; ♻️ a joined view's own nodes while another shows (joined: until its scripts have run)
+ const mount=view=>{if(held.has(view)){view.replaceChildren(held.get(view));held.delete(view);return}   // ♻️ back as it was left
+  const inert=view.querySelector(':scope>template');if(!inert)return;const part=document.importNode(inert.content,true);   // 💤 loads when first opened
   if(part.querySelector(framed))parked.set(view,inert);
   const marks=[...part.querySelectorAll('script')].filter(s=>runs(s.type)).map(s=>{const mark=document.createComment('▶️');s.replaceWith(mark);return[mark,s]});
-  view.replaceChildren(part);play(marks);
+  view.replaceChildren(part);const ran=play(marks);if(!parked.has(view))joined.set(view,ran);
   for(const frame of view.querySelectorAll(framed))frame.addEventListener('load',()=>{frame.dataset.ready='1';
    document.dispatchEvent(new CustomEvent('ui-view-frame',{detail:{name:view.id,frame}}))},{once:true})};
  const tell=view=>{const run=document.querySelector('.ui-board-run');if(!run)return;   // 📟 what the open view is, then the rest of the board
@@ -22850,7 +22856,9 @@ export function bindViews(){
   if(frame&&!frame.dataset.ready)frame.addEventListener('load',()=>{if(current===view.id)say()},{once:true});else say()};   // ⚙️ ⋯ the view's own rows
  document.addEventListener('ui-chrome-ready',()=>{const view=current&&document.getElementById(current);if(view)host(view)});   // a chrome bound after the first view showed
  const rest=v=>{if(parked.has(v)){v.replaceChildren(parked.get(v));parked.delete(v);return}   // 💤 a view not shown: a frame unloads, the rest stays but does nothing
-  for(const n of v.querySelectorAll('[popover]'))try{n.hidePopover()}catch{}for(const d of v.querySelectorAll('dialog[open]'))d.close();for(const m of v.querySelectorAll('audio,video'))m.pause()};
+  for(const n of v.querySelectorAll('[popover]'))try{n.hidePopover()}catch{}for(const d of v.querySelectorAll('dialog[open]'))d.close();for(const m of v.querySelectorAll('audio,video'))m.pause();
+  joined.get(v)?.then(()=>{if(!v.hidden||held.has(v)||v.querySelector('iframe,object,embed'))return;   // ♻️ out of the document once its scripts ran (a nested frame would reload: it stays)
+   const nodes=document.createDocumentFragment();nodes.append(...v.childNodes);held.set(v,nodes)})};
  const show=(view,target,fragment)=>{mount(view);for(const v of views){const off=v!==view;if(off&&!v.hidden)rest(v);v.hidden=v.inert=off;
    for(const s of v.querySelectorAll('style,link[rel~=stylesheet]'))s.disabled=off}   // 🎨 its styles only while it shows
   if(view.dataset.title)document.title=view.dataset.title;tell(view);
@@ -22860,7 +22868,7 @@ export function bindViews(){
  const route=()=>{const fragment=location.hash;let name='';
   try{name=decodeURIComponent(fragment.slice(1).split('?',1)[0])}catch{}
   if(names.includes(name))return show(document.getElementById(name));
-  const owner=name&&views.find(v=>(v.dataset.routes||'').split(' ').includes(name)||v.querySelector(':scope>template')?.content.getElementById(name)||v.contains(document.getElementById(name)));
+  const owner=name&&views.find(v=>(v.dataset.routes||'').split(' ').includes(name)||v.querySelector(':scope>template')?.content.getElementById(name)||v.contains(document.getElementById(name))||held.get(v)?.getElementById(name));
   if(owner)return show(owner,name,fragment);if(!name||!current)show(home)};
  addEventListener('hashchange',route);addEventListener('pageshow',()=>setTimeout(mark));
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',route);else route();
