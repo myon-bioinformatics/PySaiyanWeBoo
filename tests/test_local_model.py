@@ -135,8 +135,6 @@ import {createLocalModel, deviceMemoryGb} from "./js/local-model.js";
 // 🧠 the smaller of deviceMemory and the heap limit; Safari on an iPhone or iPad reports neither and counts as 2
 assert.equal(deviceMemoryGb({navigator:{deviceMemory:8},performance:{memory:{jsHeapSizeLimit:2**30}}}),1);
 assert.equal(deviceMemoryGb({navigator:{deviceMemory:0.5},performance:{}}),0.5);
-assert.equal(deviceMemoryGb({navigator:{userAgent:"Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"}}),2);
-assert.equal(deviceMemoryGb({navigator:{platform:"MacIntel",maxTouchPoints:5}}),2);
 assert.equal(deviceMemoryGb({navigator:{userAgent:"Mozilla/5.0 (X11; Linux x86_64)"}}),undefined);
 
 const runtime={wllama:"https://runtime.test/",model:"https://weights.test/full.gguf",lite:"https://weights.test/lite.gguf"};
@@ -209,4 +207,32 @@ for(const invalid of [undefined,null,NaN,Infinity,-Infinity,-1,0,"8"]){
 // a judge that cannot start never breaks the answer
 const broken=make(8,{judge:{warm:async()=>{throw new Error("offline")},close(){}}});
 assert.equal((await broken(msgs,show)).output,"ok");
+""")
+
+def test_unmeasured_apple_device_does_not_start_full_model():
+    node_js(r"""
+import assert from "node:assert/strict";
+import {createLocalModel, deviceMemoryGb} from "./js/local-model.js";
+const full="https://weights.test/full.gguf", lite="https://weights.test/lite.gguf";
+for (const navigator of [
+  {userAgent:"Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"},
+  {userAgent:"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15)",platform:"MacIntel",maxTouchPoints:5},
+]) {
+  const requests=[];
+  const runtime={wllama:"https://runtime.test/",model:full};
+  const hooks={
+    memory:()=>deviceMemoryGb({navigator,performance:{}}),
+    connection:()=>({effectiveType:"4g"}),
+    importModule:async url=>{requests.push(url); throw Error("unexpected import")},
+    fetchWasm:async url=>requests.push(url),
+  };
+  const generate=createLocalModel(runtime,hooks);
+  assert.deepEqual(generate.plan(),{level:"none",gb:undefined,n_ctx:1024,model:null});
+  generate.warmRuntime();
+  await assert.rejects(generate.warm([]), /メモリ未観測/);
+  await assert.rejects(generate([],()=>{}), /メモリ未観測/);
+  assert.deepEqual(requests,[]);
+  assert.equal(createLocalModel({...runtime,lite},hooks).plan().model,lite);
+  assert.equal(deviceMemoryGb({navigator:{...navigator,deviceMemory:8},performance:{}}),8);
+}
 """)

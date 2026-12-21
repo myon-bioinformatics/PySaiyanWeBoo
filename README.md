@@ -1057,9 +1057,9 @@ opens, a bot bubble asks `ask` with 🔥 温める / あとで (the box takes te
 is such a run: the weights, then one token of the messages a question would send, so the first question reads only what is new (a question
 asked meanwhile waits for it).
 🧠 `createLocalModel(runtime, {nCtx, memory, leanGb, refuseGb, judge})` guards memory before it reads weights: `memory()` (default
-`deviceMemoryGb()`: the smaller of `navigator.deviceMemory` and the JS heap limit, 2 on an iPhone or iPad, which report neither) below `leanGb`
-(4) reads `runtime.lite` when the page has a lighter GGUF and half of `nCtx` (2048), so 🔧 tools stay off; below `refuseGb` (1) only `runtime.lite`,
-or no answer model at all. `plan()` says what the next load would read (`{level: "full" | "lean" | "none", gb, model, n_ctx}`). ⚖️ `judge`
+`deviceMemoryGb()`: the smaller available estimate from `navigator.deviceMemory` and the JS heap limit) below `leanGb` (4) reads `runtime.lite`
+when configured and uses half of `nCtx` (2048), so 🔧 tools stay off. Below `refuseGb` (1) or when neither estimate is available (as on Safari),
+only an explicitly configured `runtime.lite` can load; otherwise no answer model loads. `plan()` says what the next load would read (`{level: "full" | "lean" | "none", gb, model, n_ctx}`). ⚖️ `judge`
 (a `createNliJudge()`) starts with the weights (on a lean device once they are in; with none, alone) and `unload()` releases both, as leaving
 the page (`pagehide`) does.
 
