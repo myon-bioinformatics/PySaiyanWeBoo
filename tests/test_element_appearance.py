@@ -100,9 +100,14 @@ class ElementAppearanceTests(unittest.TestCase):
             (Path(room) / "pswlib").mkdir()
             for name in ("__init__.py", "html.py", "element_appearance.py"):
                 shutil.copy(root / "pswlib" / name, Path(room) / "pswlib" / name)
-            script = ("import sys; sys.modules['pysaiyanweboo'] = None\n"
-                      "from pswlib.element_appearance import normalize_element\n"
-                      "print(normalize_element({'id': 'track-1', 'appearance': {'color': '#AA0000'}})['id'])")
+            script = ("import sys; from pathlib import Path\n"
+                      "sys.path.insert(0, str(Path.cwd()))\n"
+                      "sys.modules['pysaiyanweboo'] = None\n"
+                      "import pswlib.element_appearance as appearance\n"
+                      "import pswlib.html as html\n"
+                      "for module in (appearance, html):\n"
+                      "    assert Path(module.__file__).resolve() == Path.cwd() / 'pswlib' / (module.__name__.rsplit('.', 1)[-1] + '.py')\n"
+                      "print(appearance.normalize_element({'id': 'track-1', 'appearance': {'color': '#AA0000'}})['id'])")
             done = subprocess.run([sys.executable, "-I", "-c", script], cwd=room, capture_output=True, text=True, timeout=60)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(done.stdout.strip(), "track-1")
