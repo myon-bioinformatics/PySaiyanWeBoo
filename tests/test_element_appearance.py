@@ -5,6 +5,7 @@ import json
 import random
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -89,6 +90,34 @@ class ElementAppearanceTests(unittest.TestCase):
         )
         self.assertIn('data-object-appearance-scope="slides-layer"', slides)
         self.assertNotIn("slides-layer-element", slides)
+
+    def test_imports_in_a_room_without_pysaiyanweboo(self):
+        """🐍 A Pyodide room ships pswlib/element_appearance.py beside pswlib/html.py only (the Portfolio's 🎵 and 📝 bundles),
+        so importing it must not need the 2 MB pysaiyanweboo.py; its id and colour checks stay pysaiyanweboo's own."""
+        import pswlib.element_appearance as appearance
+        root = Path(appearance.__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as room:
+            (Path(room) / "pswlib").mkdir()
+            for name in ("__init__.py", "html.py", "element_appearance.py"):
+                shutil.copy(root / "pswlib" / name, Path(room) / "pswlib" / name)
+            script = ("import sys; sys.modules['pysaiyanweboo'] = None\n"
+                      "from pswlib.element_appearance import normalize_element\n"
+                      "print(normalize_element({'id': 'track-1', 'appearance': {'color': '#AA0000'}})['id'])")
+            done = subprocess.run([sys.executable, "-I", "-c", script], cwd=room, capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.strip(), "track-1")
+        self.assertEqual(appearance._HEX6.pattern, ui._PART_HEX6.pattern)
+        for scope in ("track-1", "a", "x" * 64, "1track", "track\n", "", "x" * 65, None):
+            for check in (appearance._validate_scope, ui._validate_part_scope):
+                try:
+                    check(scope, "element.id")
+                except ValueError as error:
+                    outcome = str(error)
+                else:
+                    outcome = "ok"
+                if check is appearance._validate_scope:
+                    mine = outcome
+            self.assertEqual(mine, outcome, scope)
 
 
 if __name__ == "__main__":
