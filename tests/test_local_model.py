@@ -258,3 +258,61 @@ for (const navigator of [
   assert.equal(deviceMemoryGb({navigator:{...navigator,deviceMemory:8},performance:{}}),8);
 }
 """)
+
+
+def test_selective_release_and_context_policy():
+    node_js(r"""
+import assert from "node:assert/strict";
+import {createLocalModel} from "./js/local-model.js";
+const runtime={wllama:"https://runtime.test/",model:"https://weights.test/full.gguf",lite:"https://weights.test/lite.gguf"};
+const msgs=[{role:"user",content:"test"}],show=()=>{},events=[];
+let unblock,stopInference;
+class Model {
+ async loadModelFromUrl(url,{n_ctx}){events.push(["load",url,n_ctx]);if(unblock===true)await new Promise(r=>{unblock=r})}
+ getLoadedContextInfo(){return {n_ctx:8192,n_ctx_train:8192}}
+ async createChatCompletion(opts){
+  events.push(["chat",!!opts.tools]);
+  if(stopInference===true)await new Promise(r=>{stopInference=r});
+  opts.onData?.({choices:[{delta:{content:"ok"}}]});
+ }
+ async exit(){events.push(["exit"])}
+}
+const judge={warm:async()=>{events.push(["judge"])},close(){events.push(["close"])}};
+const tick=()=>new Promise(r=>setImmediate(r));
+const make=(gb,opts={})=>createLocalModel(runtime,{memory:()=>gb,judge,importModule:async()=>({Wllama:Model}),page:new EventTarget(),...opts});
+const full=make(8,{nCtx:2048});
+assert.deepEqual(events,[]);
+await full(msgs,show);await tick();
+assert.ok(events.some(x=>x[0]==="judge"));
+events.length=0;
+await full.unload("nli");await full(msgs,show);
+assert.deepEqual(events,[["close"],["chat",false]]); // LLM is still resident
+events.length=0;
+await full.unload("llm");
+assert.deepEqual(events,[["exit"]]); // NLI worker is not closed
+await assert.rejects(full.unload("bad"),RangeError);
+assert.deepEqual(events,[["exit"]]);
+await full.unload();assert.deepEqual(events,[["exit"],["close"]]);
+for(const nCtx of [0,1,NaN,Infinity,2.5,"2048"])assert.throws(()=>make(8,{nCtx}),RangeError);
+assert.equal(make(2,{nCtx:4097}).plan().n_ctx,2048);
+const lean=make(2,{nCtx:8192});
+events.length=0;unblock=true;
+const pending=lean(msgs,show,64,{list:[{function:{name:"safe"}}],call:async()=>({result:""})});
+await tick();assert.equal(typeof unblock,"function");
+await lean.unload("nli");unblock();await pending;await tick();
+assert.deepEqual(events,[["load",runtime.lite,4096],["close"],["chat",false]]);
+// NLI-only release is allowed during LLM inference; LLM/all still refuse.
+events.length=0;stopInference=true;
+const active=lean(msgs,show);await tick();
+await assert.rejects(lean.unload("llm"),/生成中/);
+await assert.rejects(lean.unload(),/生成中/);
+await lean.unload("nli");stopInference();await active;
+assert.deepEqual(events,[["chat",false],["close"]]);
+await lean.unload("llm");
+// Cancelling full startup with llm target does not close the judge.
+events.length=0;unblock=true;
+const loading=full(msgs,show),rejected=assert.rejects(loading,{name:"AbortError"});
+await tick();await full.unload("llm");await rejected;unblock();await tick();
+assert.ok(events.some(x=>x[0]==="judge"));assert.ok(!events.some(x=>x[0]==="close"));
+assert.equal(events.filter(x=>x[0]==="exit").length,2);
+""")

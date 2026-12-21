@@ -11283,24 +11283,26 @@ export function createLocalModel(runtime, {
  judge = null,
  page = globalThis,
 } = {}){
- let llm=null,busy=false,warming=null,loading=null,retiring=null,releaseFailed=false;
+ if(!Number.isSafeInteger(nCtx)||nCtx<2)throw new RangeError("nCtx must be an integer >= 2");
+ let llm=null,llmFit=null,busy=false,warming=null,loading=null,retiring=null,releaseFailed=false,judgeEpoch=0;
  // 🧠 The memory guard: below leanGb, the lighter weights (when the page has them) and half the context (🔧 tools then stay off), the
  // judge only once the answer model is in; below refuseGb, only the lighter weights, or no answer model at all (the judge alone).
  // An absent or invalid estimate is not evidence that the full model fits.
  // Only an explicitly supplied lite model may be attempted in that case.
  const plan=()=>{const observed=memory(),gb=Number.isFinite(observed)&&observed>0?observed:undefined;
   const level=gb===undefined||gb<refuseGb?"none":gb<leanGb?"lean":"full";
-  return {level,gb,n_ctx:level==="full"?nCtx:nCtx>>1,model:level==="full"?runtime.model:runtime.lite??(level==="lean"?runtime.model:null)}};
- const wake=()=>{Promise.resolve().then(()=>judge?.warm?.()).catch(()=>{})};   // ⚖️ a judge that fails says so on its own score()
+  return {level,gb,n_ctx:level==="full"?nCtx:Math.floor(nCtx/2),model:level==="full"?runtime.model:runtime.lite??(level==="lean"?runtime.model:null)}};
+ // A selective close during a pending load must not be undone by its deferred wake.
+ const wake=epoch=>{Promise.resolve().then(()=>{if(epoch===judgeEpoch)return judge?.warm?.()}).catch(()=>{})};
  // Only a question, or warm(), loads the model; concurrent generation is already guarded by busy.
  const wasm=runtime.wllama+"wasm/wllama.wasm",lib=()=>importModule(runtime.wllama+"index.js"),
   load=async show=>{
     if(releaseFailed)throw new Error("モデルを終了できませんでした。ページを開き直してください");
     if(retiring)throw new Error("モデルの終了待ちです");
-    const fit=plan();
+    const fit=plan(),epoch=judgeEpoch;
     if(!fit.model){if(fit.gb===undefined)throw new Error("⚠️ 🧠 メモリ未観測: 軽量モデルが指定されていません");
-     wake();throw new Error(`⚠️ 🧠 ${fit.gb} GB: この端末のメモリではモデルを読み込めません`)}
-    if(fit.level==="full")wake();   // ⚖️ the judge starts with the answer model
+     wake(epoch);throw new Error(`⚠️ 🧠 ${fit.gb} GB: この端末のメモリではモデルを読み込めません`)}
+    if(fit.level==="full")wake(epoch);   // ⚖️ the judge starts with the answer model
     const task=startTask(async signal=>{
      show("⏳ 🤖 llama.cpp…",{});
      const {Wllama}=await lib();
@@ -11324,7 +11326,7 @@ export function createLocalModel(runtime, {
       }});
       loadedAfterAbort=signal.aborted;
       signal.throwIfAborted();
-      return llm=engine;
+      llmFit=fit;return llm=engine;
      }catch(error){
       if(!cleanup)stop();
       // An early exit can precede the provider's worker creation. If that
@@ -11337,11 +11339,11 @@ export function createLocalModel(runtime, {
      }finally{signal.removeEventListener("abort",stop)}
     },{timeoutMs:loadTimeoutMs});
     loading=task;
-    try{const engine=await task.promise;if(fit.level!=="full")wake();return engine}finally{if(loading===task)loading=null}
+    try{const engine=await task.promise;if(fit.level!=="full")wake(epoch);return engine}finally{if(loading===task)loading=null}
   };
  // 🔧 tools {list, call}: first the model may call the advertised tools (call(name, arguments) → {result}); their results join the talk
  const QUIET={temperature:0.3,chat_template_kwargs:{enable_thinking:false}},
-  roomy=()=>{const info=llm.getLoadedContextInfo?.()??{};return Math.min(info.n_ctx??0,info.n_ctx_train||info.n_ctx||0)>=2048};   // 🔧 tools need the room
+  roomy=()=>{const info=llm.getLoadedContextInfo?.()??{};return llmFit?.level==="full"&&Math.min(llmFit.n_ctx,info.n_ctx??0,info.n_ctx_train||info.n_ctx||0)>=2048};   // 🔧 tools need the room
  const generate=async(messages,show,limit=256,tools=null)=>{
   if(warming){show("⏳ 🔥 …",{});await warming.catch(error=>{if(error?.name==="AbortError"||error?.name==="TimeoutError")throw error})}   // 🔥 a question during warm() waits for it, then reads on from it
   if(busy)throw new Error("生成中です");
@@ -11372,13 +11374,15 @@ export function createLocalModel(runtime, {
  generate.warmRuntime=()=>{if(!fetched&&!llm&&!busy&&!frugal()&&plan().model){fetched=true;lib().catch(()=>{});fetchWasm(wasm).catch(()=>{})}};
  generate.frugal=frugal;
  generate.plan=plan;   // 🧠 {level: full | lean | none, gb, model, n_ctx}: what the next load would read
- // Loading can be cancelled; do not interrupt an already-running conversation. The judge goes with the weights.
- generate.unload=async()=>{
-  if(loading){loading.cancel();judge?.close?.();return}
-  if(busy)throw new Error("生成中です");
-  judge?.close?.();
+ // Unload either resident model, or both by default. Active LLM inference is not interrupted.
+ generate.unload=async(target="all")=>{
+  if(!["all","llm","nli"].includes(target))throw new RangeError("unload target: all, llm, nli");
+  if(target!=="nli"&&busy&&!loading)throw new Error("生成中です");
+  if(target!=="llm"){judgeEpoch++;judge?.close?.()}
+  if(target==="nli")return;
+  if(loading){loading.cancel();return}
   if(retiring)return retiring;
-  const engine=llm;llm=null;
+  const engine=llm;llm=null;llmFit=null;
   if(engine){
    const cleanup=retiring=Promise.resolve().then(()=>engine.exit?.());
    try{await cleanup}catch(error){releaseFailed=true;throw error}
@@ -11392,7 +11396,7 @@ export function createLocalModel(runtime, {
   try{if(!llm)await load(show);await llm.createChatCompletion({messages,max_tokens:1,...QUIET,...(tools.length&&roomy()?{tools,tool_choice:"auto"}:{})})}
   finally{busy=false}})().finally(()=>{warming=null});
  // 🚪 Leaving the page (or its back-forward cache) gives the memory back; the next question loads again.
- page?.addEventListener?.("pagehide",()=>{if(!busy)generate.unload().catch(()=>{})});
+ page?.addEventListener?.("pagehide",()=>{if(loading||!busy)generate.unload().catch(()=>{})});
  return generate;
 }
 """
@@ -11402,29 +11406,30 @@ import {workerClient} from "./async-task.js";
 
 const TRANSFORMERS = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js";
 const WASM = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0-dev.20250409-89f8206ba4/dist/";
-// 🗜️ One MiniLMv2-L6 judge, two precisions with the same labels. q8 (107 MB, a quarter of fp32) is the transformers.js export, which keeps
-// its config and tokenizer at the top; fp32 (428 MB) is the original ONNX export, whose config and tokenizer TalkCompress uses, under onnx/.
-const SOURCES = {
-    q8: {model: "onnx-community/multilingual-MiniLMv2-L6-mnli-xnli-ONNX", revision: "ca5daf3d11b6c4b3143b1f4602a2edfb64c3ad7e", path: "{model}/resolve/{revision}/", subfolder: "onnx"},
-    fp32: {model: "MoritzLaurer/multilingual-MiniLMv2-L6-mnli-xnli", revision: "0a71e92a985b6e1ad1828cf67ce9c459639c1dca",
-           path: "{model}/resolve/{revision}/onnx/", subfolder: ""},
-};
+// The pinned community export has these ONNX files. Their WASM support/accuracy is
+// an experiment, not inferred from file presence. Original fp32 remains the reference.
+const COMMUNITY = {model: "onnx-community/multilingual-MiniLMv2-L6-mnli-xnli-ONNX", revision: "ca5daf3d11b6c4b3143b1f4602a2edfb64c3ad7e",
+    path: "{model}/resolve/{revision}/", subfolder: "onnx"};
+const ORIGINAL = {model: "MoritzLaurer/multilingual-MiniLMv2-L6-mnli-xnli", revision: "0a71e92a985b6e1ad1828cf67ce9c459639c1dca",
+    path: "{model}/resolve/{revision}/onnx/", subfolder: ""};
+const DTYPES = ["fp32","q8","int8","uint8","fp16","q4","bnb4","q4f16"];
 
-export function createNliJudge({dtype = "q8", timeoutMs = 180000} = {}) {
-    if (!Object.hasOwn(SOURCES, dtype)) throw new RangeError(`dtype is one of ${Object.keys(SOURCES).join(", ")}`);
+export function createNliJudge({dtype = "q8", source = dtype==="fp32"?"original":"community", timeoutMs = 180000} = {}) {
+    if (!DTYPES.includes(dtype)) throw new RangeError(`dtype is one of ${DTYPES.join(", ")}`);
+    if (source!=="community" && !(source==="original" && dtype==="fp32")) throw new RangeError("unsupported NLI source/dtype");
     let client;
     const ask = async payload => {
         if (!client || client.closed) client = workerClient(new Worker(import.meta.url, {type: "module"}), {timeoutMs});
         const current = client;
         try {
-            return await current.request([...payload, dtype]).promise;
+            return await current.request([...payload, dtype, source]).promise;
         } catch (error) {
             current.close(error);
             throw error;
         }
     };
     return {
-        dtype,
+        dtype, source,
         async score(question, hypotheses) {
             if (!Object.keys(hypotheses).length) return {};
             return ask([question, hypotheses]);
@@ -11435,9 +11440,9 @@ export function createNliJudge({dtype = "q8", timeoutMs = 180000} = {}) {
     };
 }
 
-async function loadJudge(dtype) {
+async function loadJudge(dtype, source) {
     const {AutoTokenizer, AutoModelForSequenceClassification, env} = await import(TRANSFORMERS);
-    const {model: MODEL, revision: REVISION, path, subfolder} = SOURCES[dtype];
+    const {model: MODEL, revision: REVISION, path, subfolder} = source==="original"?ORIGINAL:COMMUNITY;
     env.allowLocalModels = false;
     env.remotePathTemplate = path;
     const wasm = env.backends.onnx.wasm;
@@ -11468,9 +11473,9 @@ async function loadJudge(dtype) {
 
 if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScope) {
     let judge;
-    self.onmessage = async ({data: [id, question, hypotheses, dtype]}) => {
+    self.onmessage = async ({data: [id, question, hypotheses, dtype, source]}) => {
         try {
-            const score = await (judge ??= loadJudge(dtype));   // one worker, one precision: createNliJudge() fixes it
+            const score = await (judge ??= loadJudge(dtype, source));   // one worker, one precision: createNliJudge() fixes it
             self.postMessage([id, null, Object.keys(hypotheses).length ? await score(question, hypotheses) : {}]);
         } catch (error) {
             self.postMessage([id, String(error?.message ?? error)]);

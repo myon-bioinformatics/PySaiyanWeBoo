@@ -1060,14 +1060,20 @@ asked meanwhile waits for it).
 `deviceMemoryGb()`: the smaller available estimate from the `navigator.deviceMemory` bucket and the JS heap limit, rounded only toward a lower positive estimate, except desktop Chrome's 4 GiB ceiling within 256 KiB) below `leanGb` (4) reads `runtime.lite`
 when configured and uses half of `nCtx` (2048), so 🔧 tools stay off. Below `refuseGb` (1) or when neither estimate is available (as on Safari),
 only an explicitly configured `runtime.lite` can load; otherwise no answer model loads. `plan()` says what the next load would read (`{level: "full" | "lean" | "none", gb, model, n_ctx}`). ⚖️ `judge`
-(a `createNliJudge()`) starts with the weights (on a lean device once they are in; with none, alone) and `unload()` releases both, as leaving
-the page (`pagehide`) does.
+(a `createNliJudge()`) starts with the weights (on a lean device once they are in; if known memory refuses the LLM, the judge alone).
+With unknown memory and no lite model neither starts. `nCtx` must be an integer >= 2; tools need a full plan and at least 2048 loaded tokens.
+`unload("llm")` releases only the answer engine, `unload("nli")` closes only the judge, and `unload()` releases both.
+A selectively closed judge is not awakened by a pending LLM load. Page departure cancels a loading engine or releases idle models;
+active LLM inference is not interrupted. No added Safari package: unobserved memory remains conservative; actual Safari/WASM behaviour is unverified.
 
 ![🐍 a chat that Python answers: nothing loads until a hand comes near, then ⏳ 🐍 and ✅ 🐍; a message with the page's context; a lost worker says ⚠️ and ➤ starts it again; the header's 💬 starts it when it opens](docs/evidence/component-chat-python.gif)
 Publish `nli-judge.js` alongside `async-task.js` for opt-in local entailment scoring in chat.
 `createNliJudge().score(question, hypotheses)` accepts a map of family names to hypothesis text and returns entailment probabilities.
 The first nonempty request (or `warm()`, the weights alone) loads the multilingual MiniLMv2-L6 model in a worker. Call `close()` when the page is released.
-🗜️ `createNliJudge({dtype})`: `"q8"` (default, 107 MB, the transformers.js export) or `"fp32"` (428 MB, the original export pinned to its revision).
+🗜️ `createNliJudge({dtype, source})`: `"q8"` (default, 107 MB, fixed community export) or `"fp32"` (428 MB, pinned original export).
+`source: "community"` with fp32 gives the same repository revision as q8 for a controlled comparison.
+The pinned community revision also supplies experimental `int8`, `uint8`, `fp16`, `q4`, `bnb4`, `q4f16`; file presence does not guarantee WASM support.
+q8 and int8 are byte-identical at this revision. None of the experimental candidates is selected implicitly or silently falls back to fp32.
 
 
 🧩 `add_part(page, parts, at="top" | "bottom", scope=".root")` puts a component on a page that is already built: the HTML after `<body>` or at its end,
