@@ -171,12 +171,12 @@ def pyramid_sort_wave_html(
         f'<p class="psw-step" data-psw-step>{min(1, len(replay))} / {len(replay)}</p>'
         f'<h1 class="psw-title" data-psw-title>{first}</h1>'
         "</header>"
-        '<main class="psw-stage">'
+        '<div class="psw-stage">'
         '<canvas data-psw-canvas width="420" height="440"></canvas>'
         '<p class="psw-ops" data-psw-ops>0 operations</p>'
         f'<p class="psw-sub" data-psw-status>Shape: Pyramid · {n} bars · '
         f"{start}</p>"
-        "</main>"
+        "</div>"
         '<section class="psw-controls" aria-label="Controls">'
         f'<select data-psw-algo aria-label="Algorithm"{disabled}>{options}</select>'
         f'<button type="button" class="psw-primary" data-psw-play{disabled}>'
