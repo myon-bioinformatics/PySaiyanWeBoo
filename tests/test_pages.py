@@ -5975,12 +5975,17 @@ def test_pages_root_is_one_self_contained_page_with_the_examples_inside():
         assert f'id="{main}"' in root, main
 
 
-def test_output_surface_uses_neutral_high_contrast_palette():
+def test_output_surface_follows_the_theme_with_high_contrast():
     css = pysaiyanweboo.css_source("components.css")
-    assert ".ui-output" in css
-    assert "background:#d8dee4" in css
-    assert "color:#161b22" in css
+    assert ".ui-panel,.ui-card,.ui-output{background:var(--ui-panel);border:1px solid var(--ui-border)}" in css
+    assert "color:var(--ui-fg)" in re.search(r"(?:^|\})\.ui-output\{([^}]+)\}", css).group(1)
     assert "pre.ui-output code{background:transparent}" in css
+    tokens = pysaiyanweboo.css_source("tokens.css")
+    for palette in (tokens.split("}", 1)[0], tokens.split("@media(prefers-color-scheme:light)", 1)[1].split("}", 1)[0],
+                    pysaiyanweboo.css_source("themes/github-like.css")):
+        panel = re.search(r"--ui-panel:\s*(#[0-9a-f]{6})", palette).group(1)
+        foreground = re.search(r"--ui-fg:\s*(#[0-9a-f]{6})", palette).group(1)
+        assert pysaiyanweboo.contrast_ratio(foreground, panel) >= 7
 
 
 # --- Definition audit: CSS classes and custom properties may not pile up unnoticed. ---
