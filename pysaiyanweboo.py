@@ -11213,10 +11213,12 @@ _JS["local-model.js"] = r"""
 import {startTask} from "./async-task.js";
 
 /** 🧠 The smaller available estimate in GiB: deviceMemory (a coarse bucket the browser reports) and the JS heap limit (a per-tab ceiling).
- *  The heap limit reads to the nearest 1/8 GiB: desktop Chrome reports its 4 GiB heap as a few pages short of 4 GiB, which is 4, not lean.
+ *  Keep positive heap estimates conservative: never round them away or upward, except the known 4 GiB Chrome ceiling within 256 KiB.
  *  A browser that exposes neither (including Safari) has no estimate; device identity is not evidence of usable memory. */
 export function deviceMemoryGb({navigator: nav = globalThis.navigator ?? {}, performance: perf = globalThis.performance} = {}){
- const known=[nav.deviceMemory,Math.round(perf?.memory?.jsHeapSizeLimit/2**27)/8].filter(gb=>Number.isFinite(gb)&&gb>0);
+ const heapGb=perf?.memory?.jsHeapSizeLimit/2**30,rounded=Math.round(heapGb*8)/8;
+ const heap=heapGb>=4-2**-12&&heapGb<4?4:rounded>0&&rounded<=heapGb?rounded:heapGb;
+ const known=[nav.deviceMemory,heap].filter(gb=>Number.isFinite(gb)&&gb>0);
  return known.length?Math.min(...known):undefined;
 }
 
