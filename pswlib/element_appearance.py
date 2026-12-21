@@ -20,7 +20,18 @@ from copy import deepcopy
 from typing import Any
 
 from pswlib.html import tag, trusted_html
-from pysaiyanweboo import _PART_HEX6 as _HEX6, _validate_part_scope as _validate_scope   # 🪪 one id/scope/colour check (#602)
+
+# 🐍 This module runs in Pyodide rooms beside pswlib.html only (the Portfolio's 🎵 音楽工房 and 📝 Better than Word bundles), never
+# with the 2 MB pysaiyanweboo.py, so it keeps its own copy of pysaiyanweboo's _PART_HEX6 / _validate_part_scope (#602's one check):
+# the same patterns and messages, held equal by tests/test_element_appearance.py.
+_HEX6 = re.compile(r"^#[0-9a-fA-F]{6}$")
+_SCOPE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
+
+
+def _validate_scope(scope: str, name: str = "scope") -> str:
+    if not isinstance(scope, str) or not _SCOPE.fullmatch(scope):
+        raise ValueError(f"{name} must match {_SCOPE.pattern!r}, got {scope!r}")
+    return scope
 
 DEFAULT_APPEARANCE: dict[str, Any] = {
     "color": "#000000",
