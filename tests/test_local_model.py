@@ -126,3 +126,68 @@ const bad=createLocalModel(runtime,{importModule:async()=>({Wllama:BadModel}),lo
 await assert.rejects(bad(msgs,show),/original load failure/);
 await assert.rejects(bad(msgs,show),/ページを開き直して/);
 """)
+
+
+def test_local_model_memory_guard_context_judge_and_release():
+    node_js(r"""
+import assert from "node:assert/strict";
+import {createLocalModel, deviceMemoryGb} from "./js/local-model.js";
+// 🧠 the smaller of deviceMemory and the heap limit; Safari on an iPhone or iPad reports neither and counts as 2
+assert.equal(deviceMemoryGb({navigator:{deviceMemory:8},performance:{memory:{jsHeapSizeLimit:2**30}}}),1);
+assert.equal(deviceMemoryGb({navigator:{deviceMemory:0.5},performance:{}}),0.5);
+assert.equal(deviceMemoryGb({navigator:{userAgent:"Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"}}),2);
+assert.equal(deviceMemoryGb({navigator:{platform:"MacIntel",maxTouchPoints:5}}),2);
+assert.equal(deviceMemoryGb({navigator:{userAgent:"Mozilla/5.0 (X11; Linux x86_64)"}}),undefined);
+
+const runtime={wllama:"https://runtime.test/",model:"https://weights.test/full.gguf",lite:"https://weights.test/lite.gguf"};
+const msgs=[{role:"user",content:"q"}], show=()=>{};
+let events=[];
+class Model {
+  async loadModelFromUrl(url,{n_ctx}){events.push(["load",url,n_ctx]);await new Promise(r=>setTimeout(r,5));events.push(["loaded"])}
+  async exit(){events.push(["exit"])}
+  getLoadedContextInfo(){return {n_ctx:1024,n_ctx_train:4096}}
+  async createChatCompletion(opts){events.push(["chat",!!opts.tools]);opts.onData?.({choices:[{delta:{content:"ok"}}]})}
+}
+const judge={warm:async()=>{events.push(["judge"])},close(){events.push(["judge-close"])}};
+const page=new EventTarget();
+const make=(gb,extra={})=>createLocalModel(extra.runtime??runtime,{importModule:async()=>({Wllama:Model}),fetchWasm:async()=>{},
+  memory:()=>gb,judge,page,...extra});
+const settle=()=>new Promise(r=>setTimeout(r,20));
+
+// full: the page's weights with its n_ctx, and the judge starts with them
+const full=make(8,{nCtx:4096});
+assert.deepEqual(full.plan(),{level:"full",gb:8,n_ctx:4096,model:runtime.model});
+await full(msgs,show);await settle();
+assert.deepEqual(events.slice(0,2),[["judge"],["load",runtime.model,4096]]);
+// unload releases the weights and the judge; pagehide does the same
+events=[];await full.unload();
+assert.deepEqual(events,[["judge-close"],["exit"]]);
+await full(msgs,show);events=[];
+page.dispatchEvent(new Event("pagehide"));await settle();
+assert.deepEqual(events,[["judge-close"],["exit"]]);
+
+// lean: the lighter weights, half the context (🔧 tools stay off), the judge only once the answer model is in
+const lean=make(2);events=[];
+const tools={list:[{function:{name:"safe"}}],call:async()=>({result:""})};
+await lean(msgs,show,64,tools);await settle();
+assert.deepEqual(events.slice(0,3),[["load",runtime.lite,1024],["loaded"],["judge"]]);
+assert.ok(events.some(([kind,withTools])=>kind==="chat"&&!withTools));
+// lean without lighter weights keeps the page's model at half the context
+const plain=make(2,{runtime:{wllama:runtime.wllama,model:runtime.model}});
+assert.deepEqual(plain.plan(),{level:"lean",gb:2,n_ctx:1024,model:runtime.model});
+
+// none: only the lighter weights, or no answer model at all — the judge alone, and nothing fetched ahead
+assert.deepEqual(make(0.5).plan().model,runtime.lite);
+const fetched=[];
+const refused=createLocalModel({wllama:runtime.wllama,model:runtime.model},{importModule:async url=>{fetched.push(url);return {Wllama:Model}},
+  fetchWasm:async url=>fetched.push(url),connection:()=>({effectiveType:"4g"}),memory:()=>0.5,judge,page});
+refused.warmRuntime();
+assert.deepEqual(fetched,[]);
+events=[];
+await assert.rejects(refused(msgs,show),/🧠 0\.5 GB/);
+await settle();
+assert.deepEqual(events,[["judge"]]);
+// a judge that cannot start never breaks the answer
+const broken=make(8,{judge:{warm:async()=>{throw new Error("offline")},close(){}}});
+assert.equal((await broken(msgs,show)).output,"ok");
+""")

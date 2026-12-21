@@ -10828,7 +10828,9 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
     folder is ``tools/#gif``), and names the view (``view_name``) unless ``name`` does; ``title`` names it in 🏠 and the tab (else the
     document's ``<title>``); ``about`` says what it is (📟 the board shows it while it is open). A view stays an inert ``<template>``
     until it is first opened: its styles and scripts load then, its scripts in the page's order. 💤 A view not shown is hidden and inert
-    (its styles off, dialogs and popovers closed, audio and video paused); a framed one unloads its frame until it shows again. ``framed`` runs an app that owns its
+    (its styles off, dialogs and popovers closed, audio and video paused); a framed one unloads its frame until it shows again; ♻️ a joined
+    one leaves the document once its scripts have run and comes back as it was left, its scripts not run again (switching adds no
+    ``<style>``, ``<script>``, canvas, image, id or listener; one holding a nested frame stays, hidden). ``framed`` runs an app that owns its
     document (its CSP, its ids) in an ``<iframe srcdoc>``; else its ``<head>``'s own parts and its ``<body>`` join the page. Without
     ``framed``, a document that carries its own Content-Security-Policy is such an app (a joined one would lose it). Links are
     rebased from ``source`` to ``at`` (the screen's path); a framed app's links to the screen, its views (``site``: this site's
@@ -11210,18 +11212,42 @@ _JS["local-model.js"] = r"""
 /** The shared browser answer engine. Construction and warmRuntime() never open the model weights; warm() does, when the person said yes. */
 import {startTask} from "./async-task.js";
 
+/** 🧠 What this browser can hold, in GB: the smaller of deviceMemory (a coarse bucket) and the JS heap limit. Safari reports neither,
+ *  and an iPhone or iPad tab is killed far below the phone's RAM, so it counts as 2. undefined: nothing is known. */
+export function deviceMemoryGb({navigator: nav = globalThis.navigator ?? {}, performance: perf = globalThis.performance} = {}){
+ const known=[nav.deviceMemory,perf?.memory?.jsHeapSizeLimit/2**30].filter(gb=>Number.isFinite(gb)&&gb>0);
+ if(known.length)return Math.min(...known);
+ return /iP(hone|ad|od)/.test(nav.userAgent??"")||nav.platform==="MacIntel"&&nav.maxTouchPoints>1?2:undefined;
+}
+
+// runtime {wllama, model, lite?}: lite is a lighter GGUF for a device with little memory.
+// judge {warm(), close()} (nli-judge.js's createNliJudge()): starts when the weights do and is released with them.
 export function createLocalModel(runtime, {
  importModule = url => import(url),
  fetchWasm = url => fetch(url),
  connection = () => globalThis.navigator?.connection,
  loadTimeoutMs = 180000,
+ nCtx = 2048,
+ memory = deviceMemoryGb,
+ leanGb = 4,
+ refuseGb = 1,
+ judge = null,
+ page = globalThis,
 } = {}){
  let llm=null,busy=false,warming=null,loading=null,retiring=null,releaseFailed=false;
+ // 🧠 The memory guard: below leanGb, the lighter weights (when the page has them) and half the context (🔧 tools then stay off), the
+ // judge only once the answer model is in; below refuseGb, only the lighter weights, or no answer model at all (the judge alone).
+ const plan=()=>{const gb=memory(),level=!(gb<leanGb)?"full":gb<refuseGb?"none":"lean";
+  return {level,gb,n_ctx:level==="full"?nCtx:nCtx>>1,model:level==="full"?runtime.model:runtime.lite??(level==="lean"?runtime.model:null)}};
+ const wake=()=>{Promise.resolve().then(()=>judge?.warm?.()).catch(()=>{})};   // ⚖️ a judge that fails says so on its own score()
  // Only a question, or warm(), loads the model; concurrent generation is already guarded by busy.
  const wasm=runtime.wllama+"wasm/wllama.wasm",lib=()=>importModule(runtime.wllama+"index.js"),
   load=async show=>{
     if(releaseFailed)throw new Error("モデルを終了できませんでした。ページを開き直してください");
     if(retiring)throw new Error("モデルの終了待ちです");
+    const fit=plan();
+    if(!fit.model){wake();throw new Error(`⚠️ 🧠 ${fit.gb} GB: この端末のメモリではモデルを読み込めません`)}
+    if(fit.level==="full")wake();   // ⚖️ the judge starts with the answer model
     const task=startTask(async signal=>{
      show("⏳ 🤖 llama.cpp…",{});
      const {Wllama}=await lib();
@@ -11237,7 +11263,7 @@ export function createLocalModel(runtime, {
      let loadedAfterAbort=false;
      try{
       let initializing=false;
-      await engine.loadModelFromUrl(runtime.model,{n_ctx:2048,signal,progressCallback:({loaded,total})=>{
+      await engine.loadModelFromUrl(fit.model,{n_ctx:fit.n_ctx,signal,progressCallback:({loaded,total})=>{
        if(signal.aborted||initializing)return;
        initializing=total>0&&loaded>=total;
        if(initializing)show("⏳ 🤖 モデルを初期化中…",{});
@@ -11258,7 +11284,7 @@ export function createLocalModel(runtime, {
      }finally{signal.removeEventListener("abort",stop)}
     },{timeoutMs:loadTimeoutMs});
     loading=task;
-    try{return await task.promise}finally{if(loading===task)loading=null}
+    try{const engine=await task.promise;if(fit.level!=="full")wake();return engine}finally{if(loading===task)loading=null}
   };
  // 🔧 tools {list, call}: first the model may call the advertised tools (call(name, arguments) → {result}); their results join the talk
  const QUIET={temperature:0.3,chat_template_kwargs:{enable_thinking:false}},
@@ -11290,12 +11316,14 @@ export function createLocalModel(runtime, {
  // Warming the runtime cannot invoke loadModelFromUrl, even when the browser has cached a model.
  const frugal=()=>{const line=connection();return !!line&&(line.saveData||/(^|-)[23]g$/.test(line.effectiveType||""))};
  let fetched=false;   // the code once: a hand that keeps moving near 💬 fetches nothing more
- generate.warmRuntime=()=>{if(!fetched&&!llm&&!busy&&!frugal()){fetched=true;lib().catch(()=>{});fetchWasm(wasm).catch(()=>{})}};
+ generate.warmRuntime=()=>{if(!fetched&&!llm&&!busy&&!frugal()&&plan().model){fetched=true;lib().catch(()=>{});fetchWasm(wasm).catch(()=>{})}};
  generate.frugal=frugal;
- // Loading can be cancelled; do not interrupt an already-running conversation.
+ generate.plan=plan;   // 🧠 {level: full | lean | none, gb, model, n_ctx}: what the next load would read
+ // Loading can be cancelled; do not interrupt an already-running conversation. The judge goes with the weights.
  generate.unload=async()=>{
-  if(loading){loading.cancel();return}
+  if(loading){loading.cancel();judge?.close?.();return}
   if(busy)throw new Error("生成中です");
+  judge?.close?.();
   if(retiring)return retiring;
   const engine=llm;llm=null;
   if(engine){
@@ -11310,6 +11338,8 @@ export function createLocalModel(runtime, {
  generate.warm=(messages,show=()=>{},tools=[])=>warming??=(async()=>{if(busy)return;busy=true;
   try{if(!llm)await load(show);await llm.createChatCompletion({messages,max_tokens:1,...QUIET,...(tools.length&&roomy()?{tools,tool_choice:"auto"}:{})})}
   finally{busy=false}})().finally(()=>{warming=null});
+ // 🚪 Leaving the page (or its back-forward cache) gives the memory back; the next question loads again.
+ page?.addEventListener?.("pagehide",()=>{if(!busy)generate.unload().catch(()=>{})});
  return generate;
 }
 """
@@ -11319,40 +11349,50 @@ import {workerClient} from "./async-task.js";
 
 const TRANSFORMERS = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js";
 const WASM = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0-dev.20250409-89f8206ba4/dist/";
-const MODEL = "MoritzLaurer/multilingual-MiniLMv2-L6-mnli-xnli";
-const REVISION = "0a71e92a985b6e1ad1828cf67ce9c459639c1dca";
+// 🗜️ One MiniLMv2-L6 judge, two precisions with the same labels. q8 (107 MB, a quarter of fp32) is the transformers.js export, which keeps
+// its config and tokenizer at the top; fp32 (428 MB) is the original ONNX export, whose config and tokenizer TalkCompress uses, under onnx/.
+const SOURCES = {
+    q8: {model: "onnx-community/multilingual-MiniLMv2-L6-mnli-xnli-ONNX", revision: "main", path: "{model}/resolve/{revision}/", subfolder: "onnx"},
+    fp32: {model: "MoritzLaurer/multilingual-MiniLMv2-L6-mnli-xnli", revision: "0a71e92a985b6e1ad1828cf67ce9c459639c1dca",
+           path: "{model}/resolve/{revision}/onnx/", subfolder: ""},
+};
 
-export function createNliJudge() {
+export function createNliJudge({dtype = "q8", timeoutMs = 180000} = {}) {
+    if (!Object.hasOwn(SOURCES, dtype)) throw new RangeError(`dtype is one of ${Object.keys(SOURCES).join(", ")}`);
     let client;
+    const ask = async payload => {
+        if (!client || client.closed) client = workerClient(new Worker(import.meta.url, {type: "module"}), {timeoutMs});
+        const current = client;
+        try {
+            return await current.request([...payload, dtype]).promise;
+        } catch (error) {
+            current.close(error);
+            throw error;
+        }
+    };
     return {
+        dtype,
         async score(question, hypotheses) {
             if (!Object.keys(hypotheses).length) return {};
-            if (!client || client.closed) {
-                client = workerClient(new Worker(import.meta.url, {type: "module"}), {timeoutMs: 180000});
-            }
-            const current = client;
-            try {
-                return await current.request([question, hypotheses]).promise;
-            } catch (error) {
-                current.close(error);
-                throw error;
-            }
+            return ask([question, hypotheses]);
         },
+        // 🔥 The weights alone, so the judge can start when the answer model does (local-model.js's judge option).
+        async warm() { await ask(["", {}]); },
         close() { client?.close(); },
     };
 }
 
-async function loadJudge() {
+async function loadJudge(dtype) {
     const {AutoTokenizer, AutoModelForSequenceClassification, env} = await import(TRANSFORMERS);
+    const {model: MODEL, revision: REVISION, path, subfolder} = SOURCES[dtype];
     env.allowLocalModels = false;
-    // The ONNX export's bundled config and tokenizer are the ones used by TalkCompress.
-    env.remotePathTemplate = "{model}/resolve/{revision}/onnx/";
+    env.remotePathTemplate = path;
     const wasm = env.backends.onnx.wasm;
     wasm.numThreads = 1;
     wasm.wasmPaths = WASM;
     const [tokenizer, model] = await Promise.all([
         AutoTokenizer.from_pretrained(MODEL, {revision: REVISION}),
-        AutoModelForSequenceClassification.from_pretrained(MODEL, {revision: REVISION, subfolder: "", dtype: "fp32", device: "wasm"}),
+        AutoModelForSequenceClassification.from_pretrained(MODEL, {revision: REVISION, subfolder, dtype, device: "wasm"}),
     ]);
     const entailment = Object.entries(model.config.id2label).find(([, label]) => label.toLowerCase() === "entailment");
     if (!entailment) throw new Error("The judge has no entailment label");
@@ -11375,10 +11415,10 @@ async function loadJudge() {
 
 if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScope) {
     let judge;
-    self.onmessage = async ({data: [id, question, hypotheses]}) => {
+    self.onmessage = async ({data: [id, question, hypotheses, dtype]}) => {
         try {
-            const score = await (judge ??= loadJudge());
-            self.postMessage([id, null, await score(question, hypotheses)]);
+            const score = await (judge ??= loadJudge(dtype));   // one worker, one precision: createNliJudge() fixes it
+            self.postMessage([id, null, Object.keys(hypotheses).length ? await score(question, hypotheses) : {}]);
         } catch (error) {
             self.postMessage([id, String(error?.message ?? error)]);
         }
@@ -22777,7 +22817,9 @@ if(typeof document!=="undefined")bindCoordinates();
 
 _JS["views.js"] = r"""/* PSWB views: one page of many #views (views_html). 🏠 #home lists them; #name shows one, #section opens the view that holds it.
 A view is an inert <template> until first opened, then its scripts run in the page's order. A view not shown is hidden and inert, its
-styles off, its dialogs and popovers closed and its audio and video paused; a framed view goes back to its <template> (its frame unloads, and loads again when shown). The page's title is the view's, 🚪 (a door's
+styles off, its dialogs and popovers closed and its audio and video paused; a framed view goes back to its <template> (its frame unloads, and loads again when shown);
+♻️ a joined view leaves the document once its scripts have run (its styles, scripts, canvases, images and ids with it) and comes back as it was left,
+its scripts not run again, so switching back and forth adds no <style>, <script> or listener (#689). The page's title is the view's, 🚪 (a door's
 select) points at it, 📟 the board says what it is, and the chrome hears which view shows (ui-chrome-view). A framed view's frame tells
 the host when it loads (ui-view-frame {name, frame}); globalThis.uiViews {mount, show, current} lets the host move between views.
 🗂️ Plain sections switch the same way: each <section id=name data-ui-view>, the first (or #home) by default, view_tabs' [data-ui-nav]
@@ -22794,14 +22836,16 @@ export function bindViews(){
  const runs=type=>['','text/javascript','module'].includes(type);
  const play=async marks=>{for(const[mark,old]of marks){const s=document.createElement('script');for(const a of old.attributes)s.setAttribute(a.name,a.value);   // ▶️ in the page's order
    if(old.src){s.async=false;const done=new Promise(r=>{s.onload=s.onerror=r});mark.replaceWith(s);await done}
-   else if(s.type==='module'){const id='ui-view-ran-'+Math.random().toString(36).slice(2),done=new Promise(r=>{addEventListener(id,r,{once:true});addEventListener('error',r,{once:true});setTimeout(r,10000)});
+   else if(s.type==='module'){const id='ui-view-ran-'+Math.random().toString(36).slice(2),stop=new AbortController(),o={signal:stop.signal};let wait;   // 🧹 its listeners and timer go once it ran
+    const done=new Promise(r=>{addEventListener(id,r,o);addEventListener('error',r,o);wait=setTimeout(r,10000)}).then(()=>{stop.abort();clearTimeout(wait)});
     s.textContent=old.textContent+'\n;dispatchEvent(new Event('+JSON.stringify(id)+'))';mark.replaceWith(s);await done}
    else{s.textContent=old.textContent;mark.replaceWith(s)}}};
- const parked=new WeakMap();   // 🖼 a framed view's <template>, for when it leaves
- const mount=view=>{const inert=view.querySelector(':scope>template');if(!inert)return;const part=document.importNode(inert.content,true);   // 💤 loads when first opened
+ const parked=new WeakMap(),held=new WeakMap(),joined=new WeakMap();   // 🖼 a framed view's <template>, for when it leaves; ♻️ a joined view's own nodes while another shows (joined: until its scripts have run)
+ const mount=view=>{if(held.has(view)){view.replaceChildren(held.get(view));held.delete(view);return}   // ♻️ back as it was left
+  const inert=view.querySelector(':scope>template');if(!inert)return;const part=document.importNode(inert.content,true);   // 💤 loads when first opened
   if(part.querySelector(framed))parked.set(view,inert);
   const marks=[...part.querySelectorAll('script')].filter(s=>runs(s.type)).map(s=>{const mark=document.createComment('▶️');s.replaceWith(mark);return[mark,s]});
-  view.replaceChildren(part);play(marks);
+  view.replaceChildren(part);const ran=play(marks);if(!parked.has(view))joined.set(view,ran);
   for(const frame of view.querySelectorAll(framed))frame.addEventListener('load',()=>{frame.dataset.ready='1';
    document.dispatchEvent(new CustomEvent('ui-view-frame',{detail:{name:view.id,frame}}))},{once:true})};
  const tell=view=>{const run=document.querySelector('.ui-board-run');if(!run)return;   // 📟 what the open view is, then the rest of the board
@@ -22812,7 +22856,9 @@ export function bindViews(){
   if(frame&&!frame.dataset.ready)frame.addEventListener('load',()=>{if(current===view.id)say()},{once:true});else say()};   // ⚙️ ⋯ the view's own rows
  document.addEventListener('ui-chrome-ready',()=>{const view=current&&document.getElementById(current);if(view)host(view)});   // a chrome bound after the first view showed
  const rest=v=>{if(parked.has(v)){v.replaceChildren(parked.get(v));parked.delete(v);return}   // 💤 a view not shown: a frame unloads, the rest stays but does nothing
-  for(const n of v.querySelectorAll('[popover]'))try{n.hidePopover()}catch{}for(const d of v.querySelectorAll('dialog[open]'))d.close();for(const m of v.querySelectorAll('audio,video'))m.pause()};
+  for(const n of v.querySelectorAll('[popover]'))try{n.hidePopover()}catch{}for(const d of v.querySelectorAll('dialog[open]'))d.close();for(const m of v.querySelectorAll('audio,video'))m.pause();
+  joined.get(v)?.then(()=>{if(!v.hidden||held.has(v)||v.querySelector('iframe,object,embed'))return;   // ♻️ out of the document once its scripts ran (a nested frame would reload: it stays)
+   const nodes=document.createDocumentFragment();nodes.append(...v.childNodes);held.set(v,nodes)})};
  const show=(view,target,fragment)=>{mount(view);for(const v of views){const off=v!==view;if(off&&!v.hidden)rest(v);v.hidden=v.inert=off;
    for(const s of v.querySelectorAll('style,link[rel~=stylesheet]'))s.disabled=off}   // 🎨 its styles only while it shows
   if(view.dataset.title)document.title=view.dataset.title;tell(view);
@@ -22822,7 +22868,7 @@ export function bindViews(){
  const route=()=>{const fragment=location.hash;let name='';
   try{name=decodeURIComponent(fragment.slice(1).split('?',1)[0])}catch{}
   if(names.includes(name))return show(document.getElementById(name));
-  const owner=name&&views.find(v=>(v.dataset.routes||'').split(' ').includes(name)||v.querySelector(':scope>template')?.content.getElementById(name)||v.contains(document.getElementById(name)));
+  const owner=name&&views.find(v=>(v.dataset.routes||'').split(' ').includes(name)||v.querySelector(':scope>template')?.content.getElementById(name)||v.contains(document.getElementById(name))||held.get(v)?.getElementById(name));
   if(owner)return show(owner,name,fragment);if(!name||!current)show(home)};
  addEventListener('hashchange',route);addEventListener('pageshow',()=>setTimeout(mark));
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',route);else route();

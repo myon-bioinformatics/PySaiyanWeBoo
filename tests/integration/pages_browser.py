@@ -7119,15 +7119,84 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                     self.assertEqual(frame.locator('#out').get_attribute('href'), '/#a')
                     self.assertEqual(frame.locator('#out').get_attribute('title'), None)
                     expect(frame.locator('#test-title')).to_have_attribute('placeholder', 'Title')
-                    # 💤 a view not shown does nothing: hidden and inert, its styles off, its frame unloaded until it shows again
-                    self.assertEqual(page.evaluate("() => { const a = document.getElementById('a'); return [a.hidden, a.inert, a.querySelector('style').disabled, getComputedStyle(document.body).outlineColor === 'rgb(1, 2, 3)'] }"),
-                                     [True, True, True, False])
+                    # 💤 a view not shown does nothing: hidden and inert, its styles and nodes out of the document (♻️ #689), its frame unloaded until it shows again
+                    self.assertEqual(page.evaluate("() => { const a = document.getElementById('a'); return [a.hidden, a.inert, a.querySelector('style'), document.getElementById('a-text'), getComputedStyle(document.body).outlineColor === 'rgb(1, 2, 3)'] }"),
+                                     [True, True, None, None, False])
                     page.evaluate("location.hash = 'a'")
                     page.wait_for_function("() => !document.getElementById('a').hidden")
-                    self.assertEqual(page.evaluate("() => [document.getElementById('a').inert, getComputedStyle(document.body).outlineColor, document.querySelectorAll('#app iframe').length, document.getElementById('app').inert]"),
-                                     [False, 'rgb(1, 2, 3)', 0, True])
+                    self.assertEqual(page.evaluate("() => [document.getElementById('a').inert, getComputedStyle(document.body).outlineColor, document.querySelectorAll('#app iframe').length, document.getElementById('app').inert, document.body.dataset.order, !!document.getElementById('added-link')]"),
+                                     [False, 'rgb(1, 2, 3)', 0, True, 'src;module;', True])   # ♻️ back as it was left: its scripts did not run again
                     page.evaluate("uiViews.show(document.getElementById('app'))")
                     expect(page.frame_locator('#app iframe').locator('#go')).to_be_visible()    # 🖼 shown again: its frame loads again
+                    self.assertEqual(errors, [])
+                finally:
+                    browser.close()
+
+    def test_switching_views_back_and_forth_adds_no_style_script_canvas_image_id_or_listener(self):
+        """♻️ #689: a joined view leaves the document when another shows (its <style>, <script>, canvas, image and ids with it) and comes
+        back as it was left, its scripts not run again: three rounds over the views leave 🏠 as it started, the second and third rounds
+        count the same (live listeners too, after GC), a #section of a view that is out of the document still opens it."""
+        def doc(name):
+            img = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'/%3E"
+            return (f'<!doctype html><html><head><title>{name.upper()}</title><style>#{name}-box{{outline:3px solid rgb(1, 2, 3)}}</style></head><body><main>'
+                    f'<p id="{name}-box">{name}</p><canvas id="{name}-canvas" width="8" height="8"></canvas><img id="{name}-img" alt="{name}" src="{img}">'
+                    f'<input id="{name}-field" aria-label="{name}"></main><script>addEventListener("resize",()=>{{}});document.addEventListener("keydown",()=>{{}});'
+                    f'(globalThis.runs??={{}}).{name}=(runs.{name}||0)+1;document.getElementById("{name}-canvas").getContext("2d").fillRect(0,0,8,8)</script>'
+                    f'<script type="module">document.body.dataset.ran=(document.body.dataset.ran||"")+"{name};"</script></body></html>')
+        names = ('a', 'b', 'c')
+        page = ui.render_document(title='🧰', trusted_html='', css=ui.bundled_css())
+        page = ui.add_part(page, ui.component_parts('chrome', {}), at='top', scope='.ui-chrome')
+        page = ui.add_part(page, ui.component_parts('views', [{'source': f'{n}.html', 'document': doc(n)} for n in names], at='index.html'))
+        census = """() => { const ids = [...document.querySelectorAll('[id]')].map(n => n.id);
+            return [document.scripts.length, document.querySelectorAll('style,link[rel~=stylesheet]').length, document.querySelectorAll('canvas').length,
+                    document.images.length, ids.length - new Set(ids).size] }"""
+        settled = """name => uiViews.current === name && (name === 'home' || (document.body.dataset.ran || '').includes(name + ';'))
+            && [...document.querySelectorAll('[data-ui-view][hidden]')].every(v => !v.querySelector('canvas'))"""
+        directory = tempfile.mkdtemp()
+        (Path(directory) / 'index.html').write_text(page, encoding='utf-8')
+        with serve_static(directory) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    page = browser.new_page()
+                    cdp = page.context.new_cdp_session(page)
+                    errors = []
+                    page.on('pageerror', lambda error: errors.append(str(error)))
+
+                    def visit(name):
+                        page.evaluate('name => { location.hash = name }', name)
+                        page.wait_for_function(f'({settled})({json.dumps(name)})')
+                        cdp.send('HeapProfiler.collectGarbage')
+                        page.wait_for_timeout(50)
+                        cdp.send('HeapProfiler.collectGarbage')
+                        return page.evaluate(census), cdp.send('Memory.getDOMCounters')['jsEventListeners']
+
+                    page.goto(origin + '/index.html')
+                    page.wait_for_function('() => globalThis.uiViews && uiViews.current === "home"')
+                    start = page.evaluate(census)
+                    rounds = []
+                    for turn in range(3):
+                        rounds.append({name: visit(name) for name in (*names, 'home')})
+                        if turn == 0:
+                            page.evaluate("location.hash = 'a'")
+                            page.wait_for_function(f'({settled})("a")')
+                            page.fill('#a-field', 'kept')
+                            page.evaluate("location.hash = 'b'")
+                            page.wait_for_function(f'({settled})("b")')
+                            self.assertEqual(page.evaluate("() => [document.getElementById('a-canvas'), document.getElementById('a-img'), document.getElementById('a-field')]"),
+                                             [None, None, None])                               # 🧹 the view that left took its canvas, image and fields along
+                            page.evaluate("location.hash = 'a-box'")                           # a #section of a view out of the document opens it
+                            page.wait_for_function(f'({settled})("a")')
+                    for turn in rounds:
+                        self.assertEqual(turn['home'][0], start)                               # 🏠 as it started: nothing a view brought stays
+                        for name in names:
+                            self.assertEqual(turn[name][0][4], 0, name)                        # 🆔 no id twice
+                    self.assertEqual({n: c for n, (c, _) in rounds[0].items()}, {n: c for n, (c, _) in rounds[1].items()})   # no <style>/<script> piles up, from the first round
+                    self.assertEqual(rounds[1], rounds[2])                                     # 🔁 the same counts again, live listeners included
+                    page.evaluate("location.hash = 'a'")
+                    page.wait_for_function(f'({settled})("a")')
+                    self.assertEqual(page.evaluate("() => [runs, document.body.dataset.ran, document.getElementById('a-field').value, document.getElementById('a-canvas').getContext('2d').getImageData(4, 4, 1, 1).data[3], getComputedStyle(document.getElementById('a-box')).outlineColor]"),
+                                     [{'a': 1, 'b': 1, 'c': 1}, 'a;b;c;', 'kept', 255, 'rgb(1, 2, 3)'])   # ♻️ reused: scripts ran once, its field, drawing and style kept
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()

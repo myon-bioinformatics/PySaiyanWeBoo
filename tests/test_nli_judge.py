@@ -14,9 +14,10 @@ globalThis.Worker = class extends EventTarget {
         assert.equal(options.type, "module");
         workers.push(this);
     }
-    postMessage([id, question, hypotheses]) {
-        const response = question === "fail" ? [id, "offline"] : [id, null, {none: 0.7}];
-        assert.deepEqual(hypotheses, {none: "No tool required"});
+    postMessage([id, question, hypotheses, dtype]) {
+        this.dtypes = [...this.dtypes ?? [], dtype];
+        const response = question === "fail" ? [id, "offline"] : [id, null, Object.keys(hypotheses).length ? {none: 0.7} : {}];
+        if (question) assert.deepEqual(hypotheses, {none: "No tool required"});
         this.dispatchEvent(new MessageEvent("message", {data: response}));
     }
     terminate() { this.terminated = true; }
@@ -33,4 +34,15 @@ assert.deepEqual(await judge.score("hello", hypotheses), {none: 0.7});
 assert.equal(workers.length, 2);
 judge.close();
 assert.equal(workers[1].terminated, true);
+// 🗜️ q8 by default (the dtype goes with every request); fp32 on request; warm() reads the weights without a question
+assert.equal(judge.dtype, "q8");
+assert.ok(workers[0].dtypes.every(dtype => dtype === "q8"));
+const exact = createNliJudge({dtype: "fp32"});
+await exact.warm();
+assert.equal(workers.length, 3);
+assert.deepEqual(workers[2].dtypes, ["fp32"]);
+assert.deepEqual(await exact.score("hello", hypotheses), {none: 0.7});
+assert.equal(workers.length, 3);
+exact.close();
+assert.throws(() => createNliJudge({dtype: "fp16"}), RangeError);
 """)
