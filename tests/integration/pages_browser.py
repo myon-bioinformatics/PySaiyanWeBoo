@@ -10722,11 +10722,22 @@ class PatternBridgeBrowserTests(unittest.TestCase):
         outcome, engine, status, result = self.send(page, 'search', '{"operation": ')
         self.assertEqual((outcome, status), ('invalid', 'Not JSON.'))
         self.assertEqual(len(self.posts), before)
-        big = json.dumps({'operation': 'stem', 'text': 'a' * 70000})
-        outcome, engine, status, result = self.send(page, 'search', big)
-        self.assertEqual((outcome, status), ('error', 'The bridge answered 413: request is larger than 65536 bytes.'))
-        outcome, engine, status, result = self.send(page, 'search', json.dumps({'operation': 'stem', 'text': 'walking ' * 5000}))
-        self.assertEqual(outcome, 'ok', 'a request of 40 KB is run')
+        limit = self.pysaiyanweboo.PATTERN_BRIDGE_MAX_BODY
+        self.assertEqual(page.get_attribute('#patterns', 'data-patterns-max-body'), str(limit))
+        # Reject based on encoded bytes, before opening a connection. A server
+        # closing without consuming an oversized body can reset the response on
+        # Firefox/WebKit. The independent HTTP tests still require status 413.
+        for text in ('a' * 70000, 'あ' * 22000):
+            big = json.dumps({'operation': 'stem', 'text': text}, ensure_ascii=False)
+            self.assertGreater(len(big.encode('utf-8')), limit)
+            outcome, engine, status, result = self.send(page, 'search', big)
+            self.assertEqual((outcome, engine, status, result),
+                             ('error', 'bridge', f'Request is larger than {limit} bytes; not sent to the bridge.', ''))
+            self.assertEqual(len(self.posts), before)
+        request = json.dumps({'operation': 'stem', 'text': 'walking ' * 5000})
+        outcome, engine, status, result = self.send(page, 'search', request + ' ' * (limit - len(request.encode('utf-8'))))
+        self.assertEqual(outcome, 'ok', 'an exactly 64 KiB request is sent and run')
+        self.assertEqual(len(self.posts), before + 1)
 
     def test_without_the_bridge_the_page_says_how_to_start_it(self):
         page = self.page()
