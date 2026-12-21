@@ -24569,6 +24569,8 @@ _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gr
       size = Number($("size").value),
       palette = $("palette").value;
     const rows = catalog.grids[`${mask}/${effect}/${size}`];
+    // 📐 The catalog has only what PIXEL_GRID_MASK_BOUNDS lets each shape be drawn at (a cloud needs 16 or more)
+    if (!rows) return status(`⚠️ この形は ${size} × ${size} では描けません。大きさを上げてください。`);
     update({
       schema: "ironmate-pixel-grid/1",
       mask,
