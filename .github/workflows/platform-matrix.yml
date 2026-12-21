@@ -109,18 +109,18 @@ jobs:
         if: matrix.browser == 'chromium'
         uses: myon-bioinformatics/myon-bioinformatics/.github/actions/setup-chromium@main
         with:
-          cli: uv run --locked --group gradio python -m playwright
+          cli: uv run --locked --only-group world-test python -m playwright
           install-deps: "false"
           cache: "true"
       - name: Install system libraries through BrowserTestKit's existing apt archive helper
         id: newdebs
         if: matrix.browser != 'chromium'
         timeout-minutes: 20
-        run: uv run --locked --group gradio python .browsertestkit/scripts/ci_checks.py install-playwright-deps --runner python --archives "$HOME/debs" --browsers "${{ matrix.browser }}"
+        run: uv run --locked --only-group world-test python .browsertestkit/scripts/ci_checks.py install-playwright-deps --runner python --archives "$HOME/debs" --browsers "${{ matrix.browser }}"
       - name: Install Firefox or WebKit
         if: matrix.browser != 'chromium'
         timeout-minutes: 20
-        run: uv run --locked --group gradio python -m playwright install --only-shell "${{ matrix.browser }}"
+        run: uv run --locked --only-group world-test python -m playwright install --only-shell "${{ matrix.browser }}"
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: steps.newdebs.outputs.changed == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:

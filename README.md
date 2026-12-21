@@ -449,7 +449,7 @@ The first phase intentionally treats screenshots as observable test evidence rat
 | `layout_presets_browser.py` · `route_table_browser.py` · `source_browser.py` | 5 · 1 · 1 | |
 | `plotly_browser.py` | 3 | Plotly.js from npm `plotly.js-dist-min` (CDN unreachable here) |
 | `successor_browser.py` | 3 | audio built; PulseAudio null sink |
-| `tests/integration/test_gradio_dom.py` | 1 | BrowserTestKit main instead of the pinned commit |
+| Historical `tests/integration/test_gradio_dom.py` | 1 | BrowserTestKit main instead of the pinned commit; retired in favor of Aoi/BTK |
 | BrowserTestKit `platform_probe` × 17 adapters | 34 | Chromium desktop + Pixel |
 | 🎞️ evidence GIF shots | 25 | |
 

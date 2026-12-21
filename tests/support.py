@@ -1,7 +1,7 @@
 """Helpers the test modules share (a test module imports them as ``from support import ...``; pytest puts this directory on the path)."""
 from __future__ import annotations
 
-# 🌱 The environment variables the tests read (everything else is a fixed path: build/… for evidence, .browsertestkit-dom for BTK).
+# 🌱 The environment variables the tests read (everything else is a fixed path: build/… for evidence, .browsertestkit for the CI BTK checkout).
 #    ⚙️ = a workflow sets it, so rename both together. Every variable here uses PSWB_.
 #    ⚙️ PSWB_BROWSER   platform-matrix.yml, successor-studios.yml (the engine of the matrix row) → integration/pages_browser.py, integration/flutter_browser.py
 #    ⚙️ GITHUB_ACTIONS  GitHub itself (CI must have the JUnit importer; locally the test skips)   → test_tooling.py

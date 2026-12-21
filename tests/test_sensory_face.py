@@ -82,7 +82,7 @@ class SensoryFaceTests(unittest.TestCase):
 
 
 @unittest.skipUnless(os.environ.get("PSWB_SENSORY_BROWSER") == "1",
-                     "real providers and Chromium are staged by Local Gradio DOM")
+                     "opt-in integration: stage real providers and Chromium first")
 class SensoryFaceBrowserTests(unittest.TestCase):
     def test_canonical_providers_and_browser_matrix(self):
         import pysaiyanweboo as ui

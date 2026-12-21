@@ -1,7 +1,7 @@
 """Real BFCache probes for PSWB pylab, using Chromium's CDP lifecycle directly.
 
 Run with the same Python environment as tests/integration/pages_browser.py:
-    uv run --locked --group gradio python tests/integration/pylab_bfcache.py
+    uv run --locked --only-group world-test python tests/integration/pylab_bfcache.py
 
 The default browser is Playwright's full Chromium (channel="chromium"). A shell
 can be supplied with --chrome for diagnostics, but a missed BFCache is a failure,
