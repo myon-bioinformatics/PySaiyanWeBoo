@@ -17946,7 +17946,7 @@ def patterns_html(bridge: str | None = None) -> str:
     families = "".join(f'<option value="{name}">{name}</option>' for name in sorted(PATTERN_RUNNERS))
     run_families = "".join(f'<option value="{name}"{" selected" if name == "query" else ""}>{name}</option>' for name in sorted(PATTERN_RUNNERS))
     auth_link = '<p><a href="/auth.html">Local authentication mock (loopback server)</a></p>' if bridge else ''
-    return ('<section class="ui-panel ui-tool ui-patterns" id="patterns" data-ui-patterns' + (f' data-patterns-bridge="{bridge}"' if bridge else "") + '><h2>792 patterns</h2>'
+    return ('<section class="ui-panel ui-tool ui-patterns" id="patterns" data-ui-patterns' + (f' data-patterns-bridge="{bridge}" data-patterns-max-body="{PATTERN_BRIDGE_MAX_BODY}"' if bridge else "") + '><h2>792 patterns</h2>'
             '<p class="ui-muted">flutter_navigation_basic\'s catalogue, and the references behind its data-processing patterns.</p>'
             '<label for="patterns-query">Search (id, title or theme)</label>'
             '<input class="ui-input" id="patterns-query" data-patterns-query type="search" autocomplete="off" placeholder="filter, D003, ページング">'
@@ -23999,7 +23999,11 @@ export function bindPatterns(root=document){return[...root.querySelectorAll("[da
   try{request=JSON.parse(req.value)}catch{status.textContent="Not JSON.";out.textContent="";box.dataset.run="invalid";return}
   const example=PATTERN_EXAMPLES[family],pythonOnly=!PATTERN_TWINS.includes(family)||(family==="score"&&request!==null&&typeof request==="object"&&request.operation==="tfidf");
   if(pythonOnly&&bridge){
-   box.dataset.engine="bridge";const ticket=++runs;out.textContent="";status.textContent="Asking Python…";box.dataset.run="running";
+   box.dataset.engine="bridge";const ticket=++runs;out.textContent="";
+   const maxBody=Number(box.dataset.patternsMaxBody);
+   if(maxBody>0&&new TextEncoder().encode(req.value).length>maxBody){
+    status.textContent="Request is larger than "+maxBody+" bytes; not sent to the bridge.";box.dataset.run="error";return}
+   status.textContent="Asking Python…";box.dataset.run="running";
    fetch(bridge+encodeURIComponent(family),{method:"POST",headers:{"Content-Type":"application/json"},body:req.value,cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer"})
     .then(r=>r.text().then(text=>{let data=null,json=false;try{data=JSON.parse(text);json=true}catch{}return{code:r.status,data,json}}))
     .then(({code,data,json})=>{if(ticket!==runs)return;
