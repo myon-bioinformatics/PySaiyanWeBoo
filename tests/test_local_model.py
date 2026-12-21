@@ -59,3 +59,70 @@ assert.equal((await asked).output,"answer");
 assert.equal(requests.filter(x=>x===runtime.model).length-before,1);   // the question used the weights warm() read
 assert.ok(status.some(([text])=>text==="⏳ 🔥 …"));
 """)
+
+
+def test_local_model_initialization_deadline_and_explicit_unload():
+    node_js(r"""
+import assert from "node:assert/strict";
+import {createLocalModel} from "./js/local-model.js";
+const runtime={wllama:"https://runtime.test/",model:"https://weights.test/demo.gguf"};
+const msgs=[{role:"user",content:"test"}], rows=[];
+let unblock, progress, signal, inference=0, exits=0, starts=0;
+class Model {
+  async loadModelFromUrl(url, opts){
+    starts++;
+    if(starts!==1)return;
+    ({progressCallback:progress,signal}=opts);
+    progress({loaded:10,total:10});
+    await new Promise(done=>{unblock=done;});
+  }
+  async exit(){exits++;}
+  async createChatCompletion(opts){
+    inference++;
+    opts.onData?.({choices:[{delta:{content:"ok"}}]});
+  }
+}
+const make=()=>createLocalModel(runtime,{importModule:async()=>({Wllama:Model}),loadTimeoutMs:30});
+const generate=make(), show=(...row)=>rows.push(row);
+const warming=generate.warm(msgs,show), waiting=generate(msgs,show);
+await Promise.all([assert.rejects(warming,{name:"TimeoutError"}),
+                   assert.rejects(waiting,{name:"TimeoutError"})]);
+assert.ok(signal.aborted);
+assert.ok(rows.some(([label,gauge])=>label.includes("初期化中")&&!Object.hasOwn(gauge,"value")));
+assert.equal(inference,0);
+assert.equal(exits,1);
+await assert.rejects(generate(msgs,show),/終了待ち/);
+const before=rows.length;
+progress({loaded:1,total:10});
+unblock();
+await new Promise(resolve=>setImmediate(resolve));
+assert.equal(rows.length,before);
+assert.deepEqual([inference,exits],[0,2]);
+assert.equal((await generate(msgs,show)).output,"ok");
+await generate.unload();
+assert.deepEqual([starts,inference,exits],[2,1,3]);
+assert.equal((await generate(msgs,show)).output,"ok");
+assert.equal(starts,3);
+
+let imported;
+const importing=new Promise(resolve=>{imported=resolve;});
+let constructed=0;
+const cancelled=createLocalModel(runtime,{
+ importModule:()=>importing,loadTimeoutMs:1000,
+});
+const loading=cancelled(msgs,show), rejected=assert.rejects(loading,{name:"AbortError"});
+await Promise.resolve();  // let it wait for the runtime import
+await cancelled.unload();
+await rejected;
+imported({Wllama:class {constructor(){constructed++}}});
+await new Promise(resolve=>setImmediate(resolve));
+assert.equal(constructed,0);
+
+class BadModel {
+  async loadModelFromUrl(){throw new Error("original load failure")}
+  async exit(){throw new Error("cleanup failure")}
+}
+const bad=createLocalModel(runtime,{importModule:async()=>({Wllama:BadModel}),loadTimeoutMs:1000});
+await assert.rejects(bad(msgs,show),/original load failure/);
+await assert.rejects(bad(msgs,show),/ページを開き直して/);
+""")
