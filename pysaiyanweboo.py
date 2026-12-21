@@ -1682,10 +1682,14 @@ def render_document(
     trusted_html: str | None = None,
     favicon: str | None = None,
     touch_icon: str | None = None,
+    description: str | None = None,
+    url: str | None = None,
 ) -> str:
     """Wrap escaped text or trusted HTML with CSS; scripts are opt-in links only.
 
     ``favicon`` and ``touch_icon`` are optional PNG links (a local path or an HTTPS URL) for the tab and the home screen.
+    🏷 ``description`` (what the page says of itself) is its ``<meta name="description">`` and, with the title, its Open Graph card
+    (``og:title``, ``og:description``, ``og:type``); ``url``, the page's own HTTPS address, is its ``<link rel="canonical">`` and ``og:url``.
 
     CSS is caller-authored. Reject an HTML raw-text terminator rather than allow
     it to escape the style element. Stylesheets allow local or HTTPS paths;
@@ -1709,6 +1713,16 @@ def render_document(
                 raise ValueError("an icon is a path or an HTTPS URL")
             _require_local_or_https(href, label="icon", allow_query=False)
             links.append(tag.format(escape(href, quote=True)))
+    if url is not None:
+        if not isinstance(url, str) or not url.startswith("https://") or any(c in url for c in "\"<> "):
+            raise ValueError("url is the page's own HTTPS address")
+        links.append(f'<link rel="canonical" href="{escape(url, quote=True)}"><meta property="og:url" content="{escape(url, quote=True)}">')
+    if description is not None:
+        if not isinstance(description, str) or not description.strip():
+            raise ValueError("description is the page's words about itself")
+        said = escape(" ".join(description.split()), quote=True)
+        links.insert(0, f'<meta name="description" content="{said}"><meta property="og:type" content="website">'
+                        f'<meta property="og:title" content="{escape(title, quote=True)}"><meta property="og:description" content="{said}">')
     style = f"<style>{css}</style>" if css else ""
     body = text_panel(text, heading=title) if trusted_html is None else trusted_html
     script_tags = []
@@ -3446,7 +3460,7 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
                 if type(block[key]) is not int or not 1 <= block[key] <= 8192:
                     raise ValueError(f"image {key} is 1..8192")
                 size += f' {key}="{block[key]}"'
-        return f'<img src="{escape(src, quote=True)}" alt="{escape(alt, quote=True)}"{size}>'
+        return f'<img src="{escape(src, quote=True)}" alt="{escape(alt, quote=True)}"{size} loading="lazy" decoding="async">'
     if kind == "kv":
         rows = block.get("rows")
         if not isinstance(rows, list) or not rows or len(rows) > 500 or any(not isinstance(r, list) or len(r) != 2 for r in rows):
@@ -3997,8 +4011,9 @@ def add_part(page: str, part: dict[str, str], *, at: str = "bottom", scope: str 
     return page
 
 
-def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = None) -> str:
-    """Render one page from a ``pswb-page/1`` spec. The consumer supplies the data.
+def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = None, url: str | None = None) -> str:
+    """Render one page from a ``pswb-page/1`` spec. The consumer supplies the data. Its ``description`` is also the head's
+    ``<meta name="description">`` and Open Graph card; ``url`` (the page's own HTTPS address) its canonical link (``render_document``).
 
     Runbooks embed their scripts by default. With ``module_base`` (relative to the final document or site-root relative),
     the host serves the matching ``js/ui.js`` and ``js/records.js`` and the runbook imports them.
@@ -4071,7 +4086,8 @@ def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = N
         body.insert(-1, module_script(_component_source(part, module_base) + "\n" + part["mount"] + "\n"))
     page = render_document(trusted_html="".join(body), title=title, theme=theme, css=css,
                            favicon=_spec_href(spec["favicon"]) if "favicon" in spec else None,
-                           touch_icon=None if home or "icon" not in spec else _spec_href(spec["icon"]))
+                           touch_icon=None if home or "icon" not in spec else _spec_href(spec["icon"]),
+                           description=_spec_text(spec["description"], "description", limit=2000) if spec.get("description") else None, url=url)
     if home is None:
         return page
     head = (f'<link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">'
@@ -4380,6 +4396,7 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
         if _guide_rank(tabs[0]) == 0:                                   # 🧩 opens with 📥 取得 · ▶️ 実行, the repository's own after
             tabs[0]["blocks"].sort(key=_guide_rank)
     site.mkdir(parents=True, exist_ok=True)
+    _size_images(spec["blocks"], site)                                  # 📐 each local GIF/PNG keeps its box while it loads (#687)
     files = {}
     icon = spec.get("icon")
     if isinstance(icon, str) and not (site / _spec_href(icon)).is_file():   # 📲 a laptop without the brand's icon builds the rest
@@ -4413,6 +4430,28 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
             guide_overlay(model, site / "index.html", site_root=overlay_root, output_dir=overlay, title=spec["title"])
             written += sorted(Path(overlay).glob("overlay-*.png")) + [Path(overlay) / "overlay.md"]
     return written
+
+
+def _size_images(blocks: Any, site: Path) -> None:
+    """📐 Each ``image`` block of a spec (in tabs, cards, sections and details too) whose GIF or PNG is a file under ``site`` and that
+    says neither ``width`` nor ``height`` gets both from the file's header, so the page keeps its place while the image loads."""
+    for block in blocks if isinstance(blocks, list) else []:
+        if not isinstance(block, dict):
+            continue
+        for inner in [block.get("blocks"), *(tab.get("blocks") for tab in block.get("tabs", []) if isinstance(tab, dict))]:
+            _size_images(inner, site)
+        src = block.get("src")
+        if block.get("type") != "image" or "width" in block or "height" in block or not isinstance(src, str) or "://" in src:
+            continue
+        try:
+            with open(site / src.partition("#")[0].partition("?")[0], "rb") as file:
+                head = file.read(24)
+        except OSError:
+            continue
+        box = (struct.unpack("<HH", head[6:10]) if head[:6] in (b"GIF87a", b"GIF89a") and len(head) >= 10 else
+               struct.unpack(">II", head[16:24]) if head[:8] == b"\x89PNG\r\n\x1a\n" and head[12:16] == b"IHDR" and len(head) == 24 else None)
+        if box and all(1 <= n <= 8192 for n in box):
+            block["width"], block["height"] = box
 
 
 def repository_oss(root: Any = ".", repository: str | None = None) -> list[dict[str, str]]:
@@ -7184,7 +7223,7 @@ def seed_roll_html(css: str = "") -> str:
     return f'<button{klass} type="button" data-ui-seed-roll aria-label="Random seed" title="Random seed">🎲</button>'
 
 
-def labels_switch_html(*, face: str = "💻", word: str = "📱 To iconic", label: str = "💻 To textual ⇄ 📱 To iconic", id: str = "") -> str:
+def labels_switch_html(*, face: str = "💻", word: str = "📱 To iconic", label: str = "💻 To textual ↔️ 📱 To iconic", id: str = "") -> str:
     """💻 ⇄ 📱 one button ``bindLabels()`` binds: it flips ``<body data-ui-labels>`` between ``emoji`` (the default, the face
     shown) and ``words`` (every ``data-ui-word`` element shows its short word, as on a PC). ``word`` is what the button itself
     says while words show, so it reads as the way back. A header row with ``key: "labels"`` does the same; see ``chrome_html``.
@@ -8632,7 +8671,7 @@ def toolbar_validate(groups: Any) -> list[tuple[str, list[dict[str, Any]]]]:
 def toolbar_html(groups: Any, *, label: str = "道具", id: str | None = None, candidates_id: str | None = None,
                  inside: dict[str, str] | None = None, after: dict[str, str] | None = None, row_class: str = "") -> str:
     """🧰 A studio toolbar: one row per group (``data-ui-group``, a light line between groups), emoji faces with their short words
-    (💻 To textual ⇄ 📱 To iconic, ``bindLabels``), and one hidden candidate row (``candidates_id``) that ``bindToolbar(root, run)``
+    (💻 To textual ↔️ 📱 To iconic, ``bindLabels``), and one hidden candidate row (``candidates_id``) that ``bindToolbar(root, run)``
     opens under the row of the pressed button. A candidate with ``accept`` gets a hidden ``<input type="file" data-ui-file="act">``
     at the end (📥: the page writes no chooser of its own). ``inside`` adds markup at the end of a group's row (a switch), ``after``
     right after it (a list of the page's items). ``groups`` is checked by ``toolbar_validate``."""
@@ -10149,6 +10188,14 @@ _CHROME_WORDS = {
     "close": ("閉じる", "Close", "Fermer", "Cerrar", "Fechar", "إغلاق", "关闭", "Закрыть", "Tutup", "Schließen", "Funga"),
     "theme": ("配色", "Colors", "Couleurs", "Colores", "Cores", "الألوان", "颜色", "Цвета", "Warna", "Farben", "Rangi"),
     "own": ("このページの色", "This page's own", "Couleurs de la page", "Colores de la página", "Cores da página", "ألوان الصفحة", "页面自带的颜色", "Цвета страницы", "Warna halaman ini", "Farben der Seite", "Rangi za ukurasa"),
+    # 🎨 the palettes by name (⚙️'s 🎨 list): a Japanese page reads them in Japanese, 🌐 switches them (#627)
+    "theme-modern": ("モダン", "Modern", "Moderne", "Moderno", "Moderno", "عصري", "现代", "Современная", "Modern", "Modern", "Kisasa"),
+    "theme-github-like": ("GitHub風", "GitHub-like", "Style GitHub", "Estilo GitHub", "Estilo GitHub", "نمط GitHub", "GitHub 风格", "Как GitHub", "Gaya GitHub", "GitHub-Stil", "Mtindo wa GitHub"),
+    "theme-green": ("緑", "Green", "Vert", "Verde", "Verde", "أخضر", "绿色", "Зелёная", "Hijau", "Grün", "Kijani"),
+    "theme-red": ("赤", "Red", "Rouge", "Rojo", "Vermelho", "أحمر", "红色", "Красная", "Merah", "Rot", "Nyekundu"),
+    "theme-blue": ("青", "Blue", "Bleu", "Azul", "Azul", "أزرق", "蓝色", "Синяя", "Biru", "Blau", "Bluu"),
+    "theme-purple": ("紫", "Purple", "Violet", "Morado", "Roxo", "بنفسجي", "紫色", "Фиолетовая", "Ungu", "Lila", "Zambarau"),
+    "theme-terminal": ("端末", "Terminal", "Terminal", "Terminal", "Terminal", "طرفية", "终端", "Терминал", "Terminal", "Terminal", "Kituo"),
     "face": ("🫧 の部位", "🫧 parts", "🫧 parties", "🫧 partes", "🫧 partes", "🫧 الأجزاء", "🫧 部分", "🫧 части", "🫧 bagian", "🫧 Teile", "🫧 sehemu"),
     "part": ("部位", "Part", "Partie", "Parte", "Parte", "الجزء", "部分", "Часть", "Bagian", "Teil", "Sehemu"),
     "part-color": ("部位の色", "Part color", "Couleur de la partie", "Color de la parte", "Cor da parte", "لون الجزء", "部分颜色", "Цвет части", "Warna bagian", "Teilfarbe", "Rangi ya sehemu"),
@@ -10941,7 +10988,7 @@ def chrome_html(spec: Any = None) -> str:
     emoji of the page, such as 🐙, is a row of it), the page's other header emoji, ⭐, ⚙️ and 🏠 (a menu when ``home`` lists more than
     the top); the side holds 🗒️ (the places, then the view's contents: its h2 to h4), the page's side emoji, 📂, 💾, 📋, 🚪 (``doors``:
     the papers and OSS the page cites), ❓, 💡 and ⋯. 💾 is the page's files; 📋 its copies and 🕘 what was copied or typed; ⋯ what this
-    screen does on every page: 🔝 🔚 ↔️, 📌 pin it (⭐), 🖨️ print, ⛶ full screen, 📲 the device's own share, then its address, a quote to
+    screen does on every page: 🔝 🔚 ↔️, 📌 pin it (⭐), 🖨️ print, 🖥️ full screen, 📲 the device's own share, then its address, a quote to
     copy and a post on X, then the page's own rows. Every page built with the chrome gets the side as this
     module writes it, so a site that rebuilds with PySaiyanWeBoo main follows it. Menus share a native ``<details name>`` group for this chrome ID.
     ``component_parts("chrome", spec)`` gives it with chrome.css and
@@ -10957,7 +11004,7 @@ def chrome_html(spec: Any = None) -> str:
     move += f'<button type="button" data-scroll-region hidden {_chrome_said("scroll-region")}>↔️</button>'
     move += (f'<button type="button" data-pin-page aria-pressed="false" {_chrome_said("pin")}>📌</button>'
              f'<button type="button" data-print {_chrome_said("print")}>🖨️</button>'
-             f'<button type="button" data-fullscreen hidden {_chrome_said("fullscreen")}>⛶</button>'
+             f'<button type="button" data-fullscreen hidden {_chrome_said("fullscreen")}>🖥️</button>'
              f'<button type="button" data-share-native hidden {_chrome_said("share-native")}>📲</button>')
     marks = {"modern": "⬛", "github-like": "⬜", **{name: "⬛" if _luminance(tokens["--ui-bg"]) < 0.18 else "⬜" for name, tokens in theme_palettes().items()}}
     settings = ((f'<button type="button" class="ui-world-pause" aria-pressed="false" data-pause="⏯️" data-resume="▶️" {_chrome_said("pause")}>⏯️</button>' if board else "") +
@@ -10965,7 +11012,7 @@ def chrome_html(spec: Any = None) -> str:
                 "".join(f'<option value="{code}" lang="{code}"{" selected" if code == chrome["lang"] else ""}>{name}</option>' for code, name in CHROME_LANGS) +
                 f'</select></label><label class="ui-world-lang">🎨 <select data-ui-theme-switch {_chrome_said("theme")}>'
                 f'<option value="">{_CHROME_WORDS["own"][0]}</option>' +
-                "".join(f'<option value="{name}">{marks.get(name, "🎨")} {name}</option>' for name in (*THEMES, *CANDIDATE_THEMES)) +
+                "".join(f'<option value="{name}">{marks.get(name, "🎨")} {_CHROME_WORDS["theme-" + name][0]}</option>' for name in (*THEMES, *CANDIDATE_THEMES)) +
                 '</select></label>' + _chrome_face_parts_html(chrome["id"]) +
                 _chrome_rows_html(chrome["settings"]) + (_chrome_spell_html(chrome["spell"]) if chrome["spell"] else ""))
     saves = [*chrome["save"], *_chrome_save_links(tools)]                 # 💾 what goes out; 📂 beside it is what comes in
@@ -11026,7 +11073,7 @@ def chrome_html(spec: Any = None) -> str:
     hides = lambda selectors: f' data-replaces="{selectors}"' if selectors else ""
     # 💻 ⇄ 📱 wherever a view holds PySaiyanWeBoo's switch (labels_switch_html), ⋯ says it too: the view need not declare it
     auto = (f'<template data-chrome-auto="[data-ui-labels-switch]"><div data-chrome-slot="more">'
-            f'{_chrome_rows_html([{"label": "💻 To textual ⇄ 📱 To iconic", "key": "labels"}])}</div></template>')
+            f'{_chrome_rows_html([{"label": "💻 To textual ↔️ 📱 To iconic", "key": "labels"}])}</div></template>')
     views = "".join(f'<template data-chrome-view="{name}"{hides(view["replaces"])}{format_attr(view["page_formats"]) if "page_formats" in view else ""}><div data-chrome-slot="settings">{_chrome_rows_html(view["settings"])}</div>'
                     f'<div data-chrome-slot="more">{_chrome_rows_html(view["screen"])}</div>'
                     f'<div data-chrome-slot="save">{_chrome_rows_html(view["save"])}{_chrome_artifact_spell(view, "write")}</div>'
@@ -11139,7 +11186,7 @@ def chat_html(*, chat_id: str = "chat", placeholder: str = "", chips: Sequence[s
               share: bool = False, python: dict[str, Any] | None = None, keep: bool = False) -> str:
     """💬 A chat as semantic HTML for chat.js: a log (``role=log``), chips that send their text (``"text"`` or ``("label", "text")``),
     a box that sends on Enter (Shift+Enter: a new line; never while an IME composes) and a status line. ``reactions`` are the emojis
-    😀＋ offers on each bubble. ``ready=False`` keeps ➤ off (⏳) until the page calls ``ready()`` (a bot still loading). ``share``:
+    😀＋ offers on each bubble. ``ready=False`` keeps 📤 off (⏳) until the page calls ``ready()`` (a bot still loading). ``share``:
     🔗 on your bubbles copies a link to the message (``chat_link``), and a page opened with ``#message`` sends it once the bot is
     ready. Everything is escaped.
 
@@ -11152,7 +11199,7 @@ def chat_html(*, chat_id: str = "chat", placeholder: str = "", chips: Sequence[s
     after the import (``{"url": …}`` arrives as an absolute URL); a str it returns is shown after the version. ``reply`` (default
     ``"reply"``; None: the page sets ``respond`` itself) answers each message, with ``chat.context()`` as keyword arguments when the page
     sets one. A page calls any other function with ``chat.python(name, args, kwargs)``. ``warm``: how early the room starts —
-    ``"open"``, ``"hover"`` (default), ``"idle"`` or ``"now"`` (chat.js says what each waits for). ➤ waits until Python is in.
+    ``"open"``, ``"hover"`` (default), ``"idle"`` or ``"now"`` (chat.js says what each waits for). 📤 waits until Python is in.
 
     ``keep``: 💾 the conversation is kept in this browser as the journal keeps its entries (keeper ``ui-chat:CHAT_ID``, ``{"version": 1,
     "messages": [...]}``, best effort: storage that is off, full or private keeps nothing and says so), each message ``{"who", "text",
@@ -11171,7 +11218,7 @@ def chat_html(*, chat_id: str = "chat", placeholder: str = "", chips: Sequence[s
     chip_html = "".join(f'<button class="ui-button" type="button" data-chat-say="{escape(text, quote=True)}">{escape(label)}</button>' for label, text in pairs)
     data = escape(json.dumps(picks, ensure_ascii=False), quote=True)
     room = _chat_python(python) if python is not None else None
-    ready = ready and room is None                              # 🐍 ➤ waits for Python
+    ready = ready and room is None                              # 🐍 📤 waits for Python
     off = "" if ready else " disabled"
     py = f' data-chat-python="{escape(json.dumps(room, ensure_ascii=False, separators=(",", ":")), quote=True)}"' if room else ""
     io = ('<p class="ui-chat-chips" data-chat-io hidden><button class="ui-button" type="button" data-chat-export="json">↓ JSON</button>'
@@ -11182,7 +11229,7 @@ def chat_html(*, chat_id: str = "chat", placeholder: str = "", chips: Sequence[s
             f'<p class="ui-chat-chips" data-chat-chips>{chip_html}</p>'
             f'<form class="ui-chat-form" data-chat-form><textarea class="ui-input" id="{chat_id}-input" rows="2" aria-label="💬 message"'
             f' placeholder="{escape(placeholder, quote=True)}" data-chat-input></textarea>'
-            f'<button class="ui-button" type="submit" aria-label="send" data-chat-send{off}>{"Send" if ready else "⏳"}</button></form>'
+            f'<button class="ui-button" type="submit" aria-label="send" data-chat-send{off}>{"📤" if ready else "⏳"}</button></form>'
             f'{io}<p class="ui-muted" role="status" data-chat-status>{escape(status)}</p></section>')
 
 
@@ -11213,10 +11260,12 @@ _JS["local-model.js"] = r"""
 import {startTask} from "./async-task.js";
 
 /** 🧠 The smaller available estimate in GiB: deviceMemory (a coarse bucket the browser reports) and the JS heap limit (a per-tab ceiling).
- *  The heap limit reads to the nearest 1/8 GiB: desktop Chrome reports its 4 GiB heap as a few pages short of 4 GiB, which is 4, not lean.
+ *  Keep positive heap estimates conservative: never round them away or upward, except the known 4 GiB Chrome ceiling within 256 KiB.
  *  A browser that exposes neither (including Safari) has no estimate; device identity is not evidence of usable memory. */
 export function deviceMemoryGb({navigator: nav = globalThis.navigator ?? {}, performance: perf = globalThis.performance} = {}){
- const known=[nav.deviceMemory,Math.round(perf?.memory?.jsHeapSizeLimit/2**27)/8].filter(gb=>Number.isFinite(gb)&&gb>0);
+ const heapGb=perf?.memory?.jsHeapSizeLimit/2**30,rounded=Math.round(heapGb*8)/8;
+ const heap=heapGb>=4-2**-12&&heapGb<4?4:rounded>0&&rounded<=heapGb?rounded:heapGb;
+ const known=[nav.deviceMemory,heap].filter(gb=>Number.isFinite(gb)&&gb>0);
  return known.length?Math.min(...known):undefined;
 }
 
@@ -11502,7 +11551,7 @@ function makeChat(box){const $=s=>box.querySelector(s),log=$("[data-chat-log]"),
      md?"text/markdown":"application/json");chat.status("↓ "+chat.messages.length)}
    if(forget){if(forget.dataset.armed===undefined){forget.dataset.armed="";forget.textContent="🗑️?";return}
     delete forget.dataset.armed;forget.textContent="🗑️";chat.messages=[];chat.forgot++;log.replaceChildren();write(null);chat.status("🗑️ 削除")}})}
- chat.ready=(on=true)=>{send.disabled=!on;send.textContent=on?"Send":"⏳";box.dataset.chatReady=String(!!on);chat.fromLink()};
+ chat.ready=(on=true)=>{send.disabled=!on;send.textContent=on?"📤":"⏳";box.dataset.chatReady=String(!!on);chat.fromLink()};
  chat.fromLink=()=>{if(!share||chat.shared||!chat.respond||send.disabled)return;chat.shared=true;   // #message: sent once, when the bot is in
   let text="";try{text=decodeURIComponent(location.hash.slice(1))}catch{return}if(text.trim()&&[...text].length<=2000)chat.say(text)};
  // 🔥 chat.warm({ask, run}): something heavy the answers need (a model's weights) that can start before the first question, only on a yes:
@@ -11542,7 +11591,7 @@ function makeChat(box){const $=s=>box.querySelector(s),log=$("[data-chat-log]"),
 // args, kwargs) starts the room when it must and calls it; the default respond calls the module's ``reply`` with the text, and with
 // chat.context() (the page's, if any) as keyword arguments. ``warm`` says how early the room starts: "open" (the chat opens or its box is
 // touched), "hover" (also a hand near 💬, its box or a link to it), "idle" (also when the page is idle), "now" (at once). hover and idle
-// wait on a data saver or a 2G line. The status line says ⏳ 🐍 (with an indefinite gauge), ✅ 🐍 3.x, or ⚠️ 🐍 … — ➤ then starts it again.
+// wait on a data saver or a 2G line. The status line says ⏳ 🐍 (with an indefinite gauge), ✅ 🐍 3.x, or ⚠️ 🐍 … — 📤 then starts it again.
 function pythonAnswers(chat,cfg){
  const at=v=>v&&typeof v==="object"&&typeof v.url==="string"?new URL(v.url,location.href).href:v,level=["open","hover","idle","now"].indexOf(cfg.warm??"hover");
  const lost=error=>{booting=null;chat.status("⚠️ 🐍 "+String(error?.message??error).trim().split("\n").pop());chat.ready()};
@@ -21774,6 +21823,9 @@ export function clockObservation(date=new Date(),fixedOffset=null){
 // The info board: its clock (HH:MM:SS, once a second), "in N min", gauges and zone clocks (HH:MM). Returns {tick, clockNow}.
 export function bindBoard(board){const hm=t=>{const[h,m]=t.split(":").map(Number);return h*60+m},clockNow=()=>{const sample=clockObservation(new Date(),board.dataset.offset===""?null:Number(board.dataset.offset));return{...sample,...boardClock(sample.unix_seconds,sample.offset_minutes)}},chips=[...board.querySelectorAll("[data-zone-id]")].map(z=>({id:z.dataset.zoneId,rows:JSON.parse(z.dataset.rows),out:z.querySelector("[data-zone-clock]")})),tick=()=>{const clock=clockNow(),t=clock.unix_seconds,zones=new Map(chips.map(z=>{const c=boardClock(t,zoneOffset(z.rows,t));z.out.textContent=c.clock.slice(0,5);return[z.id,c]})),at=m=>(m.dataset.zone?zones.get(m.dataset.zone):clock).minutes,c=board.querySelector("[data-clock]");c.textContent=clock.clock+(board.dataset.offsetLabel!==undefined?" "+utcOffsetLabel(clock.offset_minutes):"");for(const m of board.querySelectorAll("[data-at]")){const left=minutesUntil(at(m),hm(m.dataset.at));const lang=board.closest('[lang]')?.lang;m.textContent=left===0?chromeWord(lang,"now"):chromeWord(lang,"in",left)}for(const g of board.querySelectorAll(".ui-board-gauge")){const cells=Number(g.dataset.cells),[filled,pct]=gaugeState(Math.floor(at(g)),hm(g.dataset.from),hm(g.dataset.to),cells);g.querySelector(".ui-board-cells").textContent=gaugeCells(filled,cells,g.dataset.done,g.dataset.todo);g.querySelector(".ui-board-pct").textContent=pct+"%"}};
 const run=board.querySelector(".ui-board-run");if(run)run.style.animationDuration=boardSeconds(Number(board.dataset.chars))+"s";   // also where a strict CSP drops the style attribute
+// 📟 a line put in its place (a view says what it is): its pace from its own length, and it starts again at its first word (#627)
+if(run&&typeof MutationObserver!=="undefined")new MutationObserver(()=>{const chars=[...run.children].filter(n=>!n.hasAttribute("aria-hidden")).reduce((n,item)=>n+item.textContent.length,0);
+ board.dataset.chars=String(chars);run.style.animationDuration=boardSeconds(chars)+"s";for(const a of run.getAnimations?.()??[])a.currentTime=0}).observe(run,{childList:true});
 tick();const timer=setInterval(()=>{if(board.isConnected)tick();else clearInterval(timer)},1000);return{tick,clockNow}}
 // 🗒️ ⋯ ⭐ ⚙️ and the emoji of your own: shared <details name> groups provide exclusive opening; show ready menus and keep explicit dismissal.
 function bindMenus(el){const menus=[...el.querySelectorAll('.ui-world-menu')];for(const m of menus)m.hidden=false;return keep=>{for(const m of menus)if(m!==keep)m.open=false}}
@@ -22297,7 +22349,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
   sharing.querySelector('[data-share-quote]')?.addEventListener('click',copyShared(({title,url})=>title+'\n'+url));
   sharing.querySelector('[data-share-link]')?.addEventListener('click',copyShared(({url})=>url));
   const native=sharing.querySelector('[data-share-native]'),full=sharing.querySelector('[data-fullscreen]');
-  // 📲 the device's own share sheet and ⛶ full screen, where this browser has them (navigator.share, the Fullscreen API)
+  // 📲 the device's own share sheet and 🖥️ full screen, where this browser has them (navigator.share, the Fullscreen API)
   if(native&&typeof navigator.share==='function'){native.hidden=false;native.addEventListener('click',()=>{shut();navigator.share(sharedPage()).catch(()=>{})})}
   if(full&&document.fullscreenEnabled){full.hidden=false;
    const pressed=()=>full.setAttribute('aria-pressed',String(!!document.fullscreenElement));pressed();document.addEventListener('fullscreenchange',pressed);
@@ -22829,7 +22881,7 @@ the host when it loads (ui-view-frame {name, frame}); globalThis.uiViews {mount,
 🗂️ Plain sections switch the same way: each <section id=name data-ui-view>, the first (or #home) by default, view_tabs' [data-ui-nav]
 links marked aria-current. Loading the module binds the page (once). */
 export function bindViews(){
- const views=[...document.querySelectorAll('[data-ui-view]')],names=views.map(v=>v.id),home=document.getElementById('home')||views[0];let current='',lead=JSON.parse(home?.dataset.about||'[]').length;
+ const views=[...document.querySelectorAll('[data-ui-view]')],names=views.map(v=>v.id),home=document.getElementById('home')||views[0];let current='',lead=JSON.parse(home?.dataset.about||'[]').length,own=null;
  if(!views.length||globalThis.uiViews)return globalThis.uiViews;
  const framed='iframe.ui-view-frame';   // 🖼 a framed app is the view's own frame: a frame a joined view holds (a preview) is that view's
  const mark=()=>{const door=document.querySelector('[data-door-select]');if(!door?.options.length)return;   // 🚪 where you are: the place inside the view (#tokyo) if it has a row, else the view, else the page the door marks as this one, else its first (🏠: no row of its own)
@@ -22853,9 +22905,9 @@ export function bindViews(){
   for(const frame of view.querySelectorAll(framed))frame.addEventListener('load',()=>{frame.dataset.ready='1';
    document.dispatchEvent(new CustomEvent('ui-view-frame',{detail:{name:view.id,frame}}))},{once:true})};
  const tell=view=>{const run=document.querySelector('.ui-board-run');if(!run)return;   // 📟 what the open view is, then the rest of the board
-  const about=JSON.parse((view.dataset.about?view:home).dataset.about||'[]'),rest=[...run.children].slice(lead,run.children.length/2);
-  const first=[...about.map(text=>Object.assign(document.createElement('span'),{className:'ui-board-item',textContent:text})),...rest];
-  run.replaceChildren(...first,...first.map(n=>{const c=n.cloneNode(true);c.setAttribute('aria-hidden','true');return c}));lead=about.length};
+  const about=JSON.parse((view.dataset.about?view:home).dataset.about||'[]');own??=[...run.children].slice(lead,run.children.length/2);   // the board's own lines, kept whole
+  const first=[...about.map(text=>Object.assign(document.createElement('span'),{className:'ui-board-item',textContent:text})),...own].slice(0,12);   // a board holds 12 at most
+  run.replaceChildren(...first,...first.map(n=>{const c=n.cloneNode(true);c.setAttribute('aria-hidden','true');return c}))};
  const host=view=>{const frame=view.querySelector(framed),say=()=>document.dispatchEvent(new CustomEvent('ui-chrome-view',{detail:{name:view.id,root:frame?frame.contentDocument:view}}));
   if(frame&&!frame.dataset.ready)frame.addEventListener('load',()=>{if(current===view.id)say()},{once:true});else say()};   // ⚙️ ⋯ the view's own rows
  document.addEventListener('ui-chrome-ready',()=>{const view=current&&document.getElementById(current);if(view)host(view)});   // a chrome bound after the first view showed
@@ -27506,14 +27558,14 @@ _WORKBENCH_CSS = """#pixel-editor .workspace{display:block;padding:0}
 WORKBENCH_TEXT = {"size": 32, "scale": (0.5, 0.75, 1, 1.25, 1.5, 2, 2.5)}
 def workbench_rows() -> dict:
     """🧰 What the editor declares for a host's header (PySaiyanWeBoo's ``chrome_rows_script``; the portfolio's screen places it while the
-    editor's panel is open): ⋯ 💻 To textual ⇄ 📱 To iconic (``labels``, answered by ``bindLabels``). The host hides what it replaces:
+    editor's panel is open): ⋯ 💻 To textual ↔️ 📱 To iconic (``labels``, answered by ``bindLabels``). The host hides what it replaces:
     the page's own 💻."""
     groups, _, _ = workbench_toolbar()
     controls = {control["act"]: control for _, group in groups for control in group}
     def formats(act):
         return [{"label": candidate["words"], "key": candidate["act"], "native": True}
                 for candidate in controls[act]["candidates"]]
-    return {"screen": [{"label": "💻 To textual ⇄ 📱 To iconic", "key": "labels"}],
+    return {"screen": [{"label": "💻 To textual ↔️ 📱 To iconic", "key": "labels"}],
             "open": formats("import"), "save": formats("export"), "page_formats": [],
             "replaces": "#labels-switch,#slides-toolbar-import,#slides-toolbar-export"}
 
@@ -28712,7 +28764,7 @@ try {
   deck = { schema: D.SCHEMA, title: "Ironmate", slides: [blank()] };
 }
 stage.style.setProperty("--k", stage.clientWidth / slide().width);
-PySaiyanWeBoo.bindLabels(); // 💻 To textual ⇄ 📱 To iconic: 絵文字（既定）と短い言葉を、同じページで切り替え（覚えておく）
+PySaiyanWeBoo.bindLabels(); // 💻 To textual ↔️ 📱 To iconic: 絵文字（既定）と短い言葉を、同じページで切り替え（覚えておく）
 render();
 window.IronmateSlideStudio = {
   get deck() {

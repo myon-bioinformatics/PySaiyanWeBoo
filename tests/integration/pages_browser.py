@@ -4905,7 +4905,7 @@ class ChatBrowserTests(unittest.TestCase):
                       chat.status('✅ bot'); chat.ready();
                     }""")
                     self.assertEqual(page.evaluate('pswbChat.bindChat(document).length'), 1)    # bound once, the same controller back
-                    expect(send).to_have_text('Send')
+                    expect(send).to_have_text('📤')
                     self.assertEqual(send.get_attribute('aria-label'), 'send')
                     send_box, input_box = send.bounding_box(), box.bounding_box()
                     self.assertLess(send_box['height'], input_box['height'])
@@ -5039,7 +5039,7 @@ class ChatBrowserTests(unittest.TestCase):
                     cam.hold(400)
                     page.locator('[data-chat-chips]').hover()                                   # ✋ near: the room starts
                     expect(line).to_have_text('✅ 🐍 3.fake · 2 🔎 index.json')
-                    expect(send).to_have_text('Send')
+                    expect(send).to_have_text('📤')
                     self.assertTrue({'/pyodide/pyodide.mjs', '/bot.json'} <= set(asked))
                     self.assertEqual(json.loads(page.evaluate("pswbChat.bindChat(document)[0].python('files')")), ['/py/bot.py', '/py/pkg/data.py'])
                     cam.hold(400)
@@ -5053,7 +5053,7 @@ class ChatBrowserTests(unittest.TestCase):
                     cam.hold(500)
                     page.evaluate("pswbChat.bindChat(document)[0].python('die').catch(() => {})")   # 💥 the worker goes
                     expect(line).to_contain_text('⚠️ 🐍')
-                    expect(send).to_have_text('Send')                                              # ➤ starts it again
+                    expect(send).to_have_text('📤')                                              # ➤ starts it again
                     cam.hold(500)
                     box.fill('back')
                     box.press('Enter')
@@ -7068,12 +7068,12 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                   '<script src="./a.js"></script><script type="module">document.body.dataset.order+="module;"</script></body></html>')
         app = ('<!doctype html><html><head><title>App</title></head><body><a id="go" href="#part">part</a><section id="part" style="margin-top:2000px">p</section>'
                '<a id="out" href="../index.html#a">a</a><input id="test-title" aria-label="Title"></body></html>')
-        views = [{'source': 'a.html', 'document': joined, 'about': 'A を見る。'}, {'source': 'app/index.html', 'document': app, 'framed': True, 'title': '🖼️ App'}]
+        views = [{'source': 'a.html', 'document': joined, 'about': 'A を見る。二つ目。'}, {'source': 'app/index.html', 'document': app, 'framed': True, 'title': '🖼️ App'}]
         door = ('<select data-door-select><option value="#">🏠</option><option value="./index.html#a">A</option><option value="./index.html#app">App</option>'
                 '<optgroup label="A"><option value="./index.html#deep">A › deep</option></optgroup></select>'
                 "<script>document.addEventListener('ui-view-frame',e=>{document.body.dataset.frame=e.detail.name});document.addEventListener('ui-chrome-view',e=>{document.body.dataset.chrome=e.detail.name})</script>")
         page = ui.render_document(title='🧰', trusted_html=door, css=ui.bundled_css())
-        page = ui.add_part(page, ui.component_parts('chrome', {'board': {'title': 'T', 'items': [{'text': 'card one'}, {'text': 'card two'}]}}), at='top', scope='.ui-chrome')
+        page = ui.add_part(page, ui.component_parts('chrome', {'board': {'title': 'T', 'items': [{'text': f'card {n}'} for n in range(1, 13)]}}), at='top', scope='.ui-chrome')
         page = ui.add_part(page, ui.component_parts('views', views, at='index.html', home={'title': '🧰 Home', 'heading': 'Home', 'about': 'ここは家。'}))
         (Path(directory) / 'index.html').write_text(page, encoding='utf-8')
         with serve_static(directory) as origin:
@@ -7088,9 +7088,14 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                     board = "() => [...document.querySelectorAll('.ui-board-run > .ui-board-item:not([aria-hidden])')].map(n => n.textContent)"
                     self.assertTrue(page.is_visible('#home .ui-view-index a[href="#app"]'))
                     self.assertEqual(page.locator('#a-text').count(), 0)                             # 💤 a view mounts when first opened
+                    page.evaluate("document.querySelector('.ui-board-run').getAnimations().forEach(a => { a.currentTime = 6000 })")
                     page.evaluate("location.hash = 'a'")
                     page.wait_for_function("() => document.body.dataset.order === 'src;module;'")    # ▶️ its scripts, in the page's order
                     self.assertEqual((page.title(), page.input_value('[data-door-select]'), page.evaluate(board)[0]), ('🅰️ A', './index.html#a', 'A を見る。'))
+                    said = page.evaluate(board)                                                      # 📟 12 lines at most, from the first word again (#627)
+                    self.assertEqual((len(said), said[:3], said[-1]), (12, ['A を見る。', '二つ目。', 'card 2'], 'card 11'))
+                    self.assertEqual(page.evaluate("() => { const run = document.querySelector('.ui-board-run'); return [Number(run.closest('.ui-board').dataset.chars),"
+                                                   " run.getAnimations().every(a => a.currentTime < 6000)] }"), [sum(map(len, said)), True])
                     self.assertEqual(page.get_attribute('body', 'data-chrome'), 'a')
                     expect(page.locator('#test-notes')).to_have_attribute('placeholder', 'Notes')
                     self.assertEqual(page.locator('#test-notes').input_value(), '')

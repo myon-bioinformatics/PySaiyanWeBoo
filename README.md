@@ -65,7 +65,7 @@ Single-file pages: `render_document(css=bundled_css())` (or `python -S pysaiyanw
 stylesheet and theme, built in memory from the sources in `pysaiyanweboo.py`; nothing is written to the repository. Because all themes ship
 together, `bindTheme()` from `ui.js` switches `data-ui-theme` live, with no stylesheet swap and no reload.
 In the same way `bindLabels()` switches `data-ui-labels` between emoji faces (the default) and short words, as on a PC: a
-control carries both (`data-ui-word="エクスポート"` beside its `📤`), the 💻 To textual ⇄ 📱 To iconic button is `labels_switch_html()` (or a header
+control carries both (`data-ui-word="エクスポート"` beside its `📤`), the 💻 To textual ↔️ 📱 To iconic button is `labels_switch_html()` (or a header
 row with `key: "labels"`), and rows marked `data-ui-group` get a light dashed line between them, for groups such as create /
 update / delete. The choice is remembered in the browser.
 A studio's controls are `toolbar_html(groups)`: rows of groups (`[("create", [{act, face, word, words, candidates?, close?, href?}]), …]`,
@@ -1049,15 +1049,15 @@ storage that is off, full or private keeps nothing and says ⚠️ (↓ JSON sti
 on the page. Each message goes to `reply` (default `"reply"`), with `chat.context()` as keyword arguments when the page sets one; `chat.python(name,
 args, kwargs)` calls any other function (a page with its own `respond`, `reply: None`, routes with it). `setup` runs once after the import, a
 `{"url": …}` in it arrives absolute, and a str it returns follows the version on the status line: ⏳ 🐍 (a gauge with no number), ✅ 🐍 3.x · …, or
-⚠️ 🐍 … when the worker is lost — then ➤ starts a new one. `warm` is how early it starts: `"open"` (the chat opens or its box is touched),
+⚠️ 🐍 … when the worker is lost — then 📤 starts a new one. `warm` is how early it starts: `"open"` (the chat opens or its box is touched),
 `"hover"` (default: also a hand near 💬, the box or a link to it), `"idle"` (also when the page is idle) or `"now"`; hover and idle wait on a
-data saver or a 2G line. ➤ waits until Python is in.
+data saver or a 2G line. 📤 waits until Python is in.
 🔥 `chat.warm({ask, run})`: what is heavy (a model's weights) can start before the first question, only with a yes — the first time the chat
 opens, a bot bubble asks `ask` with 🔥 温める / あとで (the box takes text meanwhile); 🔥 runs `run()`, あとで takes it away for the page. `local-model.js`'s `warm(messages, show, tools)`
 is such a run: the weights, then one token of the messages a question would send, so the first question reads only what is new (a question
 asked meanwhile waits for it).
 🧠 `createLocalModel(runtime, {nCtx, memory, leanGb, refuseGb, judge})` guards memory before it reads weights: `memory()` (default
-`deviceMemoryGb()`: the smaller available estimate from the `navigator.deviceMemory` bucket and the JS heap limit, read to the nearest 1/8 GiB so desktop Chrome's just-under-4 GiB heap counts as 4) below `leanGb` (4) reads `runtime.lite`
+`deviceMemoryGb()`: the smaller available estimate from the `navigator.deviceMemory` bucket and the JS heap limit, rounded only toward a lower positive estimate, except desktop Chrome's 4 GiB ceiling within 256 KiB) below `leanGb` (4) reads `runtime.lite`
 when configured and uses half of `nCtx` (2048), so 🔧 tools stay off. Below `refuseGb` (1) or when neither estimate is available (as on Safari),
 only an explicitly configured `runtime.lite` can load; otherwise no answer model loads. `plan()` says what the next load would read (`{level: "full" | "lean" | "none", gb, model, n_ctx}`). ⚖️ `judge`
 (a `createNliJudge()`) starts with the weights (on a lean device once they are in; with none, alone) and `unload()` releases both, as leaving
@@ -1106,7 +1106,7 @@ with ↓ JSON, ↓ Markdown and 🗑️ under the box. Set `chat_id` in the chat
 when conversations must be separated. Its box id, anchor, export identity and `ui-chat:<chat_id>` storage key all follow that identifier.
 If omitted, the box id is `<chrome id>-chat` (default `tools-chat`). Pages that use the same chat id on one origin intentionally share a
 conversation. The chrome id still controls ⭐ and 🌐; do not change it to separate chats. Messages saved before the page starts its answerer
-(💤, ➤ off) still come back.
+(💤, 📤 off) still come back.
 
 ```python
 chrome = {"tools": {"💬": {"label": "チャット", "label_en": "Chat", "slot": "side", "chat": {"placeholder": "やり方を聞く", "ready": False, "status": "⏳"}}}}

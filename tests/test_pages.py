@@ -846,7 +846,7 @@ class ChatTests(unittest.TestCase):
                      'data-chat-status>&lt;⏳&gt;', 'placeholder="&lt;b&gt;&quot;x&quot;&lt;/b&gt;"', 'data-chat-say="/ascii &quot;HI&quot;">🎨 &lt;ascii&gt;',
                      'id="talk-input"', 'data-chat-reactions="[&quot;👍&quot;'):
             self.assertIn(hook, html)
-        self.assertIn("data-chat-send>Send", pysaiyanweboo.chat_html())
+        self.assertIn("data-chat-send>📤", pysaiyanweboo.chat_html())
         for bad in ({"chat_id": "1x"}, {"chat_id": "a b"}, {"chips": ("",)}, {"chips": (("a",),)}, {"chips": ((1, "x"),)},
                     {"reactions": ()}, {"reactions": ("👍", "👍")}, {"reactions": ("",)}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
@@ -6575,12 +6575,12 @@ def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
     for waits in ('data-menu="favorites" hidden', 'data-menu="save" hidden', 'data-menu="clip" hidden', 'data-menu="settings" hidden', 'data-menu="more" hidden'):
         assert waits in html
     assert 'data-pause="⏯️" data-resume="▶️"' in html and html.count('<option value="') - html.count("<option value=\"\"") - len(ui.round_face_parts()) == len(ui.CHROME_LANGS) + len(ui.THEMES) + len(ui.CANDIDATE_THEMES) == 18   # no spell controls without explicit registration (🫧's parts are ⚙️'s own)
-    assert '<select data-ui-theme-switch aria-label="配色" title="配色" data-t="theme"><option value="">このページの色</option><option value="modern">⬛ modern</option>' in html
+    assert '<select data-ui-theme-switch aria-label="配色" title="配色" data-t="theme"><option value="">このページの色</option><option value="modern">⬛ モダン</option>' in html
     assert re.findall(r'data-scroll="(top|bottom)"[^>]*>([^<]+)</button>', side) == [("top", "🔝"), ("bottom", "🔚")]
     assert re.search(r'data-scroll-region hidden[^>]*data-t="scroll-region">↔️</button>', side)
-    more = side[side.index('data-menu="more"'):]                                   # ⋯ this screen: 📌 🖨️ ⛶ 📲, then the address, a quote and X
+    more = side[side.index('data-menu="more"'):]                                   # ⋯ this screen: 📌 🖨️ 🖥️ 📲, then the address, a quote and X
     assert re.findall(r'<button type="button" data-(pin-page|print|fullscreen|share-native)\b[^>]*>([^<]+)</button>', more) == [
-        ("pin-page", "📌"), ("print", "🖨️"), ("fullscreen", "⛶"), ("share-native", "📲")]
+        ("pin-page", "📌"), ("print", "🖨️"), ("fullscreen", "🖥️"), ("share-native", "📲")]
     assert "data-fullscreen hidden" in more and "data-share-native hidden" in more
     assert more.index("data-share-link") < more.index("data-share-quote") < more.index("data-share-x") < more.index("data-share-said")
     assert side.count("data-scroll=") == 2 and 'data-labels="{&quot;ja&quot;:&quot;パラレル都市&quot;,&quot;en&quot;:&quot;Parallel cities&quot;}"' in head
@@ -7176,7 +7176,7 @@ def test_opt_in_chrome_help_reuses_sheet_and_tour_openers():
     manual = ui.sheet_html(ui.page_fragment([{"type": "image", "src": "manual.gif", "alt": "操作手順"}]),
                            id="manual", title="操作手順", open_label="📖 マニュアル", chrome_help=True)
     assert 'data-ui-sheet-open="manual"' in manual and 'data-chrome-help="manual"' in manual
-    assert '<img src="manual.gif" alt="操作手順">' in manual
+    assert '<img src="manual.gif" alt="操作手順" loading="lazy" decoding="async">' in manual
     assert "data-chrome-help" not in ui.sheet_html("", id="plain", title="Plain")
     for kwargs in ({"chrome_help": True}, {"open": False, "chrome_help": 1},
                    {"open": False, "open_label": ""}):
@@ -7343,7 +7343,7 @@ def test_a_chat_that_python_answers_carries_its_room_and_the_header_brings_it_on
                 {**room, "pyodide": "x"}, {"runtime": "x/", "sources": "s"}, [room]):
         with pytest.raises((ValueError, TypeError)):
             ui.chat_html(python=bad)
-    assert "data-chat-python" not in ui.chat_html() and 'data-chat-send>Send</button>' in ui.chat_html()
+    assert "data-chat-python" not in ui.chat_html() and 'data-chat-send>📤</button>' in ui.chat_html()
     part = ui.component_parts("chat", python=room)
     assert part["js"].startswith(ui.js_source("async-task.js")) and "export function pythonRoom" in part["js"] and "pythonAnswers(chat," in part["js"]
     hosted = ui.component_parts("chat", python=room, module_base="./vendor/pswb")
@@ -7691,7 +7691,7 @@ def test_a_spell_restores_only_registered_keys_and_a_page_reads_only_its_schema(
 def test_a_page_declares_its_rows_once_and_every_host_places_them():
     """🧰 chrome_rows_script / chrome_rows_of: what a page asks a host's header for (Ironmate's studios: 📋 the shelf, 💻 ⇄ 📱);
     chrome_hosting joins the page's own rows in and gives each view of a screen its rows, drawn as templates the script swaps in."""
-    shelf = {"screen": [{"label": "📋 シェルフ", "key": "shelf"}, {"label": "💻 To textual ⇄ 📱 To iconic", "key": "labels"}], "replaces": "#studio-head,#labels-switch"}
+    shelf = {"screen": [{"label": "📋 シェルフ", "key": "shelf"}, {"label": "💻 To textual ↔️ 📱 To iconic", "key": "labels"}], "replaces": "#studio-head,#labels-switch"}
     notation = {"settings": [{"label": "🧾 表示", "key": "mode", "options": [{"label": "A", "value": "a"}, {"label": "B", "value": "b"}]}],
                 "words": {"表示": ["Display", "Affichage", "Visualización", "Exibição", "العرض", "显示", "Вид", "Tampilan", "Anzeige", "Mwonekano"]}}
     framed = "<html><head></head><body>" + ui.chrome_rows_script(shelf) + "<main>studio</main></body></html>"
@@ -9864,7 +9864,7 @@ def test_the_labels_switch_flips_emoji_faces_and_short_words_on_one_page():
     flip remembered and reachable from a header row (key "labels"); rows of controls marked as groups get a light line between."""
     button = ui.labels_switch_html()
     assert 'data-ui-labels-switch data-ui-word="📱 To iconic" aria-pressed="false"' in button and button.endswith(">💻</button>")
-    assert 'aria-label="💻 To textual ⇄ 📱 To iconic"' in button
+    assert 'aria-label="💻 To textual ↔️ 📱 To iconic"' in button
     assert ' id="labels-switch" data-ui-labels-switch' in ui.labels_switch_html(id="labels-switch") and " id=" not in button
     assert "&lt;b&gt;" in ui.labels_switch_html(word="<b>") and ui.COMPONENTS["labels-switch"] == {
         "html": "labels_switch_html", "css": (), "js": ("ui.js",), "mount": "bindLabels();"}
@@ -11183,3 +11183,60 @@ def test_grouped_views_reuse_existing_hashes_and_tab_renderer():
                 [("document", "document")], ["document"]):
         with pytest.raises(ValueError, match="group"):
             ui.views_html(entries, groups=bad)
+
+
+@pytest.mark.parametrize("dir", ["", "nested guide"])
+def test_a_guide_sizes_its_images_and_says_itself_in_its_head(tmp_path, dir):
+    """📐 A guide's local GIF/PNG keeps its box while it loads (width/height from its header), every image block loads lazily and
+    decodes off the main thread; 🏷 its head carries its description (meta + Open Graph), and a host that knows the page's address
+    gives it as its canonical link (#687)."""
+    site = tmp_path / "site"
+    (site / dir / "demos").mkdir(parents=True)
+    (site / dir / "demos/run.gif").write_bytes(b"GIF89a" + struct.pack("<HH", 392, 760) + b"\0" * 16)
+    (site / dir / "demos/shot.png").write_bytes(b"\x89PNG\r\n\x1a\n" + struct.pack(">I4sII", 13, b"IHDR", 720, 448) + b"\0" * 9)
+    (site / dir / "demos/odd.gif").write_bytes(b"GIF89a" + struct.pack("<HH", 0, 9))
+    (site / dir / "demos/cut.gif").write_bytes(b"GIF89a\x01")
+    spec = tmp_path / "guide.page.json"
+    spec.write_text(json.dumps({"schema": ui.PAGE_SCHEMA, "title": "W 機能一覧", "description": "見本の  ガイド。\n二行目 & <b>。", "blocks": [
+        {"type": "image", "src": "./demos/shot.png", "alt": "shot"},
+        {"type": "tabs", "tabs": [{"label": "🎞 GIF デモ", "blocks": [{"type": "image", "src": "./demos/run.gif", "alt": "run"},
+                                                                  {"type": "image", "src": "./demos/run.gif", "alt": "set", "width": 196}]},
+                                  {"label": "🧩", "blocks": [{"type": "card", "title": "c", "blocks": [
+                                      {"type": "image", "src": "./demos/missing.gif", "alt": "gone"},
+                                      {"type": "image", "src": "./demos/odd.gif", "alt": "odd"},
+                                      {"type": "image", "src": "./demos/cut.gif", "alt": "cut"},
+                                      {"type": "image", "src": "https://example.org/a.gif", "alt": "far"}]}]}]}]}), encoding="utf-8")
+    ui.guide_site(spec, site, repository="Owner/Repo", root=tmp_path, features=["-"], dir=dir)
+    page = (site / dir / "index.html").read_text(encoding="utf-8")
+    images = dict(re.findall(r'<img src="[^"]*" alt="(\w+)"([^>]*)>', page))
+    assert images == {"shot": ' width="720" height="448" loading="lazy" decoding="async"',
+                      "run": ' width="392" height="760" loading="lazy" decoding="async"',
+                      "set": ' width="196" loading="lazy" decoding="async"',        # a size the spec says stays as it is
+                      "gone": ' loading="lazy" decoding="async"', "cut": ' loading="lazy" decoding="async"', "odd": ' loading="lazy" decoding="async"', "far": ' loading="lazy" decoding="async"'}
+    published = json.loads((site / dir / "guide.page.json").read_text(encoding="utf-8"))
+    assert published["blocks"][0] == {"type": "image", "src": "./demos/shot.png", "alt": "shot", "width": 720, "height": 448}
+    head = page.partition("</head>")[0]
+    said = "見本の ガイド。 二行目 &amp; &lt;b&gt;。"
+    for tag in (f'<meta name="description" content="{said}">', '<meta property="og:type" content="website">',
+                '<meta property="og:title" content="W 機能一覧">', f'<meta property="og:description" content="{said}">'):
+        assert head.count(tag) == 1, tag
+    assert 'rel="canonical"' not in head                                     # where it is served is the host's to say (url=)
+    hosted = ui.page_document({"schema": ui.PAGE_SCHEMA, "title": "T", "blocks": []}, url="https://owner.github.io/Repo/")
+    assert '<link rel="canonical" href="https://owner.github.io/Repo/"><meta property="og:url" content="https://owner.github.io/Repo/">' in hosted
+    plain = ui.page_document({"schema": ui.PAGE_SCHEMA, "title": "T", "blocks": []})
+    assert 'name="description"' not in plain and 'rel="canonical"' not in plain and "og:" not in plain
+    for bad in ({"url": "http://x/"}, {"url": 'https://x/"'}, {"description": " "}, {"description": 3}):
+        with pytest.raises(ValueError):
+            ui.render_document(title="T", **bad)
+
+
+def test_the_chrome_names_its_palettes_in_the_page_language():
+    """🎨 ⚙️'s palettes read in Japanese on a Japanese page, and 🌐 has each name in all its languages (#627)."""
+    html = ui.component_parts("chrome", {"lang": "ja"})["html"]
+    select = html.partition("data-ui-theme-switch")[2].partition("</select>")[0]
+    names = re.findall(r'<option value="([\w-]+)">\S+ ([^<]+)</option>', select)
+    assert [n for n, _ in names] == [*ui.THEMES, *ui.CANDIDATE_THEMES]
+    assert dict(names) == {n: ui._CHROME_WORDS["theme-" + n][0] for n in (*ui.THEMES, *ui.CANDIDATE_THEMES)}
+    assert all(re.search(r"[\u3040-\u30ff\u4e00-\u9fff]", said) for _, said in names)      # none of them in English on a Japanese page
+    for n in (*ui.THEMES, *ui.CANDIDATE_THEMES):
+        assert len(ui._CHROME_WORDS["theme-" + n]) == len(ui.CHROME_LANGS) and ui._CHROME_WORDS["theme-" + n][1].lower().startswith(n.split("-")[0])

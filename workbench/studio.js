@@ -1314,7 +1314,7 @@ try {
   deck = { schema: D.SCHEMA, title: "Ironmate", slides: [blank()] };
 }
 stage.style.setProperty("--k", stage.clientWidth / slide().width);
-PySaiyanWeBoo.bindLabels(); // 💻 To textual ⇄ 📱 To iconic: 絵文字（既定）と短い言葉を、同じページで切り替え（覚えておく）
+PySaiyanWeBoo.bindLabels(); // 💻 To textual ↔️ 📱 To iconic: 絵文字（既定）と短い言葉を、同じページで切り替え（覚えておく）
 
 function bindObjectElementAppearance(scope, hooks) {
   const root = document.querySelector(`[data-object-appearance-scope="${scope}"]`);
