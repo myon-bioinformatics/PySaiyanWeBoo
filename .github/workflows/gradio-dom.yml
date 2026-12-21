@@ -48,7 +48,7 @@ jobs:
         if: needs.changes.outputs.run_all != 'false' || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'gradio') || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'module-diff') || contains(fromJSON(needs.changes.outputs.selected_suites || '[]'), 'pages')
         with:
           repository: myon-bioinformatics/BrowserTestKit
-          ref: 8cbf21726bb6263b348fe2061fcaa3fc78e17d41 # BTK verified caller-owned Chromium page parity
+          ref: 7683f5371541f8d4d9fce6a3ffae965d6dd1830d # BTK verified native receipt guard (#399)
           path: .browsertestkit-dom
           persist-credentials: false
       - name: Fetch canonical font package helper
