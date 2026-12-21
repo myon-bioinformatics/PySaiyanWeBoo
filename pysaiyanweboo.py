@@ -3979,7 +3979,9 @@ def add_part(page: str, part: dict[str, str], *, at: str = "bottom", scope: str 
     🎨 A page that does not carry this module's tokens (no tokens.css, no ``:root{--ui-bg…}``: another repository's own sheet) gets
     them under ``scope`` (the part's root, such as ``.ui-door-foot``), and the part's rules out of ``@layer``, so the page's own
     plain rules neither recolour nor outrank it.
-    🧹 Its module goes without what a module script of the page already runs (``_js_once``: sheet.js once on a page).
+    🧹 Its module goes without what a module script of the page already runs (``_js_once``: sheet.js once on a page). The chrome's
+    module on a page whose 🔬 runbook module (``_runbook_module``: a guide's) is not in a ``<template>`` joins it (``_js_join``), last in ``<body>``:
+    its copies of ui.js's and records.js's helpers are then said once on the page (#689).
     🔒 A page whose Content-Security-Policy lists its scripts or styles without ``'unsafe-inline'`` gets the hashes of the part's
     module and sheet added to that list, and nothing wider.
     🌐 The chrome's module (``component_parts("chrome")``) keeps, of the words this module writes into a page's body, only those the
@@ -3997,6 +3999,12 @@ def add_part(page: str, part: dict[str, str], *, at: str = "bottom", scope: str 
         raise ValueError("page has no single <head> and <body> to put the part in")
     head = page[:page.index("</head>")]
     js = _js_once(js, page) if js else js                              # 🧹 a module the page already runs: once (#689)
+    if "CHROME_TEXT=" in js:                                           # 🧹 the chrome joins the page's runbook module: its helpers once (#689)
+        templates = [m.span() for m in re.finditer(r"<template\b.*?</template>", page, re.S)]
+        for held in re.finditer(r'<script type="module">(.*?)</script>', page, re.S):
+            if held[1] == _runbook_module() and not any(a <= held.start() < b for a, b in templates):
+                js, page = _js_join([held[1], js]), page[:held.start()] + page[held.end():]
+                break
     if scope and css and "tokens.css" not in head and not re.search(r":root\s*\{[^}]*--ui-bg\s*:", head):
         # A prior layered sheet cannot replace this foreign host's scoped tokens and plain rules.
         css = _css_once(css)
@@ -4015,6 +4023,12 @@ def add_part(page: str, part: dict[str, str], *, at: str = "bottom", scope: str 
         if block and listed and "'unsafe-inline'" not in listed[1]:
             page = page[:listed.end()] + " " + module_csp_hash(block) + page[listed.end():]
     return page
+
+
+def _runbook_module() -> str:
+    """🔬 A page's embedded runbook as one module: ui.js (with ``bindCopy()``) and records.js, their shared helpers (keeper, once) said
+    once (``_js_join``). The chrome joins it on a guide (``add_part``), so a guide runs each helper once (#689)."""
+    return _js_join([EMBEDDED_UI_JS + "\nbindCopy();\n", js_source("records.js")])
 
 
 def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = None, url: str | None = None) -> str:
@@ -4073,7 +4087,7 @@ def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = N
                 ".ui-runbook-side select{width:100%}.ui-runbook-main>.ui-choice-panel>h3:first-child{margin-top:0}"
                 "@media(max-width:960px){.ui-runbook[data-layout=side]{grid-template-columns:1fr}.ui-runbook-side{position:static}}")
         if module_base is None:
-            script = module_script(EMBEDDED_UI_JS + "\nbindCopy();\n") + module_script(js_source("records.js"))
+            script = module_script(_runbook_module())
         else:
             # A joined view can mount after records.js has already run, or after its first view event.
             imports = "".join(_shared_module_import(module_base, name, bindings)
@@ -8935,11 +8949,13 @@ def component_parts(name: str, /, *args: Any, module_base: str | None = None, **
 
 def _js_join(sources: Sequence[str]) -> str:
     """🔗 Modules as one script (a part's modules, joined): a helper a later one carries (``_js_take``'s lines) that an earlier one already
-    declares, the same lines, exported or not, is said once, so the module reads (a module running alone still carries its own)."""
+    declares, the same lines, exported or not, is said once, so the module reads (a module running alone still carries its own); so is a
+    one-line ``const`` / ``let`` it carries along (records.js's KANA tables in the chrome)."""
     out = ""
     for code in sources:
-        for block in re.findall(r"^(?:async )?function \w+\(.*(?:\n[ \t].*)*(?:\n\})?\n", code, re.M):
-            if block in out or "export " + block in out:
+        for block in re.findall(r"^(?:async )?function \w+\(.*(?:\n[ \t].*)*(?:\n\})?\n|^(?:const|let) \w+=.*;\n", code, re.M):
+            if (re.search(rf"^{re.escape(block)}", out, re.M) if block.startswith(("const ", "let "))   # a top-level line, not a body's
+                    else block in out or "export " + block in out):
                 code = code.replace(block, "", 1)
         out += code
     return out
@@ -22021,7 +22037,7 @@ def object_part_colors_parts_json(parts: Sequence[Mapping[str, Any]]) -> str:
 _JS["chrome.js"] = (shell_js() +
                     "// 🎨 ⚙️'s 🫧 parts: OBJECT_PART_COLORS_JS's bindObjectPartColors\n" + OBJECT_PART_COLORS_JS +
                     "// 🎨 ⚙️'s colors: ui.js's bindTheme, the same lines (one choice, pswb-theme, for every page of this origin)\n" +
-                    re.search(r"^export function bindTheme\(.*$", _JS["ui.js"], re.M)[0] + "\n" +
+                    _js_take("ui.js", "bindTheme") +
                     _js_take("ui.js", "copyText") +
                     _js_take("ui.js", "once") +
                     "// 📜 ⚙️'s spell: records.js's saveText / saveState and what they stand on, the same lines\n" +
