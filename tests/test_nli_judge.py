@@ -9,8 +9,8 @@ import {createNliJudge} from "./js/nli-judge.js";
 
 // Reject moving source revisions in the generated judge module.
 const source = readFileSync(new URL("./js/nli-judge.js", import.meta.url), "utf8");
-assert.match(source, /q8: \{model: "onnx-community\/multilingual-MiniLMv2-L6-mnli-xnli-ONNX", revision: "ca5daf3d11b6c4b3143b1f4602a2edfb64c3ad7e"/);
-assert.match(source, /fp32: \{model: "MoritzLaurer\/multilingual-MiniLMv2-L6-mnli-xnli", revision: "0a71e92a985b6e1ad1828cf67ce9c459639c1dca"/);
+assert.match(source, /COMMUNITY = \{model: "onnx-community\/multilingual-MiniLMv2-L6-mnli-xnli-ONNX", revision: "ca5daf3d11b6c4b3143b1f4602a2edfb64c3ad7e"/);
+assert.match(source, /ORIGINAL = \{model: "MoritzLaurer\/multilingual-MiniLMv2-L6-mnli-xnli", revision: "0a71e92a985b6e1ad1828cf67ce9c459639c1dca"/);
 
 const workers = [];
 globalThis.Worker = class extends EventTarget {
@@ -20,7 +20,8 @@ globalThis.Worker = class extends EventTarget {
         assert.equal(options.type, "module");
         workers.push(this);
     }
-    postMessage([id, question, hypotheses, dtype]) {
+    postMessage([id, question, hypotheses, dtype, source]) {
+        this.sources = [...this.sources ?? [], source];
         this.dtypes = [...this.dtypes ?? [], dtype];
         const response = question === "fail" ? [id, "offline"] : [id, null, Object.keys(hypotheses).length ? {none: 0.7} : {}];
         if (question) assert.deepEqual(hypotheses, {none: "No tool required"});
@@ -50,5 +51,15 @@ assert.deepEqual(workers[2].dtypes, ["fp32"]);
 assert.deepEqual(await exact.score("hello", hypotheses), {none: 0.7});
 assert.equal(workers.length, 3);
 exact.close();
-assert.throws(() => createNliJudge({dtype: "fp16"}), RangeError);
+assert.deepEqual(workers[2].sources, ["original", "original"]);
+for(const dtype of ["fp32","q8","uint8","int8","fp16","q4","bnb4","q4f16"]){
+    const candidate=createNliJudge({dtype,source:"community"});
+    const before=workers.length;assert.equal(candidate.source,"community");
+    await candidate.warm();assert.equal(workers.length,before+1);
+    assert.deepEqual(workers.at(-1).dtypes,[dtype]);
+    assert.deepEqual(workers.at(-1).sources,["community"]);
+    candidate.close();
+}
+assert.throws(() => createNliJudge({dtype:"q2"}), RangeError);
+assert.throws(() => createNliJudge({dtype:"q8",source:"original"}), RangeError);
 """)

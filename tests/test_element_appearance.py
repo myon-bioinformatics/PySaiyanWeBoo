@@ -153,6 +153,24 @@ class InheritedAppearanceTests(unittest.TestCase):
         self.assertEqual(out[2], f"italic 700 36px Yu Gothic,{ui.UI_FONT}")   # 𝐁 𝐼 set
         self.assertEqual(out[3], f"400 36px Yu Gothic,{ui.UI_FONT}")          # 𝐁 false over the caller's usual weight
 
+    def test_studio_appearance_row_reads_in_any_font_on_8px_steps(self):
+        """🎨 #748: the shared track-appearance row draws B / I as plain <b> / <i> (mathematical letters such as U+1D401 showed
+        as tofu), its 🌐 track choice is a .ui-input like the other fields, and a .ui-studio-row keeps 48px controls with a
+        48px colour swatch that never stretches into a bar (#746's 556px #paint-color)."""
+        import re
+        source = ui.js_source("element-appearance.js")
+        row = source[source.index("export function bindStudioTrackAppearance"):]
+        self.assertFalse(re.search("[\U0001D400-\U0001D7FF]", row))
+        self.assertIn('mark("b", "B"), switches.bold', row)
+        self.assertIn('mark("i", "I"), switches.italic', row)
+        self.assertIn('slot.className = "ui-input"', row)
+        studio = ui._CSS["studio.css"]
+        self.assertIn(".ui-studio-row .ui-input:not([type=color]){flex:1 1 192px", studio)
+        self.assertIn(".ui-studio-row input[type=color]{flex:none;inline-size:48px;block-size:48px", studio)
+        self.assertIn(".ui-studio-row :is(.ui-button,.ui-input,select){min-height:48px", studio)
+        self.assertTrue(all(int(px) % 8 == 0 for px in re.findall(r"(\d+)px", studio)), "pixel sizes are multiples of 8")
+        self.assertIn("padding:8px;border-radius:var(--ui-radius)}.ui-button,.ui-elements button{cursor:pointer}", ui._CSS["components.css"])
+
     def test_painted_timeline_clips_keep_aa_text_in_every_theme(self):
         """🔤 A clip painted its track colour (#2563eb by default) gets black or white text that reaches WCAG AA 4.5:1 on that
         colour, whatever the theme: --ui-fg alone fell to 4.38:1 on the dark default and 3.06:1 on the light one."""

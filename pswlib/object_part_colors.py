@@ -27,20 +27,13 @@ from pysaiyanweboo import (
     object_part_color_controls_html,
     object_part_colors_parts_json,
 )
+from pysaiyanweboo import _PART_HEX6 as _HEX6, _validate_part_scope as _validate_scope   # 🪪 one scope/colour check (#602)
 
-_HEX6 = re.compile(r"^#[0-9a-fA-F]{6}$")
 _HEX8 = re.compile(r"^#[0-9a-fA-F]{8}$")
-_SCOPE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
 __all__ = ["normalize_object_parts", "object_part_color_controls_html", "object_part_colors_parts_json",
            "object_part_color_controls_css", "object_part_colors_client_js", "object_part_colors_bind_call",
            "pixel_grid_parts", "pixel_grid_with_part_colors", "snapshot_grid_slot_colors", "normalize_grid_slot_color",
            "merge_grid_slot_color", "apply_grid_slot_color", "reset_grid_slot", "reset_all_grid_slots"]   # the picker is pysaiyanweboo's
-
-
-def _validate_scope(scope: str) -> str:
-    if not isinstance(scope, str) or not _SCOPE.match(scope):
-        raise ValueError(f"scope must match {_SCOPE.pattern!r}, got {scope!r}")
-    return scope
 
 
 def object_part_color_controls_css(*, host_selector: str) -> str:
@@ -81,7 +74,7 @@ def normalize_grid_slot_color(value: str) -> str:
 
 def merge_grid_slot_color(hex6: str, existing: str) -> str:
     """Apply a #RRGGBB picker value while preserving the slot's alpha byte."""
-    if not _HEX6.match(hex6):
+    if not isinstance(hex6, str) or not _HEX6.fullmatch(hex6):
         raise ValueError("hex6 must be #RRGGBB")
     base = normalize_grid_slot_color(existing)
     return f"{hex6.lower()}{base[7:]}"

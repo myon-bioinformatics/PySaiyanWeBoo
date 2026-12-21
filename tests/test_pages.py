@@ -5986,6 +5986,18 @@ def test_output_surface_follows_the_theme_with_high_contrast():
         panel = re.search(r"--ui-panel:\s*(#[0-9a-f]{6})", palette).group(1)
         foreground = re.search(r"--ui-fg:\s*(#[0-9a-f]{6})", palette).group(1)
         assert pysaiyanweboo.contrast_ratio(foreground, panel) >= 7
+    # 🎨 Every other palette too (token-only candidates and auto's two schemes), and a theme file that repaints
+    # .ui-output keeps it readable against that theme's own foreground (#605: no light block left on a dark theme).
+    auto = pysaiyanweboo.auto_theme_tokens()   # auto is modern's dark palette, or github-like's when the browser prefers light
+    palettes = {**pysaiyanweboo.theme_palettes(), "modern": auto["dark"], "github-like": auto["light"]}
+    for name, palette in palettes.items():
+        assert pysaiyanweboo.contrast_ratio(palette["--ui-fg"], palette["--ui-panel"]) >= 7, name
+    for source in (name for name in pysaiyanweboo._CSS if name.startswith("themes/")):
+        theme = source.removeprefix("themes/").removesuffix(".css")
+        foreground = palettes[theme]["--ui-fg"]
+        for rule in re.findall(r"\.ui-output\{([^}]+)\}", pysaiyanweboo.css_source(source)):
+            if background := re.search(r"background:(#[0-9a-f]{6})", rule):
+                assert pysaiyanweboo.contrast_ratio(foreground, background.group(1)) >= 7, theme
 
 
 # --- Definition audit: CSS classes and custom properties may not pile up unnoticed. ---
@@ -7818,6 +7830,29 @@ def test_a_shared_sheet_or_module_is_said_once_on_a_page_and_in_its_views():
     plain = ui.component_parts("views", [{"source": "tools/#c", "document": "<p>c</p>"}])
     assert "FOCUSABLE" not in plain["js"] and ".ui-kv{" not in plain["css"]
 
+
+def test_a_guide_runs_ui_js_records_js_and_the_chrome_helpers_once(tmp_path):
+    """🧹 #689: a guide (🔬 runbook + the chrome) repeated ~7 KB of helpers in three inline modules, bindTheme exported in one copy and
+    not in the other. ui.js, records.js and the chrome are now one module, last in <body>, each helper declared once."""
+    page = ui.page_document({"schema": ui.PAGE_SCHEMA, "title": "G", "blocks": [
+        {"type": "runbook", "id": "check", "books": [{"label": "Python", "runbook": {"key": "check", "steps": [
+            {"id": "version", "title": "Version", "command": "python --version"}]}}]}]})
+    guide = ui.add_back_nav(page, "myon-bioinformatics/PySaiyanWeBoo", chrome=True)
+    modules = re.findall(r'<script type="module">(.*?)</script>', guide, re.S)
+    joined = [m for m in modules if "CHROME_TEXT=" in m]
+    assert len(joined) == 1 and ui.EMBEDDED_UI_JS in joined[0] and "export function saveText(" in joined[0]
+    assert guide.index(joined[0]) > max(guide.index(m) for m in modules if m != joined[0])        # ⏬ after the others, as the chrome was
+    for name in ("bindTheme", "copyText", "once", "keeper", "saveText", "spellText", "crc16"):
+        assert sum(len(re.findall(rf"^(?:export )?(?:async )?function {name}\(", m, re.M)) for m in modules) == 1, name
+    assert "".join(modules).count('const KANA="') == 1 and "".join(modules).count('let KANJI=""') == 1
+    alone = ui.add_back_nav(ui.page_document({"schema": ui.PAGE_SCHEMA, "title": "G", "blocks": []}), "o/r", chrome=True)
+    assert "function bindTheme(" in alone and ui.EMBEDDED_UI_JS not in alone                       # 🧰 no runbook: the chrome keeps its copies
+    from support import node26
+    if node26():                                                                                    # 🧪 every module parses: no name declared twice
+        for i, module in enumerate(modules):
+            (tmp_path / f"m{i}.mjs").write_text(module, encoding="utf-8")
+            checked = subprocess.run([node26(), "--check", str(tmp_path / f"m{i}.mjs")], capture_output=True, text=True, timeout=60)
+            assert checked.returncode == 0, checked.stderr
 
 def test_node26_one_sheet_module_binds_a_sheet_added_after_it_loaded():
     """🪟 sheet.js binds the sheets it finds at load and, through its one listener, a sheet added later when it first opens (#689)."""

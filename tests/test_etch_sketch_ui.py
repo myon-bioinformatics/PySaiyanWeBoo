@@ -55,7 +55,7 @@ class EtchSketchTests(unittest.TestCase):
             self.assertNotIn(english, page)
 
     def test_invalid_input_is_rejected(self):
-        for options in ({"element_id": ""}, {"width": 0}, {"px_per_rad": float("nan")},
+        for options in ({"element_id": ""}, {"element_id": "dial\n"}, {"width": 0}, {"px_per_rad": float("nan")},
                         {"font": ""}, {"font": "x}</style><script>"}, {"font": "a;color:red"},
                         {"words": {"shake": ""}}, {"words": {"shout": "📣"}}, {"words": {"sensor": 1}}):
             with self.subTest(options=options), self.assertRaises(ValueError):

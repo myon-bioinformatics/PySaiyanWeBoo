@@ -1161,7 +1161,7 @@ _CSS = {
     "tokens.css": r""":root{--ui-bg:#0d1117;--ui-panel:#101820;--ui-fg:#d1f7c4;--ui-muted:#8b949e;--ui-border:#58a6ff;--ui-accent:#7ee787;--ui-danger:#f85149;--ui-radius:0;--ui-text:16px;--ui-space:1rem;--ui-max:960px;--ui-font:Meiryo,メイリオ,sans-serif;--ui-font-mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace}
 """,
     "base.css": r"""@layer base{*{box-sizing:border-box}body{margin:0;background:var(--ui-bg);color:var(--ui-fg);font:var(--ui-text)/1.6 var(--ui-font)}pre,code,kbd,samp{font-family:var(--ui-font-mono)!important}.ui-page{max-width:var(--ui-max);margin:auto;padding:var(--ui-space)}.ui-title,.ui-card{overflow-wrap:anywhere}.ui-title{text-wrap:balance}a{color:inherit}.ui-print-only{display:none}@media print{body{background:#fff;color:#000}.ui-page{max-width:none;padding:0}.ui-no-print{display:none}.ui-print-only{display:block}a{text-decoration:none}}@media(prefers-reduced-motion:reduce){*,::before,::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}}""",
-    "components.css": r"""@layer components{.ui-panel,.ui-card,.ui-output{background:var(--ui-panel);border:1px solid var(--ui-border)}.ui-panel,.ui-card{padding:var(--ui-space);margin:var(--ui-space) 0;border-radius:var(--ui-radius)}.ui-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.75rem}.ui-tag{display:inline-block;border:1px solid var(--ui-border);padding:.1rem .4rem}.ui-button,.ui-input,.ui-elements button,.ui-elements select,.ui-elements textarea,.ui-elements input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]){font:inherit;background:var(--ui-panel);color:var(--ui-fg);border:1px solid var(--ui-border);padding:.6rem;border-radius:var(--ui-radius)}.ui-button,.ui-elements button{cursor:pointer}.ui-button[aria-current=page]{border-color:var(--ui-accent);font-weight:700}.ui-button:hover,.ui-elements button:hover{border-color:var(--ui-accent)}.ui-button:disabled,.ui-elements button:disabled{opacity:.4;cursor:default}.ui-elements input[type=range],.ui-elements input[type=checkbox],.ui-elements input[type=radio]{accent-color:var(--ui-accent)}.ui-elements label{color:var(--ui-muted)}.ui-muted{color:var(--ui-muted)}.ui-back{margin:0 0 8px;font-size:.875rem}.ui-back .ui-links{margin:0}.ui-back a{color:var(--ui-muted);text-decoration:none}.ui-back a:hover,.ui-back a:focus-visible{color:var(--ui-accent);text-decoration:underline}.ui-output{font:inherit;white-space:pre-wrap;overflow:auto;color:var(--ui-fg);border-radius:4px;padding:.75rem}pre code,.ui-output code{font-family:inherit;color:inherit}pre.ui-output code{background:transparent}@media(max-width:600px){.ui-page{padding:.75rem}.ui-grid{grid-template-columns:minmax(0,1fr)}.ui-card,.ui-panel{margin:.75rem 0;padding:.75rem}}.ui-lightbox{border:1px solid var(--ui-border);background:var(--ui-panel);color:var(--ui-fg);padding:1rem;max-width:min(96vw,960px);max-height:96vh;border-radius:var(--ui-radius)}.ui-lightbox::backdrop{background:rgba(0,0,0,.72)}.ui-lightbox img{display:block;max-width:100%;max-height:calc(96vh - 8rem);margin:auto}.ui-lightbox-bar{display:flex;gap:.5rem;justify-content:space-between;margin-top:.75rem}body:has(.ui-lightbox[open]){overflow:hidden}.ui-table,.ui-elements table{border-collapse:collapse;width:100%}.ui-table th,.ui-table td,.ui-elements th,.ui-elements td{border-bottom:1px solid var(--ui-border);padding:.25rem .5rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}.ui-table th,.ui-elements th{color:var(--ui-muted);font-weight:500}.ui-table caption,.ui-elements caption{text-align:left;color:var(--ui-muted);padding:.25rem 0}.ui-pass{color:var(--ui-accent)}.ui-fail{color:var(--ui-danger)}.ui-changed{background:color-mix(in srgb,var(--ui-accent) 18%,transparent)}.ui-tag.ui-pass{border-color:var(--ui-accent)}.ui-tag.ui-fail{border-color:var(--ui-danger)}}
+    "components.css": r"""@layer components{.ui-panel,.ui-card,.ui-output{background:var(--ui-panel);border:1px solid var(--ui-border)}.ui-panel,.ui-card{padding:var(--ui-space);margin:var(--ui-space) 0;border-radius:var(--ui-radius)}.ui-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.75rem}.ui-tag{display:inline-block;border:1px solid var(--ui-border);padding:.1rem .4rem}.ui-button,.ui-input,.ui-elements button,.ui-elements select,.ui-elements textarea,.ui-elements input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]){font:inherit;background:var(--ui-panel);color:var(--ui-fg);border:1px solid var(--ui-border);padding:8px;border-radius:var(--ui-radius)}.ui-button,.ui-elements button{cursor:pointer}.ui-button[aria-current=page]{border-color:var(--ui-accent);font-weight:700}.ui-button:hover,.ui-elements button:hover{border-color:var(--ui-accent)}.ui-button:disabled,.ui-elements button:disabled{opacity:.4;cursor:default}.ui-elements input[type=range],.ui-elements input[type=checkbox],.ui-elements input[type=radio]{accent-color:var(--ui-accent)}.ui-elements label{color:var(--ui-muted)}.ui-muted{color:var(--ui-muted)}.ui-back{margin:0 0 8px;font-size:.875rem}.ui-back .ui-links{margin:0}.ui-back a{color:var(--ui-muted);text-decoration:none}.ui-back a:hover,.ui-back a:focus-visible{color:var(--ui-accent);text-decoration:underline}.ui-output{font:inherit;white-space:pre-wrap;overflow:auto;color:var(--ui-fg);border-radius:4px;padding:.75rem}pre code,.ui-output code{font-family:inherit;color:inherit}pre.ui-output code{background:transparent}@media(max-width:600px){.ui-page{padding:.75rem}.ui-grid{grid-template-columns:minmax(0,1fr)}.ui-card,.ui-panel{margin:.75rem 0;padding:.75rem}}.ui-lightbox{border:1px solid var(--ui-border);background:var(--ui-panel);color:var(--ui-fg);padding:1rem;max-width:min(96vw,960px);max-height:96vh;border-radius:var(--ui-radius)}.ui-lightbox::backdrop{background:rgba(0,0,0,.72)}.ui-lightbox img{display:block;max-width:100%;max-height:calc(96vh - 8rem);margin:auto}.ui-lightbox-bar{display:flex;gap:.5rem;justify-content:space-between;margin-top:.75rem}body:has(.ui-lightbox[open]){overflow:hidden}.ui-table,.ui-elements table{border-collapse:collapse;width:100%}.ui-table th,.ui-table td,.ui-elements th,.ui-elements td{border-bottom:1px solid var(--ui-border);padding:.25rem .5rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}.ui-table th,.ui-elements th{color:var(--ui-muted);font-weight:500}.ui-table caption,.ui-elements caption{text-align:left;color:var(--ui-muted);padding:.25rem 0}.ui-pass{color:var(--ui-accent)}.ui-fail{color:var(--ui-danger)}.ui-changed{background:color-mix(in srgb,var(--ui-accent) 18%,transparent)}.ui-tag.ui-pass{border-color:var(--ui-accent)}.ui-tag.ui-fail{border-color:var(--ui-danger)}}
 body[data-ui-labels=words] [data-ui-word]{font-size:0}[data-ui-labels=words] [data-ui-word]::after{content:attr(data-ui-word);font-size:14px}[data-ui-group]~[data-ui-group]{border-top:1px dashed var(--ui-border);padding-top:8px}""",
     "shared.css": r"""@layer components{.ui-visually-hidden{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}:where([class^="ui-"],[class*=" ui-"],[class^="ui-"] *,[class*=" ui-"] *):focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}.ui-tool h3{margin:24px 0 8px}}""",
     "matrix.css": r"""@layer components{.ui-matrix:has(>section:target)>section:not(:target){display:none}.ui-matrix>section{scroll-margin-top:16px}.ui-matrix-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--ui-matrix-col,160px),1fr));gap:var(--ui-matrix-gap,8px);padding:0;list-style:none}.ui-matrix-tiles li{border:1px solid var(--ui-border);padding:var(--ui-matrix-pad,8px);font-size:.8rem;overflow-wrap:anywhere}.ui-matrix-tiles img{display:block;width:100%;height:auto;margin:var(--ui-matrix-pad,8px) 0;background:#fff}.ui-matrix-tiles .is-missing{border-style:dashed;color:var(--ui-muted)}.ui-matrix-tiles .is-fail{outline:2px solid var(--ui-danger)}.ui-matrix-tiles .is-reference{outline:2px solid var(--ui-accent)}.ui-matrix-page>nav{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}.ui-matrix-page>nav .ui-button{white-space:nowrap;text-decoration:none}.ui-matrix a{overflow-wrap:anywhere}}
@@ -1668,6 +1668,14 @@ def module_csp_hash(source: str) -> str:
     return f"'sha256-{digest}'"
 
 
+def _refuse_style_end(css: str) -> str:
+    """🛑 Caller-authored CSS goes into a style element as is, so an HTML raw-text terminator is refused, not escaped (#602: the one
+    guard render_document and pswlib's inline widgets share)."""
+    if re.search(r"</style(?=[\s/>])", css, re.IGNORECASE):
+        raise ValueError("CSS must not contain a style end tag")
+    return css
+
+
 def render_document(
     text: str = "",
     *,
@@ -1700,9 +1708,7 @@ def render_document(
     """
     if not _theme_name(theme):
         raise ValueError("unknown theme")
-    if re.search(r"</style(?=[\s/>])", css, re.IGNORECASE):
-        raise ValueError("CSS must not contain a style end tag")
-    css = _css_once(css)                                    # 🧹 a sheet the caller joined twice (tabs_css() and a fragment's) once (#689)
+    css = _css_once(_refuse_style_end(css))                                    # 🧹 a sheet the caller joined twice (tabs_css() and a fragment's) once (#689)
     links = []
     for href in stylesheets:
         _require_local_or_https(href, label="stylesheet")
@@ -3973,7 +3979,9 @@ def add_part(page: str, part: dict[str, str], *, at: str = "bottom", scope: str 
     🎨 A page that does not carry this module's tokens (no tokens.css, no ``:root{--ui-bg…}``: another repository's own sheet) gets
     them under ``scope`` (the part's root, such as ``.ui-door-foot``), and the part's rules out of ``@layer``, so the page's own
     plain rules neither recolour nor outrank it.
-    🧹 Its module goes without what a module script of the page already runs (``_js_once``: sheet.js once on a page).
+    🧹 Its module goes without what a module script of the page already runs (``_js_once``: sheet.js once on a page). The chrome's
+    module on a page whose 🔬 runbook module (``_runbook_module``: a guide's) is not in a ``<template>`` joins it (``_js_join``), last in ``<body>``:
+    its copies of ui.js's and records.js's helpers are then said once on the page (#689).
     🔒 A page whose Content-Security-Policy lists its scripts or styles without ``'unsafe-inline'`` gets the hashes of the part's
     module and sheet added to that list, and nothing wider.
     🌐 The chrome's module (``component_parts("chrome")``) keeps, of the words this module writes into a page's body, only those the
@@ -3991,6 +3999,12 @@ def add_part(page: str, part: dict[str, str], *, at: str = "bottom", scope: str 
         raise ValueError("page has no single <head> and <body> to put the part in")
     head = page[:page.index("</head>")]
     js = _js_once(js, page) if js else js                              # 🧹 a module the page already runs: once (#689)
+    if "CHROME_TEXT=" in js:                                           # 🧹 the chrome joins the page's runbook module: its helpers once (#689)
+        templates = [m.span() for m in re.finditer(r"<template\b.*?</template>", page, re.S)]
+        for held in re.finditer(r'<script type="module">(.*?)</script>', page, re.S):
+            if held[1] == _runbook_module() and not any(a <= held.start() < b for a, b in templates):
+                js, page = _js_join([held[1], js]), page[:held.start()] + page[held.end():]
+                break
     if scope and css and "tokens.css" not in head and not re.search(r":root\s*\{[^}]*--ui-bg\s*:", head):
         # A prior layered sheet cannot replace this foreign host's scoped tokens and plain rules.
         css = _css_once(css)
@@ -4009,6 +4023,12 @@ def add_part(page: str, part: dict[str, str], *, at: str = "bottom", scope: str 
         if block and listed and "'unsafe-inline'" not in listed[1]:
             page = page[:listed.end()] + " " + module_csp_hash(block) + page[listed.end():]
     return page
+
+
+def _runbook_module() -> str:
+    """🔬 A page's embedded runbook as one module: ui.js (with ``bindCopy()``) and records.js, their shared helpers (keeper, once) said
+    once (``_js_join``). The chrome joins it on a guide (``add_part``), so a guide runs each helper once (#689)."""
+    return _js_join([EMBEDDED_UI_JS + "\nbindCopy();\n", js_source("records.js")])
 
 
 def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = None, url: str | None = None) -> str:
@@ -4067,7 +4087,7 @@ def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = N
                 ".ui-runbook-side select{width:100%}.ui-runbook-main>.ui-choice-panel>h3:first-child{margin-top:0}"
                 "@media(max-width:960px){.ui-runbook[data-layout=side]{grid-template-columns:1fr}.ui-runbook-side{position:static}}")
         if module_base is None:
-            script = module_script(EMBEDDED_UI_JS + "\nbindCopy();\n") + module_script(js_source("records.js"))
+            script = module_script(_runbook_module())
         else:
             # A joined view can mount after records.js has already run, or after its first view event.
             imports = "".join(_shared_module_import(module_base, name, bindings)
@@ -8929,11 +8949,13 @@ def component_parts(name: str, /, *args: Any, module_base: str | None = None, **
 
 def _js_join(sources: Sequence[str]) -> str:
     """🔗 Modules as one script (a part's modules, joined): a helper a later one carries (``_js_take``'s lines) that an earlier one already
-    declares, the same lines, exported or not, is said once, so the module reads (a module running alone still carries its own)."""
+    declares, the same lines, exported or not, is said once, so the module reads (a module running alone still carries its own); so is a
+    one-line ``const`` / ``let`` it carries along (records.js's KANA tables in the chrome)."""
     out = ""
     for code in sources:
-        for block in re.findall(r"^(?:async )?function \w+\(.*(?:\n[ \t].*)*(?:\n\})?\n", code, re.M):
-            if block in out or "export " + block in out:
+        for block in re.findall(r"^(?:async )?function \w+\(.*(?:\n[ \t].*)*(?:\n\})?\n|^(?:const|let) \w+=.*;\n", code, re.M):
+            if (re.search(rf"^{re.escape(block)}", out, re.M) if block.startswith(("const ", "let "))   # a top-level line, not a body's
+                    else block in out or "export " + block in out):
                 code = code.replace(block, "", 1)
         out += code
     return out
@@ -9886,7 +9908,10 @@ def btk_adapter(adapter_id: str, url: str | None = None) -> dict[str, Any]:
 
 
 # 🎛️ studio.css: the shared row of controls (.ui-studio-row: the GIF maker, the play studio, the portfolio's tools and DRAgoWing's heatmap page).
-_CSS["studio.css"] = "@layer components{.ui-studio-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}.ui-studio-row .ui-input{flex:1 1 192px;min-width:0}}"
+_CSS["studio.css"] = ("@layer components{.ui-studio-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}"
+                      ".ui-studio-row .ui-input:not([type=color]){flex:1 1 192px;min-width:0}"   # 🎨 a swatch never stretches into a bar
+                      ".ui-studio-row :is(.ui-button,.ui-input,select){min-height:48px;box-sizing:border-box}"   # 📏 one 48px row
+                      ".ui-studio-row input[type=color]{flex:none;inline-size:48px;block-size:48px;padding:0}}")
 
 
 # --- Door-to-Door and emoji transitions: one emoji per page, a go/return notation, a seeded draw, a pull-down ----------------------------
@@ -11283,24 +11308,26 @@ export function createLocalModel(runtime, {
  judge = null,
  page = globalThis,
 } = {}){
- let llm=null,busy=false,warming=null,loading=null,retiring=null,releaseFailed=false;
+ if(!Number.isSafeInteger(nCtx)||nCtx<2)throw new RangeError("nCtx must be an integer >= 2");
+ let llm=null,llmFit=null,busy=false,warming=null,loading=null,retiring=null,releaseFailed=false,judgeEpoch=0;
  // 🧠 The memory guard: below leanGb, the lighter weights (when the page has them) and half the context (🔧 tools then stay off), the
  // judge only once the answer model is in; below refuseGb, only the lighter weights, or no answer model at all (the judge alone).
  // An absent or invalid estimate is not evidence that the full model fits.
  // Only an explicitly supplied lite model may be attempted in that case.
  const plan=()=>{const observed=memory(),gb=Number.isFinite(observed)&&observed>0?observed:undefined;
   const level=gb===undefined||gb<refuseGb?"none":gb<leanGb?"lean":"full";
-  return {level,gb,n_ctx:level==="full"?nCtx:nCtx>>1,model:level==="full"?runtime.model:runtime.lite??(level==="lean"?runtime.model:null)}};
- const wake=()=>{Promise.resolve().then(()=>judge?.warm?.()).catch(()=>{})};   // ⚖️ a judge that fails says so on its own score()
+  return {level,gb,n_ctx:level==="full"?nCtx:Math.floor(nCtx/2),model:level==="full"?runtime.model:runtime.lite??(level==="lean"?runtime.model:null)}};
+ // A selective close during a pending load must not be undone by its deferred wake.
+ const wake=epoch=>{Promise.resolve().then(()=>{if(epoch===judgeEpoch)return judge?.warm?.()}).catch(()=>{})};
  // Only a question, or warm(), loads the model; concurrent generation is already guarded by busy.
  const wasm=runtime.wllama+"wasm/wllama.wasm",lib=()=>importModule(runtime.wllama+"index.js"),
   load=async show=>{
     if(releaseFailed)throw new Error("モデルを終了できませんでした。ページを開き直してください");
     if(retiring)throw new Error("モデルの終了待ちです");
-    const fit=plan();
+    const fit=plan(),epoch=judgeEpoch;
     if(!fit.model){if(fit.gb===undefined)throw new Error("🧠 メモリ未観測: 軽量モデルが指定されていません");   // ⚠️ is the caller's to add (chat.js prefixes it)
-     wake();throw new Error(`🧠 ${fit.gb} GB: この端末のメモリではモデルを読み込めません`)}
-    if(fit.level==="full")wake();   // ⚖️ the judge starts with the answer model
+     wake(epoch);throw new Error(`🧠 ${fit.gb} GB: この端末のメモリではモデルを読み込めません`)}
+    if(fit.level==="full")wake(epoch);   // ⚖️ the judge starts with the answer model
     const task=startTask(async signal=>{
      show("⏳ 🤖 llama.cpp…",{});
      const {Wllama}=await lib();
@@ -11324,7 +11351,7 @@ export function createLocalModel(runtime, {
       }});
       loadedAfterAbort=signal.aborted;
       signal.throwIfAborted();
-      return llm=engine;
+      llmFit=fit;return llm=engine;
      }catch(error){
       if(!cleanup)stop();
       // An early exit can precede the provider's worker creation. If that
@@ -11337,11 +11364,11 @@ export function createLocalModel(runtime, {
      }finally{signal.removeEventListener("abort",stop)}
     },{timeoutMs:loadTimeoutMs});
     loading=task;
-    try{const engine=await task.promise;if(fit.level!=="full")wake();return engine}finally{if(loading===task)loading=null}
+    try{const engine=await task.promise;if(fit.level!=="full")wake(epoch);return engine}finally{if(loading===task)loading=null}
   };
  // 🔧 tools {list, call}: first the model may call the advertised tools (call(name, arguments) → {result}); their results join the talk
  const QUIET={temperature:0.3,chat_template_kwargs:{enable_thinking:false}},
-  roomy=()=>{const info=llm.getLoadedContextInfo?.()??{};return Math.min(info.n_ctx??0,info.n_ctx_train||info.n_ctx||0)>=2048};   // 🔧 tools need the room
+  roomy=()=>{const info=llm.getLoadedContextInfo?.()??{};return llmFit?.level==="full"&&Math.min(llmFit.n_ctx,info.n_ctx??0,info.n_ctx_train||info.n_ctx||0)>=2048};   // 🔧 tools need the room
  const generate=async(messages,show,limit=256,tools=null)=>{
   if(warming){show("⏳ 🔥 …",{});await warming.catch(error=>{if(error?.name==="AbortError"||error?.name==="TimeoutError")throw error})}   // 🔥 a question during warm() waits for it, then reads on from it
   if(busy)throw new Error("生成中です");
@@ -11372,13 +11399,15 @@ export function createLocalModel(runtime, {
  generate.warmRuntime=()=>{if(!fetched&&!llm&&!busy&&!frugal()&&plan().model){fetched=true;lib().catch(()=>{});fetchWasm(wasm).catch(()=>{})}};
  generate.frugal=frugal;
  generate.plan=plan;   // 🧠 {level: full | lean | none, gb, model, n_ctx}: what the next load would read
- // Loading can be cancelled; do not interrupt an already-running conversation. The judge goes with the weights.
- generate.unload=async()=>{
-  if(loading){loading.cancel();judge?.close?.();return}
-  if(busy)throw new Error("生成中です");
-  judge?.close?.();
+ // Unload either resident model, or both by default. Active LLM inference is not interrupted.
+ generate.unload=async(target="all")=>{
+  if(!["all","llm","nli"].includes(target))throw new RangeError("unload target: all, llm, nli");
+  if(target!=="nli"&&busy&&!loading)throw new Error("生成中です");
+  if(target!=="llm"){judgeEpoch++;judge?.close?.()}
+  if(target==="nli")return;
+  if(loading){loading.cancel();return}
   if(retiring)return retiring;
-  const engine=llm;llm=null;
+  const engine=llm;llm=null;llmFit=null;
   if(engine){
    const cleanup=retiring=Promise.resolve().then(()=>engine.exit?.());
    try{await cleanup}catch(error){releaseFailed=true;throw error}
@@ -11392,7 +11421,7 @@ export function createLocalModel(runtime, {
   try{if(!llm)await load(show);await llm.createChatCompletion({messages,max_tokens:1,...QUIET,...(tools.length&&roomy()?{tools,tool_choice:"auto"}:{})})}
   finally{busy=false}})().finally(()=>{warming=null});
  // 🚪 Leaving the page (or its back-forward cache) gives the memory back; the next question loads again.
- page?.addEventListener?.("pagehide",()=>{if(!busy)generate.unload().catch(()=>{})});
+ page?.addEventListener?.("pagehide",()=>{if(loading||!busy)generate.unload().catch(()=>{})});
  return generate;
 }
 """
@@ -11402,29 +11431,30 @@ import {workerClient} from "./async-task.js";
 
 const TRANSFORMERS = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js";
 const WASM = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0-dev.20250409-89f8206ba4/dist/";
-// 🗜️ One MiniLMv2-L6 judge, two precisions with the same labels. q8 (107 MB, a quarter of fp32) is the transformers.js export, which keeps
-// its config and tokenizer at the top; fp32 (428 MB) is the original ONNX export, whose config and tokenizer TalkCompress uses, under onnx/.
-const SOURCES = {
-    q8: {model: "onnx-community/multilingual-MiniLMv2-L6-mnli-xnli-ONNX", revision: "ca5daf3d11b6c4b3143b1f4602a2edfb64c3ad7e", path: "{model}/resolve/{revision}/", subfolder: "onnx"},
-    fp32: {model: "MoritzLaurer/multilingual-MiniLMv2-L6-mnli-xnli", revision: "0a71e92a985b6e1ad1828cf67ce9c459639c1dca",
-           path: "{model}/resolve/{revision}/onnx/", subfolder: ""},
-};
+// The pinned community export has these ONNX files. Their WASM support/accuracy is
+// an experiment, not inferred from file presence. Original fp32 remains the reference.
+const COMMUNITY = {model: "onnx-community/multilingual-MiniLMv2-L6-mnli-xnli-ONNX", revision: "ca5daf3d11b6c4b3143b1f4602a2edfb64c3ad7e",
+    path: "{model}/resolve/{revision}/", subfolder: "onnx"};
+const ORIGINAL = {model: "MoritzLaurer/multilingual-MiniLMv2-L6-mnli-xnli", revision: "0a71e92a985b6e1ad1828cf67ce9c459639c1dca",
+    path: "{model}/resolve/{revision}/onnx/", subfolder: ""};
+const DTYPES = ["fp32","q8","int8","uint8","fp16","q4","bnb4","q4f16"];
 
-export function createNliJudge({dtype = "q8", timeoutMs = 180000} = {}) {
-    if (!Object.hasOwn(SOURCES, dtype)) throw new RangeError(`dtype is one of ${Object.keys(SOURCES).join(", ")}`);
+export function createNliJudge({dtype = "q8", source = dtype==="fp32"?"original":"community", timeoutMs = 180000} = {}) {
+    if (!DTYPES.includes(dtype)) throw new RangeError(`dtype is one of ${DTYPES.join(", ")}`);
+    if (source!=="community" && !(source==="original" && dtype==="fp32")) throw new RangeError("unsupported NLI source/dtype");
     let client;
     const ask = async payload => {
         if (!client || client.closed) client = workerClient(new Worker(import.meta.url, {type: "module"}), {timeoutMs});
         const current = client;
         try {
-            return await current.request([...payload, dtype]).promise;
+            return await current.request([...payload, dtype, source]).promise;
         } catch (error) {
             current.close(error);
             throw error;
         }
     };
     return {
-        dtype,
+        dtype, source,
         async score(question, hypotheses) {
             if (!Object.keys(hypotheses).length) return {};
             return ask([question, hypotheses]);
@@ -11435,9 +11465,9 @@ export function createNliJudge({dtype = "q8", timeoutMs = 180000} = {}) {
     };
 }
 
-async function loadJudge(dtype) {
+async function loadJudge(dtype, source) {
     const {AutoTokenizer, AutoModelForSequenceClassification, env} = await import(TRANSFORMERS);
-    const {model: MODEL, revision: REVISION, path, subfolder} = SOURCES[dtype];
+    const {model: MODEL, revision: REVISION, path, subfolder} = source==="original"?ORIGINAL:COMMUNITY;
     env.allowLocalModels = false;
     env.remotePathTemplate = path;
     const wasm = env.backends.onnx.wasm;
@@ -11468,9 +11498,9 @@ async function loadJudge(dtype) {
 
 if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScope) {
     let judge;
-    self.onmessage = async ({data: [id, question, hypotheses, dtype]}) => {
+    self.onmessage = async ({data: [id, question, hypotheses, dtype, source]}) => {
         try {
-            const score = await (judge ??= loadJudge(dtype));   // one worker, one precision: createNliJudge() fixes it
+            const score = await (judge ??= loadJudge(dtype, source));   // one worker, one precision: createNliJudge() fixes it
             self.postMessage([id, null, Object.keys(hypotheses).length ? await score(question, hypotheses) : {}]);
         } catch (error) {
             self.postMessage([id, String(error?.message ?? error)]);
@@ -21916,9 +21946,11 @@ def normalize_object_parts(parts: Sequence[Mapping[str, Any]]) -> tuple[dict[str
     return tuple(out)
 
 
-def _validate_part_scope(scope: str) -> str:
-    if not isinstance(scope, str) or not _OBJECT_PART_SCOPE.match(scope):
-        raise ValueError(f"scope must match {_OBJECT_PART_SCOPE.pattern!r}, got {scope!r}")
+def _validate_part_scope(scope: str, name: str = "scope") -> str:
+    """🪪 The one check for a scope or an element id (a letter, then up to 63 letters, digits, _ or -), shared by the part
+    picker, pswlib's element_appearance, object_part_colors, etch_sketch_ui and pyramid_sort_wave (#602)."""
+    if not isinstance(scope, str) or not _OBJECT_PART_SCOPE.fullmatch(scope):
+        raise ValueError(f"{name} must match {_OBJECT_PART_SCOPE.pattern!r}, got {scope!r}")
     return scope
 
 
@@ -22008,7 +22040,7 @@ def object_part_colors_parts_json(parts: Sequence[Mapping[str, Any]]) -> str:
 _JS["chrome.js"] = (shell_js() +
                     "// 🎨 ⚙️'s 🫧 parts: OBJECT_PART_COLORS_JS's bindObjectPartColors\n" + OBJECT_PART_COLORS_JS +
                     "// 🎨 ⚙️'s colors: ui.js's bindTheme, the same lines (one choice, pswb-theme, for every page of this origin)\n" +
-                    re.search(r"^export function bindTheme\(.*$", _JS["ui.js"], re.M)[0] + "\n" +
+                    _js_take("ui.js", "bindTheme") +
                     _js_take("ui.js", "copyText") +
                     _js_take("ui.js", "once") +
                     "// 📜 ⚙️'s spell: records.js's saveText / saveState and what they stand on, the same lines\n" +
@@ -27006,13 +27038,14 @@ export function paintTimelineAppearances(host, rows) {
   }
 }
 
-/** 🎨 One row: pick 🌐 all (the parent) or a track, then its colour, font, size, 𝐁 bold and 𝐼 italic. A field changed is the only one kept;
+/** 🎨 One row: pick 🌐 all (the parent) or a track, then its colour, font, size, <b>B</b> bold and <i>I</i> italic. A field changed is the only one kept;
  ↺ lets that slot inherit again. readOwn / writeOwn hold a track's own record, readParent / writeParent the parent's. */
 export function bindStudioTrackAppearance({ words, host, listTracks, readOwn, writeOwn, readParent, writeParent, baseOf, onChange }) {
   const row = document.createElement("div");
   row.className = "ui-studio-track-appearance";
   row.dataset.studioTrackAppearance = "";
   const slot = document.createElement("select");
+  slot.className = "ui-input";
   slot.setAttribute("aria-label", words.studio_track_choose);
   const color = document.createElement("input");
   color.type = "color";
@@ -27044,13 +27077,15 @@ export function bindStudioTrackAppearance({ words, host, listTracks, readOwn, wr
     label.append(text, control);
     return label;
   };
+  // B / I in the UI font's own weight and slant (plain <b>, <i>): mathematical letters show as tofu where no font has them
+  const mark = (tag, letter) => Object.assign(document.createElement(tag), { textContent: letter + " " });
   row.append(
     labeled(words.studio_track_choose + " ", slot),
     labeled("🎨 ", color),
     labeled(words.studio_appearance_font + " ", font),
     labeled(words.studio_appearance_size + " ", size),
-    labeled("𝐁 ", switches.bold),
-    labeled("𝐼 ", switches.italic),
+    labeled(mark("b", "B"), switches.bold),
+    labeled(mark("i", "I"), switches.italic),
     reset,
   );
   host.append(row);

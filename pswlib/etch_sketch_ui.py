@@ -5,10 +5,9 @@ from __future__ import annotations
 from html import escape
 import json
 import math
-import re
 from typing import Any
 
-from pysaiyanweboo import UI_FONT
+from pysaiyanweboo import UI_FONT, _refuse_style_end, _validate_part_scope   # 🪪 one id check and style guard (#602)
 
 __all__ = [
     "DEFAULT_WIDTH",
@@ -19,8 +18,6 @@ __all__ = [
 DEFAULT_WIDTH = 400
 DEFAULT_HEIGHT = 300
 
-_STYLE_CLOSE_RE = re.compile(r"</\s*style", re.IGNORECASE)
-_ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
 
 
 def _validate_positive_int(name: str, value: int) -> int:
@@ -41,12 +38,6 @@ def _validate_positive_float(name: str, value: float) -> float:
     if not math.isfinite(val) or val <= 0.0:
         raise ValueError(f"{name} must be finite and > 0, got {value!r}")
     return val
-
-
-def _validate_element_id(value: str) -> str:
-    if not isinstance(value, str) or not _ID_RE.match(value):
-        raise ValueError(f"element_id must match {_ID_RE.pattern!r}, got {value!r}")
-    return value
 
 
 def etch_sketch_html(
@@ -72,7 +63,7 @@ def etch_sketch_html(
     visible and spoken text: shake, sensor (buttons), dial_x, dial_y (dial faces), horizontal, vertical
     (the dials' aria-labels); each is HTML-escaped. Defaults render exactly as before.
     """
-    eid = _validate_element_id(element_id)
+    eid = _validate_part_scope(element_id, "element_id")
     w = _validate_positive_int("width", width)
     h = _validate_positive_int("height", height)
     ppr = _validate_positive_float("px_per_rad", px_per_rad)
@@ -119,8 +110,7 @@ def etch_sketch_html(
         f"#{eid} .es-btn{{padding:.45rem .8rem;border-radius:8px;border:1px solid #fecaca;"
         "background:#7f1d1d;color:#fef2f2;cursor:pointer;font-size:.8rem;font-weight:600}"
     )
-    if _STYLE_CLOSE_RE.search(css):
-        raise ValueError("Inline CSS must not contain </style>")
+    _refuse_style_end(css)
 
     script = f"""(() => {{
   const root = document.getElementById({json.dumps(eid)});

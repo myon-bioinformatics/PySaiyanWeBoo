@@ -134,7 +134,7 @@ class PyramidSortWaveTests(unittest.TestCase):
             trace.update(change)
             return [trace]
 
-        for options in ({"element_id": ""}, {"bars": 1}, {"bars": True},
+        for options in ({"element_id": ""}, {"element_id": "pyramid\n"}, {"bars": 1}, {"bars": True},
                         {"bars": 7, "traces": TRACES},
                         {"traces": [json.dumps(TRACES[0])]},
                         {"traces": broken(schema="pyramid-sort-wave/v0")},
