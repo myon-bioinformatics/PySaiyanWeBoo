@@ -26982,6 +26982,14 @@ export function applyTrackChrome(box, appearance, cssVar = "--studio-track-color
   box.style.setProperty(cssVar, appearance.color);
 }
 
+/** 🔤 Text over a painted #rrggbb: black or white, whichever contrasts more (WCAG; one of them always reaches 4.58:1), so a
+ clip stays readable whatever the theme around it. */
+export function readableTextColor(background) {
+  const [r, g, b] = [1, 3, 5].map(i => { const c = parseInt(background.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return (1.05 / (y + 0.05)) >= ((y + 0.05) / 0.05) ? "#ffffff" : "#000000";
+}
+
 export function paintTimelineAppearances(host, rows) {
   if (!host || !rows?.length) return;
   for (const row of rows) {
@@ -26989,7 +26997,8 @@ export function paintTimelineAppearances(host, rows) {
     if (!color) continue;
     const lane = host.querySelector(`.ui-media-track[data-track="${CSS.escape(row.id)}"]`);
     if (!lane) continue;
-    lane.querySelectorAll(".ui-media-clip").forEach(clip => { clip.style.background = color; });
+    const text = HEX.test(color) ? readableTextColor(color) : "";
+    lane.querySelectorAll(".ui-media-clip").forEach(clip => { clip.style.background = color; if (text) clip.style.color = text; });
   }
 }
 

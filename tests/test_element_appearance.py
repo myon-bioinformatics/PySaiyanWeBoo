@@ -152,3 +152,29 @@ class InheritedAppearanceTests(unittest.TestCase):
         self.assertEqual(out[1], f"600 36px Yu Gothic,{ui.UI_FONT}")       # 🔤 the shared UI font follows the chosen one
         self.assertEqual(out[2], f"italic 700 36px Yu Gothic,{ui.UI_FONT}")   # 𝐁 𝐼 set
         self.assertEqual(out[3], f"400 36px Yu Gothic,{ui.UI_FONT}")          # 𝐁 false over the caller's usual weight
+
+    def test_painted_timeline_clips_keep_aa_text_in_every_theme(self):
+        """🔤 A clip painted its track colour (#2563eb by default) gets black or white text that reaches WCAG AA 4.5:1 on that
+        colour, whatever the theme: --ui-fg alone fell to 4.38:1 on the dark default and 3.06:1 on the light one."""
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        rng = random.Random(4)
+        colors = [*TRACK_COLORS, "#ffffff", "#000000", "#777777", *("#%06x" % rng.randrange(1 << 24) for _ in range(48))]
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "element-appearance.mjs").write_text(ui.js_source("element-appearance.js"), encoding="utf-8")
+            script = (f"import * as A from {json.dumps(str(Path(tmp, 'element-appearance.mjs')))};"
+                      "globalThis.CSS = {escape: s => s};"
+                      "const clips = [{style: {}}, {style: {}}];"
+                      "const host = {querySelector: q => q.includes('\"melody\"') ? {querySelectorAll: () => clips} : null};"
+                      "A.paintTimelineAppearances(host, [{id: 'melody', appearance: {color: '#2563eb'}}, {id: 'gone', appearance: {color: '#ffffff'}}]);"
+                      "console.log(JSON.stringify(clips.map(c => c.style)));"
+                      f"console.log(JSON.stringify({json.dumps(colors)}.map(A.readableTextColor)));")
+            out = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, check=True).stdout.splitlines()
+        self.assertEqual(json.loads(out[0]), [{"background": "#2563eb", "color": "#ffffff"}] * 2)
+        texts = json.loads(out[1])
+        for background, text in zip(colors, texts):
+            self.assertIn(text, ("#ffffff", "#000000"))
+            self.assertGreaterEqual(ui.contrast_ratio(text, background), 4.5, background)
+        # 🌗 why not --ui-fg: some theme's own text misses AA on the default clip colour
+        self.assertTrue(any(ui.contrast_ratio(t["--ui-fg"], "#2563eb") < 4.5 for t in ui.theme_palettes().values()))
