@@ -310,6 +310,22 @@ class HostedModulesBrowserTests(unittest.TestCase):
                                             evaluate_layout_checkpoint(altered, allow_overlap=policy)
                                         erased.append({"fields": removed, "allow_overlap": policy})
                             self.assertEqual(len(erased), 21)
+                            # Timing evidence is independent of overlap permission.
+                            timing = case["sampling_window_mutations"] = []
+                            for field in ("duration_ms", "elapsed_ms", "sampled_ms",
+                                          "first_frame_ms", "max_frame_gap_ms", "zero_sampled_ms"):
+                                if field == "zero_sampled_ms":
+                                    altered = {**overlap, "sampled_ms": 0}
+                                else:
+                                    self.assertIn(field, overlap)
+                                    altered = {k: v for k, v in overlap.items() if k != field}
+                                for policy in (False, True, [tuple(selectors)]):
+                                    with self.assertRaisesRegex(
+                                        ValueError, "inconsistent layout checkpoint sampling window"
+                                    ):
+                                        evaluate_layout_checkpoint(altered, allow_overlap=policy)
+                                    timing.append({"mutation": field, "allow_overlap": policy})
+                            self.assertEqual(len(timing), 18)
                             self.assertEqual(json.dumps(overlap, sort_keys=True), snap)
                             self.assertEqual((paint.call_count, layout.call_count), (3, 2))
                             second.evaluate("e => e.setAttribute('y', '100')")
@@ -381,6 +397,7 @@ class HostedModulesBrowserTests(unittest.TestCase):
                 c.get("contrast", {}).get("status") == "fail" and
                 c.get("contrast_relaxed", {}).get("status") == "pass" and
                 len(c.get("auxiliary_removal_without_duration", [])) == 21 and
+                len(c.get("sampling_window_mutations", [])) == 18 and
                 c.get("observation_calls") == {"paint": 5, "layout": 4}
                 and (c.get("identifier_mutation", {}).get("restored") is True
                      if c["width"] == 320 and c["theme"] == "modern" else True)
