@@ -516,7 +516,7 @@ from pathlib import Path
 root, staged = map(Path, sys.argv[1:])
 sys.path[:0] = [str(root), *(str(staged / name) for name in
                              ("ascii_artist", "markdown", "DRAgoWing", "QueRyu", "BlueProbe", "xprobe", "yourself",
-                              "PythDRagoras", "TalkCompress", "CaChereCyCle"))]
+                              "PythDRagoras", "CaChereCyCle"))]
 import ascii_artist as aa
 import dragowing as dw
 import markdown as md
@@ -532,7 +532,6 @@ import xprobe
 import yourself
 import pythdragoras
 from pythlib import matrix_factors
-from RulePeerCodec import numeric_rows
 import cacherecycle
 assert Path(ui.__file__).resolve() == root / "pysaiyanweboo.py"
 assert Path(market.__file__).resolve() == root / "pswlib" / "render_market.py"
@@ -548,7 +547,6 @@ for module, name, filename in ((aa, "ascii_artist", "ascii_artist.py"),
                                (yourself, "yourself", "yourself.py"),
                                (pythdragoras, "PythDRagoras", "pythdragoras.py"),
                                (matrix_factors, "PythDRagoras", "pythlib/matrix_factors.py"),
-                               (numeric_rows, "TalkCompress", "RulePeerCodec/numeric_rows.py"),
                                (cacherecycle, "CaChereCyCle", "cacherecycle.py")):
     assert Path(module.__file__).resolve() == staged / name / filename
 
@@ -1201,52 +1199,21 @@ with tempfile.TemporaryDirectory() as directory:
         {"name": "corrupt-diagram-record", "value": key, "raises": cacherecycle.IntegrityError}])
     assert len(receipt["results"]) == 1 and receipt["passed"], receipt
 
-# One exact source array travels through structure, numeric packet and verified
-# cache. Separately, an explicitly accepted numerical approximation is restored
-# from its own factor record. Never quantize grid categories or imply losslessness.
+# One exact source array reaches every display: ASCII/cells, heatmap and 3D height.
+# The display-independent numeric packet, factor-record cache and corrupt-cache
+# rejections are Aoi's C004 NumericCacheIntegration (Aoi #535); exhaustive bit widths
+# and malformed inputs belong to TalkCompress, PythDRagoras and CaChereCyCle.
 original = [[1.0, 2.0, 3.0], [2.0, 4.0, 6.0]]
 grid = aa.make_figure("grid", matrix=original)
-exact_bytes = json.dumps(grid, sort_keys=True, allow_nan=False).encode()
-packet = numeric_rows.pack_numeric_rows(grid["data"]["matrix"], columns=3)
-trial = matrix_factors.matrix_approximation(original, rank=1, max_abs_error=1e-10)
-assert trial["accepted"]
-factor_bytes = json.dumps(trial, sort_keys=True, allow_nan=False).encode()
-with tempfile.TemporaryDirectory() as directory:
-    cache = cacherecycle.BinaryCache(Path(directory))
-    for payload in (exact_bytes, packet, factor_bytes):
-        key = hashlib.sha256(payload).hexdigest()
-        cache[key] = payload
-        assert cache[key] == payload
-    restored = aa.parse_figure_json(cache[hashlib.sha256(exact_bytes).hexdigest()])
-    cols, rows = numeric_rows.unpack_numeric_rows(cache[hashlib.sha256(packet).hexdigest()])
-    assert restored == grid and cols == 3 and rows == original
-    recovered_trial = json.loads(cache[hashlib.sha256(factor_bytes).hexdigest()])
-    view = matrix_factors.matrix_approximation_view(original, recovered_trial)
-    approx = view["approximation"]
-    error = max(abs(x-y) for row, recovered in zip(original, approx)
-                for x, y in zip(row, recovered))
-    assert error == recovered_trial["max_abs_error"] <= recovered_trial["error_budget"]
-    assert dw.matrix_figure([0,1,2], [0,1], rows)["data"][0]["z"] == original
-    assert dw.grid_height_figure(rows)["data"][-1]["z"] == [v for row in original for v in row]
-    assert dw.grid_height_figure(approx)["data"][-1]["z"] == [v for row in approx for v in row]
-    assert aa.grid_text(restored["data"]) == aa.grid_text(grid["data"])
-    # Exhaustive bit widths, character alphabets and their malformed inputs
-    # belong to TalkCompress and CaChereCyCle. This page only needs the
-    # representative restored numeric and approximation data above.
-    shared = [0, 10]
-    for matrix in (original, approx):
-        trace = dw.matrix_figure([0,1,2], [0,1], matrix, color_range=shared)["data"][0]
-        assert trace["z"] == matrix and [trace["zmin"], trace["zmax"]] == shared
-    assert render(aa.figure_markdown(restored)) == render(aa.figure_markdown(grid))
-    bad_key = hashlib.sha256(packet).hexdigest()
-    (Path(directory) / (bad_key + ".ccz")).write_bytes(b"corrupt")
-    try:
-        cache[bad_key]
-    except cacherecycle.IntegrityError:
-        pass
-    else:
-        raise AssertionError("corrupt cache accepted")
-# Rejected approximation budgets are PythDRagoras' matrix_factors contract.
+restored = aa.parse_figure_json(json.dumps(grid, sort_keys=True, allow_nan=False).encode())
+assert restored == grid and aa.grid_text(restored["data"]) == aa.grid_text(grid["data"])
+rows = restored["data"]["matrix"]
+assert dw.matrix_figure([0,1,2], [0,1], rows)["data"][0]["z"] == original
+assert dw.grid_height_figure(rows)["data"][-1]["z"] == [v for row in original for v in row]
+shared = [0, 10]
+trace = dw.matrix_figure([0,1,2], [0,1], rows, color_range=shared)["data"][0]
+assert trace["z"] == original and [trace["zmin"], trace["zmax"]] == shared
+assert render(aa.figure_markdown(restored)) == render(aa.figure_markdown(grid))
 
 from pswlib.browser import mount_html
 

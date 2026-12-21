@@ -49,7 +49,6 @@ RENDER_MARKET_FIXTURE_PINS = (
     ("PythDRagoras", "b09e47688f9b2678835dfd485ef065e7cd071e14", "pythlib/matrix_factors.py", "b558ba373f8de8714740793291346ee7315c04ed"),
     ("PythDRagoras", "8b4e349a0110eca1fcb369753117948fb81ebb7d", "pythlib/conditions.py", "56dbfdf73b135def21d80225d54bb56d706d03f9"),
     ("FluidFullSpeedSimulation", "5609cca8df9bd3fac43555bc4770fbb115174c2e", "fluidlib/link_chain.py", "a78182aee2a402eac7ac9dff768c76dc700afb6d"),
-    ("TalkCompress", "7fabad65dbb48125515a92a2984b948e518c4245", "RulePeerCodec/numeric_rows.py", "f6bc58a01599d2d3887644ee6f2f4b408fd291da"),
     ("CaChereCyCle", "fef40f5bdf613baa831e4c1ffb421be01b43f51e", "cacherecycle.py", "8ae404d3ec14010fc00237f0b47cf1f383b079d8"),
     ("TopOntoLogy", "3f4e4573f5bda9b71d634d4ea5aa8613477cf656", "topontology.py", "c52fc025857740113bfa7cad45a0c6d7c79521ec"),
     ("TopOntoLogy", "3f4e4573f5bda9b71d634d4ea5aa8613477cf656", "topolib/__init__.py", "dd9061fcc304a806bf06b5a8ba4bf2860801fdab"),
