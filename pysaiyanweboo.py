@@ -11212,12 +11212,11 @@ _JS["local-model.js"] = r"""
 /** The shared browser answer engine. Construction and warmRuntime() never open the model weights; warm() does, when the person said yes. */
 import {startTask} from "./async-task.js";
 
-/** 🧠 What this browser can hold, in GB: the smaller of deviceMemory (a coarse bucket) and the JS heap limit. Safari reports neither,
- *  and an iPhone or iPad tab is killed far below the phone's RAM, so policy uses 2 (not observed RAM). undefined: nothing is known. */
+/** 🧠 The smaller available estimate in GiB: deviceMemory (a coarse bucket) and the JS heap limit.
+ *  A browser that exposes neither (including Safari) has no estimate; device identity is not evidence of usable memory. */
 export function deviceMemoryGb({navigator: nav = globalThis.navigator ?? {}, performance: perf = globalThis.performance} = {}){
  const known=[nav.deviceMemory,perf?.memory?.jsHeapSizeLimit/2**30].filter(gb=>Number.isFinite(gb)&&gb>0);
- if(known.length)return Math.min(...known);
- return /iP(hone|ad|od)/.test(nav.userAgent??"")||nav.platform==="MacIntel"&&nav.maxTouchPoints>1?2:undefined;
+ return known.length?Math.min(...known):undefined;
 }
 
 // runtime {wllama, model, lite?}: lite is a lighter GGUF for a device with little memory.
