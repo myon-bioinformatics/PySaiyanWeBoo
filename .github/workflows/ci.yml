@@ -29,6 +29,9 @@ jobs:
     permissions:
       contents: read
     uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-change-detection.yml@main
+    with:
+      # This generated inventory is consumed by tests/test_flutter.py, not prose.
+      force_heavy_paths: docs/flutter-migration-inventory.json
 
   python-floor-page-contract:
     if: needs.changes.outputs.product_changed == 'true'

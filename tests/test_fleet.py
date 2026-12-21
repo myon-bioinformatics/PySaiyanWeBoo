@@ -102,6 +102,15 @@ class CanonicalCI(unittest.TestCase):
         studio = (workflows / 'successor-studios.yml').read_text(encoding='utf-8')
         self.assertIn('nano_apt.py --list ci/apt-audio.txt --install --strict', studio)
         self.assertIn('pactl load-module module-native-protocol-tcp listen=127.0.0.1', studio)
+        # The normal pytest lane owns non-browser successor checks. The data
+        # fixture is not a documentation-only change, and browser lanes only
+        # exercise their own acceptance suite.
+        self.assertIn('force_heavy_paths: docs/flutter-migration-inventory.json', text)
+        self.assertIn('uv run --group stagehand pytest -v', text)
+        for unit_path in ('tests/test_flutter.py', 'docs/flutter-migration-inventory.json',
+                          'tools/flutter_migration_inventory.py'):
+            self.assertNotIn(unit_path, studio)
+        self.assertIn('python tests/integration/flutter_browser.py -v', studio)
         platform = (workflows / 'platform-matrix.yml').read_text(encoding='utf-8')
         self.assertIn('scripts/ci_checks.py install-playwright-deps', platform)
         for command in ('configure-webkit-apt', 'platform-tests', 'platform-probe', 'platform-report', 'follow-main-check'):
