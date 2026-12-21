@@ -66,14 +66,14 @@ def test_one_studio_toolbar_table_gives_each_act_one_face_and_one_meaning():
 
 
 def test_toolbar_and_side_faces_draw_on_common_fonts():
-    """🔣 A face is an emoji (above U+1F000, one with VS16, or one shown as emoji by default) or plain text (ASCII, kana, kanji):
+    """🔣 A face is an emoji (above U+1F000, one with VS16, or one shown as emoji by default) or plain text (ASCII and its space, kana, kanji):
     math and geometric signs (⧉ ⊞ ▭ ◯ △ ↻ ↺ ⏹ ☰ ✕) draw as tofu where no font has them (portfolio #620, #627). A 😊 or (^^)
     candidate is text the act inserts, not a face, so its own characters are not checked."""
     import unicodedata
     as_emoji = set('⌚⌛⏩⏪⏫⏬⏰⏳◽◾☔☕♿⚓⚡⚪⚫⚽⚾⛄⛅⛎⛔⛪⛲⛳⛵⛺⛽✅✊✋✨❌❎❓❔❕❗➕➖➗➰➿⬛⬜⭐⭕')
 
     def draws(face):
-        return face and all(" " < c < "\x7f" or ord(c) >= 0x1F000 or c in "\ufe0f\u200d" or c in as_emoji or face[i + 1:i + 2] == "\ufe0f"
+        return face and all(" " <= c < "\x7f" or ord(c) >= 0x1F000 or c in "\ufe0f\u200d" or c in as_emoji or face[i + 1:i + 2] == "\ufe0f"
                             or unicodedata.name(c, "").startswith(("CJK", "HIRAGANA", "KATAKANA")) for i, c in enumerate(face))
 
     groups, _inside, _after = ui.workbench_toolbar()
@@ -82,6 +82,10 @@ def test_toolbar_and_side_faces_draw_on_common_fonts():
     assert [face for face in faces if not draws(face)] == []
     spots = re.search(r'data-menu="spots"[^>]*><summary [^>]*>([^<]*)<', ui.chrome_html({"id": "faces"}))[1]
     assert draws(spots), spots
+    # 🧰 every face of the shared chrome (its menus, buttons and the chat's 📤), the board on: ☆ ★ ⋯ are JIS symbols Japanese fonts carry
+    chrome = ui.chrome_html({"id": "faces", "board": {"title": "T", "items": [{"text": "a"}]}}) + ui.chat_html()
+    chrome_faces = {face.strip() for face in re.findall(r'<(?:summary|button)\b[^>]*>([^<]+)</(?:summary|button)>', chrome)} - {"☆", "★", "⋯"}
+    assert sorted(face for face in chrome_faces if not draws(face)) == [], chrome_faces
     assert not set('⧉⊞▭◯△↻↺☰✕') & set(ASSETS['index.html'].decode('utf-8') + SCRIPT)
 
 
