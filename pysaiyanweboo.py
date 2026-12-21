@@ -3950,14 +3950,16 @@ def _unlayer(css: str) -> str:
 
 def _js_once(js: str, page: str) -> str:
     """``js`` without what a module script of ``page`` (outside a ``<template>``) already runs: all of it when it is that script, else
-    each browser module (``js_modules()``) such a script carries whole. Of that module stay only the functions the rest of ``js`` calls
+    each browser module (``js_modules()``) such a script carries whole, or carries but for the helpers it already says (``_js_join``: the
+    views' module, sheet.js then coachmark.js, says ``once`` once). Of that module stay only the functions the rest of ``js`` calls
     (a helper ``_js_join`` said once, such as ``once``), or all of it when the rest names one of its other top-level names. Parts that each
     bring sheet.js (a manual's ❓ and the header's 💬) then bind the page once; a ``<template>``'s copy is its own (#689)."""
     held = re.findall(r'<script type="module"[^>]*>(.*?)</script>', re.sub(r"<template\b.*?</template>", "", page, flags=re.S), re.S)
     if js.strip() in (h.strip() for h in held):
         return ""
     for text in js_modules().values():
-        if text not in js or not any(text in h for h in held):
+        if text not in js or not any(text in h or (at := h.find(text.partition("\n")[0])) >= 0
+                                     and h.startswith(_js_join([h[:at], text])[at:], at) for h in held):   # joined after what it follows
             continue
         rest = js.replace(text, "\0", 1)
         names = re.findall(r"^(?:export )?(?:async )?(?:function\*? ?|class |const |let |var )(\w+)", text, re.M)
@@ -8983,8 +8985,8 @@ def _component_parts(name: str, args: tuple[Any, ...], kwargs: dict[str, Any], *
     if _python_room() is None and ("pythonRoom" in imports.get("async-task.js", ()) or (name == "chrome" and "data-chat-python" in html)):
         raise ValueError(f"{name} needs pythonRoom: pswlib/makimono_pyodide.py (MAKIMONO's Pyodide room) is not beside pysaiyanweboo.py")
     js = _component_source(part, module_base)
-    if name == "views" and "data-ui-sheet>" in html:                  # 🪟 the joined views' sheets: sheet.js once for all (_view_once)
-        js = _js_join([js_source("sheet.js") + "\n", js])
+    if name == "views":                                               # 🪟 🔦 the joined views' sheets and coachmarks: sheet.js and coachmark.js once for all (_view_once)
+        js = _js_join([*(js_source(n) + "\n" for n, mark in (("sheet.js", "data-ui-sheet>"), ("coachmark.js", "data-ui-coach")) if mark in html), js])
     if name == "chrome" and "data-ui-chat" in html:                    # 💬 a chat among the header's emoji: the chat's and the sheet's styles and scripts too
         css = css + ("" if bundled else "".join(css_source(n) for n in (*COMPONENTS["chat"]["css"], *COMPONENTS["sheet"]["css"])))
         room = (_shared_module_import(module_base, "async-task.js", COMPONENTS["chat"]["imports"]["async-task.js"]) if module_base is not None
@@ -9479,6 +9481,7 @@ if(typeof document!=="undefined"){
     const tour=document.getElementById(button.dataset.uiTourStart);
     if(tour?.hasAttribute("data-ui-tour")){bindCoachmarks();bindTours();startTour(tour);}
   });
+  document.addEventListener("ui-chrome-view",()=>{bindCoachmarks();bindTours()});   // 🧰 a view's coachmarks (views.js runs this module once a page)
   bindCoachmarks();bindTours();
 }
 """
@@ -10801,10 +10804,10 @@ def _view_join(page: str, source: str, name: str, at: str) -> tuple[str, str, st
 def _view_once(markup: str) -> str:
     """🧹 A joined view without what the screen already holds (#689): of its styles, the shared sheet's sources (the
     screen links the shared sheet once; ``tabs_css()`` and page_fragment_css's own rules go to the views' own sheet, ``views_css``) and a
-    style said twice; of its module scripts, sheet.js (the views' module carries it once, and it binds a sheet when the sheet first opens)
-    and a module said twice (``effect_html``'s cards share one). A view keeps every other style and script it needs when it opens, and a
+    style said twice; of its module scripts, sheet.js (the views' module carries it once, and it binds a sheet when the sheet first opens),
+    coachmark.js (the views' module carries it once, and it binds a view's coachmarks when the view shows: ui-chrome-view) and a module said twice (``effect_html``'s cards share one). A view keeps every other style and script it needs when it opens, and a
     ``<template>`` inside it stays as it is."""
-    shared, seen, sheet = (bundled_css(), _TABS_CSS, _PAGE_FRAGMENT_CSS), set(), js_source("sheet.js")
+    shared, seen, carried = (bundled_css(), _TABS_CSS, _PAGE_FRAGMENT_CSS), set(), (js_source("sheet.js"), js_source("coachmark.js"))
     def once(match):
         if match[0].startswith("<template"):
             return match[0]
@@ -10816,7 +10819,7 @@ def _view_once(markup: str) -> str:
             inner = re.sub(r"/\* css/[\w./-]+ \*/|@layer base,components,theme;", "", _css_once(match[3], shared)).strip()
             said, match = not inner or inner in seen, (f"<style>{inner}</style>",)
         seen.add(inner)
-        return "" if said or inner == sheet else match[0]
+        return "" if said or inner in carried else match[0]
     return re.sub(r"<template\b.*?</template>|(<script\b[^>]*>)(.*?)</script>|<style>(.*?)</style>", once, markup, flags=re.S)
 
 
@@ -22906,8 +22909,9 @@ if(typeof document!=="undefined")bindCoordinates();
 _JS["views.js"] = r"""/* PSWB views: one page of many #views (views_html). 🏠 #home lists them; #name shows one, #section opens the view that holds it.
 A view is an inert <template> until first opened, then its scripts run in the page's order. A view not shown is hidden and inert, its
 styles off, its dialogs and popovers closed and its audio and video paused; a framed view goes back to its <template> (its frame unloads, and loads again when shown);
-♻️ a joined view leaves the document once its scripts have run (its styles, scripts, canvases, images and ids with it) and comes back as it was left,
-its scripts not run again, so switching back and forth adds no <style>, <script> or listener (#689). The page's title is the view's, 🚪 (a door's
+♻️ a joined view leaves the document once its scripts have run (its styles, scripts, canvases, images and ids with it; its data-ui-view-ran marks
+that they have) and comes back as it was left, its scripts not run again, so switching back and forth adds no <style>, <script> or listener (#689);
+a plain section (🏠 too) leaves at once, so the page holds one <main> (#743). The page's title is the view's, 🚪 (a door's
 select) points at it, 📟 the board says what it is, and the chrome hears which view shows (ui-chrome-view). A framed view's frame tells
 the host when it loads (ui-view-frame {name, frame}); globalThis.uiViews {mount, show, current} lets the host move between views.
 🗂️ Plain sections switch the same way: each <section id=name data-ui-view>, the first (or #home) by default, view_tabs' [data-ui-nav]
@@ -22933,7 +22937,7 @@ export function bindViews(){
   const inert=view.querySelector(':scope>template');if(!inert)return;const part=document.importNode(inert.content,true);   // 💤 loads when first opened
   if(part.querySelector(framed))parked.set(view,inert);
   const marks=[...part.querySelectorAll('script')].filter(s=>runs(s.type)).map(s=>{const mark=document.createComment('▶️');s.replaceWith(mark);return[mark,s]});
-  view.replaceChildren(part);const ran=play(marks);if(!parked.has(view))joined.set(view,ran);
+  delete view.dataset.uiViewRan;view.replaceChildren(part);const ran=play(marks).then(()=>{view.dataset.uiViewRan=''});if(!parked.has(view))joined.set(view,ran);
   for(const frame of view.querySelectorAll(framed))frame.addEventListener('load',()=>{frame.dataset.ready='1';
    document.dispatchEvent(new CustomEvent('ui-view-frame',{detail:{name:view.id,frame}}))},{once:true})};
  const tell=view=>{const run=document.querySelector('.ui-board-run');if(!run)return;   // 📟 what the open view is, then the rest of the board
@@ -22945,9 +22949,9 @@ export function bindViews(){
  document.addEventListener('ui-chrome-ready',()=>{const view=current&&document.getElementById(current);if(view)host(view)});   // a chrome bound after the first view showed
  const rest=v=>{if(parked.has(v)){v.replaceChildren(parked.get(v));parked.delete(v);return}   // 💤 a view not shown: a frame unloads, the rest stays but does nothing
   for(const n of v.querySelectorAll('[popover]'))try{n.hidePopover()}catch{}for(const d of v.querySelectorAll('dialog[open]'))d.close();for(const m of v.querySelectorAll('audio,video'))m.pause();
-  joined.get(v)?.then(()=>{if(!v.hidden||held.has(v)||v.querySelector('iframe,object,embed'))return;   // ♻️ out of the document once its scripts ran (a nested frame would reload: it stays)
+  (joined.get(v)??Promise.resolve()).then(()=>{if(!v.hidden||held.has(v)||v.querySelector(':scope>template,iframe,object,embed'))return;   // ♻️ out of the document once its scripts ran, a plain section at once (a nested frame would reload: it stays; one never opened is its <template>)
    const nodes=document.createDocumentFragment();nodes.append(...v.childNodes);held.set(v,nodes)})};
- const show=(view,target,fragment)=>{mount(view);for(const v of views){const off=v!==view;if(off&&!v.hidden)rest(v);v.hidden=v.inert=off;
+ const show=(view,target,fragment)=>{mount(view);for(const v of views){const off=v!==view;if(off&&(!v.hidden||!current))rest(v);v.hidden=v.inert=off;   // the first show rests every other view (a plain section starts in the document)
    for(const s of v.querySelectorAll('style,link[rel~=stylesheet]'))s.disabled=off}   // 🎨 its styles only while it shows
   if(view.dataset.title)document.title=view.dataset.title;tell(view);
   for(const n of document.querySelectorAll('[data-ui-nav]'))if(n.dataset.uiNav===view.id)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');

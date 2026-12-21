@@ -7828,7 +7828,17 @@ def test_a_shared_sheet_or_module_is_said_once_on_a_page_and_in_its_views():
     assert templates[0].count("import {Sfx") == 1 and templates[0].count("data-sfx-effect=") == 3               # 💥 three cards, one module
     assert parts["css"].count(".ui-kv{") == 1 and parts["js"].count("const FOCUSABLE=") == 1 and "export function bindViews()" in parts["js"]
     plain = ui.component_parts("views", [{"source": "tools/#c", "document": "<p>c</p>"}])
-    assert "FOCUSABLE" not in plain["js"] and ".ui-kv{" not in plain["css"]
+    assert "FOCUSABLE" not in plain["js"] and ".ui-kv{" not in plain["css"] and "bindCoachmarks" not in plain["js"]
+    # 🔦 coachmarks in two views and on 🏠: coachmark.js leaves each <template>, the views' module carries it once (it binds a view's
+    # coachmarks when the view shows: ui-chrome-view), and 🏠's own copy (add_part) is not said again (#689: 2 → 3 per tour)
+    coach_js, coach = ui.js_source("coachmark.js"), ui.component_parts("coachmark", "#x", "?", id="tip", title="?")
+    def guided(key):
+        return ui.add_part(ui.render_document(title=key, trusted_html=f'<main><p id="{key}-x">{key}</p></main>'), {**coach, "html": coach["html"].replace('id="tip', f'id="{key}-tip')})
+    parts = ui.component_parts("views", [{"source": f"tools/#{k}", "document": guided(k)} for k in ("d", "e")])
+    assert all("data-ui-coach" in t and coach_js not in t for t in re.findall(r"<template>(.*?)</template>", parts["html"], re.S))
+    assert parts["js"].count("export function bindCoachmarks(") == 1 and '"ui-chrome-view",()=>{bindCoachmarks();bindTours()}' in parts["js"]
+    screen = ui.add_part(ui.add_part(host, parts), {"js": coach["js"]})
+    assert "".join(re.findall(r'<script type="module">(.*?)</script>', re.sub(r"<template\b.*?</template>", "", screen, flags=re.S), re.S)).count("export function bindCoachmarks(") == 1
 
 
 def test_a_guide_runs_ui_js_records_js_and_the_chrome_helpers_once(tmp_path):
