@@ -11213,7 +11213,7 @@ _JS["local-model.js"] = r"""
 import {startTask} from "./async-task.js";
 
 /** 🧠 What this browser can hold, in GB: the smaller of deviceMemory (a coarse bucket) and the JS heap limit. Safari reports neither,
- *  and an iPhone or iPad tab is killed far below the phone's RAM, so it counts as 2. undefined: nothing is known. */
+ *  and an iPhone or iPad tab is killed far below the phone's RAM, so policy uses 2 (not observed RAM). undefined: nothing is known. */
 export function deviceMemoryGb({navigator: nav = globalThis.navigator ?? {}, performance: perf = globalThis.performance} = {}){
  const known=[nav.deviceMemory,perf?.memory?.jsHeapSizeLimit/2**30].filter(gb=>Number.isFinite(gb)&&gb>0);
  if(known.length)return Math.min(...known);
@@ -11237,7 +11237,10 @@ export function createLocalModel(runtime, {
  let llm=null,busy=false,warming=null,loading=null,retiring=null,releaseFailed=false;
  // 🧠 The memory guard: below leanGb, the lighter weights (when the page has them) and half the context (🔧 tools then stay off), the
  // judge only once the answer model is in; below refuseGb, only the lighter weights, or no answer model at all (the judge alone).
- const plan=()=>{const gb=memory(),level=!(gb<leanGb)?"full":gb<refuseGb?"none":"lean";
+ // An absent or invalid estimate is not evidence that the full model fits.
+ // Only an explicitly supplied lite model may be attempted in that case.
+ const plan=()=>{const observed=memory(),gb=Number.isFinite(observed)&&observed>0?observed:undefined;
+  const level=gb===undefined||gb<refuseGb?"none":gb<leanGb?"lean":"full";
   return {level,gb,n_ctx:level==="full"?nCtx:nCtx>>1,model:level==="full"?runtime.model:runtime.lite??(level==="lean"?runtime.model:null)}};
  const wake=()=>{Promise.resolve().then(()=>judge?.warm?.()).catch(()=>{})};   // ⚖️ a judge that fails says so on its own score()
  // Only a question, or warm(), loads the model; concurrent generation is already guarded by busy.
@@ -11246,7 +11249,8 @@ export function createLocalModel(runtime, {
     if(releaseFailed)throw new Error("モデルを終了できませんでした。ページを開き直してください");
     if(retiring)throw new Error("モデルの終了待ちです");
     const fit=plan();
-    if(!fit.model){wake();throw new Error(`⚠️ 🧠 ${fit.gb} GB: この端末のメモリではモデルを読み込めません`)}
+    if(!fit.model){if(fit.gb===undefined)throw new Error("⚠️ 🧠 メモリ未観測: 軽量モデルが指定されていません");
+     wake();throw new Error(`⚠️ 🧠 ${fit.gb} GB: この端末のメモリではモデルを読み込めません`)}
     if(fit.level==="full")wake();   // ⚖️ the judge starts with the answer model
     const task=startTask(async signal=>{
      show("⏳ 🤖 llama.cpp…",{});
