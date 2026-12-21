@@ -80,7 +80,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: myon-bioinformatics/BrowserTestKit
-          ref: 8cbf21726bb6263b348fe2061fcaa3fc78e17d41 # BTK validated native button evidence
+          ref: 7683f5371541f8d4d9fce6a3ffae965d6dd1830d # BTK verified native receipt guard (#399)
           path: .browsertestkit
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -169,7 +169,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: myon-bioinformatics/BrowserTestKit
-          ref: 8cbf21726bb6263b348fe2061fcaa3fc78e17d41 # BTK validated native button evidence
+          ref: 7683f5371541f8d4d9fce6a3ffae965d6dd1830d # BTK verified native receipt guard (#399)
           path: .browsertestkit
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
