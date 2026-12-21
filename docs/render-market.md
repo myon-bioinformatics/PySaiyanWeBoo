@@ -663,6 +663,23 @@ not a browser or a sandbox. BrowserTestKit is the owner for actual rendering,
 layout and interaction checks. Only test-only source blobs are staged; no
 new runtime import or adopted vendor entry is introduced.
 
+## Responsibility of regression tests
+
+PSWB verifies the composition boundary: producer results are accepted by the
+editor, rendered with preserved values/labels/missing data, and observed through
+BlueProbe or BrowserTestKit. It does not repeat the providers' exhaustive
+numeric or text-encoding tests. At the source pins already used in this lane:
+
+- [DRAW heatmap validation and source detachment](https://github.com/myon-bioinformatics/DRAgoWing/blob/dc89355af896c448bef267183315c05bb9ad56b1/tests/test_figures.py)
+- [TalkCompress integer widths 1–64 and signedness](https://github.com/myon-bioinformatics/TalkCompress/blob/7fabad65dbb48125515a92a2984b948e518c4245/tests/test_numeric_rows.py)
+- [CaChereCyCle character alphabets 1–16 and verified cache](https://github.com/myon-bioinformatics/CaChereCyCle/blob/fef40f5bdf613baa831e4c1ffb421be01b43f51e/tests/test_cacherecycle.py)
+- [PythDRagoras rejected approximation budgets](https://github.com/myon-bioinformatics/PythDRagoras/blob/b09e47688f9b2678835dfd485ef065e7cd071e14/tests/test_matrix_factors.py)
+
+Keep representative restored matrix and approximation data and their rendering
+contract, but not a Cartesian product of codec parameters that never calls the
+page renderer. Aoi is the appropriate owner for provider-only cross-repository
+experiments; actual UI interactions remain in the existing BTK lanes.
+
 ## Actual runner observation
 
 The canonical `yourself.py` (test-only source at an explicitly recorded Git

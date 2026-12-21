@@ -163,7 +163,9 @@ sound quality or iOS speaker output.
 
 `tests/test_flutter.py`: golden values, seeded Python/JS parity, invalid
 replay rejection, reward/no-op boundaries, quest decks, playback contract,
-stop-during-load race, UTC ordering, ambiguous and missing wall times.
+stop-during-load race, UTC ordering, ambiguous and missing wall times. The ordinary
+CI pytest lane runs these once on Python 3.15 / Node 26, including changes to
+the generated inventory; the browser matrix does not repeat them.
 
 `tests/integration/flutter_browser.py`: 320/390/1280px garden, rewards, export,
 undo/replay, score stability, local appointment input,

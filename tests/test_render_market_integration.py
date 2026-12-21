@@ -83,7 +83,7 @@ for image in ("javascript:alert(1)", "![x](javascript:evil)", "data:text/html,ba
 
     def test_canonical_heatmap_converter_and_editor_boundary(self):
         code = r'''
-import copy, json, sys
+import json, sys
 from pathlib import Path
 
 root, staged = map(Path, sys.argv[1:])
@@ -94,28 +94,19 @@ assert Path(dw.__file__).resolve() == staged / "DRAgoWing/dragowing.py"
 assert Path(ui.__file__).resolve() == root / "pysaiyanweboo.py"
 source = {"data": [{"type": "heatmap", "z": [[-2.123456789012345, None], [0, 2]],
                    "x": ["列A", "列B"], "y": ["行1", "行2"], "zmin": -4, "zmax": 8}]}
-original = copy.deepcopy(source)
 scene = dw.heatmap_scene(source)
 assert ui.studio_validate(scene) == scene
 assert "欠測" in ui.studio_render(scene)
 layer = scene["layers"][0]
-assert layer["z"] == original["data"][0]["z"]
+assert layer["z"] == source["data"][0]["z"]
 assert (layer["xlabels"], layer["ylabels"], layer["low"], layer["high"]) == (
     ["列A", "列B"], ["行1", "行2"], -4, 8)
-layer["z"][0][0] = 100
-layer["xlabels"][0] = "edited"
-assert source == original and scene["source"] == original
-for invalid in ([[True]], [[2**53]], [[float("inf")]], [[1], [1, 2]], [], {"data": []}):
-    try:
-        dw.heatmap_scene(invalid)
-    except ValueError:
-        pass
-    else:
-        raise AssertionError("invalid heatmap accepted")
+# DRAW owns invalid numeric inputs and source/layer detachment; see
+# its tests/test_figures.py at the same pinned source revision.
 defaults = dw.heatmap_scene({"z": [[None, None]], "x": None, "y": None})
 assert ui.studio_validate(defaults) == defaults
 assert defaults["layers"][0]["xlabels"] == [0, 1]
-print(json.dumps(dw.heatmap_scene(source), ensure_ascii=False))
+print(json.dumps(scene, ensure_ascii=False))
 '''
         compile(code, "<heatmap-editor-boundary>", "exec")
         staged = Path(SOURCES).resolve()
@@ -1239,45 +1230,9 @@ with tempfile.TemporaryDirectory() as directory:
     assert dw.grid_height_figure(rows)["data"][-1]["z"] == [v for row in original for v in row]
     assert dw.grid_height_figure(approx)["data"][-1]["z"] == [v for row in approx for v in row]
     assert aa.grid_text(restored["data"]) == aa.grid_text(grid["data"])
-    # Exhaust every width 1..16 across the actual numeric codec, verified
-    # byte cache and character codec. The alphabet is an explicit input,
-    # not a new default Unicode codebook or a claim of UTF-8 compression.
-    from itertools import chain
-    import unicodedata
-    symbols = []
-    for cp in chain(range(0x3400, 0xA000), range(0x20000, 0x2EBF0)):
-        ch = chr(cp)
-        if unicodedata.category(ch) == "Lo" and unicodedata.normalize("NFC", ch) == ch:
-            symbols.append(ch)
-            if len(symbols) == 65536:
-                break
-    assert len(symbols) == 65536
-    for bits in range(1, 17):
-        alphabet = "".join(symbols[:1 << bits])
-        if bits == 4:
-            alphabet = "0123456789ABCDEF"
-        elif bits == 6:
-            alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-        for signed in (False, True):
-            low = -(1 << (bits - 1)) if signed else 0
-            high = (1 << (bits - 1)) - 1 if signed else (1 << bits) - 1
-            indices = [[low, 0, high], [high, low, 0], [0, high, low]]
-            packed = numeric_rows.pack_integer_rows(indices, columns=3,
-                                                    bits=bits, signed=signed)
-            assert len(packed) == 14 + (9 * bits + 7) // 8
-            key = hashlib.sha256(packed).hexdigest()
-            cache[key] = packed
-            assert cache[key] == packed
-            spelled = cacherecycle.spell(cache[key], alphabet, wrap=False)
-            decoded = cacherecycle.unspell(spelled, alphabet)
-            assert decoded == packed
-            assert numeric_rows.unpack_integer_rows(decoded) == (3, indices)
-    # Three decimal digits fit in ten bits; the caller retains leading-zero
-    # formatting. The packet stores integers, not the original text spelling.
-    decimal_groups = [[0, 9, 999]]
-    packed = numeric_rows.pack_integer_rows(decimal_groups, columns=3, bits=10, signed=False)
-    assert numeric_rows.unpack_integer_rows(packed) == (3, decimal_groups)
-    assert ["%03d" % value for value in decimal_groups[0]] == ["000", "009", "999"]
+    # Exhaustive bit widths, character alphabets and their malformed inputs
+    # belong to TalkCompress and CaChereCyCle. This page only needs the
+    # representative restored numeric and approximation data above.
     shared = [0, 10]
     for matrix in (original, approx):
         trace = dw.matrix_figure([0,1,2], [0,1], matrix, color_range=shared)["data"][0]
@@ -1291,9 +1246,7 @@ with tempfile.TemporaryDirectory() as directory:
         pass
     else:
         raise AssertionError("corrupt cache accepted")
-# A real non-rank-one input must not be silently replaced.
-assert not matrix_factors.matrix_approximation([[2,0],[0,1]], rank=1,
-                                                max_abs_error=0.5)["accepted"]
+# Rejected approximation budgets are PythDRagoras' matrix_factors contract.
 
 from pswlib.browser import mount_html
 
