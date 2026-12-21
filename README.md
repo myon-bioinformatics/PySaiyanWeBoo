@@ -1056,11 +1056,18 @@ data saver or a 2G line. ➤ waits until Python is in.
 opens, a bot bubble asks `ask` with 🔥 温める / あとで (the box takes text meanwhile); 🔥 runs `run()`, あとで takes it away for the page. `local-model.js`'s `warm(messages, show, tools)`
 is such a run: the weights, then one token of the messages a question would send, so the first question reads only what is new (a question
 asked meanwhile waits for it).
+🧠 `createLocalModel(runtime, {nCtx, memory, leanGb, refuseGb, judge})` guards memory before it reads weights: `memory()` (default
+`deviceMemoryGb()`: the smaller of `navigator.deviceMemory` and the JS heap limit, 2 on an iPhone or iPad, which report neither) below `leanGb`
+(4) reads `runtime.lite` when the page has a lighter GGUF and half of `nCtx` (2048), so 🔧 tools stay off; below `refuseGb` (1) only `runtime.lite`,
+or no answer model at all. `plan()` says what the next load would read (`{level: "full" | "lean" | "none", gb, model, n_ctx}`). ⚖️ `judge`
+(a `createNliJudge()`) starts with the weights (on a lean device once they are in; with none, alone) and `unload()` releases both, as leaving
+the page (`pagehide`) does.
 
 ![🐍 a chat that Python answers: nothing loads until a hand comes near, then ⏳ 🐍 and ✅ 🐍; a message with the page's context; a lost worker says ⚠️ and ➤ starts it again; the header's 💬 starts it when it opens](docs/evidence/component-chat-python.gif)
 Publish `nli-judge.js` alongside `async-task.js` for opt-in local entailment scoring in chat.
 `createNliJudge().score(question, hypotheses)` accepts a map of family names to hypothesis text and returns entailment probabilities.
-The first nonempty request loads the pinned multilingual MiniLMv2-L6 model in a worker. Call `close()` when the page is released.
+The first nonempty request (or `warm()`, the weights alone) loads the multilingual MiniLMv2-L6 model in a worker. Call `close()` when the page is released.
+🗜️ `createNliJudge({dtype})`: `"q8"` (default, 107 MB, the transformers.js export) or `"fp32"` (428 MB, the original export pinned to its revision).
 
 
 🧩 `add_part(page, parts, at="top" | "bottom", scope=".root")` puts a component on a page that is already built: the HTML after `<body>` or at its end,

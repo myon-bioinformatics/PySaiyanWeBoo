@@ -11210,18 +11210,42 @@ _JS["local-model.js"] = r"""
 /** The shared browser answer engine. Construction and warmRuntime() never open the model weights; warm() does, when the person said yes. */
 import {startTask} from "./async-task.js";
 
+/** 🧠 What this browser can hold, in GB: the smaller of deviceMemory (a coarse bucket) and the JS heap limit. Safari reports neither,
+ *  and an iPhone or iPad tab is killed far below the phone's RAM, so it counts as 2. undefined: nothing is known. */
+export function deviceMemoryGb({navigator: nav = globalThis.navigator ?? {}, performance: perf = globalThis.performance} = {}){
+ const known=[nav.deviceMemory,perf?.memory?.jsHeapSizeLimit/2**30].filter(gb=>Number.isFinite(gb)&&gb>0);
+ if(known.length)return Math.min(...known);
+ return /iP(hone|ad|od)/.test(nav.userAgent??"")||nav.platform==="MacIntel"&&nav.maxTouchPoints>1?2:undefined;
+}
+
+// runtime {wllama, model, lite?}: lite is a lighter GGUF for a device with little memory.
+// judge {warm(), close()} (nli-judge.js's createNliJudge()): starts when the weights do and is released with them.
 export function createLocalModel(runtime, {
  importModule = url => import(url),
  fetchWasm = url => fetch(url),
  connection = () => globalThis.navigator?.connection,
  loadTimeoutMs = 180000,
+ nCtx = 2048,
+ memory = deviceMemoryGb,
+ leanGb = 4,
+ refuseGb = 1,
+ judge = null,
+ page = globalThis,
 } = {}){
  let llm=null,busy=false,warming=null,loading=null,retiring=null,releaseFailed=false;
+ // 🧠 The memory guard: below leanGb, the lighter weights (when the page has them) and half the context (🔧 tools then stay off), the
+ // judge only once the answer model is in; below refuseGb, only the lighter weights, or no answer model at all (the judge alone).
+ const plan=()=>{const gb=memory(),level=!(gb<leanGb)?"full":gb<refuseGb?"none":"lean";
+  return {level,gb,n_ctx:level==="full"?nCtx:nCtx>>1,model:level==="full"?runtime.model:runtime.lite??(level==="lean"?runtime.model:null)}};
+ const wake=()=>{Promise.resolve().then(()=>judge?.warm?.()).catch(()=>{})};   // ⚖️ a judge that fails says so on its own score()
  // Only a question, or warm(), loads the model; concurrent generation is already guarded by busy.
  const wasm=runtime.wllama+"wasm/wllama.wasm",lib=()=>importModule(runtime.wllama+"index.js"),
   load=async show=>{
     if(releaseFailed)throw new Error("モデルを終了できませんでした。ページを開き直してください");
     if(retiring)throw new Error("モデルの終了待ちです");
+    const fit=plan();
+    if(!fit.model){wake();throw new Error(`⚠️ 🧠 ${fit.gb} GB: この端末のメモリではモデルを読み込めません`)}
+    if(fit.level==="full")wake();   // ⚖️ the judge starts with the answer model
     const task=startTask(async signal=>{
      show("⏳ 🤖 llama.cpp…",{});
      const {Wllama}=await lib();
@@ -11237,7 +11261,7 @@ export function createLocalModel(runtime, {
      let loadedAfterAbort=false;
      try{
       let initializing=false;
-      await engine.loadModelFromUrl(runtime.model,{n_ctx:2048,signal,progressCallback:({loaded,total})=>{
+      await engine.loadModelFromUrl(fit.model,{n_ctx:fit.n_ctx,signal,progressCallback:({loaded,total})=>{
        if(signal.aborted||initializing)return;
        initializing=total>0&&loaded>=total;
        if(initializing)show("⏳ 🤖 モデルを初期化中…",{});
@@ -11258,7 +11282,7 @@ export function createLocalModel(runtime, {
      }finally{signal.removeEventListener("abort",stop)}
     },{timeoutMs:loadTimeoutMs});
     loading=task;
-    try{return await task.promise}finally{if(loading===task)loading=null}
+    try{const engine=await task.promise;if(fit.level!=="full")wake();return engine}finally{if(loading===task)loading=null}
   };
  // 🔧 tools {list, call}: first the model may call the advertised tools (call(name, arguments) → {result}); their results join the talk
  const QUIET={temperature:0.3,chat_template_kwargs:{enable_thinking:false}},
@@ -11290,12 +11314,14 @@ export function createLocalModel(runtime, {
  // Warming the runtime cannot invoke loadModelFromUrl, even when the browser has cached a model.
  const frugal=()=>{const line=connection();return !!line&&(line.saveData||/(^|-)[23]g$/.test(line.effectiveType||""))};
  let fetched=false;   // the code once: a hand that keeps moving near 💬 fetches nothing more
- generate.warmRuntime=()=>{if(!fetched&&!llm&&!busy&&!frugal()){fetched=true;lib().catch(()=>{});fetchWasm(wasm).catch(()=>{})}};
+ generate.warmRuntime=()=>{if(!fetched&&!llm&&!busy&&!frugal()&&plan().model){fetched=true;lib().catch(()=>{});fetchWasm(wasm).catch(()=>{})}};
  generate.frugal=frugal;
- // Loading can be cancelled; do not interrupt an already-running conversation.
+ generate.plan=plan;   // 🧠 {level: full | lean | none, gb, model, n_ctx}: what the next load would read
+ // Loading can be cancelled; do not interrupt an already-running conversation. The judge goes with the weights.
  generate.unload=async()=>{
-  if(loading){loading.cancel();return}
+  if(loading){loading.cancel();judge?.close?.();return}
   if(busy)throw new Error("生成中です");
+  judge?.close?.();
   if(retiring)return retiring;
   const engine=llm;llm=null;
   if(engine){
@@ -11310,6 +11336,8 @@ export function createLocalModel(runtime, {
  generate.warm=(messages,show=()=>{},tools=[])=>warming??=(async()=>{if(busy)return;busy=true;
   try{if(!llm)await load(show);await llm.createChatCompletion({messages,max_tokens:1,...QUIET,...(tools.length&&roomy()?{tools,tool_choice:"auto"}:{})})}
   finally{busy=false}})().finally(()=>{warming=null});
+ // 🚪 Leaving the page (or its back-forward cache) gives the memory back; the next question loads again.
+ page?.addEventListener?.("pagehide",()=>{if(!busy)generate.unload().catch(()=>{})});
  return generate;
 }
 """
@@ -11319,40 +11347,50 @@ import {workerClient} from "./async-task.js";
 
 const TRANSFORMERS = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js";
 const WASM = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0-dev.20250409-89f8206ba4/dist/";
-const MODEL = "MoritzLaurer/multilingual-MiniLMv2-L6-mnli-xnli";
-const REVISION = "0a71e92a985b6e1ad1828cf67ce9c459639c1dca";
+// 🗜️ One MiniLMv2-L6 judge, two precisions with the same labels. q8 (107 MB, a quarter of fp32) is the transformers.js export, which keeps
+// its config and tokenizer at the top; fp32 (428 MB) is the original ONNX export, whose config and tokenizer TalkCompress uses, under onnx/.
+const SOURCES = {
+    q8: {model: "onnx-community/multilingual-MiniLMv2-L6-mnli-xnli-ONNX", revision: "main", path: "{model}/resolve/{revision}/", subfolder: "onnx"},
+    fp32: {model: "MoritzLaurer/multilingual-MiniLMv2-L6-mnli-xnli", revision: "0a71e92a985b6e1ad1828cf67ce9c459639c1dca",
+           path: "{model}/resolve/{revision}/onnx/", subfolder: ""},
+};
 
-export function createNliJudge() {
+export function createNliJudge({dtype = "q8", timeoutMs = 180000} = {}) {
+    if (!Object.hasOwn(SOURCES, dtype)) throw new RangeError(`dtype is one of ${Object.keys(SOURCES).join(", ")}`);
     let client;
+    const ask = async payload => {
+        if (!client || client.closed) client = workerClient(new Worker(import.meta.url, {type: "module"}), {timeoutMs});
+        const current = client;
+        try {
+            return await current.request([...payload, dtype]).promise;
+        } catch (error) {
+            current.close(error);
+            throw error;
+        }
+    };
     return {
+        dtype,
         async score(question, hypotheses) {
             if (!Object.keys(hypotheses).length) return {};
-            if (!client || client.closed) {
-                client = workerClient(new Worker(import.meta.url, {type: "module"}), {timeoutMs: 180000});
-            }
-            const current = client;
-            try {
-                return await current.request([question, hypotheses]).promise;
-            } catch (error) {
-                current.close(error);
-                throw error;
-            }
+            return ask([question, hypotheses]);
         },
+        // 🔥 The weights alone, so the judge can start when the answer model does (local-model.js's judge option).
+        async warm() { await ask(["", {}]); },
         close() { client?.close(); },
     };
 }
 
-async function loadJudge() {
+async function loadJudge(dtype) {
     const {AutoTokenizer, AutoModelForSequenceClassification, env} = await import(TRANSFORMERS);
+    const {model: MODEL, revision: REVISION, path, subfolder} = SOURCES[dtype];
     env.allowLocalModels = false;
-    // The ONNX export's bundled config and tokenizer are the ones used by TalkCompress.
-    env.remotePathTemplate = "{model}/resolve/{revision}/onnx/";
+    env.remotePathTemplate = path;
     const wasm = env.backends.onnx.wasm;
     wasm.numThreads = 1;
     wasm.wasmPaths = WASM;
     const [tokenizer, model] = await Promise.all([
         AutoTokenizer.from_pretrained(MODEL, {revision: REVISION}),
-        AutoModelForSequenceClassification.from_pretrained(MODEL, {revision: REVISION, subfolder: "", dtype: "fp32", device: "wasm"}),
+        AutoModelForSequenceClassification.from_pretrained(MODEL, {revision: REVISION, subfolder, dtype, device: "wasm"}),
     ]);
     const entailment = Object.entries(model.config.id2label).find(([, label]) => label.toLowerCase() === "entailment");
     if (!entailment) throw new Error("The judge has no entailment label");
@@ -11375,10 +11413,10 @@ async function loadJudge() {
 
 if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScope) {
     let judge;
-    self.onmessage = async ({data: [id, question, hypotheses]}) => {
+    self.onmessage = async ({data: [id, question, hypotheses, dtype]}) => {
         try {
-            const score = await (judge ??= loadJudge());
-            self.postMessage([id, null, await score(question, hypotheses)]);
+            const score = await (judge ??= loadJudge(dtype));   // one worker, one precision: createNliJudge() fixes it
+            self.postMessage([id, null, Object.keys(hypotheses).length ? await score(question, hypotheses) : {}]);
         } catch (error) {
             self.postMessage([id, String(error?.message ?? error)]);
         }
