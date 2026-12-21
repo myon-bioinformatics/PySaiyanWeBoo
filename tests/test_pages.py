@@ -509,6 +509,14 @@ class BundledCssTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             pysaiyanweboo.css_source("nope.css")
 
+    def test_output_colours_follow_the_active_theme(self):
+        css = pysaiyanweboo.css_source("components.css")
+        rule = re.search(r"\.ui-output\{([^}]+)\}", css).group(1)
+        declarations = dict(item.split(":", 1) for item in rule.split(";"))
+        self.assertEqual(declarations["background"], "var(--ui-panel)")
+        self.assertEqual(declarations["color"], "var(--ui-fg)")
+        self.assertEqual(declarations["border"], "1px solid var(--ui-border)")
+
     def test_single_file_page_works_for_every_theme_without_links(self):
         css = bundled_css()
         for theme in ("modern", "github-like", "green"):
