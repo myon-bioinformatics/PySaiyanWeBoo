@@ -204,7 +204,7 @@ const refused=createLocalModel({wllama:runtime.wllama,model:runtime.model},{impo
 refused.warmRuntime();
 assert.deepEqual(fetched,[]);
 events=[];
-await assert.rejects(refused(msgs,show),/🧠 0\.5 GB/);
+await assert.rejects(refused(msgs,show),/^🧠 0\.5 GB/);   // no leading ⚠️: the caller adds it
 await settle();
 assert.deepEqual(events,[["judge"]]);
 // Missing or invalid estimates never select the full model or concurrent startup.
@@ -221,7 +221,7 @@ for(const invalid of [undefined,null,NaN,Infinity,-Infinity,-1,0,"8"]){
   assert.equal(blocked.plan().model,null);
   events=[];
   blocked.warmRuntime();
-  await assert.rejects(blocked(msgs,show),/メモリ未観測/);
+  await assert.rejects(blocked(msgs,show),/^🧠 メモリ未観測/);
   await settle();
   assert.deepEqual(reads,[]);
   assert.deepEqual(events,[]);
@@ -251,8 +251,8 @@ for (const navigator of [
   const generate=createLocalModel(runtime,hooks);
   assert.deepEqual(generate.plan(),{level:"none",gb:undefined,n_ctx:1024,model:null});
   generate.warmRuntime();
-  await assert.rejects(generate.warm([]), /メモリ未観測/);
-  await assert.rejects(generate([],()=>{}), /メモリ未観測/);
+  await assert.rejects(generate.warm([]), /^🧠 メモリ未観測/);
+  await assert.rejects(generate([],()=>{}), /^🧠 メモリ未観測/);
   assert.deepEqual(requests,[]);
   assert.equal(createLocalModel({...runtime,lite},hooks).plan().model,lite);
   assert.equal(deviceMemoryGb({navigator:{...navigator,deviceMemory:8},performance:{}}),8);

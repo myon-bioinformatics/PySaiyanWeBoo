@@ -11298,8 +11298,8 @@ export function createLocalModel(runtime, {
     if(releaseFailed)throw new Error("モデルを終了できませんでした。ページを開き直してください");
     if(retiring)throw new Error("モデルの終了待ちです");
     const fit=plan();
-    if(!fit.model){if(fit.gb===undefined)throw new Error("⚠️ 🧠 メモリ未観測: 軽量モデルが指定されていません");
-     wake();throw new Error(`⚠️ 🧠 ${fit.gb} GB: この端末のメモリではモデルを読み込めません`)}
+    if(!fit.model){if(fit.gb===undefined)throw new Error("🧠 メモリ未観測: 軽量モデルが指定されていません");   // ⚠️ is the caller's to add (chat.js prefixes it)
+     wake();throw new Error(`🧠 ${fit.gb} GB: この端末のメモリではモデルを読み込めません`)}
     if(fit.level==="full")wake();   // ⚖️ the judge starts with the answer model
     const task=startTask(async signal=>{
      show("⏳ 🤖 llama.cpp…",{});
