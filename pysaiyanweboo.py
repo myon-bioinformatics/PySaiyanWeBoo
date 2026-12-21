@@ -1668,6 +1668,14 @@ def module_csp_hash(source: str) -> str:
     return f"'sha256-{digest}'"
 
 
+def _refuse_style_end(css: str) -> str:
+    """🛑 Caller-authored CSS goes into a style element as is, so an HTML raw-text terminator is refused, not escaped (#602: the one
+    guard render_document and pswlib's inline widgets share)."""
+    if re.search(r"</style(?=[\s/>])", css, re.IGNORECASE):
+        raise ValueError("CSS must not contain a style end tag")
+    return css
+
+
 def render_document(
     text: str = "",
     *,
@@ -1700,9 +1708,7 @@ def render_document(
     """
     if not _theme_name(theme):
         raise ValueError("unknown theme")
-    if re.search(r"</style(?=[\s/>])", css, re.IGNORECASE):
-        raise ValueError("CSS must not contain a style end tag")
-    css = _css_once(css)                                    # 🧹 a sheet the caller joined twice (tabs_css() and a fragment's) once (#689)
+    css = _css_once(_refuse_style_end(css))                                    # 🧹 a sheet the caller joined twice (tabs_css() and a fragment's) once (#689)
     links = []
     for href in stylesheets:
         _require_local_or_https(href, label="stylesheet")
@@ -21921,9 +21927,11 @@ def normalize_object_parts(parts: Sequence[Mapping[str, Any]]) -> tuple[dict[str
     return tuple(out)
 
 
-def _validate_part_scope(scope: str) -> str:
-    if not isinstance(scope, str) or not _OBJECT_PART_SCOPE.match(scope):
-        raise ValueError(f"scope must match {_OBJECT_PART_SCOPE.pattern!r}, got {scope!r}")
+def _validate_part_scope(scope: str, name: str = "scope") -> str:
+    """🪪 The one check for a scope or an element id (a letter, then up to 63 letters, digits, _ or -), shared by the part
+    picker, pswlib's element_appearance, object_part_colors, etch_sketch_ui and pyramid_sort_wave (#602)."""
+    if not isinstance(scope, str) or not _OBJECT_PART_SCOPE.fullmatch(scope):
+        raise ValueError(f"{name} must match {_OBJECT_PART_SCOPE.pattern!r}, got {scope!r}")
     return scope
 
 

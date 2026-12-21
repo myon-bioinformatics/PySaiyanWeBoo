@@ -20,10 +20,7 @@ from copy import deepcopy
 from typing import Any
 
 from pswlib.html import tag, trusted_html
-
-_ELEMENT_ID = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
-_HEX6 = re.compile(r"^#[0-9a-fA-F]{6}$")
-_SCOPE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
+from pysaiyanweboo import _PART_HEX6 as _HEX6, _validate_part_scope as _validate_scope   # 🪪 one id/scope/colour check (#602)
 
 DEFAULT_APPEARANCE: dict[str, Any] = {
     "color": "#000000",
@@ -118,8 +115,7 @@ def normalize_element(raw: Mapping[str, Any]) -> dict[str, Any]:
     if not isinstance(raw, Mapping):
         raise TypeError("element must be a mapping")
     eid = raw.get("id")
-    if not isinstance(eid, str) or not _ELEMENT_ID.fullmatch(eid):
-        raise ValueError("element.id must be a stable identifier")
+    _validate_scope(eid, "element.id")
     label = raw.get("label")
     if label is not None and (not isinstance(label, str) or not label.strip()):
         raise ValueError("element.label must be a non-empty string when provided")
@@ -194,12 +190,6 @@ def apply_appearance_to_studio_layer(layer: dict[str, Any], appearance: Mapping[
     if layer.get("kind") == "text":
         layer["fontSize"] = app["size"]
         layer["font"] = "mono" if app["font"].lower() == "mono" else "sans"
-
-
-def _validate_scope(scope: str) -> str:
-    if not isinstance(scope, str) or not _SCOPE.fullmatch(scope):
-        raise ValueError(f"scope must match {_SCOPE.pattern!r}, got {scope!r}")
-    return scope
 
 
 def studio_inspector_html(

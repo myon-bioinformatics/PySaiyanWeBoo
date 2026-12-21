@@ -19,9 +19,8 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from html import escape
 import json
-import re
 
-from pysaiyanweboo import UI_FONT
+from pysaiyanweboo import UI_FONT, _refuse_style_end, _validate_part_scope   # 🪪 one id check and style guard (#602)
 
 __all__ = [
     "ALGORITHMS",
@@ -43,14 +42,6 @@ ALGORITHMS = {
     "bogo_sort": "Bogo Sort",
 }
 
-_STYLE_CLOSE_RE = re.compile(r"</\s*style", re.IGNORECASE)
-_ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
-
-
-def _validate_element_id(value: str) -> str:
-    if not isinstance(value, str) or not _ID_RE.match(value):
-        raise ValueError(f"element_id must match {_ID_RE.pattern!r}, got {value!r}")
-    return value
 
 
 def _validate_bars(value: int) -> int:
@@ -120,7 +111,7 @@ def pyramid_sort_wave_html(
     traces only the wave sweep over the ordered pyramid is offered. ``title``
     is rendered as text.
     """
-    eid = _validate_element_id(element_id)
+    eid = _validate_part_scope(element_id, "element_id")
     n, replay = _replay(traces, None if bars is None else _validate_bars(bars))
     safe_title = escape(str(title), quote=True)
     config_json = escape(
@@ -167,8 +158,7 @@ def pyramid_sort_wave_html(
         f"#{eid} .psw-speed{{display:flex;align-items:center;gap:6px;"
         "font-size:12px;color:var(--muted);padding:0 6px}"
     )
-    if _STYLE_CLOSE_RE.search(css):
-        raise ValueError("Inline CSS must not contain </style>")
+    _refuse_style_end(css)
 
     script = _SCRIPT.replace("__ELEMENT_ID__", json.dumps(eid))
 
