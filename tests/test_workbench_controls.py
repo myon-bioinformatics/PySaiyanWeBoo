@@ -211,3 +211,18 @@ def test_deck_original_is_toon_through_a_host_and_json_without_one():
     groups, _, _ = ui.workbench_toolbar()
     opener = next(c for _, g in groups for control in g if control["act"] == "import" for c in control["candidates"] if c.get("act") == "open")
     assert opener["accept"] == ".toon,.json,application/json"
+
+
+def test_deck_pptx_is_written_by_ironmate_through_the_host():
+    # 📽 📤 PPTX: the page measures (D.pptxRequest) and asks the same bridge, op "pptx"; Ironmate's deck_file writes it there.
+    script = SCRIPT[SCRIPT.index('/* Slides UI'):]
+    assert 'await D.pptxRequest(deck,' in script and 'await toonViaHost("pptx", ask)' in script
+    assert 'save("ironmate-slides.pptx", Uint8Array.fromBase64(made.base64), made.type)' in script
+    assert "D.exportPptx" not in SCRIPT
+
+
+def test_pixel_generator_says_when_a_shape_is_too_small_for_the_size():
+    # 📐 A catalog built over PIXEL_GRID_SIZES leaves out what PIXEL_GRID_MASK_BOUNDS forbids (a cloud at 8): the page says so
+    script = ui.workbench_static_assets()["studio.js"].decode()
+    assert "if (!rows) return status(" in script
+    assert ui.PIXEL_GRID_MASK_BOUNDS["cloud"][0] > min(ui.PIXEL_GRID_SIZES)

@@ -144,6 +144,8 @@ function bindPixelEditor({ root, catalog, gridTools: C, save, pngPayload, status
       size = Number($("size").value),
       palette = $("palette").value;
     const rows = catalog.grids[`${mask}/${effect}/${size}`];
+    // 📐 The catalog has only what PIXEL_GRID_MASK_BOUNDS lets each shape be drawn at (a cloud needs 16 or more)
+    if (!rows) return status(`⚠️ この形は ${size} × ${size} では描けません。大きさを上げてください。`);
     update({
       schema: "ironmate-pixel-grid/1",
       mask,
@@ -355,8 +357,9 @@ function buildIronmateCatalog() {
   }
   return catalog;
 }
-// 📜 ui-toon (PySaiyanWeBoo's TOON bridge, chrome_html): the page asks; a host that holds Ironmate's TOON reader/writer claims the
-// event (preventDefault) and answers resolve(text or value) / reject(error). Nobody claims it → the caller keeps JSON.
+// 📜 ui-toon (PySaiyanWeBoo's bridge to Ironmate, chrome_html): the page asks; a host that holds Ironmate's TOON reader/writer (and,
+// for 📤 PPTX, op "pptx", its deck writer page_ooxml.deck_file) claims the event (preventDefault) and answers resolve(text or value) /
+// reject(error). Nobody claims it → the caller keeps JSON (a PPTX needs the host).
 function toonViaHost(op, input, target = document) {
   return new Promise((resolve, reject) => {
     if (target.dispatchEvent(new CustomEvent("ui-toon", { cancelable: true, detail: { op, input, resolve, reject } })))
@@ -1199,9 +1202,13 @@ const acts = {
       const source = await slideSource(s);
       for (const l of s.layers) if (needsMosaic(l)) sources.set(mosaicKey(l), source(l));
     }
-    const result = await D.exportPptx(deck, (l) => D.layerPng(l, (x) => (needsMosaic(x) ? sources.get(mosaicKey(x)) : x.src)));
-    save("ironmate-slides.pptx", result.data, "application/vnd.openxmlformats-officedocument.presentationml.presentation");
-    note(`📤 ✅ ${result.slides}📄`);
+    // 📽 The page measures (D.pptxRequest: lines, arrow heads, pictures); Ironmate's deck_file writes the PPTX in the host's room
+    const ask = await D.pptxRequest(deck, (l) => D.layerPng(l, (x) => (needsMosaic(x) ? sources.get(mosaicKey(x)) : x.src)));
+    const made = await toonViaHost("pptx", ask).catch((error) => {
+      throw error?.message === "no TOON host" ? Error("PPTX は 🐍 Ironmate の書き出し役がいる画面で保存できます。") : error;
+    });
+    save("ironmate-slides.pptx", Uint8Array.fromBase64(made.base64), made.type);
+    note(`📤 ✅ ${made.slides}📄`);
   },
 };
 const files = {

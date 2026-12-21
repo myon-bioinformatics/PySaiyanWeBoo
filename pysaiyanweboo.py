@@ -10617,7 +10617,8 @@ def _chrome_save_html(rows: list[dict[str, Any]], spell: Any, available: set[str
     📜 TOON bridge: the chrome (and the slide workbench's 📤 TOON / 📥) dispatch a cancelable ``ui-toon`` event on their document, detail
     ``{op: "dump" | "parse" | "probe", input, resolve, reject}``. A host holding Ironmate's TOON reader/writer (``ironlib.json_structure``
     ``dump_toon`` / ``parse_toon``) claims it with ``preventDefault()`` and answers; then 🧾 JSON reads 📜 TOON and saves a ``.toon``
-    original. Unclaimed, the page keeps JSON: PySaiyanWeBoo itself carries no TOON grammar."""
+    original. Unclaimed, the page keeps JSON: PySaiyanWeBoo itself carries no TOON grammar. The slide workbench's 📤 PPTX asks the
+    same bridge with op ``"pptx"`` (input: Ironmate's ``pptxRequest``; the host answers ``ironlib.page_ooxml.deck_file``)."""
     own = {row.get("key") for row in rows}
     formats = "".join(f'<li><button type="button" data-save="{key}">{label}</button></li>'
                       for key, label in (("markdown", "📝 Markdown"), ("html", "🌐 HTML"), ("json", "🧾 JSON")) if key in available and key not in own)
@@ -12526,7 +12527,7 @@ _CSS["pylab.css"] = ("@layer components{.ui-pylab{display:grid;grid-template-col
                      ".ui-pylab-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(144px,1fr));gap:8px}.ui-pylab-grid:empty{display:none}"
                      ".ui-pylab-grid>*{display:grid;grid-template-rows:1fr auto;gap:8px;min-width:0;overflow-wrap:anywhere}.ui-pylab [data-pylab-knobs] input{width:100%;box-sizing:border-box}"
                      ".ui-pylab [data-pylab-gauges] b,.ui-pylab [data-pylab-range-value]{font-variant-numeric:tabular-nums}"
-                     ".ui-pylab [data-pylab-range-value]{text-align:end}.ui-pylab textarea{width:100%;box-sizing:border-box;font-family:ui-monospace,monospace}"
+                     ".ui-pylab [data-pylab-range-value]{text-align:end}.ui-pylab textarea{width:100%;box-sizing:border-box;font-family:var(--ui-font-mono,monospace)}"
                      ".ui-pylab-figures{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:8px}.ui-pylab-figures>div{width:100%;min-width:0;min-height:320px}"
                      ".ui-pylab pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}}")
 _JS["pylab.js"] = r"""/* PSWB pylab: 🐍 a Python module that Pyodide runs in a worker answers the page as JSON — Plotly figures, a status, details, items, knobs
@@ -24568,6 +24569,8 @@ _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gr
       size = Number($("size").value),
       palette = $("palette").value;
     const rows = catalog.grids[`${mask}/${effect}/${size}`];
+    // 📐 The catalog has only what PIXEL_GRID_MASK_BOUNDS lets each shape be drawn at (a cloud needs 16 or more)
+    if (!rows) return status(`⚠️ この形は ${size} × ${size} では描けません。大きさを上げてください。`);
     update({
       schema: "ironmate-pixel-grid/1",
       mask,
@@ -26832,7 +26835,7 @@ def _python_room() -> str | None:
     return python_room_source()
 
 
-_JS["element-appearance.js"] = r"""/** 🎨 Element appearance {color, font, size} (pswlib/element_appearance.py's twin): one set per track or layer, its own
+_JS["element-appearance.js"] = r"""/** 🎨 Element appearance {color, font, size, bold?, italic?} (pswlib/element_appearance.py's twin): one set per track or layer, its own
  fields over the parent's (🌐 the song's or the plan's) over the defaults. Only what someone sets is kept, so a TOON
  original stays as short as what was changed. */
 const UI_FONT = UI_FONT_JSON;
@@ -26852,6 +26855,7 @@ export function explicitAppearance(raw) {
   if (typeof raw.font === "string" && FONT.test(raw.font.trim())) out.font = raw.font.trim();
   const size = Number(raw.size);
   if (raw.size !== "" && raw.size != null && Number.isInteger(size) && size >= 8 && size <= 96) out.size = size;
+  for (const key of ["bold", "italic"]) if (typeof raw[key] === "boolean") out[key] = raw[key];   // 𝐁 𝐼 only when set
   return out;
 }
 
@@ -26865,8 +26869,10 @@ export function keptAppearance(raw) {
   return Object.keys(out).length ? out : undefined;
 }
 
+/** CSS / canvas font: 𝐁 bold true → 700, false → 400, unset → the caller's usual weight; 𝐼 italic true → italic. */
 export function appearanceFontCss(appearance, { weight = "600" } = {}) {
-  return `${weight} ${appearance.size}px ${appearance.font},${UI_FONT}`;
+  const face = appearance.bold === true ? "700" : appearance.bold === false ? "400" : weight;
+  return `${appearance.italic === true ? "italic " : ""}${face} ${appearance.size}px ${appearance.font},${UI_FONT}`;
 }
 
 export function applyTrackChrome(box, appearance, cssVar = "--studio-track-color") {
@@ -26885,7 +26891,7 @@ export function paintTimelineAppearances(host, rows) {
   }
 }
 
-/** 🎨 One row: pick 🌐 all (the parent) or a track, then its colour, font and size. A field changed is the only one kept;
+/** 🎨 One row: pick 🌐 all (the parent) or a track, then its colour, font, size, 𝐁 bold and 𝐼 italic. A field changed is the only one kept;
  ↺ lets that slot inherit again. readOwn / writeOwn hold a track's own record, readParent / writeParent the parent's. */
 export function bindStudioTrackAppearance({ words, host, listTracks, readOwn, writeOwn, readParent, writeParent, baseOf, onChange }) {
   const row = document.createElement("div");
@@ -26908,6 +26914,12 @@ export function bindStudioTrackAppearance({ words, host, listTracks, readOwn, wr
   size.max = "96";
   size.step = "1";
   size.setAttribute("aria-label", words.studio_appearance_size);
+  const switches = Object.fromEntries(["bold", "italic"].map(key => {
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.setAttribute("aria-label", words[`studio_appearance_${key}`]);
+    return [key, box];
+  }));
   const reset = document.createElement("button");
   reset.type = "button";
   reset.className = "ui-button";
@@ -26922,6 +26934,8 @@ export function bindStudioTrackAppearance({ words, host, listTracks, readOwn, wr
     labeled("🎨 ", color),
     labeled(words.studio_appearance_font + " ", font),
     labeled(words.studio_appearance_size + " ", size),
+    labeled("𝐁 ", switches.bold),
+    labeled("𝐼 ", switches.italic),
     reset,
   );
   host.append(row);
@@ -26949,6 +26963,7 @@ export function bindStudioTrackAppearance({ words, host, listTracks, readOwn, wr
     color.value = appearance.color;
     font.value = appearance.font;
     size.value = String(appearance.size);
+    for (const [key, box] of Object.entries(switches)) box.checked = appearance[key] === true;
   };
 
   // A field typed is kept only when it is valid; an emptied font or size inherits again.
@@ -26961,6 +26976,7 @@ export function bindStudioTrackAppearance({ words, host, listTracks, readOwn, wr
   color.oninput = () => set("color", color.value);
   font.oninput = () => set("font", font.value);
   size.oninput = () => set("size", size.value === "" ? "" : Number(size.value));
+  for (const [key, box] of Object.entries(switches)) box.onchange = () => set(key, box.checked);
   reset.onclick = () => { keep(slot.value, {}); syncFields(); };
 
   refreshOptions();
@@ -27786,8 +27802,9 @@ _WORKBENCH_TOOLS_JS = r"""function buildIronmateCatalog() {
   }
   return catalog;
 }
-// 📜 ui-toon (PySaiyanWeBoo's TOON bridge, chrome_html): the page asks; a host that holds Ironmate's TOON reader/writer claims the
-// event (preventDefault) and answers resolve(text or value) / reject(error). Nobody claims it → the caller keeps JSON.
+// 📜 ui-toon (PySaiyanWeBoo's bridge to Ironmate, chrome_html): the page asks; a host that holds Ironmate's TOON reader/writer (and,
+// for 📤 PPTX, op "pptx", its deck writer page_ooxml.deck_file) claims the event (preventDefault) and answers resolve(text or value) /
+// reject(error). Nobody claims it → the caller keeps JSON (a PPTX needs the host).
 function toonViaHost(op, input, target = document) {
   return new Promise((resolve, reject) => {
     if (target.dispatchEvent(new CustomEvent("ui-toon", { cancelable: true, detail: { op, input, resolve, reject } })))
@@ -28533,9 +28550,13 @@ const acts = {
       const source = await slideSource(s);
       for (const l of s.layers) if (needsMosaic(l)) sources.set(mosaicKey(l), source(l));
     }
-    const result = await D.exportPptx(deck, (l) => D.layerPng(l, (x) => (needsMosaic(x) ? sources.get(mosaicKey(x)) : x.src)));
-    save("ironmate-slides.pptx", result.data, "application/vnd.openxmlformats-officedocument.presentationml.presentation");
-    note(`📤 ✅ ${result.slides}📄`);
+    // 📽 The page measures (D.pptxRequest: lines, arrow heads, pictures); Ironmate's deck_file writes the PPTX in the host's room
+    const ask = await D.pptxRequest(deck, (l) => D.layerPng(l, (x) => (needsMosaic(x) ? sources.get(mosaicKey(x)) : x.src)));
+    const made = await toonViaHost("pptx", ask).catch((error) => {
+      throw error?.message === "no TOON host" ? Error("PPTX は 🐍 Ironmate の書き出し役がいる画面で保存できます。") : error;
+    });
+    save("ironmate-slides.pptx", Uint8Array.fromBase64(made.base64), made.type);
+    note(`📤 ✅ ${made.slides}📄`);
   },
 };
 const files = {

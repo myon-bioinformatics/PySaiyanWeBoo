@@ -109,9 +109,21 @@ class InheritedAppearanceTests(unittest.TestCase):
         self.assertEqual(explicit_appearance({}), {})
         self.assertEqual(explicit_appearance({"font": " メイリオ "}), {"font": "メイリオ"})
         for bad in ({"color": "#bad"}, {"size": 7}, {"size": 97}, {"size": 14.5}, {"size": True}, {"font": ""}, {"font": "a;b"},
-                    {"weight": 600}, ["#000000"]):
+                    {"weight": 600}, {"bold": 1}, {"italic": "true"}, ["#000000"]):
             with self.assertRaises(ValueError, msg=bad):
                 explicit_appearance(bad)
+
+    def test_bold_and_italic_are_switches_kept_only_when_set(self):
+        """𝐁 𝐼 have no default: unset stays out of the original and the record; false undoes a parent's true."""
+        self.assertEqual(explicit_appearance({"bold": True, "italic": False}), {"bold": True, "italic": False})
+        self.assertNotIn("bold", resolve_appearance(None, None, default_appearance(0)))
+        self.assertEqual(resolve_appearance({"bold": False}, {"bold": True, "italic": True}, default_appearance(0)),
+                         {**default_appearance(0), "bold": False, "italic": True})
+        self.assertEqual(normalize_element({"id": "t", "appearance": {"italic": True}})["appearance"],
+                         {**DEFAULT_APPEARANCE, "italic": True})
+        self.assertTrue(apply_appearance({"id": "t"}, {"bold": True})["appearance"]["bold"])
+        with self.assertRaises(ValueError):
+            normalize_element({"id": "t", "appearance": {"bold": "yes"}})
 
     def test_the_module_resolves_like_python(self):
         """element-appearance.js gives the same records as the Python twin for random own / parent mixes."""
@@ -122,7 +134,8 @@ class InheritedAppearanceTests(unittest.TestCase):
         cases = []
         for _ in range(24):
             pick = lambda: {k: v for k, v in (("color", "#%06x" % rng.randrange(1 << 24)), ("font", rng.choice(("Meiryo", "Yu Gothic"))),
-                                              ("size", rng.randrange(8, 97))) if rng.random() < .5}
+                                              ("size", rng.randrange(8, 97)), ("bold", rng.random() < .5),
+                                              ("italic", rng.random() < .5)) if rng.random() < .5}
             cases.append([pick(), pick(), rng.randrange(40)])
         expected = [[resolve_appearance(own, parent, default_appearance(i)), explicit_appearance(own) or None] for own, parent, i in cases]
         with tempfile.TemporaryDirectory() as tmp:
@@ -131,7 +144,11 @@ class InheritedAppearanceTests(unittest.TestCase):
                       f"const colors = {json.dumps(list(TRACK_COLORS))};"
                       f"console.log(JSON.stringify({json.dumps(cases)}.map(([own, parent, i]) =>"
                       " [A.resolveAppearance(own, parent, A.defaultAppearance(i, colors)), A.keptAppearance(own) ?? null])));"
-                      "console.log(A.appearanceFontCss({size: 36, font: 'Yu Gothic'}));")
+                      "console.log(A.appearanceFontCss({size: 36, font: 'Yu Gothic'}));"
+                      "console.log(A.appearanceFontCss({size: 36, font: 'Yu Gothic', bold: true, italic: true}));"
+                      "console.log(A.appearanceFontCss({size: 36, font: 'Yu Gothic', bold: false}, {weight: '700'}));")
             out = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, check=True).stdout.splitlines()
         self.assertEqual(json.loads(out[0]), expected)
         self.assertEqual(out[1], f"600 36px Yu Gothic,{ui.UI_FONT}")       # 🔤 the shared UI font follows the chosen one
+        self.assertEqual(out[2], f"italic 700 36px Yu Gothic,{ui.UI_FONT}")   # 𝐁 𝐼 set
+        self.assertEqual(out[3], f"400 36px Yu Gothic,{ui.UI_FONT}")          # 𝐁 false over the caller's usual weight
