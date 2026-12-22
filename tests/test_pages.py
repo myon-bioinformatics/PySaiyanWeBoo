@@ -36,6 +36,7 @@ from pysaiyanweboo import (
     shared_scripts,
 )
 from support import blueprobe, cli_args, fleet, flutter_case, node26, node_js, node_value, pswb_cli, pytest  # pytest: the real one, or a stand-in under python -S
+from pswlib import junit_history as EoRR  # 🏷 Err-o-RoadRunner's JUnit evidence records (fixed-SHA vendor)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -1975,7 +1976,7 @@ class ReportTests(unittest.TestCase):
 
     # --- Flutter machine events to JUnit (python/tests/test_flutter_machine_junit.py)
     def convert(self, events):
-        return pysaiyanweboo.flutter_machine_junit(ndjson(events))
+        return EoRR.flutter_machine_junit(ndjson(events))
 
     def test_per_case_failure_is_preserved(self):
         events = [{"type": "testStart", "test": {"id": 1, "name": "passes"}}, {"type": "testDone", "testID": 1, "result": "success"},
@@ -2025,7 +2026,7 @@ class ReportTests(unittest.TestCase):
                 self.convert(events)
         for text in ("{broken", "42", "[]", '{"a": NaN}'):
             with self.assertRaises(ValueError, msg=text):
-                pysaiyanweboo.flutter_machine_junit(text)
+                EoRR.flutter_machine_junit(text)
 
     def test_the_converted_xml_is_exact_and_always_parses(self):
         events = [{"type": "suite", "suite": {"id": 0, "path": 'test/<a>&"b".dart'}}, *flutter_case(1, 0, 'x < y & "z"\ttab'), {"type": "testStart", "test": {"id": 2, "suiteID": 0, "name": "bad"}},
@@ -2051,7 +2052,7 @@ class ReportTests(unittest.TestCase):
                   {"type": "testStart", "test": {"id": 6, "suiteID": 0, "name": "skip", "metadata": {"skipReason": "later"}}}, {"type": "testDone", "testID": 6, "result": "success", "skipped": True},
                   {"type": "done", "success": False}]
         text = ndjson(events)
-        self.assertEqual(pysaiyanweboo.flutter_outcomes(text), pysaiyanweboo.junit_report(pysaiyanweboo.flutter_machine_junit(text)["xml"])["counts"])
+        self.assertEqual(pysaiyanweboo.flutter_outcomes(text), pysaiyanweboo.junit_report(EoRR.flutter_machine_junit(text)["xml"])["counts"])
         self.assertEqual(pysaiyanweboo.flutter_outcomes(text), {"passed": 1, "failed": 1, "skipped": 1, "xfailed": 1, "xpassed": 0, "error": 1})
 
     # --- JUnit validation and report (python/tests/test_validate_runner_junit.py, test_multi_test_runner.py, test_node_test_runner.py)
@@ -2114,16 +2115,16 @@ class ReportTests(unittest.TestCase):
                 "value": {"class": "test_oracle", "test": test, "kind": kind}}
 
     def test_the_fingerprint_ignores_run_specific_context(self):
-        a = pysaiyanweboo.junit_history_load(json.dumps(self.sample(report="first")) + "\n")
-        b = pysaiyanweboo.junit_history_load(json.dumps(self.sample(report="second")) + "\n")
+        a = EoRR.junit_history_load(json.dumps(self.sample(report="first")) + "\n")
+        b = EoRR.junit_history_load(json.dumps(self.sample(report="second")) + "\n")
         self.assertEqual(a[0]["fingerprint"], b[0]["fingerprint"])
         self.assertTrue(a[0]["fingerprint"].startswith("junit-basic-v1:"))
         token = json.dumps({"class": "test_oracle", "kind": "failure", "repository": "myon-bioinformatics/flutter_navigation_basic", "test": "test_one"}, separators=(",", ":"))
         self.assertEqual(a[0]["fingerprint"], "junit-basic-v1:" + hashlib.sha256(token.encode()).hexdigest())
 
     def test_new_recurring_and_resolved_with_counts(self):
-        rows = lambda name, count: pysaiyanweboo.junit_history_load([self.sample(name)] * count)
-        report = pysaiyanweboo.junit_history(rows("same", 2) + rows("new", 1), rows("old", 1) + rows("same", 1), commit_sha=self.SHA, run_id="42", previous_commit_sha="b" * 40, previous_run_id="41")
+        rows = lambda name, count: EoRR.junit_history_load([self.sample(name)] * count)
+        report = EoRR.junit_history(rows("same", 2) + rows("new", 1), rows("old", 1) + rows("same", 1), commit_sha=self.SHA, run_id="42", previous_commit_sha="b" * 40, previous_run_id="41")
         self.assertEqual(report["summary"], {"new": 1, "recurring": 1, "resolved": 1})
         recurring = next(x for x in report["findings"] if x["status"] == "recurring")
         self.assertEqual((recurring["previous_count"], recurring["current_count"]), (1, 2))
@@ -2131,19 +2132,19 @@ class ReportTests(unittest.TestCase):
         self.assertEqual((report["schema"], report["fingerprint_scope"]), ("junit-history/1", "repository+class+test+kind (not root cause)"))
 
     def test_an_error_and_a_failure_have_distinct_fingerprints(self):
-        found = pysaiyanweboo.junit_history_load([self.sample(kind=k) for k in ("failure", "error")])
+        found = EoRR.junit_history_load([self.sample(kind=k) for k in ("failure", "error")])
         self.assertEqual(len({x["fingerprint"] for x in found}), 2)
 
     def test_bad_history_input_is_an_error(self):
         for kwargs in ({"commit_sha": "invalid", "run_id": "42"}, {"commit_sha": self.SHA, "run_id": "4x"}, {"commit_sha": self.SHA, "run_id": "42", "previous_commit_sha": "zz"},
                        {"commit_sha": self.SHA, "run_id": "42", "previous_run_id": "-1"}, {"commit_sha": self.SHA + "\n", "run_id": "42"}):
             with self.assertRaises(ValueError, msg=kwargs):
-                pysaiyanweboo.junit_history([], [], **kwargs)
+                EoRR.junit_history([], [], **kwargs)
         for records in ([{"category": "test_failure", "context": {}, "value": {}}], [{"category": "test_failure", "context": [], "value": {}}],
                         [{"category": "test_failure", "context": {"repository": "a/b"}, "value": {"class": "", "test": "t", "kind": "failure"}}], '{"category": "test_failure"}\n{broken'):
             with self.assertRaises(ValueError, msg=records):
-                pysaiyanweboo.junit_history_load(records)
-        self.assertEqual(pysaiyanweboo.junit_history_load([{"category": "other"}, 5, None]), [])
+                EoRR.junit_history_load(records)
+        self.assertEqual(EoRR.junit_history_load([{"category": "other"}, 5, None]), [])
 
     def test_identities_come_straight_from_a_report_without_parameters_or_messages(self):
         xml = ('<testsuite><testcase classname="tests.test_a[py3]" name="test_x[1-2]"><failure message="m1"/></testcase><testcase classname="tests.test_a" name="test_x[3-4]"><error message="m2"/></testcase>'
@@ -2162,7 +2163,7 @@ class ReportTests(unittest.TestCase):
 
     def test_two_reports_diff_into_new_recurring_and_resolved(self):
         suite = lambda *names: "<testsuite>" + "".join(f'<testcase classname="c" name="{n}"><failure/></testcase>' for n in names) + '<testcase name="fine"/></testsuite>'
-        diff = pysaiyanweboo.junit_diff(suite("same", "new", "same[2]"), suite("same", "gone"))
+        diff = pysaiyanweboo.report_read(suite("same", "new", "same[2]"), suite("same", "gone"))["diff"]   # 🏷 PSWB reads, Err-o-RoadRunner compares
         self.assertEqual(diff["summary"], {"new": 1, "recurring": 1, "resolved": 1})
         recurring = next(f for f in diff["findings"] if f["status"] == "recurring")
         self.assertEqual((recurring["current_count"], recurring["previous_count"]), (2, 1), "a parameterized failure shares its identity")
@@ -2172,32 +2173,32 @@ class ReportTests(unittest.TestCase):
     def test_the_failure_ledger_accumulates_without_raw_text_and_rejects_corruption(self):
         failure = {"kind": "failure", "message_sha256": "a" * 64}
         attempts = [{"failures": [failure]}]
-        once = pysaiyanweboo.failure_ledger_update(None, "node", attempts)
-        twice = pysaiyanweboo.failure_ledger_update(once, "node", attempts)
+        once = EoRR.failure_ledger_update(None, "node", attempts)
+        twice = EoRR.failure_ledger_update(once, "node", attempts)
         self.assertEqual((once["schema"], next(iter(once["patterns"].values()))["occurrences"], next(iter(twice["patterns"].values()))["occurrences"]), ("failure-patterns/1", 1, 2))
         self.assertEqual(next(iter(once["patterns"].values()))["occurrences"], 1, "the input ledger is not changed")
         for broken in ({"schema": "x", "patterns": {}}, {"schema": "failure-patterns/1", "patterns": []}, [], "text"):
             with self.assertRaises(ValueError, msg=broken):
-                pysaiyanweboo.failure_ledger_update(broken, "node", attempts)
+                EoRR.failure_ledger_update(broken, "node", attempts)
         many = [{"failures": [{"kind": "failure", "message_sha256": f"{i:064x}"} for i in range(501)]}]
         with self.assertRaises(ValueError):
-            pysaiyanweboo.failure_ledger_update(None, "node", many)
+            EoRR.failure_ledger_update(None, "node", many)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "patterns.json"
-            pysaiyanweboo.failure_ledger_file(path, "node", attempts)
-            pysaiyanweboo.failure_ledger_file(path, "node", attempts)
+            EoRR.failure_ledger_file(path, "node", attempts)
+            EoRR.failure_ledger_file(path, "node", attempts)
             self.assertEqual(next(iter(json.loads(path.read_text())["patterns"].values()))["occurrences"], 2)
             path.write_text("{broken")
             with self.assertRaises(ValueError):
-                pysaiyanweboo.failure_ledger_file(path, "node", attempts)
+                EoRR.failure_ledger_file(path, "node", attempts)
             self.assertEqual(path.read_text(), "{broken")
 
     def test_attempt_records_say_when_a_retry_recovered(self):
         first, second = {"exit_code": 1}, {"exit_code": 0}
-        self.assertEqual({k: pysaiyanweboo.attempt_history("deno", ["a.ts"], [first, second])[k] for k in ("initial_failed", "flaky_recovered")}, {"initial_failed": True, "flaky_recovered": True})
-        self.assertFalse(pysaiyanweboo.attempt_history("deno", ["a.ts"], [first, first])["flaky_recovered"])
-        self.assertFalse(pysaiyanweboo.attempt_history("deno", ["a.ts"], [second])["initial_failed"])
-        self.assertFalse(pysaiyanweboo.attempt_history("deno", ["a.ts"], [first])["flaky_recovered"])
+        self.assertEqual({k: EoRR.attempt_history("deno", ["a.ts"], [first, second])[k] for k in ("initial_failed", "flaky_recovered")}, {"initial_failed": True, "flaky_recovered": True})
+        self.assertFalse(EoRR.attempt_history("deno", ["a.ts"], [first, first])["flaky_recovered"])
+        self.assertFalse(EoRR.attempt_history("deno", ["a.ts"], [second])["initial_failed"])
+        self.assertFalse(EoRR.attempt_history("deno", ["a.ts"], [first])["flaky_recovered"])
 
     # --- allowlisted runners (python/tests/test_multi_test_runner.py, test_node_test_runner.py)
     def test_runner_commands_are_allowlisted(self):

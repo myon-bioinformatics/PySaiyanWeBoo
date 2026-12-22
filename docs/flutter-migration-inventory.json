@@ -1666,7 +1666,7 @@
         "path": "python/flutter_machine_junit.py",
         "sha256": "ad55ea6d8220f56903c741104f44f7e5ba55f2eb4e68ce68a831044526c944ba",
         "status": "successor",
-        "target": "flutter_machine_junit",
+        "target": "pswlib.junit_history.flutter_machine_junit (Err-o-RoadRunner)",
         "remaining": ""
       },
       {
@@ -1750,7 +1750,7 @@
         "path": "python/junit_history.py",
         "sha256": "f3649ffe29278fd5e0ea9cd3cc3a9130c95561b64e1774475021c06dd902753d",
         "status": "successor",
-        "target": "junit_history, junit_diff",
+        "target": "pswlib.junit_history.junit_history, pswlib.junit_history.junit_diff (Err-o-RoadRunner)",
         "remaining": ""
       },
       {

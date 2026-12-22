@@ -9219,7 +9219,7 @@ class ReportBrowserTests(PageCase):
         self.assertGreater(len(docs) - parsed, 100, 'the malformed and rejected documents are covered too')
 
     def test_history_ledger_and_attempts_equal_python(self):
-        w = pswb_module()
+        from pswlib import junit_history as w   # 🏷 Err-o-RoadRunner's records (fixed-SHA vendor) are the reference for report.js
         rng = random.Random(7)
         page = self.page()
         def rec(i):

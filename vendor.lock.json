@@ -173,6 +173,15 @@
       "sha256": "46ebaaf56a33552755dddd6b2bd18828edaa3cfef63489dfdd0e84daebbb4aa3"
     },
     {
+      "repository": "myon-bioinformatics/Err-o-RoadRunner",
+      "ref": "main",
+      "commit": "a1058ceacbf65cc8be68e9ffd58e033b39617a56",
+      "source": "errlib/junit_history.py",
+      "destination": "pswlib/junit_history.py",
+      "blob_sha": "98330917088188a48605576a78a891cd399313c4",
+      "sha256": "ae175dc7a99136f5637f9fcdd45420d8f0ac3c6245ad41a5ae9c12759362761f"
+    },
+    {
       "repository": "myon-bioinformatics/BrowserTestKit",
       "ref": "main",
       "commit": "d2ab75134324aca3c1aaabdcf412f6be3ccc01f9",

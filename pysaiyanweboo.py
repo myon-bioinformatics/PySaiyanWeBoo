@@ -11930,11 +11930,12 @@ def playground_html() -> str:
 
 
 # --- Test reports: JUnit evidence, Flutter machine events, outcome tallies, failure history and the allowlisted runners -----------------
-# Absorbs flutter_navigation_basic's python/outcomes.py, flutter_machine_junit.py, validate_runner_junit.py, junit_history.py, failure_identity.py (the identity rule),
+# Absorbs flutter_navigation_basic's python/outcomes.py, validate_runner_junit.py, failure_identity.py (the identity rule),
 # multi_test_runner.py, node_test_runner.py and expected_child_failure.py. Their Python tests (python/tests/test_outcomes.py, test_flutter_machine_junit.py,
 # test_validate_runner_junit.py, test_junit_history.py, test_multi_test_runner.py, test_node_test_runner.py, test_expected_child_failure.py) are the golden values;
 # vendor/xprobe.py's ``cases_from_junit`` supplies the identity rule (parameter suffix removed, first failure/error child, DTD and entities refused, 1 MB). Python is
 # the reference; ``report.js`` must agree on everything that needs no process or file.
+# 🏷 Flutter → JUnit, the identity history and diff, attempts and the failure ledger are Err-o-RoadRunner's (errlib/junit_history.py, vendored as pswlib/junit_history.py; #617).
 # Deliberate differences from the originals: (1) a failed, non-hidden "loading <file>" test counts as an ``error`` (the tally used to skip every loading test, so a
 # compile failure looked like zero tests); (2) ``ok`` also needs a passed test: nothing ran is not green; (3) a boolean is never an ID and only JSON ``true`` is a flag
 # (the page cannot tell ``1.0`` from ``1``, so the Python side does not either); (4) only strings are used as names, reasons and error text (``str(obj)`` differs
@@ -11944,11 +11945,8 @@ def playground_html() -> str:
 OUTCOME_KEYS = ("passed", "failed", "skipped", "xfailed", "xpassed", "error")
 JUNIT_MAX_BYTES = 1_000_000
 JUNIT_MAX_IDENTITIES = 1000
-FLUTTER_RESULTS = ("success", "failure", "error")
 TEST_RUNNERS = ("deno", "playwright-node", "playwright-python")
-LEDGER_MAX_PATTERNS = 500
 CHILD_STREAM_LIMIT = 1024 * 1024
-_XML_BAD = re.compile("[^\t\n\r -\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
 
 
 def _is_int(value: Any) -> bool:
@@ -12050,76 +12048,6 @@ def flutter_outcomes(text: str) -> dict[str, int]:
     return counts
 
 
-def flutter_machine_junit(text: str) -> dict[str, Any]:
-    """Convert Flutter machine JSON test events into per-case JUnit XML.
-
-    Follows the Dart test JSON reporter protocol: a skipped test reports ``result: "success"`` with ``skipped: true``; hidden pseudo-tests (a successful ``loading <file>``) are
-    dropped but a failed load stays visible, so a compile error is never lost; ``classname`` is the suite path, so the same test name in two files keeps two identities.
-    Anything incomplete (no ``done``, a test without a result, an orphan or repeated event, no visible test) is a ``ValueError``. Returns ``{"xml", "tests"}``.
-    """
-    suites: dict[int, str] = {}
-    tests: dict[int, dict[str, Any]] = {}
-    done = False
-    for raw in _text_lines(text):
-        if not raw.strip():
-            continue
-        try:
-            event = _json_line(raw)
-        except (ValueError, RecursionError):
-            raise ValueError("invalid JSON in a Flutter event") from None
-        if not isinstance(event, dict):
-            raise ValueError("invalid Flutter event")
-        kind = event.get("type")
-        if kind == "suite":
-            suite = _only_dict(event.get("suite"))
-            if _is_int(suite.get("id")):
-                suites[suite["id"]] = _only_str(suite.get("path")) or "flutter"
-        elif kind == "testStart":
-            test = _only_dict(event.get("test"))
-            identifier = test.get("id")
-            if not _is_int(identifier) or identifier in tests:
-                raise ValueError("duplicate or missing Flutter test ID")
-            suite_id = test.get("suiteID")
-            tests[identifier] = {"name": _only_str(test.get("name")), "suite": suites.get(suite_id, "flutter") if _is_int(suite_id) else "flutter",
-                                 "skip_reason": _only_str(_only_dict(test.get("metadata")).get("skipReason")),
-                                 "result": None, "skipped": False, "hidden": False, "errors": []}
-        elif kind == "error":
-            identifier = event.get("testID")
-            if not _is_int(identifier) or identifier not in tests:
-                raise ValueError("orphan Flutter error")
-            tests[identifier]["errors"].append("\n".join(_only_str(event.get(k)) for k in ("error", "stackTrace") if _only_str(event.get(k))))
-        elif kind == "testDone":
-            identifier = event.get("testID")
-            if not _is_int(identifier) or identifier not in tests or tests[identifier]["result"] is not None:
-                raise ValueError("orphan or duplicate Flutter completion")
-            item = tests[identifier]
-            item["result"], item["skipped"], item["hidden"] = event.get("result"), event.get("skipped") is True, event.get("hidden") is True
-        elif kind == "done":
-            done = True
-    if not done or any(not t["name"] or t["result"] not in FLUTTER_RESULTS for t in tests.values()):
-        raise ValueError("incomplete Flutter machine report")
-    visible = [t for _, t in sorted(tests.items()) if not t["hidden"]]
-    if not visible:
-        raise ValueError("Flutter machine report contains no visible tests")
-    from pswlib.xml_structure import SCHEMA, structure_to_xml   # 🏷 Ironmate writes the XML (fixed-SHA vendor); characters XML cannot hold become U+FFFD
-
-    def node(name: str, attributes: dict[str, str], *children: dict[str, Any]) -> dict[str, Any]:
-        return {"kind": "element", "name": name, "attributes": {k: _XML_BAD.sub("\ufffd", v) for k, v in attributes.items()}, "children": list(children)}
-
-    cases = []
-    for item in visible:
-        inner = []
-        if item["result"] in ("failure", "error"):
-            body = _XML_BAD.sub("\ufffd", "\n\n".join(item["errors"]))
-            inner.append(node(item["result"], {"message": f'Flutter test {item["result"]}'}, *([{"kind": "text", "text": body}] if body else [])))
-        elif item["skipped"]:
-            inner.append(node("skipped", {"message": item["skip_reason"]}))
-        cases += [{"kind": "text", "text": "\n  "}, node("testcase", {"name": item["name"], "classname": item["suite"]}, *inner)]
-    suite = node("testsuite", {"name": "flutter", "tests": str(len(visible))}, *cases, {"kind": "text", "text": "\n"})
-    xml = '<?xml version="1.0" encoding="UTF-8"?>\n' + structure_to_xml({"schema": SCHEMA, "children": [suite]}).decode("utf-8") + "\n"
-    return {"xml": xml, "tests": len(visible)}
-
-
 def _junit_root(text: str, *, max_bytes: int = JUNIT_MAX_BYTES):
     if not isinstance(text, str):
         raise ValueError("JUnit text must be a string")
@@ -12206,129 +12134,9 @@ def junit_report(text: str, *, messages: bool = False) -> dict[str, Any]:
 
 
 def junit_failure_records(text: str, repository: str = "local/report", *, max_cases: int = JUNIT_MAX_IDENTITIES) -> dict[str, Any]:
-    """Failure identities in the compact corpus shape (``category``, ``context``, ``value``): class, test and kind of each failing case, parameter suffix (from ``[``) removed,
-    messages and logs omitted. Returns ``{"records", "truncated"}``; more than ``max_cases`` failures is truncated, not an error."""
-    if not isinstance(repository, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
-        raise ValueError("repository must be owner/name")
-    records = []
-    for case in junit_cases(text):
-        if case["kind"] is None:
-            continue
-        if len(records) == max_cases:
-            return {"records": records, "truncated": True}
-        records.append({"category": "test_failure", "context": {"repository": repository},
-                        "value": {"class": case["class"].split("[", 1)[0] or "(none)", "test": case["name"].split("[", 1)[0], "kind": case["kind"]}})
-    return {"records": records, "truncated": False}
-
-
-def junit_history_load(records: Any) -> list[dict[str, Any]]:
-    """Fingerprint failure records (a list of dicts or the text of a JSONL file). Only ``test_failure`` records count. The fingerprint is a test-identity fingerprint
-    (repository, class, test, kind), not a root-cause fingerprint, and it ignores run-specific context."""
-    if isinstance(records, str):
-        rows = []
-        for number, line in enumerate(_text_lines(records), 1):
-            if line.strip():
-                try:
-                    rows.append((number, _json_line(line)))
-                except (ValueError, RecursionError):
-                    raise ValueError(f"invalid failure record at line {number}") from None
-    else:
-        rows = list(enumerate(records, 1))
-    result = []
-    for number, item in rows:
-        if not isinstance(item, dict) or item.get("category") != "test_failure":
-            continue
-        value, context = item.get("value"), item.get("context")
-        if not isinstance(value, dict) or not isinstance(context, dict):
-            raise ValueError(f"invalid failure record at line {number}")
-        identity = {"repository": context.get("repository"), "class": value.get("class"), "test": value.get("test"), "kind": value.get("kind")}
-        if not all(isinstance(v, str) and v for v in identity.values()):
-            raise ValueError(f"incomplete failure identity at line {number}")
-        token = json.dumps(identity, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-        result.append({"fingerprint": "junit-basic-v1:" + hashlib.sha256(token).hexdigest(), "identity": identity})
-    return result
-
-
-def _history_findings(current: list[dict[str, Any]], previous: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    def count(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-        grouped: dict[str, dict[str, Any]] = {}
-        for row in rows:
-            entry = grouped.setdefault(row["fingerprint"], {"identity": row["identity"], "count": 0})
-            entry["count"] += 1
-        return grouped
-    now, old = count(current), count(previous)
-    findings = []
-    for fingerprint in sorted(now.keys() | old.keys()):
-        a, b = now.get(fingerprint), old.get(fingerprint)
-        findings.append({"fingerprint": fingerprint, "identity": (a or b)["identity"], "status": "new" if b is None else "resolved" if a is None else "recurring",
-                         "current_count": a["count"] if a else 0, "previous_count": b["count"] if b else 0})
-    return findings
-
-
-def junit_history(current: list[dict[str, Any]], previous: list[dict[str, Any]], *, commit_sha: str, run_id: str, previous_commit_sha: str | None = None,
-                  previous_run_id: str | None = None) -> dict[str, Any]:
-    """Compare the failure identities of two consecutive CI runs: new, recurring or resolved, with how many times each occurred (``junit_history.compare``)."""
-    if not re.fullmatch(r"[0-9a-fA-F]{40}", commit_sha):
-        raise ValueError("commit SHA must contain 40 hex characters")
-    if previous_commit_sha is not None and not re.fullmatch(r"[0-9a-fA-F]{40}", previous_commit_sha):
-        raise ValueError("previous commit SHA must contain 40 hex characters")
-    if not re.fullmatch(r"[0-9]+", run_id) or (previous_run_id is not None and not re.fullmatch(r"[0-9]+", previous_run_id)):
-        raise ValueError("run IDs must be decimal")
-    findings = _history_findings(current, previous)
-    return {"schema": "junit-history/1", "commit_sha": commit_sha, "run_id": run_id, "previous_commit_sha": previous_commit_sha, "previous_run_id": previous_run_id,
-            "fingerprint_scope": "repository+class+test+kind (not root cause)",
-            "summary": {s: sum(f["status"] == s for f in findings) for s in ("new", "recurring", "resolved")}, "findings": findings}
-
-
-def junit_diff(current_text: str, previous_text: str, repository: str = "local/report") -> dict[str, Any]:
-    """The same comparison straight from two JUnit reports (no commit or run ID needed)."""
-    load = lambda text: junit_history_load(junit_failure_records(text, repository)["records"])
-    findings = _history_findings(load(current_text), load(previous_text))
-    return {"schema": "junit-diff/1", "fingerprint_scope": "repository+class+test+kind (not root cause)",
-            "summary": {s: sum(f["status"] == s for f in findings) for s in ("new", "recurring", "resolved")}, "findings": findings}
-
-
-def attempt_history(runner: str, files: list[str], attempts: list[dict[str, Any]], scope: str = "same-selected-files") -> dict[str, Any]:
-    """What was run and what happened, with ``initial_failed`` and ``flaky_recovered`` (the first attempt failed and the one retry passed). A retry never masks the first failure."""
-    return {"schema": "test-attempts/1", "runner": runner, "files": files, "retry_scope": scope, "attempts": attempts,
-            "initial_failed": attempts[0]["exit_code"] != 0,
-            "flaky_recovered": len(attempts) == 2 and attempts[0]["exit_code"] != 0 and attempts[1]["exit_code"] == 0}
-
-
-def failure_ledger_update(ledger: dict[str, Any] | None, runner: str, attempts: list[dict[str, Any]]) -> dict[str, Any]:
-    """Accumulate failure fingerprints across runs without keeping raw error text (a new ledger when ``ledger`` is None; the input is never changed)."""
-    if ledger is None:
-        data: dict[str, Any] = {"schema": "failure-patterns/1", "patterns": {}}
-    else:
-        if not isinstance(ledger, dict) or ledger.get("schema") != "failure-patterns/1" or not isinstance(ledger.get("patterns"), dict):
-            raise ValueError("invalid failure ledger schema")
-        data = {"schema": ledger["schema"], "patterns": {k: dict(v) for k, v in ledger["patterns"].items()}}
-    for attempt in attempts:
-        for failure in attempt["failures"]:
-            key = runner + ":" + failure["kind"] + ":" + failure["message_sha256"]
-            pattern = data["patterns"].setdefault(key, {"runner": runner, "kind": failure["kind"], "message_sha256": failure["message_sha256"], "occurrences": 0})
-            pattern["occurrences"] += 1
-    if len(data["patterns"]) > LEDGER_MAX_PATTERNS:
-        raise ValueError(f"failure ledger reached {LEDGER_MAX_PATTERNS} distinct patterns; archive it first")
-    return data
-
-
-def failure_ledger_file(path: Path, runner: str, attempts: list[dict[str, Any]]) -> None:
-    """``failure_ledger_update`` on a file: a corrupt existing file is refused (and left as it is); the write is atomic."""
-    path = path.resolve()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    current = None
-    if path.exists():
-        try:
-            current = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as exc:
-            raise ValueError("invalid existing failure ledger; refusing overwrite") from exc
-        if not isinstance(current, dict):
-            raise ValueError("invalid failure ledger schema")
-    data = failure_ledger_update(current, runner, attempts)
-    temp = path.with_name(path.name + ".tmp")
-    temp.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    temp.replace(path)
+    """Failure identities of a JUnit report: ``junit_cases`` read here, the identity rule is Err-o-RoadRunner's ``failure_records`` (🏷 fixed-SHA vendor)."""
+    from pswlib import junit_history as EoRR
+    return EoRR.failure_records(junit_cases(text), repository, max_cases=max_cases)
 
 
 def runner_command(runner: str, *, root: Path, files: list[str], report: Path) -> tuple[list[str], Path, dict[str, str]]:
@@ -12410,7 +12218,8 @@ def _ledger_best_effort(ledger: Path | None, runner: str, attempts: list[dict[st
     if ledger is None:
         return
     try:
-        failure_ledger_file(ledger, runner, attempts)
+        from pswlib import junit_history as EoRR   # 🏷 Err-o-RoadRunner owns the ledger (fixed-SHA vendor)
+        EoRR.failure_ledger_file(ledger, runner, attempts)
     except (OSError, ValueError, TypeError) as exc:
         _say("⚠️", f"failure ledger update skipped: {exc}")
 
@@ -12455,7 +12264,8 @@ def run_test_suite(runner: str, *, root: Path, files: list[str], report: Path, h
         print(f'{runner}: attempt={number} exit={code} passed={result["passed"]} failed={result["failed"]}')
         if code == 0:
             break
-    history.write_text(json.dumps(attempt_history(runner, files, attempts), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    from pswlib import junit_history as EoRR   # 🏷 Err-o-RoadRunner owns the attempt record (fixed-SHA vendor)
+    history.write_text(json.dumps(EoRR.attempt_history(runner, files, attempts), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     _ledger_best_effort(ledger, runner, attempts)
     return attempts[0]["exit_code"]
 
@@ -12555,7 +12365,8 @@ def report_read(text: str, previous: str | None = None, *, messages: bool = Fals
     out = junit_report(text, messages=messages)
     out["line"] = f"{counts_line(out['counts'])} total={out['total']} ok={'true' if out['ok'] else 'false'}"
     if previous is not None and previous.strip():
-        out["diff"] = junit_diff(text, previous)
+        from pswlib import junit_history as EoRR   # 🏷 Err-o-RoadRunner compares the identities (fixed-SHA vendor)
+        out["diff"] = EoRR.junit_diff(junit_failure_records(text)["records"], junit_failure_records(previous)["records"])
     return out
 
 
@@ -27220,7 +27031,8 @@ def _reports_main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> 
                     previous = args.previous
                     if not previous.is_file() or previous.is_symlink():
                         raise ValueError("previous JUnit report is missing or not a regular file")
-                    report["diff"] = junit_diff(text, previous.read_bytes().decode("utf-8"))
+                    from pswlib import junit_history as EoRR   # 🏷 Err-o-RoadRunner compares the identities (fixed-SHA vendor)
+                    report["diff"] = EoRR.junit_diff(junit_failure_records(text)["records"], junit_failure_records(previous.read_bytes().decode("utf-8"))["records"])
             except (OSError, ValueError) as error:
                 _say("⛔", f"invalid JUnit: {error}")
                 return 2
@@ -27231,7 +27043,8 @@ def _reports_main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> 
         try:
             text = args.flutter_events.read_text(encoding="utf-8")
             if args.to:
-                converted = flutter_machine_junit(text)
+                from pswlib import junit_history as EoRR   # 🏷 Err-o-RoadRunner converts Flutter events (fixed-SHA vendor)
+                converted = EoRR.flutter_machine_junit(text)
                 args.to.parent.mkdir(parents=True, exist_ok=True)
                 args.to.write_text(converted["xml"], encoding="utf-8")
         except (OSError, ValueError) as error:
@@ -27330,7 +27143,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--trusted-html", action="store_true", help="interpret stdin as authored HTML, not user text")
     parser.add_argument("--sri", type=Path, metavar="FILE",
                         help="print the sha384 SRI and SHA-256 hex of FILE (for pinning a new asset) and exit")
-    reports = parser.add_argument_group("🧾 test reports (see junit_report, flutter_machine_junit, run_test_suite, expected_child_failure)")
+    reports = parser.add_argument_group("🧾 test reports (see junit_report, run_test_suite, expected_child_failure; Flutter → JUnit is Err-o-RoadRunner's)")
     reports.add_argument("--junit", nargs="+", type=Path, metavar="FILE", help="read JUnit XML reports (fail closed) and print one JSON report per file; exit 1 if a test failed, 2 if a report is invalid")
     reports.add_argument("--previous", type=Path, metavar="FILE", help="with --junit and one file: also say what is new, recurring or resolved against this earlier JUnit report")
     reports.add_argument("--flutter-events", type=Path, metavar="FILE", help="read Flutter machine JSON events: print the outcome counts (exit 1 unless ok); with --to also write the JUnit XML")

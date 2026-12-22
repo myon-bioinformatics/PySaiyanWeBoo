@@ -188,10 +188,10 @@ Test reports (`examples/test-report.html`): the JUnit and test-runner tools of f
 `failure_identity`, `multi_test_runner`, `node_test_runner`, `expected_child_failure`), in the one file. `junit_report(xml)` reads a JUnit report **failing closed** (missing or malformed XML,
 a root that is not a testsuite, no testcase, a testcase without a name, a DTD or entity declaration, over 1 MB), finds testcases at any depth (Node nests `describe()` blocks), and counts
 `passed / failed / skipped / xfailed / xpassed / error` (a `skipped` that says `known:` or `xfail:`, or has type `pytest.xfail`, is an xfail); a failure carries the SHA-256 of its message,
-not the message. `flutter_outcomes(events)` tallies the Flutter JSON reporter the same way and `flutter_machine_junit(events)` converts it to per-case JUnit (hidden loading tests dropped, a
-failed load kept, `classname` is the suite path, anything incomplete is an error). `junit_failure_records` / `junit_history` / `junit_diff` give a failure its identity (class, test with the
-parameter suffix removed, kind) and say what is new, recurring or resolved between two runs; `failure_ledger_update` and `attempt_history` keep fingerprints and the "a retry never masks
-the first failure" record; `runner_command`, `run_test_suite` and `node_test_run` are the allowlisted Deno / Playwright / Node runners (no shell, files inside the repository, stale reports
+not the message. `flutter_outcomes(events)` tallies the Flutter JSON reporter the same way. 🏷 Err-o-RoadRunner owns the evidence records (`errlib/junit_history.py`, vendored at a fixed SHA
+as `pswlib/junit_history.py`): `flutter_machine_junit(events)` converts Flutter events to per-case JUnit (hidden loading tests dropped, a failed load kept, `classname` is the suite path,
+anything incomplete is an error); `junit_failure_records` gives a failure its identity (class, test with the parameter suffix removed, kind) and `junit_history` / `junit_diff` say what is
+new, recurring or resolved between two runs; `failure_ledger_update` and `attempt_history` keep fingerprints and the "a retry never masks the first failure" record; `runner_command`, `run_test_suite` and `node_test_run` are the allowlisted Deno / Playwright / Node runners (no shell, files inside the repository, stale reports
 removed first, a missing or all-skipped report fails closed); `expected_child_failure` runs a command that is *meant* to fail and keeps bounded evidence. The command line:
 `pysaiyanweboo.py --junit FILE... [--previous FILE]`, `--flutter-events FILE [--to JUNIT.xml]`, `--run-tests RUNNER --test-file F`, `--expect-exit CODE --output-dir DIR -- command`.
 The browser report accepts JUnit XML only; the separate Python/CLI Flutter conversion is not a browser input path. `report.js` equals Python on about 800 JUnit documents
