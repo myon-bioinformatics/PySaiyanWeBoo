@@ -317,6 +317,21 @@ def test_junit_provider_staging_uses_one_fixed_pin(tmp_path, monkeypatch):
 
 CI_WORKFLOW = ROOT / ".github/workflows/ci.yml"
 COMMAND = "uv run --locked pytest -v --junitxml=build/test-results/pytest-3.15.xml"
+# 🐺 Err-o-RoadRunner's sentinel wraps the suite and returns pytest's exit code; the propositions are declared here.
+SENTINEL = ("python -S build/sentinel-deps/erroroadrunner/erroroadrunner.py run --timeout 900 --summary"
+            " --junit build/test-results/pytest-3.15.xml"
+            " --report-json build/sentinel/sentinel.json --facts-json build/sentinel/sentinel-facts.json"
+            ' --require "finishes=timed_out == false" --require "not_hung=hung == false"'
+            ' --expect "keeps_talking=longest_silence_seconds < 300" -- ')
+# 🎭 NagoyAction gates that observation; PythDRagoras judges each condition.
+GATE = ("python -S build/sentinel-deps/nagoyaction/nagoyaction.py role-report build/sentinel/sentinel-facts.json"
+        " --observation run=build/sentinel/sentinel-facts.json"
+        ' --scope "${{ github.run_id }}/attempt-${{ github.run_attempt }}/py3.15"'
+        " --onto-source build/sentinel-deps/onto/onto.py"
+        " --pyth-source build/sentinel-deps/pythdragoras/pythlib/conditions.py"
+        " --saka-source build/sentinel-deps/sakanalytics/sakalib/metrics.py"
+        " --report build/sentinel/role-report.json")
+OBSERVED = "${{ !cancelled() && hashFiles('build/sentinel/sentinel-facts.json') != '' }}"
 
 
 def _step(job, name):
@@ -348,7 +363,16 @@ def _assert_contract(workflow):
     assert run.get("continue-on-error", False) is False
     assert run.get("if") is None
     # The exact normalized command rejects || true, set +e and trailing exit 0.
-    assert " ".join(run["run"].split()) == COMMAND
+    assert " ".join(run["run"].split()) == SENTINEL + COMMAND
+    # The gate reads the facts the sentinel wrote, in the same job, and its failure fails the job.
+    gate = _step(producer, "Gate the suite observation on its declared propositions")
+    assert producer["steps"].index(run) + 1 == producer["steps"].index(gate)
+    assert " ".join(gate["run"].split()) == GATE
+    assert gate.get("continue-on-error", False) is False and gate.get("if") == OBSERVED and "env" not in gate
+    kept = _upload(producer, "sentinel-python-3.15")  # not junit-*: the collector's expected reports stay as they are
+    assert producer["steps"].index(gate) < producer["steps"].index(kept)
+    assert kept.get("if") == OBSERVED and kept["with"]["path"] == "build/sentinel/"
+    assert kept["with"]["if-no-files-found"] == "error" and kept["with"]["retention-days"] == 14
     # Enable only the canonical distribution case; do not let env alter pytest or evidence.
     assert run.get("env") == {"PSWB_DISTRIBUTION_CHECK": "1"}
     for name, path in (
@@ -398,8 +422,17 @@ def test_failure_evidence_contract_rejects_unsafe_mutations():
         ("floor stage skips staging", stage_path + ("if",), "false"),
         ("job masks failure", job_path + ("continue-on-error",), True),
         ("step masks failure", run_path + ("continue-on-error",), True),
-        ("shell masks failure", run_path + ("run",), COMMAND + " || true"),
-        ("shell disables fail-fast", run_path + ("run",), "set +e\n" + COMMAND),
+        ("shell masks failure", run_path + ("run",), SENTINEL + COMMAND + " || true"),
+        ("shell disables fail-fast", run_path + ("run",), "set +e\n" + SENTINEL + COMMAND),
+        ("suite is not observed", run_path + ("run",), COMMAND),
+        ("sentinel hides the exit code", run_path + ("run",),
+         SENTINEL.replace(" run --timeout", " run --exit-mode sentinel --timeout") + COMMAND),
+        ("a required proposition is dropped", run_path + ("run",),
+         SENTINEL.replace(' --require "not_hung=hung == false"', "") + COMMAND),
+        ("gate masks failure", job_path + ("steps", run_index + 1, "continue-on-error"), True),
+        ("gate runs without an observation", job_path + ("steps", run_index + 1, "if"), "always()"),
+        ("gate judges another document", job_path + ("steps", run_index + 1, "run"),
+         GATE.replace("--observation run=build/sentinel/sentinel-facts.json", "--observation run=-")),
         ("distribution check disabled", run_path + ("env",), {"PSWB_DISTRIBUTION_CHECK": "0"}),
         ("producer gains pytest flags", run_path + ("env",),
          {"PSWB_DISTRIBUTION_CHECK": "1", "PYTEST_ADDOPTS": "--collect-only"}),
@@ -990,7 +1023,7 @@ def test_one_locked_snapshot_and_one_product_suite_without_repository_writes():
     verify = next(i for i, s in enumerate(test) if s.get("name") == "Verify vendor snapshot before pytest")
     # Count the product command, not tooling metadata such as --distribution pytest.
     tests = [i for i, s in enumerate(test)
-             if re.search(r"(?m)^\s*uv run --locked pytest(?:\s|$)", s.get("run", ""))]
+             if re.search(r"(?m)(?:^\s*|\s--\s+)uv run --locked pytest(?:\s|$)", s.get("run", ""))]
     assert len(tests) == 1 and download < verify < tests[0]
     assert test[download]["with"]["name"] == snapshot["with"]["name"]
     assert test[verify]["run"] == "python -S .vendor-sync-tools/tools/vendor_sync.py check --manifest vendor.lock.json"
