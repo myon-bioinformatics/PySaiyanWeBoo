@@ -42,6 +42,10 @@ class ToonBoundaryTests(unittest.TestCase):
                          market.caption_html({"text": "字幕"}))
         self.assertEqual(options["value_renderers"]["math"]({"frac": ["x", 2]}),
                          market.mathml_block_html(m.math(m.mfrac("x", 2))))
+        self.assertEqual(options["plain_renderer"]('"H"_2"O"'),
+                         market.mathml_block_html(m.formula_line('"H"_2"O"')))
+        self.assertEqual(options["value_renderers"]["math"]('"H"_2"O"'),
+                         market.mathml_block_html(m.formula_line('"H"_2"O"')))
         self.assertIn("<p>from Markdown</p>",
                       market.render_document("source", markdown=markdown, toon=codec))
         callback.assert_called_once_with("source")
@@ -76,6 +80,8 @@ class ToonBoundaryTests(unittest.TestCase):
             {"schema": "ascii-artist-figure/1", "kind": "flow", "data": {}}, "text", width=40)
         values = options["value_renderers"]
         self.assertEqual(values["math"]({"frac": [{"sub": ["x", 1]}, 2]}), "x₁/2")
+        self.assertEqual(values["math"]('"H"_2"O"'), "H₂O")
+        self.assertEqual(options["plain_renderer"]('"H"_2"O"'), "H₂O")
         # The same canonical MathML subtree must retain its grouping in both
         # native fences and the TOON value callback.
         for spec, expected in (
@@ -187,7 +193,7 @@ from pswlib import render_market as market
 assert set(market.fence_renderers(blocks=False)) == {"mathml"}
 assert "<mfrac>" in market.mathml_block_html(market.formula({"frac": ["x", 2]}))
 from types import SimpleNamespace
-def dispatch(codec, *, text_renderers, value_renderers):
+def dispatch(codec, *, text_renderers, value_renderers, plain_renderer):
     assert not text_renderers
     return value_renderers["caption"]
 live = market.fence_renderers(
@@ -275,7 +281,7 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
                 page(spec | body)
 
     def test_montage_places_named_blocks_with_their_owners_and_refuses_strays(self):
-        factory = Mock(side_effect=lambda codec, *, text_renderers, value_renderers: (text_renderers, value_renderers))
+        factory = Mock(side_effect=lambda codec, *, text_renderers, value_renderers, plain_renderer: (text_renderers, value_renderers))
         markdown = SimpleNamespace(toon_fence_renderer=factory)
         drawn = []
         def chart(body):
@@ -316,7 +322,7 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
                 values["montage"](bad)
 
     def test_montage_text_numbers_cards_and_keeps_blocks_without_a_text_form(self):
-        factory = Mock(side_effect=lambda codec, *, text_renderers, value_renderers: value_renderers)
+        factory = Mock(side_effect=lambda codec, *, text_renderers, value_renderers, plain_renderer: value_renderers)
         markdown = SimpleNamespace(toon_fence_renderer=factory)
         dragowing = SimpleNamespace(FIGURE_KINDS=("graph",))
         values = market.terminal_fence_renderers(markdown=markdown, toon=object(), blocks=False,
@@ -452,6 +458,9 @@ for source, value, mathml in cases:
     handwritten.append(md.code_block(source, "toon"))
     generated.append(md.code_block(encoded, "toon"))
     native.append(md.code_block(mathml, "mathml"))
+for line in ('"H"_2"O"', "x_1/2", "v_T = sqrt(v_0^2 - 4*g*R)"):
+    assert renderers["toon"](line) == market.mathml_block_html(m.formula_line(line))
+    assert market.terminal_fence_renderers(markdown=md, toon=toon)["toon"](line) == m.mathml_text(m.formula_line(line))
 
 source = "\n\n".join(handwritten)
 for theme in ("modern", "github-like"):

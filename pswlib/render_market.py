@@ -10,7 +10,7 @@ import re
 from itertools import count
 
 from .html import tag, trusted_html
-from .mathml import formula, mathml_fence_html, mathml_text
+from .mathml import formula, formula_line, mathml_fence_html, mathml_text
 from .interactive_preview import preview_css, preview_html, preview_text
 
 def document_block(value):
@@ -62,6 +62,11 @@ def document_block_html(value, *, markdown):
 def document_block_text(value, *, markdown, color=True, width=80):
     """Keep prose and inline Markdown semantics in a font-independent terminal."""
     return markdown.markdown_to_terminal(document_block(value)["text"], color=color, width=width)
+
+
+def _formula_markup(value):
+    """Render a formula tree, or one handwritten formula line."""
+    return formula_line(value) if type(value) is str else formula(value)
 
 
 def mathml_block_html(source):
@@ -511,7 +516,7 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
                                              ensure_ascii=False, allow_nan=False))
                 return draw
             text_renderers.update({kind: chart(kind) for kind in chart_kinds})
-        value_renderers = {"math": lambda value: mathml_block_html(formula(value)),
+        value_renderers = {"math": lambda value: mathml_block_html(_formula_markup(value)),
                            "frame": lambda value: _frame(value, block, names, markdown.markdown_to_html),
                            "caption": lambda value: caption_html(value, markdown=markdown),
                            "document-block": lambda value: document_block_html(value, markdown=markdown),
@@ -533,6 +538,7 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
             toon,
             text_renderers=text_renderers,
             value_renderers=value_renderers | kinds,
+            plain_renderer=lambda body: mathml_block_html(formula_line(body)),
         )
     return renderers
 
@@ -596,7 +602,7 @@ def terminal_fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None
                 return draw
             text_renderers.update({kind: chart(kind) if charts else source for kind in chart_kinds})
         value_renderers = {
-            "math": lambda value: mathml_text(formula(value)),
+            "math": lambda value: mathml_text(_formula_markup(value)),
             "frame": lambda value: _frame(value, block, names, lambda text: markdown.markdown_to_terminal(
                 text, color=color, width=width), terminal=True),
             "caption": lambda value: caption_text(value, markdown=markdown, color=color, width=width),
@@ -619,6 +625,7 @@ def terminal_fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None
             toon,
             text_renderers=text_renderers,
             value_renderers=value_renderers | kinds,
+            plain_renderer=lambda body: mathml_text(formula_line(body)),
         )
     return renderers
 

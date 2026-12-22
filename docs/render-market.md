@@ -34,7 +34,7 @@ embeds the completed HTML. The existing CI workflow runs the isolated integratio
 regression to assemble reports from SHA-verified providers and test-only inputs.
 There is no examples directory, standalone report generator, or demo CLI.
 Do not copy the provider implementations. The existing staging path reads
-[MAKIMONO's pinned provider definition](https://github.com/myon-bioinformatics/MAKIMONO/blob/dfcffcbd0ec0b132b05c1dffd712e256229a8348/makimonolib/render_sources.json),
+[MAKIMONO's pinned provider definition](https://github.com/myon-bioinformatics/MAKIMONO/blob/c53afa9a9de7388c4cec3d7269ac8b9065bdb2d9/makimonolib/render_sources.json),
 checks its Git blob identity before parsing, and verifies the selected source
 files with gh_identity. PSWB owns fixture-only inputs and HTML composition;
 Markdown owns `toon_fence_renderer`, including its transport limits.
@@ -468,6 +468,10 @@ math:
     - [2]: 0,1
 ```
 ````
+
+A `toon` fence with no key draws one formula line, for example `x_1/2` or
+`"H"_2"O"`. Bare letters are italic and quoted text is upright. The existing
+`math:` tree stays valid for notes that already use it.
 
 The same values are directly usable from Python:
 
