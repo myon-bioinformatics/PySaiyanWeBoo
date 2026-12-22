@@ -8,10 +8,10 @@
   "navigation_api_ui_view_files": 594,
   "navigation_api_ui_view_shapes": 1,
   "status_counts_outside_catalogues": {
-    "not_absorbed": 62,
+    "not_absorbed": 70,
     "partial": 44,
     "proposed_retirement": 64,
-    "successor": 76,
+    "successor": 68,
     "unreviewed": 14
   },
   "non_catalogue_files": [
@@ -444,7 +444,7 @@
       "sha256": "a138bcfb1e014dfceb1adcf2f8748716bb4ba76f67bfb2e726b70aac84395931",
       "feature": "http_request_draft",
       "status": "partial",
-      "target": "parse_curl, the portfolio stub_document",
+      "target": "curl_panel_html, MAKIMONO makimono.parse_curl and makimono.mask_curl (vendor/makimono_curl.py), the portfolio stub_document",
       "remaining": "External HTTP execution is not absorbed; local fixture authentication is available via MockAuthHandler (PSWB sends nothing)"
     },
     {
@@ -923,9 +923,9 @@
       "path": "lib/screens/mcp_integration_screen.dart",
       "sha256": "1893305b960ca343d4072593052236b3a491e2558a9952d0d4166f01867968e4",
       "feature": null,
-      "status": "successor",
-      "target": "mcp_html",
-      "remaining": "PR #109"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB MCP lab was retired (no consumer); the MCP protocol, client and transports are MAKIMONO's (makimonolib/mcp_client.py McpClient, mcp_http.py, mcp_inprocess.py)"
     },
     {
       "path": "lib/screens/now_timeline_screen.dart",
@@ -1052,7 +1052,7 @@
       "sha256": "d7e4d45bdf1641ef6e738087dd026449105be54e5de286662d1f977cdb1b6de2",
       "feature": null,
       "status": "partial",
-      "target": "parse_curl, mask_curl, the portfolio stub_document",
+      "target": "curl_panel_html, MAKIMONO makimono.parse_curl and makimono.mask_curl (vendor/makimono_curl.py), the portfolio stub_document",
       "remaining": "The editor's subset of curl; nothing is executed"
     },
     {
@@ -1060,7 +1060,7 @@
       "sha256": "43161f23af0d3407e66a9b0278b6accd2e9c2dc1dd7c2b577c907d8b184ef5a3",
       "feature": null,
       "status": "partial",
-      "target": "parse_curl, mask_curl, the portfolio stub_document",
+      "target": "curl_panel_html, MAKIMONO makimono.parse_curl and makimono.mask_curl (vendor/makimono_curl.py), the portfolio stub_document",
       "remaining": "The editor's subset of curl; nothing is executed"
     },
     {
@@ -1068,7 +1068,7 @@
       "sha256": "50bd5541cafdb838a1a96557092d85119b1447b09caf288387c53f7f06fd4854",
       "feature": null,
       "status": "partial",
-      "target": "parse_curl, mask_curl, the portfolio stub_document",
+      "target": "curl_panel_html, MAKIMONO makimono.parse_curl and makimono.mask_curl (vendor/makimono_curl.py), the portfolio stub_document",
       "remaining": "The editor's subset of curl; nothing is executed"
     },
     {
@@ -1076,7 +1076,7 @@
       "sha256": "84e7bfbf4094211a165cc7263da75f7f25ce4c8dd06d8304929a4b8511f31b67",
       "feature": null,
       "status": "partial",
-      "target": "parse_curl, mask_curl, the portfolio stub_document",
+      "target": "curl_panel_html, MAKIMONO makimono.parse_curl and makimono.mask_curl (vendor/makimono_curl.py), the portfolio stub_document",
       "remaining": "The editor's subset of curl; nothing is executed"
     },
     {
@@ -1100,7 +1100,7 @@
       "sha256": "0c030375b1b0a49a44a70df44347078f990a8555edf58d17fd1fe26d53e9da45",
       "feature": null,
       "status": "partial",
-      "target": "parse_curl, mask_curl, the portfolio stub_document",
+      "target": "curl_panel_html, MAKIMONO makimono.parse_curl and makimono.mask_curl (vendor/makimono_curl.py), the portfolio stub_document",
       "remaining": "The editor's subset of curl; nothing is executed"
     },
     {
@@ -1156,7 +1156,7 @@
       "sha256": "c8d97287cb2dc5ff377be82d142166506dca349f64d313dc75430f8e84729a01",
       "feature": null,
       "status": "partial",
-      "target": "parse_curl, mask_curl, the portfolio stub_document",
+      "target": "curl_panel_html, MAKIMONO makimono.parse_curl and makimono.mask_curl (vendor/makimono_curl.py), the portfolio stub_document",
       "remaining": "The editor's subset of curl; nothing is executed"
     },
     {
@@ -1164,7 +1164,7 @@
       "sha256": "b333290981373adcd34758bd7d77cb9b4d3d7141154893a444d5e828d780c74e",
       "feature": null,
       "status": "partial",
-      "target": "parse_curl, mask_curl, the portfolio stub_document",
+      "target": "curl_panel_html, MAKIMONO makimono.parse_curl and makimono.mask_curl (vendor/makimono_curl.py), the portfolio stub_document",
       "remaining": "The editor's subset of curl; nothing is executed"
     },
     {
@@ -1180,7 +1180,7 @@
       "sha256": "40f21a5ae4af83c19ba1909532407f1dd0139867c3831371ea3079b22c8ff24e",
       "feature": null,
       "status": "partial",
-      "target": "parse_curl, mask_curl, the portfolio stub_document",
+      "target": "curl_panel_html, MAKIMONO makimono.parse_curl and makimono.mask_curl (vendor/makimono_curl.py), the portfolio stub_document",
       "remaining": "The editor's subset of curl; nothing is executed"
     },
     {
@@ -1195,57 +1195,57 @@
       "path": "lib/shared/mcp/json_rpc.dart",
       "sha256": "cfc260ce7ccc73b7b3fb4af283483f8f816660267d977c3d0c50c3318e6d0c30",
       "feature": null,
-      "status": "successor",
-      "target": "mcp_* (MCP lab)",
-      "remaining": "PR #109; ids and verifiers come from an injected random source"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB MCP lab was retired (no consumer); the MCP protocol, client and transports are MAKIMONO's (makimonolib/mcp_client.py McpClient, mcp_http.py, mcp_inprocess.py)"
     },
     {
       "path": "lib/shared/mcp/mcp.dart",
       "sha256": "e6ed9562b43342eac82dedbafaa27956be8918f70addd2dcd160410ebef9cfb3",
       "feature": null,
-      "status": "successor",
-      "target": "mcp_* (MCP lab)",
-      "remaining": "PR #109; ids and verifiers come from an injected random source"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB MCP lab was retired (no consumer); the MCP protocol, client and transports are MAKIMONO's (makimonolib/mcp_client.py McpClient, mcp_http.py, mcp_inprocess.py)"
     },
     {
       "path": "lib/shared/mcp/mcp_foundation.dart",
       "sha256": "b73c6fcb9634495d5779eedc2878e8987e2cf12c744ec59da9312750b88dfda7",
       "feature": null,
-      "status": "successor",
-      "target": "mcp_* (MCP lab)",
-      "remaining": "PR #109; ids and verifiers come from an injected random source"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB MCP lab was retired (no consumer); the MCP protocol, client and transports are MAKIMONO's (makimonolib/mcp_client.py McpClient, mcp_http.py, mcp_inprocess.py)"
     },
     {
       "path": "lib/shared/mcp/mcp_modern_http.dart",
       "sha256": "69be2f0ea06a479582270d3769374e0546b84b5ff43d592af919eddffb0454f2",
       "feature": null,
-      "status": "successor",
-      "target": "mcp_* (MCP lab)",
-      "remaining": "PR #109; ids and verifiers come from an injected random source"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB MCP lab was retired (no consumer); the MCP protocol, client and transports are MAKIMONO's (makimonolib/mcp_client.py McpClient, mcp_http.py, mcp_inprocess.py)"
     },
     {
       "path": "lib/shared/mcp/mcp_protocol.dart",
       "sha256": "4e9d7ddf9059e82c25112b782effd1c5b40af2ce6b256a511b10b3b8309f63ae",
       "feature": null,
-      "status": "successor",
-      "target": "mcp_* (MCP lab)",
-      "remaining": "PR #109; ids and verifiers come from an injected random source"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB MCP lab was retired (no consumer); the MCP protocol, client and transports are MAKIMONO's (makimonolib/mcp_client.py McpClient, mcp_http.py, mcp_inprocess.py)"
     },
     {
       "path": "lib/shared/mcp/mcp_session_client.dart",
       "sha256": "ae30007bf516bbafffaf190015bafaeee8ec874dc50310a8c3de4d04f37d6d70",
       "feature": null,
-      "status": "successor",
-      "target": "mcp_* (MCP lab)",
-      "remaining": "PR #109; ids and verifiers come from an injected random source"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB MCP lab was retired (no consumer); the MCP protocol, client and transports are MAKIMONO's (makimonolib/mcp_client.py McpClient, mcp_http.py, mcp_inprocess.py)"
     },
     {
       "path": "lib/shared/mcp/oauth_pkce.dart",
       "sha256": "97e9909e5874f87793acf0d40f64ad05cba5107571aa2c255e3f771a12306d1c",
       "feature": null,
-      "status": "successor",
-      "target": "mcp_* (MCP lab)",
-      "remaining": "PR #109; ids and verifiers come from an injected random source"
+      "status": "not_absorbed",
+      "target": null,
+      "remaining": "The PSWB MCP lab was retired (no consumer); the MCP protocol, client and transports are MAKIMONO's (makimonolib/mcp_client.py McpClient, mcp_http.py, mcp_inprocess.py)"
     },
     {
       "path": "lib/shared/navigation/page_identities.g.dart",
@@ -1631,8 +1631,8 @@
         "path": "python/curl_request.py",
         "sha256": "b9f0cea70381547ffd5aabcf5620c510430cf658ed4d5b9eebb105c8a61edb3f",
         "status": "successor",
-        "target": "parse_curl, mask_curl",
-        "remaining": "Golden: tests/fixtures/curl_request_cases.json"
+        "target": "curl_panel_html, MAKIMONO makimono.parse_curl and makimono.mask_curl (vendor/makimono_curl.py)",
+        "remaining": "Golden: tests/fixtures/curl_request_cases.json (MAKIMONO's, vendored)"
       },
       {
         "path": "python/curl_runtime_server.py",
@@ -1666,7 +1666,7 @@
         "path": "python/flutter_machine_junit.py",
         "sha256": "ad55ea6d8220f56903c741104f44f7e5ba55f2eb4e68ce68a831044526c944ba",
         "status": "successor",
-        "target": "flutter_machine_junit",
+        "target": "pswlib.junit_history.flutter_machine_junit (Err-o-RoadRunner)",
         "remaining": ""
       },
       {
@@ -1750,7 +1750,7 @@
         "path": "python/junit_history.py",
         "sha256": "f3649ffe29278fd5e0ea9cd3cc3a9130c95561b64e1774475021c06dd902753d",
         "status": "successor",
-        "target": "junit_history, junit_diff",
+        "target": "pswlib.junit_history.junit_history, pswlib.junit_history.junit_diff (Err-o-RoadRunner)",
         "remaining": ""
       },
       {

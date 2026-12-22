@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 import argparse, ast, base64, binascii, colorsys, errno, hashlib, heapq, hmac, http.client, http.server, importlib.util, io, json, math, os, posixpath, random, re, shlex, shutil, struct, subprocess, sys, tempfile, time, unicodedata, urllib.error, urllib.request, zlib
-from collections import Counter, defaultdict; from datetime import date, datetime, timezone; from decimal import Decimal; from html import escape, unescape; from html.parser import HTMLParser; from pathlib import Path; from typing import Any, Sequence; from urllib.parse import parse_qsl, quote, urlsplit, urlunsplit
+from collections import Counter, defaultdict; from datetime import date, datetime, timezone; from decimal import Decimal; from html import escape, unescape; from html.parser import HTMLParser; from pathlib import Path; from typing import Any, Sequence; from urllib.parse import quote, urlsplit, urlunsplit
 
 THEMES = ("modern", "github-like")
 # Token-only candidates: their values live in the Python tokens.css source; not in contract v1 yet.
@@ -8906,7 +8906,6 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "journal": {"html": "journal_html", "css": ("journal.css",), "js": ("journal.js",)},
     "study": {"html": "study_html", "css": ("busy.css", "pager.css", "study_css"), "js": ("busy.js", "pager.js", "study.js")},
     "rows": {"html": "rows_html", "css": ("shared.css", "rows.css",), "js": ("rows.js",)},
-    "mcp": {"html": "mcp_html", "title": "MCP lab", "css": ("shared.css", "mcp.css",), "js": ("mcp.js",)},
     "conclusion": {"html": "conclusion_html", "css": ("conclusion.css",), "js": ()},
     "screens": {"html": "screens_html", "title": "198 screens", "css": ("shared.css", "screens.css",), "js": ("screens.js",)},
     "patterns": {"html": "patterns_html", "title": "792 patterns", "css": ("shared.css", "patterns.css",), "js": ("patterns.js",)},
@@ -9869,11 +9868,6 @@ BTK_ADAPTERS: dict[str, dict[str, Any]] = {
     # The irony part is lower on the page: the probe wants every element inside the first screen, so this one opens at its heading (#irony-title).
     "pswb-irony": {"page": "playground.html", "fragment": "irony-title", "elements": ["#irony-title", "#playground [data-irony-handle]", "#playground [data-irony-next]"],
                      "click": {"target": "#playground [data-irony-next]", "observe": "#playground [data-irony-arena]", "attribute": "data-spawn", "before": None, "after": ""}},
-    "pswb-mcp-lab": {"page": "mcp-lab.html", "elements": ["#mcp h2", "#mcp [data-mcp-template=\"discover\"]"],
-                       "click": {"target": "#mcp [data-mcp-template=\"discover\"]", "observe": "#mcp", "attribute": "data-template", "before": None, "after": "discover"}},
-    # The request form is lower on the page, so this one opens at its label (#mcp-method-label) to keep everything on the first screen.
-    "pswb-mcp-send": {"page": "mcp-lab.html", "fragment": "mcp-method-label", "elements": ["#mcp-method-label", "#mcp-path", "#mcp-headers", "#mcp-body", "#mcp [data-mcp-send]"],
-                        "click": {"target": "#mcp [data-mcp-send]", "observe": "#mcp", "attribute": "data-http-status", "before": None, "after": "400"}},
     "pswb-patterns": {"page": "patterns.html", "elements": ["#patterns h2", "#patterns [data-patterns-query]", "#patterns [data-patterns-count]", "#patterns [data-patterns-more]"],
                         "click": {"target": "#patterns [data-patterns-more]", "observe": "#patterns", "attribute": "data-shown", "before": "48", "after": "96"}},
     # The runner is lower on the page, so this one opens at its heading (#patterns-run-title) to keep everything on the first screen.
@@ -10634,7 +10628,8 @@ def markdown_blocks(text: str) -> list[dict[str, Any]]:
     ``code`` (``lang``, its lines as written) and ``rule``. A link reads ``words (address)``, a picture its words, and the marks of
     bold, emphasis, code and escaping are taken off. It reads what that writer makes, not all of Markdown: anything else is a
     paragraph. A 💾 row hears these blocks (``ui-chrome-action``'s ``detail.blocks``); what file they become is its owner's to say
-    (a Word, an Excel or a PowerPoint file is Ironmate's: ``ironlib.page_ooxml``)."""
+    (a Word, an Excel or a PowerPoint file is Ironmate's: ``ironlib.page_ooxml``). 🧭 #617: this is the spec of the chrome's
+    ``markdownBlocks`` (same blocks in the browser), so it stays here; all of Markdown, with ``runs``, is markdown's ``markdown_to_blocks``."""
     if not isinstance(text, str):
         raise ValueError("markdown is text")
 
@@ -11169,7 +11164,8 @@ def chat_message(raw: Any) -> dict[str, str]:
 def chat_markdown(messages: Sequence[Any], *, title: str = "chat") -> str:
     """💾 A conversation as Markdown (chat.js's ↓ Markdown, ``chatMarkdown`` its twin): ``# 💬 title``, then for each message a
     ``### who · at`` heading (the exact time kept) and its text as it was said, inside a backtick fence longer than any run of backticks
-    in it (at least three), so a heading-like line or an unclosed fence in a message stays that message's text and never becomes structure."""
+    in it (at least three), so a heading-like line or an unclosed fence in a message stays that message's text and never becomes structure.
+    🧭 #617: this chat's own format (``who · at``), the spec of chat.js; markdown's ``chat_messages_to_markdown`` is the role/content one."""
     if not isinstance(title, str) or not title.strip() or "\n" in title:
         raise ValueError("a chat transcript's title is one line of text")
     if not isinstance(messages, (list, tuple)):
@@ -11930,11 +11926,12 @@ def playground_html() -> str:
 
 
 # --- Test reports: JUnit evidence, Flutter machine events, outcome tallies, failure history and the allowlisted runners -----------------
-# Absorbs flutter_navigation_basic's python/outcomes.py, flutter_machine_junit.py, validate_runner_junit.py, junit_history.py, failure_identity.py (the identity rule),
+# Absorbs flutter_navigation_basic's python/outcomes.py, validate_runner_junit.py, failure_identity.py (the identity rule),
 # multi_test_runner.py, node_test_runner.py and expected_child_failure.py. Their Python tests (python/tests/test_outcomes.py, test_flutter_machine_junit.py,
 # test_validate_runner_junit.py, test_junit_history.py, test_multi_test_runner.py, test_node_test_runner.py, test_expected_child_failure.py) are the golden values;
 # vendor/xprobe.py's ``cases_from_junit`` supplies the identity rule (parameter suffix removed, first failure/error child, DTD and entities refused, 1 MB). Python is
 # the reference; ``report.js`` must agree on everything that needs no process or file.
+# 🏷 Flutter → JUnit, the identity history and diff, attempts and the failure ledger are Err-o-RoadRunner's (errlib/junit_history.py, vendored as pswlib/junit_history.py; #617).
 # Deliberate differences from the originals: (1) a failed, non-hidden "loading <file>" test counts as an ``error`` (the tally used to skip every loading test, so a
 # compile failure looked like zero tests); (2) ``ok`` also needs a passed test: nothing ran is not green; (3) a boolean is never an ID and only JSON ``true`` is a flag
 # (the page cannot tell ``1.0`` from ``1``, so the Python side does not either); (4) only strings are used as names, reasons and error text (``str(obj)`` differs
@@ -11944,11 +11941,8 @@ def playground_html() -> str:
 OUTCOME_KEYS = ("passed", "failed", "skipped", "xfailed", "xpassed", "error")
 JUNIT_MAX_BYTES = 1_000_000
 JUNIT_MAX_IDENTITIES = 1000
-FLUTTER_RESULTS = ("success", "failure", "error")
 TEST_RUNNERS = ("deno", "playwright-node", "playwright-python")
-LEDGER_MAX_PATTERNS = 500
 CHILD_STREAM_LIMIT = 1024 * 1024
-_XML_BAD = re.compile("[^\t\n\r -\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
 
 
 def _is_int(value: Any) -> bool:
@@ -12050,76 +12044,6 @@ def flutter_outcomes(text: str) -> dict[str, int]:
     return counts
 
 
-def flutter_machine_junit(text: str) -> dict[str, Any]:
-    """Convert Flutter machine JSON test events into per-case JUnit XML.
-
-    Follows the Dart test JSON reporter protocol: a skipped test reports ``result: "success"`` with ``skipped: true``; hidden pseudo-tests (a successful ``loading <file>``) are
-    dropped but a failed load stays visible, so a compile error is never lost; ``classname`` is the suite path, so the same test name in two files keeps two identities.
-    Anything incomplete (no ``done``, a test without a result, an orphan or repeated event, no visible test) is a ``ValueError``. Returns ``{"xml", "tests"}``.
-    """
-    suites: dict[int, str] = {}
-    tests: dict[int, dict[str, Any]] = {}
-    done = False
-    for raw in _text_lines(text):
-        if not raw.strip():
-            continue
-        try:
-            event = _json_line(raw)
-        except (ValueError, RecursionError):
-            raise ValueError("invalid JSON in a Flutter event") from None
-        if not isinstance(event, dict):
-            raise ValueError("invalid Flutter event")
-        kind = event.get("type")
-        if kind == "suite":
-            suite = _only_dict(event.get("suite"))
-            if _is_int(suite.get("id")):
-                suites[suite["id"]] = _only_str(suite.get("path")) or "flutter"
-        elif kind == "testStart":
-            test = _only_dict(event.get("test"))
-            identifier = test.get("id")
-            if not _is_int(identifier) or identifier in tests:
-                raise ValueError("duplicate or missing Flutter test ID")
-            suite_id = test.get("suiteID")
-            tests[identifier] = {"name": _only_str(test.get("name")), "suite": suites.get(suite_id, "flutter") if _is_int(suite_id) else "flutter",
-                                 "skip_reason": _only_str(_only_dict(test.get("metadata")).get("skipReason")),
-                                 "result": None, "skipped": False, "hidden": False, "errors": []}
-        elif kind == "error":
-            identifier = event.get("testID")
-            if not _is_int(identifier) or identifier not in tests:
-                raise ValueError("orphan Flutter error")
-            tests[identifier]["errors"].append("\n".join(_only_str(event.get(k)) for k in ("error", "stackTrace") if _only_str(event.get(k))))
-        elif kind == "testDone":
-            identifier = event.get("testID")
-            if not _is_int(identifier) or identifier not in tests or tests[identifier]["result"] is not None:
-                raise ValueError("orphan or duplicate Flutter completion")
-            item = tests[identifier]
-            item["result"], item["skipped"], item["hidden"] = event.get("result"), event.get("skipped") is True, event.get("hidden") is True
-        elif kind == "done":
-            done = True
-    if not done or any(not t["name"] or t["result"] not in FLUTTER_RESULTS for t in tests.values()):
-        raise ValueError("incomplete Flutter machine report")
-    visible = [t for _, t in sorted(tests.items()) if not t["hidden"]]
-    if not visible:
-        raise ValueError("Flutter machine report contains no visible tests")
-    from pswlib.xml_structure import SCHEMA, structure_to_xml   # 🏷 Ironmate writes the XML (fixed-SHA vendor); characters XML cannot hold become U+FFFD
-
-    def node(name: str, attributes: dict[str, str], *children: dict[str, Any]) -> dict[str, Any]:
-        return {"kind": "element", "name": name, "attributes": {k: _XML_BAD.sub("\ufffd", v) for k, v in attributes.items()}, "children": list(children)}
-
-    cases = []
-    for item in visible:
-        inner = []
-        if item["result"] in ("failure", "error"):
-            body = _XML_BAD.sub("\ufffd", "\n\n".join(item["errors"]))
-            inner.append(node(item["result"], {"message": f'Flutter test {item["result"]}'}, *([{"kind": "text", "text": body}] if body else [])))
-        elif item["skipped"]:
-            inner.append(node("skipped", {"message": item["skip_reason"]}))
-        cases += [{"kind": "text", "text": "\n  "}, node("testcase", {"name": item["name"], "classname": item["suite"]}, *inner)]
-    suite = node("testsuite", {"name": "flutter", "tests": str(len(visible))}, *cases, {"kind": "text", "text": "\n"})
-    xml = '<?xml version="1.0" encoding="UTF-8"?>\n' + structure_to_xml({"schema": SCHEMA, "children": [suite]}).decode("utf-8") + "\n"
-    return {"xml": xml, "tests": len(visible)}
-
-
 def _junit_root(text: str, *, max_bytes: int = JUNIT_MAX_BYTES):
     if not isinstance(text, str):
         raise ValueError("JUnit text must be a string")
@@ -12206,129 +12130,9 @@ def junit_report(text: str, *, messages: bool = False) -> dict[str, Any]:
 
 
 def junit_failure_records(text: str, repository: str = "local/report", *, max_cases: int = JUNIT_MAX_IDENTITIES) -> dict[str, Any]:
-    """Failure identities in the compact corpus shape (``category``, ``context``, ``value``): class, test and kind of each failing case, parameter suffix (from ``[``) removed,
-    messages and logs omitted. Returns ``{"records", "truncated"}``; more than ``max_cases`` failures is truncated, not an error."""
-    if not isinstance(repository, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
-        raise ValueError("repository must be owner/name")
-    records = []
-    for case in junit_cases(text):
-        if case["kind"] is None:
-            continue
-        if len(records) == max_cases:
-            return {"records": records, "truncated": True}
-        records.append({"category": "test_failure", "context": {"repository": repository},
-                        "value": {"class": case["class"].split("[", 1)[0] or "(none)", "test": case["name"].split("[", 1)[0], "kind": case["kind"]}})
-    return {"records": records, "truncated": False}
-
-
-def junit_history_load(records: Any) -> list[dict[str, Any]]:
-    """Fingerprint failure records (a list of dicts or the text of a JSONL file). Only ``test_failure`` records count. The fingerprint is a test-identity fingerprint
-    (repository, class, test, kind), not a root-cause fingerprint, and it ignores run-specific context."""
-    if isinstance(records, str):
-        rows = []
-        for number, line in enumerate(_text_lines(records), 1):
-            if line.strip():
-                try:
-                    rows.append((number, _json_line(line)))
-                except (ValueError, RecursionError):
-                    raise ValueError(f"invalid failure record at line {number}") from None
-    else:
-        rows = list(enumerate(records, 1))
-    result = []
-    for number, item in rows:
-        if not isinstance(item, dict) or item.get("category") != "test_failure":
-            continue
-        value, context = item.get("value"), item.get("context")
-        if not isinstance(value, dict) or not isinstance(context, dict):
-            raise ValueError(f"invalid failure record at line {number}")
-        identity = {"repository": context.get("repository"), "class": value.get("class"), "test": value.get("test"), "kind": value.get("kind")}
-        if not all(isinstance(v, str) and v for v in identity.values()):
-            raise ValueError(f"incomplete failure identity at line {number}")
-        token = json.dumps(identity, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-        result.append({"fingerprint": "junit-basic-v1:" + hashlib.sha256(token).hexdigest(), "identity": identity})
-    return result
-
-
-def _history_findings(current: list[dict[str, Any]], previous: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    def count(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-        grouped: dict[str, dict[str, Any]] = {}
-        for row in rows:
-            entry = grouped.setdefault(row["fingerprint"], {"identity": row["identity"], "count": 0})
-            entry["count"] += 1
-        return grouped
-    now, old = count(current), count(previous)
-    findings = []
-    for fingerprint in sorted(now.keys() | old.keys()):
-        a, b = now.get(fingerprint), old.get(fingerprint)
-        findings.append({"fingerprint": fingerprint, "identity": (a or b)["identity"], "status": "new" if b is None else "resolved" if a is None else "recurring",
-                         "current_count": a["count"] if a else 0, "previous_count": b["count"] if b else 0})
-    return findings
-
-
-def junit_history(current: list[dict[str, Any]], previous: list[dict[str, Any]], *, commit_sha: str, run_id: str, previous_commit_sha: str | None = None,
-                  previous_run_id: str | None = None) -> dict[str, Any]:
-    """Compare the failure identities of two consecutive CI runs: new, recurring or resolved, with how many times each occurred (``junit_history.compare``)."""
-    if not re.fullmatch(r"[0-9a-fA-F]{40}", commit_sha):
-        raise ValueError("commit SHA must contain 40 hex characters")
-    if previous_commit_sha is not None and not re.fullmatch(r"[0-9a-fA-F]{40}", previous_commit_sha):
-        raise ValueError("previous commit SHA must contain 40 hex characters")
-    if not re.fullmatch(r"[0-9]+", run_id) or (previous_run_id is not None and not re.fullmatch(r"[0-9]+", previous_run_id)):
-        raise ValueError("run IDs must be decimal")
-    findings = _history_findings(current, previous)
-    return {"schema": "junit-history/1", "commit_sha": commit_sha, "run_id": run_id, "previous_commit_sha": previous_commit_sha, "previous_run_id": previous_run_id,
-            "fingerprint_scope": "repository+class+test+kind (not root cause)",
-            "summary": {s: sum(f["status"] == s for f in findings) for s in ("new", "recurring", "resolved")}, "findings": findings}
-
-
-def junit_diff(current_text: str, previous_text: str, repository: str = "local/report") -> dict[str, Any]:
-    """The same comparison straight from two JUnit reports (no commit or run ID needed)."""
-    load = lambda text: junit_history_load(junit_failure_records(text, repository)["records"])
-    findings = _history_findings(load(current_text), load(previous_text))
-    return {"schema": "junit-diff/1", "fingerprint_scope": "repository+class+test+kind (not root cause)",
-            "summary": {s: sum(f["status"] == s for f in findings) for s in ("new", "recurring", "resolved")}, "findings": findings}
-
-
-def attempt_history(runner: str, files: list[str], attempts: list[dict[str, Any]], scope: str = "same-selected-files") -> dict[str, Any]:
-    """What was run and what happened, with ``initial_failed`` and ``flaky_recovered`` (the first attempt failed and the one retry passed). A retry never masks the first failure."""
-    return {"schema": "test-attempts/1", "runner": runner, "files": files, "retry_scope": scope, "attempts": attempts,
-            "initial_failed": attempts[0]["exit_code"] != 0,
-            "flaky_recovered": len(attempts) == 2 and attempts[0]["exit_code"] != 0 and attempts[1]["exit_code"] == 0}
-
-
-def failure_ledger_update(ledger: dict[str, Any] | None, runner: str, attempts: list[dict[str, Any]]) -> dict[str, Any]:
-    """Accumulate failure fingerprints across runs without keeping raw error text (a new ledger when ``ledger`` is None; the input is never changed)."""
-    if ledger is None:
-        data: dict[str, Any] = {"schema": "failure-patterns/1", "patterns": {}}
-    else:
-        if not isinstance(ledger, dict) or ledger.get("schema") != "failure-patterns/1" or not isinstance(ledger.get("patterns"), dict):
-            raise ValueError("invalid failure ledger schema")
-        data = {"schema": ledger["schema"], "patterns": {k: dict(v) for k, v in ledger["patterns"].items()}}
-    for attempt in attempts:
-        for failure in attempt["failures"]:
-            key = runner + ":" + failure["kind"] + ":" + failure["message_sha256"]
-            pattern = data["patterns"].setdefault(key, {"runner": runner, "kind": failure["kind"], "message_sha256": failure["message_sha256"], "occurrences": 0})
-            pattern["occurrences"] += 1
-    if len(data["patterns"]) > LEDGER_MAX_PATTERNS:
-        raise ValueError(f"failure ledger reached {LEDGER_MAX_PATTERNS} distinct patterns; archive it first")
-    return data
-
-
-def failure_ledger_file(path: Path, runner: str, attempts: list[dict[str, Any]]) -> None:
-    """``failure_ledger_update`` on a file: a corrupt existing file is refused (and left as it is); the write is atomic."""
-    path = path.resolve()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    current = None
-    if path.exists():
-        try:
-            current = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as exc:
-            raise ValueError("invalid existing failure ledger; refusing overwrite") from exc
-        if not isinstance(current, dict):
-            raise ValueError("invalid failure ledger schema")
-    data = failure_ledger_update(current, runner, attempts)
-    temp = path.with_name(path.name + ".tmp")
-    temp.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    temp.replace(path)
+    """Failure identities of a JUnit report: ``junit_cases`` read here, the identity rule is Err-o-RoadRunner's ``failure_records`` (🏷 fixed-SHA vendor)."""
+    from pswlib import junit_history as EoRR
+    return EoRR.failure_records(junit_cases(text), repository, max_cases=max_cases)
 
 
 def runner_command(runner: str, *, root: Path, files: list[str], report: Path) -> tuple[list[str], Path, dict[str, str]]:
@@ -12410,7 +12214,8 @@ def _ledger_best_effort(ledger: Path | None, runner: str, attempts: list[dict[st
     if ledger is None:
         return
     try:
-        failure_ledger_file(ledger, runner, attempts)
+        from pswlib import junit_history as EoRR   # 🏷 Err-o-RoadRunner owns the ledger (fixed-SHA vendor)
+        EoRR.failure_ledger_file(ledger, runner, attempts)
     except (OSError, ValueError, TypeError) as exc:
         _say("⚠️", f"failure ledger update skipped: {exc}")
 
@@ -12455,7 +12260,8 @@ def run_test_suite(runner: str, *, root: Path, files: list[str], report: Path, h
         print(f'{runner}: attempt={number} exit={code} passed={result["passed"]} failed={result["failed"]}')
         if code == 0:
             break
-    history.write_text(json.dumps(attempt_history(runner, files, attempts), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    from pswlib import junit_history as EoRR   # 🏷 Err-o-RoadRunner owns the attempt record (fixed-SHA vendor)
+    history.write_text(json.dumps(EoRR.attempt_history(runner, files, attempts), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     _ledger_best_effort(ledger, runner, attempts)
     return attempts[0]["exit_code"]
 
@@ -12555,7 +12361,8 @@ def report_read(text: str, previous: str | None = None, *, messages: bool = Fals
     out = junit_report(text, messages=messages)
     out["line"] = f"{counts_line(out['counts'])} total={out['total']} ok={'true' if out['ok'] else 'false'}"
     if previous is not None and previous.strip():
-        out["diff"] = junit_diff(text, previous)
+        from pswlib import junit_history as EoRR   # 🏷 Err-o-RoadRunner compares the identities (fixed-SHA vendor)
+        out["diff"] = EoRR.junit_diff(junit_failure_records(text)["records"], junit_failure_records(previous)["records"])
     return out
 
 
@@ -13165,664 +12972,6 @@ export function bindJournal(root=document){
 if(typeof document!=="undefined"){const start=()=>bindJournal(document);if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});else start();
  document.addEventListener("ui-chrome-view",event=>{const root=event.detail&&event.detail.root;if(root&&root.nodeType===1&&root.ownerDocument===document)bindJournal(root)})}
 """)
-
-
-# --- MCP lab: JSON-RPC, the Streamable HTTP rules, a client, OAuth metadata, PKCE and a Bearer audience check --------------------
-# Absorbs flutter_navigation_basic's lib/shared/mcp (json_rpc.dart, mcp_protocol.dart, mcp_foundation.dart, mcp_modern_http.dart, mcp_session_client.dart, oauth_pkce.dart)
-# and build_tools/src/mock_mcp.dart (the mock server's routes and Origin policy). Their Dart tests (test/shared/mcp/mcp_foundation_test.dart, mcp_integration_test.dart) are the
-# golden values, RFC 7636 Appendix B is the PKCE oracle. Python is the reference; ``mcp.js`` must agree on every request, in the same order, with the same session ids.
-# Deliberate differences: (1) ids and the PKCE verifier come from an injected random source (Dart's ``Random(42)`` cannot be reproduced; the default is the OS's secure one);
-# (2) the Bearer check takes the clock in seconds and splits ``Authorization`` on ASCII whitespace only; (3) a JSON number written ``-32603.0`` is a float, and the page cannot
-# tell it from an integer, so the tests do not use one; (4) error messages are the Dart ``FormatException`` messages, without the class name; (5) base64 in a header name is
-# checked strictly (alphabet, padding, UTF-8) in both languages; Dart's decoder may differ on the bits after the last group, which no test depends on.
-MCP_CURRENT_VERSION = "2026-07-28"
-MCP_META_VERSION = "io.modelcontextprotocol/protocolVersion"
-MCP_META_CLIENT_INFO = "io.modelcontextprotocol/clientInfo"
-MCP_META_CLIENT_CAPS = "io.modelcontextprotocol/clientCapabilities"
-RPC_PARSE_ERROR, RPC_INVALID_REQUEST, RPC_METHOD_NOT_FOUND, RPC_INVALID_PARAMS, RPC_INTERNAL_ERROR = -32700, -32600, -32601, -32602, -32603
-RPC_UNAUTHORIZED, RPC_FORBIDDEN, RPC_HEADER_MISMATCH, RPC_UNSUPPORTED_VERSION = -32001, -32003, -32020, -32022
-MCP_HEADERS = {"protocol": "mcp-protocol-version", "session": "mcp-session-id", "method": "mcp-method", "name": "mcp-name"}
-_HEADER_SENTINEL = re.compile(r"=\?base64\?([A-Za-z0-9+/=]+)\?=")
-_BASE64_STRICT = re.compile(r"(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?")
-_PKCE_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
-
-
-def mcp_support_matrix() -> dict[str, Any]:
-    """What this foundation implements (the order of the Dart ``McpSupportMatrix.asJson``); in-app OAuth on the web is never promised."""
-    return {"specificationVersion": MCP_CURRENT_VERSION, "currentOfficialVersion": MCP_CURRENT_VERSION, "implementsCurrentOfficial": True,
-            "currentOfficialEra": True, "streamableHttp": True, "jsonRpc": True, "oauthDiscovery": True, "pkceS256": True, "bearerAudienceCheck": True,
-            "flutterWebInAppOAuthGuaranteed": False}
-
-
-def _compact(value: Any) -> str:
-    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-
-
-def _base64_strict(text: str) -> bytes:
-    if not _BASE64_STRICT.fullmatch(text):
-        raise ValueError("invalid base64")
-    return base64.b64decode(text)
-
-
-def _b64url_nopad(data: bytes) -> str:
-    return base64.urlsafe_b64encode(data).decode("ascii").rstrip("=")
-
-
-def _rpc_text(value: Any) -> str:
-    """A value as the Dart code prints it in a message: ``null``, ``true``, a string as it is, anything else as compact JSON."""
-    return value if isinstance(value, str) else _compact(value)
-
-
-def rpc_failure(id: Any, code: int, message: str, data: Any = None) -> dict[str, Any]:
-    error: dict[str, Any] = {"code": code, "message": message}
-    if data is not None:
-        error["data"] = data
-    return {"jsonrpc": "2.0", "id": id, "error": error}
-
-
-def rpc_result(id: Any, result: Any) -> dict[str, Any]:
-    return {"jsonrpc": "2.0", "id": id, "result": result}
-
-
-def rpc_request(method: str, *, id: Any = None, params: Any = None) -> dict[str, Any]:
-    """A request as it goes on the wire: ``id`` and ``params`` are left out when absent (no ``id`` makes it a notification)."""
-    out: dict[str, Any] = {"jsonrpc": "2.0"}
-    if id is not None:
-        out["id"] = id
-    out["method"] = method
-    if params is not None:
-        out["params"] = params
-    return out
-
-
-def rpc_request_parse(raw: Any) -> dict[str, Any] | None:
-    """A JSON-RPC 2.0 request from text or an object, or None: version must be ``"2.0"`` and the method a non-empty string. The result has ``id``, ``method`` and ``params`` keys (None when absent)."""
-    try:
-        value = json.loads(raw, parse_constant=_reject_json_constant) if isinstance(raw, str) else raw
-    except (ValueError, RecursionError):
-        return None
-    if not isinstance(value, dict) or value.get("jsonrpc") != "2.0" or not isinstance(value.get("method"), str) or not value["method"]:
-        return None
-    return {"jsonrpc": "2.0", "id": value.get("id"), "method": value["method"], "params": value.get("params")}
-
-
-def rpc_is_notification(request: dict[str, Any]) -> bool:
-    return request.get("id") is None
-
-
-def rpc_response_parse(value: Any, expected_id: Any = None) -> dict[str, Any]:
-    """Validate a response: version 2.0, exactly one of ``result`` and ``error``, an integer ``code`` and a string ``message``, and (when given) the id the request used."""
-    if not isinstance(value, dict) or value.get("jsonrpc") != "2.0":
-        raise ValueError("invalid JSON-RPC response version")
-    has_result, has_error = "result" in value, "error" in value
-    if has_result == has_error:
-        raise ValueError("JSON-RPC response must contain exactly one of result or error")
-    if has_error:
-        error = value["error"]
-        if not isinstance(error, dict):
-            raise ValueError("invalid JSON-RPC error payload")
-        if type(error.get("code")) is not int:
-            raise ValueError("JSON-RPC error code must be an int")
-        if not isinstance(error.get("message"), str):
-            raise ValueError("JSON-RPC error message must be a String")
-        response = rpc_failure(value.get("id"), error["code"], error["message"], error.get("data"))
-    else:
-        response = rpc_result(value.get("id"), value["result"])
-    if expected_id is not None and response["id"] != expected_id:
-        raise ValueError(f"JSON-RPC response id mismatch: expected {_rpc_text(expected_id)} got {_rpc_text(response['id'])}")
-    return response
-
-
-def mcp_header_needs_encoding(value: str) -> bool:
-    """True when a header value cannot travel as it is: leading or trailing space, anything outside printable ASCII, or the shape of the sentinel itself."""
-    if value != value.strip(" ") or _HEADER_SENTINEL.fullmatch(value) or (value.startswith("=?") and value.endswith("?=")):
-        return True
-    return any(ord(c) < 0x20 or ord(c) > 0x7E for c in value)
-
-
-def mcp_header_encode(value: str) -> str:
-    """The value itself when it is safe, otherwise ``=?base64?<base64 of the UTF-8>?=``."""
-    return value if not mcp_header_needs_encoding(value) else "=?base64?" + base64.b64encode(value.encode("utf-8")).decode("ascii") + "?="
-
-
-def mcp_header_decode(value: str) -> str | None:
-    """The original value of a plain or sentinel-encoded header; None for a malformed sentinel (bad base64 or UTF-8, or the shape of one that is not well formed)."""
-    match = _HEADER_SENTINEL.fullmatch(value)
-    if match:
-        try:
-            return _base64_strict(match.group(1)).decode("utf-8")
-        except (ValueError, UnicodeDecodeError):
-            return None
-    return None if value.startswith("=?") and "?=" in value else value
-
-
-def mcp_streamable_headers(*, protocol_version: str = MCP_CURRENT_VERSION, accept_event_stream: bool = True, method: str | None = None,
-                           name: str | None = None) -> dict[str, str]:
-    """The headers of a Streamable HTTP POST. A name is encoded when it needs it."""
-    headers = {"content-type": "application/json", "accept": "application/json, text/event-stream" if accept_event_stream else "application/json",
-               MCP_HEADERS["protocol"]: protocol_version}
-    if method:
-        headers[MCP_HEADERS["method"]] = method
-    if name:
-        headers[MCP_HEADERS["name"]] = mcp_header_encode(name)
-    return headers
-
-
-def mcp_session_id(random_unit: Any = None, byte_length: int = 18) -> str:
-    """A URL-safe session id with no padding: ``byte_length`` bytes (18 by default) from ``random_unit`` (a callable giving floats in [0, 1); default: the OS's secure source)."""
-    if random_unit is None:
-        return _b64url_nopad(os.urandom(byte_length))
-    return _b64url_nopad(bytes(math.floor(random_unit() * 256) for _ in range(byte_length)))
-
-
-def pkce_challenge_s256(verifier: str) -> str:
-    """RFC 7636 S256: base64url (no padding) of the SHA-256 of the verifier."""
-    return _b64url_nopad(hashlib.sha256(verifier.encode("utf-8")).digest())
-
-
-def pkce_pair(random_unit: Any = None, verifier_length: int = 64) -> dict[str, str]:
-    """A new verifier of 43 to 128 unreserved characters and its S256 challenge."""
-    if not 43 <= verifier_length <= 128:
-        raise ValueError("verifier_length must be 43..128")
-    if random_unit is None:
-        random_unit = lambda: int.from_bytes(os.urandom(4), "big") / 4294967296
-    verifier = "".join(_PKCE_ALPHABET[math.floor(random_unit() * len(_PKCE_ALPHABET))] for _ in range(verifier_length))
-    return {"codeVerifier": verifier, "codeChallenge": pkce_challenge_s256(verifier), "codeChallengeMethod": "S256"}
-
-
-def _string_list(value: dict[str, Any], key: str) -> list[str] | None:
-    if key not in value:
-        return None
-    items = value[key]
-    if not isinstance(items, list) or any(not isinstance(i, str) for i in items):
-        raise ValueError(f"invalid OAuth metadata field: {key}")
-    return list(items)
-
-
-def _optional_string(value: dict[str, Any], key: str) -> str | None:
-    if value.get(key) is None:
-        return None
-    if not isinstance(value[key], str) or not value[key]:
-        raise ValueError(f"invalid OAuth metadata field: {key}")
-    return value[key]
-
-
-def oauth_server_metadata(doc: Any) -> dict[str, Any]:
-    """Authorization server metadata (RFC 8414 subset). It never invents what the server left out: no ``code_challenge_methods_supported`` means no PKCE, an absent token auth
-    method list is ``client_secret_basic``, an absent grant list is ``authorization_code`` and ``implicit``; ``response_types_supported`` is required."""
-    if not isinstance(doc, dict):
-        raise ValueError("OAuth metadata must be an object")
-    methods = _string_list(doc, "code_challenge_methods_supported") or []
-    auth_methods = _string_list(doc, "token_endpoint_auth_methods_supported")
-    responses = _string_list(doc, "response_types_supported")
-    if not responses:
-        raise ValueError("missing OAuth metadata field: response_types_supported")
-    grants = _string_list(doc, "grant_types_supported")
-    for key in ("issuer", "authorization_endpoint", "token_endpoint"):
-        if not isinstance(doc.get(key), str) or not doc[key]:
-            raise ValueError(f"missing OAuth metadata field: {key}")
-    out = {"issuer": doc["issuer"], "authorization_endpoint": doc["authorization_endpoint"], "token_endpoint": doc["token_endpoint"]}
-    registration = _optional_string(doc, "registration_endpoint")
-    if registration is not None:
-        out["registration_endpoint"] = registration
-    out.update(scopes_supported=_string_list(doc, "scopes_supported") or [], response_types_supported=responses,
-               grant_types_supported=grants if grants is not None else ["authorization_code", "implicit"], code_challenge_methods_supported=methods,
-               token_endpoint_auth_methods_supported=auth_methods if auth_methods is not None else ["client_secret_basic"])
-    out["supportsPkceS256"] = any(m.upper() == "S256" for m in methods)
-    return out
-
-
-def oauth_resource_metadata(doc: Any) -> dict[str, Any]:
-    """Protected resource metadata (RFC 9728 subset) for an MCP server over HTTP."""
-    if not isinstance(doc, dict):
-        raise ValueError("OAuth metadata must be an object")
-    if not isinstance(doc.get("resource"), str) or not doc["resource"]:
-        raise ValueError("missing protected resource")
-    servers = doc.get("authorization_servers")
-    if not isinstance(servers, list) or not servers:
-        raise ValueError("missing authorization_servers")
-    if any(not isinstance(s, str) or not s for s in servers):
-        raise ValueError("invalid OAuth metadata field: authorization_servers")
-    scopes = _string_list({k: v for k, v in doc.items() if v is not None}, "scopes_supported") or []
-    methods = _string_list({k: v for k, v in doc.items() if v is not None}, "bearer_methods_supported")
-    out = {"resource": doc["resource"], "authorization_servers": list(servers), "scopes_supported": scopes, "bearer_methods_supported": methods if methods is not None else ["header"]}
-    name = _optional_string(doc, "resource_name")
-    if name is not None:
-        out["resource_name"] = name
-    return out
-
-
-def bearer_inspect(authorization: str | None, expected_audience: str, now: float | None = None) -> dict[str, Any]:
-    """Check a demo JWT-shaped Bearer locally: ``missing``, ``malformed``, ``expired`` (expiry not after ``now``, in seconds), ``wrong_audience`` or ``ok``. The signature is *not* verified:
-    use it only with fixture tokens. Audience may be a string or a non-empty list of non-empty strings; any entry may match; an expired token is reported before a wrong audience."""
-    if not authorization:
-        return {"status": "missing", "audience": None, "expires_at": None}
-    parts = re.split(r"[ \t\n\r\f\v]+", authorization)
-    if len(parts) != 2 or parts[0].lower() != "bearer":
-        return {"status": "malformed", "audience": None, "expires_at": None}
-    segments = parts[1].split(".")
-    malformed = {"status": "malformed", "audience": None, "expires_at": None}
-    if len(segments) < 2:
-        return malformed
-    try:
-        segment = segments[1] + "=" * (-len(segments[1]) % 4)
-        payload = json.loads(base64.urlsafe_b64decode(_strict_urlsafe(segment)).decode("utf-8"), parse_constant=_reject_json_constant)
-        if not isinstance(payload, dict):
-            return malformed
-        aud, exp = payload.get("aud"), payload.get("exp")
-        audiences: list[str] = []
-        if isinstance(aud, str):
-            audiences.append(aud)
-        elif isinstance(aud, list):
-            if not aud or any(not isinstance(i, str) or not i for i in aud):
-                return malformed
-            audiences.extend(aud)
-        elif aud is not None:
-            return malformed
-        audience = audiences[0] if audiences else None
-        expires_at = None
-        if isinstance(exp, (int, float)) and not isinstance(exp, bool):
-            expires_at = int(exp)
-        if expires_at is not None and expires_at <= (time.time() if now is None else now):
-            return {"status": "expired", "audience": audience, "expires_at": expires_at}
-        if expected_audience not in audiences:
-            return {"status": "wrong_audience", "audience": audience, "expires_at": expires_at}
-        return {"status": "ok", "audience": expected_audience, "expires_at": expires_at}
-    except (ValueError, OverflowError, RecursionError):
-        return malformed
-
-
-def _strict_urlsafe(text: str) -> str:
-    if not re.fullmatch(r"(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-]{2}==|[A-Za-z0-9_-]{3}=)?", text):
-        raise ValueError("invalid base64url")
-    return text
-
-
-def demo_bearer_token(audience: Any, expires_at: int) -> str:
-    """An unsigned JWT-shaped token for local audience tests (``alg: none``)."""
-    part = lambda value: _b64url_nopad(_compact(value).encode("utf-8"))
-    return part({"alg": "none", "typ": "JWT"}) + "." + part({"aud": audience, "exp": expires_at}) + ".demo-sig"
-
-
-def _mcp_map(value: Any) -> dict[str, Any] | None:
-    return value if isinstance(value, dict) else None
-
-
-def mcp_meta_version(request: dict[str, Any]) -> str | None:
-    """``params._meta["io.modelcontextprotocol/protocolVersion"]`` when it is a string."""
-    params = request.get("params")
-    meta = params.get("_meta") if isinstance(params, dict) else None
-    version = meta.get(MCP_META_VERSION) if isinstance(meta, dict) else None
-    return version if isinstance(version, str) else None
-
-
-def mcp_validate_modern(request: dict[str, Any], header_protocol: str | None, meta_version: str | None, header_method: str | None, header_name: str | None) -> dict[str, Any] | None:
-    """Check a current-official request's headers against its body: a failure response (answer it with HTTP 400), or None when it is sound. The checks run in a fixed order."""
-    def fail(message: str, data: Any = None, code: int = RPC_HEADER_MISMATCH) -> dict[str, Any]:
-        return rpc_failure(request.get("id"), code, message, data)
-    if not header_protocol:
-        return fail("MCP-Protocol-Version header is required")
-    params = request["params"] if isinstance(request.get("params"), dict) else None
-    meta = params["_meta"] if params is not None and isinstance(params.get("_meta"), dict) else None
-    if meta is None:
-        return fail("params._meta is required")
-    if not meta_version:
-        return fail("params._meta protocolVersion is required")
-    if header_protocol != meta_version:
-        return fail("MCP-Protocol-Version does not match body _meta", {"header": header_protocol, "meta": meta_version})
-    if header_protocol != MCP_CURRENT_VERSION:
-        return fail("Unsupported protocol version", {"supported": [MCP_CURRENT_VERSION], "requested": header_protocol}, RPC_UNSUPPORTED_VERSION)
-    info = meta.get(MCP_META_CLIENT_INFO)
-    if not isinstance(info, dict):
-        return fail("params._meta clientInfo must be an object")
-    if not isinstance(info.get("name"), str) or not info["name"]:
-        return fail("params._meta clientInfo.name must be a non-empty string")
-    if not isinstance(info.get("version"), str) or not info["version"]:
-        return fail("params._meta clientInfo.version must be a non-empty string")
-    if not isinstance(meta.get(MCP_META_CLIENT_CAPS), dict):
-        return fail("params._meta clientCapabilities must be an object")
-    if not header_method:
-        return fail("Mcp-Method header is required")
-    if header_method != request["method"]:
-        return fail("Mcp-Method does not match JSON-RPC method", {"header": header_method, "method": request["method"]})
-    if request["method"] in ("tools/call", "resources/read", "prompts/get"):
-        expected = params.get("uri" if request["method"] == "resources/read" else "name")
-        if not header_name:
-            return fail("Mcp-Name header is required")
-        decoded = mcp_header_decode(header_name)
-        if decoded is None:
-            return fail("Mcp-Name header is malformed")
-        if isinstance(expected, str) and decoded != expected:
-            return fail("Mcp-Name does not match body params", {"header": header_name, "decoded": decoded, "expected": expected})
-    return None
-
-
-_MCP_CAPABILITIES = {"tools": {"listChanged": False}, "resources": {"subscribe": False, "listChanged": False}, "prompts": {"listChanged": False}}
-_MCP_SERVER_INFO = {"name": "flutter-navigation-basic-mcp-foundation", "version": "0.1.0"}
-
-
-class McpFoundation:
-    """The demo MCP server as a state machine: current-official ``2026-07-28`` requests carry their own ``_meta`` and need no session.
-    It serves ``ping``, tools (``echo``), resources (``demo://readme``) and prompts (``greet``). A foundation stub, not a full MCP host."""
-
-    def handle_rpc(self, request: dict[str, Any], bearer: dict[str, str] | None = None) -> dict[str, Any]:
-        """One request in, its response out. ``bearer`` is ``{"status": "ok" | "unauthorized" | "forbidden", "reason": ...}`` from the HTTP layer."""
-        rid, method = request.get("id"), request["method"]
-        if bearer is not None and bearer["status"] != "ok":
-            code = RPC_FORBIDDEN if bearer["status"] == "forbidden" else RPC_UNAUTHORIZED
-            return rpc_failure(rid, code, bearer["status"], {"reason": bearer["reason"]})
-        if rpc_is_notification(request) and method.startswith("notifications/"):
-            return rpc_result(rid, None)
-        if method == "server/discover":
-            return rpc_result(rid, {"resultType": "complete", "protocolVersions": [MCP_CURRENT_VERSION], "capabilities": _MCP_CAPABILITIES, "serverInfo": _MCP_SERVER_INFO,
-                                    "instructions": f"Demo server. Use {MCP_CURRENT_VERSION} with per-request _meta."})
-        params = _mcp_map(request.get("params"))
-        invalid = lambda message: rpc_failure(rid, RPC_INVALID_PARAMS, message)
-        if method == "ping":
-            return self._modern(request, lambda: rpc_result(rid, {}))
-        if method == "tools/list":
-            return self._modern(request, lambda: rpc_result(rid, {"tools": [{"name": "echo", "description": "Echo a string argument", "inputSchema": {
-                "type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}]}), list_result=True)
-        if method == "tools/call":
-            def call() -> dict[str, Any]:
-                args = _mcp_map(params.get("arguments")) if params else None
-                if (params.get("name") if params else None) != "echo":
-                    return invalid("unknown tool")
-                text = (args or {}).get("text")
-                if not isinstance(text, str):
-                    return invalid("missing text")
-                return rpc_result(rid, {"content": [{"type": "text", "text": text}], "isError": False})
-            return self._modern(request, call)
-        if method == "resources/list":
-            return self._modern(request, lambda: rpc_result(rid, {"resources": [{"uri": "demo://readme", "name": "README", "mimeType": "text/plain"}]}), list_result=True)
-        if method == "resources/read":
-            def read() -> dict[str, Any]:
-                uri = params.get("uri") if params else None
-                if uri != "demo://readme":
-                    return invalid("unknown resource")
-                return rpc_result(rid, {"contents": [{"uri": uri, "mimeType": "text/plain", "text": "MCP foundation demo resource"}]})
-            return self._modern(request, read)
-        if method == "prompts/list":
-            return self._modern(request, lambda: rpc_result(rid, {"prompts": [{"name": "greet", "description": "Greeting prompt"}]}), list_result=True)
-        if method == "prompts/get":
-            def get() -> dict[str, Any]:
-                if (params.get("name") if params else None) != "greet":
-                    return invalid("unknown prompt")
-                return rpc_result(rid, {"description": "Greeting prompt", "messages": [{"role": "user", "content": {"type": "text", "text": "Hello from MCP foundation"}}]})
-            return self._modern(request, get)
-        return rpc_failure(rid, RPC_METHOD_NOT_FOUND, f"method not found: {method}")
-
-    def _modern(self, request: dict[str, Any], build: Any, list_result: bool = False) -> dict[str, Any]:
-        """One current-official call: the request's ``_meta`` must name the current version. Results say they are complete; lists also carry cache hints."""
-        params = _mcp_map(request.get("params"))
-        meta = _mcp_map(params.get("_meta")) if params else None
-        version = meta.get(MCP_META_VERSION) if meta else None
-        if version != MCP_CURRENT_VERSION:
-            return rpc_failure(request.get("id"), RPC_UNSUPPORTED_VERSION, "Unsupported protocol version", {"supported": [MCP_CURRENT_VERSION], "requested": version})
-        response = build()
-        if "result" in response:
-            result = response["result"]
-            if not isinstance(result, dict):
-                result = {"resultType": "complete", "value": result}
-            else:
-                result = dict(result)
-                result.setdefault("resultType", "complete")
-                if list_result:
-                    result.setdefault("ttlMs", 60000)
-                    result.setdefault("cacheScope", "private")
-            response = rpc_result(response["id"], result)
-        return response
-
-
-def mcp_header(headers: dict[str, str], name: str) -> str | None:
-    """A header by name, ignoring case (the first match)."""
-    wanted = name.lower()
-    return next((v for k, v in headers.items() if k.lower() == wanted), None)
-
-
-def mcp_origin_allows(allowed: Any, origin: str | None) -> bool:
-    """The DNS-rebinding guard: no Origin is fine (curl, a CLI); one that is present must be on the list."""
-    return not origin or origin in allowed
-
-
-def mcp_origins_for_port(port: int) -> list[str]:
-    return [f"http://127.0.0.1:{port}", f"http://localhost:{port}"]
-
-
-class McpRoutes:
-    """The mock server's routes: the OAuth discovery documents, ``/mcp/support-matrix`` and the Streamable HTTP endpoint ``/mcp``.
-
-    Every request is checked against its ``_meta`` (400 on a mismatch); an unknown method is 404; an accepted notification is 202 with no body; a Bearer <redacted> checked
-    against the audience (401 or 403). ``in_process=True`` is the in-process transport: it ignores Origin and Authorization.
-    """
-
-    def __init__(self, handler: McpFoundation | None = None, *, resource: str = "http://127.0.0.1:8787/mcp", issuer: str = "http://127.0.0.1:8787",
-                 expected_audience: str = "http://127.0.0.1:8787/mcp", allowed_origins: Any = None, clock: Any = None, in_process: bool = False,
-                 force_bearer: dict[str, str] | None = None):
-        self.handler = handler or McpFoundation()
-        self.resource, self.issuer, self.expected_audience = resource, issuer, expected_audience
-        self.allowed_origins = list(allowed_origins) if allowed_origins is not None else mcp_origins_for_port(8787)
-        self.clock, self.in_process, self.force_bearer = clock, in_process, force_bearer
-
-    @classmethod
-    def for_port(cls, port: int, handler: McpFoundation | None = None, **kwargs: Any) -> "McpRoutes":
-        """Discovery URLs, audience and Origin list that follow the real listen port."""
-        base = f"http://127.0.0.1:{port}"
-        return cls(handler, resource=base + "/mcp", issuer=base, expected_audience=base + "/mcp", allowed_origins=mcp_origins_for_port(port), **kwargs)
-
-    def handle(self, method: str, path: str, headers: dict[str, str], raw_body: str | None) -> dict[str, Any] | None:
-        """A response ``{"status", "headers", "body"}`` for an MCP or OAuth demo route, or None for any other path."""
-        path = path[:-1] if path.endswith("/") and len(path) > 1 else path
-        if path == "/.well-known/oauth-authorization-server":
-            doc = oauth_server_metadata({"issuer": self.issuer, "authorization_endpoint": self.issuer + "/oauth/authorize", "token_endpoint": self.issuer + "/oauth/token",
-                                         "scopes_supported": ["mcp"], "response_types_supported": ["code"], "grant_types_supported": ["authorization_code"],
-                                         "code_challenge_methods_supported": ["S256"], "token_endpoint_auth_methods_supported": ["none", "client_secret_basic"]})
-            doc.pop("supportsPkceS256")
-            return {"status": 200, "headers": {}, "body": doc}
-        if path in ("/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp"):
-            return {"status": 200, "headers": {}, "body": oauth_resource_metadata({"resource": self.resource, "authorization_servers": [self.issuer], "scopes_supported": ["mcp"]})}
-        if path == "/mcp/support-matrix":
-            return {"status": 200, "headers": {}, "body": mcp_support_matrix()}
-        if path != "/mcp":
-            return None
-        if method.upper() != "POST":
-            return {"status": 405, "headers": {"allow": "POST"}, "body": {"error": "method_not_allowed"}}
-        return self._post(headers, raw_body)
-
-    def _post(self, headers: dict[str, str], raw_body: str | None) -> dict[str, Any]:
-        origin = None if self.in_process else mcp_header(headers, "origin")
-        if not mcp_origin_allows(self.allowed_origins, origin):
-            return {"status": 403, "headers": {}, "body": {"error": "origin_forbidden", "origin": origin}}
-        request = rpc_request_parse(raw_body)
-        if request is None:
-            return {"status": 400, "headers": {}, "body": rpc_failure(None, RPC_PARSE_ERROR, "parse error")}
-        gate = self.force_bearer
-        auth = None if self.in_process else mcp_header(headers, "authorization")
-        if auth:
-            claim = bearer_inspect(auth, self.expected_audience, self.clock() if self.clock else None)
-            gate = {"ok": {"status": "ok", "reason": "ok"}, "wrong_audience": {"status": "forbidden", "reason": "wrong_audience"}, "expired": {"status": "unauthorized", "reason": "expired"},
-                    "missing": {"status": "unauthorized", "reason": "invalid_bearer"}, "malformed": {"status": "unauthorized", "reason": "invalid_bearer"}}[claim["status"]]
-        header_protocol = mcp_header(headers, MCP_HEADERS["protocol"])
-        meta_version = mcp_meta_version(request)
-        error = mcp_validate_modern(request, header_protocol, meta_version, mcp_header(headers, MCP_HEADERS["method"]), mcp_header(headers, MCP_HEADERS["name"]))
-        if error is not None:
-            return {"status": 400, "headers": {MCP_HEADERS["protocol"]: MCP_CURRENT_VERSION}, "body": error}
-        response = self.handler.handle_rpc(request, gate)
-        out_headers = {MCP_HEADERS["protocol"]: MCP_CURRENT_VERSION}
-        error = response.get("error")
-        code = error["code"] if error else None
-        for status, name, rpc_code in ((401, "unauthorized", RPC_UNAUTHORIZED), (403, "forbidden", RPC_FORBIDDEN)):
-            if code == rpc_code:
-                return {"status": status, "headers": out_headers, "body": {"error": name, "message": error["message"], "reason": error.get("data")}}
-        if rpc_is_notification(request):
-            if error:
-                return {"status": 400, "headers": out_headers, "body": {"error": "notification_rejected", "message": error["message"], "code": error["code"]}}
-            return {"status": 202, "headers": out_headers, "body": None}
-        if code == RPC_METHOD_NOT_FOUND:
-            return {"status": 404, "headers": out_headers, "body": response}
-        return {"status": 200, "headers": out_headers, "body": response}
-
-
-class McpClient:
-    """A client for the demo. ``transport(headers, body_text)`` returns ``{"status_code", "headers", "body"}``.
-
-    Whatever the server sends is checked: a response must be well-formed JSON-RPC with the id of the request; a non-2xx status is never success, even if its body looks like a
-    result. Every request carries the current-official ``_meta``; there is no initialize and no session.
-    """
-
-    def __init__(self, transport: Any, client_name: str = "flutter-navigation-basic", client_version: str = "0.1.0"):
-        self.transport, self.client_name, self.client_version = transport, client_name, client_version
-        self.protocol_version = MCP_CURRENT_VERSION
-        self._next_id = 1
-
-    def discover(self) -> dict[str, Any]:
-        return self._rpc("server/discover")
-
-    def list_tools(self) -> dict[str, Any]:
-        return self._rpc("tools/list")
-
-    def call_tool(self, name: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
-        return self._rpc("tools/call", {"name": name, "arguments": arguments or {}})
-
-    def list_resources(self) -> dict[str, Any]:
-        return self._rpc("resources/list")
-
-    def read_resource(self, uri: str) -> dict[str, Any]:
-        return self._rpc("resources/read", {"uri": uri})
-
-    def list_prompts(self) -> dict[str, Any]:
-        return self._rpc("prompts/list")
-
-    def get_prompt(self, name: str) -> dict[str, Any]:
-        return self._rpc("prompts/get", {"name": name})
-
-    def ping(self) -> dict[str, Any]:
-        return self._rpc("ping")
-
-    def run_echo_demo(self, text: str = "hello") -> dict[str, Any]:
-        """server/discover, tools/list and tools/call(echo), every request carrying its ``_meta``; stops at the first error."""
-        log: list[str] = []
-        done = lambda ok, last=None: {"ok": ok, "log": log, "last_response": last}
-        discover = self.discover()
-        log.append("server/discover → " + _compact(discover))
-        if "error" in discover:
-            return done(False)
-        listed = self.list_tools()
-        log.append("tools/list → " + _compact(listed))
-        if "error" in listed:
-            return done(False)
-        called = self.call_tool("echo", {"text": text})
-        log.append("tools/call(echo) → " + _compact(called))
-        return done("error" not in called, called)
-
-    def _meta(self) -> dict[str, Any]:
-        return {MCP_META_VERSION: MCP_CURRENT_VERSION, MCP_META_CLIENT_INFO: {"name": self.client_name, "version": self.client_version}, MCP_META_CLIENT_CAPS: {}}
-
-    def _take_id(self) -> int:
-        value, self._next_id = self._next_id, self._next_id + 1
-        return value
-
-    def _rpc(self, method: str, params: Any = None) -> dict[str, Any]:
-        merged = dict(params) if isinstance(params, dict) else {}
-        merged.setdefault("_meta", self._meta())
-        return self._send(rpc_request(method, id=self._take_id(), params=merged))
-
-    def _send(self, request: dict[str, Any]) -> dict[str, Any]:
-        params, name = request.get("params"), None
-        if isinstance(params, dict):
-            if request["method"] in ("tools/call", "prompts/get") and isinstance(params.get("name"), str):
-                name = params["name"]
-            elif request["method"] == "resources/read" and isinstance(params.get("uri"), str):
-                name = params["uri"]
-        headers = mcp_streamable_headers(protocol_version=self.protocol_version, method=request["method"], name=name)
-        sent = self.transport(headers, _compact(request))
-        http_ok = 200 <= sent["status_code"] < 300
-        body = sent["body"]
-        rid = request["id"]
-        status_code = lambda code_when_other: RPC_UNAUTHORIZED if sent["status_code"] == 401 else RPC_FORBIDDEN if sent["status_code"] == 403 else code_when_other
-        if isinstance(body, dict):
-            if "error" in body and "jsonrpc" not in body:
-                error = body["error"]
-                response = rpc_failure(rid, status_code(RPC_INTERNAL_ERROR), error if isinstance(error, str) else _compact(error) if error is not None else "http_error", body)
-            else:
-                try:
-                    response = rpc_response_parse(body, rid)
-                except ValueError as error:
-                    response = rpc_failure(rid, RPC_INTERNAL_ERROR, f"invalid JSON-RPC response: {error}", {"statusCode": sent["status_code"], "body": body})
-        else:
-            response = rpc_failure(rid, RPC_INTERNAL_ERROR, "unexpected transport body", {"statusCode": sent["status_code"], "body": body})
-        if not http_ok and "error" not in response:
-            response = rpc_failure(rid, status_code(RPC_INTERNAL_ERROR), f"HTTP {sent['status_code']} with result-shaped body", {"statusCode": sent["status_code"], "body": body})
-        return response
-
-
-def mcp_in_process(routes: McpRoutes, path: str = "/mcp") -> Any:
-    """A client transport that posts straight into a ``McpRoutes`` (no network)."""
-    def post(headers: dict[str, str], body: str) -> dict[str, Any]:
-        out = routes.handle("POST", path, headers, body)
-        return {"status_code": 404, "headers": {}, "body": {"error": "not_found"}} if out is None else {"status_code": out["status"], "headers": out["headers"], "body": out["body"]}
-    return post
-
-
-def mcp_foundation_transport(handler: McpFoundation, force_bearer: dict[str, str] | None = None) -> Any:
-    """A client transport that posts into a handler with the same status rules as the routes, but no Origin and no Authorization."""
-    return mcp_in_process(McpRoutes(handler, in_process=True, force_bearer=force_bearer))
-
-
-def mcp_exchange(routes: McpRoutes, request: dict[str, Any]) -> dict[str, Any]:
-    """One HTTP exchange against the in-page server, from ``{"method", "path", "headers", "body"}``: what the lab's "Send" does."""
-    method, path = request.get("method", "POST"), request.get("path", "/mcp")
-    headers = request.get("headers", {})
-    if not isinstance(headers, dict) or any(not isinstance(k, str) or not isinstance(v, str) for k, v in headers.items()):
-        raise ValueError("headers must be an object of strings")
-    body = request.get("body")
-    if body is not None and not isinstance(body, str):
-        body = _compact(body)
-    out = routes.handle(method, path, headers, body)
-    return {"status": 404, "headers": {}, "body": {"error": "not_found"}} if out is None else out
-
-
-_CSS["mcp.css"] = ("@layer components{.ui-mcp label{display:block;margin:8px 0 4px}.ui-mcp .ui-input{width:100%;box-sizing:border-box}.ui-mcp textarea{min-height:96px;"
-                   "font-family:var(--ui-font-mono,monospace)}.ui-mcp-row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.ui-mcp pre{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere;"
-                   "max-height:320px;overflow:auto}.ui-mcp code{overflow-wrap:anywhere}.ui-mcp-status{margin:8px 0;font-weight:600}.ui-mcp-kind{display:flex;flex-wrap:wrap;gap:8px 16px;border:0;padding:0;margin:8px 0}"
-                   ".ui-mcp-kind label{display:inline-block;margin:0}}")
-
-_MCP_SAMPLE_SERVER_DOC = {"issuer": "https://auth.example.test/", "authorization_endpoint": "https://auth.example.test/authorize", "token_endpoint": "https://auth.example.test/token",
-                          "response_types_supported": ["code"], "code_challenge_methods_supported": ["S256"], "scopes_supported": ["mcp"]}
-
-
-def mcp_html() -> str:
-    """The MCP lab as semantic HTML: an in-page server to send requests to, an echo demo, and small tools for header names, PKCE, a Bearer and OAuth metadata."""
-    templates = (("discover", "server/discover"), ("toolsList", "tools/list"), ("toolsCall", "tools/call (echo)"))
-    buttons = "".join(f'<button class="ui-button" type="button" data-mcp-template="{key}">{escape(label)}</button> ' for key, label in templates)
-    sample = escape(json.dumps(_MCP_SAMPLE_SERVER_DOC, indent=2), quote=False)
-    return ('<section class="ui-panel ui-tool ui-mcp" id="mcp" data-ui-mcp><h2>MCP lab</h2>'
-            '<p class="ui-muted">In-page MCP server; nothing is sent. The current 2026-07-28 '
-            'protocol: server/discover and per-request _meta, no session.</p>'
-            '<h3>Send a request</h3><p class="ui-muted">Pick a template, change what you like, send.</p>'
-            f'<div class="ui-mcp-row">{buttons}</div>'
-            '<label id="mcp-method-label" for="mcp-method">Method</label><select class="ui-input" id="mcp-method" data-mcp-method><option>POST</option><option>GET</option></select>'
-            '<label for="mcp-path">Path</label><input class="ui-input" id="mcp-path" data-mcp-path value="/mcp" autocomplete="off">'
-            '<label for="mcp-headers">Headers (name: value, one per line)</label><textarea class="ui-input" id="mcp-headers" data-mcp-headers spellcheck="false" rows="3"></textarea>'
-            '<label for="mcp-body">Body</label><textarea class="ui-input" id="mcp-body" data-mcp-body spellcheck="false" rows="6"></textarea>'
-            '<p><button class="ui-button" type="button" data-mcp-send>Send</button> <button class="ui-button" type="button" data-mcp-reset>Reset the server</button></p>'
-            '<p class="ui-mcp-status" role="status" aria-live="polite" data-mcp-http-status>Nothing sent yet.</p><pre data-mcp-out-headers></pre><pre data-mcp-out-body></pre>'
-            '<h3>Run a demo</h3><label for="mcp-demo-text">Text to echo</label><input class="ui-input" id="mcp-demo-text" data-mcp-demo-text value="hello" autocomplete="off">'
-            '<p><button class="ui-button" type="button" data-mcp-demo>Run the echo demo</button></p>'
-            '<p class="ui-mcp-status" role="status" aria-live="polite" data-mcp-demo-status></p><ol data-mcp-demo-log></ol>'
-            '<h3>Header names</h3><p class="ui-muted">A name that is not plain printable ASCII travels as <code>=?base64?...?=</code>.</p>'
-            '<label for="mcp-codec">Name</label><input class="ui-input" id="mcp-codec" data-mcp-codec-in value="エコー" autocomplete="off"><pre data-mcp-codec-out></pre>'
-            '<h3>PKCE (RFC 7636, S256)</h3><label for="mcp-verifier">Code verifier</label>'
-            '<input class="ui-input" id="mcp-verifier" data-mcp-verifier value="dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk" autocomplete="off" spellcheck="false">'
-            '<p>Challenge: <code data-mcp-challenge></code></p><p class="ui-muted">The value above is the verifier of the RFC\'s Appendix B; its challenge is '
-            '<code>E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM</code>.</p><p><button class="ui-button" type="button" data-mcp-pkce-new>New verifier</button></p>'
-            '<h3>Bearer audience</h3><p class="ui-muted">Reads a JWT-shaped demo token (the signature is not checked).</p>'
-            '<label for="mcp-auth">Authorization header</label><input class="ui-input" id="mcp-auth" data-mcp-auth placeholder="Bearer header.payload.signature" autocomplete="off" spellcheck="false">'
-            '<label for="mcp-aud">Expected audience</label><input class="ui-input" id="mcp-aud" data-mcp-aud value="http://127.0.0.1:8787/mcp" autocomplete="off">'
-            '<p><button class="ui-button" type="button" data-mcp-auth-demo>Make a demo token (valid for an hour)</button></p><p class="ui-mcp-status" role="status" aria-live="polite" data-mcp-auth-out></p>'
-            '<h3>OAuth metadata</h3><fieldset class="ui-mcp-kind"><legend>Document</legend><label><input type="radio" name="mcp-meta-kind" value="server" checked> Authorization server</label>'
-            '<label><input type="radio" name="mcp-meta-kind" value="resource"> Protected resource</label></fieldset>'
-            f'<label for="mcp-meta">JSON</label><textarea class="ui-input" id="mcp-meta" data-mcp-meta spellcheck="false" rows="8">{sample}</textarea><pre data-mcp-meta-out></pre></section>')
 
 
 # --- Pattern references: the portable processing behind flutter_navigation_basic's 792-pattern catalogue ---------------------------------------
@@ -16903,7 +16052,7 @@ def screen_hub(locale: Any = "eng", query: Any = "", mode: str = "grid") -> dict
     loc = screen_locale(locale)
     catalog = screen_catalog_view(loc, query)
     return {"schema": "screens/1", "locale": loc, "lang": SCREEN_BCP47[loc], "dir": "rtl" if loc in SCREEN_RTL_LOCALES else "ltr", "title": screen_text(loc, "hub.title"), "mode": mode,
-            "tooltips": {"api": screen_text(loc, "mockApi.title"), "mcp": screen_text(loc, "mcp.title"), "list": screen_text(loc, "hub.listViewTooltip"),
+            "tooltips": {"api": screen_text(loc, "mockApi.title"), "list": screen_text(loc, "hub.listViewTooltip"),
                          "grid": screen_text(loc, "hub.gridViewTooltip")}, "home": screen_text(loc, "hub.homeFab"), **{k: v for k, v in catalog.items() if k != "clear"}}
 
 
@@ -17498,7 +16647,7 @@ export function screenHub(locale="eng",query="",mode="grid"){
  need(typeof query==="string"&&[...query].length<=10000,"query must be text of at most 10000 characters");
  const loc=screenLocale(locale),c=screenCatalogView(loc,query),{clear,...rest}=c;
  return{schema:"screens/1",locale:loc,lang:BCP47[loc],dir:RTL.includes(loc)?"rtl":"ltr",title:screenText(loc,"hub.title"),mode,
-  tooltips:{api:screenText(loc,"mockApi.title"),mcp:screenText(loc,"mcp.title"),list:screenText(loc,"hub.listViewTooltip"),grid:screenText(loc,"hub.gridViewTooltip")},home:screenText(loc,"hub.homeFab"),...rest}}
+  tooltips:{api:screenText(loc,"mockApi.title"),list:screenText(loc,"hub.listViewTooltip"),grid:screenText(loc,"hub.gridViewTooltip")},home:screenText(loc,"hub.homeFab"),...rest}}
 export function screenLinksView(id,locale="eng"){
  const route=screenRoute(id);
  need(route.kind==="validation"||route.kind==="conversion","screen "+id+" is not a source-links screen");
@@ -17888,7 +17037,7 @@ export function bindScreens(root=document){
    clearBtn.addEventListener("click",()=>{input.value="";fill();input.focus()});
    const modes=el("div",{class:"ui-screens-bar",role:"group","aria-label":hub.title});
    for(const m of["list","grid"]){const b=el("button",{class:"ui-button",type:"button","data-screens-mode":m,"aria-pressed":String(m===mode),text:hub.tooltips[m]});b.addEventListener("click",()=>{mode=m;renderHub();stage.querySelector('[data-screens-mode="'+m+'"]').focus()});modes.append(b)}
-   modes.append(el("a",{class:"ui-button",href:"./mcp-lab.html",text:hub.tooltips.mcp}),el("a",{class:"ui-button",href:"./api-stub.html",text:hub.tooltips.api}),el("a",{class:"ui-button",href:"./index.html",text:hub.home}));
+   modes.append(el("a",{class:"ui-button",href:"./api-stub.html",text:hub.tooltips.api}),el("a",{class:"ui-button",href:"./index.html",text:hub.home}));
    stage.append(el("h3",{"data-screens-title":"",id:"screens-hub-title",text:hub.title}),modes,input,clearBtn,count,empty,list);
    stage.dataset.kind="hub";fill();done()};
   const renderLinks=()=>{
@@ -20871,227 +20020,6 @@ def image_digest(spec: Any, images: dict[str, Any], *, max_bytes: int = 1_000_00
         "rows": len(data["rows"]), "cols": len(data["cols"]), "passed": statuses.count("pass"), "statuses": {s: statuses.count(s) for s in sorted(set(statuses))}}
 
 
-# 🖨️ A small, safe part of SVG drawn to pixels with the standard library alone (Ironmate's svg_raster, first written there): enough
-# for dot art and flat diagrams, strict about everything else.
-_SVGR_NS = '{http://www.w3.org/2000/svg}'
-_SVGR_SAMPLES = 4  # per axis for curved shapes and polygons
-_SVGR_NUMBER = re.compile(r'\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)(px)?\s*', re.ASCII)
-_SVGR_TRANSLATE = re.compile(r'\s*translate\(\s*([^,\s)]+)(?:[\s,]+([^,\s)]+))?\s*\)\s*', re.ASCII)
-_SVGR_REASONS = {
-    'path': 'path data (lines/curves/arcs) is not supported',
-    'line': 'strokes are not supported', 'polyline': 'strokes are not supported',
-    'linearGradient': 'gradients are not supported', 'radialGradient': 'gradients are not supported',
-    'pattern': 'patterns are not supported', 'style': 'CSS is not supported',
-    'script': 'scripts are not allowed', 'image': 'embedded/external images are not supported',
-    'use': 'references (<use>) are not supported', 'text': 'text needs fonts and is not supported',
-    'foreignObject': 'foreign content is not supported', 'filter': 'filters are not supported',
-    'mask': 'masks are not supported', 'clipPath': 'clip paths are not supported',
-    'defs': 'definitions are not supported', 'symbol': 'symbols are not supported',
-}
-_SVGR_PAINT = {'fill', 'fill-opacity', 'opacity', 'id', 'stroke'}
-_SVGR_ATTRS = {
-    'rect': {'x', 'y', 'width', 'height', 'rx', 'ry'}, 'circle': {'cx', 'cy', 'r'},
-    'ellipse': {'cx', 'cy', 'rx', 'ry'}, 'polygon': {'points'},
-    'g': {'transform', 'fill', 'fill-opacity', 'id'},
-    'svg': {'width', 'height', 'viewBox', 'version', 'shape-rendering', 'preserveAspectRatio'},
-}
-
-
-class SvgError(ValueError):
-    """The SVG is outside the supported subset or unsafe."""
-
-
-def _svgr_num(value, what):
-    match = _SVGR_NUMBER.fullmatch(value or '')
-    if not match:
-        raise SvgError(f'{what}: unsupported number {value!r} (plain numbers or px only)')
-    return float(match.group(1))
-
-
-def _svgr_color(value):
-    if value is None:
-        return (0, 0, 0)  # SVG default fill is black
-    value = value.strip()
-    if value == 'none':
-        return None
-    if value.startswith('url('):
-        raise SvgError('gradient/pattern fills (url(...)) are not supported')
-    if re.fullmatch(r'#[0-9A-Fa-f]{6}', value):
-        return tuple(int(value[i:i + 2], 16) for i in (1, 3, 5))
-    if re.fullmatch(r'#[0-9A-Fa-f]{3}', value):
-        return tuple(int(c * 2, 16) for c in value[1:])
-    raise SvgError(f'unsupported fill {value!r} (use #rgb, #rrggbb or none)')
-
-
-def _svgr_opacity(value, what):
-    if value is None:
-        return 1.0
-    number = _svgr_num(value, what)
-    if not 0 <= number <= 1:
-        raise SvgError(f'{what} must be between 0 and 1')
-    return number
-
-
-def _svgr_local(tag):
-    if not isinstance(tag, str):
-        raise SvgError('comments/processing instructions inside elements are not supported')
-    if tag.startswith(_SVGR_NS):
-        return tag[len(_SVGR_NS):]
-    if tag.startswith('{'):
-        raise SvgError(f'foreign namespace element {tag!r} is not supported')
-    return tag
-
-
-def _svgr_check(name, element):
-    allowed = _SVGR_ATTRS.get(name, set()) | (_SVGR_PAINT if name in ('rect', 'circle', 'ellipse', 'polygon') else set())
-    for key, value in element.attrib.items():
-        if key.startswith('{'):
-            raise SvgError(f'namespaced attribute {key!r} on <{name}> is not supported')
-        if key not in allowed:
-            reason = 'CSS is not supported' if key in ('style', 'class') else 'not supported'
-            raise SvgError(f'attribute {key!r} on <{name}>: {reason}')
-        if key == 'stroke' and value.strip() != 'none':
-            raise SvgError('strokes are not supported (stroke must be none)')
-        if key in ('rx', 'ry') and name == 'rect' and _svgr_num(value, key):
-            raise SvgError('rounded rect corners (rx/ry) are not supported')
-
-
-def _svgr_shapes(element, dx, dy, fill, fill_opacity, out):
-    for child in element:
-        name = _svgr_local(child.tag)
-        if name in ('title', 'desc'):
-            continue
-        if name in _SVGR_REASONS:
-            raise SvgError(f'<{name}>: {_SVGR_REASONS[name]}')
-        if name not in _SVGR_ATTRS or name == 'svg':
-            raise SvgError(f'unsupported SVG element <{name}>')
-        _svgr_check(name, child)
-        if name == 'g':
-            tx = ty = 0.0
-            if 'transform' in child.attrib:
-                match = _SVGR_TRANSLATE.fullmatch(child.attrib['transform'])
-                if not match:
-                    raise SvgError('only transform="translate(x[,y])" is supported on <g>')
-                tx, ty = _svgr_num(match.group(1), 'translate'), _svgr_num(match.group(2) or '0', 'translate')
-            _svgr_shapes(child, dx + tx, dy + ty, child.attrib.get('fill', fill),
-                    child.attrib.get('fill-opacity', fill_opacity), out)
-            continue
-        rgb = _svgr_color(child.attrib.get('fill', fill))
-        alpha = (_svgr_opacity(child.attrib.get('fill-opacity', fill_opacity), 'fill-opacity')
-                 * _svgr_opacity(child.attrib.get('opacity'), 'opacity'))
-        a = child.attrib
-        if name == 'rect':
-            geom = ('rect', _svgr_num(a.get('x', '0'), 'x') + dx, _svgr_num(a.get('y', '0'), 'y') + dy,
-                    _svgr_num(a.get('width'), 'width'), _svgr_num(a.get('height'), 'height'))
-            if geom[3] < 0 or geom[4] < 0:
-                raise SvgError('negative rect size')
-        elif name == 'circle':
-            r = _svgr_num(a.get('r'), 'r')
-            geom = ('ellipse', _svgr_num(a.get('cx', '0'), 'cx') + dx, _svgr_num(a.get('cy', '0'), 'cy') + dy, r, r)
-        elif name == 'ellipse':
-            geom = ('ellipse', _svgr_num(a.get('cx', '0'), 'cx') + dx, _svgr_num(a.get('cy', '0'), 'cy') + dy,
-                    _svgr_num(a.get('rx'), 'rx'), _svgr_num(a.get('ry'), 'ry'))
-        else:
-            values = [_svgr_num(v, 'points') for v in re.split(r'[\s,]+', a.get('points', '').strip()) if v]
-            if len(values) < 6 or len(values) % 2:
-                raise SvgError('polygon needs at least 3 x,y points')
-            geom = ('polygon', [(values[i] + dx, values[i + 1] + dy) for i in range(0, len(values), 2)])
-        if rgb is not None and alpha > 0:
-            out.append((geom, rgb, alpha))
-
-
-def _svgr_inside(geom, x, y):
-    if geom[0] == 'ellipse':
-        _, cx, cy, rx, ry = geom
-        return rx > 0 and ry > 0 and ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1
-    points, hit = geom[1], False  # even-odd ray casting
-    for (x1, y1), (x2, y2) in zip(points, points[1:] + points[:1]):
-        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
-            hit = not hit
-    return hit
-
-
-def _svgr_coverage(geom, width, height, sx, sy, ox, oy):
-    """{(px, py): fraction} for one shape in pixel space."""
-    cov = {}
-    if geom[0] == 'rect':
-        _, x, y, w, h = geom
-        x0, x1, y0, y1 = (x - ox) * sx, (x + w - ox) * sx, (y - oy) * sy, (y + h - oy) * sy
-        for py in range(max(0, int(y0)), min(height, int(y1) + 1)):
-            fy = min(y1, py + 1) - max(y0, py)
-            for px in range(max(0, int(x0)), min(width, int(x1) + 1)):
-                fx = min(x1, px + 1) - max(x0, px)
-                if fx > 0 and fy > 0:
-                    cov[(px, py)] = fx * fy
-        return cov
-    step = 1 / _SVGR_SAMPLES
-    for py in range(height):
-        for px in range(width):
-            hits = sum(_svgr_inside(geom, (px + (i + 0.5) * step) / sx + ox, (py + (j + 0.5) * step) / sy + oy)
-                       for j in range(_SVGR_SAMPLES) for i in range(_SVGR_SAMPLES))
-            if hits:
-                cov[(px, py)] = hits / _SVGR_SAMPLES ** 2
-    return cov
-
-
-def svg_rasterize(data: Any, width: int | None = None, *, max_bytes: int = 1024 * 1024, max_pixels: int = 1024 * 1024) -> tuple[int, int, bytes]:
-    """A small, safe part of SVG as an image, ``(width, height, RGBA bytes)``: ``<svg>`` with a viewBox or width and height, ``<g>``
-    (translate only; fill and fill-opacity inherited), ``<rect>`` (exact area coverage), ``<circle>``, ``<ellipse>`` and ``<polygon>``
-    (4 x 4 samples a pixel), solid fills (``#rgb``, ``#rrggbb``, ``none``) with fill-opacity and opacity, ``<title>`` and ``<desc>``.
-    Anything else is refused with ``SvgError`` naming the element or attribute (paths, strokes, text, gradients, CSS, scripts, images,
-    references, a DOCTYPE). The size is ``width`` (the height keeps the viewBox's shape) or the viewBox's own, rounded. What
-    ``pixel_grid_svg`` writes is within this part."""
-    if isinstance(data, str):
-        data = data.encode('utf-8')
-    if len(data) > max_bytes:
-        raise SvgError(f'SVG exceeds {max_bytes} bytes')
-    lowered = data.lower()
-    if b'<!doctype' in lowered or b'<!entity' in lowered:
-        raise SvgError('DOCTYPE/ENTITY declarations are not allowed')
-    from pswlib.xml_structure import parse_xml_element   # 🏷 Ironmate's bounded XML parse (fixed-SHA vendor)
-
-    try:
-        root = parse_xml_element(data, max_bytes=max_bytes)
-    except ValueError as exc:
-        raise SvgError(f'invalid XML: {exc}') from None
-    if _svgr_local(root.tag) != 'svg':
-        raise SvgError('root element must be <svg>')
-    _svgr_check('svg', root)
-    if 'viewBox' in root.attrib:
-        parts = [_svgr_num(v, 'viewBox') for v in re.split(r'[\s,]+', root.attrib['viewBox'].strip())]
-        if len(parts) != 4:
-            raise SvgError('viewBox needs 4 numbers')
-        ox, oy, vw, vh = parts
-    else:
-        ox = oy = 0.0
-        if 'width' not in root.attrib or 'height' not in root.attrib:
-            raise SvgError('<svg> needs a viewBox or both width and height')
-        vw, vh = _svgr_num(root.attrib.get('width'), 'width'), _svgr_num(root.attrib.get('height'), 'height')
-    if vw <= 0 or vh <= 0:
-        raise SvgError('viewBox/width/height must be positive')
-    out_w = round(vw) if width is None else width
-    if type(out_w) is not int or out_w < 1:
-        raise SvgError('width must be a positive integer')
-    out_h = max(1, round(vh * out_w / vw))
-    if out_w * out_h > max_pixels:
-        raise SvgError(f'raster {out_w}x{out_h} exceeds {max_pixels} pixels')
-    shapes = []
-    _svgr_shapes(root, 0.0, 0.0, None, None, shapes)
-    sx, sy = out_w / vw, out_h / vh
-    acc = [[0.0, 0.0, 0.0, 0.0] for _ in range(out_w * out_h)]  # premultiplied RGBA, 0..1
-    for geom, rgb, alpha in shapes:
-        for (px, py), frac in _svgr_coverage(geom, out_w, out_h, sx, sy, ox, oy).items():
-            a = alpha * min(1.0, frac)
-            cell = acc[py * out_w + px]
-            for k in range(3):
-                cell[k] = rgb[k] / 255 * a + cell[k] * (1 - a)
-            cell[3] = a + cell[3] * (1 - a)
-    out = bytearray()
-    for r, g, b, a in acc:
-        alpha = round(a * 255)
-        out += bytes((round(r / a * 255), round(g / a * 255), round(b / a * 255), alpha)) if alpha else bytes(4)
-    return out_w, out_h, bytes(out)
-
 # 📽️ Several scenes of the image studio as one deck (Ironmate's one slide editor, first written there): 1 to 20
 # scenes of one size and a title, kept as JSON, pages added, copied, deleted and moved. The refusals are the page's text
 # (Japanese), as ``StudioError``. 🏭 This is the ability to build a studio: 🐍 the Office XML is written by Ironmate's
@@ -21399,7 +20327,9 @@ def shelf_classify(text: str) -> str:
 
 
 def markdown_plain(text: str) -> str:
-    """Markdown as plain text: markers dropped line by line, links as ``text (url)``, inline code, bold and strikethrough unwrapped."""
+    """Markdown as plain text: markers dropped line by line, links as ``text (url)``, inline code, bold and strikethrough unwrapped.
+    🧭 #617: the spec of shelf.js's ``markdownPlain`` (fuzz-checked against it), so it stays line-based here; the full parse is
+    markdown's ``markdown_to_plain_text``."""
     out = []
     for line in _shelf_lines(text):
         line = re.sub(r"^[ \t]{0,3}#{1,6}[ \t]+", "", line)
@@ -22573,230 +21503,6 @@ def tempclip_html() -> str:
             '<p class="ui-muted" role="status" aria-live="polite" data-tc-status></p><p class="ui-muted" data-tc-empty>' + m["empty"] + '</p><ol class="ui-tempclip-list" data-tc-list></ol></section>')
 
 
-# --- curl import: the editor's curl subset, parsed without running curl or touching the network ---------------------------
-# Ported from flutter_navigation_basic python/curl_request.py @39d659e (the Flutter editor's lexer and rules; tests/fixtures/curl_request_cases.json
-# is its golden file). Python is the reference; the page's ``curl.js`` must give identical results.
-
-CURL_MAX_BYTES, CURL_MAX_TOKENS = 65_536, 4_096
-_CURL_PREFIX = "httpDraft.curl."
-_CURL_ASCII = {code: code - 0xFEE0 for code in range(0xFF01, 0xFF5F)} | {0x3000: 0x20, 0x2212: 0x2D}   # full-width forms, ideographic space, minus
-_CURL_METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"})
-_CURL_OPTIONS = {"-X": "method", "--request": "method", "--url": "url", "-H": "header", "--header": "header", "-d": "data", "--data": "data",
-                 "--data-raw": "data", "--data-binary": "data", "--data-urlencode": "urlencode", "-u": "user", "--user": "user",
-                 "-A": "agent", "--user-agent": "agent", "-e": "referer", "--referer": "referer"}
-_CURL_IGNORED = frozenset({"-s", "-S", "-i", "-v", "-k", "--silent", "--show-error", "--include", "--verbose", "--insecure"})
-_CURL_SECRET_NAMES = frozenset({"authorization", "proxy-authorization", "cookie", "set-cookie", "x-api-key", "api-key", "x-auth-token",
-                                "key", "sig", "sas"})
-_CURL_SECRET_PARTS = ("api-key", "api_key", "token", "secret", "password", "signature", "credential", "access_key", "access-key",
-                      "sharedaccesssignature")
-
-
-class CurlParseError(ValueError):
-    """A stable diagnostic code (``httpDraft.curl.error.*``); never contains the input, which may hold credentials."""
-
-
-def _curl_fail(name: str) -> None:
-    raise CurlParseError(_CURL_PREFIX + "error." + name)
-
-
-def curl_tokenize(raw: str) -> list[str]:
-    """Split like the editor's lexer: quotes group, ``\\`` before a newline continues the line, shell metacharacters are refused,
-    nothing is expanded. (``shlex`` is not used: it eats unquoted backslashes that the editor keeps.)"""
-    if not isinstance(raw, str):
-        _curl_fail("inputType")
-    try:
-        size = len(raw.encode("utf-8"))
-    except UnicodeEncodeError:
-        _curl_fail("encoding")
-    if size > CURL_MAX_BYTES:
-        _curl_fail("inputTooLarge")
-    if "\x00" in raw:
-        _curl_fail("nul")
-    text = raw.translate(_CURL_ASCII).strip()
-    if not text:
-        _curl_fail("empty")
-    text = re.sub(r"\\\r?\n", " ", text)
-    tokens: list[str] = []
-    buf: list[str] = []
-    quote, started, index = "", False, 0
-
-    def flush() -> None:
-        nonlocal started
-        if started:
-            tokens.append("".join(buf))
-            if len(tokens) > CURL_MAX_TOKENS:
-                _curl_fail("tooManyTokens")
-            buf.clear()
-            started = False
-
-    while index < len(text):
-        char = text[index]
-        if quote:
-            if char == quote:
-                quote = ""
-            elif quote == '"' and char == "\\" and index + 1 < len(text):
-                index += 1
-                following = text[index]
-                if following not in '$`"\\\n':
-                    buf.append("\\")
-                buf.append(following)
-            else:
-                buf.append(char)
-        elif char in "'\"":
-            quote, started = char, True
-        elif char in "`$|;<>":
-            _curl_fail("shellMeta")
-        elif char in " \t\r\n":
-            flush()
-        else:
-            started = True
-            buf.append(char)
-        index += 1
-    if quote:
-        _curl_fail("unbalancedQuotes")
-    flush()
-    return tokens
-
-
-def _curl_field(name: str, value: str, sensitive: bool = False) -> dict[str, Any]:
-    return {"name": name, "value": value, "sensitive": sensitive}
-
-
-def _curl_sensitive(name: str) -> bool:
-    name = name.translate(_CURL_ASCII).strip().lower()
-    return name in _CURL_SECRET_NAMES or name.endswith(("_key", "-key")) or any(part in name for part in _CURL_SECRET_PARTS)
-
-
-def _curl_pairs(raw: str) -> list[dict[str, Any]]:
-    # urllib would replace malformed UTF-8 and tolerate bad escapes; neither may silently change what the editor was given.
-    if re.search(r"%(?![0-9a-fA-F]{2})", raw):
-        _curl_fail("queryEncoding")
-    try:
-        return [_curl_field(name, value) for name, value in parse_qsl(raw, keep_blank_values=True, errors="strict", separator="&")]
-    except UnicodeError:
-        _curl_fail("queryEncoding")
-
-
-def parse_curl(raw: str) -> dict[str, Any]:
-    """``{"ok", "draft", "errors", "warnings"}`` for a curl command: method, url, headers, query, body mode and form fields.
-    Fields carry ``sensitive`` (credentials by name or a masked ``***`` value); see ``mask_curl``. Nothing is sent."""
-    errors: list[str] = []
-    warnings: list[str] = []
-    try:
-        tokens = curl_tokenize(raw)
-        if not tokens or tokens[0].lower() != "curl":
-            _curl_fail("notCurl")
-        method, explicit_method, url = "GET", False, None
-        headers: list[dict[str, Any]] = []
-        chunks: list[str] = []
-        encoded: list[dict[str, Any]] = []
-        use_get, index = False, 1
-        while index < len(tokens):
-            token = tokens[index]
-            index += 1
-            flag, sep, inline = token.partition("=") if token.startswith("--") else (token, "", "")
-            kind = _CURL_OPTIONS.get(flag)
-            if kind:
-                if sep:
-                    value = inline
-                elif index < len(tokens):
-                    value = tokens[index]
-                    index += 1
-                else:
-                    errors.append(_CURL_PREFIX + "error.missingArg")
-                    break
-                if kind == "method":
-                    candidate = value.strip().upper()
-                    if candidate not in _CURL_METHODS:
-                        errors.append(_CURL_PREFIX + "error.badMethod")
-                    else:
-                        method, explicit_method = candidate, True
-                elif kind == "url":
-                    url = value
-                elif kind == "header":
-                    name, colon, content = value.strip().partition(":")
-                    name, content = name.strip(), content.strip()
-                    if not colon or not name or any(c in name + content for c in "\r\n"):
-                        errors.append(_CURL_PREFIX + "error.badHeader")
-                    else:
-                        headers.append(_curl_field(name, content, _curl_sensitive(name) or "***" in content))
-                elif kind in ("data", "urlencode"):
-                    at, eq = value.find("@"), value.find("=")
-                    if value.startswith("@") or (kind == "urlencode" and at >= 0 and (eq < 0 or at < eq)):
-                        errors.append(_CURL_PREFIX + "error.fileBody")
-                    elif kind == "data":
-                        chunks.append(value)
-                    else:
-                        name, _, content = value.partition("=")
-                        encoded.append(_curl_field(name, content))
-                elif kind == "user":
-                    headers.append(_curl_field("Authorization", "Basic " + base64.b64encode(value.encode("utf-8")).decode("ascii"), True))
-                    warnings.append(_CURL_PREFIX + "warn.basicAuthMapped")
-                else:
-                    headers.append(_curl_field("User-Agent" if kind == "agent" else "Referer", value))
-            elif flag in ("-G", "--get"):
-                use_get = True
-            elif flag in ("-I", "--head"):
-                method, explicit_method = "HEAD", True
-            elif flag in ("-L", "--location"):
-                warnings.append(_CURL_PREFIX + "warn.ignoredRedirect")
-            elif flag in _CURL_IGNORED:
-                warnings.append(_CURL_PREFIX + "warn.ignoredFlag")
-            elif token.startswith("-") and len(token) > 1:
-                errors.append(_CURL_PREFIX + "error.unsupportedFlag")
-            elif url is not None:
-                errors.append(_CURL_PREFIX + "error.extraPositional")
-            else:
-                url = token
-        if errors:
-            return {"ok": False, "draft": None, "errors": errors, "warnings": warnings}
-        if url is None or not url.strip():
-            _curl_fail("urlRequired")
-        body_mode, raw_body, query, form = "none", "", [], []
-        if encoded:
-            if use_get:
-                query = encoded
-            else:
-                body_mode, form = "formUrlEncoded", encoded
-                method = method if explicit_method else "POST"
-        elif chunks:
-            joined = "&".join(chunks)
-            if use_get:
-                query = _curl_pairs(joined)
-            else:
-                method = method if explicit_method else "POST"
-                content_type = next((h["value"].lower() for h in headers if h["name"].lower() == "content-type"), "")
-                if "application/json" in content_type:
-                    body_mode, raw_body = "json", joined
-                elif "application/x-www-form-urlencoded" in content_type:
-                    body_mode, form = "formUrlEncoded", _curl_pairs(joined)
-                elif joined.lstrip().startswith(("{", "[")):
-                    body_mode, raw_body = "json", joined
-                elif "=" in joined:
-                    body_mode, form = "formUrlEncoded", _curl_pairs(joined)
-                else:
-                    body_mode, raw_body = "raw", joined
-        rows = lambda items: [item for item in items if item["name"] or item["value"]]
-        return {"ok": True, "draft": {"method": method, "url": url.strip(), "headers": rows(headers), "query": rows(query),
-                                      "bodyMode": body_mode, "rawBody": raw_body, "formFields": rows(form)},
-                "errors": [], "warnings": warnings}
-    except CurlParseError as error:
-        return {"ok": False, "draft": None, "errors": [str(error)], "warnings": warnings}
-
-
-def mask_curl(result: dict[str, Any]) -> dict[str, Any]:
-    """A copy of ``parse_curl``'s result with every ``sensitive`` field's value replaced by ``***``, safe to show or copy.
-    The raw body is not inspected: it may hold secrets that nothing marks, so do not paste real credentials."""
-    masked = json.loads(json.dumps(result))
-    for group in ("headers", "query", "formFields"):
-        for field in (masked["draft"] or {}).get(group, []):
-            if field["sensitive"]:
-                field["value"] = "***"
-    return masked
-
-
-
-
 _JS["coordinates.js"] = r"""/* PSWB coordinates: validate and format a point, read it from a Maps URL, frame a tolerance area, find its XYZ tile. Python (pysaiyanweboo.parse_coordinate, tolerance_area, ...) is the reference. */
 const strip=s=>pyStrip(s.startsWith("\ufeff")?s.slice(1):s);
 const NUMBER=/^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/,WS="[ \\t\\r\\n\\f\\v]",N="(-?[0-9]+(?:\\.[0-9]+)?)";
@@ -23184,193 +21890,6 @@ export function bindReport(root=document){return[...root.querySelectorAll("[data
 globalThis.pswbReport={sha256Hex,sha256Bytes,pyStrip,outcomeCounts,countsLine,countsSummary,junitCases,junitInspect,junitReport,junitFailureRecords,junitHistoryLoad,junitHistory,junitDiff,
  attemptHistory,failureLedgerUpdate,reportRead,bindReport};
 if(typeof document!=="undefined")bindReport();
-"""
-
-
-_JS["mcp.js"] = r"""/* PSWB mcp: JSON-RPC, the MCP Streamable HTTP rules, an in-page server, a client, OAuth metadata, PKCE and a Bearer audience check (nothing is sent). Python (pysaiyanweboo.McpFoundation, McpRoutes, McpClient, ...) is the reference; this must agree. */
-export const MCP_CURRENT_VERSION="2026-07-28",MCP_META_VERSION="io.modelcontextprotocol/protocolVersion",MCP_META_CLIENT_INFO="io.modelcontextprotocol/clientInfo",MCP_META_CLIENT_CAPS="io.modelcontextprotocol/clientCapabilities";
-export const RPC={PARSE_ERROR:-32700,INVALID_REQUEST:-32600,METHOD_NOT_FOUND:-32601,INVALID_PARAMS:-32602,INTERNAL_ERROR:-32603,UNAUTHORIZED:-32001,FORBIDDEN:-32003,HEADER_MISMATCH:-32020,UNSUPPORTED_VERSION:-32022};
-export const MCP_HEADERS={protocol:"mcp-protocol-version",session:"mcp-session-id",method:"mcp-method",name:"mcp-name"};
-const isDict=v=>v!==null&&typeof v==="object"&&!Array.isArray(v),has=(o,k)=>Object.prototype.hasOwnProperty.call(o,k),compact=v=>JSON.stringify(v),nul=v=>v===undefined?null:v;
-const HEADER_SENTINEL=/^=\?base64\?([A-Za-z0-9+/=]+)\?=$/,BASE64_STRICT=/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/,BASE64URL_STRICT=/^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-]{2}==|[A-Za-z0-9_-]{3}=)?$/,PKCE_ALPHABET="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
-const bytesToBinary=b=>{let s="";for(let i=0;i<b.length;i+=0x8000)s+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return s},binaryToBytes=s=>Uint8Array.from(s,c=>c.charCodeAt(0));
-const b64=bytes=>btoa(bytesToBinary(bytes)),b64urlNopad=bytes=>b64(bytes).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
-function base64Strict(text){if(!BASE64_STRICT.test(text))throw new Error("invalid base64");return binaryToBytes(atob(text))}
-const utf8Strict=bytes=>new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(bytes),utf8=s=>new TextEncoder().encode(s);
-export const mcpSupportMatrix=()=>({specificationVersion:MCP_CURRENT_VERSION,currentOfficialVersion:MCP_CURRENT_VERSION,implementsCurrentOfficial:true,currentOfficialEra:true,streamableHttp:true,jsonRpc:true,oauthDiscovery:true,pkceS256:true,bearerAudienceCheck:true,flutterWebInAppOAuthGuaranteed:false});
-export function rpcFailure(id,code,message,data=null){const error={code,message};if(data!==null&&data!==undefined)error.data=data;return{jsonrpc:"2.0",id:nul(id),error}}
-export const rpcResult=(id,result)=>({jsonrpc:"2.0",id:nul(id),result:nul(result)});
-export function rpcRequest(method,o={}){const out={jsonrpc:"2.0"};if(o.id!==null&&o.id!==undefined)out.id=o.id;out.method=method;if(o.params!==null&&o.params!==undefined)out.params=o.params;return out}
-export function rpcRequestParse(raw){let value;try{value=typeof raw==="string"?JSON.parse(raw):raw}catch(e){return null}
- if(!isDict(value)||get(value,"jsonrpc")!=="2.0"||typeof get(value,"method")!=="string"||!value.method)return null;return{jsonrpc:"2.0",id:nul(get(value,"id")),method:value.method,params:nul(get(value,"params"))}}
-function get(o,k){return has(o,k)?o[k]:undefined}
-const rpcText=v=>typeof v==="string"?v:compact(v);
-export const rpcIsNotification=r=>r.id===null||r.id===undefined;
-export function rpcResponseParse(value,expectedId=null){if(!isDict(value)||get(value,"jsonrpc")!=="2.0")throw new Error("invalid JSON-RPC response version");
- const hasResult=has(value,"result"),hasError=has(value,"error");if(hasResult===hasError)throw new Error("JSON-RPC response must contain exactly one of result or error");let response;
- if(hasError){const error=value.error;if(!isDict(error))throw new Error("invalid JSON-RPC error payload");if(!Number.isInteger(get(error,"code")))throw new Error("JSON-RPC error code must be an int");
-  if(typeof get(error,"message")!=="string")throw new Error("JSON-RPC error message must be a String");response=rpcFailure(nul(get(value,"id")),error.code,error.message,nul(get(error,"data")))}
- else response=rpcResult(nul(get(value,"id")),value.result);
- if(expectedId!==null&&expectedId!==undefined&&response.id!==expectedId)throw new Error("JSON-RPC response id mismatch: expected "+rpcText(expectedId)+" got "+rpcText(response.id));return response}
-export function mcpHeaderNeedsEncoding(value){if(value!==value.replace(/^ +| +$/g,"")||HEADER_SENTINEL.test(value)||(value.startsWith("=?")&&value.endsWith("?=")))return true;
- for(let i=0;i<value.length;i++){const c=value.charCodeAt(i);if(c<0x20||c>0x7e)return true}return false}
-export const mcpHeaderEncode=value=>mcpHeaderNeedsEncoding(value)?"=?base64?"+b64(utf8(value))+"?=":value;
-export function mcpHeaderDecode(value){const m=HEADER_SENTINEL.exec(value);if(m){try{return utf8Strict(base64Strict(m[1]))}catch(e){return null}}return value.startsWith("=?")&&value.includes("?=")?null:value}
-export function mcpStreamableHeaders(o={}){const{protocolVersion=MCP_CURRENT_VERSION,acceptEventStream=true,method=null,name=null}=o,
- headers={"content-type":"application/json",accept:acceptEventStream?"application/json, text/event-stream":"application/json"};headers[MCP_HEADERS.protocol]=protocolVersion;
- if(method)headers[MCP_HEADERS.method]=method;if(name)headers[MCP_HEADERS.name]=mcpHeaderEncode(name);return headers}
-const secureBytes=n=>{const b=new Uint8Array(n);crypto.getRandomValues(b);return b};
-export function mcpSessionId(randomUnit=null,byteLength=18){return b64urlNopad(randomUnit===null?secureBytes(byteLength):Uint8Array.from({length:byteLength},()=>Math.floor(randomUnit()*256)))}
-export const pkceChallengeS256=verifier=>b64urlNopad(sha256Bytes(verifier));
-export function pkcePair(randomUnit=null,verifierLength=64){if(!(verifierLength>=43&&verifierLength<=128))throw new Error("verifier_length must be 43..128");
- const unit=randomUnit||(()=>new Uint32Array(secureBytes(4).buffer)[0]/4294967296);let verifier="";for(let i=0;i<verifierLength;i++)verifier+=PKCE_ALPHABET[Math.floor(unit()*PKCE_ALPHABET.length)];
- return{codeVerifier:verifier,codeChallenge:pkceChallengeS256(verifier),codeChallengeMethod:"S256"}}
-function stringList(doc,key){if(!has(doc,key))return null;const items=doc[key];if(!Array.isArray(items)||items.some(i=>typeof i!=="string"))throw new Error("invalid OAuth metadata field: "+key);return[...items]}
-function optionalString(doc,key){const v=get(doc,key);if(v===undefined||v===null)return null;if(typeof v!=="string"||!v)throw new Error("invalid OAuth metadata field: "+key);return v}
-export function oauthServerMetadata(doc){if(!isDict(doc))throw new Error("OAuth metadata must be an object");
- const methods=stringList(doc,"code_challenge_methods_supported")||[],authMethods=stringList(doc,"token_endpoint_auth_methods_supported"),responses=stringList(doc,"response_types_supported");
- if(!responses||!responses.length)throw new Error("missing OAuth metadata field: response_types_supported");const grants=stringList(doc,"grant_types_supported");
- for(const key of["issuer","authorization_endpoint","token_endpoint"])if(typeof get(doc,key)!=="string"||!doc[key])throw new Error("missing OAuth metadata field: "+key);
- const out={issuer:doc.issuer,authorization_endpoint:doc.authorization_endpoint,token_endpoint:doc.token_endpoint},registration=optionalString(doc,"registration_endpoint");if(registration!==null)out.registration_endpoint=registration;
- out.scopes_supported=stringList(doc,"scopes_supported")||[];out.response_types_supported=responses;out.grant_types_supported=grants!==null?grants:["authorization_code","implicit"];out.code_challenge_methods_supported=methods;
- out.token_endpoint_auth_methods_supported=authMethods!==null?authMethods:["client_secret_basic"];out.supportsPkceS256=methods.some(m=>m.toUpperCase()==="S256");return out}
-export function oauthResourceMetadata(doc){if(!isDict(doc))throw new Error("OAuth metadata must be an object");if(typeof get(doc,"resource")!=="string"||!doc.resource)throw new Error("missing protected resource");
- const servers=get(doc,"authorization_servers");if(!Array.isArray(servers)||!servers.length)throw new Error("missing authorization_servers");if(servers.some(s=>typeof s!=="string"||!s))throw new Error("invalid OAuth metadata field: authorization_servers");
- const present=Object.fromEntries(Object.entries(doc).filter(([,v])=>v!==null)),scopes=stringList(present,"scopes_supported")||[],methods=stringList(present,"bearer_methods_supported"),
-  out={resource:doc.resource,authorization_servers:[...servers],scopes_supported:scopes,bearer_methods_supported:methods!==null?methods:["header"]},name=optionalString(doc,"resource_name");if(name!==null)out.resource_name=name;return out}
-export function bearerInspect(authorization,expectedAudience,now=null){const bad=()=>({status:"malformed",audience:null,expires_at:null});if(!authorization)return{status:"missing",audience:null,expires_at:null};
- const parts=authorization.split(/[ \t\n\r\f\v]+/);if(parts.length!==2||parts[0].toLowerCase()!=="bearer")return bad();const segments=parts[1].split(".");if(segments.length<2)return bad();
- try{const segment=segments[1]+"=".repeat((4-segments[1].length%4)%4);if(!BASE64URL_STRICT.test(segment))return bad();
-  const payload=JSON.parse(utf8Strict(binaryToBytes(atob(segment.replace(/-/g,"+").replace(/_/g,"/")))));if(!isDict(payload))return bad();const aud=get(payload,"aud"),exp=get(payload,"exp"),audiences=[];
-  if(typeof aud==="string")audiences.push(aud);else if(Array.isArray(aud)){if(!aud.length||aud.some(i=>typeof i!=="string"||!i))return bad();audiences.push(...aud)}else if(aud!==undefined&&aud!==null)return bad();
-  const audience=audiences.length?audiences[0]:null;let expiresAt=null;if(typeof exp==="number"){if(!Number.isFinite(exp))return bad();expiresAt=Math.trunc(exp)}
-  if(expiresAt!==null&&expiresAt<=(now===null?Date.now()/1000:now))return{status:"expired",audience,expires_at:expiresAt};
-  if(!audiences.includes(expectedAudience))return{status:"wrong_audience",audience,expires_at:expiresAt};return{status:"ok",audience:expectedAudience,expires_at:expiresAt}}catch(e){return bad()}}
-export function demoBearerToken(audience,expiresAt){const part=v=>b64urlNopad(utf8(compact(v)));return part({alg:"none",typ:"JWT"})+"."+part({aud:audience,exp:expiresAt})+".demo-sig"}
-export function mcpMetaVersion(request){const params=request.params,meta=isDict(params)?get(params,"_meta"):null,version=isDict(meta)?get(meta,MCP_META_VERSION):null;return typeof version==="string"?version:null}
-export function mcpValidateModern(request,headerProtocol,metaVersion,headerMethod,headerName){const fail=(message,data=null,code=RPC.HEADER_MISMATCH)=>rpcFailure(request.id,code,message,data);
- if(!headerProtocol)return fail("MCP-Protocol-Version header is required");const params=isDict(request.params)?request.params:null,meta=params!==null&&isDict(get(params,"_meta"))?params._meta:null;
- if(meta===null)return fail("params._meta is required");if(!metaVersion)return fail("params._meta protocolVersion is required");
- if(headerProtocol!==metaVersion)return fail("MCP-Protocol-Version does not match body _meta",{header:headerProtocol,meta:metaVersion});
- if(headerProtocol!==MCP_CURRENT_VERSION)return fail("Unsupported protocol version",{supported:[MCP_CURRENT_VERSION],requested:headerProtocol},RPC.UNSUPPORTED_VERSION);
- const info=get(meta,MCP_META_CLIENT_INFO);if(!isDict(info))return fail("params._meta clientInfo must be an object");
- if(typeof get(info,"name")!=="string"||!info.name)return fail("params._meta clientInfo.name must be a non-empty string");if(typeof get(info,"version")!=="string"||!info.version)return fail("params._meta clientInfo.version must be a non-empty string");
- if(!isDict(get(meta,MCP_META_CLIENT_CAPS)))return fail("params._meta clientCapabilities must be an object");if(!headerMethod)return fail("Mcp-Method header is required");
- if(headerMethod!==request.method)return fail("Mcp-Method does not match JSON-RPC method",{header:headerMethod,method:request.method});
- if(["tools/call","resources/read","prompts/get"].includes(request.method)){const expected=get(params,request.method==="resources/read"?"uri":"name");if(!headerName)return fail("Mcp-Name header is required");
-  const decoded=mcpHeaderDecode(headerName);if(decoded===null)return fail("Mcp-Name header is malformed");if(typeof expected==="string"&&decoded!==expected)return fail("Mcp-Name does not match body params",{header:headerName,decoded,expected})}
- return null}
-const MCP_CAPABILITIES={tools:{listChanged:false},resources:{subscribe:false,listChanged:false},prompts:{listChanged:false}},MCP_SERVER_INFO={name:"flutter-navigation-basic-mcp-foundation",version:"0.1.0"};
-const mapOf=v=>isDict(v)?v:null;
-export class McpFoundation{
- handleRpc(request,bearer=null){const rid=nul(request.id),method=request.method;
-  if(bearer!==null&&bearer.status!=="ok")return rpcFailure(rid,bearer.status==="forbidden"?RPC.FORBIDDEN:RPC.UNAUTHORIZED,bearer.status,{reason:bearer.reason});
-  if(rpcIsNotification(request)&&method.startsWith("notifications/"))return rpcResult(rid,null);
-  if(method==="server/discover")return rpcResult(rid,{resultType:"complete",protocolVersions:[MCP_CURRENT_VERSION],capabilities:MCP_CAPABILITIES,serverInfo:MCP_SERVER_INFO,
-   instructions:"Demo server. Use "+MCP_CURRENT_VERSION+" with per-request _meta."});
-  const params=mapOf(request.params),invalid=message=>rpcFailure(rid,RPC.INVALID_PARAMS,message);
-  if(method==="ping")return this._modern(request,()=>rpcResult(rid,{}));
-  if(method==="tools/list")return this._modern(request,()=>rpcResult(rid,{tools:[{name:"echo",description:"Echo a string argument",inputSchema:{type:"object",properties:{text:{type:"string"}},required:["text"]}}]}),true);
-  if(method==="tools/call")return this._modern(request,()=>{const args=params?mapOf(get(params,"arguments")):null;if((params?get(params,"name"):undefined)!=="echo")return invalid("unknown tool");
-   const text=(args||{}).text;if(typeof text!=="string")return invalid("missing text");return rpcResult(rid,{content:[{type:"text",text}],isError:false})});
-  if(method==="resources/list")return this._modern(request,()=>rpcResult(rid,{resources:[{uri:"demo://readme",name:"README",mimeType:"text/plain"}]}),true);
-  if(method==="resources/read")return this._modern(request,()=>{const uri=params?get(params,"uri"):undefined;if(uri!=="demo://readme")return invalid("unknown resource");
-   return rpcResult(rid,{contents:[{uri,mimeType:"text/plain",text:"MCP foundation demo resource"}]})});
-  if(method==="prompts/list")return this._modern(request,()=>rpcResult(rid,{prompts:[{name:"greet",description:"Greeting prompt"}]}),true);
-  if(method==="prompts/get")return this._modern(request,()=>{if((params?get(params,"name"):undefined)!=="greet")return invalid("unknown prompt");
-   return rpcResult(rid,{description:"Greeting prompt",messages:[{role:"user",content:{type:"text",text:"Hello from MCP foundation"}}]})});
-  return rpcFailure(rid,RPC.METHOD_NOT_FOUND,"method not found: "+method)}
- _modern(request,build,listResult=false){const params=mapOf(request.params),meta=params?mapOf(get(params,"_meta")):null,version=meta?get(meta,MCP_META_VERSION):undefined;
-  if(version!==MCP_CURRENT_VERSION)return rpcFailure(nul(request.id),RPC.UNSUPPORTED_VERSION,"Unsupported protocol version",{supported:[MCP_CURRENT_VERSION],requested:version===undefined?null:version});
-  let response=build();
-  if(has(response,"result")){let result=response.result;if(!isDict(result))result={resultType:"complete",value:result};else{result={...result};if(!has(result,"resultType"))result.resultType="complete";
-   if(listResult){if(!has(result,"ttlMs"))result.ttlMs=60000;if(!has(result,"cacheScope"))result.cacheScope="private"}}response=rpcResult(response.id,result)}
-  return response}}
-export const mcpHeader=(headers,name)=>{const wanted=name.toLowerCase();for(const[k,v]of Object.entries(headers))if(k.toLowerCase()===wanted)return v;return null};
-export const mcpOriginAllows=(allowed,origin)=>!origin||allowed.includes(origin);
-export const mcpOriginsForPort=port=>["http://127.0.0.1:"+port,"http://localhost:"+port];
-const BEARER_GATES={ok:{status:"ok",reason:"ok"},wrong_audience:{status:"forbidden",reason:"wrong_audience"},expired:{status:"unauthorized",reason:"expired"},missing:{status:"unauthorized",reason:"invalid_bearer"},malformed:{status:"unauthorized",reason:"invalid_bearer"}};
-export class McpRoutes{
- constructor(handler=null,o={}){this.handler=handler||new McpFoundation();this.resource=o.resource||"http://127.0.0.1:8787/mcp";this.issuer=o.issuer||"http://127.0.0.1:8787";this.expectedAudience=o.expectedAudience||"http://127.0.0.1:8787/mcp";
-  this.allowedOrigins=o.allowedOrigins?[...o.allowedOrigins]:mcpOriginsForPort(8787);this.clock=o.clock||null;this.inProcess=!!o.inProcess;this.forceBearer=o.forceBearer||null}
- static forPort(port,handler=null,o={}){const base="http://127.0.0.1:"+port;return new McpRoutes(handler,{resource:base+"/mcp",issuer:base,expectedAudience:base+"/mcp",allowedOrigins:mcpOriginsForPort(port),...o})}
- handle(method,path,headers,rawBody){if(path.endsWith("/")&&path.length>1)path=path.slice(0,-1);
-  if(path==="/.well-known/oauth-authorization-server"){const doc=oauthServerMetadata({issuer:this.issuer,authorization_endpoint:this.issuer+"/oauth/authorize",token_endpoint:this.issuer+"/oauth/token",scopes_supported:["mcp"],response_types_supported:["code"],
-    grant_types_supported:["authorization_code"],code_challenge_methods_supported:["S256"],token_endpoint_auth_methods_supported:["none","client_secret_basic"]});delete doc.supportsPkceS256;return{status:200,headers:{},body:doc}}
-  if(path==="/.well-known/oauth-protected-resource"||path==="/.well-known/oauth-protected-resource/mcp")return{status:200,headers:{},body:oauthResourceMetadata({resource:this.resource,authorization_servers:[this.issuer],scopes_supported:["mcp"]})};
-  if(path==="/mcp/support-matrix")return{status:200,headers:{},body:mcpSupportMatrix()};if(path!=="/mcp")return null;
-  if(method.toUpperCase()!=="POST")return{status:405,headers:{allow:"POST"},body:{error:"method_not_allowed"}};return this._post(headers,rawBody)}
- _post(headers,rawBody){const origin=this.inProcess?null:mcpHeader(headers,"origin");if(!mcpOriginAllows(this.allowedOrigins,origin))return{status:403,headers:{},body:{error:"origin_forbidden",origin}};
-  const request=rpcRequestParse(rawBody);if(request===null)return{status:400,headers:{},body:rpcFailure(null,RPC.PARSE_ERROR,"parse error")};
-  let gate=this.forceBearer;const auth=this.inProcess?null:mcpHeader(headers,"authorization");if(auth)gate=BEARER_GATES[bearerInspect(auth,this.expectedAudience,this.clock?this.clock():null).status];
-  const headerProtocol=mcpHeader(headers,MCP_HEADERS.protocol),metaVersion=mcpMetaVersion(request),
-  error=mcpValidateModern(request,headerProtocol,metaVersion,mcpHeader(headers,MCP_HEADERS.method),mcpHeader(headers,MCP_HEADERS.name));
-  if(error!==null)return{status:400,headers:{[MCP_HEADERS.protocol]:MCP_CURRENT_VERSION},body:error};
-  const response=this.handler.handleRpc(request,gate),outHeaders={[MCP_HEADERS.protocol]:MCP_CURRENT_VERSION},err=has(response,"error")?response.error:null,code=err?err.code:null;
-  for(const[status,name,rpcCode]of[[401,"unauthorized",RPC.UNAUTHORIZED],[403,"forbidden",RPC.FORBIDDEN]])if(code===rpcCode)return{status,headers:outHeaders,body:{error:name,message:err.message,reason:nul(err.data)}};
-  if(rpcIsNotification(request)){if(err)return{status:400,headers:outHeaders,body:{error:"notification_rejected",message:err.message,code:err.code}};return{status:202,headers:outHeaders,body:null}}
-  if(code===RPC.METHOD_NOT_FOUND)return{status:404,headers:outHeaders,body:response};
-  return{status:200,headers:outHeaders,body:response}}}
-export class McpClient{
- constructor(transport,clientName="flutter-navigation-basic",clientVersion="0.1.0"){this.transport=transport;this.clientName=clientName;this.clientVersion=clientVersion;this.protocolVersion=MCP_CURRENT_VERSION;this._nextId=1}
- discover(){return this._rpc("server/discover")}
- listTools(){return this._rpc("tools/list")}
- callTool(name,args={}){return this._rpc("tools/call",{name,arguments:args})}
- listResources(){return this._rpc("resources/list")}
- readResource(uri){return this._rpc("resources/read",{uri})}
- listPrompts(){return this._rpc("prompts/list")}
- getPrompt(name){return this._rpc("prompts/get",{name})}
- ping(){return this._rpc("ping")}
- runEchoDemo(text="hello"){const log=[],done=(ok,last=null)=>({ok,log,last_response:last});
-  const discover=this.discover();log.push("server/discover → "+compact(discover));if(has(discover,"error"))return done(false);
-  const listed=this.listTools();log.push("tools/list → "+compact(listed));if(has(listed,"error"))return done(false);
-  const called=this.callTool("echo",{text});log.push("tools/call(echo) → "+compact(called));return done(!has(called,"error"),called)}
- _meta(){return{[MCP_META_VERSION]:MCP_CURRENT_VERSION,[MCP_META_CLIENT_INFO]:{name:this.clientName,version:this.clientVersion},[MCP_META_CLIENT_CAPS]:{}}}
- _takeId(){return this._nextId++}
- _rpc(method,params=null){const merged={...(isDict(params)?params:{})};if(!has(merged,"_meta"))merged._meta=this._meta();return this._send(rpcRequest(method,{id:this._takeId(),params:merged}))}
- _send(request){const params=request.params;let name=null;if(isDict(params)){if((request.method==="tools/call"||request.method==="prompts/get")&&typeof get(params,"name")==="string")name=params.name;else if(request.method==="resources/read"&&typeof get(params,"uri")==="string")name=params.uri}
-  const headers=mcpStreamableHeaders({protocolVersion:this.protocolVersion,method:request.method,name}),sent=this.transport(headers,compact(request)),httpOk=sent.status_code>=200&&sent.status_code<300;
-  const body=sent.body,rid=request.id,statusCode=other=>sent.status_code===401?RPC.UNAUTHORIZED:sent.status_code===403?RPC.FORBIDDEN:other;let response;
-  if(isDict(body)){if(has(body,"error")&&!has(body,"jsonrpc")){const error=body.error;response=rpcFailure(rid,statusCode(RPC.INTERNAL_ERROR),typeof error==="string"?error:error!==null?compact(error):"http_error",body)}
-   else{try{response=rpcResponseParse(body,rid)}catch(e){response=rpcFailure(rid,RPC.INTERNAL_ERROR,"invalid JSON-RPC response: "+e.message,{statusCode:sent.status_code,body})}}}
-  else response=rpcFailure(rid,RPC.INTERNAL_ERROR,"unexpected transport body",{statusCode:sent.status_code,body:nul(body)});
-  if(!httpOk&&!has(response,"error"))response=rpcFailure(rid,statusCode(RPC.INTERNAL_ERROR),"HTTP "+sent.status_code+" with result-shaped body",{statusCode:sent.status_code,body:nul(body)});
-  return response}}
-export function mcpInProcess(routes,path="/mcp"){return(headers,body)=>{const out=routes.handle("POST",path,headers,body);return out===null?{status_code:404,headers:{},body:{error:"not_found"}}:{status_code:out.status,headers:out.headers,body:out.body}}}
-export const mcpFoundationTransport=(handler,forceBearer=null)=>mcpInProcess(new McpRoutes(handler,{inProcess:true,forceBearer}));
-export function mcpExchange(routes,request){const method=has(request,"method")?request.method:"POST",path=has(request,"path")?request.path:"/mcp",headers=has(request,"headers")?request.headers:{};
- if(!isDict(headers)||Object.values(headers).some(v=>typeof v!=="string"))throw new Error("headers must be an object of strings");let body=has(request,"body")?request.body:null;if(body!==null&&typeof body!=="string")body=compact(body);
- const out=routes.handle(method,path,headers,body);return out===null?{status:404,headers:{},body:{error:"not_found"}}:out}
-const api={mcpSupportMatrix,rpcFailure,rpcResult,rpcRequest,rpcRequestParse,rpcIsNotification,rpcResponseParse,mcpHeaderNeedsEncoding,mcpHeaderEncode,mcpHeaderDecode,mcpStreamableHeaders,mcpSessionId,pkceChallengeS256,pkcePair,oauthServerMetadata,oauthResourceMetadata,
- bearerInspect,demoBearerToken,mcpMetaVersion,mcpValidateModern,McpFoundation,mcpHeader,mcpOriginAllows,mcpOriginsForPort,McpRoutes,McpClient,mcpInProcess,mcpFoundationTransport,mcpExchange,sha256Hex,mulberry32};
-globalThis.pswbMcp=api;
-const pretty=v=>JSON.stringify(v,null,2);
-export function bindMcp(root=document){return[...root.querySelectorAll("[data-ui-mcp]")].map(box=>{
- const $=s=>box.querySelector(s),$$=s=>[...box.querySelectorAll(s)];let routes=new McpRoutes(null,{clock:()=>Date.now()/1000});
- const method=$("[data-mcp-method]"),path=$("[data-mcp-path]"),headersBox=$("[data-mcp-headers]"),body=$("[data-mcp-body]"),statusLine=$("[data-mcp-http-status]"),outHeaders=$("[data-mcp-out-headers]"),outBody=$("[data-mcp-out-body]");
- const parseHeaders=text=>{const out={};for(const raw of text.split(/\r\n|\r|\n/)){const line=raw.trim();if(!line)continue;const i=line.indexOf(":");if(i<1)throw new Error("Each header line is name: value ("+line.slice(0,40)+")");out[line.slice(0,i).trim()]=line.slice(i+1).trim()}return out};
- const send=()=>{try{const result=mcpExchange(routes,{method:method.value,path:path.value,headers:parseHeaders(headersBox.value),body:body.value===""?null:body.value});
-   statusLine.textContent="HTTP "+result.status;outHeaders.textContent=Object.entries(result.headers).map(([k,v])=>k+": "+v).join("\n")||"(no headers)";outBody.textContent=result.body===null?"(empty)":pretty(result.body);box.dataset.httpStatus=String(result.status);
-   }catch(e){statusLine.textContent=e.message;outHeaders.textContent="";outBody.textContent="";box.dataset.httpStatus="error"}};
- const meta={[MCP_META_VERSION]:MCP_CURRENT_VERSION,[MCP_META_CLIENT_INFO]:{name:"pysaiyanweboo",version:"0"},[MCP_META_CLIENT_CAPS]:{}};
- const templates={discover:()=>({h:MCP_HEADERS.protocol+": "+MCP_CURRENT_VERSION+"\n"+MCP_HEADERS.method+": server/discover",b:{jsonrpc:"2.0",id:1,method:"server/discover",params:{_meta:meta}}}),
-  toolsList:()=>({h:MCP_HEADERS.protocol+": "+MCP_CURRENT_VERSION+"\n"+MCP_HEADERS.method+": tools/list",b:{jsonrpc:"2.0",id:2,method:"tools/list",params:{_meta:meta}}}),
-  toolsCall:()=>({h:MCP_HEADERS.protocol+": "+MCP_CURRENT_VERSION+"\n"+MCP_HEADERS.method+": tools/call\n"+MCP_HEADERS.name+": echo",b:{jsonrpc:"2.0",id:3,method:"tools/call",params:{name:"echo",arguments:{text:"hello"},_meta:meta}}})};
- for(const button of $$("[data-mcp-template]")){button.addEventListener("click",()=>{const t=templates[button.dataset.mcpTemplate]();box.dataset.template=button.dataset.mcpTemplate;method.value="POST";path.value="/mcp";headersBox.value=t.h;body.value=pretty(t.b)})}
- $("[data-mcp-send]").addEventListener("click",send);$("[data-mcp-reset]").addEventListener("click",()=>{routes=new McpRoutes(null,{clock:()=>Date.now()/1000});statusLine.textContent="Server reset.";outHeaders.textContent="";outBody.textContent=""});
- const demo=()=>{const transport=mcpInProcess(routes),client=new McpClient(transport),result=client.runEchoDemo($("[data-mcp-demo-text]").value);
-  const log=$("[data-mcp-demo-log]");log.replaceChildren(...result.log.map(line=>el("li",{},el("code",{text:line}))));$("[data-mcp-demo-status]").textContent=result.ok?"Demo finished: ok.":"Demo stopped on an error.";box.dataset.demo=result.ok?"ok":"failed"};
- $("[data-mcp-demo]").addEventListener("click",demo);
- const codecIn=$("[data-mcp-codec-in]"),codecOut=$("[data-mcp-codec-out]"),codec=()=>{const v=codecIn.value,e=mcpHeaderEncode(v),d=mcpHeaderDecode(e);codecOut.textContent="Needs encoding: "+(mcpHeaderNeedsEncoding(v)?"yes":"no")+"\nEncoded: "+e+"\nDecoded back: "+(d===null?"(malformed)":JSON.stringify(d))+(d===v?"":"\nNot the same as the input.")+"\nAs typed, decoded: "+(mcpHeaderDecode(v)===null?"(malformed)":JSON.stringify(mcpHeaderDecode(v)))};
- codecIn.addEventListener("input",codec);codec();
- const verifier=$("[data-mcp-verifier]"),challenge=$("[data-mcp-challenge]"),pkce=()=>{challenge.textContent=verifier.value?pkceChallengeS256(verifier.value):"";box.dataset.challenge=challenge.textContent};
- verifier.addEventListener("input",pkce);$("[data-mcp-pkce-new]").addEventListener("click",()=>{verifier.value=pkcePair().codeVerifier;pkce()});pkce();
- const auth=$("[data-mcp-auth]"),aud=$("[data-mcp-aud]"),authOut=$("[data-mcp-auth-out]"),authRun=()=>{const r=bearerInspect(auth.value,aud.value);authOut.textContent=r.status+(r.audience?" · audience "+r.audience:"")+(r.expires_at!==null?" · expires "+new Date(r.expires_at*1000).toISOString():"");box.dataset.bearer=r.status};
- auth.addEventListener("input",authRun);aud.addEventListener("input",authRun);$("[data-mcp-auth-demo]").addEventListener("click",()=>{auth.value="Bearer "+demoBearerToken(aud.value,Math.floor(Date.now()/1000)+3600);authRun()});authRun();
- const meta1=$("[data-mcp-meta]"),metaOut=$("[data-mcp-meta-out]"),metaRun=()=>{try{const kind=$$('input[name="mcp-meta-kind"]').find(r=>r.checked).value,doc=JSON.parse(meta1.value);metaOut.textContent=pretty(kind==="server"?oauthServerMetadata(doc):oauthResourceMetadata(doc));box.dataset.meta="ok"}
-  catch(e){metaOut.textContent=e instanceof SyntaxError?"Not JSON.":e.message;box.dataset.meta="error"}};
- meta1.addEventListener("input",metaRun);$$('input[name="mcp-meta-kind"]').forEach(r=>r.addEventListener("change",metaRun));metaRun();box.dataset.mcp_ready="";return box})}
-if(typeof document!=="undefined")bindMcp();
 """
 
 
@@ -24172,7 +22691,7 @@ globalThis.pswbShelf={shelfClassify,markdownPlain,looksLikeImage,decodeImageText
 if(typeof document!=="undefined"){bindShelf();bindTempClip()}
 """
 
-_JS["curl.js"] = r"""/* PSWB curl: the editor's curl subset, read in the page and never run or sent. Python (pysaiyanweboo.parse_curl) is the reference; this must agree with it. */
+_JS["curl.js"] = r"""/* PSWB curl: the editor's curl subset, read in the page and never run or sent. Python (MAKIMONO's makimono.parse_curl, vendored as vendor/makimono_curl.py for the tests) is the reference; this must agree with it. */
 const P="httpDraft.curl.",MAX_BYTES=65536,MAX_TOKENS=4096;
 const fail=n=>{throw new Error(P+"error."+n)};
 const OPTIONS=new Map(Object.entries({"-X":"method","--request":"method","--url":"url","-H":"header","--header":"header","-d":"data","--data":"data","--data-raw":"data","--data-binary":"data","--data-urlencode":"urlencode","-u":"user","--user":"user","-A":"agent","--user-agent":"agent","-e":"referer","--referer":"referer"}));
@@ -24264,7 +22783,7 @@ def curl_panel_html(sample: str = CURL_SAMPLE, *, heading_level: int = 2) -> str
     level = heading_level if type(heading_level) is int and 1 <= heading_level <= 6 else 2
     return (f'<section class="ui-panel" id="curl" data-ui-curl><h{level}>{escape(COMPONENTS["curl"]["title"])}</h{level}><p class="ui-muted">Paste a curl command: it is read in this '
             'page and never run or sent. Credentials show as <code>***</code>; the body is shown as written, so do not paste real secrets. '
-            'Python reads it the same way (<code>pysaiyanweboo.parse_curl</code>).</p>'
+            'Python reads it the same way (MAKIMONO <code>makimono.parse_curl</code>).</p>'
             f'<textarea class="ui-input" data-curl-input rows="4" aria-label="curl command">{escape(sample)}</textarea> '
             '<button class="ui-button" type="button" data-curl-run>Parse</button><pre class="ui-output" data-curl-output aria-live="polite"></pre></section>')
 
@@ -24417,7 +22936,8 @@ def source_extract(spec: Any, source: Any) -> dict[str, Any]:
 
 
 def source_markdown(extract: dict[str, Any]) -> str:
-    """The Markdown of an extract: a ``#`` title, then one pipe table per table (``|`` escaped, line breaks flattened)."""
+    """The Markdown of an extract: a ``#`` title, then one pipe table per table (``|`` escaped, line breaks flattened).
+    🧭 #617: the spec of source.js (shared fixtures) and of MAKIMONO's pokeapi stub, byte for byte; markdown's ``table`` escapes differently."""
     cell = lambda value: str(value).replace("|", "\\|").replace("\r", " ").replace("\n", " ")  # noqa: E731
     tables = ["| " + " | ".join(cell(h) for h in t["headers"]) + " |\n| " + " | ".join("---" for _ in t["headers"]) + " |\n"
               + "".join("| " + " | ".join(cell(c) for c in row) + " |\n" for row in t["rows"]) for t in extract["tables"]]
@@ -25494,7 +24014,7 @@ export function pngBase64Text(bytes,dataUri=true){if(!(bytes.length>=8&&sniffIma
 """}
 for _module, _parts in {"coordinates.js": ("space", "pyStrip", "ascii"), "curl.js": ("space", "pyStrip", "ascii"),
                         "door.js": ("mulberry32",), "playground.js": ("mulberry32",),
-                        "report.js": ("space", "pyStrip", "sha256", "el"), "mcp.js": ("sha256", "mulberry32", "el"),
+                        "report.js": ("space", "pyStrip", "sha256", "el"),
                         "patterns.js": ("sha256", "space", "pyStrip", "el"),
                         "shelf.js": ("space", "pyStrip", "clipboard"),
                         "imagestudio.js": ("space", "pyStrip", "clipboard")}.items():
@@ -26222,7 +24742,6 @@ def _example_cards(base: str = "./") -> str:
             '<article class="ui-card"><h2>Coordinates</h2><p><a href=\"' + base + 'coordinates.html\">Check a point, read a Maps URL, frame an area</a>.</p></article>'
             '<article class="ui-card"><h2>Playground</h2><p><a href=\"' + base + 'playground.html\">A counter with a history, a hold-to-repeat button, and a draggable irony card</a>.</p></article>'
             '<article class="ui-card"><h2>Test report</h2><p><a href=\"' + base + 'test-report.html\">Read a JUnit report or Flutter test events; what is new, recurring or resolved</a>.</p></article>'
-            '<article class="ui-card"><h2>MCP lab</h2><p><a href=\"' + base + 'mcp-lab.html\">An MCP server in the page: both protocol eras, PKCE, header names, Bearer and OAuth metadata</a>.</p></article>'
             '<article class="ui-card"><h2>792 patterns</h2><p><a href=\"' + base + 'patterns.html\">The flutter_navigation_basic catalogue and the processing behind it: filter, sort, page, validate, convert, workflow</a>.</p></article>'
             '<article class="ui-card"><h2>198 screens</h2><p><a href=\"' + base + 'screens.html\">The Hub and every numbered screen of flutter_navigation_basic in eleven languages, and its native examples: counters, drag to reorder or swap, insert, select, a sum in a Web Worker</a>.</p></article>'
             '<article class="ui-card"><h2>Image studio</h2><p><a href=\"' + base + 'image-studio.html\">Layer shapes, text, photos and heatmaps; export SVG, PNG or Base64; keep the history</a>.</p></article></section>' + state_samples_html())
@@ -26287,7 +24806,6 @@ def example_pages() -> dict[str, str]:
         "examples/door.html": component_document("door", EXAMPLES["door"]),
         "examples/playground.html": component_document("playground"),
         "examples/test-report.html": component_document("report"),
-        "examples/mcp-lab.html": component_document("mcp"),
         "examples/patterns.html": component_document("patterns"),
         "examples/screens.html": component_document("screens"),
         "examples/image-studio.html": component_document("imagestudio"),
@@ -27220,7 +25738,8 @@ def _reports_main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> 
                     previous = args.previous
                     if not previous.is_file() or previous.is_symlink():
                         raise ValueError("previous JUnit report is missing or not a regular file")
-                    report["diff"] = junit_diff(text, previous.read_bytes().decode("utf-8"))
+                    from pswlib import junit_history as EoRR   # 🏷 Err-o-RoadRunner compares the identities (fixed-SHA vendor)
+                    report["diff"] = EoRR.junit_diff(junit_failure_records(text)["records"], junit_failure_records(previous.read_bytes().decode("utf-8"))["records"])
             except (OSError, ValueError) as error:
                 _say("⛔", f"invalid JUnit: {error}")
                 return 2
@@ -27231,7 +25750,8 @@ def _reports_main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> 
         try:
             text = args.flutter_events.read_text(encoding="utf-8")
             if args.to:
-                converted = flutter_machine_junit(text)
+                from pswlib import junit_history as EoRR   # 🏷 Err-o-RoadRunner converts Flutter events (fixed-SHA vendor)
+                converted = EoRR.flutter_machine_junit(text)
                 args.to.parent.mkdir(parents=True, exist_ok=True)
                 args.to.write_text(converted["xml"], encoding="utf-8")
         except (OSError, ValueError) as error:
@@ -27330,7 +25850,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--trusted-html", action="store_true", help="interpret stdin as authored HTML, not user text")
     parser.add_argument("--sri", type=Path, metavar="FILE",
                         help="print the sha384 SRI and SHA-256 hex of FILE (for pinning a new asset) and exit")
-    reports = parser.add_argument_group("🧾 test reports (see junit_report, flutter_machine_junit, run_test_suite, expected_child_failure)")
+    reports = parser.add_argument_group("🧾 test reports (see junit_report, run_test_suite, expected_child_failure; Flutter → JUnit is Err-o-RoadRunner's)")
     reports.add_argument("--junit", nargs="+", type=Path, metavar="FILE", help="read JUnit XML reports (fail closed) and print one JSON report per file; exit 1 if a test failed, 2 if a report is invalid")
     reports.add_argument("--previous", type=Path, metavar="FILE", help="with --junit and one file: also say what is new, recurring or resolved against this earlier JUnit report")
     reports.add_argument("--flutter-events", type=Path, metavar="FILE", help="read Flutter machine JSON events: print the outcome counts (exit 1 unless ok); with --to also write the JUnit XML")

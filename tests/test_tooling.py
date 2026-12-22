@@ -968,7 +968,10 @@ def test_vendor_lock_lists_expected_sources():
         ("myon-bioinformatics/gh_identity", "LICENSE", "vendor/gh_identity-LICENSE"),
         ("myon-bioinformatics/MAKIMONO", "makimonolib/pyodide.py", "pswlib/makimono_pyodide.py"),   # 🐍 the Pyodide room (shipped in the wheel)
         ("myon-bioinformatics/MAKIMONO", "LICENSE", "vendor/MAKIMONO-LICENSE"),
+        ("myon-bioinformatics/MAKIMONO", "makimonolib/curl_request.py", "vendor/makimono_curl.py"),   # 📋 the curl parser: test-only oracle for curl.js
+        ("myon-bioinformatics/MAKIMONO", "tests/fixtures/curl_request_cases.json", "tests/fixtures/curl_request_cases.json"),   # 📋 its 47 golden cases
         ("myon-bioinformatics/CaChereCyCle", "cccc.py", "pswlib/cacherecycle.py"),
+        ("myon-bioinformatics/Err-o-RoadRunner", "errlib/junit_history.py", "pswlib/junit_history.py"),   # 🧾 JUnit identity history, ledger, Flutter → JUnit (#617)
         ("myon-bioinformatics/BrowserTestKit", "btklib/rgba.py", "pswlib/rgba.py"),
         ("myon-bioinformatics/BrowserTestKit", "fixtures/page_text/alpine-code-dom.json", "docs/evidence/alpine-code-dom.json"),
         ("myon-bioinformatics/BrowserTestKit", "fixtures/page_text/deno-doc-dom.json", "docs/evidence/deno-doc-dom.json"),
@@ -979,6 +982,7 @@ def test_vendor_lock_lists_expected_sources():
         ("myon-bioinformatics/Ironmate", "ironlib/json_structure.py", "pswlib/json_structure.py"),
         ("myon-bioinformatics/Ironmate", "ironlib/xml_structure.py", "pswlib/xml_structure.py"),  # 🧾 bounded XML parsing is Ironmate's (JUnit reader)
         ("myon-bioinformatics/Ironmate", "ironlib/page_ooxml.py", "pswlib/page_ooxml.py"),  # canonical OOXML writing
+        ("myon-bioinformatics/Ironmate", "ironlib/svg_dsl.py", "pswlib/svg_dsl.py"),  # 🖨️ SVG raster profile is Ironmate's (#451)
     }
     actual = {(e["repository"], e["source"], e["destination"]) for e in _lock_entries()}
     assert actual == expected

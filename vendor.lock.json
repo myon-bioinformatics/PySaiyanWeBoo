@@ -74,6 +74,24 @@
       "sha256": "15f66204c4a6a1ce0c94f0ed4319ff9400f872e85fd32c95f21695c2f231af59"
     },
     {
+      "repository": "myon-bioinformatics/MAKIMONO",
+      "ref": "main",
+      "commit": "edfbe8f0aca2b574153b010e9ef91e9ccb9f1fe9",
+      "source": "makimonolib/curl_request.py",
+      "destination": "vendor/makimono_curl.py",
+      "blob_sha": "d835b53a20b2b93b40a852caf851e1d8320f9ebf",
+      "sha256": "41fae7fe46f7e14043de26e98dc7048befe6dc007a76c14176908db3576fa6c2"
+    },
+    {
+      "repository": "myon-bioinformatics/MAKIMONO",
+      "ref": "main",
+      "commit": "edfbe8f0aca2b574153b010e9ef91e9ccb9f1fe9",
+      "source": "tests/fixtures/curl_request_cases.json",
+      "destination": "tests/fixtures/curl_request_cases.json",
+      "blob_sha": "c1a45cd55fe65199710a24d4b3ac92eed44805d4",
+      "sha256": "5cac1e24b117d3b2ef57cce95dfd21ad92be62141a159e7fadb2d587388530fc"
+    },
+    {
       "repository": "myon-bioinformatics/BrowserTestKit",
       "ref": "main",
       "commit": "66fb18a0c3f2e8d94e3e550699f50306896e14bc",
@@ -146,6 +164,15 @@
       "sha256": "5ca63fcda80e7a8d5ee4401742be6226b304ec4912d35068fd4889fce53651fe"
     },
     {
+      "repository": "myon-bioinformatics/Ironmate",
+      "ref": "main",
+      "commit": "93939531dde0b335391ef2dde497ccb413fe5380",
+      "source": "ironlib/svg_dsl.py",
+      "destination": "pswlib/svg_dsl.py",
+      "blob_sha": "150cf55a5e2407e8992a2f7dfc07a4d569688628",
+      "sha256": "dda53e5779725d40f23a140d7377bd4ab0b8d4aeb3823a36067d1e878a684cc1"
+    },
+    {
       "repository": "myon-bioinformatics/BlueProbe",
       "ref": "main",
       "commit": "d80afaed7b5d90fcf818dfb0541fa23f4d479acc",
@@ -171,6 +198,15 @@
       "destination": "pswlib/cacherecycle.py",
       "blob_sha": "38f4c7e3b480768b22355f7f0abfb76ea6b1ee7c",
       "sha256": "46ebaaf56a33552755dddd6b2bd18828edaa3cfef63489dfdd0e84daebbb4aa3"
+    },
+    {
+      "repository": "myon-bioinformatics/Err-o-RoadRunner",
+      "ref": "main",
+      "commit": "a1058ceacbf65cc8be68e9ffd58e033b39617a56",
+      "source": "errlib/junit_history.py",
+      "destination": "pswlib/junit_history.py",
+      "blob_sha": "98330917088188a48605576a78a891cd399313c4",
+      "sha256": "ae175dc7a99136f5637f9fcdd45420d8f0ac3c6245ad41a5ae9c12759362761f"
     },
     {
       "repository": "myon-bioinformatics/BrowserTestKit",
