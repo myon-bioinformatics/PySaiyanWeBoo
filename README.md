@@ -698,7 +698,7 @@ Python can pass the same data directly to
 `pswlib.mathml.formula({"frac": [{"sub": ["x", 1]}, 2]})` or
 `pswlib.mathml.formula_line("x_1/2")`.
 ∑ `pswlib/mathml.py` is a fixed-SHA vendor copy of Ironmate's `ironlib/mathml.py`, the owner of MathML construction and validation.
-The build-time source definition is owned by [MAKIMONO](https://github.com/myon-bioinformatics/MAKIMONO/blob/dfcffcbd0ec0b132b05c1dffd712e256229a8348/makimonolib/render_sources.json). Markdown's `toon_fence_renderer` owns the single-name record, bounds and dispatch; PSWB supplies selected HTML callbacks and embeds the completed HTML.
+The build-time source definition is owned by [MAKIMONO](https://github.com/myon-bioinformatics/MAKIMONO/blob/c53afa9a9de7388c4cec3d7269ac8b9065bdb2d9/makimonolib/render_sources.json). Markdown's `toon_fence_renderer` owns the single-name record, bounds and dispatch; PSWB supplies selected HTML callbacks and embeds the completed HTML.
 
 Build headings, tables, disclosures and fences with Markdown's `section`,
 `table`, `details` and `code_block`. For explicitly trusted authored layouts,
