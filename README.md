@@ -680,6 +680,7 @@ math:
 This renders the fraction with numerator `x₁` and denominator `2` as native
 MathML. A `toon` fence with no key can hold one formula line instead, such as
 `x_1/2` or `"H"_2"O"`. Bare letters are italic and quoted text is upright.
+`~~...~~` draws a line through a cancelled unit.
 Python can pass the same data directly to
 `pswlib.mathml.formula({"frac": [{"sub": ["x", 1]}, 2]})` or
 `pswlib.mathml.formula_line("x_1/2")`.
