@@ -27748,7 +27748,7 @@ def workbench_slides_html(parts) -> str:
               ><label>加工<select id="effect"></select></label>
             </div>
             <label>配色ID<select id="palette"></select></label
-            ><button id="generate" class="primary">プリセットから生成</button>
+            ><button type="button" id="generate" class="primary">プリセットから生成</button>
             <p class="hint">
               形・サイズ・加工・配色を選んで生成します。
             </p>
@@ -27775,11 +27775,11 @@ def workbench_slides_html(parts) -> str:
                   value="32"
               /></label>
             </div>
-            <button id="resize">最近傍でサイズ変更</button>
+            <button type="button" id="resize">最近傍でサイズ変更</button>
             <p class="hint">
               縮小では細部が失われます。配色IDの一括置換は5役割のグリッドのみ。
             </p>
-            <button id="recolor">選択した配色IDを適用</button>
+            <button type="button" id="recolor">選択した配色IDを適用</button>
             <div class="pair">
               <label>描く色番号<select id="ink"></select></label
               ><label
@@ -27787,8 +27787,8 @@ def workbench_slides_html(parts) -> str:
               /></label>
             </div>
             <div class="pair">
-              <button id="reset-ink-color">色番号をリセット</button
-              ><button id="reset-all-colors">色表をリセット</button>
+              <button type="button" id="reset-ink-color">色番号をリセット</button
+              ><button type="button" id="reset-all-colors">色表をリセット</button>
             </div>
             <div class="pair">
               <label
@@ -27818,7 +27818,7 @@ def workbench_slides_html(parts) -> str:
               <button id="region-nearest" type="button">近い色番号を候補にする</button>
               <button id="region-recolor" type="button">選んだ範囲だけ置換</button>
             </details>
-            <button id="undo-grid">ひとつ戻す</button>
+            <button type="button" id="undo-grid">ひとつ戻す</button>
           </div>
           <div class="preview">
             <canvas
@@ -27830,10 +27830,10 @@ def workbench_slides_html(parts) -> str:
             ></canvas>
             <p id="grid-info"></p>
             <div class="exports">
-              <button id="grid-json">JSON保存</button
-              ><button id="grid-svg">SVG</button
-              ><button id="grid-png">PNG</button
-              ><button id="grid-base64">Base64</button>
+              <button type="button" id="grid-json">JSON保存</button
+              ><button type="button" id="grid-svg">SVG</button
+              ><button type="button" id="grid-png">PNG</button
+              ><button type="button" id="grid-base64">Base64</button>
             </div>
             <label
               >PNG data URI<textarea
@@ -27848,7 +27848,7 @@ def workbench_slides_html(parts) -> str:
           </div>
         </div>
       </section>
-              <button id="place-grid">画像にレイヤーとして追加</button>
+              <button type="button" id="place-grid">画像にレイヤーとして追加</button>
               <p id="pixel-status" role="status"></p>
             </details>"""
     slide = ('<div id="slides-svg" class="slides-svg" data-ui-fill></div>'
