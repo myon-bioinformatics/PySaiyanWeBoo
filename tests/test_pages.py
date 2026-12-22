@@ -35,7 +35,7 @@ from pysaiyanweboo import (
     EMBEDDED_UI_JS, bundled_css, filter_request, module_asset, module_csp_hash, module_script, render_document,
     shared_scripts,
 )
-from support import blueprobe, cli_args, fleet, flutter_case, node26, node_js, node_value, pswb_cli, pytest  # pytest: the real one, or a stand-in under python -S
+from support import blueprobe, cli_args, fleet, flutter_case, makimono_curl, node26, node_js, node_value, pswb_cli, pytest  # pytest: the real one, or a stand-in under python -S
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -1319,51 +1319,21 @@ def curl_fuzz_inputs(count: int = 1500, seed: int = 20261103) -> list[str]:
 
 
 class CurlTests(unittest.TestCase):
-    """The curl import is read by Python and by the page the same way; the golden file is flutter_navigation_basic's own (47 cases)."""
-
-    def test_golden_cases_from_the_flutter_editor(self):
-        self.assertEqual(len(CURL_CASES), 47)
-        for case in CURL_CASES:
-            with self.subTest(case["id"]):
-                self.assertEqual(pysaiyanweboo.parse_curl(case["input"]), case["expected"])
-
-    def test_limits_and_errors_never_echo_the_input(self):
-        secret = "SECRETXYZ-0123456789"
-        fail = lambda text: pysaiyanweboo.parse_curl(text)["errors"]
-        edge = "curl http://x/" + "a" * (pysaiyanweboo.CURL_MAX_BYTES - len("curl http://x/"))
-        self.assertTrue(pysaiyanweboo.parse_curl(edge)["ok"])                                       # exactly 64 KiB is fine,
-        self.assertEqual(fail(edge + "a"), ["httpDraft.curl.error.inputTooLarge"])             # one byte more is not
-        self.assertEqual(fail("curl http://x/" + "\u3042" * pysaiyanweboo.CURL_MAX_BYTES), ["httpDraft.curl.error.inputTooLarge"])   # bytes, not characters
-        many = lambda n: "curl " + " ".join(f"-s" for _ in range(n - 1))
-        self.assertTrue(pysaiyanweboo.parse_curl(many(pysaiyanweboo.CURL_MAX_TOKENS) + " http://x")["errors"] == ["httpDraft.curl.error.tooManyTokens"])
-        self.assertEqual(fail("curl http://x/\x00"), ["httpDraft.curl.error.nul"])
-        self.assertEqual(fail("curl http://x/\ud800"), ["httpDraft.curl.error.encoding"])
-        self.assertEqual(fail(5), ["httpDraft.curl.error.inputType"])
-        for text in (f"curl http://x/ | sh {secret}", f"curl -H 'Authorization: Bearer {secret}' $(x)", f"curl -d '{secret}", f"wget {secret}",
-                     f"curl -X {secret} http://x", f"curl --{secret} http://x", f"curl http://x/ extra-{secret}", f"curl -d @{secret} http://x"):
-            with self.subTest(text[:30]):
-                self.assertNotIn(secret, json.dumps(pysaiyanweboo.parse_curl(text)))
-
-    def test_masking_hides_marked_credentials_and_nothing_else(self):
-        result = pysaiyanweboo.parse_curl("curl -u me:pw -H 'X-Api-Key: k1' -H 'Cookie: s=2' -H 'Accept: json' -H 'Note: ***' -d 'token=t&a=1' http://x/")
-        shown = pysaiyanweboo.mask_curl(result)
-        self.assertEqual({h["name"]: h["value"] for h in shown["draft"]["headers"]},
-                         {"Authorization": "***", "X-Api-Key": "***", "Cookie": "***", "Accept": "json", "Note": "***"})
-        self.assertEqual({f["name"]: (f["value"], f["sensitive"]) for f in shown["draft"]["formFields"]}, {"token": ("t", False), "a": ("1", False)})
-        self.assertEqual(result["draft"]["headers"][0]["value"][:6], "Basic ")                      # the original is untouched
-        self.assertNotIn("bWU6cHc=", json.dumps(shown))
-        self.assertEqual(pysaiyanweboo.mask_curl(pysaiyanweboo.parse_curl("nope"))["draft"], None)
-        for name, sensitive in {"Authorization": True, "x-API-KEY": True, "client_secret": True, "My-Key": True, "X_Token": True,
-                                "Accept": False, "Keyboard": False, "Content-Type": False, "\uff21uthorization": True}.items():
-            self.assertEqual(pysaiyanweboo._curl_sensitive(name), sensitive, name)
+    """📋 The corpus the page's curl.js is checked on in Chromium; the parser itself is MAKIMONO's (makimono.parse_curl, vendor/makimono_curl.py), tested there on the 47 golden cases."""
 
     def test_the_fuzz_corpus_is_varied_and_reproducible(self):
         inputs = curl_fuzz_inputs()
         self.assertEqual(inputs, curl_fuzz_inputs())
-        results = [pysaiyanweboo.parse_curl(text) for text in inputs]
+        results = [makimono_curl.parse_curl(text) for text in inputs]
         self.assertGreater(sum(r["ok"] for r in results), 400)                                   # plenty of successful parses ...
         self.assertGreater(len({e for r in results for e in r["errors"]}), 8)                    # ... and many different failures
         self.assertGreater(len({r["draft"]["bodyMode"] for r in results if r["ok"]}), 3)
+
+    def test_the_golden_file_is_makimonos_and_the_page_names_it(self):
+        self.assertEqual(len(CURL_CASES), 47)
+        self.assertEqual([makimono_curl.parse_curl(case["input"]) for case in CURL_CASES], [case["expected"] for case in CURL_CASES])
+        self.assertFalse(hasattr(pysaiyanweboo, "parse_curl"), "one parser: MAKIMONO's")
+        self.assertIn("makimono.parse_curl", pysaiyanweboo.curl_panel_html())
 
 
 class RepairRegressionTests(unittest.TestCase):
@@ -1393,7 +1363,7 @@ class BtkAdapterTests(unittest.TestCase):
     def test_adapters_meet_the_contract_and_name_real_pages(self):
         w = pysaiyanweboo
         pages = w.example_pages()
-        self.assertEqual(sorted(w.BTK_ADAPTERS), ["pswb-clipboard-shelf", "pswb-coordinates", "pswb-current-item", "pswb-door", "pswb-image-stamp", "pswb-image-studio", "pswb-irony", "pswb-mcp-lab", "pswb-mcp-send", "pswb-native-patterns", "pswb-pattern-run", "pswb-patterns", "pswb-playground", "pswb-screens", "pswb-showcase", "pswb-test-report"])
+        self.assertEqual(sorted(w.BTK_ADAPTERS), ["pswb-clipboard-shelf", "pswb-coordinates", "pswb-current-item", "pswb-door", "pswb-image-stamp", "pswb-image-studio", "pswb-irony", "pswb-native-patterns", "pswb-pattern-run", "pswb-patterns", "pswb-playground", "pswb-screens", "pswb-showcase", "pswb-test-report"])
         for adapter_id in w.BTK_ADAPTERS:
             config = w.btk_adapter(adapter_id)
             with self.subTest(adapter_id):
@@ -2411,432 +2381,6 @@ class ReportTests(unittest.TestCase):
             self.assertEqual(expected.returncode, 0, expected.stderr)
             self.assertEqual(json.loads((tmp / "evidence" / "receipt.json").read_text())["matched_expectation"], True)
             self.assertEqual(pswb_cli("--expect-exit", "0", "--output-dir", tmp / "e2", "--", sys.executable, "-c", "pass", timeout=60).returncode, 2)
-
-
-class McpTests(unittest.TestCase):
-    """The MCP foundation: test/shared/mcp/mcp_foundation_test.dart and mcp_integration_test.dart of flutter_navigation_basic are the golden values (ported case by case);
-    RFC 7636 Appendix B is the PKCE oracle."""
-
-    LEGACY, CURRENT = "2025-03-26", "2026-07-28"
-    META = "io.modelcontextprotocol/protocolVersion"
-
-    def routes(self, **kwargs):
-        return pysaiyanweboo.McpRoutes(pysaiyanweboo.McpFoundation(), **kwargs)
-
-    def post(self, routes, body, headers=None, method="POST", path="/mcp"):
-        return routes.handle(method, path, headers or {}, json.dumps(body) if not isinstance(body, str) and body is not None else body)
-
-    def modern_meta(self, version=None):
-        return {self.META: version or self.CURRENT, "io.modelcontextprotocol/clientInfo": {"name": "test", "version": "0"}, "io.modelcontextprotocol/clientCapabilities": {}}
-
-    def modern_headers(self, method, name=None, version=None):
-        out = {"mcp-protocol-version": version or self.CURRENT, "mcp-method": method}
-        if name is not None:
-            out["mcp-name"] = name
-        return out
-
-    # --- JSON-RPC
-    def test_a_request_is_parsed_or_refused(self):
-        ok = pysaiyanweboo.rpc_request_parse({"jsonrpc": "2.0", "id": 1, "method": "ping"})
-        self.assertEqual((ok["method"], pysaiyanweboo.rpc_is_notification(ok)), ("ping", False))
-        self.assertTrue(pysaiyanweboo.rpc_is_notification(pysaiyanweboo.rpc_request_parse('{"jsonrpc":"2.0","method":"x"}')))
-        self.assertTrue(pysaiyanweboo.rpc_is_notification(pysaiyanweboo.rpc_request_parse('{"jsonrpc":"2.0","id":null,"method":"x"}')))
-        for bad in ({"jsonrpc": "1.0", "method": "ping"}, {"jsonrpc": "2.0"}, {"jsonrpc": "2.0", "method": ""}, {"jsonrpc": "2.0", "method": 5}, "[1]", "{broken", "NaN", '{"jsonrpc":"2.0","method":"a","x":NaN}', None, 42, []):
-            self.assertIsNone(pysaiyanweboo.rpc_request_parse(bad), bad)
-        self.assertEqual(pysaiyanweboo.rpc_request("ping"), {"jsonrpc": "2.0", "method": "ping"})
-        self.assertEqual(list(pysaiyanweboo.rpc_request("a", id=1, params={})), ["jsonrpc", "id", "method", "params"])
-
-    def test_a_response_must_have_exactly_one_of_result_and_error(self):
-        parse = pysaiyanweboo.rpc_response_parse
-        for bad in ({"jsonrpc": "1.0", "id": 1, "result": {"ok": True}}, {"jsonrpc": "2.0", "id": 1, "result": {}, "error": {"code": -1, "message": "x"}}, {"jsonrpc": "2.0", "id": 1},
-                    {"jsonrpc": "2.0", "id": 1, "error": {"code": "-32603", "message": "x"}}, {"jsonrpc": "2.0", "id": 1, "error": {"code": -32603, "message": 42}},
-                    {"jsonrpc": "2.0", "id": 1, "error": {"message": "x"}}, {"jsonrpc": "2.0", "id": 1, "error": {"code": -32603}}, {"jsonrpc": "2.0", "id": 1, "error": "text"},
-                    {"jsonrpc": "2.0", "id": 1, "error": {"code": True, "message": "x"}}, [], None):
-            with self.assertRaises(ValueError, msg=bad):
-                parse(bad)
-        with self.assertRaises(ValueError):
-            parse({"jsonrpc": "2.0", "id": 2, "result": {"ok": True}}, 1)
-        self.assertEqual(parse({"jsonrpc": "2.0", "id": 1, "result": {"ok": True}}, 1)["result"], {"ok": True})
-        self.assertEqual(parse({"jsonrpc": "2.0", "id": 2, "result": 1})["id"], 2, "no expected id: nothing to compare")
-        valid = parse({"jsonrpc": "2.0", "id": 1, "error": {"code": -32603, "message": "boom", "data": {"k": 1}}})
-        self.assertEqual((valid["error"]["code"], valid["error"]["message"], valid["error"]["data"]), (-32603, "boom", {"k": 1}))
-
-    # --- PKCE and OAuth metadata
-    def test_pkce_matches_rfc_7636_appendix_b(self):
-        self.assertEqual(pysaiyanweboo.pkce_challenge_s256("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
-        pair = pysaiyanweboo.pkce_pair(pysaiyanweboo.mulberry32(42).__next__, 64)
-        self.assertEqual((len(pair["codeVerifier"]), pair["codeChallengeMethod"], pair["codeChallenge"]), (64, "S256", pysaiyanweboo.pkce_challenge_s256(pair["codeVerifier"])))
-        self.assertTrue(re.fullmatch(r"[A-Za-z0-9._~-]{64}", pair["codeVerifier"]))
-        self.assertEqual(len(pysaiyanweboo.pkce_pair(None, 43)["codeVerifier"]), 43)
-        self.assertEqual(len(pysaiyanweboo.pkce_pair(None, 128)["codeVerifier"]), 128)
-        for length in (42, 129, 0):
-            with self.assertRaises(ValueError):
-                pysaiyanweboo.pkce_pair(None, length)
-
-    AS_DOC = {"issuer": "https://auth.example.test/", "authorization_endpoint": "https://auth.example.test/authorize", "token_endpoint": "https://auth.example.test/token", "response_types_supported": ["code"]}
-
-    def test_oauth_metadata_never_invents_what_a_server_left_out(self):
-        full = pysaiyanweboo.oauth_server_metadata({**self.AS_DOC, "code_challenge_methods_supported": ["S256"], "scopes_supported": ["mcp"]})
-        self.assertTrue(full["supportsPkceS256"])
-        omitted = pysaiyanweboo.oauth_server_metadata(self.AS_DOC)
-        self.assertEqual((omitted["code_challenge_methods_supported"], omitted["supportsPkceS256"], omitted["token_endpoint_auth_methods_supported"], omitted["grant_types_supported"]),
-                         ([], False, ["client_secret_basic"], ["authorization_code", "implicit"]))
-        empty = pysaiyanweboo.oauth_server_metadata({**self.AS_DOC, "code_challenge_methods_supported": [], "token_endpoint_auth_methods_supported": ["none"]})
-        self.assertEqual((empty["supportsPkceS256"], empty["token_endpoint_auth_methods_supported"]), (False, ["none"]))
-        self.assertTrue(pysaiyanweboo.oauth_server_metadata({**self.AS_DOC, "code_challenge_methods_supported": ["s256"]})["supportsPkceS256"])
-        prm = pysaiyanweboo.oauth_resource_metadata({"resource": "https://mcp.example.test/", "authorization_servers": ["https://auth.example.test/"], "scopes_supported": ["mcp"]})
-        self.assertEqual((len(prm["authorization_servers"]), prm["bearer_methods_supported"]), (1, ["header"]))
-
-    def test_oauth_metadata_rejects_the_wrong_types(self):
-        without = {k: v for k, v in self.AS_DOC.items() if k != "response_types_supported"}
-        for bad in (without, {**self.AS_DOC, "response_types_supported": []}, {**self.AS_DOC, "response_types_supported": "code"}, {**self.AS_DOC, "response_types_supported": ["code", 1]},
-                    {**self.AS_DOC, "registration_endpoint": 123}, {**self.AS_DOC, "registration_endpoint": ""}, {**self.AS_DOC, "issuer": ""}, {**self.AS_DOC, "token_endpoint": None},
-                    {**self.AS_DOC, "scopes_supported": None}, {**self.AS_DOC, "code_challenge_methods_supported": "S256"}, [], "x"):
-            with self.assertRaises(ValueError, msg=bad):
-                pysaiyanweboo.oauth_server_metadata(bad)
-        resource = {"resource": "https://mcp.example.test/", "authorization_servers": ["https://auth.example.test/"]}
-        for bad in ({**resource, "authorization_servers": ["https://auth.example.test/", 1]}, {**resource, "authorization_servers": [""]}, {**resource, "authorization_servers": []},
-                    {**resource, "resource_name": 9}, {**resource, "resource": ""}, {**resource, "bearer_methods_supported": "header"}, {"authorization_servers": ["a"]}, []):
-            with self.assertRaises(ValueError, msg=bad):
-                pysaiyanweboo.oauth_resource_metadata(bad)
-        self.assertEqual(pysaiyanweboo.oauth_resource_metadata({**resource, "scopes_supported": None, "bearer_methods_supported": None})["bearer_methods_supported"], ["header"])
-        self.assertEqual(str(self.fail_message(pysaiyanweboo.oauth_server_metadata, {**without, "issuer": ""})), "missing OAuth metadata field: response_types_supported", "Dart checks the arrays before the issuer")
-
-    @staticmethod
-    def fail_message(fn, *args):
-        try:
-            fn(*args)
-        except ValueError as error:
-            return error
-        raise AssertionError("no error")
-
-    # --- Bearer audience
-    def jwt(self, aud, exp):
-        return pysaiyanweboo.demo_bearer_token(aud, exp).rsplit(".", 1)[0] + ".sig"
-
-    def test_bearer_audience_missing_expired_wrong_and_ok(self):
-        now = 1789387200       # 2026-09-14 12:00 UTC, the Dart tests' clock
-        inspect = lambda header, aud="https://mcp.example.test": pysaiyanweboo.bearer_inspect(header, aud, now)["status"]
-        self.assertEqual(inspect(None), "missing")
-        self.assertEqual(inspect(""), "missing")
-        self.assertEqual(inspect("Bearer " + self.jwt("https://mcp.example.test", 1)), "expired")
-        self.assertEqual(inspect("Bearer " + self.jwt("https://other.test", 9999999999)), "wrong_audience")
-        self.assertEqual(inspect("Bearer " + self.jwt("https://mcp.example.test", 9999999999)), "ok")
-        self.assertEqual(inspect("Bearer " + self.jwt(["https://a.test", "https://mcp.example.test"], 9999999999)), "ok")
-        self.assertEqual(inspect("Bearer " + self.jwt(["https://a.test", "https://b.test"], 9999999999)), "wrong_audience")
-        self.assertEqual(inspect("Bearer " + self.jwt(["https://a.test", 42], 9999999999)), "malformed")
-        self.assertEqual(inspect("Bearer " + self.jwt([], 9999999999)), "malformed")
-        self.assertEqual(inspect("Bearer " + self.jwt([""], 9999999999)), "malformed")
-        self.assertEqual(inspect("Bearer " + self.jwt(7, 9999999999)), "malformed")
-        self.assertEqual(inspect("Bearer " + self.jwt("https://other.test", 1)), "expired", "expiry is reported before the audience")
-        self.assertEqual(inspect("Bearer " + self.jwt("https://mcp.example.test", now)), "expired", "an expiry that is not after now is expired")
-        self.assertEqual(inspect("Bearer " + self.jwt("https://mcp.example.test", now + 1)), "ok")
-        self.assertEqual(pysaiyanweboo.bearer_inspect("Bearer " + self.jwt("a", 9999999999), "a", now), {"status": "ok", "audience": "a", "expires_at": 9999999999})
-        for bad in ("not-a-jwt", "Bearer not-a-jwt", "Bearer", "Basic abc.def.ghi", "Bearer a b", " Bearer x.y.z", "Bearer x.%%%.z", "Bearer x.W10.z", "Bearer x.bm90LWpzb24.z"):
-            self.assertEqual(inspect(bad), "malformed", bad)
-        self.assertEqual(inspect("Bearer x.e30=.z"), "wrong_audience", "a payload with no aud has no audience to match")
-        self.assertEqual(inspect("bearer " + self.jwt("https://mcp.example.test", 9999999999)), "ok", "the scheme is case-insensitive")
-        self.assertEqual(inspect("Bearer\t" + self.jwt("https://mcp.example.test", 9999999999)), "ok")
-        no_exp = pysaiyanweboo.demo_bearer_token("a", 1).split(".")
-        no_exp[1] = pysaiyanweboo._b64url_nopad(b'{"aud":"a"}')
-        self.assertEqual(pysaiyanweboo.bearer_inspect("Bearer " + ".".join(no_exp), "a", now)["status"], "ok", "no exp: no expiry")
-
-    # --- Foundation handler
-    def test_the_modern_flow_discover_list_call(self):
-        handler = pysaiyanweboo.McpFoundation()
-        meta = {"_meta": self.modern_meta()}
-        discover = handler.handle_rpc(pysaiyanweboo.rpc_request("server/discover", id=1, params=meta))
-        self.assertEqual((discover["result"]["resultType"], discover["result"]["protocolVersions"]), ("complete", [self.CURRENT]))
-        listed = handler.handle_rpc(pysaiyanweboo.rpc_request("tools/list", id=2, params=meta))
-        self.assertTrue(listed["result"]["tools"])
-        self.assertEqual((listed["result"]["ttlMs"], listed["result"]["cacheScope"]), (60000, "private"))
-        called = handler.handle_rpc(pysaiyanweboo.rpc_request("tools/call", id=3, params={"name": "echo", "arguments": {"text": "hi"}, **meta}))
-        self.assertEqual(called["result"]["content"][0]["text"], "hi")
-        self.assertEqual(called["result"]["isError"], False)
-        self.assertEqual(handler.handle_rpc(pysaiyanweboo.rpc_request("initialize", id=4, params=meta))["error"]["code"], pysaiyanweboo.RPC_METHOD_NOT_FOUND)
-
-    def test_requests_need_the_current_meta(self):
-        handler = pysaiyanweboo.McpFoundation()
-        bare = handler.handle_rpc(pysaiyanweboo.rpc_request("tools/list", id=1))
-        self.assertEqual((bare["error"]["code"], bare["error"]["data"]), (pysaiyanweboo.RPC_UNSUPPORTED_VERSION, {"supported": [self.CURRENT], "requested": None}))
-        old = handler.handle_rpc(pysaiyanweboo.rpc_request("tools/list", id=1, params={"_meta": self.modern_meta(self.LEGACY)}))
-        self.assertEqual((old["error"]["code"], old["error"]["data"]["requested"]), (pysaiyanweboo.RPC_UNSUPPORTED_VERSION, self.LEGACY))
-        meta = {"_meta": self.modern_meta()}
-        for request in (pysaiyanweboo.rpc_request("resources/list", id=2, params=meta), pysaiyanweboo.rpc_request("prompts/get", id=3, params={"name": "greet", **meta}),
-                        pysaiyanweboo.rpc_request("ping", id=4, params=meta), pysaiyanweboo.rpc_request("resources/read", id=5, params={"uri": "demo://readme", **meta})):
-            self.assertNotIn("error", handler.handle_rpc(request), request)
-        self.assertEqual(handler.handle_rpc(pysaiyanweboo.rpc_request("ping", id=4, params=meta))["result"], {"resultType": "complete"})
-        self.assertEqual(handler.handle_rpc(pysaiyanweboo.rpc_request("notifications/initialized", params=meta))["result"], None)
-        for bad in (pysaiyanweboo.rpc_request("tools/call", id=6, params={"name": "nope", **meta}), pysaiyanweboo.rpc_request("tools/call", id=6, params={"name": "echo", "arguments": {"text": 5}, **meta}),
-                    pysaiyanweboo.rpc_request("tools/call", id=6, params={"name": "echo", **meta}), pysaiyanweboo.rpc_request("resources/read", id=6, params={"uri": "x", **meta}),
-                    pysaiyanweboo.rpc_request("prompts/get", id=6, params={"name": "x", **meta})):
-            self.assertEqual(handler.handle_rpc(bad)["error"]["code"], pysaiyanweboo.RPC_INVALID_PARAMS, bad)
-
-    def test_default_session_ids_are_high_entropy_and_do_not_repeat(self):
-        ids = [pysaiyanweboo.mcp_session_id() for _ in range(20)]
-        self.assertEqual(len(set(ids)), 20)
-        for item in ids:
-            self.assertTrue(re.fullmatch(r"[A-Za-z0-9_-]{24}", item), item)
-        seeded = pysaiyanweboo.mulberry32(5)
-        self.assertEqual(pysaiyanweboo.mcp_session_id(seeded.__next__), pysaiyanweboo.mcp_session_id(pysaiyanweboo.mulberry32(5).__next__))
-        self.assertEqual(len(pysaiyanweboo.mcp_session_id(seeded.__next__, 5)), 7)
-
-    # --- HTTP routes: Origin, auth, discovery
-
-    def test_origin_allowed_rejected_and_absent(self):
-        routes = self.routes()
-        discover = {"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": self.modern_meta()}}
-        headers = self.modern_headers("server/discover")
-        self.assertEqual(self.post(routes, discover, {**headers, "origin": "http://127.0.0.1:8787"})["status"], 200)
-        self.assertEqual(self.post(routes, discover, {**headers, "origin": "http://localhost:8787"})["status"], 200)
-        rejected = self.post(routes, {**discover, "id": 3}, {**headers, "origin": "https://evil.example"})
-        self.assertEqual((rejected["status"], rejected["body"]), (403, {"error": "origin_forbidden", "origin": "https://evil.example"}))
-        note = {"jsonrpc": "2.0", "method": "notifications/initialized", "params": {"_meta": self.modern_meta()}}
-        self.assertEqual(self.post(routes, note, self.modern_headers("notifications/initialized"))["status"], 202)
-        self.assertEqual(self.post(routes, note, {**self.modern_headers("notifications/initialized"), "ORIGIN": "https://evil.example"})["status"], 403, "header names ignore case")
-
-    def test_bearer_invalid_expired_or_for_another_audience_is_401_or_403(self):
-        routes = self.routes(expected_audience="http://127.0.0.1:8787/mcp", clock=lambda: 1789387200)
-        note = {"jsonrpc": "2.0", "method": "notifications/initialized", "params": {"_meta": self.modern_meta()}}
-        headers = self.modern_headers("notifications/initialized")
-        token = lambda aud, exp: "Bearer " + pysaiyanweboo.demo_bearer_token(aud, exp)
-        expired = self.post(routes, note, {**headers, "authorization": token("http://127.0.0.1:8787/mcp", 1577836800)})
-        self.assertEqual((expired["status"], expired["body"]["error"], expired["body"]["reason"]), (401, "unauthorized", {"reason": "expired"}))
-        wrong = self.post(routes, note, {**headers, "authorization": token("http://evil.example/mcp", 4070908800)})
-        self.assertEqual((wrong["status"], wrong["body"]["error"], wrong["body"]["reason"]), (403, "forbidden", {"reason": "wrong_audience"}))
-        self.assertEqual(self.post(routes, note, {**headers, "authorization": "Bearer garbage"})["status"], 401)
-        ok = self.post(routes, note, {**headers, "authorization": token("http://127.0.0.1:8787/mcp", 4070908800)})
-        self.assertEqual(ok["status"], 202)
-        self.assertEqual(self.post(routes, note, headers)["status"], 202, "no Authorization header: no gate")
-
-    def test_discovery_follows_the_listen_port(self):
-        routes = pysaiyanweboo.McpRoutes.for_port(9999)
-        self.assertEqual((routes.issuer, routes.resource, routes.expected_audience), ("http://127.0.0.1:9999", "http://127.0.0.1:9999/mcp", "http://127.0.0.1:9999/mcp"))
-        self.assertTrue(pysaiyanweboo.mcp_origin_allows(routes.allowed_origins, "http://127.0.0.1:9999"))
-        self.assertFalse(pysaiyanweboo.mcp_origin_allows(routes.allowed_origins, "http://127.0.0.1:8787"))
-        self.assertTrue(pysaiyanweboo.mcp_origin_allows(routes.allowed_origins, None) and pysaiyanweboo.mcp_origin_allows(routes.allowed_origins, ""))
-        server = routes.handle("GET", "/.well-known/oauth-authorization-server", {}, None)
-        self.assertEqual((server["status"], server["body"]["issuer"], server["body"]["authorization_endpoint"], server["body"]["token_endpoint"]),
-                         (200, "http://127.0.0.1:9999", "http://127.0.0.1:9999/oauth/authorize", "http://127.0.0.1:9999/oauth/token"))
-        self.assertEqual(server["body"]["code_challenge_methods_supported"], ["S256"])
-        self.assertNotIn("supportsPkceS256", server["body"])
-        for path in ("/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-protected-resource/"):
-            resource = routes.handle("GET", path, {}, None)
-            self.assertEqual((resource["body"]["resource"], resource["body"]["authorization_servers"]), ("http://127.0.0.1:9999/mcp", ["http://127.0.0.1:9999"]), path)
-        matrix = routes.handle("GET", "/mcp/support-matrix", {}, None)["body"]
-        self.assertEqual((matrix["specificationVersion"], matrix["currentOfficialVersion"], matrix["flutterWebInAppOAuthGuaranteed"],
-                          matrix["currentOfficialEra"], matrix["implementsCurrentOfficial"]), (self.CURRENT, self.CURRENT, False, True, True))
-        self.assertIsNone(routes.handle("GET", "/nope", {}, None))
-        not_post = routes.handle("GET", "/mcp", {}, None)
-        self.assertEqual((not_post["status"], not_post["body"], not_post["headers"]), (405, {"error": "method_not_allowed"}, {"allow": "POST"}))
-        self.assertEqual(routes.handle("get", "/mcp/", {}, None)["status"], 405)
-
-    def test_a_body_that_is_not_json_rpc_is_a_parse_error(self):
-        routes = self.routes()
-        for body in ("{broken", "[]", '{"jsonrpc":"1.0","method":"x"}', None, ""):
-            out = routes.handle("POST", "/mcp", {}, body)
-            self.assertEqual((out["status"], out["body"]["error"]["code"], out["body"]["id"]), (400, pysaiyanweboo.RPC_PARSE_ERROR, None), body)
-
-    # --- the current-official era
-    def test_server_discover_and_modern_calls_need_no_session(self):
-        routes = self.routes()
-        discover = self.post(routes, {"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": self.modern_meta()}}, self.modern_headers("server/discover"))
-        self.assertEqual((discover["status"], discover["body"]["result"]["resultType"], discover["headers"]["mcp-protocol-version"]), (200, "complete", self.CURRENT))
-        self.assertEqual(discover["body"]["result"]["protocolVersions"], [self.CURRENT])
-        self.assertNotIn("mcp-session-id", discover["headers"])
-        listed = self.post(routes, {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {"_meta": self.modern_meta()}}, self.modern_headers("tools/list"))
-        result = listed["body"]["result"]
-        self.assertEqual((listed["status"], result["resultType"], result["ttlMs"], result["cacheScope"]), (200, "complete", 60000, "private"))
-        called = self.post(routes, {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "echo", "arguments": {"text": "via-http"}, "_meta": self.modern_meta()}},
-                           self.modern_headers("tools/call", "echo"))
-        self.assertEqual((called["status"], called["body"]["result"]["resultType"], called["body"]["result"]["content"][0]["text"]), (200, "complete", "via-http"))
-        self.assertNotIn("ttlMs", called["body"]["result"])
-
-    def test_modern_resources_and_prompts_have_the_modern_shape(self):
-        routes = self.routes()
-        def modern(method, rid, params=None, name=None):
-            return self.post(routes, {"jsonrpc": "2.0", "id": rid, "method": method, "params": {**(params or {}), "_meta": self.modern_meta()}}, self.modern_headers(method, name))["body"]["result"]
-        for method in ("resources/list", "prompts/list"):
-            result = modern(method, 71)
-            self.assertEqual((result["resultType"], result["ttlMs"], result["cacheScope"]), ("complete", 60000, "private"), method)
-        self.assertEqual(modern("resources/list", 71)["resources"][0]["uri"], "demo://readme")
-        self.assertEqual(modern("resources/read", 72, {"uri": "demo://readme"}, "demo://readme")["resultType"], "complete")
-        self.assertEqual(modern("prompts/get", 74, {"name": "greet"}, "greet")["resultType"], "complete")
-        ping = self.post(routes, {"jsonrpc": "2.0", "id": 9, "method": "ping", "params": {"_meta": self.modern_meta()}}, self.modern_headers("ping"))
-        self.assertEqual((ping["status"], ping["body"]["result"]), (200, {"resultType": "complete"}))
-        shaped = pysaiyanweboo.McpFoundation()._modern({"id": 1, "method": "x", "params": {"_meta": {self.META: self.CURRENT}}}, lambda: pysaiyanweboo.rpc_result(1, 5))
-        self.assertEqual(shaped["result"], {"resultType": "complete", "value": 5})
-
-    def test_an_unknown_method_is_404(self):
-        routes = self.routes()
-        modern = self.post(routes, {"jsonrpc": "2.0", "id": 75, "method": "totally/unknown", "params": {"_meta": self.modern_meta()}}, self.modern_headers("totally/unknown"))
-        self.assertEqual((modern["status"], modern["body"]["error"]["code"], modern["headers"]["mcp-protocol-version"]), (404, pysaiyanweboo.RPC_METHOD_NOT_FOUND, self.CURRENT))
-        init = self.post(routes, {"jsonrpc": "2.0", "id": 84, "method": "initialize", "params": {"_meta": self.modern_meta()}}, self.modern_headers("initialize"))
-        self.assertEqual((init["status"], init["body"]["error"]["code"]), (404, pysaiyanweboo.RPC_METHOD_NOT_FOUND), "initialize went away with the legacy era")
-
-    def modern_failure(self, headers, body, expect_status=400):
-        out = self.post(self.routes(), body, headers)
-        self.assertEqual(out["status"], expect_status, body)
-        self.assertEqual(out["headers"], {"mcp-protocol-version": self.CURRENT})
-        return out["body"]["error"]
-
-    def test_modern_envelope_failures_are_400_with_the_right_code_and_message(self):
-        discover = lambda meta, rid=70: {"jsonrpc": "2.0", "id": rid, "method": "server/discover", "params": {"_meta": meta}}
-        headers = self.modern_headers("server/discover")
-        meta = self.modern_meta()
-        self.assertIn("clientInfo", self.modern_failure(headers, discover({self.META: self.CURRENT}))["message"])
-        self.assertIn("clientInfo", self.modern_failure(headers, discover({**meta, "io.modelcontextprotocol/clientInfo": "nope"}))["message"])
-        self.assertIn("clientInfo.name", self.modern_failure(headers, discover({**meta, "io.modelcontextprotocol/clientInfo": {"name": "", "version": "0"}}))["message"])
-        self.assertIn("clientInfo.version", self.modern_failure(headers, discover({**meta, "io.modelcontextprotocol/clientInfo": {"name": "x"}}))["message"])
-        self.assertIn("clientCapabilities", self.modern_failure(headers, discover({**meta, "io.modelcontextprotocol/clientCapabilities": "nope"}))["message"])
-        self.assertIn("clientCapabilities", self.modern_failure(headers, discover({self.META: self.CURRENT, "io.modelcontextprotocol/clientInfo": {"name": "test", "version": "0"}}))["message"])
-        missing_method = self.modern_failure({"mcp-protocol-version": self.CURRENT}, discover(meta, 4))
-        self.assertEqual((missing_method["code"], missing_method["message"]), (pysaiyanweboo.RPC_HEADER_MISMATCH, "Mcp-Method header is required"))
-        unsupported = self.modern_failure(self.modern_headers("server/discover", version="2099-01-01"), discover(self.modern_meta("2099-01-01"), 5))
-        self.assertEqual((unsupported["code"], unsupported["data"]), (pysaiyanweboo.RPC_UNSUPPORTED_VERSION, {"supported": [self.CURRENT], "requested": "2099-01-01"}))
-        mismatch = self.modern_failure(headers, discover(self.modern_meta(self.LEGACY), 81))
-        self.assertEqual((mismatch["code"], mismatch["message"], mismatch["data"]), (pysaiyanweboo.RPC_HEADER_MISMATCH, "MCP-Protocol-Version does not match body _meta", {"header": self.CURRENT, "meta": self.LEGACY}))
-        method_mismatch = self.modern_failure(self.modern_headers("tools/list"), discover(meta, 80))
-        self.assertEqual((method_mismatch["code"], method_mismatch["data"]), (pysaiyanweboo.RPC_HEADER_MISMATCH, {"header": "tools/list", "method": "server/discover"}))
-        self.assertIn("Mcp-Method", method_mismatch["message"])
-        call = lambda: {"jsonrpc": "2.0", "id": 82, "method": "tools/call", "params": {"name": "echo", "arguments": {"text": "x"}, "_meta": meta}}
-        self.assertIn("Mcp-Name", self.modern_failure(self.modern_headers("tools/call"), call())["message"])
-        wrong_name = self.modern_failure(self.modern_headers("tools/call", "other"), call())
-        self.assertEqual((wrong_name["message"], wrong_name["data"]), ("Mcp-Name does not match body params", {"header": "other", "decoded": "other", "expected": "echo"}))
-        malformed = self.modern_failure(self.modern_headers("tools/call", "=?base64?!!!?="), call())
-        self.assertIn("malformed", malformed["message"])
-
-    def test_header_only_and_meta_only_modern_markers(self):
-        header_only = self.modern_failure({"mcp-protocol-version": self.CURRENT, "mcp-method": "totally/unknown"}, {"jsonrpc": "2.0", "id": 10, "method": "totally/unknown"})
-        self.assertEqual(header_only["code"], pysaiyanweboo.RPC_HEADER_MISMATCH)
-        meta_only = self.modern_failure({"mcp-method": "totally/unknown"}, {"jsonrpc": "2.0", "id": 15, "method": "totally/unknown", "params": {"_meta": self.modern_meta()}})
-        self.assertIn("MCP-Protocol-Version", meta_only["message"])
-        legacy_versions = self.modern_failure({"mcp-protocol-version": self.LEGACY, "mcp-method": "x"}, {"jsonrpc": "2.0", "id": 16, "method": "x", "params": {"_meta": self.modern_meta(self.LEGACY)}})
-        self.assertEqual(legacy_versions["code"], pysaiyanweboo.RPC_UNSUPPORTED_VERSION)
-        no_meta = self.modern_failure({"mcp-protocol-version": self.CURRENT}, {"jsonrpc": "2.0", "id": 17, "method": "x", "params": []})
-        self.assertEqual(no_meta["message"], "params._meta is required")
-        no_version = self.modern_failure({"mcp-protocol-version": self.CURRENT}, {"jsonrpc": "2.0", "id": 18, "method": "x", "params": {"_meta": {}}})
-        self.assertEqual(no_version["message"], "params._meta protocolVersion is required")
-
-    def test_header_names_travel_as_a_base64_sentinel_when_they_must(self):
-        unicode_name, spaced, sentinel = "エコー", " leading ", "=?base64?YQ==?="
-        for value in (unicode_name, spaced, sentinel, "trailing ", "tab\t", "x" + chr(127), "=?foo?="):
-            self.assertTrue(pysaiyanweboo.mcp_header_needs_encoding(value), repr(value))
-        for value in ("echo", "demo://readme", "a b", "", "=?", "?=", "=?x"):
-            self.assertFalse(pysaiyanweboo.mcp_header_needs_encoding(value), repr(value))
-        encoded = pysaiyanweboo.mcp_header_encode(unicode_name)
-        self.assertTrue(encoded.startswith("=?base64?"))
-        self.assertEqual(pysaiyanweboo.mcp_header_decode(encoded), unicode_name)
-        self.assertEqual(pysaiyanweboo.mcp_header_decode(spaced), spaced)
-        self.assertEqual(pysaiyanweboo.mcp_header_decode(pysaiyanweboo.mcp_header_encode(spaced)), spaced)
-        self.assertEqual(pysaiyanweboo.mcp_header_decode(pysaiyanweboo.mcp_header_encode(sentinel)), sentinel)
-        self.assertIsNone(pysaiyanweboo.mcp_header_decode("=?base64?!!!?="))
-        self.assertIsNone(pysaiyanweboo.mcp_header_decode("=?notbase64?YQ==?="))
-        self.assertIsNone(pysaiyanweboo.mcp_header_decode("=?base64?YQ?="), "padding is required")
-        self.assertIsNone(pysaiyanweboo.mcp_header_decode("=?base64?Y=Q=?="))
-        self.assertIsNone(pysaiyanweboo.mcp_header_decode("=?base64?/w==?="), "bytes that are not UTF-8")
-        self.assertEqual(pysaiyanweboo.mcp_header_decode("=?base64?YQ==?="), "a")
-        self.assertEqual((pysaiyanweboo.mcp_header_encode("echo"), pysaiyanweboo.mcp_header_decode("echo")), ("echo", "echo"))
-        self.assertEqual(pysaiyanweboo.mcp_header_decode("=?base64?" + base64.b64encode("﻿x".encode()).decode() + "?="), "﻿x", "a BOM is kept")
-        routes = self.routes()
-        called = self.post(routes, {"jsonrpc": "2.0", "id": 76, "method": "tools/call", "params": {"name": unicode_name, "arguments": {"text": "hi"}, "_meta": self.modern_meta()}},
-                           {**self.modern_headers("tools/call"), "mcp-name": encoded})
-        self.assertNotEqual(called["status"], 400)
-        self.assertNotEqual(called["body"].get("error", {}).get("code"), pysaiyanweboo.RPC_HEADER_MISMATCH)
-        headers = pysaiyanweboo.mcp_streamable_headers(protocol_version=self.CURRENT, method="tools/call", name=unicode_name)
-        self.assertEqual(headers["mcp-name"], encoded)
-        self.assertEqual(list(headers), ["content-type", "accept", "mcp-protocol-version", "mcp-method", "mcp-name"])
-        plain = pysaiyanweboo.mcp_streamable_headers(accept_event_stream=False)
-        self.assertEqual(plain, {"content-type": "application/json", "accept": "application/json", "mcp-protocol-version": self.CURRENT})
-        self.assertEqual(pysaiyanweboo.mcp_streamable_headers()["accept"], "application/json, text/event-stream")
-
-    # --- the client (mcp_integration_test.dart)
-    def test_the_echo_demo_over_the_handler_and_over_the_routes(self):
-        for make in (lambda: pysaiyanweboo.mcp_foundation_transport(pysaiyanweboo.McpFoundation()), lambda: pysaiyanweboo.mcp_in_process(self.routes())):
-            demo = pysaiyanweboo.McpClient(make()).run_echo_demo("ping")
-            self.assertEqual((demo["ok"], len(demo["log"])), (True, 3))
-            self.assertEqual(demo["last_response"]["result"]["content"][0]["text"], "ping")
-            self.assertEqual(demo["last_response"]["result"]["resultType"], "complete")
-        client = pysaiyanweboo.McpClient(pysaiyanweboo.mcp_in_process(self.routes()))
-        client.run_echo_demo()
-        self.assertEqual((client.ping()["result"], client.list_resources()["result"]["resources"][0]["name"], client.list_prompts()["result"]["prompts"][0]["name"]), ({"resultType": "complete"}, "README", "greet"))
-
-    def test_the_demo_stops_at_the_first_error(self):
-        def respond(headers, request):
-            if request["method"] == "tools/list":
-                return {"status_code": 500, "headers": {}, "body": {"error": "unexpected"}}
-            return {"status_code": 200, "headers": {}, "body": pysaiyanweboo.rpc_result(request["id"], {"resultType": "complete", "protocolVersions": [self.CURRENT], "capabilities": {}, "serverInfo": {}})}
-        result = pysaiyanweboo.McpClient(self.transport(respond)).run_echo_demo("nope")
-        self.assertFalse(result["ok"])
-        self.assertEqual(len(result["log"]), 2)
-
-    def transport(self, responder):
-        return lambda headers, body: responder(headers, pysaiyanweboo.rpc_request_parse(body))
-
-    def test_a_failed_request_is_a_failure_with_the_right_code(self):
-        failing = self.transport(lambda headers, request: {"status_code": 401, "headers": {}, "body": pysaiyanweboo.rpc_result(request["id"], {"protocolVersion": self.CURRENT})})
-        init = pysaiyanweboo.McpClient(failing).list_tools()
-        self.assertEqual(init["error"]["code"], pysaiyanweboo.RPC_UNAUTHORIZED)
-        lying = self.transport(lambda headers, request: {"status_code": 500, "headers": {}, "body": pysaiyanweboo.rpc_result(request["id"], {"protocolVersion": self.CURRENT})})
-        init = pysaiyanweboo.McpClient(lying).list_tools()
-        self.assertEqual((init["error"]["code"], init["error"]["message"]), (pysaiyanweboo.RPC_INTERNAL_ERROR, "HTTP 500 with result-shaped body"))
-        forbidden = pysaiyanweboo.McpClient(self.transport(lambda headers, request: {"status_code": 403, "headers": {}, "body": {"error": "forbidden"}}))
-        self.assertEqual(forbidden.list_tools()["error"]["code"], pysaiyanweboo.RPC_FORBIDDEN)
-        plain = pysaiyanweboo.McpClient(self.transport(lambda headers, request: {"status_code": 502, "headers": {}, "body": {"error": {"nested": 1}}}))
-        self.assertEqual(plain.list_tools()["error"]["message"], '{"nested":1}')
-        self.assertEqual(pysaiyanweboo.McpClient(self.transport(lambda headers, request: {"status_code": 200, "headers": {}, "body": "text"})).list_tools()["error"]["message"], "unexpected transport body")
-
-    def test_a_malformed_json_rpc_error_becomes_a_failure_not_a_crash(self):
-        for body in ({"jsonrpc": "2.0", "id": 1, "error": {"code": "-32603", "message": "x"}}, {"jsonrpc": "2.0", "id": 1, "error": {"code": -32603, "message": 42}},
-                     {"jsonrpc": "2.0", "id": 1, "error": {"message": "x"}}, {"jsonrpc": "2.0", "id": 1, "error": {"code": -32603}}, {"jsonrpc": "2.0", "id": 99, "result": {}},
-                     {"jsonrpc": "2.0", "id": 1}, {"jsonrpc": "1.0", "id": 1, "result": {}}):
-            client = pysaiyanweboo.McpClient(self.transport(lambda headers, request, body=body: {"status_code": 200, "headers": {}, "body": body}))
-            init = client.list_tools()
-            self.assertIn("invalid JSON-RPC response", init["error"]["message"], body)
-
-    def test_notification_status_parity(self):
-        modern = {"jsonrpc": "2.0", "method": "notifications/initialized", "params": {"_meta": self.modern_meta()}}
-        headers = pysaiyanweboo.mcp_streamable_headers(protocol_version=self.CURRENT, method="notifications/initialized")
-        post = lambda transport: transport(headers, json.dumps(modern))
-        unauthorized = post(pysaiyanweboo.mcp_foundation_transport(pysaiyanweboo.McpFoundation(), {"status": "unauthorized", "reason": "expired"}))
-        self.assertEqual((unauthorized["status_code"], unauthorized["body"]["error"], unauthorized["body"]["message"], unauthorized["body"]["reason"]), (401, "unauthorized", "unauthorized", {"reason": "expired"}))
-        forbidden = post(pysaiyanweboo.mcp_foundation_transport(pysaiyanweboo.McpFoundation(), {"status": "forbidden", "reason": "wrong_audience"}))
-        self.assertEqual((forbidden["status_code"], forbidden["body"]["error"]), (403, "forbidden"))
-        accepted = post(pysaiyanweboo.mcp_foundation_transport(pysaiyanweboo.McpFoundation()))
-        self.assertEqual((accepted["status_code"], accepted["body"]), (202, None))
-        call = {"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "echo", "arguments": {}, "_meta": self.modern_meta()}}
-        rejected = pysaiyanweboo.mcp_foundation_transport(pysaiyanweboo.McpFoundation())(pysaiyanweboo.mcp_streamable_headers(protocol_version=self.CURRENT, method="tools/call", name="echo"), json.dumps(call))
-        self.assertEqual((rejected["status_code"], rejected["body"]["error"], rejected["body"]["code"]), (400, "notification_rejected", pysaiyanweboo.RPC_INVALID_PARAMS))
-
-    def test_the_foundation_transport_ignores_origin_and_authorization(self):
-        transport = pysaiyanweboo.mcp_foundation_transport(pysaiyanweboo.McpFoundation())
-        discover = {"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": self.modern_meta()}}
-        headers = self.modern_headers("server/discover")
-        origin = transport({**headers, "origin": "https://evil.example"}, json.dumps(discover))
-        self.assertEqual(origin["status_code"], 200, "the in-process transport ignores Origin")
-        unknown = transport(self.modern_headers("totally/unknown"), json.dumps({"jsonrpc": "2.0", "id": 1, "method": "totally/unknown", "params": {"_meta": self.modern_meta()}}))
-        self.assertEqual((unknown["status_code"], unknown["body"]["error"]["code"]), (404, pysaiyanweboo.RPC_METHOD_NOT_FOUND))
-        parse = transport({}, "{broken")
-        self.assertEqual((parse["status_code"], parse["body"]["error"]["code"]), (400, pysaiyanweboo.RPC_PARSE_ERROR))
-
-    def test_the_lab_exchange_wraps_the_routes(self):
-        routes = self.routes()
-        sent = pysaiyanweboo.mcp_exchange(routes, {"headers": self.modern_headers("server/discover"), "body": {"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": self.modern_meta()}}})
-        self.assertEqual((sent["status"], sent["headers"]), (200, {"mcp-protocol-version": self.CURRENT}))
-        self.assertEqual(pysaiyanweboo.mcp_exchange(routes, {"method": "GET", "path": "/nope"})["status"], 404)
-        self.assertEqual(pysaiyanweboo.mcp_exchange(routes, {"method": "GET", "path": "/mcp"})["status"], 405)
-        for bad in ({"headers": []}, {"headers": {"a": 1}}):
-            with self.assertRaises(ValueError):
-                pysaiyanweboo.mcp_exchange(routes, bad)
-
-    def test_the_page_is_self_contained_and_in_the_index(self):
-        html = pysaiyanweboo.component_document("mcp")
-        for needle in ("data-ui-mcp", "data-mcp-send", "data-mcp-template=\"toolsCall\"", "data-mcp-demo", "data-mcp-codec-in", "data-mcp-verifier", "data-mcp-auth", "data-mcp-meta", "aria-live=\"polite\""):
-            self.assertIn(needle, html)
-        self.assertEqual(html.count("<script"), 1)
-        self.assertIn("examples/mcp-lab.html", pysaiyanweboo.example_pages())
-        self.assertIn("./mcp-lab.html", pysaiyanweboo.example_pages()["examples/index.html"])
-        self.assertIn("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", html)
 
 
 def typed(value):
@@ -4915,7 +4459,7 @@ class ScreensTests(unittest.TestCase):
         hub = pysaiyanweboo.screen_hub("eng")
         self.assertEqual((hub["count"], len(hub["items"]), hub["mode"], hub["empty"]), ("198 / 198", 198, "grid", None))
         self.assertEqual(hub["title"], pysaiyanweboo.screen_text("eng", "hub.title"))
-        self.assertEqual(hub["tooltips"], {"api": pysaiyanweboo.screen_text("eng", "mockApi.title"), "mcp": pysaiyanweboo.screen_text("eng", "mcp.title"), "list": pysaiyanweboo.screen_text("eng", "hub.listViewTooltip"),
+        self.assertEqual(hub["tooltips"], {"api": pysaiyanweboo.screen_text("eng", "mockApi.title"), "list": pysaiyanweboo.screen_text("eng", "hub.listViewTooltip"),
                                            "grid": pysaiyanweboo.screen_text("eng", "hub.gridViewTooltip")})
         self.assertEqual(pysaiyanweboo.screen_hub("jpn", "", "list")["tooltips"]["list"], "リスト表示")
         found = pysaiyanweboo.screen_hub("eng", "Transformed Result List")
@@ -5905,7 +5449,7 @@ class StaticContractTest(unittest.TestCase):
 
     def test_example_pages_are_single_files_carrying_the_whole_bundle(self):
         self.assertEqual(sorted(PAGES), ["contract/v1/example.html", "examples/clipboard-shelf.html", "examples/coordinates.html", "examples/current-item.html", "examples/door.html", "examples/github-like.html",
-                                         "examples/image-studio.html", "examples/index.html", "examples/mcp-lab.html", "examples/parts.html", "examples/patterns.html", "examples/play-studio.html", "examples/playground.html", "examples/screens.html", "examples/showcase.html", "examples/test-report.html", "examples/timeline.html", "ui.html"])
+                                         "examples/image-studio.html", "examples/index.html", "examples/parts.html", "examples/patterns.html", "examples/play-studio.html", "examples/playground.html", "examples/screens.html", "examples/showcase.html", "examples/test-report.html", "examples/timeline.html", "ui.html"])
         self.assertEqual((ROOT / "ui.html").read_text(encoding="utf-8"), PAGES["ui.html"], "run: python -S pysaiyanweboo.py --site DIR; copy DIR/ui.html")
         for name, text in PAGES.items():
             self.assertNotIn('rel="stylesheet"', text, name)

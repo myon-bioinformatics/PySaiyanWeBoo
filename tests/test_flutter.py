@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 import random
+import re
 import subprocess
 import sys
 import unittest
@@ -13,7 +14,7 @@ from pathlib import Path
 import pytest
 
 import pysaiyanweboo as u
-from support import cli_args, node26, node_value
+from support import cli_args, makimono_curl, node26, node_value
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -365,8 +366,11 @@ def test_every_function_the_inventory_names_as_a_successor_exists():
                 part = part.split(' (')[0].strip()
                 if part.replace('_', '').isalnum() and part.islower() and ' ' not in part:
                     named.add(part)
-    assert {'screen_view', 'pattern_run', 'parse_curl', 'junit_inspect'} <= named
+    assert {'screen_view', 'pattern_run', 'curl_panel_html', 'junit_inspect'} <= named
     assert not [name for name in sorted(named) if not hasattr(u, name)], 'a target that is not a function of pysaiyanweboo.py'
+    # 📋 What moved to a sibling is named with its owner, and the vendored copy has it.
+    moved = {name for row in inventory_rows(data) if row['target'] for name in re.findall(r'makimono\.([a-z_]+)', row['target'])}
+    assert moved == {'parse_curl', 'mask_curl'} and all(callable(getattr(makimono_curl, name)) for name in moved)
 
 
 @pytest.mark.parametrize('status', [None, 'pending', 'unreviewed', 'proposed_retirement', 'successor'])

@@ -74,6 +74,24 @@
       "sha256": "15f66204c4a6a1ce0c94f0ed4319ff9400f872e85fd32c95f21695c2f231af59"
     },
     {
+      "repository": "myon-bioinformatics/MAKIMONO",
+      "ref": "main",
+      "commit": "edfbe8f0aca2b574153b010e9ef91e9ccb9f1fe9",
+      "source": "makimonolib/curl_request.py",
+      "destination": "vendor/makimono_curl.py",
+      "blob_sha": "d835b53a20b2b93b40a852caf851e1d8320f9ebf",
+      "sha256": "41fae7fe46f7e14043de26e98dc7048befe6dc007a76c14176908db3576fa6c2"
+    },
+    {
+      "repository": "myon-bioinformatics/MAKIMONO",
+      "ref": "main",
+      "commit": "edfbe8f0aca2b574153b010e9ef91e9ccb9f1fe9",
+      "source": "tests/fixtures/curl_request_cases.json",
+      "destination": "tests/fixtures/curl_request_cases.json",
+      "blob_sha": "c1a45cd55fe65199710a24d4b3ac92eed44805d4",
+      "sha256": "5cac1e24b117d3b2ef57cce95dfd21ad92be62141a159e7fadb2d587388530fc"
+    },
+    {
       "repository": "myon-bioinformatics/BrowserTestKit",
       "ref": "main",
       "commit": "66fb18a0c3f2e8d94e3e550699f50306896e14bc",
