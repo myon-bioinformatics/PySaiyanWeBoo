@@ -11266,7 +11266,7 @@ _CSS["chat.css"] = ("@layer components{.ui-chat{display:flex;flex-direction:colu
                     "border:1px solid var(--ui-border);border-radius:var(--ui-radius)}"
                     ".ui-chat-msg{max-width:min(100%,720px);padding:8px 16px;border-radius:var(--ui-radius);overflow-wrap:anywhere}"
                     ".ui-chat-msg pre{overflow:auto;max-width:100%;padding:8px;border-radius:var(--ui-radius);background:var(--ui-panel)}"
-                    ".ui-chat-msg table{display:block;overflow:auto;max-width:100%}.ui-chat-msg :is(td,th){white-space:nowrap}"
+                    ".ui-chat-msg table{display:block;overflow:auto;max-width:100%}.ui-chat-msg :is(td,th){overflow-wrap:anywhere;vertical-align:top}"   # 📐 cells wrap: a narrow bubble needs no sideways scroll (#761)
                     ".ui-chat-you{align-self:flex-end;background:var(--ui-panel)}.ui-chat-you .ui-chat-body{white-space:pre-wrap}"
                     ".ui-chat-bot{align-self:flex-start;border:1px solid var(--ui-border)}"
                     ".ui-chat-reactions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}"
@@ -11518,7 +11518,7 @@ _JS["chat.js"] = r"""/* 💬 PSWB chat: bubbles in a log, a box that sends on En
    bindChat(root, {respond}) where respond(text, reply) returns trusted HTML (or a Promise of it), or writes through reply.text / reply.html.
    With data-chat-share: 🔗 on your bubbles copies a link to the message (a ui-chat-link event), and #message sends it once the bot is in.
    With data-chat-python: a Python module answers, in the shared room (pythonAnswers, below).
-   🔥 chat.warm({ask, run}): something heavy done before the first question, after a 🔥 on the bubble that offers it.
+   🔥 chat.warm({ask, run, yes, no}): something heavy done before the first question, after a 🔥 on the bubble that offers it (each word a text or {ja, en, …}).
    With data-chat-keep: 💾 the conversation is kept in this browser (keeper: ui-chat:ID, as the journal keeps its entries) and comes back
    on a reload; ↓ JSON / ↓ Markdown download it (records.js's downloadText), 🗑️ twice forgets it.
    chatReact, chatLink, chatMessage and chatMarkdown are pysaiyanweboo.chat_react's, chat_link's, chat_message's and chat_markdown's twins. */
@@ -11590,11 +11590,16 @@ function makeChat(box){const $=s=>box.querySelector(s),log=$("[data-chat-log]"),
  // 🔥 chat.warm({ask, run}): something heavy the answers need (a model's weights) that can start before the first question, only on a yes:
  // the first time the chat opens (outside the header's 💬: the first time its box is touched) a bot bubble asks ``ask`` with 🔥 and あとで.
  // 🔥 runs run(); あとで takes the bubble away for this page (the first question then waits, as before). The box takes text meanwhile.
- chat.warm=({ask,run,yes="🔥 温める",no="あとで"})=>{let asked=false;const menu=box.closest("[data-menu=chat]"),offer=()=>{if(asked)return;asked=true;
-   const node=chat.bubble("bot",{text:ask}),row=make("p",{className:"ui-chat-chips"},{chatWarm:""}),
-    pick=(label,go)=>{const b=make("button",{type:"button",className:"ui-button",textContent:label});b.addEventListener("click",()=>{row.remove();go()});return b};
-   row.append(pick(yes,()=>{node.querySelector(".ui-chat-body").append(" → "+yes);Promise.resolve().then(run).catch(()=>{})}),pick(no,()=>node.remove()));
-   node.querySelector(".ui-chat-body").after(row);scroll()};
+ // 🌐 ask, yes and no are a text, or one per language ({ja, en, …}): the language around the chat (its chrome's, else the page's) picks,
+ // and data-texts keeps them in step when 🌐 changes. 🔥 あとで sit beside 😀＋, on its row (#761).
+ chat.warm=({ask,run,yes={ja:"🔥 温める",en:"🔥 Warm up"},no={ja:"あとで",en:"Later"}})=>{let asked=false;const menu=box.closest("[data-menu=chat]"),
+  say=(el,text)=>{if(typeof text==="string"){el.textContent=text;return}const lang=box.closest("[lang]")?.lang;el.dataset.texts=JSON.stringify(text);el.textContent=text[lang]||text.en||text.ja;el.dir="auto"},
+  offer=()=>{if(asked)return;asked=true;
+   const node=chat.bubble("bot",{text:""}),body=node.querySelector(".ui-chat-body"),row=make("p",{className:"ui-chat-chips"},{chatWarm:""}),
+    pick=(label,go)=>{const b=make("button",{type:"button",className:"ui-button"});say(b,label);b.addEventListener("click",()=>{row.remove();go(b.textContent)});return b};
+   say(body,ask);
+   row.append(pick(yes,said=>{delete body.dataset.texts;body.append(" → "+said);Promise.resolve().then(run).catch(()=>{})}),pick(no,()=>node.remove()));
+   node.querySelector("[data-chat-reactions]").prepend(row);scroll()};
   if(!menu){box.addEventListener("focusin",offer,{once:true});return}
   document.addEventListener("ui-chrome-chat",e=>{if(e.detail?.box===box&&e.detail.open)offer()});if(menu.open)offer()};
  chat.say=async (text,{clearInput=false}={})=>{text=String(text??"");if(!text.trim()||send.disabled||chat.busy)return null;
@@ -21723,8 +21728,9 @@ _CSS["chrome.css"] = (
     ":where(.ui-chrome) .ui-board{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:4px 8px;border-bottom:1px solid var(--ui-border);background:var(--ui-panel);font-family:var(--ui-font-mono);font-size:.85rem;overflow:hidden}"
     ":where(.ui-chrome) .ui-board:has(.ui-board-shared){flex-wrap:wrap}:where(.ui-chrome) .ui-board-shared{flex-basis:100%;white-space:normal;font-family:var(--ui-font);overflow-wrap:anywhere}"
     ":where(.ui-chrome) .ui-board-shared ul{max-height:14rem;overflow:auto}"
-    ":where(.ui-chrome) .ui-board-clock{flex:none;white-space:nowrap;border:1px solid var(--ui-accent);padding:0 .5rem;border-radius:var(--ui-radius);font-variant-numeric:tabular-nums}"
-    ":where(.ui-chrome) .ui-board-track{flex:4 1 14rem;min-width:0;overflow:hidden;white-space:nowrap;padding-inline:16px;"   # 🌫 the ticker fades at both edges, never cut mid-word (#627)
+    ":where(.ui-chrome) .ui-board-clock{position:relative;z-index:1;flex:none;white-space:nowrap;border:1px solid var(--ui-accent);padding:0 .5rem;border-radius:var(--ui-radius);background:var(--ui-panel);font-variant-numeric:tabular-nums}"
+    ":where(.ui-chrome) .ui-board-track{flex:4 1 14rem;min-width:0;overflow:hidden;contain:paint;white-space:nowrap;padding-inline:16px;"   # 🌫 the ticker fades at both edges, never cut mid-word (#627)
+    "-webkit-mask-image:linear-gradient(90deg,transparent,#000 16px,#000 calc(100% - 16px),transparent);"   # 🕰 its paint stays in its box: never over the clock (#761)
     "mask-image:linear-gradient(90deg,transparent,#000 16px,#000 calc(100% - 16px),transparent)}"
     # ⏸️ a board that stands still (⏯️, or reduced motion) scrolls sideways instead, so every word of it can still be read
     ":where(.ui-chrome) .ui-world[data-motion-paused] .ui-board-track,.ui-chrome[data-motion-paused] .ui-board-track{overflow-x:auto}"

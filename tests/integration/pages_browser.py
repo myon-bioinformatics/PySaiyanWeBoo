@@ -5483,6 +5483,11 @@ class SiteChromeBrowserTests(unittest.TestCase):
                     track = board.locator('.ui-board-track')                                    # 🌫 its ends fade, never a hard cut mid-word (#627)
                     self.assertIn('linear-gradient', track.evaluate('t => getComputedStyle(t).maskImage'))
                     self.assertEqual(track.evaluate('t => getComputedStyle(t).overflowX'), 'hidden')
+                    clock, ticker = board.locator('[data-clock]').bounding_box(), track.bounding_box()   # 🕰 the ticker never runs over the clock (#761)
+                    self.assertTrue(ticker['x'] >= clock['x'] + clock['width'] or ticker['y'] >= clock['y'] + clock['height'], (clock, ticker))
+                    self.assertEqual(track.evaluate('t => getComputedStyle(t).contain'), 'paint')
+                    self.assertTrue(board.evaluate("b => { const r = b.querySelector('[data-clock]').getBoundingClientRect();"
+                                                   " return !!document.elementFromPoint(r.left + 2, r.top + r.height / 2)?.closest('[data-clock]') }"))
                     page.emulate_media(reduced_motion='reduce')                                  # ⏸️ standing still, it scrolls sideways: every word is reachable
                     self.assertEqual(track.evaluate('t => getComputedStyle(t).overflowX'), 'auto')
                     self.assertGreater(track.evaluate('t => t.scrollWidth - t.clientWidth'), 0)
@@ -6355,6 +6360,8 @@ class ChromeBrowserTests(unittest.TestCase):
         offer = ("(() => { const [chat] = pswbChat.bindChat(document); window.ran = 0;"
                  " chat.warm({ask: '🤖 先に読む？ 📦 約 560 MB · 📶 Wi-Fi 推奨', run: async () => { window.ran++ }}) })()")
         summary, ask = '.ui-chrome [data-menu=chat] > summary', '🤖 先に読む？ 📦 約 560 MB · 📶 Wi-Fi 推奨'
+        same_row = ("(() => { const msg = document.querySelector('.ui-chrome .ui-chat-msg'), top = e => Math.round(e.getBoundingClientRect().top);"
+                    " return new Set([...msg.querySelectorAll('[data-chat-warm] button, [data-chat-react]')].map(top)).size - 1 })()")
         with serve_pages({'gif.html': self.talk()}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -6371,6 +6378,7 @@ class ChromeBrowserTests(unittest.TestCase):
                         page.click(summary)                                                             # 💬 opens: a bubble asks
                         page.wait_for_function(f'{bubbles}.length === 1')
                         self.assertEqual(page.evaluate(bubbles), [ask])
+                        self.assertEqual(page.evaluate(same_row), 0)                                     # 🔥 あとで 😀＋ on one row (#761)
                         page.fill('.ui-chrome [data-chat-input]', 'まだ打てる')                          # … and the box still takes text
                         cam.hold(700)
                         page.click(f'.ui-chrome [data-chat-warm] button:text-is("{label}")')
@@ -6381,11 +6389,56 @@ class ChromeBrowserTests(unittest.TestCase):
                         page.click(summary)
                         page.wait_for_timeout(300)
                         self.assertEqual([page.evaluate(bubbles), page.evaluate('window.ran')], [kept, ran])
+                    # 🌐 the offer speaks the chrome's language ({ja, en}), its own buttons too, and follows 🌐 when it changes (#761)
+                    page.goto(origin + '/gif.html')
+                    page.wait_for_selector('.ui-chrome[data-js]')
+                    page.locator('.ui-chrome [data-menu="settings"] > summary').click()
+                    page.locator('.ui-chrome [data-lang]').select_option('en')
+                    page.keyboard.press('Escape')
+                    page.evaluate(offer.replace("ask: '" + ask + "'", "ask: {ja: '" + ask + "', en: '🤖 Read it first? 📦 about 560 MB · 📶 Wi-Fi'}"))
+                    page.click(summary)
+                    page.wait_for_function(f'{bubbles}.length === 1')
+                    self.assertEqual(page.evaluate(bubbles), ['🤖 Read it first? 📦 about 560 MB · 📶 Wi-Fi'])
+                    expect(page.locator('.ui-chrome [data-chat-warm] button')).to_have_text(['🔥 Warm up', 'Later'])
+                    self.assertEqual(page.evaluate(same_row), 0)
+                    page.click('.ui-chrome [data-chat-shut]')
+                    page.locator('.ui-chrome [data-menu="settings"] > summary').click()
+                    page.locator('.ui-chrome [data-lang]').select_option('ja')
+                    page.keyboard.press('Escape')
+                    page.click(summary)
+                    self.assertEqual(page.evaluate(bubbles), [ask])
+                    expect(page.locator('.ui-chrome [data-chat-warm] button')).to_have_text(['🔥 温める', 'あとで'])
                     self.assertEqual(errors, [])
                     gif = ui.encode_gif(cam.shots)
                     self.assertTrue(gif.startswith(b'GIF89a'))
                     if os.environ.get('PSWB_GIFS'):
                         ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-chat-warm'])['component-chat-warm'].write_bytes(gif)
+                finally:
+                    browser.close()
+
+    def test_a_table_in_a_chat_bubble_wraps_instead_of_scrolling_sideways(self):
+        """📐 A bot's table (a /help of commands and what each does) fits a phone's bubble: its cells wrap, long code too, and
+        nothing in the log scrolls sideways (#761)."""
+        rows = ''.join(f'<tr><td>{icon}</td><td><code>{cmd}</code></td><td>{does}</td></tr>' for icon, cmd, does in (
+            ('🔌', '/mcp [言葉 | TOOL 値 | TOOL {JSON} | log]', 'ページの中の MCP サーバーと話す（tools/list・tools/call。Wikipedia・PokéAPI・oEmbed・Wikidata・UniProt・GitHub）' * 2),
+            ('🧷', '/olnm [ls | grep | like | show | calc | sections | net] …', '端末のワンライナー集 OLNM を動かす（探す・読む・もしかして・電卓）')))
+        table = f'<table><thead><tr><th></th><th>コマンド</th><th>すること</th></tr></thead><tbody>{rows}</tbody></table>'
+        with serve_pages({'gif.html': self.talk()}) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    page = browser.new_page(viewport={'width': 392, 'height': 760})
+                    page.goto(origin + '/gif.html')
+                    page.wait_for_selector('.ui-chrome[data-js]')
+                    page.click('.ui-chrome [data-menu=chat] > summary')
+                    page.wait_for_function("document.querySelector('.ui-chrome [data-chat-send]').textContent === '📤'")
+                    page.evaluate('table => pswbChat.bindChat(document, {respond: () => table})', table)
+                    page.fill('.ui-chrome [data-chat-input]', '/help')
+                    page.press('.ui-chrome [data-chat-input]', 'Enter')
+                    page.wait_for_selector('.ui-chrome .ui-chat-bot table')
+                    wide = page.evaluate("""() => [...document.querySelectorAll('.ui-chrome .ui-chat-log, .ui-chrome .ui-chat-msg, .ui-chrome .ui-chat-msg table')]
+                        .filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.className || e.tagName)""")
+                    self.assertEqual(wide, [])
                 finally:
                     browser.close()
 
