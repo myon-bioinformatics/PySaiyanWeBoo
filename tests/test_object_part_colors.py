@@ -80,6 +80,7 @@ class ObjectPartColorsTests(unittest.TestCase):
             compare_waveforms=mock.Mock(return_value={"l2_distance": 0.0, "cosine_similarity": 1.0, "peak_shift": 0}),
             series_figure=mock.Mock(return_value={"data": [], "layout": {}}),
             renderer="./plotly.min.mjs",
+            module_base=".",
         )
         html = render_sensory_face_page(**options)
         scope = SENSORY_FACE_PART_SCOPE

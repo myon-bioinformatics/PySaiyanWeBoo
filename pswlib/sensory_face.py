@@ -1,13 +1,14 @@
 """Interactive round-face sensory lab (5 senses + 6th sense) assembled in Python.
 
 Composes HTML/SVG and canonical series figures for browser testing of
-sight (cursor-tracking pupils), hearing (waveform + Web Audio oscillator),
+sight (cursor-tracking pupils), hearing (waveform + a tone from the shared ``sfx.js``),
 touch (damped spring oscillation on pointer press), taste (voltammogram
 comparison), smell (multi-peak odor spectrum), and sixth sense (proximity
 perturbation ripples).
 
 Stdlib-only host: the caller supplies the scientific and figure providers and
-serves the verified local MAKIMONO Plotly ES module. The face effects are UI
+serves the verified local MAKIMONO Plotly ES module and PSWB's ``js/sfx.js``
+(the one Web Audio implementation, #602). The face effects are UI
 animations, not physical sensor or spring measurements.
 """
 
@@ -95,6 +96,7 @@ def render_sensory_face_page(
     compare_waveforms: Callable[..., dict],
     series_figure: Callable[..., dict],
     renderer: str,
+    module_base: str,
     theme: str = "github-like",
     title: str = "Sensory Face Lab (5 Senses + 6th Sense)",
     initial_sense: str = "sight",
@@ -104,6 +106,8 @@ def render_sensory_face_page(
 
     No provider is installed, downloaded or imported by the host. Both switch
     states are calculated at document assembly, never by browser events.
+    🔊 sounds through the shared ``sfx.js`` served from ``module_base`` (as
+    ``pswlib.sfx.effect_html``): ``Sfx.ready()`` inside the click, then one ``tone``.
     """
     if not callable(compare_waveforms) or not callable(series_figure):
         raise TypeError("canonical waveform and series providers are required")
@@ -112,6 +116,9 @@ def render_sensory_face_page(
     ui._require_local_script_path(renderer, label="renderer")
     if not renderer.startswith(("./", "../", "/")):
         renderer = "./" + renderer
+    if not isinstance(module_base, str):
+        raise ValueError("module_base must be a local module path")
+    sfx_import = ui._shared_module_import(module_base, "sfx.js", ("Sfx",))
     if not isinstance(title, str) or not title.strip():
         raise ValueError("title must be a non-empty string")
     sense_ids = {s["id"] for s in SENSES}
@@ -181,7 +188,7 @@ def render_sensory_face_page(
     #sensory-root .status-bar { margin-top: 10px; font-size: 13px; color: var(--ui-fg); }
     """
 
-    script = f"""
+    script = sfx_import + f"""
     import {{renderFigure}} from {renderer_json};
     const STATES = {states_json};
     const SENSES = {senses_json};
@@ -204,7 +211,7 @@ def render_sensory_face_page(
     let springAmp = 0;
     let springPhase = 0;
     let animId = null;
-    let audioCtx = null;
+    let sfx = null;
     let audioFreq = 440;
 
     let renderQueue = Promise.resolve();
@@ -333,27 +340,20 @@ def render_sensory_face_page(
       renderSense();
     }});
 
-    document.getElementById('play-tone-btn').addEventListener('click', () => {{
+    document.getElementById('play-tone-btn').addEventListener('click', async () => {{
       const freqs = {{ sight: 523.25, hearing: 440.0, touch: 329.63, taste: 392.0, smell: 493.88, sixth_sense: 659.25 }};
       audioFreq = freqs[currentSense] || 440.0;
       root.dataset.audioFreq = String(audioFreq);
       try {{
-        const Ctx = window.AudioContext || window.webkitAudioContext;
-        if (Ctx) {{
-          if (!audioCtx) audioCtx = new Ctx();
-          const osc = audioCtx.createOscillator();
-          const gain = audioCtx.createGain();
-          osc.type = 'sine';
-          osc.frequency.value = audioFreq;
-          gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
-          gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.18);
-          osc.connect(gain);
-          gain.connect(audioCtx.destination);
-          osc.start();
-          osc.stop(audioCtx.currentTime + 0.18);
-          root.dataset.audioState = 'played';
-        }} else {{
+        if (!sfx) {{ sfx = new Sfx(); sfx.setVolume(1); }}
+        const live = await sfx.ready();
+        if (!sfx.ctx) {{
           root.dataset.audioState = 'unavailable';
+        }} else if (!live) {{
+          root.dataset.audioState = 'blocked';
+        }} else {{
+          sfx.tone({{ f: audioFreq, type: 'sine', dur: 0.18, vol: 0.08, wet: 0 }});
+          root.dataset.audioState = 'played';
         }}
       }} catch (_err) {{
         root.dataset.audioState = 'blocked';
