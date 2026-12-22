@@ -295,8 +295,8 @@ def element_appearance_controls_css(*, host_selector: str) -> str:
     h = host_selector.strip()
     return f"""
     {h} .object-element-appearance {{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }}
-    {h} .object-element-appearance label {{ display: inline-flex; gap: 6px; align-items: center; font-size: 13px; min-height: 44px; }}
-    {h} .object-element-appearance input[type="color"] {{ width: 44px; height: 44px; padding: 0; border: 1px solid var(--ui-border); border-radius: 8px; }}
+    {h} .object-element-appearance label {{ display: inline-flex; gap: 8px; align-items: center; font-size: 13px; min-height: 48px; }}
+    {h} .object-element-appearance input[type="color"] {{ box-sizing: border-box; width: 48px; height: 48px; padding: 0; border: 1px solid var(--ui-border); border-radius: 8px; }}
     """
 
 

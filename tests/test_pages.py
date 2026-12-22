@@ -7746,6 +7746,7 @@ def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
     views = ui._JS["views.js"]                                # 🖼 only the view's own frame makes it a framed app: a joined view may hold a frame
     assert views.count("(framed)") == 4 and "framed='iframe.ui-view-frame'" in views and "('iframe')" not in views
     assert "v.hidden=v.inert=off" in views and "s.disabled=off" in views          # 💤 a view not shown is hidden, inert and unstyled
+    assert "iframe:not([data-ui-reloads])" in views                              # ♻️ a nested frame that builds again on load leaves with its view (#763)
     assert "v.replaceChildren(parked.get(v))" in views and "d.close()" in views and "m.pause()" in views   # 🖼 its frame unloads; its dialogs close, its media pause
     gif = ('<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>🎞 GIF工房</title><style>' + ui.bundled_css() + '.g{}</style>'
            '<link rel="icon" href="x.png"></head><body class="ui-elements"><main id="gif-main"><a href="./">↺</a><a href="./?w=8">8</a>'

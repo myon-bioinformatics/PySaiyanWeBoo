@@ -7300,6 +7300,40 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                 finally:
                     browser.close()
 
+    def test_a_view_whose_nested_frame_reloads_leaves_the_document(self):
+        """♻️ #763: a joined view holding a nested frame stays in the document (the frame would reload), unless the frame says
+        data-ui-reloads: then the view leaves when another shows (its ids with it) and its frame loads again when it comes back."""
+        def doc(name, reloads):
+            mark = " data-ui-reloads" if reloads else ""
+            return (f'<!doctype html><html><head><title>{name}</title></head><body><main><p id="{name}-box">{name}</p>'
+                    f'<iframe id="{name}-frame"{mark} sandbox="allow-same-origin" srcdoc="&lt;p&gt;{name}"></iframe></main></body></html>')
+        page_html = ui.add_part(ui.render_document(title="🧰", trusted_html="", css=ui.bundled_css()),
+                                ui.component_parts("views", [{"source": "live.html", "document": doc("live", True)},
+                                                             {"source": "kept.html", "document": doc("kept", False)}], at="index.html"))
+        loaded = """name => { const f = document.getElementById(name + '-frame'); return uiViews.current === name
+            && f?.contentDocument?.readyState === 'complete' && f.contentDocument.body?.textContent === name }"""
+        with serve_pages({"index.html": page_html}) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    page = browser.new_page()
+                    errors = []
+                    page.on("pageerror", lambda error: errors.append(str(error)))
+                    page.goto(origin + "/index.html#live")
+                    page.wait_for_function(f"({loaded})('live')")
+                    page.evaluate("document.getElementById('live-frame').contentWindow.seen = 1")   # 🏷 gone once the frame loads again
+                    for name in ("kept", "home"):
+                        page.evaluate("name => { location.hash = name }", name)
+                        page.wait_for_function("name => uiViews.current === name && !document.getElementById(name).hidden", arg=name)
+                    page.wait_for_function("() => !document.getElementById('live').childNodes.length")   # 🧹 left, its frame with it
+                    self.assertEqual(page.evaluate("() => [document.getElementById('live-box'), document.getElementById('live-frame')]"), [None, None])
+                    self.assertTrue(page.evaluate("() => !!document.getElementById('kept-frame')"))     # 🖼 a frame that would only reload: stays
+                    page.evaluate("location.hash = 'live'")
+                    page.wait_for_function(f"({loaded})('live') && !document.getElementById('live-frame').contentWindow.seen")   # ↩️ back, loaded again
+                    self.assertEqual(errors, [])
+                finally:
+                    browser.close()
+
     def test_plain_sections_switch_with_views_js_and_their_tabs_follow(self):
         """🗂️ One way to switch views: view_tabs + <section id data-ui-view> + views.js (no navigation.js). The first section shows,
         a tab opens its view and is marked aria-current, a #section inside a view opens it, an unknown hash keeps the open view (a page

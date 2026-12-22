@@ -205,6 +205,19 @@ class InheritedAppearanceTests(unittest.TestCase):
         self.assertTrue(all(int(px) % 8 == 0 for px in re.findall(r"(\d+)px", studio)), "pixel sizes are multiples of 8")
         self.assertIn("padding:8px;border-radius:var(--ui-radius)}.ui-button,.ui-elements button{cursor:pointer}", ui._CSS["components.css"])
 
+    def test_object_appearance_row_and_dot_art_controls_are_48px(self):
+        """📏 #763: the object appearance row (📝 #rich-markdown-appearance-color was 44px) and 👾 the dot-art panel's controls
+        (#ink-color 50×27, buttons stretched to 69.2px) stand 48px tall, on 8px steps."""
+        import re
+        from pswlib.element_appearance import element_appearance_controls_css
+        row = element_appearance_controls_css(host_selector="#host")
+        self.assertIn('input[type="color"] { box-sizing: border-box; width: 48px; height: 48px;', row)
+        self.assertIn("min-height: 48px;", row)
+        self.assertTrue(all(int(px) % 8 == 0 for px in re.findall(r"(?:gap|height|width|margin): (\d+)px", row)), "box sizes are multiples of 8")
+        sheet = ui.workbench_css()
+        self.assertIn("#pixel-editor :is(button,select,input[type=number]){box-sizing:border-box;block-size:48px}", sheet)
+        self.assertIn("#pixel-editor input[type=color]{box-sizing:border-box;inline-size:48px;block-size:48px", sheet)
+
     def test_painted_timeline_clips_keep_aa_text_in_every_theme(self):
         """🔤 A clip painted its track colour (#2563eb by default) gets black or white text that reaches WCAG AA 4.5:1 on that
         colour, whatever the theme: --ui-fg alone fell to 4.38:1 on the dark default and 3.06:1 on the light one."""

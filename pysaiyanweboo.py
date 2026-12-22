@@ -22917,6 +22917,8 @@ A view is an inert <template> until first opened, then its scripts run in the pa
 styles off, its dialogs and popovers closed and its audio and video paused; a framed view goes back to its <template> (its frame unloads, and loads again when shown);
 ♻️ a joined view leaves the document once its scripts have run (its styles, scripts, canvases, images and ids with it; its data-ui-view-ran marks
 that they have) and comes back as it was left, its scripts not run again, so switching back and forth adds no <style>, <script> or listener (#689);
+a joined view holding a nested frame stays (out of the document the frame would reload), unless the frame says it builds again when it
+loads (<iframe data-ui-reloads>, its page fills it on load): then the view leaves too and the frame reloads when the view comes back (#763);
 a plain section (🏠 too) leaves at once, so the page holds one <main> (#743). The page's title is the view's, 🚪 (a door's
 select) points at it, 📟 the board says what it is, and the chrome hears which view shows (ui-chrome-view). A framed view's frame tells
 the host when it loads (ui-view-frame {name, frame}); globalThis.uiViews {mount, show, current} lets the host move between views.
@@ -22955,7 +22957,7 @@ export function bindViews(){
  document.addEventListener('ui-chrome-ready',()=>{const view=current&&document.getElementById(current);if(view)host(view)});   // a chrome bound after the first view showed
  const rest=v=>{if(parked.has(v)){v.replaceChildren(parked.get(v));parked.delete(v);return}   // 💤 a view not shown: a frame unloads, the rest stays but does nothing
   for(const n of v.querySelectorAll('[popover]'))try{n.hidePopover()}catch{}for(const d of v.querySelectorAll('dialog[open]'))d.close();for(const m of v.querySelectorAll('audio,video'))m.pause();
-  (joined.get(v)??Promise.resolve()).then(()=>{if(!v.hidden||held.has(v)||v.querySelector(':scope>template,iframe,object,embed'))return;   // ♻️ out of the document once its scripts ran, a plain section at once (a nested frame would reload: it stays; one never opened is its <template>)
+  (joined.get(v)??Promise.resolve()).then(()=>{if(!v.hidden||held.has(v)||v.querySelector(':scope>template,iframe:not([data-ui-reloads]),object,embed'))return;   // ♻️ out of the document once its scripts ran, a plain section at once (a nested frame would reload: it stays, unless it says data-ui-reloads; one never opened is its <template>)
    const nodes=document.createDocumentFragment();nodes.append(...v.childNodes);held.set(v,nodes)})};
  const show=(view,target,fragment)=>{mount(view);for(const v of views){const off=v!==view;if(off&&(!v.hidden||!current))rest(v);v.hidden=v.inert=off;   // the first show rests every other view (a plain section starts in the document)
    for(const s of v.querySelectorAll('style,link[rel~=stylesheet]'))s.disabled=off}   // 🎨 its styles only while it shows
@@ -27602,6 +27604,9 @@ def main(argv: list[str] | None = None) -> int:
 # Ironmate workbench views. The consumer supplies its model, Open XML shell and preset data.
 _WORKBENCH_CSS = """#pixel-editor .workspace{display:block;padding:0}
 #pixel-editor #grid{width:min(100%,320px);height:auto;image-rendering:pixelated;cursor:crosshair}
+#pixel-editor :is(button,select,input[type=number]){box-sizing:border-box;block-size:48px}
+#pixel-editor button{white-space:nowrap}
+#pixel-editor input[type=color]{box-sizing:border-box;inline-size:48px;block-size:48px;padding:4px}
 #slides-inspector:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
 #slides-inspector label:not([hidden]){display:flex;align-items:center;gap:6px}
 #slides-inspector input:not([type=checkbox]),#slides-inspector select{min-width:0;width:100%;font-size:16px}
