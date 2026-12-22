@@ -7408,6 +7408,9 @@ def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
     assert "summary[data-mark]:not([data-mark=''])::after{content:attr(data-mark)" in parts["css"] and ".ui-progress-bar{" in parts["css"] and ".ui-chat-progress" not in parts["css"]   # (the shared progress bar)
     assert "talk.firstElementChild.dataset.mark=" in parts["js"] and 'chat.status=(text,part)=>' in parts["js"]
     assert 'className:"ui-progress-bar"' in parts["js"] and ui.component_parts("chat")["css"] == ui.css_source("chat.css") + ui.css_source("busy.css")
+    # 📐 a bubble's table wraps its cells (no sideways scroll), and 🔥 あとで speak {ja, en} and sit beside 😀＋ (#761)
+    assert "white-space:nowrap" not in ui.css_source("chat.css") and ".ui-chat-msg :is(td,th){overflow-wrap:anywhere" in ui.css_source("chat.css")
+    assert 'yes={ja:"🔥 温める",en:"🔥 Warm up"},no={ja:"あとで",en:"Later"}' in parts["js"] and 'node.querySelector("[data-chat-reactions]").prepend(row)' in parts["js"]
 
 
 def test_the_chromes_chat_takes_keep_and_keeps_under_the_chrome_id_and_chat():
@@ -8039,6 +8042,8 @@ def test_the_chrome_sheet_is_plain_and_its_module_asks_the_network_for_nothing()
     assert "@layer" not in css and ".ui-chrome .ui-world-side{" in css and "@keyframes ui-board-scroll{" in css
     track = re.search(r":where\(\.ui-chrome\) \.ui-board-track\{([^}]*)\}", css)[1]         # 🌫 the ticker's ends fade, never a hard cut (#627)
     assert "overflow:hidden" in track and "padding-inline:16px" in track and "mask-image:linear-gradient(90deg,transparent,#000 16px," in track
+    assert "contain:paint" in track and "-webkit-mask-image:" in track                       # 🕰 never painted over the clock, which sits above (#761)
+    assert "position:relative;z-index:1;" in re.search(r":where\(\.ui-chrome\) \.ui-board-clock\{([^}]*)\}", css)[1]
     reduced = css[css.index("@media(prefers-reduced-motion:reduce){:where(.ui-chrome)"):]   # ⏸️ standing still, it scrolls sideways instead
     assert ":where(.ui-chrome) .ui-board-track{overflow-x:auto}}" in reduced
     assert ".ui-chrome[data-motion-paused] .ui-board-track{overflow-x:auto}" in css
