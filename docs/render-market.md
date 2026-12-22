@@ -469,6 +469,10 @@ math:
 ```
 ````
 
+A `toon` fence with no key draws one formula line, for example `x_1/2` or
+`"H"_2"O"`. Bare letters are italic and quoted text is upright. The existing
+`math:` tree stays valid for notes that already use it.
+
 The same values are directly usable from Python:
 
 ```python
