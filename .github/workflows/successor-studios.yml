@@ -8,31 +8,23 @@ on:
       - ci/apt-audio.txt
   push:
     branches: [main]
+    paths:
+      - pysaiyanweboo.py
+      - tests/integration/flutter_browser.py
+      - .github/workflows/successor-studios.yml
+      - ci/apt-audio.txt
 concurrency:
   group: successor-studios-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
-  successor:
-    strategy:
-      fail-fast: false
-      matrix:
-        # Pull requests run Chromium only; push runs all three browsers.
-        browser: ${{ github.event_name == 'pull_request' && fromJSON('["chromium"]') || fromJSON('["chromium", "firefox", "webkit"]') }}
+  # Build the optional MAKIMONO tone-studio bundle once per run; MAKIMONO's own
+  # tests/test_browser_modules.py verifies byte-for-byte build determinism.
+  build-audio:
     runs-on: ubuntu-26.04
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: latest
-          python-version: '3.15'
-          activate-environment: true
-          enable-cache: true
-          # Pull requests restore the cache and never write it; only main saves it.
-          save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-          prune-cache: true
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26.15.1'
@@ -49,13 +41,56 @@ jobs:
             vendor/cli_args.py
           sparse-checkout-cone-mode: false
       - run: npm ci --prefix .test-deps/makimono/tools/build/browser-modules --ignore-scripts
-      - run: python -S .test-deps/makimono/tools/build/browser-modules/build.py tone build/site/vendor
-      - name: Repeat the existing audio build
-        run: python -S .test-deps/makimono/tools/build/browser-modules/build.py tone build/repeat/vendor
-      - name: Verify identical audio bytes
-        run: cmp build/site/vendor/tone-studio.min.js build/repeat/vendor/tone-studio.min.js
-      - name: Verify identical license bytes
-        run: cmp build/site/vendor/tone-studio.LICENSE.txt build/repeat/vendor/tone-studio.LICENSE.txt
+      - run: python3 -S .test-deps/makimono/tools/build/browser-modules/build.py tone build/site/vendor
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: studio-audio-vendor
+          path: build/site/vendor/
+          if-no-files-found: error
+          retention-days: 1
+
+  successor:
+    needs: build-audio
+    strategy:
+      fail-fast: false
+      matrix:
+        # Pull requests run Chromium only; push runs all three browsers.
+        browser: ${{ github.event_name == 'pull_request' && fromJSON('["chromium"]') || fromJSON('["chromium", "firefox", "webkit"]') }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: latest
+          python-version: '3.15'
+          activate-environment: true
+          enable-cache: true
+          # Pull requests restore the cache and never write it; only main saves it.
+          save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          prune-cache: true
+      - name: Download built audio vendor bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: studio-audio-vendor
+          path: build/site/vendor
+      - name: Check out the canonical static fixture server and apt helper
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: myon-bioinformatics/BrowserTestKit
+          ref: e393139aa1aeb1d92b0cfea245bb4b3d8d9a6db6 # BTK main with btklib/layout_presets.py sweep handoff
+          path: .browsertestkit
+          persist-credentials: false
+      - name: Restore the browser's system packages
+        id: debs
+        if: matrix.browser != 'chromium'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/debs
+          key: debs-${{ runner.os }}-${{ matrix.browser }}-${{ github.run_id }}
+          restore-keys: debs-${{ runner.os }}-${{ matrix.browser }}-
       - name: Install Chromium
         if: matrix.browser == 'chromium'
         uses: myon-bioinformatics/myon-bioinformatics/.github/actions/setup-chromium@main
@@ -63,9 +98,18 @@ jobs:
           cli: uv run --locked --only-group world-test python -m playwright
           install-deps: "false"
           cache: "true"
-      - name: Install Firefox or WebKit and their system libraries
+      - name: Install system libraries through BrowserTestKit's existing apt archive helper
+        id: newdebs
         if: matrix.browser != 'chromium'
-        run: uv run --locked --only-group world-test python -m playwright install --with-deps "${{ matrix.browser }}"
+        run: uv run --locked --only-group world-test python .browsertestkit/scripts/ci_checks.py install-playwright-deps --runner python --archives "$HOME/debs" --browsers "${{ matrix.browser }}"
+      - name: Install Firefox or WebKit
+        if: matrix.browser != 'chromium'
+        run: uv run --locked --only-group world-test python -m playwright install --only-shell "${{ matrix.browser }}"
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.newdebs.outputs.changed == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          path: ~/debs
+          key: ${{ steps.debs.outputs.cache-primary-key }}
       - name: Fetch CaChereCyCle apt helper
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -89,15 +133,6 @@ jobs:
         run: pactl load-module module-native-protocol-tcp listen=127.0.0.1 port=4714 auth-ip-acl=127.0.0.1
       - name: Verify audio server
         run: pactl info
-      - name: Check out the canonical static fixture server
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: myon-bioinformatics/BrowserTestKit
-          ref: 02e0f66db1d85ed3a89a062a802331404c0f286e # BTK verified native sampling window (#401; main CI 50719423235)
-          path: .browsertestkit
-          sparse-checkout: btk.py
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
       - run: uv run --locked --only-group world-test python tests/integration/flutter_browser.py -v
         # 🌱 the tests read these names: rename them together with the list in tests/support.py
         env:

@@ -105,16 +105,20 @@ class CanonicalCI(unittest.TestCase):
         self.assertNotIn('npm ci', smoke)
         self.assertNotIn('check_visual_regression.py', smoke)
         self.assertIn('path: screenshot-evidence/pswb-*.png', smoke)
-        for retired in ('package.json', 'package-lock.json', 'tools/check_visual_regression.py'):
+        for retired in ('package.json', 'package-lock.json', 'tools/check_visual_regression.py', 'tools/layout_presets.py'):
             self.assertFalse((ROOT / retired).exists(), retired)
         studio = (workflows / 'successor-studios.yml').read_text(encoding='utf-8')
         self.assertIn('nano_apt.py --list ci/apt-audio.txt --install --strict', studio)
         self.assertIn('pactl load-module module-native-protocol-tcp listen=127.0.0.1', studio)
+        self.assertIn('build-audio:', studio)
+        self.assertIn('needs: build-audio', studio)
+        self.assertNotIn('build/repeat/vendor', studio)
         # The normal pytest lane owns non-browser successor checks. The data
         # fixture is not a documentation-only change, and browser lanes only
         # exercise their own acceptance suite.
         self.assertIn('force_heavy_paths: docs/flutter-migration-inventory.json', text)
-        self.assertIn('uv run --group stagehand pytest -v', text)
+        self.assertIn('uv run --locked pytest -v', text)
+        self.assertNotIn('--group stagehand', text)
         for unit_path in ('tests/test_flutter.py', 'docs/flutter-migration-inventory.json',
                           'tools/flutter_migration_inventory.py'):
             self.assertNotIn(unit_path, studio)

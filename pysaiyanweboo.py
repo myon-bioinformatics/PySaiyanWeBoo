@@ -7106,7 +7106,7 @@ def _layout_note(preset: dict[str, Any], candidates: dict[str, Any] | None) -> s
 
 def layout_switch_html(spec: Any, candidates: dict[str, Any] | None = None, *, legend: str = "Layout") -> str:
     """Radio buttons, one per preset, the default checked; with a ``pswb-layout-candidates/1`` sweep result
-    (tools/layout_presets.py sweep) each is labelled with the widths where it held — none is disabled."""
+    (BrowserTestKit btklib.layout_presets sweep) each is labelled with the widths where it held — none is disabled."""
     data = validate_layout_presets(spec)
     if candidates is not None and (not isinstance(candidates, dict) or candidates.get("schema") != LAYOUT_CANDIDATES_SCHEMA):
         raise ValueError(f"candidates must be {LAYOUT_CANDIDATES_SCHEMA}")
@@ -26542,7 +26542,7 @@ def example_data(name: str) -> Any:
         raise ValueError(f"unknown example: {name} (one of {', '.join(EXAMPLES)})") from None
 
 
-# Sweep result for the layout switch on the front page (python tools/layout_presets.py sweep ... --out candidates.json).
+# Sweep result for the layout switch on the front page (python -m btklib.layout_presets sweep ... --out candidates.json).
 _INDEX_LAYOUT_CANDIDATES = {"schema": "pswb-layout-candidates/1", "presets": {
     name: {"passed": [320, 384, 768, 1280], "failed": []} for name in ("grid8", "compact", "device", "wide")}}
 
@@ -26774,19 +26774,12 @@ def front_document(main: str, rooms: Any, *, title: str, lead: str = "", tags: A
 def _index_page() -> str:
     """The front page (index.html): front_document() over the library's own builders; nothing in it is written for the page alone.
     🎛️ The switches and 🎲 the seeded wall are the main view (the web UI and its themes); the parts, the request draft and the way to the
-    portfolio's demos are rooms behind 🚪. Needs a checkout (tools/layout_presets.py)."""
-    import importlib
-    root = Path(__file__).resolve().parent
-    sys.path.insert(0, str(root / "tools"))
-    try:
-        layout_presets = importlib.import_module("layout_presets")
-    finally:
-        sys.path.pop(0)
+    portfolio's demos are rooms behind 🚪."""
     presets = example_data("layout-presets")
     tiles = "".join(f"<li>tile {i}</li>" for i in range(1, 9))
     main = ('<div class="ui-front-view"><div class="ui-page"><section class="ui-panel" id="try"><h2>🎛️ Try it</h2><p class="ui-muted">The switches act at once: '
             'no reload. The theme and the seed are saved in this browser; the layout is plain CSS. The seed is the same palette Python draws '
-            f'(<code>pysaiyanweboo.random_theme</code>).</p>{theme_switch_html()}{seed_dial_html()}{layout_presets.controls_html(presets, _INDEX_LAYOUT_CANDIDATES)}'
+            f'(<code>pysaiyanweboo.random_theme</code>).</p>{theme_switch_html()}{seed_dial_html()}{layout_switch_html(presets, _INDEX_LAYOUT_CANDIDATES)}'
             f'<ul class="ui-matrix-tiles">{tiles}</ul></section><section class="ui-panel" id="wall"><h2>🎲 Random themes, side by side</h2>'
             f'<p class="ui-muted">Twelve seeded palettes at once; tap one to wear it. Every text pair meets WCAG AA by construction.</p>{theme_wall(range(12))}'
             '</section></div></div>')
@@ -26807,7 +26800,7 @@ def _index_page() -> str:
                                            'every option and every public name of pysaiyanweboo.py, read from the code at build time.</p>'
                                            '<p class="ui-links"><a href="./">🧩 機能一覧</a></p></section>'},
     ]
-    css = layout_presets.css(presets) + _WALL_CSS
+    css = layout_presets_css(presets) + _WALL_CSS
     scripts = (module_script(EMBEDDED_UI_JS + "bindTheme();\n") + module_script(_JS["theme.js"] + "bindSeed();\n") + module_script(_JS["curl.js"]))
     return front_document(main, rooms, title="PySaiyanWeBoo", lead="Shared static-first UI contract for myon-bioinformatics projects.",
                           tags=("v1", "build-free"), icon="./docs/brand/icon.png", tools=seed_roll_html(), gaze_label="Blink", css=css, scripts=scripts,

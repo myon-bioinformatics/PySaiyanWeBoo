@@ -423,7 +423,7 @@ check PSWB's controls, labels, links and escaping. RenderMarket and browser
 fixtures read the same BlueProbe revision from `vendor.lock.json` when staging
 their sources. A missing required observer fails the tests.
 
-Stagehand is an opt-in dependency group, so the default sync does not install it. The Stagehand tests run in the CI lane (`ci.yml`, job `tooling`) with `uv run --group stagehand pytest -v`.
+The Stagehand v4 dual-SDK reference lives in `myon-bioinformatics/myon-bioinformatics.github.io` (`stagehand-v4-reference.yml`), so PSWB runs its `tooling` lane on the locked default `dev` group (`uv run --locked pytest -v`).
 
 The `-v` output identifies the failing contract by test name. If a browser screenshot fails in CI, inspect the `UI smoke` job first; successful screenshot runs publish the `pswb-screenshots` artifact.
 

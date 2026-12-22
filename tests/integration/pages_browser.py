@@ -29,7 +29,7 @@ _start_playwright = _sync_api.sync_playwright
 
 class sync_playwright:
     """⚡ One Playwright driver for the whole run: starting it is 0.4 s and ~170 tests opened their own. Browsers are still launched and closed per test.
-    ``with sync_playwright() as p``, ``sync_playwright().start()`` and tools/layout_presets.py (which imports it at call time) all get the same driver."""
+    ``with sync_playwright() as p``, ``sync_playwright().start()`` and btklib.layout_presets (which imports it at call time) all get the same driver."""
     driver = None
 
     def start(self):
@@ -52,7 +52,6 @@ sys.path.insert(0, str(ROOT / 'tests'))
 sys.path.insert(0, str(ROOT / 'tools'))
 
 import capture_matrix
-import layout_presets
 import pysaiyanweboo
 import pysaiyanweboo as ui
 from pysaiyanweboo import (
@@ -60,6 +59,7 @@ from pysaiyanweboo import (
     theme_wall_document, write_js,
 )
 from btk import serve_static
+from btklib import layout_presets
 from support import PYLAB_LAB, PYLAB_RENDERER, PYLAB_RENDERER_OPTIONS, PYLAB_RUNTIME
 
 

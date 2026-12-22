@@ -176,7 +176,7 @@ jobs:
       - name: Fetch pinned test-only JUnit importer
         run: python -S scripts/ci_checks.py stage-junit-importer
       - name: Run pytest
-        run: uv run --group stagehand pytest -v --junitxml=build/test-results/pytest-3.15.xml
+        run: uv run --locked pytest -v --junitxml=build/test-results/pytest-3.15.xml
         env:
           PSWB_DISTRIBUTION_CHECK: "1"
       - name: Preserve junit-python-3.15
@@ -199,9 +199,9 @@ jobs:
         run: python -S vendor/gh_identity.py repo-metadata --repository ${{ github.repository }} --root . --output-dir .
       - name: Capture advisory tooling metadata
         run: >-
-          uv run --locked --group stagehand python vendor/gh_identity.py tooling
+          uv run --locked python vendor/gh_identity.py tooling
           --tool python --tool git --tool gh --tool node --tool npx
-          --distribution pytest --distribution stagehand --output tooling-meta.json
+          --distribution pytest --output tooling-meta.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tooling-meta

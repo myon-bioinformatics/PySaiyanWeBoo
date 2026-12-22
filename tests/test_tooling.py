@@ -80,7 +80,7 @@ def test_canonical_repository_metadata_and_separate_tooling(tmp_path):
     result = cli_args.run_cli(
         ROOT / "vendor/gh_identity.py", "tooling", "--tool", "python",
         "--tool", "git", "--tool", "gh", "--tool", "node", "--tool", "npx",
-        "--distribution", "pytest", "--distribution", "stagehand", "--output", tooling,
+        "--distribution", "pytest", "--output", tooling,
         cwd=tmp_path, timeout=45,
     )
     assert result.returncode == 0, result.stderr
@@ -90,13 +90,8 @@ def test_canonical_repository_metadata_and_separate_tooling(tmp_path):
     assert observed["runtime"] == {"python": platform.python_version()}
     assert set(observed["commands"]) <= {"git", "gh", "node", "npx"}
     assert "pytest" in observed["packages"]
-    assert set(observed["packages"]) <= {"pytest", "stagehand"}
+    assert set(observed["packages"]) <= {"pytest"}
     assert record["tooling"] == {}  # tool versions come only from the separate tooling record
-
-
-def test_stagehand_v4_python_surface():
-    stagehand = pytest.importorskip("stagehand")
-    assert hasattr(stagehand, "Stagehand") or hasattr(stagehand, "AsyncStagehand")
 
 
 # ═══ 📍 parent workflow pins ══════════════════════════════════════════════════════════════════════════════
@@ -321,7 +316,7 @@ def test_junit_provider_staging_uses_one_fixed_pin(tmp_path, monkeypatch):
 # Guard the real workflow's failure/evidence contract, using test-only PyYAML.
 
 CI_WORKFLOW = ROOT / ".github/workflows/ci.yml"
-COMMAND = "uv run --group stagehand pytest -v --junitxml=build/test-results/pytest-3.15.xml"
+COMMAND = "uv run --locked pytest -v --junitxml=build/test-results/pytest-3.15.xml"
 
 
 def _step(job, name):
@@ -995,7 +990,7 @@ def test_one_locked_snapshot_and_one_product_suite_without_repository_writes():
     verify = next(i for i, s in enumerate(test) if s.get("name") == "Verify vendor snapshot before pytest")
     # Count the product command, not tooling metadata such as --distribution pytest.
     tests = [i for i, s in enumerate(test)
-             if re.search(r"(?m)^\s*uv run (?:--locked )?--group stagehand pytest(?:\s|$)", s.get("run", ""))]
+             if re.search(r"(?m)^\s*uv run --locked pytest(?:\s|$)", s.get("run", ""))]
     assert len(tests) == 1 and download < verify < tests[0]
     assert test[download]["with"]["name"] == snapshot["with"]["name"]
     assert test[verify]["run"] == "python -S .vendor-sync-tools/tools/vendor_sync.py check --manifest vendor.lock.json"

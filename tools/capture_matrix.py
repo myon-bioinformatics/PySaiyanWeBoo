@@ -20,9 +20,7 @@ from html import escape; from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-import pysaiyanweboo  # noqa: E402  (route table rules shared with navigation.js)
-sys.path.insert(0, str(ROOT / "tools"))
-import layout_presets  # noqa: E402  (switchable layouts)
+import pysaiyanweboo  # noqa: E402  (route table and layout preset rules)
 
 
 MAX_INPUT = 8 * 1024 * 1024
@@ -117,8 +115,8 @@ def viewer(pages, report, *, tiles_base=".", theme="github-like",
     # Layout presets switch the tile grid live (radio + CSS :has); the presets' own CSS is
     # generated from validated lengths, so it is inlined next to the shared CSS.
     layouts = layouts if layouts is not None else pysaiyanweboo.example_data("layout-presets")
-    css += "<style>" + layout_presets.css(layouts) + "</style>"
-    switch = layout_presets.controls_html(layouts, candidates, legend="Tile layout")
+    css += "<style>" + pysaiyanweboo.layout_presets_css(layouts) + "</style>"
+    switch = pysaiyanweboo.layout_switch_html(layouts, candidates, legend="Tile layout")
     note = (f'<p class="ui-muted">Reference: {escape(report["reference"])}. '
             "Differences are tile-level hints, not pixel-exact gates. Mobile profiles are emulation.</p>")
     if unknown:
@@ -139,7 +137,7 @@ def main(argv=None):
     parser.add_argument("--tiles-base", default=".", help="directory holding BrowserTestKit's tiles/, relative to the output")
     parser.add_argument("--theme", choices=THEMES, default="github-like")
     parser.add_argument("--layouts", help="pswb-layout-presets/1 (default: the layout-presets example)")
-    parser.add_argument("--candidates", help="pswb-layout-candidates/1 from layout_presets.py sweep, to label presets")
+    parser.add_argument("--candidates", help="pswb-layout-candidates/1 from BrowserTestKit btklib.layout_presets sweep, to label presets")
     args = parser.parse_args(argv)
     try:
         output = viewer(_load(args.pages, "pswb-flutter-pages/1"), _load(args.report, REPORT_SCHEMA),

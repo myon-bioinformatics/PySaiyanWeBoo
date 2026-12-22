@@ -8871,10 +8871,7 @@ def test_route_links_escape_and_carry_the_table():
 
 
 # ═══ 📐 layout presets ════════════════════════════════════════════════════════════════════════════════════
-# layout_presets: switchable presets as data, CSS and radio controls; sweep results become candidates.
-
-sys.path.insert(0, str(ROOT / "tools"))
-import layout_presets as lp  # noqa: E402
+# layout presets: switchable presets as data, CSS and radio controls (browser sweep lives in BrowserTestKit btklib.layout_presets).
 
 import pysaiyanweboo  # noqa: E402
 
@@ -8882,12 +8879,13 @@ SPEC = pysaiyanweboo.example_data("layout-presets")
 
 
 def test_presets_are_valid_and_css_switches_on_the_checked_radio():
-    data = lp.validate(SPEC)
+    assert not (ROOT / "tools/layout_presets.py").exists()
+    data = pysaiyanweboo.validate_layout_presets(SPEC)
     assert data["default"] == "grid8" and [p["id"] for p in data["presets"]] == ["grid8", "compact", "device", "wide"]
-    css = lp.css(SPEC)
+    css = pysaiyanweboo.layout_presets_css(SPEC)
     assert css.startswith(":root{--ui-matrix-col:160px;--ui-matrix-gap:8px;--ui-matrix-pad:8px}\n")
     assert 'body:has(input[name="ui-layout"][value="device"]:checked){--ui-matrix-col:195px' in css
-    html = lp.controls_html(SPEC)
+    html = pysaiyanweboo.layout_switch_html(SPEC)
     assert html.count('type="radio" name="ui-layout"') == 4 and html.count(" checked") == 1
     assert "195px = half an iPhone (390px)" in html
 
@@ -8905,40 +8903,32 @@ def test_presets_are_valid_and_css_switches_on_the_checked_radio():
 ])
 def test_invalid_presets_are_rejected(change):
     with pytest.raises(ValueError):
-        lp.validate({**SPEC, **change})
+        pysaiyanweboo.validate_layout_presets({**SPEC, **change})
 
 
 def test_candidates_allow_several_passing_presets_and_label_without_disabling():
-    data = lp.validate(SPEC)
-    rows = [{"preset": "grid8", "width": 320, "ok": True, "failed": []},
-            {"preset": "compact", "width": 320, "ok": True, "failed": []},
-            {"preset": "wide", "width": 320, "ok": False, "failed": ["horizontal_overflow"]},
-            {"preset": "wide", "width": 1280, "ok": True, "failed": []}]
-    result = lp.candidates(data, rows)
-    assert result["by_width"] == {"320": ["grid8", "compact"], "1280": ["wide"]}
-    assert result["every_width_has_a_candidate"] and result["presets"]["device"] == {"passed": [], "failed": []}
-    html = lp.controls_html(SPEC, result)
+    result = {
+        "schema": pysaiyanweboo.LAYOUT_CANDIDATES_SCHEMA,
+        "default": "grid8",
+        "presets": {
+            "grid8": {"passed": [320], "failed": []},
+            "compact": {"passed": [320], "failed": []},
+            "device": {"passed": [], "failed": []},
+            "wide": {"passed": [1280], "failed": [320]},
+        },
+        "by_width": {"320": ["grid8", "compact"], "1280": ["wide"]},
+        "every_width_has_a_candidate": True,
+    }
+    html = pysaiyanweboo.layout_switch_html(SPEC, result)
     assert "ok at 1280px; check at 320px" in html and 'value="wide"> Wide' in html and "disabled" not in html
-    assert lp.candidates(data, rows[2:3])["every_width_has_a_candidate"] is False
     with pytest.raises(ValueError, match="candidates"):
-        lp.controls_html(SPEC, {"schema": "x"})
-
-
-def test_cli_css_and_html(capsys, tmp_path):
-    spec_file = tmp_path / "layout-presets.json"
-    spec_file.write_text(json.dumps(SPEC), encoding="utf-8")
-    assert lp.main(["css", str(spec_file)]) == 0
-    assert capsys.readouterr().out == lp.css(SPEC)
-    assert lp.main(["html", str(spec_file)]) == 0
-    assert capsys.readouterr().out == lp.controls_html(SPEC) + "\n"
-    with pytest.raises(ValueError, match="widths"):
-        lp.sweep("file:///x", SPEC, [100], items="li")
+        pysaiyanweboo.layout_switch_html(SPEC, {"schema": "x"})
 
 
 def test_front_page_demo_matches_the_presets():
     page = (ROOT / "ui.html").read_text(encoding="utf-8")
-    assert lp.css(SPEC) in page
-    data = lp.validate(SPEC)
+    assert pysaiyanweboo.layout_presets_css(SPEC) in page
+    data = pysaiyanweboo.validate_layout_presets(SPEC)
     assert re.findall(r'name="ui-layout" value="([a-z0-9-]+)"', page) == [p["id"] for p in data["presets"]]
     layout = page.split("<legend>Layout</legend>")[1].split("</fieldset>")[0]
     assert layout.count('type="radio" name="ui-layout"') == len(data["presets"]) and "disabled" not in layout
@@ -8946,7 +8936,6 @@ def test_front_page_demo_matches_the_presets():
 
 
 def test_page_layouts_drive_the_core_and_live_in_pswb():
-    import pysaiyanweboo
     spec = pysaiyanweboo.EXAMPLES["page-layouts"]
     data = pysaiyanweboo.validate_layout_presets(spec)
     assert data["default"] == "comfortable" and [p["id"] for p in data["presets"]] == ["comfortable", "compact", "wide", "device"]
@@ -8959,7 +8948,6 @@ def test_page_layouts_drive_the_core_and_live_in_pswb():
     css = pysaiyanweboo.layout_presets_css(spec)
     assert css.startswith(":root{--ui-text:16px;--ui-space:16px;--ui-max:960px}") and 'body:has(input[name="ui-layout"][value="device"]:checked){--ui-text:15px' in css
     assert pysaiyanweboo.layout_switch_html(spec).count('name="ui-layout"') == 4
-    assert lp.css is pysaiyanweboo.layout_presets_css and lp.validate is pysaiyanweboo.validate_layout_presets  # the tool delegates
     assert pysaiyanweboo.bundle_css(layouts=spec).count(':root{--ui-text:16px') == 1
 
 

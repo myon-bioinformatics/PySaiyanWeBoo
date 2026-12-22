@@ -5,45 +5,19 @@ This repository keeps runtime UI assets build-free. Python packages below are
 
 ## Browser automation
 
-Stagehand v4 is available as a Python SDK (`stagehand`) as well as
-TypeScript and Go SDKs. PSWB treats it as an optional browser-agent lane next
-to deterministic Playwright smoke tests, not as a replacement for Playwright.
-
-Reference baseline when this integration was introduced:
-
-- Stagehand major: **v4**
-- observed PyPI release: **4.1.0**
-- checked: **2026-09-23**
-- Python: **3.11+ for the current PyPI v4 package**
-- local browser execution requires Chrome/Chromium; remote Browserbase use
-  requires credentials
-
-The required Stagehand v4 surface contract is deliberately small:
-
-- the Python package imports successfully
-- it exposes `Stagehand` or `AsyncStagehand`
-
-Browser launch, navigation, extraction, `act`/`observe`, and live agent behavior
-are **not** required CI contracts yet. Those operations cross into browser/model
-integration and should remain opt-in tests.
-
-Live Stagehand tests must be opt-in. Local browser tests may use local
-Chrome/Chromium. Remote Browserbase tests must receive credentials through
-GitHub Actions secrets/environment at execution time; credentials must never be
-committed, emitted by `vendor/gh_identity.py tooling`, or uploaded as artifacts.
+Stagehand v4 SDK reference verification lives in
+`myon-bioinformatics/myon-bioinformatics.github.io` (`stagehand-v4-reference.yml`).
+PSWB keeps deterministic Playwright/Chromium verification through the shared
+`world-test` dependency group and BrowserTestKit, without carrying a duplicate
+`stagehand` dependency group.
 
 ## Tool diagnostics
 
 Install development dependencies with uv and run them from that environment.
 pytest is a dev dependency with a lower bound only (`pytest>=8`).
 
-Stagehand is not installed by default. It is the opt-in `stagehand` dependency
-group (`stagehand>=4`), so `uv sync` and `uv run pytest` do not pull browser
-tooling. Tests that need it use `pytest.importorskip` and skip without the group;
-the CI lane (`ci.yml`, job `tooling`) runs them with `--group stagehand`, so the coverage is unchanged.
-
 `pyproject.toml` sets `[tool.uv] override-dependencies` to lift transitive
-ceilings until upstream metadata catches up: Gradio 6.30.0 caps `pillow<13`,
+ceilings until upstream metadata catches up: Gradio 6.32.0 caps `pillow<13`,
 `safehttpx<0.2`, and `tomlkit<0.15` (Pillow 13+ addresses Dependabot JPEG CVEs);
 Playwright caps `pyee<15`. The pyee override is a lower bound (`pyee>=13`) so
 Python 3.12 and newer can take pyee 15, while Python 3.11 stays on a pyee
@@ -51,9 +25,8 @@ release that supports it. Drop each override when the parent package allows the
 current PyPI release without conflict.
 
 ```sh
-uv run pytest -v
-uv run --group stagehand pytest -v
-uv run --locked --group stagehand python vendor/gh_identity.py tooling --tool python --tool git --tool gh --tool node --tool npx --distribution pytest --distribution stagehand
+uv run --locked pytest -v
+uv run --locked python vendor/gh_identity.py tooling --tool python --tool git --tool gh --tool node --tool npx --distribution pytest
 python -S vendor/gh_identity.py repo-metadata --repository myon-bioinformatics/PySaiyanWeBoo --root . --output-dir /tmp/PySaiyanWeBoo-metadata
 ```
 

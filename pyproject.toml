@@ -17,14 +17,11 @@ pysaiyanweboo = "pysaiyanweboo:main"
 [dependency-groups]
 # Optional focused browser-test profile shared by platform-matrix, successor-studios, and ui-smoke.
 world-test = ["pytest>=8", "anyio>=4.15.1", "playwright>=1.64.0", "pillow>=13.0.0"]
-# Default sync: pytest and PyYAML only. Stagehand is browser tooling, opt-in via --group stagehand.
+# Default sync: pillow, pytest, and PyYAML only.
 dev = [
     "pillow>=13.0.0",
     "pytest>=8",
     "PyYAML>=6",
-]
-stagehand = [
-    "stagehand>=4",
 ]
 gradio = [
     "gradio>=6.30.0",
