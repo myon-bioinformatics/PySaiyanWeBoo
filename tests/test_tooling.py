@@ -981,6 +981,7 @@ def test_vendor_lock_lists_expected_sources():
         ("myon-bioinformatics/Ironmate", "ironlib/json_structure.py", "pswlib/json_structure.py"),
         ("myon-bioinformatics/Ironmate", "ironlib/xml_structure.py", "pswlib/xml_structure.py"),  # 🧾 bounded XML parsing is Ironmate's (JUnit reader)
         ("myon-bioinformatics/Ironmate", "ironlib/page_ooxml.py", "pswlib/page_ooxml.py"),  # canonical OOXML writing
+        ("myon-bioinformatics/Ironmate", "ironlib/svg_dsl.py", "pswlib/svg_dsl.py"),  # 🖨️ SVG raster profile is Ironmate's (#451)
     }
     actual = {(e["repository"], e["source"], e["destination"]) for e in _lock_entries()}
     assert actual == expected

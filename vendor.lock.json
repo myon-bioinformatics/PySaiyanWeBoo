@@ -164,6 +164,15 @@
       "sha256": "5ca63fcda80e7a8d5ee4401742be6226b304ec4912d35068fd4889fce53651fe"
     },
     {
+      "repository": "myon-bioinformatics/Ironmate",
+      "ref": "main",
+      "commit": "93939531dde0b335391ef2dde497ccb413fe5380",
+      "source": "ironlib/svg_dsl.py",
+      "destination": "pswlib/svg_dsl.py",
+      "blob_sha": "150cf55a5e2407e8992a2f7dfc07a4d569688628",
+      "sha256": "dda53e5779725d40f23a140d7377bd4ab0b8d4aeb3823a36067d1e878a684cc1"
+    },
+    {
       "repository": "myon-bioinformatics/BlueProbe",
       "ref": "main",
       "commit": "d80afaed7b5d90fcf818dfb0541fa23f4d479acc",
