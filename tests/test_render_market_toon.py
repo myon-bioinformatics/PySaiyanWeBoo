@@ -193,7 +193,7 @@ from pswlib import render_market as market
 assert set(market.fence_renderers(blocks=False)) == {"mathml"}
 assert "<mfrac>" in market.mathml_block_html(market.formula({"frac": ["x", 2]}))
 from types import SimpleNamespace
-def dispatch(codec, *, text_renderers, value_renderers):
+def dispatch(codec, *, text_renderers, value_renderers, plain_renderer):
     assert not text_renderers
     return value_renderers["caption"]
 live = market.fence_renderers(
@@ -281,7 +281,7 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
                 page(spec | body)
 
     def test_montage_places_named_blocks_with_their_owners_and_refuses_strays(self):
-        factory = Mock(side_effect=lambda codec, *, text_renderers, value_renderers: (text_renderers, value_renderers))
+        factory = Mock(side_effect=lambda codec, *, text_renderers, value_renderers, plain_renderer: (text_renderers, value_renderers))
         markdown = SimpleNamespace(toon_fence_renderer=factory)
         drawn = []
         def chart(body):
@@ -322,7 +322,7 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
                 values["montage"](bad)
 
     def test_montage_text_numbers_cards_and_keeps_blocks_without_a_text_form(self):
-        factory = Mock(side_effect=lambda codec, *, text_renderers, value_renderers: value_renderers)
+        factory = Mock(side_effect=lambda codec, *, text_renderers, value_renderers, plain_renderer: value_renderers)
         markdown = SimpleNamespace(toon_fence_renderer=factory)
         dragowing = SimpleNamespace(FIGURE_KINDS=("graph",))
         values = market.terminal_fence_renderers(markdown=markdown, toon=object(), blocks=False,
