@@ -27302,7 +27302,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", type=int, default=PATTERN_BRIDGE_PORT, metavar="N", help="with --pattern-serve: the port (default %(default)s; 0 picks a free one)")
     parser.add_argument("--allow-origin", action="append", default=None, metavar="ORIGIN", help="with --pattern-serve: one more browser origin (scheme://host[:port], no wildcard) that may call the bridge; repeat for more")
     parser.add_argument("--site", type=Path, metavar="DIR",
-                        help="write the example pages, the front page (index.html), js/ and examples/*.json under DIR and exit;"
+                        help="write the example pages, the front page (ui.html), js/ and examples/*.json under DIR and exit;"
                              " with --page: 📘 the repository's guide under DIR (index.html, guide.page.json, icons), decided as CI does (see guide_site)")
     parser.add_argument("--theme-wall", type=int, metavar="N",
                         help="print a page showing N seeded random themes side by side and exit")
@@ -27311,12 +27311,12 @@ def main(argv: list[str] | None = None) -> int:
     bundle = parser.add_argument_group("📦 consumer stylesheet (see write_bundle, check_bundle)")
     bundle.add_argument("--bundle", type=Path, metavar="FILE", help="write core_css(--theme) + --brand + --extra-css to FILE under a provenance header and exit")
     bundle.add_argument("--bundle-check", type=Path, metavar="FILE", help="exit 1 if FILE is not what --bundle would write now")
-    bundle.add_argument("--brand", type=Path, metavar="FILE", help="with --bundle: a JSON {\"name\": ..., \"tokens\": {\"--ui-bg\": ...}} palette appended as theme_css")
-    bundle.add_argument("--extra-css", type=Path, metavar="FILE", help="with --bundle: the consumer's own rules appended after the theme")
-    bundle.add_argument("--layouts", type=Path, metavar="FILE", help="with --bundle: a pswb-layout-presets/1 JSON (python -S pysaiyanweboo.py --example page-layouts) made switchable in the sheet")
+    bundle.add_argument("--brand", type=Path, metavar="FILE", help="with --bundle, --bundle-check, --page or --parts: a JSON {\"name\": ..., \"tokens\": {\"--ui-bg\": ...}} palette")
+    bundle.add_argument("--extra-css", type=Path, metavar="FILE", help="with --bundle or --bundle-check: the consumer's own rules appended after the theme")
+    bundle.add_argument("--layouts", type=Path, metavar="FILE", help="with --bundle, --bundle-check or --page: a pswb-layout-presets/1 JSON (python -S pysaiyanweboo.py --example page-layouts) made switchable")
     bundle.add_argument("--note", default="", help="with --bundle: one line kept in the header (who generated it)")
     bundle.add_argument("--check-theme", type=Path, metavar="FILE", help="exit 1 listing why the --brand-shaped JSON palette in FILE would not read (see check_theme)")
-    parser.add_argument("--asset-base", help="local or pinned HTTPS shared asset directory")
+    parser.add_argument("--asset-base", help="with --with-scripts: local directory whose js/ holds the shared modules (HTTPS is rejected)")
     parser.add_argument(
         "--with-scripts",
         nargs="*",
@@ -27343,7 +27343,7 @@ def main(argv: list[str] | None = None) -> int:
     reports.add_argument("--name-pattern", metavar="REGEX", help="with --run-tests node: Node's --test-name-pattern")
     reports.add_argument("--timeout", type=float, default=300, metavar="SECONDS", help="with --run-tests or --expect-exit: stop the child after this long")
     reports.add_argument("--expect-exit", type=int, action="append", metavar="CODE", help="run the command after -- that is meant to fail, expecting this nonzero exit code (repeat); keep its output in --output-dir")
-    reports.add_argument("--output-dir", type=Path, metavar="DIR", help="with --expect-exit: where stdout.bin, stderr.bin and receipt.json go; with --overlay: where its pictures and overlay.md go")
+    reports.add_argument("--output-dir", type=Path, metavar="DIR", help="with --expect-exit: where stdout.bin, stderr.bin and receipt.json go; with --overlay or --overlay-model: where its pictures and overlay.md go")
     studio = parser.add_argument_group("🖌️ image studio (see studio_render, studio_png_payload)")
     studio.add_argument("--studio-render", type=Path, metavar="FILE", help="check an ironmate-image-studio/1 scene and print it as SVG (or --format json); exit 2 on an invalid scene")
     studio.add_argument("--studio-base64", type=Path, metavar="FILE", help="print a PNG file as Base64 for hand-off (--data-uri for a data URI); a non-PNG is exit 2")
