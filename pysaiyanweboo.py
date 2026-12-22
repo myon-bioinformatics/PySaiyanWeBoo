@@ -10628,7 +10628,8 @@ def markdown_blocks(text: str) -> list[dict[str, Any]]:
     ``code`` (``lang``, its lines as written) and ``rule``. A link reads ``words (address)``, a picture its words, and the marks of
     bold, emphasis, code and escaping are taken off. It reads what that writer makes, not all of Markdown: anything else is a
     paragraph. A 💾 row hears these blocks (``ui-chrome-action``'s ``detail.blocks``); what file they become is its owner's to say
-    (a Word, an Excel or a PowerPoint file is Ironmate's: ``ironlib.page_ooxml``)."""
+    (a Word, an Excel or a PowerPoint file is Ironmate's: ``ironlib.page_ooxml``). 🧭 #617: this is the spec of the chrome's
+    ``markdownBlocks`` (same blocks in the browser), so it stays here; all of Markdown, with ``runs``, is markdown's ``markdown_to_blocks``."""
     if not isinstance(text, str):
         raise ValueError("markdown is text")
 
@@ -11163,7 +11164,8 @@ def chat_message(raw: Any) -> dict[str, str]:
 def chat_markdown(messages: Sequence[Any], *, title: str = "chat") -> str:
     """💾 A conversation as Markdown (chat.js's ↓ Markdown, ``chatMarkdown`` its twin): ``# 💬 title``, then for each message a
     ``### who · at`` heading (the exact time kept) and its text as it was said, inside a backtick fence longer than any run of backticks
-    in it (at least three), so a heading-like line or an unclosed fence in a message stays that message's text and never becomes structure."""
+    in it (at least three), so a heading-like line or an unclosed fence in a message stays that message's text and never becomes structure.
+    🧭 #617: this chat's own format (``who · at``), the spec of chat.js; markdown's ``chat_messages_to_markdown`` is the role/content one."""
     if not isinstance(title, str) or not title.strip() or "\n" in title:
         raise ValueError("a chat transcript's title is one line of text")
     if not isinstance(messages, (list, tuple)):
@@ -20514,7 +20516,9 @@ def shelf_classify(text: str) -> str:
 
 
 def markdown_plain(text: str) -> str:
-    """Markdown as plain text: markers dropped line by line, links as ``text (url)``, inline code, bold and strikethrough unwrapped."""
+    """Markdown as plain text: markers dropped line by line, links as ``text (url)``, inline code, bold and strikethrough unwrapped.
+    🧭 #617: the spec of shelf.js's ``markdownPlain`` (fuzz-checked against it), so it stays line-based here; the full parse is
+    markdown's ``markdown_to_plain_text``."""
     out = []
     for line in _shelf_lines(text):
         line = re.sub(r"^[ \t]{0,3}#{1,6}[ \t]+", "", line)
@@ -23121,7 +23125,8 @@ def source_extract(spec: Any, source: Any) -> dict[str, Any]:
 
 
 def source_markdown(extract: dict[str, Any]) -> str:
-    """The Markdown of an extract: a ``#`` title, then one pipe table per table (``|`` escaped, line breaks flattened)."""
+    """The Markdown of an extract: a ``#`` title, then one pipe table per table (``|`` escaped, line breaks flattened).
+    🧭 #617: the spec of source.js (shared fixtures) and of MAKIMONO's pokeapi stub, byte for byte; markdown's ``table`` escapes differently."""
     cell = lambda value: str(value).replace("|", "\\|").replace("\r", " ").replace("\n", " ")  # noqa: E731
     tables = ["| " + " | ".join(cell(h) for h in t["headers"]) + " |\n| " + " | ".join("---" for _ in t["headers"]) + " |\n"
               + "".join("| " + " | ".join(cell(c) for c in row) + " |\n" for row in t["rows"]) for t in extract["tables"]]
