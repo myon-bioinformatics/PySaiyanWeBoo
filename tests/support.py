@@ -65,6 +65,7 @@ from scripts.pswb_support import cli_args
 
 fleet = cli_args.load_vendored("pysaiyanweboo_vendor_fleet_check", ROOT / "vendor/fleet_check.py")
 blueprobe = cli_args.load_vendored("pysaiyanweboo_vendor_blueprobe", ROOT / "vendor/blueprobe.py")
+makimono_curl = cli_args.load_vendored("pysaiyanweboo_vendor_makimono_curl", ROOT / "vendor/makimono_curl.py")   # 📋 MAKIMONO's curl parser: the oracle for curl.js
 
 
 def node26() -> str | None:

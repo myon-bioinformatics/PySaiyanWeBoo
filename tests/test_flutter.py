@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 import pysaiyanweboo as u
-from support import cli_args, node26, node_value
+from support import cli_args, makimono_curl, node26, node_value
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -368,11 +368,14 @@ def test_every_function_the_inventory_names_as_a_successor_exists():
                     named.add(part)
                 elif re.fullmatch(r'pswlib\.\w+\.\w+', part):   # 🏷 a successor that moved to a provider PSWB vendors
                     vendored.add(part)
-    assert {'screen_view', 'pattern_run', 'parse_curl', 'junit_inspect'} <= named
+    assert {'screen_view', 'pattern_run', 'curl_panel_html', 'junit_inspect'} <= named
     assert not [name for name in sorted(named) if not hasattr(u, name)], 'a target that is not a function of pysaiyanweboo.py'
     assert {'pswlib.junit_history.flutter_machine_junit', 'pswlib.junit_history.junit_diff'} <= vendored
     missing = [name for name in sorted(vendored) if not hasattr(importlib.import_module(name.rsplit('.', 1)[0]), name.rsplit('.', 1)[1])]
     assert not missing, 'a vendored target that is not a function of its pswlib module'
+    # 📋 What moved to a sibling is named with its owner, and the vendored copy has it.
+    moved = {name for row in inventory_rows(data) if row['target'] for name in re.findall(r'makimono\.([a-z_]+)', row['target'])}
+    assert moved == {'parse_curl', 'mask_curl'} and all(callable(getattr(makimono_curl, name)) for name in moved)
 
 
 @pytest.mark.parametrize('status', [None, 'pending', 'unreviewed', 'proposed_retirement', 'successor'])
