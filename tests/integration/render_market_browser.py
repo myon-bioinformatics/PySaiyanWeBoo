@@ -728,9 +728,11 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
             {"row": [*(part for _ in range(32) for part in ("x", {"op": "+"})), "z"]},
         )
         self.assertEqual(tuple(m.formula(spec) for spec in specs), formulas)
-        source = "\n\n".join(md.code_block(toon_format.dumps(
-            {"math": spec}), "toon") for spec in specs)
-        native_source = "\n\n".join(md.code_block(formula, "mathml") for formula in formulas)
+        beer = '"A" = ε*"c"*"mol/L"*"l"*"cm"'
+        source = "\n\n".join([*(md.code_block(toon_format.dumps(
+            {"math": spec}), "toon") for spec in specs), md.code_block(beer, "toon")])
+        native_source = "\n\n".join([*(md.code_block(formula, "mathml") for formula in formulas),
+                                     md.code_block(m.formula_line(beer), "mathml")])
         frac = ["main mfrac > :nth-child(1)", "main mfrac > :nth-child(2)"]
         sub = ["main msub > :nth-child(1)", "main msub > :nth-child(2)"]
         cells = [f"main mtr:nth-child({r}) > mtd:nth-child({c})"
@@ -748,10 +750,18 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                         page.set_content(document)
                         page.evaluate("document.fonts.ready")
                         blocks = page.locator("main .ui-math-scroll")
-                        self.assertEqual(blocks.count(), 4)
+                        self.assertEqual(blocks.count(), 5)
                         self.assertEqual(page.locator("main math").evaluate_all(
                             "(nodes) => nodes.map(n => n.namespaceURI)"),
-                            ["http://www.w3.org/1998/Math/MathML"] * 4)
+                            ["http://www.w3.org/1998/Math/MathML"] * 5)
+                        # overflow-x:auto also makes a vertical scrollport. The
+                        # block must already hold the formula's vertical extent.
+                        vertical = blocks.evaluate_all("""nodes => nodes.map(e => ({
+                            client: e.clientHeight, scroll: e.scrollHeight,
+                            text: e.textContent.replace(/\\s+/g, "").slice(0, 40)
+                        }))""")
+                        for row in vertical:
+                            self.assertLessEqual(row["scroll"], row["client"], row)
                         self.assertEqual([page.locator(s).text_content() for s in cells],
                                          ["1", "2", "3", "4"])
                         # Only leaf/cell boxes: expected parent-child containment is

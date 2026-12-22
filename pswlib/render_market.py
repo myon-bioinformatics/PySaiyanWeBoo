@@ -75,7 +75,9 @@ def mathml_block_html(source):
     The block sizes to the formula. The inner block preserves the browser's
     intrinsic math width; neither the font nor the native fraction/matrix
     layout is scaled to the host viewport. A formula wider than the host
-    scrolls inside the block. Only fixed host styles are emitted. The raw
+    scrolls inside the block. Block padding keeps the formula's vertical
+    extent inside that scroll box, so scripts, roots and fraction ink do not
+    open a vertical scrollbar. Only fixed host styles are emitted. The raw
     MathML validator remains the sole owner of accepted elements and attributes.
     """
     content = tag("div", trusted_html(mathml_fence_html(source)),
@@ -83,7 +85,7 @@ def mathml_block_html(source):
     return tag("div", content, attrs={
         "class": "ui-math-scroll", "tabindex": 0, "role": "group",
         "aria-label": "数式",
-        "style": "width:max-content;min-width:0;max-width:100%;overflow-x:auto;padding-block:0.25em",
+        "style": "width:max-content;min-width:0;max-width:100%;overflow-x:auto;padding-block:0.5em",
     })
 
 
