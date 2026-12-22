@@ -1,4 +1,4 @@
-"""🎞️ Media: module mounting, pinned assets, gif.js, the PNG writer and visual baselines."""
+"""🎞️ Media: module mounting, pinned assets, gif.js, and shared image codecs."""
 
 import base64
 import hashlib
@@ -18,9 +18,9 @@ from PIL import Image, ImageSequence
 import pysaiyanweboo
 import pysaiyanweboo as ui
 from pswlib.browser import mount_html
+from pswlib.cacherecycle import png_encode
 from pysaiyanweboo import classic_script, render_document
 from support import node26, node_js
-from tools.check_visual_regression import compare, rgb_png
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -560,130 +560,16 @@ def test_home_label_names_the_shortcut_and_replaces_icons_once():
         pysaiyanweboo.home_label("<p>no head</p>", "x")
 
 
-# ═══ 🖼️ png writer ═══════════════════════════════════════════════════════════════════════════════════════
-# Independent decode checks for the stdlib PNG fixture writer.
+# ═══ 🖼️ shared png fixture helper (delegates encoding to CaChereCyCle's pswlib.cacherecycle.png_encode) ═══
 
-@pytest.mark.parametrize("size,color,rectangles", [
-    ((1, 1), (0, 0, 0), []),
-    ((64, 48), (200, 80, 40), []),
-    ((64, 48), (13, 17, 23), [((8, 8, 24, 24), (255, 0, 0))]),
-    ((40, 40), (0, 0, 255), [((0, 20, 20, 40), (255, 0, 0))]),
-    ((5, 3), (1, 2, 3), [((0, 0, 5, 3), (255, 255, 255)), ((1, 1, 4, 3), (4, 5, 6))]),
-])
-def test_png_pixels_match_independent_pillow_decode(size, color, rectangles):
-    image = Image.open(io.BytesIO(rgb_png(*size, color, rectangles=rectangles)))
-    image.load()
-    assert image.format == "PNG" and image.mode == "RGB" and image.size == size
-    for y in range(size[1]):
-        for x in range(size[0]):
-            expected = color
-            for (left, top, right, bottom), fill in rectangles:
-                if left <= x < right and top <= y < bottom:
-                    expected = fill
-            assert image.getpixel((x, y)) == expected
-
-
-def test_png_writer_works_without_site_packages():
-    result = subprocess.run([sys.executable, "-S", "-c",
-        "import sys; from tools.check_visual_regression import rgb_png; "
-        "sys.stdout.buffer.write(rgb_png(64, 48, (200, 80, 40)))"],
-        cwd=Path(__file__).resolve().parents[1], check=True, capture_output=True)
-    image = Image.open(io.BytesIO(result.stdout))
-    image.load()
-    assert image.size == (64, 48) and image.getpixel((63, 47)) == (200, 80, 40)
-
-
-@pytest.mark.parametrize("args,kwargs", [
-    ((0, 1, (0, 0, 0)), {}), ((True, 1, (0, 0, 0)), {}),
-    ((4097, 1, (0, 0, 0)), {}), ((1, 1, (256, 0, 0)), {}),
-    ((1, 1, (True, 0, 0)), {}), ((1, 1, (0, 0)), {}),
-    ((2, 2, (0, 0, 0)), {"rectangles": [((-1, 0, 1, 1), (0, 0, 0))]}),
-    ((2, 2, (0, 0, 0)), {"rectangles": [((0, 0, 3, 1), (0, 0, 0))]}),
-    ((2, 2, (0, 0, 0)), {"rectangles": [((0, 0, 1), (0, 0, 0))]}),
-])
-def test_png_writer_rejects_invalid_input(args, kwargs):
-    with pytest.raises(ValueError):
-        rgb_png(*args, **kwargs)
-
-
-# ═══ 👀 visual regression ═════════════════════════════════════════════════════════════════════════════════
-
-def _png(width=1, height=1):
-    # The checker validates the PNG signature and IHDR width/height bytes only.
-    return (
-        b"\x89PNG\r\n\x1a\n"
-        + b"\x00\x00\x00\x0dIHDR"
-        + width.to_bytes(4, "big")
-        + height.to_bytes(4, "big")
-    )
-
-
-class VisualRegressionTest(unittest.TestCase):
-    def test_missing_candidate_directory_is_setup_error(self):
-        with tempfile.TemporaryDirectory() as root:
-            missing = Path(root) / "missing"
-            self.assertEqual(compare(missing, Path(root) / "baseline", False), 2)
-
-    def test_no_matching_candidates_is_setup_error(self):
-        with tempfile.TemporaryDirectory() as root:
-            root_path = Path(root)
-            (root_path / "other.png").write_bytes(_png())
-            self.assertEqual(compare(root_path, root_path / "baseline", False), 2)
-
-    def test_candidate_mode_allows_missing_baseline(self):
-        with tempfile.TemporaryDirectory() as root:
-            root_path = Path(root)
-            (root_path / "pswb-contract.png").write_bytes(_png())
-            self.assertEqual(compare(root_path, root_path / "baseline", False), 0)
-
-    def test_enforcement_mode_rejects_missing_baseline(self):
-        with tempfile.TemporaryDirectory() as root:
-            root_path = Path(root)
-            (root_path / "pswb-contract.png").write_bytes(_png())
-            self.assertEqual(compare(root_path, root_path / "baseline", True), 1)
-
-    def test_comparison_reads_each_png_once(self):
-        with tempfile.TemporaryDirectory() as root:
-            candidate = Path(root) / "pswb-contract.png"
-            baseline = Path(root) / "baseline"
-            baseline.mkdir()
-            original = rgb_png(2, 3, (4, 5, 6))
-            candidate.write_bytes(original)
-            reference = baseline / candidate.name
-            reference.write_bytes(original)
-            with patch.object(Path, "read_bytes", autospec=True, side_effect=Path.read_bytes) as read:
-                with patch("sys.stdout", new_callable=io.StringIO) as output:
-                    self.assertEqual(compare(candidate.parent, baseline, True), 0)
-            self.assertEqual([call.args[0] for call in read.call_args_list], [candidate, reference])
-            row, = json.loads(output.getvalue())
-            self.assertEqual(row["candidate_size"], [2, 3])
-            self.assertEqual(row["baseline_sha256"], hashlib.sha256(original).hexdigest())
-            self.assertEqual(row["status"], "match")
-
-    def test_pattern_can_limit_enforcement_scope(self):
-        with tempfile.TemporaryDirectory() as root:
-            root_path = Path(root)
-            baseline = root_path / "baseline"
-            baseline.mkdir()
-            contract = root_path / "pswb-contract-v1.png"
-            gallery = root_path / "pswb-gallery.png"
-            contract.write_bytes(_png(2, 3))
-            gallery.write_bytes(_png(4, 5))
-            (baseline / contract.name).write_bytes(contract.read_bytes())
-
-            self.assertEqual(
-                compare(
-                    root_path,
-                    baseline,
-                    True,
-                    pattern="pswb-contract-*.png",
-                ),
-                0,
-            )
-
-
-if __name__ == "__main__":
-    unittest.main()
+def _fixture_png(width: int, height: int, color: tuple[int, int, int], *, rectangles=()) -> bytes:
+    pixels = bytearray((*color, 255) * (width * height))
+    for (left, top, right, bottom), fill in rectangles:
+        row = bytes((*fill, 255)) * (right - left)
+        for y in range(top, bottom):
+            start = (y * width + left) * 4
+            pixels[start:start + len(row)] = row
+    return png_encode(width, height, bytes(pixels))
 
 
 # ═══ 🏷️ output names for recordings (were tested through the world's demo recorder, which moved to the portfolio) ═══
@@ -777,11 +663,10 @@ import time  # noqa: E402
 
 
 def _gif_png(color, mark=None, size=(64, 48)):
-    from tools.check_visual_regression import rgb_png
     if isinstance(color, str):
         color = {"black": (0, 0, 0), "white": (255, 255, 255)}[color]
     rectangles = [((8, 8, 24, 24), mark)] if mark else []
-    return rgb_png(*size, color, rectangles=rectangles)
+    return _fixture_png(*size, color, rectangles=rectangles)
 
 
 def test_gif_keeps_real_timing_and_decodes_to_the_same_pictures():
@@ -849,8 +734,7 @@ def test_a_still_picture_zooms_in_and_back_out_for_each_anchor():
     """🎞 zoom_shots (Ironmate's png_zoom_gif): the whole picture, in toward each anchor, back out the same way, with the stops held."""
     pytest.importorskip("PIL")
     from PIL import Image
-    from tools.check_visual_regression import rgb_png
-    png = rgb_png(40, 40, (0, 0, 255), rectangles=[((0, 20, 20, 40), (255, 0, 0)), ((20, 0, 40, 20), (0, 255, 0))])   # red bottom left, green top right
+    png = _fixture_png(40, 40, (0, 0, 255), rectangles=[((0, 20, 20, 40), (255, 0, 0)), ((20, 0, 40, 20), (0, 255, 0))])   # red bottom left, green top right
     shots = pysaiyanweboo.zoom_shots(png, anchors=["↙️", (1, 0)], factor=2, steps=4)
     assert len(shots) == 1 + 2 * 4 * 2                          # the whole picture, then four in and four out for each anchor
     frames = [Image.open(io.BytesIO(shot)).convert("RGB") for _, shot in shots]
@@ -868,7 +752,7 @@ def test_a_still_picture_zooms_in_and_back_out_for_each_anchor():
         with pytest.raises(ValueError):
             pysaiyanweboo.zoom_shots(png, **bad)
     with pytest.raises(ValueError, match="32000000"):
-        pysaiyanweboo.zoom_shots(rgb_png(800, 800, (0, 0, 0)), steps=120)
+        pysaiyanweboo.zoom_shots(_fixture_png(800, 800, (0, 0, 0)), steps=120)
 
 
 def test_gif_zoom_goes_in_toward_the_anchor_and_stays_on_the_real_clock():
@@ -877,8 +761,7 @@ def test_gif_zoom_goes_in_toward_the_anchor_and_stays_on_the_real_clock():
 
     class Page:                                                 # a screenshot of a red corner (bottom left) on blue
         def screenshot(self, type):
-            from tools.check_visual_regression import rgb_png
-            return rgb_png(40, 40, (0, 0, 255), rectangles=[((0, 20, 20, 40), (255, 0, 0))])
+            return _fixture_png(40, 40, (0, 0, 255), rectangles=[((0, 20, 20, 40), (255, 0, 0))])
 
     camera = pysaiyanweboo.GifCamera(Page())
     camera.zoom(anchor=(0, 1), factor=2, steps=4, hold_ms=300)

@@ -232,17 +232,24 @@ UI_EVIDENCE = ROOT / "screenshot-evidence"
 
 
 def capture_ui():
-    """Use the existing test server and Playwright CLI; write each image once."""
+    """Use the existing test server and Python Playwright; write each image once."""
     from btk import serve_static
+    from playwright.sync_api import sync_playwright
 
     UI_EVIDENCE.mkdir(parents=True, exist_ok=True)
-    with serve_static(ROOT / "build/site", port=8000) as origin:
-        for route, filename, viewport in UI_CAPTURES:
-            _run(
-                ["npx", "playwright", "screenshot", "--browser=chromium",
-                 "--viewport-size=" + viewport, origin + "/" + route,
-                 str(UI_EVIDENCE / filename)], cwd=ROOT,
-            )
+    with serve_static(ROOT / "build/site", port=8000) as origin, sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        try:
+            for route, filename, viewport in UI_CAPTURES:
+                width, height = (int(part) for part in viewport.split(","))
+                page = browser.new_page(viewport={"width": width, "height": height})
+                try:
+                    page.goto(origin + "/" + route, wait_until="load")
+                    page.screenshot(path=str(UI_EVIDENCE / filename))
+                finally:
+                    page.close()
+        finally:
+            browser.close()
 
 
 def ui_evidence(command):

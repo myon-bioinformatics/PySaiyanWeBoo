@@ -468,24 +468,10 @@ uvx --from git+https://github.com/myon-bioinformatics/BrowserTestKit evidence-gi
 
 ## Visual regression
 
-The deterministic Chromium screenshot lane now also runs
-`tools/check_visual_regression.py`.
-
-The rollout is intentionally two-stage:
-
-1. candidate mode: screenshots are validated as PNGs and compared when a reviewed
-   baseline exists;
-2. enforcement mode: `--require-baseline` can be enabled once all stable
-   contract fixtures have reviewed baselines.
-
-Baseline updates are reviewed UI changes, not automatic CI output.
-
-The checker requires an existing candidate directory and emits an explicit
-setup error if no PNGs match the configured pattern. By default it considers
-`pswb-*.png`; `--pattern` can narrow enforcement to stable contract
-fixtures before examples/gallery captures become blocking.
-
-CI runs the checker with Python 3.15; it supports the 3.12 floor.
+Screenshot validation and capture receipts run through BrowserTestKit in
+`ui-smoke.yml` (see [Shared screenshot checks](#shared-screenshot-checks));
+the legacy `tools/check_visual_regression.py` checker and its duplicate PNG
+encoder were retired in favor of BrowserTestKit and `pswlib/cacherecycle.py`.
 
 ## Roadmap
 

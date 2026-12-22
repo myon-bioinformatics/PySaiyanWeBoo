@@ -213,41 +213,10 @@ canonical metadata, screenshots and Pages reporting remain separate. See
 
 ## Visual regression baselines
 
-`tests/visual-baseline/` is the reviewed PNG baseline lane for deterministic Chromium
-captures.
-
-Current policy:
-
-- pull requests always generate candidate screenshots;
-- if a reviewed baseline exists, exact PNG equality is checked;
-- if no baseline exists, CI reports `missing-baseline` but does not fail;
-- a future enforcement switch may pass `--require-baseline` once reviewed
-  baselines are committed for all stable fixtures;
-- baseline changes must be intentional and reviewed together with the UI change.
-
-The first stable target is `contract/v1/example.html`. Gallery/example pages
-may also receive baselines, but the frozen contract fixture has priority.
-
-
-### Candidate selection
-
-The default checker pattern is `pswb-*.png`, meaning every deterministic
-screenshot produced by the current CI lane is visible in the candidate report.
-
-Enforcement may be rolled out more narrowly with `--pattern`, for example:
-
-```sh
-python tools/check_visual_regression.py \
-  --candidate-dir . \
-  --pattern "pswb-contract-*.png" \
-  --require-baseline
-```
-
-This lets the frozen contract fixture become blocking before gallery/demo
-screenshots do.
-
-The directory is created with the first reviewed baseline; until then every
-candidate reports `missing-baseline`.
+PNG capture receipts and tamper-rejection checks run in `ui-smoke.yml` through
+BrowserTestKit (`seal-ui` / `check-ui` / `probe-ui`); image comparison belongs to
+BrowserTestKit (`btklib/image_diff.py` and the vendored `pswlib/rgba.py`), not a
+separate PSWB checker.
 
 ### Plotly
 

@@ -95,10 +95,18 @@ class CanonicalCI(unittest.TestCase):
         self.assertNotIn('repo-metadata --format v1', text)
         self.assertIn('vendor/gh_identity.py tooling', text)
         self.assertNotIn('fetch() {', text)
+        self.assertFalse((workflows / 'auth-contract.yml').exists())
+        self.assertIn('python -S -m unittest discover -s tests -p test_mock_auth.py -v', text)
+        self.assertIn('python -S -O -m unittest discover -s tests -p test_mock_auth.py -v', text)
         smoke = (workflows / 'ui-smoke.yml').read_text(encoding='utf-8')
         for command in ('capture-ui', 'seal-ui', 'check-ui', 'probe-ui'):
             self.assertIn('scripts/ci_checks.py ' + command, smoke)
+        self.assertIn('uv run --locked --only-group world-test python scripts/ci_checks.py capture-ui', smoke)
+        self.assertNotIn('npm ci', smoke)
+        self.assertNotIn('check_visual_regression.py', smoke)
         self.assertIn('path: screenshot-evidence/pswb-*.png', smoke)
+        for retired in ('package.json', 'package-lock.json', 'tools/check_visual_regression.py'):
+            self.assertFalse((ROOT / retired).exists(), retired)
         studio = (workflows / 'successor-studios.yml').read_text(encoding='utf-8')
         self.assertIn('nano_apt.py --list ci/apt-audio.txt --install --strict', studio)
         self.assertIn('pactl load-module module-native-protocol-tcp listen=127.0.0.1', studio)
@@ -240,3 +248,89 @@ class CanonicalCI(unittest.TestCase):
         with patch.dict(ci_checks.os.environ, {"TESTS": "--help"}):
             with self.assertRaises(ValueError):
                 ci_checks.platform_tests()
+
+    def test_capture_ui_uses_python_playwright_and_shared_server(self):
+        import sys
+        from contextlib import contextmanager
+        from tempfile import TemporaryDirectory
+        from types import ModuleType
+        from unittest.mock import patch
+        from scripts import ci_checks
+
+        visits = []
+
+        class FakePage:
+            def __init__(self, viewport):
+                self.viewport = viewport
+                self.closed = False
+
+            def goto(self, url, *, wait_until=None):
+                self.url = url
+                self.wait_until = wait_until
+
+            def screenshot(self, *, path):
+                visits.append((self.viewport, self.url, self.wait_until, path))
+
+            def close(self):
+                self.closed = True
+
+        class FakeBrowser:
+            def __init__(self):
+                self.pages = []
+                self.closed = False
+
+            def new_page(self, *, viewport):
+                page = FakePage(viewport)
+                self.pages.append(page)
+                return page
+
+            def close(self):
+                self.closed = True
+
+        browser = FakeBrowser()
+
+        @contextmanager
+        def fake_playwright():
+            class PW:
+                class chromium:
+                    @staticmethod
+                    def launch():
+                        return browser
+
+            yield PW()
+
+        @contextmanager
+        def fake_serve(directory, *, port=8000):
+            self.assertEqual(directory, ci_checks.ROOT / "build/site")
+            self.assertEqual(port, 8000)
+            yield "http://127.0.0.1:8000"
+
+        fake_btk = ModuleType("btk")
+        fake_btk.serve_static = fake_serve
+        fake_pw_pkg = ModuleType("playwright")
+        fake_pw_sync = ModuleType("playwright.sync_api")
+        fake_pw_sync.sync_playwright = fake_playwright
+        fake_pw_pkg.sync_api = fake_pw_sync
+
+        with TemporaryDirectory() as directory:
+            evidence = Path(directory) / "screenshot-evidence"
+            with patch.object(ci_checks, "UI_EVIDENCE", evidence), patch.dict(
+                sys.modules,
+                {"btk": fake_btk, "playwright": fake_pw_pkg, "playwright.sync_api": fake_pw_sync},
+            ):
+                ci_checks.capture_ui()
+            self.assertTrue(evidence.is_dir())
+            self.assertTrue(browser.closed)
+            self.assertTrue(all(page.closed for page in browser.pages))
+            self.assertEqual(
+                visits,
+                [
+                    (
+                        {"width": int(vp.split(",")[0]), "height": int(vp.split(",")[1])},
+                        "http://127.0.0.1:8000/" + route,
+                        "load",
+                        str(evidence / name),
+                    )
+                    for route, name, vp in ci_checks.UI_CAPTURES
+                ],
+            )

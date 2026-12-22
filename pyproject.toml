@@ -15,9 +15,7 @@ dependencies = []
 pysaiyanweboo = "pysaiyanweboo:main"
 
 [dependency-groups]
-# Optional focused test profile; default/full CI remains unchanged.
-# The browser lane (successor-studios) adds the Python Playwright client, which installs
-# its own browser; the npm playwright in package.json serves only the ui-smoke screenshots.
+# Optional focused browser-test profile shared by platform-matrix, successor-studios, and ui-smoke.
 world-test = ["pytest>=8", "anyio>=4.15.1", "playwright>=1.64.0", "pillow>=13.0.0"]
 # Default sync: pytest and PyYAML only. Stagehand is browser tooling, opt-in via --group stagehand.
 dev = [

@@ -55,8 +55,10 @@ JWT verifier, or production Digest implementation. No external service is used.
   plus 20 helper vectors. Requires Dart >=3.12 and pub access, without Flutter.
   The automatic Local auth contract workflow runs this comparison.
   Update 2026-11-18: `flutter_navigation_basic` is archived, so this tool and the
-  workflow's `dart-parity` job were removed. The Python tests below remain; the
-  description above is the record of the last comparison.
+  workflow's `dart-parity` job were removed. Update 2026-12-21: the remaining
+  `-S` and `-S -O` Python checks were consolidated into `.github/workflows/ci.yml`
+  (`python-floor-page-contract`) and the separate `auth-contract.yml` workflow was
+  retired; the description above is the record of the last Dart comparison.
 - Browser regression: `python -m unittest -v tests.integration.controls_browser.MockAuthBrowserTests`.
   Existing Platform matrix desktop lanes run it in Chromium, Firefox and WebKit.
   It covers eleven presets, actual status/headers, signed success and replay,
