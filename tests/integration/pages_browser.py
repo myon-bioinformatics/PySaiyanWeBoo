@@ -7140,7 +7140,8 @@ function show(name){for(const section of document.querySelectorAll('section'))se
     def test_switching_views_back_and_forth_adds_no_style_script_canvas_image_id_or_listener(self):
         """♻️ #689: a joined view leaves the document when another shows (its <style>, <script>, canvas, image and ids with it) and comes
         back as it was left, its scripts not run again: three rounds over the views leave 🏠 as it started, the second and third rounds
-        count the same (live listeners too, after GC), a #section of a view that is out of the document still opens it."""
+        count the same (live listeners too, after GC), a #section of a view that is out of the document still opens it; 🏠 leaves too, so
+        one <main> is on the page, and a view whose scripts ran says so (data-ui-view-ran, #743)."""
         def doc(name):
             img = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'/%3E"
             return (f'<!doctype html><html><head><title>{name.upper()}</title><style>#{name}-box{{outline:3px solid rgb(1, 2, 3)}}</style></head><body><main>'
@@ -7154,7 +7155,7 @@ function show(name){for(const section of document.querySelectorAll('section'))se
         page = ui.add_part(page, ui.component_parts('views', [{'source': f'{n}.html', 'document': doc(n)} for n in names], at='index.html'))
         census = """() => { const ids = [...document.querySelectorAll('[id]')].map(n => n.id);
             return [document.scripts.length, document.querySelectorAll('style,link[rel~=stylesheet]').length, document.querySelectorAll('canvas').length,
-                    document.images.length, ids.length - new Set(ids).size] }"""
+                    document.images.length, ids.length - new Set(ids).size, document.querySelectorAll('main').length] }"""
         settled = """name => uiViews.current === name && (name === 'home' || (document.body.dataset.ran || '').includes(name + ';'))
             && [...document.querySelectorAll('[data-ui-view][hidden]')].every(v => !v.querySelector('canvas'))"""
         directory = tempfile.mkdtemp()
@@ -7196,6 +7197,8 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                         self.assertEqual(turn['home'][0], start)                               # 🏠 as it started: nothing a view brought stays
                         for name in names:
                             self.assertEqual(turn[name][0][4], 0, name)                        # 🆔 no id twice
+                            self.assertEqual(turn[name][0][5], 1, name)                        # 🏠 out too: one <main> (#743)
+                            self.assertTrue(page.evaluate('name => document.getElementById(name).hasAttribute("data-ui-view-ran")', name), name)
                     self.assertEqual({n: c for n, (c, _) in rounds[0].items()}, {n: c for n, (c, _) in rounds[1].items()})   # no <style>/<script> piles up, from the first round
                     self.assertEqual(rounds[1], rounds[2])                                     # 🔁 the same counts again, live listeners included
                     page.evaluate("location.hash = 'a'")
