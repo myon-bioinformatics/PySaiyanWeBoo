@@ -20,7 +20,8 @@ AUDIT_PIN = (
 )
 LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market.py", "pswlib/interactive_preview.py", "pswlib/mathml.py", "pswlib/sfx.py", "pswlib/html.py", "pswlib/browser.py", "pswlib/sensory_face.py", "pswlib/etch_sketch_ui.py", "pswlib/pyramid_sort_wave.py",
                  "pswlib/object_part_colors.py", "pswlib/element_appearance.py", "pswlib/studio_data.py",
-                 "pswlib/cacherecycle.py", "pswlib/rgba.py", "pswlib/json_structure.py", "pswlib/xml_structure.py", "pswlib/page_ooxml.py", "pswlib/svg_dsl.py", "pswlib/makimono_pyodide.py")   # 🐍 MAKIMONO's Pyodide room, vendored: async-task.js's pythonRoom
+                 "pswlib/cacherecycle.py", "pswlib/rgba.py", "pswlib/json_structure.py", "pswlib/xml_structure.py", "pswlib/page_ooxml.py", "pswlib/svg_dsl.py", "pswlib/junit_history.py",   # 🧾 Err-o-RoadRunner's JUnit records: report_read, run_test_suite
+                 "pswlib/makimono_pyodide.py")   # 🐍 MAKIMONO's Pyodide room, vendored: async-task.js's pythonRoom
 FORBIDDEN = (
     "tests/*", "docs/*", "examples/*", "reports/*", "build/*",
     "scripts/*", "tools/*", "vendor/*", "contract/*", "workbench/*",
