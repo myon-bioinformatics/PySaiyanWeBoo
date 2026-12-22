@@ -196,6 +196,9 @@ class RenderMarketTests(unittest.TestCase):
         self.assertIn('class="ui-math-scroll"', block)
         self.assertIn('tabindex="0"', block)
         self.assertIn('overflow-x:auto', block)
+        self.assertIn('width:max-content', block)
+        self.assertIn('max-width:100%', block)
+        self.assertIn('padding-block:0.25em', block)
         self.assertIn('min-width:max-content', block)
         self.assertIn(mathml_fence_html(formula), block)
         with self.assertRaises(ValueError):
