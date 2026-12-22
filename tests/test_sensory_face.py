@@ -30,7 +30,7 @@ class SensoryFaceTests(unittest.TestCase):
         self.series = mock.Mock(side_effect=lambda x, y, **kw: {
             "data": [{"x": list(x), "y": list(y), **kw}], "layout": {}})
         self.options = dict(compare_waveforms=self.compare, series_figure=self.series,
-                            renderer="./plotly.min.mjs")
+                            renderer="./plotly.min.mjs", module_base=".")
 
     def test_renders_all_six_senses_and_delegates_only_at_assembly(self):
         waves = default_sense_waveforms()
@@ -53,6 +53,12 @@ class SensoryFaceTests(unittest.TestCase):
         self.assertIn("./plotly.min.mjs", html)
         for removed in ("computeMetrics(", "drawWave(", "wave-canvas", "getContext('2d')"):
             self.assertNotIn(removed, html)
+        # 🔊 one Web Audio implementation (#602): the tone is the shared sfx.js, never a context of its own
+        self.assertIn('import {Sfx} from "./js/sfx.js";', html)
+        self.assertIn("await sfx.ready()", html)
+        self.assertIn("sfx.tone(", html)
+        for own in ("AudioContext", "createOscillator", "createGain"):
+            self.assertNotIn(own, html)
         self.assertEqual(self.compare.call_count, 12)
         self.assertEqual(self.series.call_count, 12)
         self.assertEqual(self.compare.call_args_list[:2],
@@ -65,7 +71,8 @@ class SensoryFaceTests(unittest.TestCase):
         self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", html)
         self.assertNotIn("<script>alert(1)</script>", html)
         for bad in ({"title": "   "}, {"initial_sense": "telepathy"},
-                    {"renderer": "https://example.invalid/plotly.mjs"}):
+                    {"renderer": "https://example.invalid/plotly.mjs"},
+                    {"module_base": "https://example.invalid/pswb"}, {"module_base": None}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 render_sensory_face_page(**{**self.options, **bad})
         for pair in ({"reference": [], "observed": []},
@@ -112,7 +119,7 @@ class SensoryFaceBrowserTests(unittest.TestCase):
         self.assertEqual(ssis.compare_waveforms([0.0, 0.0], [0.0, 0.0])["peak_shift"], 0)
         self.assertAlmostEqual(ssis.compare_waveforms([-10, 10], [10, -10])["cosine_similarity"], -1.0)
         options = dict(compare_waveforms=ssis.compare_waveforms, series_figure=dragowing.series_figure,
-                       renderer="./plotly.min.mjs", waveforms=waves)
+                       renderer="./plotly.min.mjs", module_base=".", waveforms=waves)
         for invalid in (math.nan, math.inf, True):
             bad = default_sense_waveforms()
             bad["sight"]["observed"][0] = invalid
@@ -127,6 +134,8 @@ class SensoryFaceBrowserTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, sync_playwright() as pw:
             site = Path(directory)
             shutil.copyfile(ROOT / "build/browser-modules/plotly.min.mjs", site / "plotly.min.mjs")
+            (site / "js").mkdir()
+            (site / "js/sfx.js").write_text(ui.js_source("sfx.js"), encoding="utf-8")
             browser = ui.launch_chromium(pw)
             try:
                 with serve_static(site) as origin:
@@ -204,6 +213,8 @@ class SensoryFaceBrowserTests(unittest.TestCase):
                                     page.locator("#sensory-root .controls").scroll_into_view_if_needed()
                                     receipt = layout_checkpoint(page, ["#toggle-wave-btn", "#play-tone-btn"], duration_ms=100)
                                     self.assertTrue(receipt["ok"], receipt)
+                                    page.locator("#play-tone-btn").click()      # 🔊 the shared sfx.js, inside the click
+                                    expect(root).to_have_attribute("data-audio-state", "played")
                                     self.assertEqual(page.evaluate("typeof globalThis.Plotly"), "undefined")
                                     self.assertFalse(errors, errors)
                                 finally:

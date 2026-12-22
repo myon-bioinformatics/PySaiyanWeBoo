@@ -253,3 +253,55 @@ def test_cards_on_one_page_share_one_script_and_keep_their_own_values():
         """(() => { eval(data); eval(data); for (const c of cards) c.parts['[data-sfx-play]'].onclick(); return played; })()""",
         script)
     assert result == [["tone", 440, 0.25], ["clink", 2600, 0.7]]
+
+
+def test_one_web_audio_implementation():
+    """#602: sfx.js is the one place that builds Web Audio nodes; pswlib pages (the sensory face's 🔊) import it."""
+    from pathlib import Path
+
+    from support import ROOT
+
+    owners = {name for name, js in u._JS.items() if "createOscillator" in js or "AudioContext" in js}
+    assert owners == {"sfx.js"}
+    for path in sorted((ROOT / "pswlib").glob("*.py")):
+        text = path.read_text(encoding="utf-8")
+        assert "createOscillator" not in text and "AudioContext" not in text, path.name
+
+
+def test_ready_opens_inside_the_tap_and_reports_live():
+    """``Sfx.ready()``: init in the gesture, wait for a suspended context to run → true; no Web Audio → false, no ctx."""
+    node26() or pytest.skip("Node 26+ required")
+    result = node_value(_FAKE_AUDIO.replace("globalThis.OfflineAudioContext = class {", """
+let resumes = 0;
+globalThis.window = globalThis;
+globalThis.document = {};
+globalThis.AudioContext = class {
+  constructor() { this.state = "suspended"; this.currentTime = 0; this.sampleRate = 8000; this.destination = node(); }
+  resume() { resumes++; return new Promise(r => setTimeout(() => { this.state = "running"; r(); }, 20)); }
+  async close() { this.state = "closed"; }
+  createGain() { return node(); }
+  createOscillator() { return node(); }
+  createBufferSource() { return node(); }
+  createBiquadFilter() { return node(); }
+  createStereoPanner() { return node(); }
+  createConvolver() { return node(); }
+  createWaveShaper() { return node(); }
+  createDynamicsCompressor() { return Object.assign(node(), {threshold: param(), knee: param(), ratio: param(),
+                                                             attack: param(), release: param()}); }
+  createBuffer(ch, len) { return {getChannelData: () => new Float32Array(len)}; }
+};
+globalThis.OfflineAudioContext = class {""", 1), """await (async () => {
+          const sfx = new m.Sfx();
+          const live = await sfx.ready();
+          sfx.tone({f: 440, dur: 0.18, vol: 0.08, wet: 0});
+          const played = started;
+          const state = sfx.soundState().state;
+          await sfx.dispose();
+          const Saved = globalThis.AudioContext;
+          delete globalThis.AudioContext;
+          const none = new m.Sfx();
+          const absent = [await none.ready(), none.ctx];
+          globalThis.AudioContext = Saved;
+          return {live, played: played > 0, state, resumed: resumes > 0, absent};
+        })()""")
+    assert result == {"live": True, "played": True, "state": "running", "resumed": True, "absent": [False, None]}
