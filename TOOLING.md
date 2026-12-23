@@ -16,14 +16,6 @@ PSWB keeps deterministic Playwright/Chromium verification through the shared
 Install development dependencies with uv and run them from that environment.
 pytest is a dev dependency with a lower bound only (`pytest>=8`).
 
-`pyproject.toml` sets `[tool.uv] override-dependencies` to lift transitive
-ceilings until upstream metadata catches up: Gradio 6.32.0 caps `pillow<13`,
-`safehttpx<0.2`, and `tomlkit<0.15` (Pillow 13+ addresses Dependabot JPEG CVEs);
-Playwright caps `pyee<15`. The pyee override is a lower bound (`pyee>=13`) so
-Python 3.12 and newer can take pyee 15, while Python 3.11 stays on a pyee
-release that supports it. Drop each override when the parent package allows the
-current PyPI release without conflict.
-
 ```sh
 uv run --locked pytest -v
 uv run --locked python vendor/gh_identity.py tooling --tool python --tool git --tool gh --tool node --tool npx --distribution pytest

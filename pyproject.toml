@@ -16,19 +16,13 @@ pysaiyanweboo = "pysaiyanweboo:main"
 
 [dependency-groups]
 # Optional focused browser-test profile shared by platform-matrix, successor-studios, and ui-smoke.
-world-test = ["pytest>=8", "anyio>=4.15.1", "playwright>=1.64.0", "pillow>=13.0.0"]
+world-test = ["playwright>=1.64.0", "pillow>=13.0.0"]
 # Default sync: pillow, pytest (with xdist: the CI suite runs on every core), and PyYAML only.
 dev = [
     "pillow>=13.0.0",
     "pytest>=8",
     "pytest-xdist>=3.8",
     "PyYAML>=6",
-]
-
-[tool.uv]
-override-dependencies = [
-    "pillow>=13.0.0",
-    "pyee>=13",
 ]
 
 [tool.setuptools]
