@@ -1016,7 +1016,7 @@ def test_one_locked_snapshot_and_one_product_suite_without_repository_writes():
     assert locked["needs"] == "changes"
     assert locked["if"] == tooling["if"] == "needs.changes.outputs.product_changed == 'true'"
     assert "strategy" not in locked and "strategy" not in tooling
-    assert tooling["needs"] == ["changes", "vendor-locked"]
+    assert tooling["needs"] == "changes"  # ⏱ checks the checked-out vendor/ itself, no wait for the snapshot
     assert locked["permissions"] == tooling["permissions"] == {"contents": "read"}
     baseline, test = locked["steps"], tooling["steps"]
     recreate = [s for s in baseline if "vendor_sync.py recreate" in s.get("run", "")]
@@ -1030,13 +1030,12 @@ def test_one_locked_snapshot_and_one_product_suite_without_repository_writes():
     assert snapshot["with"]["name"] == "vendor-snapshot"
     assert snapshot["with"]["path"] == "build/vendor-evidence-locked"
     assert baseline.index(recreate[0]) < baseline.index(snapshot)
-    download = next(i for i, s in enumerate(test) if s.get("name") == "Download verified vendor snapshot")
-    verify = next(i for i, s in enumerate(test) if s.get("name") == "Verify vendor snapshot before pytest")
+    assert not any(s.get("uses", "").startswith("actions/download-artifact@") for s in test)
+    verify = next(i for i, s in enumerate(test) if s.get("name") == "Verify checked-out vendor files before pytest")
     # Count the product command, not tooling metadata such as --distribution pytest.
     tests = [i for i, s in enumerate(test)
              if re.search(r"(?m)(?:^\s*|\s--\s+)uv run --locked pytest(?:\s|$)", s.get("run", ""))]
-    assert len(tests) == 1 and download < verify < tests[0]
-    assert test[download]["with"]["name"] == snapshot["with"]["name"]
+    assert len(tests) == 1 and verify < tests[0]
     assert test[verify]["run"] == "python -S .vendor-sync-tools/tools/vendor_sync.py check --manifest vendor.lock.json"
     node = next(s for s in test if s.get("uses", "").startswith("actions/setup-node@"))
     assert node["with"]["node-version"] == "26.15.1"

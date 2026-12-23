@@ -13,8 +13,9 @@ checked-in bytes, retrieves the fixed commit sources into an empty staging
 directory, verifies the new bytes, and verifies the resulting checkout.
 
 The sole `vendor-locked` job publishes that verified snapshot as
-`vendor-snapshot` via the parent's `vendor_stage.py`. The `tooling` job downloads
-and checks it before running the existing pytest suite once. Its
+`vendor-snapshot` via the parent's `vendor_stage.py`. The `tooling` job does not
+wait for it: it checks the checked-out `vendor/` against `vendor.lock.json` before
+running the existing pytest suite once. Its
 `vendor-lock-py3.15` artifact records the bytes actually used; both evidence
 uploads retain failure evidence. No separate duplicate product suite or
 metadata producer remains.
