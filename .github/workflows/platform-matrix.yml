@@ -24,7 +24,7 @@ on:
       - 'tests/fixtures/numbered_routes.toml'
       - 'tests/fixtures/contract_golden.json'
       - '.github/workflows/platform-matrix.yml'
-  # ⏱ Firefox / WebKit run here (main) and on the schedule; pull requests run the Chromium lanes
+  # ⏱ Firefox / WebKit run here (main) and on the schedule; pull requests run the Chromium lanes (main keeps one)
   push:
     branches: [main]
     paths:
@@ -63,9 +63,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # ⏱ Chromium on every run; Firefox / WebKit only on main pushes and the schedule
+        # ⏱ Chromium: both lanes on pull requests and the schedule. A main push already ran them in its pull request,
+        # so it keeps one desktop lane with only the classes no other engine runs (direct pushes still get Chromium).
+        # Firefox / WebKit only on main pushes and the schedule.
         include: >-
           ${{ fromJSON(format('[{0}{1}]',
+          github.event_name == 'push' && '{"name": "chromium / desktop", "browser": "chromium", "profile": "desktop", "tests": "StudyBrowserTests RunbookBrowserTests RenderMarketMathBrowserTests"}' ||
           '{"name": "chromium / desktop", "browser": "chromium", "profile": "desktop", "tests": "ClipboardBrowserTests PlaygroundBrowserTests ReportBrowserTests PatternBrowserTests PatternBridgeBrowserTests MockAuthBrowserTests ScreensBrowserTests ImageStudioBrowserTests GifBrowserTests StudyBrowserTests RunbookBrowserTests RenderMarketMathBrowserTests"},
           {"name": "chromium / Pixel 7 (emulation)", "browser": "chromium", "profile": "pixel", "tests": ""}',
           github.event_name != 'pull_request' && ', {"name": "firefox / desktop", "browser": "firefox", "profile": "desktop", "tests": "ClipboardBrowserTests PlaygroundBrowserTests ReportBrowserTests PatternBrowserTests PatternBridgeBrowserTests MockAuthBrowserTests ScreensBrowserTests ImageStudioBrowserTests GifBrowserTests"},
