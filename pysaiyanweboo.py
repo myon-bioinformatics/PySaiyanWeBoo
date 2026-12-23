@@ -11443,11 +11443,11 @@ export function createNliJudge({dtype = "q8", source = dtype==="fp32"?"original"
     if (!DTYPES.includes(dtype)) throw new RangeError(`dtype is one of ${DTYPES.join(", ")}`);
     if (source!=="community" && !(source==="original" && dtype==="fp32")) throw new RangeError("unsupported NLI source/dtype");
     let client;
-    const ask = async payload => {
+    const ask = async (payload, classify = false) => {
         if (!client || client.closed) client = workerClient(new Worker(import.meta.url, {type: "module"}), {timeoutMs});
         const current = client;
         try {
-            return await current.request([...payload, dtype, source]).promise;
+            return await current.request([...payload, dtype, source, classify]).promise;
         } catch (error) {
             current.close(error);
             throw error;
@@ -11458,6 +11458,12 @@ export function createNliJudge({dtype = "q8", source = dtype==="fp32"?"original"
         async score(question, hypotheses) {
             if (!Object.keys(hypotheses).length) return {};
             return ask([question, hypotheses]);
+        },
+        // The same model distinguishes entailment, contradiction and neutral for an explicit premise/hypothesis.
+        async classify(premise, hypothesis) {
+            if (typeof premise !== "string" || !premise.trim() || typeof hypothesis !== "string" || !hypothesis.trim())
+                throw new TypeError("premise and hypothesis must be nonempty strings");
+            return (await ask([premise, {hypothesis}], true)).hypothesis;
         },
         // 🔥 The weights alone, so the judge can start when the answer model does (local-model.js's judge option).
         async warm() { await ask(["", {}]); },
@@ -11480,7 +11486,10 @@ async function loadJudge(dtype, source) {
     const entailment = Object.entries(model.config.id2label).find(([, label]) => label.toLowerCase() === "entailment");
     if (!entailment) throw new Error("The judge has no entailment label");
     const index = Number(entailment[0]);
-    return async (question, hypotheses) => {
+    const labels = Object.fromEntries(Object.entries(model.config.id2label).map(([id, label]) => [label.toLowerCase(), Number(id)]));
+    return async (question, hypotheses, classify = false) => {
+        if (classify && !["entailment", "contradiction", "neutral"].every(label => Number.isInteger(labels[label])))
+            throw new Error("The judge has no complete NLI labels");
         const pairs = Object.entries(hypotheses);
         const input = tokenizer(pairs.map(() => question), {
             text_pair: pairs.map(([, hypothesis]) => hypothesis),
@@ -11491,17 +11500,19 @@ async function loadJudge(dtype, source) {
             const logits = rows[row];
             const max = Math.max(...logits);
             const weights = logits.map(logit => Math.exp(logit - max));
-            return [family, weights[index] / weights.reduce((sum, weight) => sum + weight, 0)];
+            const total = weights.reduce((sum, weight) => sum + weight, 0);
+            const score = classify ? Object.fromEntries(["entailment", "contradiction", "neutral"].map(label => [label, weights[labels[label]] / total])) : weights[index] / total;
+            return [family, score];
         }));
     };
 }
 
 if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScope) {
     let judge;
-    self.onmessage = async ({data: [id, question, hypotheses, dtype, source]}) => {
+    self.onmessage = async ({data: [id, question, hypotheses, dtype, source, classify]}) => {
         try {
             const score = await (judge ??= loadJudge(dtype, source));   // one worker, one precision: createNliJudge() fixes it
-            self.postMessage([id, null, Object.keys(hypotheses).length ? await score(question, hypotheses) : {}]);
+            self.postMessage([id, null, Object.keys(hypotheses).length ? await score(question, hypotheses, classify) : {}]);
         } catch (error) {
             self.postMessage([id, String(error?.message ?? error)]);
         }
