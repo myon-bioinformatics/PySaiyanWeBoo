@@ -20642,7 +20642,7 @@ def normalize_object_parts(parts: Sequence[Mapping[str, Any]]) -> tuple[dict[str
 
 def _validate_part_scope(scope: str, name: str = "scope") -> str:
     """🪪 The one check for a scope or an element id (a letter, then up to 63 letters, digits, _ or -), shared by the part
-    picker, pswlib's element_appearance, object_part_colors, etch_sketch_ui and pyramid_sort_wave (#602)."""
+    picker, pswlib's element_appearance, object_part_colors, etch_sketch_ui, pyramid_sort_wave and tetris_board (#602)."""
     if not isinstance(scope, str) or not _OBJECT_PART_SCOPE.fullmatch(scope):
         raise ValueError(f"{name} must match {_OBJECT_PART_SCOPE.pattern!r}, got {scope!r}")
     return scope
