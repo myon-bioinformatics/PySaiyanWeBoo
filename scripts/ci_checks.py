@@ -319,7 +319,8 @@ def platform_tests():
                 raise ValueError("expected canonical Markdown, ascii_artist and TOON source pins")
             stage_render_sources(Path(directory), provider, pins=pins)
             env["RENDER_MARKET_SOURCE_ROOT"] = directory
-        # ⏱ One process per declared class, side by side on the runner's cores (each keeps its own browser);
+        # ⏱ One process per declared class, side by side on half the runner's cores (each keeps its own browser;
+        # the probe step runs beside them, and timed drags in WebKit missed their ease with every core taken);
         # outputs are printed whole, in the declared order, and the first failure's exit code is kept.
         from concurrent.futures import ThreadPoolExecutor
 
@@ -327,7 +328,7 @@ def platform_tests():
             return _run(["uv", "run", "--locked", "--only-group", "world-test", "python", "-m", "unittest",
                          "-v", target], cwd=ROOT, env=env, check=False)
 
-        with ThreadPoolExecutor(max_workers=min(len(targets), os.cpu_count() or 1)) as pool:
+        with ThreadPoolExecutor(max_workers=min(len(targets), max(1, (os.cpu_count() or 2) // 2))) as pool:
             done = list(pool.map(one, targets))
     codes = []
     for res in done:
