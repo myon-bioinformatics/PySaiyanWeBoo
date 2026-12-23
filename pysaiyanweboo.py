@@ -11493,8 +11493,9 @@ async function loadJudge(dtype, source) {
         const pairs = Object.entries(hypotheses);
         const input = tokenizer(pairs.map(() => question), {
             text_pair: pairs.map(([, hypothesis]) => hypothesis),
-            padding: true, truncation: true, max_length: 256,
+            padding: true, truncation: !classify, max_length: 256,
         });
+        if (classify && input.input_ids.dims.at(-1) > 256) throw new RangeError("NLI pair exceeds 256 tokens");
         const rows = (await model(input)).logits.tolist();
         return Object.fromEntries(pairs.map(([family], row) => {
             const logits = rows[row];

@@ -77,8 +77,9 @@ const source = readFileSync(new URL("./js/nli-judge.js", import.meta.url), "utf8
 const start = source.indexOf("async function loadJudge(");
 const end = source.indexOf("\nif (typeof WorkerGlobalScope", start);
 const env = {backends:{onnx:{wasm:{}}}};
+let length = 16;
 let logits = [0, 2, 1];   // labels intentionally not in conventional order
-const mock = {env, AutoTokenizer:{from_pretrained:async()=>()=>({})},
+const mock = {env, AutoTokenizer:{from_pretrained:async()=>()=>({input_ids:{dims:[1,length]}})},
     AutoModelForSequenceClassification:{from_pretrained:async()=>{
         const model = async()=>({logits:{tolist:()=>[logits]}});
         model.config={id2label:{0:"neutral",1:"entailment",2:"contradiction"}};
@@ -96,4 +97,7 @@ for (const row of [[0,2,1],[3,0,1],[0,1,3]]) {
     assert.ok(Math.abs(all.entailment+all.contradiction+all.neutral-1)<1e-12);
     assert.equal(Object.keys(all).reduce((a,b)=>all[a]>all[b]?a:b),["neutral","entailment","contradiction"][row.indexOf(Math.max(...row))]);
 }
+length = 257;
+await assert.rejects(score("premise",{h:"hypothesis"},true), /256 tokens/);
+assert.equal(typeof (await score("premise",{h:"hypothesis"})).h,"number");
 """)
