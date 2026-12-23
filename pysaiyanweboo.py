@@ -10713,7 +10713,8 @@ def _chrome_clip_html() -> str:
     works out, as a map's point link) leaves the page and its row presses it. ``data-chrome-twin`` puts out of sight a page control that
     a row here already does (a "copy the address" button beside its link). A button with data-chrome-share="label" delegates its own native share action to ⋯. Below the rows, 🕘 every text this page copied (ui.js's
     ``copyText`` says ``pswb-copied``) and every text typed into its fields (a ``change`` of a textarea or a text, search, URL or
-    number input; never a password, a field marked ``autocomplete="off"``, a one-time code, a card or ``data-chrome-private``),
+    number input; never a password, a one-time code or a card, as any of its ``autocomplete`` tokens says, nor ``data-chrome-private``;
+    ``autocomplete="off"`` alone only turns the browser's suggestions off, so such a field is kept),
     newest first, under ``session_clip_save``'s rules: press one to copy it again, 🧹 forgets them.
     Kept in this browser (keeper): a reload or another page of the site keeps it, 🧹 lets it go; nothing is sent."""
     return ('<ol class="ui-world-rows" data-clip-held></ol>'
@@ -21148,9 +21149,10 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
    a.type='button';a.dataset.clipCopy=String(i);a.title=t.slice(0,512);a.textContent='🕘 '+(line.slice(0,64)||'␣');li.append(a);return li}));
   clipMenu.querySelector('[data-clip-clear]').hidden=!held.length},
   keep=e=>{const text=e.detail?.text;if(typeof text!=='string')return;held=sessionClipSave(held,text)[0];drawHeld()},
-  // ✏️ a field's text once it is changed: never a secret (a password, autocomplete off, a one-time code, a card) or data-chrome-private
+  // ✏️ a field's text once it is changed: never a secret (a password, a one-time code, a card: any autocomplete token says so) or
+  // data-chrome-private; autocomplete="off" only turns the browser's suggestions off (a search box, a name), so it is kept
   typed=e=>{const f=e.target;if(!f?.matches?.('textarea,input:is([type=text],[type=search],[type=url],[type=number],:not([type]))')||el.contains(f)||f.readOnly||f.closest('[data-chrome-private]'))return;
-   if(/^(off|one-time-code|cc-|current-password|new-password)/.test((f.getAttribute('autocomplete')||'').trim()))return;
+   if(/(^|\s)(one-time-code|cc-|current-password|new-password)/i.test(f.getAttribute('autocomplete')||''))return;
    const text=f.value.trim();if(text)keep({detail:{text}})},
   listen=doc=>{if(doc?.addEventListener&&once('clip:'+el.id,doc)){doc.addEventListener('pswb-copied',keep);doc.addEventListener('change',typed)}},
   clip=async(at,read)=>{const tell=t=>{const o=at.closest('[data-menu]')?.querySelector('[data-clip-said],[data-share-said]');if(o)o.textContent=t};   // 📋 its own, ⋯ the page's
