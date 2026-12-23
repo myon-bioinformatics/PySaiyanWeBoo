@@ -8,23 +8,7 @@ explicitly export/import replay JSON as text.
 
 ## Source inventory and archive gate
 
-`flutter-migration-inventory.json` pins flutter_navigation_basic at
-`ae3c4cb78cfc9aed15871dfce750d8320a19d1e6`. Reproduce it against a clean checkout, or check that the file on disk is what the tool writes:
-
-```sh
-python -S tools/flutter_migration_inventory.py /path/to/flutter_navigation_basic --output docs/flutter-migration-inventory.json
-python -S tools/flutter_migration_inventory.py /path/to/flutter_navigation_basic --output docs/flutter-migration-inventory.json --check
-```
-
-The inventory lists SHA-256 and a disposition for 178 non-catalogue Dart files, for the 56 Python tools, 8 Dart build tools and
-18 workflows, and per group for the four catalogues (2,578 further Dart files; for each kind of file, how many distinct shapes it has once comments,
-plain string values, numeric literals and whitespace are ignored, and Pattern-number identifiers are normalized.
-Single/double/triple and raw strings are recognized; interpolation expressions are retained as nested shapes.
-These are heuristic groups, not proof of equivalent behavior or completed migration. All 594 navigation, API and UI `view.dart` files share one shape). A status says what PSWB did, not that the original was
-reviewed line by line: `successor`, `partial`, `not_absorbed` (with the reason), `pending` (asked for, not done), `proposed_retirement` (Flutter runtime with no counterpart on the web; needs the
-owner's approval) and `unreviewed`. Outside the catalogues: 62 not_absorbed, 44 partial, 64 proposed_retirement, 76 successor, 14 unreviewed. `archive_ready` stays false while anything is pending, unreviewed or an unapproved retirement.
-`tests/test_flutter.py` checks the file's invariants and that every function it names exists; `python -S tools/flutter_migration_inventory.py CHECKOUT --output docs/flutter-migration-inventory.json --check` confirms the tool writes exactly this file.
-The generator rejects modified tracked files of the directories it reads and performs no download or repository mutation.
+`flutter_navigation_basic` has been archived, and the generated `docs/flutter-migration-inventory.json` snapshot and its generator `tools/flutter_migration_inventory.py` have been retired. The table below summarizes the successor mapping at retirement time.
 
 | Source | Successor | Remaining / deliberate difference |
 |---|---|---|

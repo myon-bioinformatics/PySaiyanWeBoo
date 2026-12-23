@@ -76,17 +76,6 @@ class AuthContractTests(unittest.TestCase):
         self.assertEqual(ui.auth_hmac_signature(method='GET',path='/auth/hmac',timestamp=str(NOW),nonce='n3'),
                          '9b517acf13ca5e844461f5d877c0a6753e8f0adf1803f21ab0b80300f7368efe')
 
-    def test_inventory_keeps_archive_blockers_and_source_hashes(self):
-        import hashlib
-        data=json.loads((Path(__file__).resolve().parents[1]/'docs/flutter-migration-inventory.json').read_text())
-        rows={r['path']:r for r in data['non_catalogue_files']}
-        self.assertFalse(data['archive_ready'])
-        self.assertEqual(rows['lib/shared/http/mock_auth.dart']['status'],'successor')
-        self.assertEqual(rows['lib/shared/http/digest_nc.dart']['status'],'successor')
-        self.assertEqual(rows['lib/shared/http/auth_matrix.dart']['status'],'partial')
-        self.assertGreater(data['status_counts_outside_catalogues']['unreviewed'],0)
-        self.assertEqual(data['source_commit'],'ce66ae7198dbe74ed62f70180fbff260e4acd14d')
-
     def test_digest_nc_source_vectors_and_boundaries(self):
         for value, expected in [('00000000',0),('00000001',1),('0000000a',10),('0000000A',10),('ffffffff',0xffffffff)]:
             self.assertEqual(ui.digest_nc_parse(value),expected)

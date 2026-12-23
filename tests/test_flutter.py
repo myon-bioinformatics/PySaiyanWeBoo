@@ -1,7 +1,6 @@
-"""🦋 Flutter successors: the successor studios' tools, the migration inventory's heuristic and the capture matrix."""
+"""🦋 Flutter successors: the successor studios' tools."""
 
 import datetime as dt
-import importlib.util
 import json
 import os
 import random
@@ -14,7 +13,7 @@ from pathlib import Path
 import pytest
 
 import pysaiyanweboo as u
-from support import cli_args, makimono_curl, node26, node_value
+from support import cli_args, node26, node_value
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -323,61 +322,3 @@ def test_optional_audio_not_in_default_shared_modules_and_no_runtime_network_in_
     for name in ('play.js','timeline.js'):
         for forbidden in ('fetch(', 'localStorage', 'sessionStorage', 'XMLHttpRequest'):
             assert forbidden not in u.js_modules()[name]
-
-
-INVENTORY = Path(__file__).resolve().parents[1] / 'docs' / 'flutter-migration-inventory.json'
-
-
-def inventory_rows(data):
-    yield from data['non_catalogue_files']
-    for rows in data['other_sources'].values():
-        yield from rows
-
-
-def test_the_migration_inventory_is_pinned_complete_and_honest():
-    inventory_statuses = {'successor', 'partial', 'not_absorbed', 'pending', 'proposed_retirement', 'unreviewed'}
-    data = json.loads(INVENTORY.read_text(encoding='utf-8'))
-    assert data['schema'] == 'pswb-flutter-migration/2' and len(data['source_commit']) == 40
-    assert data['repository'] == 'myon-bioinformatics/flutter_navigation_basic'
-    rows = list(inventory_rows(data))
-    assert {row['status'] for row in rows} | {group['status'] for group in data['catalogues'].values()} <= inventory_statuses
-    assert len({row['path'] for row in rows}) == len(rows), 'a file is listed once'
-    assert all(len(row['sha256']) == 64 for row in rows)
-    assert data['dart_files'] == len(data['non_catalogue_files']) + sum(group['files'] for group in data['catalogues'].values()) == 2756
-    counts = {}
-    for row in list(data['non_catalogue_files']) + [r for rows in data['other_sources'].values() for r in rows]:
-        counts[row['status']] = counts.get(row['status'], 0) + 1
-    assert data['status_counts_outside_catalogues'] == dict(sorted(counts.items()))
-    assert (data['navigation_api_ui_view_files'], data['navigation_api_ui_view_shapes']) == (594, 1), 'the 594 per-pattern views share one heuristic shape, not an equivalence proof'
-    dispositions = [(row['path'], row) for row in rows] + list(data['catalogues'].items())
-    waiting = [name for name, row in dispositions if row['status'] in ('pending', 'unreviewed', 'proposed_retirement')]
-    assert waiting and data['archive_ready'] is False, 'archiving stays blocked while something is waiting for a decision'
-    for name, row in dispositions:
-        assert row['status'] not in ('successor', 'partial') or row['target'], name
-        assert row['status'] not in ('not_absorbed', 'proposed_retirement', 'pending', 'unreviewed') or row['remaining'], name
-
-
-def test_every_function_the_inventory_names_as_a_successor_exists():
-    data = json.loads(INVENTORY.read_text(encoding='utf-8'))
-    named, vendored = set(), set()
-    for row in list(inventory_rows(data)) + list(data['catalogues'].values()):
-        if row['status'] in ('successor', 'partial') and row['target']:
-            for part in row['target'].split(', '):
-                part = part.split(' (')[0].strip()
-                if part.replace('_', '').isalnum() and part.islower() and ' ' not in part:
-                    named.add(part)
-                elif re.fullmatch(r'pswlib\.\w+\.\w+', part):   # 🏷 a successor that moved to a provider PSWB vendors
-                    vendored.add(part)
-    assert {'screen_view', 'pattern_run', 'curl_panel_html', 'junit_inspect'} <= named
-    assert not [name for name in sorted(named) if not hasattr(u, name)], 'a target that is not a function of pysaiyanweboo.py'
-    assert {'pswlib.junit_history.flutter_machine_junit', 'pswlib.junit_history.junit_diff'} <= vendored
-    missing = [name for name in sorted(vendored) if not hasattr(importlib.import_module(name.rsplit('.', 1)[0]), name.rsplit('.', 1)[1])]
-    assert not missing, 'a vendored target that is not a function of its pswlib module'
-    # 📋 What moved to a sibling is named with its owner, and the vendored copy has it.
-    moved = {name for row in inventory_rows(data) if row['target'] for name in re.findall(r'makimono\.([a-z_]+)', row['target'])}
-    assert moved == {'parse_curl', 'mask_curl'} and all(callable(getattr(makimono_curl, name)) for name in moved)
-
-
-    assert not (Path(__file__).resolve().parents[1] / 'tools/flutter_migration_inventory.py').exists()
-
-

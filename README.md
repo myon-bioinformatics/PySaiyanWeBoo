@@ -521,10 +521,8 @@ uses `http://127.0.0.1:8000/examples/...` (`--url` overrides it); the page viewe
 ## Multi-browser captures of Flutter pages
 
 `pysaiyanweboo.EXAMPLES["flutter-pages"]` (`--example flutter-pages`) lists the representative flutter_navigation_basic pages by emoji
-(route table + published URL), and `tools/capture_matrix.py` turns BrowserTestKit captures and
-BrowserTestKit's comparison sheet (`btk-browser-matrix/1`) into a static viewer opened by emoji. See [capture matrix](docs/capture-matrix.md).
-Its tile layout switches live between presets (8px grid, compact, device width, wide); see [layout presets](docs/layout-presets.md)
-for the JSON, the CSS generator (Python; Node reaches it through `vendor/py_launch.cjs`) and the sweep that lists every preset that holds.
+(route table + published URL). Its tile layout switches live between presets (8px grid, compact, device width, wide); see [layout presets](docs/layout-presets.md)
+for the JSON and CSS generator (Python; Node reaches it through `vendor/py_launch.cjs`). The Playwright layout-preset sweep now lives in BrowserTestKit (`btklib/layout_presets.py`); `tools/capture_matrix.py` and `docs/capture-matrix.md` have been retired.
 
 ## Python static wrapper
 

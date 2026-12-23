@@ -122,35 +122,6 @@ def stage_render_sources(root, provider, *, pins=None):
         target.write_bytes(data)
 
 
-# Browser-test fixtures use the same immutable source/blob gate as the
-# existing browser contracts (DRAgoWing comes from MAKIMONO's existing pin):
-# the sensory face's SSIS signal, and NagoyAction's CI energy estimate for
-# the Sfx cost receipt (MAKIMONO #380).
-BROWSER_FIXTURE_PINS = (
-    ("SciSeqInfSuites", "9b242e9620a7b38a3d57f7bbdcdf2e9f6b3eea72", "ssislib/__init__.py", "597b517ab5ef1c32ce5c34fdfd9cdcedbb588f82"),
-    ("SciSeqInfSuites", "9b242e9620a7b38a3d57f7bbdcdf2e9f6b3eea72", "ssislib/signal.py", "db7e624d5237e5deeb3e5a9609c361e0b6df558c"),
-    ("SciSeqInfSuites", "9b242e9620a7b38a3d57f7bbdcdf2e9f6b3eea72", "ssislib/waveform_compare.py", "07ed6908871bdfc27e3e61a8f478cc720930203b"),
-    ("NagoyAction", "b50e7f853f2bdbf8aa9db97b9f88689ee41af2af", "nagoyaction.py", "13f13393f5ca018e0bd8c288d82bef4dd6301b38"),
-)
-
-
-def stage_browser_sources():
-    """Stage the same reviewed browser-test providers used by RenderMarket."""
-    names = {"BlueProbe", "ascii_artist", "markdown"}
-    provider = _cli_args.load_vendored(
-        "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py"
-    )
-    reviewed = render_market_pins(provider)
-    pins = tuple(row for row in reviewed if row[0] in names)
-    if len(pins) != len(names) or {row[0] for row in pins} != names:
-        raise ValueError("expected one canonical source pin per browser-test provider")
-    figures = tuple(row for row in reviewed if row[0] == "DRAgoWing")
-    if sum(row[2] == "dragowing.py" for row in figures) != 1:
-        raise ValueError("expected canonical DRAgoWing source")
-    stage_render_sources(ROOT / "build/browser-sources", provider,
-                         pins=pins + figures + BROWSER_FIXTURE_PINS)
-
-
 def render_market_checkout(provider):
     """Observe the shared checkout once, independently of the Actions event."""
     checkout = provider.checkout_tree_identity(ROOT)
@@ -414,14 +385,12 @@ def follow_main_check():
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("render-market", "stage-browser-sources", "capture-ui", "seal-ui", "check-ui", "probe-ui",
+    parser.add_argument("command", choices=("render-market", "capture-ui", "seal-ui", "check-ui", "probe-ui",
                                             "configure-webkit-apt", "platform-tests", "platform-probe",
                                             "platform-report", "follow-main-check", "stage-junit-importer"))
     args = parser.parse_args(argv)
     if args.command == "render-market":
         render_market()
-    elif args.command == "stage-browser-sources":
-        stage_browser_sources()
     elif args.command == "capture-ui":
         capture_ui()
     elif args.command == "configure-webkit-apt":
