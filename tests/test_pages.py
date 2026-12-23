@@ -7075,6 +7075,8 @@ def test_a_pages_copies_move_into_the_clip_menu():
     assert f"SESSION_CLIP_MAX_ENTRIES={ui.SESSION_CLIP_MAX_ENTRIES},SESSION_CLIP_MAX_CHARS={ui.SESSION_CLIP_MAX_CHARS};" in js
     assert "COPIES='textarea[data-chrome-copy],pre[data-chrome-copy],a[data-chrome-copy],button[data-chrome-copy]'" in js
     assert "keeper('pswb-clip')" in js                                                                # 🕘 kept through a reload
+    assert "doc.addEventListener('change',typed)" in js and "/^(off|" not in js                       # ✏️ a bare autocomplete=off is typed text, kept
+    assert "/(^|\\s)(one-time-code|cc-|current-password|new-password)/i.test(f.getAttribute('autocomplete')||'')" in js   # 🔒 secrets stay out
     assert "doc.addEventListener('pswb-copied',keep)" in js and "clipMenu.hidden" not in js and "clipping" not in js   # 💾 stays put, like ⋯
     assert "saving.hidden=!hasRows(saving)&&!potential('[data-chrome-io]')" in js                       # a copy no longer keeps 💾 up
     assert 'document.dispatchEvent(new CustomEvent("pswb-copied",{detail:{text}}))' in ui._js_take("ui.js", "copyText")

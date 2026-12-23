@@ -814,7 +814,7 @@ post it on X, then the page's own rows; so the side reads 🗒️ 📂 💾 📋
 
 🕘 Below the rows, every text the page copied with `copyText` (which says `pswb-copied` on its document, framed views too) and
 what was typed into a text field when it changes (not the chrome's own, a read-only one, one marked `data-chrome-private`, or one whose
-`autocomplete` says it is a password, a one-time code or a card), newest first under `session_clip_save`'s rules (30 texts, 100,000 characters each, a repeat moves to the top): press one to
+`autocomplete` says it is a password, a one-time code or a card; a bare `autocomplete="off"` only turns suggestions off and is kept), newest first under `session_clip_save`'s rules (30 texts, 100,000 characters each, a repeat moves to the top): press one to
 copy it again, 🧹 forgets them. Hidden or disabled sources are not listed, and other elements (including password inputs)
 are not accepted. It is kept in this browser (keeper): a reload or another page of the site keeps it, 🧹 lets it go,
 and nothing is sent. The coordinate tool (open

@@ -6805,6 +6805,19 @@ class ChromeBrowserTests(unittest.TestCase):
                     page.wait_for_function(said + " === '📋 ⚠️'")
                     self.assertEqual(page.input_value('#copy-source'), text)
                     self.assertEqual(page.evaluate(held), [])                                            # refused: nothing kept
+                    # ✏️ 🕘 what is typed into the page's fields, once it changes: a bare autocomplete="off" (a search box) is kept;
+                    # a one-time code, a card, a new password (any token, any case) and a data-chrome-private field are not
+                    page.evaluate("""() => { document.querySelector('main').insertAdjacentHTML('beforeend',
+                        '<input id="typed-off" type="search" autocomplete="off"><input id="typed-plain">'
+                        + '<input id="typed-otp" autocomplete="one-time-code"><input id="typed-card" autocomplete="section-pay cc-number">'
+                        + '<input id="typed-new" type="text" autocomplete="NEW-PASSWORD"><div data-chrome-private><input id="typed-private" autocomplete="off"></div>') }""")
+                    for field, value in (('typed-otp', '123456'), ('typed-card', '4242'), ('typed-new', 'pw'), ('typed-private', 'mine'), ('typed-plain', 'plain'), ('typed-off', '検索語')):
+                        page.fill('#' + field, value)
+                        page.dispatch_event('#' + field, 'change')
+                    page.wait_for_function(held + ".length === 2")
+                    self.assertEqual(page.evaluate(held), ['検索語', 'plain'])
+                    page.evaluate(f"document.querySelector('{clip_menu} [data-clip-clear]').click()")
+                    self.assertEqual(page.evaluate(held), [])
                     self.assertEqual([url for url in asked if not url.startswith('blob:')], [])
                     page.click(menu)
                     take = lambda data: page.set_input_files('.ui-chrome [data-save-load]', {'name': 'save.json', 'mimeType': 'application/json', 'buffer': json.dumps(data).encode()})
