@@ -24,17 +24,10 @@ dev = [
     "pytest-xdist>=3.8",
     "PyYAML>=6",
 ]
-gradio = [
-    "gradio>=6.30.0",
-    "playwright>=1.63.0",
-    "pytest>=9.1.1",
-]
 
 [tool.uv]
 override-dependencies = [
     "pillow>=13.0.0",
-    "safehttpx>=0.2.0",
-    "tomlkit>=0.15.2",
     "pyee>=13",
 ]
 
