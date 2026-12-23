@@ -243,3 +243,13 @@ def test_studio_layer_reset_is_local_and_preserves_no_fill():
     assert actual["text"] == {"id": "text", "kind": "text", "fill": "#334455",
                               "fontSize": 24, "font": "mono", "h": 48}
     assert actual["fitCalls"] == 2  # only change/reset typography; color does not reflow text
+
+
+def test_the_shapes_to_try_are_the_pull_down_at_the_top_of_the_deck():
+    """📚 👾's shapes are the 「📚 ライブラリから選択」 pull-down at the top of the deck; picking one opens 👾 and draws it."""
+    page = ui.workbench_slides_html(ui.workbench_parts())
+    deck = page.index('<div class="slides-deck">')
+    assert page.index('<p class="library-picker"><label for="pixel-library">📚 ライブラリから選択</label>') == deck + len('<div class="slides-deck">')
+    assert [value for value in __import__("re").findall(r'<option value="([a-z]*)"', page[deck:page.index("</select>", deck)])] == ["", *ui.PIXEL_GRID_MASKS]
+    script = ui.workbench_static_assets()["studio.js"].decode()
+    assert '$("pixel-library")?.addEventListener("change"' in script and '$("generate").click()' in script
