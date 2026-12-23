@@ -7626,7 +7626,7 @@ console.log("ok");
 
 
 def test_node26_the_chrome_counts_seconds_and_binds_a_fake_page():
-    """The board's clock in seconds, explicit menu dismissal, 🗒️ this page and its sections, ⭐ of another page kept (unsafe entries dropped), ⋯ ⬇️, ⏯️."""
+    """The board's clock in seconds, explicit menu dismissal, 🗒️ this page and its sections, ⭐ of another page kept (unsafe entries dropped), ⋯ ⬇️, ⏯️, 📋 🕘 typed text."""
     node26()
     harness = r"""
 import assert from 'node:assert/strict';
@@ -7710,6 +7710,11 @@ assert.equal(hrefs().at(-1),owned);
 const ownerLabel=favs.querySelectorAll('a').at(-1).textContent;
 starred(owned,'not the owner',true);
 assert.equal(favs.querySelectorAll('a').at(-1).textContent,ownerLabel);
+// 📋 🕘 typed into the page's fields: a bare autocomplete="off" (a search box) is kept; a secret's token (any case, after another) or data-chrome-private is not
+const field=(value,autocomplete,extra={})=>({value,readOnly:false,matches:()=>true,closest:()=>null,getAttribute:k=>k==='autocomplete'?autocomplete??null:null,...extra});
+for(const f of [field('123456','one-time-code'),field('4242','section-pay cc-number'),field('pw','NEW-PASSWORD'),field('cur','current-password'),
+ field('mine','off',{closest:s=>s==='[data-chrome-private]'?{}:null}),field('fixed','off',{readOnly:true}),field('plain'),field('検索語','off')])docOn.change({target:f});
+assert.deepEqual(JSON.parse(store['pswb-clip']),['検索語','plain']);
 assert.deepEqual(bindChrome(),[el]);  // bound once
 console.log('ok');
 """
