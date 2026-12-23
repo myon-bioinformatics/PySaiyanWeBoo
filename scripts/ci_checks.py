@@ -319,13 +319,22 @@ def platform_tests():
                 raise ValueError("expected canonical Markdown, ascii_artist and TOON source pins")
             stage_render_sources(Path(directory), provider, pins=pins)
             env["RENDER_MARKET_SOURCE_ROOT"] = directory
-        res = _run(
-            ["uv", "run", "--locked", "--only-group", "world-test", "python", "-m", "unittest",
-             "-v", *targets], cwd=ROOT, env=env, check=False,
-        )
-    sys.stdout.write(res.stdout or "")
-    sys.stderr.write(res.stderr or "")
-    return int(res.returncode if res.returncode is not None else 1)
+        # ⏱ One process per declared class, side by side on the runner's cores (each keeps its own browser);
+        # outputs are printed whole, in the declared order, and the first failure's exit code is kept.
+        from concurrent.futures import ThreadPoolExecutor
+
+        def one(target):
+            return _run(["uv", "run", "--locked", "--only-group", "world-test", "python", "-m", "unittest",
+                         "-v", target], cwd=ROOT, env=env, check=False)
+
+        with ThreadPoolExecutor(max_workers=min(len(targets), os.cpu_count() or 1)) as pool:
+            done = list(pool.map(one, targets))
+    codes = []
+    for res in done:
+        sys.stdout.write(res.stdout or "")
+        sys.stderr.write(res.stderr or "")
+        codes.append(int(res.returncode if res.returncode is not None else 1))
+    return next((code for code in codes if code), 0)
 
 
 def platform_adapter_document():

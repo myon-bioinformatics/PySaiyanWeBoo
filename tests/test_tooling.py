@@ -316,7 +316,7 @@ def test_junit_provider_staging_uses_one_fixed_pin(tmp_path, monkeypatch):
 # Guard the real workflow's failure/evidence contract, using test-only PyYAML.
 
 CI_WORKFLOW = ROOT / ".github/workflows/ci.yml"
-COMMAND = "uv run --locked pytest -v --junitxml=build/test-results/pytest-3.15.xml"
+COMMAND = "uv run --locked pytest -n auto -v --junitxml=build/test-results/pytest-3.15.xml"
 # 🐺 Err-o-RoadRunner's sentinel wraps the suite and returns pytest's exit code; the propositions are declared here.
 SENTINEL = ("python -S build/sentinel-deps/erroroadrunner/erroroadrunner.py run --timeout 900 --summary"
             " --junit build/test-results/pytest-3.15.xml"

@@ -117,7 +117,7 @@ class CanonicalCI(unittest.TestCase):
         # fixture is not a documentation-only change, and browser lanes only
         # exercise their own acceptance suite.
         self.assertIn('force_heavy_paths: docs/flutter-migration-inventory.json', text)
-        self.assertIn('uv run --locked pytest -v', text)
+        self.assertIn('uv run --locked pytest -n auto -v', text)
         self.assertNotIn('--group stagehand', text)
         for unit_path in ('tests/test_flutter.py', 'docs/flutter-migration-inventory.json',
                           'tools/flutter_migration_inventory.py'):
@@ -247,7 +247,7 @@ class CanonicalCI(unittest.TestCase):
                 return_value=ci_checks._cli_args.CommandResult((), 7, "", "", True),
             ) as run:
                 self.assertEqual(ci_checks.platform_tests(), 7)
-                self.assertEqual(list(run.call_args.args[0].argv[-2:]), [
+                self.assertEqual(sorted(call.args[0].argv[-1] for call in run.call_args_list), [
                     "tests.integration.pages_browser.ClipboardBrowserTests", "tests.integration.pages_browser.PlaygroundBrowserTests"])
         with patch.dict(ci_checks.os.environ, {"TESTS": "--help"}):
             with self.assertRaises(ValueError):

@@ -241,7 +241,7 @@ jobs:
           --report-json build/sentinel/sentinel.json --facts-json build/sentinel/sentinel-facts.json
           --require "finishes=timed_out == false" --require "not_hung=hung == false"
           --expect "keeps_talking=longest_silence_seconds < 300" --
-          uv run --locked pytest -v --junitxml=build/test-results/pytest-3.15.xml
+          uv run --locked pytest -n auto -v --junitxml=build/test-results/pytest-3.15.xml
         env:
           PSWB_DISTRIBUTION_CHECK: "1"
       - name: Gate the suite observation on its declared propositions
