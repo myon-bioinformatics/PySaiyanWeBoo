@@ -49,9 +49,7 @@ _sync_api.sync_playwright = sync_playwright
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tests'))
-sys.path.insert(0, str(ROOT / 'tools'))
 
-import capture_matrix
 import pysaiyanweboo
 import pysaiyanweboo as ui
 from pysaiyanweboo import (
@@ -12607,12 +12605,24 @@ REPORT = {"schema": "btk-browser-matrix/1", "reference": "Linux-chromium-desktop
           "cells": []}
 
 
+def _viewer_html(layouts, candidates=None):
+    styles = "\n".join(pysaiyanweboo.css_source(n) for n in ("tokens.css", "base.css", "components.css", "matrix.css", "themes/github-like.css"))
+    css = f"<style>{styles}</style><style>{pysaiyanweboo.layout_presets_css(layouts)}</style>"
+    switch = pysaiyanweboo.layout_switch_html(layouts, candidates, legend="Tile layout")
+    tiles = "".join(f"<li><strong>{env}</strong><br>no screenshot</li>" for env in REPORT["envs"])
+    sections = "".join(f'<section id="{r["route"]}" class="ui-panel"><ul class="ui-matrix-tiles">{tiles}</ul></section>' for r in PAGES["pages"])
+    return ('<!doctype html>\n<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            '<title>Browser matrix</title>' + css + '</head><body data-ui-theme="github-like"><main class="ui-page ui-matrix-page">'
+            + pysaiyanweboo.route_links([{k: r[k] for k in ("route", "key", "label") if r.get(k)} for r in PAGES["pages"]], label="Pages")
+            + switch + '<div class="ui-matrix">' + sections + "</div></main></body></html>\n")
+
+
 class LayoutPresetTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.page = Path(self.tmp.name) / "viewer.html"
-        self.page.write_text(capture_matrix.viewer(PAGES, REPORT, layouts=BROKEN), encoding="utf-8")
+        self.page.write_text(_viewer_html(BROKEN), encoding="utf-8")
 
     def test_switching_relays_live_without_reload(self):
         with sync_playwright() as pw:
@@ -12638,7 +12648,7 @@ class LayoutPresetTests(unittest.TestCase):
         self.assertIn("poster", result["by_width"]["1280"])
         self.assertEqual(result["presets"]["poster"]["failed"], [320, 384])
         self.assertTrue(all(o["items"] > 0 for o in result["observations"]))
-        labelled = capture_matrix.viewer(PAGES, REPORT, layouts=BROKEN, candidates=result)
+        labelled = _viewer_html(BROKEN, candidates=result)
         self.assertIn("ok at 1280px; check at 320px, 384px", labelled)
 
     def assert_no_candidates(self, result):
