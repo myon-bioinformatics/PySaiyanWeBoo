@@ -19,7 +19,7 @@ uv run --locked --only-group world-test python tests/integration/pylab_retention
 ```
 
 実験用に通常 Chromium と既存テスト用の headless shell を用意する。
-BFCache は `channel="chromium"`、保持量は既存の `launch_chromium()` を使う。
+BFCache は `channel="chromium"`、保持量は `btklib.gif_recorder.launch_chromium()` を使う。
 保持量のテストは BFCache と独立に実行し、成功・失敗にかかわらず観測ファイルを保持する。
 
 ローカルに実ファイルがある場合は、既存の `CHAT_MIRROR` 形式を使える。

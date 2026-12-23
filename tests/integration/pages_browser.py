@@ -23,6 +23,7 @@ from unittest import mock
 
 import playwright.sync_api as _sync_api
 from playwright.sync_api import expect
+from btklib import gif_recorder
 
 _start_playwright = _sync_api.sync_playwright
 
@@ -243,7 +244,7 @@ class UiHelpersBrowserTests(unittest.TestCase):
                   {"id": "lf", "label": "左前", "clips": [
                       {"id": "on", "label": "接地", "start_us": 0, "duration_us": 350000}]}]
         times = [0, 199999, 200000, 349999, 350000, 500000, 999999, 1000000, 1000001, None, 0, 200000]
-        with sync_playwright() as playwright, ui.launch_chromium(playwright) as browser:
+        with sync_playwright() as playwright, gif_recorder.launch_chromium(playwright) as browser:
             page = browser.new_page()
             page.set_content('<div id="host"></div>')
             page.add_script_tag(type="module", content=ui.js_source("media-timeline.js")
@@ -991,7 +992,7 @@ class RunbookBrowserTests(unittest.TestCase):
                     errors = []
                     page.on('pageerror', lambda error: errors.append(str(error)))
                     page.goto(origin + '/guide.html')
-                    cam = ui.GifCamera(page)
+                    cam = gif_recorder.GifCamera(page)
                     cards = page.locator('#steps-guide-uvfile-list .ui-step')
                     expect(cards).to_have_count(2)
                     expect(page.locator('.ui-callout[data-tone="warn"]')).to_contain_text('記録')
@@ -1044,10 +1045,10 @@ class RunbookBrowserTests(unittest.TestCase):
                     expect(first.locator('textarea').first).to_have_value('42')
                     cam.hold(800)
                     self.assertEqual(errors, [])
-                    gif = ui.encode_gif(cam.shots)
+                    gif = gif_recorder.encode_gif(cam.shots)
                     self.assertTrue(gif.startswith(b'GIF89a'))
                     if os.environ.get('PSWB_GIFS'):
-                        ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-steps'])['component-steps'].write_bytes(gif)
+                        gif_recorder.gif_targets_from(os.environ['PSWB_GIFS'], ['component-steps'])['component-steps'].write_bytes(gif)
                 finally:
                     browser.close()
 
@@ -1080,7 +1081,7 @@ class RunbookBrowserTests(unittest.TestCase):
                     errors = []
                     page.on('pageerror', lambda error: errors.append(str(error)))
                     page.goto(origin + '/guide.html')
-                    cam = ui.GifCamera(page)
+                    cam = gif_recorder.GifCamera(page)
                     page.get_by_text('🔬 検証結果', exact=True).last.click()
                     python, uv = (page.locator(f'section[data-ui-choice-panel="runbook-demo"][data-ui-choice-value="{i}"]') for i in (0, 1))
                     results = page.locator('.ui-results')
@@ -1147,10 +1148,10 @@ class RunbookBrowserTests(unittest.TestCase):
                     page.evaluate('scrollTo(0, 0)')
                     cam.hold(800)
                     self.assertEqual(errors, [])
-                    gif = ui.encode_gif(cam.shots)
+                    gif = gif_recorder.encode_gif(cam.shots)
                     self.assertTrue(gif.startswith(b'GIF89a'))
                     if os.environ.get('PSWB_GIFS'):
-                        ui.gif_targets_from(os.environ['PSWB_GIFS'], ['page-verify-guide'])['page-verify-guide'].write_bytes(gif)
+                        gif_recorder.gif_targets_from(os.environ['PSWB_GIFS'], ['page-verify-guide'])['page-verify-guide'].write_bytes(gif)
                 finally:
                     browser.close()
 
@@ -1480,7 +1481,7 @@ class RunbookBrowserTests(unittest.TestCase):
               e.lastElementChild.getBoundingClientRect().top]; })]))"""
         with serve_pages({'lab.html': page_html, 'renderer.mjs': 'export function renderFigure() {}'}) as origin:
             with sync_playwright() as playwright:
-                browser = ui.launch_chromium(playwright)
+                browser = gif_recorder.launch_chromium(playwright)
                 try:
                     for width in (360, 1280):
                         context = browser.new_context(viewport={"width": width, "height": 800})
@@ -1521,7 +1522,7 @@ class PylabRecoveryBrowserTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.browser = ui.launch_chromium(sync_playwright().start())
+        cls.browser = gif_recorder.launch_chromium(sync_playwright().start())
 
     @classmethod
     def tearDownClass(cls):
@@ -1808,7 +1809,7 @@ class OperationsPageBrowserTests(unittest.TestCase):
                     errors = []
                     page.on('pageerror', lambda error: errors.append(str(error)))
                     page.goto(origin + '/audit.html')
-                    cam = ui.GifCamera(page)
+                    cam = gif_recorder.GifCamera(page)
                     expect(page.locator('.ui-stamp b')).to_have_text('2026.11.12')
                     expect(page.locator('.ui-eyebrow')).to_have_text('ENGINEERING HEALTH')
                     rows = page.locator('#audit tbody tr')
@@ -1836,10 +1837,10 @@ class OperationsPageBrowserTests(unittest.TestCase):
                     self.assertEqual((before != accent(), accent()), (True, '#6750a4'))      # flutter's Material 3 primary, no reload
                     self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
                     self.assertEqual(errors, [])
-                    gif = ui.encode_gif(cam.shots)
+                    gif = gif_recorder.encode_gif(cam.shots)
                     self.assertTrue(gif.startswith(b'GIF89a'))
                     if os.environ.get('PSWB_GIFS'):
-                        ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-operations'])['component-operations'].write_bytes(gif)
+                        gif_recorder.gif_targets_from(os.environ['PSWB_GIFS'], ['component-operations'])['component-operations'].write_bytes(gif)
                 finally:
                     browser.close()
 
@@ -1856,7 +1857,7 @@ def table_spec():
 class StagePagerBrowserTests(unittest.TestCase):
     """🖼️ stage_html + 🧭 pager_html on a phone: the slide keeps 16:9 and stays at the top while the page scrolls, every pager variant is one
     data-ui-pager word away (no reload) and fits without overflow or overlap, each moves the page its own way, a tap keeps a text field's focus,
-    and on its side the stage takes the whole height. ``PSWB_GIFS`` keeps component-stage-pager.gif (pysaiyanweboo.gif_targets_from naming)."""
+    and on its side the stage takes the whole height. ``PSWB_GIFS`` keeps component-stage-pager.gif (btklib.gif_recorder.gif_targets_from naming)."""
 
     def test_the_stage_stays_put_and_every_pager_variant_moves_the_page(self):
         sys.path.insert(0, str(ROOT / 'tools'))
@@ -1878,7 +1879,7 @@ class StagePagerBrowserTests(unittest.TestCase):
                     errors = []
                     page.on('pageerror', lambda error: errors.append(str(error)))
                     page.goto(origin + '/stage.html')
-                    nav, cam = page.locator('#pager'), ui.GifCamera(page)
+                    nav, cam = page.locator('#pager'), gif_recorder.GifCamera(page)
                     at = lambda: page.locator('#pager output').text_content()
                     box = lambda: page.locator('.ui-stage').bounding_box()
                     b = box()
@@ -1940,10 +1941,10 @@ class StagePagerBrowserTests(unittest.TestCase):
                     self.assertAlmostEqual(box()['height'], 392, delta=1)                         # on its side: the whole height
                     cam.hold(600)
                     self.assertEqual(errors, [])
-                    gif = ui.encode_gif(cam.shots)
+                    gif = gif_recorder.encode_gif(cam.shots)
                     self.assertTrue(gif.startswith(b'GIF89a'))
                     if os.environ.get('PSWB_GIFS'):
-                        ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-stage-pager'])['component-stage-pager'].write_bytes(gif)
+                        gif_recorder.gif_targets_from(os.environ['PSWB_GIFS'], ['component-stage-pager'])['component-stage-pager'].write_bytes(gif)
                 finally:
                     browser.close()
 
@@ -2135,7 +2136,7 @@ class AskConfirmBrowserTests(unittest.TestCase):
                                 errors = []
                                 page.on('pageerror', lambda error: errors.append(str(error)))
                                 page.goto(origin + '/index.html')
-                                cam = ui.GifCamera(page)
+                                cam = gif_recorder.GifCamera(page)
                                 press = (lambda target: target.tap()) if touch else (lambda target: target.click())
                                 sheet = page.locator('dialog.ui-sheet[open]')
                                 for way, answer in (('[data-ui-confirm-act=ok]', 'true'), ('[data-ui-confirm-act=cancel]', 'false'), ('.ui-sheet-close', 'false'),
@@ -2163,10 +2164,10 @@ class AskConfirmBrowserTests(unittest.TestCase):
                                 expect(page.locator('#said')).to_have_text('true')
                                 cam.hold(400)
                                 self.assertEqual(errors, [])
-                                gif = ui.encode_gif(cam.shots)
+                                gif = gif_recorder.encode_gif(cam.shots)
                                 self.assertTrue(gif.startswith(b'GIF89a'))
                                 if os.environ.get('PSWB_GIFS'):
-                                    ui.gif_targets_from(os.environ['PSWB_GIFS'], [f'ask-confirm-{name}'])[f'ask-confirm-{name}'].write_bytes(gif)
+                                    gif_recorder.gif_targets_from(os.environ['PSWB_GIFS'], [f'ask-confirm-{name}'])[f'ask-confirm-{name}'].write_bytes(gif)
                                 context.close()
                     finally:
                         browser.close()
@@ -2297,7 +2298,7 @@ class RecordsInViewsBrowserTests(unittest.TestCase):
                     errors = []
                     p.on("pageerror", lambda error: errors.append(str(error)))
                     p.goto(origin + "/index.html")
-                    cam = ui.GifCamera(p)
+                    cam = gif_recorder.GifCamera(p)
                     cam.hold(400)
                     p.goto(origin + "/index.html#board")
                     expect(p.locator("#t")).to_be_visible()
@@ -2318,10 +2319,10 @@ class RecordsInViewsBrowserTests(unittest.TestCase):
                     p.wait_for_timeout(500)
                     self.assertEqual(len(downloads), 1)                               # 🔁 mounted three times, bound once
                     self.assertEqual(errors, [])
-                    gif = ui.encode_gif(cam.shots)
+                    gif = gif_recorder.encode_gif(cam.shots)
                     self.assertTrue(gif.startswith(b"GIF89a"))
                     if os.environ.get("PSWB_GIFS"):
-                        ui.gif_targets_from(os.environ["PSWB_GIFS"], ["component-records-views"])["component-records-views"].write_bytes(gif)
+                        gif_recorder.gif_targets_from(os.environ["PSWB_GIFS"], ["component-records-views"])["component-records-views"].write_bytes(gif)
                 finally:
                     browser.close()
 
@@ -2347,7 +2348,7 @@ class JournalBrowserTests(unittest.TestCase):
                     errors = []
                     p.on("pageerror", lambda error: errors.append(str(error)))
                     p.goto(origin + "/j.html")
-                    cam = ui.GifCamera(p)
+                    cam = gif_recorder.GifCamera(p)
                     entries = p.locator("[data-ui-journal-list] > li")
                     expect(entries).to_have_count(1)
                     expect(p.locator("[data-ui-journal-pairs] td").nth(2)).to_have_text("3/4 (75.00%)")
@@ -2391,10 +2392,10 @@ class JournalBrowserTests(unittest.TestCase):
                     self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth"), 392)
                     cam.hold(400)
                     self.assertEqual(errors, [])
-                    gif = ui.encode_gif(cam.shots)
+                    gif = gif_recorder.encode_gif(cam.shots)
                     self.assertTrue(gif.startswith(b"GIF89a"))
                     if os.environ.get("PSWB_GIFS"):
-                        ui.gif_targets_from(os.environ["PSWB_GIFS"], ["component-journal"])["component-journal"].write_bytes(gif)
+                        gif_recorder.gif_targets_from(os.environ["PSWB_GIFS"], ["component-journal"])["component-journal"].write_bytes(gif)
                 finally:
                     browser.close()
 
@@ -2844,7 +2845,7 @@ class ProgressShapesBrowserTests(unittest.TestCase):
 class TableBrowserTests(unittest.TestCase):
     """component_document("table", spec): an escaped table in its own scroller, styled by shell.css under every theme, no script.
     The GIF walks the themes and scrolls the table sideways on a phone; ``PSWB_GIFS="DIR [--prefix P] [--suffix S] [--timestamp] [--git-commit] [--force]"``
-    keeps it as DIR/<P>component-table<S>[-<run detail>...].gif through pysaiyanweboo.gif_targets_from (the recorders' shared naming rules)."""
+    keeps it as DIR/<P>component-table<S>[-<run detail>...].gif through btklib.gif_recorder.gif_targets_from (the recorders' shared naming rules)."""
 
     def test_the_table_scrolls_inside_its_box_on_a_phone_and_follows_every_theme(self):
         table_tile = '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="40"><rect width="64" height="40" fill="#3fb950"/></svg>'
@@ -2868,7 +2869,7 @@ class TableBrowserTests(unittest.TestCase):
                     box = page.locator('.ui-shell-scroll')
                     self.assertGreater(box.evaluate('e => e.scrollWidth - e.clientWidth'), 0)        # the table scrolls in its box...
                     self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)   # ...not the page
-                    cam, borders = ui.GifCamera(page, crop='.ui-shell-scroll'), set()
+                    cam, borders = gif_recorder.GifCamera(page, crop='.ui-shell-scroll'), set()
                     for theme in (*THEMES, *CANDIDATE_THEMES):
                         page.evaluate('t => document.body.dataset.uiTheme = t', theme)
                         borders.add(page.locator('td').first.evaluate('e => getComputedStyle(e).borderBottomColor'))
@@ -2880,11 +2881,11 @@ class TableBrowserTests(unittest.TestCase):
                     cam.hold(600)
                     self.assertGreater(len(borders), 1)                                  # the border follows the theme tokens
                     self.assertEqual(errors, [])
-                    gif = ui.encode_gif(cam.shots)
+                    gif = gif_recorder.encode_gif(cam.shots)
                     frames = Image.open(__import__('io').BytesIO(gif))
                     self.assertTrue(gif.startswith(b'GIF89a') and getattr(frames, 'n_frames', 1) > 1)
                     if os.environ.get('PSWB_GIFS'):
-                        ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-table'])['component-table'].write_bytes(gif)
+                        gif_recorder.gif_targets_from(os.environ['PSWB_GIFS'], ['component-table'])['component-table'].write_bytes(gif)
                 finally:
                     browser.close()
 
@@ -2926,7 +2927,7 @@ class CarouselBrowserTests(unittest.TestCase):
                     errors = []
                     page.on('pageerror', lambda error: errors.append(str(error)))
                     page.goto(origin + '/shelf.html')
-                    cam = ui.GifCamera(page)
+                    cam = gif_recorder.GifCamera(page)
                     row = page.locator('.ui-shelf-row')
                     self.assertEqual(page.evaluate('document.documentElement.scrollWidth'), 390)
                     self.assertGreater(row.evaluate('r => r.scrollWidth - r.clientWidth'), 0)
@@ -2951,10 +2952,10 @@ class CarouselBrowserTests(unittest.TestCase):
                     expect(page.locator('h1')).to_have_text('MAKIMONO')
                     cam.hold(500)
                     self.assertEqual(errors, [])
-                    gif = ui.encode_gif(cam.shots)
+                    gif = gif_recorder.encode_gif(cam.shots)
                     self.assertTrue(gif.startswith(b'GIF89a'))
                     if os.environ.get('PSWB_GIFS'):
-                        ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-console-shelf'])['component-console-shelf'].write_bytes(gif)
+                        gif_recorder.gif_targets_from(os.environ['PSWB_GIFS'], ['component-console-shelf'])['component-console-shelf'].write_bytes(gif)
                 finally:
                     browser.close()
 
@@ -4886,7 +4887,7 @@ class ChatBrowserTests(unittest.TestCase):
                     errors = []
                     page.on('pageerror', lambda error: errors.append(str(error)))
                     page.goto(origin + '/chat.html')
-                    cam = ui.GifCamera(page)
+                    cam = gif_recorder.GifCamera(page)
                     send, box = page.locator('[data-chat-send]'), page.locator('[data-chat-input]')
                     expect(send).to_be_disabled()
                     expect(send).to_have_text('⏳')
@@ -4985,10 +4986,10 @@ class ChatBrowserTests(unittest.TestCase):
                     self.assertEqual(page.evaluate("document.querySelector('.ui-chat-bot').chatReactions"), state)
                     self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
                     self.assertEqual(errors, [])
-                    gif = ui.encode_gif(cam.shots)
+                    gif = gif_recorder.encode_gif(cam.shots)
                     self.assertTrue(gif.startswith(b'GIF89a'))
                     if os.environ.get('PSWB_GIFS'):
-                        ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-chat'])['component-chat'].write_bytes(gif)
+                        gif_recorder.gif_targets_from(os.environ['PSWB_GIFS'], ['component-chat'])['component-chat'].write_bytes(gif)
                 finally:
                     browser.close()
 
@@ -5029,7 +5030,7 @@ class ChatBrowserTests(unittest.TestCase):
                     page.on('pageerror', lambda error: errors.append(str(error)))
                     page.on('request', lambda request: asked.append(request.url.removeprefix(origin)))
                     page.goto(origin + '/chat.html')
-                    cam = ui.GifCamera(page)
+                    cam = gif_recorder.GifCamera(page)
                     send, box, line = page.locator('[data-chat-send]'), page.locator('[data-chat-input]'), page.locator('[data-chat-status]')
                     expect(send).to_have_text('⏳')
                     page.wait_for_timeout(300)
@@ -5074,10 +5075,10 @@ class ChatBrowserTests(unittest.TestCase):
                     expect(page.locator('.ui-chrome [data-menu=chat] > summary')).to_have_attribute('data-mark', '✅')
                     cam.hold(600)
                     self.assertEqual(errors, [])
-                    gif = ui.encode_gif(cam.shots)
+                    gif = gif_recorder.encode_gif(cam.shots)
                     self.assertTrue(gif.startswith(b'GIF89a'))
                     if os.environ.get('PSWB_GIFS'):
-                        ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-chat-python'])['component-chat-python'].write_bytes(gif)
+                        gif_recorder.gif_targets_from(os.environ['PSWB_GIFS'], ['component-chat-python'])['component-chat-python'].write_bytes(gif)
                 finally:
                     browser.close()
 
@@ -5474,7 +5475,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
                     page.on('pageerror', lambda error: errors.append(str(error)))
                     page.on('console', lambda message: errors.append(message.text) if message.type == 'error' else None)
                     page.goto(origin + '/index.html')
-                    cam = ui.GifCamera(page)
+                    cam = gif_recorder.GifCamera(page)
                     board = page.locator('.ui-chrome .ui-board')
                     expect(board.locator('strong')).to_have_text('GUIDE')
                     expect(board.locator('[data-clock]')).to_have_text(re.compile(r'^\d\d:\d\d:\d\d$'))
@@ -5524,10 +5525,10 @@ class SiteChromeBrowserTests(unittest.TestCase):
                     cam.hold(500)
                     self.assertFalse(page.evaluate('document.documentElement.scrollWidth > innerWidth + 1'))    # nothing sideways on a phone
                     self.assertEqual(errors, [])
-                    gif = ui.encode_gif(cam.shots)
+                    gif = gif_recorder.encode_gif(cam.shots)
                     self.assertTrue(gif.startswith(b'GIF89a'))
                     if os.environ.get('PSWB_GIFS'):
-                        ui.gif_targets_from(os.environ['PSWB_GIFS'], ['site-chrome'])['site-chrome'].write_bytes(gif)
+                        gif_recorder.gif_targets_from(os.environ['PSWB_GIFS'], ['site-chrome'])['site-chrome'].write_bytes(gif)
                 finally:
                     browser.close()
 
@@ -5622,7 +5623,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
                     page.on('pageerror', lambda error: errors.append(str(error)))
                     page.goto(origin + '/index.html')
                     page.wait_for_selector('.ui-chrome[data-js]')
-                    cam = ui.GifCamera(page, frame_ms=160)                                       # the whole screen: ⚙️'s panel hangs below the chrome
+                    cam = gif_recorder.GifCamera(page, frame_ms=160)                                       # the whole screen: ⚙️'s panel hangs below the chrome
                     self.assertEqual(page.evaluate('document.documentElement.lang'), 'ja')            # the page's own words are Japanese
                     first = page.evaluate(self.WORDS)
                     self.assertTrue(any(w['s'] == '🏠 ポートフォリオ' for w in first) and any(w['s'] == 'まばたき' for w in first), first)
@@ -5650,10 +5651,10 @@ class SiteChromeBrowserTests(unittest.TestCase):
                         page.wait_for_timeout(1100)                                                   # the board writes it once a second
                         self.assertRegex(minutes.text_content(), pattern)
                     self.assertEqual(errors, [])
-                    gif = ui.encode_gif(cam.shots)
+                    gif = gif_recorder.encode_gif(cam.shots)
                     self.assertTrue(gif.startswith(b'GIF89a'))
                     if os.environ.get('PSWB_GIFS'):
-                        ui.gif_targets_from(os.environ['PSWB_GIFS'], ['site-chrome-languages'])['site-chrome-languages'].write_bytes(gif)
+                        gif_recorder.gif_targets_from(os.environ['PSWB_GIFS'], ['site-chrome-languages'])['site-chrome-languages'].write_bytes(gif)
                 finally:
                     browser.close()
 
@@ -5794,7 +5795,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
                     drawn = (page.evaluate(eyes), page.evaluate(head))
                     self.assertEqual(drawn, ('rgb(255, 255, 255)', 'rgb(253, 230, 138)'))           # the sensory face's #ffffff and #fde68a, as drawn
                     face_row = page.locator('.ui-chrome [data-chrome-face]')
-                    cam = ui.GifCamera(page)
+                    cam = gif_recorder.GifCamera(page)
                     cam.hold(400)
                     face_row.get_by_label('部位', exact=True).select_option('eyes')
                     face_row.get_by_label('部位の色').fill('#ff0000')
@@ -5820,10 +5821,10 @@ class SiteChromeBrowserTests(unittest.TestCase):
                     self.assertEqual((page.evaluate(eyes), page.evaluate(head)), drawn)
                     self.assertIsNone(page.evaluate('localStorage.getItem("pswb-face")'))
                     cam.hold(600)
-                    gif = ui.encode_gif(cam.shots)
+                    gif = gif_recorder.encode_gif(cam.shots)
                     self.assertTrue(gif.startswith(b'GIF89a'))
                     if os.environ.get('PSWB_GIFS'):
-                        ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-face-parts'])['component-face-parts'].write_bytes(gif)
+                        gif_recorder.gif_targets_from(os.environ['PSWB_GIFS'], ['component-face-parts'])['component-face-parts'].write_bytes(gif)
                 finally:
                     browser.close()
 
@@ -5844,7 +5845,7 @@ class ChatShareBrowserTests(unittest.TestCase):
                     errors = []
                     page.on('pageerror', lambda error: errors.append(str(error)))
                     page.goto(chat_link(origin + '/chat.html', '/onto ギター'))
-                    cam = ui.GifCamera(page)
+                    cam = gif_recorder.GifCamera(page)
                     expect(page.locator('[data-chat-send]')).to_be_disabled()
                     page.evaluate("() => pswbChat.bindChat(document, {respond: t => '<b>' + t.replace(/[<&]/g, '') + '</b>'})")
                     expect(page.locator('.ui-chat-you')).to_have_count(0)            # not before the bot is in
@@ -5868,10 +5869,10 @@ class ChatShareBrowserTests(unittest.TestCase):
                     self.assertEqual(page.evaluate('location.href'), url)
                     self.assertEqual(page.evaluate('window.links'), [url])
                     self.assertEqual(errors, [])
-                    gif = ui.encode_gif(cam.shots)
+                    gif = gif_recorder.encode_gif(cam.shots)
                     self.assertTrue(gif.startswith(b'GIF89a'))
                     if os.environ.get('PSWB_GIFS'):
-                        ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-chat-share'])['component-chat-share'].write_bytes(gif)
+                        gif_recorder.gif_targets_from(os.environ['PSWB_GIFS'], ['component-chat-share'])['component-chat-share'].write_bytes(gif)
                 finally:
                     browser.close()
 
@@ -5952,7 +5953,7 @@ class GazeSpeaksBrowserTests(unittest.TestCase):
 class ChromeBrowserTests(unittest.TestCase):
     """🧰 The chrome and 🚪 the door's foot on two pages of one site, as add_part puts them: the clock counts seconds, 🗒️ is this page
     (itself, its sections), ⭐ and 🌐 follow through the door to the next page, ⋯ ⬇️ goes to the end, and a phone or a desktop keeps
-    the page's width. ``PSWB_GIFS`` keeps component-chrome.gif (pysaiyanweboo.gif_targets_from)."""
+    the page's width. ``PSWB_GIFS`` keeps component-chrome.gif (btklib.gif_recorder.gif_targets_from)."""
 
     def test_native_menu_groups_keep_shells_independent_with_and_without_scripts(self):
         """Generated details names provide exclusive opening, including before JS; explicit Escape/link dismissal stays in the shell."""
@@ -6082,7 +6083,7 @@ class ChromeBrowserTests(unittest.TestCase):
                 page.on('pageerror', lambda error: errors.append(str(error)))
                 page.goto(origin + '/card.html')
                 page.wait_for_selector('.ui-chrome[data-js]')
-                cam = ui.GifCamera(page)
+                cam = gif_recorder.GifCamera(page)
                 card = page.locator('#ui-door-card-0')
                 expect(card).to_be_hidden()
                 cam.hold(400)
@@ -6099,10 +6100,10 @@ class ChromeBrowserTests(unittest.TestCase):
                 expect(card).to_be_visible()
                 cam.hold(600)
                 self.assertEqual(errors, [])
-                gif = ui.encode_gif(cam.shots)
+                gif = gif_recorder.encode_gif(cam.shots)
                 self.assertTrue(gif.startswith(b'GIF89a'))
                 if os.environ.get('PSWB_GIFS'):
-                    ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-door-card'])['component-door-card'].write_bytes(gif)
+                    gif_recorder.gif_targets_from(os.environ['PSWB_GIFS'], ['component-door-card'])['component-door-card'].write_bytes(gif)
             finally:
                 browser.close()
 
@@ -6135,7 +6136,7 @@ class ChromeBrowserTests(unittest.TestCase):
                     page.on('pageerror', lambda error: errors.append(str(error)))
                     page.goto(origin + '/screen.html')
                     page.wait_for_selector('.ui-chrome[data-js]')
-                    cam = ui.GifCamera(page)
+                    cam = gif_recorder.GifCamera(page)
                     self.assertEqual(page.evaluate(rows), [['📍🧰 Tools', '#home']])                 # 🏠 the view that shows, by its #name
                     cam.hold(600)
                     page.goto(origin + '/screen.html#gif')
@@ -6174,10 +6175,10 @@ class ChromeBrowserTests(unittest.TestCase):
                     page.wait_for_function("document.querySelectorAll('.ui-chrome .ui-world-spots a').length === 3")
                     self.assertEqual(page.evaluate(rows), [['📍🎞 GIF', '#gif'], ['えらぶ', '#gif-part-1'], ['地点', '#make']])
                     self.assertEqual(errors, [])
-                    gif = ui.encode_gif(cam.shots)
+                    gif = gif_recorder.encode_gif(cam.shots)
                     self.assertTrue(gif.startswith(b'GIF89a'))
                     if os.environ.get('PSWB_GIFS'):
-                        ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-chrome-views'])['component-chrome-views'].write_bytes(gif)
+                        gif_recorder.gif_targets_from(os.environ['PSWB_GIFS'], ['component-chrome-views'])['component-chrome-views'].write_bytes(gif)
                     for width, height in ((320, 568), (390, 844), (1280, 800), (1280, 320)):       # a short view: the foot at the window's foot
                         page.set_viewport_size({'width': width, 'height': height})
                         page.goto('about:blank')
@@ -6240,7 +6241,7 @@ class ChromeBrowserTests(unittest.TestCase):
                     page.on('pageerror', lambda error: errors.append(str(error)))
                     page.goto(origin + '/gif.html')
                     page.wait_for_selector('.ui-chrome[data-js]')
-                    cam = ui.GifCamera(page)
+                    cam = gif_recorder.GifCamera(page)
                     self.assertFalse(page.evaluate(is_open))
                     self.assertIsNone(page.evaluate('window.bot ?? null'))                          # nothing starts before it is opened
                     mark = "getComputedStyle(document.querySelector('.ui-chrome [data-menu=chat] > summary'), '::after').content"
@@ -6343,10 +6344,10 @@ class ChromeBrowserTests(unittest.TestCase):
                         page.click('.ui-chrome [data-chat-shut]')
                         page.wait_for_function(f'!{is_open}')
                     self.assertEqual(errors, [])
-                    gif = ui.encode_gif(cam.shots)
+                    gif = gif_recorder.encode_gif(cam.shots)
                     self.assertTrue(gif.startswith(b'GIF89a'))
                     if os.environ.get('PSWB_GIFS'):
-                        ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-chrome-chat'])['component-chrome-chat'].write_bytes(gif)
+                        gif_recorder.gif_targets_from(os.environ['PSWB_GIFS'], ['component-chrome-chat'])['component-chrome-chat'].write_bytes(gif)
                 finally:
                     browser.close()
 
@@ -6368,7 +6369,7 @@ class ChromeBrowserTests(unittest.TestCase):
                     page = browser.new_page(viewport={'width': 1280, 'height': 800})
                     errors = []
                     page.on('pageerror', lambda error: errors.append(str(error)))
-                    cam = ui.GifCamera(page)
+                    cam = gif_recorder.GifCamera(page)
                     for label, kept, ran in (('あとで', [], 0), ('🔥 温める', [ask + ' → 🔥 温める'], 1)):
                         page.goto(origin + '/gif.html')
                         page.wait_for_selector('.ui-chrome[data-js]')
@@ -6408,10 +6409,10 @@ class ChromeBrowserTests(unittest.TestCase):
                     self.assertEqual(page.evaluate(bubbles), [ask])
                     expect(page.locator('.ui-chrome [data-chat-warm] button')).to_have_text(['🔥 温める', 'あとで'])
                     self.assertEqual(errors, [])
-                    gif = ui.encode_gif(cam.shots)
+                    gif = gif_recorder.encode_gif(cam.shots)
                     self.assertTrue(gif.startswith(b'GIF89a'))
                     if os.environ.get('PSWB_GIFS'):
-                        ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-chat-warm'])['component-chat-warm'].write_bytes(gif)
+                        gif_recorder.gif_targets_from(os.environ['PSWB_GIFS'], ['component-chat-warm'])['component-chat-warm'].write_bytes(gif)
                 finally:
                     browser.close()
 
@@ -6497,7 +6498,7 @@ class ChromeBrowserTests(unittest.TestCase):
                     page.on('pageerror', lambda error: errors.append(str(error)))
                     page.goto(origin + '/gif.html')
                     page.wait_for_selector('.ui-chrome[data-js]')
-                    cam = ui.GifCamera(page)
+                    cam = gif_recorder.GifCamera(page)
                     clock = page.locator('.ui-chrome [data-clock]')
                     first = clock.inner_text()
                     self.assertRegex(first, r'^\d\d:\d\d:\d\d$')
@@ -6555,10 +6556,10 @@ class ChromeBrowserTests(unittest.TestCase):
                         const top = f.getBoundingClientRect().top + h.getBoundingClientRect().top; return top >= -1 && top < innerHeight }""")
                     self.assertTrue(page.evaluate("location.hash !== '#frame-two'"))                # the page's own address stays
                     self.assertEqual(errors, [])
-                    gif = ui.encode_gif(cam.shots)
+                    gif = gif_recorder.encode_gif(cam.shots)
                     self.assertTrue(gif.startswith(b'GIF89a'))
                     if os.environ.get('PSWB_GIFS'):
-                        ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-chrome'])['component-chrome'].write_bytes(gif)
+                        gif_recorder.gif_targets_from(os.environ['PSWB_GIFS'], ['component-chrome'])['component-chrome'].write_bytes(gif)
                     for width, height in ((320, 568), (390, 844), (1280, 800)):                  # the page keeps its width, the foot its row
                         page.set_viewport_size({'width': width, 'height': height})
                         page.goto(origin + '/gif.html')
@@ -6692,7 +6693,7 @@ class ChromeBrowserTests(unittest.TestCase):
                     name, html = save('html')
                     self.assertTrue(name == 'P save.html' and html.startswith('<!doctype html>\n<html') and f'<head><base href="{origin}/top.html">' in html)
                     self.assertTrue('<h1>巻物 &amp; <em>Scroll</em></h1>' in html and 'data-menu="save" open' not in html)
-                    cam = ui.GifCamera(page)
+                    cam = gif_recorder.GifCamera(page)
                     page.click(menu)
                     cam.hold(400)
                     page.click('.ui-chrome [data-menu="save"] [data-chrome-action="midi"]')             # the page's own format: the page answers
@@ -6704,10 +6705,10 @@ class ChromeBrowserTests(unittest.TestCase):
                     self.assertEqual((heard['title'], heard['markdown']), ('P / "save"?', told))         # the Markdown file, without its title line
                     self.assertEqual(heard['blocks'], ui.markdown_blocks(told))                          # read as Python reads it
                     self.assertEqual([b['kind'] for b in heard['blocks']][:4], ['quote', 'heading', 'text', 'item'])
-                    gif = ui.encode_gif(cam.shots)
+                    gif = gif_recorder.encode_gif(cam.shots)
                     self.assertTrue(gif.startswith(b'GIF89a'))
                     if os.environ.get('PSWB_GIFS'):
-                        ui.gif_targets_from(os.environ['PSWB_GIFS'], ['header-save'])['header-save'].write_bytes(gif)
+                        gif_recorder.gif_targets_from(os.environ['PSWB_GIFS'], ['header-save'])['header-save'].write_bytes(gif)
                     self.assertEqual([url for url in asked if not url.startswith('blob:')], [])       # files made in the page: nothing asked of the network
 
                     # 📂 💾 the page's own way in and out moved into the header: its controls are out of sight, and the rows work them
@@ -7374,7 +7375,7 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                         page.on('pageerror', lambda error: errors.append(str(error)))
                         page.goto(origin + '/index.html')
                         page.wait_for_function("() => globalThis.uiViews")
-                        cam = ui.GifCamera(page)
+                        cam = gif_recorder.GifCamera(page)
                         self.assertEqual((page.evaluate(shown), page.evaluate(current), page.title()), (['queue'], ['queue'], '📋 Board'), label)
                         cam.hold(240)
                         page.get_by_role('link', name='✅ Done').click()
@@ -7401,10 +7402,10 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                         page.close()
                 finally:
                     browser.close()
-        gif = ui.encode_gif(frames)
+        gif = gif_recorder.encode_gif(frames)
         self.assertTrue(gif.startswith(b'GIF89a'))
         if os.environ.get('PSWB_GIFS'):
-            ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-view-tabs'])['component-view-tabs'].write_bytes(gif)
+            gif_recorder.gif_targets_from(os.environ['PSWB_GIFS'], ['component-view-tabs'])['component-view-tabs'].write_bytes(gif)
 
     def test_grouped_tabs_switch_the_entire_view_and_its_header_under_one_door_destination(self):
         source = {
@@ -8161,7 +8162,7 @@ class CoordinatesBrowserTests(unittest.TestCase):
     def test_places_pins_and_share_from_a_spec_in_another_language(self):
         """📍 coordinates_html(spec): a place picked from the list fills the point, 📌 pins stay in this browser (and come back after a reload),
         the link to a point opens it with its name and radius, the places inside the radius are listed, and the words are the spec's own.
-        ``PSWB_GIFS`` keeps component-coordinates.gif (pysaiyanweboo.gif_targets_from)."""
+        ``PSWB_GIFS`` keeps component-coordinates.gif (btklib.gif_recorder.gif_targets_from)."""
         spec = {'id': 'map', 'point': {'lat': 35.68134, 'lon': 139.7665, 'label': '東京駅'}, 'pins': 'pswb-test-pins/1', 'share': True,
                 'places': [{'id': 'tokyo-station', 'label': '東京駅', 'lat': 35.68134, 'lon': 139.7665, 'href': '#cities-spot-station'},
                            {'id': 'tokyo-tower', 'label': '東京タワー', 'lat': 35.658581, 'lon': 139.745433}],
@@ -8180,7 +8181,7 @@ class CoordinatesBrowserTests(unittest.TestCase):
                     page.goto(origin + '/map.html')
                     box = page.locator('#map[data-ui-coord][data-js]')
                     self.assertEqual(page.evaluate('pswbCoordinates.bindCoordinates().length'), 0)              # bound once: a second call finds nothing new
-                    cam = ui.GifCamera(page)
+                    cam = gif_recorder.GifCamera(page)
                     self.assertEqual(box.locator('h2').inner_text(), '📍 地図URL・座標ピン留め')
                     self.assertEqual(box.locator('[data-status]').inner_text(), '有効です。')
                     self.assertIn('東京駅', box.locator('[data-point-preview]').inner_text())
@@ -8265,10 +8266,10 @@ class CoordinatesBrowserTests(unittest.TestCase):
                             self.assertGreaterEqual(result['y'], inputs['y'] + inputs['height'])
                         self.assertEqual(page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'), 0, width)
                     self.assertEqual(errors, [])
-                    gif = ui.encode_gif(cam.shots)
+                    gif = gif_recorder.encode_gif(cam.shots)
                     self.assertEqual(gif[:6], b'GIF89a')
                     if os.environ.get('PSWB_GIFS'):
-                        ui.gif_targets_from(os.environ['PSWB_GIFS'], ['component-coordinates'])['component-coordinates'].write_bytes(gif)
+                        gif_recorder.gif_targets_from(os.environ['PSWB_GIFS'], ['component-coordinates'])['component-coordinates'].write_bytes(gif)
                 finally:
                     browser.close()
 
@@ -12494,7 +12495,7 @@ class GifBrowserTests(unittest.TestCase):
                         self.assertGreaterEqual(result["y"] + 1, controls["y"] + controls["height"])
                     self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
                 page.set_viewport_size({"width": 392, "height": 760})
-                cam = ui.GifCamera(page)
+                cam = gif_recorder.GifCamera(page)
                 page.locator('#gif-make').click()
                 expect(page.locator('#gif-status')).to_have_text('📂 画像を選んでください')
                 page.set_input_files('#gif-files', pngs)
@@ -12513,7 +12514,7 @@ class GifBrowserTests(unittest.TestCase):
                 data = Path(download.value.path()).read_bytes()
                 self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
                 if os.environ.get('PSWB_GIFS'):
-                    ui.gif_targets_from(os.environ['PSWB_GIFS'], ['page-gif-maker'])['page-gif-maker'].write_bytes(ui.encode_gif(cam.shots))
+                    gif_recorder.gif_targets_from(os.environ['PSWB_GIFS'], ['page-gif-maker'])['page-gif-maker'].write_bytes(gif_recorder.encode_gif(cam.shots))
             finally:
                 browser.close()
         self.assertEqual(errors, [])
@@ -12865,7 +12866,7 @@ class PlotlyBrowserTests(unittest.TestCase):
         if hashlib.sha256(cls.raw).hexdigest() != cls.provider['bundle']['sha256']:
             raise ValueError('renderer differs from the canonical build receipt')
         cls.playwright = sync_playwright().start()
-        cls.browser = ui.launch_chromium(cls.playwright)
+        cls.browser = gif_recorder.launch_chromium(cls.playwright)
 
     @classmethod
     def tearDownClass(cls):
