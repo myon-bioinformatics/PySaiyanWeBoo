@@ -8,6 +8,7 @@ import sys
 import unittest
 
 from playwright.sync_api import sync_playwright
+from btklib.gif_recorder import launch_chromium
 from btklib.platform_adapter import (contains_box, evaluate_layout_checkpoint,
                                      horizontal_scroll_checkpoint, layout_checkpoint, temporary_style)
 from btklib.svg_text import evaluate_svg_text, observe_svg_text
@@ -24,7 +25,7 @@ def setUpModule():
     global browser
     stack = ExitStack()
     unittest.addModuleCleanup(stack.close)
-    browser = stack.enter_context(ui.launch_chromium(stack.enter_context(sync_playwright())))
+    browser = stack.enter_context(launch_chromium(stack.enter_context(sync_playwright())))
 
     def check_contexts_released():
         if browser.contexts:

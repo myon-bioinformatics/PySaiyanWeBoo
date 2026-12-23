@@ -49,16 +49,10 @@ expected; the command fails only when some width has no preset that holds. A sel
 that matches no rendered boxes fails with `no_items`, including when all matching
 elements are hidden with `display: none`; an empty inspection is never a passing candidate.
 
-Passing candidates go back into the page: `layout_switch_html(spec, candidates)` (and
-`capture_matrix.py --candidates`) label each radio with "ok at …" / "check at …". Nothing is
-disabled: a person who prefers another preset, or sees the layout looking off, can switch
-and judge for themselves. A machine (Playwright) can do the same by clicking the radios.
-
-## In the capture viewer
-
-`tools/capture_matrix.py` uses the `layout-presets` example for its tile grid by default
-(`--layouts` for another file, `--candidates` for sweep labels). the `matrix.css` source reads
-`--ui-matrix-col`, `--ui-matrix-gap` and `--ui-matrix-pad`, falling back to the 8 px defaults.
+Passing candidates go back into the page: `layout_switch_html(spec, candidates)` labels each radio
+with "ok at …" / "check at …". Nothing is disabled: a person who prefers another preset, or sees
+the layout looking off, can switch and judge for themselves. A machine (Playwright) can do the same
+by clicking the radios.
 
 ## On the Pages front page
 

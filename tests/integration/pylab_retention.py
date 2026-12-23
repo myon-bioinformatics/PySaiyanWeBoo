@@ -440,7 +440,8 @@ def view(*args):
 
         try:
             with serve_static(website) as origin, sync_playwright() as pw:
-                browser = ui.launch_chromium(pw, chrome=str(self.args.chrome) if self.args.chrome else None)
+                from btklib.gif_recorder import launch_chromium
+                browser = launch_chromium(pw, chrome=str(self.args.chrome) if self.args.chrome else None)
                 self.result['browser_version'] = browser.version
                 self.bcdp = browser.new_browser_cdp_session()
                 self.result['protocol_browser'] = self.bcdp.send('Browser.getVersion')

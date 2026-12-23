@@ -136,7 +136,8 @@ class SensoryFaceBrowserTests(unittest.TestCase):
             shutil.copyfile(ROOT / "build/browser-modules/plotly.min.mjs", site / "plotly.min.mjs")
             (site / "js").mkdir()
             (site / "js/sfx.js").write_text(ui.js_source("sfx.js"), encoding="utf-8")
-            browser = ui.launch_chromium(pw)
+            from btklib.gif_recorder import launch_chromium
+            browser = launch_chromium(pw)
             try:
                 with serve_static(site) as origin:
                     for theme in ("github-like", "terminal"):
