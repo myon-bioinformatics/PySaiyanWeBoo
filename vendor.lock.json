@@ -121,7 +121,7 @@
     {
       "repository": "myon-bioinformatics/Ironmate",
       "ref": "main",
-      "commit": "24e57f2ea3cbf408a36df06ff57b5357cfb77742",
+      "commit": "b4bc5674834f0ea5e7aa0749f6e9e9e4749674b5",
       "source": "ironlib/html_structure.py",
       "destination": "pswlib/html.py",
       "blob_sha": "9ee7edd0d81d6a186c3c89595dbc700b1804535e",
@@ -130,7 +130,7 @@
     {
       "repository": "myon-bioinformatics/Ironmate",
       "ref": "main",
-      "commit": "24e57f2ea3cbf408a36df06ff57b5357cfb77742",
+      "commit": "b4bc5674834f0ea5e7aa0749f6e9e9e4749674b5",
       "source": "ironlib/mathml.py",
       "destination": "pswlib/mathml.py",
       "blob_sha": "f160d9834c393a6ace54bd7cd6f57a1a24486998",
@@ -139,16 +139,16 @@
     {
       "repository": "myon-bioinformatics/Ironmate",
       "ref": "main",
-      "commit": "24e57f2ea3cbf408a36df06ff57b5357cfb77742",
+      "commit": "b4bc5674834f0ea5e7aa0749f6e9e9e4749674b5",
       "source": "ironlib/json_structure.py",
       "destination": "pswlib/json_structure.py",
-      "blob_sha": "5b9c382ea7e7b464c13171cabb8869b7ff3019a0",
-      "sha256": "064dd4d5cc0aaa48a386c799b53aeb555ae05b0e00fb9ea5f32016ce00d621d5"
+      "blob_sha": "d51e060954ec669b344a874d94d4b55c4b48237d",
+      "sha256": "a84f851c3baa9f8af734348262b9961ad0cb957a143c984aeb6a191514c3a3cb"
     },
     {
       "repository": "myon-bioinformatics/Ironmate",
       "ref": "main",
-      "commit": "24e57f2ea3cbf408a36df06ff57b5357cfb77742",
+      "commit": "b4bc5674834f0ea5e7aa0749f6e9e9e4749674b5",
       "source": "ironlib/xml_structure.py",
       "destination": "pswlib/xml_structure.py",
       "blob_sha": "8aaf6cf65a4d0cb2fe97f1f2209cde8505c14e1b",
@@ -157,7 +157,7 @@
     {
       "repository": "myon-bioinformatics/Ironmate",
       "ref": "main",
-      "commit": "24e57f2ea3cbf408a36df06ff57b5357cfb77742",
+      "commit": "b4bc5674834f0ea5e7aa0749f6e9e9e4749674b5",
       "source": "ironlib/page_ooxml.py",
       "destination": "pswlib/page_ooxml.py",
       "blob_sha": "84e39f34ebce5d608d3343a7299ec3df70217b4e",
@@ -166,7 +166,7 @@
     {
       "repository": "myon-bioinformatics/Ironmate",
       "ref": "main",
-      "commit": "93939531dde0b335391ef2dde497ccb413fe5380",
+      "commit": "b4bc5674834f0ea5e7aa0749f6e9e9e4749674b5",
       "source": "ironlib/svg_dsl.py",
       "destination": "pswlib/svg_dsl.py",
       "blob_sha": "150cf55a5e2407e8992a2f7dfc07a4d569688628",
@@ -175,16 +175,16 @@
     {
       "repository": "myon-bioinformatics/BlueProbe",
       "ref": "main",
-      "commit": "d80afaed7b5d90fcf818dfb0541fa23f4d479acc",
+      "commit": "12b75a1a44378a6271e6a7080a7d75168eff6273",
       "source": "blueprobe.py",
       "destination": "vendor/blueprobe.py",
-      "blob_sha": "ca28c0480db231c419ba07c7e2e5a661db716a00",
-      "sha256": "ab258e5a2feb3824cddb4e2549452da094fb7194d219e1903b645e4b3747188e"
+      "blob_sha": "ef5f0be0c6a2d477cb62ab66a8f97e5e38bc182c",
+      "sha256": "204d5e5d98c346ca124161002757e193d95e9ccb2daa33d64045b9f7e04962da"
     },
     {
       "repository": "myon-bioinformatics/BlueProbe",
       "ref": "main",
-      "commit": "d80afaed7b5d90fcf818dfb0541fa23f4d479acc",
+      "commit": "12b75a1a44378a6271e6a7080a7d75168eff6273",
       "source": "LICENSE",
       "destination": "vendor/BlueProbe-LICENSE",
       "blob_sha": "4ec4989b801bf1a3df6184d21f79e6e7ed5931f6",

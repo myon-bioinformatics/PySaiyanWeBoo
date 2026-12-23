@@ -19,6 +19,7 @@
   python blueprobe.py assets PAGE --url URL   明示的な資産 URL の観測
   python blueprobe.py scripts PAGE   script 要素の本数・inline バイト・同じ src の重複
   python blueprobe.py content PAGE   保存済み本文・代替テキスト・メディア宣言の観測
+  python blueprobe.py marks PAGE     jsname・jscontroller・jsaction、section 内の svg、strong、data-aioc 付近の DOM
   \U0001f600 python blueprobe.py emoji PAGE      絵文字の位置と表記
   \U0001f310 python blueprobe.py web DIR         保存済み Web 観測とソース一覧
   \U0001f9fc python blueprobe.py hygiene PAGE   CSS 重複・@layer 競合・title/landmark/img/head・inline module の重複と丸め
@@ -1014,7 +1015,7 @@ def _nearest(node: _Element, tag: str) -> _Element | None:
     return current
 
 
-def _observe_url(url: str, cache: Path | None = None, out: Path | None = None) -> int:
+def _observe_url(url: str, cache: Path | None = None, out: Path | None = None, fmt: str = "json") -> int:
     """Fetch one HTTP(S) page with curl and classify its saved HTML."""
     import shutil
     import subprocess
@@ -1068,7 +1069,7 @@ def _observe_url(url: str, cache: Path | None = None, out: Path | None = None) -
             return 1
         report = {"url": url, "sha256": hashlib.sha256(raw).hexdigest(), "bytes": len(raw),
                   "classification": classify_document(html)}
-        rendered = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+        rendered = _report_text(report, fmt, ensure_ascii=False, indent=2)
         try:
             if cache is not None:
                 # Cache integrity and provenance are owned by QueRyu's canonical queryu.py.
@@ -1223,22 +1224,52 @@ class HtmlSource:
 #
 #     python emoji_observations.py page.html [--url URL] [--json]
 
-def _xprobe():
-    """The vendored xprobe (vendor/xprobe.py beside this file) owns the emoji grammar."""
-    module = sys.modules.get("blueprobe_vendor_xprobe")
+def _vendored(relative: str = "xprobe.py"):
+    """A vendored copy beside this file (vendor/<relative>), loaded once by path under a BlueProbe-only name.
+
+    xprobe.py owns the emoji grammar; Ironmate's ironlib/json_structure.py owns 📜 TOON (its pinned codec sits at
+    vendor/toon_format/, which json_structure finds on its own)."""
+    name = "blueprobe_vendor_" + Path(relative).stem
+    module = sys.modules.get(name)
     if module is None:
         import importlib.util
-        spec = importlib.util.spec_from_file_location(
-            "blueprobe_vendor_xprobe", Path(__file__).resolve().with_name("vendor") / "xprobe.py")
+        spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().with_name("vendor") / relative)
         module = importlib.util.module_from_spec(spec)
         sys.modules[spec.name] = module
-        spec.loader.exec_module(module)
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            sys.modules.pop(name, None)
+            raise
     return module
 
 
 def emoji_sequences(text: str) -> list[str]:
     """Emoji sequences in text, as written, from xprobe's UTS #51 grammar."""
-    return [row["emoji"] for row in _xprobe().emoji_sequences(text)]
+    return [row["emoji"] for row in _vendored().emoji_sequences(text)]
+
+
+# 📜 Reports and hand-fed inputs as JSON or TOON: Ironmate's json_structure is the only reader and writer.
+_FORMATS = ("text", "json", "toon")
+_DATA_SUFFIXES = (".json", ".toon")
+
+
+def _read_data(source):
+    """📥 One hand-fed JSON or TOON value (str or UTF-8 bytes); errors are ValueError."""
+    return _vendored("ironlib/json_structure.py").parse_json_or_toon(source)
+
+
+def _report_text(report, fmt: str = "json", **json_options) -> str:
+    """📤 One report as JSON (each tool keeps its own json.dumps options) or as TOON, ending with a newline.
+
+    TOON gets the very value the JSON spelling carries (Counter → object, tuple → array), so both read back equal."""
+    if fmt == "toon":
+        return _vendored("ironlib/json_structure.py").dump_toon(json.loads(json.dumps(report)))
+    return json.dumps(report, **json_options) + "\n"
+
+
+def _print_report(report, fmt: str = "json", **json_options) -> None:
+    sys.stdout.write(_report_text(report, fmt, **json_options))
 
 
 _EMOJI_TEXT_ATTRIBUTES = ("aria-label", "title", "alt", "placeholder", "aria-description", "data-tooltip")
@@ -1366,7 +1397,7 @@ def _emoji_main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="blueprobe.py emoji", description="\U0001f600 保存済み HTML の絵文字を観測する（ネットワークに出ない）")
     ap.add_argument("html", type=Path, help="保存済みの HTML ファイル")
     ap.add_argument("--url", help="記録に残すページの URL（key と url に入る）")
-    ap.add_argument("--format", choices=("text", "json"), default="text", help="📤 出力の形式（既定: text）")
+    ap.add_argument("--format", choices=_FORMATS, default="text", help="📤 出力の形式（既定: text）")
     ap.add_argument("--json", action="store_const", const="json", dest="format", help="--format json の短い書き方。records と summary を JSON で出す")
     args = ap.parse_args(argv)
     try:
@@ -1375,9 +1406,9 @@ def _emoji_main(argv=None) -> int:
         print(f"emoji_observations: {error}", file=sys.stderr)
         return 2
     summary = _emoji_summarize(report)
-    if args.format == "json":
-        print(json.dumps({"records": report["records"], "summary": summary, "unknown": report["unknown"]},
-                         ensure_ascii=False, indent=1))
+    if args.format != "text":
+        _print_report({"records": report["records"], "summary": summary, "unknown": report["unknown"]},
+                      args.format, ensure_ascii=False, indent=1)
     else:
         for row in summary:
             forms = " ".join(f"{k}x{v}" for k, v in row["forms"].items())
@@ -1704,19 +1735,19 @@ def _names_summarize(report: dict) -> dict:
 def _names_main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="blueprobe.py names", description="\U0001f3f7️ 保存済み HTML の操作要素・画像の名前を観測する（近似・ネットワークに出ない）")
     ap.add_argument("path", type=Path, help="HTML、または btk-browser-dom/1 / html-snapshot/1 の JSON")
-    ap.add_argument("--format", choices=("text", "json"), default="text", help="📤 出力の形式（既定: text）")
+    ap.add_argument("--format", choices=_FORMATS, default="text", help="📤 出力の形式（既定: text）")
     ap.add_argument("--json", action="store_const", const="json", dest="format", help="--format json の短い書き方。summary・records・aria_comparison を JSON で出す")
     args = ap.parse_args(argv)
     try:
         text = args.path.read_text(encoding="utf-8")
-        report = _names_observe_capture(json.loads(text)) if args.path.suffix == ".json" else _names_observe(text)
+        report = _names_observe_capture(_read_data(text)) if args.path.suffix in _DATA_SUFFIXES else _names_observe(text)
     except (OSError, ValueError) as error:
         print(f"accessible_names: {error}", file=sys.stderr)
         return 2
     summary = _names_summarize(report)
-    if args.format == "json":
-        print(json.dumps({"summary": summary, "records": report["records"],
-                          "aria_comparison": report.get("aria_comparison")}, ensure_ascii=False, indent=1))
+    if args.format != "text":
+        _print_report({"summary": summary, "records": report["records"],
+                       "aria_comparison": report.get("aria_comparison")}, args.format, ensure_ascii=False, indent=1)
         return 0
     print(f"controls {summary['controls']} roles {summary['roles']}")
     print(f"name sources {summary['name_sources']}")
@@ -1913,18 +1944,18 @@ def _headings_summarize(report: dict) -> dict:
 def _headings_main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="blueprobe.py headings", description="\U0001f9ed 保存済み HTML の見出し階層とランドマーク構造を観測する（ネットワークに出ない）")
     ap.add_argument("path", type=Path, help="HTML、または btk-browser-dom/1 / html-snapshot/1 の JSON")
-    ap.add_argument("--format", choices=("text", "json"), default="text", help="📤 出力の形式（既定: text）")
+    ap.add_argument("--format", choices=_FORMATS, default="text", help="📤 出力の形式（既定: text）")
     ap.add_argument("--json", action="store_const", const="json", dest="format", help="--format json の短い書き方。人向けの行の代わりに JSON で出す")
     args = ap.parse_args(argv)
     try:
         text = args.path.read_text(encoding="utf-8")
-        report = _headings_observe_capture(json.loads(text)) if args.path.suffix == ".json" else _headings_observe(text)
+        report = _headings_observe_capture(_read_data(text)) if args.path.suffix in _DATA_SUFFIXES else _headings_observe(text)
     except (OSError, ValueError) as error:
         print(f"heading_observations: {error}", file=sys.stderr)
         return 2
     summary = _headings_summarize(report)
-    if args.format == "json":
-        print(json.dumps({"summary": summary, "records": report["records"]}, ensure_ascii=False, indent=1))
+    if args.format != "text":
+        _print_report({"summary": summary, "records": report["records"]}, args.format, ensure_ascii=False, indent=1)
         return 0
     print(f"headings {summary['headings']} levels {summary['levels']} landmarks {summary['landmarks']}")
     for flag, count in sorted(summary["flags"].items()):
@@ -2067,12 +2098,13 @@ def _web_main(argv=None):
     parser = argparse.ArgumentParser(prog="blueprobe.py web", description="\U0001f310 Read saved Web observations and source inventories, without a browser or SDK.")
     parser.add_argument("observations", type=Path, help="directory searched for web-observation.json receipts")
     parser.add_argument("--source-root", type=Path, help="directory to inventory as sources (hashes only, not route bindings)")
+    parser.add_argument("--format", choices=_FORMATS[1:], default="json", help="📤 output format (default: json)")
     args = parser.parse_args(argv)
     try:
         result = _web_observe(args.observations, source_root=args.source_root)
     except (OSError, ValueError) as error:
         parser.exit(2, f"{error}\n")
-    print(json.dumps(result, ensure_ascii=True, indent=2, allow_nan=False))
+    _print_report(result, args.format, ensure_ascii=True, indent=2, allow_nan=False)
     return 2 if result["report"]["counts"]["invalid"] else 0
 
 
@@ -2316,7 +2348,7 @@ def _references_observe_capture(capture: dict, **kwargs) -> dict:
 
 def _read_saved_dom(path: Path) -> tuple[str, str | None]:
     """Read bounded saved HTML/SVG or a supported DOM capture; never fetch."""
-    capture = path.suffix.lower() == ".json"
+    capture = path.suffix.lower() in _DATA_SUFFIXES
     limit = _REFERENCE_CAPTURE_LIMIT if capture else _REFERENCE_HTML_LIMIT
     with path.open("rb") as stream:
         data = stream.read(limit + 1)
@@ -2325,7 +2357,7 @@ def _read_saved_dom(path: Path) -> tuple[str, str | None]:
     text = data.decode("utf-8")
     if not capture:
         return text, None
-    snapshot = json.loads(text)
+    snapshot = _read_data(text)
     if not isinstance(snapshot, dict):
         raise ValueError("expected a saved DOM capture object")
     return _capture_html(snapshot), snapshot.get("url")
@@ -2334,7 +2366,7 @@ def _read_saved_dom(path: Path) -> tuple[str, str | None]:
 def _references_main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="blueprobe.py references", description="Observe explicit saved DOM ID references offline")
     ap.add_argument("path", type=Path, help="HTML/SVG or btk-browser-dom/1 / html-snapshot/1 JSON")
-    ap.add_argument("--format", choices=("text", "json"), default="text")
+    ap.add_argument("--format", choices=_FORMATS, default="text")
     ap.add_argument("--max-records", type=int, default=5000)
     ap.add_argument("--strict", action="store_true", help="Require nonempty, complete and resolved static ID references with no ID anomalies")
     args = ap.parse_args(argv)
@@ -2344,8 +2376,8 @@ def _references_main(argv=None) -> int:
     except (OSError, ValueError, RecursionError) as error:
         print(f"references: {error}", file=sys.stderr)
         return 2
-    if args.format == "json":
-        print(json.dumps(report, ensure_ascii=True, indent=1))
+    if args.format != "text":
+        _print_report(report, args.format, ensure_ascii=True, indent=1)
     else:
         print(f"{report['status']}: IDs {report['id_declarations']}, references {report['references']}, "
               f"omitted {report['omitted_records']}, skipped descendants {report['skipped_descendants']}")
@@ -2520,7 +2552,7 @@ def _structure_main(argv=None) -> int:
                                  description="Compare saved DOM trees by explicit IDs, offline")
     ap.add_argument("before", type=Path)
     ap.add_argument("after", type=Path)
-    ap.add_argument("--format", choices=("text", "json"), default="text")
+    ap.add_argument("--format", choices=_FORMATS, default="text")
     ap.add_argument("--max-records", type=int, default=5000)
     ap.add_argument("--strict", action="store_true",
                     help="Require complete, nonempty, unambiguous anchor observations (not unchanged content)")
@@ -2533,8 +2565,8 @@ def _structure_main(argv=None) -> int:
     except (OSError, ValueError, RecursionError) as error:
         print(f"structure: {error}", file=sys.stderr)
         return 2
-    if args.format == "json":
-        print(json.dumps(report, ensure_ascii=True, indent=1))
+    if args.format != "text":
+        _print_report(report, args.format, ensure_ascii=True, indent=1)
     else:
         print(f"{report['status']}: source_equal={report['source_equal']} "
               f"structure_equal={report['structure_equal']} omitted={report['omitted_records']}")
@@ -2750,8 +2782,8 @@ def _assets_main(argv=None) -> int:
                                  description="Compare explicit saved asset URLs against a declared inventory")
     ap.add_argument("path", type=Path)
     ap.add_argument("--url", help="Absolute HTTP(S) document URL; required for saved HTML/SVG, optional if a capture JSON already has a URL")
-    ap.add_argument("--manifest", type=Path, help="JSON array of declared absolute asset URLs")
-    ap.add_argument("--format", choices=("text", "json"), default="text")
+    ap.add_argument("--manifest", type=Path, help="📥 JSON or TOON array of declared absolute asset URLs")
+    ap.add_argument("--format", choices=_FORMATS, default="text")
     ap.add_argument("--max-records", type=int, default=5000)
     ap.add_argument("--strict", action="store_true", help="Require complete, nonempty and declared asset observations")
     args = ap.parse_args(argv)
@@ -2765,16 +2797,16 @@ def _assets_main(argv=None) -> int:
                 data = stream.read(_REFERENCE_HTML_LIMIT + 1)
             if len(data) > _REFERENCE_HTML_LIMIT:
                 raise ValueError("asset inventory exceeds byte limit")
-            declared = json.loads(data.decode("utf-8"))
+            declared = _read_data(data)
             if not isinstance(declared, list):
-                raise ValueError("asset inventory must be a JSON array")
+                raise ValueError("asset inventory must be a JSON or TOON array")
         report = _assets_observe(html, args.url if args.url is not None else captured_url,
                                  declared_urls=declared, max_records=args.max_records)
     except (OSError, ValueError, RecursionError) as error:
         print(f"assets: {error}", file=sys.stderr)
         return 2
-    if args.format == "json":
-        print(json.dumps(report, ensure_ascii=True, indent=1))
+    if args.format != "text":
+        _print_report(report, args.format, ensure_ascii=True, indent=1)
     else:
         print(f"{report['status']}: references={report['references']} "
               f"inventory={report['declared_count']} omitted={report['omitted_records']}")
@@ -2787,6 +2819,141 @@ def _assets_main(argv=None) -> int:
     failed = (not report["complete"] or not report["references"] or not report["inventory_supplied"]
               or any(status != "declared" for status in report["counts"]))
     return int(bool(args.strict and failed))
+
+
+# ──── saved DOM marks seen in a browser inspector ────
+
+_MARK_HOOKS = ("jsname", "jscontroller", "jsaction")
+_MARK_PATH_NUM = re.compile(r"[-+]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?")
+
+
+def _mark_path(node: _Element) -> str:
+    parts = []
+    while node is not None and node.tag != "#document" and len(parts) < 8:
+        ident = ("#" + node.attributes["id"]) if node.attributes.get("id") else (
+            "." + node.attributes["class"].split()[0] if node.attributes.get("class", "").split() else "")
+        parts.append(node.tag + ident)
+        node = node.parent
+    return " > ".join(reversed(parts))
+
+
+def _mark_text(node: _Element) -> str:
+    parts = []
+    stack = list(reversed(node.children))
+    while stack:
+        child = stack.pop()
+        if isinstance(child, _TextNode):
+            parts.append(child.data)
+        elif isinstance(child, _Element) and child.tag not in ("script", "style", "template", "noscript"):
+            stack.extend(reversed(child.children))
+    return _content_text(parts)
+
+
+def _mark_hooks(node: _Element) -> dict:
+    return {name: node.attributes[name] for name in _MARK_HOOKS if name in node.attributes}
+
+
+def _diamond_like(path: str) -> bool:
+    """Observe a path whose points reach the four side midpoints of its box. Not an identity claim."""
+    nums = [float(value) for value in _MARK_PATH_NUM.findall(path)]
+    if len(nums) < 8 or len(nums) % 2:
+        return False
+    points = list(zip(nums[0::2], nums[1::2]))
+    xs, ys = [point[0] for point in points], [point[1] for point in points]
+    minx, maxx, miny, maxy = min(xs), max(xs), min(ys), max(ys)
+    width, height = maxx - minx, maxy - miny
+    if width <= 0 or height <= 0:
+        return False
+    cx, cy, tol = (minx + maxx) / 2, (miny + maxy) / 2, 0.28 * min(width, height)
+    return (any(abs(x - cx) <= tol and abs(y - miny) <= tol for x, y in points)
+            and any(abs(x - cx) <= tol and abs(y - maxy) <= tol for x, y in points)
+            and any(abs(y - cy) <= tol and abs(x - minx) <= tol for x, y in points)
+            and any(abs(y - cy) <= tol and abs(x - maxx) <= tol for x, y in points))
+
+
+def _mark_neighbor(node: _Element | None) -> dict | None:
+    if node is None:
+        return None
+    return {"tag": node.tag, "text": _mark_text(node), "hooks": _mark_hooks(node)}
+
+
+def _marks_observe(html: str, *, url: str | None = None, max_records: int = 1000) -> dict:
+    """Record inspector-visible DOM marks from saved HTML. No browser and no interpretation of the page."""
+    source_sha256 = hashlib.sha256(_resource_input(html, max_records)).hexdigest()
+    if url is not None and (not isinstance(url, str) or len(url) > _ASSET_URL_LIMIT):
+        raise ValueError("url must be a string of at most 8192 characters or None")
+    tree = HtmlTree(html)
+    nodes = list(_walk_elements(tree.root))
+    indexes = {node: index for index, node in enumerate(nodes)}
+    counts = Counter()
+    bounded = _BoundedObservationRecords(max_records)
+
+    def emit(kind, node, **fields):
+        counts[kind] += 1
+        bounded.add({"kind": kind, "node": indexes[node], "tag": node.tag, "path": _mark_path(node), **fields})
+
+    for node in nodes:
+        hooks = _mark_hooks(node)
+        if hooks:
+            emit("hook", node, hooks=hooks)
+        if node.tag == "strong":
+            section = node.parent
+            while section is not None and section.tag != "section":
+                section = section.parent
+            emit("strong", node, text=_mark_text(node), class_name=node.attributes.get("class") or "",
+                 in_section=section is not None and section.tag == "section")
+        if node.tag == "svg":
+            section = node.parent
+            while section is not None and section.tag != "section":
+                section = section.parent
+            if section is not None and section.tag == "section":
+                paths = [child.attributes.get("d") or "" for child in _walk_elements(node) if child.tag == "path"]
+                emit("section_svg", node, width=node.attributes.get("width"), height=node.attributes.get("height"),
+                     view_box=node.attributes.get("viewbox"), role=node.attributes.get("role"),
+                     paths=paths, diamond_like=any(_diamond_like(path) for path in paths))
+        aioc = {name: value for name, value in node.attributes.items() if name == "data-aioc" or name.startswith("data-aioc-")}
+        if aioc:
+            siblings = [child for child in node.parent.children if isinstance(child, _Element)] if node.parent else []
+            at = siblings.index(node) if node in siblings else -1
+            parent = None if node.parent is None or node.parent.tag == "#document" else {
+                "tag": node.parent.tag, "hooks": _mark_hooks(node.parent),
+                "data": {name: value for name, value in node.parent.attributes.items() if name.startswith("data-")}}
+            emit("aioc", node, attributes=aioc, text=_mark_text(node), hooks=hooks, parent=parent,
+                 previous=_mark_neighbor(siblings[at - 1] if at > 0 else None),
+                 next=_mark_neighbor(siblings[at + 1] if 0 <= at < len(siblings) - 1 else None))
+
+    records = bounded.records
+    omitted = sum(counts.values()) - len(records)
+    return {"schema": "blueprobe-marks/1", "url": url, "source_sha256": source_sha256,
+            "status": "truncated" if omitted else "observed" if records else "empty",
+            "complete": bool(records) and not omitted, "omitted_records": omitted,
+            "counts": dict(counts), "records": records}
+
+
+def _marks_main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="blueprobe.py marks",
+                                 description="Record jsname, jscontroller, jsaction, section svg, strong and data-aioc DOM from saved HTML")
+    ap.add_argument("path", type=Path, help="HTML or btk-browser-dom/1 / html-snapshot/1 JSON")
+    ap.add_argument("--url", help="Source URL; must agree with a saved capture URL")
+    ap.add_argument("--max-records", type=int, default=1000)
+    ap.add_argument("--format", choices=_FORMATS, default="text")
+    args = ap.parse_args(argv)
+    try:
+        html, captured_url = _read_saved_dom(args.path)
+        if args.url is not None and captured_url is not None and args.url != captured_url:
+            raise ValueError("explicit URL conflicts with saved capture URL")
+        report = _marks_observe(html, url=args.url if args.url is not None else captured_url, max_records=args.max_records)
+    except (OSError, ValueError, RecursionError) as error:
+        print(f"marks: {error}", file=sys.stderr)
+        return 2
+    if args.format != "text":
+        _print_report(report, args.format, ensure_ascii=False, indent=1)
+    else:
+        print(f"{report['status']}: records={len(report['records'])} omitted={report['omitted_records']}")
+        for row in report["records"]:
+            detail = row.get("text") or row.get("hooks") or row.get("attributes") or row.get("role") or ""
+            print(f"[{row['kind']}] {row['path']} {detail}")
+    return 0
 
 
 # ──── readable saved content ────
@@ -2968,7 +3135,7 @@ def _content_main(argv=None) -> int:
     ap.add_argument("--url", help="Source URL; must agree with a saved capture URL")
     ap.add_argument("--selector", help="HtmlTree CSS subset; explicit scopes also allow UI text")
     ap.add_argument("--max-records", type=int, default=1000)
-    ap.add_argument("--format", choices=("text", "json"), default="text")
+    ap.add_argument("--format", choices=_FORMATS, default="text")
     ap.add_argument("--strict", action="store_true", help="Require nonempty selected body text and no omitted records")
     args = ap.parse_args(argv)
     try:
@@ -2980,8 +3147,8 @@ def _content_main(argv=None) -> int:
     except (OSError, ValueError, RecursionError) as error:
         print(f"content: {error}", file=sys.stderr)
         return 2
-    if args.format == "json":
-        print(json.dumps(report, ensure_ascii=False, indent=1))
+    if args.format != "text":
+        _print_report(report, args.format, ensure_ascii=False, indent=1)
     else:
         print(f"{report['status']}: scopes={report['scope_count']} records={len(report['records'])} "
               f"omitted={report['omitted_records']}")
@@ -3128,13 +3295,14 @@ def _locale_main(argv=None) -> int:
     ap.add_argument("path", help="HTML file path (or - for stdin)")
     ap.add_argument("--lang", default="en", help="Expected document language (default: en)")
     ap.add_argument("--allow", action="append", default=[], help="Regex pattern to allow")
-    ap.add_argument("--json", action="store_true", help="Print JSON report")
+    ap.add_argument("--format", choices=_FORMATS, default="text", help="📤 output format (default: text)")
+    ap.add_argument("--json", action="store_const", const="json", dest="format", help="short for --format json")
     ap.add_argument("--strict", action="store_true", help="Exit 1 for a document language mismatch or text findings")
     args = ap.parse_args(argv)
     html = sys.stdin.read() if args.path == "-" else Path(args.path).read_text(encoding="utf-8")
     report = _locale_observe(html, target_lang=args.lang, allow_patterns=tuple(args.allow))
-    if args.json:
-        print(json.dumps(report, ensure_ascii=False, indent=2))
+    if args.format != "text":
+        _print_report(report, args.format, ensure_ascii=False, indent=2)
     else:
         print(f"{report['status']}: target_lang={report['target_lang']} count={report['count']}")
         for item in report["findings"]:
@@ -3214,7 +3382,7 @@ def _scripts_main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="blueprobe.py scripts",
                                  description="Observe script elements in saved HTML offline")
     ap.add_argument("path", type=Path, help="HTML or btk-browser-dom/1 / html-snapshot/1 JSON")
-    ap.add_argument("--format", choices=("text", "json"), default="text")
+    ap.add_argument("--format", choices=_FORMATS, default="text")
     ap.add_argument("--max-records", type=int, default=5000)
     args = ap.parse_args(argv)
     try:
@@ -3223,8 +3391,8 @@ def _scripts_main(argv=None) -> int:
     except (OSError, ValueError, RecursionError) as error:
         print(f"scripts: {error}", file=sys.stderr)
         return 2
-    if args.format == "json":
-        print(json.dumps(report, ensure_ascii=True, indent=1))
+    if args.format != "text":
+        _print_report(report, args.format, ensure_ascii=True, indent=1)
     else:
         print(f"{report['status']}: scripts={report['scripts']} inline={report['inline']} "
               f"external={report['external']} inline_bytes={report['inline_bytes']} "
@@ -3568,6 +3736,7 @@ def _hygiene_main(argv=None) -> int:
     ap.add_argument("--part", choices=("css", "html", "scripts"), action="append",
                     help="observe only this part (repeatable; default all three)")
     ap.add_argument("--max-records", type=int, default=5000)
+    ap.add_argument("--format", choices=_FORMATS[1:], default="json", help="📤 output format (default: json)")
     args = ap.parse_args(argv)
     observers = {"css": observe_css_hygiene, "html": observe_html_hygiene, "scripts": observe_inline_scripts}
     try:
@@ -3576,10 +3745,11 @@ def _hygiene_main(argv=None) -> int:
     except (OSError, ValueError, RecursionError, UnicodeDecodeError) as error:
         print(f"hygiene: {error}", file=sys.stderr)
         return 2
-    print(json.dumps(report, ensure_ascii=False, indent=1))
+    _print_report(report, args.format, ensure_ascii=False, indent=1)
     return 0
 
 
+marks = SimpleNamespace(observe=_marks_observe, main=_marks_main)
 content = SimpleNamespace(observe=_content_observe, main=_content_main)
 assets = SimpleNamespace(observe=_assets_observe, observe_capture=_assets_observe_capture, main=_assets_main)
 scripts = SimpleNamespace(observe=_scripts_observe, main=_scripts_main)
@@ -3599,14 +3769,15 @@ def main(argv=None) -> int:
     if isinstance(tool, SimpleNamespace):  # names / headings / references / structure / assets / scripts / content / emoji / locale / web / hygiene
         return tool.main(argv[1:])
     ap = argparse.ArgumentParser(description="\U0001f50e URL を取得して分類する、保存済み HTML を分類する、DOM パターンを一覧する、または QueRyu キャッシュをオフラインで再解析する",
-                                 epilog="\U0001f9f0 tools: \U0001f3f7️ names · \U0001f9ed headings · references · structure · assets · scripts · content · \U0001f600 emoji · \U0001f310 locale · web · \U0001f9fc hygiene "
+                                 epilog="\U0001f9f0 tools: \U0001f3f7️ names · \U0001f9ed headings · references · structure · assets · scripts · content · marks · \U0001f600 emoji · \U0001f310 locale · web · \U0001f9fc hygiene "
                                         "（python blueprobe.py <tool> --help）")
     ap.add_argument("url", nargs="?", help="HTTP(S) URL to fetch and classify with curl")
     ap.add_argument("--source", help="取得元モジュール名（例: html_source、probelib.<name>）")
     patterns = ap.add_mutually_exclusive_group()
     patterns.add_argument("--pattern", help="html_source 専用の DOM パターンキー（一覧: --list-patterns）")
     ap.add_argument("--cache", type=Path, help="QueRyu のキャッシュディレクトリ。--source 再解析では読み取り、URL 観測では任意の保存先")
-    ap.add_argument("--out", type=Path, help="出力先。URL 観測は JSON、--source と --cache の再解析は Markdown")
+    ap.add_argument("--out", type=Path, help="出力先。URL 観測は JSON（--format toon なら TOON）、--source と --cache の再解析は Markdown")
+    ap.add_argument("--format", choices=_FORMATS[1:], default="json", help="📤 URL 観測と --classify の出力形式（既定: json）")
     ap.add_argument("--strict", action="store_true", help="未知の表記、または既知値と合わない group があれば終了コード1")
     patterns.add_argument("--list-patterns", action="store_true", help="利用可能な DOM パターンの一覧を表示する")
     patterns.add_argument("--classify", type=Path, metavar="HTML",
@@ -3616,11 +3787,11 @@ def main(argv=None) -> int:
     if args.url:
         if args.source or args.pattern or args.list_patterns or args.classify or args.strict:
             ap.error("URL cannot be combined with source, pattern, classify, list-patterns or strict")
-        return _observe_url(args.url, args.cache, args.out)
+        return _observe_url(args.url, args.cache, args.out, args.format)
 
     if args.classify is not None:
         html = args.classify.read_text(encoding="utf-8", errors="replace")
-        print(json.dumps(classify_document(html), ensure_ascii=False, indent=2))
+        _print_report(classify_document(html), args.format, ensure_ascii=False, indent=2)
         return 0
 
     if args.list_patterns:
