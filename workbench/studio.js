@@ -404,6 +404,14 @@ if (typeof document !== "undefined" && document.getElementById("pixel-editor")) 
       if (await window.IronmateSlideStudio.act("pixels", art)) editor.open = false; // 👾 → this page, crisp
     });
   });
+  // 📚 a shape picked in the pull-down at the top of the deck: 👾 opens (bound on its first toggle) and draws it from the presets
+  $("pixel-library")?.addEventListener("change", (event) => {
+    const mask = event.target.value;
+    if (!mask) return;
+    const draw = () => { $("mask").value = mask; $("generate").click(); };
+    if (editor.open) draw();
+    else { editor.addEventListener("toggle", draw, { once: true }); editor.open = true; }
+  });
 })();
 
 

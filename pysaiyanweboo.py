@@ -26124,7 +26124,8 @@ def main(argv: list[str] | None = None) -> int:
 
 
 # Ironmate workbench views. The consumer supplies its model, Open XML shell and preset data.
-_WORKBENCH_CSS = """#pixel-editor .workspace{display:block;padding:0}
+_WORKBENCH_CSS = """.slides-deck>.library-picker{flex:1 0 100%;margin:0}.library-picker select{max-width:100%}
+#pixel-editor .workspace{display:block;padding:0}
 #pixel-editor #grid{width:min(100%,320px);height:auto;image-rendering:pixelated;cursor:crosshair}
 #pixel-editor :is(button,select,input[type=number]){box-sizing:border-box;block-size:48px}
 #pixel-editor button{white-space:nowrap}
@@ -26399,7 +26400,9 @@ def workbench_slides_html(parts) -> str:
             '    <main class="slides">\n'
             f'      {parts["stage"].replace("{slide}", slide)}\n'
             '      <div id="slides-grid" role="group" aria-label="4枚表示" hidden></div>\n'
-            '      <div class="slides-deck"><textarea id="slides-edit" class="slides-edit" hidden aria-label="文字" rows="3" spellcheck="false"></textarea>'
+            '      <div class="slides-deck">'
+            f'{workbench_library_html()}'                                  # 📚 the shapes to try, at the top of the deck
+            '<textarea id="slides-edit" class="slides-edit" hidden aria-label="文字" rows="3" spellcheck="false"></textarea>'
             f'{parts["pager"]}'
             '<p id="slides-status" class="slides-status" role="status"></p>'
             f'<div class="slides-tools">{parts.get("slides-toolbar", "")}</div>\n'
@@ -26409,6 +26412,14 @@ def workbench_slides_html(parts) -> str:
             '<p id="slides-paste-status" role="status"></p></form></dialog>'
             f'{pixel_panel}</div>\n'                                       # 👾 the dot-art editor; its ➕ puts the art on this page
             "    </main>\n  </body>\n</html>\n")
+
+
+def workbench_library_html() -> str:
+    """📚 The 👾 shapes to try, as the pull-down the Portfolio's studios put at the top of a page (``select`` under
+    「📚 ライブラリから選択」, myon-bioinformatics.github.io#704): picking one opens 👾 on it, drawn from the presets."""
+    names = {"triangle": "🔺 三角", "diamond": "🔷 ひし形", "cloud": "☁️ 雲", "circle": "⚪ 丸", "rock": "🪨 岩"}
+    return ('<p class="library-picker">' + select((("", "👾 ドット絵"), *((mask, names[mask]) for mask in PIXEL_GRID_MASKS)),
+                                                  id="pixel-library", label="📚 ライブラリから選択") + "</p>")
 
 
 _WORKBENCH_COMPONENTS = ("stage", "pager", "labels-switch", "toolbar")
@@ -26534,6 +26545,14 @@ if (typeof document !== "undefined" && document.getElementById("pixel-editor")) 
       const art = new File([await workbench.png()], "ドット絵.png", { type: "image/png" });
       if (await window.IronmateSlideStudio.act("pixels", art)) editor.open = false; // 👾 → this page, crisp
     });
+  });
+  // 📚 a shape picked in the pull-down at the top of the deck: 👾 opens (bound on its first toggle) and draws it from the presets
+  $("pixel-library")?.addEventListener("change", (event) => {
+    const mask = event.target.value;
+    if (!mask) return;
+    const draw = () => { $("mask").value = mask; $("generate").click(); };
+    if (editor.open) draw();
+    else { editor.addEventListener("toggle", draw, { once: true }); editor.open = true; }
   });
 })();
 

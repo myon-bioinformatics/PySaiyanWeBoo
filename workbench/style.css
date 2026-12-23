@@ -122,6 +122,7 @@ body:where([data-page~="slides"]){margin:0;background:var(--ui-bg)}
     :where([data-page~="slides"]) .object-element-appearance label { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; min-height: 48px; }
     :where([data-page~="slides"]) .object-element-appearance input[type="color"] { box-sizing: border-box; width: 48px; height: 48px; padding: 0; border: 1px solid var(--ui-border); border-radius: 8px; }
     
+.slides-deck>.library-picker{flex:1 0 100%;margin:0}.library-picker select{max-width:100%}
 #pixel-editor .workspace{display:block;padding:0}
 #pixel-editor #grid{width:min(100%,320px);height:auto;image-rendering:pixelated;cursor:crosshair}
 #pixel-editor :is(button,select,input[type=number]){box-sizing:border-box;block-size:48px}
