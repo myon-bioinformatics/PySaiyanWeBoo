@@ -323,14 +323,11 @@ SENTINEL = ("python -S build/sentinel-deps/erroroadrunner/erroroadrunner.py run 
             " --report-json build/sentinel/sentinel.json --facts-json build/sentinel/sentinel-facts.json"
             ' --require "finishes=timed_out == false" --require "not_hung=hung == false"'
             ' --expect "keeps_talking=longest_silence_seconds < 300" -- ')
-# 🎭 NagoyAction gates that observation; PythDRagoras judges each condition.
-GATE = ("python -S build/sentinel-deps/nagoyaction/nagoyaction.py role-report build/sentinel/sentinel-facts.json"
-        " --observation run=build/sentinel/sentinel-facts.json"
-        ' --scope "${{ github.run_id }}/attempt-${{ github.run_attempt }}/py3.15"'
-        " --onto-source build/sentinel-deps/onto/onto.py"
-        " --pyth-source build/sentinel-deps/pythdragoras/pythlib/conditions.py"
-        " --saka-source build/sentinel-deps/sakanalytics/sakalib/metrics.py"
-        " --report build/sentinel/role-report.json")
+# 🎭 The parent's shared action fetches the providers (stage fetch), then NagoyAction gates that observation and keeps it
+# (stage gate). Its provider list, role-report arguments and upload settings are pinned by the parent's own tests.
+SENTINEL_ACTION = "myon-bioinformatics/myon-bioinformatics/.github/actions/sentinel@main"
+GATE = {"stage": "gate", "scope": "${{ github.run_id }}/attempt-${{ github.run_attempt }}/py3.15",
+        "artifact": "sentinel-python-3.15"}  # not junit-*: the collector's expected reports stay as they are
 OBSERVED = "${{ !cancelled() && hashFiles('build/sentinel/sentinel-facts.json') != '' }}"
 
 
@@ -365,14 +362,16 @@ def _assert_contract(workflow):
     # The exact normalized command rejects || true, set +e and trailing exit 0.
     assert " ".join(run["run"].split()) == SENTINEL + COMMAND
     # The gate reads the facts the sentinel wrote, in the same job, and its failure fails the job.
-    gate = _step(producer, "Gate the suite observation on its declared propositions")
+    fetch = _step(producer, "Fetch the sentinel and its gate providers")
+    gate = _step(producer, "Gate and preserve the suite observation")
+    assert [s for s in producer["steps"] if "/.github/actions/sentinel@" in s.get("uses", "")] == [fetch, gate]
+    # Defaults: providers under build/sentinel-deps (the wrapped command's path), observation in build/sentinel.
+    assert fetch["uses"] == SENTINEL_ACTION and fetch["with"] == {"stage": "fetch"}
+    assert fetch.get("continue-on-error", False) is False and fetch.get("if") is None
+    assert producer["steps"].index(fetch) < producer["steps"].index(run)
     assert producer["steps"].index(run) + 1 == producer["steps"].index(gate)
-    assert " ".join(gate["run"].split()) == GATE
+    assert gate["uses"] == SENTINEL_ACTION and gate["with"] == GATE
     assert gate.get("continue-on-error", False) is False and gate.get("if") == OBSERVED and "env" not in gate
-    kept = _upload(producer, "sentinel-python-3.15")  # not junit-*: the collector's expected reports stay as they are
-    assert producer["steps"].index(gate) < producer["steps"].index(kept)
-    assert kept.get("if") == OBSERVED and kept["with"]["path"] == "build/sentinel/"
-    assert kept["with"]["if-no-files-found"] == "error" and kept["with"]["retention-days"] == 14
     # Enable only the canonical distribution case; do not let env alter pytest or evidence.
     assert run.get("env") == {"PSWB_DISTRIBUTION_CHECK": "1"}
     for name, path in (
@@ -411,6 +410,7 @@ def test_failure_evidence_contract_rejects_unsafe_mutations():
     _assert_contract(workflow)  # A broken baseline must not make all mutants pass.
     producer = workflow["jobs"]["tooling"]
     run_index = producer["steps"].index(_step(producer, "Run pytest"))
+    fetch_index = producer["steps"].index(_step(producer, "Fetch the sentinel and its gate providers"))
     job_path = ("jobs", "tooling")
     run_path = job_path + ("steps", run_index)
     collector_path = ("jobs", "failure-identity")
@@ -431,8 +431,15 @@ def test_failure_evidence_contract_rejects_unsafe_mutations():
          SENTINEL.replace(' --require "not_hung=hung == false"', "") + COMMAND),
         ("gate masks failure", job_path + ("steps", run_index + 1, "continue-on-error"), True),
         ("gate runs without an observation", job_path + ("steps", run_index + 1, "if"), "always()"),
-        ("gate judges another document", job_path + ("steps", run_index + 1, "run"),
-         GATE.replace("--observation run=build/sentinel/sentinel-facts.json", "--observation run=-")),
+        ("gate judges another document", job_path + ("steps", run_index + 1, "with"), GATE | {"observation": "other"}),
+        ("gate records another scope", job_path + ("steps", run_index + 1, "with", "scope"), "${{ github.run_id }}"),
+        ("observation joins the junit artifacts", job_path + ("steps", run_index + 1, "with", "artifact"),
+         "junit-sentinel-python-3.15"),
+        ("gate leaves the shared action's main", job_path + ("steps", run_index + 1, "uses"),
+         SENTINEL_ACTION.replace("@main", "@v1")),
+        ("providers fetched elsewhere", job_path + ("steps", fetch_index, "with"),
+         {"stage": "fetch", "path": "build/other-deps"}),
+        ("providers fetched conditionally", job_path + ("steps", fetch_index, "if"), "false"),
         ("distribution check disabled", run_path + ("env",), {"PSWB_DISTRIBUTION_CHECK": "0"}),
         ("producer gains pytest flags", run_path + ("env",),
          {"PSWB_DISTRIBUTION_CHECK": "1", "PYTEST_ADDOPTS": "--collect-only"}),
