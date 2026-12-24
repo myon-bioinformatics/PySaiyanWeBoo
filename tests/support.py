@@ -103,7 +103,3 @@ def node_value(source: str, expression: str, data=None, *, timeout: float = 60):
     script = f"{source}\nconst data={json.dumps(data, ensure_ascii=False)};\nconsole.log(JSON.stringify({expression}));"
     return json.loads(node_js(script, timeout=timeout).stdout)
 
-
-def flutter_case(tid, sid, name, result="success", **done):
-    """The two NDJSON events (testStart, testDone) of one case in a ``flutter test --reporter json`` stream."""
-    return [{"type": "testStart", "test": {"id": tid, "suiteID": sid, "name": name}}, {"type": "testDone", "testID": tid, "result": result, **done}]

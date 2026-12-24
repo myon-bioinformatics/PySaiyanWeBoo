@@ -20,7 +20,7 @@ AUDIT_PIN = (
 )
 LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market.py", "pswlib/interactive_preview.py", "pswlib/mathml.py", "pswlib/sfx.py", "pswlib/html.py", "pswlib/browser.py", "pswlib/sensory_face.py", "pswlib/etch_sketch_ui.py", "pswlib/pyramid_sort_wave.py", "pswlib/tetris_board.py",
                  "pswlib/object_part_colors.py", "pswlib/element_appearance.py", "pswlib/studio_data.py",
-                 "pswlib/cacherecycle.py", "pswlib/rgba.py", "pswlib/json_structure.py", "pswlib/xml_structure.py", "pswlib/page_ooxml.py", "pswlib/svg_dsl.py", "pswlib/junit_history.py",   # 🧾 Err-o-RoadRunner's JUnit records: report_read, run_test_suite
+                 "pswlib/cacherecycle.py", "pswlib/rgba.py", "pswlib/json_structure.py", "pswlib/xml_structure.py", "pswlib/page_ooxml.py", "pswlib/svg_dsl.py",
                  "pswlib/makimono_pyodide.py")   # 🐍 MAKIMONO's Pyodide room, vendored: async-task.js's pythonRoom
 FORBIDDEN = (
     "tests/*", "docs/*", "examples/*", "reports/*", "build/*",
@@ -166,14 +166,6 @@ board = tetris_board.tetris_board_html(title="<fixture>", element_id="installed-
 assert 'id="installed-tetris"' in board and 'aria-label="&lt;fixture&gt;"' in board
 assert "data-tb-canvas" in board
 assert html_authoring.tag("x-test", "A < B") == "<x-test>A &lt; B</x-test>"
-assert ui.junit_cases('<testsuite><testcase name="installed" /></testsuite>')[0]["name"] == "installed"
-assert Path(sys.modules["pswlib.xml_structure"].__file__).resolve() == base / "pswlib/xml_structure.py"
-try:
-    ui.junit_cases("<testsuite>")
-except ValueError as error:
-    assert str(error) == "missing or malformed JUnit XML", error
-else:
-    raise AssertionError("a malformed suite must not be accepted")
 assert 'provider["setCurrentItem"]' in browser.mount_html("ol", id="items",
     module="./js/current-item.js", entry="setCurrentItem", args=[0])
 import markdown as md

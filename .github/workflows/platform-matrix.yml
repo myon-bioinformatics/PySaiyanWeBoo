@@ -57,10 +57,10 @@ jobs:
         include: >-
           ${{ fromJSON(format('[{0}{1}]',
           github.event_name == 'push' && '{"name": "chromium / desktop", "browser": "chromium", "profile": "desktop", "tests": "StudyBrowserTests RunbookBrowserTests RenderMarketMathBrowserTests"}' ||
-          '{"name": "chromium / desktop", "browser": "chromium", "profile": "desktop", "tests": "ClipboardBrowserTests PlaygroundBrowserTests ReportBrowserTests ImageStudioBrowserTests GifBrowserTests StudyBrowserTests RunbookBrowserTests RenderMarketMathBrowserTests"},
+          '{"name": "chromium / desktop", "browser": "chromium", "profile": "desktop", "tests": "ImageStudioBrowserTests GifBrowserTests StudyBrowserTests RunbookBrowserTests RenderMarketMathBrowserTests"},
           {"name": "chromium / Pixel 7 (emulation)", "browser": "chromium", "profile": "pixel", "tests": ""}',
-          github.event_name != 'pull_request' && ', {"name": "firefox / desktop", "browser": "firefox", "profile": "desktop", "tests": "ClipboardBrowserTests PlaygroundBrowserTests ReportBrowserTests ImageStudioBrowserTests GifBrowserTests"},
-          {"name": "webkit / desktop", "browser": "webkit", "profile": "desktop", "tests": "ClipboardBrowserTests PlaygroundBrowserTests ReportBrowserTests ImageStudioBrowserTests GifBrowserTests"},
+          github.event_name != 'pull_request' && ', {"name": "firefox / desktop", "browser": "firefox", "profile": "desktop", "tests": "ImageStudioBrowserTests GifBrowserTests"},
+          {"name": "webkit / desktop", "browser": "webkit", "profile": "desktop", "tests": "ImageStudioBrowserTests GifBrowserTests"},
           {"name": "webkit / iPhone 13 (emulation)", "browser": "webkit", "profile": "iphone", "tests": ""}' || '')) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

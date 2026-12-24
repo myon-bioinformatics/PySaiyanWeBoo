@@ -8576,9 +8576,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "tabs": {"html": "tabs_html", "css": ("tabs_css",), "js": ()},
     "chrome": {"html": "chrome_html", "css": ("chrome.css",), "js": ("chrome.js",), "mount": "bindChrome();"},
     "views": {"html": "views_html", "css": ("views_css",), "js": ("views.js",)},   # views.js binds the page when it loads
-    "playground": {"html": "playground_html", "title": "Counter Playground", "css": ("shared.css", "playground.css",), "js": ("playground.js",)},
     "bubble": {"html": "bubble_html", "css": ("bubble.css",), "js": ()},
-    "report": {"html": "report_html", "title": "Test report", "css": ("shared.css", "report.css",), "js": ("report.js",)},
     "pylab": {"html": "pylab_html", "title": "🐍 Python の実験台", "css": ("pylab.css",), "js": ("async-task.js", "pylab.js"),
               "imports": {"async-task.js": ("pythonRoom", "startTask")},
               "mount": 'for (const root of document.querySelectorAll("[data-ui-pylab]:not([data-pylab-mounted])")) {'
@@ -8588,12 +8586,10 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "rows": {"html": "rows_html", "css": ("shared.css", "rows.css",), "js": ("rows.js",)},
     "conclusion": {"html": "conclusion_html", "css": ("conclusion.css",), "js": ()},
     "imagestudio": {"html": "imagestudio_html", "title": "Image studio", "css": ("shared.css", "imagestudio.css",), "js": ("imagestudio.js",)},
-    "shelf": {"html": "shelf_html", "title": "Clipboard shelf", "css": ("shared.css", "shelf.css",), "js": ("shelf.js",)},
     "notice": {"html": "notice_html", "css": ("notice.css",), "js": ()},
     "source": {"html": "source_panel_html", "css": ("source.css",), "js": ("source.js",)},
     "chat": {"html": "chat_html", "css": ("chat.css", "busy.css"), "js": ("async-task.js", "chat.js"), "imports": {"async-task.js": ("pythonRoom",)}},   # busy.css: its gauge is the shared progress bar
     "showcase": {"html": "showcase_html", "css": ("shared.css", "showcase_css"), "js": ("ui.js", "records.js"), "mount": "bindTheme();bindToggles();bindCopy();", "spec": "showcase_validate"},
-    "tempclip": {"html": "tempclip_html", "title": "Temporary clipboard", "css": ("shared.css", "shelf.css"), "js": ("shelf.js",)},
     "curl": {"html": "curl_panel_html", "title": "📋 Request draft (curl)", "css": (), "js": ("curl.js",)},
     "repository-diagnostics": {"html": "repository_diagnostics_body", "css": ("repository-diagnostics.css",), "js": ("repository-diagnostics.js",),
                                "mount": 'RepositoryDiagnostics.mount(document, "./repository-diagnostics.json");', "classic": True},
@@ -9533,8 +9529,6 @@ BTK_ADAPTER_BASE = "http://127.0.0.1:8000/examples/"
 BTK_ADAPTERS: dict[str, dict[str, Any]] = {
     "pswb-showcase": {"page": "showcase.html", "elements": ["#showcase .ui-shell-title", "#showcase [data-ui-theme-switch]", "#showcase [data-ui-toggle]"],
                         "click": {"target": "#showcase [data-ui-toggle]", "observe": "#showcase [data-ui-toggle]", "attribute": "aria-label", "before": "Favorite this page", "after": "Remove from favorites"}},
-    "pswb-clipboard-shelf": {"page": "clipboard-shelf.html", "elements": ["#shelf h2", "#shelf-input", "#shelf [data-shelf-add]", "#shelf [data-shelf-status]"],
-                               "click": {"target": "#shelf [data-shelf-add]", "observe": "#shelf [data-shelf-status]", "attribute": "textContent", "before": "Nothing on the shelf yet.", "after": "Nothing to add."}},
     "pswb-door": {"page": "door.html", "elements": ["#door h2", "#door label[for=\"door-select\"]", "#door [data-door-draw]"],
                     "click": {"target": "#door [data-door-draw]", "observe": "#door", "attribute": "data-door-draws", "before": "0", "after": "1"}},
     "pswb-current-item": {"page": "current-item.html", "elements": ["#process-steps", "#next-step", "#clear-step"],
@@ -9543,20 +9537,11 @@ BTK_ADAPTERS: dict[str, dict[str, Any]] = {
     "pswb-coordinates": {"page": "coordinates.html", "elements": ["#coord h2", "#coord-lat", "#coord-lon", "#coord-url", "#coord [data-use-url]"],
                            "click": {"target": "#coord [data-use-url]", "observe": "#coord [data-status]", "attribute": "textContent", "before": "Valid.",
                                      "after": "Could not find latitude/longitude in that Maps URL."}},
-    "pswb-playground": {"page": "playground.html", "elements": ["#playground > h2:first-child", "#playground [data-counter-value]", "#playground [data-counter-decrement]", "#playground [data-counter-increment]",
-                                                                   "#playground [data-counter-reset]"],
-                          "click": {"target": "#playground [data-counter-increment]", "observe": "#playground", "attribute": "data-value", "before": "0", "after": "1"}},
-    # The irony part is lower on the page: the probe wants every element inside the first screen, so this one opens at its heading (#irony-title).
-    "pswb-irony": {"page": "playground.html", "fragment": "irony-title", "elements": ["#irony-title", "#playground [data-irony-handle]", "#playground [data-irony-next]"],
-                     "click": {"target": "#playground [data-irony-next]", "observe": "#playground [data-irony-arena]", "attribute": "data-spawn", "before": None, "after": ""}},
     "pswb-image-studio": {"page": "image-studio.html", "elements": ["#imagestudio h2", "#imagestudio [data-is=\"board\"]", "#imagestudio [data-is=\"undo\"]", "#imagestudio [data-is=\"blank\"]"],
                             "click": {"target": "#imagestudio [data-is=\"blank\"]", "observe": "#imagestudio", "attribute": "data-layers", "before": "8", "after": "0"}},
     # The tools are lower on the page, so this one opens at their heading (#is-tools-title) to keep everything on the first screen.
     "pswb-image-stamp": {"page": "image-studio.html", "fragment": "is-tools-title", "elements": ["#is-tools-title", "#imagestudio [data-is=\"text\"]", "#imagestudio [data-stamp=\"🌱\"]"],
                            "click": {"target": "#imagestudio [data-stamp=\"🌱\"]", "observe": "#imagestudio", "attribute": "data-tool", "before": "select", "after": "stamp"}},
-    "pswb-test-report": {"page": "test-report.html", "elements": ["#report h2", "#report-input", "#report [data-report-run]", "#report [data-report-status]"],
-                           "click": {"target": "#report [data-report-run]", "observe": "#report [data-report-status]", "attribute": "textContent", "before": "Nothing read yet.",
-                                     "after": "Nothing to read: paste a report first."}},
 }
 
 
@@ -11339,48 +11324,10 @@ if(typeof document!=="undefined")bindChat();
 """
 
 
-# --- Playground: the Counter Playground, the hold-to-repeat button and the Irony generator --------------------------------------------
-# Absorbs flutter_navigation_basic's lib/features/counter_playground (domain/counter_playground_controller.dart, domain/counter_battle_effect.dart, the status
-# ladder in presentation/counter_playground_page.dart), lib/shared/widgets/hold_repeating_button.dart and lib/features/irony_generator (data/ironies.dart,
-# domain/irony_generator_controller.dart, the drag rules in presentation/irony_generator_page.dart). Their Dart tests (test/features/counter_*,
-# test/shared/hold_repeating_button_test.dart, test/features/irony_generator_interaction_test.dart) are the golden values. Python is the reference;
-# ``playground.js`` must agree. Deliberate difference: the random pick is driven by the Door's seeded ``mulberry32`` (Dart's ``Random(7)`` cannot be reproduced
-# here), and the page adds a button for "next irony" so the drag is not the only way to get one.
-COUNTER_MIN, COUNTER_MAX = -100, 100
-COUNTER_STEPS = (1, 5, 10)
-COUNTER_HISTORY = 8
+# --- Counter orb readout (kept for myon-bioinformatics.github.io/scripts/world.py) ------------------
 COUNTER_ATTACK_ORBS = ("🔥", "💧", "🌳", "💡", "🔮")
 COUNTER_HEAL_ORBS = ("❤️", "💚", "✨")
 COUNTER_MAX_ORBS = 6
-COUNTER_ACTIONS = ("step", "increment", "decrement", "change", "restore", "undo", "reset")
-COUNTER_STATUS = {"max": "Maximum reached 🚀", "min": "Minimum reached 🧊", "high": "High score territory 🔥", "low": "Going underground 🕳️",
-                  "too_much": "Too much 😈", "reverse": "Reverse mode 👻", "neutral": "Keep experimenting 👾"}
-HOLD_DELAY_MS, HOLD_INTERVAL_MS = 350, 70
-IRONY_PADDING = 8
-IRONIES = (
-    ("Humans automate everything, then schedule meetings to discuss the automation.", "Tech"),
-    ("The strongest password is usually defeated by the person holding it.", "Tech"),
-    ("We built instant messaging so everyone could wait longer for a reply.", "Tech"),
-    ("Software saves time until the update starts.", "Tech"),
-    ("The cloud is just someone else’s computer with better branding.", "Tech"),
-    ("Everyone values honesty right up until the status report arrives.", "Work"),
-    ("The shortest meeting is the one that was replaced by an email.", "Work"),
-    ("A deadline becomes realistic immediately after it is missed.", "Work"),
-    ("We optimize productivity by adding another productivity tool.", "Work"),
-    ("The busiest calendar often has the least room for actual work.", "Work"),
-    ("People buy smart devices so they can spend more time configuring them.", "Daily"),
-    ("Convenience is carrying five chargers for three devices.", "Daily"),
-    ("The quickest queue is always the one you did not choose.", "Daily"),
-    ("A silent notification is still checked immediately.", "Daily"),
-    ("We save things for later until later needs its own storage plan.", "Daily"),
-    ("Humans invented maps and still ask which way the station is.", "Human"),
-    ("Everyone wants a simple answer to a complicated question.", "Human"),
-    ("Experience is knowing exactly which mistake you are repeating.", "Human"),
-    ("The more choices we have, the longer we spend choosing nothing.", "Human"),
-    ("We dislike uncertainty, so we make confident predictions about it.", "Human"),
-)
-
-
 def _counter_int(value: Any, name: str) -> int:
     if type(value) is not int:
         raise ValueError(f"{name} must be an integer")
@@ -11404,455 +11351,17 @@ def counter_label(counter: int) -> str:
     return "Orbs ready…" if effect["idle"] else (f"💚 Heal {effect['amount']}" if effect["heal"] else f"💥 Damage {effect['amount']}")
 
 
-def counter_status_key(counter: int) -> str:
-    """The status ladder, first match wins: the two ends, then 50, then 10 (above and below zero), then neutral."""
-    counter = _counter_int(counter, "counter")
-    if counter == COUNTER_MAX:
-        return "max"
-    if counter == COUNTER_MIN:
-        return "min"
-    return "high" if counter >= 50 else "low" if counter <= -50 else "too_much" if counter >= 10 else "reverse" if counter <= -10 else "neutral"
-
-
-def counter_state() -> dict[str, Any]:
-    """The start: 0, step 1, no burst yet, and a history of just 0 (newest first)."""
-    return {"counter": 0, "step": 1, "burst": 0, "history": [0]}
-
-
-def counter_apply(state: dict[str, Any], action: str, value: Any = None) -> dict[str, Any]:
-    """One step of the controller as a pure function (the input is never changed).
-
-    ``change``/``restore`` clamp to -100..100 and do nothing when the value does not move (so the burst token stays); a move records the new value at the front of
-    a history of at most 8. ``undo`` drops the front and returns to the next one (it records nothing and bumps the burst). ``reset`` is a no-op at 0. ``step``
-    only accepts 1, 5 and 10 (anything else, or the current step, changes nothing). ``increment``/``decrement`` are ``change`` by plus or minus the step.
-    """
-    if action not in COUNTER_ACTIONS:
-        raise ValueError(f"unknown action: {action!r}")
-    counter, step, burst = _counter_int(state["counter"], "counter"), _counter_int(state["step"], "step"), _counter_int(state["burst"], "burst")
-    history = list(state["history"])
-    if not history or any(type(h) is not int for h in history) or history[0] != counter:
-        raise ValueError("history must start with the current value")
-    result = lambda c=counter, s=step, b=burst, h=history: {"counter": c, "step": s, "burst": b, "history": h}
-    if action == "step":
-        return result(s=value) if type(value) is int and value in COUNTER_STEPS and value != step else result()
-    if action == "undo":
-        return result(c=history[1], b=burst + 1, h=history[1:]) if len(history) > 1 else result()
-    if action == "reset":
-        target = 0
-    elif action in ("increment", "decrement"):
-        target = counter + (step if action == "increment" else -step)
-    elif action == "change":
-        target = counter + _counter_int(value, "delta")
-    else:
-        target = _counter_int(value, "value")
-    target = min(max(target, COUNTER_MIN), COUNTER_MAX)
-    if target == counter:
-        return result()
-    return result(c=target, b=burst + 1, h=[target, *history][:COUNTER_HISTORY])
-
-
-def hold_repeat_count(held_ms: float, *, buttons: int = 1) -> int:
-    """How many times a held button has fired after ``held_ms``: nothing for 350 ms, then once, then once more every 70 ms. Only the primary button (1) holds."""
-    if buttons != 1 or held_ms < HOLD_DELAY_MS:
-        return 0
-    return 1 + int((held_ms - HOLD_DELAY_MS) // HOLD_INTERVAL_MS)
-
-
-def hold_swallows_click(held_ms: float, *, buttons: int = 1) -> bool:
-    """After a hold has repeated, the click that follows the release is ignored once so it does not fire on top of the repeats."""
-    return hold_repeat_count(held_ms, buttons=buttons) > 0
-
-
-def irony_first(count: int, unit: float) -> int:
-    """The first message: a uniform pick of ``count`` using ``unit`` in [0, 1)."""
-    if count < 1 or not 0 <= unit < 1:
-        raise ValueError("count must be at least 1 and unit in [0, 1)")
-    return math.floor(unit * count)
-
-
-def irony_next(count: int, current: int | None, unit: float) -> int | None:
-    """The next message, never the one on screen: pick among the other ``count - 1`` and skip over the current index. With fewer than two messages there is no next."""
-    if not 0 <= unit < 1:
-        raise ValueError("unit must be in [0, 1)")
-    if count < 2:
-        return None
-    pick = math.floor(unit * (count - 1))
-    return pick + 1 if current is not None and 0 <= current <= pick else pick
-
-
-def irony_sequence(seed: int, steps: int, count: int = len(IRONIES)) -> list[int]:
-    """The first message and ``steps`` more, drawn from ``mulberry32(seed)``: consecutive entries are never equal."""
-    rng = mulberry32(seed)
-    out = [irony_first(count, next(rng))]
-    for _ in range(steps):
-        out.append(irony_next(count, out[-1], next(rng)))
-    return out
-
-
-def _rect(rect: Any) -> tuple[float, float, float, float]:
-    if not isinstance(rect, (list, tuple)) or len(rect) != 4 or any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in rect):
-        raise ValueError("a rectangle is four finite numbers: left, top, right, bottom")
-    return tuple(float(v) for v in rect)
-
-
-def rect_overlaps(a: Any, b: Any) -> bool:
-    """Flutter's ``Rect.overlaps``: rectangles that only touch along an edge do not overlap."""
-    (al, at, ar, ab), (bl, bt, br, bb) = _rect(a), _rect(b)
-    return not (ar <= bl or br <= al or ab <= bt or bb <= at)
-
-
-def rect_inside(inner: Any, outer: Any) -> bool:
-    """``inner`` lies within ``outer``, edges included."""
-    (il, it, ir, ib), (ol, ot, orr, ob) = _rect(inner), _rect(outer)
-    return il >= ol and it >= ot and ir <= orr and ib <= ob
-
-
-def rect_deflate(rect: Any, by: float) -> tuple[float, float, float, float]:
-    left, top, right, bottom = _rect(rect)
-    return (left + by, top + by, right - by, bottom - by)
-
-
-def _rect_center(rect: tuple[float, float, float, float]) -> tuple[float, float]:
-    # Flutter's Rect.center is left + width / 2, top + height / 2 (not (left + right) / 2): the same rounding in both languages.
-    left, top, right, bottom = rect
-    return (left + (right - left) / 2.0, top + (bottom - top) / 2.0)
-
-
-def rect_clamp_inside(rect: Any, viewport: Any, padding: float = IRONY_PADDING) -> tuple[float, float, float, float]:
-    """Move ``rect`` into ``viewport`` shrunk by ``padding``; a rectangle as large as the inset is centred instead."""
-    left, top, right, bottom = _rect(rect)
-    inset = rect_deflate(viewport, padding)
-    cx, cy = _rect_center(inset)
-    rx, ry = _rect_center((left, top, right, bottom))
-    dx = dy = 0.0
-    if right - left >= inset[2] - inset[0]:
-        dx = cx - rx
-    else:
-        if left < inset[0]:
-            dx = inset[0] - left
-        if right > inset[2]:
-            dx = inset[2] - right
-    if bottom - top >= inset[3] - inset[1]:
-        dy = cy - ry
-    else:
-        if top < inset[1]:
-            dy = inset[1] - top
-        if bottom > inset[3]:
-            dy = inset[3] - bottom
-    return (left + dx, top + dy, right + dx, bottom + dy)
-
-
-def irony_drop(arena: Any, card: Any, handle: Any) -> dict[str, Any]:
-    """What happens when the drag ends, from three rectangles in arena coordinates (``arena`` is width and height; the others left, top, right, bottom).
-
-    The card entirely outside the arena (edges touching do not count as inside) spawns the next message and goes back to the middle. Otherwise the whole drag
-    handle plus 8 px of padding must be inside the arena, or the card moves by the least amount that brings it in (a handle as large as the arena is centred).
-    A missing card measurement ends the drag without any change; a missing handle one does not move the card.
-    """
-    width, height = (float(v) for v in arena)
-    if not (math.isfinite(width) and math.isfinite(height)):
-        raise ValueError("the arena size must be finite")
-    viewport = (0.0, 0.0, width, height)
-    if card is None:
-        return {"action": "none", "dx": 0.0, "dy": 0.0}
-    if not rect_overlaps(card, viewport):
-        return {"action": "spawn", "dx": 0.0, "dy": 0.0}
-    if handle is None or rect_inside(handle, rect_deflate(viewport, IRONY_PADDING)):
-        return {"action": "none", "dx": 0.0, "dy": 0.0}
-    clamped = rect_clamp_inside(handle, viewport, IRONY_PADDING)
-    (cx, cy), (hx, hy) = _rect_center(clamped), _rect_center(_rect(handle))
-    return {"action": "snap", "dx": cx - hx, "dy": cy - hy}
-
-
-_CSS["playground.css"] = (
-    "@layer components{.ui-counter-value{font-size:3rem;line-height:1.1;margin:8px 0;font-variant-numeric:tabular-nums}"
-    ".ui-counter-orbs{min-height:56px;font-size:28px;line-height:1.2;margin:8px 0;overflow-wrap:anywhere}"
-    ".ui-counter-bar{display:flex;flex-wrap:wrap;gap:8px 16px;margin:8px 0;padding:0;border:0}.ui-counter-bar label{display:inline-block;margin:0}"
-    ".ui-counter-actions{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}.ui-counter-history{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;padding:0;list-style:none}"
-    ".ui-counter-actions button,.ui-counter-history button{touch-action:manipulation}"
-    ".ui-counter-orbs[data-playing]{animation:ui-orb-rise 700ms ease-out}@keyframes ui-orb-rise{from{opacity:.25;transform:translateY(0)}to{opacity:1;transform:translateY(-16px)}}"
-    ".ui-irony-arena{position:relative;overflow:hidden;min-height:320px;margin:8px 0;border:1px solid var(--ui-border);border-radius:var(--ui-radius,12px);touch-action:pan-y}"
-    ".ui-irony-card{position:absolute;left:50%;top:50%;translate:-50% -50%;transform:translate(var(--ox,0px),var(--oy,0px)) scale(var(--s,1));transition:transform 140ms ease-out;"
-    "width:min(520px,calc(100% - 48px));margin:0;padding:8px 24px 28px;box-sizing:border-box;border:1px solid var(--ui-border);border-radius:var(--ui-radius,12px);"
-    "background:var(--ui-panel);color:var(--ui-fg);box-shadow:0 2px 8px rgba(0,0,0,.2)}"
-    ".ui-irony-card[data-dragging]{--s:1.035;transition:none;box-shadow:0 8px 24px rgba(0,0,0,.35)}"
-    ".ui-irony-handle{display:block;width:48px;height:32px;margin:0 auto;border:0;background:none;color:inherit;font:inherit;line-height:32px;text-align:center;cursor:grab;touch-action:none}"
-    ".ui-irony-handle:focus-visible{outline:2px solid currentColor;outline-offset:2px}"
-    ".ui-irony-text{margin:8px 0 0;font-size:1.5rem;line-height:1.35;text-align:center;user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}"
-    ".ui-irony-tone{margin:8px 0 0;text-align:center}"
-    ".ui-irony-arena[data-spawn]::after{content:\"\";position:absolute;left:50%;top:50%;width:80%;aspect-ratio:1;border:3px solid currentColor;border-radius:50%;"
-    "transform:translate(-50%,-50%);animation:ui-irony-ring 850ms ease-out forwards;pointer-events:none}@keyframes ui-irony-ring{from{opacity:.55;scale:.15}to{opacity:0;scale:1}}"
-    "@media(prefers-reduced-motion:reduce){.ui-counter-orbs[data-playing],.ui-irony-arena[data-spawn]::after{animation:none}.ui-irony-card{transition:none}}}")
-
-
-def playground_html() -> str:
-    """The Counter Playground and the Irony generator as semantic HTML; the page script fills in the numbers, the orbs and the message."""
-    steps = "".join(f'<label><input type="radio" name="counter-step" value="{s}"{" checked" if s == 1 else ""}> Step {s}</label>' for s in COUNTER_STEPS)
-    data = escape(json.dumps({"ironies": [{"text": t, "tone": tone} for t, tone in IRONIES], "status": COUNTER_STATUS}, ensure_ascii=False, separators=(",", ":")), quote=True)
-    return (f'<section class="ui-panel ui-tool ui-play" id="playground" data-ui-play data-play="{data}">'
-            f'<h2>{escape(COMPONENTS["playground"]["title"])}</h2><p class="ui-muted">Count -100 to 100; step 1, 5 or 10; eight recent values; damage or heal. '
-            'Hold a button to keep stepping. Everything stays in this page.</p>'
-            '<div data-counter><p>Current value</p><p class="ui-counter-value" data-counter-value aria-live="polite">0</p>'
-            '<p class="ui-counter-orbs" data-counter-orbs aria-hidden="true"></p><p class="ui-counter-label" data-counter-label>Orbs ready…</p>'
-            '<p data-counter-status class="ui-muted">Keep experimenting 👾</p>'
-            f'<fieldset class="ui-counter-bar"><legend>Step</legend>{steps}</fieldset>'
-            '<div class="ui-counter-actions"><button class="ui-button" type="button" data-counter-decrement>Decrease</button> '
-            '<button class="ui-button" type="button" data-counter-increment>Increase</button> '
-            '<button class="ui-button" type="button" data-counter-reset>Reset</button> <button class="ui-button" type="button" data-counter-undo>Undo</button></div>'
-            '<h3>Recent values</h3><p class="ui-muted">Tap a value to restore it.</p><ul class="ui-counter-history" data-counter-history></ul></div>'
-            '<h2 id="irony-title">Irony generator</h2><p class="ui-muted">Drag the card by its handle and let it leave the box to get another message. '
-            'If only part of the card is out, the handle is brought back inside. The text can be selected and copied.</p>'
-            '<div class="ui-irony-arena" data-irony-arena data-irony-index="0"><div class="ui-irony-card" data-irony-card>'
-            '<button class="ui-irony-handle" type="button" data-irony-handle aria-label="Drag to move message" title="Drag to move message">⠿</button>'
-            '<p class="ui-irony-text" data-irony-text></p><p class="ui-irony-tone ui-muted" data-irony-tone></p></div></div>'
-            '<p><button class="ui-button" type="button" data-irony-next>New irony</button></p></section>')
-
-
-# --- Test reports: JUnit evidence, Flutter machine events, outcome tallies, failure history and the allowlisted runners -----------------
-# Absorbs flutter_navigation_basic's python/outcomes.py, validate_runner_junit.py, failure_identity.py (the identity rule),
-# multi_test_runner.py, node_test_runner.py and expected_child_failure.py. Their Python tests (python/tests/test_outcomes.py, test_flutter_machine_junit.py,
-# test_validate_runner_junit.py, test_junit_history.py, test_multi_test_runner.py, test_node_test_runner.py, test_expected_child_failure.py) are the golden values;
-# vendor/xprobe.py's ``cases_from_junit`` supplies the identity rule (parameter suffix removed, first failure/error child, DTD and entities refused, 1 MB). Python is
-# the reference; ``report.js`` must agree on everything that needs no process or file.
-# 🏷 Flutter → JUnit, the identity history and diff, attempts and the failure ledger are Err-o-RoadRunner's (errlib/junit_history.py, vendored as pswlib/junit_history.py; #617).
-# Deliberate differences from the originals: (1) a failed, non-hidden "loading <file>" test counts as an ``error`` (the tally used to skip every loading test, so a
-# compile failure looked like zero tests); (2) ``ok`` also needs a passed test: nothing ran is not green; (3) a boolean is never an ID and only JSON ``true`` is a flag
-# (the page cannot tell ``1.0`` from ``1``, so the Python side does not either); (4) only strings are used as names, reasons and error text (``str(obj)`` differs
-# between languages); (5) messages never contain the input or the parser position; (6) characters XML 1.0 cannot carry are written as U+FFFD, so the converted report
-# always parses; (7) a ``skipped`` whose message starts with ``known:`` or ``xfail:`` (or whose type is ``pytest.xfail``) is counted as ``xfailed``; (8) a missing
-# class is written as ``(none)`` in a failure identity (the originals refused the whole report); (9) lines are split on \r\n, \r and \n only.
-OUTCOME_KEYS = ("passed", "failed", "skipped", "xfailed", "xpassed", "error")
-JUNIT_MAX_BYTES = 1_000_000
-JUNIT_MAX_IDENTITIES = 1000
-TEST_RUNNERS = ("deno", "playwright-node", "playwright-python")
-CHILD_STREAM_LIMIT = 1024 * 1024
-
-
-def _is_int(value: Any) -> bool:
-    return type(value) is int
-
-
-def _reject_json_constant(name: str) -> Any:
-    raise ValueError("JSON constants (NaN, Infinity) are not allowed")
-
-
 def _json_nonfinite(name: str) -> Any:
-    """``parse_constant`` of the pattern and studio parsers: NaN and Infinity are refused with their name."""
+    """``parse_constant`` of the studio parser: NaN and Infinity are refused with their name."""
     raise ValueError(f"non-finite JSON constant: {name}")
 
 
 def _json_finite_float(raw: str) -> float:
-    """``parse_float`` (and the base of ``parse_int``) of the pattern and studio parsers: a number beyond the double range is refused."""
+    """``parse_float`` (and the base of ``parse_int``) of the studio parser: a number beyond the double range is refused."""
     value = float(raw)
     if not math.isfinite(value):
         raise ValueError("JSON number out of range")
     return value
-
-
-def _json_line(line: str) -> Any:
-    return json.loads(line, parse_constant=_reject_json_constant)
-
-
-def _text_lines(text: str) -> list[str]:
-    return re.split(r"\r\n|\r|\n", text)
-
-
-def _only_dict(value: Any) -> dict[str, Any]:
-    return value if isinstance(value, dict) else {}
-
-
-def _only_str(value: Any) -> str:
-    return value if isinstance(value, str) else ""
-
-
-def outcome_counts() -> dict[str, int]:
-    return {key: 0 for key in OUTCOME_KEYS}
-
-
-def counts_line(counts: dict[str, int]) -> str:
-    """``passed=2 failed=1 skipped=3 xfailed=1 xpassed=0 error=0``: pytest's mix on one line."""
-    return " ".join(f"{key}={counts.get(key, 0)}" for key in OUTCOME_KEYS)
-
-
-def counts_summary(counts: dict[str, int], *, source: str) -> dict[str, Any]:
-    """The tally as a receipt. ``ok`` needs no failure and no error and at least one passed test (nothing ran is not green)."""
-    clean = {key: int(counts.get(key, 0)) for key in OUTCOME_KEYS}
-    return {"source": source, "counts": clean, "total": sum(clean.values()), "ok": clean["failed"] == 0 and clean["error"] == 0 and clean["passed"] > 0}
-
-
-def flutter_outcomes(text: str) -> dict[str, int]:
-    """Tally Flutter / ``package:test`` JSON reporter events (one JSON object per line).
-
-    Flutter has success, failure, error and skip. There is no native xfail: a skip whose reason starts with ``known:`` or ``xfail:`` is counted as ``xfailed``, so a catalogue
-    can mark known gaps without failing CI. A line that is not JSON, or JSON that is not an object, counts as an ``error`` (a truncated file must not look like a green empty run).
-    Hidden tests are not counted, and neither is a successful "loading <file>" pseudo-test; a failed one is an ``error``.
-    """
-    counts, starts = outcome_counts(), {}
-    for raw in _text_lines(text):
-        line = raw.strip()
-        if not line:
-            continue
-        try:
-            event = _json_line(line)
-        except (ValueError, RecursionError):
-            counts["error"] += 1
-            continue
-        if not isinstance(event, dict):
-            counts["error"] += 1
-            continue
-        kind = event.get("type")
-        if kind == "testStart":
-            test = event.get("test")
-            if test is not None and not isinstance(test, dict):
-                counts["error"] += 1
-            elif _is_int((test or {}).get("id")):
-                starts[test["id"]] = test
-        elif kind == "testDone":
-            if event.get("hidden") is True:
-                continue
-            tid = event.get("testID")
-            meta = starts.get(tid) if _is_int(tid) else None
-            result, skipped = event.get("result"), event.get("skipped") is True
-            if _only_str((meta or {}).get("name")).startswith("loading ") and result == "success":
-                continue
-            reason = _only_str(_only_dict((meta or {}).get("metadata")).get("skipReason")).lower()
-            if skipped or result == "skipped":
-                counts["xfailed" if reason.startswith(("known:", "xfail:")) else "skipped"] += 1
-            elif result == "success":
-                counts["passed"] += 1
-            elif result == "error":
-                counts["error"] += 1
-            else:
-                counts["failed"] += 1
-    return counts
-
-
-def _junit_root(text: str, *, max_bytes: int = JUNIT_MAX_BYTES):
-    if not isinstance(text, str):
-        raise ValueError("JUnit text must be a string")
-    if text.startswith("\ufeff"):
-        text = text[1:]
-    if len(text.encode("utf-8", "surrogatepass")) > max_bytes:
-        raise ValueError("JUnit exceeds the byte limit")
-    if re.search(r"<![ \t\n\r\f\v]*(?:DOCTYPE|ENTITY)", text, re.I | re.A):   # same test as the browser's junitRoot
-        raise ValueError("DTD and entity declarations are unsupported")
-    from pswlib.xml_structure import parse_xml_element   # 🏷 Ironmate's bounded XML parse (fixed-SHA vendor)
-
-    # The text is already decoded, so a declared encoding is inert (as in the browser's DOMParser); Ironmate reads UTF-8.
-    raw = re.sub(r"""\A(<\?xml\b[^>]*?)\s+encoding\s*=\s*("[^"]*"|'[^']*')""", r"\1", text).encode("utf-8", "surrogatepass")
-    try:
-        root = parse_xml_element(raw)
-    except ValueError:
-        # Same public reason as the browser parser, not the provider detail.
-        raise ValueError("missing or malformed JUnit XML") from None
-    if root.tag not in ("testsuite", "testsuites"):
-        raise ValueError("not a JUnit testsuite")
-    return root
-
-
-def _first_text(element: Any) -> str:
-    return element.text or ""
-
-
-def junit_cases(text: str, *, max_bytes: int = JUNIT_MAX_BYTES) -> list[dict[str, Any]]:
-    """Every ``testcase`` at any depth (Node nests describe() blocks as child suites), failing closed: missing or malformed XML, a root that is not a testsuite, no testcase,
-    a testcase without a name, a DTD or entity declaration, or more than ``max_bytes`` is a ``ValueError``.
-
-    A case is ``failed`` (first failure/error child is ``failure``), ``error`` (it is ``error``), ``xfailed`` / ``skipped`` (a ``skipped`` child) or ``passed``.
-    """
-    root = _junit_root(text, max_bytes=max_bytes)
-    out = []
-    for case in root.iter("testcase"):
-        name = case.get("name") or ""
-        if not name:
-            raise ValueError("JUnit testcase without name")
-        problem = next((child for child in case if child.tag in ("failure", "error")), None)
-        skip = case.find("skipped")
-        if problem is not None:
-            outcome = "failed" if problem.tag == "failure" else "error"
-        elif skip is not None:
-            reason = (skip.get("message") or "")
-            outcome = "xfailed" if skip.get("type") == "pytest.xfail" or reason.lower().startswith(("known:", "xfail:")) else "skipped"
-        else:
-            outcome = "passed"
-        out.append({"name": name, "class": case.get("classname") or "", "outcome": outcome, "kind": problem.tag if problem is not None else None,
-                    "message": (problem.get("message") or _first_text(problem)).strip() if problem is not None else "",
-                    "failure": case.find("failure") is not None, "error": case.find("error") is not None, "skipped": skip is not None})
-    if not out:
-        raise ValueError("JUnit report contains no testcases")
-    return out
-
-
-def junit_inspect(text: str) -> dict[str, int]:
-    """The check made before a runner's report joins a shared collection (``validate_runner_junit.inspect``): cases with a failure, with an error, and skipped ones."""
-    cases = junit_cases(text)
-    return {"tests": len(cases), "failures": sum(c["failure"] for c in cases), "errors": sum(c["error"] for c in cases), "skipped": sum(c["skipped"] for c in cases)}
-
-
-def _clip(text: str, limit: int) -> str:
-    return text[:limit]
-
-
-def junit_report(text: str, *, messages: bool = False) -> dict[str, Any]:
-    """Outcome counts and the failing cases of a JUnit report. A failure carries the SHA-256 of its message, not the message (``messages=True`` adds the first 2,000 characters)."""
-    cases = junit_cases(text)
-    counts = outcome_counts()
-    for case in cases:
-        counts[case["outcome"]] += 1
-    failures = []
-    for case in cases:
-        if case["kind"] is None:
-            continue
-        item = {"class": _clip(case["class"], 200), "name": _clip(case["name"], 200), "kind": case["kind"],
-                "message_sha256": hashlib.sha256(case["message"].encode("utf-8")).hexdigest()}
-        if messages:
-            item["message"] = _clip(case["message"], 2000)
-        failures.append(item)
-    summary = counts_summary(counts, source="junit")
-    return {"schema": "junit-report/1", "total": len(cases), "counts": summary["counts"], "ok": summary["ok"], "failures": failures}
-
-
-def junit_failure_records(text: str, repository: str = "local/report", *, max_cases: int = JUNIT_MAX_IDENTITIES) -> dict[str, Any]:
-    """Failure identities of a JUnit report: ``junit_cases`` read here, the identity rule is Err-o-RoadRunner's ``failure_records`` (🏷 fixed-SHA vendor)."""
-    from pswlib import junit_history as EoRR
-    return EoRR.failure_records(junit_cases(text), repository, max_cases=max_cases)
-
-
-def runner_command(runner: str, *, root: Path, files: list[str], report: Path) -> tuple[list[str], Path, dict[str, str]]:
-    """The command, working directory and environment of an allowlisted runner (Deno, Playwright for Node, Playwright for Python): no shell, no arbitrary command, every
-    test file must exist inside the repository, and Node Playwright files must be under ``e2e``."""
-    if runner not in TEST_RUNNERS or not files:
-        raise ValueError("unsupported runner or empty file selection")
-    base = root.resolve()
-    paths = []
-    for file in files:
-        candidate = (base / file).resolve()
-        if not candidate.is_file() or not candidate.is_relative_to(base):
-            raise ValueError("test file must exist inside repository")
-        paths.append(str(candidate))
-    report = report.resolve()
-    if runner == "deno":
-        return ["deno", "test", "--junit-path", str(report), *paths], base, {}
-    if runner == "playwright-node":
-        e2e = base / "e2e"
-        if not all(Path(p).is_relative_to(e2e) for p in paths):
-            raise ValueError("Node Playwright test files must be under e2e")
-        return ["npx", "--no-install", "playwright", "test", "--reporter=junit", *[str(Path(p).relative_to(e2e)) for p in paths]], e2e, {"PLAYWRIGHT_JUNIT_OUTPUT_FILE": str(report)}
-    return [sys.executable, "-m", "pytest", "--junitxml=" + str(report), *paths], base, {}
-
-
-def junit_file_summary(path: Path) -> dict[str, Any]:
-    """A report file's tally in the shape the attempt records use (``failed`` counts failures and errors, ``skipped`` counts known gaps too); a missing file, a symlink or bad
-    XML is a ``ValueError``."""
-    if not path.is_file() or path.is_symlink():
-        raise ValueError("missing or malformed JUnit evidence")
-    try:
-        report = junit_report(path.read_bytes().decode("utf-8"))
-    except UnicodeDecodeError:
-        raise ValueError("missing or malformed JUnit evidence") from None
-    counts = report["counts"]
-    return {"total": report["total"], "passed": counts["passed"], "failed": counts["failed"] + counts["error"], "skipped": counts["skipped"] + counts["xfailed"],
-            "failures": [{k: f[k] for k in ("name", "class", "message_sha256", "kind")} for f in report["failures"]]}
 
 
 # The command line speaks in icons first (like the pages): a glyph leads each option's help and each human line on stderr.
@@ -11861,8 +11370,7 @@ CLI_ICONS = {
     "title": "🏷️", "theme": "🎨", "css": "💅", "catalog": "📚", "world": "🌍", "example": "🧪", "btk_adapter": "🔌", "url": "🔗",
     "site": "🏗️", "theme_wall": "🎭", "css_bundle": "📦", "asset_base": "📁",
     "with_scripts": "📜", "embed_ui": "🧱", "module_mode": "⚙️", "trusted_html": "🔓", "sri": "🔐",
-    "junit": "🧾", "previous": "⏮️", "flutter_events": "🐦", "to": "➡️", "run_tests": "▶️", "test_file": "📄", "report": "📋", "history": "🕘",
-    "receipt": "🧷", "ledger": "📒", "overlay": "🧪", "model_output": "🧱", "overlay_model": "🧪", "retry_failed": "🔁", "name_pattern": "🔎", "timeout": "⏱️", "expect_exit": "🚦", "output_dir": "📂",
+    "overlay": "🧪", "model_output": "🧱", "overlay_model": "🧪", "output_dir": "📂",
     "studio_render": "🖌️", "studio_base64": "🔡", "format": "📐", "scale": "🔍", "data_uri": "📎", "output": "💾", "force": "♻️",
 }
 
@@ -11886,188 +11394,6 @@ class _IconParser(argparse.ArgumentParser):
     def error(self, message: str) -> Any:                                    # argparse's own line, led by ⛔ (callers that look for "error:" still find it)
         self.print_usage(sys.stderr)
         self.exit(2, f"{_cli_glyph('⛔')}{self.prog}: error: {message}\n")
-
-
-def _retry_report(report: Path) -> Path:
-    return report.with_name(report.stem + ".retry" + report.suffix)
-
-
-def _ledger_best_effort(ledger: Path | None, runner: str, attempts: list[dict[str, Any]]) -> None:
-    """A secondary diagnostic write must never replace the test exit status."""
-    if ledger is None:
-        return
-    try:
-        from pswlib import junit_history as EoRR   # 🏷 Err-o-RoadRunner owns the ledger (fixed-SHA vendor)
-        EoRR.failure_ledger_file(ledger, runner, attempts)
-    except (OSError, ValueError, TypeError) as exc:
-        _say("⚠️", f"failure ledger update skipped: {exc}")
-
-
-def run_test_suite(runner: str, *, root: Path, files: list[str], report: Path, history: Path, retry_failed: bool = False, timeout: int = 300,
-                   ledger: Path | None = None, invoke: Any = None) -> int:
-    """Run the selected files with an allowlisted runner, check the JUnit it wrote, optionally retry the same files once, and record every attempt.
-
-    A missing or empty report, or a run that executed nothing, fails closed; a stale report from an earlier run is removed first, so it cannot stand in for this one; a retry
-    that passes never hides the first failure (the exit status is the first attempt's); the ledger is best effort. ``invoke`` replaces ``subprocess.run`` in tests.
-    """
-    if timeout <= 0:
-        raise ValueError("timeout must be positive")
-    command, cwd, extra_env = runner_command(runner, root=root, files=files, report=report)
-    report, history = report.resolve(), history.resolve()
-    report.parent.mkdir(parents=True, exist_ok=True)
-    history.parent.mkdir(parents=True, exist_ok=True)
-    history.unlink(missing_ok=True)
-    report.unlink(missing_ok=True)
-    _retry_report(report).unlink(missing_ok=True)
-    invoke = invoke or subprocess.run
-    attempts = []
-    for number in (1, 2) if retry_failed else (1,):
-        output = report if number == 1 else _retry_report(report)
-        output.unlink(missing_ok=True)
-        this = [arg.replace(str(report), str(output)) for arg in command]
-        env = {**os.environ, **{k: v.replace(str(report), str(output)) for k, v in extra_env.items()}}
-        try:
-            code = invoke(this, cwd=cwd, env=env, timeout=timeout, check=False).returncode
-        except FileNotFoundError:
-            code = 127
-        except subprocess.TimeoutExpired:
-            code = 124
-        try:
-            result = junit_file_summary(output)
-        except ValueError as exc:
-            result = {"total": 0, "passed": 0, "failed": 0, "skipped": 0, "failures": [], "evidence_error": str(exc)}
-            code = code or 1
-        if code == 0 and (result["failed"] or result["passed"] == 0):
-            code = 1
-        attempts.append({"attempt": number, "exit_code": code, "junit": str(output), **result})
-        print(f'{runner}: attempt={number} exit={code} passed={result["passed"]} failed={result["failed"]}')
-        if code == 0:
-            break
-    from pswlib import junit_history as EoRR   # 🏷 Err-o-RoadRunner owns the attempt record (fixed-SHA vendor)
-    history.write_text(json.dumps(EoRR.attempt_history(runner, files, attempts), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    _ledger_best_effort(ledger, runner, attempts)
-    return attempts[0]["exit_code"]
-
-
-def node_test_run(*, root: Path, files: list[str], report: Path, receipt: Path | None = None, name_pattern: str | None = None, timeout: int = 300,
-                  node: str = "node") -> int:
-    """Run Node's native test runner (spec output on the screen, JUnit in ``report``) and keep a small JSON receipt; the JUnit stays the canonical artifact.
-
-    Nothing stale is trusted (the report and receipt are removed first); a missing Node is 127, a timeout 124, a missing or empty report, all tests skipped, or a name filter
-    that selected nothing (only file-level cases) fails closed. Node owns the regex semantics of ``name_pattern``.
-    """
-    if not files:
-        _say("⛔", "node runner: no test files selected")
-        return 2
-    report = report.resolve()
-    report.parent.mkdir(parents=True, exist_ok=True)
-    report.unlink(missing_ok=True)
-    if receipt is not None:
-        receipt.unlink(missing_ok=True)
-    command = [node, "--test", "--test-reporter=spec", "--test-reporter-destination=stdout", "--test-reporter=junit", f"--test-reporter-destination={report}"]
-    if name_pattern is not None:
-        command.extend(["--test-name-pattern", name_pattern])
-    command.extend(files)
-    try:
-        code = subprocess.run(command, cwd=root, timeout=timeout, check=False).returncode
-    except FileNotFoundError:
-        _say("⛔", "node runner: Node executable not found")
-        return 127
-    except subprocess.TimeoutExpired:
-        _say("⛔", f"node runner: timed out after {timeout}s")
-        return 124
-    try:
-        cases = junit_cases(report.read_text(encoding="utf-8"))
-    except (OSError, ValueError, UnicodeDecodeError) as exc:
-        _say("⛔", f"node runner: missing or invalid Node JUnit: {report}")
-        return code if code != 0 else 1
-    summary = {"passed": 0, "failed": 0, "skipped": 0, "total": len(cases), "failures": [], "names": [c["name"] for c in cases]}
-    for case in cases:
-        if case["kind"] is not None:
-            summary["failed"] += 1
-            summary["failures"].append({"name": case["name"], "message": case["message"][:2000]})
-        elif case["outcome"] in ("skipped", "xfailed"):
-            summary["skipped"] += 1
-        else:
-            summary["passed"] += 1
-    if summary["passed"] + summary["failed"] == 0:
-        _say("⛔", "node runner: no executed tests (all skipped)")
-        return code if code != 0 else 1
-    selected = {(root / name).resolve() for name in files}
-    if name_pattern is not None and all((root / name).resolve() in selected for name in summary["names"]):
-        _say("⛔", "node runner: no selected tests (only file-level JUnit cases)")
-        return code if code != 0 else 1
-    summary.update({"runner": "node", "exit_code": code, "ok": code == 0 and summary["failed"] == 0, "junit": str(report)})
-    if receipt is not None:
-        receipt.parent.mkdir(parents=True, exist_ok=True)
-        receipt.write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"node: passed={summary['passed']} failed={summary['failed']} skipped={summary['skipped']} exit={code}")
-    for failure in summary["failures"]:
-        _say("❌", f"{failure['name']}: {failure['message']}")
-    return code if code != 0 else (1 if summary["failed"] else 0)
-
-
-def expected_child_failure(command: list[str], *, expect_exit: list[int], output_dir: Path, timeout: float = 30.0) -> tuple[int, dict[str, Any]]:
-    """Run a child command that is *meant* to fail and keep bounded evidence (stdout and stderr up to 1 MiB each, and a receipt). The outer exit status is 0 only when the child
-    exited with one of the expected nonzero codes in time; zero cannot be declared an expected failure. Returns ``(status, receipt)``."""
-    if not expect_exit or any(code == 0 for code in expect_exit):
-        raise ValueError("--expect-exit must be nonzero; this wrapper is for intentional failures")
-    if timeout <= 0:
-        raise ValueError("--timeout must be greater than zero")
-    if not command:
-        raise ValueError("child command is required")
-    bound = lambda data: (data[:CHILD_STREAM_LIMIT], len(data) > CHILD_STREAM_LIMIT)
-    out = output_dir.resolve()
-    out.mkdir(parents=True, exist_ok=True)
-    timed_out = False
-    try:
-        done = subprocess.run(command, capture_output=True, text=False, shell=False, timeout=timeout)
-        exit_code = done.returncode
-        stdout, stdout_cut = bound(done.stdout)
-        stderr, stderr_cut = bound(done.stderr)
-    except subprocess.TimeoutExpired as error:
-        timed_out, exit_code = True, None
-        stdout, stdout_cut = bound(error.stdout or b"")
-        stderr, stderr_cut = bound(error.stderr or b"")
-    (out / "stdout.bin").write_bytes(stdout)
-    (out / "stderr.bin").write_bytes(stderr)
-    matched = not timed_out and exit_code in expect_exit
-    receipt = {"schema": "expected-child-failure/1", "exit_code": exit_code, "expected_exit_codes": sorted(set(expect_exit)), "matched_expectation": matched,
-               "timed_out": timed_out, "timeout_seconds": timeout, "stdout_truncated": stdout_cut, "stderr_truncated": stderr_cut, "stream_limit_bytes": CHILD_STREAM_LIMIT,
-               "command_executable": Path(command[0]).name, "argument_count": len(command) - 1}
-    (out / "receipt.json").write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    return (0 if matched else 1), receipt
-
-
-def report_read(text: str, previous: str | None = None, *, messages: bool = False) -> dict[str, Any]:
-    """Read only JUnit XML for the report UI; compare two JUnit runs when requested."""
-    out = junit_report(text, messages=messages)
-    out["line"] = f"{counts_line(out['counts'])} total={out['total']} ok={'true' if out['ok'] else 'false'}"
-    if previous is not None and previous.strip():
-        from pswlib import junit_history as EoRR   # 🏷 Err-o-RoadRunner compares the identities (fixed-SHA vendor)
-        out["diff"] = EoRR.junit_diff(junit_failure_records(text)["records"], junit_failure_records(previous)["records"])
-    return out
-
-
-_CSS["report.css"] = ("@layer components{.ui-report label{display:block;margin:8px 0 4px}.ui-report .ui-input{width:100%;box-sizing:border-box}.ui-report textarea{min-height:96px;"
-                      "font-family:var(--ui-font-mono,monospace)}.ui-report-line{margin:8px 0;font-weight:600;overflow-wrap:anywhere}.ui-report-check{display:inline-block!important;margin:0 0 0 8px!important}"
-                      ".ui-report table{border-collapse:collapse;width:100%}.ui-report th,.ui-report td{border:1px solid var(--ui-border);padding:4px 8px;text-align:left;vertical-align:top;overflow-wrap:anywhere}"
-                      ".ui-report-status{margin:8px 0}.ui-report code{overflow-wrap:anywhere}.ui-report-more{margin:8px 0}}")
-
-
-def report_html() -> str:
-    """The test report component reads JUnit XML and optionally compares it with the previous run."""
-    return (f'<section class="ui-panel ui-tool ui-report" id="report" data-ui-report><h2>{escape(COMPONENTS["report"]["title"])}</h2>'
-            '<p class="ui-muted">Paste or open JUnit XML. Nothing is sent.</p>'
-            '<label for="report-input">Current run</label><textarea class="ui-input" id="report-input" data-report-input spellcheck="false" autocomplete="off" rows="4"></textarea>'
-            '<p><button class="ui-button" type="button" data-report-run>Read the report</button> <button class="ui-button" type="button" data-report-copy>Copy summary</button> '
-            '<label class="ui-report-check"><input type="checkbox" data-report-messages> Show failure messages</label></p>'
-            '<p class="ui-report-status ui-muted" role="status" aria-live="polite" data-report-status>Nothing read yet.</p>'
-            '<p class="ui-report-line" data-report-line></p>'
-            '<label for="report-file">Or choose a file</label><input class="ui-input" id="report-file" data-report-file data-chrome-io="🧾 テスト結果" type="file" accept=".xml,application/xml,text/xml">'
-            '<details class="ui-report-more"><summary>Compare with a previous run</summary><label for="report-previous">Previous run (JUnit XML): what is new, recurring or resolved</label>'
-            '<textarea class="ui-input" id="report-previous" data-report-previous spellcheck="false" autocomplete="off" rows="4"></textarea></details>'
-            '<div data-report-out></div></section>')
 
 
 # --- 🐍 Python lab: a Python module that Pyodide runs in a worker answers the page as JSON (Plotly figures, a status, items, knobs, the definition
@@ -15361,154 +14687,15 @@ def imagestudio_html() -> str:
             + '<p class="ui-muted">A history file can hold your images. Check it before you share it.</p></details></section>')
 
 
-# --- Clipboard shelf: classify what was pasted, read image text strictly, build a prompt or a bundle -----------------------------------
-# Absorbs flutter_navigation_basic's Clipboard Shelf and prompt workbench (lib/shared/widgets/clipboard_shelf.dart, clipboard_prompt_workbench.dart,
-# lib/shared/clipboard/base64_image_bridge.dart). The image rules are checked against Ironmate's 19 Base64 cases
-# (tests/fixtures/base64_bridge_cases.json, Ironmate@56020aef). Python is the reference; the page's ``shelf.js`` must give identical results.
-# Deliberate differences from the Dart code: line-based Markdown rules (Dart's \s could run across lines) and ASCII-only whitespace.
-
-SHELF_MAX_IMAGE_BYTES = 32 * 1024 * 1024
-SHELF_KINDS = ("text", "url", "markdown", "image")
-_SHELF_WS = " \t\r\n\f\v"
-_SHELF_B64 = re.compile(r"[A-Za-z0-9+/]*={0,2}")
-_SHELF_DATA_URL = re.compile(r"data:([a-z0-9.+-]+/[a-z0-9.+-]+)?((?:;[a-z0-9.+-]+=[a-z0-9.+-]+)*);base64,", re.I | re.A)
-_SHELF_LINE_MD = re.compile(r"[ \t]{0,3}(?:#{1,6}[ \t]|[-*+][ \t]|>[ \t]|```)")
-_SHELF_LINK_MD = re.compile(r"\[[^\]]+\]\([^)]+\)")
-_SHELF_URL = re.compile(r"https?://[^ \t\r\n\f\v<>\"]+", re.I | re.A)
-
-
+# --- Kept helpers: whitespace strip (coordinates), UTF-16 length (imagestudio), session_clip_save (chrome) ------------------------
 def _shelf_strip(text: str) -> str:
     """Strip one leading BOM, then Unicode whitespace (what ``str.strip`` and JavaScript's ``trim`` share, plus U+0085 and the file separators)."""
     return (text[1:] if text.startswith("\ufeff") else text).strip(" \t\n\r\f\v\x1c\x1d\x1e\x1f\x85\xa0        "
                                                                   "        　")
 
 
-def _shelf_lines(text: str) -> list[str]:
-    text = text.replace("\r\n", "\n")
-    return text.replace("\r", "\n").split("\n")
-
-
-def shelf_classify(text: str) -> str:
-    """``url`` for one http(s) address, ``markdown`` when a line starts like Markdown (heading, list, quote, fence) or a link appears,
-    otherwise ``text``."""
-    trimmed = _shelf_strip(text)
-    if _SHELF_URL.fullmatch(trimmed):
-        return "url"
-    if any(_SHELF_LINE_MD.match(line) for line in _shelf_lines(text)) or _SHELF_LINK_MD.search(text):
-        return "markdown"
-    return "text"
-
-
-def markdown_plain(text: str) -> str:
-    """Markdown as plain text: markers dropped line by line, links as ``text (url)``, inline code, bold and strikethrough unwrapped.
-    🧭 #617: the spec of shelf.js's ``markdownPlain`` (fuzz-checked against it), so it stays line-based here; the full parse is
-    markdown's ``markdown_to_plain_text``."""
-    out = []
-    for line in _shelf_lines(text):
-        line = re.sub(r"^[ \t]{0,3}#{1,6}[ \t]+", "", line)
-        line = re.sub(r"^[ \t]{0,3}>[ \t]?", "", line)
-        line = re.sub(r"^[ \t]*[-*+][ \t]+", "", line)
-        line = re.sub(r"^[ \t]*\d+[.)][ \t]+", "", line)
-        out.append("" if re.fullmatch(r"[ \t]*```[^\n]*", line) else line)
-    text = "\n".join(out)
-    text = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", r"\1 (\2)", text)
-    text = re.sub(r"`([^`\n]+)`", r"\1", text)
-    text = re.sub(r"\*\*([^*\n]+)\*\*", r"\1", text)
-    text = re.sub(r"~~([^~\n]+)~~", r"\1", text)
-    return _shelf_strip(text)
-
-
-def shelf_max_chars(max_bytes: int) -> int:
-    """The most Base64 characters ``max_bytes`` decoded bytes can need, ``=`` padding included."""
-    return 4 * ((max_bytes + 2) // 3)
-
-
-def looks_like_image(text: str, min_chars: int = 80) -> bool:
-    """Whether pasted text should be tried as an image: an ``image`` data URL (any letter case) or standard Base64, possibly wrapped."""
-    text = _shelf_strip(text)
-    if text[:11].lower() == "data:image/":
-        return True
-    compact = re.sub(r"[ \t\r\n\f\v]+", "", text)
-    return len(compact) >= min_chars and len(compact) % 4 == 0 and _SHELF_B64.fullmatch(compact) is not None
-
-
-def decode_image_text(text: str, max_bytes: int = SHELF_MAX_IMAGE_BYTES) -> dict[str, Any]:
-    """Strictly read raw Base64 or a ``data:image/...;base64,`` URL as a PNG, JPEG or WebP.
-    ``{"ok": True, "format", "mime", "bytes", "data"}`` or ``{"ok": False, "category"}`` with a category from: ``empty``, ``bad_data_uri``,
-    ``unsupported_type`` (declared), ``too_large``, ``bad_base64`` (URL-safe, ``%3D`` and missing or extra padding are refused),
-    ``unsupported_format`` (the bytes are not PNG/JPEG/WebP) and ``mismatch`` (declared type differs from the bytes)."""
-    fail = lambda category: {"ok": False, "category": category}
-    text = _shelf_strip(text)
-    if not text:
-        return fail("empty")
-    declared = None
-    match = _SHELF_DATA_URL.match(text)
-    if match:
-        declared = (match.group(1) or "").lower() or None
-        declared = "image/jpeg" if declared == "image/jpg" else declared
-        text = text[match.end():]
-    elif text[:5].lower() == "data:":
-        return fail("bad_data_uri")
-    if declared is not None and declared not in ("image/png", "image/jpeg", "image/webp"):
-        return fail("unsupported_type")
-    encoded = re.sub(r"[ \t\r\n\f\v]+", "", text)
-    if not encoded:
-        return fail("empty")
-    if len(encoded) > shelf_max_chars(max_bytes):
-        return fail("too_large")
-    if len(encoded) % 4 or _SHELF_B64.fullmatch(encoded) is None:
-        return fail("bad_base64")
-    raw = base64.b64decode(encoded, validate=True)
-    if not raw:
-        return fail("empty")
-    if len(raw) > max_bytes:
-        return fail("too_large")
-    sniffed = ("image/png" if raw.startswith(b"\x89PNG\r\n\x1a\n") else "image/jpeg" if raw.startswith(b"\xff\xd8\xff")
-               else "image/webp" if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP" else None)
-    if sniffed is None:
-        return fail("unsupported_format")
-    if declared is not None and declared != sniffed:
-        return fail("mismatch")
-    return {"ok": True, "format": sniffed[6:], "mime": sniffed, "bytes": len(raw), "data": encoded}
-
-
-def build_prompt(fields: dict[str, str], image: dict[str, Any] | None = None) -> str:
-    """The workbench's system-prompt draft: a title, then each filled field as a section (``goal``, ``context``, ``must``, ``avoid``, ``format``,
-    ``raw``), then a note about an attached image (``{"mime", "bytes"}``)."""
-    parts = ["# System Prompt Draft\n\n"]
-    for key, title in (("goal", "Goal"), ("context", "Context / reference material"), ("must", "Must include"),
-                       ("avoid", "Constraints / avoid"), ("format", "Output format"), ("raw", "Raw source")):
-        value = _shelf_strip(str(fields.get(key, "")))
-        if value:
-            parts.append(f"## {title}\n{value}\n\n")
-    if image:
-        parts.append(f"## Visual reference\nAn image reference is attached in the workbench ({image.get('mime') or 'image'}, {image['bytes']} bytes).\n"
-                     "Use its layout/content as visual context when the receiving system supports image input.\n\n")
-    return "".join(parts).rstrip(_SHELF_WS)
-
-
-def shelf_bundle(items: list[dict[str, Any]]) -> str:
-    """Shelf items (``{"kind", "text"}`` or ``{"kind": "image", "mime", "data"}``) as one Markdown context bundle, in the order given."""
-    labels = {"text": "Text", "url": "URL", "markdown": "Markdown", "image": "Image"}
-    parts = ["# Context Bundle\n\n"]
-    for number, item in enumerate(items, 1):
-        body = f"data:{item['mime']};base64,{item['data']}" if item["kind"] == "image" else item.get("text", "")
-        parts.append(f"## {number}. {labels[item['kind']]}\n{body}\n\n")
-    return "".join(parts).rstrip(_SHELF_WS)
-
-
-# --- Clipboard loops: the temporary text clipboard, reading the system clipboard, the shelf's budget, and handing a PNG back as Base64 ------------------------
-# Absorbs flutter_navigation_basic's SessionTextClipboard (lib/shared/widgets/session_text_clipboard.dart, with its Dart tests) and Ironmate's clipboard
-# rules (studio/studio.js: clipboardImageText, the "paste image" order and error codes, the shelf's 20-item and 32 MiB budget with in-flight reservations;
-# docs/image-studio.md). Python is the reference; shelf.js must agree. Deliberate differences: whitespace in Base64 is ASCII only (as in
-# decode_image_text), and the temporary clipboard lives in the page (a page reload empties it; there is no storage, so it does not follow you to another page).
-
 SESSION_CLIP_MAX_ENTRIES = 30
 SESSION_CLIP_MAX_CHARS = 100_000
-SESSION_CLIP_MESSAGES = {
-    "title": "Temporary clipboard", "subtitle": "Text only · kept until page reload", "save": "Save copied text", "empty": "Nothing saved yet", "copy": "Copy saved text",
-    "noText": "No copied text to save", "saved": "Saved to temporary clipboard", "tooLarge": "Text is too large to save", "readFailed": "Cannot read system clipboard",
-    "copied": "Copied to system clipboard", "copyFailed": "Cannot copy to system clipboard", "cleared": "Temporary clipboard cleared"}
 
 
 def utf16_length(text: str) -> int:
@@ -15526,177 +14713,6 @@ def session_clip_save(entries: list[str], text: str | None) -> tuple[list[str], 
     return [text, *(e for e in entries if e != text)][:SESSION_CLIP_MAX_ENTRIES], "saved"
 
 
-_CLIP_IMAGE_TYPES = ("image/png", "image/jpeg", "image/webp")
-
-
-def _sniff_image_mime(data: bytes) -> str | None:
-    return ("image/png" if data.startswith(b"\x89PNG\r\n\x1a\n") else "image/jpeg" if data.startswith(b"\xff\xd8\xff")
-            else "image/webp" if data[:4] == b"RIFF" and data[8:12] == b"WEBP" else None)
-
-
-class ClipboardError(Exception):
-    """A clipboard read that cannot continue: ``code`` is one of clipboard-unsupported, -denied, -invalid-image, -read-failed, -no-image."""
-
-    def __init__(self, code: str, category: str | None = None):
-        super().__init__(code)
-        self.code, self.category = code, category
-
-
-class ClipboardFailure(Exception):
-    """What the browser's clipboard API raises (``name`` such as NotAllowedError, SecurityError or NotSupportedError); the test doubles raise it too."""
-
-    def __init__(self, name: str):
-        super().__init__(name)
-        self.name = name
-
-
-def clipboard_text_image(text: str, max_bytes: int = SHELF_MAX_IMAGE_BYTES) -> dict[str, Any] | None:
-    """Image text on the clipboard: the decoded image (``decode_image_text``'s result) when the text is a Base64 image or ``data:image`` URL, ``None`` for ordinary text
-    (even valid Base64 that is not an image), and ``ClipboardError("clipboard-invalid-image")`` when it says it is an image (an explicit ``data:image`` or a PNG/JPEG/WebP
-    signature in its first 16 characters) but is not a valid one, so a stale older image is never imported instead."""
-    value = _shelf_strip(text)
-    explicit = re.match(r"data:image(?:/|[;,]|$)", value, re.I) is not None
-    prefix = re.sub(r"[ \t\r\n\f\v]+", "", value)[:16]
-    recognised = re.fullmatch(r"[A-Za-z0-9+/]{16}", prefix) is not None and _sniff_image_mime(base64.b64decode(prefix)) is not None
-    result = decode_image_text(value, max_bytes)
-    if result["ok"]:
-        return result
-    if explicit or recognised:
-        raise ClipboardError("clipboard-invalid-image", result["category"])
-    return None
-
-
-def clipboard_pick(clip: Any, importer: Any, mode: str = "import", max_bytes: int = SHELF_MAX_IMAGE_BYTES) -> dict[str, Any]:
-    """Read an image from the system clipboard in Ironmate's order. ``clip`` has optional ``read_text()`` (returns text) and ``read()`` (returns items with ``types`` and
-    ``get_type(type)`` returning a blob with ``size`` and ``read()`` (bytes)); all may raise ``ClipboardFailure``. ``importer(data, mime)`` accepts the image or raises (the page's own checks).
-    1. Image text wins (Base64 or a data URL); invalid image text is an error (in ``shelf`` mode the text is kept as text and the reason is reported).
-    2. Otherwise the first PNG, JPEG or WebP item (a denied text read does not stop this).
-    3. In ``shelf`` mode, plain text is the last resort.
-    4. Otherwise one code: denied > invalid-image > read-failed or unsupported > no-image.
-    ``max_bytes`` (default 32 MiB) is the most an image may be: larger Base64 is refused unread and a larger item is never read.
-    ``{"ok": True, "source": "text"|"item"|"plain", ...}`` or ``{"ok": False, "code", "category"?}``."""
-    has_text, has_read = callable(getattr(clip, "read_text", None)), callable(getattr(clip, "read", None))
-    if not (has_text or has_read):
-        return {"ok": False, "code": "clipboard-unsupported"}
-    failures: list[tuple[str, str | None]] = []                                    # (name or code, category)
-    text = ""
-
-    def import_(data: bytes, mime: str, source: str) -> dict[str, Any]:
-        try:
-            return {"ok": True, "source": source, "mime": mime, "size": len(data), "imported": importer(data, mime)}
-        except Exception:
-            return {"ok": False, "code": "clipboard-invalid-image", "category": "rejected"}
-
-    if has_text:
-        try:
-            text = clip.read_text()
-        except ClipboardFailure as error:
-            failures.append((error.name, None))
-        try:
-            payload = clipboard_text_image(text, max_bytes)
-        except ClipboardError as error:
-            if mode == "shelf":
-                return {"ok": True, "source": "plain", "text": _shelf_strip(text), "refused": error.category}
-            return {"ok": False, "code": error.code, "category": error.category}
-        if payload:
-            return import_(base64.b64decode(payload["data"]), payload["mime"], "text")
-    if has_read:
-        items: list[Any] = []
-        try:
-            items = clip.read()
-        except ClipboardFailure as error:
-            failures.append((error.name, None))
-        for item in items:
-            for kind in [t for t in item.types if t in _CLIP_IMAGE_TYPES]:
-                try:
-                    blob = item.get_type(kind)                                       # ``size`` first: nothing over 32 MiB is read
-                    if blob.size > max_bytes:
-                        raise ClipboardError("clipboard-invalid-image", "too_large")
-                    data = blob.read()
-                except ClipboardFailure as error:                                    # a refusal stays a refusal; any other trouble reading this item means a bad image
-                    failures.append((error.name, None) if error.name in ("NotAllowedError", "SecurityError", "NotSupportedError") else ("clipboard-invalid-image", "unreadable"))
-                    continue
-                except ClipboardError as error:
-                    failures.append((error.code, error.category))
-                    continue
-                done = import_(data, kind, "item")
-                if done["ok"]:
-                    return done
-                failures.append((done["code"], done["category"]))
-    if mode == "shelf" and _shelf_strip(text) and not any(name == "clipboard-invalid-image" for name, _ in failures):
-        return {"ok": True, "source": "plain", "text": _shelf_strip(text), "refused": None}
-    if any(name in ("NotAllowedError", "SecurityError") for name, _ in failures):
-        return {"ok": False, "code": "clipboard-denied"}
-    invalid = next((c for name, c in failures if name == "clipboard-invalid-image"), None)
-    if any(name == "clipboard-invalid-image" for name, _ in failures):
-        return {"ok": False, "code": "clipboard-invalid-image", "category": invalid}
-    if failures:
-        return {"ok": False, "code": "clipboard-unsupported" if all(name == "NotSupportedError" for name, _ in failures) else "clipboard-read-failed"}
-    return {"ok": False, "code": "clipboard-no-image"}
-
-
-CLIPBOARD_MESSAGES = {
-    "clipboard-unsupported": "This browser cannot read the clipboard here. Use the file picker or paste into the box.",
-    "clipboard-denied": "Reading the clipboard is not allowed. Check the permission, or use the file picker or paste into the box.",
-    "clipboard-invalid-image": "The image on the clipboard is not valid.",
-    "clipboard-read-failed": "Could not read the clipboard. Try again, or use the file picker.",
-    "clipboard-no-image": "The clipboard has no PNG, JPEG or WebP image, or image text."}
-SHELF_MAX_ITEMS = 20
-SHELF_MAX_TOTAL_BYTES = 32 * 1024 * 1024
-
-
-def shelf_text_size(text: str) -> int:
-    """The bytes a text takes on the shelf: its UTF-8 length (1 to 4 bytes per character; a lone surrogate counts 3, as in Ironmate)."""
-    return len(text.encode("utf-8", "surrogatepass"))
-
-
-def shelf_room(count: int, used_bytes: int, size: int) -> str | None:
-    """Whether one more item of ``size`` bytes fits: ``None``, ``full`` (20 items) or ``budget`` (32 MiB in all). The page checks again when a slow read finishes, in place of
-    Ironmate's reservation for reads still in flight."""
-    if count >= SHELF_MAX_ITEMS:
-        return "full"
-    return "budget" if size > SHELF_MAX_TOTAL_BYTES - used_bytes else None
-
-
-def png_base64_text(data: bytes, data_uri: bool = True) -> str:
-    """A PNG as text to paste elsewhere: ``data:image/png;base64,...`` or plain standard Base64, exactly its bytes (no URL-safe form, padding change or percent-encoding).
-    ``ValueError`` for anything that is not a PNG or is over 32 MiB, the size ``decode_image_text`` accepts back."""
-    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
-        raise ValueError("not a PNG")
-    if len(data) > SHELF_MAX_IMAGE_BYTES:
-        raise ValueError("over 32 MiB")
-    encoded = base64.b64encode(data).decode("ascii")
-    return "data:image/png;base64," + encoded if data_uri else encoded
-
-
-
-def _shelf_css() -> str:
-    """Filter and order are radio buttons, so the rules are CSS: which kind shows, how items are ordered, which control looks selected."""
-    rules = ["",
-             ".ui-shelf-bar{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;padding:0;border:0}.ui-shelf-bar legend{padding:0 0 4px}",
-             ".ui-shelf-bar label{padding:4px 16px;border:1px solid var(--ui-border);border-radius:var(--ui-radius);cursor:pointer}",
-             ".ui-shelf-actions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.ui-shelf textarea{width:100%;box-sizing:border-box}",
-             ".ui-shelf-items{display:flex;flex-direction:column;gap:8px;margin:16px 0 0;padding:0;list-style:none}",
-             ".ui-shelf-item{order:calc(var(--n,0) * -1);display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:8px 16px;align-items:start;padding:16px;"
-             "border:1px solid var(--ui-border);background:var(--ui-panel);border-radius:var(--ui-radius)}",
-             ".ui-shelf-body{min-width:0}.ui-shelf-body pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}",
-             ".ui-shelf-body a{overflow-wrap:anywhere}.ui-shelf-body img{display:block;max-width:100%;max-height:256px;height:auto}",
-             ".ui-shelf-tools{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}.ui-shelf-workbench{display:grid;gap:8px;margin-top:16px}",
-             ".ui-shelf-workbench textarea{min-height:64px}",
-             ".ui-shelf:has(#shelf-sort-oldest:checked) .ui-shelf-item{order:var(--n,0)}.ui-shelf:has(#shelf-sort-manual:checked) .ui-shelf-item{order:var(--pos,0)}"]
-    for kind in SHELF_KINDS:
-        rules.append(f'.ui-shelf:has(#shelf-kind-{kind}:checked) .ui-shelf-item:not([data-kind="{kind}"]){{display:none}}')
-    for group, names in (("kind", ("all", *SHELF_KINDS)), ("sort", ("newest", "oldest", "manual"))):
-        for name in names:
-            rules.append(f'.ui-shelf:has(#shelf-{group}-{name}:checked) label[for="shelf-{group}-{name}"]{{background:var(--ui-accent);color:var(--ui-bg)}}')
-            rules.append(f'.ui-shelf:has(#shelf-{group}-{name}:focus-visible) label[for="shelf-{group}-{name}"]{{outline:2px solid var(--ui-fg);outline-offset:2px}}')
-    rules += [".ui-tempclip{margin-top:24px}.ui-tempclip textarea{width:100%;box-sizing:border-box}.ui-tempclip-list{display:flex;flex-direction:column;gap:8px;margin:8px 0 0;padding:0;list-style:none}",
-              ".ui-tempclip-list li{display:flex;align-items:center;gap:8px;padding:8px;border:1px solid var(--ui-border);border-radius:var(--ui-radius)}",
-              ".ui-tempclip-text{flex:1;min-width:0;max-height:3em;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere}"]
-    return "@layer components{" + "".join(rules) + "}"
-
-
-_CSS["shelf.css"] = _shelf_css()
 _CSS["door.css"] = ("@layer components{.ui-door label{display:block;margin:8px 0 4px}.ui-door-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}"
                     ".ui-door-row .ui-input{flex:1 1 256px;min-width:0}.ui-door>.ui-input{width:100%;box-sizing:border-box}"
                     ".ui-door-path{margin:8px 0;padding-left:24px}.ui-door-path a{overflow-wrap:anywhere}"
@@ -16540,43 +15556,6 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
 """)
 
 
-def shelf_html() -> str:
-    """The shelf and prompt workbench as semantic HTML: one text box, radio filters and order, a list the page fills, a prompt preview;
-    then the temporary clipboard (tempclip_html()), which shelf.js binds too."""
-    radio = lambda group, name, label, checked=False: (f'<input class="ui-visually-hidden" type="radio" name="shelf-{group}" id="shelf-{group}-{name}" value="{name}"'
-                                                       f'{" checked" if checked else ""}><label for="shelf-{group}-{name}">{label}</label>')
-    kinds = radio("kind", "all", "All", True) + "".join(radio("kind", k, label) for k, label in zip(SHELF_KINDS, ("Text", "URL", "Markdown", "Image")))
-    sorts = radio("sort", "newest", "Newest first", True) + radio("sort", "oldest", "Oldest first") + radio("sort", "manual", "Manual")
-    fields = "".join(f'<label for="shelf-f-{k}">{label}</label><textarea class="ui-input" id="shelf-f-{k}" name="{k}" rows="2" data-shelf-field></textarea>'
-                     for k, label in (("goal", "Goal"), ("context", "Context / reference material"), ("must", "Must include"),
-                                      ("avoid", "Constraints / avoid"), ("format", "Output format"), ("raw", "Raw source")))
-    return ('<section class="ui-panel ui-shelf" id="shelf" data-ui-shelf><h2>Clipboard shelf</h2>'
-            '<p class="ui-muted">Paste text, a URL, Markdown or an image (PNG, JPEG, WebP: a file, the clipboard or Base64). Up to 20 items and 32 MiB. Everything stays in this page: nothing is saved or sent, '
-            'and a reload empties the shelf.</p>'
-            '<label for="shelf-input">Add to the shelf</label><textarea class="ui-input" id="shelf-input" rows="3" data-shelf-input></textarea>'
-            '<div class="ui-shelf-actions"><button class="ui-button" type="button" data-shelf-add>Add</button>'
-            '<button class="ui-button" type="button" data-shelf-paste>Paste from clipboard</button>'
-            '<button class="ui-button" type="button" data-shelf-bundle>Copy bundle</button>'
-            '<button class="ui-button" type="button" data-shelf-clear>Clear</button></div>'
-            '<p class="ui-muted" role="status" aria-live="polite" data-shelf-status>Nothing on the shelf yet.</p>'
-            f'<fieldset class="ui-shelf-bar"><legend>Show</legend>{kinds}</fieldset><fieldset class="ui-shelf-bar"><legend>Order</legend>{sorts}</fieldset>'
-            '<ul class="ui-shelf-items" data-shelf-items></ul>'
-            f'<details class="ui-shelf-workbench"><summary>Prompt workbench</summary>{fields}'
-            '<div class="ui-shelf-actions"><button class="ui-button" type="button" data-shelf-attach>Attach an image from the shelf</button>'
-            '<button class="ui-button" type="button" data-shelf-copy-prompt>Copy prompt</button></div>'
-            '<pre class="ui-output" data-shelf-prompt aria-live="polite"></pre></details></section>' + tempclip_html())
-
-
-def tempclip_html() -> str:
-    """The temporary text clipboard as semantic HTML: save what was copied (or typed), copy any saved text back. Thirty entries, kept until the page is reloaded."""
-    m = SESSION_CLIP_MESSAGES
-    return ('<section class="ui-panel ui-tempclip" id="tempclip" data-ui-tempclip><h2>' + m["title"] + '</h2><p class="ui-muted">' + m["subtitle"] + ' (30 entries, 100,000 characters each; '
-            'saving a text again moves it to the top).</p><div class="ui-shelf-actions"><button class="ui-button" type="button" data-tc-save>' + m["save"] + '</button>'
-            '<button class="ui-button" type="button" data-tc-clear disabled>Clear</button></div><label for="tempclip-input">Or type or paste text to save</label>'
-            '<textarea class="ui-input" id="tempclip-input" rows="2" data-tc-input></textarea><p><button class="ui-button" type="button" data-tc-save-text>Save this text</button></p>'
-            '<p class="ui-muted" role="status" aria-live="polite" data-tc-status></p><p class="ui-muted" data-tc-empty>' + m["empty"] + '</p><ol class="ui-tempclip-list" data-tc-list></ol></section>')
-
-
 _JS["coordinates.js"] = r"""/* PSWB coordinates: validate and format a point, read it from a Maps URL, frame a tolerance area, find its XYZ tile. Python (pysaiyanweboo.parse_coordinate, tolerance_area, ...) is the reference. */
 const strip=s=>pyStrip(s.startsWith("\ufeff")?s.slice(1):s);
 const NUMBER=/^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/,WS="[ \\t\\r\\n\\f\\v]",N="(-?[0-9]+(?:\\.[0-9]+)?)";
@@ -16759,6 +15738,7 @@ if(typeof document==="object"&&document.querySelector("[data-ui-view]"))bindView
 
 
 _JS["door.js"] = r"""/* PSWB door: a Door-to-Door pull-down, emoji transitions ("A → B", "A ↔ B") and a seeded draw. Python (pysaiyanweboo.door_options, emoji_path, door_draw) is the reference. */
+export function mulberry32(seed){let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)>>>0;let t=Math.imul(a^a>>>15,a|1);t=((t+Math.imul(t^t>>>7,t|61))^t)>>>0;return((t^t>>>14)>>>0)/4294967296}}
 const DROP="\\ufe0e\\ufe0f \\t\\n\\v\\f\\r\\x1c-\\x1f\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
 export const emojiKey=e=>e.replace(new RegExp("["+DROP+"]","g"),"");
 export function emojiPath(notation,pages){
@@ -16791,295 +15771,6 @@ export function bindDoor(root=document){return[...root.querySelectorAll("[data-u
  addEventListener("pageshow",fill);box.dataset.door_ready="";return box})}
 globalThis.pswbDoor={emojiKey,emojiPath,mulberry32,doorDraw,doorOptions,bindDoor};
 if(typeof document!=="undefined")bindDoor();
-"""
-
-_JS["playground.js"] = r"""/* PSWB playground: the Counter Playground, the hold-to-repeat button and the Irony generator in the page. Python (pysaiyanweboo.counter_apply, hold_repeat_count, irony_drop, ...) is the reference; this must agree. */
-export const COUNTER_MIN=-100,COUNTER_MAX=100,COUNTER_STEPS=[1,5,10],COUNTER_HISTORY=8,HOLD_DELAY=350,HOLD_INTERVAL=70,IRONY_PADDING=8;
-const ATTACK=["🔥","💧","🌳","💡","🔮"],HEAL=["❤️","💚","✨"],MAX_ORBS=6,ACTIONS=["step","increment","decrement","change","restore","undo","reset"];
-const int=(v,n)=>{if(!Number.isInteger(v))throw new Error(n+" must be an integer");return v};
-export function counterEffect(counter){int(counter,"counter");if(counter===0)return{counter:0,amount:0,heal:false,idle:true,orbs:[]};
- const heal=counter<0,amount=Math.abs(counter),palette=heal?HEAL:ATTACK;
- return{counter,amount,heal,idle:false,orbs:Array.from({length:Math.min(Math.max(amount,1),MAX_ORBS)},(_,i)=>palette[i%palette.length])}}
-export function counterLabel(counter){const e=counterEffect(counter);return e.idle?"Orbs ready…":e.heal?"💚 Heal "+e.amount:"💥 Damage "+e.amount}
-export function counterStatusKey(counter){int(counter,"counter");if(counter===COUNTER_MAX)return"max";if(counter===COUNTER_MIN)return"min";
- return counter>=50?"high":counter<=-50?"low":counter>=10?"too_much":counter<=-10?"reverse":"neutral"}
-export const counterState=()=>({counter:0,step:1,burst:0,history:[0]});
-export function counterApply(state,action,value){
- if(!ACTIONS.includes(action))throw new Error("unknown action: "+action);
- const counter=int(state.counter,"counter"),step=int(state.step,"step"),burst=int(state.burst,"burst"),history=[...state.history];
- if(!history.length||history.some(h=>!Number.isInteger(h))||history[0]!==counter)throw new Error("history must start with the current value");
- const make=(o={})=>({counter,step,burst,history,...o});
- if(action==="step")return Number.isInteger(value)&&COUNTER_STEPS.includes(value)&&value!==step?make({step:value}):make();
- if(action==="undo")return history.length>1?make({counter:history[1],burst:burst+1,history:history.slice(1)}):make();
- let target;
- if(action==="reset")target=0;else if(action==="increment"||action==="decrement")target=counter+(action==="increment"?step:-step);
- else if(action==="change")target=counter+int(value,"delta");else target=int(value,"value");
- target=Math.min(Math.max(target,COUNTER_MIN),COUNTER_MAX);
- return target===counter?make():make({counter:target,burst:burst+1,history:[target,...history].slice(0,COUNTER_HISTORY)})}
-export const holdRepeatCount=(heldMs,buttons=1)=>buttons!==1||heldMs<HOLD_DELAY?0:1+Math.floor((heldMs-HOLD_DELAY)/HOLD_INTERVAL);
-export const holdSwallowsClick=(heldMs,buttons=1)=>holdRepeatCount(heldMs,buttons)>0;
-export function ironyFirst(count,unit){if(count<1||!(unit>=0&&unit<1))throw new Error("count must be at least 1 and unit in [0, 1)");return Math.floor(unit*count)}
-export function ironyNext(count,current,unit){if(!(unit>=0&&unit<1))throw new Error("unit must be in [0, 1)");if(count<2)return null;
- const pick=Math.floor(unit*(count-1));return current!==null&&current!==undefined&&current>=0&&current<=pick?pick+1:pick}
-export function ironySequence(seed,steps,count){const rng=mulberry32(seed),out=[ironyFirst(count,rng())];for(let i=0;i<steps;i++)out.push(ironyNext(count,out[out.length-1],rng()));return out}
-const rect=r=>{if(!Array.isArray(r)||r.length!==4||r.some(v=>typeof v!=="number"||!Number.isFinite(v)))throw new Error("a rectangle is four finite numbers: left, top, right, bottom");return r};
-export function rectOverlaps(a,b){const[al,at,ar,ab]=rect(a),[bl,bt,br,bb]=rect(b);return!(ar<=bl||br<=al||ab<=bt||bb<=at)}
-export function rectInside(inner,outer){const[il,it,ir,ib]=rect(inner),[ol,ot,or,ob]=rect(outer);return il>=ol&&it>=ot&&ir<=or&&ib<=ob}
-export function rectDeflate(r,by){const[l,t,rr,b]=rect(r);return[l+by,t+by,rr-by,b-by]}
-const center=([l,t,r,b])=>[l+(r-l)/2,t+(b-t)/2];
-export function rectClampInside(r,viewport,padding=IRONY_PADDING){const[left,top,right,bottom]=rect(r),inset=rectDeflate(viewport,padding),[cx,cy]=center(inset),[rx,ry]=center([left,top,right,bottom]);let dx=0,dy=0;
- if(right-left>=inset[2]-inset[0])dx=cx-rx;else{if(left<inset[0])dx=inset[0]-left;if(right>inset[2])dx=inset[2]-right}
- if(bottom-top>=inset[3]-inset[1])dy=cy-ry;else{if(top<inset[1])dy=inset[1]-top;if(bottom>inset[3])dy=inset[3]-bottom}
- return[left+dx,top+dy,right+dx,bottom+dy]}
-export function ironyDrop(arena,card,handle){const width=Number(arena[0]),height=Number(arena[1]);if(!(Number.isFinite(width)&&Number.isFinite(height)))throw new Error("the arena size must be finite");
- const viewport=[0,0,width,height],none={action:"none",dx:0,dy:0};
- if(card===null)return none;if(!rectOverlaps(card,viewport))return{action:"spawn",dx:0,dy:0};
- if(handle===null||rectInside(handle,rectDeflate(viewport,IRONY_PADDING)))return none;
- const clamped=rectClampInside(handle,viewport,IRONY_PADDING),[cx,cy]=center(clamped),[hx,hy]=center(rect(handle));return{action:"snap",dx:cx-hx,dy:cy-hy}}
-export function holdRepeat(button,fire){let timer=null,every=null,pointer=null,repeated=false;
- const stop=()=>{clearTimeout(timer);clearInterval(every);timer=every=null;pointer=null};
- button.addEventListener("pointerdown",e=>{if(button.disabled||pointer!==null||e.buttons!==1)return;pointer=e.pointerId;repeated=false;
-  const end=ev=>{if(ev.pointerId!==pointer)return;window.removeEventListener("pointerup",end);window.removeEventListener("pointercancel",end);stop();setTimeout(()=>{repeated=false},0)};
-  window.addEventListener("pointerup",end);window.addEventListener("pointercancel",end);
-  timer=setTimeout(()=>{if(button.disabled||pointer===null)return;repeated=true;fire();every=setInterval(()=>{if(button.disabled){stop();return}repeated=true;fire()},HOLD_INTERVAL)},HOLD_DELAY)});
- button.addEventListener("click",()=>{if(button.disabled)return;if(repeated){repeated=false;return}fire()});
- button.addEventListener("contextmenu",e=>{if(pointer!==null||repeated)e.preventDefault()})}
-export function bindPlayground(root=document){return[...root.querySelectorAll("[data-ui-play]")].map(box=>{
- const data=JSON.parse(box.dataset.play),$=s=>box.querySelector(s),ironies=data.ironies;
- let state=counterState(),shownBurst=0;
- const val=$("[data-counter-value]"),orbs=$("[data-counter-orbs]"),label=$("[data-counter-label]"),status=$("[data-counter-status]"),hist=$("[data-counter-history]"),
-  inc=$("[data-counter-increment]"),dec=$("[data-counter-decrement]"),reset=$("[data-counter-reset]"),undo=$("[data-counter-undo]"),radios=[...box.querySelectorAll('input[name="counter-step"]')];
- const render=()=>{const e=counterEffect(state.counter);val.textContent=String(state.counter);orbs.textContent=e.orbs.join(" ");orbs.dataset.kind=e.idle?"idle":e.heal?"heal":"damage";
-  label.textContent=counterLabel(state.counter);status.textContent=data.status[counterStatusKey(state.counter)];
-  radios.forEach(r=>{r.checked=Number(r.value)===state.step});inc.disabled=state.counter>=COUNTER_MAX;dec.disabled=state.counter<=COUNTER_MIN;reset.disabled=state.counter===0;undo.disabled=state.history.length<2;
-  hist.replaceChildren(...state.history.map((v,i)=>{const li=document.createElement("li"),b=document.createElement("button");b.type="button";b.className="ui-button";b.textContent=String(v);
-   if(i===0){b.disabled=true;b.setAttribute("aria-label","Current value "+v)}else{b.setAttribute("aria-label","Restore "+v);b.addEventListener("click",()=>act("restore",v))}li.append(b);return li}));
-  box.dataset.value=String(state.counter);box.dataset.burst=String(state.burst);
-  if(state.burst!==shownBurst){shownBurst=state.burst;orbs.removeAttribute("data-playing");if(!e.idle){void orbs.offsetWidth;orbs.setAttribute("data-playing","")}}};
- const act=(action,value)=>{state=counterApply(state,action,value);render()};
- holdRepeat(inc,()=>act("increment"));holdRepeat(dec,()=>act("decrement"));reset.addEventListener("click",()=>act("reset"));undo.addEventListener("click",()=>act("undo"));
- radios.forEach(r=>r.addEventListener("change",()=>{if(r.checked)act("step",Number(r.value))}));render();
- const arena=$("[data-irony-arena]"),card=$("[data-irony-card]"),handle=$("[data-irony-handle]"),text=$("[data-irony-text]"),tone=$("[data-irony-tone]"),next=$("[data-irony-next]");
- const seed=box.hasAttribute("data-play-seed")?Number(box.getAttribute("data-play-seed")):Math.floor(Math.random()*4294967296),rng=mulberry32(seed);
- let index=ironyFirst(ironies.length,rng()),ox=0,oy=0,drag=null;
- const show=()=>{text.textContent=ironies[index].text;tone.textContent=ironies[index].tone;arena.dataset.ironyIndex=String(index);card.style.setProperty("--ox",ox+"px");card.style.setProperty("--oy",oy+"px")};
- const spawn=()=>{const i=ironyNext(ironies.length,index,rng());if(i!==null)index=i;ox=oy=0;show();arena.removeAttribute("data-spawn");void arena.offsetWidth;arena.setAttribute("data-spawn","")};
- handle.addEventListener("pointerdown",e=>{if(drag||(e.pointerType==="mouse"&&e.button!==0))return;drag={id:e.pointerId,x:e.clientX,y:e.clientY};handle.setPointerCapture(e.pointerId);card.setAttribute("data-dragging","");e.preventDefault()});
- handle.addEventListener("pointermove",e=>{if(!drag||e.pointerId!==drag.id)return;ox+=e.clientX-drag.x;oy+=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;
-  card.style.setProperty("--ox",ox+"px");card.style.setProperty("--oy",oy+"px")});
- const finish=e=>{if(!drag||e.pointerId!==drag.id)return;drag=null;
-  const a=arena.getBoundingClientRect(),c=card.getBoundingClientRect(),h=handle.getBoundingClientRect(),rel=r=>[r.left-a.left,r.top-a.top,r.right-a.left,r.bottom-a.top];
-  const r=ironyDrop([a.width,a.height],rel(c),rel(h));card.removeAttribute("data-dragging");
-  if(r.action==="spawn")spawn();else{if(r.action==="snap"){ox+=r.dx;oy+=r.dy}show()}
-  box.dispatchEvent(new CustomEvent("ui-irony-drop",{bubbles:true,detail:r}))};
- handle.addEventListener("pointerup",finish);handle.addEventListener("pointercancel",finish);
- next.addEventListener("click",spawn);show();box.dataset.play_ready="";return box})}
-globalThis.pswbPlayground={COUNTER_MIN,COUNTER_MAX,COUNTER_STEPS,HOLD_DELAY,HOLD_INTERVAL,IRONY_PADDING,mulberry32,counterEffect,counterLabel,counterStatusKey,counterState,counterApply,holdRepeatCount,holdSwallowsClick,
- ironyFirst,ironyNext,ironySequence,rectOverlaps,rectInside,rectDeflate,rectClampInside,ironyDrop,holdRepeat,bindPlayground};
-if(typeof document!=="undefined")bindPlayground();
-"""
-
-_JS["report.js"] = r"""/* PSWB report: read JUnit XML in the page (nothing is sent). Python's junit_report, junit_history and report_read are the reference. */
-const SHA_K=new Uint32Array([0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
- 0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
- 0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
- 0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]);
-export function sha256Bytes(input){const data=typeof input==="string"?new TextEncoder().encode(input):input,len=data.length,padded=new Uint8Array(((len+9+63)>>6)<<6);
- padded.set(data);padded[len]=0x80;const view=new DataView(padded.buffer),bits=len*8;view.setUint32(padded.length-8,Math.floor(bits/4294967296));view.setUint32(padded.length-4,bits>>>0);
- const H=new Uint32Array([0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]),W=new Uint32Array(64),rotr=(x,n)=>(x>>>n)|(x<<(32-n));
- for(let off=0;off<padded.length;off+=64){for(let i=0;i<16;i++)W[i]=view.getUint32(off+i*4);
-  for(let i=16;i<64;i++){const a=W[i-15],b=W[i-2],s0=rotr(a,7)^rotr(a,18)^(a>>>3),s1=rotr(b,17)^rotr(b,19)^(b>>>10);W[i]=(W[i-16]+s0+W[i-7]+s1)>>>0}
-  let a=H[0],b=H[1],c=H[2],d=H[3],e=H[4],f=H[5],g=H[6],h=H[7];
-  for(let i=0;i<64;i++){const S1=rotr(e,6)^rotr(e,11)^rotr(e,25),ch=(e&f)^(~e&g),t1=(h+S1+ch+SHA_K[i]+W[i])>>>0,S0=rotr(a,2)^rotr(a,13)^rotr(a,22),maj=(a&b)^(a&c)^(b&c),t2=(S0+maj)>>>0;
-   h=g;g=f;f=e;e=(d+t1)>>>0;d=c;c=b;b=a;a=(t1+t2)>>>0}
-  H[0]+=a;H[1]+=b;H[2]+=c;H[3]+=d;H[4]+=e;H[5]+=f;H[6]+=g;H[7]+=h}
- const out=new Uint8Array(32),o=new DataView(out.buffer);H.forEach((x,i)=>o.setUint32(i*4,x));return out}
-export const sha256Hex=input=>Array.from(sha256Bytes(input),x=>x.toString(16).padStart(2,"0")).join("");
-export const OUTCOME_KEYS=["passed","failed","skipped","xfailed","xpassed","error"],JUNIT_MAX_BYTES=1000000,JUNIT_MAX_IDENTITIES=1000;
-const el=(tag,props={},...kids)=>{const e=document.createElement(tag);for(const[k,v]of Object.entries(props))if(k==="text")e.textContent=v;else e.setAttribute(k,v);e.append(...kids);return e};
-const isObj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
-const textLines=t=>t.split(/\r\n|\r|\n/),clip=(s,n)=>Array.from(s).slice(0,n).join(""),has=(o,k)=>Object.prototype.hasOwnProperty.call(o,k),get=(o,k)=>has(o,k)?o[k]:undefined;
-export const outcomeCounts=()=>Object.fromEntries(OUTCOME_KEYS.map(k=>[k,0]));
-export const countsLine=c=>OUTCOME_KEYS.map(k=>k+"="+(c[k]||0)).join(" ");
-export function countsSummary(counts,source){const clean=Object.fromEntries(OUTCOME_KEYS.map(k=>[k,Math.trunc(counts[k]||0)])),total=OUTCOME_KEYS.reduce((n,k)=>n+clean[k],0);
- return{source,counts:clean,total,ok:clean.failed===0&&clean.error===0&&clean.passed>0}}
-const tagOf=el=>el.namespaceURI?"{"+el.namespaceURI+"}"+el.localName:el.localName;
-function leadingText(el){let s="";for(const n of el.childNodes){if(n.nodeType===1)break;if(n.nodeType===3||n.nodeType===4)s+=n.data}return s}
-function junitRoot(text,maxBytes=JUNIT_MAX_BYTES){if(typeof text!=="string")throw new Error("JUnit text must be a string");if(text.startsWith("\ufeff"))text=text.slice(1);
- if(new TextEncoder().encode(text).length>maxBytes)throw new Error("JUnit exceeds the byte limit");
- if(/<![ \t\n\r\f\v]*(?:DOCTYPE|ENTITY)/i.test(text))throw new Error("DTD and entity declarations are unsupported");
- const doc=new DOMParser().parseFromString(text,"application/xml");if(doc.getElementsByTagNameNS("*","parsererror").length||!doc.documentElement)throw new Error("missing or malformed JUnit XML");
- const root=doc.documentElement;if(tagOf(root)!=="testsuite"&&tagOf(root)!=="testsuites")throw new Error("not a JUnit testsuite");return root}
-export function junitCases(text,maxBytes=JUNIT_MAX_BYTES){const root=junitRoot(text,maxBytes),out=[];
- for(const el of root.getElementsByTagNameNS("*","testcase")){if(el.namespaceURI)continue;const name=el.getAttribute("name")||"";if(!name)throw new Error("JUnit testcase without name");
-  const kids=[...el.children],problem=kids.find(c=>tagOf(c)==="failure"||tagOf(c)==="error")||null,skip=kids.find(c=>tagOf(c)==="skipped")||null;let outcome;
-  if(problem)outcome=tagOf(problem)==="failure"?"failed":"error";
-  else if(skip){const reason=skip.getAttribute("message")||"";outcome=skip.getAttribute("type")==="pytest.xfail"||reason.toLowerCase().startsWith("known:")||reason.toLowerCase().startsWith("xfail:")?"xfailed":"skipped"}else outcome="passed";
-  out.push({name,class:el.getAttribute("classname")||"",outcome,kind:problem?tagOf(problem):null,message:problem?pyStrip(problem.getAttribute("message")||leadingText(problem)):"",
-   failure:kids.some(c=>tagOf(c)==="failure"),error:kids.some(c=>tagOf(c)==="error"),skipped:!!skip})}
- if(!out.length)throw new Error("JUnit report contains no testcases");return out}
-export function junitInspect(text){const cases=junitCases(text);return{tests:cases.length,failures:cases.filter(c=>c.failure).length,errors:cases.filter(c=>c.error).length,skipped:cases.filter(c=>c.skipped).length}}
-export function junitReport(text,messages=false){const cases=junitCases(text),counts=outcomeCounts();for(const c of cases)counts[c.outcome]++;
- const failures=cases.filter(c=>c.kind!==null).map(c=>{const item={class:clip(c.class,200),name:clip(c.name,200),kind:c.kind,message_sha256:sha256Hex(c.message)};if(messages)item.message=clip(c.message,2000);return item}),summary=countsSummary(counts,"junit");
- return{schema:"junit-report/1",total:cases.length,counts:summary.counts,ok:summary.ok,failures}}
-export function junitFailureRecords(text,repository="local/report",maxCases=JUNIT_MAX_IDENTITIES){
- if(typeof repository!=="string"||!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository))throw new Error("repository must be owner/name");const records=[];
- for(const c of junitCases(text)){if(c.kind===null)continue;if(records.length===maxCases)return{records,truncated:true};
-  records.push({category:"test_failure",context:{repository},value:{class:c.class.split("[",1)[0]||"(none)",test:c.name.split("[",1)[0],kind:c.kind}})}
- return{records,truncated:false}}
-export function junitHistoryLoad(records){let rows;
- if(typeof records==="string"){rows=[];textLines(records).forEach((line,i)=>{if(pyStrip(line)){try{rows.push([i+1,JSON.parse(line)])}catch(e){throw new Error("invalid failure record at line "+(i+1))}}})}else rows=records.map((r,i)=>[i+1,r]);
- const result=[];for(const[number,item]of rows){if(!isObj(item)||get(item,"category")!=="test_failure")continue;const value=get(item,"value"),context=get(item,"context");
-  if(!isObj(value)||!isObj(context))throw new Error("invalid failure record at line "+number);
-  const identity={repository:get(context,"repository"),class:get(value,"class"),test:get(value,"test"),kind:get(value,"kind")};
-  if(!Object.values(identity).every(v=>typeof v==="string"&&v))throw new Error("incomplete failure identity at line "+number);
-  const token='{"class":'+JSON.stringify(identity.class)+',"kind":'+JSON.stringify(identity.kind)+',"repository":'+JSON.stringify(identity.repository)+',"test":'+JSON.stringify(identity.test)+"}";
-  result.push({fingerprint:"junit-basic-v1:"+sha256Hex(token),identity})}
- return result}
-function historyFindings(current,previous){const count=rows=>{const g=new Map();for(const r of rows){if(!g.has(r.fingerprint))g.set(r.fingerprint,{identity:r.identity,count:0});g.get(r.fingerprint).count++}return g},now=count(current),old=count(previous);
- return[...new Set([...now.keys(),...old.keys()])].sort().map(f=>{const a=now.get(f),b=old.get(f);return{fingerprint:f,identity:(a||b).identity,status:!b?"new":!a?"resolved":"recurring",current_count:a?a.count:0,previous_count:b?b.count:0}})}
-const summaryOf=findings=>Object.fromEntries(["new","recurring","resolved"].map(s=>[s,findings.filter(f=>f.status===s).length]));
-export function junitHistory(current,previous,o){const{commit_sha,run_id,previous_commit_sha=null,previous_run_id=null}=o;
- if(!/^[0-9a-fA-F]{40}$/.test(commit_sha))throw new Error("commit SHA must contain 40 hex characters");
- if(previous_commit_sha!==null&&!/^[0-9a-fA-F]{40}$/.test(previous_commit_sha))throw new Error("previous commit SHA must contain 40 hex characters");
- if(!/^[0-9]+$/.test(run_id)||(previous_run_id!==null&&!/^[0-9]+$/.test(previous_run_id)))throw new Error("run IDs must be decimal");
- const findings=historyFindings(current,previous);return{schema:"junit-history/1",commit_sha,run_id,previous_commit_sha,previous_run_id,fingerprint_scope:"repository+class+test+kind (not root cause)",summary:summaryOf(findings),findings}}
-export function junitDiff(currentText,previousText,repository="local/report"){const load=t=>junitHistoryLoad(junitFailureRecords(t,repository).records),findings=historyFindings(load(currentText),load(previousText));
- return{schema:"junit-diff/1",fingerprint_scope:"repository+class+test+kind (not root cause)",summary:summaryOf(findings),findings}}
-export function attemptHistory(runner,files,attempts,scope="same-selected-files"){return{schema:"test-attempts/1",runner,files,retry_scope:scope,attempts,initial_failed:attempts[0].exit_code!==0,
- flaky_recovered:attempts.length===2&&attempts[0].exit_code!==0&&attempts[1].exit_code===0}}
-export function failureLedgerUpdate(ledger,runner,attempts){let data;
- if(ledger===null||ledger===undefined)data={schema:"failure-patterns/1",patterns:{}};else{if(!isObj(ledger)||ledger.schema!=="failure-patterns/1"||!isObj(ledger.patterns))throw new Error("invalid failure ledger schema");
-  data={schema:ledger.schema,patterns:Object.fromEntries(Object.entries(ledger.patterns).map(([k,v])=>[k,{...v}]))}}
- for(const attempt of attempts)for(const f of attempt.failures){const key=runner+":"+f.kind+":"+f.message_sha256;
-  if(!has(data.patterns,key))data.patterns[key]={runner,kind:f.kind,message_sha256:f.message_sha256,occurrences:0};data.patterns[key].occurrences++}
- if(Object.keys(data.patterns).length>500)throw new Error("failure ledger reached 500 distinct patterns; archive it first");return data}
-export function reportRead(text,previous=null,messages=false){const out=junitReport(text,messages);
- out.line=countsLine(out.counts)+" total="+out.total+" ok="+(out.ok?"true":"false");
- if(previous!==null&&pyStrip(previous))out.diff=junitDiff(text,previous);
- return out}
-export function bindReport(root=document){return[...root.querySelectorAll("[data-ui-report]")].map(box=>{
- const $=s=>box.querySelector(s),input=$("[data-report-input]"),previous=$("[data-report-previous]"),file=$("[data-report-file]"),messages=$("[data-report-messages]"),status=$("[data-report-status]"),line=$("[data-report-line]"),out=$("[data-report-out]");
- let last=null;
- const clear=()=>{line.textContent="";out.replaceChildren();last=null};
- const run=()=>{clear();if(!pyStrip(input.value)){status.textContent="Nothing to read: paste a report first.";box.dataset.reportState="empty";return}
-  let r;try{r=reportRead(input.value,pyStrip(previous.value)?previous.value:null,messages.checked)}catch(e){status.textContent=e.message;box.dataset.reportState="error";return}
-  last=r;line.textContent=r.line;status.textContent="Read a JUnit report"+(r.ok?": no failures.":": "+(r.counts.failed+r.counts.error)+" failing.");box.dataset.reportState=r.ok?"ok":"failing";
-  if(r.failures.length){const rows=r.failures.map(f=>el("tr",{},el("td",{text:f.class}),el("td",{text:f.name}),el("td",{text:f.kind}),el("td",{},el("code",{text:messages.checked&&f.message!==undefined?f.message:f.message_sha256.slice(0,16)}))));
-   out.append(el("h3",{text:"Failing cases"}),el("table",{},el("thead",{},el("tr",{},...["Class","Test","Kind",messages.checked?"Message":"Message SHA-256 (first 16)"].map(t=>el("th",{text:t})))),el("tbody",{},...rows)))}
-  if(r.diff){const s=r.diff.summary;out.append(el("h3",{text:"Compared with the previous run"}),el("p",{text:"new="+s.new+" recurring="+s.recurring+" resolved="+s.resolved}));
-   if(r.diff.findings.length)out.append(el("ul",{},...r.diff.findings.map(f=>el("li",{text:f.status+": "+f.identity.class+" · "+f.identity.test+" ("+f.identity.kind+") ×"+f.current_count+" now, ×"+f.previous_count+" before"}))))}
- };
- const copy=async text=>{try{await copyText(text);status.textContent="Copied."}catch(e){status.textContent="Copying was refused; select the text and copy it yourself."}};
- const summaryText=()=>{if(!last)return"";const lines=[last.line];for(const f of last.failures)lines.push("- "+f.class+" · "+f.name+" ("+f.kind+") "+(f.message!==undefined?f.message:f.message_sha256));if(last.diff)lines.push("new="+last.diff.summary.new+" recurring="+last.diff.summary.recurring+" resolved="+last.diff.summary.resolved);return lines.join("\n")};
- $("[data-report-run]").addEventListener("click",run);$("[data-report-copy]").addEventListener("click",()=>{if(!last)run();if(last)copy(summaryText())});
- const load=async f=>{if(!f)return;if(f.size>JUNIT_MAX_BYTES){status.textContent="That file is over 1 MB.";return}input.value=await f.text();run()};
- file.addEventListener("change",()=>load(file.files[0]));
- input.addEventListener("dragover",e=>e.preventDefault());input.addEventListener("drop",e=>{e.preventDefault();load(e.dataTransfer&&e.dataTransfer.files[0])});
- messages.addEventListener("change",()=>{if(last)run()});box.dataset.report_ready="";return box})}
-globalThis.pswbReport={sha256Hex,sha256Bytes,pyStrip,outcomeCounts,countsLine,countsSummary,junitCases,junitInspect,junitReport,junitFailureRecords,junitHistoryLoad,junitHistory,junitDiff,
- attemptHistory,failureLedgerUpdate,reportRead,bindReport};
-if(typeof document!=="undefined")bindReport();
-"""
-
-
-_JS["shelf.js"] = r"""/* PSWB shelf: a clipboard shelf in the page (memory only). The rules are Python's (pysaiyanweboo.shelf_classify, decode_image_text, ...); this must agree. */
-const lines=t=>t.replace(/\r\n/g,"\n").replace(/\r/g,"\n").split("\n");
-const URLRE=/^https?:\/\/[^ \t\r\n\f\v<>"]+$/i,LINE_MD=/^[ \t]{0,3}(?:#{1,6}[ \t]|[-*+][ \t]|>[ \t]|```)/,LINK_MD=/\[[^\]]+\]\([^)]+\)/;
-export function shelfClassify(text){if(URLRE.test(strip(text)))return"url";return lines(text).some(l=>LINE_MD.test(l))||LINK_MD.test(text)?"markdown":"text"}
-export function markdownPlain(text){
- let out=lines(text).map(l=>{l=l.replace(/^[ \t]{0,3}#{1,6}[ \t]+/,"").replace(/^[ \t]{0,3}>[ \t]?/,"").replace(/^[ \t]*[-*+][ \t]+/,"").replace(/^[ \t]*\d+[.)][ \t]+/,"");return/^[ \t]*```[^\n]*$/.test(l)?"":l}).join("\n");
- out=out.replace(/\[([^\]]+)\]\(([^)]+)\)/g,"$1 ($2)").replace(/`([^`\n]+)`/g,"$1").replace(/\*\*([^*\n]+)\*\*/g,"$1").replace(/~~([^~\n]+)~~/g,"$1");
- return strip(out)}
-export function looksLikeImage(text,minChars=80){text=strip(text);if(text.slice(0,11).toLowerCase()==="data:image/")return true;const c=text.replace(/[ \t\r\n\f\v]+/g,"");return c.length>=minChars&&c.length%4===0&&B64.test(c)}
-export function buildPrompt(fields,image=null){
- let out="# System Prompt Draft\n\n";
- for(const[key,title]of[["goal","Goal"],["context","Context / reference material"],["must","Must include"],["avoid","Constraints / avoid"],["format","Output format"],["raw","Raw source"]]){const v=strip(String(fields[key]??""));if(v)out+="## "+title+"\n"+v+"\n\n"}
- if(image)out+="## Visual reference\nAn image reference is attached in the workbench ("+(image.mime||"image")+", "+image.bytes+" bytes).\nUse its layout/content as visual context when the receiving system supports image input.\n\n";
- return out.replace(/[ \t\r\n\f\v]+$/,"")}
-export function shelfBundle(items){const labels={text:"Text",url:"URL",markdown:"Markdown",image:"Image"};let out="# Context Bundle\n\n";
- items.forEach((it,i)=>{out+="## "+(i+1)+". "+labels[it.kind]+"\n"+(it.kind==="image"?"data:"+it.mime+";base64,"+it.data:(it.text??""))+"\n\n"});return out.replace(/[ \t\r\n\f\v]+$/,"")}
-export const SESSION_CLIP_MESSAGES={title:"Temporary clipboard",subtitle:"Text only · kept until page reload",save:"Save copied text",empty:"Nothing saved yet",copy:"Copy saved text",noText:"No copied text to save",saved:"Saved to temporary clipboard",tooLarge:"Text is too large to save",readFailed:"Cannot read system clipboard",copied:"Copied to system clipboard",copyFailed:"Cannot copy to system clipboard",cleared:"Temporary clipboard cleared"};
-export const SESSION_CLIP_MAX_ENTRIES=30,SESSION_CLIP_MAX_CHARS=100000,SHELF_MAX_ITEMS=20,SHELF_MAX_TOTAL=32*1024*1024;
-export function sessionClipSave(entries,text){if(!text)return[[...entries],"noText"];if(text.length>SESSION_CLIP_MAX_CHARS)return[[...entries],"tooLarge"];return[[text,...entries.filter(e=>e!==text)].slice(0,SESSION_CLIP_MAX_ENTRIES),"saved"]}
-export function shelfTextSize(text){let size=0;for(const ch of text){const c=ch.codePointAt(0);size+=c<=0x7f?1:c<=0x7ff?2:c<=0xffff?3:4}return size}
-export const shelfRoom=(count,used,size)=>count>=SHELF_MAX_ITEMS?"full":size>SHELF_MAX_TOTAL-used?"budget":null;
-export function bindShelf(root=document){return[...root.querySelectorAll("[data-ui-shelf]")].map(box=>{
- const $=s=>box.querySelector(s),input=$("[data-shelf-input]"),list=$("[data-shelf-items]"),status=$("[data-shelf-status]"),prompt=$("[data-shelf-prompt]");
- const items=[];let next=1,image=null,manual=[],generation=0;const say=t=>{status.textContent=t};
- const used=()=>items.reduce((s,i)=>s+i.size,0),remaining=()=>Math.max(SHELF_MAX_TOTAL-used(),0);
- const roomText=r=>r==="full"?"The shelf holds at most "+SHELF_MAX_ITEMS+" items.":"The shelf as a whole must stay within 32 MiB.";
- const checked=name=>box.querySelector('input[name="'+name+'"]:checked').value;
- const display=()=>{const kind=checked("shelf-kind"),sort=checked("shelf-sort");const vis=items.filter(i=>kind==="all"||i.kind===kind);
-  return sort==="oldest"?[...vis].sort((a,b)=>a.n-b.n):sort==="manual"?[...vis].sort((a,b)=>manual.indexOf(a.id)-manual.indexOf(b.id)):[...vis].sort((a,b)=>b.n-a.n)};
- const draw=()=>{list.replaceChildren(...items.map(it=>{const li=document.createElement("li");li.className="ui-shelf-item";li.dataset.kind=it.kind;li.dataset.id=it.id;li.style.setProperty("--n",it.n);li.style.setProperty("--pos",manual.indexOf(it.id));
-  const tag=document.createElement("span");tag.className="ui-tag";tag.textContent={text:"Text",url:"URL",markdown:"Markdown",image:"Image"}[it.kind];
-  const pick=document.createElement("input");pick.type="checkbox";pick.checked=!!it.picked;pick.setAttribute("aria-label","Select item "+it.id);pick.addEventListener("change",()=>{it.picked=pick.checked});
-  const body=document.createElement("div");body.className="ui-shelf-body";
-  if(it.kind==="image"){const img=document.createElement("img");img.alt="Pasted "+it.format+" image, "+it.bytes+" bytes";img.src="data:"+it.mime+";base64,"+it.data;body.append(img)}
-  else if(it.kind==="url"){const a=document.createElement("a");a.textContent=it.text;a.href=it.text;a.target="_blank";a.rel="noopener noreferrer";body.append(a)}
-  else{const p=document.createElement("pre");p.textContent=it.text;body.append(p)}
-  const tools=document.createElement("div");tools.className="ui-shelf-tools";
-  const btn=(label,act)=>{const b=document.createElement("button");b.type="button";b.className="ui-button";b.textContent=label;b.dataset.act=act;tools.append(b)};
-  btn("Copy","copy");if(it.kind==="markdown")btn("Copy plain","plain");btn("Up","up");btn("Down","down");btn("Remove","remove");
-  li.append(pick,tag,body,tools);return li}));
-  box.dataset.items=String(items.length);box.dataset.bytes=String(used());
-  const none=items.length===0;if(none)say("Nothing on the shelf yet.")};
- const add=it=>{const r=shelfRoom(items.length,used(),it.size);if(r){say(roomText(r));return false}it.id=next;it.n=next++;items.unshift(it);manual.unshift(it.id);draw();return true};
- const addPlain=(text,msg)=>{if(add({kind:shelfClassify(text),text,size:shelfTextSize(text)})){say(msg);return true}return false};
- const addImage=(r,msg)=>{if(add({kind:"image",format:r.format,mime:r.mime,bytes:r.bytes,data:r.data,size:r.bytes})){say(msg);return true}return false};
- const addText=raw=>{const text=strip(raw);if(!text){say("Nothing to add.");return false}
-  if(looksLikeImage(text)){const r=decodeImageText(text,remaining());if(r.ok)return addImage(r,"Image added ("+r.format+", "+r.bytes+" bytes).");
-   return addPlain(text,"Added as text: it looked like an image but was refused ("+r.category+").")}
-  return addPlain(text,"Added.")};
- const addBytes=(bytes,mime,msgOk)=>{const r={format:mime.slice(6),mime,bytes:bytes.length,data:toBase64(bytes)};return addImage(r,msgOk||"Image added ("+r.format+", "+r.bytes+" bytes).")};
- const copy=t=>copyText(t).then(()=>true,()=>false);
- const cleared=gen=>{if(gen!==generation){say("The shelf was cleared while that was being read.");return true}return false};
- const busy=async f=>{box.dataset.busy="1";try{return await f()}finally{delete box.dataset.busy}};
- const takeFile=f=>busy(async()=>{const gen=generation;if(!f.size){say("The image is empty.");return}if(f.size>remaining()){say(roomText("budget"));return}
-  const bytes=new Uint8Array(await f.arrayBuffer());if(cleared(gen))return;const mime=sniffImageMime(bytes);
-  if(!mime){say("That file is not a PNG, JPEG or WebP image.");return}if(f.type&&f.type.toLowerCase()!==mime){say("The image type does not match its data.");return}addBytes(bytes,mime)});
- $("[data-shelf-add]").addEventListener("click",()=>{if(addText(input.value))input.value=""});
- $("[data-shelf-paste]").addEventListener("click",()=>busy(async()=>{const gen=generation;
-  const r=await clipboardPick(navigator.clipboard,async(bytes,mime)=>{if(sniffImageMime(bytes)!==mime)throw new Error("mismatch");return{bytes,mime}},"shelf",remaining());
-  if(cleared(gen))return;if(!r.ok){say(CLIPBOARD_MESSAGES[r.code]);return}
-  if(r.source==="plain"){addPlain(r.text,r.refused?"Added as text: it looked like an image but was refused ("+r.refused+").":"Added.");return}
-  addBytes(r.imported.bytes,r.imported.mime)}));
- document.addEventListener("paste",e=>{const t=e.target;if(t&&(t.tagName==="INPUT"||t.tagName==="TEXTAREA"||t.isContentEditable))return;const cd=e.clipboardData;if(!cd)return;
-  const f=[...(cd.files||[])].find(x=>/^image\//.test(x.type));if(f){e.preventDefault();takeFile(f);return}
-  const text=cd.getData("text/plain");if(text){e.preventDefault();addText(text)}});
- box.addEventListener("dragover",e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes("Files"))e.preventDefault()});
- box.addEventListener("drop",e=>{const f=e.dataTransfer&&[...e.dataTransfer.files].find(x=>/^image\//.test(x.type));if(f){e.preventDefault();takeFile(f)}});
- $("[data-shelf-clear]").addEventListener("click",()=>{generation+=1;items.length=0;manual=[];draw();say("Shelf cleared.")});
- $("[data-shelf-bundle]").addEventListener("click",async()=>{const picked=items.filter(i=>i.picked),shown=display(),use=picked.length?display().filter(i=>i.picked):shown;
-  if(!items.length){say("The shelf is empty.");return}const text=shelfBundle(use);say(await copy(text)?"Copied a bundle of "+use.length+" item(s), "+text.length+" characters.":"The browser did not allow copying.")});
- list.addEventListener("click",async e=>{const b=e.target.closest("button[data-act]");if(!b)return;const id=Number(b.closest("li").dataset.id),it=items.find(i=>i.id===id);
-  if(b.dataset.act==="remove"){items.splice(items.indexOf(it),1);manual=manual.filter(x=>x!==id);draw();say("Removed.")}
-  else if(b.dataset.act==="copy"){say(await copy(it.kind==="image"?"data:"+it.mime+";base64,"+it.data:it.text)?"Copied.":"The browser did not allow copying.")}
-  else if(b.dataset.act==="plain"){say(await copy(markdownPlain(it.text))?"Copied as plain text.":"The browser did not allow copying.")}
-  else{const shown=display(),at=shown.indexOf(it),to=at+(b.dataset.act==="up"?-1:1);if(to<0||to>=shown.length)return;
-   if(checked("shelf-sort")!=="manual"){manual=[...items].sort((a,c)=>checked("shelf-sort")==="oldest"?a.n-c.n:c.n-a.n).map(i=>i.id)}
-   const a=manual.indexOf(id),c=manual.indexOf(shown[to].id);[manual[a],manual[c]]=[manual[c],manual[a]];box.querySelector("#shelf-sort-manual").checked=true;draw();say("Order is now manual.")}});
- const fields=()=>({goal:$("[name=goal]").value,context:$("[name=context]").value,must:$("[name=must]").value,avoid:$("[name=avoid]").value,format:$("[name=format]").value,raw:$("[name=raw]").value});
- const render=()=>{prompt.textContent=buildPrompt(fields(),image)};
- for(const f of box.querySelectorAll("[data-shelf-field]"))f.addEventListener("input",render);
- $("[data-shelf-attach]").addEventListener("click",()=>{const picked=items.find(i=>i.kind==="image"&&i.picked)||items.find(i=>i.kind==="image");image=picked?{mime:picked.mime,bytes:picked.bytes}:null;say(image?"Image attached to the prompt.":"No image on the shelf to attach.");render()});
- $("[data-shelf-copy-prompt]").addEventListener("click",async()=>{const t=buildPrompt(fields(),image);say(await copy(t)?"Copied the prompt ("+t.length+" characters).":"The browser did not allow copying.")});
- draw();render();return box})}
-export function bindTempClip(root=document){return[...root.querySelectorAll("[data-ui-tempclip]")].map(box=>{
- const $=s=>box.querySelector(s),list=$("[data-tc-list]"),status=$("[data-tc-status]"),M=SESSION_CLIP_MESSAGES;let entries=[];
- const say=k=>{status.textContent=M[k]};
- const draw=()=>{list.replaceChildren(...entries.map((t,i)=>{const li=document.createElement("li"),s=document.createElement("span"),b=document.createElement("button");s.className="ui-tempclip-text";s.textContent=t;
-   b.type="button";b.className="ui-button";b.textContent="Copy";b.dataset.tcCopy=String(i);b.setAttribute("aria-label",M.copy+": "+t.slice(0,32));li.append(s,b);return li}));
-  $("[data-tc-empty]").hidden=entries.length>0;$("[data-tc-clear]").disabled=entries.length===0;box.dataset.entries=String(entries.length)};
- const save=text=>{const[next,outcome]=sessionClipSave(entries,text);entries=next;say(outcome);draw();return outcome};
- $("[data-tc-save]").addEventListener("click",async()=>{let text;try{text=await navigator.clipboard.readText()}catch(e){say("readFailed");return}save(text)});
- $("[data-tc-save-text]").addEventListener("click",()=>{const el=$("[data-tc-input]");if(save(el.value)==="saved")el.value=""});
- $("[data-tc-clear]").addEventListener("click",()=>{entries=[];say("cleared");draw()});
- list.addEventListener("click",async e=>{const b=e.target.closest("button[data-tc-copy]");if(!b)return;try{await copyText(entries[Number(b.dataset.tcCopy)]);say("copied")}catch(x){say("copyFailed")}});
- draw();box.tempclip={get entries(){return[...entries]},save};return box})}
-globalThis.pswbShelf={shelfClassify,markdownPlain,looksLikeImage,decodeImageText,buildPrompt,shelfBundle,shelfMaxChars,sessionClipSave,shelfTextSize,shelfRoom,clipboardTextImage,clipboardPick,sniffImageMime,pngBase64Text,CLIPBOARD_MESSAGES,SESSION_CLIP_MESSAGES,bindShelf,bindTempClip};
-if(typeof document!=="undefined"){bindShelf();bindTempClip()}
 """
 
 _JS["curl.js"] = r"""/* PSWB curl: the editor's curl subset, read in the page and never run or sent. Python (MAKIMONO's makimono.parse_curl, vendored as vendor/makimono_curl.py for the tests) is the reference; this must agree with it. */
@@ -17839,7 +16530,55 @@ _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gr
 
 
 # 📽️ The slide deck for a page (Ironmate's one slide editor): the functions of slide_deck_*, the same values.
-_JS["imagestudio.js"] = "/* PSWB imagestudio: the Ironmate image studio in the page (memory only). Scene checks, SVG, history, workspace files and the layers a click places are the functions of pysaiyanweboo.py (studio_*) and give the same text; the editor on top is the page's. Python is the reference; this must agree. Differences: text is measured with the installed fonts here (a fixed 0.65 em / 1 em estimate in Python), words and graphemes follow the same rules as Python (Latin, Hangul, kana and Han; the Japanese dictionary of Intl.Segmenter is not used, so every engine gives the same lines), and the clock hands use fdlibm's sin and cos written out here and in Python (V8's of Node 22), not the engine's Math.sin and Math.cos, which differ in the last bit between engines and versions. */\n" + _studio_js_constants() + _JS["heatmap-color.js"] + r"""export class StudioError extends Error{}
+_JS["imagestudio.js"] = "/* PSWB imagestudio: the Ironmate image studio in the page (memory only). Scene checks, SVG, history, workspace files and the layers a click places are the functions of pysaiyanweboo.py (studio_*) and give the same text; the editor on top is the page's. Python is the reference; this must agree. Differences: text is measured with the installed fonts here (a fixed 0.65 em / 1 em estimate in Python), words and graphemes follow the same rules as Python (Latin, Hangul, kana and Han; the Japanese dictionary of Intl.Segmenter is not used, so every engine gives the same lines), and the clock hands use fdlibm's sin and cos written out here and in Python (V8's of Node 22), not the engine's Math.sin and Math.cos, which differ in the last bit between engines and versions. */\n" + r"""const MAX_IMAGE=32*1024*1024,IMAGE_TYPES=["image/png","image/jpeg","image/webp"];
+export const strip=s=>pyStrip(s.startsWith("\ufeff")?s.slice(1):s);
+const B64=/^[A-Za-z0-9+/]*={0,2}$/,DATA=/^data:([a-z0-9.+-]+\/[a-z0-9.+-]+)?((?:;[a-z0-9.+-]+=[a-z0-9.+-]+)*);base64,/i;
+export const shelfMaxChars=n=>4*Math.floor((n+2)/3);
+export function sniffImageMime(b){return b.length>=8&&b[0]===0x89&&b[1]===0x50&&b[2]===0x4e&&b[3]===0x47&&b[4]===0x0d&&b[5]===0x0a&&b[6]===0x1a&&b[7]===0x0a?"image/png":b.length>=3&&b[0]===0xff&&b[1]===0xd8&&b[2]===0xff?"image/jpeg":
+ b.length>=12&&b[0]===0x52&&b[1]===0x49&&b[2]===0x46&&b[3]===0x46&&b[8]===0x57&&b[9]===0x45&&b[10]===0x42&&b[11]===0x50?"image/webp":null}
+export function decodeImageText(input,maxBytes=MAX_IMAGE){
+ const fail=category=>({ok:false,category});let text=strip(input);if(!text)return fail("empty");
+ let declared=null;const m=DATA.exec(text);
+ if(m){declared=(m[1]||"").toLowerCase()||null;if(declared==="image/jpg")declared="image/jpeg";text=text.slice(m[0].length)}
+ else if(text.slice(0,5).toLowerCase()==="data:")return fail("bad_data_uri");
+ if(declared!==null&&!IMAGE_TYPES.includes(declared))return fail("unsupported_type");
+ const encoded=text.replace(/[ \t\r\n\f\v]+/g,"");if(!encoded)return fail("empty");
+ if(encoded.length>shelfMaxChars(maxBytes))return fail("too_large");
+ if(encoded.length%4||!B64.test(encoded))return fail("bad_base64");
+ const pad=encoded.endsWith("==")?2:encoded.endsWith("=")?1:0,n=encoded.length/4*3-pad;
+ if(n<=0)return fail("empty");if(n>maxBytes)return fail("too_large");
+ const head=atob(encoded.slice(0,16)),mime=sniffImageMime(Uint8Array.from(head,c=>c.charCodeAt(0)));
+ if(mime===null)return fail("unsupported_format");if(declared!==null&&declared!==mime)return fail("mismatch");
+ return{ok:true,format:mime.slice(6),mime,bytes:n,data:encoded}}
+class ClipErr extends Error{constructor(code,category=null){super(code);this.code=code;this.category=category}}
+const clipError=(code,category=null)=>new ClipErr(code,category);
+const fromBase64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+export function toBase64(bytes){let out="";for(let i=0;i<bytes.length;i+=0x8000)out+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));return btoa(out)}
+export function clipboardTextImage(text,maxBytes=MAX_IMAGE){const value=strip(text),explicit=/^data:image(?:\/|[;,]|$)/i.test(value),prefix=value.replace(/[ \t\r\n\f\v]+/g,"").slice(0,16);
+ const recognised=/^[A-Za-z0-9+/]{16}$/.test(prefix)&&sniffImageMime(fromBase64(prefix))!==null,r=decodeImageText(value,maxBytes);
+ if(r.ok)return r;if(explicit||recognised)throw clipError("clipboard-invalid-image",r.category);return null}
+export async function clipboardPick(clip,importer,mode="import",maxBytes=MAX_IMAGE){
+ const hasText=!!clip&&typeof clip.readText==="function",hasRead=!!clip&&typeof clip.read==="function";
+ if(!(hasText||hasRead))return{ok:false,code:"clipboard-unsupported"};
+ const failures=[],REFUSED=["NotAllowedError","SecurityError","NotSupportedError"];let text="";
+ const take=async(data,mime,source)=>{try{return{ok:true,source,mime,size:data.length,imported:await importer(data,mime)}}catch(e){return{ok:false,code:"clipboard-invalid-image",category:"rejected"}}};
+ if(hasText){try{text=await clip.readText()}catch(e){failures.push([e.name,null])}
+  let payload;try{payload=clipboardTextImage(text,maxBytes)}catch(e){if(mode==="shelf")return{ok:true,source:"plain",text:strip(text),refused:e.category};return{ok:false,code:e.code,category:e.category}}
+  if(payload)return take(fromBase64(payload.data),payload.mime,"text")}
+ if(hasRead){let items=[];try{items=await clip.read()}catch(e){failures.push([e.name,null])}
+  for(const item of items)for(const kind of item.types.filter(t=>IMAGE_TYPES.includes(t))){let data;
+   try{const blob=await item.getType(kind);if(blob.size>maxBytes)throw clipError("clipboard-invalid-image","too_large");data=new Uint8Array(await blob.arrayBuffer())}
+   catch(e){failures.push(e instanceof ClipErr?[e.code,e.category]:REFUSED.includes(e.name)?[e.name,null]:["clipboard-invalid-image","unreadable"]);continue}
+   const done=await take(data,kind,"item");if(done.ok)return done;failures.push([done.code,done.category])}}
+ if(mode==="shelf"&&strip(text)&&!failures.some(f=>f[0]==="clipboard-invalid-image"))return{ok:true,source:"plain",text:strip(text),refused:null};
+ if(failures.some(f=>f[0]==="NotAllowedError"||f[0]==="SecurityError"))return{ok:false,code:"clipboard-denied"};
+ const bad=failures.find(f=>f[0]==="clipboard-invalid-image");if(bad)return{ok:false,code:"clipboard-invalid-image",category:bad[1]};
+ if(failures.length)return{ok:false,code:failures.every(f=>f[0]==="NotSupportedError")?"clipboard-unsupported":"clipboard-read-failed"};
+ return{ok:false,code:"clipboard-no-image"}}
+export const CLIPBOARD_MESSAGES={"clipboard-unsupported":"This browser cannot read the clipboard here. Use the file picker or paste into the box.","clipboard-denied":"Reading the clipboard is not allowed. Check the permission, or use the file picker or paste into the box.",
+ "clipboard-invalid-image":"The image on the clipboard is not valid.","clipboard-read-failed":"Could not read the clipboard. Try again, or use the file picker.","clipboard-no-image":"The clipboard has no PNG, JPEG or WebP image, or image text."};
+export function pngBase64Text(bytes,dataUri=true){if(!(bytes.length>=8&&sniffImageMime(bytes)==="image/png"))throw new Error("not a PNG");if(bytes.length>MAX_IMAGE)throw new Error("over 32 MiB");const text=toBase64(bytes);return dataUri?"data:image/png;base64,"+text:text}
+""" + _studio_js_constants() + _JS["heatmap-color.js"] + r"""export class StudioError extends Error{}
 const fail=message=>{throw new StudioError(message)};
 export const clone=x=>JSON.parse(JSON.stringify(x));
 export const escape=x=>String(x).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"})[c]);
@@ -18327,74 +17066,20 @@ if(rootNode)mount(rootNode);
 
 # 🔗 Lines several modules share, written once. Each module runs alone on its page, so it carries its own copy right after its first
 # comment, in the order its row names them (a part that needs another comes after it): the Python str.strip whitespace and pyStrip,
-# full-width ASCII folding, the seeded mulberry32, and the clipboard's image text and shelf parts.
+# and full-width ASCII folding.
 _JS_LINES = {"space": r"""const SPACE="\\t\\n\\v\\f\\r\\x1c-\\x1f \\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
 """,
              "pyStrip": r"""export const pyStrip=s=>s.replace(new RegExp("^["+SPACE+"]+|["+SPACE+"]+$","g"),"");
 """,
              "ascii": r"""const ascii=s=>{let o="";for(const c of s){const n=c.codePointAt(0);o+=n>=0xFF01&&n<=0xFF5E?String.fromCodePoint(n-0xFEE0):n===0x3000?" ":n===0x2212?"-":c}return o};
-""",
-             "mulberry32": r"""export function mulberry32(seed){let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)>>>0;let t=Math.imul(a^a>>>15,a|1);t=((t+Math.imul(t^t>>>7,t|61))^t)>>>0;return((t^t>>>14)>>>0)/4294967296}}
-""",
-             "clipboard": r"""const MAX_IMAGE=32*1024*1024,IMAGE_TYPES=["image/png","image/jpeg","image/webp"];
-export const strip=s=>pyStrip(s.startsWith("\ufeff")?s.slice(1):s);
-const B64=/^[A-Za-z0-9+/]*={0,2}$/,DATA=/^data:([a-z0-9.+-]+\/[a-z0-9.+-]+)?((?:;[a-z0-9.+-]+=[a-z0-9.+-]+)*);base64,/i;
-export const shelfMaxChars=n=>4*Math.floor((n+2)/3);
-export function sniffImageMime(b){return b.length>=8&&b[0]===0x89&&b[1]===0x50&&b[2]===0x4e&&b[3]===0x47&&b[4]===0x0d&&b[5]===0x0a&&b[6]===0x1a&&b[7]===0x0a?"image/png":b.length>=3&&b[0]===0xff&&b[1]===0xd8&&b[2]===0xff?"image/jpeg":
- b.length>=12&&b[0]===0x52&&b[1]===0x49&&b[2]===0x46&&b[3]===0x46&&b[8]===0x57&&b[9]===0x45&&b[10]===0x42&&b[11]===0x50?"image/webp":null}
-export function decodeImageText(input,maxBytes=MAX_IMAGE){
- const fail=category=>({ok:false,category});let text=strip(input);if(!text)return fail("empty");
- let declared=null;const m=DATA.exec(text);
- if(m){declared=(m[1]||"").toLowerCase()||null;if(declared==="image/jpg")declared="image/jpeg";text=text.slice(m[0].length)}
- else if(text.slice(0,5).toLowerCase()==="data:")return fail("bad_data_uri");
- if(declared!==null&&!IMAGE_TYPES.includes(declared))return fail("unsupported_type");
- const encoded=text.replace(/[ \t\r\n\f\v]+/g,"");if(!encoded)return fail("empty");
- if(encoded.length>shelfMaxChars(maxBytes))return fail("too_large");
- if(encoded.length%4||!B64.test(encoded))return fail("bad_base64");
- const pad=encoded.endsWith("==")?2:encoded.endsWith("=")?1:0,n=encoded.length/4*3-pad;
- if(n<=0)return fail("empty");if(n>maxBytes)return fail("too_large");
- const head=atob(encoded.slice(0,16)),mime=sniffImageMime(Uint8Array.from(head,c=>c.charCodeAt(0)));
- if(mime===null)return fail("unsupported_format");if(declared!==null&&declared!==mime)return fail("mismatch");
- return{ok:true,format:mime.slice(6),mime,bytes:n,data:encoded}}
-class ClipErr extends Error{constructor(code,category=null){super(code);this.code=code;this.category=category}}
-const clipError=(code,category=null)=>new ClipErr(code,category);
-const fromBase64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-export function toBase64(bytes){let out="";for(let i=0;i<bytes.length;i+=0x8000)out+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));return btoa(out)}
-export function clipboardTextImage(text,maxBytes=MAX_IMAGE){const value=strip(text),explicit=/^data:image(?:\/|[;,]|$)/i.test(value),prefix=value.replace(/[ \t\r\n\f\v]+/g,"").slice(0,16);
- const recognised=/^[A-Za-z0-9+/]{16}$/.test(prefix)&&sniffImageMime(fromBase64(prefix))!==null,r=decodeImageText(value,maxBytes);
- if(r.ok)return r;if(explicit||recognised)throw clipError("clipboard-invalid-image",r.category);return null}
-export async function clipboardPick(clip,importer,mode="import",maxBytes=MAX_IMAGE){
- const hasText=!!clip&&typeof clip.readText==="function",hasRead=!!clip&&typeof clip.read==="function";
- if(!(hasText||hasRead))return{ok:false,code:"clipboard-unsupported"};
- const failures=[],REFUSED=["NotAllowedError","SecurityError","NotSupportedError"];let text="";
- const take=async(data,mime,source)=>{try{return{ok:true,source,mime,size:data.length,imported:await importer(data,mime)}}catch(e){return{ok:false,code:"clipboard-invalid-image",category:"rejected"}}};
- if(hasText){try{text=await clip.readText()}catch(e){failures.push([e.name,null])}
-  let payload;try{payload=clipboardTextImage(text,maxBytes)}catch(e){if(mode==="shelf")return{ok:true,source:"plain",text:strip(text),refused:e.category};return{ok:false,code:e.code,category:e.category}}
-  if(payload)return take(fromBase64(payload.data),payload.mime,"text")}
- if(hasRead){let items=[];try{items=await clip.read()}catch(e){failures.push([e.name,null])}
-  for(const item of items)for(const kind of item.types.filter(t=>IMAGE_TYPES.includes(t))){let data;
-   try{const blob=await item.getType(kind);if(blob.size>maxBytes)throw clipError("clipboard-invalid-image","too_large");data=new Uint8Array(await blob.arrayBuffer())}
-   catch(e){failures.push(e instanceof ClipErr?[e.code,e.category]:REFUSED.includes(e.name)?[e.name,null]:["clipboard-invalid-image","unreadable"]);continue}
-   const done=await take(data,kind,"item");if(done.ok)return done;failures.push([done.code,done.category])}}
- if(mode==="shelf"&&strip(text)&&!failures.some(f=>f[0]==="clipboard-invalid-image"))return{ok:true,source:"plain",text:strip(text),refused:null};
- if(failures.some(f=>f[0]==="NotAllowedError"||f[0]==="SecurityError"))return{ok:false,code:"clipboard-denied"};
- const bad=failures.find(f=>f[0]==="clipboard-invalid-image");if(bad)return{ok:false,code:"clipboard-invalid-image",category:bad[1]};
- if(failures.length)return{ok:false,code:failures.every(f=>f[0]==="NotSupportedError")?"clipboard-unsupported":"clipboard-read-failed"};
- return{ok:false,code:"clipboard-no-image"}}
-export const CLIPBOARD_MESSAGES={"clipboard-unsupported":"This browser cannot read the clipboard here. Use the file picker or paste into the box.","clipboard-denied":"Reading the clipboard is not allowed. Check the permission, or use the file picker or paste into the box.",
- "clipboard-invalid-image":"The image on the clipboard is not valid.","clipboard-read-failed":"Could not read the clipboard. Try again, or use the file picker.","clipboard-no-image":"The clipboard has no PNG, JPEG or WebP image, or image text."};
-export function pngBase64Text(bytes,dataUri=true){if(!(bytes.length>=8&&sniffImageMime(bytes)==="image/png"))throw new Error("not a PNG");if(bytes.length>MAX_IMAGE)throw new Error("over 32 MiB");const text=toBase64(bytes);return dataUri?"data:image/png;base64,"+text:text}
 """}
 for _module, _parts in {"coordinates.js": ("space", "pyStrip", "ascii"), "curl.js": ("space", "pyStrip", "ascii"),
-                        "door.js": ("mulberry32",), "playground.js": ("mulberry32",),
-                        "report.js": ("space", "pyStrip"),
-                        "shelf.js": ("space", "pyStrip", "clipboard"),
-                        "imagestudio.js": ("space", "pyStrip", "clipboard")}.items():
+                        "imagestudio.js": ("space", "pyStrip")}.items():
     _JS[_module] = _js_after_header(_JS[_module], "".join(_JS_LINES[_part] for _part in _parts))
 
 # 🔗 One way to copy and one way to ask: ui.js's copyText (with its fallback for plain http and old WebViews) in every module that copies,
 # and confirm.js's askConfirm (the shared sheet) where a task asks before it replaces your work. Each module still runs alone on its page.
-for (_from, _name), _into in {("ui.js", "copyText"): ("chat.js", "coordinates.js", "report.js", "shelf.js", "imagestudio.js"),
+for (_from, _name), _into in {("ui.js", "copyText"): ("chat.js", "coordinates.js", "imagestudio.js"),
                               ("ui.js", "keeper"): ("theme.js", "records.js", "journal.js", "coordinates.js", "chat.js"),
                               ("records.js", "downloadText"): ("chat.js",),
                               ("ui.js", "once"): ("records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "coachmark.js", "compare.js", "controls.js", "file-capacity.js",
@@ -18404,7 +17089,8 @@ for (_from, _name), _into in {("ui.js", "copyText"): ("chat.js", "coordinates.js
         _JS[_module] = _js_after_header(_JS[_module], _js_take(_from, _name))
 # 📋 the chrome keeps its copies by the temporary clipboard's rules (session_clip_save): the same function, its limits from Python
 _JS["chrome.js"] = (shell_js() + f"const SESSION_CLIP_MAX_ENTRIES={SESSION_CLIP_MAX_ENTRIES},SESSION_CLIP_MAX_CHARS={SESSION_CLIP_MAX_CHARS};\n"
-                    + _js_take("shelf.js", "sessionClipSave") + _JS["chrome.js"].removeprefix(shell_js()))   # after the shell it shares with a world
+                    + r"""function sessionClipSave(entries,text){if(!text)return[[...entries],"noText"];if(text.length>SESSION_CLIP_MAX_CHARS)return[[...entries],"tooLarge"];return[[text,...entries.filter(e=>e!==text)].slice(0,SESSION_CLIP_MAX_ENTRIES),"saved"]}
+""" + _JS["chrome.js"].removeprefix(shell_js()))   # after the shell it shares with a world
 
 
 # Successor tools: portable, versioned replay data; no storage or network in the models.
@@ -19106,14 +17792,11 @@ def _example_cards(base: str = "./") -> str:
             '🌍 the world</a>, the school, the parallel cities and the camera (the 🤖🔁 stubs are in its <a href="https://myon-bioinformatics.github.io/#tools">🧰 Tools</a>).</p></article>'
             '<article class="ui-card"><h2>Themes</h2><p><a href=\"' + base + 'github-like.html\">GitHub-like theme</a> · <a href=\"' + base + 'parts.html\">Parts × themes × layouts</a>: every block under every theme, the regression baseline.</p></article>'
             '<article class="ui-card"><h2>App shell</h2><p><a href=\"' + base + 'showcase.html\">Showcase</a>: header, rail or bottom bar, sections.</p></article>'
-            '<article class="ui-card"><h2>Clipboard shelf</h2><p><a href=\"' + base + 'clipboard-shelf.html\">Shelf and prompt workbench</a>: paste, filter, copy a bundle.</p></article>'
             '<article class="ui-card"><h2>Door-to-Door</h2><p><a href=\"' + base + 'door.html\">Pull-down and emoji transitions</a>: A → B, A ↔ B.</p></article>'
             '<article class="ui-card"><h2>Current item</h2><p><a href=\"' + base + 'current-item.html\">Highlight the current step in a list</a>.</p></article>'
             '<article class="ui-card"><h2>Play studio</h2><p><a href=\"' + base + 'play-studio.html\">Counter garden and Irony quest</a>.</p></article>'
             '<article class="ui-card"><h2>Timeline</h2><p><a href=\"' + base + 'timeline.html\">Dated events in UTC order</a>.</p></article>'
             '<article class="ui-card"><h2>Coordinates</h2><p><a href=\"' + base + 'coordinates.html\">Check a point, read a Maps URL, frame an area</a>.</p></article>'
-            '<article class="ui-card"><h2>Playground</h2><p><a href=\"' + base + 'playground.html\">A counter with a history, a hold-to-repeat button, and a draggable irony card</a>.</p></article>'
-            '<article class="ui-card"><h2>Test report</h2><p><a href=\"' + base + 'test-report.html\">Read a JUnit report or Flutter test events; what is new, recurring or resolved</a>.</p></article>'
             '<article class="ui-card"><h2>Image studio</h2><p><a href=\"' + base + 'image-studio.html\">Layer shapes, text, photos and heatmaps; export SVG, PNG or Base64; keep the history</a>.</p></article></section>' + state_samples_html())
 
 
@@ -19168,14 +17851,11 @@ def example_pages() -> dict[str, str]:
                                     'myon-bioinformatics projects.</p>' + _example_cards() + "</main>", "PSWB examples"),
         "examples/github-like.html": page(github_like, "PSWB GitHub-like theme", "github-like"),
         "examples/showcase.html": showcase_document(EXAMPLES["showcase"]),
-        "examples/clipboard-shelf.html": component_document("shelf"),
         "examples/coordinates.html": component_document("coordinates"),
         "examples/current-item.html": current_item_document(),
         "examples/play-studio.html": play_document(),
         "examples/timeline.html": timeline_document(),
         "examples/door.html": component_document("door", EXAMPLES["door"]),
-        "examples/playground.html": component_document("playground"),
-        "examples/test-report.html": component_document("report"),
         "examples/image-studio.html": component_document("imagestudio"),
         "examples/parts.html": parts_document(),
         "contract/v1/example.html": page(contract, "PSWB HTML contract v1 fixture"),
@@ -19290,7 +17970,6 @@ EXAMPLES: dict[str, Any] = {'flutter-pages': {'schema': 'pswb-flutter-pages/1',
           'seed': 20261103,
           'pages': [{'emoji': '🏠', 'label': 'Home', 'href': '../index.html'},
                     {'emoji': '🧭', 'label': 'Examples', 'href': './index.html'},
-                    {'emoji': '📋', 'label': 'Clipboard shelf', 'href': './clipboard-shelf.html'},
                     {'emoji': '🎨', 'label': 'App shell showcase', 'href': './showcase.html'},
                     {'emoji': '🕸️', 'label': 'MCP stub', 'href': './mcp-stub.html'},
                     {'emoji': '🌐', 'label': 'API stub', 'href': './api-stub.html'},
@@ -20306,73 +18985,6 @@ def write_site(directory: str | Path) -> list[str]:
     return written + write_js(directory) + write_examples(directory)
 
 
-def _reports_main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
-    """The command-line side of the test reports: exit 0 when everything passed, 1 when a test failed or the events were not ok, 2 when the input was invalid."""
-    out = lambda value: sys.stdout.write(json.dumps(value, ensure_ascii=False) + "\n")
-    if args.junit:
-        if args.previous and len(args.junit) != 1:
-            parser.error("--previous needs exactly one --junit file")
-        status = 0
-        for path in args.junit:
-            try:
-                if not path.is_file() or path.is_symlink():
-                    raise ValueError("JUnit report is missing or not a regular file")
-                text = path.read_bytes().decode("utf-8")
-                report = junit_report(text)
-                if args.previous:
-                    previous = args.previous
-                    if not previous.is_file() or previous.is_symlink():
-                        raise ValueError("previous JUnit report is missing or not a regular file")
-                    from pswlib import junit_history as EoRR   # 🏷 Err-o-RoadRunner compares the identities (fixed-SHA vendor)
-                    report["diff"] = EoRR.junit_diff(junit_failure_records(text)["records"], junit_failure_records(previous.read_bytes().decode("utf-8"))["records"])
-            except (OSError, ValueError) as error:
-                _say("⛔", f"invalid JUnit: {error}")
-                return 2
-            out(report)
-            status = max(status, 0 if report["ok"] else 1)
-        return status
-    if args.flutter_events:
-        try:
-            text = args.flutter_events.read_text(encoding="utf-8")
-            if args.to:
-                from pswlib import junit_history as EoRR   # 🏷 Err-o-RoadRunner converts Flutter events (fixed-SHA vendor)
-                converted = EoRR.flutter_machine_junit(text)
-                args.to.parent.mkdir(parents=True, exist_ok=True)
-                args.to.write_text(converted["xml"], encoding="utf-8")
-        except (OSError, ValueError) as error:
-            _say("⛔", f"invalid Flutter events: {error}")
-            return 2
-        summary = counts_summary(flutter_outcomes(text), source="flutter-json")
-        print(counts_line(summary["counts"]))
-        print(f"total={summary['total']} ok={'true' if summary['ok'] else 'false'}" + (f" converted={converted['tests']}" if args.to else ""))
-        return 0 if summary["ok"] else 1
-    if args.run_tests:
-        if not args.test_file:
-            _say("⛔", "external runner requires --test-file")
-            return 2
-        root = Path.cwd()
-        try:
-            if args.run_tests == "node":
-                return node_test_run(root=root, files=args.test_file, report=args.report, receipt=args.receipt, name_pattern=args.name_pattern, timeout=int(args.timeout))
-            return run_test_suite(args.run_tests, root=root, files=args.test_file, report=args.report, history=args.history, ledger=args.ledger, retry_failed=args.retry_failed,
-                                  timeout=int(args.timeout))
-        except (ValueError, OSError) as error:
-            _say("⛔", f"external runner: {error}")
-            return 2
-    command = list(args.command)
-    if command and command[0] == "--":
-        command = command[1:]
-    if not command or not args.output_dir:
-        parser.error("--expect-exit needs --output-dir and a command after --")
-    try:
-        status, receipt = expected_child_failure(command, expect_exit=args.expect_exit, output_dir=args.output_dir, timeout=args.timeout)
-    except ValueError as error:
-        _say("⛔", f"--expect-exit: {error}")
-        return 2
-    out(receipt)
-    return status
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = _IconParser(description=__doc__)
     parser.add_argument("--title", default="PySaiyanWeBoo", help="page title (default %(default)s)")
@@ -20430,22 +19042,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--trusted-html", action="store_true", help="interpret stdin as authored HTML, not user text")
     parser.add_argument("--sri", type=Path, metavar="FILE",
                         help="print the sha384 SRI and SHA-256 hex of FILE (for pinning a new asset) and exit")
-    reports = parser.add_argument_group("🧾 test reports (see junit_report, run_test_suite, expected_child_failure; Flutter → JUnit is Err-o-RoadRunner's)")
-    reports.add_argument("--junit", nargs="+", type=Path, metavar="FILE", help="read JUnit XML reports (fail closed) and print one JSON report per file; exit 1 if a test failed, 2 if a report is invalid")
-    reports.add_argument("--previous", type=Path, metavar="FILE", help="with --junit and one file: also say what is new, recurring or resolved against this earlier JUnit report")
-    reports.add_argument("--flutter-events", type=Path, metavar="FILE", help="read Flutter machine JSON events: print the outcome counts (exit 1 unless ok); with --to also write the JUnit XML")
-    reports.add_argument("--to", type=Path, metavar="FILE", help="with --flutter-events: write the converted JUnit XML here (an incomplete event stream is exit 2)")
-    reports.add_argument("--run-tests", choices=(*TEST_RUNNERS, "node"), metavar="RUNNER", help=f"run test files with an allowlisted runner ({', '.join(TEST_RUNNERS)}, node) and check its JUnit")
-    reports.add_argument("--test-file", action="append", default=[], metavar="FILE", help="with --run-tests: a test file inside the repository (repeat for more)")
-    reports.add_argument("--report", type=Path, default=Path("build/test-results/report.xml"), metavar="FILE", help="with --run-tests: where the runner writes its JUnit")
-    reports.add_argument("--history", type=Path, default=Path("build/test-results/attempts.json"), metavar="FILE", help="with --run-tests (not node): the attempt record")
-    reports.add_argument("--receipt", type=Path, metavar="FILE", help="with --run-tests node: the JSON receipt")
-    reports.add_argument("--ledger", type=Path, metavar="FILE", help="with --run-tests: accumulate failure fingerprints here (best effort)")
-    reports.add_argument("--retry-failed", action="store_true", help="with --run-tests: run the same files once more after a failure (the first failure is never masked)")
-    reports.add_argument("--name-pattern", metavar="REGEX", help="with --run-tests node: Node's --test-name-pattern")
-    reports.add_argument("--timeout", type=float, default=300, metavar="SECONDS", help="with --run-tests or --expect-exit: stop the child after this long")
-    reports.add_argument("--expect-exit", type=int, action="append", metavar="CODE", help="run the command after -- that is meant to fail, expecting this nonzero exit code (repeat); keep its output in --output-dir")
-    reports.add_argument("--output-dir", type=Path, metavar="DIR", help="with --expect-exit: where stdout.bin, stderr.bin and receipt.json go; with --overlay or --overlay-model: where its pictures and overlay.md go")
+    parser.add_argument("--output-dir", type=Path, metavar="DIR", help="with --overlay or --overlay-model: where its pictures and overlay.md go")
     studio = parser.add_argument_group("🖌️ image studio (see studio_render, studio_png_payload)")
     studio.add_argument("--studio-render", type=Path, metavar="FILE", help="check an ironmate-image-studio/1 scene and print it as SVG (or --format json); exit 2 on an invalid scene")
     studio.add_argument("--studio-base64", type=Path, metavar="FILE", help="print a PNG file as Base64 for hand-off (--data-uri for a data URI); a non-PNG is exit 2")
@@ -20498,8 +19095,6 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--overlay requires --page and --site, or --overlay-model")
     if args.studio_render or args.studio_base64:
         return _studio_main(parser, args)
-    if args.junit or args.flutter_events or args.run_tests or args.expect_exit:
-        return _reports_main(parser, args)
     if args.command:
         parser.error("unexpected arguments: " + " ".join(args.command))
     if args.parts:

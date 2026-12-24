@@ -112,7 +112,8 @@ class CanonicalCI(unittest.TestCase):
                         'docs/pylab-lifecycle.md', 'tests/fixtures/contract_golden.json',
                         'tests/fixtures/pattern_golden.json', 'tests/fixtures/screens_asset.json',
                         'tests/fixtures/screen_text_golden.json', 'tests/fixtures/pattern_assets.json',
-                        'tests/fixtures/numbered_routes.toml'):
+                        'tests/fixtures/numbered_routes.toml', 'pswlib/junit_history.py',
+                        'tests/fixtures/base64_bridge_cases.json'):
             self.assertFalse((ROOT / retired).exists(), retired)
         studio = (workflows / 'successor-studios.yml').read_text(encoding='utf-8')
         self.assertIn('nano_apt.py --list ci/apt-audio.txt --install --strict', studio)
@@ -243,7 +244,7 @@ class CanonicalCI(unittest.TestCase):
         adapters = ci_checks.platform_adapter_document()
         self.assertEqual(adapters["schema"], "btk-platform-adapters/1")
         self.assertEqual(adapters["adapters"], {name: ui.btk_adapter(name) for name in sorted(ui.BTK_ADAPTERS)})
-        with patch.dict(ci_checks.os.environ, {"TESTS": "ClipboardBrowserTests PlaygroundBrowserTests"}):
+        with patch.dict(ci_checks.os.environ, {"TESTS": "ImageStudioBrowserTests GifBrowserTests"}):
             with patch.object(
                 ci_checks._cli_args,
                 "run_command",
@@ -251,7 +252,7 @@ class CanonicalCI(unittest.TestCase):
             ) as run:
                 self.assertEqual(ci_checks.platform_tests(), 7)
                 self.assertEqual(sorted(call.args[0].argv[-1] for call in run.call_args_list), [
-                    "tests.integration.pages_browser.ClipboardBrowserTests", "tests.integration.pages_browser.PlaygroundBrowserTests"])
+                    "tests.integration.pages_browser.GifBrowserTests", "tests.integration.pages_browser.ImageStudioBrowserTests"])
         with patch.dict(ci_checks.os.environ, {"TESTS": "--help"}):
             with self.assertRaises(ValueError):
                 ci_checks.platform_tests()

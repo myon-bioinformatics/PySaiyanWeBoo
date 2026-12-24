@@ -167,39 +167,9 @@ items and 32 MiB (Ironmate's budget; Flutter had none; the page checks again whe
 system clipboard in Ironmate's order, with injected `read_text` / `read` so every case is testable: image text first (an invalid `data:image` or an image signature is an
 error, never a stale older image), then the first PNG, JPEG or WebP item (a denied text read does not stop it; an oversized item is never read), then (shelf only) plain text;
 the failure is one of `clipboard-unsupported`, `-denied`, `-invalid-image`, `-read-failed`, `-no-image`. Ironmate's 35 scenarios (`tests/studio_clipboard.cjs`) are the golden
-values, and the same code in `shelf.js` equals Python on them, on damaged texts and on the 32 MiB boundary (raw, URL, binary, over by one byte). The
-temporary clipboard (`session_clip_save`, from Flutter's `SessionTextClipboard` and its Dart tests): 30 entries, 100,000 UTF-16 units each (an emoji counts 2), a repeat moves
-to the top. It lives in the page, so a reload empties it and, with no storage, it does not follow you to another page (Flutter kept it while you navigated).
-`png_base64_text` hands a PNG back as `data:image/png;base64,...` or plain Base64, which the shelf reads back byte for byte. The Image studio below takes in Ironmate's image editor: it reads photos the same way, and what it exports comes back to the shelf unchanged.
+values, and the same code in `shelf.js` was retired with `examples/clipboard-shelf.html` (0 fleet consumers). The temporary clipboard rule (`session_clip_save`, 30 entries, 100,000 UTF-16 units) stays in `pysaiyanweboo.py` for the shared chrome menu.
 
-Playground (`examples/playground.html`): the Counter Playground, its hold-to-repeat button and the Irony generator, from flutter_navigation_basic's `counter_playground`,
-`hold_repeating_button` and `irony_generator`. `counter_apply(state, action, value)` is the controller as a pure function (clamped to -100..100, steps 1, 5 and 10, a history of the
-eight newest values, a move that changes nothing leaves the burst token alone, `undo` returns to the next value and records nothing); `counter_effect` / `counter_label` /
-`counter_status_key` are the orb strip (at most six), the line under it and the seven-step status text. `hold_repeat_count(held_ms, buttons=)` is the hold rule: nothing for 350 ms, then once,
-then every 70 ms, primary button only, and the click after a hold is swallowed once. The irony card: `irony_next` never returns the one on screen (Dart's pick among the other
-`n - 1`, skipping the current index), and `irony_drop(arena, card, handle)` decides what a drag does from three rectangles: the card entirely outside the arena (edges that only touch
-do not count as inside) spawns the next message, otherwise the whole handle plus 8 px of padding must be inside or the card moves by the least that brings it in (a handle as large
-as the arena is centred). The Dart tests are the golden values; `playground.js` equals Python on seeded action runs, 3,000 random drops and every counter from -105 to 105, and
-Chromium drives the page (mouse, a fake clock for the hold). Deliberate differences: the random pick uses the Door's seeded `mulberry32` (Dart's `Random(7)` cannot be reproduced),
-and a "New irony" button gives keyboard users what only the drag gave. The probe's two adapters are `pswb-playground` (the counter) and `pswb-irony`; the second opens at its
-heading because the probe wants everything on the first screen.
-
-Test reports (`examples/test-report.html`): the JUnit and test-runner tools of flutter_navigation_basic (`outcomes`, `flutter_machine_junit`, `validate_runner_junit`, `junit_history`,
-`failure_identity`, `multi_test_runner`, `node_test_runner`, `expected_child_failure`), in the one file. `junit_report(xml)` reads a JUnit report **failing closed** (missing or malformed XML,
-a root that is not a testsuite, no testcase, a testcase without a name, a DTD or entity declaration, over 1 MB), finds testcases at any depth (Node nests `describe()` blocks), and counts
-`passed / failed / skipped / xfailed / xpassed / error` (a `skipped` that says `known:` or `xfail:`, or has type `pytest.xfail`, is an xfail); a failure carries the SHA-256 of its message,
-not the message. `flutter_outcomes(events)` tallies the Flutter JSON reporter the same way. 🏷 Err-o-RoadRunner owns the evidence records (`errlib/junit_history.py`, vendored at a fixed SHA
-as `pswlib/junit_history.py`): `flutter_machine_junit(events)` converts Flutter events to per-case JUnit (hidden loading tests dropped, a failed load kept, `classname` is the suite path,
-anything incomplete is an error); `junit_failure_records` gives a failure its identity (class, test with the parameter suffix removed, kind) and `junit_history` / `junit_diff` say what is
-new, recurring or resolved between two runs; `failure_ledger_update` and `attempt_history` keep fingerprints and the "a retry never masks the first failure" record; `runner_command`, `run_test_suite` and `node_test_run` are the allowlisted Deno / Playwright / Node runners (no shell, files inside the repository, stale reports
-removed first, a missing or all-skipped report fails closed); `expected_child_failure` runs a command that is *meant* to fail and keeps bounded evidence. The command line:
-`pysaiyanweboo.py --junit FILE... [--previous FILE]`, `--flutter-events FILE [--to JUNIT.xml]`, `--run-tests RUNNER --test-file F`, `--expect-exit CODE --output-dir DIR -- command`.
-The browser report accepts JUnit XML only; the separate Python/CLI Flutter conversion is not a browser input path. `report.js` equals Python on about 800 JUnit documents
-(generated, damaged and hand-picked: namespaces, CDATA, comments, entities, a DTD, the 1 MB edge, 250-emoji names) and seeded history and ledger runs; its SHA-256 is the page's own
-(no `crypto.subtle`, which needs a secure context) and equals `hashlib`. Deliberate differences: a failed, non-hidden `loading <file>` test is an `error` (the tally used to skip
-every loading test, so a compile error looked like zero tests); `ok` needs a passed test (nothing ran is not green); a boolean is never an ID and only JSON `true` is a flag (the page
-cannot tell `1.0` from `1`); only strings are names, reasons and error text; messages never contain the input; characters XML 1.0 cannot carry are written as U+FFFD; a missing class is
-`(none)` in an identity (the originals refused the whole report). The BTK adapter is `pswb-test-report`.
+Playground (`examples/playground.html`), Test reports (`examples/test-report.html`, `--junit`, `--flutter-events`, `--run-tests`, `--expect-exit`, vendored `pswlib/junit_history.py`), and Clipboard shelf (`examples/clipboard-shelf.html`, `tempclip`, `tests/fixtures/base64_bridge_cases.json`) have been retired (0 fleet consumers; `counter_effect` / `counter_label` remain for `myon-bioinformatics.github.io/scripts/world.py`, and JUnit history/ledger ownership remains in `Err-o-RoadRunner`).
 
 🔌 MCP: the MCP lab was retired (no consumer). The protocol, the client and its transports are MAKIMONO's (`makimonolib/mcp_client.py` `McpClient`, `mcp_http.py`, `mcp_inprocess.py`).
 
@@ -460,7 +430,7 @@ Python and JavaScript run everywhere; what differs is the engine, the device and
 - **Layer 3, a real device**: not run. Pixel and iPhone profiles are emulation; Playwright's WebKit is not Safari. Nothing here says otherwise.
 
 Running the probe against the local pages: `python -S pysaiyanweboo.py --site build/site`, serve it on port 8000, then
-`python -S pysaiyanweboo.py --btk-adapter pswb-clipboard-shelf > adapter.json` and `PYTHONPATH=BrowserTestKit python -m btklib.platform_probe collect --browser chromium --profile pixel --adapter adapter.json
+`python -S pysaiyanweboo.py --btk-adapter pswb-coordinates > adapter.json` and `PYTHONPATH=BrowserTestKit python -m btklib.platform_probe collect --browser chromium --profile pixel --adapter adapter.json
 --widths 320 384 --out out`. It found a real defect while this was written: the showcase title was clipped at 320 px (it now wraps). The examples are generated, not published, so the probe
 uses `http://127.0.0.1:8000/examples/...` (`--url` overrides it); the page viewer for multi-browser captures needs https pages and stays Flutter-only for now.
 

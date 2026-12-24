@@ -18,7 +18,7 @@ explicitly export/import replay JSON as text.
 | `features/counter_playground` | `counter_garden`, `play_document` | +/-1/5/10, clamp +/-100, 8-value history; new seeded garden/reward model; native hold-repeat not copied |
 | `features/irony_generator`, `data/ironies.dart` | `irony_round`, Play studio | New six-card authored quiz, without copying the old text corpus |
 | `features/coordinate_tool` | Coordinates page | Network short-link expansion intentionally excluded |
-| Clipboard / HTTP draft | Existing shelf / curl parser | Real HTTP execution/authentication and native clipboard need explicit disposition |
+| Clipboard / HTTP draft | Existing curl parser (`clipboard-shelf.html` retired; `session_clip_save` kept for chrome) | Real HTTP execution/authentication and native clipboard need explicit disposition |
 | MCP (`lib/shared/mcp`, mock routes) | MCP lab | Retired with `flutter_navigation_basic` (no fleet consumers) |
 | 198 screens, Hub, locales, native patterns 136-137 / 151-175 / 183-184 | Retired | Archived with `flutter_navigation_basic` (no fleet consumers) |
 | `metadata_contracts`, `header_contracts`, `gesture_paint`, `validation_http` | Retired | Archived with `flutter_navigation_basic` (no fleet consumers) |

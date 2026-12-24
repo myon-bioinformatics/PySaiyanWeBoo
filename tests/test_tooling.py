@@ -978,7 +978,6 @@ def test_vendor_lock_lists_expected_sources():
         ("myon-bioinformatics/MAKIMONO", "makimonolib/curl_request.py", "vendor/makimono_curl.py"),   # 📋 the curl parser: test-only oracle for curl.js
         ("myon-bioinformatics/MAKIMONO", "tests/fixtures/curl_request_cases.json", "tests/fixtures/curl_request_cases.json"),   # 📋 its 47 golden cases
         ("myon-bioinformatics/CaChereCyCle", "cccc.py", "pswlib/cacherecycle.py"),
-        ("myon-bioinformatics/Err-o-RoadRunner", "errlib/junit_history.py", "pswlib/junit_history.py"),   # 🧾 JUnit identity history, ledger, Flutter → JUnit (#617)
         ("myon-bioinformatics/BrowserTestKit", "btklib/rgba.py", "pswlib/rgba.py"),
         ("myon-bioinformatics/BrowserTestKit", "fixtures/page_text/alpine-code-dom.json", "docs/evidence/alpine-code-dom.json"),
         ("myon-bioinformatics/BrowserTestKit", "fixtures/page_text/deno-doc-dom.json", "docs/evidence/deno-doc-dom.json"),
