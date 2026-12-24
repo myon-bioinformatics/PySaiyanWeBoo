@@ -280,6 +280,37 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
             with self.assertRaises(ValueError):
                 page(spec | body)
 
+    def test_frame_emphasises_a_block_with_a_line_shadow_or_background_and_no_image(self):
+        """A frame needs no image: a plain border, a corner, a named shadow, a (see-through) background and padding are
+        checked values turned into exactly those declarations. The terminal keeps the block's own text."""
+        md = SimpleNamespace(toon_fence_renderer=lambda codec, **kw: kw["value_renderers"]["frame"],
+                             markdown_to_html=Mock(return_value="<p>本文</p>"))
+        options = dict(markdown=md, toon=object(), blocks=False)
+        page = market.fence_renderers(**options)["toon"]
+        terminal = market.terminal_fence_renderers(**options)["toon"]
+        start = 'style="box-sizing:border-box;max-width:100%;overflow-wrap:anywhere;overflow-x:auto;'
+        self.assertIn(start + 'border:2px solid currentColor;padding:16px"', page({"border": 2, "markdown": "本文"}))
+        full = page({"border": 4, "line": "dashed", "color": "#C0392B", "radius": 8, "shadow": "lifted",
+                     "background": "#FFF8E180", "padding": 24, "markdown": "本文"})
+        self.assertIn(start + "border:4px dashed #C0392B;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.24);"
+                      'background:#FFF8E180;padding:24px"', full)
+        self.assertIn(start + 'box-shadow:0 2px 8px rgba(0,0,0,.16);padding:16px"', page({"shadow": "soft", "markdown": "本文"}))
+        self.assertIn(start + 'background:#fff;padding:0px"', page({"background": "#fff", "padding": 0, "markdown": "本文"}))
+        pictured = page({"image": "/assets/a.png", "slice": 8, "shadow": "hard", "radius": 16, "markdown": "本文"})
+        self.assertIn("border-image:url(/assets/a.png) 8 round;border-radius:16px;box-shadow:8px 8px 0 rgba(0,0,0,.32)\"", pictured)
+        self.assertEqual(terminal({"border": 2, "shadow": "soft", "math": {"frac": ["x", 2]}}), "x/2")
+        for bad in ({"border": 17}, {"border": True}, {"border": 2, "line": "wavy"}, {"border": 2, "color": "red"},
+                    {"border": 2, "color": "#12345"}, {"border": 2, "color": "#fff;display:none"}, {"line": "dashed"},
+                    {"color": "#000000"}, {"radius": 65}, {"radius": 8}, {"border": 0}, {"shadow": "glow"}, {"shadow": ["soft"]},
+                    {"background": "url(x)"}, {"background": "transparent"}, {"padding": -1}, {"shadow": "none"},
+                    {"border": 2, "repeat": "round"}, {"border": 2, "fill": True}, {}):
+            for render in (page, terminal):
+                with self.assertRaises(ValueError, msg=bad):
+                    render(bad | {"markdown": "本文"})
+        for bad in ({"border": 2}, {"line": "solid"}, {"color": "#000000"}):
+            with self.assertRaises(ValueError, msg=bad):
+                page({"image": "/assets/a.png", "slice": 8, "markdown": "本文"} | bad)
+
     def test_montage_places_named_blocks_with_their_owners_and_refuses_strays(self):
         factory = Mock(side_effect=lambda codec, *, text_renderers, value_renderers, plain_renderer: (text_renderers, value_renderers))
         markdown = SimpleNamespace(toon_fence_renderer=factory)
