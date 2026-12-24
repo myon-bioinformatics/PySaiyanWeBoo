@@ -16,13 +16,7 @@ on:
       - 'pswlib/render_market.py'
       - 'tests/support.py'
       - 'scripts/ci_checks.py'
-      - 'tests/fixtures/pattern_assets.json'
-      - 'tests/fixtures/pattern_golden.json'
       - 'tests/fixtures/studio_golden.json'
-      - 'tests/fixtures/screens_asset.json'
-      - 'tests/fixtures/screen_text_golden.json'
-      - 'tests/fixtures/numbered_routes.toml'
-      - 'tests/fixtures/contract_golden.json'
       - '.github/workflows/platform-matrix.yml'
   # ⏱ Firefox / WebKit run here (main) and on the schedule; pull requests run the Chromium lanes (main keeps one)
   push:
@@ -35,13 +29,7 @@ on:
       - 'pswlib/render_market.py'
       - 'tests/support.py'
       - 'scripts/ci_checks.py'
-      - 'tests/fixtures/pattern_assets.json'
-      - 'tests/fixtures/pattern_golden.json'
       - 'tests/fixtures/studio_golden.json'
-      - 'tests/fixtures/screens_asset.json'
-      - 'tests/fixtures/screen_text_golden.json'
-      - 'tests/fixtures/numbered_routes.toml'
-      - 'tests/fixtures/contract_golden.json'
       - '.github/workflows/platform-matrix.yml'
   schedule:
     - cron: '41 3 * * 1'
@@ -69,10 +57,10 @@ jobs:
         include: >-
           ${{ fromJSON(format('[{0}{1}]',
           github.event_name == 'push' && '{"name": "chromium / desktop", "browser": "chromium", "profile": "desktop", "tests": "StudyBrowserTests RunbookBrowserTests RenderMarketMathBrowserTests"}' ||
-          '{"name": "chromium / desktop", "browser": "chromium", "profile": "desktop", "tests": "ClipboardBrowserTests PlaygroundBrowserTests ReportBrowserTests PatternBrowserTests PatternBridgeBrowserTests ScreensBrowserTests ImageStudioBrowserTests GifBrowserTests StudyBrowserTests RunbookBrowserTests RenderMarketMathBrowserTests"},
+          '{"name": "chromium / desktop", "browser": "chromium", "profile": "desktop", "tests": "ClipboardBrowserTests PlaygroundBrowserTests ReportBrowserTests ImageStudioBrowserTests GifBrowserTests StudyBrowserTests RunbookBrowserTests RenderMarketMathBrowserTests"},
           {"name": "chromium / Pixel 7 (emulation)", "browser": "chromium", "profile": "pixel", "tests": ""}',
-          github.event_name != 'pull_request' && ', {"name": "firefox / desktop", "browser": "firefox", "profile": "desktop", "tests": "ClipboardBrowserTests PlaygroundBrowserTests ReportBrowserTests PatternBrowserTests PatternBridgeBrowserTests ScreensBrowserTests ImageStudioBrowserTests GifBrowserTests"},
-          {"name": "webkit / desktop", "browser": "webkit", "profile": "desktop", "tests": "ClipboardBrowserTests PlaygroundBrowserTests ReportBrowserTests PatternBrowserTests PatternBridgeBrowserTests ScreensBrowserTests ImageStudioBrowserTests GifBrowserTests"},
+          github.event_name != 'pull_request' && ', {"name": "firefox / desktop", "browser": "firefox", "profile": "desktop", "tests": "ClipboardBrowserTests PlaygroundBrowserTests ReportBrowserTests ImageStudioBrowserTests GifBrowserTests"},
+          {"name": "webkit / desktop", "browser": "webkit", "profile": "desktop", "tests": "ClipboardBrowserTests PlaygroundBrowserTests ReportBrowserTests ImageStudioBrowserTests GifBrowserTests"},
           {"name": "webkit / iPhone 13 (emulation)", "browser": "webkit", "profile": "iphone", "tests": ""}' || '')) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

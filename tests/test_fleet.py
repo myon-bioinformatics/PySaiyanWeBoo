@@ -109,7 +109,10 @@ class CanonicalCI(unittest.TestCase):
                         'tests/test_mock_auth.py', 'docs/local-auth-migration.md',
                         'docs/collection-filtering.md', 'tests/fixtures/collection_filter_cases.json',
                         'tests/integration/pylab_bfcache.py', 'tests/integration/pylab_retention.py',
-                        'docs/pylab-lifecycle.md'):
+                        'docs/pylab-lifecycle.md', 'tests/fixtures/contract_golden.json',
+                        'tests/fixtures/pattern_golden.json', 'tests/fixtures/screens_asset.json',
+                        'tests/fixtures/screen_text_golden.json', 'tests/fixtures/pattern_assets.json',
+                        'tests/fixtures/numbered_routes.toml'):
             self.assertFalse((ROOT / retired).exists(), retired)
         studio = (workflows / 'successor-studios.yml').read_text(encoding='utf-8')
         self.assertIn('nano_apt.py --list ci/apt-audio.txt --install --strict', studio)

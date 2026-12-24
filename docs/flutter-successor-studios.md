@@ -20,8 +20,8 @@ explicitly export/import replay JSON as text.
 | `features/coordinate_tool` | Coordinates page | Network short-link expansion intentionally excluded |
 | Clipboard / HTTP draft | Existing shelf / curl parser | Real HTTP execution/authentication and native clipboard need explicit disposition |
 | MCP (`lib/shared/mcp`, mock routes) | MCP lab | Retired with `flutter_navigation_basic` (no fleet consumers) |
-| 198 screens, Hub, locales, native patterns 136-137 / 151-175 / 183-184 | `examples/screens.html`: `screen_*`, `native_*` | Widgets are semantic HTML; screen 5's dedicated controller is not absorbed |
-| `metadata_contracts`, `header_contracts`, `gesture_paint`, `validation_http` | `pattern_run("contract")`, `--pattern-serve` | `oracle_selection`, `dart_contracts`, `android_size.dart` and the Flutter-only workflows are proposed for retirement |
+| 198 screens, Hub, locales, native patterns 136-137 / 151-175 / 183-184 | Retired | Archived with `flutter_navigation_basic` (no fleet consumers) |
+| `metadata_contracts`, `header_contracts`, `gesture_paint`, `validation_http` | Retired | Archived with `flutter_navigation_basic` (no fleet consumers) |
 | Slides / PPTX and pixel-art tools | Not yet | Asked for; after the Digest/HMAC mock |
 | Everything else | No claim of equivalence | Review, retain elsewhere, or explicitly retire with approval |
 
