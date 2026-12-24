@@ -405,6 +405,32 @@ console.log(JSON.stringify(actual));
                 with self.assertRaises(ValueError):
                     ui.page_fragment([bad])
 
+    def test_face_block_draws_the_round_face_with_what_it_wears(self):
+        plain = ui.page_fragment([{"type": "face"}])
+        self.assertEqual(plain, '<svg class="ui-face" viewBox="16 36 228 188" width="96" height="79" aria-hidden="true" focusable="false">'
+                         + ui.round_face_shapes() + "</svg>")
+        self.assertEqual(ui.round_face_shapes(wear=[]), ui.round_face_shapes())          # nothing worn: the drawing as it was
+        worn = ui.page_fragment([{"type": "face", "wear": ["glasses", "hat"], "size": 160, "label": "案内 <役>",
+                                  "colors": {"head": "#93c5fd", "glasses": "#be123c"}}])
+        self.assertTrue(worn.startswith('<svg class="ui-face" viewBox="16 -16 228 240" width="160" height="168" role="img" '
+                                        'aria-label="案内 &lt;役&gt;" focusable="false">'))
+        self.assertIn('r="88" fill="#93c5fd"', worn)
+        self.assertIn('<g class="ui-face-wear" data-wear="glasses"><circle cx="98" cy="112" r="23" fill="none" stroke="#be123c"', worn)
+        self.assertLess(worn.index('data-wear="glasses"'), worn.index('data-wear="hat"'))   # drawn in the order given, over the face
+        self.assertLess(worn.index('class="ui-face-mouth"'), worn.index('data-wear="glasses"'))
+        self.assertNotIn("<script", worn)
+        self.assertNotIn("{c}", "".join(ui.round_face_shapes(wear=[item["id"]]) for item in ui.round_face_wear()))
+        self.assertEqual([item["id"] for item in ui.round_face_wear()], ["glasses", "sunglasses", "hat", "cap", "crown", "ribbon"])
+        self.assertEqual(ui.page_fence_text(json.dumps([{"type": "face", "wear": ["sunglasses", "cap"], "label": "案内役"}],
+                                                       ensure_ascii=False)).strip(), "😃🕶️🧢 案内役")
+        self.assertEqual(ui.page_fence_text('[{"type": "face"}]').strip(), "😃")
+        for bad in ({"wear": ["monocle"]}, {"wear": ["hat", "hat"]}, {"wear": "hat"}, {"colors": {"hat": "#000000"}},
+                    {"wear": ["hat"], "colors": {"hat": "black"}}, {"colors": ["#000000"]}, {"size": 16}, {"size": 300},
+                    {"size": "96"}, {"href": "https://example.com"}):
+            with self.subTest(block=bad):
+                with self.assertRaises(ValueError):
+                    ui.page_fragment([{"type": "face", **bad}])
+
 
 class PageTextTests(unittest.TestCase):
     """🖥️ The same pswb-blocks fence as terminal text, checked by page_fragment first."""

@@ -3102,9 +3102,9 @@ def media_timeline_html(tracks: Any, *, duration_us: int, position_us: int = 0,
 
 
 PAGE_SCHEMA = "pswb-page/1"
-PAGE_BLOCKS = ("heading", "text", "output", "table", "card", "links", "image", "kv", "badges", "section", "tabs", "runbook", "journal", "stats", "progress", "details", "study", "media-timeline", "revision", "file-capacity", "params", "tool-screen", "notice", "stepper", "list")
+PAGE_BLOCKS = ("heading", "text", "output", "table", "card", "links", "image", "kv", "badges", "section", "tabs", "runbook", "journal", "stats", "progress", "details", "study", "media-timeline", "revision", "file-capacity", "params", "tool-screen", "notice", "stepper", "list", "face")
 _STATIC_PAGE_BLOCKS = frozenset({"heading", "text", "output", "table", "card", "links", "image", "kv",
-                                 "badges", "section", "tabs", "stats", "progress", "details", "media-timeline", "revision", "params", "tool-screen", "notice", "stepper", "list"})
+                                 "badges", "section", "tabs", "stats", "progress", "details", "media-timeline", "revision", "params", "tool-screen", "notice", "stepper", "list", "face"})
 # 🗂️ tabs: CSS-only radio tabs (no script), up to this many per block; page_document adds the rules below.
 _TABS_MAX = 8
 _TABS_CSS = (".ui-tabs{margin:var(--ui-space) 0}.ui-tab-input{position:absolute;inline-size:1px;block-size:1px;"
@@ -3152,6 +3152,7 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
                "media-timeline": {"tracks", "duration_us", "position_us", "label"},
                "file-capacity": {"id", "label"},
                "notice": {"text", "tone", "title"}, "stepper": {"steps", "current", "label"}, "list": {"items"},
+               "face": {"wear", "colors", "size", "label"},
                "revision": {"old", "new", "old_label", "new_label", "id"},
                "details": {"summary", "open", "blocks"},
                 "study": {"id", "title", "questions", "page_size"},
@@ -3272,6 +3273,11 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
     if kind == "notice":
         title = _spec_text(block["title"], "notice title", limit=300, required=True) if "title" in block else None
         return notice(_spec_text(block.get("text"), "notice", required=True), tone=block.get("tone", "info"), title=title)
+    if kind == "face":
+        wear, colors = block.get("wear", []), block.get("colors", {})
+        if not isinstance(wear, list) or not isinstance(colors, dict):
+            raise ValueError("face wear is a list and colors a mapping")
+        return round_face_html(wear=wear, colors=colors, size=block.get("size", 96), label=block.get("label", ""))
     if kind == "stepper":
         steps, current = block.get("steps"), block.get("current", 1)
         if not isinstance(steps, list) or not 2 <= len(steps) <= 8:
@@ -3473,6 +3479,9 @@ def page_fence_text(source: str, *, width: int = 80) -> str:
         if kind == "notice":
             mark = {"warn": "⚠️", "block": "⛔"}.get(block.get("tone"), "ℹ️")
             return [f"{mark} " + (block["title"] + "：" if "title" in block else "") + block["text"]]
+        if kind == "face":
+            emoji = {item["id"]: item["label"] for item in round_face_wear()}
+            return ["😃" + "".join(emoji[item] for item in block.get("wear", ())) + (" " + block["label"] if block.get("label") else "")]
         if kind == "stepper":
             current = block.get("current", 1)
             return [("✓" if n < current else "▶" if n == current else " ") + f" {n} {step}" for n, step in enumerate(block["steps"], 1)]
@@ -3838,7 +3847,8 @@ def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = N
     ``text`` (paragraphs; ``muted``), ``output`` (preformatted), ``table`` (headers, rows, caption), ``card`` /
     ``section`` (title, text, nested blocks), ``links``, ``image``, ``kv`` (key–value rows), ``badges``
     (``{text, status: pass|fail}``), ``revision`` (old, new, optional old_label, new_label and id),
-    ``stats`` (items [label, value, optional hint]), ``notice`` (text, optional title and tone info|warn|block: a callout),
+    ``stats`` (items [label, value, optional hint]), ``notice`` (text, optional title and tone info|warn|block: a callout), ``face`` (the round face: optional wear from
+    ``round_face_wear``, colors by part or worn item, size 32..256 and label),
     ``stepper`` (2..8 steps and the current step number from 1; earlier steps show ✓), ``list`` (1..100 rows of text with an optional
     icon, note and href; a row with href is one link),
     ``progress`` (id, label, value, maximum, shape), ``media-timeline`` (relative tracks and clips in microseconds), ``details`` (summary, open, nested blocks), ``tabs`` (2..8 ``{label, blocks}`` switched by radios without a script — e.g.
@@ -24915,12 +24925,37 @@ def round_face_parts() -> tuple[dict[str, Any], ...]:
             {"id": "mouth", "label": _CHROME_WORDS["mouth"][0], "targets": ("face-mouth",), "paint": "stroke", "default": "#1f2937"})
 
 
-def round_face_shapes(*, ids: bool = False, colors: Mapping[str, str] | None = None) -> str:
+def round_face_wear() -> tuple[dict[str, Any], ...]:
+    """👓 What the round face can wear, each with its emoji, its default color and its drawing (``{c}`` is the color). Lenses sit on
+    the eyes (98,112 and 162,112); headwear sits on the top of the head and rises above the 260×260 box (``top`` is how far)."""
+    ring = '<circle cx="98" cy="112" r="23" {lens} stroke="{c}" stroke-width="5"/><circle cx="162" cy="112" r="23" {lens} stroke="{c}" stroke-width="5"/>' \
+           '<path d="M 121 112 H 139 M 75 112 L 46 102 M 185 112 L 214 102" fill="none" stroke="{c}" stroke-width="5" stroke-linecap="round"/>'
+    return ({"id": "glasses", "label": "👓", "default": "#1f2937", "top": 36, "shapes": ring.replace("{lens}", 'fill="none"')},
+            {"id": "sunglasses", "label": "🕶️", "default": "#111827", "top": 36, "shapes": ring.replace("{lens}", 'fill="{c}"')},
+            {"id": "hat", "label": "🎩", "default": "#1f2937", "top": -16,
+             "shapes": '<rect x="82" y="-10" width="96" height="66" rx="6" fill="{c}" stroke="#6b7280" stroke-width="3"/>'
+                       '<rect x="82" y="34" width="96" height="14" fill="#b91c1c"/>'
+                       '<rect x="48" y="48" width="164" height="14" rx="7" fill="{c}" stroke="#6b7280" stroke-width="3"/>'},
+            {"id": "cap", "label": "🧢", "default": "#2563eb", "top": 8,
+             "shapes": '<path d="M 56 76 Q 130 -24 204 76 Z" fill="{c}" stroke="#1f2937" stroke-width="4" stroke-linejoin="round"/>'
+                       '<path d="M 150 62 Q 226 56 246 84 L 150 78 Z" fill="{c}" stroke="#1f2937" stroke-width="4" stroke-linejoin="round"/>'},
+            {"id": "crown", "label": "👑", "default": "#facc15", "top": 0,
+             "shapes": '<path d="M 72 64 V 14 L 101 40 L 130 6 L 159 40 L 188 14 V 64 Z" fill="{c}" stroke="#1f2937" stroke-width="4" stroke-linejoin="round"/>'},
+            {"id": "ribbon", "label": "🎀", "default": "#ec4899", "top": 24,
+             "shapes": '<path d="M 186 54 L 156 34 V 74 Z M 186 54 L 216 34 V 74 Z" fill="{c}" stroke="#1f2937" stroke-width="4" stroke-linejoin="round"/>'
+                       '<circle cx="186" cy="54" r="9" fill="{c}" stroke="#1f2937" stroke-width="4"/>'})
+
+
+def round_face_shapes(*, ids: bool = False, colors: Mapping[str, str] | None = None, wear: Sequence[str] = ()) -> str:
     """🙂 The round face, the one drawing (SVG shapes in a 260×260 box, centred at 130,130): head, cheeks, eyes with pupils, mouth.
     🫧 wraps it in a small ``<svg>``; the sensory face (``pswlib.sensory_face``) draws it large with ``ids=True``, which gives each
     shape the id its script and its 🎨 targets use. The classes (``ui-face-*``) are the same either way. ``colors`` paints parts
-    (``round_face_parts`` ids, each ``#RRGGBB``) in place of their defaults, for a face drawn where no stylesheet reaches it."""
-    color = {p["id"]: p["default"] for p in round_face_parts()}
+    (``round_face_parts`` ids, each ``#RRGGBB``) in place of their defaults, for a face drawn where no stylesheet reaches it.
+    ``wear`` puts ``round_face_wear`` items on it, drawn last in the order given; ``colors`` paints a worn item by its id too."""
+    worn = {item["id"]: item for item in round_face_wear()}
+    if isinstance(wear, str) or len(set(wear)) != len(wear) or any(item not in worn for item in wear):
+        raise ValueError(f"a round face wears each of {', '.join(worn)} at most once: {wear!r}")
+    color = {p["id"]: p["default"] for p in round_face_parts()} | {item: worn[item]["default"] for item in wear}
     for part, value in (colors or {}).items():
         if part not in color or not isinstance(value, str) or re.fullmatch(r"#[0-9A-Fa-f]{6}", value) is None:
             raise ValueError(f"a round face part is one of {', '.join(color)} with a #RRGGBB color: {part!r}")
@@ -24936,7 +24971,20 @@ def round_face_shapes(*, ids: bool = False, colors: Mapping[str, str] | None = N
     return (f'<circle{at("face-head")} class="ui-face-head" cx="130" cy="130" r="88" fill="{color["head"]}" stroke="#1f2937" stroke-width="4"/>'
             + cheeks + f'<g class="ui-face-eyes">{eyes}<g class="ui-face-pupils">{pupils}</g></g>'
             f'<path{at("face-mouth")} class="ui-face-mouth" d="M 98 164 Q 130 184 162 164" fill="none" stroke="{color["mouth"]}" '
-            'stroke-width="4" stroke-linecap="round"/>')
+            'stroke-width="4" stroke-linecap="round"/>'
+            + "".join(f'<g class="ui-face-wear" data-wear="{item}">' + worn[item]["shapes"].replace("{c}", color[item]) + "</g>" for item in wear))
+
+
+def round_face_html(*, wear: Sequence[str] = (), colors: Mapping[str, str] | None = None, size: int = 96, label: str = "") -> str:
+    """🙂 The round face as one static picture: ``size`` px wide (32..256), taller when it wears something on its head. With a
+    ``label`` it is an image with that name; without one it is decoration."""
+    if type(size) is not int or not 32 <= size <= 256:
+        raise ValueError("a round face is 32..256 px wide")
+    shapes = round_face_shapes(colors=colors, wear=wear)
+    top = min([36] + [item["top"] for item in round_face_wear() if item["id"] in wear])
+    name = _spec_text(label, "face label", limit=100) if label else ""
+    return (f'<svg class="ui-face" viewBox="16 {top} 228 {224 - top}" width="{size}" height="{round(size * (224 - top) / 228)}" '
+            + (f'role="img" aria-label="{escape(name, quote=True)}"' if name else 'aria-hidden="true"') + f' focusable="false">{shapes}</svg>')
 
 
 GAZE_AVATAR_CSS = """
