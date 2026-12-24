@@ -254,27 +254,88 @@ _MONTAGE_CSS = (
 _MONTAGE_MARKS = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯"
 
 
+_FRAME_LINES = ("solid", "dashed", "dotted", "double")
+_FRAME_SHADOWS = {"none": "", "soft": "0 2px 8px rgba(0,0,0,.16)", "lifted": "0 8px 24px rgba(0,0,0,.24)",
+                  "hard": "8px 8px 0 rgba(0,0,0,.32)"}
+_FRAME_LOOK = ("border", "line", "color", "radius", "shadow", "background", "padding")
+
+
+def _frame_look(value):
+    """The plain decoration a frame may carry without an image, as checked CSS declarations.
+
+    border (0..16 px), line, color, radius (0..64 px), shadow (a named depth), background and padding
+    (0..64 px). A colour is hex only (#RGB, #RRGGBB, or #RRGGBBAA for a see-through one), so nothing
+    but these declarations reaches the style attribute. Without a colour the border takes the text
+    colour, so it follows the page's theme.
+    """
+    def pixels(name, top):
+        size = value.get(name)
+        if size is not None and (type(size) is not int or not 0 <= size <= top):
+            raise ValueError(f"frame {name} must be 0..{top} px")
+        return size
+
+    def colour(name):
+        text = value.get(name)
+        if text is not None and (not isinstance(text, str) or not re.fullmatch(
+                r"#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})", text, re.I)):
+            raise ValueError(f"frame {name} must be #RGB, #RRGGBB or #RRGGBBAA")
+        return text
+
+    border, radius, padding = pixels("border", 16), pixels("radius", 64), pixels("padding", 64)
+    ink, paper = colour("color"), colour("background")
+    line, shadow = value.get("line", "solid"), value.get("shadow", "none")
+    if line not in _FRAME_LINES or not isinstance(shadow, str) or shadow not in _FRAME_SHADOWS:
+        raise ValueError("invalid frame line or shadow")
+    if ("line" in value or ink) and not border:
+        raise ValueError("frame line and color describe a border")
+    look = []
+    if border:
+        look.append(f"border:{border}px {line} {ink or 'currentColor'}")
+    if radius:
+        look.append(f"border-radius:{radius}px")
+    if _FRAME_SHADOWS[shadow]:
+        look.append(f"box-shadow:{_FRAME_SHADOWS[shadow]}")
+    if paper:
+        look.append(f"background:{paper}")
+    seen = bool(border or paper or _FRAME_SHADOWS[shadow])
+    if padding is not None or seen:
+        look.append(f"padding:{16 if padding is None else padding}px")
+    return look, seen
+
+
 def _frame(value, draw, names, prose, *, terminal=False):
-    """Decorate one Markdown fragment or provider block. Only the browser slices the image."""
+    """Decorate one Markdown fragment or provider block: an image border the browser slices, a plain
+    border, a shadow, a background, or several of them. The terminal keeps the block's own text."""
     if type(value) is not dict:
         raise ValueError("frame requires an object")
-    image = value.get("image")
-    # A CSS url() has a different grammar from an HTML src. Accept only local
-    # asset paths and portable raster data, never arbitrary CSS or remote URLs.
-    if not isinstance(image, str) or not re.fullmatch(
-            r"/?(?:[\w.-]+/)*[\w.-]+\.(?:png|gif|webp|jpe?g|svg)|"
-            r"data:image/(?:png|gif|webp|jpeg);base64,[A-Za-z0-9+/]+=*", image, re.ASCII | re.I):
-        raise ValueError("invalid frame image")
-    cuts = value.get("slice")
-    if type(cuts) is int:
-        cuts = [cuts]
-    if type(cuts) is not list or not 1 <= len(cuts) <= 4 or any(
-            type(n) is not int or not 1 <= n <= 64 for n in cuts):
-        raise ValueError("frame slice requires 1..4 pixel widths in 1..64")
-    repeat, fill = value.get("repeat", "round"), value.get("fill", False)
-    if repeat not in ("round", "repeat", "stretch", "space") or type(fill) is not bool:
-        raise ValueError("invalid frame repeat or fill")
-    children = value.keys() - {"image", "slice", "repeat", "fill"}
+    look, seen = _frame_look(value)
+    image, slices = value.get("image"), ""
+    if image is None and "slice" not in value:
+        if not seen or "repeat" in value or "fill" in value:
+            raise ValueError("frame requires an image, or a border, shadow or background to show")
+    else:
+        # A CSS url() has a different grammar from an HTML src. Accept only local
+        # asset paths and portable raster data, never arbitrary CSS or remote URLs.
+        if not isinstance(image, str) or not re.fullmatch(
+                r"/?(?:[\w.-]+/)*[\w.-]+\.(?:png|gif|webp|jpe?g|svg)|"
+                r"data:image/(?:png|gif|webp|jpeg);base64,[A-Za-z0-9+/]+=*", image, re.ASCII | re.I):
+            raise ValueError("invalid frame image")
+        if "border" in value or "line" in value or "color" in value:
+            raise ValueError("a frame's border is its image or a plain line, not both")
+        cuts = value.get("slice")
+        if type(cuts) is int:
+            cuts = [cuts]
+        if type(cuts) is not list or not 1 <= len(cuts) <= 4 or any(
+                type(n) is not int or not 1 <= n <= 64 for n in cuts):
+            raise ValueError("frame slice requires 1..4 pixel widths in 1..64")
+        repeat, fill = value.get("repeat", "round"), value.get("fill", False)
+        if repeat not in ("round", "repeat", "stretch", "space") or type(fill) is not bool:
+            raise ValueError("invalid frame repeat or fill")
+        widths = " ".join(f"{n}px" for n in cuts)
+        slices = (f"border:solid transparent;border-width:{widths};"
+                  f"border-image:url({image}) {' '.join(map(str, cuts))}{' fill' if fill else ''} {repeat}")
+        look = [part for part in look if not part.startswith("padding:") or "padding" in value]
+    children = value.keys() - {"image", "slice", "repeat", "fill", *_FRAME_LOOK}
     if len(children) != 1:
         raise ValueError("frame requires one block")
     name = children.pop()
@@ -289,12 +350,10 @@ def _frame(value, draw, names, prose, *, terminal=False):
         raise ValueError("invalid frame block")
     if terminal:
         return content
-    widths = " ".join(f"{n}px" for n in cuts)
-    slices = " ".join(map(str, cuts)) + (" fill" if fill else "")
     return tag("div", trusted_html(content), attrs={
         "class": "ui-frame",
-        "style": f"box-sizing:border-box;max-width:100%;overflow-wrap:anywhere;overflow-x:auto;"
-                 f"border:solid transparent;border-width:{widths};border-image:url({image}) {slices} {repeat}",
+        "style": "box-sizing:border-box;max-width:100%;overflow-wrap:anywhere;overflow-x:auto;"
+                 + ";".join(filter(None, [slices, *look])),
     })
 
 
