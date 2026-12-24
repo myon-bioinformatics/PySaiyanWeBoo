@@ -412,19 +412,34 @@ console.log(JSON.stringify(actual));
         self.assertEqual(ui.round_face_shapes(wear=[]), ui.round_face_shapes())          # nothing worn: the drawing as it was
         worn = ui.page_fragment([{"type": "face", "wear": ["glasses", "hat"], "size": 160, "label": "案内 <役>",
                                   "colors": {"head": "#93c5fd", "glasses": "#be123c"}}])
-        self.assertTrue(worn.startswith('<svg class="ui-face" viewBox="16 -16 228 240" width="160" height="168" role="img" '
+        self.assertTrue(worn.startswith('<svg class="ui-face" viewBox="16 8 228 216" width="160" height="152" role="img" '
                                         'aria-label="案内 &lt;役&gt;" focusable="false">'))
         self.assertIn('r="88" fill="#93c5fd"', worn)
         self.assertIn('<g class="ui-face-wear" data-wear="glasses"><circle cx="98" cy="112" r="23" fill="none" stroke="#be123c"', worn)
         self.assertLess(worn.index('data-wear="glasses"'), worn.index('data-wear="hat"'))   # drawn in the order given, over the face
         self.assertLess(worn.index('class="ui-face-mouth"'), worn.index('data-wear="glasses"'))
         self.assertNotIn("<script", worn)
+        hat = [item for item in ui.round_face_wear() if item["id"] == "hat"][0]
+        body = hat["shapes"].replace("{c}", hat["default"])
+        for name, opening in (("hat", f'<g class="ui-face-wear" data-wear="hat" transform="{hat["right"]}">'),         # small, upper right
+                              ("hat-right", f'<g class="ui-face-wear" data-wear="hat" transform="{hat["right"]}">'),
+                              ("hat-left", f'<g class="ui-face-wear" data-wear="hat" transform="translate(260 0) scale(-1 1) {hat["right"]}">'),
+                              ("hat-eyes", f'<g class="ui-face-wear" data-wear="hat" transform="{hat["eyes"]}">'),   # pulled over the eyes
+                              ("hat-full", '<g class="ui-face-wear" data-wear="hat">')):
+            with self.subTest(wear=name):
+                self.assertTrue(ui.round_face_shapes(wear=[name]).endswith(opening + body + "</g>"))
+        self.assertIn('data-wear="ribbon">', ui.round_face_shapes(wear=["ribbon"]))        # already small on the right: no transform
+        self.assertIn('viewBox="16 -16 228 240"', ui.round_face_html(wear=["hat-full"]))   # full size rises above the head
+        self.assertIn('viewBox="16 36 228 188"', ui.round_face_html(wear=["hat-eyes", "glasses"]))
+        self.assertEqual(ui.round_face_shapes(wear=["hat-left"], colors={"hat": "#065f46"}).count("#065f46"), 2)
         self.assertNotIn("{c}", "".join(ui.round_face_shapes(wear=[item["id"]]) for item in ui.round_face_wear()))
         self.assertEqual([item["id"] for item in ui.round_face_wear()], ["glasses", "sunglasses", "hat", "cap", "crown", "ribbon"])
         self.assertEqual(ui.page_fence_text(json.dumps([{"type": "face", "wear": ["sunglasses", "cap"], "label": "案内役"}],
                                                        ensure_ascii=False)).strip(), "😃🕶️🧢 案内役")
+        self.assertEqual(ui.page_fence_text('[{"type": "face", "wear": ["hat-eyes"]}]').strip(), "😃🎩")
         self.assertEqual(ui.page_fence_text('[{"type": "face"}]').strip(), "😃")
-        for bad in ({"wear": ["monocle"]}, {"wear": ["hat", "hat"]}, {"wear": "hat"}, {"colors": {"hat": "#000000"}},
+        for bad in ({"wear": ["monocle"]}, {"wear": ["hat", "hat"]}, {"wear": ["hat", "hat-left"]}, {"wear": ["glasses-left"]},
+                    {"wear": ["hat-top"]}, {"wear": ["hat-"]}, {"wear": [3]}, {"wear": "hat"}, {"colors": {"hat": "#000000"}},
                     {"wear": ["hat"], "colors": {"hat": "black"}}, {"colors": ["#000000"]}, {"size": 16}, {"size": 300},
                     {"size": "96"}, {"href": "https://example.com"}):
             with self.subTest(block=bad):

@@ -3341,7 +3341,7 @@ def page_fence_text(source: str, *, width: int = 80) -> str:
             return [f"{mark} " + (block["title"] + "：" if "title" in block else "") + block["text"]]
         if kind == "face":
             emoji = {item["id"]: item["label"] for item in round_face_wear()}
-            return ["😃" + "".join(emoji[item] for item in block.get("wear", ())) + (" " + block["label"] if block.get("label") else "")]
+            return ["😃" + "".join(emoji[item] for item, _ in _round_face_worn(block.get("wear", ()))) + (" " + block["label"] if block.get("label") else "")]
         if kind == "stepper":
             current = block.get("current", 1)
             return [("✓" if n < current else "▶" if n == current else " ") + f" {n} {step}" for n, step in enumerate(block["steps"], 1)]
@@ -24503,21 +24503,26 @@ def round_face_parts() -> tuple[dict[str, Any], ...]:
 
 def round_face_wear() -> tuple[dict[str, Any], ...]:
     """👓 What the round face can wear, each with its emoji, its default color and its drawing (``{c}`` is the color). Lenses sit on
-    the eyes (98,112 and 162,112); headwear sits on the top of the head and rises above the 260×260 box (``top`` is how far)."""
+    the eyes (98,112 and 162,112). Headwear (an item with ``right``) is drawn full size on the top of the head, where it rises above
+    the 260×260 box (``top`` is how far), and is then placed (``round_face_shapes``): by default small on the upper right
+    (``right``, a transform), mirrored for the upper left, or pulled down over the eyes (``eyes``)."""
     ring = '<circle cx="98" cy="112" r="23" {lens} stroke="{c}" stroke-width="5"/><circle cx="162" cy="112" r="23" {lens} stroke="{c}" stroke-width="5"/>' \
            '<path d="M 121 112 H 139 M 75 112 L 46 102 M 185 112 L 214 102" fill="none" stroke="{c}" stroke-width="5" stroke-linecap="round"/>'
     return ({"id": "glasses", "label": "👓", "default": "#1f2937", "top": 36, "shapes": ring.replace("{lens}", 'fill="none"')},
             {"id": "sunglasses", "label": "🕶️", "default": "#111827", "top": 36, "shapes": ring.replace("{lens}", 'fill="{c}"')},
             {"id": "hat", "label": "🎩", "default": "#1f2937", "top": -16,
+             "right": "translate(182 60) rotate(24) scale(.5) translate(-130 -58)", "eyes": "translate(0 68)",
              "shapes": '<rect x="82" y="-10" width="96" height="66" rx="6" fill="{c}" stroke="#6b7280" stroke-width="3"/>'
                        '<rect x="82" y="34" width="96" height="14" fill="#b91c1c"/>'
                        '<rect x="48" y="48" width="164" height="14" rx="7" fill="{c}" stroke="#6b7280" stroke-width="3"/>'},
             {"id": "cap", "label": "🧢", "default": "#2563eb", "top": 8,
+             "right": "translate(180 62) rotate(24) scale(.5) translate(-130 -76)", "eyes": "translate(-14 52)",
              "shapes": '<path d="M 56 76 Q 130 -24 204 76 Z" fill="{c}" stroke="#1f2937" stroke-width="4" stroke-linejoin="round"/>'
                        '<path d="M 150 62 Q 226 56 246 84 L 150 78 Z" fill="{c}" stroke="#1f2937" stroke-width="4" stroke-linejoin="round"/>'},
             {"id": "crown", "label": "👑", "default": "#facc15", "top": 0,
+             "right": "translate(182 60) rotate(24) scale(.5) translate(-130 -64)", "eyes": "translate(0 62)",
              "shapes": '<path d="M 72 64 V 14 L 101 40 L 130 6 L 159 40 L 188 14 V 64 Z" fill="{c}" stroke="#1f2937" stroke-width="4" stroke-linejoin="round"/>'},
-            {"id": "ribbon", "label": "🎀", "default": "#ec4899", "top": 24,
+            {"id": "ribbon", "label": "🎀", "default": "#ec4899", "top": 24, "right": "", "eyes": "translate(-56 58)",
              "shapes": '<path d="M 186 54 L 156 34 V 74 Z M 186 54 L 216 34 V 74 Z" fill="{c}" stroke="#1f2937" stroke-width="4" stroke-linejoin="round"/>'
                        '<circle cx="186" cy="54" r="9" fill="{c}" stroke="#1f2937" stroke-width="4"/>'})
 
@@ -24527,11 +24532,12 @@ def round_face_shapes(*, ids: bool = False, colors: Mapping[str, str] | None = N
     🫧 wraps it in a small ``<svg>``; the sensory face (``pswlib.sensory_face``) draws it large with ``ids=True``, which gives each
     shape the id its script and its 🎨 targets use. The classes (``ui-face-*``) are the same either way. ``colors`` paints parts
     (``round_face_parts`` ids, each ``#RRGGBB``) in place of their defaults, for a face drawn where no stylesheet reaches it.
-    ``wear`` puts ``round_face_wear`` items on it, drawn last in the order given; ``colors`` paints a worn item by its id too."""
+    ``wear`` puts ``round_face_wear`` items on it, drawn last in the order given; ``colors`` paints a worn item by its id too.
+    Headwear sits small on the upper right; ``hat-left`` puts it on the upper left, ``hat-eyes`` pulls it down over the eyes and
+    ``hat-full`` wears it full size on the top of the head (the same for ``cap``, ``crown`` and ``ribbon``)."""
     worn = {item["id"]: item for item in round_face_wear()}
-    if isinstance(wear, str) or len(set(wear)) != len(wear) or any(item not in worn for item in wear):
-        raise ValueError(f"a round face wears each of {', '.join(worn)} at most once: {wear!r}")
-    color = {p["id"]: p["default"] for p in round_face_parts()} | {item: worn[item]["default"] for item in wear}
+    placed = _round_face_worn(wear)
+    color = {p["id"]: p["default"] for p in round_face_parts()} | {item: worn[item]["default"] for item, _ in placed}
     for part, value in (colors or {}).items():
         if part not in color or not isinstance(value, str) or re.fullmatch(r"#[0-9A-Fa-f]{6}", value) is None:
             raise ValueError(f"a round face part is one of {', '.join(color)} with a #RRGGBB color: {part!r}")
@@ -24548,7 +24554,27 @@ def round_face_shapes(*, ids: bool = False, colors: Mapping[str, str] | None = N
             + cheeks + f'<g class="ui-face-eyes">{eyes}<g class="ui-face-pupils">{pupils}</g></g>'
             f'<path{at("face-mouth")} class="ui-face-mouth" d="M 98 164 Q 130 184 162 164" fill="none" stroke="{color["mouth"]}" '
             'stroke-width="4" stroke-linecap="round"/>'
-            + "".join(f'<g class="ui-face-wear" data-wear="{item}">' + worn[item]["shapes"].replace("{c}", color[item]) + "</g>" for item in wear))
+            + "".join(f'<g class="ui-face-wear" data-wear="{item}"'
+                      + {"right": f' transform="{worn[item].get("right", "")}"', "eyes": f' transform="{worn[item].get("eyes", "")}"',
+                         "left": f' transform="translate(260 0) scale(-1 1) {worn[item].get("right", "")}"'.replace(' "', '"')}.get(place, "")
+                      .replace(' transform=""', "")
+                      + ">" + worn[item]["shapes"].replace("{c}", color[item]) + "</g>" for item, place in placed))
+
+
+def _round_face_worn(wear: Sequence[str]) -> list[tuple[str, str]]:
+    """What a ``wear`` list names, as (item id, place): the place is ``""`` for a lens, else ``right`` (the default), ``left``,
+    ``eyes`` or ``full``. An unknown name, a place on a lens and an item named twice are refused."""
+    worn = {item["id"]: item for item in round_face_wear()}
+    placed = []
+    for name in ([] if isinstance(wear, str) else wear):
+        item, dash, place = name.partition("-") if isinstance(name, str) else ("", "", "")
+        if item not in worn or bool(dash) != bool(place) or (place not in ("", "left", "right", "eyes", "full") if "right" in worn[item] else place):
+            break
+        placed.append((item, (place or "right") if "right" in worn[item] else ""))
+    if isinstance(wear, str) or len(placed) != len(wear) or len({item for item, _ in placed}) != len(placed):
+        raise ValueError(f"a round face wears each of {', '.join(worn)} at most once (headwear may end in -left, -right, -eyes or "
+                         f"-full): {wear!r}")
+    return placed
 
 
 def round_face_html(*, wear: Sequence[str] = (), colors: Mapping[str, str] | None = None, size: int = 96, label: str = "") -> str:
@@ -24557,7 +24583,8 @@ def round_face_html(*, wear: Sequence[str] = (), colors: Mapping[str, str] | Non
     if type(size) is not int or not 32 <= size <= 256:
         raise ValueError("a round face is 32..256 px wide")
     shapes = round_face_shapes(colors=colors, wear=wear)
-    top = min([36] + [item["top"] for item in round_face_wear() if item["id"] in wear])
+    tops = {item["id"]: item["top"] for item in round_face_wear()}
+    top = min([36] + [tops[item] if place == "full" else 8 for item, place in _round_face_worn(wear) if place in ("full", "left", "right")])
     name = _spec_text(label, "face label", limit=100) if label else ""
     return (f'<svg class="ui-face" viewBox="16 {top} 228 {224 - top}" width="{size}" height="{round(size * (224 - top) / 228)}" '
             + (f'role="img" aria-label="{escape(name, quote=True)}"' if name else 'aria-hidden="true"') + f' focusable="false">{shapes}</svg>')

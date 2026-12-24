@@ -643,7 +643,8 @@ In a terminal they are `ℹ️ title：text`, `✓ 1 入力` / `▶ 2 確認` an
 
 The round face is a static block too: `face` (`{wear?, colors?, size?, label?}`) draws `round_face_shapes()` as one `<svg>`.
 `wear` lists what it has on, from `round_face_wear()`: `glasses` 👓, `sunglasses` 🕶️, `hat` 🎩, `cap` 🧢, `crown` 👑, `ribbon` 🎀
-(drawn over the face in the order given). `colors` paints a part (`head`, `cheeks`, `eyes`, `mouth`) or a worn item by its id
+(drawn over the face in the order given). Headwear (`hat`, `cap`, `crown`, `ribbon`) sits small on the upper right;
+`hat-left` puts it on the upper left, `hat-eyes` pulls it down over the eyes and `hat-full` wears it full size on the top of the head. `colors` paints a part (`head`, `cheeks`, `eyes`, `mouth`) or a worn item by its id
 with a `#RRGGBB`. In a terminal it is `😃👓🎩 label`. A head an ascii_artist `ui-mock` image marks (`faces`) is the same face,
 with the image's `face_wear` and `face_colors`.
 
