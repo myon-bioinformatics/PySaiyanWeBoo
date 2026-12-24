@@ -3012,7 +3012,7 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
                "media-timeline": {"tracks", "duration_us", "position_us", "label"},
                "file-capacity": {"id", "label"},
                "notice": {"text", "tone", "title"}, "stepper": {"steps", "current", "label"}, "list": {"items"},
-               "face": {"wear", "colors", "size", "label", "expression", "eyes", "mouth", "emoji", "style", "shape"},
+               "face": {"wear", "colors", "size", "label", "expression", "eyes", "mouth", "emoji", "style", "shape", "badge"},
                "revision": {"old", "new", "old_label", "new_label", "id"},
                "details": {"summary", "open", "blocks"},
                 "study": {"id", "title", "questions", "page_size"},
@@ -3139,7 +3139,7 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
             raise ValueError("face wear is a list and colors a mapping")
         return round_face_html(wear=wear, colors=colors, size=block.get("size", 96), label=block.get("label", ""),
                                expression=block.get("expression"), eyes=block.get("eyes"), mouth=block.get("mouth"),
-                               emoji=block.get("emoji", ""), style=block.get("style", "flat"), shape=block.get("shape", "round"))
+                               emoji=block.get("emoji", ""), style=block.get("style", "flat"), shape=block.get("shape", "round"), badge=block.get("badge", ""))
     if kind == "stepper":
         steps, current = block.get("steps"), block.get("current", 1)
         if not isinstance(steps, list) or not 2 <= len(steps) <= 8:
@@ -3343,7 +3343,7 @@ def page_fence_text(source: str, *, width: int = 80) -> str:
             return [f"{mark} " + (block["title"] + "：" if "title" in block else "") + block["text"]]
         if kind == "face":
             emoji = {item["id"]: item["label"] for item in round_face_wear()}
-            named = " " + block["label"] if block.get("label") else ""
+            named = block.get("badge", "") + (" " + block["label"] if block.get("label") else "")
             if block.get("style") == "kaomoji":           # the same text as the page shows
                 drawn = round_face_emoji().get(block.get("emoji"), (block.get("expression"), ()))
                 return [round_face_kaomoji(expression=drawn[0], eyes=block.get("eyes"), mouth=block.get("mouth"),
@@ -18430,44 +18430,61 @@ def _round_face_worn(wear: Sequence[str]) -> list[tuple[str, str]]:
 
 def round_face_html(*, wear: Sequence[str] = (), colors: Mapping[str, str] | None = None, size: int = 96, label: str = "",
                     expression: str | None = None, eyes: str | None = None, mouth: str | None = None, emoji: str = "",
-                    style: str = "flat", shape: str = "round") -> str:
+                    style: str = "flat", shape: str = "round", badge: str = "") -> str:
     """🙂 The round face as one static picture: ``size`` px wide (32..256), taller when it wears something on its head. With a
     ``label`` it is an image with that name; without one it is decoration. ``emoji`` asks for the face of one emoji: an emoji the
     round face can draw (``round_face_emoji``) is drawn, wearing what its entry lists and then ``wear``; any other is shown as
     text in the face's place (every face the platform's font has, but not drawn here: no wear, colors or look goes with it).
     ``style`` is ``flat`` (the drawing), ``solid`` (the same face as a shaded ball with a shine and a ground shadow) or
-    ``kaomoji`` (``round_face_kaomoji`` as text: no colors). ``shape`` gives a drawn face another outline (``round_face_heads``)."""
+    ``kaomoji`` (``round_face_kaomoji`` as text; its ``colors`` are ``head`` for a tinted ground behind it and ``eyes`` and ``mouth``
+    for those glyphs). ``shape`` gives a drawn face another outline (``round_face_heads``). ``badge`` is one small emoji at the
+    lower right of any of them (💤, 💬, 🔔): a sign beside the face, not part of it."""
     if type(size) is not int or not 32 <= size <= 256:
         raise ValueError("a round face is 32..256 px wide")
     if style not in ("flat", "solid", "kaomoji"):
         raise ValueError(f"a round face style is flat, solid or kaomoji: {style!r}")
     name = _spec_text(label, "face label", limit=100) if label else ""
     named = f'role="img" aria-label="{escape(name, quote=True)}"' if name else 'aria-hidden="true"'
+    one_emoji = lambda text: isinstance(text, str) and len(text) <= 16 \
+        and sum(unicodedata.category(mark) == "So" and text[max(at - 1, 0)] != "\u200d" for at, mark in enumerate(text)) == 1 \
+        and all(unicodedata.category(mark) in ("So", "Sk", "Mn", "Me", "Cf") for mark in text)  # noqa: E731
+    if badge and not one_emoji(badge):
+        raise ValueError("a face badge is one emoji")
     if emoji:
         if expression:
             raise ValueError("a face takes one of emoji and expression")
         drawn = round_face_emoji().get(emoji) if isinstance(emoji, str) else None
         if drawn:
             expression, wear = drawn[0], [*drawn[1], *wear]
-        elif wear or colors or eyes or mouth or not isinstance(emoji, str) or len(emoji) > 16 \
-                or sum(unicodedata.category(mark) == "So" and emoji[max(at - 1, 0)] != "\u200d" for at, mark in enumerate(emoji)) != 1 \
-                or any(unicodedata.category(mark) not in ("So", "Sk", "Mn", "Me", "Cf") for mark in emoji):
+        elif wear or colors or eyes or mouth or not one_emoji(emoji):
             raise ValueError("a face emoji is one emoji; one the round face cannot draw takes no wear, colors or look")
         else:
-            return f'<span class="ui-face" {named} style="display:inline-block;font-size:{size * 7 // 8}px;line-height:1">{escape(emoji)}</span>'
+            return (f'<span class="ui-face" {named} style="display:inline-block;font-size:{size * 7 // 8}px;line-height:1">{escape(emoji)}'
+                    + (f'<span class="ui-face-badge" style="font-size:.375em;margin-left:-.5em;vertical-align:bottom">{escape(badge)}</span>'
+                       if badge else "") + "</span>")
     if style == "kaomoji":
-        if colors or shape != "round":
-            raise ValueError("a kaomoji face takes no colors and no shape")
-        text = round_face_kaomoji(expression=expression, eyes=eyes, mouth=mouth, wear=wear)
-        return (f'<span class="ui-face" {named} style="display:inline-block;font-size:{size // 4}px;line-height:1;white-space:nowrap">'
-                f'{escape(text)}</span>')
+        if shape != "round":
+            raise ValueError("a kaomoji face takes no shape")
+        paint = dict(colors or {})
+        if any(part not in ("head", "eyes", "mouth") or not isinstance(value, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", value)
+               for part, value in paint.items()):
+            raise ValueError("a kaomoji face colors head (its ground), eyes and mouth, each #RRGGBB")
+        text = round_face_kaomoji(expression=expression, eyes=eyes, mouth=mouth, wear=wear)   # "(" eye mouth eye … ")" …
+        glyph = lambda at, part: (f'<span style="color:{paint[part]}">{escape(text[at])}</span>' if part in paint
+                                  else escape(text[at]))  # noqa: E731
+        ground = f";background:{paint['head']};padding:.25em .5em;border-radius:1em" if "head" in paint else ""
+        return (f'<span class="ui-face" {named} style="display:inline-block;font-size:{size // 4}px;line-height:1;white-space:nowrap{ground}">'
+                + "(" + glyph(1, "eyes") + glyph(2, "mouth") + glyph(3, "eyes") + escape(text[4:])
+                + (f'<sup class="ui-face-badge" style="font-size:.75em">{escape(badge)}</sup>' if badge else "") + "</span>")
     shapes = round_face_shapes(colors=colors, wear=wear, expression=expression, eyes=eyes, mouth=mouth, style=style, shape=shape)
     worn, placed = {item["id"]: item for item in round_face_wear()}, _round_face_worn(wear)
     top = min([round_face_heads()[shape]["top"]] + [worn[item]["top"] if place in ("full", "") else 8 for item, place in placed
                                                      if place in ("full", "left", "right", "")])
     bottom = max([240 if style == "solid" else 224] + [worn[item].get("bottom", 0) for item, _ in placed])   # the ball's shadow, a bow tie
     return (f'<svg class="ui-face" viewBox="16 {top} 228 {bottom - top}" width="{size}" height="{round(size * (bottom - top) / 228)}" '
-            f'{named} focusable="false">{shapes}</svg>')
+            f'{named} focusable="false">{shapes}'
+            + (f'<text class="ui-face-badge" x="204" y="{bottom - 12}" font-size="72" text-anchor="middle">{escape(badge)}</text>'
+               if badge else "") + "</svg>")
 
 
 GAZE_AVATAR_CSS = """
