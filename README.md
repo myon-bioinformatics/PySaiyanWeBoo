@@ -563,7 +563,7 @@ The round face is a static block too: `face` (`{wear?, colors?, size?, label?}`)
 `hat-left` puts it on the upper left, `hat-eyes` pulls it down over the eyes and `hat-full` wears it full size on the top of the head. `colors` paints a part (`head`, `cheeks`, `eyes`, `mouth`) or a worn item by its id
 with a `#RRGGBB`. `expression` gives it a named look from `round_face_expressions()` (`happy` 😄, `calm` 😌, `wink` 😉, `love` 😍, `star` 🤩, `sleepy` 😴,
 `surprised` 😲, `neutral` 😐, `sad` 🙁, `worried` 😟, `dizzy` 😵, `eyeroll` 🙄, `smirk` 😏, `tongue` 😜, `grimace` 😬, `silent` 😶, `zipped` 🤐),
-and `eyes` / `mouth` name either part on its own from `round_face_looks()`; looks, wear and colors combine. Three more things to wear
+and `eyes` / `mouth` name either part on its own from `round_face_looks()` (`eyes` also `oval`, a tall eye in the eye color); `cheeks` is `round` or `none`. Looks, wear and colors combine. Three more things to wear
 go with them: `tear` 💧, `sweat` 💦, `mask` 😷. `emoji` shows one emoji as text in the face's place instead (any face the platform's
 font has; no wear, colors or look). In a terminal it is `😃👓🎩 label`, with the expression's emoji for the head. `shape` gives a drawn face another outline around the same features (`round_face_heads()`: `round`, `blob`, `cloud`, `flower`, `square`,
 `triangle`, `diamond`, `heart`, `drop`), and `monocle`, `bowtie`, `headphones` and `beret` (a headwear: `-left`, `-eyes`, `-full`) join the wear. `badge` puts one small emoji at the lower right of any face (💤, 💬, 🔔), and a `kaomoji` face takes `colors` for `head` (a tinted ground
