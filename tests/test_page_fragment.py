@@ -562,6 +562,24 @@ console.log(JSON.stringify(actual));
         with self.assertRaises(ValueError):
             ui.round_face_shapes(ids=True, shape="blob")
 
+    def test_face_block_badge_and_kaomoji_colors_are_optional_extras(self):
+        plain = ui.page_fragment([{"type": "face"}])
+        self.assertEqual(ui.page_fragment([{"type": "face", "badge": ""}]), plain)                       # nothing asked, nothing added
+        badged = ui.page_fragment([{"type": "face", "badge": "💤"}])
+        mark = '<text class="ui-face-badge" x="204" y="212" font-size="72" text-anchor="middle">💤</text>'
+        self.assertEqual(badged, plain[:-len("</svg>")] + mark + "</svg>")                              # the face itself is untouched
+        self.assertIn('y="228"', ui.page_fragment([{"type": "face", "badge": "🔔", "style": "solid"}]))  # on the ground the shadow lies on
+        self.assertIn('<span class="ui-face-badge"', ui.page_fragment([{"type": "face", "emoji": "🤖", "badge": "⭐"}]))
+        text = ui.page_fragment([{"type": "face", "style": "kaomoji", "expression": "sleepy", "badge": "💤"}])
+        self.assertTrue(text.endswith('<sup class="ui-face-badge" style="font-size:.75em">💤</sup></span>'))
+        uncolored = ui.page_fragment([{"type": "face", "style": "kaomoji", "expression": "cry"}])
+        self.assertIn(">(TДT)</span>", uncolored)
+        colored = ui.page_fragment([{"type": "face", "style": "kaomoji", "expression": "cry",
+                                     "colors": {"head": "#E0E7FF", "eyes": "#2563EB", "mouth": "#1E3A8A"}}])
+        self.assertIn(";background:#E0E7FF;padding:.25em .5em;border-radius:1em", colored)
+        self.assertIn('(<span style="color:#2563EB">T</span><span style="color:#1E3A8A">Д</span><span style="color:#2563EB">T</span>)', colored)
+        self.assertEqual(re.sub(r"<[^>]+>", "", colored), re.sub(r"<[^>]+>", "", uncolored))            # the same text either way
+
     def test_face_block_styles_a_solid_ball_and_a_kaomoji(self):
         self.assertEqual(ui.round_face_shapes(style="flat"), ui.round_face_shapes())             # the drawing as it was
         solid = ui.page_fragment([{"type": "face", "style": "solid", "expression": "happy", "wear": ["hat"], "colors": {"head": "#93C5FD"}}])
@@ -597,7 +615,7 @@ console.log(JSON.stringify(actual));
         self.assertEqual(ui.page_fence_text('[{"type": "face", "style": "solid", "expression": "happy"}]').strip(), "😄")
         with self.assertRaises(ValueError):
             ui.round_face_shapes(ids=True, style="solid")
-        for bad in ({"style": "3d"}, {"style": 1}, {"style": "kaomoji", "colors": {"head": "#000000"}}, {"style": "kaomoji", "wear": ["scarf"]},
+        for bad in ({"style": "3d"}, {"style": 1}, {"style": "kaomoji", "colors": {"cheeks": "#000000"}}, {"style": "kaomoji", "colors": {"head": "red"}}, {"badge": "zz"}, {"badge": "💤💤"}, {"badge": 1}, {"style": "kaomoji", "wear": ["scarf"]},
                     {"style": "kaomoji", "emoji": "🥳", "wear": ["hat"]}):
             with self.subTest(block=bad):
                 with self.assertRaises(ValueError):
