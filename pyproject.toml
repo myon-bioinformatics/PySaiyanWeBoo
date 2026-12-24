@@ -32,3 +32,6 @@ packages = ["pswlib", "toon_format"]
 
 [tool.setuptools.package-dir]
 toon_format = "vendor/toon_format"
+
+[tool.setuptools.package-data]
+toon_format = ["LICENSE"]
