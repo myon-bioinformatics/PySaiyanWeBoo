@@ -638,7 +638,7 @@ canonical provider modules explicitly and supplies callbacks; it has no
 Markdown parser, automatic discovery or new Pages route. The PSWB main module
 remains independently usable without any external renderer.
 
-📘 `--page docs/guide.page.json --site _site [--repository OWNER/REPO]` (`guide_site`) builds a repository's whole guide as the Pages workflow does — `index.html` and `guide.page.json`, the 🧩 機能全一覧 from the repository's own module unless `--features` / `--features-config` name others (`feature_modules`; `--features -` for none), 🤖 the `run: true` steps run, 📲 the home-screen icons when the icon is there — so a laptop builds what CI publishes. `guide_inputs(root)` reads the words the repository gives the Pages workflow (`guide_page`, `guide_assets`, `guide_brand`, `guide_features`, `guide_features_config`, `guide_dir`, `guide_hosted_modules`), so `guide_site(site=…, **guide_inputs())` copies the same assets and ♻️ brand icons (CaChereCyCle's `sync`) in and builds the same guide; BrowserTestKit's `evidence_gif.py --guide` records it.
+📘 `--page docs/guide.page.toon --site _site [--repository OWNER/REPO]` (`guide_site`) builds a repository's whole guide as the Pages workflow does — `index.html` and `guide.page.json`, the 🧩 機能全一覧 from the repository's own module unless `--features` / `--features-config` name others (`feature_modules`; `--features -` for none), 🤖 the `run: true` steps run, 📲 the home-screen icons when the icon is there — so a laptop builds what CI publishes. `guide_inputs(root)` reads the words the repository gives the Pages workflow (`guide_page`, `guide_assets`, `guide_brand`, `guide_features`, `guide_features_config`, `guide_dir`, `guide_hosted_modules`), so `guide_site(site=…, **guide_inputs())` copies the same assets and ♻️ brand icons (CaChereCyCle's `sync`) in and builds the same guide; BrowserTestKit's `evidence_gif.py --guide` records it.
 🧪 `--overlay report|strict --output-dir DIR` (`guide_site(…, overlay=DIR)`) lays the guide's 型 (`guide_model`: the icon, title, description and badges, the tabs 🧩 · 🔬 · 🎞 then the rest, 🧩 opening with 📥 取得 · ▶️ 実行 then the repository's own sections, the links — placed the same for every repository; `guide_site` sorts the tabs and 🧩's sections that way) over the built guide in Chromium at 360 and 1280 px (`page_overlay`) and writes `overlay-<width>.png` (🟩 lies on it · 🟥 off) and `overlay.md`: 🌐 the language, 🧱 the order, 🏷 the words as shown, 📐 each box beyond 8 px, and 💥 two parts of the 実物 that lie on each other (the children of one parent in the flow; a bar fixed or sticky over the page is the hit test's). `overlay_frame(page)` reads a page already open in Playwright (one whose Python a stand-in answers, a case chosen first) and BrowserTestKit’s `btklib.element_overlay.overlay_collisions(frame["groups"])` says ①. `strict` exits 1 where they part (the Pages workflow on a pull request), `report` only says so (on `main`). `name_overlay(name, page)` checks that a page's `<title>` holds its one name and its heading is it (every component page's `COMPONENTS` title, a 🧰 card).
 
 The overlay serves the published files over HTTP with BrowserTestKit's `btklib.evidence_gif.serve`. Both pages use the same URL in separate browser contexts; only the model's main document is replaced by a route, leaving relative images, CSS, JavaScript modules and their imports at their published paths. Pass the actual page as a `Path` and keep its containing site as `site_root`:
@@ -663,7 +663,7 @@ Overlay checks need the optional Playwright client, Chromium, and BrowserTestKit
 ```sh
 uv run --with playwright \
   --with 'browsertestkit @ git+https://github.com/myon-bioinformatics/BrowserTestKit@main' \
-  python pysaiyanweboo.py --page docs/guide.page.json --site build/site/guide \
+  python pysaiyanweboo.py --page docs/guide.page.toon --site build/site/guide \
   --overlay strict --overlay-root build/site --output-dir build/overlay
 ```
 
@@ -676,7 +676,7 @@ It opens no browser. The model remains the guide's structural template; it does 
 Keep this reference outside the public tree so a later build cannot replace it along with `guide.page.json`.
 
 ```sh
-python -m pysaiyanweboo --page docs/guide.page.json --site build/site/guide \
+python -m pysaiyanweboo --page docs/guide.page.toon --site build/site/guide \
   --overlay-root build/site --model-output build/reference/guide-model.html
 # Run the repository's additional build command here.
 python -m pysaiyanweboo --overlay-model build/reference/guide-model.html \
@@ -789,7 +789,7 @@ guide with a runbook and the full list.
 
 🧩 `--features FILE` (`add_features(spec, FILE)`, repeatable) puts the full list at the top of the 🧩 機能一覧 tab — one tab, above the hand-written highlights: ⌨️ every argparse command with its help and options (the file runs only up to its first `parse_args`, nothing after it) and 🐍 every name in `__all__` — or, without it, each public function and class — with the first line of its docstring (read without importing). The list comes from the code at build time, so it never misses a command or a function; a hand-written 🧩 機能一覧 that already names everything gets no full list, each file keeps its own sections (titled with its name and 全 N: several `--features` add up in order, a second run replaces only that file's, in place), and a file that cannot start keeps its 🐍 list.
 
-For an explicit inventory, run `--page docs/guide.page.json --features-config docs/guide.features.json` from the checkout root. Give the config a JSON array of source objects. This example includes the root parser, a dispatched command, a wrapper backed by a separate API source, and an API-only source.
+For an explicit inventory, run `--page docs/guide.page.toon --features-config docs/guide.features.json` from the checkout root. Give the config a JSON array of source objects. This example includes the root parser, a dispatched command, a wrapper backed by a separate API source, and an API-only source.
 
 ```json
 [

@@ -1,0 +1,174 @@
+schema: pswb-page/1
+title: PySaiyanWeBoo 機能一覧
+theme: auto
+description: HTML・CSS・JS を Python から組む共通の部品とテーマ。表紙（UI の見本）とは別に、機能をコードから全部並べる。
+icon: ./icon.png
+favicon: ./favicon.png
+blocks[3]:
+  - type: badges
+    items[4]: 📄 単一ファイル（pysaiyanweboo.py）,🧰 標準ライブラリのみ,🐍 Python 3.12+,🟩 Node は py_launch.cjs 経由
+  - type: tabs
+    id: guide
+    tabs[3]:
+      - label: 🧩 機能一覧
+        blocks[5]:
+          - type: section
+            title: 📥 取得
+            blocks[2]{type,text}:
+              text,uv の git 依存に commit を固定して入れます（1 ファイルなので、置くだけでも動きます）。
+              output,"uv add \"pysaiyanweboo @ git+https://github.com/myon-bioinformatics/PySaiyanWeBoo@<commit>\"\ncurl -fsSLO https://raw.githubusercontent.com/myon-bioinformatics/PySaiyanWeBoo/main/pysaiyanweboo.py"
+          - type: section
+            title: ▶️ 実行
+            blocks[6]:
+              - type: card
+                title: 📄 ページを描く
+                text: pswb-page/1（データだけの JSON）から 1 枚の HTML。各リポジトリの利用ガイドもこれ。 バイト数は作例の値です。手元では demo.html をブラウザで開き、入力に書いた見出しが読めるかを確かめます。ファイルに中身があることと、意図した画面になったことは別々に確認できます。
+                blocks[1]{type,text}:
+                  output,"$ python -S pysaiyanweboo.py --page demo.page.json > demo.html\n$ wc -c < demo.html\n6273"
+              - type: card
+                title: 🧩 機能一覧に全部を足す
+                text: CLI の全コマンドと公開名をコードから読み、🧩 機能一覧 タブの先頭に（--features、繰り返し可。手書きの見どころはその下）。
+                blocks[1]{type,text}:
+                  output,$ python -S pysaiyanweboo.py --page docs/guide.page.json --features xprobe.py > index.html
+              - type: card
+                title: 📲 ホーム画面のアイコン
+                text: spec の icon から icon-180/192/512.png と manifest.webmanifest を書きます（--home-screen DIR）。
+                blocks[1]{type,text}:
+                  output,$ python -S pysaiyanweboo.py --page guide.page.json --home-screen _site > _site/index.html
+              - type: card
+                title: 🧩 部品を 1 つ
+                text: 部品ごとに HTML・CSS・JS・JSON を取り出せます（--part）。
+                blocks[1]{type,text}:
+                  output,"$ python -S pysaiyanweboo.py --component gaze-avatar --part json\n{\"html\": \"<button type=\\\"button\\\" class=\\\"ui-gaze\\\" aria-label=\\\"Blink\\\">…"
+              - type: card
+                title: 🗂 見本のデータ
+                text: ツールやページが使う spec を JSON で（--example NAME）。
+                blocks[1]{type,text}:
+                  output,"$ python -S pysaiyanweboo.py --example layout-presets\n{\n  \"schema\": \"pswb-layout-presets/1\",\n  \"default\": \"grid8\",\n  …"
+              - type: card
+                title: 🌐 サイト一式
+                text: 表紙・見本・ブラウザ用モジュール（js/ 28 本）を DIR に書きます。
+                blocks[1]{type,text}:
+                  output,"$ python -S pysaiyanweboo.py --site site\n$ ls site\ncontract  docs  examples  index.html  js"
+          - type: section
+            title: 🎛️ 表紙
+            blocks[2]:
+              - type: text
+                text: テーマの切り替え・ランダムなテーマ・部品の見本は表紙にあります。
+              - type: links
+                items[1]{label,href}:
+                  🎛️ UI の見本（表紙）,./ui.html
+          - type: section
+            title: 🐍 Python・🟩 Node から呼ぶ
+            blocks[2]{type,text}:
+              output,"import pysaiyanweboo as PSWB\nhtml = PSWB.page_document(spec)                  # 📄\nspec = PSWB.add_features(spec, \"xprobe.py\")      # 📚"
+              output,"const { call } = require(\"./vendor/py_launch.cjs\");\ncall(\"pysaiyanweboo.py\", \"page_document\", { args: [spec] });"
+          - type: section
+            title: 🧩 RenderMarketの共通UI
+            blocks[3]:
+              - type: text
+                text: 既存のpswb-page/1ブロックをMarkdownフェンスに渡せます。stats / progress / details は既存の数値タイル・進捗・折りたたみを呼ぶだけです。Markdownは明示登録した関数へ渡し、図やグラフはascii_artist・DRAgoWingの既存APIを使います。
+              - type: output
+                text: "from markdown import markdown_to_html\nfrom pysaiyanweboo import page_fence_html\nhtml = markdown_to_html(source, fence_renderers={\"pswb-blocks\": page_fence_html})"
+              - type: links
+                items[1]{label,href}:
+                  リポジトリ横断の描画契約,"https://github.com/myon-bioinformatics/PySaiyanWeBoo/blob/main/docs/render-market.md"
+      - label: 🔬 検証ガイド
+        blocks[1]:
+          - type: runbook
+            id: verify
+            books[1]:
+              - label: ⚡ そのまま
+                intro: リポジトリのルートで各コマンドを実行し、上の出力と見比べてください。
+                runbook:
+                  key: pysaiyanweboo/verify
+                  steps[3]:
+                    - id: presets
+                      title: 📐 レイアウトの候補
+                      command: "python3 -S pysaiyanweboo.py --example layout-presets | sed -n '1,12p'"
+                      expect: "{\n  \"schema\": \"pswb-layout-presets/1\",\n  \"default\": \"grid8\",\n…"
+                      expect_stdout_contains: "{\n  \"schema\": \"pswb-layout-presets/1\",\n  \"default\": \"grid8\","
+                      run: true
+                    - id: component
+                      title: 🧩 部品をひとつ
+                      command: "python3 -S pysaiyanweboo.py --component gaze-avatar --part json | { head -c 200 && cat >/dev/null; }"
+                      expect_stdout_contains: "{\"html\":"
+                      run: true
+                    - id: page
+                      title: 📄 JSON → ページ
+                      run: true
+                      command: "printf '%s' '{\"schema\": \"pswb-page/1\", \"title\": \"👋\", \"blocks\": [{\"type\": \"text\", \"text\": \"hello\"}]}' > /tmp/pswb-page.json\npython3 -S pysaiyanweboo.py --page /tmp/pswb-page.json | grep -o '<title>[^<]*</title>'"
+                      expect: <title>👋</title>
+                      expect_stdout_contains: <title>👋</title>
+      - label: 🎞 GIF デモ
+        blocks[13]:
+          - type: text
+            text: 🎞 PySaiyanWeBoo の部品とページを、ブラウザテストが動かした様子（tests/integration の GIF）。
+            muted: true
+          - type: card
+            title: 🔬 手順（runbook）
+            text: ""
+            blocks[1]{type,src,alt}:
+              image,./docs/demo/component-steps.gif,🔬 手順（runbook）
+          - type: card
+            title: 📊 表
+            text: ""
+            blocks[1]{type,src,alt}:
+              image,./docs/demo/component-table.gif,📊 表
+          - type: card
+            title: 🧰 操作の部品
+            text: ""
+            blocks[1]{type,src,alt}:
+              image,./docs/demo/component-operations.gif,🧰 操作の部品
+          - type: card
+            title: 🎬 ステージとページ送り
+            text: ""
+            blocks[1]{type,src,alt}:
+              image,./docs/demo/component-stage-pager.gif,🎬 ステージとページ送り
+          - type: card
+            title: 💬 チャット
+            text: ""
+            blocks[1]{type,src,alt}:
+              image,./docs/evidence/component-chat.gif,💬 チャット
+          - type: card
+            title: 💬 チャットの共有
+            text: ""
+            blocks[1]{type,src,alt}:
+              image,./docs/evidence/component-chat-share.gif,💬 チャットの共有
+          - type: card
+            title: 🧭 ヘッダー・フッター
+            text: ""
+            blocks[1]{type,src,alt}:
+              image,./docs/evidence/component-chrome.gif,🧭 ヘッダー・フッター
+          - type: card
+            title: 🌐 サイトの枠
+            text: ""
+            blocks[1]{type,src,alt}:
+              image,./docs/evidence/site-chrome.gif,🌐 サイトの枠
+          - type: card
+            title: 🌐 言語の切り替え
+            text: ""
+            blocks[1]{type,src,alt}:
+              image,./docs/evidence/site-chrome-languages.gif,🌐 言語の切り替え
+          - type: card
+            title: 🔬 検証結果と手元での再現
+            text: ""
+            blocks[1]{type,src,alt}:
+              image,./docs/demo/page-verify-guide.gif,🔬 検証結果と手元での再現
+          - type: card
+            title: 🎞 GIF 工房のページ
+            text: ""
+            blocks[1]{type,src,alt}:
+              image,./docs/demo/page-gif-maker.gif,🎞 GIF 工房のページ
+          - type: card
+            title: 🌐 ブラウザでの確認
+            text: ""
+            blocks[1]{type,src,alt}:
+              image,./docs/evidence/browser.gif,🌐 ブラウザでの確認
+  - type: section
+    title: 🔗 リンク
+    blocks[1]:
+      - type: links
+        items[2]{label,href}:
+          🎛️ 表紙,./ui.html
+          📄 pysaiyanweboo.py,"https://github.com/myon-bioinformatics/PySaiyanWeBoo/blob/main/pysaiyanweboo.py"

@@ -5,7 +5,7 @@ on:
     branches: [main]
   pull_request:          # 📚 builds the usage guide (an invalid spec fails here); only main deploys
     paths:
-      - "docs/guide.page.json"
+      - "docs/guide.page.toon"
       - ".github/workflows/pages.yml"
   schedule:
     - cron: "55 18 * * *"   # 🔁 daily: the guide follows PySaiyanWeBoo@main (the shared header) and the code its 🧩 機能一覧 reads
@@ -21,6 +21,6 @@ jobs:
     with:
       artifact_path: .
       # 📚 index.html is the usage guide (🧩 機能一覧 / 🔬 検証ガイド / 🎞 GIF デモ, like every repository); the front (the UI) is ui.html
-      guide_page: docs/guide.page.json
+      guide_page: docs/guide.page.toon
       guide_brand: PySaiyanWeBoo
       build: "python3 -S pysaiyanweboo.py --site ."

@@ -62,7 +62,7 @@ jobs:
         with:
           candidate-versions: "3.12"
           case: >-
-            {"script":"pysaiyanweboo.py","args":["--page","docs/guide.page.json","--repository","${{ github.repository }}"]}
+            {"script":"pysaiyanweboo.py","args":["--page","docs/guide.page.toon","--repository","${{ github.repository }}"]}
 
       - name: Verify RenderMarket composition using existing producer sources
         env:
