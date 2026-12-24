@@ -434,7 +434,7 @@ console.log(JSON.stringify(actual));
         self.assertIn('viewBox="16 36 228 188"', ui.round_face_html(wear=["hat-eyes", "glasses"]))
         self.assertEqual(ui.round_face_shapes(wear=["hat-left"], colors={"hat": "#065f46"}).count("#065f46"), 2)
         self.assertNotIn("{c}", "".join(ui.round_face_shapes(wear=[item["id"]]) for item in ui.round_face_wear()))
-        self.assertEqual([item["id"] for item in ui.round_face_wear()], ["glasses", "sunglasses", "brows", "mustache", "beard", "tear", "sweat", "mask", "heart", "hat", "cap", "crown", "ribbon"])
+        self.assertEqual([item["id"] for item in ui.round_face_wear()], ["glasses", "sunglasses", "brows", "mustache", "beard", "tear", "sweat", "mask", "heart", "monocle", "bowtie", "headphones", "beret", "hat", "cap", "crown", "ribbon"])
         hairy = ui.round_face_html(wear=["brows", "mustache", "beard"], colors={"mustache": "#78350f"})
         self.assertIn('viewBox="16 36 228 188"', hairy)                                  # none of them rises above the head
         self.assertEqual([hairy.count(f'data-wear="{name}">') for name in ("brows", "mustache", "beard")], [1, 1, 1])
@@ -446,7 +446,7 @@ console.log(JSON.stringify(actual));
                                                        ensure_ascii=False)).strip(), "😃🕶️🧢 案内役")
         self.assertEqual(ui.page_fence_text('[{"type": "face", "wear": ["hat-eyes"]}]').strip(), "😃🎩")
         self.assertEqual(ui.page_fence_text('[{"type": "face"}]').strip(), "😃")
-        for bad in ({"wear": ["monocle"]}, {"wear": ["hat", "hat"]}, {"wear": ["hat", "hat-left"]}, {"wear": ["glasses-left"]},
+        for bad in ({"wear": ["scarf"]}, {"wear": ["hat", "hat"]}, {"wear": ["hat", "hat-left"]}, {"wear": ["glasses-left"]},
                     {"wear": ["hat-top"]}, {"wear": ["hat-"]}, {"wear": [3]}, {"wear": "hat"}, {"colors": {"hat": "#000000"}},
                     {"wear": ["hat"], "colors": {"hat": "black"}}, {"colors": ["#000000"]}, {"size": 16}, {"size": 300},
                     {"size": "96"}, {"href": "https://example.com"}):
@@ -525,6 +525,43 @@ console.log(JSON.stringify(actual));
                 with self.assertRaises(ValueError):
                     ui.page_fragment([{"type": "face", **bad}])
 
+    def test_face_block_takes_another_outline_and_more_to_wear(self):
+        heads = ui.round_face_heads()
+        self.assertEqual(list(heads), ["round", "blob", "flower", "square", "triangle", "diamond", "heart", "drop"])
+        round_face = ui.page_fragment([{"type": "face"}])
+        self.assertEqual(ui.page_fragment([{"type": "face", "shape": "round"}]), round_face)               # the circle stays the circle
+        features = round_face[round_face.index('<circle class="ui-face-cheek"'):]
+        for name, head in heads.items():
+            if name == "round":
+                continue
+            with self.subTest(shape=name):
+                face = ui.page_fragment([{"type": "face", "shape": name}])
+                self.assertIn(f'<path class="ui-face-head" d="{head["path"]}" stroke-linejoin="round" fill="#fde68a"', face)
+                self.assertNotIn("<circle class=\"ui-face-head\"", face)
+                self.assertTrue(face.endswith(features))                                             # the same eyes, cheeks and mouth
+                self.assertTrue(head["path"].startswith("M ") and head["path"].endswith(" Z"))
+                numbers = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", re.sub(r"A 34 34 0 0 1|A 82 82 0 0 1", "", head["path"]))]
+                self.assertTrue(all(16 <= n <= 244 for n in numbers), name)                           # inside the view box
+                self.assertIn(f'viewBox="16 {head["top"]} 228 {224 - head["top"]}"', face)
+        solid = ui.page_fragment([{"type": "face", "shape": "heart", "style": "solid", "colors": {"head": "#C084FC"}}])
+        self.assertIn(f'<path class="ui-face-head" d="{heads["heart"]["path"]}" stroke-linejoin="round" fill="url(#ui-face-ball-c084fc)"', solid)
+        worn = {item["id"]: item for item in ui.round_face_wear()}
+        self.assertLessEqual({"monocle", "bowtie", "headphones", "beret"}, set(worn))
+        dressed = ui.page_fragment([{"type": "face", "shape": "blob", "wear": ["beret", "monocle", "bowtie", "headphones"]}])
+        for name in ("beret", "monocle", "bowtie", "headphones"):
+            self.assertIn(f'class="ui-face-wear" data-wear="{name}"', dressed)
+        self.assertIn('viewBox="16 8 228 236"', dressed)                                              # the beret above, the bow tie below
+        self.assertIn('data-wear="beret" transform="translate(170 52) rotate(20) scale(.62)', dressed)
+        self.assertIn('data-wear="beret" transform="translate(0 50)"', ui.page_fragment([{"type": "face", "wear": ["beret-eyes"]}]))
+        self.assertIn('<g class="ui-face-wear" data-wear="beret"><path', ui.page_fragment([{"type": "face", "wear": ["beret-full"]}]))
+        self.assertIn('viewBox="16 12 228 212"', ui.page_fragment([{"type": "face", "wear": ["beret-full"]}]))
+        self.assertEqual(ui.round_face_kaomoji(wear=["monocle", "bowtie"]), "(・ω・)🧐🤵")
+        for wrong in ({"shape": "star"}, {"shape": ""}, {"shape": 3}, {"shape": "heart", "style": "kaomoji"}):
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                ui.page_fragment([{"type": "face", **wrong}])
+        with self.assertRaises(ValueError):
+            ui.round_face_shapes(ids=True, shape="blob")
+
     def test_face_block_styles_a_solid_ball_and_a_kaomoji(self):
         self.assertEqual(ui.round_face_shapes(style="flat"), ui.round_face_shapes())             # the drawing as it was
         solid = ui.page_fragment([{"type": "face", "style": "solid", "expression": "happy", "wear": ["hat"], "colors": {"head": "#93C5FD"}}])
@@ -560,7 +597,7 @@ console.log(JSON.stringify(actual));
         self.assertEqual(ui.page_fence_text('[{"type": "face", "style": "solid", "expression": "happy"}]').strip(), "😄")
         with self.assertRaises(ValueError):
             ui.round_face_shapes(ids=True, style="solid")
-        for bad in ({"style": "3d"}, {"style": 1}, {"style": "kaomoji", "colors": {"head": "#000000"}}, {"style": "kaomoji", "wear": ["monocle"]},
+        for bad in ({"style": "3d"}, {"style": 1}, {"style": "kaomoji", "colors": {"head": "#000000"}}, {"style": "kaomoji", "wear": ["scarf"]},
                     {"style": "kaomoji", "emoji": "🥳", "wear": ["hat"]}):
             with self.subTest(block=bad):
                 with self.assertRaises(ValueError):

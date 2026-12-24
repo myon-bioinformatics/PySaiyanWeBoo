@@ -298,13 +298,13 @@ def _round_faces(fragment):
         look, wear = {}, []
         for name in (slot.group(2) or "").split():                         # look-happy, eyes-wide and mouth-frown ride with the wear
             part, _, value = name.partition("-")
-            if part in ("look", "eyes", "mouth", "style") and value and part not in look:
+            if part in ("look", "eyes", "mouth", "style", "shape") and value and part not in look:
                 look[part] = value
             else:
                 wear.append(name)
         return (f'{slot.group(1)}<g transform="scale({1 / 88:.6f}) translate(-130 -130)" stroke="none">'
                 + ui.round_face_shapes(colors=colors, wear=wear, expression=look.get("look"), eyes=look.get("eyes"),
-                                       mouth=look.get("mouth"), style=look.get("style", "flat")) + "</g>")
+                                       mouth=look.get("mouth"), style=look.get("style", "flat"), shape=look.get("shape", "round")) + "</g>")
     return _FACE_SLOT.sub(face, fragment)
 
 

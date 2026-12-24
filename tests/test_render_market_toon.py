@@ -344,10 +344,13 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
                                       'style="--face-hat:#065f46"><circle r="1"/></g>')
         self.assertIn(ui.round_face_shapes(wear=["glasses", "hat-left"], colors={"hat": "#065f46"}), dressed)
         with self.assertRaises(ValueError):
-            market._round_faces('<g class="aa-mock-face" transform="scale(1)" data-wear="monocle"><circle r="1"/></g>')
+            market._round_faces('<g class="aa-mock-face" transform="scale(1)" data-wear="scarf"><circle r="1"/></g>')
         looking = market._round_faces('<g class="aa-mock-face" transform="scale(1)" data-wear="look-sleepy mouth-open mask hat-left">'
                                       '<circle r="1"/></g>')
         self.assertIn(ui.round_face_shapes(expression="sleepy", mouth="open", wear=["mask", "hat-left"]), looking)
+        shaped = market._round_faces('<g class="aa-mock-face" transform="scale(1)" data-wear="shape-heart monocle"><circle r="1"/></g>')
+        self.assertIn('<path class="ui-face-head" d="M 130 218', shaped)
+        self.assertIn('data-wear="monocle"', shaped)
         ball = market._round_faces('<g class="aa-mock-face" transform="scale(1)" data-wear="style-solid look-happy"><circle r="1"/></g>')
         self.assertIn(ui.round_face_shapes(expression="happy", style="solid"), ball)
         for names in ("look-angry", "eyes-laser", "look-happy look-sad", "style-kaomoji"):
