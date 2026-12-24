@@ -433,7 +433,14 @@ console.log(JSON.stringify(actual));
         self.assertIn('viewBox="16 36 228 188"', ui.round_face_html(wear=["hat-eyes", "glasses"]))
         self.assertEqual(ui.round_face_shapes(wear=["hat-left"], colors={"hat": "#065f46"}).count("#065f46"), 2)
         self.assertNotIn("{c}", "".join(ui.round_face_shapes(wear=[item["id"]]) for item in ui.round_face_wear()))
-        self.assertEqual([item["id"] for item in ui.round_face_wear()], ["glasses", "sunglasses", "hat", "cap", "crown", "ribbon"])
+        self.assertEqual([item["id"] for item in ui.round_face_wear()], ["glasses", "sunglasses", "brows", "mustache", "beard", "hat", "cap", "crown", "ribbon"])
+        hairy = ui.round_face_html(wear=["brows", "mustache", "beard"], colors={"mustache": "#78350f"})
+        self.assertIn('viewBox="16 36 228 188"', hairy)                                  # none of them rises above the head
+        self.assertEqual([hairy.count(f'data-wear="{name}">') for name in ("brows", "mustache", "beard")], [1, 1, 1])
+        self.assertIn('Z" fill="#78350f"/>', hairy)
+        self.assertEqual(ui.page_fence_text('[{"type": "face", "wear": ["brows", "mustache", "beard"]}]').strip(), "😃🤨🥸🧔")
+        with self.assertRaises(ValueError):
+            ui.round_face_shapes(wear=["mustache-left"])                                 # only headwear takes a place
         self.assertEqual(ui.page_fence_text(json.dumps([{"type": "face", "wear": ["sunglasses", "cap"], "label": "案内役"}],
                                                        ensure_ascii=False)).strip(), "😃🕶️🧢 案内役")
         self.assertEqual(ui.page_fence_text('[{"type": "face", "wear": ["hat-eyes"]}]').strip(), "😃🎩")
