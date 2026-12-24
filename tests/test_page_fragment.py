@@ -527,7 +527,7 @@ console.log(JSON.stringify(actual));
 
     def test_face_block_takes_another_outline_and_more_to_wear(self):
         heads = ui.round_face_heads()
-        self.assertEqual(list(heads), ["round", "blob", "flower", "square", "triangle", "diamond", "heart", "drop"])
+        self.assertEqual(list(heads), ["round", "blob", "cloud", "flower", "square", "triangle", "diamond", "heart", "drop"])
         round_face = ui.page_fragment([{"type": "face"}])
         self.assertEqual(ui.page_fragment([{"type": "face", "shape": "round"}]), round_face)               # the circle stays the circle
         features = round_face[round_face.index('<circle class="ui-face-cheek"'):]
@@ -540,7 +540,7 @@ console.log(JSON.stringify(actual));
                 self.assertNotIn("<circle class=\"ui-face-head\"", face)
                 self.assertTrue(face.endswith(features))                                             # the same eyes, cheeks and mouth
                 self.assertTrue(head["path"].startswith("M ") and head["path"].endswith(" Z"))
-                numbers = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", re.sub(r"A 34 34 0 0 1|A 82 82 0 0 1", "", head["path"]))]
+                numbers = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", re.sub(r"A \d+ \d+ 0 0 [01]", "", head["path"]))]
                 self.assertTrue(all(16 <= n <= 244 for n in numbers), name)                           # inside the view box
                 self.assertIn(f'viewBox="16 {head["top"]} 228 {224 - head["top"]}"', face)
         solid = ui.page_fragment([{"type": "face", "shape": "heart", "style": "solid", "colors": {"head": "#C084FC"}}])
